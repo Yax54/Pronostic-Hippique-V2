@@ -401,6 +401,32 @@ abstract class DepotConnaissances {
     String? idCourse,
   });
 
+  /// Toutes les observations d'un [type] rattachées à un **cheval identifié**.
+  ///
+  /// ★ CORRECTION — LECTURE PAR IDENTITÉ DE CHEVAL
+  ///
+  /// DÉFAUT MESURÉ. `chargerObservation` n'accepte qu'un `idCourse`. Les
+  /// associations entraîneur étaient écrites sous la clé
+  /// `'<AAAA-MM-JJ>|R{n}|C{n}|<CHEVAL>'`, alors que le lecteur par cheval —
+  /// qui ne connaît que la DATE d'une performance passée, jamais la réunion
+  /// ni la course — cherchait `'<AAAA-MM-JJ>|<CHEVAL>'`. Les deux clés ne
+  /// pouvaient JAMAIS coïncider : la statistique entraîneur restait vide en
+  /// production quel que soit le volume d'observations accumulées.
+  ///
+  /// La correction n'invente aucun mécanisme : la colonne `id_cheval` existe
+  /// au schéma depuis l'origine (table `observations`) et elle est déjà
+  /// alimentée par `enregistrerObservation`. Il manquait seulement le chemin
+  /// de LECTURE correspondant. Aucune clé historique n'est réécrite : les
+  /// observations déjà enregistrées sous l'ancienne forme restent lisibles
+  /// par `chargerObservation(idCourse:)`.
+  ///
+  /// Rend une liste vide si rien n'existe — jamais `null`, pour que
+  /// l'absence et l'échec ne soient pas confondus par l'appelant.
+  Future<List<String>> chargerObservationsParCheval({
+    required String type,
+    required String idCheval,
+  });
+
   // ------------------------------------------------------------ rapports
   Future<bool> insererRapport(RapportStocke rapport);
   Future<void> ajouterCopieRapport(CopieRapport copie);

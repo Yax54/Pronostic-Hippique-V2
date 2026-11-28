@@ -697,6 +697,31 @@ class DepotSqlite implements DepotConnaissances {
   }
 
   @override
+  Future<List<String>> chargerObservationsParCheval({
+    required String type,
+    required String idCheval,
+  }) async {
+    if (idCheval.trim().isEmpty) return const <String>[];
+    final rows = await _executeur.query(
+      'observations',
+      columns: <String>['contenu'],
+      // ⚠️ Lecture par IDENTITÉ DE CHEVAL, pas par clé de course reconstruite.
+      //    C'est la colonne prévue au schéma depuis l'origine ; l'index
+      //    `idx_obs_course` couvre `id_course`, la recherche par `id_cheval`
+      //    reste un scan filtré sur `type`, ce qui est acceptable : le volume
+      //    d'observations d'un type donné reste borné par le nombre de courses.
+      where: 'type = ? AND id_cheval = ?',
+      whereArgs: <Object?>[type, idCheval.trim()],
+      orderBy: 'horodatage DESC',
+    );
+    if (rows.isEmpty) return const <String>[];
+    return <String>[
+      for (final Map<String, Object?> r in rows)
+        if (r['contenu'] is String) r['contenu']! as String,
+    ];
+  }
+
+  @override
   Future<int> compterPerformances() async {
     final rows = await _executeur
         .rawQuery('SELECT COUNT(*) AS n FROM performances');

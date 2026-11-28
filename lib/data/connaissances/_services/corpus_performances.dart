@@ -238,8 +238,21 @@ class CorpusPerformancesService {
     if (d == null || nom.isEmpty || idCheval.trim().isEmpty) return false;
     try {
       final idCourse = cleCourse(dateStr: dateStr, numR: numR, numC: numC);
-      // La clé d'observation inclut l'IDENTITÉ DU CHEVAL : deux chevaux d'une
-      // même course ont chacun leur association, sans écrasement mutuel.
+      // ★ CORRECTION — L'IDENTITÉ DU CHEVAL EST PORTÉE PAR LA COLONNE DÉDIÉE
+      //
+      //   DÉFAUT MESURÉ. L'écriture n'alimentait pas `id_cheval` : l'identité
+      //   était encodée dans la CLÉ TECHNIQUE `idCourse` sous la forme
+      //   `'<AAAA-MM-JJ>|R{n}|C{n}|<CHEVAL>'`. Or le lecteur par cheval ne
+      //   dispose que de la DATE d'une performance passée : il cherchait
+      //   `'<AAAA-MM-JJ>|<CHEVAL>'`. Les deux clés ne coïncidaient jamais, et
+      //   la statistique entraîneur restait vide en production.
+      //
+      //   La correction respecte l'architecture validée : `id_cheval` est une
+      //   colonne prévue au schéma, distincte de `id_course`. On ne confond
+      //   donc plus « clé technique de stockage » et « identité du cheval ».
+      //   La clé `idCourse` conserve sa forme historique : les observations
+      //   déjà écrites restent lisibles telles quelles (aucune réécriture,
+      //   aucune perte, compatibilité des anciennes sauvegardes préservée).
       final contenu = jsonEncode(<String, String>{
         'idCheval': idCheval.trim(),
         'nomEntraineur': nom,
@@ -249,6 +262,7 @@ class CorpusPerformancesService {
       return await d.enregistrerObservation(
         type: kTypeObservationEntraineur,
         idCourse: '$idCourse|${idCheval.trim()}',
+        idCheval: idCheval.trim(),
         contenu: contenu,
         source: 'pmu_participants',
       );
@@ -352,36 +366,78 @@ class CorpusPerformancesService {
 
   /// Lit toutes les associations entraîneur conservées pour un cheval.
   ///
-  /// ⚠️ LECTURE BORNÉE ET EXPLICITE. Le dépôt n'expose pas de requête par
-  ///    préfixe ; on relit donc les observations du cheval à partir des
-  ///    performances connues (leurs dates), ce qui borne naturellement le
-  ///    volume et n'invente aucune date.
+  /// ★ CORRECTION — LECTURE PAR IDENTITÉ, PAS PAR CLÉ DE COURSE RECONSTRUITE
+  ///
+  /// DÉFAUT MESURÉ (démontré par E7/E8 sur dépôt SQLite réel). La version
+  /// précédente cherchait l'observation sous la clé
+  /// `'<date de la performance>|<CHEVAL>'`, alors que l'écriture produisait
+  /// `'<date>|R{n}|C{n}|<CHEVAL>'`. Le lecteur ne connaît ni la réunion ni la
+  /// course d'une performance PASSÉE : il ne pouvait donc jamais reconstruire
+  /// la clé écrite, et la statistique restait vide en production quel que
+  /// soit le nombre d'observations accumulées.
+  ///
+  /// La lecture passe désormais par la colonne `id_cheval`, prévue au schéma,
+  /// et la DATE est lue DANS le contenu conservé (`champ 'date'`), au lieu
+  /// d'être devinée depuis la clé. Aucune date n'est inventée : si le contenu
+  /// ne porte pas de date exploitable, l'entrée est ignorée.
+  ///
+  /// ⚠️ COMPATIBILITÉ. Les observations écrites AVANT cette correction restent
+  ///    dans la base (aucune suppression) mais demeurent illisibles par ce
+  ///    chemin, car leur `id_cheval` était nul. C'est une limite réelle : ces
+  ///    entrées n'étaient de toute façon jamais exploitables auparavant, la
+  ///    clé recherchée ne coïncidant déjà pas. Aucune donnée n'est perdue au
+  ///    sens où rien n'est effacé ; aucune connaissance n'était utilisable.
   Future<List<_AssocEntraineur>> _associationsEntraineurDuCheval(
       String nomCheval) async {
     final d = _depot;
-    if (d == null) return const <_AssocEntraineur>[];
+    final String cheval = nomCheval.trim();
+    if (d == null || cheval.isEmpty) return const <_AssocEntraineur>[];
     try {
-      final perfs = await d.performancesParNom(nomCheval, limite: 60);
+      final contenus = await d.chargerObservationsParCheval(
+        type: kTypeObservationEntraineur,
+        idCheval: cheval,
+      );
+      if (contenus.isEmpty) return const <_AssocEntraineur>[];
       final out = <_AssocEntraineur>[];
-      for (final p in perfs) {
-        final jour = p.datePerf;
-        if (jour == null) continue;
-        final contenu = await d.chargerObservation(
-          type: kTypeObservationEntraineur,
-          idCourse: '$jour|${nomCheval.trim()}',
-        );
-        if (contenu == null || contenu.isEmpty) continue;
-        final brut = jsonDecode(contenu);
+      for (final contenu in contenus) {
+        if (contenu.isEmpty) continue;
+        final dynamic brut = jsonDecode(contenu);
         if (brut is! Map) continue;
-        final e = brut['nomEntraineur'];
+        final dynamic e = brut['nomEntraineur'];
         if (e is! String || e.trim().isEmpty) continue;
-        out.add(_AssocEntraineur(entraineur: e.trim(), dateJour: jour));
+        final dynamic dt = brut['date'];
+        final String dateJour = _jourDepuisCleCourse(dt is String ? dt : '');
+        if (dateJour.isEmpty) continue;
+        out.add(_AssocEntraineur(entraineur: e.trim(), dateJour: dateJour));
       }
       return out;
     } catch (e) {
       if (kDebugMode) debugPrint('[CorpusPerf] associations illisibles : $e');
       return const <_AssocEntraineur>[];
     }
+  }
+
+  /// Extrait `AAAA-MM-JJ` d'une clé de course.
+  ///
+  /// Accepte les DEUX formes réellement présentes dans les bases déjà écrites :
+  ///   • `AAAA-MM-JJ|R{n}|C{n}` — forme normalisée ;
+  ///   • `JJMMAAAA|R{n}|C{n}` — forme historique, produite tant que
+  ///     `_dateIso` lisait le mauvais format (cf. sa documentation).
+  ///
+  /// Rend la chaîne vide si aucune forme n'est reconnue : on ne devine jamais
+  /// une date, une date inventée fausserait l'appariement avec les
+  /// performances.
+  static String _jourDepuisCleCourse(String cle) {
+    if (cle.isEmpty) return '';
+    final int barre = cle.indexOf('|');
+    final String brut = barre < 0 ? cle : cle.substring(0, barre);
+    // Forme normalisée : contient déjà les tirets.
+    if (brut.length >= 10 && brut[4] == '-' && brut[7] == '-') {
+      return _dateIso(brut.substring(0, 10).replaceAll('-', '')) ?? '';
+    }
+    // Forme compacte à 8 chiffres (ISO compacte ou historique JJMMAAAA).
+    if (brut.length == 8) return _dateIso(brut) ?? '';
+    return '';
   }
 
   /// Nombre de performances connues localement.
@@ -619,16 +675,66 @@ String identifiantPerformanceCheval({
   return d.isEmpty ? 'perf:$n' : 'perf:$n|$d';
 }
 
-/// `AAAA-MM-JJ` depuis `AAAAMMJJ`, ou `null` si la chaîne n'est pas une date.
+/// `AAAA-MM-JJ` depuis une date d'API, ou `null` si la chaîne n'est pas une date.
+///
+/// ★ CORRECTION — LE FORMAT REÇU EST `JJMMAAAA`, PAS `AAAAMMJJ`
+///
+/// DÉFAUT MESURÉ. Cette fonction lisait `dateStr` comme `AAAAMMJJ` (les quatre
+/// premiers caractères pris pour l'année). Or TOUS les producteurs de ce
+/// service lui passent le format de l'API PMU, produit par
+/// `ZoneTurfService._dateToStr()` : `'${jour}${mois}${annee}'`, soit
+/// `JJMMAAAA`. Conséquence mesurée sur un dépôt SQLite réel :
+/// `_dateIso('05112026')` rendait `null` (« mois » = 11, « jour » = 2026 →
+/// rejeté), donc :
+///   • `enregistrer()` retombait sur `dateCourse = null` ;
+///   • `cleCourse()` retombait sur la chaîne brute `'05112026'` ;
+///   • les clés de course étaient stockées en `JJMMAAAA`, pas en ISO.
+///
+/// La correction accepte les DEUX formats et ne modifie AUCUNE donnée
+/// existante : les clés déjà écrites restent lisibles telles quelles. Le
+/// format ISO reste prioritaire lorsqu'il est reconnu, pour ne pas casser une
+/// éventuelle écriture déjà normalisée.
 String? _dateIso(String dateStr) {
   if (dateStr.length != 8) return null;
-  final a = int.tryParse(dateStr.substring(0, 4));
-  final m = int.tryParse(dateStr.substring(4, 6));
-  final j = int.tryParse(dateStr.substring(6, 8));
-  if (a == null || m == null || j == null) return null;
-  if (m < 1 || m > 12 || j < 1 || j > 31) return null;
-  return '${dateStr.substring(0, 4)}-${dateStr.substring(4, 6)}-'
-      '${dateStr.substring(6, 8)}';
+
+  /// Une date `AAAAMMJJ` plausible : année 1900-2999, mois 1-12, jour 1-31.
+  String? depuisAnneeDabord() {
+    final int? a = int.tryParse(dateStr.substring(0, 4));
+    final int? m = int.tryParse(dateStr.substring(4, 6));
+    final int? j = int.tryParse(dateStr.substring(6, 8));
+    if (a == null || m == null || j == null) return null;
+    if (a < 1900 || a > 2999) return null;
+    if (m < 1 || m > 12 || j < 1 || j > 31) return null;
+    return '${dateStr.substring(0, 4)}-${dateStr.substring(4, 6)}-'
+        '${dateStr.substring(6, 8)}';
+  }
+
+  /// Une date `JJMMAAAA` : jour 1-31, mois 1-12, année 1900-2999.
+  ///
+  /// ⚠️ AMBIGUÏTÉ RÉELLE. `'01012026'` est valide dans les deux lectures
+  ///    (1er janvier 2026 vu des deux côtés). `'05112026'` ne l'est que dans
+  ///    celle-ci (mois 11, jour 5, année 2026) : l'autre lecture donnerait le
+  ///    mois 11 et le jour 2026, donc un rejet. C'est exactement ce qui
+  ///    distinguait les deux formats en pratique, et pourquoi le repli
+  ///    silencieux sur la chaîne brute n'était pas visible.
+  String? depuisJourDabord() {
+    final int? j = int.tryParse(dateStr.substring(0, 2));
+    final int? m = int.tryParse(dateStr.substring(2, 4));
+    final int? a = int.tryParse(dateStr.substring(4, 8));
+    if (a == null || m == null || j == null) return null;
+    if (a < 1900 || a > 2999) return null;
+    if (m < 1 || m > 12 || j < 1 || j > 31) return null;
+    return '${dateStr.substring(4, 8)}-${dateStr.substring(2, 4)}-'
+        '${dateStr.substring(0, 2)}';
+  }
+
+  // Priorité au format déjà normalisé s'il est sans ambiguïté, puis au format
+  // réellement émis par l'API PMU.
+  final String? anneeDabord = depuisAnneeDabord();
+  if (anneeDabord != null && depuisJourDabord() == null) return anneeDabord;
+  final String? jourDabord = depuisJourDabord();
+  if (jourDabord != null) return jourDabord;
+  return anneeDabord;
 }
 
 /// Échappe une chaîne pour l'insérer dans une valeur JSON.
