@@ -953,6 +953,23 @@ class DepotSqlite implements DepotConnaissances {
   }
 
   @override
+  Future<List<String>> chargerPronosticsParDate(String dateCourse) async {
+    if (dateCourse.trim().isEmpty) return const <String>[];
+    final rows = await _executeur.query(
+      'pronostics',
+      columns: <String>['contenu'],
+      where: 'date_course = ?',
+      whereArgs: <Object?>[dateCourse.trim()],
+      orderBy: 'cree_le DESC',
+    );
+    if (rows.isEmpty) return const <String>[];
+    return <String>[
+      for (final Map<String, Object?> r in rows)
+        if (r['contenu'] is String) r['contenu']! as String,
+    ];
+  }
+
+  @override
   Future<int> compterPronostics({bool? archive}) async {
     final rows = await _executeur.rawQuery(
       archive == null

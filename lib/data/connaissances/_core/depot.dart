@@ -471,6 +471,18 @@ abstract class DepotConnaissances {
   Future<int> compterPronostics({bool? archive});
   Future<int> compterPronosticsAvecResultat();
 
+  /// Relit les pronostics conservés pour une DATE de course.
+  ///
+  /// ★ DÉFAUT COMBLÉ — La table `pronostics` n'avait AUCUN lecteur : elle
+  ///   pouvait être écrite sans que rien ne puisse jamais la relire, ce qui
+  ///   rendait la conservation inutile. Ce lecteur rend la connaissance
+  ///   réellement exploitable, sans filtrer sur la clé de course (les
+  ///   contenus conservés portent déjà date/réunion/course, ce qui permet un
+  ///   appariement explicite côté appelant).
+  ///
+  /// Rend une liste vide si rien n'existe — jamais `null`.
+  Future<List<String>> chargerPronosticsParDate(String dateCourse);
+
   // ---------------------------------------------------------------- conflits
   Future<void> enregistrerConflit({
     required String categorie,
