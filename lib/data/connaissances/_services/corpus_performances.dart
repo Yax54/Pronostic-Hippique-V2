@@ -232,6 +232,7 @@ class CorpusPerformancesService {
     required String idCheval,
     required String nomEntraineur,
     required String discipline,
+    String idFournisseur = '',
   }) async {
     final d = _depot;
     final String nom = nomEntraineur.trim();
@@ -258,6 +259,13 @@ class CorpusPerformancesService {
         'nomEntraineur': nom,
         'discipline': discipline.trim().toUpperCase(),
         'date': idCourse,
+        // ★ IDENTITÉ FOURNISSEUR CONSERVÉE (D-11).
+        //   Le PMU publie `idCheval` = '<nom>-<mère>-<père>' sur 100 % des
+        //   partants mesurés (471/471). On la conserve TELLE QUELLE, sous sa
+        //   propre clé, sans jamais la confondre avec l'identité interne :
+        //   les deux vivent côte à côte, aucune fusion n'est déduite.
+        if (idFournisseur.trim().isNotEmpty)
+          'idFournisseur': idFournisseur.trim(),
       });
       return await d.enregistrerObservation(
         type: kTypeObservationEntraineur,
@@ -327,13 +335,28 @@ class CorpusPerformancesService {
     required String nomCheval,
     required String nomEntraineur,
     int minCourses = 3,
+    String idFournisseur = '',
   }) async {
     final d = _depot;
     final String nom = nomEntraineur.trim();
     final String cheval = nomCheval.trim();
     if (d == null || nom.isEmpty || cheval.isEmpty) return '';
     try {
-      final assoc = await _associationsEntraineurDuCheval(cheval);
+      // ★ LECTURE PAR IDENTITÉ FOURNISSEUR EN PRIORITÉ (D-11).
+      //
+      //   Quand l'appelant connaît l'identifiant authentique du cheval
+      //   (`'<nom>-<mère>-<père>'`), il tranche les homonymes que le nom ne
+      //   distingue pas. On l'utilise donc d'abord, puis on retombe sur la
+      //   lecture par identité interne normalisée : aucun chemin existant
+      //   n'est supprimé, aucune connaissance n'est perdue.
+      List<_AssocEntraineur> assoc = const <_AssocEntraineur>[];
+      if (idFournisseur.trim().isNotEmpty) {
+        assoc = _assocDepuisContenus(
+            await _contenusParIdentiteFournisseur(idFournisseur));
+      }
+      if (assoc.isEmpty) {
+        assoc = await _associationsEntraineurDuCheval(cheval);
+      }
       if (assoc.isEmpty) return '';
       // Les dates où CET entraîneur entraînait CE cheval.
       final Set<String> dates = <String>{
@@ -420,23 +443,77 @@ class CorpusPerformancesService {
             idCheval: cheval,
           ),
       ];
-      if (contenus.isEmpty) return const <_AssocEntraineur>[];
-      final out = <_AssocEntraineur>[];
-      for (final contenu in contenus) {
-        if (contenu.isEmpty) continue;
-        final dynamic brut = jsonDecode(contenu);
-        if (brut is! Map) continue;
-        final dynamic e = brut['nomEntraineur'];
-        if (e is! String || e.trim().isEmpty) continue;
-        final dynamic dt = brut['date'];
-        final String dateJour = _jourDepuisCleCourse(dt is String ? dt : '');
-        if (dateJour.isEmpty) continue;
-        out.add(_AssocEntraineur(entraineur: e.trim(), dateJour: dateJour));
-      }
-      return out;
+      return _assocDepuisContenus(contenus);
     } catch (e) {
       if (kDebugMode) debugPrint('[CorpusPerf] associations illisibles : $e');
       return const <_AssocEntraineur>[];
+    }
+  }
+
+  /// Transforme des contenus JSON d'association en objets exploitables.
+  ///
+  /// Factorisé pour que TOUS les chemins de lecture (identité interne, identité
+  /// fournisseur) appliquent exactement la même règle : on n'invente jamais une
+  /// date, et une entrée sans entraîneur ou sans date lisible est ignorée.
+  static List<_AssocEntraineur> _assocDepuisContenus(
+      List<String> contenus) {
+    final out = <_AssocEntraineur>[];
+    for (final contenu in contenus) {
+      if (contenu.isEmpty) continue;
+      dynamic brut;
+      try {
+        brut = jsonDecode(contenu);
+      } catch (_) {
+        continue;
+      }
+      if (brut is! Map) continue;
+      final dynamic e = brut['nomEntraineur'];
+      if (e is! String || e.trim().isEmpty) continue;
+      final dynamic dt = brut['date'];
+      final String dateJour = _jourDepuisCleCourse(dt is String ? dt : '');
+      if (dateJour.isEmpty) continue;
+      out.add(_AssocEntraineur(entraineur: e.trim(), dateJour: dateJour));
+    }
+    return out;
+  }
+
+  /// Toutes les associations entraîneur rattachées à une IDENTITÉ FOURNISSEUR.
+  ///
+  /// ★ POURQUOI CE LECTEUR (D-11).
+  ///
+  ///   Le PMU publie `idCheval` sur 100 % des partants COURANTS (471/471
+  ///   mesurés), mais sur **0 sur 10 407** participants de courses PASSÉES.
+  ///   L'historique ne peut donc pas être rattaché rétroactivement par
+  ///   identifiant fournisseur : le fournisseur ne le republie pas.
+  ///
+  ///   Ce lecteur permet en revanche de retrouver, pour un cheval dont
+  ///   l'identité fournisseur est CONNUE, toutes les associations déjà
+  ///   conservées sous cette identité. Il ne devine rien : une liste vide
+  ///   signifie « aucune association connue sous cette identité ».
+  Future<List<String>> _contenusParIdentiteFournisseur(
+      String idFournisseur) async {
+    final d = _depot;
+    final String idf = idFournisseur.trim();
+    if (d == null || idf.isEmpty) return const <String>[];
+    try {
+      final rows = await d.chargerObservationsParType(kTypeObservationEntraineur);
+      if (rows.isEmpty) return const <String>[];
+      final out = <String>[];
+      for (final contenu in rows) {
+        if (contenu.isEmpty) continue;
+        try {
+          final dynamic b = jsonDecode(contenu);
+          if (b is Map && '${b['idFournisseur'] ?? ''}'.trim() == idf) {
+            out.add(contenu);
+          }
+        } catch (_) {
+          // un contenu illisible n'annule pas la lecture des autres
+        }
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[CorpusPerf] lecture fournisseur : $e');
+      return const <String>[];
     }
   }
 

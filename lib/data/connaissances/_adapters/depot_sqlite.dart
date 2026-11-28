@@ -697,6 +697,22 @@ class DepotSqlite implements DepotConnaissances {
   }
 
   @override
+  Future<List<String>> chargerObservationsParType(String type) async {
+    final rows = await _executeur.query(
+      'observations',
+      columns: <String>['contenu'],
+      where: 'type = ?',
+      whereArgs: <Object?>[type],
+      orderBy: 'horodatage DESC',
+    );
+    if (rows.isEmpty) return const <String>[];
+    return <String>[
+      for (final Map<String, Object?> r in rows)
+        if (r['contenu'] is String) r['contenu']! as String,
+    ];
+  }
+
+  @override
   Future<List<String>> chargerObservationsParCheval({
     required String type,
     required String idCheval,

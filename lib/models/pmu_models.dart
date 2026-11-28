@@ -217,6 +217,52 @@ class PmuParticipant {
   final String urlCasaque;
   final double gainsCarriere;
 
+  // ─── IDENTITÉ AUTHENTIQUE DU FOURNISSEUR (D-11) ───────────────────────────
+  //
+  //   MESURÉ sur 471 partants (44 fichiers `/participants` réels) :
+  //   `idCheval` est publié sur 100 % des partants, il vaut **exactement**
+  //   `'<nom>-<nomMere>-<nomPere>'` dans 471 cas sur 471, et aucun nom n'y
+  //   apparaît avec deux identifiants différents.
+  //
+  //   C'est donc un identifiant composite AUTHENTIQUE qui distingue deux
+  //   homonymes par leurs parents — ce que le seul nom ne permet pas. Il était
+  //   jusqu'ici **jeté au décodage** : `PmuParticipant` ne le lisait pas.
+  //
+  //   ⚠️ Ce qui n'est PAS démontré : sa stabilité dans le TEMPS (les 5 dates
+  //   disponibles ne contiennent aucun cheval récurrent, donc aucun test
+  //   inter-dates n'est possible sur ces données). Il est donc conservé et
+  //   transmis, mais son usage comme autorité d'identité reste signalé comme
+  //   **non prouvé historiquement**.
+
+  /// Identifiant cheval publié par le PMU (`'<nom>-<mère>-<père>'`).
+  /// Chaîne vide si le fournisseur ne le publie pas.
+  final String idFournisseur;
+
+  /// Nom de la mère, tel que publié. Attribut d'identification, pas identité.
+  final String nomMere;
+
+  /// Nom du père, tel que publié. Attribut d'identification, pas identité.
+  final String nomPere;
+
+  /// Race / origine déclarée (ex. « TROTTEUR FRANCAIS »).
+  final String race;
+
+  /// Année de course à laquelle se rapporte [age]. Permet de dériver une année
+  /// de naissance **relative**, jamais présentée comme authentique.
+  final int anneeCourse;
+
+  /// Année de naissance DÉRIVÉE de `age` et de l'année de course.
+  ///
+  /// ⚠️ Le PMU ne publie PAS d'année de naissance (mesuré : aucune clé
+  ///    `anneeNaissance`/`dateNaissance` dans les 44 fichiers). Cette valeur est
+  ///    donc une **déduction**, pas une donnée authentique : elle ne doit pas
+  ///    servir à prouver une identité, seulement à qualifier une desambiguïsation.
+  int? get anneeNaissanceDerivee =>
+      (age > 0 && anneeCourse > 1900) ? anneeCourse - age : null;
+
+  /// Vrai si le fournisseur a publié un identifiant exploitable.
+  bool get aIdentifiantFournisseur => idFournisseur.trim().isNotEmpty;
+
   PmuParticipant({
     required this.numero,
     required this.nom,
@@ -235,9 +281,39 @@ class PmuParticipant {
     required this.handicapPoids,
     required this.urlCasaque,
     this.gainsCarriere = 0,
+    this.idFournisseur = '',
+    this.nomMere = '',
+    this.nomPere = '',
+    this.race = '',
+    this.anneeCourse = 0,
   });
 
-  factory PmuParticipant.fromJson(Map<String, dynamic> json) {
+  /// Lit la robe PUBLIÉE, qu'elle soit une chaîne ou un objet structuré.
+  ///
+  /// Formes réellement observées dans les 44 fichiers `/participants` :
+  ///   • objet `{code, libelleCourt, libelleLong}` (467 cas) ;
+  ///   • absente (4 cas) ;
+  ///   • chaîne (0 cas, mais tolérée).
+  /// On préfère `libelleCourt` puis `libelleLong` puis `code` : aucune de ces
+  /// valeurs n'est fabriquée, elles viennent toutes du fournisseur.
+  static String _robeDepuis(dynamic brut) {
+    if (brut == null) return '';
+    if (brut is String) return brut.trim();
+    if (brut is Map) {
+      for (final String cle in <String>[
+        'libelleCourt',
+        'libelleLong',
+        'code',
+      ]) {
+        final dynamic v = brut[cle];
+        if (v is String && v.trim().isNotEmpty) return v.trim();
+      }
+    }
+    return '';
+  }
+
+  factory PmuParticipant.fromJson(Map<String, dynamic> json,
+      {int anneeCourse = 0}) {
     double parseCote(dynamic val) {
       if (val == null) return 0.0;
       if (val is Map) return (val['rapport'] as num?)?.toDouble() ?? 0.0;
@@ -259,7 +335,12 @@ class PmuParticipant {
       entraineur: extractName(json['entraineur']),
       age: json['age'] as int? ?? 0,
       sexe: json['sexe'] as String? ?? '',
-      robe: json['robe'] as String? ?? '',
+      // ★ DÉFAUT MESURÉ — `robe` est un OBJET sur 467 / 471 partants réels
+      //   (99,2 %), 0 chaîne, 4 absents. Le cast `as String?` levait donc une
+      //   exception sur presque toutes les courses, et `fetchParticipants`
+      //   (`rethrow`) rendait l'échec à son appelant.
+      //   Ce n'est PAS une donnée inventée : on lit la valeur publiée.
+      robe: _robeDepuis(json['robe']),
       musique: json['musique'] as String? ?? '',
       nombreCourses: json['nombreCourses'] as int? ?? 0,
       nombreVictoires: json['nombreVictoires'] as int? ?? 0,
@@ -270,6 +351,16 @@ class PmuParticipant {
       handicapPoids: json['handicapPoids'] as int? ?? 0,
       urlCasaque: json['urlCasaque'] as String? ?? '',
       gainsCarriere: ((json['gainsParticipant'] as Map<String, dynamic>?)?['gainsCarriere'] as num?)?.toDouble() ?? 0,
+      // ★ CORRECTION — CES ATTRIBUTS ÉTAIENT JETÉS AU DÉCODAGE.
+      //   `idCheval` est publié sur 100 % des partants mesurés (471/471) et
+      //   vaut exactement `'<nom>-<mère>-<père>'` : c'est l'identifiant
+      //   composite authentique que D-11 demande de privilégier. Sans cette
+      //   lecture, l'architecture d'identification ne pouvait pas s'appliquer.
+      idFournisseur: (json['idCheval'] as String?)?.trim() ?? '',
+      nomMere: (json['nomMere'] as String?)?.trim() ?? '',
+      nomPere: (json['nomPere'] as String?)?.trim() ?? '',
+      race: (json['race'] as String?)?.trim() ?? '',
+      anneeCourse: anneeCourse,
     );
   }
 

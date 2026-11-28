@@ -427,6 +427,15 @@ abstract class DepotConnaissances {
     required String idCheval,
   });
 
+  /// Toutes les observations d'un [type], quel que soit leur rattachement.
+  ///
+  /// ★ POURQUOI (D-11). Certaines observations portent leur identité DANS leur
+  ///   contenu (par exemple `idFournisseur`) plutôt que dans une colonne. Sans
+  ///   ce lecteur, une identité fournisseur conservée resterait inatteignable.
+  ///
+  /// Rend une liste vide si rien n'existe — jamais `null`.
+  Future<List<String>> chargerObservationsParType(String type);
+
   // ------------------------------------------------------------ rapports
   Future<bool> insererRapport(RapportStocke rapport);
   Future<void> ajouterCopieRapport(CopieRapport copie);

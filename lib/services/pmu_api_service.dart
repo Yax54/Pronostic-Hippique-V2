@@ -232,8 +232,14 @@ class PmuApiService {
       }
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       final list = (data['participants'] as List<dynamic>? ?? []);
+      // Année de la course, pour dériver `age` -> année de naissance relative.
+      // Une date illisible ne fait PAS échouer le décodage : elle vaut 0 et la
+      // déduction d'année de naissance reste simplement indisponible.
+      final int anneeCourse =
+          date.length == 8 ? (int.tryParse(date.substring(4, 8)) ?? 0) : 0;
       final participants = list
-          .map((p) => PmuParticipant.fromJson(p as Map<String, dynamic>))
+          .map((p) => PmuParticipant.fromJson(p as Map<String, dynamic>,
+              anneeCourse: anneeCourse))
           .where((p) => p.statut != 'NON_PARTANT')
           .toList()
         ..sort((a, b) => a.numero.compareTo(b.numero));

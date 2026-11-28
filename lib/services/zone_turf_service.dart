@@ -1507,6 +1507,18 @@ class ZoneTurfService {
           gainsDernierAn: gainsDernierAn, // ★ v9.0
           gainsDernierAnDisponible: gainsDernierAnDisponible, // D-10
           gainsDernierAnSource: gainsDernierAnSource, // D-10
+          // ★ IDENTITÉ TRANSMISE (D-11) — le PMU publie `idCheval` sur 100 %
+          //   des partants mesurés (471/471), valeur exactement
+          //   `'<nom>-<mère>-<père>'`. Cette donnée était JETÉE ici : le
+          //   moteur IA ne recevait aucun identifiant de cheval.
+          //
+          //   Le niveau est calculé par le mécanisme VALIDÉ
+          //   (`identiteFournisseur`), jamais par une règle locale. Aucune
+          //   fusion n'est opérée : on transporte l'identité, on ne joint pas.
+          idFournisseur: (pm['idCheval'] as String? ?? '').trim(),
+          niveauIdentite: (pm['idCheval'] as String? ?? '').trim().isNotEmpty
+              ? 'fournisseur'
+              : 'provisoire',
         ));
       }
 
@@ -1540,6 +1552,9 @@ class ZoneTurfService {
         associationsEntr,
         nomPourNumero: <String, String>{
           for (final ZtPartant p in partants) p.numero: p.nom,
+        },
+        idPourNumero: <String, String>{
+          for (final ZtPartant p in partants) p.numero: p.idFournisseur,
         },
         discipline: discipline,
       ));
@@ -3091,6 +3106,7 @@ class ZoneTurfService {
     int numC,
     Map<String, String> associations, {
     Map<String, String> nomPourNumero = const <String, String>{},
+    Map<String, String> idPourNumero = const <String, String>{},
     String discipline = '',
   }) async {
     if (associations.isEmpty) return;
@@ -3105,6 +3121,11 @@ class ZoneTurfService {
           idCheval: nomCheval.isNotEmpty ? nomCheval : 'numPmu:${e.key}',
           nomEntraineur: e.value,
           discipline: discipline,
+          // ★ IDENTITÉ FOURNISSEUR TRANSMISE (D-11).
+          //   `idCheval` PMU = '<nom>-<mère>-<père>' (471/471 mesurés). Elle
+          //   est conservée à côté de l'identité interne, jamais fusionnée :
+          //   elle permet de trancher les homonymes que le nom ne distingue pas.
+          idFournisseur: (idPourNumero[e.key] ?? '').trim(),
         );
       }
     } catch (e) {

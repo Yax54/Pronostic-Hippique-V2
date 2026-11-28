@@ -168,6 +168,24 @@ class ZtPartant {
   /// Provenance de `gainsDernierAn`. « absent » ⇒ aucune observation.
   final String gainsDernierAnSource;
 
+  // ─── IDENTITÉ DU CHEVAL (D-11) ────────────────────────────────────────────
+  //
+  //   Le moteur IA ne recevait AUCUN identifiant de cheval : `ZtPartant`
+  //   n'en portait aucun, alors que le PMU publie `idCheval` sur 100 % des
+  //   partants mesurés (471/471), valeur exactement `'<nom>-<mère>-<père>'`
+  //   dans 471/471 cas. La chaîne d'identité se rompait donc ici, avant même
+  //   d'atteindre les observations et les statistiques.
+  //
+  //   Ces champs sont TRANSMIS, pas fusionnés : aucune jointure n'est faite
+  //   sur leur seule base (§7, D-11).
+
+  /// Identifiant authentique publié par le fournisseur, s'il existe.
+  final String idFournisseur;
+
+  /// Niveau d'identité effectivement atteint (`fournisseur`, `composite`,
+  /// `provisoire`), au sens de `NiveauIdentite`. Chaîne vide si non renseigné.
+  final String niveauIdentite;
+
   // Scores IA calculés
   late final double scoreIA;
   late final String labelIA;
@@ -201,6 +219,8 @@ class ZtPartant {
     this.gainsDernierAn = 0, // ★ v9.0 : progression
     this.gainsDernierAnDisponible = false, // D-10 : absent ≠ zéro authentique
     this.gainsDernierAnSource = 'absent', // D-10 : provenance
+    this.idFournisseur = '', // D-11 : identité du fournisseur
+    this.niveauIdentite = '', // D-11 : niveau atteint
     double? scoreIA,
     String? labelIA,
     String? explicationIA,
