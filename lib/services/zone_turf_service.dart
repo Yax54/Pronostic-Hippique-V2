@@ -12,6 +12,7 @@ import '../data/connaissances/_acquisition/acquisition_pmu.dart';
 import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
+import '../utils/fuseau_paris.dart';
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
@@ -563,12 +564,14 @@ class ZoneTurfService {
           final String categorieReelle = _categorieDepuisJsonPmu(c);
 
           // Heure de départ
-          // ⚠️ .toLocal() obligatoire : l'API PMU retourne des timestamps UTC.
-          // Sans cela, les heures affichées seraient décalées de +1h ou +2h
-          // par rapport à l'heure réelle de la course.
+          // ⚠️ NI `.toLocal()`, NI DÉCALAGE CONSTANT : voir [heureParis].
+          //    `.toLocal()` dépend du fuseau de l'APPAREIL : un utilisateur à
+          //    New York affichait une course française à l'heure de New York.
+          //    `heureParis` applique la règle DST européenne réelle et rend
+          //    le résultat identique sur tout appareil.
           final ts = c['heureDepart'] as int? ?? 0;
           final heureDt = ts > 0
-              ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
+              ? heureParis(DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true))
               : DateTime.now();
           final heureStr =
               '${heureDt.hour.toString().padLeft(2, '0')}:${heureDt.minute.toString().padLeft(2, '0')}';
