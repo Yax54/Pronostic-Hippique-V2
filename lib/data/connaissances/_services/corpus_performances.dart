@@ -51,6 +51,7 @@ class PerformanceLocale {
     this.place,
     this.reductionKm,
     this.gainsMemeCourse,
+    this.nomJockey = '',
   });
 
   /// Date ISO-8601 (`AAAA-MM-JJ`), ou `null` si illisible.
@@ -69,6 +70,11 @@ class PerformanceLocale {
 
   final double? reductionKm;
   final double? gainsMemeCourse;
+
+  /// Jockey/driver associé au cheval sur cette course passée, restitué depuis
+  /// la charge brute conservée. Chaîne vide si l'information n'a pas été
+  /// enregistrée : « non publié » n'est jamais converti en une valeur.
+  final String nomJockey;
 
   bool get estDisputee => datePerf != null && datePerf!.isNotEmpty;
 }
@@ -246,7 +252,17 @@ class CorpusPerformancesService {
           distanceMetres: (c.distance ?? 0) > 0 ? c.distance : null,
           etatTerrain: c.etatTerrain.trim().isEmpty ? null : c.etatTerrain,
           source: source,
-          chargeBrute: c.chargeBrute,
+          // ★ CHANTIER ALIMENTATION — l'association jockey↔cheval de CETTE
+          //   course passée est conservée dans `charge_brute`, la colonne texte
+          //   prévue pour le contenu d'origine. Choix délibéré : ajouter une
+          //   colonne imposerait une migration de schéma, donc un risque sur les
+          //   sauvegardes existantes, alors qu'aucune information n'est perdue
+          //   ici. Le JSON est additif et lisible par un lecteur qui l'ignore.
+          chargeBrute: c.chargeBrute == null
+              ? (c.nomJockey.trim().isEmpty
+                  ? null
+                  : '{"nomJockey":${_jsonEchappe(c.nomJockey)}}')
+              : _fusionnerJockey(c.chargeBrute!, c.nomJockey),
         ));
       }
     });
@@ -300,6 +316,7 @@ class CorpusPerformancesService {
             place: p.place,
             reductionKm: p.reductionKm,
             gainsMemeCourse: p.gains,
+            nomJockey: _jockeyDepuisCharge(p.chargeBrute),
           ),
       ];
     } catch (e) {
@@ -346,6 +363,7 @@ class PerformancePmu {
     this.gains,
     this.chargeBrute,
     this.etatTerrain = '',
+    this.nomJockey = '',
   });
 
   final String nomCheval;
@@ -362,6 +380,11 @@ class PerformancePmu {
   /// Ce n'est PAS la surface de la piste : la distinction est conservée.
   final String etatTerrain;
 
+  /// Jockey/driver RÉELLEMENT associé au cheval sur cette course passée.
+  /// Chaîne vide si le PMU ne le publie pas. Cette association est DATÉE : elle
+  /// ne prétend jamais que le jockey actuel a toujours monté ce cheval.
+  final String nomJockey;
+
   /// Une entrée sans date ni nom n'est pas exploitable : elle est écartée au
   /// lieu d'être stockée comme une ligne vide qui polluerait les comptes.
   bool get estExploitable =>
@@ -369,7 +392,6 @@ class PerformancePmu {
 }
 
 /// Clé déterministe d'une performance.
-///
 /// Elle reproduit exactement la contrainte UNIQUE du schéma, ce qui rend deux
 /// calculs indépendants convergents : la même performance produit la même clé,
 /// donc un rejeu n'ajoute rien.
@@ -409,4 +431,74 @@ String? _dateIso(String dateStr) {
   if (m < 1 || m > 12 || j < 1 || j > 31) return null;
   return '${dateStr.substring(0, 4)}-${dateStr.substring(4, 6)}-'
       '${dateStr.substring(6, 8)}';
+}
+
+/// Échappe une chaîne pour l'insérer dans une valeur JSON.
+String _jsonEchappe(String s) {
+  final b = StringBuffer('"');
+  for (final r in s.runes) {
+    switch (r) {
+      case 0x22:
+        b.write(r'\"');
+        break;
+      case 0x5C:
+        b.write(r'\\');
+        break;
+      case 0x0A:
+        b.write(r'\n');
+        break;
+      case 0x0D:
+        b.write(r'\r');
+        break;
+      case 0x09:
+        b.write(r'\t');
+        break;
+      default:
+        if (r < 0x20) {
+          b.write('\\u${r.toRadixString(16).padLeft(4, '0')}');
+        } else {
+          b.writeCharCode(r);
+        }
+    }
+  }
+  b.write('"');
+  return b.toString();
+}
+
+/// Ajoute (ou remplace) l'association `nomJockey` dans une charge brute JSON.
+///
+/// ⚠️ Une charge brute ILLISIBLE est restituée TELLE QUELLE plutôt que d'être
+///    écrasée : perdre une provenance existante serait pire que perdre un
+///    jockey. La fonction n'échoue jamais.
+String? _fusionnerJockey(String charge, String nomJockey) {
+  if (nomJockey.trim().isEmpty) return charge;
+  try {
+    final d = jsonDecode(charge);
+    if (d is Map<String, dynamic>) {
+      d['nomJockey'] = nomJockey.trim();
+      return jsonEncode(d);
+    }
+  } catch (_) {
+    // Charge non JSON : on ne la détruit pas.
+  }
+  return charge;
+}
+
+/// Restitue l'association jockey conservée dans la charge brute.
+///
+/// ⚠️ Ne devine RIEN : une charge absente, illisible, ou ne portant pas la clé
+///    rend la chaîne vide. Le nom rendu est celui qui a été enregistré, sans
+///    normalisation d'homonymes (D-11).
+String _jockeyDepuisCharge(String? charge) {
+  if (charge == null || charge.isEmpty) return '';
+  try {
+    final d = jsonDecode(charge);
+    if (d is Map<String, dynamic>) {
+      final j = d['nomJockey'];
+      if (j is String) return j.trim();
+    }
+  } catch (_) {
+    // Charge non JSON : rien à restituer, et rien n'est inventé.
+  }
+  return '';
 }

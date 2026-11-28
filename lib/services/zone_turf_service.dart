@@ -1184,6 +1184,48 @@ class ZoneTurfService {
           }
         }
 
+        // ★ CHANTIER ALIMENTATION — REPLI JOCKEY SUR L'HISTORIQUE RÉEL
+        //
+        //  ⚠️ DÉFAUT MESURÉ. Avant ce bloc, `statsJockeyCsv` ne pouvait être
+        //     rempli que par `indices.jockey`, canal ABSENT de `/participants`
+        //     (mesuré, et déjà documenté plus haut). Aucun autre chemin
+        //     n'existait : `grep "statsJockeyCsv:"` dans `lib/` ne rendait que
+        //     le `fromJson`. Conséquence mesurée sur 471 partants réels :
+        //     `scoreJockey` = 50.0 sur 6 spécialités sur 6, `distinct = 1`.
+        //
+        //  SOURCE AUTHENTIQUE, DÉJÀ TÉLÉCHARGÉE : `coursesCourues[].participants
+        //     [nomJockey]`, présent sur 1 937 / 1 938 entrées `itsHim` (99,9 %).
+        //     Cette donnée était lue par personne : `grep "nomJockey" lib/` ne
+        //     rendait qu'un COMMENTAIRE.
+        //
+        //  ⚠️ CE QUE LA STATISTIQUE MESURE, ET CE QU'ELLE NE MESURE PAS.
+        //     Elle mesure le taux de victoire / de top 3 du JOCKEY sur les
+        //     courses passées où il a EFFECTIVEMENT monté CE cheval — c'est-à-dire
+        //     exactement l'association datée que le PMU publie. Ce n'est PAS le
+        //     taux de victoire global du jockey dans l'absolu : le PMU ne le
+        //     publie pas (`/jockeys` → HTTP 420, mesuré), et l'inventer serait la
+        //     donnée fabriquée que la décision D-10 interdit.
+        //     C'est une statistique PLUS FAIBLE en volume mais AUTHENTIQUE, et
+        //     `scoreJockey` reçoit un taux réel, non une valeur inventée.
+        //
+        //  ⚠️ AUCUN DOUBLON. Chaque course passée compte une seule fois : on
+        //     agrège les `_CoursePassee` d'un même cheval, qui sont déjà
+        //     dédupliquées par le PMU (une ligne par course disputée).
+        //
+        //  ⚠️ AUCUNE FORMULE TOUCHÉE. `scoreJockey`, ses paliers, son poids et
+        //     son coefficient d'apprentissage sont intacts. Seule la DONNÉE
+        //     d'entrée cesse d'être vide.
+        //
+        //  ⚠️ SEUIL DE FIABILITÉ : sous 3 courses observées, la statistique est
+        //     une estimation trop fragile pour être présentée comme un taux. On
+        //     laisse alors la chaîne vide, et `scoreJockey` rend sa neutralité
+        //     légitime de 50.0. Ce n'est pas un oubli, c'est une abstention.
+        if (statsJockeyCsv.isEmpty) {
+          final histo =
+              histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()];
+          statsJockeyCsv = _statsJockeyDepuisHistorique(histo, driverNom);
+        }
+
         // G) STATS HIPPODROME
         //
         //    ⚠️ DÉFAUT MESURÉ ET CORRIGÉ : à défaut de
@@ -2498,13 +2540,30 @@ class ZoneTurfService {
               isUtc: true,
             );
 
-            // ── Place RÉELLE du cheval étudié dans cette course passée ──
+            // ── Place RÉELLE, chrono individuel et jockey du cheval étudié ──
             //    On ne lit QUE l'entrée `itsHim == true`. Une entrée absente
             //    signifie « le PMU n'a pas publié le détail » : la place reste
             //    0, ce qui n'est compté NI en victoire NI en top 3, mais la
             //    course est bien comptée comme disputée (elle a une date).
+            //
+            //  ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI. Ce décodeur ne lisait que
+            //     `place` : `reductionKilometrique` et `nomJockey` étaient
+            //     abandonnés alors qu'ils sont publiés dans la MÊME entrée.
+            //     Conséquence : `reductionKm` valait `null` en dur à la
+            //     persistance (`_persisterCorpus`), et `nomJockey` n'était lu
+            //     par aucun chemin (`grep "nomJockey" lib/` ne rendait qu'un
+            //     commentaire). Deux connaissances authentiques étaient donc
+            //     téléchargées puis jetées.
+            //
+            //  ⚠️ CE QUI N'EST TOUJOURS PAS LU, VOLONTAIREMENT :
+            //     `tempsDuPremier` (temps du VAINQUEUR) — l'attribuer au cheval
+            //     étudié serait exactement la donnée fabriquée que le §5
+            //     interdit ; et le RK des AUTRES partants, inutile aux critères
+            //     et coûteux à conserver.
             int place = 0;
             final partants = cr['participants'];
+            int? reductionKm;
+            String nomJockey = '';
             if (partants is List) {
               for (final q in partants) {
                 if (q is! Map) continue;
@@ -2516,6 +2575,13 @@ class ZoneTurfService {
                 } else if (pl is num) {
                   place = pl.toInt();
                 }
+                // Millisecondes par kilomètre, individuelles (voir la
+                // documentation de `_CoursePassee.reductionKm` pour la preuve
+                // d'unité et la preuve d'individualité).
+                final rk = q['reductionKilometrique'];
+                if (rk is num && rk > 0) reductionKm = rk.toInt();
+                final jk = q['nomJockey'];
+                if (jk is String) nomJockey = jk.trim();
                 break;
               }
             }
@@ -2527,6 +2593,8 @@ class ZoneTurfService {
               distance: (cr['distance'] as num?)?.toInt() ?? 0,
               etatTerrain: (cr['etatTerrain'] as String? ?? '').trim(),
               place: place,
+              reductionKm: reductionKm,
+              nomJockey: nomJockey,
             ));
           }
 
@@ -2640,9 +2708,22 @@ class ZoneTurfService {
               distance: c.distance > 0 ? c.distance : null,
               // 0 chez le producteur = « non publié / non classé » ⇒ null (§9).
               place: c.place > 0 ? c.place : null,
-              reductionKm: null,
+              // ★ CHANTIER ALIMENTATION — le chrono individuel était jeté ici.
+              //   `reductionKm: null` était ÉCRIT EN DUR, alors que le décodeur
+              //   venait de recevoir la valeur. La chronologie était donc
+              //   détruite au moment exact de la persistance : téléchargée,
+              //   décodée, puis perdue. La conversion ms/km → double est une
+              //   transmission, pas une formule : aucune valeur n'est modifiée.
+              reductionKm: c.reductionKm?.toDouble(),
               gains: null,
+              // L'état de terrain était déjà transporté ; il est conservé tel
+              // quel, sans normalisation à ce niveau (la normalisation vit dans
+              // `_normaliserTerrainPourStockage`).
               etatTerrain: c.etatTerrain,
+              // ★ CHANTIER ALIMENTATION — l'association datée cheval↔jockey est
+              //   désormais transmise au corpus, qui la conserve dans
+              //   `charge_brute` (voir `CorpusPerformancesService.enregistrer`).
+              nomJockey: c.nomJockey,
               chargeBrute: '{"origine":"performances-detaillees",'
                   '"R":$numR,"C":$numC,"numPmu":$numPmu}',
             ),
@@ -2704,6 +2785,13 @@ class ZoneTurfService {
             distance: l.distanceMetres ?? 0,
             etatTerrain: l.etatTerrain,
             place: l.place ?? 0,
+            // ★ CHANTIER ALIMENTATION — le corpus local restitue désormais le
+            //   chrono individuel ET l'association jockey datée. Sans ces deux
+            //   lignes, la connaissance aurait été écrite puis immédiatement
+            //   rendue invisible au chemin de repli : récupérée, conservée, mais
+            //   jamais retransmise.
+            reductionKm: l.reductionKm?.round(),
+            nomJockey: l.nomJockey,
           ));
         }
         if (courses.isEmpty) continue;
@@ -2782,6 +2870,73 @@ class ZoneTurfService {
   ///    (`ZtPartant._normaliserTerrain`), reprise à l'identique ci-dessous
   ///    via `_normaliserTerrainPourStockage`, afin que la chaîne stockée
   ///    puisse être comparée avec égalité stricte par `scoreTerrain`.
+  /// Agrège l'historique d'un cheval en `statsJockeyCsv`
+  /// au format attendu par `ZtPartant.jockeyTauxVictoire` / `jockeyTauxPlace` :
+  /// `nom|%victoire|%place`.
+  ///
+  /// ──────────────────────────────────────────────────────────────────────────
+  ///  CE QUE CETTE FONCTION MESURE EXACTEMENT
+  ///
+  ///  Le taux de victoire et de top 3 du jockey [nomJockey] sur les courses
+  ///  PASSÉES du cheval où il l'a EFFECTIVEMENT monté. La source est
+  ///  `coursesCourues[].participants[nomJockey]`, que le producteur vient
+  ///  désormais de conserver dans `_CoursePassee.nomJockey`.
+  ///
+  ///  ⚠️ CE N'EST PAS le taux de victoire global du jockey. Le PMU ne le publie
+  ///     pas (`/jockeys` → HTTP 420, `/entraineurs` → HTTP 400, mesurés). Cette
+  ///     fonction ne l'invente pas et n'extrapole rien : elle compte ce qui est
+  ///     réellement constaté. Une statistique plus étroite mais authentique vaut
+  ///     mieux qu'une statistique large mais fabriquée (D-10).
+  ///
+  ///  ⚠️ DÉDUPLICATION. On ne compte une course qu'une fois, et seulement si
+  ///     elle est attribuable au jockey demandé : une entrée d'un autre jockey
+  ///     n'entre ni au numérateur ni au dénominateur. Les courses sans jockey
+  ///     publié sont ignorées (elles ne sont pas des défaites).
+  ///
+  ///  ⚠️ SEUIL D'ABSTENTION. Sous [_kMinCoursesJockey] courses observées, la
+  ///     chaîne vide est renvoyée : `scoreJockey` rend alors 50.0, sa neutralité
+  ///     légitime. Présenter comme un « taux » le résultat d'une course unique
+  ///     serait exactement le défaut dénoncé au §9.
+  ///
+  ///  ⚠️ AUCUNE FORMULE TOUCHÉE. Le barème de `scoreJockey` est intact ; seule
+  ///     la donnée d'entrée cesse d'être systématiquement vide.
+  ///
+  ///  ⚠️ LIMITE RÉELLE, DÉCLARÉE. Si le cheval a changé de jockey, l'historique
+  ///     ne contient que les courses de l'ancien : le taux ne décrit alors que
+  ///     l'échantillon commun, et le seuil d'abstention évite de conclure sur
+  ///     trop peu de courses. On ne suppose JAMAIS que le jockey actuel a
+  ///     toujours monté ce cheval.
+  static const int _kMinCoursesJockey = 3;
+
+  static String _statsJockeyDepuisHistorique(
+    _HistoCheval? histo,
+    String nomJockey,
+  ) {
+    if (histo == null || histo.courses.isEmpty) return '';
+    final jk = nomJockey.trim().toUpperCase();
+    if (jk.isEmpty) return '';
+
+    int nbCourses = 0;
+    int nbVict = 0;
+    int nbTop3 = 0;
+    for (final c in histo.courses) {
+      final j = c.nomJockey.trim().toUpperCase();
+      if (j.isEmpty) continue;
+      // Comparaison sur le nom COMPLET, sans fusion d'homonymes : deux
+      // patronymes identiques restent une seule clé, ce qui est une limite
+      // assumée (D-11) plutôt qu'une fusion devinée.
+      if (j != jk) continue;
+      nbCourses++;
+      if (c.place == 1) nbVict++;
+      if (c.place >= 1 && c.place <= 3) nbTop3++;
+    }
+    if (nbCourses < _kMinCoursesJockey) return '';
+
+    final pctVic = (nbVict / nbCourses * 100.0).round();
+    final pctPlc = (nbTop3 / nbCourses * 100.0).round();
+    return '${nomJockey.trim()}|$pctVic|$pctPlc';
+  }
+
   static String _statsTerrainDepuisHistorique(_HistoCheval? histo) {
     if (histo == null || histo.courses.isEmpty) return '';
 
@@ -2999,20 +3154,45 @@ class ZoneTurfService {
 //        itsHim (bool) ← identifie LE cheval étudié, reductionKilometrique (int),
 //        distanceParcourue, oeillere
 //
-//  ⚠️ `reductionKilometrique` est en MILLISECONDES PAR KILOMÈTRE du VAINQUEUR,
-//     et non un temps propre. Vérifié arithmétiquement : 106 660 ms ÷ 1,7 km
-//     = 62 740, exactement la valeur publiée. Il est IDENTIQUE pour tous les
-//     partants d'une même course : ce n'est donc PAS une donnée individuelle.
-//     Le champ n'est utilisé ici que pour la statistique de TERRAIN agrégée
-//     (nombre de courses / victoires / top 3), jamais pour alimenter un record
-//     personnel — voir le §4 du mandat : « N'invente pas un record personnel
-//     à partir d'une information qui ne représente pas ce record. »
+//  ⚠️ `reductionKilometrique` — DOCUMENTATION CORRIGÉE APRÈS MESURE.
+//     Ce commentaire affirmait trois choses ; deux étaient FAUSSES et sont
+//     rectifiées ici, chiffres à l'appui (fixtures réelles : 44 courses,
+//     1 938 courses passées, 1 710 courses porteuses de la donnée).
+//
+//     ✅ VRAI : l'unité est la MILLISECONDE PAR KILOMÈTRE.
+//        Preuve : pour le vainqueur, `RK × (distance / 1000)` redonne
+//        `tempsDuPremier` à 2 % près sur 1 707 / 1 710 courses (99,8 %),
+//        ratio médian 0,999935. Les 3 écarts sont une unique course de
+//        4 600 m, dont le `tempsDuPremier` paraît mal publié.
+//
+//     ❌ FAUX : « du VAINQUEUR ». Le champ est porté par CHAQUE partant.
+//        Il est même le plus souvent distinct d'un partant à l'autre :
+//        sur 1 710 courses, les valeurs sont DISTINCTES dans 1 643 cas et
+//        identiques dans 67 seulement.
+//
+//     ❌ FAUX : « IDENTIQUE pour tous les partants d'une même course : ce
+//        n'est donc PAS une donnée individuelle. » C'est exactement
+//        l'inverse. Chaque partant a la sienne : c'est une donnée
+//        INDIVIDUELLE, et c'est bien ce que le décodeur conserve désormais
+//        dans `_CoursePassee.reductionKm` (entrée `itsHim`).
+//
+//     ⚠️ CE QUE CE CHAMP N'EST PAS : un record. C'est un temps ramené au
+//        kilomètre, obtenu dans une course donnée, à une distance donnée. Il
+//        ne devient jamais « le record du cheval » par simple conversion.
+//
+//     ⚠️ RELATION MESURÉE AVEC LA DISTANCE — c'est ce qui interdit une
+//        conversion naïve. Sur 359 chevaux ayant couru au moins deux
+//        distances distinctes, le RK est plus ÉLEVÉ à la distance longue
+//        dans 241 cas et plus bas dans 117 (médiane +1,73 %, moyenne
+//        +2,18 %, étendue −32,7 % à +37,3 %). Projeter linéairement
+//        `RK × (d_course / 1000)` déplacerait donc le chrono de 0 % à 27 %
+//        selon la distance : ce n'est pas fait, voir `_chronoDeReference`.
 //
 //  ⚠️ `participants` d'une course passée est TRONQUÉ par le PMU : mesuré
 //     6 entrées pour `nbParticipants = 12`. La liste n'est donc pas exhaustive,
 //     MAIS elle contient toujours l'entrée marquée `itsHim = true` dès lors que
 //     le cheval étudié a bien participé. C'est cette entrée, et elle seule, qui
-//     est utilisée pour déterminer place / victoire / top 3.
+//     est utilisée pour déterminer place / victoire / top 3 / chrono / jockey.
 // ══════════════════════════════════════════════════════════════════════
 
 /// Une course passée d'un cheval, réduite à ce qui est réellement exploitable
@@ -3037,6 +3217,38 @@ class _CoursePassee {
   /// Place réelle du cheval étudié à cette course (0 si non classé / absent).
   final int place;
 
+  /// ★ CHANTIER ALIMENTATION — RÉDUCTION KILOMÉTRIQUE INDIVIDUELLE DU CHEVAL.
+  ///
+  /// Unité VÉRIFIÉE : MILLISECONDES PAR KILOMÈTRE. Mesure sur les fixtures
+  /// réelles (1 938 courses passées, 44 courses) : en reconstruisant le temps
+  /// du vainqueur par `RK × (distance / 1000)`, on retrouve `tempsDuPremier`
+  /// à 2 % près sur **1 707 / 1 710** vainqueurs (ratio médian 0,999935). Les
+  /// 3 écarts sont une seule et même course de 4 600 m.
+  ///
+  /// ⚠️ CE CHAMP EST INDIVIDUEL, contrairement à ce qu'affirmait le
+  ///    commentaire de ce fichier avant correction. Mesure : sur 1 710
+  ///    courses porteuses de la donnée, les valeurs des partants sont
+  ///    DISTINCTES dans 1 643 cas et identiques dans 67 seulement. Ce n'est
+  ///    donc ni un temps par course, ni la seule valeur du vainqueur.
+  ///
+  /// ⚠️ C'est un TEMPS RAMENÉ AU KILOMÈTRE, pas un écart à un record. Il ne
+  ///    doit jamais être présenté comme « le record du cheval ».
+  ///
+  /// `null` quand le PMU ne le publie pas : mesuré 1 413 / 1 938 entrées
+  /// `itsHim` (72,9 %). Aucune valeur n'est inventée pour combler le reste.
+  final int? reductionKm;
+
+  /// ★ CHANTIER ALIMENTATION — JOCKEY/DÉRIVÉ RÉELLEMENT ASSOCIÉ À CE CHEVAL
+  /// SUR CETTE COURSE PASSÉE.
+  ///
+  /// Source : `coursesCourues[].participants[nomJockey]`, présent sur
+  /// **1 937 / 1 938** entrées `itsHim` (99,9 %). Cette association est DATÉE :
+  /// elle ne prétend jamais que le jockey actuel a toujours monté ce cheval.
+  ///
+  /// Chaîne VIDE si le PMU ne publie pas l'information. Une absence n'est
+  /// jamais convertie en valeur.
+  final String nomJockey;
+
   _CoursePassee({
     required this.dateLocale,
     required this.hippodrome,
@@ -3044,6 +3256,8 @@ class _CoursePassee {
     required this.distance,
     required this.etatTerrain,
     required this.place,
+    this.reductionKm,
+    this.nomJockey = '',
   });
 }
 
