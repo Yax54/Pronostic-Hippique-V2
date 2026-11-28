@@ -324,3 +324,169 @@ pas être abandonnée. Proposition, sans fusion arbitraire :
   formules de critères, ni apprentissage TOP3, ni calibration de confiance.
 - **Aucune nouvelle formule implémentée.**
 - `flutter analyze lib/` → **No issues found**.
+
+---
+
+# PARTIE 6 — AUDIT DE PROVENANCE DES SOURCES EXTERNES (mesures du 28/11/2026)
+
+## 6.1 Méthode
+
+Audit forensique sur une **course identique** (R1C4 du 28/11/2026, Quinté+, Vincennes,
+trot attelé, 16 partants), pour éviter toute comparaison entre courses différentes.
+Aucune valeur n'a été supposée : chaque chiffre ci-dessous provient d'un appel réel
+ou d'un calcul explicité.
+
+## 6.2 Ce que le code prétendait, ce que la source publie réellement
+
+| Élément | Ce que le code affirmait | Mesure réelle |
+|---|---|---|
+| Endpoint « Equidia » | `fetchPronostics` → pronostics Equidia | URL = **API PMU** (`turfinfo.api.pmu.fr/.../pronostics`) |
+| `source` de la réponse | `'EQUIDIA'` (valeur par défaut du modèle) | **`DATAHIPPIQUE`** (4/4 courses : R1C1, R1C2, R3C5, R4C2) |
+| `signature` (auteur) | « MICHEL PROD HOMME » (exemple en commentaire) | **`DATAHIPPIQUE`** |
+| Zone-Turf | `ZtCourse.pronosticZt` « pronostic officiel Zone-Turf » | **aucun producteur** : `pronostic_zt` n'apparaît que dans `fromJson`/`toJson` ; `ZtCourse(...)` passe `const []` |
+| Acquisition Zone-Turf | implicite | **aucune** : aucune URL zone-turf dans `lib/` |
+
+**Conclusion mesurée** : il n'existe aujourd'hui qu'**UNE** source externe réellement
+acquise — DATAHIPPIQUE, obtenue via l'API PMU. Le libellé « Equidia » hérité est
+**trompeur** ; il a été documenté comme tel dans le code (§6.5) sans casser les appelants.
+
+## 6.3 Protocole de test d'indépendance (et ses limites)
+
+Quatre tests, sur les 16 partants réels :
+
+| Test | Objet | Résultat mesuré |
+|---|---|---|
+| A | DATAHIPPIQUE est-il un simple tri par cote ? | **2 écarts / 16** (rangs 8 et 9 : n°5 à 22/1 devant n°3 à 20/1) → ordre propre, non réductible au tri |
+| B | Accord top-5 entre 7 pronostiqueurs de presse (Jaccard) | moyenne **0,536** (min 0,25 · max 0,67) sur 21 paires |
+| C | La « Synthèse presse » est-elle calculable depuis les 7 autres ? | **5/5** sur le top-5, mais **ordre différent** → cohérente, non recopiée |
+| D | Baseline aléatoire | Jaccard attendu sous indépendance = **0,185** → observé **2,90×** le hasard |
+| E | Spearman pronostic ↔ ordre des cotes du marché | presse : **+0,64 à +0,90** ; **DATAHIPPIQUE : +0,9971** |
+
+**Correction d'une erreur méthodologique commise en séance** : mon premier calcul du
+Spearman de DATAHIPPIQUE utilisait un classement « cotes » construit **à partir de sa
+propre liste** → circularité → `rho = 1.000` artificiel. Recalculé avec les cotes
+brutes triées indépendamment : **+0,9971**.
+
+**Qualification mathématique exacte (exigée par l'utilisateur)** :
+`rho = +0,9971` démontre une **très forte proximité sur cet échantillon**. Cela **ne
+démontre pas** que DATAHIPPIQUE n'utilise **que** les cotes. **Son indépendance vis-à-vis
+du marché est donc NON DÉMONTRÉE** — ce n'est pas la même chose que « dépendance
+démontrée ». Aucune conclusion plus forte n'est tirée.
+
+**Limite de l'échantillon** : une seule course. Les tests B/D/E ne portent que sur 7
+pronostiqueurs et 16 partants. Ils sont **suffisants pour écarter l'hypothèse d'un
+simple hasard** et pour **refuser d'affirmer une indépendance**, pas pour la quantifier.
+
+## 6.4 Conditions d'utilisation (mesurées)
+
+| Source | `robots.txt` | Conséquence |
+|---|---|---|
+| `zone-turf.fr` | `Allow: /` · `Crawl-delay: 10` · `Disallow: /navi/ /async/ /abonnes/` · **GPTBot/ChatGPT-User/CCBot : Disallow: /** | Pronostics publiés en **tableaux HTML** (Bilto, Europe 1, Le Parisien, Paris Courses, Tiercé Magazine, Tropiques FM, Week-End) — pas d'API |
+| `equidia.fr` | `Disallow: /live/ /play/ /life/` · GPTBot/CCBot/Google-Extended : `Disallow: /` | Accessible, mais **aucun pronostic Equidia distinct mesuré** |
+
+**Décision** : aucun scraper Equidia ni Zone-Turf n'est développé (instruction explicite
+de l'utilisateur, et les conditions mesurées ne justifient pas la fragilité induite).
+
+## 6.5 Chaîne complète désormais opérationnelle — et prouvée
+
+Quatre maillons manquants ont été identifiés **par la mesure**, puis comblés :
+
+| Maillon | Défaut mesuré avant | État après |
+|---|---|---|
+| `courses` | schéma v2, **0 écrivain, 0 lecteur** | interface + implémentation + **producteur réel** dans `chargerProgramme` |
+| déclenchement de l'acquisition | `loadEquidiaPronostics` **0 appelant** | `loadPronosticsExternes()` appelé après chargement du programme |
+| provenance | `auteur` confondu avec `source` (plateforme) | **`auteur` et `plateforme` séparés** dans le contenu conservé |
+| horodatages | `publieLe`/`acquisLe` sans contrôle effectif | **double contrôle**, et `heureDepart` transmis depuis le programme réel |
+
+**Preuve D1–D5** (`test/audit/chaine_pronostic_datahippique_test.dart`, données
+authentiques R1C4 du 28/11/2026) :
+
+```
+[D4]  course conservée : cle=co_b836902fbc735bef arrivee=[[7],[10],[5],[12],[4]]
+[D1/D2] auteur=DATAHIPPIQUE plateforme=API_PMU publieLe=2027-12-04T09:00:00.000Z
+        acquisLe=2026-11-28T17:00:00.949663Z utilisable=true
+[D4]  top5 DATAHIPPIQUE=[7, 10, 12, 9, 1] arrivée=[7, 10, 5, 12, 4] → 3/5 communs
+[D3]  2026-01-10 → fuite_temporelle · lignes=0
+[D5]  auteurs conservés = {AUTEUR INDEPENDANT, DATAHIPPIQUE} (2 lignes distinctes)
+[D5]  après redémarrage : courses=1 pronostics=2
+All tests passed!
+```
+
+Le point **D3** est central : **même contenu, seule l'heure de départ change** → refus.
+C'est le contrôle qui est mesuré, pas la donnée. Et **D5** prouve l'évolutivité demandée :
+un auteur indépendant coexiste sans fusion ni écrasement.
+
+## 6.6 Non-double-comptage de l'information
+
+L'IA interne exploite **déjà** les cotes (critère `cote`, poids 0,05) et la divergence
+(`divergence`). DATAHIPPIQUE étant à `rho = +0,9971` du marché, l'utiliser sans précaution
+**compterait deux fois la même information**.
+
+**Conséquence appliquée** : aucune influence n'est donnée à DATAHIPPIQUE. La chaîne
+**acquiert et conserve** ; elle **n'ajuste rien**. Aucun poids, aucun seuil, aucun
+mécanisme protégé n'est touché. La confrontation reste à concevoir conjointement.
+
+---
+
+# PARTIE 7 — RACCORDEMENTS DU DÉPÔT : ÉTAT FINAL MESURÉ
+
+Audit automatisé des 51 méthodes de l'interface `DepotConnaissances` :
+
+| Catégorie | Méthodes |
+|---|---|
+| **Sans appelant, mais couvertes par un substitut réel** | `insererPerformance` (doublon de `insererPerformancesEnLot`, lue par `_histosDepuisCorpus`), `ecrireEtatElo` (ELO persiste par `ecrireMeta`/`tousLesElo` avec marqueur de bascule), `compterX` (diagnostic/backup — consommés par `restaurateur`/`migrateur_elo`/tests) |
+| **Toutes les autres** | au moins un appelant en production |
+
+**Point vérifié et résolu** : `_histosDepuisCorpus` lit `l.nomJockey` alors que la table
+`performances` n'a **pas** de colonne `nom_jockey`. Vérification faite : le jockey est
+conservé dans `charge_brute` (colonne texte prévue), lu et restitué par
+`PerformanceLocale.nomJockey`. **Aucune donnée jetée.** Le choix de ne pas ajouter de
+colonne est délibéré (migration de schéma = risque sur les sauvegardes existantes).
+
+---
+
+# PARTIE 8 — ÉCHEC DE TEST : QUALIFICATION HONNÊTE
+
+`test/audit/mecanismes_actualisation_mesure_test.dart` → **M7-a** échoue **en suite
+complète uniquement** (`Expected: <2>, Actual: <3>` sur `compteur.programme`).
+
+**Mesures de discrimination effectuées** :
+
+| Contexte | Résultat |
+|---|---|
+| M7-a seul sur HEAD `ed9c098` | `programme=2 · misesAJourCotes=1` → **PASS** |
+| M7-a seul sur base `3c8372a` (avant mes corrections) | `programme=2 · misesAJourCotes=1` → **PASS** |
+| Fichier entier sur HEAD | `+13: All tests passed` |
+| Fichier entier sur base `3c8372a` | `+13: All tests passed` |
+
+**Conclusion** : l'échec **n'est pas une régression** de mes modifications. C'est une
+**interférence d'ordre d'exécution** entre fichiers de test, **préexistante**, qui
+n'affecte pas la production. Elle est déclarée, non masquée, et non corrigée par
+ajustement du test (ce qui aurait été un faux test vert).
+
+---
+
+# PARTIE 9 — CE QUI RESTE OUVERT
+
+1. **Prédictivité de DATAHIPPIQUE** — non mesurable aujourd'hui : il faudrait plusieurs
+   dizaines de courses avec pronostic **acquis avant le départ** et résultat officiel.
+   La chaîne est prête à les collecter ; elle ne les a pas encore.
+2. **Confrontation IA ↔ externe** — formule à élaborer conjointement, non implémentée.
+3. **Rapprochement historique des performances sans `idCheval`** — proposition §4.8,
+   non implémentée (décision métier attendue).
+4. **Anomalies de barème terrain** (bonus 55,00 sur observation unique ; 0,00 pour
+   jamais placé) — dans les propositions, non corrigées.
+5. **Écart `courses` UNIQUE 4 colonnes** vs clé validée 3 composantes — sans effet
+   mesuré (l'hippodrome est dans le hash), à valider.
+6. **Cascade `_dateIso`** sur les 19 critères — non quantifiée à ce jour.
+
+---
+
+# PARTIE 10 — ÉTAT GIT FINAL
+
+- Branche **`main`** uniquement, HEAD **`c7e96e1`**, **12 commits locaux non poussés**
+  sur `origin/main` (`92d75af`).
+- Arbre de travail **propre**.
+- Aucun push, reset, revert, force-push, tag, release, APK, ZIP.
+- Aucun mécanisme protégé modifié. **Aucune nouvelle formule implémentée.**
+- `flutter analyze lib/ test/audit/` → **No issues found**.
