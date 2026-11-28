@@ -744,6 +744,117 @@ class DepotSqlite implements DepotConnaissances {
     return (rows.first['n'] as num).toInt();
   }
 
+  // ---------------------------------------------------------------- courses
+  //
+  //  ★ DÉFAUT COMBLÉ — la table `courses` existait dans le schéma v2 mais
+  //    n'avait AUCUN écrivain ni AUCUN lecteur dans l'interface du dépôt.
+  //    Aucune course n'était donc jamais conservée, et `pronostics.cle_course`
+  //    ne pouvait désigner aucune ligne réelle.
+  //
+  //  La clé primaire est le mécanisme VALIDÉ `Identifiants.cleCourse` — le même
+  //  que `pronostics.cle_course`. Les deux tables partagent donc réellement le
+  //  même espace de clés.
+
+  @override
+  Future<bool> upsertCourse({
+    required String id,
+    required String dateCourse,
+    required int reunion,
+    required int course,
+    required String source,
+    String hippodrome = '',
+    String? libelle,
+    String? discipline,
+    int? distance,
+    String? categorie,
+    String? etatTerrain,
+    String? typePiste,
+    int? nbParticipants,
+    String? arrivee,
+    String statut = 'connue',
+    String? chargeBrute,
+    String? empreinteSource,
+  }) async {
+    final maintenant = DateTime.now().toUtc().toIso8601String();
+    final int idLigne = await _executeur.insert(
+      'courses',
+      <String, Object?>{
+        'id': id,
+        'date_course': dateCourse.trim(),
+        'reunion': reunion,
+        'course': course,
+        'hippodrome': hippodrome.trim().toUpperCase(),
+        'libelle': libelle,
+        'discipline': discipline,
+        'distance': distance,
+        'categorie': categorie,
+        'etat_terrain': etatTerrain,
+        'type_piste': typePiste,
+        'nb_participants': nbParticipants,
+        'arrivee': arrivee,
+        'statut': statut,
+        'source': source,
+        'charge_brute': chargeBrute,
+        'empreinte_source': empreinteSource,
+        'cree_le': maintenant,
+        'maj_le': maintenant,
+      },
+      // `UNIQUE (date_course, reunion, course, hippodrome)` : un réenregistrement
+      // bascule sur la mise à jour, jamais sur un doublon.
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+    if (idLigne == 0) {
+      // La ligne existait : mise à jour des champs variables uniquement.
+      // `cree_le` est PRÉSERVÉ — il dit quand la course a été vue la 1re fois.
+      await _executeur.update(
+        'courses',
+        <String, Object?>{
+          'hippodrome': hippodrome.trim().toUpperCase(),
+          'libelle': libelle,
+          'discipline': discipline,
+          'distance': distance,
+          'categorie': categorie,
+          'etat_terrain': etatTerrain,
+          'type_piste': typePiste,
+          'nb_participants': nbParticipants,
+          'arrivee': arrivee,
+          'statut': statut,
+          'source': source,
+          'charge_brute': chargeBrute,
+          'empreinte_source': empreinteSource,
+          'maj_le': maintenant,
+        },
+        where: 'id = ?',
+        whereArgs: <Object?>[id],
+      );
+      return false;
+    }
+    return true;
+  }
+
+  @override
+  Future<Map<String, Object?>?> chargerCourseParCle(String id) async {
+    if (id.trim().isEmpty) return null;
+    final rows = await _executeur.query('courses',
+        where: 'id = ?', whereArgs: <Object?>[id.trim()], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> chargerCoursesParDate(
+      String dateCourse) async {
+    if (dateCourse.trim().isEmpty) return const <Map<String, Object?>>[];
+    return _executeur.query(
+      'courses',
+      where: 'date_course = ?',
+      whereArgs: <Object?>[dateCourse.trim()],
+      orderBy: 'reunion ASC, course ASC',
+    );
+  }
+
+  @override
+  Future<int> compterCourses() async => _compter('courses');
+
   // ---------------------------------------------------------------- rapports
 
   @override

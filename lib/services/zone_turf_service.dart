@@ -9,6 +9,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../data/connaissances/_acquisition/acquisition_pmu.dart';
+import '../data/connaissances/_adapters/pont_elo.dart';
+import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
@@ -637,6 +639,35 @@ class ZoneTurfService {
             //   l'objet course du JSON, donc là où le PMU le publie. Aucune
             //   requête supplémentaire : `c` EST déjà le JSON de la course.
             arriveeDefinitive: _lireDrapeauDefinitif(c),
+          ));
+
+          // ★ PRODUCTEUR DE LA TABLE `courses` (défaut mesuré : zéro écrivain).
+          //
+          //   Sans cette ligne, AUCUNE course n'est jamais conservée, donc :
+          //     • `pronostics.cle_course` ne peut désigner aucune ligne réelle ;
+          //     • le rapprochement pronostic ↔ course ↔ résultat officiel est
+          //       impossible ;
+          //     • les 19 critères ne peuvent pas comparer une course à son
+          //       passé par identité de course.
+          //
+          //   La clé est le mécanisme VALIDÉ `Identifiants.cleCourse`, le même
+          //   que celui déjà produit par `DepotPronosticsExternes` : les deux
+          //   tables partagent donc réellement le même espace de clés.
+          //
+            //   ⚠️ NON BLOQUANT : toute erreur SQLite est absorbée. Un dépôt
+            //      indisponible ne doit jamais empêcher l'affichage du programme.
+          unawaited(_persisterCourse(
+            dateStr: dateStr,
+            numR: numOfficiel,
+            numC: numOrdre,
+            hippodrome: lieu,
+            libelle: nomCourse,
+            discipline: disc,
+            distance: distanceM,
+            categorie: categorieReelle,
+            etatTerrain: pisteReelle,
+            nbParticipants: partants.length,
+            arrivee: _arriveeDepuisJson(c),            statut: (c['statut'] as String?) ?? 'connue',
           ));
         }
 
@@ -3119,6 +3150,110 @@ class ZoneTurfService {
   ///
   /// ⚠️ NON BLOQUANT : une panne du dépôt ne doit jamais casser l'analyse en
   ///    cours, comme pour les autres persistances de corpus.
+  // ══════════════════════════════════════════════════════════════════════
+  //  PRODUCTEUR DE LA TABLE `courses`
+  //
+  //  ★ DÉFAUT MESURÉ — la table `courses` existait dans le schéma v2 mais
+  //    n'avait AUCUN écrivain ni AUCUN lecteur : aucune course n'était donc
+  //    jamais conservée.
+  //
+  //  CONSÉQUENCES EN CASCADE MESURÉES :
+  //    • `pronostics.cle_course` (colonne prévue) ne pouvait désigner aucune
+  //      ligne réelle → le rapprochement pronostic ↔ course était impossible ;
+  //    • aucune arrivée officielle n'était associée à une course conservée ;
+  //    • les 19 critères ne pouvaient pas comparer une course à son passé par
+  //      identité de course.
+  //
+  //  La clé est le mécanisme VALIDÉ `Identifiants.cleCourse` — EXACTEMENT le
+  //  même que celui produit par `DepotPronosticsExternes` pour
+  //  `pronostics.cle_course`. Les deux tables partagent donc réellement le
+  //  même espace de clés, sans réimplémentation locale et sans nouvelle
+  //  stratégie de clé primaire.
+  // ══════════════════════════════════════════════════════════════════════
+
+  static Future<void> _persisterCourse({
+    required String dateStr,
+    required int numR,
+    required int numC,
+    required String hippodrome,
+    required String libelle,
+    required String discipline,
+    required int distance,
+    required String categorie,
+    required String etatTerrain,
+    required int nbParticipants,
+    required String? arrivee,
+    required String statut,
+  }) async {
+    try {
+      final depot = PontElo.instance.depotPourSauvegarde;
+      if (depot == null) return;
+      // `dateStr` arrive au format DDMMYYYY (format natif de l'API PMU et de
+      // tous les producteurs de corpus). `cleCourse` et la colonne
+      // `date_course` attendent AAAA-MM-JJ : la conversion est faite ICI, une
+      // seule fois, jamais devinée par le consommateur.
+      final String dateIso = _isoDepuisDdmmyyyy(dateStr);
+      if (dateIso.isEmpty) return;
+      final String cle = ident.cleCourse(
+        dateCourse: dateIso,
+        reunion: numR,
+        course: numC,
+        hippodrome: hippodrome,
+      );
+      await depot.upsertCourse(
+        id: cle,
+        dateCourse: dateIso,
+        reunion: numR,
+        course: numC,
+        source: 'PMU_PROGRAMME',
+        hippodrome: hippodrome,
+        libelle: libelle,
+        discipline: discipline,
+        distance: distance > 0 ? distance : null,
+        categorie: categorie,
+        etatTerrain: etatTerrain,
+        nbParticipants: nbParticipants,
+        arrivee: arrivee,
+        statut: statut,
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[ZoneTurf] course non persistée : $e');
+    }
+  }
+
+  /// `DDMMYYYY` → `AAAA-MM-JJ`. Rend `''` si la forme n'est pas reconnue :
+  /// aucune date n'est inventée.
+  static String _isoDepuisDdmmyyyy(String d) {
+    final s = d.trim();
+    if (s.length != 8) return '';
+    final jour = int.tryParse(s.substring(0, 2));
+    final mois = int.tryParse(s.substring(2, 4));
+    final annee = int.tryParse(s.substring(4, 8));
+    if (jour == null || mois == null || annee == null) return '';
+    if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return '';
+    return '${annee.toString().padLeft(4, '0')}-'
+        '${mois.toString().padLeft(2, '0')}-'
+        '${jour.toString().padLeft(2, '0')}';
+  }
+
+  /// Arrivée officielle lue sur le JSON de course, via le mécanisme DÉJÀ
+  /// VALIDÉ `ArriveeOfficielleService.lireOrdreArrivee` (qui préserve les ex
+  /// æquo et REFUSE une structure partielle plutôt que de stocker une arrivée
+  /// incomplète présentée comme complète).
+  ///
+  /// Rend `null` si la course n'a pas encore d'arrivée : c'est le cas NORMAL
+  /// d'une course à venir.
+  static String? _arriveeDepuisJson(Map<String, dynamic> c) {
+    try {
+      final groupes = ArriveeOfficielleService.lireOrdreArrivee(
+          c['ordreArrivee']);
+      if (groupes == null || groupes.isEmpty) return null;
+      return jsonEncode(groupes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> _persisterIdentites(
     List<ZtPartant> partants,
     String discipline,

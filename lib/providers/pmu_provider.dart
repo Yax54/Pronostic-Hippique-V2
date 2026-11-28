@@ -6,6 +6,7 @@ import '../models/pmu_models.dart';
 import '../models/decision_gain_pmu.dart';
 import '../utils/comparaison_monetaire.dart' show memeMontantOuTousDeuxNuls;
 import '../services/pmu_api_service.dart';
+import '../data/connaissances/_services/depot_pronostics_externes.dart';
 import '../services/branchement_verdict_course.dart'
     show construireTicketPrediction, appliquerVerdictPrediction;
 import '../services/resolution_gain_ticket_pmu.dart'
@@ -377,21 +378,100 @@ class PmuProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<EquidiaPronostics?> loadEquidiaPronostics(PmuCourse course) async {
+  Future<EquidiaPronostics?> loadEquidiaPronostics(PmuCourse course,
+      {PmuReunion? reunion}) async {
     final key = 'R${course.numReunion}C${course.numOrdre}';
     if (_equidiaCache.containsKey(key)) return _equidiaCache[key];
     try {
       final prono = await PmuApiService.fetchPronostics(
-          _dateStr, course.numReunion, course.numOrdre);
+          _dateStr, course.numReunion, course.numOrdre,
+          // ★ L'heure de départ vient du PROGRAMME DÉJÀ CHARGÉ, pas de
+          //   l'endpoint pronostics qui ne la publie pas. Sans elle, le
+          //   contrôle de non-fuite temporelle resterait inopérant.
+          heureDepart: course.heureDepart);
       if (prono != null && !prono.isEmpty) {
         _equidiaCache[key] = prono;
         notifyListeners();
+        // ★ PRODUCTEUR DE LA TABLE `pronostics` (défaut mesuré : zéro
+        //   producteur en production ; la conservation était en RAM seule et
+        //   un redémarrage perdait tout).
+        //
+        //   L'AUTEUR REVENDIQUÉ EST LU SUR LA RÉPONSE RÉELLE, jamais déduit
+        //   du nom de la méthode : c'est ce qui permet de constater que
+        //   `source == signature == 'DATAHIPPIQUE'` alors que le code
+        //   prétendait interroger Equidia.
+        unawaited(_conserverPronostic(
+          prono,
+          dateStr: _dateStr,
+          numR: course.numReunion,
+          numC: course.numOrdre,
+          hippodrome: reunion?.hippodrome ?? '',
+          discipline: course.discipline,
+        ));
         return prono;
       }
     } catch (e) {
       if (kDebugMode) debugPrint('loadEquidiaPronostics error: $e');
     }
     return null;
+  }
+
+  /// Conserve un pronostic externe dans le dépôt de connaissances.
+  ///
+  /// ⚠️ NON BLOQUANT ET SANS EFFET SUR LE PRONOSTIC : cette méthode écrit une
+  ///    connaissance datée et attribuée. Elle ne modifie AUCUN poids, AUCUN
+  ///    score de critère et n'ajuste PAS le pronostic de l'IA. La confrontation
+  ///    n'est pas implémentée (propositions dans
+  ///    `docs/PROPOSITIONS_CONFRONTATION_EXTERNE.md`).
+  static Future<void> _conserverPronostic(
+    EquidiaPronostics prono, {
+    required String dateStr,
+    required int numR,
+    required int numC,
+    required String hippodrome,
+    required String discipline,
+  }) async {
+    try {
+      // `dateStr` est en DDMMYYYY (format natif PMU) ; le dépôt attend
+      // AAAA-MM-JJ. Conversion explicite, jamais devinée.
+      if (dateStr.length != 8) return;
+      final String dateIso = '${dateStr.substring(4, 8)}-'
+          '${dateStr.substring(2, 4)}-'
+          '${dateStr.substring(0, 2)}';
+      final List<int> classement = <int>[
+        for (final EquidiaSelection s in prono.selections) s.numPartant,
+      ].where((n) => n > 0).toList();
+      if (classement.isEmpty) return;
+
+      // PROVENANCE RÉELLE : on préfère `signature` (l'auteur revendiqué) et on
+      // retombe sur `source` seulement si elle est vide. Les deux valent
+      // mesurablement 'DATAHIPPIQUE' sur l'endpoint PMU.
+      final String auteur = prono.signature.trim().isNotEmpty
+          ? prono.signature.trim()
+          : prono.source.trim();
+      if (auteur.isEmpty) return;
+
+      await DepotPronosticsExternes.instance.conserver(
+        PronosticExterneBrut(
+          // ★ L'auteur mesuré sur la réponse est DATAHIPPIQUE, obtenu VIA l'API
+          //   PMU. Les deux informations sont transmises séparément : les
+          //   confondre fabriquerait une indépendance qui n'existe pas.
+          source: SourcePronosticExterne.datahippique,
+          plateformeAcquisition: 'API_PMU',
+          auteurRevendique: auteur,
+          dateCourse: dateIso,
+          reunion: numR,
+          course: numC,
+          hippodrome: hippodrome,
+          discipline: discipline,
+          classement: classement,
+          publieLe: prono.publieLe,
+          heureDepart: prono.heureDepart,
+        ),
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[PmuProvider] pronostic non conservé : $e');
+    }
   }
 
   EquidiaPronostics? getEquidiaPronostics(int numR, int numC) {

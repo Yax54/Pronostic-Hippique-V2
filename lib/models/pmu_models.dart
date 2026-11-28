@@ -498,12 +498,34 @@ class EquidiaPronostics {
   final String signature;        // ex: "MICHEL PROD HOMME" (pronostiqueur)
   final List<EquidiaSelection> selections;
 
+  /// ★ Instant de DÉPART de la course, fourni par l'APPELANT depuis le
+  ///   programme déjà chargé (`PmuCourse.heureDepart`).
+  ///
+  ///   L'endpoint `/pronostics` ne publie AUCUN instant de départ : il ne
+  ///   connaît que `dateReunion` (minuit de la journée). Sans cette valeur,
+  ///   le contrôle de non-fuite temporelle de `DepotPronosticsExternes`
+  ///   resterait INOPÉRANT, et un pronostic récupéré après l'arrivée
+  ///   pourrait être conservé comme s'il avait été disponible avant la
+  ///   course — ce qui fabriquerait une performance prédictive inexistante.
+  ///
+  ///   ⚠️ Aucune heure n'est devinée ici : si l'appelant n'en fournit pas,
+  ///      la valeur reste `null` et la connaissance sera conservée avec
+  ///      `utilisableAvantCourse: false`.
+  final DateTime? heureDepart;
+
+  /// ★ Instant de PUBLICATION, tel que la source le déclare, s'il le déclare.
+  ///   L'endpoint mesuré n'expose PAS d'horodatage de publication distinct :
+  ///   la valeur reste donc `null` et n'est jamais inventée.
+  final DateTime? publieLe;
+
   EquidiaPronostics({
     required this.numReunion,
     required this.numCourse,
     required this.source,
     required this.signature,
     required this.selections,
+    this.heureDepart,
+    this.publieLe,
   });
 
   factory EquidiaPronostics.fromJson(Map<String, dynamic> json) {

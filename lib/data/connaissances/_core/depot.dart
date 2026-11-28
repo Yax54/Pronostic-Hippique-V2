@@ -378,6 +378,54 @@ abstract class DepotConnaissances {
 
   Future<int> compterPerformances();
 
+  // ------------------------------------------------------------------ courses
+  //
+  /// Enregistre (ou met à jour) une COURSE dans la table permanente `courses`.
+  ///
+  /// ★ DÉFAUT MESURÉ — la table `courses` existait dans le schéma v2 mais
+  ///   n'avait AUCUN écrivain ni AUCUN lecteur dans l'interface du dépôt :
+  ///   aucune course n'était donc jamais conservée. Conséquence en cascade :
+  ///   `pronostics.cle_course` (colonne prévue, alimentée par les producteurs
+  ///   de pronostics) ne pouvait désigner aucune ligne réelle, et le
+  ///   rapprochement pronostic ↔ course ↔ résultat officiel était impossible.
+  ///
+  /// La clé primaire est le mécanisme VALIDÉ `Identifiants.cleCourse`, le même
+  /// que celui utilisé par `pronostics.cle_course` : les deux tables partagent
+  /// donc réellement le même espace de clés, sans réimplémentation locale.
+  ///
+  /// Idempotent : réenregistrer la même course met à jour ses champs variables
+  /// (statut, arrivée, nombre de partants) sans créer de doublon.
+  ///
+  /// Rend `true` si une ligne a été créée, `false` si elle a été mise à jour.
+  Future<bool> upsertCourse({
+    required String id,
+    required String dateCourse,
+    required int reunion,
+    required int course,
+    required String source,
+    String hippodrome = '',
+    String? libelle,
+    String? discipline,
+    int? distance,
+    String? categorie,
+    String? etatTerrain,
+    String? typePiste,
+    int? nbParticipants,
+    String? arrivee,
+    String statut = 'connue',
+    String? chargeBrute,
+    String? empreinteSource,
+  });
+
+  /// Relit une course par sa clé validée. `null` si elle n'est pas connue.
+  Future<Map<String, Object?>?> chargerCourseParCle(String id);
+
+  /// Relit les courses d'une DATE (`AAAA-MM-JJ`), triées par réunion puis
+  /// numéro de course. Rend une liste vide si rien n'est connu — jamais `null`.
+  Future<List<Map<String, Object?>>> chargerCoursesParDate(String dateCourse);
+
+  Future<int> compterCourses();
+
   /// Enregistre une OBSERVATION permanente (composition d'une course, etc.).
   ///
   /// La table `observations` est déclarée permanente : aucune purge

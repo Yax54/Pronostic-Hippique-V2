@@ -258,8 +258,22 @@ class PmuApiService {
   // ─── Pronostics Equidia ───────────────────────────────────────────────────
 
   /// Récupère les vrais pronostics Equidia pour une course.
+  ///
+  /// ★ PROVENANCE RÉELLE MESURÉE — cet endpoint (`/programme/{date}/R{nR}/C{nC}
+  ///   /pronostics`) appartient à l'API PMU et sa réponse porte
+  ///   `source: 'DATAHIPPIQUE'` et `signature: 'DATAHIPPIQUE'` (mesuré sur
+  ///   R1C1, R1C2, R3C5, R4C2 du 29/11/2026 : 4/4). Le nom de la méthode et
+  ///   le libellé « Equidia » hérités du code sont DONC TROMPEURS : ce n'est
+  ///   pas une acquisition Equidia, c'est l'acquisition DATAHIPPIQUE relayée
+  ///   par l'API PMU. Le renommage n'est pas fait ici pour ne pas casser les
+  ///   appelants ; la provenance réelle est, elle, conservée en aval.
+  ///
+  /// [heureDepart] : instant de départ RÉEL de la course, fourni par
+  /// l'appelant depuis le programme déjà chargé. Il est indispensable au
+  /// contrôle de non-fuite temporelle en aval ; l'endpoint ne le publie pas.
   static Future<EquidiaPronostics?> fetchPronostics(
-      String date, int numR, int numC) async {
+      String date, int numR, int numC,
+      {DateTime? heureDepart}) async {
     final url = kIsWeb
         ? '$_proxyBase/programme/$date/R$numR/C$numC/pronostics'
         : '$_baseUrl/programme/$date/R$numR/C$numC/pronostics?$_specialisation';
@@ -271,7 +285,17 @@ class PmuApiService {
       if (resp.statusCode != 200) return null;
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       if (data['selection'] == null) return null;
-      return EquidiaPronostics.fromJson(data);
+      final prono = EquidiaPronostics.fromJson(data);
+      // L'heure de départ ne vient PAS de la réponse : elle est transmise par
+      // l'appelant. Aucune valeur n'est inventée si elle est absente.
+      return EquidiaPronostics(
+        numReunion: prono.numReunion,
+        numCourse: prono.numCourse,
+        source: prono.source,
+        signature: prono.signature,
+        selections: prono.selections,
+        heureDepart: heureDepart,
+      );
     } catch (e) {
       if (kDebugMode) debugPrint('❌ fetchPronostics R${numR}C$numC error: $e');
       return null;

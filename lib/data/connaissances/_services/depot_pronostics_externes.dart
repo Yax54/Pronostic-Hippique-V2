@@ -46,13 +46,53 @@ import '../_core/identifiants.dart' as ident;
 
 /// Une source externe de pronostic. L'énumération est fermée : ajouter une
 /// source est une décision métier, pas un effet de bord technique.
+///
+/// ★ DISTINCTION FONDAMENTALE — À NE JAMAIS CONFONDRE :
+///
+///   • [plateformeAcquisition] : OÙ la donnée a été obtenue techniquement.
+///   • [auteurRevendique] (porté par [PronosticExterneBrut]) : QUI a réellement
+///     produit l'analyse, tel que la source le déclare.
+///
+///   Ces deux notions ne coïncident pas, et les confondre fabrique une fausse
+///   indépendance. MESURE : l'endpoint PMU `/programme/{date}/R{n}/C{n}
+///   /pronostics` publie `source: 'DATAHIPPIQUE'` et
+///   `signature: 'DATAHIPPIQUE'` (4/4 courses mesurées le 29/11/2026). La
+///   plateforme d'acquisition est donc PMU, mais l'AUTEUR est DATAHIPPIQUE.
+///
+///   L'énumération ci-dessous énumère donc les AUTEURS identifiés, et l'énoncé
+///   `pmu` est conservé pour la compatibilité des contenus déjà écrits par des
+///   versions antérieures — il n'est plus produit par le chemin corrigé.
 enum SourcePronosticExterne {
+  /// Auteur réel mesuré sur l'API PMU (source ET signature).
+  datahippique('DATAHIPPIQUE'),
+
+  /// ⚠️ Valeur HISTORIQUE : désignait la plateforme d'acquisition, pas un
+  ///    auteur. Conservée pour relire les contenus déjà écrits.
   pmu('PMU'),
+
+  /// Aucun auteur Equidia n'a été mesuré : l'appel dit « Equidia » renvoie
+  /// DATAHIPPIQUE. Valeur conservée pour ne pas perdre d'anciens contenus.
   equidia('EQUIDIA'),
+
+  /// Aucune acquisition Zone-Turf n'existe. Valeur conservée pour la même
+  /// raison, et prête à recevoir un auteur réellement indépendant.
   zoneTurf('ZONE_TURF');
 
   const SourcePronosticExterne(this.code);
   final String code;
+
+  /// Libellé de la PLATEFORME technique d'obtention, distincte de l'auteur.
+  /// Sert à documenter la provenance sans la confondre avec l'analyse.
+  String get plateformeAcquisition {
+    switch (this) {
+      case SourcePronosticExterne.datahippique:
+      case SourcePronosticExterne.pmu:
+        return 'API_PMU';
+      case SourcePronosticExterne.equidia:
+      case SourcePronosticExterne.zoneTurf:
+        return 'AUCUNE';
+    }
+  }
 
   static SourcePronosticExterne? depuisCode(String? c) {
     final String v = (c ?? '').trim().toUpperCase();
@@ -76,9 +116,17 @@ class PronosticExterneBrut {
     required this.publieLe,
     this.heureDepart,
     this.discipline = '',
+    this.plateformeAcquisition = '',
   });
 
   final SourcePronosticExterne source;
+
+  /// OÙ la donnée a été obtenue techniquement (`'API_PMU'`).
+  ///
+  /// ★ Distinct de [auteurRevendique] : la plateforme d'acquisition n'est PAS
+  ///   l'auteur de l'analyse. Si l'appelant ne la fournit pas, la valeur
+  ///   déclarée par la source est utilisée — aucune plateforme inventée.
+  final String plateformeAcquisition;
 
   /// Qui revendique le pronostic (« MICHEL PROD HOMME » pour Equidia).
   ///
@@ -196,6 +244,15 @@ class DepotPronosticsExternes {
 
     final String contenu = jsonEncode(<String, Object?>{
       'version': kVersionContenu,
+      // ★ DEUX CHAMPS DISTINCTS, JAMAIS CONFONDUS :
+      //   `auteur`      = QUI a produit l'analyse ('DATAHIPPIQUE').
+      //   `plateforme`  = OÙ elle a été obtenue techniquement ('API_PMU').
+      //   Les fusionner fabriquerait une indépendance inexistante.
+      'auteur': p.auteurRevendique.trim().toUpperCase(),
+      'plateforme': p.plateformeAcquisition.trim().isNotEmpty
+          ? p.plateformeAcquisition.trim().toUpperCase()
+          : p.source.plateformeAcquisition,
+      // Conservé pour la compatibilité de lecture des contenus antérieurs.
       'source': p.source.code,
       'auteurRevendique': p.auteurRevendique.trim().toUpperCase(),
       'classement': p.classement,
