@@ -159,20 +159,40 @@ class DepotPronosticsExternes {
 
     // ── Non-fuite temporelle (§24) : mécanique, jamais statistique ────────
     //
-    //   Un pronostic dont la PUBLICATION est postérieure au DÉPART ne peut pas
-    //   avoir servi à parier : le conserver comme connaissance « disponible
-    //   avant la course » serait un mensonge et fausserait toute mesure A/B/C.
-    //   On ne l'invente pas non plus « disponible » : on le refuse.
-    //   Si l'un des deux instants est inconnu, on ne peut PAS conclure à une
-    //   fuite : on conserve, et l'absence d'horodatage reste visible dans le
-    //   contenu (champ `publieLe` à null), ce qui permettra de l'exclure des
-    //   mesures ultérieures.
-    if (p.publieLe != null &&
-        p.heureDepart != null &&
-        p.publieLe!.isAfter(p.heureDepart!)) {
-      return const ResultatConservation(
-          conserve: false, motif: 'fuite_temporelle');
+    //   DEUX horodatages, de natures DIFFÉRENTES, sont contrôlés :
+    //
+    //   1. `publieLe` — instant de publication DÉCLARÉ par la source. Il est
+    //      utile mais FALSIFIABLE : une source peut antidater, ou publier une
+    //      « cote probable » après coup.
+    //
+    //   2. `acquisLe` — instant où NOTRE système a réellement obtenu la
+    //      donnée. Il est FACTUEL et non falsifiable : c'est lui qui prouve
+    //      qu'une connaissance était disponible avant le départ.
+    //
+    //   Règle appliquée :
+    //    • `acquisLe > heureDepart` ⇒ REFUS. La connaissance n'existait pas
+    //      avant la course, quel que soit ce que la source prétend. C'est le
+    //      contrôle décisif : sans lui, un pronostic récupéré après l'arrivée
+    //      pourrait être présenté comme « disponible avant », ce qui
+    //      fabriquerait une performance prédictive inexistante.
+    //    • `publieLe > heureDepart` ⇒ REFUS également (antidatage détecté).
+    //    • Instant de départ INCONNU ⇒ on ne peut pas conclure. La donnée est
+    //      conservée, mais marquée `utilisableAvantCourse: false` : elle reste
+    //      une connaissance brute, exclue de toute mesure A/B/C ultérieure.
+    final DateTime acquisLe = DateTime.now().toUtc();
+    final bool departConnu = p.heureDepart != null;
+
+    if (departConnu) {
+      if (acquisLe.isAfter(p.heureDepart!)) {
+        return const ResultatConservation(
+            conserve: false, motif: 'fuite_temporelle');
+      }
+      if (p.publieLe != null && p.publieLe!.isAfter(p.heureDepart!)) {
+        return const ResultatConservation(
+            conserve: false, motif: 'fuite_temporelle');
+      }
     }
+    final bool utilisableAvantCourse = departConnu;
 
     final String contenu = jsonEncode(<String, Object?>{
       'version': kVersionContenu,
@@ -180,7 +200,13 @@ class DepotPronosticsExternes {
       'auteurRevendique': p.auteurRevendique.trim().toUpperCase(),
       'classement': p.classement,
       'publieLe': p.publieLe?.toUtc().toIso8601String(),
+      // Instant d'ACQUISITION réel : factuel, non falsifiable, conservé pour
+      // que toute mesure ultérieure puisse vérifier la disponibilité réelle.
+      'acquisLe': acquisLe.toIso8601String(),
       'heureDepart': p.heureDepart?.toUtc().toIso8601String(),
+      // `false` ⇒ la connaissance ne peut PAS servir de base à une mesure de
+      // performance prédictive (départ inconnu). Elle reste conservée.
+      'utilisableAvantCourse': utilisableAvantCourse,
       'discipline': p.discipline.trim().toUpperCase(),
       'hippodrome': p.hippodrome.trim().toUpperCase(),
       'reunion': p.reunion,

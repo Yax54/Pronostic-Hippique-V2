@@ -251,14 +251,33 @@ class PmuParticipant {
   /// de naissance **relative**, jamais présentée comme authentique.
   final int anneeCourse;
 
-  /// Année de naissance DÉRIVÉE de `age` et de l'année de course.
+  /// Année de naissance APPROCHÉE, dérivée de `age` et de l'année de course.
   ///
-  /// ⚠️ Le PMU ne publie PAS d'année de naissance (mesuré : aucune clé
-  ///    `anneeNaissance`/`dateNaissance` dans les 44 fichiers). Cette valeur est
-  ///    donc une **déduction**, pas une donnée authentique : elle ne doit pas
-  ///    servir à prouver une identité, seulement à qualifier une desambiguïsation.
-  int? get anneeNaissanceDerivee =>
+  /// ⚠️ NE JAMAIS CONFONDRE AVEC UN ATTRIBUT AUTHENTIQUE.
+  ///
+  ///   Le PMU ne publie AUCUNE année de naissance (mesuré : aucune clé
+  ///   `anneeNaissance` / `dateNaissance` dans les 44 fichiers `/participants`).
+  ///   Il publie `age`, qui est un **âge en années révolues à la date de la
+  ///   course** : la soustraction `anneeCourse - age` donne donc au mieux
+  ///   `anneeNaissance` ou `anneeNaissance + 1` selon le mois de naissance et
+  ///   le mois de la course. C'est une approximation à ±1 an, PAS un attribut.
+  ///
+  ///   Conséquences pratiques, volontairement restrictives :
+  ///     • elle ne doit JAMAIS servir à prouver une identité ni à fusionner ;
+  ///     • elle ne doit JAMAIS alimenter `identiteComposite`, qui exige une
+  ///       année de naissance fiable (une erreur de ±1 an produirait deux
+  ///       identités distinctes pour le même cheval) ;
+  ///     • elle peut seulement servir à ÉCARTER une hypothèse absurde.
+  ///
+  ///   Le nom porte `Approchee` pour qu'aucun appelant ne la prenne pour
+  ///   l'attribut authentique.
+  int? get anneeNaissanceApprochee =>
       (age > 0 && anneeCourse > 1900) ? anneeCourse - age : null;
+
+  /// Vrai si un âge et une année de course sont disponibles. L'absence de l'un
+  /// ou de l'autre interdit toute déduction, même approchée.
+  bool get anneeNaissanceApprocheeDisponible =>
+      age > 0 && anneeCourse > 1900;
 
   /// Vrai si le fournisseur a publié un identifiant exploitable.
   bool get aIdentifiantFournisseur => idFournisseur.trim().isNotEmpty;

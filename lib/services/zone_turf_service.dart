@@ -12,6 +12,7 @@ import '../data/connaissances/_acquisition/acquisition_pmu.dart';
 import '../models/zt_models.dart';
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
+import '../data/connaissances/_services/resolveur_identite.dart';
 import 'ia_pronostic_engine.dart';
 
 /// Nature de l'issue d'un chargement de programme.
@@ -1545,6 +1546,20 @@ class ZoneTurfService {
       //
       //   ⚠️ NON BLOQUANT ET IDEMPOTENT : toute erreur SQLite est absorbée, et
       //      le dépôt ignore une empreinte déjà connue.
+      // ★ PRODUCTEUR D'IDENTITÉ ET D'ENTITÉS (D-11).
+      //
+      //   DÉFAUT MESURÉ (rapport §A.3) : `upsertCheval`, `ajouterAlias` et
+      //   `upsertEntiteNommee` avaient ZÉRO appelant dans `lib/`. Les tables
+      //   `chevaux`, `chevaux_alias` et `entites_nommees` restaient donc vides,
+      //   et la résolution d'identité de D-11 n'existait qu'à l'état de code.
+      //
+      //   Ce raccordement alimente les trois tables avec les données
+      //   AUTHENTIQUES de la course : identifiant fournisseur, nom, graphie,
+      //   rôle de chaque personne et hippodrome. Aucune fusion n'est faite :
+      //   le niveau d'identité est celui que les données permettent.
+      unawaited(_persisterIdentites(
+          partants, discipline, _hippodromeCourant ?? ''));
+
       unawaited(_persisterAssociationsEntraineur(
         dateStr,
         numR,
@@ -3100,6 +3115,42 @@ class ZoneTurfService {
   ///    une limite déclarée (D-11) plutôt qu'une fusion devinée.
   ///
   /// ⚠️ ABSORBE TOUTE ERREUR : une panne du corpus ne doit jamais remonter.
+  /// Alimente `chevaux`, `chevaux_alias` et `entites_nommees`.
+  ///
+  /// ⚠️ NON BLOQUANT : une panne du dépôt ne doit jamais casser l'analyse en
+  ///    cours, comme pour les autres persistances de corpus.
+  static Future<void> _persisterIdentites(
+    List<ZtPartant> partants,
+    String discipline,
+    String hippodrome,
+  ) async {
+    if (partants.isEmpty) return;
+    try {
+      for (final ZtPartant p in partants) {
+        if (p.nom.trim().isEmpty) continue;
+        await ResolveurIdentite.instance.enregistrerCheval(
+          nom: p.nom,
+          idFournisseur: p.idFournisseur,
+          // ⚠️ AUCUNE année de naissance n'est fournie : le PMU n'en publie
+          //    pas, et l'âge n'en donne qu'une approximation à ±1 an. Passer
+          //    cette approximation ferait prendre au mécanisme `composite` une
+          //    déduction pour une preuve, ce qui créerait deux identités pour
+          //    le même cheval. On reste donc explicitement au niveau permis.
+          anneeNaissance: null,
+          disciplineObservee: discipline,
+        );
+        await ResolveurIdentite.instance.enregistrerEntitesDuPartant(
+          discipline: discipline,
+          personne: p.driver,
+          entraineur: p.entraineur,
+          hippodrome: hippodrome,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[ZoneTurf] identités non persistées : $e');
+    }
+  }
+
   static Future<void> _persisterAssociationsEntraineur(
     String dateStr,
     int numR,

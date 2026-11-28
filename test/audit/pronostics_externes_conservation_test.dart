@@ -34,7 +34,7 @@ PronosticExterneBrut _prono({
   int course = 4,
   DateTime? publieLe,
   DateTime? heureDepart,
-  String date = '2026-11-20',
+  String date = '2027-11-20',
 }) =>
     PronosticExterneBrut(
       source: source,
@@ -66,8 +66,8 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.equidia,
       auteur: 'MICHEL PROD HOMME',
-      publieLe: DateTime.utc(2026, 11, 20, 10, 0),
-      heureDepart: DateTime.utc(2026, 11, 20, 15, 15),
+      publieLe: DateTime.utc(2027, 11, 20, 10, 0),
+      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
     ));
     final int apres = await depot.compterPronostics();
     // ignore: avoid_print
@@ -83,8 +83,8 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.pmu,
       auteur: 'MICHEL PROD HOMME',
-      publieLe: DateTime.utc(2026, 11, 20, 10, 5),
-      heureDepart: DateTime.utc(2026, 11, 20, 15, 15),
+      publieLe: DateTime.utc(2027, 11, 20, 10, 5),
+      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
     ));
     final int apresRelais = await depot.compterPronostics();
     // ignore: avoid_print
@@ -99,8 +99,8 @@ void main() {
       source: SourcePronosticExterne.zoneTurf,
       auteur: 'REDACTION ZONE TURF',
       classement: const <int>[3, 7, 1, 11],
-      publieLe: DateTime.utc(2026, 11, 20, 11, 0),
-      heureDepart: DateTime.utc(2026, 11, 20, 15, 15),
+      publieLe: DateTime.utc(2027, 11, 20, 11, 0),
+      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
     ));
     final int apresAutre = await depot.compterPronostics();
     // ignore: avoid_print
@@ -113,8 +113,8 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.pmu,
       auteur: 'AUTEUR TARDIF',
-      publieLe: DateTime.utc(2026, 11, 20, 15, 30),
-      heureDepart: DateTime.utc(2026, 11, 20, 15, 15),
+      publieLe: DateTime.utc(2027, 11, 20, 15, 30),
+      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
     ));
     final int apresFuite = await depot.compterPronostics();
     // ignore: avoid_print
@@ -128,10 +128,10 @@ void main() {
     // ── X2 : relecture ciblée par course ─────────────────────────────────
     final List<Map<String, Object?>> pourCetteCourse =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2026-11-20', reunion: 3, course: 4);
+            dateCourse: '2027-11-20', reunion: 3, course: 4);
     final List<Map<String, Object?>> autreCourse =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2026-11-20', reunion: 3, course: 9);
+            dateCourse: '2027-11-20', reunion: 3, course: 9);
     // ignore: avoid_print
     print('[X2] course R3C4 → ${pourCetteCourse.length} pronostic(s) · '
         'R3C9 → ${autreCourse.length}');
@@ -142,7 +142,7 @@ void main() {
 
     // ── X6 : absence de source = état normal ─────────────────────────────
     expect(await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2026-12-01', reunion: 1, course: 1),
+            dateCourse: '2028-01-01', reunion: 1, course: 1),
         isEmpty);
 
     // ── X3 : persistance après fermeture (redémarrage) ───────────────────
@@ -152,7 +152,7 @@ void main() {
     final int apresRedemarrage = await depot2.compterPronostics();
     final List<Map<String, Object?>> relus =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2026-11-20', reunion: 3, course: 4);
+            dateCourse: '2027-11-20', reunion: 3, course: 4);
     // ignore: avoid_print
     print('[X3] après redémarrage → lignes=$apresRedemarrage · '
         'R3C4 relus=${relus.length}');

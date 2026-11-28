@@ -355,7 +355,13 @@ class CorpusPerformancesService {
             await _contenusParIdentiteFournisseur(idFournisseur));
       }
       if (assoc.isEmpty) {
-        assoc = await _associationsEntraineurDuCheval(cheval);
+        // Le repli par nom ÉCARTE les observations portant un identifiant
+        // fournisseur DIFFÉRENT : sans cela, les courses d'un homonyme
+        // seraient attribuées à ce cheval (fusion interdite par D-11).
+        assoc = await _associationsEntraineurDuCheval(
+          cheval,
+          idFournisseurAttendu: idFournisseur,
+        );
       }
       if (assoc.isEmpty) return '';
       // Les dates où CET entraîneur entraînait CE cheval.
@@ -413,8 +419,10 @@ class CorpusPerformancesService {
   ///    entrées n'étaient de toute façon jamais exploitables auparavant, la
   ///    clé recherchée ne coïncidant déjà pas. Aucune donnée n'est perdue au
   ///    sens où rien n'est effacé ; aucune connaissance n'était utilisable.
+  /// [idFournisseurAttendu] permet d'EXCLURE les connaissances appartenant à
+  /// un homonyme : voir `_filtreHomonymes`.
   Future<List<_AssocEntraineur>> _associationsEntraineurDuCheval(
-      String nomCheval) async {
+      String nomCheval, {String idFournisseurAttendu = ''}) async {
     final d = _depot;
     final String cheval = nomCheval.trim();
     if (d == null || cheval.isEmpty) return const <_AssocEntraineur>[];
@@ -443,11 +451,56 @@ class CorpusPerformancesService {
             idCheval: cheval,
           ),
       ];
-      return _assocDepuisContenus(contenus);
+      return _assocDepuisContenus(
+          _filtreHomonymes(contenus, idFournisseurAttendu));
     } catch (e) {
       if (kDebugMode) debugPrint('[CorpusPerf] associations illisibles : $e');
       return const <_AssocEntraineur>[];
     }
+  }
+
+  /// ÉCARTE les connaissances qui appartiennent DÉMONTRABLEMENT à un homonyme.
+  ///
+  /// ★ DÉFAUT MESURÉ — LE REPLI PAR NOM POUVAIT MÉLANGER DEUX HOMMES.
+  ///
+  ///   Le lecteur par nom (`normaliserNom`) rapproche des graphies, il ne
+  ///   prouve pas l'identité. Quand deux chevaux homonymes existent, leurs
+  ///   observations portent le MÊME nom normalisé mais des `idFournisseur`
+  ///   DISTINCTS. Un repli sans filtre attribuait donc au cheval A les
+  ///   courses du cheval B — exactement la fusion que D-11 interdit.
+  ///
+  ///   RÈGLE APPLIQUÉE, volontairement asymétrique :
+  ///     • contenu SANS `idFournisseur`  → CONSERVÉ. C'est une connaissance
+  ///       historique non résolue : on préserve la possibilité de la rattacher
+  ///       plus tard, sans prétendre qu'elle est déjà résolue.
+  ///     • contenu AVEC le même `idFournisseur` → CONSERVÉ (même cheval).
+  ///     • contenu AVEC un `idFournisseur` DIFFÉRENT → ÉCARTÉ. L'appartenance
+  ///       à l'autre cheval est démontrée, donc l'inclure serait un mélange.
+  ///
+  ///   Aucune donnée n'est supprimée : elle est seulement exclue de CE calcul.
+  static List<String> _filtreHomonymes(
+      List<String> contenus, String idFournisseurAttendu) {
+    final String attendu = idFournisseurAttendu.trim().toUpperCase();
+    if (attendu.isEmpty) return contenus; // aucune preuve ⇒ aucune exclusion
+    final out = <String>[];
+    for (final c in contenus) {
+      if (c.isEmpty) continue;
+      String? idf;
+      try {
+        final dynamic b = jsonDecode(c);
+        if (b is Map) {
+          final dynamic v = b['idFournisseur'];
+          if (v is String && v.trim().isNotEmpty) {
+            idf = v.trim().toUpperCase();
+          }
+        }
+      } catch (_) {
+        // contenu illisible : il n'apporte aucune preuve de divergence, il
+        // est donc conservé (on n'écarte que sur preuve).
+      }
+      if (idf == null || idf == attendu) out.add(c);
+    }
+    return out;
   }
 
   /// Transforme des contenus JSON d'association en objets exploitables.
