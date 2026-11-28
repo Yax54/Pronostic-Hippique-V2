@@ -514,9 +514,35 @@ class EquidiaPronostics {
   final DateTime? heureDepart;
 
   /// ★ Instant de PUBLICATION, tel que la source le déclare, s'il le déclare.
-  ///   L'endpoint mesuré n'expose PAS d'horodatage de publication distinct :
-  ///   la valeur reste donc `null` et n'est jamais inventée.
+  ///
+  ///   ═══════════════════════════════════════════════════════════════════════
+  ///   MESURE DÉCISIVE (28/11/2026, R1C4) : l'endpoint PMU `/pronostics` ne
+  ///   publie AUCUN horodatage de publication. Les seules clés racine de la
+  ///   réponse sont `dateReunion`, `numeroReunion`, `numeroCourse`, `source`,
+  ///   `signature`, `selection`. Aucun `updatedAt`, aucun `publishedAt`.
+  ///
+  ///   CONSÉQUENCE ASSUMÉE : `publieLe` vaut `null` sur 100 % des acquisitions
+  ///   réelles. Toute valeur non nulle viendrait d'un appelant qui l'aurait
+  ///   inventée. Le contrôle de non-fuite ne peut donc PAS reposer sur elle.
+  ///
+  ///   ⚠️ Cela n'affaiblit pas la garantie : la preuve de non-fuite réellement
+  ///      disponible est FACTUELLE — l'instant d'acquisition (notre horloge,
+  ///      non falsifiable par la source) comparé à l'heure de départ.
+  ///      Voir `DepotPronosticsExternes.conserver`.
+  ///   ═══════════════════════════════════════════════════════════════════════
   final DateTime? publieLe;
+
+  /// ★ Jour de la RÉUNION tel que la source le publie (`dateReunion`, en
+  ///   millisecondes). Mesuré : `1795820400000` → 28/11/2026 00:00 Europe/Paris.
+  ///
+  ///   Ce n'est PAS un instant de publication : c'est minuit du jour de course.
+  ///
+  ///   À QUOI IL SERT (contrôle d'IDENTITÉ, §« date + réunion + course ») :
+  ///   la date utilisée pour construire la clé de course provient du programme
+  ///   (`_dateStr`). Si la réponse désigne un autre jour, la clé serait fausse
+  ///   et le pronostic serait rattaché à une course qui n'est pas la sienne.
+  ///   Ce champ permet de REFUSER cette écriture au lieu de la constater.
+  final DateTime? dateReunionJour;
 
   EquidiaPronostics({
     required this.numReunion,
@@ -526,6 +552,7 @@ class EquidiaPronostics {
     required this.selections,
     this.heureDepart,
     this.publieLe,
+    this.dateReunionJour,
   });
 
   factory EquidiaPronostics.fromJson(Map<String, dynamic> json) {
@@ -533,12 +560,21 @@ class EquidiaPronostics {
         .map((s) => EquidiaSelection.fromJson(s as Map<String, dynamic>))
         .toList()
       ..sort((a, b) => a.rang.compareTo(b.rang));
+    // `dateReunion` est un timestamp en millisecondes (minuit du jour de
+    // course en heure locale française). Aucune valeur n'est déduite si le
+    // champ est absent : le contrôle d'identité se désactive alors, il ne
+    // s'invente pas une date.
+    final num? brutDate = json['dateReunion'] as num?;
+    final DateTime? jour = (brutDate == null || brutDate <= 0)
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(brutDate.toInt()).toLocal();
     return EquidiaPronostics(
       numReunion: json['numeroReunion'] as int? ?? 0,
       numCourse: json['numeroCourse'] as int? ?? 0,
       source: json['source'] as String? ?? 'EQUIDIA',
       signature: json['signature'] as String? ?? '',
       selections: sels,
+      dateReunionJour: jour,
     );
   }
 

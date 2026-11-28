@@ -288,6 +288,16 @@ class PmuApiService {
       final prono = EquidiaPronostics.fromJson(data);
       // L'heure de départ ne vient PAS de la réponse : elle est transmise par
       // l'appelant. Aucune valeur n'est inventée si elle est absente.
+      //
+      // ⚠️ `publieLe` N'EST PAS PROPAGÉ, ET C'EST VOLONTAIRE.
+      //    MESURE (28/11/2026, R1C4) : la réponse ne contient que
+      //    `dateReunion`, `numeroReunion`, `numeroCourse`, `source`,
+      //    `signature`, `selection`. Aucun horodatage de publication n'existe.
+      //    La version précédente laissait la porte ouverte à un `publieLe`
+      //    fourni par l'appelant ; aucun appelant ne le faisait, et c'était la
+      //    source d'un contrôle de non-fuite INOPÉRANT (constaté par
+      //    l'utilisateur). Le champ reste donc `null` : la source ne le
+      //    publie pas, on ne le fabrique pas.
       return EquidiaPronostics(
         numReunion: prono.numReunion,
         numCourse: prono.numCourse,
@@ -295,6 +305,7 @@ class PmuApiService {
         signature: prono.signature,
         selections: prono.selections,
         heureDepart: heureDepart,
+        dateReunionJour: prono.dateReunionJour,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('❌ fetchPronostics R${numR}C$numC error: $e');

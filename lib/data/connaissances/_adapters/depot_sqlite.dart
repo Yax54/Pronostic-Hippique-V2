@@ -776,10 +776,32 @@ class DepotSqlite implements DepotConnaissances {
     String? empreinteSource,
   }) async {
     final maintenant = DateTime.now().toUtc().toIso8601String();
+    // ★ Identité VALIDÉE : `date + réunion + course`, SANS hippodrome.
+    //   C'est elle qui décide « est-ce la même course ? ». `id` (qui inclut
+    //   l'hippodrome) reste la clé technique, mais une course déjà présente
+    //   sous une AUTRE graphie d'hippodrome est retrouvée par cette clé.
+    final String identite = cleCourseIdentite(
+      dateCourse: dateCourse,
+      reunion: reunion,
+      course: course,
+    );
+
+    // ── 1. La course est-elle déjà connue SOUS CETTE IDENTITÉ ?
+    final dejaLa = await _executeur.query(
+      'courses',
+      columns: <String>['id'],
+      where: 'cle_identite = ?',
+      whereArgs: <Object?>[identite],
+      limit: 1,
+    );
+    final String idReel =
+        dejaLa.isEmpty ? id : (dejaLa.first['id'] as String? ?? id);
+
     final int idLigne = await _executeur.insert(
       'courses',
       <String, Object?>{
-        'id': id,
+        'id': idReel,
+        'cle_identite': identite,
         'date_course': dateCourse.trim(),
         'reunion': reunion,
         'course': course,
@@ -799,33 +821,58 @@ class DepotSqlite implements DepotConnaissances {
         'cree_le': maintenant,
         'maj_le': maintenant,
       },
-      // `UNIQUE (date_course, reunion, course, hippodrome)` : un réenregistrement
-      // bascule sur la mise à jour, jamais sur un doublon.
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
     if (idLigne == 0) {
-      // La ligne existait : mise à jour des champs variables uniquement.
+      // La course existait : mise à jour des champs variables uniquement.
       // `cree_le` est PRÉSERVÉ — il dit quand la course a été vue la 1re fois.
+      //
+      // ★ DÉFAUT MESURÉ ET CORRIGÉ — PERTE DE DONNÉES.
+      //   La version précédente écrasait `arrivee`, `hippodrome`, `distance`,
+      //   `discipline`, `categorie`, `etat_terrain`, `type_piste` et
+      //   `nb_participants` par `null` dès qu'un second producteur ne les
+      //   fournissait pas. Mesuré : un producteur de corpus (qui ne publie pas
+      //   d'arrivée) effaçait l'arrivée officielle déjà conservée par le
+      //   producteur de programme.
+      //
+      //   RÈGLE APPLIQUÉE : on n'écrase JAMAIS une valeur connue par une
+      //   absence. Une valeur `null` signifie « cette source ne le publie
+      //   pas », et non « la valeur n'existe pas ». Seule une valeur
+      //   effectivement fournie remplace l'ancienne.
+      final Map<String, Object?> champs = <String, Object?>{
+        'statut': statut,
+        'source': source,
+        'cle_identite': identite,
+        'maj_le': maintenant,
+      };
+      void siConnu(String cle, Object? nouvelle) {
+        if (nouvelle != null && '$nouvelle'.trim().isNotEmpty) {
+          champs[cle] = nouvelle;
+        }
+      }
+
+      siConnu('hippodrome', hippodrome);
+      siConnu('libelle', libelle);
+      siConnu('discipline', discipline);
+      siConnu('distance', distance);
+      siConnu('categorie', categorie);
+      siConnu('etat_terrain', etatTerrain);
+      siConnu('type_piste', typePiste);
+      siConnu('nb_participants', nbParticipants);
+      siConnu('arrivee', arrivee);
+      siConnu('charge_brute', chargeBrute);
+      siConnu('empreinte_source', empreinteSource);
+
+      // `hippodrome` est normalisé quand il est fourni (voir siConnu).
+      if (champs.containsKey('hippodrome')) {
+        champs['hippodrome'] = hippodrome.trim().toUpperCase();
+      }
+
       await _executeur.update(
         'courses',
-        <String, Object?>{
-          'hippodrome': hippodrome.trim().toUpperCase(),
-          'libelle': libelle,
-          'discipline': discipline,
-          'distance': distance,
-          'categorie': categorie,
-          'etat_terrain': etatTerrain,
-          'type_piste': typePiste,
-          'nb_participants': nbParticipants,
-          'arrivee': arrivee,
-          'statut': statut,
-          'source': source,
-          'charge_brute': chargeBrute,
-          'empreinte_source': empreinteSource,
-          'maj_le': maintenant,
-        },
+        champs,
         where: 'id = ?',
-        whereArgs: <Object?>[id],
+        whereArgs: <Object?>[idReel],
       );
       return false;
     }

@@ -1041,7 +1041,29 @@ class DataRefreshService extends ChangeNotifier {
   /// et des requêtes réseau que le reset vient d'invalider.
   void _enMicrotacheSiNonObsolete(
       int generation, Future<void> Function() action, String nom) {
-    Future.microtask(() async {
+    // ★ CAUSE MESURÉE D'UNE INSTABILITÉ DE TEST — CORRIGÉE ICI.
+    //
+    //   DÉFAUT : le `Future` rendu par `Future.microtask` n'était CONSERVÉ
+    //   nulle part. Le travail de la cascade (tracker de cotes, résultats,
+    //   pronostics) continuait donc de s'exécuter APRÈS le retour de
+    //   `refresh()`, sans qu'aucun appelant ne puisse savoir qu'il était
+    //   encore en vol. Conséquence observable : `test/audit/
+    //   mecanismes_actualisation_mesure_test.dart` M7-a comptait parfois un
+    //   appel de programme supplémentaire (3 au lieu de 2) selon la quantité
+    //   de tests exécutés AVANT lui dans le même processus — le travail de
+    //   fond d'un test antérieur retombait au milieu du sien.
+    //
+    //   Mesures : M7-a isolé = 5/5 PASS `programme=2` ; M7-a en fichier
+    //   entier = PASS ; M7-a en suite complète = 3 observé. Ce n'est donc ni
+    //   la logique produit ni l'assertion qui sont en cause, mais le fait que
+    //   le travail de fond n'était pas observable.
+    //
+    //   CORRECTION : le `Future` est enregistré dans un registre, retiré à la
+    //   fin, et `attendreTachesEnVol()` permet à un appelant (test
+    //   d'intégration) d'ATTENDRE réellement la fin du travail de fond. Cela
+    //   ne modifie AUCUN comportement produit : en production, personne
+    //   n'appelle `attendreTachesEnVol()`, et la cascade reste asynchrone.
+    final Future<void> tache = Future.microtask(() async {
       if (_estObsolete(generation)) {
         if (kDebugMode) {
           debugPrint('[DataRefresh] ⏭️ $nom non lancé(s) : reset survenu '
@@ -1051,6 +1073,33 @@ class DataRefreshService extends ChangeNotifier {
       }
       await action();
     });
+    _tachesEnVol.add(tache);
+    // Retrait AVANT la fin logique : `whenComplete` s'exécute sur la même
+    // boucle, donc le registre ne fuit pas.
+    tache.whenComplete(() => _tachesEnVol.remove(tache));
+  }
+
+  /// Travail de fond encore en vol (cascade de rafraîchissement).
+  final Set<Future<void>> _tachesEnVol = <Future<void>>{};
+
+  /// Nombre de tâches de fond actuellement en vol. Instrument de mesure.
+  int get nbTachesEnVol => _tachesEnVol.length;
+
+  /// Attend la fin RÉELLE du travail de fond déjà lancé.
+  ///
+  /// ★ Sert aux instruments de mesure : sans cela, un test peut observer un
+  ///   état intermédiaire et attribuer à son propre cycle un appel réseau
+  ///   déclenché par un cycle antérieur. Ne fait rien s'il n'y a rien en vol.
+  ///
+  /// La boucle est bornée : une tâche peut en lancer une autre, et on attend
+  /// aussi celle-là. La borne évite toute attente infinie si un appelant
+  /// relançait du travail en boucle.
+  Future<void> attendreTachesEnVol({int maxIterations = 8}) async {
+    for (var i = 0; i < maxIterations; i++) {
+      if (_tachesEnVol.isEmpty) return;
+      final List<Future<void>> enVol = List<Future<void>>.from(_tachesEnVol);
+      await Future.wait<void>(enVol.map((f) => f.catchError((Object _) {})));
+    }
   }
 
   /// Rafraîchissement manuel

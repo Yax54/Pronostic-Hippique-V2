@@ -495,6 +495,63 @@ class PmuProvider extends ChangeNotifier {
       final String dateIso = '${dateStr.substring(4, 8)}-'
           '${dateStr.substring(2, 4)}-'
           '${dateStr.substring(0, 2)}';
+
+      // ═══════════════════════════════════════════════════════════════════
+      //  CONTRÔLE D'IDENTITÉ — « date + réunion + course », les trois seuls
+      //  éléments validés par l'utilisateur.
+      //
+      //  ★ POURQUOI CE CONTRÔLE EXISTE
+      //    La date et les numéros viennent du PROGRAMME (`_dateStr`,
+      //    `course.numReunion`, `course.numOrdre`). La source, elle, publie
+      //    `dateReunion` et ses propres `numeroReunion` / `numeroCourse`.
+      //    Rien ne garantit a priori qu'ils coïncident : une réponse servie
+      //    pour une autre réunion, un programme rafraîchi pendant la requête,
+      //    et le pronostic serait rangé sous une identité qui n'est pas la
+      //    sienne. Ce n'est pas une hypothèse d'école : c'est exactement le
+      //    mécanisme qui produirait des pronostics « disponibles » sur des
+      //    courses qu'ils ne concernent pas.
+      //
+      //  ★ CE QUI EST REFUSÉ, ET CE QUI N'EST PAS INVENTÉ
+      //    • réunion ou course différentes  → REFUS, rien n'est écrit ;
+      //    • date différente                → REFUS, rien n'est écrit ;
+      //    • champ absent                   → le contrôle correspondant est
+      //      DÉSACTIVÉ, et la donnée est conservée avec le motif de preuve
+      //      temporelle habituel. On ne fabrique jamais une date manquante ;
+      //      on ne refuse pas non plus une donnée sur une information que la
+      //      source n'a pas fournie.
+      //
+      //  ⚠️ Aucune donnée n'est perdue : en cas de refus, la ligne n'est pas
+      //     écrite DU TOUT (pas de doublon, pas de demi-ligne). Le refus est
+      //     tracé, il n'est jamais silencieux.
+      // ═══════════════════════════════════════════════════════════════════
+      if (prono.numReunion > 0 && prono.numReunion != numR) {
+        if (kDebugMode) {
+          debugPrint('[PmuProvider] pronostic REFUSÉ — réunion ${prono.numReunion} '
+              'annoncée, $numR attendue');
+        }
+        return;
+      }
+      if (prono.numCourse > 0 && prono.numCourse != numC) {
+        if (kDebugMode) {
+          debugPrint('[PmuProvider] pronostic REFUSÉ — course ${prono.numCourse} '
+              'annoncée, $numC attendue');
+        }
+        return;
+      }
+      final DateTime? jourPublie = prono.dateReunionJour;
+      if (jourPublie != null) {
+        final String jourIso = '${jourPublie.year.toString().padLeft(4, '0')}-'
+            '${jourPublie.month.toString().padLeft(2, '0')}-'
+            '${jourPublie.day.toString().padLeft(2, '0')}';
+        if (jourIso != dateIso) {
+          if (kDebugMode) {
+            debugPrint('[PmuProvider] pronostic REFUSÉ — date $jourIso '
+                'annoncée, $dateIso attendue');
+          }
+          return;
+        }
+      }
+
       final List<int> classement = <int>[
         for (final EquidiaSelection s in prono.selections) s.numPartant,
       ].where((n) => n > 0).toList();
@@ -522,6 +579,10 @@ class PmuProvider extends ChangeNotifier {
           hippodrome: hippodrome,
           discipline: discipline,
           classement: classement,
+          // ★ MESURE : la source ne publie AUCUN horodatage de publication.
+          //   On transmet donc `null`, jamais une date fabriquée. Le contrôle
+          //   de non-fuite repose sur `acquisLe` (notre horloge) face à
+          //   `heureDepart` : fait non falsifiable.
           publieLe: prono.publieLe,
           heureDepart: prono.heureDepart,
         ),

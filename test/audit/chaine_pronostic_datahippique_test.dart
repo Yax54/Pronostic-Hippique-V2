@@ -57,7 +57,7 @@ void main() {
     final DepotSqlite depot = PontElo.instance.depotPourSauvegarde!;
 
     // Course dans le FUTUR pour que l'acquisition soit licite.
-    const String dateAvenir = '2027-12-04';
+    const String dateAvenir = '2026-12-05';
     const String hippodrome = 'VINCENNES';
     const int numR = 1;
     const int numC = 4;
@@ -68,7 +68,6 @@ void main() {
       course: numC,
       hippodrome: hippodrome,
     );
-    final DateTime depart = DateTime.utc(2027, 12, 4, 13, 50);
 
     // ── D4 (préparation) : la COURSE existe réellement et porte son arrivée.
     expect(await depot.compterCourses(), 0,
@@ -96,7 +95,34 @@ void main() {
     // ignore: avoid_print
     print('[D4] course conservée : cle=$cle arrivee=${courseLue['arrivee']}');
 
-    // ── D1/D2 : conservation avec provenance et DEUX horodatages.
+    // ── D1/D2 : conservation AVEC PROVENANCE et PREUVE TEMPORELLE.
+    //
+    //  ⚠️ DEUX FOIS FAUX, ET LES DEUX DÉFAUTS SONT CORRIGÉS ICI.
+    //
+    //  DÉFAUT 1 — LE TEST FOURNISSAIT `publieLe = 2027-12-04`.
+    //     MESURE (28/11/2026, R1C4) : l'endpoint PMU `/pronostics` ne publie
+    //     AUCUN horodatage de publication. Ses seules clés racine sont
+    //     `dateReunion`, `numeroReunion`, `numeroCourse`, `source`,
+    //     `signature`, `selection`. `dateReunion` = `1795820400000` =
+    //     28/11/2026 00:00 Europe/Paris, soit minuit du JOUR DE COURSE.
+    //     ⇒ Toute date de publication non nulle dans ce test venait de MOI,
+    //       pas de la source. C'est exactement ce que l'utilisateur a
+    //       constaté : publication 04/12/2027 · acquisition 28/11/2026 ·
+    //       utilisable = true. C'était une incohérence logiquement impossible,
+    //       produite par une donnée FABRIQUÉE.
+    //
+    //  DÉFAUT 2 — `utilisableAvantCourse` valait `departConnu` seul, puis j'ai
+    //     « corrigé » en exigeant la publication connue : ce qui aurait rendu
+    //     le drapeau TOUJOURS faux en production, puisque la source ne publie
+    //     jamais cette date. Second faux résultat, par excès de zèle.
+    //
+    //  ARCHITECTURE RETENUE : la preuve de non-fuite repose sur le SEUL fait
+    //  non falsifiable — l'instant où NOTRE horloge a obtenu la donnée, face
+    //  à l'heure de départ. `publieLe` reste `null` : la source ne le publie
+    //  pas, on ne l'invente pas. Les contrôles sur une publication déclarée
+    //  restent en défense, et sont éprouvés par D2-bis.
+    final DateTime depart = DateTime.utc(2026, 12, 5, 13, 50).toLocal();
+
     final ResultatConservation r1 =
         await DepotPronosticsExternes.instance.conserver(
       PronosticExterneBrut(
@@ -108,7 +134,8 @@ void main() {
         hippodrome: hippodrome,
         discipline: 'ATTELE',
         classement: kClassementDatahippique,
-        publieLe: DateTime.utc(2027, 12, 4, 9, 0),
+        // ★ `null` COMME EN PRODUCTION : la source ne le publie pas.
+        publieLe: null,
         heureDepart: depart,
       ),
     );
@@ -127,14 +154,21 @@ void main() {
     expect(c['plateforme'], 'API_PMU',
         reason: 'D1 : la PLATEFORME d acquisition est distincte de l auteur');
     expect(c['auteurRevendique'], 'DATAHIPPIQUE');
-    expect(c['publieLe'], isNotNull, reason: 'D2 : horodatage de publication');
-    expect(c['acquisLe'], isNotNull, reason: 'D2 : horodatage d\'acquisition');
+    expect(c['acquisLe'], isNotNull,
+        reason: 'D2 : l instant d ACQUISITION est factuel et conservé');
+    // ★ CE QUI EST PROUVÉ, ET CE QUI NE L'EST PAS :
+    //   la date de publication n'est PAS conservée, parce qu'elle n'existe
+    //   pas à la source. On ne l'invente pas pour « faire vert ».
+    expect(c['publieLe'], isNull,
+        reason: 'D2 : la source ne publie aucune date → aucune date inventée');
+    // ★ CE QUI PORTE LA GARANTIE : la preuve nommée, adossée à notre horloge.
+    expect(c['preuveTemporelle'], 'acquisition_avant_depart');
     expect(c['utilisableAvantCourse'], isTrue);
     expect(c['classement'], kClassementDatahippique);
     // ignore: avoid_print
     print('[D1/D2] auteur=${c['auteur']} plateforme=${c['plateforme']} '
         'publieLe=${c['publieLe']} acquisLe=${c['acquisLe']} '
-        'utilisable=${c['utilisableAvantCourse']}');
+        'preuve=${c['preuveTemporelle']} utilisable=${c['utilisableAvantCourse']}');
 
     // ── D4 : comparaison pronostic ↔ résultat officiel POSSIBLE.
     final List<int> pronoNums = (c['classement']! as List).cast<int>();
@@ -152,7 +186,125 @@ void main() {
     print('[D4] top5 DATAHIPPIQUE=${pronoNums.take(5).toList()} '
         'arrivée=$arrivee → $communes/5 communs');
 
-    // ── D3 : MÊME contenu, départ déjà passé ⇒ refus.
+    // ── D2-bis : INCOHÉRENCE publication ↔ acquisition.
+    //
+    //  ★ CAS QUE LA VERSION PRÉCÉDENTE ACCEPTAIT À TORT.
+    //    Publication déclarée DANS LE FUTUR (après l'instant d'acquisition) :
+    //    on ne peut pas avoir acquis ce qui n'était pas encore publié.
+    //    C'est exactement le jeu d'horodatages que le rapport précédent
+    //    présentait comme une preuve (publication 2027, acquisition 2026).
+    const String dateIncoherente = '2026-12-06';
+    final ResultatConservation rIncoherente =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: dateIncoherente,
+        reunion: 5,
+        course: 2,
+        hippodrome: 'ENGHIEN',
+        classement: kClassementDatahippique,
+        // Publication UN AN dans le futur : impossible à acquérir aujourd'hui.
+        publieLe: DateTime.utc(2027, 12, 4, 9, 0).toLocal(),
+        heureDepart: DateTime.utc(2027, 12, 5, 13, 50).toLocal(),
+      ),
+    );
+    expect(rIncoherente.conserve, isFalse,
+        reason: 'D2-bis : acquérir AVANT la publication est impossible');
+    expect(rIncoherente.motif, 'incoherence_horodatage');
+    expect(rIncoherente.detail, isNotEmpty,
+        reason: 'le diagnostic doit être mesuré, pas supposé');
+    // ignore: avoid_print
+    print('[D2-bis] $dateIncoherente → ${rIncoherente.motif} '
+        '(${rIncoherente.detail})');
+
+    // ── D2-ter : publication INCONNUE ⇒ conservée et UTILISABLE.
+    //
+    //  ★ RECTIFICATION D'UNE ERREUR DE MA PART.
+    //    La version précédente exigeait `utilisableAvantCourse == false` quand
+    //    `publieLe` est `null`. Or MESURE : la source ne publie JAMAIS de date
+    //    de publication. Exiger une publication connue pour déclarer la donnée
+    //    utilisable rendait donc le drapeau TOUJOURS faux en production — un
+    //    second faux résultat, par excès de zèle.
+    //
+    //  Ce que ce cas prouve maintenant : la preuve ne dépend PAS d'une
+    //  déclaration de la source. Elle dépend de notre horloge face au départ.
+    //  Ici l'acquisition (28/11/2026) précède le départ (07/12/2026) : la
+    //  connaissance est utilisable, et aucune date de publication n'est
+    //  inventée pour autant.
+    const String dateSansPublication = '2026-12-07';
+    final ResultatConservation rSansPub =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: dateSansPublication,
+        reunion: 6,
+        course: 1,
+        hippodrome: 'CAGNES-SUR-MER',
+        classement: <int>[3, 1, 7],
+        publieLe: null,
+        heureDepart: DateTime.utc(2026, 12, 7, 13, 20).toLocal(),
+      ),
+    );
+    expect(rSansPub.conserve, isTrue,
+        reason: 'D2-ter : la donnée est conservée');
+    final List<Map<String, Object?>> reluSansPub =
+        await DepotPronosticsExternes.instance.pourCourse(
+      dateCourse: dateSansPublication,
+      reunion: 6,
+      course: 1,
+    );
+    expect(reluSansPub.length, 1);
+    expect(reluSansPub.first['publieLe'], isNull,
+        reason: 'D2-ter : aucune date de publication inventée');
+    expect(reluSansPub.first['preuveTemporelle'], 'acquisition_avant_depart',
+        reason: 'D2-ter : la preuve vient de NOTRE horloge, pas de la source');
+    expect(reluSansPub.first['utilisableAvantCourse'], isTrue);
+    // ignore: avoid_print
+    print('[D2-ter] $dateSansPublication → conservée, '
+        'publieLe=null, '
+        'preuve=${reluSansPub.first['preuveTemporelle']} '
+        'utilisable=${reluSansPub.first['utilisableAvantCourse']}');
+
+    // ── D2-quater : départ INCONNU ⇒ conservée mais NON utilisable.
+    //
+    //  Sans heure de départ, aucune conclusion sur la disponibilité avant
+    //  course n'est possible. C'est le seul cas qui doit rendre le drapeau
+    //  faux, et il doit le rendre.
+    const String dateDepartInconnu = '2026-12-08';
+    final ResultatConservation rDepartInconnu =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: dateDepartInconnu,
+        reunion: 7,
+        course: 1,
+        hippodrome: 'MONS',
+        classement: <int>[5, 2, 9],
+        publieLe: null,
+        heureDepart: null,
+      ),
+    );
+    expect(rDepartInconnu.conserve, isTrue,
+        reason: 'D2-quater : l absence de départ ne détruit pas la donnée');
+    final List<Map<String, Object?>> reluDepartInconnu =
+        await DepotPronosticsExternes.instance.pourCourse(
+      dateCourse: dateDepartInconnu,
+      reunion: 7,
+      course: 1,
+    );
+    expect(reluDepartInconnu.length, 1);
+    expect(reluDepartInconnu.first['preuveTemporelle'], 'depart_inconnu');
+    expect(reluDepartInconnu.first['utilisableAvantCourse'], isFalse,
+        reason: 'D2-quater : sans départ, aucune preuve possible');
+    // ignore: avoid_print
+    print('[D2-quater] $dateDepartInconnu → conservée, '
+        'preuve=${reluDepartInconnu.first['preuveTemporelle']} '
+        'utilisable=${reluDepartInconnu.first['utilisableAvantCourse']}');
+
+
     const String datePassee = '2026-01-10';
     final ResultatConservation r2 =
         await DepotPronosticsExternes.instance.conserver(
@@ -193,7 +345,7 @@ void main() {
         hippodrome: hippodrome,
         discipline: 'ATTELE',
         classement: <int>[12, 7, 1, 9, 4],
-        publieLe: DateTime.utc(2027, 12, 4, 10, 0),
+        publieLe: DateTime.utc(2026, 11, 28, 10, 0).toLocal(),
         heureDepart: depart,
       ),
     );

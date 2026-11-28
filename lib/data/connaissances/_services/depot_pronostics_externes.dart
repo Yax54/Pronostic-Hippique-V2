@@ -159,19 +159,26 @@ class ResultatConservation {
     required this.conserve,
     required this.motif,
     this.empreinte,
+    this.detail = '',
   });
 
   /// `true` seulement si la ligne a réellement été écrite.
   final bool conserve;
 
   /// Motif lisible par l'appelant : `ecrit`, `doublon`, `fuite_temporelle`,
-  /// `invalide`, `depot_indisponible`, `erreur`.
+  /// `incoherence_horodatage`, `invalide`, `depot_indisponible`, `erreur`.
   final String motif;
 
   final String? empreinte;
 
+  /// Diagnostic mesuré, quand le motif en demande un (`incoherence_horodatage`).
+  /// Jamais renseigné par une supposition : uniquement des valeurs calculées.
+  final String detail;
+
   @override
-  String toString() => 'ResultatConservation($motif, empreinte=$empreinte)';
+  String toString() => detail.isEmpty
+      ? 'ResultatConservation($motif, empreinte=$empreinte)'
+      : 'ResultatConservation($motif, $detail, empreinte=$empreinte)';
 }
 
 class DepotPronosticsExternes {
@@ -179,6 +186,34 @@ class DepotPronosticsExternes {
   static final DepotPronosticsExternes instance = DepotPronosticsExternes._();
 
   static const String kTypeObservation = 'pronostic_externe';
+
+  /// Tolérance TECHNIQUE entre la publication déclarée par la source et notre
+  /// instant d'acquisition.
+  ///
+  /// ★ POURQUOI ELLE EXISTE, ET POURQUOI ELLE EST BORNÉE :
+  ///   Une source peut horodater sa publication quelques instants APRÈS que
+  ///   notre requête HTTP l'a déjà reçue (propagation, arrondi, secondes).
+  ///   Sans tolérance, on refuserait des données parfaitement licites.
+  ///
+  ///   Mais une tolérance non bornée annulerait le contrôle. Deux minutes est
+  ///   un ordre de grandeur INFÉRIEUR à tout intervalle publication→départ
+  ///   réel (une publication a lieu des heures avant la course), donc elle ne
+  ///   peut pas blanchir un antidatage réel. Elle est DÉCLARÉE ici, et non
+  ///   dissimulée dans une condition.
+  ///
+  ///   ⚠️ ELLE NE SERT QU'AU CONTRÔLE DÉFENSIF d'une publication DÉCLARÉE.
+  ///      Elle n'entre PAS dans le calcul de la preuve de non-fuite, qui
+  ///      repose exclusivement sur l'instant d'acquisition (voir [conserver]).
+  static const Duration kTolerancePublication = Duration(minutes: 2);
+
+  /// Valeur de `preuveTemporelle` : la connaissance a été acquise par notre
+  /// système AVANT le départ de la course. Seule preuve non falsifiable.
+  static const String kPreuveAcquisitionAvantDepart = 'acquisition_avant_depart';
+
+  /// Valeur de `preuveTemporelle` : l'instant de départ est inconnu, donc
+  /// aucune conclusion n'est possible. La donnée est conservée mais NON
+  /// utilisable comme base de mesure de performance prédictive.
+  static const String kPreuveDepartInconnu = 'depart_inconnu';
 
   /// Version du format conservé. Permet de relire d'anciens contenus sans
   /// supposer qu'ils ont la forme actuelle.
@@ -205,42 +240,98 @@ class DepotPronosticsExternes {
       return const ResultatConservation(conserve: false, motif: 'invalide');
     }
 
-    // ── Non-fuite temporelle (§24) : mécanique, jamais statistique ────────
+    // ── Cohérence des horodatages (§24) : mécanique, jamais statistique ───
     //
-    //   DEUX horodatages, de natures DIFFÉRENTES, sont contrôlés :
+    //   MESURE PRÉALABLE, ET ELLE CHANGE TOUT (28/11/2026, R1C4) :
+    //   l'endpoint `/pronostics` de l'API PMU ne publie AUCUN horodatage de
+    //   publication. Ses seules clés racine sont `dateReunion`,
+    //   `numeroReunion`, `numeroCourse`, `source`, `signature`, `selection`.
+    //   `dateReunion` vaut `1795820400000` = 28/11/2026 00:00 Europe/Paris,
+    //   c'est-à-dire minuit du JOUR DE COURSE, pas un instant de publication.
     //
-    //   1. `publieLe` — instant de publication DÉCLARÉ par la source. Il est
-    //      utile mais FALSIFIABLE : une source peut antidater, ou publier une
-    //      « cote probable » après coup.
+    //   ⇒ `publieLe` est `null` sur 100 % des acquisitions réelles.
     //
-    //   2. `acquisLe` — instant où NOTRE système a réellement obtenu la
-    //      donnée. Il est FACTUEL et non falsifiable : c'est lui qui prouve
-    //      qu'une connaissance était disponible avant le départ.
+    //   ═══════════════════════════════════════════════════════════════════
+    //   CE QUE L'UTILISATEUR A CONSTATÉ, ET POURQUOI IL AVAIT RAISON :
     //
-    //   Règle appliquée :
-    //    • `acquisLe > heureDepart` ⇒ REFUS. La connaissance n'existait pas
-    //      avant la course, quel que soit ce que la source prétend. C'est le
-    //      contrôle décisif : sans lui, un pronostic récupéré après l'arrivée
-    //      pourrait être présenté comme « disponible avant », ce qui
-    //      fabriquerait une performance prédictive inexistante.
-    //    • `publieLe > heureDepart` ⇒ REFUS également (antidatage détecté).
-    //    • Instant de départ INCONNU ⇒ on ne peut pas conclure. La donnée est
-    //      conservée, mais marquée `utilisableAvantCourse: false` : elle reste
-    //      une connaissance brute, exclue de toute mesure A/B/C ultérieure.
+    //   Le rapport précédent présentait comme « preuve » ceci :
+    //       publication = 2027-12-04  ·  acquisition = 2026-11-28
+    //       utilisable = true
+    //   C'était une incohérence LOGIQUEMENT IMPOSSIBLE : on ne peut pas
+    //   acquérir un an avant la publication. Trois défauts distincts la
+    //   rendaient possible, et les trois sont corrigés :
+    //
+    //   (1) le test fournissait une date de publication FABRIQUÉE, que la
+    //       source ne publie pas ;
+    //   (2) aucun contrôle ne comparait `publieLe` à `acquisLe` ;
+    //   (3) `utilisableAvantCourse` valait `departConnu` seul.
+    //
+    //   ═══════════════════════════════════════════════════════════════════
+    //   ARCHITECTURE RETENUE — UNE PREUVE, DES CONTRÔLES DÉFENSIFS
+    //
+    //   ★ LA PREUVE (`acquisition_avant_depart`) est l'instant où NOTRE
+    //     système a obtenu la donnée, comparé à l'heure de départ. C'est un
+    //     FAIT : il vient de notre horloge, la source ne peut ni l'antidater
+    //     ni le manipuler. C'est la seule preuve de non-fuite qui ne dépende
+    //     d'aucune déclaration extérieure.
+    //
+    //   ★ LES CONTRÔLES DÉFENSIFS s'appliquent en PLUS, quand la source
+    //     déclare malgré tout une publication :
+    //       (a) `publieLe` POSTÉRIEUR à `acquisLe` (au-delà de la tolérance
+    //           technique bornée) ⇒ REFUS `incoherence_horodatage` ;
+    //       (b) `publieLe` POSTÉRIEUR au départ ⇒ REFUS `fuite_temporelle` ;
+    //       (c) `acquisLe` POSTÉRIEUR au départ ⇒ REFUS `fuite_temporelle`.
+    //
+    //   ★ `utilisableAvantCourse` = PREUVE ACQUISE, et rien d'autre.
+    //     Il n'exige plus une publication connue : ce serait exiger de la
+    //     source une information qu'elle ne publie pas, donc rendre le
+    //     drapeau TOUJOURS faux en production — un autre faux résultat.
+    //     Il exige que le départ soit connu ET que l'acquisition le précède.
+    //
+    //   ═══════════════════════════════════════════════════════════════════
+    //   CE QUI RESTE INTERDIT, ET LE RESTE :
+    //     • aucune formule, aucun poids, aucun score de critère n'est calculé ;
+    //     • aucun ajustement du pronostic de l'IA ;
+    //     • aucune fusion entre fournisseurs.
     final DateTime acquisLe = DateTime.now().toUtc();
     final bool departConnu = p.heureDepart != null;
+    final bool publicationConnue = p.publieLe != null;
+
+    // (a) Incohérence : acquisition ANTÉRIEURE à la publication déclarée.
+    if (publicationConnue) {
+      final Duration avance = p.publieLe!.difference(acquisLe);
+      if (avance > kTolerancePublication) {
+        return ResultatConservation(
+          conserve: false,
+          motif: 'incoherence_horodatage',
+          // Diagnostic non ambigu, mesuré en secondes.
+          detail: 'acquis ${avance.inSeconds}s avant la publication declaree',
+        );
+      }
+    }
 
     if (departConnu) {
+      // (c) et (b) : non-fuite temporelle par rapport au départ.
       if (acquisLe.isAfter(p.heureDepart!)) {
         return const ResultatConservation(
             conserve: false, motif: 'fuite_temporelle');
       }
-      if (p.publieLe != null && p.publieLe!.isAfter(p.heureDepart!)) {
+      if (publicationConnue && p.publieLe!.isAfter(p.heureDepart!)) {
         return const ResultatConservation(
             conserve: false, motif: 'fuite_temporelle');
       }
     }
-    final bool utilisableAvantCourse = departConnu;
+
+    // ★ LA PREUVE : l'acquisition a-t-elle eu lieu AVANT le départ ?
+    //   `acquisLe.isAfter(depart)` a déjà été refusé ci-dessus, donc ici la
+    //   condition se réduit à « départ connu ». Elle est écrite en toutes
+    //   lettres pour que la preuve reste lisible et vérifiable.
+    final bool acquiseAvantDepart =
+        departConnu && !acquisLe.isAfter(p.heureDepart!);
+    final bool utilisableAvantCourse = acquiseAvantDepart;
+    final String preuveTemporelle = acquiseAvantDepart
+        ? kPreuveAcquisitionAvantDepart
+        : kPreuveDepartInconnu;
 
     final String contenu = jsonEncode(<String, Object?>{
       'version': kVersionContenu,
@@ -261,6 +352,10 @@ class DepotPronosticsExternes {
       // que toute mesure ultérieure puisse vérifier la disponibilité réelle.
       'acquisLe': acquisLe.toIso8601String(),
       'heureDepart': p.heureDepart?.toUtc().toIso8601String(),
+      // ★ LA PREUVE DE NON-FUITE, nommée et conservée avec la donnée.
+      //   `acquisition_avant_depart` = notre horloge, fait non falsifiable.
+      //   `depart_inconnu`           = aucune conclusion possible.
+      'preuveTemporelle': preuveTemporelle,
       // `false` ⇒ la connaissance ne peut PAS servir de base à une mesure de
       // performance prédictive (départ inconnu). Elle reste conservée.
       'utilisableAvantCourse': utilisableAvantCourse,

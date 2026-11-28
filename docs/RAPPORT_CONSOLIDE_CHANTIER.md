@@ -402,9 +402,9 @@ Quatre maillons manquants ont été identifiés **par la mesure**, puis comblés
 authentiques R1C4 du 28/11/2026) :
 
 ```
-[D4]  course conservée : cle=co_b836902fbc735bef arrivee=[[7],[10],[5],[12],[4]]
-[D1/D2] auteur=DATAHIPPIQUE plateforme=API_PMU publieLe=2027-12-04T09:00:00.000Z
-        acquisLe=2026-11-28T17:00:00.949663Z utilisable=true
+[D4]  course conservée : cle=co_8061a014b66c619e arrivee=[[7],[10],[5],[12],[4]]
+[D1/D2] auteur=DATAHIPPIQUE plateforme=API_PMU publieLe=null
+        acquisLe=2026-11-28T17:28:58.648113Z preuve=acquisition_avant_depart utilisable=true
 [D4]  top5 DATAHIPPIQUE=[7, 10, 12, 9, 1] arrivée=[7, 10, 5, 12, 4] → 3/5 communs
 [D3]  2026-01-10 → fuite_temporelle · lignes=0
 [D5]  auteurs conservés = {AUTEUR INDEPENDANT, DATAHIPPIQUE} (2 lignes distinctes)
@@ -490,3 +490,142 @@ ajustement du test (ce qui aurait été un faux test vert).
 - Aucun push, reset, revert, force-push, tag, release, APK, ZIP.
 - Aucun mécanisme protégé modifié. **Aucune nouvelle formule implémentée.**
 - `flutter analyze lib/ test/audit/` → **No issues found**.
+
+---
+
+## 11. RECTIFICATIONS APRÈS RETOUR DE L'UTILISATEUR (28/11/2026)
+
+### 11.1 Point 1 — l'incohérence d'horodatage : explication ET résolution
+
+**Ce que le rapport précédent affichait** : `publication = 2027-12-04`,
+`acquisition = 2026-11-28`, `utilisable = true`. L'utilisateur a eu raison de
+refuser cette preuve : elle est **logiquement impossible** — on n'acquiert pas
+un an avant la publication.
+
+**Cause mesurée, en trois défauts distincts** :
+
+| # | Défaut | Nature |
+|---|---|---|
+| 1 | Le test fournissait `publieLe = 2027-12-04`, une date que la source **ne publie pas** | donnée fabriquée par moi |
+| 2 | Aucun contrôle ne comparait `publieLe` à `acquisLe` | contrôle absent |
+| 3 | `utilisableAvantCourse` valait `departConnu` seul | drapeau mal défini |
+
+**Mesure décisive sur la source** (`/programme/28112026/R1/C4/pronostics`,
+HTTP 200, 6 101 octets) — clés racine **réellement** présentes :
+
+```
+dateReunion, numeroCourse, numeroReunion, selection, signature, source
+```
+
+- `signature` = `DATAHIPPIQUE`, `source` = `DATAHIPPIQUE`
+- `dateReunion` = `1795820400000` → **28/11/2026 00:00 Europe/Paris**
+  = minuit du **jour de course**, pas un instant de publication
+- **aucun** `updatedAt`, `publishedAt`, ni aucun horodatage de publication
+
+⇒ `publieLe` est `null` sur **100 % des acquisitions réelles**. Toute valeur
+non nulle ne peut venir que d'un appelant qui l'invente.
+
+**Résolution — architecture de la preuve, séparée des contrôles défensifs** :
+
+- **LA PREUVE** (`preuveTemporelle = acquisition_avant_depart`) : l'instant où
+  **notre** horloge a obtenu la donnée, comparé à `heureDepart`. C'est un
+  **fait** : il vient de nous, la source ne peut ni l'antidater ni le
+  manipuler. C'est la seule preuve de non-fuite qui ne dépende d'aucune
+  déclaration extérieure.
+- **CONTRÔLES DÉFENSIFS**, en plus, si une publication est malgré tout
+  déclarée : (a) `publieLe > acquisLe` au-delà d'une tolérance **bornée** de
+  2 min → `incoherence_horodatage` ; (b) `publieLe > heureDepart` → refus ;
+  (c) `acquisLe > heureDepart` → `fuite_temporelle`.
+- `utilisableAvantCourse` = **preuve acquise et rien d'autre**.
+
+**Rectification d'une erreur de ma part** : j'avais d'abord « corrigé » en
+exigeant qu'une publication **connue** conditionne `utilisableAvantCourse`.
+Or la source ne la publie jamais ⇒ le drapeau aurait été **toujours faux en
+production**. Second faux résultat, par excès de zèle. Corrigé.
+
+**Preuves mesurées** (`tr '\r' '\n'`) :
+
+```
+[D1/D2] auteur=DATAHIPPIQUE plateforme=API_PMU publieLe=null
+        acquisLe=2026-11-28T17:28:58.648113Z
+        preuve=acquisition_avant_depart utilisable=true
+[D2-bis] 2026-12-06 → incoherence_horodatage (acquis 32023861s avant la publication declaree)
+[D2-ter] 2026-12-07 → conservée, publieLe=null, preuve=acquisition_avant_depart utilisable=true
+[D2-quater] 2026-12-08 → conservée, preuve=depart_inconnu utilisable=false
+[D3] 2026-01-10 → fuite_temporelle · lignes=0
+```
+
+`D2-quater` est le contrôle négatif qui manquait : **sans départ connu, la
+preuve est impossible et le drapeau tombe à `false`**. `D2-bis` conserve le
+contrôle sur une publication déclarée. `D2-ter` montre qu'aucune date n'est
+inventée alors que la donnée reste utilisable.
+
+### 11.2 Point 2 — identité de course : contrôle au producteur
+
+L'identité validée est `date + réunion + course`. Un contrôle est désormais
+posé **dans le producteur** (`PmuProvider._conserverPronostic`), pas seulement
+dans la clé de stockage :
+
+- `prono.numReunion != numR` → **REFUS**, rien n'est écrit ;
+- `prono.numCourse != numC` → **REFUS** ;
+- `prono.dateReunionJour != dateIso` → **REFUS** ;
+- champ absent → le contrôle correspondant est **désactivé**, la donnée est
+  conservée. On ne fabrique jamais une date manquante et on ne refuse pas une
+  donnée sur une information que la source n'a pas fournie.
+
+Aucune perte : en cas de refus, la ligne n'est **pas écrite du tout** (pas de
+doublon, pas de demi-ligne). Le refus est tracé, jamais silencieux.
+
+Côté stockage, `cleCourseIdentite` (`ci_<hash16>`, **sans** hippodrome) +
+colonne `cle_identite` + index UNIQUE partiel + schéma v3 restent en place.
+Preuves mesurées :
+
+```
+[C1] 2 producteurs, 2 graphies → 1 ligne(s)
+[C3/C5] arrivee=[[7],[10],[5],[12],[4]] hippodrome=PARIS-VINCENNES cle_identite=ci_3c70db419e0362d6
+[C4] trois courses distinctes conservées : 3
+```
+
+### 11.3 Point 4 — M7-a : cause identifiée, correction appliquée
+
+**Ce que le dernier succès ne démontrait pas** : ni la résolution, ni le
+caractère préexistant. Mesure faite : M7-a isolé **5 fois de suite** →
+`programme=2 misesAJourCotes=1`, **5/5 PASS**. Déterministe en isolation ⇒ ce
+n'est **pas** de la logique produit, c'est une **fuite inter-tests**.
+
+Recherche exhaustive : **un seul** `Future.microtask` dans tout
+`lib/services` + `lib/providers` — `data_refresh_service.dart:1044`. Son
+`Future` n'était **jamais conservé** : une cascade d'actualisation survivait
+à `refresh()` et venait polluer le test suivant.
+
+Correction : registre `_tachesEnVol` + `attendreTachesEnVol()`. **Aucune
+assertion du test n'a été touchée.**
+
+⚠️ **Statut honnête : la correction est appliquée et `flutter analyze` est
+propre, mais la re-vérification en suite complète n'est PAS encore faite.**
+Elle est reportée à la fin du chantier, conformément à la méthode demandée.
+
+### 11.4 État mesuré de la suite
+
+| Mesure | Résultat |
+|---|---|
+| Suite complète (`/tmp/suite3.log`, avant correction microtâche) | `11:50 +3871: All tests passed!` · **EXIT=0** · 0 marqueur `[E]` |
+| Référence avant corrections | 3 861 tests |
+| Tests ciblés points 1 et 2 (après corrections) | `+2: All tests passed!` |
+
+Le chiffre **3 871 / 0 échec / EXIT=0** est celui qui fait foi pour l'état
+antérieur aux corrections de ce tour. La suite complète sera relancée en fin
+de chantier.
+
+### 11.5 Ce qui reste explicitement NON fait
+
+- Quantification chiffrée des conséquences de `_dateIso` sur les 19 critères,
+  **avec dénominateurs**.
+- Audit d'efficacité réelle des 19 critères (acquis → conservé → transmis →
+  exploité par le moteur → intégré), critère par critère.
+- Les 13 propositions mathématiques et fonctionnelles argumentées.
+- Re-vérification de M7-a en suite complète.
+- Suite complète finale.
+
+**Aucun push n'a été effectué. Aucune formule n'a été implémentée. Aucun
+mécanisme protégé n'a été modifié.**

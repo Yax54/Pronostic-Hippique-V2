@@ -29,7 +29,7 @@ import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, Database;
 
 /// Version du schéma. Toute évolution incrémente cette valeur et ajoute les
 /// instructions de migration correspondantes.
-const int kVersionSchema = 2;
+const int kVersionSchema = 3;
 
 /// Instructions de création, dans l'ordre d'exécution.
 const List<String> kInstructionsCreation = <String>[
@@ -102,8 +102,7 @@ CREATE TABLE courses (
   date_course      TEXT NOT NULL,
   reunion          INTEGER NOT NULL,
   course           INTEGER NOT NULL,
-  hippodrome       TEXT NOT NULL DEFAULT '',
-  libelle          TEXT,
+  hippodrome       TEXT NOT NULL DEFAULT '',  libelle          TEXT,
   discipline       TEXT,
   distance         INTEGER,
   categorie        TEXT,
@@ -115,6 +114,9 @@ CREATE TABLE courses (
   source           TEXT NOT NULL,
   charge_brute     TEXT,
   empreinte_source TEXT,
+  -- ★ v3 — identité VALIDÉE `date + réunion + course` (sans hippodrome).
+  --   Clé de RAPPROCHEMENT entre producteurs ; `id` reste la clé technique.
+  cle_identite     TEXT,
   cree_le          TEXT NOT NULL,
   maj_le           TEXT NOT NULL,
   UNIQUE (date_course, reunion, course, hippodrome)
@@ -125,6 +127,16 @@ CREATE TABLE courses (
   'CREATE INDEX idx_courses_discipline ON courses(discipline)',
   'CREATE INDEX idx_courses_hippodrome ON courses(hippodrome)',
   'CREATE INDEX idx_courses_empreinte ON courses(empreinte_source)',
+  // ★ v3 — identité VALIDÉE `date + réunion + course`, SANS hippodrome.
+  //
+  //   `id` reste la clé technique (mécanisme `Identifiants.cleCourse`, qui
+  //   inclut l'hippodrome) ; `cle_identite` est la clé de RAPPROCHEMENT.
+  //   L'index est UNIQUE : il est donc MÉCANIQUEMENT impossible que deux
+  //   lignes représentent la même course. Si deux producteurs décrivent la
+  //   même course avec des graphies d'hippodrome différentes, le second
+  //   `INSERT` est refusé au lieu de créer un doublon silencieux.
+  'CREATE UNIQUE INDEX idx_courses_identite '
+      'ON courses(cle_identite) WHERE cle_identite IS NOT NULL',
 
   // ------------------------------------------------------------- participations
   // Le contexte (discipline, terrain, poids, place) vit ici, pas sur le cheval
@@ -445,6 +457,30 @@ Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
       await db.execute(
           'ALTER TABLE performances ADD COLUMN etat_terrain TEXT');
     }
+  }
+
+  if (ancienne < 3) {
+    // v2 → v3 : identité VALIDÉE `date + réunion + course`.
+    //
+    // L'ajout de colonne est ADDITIF : aucune ligne existante n'est supprimée
+    // ni réécrite, et `cle_identite` reste NULL pour les courses déjà
+    // conservées tant que le producteur ne les revoit pas. C'est volontaire :
+    // on ne recalcule PAS rétroactivement une identité (§ « aucune
+    // recomputation rétroactive »). Les lignes anciennes restent lisibles par
+    // `id`, et leur `cle_identite` sera renseignée à la prochaine observation
+    // de la même course.
+    final colonnesCourses =
+        await db.rawQuery('PRAGMA table_info(courses)');
+    final existantesCourses = colonnesCourses
+        .map((c) => (c['name'] as String?) ?? '')
+        .toSet();
+    if (!existantesCourses.contains('cle_identite')) {
+      await db.execute(
+          'ALTER TABLE courses ADD COLUMN cle_identite TEXT');
+    }
+    await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS '
+        'idx_courses_identite ON courses(cle_identite) '
+        'WHERE cle_identite IS NOT NULL');
   }
 
   final maintenant = DateTime.now().toUtc().toIso8601String();

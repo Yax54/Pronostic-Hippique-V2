@@ -186,6 +186,40 @@ String cleCourse({
   return 'co_${h.substring(0, 16)}';
 }
 
+/// Clé d'identité VALIDÉE d'une course : `date + réunion + course`, SANS
+/// l'hippodrome.
+///
+/// ═══════════════════════════════════════════════════════════════════════════
+///  POURQUOI DEUX CLÉS EXISTENT (et pourquoi ce n'est pas une anomalie)
+///
+///  DÉFAUT MESURÉ : [cleCourse] inclut `hippodrome` dans le hash. Deux
+///  producteurs qui décrivent la MÊME course avec des graphies différentes
+///  (« VINCENNES » / « PARIS-VINCENNES » / « HIPPODROME DE PARIS-VINCENNES »)
+///  obtiennent donc DEUX clés distinctes, donc deux lignes pour une seule
+///  course. À l'inverse, un producteur qui ne connaît pas l'hippodrome obtient
+///  une clé calculée avec `''`, qui ne correspond à aucune autre.
+///
+///  L'identité VALIDÉE par l'utilisateur est `date + réunion + course` : c'est
+///  elle qui définit « la même course ». L'hippodrome est un ATTRIBUT de la
+///  course, pas un composant de son identité — et il est de toute façon déjà
+///  présent dans `courses.hippodrome`. Le faire entrer dans la clé le promeut
+///  au rang de composant d'identité, ce qui est une erreur de modélisation.
+///
+///  [cleCourseIdentite] est donc la clé de RAPPROCHEMENT. [cleCourse] reste
+///  produite pour la compatibilité des clés déjà écrites, et `courses` porte
+///  désormais les deux colonnes.
+/// ═══════════════════════════════════════════════════════════════════════════
+String cleCourseIdentite({
+  required String dateCourse,
+  required int reunion,
+  required int course,
+}) {
+  final d = dateCourse.length >= 10 ? dateCourse.substring(0, 10) : dateCourse;
+  final base = '$d|R$reunion|C$course';
+  final h = sha256.convert(utf8.encode(base)).toString();
+  return 'ci_${h.substring(0, 16)}';
+}
+
 /// Clé d'une participation : course + numéro de programme du cheval.
 String cleParticipation({
   required String cleCourse_,
