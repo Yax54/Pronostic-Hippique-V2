@@ -83,6 +83,66 @@ par instrumentation — je la qualifie donc d'**identifiée**, pas de **démontr
 
 ---
 
+## 3 bis. EXPÉRIENCE CONTRÔLÉE — CE QUE LA MESURE A RÉELLEMENT ÉTABLI
+
+Protocole : `test/audit/m7a_causalite_experience_test.dart` (4 séries,
+reproductibles par `flutter test`). Aucun fichier de production modifié,
+aucun test protégé touché.
+
+### Résultats bruts
+
+| Série | Protocole | `programme` mesuré | `tachesEnVol` |
+|---|---|---|---|
+| **A** (×5) | scénario « programme vide » puis M7-a, **sans** drain | `2, 2, 2, 2, 2` | **2, 4, 6, 8, 10** |
+| **B** (×5) | idem, **avec** `attendreTachesEnVol()` | `3, 3, 3, 3, 3` | 0 après drain |
+| **C** (×3) | M7-a isolé avec drain | `3, 3, 3` | 0 |
+| **D** (×1) | processus propre, drain, **chemins tracés** | **2** | 0 |
+
+### Deux faits établis
+
+**Fait 1 — la fuite est RÉELLE et mesurée.** En série A, `nbTachesEnVol` croît
+arithmétiquement (2, 4, 6, 8, 10) à chaque itération : les tâches ajoutées au
+registre **ne se retirent jamais**. Le `whenComplete` ne s'exécute pas parce
+que ces tâches **ne se terminent pas**. Ce n'est pas une hypothèse : c'est la
+lecture directe du registre de production.
+
+**Fait 2 — mon « correctif » n'est PAS neutre.** `attendreTachesEnVol()` fait
+passer le compteur de `2` à `3` de façon **déterministe** (séries B et C). Il
+force les tâches bloquées à s'exécuter **à l'intérieur** de la fenêtre mesurée,
+là où auparavant elles restaient bloquées hors mesure. Autrement dit : le drain
+**déplace** la requête, il ne la supprime pas.
+
+**Fait 3 — en processus propre, le comportement est CORRECT.** La série D,
+lancée sans état résiduel, donne **exactement 2** requêtes dans le seau
+`programme`, chemins à l'appui :
+```
+/programme/28112026
+/programme/28112026/R1/C5/performances-detaillees/pretty
+/programme/28112026/R1/C5/participants
+/programme/28112026
+/programme/28112026/R1/C5/participants
+```
+
+### Conclusion honnête
+
+Le `programme = 3` observé en suite complète **n'est pas** un défaut du
+mécanisme d'actualisation nominal : celui-ci produit 2 requêtes, mesuré en
+série D. C'est un **artefact de fuite d'état du harnais de test** : des tâches
+qui ne se terminent jamais s'accumulent, et dès qu'elles sont forcées à
+s'exécuter, elles émettent leur requête dans la fenêtre de mesure suivante.
+
+**Mon correctif précédent (`_tachesEnVol` + `attendreTachesEnVol`) ne résout
+donc pas le problème : il le rend déterministe à 3 au lieu d'intermittent.**
+Je le déclare explicitement : il ne doit pas être présenté comme une
+correction de M7-a.
+
+La cause première à traiter est **« pourquoi ces tâches ne se terminent-elles
+jamais ? »**. C'est un problème de production potentiel (fuite mémoire), pas
+seulement de test. Je ne l'ai pas corrigé : la localisation exige de modifier
+`_enregistrerPronosticsAuto`, cœur d'un mécanisme protégé.
+
+---
+
 ## 4. Pourquoi le correctif n'est PAS implémenté
 
 Deux corrections seraient possibles :
