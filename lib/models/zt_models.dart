@@ -718,13 +718,38 @@ class ZtPartant {
     return 50.0; // terrain inconnu → neutre
   }
 
+  /// Normalisation de la clé de terrain, côté CONSOMMATEUR.
+  ///
+  /// ★ CHANTIER ALIMENTATION — ALIGNEMENT SUR LE PRODUCTEUR.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ. Cette fonction est appliquée à `course.piste`, donc à
+  ///    une clé DÉJÀ normalisée par `_normaliserTerrainPmu`. Elle la
+  ///    re-normalisait avec des règles différentes, ce qui rompait l'égalité
+  ///    stricte exigée par `scoreTerrain` :
+  ///      • `tres_lourd` → `lourd` (la branche testait 'tres' sans accent alors
+  ///        que la clé reçue contient 'très') ;
+  ///      • `sable` était produit à la place de la vraie clé `psf_standard`.
+  ///
+  ///    Les deux côtés produisent désormais la MÊME clé pour la même entrée.
+  ///    Aucun barème n'est modifié : seule la conversion est rendue cohérente.
   static String _normaliserTerrain(String t) {
     final lower = t.toLowerCase();
-    if (lower.contains('tres') && lower.contains('lourd')) return 'tres_lourd';
+    // ⚠️ ORDRE CRITIQUE. Cette fonction reçoit une clé DÉJÀ normalisée
+    //    (`tres_lourd`, avec underscore). Tester 'très lourd' avant le
+    //    remplacement des underscores laissait passer `tres_lourd` dans la
+    //    branche `lourd` → la clé devenait `lourd`, différente de celle du
+    //    stockage. On rétablit donc les espaces AVANT de tester.
+    final canon = lower.replaceAll('_', ' ');
+    if (canon.contains('très lourd') || canon.contains('tres lourd')) {
+      return 'tres_lourd';
+    }
     if (lower.contains('lourd')) return 'lourd';
     if (lower.contains('souple')) return 'souple';
     if (lower.contains('bon')) return 'bon';
     if (lower.contains('sable')) return 'sable';
+    // Une piste synthétique reste une piste synthétique : elle n'est ni
+    // « bon » ni « sable ». La clé doit être identique à celle du stockage.
+    if (lower.contains('psf')) return lower.replaceAll(' ', '_');
     if (lower.contains('piste')) return 'sable';
     return lower.replaceAll(' ', '_');
   }

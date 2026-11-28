@@ -186,6 +186,204 @@ class CorpusPerformancesService {
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ASSOCIATIONS ENTRAÎNEUR — CONNAISSANCE DATÉE, PROGRESSIVE
+  //
+  //  ⚠️ POURQUOI CETTE SECTION EXISTE (défaut mesuré).
+  //     `statsEntraineurCsv` n'a AUCUN producteur dans `lib/` : sur 452
+  //     partants rejoués, le score `entraineur` valait 50.00 pour 452 d'entre
+  //     eux, écart-type 0.0000, une seule valeur distincte. Le critère est
+  //     donc structurellement neutralisé.
+  //
+  //  ⚠️ CE QUI EST DISPONIBLE, ET CE QUI NE L'EST PAS. Mesure sur le corpus :
+  //     • `entraineur` du partant dans `/participants` ......... 471/471 (100 %)
+  //       → l'entraîneur ACTUEL de chaque partant est toujours connu ;
+  //     • `nomEntraineur` dans les courses PASSÉES ..............     0/1 938
+  //       → il est IMPOSSIBLE de reconstruire rétroactivement.
+  //     On ne peut donc PAS attribuer les anciennes performances d'un cheval à
+  //     son entraîneur actuel. Ce serait exactement l'attribution rétroactive
+  //     que le §10 interdit.
+  //
+  //  ⚠️ CE QUI EST DONC CONSTRUIT : une association (cheval, entraîneur, date,
+  //     course, discipline) observée AU MOMENT de la course, conservée
+  //     durablement. Son historique se construit course après course, à partir
+  //     des résultats officiels déjà capturés par l'application. Aucune
+  //     connaissance n'est inventée, aucune n'est antidatée.
+  //
+  //  ⚠️ RÉUTILISATION, PAS DE SECONDE ARCHITECTURE. Le stockage passe par la
+  //     table `observations` du schéma validé (PERMANENTE, sauvegardée,
+  //     restaurée, idempotente). Aucune table concurrente n'est créée.
+  // ══════════════════════════════════════════════════════════════════════
+
+  static const String kTypeObservationEntraineur = 'association_entraineur';
+
+  /// Conserve l'association datée « ce cheval était entraîné par X ».
+  ///
+  /// [dateStr] est la date RÉELLE de la course observée. Elle est stockée dans
+  /// le contenu, ce qui rend l'association DATÉE et non rétroactive : on sait
+  /// pour chaque ligne à quelle course elle se rapporte.
+  ///
+  /// Idempotent sur l'empreinte du contenu (garanti par le dépôt) : rejouer la
+  /// même journée n'ajoute aucun doublon.
+  Future<bool> enregistrerAssociationEntraineur({
+    required String dateStr,
+    required int numR,
+    required int numC,
+    required String idCheval,
+    required String nomEntraineur,
+    required String discipline,
+  }) async {
+    final d = _depot;
+    final String nom = nomEntraineur.trim();
+    if (d == null || nom.isEmpty || idCheval.trim().isEmpty) return false;
+    try {
+      final idCourse = cleCourse(dateStr: dateStr, numR: numR, numC: numC);
+      // La clé d'observation inclut l'IDENTITÉ DU CHEVAL : deux chevaux d'une
+      // même course ont chacun leur association, sans écrasement mutuel.
+      final contenu = jsonEncode(<String, String>{
+        'idCheval': idCheval.trim(),
+        'nomEntraineur': nom,
+        'discipline': discipline.trim().toUpperCase(),
+        'date': idCourse,
+      });
+      return await d.enregistrerObservation(
+        type: kTypeObservationEntraineur,
+        idCourse: '$idCourse|${idCheval.trim()}',
+        contenu: contenu,
+        source: 'pmu_participants',
+      );
+    } catch (e) {
+      if (kDebugMode) debugPrint('[CorpusPerf] entraîneur non écrit : $e');
+      return false;
+    }
+  }
+
+  /// Relit l'association conservée pour une course et un cheval.
+  ///
+  /// Retourne `null` si elle n'a jamais été enregistrée : une absence reste une
+  /// absence et ne doit jamais être comblée par une supposition.
+  Future<Map<String, String>?> chargerAssociationEntraineur({
+    required String dateStr,
+    required int numR,
+    required int numC,
+    required String idCheval,
+  }) async {
+    final d = _depot;
+    if (d == null || idCheval.trim().isEmpty) return null;
+    try {
+      final idCourse = cleCourse(dateStr: dateStr, numR: numR, numC: numC);
+      final contenu = await d.chargerObservation(
+        type: kTypeObservationEntraineur,
+        idCourse: '$idCourse|${idCheval.trim()}',
+      );
+      if (contenu == null || contenu.isEmpty) return null;
+      final brut = jsonDecode(contenu);
+      if (brut is! Map) return null;
+      return <String, String>{
+        for (final e in brut.entries) '${e.key}': '${e.value}',
+      };
+    } catch (e) {
+      if (kDebugMode) debugPrint('[CorpusPerf] association illisible : $e');
+      return null;
+    }
+  }
+
+  /// Statistiques par entraîneur, agrégées depuis les associations DATÉES.
+  ///
+  /// ⚠️ CE QUE CETTE MÉTHODE COMPTE, ET RIEN D'AUTRE : parmi les courses passées
+  ///    où l'on a OBSERVÉ que [nomEntraineur] entraînait [nomCheval], combien
+  ///    ont donné une victoire et un top 3. L'entraîneur n'est donc jamais
+  ///    supposé : il est celui qui était publié au moment de chaque course.
+  ///
+  /// ⚠️ SOURCE DU RÉSULTAT. Le résultat officiel vient des `performances` du
+  ///    corpus, appariées par (cheval, date). Une course sans performance
+  ///    enregistrée n'est pas comptée : elle ne peut pas l'être sans inventer.
+  ///
+  /// ⚠️ SEUIL D'ABSTENTION. Sous [minCourses] observations, la chaîne vide est
+  ///    rendue, et `scoreEntraineur` garde sa neutralité légitime de 50.0.
+  ///    Présenter un taux calculé sur une course unique serait le défaut
+  ///    dénoncé au §6.
+  ///
+  /// Format produit, identique à celui attendu par `ZtPartant.scoreEntraineur` :
+  /// `nom|%victoire|%place|nbCourses30j|%vic7j|nb7j`
+  Future<String> statsEntraineurCsv({
+    required String nomCheval,
+    required String nomEntraineur,
+    int minCourses = 3,
+  }) async {
+    final d = _depot;
+    final String nom = nomEntraineur.trim();
+    final String cheval = nomCheval.trim();
+    if (d == null || nom.isEmpty || cheval.isEmpty) return '';
+    try {
+      final assoc = await _associationsEntraineurDuCheval(cheval);
+      if (assoc.isEmpty) return '';
+      // Les dates où CET entraîneur entraînait CE cheval.
+      final Set<String> dates = <String>{
+        for (final a in assoc)
+          if (a.entraineur.toUpperCase() == nom.toUpperCase()) a.dateJour,
+      };
+      if (dates.length < minCourses) return '';
+
+      final perfs = await d.performancesParNom(cheval, limite: 60);
+      int nbCourses = 0;
+      int nbVict = 0;
+      int nbTop3 = 0;
+      for (final p in perfs) {
+        final jour = p.datePerf;
+        if (jour == null || !dates.contains(jour)) continue;
+        nbCourses++;
+        if (p.place == 1) nbVict++;
+        if (p.place != null && p.place! >= 1 && p.place! <= 3) nbTop3++;
+      }
+      if (nbCourses < minCourses) return '';
+
+      final int pctVic = (nbVict / nbCourses * 100.0).round();
+      final int pctPlc = (nbTop3 / nbCourses * 100.0).round();
+      // Les deux derniers champs (forme 30 j / 7 j) ne sont pas calculables
+      // ici sans une fenêtre calendaire fiable sur des dates de courses :
+      // on les laisse à 0 plutôt que d'inventer une valeur.
+      return '$nom|$pctVic|$pctPlc|0|0|0';
+    } catch (e) {
+      if (kDebugMode) debugPrint('[CorpusPerf] stats entraîneur : $e');
+      return '';
+    }
+  }
+
+  /// Lit toutes les associations entraîneur conservées pour un cheval.
+  ///
+  /// ⚠️ LECTURE BORNÉE ET EXPLICITE. Le dépôt n'expose pas de requête par
+  ///    préfixe ; on relit donc les observations du cheval à partir des
+  ///    performances connues (leurs dates), ce qui borne naturellement le
+  ///    volume et n'invente aucune date.
+  Future<List<_AssocEntraineur>> _associationsEntraineurDuCheval(
+      String nomCheval) async {
+    final d = _depot;
+    if (d == null) return const <_AssocEntraineur>[];
+    try {
+      final perfs = await d.performancesParNom(nomCheval, limite: 60);
+      final out = <_AssocEntraineur>[];
+      for (final p in perfs) {
+        final jour = p.datePerf;
+        if (jour == null) continue;
+        final contenu = await d.chargerObservation(
+          type: kTypeObservationEntraineur,
+          idCourse: '$jour|${nomCheval.trim()}',
+        );
+        if (contenu == null || contenu.isEmpty) continue;
+        final brut = jsonDecode(contenu);
+        if (brut is! Map) continue;
+        final e = brut['nomEntraineur'];
+        if (e is! String || e.trim().isEmpty) continue;
+        out.add(_AssocEntraineur(entraineur: e.trim(), dateJour: jour));
+      }
+      return out;
+    } catch (e) {
+      if (kDebugMode) debugPrint('[CorpusPerf] associations illisibles : $e');
+      return const <_AssocEntraineur>[];
+    }
+  }
+
   /// Nombre de performances connues localement.
   Future<int> compter() async {
     final d = _depot;
@@ -501,4 +699,13 @@ String _jockeyDepuisCharge(String? charge) {
     // Charge non JSON : rien à restituer, et rien n'est inventé.
   }
   return '';
+}
+
+/// Association datée « ce cheval était entraîné par X », telle qu'observée.
+class _AssocEntraineur {
+  const _AssocEntraineur({required this.entraineur, required this.dateJour});
+  final String entraineur;
+
+  /// Jour de la course où l'association a été observée (`AAAA-MM-JJ`).
+  final String dateJour;
 }

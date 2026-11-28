@@ -594,7 +594,8 @@ class ZoneTurfService {
           // Charger les partants via API PMU
           _distanceCourante = distanceM;
           final List<ZtPartant> partants =
-              await _chargerPartants(dateStr, numOfficiel, numOrdre, heureDt);
+              await _chargerPartants(dateStr, numOfficiel, numOrdre, heureDt,
+                  discipline: disc);
 
           courses.add(ZtCourse(
             numCourse: numOrdre,
@@ -784,7 +785,8 @@ class ZoneTurfService {
   // CHARGER LES PARTANTS D'UNE COURSE via API PMU
   // ──────────────────────────────────────────────────────────────────
   static Future<List<ZtPartant>> _chargerPartants(
-      String dateStr, int numR, int numC, DateTime heureDt) async {
+      String dateStr, int numR, int numC, DateTime heureDt,
+      {String discipline = ''}) async {
     try {
       // ★ ENRICHISSEMENT — HISTORIQUES DÉTAILLÉS (`performances-detaillees`)
       //
@@ -829,9 +831,13 @@ class ZoneTurfService {
       final participants = (data['participants'] as List<dynamic>? ?? []);
 
       final partants = <ZtPartant>[];
+      // ★ CHANTIER ALIMENTATION — numéro PMU → nom d'entraîneur publié pour
+      //   CETTE course. Alimenté dans la boucle, persisté après la boucle.
+      final associationsEntr = <String, String>{};
       for (final p in participants) {
         final pm = p as Map<String, dynamic>;
         if ((pm['statut'] as String? ?? '') == 'NON_PARTANT') continue;
+        final numPartant = '${pm['numPmu'] ?? pm['numero'] ?? 0}';
 
         // Extraire la cote
         double coteVal = 0.0;
@@ -860,6 +866,15 @@ class ZoneTurfService {
           entraineurNom = entrField['nom'] as String? ?? '';
         } else if (entrField is String) {
           entraineurNom = entrField;
+        }
+        // ★ CHANTIER ALIMENTATION — l'association datée « cheval → entraîneur »
+        //   est MÉMORISÉE ici, au moment où l'information est réellement
+        //   publiée. Elle sera conservée en base après la boucle des partants
+        //   (voir `_persisterAssociationsEntraineur`). Aucune attribution
+        //   rétroactive : on enregistre ce que le PMU affirme AUJOURD'HUI, pour
+        //   CETTE course, et rien d'autre.
+        if (entraineurNom.trim().isNotEmpty) {
+          associationsEntr[numPartant] = entraineurNom.trim();
         }
 
         // Gains carrière — l'API PMU renvoie les gains en centimes
@@ -959,6 +974,57 @@ class ZoneTurfService {
               recordStr = "$minutes'${secondes.toString().padLeft(2, '0')}";
             }
           }
+        }
+
+        // A3) ★ CHANTIER ALIMENTATION — MEILLEUR CHRONO INDIVIDUEL AUTHENTIQUE
+        //
+        //  ⚠️ DÉFAUT MESURÉ. Les deux sources lues ci-dessus n'existent pas :
+        //     sur 471 partants réels, `recordAbsolu` = 0/471, `performances` =
+        //     0/471, `historiquePerformances` = 0/471. Le repli construit plus
+        //     haut était donc du CODE MORT, et `record` restait vide pour
+        //     CHAQUE partant. Conséquence en cascade mesurée sur 452 partants
+        //     / 44 courses (`diagnostic_19_criteres_version_ref_test`) :
+        //       • `record`     : moyenne 50.00, écart-type 0.0000, 1 valeur distincte ;
+        //       • `discipline` : moyenne 50.00, écart-type 0.0000, 1 valeur distincte.
+        //     1 défaut d'alimentation neutralise donc 2 critères, parce que
+        //     `_scoreDisciplineCompatibilite` dérive la vitesse du record.
+        //
+        //  SOURCE AUTHENTIQUE, DÉJÀ TÉLÉCHARGÉE. `coursesCourues[]` porte, sur
+        //     l'entrée `itsHim`, `reductionKilometrique` en MILLISECONDES PAR
+        //     KILOMÈTRE et le `distance` de CETTE course passée. Preuve d'unité
+        //     et d'individualité : voir `_CoursePassee.reductionKm`.
+        //
+        //  ⚠️ MÉTHODE : DISTANCE STRICTEMENT IDENTIQUE, SANS TOLÉRANCE.
+        //     Le §7 interdit la tolérance de 500 m : « une erreur nulle à
+        //     distance identique ne démontre pas la pertinence d'une tolérance
+        //     de 500 mètres ». On ne retient donc QUE les courses passées dont
+        //     la distance égale EXACTEMENT celle de la course analysée.
+        //     Justification mesurée : sur 359 chevaux ayant couru ≥2 distances
+        //     distinctes, le RK varie de −32,7 % à +37,3 % (médiane +1,73 %)
+        //     selon la distance. Concaténer deux distances produirait un chrono
+        //     qui n'a jamais été réalisé.
+        //
+        //  ⚠️ CE QUE CE CHRONO EST — ET CE QU'IL N'EST PAS.
+        //     C'est la MEILLEURE PERFORMANCE CONNUE DU CHEVAL À CETTE DISTANCE
+        //     dans notre historique, pas un « record officiel ». Aucun libellé
+        //     ne doit le présenter comme un record officiel.
+        //
+        //  ⚠️ SÉLECTION DU TEMPS : on prend le RK LE PLUS BAS (le plus rapide),
+        //     puis on le convertit en chrono de course par `RK × km`. Pour une
+        //     distance strictement identique, cette conversion redonne le temps
+        //     réellement couru : sur 1 707 / 1 710 vainqueurs vérifiés,
+        //     `RK × km` reproduit `tempsDuPremier` à 2 % près.
+        //
+        //  ⚠️ FUITE TEMPORELLE : ne sont admises que les courses ANTÉRIEURES à
+        //     la course analysée. `coursesCourues` ne contient par construction
+        //     que des courses passées, mais on filtre explicitement sur la date
+        //     pour que la garantie ne dépende pas d'une convention.
+        if (recordStr.isEmpty) {
+          recordStr = _recordDepuisHistorique(
+            histos[(pm['numPmu'] ?? pm['numero'] ?? 0).toString()],
+            _distanceCourante ?? 0,
+            heureDt,
+          );
         }
 
         // B) POSITION AU DÉPART — `placeCorde`
@@ -1226,6 +1292,41 @@ class ZoneTurfService {
           statsJockeyCsv = _statsJockeyDepuisHistorique(histo, driverNom);
         }
 
+        // ★ CHANTIER ALIMENTATION — STATS ENTRAÎNEUR DEPUIS LES ASSOCIATIONS
+        //   DATÉES CONSERVÉES.
+        //
+        //  ⚠️ CETTE VARIABLE N'EXISTAIT PAS AVANT CE CHANTIER : le champ n'avait
+        //     littéralement aucun producteur dans `lib/` (452 / 452 partants à
+        //     50.00, écart-type 0.0000). Elle est déclarée ici, vide par défaut,
+        //     et n'est remplie que si — et seulement si — une association datée
+        //     assez fournie existe réellement.
+        //  ⚠️ DÉFAUT MESURÉ : `statsEntraineurCsv` n'avait AUCUN producteur
+        //     (452 / 452 partants à 50.00, écart-type 0.0000). Il ne pouvait pas
+        //     en avoir un par l'historique : `nomEntraineur` est absent des
+        //     1 938 courses passées (0,0 %). La seule voie honnête est donc
+        //     l'association datée observée, désormais conservée par
+        //     `_persisterAssociationsEntraineur`.
+        //
+        //  ⚠️ CE QUE LA STATISTIQUE MESURE : le taux de victoire / top 3 des
+        //     courses du cheval où CET entraîneur entraînait EFFECTIVEMENT, aux
+        //     dates où l'association a été OBSERVÉE. Pas les courses d'avant :
+        //     on ne réattribue jamais rétroactivement (§10).
+        //
+        //  ⚠️ SEUIL D'ABSTENTION : sous 3 observations, chaîne vide et
+        //     neutralité de 50.0. Un taux sur une course n'est pas un taux.
+        //
+        //  ⚠️ AUCUNE FORMULE TOUCHÉE : `scoreEntraineur` et son poids sont
+        //     intacts ; seule la donnée d'entrée cesse d'être systématiquement
+        //     vide. Au démarrage, la table d'associations est vide : le critère
+        //     reste donc légitimement neutre et s'enrichira course après course.
+        String statsEntraineurCsv = '';
+        if (statsEntraineurCsv.isEmpty && entraineurNom.trim().isNotEmpty) {
+          statsEntraineurCsv = await _statsEntraineurDepuisCorpus(
+            pm['nom'] as String? ?? '',
+            entraineurNom,
+          );
+        }
+
         // G) STATS HIPPODROME
         //
         //    ⚠️ DÉFAUT MESURÉ ET CORRIGÉ : à défaut de
@@ -1402,6 +1503,7 @@ class ZoneTurfService {
           statsJockeyCsv: statsJockeyCsv,
           statsHippodromeCsv: statsHippoCsv,
           statsTerrainCsv: statsTerrainCsv, // ★ v9.0
+          statsEntraineurCsv: statsEntraineurCsv,
           gainsDernierAn: gainsDernierAn, // ★ v9.0
           gainsDernierAnDisponible: gainsDernierAnDisponible, // D-10
           gainsDernierAnSource: gainsDernierAnSource, // D-10
@@ -1413,6 +1515,34 @@ class ZoneTurfService {
         final nb = int.tryParse(b.numero) ?? 99;
         return na.compareTo(nb);
       });
+
+      // ★ CHANTIER ALIMENTATION — CONSERVATION DATÉE DES ASSOCIATIONS
+      //   « CHEVAL → ENTRAÎNEUR ».
+      //
+      //   ⚠️ DÉFAUT MESURÉ : `statsEntraineurCsv` n'avait AUCUN producteur
+      //      (score `entraineur` = 50.00 sur 452 / 452 partants, écart-type
+      //      0.0000, une seule valeur distincte). La reconstruction rétroactive
+      //      est IMPOSSIBLE : `nomEntraineur` est absent des 1 938 courses
+      //      passées (0,0 %), tandis que l'entraîneur ACTUEL est publié à
+      //      100 % (471/471).
+      //
+      //   ⚠️ CE QUI EST FAIT : on conserve l'association OBSERVÉE, à la date de
+      //      SA course. L'historique par entraîneur se construit course après
+      //      course. On ne réattribue JAMAIS les anciennes performances d'un
+      //      cheval à son entraîneur actuel.
+      //
+      //   ⚠️ NON BLOQUANT ET IDEMPOTENT : toute erreur SQLite est absorbée, et
+      //      le dépôt ignore une empreinte déjà connue.
+      unawaited(_persisterAssociationsEntraineur(
+        dateStr,
+        numR,
+        numC,
+        associationsEntr,
+        nomPourNumero: <String, String>{
+          for (final ZtPartant p in partants) p.numero: p.nom,
+        },
+        discipline: discipline,
+      ));
 
       return partants;
     } catch (e) {
@@ -1432,7 +1562,8 @@ class ZoneTurfService {
     final numC = course.numCourse;
     final dateStr = course.dateStr.isNotEmpty ? course.dateStr : _todayStr();
     final partants =
-        await _chargerPartants(dateStr, numR, numC, course.heureDateTime);
+        await _chargerPartants(dateStr, numR, numC, course.heureDateTime,
+            discipline: course.type);
     // Appliquer les scores IA
     if (partants.isNotEmpty) {
       final courseTmp = ZtCourse(
@@ -1472,8 +1603,16 @@ class ZoneTurfService {
     if (t.contains('souple') || t.contains('soft') || t == 's') return 'souple';
     if (t.contains('bon') || t.contains('good') || t == 'b') return 'bon';
     if (t.contains('sable') || t.contains('sand')) return 'sable';
+    // ★ CHANTIER ALIMENTATION — « PSF Standard » N'EST PLUS CONVERTI EN « bon ».
+    //   ⚠️ DÉFAUT MESURÉ : la branche `standard`/`normal` ci-dessous assimilait
+    //      une PISTE SYNTHÉTIQUE à un TERRAIN NATUREL « bon ». C'est la
+    //      correspondance arbitraire que le §11 proscrit, et elle produisait une
+    //      clé (`bon`) que l'historique n'employait pas pour cette valeur
+    //      (`psf_standard`) : le critère terrain ne pouvait donc jamais
+    //      s'apparier sur cette condition. La clé est désormais conservée telle
+    //      quelle (`psf_standard`), identique à celle du stockage.
+    if (t.contains('psf')) return t.replaceAll(' ', '_');
     if (t.contains('piste') || t.contains('all weather')) return 'sable';
-    if (t.contains('standard') || t.contains('normal')) return 'bon';
     return t.replaceAll(' ', '_');
   }
 
@@ -2908,6 +3047,142 @@ class ZoneTurfService {
   ///     toujours monté ce cheval.
   static const int _kMinCoursesJockey = 3;
 
+  /// ★ CHANTIER ALIMENTATION — LIT LES STATS ENTRAÎNEUR DEPUIS LE CORPUS DATÉ.
+  ///
+  /// Simple passe-plat vers le service de corpus, qui détient la seule source
+  /// honnête : les associations cheval↔entraîneur OBSERVÉES puis conservées.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS. Une panne SQLite rend la chaîne vide, donc la neutralité
+  ///    légitime de `scoreEntraineur` (50.0). C'est une abstention, pas un défaut.
+  static Future<String> _statsEntraineurDepuisCorpus(
+    String nomCheval,
+    String nomEntraineur,
+  ) async {
+    if (nomCheval.trim().isEmpty || nomEntraineur.trim().isEmpty) return '';
+    try {
+      return await CorpusPerformancesService.instance.statsEntraineurCsv(
+        nomCheval: nomCheval,
+        nomEntraineur: nomEntraineur,
+      );
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ZoneTurf] stats entraîneur indisponibles : $e');
+      }
+      return '';
+    }
+  }
+
+  /// ★ CHANTIER ALIMENTATION — CONSERVE LES ASSOCIATIONS DATÉES
+  /// « CHEVAL → ENTRAÎNEUR » OBSERVÉES POUR CETTE COURSE.
+  ///
+  /// ⚠️ CE QUI EST ÉCRIT : uniquement ce que le PMU publie pour CETTE course,
+  ///    à CETTE date. Aucune performance passée n'est réattribuée.
+  ///
+  /// ⚠️ IDENTITÉ DU CHEVAL. `nomsParNumero` fournit le nom publié du partant ;
+  ///    c'est l'identité la plus fiable disponible À CE STADE (le corpus n'a pas
+  ///    `idCheval` dans `/participants`, mesuré). La clé d'observation inclut
+  ///    ce nom : deux chevaux distincts ne s'écrasent pas, et un homonyme reste
+  ///    une limite déclarée (D-11) plutôt qu'une fusion devinée.
+  ///
+  /// ⚠️ ABSORBE TOUTE ERREUR : une panne du corpus ne doit jamais remonter.
+  static Future<void> _persisterAssociationsEntraineur(
+    String dateStr,
+    int numR,
+    int numC,
+    Map<String, String> associations, {
+    Map<String, String> nomPourNumero = const <String, String>{},
+    String discipline = '',
+  }) async {
+    if (associations.isEmpty) return;
+    try {
+      for (final e in associations.entries) {
+        final nomCheval = (nomPourNumero[e.key] ?? '').trim();
+        await CorpusPerformancesService.instance
+            .enregistrerAssociationEntraineur(
+          dateStr: dateStr,
+          numR: numR,
+          numC: numC,
+          idCheval: nomCheval.isNotEmpty ? nomCheval : 'numPmu:${e.key}',
+          nomEntraineur: e.value,
+          discipline: discipline,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ZoneTurf] associations entraîneur non persistées : $e');
+      }
+    }
+  }
+
+  /// ★ CHANTIER ALIMENTATION — MEILLEUR CHRONO CONNU À LA DISTANCE DE LA COURSE.
+  ///
+  /// Construit la chaîne `M'SS` (ou `M'SS"d` en dixièmes de trot) attendue par
+  /// `ZtPartant.recordEnSecondes`, à partir des chronos INDIVIDUELS réellement
+  /// conservés dans l'historique du cheval.
+  ///
+  /// ──────────────────────────────────────────────────────────────────────────
+  ///  RÈGLES, TOUTES MESURÉES
+  ///
+  ///  1. DISTANCE STRICTEMENT IDENTIQUE. Aucune tolérance. Sur 359 chevaux
+  ///     ayant couru ≥2 distances distinctes, `reductionKilometrique` varie de
+  ///     −32,7 % à +37,3 % (médiane +1,73 %) : mélanger deux distances
+  ///     fabriquerait un chrono jamais réalisé. La tolérance de 500 m testée
+  ///     précédemment est ABANDONNÉE (§7).
+  ///
+  ///  2. CHRONO INDIVIDUEL SEULEMENT. `reductionKm` provient de l'entrée
+  ///     `itsHim`, donc du cheval lui-même. `tempsDuPremier` n'est JAMAIS lu
+  ///     ici : l'attribuer au cheval serait une donnée fabriquée (§7).
+  ///
+  ///  3. ANTÉRIORITÉ STRICTE. Une course passée dont la date n'est pas
+  ///     strictement antérieure au départ de la course analysée est écartée.
+  ///     `coursesCourues` ne contient que des courses déjà courues, mais on ne
+  ///     fait pas reposer l'absence de fuite temporelle sur une convention.
+  ///
+  ///  4. ⚠️ CE N'EST PAS UN « RECORD OFFICIEL ». C'est la meilleure
+  ///     performance CONNUE dans notre historique. Aucun libellé de l'app ne
+  ///     doit prétendre le contraire.
+  ///
+  ///  5. ABSENCE = ABSENCE. Si aucune course passée n'a la même distance, la
+  ///     chaîne vide est rendue et `_scoreRecord` garde sa neutralité de 50.0.
+  ///     Aucune valeur n'est inventée, aucune distance n'est extrapolée.
+  ///
+  ///  6. AU MOINS 1 COURSE. Une seule mesure individuelle suffit à établir une
+  ///     performance connue : c'est un FAIT, pas une estimation statistique.
+  ///     Le seuil de fiabilité de 3 s'applique aux TAUX (jockey), pas aux faits.
+  static String _recordDepuisHistorique(
+    _HistoCheval? histo,
+    int distanceCourse,
+    DateTime departCourse,
+  ) {
+    if (histo == null || histo.courses.isEmpty) return '';
+    if (distanceCourse <= 0) return '';
+
+    int? meilleurRkMs;
+    for (final c in histo.courses) {
+      // 1. Distance strictement identique.
+      if (c.distance != distanceCourse) continue;
+      // 3. Antériorité stricte.
+      if (!c.dateLocale.isBefore(departCourse)) continue;
+      // 2. Chrono individuel réellement publié.
+      final rk = c.reductionKm;
+      if (rk == null || rk <= 0) continue;
+      if (meilleurRkMs == null || rk < meilleurRkMs) meilleurRkMs = rk;
+    }
+    if (meilleurRkMs == null) return '';
+
+    // Chrono de course = RK (ms/km) × kilomètres parcourus.
+    final double km = distanceCourse / 1000.0;
+    final double chronoMs = meilleurRkMs * km;
+    final int totalDixiemes = (chronoMs / 100).round();
+    final int minutes = totalDixiemes ~/ 600;
+    final int secondes = (totalDixiemes % 600) ~/ 10;
+    final int dixiemes = totalDixiemes % 10;
+
+    final String sec = secondes.toString().padLeft(2, '0');
+    if (dixiemes == 0) return "$minutes'$sec";
+    return "$minutes'$sec\"$dixiemes";
+  }
+
   static String _statsJockeyDepuisHistorique(
     _HistoCheval? histo,
     String nomJockey,
@@ -2965,15 +3240,46 @@ class ZoneTurfService {
   /// peut pas importer la méthode privée du modèle ; toute divergence rendrait
   /// la comparaison d'égalité stricte de `scoreTerrain` inopérante.
   /// ⚠️ Toute modification doit être répercutée des DEUX côtés.
+  /// Normalisation de l'ÉTAT de terrain, côté HISTORIQUE (courses passées).
+  ///
+  /// ★ CHANTIER ALIMENTATION — CORRECTION DE COHÉRENCE DE CONVERSION.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ. Ce normaliseur et `_normaliserTerrainPmu` produisaient
+  ///    des clés DIFFÉRENTES pour la même chaîne publiée, ce qui rendait la
+  ///    comparaison d'égalité stricte de `scoreTerrain` impossible dans deux
+  ///    cas sur les treize valeurs réellement observées :
+  ///      • « Très lourd » : ici `lourd` (la branche « tres » teste 'tres', pas
+  ///        'très'), côté PMU `tres_lourd` → deux clés pour un même état ;
+  ///      • « PSF Standard » : ici `psf_standard`, côté PMU `bon` (branche
+  ///        `standard`/`normal`), soit une CORRESPONDANCE ARBITRAIRE entre une
+  ///        piste synthétique et un terrain naturel — ce que le §11 interdit.
+  ///
+  ///    Mesure du pipeline complet (3 normaliseurs, 13 valeurs réelles) :
+  ///    **2 désaccords sur 13** avant correction.
+  ///
+  /// ⚠️ CE QUI EST CORRIGÉ, ET CE QUI NE L'EST PAS.
+  ///    Corrigé : les deux côtés produisent désormais la MÊME clé pour la même
+  ///    entrée (« très lourd » → `tres_lourd`, « PSF Standard » →
+  ///    `psf_standard`). C'est une correction de CONVERSION, pas de barème.
+  ///    NON corrigé, volontairement : aucune fusion entre la NATURE de piste
+  ///    (`gazon`, `herbe`, `pouzzolane`, produite par `typePiste`) et l'ÉTAT du
+  ///    terrain (`bon`, `souple`, `psf_standard`…). Ce sont deux notions
+  ///    distinctes : les confondre serait exactement la correspondance
+  ///    arbitraire que le §11 proscrit. La conséquence est assumée et déclarée
+  ///    dans le rapport : quand seul `typePiste` est publié (pas de
+  ///    `penetrometre`), `scoreTerrain` reste légitimement neutre.
   static String _normaliserTerrainPourStockage(String t) {
-    final lower = t.toLowerCase();
-    if (lower.contains('tres') && lower.contains('lourd')) return 'tres_lourd';
-    if (lower.contains('lourd')) return 'lourd';
-    if (lower.contains('souple')) return 'souple';
-    if (lower.contains('bon')) return 'bon';
-    if (lower.contains('sable')) return 'sable';
-    if (lower.contains('piste')) return 'sable';
-    return lower.replaceAll(' ', '_');
+    final l = t.toLowerCase();
+    if (l.contains('très lourd') || l.contains('tres lourd')) return 'tres_lourd';
+    if (l.contains('lourd')) return 'lourd';
+    if (l.contains('souple')) return 'souple';
+    if (l.contains('bon')) return 'bon';
+    if (l.contains('sable')) return 'sable';
+    // Une piste synthétique est CONSERVÉE comme telle : elle n'est ni « bon »
+    // ni « sable ». La clé doit rester alignée sur `_normaliserTerrainPmu`.
+    if (l.contains('psf')) return l.replaceAll(' ', '_');
+    if (l.contains('piste')) return 'sable';
+    return l.replaceAll(' ', '_');
   }
 
   /// Clé de comparaison d'hippodrome : minuscules, sans accents, sans espaces
