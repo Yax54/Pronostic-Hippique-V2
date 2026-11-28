@@ -262,7 +262,10 @@ class CorpusPerformancesService {
       return await d.enregistrerObservation(
         type: kTypeObservationEntraineur,
         idCourse: '$idCourse|${idCheval.trim()}',
-        idCheval: idCheval.trim(),
+        // ★ Identité NORMALISÉE à l'écriture, pour coïncider avec la lecture.
+        //   Le producteur transmet un nom BRUT ; sans cette normalisation, la
+        //   casse ou un accent suffisait à rompre la liaison (§A.4).
+        idCheval: normaliserNom(idCheval),
         contenu: contenu,
         source: 'pmu_participants',
       );
@@ -393,10 +396,30 @@ class CorpusPerformancesService {
     final String cheval = nomCheval.trim();
     if (d == null || cheval.isEmpty) return const <_AssocEntraineur>[];
     try {
-      final contenus = await d.chargerObservationsParCheval(
-        type: kTypeObservationEntraineur,
-        idCheval: cheval,
-      );
+      // ★ IDENTITÉ ÉCRITE == IDENTITÉ LUE.
+      //
+      //   DÉFAUT MESURÉ (§A.4 du rapport de raccordement) : le producteur réel
+      //   (`ZoneTurfService` l.3105) écrit `idCheval: nomCheval` — le nom BRUT
+      //   du jour — alors que ce lecteur comparait par égalité stricte. Une
+      //   simple variation de graphie (casse, accent, apostrophe) rompait la
+      //   liaison, bien que `normaliserNom()` — mécanisme validé — existât.
+      //
+      //   On applique donc la normalisation des DEUX côtés. La forme brute est
+      //   relue en repli afin qu'aucune observation déjà enregistrée ne soit
+      //   perdue. Aucune fusion de deux chevaux n'est faite ici : le niveau
+      //   d'identité reste celui, explicite, défini par `identifiants.dart`.
+      final String chevalNormalise = normaliserNom(cheval);
+      final List<String> contenus = <String>[
+        ...await d.chargerObservationsParCheval(
+          type: kTypeObservationEntraineur,
+          idCheval: chevalNormalise,
+        ),
+        if (chevalNormalise != cheval)
+          ...await d.chargerObservationsParCheval(
+            type: kTypeObservationEntraineur,
+            idCheval: cheval,
+          ),
+      ];
       if (contenus.isEmpty) return const <_AssocEntraineur>[];
       final out = <_AssocEntraineur>[];
       for (final contenu in contenus) {

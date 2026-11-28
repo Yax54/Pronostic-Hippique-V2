@@ -323,4 +323,57 @@ void main() {
         reason: 'absence de connaissance ⇒ neutralité, jamais une valeur '
             'inventée');
   });
+
+  test('E10 — une graphie VARIABLE est retrouvée (défaut A.4 corrigé)', () async {
+    // Le producteur réel écrit le nom BRUT du jour ; la lecture cherche par
+    // identité. Sans normalisation, la casse suffisait à rompre la liaison.
+    final Directory racine = await Directory.systemTemp.createTemp('e10_');
+    sqfliteFfiInit();
+    PontElo.instance.utiliserFabrique(databaseFactoryFfi);
+    expect(await PontElo.instance.ouvrir(racineForcee: racine.path), isTrue);
+
+    const List<(String, int)> perfs = <(String, int)>[
+      ('01022026', 1), ('02022026', 1), ('03022026', 1),
+    ];
+    for (final (String d, int p) in perfs) {
+      await CorpusPerformancesService.instance.enregistrer(
+        dateStr: d, numR: 1, numC: 1, source: 'e10',
+        parNumero: <String, List<PerformancePmu>>{
+          '1': <PerformancePmu>[
+            PerformancePmu(
+              nomCheval: 'OURAGAN DU BOIS',
+              dateIso: '${d.substring(4, 8)}-${d.substring(2, 4)}-'
+                  '${d.substring(0, 2)}',
+              hippodrome: 'VINCENNES', discipline: 'PLAT', distance: 2100,
+              place: p, gains: 1000,
+            ),
+          ],
+        },
+      );
+      // Écriture avec la graphie MINUSCULE, comme un producteur peut la publier.
+      await CorpusPerformancesService.instance.enregistrerAssociationEntraineur(
+        dateStr: d, numR: 1, numC: 1,
+        idCheval: 'Ouragan du Bois',
+        nomEntraineur: 'JEAN DUPONT', discipline: 'PLAT',
+      );
+    }
+
+    // Lecture avec la graphie MAJUSCULE : doit retrouver les 3 associations.
+    final String csv = await CorpusPerformancesService.instance
+        .statsEntraineurCsv(
+            nomCheval: 'OURAGAN DU BOIS', nomEntraineur: 'JEAN DUPONT');
+    // ignore: avoid_print
+    print('[E10] graphie variable -> csv="$csv"');
+    expect(csv, isNotEmpty,
+        reason: 'la normalisation doit rendre la liaison insensible a la casse');
+    expect(csv.startsWith('JEAN DUPONT|100|100'), isTrue,
+        reason: '3 victoires sur 3 courses observees');
+
+    await PontElo.instance.fermer();
+    try {
+      await racine.delete(recursive: true);
+    } catch (_) {
+      // nettoyage best-effort
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }
