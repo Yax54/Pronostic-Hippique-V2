@@ -26,6 +26,33 @@ import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/depot_pronostics_externes.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+// ───────────────────────────────────────────────────────────────────────────
+//  HORODATAGE DES DONNÉES DE TEST — RELATIF À L'HORLOGE, JAMAIS DANS LE FUTUR
+//
+//  ★ MESURÉ le 28/11/2026 : ce fichier déclarait `publieLe = 2027-11-20`, soit
+//    une publication ~356 JOURS APRÈS l'instant d'acquisition. La règle
+//    `incoherence_horodatage` du dépôt la refusait — À JUSTE TITRE. Le test
+//    ne décrivait donc aucune situation temporellement possible : c'était un
+//    faux vert potentiel, pas une preuve de conservation.
+//
+//    La cause n'était pas la règle produit mais la DONNÉE DU TEST. Aucune
+//    règle n'est assouplie ici : seule la donnée devient cohérente.
+//
+//  Les instants sont DÉRIVÉS DE L'HORLOGE, ce qui garde le fichier valable
+//  quelle que soit la date d'exécution :
+//    • `_acquisition` = maintenant        (l'acquisition est « maintenant »)
+//    • `_depart`      = maintenant + 2 h  → l'acquisition PRÉCÈDE le départ
+//    • `_publication` = maintenant − 30 m → publication ANTÉRIEURE à
+//                                           l'acquisition (cas normal)
+// ───────────────────────────────────────────────────────────────────────────
+final DateTime _acquisition = DateTime.now().toUtc();
+final DateTime _depart = _acquisition.add(const Duration(hours: 2));
+final DateTime _publication =
+    _acquisition.subtract(const Duration(minutes: 30));
+final String _jourCourant = '${_acquisition.year.toString().padLeft(4, '0')}-'
+    '${_acquisition.month.toString().padLeft(2, '0')}-'
+    '${_acquisition.day.toString().padLeft(2, '0')}';
+
 PronosticExterneBrut _prono({
   required SourcePronosticExterne source,
   required String auteur,
@@ -34,12 +61,12 @@ PronosticExterneBrut _prono({
   int course = 4,
   DateTime? publieLe,
   DateTime? heureDepart,
-  String date = '2027-11-20',
+  String? date,
 }) =>
     PronosticExterneBrut(
       source: source,
       auteurRevendique: auteur,
-      dateCourse: date,
+      dateCourse: date ?? _jourCourant,
       reunion: reunion,
       course: course,
       hippodrome: 'VINCENNES',
@@ -66,8 +93,8 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.equidia,
       auteur: 'MICHEL PROD HOMME',
-      publieLe: DateTime.utc(2027, 11, 20, 10, 0),
-      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
+      publieLe: _publication,
+      heureDepart: _depart,
     ));
     final int apres = await depot.compterPronostics();
     // ignore: avoid_print
@@ -83,8 +110,8 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.pmu,
       auteur: 'MICHEL PROD HOMME',
-      publieLe: DateTime.utc(2027, 11, 20, 10, 5),
-      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
+      publieLe: _publication.add(const Duration(minutes: 5)),
+      heureDepart: _depart,
     ));
     final int apresRelais = await depot.compterPronostics();
     // ignore: avoid_print
@@ -99,8 +126,8 @@ void main() {
       source: SourcePronosticExterne.zoneTurf,
       auteur: 'REDACTION ZONE TURF',
       classement: const <int>[3, 7, 1, 11],
-      publieLe: DateTime.utc(2027, 11, 20, 11, 0),
-      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
+      publieLe: _publication.add(const Duration(minutes: 10)),
+      heureDepart: _depart,
     ));
     final int apresAutre = await depot.compterPronostics();
     // ignore: avoid_print
@@ -113,8 +140,11 @@ void main() {
         await DepotPronosticsExternes.instance.conserver(_prono(
       source: SourcePronosticExterne.pmu,
       auteur: 'AUTEUR TARDIF',
-      publieLe: DateTime.utc(2027, 11, 20, 15, 30),
-      heureDepart: DateTime.utc(2027, 11, 20, 15, 15),
+      // ⚠️ ORDRE VOULU : départ (T−10 min) < publication (T−5 min) < acquisition (T).
+      //    La règle (a) ne peut donc PAS se déclencher ; c'est bien la règle
+      //    de non-fuite (b)/(c) qui refuse. Le motif attendu est `fuite_temporelle`.
+      publieLe: _acquisition.subtract(const Duration(minutes: 5)),
+      heureDepart: _acquisition.subtract(const Duration(minutes: 10)),
     ));
     final int apresFuite = await depot.compterPronostics();
     // ignore: avoid_print
@@ -128,10 +158,10 @@ void main() {
     // ── X2 : relecture ciblée par course ─────────────────────────────────
     final List<Map<String, Object?>> pourCetteCourse =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2027-11-20', reunion: 3, course: 4);
+            dateCourse: _jourCourant, reunion: 3, course: 4);
     final List<Map<String, Object?>> autreCourse =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2027-11-20', reunion: 3, course: 9);
+            dateCourse: _jourCourant, reunion: 3, course: 9);
     // ignore: avoid_print
     print('[X2] course R3C4 → ${pourCetteCourse.length} pronostic(s) · '
         'R3C9 → ${autreCourse.length}');
@@ -142,7 +172,7 @@ void main() {
 
     // ── X6 : absence de source = état normal ─────────────────────────────
     expect(await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2028-01-01', reunion: 1, course: 1),
+            dateCourse: '1999-01-01', reunion: 1, course: 1),
         isEmpty);
 
     // ── X3 : persistance après fermeture (redémarrage) ───────────────────
@@ -152,7 +182,7 @@ void main() {
     final int apresRedemarrage = await depot2.compterPronostics();
     final List<Map<String, Object?>> relus =
         await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '2027-11-20', reunion: 3, course: 4);
+            dateCourse: _jourCourant, reunion: 3, course: 4);
     // ignore: avoid_print
     print('[X3] après redémarrage → lignes=$apresRedemarrage · '
         'R3C4 relus=${relus.length}');

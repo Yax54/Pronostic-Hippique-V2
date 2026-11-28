@@ -29,7 +29,7 @@ import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, Database;
 
 /// Version du schéma. Toute évolution incrémente cette valeur et ajoute les
 /// instructions de migration correspondantes.
-const int kVersionSchema = 3;
+const int kVersionSchema = 4;
 
 /// Instructions de création, dans l'ordre d'exécution.
 const List<String> kInstructionsCreation = <String>[
@@ -137,6 +137,33 @@ CREATE TABLE courses (
   //   `INSERT` est refusé au lieu de créer un doublon silencieux.
   'CREATE UNIQUE INDEX idx_courses_identite '
       'ON courses(cle_identite) WHERE cle_identite IS NOT NULL',
+  // ★ v4 — L'IDENTITÉ VALIDÉE DEVIENT UNE CONTRAINTE DE LA TABLE.
+  //
+  //   DÉFAUT MESURÉ, ET POURQUOI `cle_identite` NE SUFFISAIT PAS.
+  //   La contrainte `UNIQUE(date_course, reunion, course, hippodrome)` inclut
+  //   l'HIPPODROME. Or la source PMU publie elle-même DEUX graphies du même
+  //   lieu (mesuré le 28/11/2026) :
+  //       libelleCourt = 'VINCENNES'
+  //       libelleLong  = 'HIPPODROME DE PARIS-VINCENNES'
+  //   Deux producteurs qui choisissent l'une ou l'autre obtenaient donc deux
+  //   lignes légitimes au regard de cette contrainte, pour UNE seule course.
+  //
+  //   MESURE des clés techniques pour cette course unique :
+  //       VINCENNES                     -> co_8061a014b66c619e
+  //       PARIS-VINCENNES               -> co_5249d819969bd4f4
+  //       HIPPODROME DE PARIS-VINCENNES -> co_0aeb0dbec56ba3ae
+  //       (hippodrome vide ou absent)   -> co_ec570566fd3eea0f
+  //   ⇒ QUATRE clés techniques pour UNE course.
+  //
+  //   L'index UNIQUE sur `cle_identite` ne protège que les lignes écrites
+  //   depuis la v3 : une ligne ANTÉRIEURE (cle_identite NULL) échappe à la
+  //   contrainte, et le producteur suivant en crée une seconde.
+  //
+  //   CET INDEX FERME LA PORTE AU NIVEAU DE LA TABLE : trois colonnes, aucune
+  //   graphie, aucune clé calculée. C'est l'identité validée
+  //   `date + réunion + course` rendue mécaniquement infalsifiable.
+  'CREATE UNIQUE INDEX idx_courses_identite_naturelle '
+      'ON courses(date_course, reunion, course)',
 
   // ------------------------------------------------------------- participations
   // Le contexte (discipline, terrain, poids, place) vit ici, pas sur le cheval
@@ -481,6 +508,45 @@ Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
     await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS '
         'idx_courses_identite ON courses(cle_identite) '
         'WHERE cle_identite IS NOT NULL');
+  }
+
+  if (ancienne < 4) {
+    // v3 → v4 : l'identité VALIDÉE devient une contrainte de TABLE.
+    //
+    //  DÉFAUT MESURÉ QUE CETTE MIGRATION CORRIGE.
+    //  `UNIQUE(date_course, reunion, course, hippodrome)` inclut l'hippodrome,
+    //  et la source PMU publie elle-même deux graphies du même lieu (mesuré :
+    //  'VINCENNES' et 'HIPPODROME DE PARIS-VINCENNES'). Deux lignes pouvaient
+    //  donc représenter une seule course.
+    //
+    //  ⚠️ CETTE MIGRATION NE PEUT PAS ÊTRE ADDITIVE : elle ajoute une
+    //     contrainte. Il faut donc d'abord VÉRIFIER qu'aucun doublon ne la
+    //     viole, et échouer explicitement plutôt que de supprimer des lignes.
+    //     On ne détruit JAMAIS de connaissance (§ « aucune perte de données »).
+    final List<Map<String, Object?>> doublons = await db.rawQuery(
+      'SELECT date_course, reunion, course, COUNT(*) AS n '
+      'FROM courses GROUP BY date_course, reunion, course HAVING n > 1',
+    );
+    if (doublons.isNotEmpty) {
+      // On ne supprime rien : on le signale. L'index ne sera pas créé, et
+      // l'application continuera de fonctionner avec les lignes existantes.
+      // Ce message est une CONSTANTE (pas de `print` de production) : il est
+      // porté par la table `meta` pour être consultable par un diagnostic.
+      await db.insert(
+        'meta',
+        <String, Object?>{
+          'cle': 'index_identite_naturelle_differe',
+          'valeur': '${doublons.length} identité(s) en doublon, '
+              'index non créé, aucune ligne supprimée',
+          'maj_le': DateTime.now().toUtc().toIso8601String(),
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS '
+          'idx_courses_identite_naturelle '
+          'ON courses(date_course, reunion, course)');
+    }
   }
 
   final maintenant = DateTime.now().toUtc().toIso8601String();

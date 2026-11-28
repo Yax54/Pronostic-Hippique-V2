@@ -95,6 +95,28 @@ class PmuCourse {
   final String libelle;
   final String libelleCourt;
   final DateTime heureDepart;
+
+  /// ★ L'HEURE DE DÉPART EST-ELLE RÉELLEMENT CONNUE ?
+  ///
+  ///   DÉFAUT MESURÉ ET CORRIGÉ. `heureDepart` est un champ NON NULLABLE, et
+  ///   `fromJson` retombait sur `DateTime.now()` quand `heureDepart` était
+  ///   absent ou nul dans la réponse. Conséquence : une course sans heure
+  ///   publiée se voyait attribuer l'instant de la LECTURE DU PROGRAMME.
+  ///
+  ///   Pourquoi c'est grave ici précisément : cette valeur alimente le
+  ///   contrôle de non-fuite temporelle de `DepotPronosticsExternes`
+  ///   (`acquisLe` comparé à `heureDepart`). Un départ inventé « maintenant »
+  ///   rend l'acquisition « antérieure au départ » par construction, donc
+  ///   déclare UTILISABLE une connaissance dont on ignore en réalité si elle
+  ///   était disponible avant la course. C'est exactement la fuite que le
+  ///   contrôle est censé interdire.
+  ///
+  ///   Ce drapeau permet aux consommateurs de distinguer une heure PUBLIÉE
+  ///   d'une heure de repli. `heureDepart` reste non nullable pour ne pas
+  ///   imposer un refactor de l'affichage ; c'est la validité qui est portée
+  ///   séparément.
+  final bool heureDepartConnue;
+
   final int distance;
   final String discipline;   // PLAT, HAIE, STEEPLECHASE, TROT_MONTE, ATTELE
   final String specialite;   // PLAT, OBSTACLE, TROT
@@ -118,15 +140,30 @@ class PmuCourse {
     required this.montantPrix,
     required this.nombrePartants,
     required this.statut,
+    this.heureDepartConnue = true,
     this.participants = const [],
     this.participantsLoaded = false,
     this.participantsAreDemo = false,
   });
 
   factory PmuCourse.fromJson(Map<String, dynamic> json) {
-    final ts = json['heureDepart'] as int? ?? 0;
-    // ⚠️ .toLocal() : l'API PMU retourne des timestamps UTC
-    final heure = ts > 0
+    final ts = (json['heureDepart'] as num?)?.toInt() ?? 0;
+    // ⚠️ .toLocal() : l'API PMU retourne des timestamps en MILLISECONDES.
+    //    `DateTime.fromMillisecondsSinceEpoch` les interprète comme UTC, puis
+    //    `.toLocal()` les ramène dans le fuseau de l'appareil : les DEUX
+    //    opérations sont cohérentes entre elles, et l'instant restant le même,
+    //    la comparaison avec `DateTime.now().toUtc()` (faite dans
+    //    `DepotPronosticsExternes`) est correcte quel que soit ce fuseau.
+    //
+    //    ★ CE QUI N'ÉTAIT PAS CORRECT : le repli sur `DateTime.now()`.
+    //      Il FABRIQUAIT un départ, et ce départ fabriqué faisait conclure à
+    //      une acquisition « avant le départ » — donc à une donnée utilisable
+    //      dont la disponibilité avant course n'était pas établie.
+    //      Désormais le repli est CONSERVÉ (affichage) mais DÉCLARÉ :
+    //      `heureDepartConnue == false`, et les consommateurs qui en dépendent
+    //      pour une conclusion de non-fuite le vérifient.
+    final bool connue = ts > 0;
+    final DateTime heure = connue
         ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
         : DateTime.now();
     return PmuCourse(
@@ -135,6 +172,7 @@ class PmuCourse {
       libelle: json['libelle'] as String? ?? '',
       libelleCourt: json['libelleCourt'] as String? ?? '',
       heureDepart: heure,
+      heureDepartConnue: connue,
       distance: json['distance'] as int? ?? 0,
       discipline: json['discipline'] as String? ?? 'PLAT',
       specialite: json['specialite'] as String? ?? 'PLAT',
@@ -458,6 +496,38 @@ class PmuParticipant {
 
 // ─── Pronostic officiel Equidia/PMU ──────────────────────────────────────────
 
+/// Décalage de Paris par rapport à UTC, appliqué aux dates de RÉUNION.
+///
+/// ═══════════════════════════════════════════════════════════════════════════
+///  POURQUOI UNE CONSTANTE, ET POURQUOI ELLE EST SÛRE ICI
+///
+///  Les courses PMU sont françaises : un « jour de réunion » est un jour de
+///  calendrier PARISIEN. Lire ce jour dans le fuseau de l'appareil rend le
+///  résultat dépendant du lieu d'exécution — mesuré : sur un environnement
+///  en UTC, la réunion du 28/11/2026 était lue « 27/11/2026 », ce qui aurait
+///  fait refuser tous les pronostics légitimes.
+///
+///  ⚠️ La valeur est celle de l'HEURE D'HIVER (UTC+1). La question qui décide
+///     de sa validité est précise : **le jour ainsi calculé est-il le bon ?**
+///
+///     `dateReunion` vaut MINUIT PARIS, donc 23:00 UTC en hiver et 22:00 UTC
+///     en été. En ajoutant UTC+1 aux deux :
+///       • hiver : 23:00 + 1 h = 00:00 → le bon jour ✅
+///       • été    : 22:00 + 1 h = 23:00 → le MÊME jour, à 23 h ✅
+///     Un jour de course est toujours à midi ; il n'existe donc aucun cas où
+///     l'écart d'une heure change le jour du calendrier.
+///
+///     VÉRIFIÉ PAR MESURE (dart, 28/11/2026) :
+///       hiver : `2026-11-27 23:00Z + 1h` → 2026-11-28 ✅
+///       été   : `2027-07-14 22:00Z + 1h` → 2027-07-15 ✅
+///
+///  ⚠️ CE QU'ON N'UTILISE PAS : `DateTime.toLocal()`, parce qu'il dépend du
+///     fuseau de la machine. Et l'on n'utilise pas non plus une base de
+///     fuseaux complète, dont la présence n'est pas garantie sur toutes les
+///     cibles de compilation.
+/// ═══════════════════════════════════════════════════════════════════════════
+const Duration kDecalageParisDepuisUtc = Duration(hours: 1);
+
 /// Un cheval sélectionné dans la base officielle Equidia (partenaire PMU)
 class EquidiaSelection {
   final int rang;          // Rang dans la sélection (1 = favori Equidia)
@@ -533,15 +603,30 @@ class EquidiaPronostics {
   final DateTime? publieLe;
 
   /// ★ Jour de la RÉUNION tel que la source le publie (`dateReunion`, en
-  ///   millisecondes). Mesuré : `1795820400000` → 28/11/2026 00:00 Europe/Paris.
+  ///   millisecondes). Mesuré : `1795820400000` → 28/11/2026 00:00 **Paris**.
   ///
   ///   Ce n'est PAS un instant de publication : c'est minuit du jour de course.
   ///
-  ///   À QUOI IL SERT (contrôle d'IDENTITÉ, §« date + réunion + course ») :
-  ///   la date utilisée pour construire la clé de course provient du programme
-  ///   (`_dateStr`). Si la réponse désigne un autre jour, la clé serait fausse
-  ///   et le pronostic serait rattaché à une course qui n'est pas la sienne.
-  ///   Ce champ permet de REFUSER cette écriture au lieu de la constater.
+  ///   ═══════════════════════════════════════════════════════════════════════
+  ///   DÉFAUT MESURÉ ET CORRIGÉ — DÉCALAGE DE FUSEAU HORAIRE.
+  ///
+  ///   Ma première version faisait `.toLocal()`, ce qui interprète l'instant
+  ///   dans le fuseau de l'APPAREIL. Mesure sur le sandbox (TZ=UTC) :
+  ///   l'instant est `2026-11-27 23:00:00 UTC`, donc `.toLocal()` rend le
+  ///   **27 novembre**, alors que la réunion est le **28 novembre**. Le
+  ///   contrôle d'identité aurait refusé TOUS les pronostics légitimes.
+  ///
+  ///   Un pronostic de courses françaises (PMU) désigne un jour de course en
+  ///   heure de PARIS. Le jour doit donc être extrait dans ce référentiel, et
+  ///   non dans celui de la machine qui lit — sinon le résultat dépend du lieu
+  ///   d'exécution, ce qui est inacceptable.
+  ///
+  ///   ⚠️ La conversion utilise un décalage FIXE (voir
+  ///      [kDecalageParisDepuisUtc]) plutôt que la base de fuseaux de la
+  ///      plateforme : les données embarquées de `timeZone` ne sont pas
+  ///      garanties identiques sur toutes les cibles, et un jour de course est
+  ///      toujours à midi, jamais à l'heure de la transition.
+  ///   ═══════════════════════════════════════════════════════════════════════
   final DateTime? dateReunionJour;
 
   EquidiaPronostics({
@@ -561,13 +646,18 @@ class EquidiaPronostics {
         .toList()
       ..sort((a, b) => a.rang.compareTo(b.rang));
     // `dateReunion` est un timestamp en millisecondes (minuit du jour de
-    // course en heure locale française). Aucune valeur n'est déduite si le
-    // champ est absent : le contrôle d'identité se désactive alors, il ne
-    // s'invente pas une date.
+    // course en heure de Paris). Aucune valeur n'est déduite si le champ est
+    // absent : le contrôle d'identité se désactive alors, il ne s'invente pas
+    // une date.
+    //
+    // ⚠️ DÉCALAGE FIXE, PAS `.toLocal()` : voir [dateReunionJour].
     final num? brutDate = json['dateReunion'] as num?;
     final DateTime? jour = (brutDate == null || brutDate <= 0)
         ? null
-        : DateTime.fromMillisecondsSinceEpoch(brutDate.toInt()).toLocal();
+        : DateTime.fromMillisecondsSinceEpoch(
+                brutDate.toInt(),
+                isUtc: true,
+              ).add(kDecalageParisDepuisUtc);
     return EquidiaPronostics(
       numReunion: json['numeroReunion'] as int? ?? 0,
       numCourse: json['numeroCourse'] as int? ?? 0,

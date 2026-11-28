@@ -443,9 +443,17 @@ class PmuProvider extends ChangeNotifier {
       final prono = await PmuApiService.fetchPronostics(
           _dateStr, course.numReunion, course.numOrdre,
           // ★ L'heure de départ vient du PROGRAMME DÉJÀ CHARGÉ, pas de
-          //   l'endpoint pronostics qui ne la publie pas. Sans elle, le
-          //   contrôle de non-fuite temporelle resterait inopérant.
-          heureDepart: course.heureDepart);
+          //   l'endpoint pronostics qui ne la publie pas.
+          //
+          //   ⚠️ SEULEMENT SI ELLE EST RÉELLEMENT PUBLIÉE. `PmuCourse`,
+          //      quand le programme ne fournit pas d'heure, retombe sur
+          //      `DateTime.now()` pour l'affichage. Transmettre ce repli
+          //      reviendrait à déclarer « le départ, c'est maintenant », ce qui
+          //      ferait conclure mécaniquement que l'acquisition est antérieure
+          //      au départ — donc à une donnée utilisable dont la disponibilité
+          //      avant course n'est PAS établie. Dans ce cas on transmet `null` :
+          //      la connaissance sera conservée et marquée `depart_inconnu`.
+          heureDepart: course.heureDepartConnue ? course.heureDepart : null);
       if (prono != null && !prono.isEmpty) {
         _equidiaCache[key] = prono;
         notifyListeners();

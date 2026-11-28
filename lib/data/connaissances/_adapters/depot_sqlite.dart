@@ -787,11 +787,30 @@ class DepotSqlite implements DepotConnaissances {
     );
 
     // ── 1. La course est-elle déjà connue SOUS CETTE IDENTITÉ ?
-    final dejaLa = await _executeur.query(
+    //
+    //  ★ DEUX RECHERCHES, DANS CET ORDRE, ET LA SECONDE EST LA VRAIE GARANTIE.
+    //
+    //  (1) par `cle_identite` — rapide, couvre tout ce qui a été écrit depuis
+    //      la v3 ;
+    //  (2) par l'IDENTITÉ NATURELLE `(date_course, reunion, course)` — couvre
+    //      les lignes ANTÉRIEURES à la v3, dont `cle_identite` est NULL.
+    //
+    //  DÉFAUT MESURÉ. Ne faire que (1) laissait une faille : une ligne ancienne
+    //  (cle_identite NULL) n'était pas retrouvée, donc une SECONDE ligne était
+    //  insérée pour la même course dès que la graphie d'hippodrome changeait.
+    //  La table porte désormais un index UNIQUE sur l'identité naturelle, donc
+    //  cette seconde insertion échouerait — l'upsert doit donc la retrouver
+    //  AVANT d'insérer, sinon il lèverait une exception au lieu de fusionner.
+    //
+    //  ⚠️ AUCUNE RECOMPUTATION RÉTROACTIVE : la ligne ancienne n'est pas
+    //     réécrite pour « corriger » son `id`. On réutilise son `id` tel quel et
+    //     on renseigne seulement `cle_identite`, qui est une colonne de
+    //     rapprochement, pas une identité.
+    final List<Map<String, Object?>> dejaLa = await _executeur.query(
       'courses',
-      columns: <String>['id'],
-      where: 'cle_identite = ?',
-      whereArgs: <Object?>[identite],
+      columns: <String>['id', 'cle_identite'],
+      where: 'date_course = ? AND reunion = ? AND course = ?',
+      whereArgs: <Object?>[dateCourse.trim(), reunion, course],
       limit: 1,
     );
     final String idReel =
