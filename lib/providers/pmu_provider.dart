@@ -297,6 +297,15 @@ class PmuProvider extends ChangeNotifier {
       // Charger automatiquement tous les participants en arrière-plan
       // après que le programme est disponible
       loadAllFrenchParticipants();
+
+      // ★ ACQUISITION DES PRONOSTICS EXTERNES, DÉCLENCHÉE ICI.
+      //
+      //   DÉFAUT MESURÉ : `loadEquidiaPronostics` existait mais n'avait AUCUN
+      //   appelant dans `lib/` — l'acquisition n'était jamais déclenchée. Sans
+      //   ce déclenchement, le producteur de la table `pronostics` restait
+      //   lui aussi mort, et la connaissance externe n'existait qu'à l'état de
+      //   code. On part donc du point réel : le programme vient d'être chargé.
+      loadPronosticsExternes();
     } catch (e) {
       _loadingState = LoadingState.error;
       _errorMessage = e.toString().replaceAll('Exception: ', '');
@@ -341,6 +350,54 @@ class PmuProvider extends ChangeNotifier {
     }
     // Un seul notifyListeners() à la fin, quand les données sont prêtes
     notifyListeners();
+  }
+
+  /// Charge les pronostics externes de TOUTES les courses françaises, puis les
+  /// conserve dans le dépôt de connaissances.
+  ///
+  /// ★ POURQUOI CETTE MÉTHODE EXISTE
+  ///   `loadEquidiaPronostics` existait mais n'était appelée par PERSONNE :
+  ///   aucune acquisition de pronostic externe n'était donc jamais déclenchée
+  ///   en production. Cette méthode part du point réel — le programme est
+  ///   chargé — et va jusqu'à la conservation datée et attribuée.
+  ///
+  /// ⚠️ ELLE N'INFLUENCE AUCUN PRONOSTIC : elle acquiert et conserve. Aucun
+  ///    poids, aucun score, aucun ajustement n'est touché.
+  ///
+  /// ⚠️ VOLONTAIREMENT HORS DU CHEMIN CRITIQUE : chaque course est traitée en
+  ///    parallèle, toute erreur est absorbée, et un échec réseau ne doit
+  ///    jamais affecter l'affichage du programme.
+  Future<void> loadPronosticsExternes({bool forceReload = false}) async {
+    final courses = frenchCourses;
+    if (courses.isEmpty) return;
+    // Les pronostics ne sont utiles qu'AVANT le départ : inutile d'interroger
+    // la source pour une course déjà courue.
+    final maintenant = DateTime.now();
+    final aTraiter = <String, ({PmuCourse course, String hippodrome})>{};
+    for (final PmuReunion r in frenchReunions) {
+      for (final PmuCourse c in r.courses) {
+        if (c.heureDepart.isBefore(maintenant)) continue;
+        aTraiter['R${c.numReunion}C${c.numOrdre}'] =
+            (course: c, hippodrome: r.hippodrome);
+      }
+    }
+    if (aTraiter.isEmpty) return;
+    await Future.wait(
+      aTraiter.entries.map((e) async {
+        if (!forceReload && _equidiaCache.containsKey(e.key)) return;
+        try {
+          await loadEquidiaPronostics(e.value.course,
+              reunion: frenchReunions.firstWhere(
+                (r) => r.numOfficiel == e.value.course.numReunion,
+                orElse: () => frenchReunions.first,
+              ));
+        } catch (err) {
+          if (kDebugMode) {
+            debugPrint('[PmuProvider] pronostic externe ${e.key} : $err');
+          }
+        }
+      }),
+    );
   }
 
   /// Charge les participants de TOUTES les courses françaises en parallèle
