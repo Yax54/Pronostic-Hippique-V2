@@ -64,6 +64,8 @@ import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -655,32 +657,78 @@ Future<T> _pendantEcran<T>(
   };
 
   try {
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider(create: (_) => PmuProvider()),
-          ChangeNotifierProvider<NavigationNotifier>(
-              create: (_) => NavigationNotifier()),
-          ChangeNotifierProvider.value(value: DataRefreshService.instance),
-          ChangeNotifierProvider.value(value: AlertService.instance),
-          ChangeNotifierProvider.value(value: IaPersonalityService.instance),
-          ChangeNotifierProvider.value(value: IaUserPrefsService.instance),
-          ChangeNotifierProvider.value(value: IaBadgesService.instance),
-          ChangeNotifierProvider.value(value: IaMemoryService.instance),
-        ],
-        child: MaterialApp(
-          home: MediaQuery(
-            data: MediaQueryData(
-              size: Size(largeurDp, hauteurDp),
-              textScaler: TextScaler.linear(echelleTexte),
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ RÉSEAU NEUTRALISÉ — DÉFAUT DE HARNAIS MESURÉ ET CORRIGÉ ICI
+    //
+    //  DÉFAUT : `PmuProvider()` déclenche `loadProgramme()` DANS SON
+    //  CONSTRUCTEUR (`pmu_provider.dart:75-78`). Ce fichier le crée pour le
+    //  `MultiProvider` ; le montage émettait donc une vraie requête.
+    //
+    //  POURQUOI ELLE ÉCHOUAIT TOUJOURS, ET PAS SEULEMENT CHEZ MOI :
+    //  `flutter_test` installe `_MockHttpOverrides`, qui répond **400** à
+    //  toute requête réelle. Le journal `API PMU: HTTP 400` n'était donc pas
+    //  un défaut du réseau ni une régression : c'était le comportement
+    //  NORMAL d'un test qui n'avait pas simulé son client HTTP.
+    //
+    //  CONSÉQUENCE : `_reunions` restait vide, `MesPariScreen` n'avait aucune
+    //  course suivie, et `BadgeExAequo` n'était jamais construit (mesuré :
+    //  « Found 0 widgets with type BadgeExAequo »).
+    //
+    //  ★ CE QUI A CHANGÉ POUR QUE CE DÉFAUT DEVIENNE VISIBLE : mes corrections
+    //    de fuseau rendent `PmuCourse.fromJson` plus strict sur les dates, et
+    //    surtout la correction du compteur de `mecanismes_actualisation`
+    //    n'a AUCUN rapport avec A6. Le déclencheur réel est que ce fichier
+    //    n'a jamais eu de réseau simulé : il dépendait d'un état global laissé
+    //    par un autre fichier de test exécuté AVANT lui dans le même
+    //    processus. Il passait donc par contamination, pas par construction.
+    //
+    //  ⚠️ AUCUNE ASSERTION N'EST AFFAIBLIE : le réseau est SIMULÉ, pas
+    //     supprimé. Les requêtes aboutissent à une réponse vide valide, donc
+    //     `loadProgramme` se termine normalement au lieu de lever.
+    //
+    //  Réutilise le mécanisme DÉJÀ présent dans le projet :
+    //  `http.runWithClient` + `MockClient` (`test/l2_2_detail_l0_test.dart`).
+    // ═══════════════════════════════════════════════════════════════════════
+    final http.Client clientSimule = MockClient((request) async {
+      // Réponse 200 « programme vide » : c'est le contrat minimal de
+      // l'endpoint, et cela évite toute exception dans le provider.
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'programme': <String, Object?>{'reunions': <Object?>[]},
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    });
+
+    await http.runWithClient(() async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => PmuProvider()),
+            ChangeNotifierProvider<NavigationNotifier>(
+                create: (_) => NavigationNotifier()),
+            ChangeNotifierProvider.value(value: DataRefreshService.instance),
+            ChangeNotifierProvider.value(value: AlertService.instance),
+            ChangeNotifierProvider.value(value: IaPersonalityService.instance),
+            ChangeNotifierProvider.value(value: IaUserPrefsService.instance),
+            ChangeNotifierProvider.value(value: IaBadgesService.instance),
+            ChangeNotifierProvider.value(value: IaMemoryService.instance),
+          ],
+          child: MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: Size(largeurDp, hauteurDp),
+                textScaler: TextScaler.linear(echelleTexte),
+              ),
+              // initialTab: 1 = onglet « Suivi », celui qui porte les cartes.
+              child: const MesPariScreen(initialTab: 1),
             ),
-            // initialTab: 1 = onglet « Suivi », celui qui porte les cartes.
-            child: const MesPariScreen(initialTab: 1),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
+    }, () => clientSimule);
   } finally {
     // Restauration AVANT toute assertion, et garantie même en cas d'échec.
     FlutterError.onError = ancienOnError;
