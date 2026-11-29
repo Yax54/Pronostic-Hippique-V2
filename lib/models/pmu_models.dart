@@ -167,9 +167,33 @@ class PmuCourse {
     //      `heureDepartConnue == false`, et les consommateurs qui en dépendent
     //      pour une conclusion de non-fuite le vérifient.
     final bool connue = ts > 0;
+    // ⚠️ INSTANT ABSOLU, PAS HEURE MURALE — DÉFAUT MESURÉ ET CORRIGÉ (2e fois).
+    //
+    //    Une version intermédiaire de ce fichier passait par `heureParis(...)`,
+    //    qui renvoie un DateTime MARQUÉ UTC portant l'HEURE MURALE de Paris.
+    //    C'est un objet d'AFFICHAGE, pas un instant : comparé à `DateTime.now()`
+    //    il accuse +1 h en hiver et +2 h en été.
+    //
+    //    MESURÉ (test/audit/fuseau_impact_heure_depart_test.dart, avant
+    //    restauration) : écart de +1 h en hiver, +2 h en été, et une course
+    //    partant dans 10 minutes annonçait une marge de 69 minutes.
+    //
+    //    Conséquences réelles que cela cassait :
+    //      • pmu_provider.dart:379 `c.heureDepart.isBefore(maintenant)`
+    //        → une course déjà partie restait « à venir » ;
+    //      • depot_pronostics_externes.dart:315 `acquisLe.isAfter(heureDepart)`
+    //        → la preuve « acquisition avant départ » était accordée à tort ;
+    //      • _recordDepuisHistorique exige `dateLocale.isBefore(departCourse)`
+    //        → des performances authentiques étaient exclues du record.
+    //
+    //    `heureDepart` est donc l'INSTANT ABSOLU du départ, comparé à
+    //    `DateTime.now()` — contrat antérieur à la modification, restauré tel
+    //    quel. `.toLocal()` ne change PAS l'instant (les deux opérations sont
+    //    cohérentes entre elles) : seule sa représentation suit l'appareil.
+    //    L'heure PARISIENNE d'affichage est rendue séparément par [heureStr],
+    //    qui applique [heureParisHm] au seul point de rendu.
     final DateTime heure = connue
-        ? heureParis(
-            DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true))
+        ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
         : DateTime.now();
     return PmuCourse(
       numReunion: json['numReunion'] as int? ?? 0,
@@ -187,10 +211,25 @@ class PmuCourse {
     );
   }
 
+  /// Heure de départ AFFICHÉE, en heure de Paris.
+  ///
+  /// ★ SÉPARATION INSTANT / AFFICHAGE (défaut mesuré et corrigé).
+  ///   [heureDepart] est un INSTANT ABSOLU, comparable à `DateTime.now()`.
+  ///   `.hour` et `.minute` sur cet instant donnent l'heure de l'APPAREIL :
+  ///   un utilisateur à New York lirait l'heure de New York pour une course
+  ///   française. [heureParisHm] applique la règle DST européenne réelle au
+  ///   seul moment du rendu, sans jamais produire d'objet d'affichage
+  ///   susceptible d'être comparé à une horloge.
+  ///
+  ///   Le repli (`heureDepartConnue == false`) reste affiché tel quel : c'est
+  ///   un affichage, il ne sert à aucune décision (voir [heureDepartConnue]).
   String get heureStr {
-    final h = heureDepart.hour.toString().padLeft(2, '0');
-    final m = heureDepart.minute.toString().padLeft(2, '0');
-    return '$h:$m';
+    if (!heureDepartConnue) {
+      final h = heureDepart.hour.toString().padLeft(2, '0');
+      final m = heureDepart.minute.toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+    return heureParisHm(heureDepart);
   }
 
   CourseStatus get status {

@@ -28,9 +28,70 @@ import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 
 // ─────────────────────────── Outils ────────────────────────────────────────
 
-String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
-    '${d.month.toString().padLeft(2, '0')}'
-    '${d.year}';
+/// Jour de CALENDRIER PARISIEN pour un instant.
+///
+/// ⚠️ DÉFAUT DE HARNAIS MESURÉ ET CORRIGÉ : cette fonction lisait les champs
+///    LOCAUX de [d] (`d.day`, `d.month`, `d.year`). Depuis que le producteur
+///    construit la paire (`dateStr`, `heure`) en référentiel PARISIEN —
+///    exigence métier : la date officielle d'une réunion est française — un
+///    helper qui écrit une paire LOCALE produit un décalage d'une heure sur
+///    l'heure de départ, donc un instant faux.
+///
+///    Mesure : `T3` (départ à now−10 min, fenêtre −30 min) passait de
+///    « exclue, futures=1 » à « analysée, futures=0 ».
+///
+///    ⚠️ Ce n'est PAS la même fonction que celle du producteur : le test
+///    l'écrit explicitement (`jourParisIso` serait identique et rendrait le
+///    test tautologique). On garde ici une écriture INDÉPENDANTE, contrôlée
+///    par les valeurs attendues de chaque assertion.
+String _fmt(DateTime d) {
+  final DateTime paris = d.toUtc().add(_decalageParis(d));
+  return '${paris.day.toString().padLeft(2, '0')}'
+      '${paris.month.toString().padLeft(2, '0')}'
+      '${paris.year}';
+}
+
+/// Heure `HH:MM` parisienne d'un instant — même exigence que [_fmt].
+String _heureParis(DateTime d) {
+  final DateTime paris = d.toUtc().add(_decalageParis(d));
+  return '${paris.hour.toString().padLeft(2, '0')}:'
+      '${paris.minute.toString().padLeft(2, '0')}';
+}
+
+/// Jour de CALENDRIER PARISIEN d'un instant, à 00:00 UTC (porteur de la date).
+DateTime _jourParis(DateTime instant) {
+  final DateTime p = instant.toUtc().add(_decalageParis(instant));
+  return DateTime.utc(p.year, p.month, p.day);
+}
+
+/// Instant ABSOLU correspondant à [h]:[m] PARISIENNES du jour parisien [jour].
+///
+/// Rend un `DateTime` LOCAL (comme `DateTime.now()`), ce qui permet à
+/// `heureDateTime` de le reconstruire sans ambiguïté.
+DateTime _instantParis(DateTime jour, int h, int m) {
+  final DateTime parietale = DateTime.utc(jour.year, jour.month, jour.day, h, m);
+  return parietale.subtract(_decalageParis(parietale)).toLocal();
+}
+
+/// Règle DST européenne, réécrite ici VOLONTAIREMENT (dernier dimanche de
+/// mars 01:00 UTC → dernier dimanche d'octobre 01:00 UTC), pour que le test
+/// ne soit pas tautologique vis-à-vis de `lib/utils/fuseau_paris.dart`.
+Duration _decalageParis(DateTime d) {
+  final DateTime utc = d.toUtc();
+  DateTime dernierDimanche(int annee, int mois) {
+    final DateTime premier = (mois == 12)
+        ? DateTime.utc(annee + 1, 1, 1)
+        : DateTime.utc(annee, mois + 1, 1);
+    final DateTime dernier = premier.subtract(const Duration(days: 1));
+    return dernier.subtract(Duration(days: dernier.weekday % 7));
+  }
+  final DateTime debut =
+      dernierDimanche(utc.year, 3).add(const Duration(hours: 1));
+  final DateTime fin =
+      dernierDimanche(utc.year, 10).add(const Duration(hours: 1));
+  final bool ete = !utc.isBefore(debut) && utc.isBefore(fin);
+  return Duration(hours: ete ? 2 : 1);
+}
 
 ZtPartant _p(int n) => ZtPartant(
       numero: '$n',
@@ -62,8 +123,7 @@ ZtCourse _course(int num, DateTime quand) => ZtCourse(
       numCourse: num,
       anchor: 'R1C$num',
       nom: 'PRIX_$num',
-      heure: '${quand.hour.toString().padLeft(2, '0')}:'
-          '${quand.minute.toString().padLeft(2, '0')}',
+      heure: _heureParis(quand),
       distance: '2700',
       prix: '50000',
       type: 'Trot Attelé',
@@ -519,10 +579,19 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('T7 — départs tardifs d\'une journée passée : analysés malgré '
       'l\'heure de l\'appui', () async {
-    final j2 = DateTime.now().subtract(const Duration(days: 2));
+    // ★ DATES MAÎTRISÉES — DÉFAUT DE HARNAIS MESURÉ ET CORRIGÉ.
+    //   Avant : `DateTime(j2.year, j2.month, j2.day, 22, 0)` construisait le
+    //   départ avec le JOUR LOCAL de `j2`. Or la course est indexée par son
+    //   jour PARISIEN. À 07:00 UTC, le jour local de `now − 2 j` et le jour
+    //   parisien de la réunion différent : les deux départs tombaient alors
+    //   sur DEUX jours distincts, donc deux courses séparées au lieu d'une.
+    //   Mesuré : `nouveaux=1 requêtes=1` au lieu de `2` et `2`.
+    //   Correction : les instants sont ancrés sur le jour parisien, comme le
+    //   fait le producteur. Le résultat ne dépend plus de l'heure d'exécution.
+    final DateTime j2 = _jourParis(DateTime.now().subtract(const Duration(days: 2)));
     final reunion = _reunion('R1', [
-      DateTime(j2.year, j2.month, j2.day, 22, 0),
-      DateTime(j2.year, j2.month, j2.day, 23, 15),
+      _instantParis(j2, 22, 0),
+      _instantParis(j2, 23, 15),
     ]);
     await _creerPronostics([reunion]);
 

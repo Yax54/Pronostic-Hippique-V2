@@ -564,17 +564,31 @@ class ZoneTurfService {
           final String categorieReelle = _categorieDepuisJsonPmu(c);
 
           // Heure de départ
-          // ⚠️ NI `.toLocal()`, NI DÉCALAGE CONSTANT : voir [heureParis].
-          //    `.toLocal()` dépend du fuseau de l'APPAREIL : un utilisateur à
-          //    New York affichait une course française à l'heure de New York.
-          //    `heureParis` applique la règle DST européenne réelle et rend
-          //    le résultat identique sur tout appareil.
+          // ⚠️ INSTANT ABSOLU, PAS HEURE MURALE — DÉFAUT MESURÉ ET CORRIGÉ.
+          //
+          //    Une version intermédiaire passait par `heureParis(...)`, qui
+          //    renvoie un DateTime MARQUÉ UTC portant l'HEURE MURALE de Paris.
+          //    Comparé à une horloge, un tel objet accuse +1 h en hiver et
+          //    +2 h en été. Mesuré : une course partant dans 10 minutes
+          //    annonçait une marge de 69 minutes.
+          //
+          //    CETTE VALEUR N'EST PAS QUE COSMÉTIQUE : elle est transmise à
+          //    `_chargerPartants` puis à `_recordDepuisHistorique`, qui exige
+          //    `dateLocale.isBefore(departCourse)` (antériorité STRICTE). Un
+          //    départ avancé de 1 à 2 heures excluait des performances
+          //    authentiques du calcul du record.
+          //
+          //    `heureDt` reste donc l'INSTANT ABSOLU (contrat antérieur,
+          //    restauré tel quel). L'heure PARISIENNE n'est rendue que dans
+          //    `heureStr`, au moment de l'affichage.
           final ts = c['heureDepart'] as int? ?? 0;
           final heureDt = ts > 0
-              ? heureParis(DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true))
+              ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
               : DateTime.now();
-          final heureStr =
-              '${heureDt.hour.toString().padLeft(2, '0')}:${heureDt.minute.toString().padLeft(2, '0')}';
+          final heureStr = ts > 0
+              ? heureParisHm(DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true))
+              : '${heureDt.hour.toString().padLeft(2, '0')}:'
+                  '${heureDt.minute.toString().padLeft(2, '0')}';
 
           // ★ L1 — Capture de l'arrivée officielle COMPLÈTE, lue DIRECTEMENT
           // sur le JSON brut de `/programme/{date}`. `ordreArrivee` est un
