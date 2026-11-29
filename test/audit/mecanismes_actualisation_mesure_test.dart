@@ -38,30 +38,111 @@ import '../support/corpus_pmu_replay.dart';
 /// Compte les requêtes réellement émises, par famille d'endpoint, et délègue
 /// au client du corpus. Le compteur est la seule mesure : aucune donnée n'est
 /// modifiée, aucune réponse n'est fabriquée.
+///
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ CORRECTION DE CLASSIFICATION — DÉFAUT MESURÉ ET CORRIGÉ ICI
+///
+///  DÉFAUT : la règle précédente était « ni `performances-detaillees`, ni
+///  `participants` ⇒ `programme++` ». Tout endpoint non explicitement prévu
+///  tombait donc dans le seau PROGRAMME. Mesure : `/R1/C5/rapports-definitifs`
+///  — c'est-à-dire la cascade RÉSULTATS — était comptée comme un troisième
+///  cycle de programme. M7-a affichait alors `programme=3` alors que le
+///  programme n'avait été demandé que DEUX fois.
+///
+///  La mesure était donc INVALIDE, et l'assertion « deux cycles ⇒ deux
+///  requêtes programme » semblait échouer alors qu'elle était satisfaite.
+///
+///  CORRECTION : chaque famille est nommée, et le seau PROGRAMME n'accepte
+///  plus que l'endpoint de programme proprement dit. **Aucune requête n'est
+///  ignorée** : toute requête non reconnue est comptée dans `autres`, jamais
+///  silencieusement rangée ailleurs. Le bilan complet reste vérifiable :
+///  `programme + participants + perfdet + resultats + rapportsDefinitifs +
+///  pronostics + autres == nombre d'appels réellement émis`.
+/// ═══════════════════════════════════════════════════════════════════════════
 class Compteur {
+  /// `/programme/<date>` — l'endpoint de programme, SANS suffixe de course.
   int programme = 0;
+
+  /// `/programme/<date>/R<n>/C<n>/participants`
   int participants = 0;
+
+  /// `/programme/<date>/R<n>/C<n>/performances-detaillees/pretty`
   int perfdet = 0;
 
-  int get total => programme + participants + perfdet;
+  /// `/programme/<date>/R<n>/C<n>/rapports-definitifs` (cascade RÉSULTATS).
+  int rapportsDefinitifs = 0;
+
+  /// `/programme/<date>/R<n>/C<n>/pronostics` (source externe).
+  int pronostics = 0;
+
+  /// Résultats officiels, si l'endpoint venait à être distinct des rapports.
+  int resultats = 0;
+
+  /// Toute requête dont la famille n'est pas reconnue. JAMAIS silencieuse.
+  int autres = 0;
+
+  /// Requêtes émises PAR `refresh()` lui-même, hors cascade.
+  int pendantRefresh = 0;
+
+  /// Requêtes émises par la CASCADE asynchrone, après le retour de `refresh()`.
+  int parCascade = 0;
+
+  /// Vrai entre le retour de `refresh()` et la fin du scénario : permet de
+  /// DISTINGUER ce qui relève de l'appel direct et ce qui relève du travail de
+  /// fond. Instrument de mesure, ne change aucune règle.
+  bool _cascadePhase = false;
+  void marquerDebutCascade() => _cascadePhase = true;
+
+  int get total =>
+      programme +
+      participants +
+      perfdet +
+      rapportsDefinitifs +
+      pronostics +
+      resultats +
+      autres;
 
   http.Client client(CorpusCourse c, {Duration delai = Duration.zero}) {
     final interieur = clientPourCorpus(c);
     return MockClient((http.Request req) async {
-      final p = req.url.path;
+      final String p = req.url.path;
+
+      if (_cascadePhase) {
+        parCascade++;
+      } else {
+        pendantRefresh++;
+      }
+
       if (p.contains('performances-detaillees')) {
         perfdet++;
       } else if (p.contains('participants')) {
         participants++;
-      } else {
+      } else if (p.contains('rapports-definitifs')) {
+        rapportsDefinitifs++;
+      } else if (p.contains('pronostics')) {
+        pronostics++;
+      } else if (p.contains('resultats') || p.contains('arrivee')) {
+        resultats++;
+      } else if (_estProgrammePur(p)) {
         programme++;
+      } else {
+        autres++;
       }
+
       if (delai > Duration.zero) await Future<void>.delayed(delai);
       final r = await interieur.send(http.Request(req.method, req.url)
         ..headers.addAll(req.headers)
         ..bodyBytes = req.bodyBytes);
       return http.Response.fromStream(r);
     });
+  }
+
+  /// `/…/programme/<JJMMAAAA>` : exactement deux segments après `programme`,
+  /// le second étant une date de 8 chiffres. C'est la définition stricte du
+  /// seau PROGRAMME — aucun suffixe de course n'est accepté.
+  static bool _estProgrammePur(String chemin) {
+    final RegExp re = RegExp(r'/programme/\d{8}$');
+    return re.hasMatch(chemin);
   }
 }
 

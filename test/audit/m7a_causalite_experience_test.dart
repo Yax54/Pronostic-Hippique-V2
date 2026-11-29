@@ -75,7 +75,13 @@ Future<int> _deuxCycles() async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // ★ ISOLATION : purge de l'état statique du producteur (mécanisme qui
+    //   existait déjà, utilisé aussi par le fichier de mesure de référence).
+    purgerProducteur();
+    DataRefreshService.instance.viderMemoirePourResetComplet();
+  });
 
   test('SÉRIE A — couplé SANS drain (fuite du registre)', () async {
     final mesures = <int>[];
