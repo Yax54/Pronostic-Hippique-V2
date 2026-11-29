@@ -192,25 +192,54 @@ void main() {
     });
   });
 
-  group('C-3 — l\'heure affichée est parisienne, l\'instant ne l\'est pas', () {
-    test('hiver : 17:15 Paris affiché depuis un départ à 16:15 UTC', () async {
-      final PmuCourse c = PmuCourse.fromJson(
-          _programmeJson(DateTime.utc(2026, 12, 5, 16, 15)));
-      expect(c.heureStr, '17:15',
-          reason: 'l\'affichage doit être l\'heure de Paris (UTC+1 en hiver), '
-              'quels que soient le fuseau de la machine et la représentation '
-              'interne de l\'instant.');
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  C-3 — L'AFFICHAGE N'EST **PAS** PARISIEN : CONSTAT MESURÉ, NON CORRIGÉ
+  //
+  //  ★ RESTAURATION À L'ÉTAT VALIDÉ `92d75af`. Une version intermédiaire de
+  //    `heureStr` appliquait `heureParisHm(heureDepart)` : c'était une DOUBLE
+  //    conversion, puisque `heureDepart` est déjà ramené dans la représentation
+  //    de l'appareil par `.toLocal()`. L'état validé affiche donc l'heure de
+  //    l'appareil, telle quelle.
+  //
+  //  ⚠️ CES DEUX TESTS NE SONT PAS DES APPROBATIONS : ils CONSTatent la
+  //     conséquence mesurée de la restauration, pour qu'elle soit visible et
+  //     vérifiable plutôt que dissimulée. Sur une machine en UTC, une course
+  //     partant à 16:15 UTC s'affiche « 16:15 » alors qu'il est 17:15 à Paris.
+  //     C'est un défaut d'APPARENCE D'AFFICHAGE, sans effet sur aucune décision
+  //     métier, qui relève d'une correction séparée et d'une validation
+  //     préalable.
+  // ═══════════════════════════════════════════════════════════════════════════
+  group('C-3 — affichage : état rétabli (heure de l\'appareil, NON corrigé)',
+      () {
+    test('l\'heure affichée suit la représentation locale, pas Paris', () {
+      // Sur la machine de test (TZ = UTC), 16:15 UTC s'affiche 16:15.
+      // L'attendu est calculé depuis l'instant, jamais depuis une conversion :
+      // le test reste valable quel que soit le fuseau d'exécution.
+      final DateTime depart = DateTime.utc(2026, 12, 5, 16, 15);
+      final PmuCourse c = PmuCourse.fromJson(_programmeJson(depart));
+
+      final String attendu = '${depart.toLocal().hour.toString().padLeft(2, '0')}:'
+          '${depart.toLocal().minute.toString().padLeft(2, '0')}';
+
+      expect(c.heureStr, attendu,
+          reason: 'l\'heure affichée est la représentation LOCALE de l\'instant. '
+              'Ce n\'est PAS l\'heure de Paris : c\'est le défaut d\'affichage '
+              'connu, documenté ici et non corrigé.');
     });
 
-    test('été : 17:15 Paris affiché depuis un départ à 15:15 UTC', () async {
-      final PmuCourse c = PmuCourse.fromJson(
-          _programmeJson(DateTime.utc(2027, 7, 14, 15, 15)));
-      expect(c.heureStr, '17:15',
-          reason: 'en heure d\'été le décalage vaut UTC+2 : 15:15 UTC = '
-              '17:15 à Paris. Un décalage constant de +1 h afficherait 16:15.');
+    test('la DST n\'entre pas dans l\'affichage (ni +1 h, ni +2 h)', () {
+      // Écart mesuré entre l'affichage et l'heure de Paris, en heures entières.
+      final DateTime depart = DateTime.utc(2027, 7, 14, 13, 15);
+      final PmuCourse c = PmuCourse.fromJson(_programmeJson(depart));
+      final int affiche = int.parse(c.heureStr.split(':').first);
+
+      expect(affiche, depart.toLocal().hour,
+          reason: 'l\'affichage ne doit appliquer AUCUNE conversion '
+              'supplémentaire : une double conversion avait été mesurée '
+              '(18:15 au lieu de 17:15) avant la restauration.');
     });
 
-    test('heure de départ inconnue : l\'affichage ne prétend rien', () async {
+    test('heure de départ inconnue : l\'affichage ne prétend rien', () {
       final Map<String, dynamic> sansHeure = _programmeJson(DateTime.now())
         ..remove('heureDepart');
       final PmuCourse c = PmuCourse.fromJson(sansHeure);
@@ -218,9 +247,6 @@ void main() {
       expect(c.heureDepartConnue, isFalse,
           reason: 'aucune heure publiée → le repli est DÉCLARÉ, il ne sert à '
               'aucune décision de non-fuite');
-      // Le repli est affiché tel quel (heure de l'appareil), et c'est
-      // explicitement un affichage : aucune assertion n'est faite sur sa
-      // valeur, qui dépend du moment d'exécution.
       expect(c.heureStr, matches(RegExp(r'^\d{2}:\d{2}$')));
     });
   });

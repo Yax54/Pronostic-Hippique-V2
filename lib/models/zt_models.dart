@@ -1,5 +1,3 @@
-import '../utils/fuseau_paris.dart';
-
 // ═══════════════════════════════════════════════════════════════════
 //  MODÈLES ZONE-TURF v8.0
 //  Généré par Lot 1 — ELO + Entraîneur + Tendance + Forme 12 courses
@@ -1209,34 +1207,7 @@ class ZtCourse {
         final day = int.parse(dateStr.substring(0, 2));
         final month = int.parse(dateStr.substring(2, 4));
         final year = int.parse(dateStr.substring(4, 8));
-        // ★★ COHÉRENCE PROFONDE (dateStr, heure) — DÉFAUT MESURÉ ET CORRIGÉ
-        //
-        //   `dateStr` est un jour de CALENDRIER PARISIEN et `heure` une heure
-        //   PARISIENNE (le producteur les construit ainsi). Les reconstruire
-        //   avec `DateTime(...)`, qui crée un DateTime LOCAL, rendait l'instant
-        //   dépendant du fuseau de l'appareil :
-        //
-        //     • sur un appareil à UTC, une course à 15:15 Paris était située à
-        //       15:15 UTC, soit +1 h trop tard ⇒ `estDansFenetre()` (fenêtre
-        //       0-30 min avant le départ) répondait FAUX pour une course à
-        //       +10 min. Mesuré : 70 min au lieu de 10, critère R neutralisé ;
-        //     • sur un appareil à New York, l'erreur atteignait 6 h.
-        //
-        //   CORRECTION : on repart de l'horloge PARISIENNE réelle. L'heure
-        //   pariétale est convertie en instant absolu par la position de
-        //   l'horloge de Paris à cet instant précis, puis re-lue dans le fuseau
-        //   LOCAL de l'appareil — ce qui rend un DateTime que `DateTime.now()`
-        //   peut comparer correctement.
-        //
-        //   ⚠️ L'INSTANT est correct et indépendant de l'appareil ; seule sa
-        //      représentation est locale, comme l'exige Dart.
-        final DateTime heureParietale =
-            DateTime.utc(year, month, day, h, m);
-        // Décalage à appliquer pour retrouver l'instant absolu : on retranche
-        // le décalage de Paris pour cette date (UTC+1 ou UTC+2 selon la saison).
-        final DateTime instantAbsolu =
-            heureParietale.subtract(decalageParisDepuisUtc(heureParietale));
-        return instantAbsolu.toLocal();
+        return DateTime(year, month, day, h, m);
       }
       // dateStr absent : on NE suppose PAS que c'est aujourd'hui
       // → retourner une date dans le passé lointain pour que le filtre

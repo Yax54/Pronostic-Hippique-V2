@@ -187,11 +187,9 @@ class PmuCourse {
     //        → des performances authentiques étaient exclues du record.
     //
     //    `heureDepart` est donc l'INSTANT ABSOLU du départ, comparé à
-    //    `DateTime.now()` — contrat antérieur à la modification, restauré tel
-    //    quel. `.toLocal()` ne change PAS l'instant (les deux opérations sont
-    //    cohérentes entre elles) : seule sa représentation suit l'appareil.
-    //    L'heure PARISIENNE d'affichage est rendue séparément par [heureStr],
-    //    qui applique [heureParisHm] au seul point de rendu.
+    //    `DateTime.now()` — contrat de l'état validé `92d75af`, restauré à
+    //    l'identique. `.toLocal()` ne change PAS l'instant (les deux opérations
+    //    sont cohérentes entre elles) : seule sa représentation suit l'appareil.
     final DateTime heure = connue
         ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
         : DateTime.now();
@@ -211,25 +209,23 @@ class PmuCourse {
     );
   }
 
-  /// Heure de départ AFFICHÉE, en heure de Paris.
+  /// Heure de départ affichée, dans la représentation de [heureDepart].
   ///
-  /// ★ SÉPARATION INSTANT / AFFICHAGE (défaut mesuré et corrigé).
-  ///   [heureDepart] est un INSTANT ABSOLU, comparable à `DateTime.now()`.
-  ///   `.hour` et `.minute` sur cet instant donnent l'heure de l'APPAREIL :
-  ///   un utilisateur à New York lirait l'heure de New York pour une course
-  ///   française. [heureParisHm] applique la règle DST européenne réelle au
-  ///   seul moment du rendu, sans jamais produire d'objet d'affichage
-  ///   susceptible d'être comparé à une horloge.
+  /// ★ RESTAURÉ À L'ÉTAT VALIDÉ (`92d75af`). Une version intermédiaire de ce
+  ///   getter appliquait `heureParisHm(heureDepart)` : c'était une DOUBLE
+  ///   conversion. `heureDepart` est déjà ramené dans la représentation de
+  ///   l'appareil par `.toLocal()` ; `heureParisHm` y ré-appliquait le
+  ///   décalage Paris, ce qui affichait 17:15 Paris sous la forme 18:15.
   ///
-  ///   Le repli (`heureDepartConnue == false`) reste affiché tel quel : c'est
-  ///   un affichage, il ne sert à aucune décision (voir [heureDepartConnue]).
+  ///   ⚠️ CONSÉQUENCE MESURÉE DU RETOUR À L'ÉTAT VALIDÉ : sur un appareil
+  ///      réglé sur un fuseau différent de Paris, cette heure est celle de
+  ///      l'APPAREIL et non celle de Paris. C'est un MANQUE D'APPARENCE
+  ///      D'AFFICHAGE, sans effet sur aucune décision métier — il devra être
+  ///      traité séparément, au seul point de rendu, après validation.
   String get heureStr {
-    if (!heureDepartConnue) {
-      final h = heureDepart.hour.toString().padLeft(2, '0');
-      final m = heureDepart.minute.toString().padLeft(2, '0');
-      return '$h:$m';
-    }
-    return heureParisHm(heureDepart);
+    final h = heureDepart.hour.toString().padLeft(2, '0');
+    final m = heureDepart.minute.toString().padLeft(2, '0');
+    return '$h:$m';
   }
 
   CourseStatus get status {

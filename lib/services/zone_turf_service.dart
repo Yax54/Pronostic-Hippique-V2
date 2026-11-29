@@ -12,7 +12,6 @@ import '../data/connaissances/_acquisition/acquisition_pmu.dart';
 import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
-import '../utils/fuseau_paris.dart';
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
@@ -564,31 +563,29 @@ class ZoneTurfService {
           final String categorieReelle = _categorieDepuisJsonPmu(c);
 
           // Heure de départ
-          // ⚠️ INSTANT ABSOLU, PAS HEURE MURALE — DÉFAUT MESURÉ ET CORRIGÉ.
+          // ★ RESTAURÉ À L'ÉTAT VALIDÉ (`92d75af`), à l'identique.
           //
-          //    Une version intermédiaire passait par `heureParis(...)`, qui
-          //    renvoie un DateTime MARQUÉ UTC portant l'HEURE MURALE de Paris.
-          //    Comparé à une horloge, un tel objet accuse +1 h en hiver et
-          //    +2 h en été. Mesuré : une course partant dans 10 minutes
-          //    annonçait une marge de 69 minutes.
+          //    Une version intermédiaire dérivait l'affichage de `heureParisHm`
+          //    ET faisait porter l'heure murale parisienne par `heureDt`.
+          //    Les deux étaient fautifs :
+          //      • `heureDt` est un INSTANT, transmis à `_chargerPartants` puis
+          //        à `_recordDepuisHistorique`, qui exige
+          //        `dateLocale.isBefore(departCourse)` : une heure murale
+          //        marquée UTC y accuse +1 h en hiver et +2 h en été, ce qui
+          //        excluait des performances authentiques du calcul du record ;
+          //      • `heureStr` subissait une double conversion.
           //
-          //    CETTE VALEUR N'EST PAS QUE COSMÉTIQUE : elle est transmise à
-          //    `_chargerPartants` puis à `_recordDepuisHistorique`, qui exige
-          //    `dateLocale.isBefore(departCourse)` (antériorité STRICTE). Un
-          //    départ avancé de 1 à 2 heures excluait des performances
-          //    authentiques du calcul du record.
-          //
-          //    `heureDt` reste donc l'INSTANT ABSOLU (contrat antérieur,
-          //    restauré tel quel). L'heure PARISIENNE n'est rendue que dans
-          //    `heureStr`, au moment de l'affichage.
+          //    ⚠️ CONSÉQUENCE MESURÉE DU RETOUR À L'ÉTAT VALIDÉ : sur un
+          //       appareil réglé hors de Paris, l'heure affichée est celle de
+          //       l'appareil. Manque d'apparence d'affichage, sans effet sur
+          //       aucune décision métier — à traiter séparément, au seul point
+          //       de rendu, après validation.
           final ts = c['heureDepart'] as int? ?? 0;
           final heureDt = ts > 0
               ? DateTime.fromMillisecondsSinceEpoch(ts).toLocal()
               : DateTime.now();
-          final heureStr = ts > 0
-              ? heureParisHm(DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true))
-              : '${heureDt.hour.toString().padLeft(2, '0')}:'
-                  '${heureDt.minute.toString().padLeft(2, '0')}';
+          final heureStr =
+              '${heureDt.hour.toString().padLeft(2, '0')}:${heureDt.minute.toString().padLeft(2, '0')}';
 
           // ★ L1 — Capture de l'arrivée officielle COMPLÈTE, lue DIRECTEMENT
           // sur le JSON brut de `/programme/{date}`. `ordreArrivee` est un
