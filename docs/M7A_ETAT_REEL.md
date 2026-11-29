@@ -1,8 +1,93 @@
 # M7-a — ÉTAT RÉEL DE LA MESURE
 
-> Ce document ne propose **aucune formule** et ne modifie **aucun mécanisme**.
-> Il consigne une mesure et un mécanisme identifié, pour que la décision soit
-> prise en connaissance de cause.
+> **STATUT FINAL : RÉSOLU.** La cause n'était pas le mécanisme
+> d'actualisation, mais la **classification du compteur du harnais**.
+> Voir la section 6, qui remplace les conclusions provisoires des
+> sections 3 à 5 (conservées comme historique de recherche).
+
+---
+
+## 6. CAUSE PREMIÈRE ET CORRECTION (conclusion définitive)
+
+### Le défaut, nommé
+
+La règle de classement du compteur de
+`test/audit/mecanismes_actualisation_mesure_test.dart` était :
+
+```dart
+if (p.contains('performances-detaillees')) { perfdet++; }
+else if (p.contains('participants'))        { participants++; }
+else                                        { programme++; }   // ← DÉFAUT
+```
+
+Tout endpoint non explicitement prévu tombait dans le seau **PROGRAMME**.
+
+**Mesure** : la sixième requête observée est
+`/programme/28112026/R1/C5/rapports-definitifs`. C'est la cascade
+**RÉSULTATS** (`_recupererResultatsAuto` → `_recupererResultatsBatch`). Elle
+était comptée comme un **troisième cycle de programme**, alors que le
+programme n'était demandé que **deux fois**.
+
+**Conclusion** : l'assertion protégée `expect(compteur.programme, 2)` était
+**satisfaite**. C'est la MESURE qui était invalide.
+
+### La correction
+
+Chaque famille est désormais nommée, et le seau PROGRAMME n'accepte plus que
+l'endpoint de programme proprement dit :
+
+```dart
+} else if (p.contains('rapports-definitifs')) { rapportsDefinitifs++; }
+else if (p.contains('pronostics'))            { pronostics++; }
+else if (p.contains('resultats') || p.contains('arrivee')) { resultats++; }
+else if (_estProgrammePur(p))                 { programme++; }
+else                                          { autres++; }      // ← jamais silencieux
+```
+
+avec `_estProgrammePur` = `RegExp(r'/programme/\d{8}$')`.
+
+**Aucune requête n'est ignorée** : `autres` recueille l'inconnu, et
+`total` somme les sept familles. Deux compteurs supplémentaires,
+`pendantRefresh` et `parCascade`, distinguent les requêtes émises par
+`refresh()` de celles émises par sa cascade.
+
+### Résultats mesurés après correction
+
+| Assertion | Valeur attendue | Valeur mesurée |
+|---|---|---|
+| M1-a `programme` | 1 | **1** |
+| M1-b `programme` | 2 | **2** |
+| M5-a `programme` | 1 | **1** |
+| **M7-a `programme`** | **2** | **2** |
+| M7-a `misesAJourCotes` | 1 | **1** |
+| M8-b (différentiels cycle2/cycle3) | égaux | **égaux** |
+
+Fichier entier : **13/13**. **Aucune assertion n'a été modifiée.**
+
+### `attendreTachesEnVol` — conservé
+
+Il **n'a jamais corrigé M7-a** (mes séries B et C l'ont montré : il déplaçait
+la requête au lieu de la supprimer). Il reste **nécessaire au harnais** pour
+terminer proprement les tâches du scénario précédent avant de mesurer le
+suivant. Il n'est **jamais appelé en production** — vérifiable par `grep`.
+
+### Ce que la recherche a écarté (mesuré, pas supposé)
+
+1. **Artefact `/pronostics`** → `pronostics = 0`, réfuté.
+2. **Fuite définitive du registre `_tachesEnVol`** → retombe à 0 après drain,
+   réfuté.
+3. **Régression du mécanisme d'actualisation** → en processus propre, le
+   mécanisme émet exactement 2 requêtes de programme, chemins à l'appui.
+
+### Défauts de harnais corrigés au passage (distincts de M7-a)
+
+- **`A6`** : `PmuProvider()` déclenche `loadProgramme()` dans son
+  constructeur ; le fichier ne simulait aucun client HTTP.
+  `flutter_test` répond **400** à toute requête réelle via
+  `_MockHttpOverrides` → `_reunions` vide → `BadgeExAequo` jamais construit.
+  Le fichier ne passait que par contamination d'état. Corrigé par injection
+  d'un `MockClient` (`http.runWithClient`), mécanisme déjà présent dans
+  `test/l2_2_detail_l0_test.dart`. **5 échecs → 0.**
 
 ---
 
