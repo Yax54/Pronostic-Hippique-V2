@@ -1,5 +1,21 @@
 # RAPPORT CONSOLIDÉ — CHANTIER GLOBAL DES CONNAISSANCES
 
+> ⚠️ **STATUT DE CE DOCUMENT (mis à jour le 29/11/2026) — PARTIELLEMENT PÉRIMÉ.**
+>
+> Ce rapport couvre les travaux des **26 au 28 novembre 2026**. Il reste **valable** pour ses
+> parties 1 à 3 et 6 à 11 (corrections et preuves de cette période).
+>
+> En revanche, **pour l'état du chantier au 29/11/2026, la référence est :**
+> - **`docs/CLOTURE_20261129.md`** — état exact du chantier, 27 sujets, mesures de la journée,
+>   auto-corrections, propositions retirées.
+> - **`docs/FEUILLE_DE_ROUTE_REPRISE_20261130.md`** — feuille de route de reprise par dépendances.
+>
+> La **PARTIE 4 ci-dessous (propositions mathématiques) n'a jamais été validée ni implémentée** :
+> elle conserve le statut **[PROPOSITION]**. Ne pas la lire comme une décision.
+>
+> Les rapports `docs/CHANTIER_GLOBAL_RAPPORT_CONSOLIDE.md` et `..._V2.md` (26/11) sont
+> **périmés** : ils ne décrivent plus l'état réel.
+
 **État : travaux en cours, jalon identité atteint. Aucun push. Aucune formule implémentée.**
 
 Chaque affirmation ci-dessous renvoie à une **mesure** (commande exécutée ou sortie de
