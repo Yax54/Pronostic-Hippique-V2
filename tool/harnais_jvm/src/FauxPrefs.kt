@@ -42,10 +42,14 @@ class FauxSharedPreferences(
     @Volatile var refuserCommit: Boolean = false
     @Volatile var refuserApply: Boolean = false
 
+    /** Force `reload()` à rendre `false` (disque illisible). */
+    @Volatile var refuserReload: Boolean = false
+
     val nbCommit = AtomicInteger(0)
     val nbApply = AtomicInteger(0)
     /** Nombre de commits RÉELLEMENT refusés (utile aux assertions). */
     val nbCommitRefuses = AtomicInteger(0)
+    val nbReload = AtomicInteger(0)
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(memoire)
 
@@ -66,6 +70,20 @@ class FauxSharedPreferences(
         memoire[key]?.toBooleanStrictOrNull() ?: defValue
 
     override fun contains(key: String): Boolean = memoire.containsKey(key)
+
+    /**
+     * FIDÈLE à `SharedPreferencesImpl.reload()` : la carte mémoire est
+     * REMPLACÉE par le contenu du disque. C'est exactement le retour de
+     * service que l'on veut mesurer après un `commit()` refusé (mémoire
+     * polluée par `commitToMemory()`, disque intact).
+     */
+    override fun reload(): Boolean {
+        nbReload.incrementAndGet()
+        if (refuserReload) return false
+        memoire.clear()
+        memoire.putAll(disque)
+        return true
+    }
 
     override fun edit(): SharedPreferences.Editor = Editeur()
 

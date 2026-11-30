@@ -1653,7 +1653,29 @@ class AlertService extends ChangeNotifier {
             'enfilement NON effectué (aucune écriture de repli)');
         return null;
       }
-      return r.ok ? entree : null;
+      if (!r.ok) {
+        // ★ R21 §6 — UN REFUS LAISSE UN ÉTAT FANTÔME EN MÉMOIRE.
+        //
+        //   Mesuré (harnais JVM, G2) : après un `commit()` refusé, la carte
+        //   mémoire de `SharedPreferences` est DÉJÀ modifiée alors que le
+        //   disque ne l'est pas. Sans traitement, cette entrée fantôme est
+        //   persistée PLUS TARD, par la réécriture globale d'un ajout
+        //   ultérieur (mesuré, harnais G12 cas A) : une notification que
+        //   l'appelant a cru refusée finirait donc émise. On ne peut pas
+        //   appeler cela une persistance confirmée.
+        //
+        //   On RESYNCHRONISE donc immédiatement depuis le disque. Ce n'est
+        //   PAS présenté comme une réparation de l'écriture refusée — elle
+        //   n'a pas eu lieu et le producteur est informé de l'échec. C'est le
+        //   seul moyen de supprimer l'état fantôme dans ce processus.
+        final ResultatFileNative resync =
+            await FileNotifsDart.resynchroniserDepuisDisque();
+        debugPrint('AlertService[§6] écriture de file refusée '
+            '(${r.motif}) — état mémoire resynchronisé depuis le disque '
+            '(${resync.motif}) ; l\'entrée n\'est PAS persistée');
+        return null;
+      }
+      return entree;
     });
   }
 

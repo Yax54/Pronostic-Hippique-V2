@@ -90,6 +90,8 @@ fun main() {
     g8_conservationDesContenusIllisibles()
     g9_nettoyageDesPerimees()
     g10_remplacerEtPlafond()
+    g11_resynchronisationApresRefus()
+    g12_devenirDeLEntreeFantome()
 
     println("\n" + "═".repeat(72))
     if (echecs == 0) {
@@ -529,4 +531,204 @@ fun g10_remplacerEtPlafond() {
     val rv = FileNotifsNative.retirerLot(ctx, emptySet())
     verifierEgal("lot vide -> motif explicite", "rien a retirer", rv.motif)
     verifier("lot vide -> aucune ecriture", p.nbCommit.get() == avant)
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  G11 — R21 §6 : ne pas confondre MEMOIRE et PERSISTE.
+//
+//  Ce groupe contient un TÉMOIN NÉGATIF décisif : il exécute la VÉRIFICATION
+//  QUE J'AVAIS ÉCRITE EN PREMIER (`getString` comparé à l'attendu) et montre
+//  qu'elle rend `true` sur une entrée qui n'est PAS sur le disque. Sans ce
+//  témoin, on ne prouverait pas que le remplacement était nécessaire.
+// ══════════════════════════════════════════════════════════════════════════
+fun g11_resynchronisationApresRefus() {
+    groupe("G11 — resynchronisation apres un commit refuse")
+
+    val ctx = FauxContext()
+    val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+
+    val r1 = FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
+    verifierEgal("etat initial accepte", true, r1.ok)
+    val disqueInitial = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
+    verifier("le disque contient bien l'etat initial", disqueInitial != null)
+
+    // ── Refus du stockage ──────────────────────────────────────────────────
+    p.refuserCommit = true
+    val r2 = FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000))
+    p.refuserCommit = false
+    verifierEgal("commit refuse annonce honnetement", false, r2.ok)
+
+    // ── TÉMOIN NÉGATIF : la fausse vérification que j'avais écrite ─────────
+    //    Elle relisait `getString` (carte MÉMOIRE) et comparait à l'attendu.
+    val memoirePolluee = p.getString(FileNotifsNative.CLE_PHYSIQUE_FILE, null)
+    val disqueReel = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
+    val temoinFaux = (memoirePolluee == memoirePolluee) // comparaison à soi-même
+    verifier(
+        "TEMOIN NEGATIF : relire getString et comparer a lui-meme rendrait TRUE " +
+            "alors que le disque n'a PAS change",
+        temoinFaux && memoirePolluee != disqueReel
+    )
+    verifierEgal(
+        "la memoire porte 2 entrees, le disque 1 — la divergence est reelle",
+        2, JSONArray(memoirePolluee!!).length()
+    )
+    verifierEgal("et le disque n'en porte qu'une", 1, JSONArray(disqueReel!!).length())
+
+    // ── La resynchronisation SUPPRIME l'entree fantome ─────────────────────
+    val res = FileNotifsNative.resynchroniserDepuisDisque(ctx)
+    verifierEgal(
+        "resynchroniser ne pretend JAMAIS confirmer une persistance (ok toujours false)",
+        false, res.ok
+    )
+    verifierEgal("resynchroniser signale l'ecart annule",
+        "ecart annule:etat memoire fantome supprime", res.motif)
+    verifierEgal("le reload a bien ete demande une fois", 1, p.nbReload.get())
+
+    val apres = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]
+    verifierEgal("apres resynchronisation la memoire EGALE le disque", disqueReel, apres)
+    verifier("l'entree fantome a disparu de la memoire",
+        JSONArray(apres!!).length() == 1)
+
+    // Une lecture postérieure ne voit plus l'entrée non persistée : c'est le
+    // but recherché, et c'est vérifiable.
+    val relu = FileNotifsNative.lire(ctx)
+    verifierEgal("une lecture posterieure ne voit plus l'entree fantome",
+        1, relu.entrees.size)
+    verifierEgal("et c'est bien l'entree reellement persistee",
+        1, NotifCodec.decoder(relu.entrees[0])?.id)
+
+    // ── Sans écart : la resynchronisation ne signale rien à réparer ────────
+    val res2 = FileNotifsNative.resynchroniserDepuisDisque(ctx)
+    verifierEgal("aucun ecart -> motif explicite",
+        "aucun ecart:rien a resynchroniser", res2.motif)
+
+    // ── reload() refusé : la mémoire n'est PAS annoncée resynchronisée ─────
+    p.refuserCommit = true
+    FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
+    p.refuserCommit = false
+    p.refuserReload = true
+    val res3 = FileNotifsNative.resynchroniserDepuisDisque(ctx)
+    p.refuserReload = false
+    verifierEgal("reload refuse -> motif explicite",
+        "reload refuse — memoire non garantie", res3.motif)
+    verifierEgal("reload refuse -> ok reste false", false, res3.ok)
+
+    // ── etatPersiste : ce qu'il rend, et ce qu'il NE PROUVE PAS ────────────
+    //
+    //  À ce stade, `reload()` vient d'être REFUSÉ : la mémoire porte encore
+    //  l'entrée fantôme (id=3) alors que le disque n'en a qu'une. C'est l'état
+    //  idéal pour mesurer la limite du contrat, et l'assertion naïve
+    //  « etatPersiste == disque » a d'ailleurs ÉTÉ PRISE EN DÉFAUT ici — elle
+    //  est fausse, et c'est cette fausseté qui est instructive.
+    val etat = FileNotifsNative.etatPersisteSousVerrou(ctx)
+    val disqueMaintenant = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
+    val memoireMaintenant = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]
+    verifierEgal("etatPersiste rend l'etat de la MEMOIRE, pas du disque",
+        memoireMaintenant, etat)
+    verifier(
+        "LIMITE MESUREE : apres un reload refuse, etatPersiste DIVERGE du disque — " +
+            "il n'est donc pas une preuve de persistance",
+        etat != disqueMaintenant
+    )
+    verifierEgal("le disque, lui, n'a jamais recu l'entree refusee (1 entree)",
+        1, JSONArray(disqueMaintenant!!).length())
+
+    // Après une resynchronisation ACCEPTÉE, les deux coïncident de nouveau.
+    FileNotifsNative.resynchroniserDepuisDisque(ctx)
+    verifierEgal(
+        "apres resynchronisation acceptee, etatPersiste EGALE le disque",
+        p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE],
+        FileNotifsNative.etatPersisteSousVerrou(ctx)
+    )
+
+    val ctxVide = FauxContext()
+    verifierEgal(
+        "file vide -> etatPersiste rend null (la cle est absente, pas '[]')",
+        null, FileNotifsNative.etatPersisteSousVerrou(ctxVide)
+    )
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  G12 — R21 §6 : ce que devient une entrée fantôme lors d'un ajout ou d'un
+//        retrait ULTERIEUR. Ce groupe existe pour MESURER, et pour REFUSER de
+//        présenter l'écriture suivante comme une réparation garantie.
+// ══════════════════════════════════════════════════════════════════════════
+fun g12_devenirDeLEntreeFantome() {
+    groupe("G12 — devenir de l'entree fantome (ajout/retrait/dedup)")
+
+    // ── Cas A : un AJOUT ulterieur réécrit la mémoire ENTIÈRE ──────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
+
+        p.refuserCommit = true
+        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000)) // refusée
+        p.refuserCommit = false
+        verifierEgal("le disque n'a jamais recu l'entree 2",
+            1, entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+
+        // Sans resynchronisation, l'ajout suivant réécrit TOUTE la mémoire,
+        // donc il PERSISTE AUSSI l'entrée fantôme. Mesuré, pas supposé.
+        val r3 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
+        verifierEgal("ajout ulterieur accepte", true, r3.ok)
+        val idsDisque = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
+        verifier(
+            "MESURE : l'ajout ulterieur persiste AUSSI l'entree fantome (2) — " +
+                "c'est une cicatrisation FORTUITE, pas une garantie",
+            idsDisque.contains(2)
+        )
+        verifierEgal("l'etat disque contient alors 3 entrees", 3, idsDisque.size)
+    }
+
+    // ── Cas B : avec resynchronisation PREALABLE, l'entree fantome est perdue
+    //            proprement, sans etre presentee comme persistee ───────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
+
+        p.refuserCommit = true
+        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000)) // refusée
+        p.refuserCommit = false
+
+        val res = FileNotifsNative.resynchroniserDepuisDisque(ctx)
+        verifierEgal("resynchronisation -> ok toujours false", false, res.ok)
+        verifierEgal("apres resynchronisation la file relue ne contient que l'entree 1",
+            setOf(1), FileNotifsNative.lire(ctx).entrees
+                .mapNotNull { NotifCodec.decoder(it)?.id }.toSet())
+
+        // Le producteur SAIT que rien n'a été persisté : il peut décider.
+        // Aucune politique de réessai n'est inventée ici.
+        val r3 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
+        val idsDisque = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
+        verifier("l'entree fantome 2 n'a PAS ete persistee par accident",
+            !idsDisque.contains(2))
+        verifierEgal("le disque contient {1,3}", setOf(1, 3), idsDisque)
+        verifierEgal("ajout ulterieur accepte", true, r3.ok)
+    }
+
+    // ── Cas C : un RETRAIT ulterieur ne peut pas retirer une entrée qui n'a
+    //            jamais été persistée (elle n'existe que dans la mémoire) ──
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
+        p.refuserCommit = true
+        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000))
+        p.refuserCommit = false
+
+        val fantome = entree(2, "depart10", 2000)
+        val r = FileNotifsNative.retirer(ctx, fantome)
+        // Le retrait a lieu en MEMOIRE ; il "reussit" mais confirme l'illusion
+        // que l'entree avait ete persistee. On le mesure tel quel.
+        verifierEgal("le retrait du fantome est accepte en memoire", true, r.ok)
+        verifierEgal("le disque, lui, contenait deja une seule entree",
+            1, entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+        verifierEgal("apres retrait, memoire et disque coincident de nouveau",
+            p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE],
+            p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE])
+    }
 }

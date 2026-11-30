@@ -421,6 +421,140 @@ object FileNotifsNative {
     }
 
     /**
+     * Encodage EXACT qu'aurait le disque pour une liste donnée.
+     *
+     * Rend `null` si la liste est vide : c'est la convention d'
+     * `ecrireSousVerrou`, qui SUPPRIME la clé plutôt que d'écrire `[]`.
+     * Exposé pour que `verifierPersistance` puisse être appelé avec l'attendu
+     * exact, sans que Dart ait à reproduire ce format.
+     */
+    fun encoderFile(entrees: List<String>): String? {
+        if (entrees.isEmpty()) return null
+        val arr = JSONArray()
+        for (e in entrees) arr.put(e)
+        return arr.toString()
+    }
+
+    /**
+     * ── R21 §6 — NE JAMAIS CONFONDRE « EN MÉMOIRE » ET « PERSISTÉ » ────────
+     *
+     * DÉFAUT MESURÉ (harnais JVM, groupe G2) : après un `commit()` REFUSÉ, la
+     * carte MÉMOIRE de `SharedPreferences` est DÉJÀ modifiée alors que le disque
+     * ne l'est pas. C'est le comportement d'Android (`commitToMemory()` précède
+     * la sérialisation). Une relecture par `getString(...)` dans le même
+     * processus rend donc une entrée FANTÔME, non persistée.
+     *
+     * ⚠️ UNE PREMIÈRE TENTATIVE DE CORRECTION, DANS CE FICHIER, ÉTAIT FAUSSE.
+     *    Elle relisait `getString(CLE_PHYSIQUE_FILE)` et comparait au contenu
+     *    attendu. Or `getString` lit précisément la carte mémoire polluée : le
+     *    contrôle aurait rendu `ok = true` EXACTEMENT dans le cas pour lequel
+     *    il avait été écrit, c'est-à-dire après un commit refusé. C'était une
+     *    FAUSSE CONFIRMATION, pas une garantie. Elle est remplacée ici.
+     *
+     * CE QUI EST FAIT À LA PLACE. On ne prétend ni mesurer ni réparer : on
+     * RESYNCHRONISE la carte mémoire depuis le disque, avec `reload()`. C'est
+     * l'API Android publique prévue pour cela, et c'est le seul geste qui
+     * supprime réellement l'état fantôme dans le processus courant.
+     *
+     * CONTRAT DE RETOUR, VOLONTAIREMENT INHABITUEL : `ok` est TOUJOURS `false`.
+     *   • `reload()` a réussi      → le disque est l'état de référence ; il n'a
+     *                               été écrit par personne. On NE PEUT PAS
+     *                               confirmer la persistance de l'écriture
+     *                               refusée, puisqu'elle n'a pas eu lieu.
+     *   • `reload()` a échoué      → l'état mémoire n'est pas garanti
+     *                               resynchronisé.
+     *   Aucun appelant ne peut donc lire `ok = true` et en déduire que
+     *   l'écriture qu'il croyait faire est sur le disque.
+     *
+     * CE QUI EST RÉELLEMENT GARANTI, SANS EXCÈS :
+     *   • un `commit()` refusé n'est JAMAIS annoncé comme un succès (il ne l'a
+     *     jamais été : `ecrireSousVerrou` propage le booléen) ;
+     *   • l'état fantôme laissé en mémoire par un refus est SUPPRIMÉ, ce qui
+     *     évite qu'une lecture ultérieure dans le même processus le prenne pour
+     *     argent comptant ;
+     *   • les erreurs de sérialisation qui ne se manifestent qu'à la relecture
+     *     (JSON corrompu) sont RÉVÉLÉES par `motif`, au lieu de rester
+     *     invisibles jusqu'au prochain redémarrage.
+     *
+     * ⚠️ CE QUI N'EST PAS GARANTI — DIT SANS DÉTOUR :
+     *   • `reload()` ne dit pas si `reloadFromDisk()` a rendu des valeurs
+     *     CORROMPUES ; en cas d'erreur de lecture, la plateforme peut laisser
+     *     la carte mémoire dans un état indéterminé. Un `true` signifie « disque
+     *     relu », pas « disque intègre ».
+     *   • L'entrée concernée par le refus n'a PAS été persistée. Aucune
+     *     resynchronisation ne peut la faire apparaître sur le disque : seule
+     *     une nouvelle écriture le pourrait, et cette écriture n'est pas
+     *     présentée comme une garantie de réparation (consigne §6).
+     *   • Cette limite appartient à `SharedPreferences`. Elle n'est pas
+     *     supprimée par ce code et n'est pas présentée comme résolue.
+     */
+    fun resynchroniserDepuisDisque(context: Context): Resultat {
+        verrou.lock()
+        try {
+            val p = prefs(context)
+            val avant = p.getString(CLE_PHYSIQUE_FILE, null)
+            val okReload = p.reload()
+            val apres = p.getString(CLE_PHYSIQUE_FILE, null)
+            val entrees = if (apres == null || apres.isEmpty()) {
+                emptyList()
+            } else {
+                try {
+                    toStringList(JSONArray(apres))
+                } catch (e: Exception) {
+                    Log.w(TAG, "disque RELU mais illisible (${e.javaClass.simpleName})")
+                    return Resultat(
+                        ok = false, motif = "disque relu mais ILLISIBLE:${e.javaClass.simpleName}"
+                    )
+                }
+            }
+            if (avant != apres) {
+                Log.w(TAG, "divergence memoire/disque constatee puis resynchronisee " +
+                    "(memoire=${avant?.length ?: 0} car., disque=${apres?.length ?: 0} car.)")
+            }
+            // `ok` TOUJOURS false : voir le contrat ci-dessus. Il n'y a pas eu
+            // d'écriture, donc il n'y a rien à confirmer.
+            return Resultat(
+                ok = false,
+                entrees = entrees,
+                motif = when {
+                    !okReload -> "reload refuse — memoire non garantie"
+                    avant != apres -> "ecart annule:etat memoire fantome supprime"
+                    else -> "aucun ecart:rien a resynchroniser"
+                }
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "resynchroniserDepuisDisque: ${e.message}")
+            return Resultat(ok = false, motif = "erreur:${e.javaClass.simpleName}")
+        } finally {
+            verrou.unlock()
+        }
+    }
+
+    /**
+     * ÉTAT PERSISTÉ, dans l'encodage EXACT du disque.
+     *
+     * Rend `null` si le disque est vide (convention d'`ecrireSousVerrou`, qui
+     * SUPPRIME la clé au lieu d'écrire `[]`).
+     *
+     * ⚠️ LIMITE ASSUMÉE : cette valeur provient de la carte mémoire, donc elle
+     *    n'est pas une preuve de persistance — aucune opération ne peut en
+     *    produire une depuis ce processus. Elle sert à RESPECTER la convention
+     *    d'encodage du propriétaire, pas à confirmer une écriture.
+     */
+    fun etatPersisteSousVerrou(context: Context): String? {
+        verrou.lock()
+        try {
+            val p = prefs(context)
+            return encoderFile(lireSousVerrou(p) ?: emptyList())
+        } catch (e: Exception) {
+            Log.e(TAG, "etatPersisteSousVerrou: ${e.message}")
+            return null
+        } finally {
+            verrou.unlock()
+        }
+    }
+
+    /**
      * NETTOYAGE des entrées périmées (> 2 h sur les catégories périssables).
      * Règle métier EXISTANTE du Worker, reproduite à l'identique et déplacée
      * ici pour que le retrait soit lui aussi sérialisé.

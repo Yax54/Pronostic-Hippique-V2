@@ -201,4 +201,73 @@ class FileNotifsDart {
   /// Nettoie les entrées périmées selon la règle métier existante.
   static Future<ResultatFileNative> nettoyerPerimees() =>
       _appeler('nettoyerPerimees');
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ R21 §6 — NE PAS CONFONDRE « EN MÉMOIRE » ET « PERSISTÉ »
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  Le harnais JVM (groupe G2) a mesuré la limite suivante, qui appartient à
+  //  Android et non à ce code : après un `commit()` refusé, la carte MÉMOIRE
+  //  de `SharedPreferences` est déjà modifiée. Une relecture dans le même
+  //  processus voit donc une entrée qui n'existe pas sur le disque.
+  //
+  //  ⚠️ UNE PREMIÈRE VERSION DE CE CORRECTIF ÉTAIT FAUSSE, ET ELLE EST
+  //     CONSIGNÉE ICI PARCE QU'ELLE AURAIT TROMPÉ UN LECTEUR. Elle exposait
+  //     `encoderFile(attendu)` + `verifierPersistance(attendu)`, où la
+  //     vérification relisait `getString(...)`. Or `getString` lit justement
+  //     la carte mémoire polluée : dans le cas mesuré (commit refusé), cette
+  //     vérification aurait rendu `ok = true`, donc une CONFIRMATION MENSONGÈRE.
+  //     Les deux opérations sont supprimées du contrat.
+  //
+  //  Ce qui les remplace ne prétend PAS confirmer une persistance — aucune
+  //  opération ne le peut depuis ce processus. Il SUPPRIME l'état fantôme :
+  //
+  //    `resynchroniserDepuisDisque()` recharge la carte mémoire depuis le
+  //        disque (`reload()`), et rend un résultat dont `ok` est TOUJOURS
+  //        `false` par construction : il n'y a pas eu d'écriture, donc il n'y
+  //        a rien à confirmer. Un appelant ne peut pas s'y tromper.
+  //    `etatPersiste()` rend l'encodage EXACT qu'aurait le disque, calculé par
+  //        le propriétaire natif (Dart ne reproduit aucun format).
+  //
+  //  ⚠️ GARANTIE APPORTÉE, ÉNONCÉE SANS EXCÈS : un refus n'est jamais annoncé
+  //     comme un succès (c'était déjà vrai), et l'état mémoire fantôme est
+  //     supprimé au lieu de rester disponible pour une lecture ultérieure.
+  //     Il n'y a PAS de garantie absolue de persistance : `reload()` rend
+  //     « disque relu », pas « disque intègre », et l'écriture refusée n'est
+  //     pas sur le disque — seule une nouvelle écriture pourrait l'y mettre,
+  //     sans que cela constitue une réparation garantie.
+
+  /// Recharge l'état natif depuis le disque et annule tout état mémoire fantôme.
+  ///
+  /// `ok` est TOUJOURS `false` : cette opération n'écrit rien, donc elle ne
+  /// peut rien confirmer. Lire `ok` pour en déduire une persistance serait une
+  /// erreur d'appelant, pas une ambiguïté de cette API.
+  ///
+  /// `estIndisponible = true` signifie « canal absent » (isolate, plateforme
+  /// non Android, test) — jamais « resynchronisé avec succès ».
+  static Future<ResultatFileNative> resynchroniserDepuisDisque() =>
+      _appeler('resynchroniserDepuisDisque');
+
+  /// État courant de la file, dans l'encodage exact du propriétaire natif.
+  ///
+  /// Rend `null` si la file est vide (la clé est alors absente) ou si le canal
+  /// est indisponible. Ce n'est PAS une preuve de persistance : la valeur
+  /// provient d'une lecture, pas d'une écriture confirmée.
+  static Future<String?> etatPersiste() async {
+    try {
+      final Object? reponse =
+          await _canal.invokeMethod<Object?>('etatPersiste');
+      _canalDisponible = true;
+      _echecsConsecutifs = 0;
+      return reponse as String?;
+    } on MissingPluginException {
+      _canalDisponible = false;
+      _echecsConsecutifs++;
+      return null;
+    } on PlatformException {
+      _canalDisponible = true;
+      _echecsConsecutifs = 0;
+      return null;
+    }
+  }
 }

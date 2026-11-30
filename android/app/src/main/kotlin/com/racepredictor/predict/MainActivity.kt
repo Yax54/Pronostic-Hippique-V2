@@ -294,6 +294,21 @@ class MainActivity : FlutterActivity() {
                                 versMap(FileNotifsNative.nettoyerPerimees(applicationContext, System.currentTimeMillis()))
                             )
                         }
+                        // ★ R21 §6 — ne pas confondre MEMOIRE et PERSISTE.
+                        //   `resynchroniserDepuisDisque` rend TOUJOURS ok=false :
+                        //   il n'y a pas eu d'ecriture, donc rien a confirmer.
+                        //   Le retour de canal (`null`) devient alors une chaine
+                        //   vide via `versMap`, et non un `true` trompeur.
+                        "resynchroniserDepuisDisque" -> {
+                            result.success(
+                                versMap(FileNotifsNative.resynchroniserDepuisDisque(applicationContext))
+                            )
+                        }
+                        "etatPersiste" -> {
+                            result.success(
+                                FileNotifsNative.etatPersisteSousVerrou(applicationContext)
+                            )
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
