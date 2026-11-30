@@ -100,30 +100,47 @@ object MoteurDartArrierePlan {
             // affichée. C'est le point technique central de la solution C.
             engine = FlutterEngine(app)
 
-            // ── 2bis. ENREGISTREMENT DES PLUGINS — ÉTAPE OBLIGATOIRE. ─────
+            // ★ R21 §5 — CORRECTION D'UNE AFFIRMATION FAUSSE.
             //
-            // ⚠️ FAIT MESURÉ, ET IL CHANGE LA CONCLUSION SUR A3 :
-            //    `FlutterEngine(context)` ne déclenche AUCUN enregistrement
-            //    automatique des plugins. `GeneratedPluginRegistrant.registerWith`
-            //    est appelé par `FlutterActivity` au moment de son propre
-            //    démarrage ; un moteur créé hors Activity n'en bénéficie pas.
+            //   ❌ CE QUE J'AVAIS ÉCRIT, ET QUI EST DÉMENTI PAR LE BYTECODE :
+            //      « `FlutterEngine(context)` ne déclenche AUCUN enregistrement
+            //        automatique des plugins. »
             //
-            //    Or le registre réel du projet contient `SqflitePlugin`
-            //    (`com.tekartik.sqflite.SqflitePlugin`, mesuré dans
-            //    `GeneratedPluginRegistrant.java:54`) ainsi que
-            //    `SharedPreferencesPlugin` (l.49) et `PathProviderPlugin` (l.39).
-            //    Sans cet appel, un moteur secondaire ne pourrait ni ouvrir
-            //    SQLite ni lire les préférences : les services Dart échoueraient
-            //    silencieusement au premier accès, et l'erreur ressemblerait à
-            //    une absence de données.
+            //   ✅ CE QUE FAIT RÉELLEMENT FLUTTER 3.35.4 (mesuré sur
+            //      `flutter.jar` de ce SDK, constructeur à 7 arguments) :
             //
-            //    Ce point est aussi ce qui rend la question A3 CONCRÈTE : en
-            //    enregistrant `SqflitePlugin` dans un SECOND moteur, deux
-            //    connexions SQLite coexistent. `sqflite` (non-FFI) exécute les
-            //    requêtes sur un thread de travail dédié PAR MOTEUR ; deux
-            //    moteurs ⇒ deux threads ⇒ verrou `SQLITE_BUSY` possible.
-            //    Ce n'est PAS démontré ici : cela exige un appareil (protocole P4).
-            io.flutter.plugins.GeneratedPluginRegistrant.registerWith(engine)
+            //        Iload 6  (paramètre `automaticallyRegisterPlugins`)
+            //          ifeq  601                     → si FAUX, on saute
+            //          FlutterLoader.automaticallyRegisterPlugins()Z
+            //          ifeq  601                     → si FAUX, on saute
+            //          GeneratedPluginRegister.registerGeneratedPlugins(engine)
+            //
+            //      Et la chaîne des constructeurs force ce paramètre à VRAI :
+            //        FlutterEngine(Context)          → iconst_1 (VRAI)
+            //        FlutterEngine(Context, String[]) → iconst_1 (VRAI)
+            //        FlutterEngine(…, 6 args)        → iconst_0 (FAUX)
+            //
+            //      Donc `FlutterEngine(Context)` ENREGISTRE BIEN les plugins
+            //      automatiquement. Mon affirmation était fausse par
+            //      généralisation abusive de l'observation « rien ne se passe
+            //      avant `executeDartEntrypoint` ».
+            //
+            //   ⚠️ CONSÉQUENCE PRATIQUE : l'appel explicite que j'avais ajouté
+            //      était REDONDANT. `FlutterEngineConnectionRegistry.add`
+            //      détecte le doublon et journalise
+            //        « …) but it was already registered with this FlutterEngine »
+            //      (mesuré : `Log.w`, PAS une exception). Le moteur aurait donc
+            //      démarré avec un avertissement et deux instances de chaque
+            //      plugin enregistrées — un risque réel d'état incohérent,
+            //      notamment pour `SharedPreferencesPlugin`.
+            //
+            //   ✅ CE QUI EST FAIT ICI : on s'appuie sur l'enregistrement
+            //      AUTOMATIQUE, et on ne rappelle pas le registrant. Si un jour
+            //      l'application devait désactiver l'auto-enregistrement
+            //      (`FlutterLoader.setAutomaticallyRegisterPlugins(false)`),
+            //      il faudrait alors utiliser le constructeur à 6 arguments
+            //      (drapeau FAUX) ET enregistrer explicitement — jamais les deux.
+            //
         } catch (e: Throwable) {
             // `Throwable` et non `Exception` : une erreur de chargement natif
             // (`UnsatisfiedLinkError`) est un `Error`, pas une `Exception`.

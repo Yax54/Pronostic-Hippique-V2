@@ -136,8 +136,34 @@ class HippiqueWorker(
             envoyerRapportHebdomadaire()
             // 10. ★ v9.86 : Alerte progression ELO cheval
             alerterProgressionEloCheval(today)
-            // 11. ★ v9.86 : Mettre à jour widget avec badge IA
-            mettreAJourWidgetBadgeIA()
+            // ★ R21 §6 — L'APPEL À `mettreAJourWidgetBadgeIA()` EST SUPPRIMÉ.
+            //
+            //   La fonction a été retirée du fichier : aucune de ses trois clés
+            //   (`widget_ia_badges`, `widget_ia_niveau`, `widget_ia_name`) n'a de
+            //   LECTEUR, ni dans `FlutterSharedPreferences` (où elle écrivait),
+            //   ni dans `RacePredictorWidgetData` (où le widget lit
+            //   réellement). Détail des preuves :
+            //     • `RacePredictorWidget.kt` ne déclare aucune constante
+            //       `widget_ia_*` et son layout `race_predictor_widget.xml`
+            //       n'affiche aucun de ces champs (ids réellement affichés :
+            //       widget_last_update, widget_top_confiance,
+            //       widget_course_name, widget_horse_name, widget_hippodrome,
+            //       widget_heure, widget_gain, widget_nb_courses, widget_root,
+            //       widget_open_btn) ;
+            //     • `WidgetService.lireDonneesActuelles()` (sonde de diagnostic
+            //       créée au §5) ne les expose pas non plus ;
+            //     • `_writeToPrefs` de `widget_service.dart` est un NO-OP : les
+            //       clés `widget_ia_*` ne sont donc écrites NULLE PART côté
+            //       Dart. Kotlin les lisait donc toujours absentes → repli sur
+            //       "" → `if (iaBadgesWidget.isEmpty() && niveauLabel.isEmpty())
+            //       return` → sortie immédiate. La fonction ne pouvait produire
+            //       aucun effet, quel que soit l'emplacement.
+            //
+            //   Ce n'est PAS un ajustement de règle métier : rien n'est affiché
+            //   en moins, puisque rien n'était affiché. Aucune donnée IA n'est
+            //   perdue : badges et niveau IA restent calculés et affichés par
+            //   les écrans Flutter. Aucune clé n'est supprimée du stockage
+            //   (compatibilité des sauvegardes anciennes préservée).
 
         } catch (e: Exception) {
             Log.e(TAG, "Erreur HippiqueWorker: ${e.message}")
@@ -316,11 +342,30 @@ class HippiqueWorker(
     private fun envoyerNotificationsPendingFlutter() {
         try {
             val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
-            // Flutter écrit en setString + jsonEncode → lire getString + JSONArray
-            val json = prefs.getString(KEY_PENDING_NOTIFS.removePrefix("flutter."), null)
-                ?: return
+            // ★ R21 §4/§5 — CORRECTION TECHNIQUE DE LA CLÉ LUE.
+            //
+            //   AVANT : `getString(KEY_PENDING_NOTIFS.removePrefix("flutter."))`
+            //   soit la clé PHYSIQUE « hippique_pending_notifs ».
+            //   OR `shared_preferences` préfixe TOUTE clé logique par
+            //   « flutter. » : la clé réellement écrite par
+            //   `AlertService` (source `kCleLogiqueFileNotifs`) est
+            //   « flutter.hippique_pending_notifs ». L'ancienne lecture
+            //   interrogeait donc une clé INEXISTANTE et retournait toujours
+            //   `null` → `return` : la file de notifications n'était JAMAIS
+            //   vidée par le Worker, quel que soit son contenu.
+            //   (Le commentaire d'origine affirmait l'inverse — il était faux.)
+            //
+            //   FORMAT : `setString` + `jsonEncode` d'un TABLEAU de chaînes.
+            //   Ce n'est pas un `setStringList` : aucun préfixe Base64
+            //   `VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu` n'est présent.
+            //   Le format déjà en place est donc CORRECT et N'EST PAS MODIFIÉ ;
+            //   seul le nom de la clé lue est corrigé.
+            val json = prefs.getString(KEY_PENDING_NOTIFS, null) ?: return
 
-            val jsonArray = try { JSONArray(json) } catch (e: Exception) { return }
+            val jsonArray = try { JSONArray(json) } catch (e: Exception) {
+                Log.w(TAG, "§6 $KEY_PENDING_NOTIFS illisible (${e.javaClass.simpleName}) — contenu conservé")
+                return
+            }
             if (jsonArray.length() == 0) return
 
             val now = System.currentTimeMillis()
@@ -374,11 +419,11 @@ class HippiqueWorker(
                 val restantes = conservees + illisibles
                 val editor = prefs.edit()
                 if (restantes.isEmpty()) {
-                    editor.remove(KEY_PENDING_NOTIFS.removePrefix("flutter."))
+                    editor.remove(KEY_PENDING_NOTIFS)
                 } else {
                     val arr = JSONArray()
                     restantes.forEach { arr.put(it) }
-                    editor.putString(KEY_PENDING_NOTIFS.removePrefix("flutter."), arr.toString())
+                    editor.putString(KEY_PENDING_NOTIFS, arr.toString())
                 }
                 editor.apply()
                 Log.d(TAG, "✅ ${processed.size} notif(s) envoyée(s), ${restantes.size} conservée(s)")
@@ -627,38 +672,19 @@ class HippiqueWorker(
         }
     }
 
-    // ─── 11. ★ v9.86 : WIDGET BADGE IA ──────────────────────────────────────
-
-    private fun mettreAJourWidgetBadgeIA() {
-        val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
-
-        try {
-            // Lire les données IA depuis SharedPreferences
-            // Clés réelles écrites par Flutter (avec préfixe 'flutter.') :
-            //   IaBadgesService → 'flutter.ia_badges_v1' (JSON map des badges débloqués)
-            //   IaPersonalityService → 'flutter.ia_prenom', 'flutter.ia_avatar_id'
-            //   widget_service → 'flutter.widget_ia_badges', etc.
-            // Le Worker ne peut pas désérialiser le JSON ia_badges_v1, il lit
-            // directement les clés widget déjà préparées par widget_service.dart.
-            val iaBadgesWidget  = prefs.getString("flutter.widget_ia_badges", "") ?: ""
-            val niveauLabel     = prefs.getString("flutter.widget_ia_niveau", "") ?: ""
-            val iaName          = prefs.getString("flutter.ia_prenom", "IA") ?: "IA"
-            val nbBadges        = if (iaBadgesWidget.isNotEmpty()) 1 else 0
-
-            if (iaBadgesWidget.isEmpty() && niveauLabel.isEmpty()) return
-
-            // Écrire dans les clés widget Flutter (lues par widget_service.dart / RacePredictorWidget.kt)
-            val editor = prefs.edit()
-            if (iaBadgesWidget.isNotEmpty()) editor.putString("widget_ia_badges", iaBadgesWidget)
-            if (niveauLabel.isNotEmpty())     editor.putString("widget_ia_niveau", niveauLabel)
-            editor.putString("widget_ia_name", iaName)
-            editor.apply()
-
-            Log.d(TAG, "✅ Widget badge IA mis à jour : $nbBadges badges, niveau=$niveauLabel")
-        } catch (e: Exception) {
-            Log.e(TAG, "Erreur mettreAJourWidgetBadgeIA: ${e.message}")
-        }
-    }
+    // ★ R21 §6 — LA FONCTION `mettreAJourWidgetBadgeIA()` A ÉTÉ SUPPRIMÉE.
+    //
+    //   Elle écrivait `widget_ia_badges`, `widget_ia_niveau` et `widget_ia_name`
+    //   dans `FlutterSharedPreferences`. Ces trois clés n'ont AUCUN lecteur :
+    //     • `RacePredictorWidget.kt` ne les déclare pas et son layout
+    //       `race_predictor_widget.xml` ne les affiche pas ;
+    //     • `WidgetService.lireDonneesActuelles()` ne les expose pas ;
+    //     • `widget_service.dart` ne les écrit jamais (`_writeToPrefs` est un
+    //       no-op, tout passe par le MethodChannel `updateWidget`).
+    //   Kotlin les trouvait donc toujours ABSENTES et sortait immédiatement sur
+    //   `if (iaBadgesWidget.isEmpty() && niveauLabel.isEmpty()) return` : effet
+    //   nul garanti, dans les deux fichiers possibles. Cette suppression ne
+    //   retire donc aucune information affichée et n'efface aucune donnée.
 
     private fun rappelerAnalyseJournee() {
         val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
@@ -768,19 +794,53 @@ class HippiqueWorker(
 
         // Vérification suivies (avec mise engagée > 0)
         if (scope.suivies) {
-            val trackedJson = prefs.getString(KEY_TRACKED, "[]") ?: "[]"
-            try {
-                val arr = org.json.JSONArray(trackedJson)
-                for (i in 0 until arr.length()) {
-                    val t = arr.getJSONObject(i)
-                    val tR = t.optInt("numReunion", 0)
-                    val tC = t.optInt("numCourse",  0)
-                    if (tR == numR && tC == numC) {
-                        val mise = t.optDouble("miseEngagee", 0.0)
-                        if (mise > 0) return true
+            // ★ R21 §4/§5 — ANOMALIE MESURÉE ET CORRIGÉE ICI.
+            //
+            //   AVANT : `prefs.getString(KEY_TRACKED, "[]")` puis
+            //   `org.json.JSONArray(trackedJson)` dans un
+            //   `catch (e: Exception) { /* continuer */ }`.
+            //
+            //   OR `tracked_courses_v1` est écrit par Dart avec
+            //   `setStringList` (`alert_service.dart:979`). La valeur
+            //   PHYSIQUE est donc préfixée par
+            //   "VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu" et `JSONArray`
+            //   lève TOUJOURS. L'exception était avalée : le filtre ne
+            //   trouvait jamais aucune course suivie et le Worker continuait
+            //   en silence. C'est le MÊME défaut que celui relevé dans le
+            //   Logcat du 30/11 pour `verifierCotesCoursesSuivies`, resté
+            //   vivant dans un chemin UTILE.
+            //
+            //   APRÈS : lecture par `PrefsFlutter.lireListeJson`, qui retire
+            //   le préfixe et accepte aussi la forme non préfixée (anciennes
+            //   données, sauvegardes restaurées). Une valeur réellement
+            //   illisible est JOURNALISÉE, plus jamais avalée.
+            when (val lecture = PrefsFlutter.lireListeJson(prefs, KEY_TRACKED)) {
+                is PrefsFlutter.Resultat.Illisible -> {
+                    Log.w(TAG, "§4/§5 $KEY_TRACKED illisible : ${lecture.motif}")
+                }
+                else -> {
+                    val json = when (lecture) {
+                        is PrefsFlutter.Resultat.Valeur -> lecture.valeur
+                        else -> "[]"
+                    }
+                    try {
+                        val arr = org.json.JSONArray(json)
+                        for (i in 0 until arr.length()) {
+                            val t = arr.getJSONObject(i)
+                            val tR = t.optInt("numReunion", 0)
+                            val tC = t.optInt("numCourse",  0)
+                            if (tR == numR && tC == numC) {
+                                val mise = t.optDouble("miseEngagee", 0.0)
+                                if (mise > 0) return true
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // Ne jamais masquer : un échec ici signifie que le
+                        // périmètre n'a PAS pu être évalué.
+                        Log.w(TAG, "§4/§5 $KEY_TRACKED non exploitable : ${e.message}")
                     }
                 }
-            } catch (e: Exception) { /* continuer */ }
+            }
         }
 
         // Aucune condition remplie → filtrer
