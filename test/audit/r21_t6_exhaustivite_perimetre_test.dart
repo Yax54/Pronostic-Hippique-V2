@@ -58,8 +58,15 @@ const Map<String, String> _exemptions = <String, String>{
       'Shards de résultats officiels : CONSERVÉS (règles validées de '
           'conservation des résultats officiels). Préfixe + shard.',
   'resultat_officiel_pending_v1':
-      'File d\'attente des résultats officiels : conservée, même raison que '
-          'les arrivées officielles.',
+      'R21 §8 — EXEMPTION CONSERVÉE, MOTIF CORRIGÉ. L\'ancien motif (« même '
+          'raison que les arrivées officielles ») était FAUX : mesuré, cette '
+          'clé n\'a AUCUN écrivain (git log -S "setString('
+          'kResultatOfficielPendingKey" est vide sur tout l\'historique) et '
+          '_enAttente n\'a aucune affectation. La file des arrivées, elle, est '
+          'durable et complète (11 sites). L\'exemption est maintenue pour ne '
+          'pas changer le périmètre de reset sans décision, mais elle ne '
+          'protège AUCUNE donnée existante : elle protège une clé vide. '
+          'Anomalie fonctionnelle consignée au chantier §8.',
 
   // ── Archivage (chantier E4) ─────────────────────────────────────────────
   'ia_archive_v1_manifest':

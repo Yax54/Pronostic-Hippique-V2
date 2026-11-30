@@ -456,6 +456,33 @@ class ResultatEcritureResultat {
 const String kResultatOfficielStoragePrefix = 'resultat_officiel_pmu_v1_';
 
 /// Clé de la file d'attente des écritures non confirmées.
+///
+/// ⚠️ R21 §8 — CETTE FILE N'EXISTE PAS. Elle est LUE (au chargement), EXPORTÉE
+///    (dans la sauvegarde), EFFACÉE (par `viderPourTest`) et EXEMPTÉE du reset,
+///    mais **aucun code ne l'écrit**.
+///
+///    Mesures, reproductibles :
+///      • `git log --all -S "setString(kResultatOfficielPendingKey"` → **vide** :
+///        aucune version du dépôt n'a jamais persisté cette clé.
+///      • `grep -n "_enAttente"` → 7 occurrences : déclaration (479),
+///        `addAll` au chargement (574), 2 lectures (646, 693), export (884),
+///        2 `clear()` de test (986, 995). **Aucune affectation.**
+///      • `restaurerDepuisBackup` ne relit jamais `backup['enAttente']` :
+///        l'export est donc sans destinataire.
+///
+///    CONSÉQUENCE FONCTIONNELLE : une entrée dont l'écriture de shard échoue
+///    est PERDUE. Le motif d'échec l'annonçait faussement comme « mise en
+///    file » ; il est corrigé, pas la file (voir `enregistrer`).
+///
+///    MODÈLE DISPONIBLE ET NON REPRIS : `arrivee_officielle_service.dart`
+///    possède une file durable COMPLÈTE (`kArriveePendingKey`, 11 sites :
+///    écriture, relecture au démarrage, rejeu idempotent, ordre d'écriture
+///    imposé, purge). C'est exactement ce qui manque ici.
+///
+///    POURQUOI CE N'EST PAS AJOUTÉ MAINTENANT : les résultats officiels
+///    relèvent d'une conservation déjà arbitrée (§14), et ajouter un chemin
+///    d'écriture durable neuf n'est pas une correction de défaut démontré —
+///    c'est une évolution. Elle est consignée, chiffrée, au chantier §8.
 const String kResultatOfficielPendingKey = 'resultat_officiel_pending_v1';
 
 /// Version du format sérialisé.
@@ -749,7 +776,24 @@ class ResultatOfficielRepository {
     return ResultatEcritureResultat(
       ok ? statut : StatutEcritureResultat.echecEcriture,
       courseKey: cle,
-      motif: ok ? null : 'échec de persistance : entrée mise en file',
+      // ★ R21 §8 — LE MOTIF DISAIT UNE CHOSE FAUSSE.
+      //
+      //   Il annonçait « entrée mise en file ». Mesuré : la file
+      //   `_enAttente` n'a AUCUN écrivain, dans aucune version de l'historique
+      //   (`git log -S "_enAttente["` ne remonte que des déclarations), et
+      //   aucune écriture de `kResultatOfficielPendingKey` n'a jamais existé
+      //   (`git log -S "setString(kResultatOfficielPendingKey"` : vide).
+      //   Un échec de persistance ne mettait donc RIEN en file : l'entrée
+      //   était perdue, et le motif affirmait le contraire.
+      //
+      //   Le motif est corrigé pour décrire l'état réel. La FILE DURABLE
+      //   elle-même n'est PAS ajoutée ici : ce serait du code neuf, non
+      //   demandé, et la conservation des résultats officiels relève d'une
+      //   décision déjà validée. L'anomalie est consignée au chantier §8.
+      motif: ok
+          ? null
+          : 'échec de persistance : entrée NON conservée '
+              '(aucune file durable — anomalie §8 documentée)',
     );
   }
 
