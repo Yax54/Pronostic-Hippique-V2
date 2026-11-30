@@ -27,12 +27,14 @@ import java.util.concurrent.TimeUnit
  * Ce Worker Android tourne en arrière-plan toutes les heures SANS
  * que l'utilisateur n'ouvre l'app. Il fait deux choses :
  *
- * 1. COTES DISPONIBLES :
- *    Pour chaque course suivie (TrackedCourse sauvegardée par Flutter),
- *    il vérifie si les cotes PMU viennent d'apparaître (publiées ~1h avant).
- *    Si oui → notification "Les cotes sont disponibles pour X !"
+ * ★ R21 §3 — les trois familles de notifications de cote ont été SUPPRIMÉES :
+ *      • variation / chute de cote,
+ *      • convergence IA + cote,
+ *      • disponibilité des cotes.
+ *    Toutes les DONNÉES de cote restent acquises, stockées et exploitées par
+ *    l'application et par l'IA (CoteTrackerService, historique, mouvements).
  *
- * 2. ALERTES FAVORIS :
+ * 1. ALERTES FAVORIS :
  *    Pour chaque course marquée "favorite" (sans pari placé),
  *    il vérifie si les cotes ont changé significativement ou si le
  *    favori IA est disponible. Si oui → notification "Votre favori X
@@ -51,12 +53,14 @@ class HippiqueWorker(
         private const val TAG = "HippiqueWorker"
         private const val WORK_NAME = "hippique_background_check"
         private const val CHANNEL_ID = "race_predictor_alerts"
-        private const val CHANNEL_COTES  = "hippique_cotes"
         private const val CHANNEL_FAVORI = "hippique_favori"
         private const val CHANNEL_DEPART  = "hippique_depart"  // ★ v9.5 : alerte 10 min avant
         private const val CHANNEL_RAPPEL  = "hippique_rappel"  // ★ v9.6 : rappel analyse journée
         private const val CHANNEL_HEBDO   = "hippique_hebdo"   // ★ v9.86 : rapport hebdomadaire
         private const val CHANNEL_ELO     = "hippique_elo"     // ★ v9.86 : alerte ELO cheval
+        // ★ R21 §15 — clé du Mode Sommeil (même clé logique que Flutter,
+        //   donc préfixe `flutter.` en physique).
+        private const val KEY_SOMMEIL = "flutter.alerte_sommeil_v1"
 
         // Clé pour la date de la dernière analyse journée
         private const val KEY_DERNIERE_ANALYSE  = "flutter.ia_derniere_analyse_v1"
@@ -116,10 +120,7 @@ class HippiqueWorker(
             createNotificationChannels()
             val today = todayStr()
 
-            // 1. Vérifier les cotes pour les courses suivies
-            verifierCotesCoursesSuivies(today)
-
-            // 2. Alerter sur les favoris non pariés
+            // 1. Alerter sur les favoris non pariés
             alerterFavorisNonParIes(today)
             // 3. ★ v9.5 : Alerter 10 min avant le départ des favoris
             alerterDepartProchain(today)
@@ -129,8 +130,6 @@ class HippiqueWorker(
             rappelerAnalyseJournee()
             // 6. ★ v9.85 : Résumé du soir enrichi (21h)
             envoyerResumeSoir()
-            // 7. ★ v9.85 : Alerte si cote d'un favori IA chute brutalement
-            alerterChuteCote(today)
             // 8. ★ v9.6 Fix arrière-plan : envoyer les notifications Flutter en attente
             envoyerNotificationsPendingFlutter()
             // 9. ★ v9.86 : Rapport hebdomadaire (lundi matin 8h-10h)
@@ -145,83 +144,6 @@ class HippiqueWorker(
             return Result.retry()
         }
         return Result.success()
-    }
-
-    // ─── 1. COTES DISPONIBLES ─────────────────────────────────────────────────
-
-    private fun verifierCotesCoursesSuivies(today: String) {
-        val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
-        val trackedJson = prefs.getString(KEY_TRACKED, null) ?: return
-        val notifSentPrefs = context.getSharedPreferences(KEY_NOTIF_SENT, Context.MODE_PRIVATE)
-
-        try {
-            val courses = JSONArray(trackedJson)
-            for (i in 0 until courses.length()) {
-                val course = courses.getJSONObject(i)
-                val isGagne = if (course.has("isGagne")) course.get("isGagne") else null
-                // Ne traiter que les courses sans résultat (pas encore terminées)
-                if (isGagne != null) continue
-
-                val heureDepart = course.optString("heureDepart", "") ?: continue
-                if (!heureDepart.startsWith(today.substring(0, 4))) continue
-
-                val numR = course.optInt("numReunion", 0)
-                val numC = course.optInt("numCourse", 0)
-                val nomCourse = course.optString("nomCourse", "Course")
-                val hippodrome = course.optString("hippodrome", "")
-
-                val notifKey = "cotes_${today}_R${numR}C${numC}"
-                if (notifSentPrefs.getBoolean(notifKey, false)) continue
-
-                // Vérifier si les cotes sont disponibles via API PMU
-                val cotesDisponibles = verifierCotesPmu(today, numR, numC)
-                if (cotesDisponibles) {
-                    envoyerNotification(
-                        id = notifKey.hashCode(),
-                        title = "🏇 Cotes disponibles !",
-                        body = "$nomCourse ($hippodrome) — Les cotes PMU viennent d'être publiées. Consultez l'app pour analyser la course.",
-                        channel = CHANNEL_COTES
-                    )
-                    notifSentPrefs.edit().putBoolean(notifKey, true).apply()
-                    Log.d(TAG, "✅ Notification cotes envoyée : R${numR}C${numC}")
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Erreur verifierCotesCoursesSuivies: ${e.message}")
-        }
-    }
-
-    private fun verifierCotesPmu(dateStr: String, numR: Int, numC: Int): Boolean {
-        // Format date PMU : ddMMyyyy
-        return try {
-            val url = URL("$PMU_BASE/programme/$dateStr/R$numR/C$numC/participants?specialisation=INTERNET")
-            val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            conn.setRequestProperty("Accept", "application/json")
-            conn.setRequestProperty("User-Agent", "PronosticHippique/1.0")
-
-            val code = conn.responseCode
-            if (code != 200) return false
-
-            val body = conn.inputStream.bufferedReader().readText()
-            conn.disconnect()
-
-            val json = JSONObject(body)
-            val participants = json.optJSONArray("participants") ?: return false
-
-            // Les cotes sont disponibles si au moins 1 participant a une cote > 1
-            for (i in 0 until participants.length()) {
-                val p = participants.getJSONObject(i)
-                val rapport = p.optJSONObject("rapportDirect")
-                val cote = rapport?.optDouble("rapport", 0.0) ?: 0.0
-                if (cote > 1.0) return true
-            }
-            false
-        } catch (e: Exception) {
-            Log.d(TAG, "Cotes non disponibles R${numR}C${numC}: ${e.message}")
-            false
-        }
     }
 
     // ─── 2. ALERTES FAVORIS NON PARIÉS ───────────────────────────────────────
@@ -374,6 +296,23 @@ class HippiqueWorker(
 
     // ─── ★ v9.6 Fix arrière-plan : NOTIFICATIONS FLUTTER EN ATTENTE ──────────────
 
+    /** Canal Android cible pour une catégorie. Jamais le canal supprimé. */
+    private fun canalPour(cat: String): String = when (cat) {
+        "depart10"        -> CHANNEL_DEPART
+        "depart30"        -> CHANNEL_RAPPEL
+        "favori"          -> CHANNEL_FAVORI
+        "hebdo"           -> CHANNEL_HEBDO
+        "elo"             -> CHANNEL_ELO
+        "resultats"       -> CHANNEL_RAPPEL
+        "gainTardif"      -> CHANNEL_RAPPEL
+        "rappelAnalyse"   -> CHANNEL_RAPPEL
+        "nonPartant"      -> CHANNEL_RAPPEL
+        "conseilIA"       -> CHANNEL_RAPPEL
+        "rappelMise"      -> CHANNEL_RAPPEL
+        "courseImminente" -> CHANNEL_DEPART
+        else              -> CHANNEL_ID   // filet de sécurité, canal toujours créé
+    }
+
     private fun envoyerNotificationsPendingFlutter() {
         try {
             val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
@@ -385,47 +324,67 @@ class HippiqueWorker(
             if (jsonArray.length() == 0) return
 
             val now = System.currentTimeMillis()
+            val maintenant = Calendar.getInstance()
+            val plage = lirePlageSommeil()
             val processed = mutableListOf<String>()
-            val pending = (0 until jsonArray.length()).map { jsonArray.getString(it) }
+            val conservees = mutableListOf<String>()
+            val illisibles = mutableListOf<String>()
 
-            for (entry in pending) {
+            val brut = (0 until jsonArray.length()).map { jsonArray.getString(it) }
+
+            for (entry in brut) {
+                val n = NotifCodec.decoder(entry)
+                if (n == null) {
+                    // Entrée illisible : CONSERVÉE + TRACÉE. Ne bloque pas les
+                    // autres et n'est jamais détruite silencieusement.
+                    illisibles.add(entry)
+                    Log.w(TAG, "Entrée de notification illisible, conservée : ${entry.take(60)}")
+                    continue
+                }
+
+                // ★ §15 — Mode Sommeil : décide émettre / conserver.
+                if (!doitEmettre(n, maintenant, plage)) {
+                    conservees.add(entry)
+                    Log.d(TAG, "⏸ Notif différée (mode Sommeil) : ${n.titre}")
+                    continue
+                }
+
+                // Péremption : au-delà de 2 h, une notification datée n'a plus
+                // d'intérêt — MAIS on ne l'applique qu'aux catégories périssables.
+                // Les résultats/gains/décisions utilisateur sont conservés.
+                val perissable = NotifCodec.estPerissable(n.cat)
+                if (perissable && now - n.timestampMs > 2 * 60 * 60 * 1000L) {
+                    Log.d(TAG, "⌛ Notif périmée (>2h) écartée : ${n.titre}")
+                    continue // volontairement non conservée : elle serait inutile
+                }
+
                 try {
-                    val parts = entry.split("|")
-                    if (parts.size < 4) continue
-                    val notifId   = parts[0].toIntOrNull() ?: continue
-                    val title     = parts[1]
-                    val body      = parts[2]
-                    val timestamp = parts[3].toLongOrNull() ?: 0L
-
-                    // Ignorer les notifications de plus de 2 heures
-                    if (now - timestamp > 2 * 60 * 60 * 1000L) continue
-
-                    // Choisir le bon canal selon le contenu du titre
-                    val channel = when {
-                        title.contains("départ", ignoreCase = true) ||
-                        title.contains("Départ", ignoreCase = true) -> CHANNEL_DEPART
-                        title.contains("favori", ignoreCase = true) -> CHANNEL_FAVORI
-                        title.contains("analyse", ignoreCase = true) -> CHANNEL_RAPPEL
-                        else -> CHANNEL_COTES
-                    }
-
-                    envoyerNotification(notifId, title, body, channel)
+                    envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat))
                     processed.add(entry)
-                    Log.d(TAG, "✅ Notif Flutter envoyée: $title")
+                    Log.d(TAG, "✅ Notif Flutter envoyée: ${n.titre}")
                 } catch (e: Exception) {
-                    Log.e(TAG, "Erreur traitement notif: \${e.message}")
+                    // Échec d'émission : on CONSERVE l'entrée pour réessayer.
+                    conservees.add(entry)
+                    Log.e(TAG, "Erreur émission notif (conservée): ${e.message}")
                 }
             }
 
-            // Vider les notifications traitées
+            // Réécriture : on ne supprime QUE ce qui a été effectivement émis.
             if (processed.isNotEmpty()) {
+                val restantes = conservees + illisibles
                 val editor = prefs.edit()
-                editor.remove(KEY_PENDING_NOTIFS.removePrefix("flutter."))
+                if (restantes.isEmpty()) {
+                    editor.remove(KEY_PENDING_NOTIFS.removePrefix("flutter."))
+                } else {
+                    val arr = JSONArray()
+                    restantes.forEach { arr.put(it) }
+                    editor.putString(KEY_PENDING_NOTIFS.removePrefix("flutter."), arr.toString())
+                }
                 editor.apply()
-                Log.d(TAG, "✅ \${processed.size} notif(s) Flutter envoyée(s) depuis arrière-plan")
+                Log.d(TAG, "✅ ${processed.size} notif(s) envoyée(s), ${restantes.size} conservée(s)")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Erreur envoyerNotificationsPendingFlutter: \${e.message}")
+            Log.e(TAG, "Erreur envoyerNotificationsPendingFlutter: ${e.message}")
         }
     }
 
@@ -512,96 +471,6 @@ class HippiqueWorker(
         notifSentPrefs.edit().putBoolean(notifKey, true).apply()
     }
 
-    // ─── ★ v9.85 : ALERTE CHUTE DE COTE (favori IA dont la cote baisse) ──────
-    private fun alerterChuteCote(today: String) {
-        val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
-        val notifSentPrefs = context.getSharedPreferences(KEY_NOTIF_SENT, Context.MODE_PRIVATE)
-
-        // ★ v9.93 : Lire d'abord les mouvements calculés par CoteTrackerService Flutter
-        // (plus précis : fenêtre 15 min, seuil -40%, scoreIA intégré)
-        val mouvRaw = prefs.getString("flutter.cote_mouvements_live_v1", null)
-        if (mouvRaw != null && mouvRaw.length > 2) {
-            try {
-                val arr = org.json.JSONArray(mouvRaw)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val nomCheval    = obj.optString("nomCheval", "")
-                    val courseKey    = obj.optString("courseKey", "")
-                    val variationPct = obj.optDouble("variationPct", 0.0)
-                    val coteDebut    = obj.optDouble("coteDebut", 0.0)
-                    val coteCourante = obj.optDouble("coteCourante", 0.0)
-                    val categorie    = obj.optString("categorie", "stable")
-
-                    // Seuil : effondrement (-40%+) ou forte baisse (-20%+) seulement
-                    if (variationPct > -20) continue
-                    if (nomCheval.isEmpty() || courseKey.isEmpty()) continue
-
-                    val notifKey = "chute_cote_flutter_${today}_${courseKey.take(12)}_${obj.optString("numero","")}"
-                    if (notifSentPrefs.getBoolean(notifKey, false)) continue
-
-                    val reduction = (-variationPct).toInt()
-                    val titre = if (variationPct <= -40)
-                        "🔥 Signal fort — $nomCheval"
-                    else
-                        "📉 Cote en baisse — $nomCheval"
-                    val body = "Cote : ${String.format("%.1f", coteDebut)} → ${String.format("%.1f", coteCourante)} (−$reduction% en < 15 min)\nLe marché confirme l'analyse IA !"
-
-                    envoyerNotification(
-                        id = notifKey.hashCode(),
-                        title = titre,
-                        body = body,
-                        channel = CHANNEL_COTES
-                    )
-                    notifSentPrefs.edit().putBoolean(notifKey, true).apply()
-                }
-                return // CoteTrackerService a pris en charge → pas besoin de la logique legacy
-            } catch (e: Exception) {
-                Log.e(TAG, "Erreur lecture mouvements Flutter: ${e.message}")
-                // Fallback vers la logique legacy ci-dessous
-            }
-        }
-
-        // ★ Logique legacy (fallback si CoteTrackerService n'a pas encore de données)
-        val raw = prefs.getString(KEY_FAVORITES, "[]") ?: "[]"
-        try {
-            val arr = org.json.JSONArray(raw)
-            val coteSaved = context.getSharedPreferences("hippique_cotes_saved", Context.MODE_PRIVATE)
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val nomCourse = obj.optString("nomCourse", "")
-                val scoreIA = obj.optDouble("scoreIA", 0.0)
-                if (nomCourse.isEmpty() || scoreIA < 70) continue
-                // ★ v9.93 : respecter le scope
-                val ckR = obj.optInt("numR", 0)
-                val ckC = obj.optInt("numC", 0)
-                if (ckR > 0 && ckC > 0 && !coursePasseFiltre(ckR, ckC, today)) continue
-
-                val coteActuelle = obj.optDouble("cote", 0.0)
-                if (coteActuelle <= 0) continue
-
-                val coteKey = "cote_${today}_${nomCourse.take(10)}"
-                val coteAncienne = coteSaved.getFloat(coteKey, 0f).toDouble()
-
-                if (coteAncienne > 0 && coteActuelle < coteAncienne * 0.75) {
-                    val notifKey = "chute_cote_${today}_${nomCourse.take(10)}"
-                    if (!notifSentPrefs.getBoolean(notifKey, false)) {
-                        val reduction = ((1 - coteActuelle / coteAncienne) * 100).toInt()
-                        envoyerNotification(
-                            id = notifKey.hashCode(),
-                            title = "📉 Signal fort — $nomCourse",
-                            body = "La cote de votre favori IA a chuté de $reduction% (${String.format("%.1f", coteAncienne)} → ${String.format("%.1f", coteActuelle)}). Le marché confirme l'analyse IA !",
-                            channel = CHANNEL_FAVORI
-                        )
-                        notifSentPrefs.edit().putBoolean(notifKey, true).apply()
-                    }
-                }
-                coteSaved.edit().putFloat(coteKey, coteActuelle.toFloat()).apply()
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Erreur alerterChuteCote: ${e.message}")
-        }
-    }
-
     // ─── 9. ★ v9.86 : RAPPORT HEBDOMADAIRE (lundi 8h-10h) ───────────────────
 
     private fun envoyerRapportHebdomadaire() {
@@ -667,10 +536,31 @@ class HippiqueWorker(
         val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
         val notifSentPrefs = context.getSharedPreferences(KEY_NOTIF_SENT, Context.MODE_PRIVATE)
 
-        // Lire les ELO stockés par Flutter (elo_ratings_v1)
-        val eloRaw = prefs.getString("elo_ratings_v1", null) ?: return
+        // ★ R21 §4 — CORRECTION TECHNIQUE (autorisation explicite §4 du recadrage).
+        //
+        //   DÉFAUT MESURÉ — la version précédente lisait « elo_ratings_v1 ».
+        //   Or `EloService` ÉCRIT `elo_ratings_v2` (elo_service.dart:863) et
+        //   SUPPRIME `elo_ratings_v1` après migration v1→v2
+        //   (elo_service.dart:2533 : `await prefs.remove(_prefsKeyOld)`).
+        //   Sur une installation migrée, cette clé est ABSENTE : la fonction
+        //   retournait immédiatement et la notification « Cheval en forme »
+        //   n'était JAMAIS émise.
+        //
+        //   Le préfixe est celui que le paquet applique : la clé LOGIQUE
+        //   'elo_ratings_v2' est physiquement 'flutter.elo_ratings_v2' dans
+        //   FlutterSharedPreferences. On lit donc la clé physique EXACTE.
+        val eloRaw = prefs.getString("flutter.elo_ratings_v2", null) ?: return
 
         try {
+            // Format réel écrit par `EloService._save()` :
+            //   { "<clé cheval|discipline>": { "nom":…, "rating":…, "nb":…, "var":… } }
+            // Les champs `nb` et `var` sont ceux produits par
+            // `EloScore.toJson()` (zt_models.dart). Leur SIGNIFICATION est
+            // identique à ce qu'attend cette fonction :
+            //   • `var` = variationMois (variation sur 30 jours, EloScore.variationMois)
+            //   • `nb`  = nbCourses   (nombre de courses analysées, EloScore.nbCourses)
+            // Ce n'est pas une approximation par ressemblance de nom : les deux
+            // sont les accesseurs directs du même objet `EloScore`.
             val eloObj = org.json.JSONObject(eloRaw)
             val keys   = eloObj.keys()
 
@@ -679,10 +569,11 @@ class HippiqueWorker(
             while (keys.hasNext()) {
                 val nomCle = keys.next()
                 val entry  = eloObj.optJSONObject(nomCle) ?: continue
-                val variation = entry.optDouble("variationMois", 0.0)
-                val nbCourses = entry.optInt("nbCourses", 0)
+                val variation = entry.optDouble("var", 0.0)
+                val nbCourses = entry.optInt("nb", 0)
                 val rating    = entry.optDouble("rating", 1500.0)
-                // Critère : progression significative (> 60 pts) + au moins 5 courses + rating élevé
+                // Critère INCHANGÉ : progression significative (> 60 pts)
+                // + au moins 5 courses + rating élevé.
                 if (variation > 60 && nbCourses >= 5 && rating > 1600) {
                     chevauxForts.add(Pair(nomCle, variation))
                 }
@@ -693,7 +584,13 @@ class HippiqueWorker(
             // Trier par progression décroissante
             chevauxForts.sortByDescending { it.second }
             val top = chevauxForts.first()
-            val nom = top.first.replace("_", " ")
+            // ★ R21 §4 — la clé v2 est « <nomCheval>|<discipline> »
+            //   (cf. elo_service.dart:2524 `_ratings['$key|']` et les clés
+            //   enrichies par discipline). Sans ce retrait, le nom affiché
+            //   contiendrait « |Trot Attelé » et la comparaison avec les
+            //   favoris ci-dessous échouerait systématiquement.
+            val nomBrut = top.first.substringBefore('|')
+            val nom = nomBrut.replace("_", " ")
 
             val notifKey = "elo_progression_${today}_${nom.take(10)}"
             if (notifSentPrefs.getBoolean(notifKey, false)) return
@@ -919,17 +816,6 @@ class HippiqueWorker(
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        // Canal : Cotes disponibles
-        if (mgr.getNotificationChannel(CHANNEL_COTES) == null) {
-            mgr.createNotificationChannel(NotificationChannel(
-                CHANNEL_COTES,
-                "Cotes disponibles",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notification quand les cotes PMU sont publiées pour vos courses"
-                enableVibration(true)
-            })
-        }
         // Canal : Départ imminent
         if (mgr.getNotificationChannel(CHANNEL_DEPART) == null) {
             mgr.createNotificationChannel(NotificationChannel(
@@ -988,6 +874,102 @@ class HippiqueWorker(
     }
 
     // ─── UTILITAIRES ─────────────────────────────────────────────────────────
+
+    // ══════════════════════════════════════════════════════════════════════
+    // ★ R21 §15 — MODE SOMMEIL (côté natif)
+    //
+    // Sémantique IDENTIQUE au module Dart `mode_sommeil.dart` :
+    //   début INCLUSIF, fin EXCLUSIVE, plage traversant minuit gérée.
+    // Aucune règle nouvelle : on ne fait que LIRE la configuration déjà
+    // enregistrée par l'écran de réglages Flutter.
+    //
+    // ⚠️ Le mode Sommeil ne coupe QUE l'émission de notifications.
+    //    Il ne touche ni aux acquisitions réseau, ni aux calculs, ni aux
+    //    écritures : ces opérations restent inchangées.
+    // ══════════════════════════════════════════════════════════════════════
+
+    /** Plage de sommeil décodée. */
+    private data class PlageSommeil(
+        val actif: Boolean,
+        val debutMin: Int,
+        val finMin: Int
+    ) {
+        fun contient(instant: Calendar): Boolean {
+            if (!actif) return false
+            val nowMin = instant.get(Calendar.HOUR_OF_DAY) * 60 +
+                         instant.get(Calendar.MINUTE)
+            return if (debutMin > finMin) {
+                nowMin >= debutMin || nowMin < finMin
+            } else {
+                nowMin >= debutMin && nowMin < finMin
+            }
+        }
+
+        /** Prochain instant de sortie de plage, ou null si inactif. */
+        fun prochaineSortie(instant: Calendar): Calendar? {
+            if (!actif) return null
+            if (!contient(instant)) return instant
+            val nowMin = instant.get(Calendar.HOUR_OF_DAY) * 60 +
+                         instant.get(Calendar.MINUTE)
+            val sortie = instant.clone() as Calendar
+            // Annule l'heure, puis ajoute la minute de fin.
+            sortie.set(Calendar.HOUR_OF_DAY, 0)
+            sortie.set(Calendar.MINUTE, 0)
+            sortie.set(Calendar.SECOND, 0)
+            sortie.set(Calendar.MILLISECOND, 0)
+            sortie.add(Calendar.MINUTE, finMin)
+            // Si l'on était dans la partie « soir » d'une plage traversant
+            // minuit, la sortie est le lendemain.
+            if (debutMin > finMin && nowMin >= debutMin) {
+                sortie.add(Calendar.DAY_OF_MONTH, 1)
+            }
+            return sortie
+        }
+    }
+
+    /** Lit la plage de sommeil enregistrée par Flutter. Tolérant aux pannes. */
+    private fun lirePlageSommeil(): PlageSommeil {
+        val inactif = PlageSommeil(false, 22 * 60, 7 * 60)
+        return try {
+            val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
+            val raw = prefs.getString(KEY_SOMMEIL, null) ?: return inactif
+            val o = JSONObject(raw)
+            PlageSommeil(
+                actif = o.optBoolean("actif", false),
+                debutMin = o.optInt("heureDebut", 22) * 60 + o.optInt("minuteDebut", 0),
+                finMin = o.optInt("heureFin", 7) * 60 + o.optInt("minuteFin", 0)
+            )
+        } catch (e: Exception) {
+            // Une configuration illisible ne doit JAMAIS bloquer les
+            // notifications : on se comporte comme si le mode était inactif.
+            Log.w(TAG, "Mode Sommeil illisible, ignoré : ${e.message}")
+            inactif
+        }
+    }
+
+    /**
+     * Une entrée doit-elle être émise maintenant, conservée, ou abandonnée ?
+     * Rend `true` si elle doit être ÉMISE.
+     * Le maintien dans la file est décidé par l'appelant.
+     */
+    private fun doitEmettre(
+        entree: NotifCodec.Entree,
+        maintenant: Calendar,
+        plage: PlageSommeil
+    ): Boolean {
+        if (!plage.contient(maintenant)) return true
+
+        val lieAuDepart = NotifCodec.TYPES_LIES_AU_DEPART.contains(entree.cat)
+        if (!lieAuDepart) return false // conservée pour la sortie
+
+        val sortie = plage.prochaineSortie(maintenant) ?: return true
+        val depart = entree.heureDepartMs
+        // Heure de départ inconnue → on conserve plutôt que détruire.
+        if (depart == null) return false
+        // Le départ doit encore être à venir à la sortie de la plage.
+        return depart > sortie.timeInMillis
+    }
+
 
     private fun todayStr(): String {
         // Format API PMU : ddMMyyyy

@@ -14,7 +14,9 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+// ★ R21 §5 — import 'shared_preferences' retiré : le service ne lit plus ce
+//   fichier (il lisait le mauvais). La source de vérité du widget est
+//   `RacePredictorWidgetData`, accessible uniquement via le MethodChannel.
 import '../models/zt_models.dart';
 import 'ia_memory_service.dart';
 import 'ia_personality_service.dart'; // ★ v9.86
@@ -312,54 +314,98 @@ class WidgetService {
   }
 
   // ── Lire les données actuelles du widget ──────────────────────────
-  /// Retourne les données stockées dans SharedPreferences pour affichage
-  /// dans l'écran WidgetSetupScreen.
+  /// ★ R21 §5 — CORRECTION TECHNIQUE (autorisation explicite §5).
+  ///
+  /// DÉFAUT MESURÉ : cette méthode (et [derniereMiseAJour]) lisait les clés
+  /// via `SharedPreferences.getInstance()`, donc dans le fichier
+  /// **FlutterSharedPreferences** sous la forme `flutter.widget_*`.
+  /// Or l'écriture réelle passe par `_notifyNativeWidget` → MethodChannel
+  /// `updateWidget` → `MainActivity` écrit dans le fichier
+  /// **RacePredictorWidgetData** (MainActivity.kt:29) sous les clés SANS
+  /// préfixe. Les deux emplacements sont DISTINCTS : ces méthodes ne
+  /// relisaient donc jamais ce que l'application venait d'écrire, et
+  /// renvoyaient toujours les valeurs de repli ('—', '--', …).
+  ///
+  /// Ce n'est ni une nouvelle architecture ni un troisième espace de
+  /// stockage : la source de vérité reste **RacePredictorWidgetData**, écrite
+  /// par le canal et lue par `RacePredictorWidget.kt`. On lit désormais le
+  /// MÊME emplacement avec les MÊMES noms de clés que le natif.
+  ///
+  /// Aucun contenu fonctionnel du widget n'est modifié.
   Future<Map<String, String>> lireDonneesActuelles() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final data = await _lireWidgetDataNatif();
+      // Si le canal n'est pas disponible (mode test, plateforme non Android),
+      // on retombe sur un dictionnaire VIDE plutôt que sur des valeurs
+      // fabriquées : l'appelant distingue « pas de données » de « données
+      // valant — ».
+      if (data == null) return <String, String>{};
       return {
-        'course':    prefs.getString(_kCourse)    ?? '—',
-        'cheval':    prefs.getString(_kHorse)     ?? '—',
-        'numero':    prefs.getString(_kHorseNum)  ?? '?',
-        'confiance': prefs.getString(_kConfiance) ?? '--',
-        'gain':      prefs.getString(_kGain)      ?? '--',
-        'hippodrome':prefs.getString(_kHippodrome)?? '—',
-        'heure':     prefs.getString(_kHeure)     ?? '--:--',
-        'nbCourses': prefs.getString(_kNbCourses) ?? '0',
-        'scoreIA':   prefs.getString(_kScoreIA)   ?? '--',
-        'typePari':  prefs.getString(_kTypePari)  ?? '—',
-        'tendance':  prefs.getString(_kTendance)  ?? '—',
-        'elo':       prefs.getString(_kEloRating) ?? '--',
-        'updatedAt': prefs.getString(_kUpdatedAt) ?? '',
+        'course':     data[_kCourse]     ?? '—',
+        'cheval':     data[_kHorse]      ?? '—',
+        'numero':     data[_kHorseNum]   ?? '?',
+        'confiance':  data[_kConfiance]  ?? '--',
+        'gain':       data[_kGain]       ?? '--',
+        'hippodrome': data[_kHippodrome] ?? '—',
+        'heure':      data[_kHeure]      ?? '--:--',
+        'nbCourses':  data[_kNbCourses]  ?? '0',
+        'scoreIA':    data[_kScoreIA]    ?? '--',
+        'typePari':   data[_kTypePari]   ?? '—',
+        'tendance':   data[_kTendance]   ?? '—',
+        'elo':        data[_kEloRating]  ?? '--',
+        'updatedAt':  data[_kUpdatedAt]  ?? '',
         // Top 2
-        'course2':    prefs.getString(_kCourse2)    ?? '',
-        'cheval2':    prefs.getString(_kHorse2)     ?? '',
-        'heure2':     prefs.getString(_kHeure2)     ?? '',
-        'confiance2': prefs.getString(_kConfiance2) ?? '',
+        'course2':    data[_kCourse2]    ?? '',
+        'cheval2':    data[_kHorse2]     ?? '',
+        'heure2':     data[_kHeure2]     ?? '',
+        'confiance2': data[_kConfiance2] ?? '',
         // Top 3
-        'course3':    prefs.getString(_kCourse3)    ?? '',
-        'cheval3':    prefs.getString(_kHorse3)     ?? '',
-        'heure3':     prefs.getString(_kHeure3)     ?? '',
-        'confiance3': prefs.getString(_kConfiance3) ?? '',
+        'course3':    data[_kCourse3]    ?? '',
+        'cheval3':    data[_kHorse3]     ?? '',
+        'heure3':     data[_kHeure3]     ?? '',
+        'confiance3': data[_kConfiance3] ?? '',
         // ★ v10.24 : Conseil IA
-        'nbCriteres': prefs.getString(_kNbCriteres) ?? '0',
-        'forme':      prefs.getString(_kForme)      ?? '',
+        'nbCriteres': data[_kNbCriteres] ?? '0',
+        'forme':      data[_kForme]      ?? '',
       };
     } catch (e) {
       return {};
     }
   }
 
+  /// Lit le contenu de `RacePredictorWidgetData` via le canal natif.
+  ///
+  /// Rend `null` si le canal n'est pas disponible (plateforme non Android,
+  /// test unitaire) ou si le natif ne sait pas répondre. Ne fabrique aucune
+  /// donnée.
+  Future<Map<String, String>?> _lireWidgetDataNatif() async {
+    try {
+      final brut = await _channel.invokeMapMethod<String, String>(
+          'lireWidgetData');
+      return brut;
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Timestamp de la dernière mise à jour (null si jamais mis à jour)
+  ///
+  /// ★ R21 §5 — même correction d'emplacement que [lireDonneesActuelles] :
+  /// la valeur est écrite par le natif dans `RacePredictorWidgetData`.
   Future<DateTime?> derniereMiseAJour() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final ts = prefs.getString(_kUpdatedAt);
+      final data = await _lireWidgetDataNatif();
+      if (data == null) return null;
+      final ts = data[_kUpdatedAt];
       if (ts == null || ts.isEmpty) return null;
       final ms = int.tryParse(ts);
       if (ms == null) return null;
       return DateTime.fromMillisecondsSinceEpoch(ms);
-    } catch (_) { return null; }
+    } catch (_) {
+      return null;
+    }
   }
 }
 

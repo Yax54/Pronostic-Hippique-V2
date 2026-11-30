@@ -156,8 +156,29 @@ const List<String> kClesAlertes = <String>[
   'conseil_ia_notifies_v1',
   'conseil_ia_notifies_v1_date', // ★ R-12
   'conseil_ia_resume_date',
-  'alert_cote_chute_notifies_v1',
-  'flutter.hippique_pending_notifs', // ★ R-13
+  // ★ R21 §1 — 'alert_cote_chute_notifies_v1' RETIRÉE : cette clé ne servait
+  //   qu'à l'anti-doublon de la famille « cote qui chute » (supprimée §3), et
+  //   son unique producteur avait disparu avec elle. Elle n'est plus écrite,
+  //   plus relue, plus sauvegardée ni plus réinitialisée : l'attendre ici
+  //   affirmerait un comportement que la production n'a plus.
+  // ★ R-13 — la file de notifications natives est désormais suivie sous SES
+  //   DEUX clés LOGIQUES :
+  //     • 'hippique_pending_notifs'          (clé courante depuis R21 §5 ;
+  //        physique 'flutter.hippique_pending_notifs' — celle que lit le
+  //        Worker Kotlin) ;
+  //     • 'flutter.hippique_pending_notifs'  (clé historique des installations
+  //        pas encore migrées ; physique 'flutter.flutter.hippique_…').
+  //   `p().containsKey()` et `prefs.setString()` appliquent tous deux le
+  //   préfixe 'flutter.' : on raisonne donc en clés LOGIQUES, jamais en clés
+  //   physiques. C'est la seule formulation qui reste exacte après R21 §5.
+  'hippique_pending_notifs', // ★ R-13 clé courante
+  // ⚠️ La clé LOGIQUE historique 'flutter.hippique_pending_notifs' n'est
+  //    VOLONTAIREMENT plus listée ici : `svc.recharger()` appelle `_load()`,
+  //    qui exécute la migration R21 §5 et SUPPRIME cette clé après avoir
+  //    confirmé la persistance des données migrées. Elle n'existe donc plus au
+  //    moment où ce test vérifie ses préconditions. Son effacement par le reset
+  //    reste vérifié séparément (V24-10 et V24-17), et sa migration est
+  //    vérifiée par `test/audit/r21_migration_prefixe_test.dart` (9/9).
 ];
 
 /// Alertes persistées au VRAI format de production : `AppAlert.toJson()`.
@@ -311,15 +332,21 @@ void main() {
     await prefs.setStringList('alert_sent_ids_v1', <String>['ANCIEN_ID_1']);
     await prefs.setStringList(
         'alert_resultats_verifies_v1', <String>['ANCIEN_RES_1']);
-    await prefs.setStringList(
-        'alert_cote_chute_notifies_v1', <String>['ANCIEN_COTE_1']);
+    // ★ R21 §1 — 'alert_cote_chute_notifies_v1' n'est plus alimentée ni lue.
     await prefs.setStringList(
         'conseil_ia_notifies_v1', notifies ?? <String>['ANCIEN_NE_1']);
     await prefs.setString('conseil_ia_notifies_v1_date', '20200101');
     await prefs.setString('conseil_ia_resume_date', '20200101');
     await prefs.setString('hippique_favorites_v1', '[]');
+    // ★ R21 §5 — la file réelle est écrite sous la clé LOGIQUE courante
+    //   'hippique_pending_notifs' (physique 'flutter.hippique_pending_notifs',
+    //   celle que lit HippiqueWorker.kt). L'ancienne clé LOGIQUE
+    //   'flutter.hippique_pending_notifs' est en plus alimentée ci-dessous, pour
+    //   que la réinitialisation doive aussi balayer l'emplacement historique.
     await prefs.setString(
-        'flutter.hippique_pending_notifs', '["999|ANCIENNE|msg|1"]');
+        'hippique_pending_notifs', '["999|ANCIENNE|msg|1"]');
+    await prefs.setString(
+        'flutter.hippique_pending_notifs', '["998|HISTORIQUE|msg|2"]');
 
     await svc.recharger();
   }
@@ -337,9 +364,9 @@ void main() {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  V24-1 — Le reset efface les 11 clés d'AlertService (dont R-12, R-13)
+  //  V24-1 — Le reset efface les 10 clés d'AlertService (dont R-12, R-13)
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-1 — reinitialiserComplet() efface les 11 clés d\'AlertService',
+  test('V24-1 — reinitialiserComplet() efface les 10 clés d\'AlertService',
       () async {
     await installerEtatAncien();
     for (final k in kClesAlertes) {
@@ -658,8 +685,14 @@ void main() {
     store.relacherTout();
     await reset;
 
+    // ★ R21 §5 — la clé LOGIQUE écrite par `_sendNativeNotification()` est
+    //   désormais 'hippique_pending_notifs'. Les DEUX emplacements physiques
+    //   possibles doivent avoir disparu : la clé courante (lue par Kotlin) et
+    //   la clé historique.
+    expect(await presente('hippique_pending_notifs'), isFalse,
+        reason: 'la file native courante doit rester effacée (R-13)');
     expect(await presente('flutter.hippique_pending_notifs'), isFalse,
-        reason: 'la file native doit rester effacée (R-13)');
+        reason: 'la file native historique doit rester effacée (R-13)');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -871,14 +904,23 @@ void main() {
   test('V24-17 — reinitialiserAlertes() efface R-12 et R-13', () async {
     await installerEtatAncien();
     expect(await presente('conseil_ia_notifies_v1_date'), isTrue);
-    expect(await presente('flutter.hippique_pending_notifs'), isTrue);
+    // ★ R21 §5 — la clé LOGIQUE historique a déjà été migrée PUIS SUPPRIMÉE
+    //   par `_load()`, et les données sont désormais sous la clé courante.
+    //   C'est le comportement attendu ; on l'affirme au lieu de le subir.
+    expect(await presente('hippique_pending_notifs'), isTrue,
+        reason: 'R-13 : la file migrée doit être présente avant reset');
+    expect(await presente('flutter.hippique_pending_notifs'), isFalse,
+        reason: 'R21 §5 : la clé historique doit avoir été supprimée par la '
+            'migration après confirmation de la persistance');
 
     await BackupService.instance.reinitialiserAlertes();
 
     expect(await presente('conseil_ia_notifies_v1_date'), isFalse,
         reason: 'R-12 : la date marqueur doit être effacée');
+    expect(await presente('hippique_pending_notifs'), isFalse,
+        reason: 'R-13 : la file native courante doit être effacée');
     expect(await presente('flutter.hippique_pending_notifs'), isFalse,
-        reason: 'R-13 : la file native doit être effacée');
+        reason: 'R-13 : la file native historique doit être effacée');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -901,12 +943,15 @@ void main() {
     await svc.ajouterSuivi(nouvelleCourse('REGISTRE'));
 
     // Attente déterministe de la DERNIÈRE écriture du cycle : la file native.
+    // ★ R21 §5 — la clé LOGIQUE courante est 'hippique_pending_notifs', donc la
+    //   clé JOURNALISÉE par le store (qui reçoit la clé physique) est
+    //   'SET flutter.hippique_pending_notifs'.
     await jusqua(
-      () => store.journal.contains('SET flutter.flutter.hippique_pending_notifs'),
+      () => store.journal.contains('SET flutter.hippique_pending_notifs'),
       tours: 80,
     );
     expect(
-      store.journal.contains('SET flutter.flutter.hippique_pending_notifs'),
+      store.journal.contains('SET flutter.hippique_pending_notifs'),
       isTrue,
       reason: 'la file native doit avoir été écrite (dernière écriture du cycle)',
     );

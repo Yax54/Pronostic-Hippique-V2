@@ -1,0 +1,359 @@
+// ══════════════════════════════════════════════════════════════════════════
+// R21 §ELO — SURVEILLANCE DYNAMIQUE DES CHEVAUX EN PROGRESSION ELO.
+//
+// RÔLE UNIQUE
+//   Tenir une liste PERSISTANTE des chevaux qui satisfont les trois critères
+//   ELO existants, et la faire évoluer STRICTEMENT d'après les données ELO
+//   réelles. Ce service ne calcule aucun ELO : il lit ce que `EloService`
+//   porte déjà, et applique la règle de `surveillance_elo_criteres.dart`.
+//
+// SOURCE UNIQUE (§10 de la consigne)
+//   • Les critères : `CriteresProgressionElo` — un seul endroit.
+//   • Les valeurs : `EloService` — jamais recalculées, jamais recopiées.
+//   • La liste : `surveillance_elo_v1` — une seule clé persistée.
+//   La notification et l'indicateur visuel LISENT cette liste ; ils ne la
+//   recalculent pas. Il n'existe donc pas trois mécanismes concurrents.
+//
+// CE QUE CE SERVICE NE FAIT PAS
+//   • aucun calcul ELO, aucune formule, aucun K-factor (interdiction §13) ;
+//   • aucune acquisition réseau, aucun téléchargement de programme ;
+//   • aucun bonus de classement, aucune influence sur les pronostics ;
+//   • aucune durée de conservation, aucun plafond, aucune purge ;
+//   • le retrait de la liste ne supprime AUCUNE donnée ELO, AUCUN historique,
+//     AUCUN résultat, AUCUNE donnée d'apprentissage.
+//
+// IDENTIFICATION (§6)
+//   La clé ELO est `NOM_NORMALISÉ|DISCIPLINE` — c'est l'identité que le
+//   système utilise DÉJÀ pour séparer les ratings. On la réutilise telle
+//   quelle, sans inventer d'autre identité.
+//   `idFournisseur` est mémorisé quand il est connu : il permet un rapprochement
+//   FIABLE avec les partants, prioritaire sur le nom (§6 : « ne pas effectuer
+//   une association sur le seul nom lorsque l'identité est incertaine »).
+//   Aucune fusion de chevaux n'est jamais décidée ici.
+// ══════════════════════════════════════════════════════════════════════════
+
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'surveillance_elo_criteres.dart';
+
+/// Un cheval surveillé, tel qu'il est PERSISTÉ.
+///
+/// Contient l'identité ELO, les valeurs observées au moment de la mise à jour,
+/// et les informations temporelles nécessaires à l'actualisation.
+@immutable
+class ChevalSurveille {
+  const ChevalSurveille({
+    required this.cle,
+    required this.nom,
+    required this.discipline,
+    required this.rating,
+    required this.progressionMois,
+    required this.nbCourses,
+    required this.idFournisseur,
+    required this.premiereEntree,
+    required this.derniereActualisation,
+  });
+
+  /// Clé ELO réelle : `NOM_NORMALISÉ|DISCIPLINE`. C'est l'identité de référence.
+  final String cle;
+
+  final String nom;
+  final String discipline;
+
+  /// Valeurs ELO observées lors de la dernière actualisation. Ce sont des
+  /// COPIES de ce que `EloService` portait — jamais des valeurs recalculées.
+  final double rating;
+  final double progressionMois;
+  final int nbCourses;
+
+  /// Identifiant fournisseur, vide si inconnu. Jamais deviné.
+  final String idFournisseur;
+
+  /// Horodatages d'observation (informations temporelles du §3).
+  final String premiereEntree;
+  final String derniereActualisation;
+
+  EtatEloCheval get etat => EtatEloCheval(
+        nom: nom,
+        discipline: discipline,
+        rating: rating,
+        progressionMois: progressionMois,
+        nbCourses: nbCourses,
+        idFournisseur: idFournisseur,
+      );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'cle': cle,
+        'nom': nom,
+        'disc': discipline,
+        'rating': rating,
+        'var': progressionMois,
+        'nb': nbCourses,
+        'idf': idFournisseur,
+        'entree': premiereEntree,
+        'maj': derniereActualisation,
+      };
+
+  /// Lecture TOLÉRANTE : une entrée illisible rend `null` et est écartée SEULE.
+  static ChevalSurveille? depuisJson(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? cle = brut['cle'];
+    if (cle is! String || cle.isEmpty) return null;
+    double d(Object? v) => v is num ? v.toDouble() : 0.0;
+    int i(Object? v) => v is num ? v.toInt() : 0;
+    String s(Object? v) => v is String ? v : '';
+    return ChevalSurveille(
+      cle: cle,
+      nom: s(brut['nom']),
+      discipline: s(brut['disc']),
+      rating: d(brut['rating']),
+      progressionMois: d(brut['var']),
+      nbCourses: i(brut['nb']),
+      idFournisseur: s(brut['idf']),
+      premiereEntree: s(brut['entree']),
+      derniereActualisation: s(brut['maj']),
+    );
+  }
+}
+
+/// Résultat d'une actualisation de la surveillance, rendu pour le diagnostic
+/// et les tests. Aucune issue n'est muette.
+class BilanSurveillance {
+  BilanSurveillance();
+
+  int ajoutes = 0;
+  int actualises = 0;
+  int retires = 0;
+  int inchanges = 0;
+  int illisibles = 0;
+
+  /// Clés effectivement entrées dans la surveillance (pour la notification).
+  final List<String> clesAjoutees = <String>[];
+  /// Clés sorties de la surveillance (l'indicateur visuel doit disparaître).
+  final List<String> clesRetirees = <String>[];
+
+  bool get ecritureNecessaire => ajoutes + actualises + retires > 0;
+
+  @override
+  String toString() => 'BilanSurveillance(ajout=$ajoutes, maj=$actualises, '
+      'retrait=$retires, inchangé=$inchanges, illisible=$illisibles)';
+}
+
+class SurveillanceEloService {
+  SurveillanceEloService._();
+  static final SurveillanceEloService instance = SurveillanceEloService._();
+
+  /// CLÉ LOGIQUE persistée. `shared_preferences` ajoute `flutter.` →
+  /// physique `flutter.surveillance_elo_v1`. Le nom est choisi pour être
+  /// stable et sans collision avec une clé existante (vérifié).
+  static const String kCleLogique = 'surveillance_elo_v1';
+
+  /// Version du format, pour une évolution ultérieure sans perte.
+  static const int kVersion = 1;
+
+  /// Lit la liste persistée. Rend une map `cle → ChevalSurveille`.
+  ///
+  /// Lecture TOLÉRANTE : une entrée corrompue est écartée seule et comptée,
+  /// elle ne fait pas perdre les autres (§11 : cohérence après restauration).
+  Future<Map<String, ChevalSurveille>> charger() async {
+    final Map<String, ChevalSurveille> out = <String, ChevalSurveille>{};
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final brut = prefs.getString(kCleLogique);
+      if (brut == null || brut.isEmpty) return out;
+      final Object? decode = json.decode(brut);
+      if (decode is! Map) return out;
+      final Object? liste = decode['chevaux'];
+      if (liste is! List) return out;
+      for (final Object? item in liste) {
+        final ChevalSurveille? c = ChevalSurveille.depuisJson(item);
+        if (c == null) continue;
+        out[c.cle] = c;
+      }
+    } catch (e) {
+      // Une liste illisible ne doit JAMAIS faire planter l'application ni
+      // faire croire que personne n'est surveillé sans le dire.
+      debugPrint('[SurveillanceElo] ⚠️ liste illisible : $e');
+    }
+    return out;
+  }
+
+  /// Écrit la liste. Rend `true` si l'écriture est confirmée par le stockage.
+  Future<bool> _ecrire(Map<String, ChevalSurveille> chevaux) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final List<Map<String, dynamic>> liste = chevaux.values
+          .map((ChevalSurveille c) => c.toJson())
+          .toList();
+      return await prefs.setString(
+        kCleLogique,
+        json.encode(<String, dynamic>{
+          'v': kVersion,
+          'chevaux': liste,
+        }),
+      );
+    } catch (e) {
+      debugPrint('[SurveillanceElo] ⚠️ écriture impossible : $e');
+      return false;
+    }
+  }
+
+  /// RÉÉVALUE la surveillance à partir d'états ELO RÉELS.
+  ///
+  /// C'est le SEUL point d'entrée d'écriture. Il est appelé :
+  ///   • après chaque mise à jour ELO d'un cheval (§3) ;
+  ///   • après le chargement du programme, pour les chevaux qu'il contient.
+  ///
+  /// Aucune valeur ELO n'est modifiée : les états fournis sont recopiés tels
+  /// quels dans la liste. Si un cheval n'est plus éligible, il est RETIRÉ, et
+  /// aucun historique ELO n'est touché.
+  ///
+  /// @param etats états ELO réels, un par (nom, discipline)
+  Future<BilanSurveillance> reevaluer(Iterable<EtatEloCheval> etats) async {
+    final Map<String, ChevalSurveille> actuels = await charger();
+    final BilanSurveillance bilan = BilanSurveillance();
+    final String maintenant = DateTime.now().toIso8601String();
+
+    for (final EtatEloCheval etat in etats) {
+      if (etat.nom.trim().isEmpty) continue;
+      // La clé reproduit EXACTEMENT celle d'EloService : NOM_NORMALISÉ|DISC.
+      final String cle = _cle(etat.nom, etat.discipline);
+      final ChevalSurveille? precedent = actuels[cle];
+
+      final ResultatReevaluation res = reevaluerSurveillance(
+        etat: etat,
+        etaitSurveille: precedent != null,
+        etatSurveillePrecedent: precedent?.etat,
+      );
+
+      switch (res.issue) {
+        case IssueSurveillance.ajoute:
+          actuels[cle] = _creer(cle, etat, maintenant,
+              entree: maintenant, actualisation: maintenant);
+          bilan.ajoutes++;
+          bilan.clesAjoutees.add(cle);
+          break;
+        case IssueSurveillance.actualiseMaintien:
+          actuels[cle] = _creer(cle, etat, maintenant,
+              entree: precedent!.premiereEntree, actualisation: maintenant);
+          bilan.actualises++;
+          break;
+        case IssueSurveillance.retire:
+          actuels.remove(cle);
+          bilan.retires++;
+          bilan.clesRetirees.add(cle);
+          break;
+        case IssueSurveillance.inchange:
+          bilan.inchanges++;
+          break;
+        case IssueSurveillance.absent:
+          break;
+      }
+    }
+
+    if (bilan.ecritureNecessaire) {
+      await _ecrire(actuels);
+    }
+    if (kDebugMode && bilan.ecritureNecessaire) {
+      debugPrint('[SurveillanceElo] $bilan');
+    }
+    return bilan;
+  }
+
+  /// Réévalue un SEUL cheval. Utilisé après une mise à jour ELO ciblée.
+  Future<BilanSurveillance> reevaluerCheval(EtatEloCheval etat) =>
+      reevaluer(<EtatEloCheval>[etat]);
+
+  /// Reconstruit la surveillance à partir de la liste complète des ratings ELO
+  /// réellement détenus. C'est l'appel de SYNCHRONISATION : il garantit que la
+  /// liste reflète les données ELO et jamais l'inverse (§11), y compris après
+  /// une restauration où la liste serait plus ancienne que les ratings.
+  ///
+  /// ⚠️ Ne crée aucun rating, n'en modifie aucun : il ne fait que les LIRE.
+  Future<BilanSurveillance> synchroniserDepuisElo(
+      Iterable<EtatEloCheval> ratingsReels) async {
+    return reevaluer(ratingsReels);
+  }
+
+  ChevalSurveille _creer(
+    String cle,
+    EtatEloCheval etat,
+    String maintenant, {
+    required String entree,
+    required String actualisation,
+  }) =>
+      ChevalSurveille(
+        cle: cle,
+        nom: etat.nom,
+        discipline: etat.discipline,
+        rating: etat.rating,
+        progressionMois: etat.progressionMois,
+        nbCourses: etat.nbCourses,
+        idFournisseur: etat.idFournisseur,
+        premiereEntree: entree,
+        derniereActualisation: actualisation,
+      );
+
+  /// Reproduit EXACTEMENT la clé d'`EloService` (`_cle` → `_cleNom` +
+  /// `normaliserDiscipline`). Toute divergence créerait une seconde identité
+  /// pour le même cheval : c'est pourquoi la règle est recopiée ici à
+  /// l'identique et vérifiée par test.
+  static String _cle(String nom, String discipline) =>
+      '${nomNormalise(nom)}|${normaliserDiscipline(discipline)}';
+
+  /// = `EloService._cleNom` (l.2967), recopié à l'identique.
+  static String nomNormalise(String nom) =>
+      nom.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// = `EloService.normaliserDiscipline` (l.2971), recopié à l'identique.
+  static String normaliserDiscipline(String type) {
+    final t = type.toLowerCase();
+    if (t.contains('attele') || t.contains('attelé') || t.contains('trot a')) {
+      return 'TROT_ATTELE';
+    }
+    if (t.contains('monte') || t.contains('monté') || t.contains('trot m')) {
+      return 'TROT_MONTE';
+    }
+    if (t.contains('haie') || t.contains('haies')) return 'OBSTACLE_HAIE';
+    if (t.contains('steeple')) return 'OBSTACLE_STEEPLE';
+    if (t.contains('cross')) return 'OBSTACLE_CROSS';
+    if (t.contains('plat')) return 'PLAT';
+    if (t.contains('trot')) return 'TROT_ATTELE';
+    if (t.contains('galop')) return 'PLAT';
+    return 'INCONNU';
+  }
+
+  /// Le cheval est-il surveillé pour cette discipline ?
+  /// Utilisé par l'INDICATEUR VISUEL et par la détection des partants :
+  /// une seule source, donc aucune contradiction possible (§10).
+  Future<ChevalSurveille?> surveille({
+    required String nom,
+    required String discipline,
+  }) async {
+    final Map<String, ChevalSurveille> liste = await charger();
+    return liste[_cle(nom, discipline)];
+  }
+
+  /// Version synchrone sur une liste déjà chargée — pour ne pas relire le
+  /// disque une fois par partant.
+  static ChevalSurveille? chercheDans(
+    Map<String, ChevalSurveille> liste, {
+    required String nom,
+    required String discipline,
+  }) =>
+      liste[_cle(nom, discipline)];
+
+  /// Effacement lié à une réinitialisation explicitement autorisée.
+  Future<bool> reinitialiser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await prefs.remove(kCleLogique);
+    } catch (e) {
+      debugPrint('[SurveillanceElo] ⚠️ réinitialisation impossible : $e');
+      return false;
+    }
+  }
+}

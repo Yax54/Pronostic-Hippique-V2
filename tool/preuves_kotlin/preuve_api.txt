@@ -1,0 +1,5 @@
+CLASS android/app/NotificationChannel since API 26
+CLASS android/app/NotificationManager since API 1
+  IMPORTANCE_DEFAULT : since 24
+  IMPORTANCE_HIGH : since 24
+  IMPORTANCE_NONE : since 24

@@ -40,6 +40,48 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         HippiqueWorker.planifier(applicationContext)
+
+        // ★ R21 §7 — NETTOYAGE DES DONNÉES DE COTE DEVENUES INUTILES.
+        //
+        //   Les trois familles de notifications de cote ont été supprimées :
+        //   `alert_cote_chute_notifies_v1` et le fichier natif
+        //   `hippique_cotes_saved` n'ont plus AUCUN producteur ni consommateur
+        //   (vérifié par grep exhaustif sur lib/, android/, test/ et sur
+        //   l'historique Git). Ils sont donc nettoyés physiquement ici.
+        //
+        //   POURQUOI ICI, ET PAS AILLEURS :
+        //     • `onCreate` de `MainActivity` s'exécute une fois par lancement de
+        //       l'application, sur le thread principal. C'est le point le plus
+        //       simple et le plus précoce où un contexte applicatif est
+        //       disponible ;
+        //     • la routine est IDEMPOTENTE : sur une installation neuve ou déjà
+        //       nettoyée, elle constate l'absence et n'agit pas ;
+        //     • aucune donnée de cote exploitée par l'IA n'est concernée : les
+        //       cotes utilisées par l'IA vivent dans `cote_tracker_mouvements_v1`
+        //       et `cote_mouvements_live_v1`, qui ne sont PAS touchés ;
+        //     • aucune notification déjà affichée n'est annulée : la routine
+        //       n'appelle jamais `NotificationManager.cancelAll()`.
+        //
+        //   Aucune règle métier n'est ajoutée : c'est un effacement de données
+        //   orphelines, explicitement autorisé.
+        try {
+            val rapport = NettoyageCotesObsoletes.executer(applicationContext)
+            android.util.Log.i(
+                "MainActivity",
+                "R21 §7 nettoyage cotes : succès=${rapport.succes} " +
+                    "fichierHérité=${rapport.fichierHeritePresent}" +
+                    "→${rapport.fichierHeriteSupprime} " +
+                    "clés=${rapport.clePhysiquePresente}/${rapport.cleLogiquePresente}" +
+                    "→supprimées=${rapport.clesSupprimees}"
+            )
+        } catch (e: Exception) {
+            // Un nettoyage qui échoue ne doit JAMAIS empêcher l'application de
+            // démarrer. L'échec est journalisé, pas avalé silencieusement.
+            android.util.Log.e(
+                "MainActivity", "R21 §7 nettoyage cotes échoué : ${e.message}"
+            )
+        }
+
         // ★ v9.98 : app lancée depuis zéro via tap notification → stocker pour envoi après Flutter init
         val courseKey = intent?.getStringExtra("deep_link_course_key")
         if (!courseKey.isNullOrEmpty()) {
@@ -104,6 +146,26 @@ class MainActivity : FlutterActivity() {
                             result.success("Widget updated: ${ids.size} instance(s)")
                         } catch (e: Exception) {
                             result.error("WIDGET_ERROR", e.message, null)
+                        }
+                    }
+                    // ★ R21 §5 — LECTURE du fichier réellement écrit par le
+                    //   widget. `lireDonneesActuelles()` (widget_service.dart)
+                    //   lisait auparavant FlutterSharedPreferences, alors que
+                    //   `updateWidget` ci-dessus écrit dans
+                    //   RacePredictorWidgetData : deux fichiers distincts, donc
+                    //   aucune donnée relue. Ce handler expose la MÊME source
+                    //   de vérité au Dart, sans créer de troisième espace.
+                    "lireWidgetData" -> {
+                        try {
+                            val prefs: SharedPreferences =
+                                applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            val sortie = HashMap<String, String>()
+                            for ((k, v) in prefs.all) {
+                                if (v is String) sortie[k] = v
+                            }
+                            result.success(sortie)
+                        } catch (e: Exception) {
+                            result.error("WIDGET_READ_ERROR", e.message, null)
                         }
                     }
                     "getWidgetCount" -> {

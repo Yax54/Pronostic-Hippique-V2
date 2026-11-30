@@ -77,7 +77,8 @@ class _Store extends SharedPreferencesStorePlatform {
   final List<String> journal = <String>[];
 
   /// Toutes les clés réellement écrites, fautives ou non : permet de vérifier
-  /// qu'aucune des six écritures de `_save()` n'est escamotée.
+  /// qu'aucune des CINQ écritures de `_save()` n'est escamotée (R21 §1 : la
+  /// 6e, `alert_cote_chute_notifies_v1`, a été retirée avec sa famille).
   final List<String> journalComplet = <String>[];
 
   bool _fautive(String k) {
@@ -815,7 +816,7 @@ void main() {
           12.0);
     });
 
-    test('P4 les SIX écritures sont TOUTES tentées, même si la première est '
+    test('P4 les CINQ écritures sont TOUTES tentées, même si la première est '
         'refusée (aucun court-circuit)', () async {
       // Un court-circuit après la première écrite laisserait cinq clés non
       // tentées : la sauvegarde ne serait alors ni complète ni honnêtement
@@ -836,15 +837,17 @@ void main() {
       await AlertService.instance.enregistrerGainManuelDetaille(kCleLiee, 12.0);
 
       final tentees = store.journalComplet.toSet();
-      // ⚠️ NOMS MESURÉS dans `alert_service.dart:396-406`, préfixés par la
-      //    plateforme `shared_preferences`. Aucun de ces six n'est deviné.
+      // ⚠️ NOMS MESURÉS dans `alert_service.dart`, préfixés par la plateforme
+      //    `shared_preferences`. Aucun de ces CINQ n'est deviné.
       for (final k in const <String>[
         'flutter.alert_config_v2',
         'flutter.alert_history_v1',
         'flutter.tracked_courses_v1',
         'flutter.alert_sent_ids_v1',
         'flutter.alert_resultats_verifies_v1',
-        'flutter.alert_cote_chute_notifies_v1',
+        // ★ R21 §1 — 'flutter.alert_cote_chute_notifies_v1' RETIRÉE :
+        //   `_save()` ne compte plus que CINQ écritures depuis la suppression
+        //   de la famille « cote qui chute » (§3) puis de sa clé (§1).
       ]) {
         expect(tentees.contains(k), isTrue,
             reason: 'écriture NON tentée : $k — journal = $tentees');

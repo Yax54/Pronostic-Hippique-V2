@@ -228,8 +228,14 @@ const List<String> _clesELO = <String>[
 
 /// Les 108 clés de `_toutesLesCles` (backup_service.dart:402), recopiées
 /// groupe par groupe à l'identique : IA 15 + ELO 6 + configIA 34 + paris 1
-/// + alertes 12 + profil 5 + widget 23 + laboIA 1 + auditCache 1
-/// + grosParis 9 + notifications 1 = 108.
+/// + alertes 11 + profil 5 + widget 23 + laboIA 1 + auditCache 1
+/// + grosParis 9 + notifications 2 = 108.
+///
+/// ★ R21 §1 : alertes 12 → 11 (retrait de `alert_cote_chute_notifies_v1`).
+/// ★ R21 §6 : notifications 1 → 2 (ajout de la clé LOGIQUE courante
+///   `hippique_pending_notifs` à côté de la clé LOGIQUE historique).
+/// Le TOTAL reste donc 108 : le retrait d'une clé et l'ajout d'une autre
+/// s'annulent, ce qui explique que les comptages ne bougent pas.
 const List<String> _clesToutes = <String>[
   // _keysIA (15)
   'ia_pronostics_v2',
@@ -291,7 +297,7 @@ const List<String> _clesToutes = <String>[
   'ia_stats_date_fin_v1',
   // _keysParis (1)
   'user_predictions_v2',
-  // _keysAlertes (12)
+  // _keysAlertes (11)
   'alert_config_v2',
   'alert_history_v1',
   'tracked_courses_v1',
@@ -301,7 +307,8 @@ const List<String> _clesToutes = <String>[
   'conseil_ia_notifies_v1',
   'conseil_ia_notifies_v1_date',
   'conseil_ia_resume_date',
-  'alert_cote_chute_notifies_v1',
+  // ★ R21 §1 — 'alert_cote_chute_notifies_v1' RETIRÉE de la production
+  //   (clé anti-doublon de la famille « cote qui chute », supprimée §3).
   'data_refresh_resume_hebdo_date',
   'alerte_sommeil_v1',
   // _keysProfil (5)
@@ -348,9 +355,12 @@ const List<String> _clesToutes = <String>[
   'ia_migration_gros_paris_stats_v2_done',
   'ia_migration_gros_paris_types_derives_v1_done',
   'ia_migration_suite_ia_classique_v1_done',
-  // _keysNotificationsEnAttente (1) — double préfixe VOULU et documenté
-  // (backup_service.dart:359-363) : la clé native devient
-  // `flutter.flutter.hippique_pending_notifs`.
+  // _keysNotificationsEnAttente (2) — ★ R21 §6 : les DEUX clés LOGIQUES.
+  //   'hippique_pending_notifs'          → physique 'flutter.hippique_…'
+  //     (clé COURANTE depuis R21 §5, celle que lit HippiqueWorker.kt)
+  //   'flutter.hippique_pending_notifs'  → physique 'flutter.flutter.hippique_…'
+  //     (clé HISTORIQUE, encore présente sur les installations non migrées)
+  'hippique_pending_notifs',
   'flutter.hippique_pending_notifs',
 ];
 

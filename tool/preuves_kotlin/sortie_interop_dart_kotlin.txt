@@ -1,0 +1,38 @@
+R21 ?5 ? interop?rabilit? Dart ? Kotlin
+Corpus : /home/user/flutter_app/tool/preuves_kotlin/corpus_interop.json (3106 octets)
+
+=== A. D?codage des 25 entr?es ?crites par Dart ===
+  OK   les 24 entr?es V2 sont d?codables ? illisibles=0
+
+=== B. Conservation EXACTE du contenu hostile ===
+  OK   contenu 'newline' restitu? ? l'identique ? kotlin=Ligne 1\nLigne 2 dart=Ligne 1\nLigne 2
+  OK   contenu 'vide' restitu? ? l'identique ? kotlin= dart=
+  OK   contenu 'emoji' restitu? ? l'identique ? kotlin=? Gagnant ? dart=? Gagnant ?
+  OK   contenu 'tab' restitu? ? l'identique ? kotlin=a	b dart=a	b
+  OK   contenu 'crlf' restitu? ? l'identique ? kotlin=A\nB dart=A\nB
+  OK   contenu 'accents' restitu? ? l'identique ? kotlin=D?part imminent ? ?vry ? favori dart=D?part imminent ? ?vry ? favori
+  OK   contenu 'json' restitu? ? l'identique ? kotlin={"a":1,"b":[2,3]} dart={"a":1,"b":[2,3]}
+  OK   contenu 'unicode' restitu? ? l'identique ? kotlin=??? ??? ? dart=??? ??? ?
+  OK   contenu 'pipe' restitu? ? l'identique ? kotlin=Cote | 3.5 | 4.1 dart=Cote | 3.5 | 4.1
+  OK   contenu 'backslash' restitu? ? l'identique ? kotlin=C:\temp\x dart=C:\temp\x
+  OK   contenu 'quotes' restitu? ? l'identique ? kotlin=Il dit "ok" et 'oui' dart=Il dit "ok" et 'oui'
+  OK   tous les contenus hostiles test?s ? 11/11
+
+=== C. Contrat des noms de cat?gories ===
+  OK   les 12 cat?gories nomm?es sont pr?serv?es ? 12/12
+
+=== D. Entr?e h?rit?e : reconstruction sans perte ===
+  OK   h?rit?e : id lu ? id=999
+  OK   h?rit?e : titre lu ? Titre h?rit?
+  OK   h?rit?e : message lu ? Message h?rit?
+  OK   h?rit?e : timestamp lu sur le DERNIER segment ? 1699999999999
+
+=== E. Entr?es illisibles : conserv?es, pas d?truites ===
+  OK   les 5 entr?es corrompues sont signal?es illisibles ? 5/5
+
+=== F. Plus aucun routage vers le canal supprim? ===
+  OK   aucun titre ne tombe sur 'cotes' ? occurrences=0
+
+????????????????????????????????????????????
+R?SULTAT : 25/25 v?rifications
+????????????????????????????????????????????

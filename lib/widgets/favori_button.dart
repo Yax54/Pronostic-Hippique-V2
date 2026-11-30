@@ -145,6 +145,13 @@ class _FavoriButtonState extends State<FavoriButton>
             numR: widget.numR, numC: widget.numC,
             nomCourse: widget.nomCourse, hippodrome: widget.hippodrome,
             scoreIA: widget.scoreIA,
+            // ★ R21 §4 — transmission rétablie : la signature attendait déjà
+            // `heure` (v9.5) mais l'appel l'omettait, rendant structurellement
+            // inatteignables `alerterDepartProchain` (longueur < 5) et
+            // `alerter30MinAvantDepart` (chaîne vide) côté Kotlin.
+            heure: widget.heure,
+            distance: widget.distance,
+            prix: widget.prix,
           );
           setState(() => _isFavori = true);
           FavoriButton.syncNotifier.value++;

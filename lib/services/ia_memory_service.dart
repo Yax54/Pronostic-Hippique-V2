@@ -78,6 +78,8 @@ import 'pronostic_resultats_repository.dart' show PronosticResultatsRepository;
 // ★ v10.80 : suite IA classique — évaluateur unifié + modèle résultat utilisateur
 import '../models/quasi_gros_paris_models.dart' show evaluerPariOrdreDesordre;
 import '../models/pronostic_resultat_utilisateur.dart' show PronosticResultatUtilisateur;
+// ★ R21 §3 (D18) : préservation des données illisibles, ajout seul, sans plafond.
+import 'preservation_donnees.dart';
 
 /// ★ B5c-P1 : issue d'une écriture protégée.
 ///
@@ -123,6 +125,27 @@ class IaMemoryService extends ChangeNotifier {
 
   static const _pronosticsKey   = 'ia_pronostics_v2';
   static const _poidsKey        = 'ia_poids_v3';
+  /// ★ R21 §3 (D18) — clé de PRÉSERVATION du dernier blob de poids illisible.
+  ///
+  /// Reçoit une COPIE EXACTE du texte qui n'a pas pu être désérialisé, au
+  /// moment du premier `_save()` qui l'écraserait. Elle n'est JAMAIS relue
+  /// pour alimenter l'apprentissage : c'est une pièce de récupération, pas
+  /// une source de vérité. Aucune formule ni aucun poids n'en dépend.
+  static const _poidsFautifKey  = 'ia_poids_fautif_v1';
+  /// ★ R21 §3 (D18) — clé de préservation des SEUILS illisibles.
+  /// Distincte de celle des poids : un témoin de seuils ne doit pas se mêler
+  /// aux témoins de poids, ils ne se récupèrent pas de la même façon.
+  static const _seuilsFautifKey = 'ia_seuils_fautif_v1';
+  /// ★ R21 §3 (D18) — clé d'ÉTAT D'INTÉGRITÉ des données d'apprentissage.
+  ///
+  /// Persiste le fait qu'un chargement a dû repartir de valeurs de secours
+  /// parce que le disque était illisible ou partiellement corrompu. Sans cela,
+  /// l'état fautif n'existait qu'en RAM : après un redémarrage, plus rien ne
+  /// distinguait une table d'usine « apprise » d'une table d'usine de secours.
+  ///
+  /// N'INFLUENCE AUCUN CALCUL : ce n'est ni un poids, ni un seuil, ni un
+  /// critère. C'est un drapeau de traçabilité, comme `_poidsDeserialisesAvecAnomalies`.
+  static const _santeApprentissageKey = 'ia_apprentissage_sante_v1';
   static const _journalKey      = 'ia_journal_v2';
   static const _rapportsKey     = 'ia_rapports_v1';    // ★ Rapports journaliers
   static const _statsTypesKey   = 'ia_stats_types_v1'; // ★ Stats cumulatives par type de pari
@@ -197,6 +220,146 @@ class IaMemoryService extends ChangeNotifier {
   //    elle sert uniquement à rendre une récupération partielle observable
   //    (jamais muette), conformément à l'exigence de traçabilité.
   List<String> _poidsDeserialisesAvecAnomalies = <String>[];
+
+  /// ★ R21 §3 (D18) — texte EXACT du blob de poids qui n'a pas pu être
+  /// désérialisé lors du dernier `_load()`.
+  ///
+  /// Rôle unique : être RECOPIÉ dans `ia_poids_fautif_v1` au moment du premier
+  /// `_save()` qui écraserait `ia_poids_v3`. Sans cette copie, le seul témoin
+  /// des poids réellement appris disparaîtrait définitivement, remplacé par
+  /// la table par défaut.
+  ///
+  /// N'alimente AUCUN calcul : ce n'est pas une donnée d'apprentissage.
+  String? _blobPoidsFautif;
+
+  /// ★ R21 §3 (D18) — même mécanisme pour les SEUILS appris.
+  /// Texte EXACT de `ia_seuils_v1` qui n'a pas pu être désérialisé.
+  /// `SeuilsConfianceAdaptatifs` est ajusté après chaque analyse : c'est une
+  /// donnée d'apprentissage, pas un réglage d'usine.
+  String? _blobSeuilsFautif;
+
+  /// Trace de la dernière restauration des seuils (diagnostic).
+  List<String> _seuilsDeserialisesAvecAnomalies = <String>[];
+
+  /// Diagnostic : indique si un blob de seuils illisible a été conservé.
+  bool get seuilsFautifPreserve => _blobSeuilsFautif != null;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ R21 §3 (D18) — ÉTAT D'INTÉGRITÉ DE L'APPRENTISSAGE
+  //
+  //  DÉFAUT DÉMONTRÉ, ET C'EST LE CŒUR DE D18 :
+  //
+  //    Quand `ia_poids_v3` était illisible, `_poids` prenait la table d'usine.
+  //    Les points de mutation des poids (`_poids.clamp()` l.4450 et l.4883,
+  //    `_poids.normaliser()` l.6438) travaillent PAR RAPPORT AU CONTENU
+  //    COURANT de `_poids` : ils ne lèvent aucune erreur, ils « apprennent »
+  //    donc à partir de valeurs de secours. Puis `_save()` écrit le résultat
+  //    sur `ia_poids_v3`, `nbMisesAJour` incrémenté, `calibrationScore` mis à
+  //    jour : l'état obtenu est INDISCERNABLE, à la lecture suivante, d'une
+  //    table réellement apprise. La perte devenait donc invisible, et elle
+  //    était irréversible — c'est précisément le « silencieusement » que
+  //    l'exigence interdit.
+  //
+  //  CE QUI EST FAIT ICI :
+  //    1. l'état est PERSISTÉ, donc il survit au redémarrage (exigence
+  //       « une interruption ou un redémarrage ne contourne pas les
+  //       protections ») ;
+  //    2. il est MIS À JOUR à chaque chargement réussi sans incident, donc il
+  //       ne ment jamais dans le sens dangereux (il ne prétend pas sain ce qui
+  //       ne l'est pas, ni l'inverse) ;
+  //    3. il est VIDÉ par une réinitialisation explicitement autorisée, qui
+  //       reste le seul moyen de repartir sur une base déclarée saine.
+  //
+  //  CE QUI N'EST PAS FAIT, VOLONTAIREMENT :
+  //    • l'apprentissage n'est NI arrêté, NI gelé, NI redirigé. Ce serait une
+  //      décision fonctionnelle non validée, et elle modifierait le
+  //      comportement mathématique de l'IA (interdiction §14) ;
+  //    • aucune valeur de secours n'est promue au rang de donnée apprise sans
+  //      que ce fait soit enregistré ;
+  //    • aucune récupération automatique.
+  //
+  //  → C'est une OBSERVABILITÉ, pas une règle métier. Les options de
+  //    récupération qui restent à arbitrer sont présentées dans le rapport.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// `true` si le dernier chargement a dû repartir de valeurs de secours
+  /// (poids illisible, poids partiellement corrompu, ou seuils illisibles).
+  bool _apprentissageSurDonneesDeSecours = false;
+
+  /// Diagnostic exposable à l'utilisateur : l'apprentissage courant repose-t-il,
+  /// au moins partiellement, sur des valeurs de secours ?
+  bool get apprentissageSurDonneesDeSecours => _apprentissageSurDonneesDeSecours;
+
+  /// Motifs ayant conduit à l'état de secours (vide si aucun).
+  List<String> _motifsDonneesDeSecours = <String>[];
+  List<String> get motifsDonneesDeSecours =>
+      List<String>.unmodifiable(_motifsDonneesDeSecours);
+
+  /// Reconstruit l'état d'intégrité à partir des traces du dernier chargement.
+  ///
+  /// Appelée UNIQUEMENT en fin de `_load()`. Ne lit ni n'écrit le disque, ne
+  /// touche à aucune valeur : elle agrège trois traces déjà produites.
+  ///
+  /// Distinction EXIGÉE entre « première installation » et « données perdues » :
+  ///   • première installation : aucune clé n'existe. Aucune anomalie n'est
+  ///     produite (mesuré : cas D18-8 et D18-13). L'état reste donc SAIN — une
+  ///     installation neuve n'est pas une corruption ;
+  ///   • données absentes après apprentissage : `nbMisesAJour > 0` sur le blob,
+  ///     ou clé présente mais illisible → anomalie tracée, état de SECOURS.
+  ///
+  /// ★ L'état PERSISTÉ est pris en compte : une dégradation constatée lors d'un
+  ///   chargement ANTÉRIEUR reste donc visible après redémarrage, même si le
+  ///   disque est redevenu lisible entre-temps (ce qui est justement le cas
+  ///   après l'écrasement par `_save()`). C'est la seule façon de ne pas
+  ///   présenter comme « appris » un état construit sur des valeurs de secours.
+  ///   Il est ensuite réécrit par `_save()` avec la valeur courante : si un
+  ///   chargement ultérieur est PROPRE et qu'aucune dégradation n'a été
+  ///   observée depuis, le drapeau repasse à `false`. Aucune purge manuelle,
+  ///   aucun délai : c'est le résultat de la dernière observation.
+  void _recalculerEtatSecours({String? etatPersiste}) {
+    final List<String> courants = <String>[
+      ..._poidsDeserialisesAvecAnomalies,
+      ..._seuilsDeserialisesAvecAnomalies,
+    ];
+
+    bool secoursPersiste = false;
+    final List<String> motifsPersistes = <String>[];
+    if (etatPersiste != null && etatPersiste.isNotEmpty) {
+      try {
+        final Object? d = json.decode(etatPersiste);
+        if (d is Map) {
+          secoursPersiste = d['secours'] == true;
+          final Object? m = d['motifs'];
+          if (m is List) {
+            for (final Object? item in m) {
+              if (item is String) motifsPersistes.add(item);
+            }
+          }
+        }
+      } catch (_) {
+        // État persistant illisible : on ne peut rien en conclure. On ne
+        // détruit rien et on ne fabrique pas de dégradation.
+      }
+    }
+
+    if (courants.isNotEmpty) {
+      // Une dégradation est CONSTATÉE maintenant : c'est l'information la plus
+      // récente et la plus précise.
+      _motifsDonneesDeSecours = courants;
+      _apprentissageSurDonneesDeSecours = true;
+    } else if (secoursPersiste) {
+      // Aucune dégradation nouvelle, mais une dégradation ANTÉRIEURE subsiste :
+      // les poids sur le disque peuvent encore être ceux d'une table de secours.
+      _motifsDonneesDeSecours = motifsPersistes;
+      _apprentissageSurDonneesDeSecours = true;
+    } else {
+      _motifsDonneesDeSecours = <String>[];
+      _apprentissageSurDonneesDeSecours = false;
+    }
+  }
+
+  /// Diagnostic : indique si un blob de poids illisible a été préservé.
+  bool get poidsFautifPreserve => _blobPoidsFautif != null;
 
   /// Trace lisible de la dernière restauration des poids (diagnostic).
   List<String> get anomaliesRestaurationPoids =>
@@ -2216,6 +2379,31 @@ class IaMemoryService extends ChangeNotifier {
       _poids = IaPoidsAdaptatifs.effectif();
       _seuils = SeuilsConfianceAdaptatifs();
 
+      // ★ R21 §3 (D18) — LE TÉMOIN EN ATTENTE EST ABANDONNÉ PAR LE RESET.
+      //
+      //   DÉFAUT : `_blobPoidsFautif` est un champ d'instance. Il survivait au
+      //   reset complet. Le PREMIER `_save()` qui suivait — donc après une
+      //   reprise d'apprentissage sur des données neuves — écrivait alors dans
+      //   `ia_poids_fautif_v1` un blob corrompu ANTÉRIEUR au reset, en écrasant
+      //   l'éventuel témoin déjà présent. Le diagnostic aurait donc désigné une
+      //   corruption qui ne concernait plus rien de ce qui était sur le disque.
+      //
+      //   Ce champ n'est PAS une donnée d'apprentissage : il ne sert qu'à une
+      //   copie de diagnostic, il n'est jamais relu par l'IA et n'entre dans
+      //   aucun calcul. Le vider ne modifie donc AUCUN poids, AUCUN seuil,
+      //   AUCUNE formule : c'est de l'hygiène de champ, pas une décision métier.
+      _blobPoidsFautif = null;
+      _blobSeuilsFautif = null;
+      _seuilsDeserialisesAvecAnomalies = <String>[];
+      // ★ R21 §3 (D18) — une réinitialisation EXPLICITEMENT AUTORISÉE est le
+      //   seul moyen de repartir sur une base déclarée saine. L'état de secours
+      //   est donc remis à zéro ici, et la clé persistée réécrite par le
+      //   `_save()` qui suit. Ce n'est pas une récupération de données : c'est
+      //   la conséquence normale du reset, dont le fonctionnement prévu est
+      //   intégralement conservé.
+      _apprentissageSurDonneesDeSecours = false;
+      _motifsDonneesDeSecours = <String>[];
+
       // 6. R-32 — resynchronisation du registre statique. Sans elle, la
       //    confiance affichée resterait pondérée par l'ancienne calibration
       //    alors que `_poids.calibrationScore` vaut de nouveau 50.0.
@@ -2351,7 +2539,35 @@ class IaMemoryService extends ChangeNotifier {
       //   La remise à zéro n'influence aucune décision : le champ est
       //   strictement diagnostique.
       _poidsDeserialisesAvecAnomalies = <String>[];
+      // ★ R21 §3 (D18) — même remise à zéro pour la trace des seuils.
+      _seuilsDeserialisesAvecAnomalies = <String>[];
+      // ★ R21 §3 (D18) — les témoins en attente sont abandonnés au chargement :
+      //   ce sont des textes lus lors d'un cycle précédent. Les conserver
+      //   ferait écrire dans la clé de préservation un témoin qui ne correspond
+      //   plus au contenu actuel du disque. Les témoins DÉJÀ persistés, eux,
+      //   ne sont jamais touchés (ajout seul dans `_save()`).
+      _blobPoidsFautif = null;
+      _blobSeuilsFautif = null;
       final poidsStr = prefs.getString(_poidsKey);
+      // ★ R21 §23 (D18) — la variable locale a été remplacée par le CHAMP
+      //   `_blobPoidsFautif` (déclaré au niveau du service) : une locale
+      //   serait perdue à la sortie de `_load()`, donc inutilisable par
+      //   `_save()` qui est le point d'écrasement à protéger.
+      //
+      //   DÉFAUT DÉMONTRÉ : quand le blob de poids est illisible (ou d'un type
+      //   inattendu), `_poids` conserve la table PAR DÉFAUT. Rien n'était
+      //   réécrit pendant `_load()` — c'était exact, et déjà tracé. MAIS le
+      //   `_save()` SUIVANT écrit `_poids.toJson()` sur `ia_poids_v3` sans
+      //   condition : le blob corrompu — seule trace des poids réellement
+      //   appris — était alors DÉFINITIVEMENT DÉTRUIT, remplacé par des
+      //   valeurs d'usine. L'application perdait silencieusement l'intégralité
+      //   de son apprentissage, sans possibilité de récupération.
+      //
+      //   Correction : le texte fautif est CONSERVÉ tel quel dans une clé
+      //   dédiée AVANT que quoi que ce soit ne puisse l'écraser. Aucune
+      //   formule, aucun poids, aucun seuil n'est modifié : on n'écrit qu'une
+      //   COPIE de diagnostic, jamais une valeur d'apprentissage.
+      _blobPoidsFautif = null;
       if (poidsStr != null) {
         // ★★ BL1-A23 (27/11/2026) — D-3 : UN BLOB DE POIDS ILLISIBLE NE DOIT
         //   PLUS FAIRE TOMBER TOUT LE CHARGEMENT.
@@ -2375,6 +2591,26 @@ class IaMemoryService extends ChangeNotifier {
                 IaPoidsAdaptatifs.dernieresAnomaliesDeserialisation;
             if (anomalies.isNotEmpty) {
               _poidsDeserialisesAvecAnomalies = List<String>.from(anomalies);
+              // ★ R21 §3 (D18) — CAS « DONNÉES PARTIELLES ».
+              //
+              //   MESURE : le blob ci-dessus est du JSON VALIDE, donc il n'entre
+              //   ni dans la branche « mauvais type » ni dans le `catch`. Or
+              //   `fromJson` est TOLÉRANT (BL1-A23) : un champ corrompu est
+              //   écarté SEUL, les 18 autres valeurs réellement apprises sont
+              //   conservées. `_poids` reste donc ici porteur de données
+              //   d'apprentissage AUTHENTIQUES.
+              //
+              //   DÉFAUT : ce blob n'était pas mémorisé. Le `_save()` suivant
+              //   réécrivait `ia_poids_v3` à partir de `_poids` — donc en
+              //   PERDANT le champ corrompu, seule trace exploitable pour
+              //   reconstituer la valeur d'origine. La perte était partielle
+              //   mais silencieuse et irréversible.
+              //
+              //   Correction : même préservation que pour les deux autres
+              //   branches. On copie le TEXTE ORIGINAL, sans le réécrire ni le
+              //   normaliser. Aucun poids, aucun seuil, aucune formule n'est
+              //   modifié : `_poids` reste exactement ce que `fromJson` a rendu.
+              _blobPoidsFautif = poidsStr;
               if (kDebugMode) {
                 debugPrint('[IaMemory] ⚠️ Poids restaurés avec '
                     '${anomalies.length} anomalie(s) — les valeurs valides '
@@ -2389,6 +2625,8 @@ class IaMemoryService extends ChangeNotifier {
               'blob de poids: type ${decoded.runtimeType} au lieu de Map '
                   '→ table par défaut conservée'
             ];
+            // ★ R21 §3 (D18) — même préservation pour la branche « mauvais type ».
+            _blobPoidsFautif = poidsStr;
             if (kDebugMode) {
               debugPrint('[IaMemory] ⚠️ ${_poidsDeserialisesAvecAnomalies.last}');
             }
@@ -2398,6 +2636,8 @@ class IaMemoryService extends ChangeNotifier {
             'blob de poids illisible ($e) → table par défaut conservée, '
                 'blob laissé intact sur disque'
           ];
+          // ★ R21 §3 (D18) — on mémorise le texte EXACT qui n'a pas pu être lu.
+          _blobPoidsFautif = poidsStr;
           if (kDebugMode) {
             debugPrint('[IaMemory] ⚠️ ${_poidsDeserialisesAvecAnomalies.last}');
           }
@@ -2517,12 +2757,37 @@ class IaMemoryService extends ChangeNotifier {
         } catch (_) {}
       }
       // ★ Chargement des seuils de confiance adaptatifs
+      //
+      // ★ R21 §3 (D18) — MÊME DÉFAUT QUE POUR LES POIDS, CORRIGÉ ICI AUSSI.
+      //
+      //   MESURE AVANT : `catch (_) {}` — TOTALEMENT MUET. Un `ia_seuils_v1`
+      //   illisible ou d'un type inattendu laissait `_seuils` sur les valeurs
+      //   d'usine, sans aucune trace, et le `_save()` SUIVANT réécrivait
+      //   `ia_seuils_v1` avec ces valeurs d'usine. Les seuils adaptatifs
+      //   réellement appris — donc une partie de l'apprentissage — étaient
+      //   détruits silencieusement, exactement comme les poids.
+      //
+      //   Les seuils sont des données d'apprentissage au même titre que les
+      //   poids : ils sont ajustés par `ajusterSeuil` après chaque analyse.
+      //   Ils relèvent donc de la même protection.
+      //
+      //   On ne modifie AUCUNE valeur de seuil : on conserve une copie du texte
+      //   fautif avant qu'il ne soit écrasé, et on trace l'anomalie.
       final seuilsStr = prefs.getString(_seuilsKey);
       if (seuilsStr != null) {
         try {
           _seuils = SeuilsConfianceAdaptatifs.fromJson(
               json.decode(seuilsStr) as Map<String, dynamic>);
-        } catch (_) {}
+        } catch (e) {
+          _seuilsDeserialisesAvecAnomalies = <String>[
+            'blob de seuils illisible ($e) → seuils par défaut conservés, '
+                'blob laissé intact sur disque'
+          ];
+          _blobSeuilsFautif = seuilsStr;
+          if (kDebugMode) {
+            debugPrint('[IaMemory] ⚠️ ${_seuilsDeserialisesAvecAnomalies.last}');
+          }
+        }
       }
 
       // ★ v6.0 : synchroniser IaCalibrationRegistry au chargement
@@ -2553,6 +2818,19 @@ class IaMemoryService extends ChangeNotifier {
       }
 
       _loaded = true;
+      // ★ R21 §3 (D18) — CALCUL DE L'ÉTAT D'INTÉGRITÉ.
+      //
+      //   Fait après la lecture de TOUTES les clés concernées (poids l.~2428,
+      //   seuils l.~2604) et avant `_loadCompleter!.complete()`, donc avant que
+      //   l'appelant ne puisse déclencher un `_save()`.
+      //
+      //   Aucune décision n'est prise ici : on ne fait que constater et
+      //   mémoriser si le chargement a dû recourir à des valeurs de secours,
+      //   et pourquoi. L'état est ensuite PERSISTÉ par `_save()` afin de
+      //   survivre au redémarrage.
+      _recalculerEtatSecours(
+          etatPersiste: prefs.getString(_santeApprentissageKey));
+
       // ★ v10.37 v1 compat + v10.38 historique multi-jours
       await _chargerPremiumDuJour();
       await _chargerPremiumHistorique();
@@ -2866,6 +3144,75 @@ class IaMemoryService extends ChangeNotifier {
       //   `_securiserExcedentAvantEcriture()` (RAM + file d'archive) qui reste
       //   entre l'écriture des poids et celle du blob.
       final resultat = await _ecrireProtege((prefs) async {
+        // ★ R21 §3 (D18) — PRÉSERVER LE BLOB FAUTIF AVANT DE L'ÉCRASER.
+        //
+        //   Placé AVANT l'écriture de `ia_poids_v3` : c'est le premier point
+        //   d'écriture qui détruirait le témoin. La copie est faite une seule
+        //   fois (le champ est ensuite vidé), et uniquement si le texte
+        //   d'origine diffère de ce qui va être écrit — sinon il n'y a rien à
+        //   préserver.
+        //
+        //   Aucune valeur d'apprentissage n'est inventée ni modifiée : c'est
+        //   une COPIE de diagnostic, écrite sous une clé distincte
+        //   (`ia_poids_fautif_v1`) qui n'est jamais relue par l'IA.
+        final blobFautif = _blobPoidsFautif;
+        if (blobFautif != null) {
+          try {
+            // ★ R21 §3 (D18) — CHAQUE INCIDENT DISTINCT EST PRÉSERVÉ.
+            //
+            //   LA POLITIQUE « PREMIER TÉMOIN CONSERVÉ » A ÉTÉ RETIRÉE.
+            //   Elle n'avait pas été validée : elle décidait seule, en
+            //   supprimant implicitement les témoins des incidents suivants,
+            //   ALORS QUE L'IA CONTINUE D'APPRENDRE ENTRE DEUX INCIDENTS. Un
+            //   second incident survenu après une période d'apprentissage
+            //   contient donc des données plus récentes que le premier : les
+            //   jeter serait une perte de données, pas une protection.
+            //
+            //   RÈGLE APPLIQUÉE MAINTENANT, et elle seule :
+            //     • AJOUT SEUL — aucun témoin existant n'est jamais remplacé ;
+            //     • déduplication par IDENTITÉ DE CONTENU (SHA-256 du texte
+            //       original) — un texte déjà conservé à l'identique n'est pas
+            //       ajouté deux fois, ce qui répond à « sans duplication
+            //       inutile » sans introduire de règle de rétention ;
+            //     • AUCUN plafond, AUCUNE durée, AUCUNE purge, AUCUN
+            //       remplacement automatique, AUCUNE récupération automatique.
+            //   Aucun poids, aucun seuil, aucune formule n'est concerné : cette
+            //   clé n'est jamais relue par l'IA.
+            final List<EntreePreservation> deja =
+                decoderPreservation(prefs.getString(_poidsFautifKey), _poidsKey) ??
+                    <EntreePreservation>[];
+            final EntreePreservation entree = EntreePreservation.creer(
+              texte: blobFautif,
+              origine: _poidsKey,
+              motif: _poidsDeserialisesAvecAnomalies.isNotEmpty
+                  ? _poidsDeserialisesAvecAnomalies.join(' | ')
+                  : 'blob de poids illisible',
+            );
+            final ResultatPreservation res = ajouterSansEcraser(deja, entree);
+            if (res.ajoutee) {
+              await prefs.setString(
+                  _poidsFautifKey, encoderPreservation(res.entrees));
+              if (kDebugMode) {
+                debugPrint('[IaMemory] 🛟 témoin de poids préservé dans '
+                    '`$_poidsFautifKey` avant écrasement '
+                    '(${blobFautif.length} car., '
+                    '${res.entrees.length} témoin(s) conservé(s))');
+              }
+            } else if (kDebugMode) {
+              debugPrint('[IaMemory] 🛟 témoin de poids IDENTIQUE déjà '
+                  'conservé — pas de duplication '
+                  '(${blobFautif.length} car.)');
+            }
+            // Le témoin en mémoire est libéré : il a été traité. Si l'entrée
+            // existait déjà à l'identique, il n'y a rien de plus à conserver.
+            _blobPoidsFautif = null;
+          } catch (e) {
+            // La préservation ne doit pas empêcher la sauvegarde normale :
+            // l'échec est tracé, le témoin reste en mémoire pour un nouvel
+            // essai au prochain cycle — la donnée n'est donc pas perdue.
+            debugPrint('[IaMemory] ⚠️ préservation du blob fautif échouée : $e');
+          }
+        }
         await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
         // ★ Lot 4 : Compression des pronostics si activée
         // ★ C1-a / E1 : protéger la tranche excédentaire AVANT l'écriture
@@ -2922,7 +3269,76 @@ class IaMemoryService extends ChangeNotifier {
         await prefs.setString(_precisionIAKey, json.encode(
             _precisionParType.map((k, v) => MapEntry(k, v.toJson()))));
         // ★ Sauvegarde des seuils de confiance adaptatifs
+        // ★ R21 §3 (D18) — PRÉSERVER LES SEUILS ILLISIBLES AVANT ÉCRASEMENT.
+        //
+        //   Symétrique du bloc des poids, placé AVANT l'écriture de
+        //   `ia_seuils_v1` : c'est le premier point qui détruirait le témoin.
+        //   Même règle, et elle seule : AJOUT SEUL, déduplication par identité
+        //   de contenu. Aucun plafond, aucune purge, aucun remplacement.
+        //
+        //   Aucune valeur de seuil n'est modifiée : on n'écrit qu'une COPIE de
+        //   diagnostic, sous une clé distincte, jamais relue par l'IA.
+        final String? blobSeuilsFautif = _blobSeuilsFautif;
+        if (blobSeuilsFautif != null) {
+          try {
+            final List<EntreePreservation> dejaS = decoderPreservation(
+                    prefs.getString(_seuilsFautifKey), _seuilsKey) ??
+                <EntreePreservation>[];
+            final ResultatPreservation resS = ajouterSansEcraser(
+              dejaS,
+              EntreePreservation.creer(
+                texte: blobSeuilsFautif,
+                origine: _seuilsKey,
+                motif: _seuilsDeserialisesAvecAnomalies.isNotEmpty
+                    ? _seuilsDeserialisesAvecAnomalies.join(' | ')
+                    : 'blob de seuils illisible',
+              ),
+            );
+            if (resS.ajoutee) {
+              await prefs.setString(
+                  _seuilsFautifKey, encoderPreservation(resS.entrees));
+              if (kDebugMode) {
+                debugPrint('[IaMemory] 🛟 témoin de seuils préservé dans '
+                    '`$_seuilsFautifKey` avant écrasement '
+                    '(${resS.entrees.length} témoin(s) conservé(s))');
+              }
+            }
+            _blobSeuilsFautif = null;
+          } catch (e) {
+            // Échec de persistance : le témoin RESTE en mémoire, il sera
+            // réessayé au prochain cycle. Rien n'est perdu.
+            debugPrint('[IaMemory] ⚠️ préservation des seuils échouée : $e');
+          }
+        }
         await prefs.setString(_seuilsKey, json.encode(_seuils.toJson()));
+
+        // ★ R21 §3 (D18) — PERSISTER L'ÉTAT D'INTÉGRITÉ DE L'APPRENTISSAGE.
+        //
+        //   DÉFAUT COMBLÉ ICI : sans cette écriture, l'information « cet
+        //   apprentissage repose sur des valeurs de secours » n'existait qu'en
+        //   RAM. Après un redémarrage, `ia_poids_v3` ne contenait que des
+        //   valeurs d'usine éventuellement modifiées par `clamp()`/`normaliser()`
+        //   — donc indiscernables de vrais poids appris. La perte devenait
+        //   invisible ET définitive.
+        //
+        //   On écrit UN DRAPEAU et ses motifs. Rien d'autre :
+        //     • aucun poids, aucun seuil, aucune formule n'est modifié ;
+        //     • le drapeau n'est LU par aucun calcul de l'IA ;
+        //     • il sert uniquement à empêcher que l'état dégradé passe pour un
+        //       état appris, y compris après redémarrage, sauvegarde ou
+        //       restauration (les sauvegardes incluent les clés `ia_*`).
+        //
+        //   Aucune règle de récupération n'est appliquée automatiquement : les
+        //   options restent à arbitrer. Ce champ rend seulement la situation
+        //   observable et non contournable.
+        await prefs.setString(
+          _santeApprentissageKey,
+          json.encode(<String, dynamic>{
+            'secours': _apprentissageSurDonneesDeSecours,
+            'motifs': _motifsDonneesDeSecours,
+            'nbMisesAJour': _poids.nbMisesAJour,
+          }),
+        );
         // ★ v9.0 : Sauvegarde des stats par label IA
         await prefs.setString(_statsLabelsKey, json.encode(
             _statsLabels.map((k, v) => MapEntry(k, v.toJson()))));
@@ -5389,6 +5805,31 @@ class IaMemoryService extends ChangeNotifier {
           now, nbCoursesAnalysees, nbPronosticsAjoutes, nbCoursesEchouees);
       _ajouterRapport(rapport);
       await _save();
+      // ★ R21 §7 — PERSISTANCE DU RAPPORT HEBDOMADAIRE.
+      //
+      //   DÉFAUT MESURÉ : `HippiqueWorker.envoyerRapportHebdomadaire()` lit
+      //   `flutter.ia_rapport_hebdo_v1` pour construire le corps de la
+      //   notification du lundi. Or AUCUN code Dart n'écrivait cette clé
+      //   (`backup_service.dart:412` la documentait même comme « jamais
+      //   écrite — clé orpheline »). Le Worker tombait donc systématiquement
+      //   dans sa branche de repli et ne pouvait jamais produire le bilan
+      //   chiffré prévu.
+      //
+      //   Aucun nouveau moteur statistique : on persiste EXACTEMENT la valeur
+      //   rendue par `calculerRapportHebdo()`, qui existait déjà et n'était
+      //   consommée que par l'écran Journal IA. Les noms de champs produits
+      //   (`nbJours`, `tauxGagnant`, `totalCourses`, `meilleureDisc`,
+      //   `semaine`) sont ceux que Kotlin lit — vérifié champ par champ.
+      //
+      //   Rien n'est inventé : si la semaine ne contient aucun rapport,
+      //   `calculerRapportHebdo()` rend `null` et on n'écrit RIEN (le Worker
+      //   conserve alors son message d'encouragement d'origine). Aucune
+      //   valeur de remplissage n'est fabriquée.
+      final hebdo = calculerRapportHebdo();
+      if (hebdo != null) {
+        final prefsHebdo = await SharedPreferences.getInstance();
+        await prefsHebdo.setString('ia_rapport_hebdo_v1', jsonEncode(hebdo));
+      }
       notifyListeners();
 
       // ★ v5.0 : poidsFinaux inclut les 10 critères adaptatifs

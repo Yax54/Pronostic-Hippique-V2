@@ -43,6 +43,18 @@ import 'gain_pmu_types.dart'
 //   'TrackedCourse' ». Cet import est le SEUL motif de la dépendance, et il
 //   ne touche aucune logique de verdict de ce fichier.
 import 'enregistreur_verdict_gain_suivi.dart' show TrackedCourseCopy;
+// ★ R21 §15 — Mode Sommeil : logique pure de plage horaire + décision
+//   report/abandon. Module sans état, sans dépendance, testé isolément.
+import 'mode_sommeil.dart';
+// ★ R21 §7 — file de notifications V2 (JSON par entrée, sans perte).
+import 'notif_file_v2.dart';
+// ★ R21 §ELO — surveillance des chevaux en progression ELO.
+//   `surveillance_elo_criteres.dart` est du Dart pur (les trois seuils y sont
+//   écrits UNE seule fois) et `surveillance_elo_service.dart` ne fait que
+//   persister la liste. Aucun calcul ELO n'est touché : rien n'est importé
+//   depuis `elo_service.dart`, donc aucun accès aux ratings ni aux formules.
+import 'surveillance_elo_criteres.dart';
+import 'surveillance_elo_service.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════
 /// AlertService — Gestion complète des alertes Pronostic Hippique v3.0 (Lot 2)
@@ -75,9 +87,9 @@ enum AlertType {
   resultatsPerdant,
   rappelMise,
   conseilIA,     // ★ v10.23 : cours entrant dans les critères Conseils IA
-  coteBaisse,    // ★ v10.24 : cote qui chute ≥ 20% en 1h
   derniereChance,// ★ v10.24 : 30min avant départ, pas encore misé
   gainTardif,    // ★ CHANTIER 2/3 : gain officiel PMU arrivé après coup
+  progressionElo,// ★ R21 §ELO : cheval surveillé partant d'une course
 }
 
 extension AlertTypeExt on AlertType {
@@ -90,9 +102,9 @@ extension AlertTypeExt on AlertType {
       case AlertType.resultatsPerdant: return '😔 Paris perdu';
       case AlertType.rappelMise:       return '💰 Rappel de mise';
       case AlertType.conseilIA:        return '🎯 Conseil IA';
-      case AlertType.coteBaisse:       return '📉 Cote qui chute';
       case AlertType.derniereChance:   return '⏰ Dernière chance';
       case AlertType.gainTardif:       return '🏆 Gain officiel disponible';
+      case AlertType.progressionElo:   return '📈 ELO en progression';
     }
   }
 
@@ -105,9 +117,9 @@ extension AlertTypeExt on AlertType {
       case AlertType.resultatsPerdant: return const Color(0xFFEF5350);
       case AlertType.rappelMise:       return const Color(0xFFFF9800);
       case AlertType.conseilIA:        return const Color(0xFF4CAF7D);
-      case AlertType.coteBaisse:       return const Color(0xFFEF5350);
       case AlertType.derniereChance:   return const Color(0xFFFF6F00);
       case AlertType.gainTardif:       return const Color(0xFFFFD700);
+      case AlertType.progressionElo:   return const Color(0xFF7E57C2);
     }
   }
 
@@ -120,9 +132,9 @@ extension AlertTypeExt on AlertType {
       case AlertType.resultatsPerdant: return Icons.sentiment_dissatisfied;
       case AlertType.rappelMise:       return Icons.payments;
       case AlertType.conseilIA:        return Icons.stars;
-      case AlertType.coteBaisse:       return Icons.trending_down;
       case AlertType.derniereChance:   return Icons.alarm;
       case AlertType.gainTardif:       return Icons.emoji_events;
+      case AlertType.progressionElo:   return Icons.trending_up;
     }
   }
 }
@@ -251,6 +263,23 @@ class AlertConfig {
   final bool activerRappelQuotidien;
   final int rappelHeure;    // 0-23
   final int rappelMinute;   // 0-59
+  // ★ R21 §ELO — réglage DÉDIÉ à la surveillance ELO.
+  //
+  //  ⚠️ MESURE PRÉALABLE : aucun réglage ELO n'existait dans `AlertConfig`
+  //     (recherche `activerElo|notifElo|notificationsElo` dans `lib/` : zéro
+  //     occurrence). Il n'y avait donc AUCUN réglage ELO existant à respecter,
+  //     contrairement à ce que la consigne supposait.
+  //
+  //  Choix retenu, et sa justification : `true` par défaut, comme les autres
+  //  alertes d'information de l'application (`activerConseilIA`,
+  //  `activerDerniereChance`). Le critère est une information de course, pas
+  //  un rappel personnel : le désactiver par défaut reviendrait à livrer une
+  //  fonctionnalité muette. Ce défaut est SIGNALÉ dans le rapport comme
+  //  décision à valider, et il est modifiable par l'utilisateur.
+  //
+  //  `fromJson` utilise `?? true` : un réglage ABSENT (ancienne sauvegarde)
+  //  prend ce défaut. Aucune donnée existante n'est réécrite ni perdue.
+  final bool activerProgressionElo;
 
   const AlertConfig({
     this.activerCourseImminente  = true,
@@ -270,6 +299,7 @@ class AlertConfig {
     this.activerRappelQuotidien  = false,  // ★ v10.24 : désactivé par défaut
     this.rappelHeure             = 9,      // 9h00 par défaut
     this.rappelMinute            = 0,
+    this.activerProgressionElo   = true,   // ★ R21 §ELO
   });
 
   static const AlertConfig defaut = AlertConfig();
@@ -293,6 +323,7 @@ class AlertConfig {
     'activerRappelQuotidien': activerRappelQuotidien,
     'rappelHeure':            rappelHeure,
     'rappelMinute':           rappelMinute,
+    'activerProgressionElo':  activerProgressionElo,  // ★ R21 §ELO
   };
 
   factory AlertConfig.fromJson(Map<String, dynamic> j) {
@@ -328,6 +359,7 @@ class AlertConfig {
       activerRappelQuotidien: j['activerRappelQuotidien'] as bool? ?? false,
       rappelHeure:            j['rappelHeure']            as int?  ?? 9,
       rappelMinute:           j['rappelMinute']           as int?  ?? 0,
+      activerProgressionElo:  j['activerProgressionElo']  as bool? ?? true,
     );
   }
 
@@ -349,6 +381,7 @@ class AlertConfig {
     bool? activerRappelQuotidien,
     int?  rappelHeure,
     int?  rappelMinute,
+    bool? activerProgressionElo,
   }) => AlertConfig(
     activerCourseImminente:  activerCourseImminente  ?? this.activerCourseImminente,
     activerCourseCommence:   activerCourseCommence   ?? this.activerCourseCommence,
@@ -367,6 +400,7 @@ class AlertConfig {
     activerRappelQuotidien:  activerRappelQuotidien  ?? this.activerRappelQuotidien,
     rappelHeure:             rappelHeure             ?? this.rappelHeure,
     rappelMinute:            rappelMinute            ?? this.rappelMinute,
+    activerProgressionElo:   activerProgressionElo   ?? this.activerProgressionElo,
   );
 }
 
@@ -389,12 +423,8 @@ class AlertService extends ChangeNotifier {
   PmuProvider? _pmuProvider;
   void setPmuProvider(PmuProvider p) { _pmuProvider = p; }
 
-  // ★ v10.24 : callback injecté par CoteTrackerService pour éviter import circulaire
-  // Retourne List<({courseKey, nomCourse, hippodrome, numero, nom, coteDebut, coteFin, variationPct})>
-  List<Map<String, dynamic>> Function()? _getCotesChute;
-  void setCotesChuteCallback(List<Map<String, dynamic>> Function() fn) {
-    _getCotesChute = fn;
-  }
+  // ★ R21 §3 — callback `setCotesChuteCallback` SUPPRIMÉ : il n'alimentait
+  //   que `verifierCotesChute()`, elle-même supprimée.
 
   // ★ v10.24 : Timer dédié pour le rappel quotidien à heure fixe
   Timer? _rappelTimer;
@@ -409,7 +439,11 @@ class AlertService extends ChangeNotifier {
   static const String favoritesKey     = _favoritesKey;
   static const String _sentIdsKey      = 'alert_sent_ids_v1';      // ← persistance anti-doublons
   static const String _resultatsKey    = 'alert_resultats_verifies_v1'; // ← persistance résultats
-  static const String _coteChuteKey    = 'alert_cote_chute_notifies_v1'; // ★ v10.24 audit : anti-doublon cote
+  // ★ R21 §1 — `_coteChuteKey = 'alert_cote_chute_notifies_v1'` SUPPRIMÉE.
+  //   Autorisation explicite : la clé ne servait qu'à l'anti-doublon de la
+  //   famille « cote qui chute », elle-même supprimée en §3. Son producteur
+  //   (`_coteChuteNotifies.add(...)`) a disparu avec `verifierCotesChute()` :
+  //   la liste restante était condamnée à ne plus jamais recevoir d'entrée.
 
   AlertConfig _config = AlertConfig.defaut;
   final List<AppAlert> _alerts = [];
@@ -662,6 +696,20 @@ class AlertService extends ChangeNotifier {
   Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      // ★ R21 §6 — migration de la file de notifications (une seule fois).
+      await _migrerFileNotificationsSiBesoin(prefs);
+      // ★ R21 §3 — PRÉ-REMPLISSAGE DU CACHE DE PLAGE DE SOMMEIL.
+      //
+      //   La porte d'émission est désormais SYNCHRONE (aucun `await` avant
+      //   `_ecrireProtege`, pour ne pas rouvrir la résurrection R-13). Elle ne
+      //   peut donc plus charger la plage elle-même : elle lit ce cache.
+      //   Sans ce pré-remplissage, le cache resterait `null` et la porte
+      //   retomberait sur `PlageSommeil.inactive` — le mode Sommeil deviendrait
+      //   silencieusement INERTE pour tout utilisateur ayant configuré une
+      //   plage. `_load()` est le point de chargement du service, et il est
+      //   déjà appelé au démarrage comme après `recharger()`.
+      _plageSommeilCache =
+          PlageSommeil.depuisJson(prefs.getString('alerte_sommeil_v1'));
       // Config
       final cfgStr = prefs.getString(_configKey);
       if (cfgStr != null) {
@@ -706,13 +754,73 @@ class AlertService extends ChangeNotifier {
       // ★ Bug fix : charger les résultats déjà vérifiés pour éviter re-fetch au redémarrage
       final resultatsIds = prefs.getStringList(_resultatsKey) ?? [];
       _resultatsVerifies.addAll(resultatsIds);
-      // ★ v10.24 audit : charger les alertes cote-chute déjà envoyées (anti-doublon inter-session)
-      // Max 100 IDs — purgé à chaque _save(). Les IDs contiennent la courseKey du jour
-      // donc ils deviennent naturellement caducs au lendemain (nouvelles courseKeys).
-      final coteChuteIds = prefs.getStringList(_coteChuteKey) ?? [];
-      _coteChuteNotifies.addAll(coteChuteIds);
+      // ★ R21 §1 — lecture de `alert_cote_chute_notifies_v1` SUPPRIMÉE avec la
+      //   clé : plus personne ne produit ces identifiants, les relire ne
+      //   restaurait donc rien d'exploitable.
+      //
+      // ★ R21 §2 — COMPLÉTION DES FAVORIS DÉJÀ ENREGISTRÉS SANS HEURE.
+      //   Le correctif de `ajouterFavoriPourWorker` ne concerne que les
+      //   NOUVEAUX favoris. Ceux déjà présents sur l'appareil, enregistrés
+      //   avant la correction, portent encore `heure: ''` : ils resteraient
+      //   définitivement inatteignables pour le rappel 30 min et l'alerte
+      //   10 min. On les complète ici, à partir de la SEULE source fiable
+      //   déjà chargée juste au-dessus (`_trackedCourses`) et selon la même
+      //   règle d'identité complète. Aucune heure n'est inventée : sans
+      //   correspondance, la valeur reste `''` (mécanisme d'heure inconnue
+      //   déjà honoré par les deux producteurs Kotlin) et le favori est
+      //   CONSERVÉ, jamais supprimé.
+      await _completerHeureFavorisExistants();
     } catch (e) {
       if (kDebugMode) debugPrint('AlertService._load error: $e');
+    }
+  }
+
+  /// ★ R21 §2 — complète en place l'heure des favoris déjà persistés.
+  ///
+  /// N'écrit QUE si au moins un favori a réellement été complété : une
+  /// installation déjà correcte ne subit aucune écriture au démarrage.
+  /// Idempotent : un favori déjà pourvu d'une heure n'est jamais modifié.
+  /// Passe par la barrière d'écriture comme tout autre enregistrement.
+  Future<void> _completerHeureFavorisExistants() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_favoritesKey);
+    if (raw == null || raw.isEmpty) return;
+
+    List<dynamic> list;
+    try {
+      list = json.decode(raw) as List<dynamic>;
+    } catch (_) {
+      // Favoris illisibles : on ne les détruit pas, on ne devine rien.
+      return;
+    }
+
+    var modifie = false;
+    for (final e in list) {
+      if (e is! Map) continue;
+      final heure = e['heure'];
+      if (heure is String && heure.trim().isNotEmpty) continue; // déjà connue
+      final numR = e['numR'];
+      final numC = e['numC'];
+      if (numR is! int || numC is! int) continue;
+      final retrouvee = _heureFiablePourFavori(
+        heureFournie: '',
+        numR: numR,
+        numC: numC,
+      );
+      // Aucune source fiable : on laisse `''`. Le favori reste intact.
+      if (retrouvee.isEmpty) continue;
+      e['heure'] = retrouvee;
+      modifie = true;
+    }
+
+    if (!modifie) return; // aucune écriture inutile
+
+    await _ecrireProtege((p) async {
+      await p.setString(_favoritesKey, json.encode(list));
+    });
+    if (kDebugMode) {
+      debugPrint('AlertService[§2] heure(s) de favori complétée(s) depuis '
+          'les courses suivies');
     }
   }
 
@@ -794,7 +902,7 @@ class AlertService extends ChangeNotifier {
   ///
   /// Sauvegarde l'état complet de l'AlertService.
   ///
-  /// Rend `true` si les SIX écritures ont réellement abouti.
+  /// Rend `true` si les CINQ écritures ont réellement abouti.
   ///
   /// ★ LOT 2-C — `_ecrireProtege` rendait déjà un `bool` fiable (mesuré :
   /// `false` sur exception via `_executerEcriture`, `false` si un reset est en
@@ -802,7 +910,7 @@ class AlertService extends ChangeNotifier {
   /// n'annoncer une décision enregistrée QUE si sa persistance est confirmée.
   ///
   /// ⚠️ DÉFAUT MESURÉ, CORRIGÉ ICI — `SharedPreferences.setStringList` rend un
-  ///    `bool`. Les six appels ci-dessous IGNORAIENT cette valeur (mesuré :
+  ///    `bool`. Les appels ci-dessous IGNORAIENT cette valeur (mesuré :
   ///    `grep -c "if (!await prefs.setString"` → **0**, aucune capture du tout).
   ///    Un support qui REFUSE sans lever d'exception (`return false`) était donc
   ///    indiscernable d'un succès : `_ecrireProtege` ne bascule sur `false` que
@@ -815,13 +923,13 @@ class AlertService extends ChangeNotifier {
   ///    `_executerEcriture` transforme déjà en `false` (chemin existant, aucune
   ///    signature modifiée) et mémorise dans [derniereErreurEcriture].
   ///
-  ///    Politique TOUT-OU-RIEN assumée : si une seule des six écritures est
+  ///    Politique TOUT-OU-RIEN assumée : si une seule des cinq écritures est
   ///    refusée, on ne prétend pas que la sauvegarde a réussi. Le sens est
   ///    conservateur — on peut annoncer `durableSeul` alors que le suivi a
   ///    partiellement abouti, jamais l'inverse.
   ///
   /// ⚠️ LES SIX ÉCRITURES SONT INCHANGÉES, à l'octet près (mêmes clés, mêmes
-  ///    valeurs, même ordre). Seuls le type de retour, la CAPTURE des six
+  ///    valeurs, même ordre). Seuls le type de retour, la CAPTURE des cinq
   ///    résultats et la valeur rendue changent.
   Future<bool> _save() async {
     // ★ B5c : _save ne gère pas le registre, il délègue entièrement.
@@ -839,18 +947,15 @@ class AlertService extends ChangeNotifier {
       final resultatsToSave = _resultatsVerifies.take(100).toList();
       final resultatsEcrit =
           await prefs.setStringList(_resultatsKey, resultatsToSave);
-      // ★ v10.24 audit : persister les alertes cote-chute envoyées (max 100, jour glissant)
-      final coteChuteToSave = _coteChuteNotifies.take(100).toList();
-      final coteChuteEcrit =
-          await prefs.setStringList(_coteChuteKey, coteChuteToSave);
-      // Les six sont tentées dans TOUS les cas (aucun court-circuit : une
-      // écriture non tentée serait un autre mensonge). On ne tranche qu'après.
+      // ★ R21 §1 — écriture de `alert_cote_chute_notifies_v1` SUPPRIMÉE.
+      //   Les CINQ écritures restantes sont tentées dans TOUS les cas (aucun
+      //   court-circuit : une écriture non tentée serait un autre mensonge).
+      //   On ne tranche qu'après.
       if (!configEcrit ||
           !alertsEcrit ||
           !trackedEcrit ||
           !sentEcrit ||
-          !resultatsEcrit ||
-          !coteChuteEcrit) {
+          !resultatsEcrit) {
         throw const _EcritureAlertesRefusee();
       }
     });
@@ -1257,13 +1362,31 @@ class AlertService extends ChangeNotifier {
 
   // ── Ajout d'alerte ────────────────────────────────────────────────────────
 
-  void _addAlert(AppAlert alert) {
+  /// Rend `true` si l'alerte a été EFFECTIVEMENT enregistrée, `false` si elle
+  /// a été écartée (doublon dans `_sentAlertIds`, ou reset en cours).
+  ///
+  /// ★ R21 §A3 — LE RETOUR EST DÉSORMAIS FIDÈLE.
+  ///
+  ///   ANOMALIE MESURÉE ET CORRIGÉE ICI (diagnostic DIAG-2) : la méthode
+  ///   rendait `void`, donc aucun appelant ne pouvait savoir si l'alerte avait
+  ///   été retenue ou écartée comme doublon. `signalerProgressionElo` en
+  ///   déduisait un `true` — elle ANNONÇAIT une émission qui n'avait pas eu
+  ///   lieu. Mesuré : second appel sur le même identifiant ⇒ retour `true`
+  ///   alors que `alert_history_v1` et `alert_sent_ids_v1` restaient absents.
+  ///   Un compteur de notifications gonflé par des refus silencieux est
+  ///   exactement le genre de faux succès que ce chantier doit éliminer.
+  ///
+  ///   ⚠️ LA LOGIQUE D'ÉMISSION EST INCHANGÉE, à l'instruction près : mêmes
+  ///      deux gardes (`_resetEnCours`, `_sentAlertIds`), même insertion,
+  ///      même plafond à 100, même `notifyListeners()`, même `_save()`, même
+  ///      `_sendNativeNotification()`. Seule la valeur rendue est ajoutée.
+  bool _addAlert(AppAlert alert) {
     // ★ B5c : pendant le reset, aucune alerte ne doit être émise. Sans ce
     //   garde, `_sendNativeNotification` écrirait la file de notifications
     //   natives (chemin d'écriture n°2) hors de tout enregistrement, et
     //   `_alerts` se repeuplerait juste avant d'être vidé.
-    if (_resetEnCours) return;
-    if (_sentAlertIds.contains(alert.id)) return;
+    if (_resetEnCours) return false;
+    if (_sentAlertIds.contains(alert.id)) return false;
     _sentAlertIds.add(alert.id);
     _alerts.insert(0, alert);
     if (_alerts.length > 100) _alerts.removeLast();
@@ -1271,6 +1394,7 @@ class AlertService extends ChangeNotifier {
     _save();
     // ★ Bug fix #5 : envoyer la vraie notification Android native
     _sendNativeNotification(alert);
+    return true;
   }
 
   /// Envoie une notification système Android
@@ -1278,6 +1402,54 @@ class AlertService extends ChangeNotifier {
   ///   1. MethodChannel (app ouverte) → immédiat
   ///   2. SharedPreferences (app fermée) → Worker Kotlin lit et envoie
   Future<void> _sendNativeNotification(AppAlert alert) async {
+    // ★ R21 §3 — PORTE DU SOMMEIL RENDUE SYNCHRONE (anti-résurrection).
+    //
+    //   Défaut mesuré dans la version précédente de cette porte (§15) : elle
+    //   appelait `await _plageSommeilCourante()` — donc `await
+    //   SharedPreferences.getInstance()` — AVANT `_ecrireProtege`, qui est le
+    //   point où l'écriture est ENREGISTRÉE dans le registre `_ecrituresEnCours`
+    //   que le reset draine. Pendant cet `await`, une écriture de notification
+    //   n'était ni refusée par `_resetEnCours` (contrôle 1 pas encore atteint)
+    //   ni vue par le drain : elle pouvait se terminer APRÈS l'effacement et
+    //   RECRÉER la file. C'est exactement la résurrection R-13.
+    //
+    //   Correctif : on ne fait plus AUCUN `await` avant `_ecrireProtege`.
+    //   La décision de sommeil est calculée en SYNCHRONE sur le cache, et le
+    //   chargement éventuel du cache est déplacé À L'INTÉRIEUR de l'écriture
+    //   protégée, c'est-à-dire sous la barrière.
+    //
+    //   ⚠️ Aucune règle métier n'est modifiée : `deciderSousSommeil` est
+    //   appelée avec les mêmes arguments et rend les mêmes issues.
+    final PlageSommeil plage = _plageSommeilCache;
+    IssueSommeil issue;
+    try {
+      issue = deciderSousSommeil(
+        type: alert.type.name,
+        heureDepart: alert.heureDepart,
+        instant: DateTime.now(),
+        plage: plage,
+      );
+    } catch (e) {
+      // Le mode Sommeil ne doit JAMAIS bloquer une notification :
+      // en cas d'anomalie de décision, on émet normalement.
+      debugPrint('AlertService[§15] décision sommeil échouée : $e');
+      issue = IssueSommeil.emettreMaintenant;
+    }
+
+    if (issue == IssueSommeil.abandonnerObsolete) {
+      // Rappel périmé (départ antérieur à la sortie de plage) : on ne
+      // l'émet pas — « ne pas émettre tardivement un rappel obsolète ».
+      debugPrint('AlertService[§15] rappel obsolète non émis : ${alert.id}'
+          ' (${alert.type.name})');
+      return;
+    }
+    if (issue == IssueSommeil.conserverPourLaSortie) {
+      // ★ Report : la notification reste dans la file persistée. Le Worker
+      //   Kotlin la retrouve à la sortie de la plage. Rien n'est supprimé ici.
+      await _enfilerNotifPersistee(alert);
+      return;
+    }
+
     final notifId = alert.id.hashCode.abs() % 100000;
 
     // Stratégie 1 : MethodChannel si app en premier plan
@@ -1295,21 +1467,163 @@ class AlertService extends ChangeNotifier {
 
     // Stratégie 2 : écrire dans SharedPreferences pour que le Worker
     // Kotlin envoie la notification même si l'app est fermée
+    await _enfilerNotifPersistee(alert, notifId: notifId);
+  }
+
+  /// ★ R21 §15 — file persistée des notifications, isolée pour être
+  /// partagée entre « émission normale » et « report pour cause de sommeil ».
+  /// ★ R21 §7 — sérialisation V2 (JSON par entrée) : plus aucune perte sur
+  ///   `|`, sauts de ligne, accents, emoji ou données structurées.
+  Future<void> _enfilerNotifPersistee(AppAlert alert, {int? notifId}) async {
+    final id = notifId ?? (alert.id.hashCode.abs() % 100000);
+    final entree = EntreeNotifV2(
+      id: id,
+      cat: catDepuisTypeAlerte(alert.type.name),
+      titre: alert.titre,
+      message: alert.message,
+      timestampMs: DateTime.now().millisecondsSinceEpoch,
+    );
     // ★ B5c — chemin d'écriture n°2 : passe par la barrière.
     await _ecrireProtege((prefs) async {
-      // Format JSON compatible Android natif : getString/setString + jsonEncode
-      // (setStringList Flutter n'est pas lisible par getStringSet Kotlin)
-      final existing = prefs.getString('flutter.hippique_pending_notifs');
+      final existing = prefs.getString(kCleLogiqueFileNotifs);
       final pending = existing != null
           ? List<String>.from(jsonDecode(existing) as List)
           : <String>[];
-      // Format : id|titre|message|timestamp
-      final entry = '$notifId|${alert.titre}|${alert.message}|${DateTime.now().millisecondsSinceEpoch}';
-      // Garder max 10 notifications en attente
-      pending.add(entry);
-      if (pending.length > 10) pending.removeAt(0);
-      await prefs.setString('flutter.hippique_pending_notifs', jsonEncode(pending));
+      pending.add(entree.encoder());
+      // Garder max 10 notifications en attente. Une entrée ILLISIBLE n'est
+      // jamais supprimée par ce plafond : seules les plus anciennes
+      // DÉCODABLES sont retirées en premier.
+      while (pending.length > 10) {
+        final idx = pending.indexWhere((e) => EntreeNotifV2.decoder(e) != null);
+        pending.removeAt(idx >= 0 ? idx : 0);
+      }
+      await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
     });
+  }
+
+  /// ★ R21 §15/§3 — plage de sommeil en cache mémoire.
+  ///
+  /// `PlageSommeil.inactive` est la valeur de départ EXACTE de
+  /// `PlageSommeil.depuisJson(null)` : une absence de configuration se traduit
+  /// par « aucune plage », donc aucune retenue. Ce n'est pas une règle
+  /// nouvelle, c'est la valeur par défaut déjà définie par le module.
+  ///
+  /// Le cache est PRÉ-REMPLI par `_load()` et n'est jamais remis à `null` :
+  /// la porte d'émission est synchrone, elle ne peut pas attendre une lecture
+  /// disque. Une invalidation conserve donc l'ancienne valeur le temps de la
+  /// relecture — mieux vaut appliquer un instant l'ancienne plage que
+  /// d'émettre en pleine plage de sommeil parce que le cache serait vide.
+  PlageSommeil _plageSommeilCache = PlageSommeil.inactive;
+
+  Future<PlageSommeil> _plageSommeilCourante() async {
+    final prefs = await SharedPreferences.getInstance();
+    final p = PlageSommeil.depuisJson(prefs.getString('alerte_sommeil_v1'));
+    _plageSommeilCache = p;
+    return p;
+  }
+
+  /// Force la relecture de la plage après modification des réglages.
+  ///
+  /// Volontairement SYNCHRONE du point de vue de l'appelant (le widget de
+  /// réglages n'a rien à attendre) : la relecture se fait en arrière-plan et
+  /// remplace le cache dès qu'elle aboutit.
+  void invaliderPlageSommeil() {
+    _plageSommeilCourante().ignore();
+  }
+
+  /// ★ R21 §3 — diagnostic en LECTURE SEULE de la plage réellement appliquée.
+  ///
+  /// Exposé uniquement pour permettre à un test de mesurer l'état du cache
+  /// sans le modifier. Ne participe à aucune décision métier.
+  PlageSommeil plageSommeilPourDiagnostic() => _plageSommeilCache;
+
+  // ══════════════════════════════════════════════════════════════════════
+  // ★ R21 §6 — MIGRATION de la file de notifications.
+  //
+  // Ancienne situation : le code écrivait la clé logique
+  //   'flutter.hippique_pending_notifs'
+  // que `shared_preferences` préfixait une seconde fois, produisant la clé
+  // physique 'flutter.flutter.hippique_pending_notifs'. Kotlin, lui, lit
+  // 'flutter.hippique_pending_notifs'. Les notifications n'étaient jamais lues.
+  //
+  // Règles de sécurité appliquées :
+  //   1. On ne supprime l'ancienne clé QUE si la fusion a réellement abouti
+  //      et que la relecture confirme la présence de toutes les entrées.
+  //   2. Aucune entrée n'est perdue : les doublons (même id + même timestamp)
+  //      sont fusionnés, pas écrasés.
+  //   3. Une entrée illisible est CONSERVÉE telle quelle.
+  //   4. La migration est idempotente : la relancer ne duplique rien.
+  //   5. En cas d'interruption avant la suppression, l'ancienne clé reste
+  //      présente et la migration sera rejouée au prochain démarrage.
+  // ══════════════════════════════════════════════════════════════════════
+  Future<bool> _migrerFileNotificationsSiBesoin(SharedPreferences prefs) async {
+    // getString sur l'ANCIENNE clé logique applique le préfixe → lit la clé
+    // physique fautive. C'est exactement ce que l'on veut récupérer.
+    final ancienne = prefs.getString(kCleLogiqueFautive);
+    if (ancienne == null || ancienne.isEmpty) return true; // rien à migrer
+
+    final nouvelle = prefs.getString(kCleLogiqueFileNotifs);
+
+    final List<String> fusion;
+    try {
+      final a = (jsonDecode(ancienne) as List).cast<dynamic>();
+      final b = nouvelle != null
+          ? (jsonDecode(nouvelle) as List).cast<dynamic>()
+          : <dynamic>[];
+      fusion = <String>[];
+      final vus = <String>{};
+      for (final e in [...b, ...a]) {
+        final s = e.toString();
+        // Déduplication stable : une même entrée (id + ts) n'est gardée qu'une fois.
+        final cle = _cleDedupEntree(s);
+        if (cle != null && !vus.add(cle)) continue;
+        fusion.add(s);
+      }
+    } catch (e) {
+      // Ancienne valeur illisible : on ne la détruit PAS. On la laisse en place
+      // pour qu'elle puisse être diagnostiquée, et on n'écrit rien.
+      debugPrint('AlertService[§6] migration reportée, ancienne valeur '
+          'illisible (conservée) : $e');
+      return false;
+    }
+
+    var ecrit = false;
+    await _ecrireProtege((p) async {
+      await p.setString(kCleLogiqueFileNotifs, jsonEncode(fusion));
+      ecrit = true;
+    });
+    if (!ecrit) return false; // écriture refusée (reset en cours…) → on réessaiera
+
+    // VÉRIFICATION avant suppression : la clé physique doit contenir
+    // exactement les entrées fusionnées. Sinon on conserve l'ancienne.
+    final relu = prefs.getString(kCleLogiqueFileNotifs);
+    List<dynamic>? verif;
+    try {
+      verif = relu != null ? jsonDecode(relu) as List : null;
+    } catch (_) {
+      verif = null;
+    }
+    if (verif == null || verif.length < fusion.length) {
+      debugPrint('AlertService[§6] relecture insuffisante '
+          '(${verif?.length}/${fusion.length}) — ancienne clé conservée');
+      return false;
+    }
+
+    // Suppression de l'ancienne clé SEULEMENT maintenant.
+    await _ecrireProtege((p) async {
+      await p.remove(kCleLogiqueFautive);
+    });
+    debugPrint('AlertService[§6] migration terminée : '
+        '${fusion.length} entrée(s) dans $kClePhysiqueFileNotifs');
+    return true;
+  }
+
+  /// Clé de déduplication d'une entrée, ou `null` si elle est illisible
+  /// (auquel cas elle n'est jamais dédupliquée, donc jamais perdue).
+  String? _cleDedupEntree(String s) {
+    final e = EntreeNotifV2.decoder(s);
+    if (e == null) return null;
+    return '${e.id}@${e.timestampMs}';
   }
 
   /// Appel externe pour signaler un résultat de course
@@ -1340,13 +1654,48 @@ class AlertService extends ChangeNotifier {
       list.removeWhere((e) =>
         (e as Map)['numR'] == numR && e['numC'] == numC);
 
+      // ★ R21 §2 — RÉCUPÉRATION DE L'HEURE MANQUANTE DEPUIS UNE SOURCE FIABLE.
+      //
+      //   DÉFAUT MESURÉ : `heure` vaut `''` par défaut. Les deux producteurs
+      //   Kotlin ignorent d'emblée un favori dont l'heure est vide
+      //   (`heureStr.length < 5` dans `alerterDepartProchain`,
+      //   `heureStr.isEmpty()` dans `alerter30MinAvantDepart`). Un favori
+      //   enregistré sans heure rendait donc STRUCTURELLEMENT inatteignables
+      //   le rappel 30 min et l'alerte 10 min.
+      //
+      //   SOURCE UNIQUE AUTORISÉE : `TrackedCourse`, déjà exploitée par
+      //   l'application, jamais une donnée inventée. On ne retient la course
+      //   que si son IDENTITÉ COMPLÈTE concorde :
+      //     • même réunion   (numReunion == numR) ;
+      //     • même course    (numCourse  == numC) ;
+      //     • même DATE DE DÉPART — lue sur `tc.key`, qui vaut
+      //       'R{numR}C{numC}_{ddmmyyyy}' (cf. `TrackedCourse.key`), donc la
+      //       date réelle du départ et non la date du jour.
+      //
+      //   Ce que cela garantit vis-à-vis du « changement d'heure de départ » :
+      //   un décalage HORAIRE de la même course est récupéré (c'est
+      //   précisément une heure plus récente et fiable) ; un décalage de DATE
+      //   ne l'est pas (l'identité datée ne concorde plus) et le favori
+      //   conserve alors `''`. Dans les deux cas on n'écrit jamais une heure
+      //   qui ne provienne pas de `TrackedCourse`.
+      //
+      //   Si aucune course ne concorde : on laisse `heure` tel quel (donc `''`).
+      //   Ce n'est PAS un champ nouveau : `''` est le mécanisme d'heure
+      //   inconnue DÉJÀ en place et déjà honoré par les deux producteurs
+      //   natifs. Le favori est conservé, jamais supprimé.
+      final String heureRetenue = _heureFiablePourFavori(
+        heureFournie: heure,
+        numR: numR,
+        numC: numC,
+      );
+
       list.add({
         'numR': numR,
         'numC': numC,
         'nomCourse': nomCourse,
         'hippodrome': hippodrome,
         'scoreIA': scoreIA,
-        'heure': heure,         // ★ v9.5
+        'heure': heureRetenue,  // ★ v9.5, complétée par R21 §2 si vide
         'distance': distance,   // ★ v9.5
         'prix': prix,           // ★ v9.5
         'dejaParI': false,
@@ -1360,6 +1709,46 @@ class AlertService extends ChangeNotifier {
 
       await prefs.setString(_favoritesKey, json.encode(trimmed));
     });
+  }
+
+  /// ★ R21 §2 — heure de départ fiable d'un favori, ou `''` si inconnue.
+  ///
+  /// Ne PRÉSUPPOSE jamais une heure : elle ne peut provenir que d'un
+  /// `TrackedCourse` dont l'identité complète (réunion + course + date de
+  /// départ) concorde avec le favori. Aucune valeur n'est fabriquée, aucune
+  /// valeur par défaut n'est appliquée.
+  ///
+  /// Rend `heureFournie` inchangé si elle est déjà renseignée : on ne remplace
+  /// jamais une heure existante. Rend `''` si aucune source fiable ne concorde
+  /// — `''` étant le mécanisme d'heure inconnue déjà honoré par Kotlin.
+  String _heureFiablePourFavori({
+    required String heureFournie,
+    required int numR,
+    required int numC,
+  }) {
+    // Une heure déjà transmise par l'appelant n'est jamais écrasée.
+    if (heureFournie.trim().isNotEmpty) return heureFournie;
+
+    TrackedCourse? correspondance;
+    for (final tc in _trackedCourses.values) {
+      if (tc.numReunion != numR || tc.numCourse != numC) continue;
+      correspondance = tc;
+      break;
+    }
+    if (correspondance == null) return '';
+
+    // Identité datée : `key` = 'R{numR}C{numC}_{ddmmyyyy}'. On vérifie que la
+    // date portée par la clé est bien celle du départ effectif, ce qui écarte
+    // les courses homonymes d'un autre jour.
+    final d = correspondance.heureDepart;
+    final dateAttendue = '${d.day.toString().padLeft(2, '0')}'
+        '${d.month.toString().padLeft(2, '0')}'
+        '${d.year}';
+    if (!correspondance.key.endsWith('_$dateAttendue')) return '';
+
+    final h = d.hour.toString().padLeft(2, '0');
+    final m = d.minute.toString().padLeft(2, '0');
+    return '$h:$m';
   }
 
   /// Marque un favori comme "déjà parié" pour éviter les alertes redondantes.
@@ -1589,46 +1978,142 @@ class AlertService extends ChangeNotifier {
     ));
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // ★ R21 §ELO — ÉMISSION D'UNE NOTIFICATION « CHEVAL EN PROGRESSION ELO »
+  //
+  // POINT D'ENTRÉE PUBLIC unique de cette famille. Il n'existe pas de second
+  // service de notifications : tout passe par `_addAlert`, donc par les mêmes
+  // protections que les neuf autres types.
+  //
+  // CE QUI EST RÉUTILISÉ, SANS AUCUNE DUPLICATION :
+  //   • `_config.activerProgressionElo`  — réglage dédié (voir `AlertConfig`) ;
+  //   • déduplication par `id` dans `_addAlert` (`_sentAlertIds`), persistée
+  //     dans `alert_sent_ids_v1` et donc conservée après redémarrage ;
+  //   • `_resetEnCours` : aucune émission pendant un reset autorisé ;
+  //   • `_save()` puis `_sendNativeNotification`, cette dernière appliquant la
+  //     porte du mode Sommeil et la file persistée `hippique_pending_notifs`
+  //     que le Worker Kotlin consomme.
+  //
+  // ★ DÉCISION UTILISATEUR (§3) — FILTRE DE PÉRIMÈTRE VOLONTAIREMENT NON APPLIQUÉ.
+  //
+  //   Ma version précédente appliquait `_coursePasseFiltreByCourseKey(courseKey)`,
+  //   par analogie avec `ajouterAlertNonPartant`. C'ÉTAIT UNE CONTRADICTION avec
+  //   la décision reçue : « la surveillance ELO doit fonctionner indépendamment
+  //   des courses favorites, des courses suivies, des chevaux suivis
+  //   manuellement. Un filtre existant ne doit pas contredire cette décision. »
+  //
+  //   Conséquence mesurée de mon ancienne version : un utilisateur ayant coché
+  //   « alertes uniquement pour mes favoris » (structure PAR DÉFAUT de
+  //   `AlertConfig` quand `scopeToutes` est décoché) ne recevait AUCUNE
+  //   notification ELO, alors que la surveillance, elle, continuait de
+  //   fonctionner — donc une fonctionnalité silencieusement inerte pour une
+  //   partie des utilisateurs.
+  //
+  //   Le filtre est donc RETIRÉ de cette famille. Il reste appliqué, inchangé,
+  //   aux familles auxquelles il appartient (non-partants, dernière chance,
+  //   rappels de mise) : aucune de ces lignes n'est touchée.
+  //
+  //   ⚠️ CE QUI RESTE APPLIQUÉ : le réglage dédié, la déduplication, la porte
+  //      de reset et le mode Sommeil. Rien d'autre n'est contourné.
+  //
+  // IDENTIFIANT DE DÉDUPLICATION — « une seule notification ELO par cheval et
+  // par course » (§4) :
+  //   `elo::<nomNormalisé>|<discipline>::<dateStr>::R<numR>C<numC>`
+  //   Le nom normalisé et la discipline sont obtenus par les fonctions
+  //   PUBLIQUES de `SurveillanceEloService`, c'est-à-dire exactement celles qui
+  //   constituent la clé ELO : il n'existe pas deux normalisations.
+  //   Conséquence mesurée et voulue : deux homonymes de disciplines
+  //   différentes produisent DEUX identifiants, donc deux notifications — ce
+  //   sont deux chevaux distincts au sens du système ELO.
+  //
+  // CE QU'ELLE NE FAIT PAS :
+  //   • aucun calcul ELO, aucune lecture de rating, aucun recalcul de
+  //     progression : les valeurs affichées sont celles de l'état surveillé,
+  //     lui-même recopié d'`EloScore` ;
+  //   • aucune influence sur les pronostics, le classement ou l'ordre des
+  //     partants ;
+  //   • aucune écriture dans la liste de surveillance (elle est en LECTURE) ;
+  //   • aucune recherche par le seul nom : la correspondance est établie par
+  //     l'appelant (`DataRefreshService`) sur la clé nom+discipline.
+  //
+  // Rend `true` si l'alerte a été effectivement soumise à `_addAlert`,
+  // `false` si elle a été écartée (réglage désactivé, périmètre, doublon,
+  // reset en cours). Ce booléen n'est pas une preuve d'affichage système :
+  // il atteste seulement que l'alerte a franchi les portes de ce service.
+  // ══════════════════════════════════════════════════════════════════════════
+  bool signalerProgressionElo({
+    required ChevalSurveille cheval,
+    required String nomCourse,
+    required String hippodrome,
+    required String dateStr,
+    required int numReunion,
+    required int numCourse,
+    DateTime? heureDepart,
+  }) {
+    // ── Porte 1 : le réglage dédié. Placée AVANT toute construction d'objet,
+    //    comme `envoyerNotifResultatsDisponibles` le fait pour `activerResultats`.
+    if (!_config.activerProgressionElo) return false;
+
+    // ── ★ AUCUN filtre de périmètre ici (décision utilisateur §3).
+    //    Les deux lignes ci-dessous REMPLACENT le filtre retiré :
+    //      • la surveillance ELO est indépendante des favoris et des suivis ;
+    //      • elle respecte en revanche le réglage dédié (porte 1) et la
+    //        déduplication de `_addAlert`.
+    //
+    //    La seule condition conservée est l'existence d'une identité de course
+    //    exploitable : sans `numReunion` ni `numCourse`, l'identifiant de
+    //    déduplication serait ambigu (« une notification par cheval et par
+    //    course » ne serait plus garanti). Ce n'est pas un filtre de
+    //    périmètre, c'est une condition d'intégrité de l'identifiant.
+    if (numReunion <= 0 || numCourse <= 0) return false;
+
+    // ── Identité de déduplication. `nomNormalise` et `normaliserDiscipline`
+    //    sont les fonctions publiques qui composent la clé ELO réelle.
+    final String courseKey = 'R${numReunion}C$numCourse';
+    final String id = 'elo::'
+        '${SurveillanceEloService.nomNormalise(cheval.nom)}'
+        '|${SurveillanceEloService.normaliserDiscipline(cheval.discipline)}'
+        '::$dateStr::$courseKey';
+
+    final EtatEloCheval etat = cheval.etat;
+    final StringBuffer msg = StringBuffer()
+      ..writeln('ELO : ${etat.ratingAffiche} — '
+          'Progression : ${etat.progressionAffichee} points/mois')
+      ..writeln('$nomCourse — $hippodrome')
+      ..write('Réunion $numReunion, course $numCourse');
+    if (heureDepart != null) {
+      final String h = heureDepart.hour.toString().padLeft(2, '0');
+      final String m = heureDepart.minute.toString().padLeft(2, '0');
+      msg.write(' — départ $h:$m');
+    }
+
+    // `heureDepart` est transmis à la porte du mode Sommeil : ce type d'alerte
+    // n'est PAS dans `typesLiesAuDepart`, il est donc conservé pour la sortie
+    // de plage, jamais abandonné. On transmet quand même l'heure réelle :
+    // c'est l'information exacte, et elle rend l'affichage correct.
+    // ★ R21 §A3 — on PROPAGE le résultat réel de `_addAlert` au lieu de
+    //   supposer un succès. Rend donc `false` sur doublon ou reset en cours.
+    return _addAlert(AppAlert(
+      id:          id,
+      type:        AlertType.progressionElo,
+      titre:       '📈 ${cheval.nom} — ELO en progression',
+      message:     msg.toString(),
+      timestamp:   DateTime.now(),
+      numReunion:  numReunion,
+      numCourse:   numCourse,
+      dateStrCourse: dateStr,
+      heureDepart: heureDepart,
+    ));
+  }
+
   /// ★ v9.79 : Notification "Résultats disponibles" — envoyée automatiquement
   /// quand DataRefreshService récupère des arrivées officielles PMU.
   /// Anti-doublon via _sentAlertIds : une seule notif push par journée calendaire.
   /// _addAlert() appelle déjà _sendNativeNotification() → push Android garanti.
-  // ★ v9.92 : Alerte convergence IA + mouvement de cote
-  // ★ v10.20 FIX : respecte le filtre scope
-  void ajouterAlertConvergenceIACote({
-    required String courseKey,
-    required String nomCourse,
-    required String hippodrome,
-    required String nomCheval,
-    required String numero,
-    required double coteDebut,
-    required double coteFin,
-    required String delta,
-    required double scoreIA,
-  }) {
-    // ★ v10.20 : vérifier le filtre scope AVANT d'envoyer la notification
-    if (!_coursePasseFiltreByCourseKey(courseKey)) return;
-
-    final alertId = '${courseKey}_convergence_$numero';
-    final now     = DateTime.now();
-    int? numR, numC;
-    final mKey = RegExp(r'R(\d+)C(\d+)').firstMatch(courseKey);
-    if (mKey != null) {
-      numR = int.tryParse(mKey.group(1)!);
-      numC = int.tryParse(mKey.group(2)!);
-    }
-    _addAlert(AppAlert(
-      id:        alertId,
-      type:      AlertType.courseImminente,
-      titre:     '🔥 Signal fort — N°$numero $nomCheval',
-      message:   'Cote ${coteDebut.toStringAsFixed(1)} → ${coteFin.toStringAsFixed(1)} ($delta en < 15 min)\n'
-                 'IA : ${scoreIA.toStringAsFixed(0)}/100 — Argent informé + IA alignés\n'
-                 '$nomCourse',
-      timestamp: now,
-      numReunion: numR,
-      numCourse:  numC,
-    ));
-  }
+  // ★ R21 §3 — `ajouterAlertConvergenceIACote()` SUPPRIMÉE (famille
+  //   « convergence IA + cote »). Les mouvements de cote qui l'alimentaient
+  //   restent calculés et stockés par `CoteTrackerService` : rien n'est perdu
+  //   côté données ni côté IA.
 
   /// ★ v10.20 FIX : Résultats — toujours envoyé (pas de filtre par course,
   /// c'est une info globale de la journée, pas une alerte de course spécifique).
@@ -1947,61 +2432,13 @@ class AlertService extends ChangeNotifier {
     ).typePari;
   }
 
-  // ── ★ v10.24 : Feature #2 — Alerte "Cote qui chute" ─────────────────────────
-  // Clé anti-doublon : 1 alerte par cheval par session
-  final Set<String> _coteChuteNotifies = {};
+  // ★ R21 §1 — `_coteChuteNotifies` SUPPRIMÉ (ensemble anti-doublon de la
+  //   famille « cote qui chute »). Aucun producteur ne subsistait après §3,
+  //   donc il ne pouvait plus que rester vide.
 
-  /// Vérifie les mouvements de cotes et notifie si chute ≥ 20% sur 1h.
-  /// Appelé par CoteTrackerService via callback (pas d'import circulaire).
-  void verifierCotesChute() {
-    if (!_config.activerCoteChute) return;
-    final fn = _getCotesChute;
-    if (fn == null) return;
-
-    final mouvements = fn();
-    for (final m in mouvements) {
-      final courseKey  = m['courseKey']  as String? ?? '';
-      final nomCourse  = m['nomCourse']  as String? ?? '';
-      final hippodrome = m['hippodrome'] as String? ?? '';
-      final numero     = m['numero']     as String? ?? '';
-      final nom        = m['nom']        as String? ?? '';
-      final coteDebut  = (m['coteDebut']  as num?)?.toDouble() ?? 0.0;
-      final coteFin    = (m['coteFin']    as num?)?.toDouble() ?? 0.0;
-      final variation  = (m['variationPct'] as num?)?.toDouble() ?? 0.0;
-
-      // Seuil : baisse ≥ 20% (forte_baisse ou effondrement)
-      if (variation > -20) continue;
-
-      final alertId = '${courseKey}_cote_chute_$numero';
-      if (_coteChuteNotifies.contains(alertId)) continue;
-      _coteChuteNotifies.add(alertId);
-
-      final emoji = variation <= -40 ? '🔥' : '📉';
-      final label = variation <= -40 ? 'Effondrement' : 'Forte baisse';
-      final deltaStr = '${variation.toStringAsFixed(0)}%';
-
-      int? numR, numC;
-      final mKey = RegExp(r'R(\d+)C(\d+)').firstMatch(courseKey);
-      if (mKey != null) {
-        numR = int.tryParse(mKey.group(1)!);
-        numC = int.tryParse(mKey.group(2)!);
-      }
-
-      _addAlert(AppAlert(
-        id:      alertId,
-        type:    AlertType.coteBaisse,
-        titre:   '$emoji $label cote — N°$numero $nom',
-        message: 'Cote : ${coteDebut.toStringAsFixed(1)} → ${coteFin.toStringAsFixed(1)} ($deltaStr)\n'
-                 '$nomCourse — $hippodrome\n'
-                 'Signal d\'argent informé — vérifiez le pronostic IA',
-        timestamp: DateTime.now(),
-        numReunion: numR,
-        numCourse:  numC,
-      ));
-
-      if (kDebugMode) debugPrint('[AlertService] 📉 Cote chute: N°$numero $nom $deltaStr dans $courseKey');
-    }
-  }
+  // ★ R21 §3 — `verifierCotesChute()` SUPPRIMÉE (famille « variation/chute
+  //   de cote »). Aucun appelant n'existait. Les données de mouvement de cote
+  //   restent acquises et stockées par `CoteTrackerService`.
 
   // ── ★ v10.24 : Feature #9 — Rappel quotidien à heure fixe ───────────────────
   /// Démarre ou redémarre le timer de rappel quotidien.
@@ -3374,7 +3811,7 @@ class AlertService extends ChangeNotifier {
   /// Pourquoi ne pas passer par `recharger()` ? Parce que `_load()` relit le
   /// disque — vide — mais ne jette pas les collections dont les clés sont
   /// absentes (`addAll` sans `clear` sur `_sentAlertIds`, `_resultatsVerifies`
-  /// et `_coteChuteNotifies`), et surtout parce que le prochain `_save()`
+  /// et `_resultatsVerifies`), et surtout parce que le prochain `_save()`
   /// réécrirait intégralement l'ancien contenu.
   ///
   /// Ordre imposé :
@@ -3427,7 +3864,6 @@ class AlertService extends ChangeNotifier {
       _trackedCourses.clear();
       _sentAlertIds.clear();
       _resultatsVerifies.clear();
-      _coteChuteNotifies.clear();
       _disqDetectes.clear();
       _conseilIANotifies.clear();
       _config = AlertConfig.defaut;

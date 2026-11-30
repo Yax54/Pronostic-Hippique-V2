@@ -409,7 +409,14 @@ class BackupService {
     // ★ v10.62 : Figeage des 5 widgets premium du jour (conseilJour/meilleurPari/topEquilibre/plusSur/plusRentable)
     // Non recalculable — doit être restauré pour préserver le figeage inter-sessions.
     'premium_widgets_selection_jour_v1',
-    // Note : ia_rapport_hebdo_v1 retiré (jamais écrit — clé orpheline v9.87)
+    // ★ R21 §7 — `ia_rapport_hebdo_v1` N'EST PLUS UNE CLÉ ORPHELINE.
+    //   Elle est désormais réellement produite par
+    //   `IaMemoryService` (après `_ajouterRapport`), au format attendu par
+    //   `HippiqueWorker.envoyerRapportHebdomadaire()`. Elle reste
+    //   volontairement HORS du périmètre de sauvegarde : c'est une donnée
+    //   recalculable à partir de `ia_rapports_v1`, qui, lui, est sauvegardé.
+    //   La restaurer n'apporterait rien et pourrait réinjecter un bilan
+    //   obsolète dans la notification du lundi.
   ];
 
   // 📡 ELO & Cote — données dynamiques par discipline
@@ -520,7 +527,19 @@ class BackupService {
     'conseil_ia_notifies_v1_date',
     'conseil_ia_resume_date', // Date du dernier résumé matinal
     // ★ v9.94-audit : clés manquantes
-    'alert_cote_chute_notifies_v1', // Anti-doublons alertes cote chute (alert_service)
+    // ★ R21 §1 — `alert_cote_chute_notifies_v1` RETIRÉE de ce groupe.
+    //
+    //   Autorisation explicite. Cette clé n'était que l'anti-doublon de la
+    //   famille « cote qui chute », supprimée en §3. Son unique producteur
+    //   (`_coteChuteNotifies.add(...)` dans `verifierCotesChute()`) a disparu
+    //   avec la famille : le service ne pouvait plus qu'y relire puis y
+    //   réécrire une liste figée, sans jamais y ajouter quoi que ce soit.
+    //
+    //   Effet du retrait : elle cesse d'être sauvegardée, restaurée et
+    //   réinitialisée. C'est la décision validée (cf. §1 « procéder à leur
+    //   nettoyage complet »), et elle ne touche AUCUNE donnée de cote —
+    //   `cote_tracker_mouvements_v1`, `cote_mouvements_live_v1` et les cotes
+    //   acquises restent, eux, dans `_keysELO` / intégralement préservés.
     'data_refresh_resume_hebdo_date', // Date dernier résumé hebdo lundi (data_refresh_service)
     'alerte_sommeil_v1', // ★ v10.41 : Mode Sommeil — plage horaire sans alertes
     // ★ CHANTIER 2/3 — IDEMPOTENCE DES GAINS OFFICIELS TARDIFS.
@@ -638,12 +657,34 @@ class BackupService {
   //   dans `reinitialiserAlertes()`.
   //
   //   Rappel technique : `SharedPreferences` préfixe TOUTE clé par 'flutter.'
-  //   côté natif (shared_preferences_legacy.dart:173). La clé réellement écrite
-  //   par Dart est donc 'flutter.flutter.hippique_pending_notifs', et c'est
-  //   bien celle-ci qu'un `prefs.remove('flutter.hippique_pending_notifs')`
-  //   supprime — le préfixe est ajouté automatiquement.
+  //   côté natif (shared_preferences_legacy.dart:173). Une clé LOGIQUE
+  //   'flutter.hippique_pending_notifs' produit donc la clé PHYSIQUE
+  //   'flutter.flutter.hippique_pending_notifs' — c'était la clé écrite avant
+  //   R21 §5, et c'est elle que l'ancienne liste ci-dessous visait.
+  //
+  //   ★ R21 §6 — CORRECTION D'UN DÉFAUT INTRODUIT PAR R21 §5.
+  //
+  //   Depuis §5, `AlertService` écrit la clé LOGIQUE 'hippique_pending_notifs',
+  //   soit la clé PHYSIQUE 'flutter.hippique_pending_notifs' — celle que lit
+  //   réellement `HippiqueWorker.kt`. L'ancienne liste ne visait que l'ancienne
+  //   clé physique : `reinitialiserComplet()` et `reinitialiserAlertes()`
+  //   auraient donc laissé INTACTS jusqu'à 10 notifications en attente, et le
+  //   Worker les aurait émises après le reset. C'est exactement le défaut B5c
+  //   R-13 que la liste avait été créée pour corriger.
+  //
+  //   Les DEUX emplacements sont désormais effacés :
+  //     • 'hippique_pending_notifs'         → physique 'flutter.hippique_…'
+  //       (clé courante, lue par Kotlin) ;
+  //     • 'flutter.hippique_pending_notifs' → physique 'flutter.flutter.hippique_…'
+  //       (clé historique, encore présente sur les installations non encore
+  //       migrées — cf. `AlertService._migrerFileNotificationsSiBesoin`).
+  //
+  //   Aucune règle métier n'est modifiée : la file reste hors de
+  //   `_collecterDonnees()` (restaurer des notifications périmées n'a aucun
+  //   sens) et reste effacée par les deux mêmes points d'entrée.
   static const _keysNotificationsEnAttente = [
-    'flutter.hippique_pending_notifs',
+    'hippique_pending_notifs', // clé logique courante → 'flutter.hippique_…'
+    'flutter.hippique_pending_notifs', // clé logique historique → 'flutter.flutter.…'
   ];
 
   // Toutes les cles reunies (pour reinitialisation complete)

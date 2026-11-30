@@ -23,7 +23,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
-import 'alert_service.dart';
+// ★ R21 §3 — import 'alert_service.dart' retiré : plus aucune alerte de cote.
 
 // ── Snapshot d'une cote à un instant T ──────────────────────────────────────
 class SnapshotCote {
@@ -154,10 +154,9 @@ class CoteTrackerService {
 
   // ── Démarrage / arrêt ────────────────────────────────────────────────────
   void demarrer(List<ZtReunion> reunions) {
-    // ★ v10.24 : injecter le callback "cotes qui chutent" dans AlertService
-    // (évite l'import circulaire : CoteTracker → AlertService déjà présent,
-    //  AlertService → CoteTracker serait circulaire)
-    AlertService.instance.setCotesChuteCallback(_getCotesChuteActuelles);
+    // ★ R21 §3 — plus d'injection de callback : la famille « chute de cote »
+    //   n'émet plus de notification. Les mouvements restent calculés et
+    //   stockés (acquisitions et IA inchangées).
 
     _pollTimer?.cancel();
     // Poll toutes les 3 minutes
@@ -168,27 +167,9 @@ class CoteTrackerService {
     _pollCotesImminentes(reunions);
   }
 
-  // ★ v10.24 : retourne les mouvements de cote ≥ 20% de baisse
-  // Format : [{courseKey, numero, nom, variationPct, coteCourante, categorie}]
-  List<Map<String, dynamic>> _getCotesChuteActuelles() {
-    final result = <Map<String, dynamic>>[];
-    _mouvements.forEach((courseKey, mouvs) {
-      for (final m in mouvs) {
-        // forte_baisse = ≤-20%, effondrement = ≤-40%
-        if (m.categorie == 'forte_baisse' || m.categorie == 'effondrement') {
-          result.add({
-            'courseKey':   courseKey,
-            'numero':      m.numero,
-            'nom':         m.nom,
-            'variationPct':m.variationPct,
-            'coteCourante':m.coteCourante,
-            'categorie':   m.categorie,
-          });
-        }
-      }
-    });
-    return result;
-  }
+  // ★ R21 §3 — `_getCotesChuteActuelles()` SUPPRIMÉE : elle n'alimentait
+  //   que la notification de chute de cote, elle-même supprimée.
+
 
   void arreter() {
     _pollTimer?.cancel();
@@ -613,25 +594,9 @@ class CoteTrackerService {
       );
       mouvements.add(m);
 
-      // ── Détection alerte convergence IA + cote ──────────────────────────
-      // Conditions :
-      //   1. Cote chute de plus de 40% depuis le début de la fenêtre
-      //   2. Le cheval est en top 3 IA (scoreIA >= 65 ou rang <= 3)
-      //   3. Le mouvement s'est produit en moins de 15 min
-      //   4. L'alerte n'a pas déjà été envoyée pour ce cheval/course
-      final alerteKey = '$courseKey|${partant.numero}|convergence';
-      if (!_alertesEnvoyees.contains(alerteKey) &&
-          variationPct <= -40 &&
-          partant.scoreIA >= 65 &&
-          snaps.last.horodatage.difference(snaps.first.horodatage).inMinutes <= 15) {
-        _alertesEnvoyees.add(alerteKey);
-        _envoyerAlerteConvergence(
-          courseKey:     courseKey,
-          course:        course,
-          partant:       partant,
-          mouvement:     m,
-        );
-      }
+      // ★ R21 §3 — la famille « convergence IA + cote » est SUPPRIMÉE.
+      //   Le MOUVEMENT reste calculé, conservé et synchronisé : il continue
+      //   d'alimenter l'application et l'IA.
     }
 
     _mouvements[courseKey] = mouvements;
@@ -642,32 +607,6 @@ class CoteTrackerService {
     }
     // ★ v9.99 : persister après chaque calcul
     _sauvegarderMouvements();
-  }
-
-  // ── Alerte push convergence IA + argent informé ───────────────────────────
-  void _envoyerAlerteConvergence({
-    required String       courseKey,
-    required ZtCourse     course,
-    required ZtPartant    partant,
-    required MouvementCote mouvement,
-  }) {
-    final deltaStr = mouvement.deltaStr;
-    AlertService.instance.ajouterAlertConvergenceIACote(
-      courseKey:  courseKey,
-      nomCourse:  course.nom,
-      hippodrome: '', // sera rempli par AlertService depuis la réunion
-      nomCheval:  partant.nom,
-      numero:     partant.numero,
-      coteDebut:  mouvement.coteDebut,
-      coteFin:    mouvement.coteCourante,
-      delta:      deltaStr,
-      scoreIA:    partant.scoreIA,
-    );
-    if (kDebugMode) {
-      debugPrint('[CoteTracker] 🔥 ALERTE CONVERGENCE: ${partant.nom} '
-          'cote ${mouvement.coteDebut}→${mouvement.coteCourante} ($deltaStr) '
-          'IA ${partant.scoreIA.toStringAsFixed(0)}/100');
-    }
   }
 
   // ★ v9.93 POINT 4 : Synchroniser les mouvements de cotes vers SharedPreferences

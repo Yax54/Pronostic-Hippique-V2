@@ -1,0 +1,85 @@
+R21 ?5 ? 4 configurations ? respect des d?sactivations Android
+Nature : mod?le de d?cision, PAS un test appareil.
+
+
+=== A. M?canisme actuel : 1 canal par cat?gorie (6 canaux) ===
+  canal 'favori' cr?? avec son=OUI, vibration=non (?tat r?el du code)
+  SON_ET_VIBRATION ? son=OUI, vibration=non NON conforme
+  SON_SEUL ? son=OUI, vibration=non conforme
+  VIBRATION_SEULE ? son=OUI, vibration=non NON conforme
+  AUCUNE ? son=OUI, vibration=non NON conforme
+  OK   API 33 ? 1 canal/cat?gorie NE permet PAS les 4 configurations
+  OK   API 33 ? la vibration du canal l'emporte sur le Builder (aucune vibration)
+
+=== B. Builder.setSilent() / setSound() / setVibrate() seuls (sans variantes) ===
+  API 24 ? SON_ET_VIBRATION ? son=OUI, vibration=OUI conforme
+  API 24 ? SON_SEUL ? son=OUI, vibration=non conforme
+  API 24 ? VIBRATION_SEULE ? son=non, vibration=OUI conforme
+  API 24 ? AUCUNE ? son=non, vibration=non conforme
+  OK   API 24 ? le Builder seul SUFFIT
+  API 26 ? SON_ET_VIBRATION ? son=OUI, vibration=OUI conforme
+  API 26 ? SON_SEUL ? son=OUI, vibration=OUI NON conforme
+  API 26 ? VIBRATION_SEULE ? son=OUI, vibration=OUI NON conforme
+  API 26 ? AUCUNE ? son=OUI, vibration=OUI NON conforme
+  OK   API 26 ? le Builder seul NE SUFFIT PAS
+
+=== C. 4 variantes de canal par cat?gorie (6 cat?gories ? 24 canaux) ===
+  SON_ET_VIBRATION ? canal favori.sv ? son=OUI, vibration=OUI conforme
+  SON_SEUL ? canal favori.s ? son=OUI, vibration=non conforme
+  VIBRATION_SEULE ? canal favori.v ? son=non, vibration=OUI conforme
+  AUCUNE ? canal favori.a ? son=non, vibration=non conforme
+  OK   API 33 ? les 4 configurations sont atteignables
+  OK   API 33 ? 24 canaux cr??s (6 ? 4)
+  OK   API 33 ? aucun canal modifi? a posteriori
+  OK   D?sactivation 'son' par l'utilisateur est respect?e
+  OK   D?sactivation 'son' n'affecte pas la vibration
+  OK   Blocage du canal par l'utilisateur est respect?
+  OK   L'app NE PEUT PAS lever une d?sactivation utilisateur
+
+=== D. Cr?ation progressive des variantes (? la demande) ===
+  OK   Progressive ? les 4 configurations atteignables
+  OK   Progressive ? seuls les canaux utilis?s existent (4 ici)
+  Canaux cr??s : [favori.sv, favori.s, favori.v, favori.a]
+
+=== E. Ce qui reste IMPOSSIBLE sur API ? 26 (? d?clarer, pas ? contourner) ===
+  OK   Modifier son/vibration d'un canal existant : refus? par le mod?le
+  OK   Le canal reste inchang? apr?s tentative
+  OK   API 26 ? ne peut PAS observer une modification utilisateur
+  OK   API 29 ? observe seulement l'importance
+  OK   API 30 ? observe importance + son
+  OK   setVibrationEffect n'existe qu'? partir de l'API 35
+  OK   setSilent n'existe sur AUCUN NotificationChannel
+
+=== F. API 24?25 : aucune variante possible, mais le Builder suffit ===
+  OK   API 24 ? les 4 configurations atteignables sans canal
+  OK   API 24 ? aucun canal n'existe
+
+=== G. D?NOMBREMENTS R?ELS (r?ponse ? l'?cart 7 ? 4 / 28 ? 24) ===
+  OK   7 cat?gories apr?s suppression du canal de cotes
+  OK   4 variantes par cat?gorie
+  OK   maximum th?orique = 7 ? 4 = 28 canaux
+  OK   apr?s 1 configuration utilis?e ? 1 seul canal cr??
+  OK   4 configurations sur 1 cat?gorie ? 4 canaux
+  OK   les 7 cat?gories ? 4 ? 28 canaux au maximum
+  OK   revenir ? une variante existante ne cr?e rien
+  OK   aucune tentative de modification a posteriori
+  R?capitulatif mesur? : cat?gories=7 variantes=4 max=28 | 1 config=1 | 1 cat?gorie=4 | tout=28
+
+=== H. LES 8 SITUATIONS DE D?SACTIVATION ANDROID ===
+  OK   (1) canal d?sactiv? dans Android ? rien n'est ?mis
+  OK   (2) changement de r?glage son ? nouveau canal, conforme
+  OK   (2) l'ancien canal reste bloqu? (non contourn?)
+  OK   (3) changement de r?glage vibration ? canal distinct, conforme
+  OK   (4) variante inexistante cr??e ? la demande
+  OK   (4) rendu silencieux conforme
+  OK   (5) retour ? l'ancienne variante : la d?sactivation Android TIENT
+  OK   (5) aucune nouvelle cr?ation de canal
+  OK   (6) notifications globalement d?sactiv?es ? rien n'est ?mis
+  OK   (7) groupe d?sactiv? ? tous ses canaux sont muets
+  OK   (8) apr?s red?marrage, aucun canal n'est recr??
+  OK   (8) apr?s red?marrage, les d?sactivations survivent
+  OK   (8) toujours muet apr?s red?marrage
+
+????????????????????????????????????????????
+R?SULTAT : 43/43 v?rifications
+????????????????????????????????????????????

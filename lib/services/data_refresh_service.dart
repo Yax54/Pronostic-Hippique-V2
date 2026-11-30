@@ -29,6 +29,11 @@ import 'ia_memory_models.dart';
 import 'ia_pronostic_engine.dart';
 import 'elo_service.dart';
 import 'alert_service.dart';
+// ★ R21 §ELO — coordination unique de la surveillance des chevaux en
+//   progression ELO. Ce service LIT les ratings déjà calculés, réactualise la
+//   liste persistée et transmet à `AlertService`. Il n'introduit ici aucun
+//   calcul : c'est un point de passage, pas un moteur.
+import 'surveillance_elo_coordination.dart';
 import 'cote_tracker_service.dart';   // ★ v9.92 : critère R mouvement de cote
 import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
     show cascadeRecommandation;
@@ -940,6 +945,47 @@ class DataRefreshService extends ChangeNotifier {
       //    cette mise à jour légitime liée au temps.
       _recupererResultatsAuto();
 
+      // ═══════════════════════════════════════════════════════════════════════
+      // ★ R21 §ELO — DÉTECTION DES CHEVAUX SURVEILLÉS DANS LE PROGRAMME (§2)
+      //
+      //  PLACEMENT MESURÉ : ici, c'est-à-dire APRÈS la réécriture de
+      //  `_reunions` et de l'état des partants, donc quand « les données des
+      //  courses et des partants sont disponibles » au sens de la consigne.
+      //
+      //  ⚠️ INCONDITIONNEL, ET C'EST DÉLIBÉRÉ — écart assumé par rapport au
+      //     conditionnement `aChangeReel` utilisé pour le widget et le tracker
+      //     de cotes. Raison : l'émission est portée par la DÉDUPLICATION
+      //     (`_sentAlertIds`, persistée), pas par un compteur de cycles. Un
+      //     second cycle sur une source inchangée ne peut donc pas produire de
+      //     doublon. En revanche, conditionner ferait manquer une notification
+      //     si le réglage ELO est activé APRÈS le téléchargement, ou si une
+      //     écriture de déduplication a échoué au cycle précédent.
+      //
+      //  ⚠️ AUCUNE ACQUISITION RÉSEAU : la méthode reçoit les réunions DÉJÀ
+      //     chargées. Elle n'appelle jamais le réseau et ne demande jamais un
+      //     autre jour que celui du programme courant.
+      //
+      //  ⚠️ L'ÉTAT DE GÉNÉRATION EST REVÉRIFIÉ : si un reset est survenu
+      //     pendant le chargement, `_estObsolete` a déjà provoqué un retour plus
+      //     haut. La vérification est refaite ici parce que l'appel est
+      //     asynchrone (lecture de la liste persistée).
+      // ═══════════════════════════════════════════════════════════════════════
+      if (!_estObsolete(generationAuDemarrage)) {
+        try {
+          final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+              .instance
+              .detecterDansProgramme(
+                  reunions.isNotEmpty ? reunions : _reunions);
+          if (r.correspondancesTrouvees > 0 && kDebugMode) {
+            debugPrint('[DataRefresh] ★ §ELO $r');
+          }
+        } catch (e) {
+          // La surveillance ne doit jamais faire échouer un rafraîchissement
+          // réussi par ailleurs : l'échec est signalé, pas propagé.
+          debugPrint('[DataRefresh] ⚠️ §ELO détection impossible : $e');
+        }
+      }
+
       // ★ v10.23 : Recalculer les courses Conseil IA + notifier les nouvelles
       //   (§2) Conditionné : le recalcul ne produit un résultat différent que
       //   si les données ont changé. `verifierNouvellesCoursesConseilIA` est
@@ -1653,6 +1699,30 @@ class DataRefreshService extends ChangeNotifier {
     if (etat != EtatPersistanceElo.persistee) {
       debugPrint('[DataRefresh] ⚠️ ELO R${numR}C$numC : ratings NON '
           'CONFIRMÉS (${etat.name}) — aucun rejeu tenté');
+    } else {
+      // ══════════════════════════════════════════════════════════════════
+      // ★ R21 §ELO — ACTUALISATION DE LA SURVEILLANCE APRÈS ÉVOLUTION ELO (§3)
+      //
+      //  Placée UNIQUEMENT sur une persistance CONFIRMÉE : sur `refusee` ou
+      //  `echouee`, l'état ELO réel est incertain, et réévaluer la
+      //  surveillance sur un état non confirmé reviendrait à décider d'une
+      //  entrée ou d'un retrait à partir d'une valeur peut-être jamais écrite.
+      //
+      //  ⚠️ Ce branchement ne fait que LIRE les ratings déjà mis à jour :
+      //     aucune formule, aucun rating, aucun seuil n'est touché.
+      // ══════════════════════════════════════════════════════════════════
+      try {
+        final RepercussionSurveillanceElo r =
+            await CoordinationSurveillanceElo.instance.actualiserDepuisElo();
+        if (r.ecritureNecessaire) {
+          debugPrint('[DataRefresh] ★ §ELO surveillance actualisée après '
+              'arrivée R${numR}C$numC : ${r.bilan}');
+        }
+      } catch (e) {
+        // La surveillance ne doit jamais faire échouer une mise à jour ELO
+        // déjà persistée : l'échec est signalé, pas propagé.
+        debugPrint('[DataRefresh] ⚠️ §ELO actualisation impossible : $e');
+      }
     }
   }
 

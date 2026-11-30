@@ -423,6 +423,32 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
           ),
           if (_config.activerConseilIA)
             _buildConseilIACriteresResume(),
+          // ══════════════════════════════════════════════════════════════
+          // ★ R21 §ELO — RÉGLAGE DÉDIÉ À LA SURVEILLANCE ELO (§3 de la consigne)
+          //
+          //  Ce réglage agit UNIQUEMENT sur l'émission de la notification.
+          //  Il ne désactive NI la surveillance dynamique, NI l'indicateur
+          //  visuel dans les courses : c'est la décision explicite de
+          //  l'utilisateur (§3), et c'est ce que vérifie le test C8-3.
+          //  Le sous-titre le dit à l'utilisateur, pour qu'il ne croie pas
+          //  désactiver la fonctionnalité entière.
+          // ══════════════════════════════════════════════════════════════
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.06),
+              margin: const EdgeInsets.symmetric(vertical: 6)),
+          _buildSwitchTile(
+            icon: Icons.trending_up,
+            color: const Color(0xFF7E57C2),
+            title: 'Cheval en progression ELO',
+            subtitle: 'Notifie quand un cheval suivi (ELO > 1 600, '
+                'progression > 60 pts/mois, 5 courses) participe à une course. '
+                'La surveillance et l\'indicateur dans les courses restent '
+                'actifs même si tu désactives cette notification.',
+            value: _config.activerProgressionElo,
+            onChanged: (v) => setState(() {
+              _config = _config.copyWith(activerProgressionElo: v);
+              _save();
+            }),
+          ),
         ],
       ),
     );
@@ -711,6 +737,8 @@ class _AlertSettingsTabState extends State<AlertSettingsTab> {
       if (_config.activerCoteChute) '📉 Cote qui chute',
       if (_config.activerDerniereChance) '⏳ Dernière chance',
       if (_config.activerConseilIA) '✨ Conseil IA',
+      // ★ R21 §ELO — visible dans le résumé des alertes actives.
+      if (_config.activerProgressionElo) '📈 ELO en progression',
       if (_config.activerRappelQuotidien)
         '📅 Quotidien ${_config.rappelHeure.toString().padLeft(2, '0')}:${_config.rappelMinute.toString().padLeft(2, '0')}',
     ];
@@ -1172,6 +1200,19 @@ class _ModeSommeilWidgetState extends State<_ModeSommeilWidget> {
       'heureFin':    _heureFin,
       'minuteFin':   _minuteFin,
     }));
+    // ★ R21 §3 — INVALIDATION DU CACHE CÔTÉ SERVICE.
+    //
+    //   `AlertService._load()` pré-remplit son cache de plage pour que la
+    //   porte d'émission reste synchrone (cf. commentaire dans `_load`). Sans
+    //   cette invalidation, une plage modifiée par l'utilisateur ne serait
+    //   prise en compte qu'au prochain rechargement du service — le cache
+    //   garderait l'ANCIENNE plage et les notifications seraient filtrées
+    //   selon une configuration qui n'existe plus.
+    //
+    //   Aucune règle n'est introduite : on signale seulement « la valeur
+    //   persistée a changé, relis-la ». Le service relira via `_load()` ou
+    //   via sa lecture de secours à la prochaine décision.
+    widget.alertSvc.invaliderPlageSommeil();
   }
 
   /// Vérifie si on est actuellement en période de sommeil

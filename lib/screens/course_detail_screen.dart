@@ -18,6 +18,9 @@ import '../widgets/arrivee_reelle_widget.dart';
 import '../widgets/ia/ia_speech_widget.dart'; // ★ v9.85
 import '../services/cote_tracker_service.dart'; // ★ v9.97
 import '../services/outsider_service.dart';      // ★ v9.92
+// ★ R21 §ELO — indicateur « ELO en progression » (source unique : la liste
+//   de surveillance persistée, la même que la notification).
+import '../widgets/elo/surveillance_elo_badge.dart';
 
 
 class CourseDetailScreen extends StatefulWidget {
@@ -917,6 +920,26 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               ],
             ),
           ],
+          // ★ R21 §ELO — INDICATEUR « ELO en progression ».
+          //
+          //  Ajouté À LA SUITE des éléments existants, dans le `Column` de la
+          //  carte : il ne déplace aucun autre élément et ne participe à
+          //  aucun tri. La source est la même que celle de la notification et
+          //  de la détection (voir `CoordinationSurveillanceElo`).
+          //
+          //  ⚠️ `widget.course.type` est la discipline RÉELLE de la course :
+          //     c'est exactement celle utilisée pour lire/écrire la clé ELO
+          //     (`EloService.normaliserDiscipline`), donc aucune divergence.
+          Padding(
+            padding: const EdgeInsets.only(left: 42),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: BadgeEloProgression(
+                nomCheval: p.nom,
+                discipline: widget.course.type,
+              ),
+            ),
+          ),
           // ★ v9.93 : Place au départ
           if (p.placeDepartInt > 0) ...[
             const SizedBox(height: 6),
@@ -1117,6 +1140,12 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
                   ],
                 ),
                 const SizedBox(height: 4),
+                // ★ R21 §ELO — indicateur visible aussi dans la vue
+                //   « tous les partants » (source identique).
+                BadgeEloProgression(
+                  nomCheval: p.nom,
+                  discipline: widget.course.type,
+                ),
                 // Musique colorée
                 if (p.musique.isNotEmpty)
                   SingleChildScrollView(

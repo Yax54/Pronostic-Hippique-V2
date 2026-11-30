@@ -33,6 +33,9 @@ import 'services/gains_tardifs_en_attente.dart'
 import 'widgets/bloc_decision_gain_tardif.dart'; // ★ CHANTIER 2/3 — Accepter/Refuser
 import 'widgets/ia/ia_bubble_widget.dart';      // ★ v9.85
 import 'screens/roi_value_screen.dart';          // ★ v10.46 ROI/Value
+// ★ R21 §ELO — coordination unique de la surveillance (cache d'affichage,
+//   actualisation après évolution ELO, détection dans le programme).
+import 'services/surveillance_elo_coordination.dart';
 
 // ─── NavigationNotifier — remplace le GlobalKey fragile ──────────────────────
 // Injecté dans le Provider : tout écran peut appeler
@@ -108,6 +111,33 @@ void main() async {
   //     seuil, pas d'ELO, aucun appel réseau, aucune arrivée créée.
   await ArriveeOfficielleService.instance.charger();
   await EloService.init();
+  // ══════════════════════════════════════════════════════════════════════
+  // ★ R21 §ELO — AMORÇAGE DE LA SURVEILLANCE AU DÉMARRAGE.
+  //
+  //  DEUX OPÉRATIONS, DANS CET ORDRE, ET LA RAISON DE CHACUNE :
+  //
+  //  1. `rafraichirCache()` : charge en mémoire la liste persistée
+  //     (`surveillance_elo_v1`). SANS cet appel, `indicateurPour()` rendrait
+  //     toujours `null` et l'indicateur visuel ne s'afficherait JAMAIS — le
+  //     défaut serait silencieux. Placé APRÈS `EloService.init()` pour que les
+  //     ratings soient chargés.
+  //
+  //  2. `actualiserDepuisElo()` : réconcilie la liste avec les ratings réels.
+  //     Couvre le cas où une mise à jour ELO est survenue alors que la
+  //     surveillance n'était pas encore branchée (installation antérieure), et
+  //     le cas d'une restauration de sauvegarde. `actualiserDepuisElo` ne fait
+  //     RIEN si `EloService` n'a aucun rating en mémoire : la liste n'est donc
+  //     jamais écrasée par un état non chargé.
+  //
+  //  ⚠️ Les deux sont sous `try/catch` : une surveillance indisponible ne doit
+  //     jamais empêcher l'application de démarrer.
+  // ══════════════════════════════════════════════════════════════════════
+  try {
+    await CoordinationSurveillanceElo.instance.rafraichirCache();
+    await CoordinationSurveillanceElo.instance.actualiserDepuisElo();
+  } catch (e) {
+    debugPrint('[main] ⚠️ §ELO amorçage surveillance impossible : $e');
+  }
   // ★ Reprise d'une restauration interrompue (§1).
   //
   //   Placée APRÈS `EloService.init()` parce qu'elle a besoin du dépôt
