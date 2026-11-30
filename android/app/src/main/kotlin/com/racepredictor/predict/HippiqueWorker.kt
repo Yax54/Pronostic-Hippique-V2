@@ -789,7 +789,15 @@ class HippiqueWorker(
                     val f = arr.getJSONObject(i)
                     if (f.optInt("numR") == numR && f.optInt("numC") == numC) return true
                 }
-            } catch (e: Exception) { /* continuer */ }
+            } catch (e: Exception) {
+                // ★ R21 §6 — PLUS DE `catch { /* continuer */ }` MUET.
+                //   `hippique_favorites_v1` est écrit par Dart en `setString`
+                //   + `jsonEncode` : le format est conforme, donc cet échec ne
+                //   devrait jamais survenir. S'il survient, c'est une ANOMALIE
+                //   à connaître : sans trace, le filtre « favoris » serait
+                //   silencieusement inopérant, exactement le défaut D1.
+                Log.w(TAG, "§6 $KEY_FAVORITES illisible dans coursePasseFiltre (${e.javaClass.simpleName})")
+            }
         }
 
         // Vérification suivies (avec mise engagée > 0)
