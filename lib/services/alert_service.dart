@@ -4176,6 +4176,32 @@ class AlertService extends ChangeNotifier {
       _conseilIANotifies.clear();
       _config = AlertConfig.defaut;
 
+      // ★ R21 tour 6 (§2) — LE CACHE DE PLAGE DE SOMMEIL REVIENT A `inactive`.
+      //
+      //   DÉFAUT MESURÉ : l'étape 5 remet `_config` à `AlertConfig.defaut`,
+      //   mais NE TOUCHAIT PAS `_plageSommeilCache`. Conséquence exacte : la
+      //   clé `alerte_sommeil_v1` était bien SUPPRIMÉE du disque, mais le
+      //   cache RAM conservait l'ancienne plage jusqu'au prochain `_load()`.
+      //   Or `_sendNativeNotification` lit UNIQUEMENT ce cache (porte rendue
+      //   synchrone en §3 du tour 4, pour ne pas rouvrir R-13). Une
+      //   notification émise après le reset aurait donc encore été retenue
+      //   — voire reportée dans la file — selon une plage que l'utilisateur
+      //   venait précisément de réinitialiser.
+      //
+      //   VALEUR UTILISÉE : `PlageSommeil.inactive`, qui est l'état EXACT de
+      //   `PlageSommeil.depuisJson(null)` — donc exactement ce que le disque
+      //   effacé produira au prochain chargement. Aucune valeur par défaut
+      //   nouvelle n'est inventée : on applique celle déjà définie par le
+      //   module, et identique côté Kotlin (`KEY_SOMMEIL` absent → `inactif`,
+      //   mêmes 22h00/07h00 et `actif=false`).
+      //
+      //   PORTÉE : c'est de l'hygiène de cache, pas une décision métier. Le
+      //   réglage lui-même reste inchangé en fonctionnement normal, et il est
+      //   PRÉSERVÉ par les resets partiels qui ne concernent pas les
+      //   notifications : `reinitialiserIA()` n'efface que `_keysIA`, donc ni
+      //   la clé ni ce cache ne bougent.
+      _plageSommeilCache = PlageSommeil.inactive;
+
       // 6. Effacement disque — TOUJOURS sous barrière.
       await supprimerLesCles();
     } finally {
