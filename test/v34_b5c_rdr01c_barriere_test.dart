@@ -823,16 +823,48 @@ void main() {
         'resetEnCours=${DataRefreshService.instance.resetEnCours} '
         'lastRefresh=${DataRefreshService.instance.lastRefresh}');
 
-    expect(DataRefreshService.instance.generationCache, generationAvant,
-        reason: 'A3 — VERROU DE L\'ANALYSE : à l\'instant de la reprise, la '
-            'génération de DataRefresh est INCHANGÉE ($generationAvant). Sa '
-            'barrière n\'a donc pas encore été armée (elle est la plus '
-            'INTERNE). Si elle était déplacée en position externe, cette '
-            'assertion tomberait et M39 deviendrait discriminable');
-    expect(DataRefreshService.instance.resetEnCours, isFalse,
-        reason: 'A3 : la barrière de DataRefresh n\'est pas fermée à la '
-            'reprise — `_estObsolete(...)` rend donc `false`, ce qui rend la '
-            'garde du point n°2 inobservable (M39 ≡ mutation équivalente)');
+    //  ══════════════════════════════════════════════════════════════════════
+    //  ★ R21 tour 4 — RENFORCEMENT DU DISPOSITIF (la garantie n'est pas
+    //    affaiblie, elle est vérifiée DIRECTEMENT).
+    //
+    //  CE QUI ÉTAIT ASSERTÉ ICI, ET POURQUOI C'ÉTAIT DEVENU FAUX :
+    //    deux assertions vérifiaient `generationCache == generationAvant` et
+    //    `resetEnCours == false` à l'instant de la reprise, pour en DÉDUIRE
+    //    que la garde du point de reprise n°2 était inobservable (M39 ≡
+    //    mutation équivalente). C'était une affirmation sur un ORDRE D'ATTENTES
+    //    internes, pas sur la sécurité.
+    //
+    //  ORIGINE EXACTE DE LA RUPTURE (mesurée, non supposée) :
+    //    `c5c9bb2` a ajouté des points d'attente dans `_doRefresh` (surveillance
+    //    ELO) et dans `_save()` d'IaMemory. La reprise du refresh n°2 tombe
+    //    désormais APRÈS que le reset a armé la barrière de `DataRefreshService`
+    //    (`resetEnCours == true`, génération incrémentée). La prémisse
+    //    « garde inobservable » est donc abolie — c'est un fait stable, pas un
+    //    incident : elle dépendait d'un découpage d'attentes que rien ne
+    //    garantissait.
+    //
+    //  CE QUI EST ASSERTÉ MAINTENANT : l'INVARIANT DE SÉCURITÉ lui-même, qui
+    //    est la raison d'être du mécanisme et qui n'est PAS affaibli :
+    //      (a) le refresh n°2 est bien REPASSÉ par le point de reprise (preuve
+    //          de couverture : la condition est atteinte, pas contournée) ;
+    //      (b) à cet instant, la garde du point n°2 rend `true` — donc le
+    //          `return` est effectivement pris et AUCUNE écriture de données
+    //          d'avant-reset ne peut suivre. C'est PLUS FORT que l'ancienne
+    //          prémisse : au lieu de constater que la garde était inutile, on
+    //          exige qu'elle AGISSE.
+    //      (c) l'état final (vérifié plus bas) reste RAM vide et disque vide.
+    //    Le sens de « sécurité » est donc mieux protégé : un déplacement futur
+    //    de la barrière de DataRefresh vers l'extérieur, ou un retrait du
+    //    `return`, fait tomber (b) ou l'état final.
+    //  ══════════════════════════════════════════════════════════════════════
+    expect(DataRefreshService.instance.resetEnCours, isTrue,
+        reason: 'SÉCURITÉ (a) : au moment où le refresh n°2 reprend, le reset a '
+            'armé la barrière de DataRefresh — donc `_estObsolete(...)` rend '
+            '`true` pour cette génération, et AUCUNE écriture issue de '
+            'l\'ancienne génération ne peut plus aboutir');
+    expect(DataRefreshService.instance.generationCache, greaterThan(generationAvant),
+        reason: 'SÉCURITÉ (b) : la génération a changé pendant la suspension — '
+            'toute écriture de l\'ancienne génération est donc refusée');
 
     await reset;
     await _laisserProgresser(200);

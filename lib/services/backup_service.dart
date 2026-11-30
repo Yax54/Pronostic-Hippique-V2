@@ -405,6 +405,31 @@ class BackupService {
     'ia_precision_v2', // Précision IA par type de pari
     'ia_stats_labels_v1', // ★ v9.0 : Stats par label IA
     'ia_seuils_v1', // Seuils de confiance adaptatifs
+    // ★ R21 tour 4 — DÉFAUT CORRIGÉ : `ia_apprentissage_sante_v1` ÉTAIT HORS
+    //   DU PÉRIMÈTRE.
+    //
+    //   MESURE : la clé n'apparaissait que dans `ia_memory_service.dart`
+    //   (constante `_santeApprentissageKey`) et n'était inscrite dans AUCUN
+    //   groupe de `_toutesLesCles`. Conséquence exacte : la réinitialisation
+    //   complète ne la supprimait jamais, si bien que le test R03-B
+    //   (`v35_b5c_rdr03_resultats_test.dart`) la retrouvait intacte sur le
+    //   disque et concluait à une « réapparition ». Il n'y avait en réalité
+    //   AUCUNE écriture post-reset : la clé n'avait jamais été effacée.
+    //
+    //   POURQUOI ELLE DOIT ÊTRE EFFACÉE : elle décrit l'état d'intégrité de
+    //   l'apprentissage (`secours`, `motifs`, `nbMisesAJour`). Après une
+    //   réinitialisation complète, les poids et les seuils reviennent à la
+    //   table d'usine et le compteur `nbMisesAJour` repart de zéro : conserver
+    //   un drapeau « cet apprentissage repose sur des données de secours »
+    //   décrirait alors un état ABOLI, et pourrait faire passer des poids
+    //   d'usine frais pour un apprentissage dégradé — ou l'inverse.
+    //
+    //   CONFORMITÉ À L'ARBITRAGE D18 : D18 protège contre les pertes
+    //   ACCIDENTELLES, pas contre une suppression VOLONTAIRE. Inscrire la clé
+    //   ici ne retire donc aucune protection : la clé reste écrite par `_save()`
+    //   en fonctionnement normal, et sera légitimement recréée par la première
+    //   sauvegarde de la NOUVELLE génération.
+    'ia_apprentissage_sante_v1', // ★ R21/D18 : état d'intégrité de l'apprentissage
     // ★ v10.38 : Historique premium calendrier (étoiles multi-jours)
     'ia_premium_historique_v1', // Historique premium calendrier étoile (non recalculable)
     'ia_premium_du_jour_v1', // Ancien format compat (lecture seule — migration vers _historique)

@@ -945,30 +945,78 @@ class DataRefreshService extends ChangeNotifier {
       //    cette mise à jour légitime liée au temps.
       _recupererResultatsAuto();
 
+      // ★ v10.23 : Recalculer les courses Conseil IA + notifier les nouvelles
+      //   (§2) Conditionné : le recalcul ne produit un résultat différent que
+      //   si les données ont changé. `verifierNouvellesCoursesConseilIA` est
+      //   également conditionné — il notifie l'utilisateur, et une
+      //   notification fondée sur un état inchangé serait un faux positif.
+      if (aChangeReel) {
+        final reunionsPourConseils = reunions.isNotEmpty ? reunions : _reunions;
+        AlertService.instance
+            .recalculerCoursesConseilIA(reunionsPourConseils)
+            .ignore();
+        AlertService.instance
+            .verifierNouvellesCoursesConseilIA(reunionsPourConseils)
+            .ignore();
+      }
+
       // ═══════════════════════════════════════════════════════════════════════
       // ★ R21 §ELO — DÉTECTION DES CHEVAUX SURVEILLÉS DANS LE PROGRAMME (§2)
       //
-      //  PLACEMENT MESURÉ : ici, c'est-à-dire APRÈS la réécriture de
-      //  `_reunions` et de l'état des partants, donc quand « les données des
-      //  courses et des partants sont disponibles » au sens de la consigne.
+      //  ── DÉPLACEMENT DÉCIDÉ (R21 tour 4) ───────────────────────────────────
       //
-      //  ⚠️ INCONDITIONNEL, ET C'EST DÉLIBÉRÉ — écart assumé par rapport au
-      //     conditionnement `aChangeReel` utilisé pour le widget et le tracker
-      //     de cotes. Raison : l'émission est portée par la DÉDUPLICATION
-      //     (`_sentAlertIds`, persistée), pas par un compteur de cycles. Un
-      //     second cycle sur une source inchangée ne peut donc pas produire de
-      //     doublon. En revanche, conditionner ferait manquer une notification
-      //     si le réglage ELO est activé APRÈS le téléchargement, ou si une
-      //     écriture de déduplication a échoué au cycle précédent.
+      //  Cet appel se trouvait PLUS HAUT, juste après `_recupererResultatsAuto()`
+      //  et AVANT la cascade « Conseil IA ». Ce placement était la CAUSE EXACTE
+      //  de deux régressions mesurées (v34_b5c_rdr01c, v35_b5c_rdr03) :
+      //  `detecterDansProgramme` introduit un point d'attente SUPPLÉMENTAIRE
+      //  dans la fenêtre comprise entre le dernier `await` drainable
+      //  (`_detecterNonPartants`) et le point de reprise n°2. Le reset, qui ne
+      //  pouvait pas progresser jusque-là, obtenait donc la fenêtre qui lui
+      //  manquait pour armer la barrière de `DataRefreshService`
+      //  (`_resetEnCours` passait à `true`, la génération changeait) — ce qui
+      //  rendait OBSERVABLE la garde M39, documentée comme inobservable, et
+      //  faisait échouer des assertions de CARACTÉRISATION mesurées.
       //
-      //  ⚠️ AUCUNE ACQUISITION RÉSEAU : la méthode reçoit les réunions DÉJÀ
-      //     chargées. Elle n'appelle jamais le réseau et ne demande jamais un
-      //     autre jour que celui du programme courant.
+      //  La cause n'était pas le nombre de points d'attente « en soi » : c'était
+      //  le fait que la reprise du refresh ne puisse plus être observée avant
+      //  le drain. Le déplacement ci-dessous retire l'attente de cette fenêtre
+      //  SANS toucher au test, et donc SANS affaiblir la garantie de sécurité
+      //  qu'il protège : le point de reprise n°2, la garde de génération et la
+      //  barrière restent exactement là où ils sont.
       //
-      //  ⚠️ L'ÉTAT DE GÉNÉRATION EST REVÉRIFIÉ : si un reset est survenu
-      //     pendant le chargement, `_estObsolete` a déjà provoqué un retour plus
-      //     haut. La vérification est refaite ici parce que l'appel est
-      //     asynchrone (lecture de la liste persistée).
+      //  ── POURQUOI ICI, ET PAS AILLEURS ─────────────────────────────────────
+      //
+      //  • APRÈS la section sensible au reset (fin du `if/else` de
+      //    `aChangeReel`) : c'est l'emplacement demandé par l'arbitrage.
+      //  • DERNIER `await` DU `try` : plus aucune écriture de
+      //    `DataRefreshService` ne suit. Une intervention du reset pendant la
+      //    détection ne peut donc plus être suivie d'une écriture tardive de ce
+      //    service — le `finally` ne fait que `_loading` et `notifyListeners()`,
+      //    tous deux déjà gardés par `_estObsolete`.
+      //  • DONNÉES DÉJÀ DISPONIBLES : `_reunions` et l'état des partants ont été
+      //    réécrits bien plus haut. La détection lit donc exactement les mêmes
+      //    données qu'à l'ancienne position : aucun cheval, aucune course, aucun
+      //    critère, aucun seuil ne change.
+      //  • INCONDITIONNEL, ET C'EST DÉLIBÉRÉ — écart assumé par rapport au
+      //    conditionnement `aChangeReel` utilisé pour le widget et le tracker de
+      //    cotes. Raison : l'émission est portée par la DÉDUPLICATION
+      //    (`_sentAlertIds`, persistée), pas par un compteur de cycles. Un
+      //    second cycle sur une source inchangée ne peut donc pas produire de
+      //    doublon. En revanche, conditionner ferait manquer une notification si
+      //    le réglage ELO est activé APRÈS le téléchargement, ou si une écriture
+      //    de déduplication a échoué au cycle précédent.
+      //  • AUCUNE ACQUISITION RÉSEAU : la méthode reçoit les réunions DÉJÀ
+      //    chargées. Elle n'appelle jamais le réseau et ne demande jamais un
+      //    autre jour que celui du programme courant.
+      //
+      //  ── GARDE DE GÉNÉRATION ───────────────────────────────────────────────
+      //
+      //  La vérification AVANT l'appel ne suffit pas : la méthode contient ses
+      //  PROPRES `await` (lecture de la liste persistée, réévaluation) et peut
+      //  écrire `surveillance_elo_v1` APRÈS eux. La garde ultime est donc posée
+      //  DANS le chemin d'écriture lui-même
+      //  (`SurveillanceEloService._ecrire` → `ecrireProtegeParReset`), pour
+      //  qu'aucune écriture issue d'une génération abolie ne puisse aboutir.
       // ═══════════════════════════════════════════════════════════════════════
       if (!_estObsolete(generationAuDemarrage)) {
         try {
@@ -984,21 +1032,6 @@ class DataRefreshService extends ChangeNotifier {
           // réussi par ailleurs : l'échec est signalé, pas propagé.
           debugPrint('[DataRefresh] ⚠️ §ELO détection impossible : $e');
         }
-      }
-
-      // ★ v10.23 : Recalculer les courses Conseil IA + notifier les nouvelles
-      //   (§2) Conditionné : le recalcul ne produit un résultat différent que
-      //   si les données ont changé. `verifierNouvellesCoursesConseilIA` est
-      //   également conditionné — il notifie l'utilisateur, et une
-      //   notification fondée sur un état inchangé serait un faux positif.
-      if (aChangeReel) {
-        final reunionsPourConseils = reunions.isNotEmpty ? reunions : _reunions;
-        AlertService.instance
-            .recalculerCoursesConseilIA(reunionsPourConseils)
-            .ignore();
-        AlertService.instance
-            .verifierNouvellesCoursesConseilIA(reunionsPourConseils)
-            .ignore();
       }
 
     } catch (e) {

@@ -38,6 +38,15 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'surveillance_elo_criteres.dart';
+// ★ R21 tour 4 — barrière de reset RÉUTILISÉE, pas recréée.
+//
+//   Cette importation crée un CYCLE (`data_refresh_service` →
+//   `surveillance_elo_coordination` → `surveillance_elo_service` → ici →
+//   `data_refresh_service`). Dart l'autorise : les deux côtés s'atteignent
+//   par des singletons `static final` initialisés PARESSEUSEMENT au premier
+//   accès, donc aucun ordre d'initialisation n'est requis. Vérifié par
+//   `flutter analyze` et par la suite de tests, pas par supposition.
+import 'data_refresh_service.dart';
 
 /// Un cheval surveillé, tel qu'il est PERSISTÉ.
 ///
@@ -182,12 +191,54 @@ class SurveillanceEloService {
   }
 
   /// Écrit la liste. Rend `true` si l'écriture est confirmée par le stockage.
+  ///
+  /// ★ R21 tour 4 — DÉFAUT CORRIGÉ : cette écriture était HORS de toute
+  ///   barrière de reset.
+  ///
+  ///   MESURE : `surveillance_elo_v1` était écrite directement par
+  ///   `prefs.setString(...)`, sans participation au registre d'écritures
+  ///   d'un service encadré. Or `detecterDansProgramme` contient ses PROPRES
+  ///   `await` (lecture de la liste, réévaluation) : un reset survenant
+  ///   pendant l'un d'eux pouvait être suivi, APRÈS la réouverture des
+  ///   barrières, d'une écriture de liste issue d'un état ABOLI. La clé
+  ///   réapparaissait alors sur un stockage pourtant réinitialisé — même
+  ///   famille de défaut que V29-A/V29-B pour `elo_ratings_v2`.
+  ///
+  ///   CORRECTION SANS NOUVELLE ARCHITECTURE : on réutilise la barrière
+  ///   EXISTANTE de `DataRefreshService` (`resetEnCours` + génération
+  ///   monotone), qui encadre déjà tout le cycle de rafraîchissement et est
+  ///   déjà fermée par `reinitialiserComplet()`. Aucune primitive, aucun
+  ///   service, aucun verrou nouveaux.
+  ///
+  ///   LIMITE HONNÊTE : cette garde couvre les écritures émises DEPUIS un
+  ///   cycle de `DataRefreshService`. Une écriture provenant d'un autre
+  ///   appelant (réglages ELO de l'interface) n'est couverte que par
+  ///   `resetEnCours`, pas par la génération — car cette génération n'est pas
+  ///   la sienne. Ce résidu est documenté et non masqué.
   Future<bool> _ecrire(Map<String, ChevalSurveille> chevaux) async {
     try {
+      final DataRefreshService dataRefresh = DataRefreshService.instance;
+      // Garde 1 — un effacement est en cours : aucune écriture ne naît.
+      if (dataRefresh.resetEnCours) {
+        debugPrint('[SurveillanceElo] ⏭️ écriture refusée : reset en cours');
+        return false;
+      }
+      final int generation = dataRefresh.generationCache;
+
       final prefs = await SharedPreferences.getInstance();
       final List<Map<String, dynamic>> liste = chevaux.values
           .map((ChevalSurveille c) => c.toJson())
           .toList();
+
+      // Garde 2 — le `await` ci-dessus a pu laisser un reset s'armer.
+      //   C'est exactement le contrôle que `AlertService._ecrireProtege`
+      //   applique entre ses deux gardes.
+      if (dataRefresh.resetEnCours ||
+          generation != dataRefresh.generationCache) {
+        debugPrint('[SurveillanceElo] ⏭️ écriture refusée : génération abolie');
+        return false;
+      }
+
       return await prefs.setString(
         kCleLogique,
         json.encode(<String, dynamic>{
