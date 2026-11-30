@@ -49,12 +49,43 @@ class DepotSqlite implements DepotConnaissances {
 
   Database? _db;
 
-  /// Exécuteur courant. Vaut `null` hors transaction, et le `Transaction` actif
-  /// pendant une transaction. Toutes les opérations passent par lui : sans cela,
-  /// une écriture faite depuis l'action d'une transaction utiliserait la base
-  /// elle-même au lieu du contexte transactionnel, ce qui provoquerait un
-  /// interblocage sur le verrou d'écriture.
-  DatabaseExecutor? _txn;
+  /// Exécuteur courant de la zone SYNCHRONE en cours. Vaut `null` hors
+  /// transaction.
+  ///
+  /// ★ R21 §2/§3 (A3) — CE CHAMP N'EST PLUS LA SOURCE DE VÉRITÉ.
+  ///
+  ///   Défaut mesuré : ce champ est unique par instance. Une opération
+  ///   INDÉPENDANTE qui s'exécutait pendant qu'une transaction était ouverte
+  ///   trouvait `_txn != null` et voyait ses écritures silencieusement
+  ///   rattachées à l'unité de travail d'un AUTRE appelant. Elle se terminait
+  ///   sans erreur, puis le `rollback` de l'autre annulait ses écritures.
+  ///   Un succès annoncé ne garantissait donc aucune persistance.
+  ///
+  ///   Deux corrections combinées :
+  ///     1. `transaction()` SÉRIALISE désormais les unités de travail
+  ///        (`_chaineTransactions`). Deux appelants indépendants ne peuvent
+  ///        plus s'entrelacer : le second attend la fin du premier.
+  ///     2. Le contexte est porté par une ZONE (`_ZoneTxn`), plus par ce
+  ///        champ. Une opération sait donc si elle appartient VRAIMENT à
+  ///        l'unité de travail en cours.
+  ///
+  ///   Le champ est CONSERVÉ mais n'est plus lu : il documente l'état observé
+  ///   pendant la transition et permet à `estDansUneTransaction` de rester
+  ///   exact si un ancien chemin l'écrivait. Il est maintenu à `null` par le
+  ///   nouveau mécanisme, qui ne l'utilise pas.
+  @visibleForTesting
+  DatabaseExecutor? txnResiduelPourTest;
+
+  /// Contexte de l'unité de travail en cours, porté par la zone asynchrone.
+  static final Object _cleZone = Object();
+
+  /// Sérialise les unités de travail : deux transactions indépendantes ne
+  /// s'entrelacent plus. Sans cela, le défaut mesuré reste atteignable.
+  Future<void> _chaineTransactions = Future<void>.value();
+
+  /// Profondeur d'imbrication dans la zone courante (`0` = hors transaction).
+  int get _profondeur =>
+      (Zone.current[_cleZone] as _ZoneTxn?)?.profondeur ?? 0;
 
   Database get _base {
     final db = _db;
@@ -64,26 +95,42 @@ class DepotSqlite implements DepotConnaissances {
     return db;
   }
 
-  /// Exécuteur à utiliser pour toute requête : le `Transaction` s'il y en a un
-  /// en cours, sinon la base.
-  DatabaseExecutor get _executeur => _txn ?? _base;
+  /// Exécuteur à utiliser pour toute requête.
+  ///
+  /// ★ R21 §2 (A3) — CORRECTION DU DÉFAUT TRANSACTIONNEL.
+  ///
+  ///   AVANT : `_txn ?? _base`. Un champ unique par instance décidait, pour
+  ///   TOUS les appelants, quel exécuteur utiliser. Une opération indépendante
+  ///   exécutée pendant qu'une transaction était ouverte recevait donc le
+  ///   `Transaction` d'un autre appelant, et ses écritures étaient rattachées
+  ///   à une unité de travail qui ne lui appartenait pas.
+  ///
+  ///   APRÈS : l'exécuteur est choisi d'après la ZONE, pas d'après un champ
+  ///   global. Une opération n'obtient le `Transaction` que si elle s'exécute
+  ///   RÉELLEMENT dans la zone de l'action d'une transaction. Hors de cette
+  ///   zone, elle utilise `_base` — donc sa propre unité de travail.
+  ///
+  ///   ⚠️ CE QUE CELA NE FAIT PAS, ET QU'IL NE FAUT PAS CROIRE : cette seule
+  ///      correction ne suffit pas. Écrire sur `_base` pendant qu'une
+  ///      transaction est ouverte provoquerait un interblocage sur le verrou
+  ///      d'écriture de SQLite. La garantie vient de la SÉRIALISATION dans
+  ///      `transaction()` : deux unités de travail ne s'entrelacent plus.
+  ///      Les deux mécanismes sont nécessaires, aucun ne remplace l'autre.
+  DatabaseExecutor get _executeur =>
+      (Zone.current[_cleZone] as _ZoneTxn?)?.executeur ?? _base;
 
   /// ★ R21 §9 (A3) — SONDE D'OBSERVATION, sans effet sur la sémantique.
   ///
-  /// Rend `true` si une transaction est actuellement tenue par ce dépôt,
-  /// c'est-à-dire si `_executeur` désigne bien un `Transaction` et non `_base`.
-  ///
-  /// POURQUOI CETTE SONDE EXISTE : `_txn` est un champ d'instance MUTABLE,
-  /// écrit uniquement par `transaction()`. Si deux transactions s'ouvrent
-  /// concurremment sur la même instance, le `finally` de la première terminée
-  /// remet `_txn` à `null` alors que l'autre est encore ouverte. Toute
-  /// écriture de cette dernière part alors sur `_base`, donc HORS de sa
-  /// transaction. Cette propriété est MESURÉE par
-  /// `test/audit/r21_a3_transaction_concurrence_test.dart`.
-  ///
-  /// Cette sonde ne modifie aucun comportement : elle lit un champ existant.
+  /// Rend `true` si une transaction est actuellement tenue PAR CETTE ZONE.
+  /// Utilisée par `test/audit/r21_a3_transaction_concurrence_test.dart` pour
+  /// vérifier qu'une opération indépendante ne se croit pas dans une
+  /// transaction ouverte par un autre.
   @visibleForTesting
-  bool get estDansUneTransaction => _txn != null;
+  bool get estDansUneTransaction => _profondeur > 0;
+
+  /// Sonde de diagnostic : profondeur d'imbrication dans la zone courante.
+  @visibleForTesting
+  int get profondeurTransactionPourTest => _profondeur;
 
   DatabaseFactory get _factory => _fabrique ?? databaseFactory;
 
@@ -155,19 +202,86 @@ class DepotSqlite implements DepotConnaissances {
 
   @override
   Future<T> transaction<T>(Future<T> Function() action) async {
-    // Transaction imbriquée : on réutilise la transaction en cours au lieu
-    // d'en ouvrir une seconde, qui serait rejetée par SQLite et laisserait un
-    // état incohérent. Une transaction imbriquée devient donc une unité de la
-    // transaction englobante.
-    if (_txn != null) return action();
-    return _base.transaction<T>((txn) async {
-      _txn = txn;
-      try {
-        return await action();
-      } finally {
-        _txn = null;
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ R21 §2/§3 (A3) — CORRECTION DU DÉFAUT TRANSACTIONNEL MESURÉ
+    // ══════════════════════════════════════════════════════════════════════
+    //
+    //  DÉFAUT MESURÉ (test/audit/r21_a3_transaction_concurrence_test.dart,
+    //  T3b) : `if (_txn != null) return action();` faisait qu'une opération
+    //  INDÉPENDANTE exécutée pendant qu'une transaction était ouverte était
+    //  silencieusement fondue dans l'unité de travail de l'autre appelant.
+    //  Elle se terminait SANS erreur, puis le rollback de l'autre annulait
+    //  ses écritures. Le succès annoncé ne garantissait aucune persistance.
+    //
+    //  CAUSE STRUCTURELLE : la seule présence de `_txn != null` ne dit RIEN
+    //  sur l'appartenance de l'appelant courant à cette transaction. Un champ
+    //  d'instance ne peut pas porter une propriété qui appartient à une zone
+    //  asynchrone.
+    //
+    //  CORRECTION — deux mécanismes, tous deux nécessaires :
+    //
+    //    1. VÉRITABLE IMBRICATION : reconnue par la ZONE (`_ZoneTxn`). Seule
+    //       une opération qui s'exécute DANS l'action d'une transaction en
+    //       cours est traitée comme imbriquée. Elle rejoint l'unité de travail
+    //       parente — comportement conservé, et désormais EXPLICITE au lieu
+    //       d'être déduit d'un champ global.
+    //
+    //    2. OPÉRATION INDÉPENDANTE : SÉRIALISÉE par `_chaineTransactions`.
+    //       Elle attend la fin de l'unité de travail en cours, puis ouvre la
+    //       sienne. Elle ne peut donc plus être absorbée, ni s'entrelacer.
+    //
+    //  POURQUOI PAS UN SAVEPOINT : un savepoint ne libère pas l'opération du
+    //  rollback de la transaction parente. Il ne garantirait donc AUCUNE
+    //  persistance indépendante — exactement ce que la consigne interdit de
+    //  prétendre. La sérialisation est la seule réponse proportionnée.
+    //
+    //  PAS DE BLOCAGE D'INTERFACE : aucune attente ne porte sur une entrée
+    //  utilisateur, un accès réseau ou un calcul long. L'attente est bornée à
+    //  la durée d'une unité de travail SQLite, qui est locale et courte.
+    //  PAS D'INTERBLOCAGE : l'attente est une simple chaîne de `Future`s
+    //  (aucun verrou récursif) ; une transaction imbriquée ne passe jamais
+    //  par cette attente.
+    // ══════════════════════════════════════════════════════════════════════
+
+    // ── Cas 1 : véritable imbrication → on rejoint l'unité de travail ──────
+    final _ZoneTxn? courante = Zone.current[_cleZone] as _ZoneTxn?;
+    if (courante != null) {
+      return Zone.current.fork(zoneValues: <Object?, Object?>{
+        _cleZone: _ZoneTxn(courante.executeur, courante.profondeur + 1),
+      }).run(action);
+    }
+
+    // ── Cas 2 : opération indépendante → sérialisée ────────────────────────
+    final Future<T> resultat = _chaineTransactions.then((_) async {
+      // RELECTURE APRÈS L'ATTENTE : entre l'appel et l'exécution, l'unité
+      // précédente s'est terminée. On n'hérite donc d'aucun contexte.
+      final DatabaseExecutor? residuel =
+          (Zone.current[_cleZone] as _ZoneTxn?)?.executeur;
+      if (residuel != null) {
+        // Ne peut survenir que si une zone a fui : on refuse plutôt que de
+        // rattacher une opération indépendante à une transaction inconnue.
+        throw StateError(
+          'transaction() indépendante appelée depuis une zone '
+          'transactionnelle : refusé (le contexte ne doit pas fuir)',
+        );
       }
+      return _base.transaction<T>((txn) async {
+        // Le contexte est posé DANS la zone de l'action : toutes les
+        // opérations qu'elle déclenche, y compris après un `await`, le voient.
+        return Zone.current.fork(zoneValues: <Object?, Object?>{
+          _cleZone: _ZoneTxn(txn, 1),
+        }).run(action);
+      });
     });
+
+    // La chaîne ne doit jamais rester bloquée sur une erreur : on l'absorbe
+    // pour la sérialisation, tout en la PROPAGEANT à l'appelant.
+    _chaineTransactions = resultat.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+
+    return resultat;
   }
 
   // ------------------------------------------------------------------ chevaux
@@ -1408,15 +1522,15 @@ class DepotSqlite implements DepotConnaissances {
       final aRemplir = tablesInstantane.intersection(tablesCourantes).toList()
         ..sort();
 
-      await _base.transaction<void>((txn) async {
+      await transaction<void>(() async {
         // Ordre inverse des dépendances pour vider : les références d'abord.
         for (final table in _ordreSuppression(aRemplir)) {
-          await txn.delete(table);
+          await _executeur.delete(table);
         }
         for (final table in aRemplir) {
           final lignes = await source.query(table);
           for (final ligne in lignes) {
-            await txn.insert(table, ligne,
+            await _executeur.insert(table, ligne,
                 conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
@@ -1469,4 +1583,22 @@ class DepotSqlite implements DepotConnaissances {
     resultat.addAll(restantes);
     return resultat;
   }
+}
+
+/// ★ R21 §3 (A3) — CONTEXTE DE L'UNITÉ DE TRAVAIL, porté par la zone asynchrone.
+///
+/// POURQUOI UNE ZONE ET NON UN CHAMP :
+///   Un champ d'instance est partagé par TOUS les appelants du dépôt. Il ne
+///   peut donc pas exprimer « cette opération appartient à cette unité de
+///   travail » — propriété qui appartient à une chaîne asynchrone, pas à un
+///   objet. Une zone suit exactement la chaîne asynchrone : elle est donc le
+///   bon support.
+///
+/// `profondeur` vaut 1 pour une transaction racine, et s'incrémente à chaque
+/// imbrication RÉELLE. C'est ce qui distingue une véritable transaction
+/// imbriquée d'une opération indépendante qui aurait hérité du contexte.
+class _ZoneTxn {
+  const _ZoneTxn(this.executeur, this.profondeur);
+  final DatabaseExecutor executeur;
+  final int profondeur;
 }

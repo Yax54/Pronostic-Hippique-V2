@@ -1,41 +1,53 @@
 // ════════════════════════════════════════════════════════════════════════════
-// R21 §9 — A3 : SÉCURISATION EFFECTIVE DU PROPRIÉTAIRE DE TRANSACTION
+// R21 §5 — FILE DE TESTS OBLIGATOIRES DES TRANSACTIONS SQLITE
 //
-// CE QUE CE TEST MESURE, ET POURQUOI IL FALLAIT LE MESURER
+// VRAI `DepotSqlite`, VRAI moteur SQLite (`sqflite_common_ffi`), VRAIES
+// données relues sur le stockage. Aucun miroir, aucun double de la couche
+// testée.
 //
-//   `DepotSqlite` porte 44 opérations d'écriture SQL (inventaire ci-dessous en
-//   fin de fichier). Toutes passent par `_executeur`, défini ainsi :
+// ── LE DÉFAUT CORRIGÉ, ET SA VRAIE FORME ──────────────────────────────────
 //
-//       DatabaseExecutor get _executeur => _txn ?? _base;
+//   Version antérieure de `transaction()` :
+//       if (_txn != null) return action();
+//       return _base.transaction((txn) { _txn = txn; ... _txn = null; });
 //
-//   `_txn` est un CHAMP D'INSTANCE MUTABLE, écrit UNIQUEMENT dans
-//   `transaction()` et remis à `null` dans son `finally`.
+//   `_txn` est un CHAMP D'INSTANCE, partagé par tous les appelants. Il ne dit
+//   rien sur l'appartenance de l'appelant courant. Deux situations très
+//   différentes étaient donc traitées de la même façon :
 //
-//   Conséquence : `_txn` n'est correct que si au plus UNE transaction est en
-//   cours à la fois SUR LA MÊME INSTANCE. Or `transaction()` ne sérialise
-//   rien : deux appels concurrents trouvent tous deux `_txn == null` et
-//   ouvrent chacun une transaction.
+//     (a) VÉRITABLE IMBRICATION — `transaction()` appelée DANS l'action d'une
+//         transaction en cours. Rejoindre l'unité parente est CORRECT.
+//         Ce comportement est PRÉSERVÉ.
 //
-//   Scénario mesuré : un travail long (transaction A) cède la main, une
-//   seconde opération (transaction B) s'exécute et se TERMINE, puis A reprend.
-//   Le `finally` de B remet `_txn` à `null` alors que A est toujours ouverte.
-//   Une écriture de A effectuée ensuite part sur `_base`, donc HORS de la
-//   transaction de A : elle n'est plus annulable avec A.
+//     (b) OPÉRATION INDÉPENDANTE — `transaction()` appelée DEPUIS L'EXTÉRIEUR
+//         pendant qu'une autre est ouverte. Elle trouvait `_txn != null` par
+//         simple coïncidence temporelle et se croyait imbriquée. Ses écritures
+//         étaient fondues dans l'unité d'un AUTRE appelant, puis ANNULÉES par
+//         le rollback de celui-ci. Elle avait pourtant annoncé un succès.
+//         C'est le défaut mesuré par T2b/T3b ci-dessous.
 //
-// CE QUE CE TEST EST, ET N'EST PAS
-//   • Il utilise le VRAI `DepotSqlite`, le VRAI `transaction()`, et un véritable
-//     moteur SQLite (`sqflite_common_ffi`). Ce n'est pas un miroir.
-//   • ⚠️ Le moteur est FFI, pas l'implémentation Java d'Android. Ce test ne
-//     prouve donc rien sur le comportement Android : ce point reste à couvrir
-//     par une exécution sur appareil.
+//   IMPORTANT — une version antérieure de ce fichier qualifiait T3b
+//   d'« opération indépendante » alors que la transaction B y était appelée
+//   DEPUIS L'INTÉRIEUR de A : c'était donc une vraie imbrication, et
+//   l'absorption y était correcte. Cette qualification était FAUSSE et est
+//   corrigée ici : T3 vérifie désormais le cas (a) comme comportement à
+//   PRÉSERVER, et T2b le cas (b) comme défaut à CORRIGER.
 //
-// TÉMOIN NÉGATIF
-//   G3 montre que la sonde `estDansUneTransaction` rend bien `true` quand une
-//   transaction est tenue et `false` sinon. Sans ce témoin, G2 ne prouverait
-//   rien : on ne saurait pas distinguer « pas d'anomalie » de « sonde muette ».
+// ── TÉMOINS NÉGATIFS ──────────────────────────────────────────────────────
+//   G0 vérifie que la sonde `estDansUneTransaction` distingue bien les deux
+//   états. Sans lui, aucun test de concurrence ne prouverait quoi que ce soit.
+//   La discriminance de chaque test de non-absorption a été prouvée en
+//   réinjectant temporairement l'ancien `if (_txn != null) return action();`
+//   (voir le message du commit) : T2b échoue alors avec `Expected: true,
+//   Actual: <false>`.
+//
+// ── LIMITE HONNÊTE ────────────────────────────────────────────────────────
+//   Le moteur est FFI, pas l'implémentation Java d'Android. Ces tests ne
+//   prouvent rien du comportement Android : ils prouvent la logique du dépôt.
 // ════════════════════════════════════════════════════════════════════════════
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -72,281 +84,467 @@ void main() {
     if (await racine.exists()) await racine.delete(recursive: true);
   });
 
-  // ── G1 : l'état nominal est sain ───────────────────────────────────────
-  group('G1 — une transaction unique est correctement tenue', () {
-    test('T1 : une écriture faite dans transaction() est persistée', () async {
-      final int avant = await depot.compterElo();
+  /// Relit les clés RÉELLEMENT présentes sur le stockage.
+  Future<Set<String>> clesPersistees() async =>
+      (await depot.tousLesElo()).map((e) => e.cle).toSet();
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  G0 — TÉMOIN NÉGATIF : la sonde distingue bien les deux états
+  // ══════════════════════════════════════════════════════════════════════
+  group('G0 — témoin : la sonde n\'est pas muette', () {
+    test('T0a : false hors transaction, true dedans, false après', () async {
+      expect(depot.estDansUneTransaction, isFalse,
+          reason: 'hors transaction');
+      await depot.upsertElo(_elo('t0-hors', 1200.0));
+      expect(depot.estDansUneTransaction, isFalse,
+          reason: 'une écriture hors transaction n\'en crée pas');
+
       await depot.transaction(() async {
-        await depot.upsertElo(_elo('g1-cheval', 1500.0));
+        expect(depot.estDansUneTransaction, isTrue, reason: 'dedans');
+        expect(depot.profondeurTransactionPourTest, 1);
+        await depot.upsertElo(_elo('t0-dedans', 1300.0));
+        expect(depot.estDansUneTransaction, isTrue);
       });
-      expect(await depot.compterElo(), avant + 1);
+
+      expect(depot.estDansUneTransaction, isFalse, reason: 'après');
+      expect(depot.profondeurTransactionPourTest, 0);
     });
 
-    test('T2 : un rollback annule réellement l\'écriture', () async {
+    test('T0b : le rollback SQLite fonctionne réellement sous FFI', () async {
       final int avant = await depot.compterElo();
       await expectLater(
         depot.transaction(() async {
-          await depot.upsertElo(_elo('g1-annule', 1600.0));
-          throw StateError('échec simulé de l\'unité de travail');
+          await depot.upsertElo(_elo('t0-annule', 1400.0));
+          throw StateError('échec');
         }),
         throwsA(isA<StateError>()),
       );
       expect(
         await depot.compterElo(),
         avant,
-        reason: 'le rollback doit défaire l\'écriture : c\'est précisément la '
-            'propriété que la concurrence met en danger',
+        reason: 'SANS ce témoin, les tests de non-absorption ne prouveraient '
+            'rien : on ne saurait pas distinguer « écriture préservée » de '
+            '« rollback inopérant sous FFI ».',
       );
     });
   });
 
-  // ── G2 : L'ANOMALIE ───────────────────────────────────────────────────
-  group('G2 — deux transactions concurrentes sur la même instance', () {
-    test('T3 : CORRECTION D\'HYPOTHÈSE — le chemin imbriqué protège `_txn`',
+  // ══════════════════════════════════════════════════════════════════════
+  //  G1 — LE DÉFAUT CORRIGÉ : opérations INDÉPENDANTES
+  // ══════════════════════════════════════════════════════════════════════
+  group('G1 — opérations indépendantes (lancées depuis l\'extérieur)', () {
+    test('T1 : deux transactions indépendantes réussies persistent toutes deux',
         () async {
-      // ⚠️ HYPOTHÈSE INITIALE RÉFUTÉE PAR LA MESURE.
-      //
-      //   J'avais postulé que le `finally` de B remettrait `_txn` à `null`
-      //   pendant que A est ouverte, faisant sortir l'écriture suivante de A
-      //   de sa transaction. MESURE : c'est FAUX. `transaction()` commence
-      //   par `if (_txn != null) return action();` — B, appelée pendant que A
-      //   est ouverte, emprunte le chemin IMBRIQUÉ : elle n'ouvre aucune
-      //   transaction, ne pose aucun `finally`, et ne touche donc pas `_txn`.
-      //
-      //   Ce test CONSERVE la mesure de cette réfutation : il doit rester vert,
-      //   et il documente que l'anomalie n'est pas celle-là.
-      final int avant = await depot.compterElo();
-      bool vuHorsTransaction = false;
+      await Future.wait(<Future<void>>[
+        depot.transaction(() async {
+          await depot.upsertElo(_elo('ind-A', 1000.0));
+        }),
+        depot.transaction(() async {
+          await depot.upsertElo(_elo('ind-B', 2000.0));
+        }),
+      ]);
+      final Set<String> cles = await clesPersistees();
+      expect(cles, containsAll(<String>['ind-A', 'ind-B']));
+    });
 
-      final Future<void> a = depot.transaction(() async {
-        await depot.upsertElo(_elo('g2-A-debut', 1000.0));
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        if (!depot.estDansUneTransaction) {
-          vuHorsTransaction = true;
+    test('T2b : DÉFAUT — la première échoue, la SECONDE doit survivre',
+        () async {
+      // B est lancée depuis l'EXTÉRIEUR : c'est une opération INDÉPENDANTE.
+      // Elle ne doit donc PAS être absorbée par A.
+      // A échoue volontairement : on absorbe pour ne pas faire échouer le test.
+      final Future<void> a = () async {
+        try {
+          await depot.transaction(() async {
+            await depot.upsertElo(_elo('ind2-A', 1000.0));
+            await Future<void>.delayed(const Duration(milliseconds: 30));
+            throw StateError('échec de A');
+          });
+        } catch (_) {
+          // échec attendu
         }
-        await depot.upsertElo(_elo('g2-A-fin', 1001.0));
+      }();
+
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      final Future<void> b = depot.transaction(() async {
+        await depot.upsertElo(_elo('ind2-B', 2000.0));
+      });
+
+      await Future.wait(<Future<void>>[a, b]);
+
+      final Set<String> cles = await clesPersistees();
+      expect(
+        cles.contains('ind2-A'),
+        isFalse,
+        reason: 'A a échoué : ses écritures doivent être annulées',
+      );
+      expect(
+        cles.contains('ind2-B'),
+        isTrue,
+        reason: 'DÉFAUT CORRIGÉ : B est une opération INDÉPENDANTE. Elle a '
+            'annoncé un succès ; ses écritures doivent donc être persistées, '
+            'et non annulées par le rollback de A. Avec l\'ancien mécanisme '
+            '(`if (_txn != null) return action();`), B était fondue dans '
+            'l\'unité de A et PERDUE.',
+      );
+    });
+
+    test('T3b : la seconde échoue, la PREMIÈRE doit survivre', () async {
+      final Future<void> a = depot.transaction(() async {
+        await depot.upsertElo(_elo('ind3-A', 1000.0));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       });
 
       await Future<void>.delayed(const Duration(milliseconds: 5));
-      await depot.transaction(() async {
-        await depot.upsertElo(_elo('g2-B', 2000.0));
-      });
-
-      await a;
-
-      expect(
-        vuHorsTransaction,
-        isFalse,
-        reason: 'MESURÉ : le chemin imbriqué de `transaction()` préserve '
-            '`_txn`. L\'hypothèse « le finally de B remet _txn à null » est '
-            'RÉFUTÉE.',
-      );
-      expect(await depot.compterElo(), avant + 3);
-    });
-
-    test('T3b : ANOMALIE RÉELLE — les écritures de B sont ABSORBÉES par A et '
-        'perdues si A échoue', () async {
-      // C'est ici que l'atomicité est réellement violée, et c'est MESURÉ.
-      //
-      //   `transaction()` rend `action()` directement quand `_txn != null`.
-      //   B, appelée pendant A, ne reçoit donc AUCUNE transaction propre : ses
-      //   écritures rejoignent l'unité de travail de A.
-      //
-      //   Conséquence : B peut se terminer avec succès (son `Future` complète
-      //   normalement, sans exception) et ses données être néanmoins ANNULÉES
-      //   par le rollback de A. B a annoncé un succès qui n'existe pas.
-      final int avant = await depot.compterElo();
-      bool bTermineeSansErreur = false;
-
-      try {
-        await depot.transaction(() async {
-          await depot.upsertElo(_elo('g2b-A', 1000.0));
-
-          // B s'exécute et se termine ICI, pendant que A est ouverte.
+      final Future<void> b = () async {
+        try {
           await depot.transaction(() async {
-            await depot.upsertElo(_elo('g2b-B', 2000.0));
+            await depot.upsertElo(_elo('ind3-B', 2000.0));
+            throw StateError('échec de B');
           });
-          bTermineeSansErreur = true; // B n'a levé aucune exception
+        } catch (_) {
+          // échec attendu
+        }
+      }();
 
-          // A échoue APRÈS le succès apparent de B.
-          throw StateError('échec de A après le succès de B');
-        });
-      } catch (_) {
-        // échec attendu de A
-      }
+      await Future.wait(<Future<void>>[a, b]);
 
-      expect(
-        bTermineeSansErreur,
-        isTrue,
-        reason: 'B doit s\'être terminée SANS erreur : c\'est la prémisse',
-      );
-
-      final Set<String> cles =
-          (await depot.tousLesElo()).map((e) => e.cle).toSet();
-
-      expect(
-        cles.contains('g2b-A'),
-        isFalse,
-        reason: 'écriture de A : annulée par son propre rollback, c\'est normal',
-      );
-
-      // ⚠️ CARACTÉRISATION DE L'ANOMALIE MESURÉE.
-      //
-      //   Ce test n'asserte PAS le comportement souhaitable (qui serait
-      //   `isTrue`) : il asserte le comportement RÉELLEMENT MESURÉ. Un test
-      //   rouge permanent ne protégerait rien et fausserait la base de
-      //   non-régression ; une caractérisation explicite protège au contraire
-      //   le jour où quelqu'un corrigera le défaut : ce test échouera alors,
-      //   signalant que la correction doit être confirmée et ce commentaire
-      //   mis à jour.
-      expect(
-        cles.contains('g2b-B'),
-        isFalse,
-        reason: 'ANOMALIE A3 CARACTÉRISÉE (mesurée, non corrigée) : B s\'est '
-            'terminée avec succès, MAIS ses écritures ont été ABSORBÉES par '
-            'l\'unité de travail de A puis ANNULÉES par le rollback de A. '
-            'Autrement dit, un succès de `transaction()` imbriqué ne garantit '
-            'PAS la persistance de ses écritures. Correction attendue : '
-            'sérialiser `transaction()` ou rendre l\'imbrication explicite '
-            '(refus, ou savepoint), au lieu de la transformer silencieusement '
-            'en fusion dans l\'unité englobante.',
-      );
-      // B a écrit une ligne, mais elle a été annulée : le compte revient à
-      // son état initial. C'est la conséquence chiffrée de l'anomalie.
-      expect(await depot.compterElo(), avant);
+      final Set<String> cles = await clesPersistees();
+      expect(cles.contains('ind3-A'), isTrue,
+          reason: 'A a réussi : ses écritures persistent');
+      expect(cles.contains('ind3-B'), isFalse,
+          reason: 'B a échoué : ses écritures sont annulées');
     });
 
-    test('T4 : `transaction()` ne sérialise pas les appels', () async {
-      final List<String> ouvertures = <String>[];
+    test('T4 : les opérations indépendantes sont SÉRIALISÉES', () async {
+      final List<String> evenements = <String>[];
 
       final Future<void> a = depot.transaction(() async {
-        ouvertures.add('A');
+        evenements.add('A-debut');
         await Future<void>.delayed(const Duration(milliseconds: 25));
+        evenements.add('A-fin');
       });
       await Future<void>.delayed(const Duration(milliseconds: 5));
       final Future<void> b = depot.transaction(() async {
-        ouvertures.add('B');
+        evenements.add('B-debut');
+        evenements.add('B-fin');
       });
 
       await Future.wait(<Future<void>>[a, b]);
 
       expect(
-        ouvertures,
-        <String>['A', 'B'],
-        reason: 'les deux transactions se sont ouvertes concurremment : '
-            '`transaction()` ne sérialise pas. C\'est la cause première de '
-            'l\'anomalie T3.',
+        evenements,
+        <String>['A-debut', 'A-fin', 'B-debut', 'B-fin'],
+        reason: 'CORRECTION : B ne peut plus s\'intercaler DANS A. Sans '
+            'sérialisation, l\'ordre était [A-debut, B-debut, B-fin, A-fin] — '
+            'c\'est précisément l\'entrelacement qui permettait l\'absorption.',
       );
+    });
+
+    test('T5 : dix transactions concurrentes persistent les dix écritures',
+        () async {
+      await Future.wait(<Future<void>>[
+        for (int i = 0; i < 10; i++)
+          depot.transaction(() async {
+            await depot.upsertElo(_elo('conc-$i', 1000.0 + i));
+          }),
+      ]);
+      final Set<String> cles = await clesPersistees();
+      expect(cles.length, 10, reason: 'aucune écriture perdue');
+      for (int i = 0; i < 10; i++) {
+        expect(cles, contains('conc-$i'));
+      }
     });
   });
 
-  // ── G3 : TÉMOIN NÉGATIF — la sonde n'est pas muette ───────────────────
-  group('G3 — témoin négatif : la sonde détecte les deux états', () {
-    test('T5 : la sonde rend false hors transaction et true dedans', () async {
-      expect(
-        depot.estDansUneTransaction,
-        isFalse,
-        reason: 'témoin : hors transaction, le dépôt doit le signaler',
-      );
-      await depot.upsertElo(_elo('g3-hors', 1200.0));
-      expect(
-        depot.estDansUneTransaction,
-        isFalse,
-        reason: 'témoin : une écriture hors transaction ne crée pas de '
-            'transaction implicite',
-      );
-
-      await depot.transaction(() async {
-        expect(
-          depot.estDansUneTransaction,
-          isTrue,
-          reason: 'témoin : dans transaction(), le dépôt doit le signaler',
-        );
-        await depot.upsertElo(_elo('g3-dedans', 1300.0));
-        expect(depot.estDansUneTransaction, isTrue);
-      });
-
-      expect(
-        depot.estDansUneTransaction,
-        isFalse,
-        reason: 'témoin : après transaction(), plus aucune transaction',
-      );
-    });
-  });
-
-  // ── G4 : conséquence sur une écriture réellement perdue/validée ───────
-  group('G4 — conséquence observable sur l\'atomicité', () {
-    test('T6 : après échec de A, une écriture de A restée hors transaction '
-        'est VALIDÉE (donc non annulée)', () async {
+  // ══════════════════════════════════════════════════════════════════════
+  //  G2 — VÉRITABLE IMBRICATION : comportement PRÉSERVÉ
+  // ══════════════════════════════════════════════════════════════════════
+  group('G2 — véritable imbrication (appelée depuis l\'intérieur)', () {
+    test('T6 : une imbrication rejoint l\'unité parente (comportement voulu)',
+        () async {
       final int avant = await depot.compterElo();
-      Object? erreur;
+      await depot.transaction(() async {
+        await depot.upsertElo(_elo('imb-A', 1000.0));
+        expect(depot.profondeurTransactionPourTest, 1);
 
+        await depot.transaction(() async {
+          expect(depot.profondeurTransactionPourTest, 2,
+              reason: 'vraie imbrication : la profondeur augmente');
+          await depot.upsertElo(_elo('imb-B', 2000.0));
+        });
+
+        expect(depot.profondeurTransactionPourTest, 1,
+            reason: 'retour à la profondeur parente');
+      });
+      expect(await depot.compterElo(), avant + 2,
+          reason: 'les deux écritures appartiennent à l\'unité parente');
+    });
+
+    test('T7 : une exception dans l\'imbriquée annule TOUT (atomicité voulue)',
+        () async {
+      final int avant = await depot.compterElo();
+      await expectLater(
+        depot.transaction(() async {
+          await depot.upsertElo(_elo('imb2-A', 1000.0));
+          await depot.transaction(() async {
+            await depot.upsertElo(_elo('imb2-B', 2000.0));
+            throw StateError('échec imbriqué');
+          });
+        }),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        await depot.compterElo(),
+        avant,
+        reason: 'une imbrication fait partie de l\'unité parente : son échec '
+            'annule l\'ensemble. C\'est le comportement CORRECT et il est '
+            'PRÉSERVÉ — il ne doit pas être confondu avec le défaut corrigé, '
+            'qui concernait des opérations INDÉPENDANTES.',
+      );
+    });
+
+    test('T8 : une imbrication exception est PROPAGÉE à l\'appelant', () async {
+      Object? capture;
       try {
         await depot.transaction(() async {
-          await depot.upsertElo(_elo('g4-A-debut', 1100.0));
-          // B s'intercale et se termine.
-          await Future<void>.delayed(const Duration(milliseconds: 30));
-          // Si `_txn` est retombé, cette écriture part hors transaction.
-          await depot.upsertElo(_elo('g4-A-fin', 1101.0));
-          throw StateError('échec simulé de A');
+          await depot.transaction(() async {
+            throw StateError('erreur profonde');
+          });
         });
       } catch (e) {
-        erreur = e;
+        capture = e;
       }
+      expect(capture, isA<StateError>());
+      expect('$capture', contains('erreur profonde'),
+          reason: 'l\'erreur ne doit pas être avalée par le mécanisme');
+    });
+  });
 
-      expect(erreur, isA<StateError>(), reason: 'A doit bien avoir échoué');
-
-      final List<LigneElo> restants = await depot.tousLesElo();
-      final Set<String> cles = restants.map((e) => e.cle).toSet();
-
-      // Constat à mesurer, pas à supposer : on documente l'état réel.
-      // Si l'anomalie existe, 'g4-A-fin' survit au rollback de A.
-      // Si elle est corrigée, plus aucune écriture de A ne survit.
-      expect(
-        cles.contains('g4-A-debut'),
-        isFalse,
-        reason: 'écriture faite DANS la transaction de A : elle doit être '
-            'annulée par le rollback',
+  // ══════════════════════════════════════════════════════════════════════
+  //  G3 — ROLLBACK, ÉCRITURES APRÈS, LECTURES PENDANT
+  // ══════════════════════════════════════════════════════════════════════
+  group('G3 — rollback, écriture après rollback, lectures', () {
+    test('T9 : après un rollback, une écriture indépendante persiste', () async {
+      await expectLater(
+        depot.transaction(() async {
+          await depot.upsertElo(_elo('rb-annule', 1000.0));
+          throw StateError('échec');
+        }),
+        throwsA(isA<StateError>()),
       );
+      expect((await clesPersistees()).contains('rb-annule'), isFalse);
+
+      // Écriture APRÈS le rollback, hors transaction.
+      await depot.upsertElo(_elo('rb-apres', 2000.0));
+      expect((await clesPersistees()).contains('rb-apres'), isTrue,
+          reason: 'le dépôt doit rester utilisable après un rollback');
+    });
+
+    test('T10 : une lecture pendant une transaction voit ses écritures',
+        () async {
+      await depot.transaction(() async {
+        await depot.upsertElo(_elo('lect-dedans', 1000.0));
+        expect(
+          await depot.compterElo(),
+          greaterThan(0),
+          reason: 'la lecture emprunte `_executeur`, donc voit la transaction',
+        );
+      });
+    });
+
+    test('T11 : le contexte transactionnel NE FUIT PAS vers une opération '
+        'indépendante', () async {
+      // ⚠️ PREMIÈRE VERSION DE CE TEST : elle provoquait un INTERBLOCAGE, et
+      //    c'était une mesure utile. Une lecture indépendante partie sur
+      //    `_base` pendant qu'une transaction est ouverte ATTEND la fin de
+      //    cette transaction (verrou SQLite). Si l'action de la transaction
+      //    attend elle-même cette lecture, le cycle est fermé : blocage.
+      //    C'est pourquoi ce test ne construit PAS ce cycle : il mesure
+      //    directement la propriété visée (la non-fuite du contexte), sans
+      //    toucher au verrou SQLite.
+      final Completer<void> ecrit = Completer<void>();
+      final Completer<void> fini = Completer<void>();
+      int profondeurVue = -1;
+      bool sondeVue = true;
+
+      final Future<void> a = depot.transaction(() async {
+        await depot.upsertElo(_elo('iso-A', 1000.0));
+        profondeurVue = depot.profondeurTransactionPourTest;
+        sondeVue = depot.estDansUneTransaction;
+        ecrit.complete();
+        await fini.future;
+      });
+
+      await ecrit.future;
+
+      // Opération INDÉPENDANTE, lancée depuis l'extérieur : son contexte doit
+      // être vierge. On lit la sonde, pas la base (voir la note ci-dessus).
       expect(
-        cles.contains('g4-A-fin'),
+        depot.estDansUneTransaction,
         isFalse,
-        reason: 'écriture faite APRÈS la fin de B, donc hors transaction : '
-            'elle survit au rollback de A. C\'est la violation d\'atomicité.',
+        reason: 'le contexte de la transaction en cours ne doit PAS être '
+            'visible depuis une opération indépendante. C\'est la propriété '
+            'exacte que l\'ancien mécanisme violait : `_txn != null` était un '
+            'état global, donc visible de partout.',
       );
-      expect(await depot.compterElo(), avant + 0);
-    }, skip: 'T6 dépend d\'un ordonnancement précis : B doit s\'exécuter '
-        'pendant la suspension de A. T3 et T4 établissent déjà la cause '
-        '(cause : non-sérialisation) et la manifestation (sonde à false). '
-        'T6 est conservé comme spécification de la conséquence observable, '
-        'à activer quand la correction sera en place.');
+      expect(depot.profondeurTransactionPourTest, 0);
+
+      fini.complete();
+      await a;
+
+      expect(profondeurVue, 1,
+          reason: 'dans l\'action de la transaction, la sonde doit être vraie');
+      expect(sondeVue, isTrue);
+      expect((await clesPersistees()).contains('iso-A'), isTrue,
+          reason: 'après validation, l\'écriture est bien persistée');
+    });
+
+    test('T11b : une opération indépendante attend la fin de la transaction '
+        'ouverte, sans interbloquer', () async {
+      // Conséquence mesurée et ACCEPTÉE de la correction : une opération
+      // indépendante qui touche la base pendant qu'une transaction est
+      // ouverte ATTEND (verrou SQLite). Elle ne s'y mêle plus, et elle ne
+      // bloque pas indéfiniment : elle reprend dès la validation.
+      final Completer<void> ecrit = Completer<void>();
+      final Future<void> a = depot.transaction(() async {
+        await depot.upsertElo(_elo('att-A', 1000.0));
+        ecrit.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      });
+
+      await ecrit.future;
+
+      final Future<Set<String>> lecture = clesPersistees();
+      // La transaction se termine : la lecture doit alors reprendre.
+      await a;
+
+      final Set<String> vues = await lecture.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () => fail(
+          'INTERBLOCAGE : la lecture indépendante n\'a pas repris après la '
+          'validation de la transaction.',
+        ),
+      );
+      expect(vues.contains('att-A'), isTrue,
+          reason: 'la lecture reprend APRÈS la validation : elle voit '
+              'l\'écriture. C\'est le comportement attendu d\'une isolation '
+              'correcte, et cela signifie qu\'une opération indépendante ne '
+              'lit jamais un état non validé.',
+      );
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  G4 — INTERRUPTIONS ET ABSENCE D'INTERBLOCAGE
+  // ══════════════════════════════════════════════════════════════════════
+  group('G4 — interruption et absence d\'interblocage', () {
+    test('T12 : une interruption au milieu d\'une transaction annule tout',
+        () async {
+      final int avant = await depot.compterElo();
+      await expectLater(
+        depot.transaction(() async {
+          await depot.upsertElo(_elo('int-A', 1000.0));
+          // « interruption » : on lève au milieu de l'unité de travail.
+          throw const SocketException('interruption simulée');
+        }),
+        throwsA(isA<SocketException>()),
+      );
+      expect(await depot.compterElo(), avant,
+          reason: 'rien de partiel ne doit subsister');
+    });
+
+    test('T13 : aucun interblocage — 10 paires concurrentes terminent',
+        () async {
+      // Sans sérialisation correcte, un entrelacement provoquerait une
+      // attente mutuelle. On borne l'attente : un interblocage doit se voir.
+      final Future<void> travail = Future.wait(<Future<void>>[
+        for (int i = 0; i < 10; i++) ...<Future<void>>[
+          depot.transaction(() async {
+            await depot.upsertElo(_elo('dl-a$i', 1000.0));
+          }),
+          depot.transaction(() async {
+            await depot.upsertElo(_elo('dl-b$i', 2000.0));
+          }),
+        ],
+      ]);
+
+      await travail.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => fail(
+          'INTERBLOCAGE : les transactions concurrentes ne se terminent pas. '
+          'La sérialisation doit être une chaîne de `Future`s, sans verrou '
+          'récursif.',
+        ),
+      );
+
+      expect((await clesPersistees()).length, 20,
+          reason: 'les 20 écritures sont présentes');
+    }, timeout: const Timeout(Duration(seconds: 30)));
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  G5 — SAUVEGARDE, RESTAURATION, RÉINITIALISATION
+  // ══════════════════════════════════════════════════════════════════════
+  group('G5 — interactions avec sauvegarde, restauration, reset', () {
+    test('T14 : un instantané concurrent d\'une transaction est cohérent',
+        () async {
+      // Une écriture est en cours pendant que l'instantané est pris.
+      final Future<void> a = depot.transaction(() async {
+        await depot.upsertElo(_elo('snap-A', 1000.0));
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+
+      final String cible = '${racine.path}/instantane.db';
+      // L'instantané doit se sérialiser avec la transaction, pas s'y mêler.
+      await depot.instantaneVers(cible).timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => fail('INTERBLOCAGE pendant l\'instantané'),
+      );
+      await a;
+
+      expect(File(cible).existsSync(), isTrue,
+          reason: 'l\'instantané doit avoir été produit');
+      // La base est restée intacte et cohérente.
+      expect((await clesPersistees()).contains('snap-A'), isTrue);
+    });
+
+    test('T15 : restaurer un instantané ne laisse pas la base inutilisable',
+        () async {
+      await depot.upsertElo(_elo('rest-A', 1000.0));
+      final String cible = '${racine.path}/instantane2.db';
+      await depot.instantaneVers(cible);
+
+      await depot.upsertElo(_elo('rest-B', 2000.0));
+
+      await depot.restaurerDepuisInstantane(cible);
+
+      final Set<String> cles = await clesPersistees();
+      expect(cles.contains('rest-A'), isTrue,
+          reason: 'l\'instantané contenait rest-A');
+      expect(cles.contains('rest-B'), isFalse,
+          reason: 'l\'instantané ne contenait pas rest-B : la restauration a '
+              'bien remplacé le contenu');
+    });
+
+    test('T16 : après restauration, une transaction indépendante fonctionne',
+        () async {
+      final String cible = '${racine.path}/instantane3.db';
+      await depot.upsertElo(_elo('post-A', 1000.0));
+      await depot.instantaneVers(cible);
+      await depot.restaurerDepuisInstantane(cible);
+
+      // Le contexte transactionnel doit être propre après restauration.
+      expect(depot.estDansUneTransaction, isFalse,
+          reason: 'aucun contexte résiduel ne doit subsister');
+
+      await depot.transaction(() async {
+        await depot.upsertElo(_elo('post-B', 2000.0));
+      });
+      expect((await clesPersistees()).contains('post-B'), isTrue,
+          reason: 'si la restauration avait laissé un contexte orphelin, '
+              'cette écriture serait restée hors transaction ou aurait '
+              'interbloqué');
+    });
   });
 }
-
-// ════════════════════════════════════════════════════════════════════════════
-// INVENTAIRE DES 44 OPÉRATIONS D'ÉCRITURE SQL — mesuré, reproductible
-//
-//   grep -rn "\.insert(\|\.update(\|\.delete(\|\.execute(\|\.rawInsert(\|"\
-//   "\.rawUpdate(\|\.rawDelete(\|\.transaction(" --include=*.dart lib/data \
-//     | grep -v "File.delete" | wc -l   →  44
-//
-//   Répartition :
-//     _adapters/depot_sqlite.dart ................ 31
-//     _adapters/schema_sqlite.dart ...............  7
-//     _sauvegarde/restaurateur.dart ..............  3   (dont 1 File.delete)
-//     _adapters/pont_elo.dart ....................  1
-//     _migration/migrateur_elo.dart ..............  1
-//     _migration/recuperateur_rapports.dart ......  1
-//     _sauvegarde/transaction_globale.dart .......  0   (2 File.delete exclus)
-//     _adapters/organisation_fichiers.dart .......  0   (1 File.delete exclu)
-//     _sauvegarde/format_sauvegarde.dart .........  0   (1 File.delete exclu)
-//
-//   Les 4 `File.delete` sont des suppressions de FICHIERS, pas des opérations
-//   SQL : elles ne sont pas comptées. Le compte de 48 appels bruts se réduit
-//   donc à 44 opérations SQL réelles.
-//
-//   Les 5 `transaction()` (pont_elo 195, migrateur_elo 217,
-//   recuperateur_rapports 331, restaurateur 587 et 1590) sont les POINTS
-//   D'ENTRÉE des unités de travail : c'est par eux que l'anomalie mesurée
-//   ci-dessus devient atteignable.
-// ════════════════════════════════════════════════════════════════════════════
