@@ -1403,21 +1403,35 @@ class AlertService extends ChangeNotifier {
   /// Rend `true` si l'alerte a été EFFECTIVEMENT enregistrée, `false` si elle
   /// a été écartée (doublon dans `_sentAlertIds`, ou reset en cours).
   ///
-  /// ★ R21 §A3 — LE RETOUR EST DÉSORMAIS FIDÈLE.
+  /// ★ R21 §2 — L'IDENTIFIANT DE DÉDUPLICATION N'EST PLUS BRÛLÉ AVANT LA
+  ///   PERSISTANCE.
   ///
-  ///   ANOMALIE MESURÉE ET CORRIGÉE ICI (diagnostic DIAG-2) : la méthode
-  ///   rendait `void`, donc aucun appelant ne pouvait savoir si l'alerte avait
-  ///   été retenue ou écartée comme doublon. `signalerProgressionElo` en
-  ///   déduisait un `true` — elle ANNONÇAIT une émission qui n'avait pas eu
-  ///   lieu. Mesuré : second appel sur le même identifiant ⇒ retour `true`
-  ///   alors que `alert_history_v1` et `alert_sent_ids_v1` restaient absents.
-  ///   Un compteur de notifications gonflé par des refus silencieux est
-  ///   exactement le genre de faux succès que ce chantier doit éliminer.
+  ///   ANOMALIE MESURÉE ET CORRIGÉE ICI. Jusqu'ici, l'ordre était :
+  ///     1. `_sentAlertIds.add(id)`     ← l'identifiant est « consommé »
+  ///     2. `_save()`                   (non attendu)
+  ///     3. `_sendNativeNotification()` (non attendu)
+  ///   Or `_sendNativeNotification` ENFILE dans la file persistée, puis émet.
+  ///   Si l'enfilement ÉCHOUE — canal natif indisponible, refus du stockage,
+  ///   reset concurrent — l'identifiant restait malgré tout dans
+  ///   `_sentAlertIds`. Une seconde tentative sur la même alerte était alors
+  ///   rejetée comme « doublon » : la notification était PERDUE SILENCIEUSEMENT
+  ///   ET DÉFINITIVEMENT, sans avoir jamais été persistée. C'est exactement la
+  ///   « perte silencieuse » que le §2 interdit.
   ///
-  ///   ⚠️ LA LOGIQUE D'ÉMISSION EST INCHANGÉE, à l'instruction près : mêmes
-  ///      deux gardes (`_resetEnCours`, `_sentAlertIds`), même insertion,
-  ///      même plafond à 100, même `notifyListeners()`, même `_save()`, même
-  ///      `_sendNativeNotification()`. Seule la valeur rendue est ajoutée.
+  ///   Ce défaut était inatteignable tant que l'écriture Dart directe ne pouvait
+  ///   pas échouer sans exception. Depuis que la file a un propriétaire natif
+  ///   qui PROPAGE honnêtement ses refus, il est devenu atteignable.
+  ///
+  ///   CE QUI CHANGE, ET RIEN DE PLUS : l'identifiant n'est consommé QU'APRÈS
+  ///   un verdict de persistance positif. Les deux gardes, l'insertion, le
+  ///   plafond à 100, `notifyListeners()`, `_save()` et l'ordre des opérations
+  ///   sont INCHANGÉS. `_addAlert` reste SYNCHRONE (contrat de ses appelants) :
+  ///   la consommation se fait dans la continuation.
+  ///
+  ///   AUCUNE POLITIQUE DE RÉESSAI N'EST CRÉÉE : on rend simplement l'alerte de
+  ///   nouveau éligible, exactement comme avant sa première tentative. Un
+  ///   nouvel appel à `_addAlert` avec le même identifiant suivra le chemin
+  ///   normal.
   bool _addAlert(AppAlert alert) {
     // ★ B5c : pendant le reset, aucune alerte ne doit être émise. Sans ce
     //   garde, `_sendNativeNotification` écrirait la file de notifications
@@ -1425,13 +1439,31 @@ class AlertService extends ChangeNotifier {
     //   `_alerts` se repeuplerait juste avant d'être vidé.
     if (_resetEnCours) return false;
     if (_sentAlertIds.contains(alert.id)) return false;
-    _sentAlertIds.add(alert.id);
+
     _alerts.insert(0, alert);
     if (_alerts.length > 100) _alerts.removeLast();
     notifyListeners();
     _save();
-    // ★ Bug fix #5 : envoyer la vraie notification Android native
-    _sendNativeNotification(alert);
+
+    // L'émission n'est pas attendue : `_addAlert` est SYNCHRONE et le reste.
+    // La consommation de l'identifiant est déplacée dans la continuation, qui
+    // seule connaît le verdict réel.
+    _sendNativeNotification(alert).then((bool traitee) {
+      if (traitee) {
+        // Persistée (ou émise par le canal) : l'identifiant est consommé
+        // MAINTENANT, donc une seconde émission est bien un doublon.
+        _sentAlertIds.add(alert.id);
+      } else {
+        // Non persistée ET non émise : l'identifiant N'EST PAS consommé.
+        // L'alerte reste éligible, comme avant sa première tentative.
+        debugPrint('AlertService[§2] notification NON traitée, identifiant '
+            'rendu éligible : ${alert.id}');
+      }
+    }).catchError((Object e) {
+      // Une exception équivaut à « non traitée » : on ne consomme pas.
+      debugPrint('AlertService[§2] émission échouée, identifiant rendu '
+          'éligible : ${alert.id} — $e');
+    });
     return true;
   }
 
@@ -1439,7 +1471,7 @@ class AlertService extends ChangeNotifier {
   /// ★ v9.6 Fix arrière-plan : double stratégie
   ///   1. MethodChannel (app ouverte) → immédiat
   ///   2. SharedPreferences (app fermée) → Worker Kotlin lit et envoie
-  Future<void> _sendNativeNotification(AppAlert alert) async {
+  Future<bool> _sendNativeNotification(AppAlert alert) async {
     // ★ R21 §3 — PORTE DU SOMMEIL RENDUE SYNCHRONE (anti-résurrection).
     //
     //   Défaut mesuré dans la version précédente de cette porte (§15) : elle
@@ -1479,13 +1511,17 @@ class AlertService extends ChangeNotifier {
       // l'émet pas — « ne pas émettre tardivement un rappel obsolète ».
       debugPrint('AlertService[§15] rappel obsolète non émis : ${alert.id}'
           ' (${alert.type.name})');
-      return;
+      // Abandon VOULU : ce n'est pas une perte, la notification est obsolète.
+      // On rend `true` pour que l'identifiant soit consommé et qu'elle ne soit
+      // pas retentée indéfiniment.
+      return true;
     }
     if (issue == IssueSommeil.conserverPourLaSortie) {
       // ★ Report : la notification reste dans la file persistée. Le Worker
       //   Kotlin la retrouve à la sortie de la plage. Rien n'est supprimé ici.
-      await _enfilerNotifPersistee(alert);
-      return;
+      final String? entreeReportee = await _enfilerNotifPersistee(alert);
+      // Traitée = réellement persistée pour la sortie de plage.
+      return entreeReportee != null;
     }
 
     final notifId = alert.id.hashCode.abs() % 100000;
@@ -1560,6 +1596,18 @@ class AlertService extends ChangeNotifier {
     if (emissionConfirmee && entreeEnfilee != null) {
       await _retirerEntreeFile(entreeEnfilee);
     }
+
+    // ★ R21 §2 — VERDICT DE TRAITEMENT, rendu à l'appelant.
+    //
+    //   « Traitée » signifie : la notification est soit ÉMISE, soit PERSISTÉE
+    //   dans la file (que le Worker traitera). Dans les deux cas elle ne sera
+    //   pas perdue, et l'identifiant de déduplication doit être consommé.
+    //
+    //   « Non traitée » signifie : l'émission a échoué ET l'enfilement a
+    //   échoué. Rien ne porte la notification. L'appelant ne doit alors PAS
+    //   consommer l'identifiant, sinon une nouvelle tentative serait rejetée
+    //   comme doublon et la notification serait perdue définitivement.
+    return emissionConfirmee || entreeEnfilee != null;
   }
 
   /// ★ R21 §15 — file persistée des notifications, isolée pour être

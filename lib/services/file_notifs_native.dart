@@ -81,17 +81,38 @@ class FileNotifsDart {
   static const MethodChannel _canal =
       MethodChannel('com.racepredictor.predict/file_notifs');
 
-  /// Vrai dès qu'un appel a prouvé que le canal fonctionne dans ce moteur.
-  /// Sert uniquement à éviter de répéter une tentative par opération quand le
-  /// canal est structurellement absent (isolate, test, plateforme non Android).
+  /// Diagnostic : `null` = jamais tenté, `true` = a répondu, `false` = absent.
+  ///
+  /// ⚠️ R21 §2 — CET INDICATEUR EST **PUREMENT INFORMATIF**. Il ne
+  ///    COURT-CIRCUITE plus les appels.
+  ///
+  ///    ANOMALIE MESURÉE ET CORRIGÉE ICI : la première version faisait
+  ///    `if (_canalDisponible == false) return indisponible;`. Un SEUL échec
+  ///    transitoire — moteur pas encore attaché, `MissingPluginException`
+  ///    levée une fois — condamnait DÉFINITIVEMENT toutes les tentatives
+  ///    suivantes du processus. Chaque notification enfilée ensuite était
+  ///    perdue, sans recours. Un cache négatif permanent transforme un
+  ///    incident passager en perte définitive : c'est inacceptable sur une
+  ///    donnée que rien ne peut reconstruire.
+  ///
+  ///    Le coût du retrait est nul en pratique : `MissingPluginException` est
+  ///    levée localement par le canal, sans aller-retour natif. Mieux vaut
+  ///    réessayer à chaque opération que perdre une notification.
   static bool? _canalDisponible;
 
-  /// Diagnostic : `null` = jamais tenté, `true` = a répondu, `false` = absent.
+  /// Nombre d'échecs consécutifs observés, pour le diagnostic uniquement.
+  static int _echecsConsecutifs = 0;
+
   static bool? get canalDisponible => _canalDisponible;
+
+  static int get echecsConsecutifsPourDiagnostic => _echecsConsecutifs;
 
   /// Remet le diagnostic à zéro. Réservé aux tests.
   @visibleForTesting
-  static void reinitialiserDiagnosticPourTest() => _canalDisponible = null;
+  static void reinitialiserDiagnosticPourTest() {
+    _canalDisponible = null;
+    _echecsConsecutifs = 0;
+  }
 
   /// Envoie une opération et normalise la réponse.
   ///
@@ -103,11 +124,12 @@ class FileNotifsDart {
     String methode, [
     Map<String, Object?>? arguments,
   ]) async {
-    if (_canalDisponible == false) return ResultatFileNative.indisponible;
+    // ⚠️ AUCUN court-circuit ici : voir la note sur `_canalDisponible`.
     try {
       final Object? reponse =
           await _canal.invokeMethod<Object?>(methode, arguments);
       _canalDisponible = true;
+      _echecsConsecutifs = 0;
       if (reponse is! Map) {
         return const ResultatFileNative(
           ok: false,
@@ -126,10 +148,13 @@ class FileNotifsDart {
       );
     } on MissingPluginException {
       // Canal absent : ce n'est PAS une erreur, c'est une indisponibilité.
+      // On note le diagnostic SANS en faire un verrou pour la suite.
       _canalDisponible = false;
+      _echecsConsecutifs++;
       return ResultatFileNative.indisponible;
     } on PlatformException catch (e) {
       _canalDisponible = true;
+      _echecsConsecutifs = 0;
       debugPrint('FileNotifsDart[$methode] erreur native : ${e.code} ${e.message}');
       return ResultatFileNative(
         ok: false,
@@ -138,6 +163,7 @@ class FileNotifsDart {
       );
     } catch (e) {
       _canalDisponible = true;
+      _echecsConsecutifs = 0;
       debugPrint('FileNotifsDart[$methode] échec : $e');
       return ResultatFileNative(
         ok: false,
