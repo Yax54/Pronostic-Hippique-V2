@@ -1489,29 +1489,83 @@ class AlertService extends ChangeNotifier {
 
     final notifId = alert.id.hashCode.abs() % 100000;
 
-    // Stratégie 1 : MethodChannel si app en premier plan
+    // ══════════════════════════════════════════════════════════════════════
+    // ★ R21 §2/§3 — ARTICULATION CANAL / FILE (arbitrage utilisateur).
+    //
+    //   COMPORTEMENT ATTENDU (prescrit) :
+    //     • émission native CONFIRMÉE  → pas de seconde émission par le Worker ;
+    //     • émission native en ÉCHEC ou
+    //       INDISPONIBLE               → traitement différé conservé ;
+    //     • les notifications survivent aux interruptions et à la destruction
+    //       du processus.
+    //
+    //   ⚠️ CE QUI ÉTAIT FAUX AVANT : les deux stratégies s'exécutaient SANS
+    //      `return`. Le canal émettait TOUJOURS, puis la file recevait
+    //      TOUJOURS l'entrée. Comme le Worker a été corrigé (§4/§5, il lit
+    //      désormais vraiment la file), il aurait émis une SECONDE
+    //      notification pour chaque alerte : doublons visibles.
+    //
+    //   ⚠️ POURQUOI UN SIMPLE `return` NE SUFFIT PAS (exigence explicite) :
+    //      si l'application est tuée entre l'émission et l'enregistrement, ou
+    //      si le processus meurt juste après, une notification déjà affichée
+    //      reste perdue du point de vue de la file — acceptable — MAIS si le
+    //      `return` intervient avant que le système ait réellement posté la
+    //      notification, elle est perdue DÉFINITIVEMENT. C'est pourquoi
+    //      l'ordre retenu est : ENFILER D'ABORD, PUIS ÉMETTRE, PUIS RETIRER
+    //      l'entrée sur confirmation. Une interruption à n'importe quel point
+    //      laisse l'entrée dans la file : le Worker la traitera — au pire avec
+    //      un doublon rattrapable, jamais avec une perte.
+    //
+    //   DÉDUPLICATION (exigence) : la clé de déduplication est l'`id` de
+    //   notification déjà utilisé par `_addAlert` (`_sentAlertIds`) ET par le
+    //   canal (`'id': notifId` → `NotificationManager.notify(notifId, …)`).
+    //   Le Worker, lui, déduplique par `NotifCodec.Entree.id` sur le même
+    //   identifiant d'entrée. On réutilise donc l'identifiant EXISTANT, sans
+    //   en inventer un nouveau.
+    // ══════════════════════════════════════════════════════════════════════
+
+    // 1) ENFILER D'ABORD. Si le processus meurt maintenant, la notification
+    //    n'est pas perdue : le Worker la trouvera.
+    //    Rend l'entrée encodée si l'écriture a été CONFIRMÉE, sinon `null`
+    //    (écriture refusée par le stockage ou par la barrière de reset).
+    final String? entreeEnfilee =
+        await _enfilerNotifPersistee(alert, notifId: notifId);
+
+    // 2) ÉMETTRE. `invokeMethod` ne rend la main QUE si le handler natif a
+    //    appelé `result.success(...)`, c'est-à-dire APRÈS
+    //    `NotificationManager.notify(...)` (MainActivity.kt, « showNotification »).
+    //    Aucune exception ET un retour `true` = émission native confirmée.
+    bool emissionConfirmee = false;
     try {
       const channel = MethodChannel('com.racepredictor.predict/permissions');
-      await channel.invokeMethod('showNotification', {
-        'title':     alert.titre,
-        'body':      alert.message,
-        'id':        notifId,
-        'courseKey': alert.id, // ★ v9.84 : deep link vers le pari concerné
-      });
+      final Object? reponse = await channel.invokeMethod<Object?>(
+        'showNotification',
+        {
+          'title': alert.titre,
+          'body': alert.message,
+          'id': notifId,
+          'courseKey': alert.id, // ★ v9.84 : deep link vers le pari concerné
+        },
+      );
+      emissionConfirmee = reponse == true;
     } catch (_) {
-      // App en arrière-plan → fallback SharedPreferences
+      // Canal absent (iOS, test, processus sans Activity) ou refus natif :
+      // la notification reste dans la file, le Worker la traitera.
+      emissionConfirmee = false;
     }
 
-    // Stratégie 2 : écrire dans SharedPreferences pour que le Worker
-    // Kotlin envoie la notification même si l'app est fermée
-    await _enfilerNotifPersistee(alert, notifId: notifId);
+    // 3) RETIRER L'ENTRÉE SEULEMENT SI L'ÉMISSION EST CONFIRMÉE.
+    //    Sinon, on la laisse : c'est le « filet de sécurité » demandé.
+    if (emissionConfirmee && entreeEnfilee != null) {
+      await _retirerEntreeFile(entreeEnfilee);
+    }
   }
 
   /// ★ R21 §15 — file persistée des notifications, isolée pour être
   /// partagée entre « émission normale » et « report pour cause de sommeil ».
   /// ★ R21 §7 — sérialisation V2 (JSON par entrée) : plus aucune perte sur
   ///   `|`, sauts de ligne, accents, emoji ou données structurées.
-  Future<void> _enfilerNotifPersistee(AppAlert alert, {int? notifId}) async {
+  Future<String?> _enfilerNotifPersistee(AppAlert alert, {int? notifId}) async {
     final id = notifId ?? (alert.id.hashCode.abs() % 100000);
     final entree = EntreeNotifV2(
       id: id,
@@ -1519,23 +1573,104 @@ class AlertService extends ChangeNotifier {
       titre: alert.titre,
       message: alert.message,
       timestampMs: DateTime.now().millisecondsSinceEpoch,
-    );
-    // ★ B5c — chemin d'écriture n°2 : passe par la barrière.
-    await _ecrireProtege((prefs) async {
-      final existing = prefs.getString(kCleLogiqueFileNotifs);
-      final pending = existing != null
-          ? List<String>.from(jsonDecode(existing) as List)
-          : <String>[];
-      pending.add(entree.encoder());
-      // Garder max 10 notifications en attente. Une entrée ILLISIBLE n'est
-      // jamais supprimée par ce plafond : seules les plus anciennes
-      // DÉCODABLES sont retirées en premier.
-      while (pending.length > 10) {
-        final idx = pending.indexWhere((e) => EntreeNotifV2.decoder(e) != null);
-        pending.removeAt(idx >= 0 ? idx : 0);
-      }
-      await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+    ).encoder();
+
+    // ★ R21 §2/§3 — SÉRIALISATION DES ACCÈS À LA FILE (risque C1).
+    //
+    //   DÉFAUT MESURÉ : cet enfilement faisait « lire puis réécrire » sans
+    //   exclusion mutuelle. Deux appels concurrents (deux alertes émises dans
+    //   le même tour de boucle, ou deux producteurs distincts) pouvaient
+    //   lire la MÊME liste, y ajouter chacun son entrée, et réécrire : la
+    //   seconde écriture écrasait la première. Perte SILENCIEUSE.
+    //
+    //   POURQUOI UNE CHAÎNE PLUTÔT QU'UN VERROU NOUVEAU : ce patron existe
+    //   déjà dans le dépôt (`arrivee_officielle_service.dart:392,1046-1047` et
+    //   `resultat_officiel_repository.dart:489,835-836`). On le réutilise tel
+    //   quel, sans introduire de dépendance ni de primitive nouvelle.
+    //
+    //   PORTÉE HONNÊTE : cette chaîne sérialise les écritures DART de CE
+    //   processus. Elle NE protège PAS contre une réécriture par le Worker
+    //   Kotlin (autre exécution) : voir §3 du contrat, point C1 résiduel.
+    final bool? ecrit = await _enchainerEcritureFile<bool>(() {
+      return _ecrireProtege((prefs) async {
+        final existing = prefs.getString(kCleLogiqueFileNotifs);
+        final pending = existing != null
+            ? List<String>.from(jsonDecode(existing) as List)
+            : <String>[];
+        pending.add(entree);
+        // Garder max 10 notifications en attente. Une entrée ILLISIBLE n'est
+        // jamais supprimée par ce plafond : seules les plus anciennes
+        // DÉCODABLES sont retirées en premier.
+        while (pending.length > 10) {
+          final idx = pending.indexWhere((e) => EntreeNotifV2.decoder(e) != null);
+          pending.removeAt(idx >= 0 ? idx : 0);
+        }
+        await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+      });
     });
+    return (ecrit ?? false) ? entree : null;
+  }
+
+  /// Retire de la file persistée UNE entrée précise, désignée par son encodage
+  /// exact. Utilisé après confirmation d'émission native.
+  ///
+  /// Ne retire RIEN si l'entrée n'est plus présente (le Worker l'a déjà
+  /// traitée) : l'opération est donc idempotente et sans effet de bord.
+  /// Passe par la même chaîne que l'enfilement : aucun entrelacement possible.
+  Future<void> _retirerEntreeFile(String entreeEncodee) async {
+    await _enchainerEcritureFile<void>(() async {
+      await _ecrireProtege((prefs) async {
+        final existing = prefs.getString(kCleLogiqueFileNotifs);
+        if (existing == null) return;
+        final List<dynamic> brut;
+        try {
+          brut = jsonDecode(existing) as List<dynamic>;
+        } catch (_) {
+          // File illisible : on n'y touche pas. La détruire serait pire que
+          // la laisser au Worker, qui la signalera.
+          return;
+        }
+        final List<String> restantes = <String>[];
+        bool retiree = false;
+        for (final e in brut) {
+          final s = e.toString();
+          if (!retiree && s == entreeEncodee) {
+            retiree = true; // une seule occurrence retirée
+            continue;
+          }
+          restantes.add(s);
+        }
+        if (!retiree) return; // rien à faire : ne pas réécrire pour rien
+        if (restantes.isEmpty) {
+          await prefs.remove(kCleLogiqueFileNotifs);
+        } else {
+          await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(restantes));
+        }
+      });
+    });
+  }
+
+  /// Chaîne d'écriture de la file de notifications : deux opérations sur
+  /// `hippique_pending_notifs` ne peuvent plus s'entrelacer.
+  ///
+  /// C'est EXACTEMENT le patron déjà utilisé dans le dépôt
+  /// (`arrivee_officielle_service.dart:1046-1047` et
+  /// `resultat_officiel_repository.dart:835-836`) : on ne crée ni primitive,
+  /// ni dépendance, ni classe nouvelles.
+  ///
+  /// Rend `null` si l'opération a échoué (exception) : l'appelant distingue
+  /// ainsi « pas écrit » de « écrit ». La chaîne, elle, n'est jamais rompue.
+  Future<void> _chaineFile = Future<void>.value();
+
+  Future<T?> _enchainerEcritureFile<T>(Future<T?> Function() action) {
+    final Future<T?> resultat = _chaineFile
+        .then<T?>((_) => action())
+        .catchError((Object e) {
+      debugPrint('AlertService[§3] écriture de file échouée : $e');
+      return null;
+    });
+    _chaineFile = resultat.then<void>((_) {}, onError: (_) {});
+    return resultat;
   }
 
   /// ★ R21 §15/§3 — plage de sommeil en cache mémoire.

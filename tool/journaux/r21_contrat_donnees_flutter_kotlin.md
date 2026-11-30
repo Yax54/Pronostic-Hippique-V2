@@ -132,12 +132,46 @@ elle-même), mais c'est une incohérence à ne pas propager.
 |---|---|---|---|---|---|---|
 | `widget_course_name`, `widget_horse_name`, `widget_horse_num`, `widget_confiance`, `widget_gain`, `widget_hippodrome`, `widget_heure`, `widget_nb_courses`, `widget_updated_at`, `widget_score_ia`, `widget_type_pari`, `widget_tendance`, `widget_elo`, `widget_course2_name`, `widget_horse2_name`, `widget_heure2`, `widget_confiance2`, `widget_course3_name`, `widget_horse3_name`, `widget_heure3`, `widget_confiance3`, `widget_nb_criteres`, `widget_forme` | E2 | `putString` (valeurs déjà formatées en texte par Dart) | `MainActivity.updateWidget` via MethodChannel, appelé par `WidgetService._notifyNativeWidget` | `RacePredictorWidget.updateWidget` | Liste `_keysWidget` — **mais dans E1, où elles n'existent pas** (voir anomalie ci-dessous) | oui |
 
-**Anomalie mesurée (à traiter, non corrigée à ce stade) :** `_keysWidget` de
-`backup_service.dart` liste ces 23 clés et les sauvegarde depuis **E1**, alors
-qu'elles ne sont écrites que dans **E2**. Elles sont donc sauvegardées comme
-**absentes** et restaurées dans E1, où rien ne les lit. Le widget lui-même est
-de toute façon régénéré au prochain rafraîchissement. Impact réel : **nul sur
-l'affichage**, mais la liste `_keysWidget` est un contresens documentaire.
+**Anomalie mesurée et QUALIFIÉE (R21 §4/§5 — décision motivée) :**
+
+`_keysWidget` de `backup_service.dart` liste 23 clés et les lit via
+`SharedPreferences.getInstance()`, donc dans **E1**, alors qu'elles ne sont
+écrites que dans **E2**. Prouvé par lecture du code : la seule écriture de ces
+clés est `MainActivity.updateWidget` → `editor.putString(...)` sur
+`RacePredictorWidgetData` (`MainActivity.kt`). Aucun producteur Dart n'écrit
+`widget_*` dans E1 : `WidgetService._writeToPrefs` est un **no-op explicite**.
+
+Conséquences, vérifiées une par une :
+
+| Question | Réponse mesurée |
+|---|---|
+| Sont-elles nécessaires à la sauvegarde ? | **Non.** Aucune donnée utilisateur : ce sont des valeurs FORMATÉES (texte déjà arrondi, `'78%'`, `'--'`) calculées et écrites à chaque `updateFromReunions`. |
+| Sont-elles reconstructibles ? | **Oui, intégralement.** Aucune n'est saisie par l'utilisateur. Le widget est régénéré par `DataRefreshService._doRefresh` → `WidgetService.updateFromReunions`, déclenché à `init()` et toutes les 15 min. |
+| Sont-elles encore utilisées ? | **Oui, mais uniquement en E2.** `RacePredictorWidget.updateWidget` les lit dans `RacePredictorWidgetData`. Rien ne les lit en E1. |
+| Comportement à la restauration d'un ancien backup ? | Elles sont réécrites dans E1, où **rien ne les lit**. Effet observable : **aucun**. Le widget affichera les valeurs fraîches au prochain rafraîchissement. |
+| Comportement à une réinitialisation ? | Effacées dans E1 (sans objet) et **NON** effacées dans E2 — E2 n'est pas dans `_toutesLesCles`. Le widget garde donc son dernier affichage jusqu'au prochain `updateFromReunions`. |
+
+**DÉCISION : conserver `_keysWidget` TEL QUEL, avec la qualification ci-dessus.**
+
+Motif, en trois points :
+
+1. **Retirer ces clés de la liste ne corrigerait aucun comportement observable.**
+   Aucune donnée utile n'est perdue, aucune n'est faussement restaurée dans un
+   espace lu. On remplacerait une incohérence documentaire par une autre
+   (une liste vide de 23 entrées ne dit rien).
+2. **Le retrait exigerait de modifier un test existant**
+   (`test/a4_lot2_restauration_reset_test.dart:320-321,1265,1355`) qui VÉRIFIE
+   explicitement la présence de `widget_course_name` dans le périmètre de
+   sauvegarde. Modifier un test validé pour accompagner un changement sans
+   effet observable affaiblirait la preuve, pour aucun gain.
+3. **Le contrat documentaire est l'outil approprié** : il rend l'incohérence
+   explicite pour les chantiers sauvegarde/restauration/réinitialisation, sans
+   toucher au comportement.
+
+⚠️ **Ce qui reste à faire dans le chantier sauvegarde** (hors §5 du présent
+tour, inscrit au suivi) : décider si `RacePredictorWidgetData` doit entrer dans
+le périmètre de reset, pour que « réinitialiser » efface aussi l'affichage du
+widget. C'est une **décision fonctionnelle**, pas une correction technique.
 
 ### 2.4 Données SQLite (E4)
 
@@ -165,7 +199,8 @@ Dart↔Kotlin. C'est le périmètre d'A3 (§9).
 
 | # | Situation | Espace | Niveau de risque | Justification |
 |---|---|---|---|---|
-| C1 | Dart et Kotlin écrivent `hippique_pending_notifs` | E1 | **réel** | Le Worker retire les entrées émises ; Dart ajoute. `SharedPreferences` garantit l'atomicité **par fichier**, pas par lecture-modification-écriture. Une entrée ajoutée par Dart entre la lecture et la réécriture du Worker est **perdue**. |
+| C1a | Deux **producteurs Dart** enfilent simultanément | E1 | **RÉSOLU** (§3) | « lire → ajouter → réécrire » entrelacé perdait silencieusement une entrée. SÉRIALISÉ par `_chaineFile` (`alert_service.dart`), patron repris de `arrivee_officielle_service.dart:1046-1047`. Prouvé par 3 tests (T1a démontre la perte sans chaîne, T1b/T1c la conservation avec). |
+| C1b | **Dart et Kotlin réécrivent** `hippique_pending_notifs` | E1 | **RÉSIDUEL, non résolu** | Le Worker Kotlin relit puis réécrit la file de l'autre côté de la frontière de processus. Un verrou Dart ne peut pas couvrir une autre exécution. **Mitigation en place** : (1) le Worker ne réécrit QUE s'il a effectivement émis au moins une entrée (`if (processed.isNotEmpty())`) ; (2) il se termine en ~200 ms, donc la fenêtre est étroite ; (3) toute entrée non traitée est CONSERVÉE et réécrite, pas abandonnée. **Risque restant mesuré : une entrée ajoutée par Dart exactement pendant la réécriture du Worker peut être perdue.** Non démontré en test (impossible sans appareil). |
 | C2 | `MainActivity.updateWidget` écrit E2 pendant que `WidgetService` envoie une mise à jour | E2 | faible | Même processus, même thread principal pour le handler du canal. |
 | C3 | Deux isolates Dart écrivent la même clé E1 | E1 | **réel** | `SharedPreferences` n'a pas de verrou inter-isolate. |
 | C4 | Deux isolates Dart ouvrent SQLite | E4 | **réel** | `SqflitePlugin.databaseMap` est `static` **par processus** ; `singleInstance=true` réutilise la connexion. Le partage de structure **ne donne pas** l'atomicité des transactions métier. C'est A3. |
