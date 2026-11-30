@@ -206,6 +206,43 @@ class CoordinationSurveillanceElo extends ChangeNotifier {
     return RepercussionSurveillanceElo(bilan: bilan);
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  1bis. RESYNCHRONISATION STRICTE (§10.1)
+  //
+  //  POURQUOI CE N'EST PAS LE MÊME TRAVAIL QUE `actualiserDepuisElo()`
+  //    `reevaluer` ne retire que les chevaux qu'on lui présente : c'est la
+  //    bonne règle face à un PROGRAMME, qui ne contient qu'une partie des
+  //    chevaux du monde. Face à la liste EXHAUSTIVE des ratings, c'est la
+  //    mauvaise règle : un cheval absent des ratings n'a plus aucune donnée
+  //    ELO, donc plus aucune raison d'être surveillé.
+  //
+  //  QUAND CETTE MÉTHODE EST LÉGITIME, ET SEULEMENT ALORS
+  //    Après un événement qui a REMPLACÉ l'ensemble des ratings :
+  //    restauration de sauvegarde, réinitialisation, rechargement forcé.
+  //    C'est pourquoi elle est publique mais nommée explicitement : elle ne
+  //    doit pas être appelée sur un cycle de rafraîchissement ordinaire, où
+  //    `EloService` pourrait ne pas avoir fini de charger.
+  //
+  //  ⚠️ GARDE : si `EloService` n'a AUCUN rating en mémoire, on ne peut pas
+  //     distinguer « plus aucun cheval éligible » de « état pas encore lu ».
+  //     On ne touche donc à rien : vider la liste sur cette ambiguïté serait
+  //     détruire une donnée sans preuve.
+  // ══════════════════════════════════════════════════════════════════════
+  Future<BilanSurveillance> resynchroniserStrictement() async {
+    if (EloService.instance.nbChevauxSuivis == 0) {
+      if (kDebugMode) {
+        debugPrint('[CoordELO] ⏭️ resynchronisation stricte ignorée : aucun '
+            'rating ELO chargé — impossible de distinguer « aucun éligible » '
+            'de « état non lu ». Liste laissée INTACTE.');
+      }
+      return BilanSurveillance();
+    }
+    final BilanSurveillance bilan =
+        await _surveillance.synchroniserStrictementDepuisElo(etatsEloReels());
+    if (bilan.ecritureNecessaire) await rafraichirCache();
+    return bilan;
+  }
+
   /// Convertit les ratings ELO RÉELS en états exploitables.
   ///
   /// Source unique : `EloService.exporterPourBackup()`, qui rend exactement la

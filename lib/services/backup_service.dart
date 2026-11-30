@@ -143,6 +143,8 @@ import 'ia_badges_service.dart'; // ★ B5c
 import 'ia_user_prefs_service.dart'; // ★ B5c
 import 'data_refresh_service.dart'; // ★ B5c-RDR-01-b
 import 'zone_turf_service.dart'; // ★ B5c-RDR-01-b
+// ★ R21 §10.1 — resynchronisation de la surveillance après restauration.
+import 'surveillance_elo_coordination.dart';
 
 // ★ ENSEMBLE 4 — nouveau système de sauvegarde/restauration.
 import '../data/connaissances/_adapters/pont_elo.dart';
@@ -443,6 +445,34 @@ class BackupService {
     //   Le contrat de reset est donc : les deux disparaissent ensemble.
     'elo_registre_v3', // ★ A7 : témoin d'application ELO (jamais
     //   une source de reconstruction)
+    // ★ R21 §10.1 — LA LISTE DES CHEVAUX SURVEILLÉS.
+    //
+    //   ⚠️ ANOMALIE MESURÉE AVANT CETTE CORRECTION : `surveillance_elo_v1`
+    //      n'était dans AUCUN groupe de `backup_service.dart`. Elle était donc :
+    //        • absente de la sauvegarde exportée ;
+    //        • absente de la restauration ;
+    //        • SURVIVANTE à une réinitialisation complète, puisque le reset
+    //          n'efface que `_toutesLesCles`.
+    //      Une réinitialisation laissait donc sur le disque une liste de
+    //      chevaux surveillés dont les ratings ELO venaient d'être effacés.
+    //
+    //   ✅ ELLE EST RECONSTRUCTIBLE, ET ELLE EST QUAND MÊME SAUVEGARDÉE.
+    //      `SurveillanceEloService.synchroniserStrictementDepuisElo()` recalcule
+    //      intégralement la liste à partir de `elo_ratings_v2` : les critères
+    //      (progression > 60, nbCourses >= 5, rating > 1600) sont les seuls
+    //      déterminants de la présence d'un cheval, donc la liste est une
+    //      PROJECTION des ratings, jamais une donnée indépendante.
+    //      Deux champs ne sont PAS reconstructibles et justifient la
+    //      sauvegarde : `premiereEntree` (« ce cheval est suivi depuis le … »)
+    //      et `idFournisseur` (identité fournisseur mémorisée au moment où
+    //      elle était connue). Les perdre ne fausserait aucun rating, mais
+    //      effacerait un historique d'entrée — donc on les conserve.
+    //
+    //   ⚠️ ELLE EST PLACÉE DANS `_keysELO`, ET C'EST DÉLIBÉRÉ : cette liste
+    //      n'a de sens que rapportée aux ratings. Les faire disparaître
+    //      ensemble est le contrat déjà écrit juste au-dessus pour
+    //      `elo_registre_v3`.
+    'surveillance_elo_v1',
   ];
 
   // 🎯 Config fusion BestBet — 4 cles HERITEES, MODULE SUPPRIME (BL1-A16)
@@ -1906,6 +1936,33 @@ class BackupService {
     // risquerait de produire un second apprentissage.
     await IaMemoryService.instance.recharger();
     await EloService.instance.rechargerDepuisStockage();
+
+    // ★ R21 §10.1 — LA SURVEILLANCE EST RESYNCHRONISÉE APRÈS RESTAURATION.
+    //
+    //  ⚠️ SANS CET APPEL, une surveillance plus ANCIENNE que les ratings
+    //     restaurés subsistait : la liste est sauvegardée, donc elle revient
+    //     telle qu'elle était au moment de l'export, alors que les ratings
+    //     restaurés peuvent être différents (une sauvegarde plus ancienne, ou
+    //     un état ELO modifié depuis). Un cheval dont les données ELO ont
+    //     changé au point de ne plus satisfaire les critères resterait affiché
+    //     et notifié.
+    //
+    //  ⚠️ CE N'EST PAS UNE MODIFICATION DES DONNÉES ELO : la synchronisation
+    //     LIT les ratings et n'écrit que `surveillance_elo_v1`. Aucune valeur
+    //     ELO n'est créée, corrigée ni supprimée (§9, §14).
+    try {
+      final bilan =
+          await CoordinationSurveillanceElo.instance.resynchroniserStrictement();
+      if (kDebugMode) {
+        debugPrint('[Backup] §10.1 surveillance resynchronisée : $bilan');
+      }
+    } catch (e) {
+      // Une resynchronisation impossible ne doit jamais faire échouer une
+      // restauration déjà réussie : on signale, la liste reste celle restaurée.
+      if (kDebugMode) {
+        debugPrint('[Backup] ⚠️ §10.1 resynchronisation surveillance : $e');
+      }
+    }
 
     final prefs = await SharedPreferences.getInstance();
     return ImportResult(

@@ -278,6 +278,83 @@ class SurveillanceEloService {
     return reevaluer(ratingsReels);
   }
 
+  /// ★ R21 §10.1 — SYNCHRONISATION STRICTE : la liste devient EXACTEMENT
+  /// l'ensemble des chevaux éligibles parmi [ratingsReels].
+  ///
+  /// POURQUOI CETTE MÉTHODE EXISTE, ALORS QUE [reevaluer] SUFFIT AILLEURS
+  ///   `reevaluer` ne retire QUE les chevaux qu'on lui PRÉSENTE : « l'absence
+  ///   d'un cheval n'est pas une preuve de non-éligibilité » (propriété mesurée
+  ///   et voulue pour la détection dans un programme, qui ne contient qu'une
+  ///   partie des chevaux). Cette propriété est FAUSSE dès qu'on dispose de la
+  ///   liste EXHAUSTIVE des ratings : là, un cheval absent des ratings n'a plus
+  ///   aucune donnée ELO, donc plus aucune raison d'être surveillé.
+  ///
+  /// CE QUE CETTE MÉTHODE GARANTIT (§10.1)
+  ///   Après une restauration, une réinitialisation ou un rechargement, la
+  ///   liste ne peut plus contenir un cheval dont les données ELO n'existent
+  ///   plus ou ne satisfont plus les critères. Elle est donc ENTIÈREMENT
+  ///   RECONSTRUCTIBLE depuis `elo_ratings_v2`, ce qui est précisément la
+  ///   propriété demandée.
+  ///
+  /// CE QU'ELLE NE FAIT JAMAIS
+  ///   • aucun calcul ELO, aucune écriture dans `EloService` (§9) ;
+  ///   • aucune invention de cheval : elle ne peut que CONSERVER ou RETIRER ;
+  ///   • aucune règle de rétention : ni durée, ni plafond.
+  Future<BilanSurveillance> synchroniserStrictementDepuisElo(
+      Iterable<EtatEloCheval> ratingsReels) async {
+    final Map<String, ChevalSurveille> actuels = await charger();
+    final BilanSurveillance bilan = BilanSurveillance();
+    final String maintenant = DateTime.now().toIso8601String();
+
+    // ── 1. Ce que les ratings réels disent, indexé par la clé officielle.
+    final Map<String, EtatEloCheval> eligibles = <String, EtatEloCheval>{};
+    for (final EtatEloCheval etat in ratingsReels) {
+      if (etat.nom.trim().isEmpty) continue;
+      if (!etat.estEligible) continue;
+      eligibles[_cle(etat.nom, etat.discipline)] = etat;
+    }
+
+    // ── 2. Entrées et mises à jour. La date de première entrée est CONSERVÉE
+    //       quand le cheval était déjà suivi : aucune donnée d'historique
+    //       n'est réinitialisée.
+    for (final MapEntry<String, EtatEloCheval> e in eligibles.entries) {
+      final ChevalSurveille? precedent = actuels[e.key];
+      if (precedent == null) {
+        actuels[e.key] = _creer(e.key, e.value, maintenant,
+            entree: maintenant, actualisation: maintenant);
+        bilan.ajoutes++;
+        bilan.clesAjoutees.add(e.key);
+      } else if (!precedent.etat.memeEtatQue(e.value) ||
+          precedent.idFournisseur != e.value.idFournisseur) {
+        actuels[e.key] = _creer(e.key, e.value, maintenant,
+            entree: precedent.premiereEntree, actualisation: maintenant);
+        bilan.actualises++;
+      } else {
+        bilan.inchanges++;
+      }
+    }
+
+    // ── 3. Retraits : tout surveillé dont la clé N'EST PLUS dans les ratings
+    //       éligibles disparaît. C'est le point qui manquait à `reevaluer`.
+    final List<String> aRetirer = <String>[];
+    for (final String cle in actuels.keys) {
+      if (!eligibles.containsKey(cle)) aRetirer.add(cle);
+    }
+    for (final String cle in aRetirer) {
+      actuels.remove(cle);
+      bilan.retires++;
+      bilan.clesRetirees.add(cle);
+    }
+
+    if (bilan.ecritureNecessaire) {
+      await _ecrire(actuels);
+    }
+    if (kDebugMode) {
+      debugPrint('[SurveillanceElo] synchronisation stricte : $bilan');
+    }
+    return bilan;
+  }
+
   ChevalSurveille _creer(
     String cle,
     EtatEloCheval etat,

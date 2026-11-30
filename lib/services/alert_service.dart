@@ -748,12 +748,49 @@ class AlertService extends ChangeNotifier {
         // Clé valide mais trop ancienne → purger après 24h
         return now.difference(tc.heureDepart).inHours > 24;
       });
-      // ★ Bug fix : charger les IDs déjà envoyés pour éviter doublons au redémarrage
+      // ★ R21 §10.3 — SUBSTITUTION AU LIEU D'UN `addAll` ADDITIF.
+      //
+      //   ⚠️ ANOMALIE MESURÉE AVANT CETTE CORRECTION. Les deux lignes
+      //      faisaient `addAll` SANS `clear()`. Ce n'était pas une erreur de
+      //      test, c'était un défaut de production, démontrable sur trois
+      //      chemins réels :
+      //
+      //      1. `recharger()` (`backup_service.dart:2400`) appelle `_load()`
+      //         après restauration. Les identifiants de l'état ANTÉRIEUR
+      //         (jusqu'à 200) survivaient dans `_sentAlertIds`, donc APRÈS
+      //         restauration le service refusait d'émettre des alertes dont
+      //         l'identifiant figurait dans l'ancien état et PAS dans l'état
+      //         restauré. La déduplication était plus stricte que la donnée :
+      //         des notifications légitimes devenaient impossibles.
+      //      2. Le même `addAll` rendait l'ensemble STRICTEMENT CROISSANT : une
+      //         fois 200 identifiants atteints, `_save()` n'en persiste que 200
+      //         (`_sentAlertIds.take(200)`) alors que la RAM en garde
+      //         davantage. Au rechargement suivant, RAM et disque divergeaient :
+      //         le disque ne décrivait plus l'état réel.
+      //      3. Après un `_load()` sur un stockage VIDE (reset en cours ou
+      //         restauration d'une sauvegarde sans ces clés), les anciens
+      //         identifiants restaient en mémoire sans aucune contrepartie
+      //         persistée — et le `_save()` suivant les réécrivait.
+      //
+      //   ✅ CE QUI EST FAIT : on REMPLACE le contenu par ce que le stockage
+      //      contient, comme le fait déjà `_alerts` (`_alerts.clear()` ligne
+      //      précédente) et `_trackedCourses`. Aucune règle de déduplication
+      //      n'est modifiée : même clé, même plafond, même mécanisme de garde
+      //      dans `_addAlert`. Seul l'état chargé devient fidèle au stockage.
+      //
+      //   ⚠️ Un stockage ABSENT (`?? []`) produit donc une liste VIDE, et non
+      //      « on garde ce qu'on avait » : c'est bien ce que décrit le disque.
+      //      Le reset, lui, vide déjà explicitement ces deux ensembles
+      //      (`executerResetComplet`, l.3865-3866) — aucune régression.
       final sentIds = prefs.getStringList(_sentIdsKey) ?? [];
-      _sentAlertIds.addAll(sentIds);
+      _sentAlertIds
+        ..clear()
+        ..addAll(sentIds);
       // ★ Bug fix : charger les résultats déjà vérifiés pour éviter re-fetch au redémarrage
       final resultatsIds = prefs.getStringList(_resultatsKey) ?? [];
-      _resultatsVerifies.addAll(resultatsIds);
+      _resultatsVerifies
+        ..clear()
+        ..addAll(resultatsIds);
       // ★ R21 §1 — lecture de `alert_cote_chute_notifies_v1` SUPPRIMÉE avec la
       //   clé : plus personne ne produit ces identifiants, les relire ne
       //   restaurait donc rien d'exploitable.
@@ -1945,6 +1982,34 @@ class AlertService extends ChangeNotifier {
     _sentAlertIds.clear();
     notifyListeners();
     await _save();
+  }
+
+  /// ★ R21 §10.3 — Nombre d'identifiants de déduplication actuellement EN
+  /// MÉMOIRE. Sert à prouver qu'un rechargement REMPLACE l'ensemble au lieu
+  /// de l'accumuler. Aucun écran, aucun service de production ne l'appelle.
+  @visibleForTesting
+  int get nbSentIdsPourTest => _sentAlertIds.length;
+
+  /// ★ R21 §10.3 — Émet une alerte par le chemin de PRODUCTION `_addAlert`
+  /// (mêmes gardes, même persistance, même émission), et rend le `bool` réel.
+  ///
+  /// Ne contourne rien : construit un [AppAlert] minimal et le confie à
+  /// `_addAlert`, exactement comme `signalerProgressionElo`. Utilisé pour
+  /// prouver le sens de la déduplication après rechargement.
+  @visibleForTesting
+  Future<bool> emettreAlertePourTest({
+    required String id,
+    required String titre,
+    required String message,
+  }) async {
+    final bool ok = _addAlert(AppAlert(
+      id: id,
+      type: AlertType.conseilIA,
+      titre: titre,
+      message: message,
+      timestamp: DateTime.now(),
+    ));
+    return ok;
   }
 
   /// Envoie une notification push quand un cheval est retiré/non-partant.

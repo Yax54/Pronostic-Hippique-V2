@@ -2474,13 +2474,45 @@ class EloService {
       // référence. Dans le cas contraire (migration refusée, anomalie), on
       // reste sur SharedPreferences — jamais un mélange des deux, qui
       // produirait un état qui n'existe nulle part sur le disque.
+      // ★ R21 §10.2 — LE CONTENU DU STOCKAGE EST LU DANS UNE CARTE TEMPORAIRE,
+      //   PAS DIRECTEMENT DANS `_ratings`.
+      //
+      //   ⚠️ ANOMALIE MESURÉE AVANT CETTE CORRECTION. `_charger()` faisait des
+      //      AFFECTATIONS `_ratings[cle] = ...` sans jamais vider la carte au
+      //      préalable. Conséquence directe et démontrable :
+      //        • une entrée présente dans `_ratings` mais ABSENTE du stockage
+      //          SURVIVAIT à `rechargerDepuisStockage()` ;
+      //        • or `rechargerDepuisStockage()` est appelé après CHAQUE
+      //          restauration de sauvegarde (`backup_service.dart:1908`).
+      //      Une restauration de données ELO différentes laissait donc en
+      //      mémoire les chevaux de l'état ANTÉRIEUR. Ce n'est pas une erreur
+      //      de test : c'est le seul défaut qui faisait dire à la surveillance
+      //      qu'un cheval était encore suivi alors que ses données ELO avaient
+      //      disparu.
+      //
+      //   ✅ CE QUI EST FAIT, ET POURQUOI CE N'EST PAS UN `clear()` AVEUGLE.
+      //      §10.2 interdit explicitement de vider la mémoire avant d'avoir
+      //      vérifié que le contenu persistant est exploitable : « une lecture
+      //      corrompue, incomplète ou interrompue ne doit pas entraîner une
+      //      nouvelle perte de données ». On lit donc D'ABORD dans une carte
+      //      temporaire ; on ne remplace `_ratings` QUE si la lecture a
+      //      effectivement produit une source exploitable. Toute branche qui
+      //      laisse la carte temporaire vide ET non fiable conserve l'état
+      //      mémoire intact, comme avant.
+      //
+      //   ⚠️ AUCUN CALCUL ELO N'EST TOUCHÉ : cette méthode ne fait que LIRE.
+      final Map<String, EloScore> lus = <String, EloScore>{};
       var luDepuisSqlite = false;
+      /// ★ R21 §10.2 — vrai si la lecture SharedPreferences a produit au moins
+      /// une ligne décodable. Distinct de `luDepuisSqlite` : ce sont deux
+      /// sources différentes, et une source vide n'est pas une source valide.
+      var luDepuisPrefs = false;
       if (bilanBascule.sqliteEstReference && depot != null) {
         try {
           final lignes = await depot.tousLesElo();
           if (lignes.isNotEmpty) {
             for (final l in lignes) {
-              _ratings[l.cle] = EloScore(
+              lus[l.cle] = EloScore(
                 nomCheval: l.nomOrigine,
                 rating: l.rating,
                 nbCourses: l.nb,
@@ -2521,25 +2553,65 @@ class EloService {
             // utilisent la clé avec discipline).
             old.forEach((key, val) {
               try {
-                _ratings['$key|'] =
+                lus['$key|'] =
                     EloScore.fromJson(val as Map<String, dynamic>);
               } catch (_) {}
             });
             debugPrint('[EloService] ✅ Migration v1→v2 : '
-                '${_ratings.length} ELO importés');
+                '${lus.length} ELO importés');
             // ★ v9.99 : supprimer l'ancienne clé après migration pour libérer
             //   l'espace. Ce retrait est sans risque : les valeurs viennent
             //   d'être copiées en mémoire sous une clé plus riche.
             await prefs.remove(_prefsKeyOld);
           }
+          // ⚠️ R21 §10.2 — `luDepuisPrefs` reste FAUX ici : ni v2 ni v1
+          //    n'ont fourni de contenu. Si `_ratings` portait déjà des
+          //    valeurs (rechargement demandé alors que le disque est vide),
+          //    elles sont CONSERVÉES : « le disque est vide » n'est pas une
+          //    preuve que les ratings sont faux, et les détruire serait une
+          //    perte de connaissance issue de l'apprentissage (§17).
         } else {
           final Map<String, dynamic> data =
               jsonDecode(jsonV2) as Map<String, dynamic>;
+          var auMoinsUneLigneLue = false;
           data.forEach((key, val) {
             try {
-              _ratings[key] = EloScore.fromJson(val as Map<String, dynamic>);
+              lus[key] = EloScore.fromJson(val as Map<String, dynamic>);
+              auMoinsUneLigneLue = true;
             } catch (_) {}
           });
+          if (auMoinsUneLigneLue) luDepuisPrefs = true;
+          // Si `data` était peuplé mais qu'AUCUNE ligne n'était décodable, on
+          // ne remplace pas la mémoire : une lecture corrompue ne doit pas
+          // provoquer une perte (§10.2). L'écart est signalé.
+          if (!auMoinsUneLigneLue && data.isNotEmpty) {
+            debugPrint('[EloService] ⚠️ §10.2 : $_prefsKey illisible '
+                '(${data.length} entrée(s) non décodable(s)) — '
+                'état mémoire conservé');
+          }
+        }
+      }
+
+      // ════════════════════════════════════════════════════════════════════
+      //  ★ R21 §10.2 — SUBSTITUTION, PAS FUSION.
+      //
+      //  On ne remplace `_ratings` que si le stockage a réellement fourni une
+      //  source exploitable. Deux cas seulement autorisent la substitution :
+      //    1. une lecture SQLite non vide (`luDepuisSqlite`) ;
+      //    2. une lecture prefs dont au moins une ligne a été décodée
+      //       (`luDepuisPrefs`).
+      //  Le troisième cas légitime — base vide ET marqueur valide — est traité
+      //  juste au-dessus : `luDepuisSqlite = true` et `lus` vide, donc la
+      //  substitution vide correctement la mémoire, ce qui EST l'état attendu.
+      // ════════════════════════════════════════════════════════════════════
+      if (luDepuisSqlite || luDepuisPrefs) {
+        final int avant = _ratings.length;
+        _ratings
+          ..clear()
+          ..addAll(lus);
+        if (kDebugMode && avant != _ratings.length) {
+          debugPrint('[EloService] §10.2 : état remplacé par le stockage '
+              '($avant → ${_ratings.length})');
         }
       }
       _charge = true;
