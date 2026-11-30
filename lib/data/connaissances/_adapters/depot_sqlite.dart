@@ -68,6 +68,23 @@ class DepotSqlite implements DepotConnaissances {
   /// en cours, sinon la base.
   DatabaseExecutor get _executeur => _txn ?? _base;
 
+  /// ★ R21 §9 (A3) — SONDE D'OBSERVATION, sans effet sur la sémantique.
+  ///
+  /// Rend `true` si une transaction est actuellement tenue par ce dépôt,
+  /// c'est-à-dire si `_executeur` désigne bien un `Transaction` et non `_base`.
+  ///
+  /// POURQUOI CETTE SONDE EXISTE : `_txn` est un champ d'instance MUTABLE,
+  /// écrit uniquement par `transaction()`. Si deux transactions s'ouvrent
+  /// concurremment sur la même instance, le `finally` de la première terminée
+  /// remet `_txn` à `null` alors que l'autre est encore ouverte. Toute
+  /// écriture de cette dernière part alors sur `_base`, donc HORS de sa
+  /// transaction. Cette propriété est MESURÉE par
+  /// `test/audit/r21_a3_transaction_concurrence_test.dart`.
+  ///
+  /// Cette sonde ne modifie aucun comportement : elle lit un champ existant.
+  @visibleForTesting
+  bool get estDansUneTransaction => _txn != null;
+
   DatabaseFactory get _factory => _fabrique ?? databaseFactory;
 
   /// Fabrique utilisée par ce dépôt.
