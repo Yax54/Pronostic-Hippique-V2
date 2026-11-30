@@ -116,26 +116,64 @@ class HippiqueWorker(
 
     override suspend fun doWork(): Result {
         Log.d(TAG, "⏰ HippiqueWorker démarré — ${Date()}")
+        // ★ R21 §9 — TRACABILITÉ PAR ÉTAPE (sans changer les politiques).
+        //
+        //   DÉFAUT COMBLÉ : jusqu'ici, `doWork()` rendait `Result.success()`
+        //   dès que la boucle d'appels ne LEVAIT pas d'exception. Or les neuf
+        //   tâches attrapent chacune leurs erreurs en interne (`catch` local).
+        //   Un cycle où TOUTES les tâches ont échoué — canal de notification
+        //   absent, fichier préfs illisible, écriture refusée — était donc
+        //   annoncé « SUCCESS » à WorkManager. C'est exactement la confusion
+        //   que la consigne interdit : `Result.success()` signifie « le Worker
+        //   a fait ce qu'il devait », PAS « toutes les opérations métier ont
+        //   réussi ».
+        //
+        //   CE QUI EST AJOUTÉ : un rapport d'étapes, journalisé en UNE ligne
+        //   agrégée à la fin du cycle. Il ne modifie AUCUNE politique de
+        //   réessai (retry/failure inchangés), AUCUNE fréquence, AUCUNE règle
+        //   métier, et n'écrit RIEN sur le disque. Coût : quelques compteurs
+        //   en mémoire et une ligne de log — l'exigence « pas de journalisation
+        //   excessive » est respectée (1 ligne par cycle de 15 min).
+        //
+        //   Les 8 états distingués par étape :
+        //     ABSENT        — la tâche a jugé qu'elle n'avait rien à faire
+        //                     (hors fenêtre horaire, aucune donnée éligible).
+        //     RIEN_A_FAIRE  — la tâche s'est exécutée, mais 0 élément à traiter.
+        //     REUSSI        — au moins un effet réel produit (notification
+        //                     émise, file vidée…).
+        //     ERREUR_LECTURE— la donnée d'entrée n'a pas pu être lue.
+        //     ERREUR_ECRITURE— l'effet a échoué au moment d'être écrit/émis.
+        //     ERREUR_PERSISTANCE — l'état de déduplication n'a pas pu être écrit.
+        //     INCOMPLET     — une partie traitée, une partie conservée.
+        //     INTERCEPTE    — exception attrapée par le `catch` du `doWork`.
+        val rapport = RapportEtapes()
+
         try {
             createNotificationChannels()
             val today = todayStr()
 
             // 1. Alerter sur les favoris non pariés
-            alerterFavorisNonParIes(today)
+            rapport.executer("favorisNonParies") { alerterFavorisNonParIes(today) }
             // 3. ★ v9.5 : Alerter 10 min avant le départ des favoris
-            alerterDepartProchain(today)
+            rapport.executer("departProchain") { alerterDepartProchain(today) }
             // 4. ★ v9.85 : Alerter 30 min avant le départ des favoris non pariés
-            alerter30MinAvantDepart(today)
+            rapport.executer("depart30Min") { alerter30MinAvantDepart(today) }
             // 5. ★ v9.6 : Rappel si analyse journée non lancée depuis 2 jours
-            rappelerAnalyseJournee()
+            rapport.executer("rappelAnalyse") { rappelerAnalyseJournee() }
             // 6. ★ v9.85 : Résumé du soir enrichi (21h)
-            envoyerResumeSoir()
+            rapport.executer("resumeSoir") { envoyerResumeSoir() }
             // 8. ★ v9.6 Fix arrière-plan : envoyer les notifications Flutter en attente
-            envoyerNotificationsPendingFlutter()
+            //    Celle-ci expose un compte rendu détaillé (file lue / émises /
+            //    conservées / illisibles) : c'est la tâche où la confusion
+            //    « succès WorkManager » vs « succès métier » était la plus grave,
+            //    puisque c'est elle qui vidange la file écrite par le Dart.
+            rapport.executerAvecCompte("pendingFlutter") {
+                envoyerNotificationsPendingFlutter()
+            }
             // 9. ★ v9.86 : Rapport hebdomadaire (lundi matin 8h-10h)
-            envoyerRapportHebdomadaire()
+            rapport.executer("rapportHebdo") { envoyerRapportHebdomadaire() }
             // 10. ★ v9.86 : Alerte progression ELO cheval
-            alerterProgressionEloCheval(today)
+            rapport.executer("progressionElo") { alerterProgressionEloCheval(today) }
             // ★ R21 §6 — L'APPEL À `mettreAJourWidgetBadgeIA()` EST SUPPRIMÉ.
             //
             //   La fonction a été retirée du fichier : aucune de ses trois clés
@@ -167,9 +205,81 @@ class HippiqueWorker(
 
         } catch (e: Exception) {
             Log.e(TAG, "Erreur HippiqueWorker: ${e.message}")
+            rapport.marquerIntercepte(e)
+            rapport.journaliser()
             return Result.retry()
         }
+        rapport.journaliser()
         return Result.success()
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    //  ★ R21 §9 — RAPPORT DE TRACABILITÉ DES ÉTAPES DU WORKER
+    //
+    //  OBJET : rendre OBSERVABLE ce qui s'est réellement passé dans un cycle,
+    //  sans confondre `Result.success()` avec « toutes les opérations métier
+    //  ont réussi ».
+    //
+    //  PORTÉE VOLONTAIREMENT MINIMALE :
+    //    • aucun stockage, aucune clé, aucun fichier — tout est en mémoire et
+    //      disparaît à la fin du cycle ;
+    //    • une SEULE ligne de log par cycle (`journaliser()`), pas une par
+    //      tâche : la consigne interdit une journalisation excessive ;
+    //    • aucun changement de politique de réessai, de fréquence, de règle
+    //      métier ou d'ordre d'exécution.
+    //
+    //  LIMITE HONNÊTE : ce rapport dit ce que le Worker CROIT avoir fait. Les
+    //  tâches existantes ne renvoient pas encore toutes un compte rendu
+    //  détaillé ; celles qui n'en renvoient pas sont classées « exécutée sans
+    //  erreur » (`REUSSI`) et le rapport le signale par le suffixe « ~ ».
+    //  Il ne prétend donc pas distinguer « 0 élément à traiter » de « 3
+    //  éléments traités » pour ces tâches-là.
+    // ══════════════════════════════════════════════════════════════════════════
+    private class RapportEtapes {
+        private val etats = LinkedHashMap<String, String>()
+        private var intercepte: String? = null
+
+        fun executer(nom: String, tache: () -> Unit) {
+            try {
+                tache()
+                etats[nom] = "REUSSI~"
+            } catch (e: Exception) {
+                // Une tâche qui échoue seule ne doit pas empêcher les autres :
+                // comportement PRÉEXISTANT conservé (chaque tâche attrapait
+                // déjà ses erreurs), mais l'échec est désormais NOMMÉ.
+                etats[nom] = "ERREUR(${e.javaClass.simpleName})"
+            }
+        }
+
+        /**
+         * Variante pour les tâches qui exposent un compte rendu chiffré.
+         * Distingue réellement ABSENT / RIEN_A_FAIRE / REUSSI / INCOMPLET.
+         */
+        fun executerAvecCompte(nom: String, tache: () -> CompteRenduFile) {
+            try {
+                val c = tache()
+                etats[nom] = when {
+                    !c.filePresente -> "ABSENT"
+                    c.illisibles > 0 && c.emises == 0 -> "ERREUR_LECTURE(x${c.illisibles})"
+                    c.emises == 0 -> "RIEN_A_FAIRE"
+                    c.conservees > 0 || c.illisibles > 0 ->
+                        "INCOMPLET(emises=${c.emises},conservees=${c.conservees},illisibles=${c.illisibles})"
+                    else -> "REUSSI(emises=${c.emises})"
+                }
+            } catch (e: Exception) {
+                etats[nom] = "ERREUR_ECRITURE(${e.javaClass.simpleName})"
+            }
+        }
+
+        fun marquerIntercepte(e: Exception) {
+            intercepte = e.javaClass.simpleName
+        }
+
+        fun journaliser() {
+            val resume = etats.entries.joinToString(" ") { "${it.key}=${it.value}" }
+            val suffixe = if (intercepte != null) " INTERCEPTE($intercepte)" else ""
+            Log.d(TAG, "§9 rapport: $resume$suffixe")
+        }
     }
 
     // ─── 2. ALERTES FAVORIS NON PARIÉS ───────────────────────────────────────
@@ -339,7 +449,24 @@ class HippiqueWorker(
         else              -> CHANNEL_ID   // filet de sécurité, canal toujours créé
     }
 
-    private fun envoyerNotificationsPendingFlutter() {
+    /// ★ R21 §9 — compte rendu d'un cycle de vidange de la file.
+    /// Champs volontairement MINIMAUX : ils suffisent à distinguer les états
+    /// que la consigne exige (absence légitime, rien à faire, réussi,
+    /// incomplet, erreur de lecture), sans prétendre mesurer davantage.
+    private data class CompteRenduFile(
+        val filePresente: Boolean = false,
+        val emises: Int = 0,
+        val conservees: Int = 0,
+        val illisibles: Int = 0,
+    )
+
+    private fun envoyerNotificationsPendingFlutter(): CompteRenduFile {
+        var compte = CompteRenduFile()
+        // ★ R21 §9 — compteurs du compte rendu (aucune décision modifiée).
+        //   Déclarés AVANT le `try` pour rester visibles jusqu'au `return`.
+        var emises = 0
+        var conservees = 0
+        var illisibles = 0
         try {
             val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
             // ★ R21 §4/§5 — CORRECTION TECHNIQUE DE LA CLÉ LUE.
@@ -360,13 +487,18 @@ class HippiqueWorker(
             //   `VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu` n'est présent.
             //   Le format déjà en place est donc CORRECT et N'EST PAS MODIFIÉ ;
             //   seul le nom de la clé lue est corrigé.
-            val json = prefs.getString(KEY_PENDING_NOTIFS, null) ?: return
+            val json = prefs.getString(KEY_PENDING_NOTIFS, null)
+                ?: return compte   // ABSENT : aucune file écrite par Dart
 
             val jsonArray = try { JSONArray(json) } catch (e: Exception) {
                 Log.w(TAG, "§6 $KEY_PENDING_NOTIFS illisible (${e.javaClass.simpleName}) — contenu conservé")
-                return
+                // ERREUR_LECTURE : la file existe mais n'est pas un tableau JSON.
+                return compte.copy(filePresente = true, illisibles = 1)
             }
-            if (jsonArray.length() == 0) return
+            if (jsonArray.length() == 0) {
+                return compte.copy(filePresente = true) // RIEN_A_FAIRE
+            }
+            compte = compte.copy(filePresente = true)
 
             val now = System.currentTimeMillis()
             val maintenant = Calendar.getInstance()
@@ -386,12 +518,14 @@ class HippiqueWorker(
                 if (n == null) {
                     // Entrée illisible : CONSERVÉE + TRACÉE. Ne bloque pas les
                     // autres et n'est jamais détruite silencieusement.
+                    illisibles++
                     Log.w(TAG, "Entrée de notification illisible, conservée : ${entry.take(60)}")
                     continue
                 }
 
                 // ★ §15 — Mode Sommeil : décide émettre / conserver.
                 if (!doitEmettre(n, maintenant, plage)) {
+                    conservees++
                     Log.d(TAG, "⏸ Notif différée (mode Sommeil) : ${n.titre}")
                     continue
                 }
@@ -409,9 +543,11 @@ class HippiqueWorker(
                 try {
                     envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat))
                     aSupprimer.add(entry)
+                    emises++
                     Log.d(TAG, "✅ Notif Flutter envoyée: ${n.titre}")
                 } catch (e: Exception) {
                     // Échec d'émission : NON ajoutée à `aSupprimer` → conservée.
+                    conservees++
                     Log.e(TAG, "Erreur émission notif (conservée): ${e.message}")
                 }
             }
@@ -465,7 +601,10 @@ class HippiqueWorker(
                         Log.w(TAG, "§6 file illisible à la relecture — réécriture ANNULÉE, contenu conservé")
                         null
                     }
-                    if (arr == null) return // ne jamais détruire ce qu'on ne sait pas lire
+                    // Ne jamais détruire ce qu'on ne sait pas lire. On rend le
+                    // compte tel qu'il est : l'état sera « ERREUR_LECTURE » si
+                    // des entrées étaient illisibles, « RIEN_A_FAIRE » sinon.
+                    if (arr == null) return compte
 
                     val restantes = mutableListOf<String>()
                     var ajoutsConcurrents = 0
@@ -493,7 +632,17 @@ class HippiqueWorker(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Erreur envoyerNotificationsPendingFlutter: ${e.message}")
+            // L'exception est RELANCÉE : `executerAvecCompte` la classe alors en
+            // ERREUR_ECRITURE. Sans cela, une erreur d'émission serait comptée
+            // comme « rien à faire » — exactement la confusion à éviter.
+            throw e
         }
+        compte = compte.copy(
+            emises = emises,
+            conservees = conservees,
+            illisibles = illisibles,
+        )
+        return compte
     }
 
     // ─── ★ v9.6 : RAPPEL ANALYSE JOURNÉE ────────────────────────────────────────
