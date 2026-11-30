@@ -468,7 +468,6 @@ class HippiqueWorker(
         var conservees = 0
         var illisibles = 0
         try {
-            val prefs = context.getSharedPreferences(PREFS_FLUTTER, Context.MODE_PRIVATE)
             // ★ R21 §4/§5 — CORRECTION TECHNIQUE DE LA CLÉ LUE.
             //
             //   AVANT : `getString(KEY_PENDING_NOTIFS.removePrefix("flutter."))`
@@ -487,17 +486,29 @@ class HippiqueWorker(
             //   `VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu` n'est présent.
             //   Le format déjà en place est donc CORRECT et N'EST PAS MODIFIÉ ;
             //   seul le nom de la clé lue est corrigé.
-            val json = prefs.getString(KEY_PENDING_NOTIFS, null)
-                ?: return compte   // ABSENT : aucune file écrite par Dart
-
-            val jsonArray = try { JSONArray(json) } catch (e: Exception) {
-                Log.w(TAG, "§6 $KEY_PENDING_NOTIFS illisible (${e.javaClass.simpleName}) — contenu conservé")
-                // ERREUR_LECTURE : la file existe mais n'est pas un tableau JSON.
+            //  ★ R21 §3 — LA LECTURE PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
+            //
+            //  `FileNotifsNative.lire` est la SEULE autorité de lecture : elle
+            //  tient le verrou commun, distingue proprement « absente », « vide »
+            //  et « illisible », et ne détruit jamais un contenu qu'elle ne sait
+            //  pas lire. Le Worker ne manipule plus `SharedPreferences`
+            //  directement pour cette file : c'est ce qui garantit qu'il n'existe
+            //  plus de chemin de mutation parallèle.
+            val etat = FileNotifsNative.lire(context)
+            if (!etat.ok) {
+                // Échec de lecture : ne rien détruire, signaler.
+                return compte.copy(illisibles = 1)
+            }
+            if (etat.motif.startsWith("illisible")) {
+                Log.w(TAG, "§6 file illisible (${etat.motif}) — contenu conservé")
                 return compte.copy(filePresente = true, illisibles = 1)
             }
-            if (jsonArray.length() == 0) {
-                return compte.copy(filePresente = true) // RIEN_A_FAIRE
+            if (etat.entrees.isEmpty()) {
+                // ABSENTE ou VIDE : aucune file écrite par Dart / rien à faire.
+                return compte.copy(filePresente = etat.motif == "vide")
             }
+
+            val brut: List<String> = etat.entrees
             compte = compte.copy(filePresente = true)
 
             val now = System.currentTimeMillis()
@@ -507,11 +518,9 @@ class HippiqueWorker(
             //   • émises avec succès ;
             //   • périmées (> 2 h, catégories périssables — règle métier INCHANGÉE).
             // Tout le reste (mode Sommeil, échec d'émission, entrée illisible)
-            // n'est PAS dans cet ensemble : il est donc conservé tel quel par la
-            // relecture ci-dessous.
+            // n'est PAS dans cet ensemble : il est donc conservé tel quel par le
+            // retrait sélectif ci-dessous.
             val aSupprimer = mutableSetOf<String>()
-
-            val brut = (0 until jsonArray.length()).map { jsonArray.getString(it) }
 
             for (entry in brut) {
                 val n = NotifCodec.decoder(entry)
@@ -552,82 +561,38 @@ class HippiqueWorker(
                 }
             }
 
-            // ★ R21 §3 — RELECTURE AVANT RÉÉCRITURE (fenêtre de course Dart↔Kotlin).
+            // ★ R21 §3/§4 — LE RETRAIT PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
             //
-            //   DÉFAUT MESURÉ : la file a été lue plus haut, puis nous avons
-            //   émis (1 appel système par entrée, donc plusieurs dizaines de ms).
-            //   Entre la LECTURE et la RÉÉCRITURE, le Dart du MÊME processus
-            //   peut avoir AJOUTÉ une notification (enfilement d'une alerte
-            //   fraîche, cf. `AlertService._enfilerNotifPersistee`). Réécrire
-            //   `conservees + illisibles`, calculé à partir de l'ancienne
-            //   lecture, écrasait cet ajout : PERTE SILENCIEUSE d'une entrée
-            //   pourtant jamais traitée. C'était le risque C1 pour sa part
-            //   Kotlin.
+            //   CE QUI ÉTAIT FAUX ICI, MESURÉ : ce bloc relisait la file juste
+            //   avant de la réécrire, puis RÉÉCRIVAIT LA LISTE ENTIÈRE avec
+            //   `prefs.edit()`. La relecture réduisait la fenêtre de course mais
+            //   ne la fermait pas : un ajout Dart survenant entre la relecture
+            //   et `apply()` restait écrasé. Ce n'était donc pas une résolution,
+            //   seulement une atténuation.
             //
-            //   POURQUOI CE N'EST PAS UNE SUPPOSITION : le Worker et le Dart
-            //   vivent dans le MÊME processus (aucun `android:process` dans
-            //   `AndroidManifest.xml`) et `getSharedPreferences(nom)` rend une
-            //   instance PARTAGÉE. La réécriture du Worker écrase donc
-            //   réellement le travail du Dart.
+            //   Désormais le Worker ne réécrit plus la liste. Il a déjà
+            //   SÉLECTIONNÉ les entrées à retirer plus haut (hors verrou, car
+            //   l'émission système est longue et ne doit jamais tenir le verrou),
+            //   et il demande ici le retrait des SEULES entrées réellement
+            //   émises ou périmées. `FileNotifsNative.retirerLot` tient la
+            //   séquence lecture→retrait→écriture d'un bloc, sous le verrou
+            //   commun du processus. Toute entrée apparue entre-temps n'étant
+            //   pas dans cet ensemble, elle ne peut structurellement plus être
+            //   retirée : C1b n'est plus « réduit », il est fermé pour ce chemin.
             //
-            //   SOLUTION RETENUE (la plus simple, sans nouvelle primitive) :
-            //   relire la file JUSTE AVANT d'écrire, et n'en retirer QUE les
-            //   entrées réellement émises. Toute entrée apparue entre-temps est
-            //   conservée : elle sera traitée au prochain cycle (le Worker est
-            //   périodique). C'est le patron que le dépôt emploie déjà pour le
-            //   fichier de notifications (`ini_file_worker.dart:66`,
-            //   « relecture avant écriture »).
-            //
-            //   LIMITE HONNÊTE (à ne pas masquer) : la relecture n'est pas
-            //   atomique avec l'écriture. Un ajout Dart survenant entre la
-            //   relecture et `apply()` reste écrasable. La fenêtre passe de
-            //   « toute la durée des émissions » (jusqu'à ~10 appels système) à
-            //   « quelques instructions », mais n'est pas nulle : Android
-            //   n'offre aucune transaction multi-écrivains sur
-            //   SharedPreferences. La rendre nulle exigerait un stockage
-            //   transactionnel (SQLite), donc un changement d'architecture non
-            //   validé (§8).
+            //   `commit()` est utilisé par le natif : il rend un booléen que l'on
+            //   PROPAGE dans le compte rendu. Un refus du stockage n'est jamais
+            //   compté comme un retrait réussi.
             val aRetirer = aSupprimer
             if (aRetirer.isNotEmpty()) {
-                val fileActuelle = try {
-                    prefs.getString(KEY_PENDING_NOTIFS, null)
-                } catch (e: Exception) {
-                    Log.w(TAG, "§6 relecture impossible (${e.javaClass.simpleName}) — file NON réécrite")
-                    null
-                }
-
-                if (fileActuelle != null && fileActuelle.isNotEmpty()) {
-                    val arr = try { JSONArray(fileActuelle) } catch (e: Exception) {
-                        Log.w(TAG, "§6 file illisible à la relecture — réécriture ANNULÉE, contenu conservé")
-                        null
-                    }
-                    // Ne jamais détruire ce qu'on ne sait pas lire. On rend le
-                    // compte tel qu'il est : l'état sera « ERREUR_LECTURE » si
-                    // des entrées étaient illisibles, « RIEN_A_FAIRE » sinon.
-                    if (arr == null) return compte
-
-                    val restantes = mutableListOf<String>()
-                    var ajoutsConcurrents = 0
-                    for (i in 0 until arr.length()) {
-                        val e = arr.optString(i, "")
-                        if (e.isEmpty()) continue
-                        if (aRetirer.contains(e)) continue // réellement émise → retirée
-                        restantes.add(e)
-                        if (!brut.contains(e)) ajoutsConcurrents++
-                    }
-
-                    val editor = prefs.edit()
-                    if (restantes.isEmpty()) {
-                        editor.remove(KEY_PENDING_NOTIFS)
-                    } else {
-                        val sortie = JSONArray()
-                        restantes.forEach { sortie.put(it) }
-                        editor.putString(KEY_PENDING_NOTIFS, sortie.toString())
-                    }
-                    editor.apply()
-                    Log.d(TAG, "✅ ${aRetirer.size} notif(s) émise(s) retirée(s), " +
-                            "${restantes.size} conservée(s)" +
-                            if (ajoutsConcurrents > 0) ", $ajoutsConcurrents ajout(s) concurrent(s) préservé(s)" else "")
+                val retrait = FileNotifsNative.retirerLot(context, aRetirer)
+                if (!retrait.ok) {
+                    // Échec de persistance : on ne prétend pas avoir retiré.
+                    Log.w(TAG, "§6 retrait de file REFUSÉ (${retrait.motif}) — "
+                        + "les entrées restent présentes, elles seront retentées")
+                } else {
+                    Log.d(TAG, "✅ ${aRetirer.size} notif(s) émise(s) retirée(s), "
+                        + "${retrait.entrees.size} conservée(s)")
                 }
             }
         } catch (e: Exception) {

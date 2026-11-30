@@ -26,6 +26,9 @@ class MainActivity : FlutterActivity() {
 
     private val WIDGET_CHANNEL = "com.racepredictor.predict/widget"
     private val PERMISSIONS_CHANNEL = "com.racepredictor.predict/permissions"
+
+    /** Canal du propriétaire natif de la file de notifications (R21 §3). */
+    private val FILE_NOTIFS_CHANNEL = "com.racepredictor.predict/file_notifs"
     private val PREFS_NAME = "RacePredictorWidgetData"
     private val NOTIFICATION_PERMISSION_REQUEST_CODE = 1001
     private val NOTIFICATION_CHANNEL_ID = "race_predictor_alerts"
@@ -232,6 +235,72 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+        // ── Canal FILE DE NOTIFICATIONS — propriétaire natif unique ────────
+        //
+        //  ★ R21 §2/§3 — Toutes les mutations de `hippique_pending_notifs`
+        //  passent désormais par `FileNotifsNative`, sous son verrou commun.
+        //  Ce canal ne fait que TRANSMETTRE des opérations ÉLÉMENTAIRES : il ne
+        //  reçoit jamais une liste complète calculée par Dart, car cette liste
+        //  proviendrait d'un cache Dart potentiellement obsolète — exactement
+        //  le geste qui écrase un ajout natif.
+        //
+        //  Aucune règle métier n'est décidée ici : `FileNotifsNative` reproduit
+        //  à l'identique les règles existantes et rend toujours l'état ACTUEL
+        //  de la file, que Dart réinjecte dans son cache (voir `FileNotifsDart`).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_NOTIFS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "lire" -> {
+                            val r = FileNotifsNative.lire(applicationContext)
+                            result.success(versMap(r))
+                        }
+                        "ajouter" -> {
+                            val entree = call.argument<String>("entree")
+                            if (entree == null) {
+                                result.error("ARG", "entree manquante", null)
+                            } else {
+                                result.success(versMap(FileNotifsNative.ajouter(applicationContext, entree)))
+                            }
+                        }
+                        "retirer" -> {
+                            val entree = call.argument<String>("entree")
+                            if (entree == null) {
+                                result.error("ARG", "entree manquante", null)
+                            } else {
+                                result.success(versMap(FileNotifsNative.retirer(applicationContext, entree)))
+                            }
+                        }
+                        "retirerLot" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(FileNotifsNative.retirerLot(applicationContext, lot?.toSet() ?: emptySet()))
+                            )
+                        }
+                        "migrer" -> {
+                            result.success(versMap(FileNotifsNative.migrer(applicationContext)))
+                        }
+                        "remplacer" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(FileNotifsNative.remplacer(applicationContext, lot ?: emptyList()))
+                            )
+                        }
+                        "effacer" -> {
+                            result.success(versMap(FileNotifsNative.effacer(applicationContext)))
+                        }
+                        "nettoyerPerimees" -> {
+                            result.success(
+                                versMap(FileNotifsNative.nettoyerPerimees(applicationContext, System.currentTimeMillis()))
+                            )
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("ERREUR_NATIF", e.message, e.javaClass.simpleName)
+                }
+            }
+
         // ── Canal Permissions Notifications ────────────────────────────────
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -334,6 +403,21 @@ class MainActivity : FlutterActivity() {
             _flushPendingDeepLink()
         }, 800)
     }
+
+    /**
+     * ★ R21 §3 — Traduit le résultat du propriétaire natif en structure
+     * transportable par le canal.
+     *
+     * `ok` est PROPAGÉ tel quel : un refus du stockage ne doit jamais être
+     * présenté comme un succès à Dart. `entrees` porte l'état ACTUEL de la
+     * file, que Dart réinjecte dans son cache : c'est cette valeur-là qui est
+     * la source de référence, jamais l'ancien instantané Dart.
+     */
+    private fun versMap(r: FileNotifsNative.Resultat): Map<String, Any> = mapOf(
+        "ok" to r.ok,
+        "entrees" to r.entrees,
+        "motif" to r.motif
+    )
 
     private fun isNotificationPermissionGranted(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

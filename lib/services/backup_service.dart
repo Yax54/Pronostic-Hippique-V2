@@ -155,6 +155,7 @@ import '../data/connaissances/_migration/migrateur_elo.dart';
 import '../data/connaissances/_migration/recuperateur_rapports.dart';
 import '../data/connaissances/_sauvegarde/format_sauvegarde.dart';
 import '../data/connaissances/_sauvegarde/restaurateur.dart';
+import 'file_notifs_native.dart'; // ★ R21 §3 — effacement natif de la file
 import '../data/connaissances/_sauvegarde/transaction_globale.dart';
 
 /// Capture les fichiers PERMANENTS (`archives/` et `config/`) sous une racine.
@@ -2909,6 +2910,35 @@ class BackupService {
             for (final key in clesCacheDynamiques) {
               final ok = await prefs.remove(key);
               if (!ok) echecs.add(key);
+            }
+
+            // ════════════════════════════════════════════════════════════════
+            //  ★ R21 §3 — LA FILE DE NOTIFICATIONS EST EFFACÉE PAR SON
+            //  PROPRIÉTAIRE NATIF, SOUS SON VERROU.
+            //
+            //  POURQUOI CE N'EST PAS REDONDANT AVEC LA BOUCLE CI-DESSUS :
+            //  `_keysNotificationsEnAttente` contient la clé LOGIQUE
+            //  `hippique_pending_notifs` (→ physique `flutter.hippique_…`) ET la
+            //  clé logique historique `flutter.hippique_pending_notifs` (→
+            //  physique `flutter.flutter.hippique_…`). La boucle les efface donc
+            //  bien toutes les deux, MAIS par des `remove` Dart SÉPARÉS et SANS
+            //  VERROU, alors que le Worker Kotlin peut écrire la file au même
+            //  instant. L'effacement natif, lui, tient le verrou commun : il est
+            //  donc sérialisé avec les écritures du Worker.
+            //
+            //  CONSÉQUENCE FONCTIONNELLE RECHERCHÉE : après un reset, la clé
+            //  fautive NE DOIT PAS survivre. Si elle survivait, la migration
+            //  rejouerait d'anciennes notifications au démarrage suivant, ce qui
+            //  serait une RÉINTRODUCTION de données de génération antérieure —
+            //  exactement ce que D18 interdit.
+            //
+            //  Un refus natif est PROPAGÉ dans `echecs` : le reset ne peut pas
+            //  être annoncé réussi si l'effacement natif a échoué.
+            // ════════════════════════════════════════════════════════════════
+            final ResultatFileNative effacementFile =
+                await FileNotifsDart.effacer();
+            if (!effacementFile.ok && !effacementFile.estIndisponible) {
+              echecs.add('file_notifs:${effacementFile.motif}');
             }
 
             if (echecs.isNotEmpty) {

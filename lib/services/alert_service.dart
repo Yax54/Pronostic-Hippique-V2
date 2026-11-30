@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'file_notifs_native.dart'; // ★ R21 §3 — propriétaire natif de la file
 import 'ia_memory_service.dart';
 import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
     show cascadeRecommandation;
@@ -1575,30 +1576,38 @@ class AlertService extends ChangeNotifier {
       timestampMs: DateTime.now().millisecondsSinceEpoch,
     ).encoder();
 
-    // ★ R21 §2/§3 — SÉRIALISATION DES ACCÈS À LA FILE (risque C1).
+    // ★ R21 §3/§5 — L'ENFILEMENT PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
     //
-    //   DÉFAUT MESURÉ : cet enfilement faisait « lire puis réécrire » sans
-    //   exclusion mutuelle. Deux appels concurrents (deux alertes émises dans
-    //   le même tour de boucle, ou deux producteurs distincts) pouvaient
-    //   lire la MÊME liste, y ajouter chacun son entrée, et réécrire : la
-    //   seconde écriture écrasait la première. Perte SILENCIEUSE.
+    //   CE QUI ÉTAIT FAUX (mesuré, pas supposé) : ce chemin lisait la file
+    //   avec `prefs.getString(...)`, or l'API legacy de `shared_preferences`
+    //   sert une COPIE mémoire (`_preferenceCache`, ligne 130 de
+    //   `shared_preferences_legacy.dart`) qui n'est JAMAIS rafraîchie par les
+    //   écritures du Worker Kotlin. La liste reconstruite ici pouvait donc
+    //   dater d'avant une écriture native, et la réécriture l'écrasait.
     //
-    //   POURQUOI UNE CHAÎNE PLUTÔT QU'UN VERROU NOUVEAU : ce patron existe
-    //   déjà dans le dépôt (`arrivee_officielle_service.dart:392,1046-1047` et
-    //   `resultat_officiel_repository.dart:489,835-836`). On le réutilise tel
-    //   quel, sans introduire de dépendance ni de primitive nouvelle.
+    //   La chaîne `_chaineFile` sérialisait les écrivains DART entre eux : elle
+    //   reste utile et reste en place, mais elle ne pouvait rien contre un
+    //   instantané périmé ni contre le Worker. La correction est donc un
+    //   propriétaire natif unique (`FileNotifsNative.kt`) qui tient la séquence
+    //   lecture→modification→écriture d'un seul bloc, sous un verrou commun.
     //
-    //   PORTÉE HONNÊTE : cette chaîne sérialise les écritures DART de ce
-    //   processus. Elle ne couvre PAS le Worker Kotlin. Ce n'est toutefois pas
-    //   « une autre exécution » : le manifeste ne déclare AUCUN
-    //   `android:process`, donc le Worker tourne dans le MÊME processus, et
-    //   `getSharedPreferences(nom)` y rend la MÊME instance. La course réelle
-    //   est donc une LECTURE PÉRIMÉE du Worker, traitée côté Kotlin par une
-    //   relecture juste avant réécriture (§3, `HippiqueWorker`). Résidu
-    //   assumé : relecture et écriture ne sont pas atomiques — voir contrat §4.
-    return _enfilerEntreeBrutePourTest(entree);
+    //   Dart ne transmet plus une LISTE : il transmet UNE ENTRÉE. La règle du
+    //   plafond de 10 est appliquée par le natif, à l'identique.
+    //
+    //   Indisponibilité du canal (isolate, test, plateforme non Android) : on
+    //   ne réécrit RIEN par un autre chemin. Laisser la file intacte est
+    //   toujours préférable à l'écraser avec un instantané périmé.
+    return _enchainerEcritureFile<String?>(() async {
+      if (_resetEnCours) return null;
+      final ResultatFileNative r = await FileNotifsDart.ajouter(entree);
+      if (r.estIndisponible) {
+        debugPrint('AlertService[§3] file : propriétaire natif indisponible, '
+            'enfilement NON effectué (aucune écriture de repli)');
+        return null;
+      }
+      return r.ok ? entree : null;
+    });
   }
-
 
   /// ★ R21 tour 5 (§6/C1a) — Corps UNIQUE de l'enfilement, extrait du dessus
   /// sans en changer une instruction.
@@ -1607,28 +1616,6 @@ class AlertService extends ChangeNotifier {
   /// par la production (`_enfilerNotifPersistee`) ET par le point d'entrée de
   /// test (`enfilerNotifPourTest`). Un test qui passerait par un second chemin
   /// ne prouverait rien du chemin réel.
-  Future<String?> _enfilerEntreeBrutePourTest(String entree) async {
-    final bool? ecrit = await _enchainerEcritureFile<bool>(() {
-      return _ecrireProtege((prefs) async {
-        await _sondeSuspensionPourTest?.call();
-        final existing = prefs.getString(kCleLogiqueFileNotifs);
-        final pending = existing != null
-            ? List<String>.from(jsonDecode(existing) as List)
-            : <String>[];
-        pending.add(entree);
-        // Garder max 10 notifications en attente. Une entrée ILLISIBLE n'est
-        // jamais supprimée par ce plafond : seules les plus anciennes
-        // DÉCODABLES sont retirées en premier.
-        while (pending.length > 10) {
-          final idx = pending.indexWhere((e) => EntreeNotifV2.decoder(e) != null);
-          pending.removeAt(idx >= 0 ? idx : 0);
-        }
-        await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
-      });
-    });
-    return (ecrit ?? false) ? entree : null;
-  }
-
   /// ★ R21 tour 5 (§6) — SONDE DE MESURE, nulle en production.
   ///
   /// Permet à un test d'OBSERVER la concurrence réelle des sections critiques
@@ -1651,9 +1638,28 @@ class AlertService extends ChangeNotifier {
     return precedent;
   }
 
-  /// ★ R21 tour 5 (§6) — TÉMOIN NÉGATIF : même corps que l'enfilement, mais
-  /// SANS passer par `_chaineFile`. Sert uniquement à démontrer que la sonde
-  /// détecte bien le chevauchement quand la chaîne est absente.
+  /// ★ R21 §3 — Entrée de test qui emprunte EXACTEMENT le même chemin que la
+  /// production (`_enfilerNotifPersistee`), sans la sonde de suspension.
+  ///
+  /// Conservée pour que les tests existants continuent de vérifier le chemin
+  /// RÉEL. Un test qui passerait par un second chemin ne prouverait rien.
+  @visibleForTesting
+  Future<String?> enfilerNotifPourTest(String entree) =>
+      _enchainerEcritureFile<String?>(() async {
+        if (_resetEnCours) return null;
+        await _sondeSuspensionPourTest?.call();
+        final ResultatFileNative r = await FileNotifsDart.ajouter(entree);
+        if (r.estIndisponible) return null;
+        return r.ok ? entree : null;
+      });
+
+  /// ★ R21 §3 — TÉMOIN NÉGATIF : même corps que l'ANCIEN enfilement Dart
+  /// (lecture du cache Dart puis réécriture de la liste entière), SANS passer
+  /// par le propriétaire natif. Sert uniquement à démontrer que la sonde
+  /// détecte bien le chevauchement, et que la perte est réelle, quand le
+  /// mécanisme commun est absent.
+  ///
+  /// ⚠️ N'est appelé par AUCUN chemin de production. Le nom le dit.
   @visibleForTesting
   Future<String?> enfilerHorsChainePourMesure(String entree) async {
     final bool ecrit = await _ecrireProtege((prefs) async {
@@ -1676,34 +1682,29 @@ class AlertService extends ChangeNotifier {
   /// Passe par la même chaîne que l'enfilement : aucun entrelacement possible.
   Future<void> _retirerEntreeFile(String entreeEncodee) async {
     await _enchainerEcritureFile<void>(() async {
-      await _ecrireProtege((prefs) async {
-        final existing = prefs.getString(kCleLogiqueFileNotifs);
-        if (existing == null) return;
-        final List<dynamic> brut;
-        try {
-          brut = jsonDecode(existing) as List<dynamic>;
-        } catch (_) {
-          // File illisible : on n'y touche pas. La détruire serait pire que
-          // la laisser au Worker, qui la signalera.
-          return;
-        }
-        final List<String> restantes = <String>[];
-        bool retiree = false;
-        for (final e in brut) {
-          final s = e.toString();
-          if (!retiree && s == entreeEncodee) {
-            retiree = true; // une seule occurrence retirée
-            continue;
-          }
-          restantes.add(s);
-        }
-        if (!retiree) return; // rien à faire : ne pas réécrire pour rien
-        if (restantes.isEmpty) {
-          await prefs.remove(kCleLogiqueFileNotifs);
-        } else {
-          await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(restantes));
-        }
-      });
+      // ★ R21 §3 — LE RETRAIT PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
+      //
+      //   L'ancien corps relisait la file depuis le cache Dart, reconstruisait
+      //   la liste et la réécrivait EN ENTIER. Deux défauts cumulés :
+      //     • la relecture pouvait être un instantané antérieur à une écriture
+      //       native, donc la réécriture l'écrasait ;
+      //     • une réécriture globale peut perdre toute entrée ajoutée par un
+      //       autre producteur entre sa lecture et son écriture.
+      //
+      //   Désormais Dart ne transmet QUE l'entrée à retirer. Le natif tient la
+      //   séquence lecture→retrait→écriture d'un bloc, sous son verrou. Le
+      //   retrait reste idempotent : si l'entrée n'est plus là (le Worker l'a
+      //   déjà traitée), rien n'est réécrit.
+      if (_resetEnCours) return;
+      final ResultatFileNative r = await FileNotifsDart.retirer(entreeEncodee);
+      if (r.estIndisponible) {
+        debugPrint('AlertService[§3] file : propriétaire natif indisponible, '
+            'retrait NON effectué (aucune écriture de repli)');
+        return;
+      }
+      if (!r.ok) {
+        debugPrint('AlertService[§3] retrait refusé par le stockage : ${r.motif}');
+      }
     });
   }
 
@@ -1786,98 +1787,53 @@ class AlertService extends ChangeNotifier {
   //      présente et la migration sera rejouée au prochain démarrage.
   // ══════════════════════════════════════════════════════════════════════
   Future<bool> _migrerFileNotificationsSiBesoin(SharedPreferences prefs) async {
-    // ★ R21 tour 5 (§6, C1a) — TOUTE L'OPÉRATION PASSE PAR `_chaineFile`.
+    // ★ R21 §7/C1a — LA MIGRATION PASSE PAR LE PROPRIÉTAIRE NATIF UNIQUE.
     //
-    //   DÉFAUT CORRIGÉ : cette méthode lisait et écrivait
-    //   `kCleLogiqueFileNotifs` HORS de la chaîne, alors que l'enfilement et
-    //   le retrait y passent. Une migration concurrente d'un enfilement
-    //   pouvait donc écraser une notification tout juste ajoutée : la fusion
-    //   était calculée sur une lecture antérieure, puis réécrite telle quelle.
+    //   DÉFAUTS CORRIGÉS, dans l'ordre où ils ont été mesurés :
+    //     1. La migration lisait et réécrivait `kCleLogiqueFileNotifs` HORS de
+    //        la chaîne Dart, alors que l'enfilement et le retrait y passent :
+    //        une migration concurrente d'un enfilement écrasait la notification
+    //        tout juste ajoutée. La fusion étant calculée sur une lecture
+    //        antérieure puis réécrite EN ENTIER, toute entrée apparue
+    //        entre-temps était définitivement perdue.
+    //     2. Même sérialisée côté Dart, elle restait exposée au Worker Kotlin et
+    //        à la lecture d'un instantané Dart périmé (`_preferenceCache`).
     //
-    //   Pourquoi c'est décisif ici et pas seulement théorique : la migration
-    //   ÉCRIT LA TOTALITÉ de la liste fusionnée, pas un delta. Toute entrée
-    //   apparue entre sa lecture et son écriture est définitivement perdue.
+    //   La séquence complète — lire l'ancienne clé, lire la courante, fusionner
+    //   avec déduplication, écrire, RELIRE pour vérifier, puis seulement
+    //   supprimer l'ancienne clé — est désormais tenue d'un bloc par le natif.
+    //   Aucune règle de fusion n'est modifiée : l'ordre (courantes puis
+    //   anciennes), la clé `id@timestamp`, la conservation des entrées
+    //   illisibles et la vérification avant suppression sont reproduits à
+    //   l'identique dans `FileNotifsNative.migrer`.
     //
-    //   Le corps d'origine est conservé à l'identique : seule l'entrée dans la
-    //   chaîne change. Aucune règle de fusion, de déduplication, de
-    //   conservation d'entrée illisible ni de vérification avant suppression
-    //   n'est modifiée.
+    //   En cas d'indisponibilité du natif, on ne migre PAS et on ne supprime
+    //   RIEN : l'ancienne clé reste en place, la migration sera rejouée.
     final bool? resultat =
-        await _enchainerEcritureFile<bool>(() => _migrerFileSousChaine(prefs));
-    return resultat ?? false;
-  }
-
-  /// Corps de la migration, exécuté SOUS `_chaineFile` (donc exclu de tout
-  /// enfilement ou retrait concurrent dans ce processus).
-  Future<bool> _migrerFileSousChaine(SharedPreferences prefs) async {
-    // getString sur l'ANCIENNE clé logique applique le préfixe → lit la clé
-    // physique fautive. C'est exactement ce que l'on veut récupérer.
-    final ancienne = prefs.getString(kCleLogiqueFautive);
-    if (ancienne == null || ancienne.isEmpty) return true; // rien à migrer
-
-    final nouvelle = prefs.getString(kCleLogiqueFileNotifs);
-
-    // ★ R21 tour 5 (§6) — point de mesure. Situé APRÈS la lecture et AVANT
-    //   l'écriture de la liste fusionnée : c'est la section critique que la
-    //   chaîne doit fermer. Nul en production.
-    await _sondeSuspensionPourTest?.call();
-
-    final List<String> fusion;
-    try {
-      final a = (jsonDecode(ancienne) as List).cast<dynamic>();
-      final b = nouvelle != null
-          ? (jsonDecode(nouvelle) as List).cast<dynamic>()
-          : <dynamic>[];
-      fusion = <String>[];
-      final vus = <String>{};
-      for (final e in [...b, ...a]) {
-        final s = e.toString();
-        // Déduplication stable : une même entrée (id + ts) n'est gardée qu'une fois.
-        final cle = _cleDedupEntree(s);
-        if (cle != null && !vus.add(cle)) continue;
-        fusion.add(s);
+        await _enchainerEcritureFile<bool>(() async {
+      if (_resetEnCours) return false;
+      final ResultatFileNative r = await FileNotifsDart.migrer();
+      if (r.estIndisponible) {
+        debugPrint('AlertService[§6] migration NON effectuée : '
+            'propriétaire natif indisponible (ancienne clé conservée)');
+        return false;
       }
-    } catch (e) {
-      // Ancienne valeur illisible : on ne la détruit PAS. On la laisse en place
-      // pour qu'elle puisse être diagnostiquée, et on n'écrit rien.
-      debugPrint('AlertService[§6] migration reportée, ancienne valeur '
-          'illisible (conservée) : $e');
-      return false;
-    }
-
-    var ecrit = false;
-    await _ecrireProtege((p) async {
-      await p.setString(kCleLogiqueFileNotifs, jsonEncode(fusion));
-      ecrit = true;
+      if (r.motif == 'rien a migrer') return true;
+      return r.ok;
     });
-    if (!ecrit) return false; // écriture refusée (reset en cours…) → on réessaiera
-
-    // VÉRIFICATION avant suppression : la clé physique doit contenir
-    // exactement les entrées fusionnées. Sinon on conserve l'ancienne.
-    final relu = prefs.getString(kCleLogiqueFileNotifs);
-    List<dynamic>? verif;
-    try {
-      verif = relu != null ? jsonDecode(relu) as List : null;
-    } catch (_) {
-      verif = null;
-    }
-    if (verif == null || verif.length < fusion.length) {
-      debugPrint('AlertService[§6] relecture insuffisante '
-          '(${verif?.length}/${fusion.length}) — ancienne clé conservée');
-      return false;
-    }
-
-    // Suppression de l'ancienne clé SEULEMENT maintenant.
-    await _ecrireProtege((p) async {
-      await p.remove(kCleLogiqueFautive);
-    });
-    debugPrint('AlertService[§6] migration terminée : '
-        '${fusion.length} entrée(s) dans $kClePhysiqueFileNotifs');
-    return true;
+    return resultat ?? false;
   }
 
   /// Clé de déduplication d'une entrée, ou `null` si elle est illisible
   /// (auquel cas elle n'est jamais dédupliquée, donc jamais perdue).
+  ///
+  /// ⚠️ R21 §3 — Cette règle a été DÉPLACÉE dans `FileNotifsNative.migrer`,
+  ///    seule autorité sur la migration. Cette fonction n'est conservée que
+  ///    pour les tests qui vérifient la MÊME règle côté Dart. Elle ne participe
+  ///    plus à aucune écriture : un seul propriétaire applique la règle.
+  @visibleForTesting
+  String? cleDedupPourTest(String s) => _cleDedupEntree(s);
+
   String? _cleDedupEntree(String s) {
     final e = EntreeNotifV2.decoder(s);
     if (e == null) return null;
@@ -2243,13 +2199,11 @@ class AlertService extends ChangeNotifier {
   /// propre copie.
   ///
   /// ⚠️ Aucun écran, aucun service de production ne les appelle.
-  @visibleForTesting
-  Future<String?> enfilerNotifPourTest(String entreeEncodee) async {
-    // On ne réimplémente RIEN : on enfile une entrée déjà encodée en passant
-    // par le même point d'entrée public que la production utiliserait.
-    return _enfilerEntreeBrutePourTest(entreeEncodee);
-  }
-
+  /// ★ R21 §3 — le doublon d'`enfilerNotifPourTest` a été SUPPRIMÉ : il n'y a
+  ///   plus qu'UNE définition, celle qui passe par le propriétaire natif. Deux
+  ///   définitions du même nom dans la même classe ne compilent pas, et un
+  ///   test qui emprunterait un chemin distinct de la production ne prouverait
+  ///   rien.
   @visibleForTesting
   Future<bool> migrerFilePourTest(SharedPreferences prefs) {
     return _migrerFileNotificationsSiBesoin(prefs);
