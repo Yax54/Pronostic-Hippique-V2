@@ -463,14 +463,29 @@ class BackupService {
     // ★ v10.62 : Figeage des 5 widgets premium du jour (conseilJour/meilleurPari/topEquilibre/plusSur/plusRentable)
     // Non recalculable — doit être restauré pour préserver le figeage inter-sessions.
     'premium_widgets_selection_jour_v1',
-    // ★ R21 §7 — `ia_rapport_hebdo_v1` N'EST PLUS UNE CLÉ ORPHELINE.
-    //   Elle est désormais réellement produite par
-    //   `IaMemoryService` (après `_ajouterRapport`), au format attendu par
-    //   `HippiqueWorker.envoyerRapportHebdomadaire()`. Elle reste
-    //   volontairement HORS du périmètre de sauvegarde : c'est une donnée
-    //   recalculable à partir de `ia_rapports_v1`, qui, lui, est sauvegardé.
-    //   La restaurer n'apporterait rien et pourrait réinjecter un bilan
-    //   obsolète dans la notification du lundi.
+    // ★ R21 tour 6 (§3) — `ia_rapport_hebdo_v1` ENTRE AU PÉRIMÈTRE.
+    //
+    //   ANOMALIE MESURÉE : la clé restait hors de `_toutesLesCles`, donc elle
+    //   survivait à une réinitialisation complète. Or
+    //   `IaMemoryService.calculerRapportHebdo()` la calcule à partir des
+    //   rapports des 7 derniers jours, eux-mêmes stockés dans `ia_rapports_v1`
+    //   — clé qui, elle, EST effacée par le reset. Après une réinitialisation,
+    //   le disque portait donc un bilan de la semaine ABOLIE dont la source
+    //   n'existait plus. Le Worker Kotlin, lui, lit cette clé telle quelle
+    //   (`HippiqueWorker`, « flutter.ia_rapport_hebdo_v1 ») : il aurait
+    //   notifié un bilan chiffré d'un historique supprimé.
+    //
+    //   RAISONNEMENT APPLIQUÉ : une donnée entièrement DÉRIVÉE d'une donnée
+    //   effacée doit être effacée avec elle. La conserver ne protège rien —
+    //   elle n'est pas recalculable à l'identique, puisqu'elle décrit un état
+    //   qui n'a plus de source.
+    //
+    //   ELLE RESTE HORS DU PÉRIMÈTRE DE SAUVEGARDE : c'est un produit dérivé,
+    //   recalculable à partir de `ia_rapports_v1`, qui est sauvegardé. La
+    //   restaurer réinjecterait un bilan obsolète. Cette DISTINCTION
+    //   (sauvegarde ≠ réinitialisation) est celle déjà appliquée aux autres
+    //   caches : elle est conservée telle quelle.
+    'ia_rapport_hebdo_v1', // ★ R21/D18 dérivé : bilan hebdo, source ia_rapports_v1
   ];
 
   // 📡 ELO & Cote — données dynamiques par discipline
