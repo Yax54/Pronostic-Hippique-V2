@@ -203,50 +203,53 @@ class FileNotifsDart {
       _appeler('nettoyerPerimees');
 
   // ══════════════════════════════════════════════════════════════════════
-  //  ★ R21 §6 — NE PAS CONFONDRE « EN MÉMOIRE » ET « PERSISTÉ »
+  //  ★ R21 §6/§8 — NE PAS CONFONDRE « EN MÉMOIRE » ET « PERSISTÉ »
   // ══════════════════════════════════════════════════════════════════════
   //
-  //  Le harnais JVM (groupe G2) a mesuré la limite suivante, qui appartient à
-  //  Android et non à ce code : après un `commit()` refusé, la carte MÉMOIRE
-  //  de `SharedPreferences` est déjà modifiée. Une relecture dans le même
-  //  processus voit donc une entrée qui n'existe pas sur le disque.
+  //  LIMITE MESURÉE SUR LA SOURCE AOSP (pas supposée) :
+  //  `SharedPreferencesImpl.EditorImpl.commit()` appelle `commitToMemory()`,
+  //  qui écrit dans `mMap` (la carte mémoire partagée), PUIS `writeToFile`.
+  //  En cas d'échec disque, `writeToFile` termine par
+  //  `mcr.setDiskWriteResult(false, false)` et **ne restaure jamais `mMap`**.
+  //  La mémoire reste donc en avance sur le disque jusqu'à la mort du processus.
   //
-  //  ⚠️ UNE PREMIÈRE VERSION DE CE CORRECTIF ÉTAIT FAUSSE, ET ELLE EST
-  //     CONSIGNÉE ICI PARCE QU'ELLE AURAIT TROMPÉ UN LECTEUR. Elle exposait
-  //     `encoderFile(attendu)` + `verifierPersistance(attendu)`, où la
-  //     vérification relisait `getString(...)`. Or `getString` lit justement
-  //     la carte mémoire polluée : dans le cas mesuré (commit refusé), cette
-  //     vérification aurait rendu `ok = true`, donc une CONFIRMATION MENSONGÈRE.
-  //     Les deux opérations sont supprimées du contrat.
+  //  ⚠️ DEUX TENTATIVES DE CORRECTION ONT ÉTÉ FAUSSES, ET ELLES SONT
+  //     CONSIGNÉES ICI POUR QU'ELLES NE SOIENT PAS REPRODUITES :
+  //     1. `verifierPersistance(attendu)` relisait `getString(...)` : or
+  //        `getString` lit la carte mémoire polluée, donc ce contrôle aurait
+  //        rendu `ok = true` EXACTEMENT dans le cas mesuré. Fausse confirmation.
+  //     2. `resynchroniserDepuisDisque()` appelait `SharedPreferences.reload()`
+  //        — méthode qui N'EXISTE PAS. Le stub du harnais l'avait inventée, ce
+  //        qui fabriquait la preuve. Compilée contre le vrai `android.jar`,
+  //        elle produit `error: unresolved reference 'reload'`.
   //
-  //  Ce qui les remplace ne prétend PAS confirmer une persistance — aucune
-  //  opération ne le peut depuis ce processus. Il SUPPRIME l'état fantôme :
+  //  CE QUI EST FAIT, AVEC L'API PUBLIQUE UNIQUEMENT : le propriétaire natif
+  //  MÉMORISE un état de persistance incertain (`ecritureIncertaine`) et refuse
+  //  désormais toute écriture tant qu'une réparation n'a pas été acceptée par
+  //  le stockage. On ne nettoie pas la mémoire — c'est impossible — mais on
+  //  empêche la propagation mesurée (un ajout ultérieur PERSISTE le fantôme).
   //
-  //    `resynchroniserDepuisDisque()` recharge la carte mémoire depuis le
-  //        disque (`reload()`), et rend un résultat dont `ok` est TOUJOURS
-  //        `false` par construction : il n'y a pas eu d'écriture, donc il n'y
-  //        a rien à confirmer. Un appelant ne peut pas s'y tromper.
-  //    `etatPersiste()` rend l'encodage EXACT qu'aurait le disque, calculé par
-  //        le propriétaire natif (Dart ne reproduit aucun format).
-  //
-  //  ⚠️ GARANTIE APPORTÉE, ÉNONCÉE SANS EXCÈS : un refus n'est jamais annoncé
-  //     comme un succès (c'était déjà vrai), et l'état mémoire fantôme est
-  //     supprimé au lieu de rester disponible pour une lecture ultérieure.
-  //     Il n'y a PAS de garantie absolue de persistance : `reload()` rend
-  //     « disque relu », pas « disque intègre », et l'écriture refusée n'est
-  //     pas sur le disque — seule une nouvelle écriture pourrait l'y mettre,
-  //     sans que cela constitue une réparation garantie.
+  //  ⚠️ GARANTIE APPORTÉE, SANS EXCÈS : plus jamais de confirmation mensongère,
+  //     et l'état fantôme ne peut plus être persisté par accident. Ce n'est PAS
+  //     une garantie de persistance : aucune API publique ne permet de la
+  //     vérifier après coup, et cette limite appartient à Android.
 
-  /// Recharge l'état natif depuis le disque et annule tout état mémoire fantôme.
+  /// État de persistance du propriétaire natif.
   ///
-  /// `ok` est TOUJOURS `false` : cette opération n'écrit rien, donc elle ne
-  /// peut rien confirmer. Lire `ok` pour en déduire une persistance serait une
-  /// erreur d'appelant, pas une ambiguïté de cette API.
+  /// `ok` est TOUJOURS `false` : cette lecture ne confirme aucune persistance.
+  /// Le champ `motif` indique si des écritures sont suspendues.
+  static Future<ResultatFileNative> etatPersistance() =>
+      _appeler('etatPersistance');
+
+  /// Réparation EXPLICITE après un refus de stockage.
   ///
-  /// `estIndisponible = true` signifie « canal absent » (isolate, plateforme
-  /// non Android, test) — jamais « resynchronisé avec succès ».
-  static Future<ResultatFileNative> resynchroniserDepuisDisque() =>
-      _appeler('resynchroniserDepuisDisque');
+  /// [entreesPersistees] doit être l'état réellement présent sur le disque.
+  /// L'incertitude n'est levée QUE si le stockage accepte l'écriture. Un refus
+  /// conserve l'incertitude : aucune confirmation mensongère n'est possible.
+  static Future<ResultatFileNative> reparerApresRefus(
+          List<String> entreesPersistees) =>
+      _appeler('reparerApresRefus',
+          <String, Object?>{'entrees': entreesPersistees});
 
   /// État courant de la file, dans l'encodage exact du propriétaire natif.
   ///

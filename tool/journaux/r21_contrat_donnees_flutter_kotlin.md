@@ -242,7 +242,7 @@ correction, le Worker ne lisait jamais la file, donc ne pouvait pas la réécrir
 Cette section remplace intégralement la description antérieure. Elle décrit ce
 que le code fait **effectivement** à la révision courante (post-§6).
 
-### 7.1 Le composant et ses dix opérations
+### 7.1 Le composant et ses onze opérations
 
 `android/app/src/main/kotlin/com/racepredictor/predict/FileNotifsNative.kt`
 (objet Kotlin, sans état, accessible par tout composant du processus).
@@ -258,7 +258,8 @@ que le code fait **effectivement** à la révision courante (post-§6).
 | `effacer(context)` | Supprime **les deux** clés (courante et fautive) en **un seul** `commit()`. | oui |
 | `nettoyerPerimees(context, maintenantMs)` | Retire les entrées périssables de plus de 2 h. | si au moins une |
 | `etatPersisteSousVerrou(context)` | Encodage **exact** qu'aurait le disque, calculé par le propriétaire. **N'est pas une preuve de persistance** (§7.6.2). | non |
-| `resynchroniserDepuisDisque(context)` | `reload()` : recharge la mémoire depuis le disque, supprime l'état fantôme. `ok` **toujours `false`** (§7.6.2). | non |
+| `reparerApresRefus(context, entrees)` | Réécrit l'état réellement persisté ; lève l'incertitude **seulement si le stockage accepte**. (§7.6.2) | oui |
+| `etatPersistance(context)` | Expose l'incertitude de persistance. `ok` **toujours `false`**. | non |
 
 Toutes les opérations sont encadrées par `verrou.lock()` / `finally { verrou.unlock() }`.
 Le verrou est un `ReentrantLock` **statique**, donc partagé par tout le
@@ -386,64 +387,79 @@ connu plutôt qu'inconnu.
 
 #### 7.6.1 Ce que l'écriture suivante fait réellement — et pourquoi cela ne suffit pas
 
-Une ancienne rédaction de cette section affirmait que « l'écriture acceptée
-suivante réécrit la carte entière et **répare** le disque », et qualifiait la
-divergence de « transitoire et auto-cicatrisante ». **La consigne §6 refuse
-explicitement cette lecture** : une réparation conditionnelle n'est pas une
-garantie. Le harnais **G12 (cas A)** mesure ce qui se passe vraiment :
+Une ancienne rédaction affirmait que « l'écriture acceptée suivante réécrit la
+carte entière et **répare** le disque », et qualifiait la divergence de
+« transitoire et auto-cicatrisante ». **La consigne §6 refuse cette lecture** :
+une réparation conditionnelle n'est pas une garantie. Le harnais **G12** mesure
+le mécanisme réel :
 
-> l'ajout ultérieur **persiste aussi l'entrée fantôme**. L'entrée que l'appelant
-> a reçue comme **refusée** finit donc, un peu plus tard, **sur le disque**.
+> une réécriture globale non filtrée **persiste aussi l'entrée fantôme**.
+> L'entrée reçue comme **refusée** finit donc, un peu plus tard, **sur le disque**.
 
 Ce n'est pas une cicatrisation : c'est la propagation d'une écriture annoncée
-en échec. L'affirmation précédente était donc fausse dans sa conclusion, et elle
-est corrigée ici.
+en échec. L'affirmation précédente était fausse dans sa conclusion ; elle est
+corrigée.
 
-#### 7.6.2 Correction retenue (R21 §6)
+#### 7.6.2 Deux corrections FAUSSES, consignées, puis une correction réelle
 
-Deux opérations ont été ajoutées au propriétaire natif, **et une troisième
-supprimée après avoir été reconnue fausse**.
-
-| Opération | Rôle réel | Contrat de retour |
-|---|---|---|
-| `etatPersiste` | rend l'encodage EXACT qu'aurait le disque, calculé par le propriétaire (Dart ne reproduit aucun format) | `null` si la file est vide |
-| `resynchroniserDepuisDisque` | recharge la carte mémoire **depuis le disque** (`reload()`, API Android publique) et **supprime l'état fantôme** | `ok` **TOUJOURS `false`** par construction : aucune écriture n'a eu lieu, donc rien ne peut être confirmé |
-
-**Une première version de ce correctif était FAUSSE, et elle est consignée.**
-Elle exposait `verifierPersistance(attendu)`, qui relisait
+**Fausse tentative n°1 — `verifierPersistance(attendu)`.** Elle relisait
 `getString(CLE_PHYSIQUE_FILE)` et comparait au contenu attendu. Or `getString`
-lit **précisément la carte mémoire polluée** : dans le cas mesuré (commit
-refusé), ce contrôle aurait rendu `ok = true`, c'est-à-dire une **confirmation
-mensongère**, exactement ce que §6 interdit. Le harnais **G11** en conserve le
-témoin négatif : mémoire = 2 entrées, disque = 1, et la comparaison mémoire
-« confirmerait » la persistance. Les opérations `encoderFile`/`verifierPersistance`
-ont donc été **retirées du contrat**.
+lit **précisément la carte mémoire polluée** par `commitToMemory()` : dans le
+cas mesuré (commit refusé), ce contrôle aurait rendu `ok = true`, c'est-à-dire
+une **confirmation mensongère**. Témoin négatif conservé (harnais **G11**) :
+mémoire = 2 entrées, disque = 1, et la relecture « confirmerait ».
 
-**Intégration côté producteur** (`AlertService._enfilerNotifPersistee`) : sur
-`ok = false`, le producteur appelle immédiatement `resynchroniserDepuisDisque`,
-puis retourne `null` (non persisté). L'identifiant de déduplication n'est donc
-pas consommé (§2), et l'entrée fantôme ne peut pas être persistée par accident
-(harnais **G12 cas B** : le disque contient `{1,3}`, jamais `2`).
+**Fausse tentative n°2 — `resynchroniserDepuisDisque()`.** Elle appelait
+`SharedPreferences.reload()`. **Cette méthode n'existe pas.** Preuve mesurée en
+compilant le source de production contre le vrai `android.jar` :
 
-**Garantie réellement apportée — sans excès :**
-- un `commit()` refusé n'est **jamais** annoncé comme un succès ;
-- l'état fantôme est **supprimé** au lieu de rester disponible pour une lecture
-  ultérieure ;
-- une corruption JSON qui ne se révélerait qu'à la relecture devient
-  **visible** (`motif`), au lieu d'attendre le prochain démarrage.
+```
+FileNotifsNative.kt:496:30: error: unresolved reference 'reload'.
+```
 
-**Ce qui n'est PAS garanti :**
-- `reload()` rend « disque relu », **pas** « disque intègre » : en cas d'erreur
-  de lecture, la plateforme peut laisser la carte dans un état indéterminé ;
-- si `reload()` est **refusé**, la mémoire conserve l'entrée fantôme et
-  `etatPersiste` **diverge** du disque — c'est **mesuré** (harnais **G11**,
-  « LIMITE MESURÉE »), et c'est pourquoi `etatPersiste` n'est jamais présenté
-  comme une preuve ;
-- l'écriture refusée **n'est pas** sur le disque et aucune resynchronisation ne
-  peut l'y mettre. Aucune politique de réessai métier n'a été inventée.
+L'interface publique `android.content.SharedPreferences` (API 24 → 36) ne
+contient que : `getAll`, `getString`, `getStringSet`, `getInt`, `getLong`,
+`getFloat`, `getBoolean`, `contains`, `edit`, `registerOnSharedPreferenceChangeListener`,
+`unregisterOnSharedPreferenceChangeListener`. Aucun `reload`.
 
-**Aucune migration vers SQLite n'a été faite** (interdite sans validation §6),
-et **aucun nouveau stockage** n'a été créé : même fichier, même clé physique.
+Le rechargement réel existe — `SharedPreferencesImpl.startReloadIfChangedUnexpectedly()`
+— mais il est **package-private**, conditionné à `hasFileChangedUnexpectedly()`,
+et **aucun `get…` ne le déclenche**. Il n'est pas utilisable depuis du code
+applicatif, et il n'a pas été contourné par réflexion (interdit).
+
+> **Faute d'outillage à l'origine de cette erreur, désormais bloquée :** la
+> méthode avait été **inventée dans le stub** du harnais. Le code de production
+> se compilait donc contre une API imaginaire et le test passait au vert. Le
+> script `executer.sh` compile désormais le **même source** contre le
+> **`android.jar` officiel** avant toute exécution (étape « 1 bis ») et
+> **échoue** si une API inexistante est référencée.
+
+**Correction effectivement retenue** — API publique uniquement :
+
+| Élément | Rôle | Contrat |
+|---|---|---|
+| `ecritureIncertaine` (champ privé, état de processus) | mémorise qu'un `commit()` a été refusé ; **toute mutation est alors refusée** avec le motif `ecriture suspendue:persistance anterieure incertaine` | levé uniquement par un `commit()` **accepté** |
+| `etatPersistance(context)` | expose cet état, sans écrire | `ok` **toujours `false`** : ne confirme rien |
+| `reparerApresRefus(context, entrees)` | réécrit l'état **réellement persisté** ; l'incertitude n'est levée que si le stockage **accepte** | `ok = true` seulement si `commit()` rend `true` |
+| `etatPersisteSousVerrou(context)` | encodage exact du propriétaire | `null` si file vide ; **pas** une preuve |
+
+Conséquences vérifiées par le harnais :
+- une mutation sous incertitude est **refusée** et n'écrit rien (G11) ;
+- l'entrée fantôme **ne peut plus** être persistée par accident (G12) ;
+- une réparation **refusée** conserve l'incertitude ; une réparation **acceptée**
+  la lève et rétablit le service (G11) ;
+- l'incertitude est un état **de processus** : elle disparaît à la mort du
+  processus, le disque redevenant la seule référence (G3, `apresRedemarrage`).
+
+**Garantie réellement apportée — sans excès :** plus aucune confirmation
+mensongère, et propagation de l'état fantôme empêchée.
+
+**Ce qui n'est PAS garanti :** aucune API publique ne permet de vérifier la
+persistance *a posteriori*, ni de nettoyer la mémoire sans écrire. L'écriture
+refusée n'est pas sur le disque ; seule une écriture **acceptée** peut rétablir
+la cohérence, et elle peut elle aussi être refusée. Cette limite appartient à
+`SharedPreferences` et n'est pas présentée comme résolue. Aucune migration vers
+SQLite, aucun nouveau stockage.
 
 ### 7.7 Résultats de compilation et de test
 
@@ -452,7 +468,8 @@ et **aucun nouveau stockage** n'a été créé : même fichier, même clé physi
 | Compilation du code Kotlin de production de la file | `kotlinc` 2.0.21, stubs Android, depuis le source réel | **4 classes** : `FileNotifsNative`, `FileNotifsNative$Resultat`, `NotifCodec`, `NotifCodec$Entree` |
 | Compilation Kotlin de **l'application entière** | `assembleRelease` | **NON MESURÉE dans cet environnement** : échec hors ligne sur `com.android.tools.build:gradle:8.11.1` non caché. Aucun chiffre n'est avancé. |
 | Manifeste fusionné release | `build/app/intermediates/merged_manifest/release/…` | **aucun `android:process`** → processus unique |
-| Harnais JVM sur le composant réel | `tool/harnais_jvm/executer.sh` | **106 assertions, 0 échec** (12 groupes, G0→G12) |
+| Harnais JVM sur le composant réel | `tool/harnais_jvm/executer.sh` | **111 assertions, 0 échec** (13 groupes, G0→G12) |
+| Compilation contre le SDK Android RÉEL | étape « 1 bis » de `executer.sh`, `android.jar` officiel | **OK** — garde-fou ajouté après la faute `reload` : toute API inexistante fait échouer le harnais |
 | Discriminance — `commit()` → `apply()` | injection dans le source de production | **8 échecs**, dont « refus du stockage → ok=false, obtenu `<true>` » |
 | Discriminance — verrou neutralisé | injection `VerrouInoperant` | « AUCUNE entrée perdue », obtenu **5 sur 8** |
 | Discriminance — verrou retiré | injection | `IllegalMonitorStateException` → verrou équilibré |

@@ -35,12 +35,6 @@ public interface SharedPreferences {
     float getFloat(String key, float defValue);
     boolean getBoolean(String key, boolean defValue);
     boolean contains(String key);
-    /**
-     * Recharge la carte mémoire DEPUIS LE DISQUE (API Android publique).
-     * Rend `false` si le disque n'a pas pu être lu : dans ce cas la mémoire
-     * n'est PAS garantie resynchronisée.
-     */
-    boolean reload();
     Editor edit();
     void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener);
     void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener);

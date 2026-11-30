@@ -115,6 +115,84 @@ object FileNotifsNative {
     private val verrou = ReentrantLock()
 
     /**
+     * ── R21 §6/§8 : ÉTAT DE PERSISTANCE INCERTAIN (« dirty ») ──────────────
+     *
+     * POURQUOI CE CHAMP EXISTE — MESURÉ SUR LA SOURCE AOSP, PAS SUPPOSÉ.
+     *
+     *   `SharedPreferencesImpl.EditorImpl.commit()` appelle d'abord
+     *   `commitToMemory()`, qui écrit dans `mMap` (la carte mémoire partagée),
+     *   PUIS `enqueueDiskWrite` / `writeToFile`. En cas d'échec disque,
+     *   `writeToFile` termine par `mcr.setDiskWriteResult(false, false)` et
+     *   **ne restaure jamais `mMap`**. La mémoire reste donc en avance sur le
+     *   disque, dans le processus courant, jusqu'à la mort du processus.
+     *
+     *   L'API PUBLIQUE `android.content.SharedPreferences` n'expose AUCUNE
+     *   méthode de rechargement depuis le disque : elle ne contient que
+     *   `getAll/getString/getStringSet/getInt/getLong/getFloat/getBoolean/
+     *   contains/edit/register…/unregister…`. Le rechargement réel existe
+     *   (`SharedPreferencesImpl.startReloadIfChangedUnexpectedly()`) mais il est
+     *   *package-private*, conditionné à `hasFileChangedUnexpectedly()`, et
+     *   n'est déclenché par aucun `get…`. Il n'est donc PAS utilisable ici, et
+     *   il n'y a pas de réflexion pour le contourner (interdit par la consigne).
+     *
+     *   ⚠️ UNE PREMIÈRE VERSION DE CE CORRECTIF ÉTAIT FAUSSE : elle appelait
+     *      `p.reload()`, méthode qui N'EXISTE PAS, inventée dans les stubs du
+     *      harnais. Compilée contre le vrai `android.jar`, elle produit
+     *      `error: unresolved reference 'reload'`. Elle est supprimée.
+     *
+     * CONSÉQUENCE — ce qui est réellement possible, et rien de plus :
+     *   • On ne peut PAS nettoyer la mémoire sans écrire.
+     *   • On PEUT refuser d'écrire tant que l'incertitude n'est pas levée. C'est
+     *     le seul geste qui empêche la propagation mesurée (harnais G12 cas A :
+     *     un ajout ultérieur PERSISTE l'entrée fantôme).
+     *   • On PEUT réparer : une écriture ACCEPTÉE réécrit la carte entière, donc
+     *     `mMap` entier, et l'état mémoire devient de nouveau l'état disque.
+     *
+     * CE QUE CE CHAMP NE FAIT PAS : il ne prétend ni mesurer le disque, ni
+     * garantir une persistance. Il transforme une propagation SILENCIEUSE en un
+     * refus EXPLICITE et réparable.
+     */
+    @Volatile
+    private var ecritureIncertaine: Boolean = false
+
+    /** Motif du dernier échec de persistance non encore réparé (diagnostic). */
+    @Volatile
+    private var motifIncertitude: String = ""
+
+    /**
+     * `true` si une écriture a été refusée par le stockage et que l'état mémoire
+     * n'a pas encore été réécrit avec succès. Aucune écriture n'est alors
+     * acceptée : accepter une écriture dans cet état PERSISTER AIT l'entrée
+     * fantôme (comportement mesuré, harnais G12).
+     */
+    @get:JvmName("ecritureIncertainePourTest")
+    val estEnEcritureIncertaine: Boolean
+        get() = ecritureIncertaine
+
+    /**
+     * ⚠️ RÉSERVÉ AUX TESTS — MODÉLISE UN REDÉMARRAGE DE PROCESSUS.
+     *
+     * `ecritureIncertaine` décrit l'état de CE processus : si le processus
+     * meurt, la carte mémoire disparaît avec lui et le disque redevient la
+     * seule référence. Un nouveau processus démarre donc nécessairement sans
+     * incertitude — c'est le comportement réel d'Android, pas une tolérance.
+     *
+     * Cette méthode n'existe que pour que le harnais puisse reproduire ce
+     * redémarrage sans lancer une seconde JVM. Elle n'est appelée par AUCUN
+     * chemin de production, et ne constitue pas une porte de sortie : elle ne
+     * répare rien et ne persiste rien.
+     */
+    fun reinitialiserIncertitudePourTest() {
+        verrou.lock()
+        try {
+            ecritureIncertaine = false
+            motifIncertitude = ""
+        } finally {
+            verrou.unlock()
+        }
+    }
+
+    /**
      * Résultat d'une mutation. `ok=false` signifie que le stockage a REFUSÉ
      * l'écriture (ou qu'il a levé) : l'appelant ne doit jamais l'annoncer
      * comme un succès.
@@ -188,6 +266,7 @@ object FileNotifsNative {
         if (entree.isEmpty()) return Resultat(ok = false, motif = "entree vide")
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val courantes = lireSousVerrou(p)
                 ?: return Resultat(ok = false, motif = "file illisible — ajout refusé")
@@ -225,6 +304,7 @@ object FileNotifsNative {
     fun retirer(context: Context, entree: String): Resultat {
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val courantes = lireSousVerrou(p)
                 ?: return Resultat(ok = false, motif = "file illisible — retrait refusé")
@@ -265,6 +345,7 @@ object FileNotifsNative {
         }
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val courantes = lireSousVerrou(p)
                 ?: return Resultat(ok = false, motif = "file illisible — retrait refusé")
@@ -308,6 +389,7 @@ object FileNotifsNative {
     fun migrer(context: Context): Resultat {
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val ancienne = p.getString(CLE_PHYSIQUE_FAUTIVE, null)
             if (ancienne == null || ancienne.isEmpty()) {
@@ -404,6 +486,7 @@ object FileNotifsNative {
     fun remplacer(context: Context, entrees: List<String>): Resultat {
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val aplaties = ArrayList<String>(entrees.size)
             for (e in entrees) if (e.isNotEmpty()) aplaties.add(e)
@@ -436,94 +519,32 @@ object FileNotifsNative {
     }
 
     /**
-     * ── R21 §6 — NE JAMAIS CONFONDRE « EN MÉMOIRE » ET « PERSISTÉ » ────────
+     * ── R21 §6/§8 — SEULE SORTIE POSSIBLE DE L'ÉTAT INCERTAIN ──────────────
      *
-     * DÉFAUT MESURÉ (harnais JVM, groupe G2) : après un `commit()` REFUSÉ, la
-     * carte MÉMOIRE de `SharedPreferences` est DÉJÀ modifiée alors que le disque
-     * ne l'est pas. C'est le comportement d'Android (`commitToMemory()` précède
-     * la sérialisation). Une relecture par `getString(...)` dans le même
-     * processus rend donc une entrée FANTÔME, non persistée.
-     *
-     * ⚠️ UNE PREMIÈRE TENTATIVE DE CORRECTION, DANS CE FICHIER, ÉTAIT FAUSSE.
-     *    Elle relisait `getString(CLE_PHYSIQUE_FILE)` et comparait au contenu
-     *    attendu. Or `getString` lit précisément la carte mémoire polluée : le
-     *    contrôle aurait rendu `ok = true` EXACTEMENT dans le cas pour lequel
-     *    il avait été écrit, c'est-à-dire après un commit refusé. C'était une
-     *    FAUSSE CONFIRMATION, pas une garantie. Elle est remplacée ici.
-     *
-     * CE QUI EST FAIT À LA PLACE. On ne prétend ni mesurer ni réparer : on
-     * RESYNCHRONISE la carte mémoire depuis le disque, avec `reload()`. C'est
-     * l'API Android publique prévue pour cela, et c'est le seul geste qui
-     * supprime réellement l'état fantôme dans le processus courant.
-     *
-     * CONTRAT DE RETOUR, VOLONTAIREMENT INHABITUEL : `ok` est TOUJOURS `false`.
-     *   • `reload()` a réussi      → le disque est l'état de référence ; il n'a
-     *                               été écrit par personne. On NE PEUT PAS
-     *                               confirmer la persistance de l'écriture
-     *                               refusée, puisqu'elle n'a pas eu lieu.
-     *   • `reload()` a échoué      → l'état mémoire n'est pas garanti
-     *                               resynchronisé.
-     *   Aucun appelant ne peut donc lire `ok = true` et en déduire que
-     *   l'écriture qu'il croyait faire est sur le disque.
-     *
-     * CE QUI EST RÉELLEMENT GARANTI, SANS EXCÈS :
-     *   • un `commit()` refusé n'est JAMAIS annoncé comme un succès (il ne l'a
-     *     jamais été : `ecrireSousVerrou` propage le booléen) ;
-     *   • l'état fantôme laissé en mémoire par un refus est SUPPRIMÉ, ce qui
-     *     évite qu'une lecture ultérieure dans le même processus le prenne pour
-     *     argent comptant ;
-     *   • les erreurs de sérialisation qui ne se manifestent qu'à la relecture
-     *     (JSON corrompu) sont RÉVÉLÉES par `motif`, au lieu de rester
-     *     invisibles jusqu'au prochain redémarrage.
-     *
-     * ⚠️ CE QUI N'EST PAS GARANTI — DIT SANS DÉTOUR :
-     *   • `reload()` ne dit pas si `reloadFromDisk()` a rendu des valeurs
-     *     CORROMPUES ; en cas d'erreur de lecture, la plateforme peut laisser
-     *     la carte mémoire dans un état indéterminé. Un `true` signifie « disque
-     *     relu », pas « disque intègre ».
-     *   • L'entrée concernée par le refus n'a PAS été persistée. Aucune
-     *     resynchronisation ne peut la faire apparaître sur le disque : seule
-     *     une nouvelle écriture le pourrait, et cette écriture n'est pas
-     *     présentée comme une garantie de réparation (consigne §6).
-     *   • Cette limite appartient à `SharedPreferences`. Elle n'est pas
-     *     supprimée par ce code et n'est pas présentée comme résolue.
+     * Rend l'état de persistance incertain, sans rien écrire.
+     * `ok = false` TOUJOURS : cette lecture ne confirme aucune persistance et
+     * ne répare rien. Elle sert à ce qu'un appelant (ou un diagnostic) puisse
+     * SAVOIR que des écritures sont suspendues, au lieu de le découvrir par un
+     * refus inexpliqué.
      */
-    fun resynchroniserDepuisDisque(context: Context): Resultat {
+    fun etatPersistance(context: Context): Resultat {
         verrou.lock()
         try {
+            // Lecture seule, volontairement NON bloquée par l'incertitude :
+            // c'est l'état qu'il faut pouvoir observer.
             val p = prefs(context)
-            val avant = p.getString(CLE_PHYSIQUE_FILE, null)
-            val okReload = p.reload()
-            val apres = p.getString(CLE_PHYSIQUE_FILE, null)
-            val entrees = if (apres == null || apres.isEmpty()) {
-                emptyList()
-            } else {
-                try {
-                    toStringList(JSONArray(apres))
-                } catch (e: Exception) {
-                    Log.w(TAG, "disque RELU mais illisible (${e.javaClass.simpleName})")
-                    return Resultat(
-                        ok = false, motif = "disque relu mais ILLISIBLE:${e.javaClass.simpleName}"
-                    )
-                }
-            }
-            if (avant != apres) {
-                Log.w(TAG, "divergence memoire/disque constatee puis resynchronisee " +
-                    "(memoire=${avant?.length ?: 0} car., disque=${apres?.length ?: 0} car.)")
-            }
-            // `ok` TOUJOURS false : voir le contrat ci-dessus. Il n'y a pas eu
-            // d'écriture, donc il n'y a rien à confirmer.
+            val entrees = lireSousVerrou(p) ?: emptyList()
             return Resultat(
                 ok = false,
                 entrees = entrees,
-                motif = when {
-                    !okReload -> "reload refuse — memoire non garantie"
-                    avant != apres -> "ecart annule:etat memoire fantome supprime"
-                    else -> "aucun ecart:rien a resynchroniser"
+                motif = if (ecritureIncertaine) {
+                    "persistance INCERTAINE ($motifIncertitude) — ecritures suspendues"
+                } else {
+                    "persistance supposee conforme (aucun refus non repare)"
                 }
             )
         } catch (e: Exception) {
-            Log.e(TAG, "resynchroniserDepuisDisque: ${e.message}")
+            Log.e(TAG, "etatPersistance: ${e.message}")
             return Resultat(ok = false, motif = "erreur:${e.javaClass.simpleName}")
         } finally {
             verrou.unlock()
@@ -531,24 +552,46 @@ object FileNotifsNative {
     }
 
     /**
-     * ÉTAT PERSISTÉ, dans l'encodage EXACT du disque.
+     * ── R21 §6/§8 — RÉPARATION EXPLICITE APRÈS UN REFUS ────────────────────
      *
-     * Rend `null` si le disque est vide (convention d'`ecrireSousVerrou`, qui
-     * SUPPRIME la clé au lieu d'écrire `[]`).
+     * POURQUOI CE N'EST PAS UNE « ÉCRITURE SUIVANTE » ORDINAIRE. La consigne
+     * refuse de traiter une écriture ultérieure comme une réparation garantie :
+     * elle ne l'est pas, puisqu'elle peut elle aussi être refusée. Cette
+     * opération ne prétend pas réparer. Elle :
+     *   1. réécrit l'état tel qu'il est RÉELLEMENT sur le disque — c'est-à-dire
+     *      la valeur relue moins l'entrée dont on sait qu'elle n'a pas été
+     *      persistée, fournie par l'appelant ;
+     *   2. n'efface l'incertitude QUE si `commit()` rend `true`, c'est-à-dire
+     *      seulement si le stockage confirme.
      *
-     * ⚠️ LIMITE ASSUMÉE : cette valeur provient de la carte mémoire, donc elle
-     *    n'est pas une preuve de persistance — aucune opération ne peut en
-     *    produire une depuis ce processus. Elle sert à RESPECTER la convention
-     *    d'encodage du propriétaire, pas à confirmer une écriture.
+     * Si le refus persiste, l'incertitude est CONSERVÉE et aucune écriture
+     * ultérieure n'est acceptée. Il n'y a donc jamais de confirmation
+     * mensongère, et l'état fantôme ne peut pas être persisté par accident.
+     *
+     * @param entreesPersistees état censé être sur le disque, calculé par
+     *   l'appelant à partir de l'état réel ; une liste vide supprime la clé.
      */
-    fun etatPersisteSousVerrou(context: Context): String? {
+    fun reparerApresRefus(context: Context, entreesPersistees: List<String>): Resultat {
         verrou.lock()
         try {
             val p = prefs(context)
-            return encoderFile(lireSousVerrou(p) ?: emptyList())
+            val contenu = entreesPersistees.filter { it.isNotEmpty() }
+            // Écriture FORCÉE, même en état incertain : c'est justement le
+            // geste qui peut rétablir la cohérence. `ecrireSousVerrou` lèvera
+            // l'incertitude lui-même si le stockage accepte.
+            val ok = ecrireSousVerrou(p, contenu)
+            return Resultat(
+                ok = ok,
+                entrees = contenu,
+                motif = if (ok) {
+                    "reparation acceptee par le stockage"
+                } else {
+                    "reparation REFUSEE — etat incertain conserve"
+                }
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "etatPersisteSousVerrou: ${e.message}")
-            return null
+            Log.e(TAG, "reparerApresRefus: ${e.message}")
+            return Resultat(ok = false, motif = "erreur:${e.javaClass.simpleName}")
         } finally {
             verrou.unlock()
         }
@@ -564,6 +607,7 @@ object FileNotifsNative {
     fun nettoyerPerimees(context: Context, maintenantMs: Long): Resultat {
         verrou.lock()
         try {
+            refusSiIncertain()?.let { return it }
             val p = prefs(context)
             val courantes = lireSousVerrou(p) ?: return Resultat(ok = false, motif = "illisible")
             val restantes = ArrayList<String>(courantes.size)
@@ -636,7 +680,51 @@ object FileNotifsNative {
             editor.putString(CLE_PHYSIQUE_FILE, arr.toString())
         }
         val ok = editor.commit()
-        if (!ok) Log.w(TAG, "écriture REFUSÉE par le stockage — état disque inchangé")
+        if (ok) {
+            // ★ R21 §6/§8 — L'ÉCRITURE EST ACCEPTÉE PAR LE STOCKAGE.
+            //
+            //  `commitToMemory()` a déjà rendu `mMap` conforme à ce que l'on
+            //  vient d'écrire, et `writeToFile` a confirmé l'écriture disque.
+            //  L'état mémoire EST donc l'état disque : une incertitude
+            //  antérieure est LEVÉE, et `mMap` est réécrite en entier par cette
+            //  opération — c'est exactement la « réparation par écriture
+            //  acceptée » que l'on ne présente pas comme une garantie générale,
+            //  mais qui est ici constatée par le booléen rendu par `commit()`.
+            if (ecritureIncertaine) {
+                Log.d(TAG, "état de persistance RÉTABLI par une écriture acceptée " +
+                    "(incertitude antérieure : $motifIncertitude)")
+                ecritureIncertaine = false
+                motifIncertitude = ""
+            }
+        } else {
+            // ★ Le disque n'a PAS été écrit, mais `mMap` l'a déjà été : la
+            //   mémoire contient désormais un état que le disque n'a pas.
+            //   On le MÉMORISE et l'on refuse désormais toute écriture, sinon
+            //   la prochaine réécriture globale persisterait cet état fantôme.
+            ecritureIncertaine = true
+            motifIncertitude = "commit refuse"
+            Log.w(TAG, "écriture REFUSÉE par le stockage — état mémoire en AVANCE " +
+                "sur le disque ; écritures SUSPENDUES jusqu'à réparation")
+        }
         return ok
     }
+
+    /**
+     * ★ R21 §6/§8 — REFUS EXPLICITE quand l'état de persistance est incertain.
+     *
+     * Accepter une écriture dans cet état PERSISTER AIT l'entrée fantôme laissée
+     * par le refus précédent (mesuré, harnais G12 cas A). On refuse donc, en le
+     * disant, au lieu de choisir silencieusement.
+     */
+    private fun refusSiIncertain(): Resultat? =
+        if (ecritureIncertaine) {
+            Log.w(TAG, "écriture REFUSÉE : état de persistance antérieur incertain " +
+                "($motifIncertitude) — une écriture acceptée persisterait l'état fantôme")
+            Resultat(
+                ok = false,
+                motif = "ecriture suspendue:persistance anterieure incertaine"
+            )
+        } else {
+            null
+        }
 }

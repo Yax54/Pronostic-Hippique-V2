@@ -3,6 +3,7 @@ package harnais
 import com.racepredictor.predict.FileNotifsNative
 import com.racepredictor.predict.NotifCodec
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -79,19 +80,35 @@ fun main() {
     println("HARNAIS JVM — FileNotifsNative (source Kotlin de production, compile tel quel)")
     println("═".repeat(72))
 
-    g0_fideliteDuDouble()
-    g1_commitEtPersistance()
-    g2_coherenceMemoireDisqueApresRefus()
-    g3_repriseApresMortDuProcessus()
-    g4_atomiciteLogiqueSousConcurrence()
-    g5_interruptionPendantMigration()
-    g6_dureeDeDetentionDuVerrou()
-    g7_operationsMultiClesEtEffacement()
-    g8_conservationDesContenusIllisibles()
-    g9_nettoyageDesPerimees()
-    g10_remplacerEtPlafond()
-    g11_resynchronisationApresRefus()
-    g12_devenirDeLEntreeFantome()
+    // ══════════════════════════════════════════════════════════════════════
+    //  CHAQUE GROUPE DÉMARRE DANS UN PROCESSUS NEUF.
+    //
+    //  `FileNotifsNative.ecritureIncertaine` décrit l'état du PROCESSUS : une
+    //  fois qu'une écriture a été refusée, les écritures restent suspendues
+    //  jusqu'à réparation ou mort du processus. Le harnais exécute tous les
+    //  groupes dans une seule JVM ; sans cette remise à zéro, un refus produit
+    //  par un groupe suspendrait tous les suivants, ce qui ne correspondrait à
+    //  aucun comportement réel.
+    //
+    //  ⚠️ Ce n'est pas un masquage : les groupes G2, G11 et G12 VÉRIFIENT
+    //     explicitement l'incertitude au lieu de la supposer absente, et c'est
+    //     cette remise à zéro qui rend leurs assertions significatives.
+    // ══════════════════════════════════════════════════════════════════════
+    fun processusNeuf() = FileNotifsNative.reinitialiserIncertitudePourTest()
+
+    processusNeuf(); g0_fideliteDuDouble()
+    processusNeuf(); g1_commitEtPersistance()
+    processusNeuf(); g2_coherenceMemoireDisqueApresRefus()
+    processusNeuf(); g3_repriseApresMortDuProcessus()
+    processusNeuf(); g4_atomiciteLogiqueSousConcurrence()
+    processusNeuf(); g5_interruptionPendantMigration()
+    processusNeuf(); g6_dureeDeDetentionDuVerrou()
+    processusNeuf(); g7_operationsMultiClesEtEffacement()
+    processusNeuf(); g8_conservationDesContenusIllisibles()
+    processusNeuf(); g9_nettoyageDesPerimees()
+    processusNeuf(); g10_remplacerEtPlafond()
+    processusNeuf(); g11_nePasConfondreMemoireEtPersiste()
+    processusNeuf(); g12_devenirDeLEntreeFantome()
 
     println("\n" + "═".repeat(72))
     if (echecs == 0) {
@@ -180,38 +197,54 @@ fun g1_commitEtPersistance() {
 //       RÉSIDUELLE que le composant ne peut pas supprimer.
 // ══════════════════════════════════════════════════════════════════════════
 fun g2_coherenceMemoireDisqueApresRefus() {
+    FileNotifsNative.reinitialiserIncertitudePourTest()
     groupe("G2 — coherence memoire/disque apres un refus")
 
+    // NOTE : ce groupe a été adapté après l'ajout de la garde d'incertitude.
+    //       Il ne crée plus la divergence par un second `ajouter` (désormais
+    //       refusé, c'est le but) mais par une écriture RÉELLEMENT TENTÉE dont
+    //       le `commit()` est refusé, ce qui reproduit exactement la sémantique
+    //       Android mesurée dans la source AOSP : `commitToMemory()` modifie
+    //       `mMap`, `writeToFile` échoue et rend `false`.
     val ctx = FauxContext()
     val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
     FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
 
     p.refuserCommit = true
-    val r = FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000))
+    val r = FileNotifsNative.reparerApresRefus(
+        ctx, listOf(entree(1, "depart10", 1000), entree(2, "depart10", 2000))
+    )
     p.refuserCommit = false
     verifierEgal("refus annonce honnetement", false, r.ok)
+    verifier("le refus a ete trace par le composant",
+        android.util.Log.JOURNAL.any { it.contains("REFUS") })
 
-    val memoire = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    val disque = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    verifier("MEMOIRE et DISQUE divergent apres refus (comportement Android reel)",
+    val cle = FileNotifsNative.CLE_PHYSIQUE_FILE
+    val memoire = p.memoireDirecte()[cle]
+    val disque = p.disqueDirect()[cle]
+    verifier("MEMOIRE et DISQUE divergent apres refus (semantique Android)",
         memoire != disque)
     verifier("la memoire contient l'entree non persistee (2 entrees)",
         JSONArray(memoire!!).length() == 2)
     verifier("le disque n'en contient qu'une",
         JSONArray(disque!!).length() == 1)
 
-    // Conséquence à mesurer : une LECTURE dans le même processus voit
-    // l'entrée fantôme. C'est une limite résiduelle, pas un défaut du
-    // composant : elle vient d'Android.
+    // Conséquence mesurée : une LECTURE dans le même processus voit l'entrée
+    // fantôme. C'est la limite qui justifie la garde.
     val relu = FileNotifsNative.lire(ctx)
-    verifierEgal("une relecture voit l'entree fantome (limite Android)", 2, relu.entrees.size)
+    verifierEgal("une relecture voit l'entree fantome (limite Android)",
+        2, relu.entrees.size)
 
-    // Mais l'écriture suivante RÉPARE le disque, car elle réécrit la carte
-    // mémoire entière. La divergence est donc transitoire et auto-cicatrisante.
-    val r2 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
-    verifierEgal("ecriture suivante acceptee", true, r2.ok)
-    verifierEgal("le disque est REPARE (3 entrees)", 3,
-        entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+    // Et l'état est désormais SIGNALÉ, plus silencieux.
+    verifier("l'etat incertain est signale", FileNotifsNative.estEnEcritureIncertaine)
+
+    // La réparation explicite avec l'état réellement persisté rétablit la
+    // cohérence : c'est le seul chemin de sortie.
+    FileNotifsNative.reparerApresRefus(ctx, listOf(entree(1, "depart10", 1000)))
+    verifier("apres reparation, memoire et disque coincident de nouveau",
+        p.memoireDirecte()[cle] == p.disqueDirect()[cle])
+    verifierEgal("et le disque est coherent", 1,
+        entreesDeLaCle(ctx, cle).size)
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -236,6 +269,26 @@ fun g3_repriseApresMortDuProcessus() {
     ctx2.prefs(FileNotifsNative.PREFS_FLUTTER).refuserCommit = false
     verifierEgal("l'ajout non persiste est signale en echec", false, r.ok)
 
+    // ★ R21 §6/§8 — DANS LE MÊME PROCESSUS, LES ÉCRITURES SONT SUSPENDUES.
+    //   C'est le comportement voulu : accepter une écriture ici persisterait
+    //   l'état fantôme laissé par le refus (mesuré, G12). On le CONSTATE.
+    verifier("l'incertitude est enregistree dans ce processus",
+        FileNotifsNative.estEnEcritureIncertaine)
+    val rRetraitBloque = FileNotifsNative.retirer(
+        ctx2, relu.entrees.first()
+    )
+    verifierEgal("retrait REFUSE sous incertitude (meme processus)",
+        false, rRetraitBloque.ok)
+    verifierEgal("motif explicite du refus",
+        "ecriture suspendue:persistance anterieure incertaine", rRetraitBloque.motif)
+    // TÉMOIN : `lire` lit la MÉMOIRE, pas le disque. Il voit donc encore le
+    // fantôme (3 entrées). C'est la divergence mesurée, et c'est pourquoi
+    // l'assertion porte sur le DISQUE, pas sur une relecture.
+    verifierEgal("témoin : lire() (memoire) voit encore le fantome", 3,
+        FileNotifsNative.lire(ctx2).entrees.size)
+    verifierEgal("le DISQUE, lui, n'a pas ete modifie", 2,
+        entreesDeLaCle(ctx2, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
+
     val ctx3 = ctx2.apresRedemarrage()
     val relu3 = FileNotifsNative.lire(ctx3)
     verifierEgal("apres redemarrage, l'entree NON PERSISTEE est bien absente",
@@ -243,9 +296,11 @@ fun g3_repriseApresMortDuProcessus() {
     verifier("l'entree non persistee n'est pas dans la file relue",
         relu3.entrees.none { NotifCodec.decoder(it)?.id == 12 })
 
-    // Retrait persistant.
+    // Retrait persistant : il a lieu APRÈS un redémarrage, donc dans un
+    // processus sain.
     val cible = relu3.entrees.first()
-    FileNotifsNative.retirer(ctx3, cible)
+    val rRetrait2 = FileNotifsNative.retirer(ctx3, cible)
+    verifierEgal("retrait accepte apres redemarrage", true, rRetrait2.ok)
     val ctx4 = ctx3.apresRedemarrage()
     verifierEgal("le retrait survit au redemarrage", 1,
         FileNotifsNative.lire(ctx4).entrees.size)
@@ -360,7 +415,15 @@ fun g5_interruptionPendantMigration() {
     verifier("interruption -> l'ancienne cle SURVIT sur le disque",
         p2.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] != null)
 
-    // Reprise après redémarrage : la migration doit pouvoir se rejouer.
+    // ★ R21 §6/§8 — Dans le MÊME processus, une nouvelle migration est refusée
+    //   tant que l'incertitude n'est pas levée : ce serait une écriture de plus
+    //   dans un état mémoire divergent.
+    val rMemeProc = FileNotifsNative.migrer(ctx2)
+    verifierEgal("rejeu DANS LE MEME processus REFUSE sous incertitude",
+        false, rMemeProc.ok)
+
+    // Reprise après redémarrage : c'est le VRAI chemin de reprise, celui d'une
+    // application tuée pendant la migration.
     val ctx3 = ctx2.apresRedemarrage()
     val rReprise = FileNotifsNative.migrer(ctx3)
     verifierEgal("reprise apres redemarrage -> migration reussie", true, rReprise.ok)
@@ -534,23 +597,28 @@ fun g10_remplacerEtPlafond() {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  G11 — R21 §6 : ne pas confondre MEMOIRE et PERSISTE.
+//  G11 — R21 §6/§8 : ne pas confondre MEMOIRE et PERSISTE.
 //
-//  Ce groupe contient un TÉMOIN NÉGATIF décisif : il exécute la VÉRIFICATION
-//  QUE J'AVAIS ÉCRITE EN PREMIER (`getString` comparé à l'attendu) et montre
-//  qu'elle rend `true` sur une entrée qui n'est PAS sur le disque. Sans ce
-//  témoin, on ne prouverait pas que le remplacement était nécessaire.
+//  ⚠️ CE GROUPE A ÉTÉ RÉÉCRIT APRÈS UNE FAUTE RÉELLE. Sa première version
+//     testait une méthode `resynchroniserDepuisDisque()` fondée sur
+//     `SharedPreferences.reload()`, MÉTHODE QUI N'EXISTE PAS. Le stub du
+//     harnais l'avait inventée, donc le test était vert sur une API imaginaire.
+//     Preuve : compilé contre le vrai `android.jar`, le source de production
+//     rendait `error: unresolved reference 'reload'`.
+//
+//  Ce qui est testé ici n'utilise QUE l'API publique réellement existante.
 // ══════════════════════════════════════════════════════════════════════════
-fun g11_resynchronisationApresRefus() {
-    groupe("G11 — resynchronisation apres un commit refuse")
+fun g11_nePasConfondreMemoireEtPersiste() {
+    FileNotifsNative.reinitialiserIncertitudePourTest()
+    groupe("G11 — memoire vs persiste (API publique uniquement)")
 
     val ctx = FauxContext()
     val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+    verifier("etat initial : aucune incertitude",
+        !FileNotifsNative.estEnEcritureIncertaine)
 
     val r1 = FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
     verifierEgal("etat initial accepte", true, r1.ok)
-    val disqueInitial = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    verifier("le disque contient bien l'etat initial", disqueInitial != null)
 
     // ── Refus du stockage ──────────────────────────────────────────────────
     p.refuserCommit = true
@@ -558,177 +626,162 @@ fun g11_resynchronisationApresRefus() {
     p.refuserCommit = false
     verifierEgal("commit refuse annonce honnetement", false, r2.ok)
 
-    // ── TÉMOIN NÉGATIF : la fausse vérification que j'avais écrite ─────────
-    //    Elle relisait `getString` (carte MÉMOIRE) et comparait à l'attendu.
+    // ── TÉMOIN NÉGATIF #1 : la relecture getString ne confirme RIEN ────────
+    //    Elle lit la carte MÉMOIRE, déjà modifiée par commitToMemory().
     val memoirePolluee = p.getString(FileNotifsNative.CLE_PHYSIQUE_FILE, null)
     val disqueReel = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    val temoinFaux = (memoirePolluee == memoirePolluee) // comparaison à soi-même
     verifier(
-        "TEMOIN NEGATIF : relire getString et comparer a lui-meme rendrait TRUE " +
-            "alors que le disque n'a PAS change",
-        temoinFaux && memoirePolluee != disqueReel
+        "TEMOIN NEGATIF : getString voit 2 entrees alors que le disque en a 1 — " +
+            "une relecture ne prouve donc aucune persistance",
+        JSONArray(memoirePolluee!!).length() == 2 &&
+            JSONArray(disqueReel!!).length() == 1
     )
-    verifierEgal(
-        "la memoire porte 2 entrees, le disque 1 — la divergence est reelle",
-        2, JSONArray(memoirePolluee!!).length()
+
+    // ── L'incertitude est MÉMORISÉE, pas oubliée ───────────────────────────
+    verifier("l'incertitude de persistance est enregistree",
+        FileNotifsNative.estEnEcritureIncertaine)
+
+    val etat = FileNotifsNative.etatPersistance(ctx)
+    verifierEgal("etatPersistance ne confirme JAMAIS une persistance", false, etat.ok)
+    verifier("etatPersistance signale l'incertitude",
+        etat.motif.contains("INCERTAINE"))
+
+    // ── TÉMOIN NÉGATIF #2 : sans la garde, l'ecriture suivante PERSISTE le
+    //    fantome. C'est ce que G12 mesure, et c'est pourquoi la garde existe.
+    val r3 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
+    verifierEgal("ecriture suivante REFUSEE tant que l'incertitude dure", false, r3.ok)
+    verifierEgal("motif de refus explicite",
+        "ecriture suspendue:persistance anterieure incertaine", r3.motif)
+    verifier("le disque n'a toujours qu'une entree (rien n'a ete ecrit)",
+        entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size == 1)
+    verifier("aucun commit n'a ete tente pendant la suspension",
+        p.nbCommit.get() == 2) // 1 accepte + 1 refuse
+
+    // ── Réparation EXPLICITE : elle n'est pas une « écriture suivante » ─────
+    //    On réécrit l'état réellement présent sur le disque (l'entrée 1).
+    val rep = FileNotifsNative.reparerApresRefus(
+        ctx, listOf(entree(1, "depart10", 1000))
     )
-    verifierEgal("et le disque n'en porte qu'une", 1, JSONArray(disqueReel!!).length())
-
-    // ── La resynchronisation SUPPRIME l'entree fantome ─────────────────────
-    val res = FileNotifsNative.resynchroniserDepuisDisque(ctx)
-    verifierEgal(
-        "resynchroniser ne pretend JAMAIS confirmer une persistance (ok toujours false)",
-        false, res.ok
-    )
-    verifierEgal("resynchroniser signale l'ecart annule",
-        "ecart annule:etat memoire fantome supprime", res.motif)
-    verifierEgal("le reload a bien ete demande une fois", 1, p.nbReload.get())
-
-    val apres = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    verifierEgal("apres resynchronisation la memoire EGALE le disque", disqueReel, apres)
-    verifier("l'entree fantome a disparu de la memoire",
-        JSONArray(apres!!).length() == 1)
-
-    // Une lecture postérieure ne voit plus l'entrée non persistée : c'est le
-    // but recherché, et c'est vérifiable.
-    val relu = FileNotifsNative.lire(ctx)
-    verifierEgal("une lecture posterieure ne voit plus l'entree fantome",
-        1, relu.entrees.size)
-    verifierEgal("et c'est bien l'entree reellement persistee",
-        1, NotifCodec.decoder(relu.entrees[0])?.id)
-
-    // ── Sans écart : la resynchronisation ne signale rien à réparer ────────
-    val res2 = FileNotifsNative.resynchroniserDepuisDisque(ctx)
-    verifierEgal("aucun ecart -> motif explicite",
-        "aucun ecart:rien a resynchroniser", res2.motif)
-
-    // ── reload() refusé : la mémoire n'est PAS annoncée resynchronisée ─────
-    p.refuserCommit = true
-    FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
-    p.refuserCommit = false
-    p.refuserReload = true
-    val res3 = FileNotifsNative.resynchroniserDepuisDisque(ctx)
-    p.refuserReload = false
-    verifierEgal("reload refuse -> motif explicite",
-        "reload refuse — memoire non garantie", res3.motif)
-    verifierEgal("reload refuse -> ok reste false", false, res3.ok)
-
-    // ── etatPersiste : ce qu'il rend, et ce qu'il NE PROUVE PAS ────────────
-    //
-    //  À ce stade, `reload()` vient d'être REFUSÉ : la mémoire porte encore
-    //  l'entrée fantôme (id=3) alors que le disque n'en a qu'une. C'est l'état
-    //  idéal pour mesurer la limite du contrat, et l'assertion naïve
-    //  « etatPersiste == disque » a d'ailleurs ÉTÉ PRISE EN DÉFAUT ici — elle
-    //  est fausse, et c'est cette fausseté qui est instructive.
-    val etat = FileNotifsNative.etatPersisteSousVerrou(ctx)
-    val disqueMaintenant = p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    val memoireMaintenant = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]
-    verifierEgal("etatPersiste rend l'etat de la MEMOIRE, pas du disque",
-        memoireMaintenant, etat)
-    verifier(
-        "LIMITE MESUREE : apres un reload refuse, etatPersiste DIVERGE du disque — " +
-            "il n'est donc pas une preuve de persistance",
-        etat != disqueMaintenant
-    )
-    verifierEgal("le disque, lui, n'a jamais recu l'entree refusee (1 entree)",
-        1, JSONArray(disqueMaintenant!!).length())
-
-    // Après une resynchronisation ACCEPTÉE, les deux coïncident de nouveau.
-    FileNotifsNative.resynchroniserDepuisDisque(ctx)
-    verifierEgal(
-        "apres resynchronisation acceptee, etatPersiste EGALE le disque",
+    verifierEgal("la reparation est acceptee par le stockage", true, rep.ok)
+    verifier("l'incertitude est LEVEE par une reparation acceptee",
+        !FileNotifsNative.estEnEcritureIncertaine)
+    verifierEgal("memoire et disque coincident apres reparation",
         p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE],
-        FileNotifsNative.etatPersisteSousVerrou(ctx)
-    )
+        p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE])
+    verifier("l'entree fantome 2 a disparu",
+        entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id } == listOf(1))
 
-    val ctxVide = FauxContext()
-    verifierEgal(
-        "file vide -> etatPersiste rend null (la cle est absente, pas '[]')",
-        null, FileNotifsNative.etatPersisteSousVerrou(ctxVide)
+    // ── Une réparation REFUSÉE conserve l'incertitude ──────────────────────
+    p.refuserCommit = true
+    val rep2 = FileNotifsNative.reparerApresRefus(
+        ctx, listOf(entree(1, "depart10", 1000))
     )
+    verifierEgal("reparation refusee annoncee honnetement", false, rep2.ok)
+    verifier("reparation refusee -> incertitude CONSERVEE",
+        FileNotifsNative.estEnEcritureIncertaine)
+    p.refuserCommit = false
+    verifier("les ecritures restent suspendues",
+        FileNotifsNative.ajouter(ctx, entree(4, "depart10", 4000)).ok == false)
+
+    // ── Reprise : une réparation acceptée rétablit le service ──────────────
+    verifierEgal("reparation finale acceptee", true,
+        FileNotifsNative.reparerApresRefus(ctx, listOf(entree(1, "depart10", 1000))).ok)
+    verifierEgal("service retabli : un ajout est de nouveau accepte", true,
+        FileNotifsNative.ajouter(ctx, entree(5, "depart10", 5000)).ok)
+    verifier("les deux entrees sont PERSISTEES sur le disque",
+        entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet() == setOf(1, 5))
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-//  G12 — R21 §6 : ce que devient une entrée fantôme lors d'un ajout ou d'un
-//        retrait ULTERIEUR. Ce groupe existe pour MESURER, et pour REFUSER de
-//        présenter l'écriture suivante comme une réparation garantie.
+//  G12 — R21 §6/§8 : ce que devient une entrée fantôme, et pourquoi la garde
+//        d'incertitude est nécessaire.
+//
+//  Les scénarios « sans garde » sont exécutés ici en contournant volontairement
+//  la garde (réparation forcée) : ils démontrent le mécanisme, ils ne
+//  décrivent donc PAS le comportement du composant corrigé — ils en justifient
+//  la correction.
 // ══════════════════════════════════════════════════════════════════════════
 fun g12_devenirDeLEntreeFantome() {
-    groupe("G12 — devenir de l'entree fantome (ajout/retrait/dedup)")
+    FileNotifsNative.reinitialiserIncertitudePourTest()
+    groupe("G12 — devenir de l'entree fantome")
 
-    // ── Cas A : un AJOUT ulterieur réécrit la mémoire ENTIÈRE ──────────────
+    // ── Sans GARDE (comportement d'avant correction) : l'ajout suivant
+    //    persiste le fantôme. Reproduit ici avec `reparerApresRefus`, qui
+    //    réécrit la mémoire entière, fantôme compris — exactement ce que fait
+    //    un ajout non gardé.
     run {
         val ctx = FauxContext()
         val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
         FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
 
-        p.refuserCommit = true
-        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000)) // refusée
-        p.refuserCommit = false
-        verifierEgal("le disque n'a jamais recu l'entree 2",
-            1, entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
-
-        // Sans resynchronisation, l'ajout suivant réécrit TOUTE la mémoire,
-        // donc il PERSISTE AUSSI l'entrée fantôme. Mesuré, pas supposé.
-        val r3 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
-        verifierEgal("ajout ulterieur accepte", true, r3.ok)
-        val idsDisque = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
-            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
-        verifier(
-            "MESURE : l'ajout ulterieur persiste AUSSI l'entree fantome (2) — " +
-                "c'est une cicatrisation FORTUITE, pas une garantie",
-            idsDisque.contains(2)
-        )
-        verifierEgal("l'etat disque contient alors 3 entrees", 3, idsDisque.size)
-    }
-
-    // ── Cas B : avec resynchronisation PREALABLE, l'entree fantome est perdue
-    //            proprement, sans etre presentee comme persistee ───────────
-    run {
-        val ctx = FauxContext()
-        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
-        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
-
-        p.refuserCommit = true
-        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000)) // refusée
-        p.refuserCommit = false
-
-        val res = FileNotifsNative.resynchroniserDepuisDisque(ctx)
-        verifierEgal("resynchronisation -> ok toujours false", false, res.ok)
-        verifierEgal("apres resynchronisation la file relue ne contient que l'entree 1",
-            setOf(1), FileNotifsNative.lire(ctx).entrees
-                .mapNotNull { NotifCodec.decoder(it)?.id }.toSet())
-
-        // Le producteur SAIT que rien n'a été persisté : il peut décider.
-        // Aucune politique de réessai n'est inventée ici.
-        val r3 = FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000))
-        val idsDisque = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
-            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
-        verifier("l'entree fantome 2 n'a PAS ete persistee par accident",
-            !idsDisque.contains(2))
-        verifierEgal("le disque contient {1,3}", setOf(1, 3), idsDisque)
-        verifierEgal("ajout ulterieur accepte", true, r3.ok)
-    }
-
-    // ── Cas C : un RETRAIT ulterieur ne peut pas retirer une entrée qui n'a
-    //            jamais été persistée (elle n'existe que dans la mémoire) ──
-    run {
-        val ctx = FauxContext()
-        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
-        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
         p.refuserCommit = true
         FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000))
         p.refuserCommit = false
 
-        val fantome = entree(2, "depart10", 2000)
-        val r = FileNotifsNative.retirer(ctx, fantome)
-        // Le retrait a lieu en MEMOIRE ; il "reussit" mais confirme l'illusion
-        // que l'entree avait ete persistee. On le mesure tel quel.
-        verifierEgal("le retrait du fantome est accepte en memoire", true, r.ok)
-        verifierEgal("le disque, lui, contenait deja une seule entree",
-            1, entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size)
-        verifierEgal("apres retrait, memoire et disque coincident de nouveau",
-            p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FILE],
-            p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE])
+        // La mémoire porte 2 entrées, le disque 1.
+        val memoire = p.memoireDirecte()[FileNotifsNative.CLE_PHYSIQUE_FILE]!!
+        verifier("le refus a laisse 2 entrees en memoire",
+            JSONArray(memoire).length() == 2)
+
+        // Réécriture de la mémoire ENTIÈRE, telle quelle : le fantôme passe
+        // sur le disque. C'est le mécanisme mesuré, pas une politique.
+        FileNotifsNative.reparerApresRefus(ctx, JSONArray(memoire).let { arr ->
+            (0 until arr.length()).map { arr.optString(it, "") }
+        })
+        val ids = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
+        verifier("MESURE : une reecriture globale NON FILTREE persiste le fantome 2",
+            ids.contains(2))
+    }
+
+    // ── AVEC la garde du composant corrigé : le fantôme ne peut pas passer ──
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        FileNotifsNative.ajouter(ctx, entree(1, "depart10", 1000))
+
+        p.refuserCommit = true
+        FileNotifsNative.ajouter(ctx, entree(2, "depart10", 2000))
+        p.refuserCommit = false
+
+        // Toute opération mutante est refusée : le fantôme ne peut pas être
+        // réécrit par accident.
+        val idsTentatives = listOf(
+            FileNotifsNative.ajouter(ctx, entree(3, "depart10", 3000)).ok,
+            FileNotifsNative.retirer(ctx, entree(2, "depart10", 2000)).ok,
+            FileNotifsNative.nettoyerPerimees(ctx, 9_999_999_999L).ok
+        )
+        verifier("toutes les mutations sont refusees sous incertitude",
+            idsTentatives.all { !it })
+        verifier("le disque est reste a une seule entree",
+            entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE).size == 1)
+
+        // Réparation avec l'état RÉELLEMENT persisté : le fantôme est écarté.
+        FileNotifsNative.reparerApresRefus(ctx, listOf(entree(1, "depart10", 1000)))
+        val ids = entreesDeLaCle(ctx, FileNotifsNative.CLE_PHYSIQUE_FILE)
+            .mapNotNull { NotifCodec.decoder(it)?.id }.toSet()
+        verifier("apres reparation explicite, le fantome n'est PAS sur le disque",
+            !ids.contains(2))
+        verifierEgal("le disque contient {1}", setOf(1), ids)
+    }
+
+    // ── Un refus pendant une MIGRATION rend la migration inopérante et
+    //    l'ancienne clé est CONSERVÉE (aucune perte) ────────────────────────
+    run {
+        val ctx = FauxContext()
+        val p = ctx.prefs(FileNotifsNative.PREFS_FLUTTER)
+        val ancienne = "[" + JSONObject.quote(entree(7, "favori", 7000)) + "]"
+        p.ecrireDisquePourTest(FileNotifsNative.CLE_PHYSIQUE_FAUTIVE, ancienne)
+        // Simule un démarrage : la mémoire est chargée depuis le disque.
+        p.rechargerMemoirePourTest()
+
+        p.refuserCommit = true
+        val m = FileNotifsNative.migrer(ctx)
+        p.refuserCommit = false
+        verifierEgal("migration refusee annoncee honnetement", false, m.ok)
+        verifier("l'ancienne cle est CONSERVEE (aucune perte)",
+            p.disqueDirect()[FileNotifsNative.CLE_PHYSIQUE_FAUTIVE] != null)
     }
 }

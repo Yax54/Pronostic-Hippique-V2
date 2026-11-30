@@ -294,14 +294,29 @@ class MainActivity : FlutterActivity() {
                                 versMap(FileNotifsNative.nettoyerPerimees(applicationContext, System.currentTimeMillis()))
                             )
                         }
-                        // ★ R21 §6 — ne pas confondre MEMOIRE et PERSISTE.
-                        //   `resynchroniserDepuisDisque` rend TOUJOURS ok=false :
-                        //   il n'y a pas eu d'ecriture, donc rien a confirmer.
-                        //   Le retour de canal (`null`) devient alors une chaine
-                        //   vide via `versMap`, et non un `true` trompeur.
-                        "resynchroniserDepuisDisque" -> {
+                        // ★ R21 §6/§8 — état de persistance INCERTAIN.
+                        //
+                        //   `resynchroniserDepuisDisque` a été SUPPRIMÉE : elle
+                        //   s'appuyait sur `SharedPreferences.reload()`, méthode
+                        //   qui n'existe pas dans l'API Android. Compilée contre
+                        //   le vrai android.jar, elle rendait
+                        //   `error: unresolved reference 'reload'`.
+                        //
+                        //   Ces deux opérations n'utilisent que l'API publique
+                        //   réellement disponible.
+                        "etatPersistance" -> {
                             result.success(
-                                versMap(FileNotifsNative.resynchroniserDepuisDisque(applicationContext))
+                                versMap(FileNotifsNative.etatPersistance(applicationContext))
+                            )
+                        }
+                        "reparerApresRefus" -> {
+                            val lot = call.argument<List<String>>("entrees")
+                            result.success(
+                                versMap(
+                                    FileNotifsNative.reparerApresRefus(
+                                        applicationContext, lot ?: emptyList()
+                                    )
+                                )
                             )
                         }
                         "etatPersiste" -> {

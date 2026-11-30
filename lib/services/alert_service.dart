@@ -1654,25 +1654,29 @@ class AlertService extends ChangeNotifier {
         return null;
       }
       if (!r.ok) {
-        // ★ R21 §6 — UN REFUS LAISSE UN ÉTAT FANTÔME EN MÉMOIRE.
+        // ★ R21 §6/§8 — UN REFUS LAISSE UN ÉTAT FANTÔME EN MÉMOIRE.
         //
-        //   Mesuré (harnais JVM, G2) : après un `commit()` refusé, la carte
-        //   mémoire de `SharedPreferences` est DÉJÀ modifiée alors que le
-        //   disque ne l'est pas. Sans traitement, cette entrée fantôme est
-        //   persistée PLUS TARD, par la réécriture globale d'un ajout
-        //   ultérieur (mesuré, harnais G12 cas A) : une notification que
-        //   l'appelant a cru refusée finirait donc émise. On ne peut pas
-        //   appeler cela une persistance confirmée.
+        //   Mesuré sur la source AOSP : `commitToMemory()` écrit dans `mMap`
+        //   AVANT `writeToFile` ; en cas d'échec, `mMap` n'est PAS restaurée.
+        //   Mesuré par le harnais (G12 cas A) : un ajout ultérieur réécrit la
+        //   carte entière et PERSISTE donc l'entrée fantôme. Une notification
+        //   reçue comme « refusée » finirait ainsi émise.
         //
-        //   On RESYNCHRONISE donc immédiatement depuis le disque. Ce n'est
-        //   PAS présenté comme une réparation de l'écriture refusée — elle
-        //   n'a pas eu lieu et le producteur est informé de l'échec. C'est le
-        //   seul moyen de supprimer l'état fantôme dans ce processus.
-        final ResultatFileNative resync =
-            await FileNotifsDart.resynchroniserDepuisDisque();
+        //   ⚠️ AUCUNE API PUBLIQUE NE PERMET DE NETTOYER CETTE MÉMOIRE. Une
+        //      première version appelait `resynchroniserDepuisDisque()`, fondée
+        //      sur `SharedPreferences.reload()` — méthode INEXISTANTE, prouvé
+        //      par `error: unresolved reference 'reload'` contre le vrai SDK.
+        //      Elle a été supprimée.
+        //
+        //   La garde est donc NATIVE : le propriétaire refuse toute écriture
+        //   tant que l'incertitude dure, ce qui empêche la propagation. Côté
+        //   Dart, on n'annonce simplement pas la persistance : on retourne
+        //   `null`, l'identifiant de déduplication n'est pas consommé (§2), et
+        //   l'entrée pourra être réessayée après un redémarrage du processus.
         debugPrint('AlertService[§6] écriture de file refusée '
-            '(${r.motif}) — état mémoire resynchronisé depuis le disque '
-            '(${resync.motif}) ; l\'entrée n\'est PAS persistée');
+            '(${r.motif}) — l\'entrée n\'est PAS persistée ; le propriétaire '
+            'natif suspend ses écritures jusqu\'à réparation, aucune '
+            'confirmation n\'est annoncée');
         return null;
       }
       return entree;

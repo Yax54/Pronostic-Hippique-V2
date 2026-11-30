@@ -42,14 +42,10 @@ class FauxSharedPreferences(
     @Volatile var refuserCommit: Boolean = false
     @Volatile var refuserApply: Boolean = false
 
-    /** Force `reload()` à rendre `false` (disque illisible). */
-    @Volatile var refuserReload: Boolean = false
-
     val nbCommit = AtomicInteger(0)
     val nbApply = AtomicInteger(0)
     /** Nombre de commits RÉELLEMENT refusés (utile aux assertions). */
     val nbCommitRefuses = AtomicInteger(0)
-    val nbReload = AtomicInteger(0)
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(memoire)
 
@@ -71,20 +67,6 @@ class FauxSharedPreferences(
 
     override fun contains(key: String): Boolean = memoire.containsKey(key)
 
-    /**
-     * FIDÈLE à `SharedPreferencesImpl.reload()` : la carte mémoire est
-     * REMPLACÉE par le contenu du disque. C'est exactement le retour de
-     * service que l'on veut mesurer après un `commit()` refusé (mémoire
-     * polluée par `commitToMemory()`, disque intact).
-     */
-    override fun reload(): Boolean {
-        nbReload.incrementAndGet()
-        if (refuserReload) return false
-        memoire.clear()
-        memoire.putAll(disque)
-        return true
-    }
-
     override fun edit(): SharedPreferences.Editor = Editeur()
 
     override fun registerOnSharedPreferenceChangeListener(
@@ -97,7 +79,28 @@ class FauxSharedPreferences(
 
     // ── Observations pour le harnais ────────────────────────────────────────
     fun memoireDirecte(): Map<String, String> = LinkedHashMap(memoire)
+
+    /**
+     * ⚠️ OUTIL DE TEST, ET RIEN D'AUTRE. Recopie le « disque » dans la carte
+     * mémoire, pour simuler un PROCESSUS QUI VIENT DE DÉMARRER et dont la
+     * mémoire a été chargée depuis le fichier. Ce n'est PAS une API de
+     * production : `android.content.SharedPreferences` n'expose aucune méthode
+     * de rechargement, et le composant testé n'en appelle aucune.
+     */
+    fun rechargerMemoirePourTest() {
+        memoire.clear()
+        memoire.putAll(disque)
+    }
     fun disqueDirect(): Map<String, String> = LinkedHashMap(disque)
+
+    /**
+     * Écrit directement sur le « disque », sans passer par la carte mémoire.
+     * Sert à aménager un état initial (par exemple une ancienne clé à migrer)
+     * puis à appeler `rechargerMemoirePourTest()` pour simuler un démarrage.
+     */
+    fun ecrireDisquePourTest(cle: String, valeur: String?) {
+        if (valeur == null) disque.remove(cle) else disque[cle] = valeur
+    }
     fun nom(): String = nomFichier
 
     private inner class Editeur : SharedPreferences.Editor {
@@ -177,7 +180,23 @@ class FauxContext(
         getSharedPreferences(nom, Context.MODE_PRIVATE) as FauxSharedPreferences
 
     /** Simule la DESTRUCTION puis la RECRÉATION du processus. */
-    fun apresRedemarrage(): FauxContext = FauxContext(disquePartage)
+    /**
+     * Simule la DESTRUCTION puis la RECRÉATION du processus.
+     *
+     * ⚠️ POINT AJOUTÉ APRÈS UN DÉFAUT DE MODÉLISATION MESURÉ :
+     *    `FileNotifsNative.ecritureIncertaine` est un état du PROCESSUS (champ
+     *    d'un `object` Kotlin, donc unique par JVM). Quand un processus meurt,
+     *    cet état disparaît AVEC lui et le disque redevient la seule référence.
+     *    Recréer un `FauxContext` dans la MÊME JVM ne le simulait pas :
+     *    l'incertitude du « processus » précédent suspendait à tort les
+     *    écritures du suivant. Deux scénarios mesurés en étaient faussés :
+     *    « le retrait survit au redemarrage » et « reprise apres redemarrage
+     *    -> migration reussie ».
+     */
+    fun apresRedemarrage(): FauxContext {
+        com.racepredictor.predict.FileNotifsNative.reinitialiserIncertitudePourTest()
+        return FauxContext(disquePartage)
+    }
 
     fun disquePartage(): MutableMap<String, MutableMap<String, String>> = disquePartage
 }

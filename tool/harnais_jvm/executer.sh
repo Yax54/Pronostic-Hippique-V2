@@ -68,6 +68,46 @@ echo "   stubs compilés : $(find "$SORTIE/stubs" -name '*.class' | wc -l) class
 
 echo
 echo "══════════════════════════════════════════════════════════════════════"
+echo "1 bis. CONTRÔLE D'EXISTENCE DES API — compilation contre le VRAI android.jar"
+echo "══════════════════════════════════════════════════════════════════════"
+# ⚠️ RAISON D'ÊTRE DE CETTE ÉTAPE, AJOUTÉE APRÈS UNE FAUTE RÉELLE :
+#    Le harnais compilait le code de production contre des STUBS ÉCRITS À LA
+#    MAIN. Un stub peut déclarer une méthode qui n'existe pas dans Android :
+#    le code de production se compile alors, le harnais passe au vert, et la
+#    preuve est FABRIQUÉE. C'est exactement ce qui est arrivé avec
+#    `SharedPreferences.reload()`, méthode inventée dans le stub et
+#    inexistante dans l'API publique.
+#    Cette étape compile le MÊME source contre le jar officiel du SDK : toute
+#    référence à une API inexistante échoue ici, avant toute exécution.
+ANDROID_JAR="$(find /home/user/android-sdk/platforms -name 'android.jar' 2>/dev/null | sort -V | tail -1)"
+if [ -z "$ANDROID_JAR" ] || [ ! -f "$ANDROID_JAR" ]; then
+  echo "ECHEC : android.jar introuvable — le contrôle d'API ne peut pas être fait," >&2
+  echo "        et un harnais sans ce contrôle ne prouve pas l'existence des API." >&2
+  exit 6
+fi
+echo "   jar de référence : $ANDROID_JAR"
+
+mkdir -p "$SORTIE/api"
+java -cp "$CP_COMPILATEUR" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+  -no-stdlib -nowarn \
+  -classpath "$KC_STDLIB:$JSON_JAR:$ANDROID_JAR" \
+  -d "$SORTIE/api" \
+  "$PROD/FileNotifsNative.kt" \
+  "$PROD/NotifCodec.kt" > "$SORTIE/api.log" 2>&1
+CODE_API=$?
+if [ "$CODE_API" -ne 0 ]; then
+  echo "ECHEC : le code de production référence une API ABSENTE d'Android." >&2
+  grep -E "error:" "$SORTIE/api.log" | head -20 >&2
+  echo "" >&2
+  echo "   → une preuve de harnais obtenue sur des stubs ne vaut rien si le" >&2
+  echo "     source ne compile pas contre le SDK réel. Corrigé AVANT de tester." >&2
+  exit 7
+fi
+echo "   OK : le code de production compile contre le SDK Android réel."
+echo "   classes produites : $(find "$SORTIE/api" -name '*.class' | wc -l)"
+
+echo
+echo "══════════════════════════════════════════════════════════════════════"
 echo "2. Compilation du CODE DE PRODUCTION Kotlin, TEL QUEL"
 echo "   $PROD"
 echo "══════════════════════════════════════════════════════════════════════"
