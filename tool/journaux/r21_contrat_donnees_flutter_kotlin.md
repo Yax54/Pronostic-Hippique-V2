@@ -200,7 +200,8 @@ Dart↔Kotlin. C'est le périmètre d'A3 (§9).
 | # | Situation | Espace | Niveau de risque | Justification |
 |---|---|---|---|---|
 | C1a | Deux **producteurs Dart** enfilent simultanément | E1 | **RÉSOLU** (§3) | « lire → ajouter → réécrire » entrelacé perdait silencieusement une entrée. SÉRIALISÉ par `_chaineFile` (`alert_service.dart`), patron repris de `arrivee_officielle_service.dart:1046-1047`. Prouvé par 3 tests (T1a démontre la perte sans chaîne, T1b/T1c la conservation avec). |
-| C1b | **Dart et Kotlin réécrivent** `hippique_pending_notifs` | E1 | **RÉSIDUEL, non résolu** | Le Worker Kotlin relit puis réécrit la file de l'autre côté de la frontière de processus. Un verrou Dart ne peut pas couvrir une autre exécution. **Mitigation en place** : (1) le Worker ne réécrit QUE s'il a effectivement émis au moins une entrée (`if (processed.isNotEmpty())`) ; (2) il se termine en ~200 ms, donc la fenêtre est étroite ; (3) toute entrée non traitée est CONSERVÉE et réécrite, pas abandonnée. **Risque restant mesuré : une entrée ajoutée par Dart exactement pendant la réécriture du Worker peut être perdue.** Non démontré en test (impossible sans appareil). |
+| C1b | Le **Worker Kotlin réécrit** la file après l'avoir lue | E1 | **RÉDUIT, non éliminé** | Le Worker lisait la file une seule fois, émettait (jusqu'à 10 appels système), puis réécrivait `conservees + illisibles` — une liste calculée AVANT les émissions. Tout ajout Dart survenu entre-temps était écrasé, y compris l'entrée entière lorsque la liste des restantes était vide. **Correction (§3)** : RELECTURE de la file juste avant écriture, puis retrait des SEULES entrées supprimables (émises, ou périmées > 2 h). Un ajout concurrent n'est donc plus retiré, puisqu'il n'est jamais dans l'ensemble des entrées à retirer. Prouvé par 7 tests miroirs : T1a démontre la perte avec l'ancien algorithme, T2a la conservation avec le nouveau. **RÉSIDU ASSUMÉ** : relecture et écriture ne sont pas atomiques ; une écriture Dart intercalée entre les deux reste écrasable. La fenêtre passe de « toute la durée des émissions » à « quelques instructions » mais n'est pas nulle. La réduire à zéro exigerait un stockage transactionnel (SQLite) = changement d'architecture non validé (§8). |
+| C1c | Le Worker **lit une entrée déjà émise par Dart mais pas encore retirée** | E1 | **bénin, non bloquant** | Séquence : Dart enfile → Dart émet → Dart retire. Une interruption après l'émission laisse l'entrée dans la file ; le Worker la réémettra. **Ce n'est pas un doublon visible** : Dart et Kotlin appellent `NotificationManager.notify(id, …)` avec le MÊME `id` (`alert.id.hashCode.abs() % 100000` pour Dart, `NotifCodec.Entree.id` pour le Worker, tous deux issus du même enregistrement), et Android REMPLACE la notification de même identifiant au lieu d'en empiler une seconde. Mesuré dans le source, non mesuré sur appareil. |
 | C2 | `MainActivity.updateWidget` écrit E2 pendant que `WidgetService` envoie une mise à jour | E2 | faible | Même processus, même thread principal pour le handler du canal. |
 | C3 | Deux isolates Dart écrivent la même clé E1 | E1 | **réel** | `SharedPreferences` n'a pas de verrou inter-isolate. |
 | C4 | Deux isolates Dart ouvrent SQLite | E4 | **réel** | `SqflitePlugin.databaseMap` est `static` **par processus** ; `singleInstance=true` réutilise la connexion. Le partage de structure **ne donne pas** l'atomicité des transactions métier. C'est A3. |
@@ -208,10 +209,18 @@ Dart↔Kotlin. C'est le périmètre d'A3 (§9).
 
 **C1 est le seul risque nouveau introduit par la correction §4/§5** : avant la
 correction, le Worker ne lisait jamais la file, donc ne pouvait pas la réécrire.
-Ce risque est **borné** (perte d'au plus une notification, jamais de
-corruption) et **préférable** à l'état antérieur (file jamais vidée → jusqu'à
-10 notifications périmées pouvaient sortir en rafale à la sortie du mode
-Sommeil). Il devra être couvert par A3 (§9) et non par une nouvelle règle.
+
+État après §3 : **C1a éliminé** (sérialisation Dart, prouvée), **C1b réduit de
+façon décisive** (l'ajout concurrent n'est structurellement plus retiré) mais
+**non éliminé** (relecture/écriture non atomiques), **C1c requalifié en bénin**
+(même identifiant de notification → remplacement, pas d'empilement).
+
+Il reste donc **une perte possible, bornée à une entrée, et seulement si une
+écriture Dart s'intercale entre la relecture Kotlin et son `apply()`** — une
+fenêtre de quelques instructions. Cette perte n'est **pas démontrée** : elle est
+déduite de l'absence de transaction dans l'API `SharedPreferences`. Aucun test
+sur appareil ne l'a observée ni infirmée. **A3 doit la couvrir** ; en aucun cas
+elle ne justifie une nouvelle règle métier.
 
 ---
 

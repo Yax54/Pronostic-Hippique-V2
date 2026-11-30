@@ -371,9 +371,13 @@ class HippiqueWorker(
             val now = System.currentTimeMillis()
             val maintenant = Calendar.getInstance()
             val plage = lirePlageSommeil()
-            val processed = mutableListOf<String>()
-            val conservees = mutableListOf<String>()
-            val illisibles = mutableListOf<String>()
+            // `aSupprimer` = seules entrées qui doivent DISPARAÎTRE de la file :
+            //   • émises avec succès ;
+            //   • périmées (> 2 h, catégories périssables — règle métier INCHANGÉE).
+            // Tout le reste (mode Sommeil, échec d'émission, entrée illisible)
+            // n'est PAS dans cet ensemble : il est donc conservé tel quel par la
+            // relecture ci-dessous.
+            val aSupprimer = mutableSetOf<String>()
 
             val brut = (0 until jsonArray.length()).map { jsonArray.getString(it) }
 
@@ -382,14 +386,12 @@ class HippiqueWorker(
                 if (n == null) {
                     // Entrée illisible : CONSERVÉE + TRACÉE. Ne bloque pas les
                     // autres et n'est jamais détruite silencieusement.
-                    illisibles.add(entry)
                     Log.w(TAG, "Entrée de notification illisible, conservée : ${entry.take(60)}")
                     continue
                 }
 
                 // ★ §15 — Mode Sommeil : décide émettre / conserver.
                 if (!doitEmettre(n, maintenant, plage)) {
-                    conservees.add(entry)
                     Log.d(TAG, "⏸ Notif différée (mode Sommeil) : ${n.titre}")
                     continue
                 }
@@ -400,33 +402,94 @@ class HippiqueWorker(
                 val perissable = NotifCodec.estPerissable(n.cat)
                 if (perissable && now - n.timestampMs > 2 * 60 * 60 * 1000L) {
                     Log.d(TAG, "⌛ Notif périmée (>2h) écartée : ${n.titre}")
-                    continue // volontairement non conservée : elle serait inutile
+                    aSupprimer.add(entry) // règle métier existante, inchangée
+                    continue
                 }
 
                 try {
                     envoyerNotification(n.id, n.titre, n.message, canalPour(n.cat))
-                    processed.add(entry)
+                    aSupprimer.add(entry)
                     Log.d(TAG, "✅ Notif Flutter envoyée: ${n.titre}")
                 } catch (e: Exception) {
-                    // Échec d'émission : on CONSERVE l'entrée pour réessayer.
-                    conservees.add(entry)
+                    // Échec d'émission : NON ajoutée à `aSupprimer` → conservée.
                     Log.e(TAG, "Erreur émission notif (conservée): ${e.message}")
                 }
             }
 
-            // Réécriture : on ne supprime QUE ce qui a été effectivement émis.
-            if (processed.isNotEmpty()) {
-                val restantes = conservees + illisibles
-                val editor = prefs.edit()
-                if (restantes.isEmpty()) {
-                    editor.remove(KEY_PENDING_NOTIFS)
-                } else {
-                    val arr = JSONArray()
-                    restantes.forEach { arr.put(it) }
-                    editor.putString(KEY_PENDING_NOTIFS, arr.toString())
+            // ★ R21 §3 — RELECTURE AVANT RÉÉCRITURE (fenêtre de course Dart↔Kotlin).
+            //
+            //   DÉFAUT MESURÉ : la file a été lue plus haut, puis nous avons
+            //   émis (1 appel système par entrée, donc plusieurs dizaines de ms).
+            //   Entre la LECTURE et la RÉÉCRITURE, le Dart du MÊME processus
+            //   peut avoir AJOUTÉ une notification (enfilement d'une alerte
+            //   fraîche, cf. `AlertService._enfilerNotifPersistee`). Réécrire
+            //   `conservees + illisibles`, calculé à partir de l'ancienne
+            //   lecture, écrasait cet ajout : PERTE SILENCIEUSE d'une entrée
+            //   pourtant jamais traitée. C'était le risque C1 pour sa part
+            //   Kotlin.
+            //
+            //   POURQUOI CE N'EST PAS UNE SUPPOSITION : le Worker et le Dart
+            //   vivent dans le MÊME processus (aucun `android:process` dans
+            //   `AndroidManifest.xml`) et `getSharedPreferences(nom)` rend une
+            //   instance PARTAGÉE. La réécriture du Worker écrase donc
+            //   réellement le travail du Dart.
+            //
+            //   SOLUTION RETENUE (la plus simple, sans nouvelle primitive) :
+            //   relire la file JUSTE AVANT d'écrire, et n'en retirer QUE les
+            //   entrées réellement émises. Toute entrée apparue entre-temps est
+            //   conservée : elle sera traitée au prochain cycle (le Worker est
+            //   périodique). C'est le patron que le dépôt emploie déjà pour le
+            //   fichier de notifications (`ini_file_worker.dart:66`,
+            //   « relecture avant écriture »).
+            //
+            //   LIMITE HONNÊTE (à ne pas masquer) : la relecture n'est pas
+            //   atomique avec l'écriture. Un ajout Dart survenant entre la
+            //   relecture et `apply()` reste écrasable. La fenêtre passe de
+            //   « toute la durée des émissions » (jusqu'à ~10 appels système) à
+            //   « quelques instructions », mais n'est pas nulle : Android
+            //   n'offre aucune transaction multi-écrivains sur
+            //   SharedPreferences. La rendre nulle exigerait un stockage
+            //   transactionnel (SQLite), donc un changement d'architecture non
+            //   validé (§8).
+            val aRetirer = aSupprimer
+            if (aRetirer.isNotEmpty()) {
+                val fileActuelle = try {
+                    prefs.getString(KEY_PENDING_NOTIFS, null)
+                } catch (e: Exception) {
+                    Log.w(TAG, "§6 relecture impossible (${e.javaClass.simpleName}) — file NON réécrite")
+                    null
                 }
-                editor.apply()
-                Log.d(TAG, "✅ ${processed.size} notif(s) envoyée(s), ${restantes.size} conservée(s)")
+
+                if (fileActuelle != null && fileActuelle.isNotEmpty()) {
+                    val arr = try { JSONArray(fileActuelle) } catch (e: Exception) {
+                        Log.w(TAG, "§6 file illisible à la relecture — réécriture ANNULÉE, contenu conservé")
+                        null
+                    }
+                    if (arr == null) return // ne jamais détruire ce qu'on ne sait pas lire
+
+                    val restantes = mutableListOf<String>()
+                    var ajoutsConcurrents = 0
+                    for (i in 0 until arr.length()) {
+                        val e = arr.optString(i, "")
+                        if (e.isEmpty()) continue
+                        if (aRetirer.contains(e)) continue // réellement émise → retirée
+                        restantes.add(e)
+                        if (!brut.contains(e)) ajoutsConcurrents++
+                    }
+
+                    val editor = prefs.edit()
+                    if (restantes.isEmpty()) {
+                        editor.remove(KEY_PENDING_NOTIFS)
+                    } else {
+                        val sortie = JSONArray()
+                        restantes.forEach { sortie.put(it) }
+                        editor.putString(KEY_PENDING_NOTIFS, sortie.toString())
+                    }
+                    editor.apply()
+                    Log.d(TAG, "✅ ${aRetirer.size} notif(s) émise(s) retirée(s), " +
+                            "${restantes.size} conservée(s)" +
+                            if (ajoutsConcurrents > 0) ", $ajoutsConcurrents ajout(s) concurrent(s) préservé(s)" else "")
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Erreur envoyerNotificationsPendingFlutter: ${e.message}")

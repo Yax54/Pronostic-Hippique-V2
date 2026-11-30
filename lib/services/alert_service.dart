@@ -1588,9 +1588,14 @@ class AlertService extends ChangeNotifier {
     //   `resultat_officiel_repository.dart:489,835-836`). On le réutilise tel
     //   quel, sans introduire de dépendance ni de primitive nouvelle.
     //
-    //   PORTÉE HONNÊTE : cette chaîne sérialise les écritures DART de CE
-    //   processus. Elle NE protège PAS contre une réécriture par le Worker
-    //   Kotlin (autre exécution) : voir §3 du contrat, point C1 résiduel.
+    //   PORTÉE HONNÊTE : cette chaîne sérialise les écritures DART de ce
+    //   processus. Elle ne couvre PAS le Worker Kotlin. Ce n'est toutefois pas
+    //   « une autre exécution » : le manifeste ne déclare AUCUN
+    //   `android:process`, donc le Worker tourne dans le MÊME processus, et
+    //   `getSharedPreferences(nom)` y rend la MÊME instance. La course réelle
+    //   est donc une LECTURE PÉRIMÉE du Worker, traitée côté Kotlin par une
+    //   relecture juste avant réécriture (§3, `HippiqueWorker`). Résidu
+    //   assumé : relecture et écriture ne sont pas atomiques — voir contrat §4.
     final bool? ecrit = await _enchainerEcritureFile<bool>(() {
       return _ecrireProtege((prefs) async {
         final existing = prefs.getString(kCleLogiqueFileNotifs);
