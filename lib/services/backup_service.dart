@@ -123,6 +123,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+// ★ R21 tour 4 — nécessaire pour effacer le stockage NATIF du widget
+//   (`RacePredictorWidgetData`) via le canal existant de `MainActivity`.
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -667,6 +670,31 @@ class BackupService {
     // ★ v10.24 audit : Feature #7 — compteur Conseils IA + forme top cheval
     'widget_nb_criteres',
     'widget_forme',
+    // ══════════════════════════════════════════════════════════════════════
+    // ★ R21 tour 4 — LE WIDGET NATIF ENTRE AU PÉRIMÈTRE (décision validée).
+    //
+    //   DÉFAUT CORRIGÉ : `RacePredictorWidgetData` — l'espace de stockage que
+    //   lit réellement `RacePredictorWidget.kt` — n'était dans AUCUNE liste.
+    //   Après une réinitialisation COMPLÈTE, le widget continuait donc
+    //   d'afficher les anciennes données (course, cheval, confiance, gain).
+    //
+    //   PÉRIMÈTRE EXACT : on n'ajoute QUE l'effacement du fichier natif. Les
+    //   23 clés `widget_*` ci-dessus sont des écritures SANS EFFET (clés
+    //   logiques de `FlutterSharedPreferences`, jamais lues par le widget, cf.
+    //   contrat §2.3) ; les conserver telles quelles ne change rien au
+    //   comportement observable et ne concerne que le reset des données
+    //   logiques. On ne crée ici AUCUN stockage, AUCUN service, AUCUN canal.
+    //
+    //   Pourquoi ce n'est pas une donnée restaurable : `RacePredictorWidgetData`
+    //   est un CACHE D'AFFICHAGE recalculé intégralement par
+    //   `WidgetService.updateFromReunions` au prochain rafraîchissement. Le
+    //   sauvegarder n'apporterait rien ; l'effacer est en revanche nécessaire,
+    //   sinon l'utilisateur voit des données abolies.
+    //
+    //   Voir `BackupService._effacerStockageWidgetNatif()` pour l'exécution :
+    //   elle passe par le MÊME canal MethodChannel que le reste du widget
+    //   (`MainActivity`), sans ouvrir de second processus.
+    // ══════════════════════════════════════════════════════════════════════
   ];
 
   // 🧪 Labo IA — pistes de simulation sauvegardées par l'utilisateur
@@ -2936,10 +2964,62 @@ class BackupService {
     //   La purge ZoneTurf, elle, RESTE ICI : ce cache statique n'a pas de
     //   barrière (aucune écriture disque), il n'a donc rien à drainer.
     ZoneTurfService.viderCachePourResetComplet();
+
+    // ★ R21 tour 4 — EFFACEMENT DU STOCKAGE NATIF DU WIDGET (décision validée).
+    //
+    //   POURQUOI ICI : après la boucle des clés EST un emplacement correct,
+    //   contrairement aux cas R-DR-01-b/c — ces services-là ont des écritures
+    //   ou des caches RAM qui pouvaient RÉSUSCITER les clés effacées, donc il
+    //   fallait encadrer l'effacement. Ici il n'y a AUCUNE écriture différée :
+    //   le fichier `RacePredictorWidgetData` n'est écrit que par le canal
+    //   `updateWidget`, sur action d'un rafraîchissement ou d'un événement de
+    //   l'UI. Effacer après la boucle est donc suffisant, et le faire DANS la
+    //   boucle serait impossible (la clé n'appartient pas au fichier de
+    //   `shared_preferences`).
+    //
+    //   ORDRE RELATIF : ce nettoyage est le DERNIER, après le vidage de tous
+    //   les caches RAM. Ainsi aucun `WidgetService.updateFromReunions()` ne
+    //   peut être déclenché entre l'effacement du fichier natif et la fin du
+    //   reset pour le repeupler avec l'état aboli.
+    //
+    //   ÉCHEC NON MASQUÉ : on n'avale pas l'erreur silencieusement. Un échec
+    //   laisse le widget afficher d'anciennes données — l'utilisateur doit
+    //   pouvoir le constater, et le diagnostic doit le tracer.
+    final bool widgetEfface = await _effacerStockageWidgetNatif();
+    if (!widgetEfface) {
+      debugPrint('[Backup] ⚠️ Widget natif NON effacé — il peut afficher '
+          'des données antérieures au reset (canal indisponible ou échec natif)');
+    }
+
     if (kDebugMode) {
       debugPrint('[Backup] Reinitialisation complete '
-          '(${_toutesLesCles.length} cles effacees) '
+          '(${_toutesLesCles.length} cles effacees, '
+          'widget natif ${widgetEfface ? "efface" : "NON efface"}) '
           '— archive historique préservée (décision reportée à E4)');
+    }
+  }
+
+  /// Efface le fichier `RacePredictorWidgetData`, c'est-à-dire l'espace de
+  /// stockage RÉELLEMENT lu par `RacePredictorWidget.kt`.
+  ///
+  /// Réutilise le canal MethodChannel existant (`.../widget`, handler
+  /// `effacerWidgetData` ajouté à `MainActivity`). Aucun service, aucun
+  /// stockage, aucun processus nouveau.
+  ///
+  /// Rend `true` si le natif a CONFIRMÉ l'effacement, `false` sinon. Sur une
+  /// plateforme sans natif (web, test unitaire), rend `false` : l'appelant
+  /// trace l'absence de confirmation plutôt que de la présenter comme un succès.
+  static const MethodChannel _canalWidget =
+      MethodChannel('com.racepredictor.predict/widget');
+
+  Future<bool> _effacerStockageWidgetNatif() async {
+    try {
+      final Object? reponse =
+          await _canalWidget.invokeMethod<Object?>('effacerWidgetData');
+      return reponse == true;
+    } catch (e) {
+      debugPrint('[Backup] widget natif : effacement impossible ($e)');
+      return false;
     }
   }
 

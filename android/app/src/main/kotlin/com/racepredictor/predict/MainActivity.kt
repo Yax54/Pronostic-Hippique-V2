@@ -168,6 +168,59 @@ class MainActivity : FlutterActivity() {
                             result.error("WIDGET_READ_ERROR", e.message, null)
                         }
                     }
+                    // ★ R21 tour 4 — EFFACEMENT DU STOCKAGE NATIF DU WIDGET.
+                    //
+                    //   NÉCESSITÉ MESURÉE : `RacePredictorWidgetData` est un
+                    //   fichier SharedPreferences SÉPARÉ de celui de
+                    //   `shared_preferences` (`FlutterSharedPreferences`). Il
+                    //   n'était donc touché par AUCUN effacement piloté depuis
+                    //   Dart : après une réinitialisation complète, le widget
+                    //   continuait d'afficher la course, le cheval, la
+                    //   confiance et le gain de l'état aboli.
+                    //
+                    //   PÉRIMÈTRE : ce handler n'efface QUE ce fichier. Il ne
+                    //   touche ni `FlutterSharedPreferences`, ni SQLite, ni le
+                    //   fichier de déduplication du Worker
+                    //   (`hippique_notif_sent_v1`). Les réinitialisations
+                    //   PARTIELLES ne l'appellent pas : leur périmètre est
+                    //   inchangé.
+                    //
+                    //   REDESSIN : on réveille ensuite chaque instance du
+                    //   widget par l'action standard APPWIDGET_UPDATE, avec les
+                    //   mêmes identifiants que le receiver, pour que l'écran
+                    //   cesse immédiatement d'afficher les anciennes valeurs.
+                    //   Aucune acquisition réseau, aucun calcul IA : le widget
+                    //   réaffichera soit un état vide, soit ce que la nouvelle
+                    //   génération écrira ensuite.
+                    "effacerWidgetData" -> {
+                        try {
+                            val prefs = applicationContext
+                                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            val editor = prefs.edit()
+                            editor.clear()
+                            editor.apply()
+                            val manager = AppWidgetManager.getInstance(applicationContext)
+                            val ids = manager.getAppWidgetIds(
+                                ComponentName(applicationContext, RacePredictorWidget::class.java)
+                            )
+                            if (ids.isNotEmpty()) {
+                                val intent = android.content.Intent(
+                                    applicationContext, RacePredictorWidget::class.java
+                                ).apply {
+                                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                                    putExtra(
+                                        AppWidgetManager.EXTRA_APPWIDGET_IDS, ids
+                                    )
+                                }
+                                applicationContext.sendBroadcast(intent)
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            // Échec REMONTÉ, jamais masqué : l'appelant Dart
+                            // doit pouvoir distinguer « effacé » de « échec ».
+                            result.error("WIDGET_CLEAR_ERROR", e.message, null)
+                        }
+                    }
                     "getWidgetCount" -> {
                         val manager = AppWidgetManager.getInstance(applicationContext)
                         val ids = manager.getAppWidgetIds(

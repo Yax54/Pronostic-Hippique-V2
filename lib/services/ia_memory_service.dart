@@ -2397,10 +2397,22 @@ class IaMemoryService extends ChangeNotifier {
       _seuilsDeserialisesAvecAnomalies = <String>[];
       // ★ R21 §3 (D18) — une réinitialisation EXPLICITEMENT AUTORISÉE est le
       //   seul moyen de repartir sur une base déclarée saine. L'état de secours
-      //   est donc remis à zéro ici, et la clé persistée réécrite par le
-      //   `_save()` qui suit. Ce n'est pas une récupération de données : c'est
-      //   la conséquence normale du reset, dont le fonctionnement prévu est
-      //   intégralement conservé.
+      //   est donc remis à zéro ici.
+      //
+      //   ⚠️ R21 tour 4 — COMMENTAIRE FAUTIF CORRIGÉ. Il affirmait ici que la
+      //      clé persistée serait « réécrite par le `_save()` qui suit ». C'EST
+      //      FAUX, et la vérification est dans le code : l'étape 8 ci-dessous
+      //      efface le disque APRÈS ce vidage RAM, et le reset ne déclenche
+      //      lui-même AUCUN `_save()`. La clé `ia_apprentissage_sante_v1`
+      //      reste donc ABSENTE du disque après un reset complet — ce qui est
+      //      exactement l'invariant exigé (et protégé par R03-B).
+      //
+      //      La clé a en outre été AJOUTÉE au périmètre d'effacement
+      //      (`BackupService._keysIA`) : sans cela elle n'était jamais
+      //      supprimée du tout, et le reset paraissait la « recréer ».
+      //
+      //      Elle sera recréée par la première sauvegarde LÉGITIME de la
+      //      NOUVELLE génération — pas par une opération de l'ancienne.
       _apprentissageSurDonneesDeSecours = false;
       _motifsDonneesDeSecours = <String>[];
 
