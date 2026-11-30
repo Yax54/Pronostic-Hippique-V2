@@ -1,13 +1,22 @@
-# R21 §2 — CONTRAT DE DONNÉES FLUTTER ↔ KOTLIN
+# R21 — CONTRAT DE DONNÉES FLUTTER ↔ KOTLIN
 
 **Nature du document :** référence technique. Il ne crée aucune couche
 logicielle, aucun service, aucun dépôt, aucun système de stockage.
 **Aucune ligne de code de production n'est produite par ce document.**
 
 **Base factuelle :** tout ce qui suit est relevé dans le code du dépôt, à la
-révision `66cef8c`, ou dans la source du paquet lorsqu'il est cité. Aucune
+révision `4072f22`, ou dans la source du paquet lorsqu'il est cité. Aucune
 valeur n'est estimée. Lorsqu'un fait n'a pas pu être mesuré, il est écrit
 « NON MESURÉ ».
+
+> **⚠️ RÉVISION MAJEURE — R21 §7.** Ce document décrivait une architecture qui
+> n'existe plus : la file `hippique_pending_notifs` y était présentée comme
+> ayant **deux écrivains** (Dart et `HippiqueWorker`), avec pour seule
+> mitigation une « RELECTURE AVANT RÉÉCRITURE » côté Worker. Cette mitigation
+> **a été supprimée du code** et remplacée par un **propriétaire natif unique**
+> (commit `aecbfca`). Le §4 ci-dessous est intégralement réécrit en
+> conséquence. Toute lecture du présent document antérieure à cette révision
+> décrit une architecture remplacée et ne doit plus servir de référence.
 
 ---
 
@@ -18,7 +27,7 @@ viennent d'une confusion entre ces espaces. Ils sont **physiquement distincts**.
 
 | # | Espace | Fichier / base | Producteur principal | Lecteur principal |
 |---|--------|----------------|----------------------|-------------------|
-| E1 | `SharedPreferences` Dart | `FlutterSharedPreferences` | `SharedPreferences.getInstance()` (Dart) | Dart ; Kotlin via `getSharedPreferences("FlutterSharedPreferences", …)` |
+| E1 | `SharedPreferences` Dart | `FlutterSharedPreferences` | `SharedPreferences.getInstance()` (Dart) ; **pour la seule clé de file : `FileNotifsNative` (Kotlin)** | Dart ; Kotlin via `getSharedPreferences("FlutterSharedPreferences", …)` |
 | E2 | `SharedPreferences` natif widget | `RacePredictorWidgetData` | `MainActivity.updateWidget` (MethodChannel) | `RacePredictorWidget.kt` |
 | E3 | `SharedPreferences` natif Worker | `hippique_notif_sent_v1` (nom = clé) | `HippiqueWorker` | `HippiqueWorker` uniquement |
 | E4 | SQLite | base `sqflite` | services Dart | services Dart (aucun accès Kotlin direct) |
@@ -27,6 +36,12 @@ viennent d'une confusion entre ces espaces. Ils sont **physiquement distincts**.
 par le widget natif, et inversement. C'est l'origine du défaut D3 (§4 du
 rapport) : `mettreAJourWidgetBadgeIA` écrivait dans E1 des clés que seul E2
 aurait pu rendre visibles — et encore, aucune des deux ne les lit.
+
+**Exception unique et délibérée à l'intérieur d'E1 :** la clé physique
+`flutter.hippique_pending_notifs` est écrite par **`FileNotifsNative`**, et non
+par le plugin Dart. C'est le seul cas où Kotlin est **écrivain** dans E1. Il est
+verrouillé par un propriétaire unique (voir §7), précisément parce que deux
+écrivains non coordonnés sur la même clé est le défaut que ce chantier corrige.
 
 ---
 
@@ -99,7 +114,7 @@ lecteurs / sauvegarde / reset / concurrence / état**.
 | `ia_derniere_analyse_v1` | `flutter.ia_derniere_analyse_v1` | E1 | `setString`, format **`ddMMyyyy`** | `ia_memory_service.dart:5799` | Kotlin : `rappelerAnalyseJournee`, `envoyerResumeSoir` | oui (`_keysIA`) | oui | lecture seule | **conforme** (formats de date identiques : `SimpleDateFormat("ddMMyyyy", Locale.FRANCE)` côté Kotlin) |
 | `ia_rapport_hebdo_v1` | `flutter.ia_rapport_hebdo_v1` | E1 | `setString` + objet JSON | `ia_memory_service.dart:5831` | Kotlin : `envoyerRapportHebdomadaire` | **non — recalculable** (décision documentée, `_keysIA`) | oui (`_toutesLesCles`) | lecture seule | **conforme** |
 | `alerte_sommeil_v1` | `flutter.alerte_sommeil_v1` | E1 | `setString` + objet JSON | `alert_settings_widgets.dart:1163` (`_kCle`) | Kotlin : `lirePlageSommeil` ; Dart : `alert_service.dart:712, 1557` | oui | oui | lecture seule | **conforme** |
-| `hippique_pending_notifs` | `flutter.hippique_pending_notifs` | E1 | `setString` + **tableau JSON de chaînes** (chaque chaîne est un objet JSON) | `alert_service.dart:1537, 1629` (via `kCleLogiqueFileNotifs`) | Kotlin : `envoyerNotificationsPendingFlutter` (corrigé) | **non — file volatile, volontairement** | oui | Kotlin réécrit la file après émission | **corrigé §4/§5** (clé) / **format inchangé** |
+| `hippique_pending_notifs` | `flutter.hippique_pending_notifs` | E1 | `setString` + **tableau JSON de chaînes** (chaque chaîne est un objet JSON) | **`FileNotifsNative` (natif) UNIQUEMENT — voir §7** | Kotlin : `FileNotifsNative`, `HippiqueWorker` (lire/retirerLot) ; Dart : `FileNotifsDart` via canal | **non — file volatile, volontairement** | oui (par `effacer()`) | **propriétaire natif unique, verrou commun** | **corrigé §7** — clé et format inchangés |
 | `widget_ia_badges` | `flutter.widget_ia_badges` | E1 (avant) | `setString` | **aucun producteur** | **aucun lecteur** | — | — | — | **supprimé du Worker (§6)** |
 | `widget_ia_niveau` | `flutter.widget_ia_niveau` | E1 (avant) | `setString` | **aucun producteur** | **aucun lecteur** | — | — | — | **supprimé du Worker (§6)** |
 | `widget_ia_name` | `flutter.widget_ia_name` | E1 (avant) | `setString` | **aucun producteur** | **aucun lecteur** | — | — | — | **supprimé du Worker (§6)** |
@@ -200,27 +215,205 @@ Dart↔Kotlin. C'est le périmètre d'A3 (§9).
 | # | Situation | Espace | Niveau de risque | Justification |
 |---|---|---|---|---|
 | C1a | Deux **producteurs Dart** enfilent simultanément | E1 | **RÉSOLU** (§3) | « lire → ajouter → réécrire » entrelacé perdait silencieusement une entrée. SÉRIALISÉ par `_chaineFile` (`alert_service.dart`), patron repris de `arrivee_officielle_service.dart:1046-1047`. Prouvé par 3 tests (T1a démontre la perte sans chaîne, T1b/T1c la conservation avec). |
-| C1b | Le **Worker Kotlin réécrit** la file après l'avoir lue | E1 | **RÉDUIT, non éliminé** | Le Worker lisait la file une seule fois, émettait (jusqu'à 10 appels système), puis réécrivait `conservees + illisibles` — une liste calculée AVANT les émissions. Tout ajout Dart survenu entre-temps était écrasé, y compris l'entrée entière lorsque la liste des restantes était vide. **Correction (§3)** : RELECTURE de la file juste avant écriture, puis retrait des SEULES entrées supprimables (émises, ou périmées > 2 h). Un ajout concurrent n'est donc plus retiré, puisqu'il n'est jamais dans l'ensemble des entrées à retirer. Prouvé par 7 tests miroirs : T1a démontre la perte avec l'ancien algorithme, T2a la conservation avec le nouveau. **RÉSIDU ASSUMÉ** : relecture et écriture ne sont pas atomiques ; une écriture Dart intercalée entre les deux reste écrasable. La fenêtre passe de « toute la durée des émissions » à « quelques instructions » mais n'est pas nulle. La réduire à zéro exigerait un stockage transactionnel (SQLite) = changement d'architecture non validé (§8). |
-| C1c | Le Worker **lit une entrée déjà émise par Dart mais pas encore retirée** | E1 | **bénin, non bloquant** | Séquence : Dart enfile → Dart émet → Dart retire. Une interruption après l'émission laisse l'entrée dans la file ; le Worker la réémettra. **Ce n'est pas un doublon visible** : Dart et Kotlin appellent `NotificationManager.notify(id, …)` avec le MÊME `id` (`alert.id.hashCode.abs() % 100000` pour Dart, `NotifCodec.Entree.id` pour le Worker, tous deux issus du même enregistrement), et Android REMPLACE la notification de même identifiant au lieu d'en empiler une seconde. Mesuré dans le source, non mesuré sur appareil. |
+| C1b | Le **Worker Kotlin réécrit** la file après l'avoir lue | E1 | **ÉLIMINÉ — architecture remplacée** | Voir §7. Le Worker **ne réécrit plus la file**. Il sélectionne hors verrou, puis ne demande le retrait que des SEULES entrées émises ou périmées via `FileNotifsNative.retirerLot`. Une entrée ajoutée entre-temps n'appartient pas à cet ensemble : elle est préservée **structurellement**, pas « probablement ». La « RELECTURE AVANT RÉÉCRITURE » de la version antérieure de ce document **a été supprimée du code** : elle réduisait la fenêtre sans l'annuler. |
+| C1c | Le Worker **lit une entrée déjà émise par Dart mais pas encore retirée** | E1 | **requalifié — garanties réelles ci-dessous** | Voir §7.3. La version antérieure de ce document affirmait un remplacement sans empilement sur la seule foi du source, et **ne mesurait pas** l'identifiant réellement utilisé des deux côtés. Cette affirmation est retirée : les garanties effectives et les limites résiduelles sont désormais explicitées. |
 | C2 | `MainActivity.updateWidget` écrit E2 pendant que `WidgetService` envoie une mise à jour | E2 | faible | Même processus, même thread principal pour le handler du canal. |
-| C3 | Deux isolates Dart écrivent la même clé E1 | E1 | **réel** | `SharedPreferences` n'a pas de verrou inter-isolate. |
+| C3 | Deux isolates Dart écrivent la même clé E1 | E1 | **réel** | `SharedPreferences` n'a pas de verrou inter-isolate. **Hors file de notifications** : `compute()` (`data_refresh_service.dart:1407`) ne peut appeler ni `SharedPreferences` ni canal de méthode (pas de `BinaryMessenger`). Cette fil est donc structurellement exclue pour la file, et ne concerne que les autres clés d'E1. |
 | C4 | Deux isolates Dart ouvrent SQLite | E4 | **réel** | `SqflitePlugin.databaseMap` est `static` **par processus** ; `singleInstance=true` réutilise la connexion. Le partage de structure **ne donne pas** l'atomicité des transactions métier. C'est A3. |
 | C5 | Le Worker lit une clé pendant que Dart la réécrit | E1 | faible | `SharedPreferences` recharge le fichier à chaque `getSharedPreferences` ; au pire une valeur d'une génération précédente est lue. Aucune corruption. |
 
 **C1 est le seul risque nouveau introduit par la correction §4/§5** : avant la
 correction, le Worker ne lisait jamais la file, donc ne pouvait pas la réécrire.
 
-État après §3 : **C1a éliminé** (sérialisation Dart, prouvée), **C1b réduit de
-façon décisive** (l'ajout concurrent n'est structurellement plus retiré) mais
-**non éliminé** (relecture/écriture non atomiques), **C1c requalifié en bénin**
-(même identifiant de notification → remplacement, pas d'empilement).
+État **après le propriétaire natif unique** (révision `4072f22`) :
 
-Il reste donc **une perte possible, bornée à une entrée, et seulement si une
-écriture Dart s'intercale entre la relecture Kotlin et son `apply()`** — une
-fenêtre de quelques instructions. Cette perte n'est **pas démontrée** : elle est
-déduite de l'absence de transaction dans l'API `SharedPreferences`. Aucun test
-sur appareil ne l'a observée ni infirmée. **A3 doit la couvrir** ; en aucun cas
-elle ne justifie une nouvelle règle métier.
+- **C1a — éliminé.** Sérialisation Dart par `_chaineFile`, prouvée.
+- **C1b — éliminé par changement d'architecture.** Le Worker ne réécrit plus la
+  file. Il n'existe plus qu'un seul chemin d'écriture, sous un verrou commun.
+  La perte « bornée à une entrée » que la version antérieure de ce document
+  décrivait comme possible **n'existe plus** : il n'y a plus de
+  lecture→réécriture intégrale côté Worker.
+- **C1c — requalifié** (§7.3), avec ses garanties réelles et ses limites.
+
+---
+
+## 7. PROPRIÉTAIRE NATIF UNIQUE DE LA FILE — architecture en vigueur
+
+Cette section remplace intégralement la description antérieure. Elle décrit ce
+que le code fait **effectivement** à la révision `4072f22`.
+
+### 7.1 Le composant et ses huit opérations
+
+`android/app/src/main/kotlin/com/racepredictor/predict/FileNotifsNative.kt`
+(objet Kotlin, sans état, accessible par tout composant du processus).
+
+| Opération | Rôle | Écrit ? |
+|---|---|---|
+| `lire(context)` | Rend l'état **courant** lu sur le stockage natif. `motif` distingue `ok`, `absente`, `vide`, `illisible:<Type>`. | non |
+| `ajouter(context, entree)` | Ajoute une entrée en fin de file, applique le plafond 10 en retirant la plus ancienne entrée **décodable** (jamais une illisible). | oui |
+| `retirer(context, entree)` | Retire **une** occurrence de l'encodage exact. Idempotent : si absente, aucune écriture. | si présente |
+| `retirerLot(context, set)` | Retire **uniquement** les entrées de l'ensemble fourni. C'est la correction de C1b. | si au moins une |
+| `migrer(context)` | Fusionne la clé fautive `flutter.flutter.…` dans la clé courante, dédupliquée par `id@ts`, ancienne clé supprimée **seulement après relecture confirmant la fusion**. | oui |
+| `remplacer(context, list)` | Remplacement intégral. **Aucun appelant en production** (§7.5). | oui |
+| `effacer(context)` | Supprime **les deux** clés (courante et fautive) en **un seul** `commit()`. | oui |
+| `nettoyerPerimees(context, maintenantMs)` | Retire les entrées périssables de plus de 2 h. | si au moins une |
+
+Toutes les opérations sont encadrées par `verrou.lock()` / `finally { verrou.unlock() }`.
+Le verrou est un `ReentrantLock` **statique**, donc partagé par tout le
+processus, et **réentrant**, donc une opération composée peut en appeler une
+autre sans s'interbloquer.
+
+**Aucune émission de notification, aucun accès réseau, aucun calcul IA n'a lieu
+sous le verrou.** La section critique ne contient que des lectures et écritures
+`SharedPreferences`.
+
+### 7.2 Producteurs et consommateurs
+
+| Chemin | Mécanisme | État |
+|---|---|---|
+| Dart → natif | `lib/services/file_notifs_native.dart`, canal `com.racepredictor.predict/file_notifs` | **unique** chemin Dart |
+| Worker → natif | appels Kotlin directs à `FileNotifsNative` | **unique** chemin Kotlin |
+| Handlers natifs | `MainActivity.kt`, avant le canal `permissions` : `lire`, `ajouter`, `retirer`, `retirerLot`, `migrer`, `remplacer`, `effacer`, `nettoyerPerimees`, `else -> result.notImplemented()` | exhaustif |
+
+**Producteurs effectifs :**
+
+| Producteur | Opérations utilisées |
+|---|---|
+| `AlertService._enfilerNotifPersistee` | `ajouter` |
+| `AlertService._retirerEntreeFile` | `retirer` |
+| `AlertService._migrerFileNotificationsSiBesoin` | `migrer` |
+| `BackupService` (effacement) | `effacer` |
+| `HippiqueWorker` | `lire`, `retirerLot` |
+
+**Consommateurs effectifs :** `AlertService` (relectures), `HippiqueWorker`
+(lecture avant émission), `BackupService` (effacement au reset).
+
+### 7.3 C1c — garanties réelles et limites résiduelles
+
+**Ce que le code garantit :**
+
+1. **Sélection hors verrou, retrait sous verrou.** Le Worker lit la file, puis
+   émet jusqu'à 10 notifications système. Il ne redemande ensuite que le
+   retrait des entrées **réellement émises ou périmées**. Une entrée émise par
+   Dart et retirée par Dart entre-temps n'apparaît pas dans l'ensemble : elle
+   n'est pas retirée une seconde fois.
+2. **Idempotence du retrait.** `retirer` et `retirerLot` ne réécrivent rien si
+   aucune correspondance : une opération rejouée après interruption ne corrompt
+   pas l'état.
+3. **Déduplication persistée.** `_sentAlertIds` (côté Dart, persisté) empêche
+   la **production** d'une même alerte. La déduplication n'est donc pas censée
+   reposer sur l'identifiant de notification.
+4. **Un refus de persistance n'est jamais annoncé comme un succès.** Depuis
+   `be516e4`, l'identifiant de déduplication n'est consommé qu'après un verdict
+   de persistance **positif**. Une notification dont l'enfilement échoue reste
+   éligible (voir §7.6).
+
+**LIMITES RÉSIDUELLES — à ne pas présenter comme résolues :**
+
+1. **« Émission strictement unique » n'est PAS garanti par Android.**
+   `NotificationManager.notify(id, …)` **remplace** la notification de même
+   identifiant au lieu d'en empiler une seconde. C'est un remplacement, pas une
+   unicité d'émission : deux émissions peuvent avoir lieu, et l'utilisateur n'en
+   voit qu'une. **Aucune** garantie d'émission unique ne peut être donnée à
+   partir de ce mécanisme, et ce document ne la donne pas.
+2. **Le remplacement suppose l'égalité des identifiants.** Dart calcule
+   `alert.id.hashCode.abs() % 100000` ; le Worker utilise `NotifCodec.Entree.id`,
+   c'est-à-dire l'entier **sérialisé dans l'entrée** par
+   `lib/services/notif_file_v2.dart`. **Les types diffèrent** (`String` côté
+   Dart, `int` côté Worker) : l'égalité n'est donc **pas** établie par
+   construction. Elle est **NON MESURÉE**. La version antérieure de ce document
+   affirmait le contraire sans preuve ; cette affirmation est retirée.
+3. **Interruption entre sélection et confirmation.** Si le Worker meurt après
+   avoir émis mais avant `retirerLot`, l'entrée reste et sera réémise au cycle
+   suivant. C'est **sans perte**, mais ce n'est pas sans répétition.
+4. **Réapparition après effacement par l'utilisateur.** Si l'utilisateur efface
+   une notification déjà émise mais dont l'entrée n'a pas encore été retirée,
+   la réémission suivante la fait réapparaître. `_sentAlertIds` ne s'y oppose
+   pas : il empêche une nouvelle **production**, pas la réémission d'une entrée
+   **déjà en file**.
+5. **Sons et vibrations.** Ils sont attachés au **canal**
+   (`race_predictor_alerts`), pas à un appel individuel. Deux émissions
+   successives sur le même canal **peuvent** donc chacune produire un son, y
+   compris lorsqu'elles portent le même identifiant. **NON MESURÉ sur
+   appareil.**
+6. **Collisions d'identifiants.** `% 100000` laisse une collision possible entre
+   deux alertes distinctes. Conséquence : la seconde **remplace** la première.
+   Aucun code ne détecte cette situation.
+
+### 7.4 Ce qui a été supprimé du code, et ne doit pas être réintroduit
+
+| Chemin supprimé | Pourquoi |
+|---|---|
+| `AlertService._migrerFileSousChaine` (2 755 caractères) | Remplacé par `FileNotifsNative.migrer()`. Le code Dart ne doit plus lire-modifier-réécrire la file. |
+| Réécriture intégrale de la file par `HippiqueWorker` | Remplacée par `retirerLot`. Le Worker ne détient plus de liste « restantes » calculée avant les émissions. |
+| Commentaire « RELECTURE AVANT RÉÉCRITURE » dans le Worker (~2 298 caractères) | Décrivait une mitigation **supprimée**. Le laisser aurait documenté une protection inexistante. |
+| Écriture Dart directe de la file (`prefs.setString` sur la clé de file) | Interdite : contournerait le verrou. Un test dédié (`r21_t7`, groupe G2) échoue si elle réapparaît. |
+| Cache négatif permanent `_canalDisponible == false` | Un seul échec transitoire condamnait toutes les tentatives ultérieures du processus (corrigé `be516e4`). |
+
+### 7.5 Opérations sans appelant en production
+
+**`remplacer` — ZÉRO appelant mesuré.** Recherche exhaustive sur `lib/`,
+`android/app/src/main/kotlin/` et `test/` : seuls existent sa définition Dart
+(`file_notifs_native.dart:195`), son handler natif (`MainActivity.kt:283`) et
+son implémentation Kotlin (`FileNotifsNative.kt:404`).
+
+Elle est **conservée** parce que le handler natif doit rester exhaustif vis-à-vis
+du client Dart, mais elle **ne doit pas devenir un chemin d'écriture**. Une
+liste Dart périmée ne doit jamais pouvoir écraser l'état courant : tout
+appelant futur devrait passer par les opérations élémentaires. Son comportement
+est néanmoins **caractérisé par le harnais JVM** (groupe G10), pour qu'il soit
+connu plutôt qu'inconnu.
+
+### 7.6 Persistance et propagation des échecs
+
+- **`commit()` est utilisé pour toutes les mutations.** Il écrit de façon
+  synchrone et **rend un booléen**, propagé jusqu'à l'appelant.
+- **`apply()` n'est jamais employé** pour cette file. Le harnais JVM l'asserte
+  (`G1` : « le composant n'utilise JAMAIS apply() »).
+- **Un refus n'est jamais masqué.** `ok=false` + `motif` explicite (`refus
+  stockage`, `file illisible — ajout refusé`, `illisible:<Type>`, `erreur:<Type>`),
+  et une trace `Log.w`.
+- **LIMITE RÉSIDUELLE MESURÉE (harnais G2) :** après un refus de `commit()`,
+  la carte **mémoire** de `SharedPreferences` est déjà modifiée alors que le
+  disque ne l'est pas — c'est le comportement réel d'Android
+  (`commitToMemory()` précède la sérialisation). Une relecture **dans le même
+  processus** voit donc une entrée fantôme. L'écriture acceptée suivante
+  réécrit la carte entière et **répare** le disque. Cette divergence est
+  **transitoire et auto-cicatrisante**, mais elle n'est pas nulle : le composant
+  ne peut pas la supprimer, elle appartient à Android.
+- **Après mort du processus, l'entrée non persistée est bien absente** (harnais
+  G3, mesuré).
+
+### 7.7 Résultats de compilation et de test
+
+| Preuve | Nature | Résultat |
+|---|---|---|
+| Compilation du code Kotlin de production de la file | `kotlinc` 2.0.21, stubs Android, depuis le source réel | **4 classes** : `FileNotifsNative`, `FileNotifsNative$Resultat`, `NotifCodec`, `NotifCodec$Entree` |
+| Compilation Kotlin de **l'application entière** | `assembleRelease` | **NON MESURÉE dans cet environnement** : échec hors ligne sur `com.android.tools.build:gradle:8.11.1` non caché. Aucun chiffre n'est avancé. |
+| Manifeste fusionné release | `build/app/intermediates/merged_manifest/release/…` | **aucun `android:process`** → processus unique |
+| Harnais JVM sur le composant réel | `tool/harnais_jvm/executer.sh` | **73 assertions, 0 échec** |
+| Discriminance — `commit()` → `apply()` | injection dans le source de production | **8 échecs**, dont « refus du stockage → ok=false, obtenu `<true>` » |
+| Discriminance — verrou neutralisé | injection `VerrouInoperant` | « AUCUNE entrée perdue », obtenu **5 sur 8** |
+| Discriminance — verrou retiré | injection | `IllegalMonitorStateException` → verrou équilibré |
+| Non-contournement Dart | `test/audit/r21_t7_…_test.dart` G2 | vert ; échoue si une écriture directe réapparaît |
+| Aucune perte silencieuse | `test/audit/r21_t8_…_test.dart` | 4 tests verts |
+
+**Variantes `debug` et `profile` — NON MESURÉES.** Leur fusion de manifeste
+échoue **hors ligne** :
+`No cached version of com.android.tools.build:gradle:8.11.1 available for offline mode`.
+Cette limite est outillage, pas applicative ; elle n'est pas contournée par une
+modification de dépendances. Seule la variante `release` est donc prouvée.
+
+### 7.8 Risques résiduels de cette architecture
+
+| Risque | Portée | État |
+|---|---|---|
+| Verrou par **processus** uniquement | Si l'application déclarait un `android:process`, le verrou ne couvrirait pas le second processus | **Exclu** : manifeste fusionné sans `android:process`, et consigne interdisant d'en créer. **NON MESURÉ** en variante debug/profile. |
+| Divergence mémoire/disque après refus | Une relecture dans le même processus voit une entrée fantôme | **Mesuré** (§7.6), transitoire, réparé par l'écriture suivante. |
+| Émission non strictement unique | Voir §7.3 limite 1 | **Assumé et documenté**, non résolu. |
+| Égalité d'identifiant Dart/Kotlin non établie | Voir §7.3 limite 2 | **NON MESURÉ**. |
+| Collisions d'identifiants (`% 100000`) | Une alerte en remplace une autre | **Connu**, non traité. |
+| Absence de test sur appareil réel | Toutes les garanties ci-dessus sauf le harnais JVM | **NON MESURÉ** sur Android. |
 
 ---
 
@@ -235,6 +428,20 @@ elle ne justifie une nouvelle règle métier.
 5. **Ne jamais** considérer un `catch (e: Exception) { /* continuer */ }`
    comme une tolérance acceptable sur un chemin de lecture : c'est la signature
    du défaut D1.
+6. **Ne jamais écrire `flutter.hippique_pending_notifs` depuis Dart, ni depuis
+   aucun autre composant que `FileNotifsNative`.** Toute mutation doit passer
+   par `FileNotifsDart` (Dart) ou `FileNotifsNative` (Kotlin). Cette règle est
+   **outillée** : `test/audit/r21_t7_proprietaire_natif_test.dart` (groupe G2)
+   échoue si une écriture directe réapparaît dans `lib/`.
+7. **Ne jamais réintroduire une « relecture avant réécriture »** comme
+   substitut au propriétaire unique : elle réduit la fenêtre sans l'annuler.
+8. **Ne jamais annoncer un succès de persistance sur la foi d'un `apply()`.**
+   `commit()` rend un verdict ; `apply()` n'en rend aucun.
+9. **Ne jamais affirmer une émission strictement unique** (§7.3) : Android
+   remplace, il n'unicise pas.
+10. **Ne jamais consommer un identifiant de déduplication avant d'avoir obtenu
+    un verdict de persistance positif** : c'est la « perte silencieuse »
+    corrigée en `be516e4`, couverte par `r21_t8`.
 
 ---
 
@@ -245,5 +452,17 @@ elle ne justifie une nouvelle règle métier.
   enregistré, ce qui est une preuve de code, pas une observation de fichier.
 - **NON MESURÉ** : le comportement de `WorkManager` sur les appareils à
   restrictions constructeur (voir §8 du rapport).
+- **NON MESURÉ** : l'égalité effective des identifiants de notification entre
+  Dart (`String.hashCode`) et Kotlin (`int` sérialisé) — voir §7.3 limite 2.
+- **NON MESURÉ** : le comportement du son et de la vibration lors de deux
+  émissions successives sur le même canal — voir §7.3 limite 5.
+- **NON MESURÉ** : les variantes `debug` et `profile` (manifeste non fusionnable
+  hors ligne, voir §7.7). Seule la variante `release` est prouvée.
+- **MESURÉ, mais sur JVM et non sur Android** : toutes les garanties de
+  persistance, de concurrence et de reprise du §7.7. Le composant Kotlin est
+  **le code de production compilé tel quel**, mais `SharedPreferences` y est
+  remplacé par un double de test dont la fidélité est elle-même assertée
+  (harnais G0). Un succès de compilation **n'est pas** une preuve de
+  comportement Android.
 - Les clés d'E3 et d'E4 ne sont recensées qu'à titre de périmètre ; leur
   contrat détaillé appartient à A3 (E4) et au chantier notifications (E3).
