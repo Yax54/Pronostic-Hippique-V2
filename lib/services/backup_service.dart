@@ -408,6 +408,30 @@ class BackupService {
     'ia_precision_v2', // Précision IA par type de pari
     'ia_stats_labels_v1', // ★ v9.0 : Stats par label IA
     'ia_seuils_v1', // Seuils de confiance adaptatifs
+    // ★ R21 tour 5 (D18) — DÉFAUT CORRIGÉ : LES DEUX CLÉS TÉMOINS ÉTAIENT HORS
+    //   DU PÉRIMÈTRE.
+    //
+    //   MESURE (exécution réelle de `clesSauvegardeesPourTest()`) :
+    //   `ia_poids_fautif_v1` et `ia_seuils_fautif_v1` n'apparaissaient dans
+    //   AUCUN groupe de `_toutesLesCles`. Elles survivaient donc à une
+    //   réinitialisation pourtant qualifiée de complète.
+    //
+    //   POURQUOI C'EST LE MÊME DÉFAUT QUE `ia_apprentissage_sante_v1` :
+    //   ces clés décrivent une CORRUPTION ANTÉRIEURE au reset (blob de poids
+    //   ou de seuils illisible au moment de la lecture). Les conserver après
+    //   un reset revient à affirmer que l'apprentissage NEUF est corrompu,
+    //   alors que poids et seuils sont revenus à la table d'usine. C'est
+    //   exactement le diagnostic mensonger que D18 doit empêcher, pas
+    //   produire.
+    //
+    //   PORTÉE VÉRIFIÉE AVANT CORRECTION : ces clés ne sont JAMAIS relues par
+    //   l'IA (`poidsFautifPreserve` n'a aucun appelant dans `lib/`) ; elles ne
+    //   participent à aucun calcul, aucun poids, aucun seuil, aucune formule.
+    //   Les ajouter au périmètre ne modifie donc AUCUNE protection D18 en
+    //   fonctionnement normal : elles restent écrites par `_save()` en
+    //   append-only dès qu'un incident réel survient.
+    'ia_poids_fautif_v1', // ★ R21/D18 : témoin de poids illisible (append-only)
+    'ia_seuils_fautif_v1', // ★ R21/D18 : témoin de seuils illisible (append-only)
     // ★ R21 tour 4 — DÉFAUT CORRIGÉ : `ia_apprentissage_sante_v1` ÉTAIT HORS
     //   DU PÉRIMÈTRE.
     //

@@ -1596,8 +1596,21 @@ class AlertService extends ChangeNotifier {
     //   est donc une LECTURE PÉRIMÉE du Worker, traitée côté Kotlin par une
     //   relecture juste avant réécriture (§3, `HippiqueWorker`). Résidu
     //   assumé : relecture et écriture ne sont pas atomiques — voir contrat §4.
+    return _enfilerEntreeBrutePourTest(entree);
+  }
+
+
+  /// ★ R21 tour 5 (§6/C1a) — Corps UNIQUE de l'enfilement, extrait du dessus
+  /// sans en changer une instruction.
+  ///
+  /// Il n'existe donc qu'UN seul chemin « ajouter à la file » : celui utilisé
+  /// par la production (`_enfilerNotifPersistee`) ET par le point d'entrée de
+  /// test (`enfilerNotifPourTest`). Un test qui passerait par un second chemin
+  /// ne prouverait rien du chemin réel.
+  Future<String?> _enfilerEntreeBrutePourTest(String entree) async {
     final bool? ecrit = await _enchainerEcritureFile<bool>(() {
       return _ecrireProtege((prefs) async {
+        await _sondeSuspensionPourTest?.call();
         final existing = prefs.getString(kCleLogiqueFileNotifs);
         final pending = existing != null
             ? List<String>.from(jsonDecode(existing) as List)
@@ -1614,6 +1627,45 @@ class AlertService extends ChangeNotifier {
       });
     });
     return (ecrit ?? false) ? entree : null;
+  }
+
+  /// ★ R21 tour 5 (§6) — SONDE DE MESURE, nulle en production.
+  ///
+  /// Permet à un test d'OBSERVER la concurrence réelle des sections critiques
+  /// (combien d'écritures de file sont simultanément « entre la lecture et
+  /// l'écriture »). Elle ne modifie aucune décision : en production elle vaut
+  /// `null`, et le `?.call()` ne coûte alors qu'un test de nullité.
+  ///
+  /// Sans elle, la propriété de sérialisation n'était pas mesurable : dans
+  /// l'environnement simulé, `setString` met le cache à jour de façon
+  /// synchrone, donc une perte d'entrée ne se produit pas et un test « naïf »
+  /// passe aussi bien avec que sans la chaîne — ce qui ne prouve rien.
+  Future<void> Function()? _sondeSuspensionPourTest;
+
+  /// Installe la sonde. Rend la valeur précédente, pour restauration.
+  @visibleForTesting
+  Future<void> Function()? installerSondeSuspensionPourTest(
+      Future<void> Function()? sonde) {
+    final Future<void> Function()? precedent = _sondeSuspensionPourTest;
+    _sondeSuspensionPourTest = sonde;
+    return precedent;
+  }
+
+  /// ★ R21 tour 5 (§6) — TÉMOIN NÉGATIF : même corps que l'enfilement, mais
+  /// SANS passer par `_chaineFile`. Sert uniquement à démontrer que la sonde
+  /// détecte bien le chevauchement quand la chaîne est absente.
+  @visibleForTesting
+  Future<String?> enfilerHorsChainePourMesure(String entree) async {
+    final bool ecrit = await _ecrireProtege((prefs) async {
+      await _sondeSuspensionPourTest?.call();
+      final existing = prefs.getString(kCleLogiqueFileNotifs);
+      final pending = existing != null
+          ? List<String>.from(jsonDecode(existing) as List)
+          : <String>[];
+      pending.add(entree);
+      await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(pending));
+    });
+    return ecrit ? entree : null;
   }
 
   /// Retire de la file persistée UNE entrée précise, désignée par son encodage
@@ -1734,12 +1786,41 @@ class AlertService extends ChangeNotifier {
   //      présente et la migration sera rejouée au prochain démarrage.
   // ══════════════════════════════════════════════════════════════════════
   Future<bool> _migrerFileNotificationsSiBesoin(SharedPreferences prefs) async {
+    // ★ R21 tour 5 (§6, C1a) — TOUTE L'OPÉRATION PASSE PAR `_chaineFile`.
+    //
+    //   DÉFAUT CORRIGÉ : cette méthode lisait et écrivait
+    //   `kCleLogiqueFileNotifs` HORS de la chaîne, alors que l'enfilement et
+    //   le retrait y passent. Une migration concurrente d'un enfilement
+    //   pouvait donc écraser une notification tout juste ajoutée : la fusion
+    //   était calculée sur une lecture antérieure, puis réécrite telle quelle.
+    //
+    //   Pourquoi c'est décisif ici et pas seulement théorique : la migration
+    //   ÉCRIT LA TOTALITÉ de la liste fusionnée, pas un delta. Toute entrée
+    //   apparue entre sa lecture et son écriture est définitivement perdue.
+    //
+    //   Le corps d'origine est conservé à l'identique : seule l'entrée dans la
+    //   chaîne change. Aucune règle de fusion, de déduplication, de
+    //   conservation d'entrée illisible ni de vérification avant suppression
+    //   n'est modifiée.
+    final bool? resultat =
+        await _enchainerEcritureFile<bool>(() => _migrerFileSousChaine(prefs));
+    return resultat ?? false;
+  }
+
+  /// Corps de la migration, exécuté SOUS `_chaineFile` (donc exclu de tout
+  /// enfilement ou retrait concurrent dans ce processus).
+  Future<bool> _migrerFileSousChaine(SharedPreferences prefs) async {
     // getString sur l'ANCIENNE clé logique applique le préfixe → lit la clé
     // physique fautive. C'est exactement ce que l'on veut récupérer.
     final ancienne = prefs.getString(kCleLogiqueFautive);
     if (ancienne == null || ancienne.isEmpty) return true; // rien à migrer
 
     final nouvelle = prefs.getString(kCleLogiqueFileNotifs);
+
+    // ★ R21 tour 5 (§6) — point de mesure. Situé APRÈS la lecture et AVANT
+    //   l'écriture de la liste fusionnée : c'est la section critique que la
+    //   chaîne doit fermer. Nul en production.
+    await _sondeSuspensionPourTest?.call();
 
     final List<String> fusion;
     try {
@@ -2150,6 +2231,28 @@ class AlertService extends ChangeNotifier {
       timestamp: DateTime.now(),
     ));
     return ok;
+  }
+
+  /// ★ R21 tour 5 (§6/C1a) — Points d'entrée de test pour LA FILE PERSISTÉE.
+  ///
+  /// Ces deux méthodes n'existent QUE pour permettre d'observer, depuis un
+  /// test, la sérialisation RÉELLE de la file. Elles appellent le code de
+  /// production à l'identique — `_enfilerNotifPersistee` et
+  /// `_migrerFileNotificationsSiBesoin` — sans recopier une ligne de leur
+  /// logique. Un test qui recopierait l'algorithme ne prouverait que sa
+  /// propre copie.
+  ///
+  /// ⚠️ Aucun écran, aucun service de production ne les appelle.
+  @visibleForTesting
+  Future<String?> enfilerNotifPourTest(String entreeEncodee) async {
+    // On ne réimplémente RIEN : on enfile une entrée déjà encodée en passant
+    // par le même point d'entrée public que la production utiliserait.
+    return _enfilerEntreeBrutePourTest(entreeEncodee);
+  }
+
+  @visibleForTesting
+  Future<bool> migrerFilePourTest(SharedPreferences prefs) {
+    return _migrerFileNotificationsSiBesoin(prefs);
   }
 
   /// Envoie une notification push quand un cheval est retiré/non-partant.
