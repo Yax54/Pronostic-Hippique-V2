@@ -153,6 +153,50 @@ class AppAlert {
   final int? numCourse;
   final String? dateStrCourse; // format 'YYYYMMDD' pour l'API PMU
   final DateTime? heureDepart;  // heure réelle de la course (pour affichage)
+  // ★ R21 tour 19 (§2/§3) — ÉTAT DE PRISE EN CHARGE, DISTINCT DE L'ENREGISTREMENT.
+  //
+  //   SÉMANTIQUE, EXACTEMENT CE QUE LE SYSTÈME PEUT GARANTIR. Ce champ ne dit
+  //   PAS que l'utilisateur a reçu, vu ou entendu la notification : le canal
+  //   natif ne le sait pas. `NotificationManager.notify()` rend la main sans
+  //   confirmer l'affichage, et un mode Ne pas déranger peut tout supprimer.
+  //   Il dit une chose plus faible, mais VRAIE et vérifiable :
+  //
+  //       « au moins une voie de remise a PRIS EN CHARGE cette notification »
+  //
+  //   c'est-à-dire, dans les termes exacts de `_sendNativeNotification` :
+  //   émission native confirmée (`reponse == true`) OU entrée réellement
+  //   persistée dans la file que le Worker lit.
+  //
+  //   ⚠️ POURQUOI LE DÉFAUT EST `true`, ET NON `false` — CHOIX MESURÉ.
+  //
+  //     Un défaut `false` paraît plus prudent, et il est FAUX. `_addAlert`
+  //     insère l'alerte puis persiste AVANT que le verdict natif ne soit connu.
+  //     Un export, une sauvegarde ou un arrêt pris dans cette fenêtre capture
+  //     alors une alerte NON consolidée. Après restauration, `_load()` ne
+  //     consolide pas son identifiant, donc la réémission n'est plus dédupliquée :
+  //     c'est un DOUBLON. Mesuré : `f6` P5.7 « après restauration, relancer
+  //     l'émission ne crée AUCUN doublon » → `Expected: <1> / Actual: <2>`.
+  //     C'est exactement la fenêtre que `cedfcf6` avait fermée, et que le
+  //     défaut `false` rouvrait.
+  //
+  //     Le défaut `true` rétablit l'état d'avant ce tour : une alerte
+  //     ENREGISTRÉE est réputée consommée. Seul un ÉCHEC AVÉRÉ — quand
+  //     `_sendNativeNotification` a rendu `false`, c'est-à-dire quand NI le
+  //     canal NI la file n'ont pris la notification en charge — rétrograde le
+  //     champ. C'est l'exception, explicitement constatée, jamais une supposition.
+  //
+  //     Le compromis est donc le même que celui assumé par `cedfcf6` : dans le
+  //     doute (processus tué avant le verdict), on préfère un doublon possible
+  //     à une perte certaine. Choix réparable contre choix irréparable.
+  //
+  //   COMPATIBILITÉ AVEC LES ANCIENNES DONNÉES :
+  //     • sauvegarde antérieure au champ → clé absente → `fromJson` rend `true`,
+  //       ce qui est l'état normal décrit ci-dessus. Aucune réémission en masse.
+  //     • sauvegarde nouvelle lue par une version antérieure : `toJson` n'écrit
+  //       la clé QUE si elle vaut `false`, donc dans le cas normal le JSON est
+  //       IDENTIQUE à l'ancien format. Rien à ignorer, rien à migrer.
+  bool priseEnCharge;
+
 
   AppAlert({
     required this.id,
@@ -165,6 +209,7 @@ class AppAlert {
     this.numCourse,
     this.dateStrCourse,
     this.heureDepart,
+    this.priseEnCharge = true,
   });
 
   Map<String, dynamic> toJson() => {
@@ -178,6 +223,12 @@ class AppAlert {
     'numCourse': numCourse,
     'dateStrCourse': dateStrCourse,
     'heureDepart': heureDepart?.toIso8601String(),
+    // ⚠️ ÉCRIT SEULEMENT QUAND IL PORTE UNE INFORMATION.
+    //   Le cas normal (alerte prise en charge) est CELUI D'AVANT : le champ
+    //   n'existe pas dans le JSON. Conséquence mesurée et voulue — un export
+    //   pris dans la fenêtre asynchrone reste LISIBLE et cohérent, et une
+    //   version antérieure de l'application n'a strictement rien à ignorer.
+    if (!priseEnCharge) 'priseEnCharge': false,
   };
 
   factory AppAlert.fromJson(Map<String, dynamic> j) => AppAlert(
@@ -193,6 +244,10 @@ class AppAlert {
     heureDepart: j['heureDepart'] != null
         ? DateTime.tryParse(j['heureDepart'] as String)
         : null,
+    // ⚠️ `?? true` — VOIR LA JUSTIFICATION COMPLÈTE SUR LE CHAMP : la clé
+    //    n'est écrite que lorsqu'elle vaut `false` (échec avéré), donc son
+    //    absence signifie « cas normal », c'est-à-dire prise en charge.
+    priseEnCharge: j['priseEnCharge'] as bool? ?? true,
   );
 }
 
@@ -600,6 +655,39 @@ class AlertService extends ChangeNotifier {
 
   /// Alertes déjà envoyées pour éviter les doublons
   final Set<String> _sentAlertIds = {};
+
+  // ★ R21 tour 19 (§2/§4) — RÉSERVATION TEMPORAIRE, SÉPARÉE DE LA CONFIRMATION.
+  //
+  //   LES TROIS RESPONSABILITÉS QUE `_alerts` PORTAIT SEUL, DÉSORMAIS SÉPARÉES :
+  //     1. HISTORIQUE ........... `_alerts` — ce que l'utilisateur consulte.
+  //     2. RÉSERVATION .......... `_reservations` (ce champ) — « un appel est
+  //                               en cours sur cet identifiant ».
+  //     3. CONFIRMATION DURABLE . `_sentAlertIds` + `_alerts[].priseEnCharge`
+  //                               — « la notification a été prise en charge ».
+  //
+  //   ⚠️ POURQUOI LA RÉSERVATION NE DOIT **PAS** ÊTRE PERSISTÉE. C'est le point
+  //      que les tentatives précédentes ont manqué, et il se démontre :
+  //      persister une réservation, c'est écrire sur le disque « identifiant
+  //      consommé » AVANT de savoir si quoi que ce soit portera la notification.
+  //      Une interruption brutale dans cette fenêtre (processus tué entre le
+  //      `_save()` et le verdict natif) laisse sur le disque un identifiant
+  //      consommé pour une notification JAMAIS remise. Au redémarrage suivant,
+  //      la nouvelle tentative est refusée comme doublon : la notification est
+  //      PERDUE DÉFINITIVEMENT. C'est la perte silencieuse du §2, et elle est
+  //      inatteignable si la réservation ne vit qu'en mémoire — un processus
+  //      mort emporte sa mémoire, donc la réservation disparaît avec lui, et la
+  //      notification redevient éligible. Exactement le comportement voulu.
+  //
+  //      Corollaire assumé, et il est le bon : après une interruption brutale,
+  //      la notification peut être réémise. C'est préférable à une perte, et
+  //      c'est la seule des deux issues que ce champ permet de choisir. Aucune
+  //      atomicité entre la mémoire Dart et le disque Android n'est revendiquée
+  //      ici : on choisit simplement l'erreur réparable (doublon possible) plutôt
+  //      que l'erreur irréparable (perte certaine).
+  //
+  //   PORTÉE : uniquement consulté par `_addAlert`. Aucun autre consommateur,
+  //   aucune sérialisation, aucun export, aucune migration.
+  final Set<String> _reservations = {};
   // Courses dont le résultat a déjà été récupéré automatiquement
   final Set<String> _resultatsVerifies = {};
   // ★ Tracking DQ : statuts PMU connus par courseKey pour ne notifier qu'une fois
@@ -825,8 +913,23 @@ class AlertService extends ChangeNotifier {
       //        idempotent.
       //   L'état chargé devient cohérent avec lui-même au lieu de dépendre
       //   du moment où un export a été pris.
+      // ★ R21 tour 18 (§4) — SEULES LES ALERTES DÉLIVRÉES SONT RÉCONCILIÉES.
+      //
+      //   ANOMALIE MESURÉE : réconcilier TOUTES les alertes de l'historique
+      //   faisait ressusciter l'identifiant d'une alerte dont l'émission avait
+      //   ÉCHOUÉ (elle reste dans l'historique pour rester consultable, mais
+      //   son identifiant est retiré de la déduplication). `recharger()` le
+      //   ré-ajoutait, la nouvelle tentative était refusée, et la notification
+      //   était PERDUE DÉFINITIVEMENT : la perte silencieuse que le §2 interdit,
+      //   réintroduite par le correctif lui-même.
+      //
+      //   ⚠️ LA JUSTIFICATION DE `cedfcf6` RESTE ENTIÈRE : une alerte DÉLIVRÉE
+      //      doit bien voir son identifiant consolidé, même si l'export a été
+      //      pris dans la fenêtre asynchrone. `delivree` vaut `true` par défaut
+      //      — et pour toute sauvegarde antérieure au champ — donc le
+      //      comportement d'origine est INCHANGÉ dans le cas normal.
       for (final AppAlert a in _alerts) {
-        if (a.id.isNotEmpty) _sentAlertIds.add(a.id);
+        if (a.id.isNotEmpty && a.priseEnCharge) _sentAlertIds.add(a.id);
       }
       // ★ Bug fix : charger les résultats déjà vérifiés pour éviter re-fetch au redémarrage
       final resultatsIds = prefs.getStringList(_resultatsKey) ?? [];
@@ -1479,7 +1582,10 @@ class AlertService extends ChangeNotifier {
     //   natives (chemin d'écriture n°2) hors de tout enregistrement, et
     //   `_alerts` se repeuplerait juste avant d'être vidé.
     if (_resetEnCours) return false;
+    // Déjà PRISE EN CHARGE (durable) ou EN COURS de traitement (réservation) :
+    // dans les deux cas, une seconde émission serait un doublon.
     if (_sentAlertIds.contains(alert.id)) return false;
+    if (_reservations.contains(alert.id)) return false;
 
     // ★ R21 tour 18 (§4) — COURSE ASYNCHRONE MESURÉE, PUIS FERMÉE.
     //
@@ -1529,7 +1635,7 @@ class AlertService extends ChangeNotifier {
     //
     //   Aucun seuil, aucun poids, aucune formule, aucun critère IA, aucun TOP3
     //   ne sont touchés. Le plafond de 200 de `_save()` reste inchangé.
-    _sentAlertIds.add(alert.id);
+    _reservations.add(alert.id);
 
     _alerts.insert(0, alert);
     if (_alerts.length > 100) _alerts.removeLast();
@@ -1541,9 +1647,13 @@ class AlertService extends ChangeNotifier {
     // seule connaît le verdict réel.
     _sendNativeNotification(alert).then((bool traitee) {
       if (traitee) {
-        // Persistée (ou émise par le canal) : l'identifiant est consommé
-        // MAINTENANT, donc une seconde émission est bien un doublon.
+        // ★ R21 tour 19 (§4) — CONFIRMATION DURABLE.
+        //   La réservation devient une CONSOMMATION : la notification est prise
+        //   en charge par au moins une voie, donc l'identifiant reste consommé
+        //   après redémarrage et la déduplication survit.
         _sentAlertIds.add(alert.id);
+        _reservations.remove(alert.id);
+        alert.priseEnCharge = true;
         // ★ R21 tour 16 (§2) — LA CONSOMMATION DOIT ÊTRE PERSISTÉE.
         //
         //   ANOMALIE MESURÉE (sonde, pas raisonnement) : sans cette ligne,
@@ -1588,42 +1698,35 @@ class AlertService extends ChangeNotifier {
         //      redémarrage : l'alerte serait perdue définitivement — exactement
         //      le défaut mesuré lors de `76cacc4`. On réécrit donc après
         //      retrait, par le même chemin protégé que partout ailleurs.
+        // ★ R21 tour 19 (§2/§5) — ÉCHEC : LIBÉRER LA RÉSERVATION, CONSERVER
+        //   L'ALERTE, LA MARQUER NON PRISE EN CHARGE.
+        //
+        //   LES DEUX EXIGENCES QUI SE CONTREDISAIENT, ET QUI SONT ICI TOUTES
+        //   DEUX SATISFAITES SIMULTANÉMENT :
+        //     • l'alerte RESTE dans l'historique, à l'identique, pour rester
+        //       consultable. Aucune alerte n'est jamais retirée de `_alerts` à
+        //       cause d'un échec de remise (arbitrage du §1) : ce qui était
+        //       visible avant redémarrage reste visible après.
+        //     • son identifiant n'est PAS consolidé au redémarrage, grâce à
+        //       `priseEnCharge = false`, sinon la notification serait perdue.
+        //   Et la RÉSERVATION est libérée : une nouvelle tentative doit pouvoir
+        //   aboutir (`r21_t8`). `_sentAlertIds` n'a jamais reçu cet identifiant
+        //   dans cette branche, puisque `_addAlert` ne le persiste plus — il n'y
+        //   a donc rien à y retirer, et aucune écriture disque n'est nécessaire
+        //   pour annuler une réservation qui n'a jamais quitté la mémoire.
+        _reservations.remove(alert.id);
         _sentAlertIds.remove(alert.id);
-        // ★ R21 tour 18 (§4) — ET L'ALERTE ELLE-MÊME DOIT DISPARAÎTRE DE
-        //   L'HISTORIQUE. PERte SILENCIEUSE MESURÉE SANS CETTE LIGNE :
-        //
-        //     `_load()` réconcilie l'historique et la déduplication en
-        //     ré-ajoutant dans `_sentAlertIds` TOUT identifiant trouvé dans
-        //     `_alerts` (correctif `cedfcf6`, dont la justification reste
-        //     valable pour le cas NORMAL). Conséquence : l'alerte insérée par
-        //     `_addAlert` avant l'émission, puis laissée là par le rollback,
-        //     faisait RESSUSCITER l'identifiant au redémarrage suivant.
-        //
-        //     Mesuré par C-3 : mémoire 0 → `recharger()` → 1, et la nouvelle
-        //     tentative était refusée. La notification n'ayant jamais été ni
-        //     émise ni enfilée, elle était PERDUE DÉFINITIVEMENT — la « perte
-        //     silencieuse » que le §2 interdit, réintroduite par mon propre
-        //     correctif de réservation.
-        //
-        //   On retire donc l'alerte de l'historique : c'est cohérent, puisque
-        //   `_alerts` EST le journal des alertes réellement délivrées. Une
-        //   alerte dont on vient d'établir qu'aucune voie ne la porte n'a rien
-        //   à y faire. Le retrait est ciblé par IDENTIFIANT, jamais par index,
-        //   et n'enlève qu'UNE occurrence (celle que CET appel vient d'insérer).
-        final int index = _alerts.indexWhere((AppAlert a) => identical(a, alert));
-        if (index >= 0) _alerts.removeAt(index);
-        notifyListeners();
+        alert.priseEnCharge = false;
         _save().ignore();
         debugPrint('AlertService[§2] notification NON traitée, identifiant '
             'rendu éligible : ${alert.id}');
       }
     }).catchError((Object e) {
       // Une exception équivaut à « non traitée » : même rollback qu'au-dessus,
-      // mémoire, historique ET disque, pour les mêmes raisons.
+      // mémoire, marquage ET disque, pour les mêmes raisons.
+      _reservations.remove(alert.id);
       _sentAlertIds.remove(alert.id);
-      final int index = _alerts.indexWhere((AppAlert a) => identical(a, alert));
-      if (index >= 0) _alerts.removeAt(index);
-      notifyListeners();
+      alert.priseEnCharge = false;
       _save().ignore();
       debugPrint('AlertService[§2] émission échouée, identifiant rendu '
           'éligible : ${alert.id} — $e');

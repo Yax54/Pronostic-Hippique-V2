@@ -193,7 +193,24 @@ void main() {
       // Premier appel : aboutit.
       final bool premier = await AlertService.instance
           .emettreAlertePourTest(id: id, titre: 't', message: 'm');
-      // Second appel APRÈS persistance : refusé par l'ensemble en mémoire.
+      // ★ R21 tour 19 (§3) — ATTENTE EXPLICITE DE LA FIN DU TRAITEMENT.
+      //
+      //   Depuis la séparation réservation / confirmation, la consommation
+      //   DURABLE n'est écrite qu'APRÈS le verdict natif. L'assertion qui
+      //   suivait immédiatement l'`await` mesurait donc un état INTERMÉDIAIRE :
+      //   elle exigeait une consommation synchrone, exigence levée par
+      //   l'arbitrage (§2 de la consigne). On attend ici la quiescence,
+      //   c'est-à-dire la fin RÉELLE du traitement, avant de constater.
+      //
+      //   ⚠️ CE QUE CE TEST CONTINUE DE PROUVER, ET QUI EST L'ESSENTIEL : la
+      //      déduplication fonctionne dans le sens positif — après une émission
+      //      aboutie, la même alerte est refusée. Ce qui a changé est
+      //      uniquement l'INSTANT où la consommation devient visible.
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'la consommation durable est enregistrée',
+      );
+      // Second appel APRÈS traitement complet : refusé par l'ensemble durable.
       final bool second = await AlertService.instance
           .emettreAlertePourTest(id: id, titre: 't', message: 'm');
 
@@ -231,7 +248,18 @@ void main() {
       // être encore là. On attend un tour de boucle d'événements, ce qui est
       // exactement la fenêtre pendant laquelle deux producteurs peuvent tous
       // deux lire « absent ».
-      await Future<void>.delayed(Duration.zero);
+      // ★ R21 tour 19 (§3) — ATTENTE DÉTERMINISTE, PLUS UN TOUR DE BOUCLE.
+      //
+      //   « Un tour de boucle » était une fenêtre ARBITRAIRE : la persistance
+      //   peut en demander davantage selon la charge. On pompe ici jusqu'à ce
+      //   que la valeur attendue apparaisse RÉELLEMENT, et on échoue franchement
+      //   si elle n'apparaît jamais — au lieu de constater « absent » et d'en
+      //   tirer une conclusion sur la course.
+      await _attendreQue(
+        () => (prefs.getStringList('alert_sent_ids_v1') ?? <String>[])
+            .contains(id),
+        description: 'l\'identifiant est réellement persisté sur le disque',
+      );
       final List<String> persistesApres =
           prefs.getStringList('alert_sent_ids_v1') ?? <String>[];
 
@@ -262,6 +290,13 @@ void main() {
         message: 'm',
       );
 
+      // ★ R21 tour 19 (§3) — la consommation étant désormais asynchrone, on
+      //   attend la quiescence AVANT de compter. Sans cela on mesurait 0,
+      //   c'est-à-dire l'état intermédiaire, et non le résultat du traitement.
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'les deux consommations sont enregistrées',
+      );
       expect(dart, isTrue);
       expect(kotlin, isTrue,
           reason: 'FAIT MESURÉ : les deux mécanismes actuels produisent des '
@@ -481,6 +516,81 @@ void main() {
           reason: 'l\'exception doit avoir été réellement levée.');
       expect(AlertService.instance.nbSentIdsPourTest, 0,
           reason: 'une exception équivaut à « non traitée » : rollback.');
+    });
+
+    test('C-6 une alerte d\'une ANCIENNE sauvegarde (sans le champ `delivree`) '
+        'reste considérée comme délivrée', () async {
+      // ⚠️ COMPATIBILITÉ ASCENDANTE, EXIGÉE PAR LA CONSIGNE.
+      //    Le champ `delivree` n'existait pas avant ce tour. Une sauvegarde
+      //    antérieure ne le contient donc pas. Deux lectures étaient possibles :
+      //      • `?? false` → toutes les anciennes alertes seraient déclarées
+      //        NON prises en charge, et leurs identifiants ne seraient plus
+      //        consolidés au rechargement : elles seraient RÉÉMISES au
+      //        redémarrage, donc des doublons en masse. Inacceptable.
+      //      • `?? true`  → elles ont bien été prises en charge (c'était le cas :
+      //        le champ n'existait pas parce qu'aucun échec n'était enregistré).
+      //    Ce test FIGE le second choix.
+      final AppAlert ancienne = AppAlert.fromJson(<String, dynamic>{
+        'id': 'ancienne-1',
+        'type': AlertType.conseilIA.index,
+        'titre': 'T',
+        'message': 'M',
+        'timestamp': DateTime(2025, 1, 1).toIso8601String(),
+        'isRead': false,
+        // PAS de clé 'delivree' — c'est tout l'objet du test.
+      });
+      expect(ancienne.priseEnCharge, isTrue,
+          reason: 'défaut `?? true` : une sauvegarde antérieure au champ ne '
+              'doit pas transformer toutes les alertes en non délivrées, sinon '
+              'elles seraient toutes réémises au redémarrage.');
+
+      // Et l'aller-retour de sérialisation conserve l'état explicite.
+      final AppAlert revive = AppAlert.fromJson(
+          ancienne.toJson()..['priseEnCharge'] = false);
+      expect(revive.priseEnCharge, isFalse);
+    });
+
+    test('C-7 une alerte dont l\'émission a ÉCHOUÉ reste CONSULTABLE dans '
+        'l\'historique de l\'application', () async {
+      // ⚠️ GARANTIE MESURÉE COMME CASSÉE PAR UNE PREMIÈRE VERSION DU CORRECTIF
+      //    (a0_06 T-P3b : 3/3 → 2/3). Supprimer l'alerte de `_alerts` rendait
+      //    la notification impossible à consulter dans l'application. Or
+      //    l'utilisateur doit voir qu'une alerte a été ENREGISTRÉE, même si sa
+      //    notification système n'a pas pu être délivrée : ce sont deux choses
+      //    distinctes, et c'est précisément ce que `delivree` sépare.
+      // ⚠️ LES DEUX VOIES DOIVENT ÉCHOUER. C'est une erreur que j'ai commise
+      //    en écrivant ce test : avec la réponse par défaut `true`, l'émission
+      //    RÉUSSIT, donc la consommation est légitime et l'assertion `0` était
+      //    fausse. Le cas de perte exige émission refusée ET file refusée.
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      canal.installer();
+      _refuserFile(ok: false);
+
+      const String id = 'elo::LAMBDA|TROT_ATTELE::01012025::R1C11';
+      await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 'T', message: 'M');
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'la libération de réservation aboutit puis se stabilise',
+      );
+
+      expect(canal.bilan.refusees, 1, reason: 'émission bien refusée');
+      expect(AlertService.instance.nbSentIdsPourTest, 0,
+          reason: 'identifiant rendu éligible (rien ne porte la notification)');
+      expect(AlertService.instance.alerts.length, 1,
+          reason: 'l\'alerte doit RESTER CONSULTABLE dans l\'historique, '
+              'avant comme après redémarrage (arbitrage §1).');
+      expect(AlertService.instance.alerts.first.priseEnCharge, isFalse,
+          reason: 'mais elle doit être marquée NON PRISE EN CHARGE, sinon '
+              '`_load()` consoliderait son identifiant et la notification '
+              'serait perdue définitivement.');
+
+      // ET APRÈS REDÉMARRAGE : l'alerte est TOUJOURS LÀ, et toujours éligible.
+      await AlertService.instance.recharger();
+      expect(AlertService.instance.alerts.length, 1,
+          reason: 'historique intégralement conservé après redémarrage.');
+      expect(AlertService.instance.nbSentIdsPourTest, 0,
+          reason: 'et l\'identifiant reste éligible : aucune perte.');
     });
   });
 }
