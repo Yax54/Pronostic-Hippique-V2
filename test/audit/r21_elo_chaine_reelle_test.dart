@@ -35,6 +35,7 @@ import 'package:pronostic_hippique/services/surveillance_elo_criteres.dart';
 import 'package:pronostic_hippique/services/surveillance_elo_coordination.dart';
 import 'package:pronostic_hippique/services/surveillance_elo_service.dart';
 import 'package:pronostic_hippique/widgets/elo/surveillance_elo_badge.dart';
+import '../support/double_canal_file_notifs.dart';
 
 // ─── Fabriques de données de test ───────────────────────────────────────────
 
@@ -165,6 +166,27 @@ void main() {
     //    muets par CONFIGURATION RÉSIDUELLE, pas par défaut de production.
     //    On restaure explicitement la configuration par défaut.
     await AlertService.instance.updateConfig(AlertConfig.defaut);
+    // ⚠️ R21 tour 20 — LA VOIE « FILE » DOIT EXISTER POUR DE VRAI.
+    //
+    //    MESURÉ : sans ce double, `_sendNativeNotification` journalisait
+    //      AlertService[§3] file : propriétaire natif indisponible,
+    //                                  enfilement NON effectué (aucune écriture de repli)
+    //    c'est-à-dire que les DEUX voies de remise étaient absentes : le canal
+    //    d'émission n'a pas de handler en test, et la file n'avait pas de
+    //    propriétaire natif. Le verdict valait donc `false`, l'identifiant
+    //    n'était pas consommé, et C7-2 / C7-3 ne pouvaient RIEN constater.
+    //
+    //    Le contrat est explicite : l'enfilement passe par le propriétaire
+    //    natif UNIQUE (`FileNotifsNative`), aucune écriture de repli n'est
+    //    faite depuis Dart — c'est voulu, pour ne pas recréer la clé à double
+    //    préfixe. En test, ce propriétaire est donc REMPLACÉ par le double de
+    //    file, qui écrit la clé logique réelle et la relit.
+    //
+    //    Ce que cela prouve, et rien de plus : le chemin Dart jusqu'à l'appel
+    //    du propriétaire natif, avec ce propriétaire simulé. Aucune ligne de
+    //    Kotlin n'est exécutée (voir l'en-tête du fichier).
+    installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+    AlertService.instance.reinitialiserChaineFilePourTest();
     // État ELO remis à zéro — la méthode de réinitialisation de production
     // (elle vide `_ratings` ET persiste un état vide).
     await EloService.instance.executerResetComplet(() async {});
