@@ -121,7 +121,14 @@ class MagasinInstrumente extends SharedPreferencesStorePlatform {
     return true;
   }
 
-  @override
+  // ⚠️ R21 finalisation — `@override` RETIRÉ, la méthode est CONSERVÉE.
+  //
+  //    Mesure : cette classe étend `SharedPreferencesStorePlatform`, qui
+  //    déclare `setValue(String valueType, String key, Object value)` mais PAS
+  //    `setString`. L'annotation était donc fausse (`override_on_non_overriding_member`,
+  //    l'un des quatre seuls AVERTISSEMENTS du dépôt, introduits par R21).
+  //    Aucune méthode n'est retirée : seule une annotation inexacte disparaît.
+  //    Le comportement du double est strictement inchangé.
   Future<bool> setString(String key, String value) =>
       setValue('String', key, value);
 

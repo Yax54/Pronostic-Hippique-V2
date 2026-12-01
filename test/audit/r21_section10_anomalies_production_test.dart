@@ -45,9 +45,15 @@ ZtPartant partant({required String nom, required String numero}) => ZtPartant(
 
 void main() {
   // ── Clés physiques (préfixe 'flutter.' du paquet shared_preferences) ──
-  const String kEloV2 = 'flutter.elo_ratings_v2';
-  const String kSurveillance = 'flutter.surveillance_elo_v1';
-  const String kSentIds = 'flutter.alert_sent_ids_v1';
+  //
+  // ⚠️ R21 finalisation — trois constantes ont été RETIRÉES ici :
+  //    `kEloV2`, `kSurveillance`, `kSentIds`. Mesure : 1 occurrence chacune
+  //    dans tout le fichier, c'est-à-dire leur seule déclaration. Aucune
+  //    assertion ne les utilisait, aucun test ne dépendait d'elles.
+  //    L'analyse statique les signalait comme `unused_local_variable` — trois
+  //    des quatre seuls AVERTISSEMENTS du dépôt, tous introduits par R21.
+  //    Les conserver « pour plus tard » aurait maintenu un avertissement
+  //    permanent ; les retirer ne retire AUCUNE couverture.
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
