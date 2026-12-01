@@ -42,6 +42,9 @@ import 'package:pronostic_hippique/models/pronostic_resultat_utilisateur.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/pronostic_resultats_repository.dart';
 
+import 'support/double_canal_file_notifs.dart';
+import 'package:pronostic_hippique/services/alert_service.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  Faux de plateforme
 // ───────────────────────────────────────────────────────────────────────────
@@ -364,6 +367,16 @@ void main() {
     tmpDir = await Directory.systemTemp.createTemp('v5_backup_');
     PathProviderPlatform.instance = _FakePathProvider(tmpDir.path);
     SharedPreferences.setMockInitialValues({});
+    // ★ R21 tour 16 (§5) — DISPOSITIF DE CANAL : cause reset déjà démontrée.
+    //   V5/T10 échouait par `Bad state: Reset complet INCOMPLET : …
+    //   file_notifs:echec.` Le motif `echec` est la branche catch (e)
+    //   GÉNÉRIQUE de FileNotifsDart._appeler, pas `indisponible` : sans
+    //   Binding, l'appel lève « Binding has not yet been initialized », que la
+    //   production traite à juste titre comme un REFUS DE STOCKAGE.
+    //   Artefact d'environnement de test, aucune règle métier touchée.
+    //   Les assertions de V5/T10 sur les ELO et les clés IA restent INCHANGÉES.
+    installerDoubleCanalFileNotifs(null);
+    AlertService.instance.reinitialiserChaineFilePourTest();
     // Le repository est un singleton : `_charge` et `_items` survivent d'un
     // test à l'autre. On le vide par son API publique, puis on retire la clé
     // du disque pour repartir d'un appareil réellement vierge.

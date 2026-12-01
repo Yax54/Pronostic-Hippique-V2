@@ -32,6 +32,9 @@ import 'package:pronostic_hippique/services/backup_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+import 'package:pronostic_hippique/services/alert_service.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  Store en mémoire, avec politique de panne. Compte les SET par clé pour
 //  prouver qu'une écriture groupée n'écrit PAS N fois.
@@ -127,6 +130,17 @@ void installerStore() {
   store = StoreEspion();
   SharedPreferencesStorePlatform.instance = store;
   SharedPreferences.resetStatic();
+  // ★ R21 tour 16 (§5) — DISPOSITIF DE CANAL : cause reset déjà démontrée.
+  //   L0-8 échouait par `Bad state: Reset complet INCOMPLET : …
+  //   file_notifs:echec.` Le motif `echec` est la branche catch (e)
+  //   GÉNÉRIQUE de FileNotifsDart._appeler, pas `indisponible` : sans Binding,
+  //   l'appel lève « Binding has not yet been initialized », que la production
+  //   traite à juste titre comme un REFUS DE STOCKAGE. Artefact
+  //   d'environnement de test, aucune règle métier touchée.
+  //   L'assertion centrale de L0-8 — les arrivées SURVIVENT au reset et rien
+  //   n'est réinjecté — reste INCHANGÉE et réellement vérifiée.
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
 }
 
 // ───────────────────────────────────────────────────────────────────────────
