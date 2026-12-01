@@ -787,6 +787,47 @@ class AlertService extends ChangeNotifier {
       _sentAlertIds
         ..clear()
         ..addAll(sentIds);
+      // ★ R21 tour 16 (§2) — RÉCONCILIATION HISTORIQUE ↔ DÉDUPLICATION.
+      //
+      //   ANOMALIE MESURÉE (journal réel de P5.7, pas raisonnement) :
+      //
+      //       [Backup] ALT alert_history_v1   -> 1 entrees
+      //       [Backup] ALT alert_sent_ids_v1  -> 0 entrees
+      //
+      //   puis, après restauration de ce backup : `nbSent = 0`, et la
+      //   réémission PRODUIT UN SECOND DOUBLON. Le disque décrivait donc un
+      //   état INCOHÉRENT : une alerte présente dans l'historique, mais son
+      //   identifiant absent de l'ensemble de déduplication.
+      //
+      //   POURQUOI CET ÉTAT EXISTE. La consommation de l'identifiant est
+      //   asynchrone (elle attend le verdict de `_sendNativeNotification`).
+      //   Entre `_alerts.insert(0, alert)` — immédiat — et la consommation,
+      //   il existe une FENÊTRE. Un export, une sauvegarde ou un arrêt du
+      //   processus dans cette fenêtre fige un état où l'alerte est déjà
+      //   dans l'historique sans être encore dédupliquée.
+      //
+      //   POURQUOI ON RÉCONCILIE PLUTÔT QUE D'IGNORER. `_alerts` EST
+      //   l'historique des alertes réellement émises : un identifiant qui y
+      //   figure a donc, par construction, déjà été émis. Refuser de le
+      //   considérer comme consommé ne « préserve » rien : cela autorise la
+      //   réémission d'une notification l'utilisateur a déjà vue, c'est-à-dire
+      //   exactement le doublon que ce mécanisme doit empêcher.
+      //
+      //   ⚠️ CE QUE CELA NE FAIT PAS :
+      //      • on n'invente AUCUN identifiant : on ne fait que relire ceux de
+      //        l'historique persisté (`AppAlert.id`), déjà écrits par le
+      //        producteur ;
+      //      • on n'AJOUTE aucune déduplication nouvelle : même clé, même
+      //        ensemble, même plafond de 200 ;
+      //      • on ne touche NI seuil, NI poids, NI formule, NI critère IA ;
+      //      • dans le cas NORMAL (aucune fenêtre), cette réconciliation est
+      //        sans effet : l'identifiant est déjà présent, l'ajout est
+      //        idempotent.
+      //   L'état chargé devient cohérent avec lui-même au lieu de dépendre
+      //   du moment où un export a été pris.
+      for (final AppAlert a in _alerts) {
+        if (a.id.isNotEmpty) _sentAlertIds.add(a.id);
+      }
       // ★ Bug fix : charger les résultats déjà vérifiés pour éviter re-fetch au redémarrage
       final resultatsIds = prefs.getStringList(_resultatsKey) ?? [];
       _resultatsVerifies
