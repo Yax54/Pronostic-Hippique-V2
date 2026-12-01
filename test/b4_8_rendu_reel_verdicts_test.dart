@@ -77,6 +77,8 @@ import 'package:pronostic_hippique/services/pmu_api_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'fixtures/fixture_paths.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  1. CAPTURE RÉELLE
 // ───────────────────────────────────────────────────────────────────────────
@@ -365,6 +367,13 @@ bool _contient(WidgetTester tester, String motif) =>
 
 Future<void> _preparer(List<TrackedCourse> suivis) async {
   SharedPreferences.setMockInitialValues(_prefs(suivis));
+  // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs`.
+  //   `_load()` -> `_migrerFileNotificationsSiBesoin()` -> `FileNotifsDart.migrer()`.
+  //   La réponse d'un `MethodChannel` passe par le VRAI event loop, que la zone
+  //   `FakeAsync` de `testWidgets` ne pompe pas : sans handler la future reste
+  //   suspendue POUR TOUJOURS. Mesuré sur e3_4 : gel au PREMIER test.
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
   ZoneTurfService.viderCachePourResetComplet();
   DataRefreshService.instance.viderMemoirePourResetComplet();
   await IaMemoryService.instance.recharger();

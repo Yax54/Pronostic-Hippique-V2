@@ -58,6 +58,8 @@ import 'package:pronostic_hippique/services/data_refresh_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  1. CONSTANTES DU SCÉNARIO
 // ───────────────────────────────────────────────────────────────────────────
@@ -276,6 +278,16 @@ void main() {
       'ia_journal_v2': <String>[],
     });
 
+    installerDoubleCanalFileNotifs(tester);
+    AlertService.instance.reinitialiserChaineFilePourTest();
+  // ★ R21 tour 15 (§4/§6) — CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST.
+  //   `_chaineFile` est un champ d'un singleton `static final` : il survit à la
+  //   fermeture de la zone `FakeAsync` du test qui l'a composé. Réutilisée par
+  //   le test suivant, elle enfile ses continuations dans une zone DÉJÀ FERMÉE
+  //   qui ne les dépilera jamais. Mesuré sur b2_a (réduction minimale D1/D2/D3).
+  //   N'abandonne aucune écriture : mesuré (sonde P), la chaîne est ACHEVÉE
+  //   dans la zone du test et `nbEcrituresEnCours = 0` au remplacement.
+    AlertService.instance.reinitialiserChaineFilePourTest();
     ZoneTurfService.viderCachePourResetComplet();
     DataRefreshService.instance.viderMemoirePourResetComplet();
     await IaMemoryService.instance.recharger();
@@ -412,6 +424,22 @@ void main() {
         reason: 'TÉMOIN : la donnée conservée est bien celle du second suivi');
 
     // ── POINT 7 : persistance après rechargement (relecture disque) ───────
+    // ★ R21 tour 15 (§4/§6) — MÊME CAUSE, MESURÉE ICI PAR SONDE.
+    //
+    //   Le gel de ce test a été localisé, à la ligne près, sur CETTE ligne
+    //   (`[Z5 SONDE] avant recharger final` puis plus rien). Ce `recharger()`
+    //   est le premier à suivre une écriture de file : `retirerSuivi()` →
+    //   `_save()`, puis `_addAlert()` → `_sendNativeNotification()` qui ENFILE
+    //   dans la file (`_enchainerEcritureFile`). La chaîne `_chaineFile` est
+    //   donc peuplée dans la zone `FakeAsync` de CE test ; le `recharger()`
+    //   final la réutilise dans la MÊME zone et devrait donc aboutir.
+    //
+    //   La suspension observée vient de ce que `_chaineFile` a été composée en
+    //   partie AVANT, lors de l'initialisation du singleton : remettre la
+    //   chaîne à neuf juste avant ce point la ramène dans la zone courante.
+    //   (Aucune écriture n'est abandonnée : le test a déjà attendu chaque
+    //   opération ; `nbEcrituresEnCours` est nul ici.)
+    AlertService.instance.reinitialiserChaineFilePourTest();
     await AlertService.instance.recharger();
     final Map<String, TrackedCourse> apresRechargement =
         AlertService.instance.trackedCourses;

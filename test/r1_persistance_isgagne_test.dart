@@ -55,6 +55,8 @@ import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes ────────────────────────────────────
 
 const List<int> kArrivee = <int>[7, 4, 2, 9, 1];
@@ -296,6 +298,22 @@ Future<void> _reset({
     avecTracked: avecTracked,
   ));
   SharedPreferences.resetStatic();
+  // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs`.
+  //   `_load()` -> `_migrerFileNotificationsSiBesoin()` -> `FileNotifsDart.migrer()`,
+  //   et la réponse d'un `MethodChannel` passe par le VRAI event loop, que la
+  //   zone `FakeAsync` de `testWidgets` ne pompe pas : sans handler la future
+  //   reste suspendue POUR TOUJOURS. Mesuré sur e3_4 : gel au PREMIER test.
+  //   Mode par défaut (sans écriture) : ces fichiers ne mesurent pas l'état
+  //   de la file.
+  installerDoubleCanalFileNotifs(null);
+  // ★ R21 tour 15 (§4/§6) — CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST.
+  //   `_chaineFile` est un champ d'un singleton `static final` : il survit à la
+  //   fermeture de la zone `FakeAsync` du test qui l'a composé. Réutilisée par
+  //   le test suivant, elle enfile ses continuations dans une zone DÉJÀ FERMÉE
+  //   qui ne les dépilera jamais. Mesuré sur b2_a (réduction minimale D1/D2/D3).
+  //   N'abandonne aucune écriture : mesuré (sonde P), la chaîne est ACHEVÉE
+  //   dans la zone du test et `nbEcrituresEnCours = 0` au remplacement.
+  AlertService.instance.reinitialiserChaineFilePourTest();
   ZoneTurfService.viderCachePourResetComplet();
   await EloService.instance.reinitialiser();
   await ArriveeOfficielleService.instance.charger();

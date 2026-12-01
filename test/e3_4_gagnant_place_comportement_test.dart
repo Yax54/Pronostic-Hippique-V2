@@ -51,6 +51,8 @@ import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes du scénario ────────────────────────
 
 const int kNumR = 1;
@@ -219,6 +221,31 @@ Future<PmuProvider> _preparerEtMonter(
   required List<TrackedCourse> suivi,
 }) async {
   SharedPreferences.setMockInitialValues(_prefs(suivi: suivi));
+  // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs`.
+  //
+  //   `_load()` appelle `_migrerFileNotificationsSiBesoin()`, donc
+  //   `FileNotifsDart.migrer()`. Sans handler, la réponse du `MethodChannel`
+  //   passe par le VRAI event loop de la plateforme, que la zone `FakeAsync`
+  //   de `testWidgets` ne pompe pas : la future reste suspendue POUR TOUJOURS
+  //   et `recharger()` ne rend jamais la main — y compris au PREMIER test du
+  //   fichier (mesuré : gel à E3/4-1 après 6 min 33 s).
+  //
+  //   Le mode « stockage réel » n'est pas nécessaire : ce fichier ne mesure pas
+  //   l'état de la file.
+  installerDoubleCanalFileNotifs(tester);
+  // ★ R21 tour 15 (§4/§6) — SECONDE CONDITION : CHAÎNE `_chaineFile` NEUVE.
+  //
+  //   MESURÉ, dans cet ordre : avec le seul handler de canal, E3/4-1 PASSE
+  //   puis E3/4-2 GÈLE. C'est la signature de la seconde cause, démontrée par
+  //   réduction minimale dans `b2_a_ventilation_gagnant_place_test.dart` :
+  //   `_chaineFile` est un champ d'un singleton `static final`, il survit à la
+  //   fermeture de la zone `FakeAsync` du test qui l'a composé, et le test
+  //   suivant enfile ses continuations dans une zone DÉJÀ FERMÉE.
+  //
+  //   Cette remise à neuf n'abandonne aucune écriture : mesuré (sonde P), la
+  //   chaîne est ACHEVÉE dans la zone du test et `nbEcrituresEnCours = 0` au
+  //   moment du remplacement.
+  AlertService.instance.reinitialiserChaineFilePourTest();
   ZoneTurfService.viderCachePourResetComplet();
   DataRefreshService.instance.viderMemoirePourResetComplet();
   await IaMemoryService.instance.recharger();

@@ -69,6 +69,8 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes ────────────────────────────────────
 
 const List<int> kArrivee = <int>[7, 4, 2, 9, 1];
@@ -235,6 +237,13 @@ Future<void> _reset({
   }
   SharedPreferences.setMockInitialValues(base);
   SharedPreferences.resetStatic();
+  // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs` + CHAÎNE NEUVE.
+  //   `_load()` -> `_migrerFileNotificationsSiBesoin()` -> `FileNotifsDart.migrer()` :
+  //   sans handler la future reste suspendue pour toujours sous `FakeAsync`.
+  //   Et `_chaineFile`, champ d'un singleton, survit à la zone du test qui l'a
+  //   composée (mesuré sur b2_a, réduction minimale D1/D2/D3).
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
   ZoneTurfService.viderCachePourResetComplet();
   DataRefreshService.instance.viderMemoirePourResetComplet();
   IaArchiveService.instance.oublierChargementPourTest();

@@ -38,6 +38,8 @@ import 'package:pronostic_hippique/services/data_refresh_service.dart';
 import 'package:pronostic_hippique/services/gain_durable_vue.dart';
 import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 
+import 'support/double_canal_file_notifs.dart';
+
 /// ───────────────────────────────────────────────────────────────────────────
 ///  DATES RELATIVES — correction d'une CORRUPTION TEMPORELLE des fixtures.
 ///
@@ -172,6 +174,13 @@ Future<PmuProvider> _monter(
       ]);
   SharedPreferences.resetStatic();
   SharedPreferencesStorePlatform.instance = store;
+  // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs`.
+  //   `_load()` -> `_migrerFileNotificationsSiBesoin()` -> `FileNotifsDart.migrer()`.
+  //   La réponse d'un `MethodChannel` passe par le VRAI event loop, que la zone
+  //   `FakeAsync` de `testWidgets` ne pompe pas : sans handler la future reste
+  //   suspendue POUR TOUJOURS. Mesuré sur e3_4 : gel au PREMIER test.
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
   await AlertService.instance.recharger();
   await (await SharedPreferences.getInstance()).reload();
 
