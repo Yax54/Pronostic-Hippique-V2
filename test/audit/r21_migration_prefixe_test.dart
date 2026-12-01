@@ -13,6 +13,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/notif_file_v2.dart';
 
+import '../support/double_canal_file_notifs.dart';
+
 /// Magasin physique qui reproduit le préfixe du paquet `shared_preferences`.
 class MagasinPrefixe {
   final Map<String, Object> _p = {};
@@ -34,6 +36,26 @@ class MagasinPrefixe {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // ★ R21 tour 16 (§6/C1a) — MIGRATION DÉLÉGUÉE AU PROPRIÉTAIRE NATIF.
+  //
+  //   Depuis C1a, `AlertService._migrerFileNotificationsSiBesoin` ne lit ni
+  //   n'écrit plus `SharedPreferences` elle-même : elle appelle
+  //   `FileNotifsDart.migrer()`, et c'est `FileNotifsNative.migrer` (Kotlin)
+  //   qui tient TOUTE la séquence sous un verrou — lire l'ancienne clé, lire la
+  //   courante, fusionner avec déduplication, écrire, RELIRE pour vérifier,
+  //   puis seulement supprimer l'ancienne.
+  //
+  //   Sans canal natif, l'appel rend `indisponible` et RIEN n'est migré : les
+  //   tests ne pouvaient donc observer que l'absence d'écriture. Le double
+  //   rejoue la MÊME règle (fusion `id@timestamp`, relecture avant suppression,
+  //   ancienne valeur illisible CONSERVÉE, idempotence) en mode stateful, et
+  //   écrit sous la clé LOGIQUE, ce qui est exactement ce que ces tests
+  //   observent. Il ne modifie aucune assertion.
+  setUp(() {
+    installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+    AlertService.instance.reinitialiserChaineFilePourTest();
+  });
 
   group('R21 §6 — le préfixe est bien celui du paquet', () {
     test('clé logique corrigée → clé physique attendue par Kotlin', () {

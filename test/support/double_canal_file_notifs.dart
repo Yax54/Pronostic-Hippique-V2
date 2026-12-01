@@ -90,6 +90,21 @@ List<String> _lireListe(String? brut) {
   return <String>[brut];
 }
 
+/// Lecture STRICTE, pour la seule migration : rend `null` si la valeur n'est
+/// pas un tableau JSON. Reproduit `toStringList(JSONArray(ancienne))` protégé
+/// par le `try/catch` de `FileNotifsNative.migrer` : une ancienne valeur
+/// illisible ne produit PAS de migration partielle, elle la fait reporter.
+List<String>? _listeStricte(String? brut) {
+  if (brut == null) return <String>[];
+  try {
+    final Object? d = jsonDecode(brut);
+    if (d is List) return d.map((e) => e.toString()).toList();
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Clé de déduplication `id@timestamp`, identique à `FileNotifsNative.cleDedup`.
 /// Rend `null` pour une entrée illisible : elle n'est alors jamais dédupliquée,
 /// donc jamais perdue.
@@ -168,15 +183,35 @@ Future<Object?> _traiter(MethodCall call) async {
       // La clé historique est une clé LOGIQUE dont la forme physique est
       // `flutter.flutter.hippique_pending_notifs`.
       final String? historique = p?.getString(kCleLogiqueFautive);
-      if (historique == null) {
+      if (historique == null || historique.isEmpty) {
         return _reponse(await _etatCourant(), motif: 'rien a migrer');
+      }
+      // ★ FIDÉLITÉ AU PROPRIÉTAIRE NATIF — RÈGLE DE SÉCURITÉ MESURÉE.
+      //
+      //   `FileNotifsNative.migrer` (Kotlin) fait :
+      //       try { a = toStringList(JSONArray(ancienne)) }
+      //       catch (e) { return Resultat(ok = false,
+      //                    motif = "ancienne illisible — conservée") }
+      //   Autrement dit : une ancienne valeur ILLISIBLE n'est JAMAIS détruite,
+      //   la migration est REPORTÉE et l'ancienne clé reste intacte pour un
+      //   prochain démarrage.
+      //
+      //   ⚠️ La version précédente de ce double relisait l'illisible via
+      //      `_lireListe` (qui rend `[brut]`), écrivait cette valeur dans la
+      //      clé courante puis SUPPRIMAIT l'ancienne : elle détruisait la
+      //      valeur d'origine. C'était une infidélité du double, pas un
+      //      comportement de production — corrigée ici.
+      final List<String>? historiques = _listeStricte(historique);
+      if (historiques == null) {
+        return _reponse(await _etatCourant(),
+            ok: false, motif: 'ancienne illisible — conservée');
       }
       final List<String> fusion = await _etatCourant();
       final Set<String> vus = <String>{
         for (final String e in fusion)
           if (_cleDedup(e) != null) _cleDedup(e)!,
       };
-      for (final String e in _lireListe(historique)) {
+      for (final String e in historiques) {
         final String? cle = _cleDedup(e);
         if (cle != null) {
           if (vus.contains(cle)) continue;
