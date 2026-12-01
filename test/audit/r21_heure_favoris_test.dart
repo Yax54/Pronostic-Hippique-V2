@@ -54,6 +54,27 @@ void main() {
         addedAt: DateTime.now(),
       ).toJson());
 
+  /// Départ FUTUR et RELATIF — jamais une date figée.
+  ///
+  /// ⚠️ MESURÉ (R21 tour 16) : les dates étaient FIGÉES au 30/11/2026. Or
+  ///    `AlertService._load()` purge toute course dont
+  ///    `now.difference(heureDepart).inHours > 24`. Le 01/12/2026 à 14:35:00,
+  ///    la course de 14:35 a franchi le seuil : le test « heure récupérée »
+  ///    est passé de VERT à ROUGE alors qu'AUCUNE ligne de code n'avait
+  ///    changé. Et deux autres tests se sont mis à passer VACUELLEMENT
+  ///    (attendu `\'\'`, obtenu `\'\'` — non pas parce que la règle est bonne,
+  ///    mais parce que la course source n\'existait plus).
+  ///
+  ///    Une date figée ne teste donc pas seulement mal : elle cesse
+  ///    SILENCIEUSEMENT de tester. Une date future est le seul choix qui
+  ///    préserve l\'intention : la course n\'est jamais purgée, l\'heure
+  ///    attendue reste exactement celle du départ, et le mécanisme est
+  ///    réellement exercé quelle que soit la date d\'exécution.
+  DateTime departFutur(int h, int m, {int jours = 1}) {
+    final DateTime n = DateTime.now().add(Duration(days: jours));
+    return DateTime(n.year, n.month, n.day, h, m);
+  }
+
   Future<List<Map<String, dynamic>>> favoris() async {
     final p = await SharedPreferences.getInstance();
     final raw = p.getString('hippique_favorites_v1') ?? '[]';
@@ -63,7 +84,7 @@ void main() {
   group('R21 §2 — heure de favori : aucun cas inventé', () {
     test('nouveau favori sans heure + course suivie concordante → heure '
         'récupérée depuis TrackedCourse', () async {
-      final depart = DateTime(2026, 11, 30, 14, 35);
+      final depart = departFutur(14, 35);
       SharedPreferences.setMockInitialValues({
         'tracked_courses_v1': [courseSuivieJson(numR: 3, numC: 5, heureDepart: depart)],
       });
@@ -100,7 +121,7 @@ void main() {
 
     test('réunion identique mais numéro de course DIFFÉRENT → pas de '
         'récupération (identité complète exigée)', () async {
-      final depart = DateTime(2026, 11, 30, 15, 10);
+      final depart = departFutur(15, 10);
       SharedPreferences.setMockInitialValues({
         // Même réunion (3), autre course (7).
         'tracked_courses_v1': [courseSuivieJson(numR: 3, numC: 7, heureDepart: depart)],
@@ -119,7 +140,7 @@ void main() {
 
     test('une heure déjà fournie par l\'appelant n\'est JAMAIS écrasée',
         () async {
-      final depart = DateTime(2026, 11, 30, 16, 0);
+      final depart = departFutur(16, 0);
       SharedPreferences.setMockInitialValues({
         'tracked_courses_v1': [courseSuivieJson(numR: 4, numC: 1, heureDepart: depart)],
       });
@@ -135,7 +156,7 @@ void main() {
     });
 
     test('ancien favori sans heure, complété au rechargement', () async {
-      final depart = DateTime(2026, 11, 30, 17, 20);
+      final depart = departFutur(17, 20);
       SharedPreferences.setMockInitialValues({
         'tracked_courses_v1': [courseSuivieJson(numR: 6, numC: 4, heureDepart: depart)],
         // Favori hérité, enregistré AVANT la correction : heure vide.
@@ -178,7 +199,7 @@ void main() {
         'de récupération', () async {
       // La clé de `TrackedCourse` porte la date du départ. On fabrique une
       // course dont la clé ne peut pas concorder avec le favori du jour.
-      final departAutreJour = DateTime(2026, 12, 15, 14, 0);
+      final departAutreJour = departFutur(14, 0, jours: 15);
       SharedPreferences.setMockInitialValues({
         'tracked_courses_v1': [
           courseSuivieJson(numR: 2, numC: 3, heureDepart: departAutreJour)
@@ -203,7 +224,7 @@ void main() {
 
     test('identifiant de course absent des suivies mais présent ailleurs → '
         'aucune récupération croisée', () async {
-      final depart = DateTime(2026, 11, 30, 18, 45);
+      final depart = departFutur(18, 45);
       SharedPreferences.setMockInitialValues({
         'tracked_courses_v1': [courseSuivieJson(numR: 1, numC: 1, heureDepart: depart)],
       });
