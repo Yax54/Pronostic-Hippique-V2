@@ -56,6 +56,8 @@ import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/utils/type_pari_utils.dart';
 import 'package:pronostic_hippique/widgets/bet_bottom_sheet.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes mesurées ───────────────────────────
 
 /// Cote Gagnant du partant suggéré (champ `cote` de `ZtPartant`, lue par
@@ -360,6 +362,44 @@ void main() {
   late PmuProvider pmu;
 
   setUp(() async {
+    // ★ R21 tour 15 (§4/§6) — DEUX CONDITIONS DE HARNAIS, TOUTES DEUX DU CÔTÉ
+    //   TEST. Mesurées par réduction minimale dans un fichier sonde (supprimé
+    //   après mesure), avec les résultats suivants :
+    //
+    //     D1  1er testWidgets, AUCUN double, AUCUNE remise à neuf  → PASSE
+    //     D2  2e  testWidgets, double,    AVEC remise à neuf        → PASSE
+    //     D3  3e  testWidgets, double,    SANS remise à neuf        → GÈLE
+    //
+    //   ⇒ la variable qui décide est UNIQUEMENT la remise à neuf de
+    //     `AlertService._chaineFile`, et non le canal (D3 gèle avec le double
+    //     installé) ni les écritures `_save()` (V1-b gelait sans AUCUN
+    //     enfilement).
+    //
+    //   1. HANDLER DU CANAL `file_notifs` — sans lui, `FileNotifsDart.migrer()`
+    //      rend une future suspendue pour toujours : la réponse d'un
+    //      `MethodChannel` passe par le VRAI event loop de la plateforme, que
+    //      la zone `FakeAsync` de `testWidgets` ne pompe pas. Un
+    //      `.timeout(...)` interne ne suffit pas : FakeAsync n'avance aucun
+    //      Timer, donc rien ne peut borner l'attente depuis le test.
+    //      (Le mode « stockage réel » n'est pas nécessaire ici : ce fichier ne
+    //      mesure que la ventilation Gagnant+Placé, pas l'état de la file.)
+    //
+    //   2. CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST — `_chaineFile` est un
+    //      champ d'un singleton `static final` : il SURVIT à la fermeture de
+    //      la zone `FakeAsync` du test qui l'a composé. Réutilisée par le test
+    //      suivant, elle enfile ses continuations dans une zone DÉJÀ FERMÉE,
+    //      qui ne les dépilera jamais : plus aucune opération de file ne part.
+    //
+    //   ⚠️ CETTE REMISE À NEUF N'ABANDONNE AUCUNE ÉCRITURE — MESURÉ, pas
+    //      supposé (sonde P, supprimée après mesure) : après `recharger()`,
+    //      l'observateur posé sur la chaîne RÉELLE s'exécute DANS la zone du
+    //      test (`chaîne achevée dans la zone du test ? true`) et le registre
+    //      d'écritures est vide (`nbEcrituresEnCours = 0`). La chaine remplacée
+    //      est donc une future DÉJÀ TERMINÉE, pas une écriture en vol. La
+    //      sérialisation des écrivains de production est intacte.
+    installerDoubleCanalFileNotifs(null);
+    AlertService.instance.reinitialiserChaineFilePourTest();
+
     await _resetServices();
     await _fermerSuivis();
     pmu = PmuProvider();

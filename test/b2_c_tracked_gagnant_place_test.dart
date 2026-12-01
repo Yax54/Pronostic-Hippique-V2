@@ -67,6 +67,8 @@ import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes mesurées ──────────────────────────
 
 /// Mise par DÉFAUT du formulaire réel, mesurée dans
@@ -542,6 +544,23 @@ void main() {
   late PmuProvider pmu;
 
   setUp(() async {
+    // ★ R21 tour 15 (§4/§5/§6) — MÊME CAUSE QUE B2-A, mesurée par réduction
+    //   minimale (voir le commentaire détaillé dans
+    //   `b2_a_ventilation_gagnant_place_test.dart`) : au 2e `testWidgets` d'un
+    //   fichier, la variable qui décide est UNIQUEMENT la remise à neuf de
+    //   `AlertService._chaineFile` — ni le canal, ni `_save()`.
+    //
+    //   Sans handler de canal, `FileNotifsDart.migrer()` rend en outre une
+    //   future suspendue pour toujours sous `FakeAsync` (la réponse d'un
+    //   `MethodChannel` passe par le VRAI event loop, que `testWidgets` ne
+    //   pompe pas ; un `.timeout(...)` interne ne peut donc pas se déclencher).
+    //
+    //   La remise à neuf n'abandonne AUCUNE écriture : mesuré (sonde P), la
+    //   chaîne est ACHEVÉE dans la zone du test et `nbEcrituresEnCours = 0`
+    //   au moment où elle est remplacée.
+    installerDoubleCanalFileNotifs(null);
+    AlertService.instance.reinitialiserChaineFilePourTest();
+
     await _resetServices();
     await _fermerSuivis();
     pmu = PmuProvider();

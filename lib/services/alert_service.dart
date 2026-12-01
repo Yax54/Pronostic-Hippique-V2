@@ -1794,6 +1794,18 @@ class AlertService extends ChangeNotifier {
   /// ainsi « pas écrit » de « écrit ». La chaîne, elle, n'est jamais rompue.
   Future<void> _chaineFile = Future<void>.value();
 
+  /// ★ R21 tour 15 (§5) — EXPOSITION EN LECTURE SEULE de la chaîne, pour que
+  /// la mesure puisse vérifier qu'elle est ACHEVÉE avant toute remise à neuf.
+  ///
+  /// Sans cette exposition, « remettre la chaîne à neuf » et « abandonner une
+  /// écriture en vol » seraient indiscernables de l'extérieur : dans les deux
+  /// cas la chaîne repart de zéro. Le test doit pouvoir observer la chaîne
+  /// RÉELLE (la même que la production) et constater qu'elle se termine.
+  ///
+  /// Elle ne rend qu'une lecture : aucun appelant ne peut la modifier.
+  @visibleForTesting
+  Future<void> chaineFilePourSonde() => _chaineFile;
+
   /// ★ R21 — REMET LA CHAÎNE D'ÉCRITURE À NEUF. Réservé aux tests.
   ///
   /// MESURÉ (sonde J2, supprimée après mesure) : attacher un `.then` à une
