@@ -54,6 +54,8 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/widgets/profile/profile_profil_tab.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes ────────────────────────────────────
 
 const int kNumR = 1;
@@ -74,16 +76,28 @@ const String kTitreErreur = 'Erreur';
 const String kTitreSucces = 'Restauration réussie !';
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -166,7 +180,8 @@ ImportResult _importReussi() => ImportResult(
 
 /// Toute opération non sollicitée LÈVE : un appel inattendu devient un échec
 /// bruyant, jamais un silence (même règle qu'`a7_37`).
-OperationsSauvegarde _ops({required Future<ImportResult> Function() importer}) =>
+OperationsSauvegarde _ops(
+        {required Future<ImportResult> Function() importer}) =>
     OperationsSauvegarde(
       partagerAvecResultat: () async =>
           throw StateError('partagerAvecResultat NON ATTENDU'),
@@ -236,10 +251,37 @@ Future<void> _pomperPresence(WidgetTester tester, Finder cible,
   }
 }
 
-Future<void> _preparer({
+Future<void> _preparer(
+  WidgetTester tester, {
   required List<UserPrediction> preds,
   required TrackedCourse suivi,
 }) async {
+  // ★ R21 — DEUX CONTRAINTES DE HARNAIS MESURÉES, du côté TEST uniquement.
+  //   Voir la note détaillée dans `a0_04_p1_p4_mes_paris_fonctionnel_test.dart` :
+  //     • handler du canal `file_notifs` indispensable (sinon `migrer()` ne
+  //       rend jamais la main sous FakeAsync) ;
+  //     • `AlertService._chaineFile` est composée dans la zone du PREMIER test,
+  //       fermée ensuite ⇒ exécution en zone réelle via `tester.runAsync`.
+  //   Aucune assertion de ce fichier n'est modifiée.
+  installerDoubleCanalFileNotifs(tester);
+  // ★ R21 — DEUX CONTRAINTES DE HARNAIS, TOUTES DEUX DU CÔTÉ TEST.
+  //
+  //   1. HANDLER DU CANAL `file_notifs`. Depuis `aecbfca`, `AlertService._load()`
+  //      appelle `_migrerFileNotificationsSiBesoin()` → `FileNotifsDart.migrer()`
+  //      → `invokeMethod`. Sans handler, la Future ne se résout jamais sous
+  //      `testWidgets` (mesuré : un `.timeout()` interne ne se déclenche même
+  //      pas, FakeAsync n'avançant aucun Timer).
+  //
+  //   2. CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST. La chaîne retient la ZONE de
+  //      sa création ; réutilisée par un second `testWidgets`, elle enfile ses
+  //      continuations dans la zone FERMÉE du premier. Mesuré : T-P2 seul passe,
+  //      T-P2b seul passe, mais T-P2b après T-P2 ne rend jamais la main.
+  //
+  //   ⚠️ NE PAS utiliser `tester.runAsync` ici : mélanger une Future créée en
+  //      zone réelle et un `.then` attaché depuis la zone FakeAsync ne résout
+  //      JAMAIS non plus (mesuré, sonde J2). `_importer()` s'arrêtait alors en
+  //      plein parcours et le dialogue de succès ne s'affichait pas.
+  AlertService.instance.reinitialiserChaineFilePourTest();
   SharedPreferences.setMockInitialValues(_prefs(preds: preds, suivi: suivi));
   ZoneTurfService.viderCachePourResetComplet();
   DataRefreshService.instance.viderMemoirePourResetComplet();
@@ -261,7 +303,8 @@ void main() {
   //  tous les deux : c'est donc un vrai témoin de non-régression, dans le
   //  même passage, avec le même `TrackedCourse`.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P2 — après restauration, le G+P reste en attente tandis que '
+  testWidgets(
+      'T-P2 — après restauration, le G+P reste en attente tandis que '
       'le Simple Gagnant est synchronisé (bouton et dialogue réels)',
       (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 90));
@@ -269,6 +312,7 @@ void main() {
     final predSG = _pred('Simple Gagnant', id: 'p_sg');
 
     await _preparer(
+      tester,
       preds: <UserPrediction>[predGP, predSG],
       suivi: _suiviGagne(dep),
     );
@@ -287,7 +331,8 @@ void main() {
     expect(pmu.predictions.every((p) => p.isCorrect == null), isTrue,
         reason: 'TÉMOIN : tous deux en attente AVANT la synchronisation');
 
-    await _monterProfil(tester, pmu, _ops(importer: () async => _importReussi()));
+    await _monterProfil(
+        tester, pmu, _ops(importer: () async => _importReussi()));
 
     // ── Appui sur le VRAI bouton « Importer une sauvegarde » ─────────────
     final Finder btn = find.text(kBtnImporter);
@@ -321,7 +366,8 @@ void main() {
     print('  Simple Gagnant: isCorrect=${apresSG.isCorrect} '
         'mise=${apresSG.montantMise} gainNet=${apresSG.gainNet}');
     // ignore: avoid_print
-    print('  dialogues après import : ${find.byType(AlertDialog).evaluate().length}');
+    print(
+        '  dialogues après import : ${find.byType(AlertDialog).evaluate().length}');
     // ignore: avoid_print
     print('  débordements préexistants mesurés : ${_debordements.length}');
     // ignore: avoid_print
@@ -398,7 +444,7 @@ void main() {
       storageKey: 'R${kNumR}C${kNumC}_${_ddmmyyyy(dep)}',
     );
 
-    await _preparer(preds: <UserPrediction>[predGP], suivi: suiviPerdu);
+    await _preparer(tester, preds: <UserPrediction>[predGP], suivi: suiviPerdu);
     expect(AlertService.instance.trackedCourses.values.first.isGagne, isFalse,
         reason: 'TÉMOIN : le suivi restauré est RÉSOLU et PERDANT');
 

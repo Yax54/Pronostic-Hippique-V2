@@ -1794,6 +1794,31 @@ class AlertService extends ChangeNotifier {
   /// ainsi « pas écrit » de « écrit ». La chaîne, elle, n'est jamais rompue.
   Future<void> _chaineFile = Future<void>.value();
 
+  /// ★ R21 — REMET LA CHAÎNE D'ÉCRITURE À NEUF. Réservé aux tests.
+  ///
+  /// MESURÉ (sonde J2, supprimée après mesure) : attacher un `.then` à une
+  /// `Future` allouée dans une AUTRE zone que la zone courante ne planifie
+  /// jamais la continuation — elle est enfilée dans la zone d'origine, qui ne
+  /// la dépilera pas. `_chaineFile` retient donc la zone de sa création.
+  ///
+  /// En PRODUCTION la zone est unique et stable : la chaîne peut être réutilisée
+  /// indéfiniment, la sérialisation des écrivains fonctionne comme prévu.
+  /// Dans un fichier `testWidgets`, chaque test a SA propre zone `FakeAsync` :
+  /// une chaîne composée par le test 1 puis réutilisée par le test 2 enfile ses
+  /// continuations dans la zone FERMÉE du test 1, qui ne les exécutera jamais.
+  /// La 2ᵉ opération de file ne part plus et `recharger()` ne rend plus la main.
+  ///
+  /// Ce n'est pas un contournement : la sérialisation reste intacte, on remet
+  /// seulement son point de départ à zéro entre deux zones de test
+  /// indépendantes — comme le fait déjà `IaArchiveService
+  /// .oublierChargementPourTest()` pour son cache.
+  ///
+  /// AUCUN chemin de production n'appelle cette méthode.
+  @visibleForTesting
+  void reinitialiserChaineFilePourTest() {
+    _chaineFile = Future<void>.value();
+  }
+
   Future<T?> _enchainerEcritureFile<T>(Future<T?> Function() action) {
     final Future<T?> resultat = _chaineFile
         .then<T?>((_) => action())

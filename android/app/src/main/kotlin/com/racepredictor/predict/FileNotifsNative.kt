@@ -703,7 +703,7 @@ object FileNotifsNative {
             //   la prochaine réécriture globale persisterait cet état fantôme.
             ecritureIncertaine = true
             motifIncertitude = "commit refuse"
-            Log.w(TAG, "écriture REFUSÉE par le stockage — état mémoire en AVANCE " +
+            if (!ok) Log.w(TAG, "écriture REFUSÉE par le stockage — état mémoire en AVANCE " +
                 "sur le disque ; écritures SUSPENDUES jusqu'à réparation")
         }
         return ok

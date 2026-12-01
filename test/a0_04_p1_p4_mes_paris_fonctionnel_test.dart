@@ -63,6 +63,8 @@ import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Constantes du scénario ────────────────────────
 
 const int kNumR = 1;
@@ -84,16 +86,28 @@ const double kGainFictifGP = (kCoteGagnant * kMise) - kMise; // 340,00 €
 const double kGainReelSimple = (kCoteGagnant * kMise) - kMise; // 340,00 €
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -125,7 +139,8 @@ TrackedCourse _suivi(
       scoreIA: 89.0,
       isGagne: isGagne,
       arriveeFinale: arriveeFinale,
-      messageResultat: arriveeFinale.isEmpty ? null : 'Résultat déjà enregistré',
+      messageResultat:
+          arriveeFinale.isEmpty ? null : 'Résultat déjà enregistré',
       storageKey: 'R${kNumR}C${kNumC}_${_ddmmyyyy(dep)}',
     );
 
@@ -159,8 +174,7 @@ Map<String, Object> _prefs({required List<UserPrediction> preds}) =>
       'ia_stats_labels_v1': json.encode({}),
       'ia_stats_types_v1': <String>[],
       'ia_journal_v2': <String>[],
-      'user_predictions_v2':
-          preds.map((p) => json.encode(p.toJson())).toList(),
+      'user_predictions_v2': preds.map((p) => json.encode(p.toJson())).toList(),
     };
 
 // ─────────────────────────── Faux serveur PMU ──────────────────────────────
@@ -189,13 +203,19 @@ String _corpsRapports() => json.encode(<Map<String, dynamic>>[
       {
         'typePari': 'E_SIMPLE_GAGNANT',
         'rapports': [
-          {'combinaison': '7', 'dividendePourUnEuro': (kCoteGagnant * 100).round()},
+          {
+            'combinaison': '7',
+            'dividendePourUnEuro': (kCoteGagnant * 100).round()
+          },
         ],
       },
       {
         'typePari': 'E_SIMPLE_PLACE',
         'rapports': [
-          {'combinaison': '7', 'dividendePourUnEuro': (kDividendePlace * 100).round()},
+          {
+            'combinaison': '7',
+            'dividendePourUnEuro': (kDividendePlace * 100).round()
+          },
           {'combinaison': '4', 'dividendePourUnEuro': 280},
           {'combinaison': '2', 'dividendePourUnEuro': 310},
         ],
@@ -217,7 +237,8 @@ Future<T> _avecPmu<T>(
     const Map<String, String> entetes = {'content-type': 'application/json'};
     // ORDRE IMPORTANT : l'URL « …/programme/…/participants » contient aussi
     // « programme ». On teste donc les suffixes les plus spécifiques d'abord.
-    if (p.endsWith('/rapports-definitifs') || p.contains('rapports-definitifs')) {
+    if (p.endsWith('/rapports-definitifs') ||
+        p.contains('rapports-definitifs')) {
       return http.Response(rapports, 200, headers: entetes);
     }
     if (p.contains('participants')) {
@@ -225,7 +246,8 @@ Future<T> _avecPmu<T>(
     }
     if (p.contains('programme')) {
       // Programme vide : aucune donnée inventée, aucune réunion fantôme.
-      return http.Response('{"programme":{"reunions":[]}}', 200, headers: entetes);
+      return http.Response('{"programme":{"reunions":[]}}', 200,
+          headers: entetes);
     }
     return http.Response('{}', 200, headers: entetes);
   });
@@ -290,7 +312,32 @@ Future<void> _demonter(WidgetTester tester) async {
 }
 
 /// Prépare un état disque VIERGE et connu, puis recharge les singletons.
-Future<void> _preparer({required List<UserPrediction> preds}) async {
+Future<void> _preparer(
+  WidgetTester tester, {
+  required List<UserPrediction> preds,
+}) async {
+  // ★ R21 — DEUX CONTRAINTES DE HARNAIS MESURÉES, toutes deux du côté TEST.
+  //
+  //   1. DOUBLE DU CANAL NATIF. Depuis `aecbfca`, `AlertService._load()`
+  //      appelle `_migrerFileNotificationsSiBesoin()` → `FileNotifsDart.migrer()
+  //      → invokeMethod('com.racepredictor.predict/file_notifs'). Sans handler,
+  //      cette Future ne se résout jamais sous `testWidgets` : la réponse du
+  //      canal passe par la vraie boucle de messages, que FakeAsync ne pompe
+  //      pas. Mesuré : `await FileNotifsDart.migrer()` seul bloque, et un
+  //      `.timeout()` interne ne se déclenche même pas.
+  //
+  //   2. CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST. Cette chaîne retient la ZONE
+  //      de sa création. Réutilisée par un 2ᵉ `testWidgets`, elle enfile ses
+  //      continuations dans la zone FERMÉE du 1er, qui ne les exécutera jamais.
+  //      Mesuré sur la réduction minimale (2 tests appelant seulement
+  //      `recharger()`) : 1 passe, 1 bloque. `runAsync` NE CORRIGE PAS ce cas —
+  //      mesuré également : il bloque `_importer()` en plein parcours.
+  //
+  //   Aucune assertion de ce fichier n'est modifiée : il vérifie toujours P1
+  //   (le G+P reste en attente) et P4 (le Simple Gagnant est écrit) sur
+  //   l'écran RÉEL, avec le réseau simulé.
+  installerDoubleCanalFileNotifs(tester);
+  AlertService.instance.reinitialiserChaineFilePourTest();
   // 1. Le store mocké est posé AVANT tout `getInstance()`.
   SharedPreferences.setMockInitialValues(_prefs(preds: preds));
   ZoneTurfService.viderCachePourResetComplet();
@@ -314,13 +361,14 @@ void main() {
   //  un gain net de 340 €, calculé avec la cote du seul Gagnant alors qu'il
   //  engage deux mises.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P1 — le G+P reste en attente, le Simple Gagnant est écrit '
+  testWidgets(
+      'T-P1 — le G+P reste en attente, le Simple Gagnant est écrit '
       'normalement (écran réel, réseau simulé)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final predGP = _pred('Gagnant+Placé', id: 'p_gp');
     final predSG = _pred('Simple Gagnant', id: 'p_sg');
 
-    await _preparer(preds: <UserPrediction>[predGP, predSG]);
+    await _preparer(tester, preds: <UserPrediction>[predGP, predSG]);
     // Course suivie SANS résultat (isGagne == null) → `initState` déclenche
     // la vérification automatique (mes_paris_screen.dart:982-984).
     SharedPreferences.setMockInitialValues({
@@ -406,12 +454,13 @@ void main() {
   //  Il est donc doublé d'un TÉMOIN de cardinalité : le provider contient
   //  bien 1 pari avant et après, et c'est bien CELUI-LÀ qui n'a pas bougé.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P1b — liste composée UNIQUEMENT de G+P : aucune écriture, '
+  testWidgets(
+      'T-P1b — liste composée UNIQUEMENT de G+P : aucune écriture, '
       'aucune perte de pari', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final predGP = _pred('Gagnant+Placé', id: 'p_gp_seul');
 
-    await _preparer(preds: <UserPrediction>[predGP]);
+    await _preparer(tester, preds: <UserPrediction>[predGP]);
     SharedPreferences.setMockInitialValues({
       ..._prefs(preds: <UserPrediction>[predGP]),
       'tracked_courses_v1': <String>[
@@ -466,12 +515,13 @@ void main() {
   //  Chaque scénario ne pose donc QUE le pari dont il parle, ce qui rend
   //  l'attribution sans ambiguïté.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P4a — course gagnante G+P : AUCUN dividende écrit, '
+  testWidgets(
+      'T-P4a — course gagnante G+P : AUCUN dividende écrit, '
       'aucun gain de 340 € (la garde S\'EFFETTE)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final predGP = _pred('Gagnant+Placé', id: 'p_gp');
 
-    await _preparer(preds: <UserPrediction>[predGP]);
+    await _preparer(tester, preds: <UserPrediction>[predGP]);
     // `isGagne: true` + arrivée persistée → `_arrivee` est renseigné en
     // synchrone par `initState` (mes_paris_screen.dart:970-974) : la
     // vérification réseau automatique ne part PAS, seul `_chargerRapportsPmu`
@@ -527,13 +577,14 @@ void main() {
     await _demonter(tester);
   });
 
-  testWidgets('T-P4b — course gagnante Simple : le dividende EST écrit '
+  testWidgets(
+      'T-P4b — course gagnante Simple : le dividende EST écrit '
       '(le MÊME chemin fonctionne : c\'est bien la garde qui diffère)',
       (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final predSG = _pred('Simple Gagnant', id: 'p_sg');
 
-    await _preparer(preds: <UserPrediction>[predSG]);
+    await _preparer(tester, preds: <UserPrediction>[predSG]);
     SharedPreferences.setMockInitialValues({
       ..._prefs(preds: <UserPrediction>[predSG]),
       'tracked_courses_v1': <String>[

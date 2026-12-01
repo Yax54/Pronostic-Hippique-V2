@@ -82,6 +82,8 @@ import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/widgets/arrivee_officielle_groupes_widget.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─────────────────────────── Outils ────────────────────────────────────────
 
 String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
@@ -89,12 +91,25 @@ String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.year}';
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefs({List<String>? tracked}) => <String, Object>{
@@ -157,18 +172,27 @@ TrackedCourse _suivi(DateTime dep, {int numCourse = 1}) => TrackedCourse(
 ///    ([_semerToutesLesArrivees], appelé une seule fois par processus).
 // ── Les trois arrivées L0 dont ce fichier a besoin ────────────────────────
 const List<List<int>> _gAucunExAequo = <List<int>>[
-  <int>[7], <int>[4], <int>[2], <int>[9], <int>[1],
+  <int>[7],
+  <int>[4],
+  <int>[2],
+  <int>[9],
+  <int>[1],
 ];
 const List<List<int>> _gDeuxExAequo = <List<int>>[
-  <int>[7], <int>[4], <int>[11, 9], <int>[6],
+  <int>[7],
+  <int>[4],
+  <int>[11, 9],
+  <int>[6],
 ];
 const List<List<int>> _gTroisExAequo = <List<int>>[
-  <int>[7], <int>[4], <int>[11, 9, 12], <int>[6],
+  <int>[7],
+  <int>[4],
+  <int>[11, 9, 12],
+  <int>[6],
 ];
 
 /// Clé L0 lue par l'écran : `TrackedCourse.key` = `R{nRéunion}C{nCourse}_date`.
-String _cleCourse(int numCourse) =>
-    'R1C${numCourse}_${_fmt(DateTime.now())}';
+String _cleCourse(int numCourse) => 'R1C${numCourse}_${_fmt(DateTime.now())}';
 
 /// Une seule écriture pour tout le fichier, exécutée par le premier test.
 bool _arriveesSemees = false;
@@ -227,7 +251,45 @@ Future<void> _semerToutesLesArrivees() async {
 /// `AlertService.recharger()` fait `_trackedCourses.clear()` (l.502) puis
 /// recharge les seules courses du scénario, et les `vider*PourResetComplet`
 /// remettent les singletons à zéro. Aucun état ne traverse les scénarios.
-Future<DateTime> _preparer({int numCourse = 1}) async {
+Future<DateTime> _preparer(WidgetTester tester, {int numCourse = 1}) async {
+  // ★ R21 — DOUBLE DU CANAL NATIF, POSÉ EN PREMIER.
+  //
+  //   MESURÉ : depuis `aecbfca`, `AlertService._load()` appelle
+  //   `_migrerFileNotificationsSiBesoin()` → `FileNotifsDart.migrer()`, donc un
+  //   `invokeMethod` sur `com.racepredictor.predict/file_notifs`. Sans handler
+  //   installé, cette `Future` ne se résout JAMAIS sous `testWidgets` (la zone
+  //   FakeAsync n'achemine pas la réponse de la boucle de messages réelle), et
+  //   aucun `.timeout` interne ne peut la borner. `recharger()` ne rendait donc
+  //   plus la main. Ce fichier était vert avant cette régression.
+  //
+  //   Le double ne rejoue AUCUNE règle de la file : il rend le contrat du canal
+  //   et rien de plus. Les garanties mesurées ici portent sur l'écran et le
+  //   rendu A6, jamais sur l'état de la file.
+  installerDoubleCanalFileNotifs(tester);
+  // ★ R21 — LES DEUX RECHARGEMENTS S'EXÉCUTENT EN ZONE RÉELLE.
+  //
+  //   MESURÉ (sonde H1, supprimée après mesure) : deux `testWidgets` qui ne
+  //   font RIEN d'autre que `AlertService.instance.recharger()` passent le
+  //   premier et bloquent le second. Réduction minimale de la contamination.
+  //
+  //   CAUSE : `AlertService._chaineFile` (`alert_service.dart:1795`) est un
+  //   champ d'instance d'un singleton `static final` (l.418). La `Future` qui
+  //   la compose est allouée dans la zone `FakeAsync` du PREMIER test qui
+  //   traverse `_enchainerEcritureFile`. À la fin de ce test le framework FERME
+  //   cette zone ; la continuation `then` de la chaîne suivante est alors
+  //   planifiée dans une zone morte et n'est JAMAIS exécutée. `migrer()` ne
+  //   part donc plus, et `recharger()` ne rend plus la main. `IaMemoryService`
+  //   n'a été mis hors de cause qu'après mesure : il ne porte, lui, aucune
+  //   chaîne de `Future` persistante.
+  //
+  //   CORRECTION : `tester.runAsync` exécute le corps dans la VRAIE boucle
+  //   d'événements. La chaîne est alors composée de `Future`s réelles, qui ne
+  //   dépendent d'aucune zone fermée. Mesuré : 2 tests sur 2 passent (sonde
+  //   H3), contre 1 sur 2 sans. Aucune assertion n'est modifiée.
+  installerDoubleCanalFileNotifs(tester);
+  AlertService.instance.reinitialiserChaineFilePourTest();
+  final DateTime dep = DateTime.now().subtract(const Duration(minutes: 60));
+
   // ORDRE IMPOSÉ (mesuré) :
   //   1. le store mocké est posé AVANT tout appel qui pourrait lire le disque
   //      (`getInstance()` sans handler installé ne rend jamais la main) ;
@@ -250,7 +312,6 @@ Future<DateTime> _preparer({int numCourse = 1}) async {
   await _semerToutesLesArrivees();
 
   // Données du scénario : une seule course suivie, déjà résolue.
-  final dep = DateTime.now().subtract(const Duration(minutes: 60));
   SharedPreferences.setMockInitialValues(
     _prefs(tracked: [json.encode(_suivi(dep, numCourse: numCourse).toJson())]),
   );
@@ -272,7 +333,8 @@ Future<DateTime> _preparer({int numCourse = 1}) async {
 List<String> _erreursRendu = <String>[];
 
 /// Recense les erreurs de rendu collectées jusqu'ici (aucune n'est masquée).
-List<String> _debordements(WidgetTester tester) => List<String>.from(_erreursRendu);
+List<String> _debordements(WidgetTester tester) =>
+    List<String>.from(_erreursRendu);
 
 /// Vrai si la ligne désigne un débordement du COMPOSANT A6.
 ///
@@ -453,13 +515,13 @@ List<String> _resoudreSitesPreexistants() {
   final cache = _sitesResolus;
   if (cache != null) return cache;
 
-  final source =
-      File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+  final source = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
   final brut = source.split('\n');
   // Normalisation identique à celle des fenêtres : espaces compactés, et
   // espaces de fin retirés. La comparaison ne dépend donc ni de
   // l'indentation exacte ni des espaces ajoutés par un formateur.
-  final lignes = brut.map((l) => l.trim().replaceAll(RegExp(r'\s+'), ' ')).toList();
+  final lignes =
+      brut.map((l) => l.trim().replaceAll(RegExp(r'\s+'), ' ')).toList();
 
   final adresses = <String>[];
   final problemes = <String>[];
@@ -489,7 +551,8 @@ List<String> _resoudreSitesPreexistants() {
     }
     final contenuFautif = brut[n - 1];
     final colonneReelle = contenuFautif.indexOf('Row(');
-    final colonne = colonneReelle >= 0 ? colonneReelle + 1 : site.colonneAttendue;
+    final colonne =
+        colonneReelle >= 0 ? colonneReelle + 1 : site.colonneAttendue;
     if (colonne != site.colonneAttendue) {
       problemes.add('COLONNE INATTENDUE pour « ${site.nom} » : '
           '$colonne au lieu de ${site.colonneAttendue} — le site a changé '
@@ -571,9 +634,8 @@ bool _estPreexistant(String ligne) =>
 /// antérieures à A6 et hors de son composant, sont rapportées sans échec.
 void _verifierDebordements(String scenario, List<String> excs) {
   final a6 = excs.where(_concerneBlocA6).toList();
-  final autres = excs
-      .where((e) => !_concerneBlocA6(e) && !_estPreexistant(e))
-      .toList();
+  final autres =
+      excs.where((e) => !_concerneBlocA6(e) && !_estPreexistant(e)).toList();
   if (a6.isNotEmpty || autres.isNotEmpty) {
     fail('$scenario : débordement(s) non autorisé(s) — '
         'A6=${a6.length} origineInconnue=${autres.length}\n'
@@ -591,8 +653,8 @@ String _rapport(List<String> excs) {
   String locs(Iterable<String> l) {
     final out = <String>{};
     for (final e in l) {
-      for (final m in RegExp(r'lib/[a-zA-Z0-9_/]+\.dart:(\d+):(\d+)')
-          .allMatches(e)) {
+      for (final m
+          in RegExp(r'lib/[a-zA-Z0-9_/]+\.dart:(\d+):(\d+)').allMatches(e)) {
         out.add(m.group(0)!.split('/').last);
       }
     }
@@ -601,9 +663,8 @@ String _rapport(List<String> excs) {
 
   final a6 = excs.where(_concerneBlocA6).toList();
   final avant = excs.where(_estPreexistant).toList();
-  final autres = excs
-      .where((e) => !_concerneBlocA6(e) && !_estPreexistant(e))
-      .toList();
+  final autres =
+      excs.where((e) => !_concerneBlocA6(e) && !_estPreexistant(e)).toList();
   return 'A6=${a6.length} préexistants=${avant.length} '
       'autres=${autres.length}'
       '${a6.isEmpty ? '' : ' | A6→${locs(a6)}'}'
@@ -784,7 +845,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   testWidgets('A6-E1 — sans ex æquo : texte historique, ni badge ni rang',
       (tester) async {
-    await _preparer(numCourse: 1);
+    await _preparer(tester, numCourse: 1);
 
     final res = await _pendantEcran<(String?, List<String>)>(tester,
         largeurDp: 400, hauteurDp: 900, corps: () async {
@@ -805,7 +866,8 @@ void main() {
       expect(find.byType(BadgeExAequo), findsNothing,
           reason: 'A6 : le badge n\'apparaît QUE sur un ex æquo réel');
       expect(find.byType(LigneArriveeExAequo), findsNothing,
-          reason: 'A6 : `LigneArriveeExAequo` n\'est instancié que sur ex æquo');
+          reason:
+              'A6 : `LigneArriveeExAequo` n\'est instancié que sur ex æquo');
       expect(find.text('Ex æquo'), findsNothing);
       for (final rang in ['1er', '2e', '3e', '4e', '5e']) {
         expect(find.text(rang), findsNothing,
@@ -834,7 +896,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   testWidgets('A6-E2 — ex æquo : badge gris, numéros dorés, rangs officiels',
       (tester) async {
-    await _preparer(numCourse: 2);
+    await _preparer(tester, numCourse: 2);
 
     final excs = await _pendantEcran<List<String>>(tester,
         largeurDp: 400, hauteurDp: 900, corps: () async {
@@ -891,7 +953,8 @@ void main() {
       expect(find.text('2e'), findsOneWidget,
           reason: 'B-2 bis : N°4, seul au rang 2, porte « 2e »');
       expect(find.text('5e'), findsOneWidget,
-          reason: 'B-2 bis : N°6, seul au rang 5, porte « 5e » (position sautée)');
+          reason:
+              'B-2 bis : N°6, seul au rang 5, porte « 5e » (position sautée)');
       expect(find.text('4e'), findsNothing,
           reason: 'A6 : le rang 4 n\'existe pas — [[7],[4],[11,9],[6]] saute '
               'de 3 à 5, la position 4 est consommée par le second ex æquo');
@@ -913,7 +976,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   testWidgets('A6-E3 — 320 dp avec ex æquo : le composant A6 ne déborde pas',
       (tester) async {
-    await _preparer(numCourse: 3);
+    await _preparer(tester, numCourse: 3);
 
     final excs = await _pendantEcran<List<String>>(tester,
         largeurDp: 320, hauteurDp: 900, corps: () async {
@@ -938,7 +1001,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   testWidgets('A6-E4 — 320 dp + texte ×2 : le composant A6 ne déborde pas',
       (tester) async {
-    await _preparer(numCourse: 2);
+    await _preparer(tester, numCourse: 2);
 
     final excs = await _pendantEcran<List<String>>(tester,
         largeurDp: 320,
@@ -950,8 +1013,7 @@ void main() {
         //    entre dans la fenêtre. À 1600 dp : `carte=1 badge=1 ligne=1`.
         //    Le débordement horizontal, lui, reste mesuré à largeur 320.
         hauteurDp: 1600,
-        echelleTexte: 2.0,
-        corps: () async {
+        echelleTexte: 2.0, corps: () async {
       // [[7],[4],[11,9],[6]] : DEUX ex æquo (spécification B-2 bis).
       expect(find.byType(BadgeExAequo), findsNWidgets(2));
       expect(find.text('Ex æquo'), findsNWidgets(2),
@@ -980,7 +1042,7 @@ void main() {
   testWidgets(
       'A6-E5 — tailles conservées : 12 / 10 / 12 / 9, sans contournement',
       (tester) async {
-    await _preparer(numCourse: 2);
+    await _preparer(tester, numCourse: 2);
 
     final excs = await _pendantEcran<List<String>>(tester,
         largeurDp: 320, hauteurDp: 900, corps: () async {
@@ -1037,9 +1099,9 @@ void main() {
   testWidgets('A6-E6 — présentation compacte à 600 dp, repli à 320 dp',
       (tester) async {
     Future<double> hauteurA(double largeur) async {
-      await _preparer(numCourse: 3);
-      return _pendantEcran<double>(tester,
-          largeurDp: largeur, hauteurDp: 900, corps: () async {
+      await _preparer(tester, numCourse: 3);
+      return _pendantEcran<double>(tester, largeurDp: largeur, hauteurDp: 900,
+          corps: () async {
         final h = tester.getSize(find.byType(LigneArriveeExAequo)).height;
         // Échoue sur A6 ET sur toute erreur d\'origine inconnue.
         _verifierDebordements('A6-E6', _debordements(tester));
