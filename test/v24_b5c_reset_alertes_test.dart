@@ -37,6 +37,8 @@ import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/backup_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ─── Store à suspension déterministe ───────────────────────────────────────
 
 /// Store en mémoire dont chaque écriture peut être SUSPENDUE à la demande.
@@ -286,6 +288,17 @@ void main() {
 
   setUp(() {
     installerStore(<String, Object>{});
+    // ★ R21 §5/§10 — le double doit REFLÉTER LE STOCKAGE dans ce fichier.
+    //   Deux assertions portent sur l'effet disque de la file :
+    //     • V24-17 : la clé historique doit avoir DISPARU après migration
+    //       confirmée (c'est la règle 1 de `_migrerFileNotificationsSiBesoin`) ;
+    //     • V24-18 : la dernière écriture du cycle doit être le SET de la clé
+    //       physique `flutter.hippique_pending_notifs`.
+    //   Avec le mode « apathique », ces deux assertions ne mesuraient plus
+    //   rien et échouaient : le défaut était dans MON double, pas dans la
+    //   production ni dans le test.
+    installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+    AlertService.instance.reinitialiserChaineFilePourTest();
   });
 
   tearDown(() {

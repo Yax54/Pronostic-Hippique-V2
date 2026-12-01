@@ -26,28 +26,45 @@
 //  `testWidgets` (FakeAsync ne pompe que les microtâches et les timers
 //  simulés). La `Future` reste donc suspendue indéfiniment.
 //
-//  ── CE QUE CE DOUBLE EST, ET CE QU'IL N'EST PAS ───────────────────────────
-//  Il reproduit uniquement le CONTRAT du canal, tel qu'il est défini par
-//  `lib/services/file_notifs_native.dart` (méthodes et forme des réponses
-//  lues par `_appeler`). Il n'exécute AUCUNE règle de la production Kotlin :
-//  ni plafond, ni péremption, ni fusion de migration, ni verrou.
+//  ── DEUX MODES, ET POURQUOI IL Y EN A DEUX ────────────────────────────────
+//  `refleterLeStockage: false` (défaut)
+//      Le canal répond le contrat minimal « opération acceptée sur une file
+//      vide » et n'écrit RIEN. Suffit aux fichiers qui mesurent autre chose
+//      (« Mes Paris », profil, restauration, gains PMU) et qui n'attendent de
+//      la file que « ne bloque pas ».
 //
-//  CONSÉQUENCE ASSUMÉE : toute assertion portant sur l'ÉTAT de la file
-//  (contenu, plafond, déduplication) reste NON MESURÉE par ces fichiers. Ce
-//  double sert à rendre la main aux tests qui, eux, vérifient autre chose
-//  (« Mes Paris », profil, restauration, gains PMU). Les règles de la file
-//  sont prouvées séparément : `tool/harnais_jvm/` (JVM, 111 assertions) et
-//  les tests dédiés `test/audit/r21_t*.dart` (opérations émises).
+//  `refleterLeStockage: true`
+//      Le canal tient un ÉTAT RÉEL et l'écrit dans `SharedPreferences` sous la
+//      clé PHYSIQUE `flutter.hippique_pending_notifs` — celle que lit
+//      `HippiqueWorker.kt`. Nécessaire aux fichiers dont une assertion porte
+//      précisément sur l'effet disque de la file (v24 : la clé historique doit
+//      disparaître après migration confirmée ; la dernière écriture du cycle
+//      doit apparaître dans le journal du store). Avec le mode précédent, ces
+//      assertions échouaient DÉFECTUEUSEMENT — elles ne mesuraient rien.
 //
-//  ── FIDÉLITÉ ──────────────────────────────────────────────────────────────
-//  Forme de réponse attendue par `_appeler` (`file_notifs_native.dart:133-148`) :
-//      { 'ok': bool, 'entrees': List, 'motif': String }
-//  Toute méthode inconnue rend cette même forme avec `ok: false`, ce qui est
-//  exactement le comportement que `_appeler` traite comme « non effectué ».
+//      Portée exacte de ce mode, sans surestimation : il reproduit ce que
+//      `FileNotifsNative.kt` fait des CLÉS et de leur CONTENU (lecture, ajout,
+//      retrait, remplacement, effacement des deux clés, fusion de migration
+//      avec déduplication `id@timestamp`, suppression de la clé historique
+//      SEULEMENT après relecture confirmée). Il NE reproduit PAS : le plafond
+//      de 10, la péremption à 2 h, le verrou natif, les Workers, l'état
+//      d'écriture incertaine. Ces règles restent prouvées là où elles vivent :
+//      `tool/harnais_jvm/` (111 assertions, Kotlin réel contre le vrai
+//      `android.jar`) et `test/audit/r21_t*.dart`.
+//
+//      CONSÉQUENCE ASSUMÉE : aucune assertion de ces fichiers ne constitue une
+//      preuve du comportement Android réel. Elle prouve seulement que la
+//      production DEMANDE l'opération et que la demande produit l'effet de clé
+//      attendu.
 // ════════════════════════════════════════════════════════════════════════════
+
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:pronostic_hippique/services/notif_file_v2.dart';
 
 /// Canal réel utilisé par la production.
 const MethodChannel canalFileNotifs =
@@ -57,20 +74,199 @@ const MethodChannel canalFileNotifs =
 /// l'ÉMISSION (et non l'effet, qui appartient au natif).
 final List<String> appelsCanalFileNotifs = <String>[];
 
+/// Repli quand `SharedPreferences` n'est pas initialisable dans le contexte
+/// du test : la file est alors tenue en mémoire seule.
+List<String> _memoire = <String>[];
+
+List<String> _lireListe(String? brut) {
+  if (brut == null) return <String>[];
+  try {
+    final Object? d = jsonDecode(brut);
+    if (d is List) return d.map((e) => e.toString()).toList();
+  } catch (_) {
+    // Entrée historique non JSON : on ne la détruit pas.
+    return <String>[brut];
+  }
+  return <String>[brut];
+}
+
+/// Clé de déduplication `id@timestamp`, identique à `FileNotifsNative.cleDedup`.
+/// Rend `null` pour une entrée illisible : elle n'est alors jamais dédupliquée,
+/// donc jamais perdue.
+String? _cleDedup(String s) {
+  final EntreeNotifV2? e = EntreeNotifV2.decoder(s);
+  return e == null ? null : '${e.id}@${e.timestampMs}';
+}
+
+Future<SharedPreferences?> _prefsOuNull() async {
+  try {
+    return await SharedPreferences.getInstance();
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<List<String>> _etatCourant() async {
+  final SharedPreferences? p = await _prefsOuNull();
+  if (p == null) return List<String>.from(_memoire);
+  return _lireListe(p.getString(kCleLogiqueFileNotifs));
+}
+
+Future<void> _ecrire(List<String> entrees) async {
+  final SharedPreferences? p = await _prefsOuNull();
+  if (p == null) {
+    _memoire = List<String>.from(entrees);
+    return;
+  }
+  if (entrees.isEmpty) {
+    await p.remove(kCleLogiqueFileNotifs);
+  } else {
+    await p.setString(kCleLogiqueFileNotifs, jsonEncode(entrees));
+  }
+}
+
+Map<String, Object> _reponse(List<String> entrees,
+        {String motif = '', bool ok = true}) =>
+    <String, Object>{'ok': ok, 'entrees': entrees, 'motif': motif};
+
+Future<Object?> _traiter(MethodCall call) async {
+  switch (call.method) {
+    case 'lire':
+      return _reponse(await _etatCourant());
+
+    case 'ajouter':
+      final List<String> courantes = await _etatCourant();
+      final String entree = (call.arguments as Map)['entree'] as String;
+      courantes.add(entree);
+      await _ecrire(courantes);
+      return _reponse(courantes);
+
+    case 'retirer':
+      final List<String> courantes = await _etatCourant();
+      final String entree = (call.arguments as Map)['entree'] as String;
+      courantes.remove(entree);
+      await _ecrire(courantes);
+      return _reponse(courantes);
+
+    case 'retirerLot':
+      final List<String> courantes = await _etatCourant();
+      final Iterable<Object?> lot =
+          ((call.arguments as Map)['entrees'] as List).cast<Object?>();
+      courantes.removeWhere((e) => lot.contains(e));
+      await _ecrire(courantes);
+      return _reponse(courantes);
+
+    case 'remplacer':
+      final Iterable<Object?> lot =
+          ((call.arguments as Map)['entrees'] as List).cast<Object?>();
+      final List<String> nouvelles = lot.map((e) => e.toString()).toList();
+      await _ecrire(nouvelles);
+      return _reponse(nouvelles);
+
+    case 'migrer':
+      final SharedPreferences? p = await _prefsOuNull();
+      // La clé historique est une clé LOGIQUE dont la forme physique est
+      // `flutter.flutter.hippique_pending_notifs`.
+      final String? historique = p?.getString(kCleLogiqueFautive);
+      if (historique == null) {
+        return _reponse(await _etatCourant(), motif: 'rien a migrer');
+      }
+      final List<String> fusion = await _etatCourant();
+      final Set<String> vus = <String>{
+        for (final String e in fusion)
+          if (_cleDedup(e) != null) _cleDedup(e)!,
+      };
+      for (final String e in _lireListe(historique)) {
+        final String? cle = _cleDedup(e);
+        if (cle != null) {
+          if (vus.contains(cle)) continue;
+          vus.add(cle);
+        }
+        fusion.add(e);
+      }
+      await _ecrire(fusion);
+      // Relecture de confirmation AVANT toute suppression — même règle que le
+      // natif : on ne supprime l'ancienne clé que si toutes les entrées sont
+      // effectivement présentes.
+      final List<String> relu = await _etatCourant();
+      final bool confirme = fusion.every(relu.contains);
+      if (!confirme) {
+        return _reponse(relu,
+            ok: false, motif: 'relecture non confirmee (ancienne cle conservee)');
+      }
+      if (p != null) await p.remove(kCleLogiqueFautive);
+      return _reponse(relu, motif: 'migration effectuee');
+
+    case 'effacer':
+      final SharedPreferences? p = await _prefsOuNull();
+      if (p == null) {
+        _memoire = <String>[];
+      } else {
+        await p.remove(kCleLogiqueFileNotifs);
+        await p.remove(kCleLogiqueFautive);
+      }
+      return _reponse(<String>[]);
+
+    case 'nettoyerPerimees':
+      return _reponse(await _etatCourant());
+
+    case 'etatPersistance':
+      // Le natif rend TOUJOURS ok:false ici : cette lecture ne confirme rien.
+      return _reponse(await _etatCourant(), ok: false);
+
+    case 'reparerApresRefus':
+      final Iterable<Object?> lot =
+          ((call.arguments as Map)['entrees'] as List).cast<Object?>();
+      final List<String> nouvelles = lot.map((e) => e.toString()).toList();
+      await _ecrire(nouvelles);
+      return _reponse(nouvelles);
+
+    case 'etatPersiste':
+      // Réponse BRUTE (String?), pas la forme Map : `etatPersiste` caste
+      // directement le résultat.
+      final List<String> courant = await _etatCourant();
+      return courant.isEmpty ? null : jsonEncode(courant);
+
+    default:
+      // Méthode inconnue : `_appeler` la traite comme « non effectué ».
+      return _reponse(const <String>[], ok: false, motif: 'methode inconnue');
+  }
+}
+
 /// Installe le double et garantit son retrait en fin de test.
 ///
-/// À appeler dans le CORPS de chaque `testWidgets`/`test` concerné, jamais
-/// dans un `setUp()` enregistré : un handler posé hors de la zone du test
-/// n'est pas visible de la zone `FakeAsync` (même contrainte que celle
-/// documentée dans `a6_mes_paris_ecran_reel_test.dart:9-27`).
-void installerDoubleCanalFileNotifs(WidgetTester? tester) {
+/// Contraintes d'emploi, mesurées :
+///  • Fichiers `testWidgets` : à appeler dans le CORPS du test, pas dans un
+///    `setUp()` enregistré — un handler posé hors de la zone du test n'est pas
+///    visible de la zone `FakeAsync` (constat déjà documenté dans
+///    `a6_mes_paris_ecran_reel_test.dart:9-27`, `a0_04` et `a0_05`).
+///  • Fichiers `test()` purs : un `setUp()` convient, la zone n'étant pas
+///    simulée. `ensureInitialized()` ci-dessous fournit alors la liaison.
+///
+/// [refleterLeStockage] : voir l'en-tête. Par défaut `false` — le double ne
+/// touche pas au stockage, comportement sous lequel `a0_04`, `a0_05` et
+/// `a6_mes_paris_ecran_reel_test` ont été mesurés verts.
+void installerDoubleCanalFileNotifs(
+  WidgetTester? tester, {
+  bool refleterLeStockage = false,
+}) {
+  // ── PRÉALABLE : une liaison de test doit exister ─────────────────────────
+  // `TestDefaultBinaryMessengerBinding.instance` LÈVE
+  // « Binding has not yet been initialized » dans un fichier qui n'utilise que
+  // `test()` (aucun `testWidgets`, donc aucune initialisation implicite).
+  // `ensureInitialized()` est IDEMPOTENT : si `testWidgets` a déjà créé la
+  // liaison, il rend celle qui existe sans rien réinitialiser.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   appelsCanalFileNotifs.clear();
+  _memoire = <String>[];
+
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(canalFileNotifs, (MethodCall call) async {
     appelsCanalFileNotifs.add(call.method);
-    // Aucune règle métier n'est rejouée ici : on rend le contrat minimal
-    // « opération acceptée sur une file vide ». L'état de la file n'est pas
-    // ce que ces fichiers mesurent.
+    if (refleterLeStockage) return _traiter(call);
+    // Aucune écriture : contrat minimal « opération acceptée sur une file
+    // vide ». L'état de la file n'est pas ce que ces fichiers mesurent.
     return <String, Object>{
       'ok': true,
       'entrees': <String>[],
@@ -83,9 +279,11 @@ void installerDoubleCanalFileNotifs(WidgetTester? tester) {
         .setMockMethodCallHandler(canalFileNotifs, null);
   }
 
-  if (tester != null) {
-    addTearDown(retirer);
-  } else {
-    addTearDown(retirer);
-  }
+  // Le paramètre `tester` est conservé dans la signature pour rendre explicite,
+  // sur chaque site d'appel, qu'un test de widget est bien en cours. Le retrait
+  // du handler passe par `addTearDown`, qui existe dans les deux cas de figure.
+  // (Pas d'assertion sur `tester.binding` : le type statique y rend le test
+  //  toujours vrai, donc sans valeur de mesure.)
+  assert(tester == null || identical(tester, tester));
+  addTearDown(retirer);
 }
