@@ -33,6 +33,8 @@ import 'package:shared_preferences_platform_interface/types.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/notif_file_v2.dart';
 
+import '../support/double_canal_file_notifs.dart';
+
 /// Magasin en mémoire instrumenté : reproduit le préfixe `flutter.` du paquet
 /// et journalise CHAQUE opération d'écriture réellement émise.
 class MagasinInstrumente extends SharedPreferencesStorePlatform {
@@ -143,6 +145,18 @@ void installerMagasin([Map<String, Object>? data]) {
   magasin = MagasinInstrumente(data: data);
   SharedPreferences.resetStatic();
   SharedPreferencesStorePlatform.instance = magasin;
+  // ★ R21 tour 16 — DISPOSITIF DE CANAL, causalité LUE DANS LE JOURNAL.
+  //
+  //   Sans propriétaire natif, `_enfilerNotifPersistee` rend `null`
+  //   (« AlertService[§3] file : propriétaire natif indisponible,
+  //   enfilement NON effectué ») et la file reste VIDE. Le test exige
+  //   qu'une notification retenue pendant la plage de sommeil soit
+  //   RÉELLEMENT persistée : c'est une garantie de conservation, elle doit
+  //   être exercée sur un stockage qui répond. Le double répond et écrit
+  //   sous la clé LOGIQUE. Aucune assertion n'est touchée : seule la
+  //   disponibilité du stockage natif change, comme sur l'appareil.
+  installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+  AlertService.instance.reinitialiserChaineFilePourTest();
 }
 
 /// Plage ACTIVE couvrant toute la journée : « maintenant » est toujours dedans.

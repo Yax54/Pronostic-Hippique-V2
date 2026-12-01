@@ -1453,6 +1453,36 @@ class AlertService extends ChangeNotifier {
         // Persistée (ou émise par le canal) : l'identifiant est consommé
         // MAINTENANT, donc une seconde émission est bien un doublon.
         _sentAlertIds.add(alert.id);
+        // ★ R21 tour 16 (§2) — LA CONSOMMATION DOIT ÊTRE PERSISTÉE.
+        //
+        //   ANOMALIE MESURÉE (sonde, pas raisonnement) : sans cette ligne,
+        //   l'identifiant consommé n'existait QU'EN RAM. Le `_save()` de
+        //   `_addAlert` est appelé AVANT cette continuation, donc l'état
+        //   écrit sur le disque ne contenait jamais le nouvel identifiant :
+        //
+        //       emis=true  nbSent RAM=0  puis 1
+        //       disque juste après l'émission : []
+        //       disque après 200 ms            : []
+        //       RAM et disque concordent ? false
+        //
+        //   CONSÉQUENCE RÉELLE (pas théorique) : au redémarrage suivant,
+        //   `_load()` reconstruit `_sentAlertIds` à partir du DISQUE, donc
+        //   VIDE. La déduplication ne survit pas au redémarrage : une
+        //   notification déjà émise peut être RÉÉMISE, c'est-à-dire un
+        //   doublon visible par l'utilisateur. C'est exactement le défaut
+        //   n°2 décrit dans `_load()` (« RAM et disque divergeaient : le
+        //   disque ne décrivait plus l'état réel »).
+        //
+        //   Ce correctif ne rouvre PAS R-13 ni la perte silencieuse corrigée
+        //   par `be516e4` : l'identifiant n'est toujours consommé qu'APRÈS
+        //   un verdict de persistance POSITIF. On ne fait que rendre durable
+        //   une consommation déjà décidée. Aucune politique de réessai n'est
+        //   créée, aucun seuil, aucun poids, aucune formule ne sont touchés.
+        //
+        //   L'écriture passe par `_save()`, donc par `_ecrireProtege` : la
+        //   garde de reset, la génération de cache et le registre
+        //   `_ecrituresEnCours` s'appliquent comme partout ailleurs.
+        _save().ignore();
       } else {
         // Non persistée ET non émise : l'identifiant N'EST PAS consommé.
         // L'alerte reste éligible, comme avant sa première tentative.

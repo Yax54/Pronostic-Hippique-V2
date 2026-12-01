@@ -52,6 +52,8 @@ import 'package:pronostic_hippique/services/gains_tardifs_en_attente.dart';
 import 'package:pronostic_hippique/services/gains_tardifs_notifies_store.dart';
 import 'package:pronostic_hippique/services/gains_tardifs_regles.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 const String _cleTickets = 'user_predictions_v2';
 const String _cleAlertes = 'alert_history_v1';
 
@@ -150,6 +152,17 @@ void main() {
     tmp = await Directory.systemTemp.createTemp('f6_backup_');
     cheminTmp = tmp.path;
     PathProviderPlatform.instance = _FakePathProvider(cheminTmp);
+    // ★ R21 tour 16 — DISPOSITIF DE CANAL, causalité LUE DANS LE JOURNAL.
+    //   P5.7 échoue sur `Expected: <1> / Actual: <2>` avec, dans le même
+    //   journal : « AlertService[§2] notification NON traitée, identifiant
+    //   rendu éligible : gainTardif_b7 ». Sans natif, la file ne persiste
+    //   rien, le verdict est négatif, l'identifiant N'EST PAS consommé et la
+    //   seconde émission passe : le doublon n'est pas un défaut de
+    //   déduplication, c'est une persistance refusée par l'absence de natif.
+    //   Le double rend un verdict POSITIF pour les cas qui doivent réussir ;
+    //   les branches de refus restent exercées par les tests dédiés.
+    installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+    AlertService.instance.reinitialiserChaineFilePourTest();
   });
 
   tearDown(() async {
