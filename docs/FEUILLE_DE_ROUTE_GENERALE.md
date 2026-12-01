@@ -4,8 +4,15 @@
 > Remplace `docs/FEUILLE_DE_ROUTE_REPRISE_20261130.md` comme **point d'entrée unique**,
 > sans l'effacer : les anciens documents restent en place pour la traçabilité.
 >
-> **Jalon de référence de ce document :** commit `72f328f7eabb4550d3d006ffebe29aee3a058c38`,
-> branche `main`, sauvegardé sur GitHub (`Yax54/Pronostic-Hippique-V2`).
+> **Jalon de référence de ce document :** commit `72f328f7eabb4550d3d006ffebe29aee3a058c38`
+> (dernier commit **de code** — état du code que ce document décrit), branche `main`,
+> sauvegardé sur GitHub (`Yax54/Pronostic-Hippique-V2`).
+>
+> **Révision documentaire :** **R2** — rectification des statuts A22 / A23 / A24 / A26 / A27
+> (§16). Premier versionnement du document : `2f46963` (R1). Le SHA de cette révision R2 n'est
+> pas encore connu à l'instant où ces lignes sont écrites : il est **impossible** de citer son
+> propre commit à l'intérieur du fichier qu'il versionne. Il est reporté au **rapport final** et
+> dans la ligne « Jalon » du §2 par la révision suivante (règle §14.3-3).
 >
 > **Nature de cette mise à jour : exclusivement documentaire.** Aucun code de production,
 > aucun test, aucun mécanisme protégé n'a été modifié pour produire ce document.
@@ -28,6 +35,8 @@ conversation.
 | R0.7 | Aucun test ne doit être neutralisé, supprimé ou affaibli pour obtenir un résultat artificiellement positif. |
 | R0.8 | Un chantier terminé **ne se rouvre pas**. Un chantier à moitié fait ne se déclare pas terminé. |
 | R0.9 | Toute information introuvable est **signalée** (§13), jamais inventée. |
+| **R0.10** | **Un statut s'établit par la CHRONOLOGIE, jamais par le seul registre d'audit.** Un rapport d'audit décrit l'état du code **à la date de rédaction de son contenu**, pas à la date de son versionnement. Un registre d'anomalies est un **inventaire de constats**, **jamais un plan de correction à venir**. Avant d'inscrire une anomalie comme « à réaliser », il faut : (1) dater le contenu du rapport, (2) lister les commits **postérieurs** à cette date touchant les fichiers concernés, (3) vérifier dans le **code actuel**, (4) vérifier par **exécution des tests** quand ils existent. Tant que ces quatre étapes ne sont pas faites, le statut est **STATUT NON DOCUMENTÉ**, jamais « À RÉALISER ». |
+| **R0.11** | **Distinguer « raccordé » de « exploité ».** Un producteur corrigé qui transmet une donnée honnête ne prouve pas que le consommateur en tire un score non neutre. Les deux états se déclarent séparément. |
 
 ---
 
@@ -394,6 +403,39 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 
 ### §6.3 — BLOC 3 — Fonctionnement général et intégration
 
+> ### ⚠️ AVERTISSEMENT DE DATATION — À LIRE AVANT TOUT STATUT DE CETTE SECTION
+>
+> **Les trois rapports d'audit décrivent l'état du code au 25/11/2026 à 06h22** (commit `2e96aae`),
+> **pas** l'état actuel. Ils ont été **versionnés** le 25/11 à **19h15** (`3dfa8dd`), soit
+> **13 heures après** l'état qu'ils décrivent — et **après** que plusieurs anomalies eurent été
+> corrigées.
+>
+> Chronologie mesurée, qui commande tous les statuts ci-dessous :
+>
+> | Date/heure | Commit | Événement |
+> |---|---|---|
+> | 25/11 **06h22** | `2e96aae` | **État réellement audité** par les 3 rapports |
+> | 25/11 11h49 | `643af65` | **A22** corrigé + **A26** (8 cascades unifiées) |
+> | 25/11 12h59 | `6ed12d1` | A26 site 7 (`bet_bottom_sheet`) |
+> | 25/11 13h11 | `1ec25ac` | **A23** + **A24** corrigés |
+> | 25/11 16h59 | `fd8348e` | Jalon de départ de la clôture BLOC 1 |
+> | 25/11 **19h15** | `3dfa8dd` | **Versionnement des rapports** — contenu déjà périmé sur A22/A23/A24/A26 |
+> | 25/11 **21h41** | `7bccc29` | **A27** : `best_bet_engine.dart` (629 l.) **supprimé** |
+> | 25/11 22h43 | `289d82b` | BLOC 2 : statistiques fabriquées supprimées (BL2-A09) |
+> | 29/11 22h49 | `0168d3f` | Clôture du 29/11 |
+>
+> **Conséquence :** le registre BL3-A01→A50 du §20.1 du rapport est un **inventaire de constats
+> au 25/11 06h22**. Ce n'est **pas** un plan de travail. Le §21.3 du même rapport est un tableau
+> de **rattachement d'anomalies aux chantiers**, pas une liste de travaux à faire.
+>
+> **Phrase explicitement périmée à ne plus citer comme un état :**
+> `RAPPORT_BLOC3.md` **l.1485** — « A22 … Elle n'a pas été corrigée. Elle est signalée. »
+> Vraie au 25/11 06h22, **fausse dès le 25/11 11h49**. Cette phrase est la cause racine d'une
+> erreur de statut corrigée au §16 de ce document.
+>
+> **Règle appliquée désormais (R0.10)** : un statut se dérive de la chronologie, du code actuel
+> et de l'exécution des tests — **jamais** du seul registre d'audit.
+
 - **Périmètre :** 50 numéros, `BL3-A01 → BL3-A50`. **A20 fusionné** dans A19 (conséquence) ⇒
   **49 anomalies distinctes**.
 - **Rapport :** `audit/RAPPORT_BLOC3.md` (3 847 lignes).
@@ -405,8 +447,8 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 | Famille | Défaut | Sites / IDs |
 |---|---|---|
 | **F1** | Clé de course sans date | 7 sites — A05, A29, A35, A37 |
-| **F2** | Critère IA neutralisé | A22, A23, A24 |
-| **F3** | 7 barèmes concurrents | A26, A27 |
+| **F2** | Critère IA neutralisé | A22 (**corrigé** — `643af65`), A23 (**raccordé** — `1ec25ac`, décision P5 reportée), A24 (**raccordé** — `1ec25ac`) |
+| **F3** | 7 barèmes concurrents | A26 (**partiellement** — 8 cascades unifiées), A27 (**corrigé par suppression** — `7bccc29`) |
 | **F4** | Paramètre UI sans effet | 12 constats — A07→A18 |
 | **F5** | Préfixe `flutter.` ignoré | 6 canaux — A32 |
 | **F6** | Double moteur de notification | A31, A34 |
@@ -414,16 +456,18 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 | **F8** | Fonction sans appelant | A28, A43 |
 | **F9** | Conversion temporelle non centralisée | A45, A46, A47 |
 
-**Les 6 défauts P0 du BLOC 3, par rang de priorité absolue :**
+**Les 6 défauts P0 du BLOC 3, par rang de priorité absolue — statut rectifié au §16 :**
 
-| Rang | ID | Défaut | Conséquence mesurée |
-|---|---|---|---|
-| 1 | **A22** | Ancre produite (`$numOfficiel$numOrdre`) ≠ ancre attendue par le critère R | **Critère R neutralisé en permanence** (6 % du score) |
-| 2 | **A26** | 7 barèmes concurrents, 4 figés | La recommandation **affichée** n'est pas celle **enregistrée** |
-| 3 | **A05 / A29** | Clé de course sans date | **Un pari d'hier peut être réglé par la course d'aujourd'hui** |
-| 4 | **A32** | 6 canaux natifs violent le préfixe `flutter.` | 3 fonctionnalités d'arrière-plan **inertes** |
-| 5 | **A31** | 17 champs d'`AlertConfig` ignorés en arrière-plan | L'utilisateur reçoit des alertes qu'il a désactivées |
-| 6 | **A21** | Panne réseau présentée comme « aucune course » | L'utilisateur croit qu'il n'y a pas de course |
+| Rang | ID | Défaut | Conséquence mesurée | Statut réel |
+|---|---|---|---|---|
+| 1 | ~~**A22**~~ | Ancre produite (`$numOfficiel$numOrdre`) ≠ ancre attendue par le critère R | Critère R neutralisé (6 % du score) | **TERMINÉ ET VALIDÉ** — `643af65` (25/11 11h49) ⇒ **ne figure plus parmi les P0 restants** |
+| 2 | **A26** | 7 barèmes concurrents, 4 figés | La recommandation **affichée** n'est pas celle **enregistrée** | **PARTIELLEMENT RÉALISÉ** — reste **1 barème parallèle vivant** |
+| 3 | **A05 / A29** | Clé de course sans date | **Un pari d'hier peut être réglé par la course d'aujourd'hui** | **À RÉALISER** |
+| 4 | **A32** | 6 canaux natifs violent le préfixe `flutter.` | 3 fonctionnalités d'arrière-plan **inertes** | **TERMINÉ TECHNIQUEMENT** (R21, `66cef8c`) |
+| 5 | **A31** | 17 champs d'`AlertConfig` ignorés en arrière-plan | L'utilisateur reçoit des alertes qu'il a désactivées | **À RÉALISER** |
+| 6 | **A21** | Panne réseau présentée comme « aucune course » | L'utilisateur croit qu'il n'y a pas de course | **À RÉALISER** |
+
+**Donc : sur 6 P0, 2 sont terminés (A22, A32), 1 est partiel (A26), 3 restent à traiter (A05/A29, A31, A21).**
 
 **Registre des 50 anomalies BL3 avec statut réel post-R21 :**
 
@@ -440,12 +484,12 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 | A19 | MOYENNE | Deux instances de `ProgrammeScreen` simultanées | Non | **À RÉALISER** |
 | A20 | — | *(fusionné dans A19, non compté)* | — | — |
 | **A21** | **HAUTE / P0** | Panne réseau présentée comme « aucune course aujourd'hui » | Non | **À RÉALISER** |
-| **A22** | **CRITIQUE / P0** | Ancre produite ≠ attendue : **critère R neutralisé** | Non | **À RÉALISER** |
-| A23 | MOYENNE | Terrain figé à « Pelouse » : critère Terrain neutralisé | Non | **À RÉALISER** — mesuré : `score ≠ 50` sur **0/452** partants |
-| A24 | MOYENNE | Catégorie vide : ajustement Handicap/Réclamer inopérant | Non | **À RÉALISER** |
+| **A22** | **CRITIQUE / P0** | Ancre produite ≠ attendue : **critère R neutralisé** | **Oui — pré-R21** | **TERMINÉ ET VALIDÉ** — `643af65` (25/11 **11h49**). Ancre produite en `'R{nR}C{nC}'` (`zone_turf_service.dart:638`), consommateur `_numReunionDepuisAnchor` vérifié (`ia_pronostic_engine.dart:1075`). `RAPPORT_CONSOLIDE_BLOC1.md:425` documente le raccordement. **Réserve :** impact sur les classements non mesuré par exécution comparée (`RAPPORT_BLOC3.md:1486`) |
+| A23 | MOYENNE | Terrain figé à « Pelouse » : critère Terrain neutralisé | **Oui — pré-R21** | **TERMINÉ (raccordement)** — `1ec25ac` (25/11 13h11). `pisteReelle = _pisteDepuisJsonPmu(c)` (`zone_turf_service.dart:562`, l.1737+) : `penetrometre.intitule` prioritaire, `typePiste` ensuite, **chaîne vide** si rien — aucun `'Pelouse'` exécutable. 7 tests `bl3_a23_a24` verts. **Décision métier P5 (surface ≠ état) REPORTÉE à l'étude mathématique conjointe** (chantier 56) : tant que seule la surface est connue, le score reste neutre — mesure `score ≠ 50` sur **0/452** partants au 28/11 (`AUDIT_FONCTIONNEL_19_CRITERES.md`, postérieur à la correction) |
+| A24 | MOYENNE | Catégorie vide : ajustement Handicap/Réclamer inopérant | **Oui — pré-R21** | **TERMINÉ (raccordement + modulation testée)** — `1ec25ac`. `categorieReelle = _categorieDepuisJsonPmu(c)` (`zone_turf_service.dart:563`, injecté l.645 et l.681). Tests `BL3-A24-1` (alimente), `-2` (`INCONNU` → vide), `-3` (**la modulation catégorie s'applique**). **Réserve :** la modulation est prouvée sur données de test, **pas** sur corpus PMU réel ⇒ **validation sur corpus réel inscrite à l'audit TOTAL (chantier 58)** |
 | A25 | FAIBLE | Pronostic ZT jamais alimenté : 3 affichages morts | Non | **À RÉALISER** |
-| **A26** | **CRITIQUE / P0** | Sept barèmes concurrents dont 4 figés | Non | **À RÉALISER** |
-| A27 | MOYENNE | `BestBetEngine` (587 l.) jamais exécuté ; `FusionConfig` seconde identité de classe | Non | **À RÉALISER** |
+| **A26** | **CRITIQUE / P0** | Sept barèmes concurrents dont 4 figés | **Partiel — pré-R21** | **PARTIELLEMENT RÉALISÉ** — `643af65` + `6ed12d1` : **8 cascades unifiées** dans `cascadeRecommandation` (`recommandation_pari_service.dart:195`), **17 sites consommateurs**. Les 4 barèmes figés sont retirés. **RESTE À TRAITER : un barème parallèle subsiste et il est VIVANT** — `_determinerConseil` (`ia_pronostic_engine.dart:876`), exposé l.872, **consommé par `races_screen.dart:754`**, avec ses propres seuils et son propre calcul de confiance (l.840-860). **Aucun test ne couvre sa coexistence** |
+| A27 | MOYENNE | `BestBetEngine` (587 l.) jamais exécuté ; `FusionConfig` seconde identité de classe | **Oui — pré-R21** | **TERMINÉ ET VALIDÉ (par suppression)** — `7bccc29` (25/11 **21h41**, soit **2h26 après** le versionnement des rapports) : `best_bet_engine.dart` (629 l.), `fusion_config_screen.dart` (947 l.), `fusion_config_service.dart` (88 l.) supprimés = **−1 681 lignes**. Vérifié : `FusionConfig` → **0 occurrence** dans `lib/` et `test/` ; `BestBetEngine` → **1 seule occurrence, un commentaire** (`best_bet_screen.dart:609`) |
 | A28 | FAIBLE | `updateFromOpportunities` = stub qui journalise | Non | **À RÉALISER** |
 | **A29** | **HAUTE / P0** | « Analyser » applique le verdict à tous les paris R/C, sans date | Non | **À RÉALISER** |
 | A30 | MOYENNE | `PmuProvider` charge un 2ᵉ programme PMU en parallèle | Non | **À RÉALISER** |
@@ -472,20 +516,26 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 
 **Corrections BLOC 3 rattachées au chantier BLOC 1** (décision de non-duplication déjà fixée) :
 A22, A23, A24, A26, A27 → **corrigées une seule fois, dans le chantier BLOC 1**.
+⇒ **État réel, vérifié au §16 : 4 déjà faites (A22 `643af65`, A23 `1ec25ac`, A24 `1ec25ac` — toutes trois
+avant R21 ; A27 par suppression `7bccc29`). Seul A26 reste ouvert, partiellement.**
+**Note de numérotation :** dans la version R1, le texte du §11.3 appelait cette ligne « chantier 42 »
+alors que ce tableau la numérote **41**. La note du §16.4 tranche : **41 = reliquat BLOC 1**,
+**42 = BLOC 2**.
 
 **Corrections BLOC 3 rattachées au chantier BLOC 2** : A01, A02, A03, A04, A06, A28, A39, A43.
 
 **Tout le reste** est rattaché au chantier BLOC 3 : A05, A07–A18, A19, A21, A29, A30, A31,
 A32, A33, A34, A35, A36, A37, A38, A40, A41, A42, A44, A45, A46, A47, A48, A49, A50.
 
-**Dépendances à respecter impérativement entre les trois chantiers :**
+**Dépendances à respecter impérativement entre les trois chantiers — mises à jour :**
 
 ```
-CHANTIER 1 (IA)      A22 ──► fournit une ancre normalisée
+CHANTIER 1 (IA)      A22 ✅ FAIT ──► ancre normalisée DISPONIBLE
    │
    ▼
 CHANTIER 2 (Analyse) consomme les scores du chantier 1
-   A01/A02 dépendent de A26 (barème unique) : corriger A26 AVANT A01/A02
+   A01/A02 dépendent de A26 (barème unique) : le barème parallèle résiduel
+   (_determinerConseil) doit être traité AVANT de certifier A01/A02
    │
    ▼
 CHANTIER 3 (Intégration) consomme les données des chantiers 1 et 2
@@ -496,12 +546,17 @@ CHANTIER 3 (Intégration) consomme les données des chantiers 1 et 2
 
 **Corrections à ne surtout pas appliquer sans précaution** (source `RAPPORT_BLOC3.md` §20.5) :
 
-- **A22** : corriger **le raccordement des données uniquement**. **Ne pas** toucher la formule
-  du critère R, son poids (`mouvCote: 0.06`), ni les scores historiques. Un recalcul rétroactif
-  **corromprait l'apprentissage**.
+- **A22 — DÉJÀ CORRIGÉ (`643af65`), NE PAS RETOUCHER.** La correction a porté **uniquement sur le
+  raccordement**. La formule du critère R, son poids (`mouvCote: 0.06`) et les scores historiques
+  n'ont **pas** été touchés — c'est ce qui la rend valide. **Toute intervention ultérieure sur
+  A22 serait une régression.** Un recalcul rétroactif **corromprait l'apprentissage**.
 - **A26** : distinguer quatre incidences avant toute action — (a) recommandation affichée,
   (b) type de pari enregistré, (c) statistiques, (d) apprentissage effectif.
   **Aucune corruption de l'apprentissage n'est prouvée : ne pas l'affirmer.**
+  Le travail résiduel porte sur **un seul** point : faire converger ou retirer
+  `_determinerConseil` (`ia_pronostic_engine.dart:876`, consommé par `races_screen.dart:754`).
+  ⚠️ `races_screen.dart` **affiche** ce barème à l'utilisateur : le retirer sans délégation
+  supprimerait un affichage. La correction attendue est une **délégation**, pas une suppression.
 - **A05 / A29** : ajouter la date au raccordement, **sans** réécrire les clés historiques
   persistées.
 
@@ -901,6 +956,7 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 14 | **IAStatScreen** — construction (≈25 commits v10.25→v10.37) | Production | `c7a15a4` → `8c8cf33` | **TERMINÉ ET VALIDÉ** (construction ; contenu à corriger : BL2-A09) |
 | 15 | **MesPariScreen** — existence + couverture P4/P5 | Production + tests | `5ecea51`, `bf99f91` | **TERMINÉ ET VALIDÉ** (datation à corriger : BL3-A05/A29) |
 | 16 | **BLOC 1 de l'audit** — 20 anomalies | Production | `fd8348e` → clôture : `+3308` EXIT=0, 19 fichiers | **TERMINÉ ET VALIDÉ** — **ne pas rouvrir** |
+| 16 bis | **Corrections pré-R21 des anomalies BLOC 3 rattachées au BLOC 1** — **A22** (ancre), **A23** (terrain), **A24** (catégorie), **A27** (suppression `BestBetEngine`) | Production + tests | `643af65` (A22), `1ec25ac` (A23/A24), `7bccc29` (A27, −1 681 l.) · 15 tests dédiés verts | **TERMINÉ ET VALIDÉ** — **ne pas réintroduire, ne pas retoucher** (voir §16) |
 | 17 | **R21** — 40 commits | Production + tests + harnais | `0168d3f..72f328f` · 4 311 tests · 0 err / 0 warn | **TERMINÉ TECHNIQUEMENT — VALIDATION ANDROID RESTANTE** (voir §10.2) |
 
 ### §10.2 — Chantiers R21 pris individuellement
@@ -935,8 +991,8 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 38 | **Décision utilisateur : exécuter la purge 90 j** (§9, pt 10) | aucune | Non | **EN ATTENTE DE DÉCISION UTILISATEUR** |
 | 39 | **Décision utilisateur : BLOC 6** — intégrer le schéma V5 | BLOC 5 | Oui | **BLOQUÉ PAR UNE DÉPENDANCE** |
 | 40 | **Validation Android de R21** (BLOC 8) | un appareil | **Oui, obligatoire** | **À RÉALISER — par l'utilisateur** |
-| 41 | **Chantier BLOC 1 (corrections)** — A22, A23, A24, A26, A27 | aucune (le BLOC 1 **d'audit** est clos ≠ les **corrections** sont faites) | Oui | **À RÉALISER** |
-| 42 | **Chantier BLOC 2** — 22 anomalies BL2 + 8 BL3 rattachées | #35 **et #41** (A26 doit être corrigé **avant** A01/A02) | Oui si UI touchée | **À RÉALISER** |
+| 41 | **Chantier BLOC 1 (corrections résiduelles)** — **A26 uniquement** : convergence du barème parallèle `_determinerConseil` (`ia_pronostic_engine.dart:876` → `races_screen.dart:754`), **par délégation, jamais par suppression** | aucune | Oui (affichage touché) | **PARTIELLEMENT RÉALISÉ** — A22 ✅, A23 ✅, A24 ✅, A27 ✅ ; **seul A26 reste** |
+| 42 | **Chantier BLOC 2** — 22 anomalies BL2 + 8 BL3 rattachées | #35 **et #41** (le barème résiduel doit être traité **avant** de certifier A01/A02) | Oui si UI touchée | **À RÉALISER** |
 | 43 | **Chantier BLOC 3** — datation (F1 : A05, A29, A35, A37) | A30 | Oui | **À RÉALISER** |
 | 44 | **Chantier BLOC 3** — paramètres Profil sans effet (11 constats restants) | A11 fait | Oui | **À RÉALISER** |
 | 45 | **Chantier BLOC 3** — intégrité sauvegarde (A40, A41, A42, A44) | A43 | Oui | **À RÉALISER** |
@@ -975,11 +1031,11 @@ sélectionnée à ce jour.** Ne commencer qu'après finalisation de l'applicatio
 | Question | Réponse mesurée |
 |---|---|
 | Le code est-il sain ? | **Oui** : 4 311 tests verts, 0 échec, `flutter analyze` 0 erreur / 0 avertissement |
-| Est-il sauvegardé ? | **Oui** : `main` = `origin/main` = `72f328f`, 1 220 fichiers suivis |
+| Est-il sauvegardé ? | **Oui** : dernier commit **de code** `main` = `origin/main` = `72f328f`, 1 220 fichiers suivis ; le présent document y ajoute ensuite deux révisions **documentaires** (`2f46963` = R1, puis R2 = §16) |
 | Les mécanismes protégés sont-ils intacts ? | **Oui**, et par construction : `ia_memory_models.dart` n'a **pas** été touché sur tout R21 |
 | L'application est-elle validée ? | **NON.** Aucun comportement Android réel n'a été observé. **Aucun chantier R21 n'est « validé » au sens produit** |
-| L'audit est-il terminé ? | **L'audit est livré** (3 blocs, 88 anomalies distinctes). **Les corrections ne sont pas faites** |
-| Combien d'anomalies restent ? | **Voir §11.2** — décompte honnêté, sans arrondi complaisant |
+| L'audit est-il terminé ? | **L'audit est livré** (3 blocs, 88 anomalies distinctes). **Le BLOC 1 de l'audit est clos et ses corrections principales faites** (dont A22, A23, A24, A27). **Les corrections des BLOC 2 et BLOC 3 ne sont pas faites** |
+| Combien d'anomalies restent ? | **Voir §11.2** — décompte honnête, sans arrondi complaisant |
 
 ### §11.2 — Décompte réel des anomalies restantes
 
@@ -991,24 +1047,32 @@ Source des chiffres : les tableaux du §6.1 (BLOC 1), §6.2 (BLOC 2), §6.3 (BLO
 |---|---|---|---|---|---|
 | **BLOC 1 (audit)** | 20 | **12 CT** (A01, A02, A03, A05, A08, A09, A10, A11, A12, A13, A14, A19) | 0 | **5 DU** (A04, A06, A15, A16, A17) | **3 DM** (A07, A18, A20) — documentés, pas corrigés |
 | **BLOC 2** | 22 | **0** | 0 | 1 (BL2-A19) + 1 (BL2-A16) = **2** | **20** |
-| **BLOC 3 (49 distinctes)** | 49 | **3** (A11, A32, A34) | **5** (A31, A33, A38, A40, A41) | 0 | **41** |
+| **BLOC 3 (49 distinctes)** | 49 | **7** (A11, A22, A23, A24, A27, A32, A34) | **6** (A26, A31, A33, A38, A40, A41) | 0 | **36** |
 | **Points hors blocs** | 11 | **3** (pts 3, 7, 11) | **2** (pts 2, 5) | **2** (pts 9, 10) | **4** (pts 1, 4, 8, + 1 bloqué : pt 6) |
-| **TOTAL** | **102** | **18** | **7** | **9** | **68** |
+| **TOTAL** | **102** | **22** | **8** | **9** | **63** |
 
-**Vérification arithmétique :** 20 + 22 + 49 + 11 = **102**. 18 + 7 + 9 + 68 = **102**. ✓
+**Vérification arithmétique, ligne par ligne et en total :**
+
+- Par source : BLOC 3 → 7 + 6 + 0 + 36 = **49** ✓ · BLOC 1 → 12 + 0 + 5 + 3 = **20** ✓ ·
+  BLOC 2 → 0 + 0 + 2 + 20 = **22** ✓ · hors blocs → 3 + 2 + 2 + 4 = **11** ✓
+- En total : 20 + 22 + 49 + 11 = **102** ✓ et 22 + 8 + 9 + 63 = **102** ✓
 
 **Lecture honnête de ce tableau :**
 
-- **18 éléments terminés**, dont **3 seulement** sont terminés **et validés sans réserve** (pts 3,
-  7, 11 des hors blocs). Les 15 autres sont **TERMINÉS TECHNIQUEMENT — VALIDATION ANDROID
+- **22 éléments terminés**, dont **3 seulement** sont terminés **et validés sans réserve** (pts 3,
+  7, 11 des hors blocs). Les 19 autres sont **TERMINÉS TECHNIQUEMENT — VALIDATION ANDROID
   RESTANTE**.
-- **7 partiels** ne sont **pas** des terminés. Ils seront recomptés au fur et à mesure.
+- **8 partiels** ne sont **pas** des terminés. Ils seront recomptés au fur et à mesure.
 - **9 attendent une décision utilisateur** — aucun code ne peut avancer sans elle.
-- **68 restent réellement à traiter**, dont **41 sur le seul BLOC 3**.
+- **63 restent réellement à traiter**, dont **36 sur le seul BLOC 3**.
 
 **Ce que ce décompte ne dit pas :** il ne mesure **pas la difficulté**. BL2-A12 (ROI faux) est
-une anomalie unique mais P0. A22 (critère R neutralisé) est une anomalie unique mais P0.
-**Le nombre n'est pas la priorité.** Les 6 P0 du §6.3 passent avant les 41 autres.
+une anomalie unique mais P0. **Le nombre n'est pas la priorité.** Les **P0 restants** du §6.3 —
+**A26 (partiel), A05/A29, A31, A21** — passent avant les 36 autres.
+
+**Ce que la rectification du §16 a changé dans ces chiffres :** A22, A23, A24 et A27 sont passées
+de « restant » à « terminé » (+4), et A26 est passée de « restant » à « partiel ». Le total
+« restant » du BLOC 3 est donc passé de **41 à 36**, et le total général de **68 à 63**.
 
 ### §11.3 — Le prochain chantier à commencer
 
@@ -1022,19 +1086,35 @@ coûtent **zéro ligne de code** et bloquent des chantiers entiers :
 | **3** | **BL2-A16** — réactiver ou supprimer 3 écrans morts (1 958 lignes) ? | Ferme un doute permanent sur du code inaccessible |
 
 **Si aucune décision n'est prise, le prochain chantier technique réellement démarrable est le
-chantier 42 — BLOC 1 corrections (A22, A23, A24, A26, A27)** : il ne dépend d'aucune décision
-utilisateur autre que celle déjà acquise de **protéger les formules**.
+chantier 41 — BLOC 1 corrections résiduelles : A26.** Il ne dépend d'aucune décision utilisateur
+autre que celle déjà acquise de **protéger les formules**, et il porte sur **un seul point**.
 
-**Attention capitale pour le chantier 42 :** A22, A23 et A24 consistent à **raccorder la donnée**.
-**Interdiction absolue** de toucher la formule du critère R, `mouvCote: 0.06`, les 19 poids, les
-seuils, le gradient, le TOP3, ou de recalculer l'historique. Un recalcul rétroactif
-**corromprait l'apprentissage** — c'est écrit dans le rapport d'audit, ce n'est pas une précaution
-de style.
+**Périmètre exact du chantier 41 — et il est étroit :** faire converger le barème parallèle
+`_determinerConseil` (`ia_pronostic_engine.dart:876`), exposé l.872, **consommé par
+`races_screen.dart:754`**, vers `cascadeRecommandation` (`recommandation_pari_service.dart:195`)
+qui est déjà l'unique référence et compte **17 consommateurs**.
+
+**⚠️ Attention capitale, spécifique à ce chantier :**
+
+1. `races_screen.dart:754` **affiche** le résultat de ce barème à l'utilisateur. La correction
+   attendue est une **délégation** vers `cascadeRecommandation`, **jamais une suppression sèche** :
+   retirer l'appel sans délégation supprimerait un affichage visible.
+2. Ce barème porte son **propre calcul de confiance** (`facteurVariance`, `IaCalibrationRegistry`,
+   clamp 40–95, l.840-860). Déléguer **déplace** ce calcul : il faut vérifier que
+   `cascadeRecommandation` produit une décision compatible, ou documenter l'écart assumé.
+3. **Interdiction absolue** de toucher la formule du critère R, `mouvCote: 0.06`, les 19 poids, les
+   seuils, le gradient, le TOP3, ou de recalculer l'historique.
+4. **Aucun test ne couvre aujourd'hui la coexistence des deux barèmes.** Le chantier doit donc
+   commencer par **écrire ce test**, pas par modifier le code.
+
+**Ce que le chantier 41 n'a PAS à faire** — parce que c'est **déjà fait** : A22 (ancre, `643af65`),
+A23 (terrain, `1ec25ac`), A24 (catégorie, `1ec25ac`), A27 (suppression `7bccc29`).
 
 ### §11.4 — Ce qu'il ne faut PAS refaire
 
 Source : `docs/FEUILLE_DE_ROUTE_REPRISE_20261130.md` §« Ce qu'il ne faut PAS refaire demain »,
-17 investigations déjà menées et **mesurées**. Y ajouter, après R21 :
+17 investigations déjà menées et **mesurées**. Y ajouter, après R21 et après la rectification
+du §16 :
 
 18. Ne pas re-mesurer la convention des clés : `flutter.` + logique, **E1 4/4**, corrigé et
     migré.
@@ -1047,6 +1127,10 @@ Source : `docs/FEUILLE_DE_ROUTE_REPRISE_20261130.md` §« Ce qu'il ne faut PAS r
 22. Ne pas relancer la cartographie automatique des références : elle **échoue** (§6.1).
 23. Ne pas re-trancher les 28 canaux : c'est une **décision utilisateur**, pas un travail.
 24. Ne pas réintroduire `verifierCotesChute` : sa suppression est une **décision** (**D2**).
+25. **Ne pas « re-corriger » A22, A23, A24 ni A27** : elles sont **faites** (`643af65`, `1ec25ac`,
+    `7bccc29`). Une seconde intervention sur A22 serait une **régression**.
+26. **Ne plus dériver un statut du seul registre d'audit** : appliquer **R0.10** (chronologie →
+    commits postérieurs → code actuel → tests). C'est l'erreur qui a produit le §16.
 
 ---
 
@@ -1067,6 +1151,9 @@ s'appliquent :
 | Ar8 | Distinguer **« en mémoire »** de **« persisté »** dans toute vérification | `6e58acd` |
 | Ar9 | Un **prototype compilé n'est pas une intégration**. `MoteurDartArrierePlan.kt` reste un prototype | `c1a0eae` |
 | Ar10 | Ne jamais présenter une **conception validée** ni un **prototype testé** comme une implémentation terminée | mandat §8 |
+| **Ar11** | **La chronologie prime sur le registre.** Un statut se dérive de : date du contenu du rapport → commits postérieurs → code actuel → exécution des tests. Jamais du seul registre d'audit | **§16** (rectification), règle **R0.10** |
+| **Ar12** | **« Raccordé » ≠ « exploité ».** Un producteur corrigé qui transmet une donnée honnête ne prouve pas que le consommateur en tire un score non neutre | **§16** (A23), règle **R0.11** |
+| **Ar13** | Ne jamais **supprimer** un affichage pour « unifier » : la correction d'un barème est une **délégation**, pas une suppression | **§16** (A26), §11.3 |
 
 ---
 
@@ -1089,7 +1176,11 @@ disponibles.
 | **L-09** | **Le nombre exact de « 100+ tests » de B5c n'est pas vérifiable** depuis le dépôt au jalon | Ordre de grandeur accepté, chiffre non certifié |
 | **L-10** | **`docs/CHANTIER_GLOBAL_RAPPORT_CONSOLIDE(_V2)` sont déclarés PÉRIMÉS** par `CLOTURE_20261129.md` §3.1 | Ils ne sont **pas** cités comme état actuel dans ce document. Conservés pour l'historique uniquement |
 | **L-11** | **`docs/PROPOSITIONS_CONFRONTATION_EXTERNE.md` : AUCUNE proposition n'est implémentée.** 10 propositions P1→P10, soumises à validation conjointe | Ne jamais citer comme acquis. C'est un **document de propositions** |
-| **L-12** | **Le décompte du §11.2 est exact par construction** (102 = 18 + 7 + 9 + 68), mais il **compte des unités hétérogènes** : une anomalie BLOC 3 de gravité FAIBLE pèse autant qu'un P0. Il ne mesure **pas la difficulté** | À lire avec les 6 P0 du §6.3 en tête, jamais seul |
+| **L-12** | **Le décompte du §11.2 est exact par construction** (102 = 22 + 8 + 9 + 63), mais il **compte des unités hétérogènes** : une anomalie BLOC 3 de gravité FAIBLE pèse autant qu'un P0. Il ne mesure **pas la difficulté** | À lire avec les P0 **restants** du §6.3 en tête, jamais seul |
+| **L-13** | **Je n'ai pas relu ligne à ligne les 16 commits postérieurs au 25/11 qui touchent `zone_turf_service.dart`** (fuseau, identité, corpus, alimentation). Je me fonde sur leurs messages, sur l'état final des trois champs (`anchor` l.638, `pisteReelle` l.562, `categorieReelle` l.563) et sur les 15 tests dédiés verts | Les statuts A22/A23/A24 sont établis par **état final + tests**, pas par revue exhaustive de chaque diff intermédiaire |
+| **L-14** | **La modulation catégorie (A24) est prouvée sur données de test uniquement** (`BL3-A24-3`), **pas** sur un corpus PMU réel | D'où la réserve inscrite à l'**audit TOTAL (chantier 58)** |
+| **L-15** | **A23 : aucun test ne prouve que le critère Terrain sort un score ≠ 50 sur données réelles.** La mesure du 28/11 (`AUDIT_FONCTIONNEL_19_CRITERES.md`) donne toujours **0/452** partants non neutres, **malgré** le raccordement corrigé | Le raccordement est fait ; l'**exploitation effective** dépend de P5 (décision métier reportée à l'étude mathématique conjointe, chantier 56) |
+| **L-16** | **A26 : je n'ai pas mesuré l'écart de décision** entre `_determinerConseil` et `cascadeRecommandation` sur un même cas réel | Le périmètre du chantier 41 est identifié, son **impact chiffré** ne l'est pas |
 
 ---
 
@@ -1132,7 +1223,10 @@ correspondant (mandat §12). La mise à jour doit :
 
 1. Passer le statut du chantier concerné à l'un des **9 statuts autorisés**.
 2. Renseigner le **commit de clôture** et la **preuve** correspondante.
-3. Mettre à jour le **SHA du jalon** en tête de document.
+3. Mettre à jour le **SHA du jalon** en tête de document. **Exception explicite et déclarée :**
+   un fichier **ne peut pas citer son propre commit**, puisque son contenu — et donc son SHA —
+   dépend de lui-même. Ce SHA est donc reporté au **rapport de clôture** de la conversation, puis
+   inscrit dans le corps du document **à la révision suivante**.
 4. **Ne supprimer aucune ligne** : marquer les lignes périmées plutôt que les effacer.
 
 ---
@@ -1142,11 +1236,119 @@ correspondant (mandat §12). La mise à jour doit :
 Ce document est **exclusivement documentaire**. Il ne contient **aucune** correction nouvelle,
 **aucune** campagne de tests, **aucune** réouverture de chantier clos, **aucun** développement.
 
-**État au jalon `72f328f7eabb4550d3d006ffebe29aee3a058c38`, branche `main` :**
+**État au jalon `2f46963`, branche `main`, révision documentaire R2, après rectification du §16 :**
+
+**Les 5 statuts rectifiés, tels que démontrés au §16 — formulation définitive de ce document :**
+
+| Anomalie | Statut définitif | Ce qui reste, et où c'est inscrit |
+|---|---|---|
+| **A22** | **TERMINÉE ET VALIDÉE** | **Rien.** `643af65`. Ne pas retoucher : toute intervention serait une régression |
+| **A23** | **RACCORDEMENT TERMINÉ** — la décision **P5** est **reportée à l'étude mathématique conjointe** (chantier 56) | La décision métier « surface ≠ état ». **Pas un travail de code** |
+| **A24** | **RACCORDEMENT ET MODULATION TERMINÉS** — la **validation sur corpus réel** est **inscrite à l'audit TOTAL** (chantier 58) | La mesure sur données PMU réelles. **Pas un travail de code à ce stade** |
+| **A26** | **PARTIELLEMENT RÉALISÉE** — **seul le barème parallèle subsistant reste à traiter** (chantier 41) | `_determinerConseil` → `races_screen.dart:754`, **par délégation**, en commençant par le test de coexistence |
+| **A27** | **TERMINÉE ET VALIDÉE** (par suppression) | **Rien.** `7bccc29`, −1 681 lignes |
 
 - Code sain : **4 311 tests verts**, **0 échec**, **0 erreur d'analyse**, **0 avertissement**.
 - Domaines protégés : **intacts**, et `ia_memory_models.dart` **jamais modifié** sur tout R21.
-- Audit : **livré** (3 blocs, 88 anomalies distinctes). **Corrections : largement à faire.**
+- Audit : **livré** (3 blocs, 88 anomalies distinctes).
+- **Corrections restantes : 63**, dont **36 sur le seul BLOC 3**.
+- **P0 restants : A26 (partiel), A05/A29, A31, A21.**
 - Application : **non validée** au sens produit — aucune mesure Android réelle.
-- Prochain chantier : **décision BL2-A19**, à défaut **chantier 42 — BLOC 1 corrections
-  (A22, A23, A24, A26, A27)**, sans jamais toucher aux formules.
+- Prochain chantier : **décision BL2-A19**, à défaut **chantier 41 — A26 uniquement**, par
+  **délégation** vers `cascadeRecommandation`, **jamais par suppression**, et **en commençant par
+  écrire le test de coexistence qui manque** — sans jamais toucher aux formules.
+
+---
+
+## §16 — RECTIFICATION DOCUMENTAIRE DU STATUT DES 5 ANOMALIES A22/A23/A24/A26/A27
+
+> **Nature : rectification de statuts, exclusivement documentaire.**
+> Aucune ligne de code, aucun test, aucun mécanisme protégé n'a été modifié pour produire cette
+> section. Les preuves citées sont des lectures de code, des `git show --stat` et **une exécution
+> de tests en lecture seule**.
+
+### §16.1 — Ce qui était faux dans la version initiale de ce document
+
+La version initiale du présent document (commit `2f46963`, révision **R1**) inscrivait **A22, A23, A24, A26 et A27**
+parmi les travaux restants de la ligne **41** du tableau du §10.3 — « Chantier BLOC 1 (corrections)
+— A22, A23, A24, A26, A27 », état **À RÉALISER**. **Quatre de ces cinq statuts étaient faux.**
+
+**Ambiguïté de numérotation, à lever d'emblée :** le texte du §11.3 de R1 appelait ce même
+chantier « **chantier 42** », alors que le tableau du §10.3 le numérotait **41** et réservait le
+**42** au BLOC 2. **C'était une incohérence interne à R1, pas une erreur de contenu.** La
+demande utilisateur portant sur « le chantier n° 42 », c'est bien **la ligne « BLOC 1 — A22, A23,
+A24, A26, A27 »** qui est rectifiée ici. La rectification **conserve la numérotation du tableau
+§10.3** (41 = reliquat BLOC 1, 42 = BLOC 2) et **aligne le texte du §11.3** sur elle, au lieu de
+renuméroter — conformément à la règle §14.3-4 (« ne supprimer aucune ligne, marquer les lignes
+périmées »).
+
+**Cause racine, unique et nommée :** j'ai traité le registre du `RAPPORT_BLOC3.md` (§20.1 et §21.3)
+comme un **plan de correction à venir**, alors que c'est un **inventaire de constats arrêté au
+25/11/2026 06h22** (commit `2e96aae`). Le rapport a été **versionné à 19h15** le même jour, soit
+**13 heures après l'état qu'il décrit** — donc **déjà périmé** sur A22, A23, A24 et A26 ; et A27 a
+été corrigé **2h26 après** ce versionnement.
+
+La phrase du rapport qui aurait dû m'alerter, et que je n'ai pas confrontée à l'historique :
+
+> `RAPPORT_BLOC3.md` **l.1485** — « A22 … **Elle n'a pas été corrigée.** Elle est signalée. »
+
+Elle est **vraie au 25/11 06h22** et **fausse dès le 25/11 11h49**. Je l'ai recopiée comme un état.
+
+**Règle corrective adoptée (R0.10, §0) :** un statut se dérive désormais de quatre étapes —
+(1) dater le **contenu** du rapport, (2) lister les commits **postérieurs** touchant les fichiers
+concernés, (3) vérifier dans le **code actuel**, (4) vérifier par **exécution des tests** quand ils
+existent. Tant que les quatre ne sont pas faites, le statut est **STATUT NON DOCUMENTÉ**, jamais
+« À RÉALISER ».
+
+### §16.2 — Statuts rectifiés, preuve par preuve
+
+| Anomalie | Statut initial (faux) | **Statut rectifié** | Preuve décisive | Commit | Date |
+|---|---|---|---|---|---|
+| **A22** — ancre du critère R | À RÉALISER | **TERMINÉ ET VALIDÉ** | Ancre produite en `'R{nR}C{nC}'` (`zone_turf_service.dart:638`) ; consommateur `_numReunionDepuisAnchor` (`ia_pronostic_engine.dart:1075`) ; `RAPPORT_CONSOLIDE_BLOC1.md:425` | `643af65` | 25/11 **11h49** |
+| **A23** — terrain réel | À RÉALISER | **TERMINÉ (raccordement)** · décision **P5 reportée** à l'étude mathématique conjointe | `pisteReelle = _pisteDepuisJsonPmu(c)` (`:562`, fonction l.1737+) : `penetrometre.intitule` → `typePiste` → **chaîne vide**, aucun `'Pelouse'` exécutable. 7 tests verts | `1ec25ac` | 25/11 13h11 |
+| **A24** — catégorie réelle | À RÉALISER | **TERMINÉ (raccordement + modulation testée)** · validation **corpus réel inscrite à l'audit TOTAL** | `categorieReelle = _categorieDepuisJsonPmu(c)` (`:563`, injecté l.645, l.681). Tests `BL3-A24-1/-2/-3` dont `-3` : **la modulation catégorie s'applique** | `1ec25ac` | 25/11 13h11 |
+| **A26** — barèmes concurrents | À RÉALISER (intitulé faux) | **PARTIELLEMENT RÉALISÉ** · reste **1 barème parallèle vivant** | 8 cascades unifiées dans `cascadeRecommandation` (`recommandation_pari_service.dart:195`), **17 consommateurs**. **MAIS** `_determinerConseil` (`ia_pronostic_engine.dart:876`) subsiste, exposé l.872, **consommé par `races_screen.dart:754`** | `643af65`, `6ed12d1` | 25/11 11h49 + 12h59 |
+| **A27** — `BestBetEngine` / `FusionConfig` | À RÉALISER | **TERMINÉ ET VALIDÉ (par suppression)** | `best_bet_engine.dart` (629 l.) + `fusion_config_screen.dart` (947 l.) + `fusion_config_service.dart` (88 l.) supprimés = **−1 681 lignes**. `FusionConfig` → **0 occurrence** ; `BestBetEngine` → **1 commentaire** (`best_bet_screen.dart:609`) | `7bccc29` | 25/11 **21h41** |
+
+### §16.3 — Vérification par exécution (lecture seule)
+
+Commande exécutée, **aucune modification** :
+
+```
+flutter test test/bl3_a23_a24_chaine_terrain_categorie_test.dart \
+             test/b1_a02_coherence_consommateurs_test.dart
+```
+
+**Résultat mesuré : `00:05 +15: All tests passed!`** — **15 tests verts**
+(7 pour A23/A24, 8 pour la cohérence des consommateurs de A22/A26).
+
+**Aucune régression constatée depuis la clôture du BLOC 1** sur ces cinq anomalies.
+
+**Réserve honnête (L-13) :** je me fonde sur ces 15 tests, sur l'état final des trois champs dans
+`zone_turf_service.dart` et sur les messages des 16 commits postérieurs touchant ce fichier — **je
+n'ai pas relu ces 16 diffs ligne à ligne**.
+
+### §16.4 — Ce que la rectification change dans les travaux restants
+
+| Avant rectification (R1) | Après rectification (R2) |
+|---|---|
+| Ligne **41** = « Chantier BLOC 1 (corrections) — **A22, A23, A24, A26, A27** » — **À RÉALISER** (5 anomalies ouvertes) | Ligne **41** = « **A26 uniquement** : convergence du barème parallèle, **par délégation** » — **PARTIELLEMENT RÉALISÉ**. **A22, A23, A24, A27 = TERMINÉES** |
+| Texte du §11.3 de R1 : « prochain chantier = **chantier 42** — BLOC 1 corrections » (**numéro incohérent** avec le tableau §10.3, qui dit 41) | Texte du §11.3 aligné sur le tableau : « prochain chantier = **41** (A26), puis **42** (BLOC 2) ». **Le numéro 42 reste exclusivement le BLOC 2**, comme dans le tableau |
+| Ligne **42** = **BLOC 2** — **À RÉALISER**, dépend de **#35 et #41** | Ligne **42** = **BLOC 2**, périmètre **inchangé**, dépend toujours de **#35** (décision BL2-A19) et de **#41** (désormais A26 seul) |
+| BLOC 3 : **41** restants | BLOC 3 : **36** restants |
+| Total général : **68** restants | Total général : **63** restants |
+| 6 P0 tous ouverts | **2 P0 terminés** (A22, A32) · **1 partiel** (A26) · **3 ouverts** (A05/A29, A31, A21) |
+
+### §16.5 — Ce que cette erreur enseigne, et qui est conservé comme garde-fou
+
+1. **Un rapport d'audit n'est pas un état de code.** Sa date de contenu est la seule qui vaille,
+   pas sa date de versionnement.
+2. **Un registre d'anomalies est un inventaire de constats, jamais un plan de travail.**
+3. **Le versionnement groupé masque la péremption** : ici, 13 heures d'écart entre le contenu et
+   son commit ont suffi à rendre 4 statuts sur 5 faux.
+4. **La vérification par exécution est la seule qui tranche** — elle a confirmé les 15 tests verts
+   et invalidé mes conclusions.
+5. **Cette erreur est du même type que celle déjà documentée au §7.3** (« 0 erreur, 0
+   avertissement » était faux à cause d'un `grep` mal ancré). Deux fois de suite, j'ai fait
+   confiance à un artefact intermédiaire plutôt qu'à la mesure directe. La règle **R0.10** existe
+   pour l'empêcher une troisième fois.
