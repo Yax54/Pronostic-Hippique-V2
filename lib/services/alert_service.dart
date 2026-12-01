@@ -1481,6 +1481,56 @@ class AlertService extends ChangeNotifier {
     if (_resetEnCours) return false;
     if (_sentAlertIds.contains(alert.id)) return false;
 
+    // ★ R21 tour 18 (§4) — COURSE ASYNCHRONE MESURÉE, PUIS FERMÉE.
+    //
+    //   Jusqu'ici `_sentAlertIds` n'était alimenté QUE dans la continuation de
+    //   `_sendNativeNotification`, donc APRÈS plusieurs `await` (enfilement,
+    //   puis émission). Entre la garde `contains` ci-dessus et ce `add`, DEUX
+    //   appels sur le MÊME identifiant franchissaient donc TOUS LES DEUX la
+    //   garde, et DEUX demandes d'émission étaient formulées.
+    //
+    //   MESURÉ, avec un double de canal qui COMPTE les appels et une barrière
+    //   maintenant la première émission EN VOL (`zz_sonde_course_test.dart`,
+    //   conservée dans l'historique du commit) :
+    //
+    //       appels = 2   acceptees = 2   refusees = 0   exceptions = 0
+    //       resultats = [true, true]     nbSent = 1
+    //
+    //   LECTURE DES CINQ INDICATEURS (consigne §2), sans les confondre :
+    //     • appels au canal natif ............ 2   ← le doublon est LÀ
+    //     • émissions acceptées .............. 2
+    //     • identifiants consommés (en RAM) .. 1   (l'`Set` absorbe le second)
+    //     • alertes enregistrées localement .. 2   (`_alerts` en contient 2)
+    //     • notifications actives ............ 1   (même `notifId`, Android
+    //                                                écrase)
+    //
+    //   ⚠️ LE POINT DÉCISIF : « notifications actives = 1 » NE DÉMONTRE PAS
+    //      l'absence de doublon. Android écrase l'AFFICHAGE, mais chaque appel
+    //      traverse `NotificationManager.notify()`, qui redéclenche son et
+    //      vibration, et qui RÉAPPARAÎT si l'utilisateur avait balayé la
+    //      première. Deux appels produisent donc bien deux alertes logiques
+    //      dans l'historique de l'application, et deux sollicitations du
+    //      système. C'est cette anomalie que le correctif ferme.
+    //
+    //   LE CORRECTIF — MINIMAL, ET RÉVERSIBLE.
+    //      La garde devient une RÉSERVATION SYNCHRONE, exécutée AVANT tout
+    //      `await`, exactement ce que la documentation de cette méthode
+    //      revendiquait déjà. Un second appel concurrent voit l'identifiant
+    //      réservé et rend `false` : une seule émission, une seule alerte.
+    //
+    //   ⚠️ POURQUOI UNE RÉSERVATION ET NON UNE CONSOMMATION DÉFINITIVE.
+    //      La garantie de `r21_t8` est IMPÉRATIVE : si rien ne porte la
+    //      notification (canal absent ET enfilement refusé), l'identifiant
+    //      doit redevenir ÉLIGIBLE. Les deux branches d'échec ci-dessous
+    //      RETIRENT donc la réservation — en mémoire ET sur le disque, car le
+    //      `_save()` de cette méthode a déjà persisté la réservation et un
+    //      simple retrait en mémoire laisserait une consommation fantôme qui
+    //      ressusciterait au redémarrage (leçon de `76cacc4`).
+    //
+    //   Aucun seuil, aucun poids, aucune formule, aucun critère IA, aucun TOP3
+    //   ne sont touchés. Le plafond de 200 de `_save()` reste inchangé.
+    _sentAlertIds.add(alert.id);
+
     _alerts.insert(0, alert);
     if (_alerts.length > 100) _alerts.removeLast();
     notifyListeners();
@@ -1525,13 +1575,56 @@ class AlertService extends ChangeNotifier {
         //   `_ecrituresEnCours` s'appliquent comme partout ailleurs.
         _save().ignore();
       } else {
-        // Non persistée ET non émise : l'identifiant N'EST PAS consommé.
-        // L'alerte reste éligible, comme avant sa première tentative.
+        // ★ R21 tour 18 (§4) — ROLLBACK DE LA RÉSERVATION.
+        //
+        //   Non persistée ET non émise : rien ne porte la notification, donc
+        //   l'identifiant doit redevenir ÉLIGIBLE — c'est la garantie de
+        //   `r21_t8` (« aucune perte silencieuse »), qui prime.
+        //
+        //   ⚠️ LE RETRAIT SEUL EN MÉMOIRE NE SUFFIT PAS. Le `_save()` de
+        //      `_addAlert` a DÉJÀ persisté la réservation (il lit
+        //      `_sentAlertIds` à cet instant). Sans réécriture, le disque
+        //      garderait une CONSOMMATION FANTÔME et `_load()` la relirait au
+        //      redémarrage : l'alerte serait perdue définitivement — exactement
+        //      le défaut mesuré lors de `76cacc4`. On réécrit donc après
+        //      retrait, par le même chemin protégé que partout ailleurs.
+        _sentAlertIds.remove(alert.id);
+        // ★ R21 tour 18 (§4) — ET L'ALERTE ELLE-MÊME DOIT DISPARAÎTRE DE
+        //   L'HISTORIQUE. PERte SILENCIEUSE MESURÉE SANS CETTE LIGNE :
+        //
+        //     `_load()` réconcilie l'historique et la déduplication en
+        //     ré-ajoutant dans `_sentAlertIds` TOUT identifiant trouvé dans
+        //     `_alerts` (correctif `cedfcf6`, dont la justification reste
+        //     valable pour le cas NORMAL). Conséquence : l'alerte insérée par
+        //     `_addAlert` avant l'émission, puis laissée là par le rollback,
+        //     faisait RESSUSCITER l'identifiant au redémarrage suivant.
+        //
+        //     Mesuré par C-3 : mémoire 0 → `recharger()` → 1, et la nouvelle
+        //     tentative était refusée. La notification n'ayant jamais été ni
+        //     émise ni enfilée, elle était PERDUE DÉFINITIVEMENT — la « perte
+        //     silencieuse » que le §2 interdit, réintroduite par mon propre
+        //     correctif de réservation.
+        //
+        //   On retire donc l'alerte de l'historique : c'est cohérent, puisque
+        //   `_alerts` EST le journal des alertes réellement délivrées. Une
+        //   alerte dont on vient d'établir qu'aucune voie ne la porte n'a rien
+        //   à y faire. Le retrait est ciblé par IDENTIFIANT, jamais par index,
+        //   et n'enlève qu'UNE occurrence (celle que CET appel vient d'insérer).
+        final int index = _alerts.indexWhere((AppAlert a) => identical(a, alert));
+        if (index >= 0) _alerts.removeAt(index);
+        notifyListeners();
+        _save().ignore();
         debugPrint('AlertService[§2] notification NON traitée, identifiant '
             'rendu éligible : ${alert.id}');
       }
     }).catchError((Object e) {
-      // Une exception équivaut à « non traitée » : on ne consomme pas.
+      // Une exception équivaut à « non traitée » : même rollback qu'au-dessus,
+      // mémoire, historique ET disque, pour les mêmes raisons.
+      _sentAlertIds.remove(alert.id);
+      final int index = _alerts.indexWhere((AppAlert a) => identical(a, alert));
+      if (index >= 0) _alerts.removeAt(index);
+      notifyListeners();
+      _save().ignore();
       debugPrint('AlertService[§2] émission échouée, identifiant rendu '
           'éligible : ${alert.id} — $e');
     });

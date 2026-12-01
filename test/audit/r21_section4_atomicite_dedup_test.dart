@@ -25,14 +25,141 @@
 //   l'appareil » restera une hypothèse tant qu'il n'est pas mesuré.
 // ══════════════════════════════════════════════════════════════════════════
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/alert_service.dart';
 
+import '../support/double_canal_file_notifs.dart';
+import '../support/double_emission_notifs.dart';
+
+const MethodChannel _canalFile =
+    MethodChannel('com.racepredictor.predict/file_notifs');
+
+/// Force l'issue du propriétaire de la FILE (`file_notifs`), indépendamment du
+/// canal d'émission. Sert à provoquer une perte RÉELLE : les deux voies
+/// doivent échouer pour qu'il n'y ait plus rien qui porte la notification.
+void _refuserFile({required bool ok}) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_canalFile, (MethodCall call) async {
+    return <String, Object>{
+      'ok': ok,
+      'entrees': <String>[],
+      'motif': ok ? '' : 'refus_simule',
+    };
+  });
+  // ⚠️ MESURÉ : sans ce retrait, le handler survit au test et s'applique aux
+  //    SUIVANTS (le binding de test est commun au fichier). C-3b puisait ainsi
+  //    dans une file refusée qu'il n'avait pas demandée.
+  addTearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_canalFile, null);
+  });
+}
+
+/// Attend que [condition] devienne vraie, en pompant la boucle d'événements.
+///
+/// ⚠️ POURQUOI PAS `Future.delayed(50 ms)` : un délai arbitraire est soit trop
+///    court — le test échoue alors sans que rien ne soit cassé —, soit trop
+///    long, et il MASQUE une régression de performance du traitement. Dans les
+///    deux cas il ment sur ce qu'il mesure.
+///
+///    Ici on attend la FIN RÉELLE du traitement asynchrone : dès que l'état
+///    observé change, on poursuit. Et si l'état attendu n'arrive JAMAIS,
+///    [StateError] est levée avec le nombre de tours effectués — l'échec est
+///    alors explicite, pas un silence.
+Future<void> _attendreQue(
+  bool Function() condition, {
+  required String description,
+  int maxTours = 2000,
+}) async {
+  for (int i = 0; i < maxTours; i++) {
+    if (condition()) return;
+    await Future<void>.delayed(Duration.zero);
+  }
+  throw StateError(
+    'attendreQue : « $description » n\'est jamais devenu vrai après '
+    '$maxTours tours de boucle. Le traitement asynchrone ne s\'est pas terminé '
+    'comme attendu — ce n\'est pas une lenteur, c\'est un état faux.',
+  );
+}
+
+/// Attend que l'état observé soit STABLE, c'est-à-dire que la chaîne
+/// asynchrone ait fini de produire ses effets.
+///
+/// ⚠️ POURQUOI CETTE SECONDE FORME EST INDISPENSABLE — DÉFAUT MESURÉ EN
+///    ÉCRIVANT CES TESTS : `_sentAlertIds` porte la RÉSERVATION synchrone, donc
+///    `nbSentIdsPourTest == 1` est déjà vrai AVANT que la moindre continuation
+///    n'ait tourné. Attendre cette valeur ne mesurait donc RIEN : le test
+///    poursuivait sur un état intermédiaire, et l'assertion suivante portait
+///    sur un compteur de canal encore à zéro. Deux tests ont été faussement
+///    rouges pour cette raison avant que le défaut ne soit identifié.
+///
+///    Ici on n'attend aucune valeur particulière : on attend que [etat] ne
+///    change PLUS. Tant qu'une continuation est en vol, l'état bouge. C'est un
+///    critère de terminaison, pas une durée arbitraire.
+Future<void> _attendreStable(
+  int Function() etat, {
+  required String description,
+  int toursStables = 80,
+  int maxTours = 4000,
+}) async {
+  int precedent = etat();
+  int stables = 0;
+  for (int i = 0; i < maxTours; i++) {
+    await Future<void>.delayed(Duration.zero);
+    final int courant = etat();
+    if (courant == precedent) {
+      stables++;
+      if (stables >= toursStables) return;
+    } else {
+      stables = 0;
+      precedent = courant;
+    }
+  }
+  throw StateError(
+    'attendreStable : « $description » n\'a jamais cessé de changer après '
+    '$maxTours tours. Un traitement asynchrone boucle ou ne se termine pas.',
+  );
+}
+
 void main() {
+  // ★ R21 tour 17 (§1) — ASSAINISSEMENT DU HARNAIS, SANS TOUCHER AUX ASSERTIONS.
+  //
+  //   ANOMALIE MESURÉE (journal réel, pas raisonnement) : ce fichier
+  //   n'initialisait NI la liaison de test NI un canal natif. Chaque appel de
+  //   `_sendNativeNotification` produisait donc, à la ligne près :
+  //
+  //       FileNotifsDart[ajouter] échec : Binding has not yet been initialized.
+  //       AlertService[§6] écriture de file refusée (echec) — l'entrée n'est
+  //                        PAS persistée
+  //       AlertService[§2] notification NON traitée, identifiant rendu éligible
+  //
+  //   Le verdict de traitement était donc `false` POUR TOUS LES APPELS, et
+  //   l'identifiant n'était JAMAIS consommé. Conséquences mesurées avant
+  //   correction, toutes attribuables à cette panne et non à la production :
+  //       A-1 : 2 succès sur le même identifiant
+  //       A-2 : `nbSentIdsPourTest` = 0 au lieu de 1
+  //       A-3 : `alert_sent_ids_v1` = [] (aucune écriture n'avait eu lieu)
+  //       A-4 : `nbSentIdsPourTest` = 0 au lieu de 2
+  //
+  //   ⚠️ CE QUE CELA CHANGE DANS L'INTERPRÉTATION : le « doublon » de A-1
+  //      n'était PAS la course asynchrone décrite par l'en-tête de ce fichier.
+  //      C'était l'absence totale de consommation. Les deux phénomènes
+  //      produisent le même symptôme visible (`2` au lieu de `1`) et ne se
+  //      distinguent QUE par la cause ; les confondre conduirait à corriger la
+  //      production pour un défaut de test.
+  //
+  //   Le remède est celui déjà employé et validé sur les huit autres fichiers :
+  //   le double de canal partagé, qui fournit la liaison de test, répond le
+  //   contrat du propriétaire natif et (mode `refleterLeStockage`) écrit
+  //   réellement l'état de la file sous la clé physique. Aucune assertion n'est
+  //   modifiée ; le code de production n'est pas touché.
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
+    AlertService.instance.reinitialiserChaineFilePourTest();
     await AlertService.instance.reinitialiserHistoriquePourTest();
     await AlertService.instance.updateConfig(AlertConfig.defaut);
   });
@@ -144,4 +271,217 @@ void main() {
       expect(AlertService.instance.nbSentIdsPourTest, 2);
     });
   });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ R21 tour 18 (§3/§4/§6) — COURSE ASYNCHRONE RÉELLEMENT MESURÉE.
+  //
+  //  Les quatre tests du groupe précédent ont été écrits à l'origine pour
+  //  établir un FAIT D'EXÉCUTION : deux appels non attendus sur le même
+  //  identifiant franchissent tous deux la garde. Ils y parvenaient, mais
+  //  SANS barrière : l'entrelacement dépendait de l'ordre de planification, et
+  //  la démonstration restait indirecte (on lisait un compteur final).
+  //
+  //  Ici la course est PROVOQUÉE, pas espérée : le double de canal retient la
+  //  première émission EN VOL (`bloquer()` / `liberer()`), ce qui garantit que
+  //  la seconde décision est prise pendant que la première n'a pas encore
+  //  rendu son verdict. C'est la seule construction qui distingue réellement
+  //  « la garde protège » de « la garde a protégé par chance ».
+  //
+  //  ⚠️ CE QUE CES TESTS NE PROUVENT PAS, ET QUI EST DIT ICI : le nombre de
+  //     notifications VISIBLES sur Android. Le double compte les APPELS ; il
+  //     ne reproduit ni le son, ni la vibration, ni la réapparition après
+  //     balayage. La preuve matérielle reste le protocole sur appareil.
+  // ══════════════════════════════════════════════════════════════════════════
+  group('§4 Atomicité — course provoquée sous barrière', () {
+    test('C-1 deux appels concurrents, premier EN VOL : UNE seule demande '
+        'd\'émission, UN seul identifiant consommé, UNE seule alerte', () async {
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      canal.installer();
+      canal.bloquer();
+
+      const String id = 'elo::DELTA|TROT_ATTELE::01012025::R1C4';
+
+      final Future<bool> premier = AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      // Synchronisation DÉTERMINISTE : on attend que la 1re émission soit
+      // effectivement suspendue sur le canal, pas un délai arbitraire.
+      await canal.attendreEnVol(1);
+      expect(canal.bilan.nbAppels, 1,
+          reason: 'la première émission doit être réellement en vol');
+
+      final Future<bool> second = AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+
+      canal.liberer();
+      final List<bool> r = await Future.wait(<Future<bool>>[premier, second]);
+      await Future<void>.delayed(Duration.zero);
+
+      final BilanEmission bilan = canal.bilan;
+      // INDICATEUR 1 — appels au canal natif : un doublon serait 2.
+      expect(bilan.nbAppels, 1,
+          reason: 'R21 §4 : la seconde décision est prise pendant que la '
+              'première est en vol. La garde étant SYNCHRONE, elle doit déjà '
+              'porter la réservation : une seule demande d\'émission.');
+      // INDICATEUR 2 — émissions acceptées.
+      expect(bilan.acceptees, 1);
+      // INDICATEUR 3 — identifiants consommés.
+      expect(AlertService.instance.nbSentIdsPourTest, 1);
+      // INDICATEUR 4 — alertes enregistrées localement.
+      expect(AlertService.instance.alerts.length, 1,
+          reason: 'une seule alerte LOGIQUE : un second enregistrement serait '
+              'un doublon visible dans l\'historique de l\'application, '
+              'indépendamment du remplacement d\'affichage par Android.');
+      // L'issue rendue à l'appelant : la seconde est refusée.
+      expect(r[0], isTrue);
+      expect(r[1], isFalse);
+    });
+
+    test('C-2 deux identifiants DISTINCTS sous la même barrière : traités '
+        'indépendamment, deux demandes d\'émission', () async {
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      canal.installer();
+      canal.bloquer();
+
+      final Future<bool> a = AlertService.instance.emettreAlertePourTest(
+          id: 'elo::EPS|TROT_ATTELE::01012025::R1C5', titre: 'A', message: 'a');
+      await canal.attendreEnVol(1);
+      final Future<bool> b = AlertService.instance.emettreAlertePourTest(
+          id: 'elo::ZETA|TROT_ATTELE::01012025::R1C6', titre: 'B', message: 'b');
+      await canal.attendreEnVol(2);
+
+      canal.liberer();
+      final List<bool> r = await Future.wait(<Future<bool>>[a, b]);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(r, <bool>[true, true],
+          reason: 'la déduplication ne doit JAMAIS fusionner deux alertes '
+              'réellement différentes.');
+      expect(canal.bilan.nbAppels, 2);
+      expect(AlertService.instance.nbSentIdsPourTest, 2);
+      expect(canal.bilan.courseKeys.length, 2);
+    });
+
+    test('C-3 émission REFUSÉE **et file refusée** : l\'identifiant redevient '
+        'éligible, y compris après redémarrage (rollback persisté)', () async {
+      // ⚠️ DISTINCTION DÉCISIVE, MESURÉE EN ÉCRIVANT CE TEST :
+      //    une émission REFUSÉE seule ne suffit PAS à rendre l'identifiant
+      //    éligible, et c'est VOULU. Le verdict de `_sendNativeNotification`
+      //    est `emissionConfirmee || entreeEnfilee != null` : si la file a
+      //    accepté l'entrée, le Worker la traitera, la notification n'est donc
+      //    PAS perdue et la consommation est LÉGITIME.
+      //    Le cas de « perte » exige que les DEUX voies échouent. C'est
+      //    exactement la configuration de `r21_t8` T4 : canal `ok:false` côté
+      //    file, et émission native refusée.
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      canal.installer();
+      _refuserFile(ok: false);
+
+      const String id = 'elo::ETA|TROT_ATTELE::01012025::R1C7';
+      await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      // Attente DÉTERMINISTE de la fin réelle de la continuation.
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'la réservation est annulée puis l\'état se stabilise',
+      );
+
+      // ÉLIGIBILITÉ IMMÉDIATE (exigence `r21_t8`, qui prime).
+      expect(AlertService.instance.nbSentIdsPourTest, 0,
+          reason: 'rien ne porte la notification : la réservation doit être '
+              'annulée en mémoire.');
+      // ⚠️ ET SUR LE DISQUE : le `_save()` de `_addAlert` avait DÉJÀ persisté
+      //    la réservation ; sans réécriture, elle ressusciterait au
+      //    redémarrage et l'alerte serait perdue définitivement (`76cacc4`).
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('alert_sent_ids_v1') ?? <String>[],
+          isNot(contains(id)),
+          reason: 'le rollback doit être PERSISTÉ, pas seulement en mémoire.');
+
+      // REDÉMARRAGE : rechargement depuis le disque.
+      await AlertService.instance.recharger();
+      expect(AlertService.instance.nbSentIdsPourTest, 0,
+          reason: 'après redémarrage, l\'identifiant doit toujours être '
+              'éligible : aucune perte silencieuse.');
+      final bool reessai = await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      expect(reessai, isTrue, reason: 'la nouvelle tentative doit aboutir.');
+    });
+
+    test('C-3b TÉMOIN : émission refusée mais file ACCEPTÉE → consommation '
+        'légitime (la notification sera traitée par le Worker)', () async {
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      canal.installer();
+
+      const String id = 'elo::KAPPA|TROT_ATTELE::01012025::R1C10';
+      await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      // ⚠️ ON ATTEND L'ÉTAT FINAL RÉEL, PAS LE COMPTEUR DU DOUBLE.
+      //    Mesuré : `refusees` est incrémenté AVANT que la continuation Dart
+      //    de `_addAlert` n'ait tourné. Attendre ce seul compteur laissait une
+      //    continuation EN ATTENTE qui se terminait pendant le test SUIVANT et
+      //    y ré-ajoutait cet identifiant — le test suivant échouait alors pour
+      //    une cause qui lui était étrangère (contamination mesurée : C-5
+      //    vert isolément, rouge en série).
+      //    La consommation (`nbSentIdsPourTest`) est, elle, le DERNIER effet du
+      //    traitement : l'attendre garantit que plus rien n'est en vol.
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'la consommation est enregistrée puis l\'état se stabilise',
+      );
+
+      expect(canal.bilan.refusees, 1, reason: 'émission bien refusée');
+      expect(AlertService.instance.nbSentIdsPourTest, 1,
+          reason: 'TÉMOIN NÉGATIF du cas C-3 : l\'entrée est dans la file, '
+              'donc rien n\'est perdu. Si l\'identifiant était rendu éligible '
+              'ici, la notification serait réémise ET traitée par le Worker — '
+              'c\'est-à-dire un doublon.');
+    });
+
+    test('C-4 émission RÉUSSIE puis redémarrage : la déduplication SURVIT, '
+        'aucun doublon', () async {
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      canal.installer();
+
+      const String id = 'elo::THETA|TROT_ATTELE::01012025::R1C8';
+      await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'la consommation est enregistrée puis l\'état se stabilise',
+      );
+      expect(AlertService.instance.nbSentIdsPourTest, 1);
+
+      // REDÉMARRAGE réel : `_load()` relit le disque.
+      await AlertService.instance.recharger();
+
+      expect(AlertService.instance.nbSentIdsPourTest, 1,
+          reason: 'la consommation doit être DURABLE : sinon la notification '
+              'serait réémise après chaque redémarrage.');
+      final bool doublon = await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      expect(doublon, isFalse,
+          reason: 'R21 §4 : aucun doublon après redémarrage.');
+    });
+
+    test('C-5 EXCEPTION pendant l\'émission : l\'identifiant reste éligible',
+        () async {
+      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(lever: true);
+      canal.installer();
+      _refuserFile(ok: false);
+
+      const String id = 'elo::IOTA|TROT_ATTELE::01012025::R1C9';
+      await AlertService.instance
+          .emettreAlertePourTest(id: id, titre: 't', message: 'm');
+      await _attendreStable(
+        () => AlertService.instance.nbSentIdsPourTest,
+        description: 'l\'exception provoque le rollback puis l\'état se stabilise',
+      );
+
+      expect(canal.bilan.exceptions, 1,
+          reason: 'l\'exception doit avoir été réellement levée.');
+      expect(AlertService.instance.nbSentIdsPourTest, 0,
+          reason: 'une exception équivaut à « non traitée » : rollback.');
+    });
+  });
 }
+
