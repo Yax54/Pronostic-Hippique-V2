@@ -33,6 +33,8 @@ import 'package:pronostic_hippique/models/zt_models.dart'; // EloScore
 import 'package:pronostic_hippique/services/backup_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  Faux de plateforme (identiques à V5, aucune logique ré-implémentée)
 // ───────────────────────────────────────────────────────────────────────────
@@ -94,6 +96,27 @@ void main() {
     tmp = await Directory.systemTemp.createTemp('v18_b5_');
     PathProviderPlatform.instance = _FakePathProvider(tmp.path);
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    // ★ R21 §3/§5 — CAUSE DÉMONTRÉE DES 5 ÉCHECS DE CE FICHIER.
+    //
+    //   Sans handler, `FileNotifsDart.effacer()` rend
+    //   `ResultatFileNative.indisponible` SUIVANT le contrat de
+    //   `file_notifs_native.dart:149-154`. Or `_traiterEchec` de
+    //   `_appeler` classe `MissingPluginException` dans la branche
+    //   `catch (e)` générique, qui rend `motif: 'echec'` et `ok: false`
+    //   SANS `estIndisponible` (le motif n'est pas 'natif indisponible').
+    //   `reinitialiserComplet()` voit donc un refus de stockage là où il n'y
+    //   a qu'un canal absent, et lève
+    //   « Reset complet INCOMPLET : … file_notifs:echec ».
+    //
+    //   Le double restaure le comportement attendu d'une plateforme qui
+    //   répond : l'effacement est EFFECTUÉ. Il ne contourne aucune règle du
+    //   reset — la propagation d'un VRAI refus natif reste intacte, et
+    //   `badada`/`6e58acd` la prouvent sur `r21_t7`.
+    //
+    //   Ici le mode « stockage réel » n'est PAS nécessaire : ce fichier ne
+    //   mesure que les clés ELO. Le mode par défaut suffit, et il évite de
+    //   faire dépendre la mesure d'une seconde mécanique.
+    installerDoubleCanalFileNotifs(null);
     EloService.instance.viderMemoirePourResetComplet();
   });
 

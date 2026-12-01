@@ -48,6 +48,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/services/backup_service.dart';
 import 'package:pronostic_hippique/services/quasi_gros_paris_service.dart';
 
+import 'support/double_canal_file_notifs.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  Fabriques — données de TEST, aucun résultat réel n'est inventé.
 //  Les dates sont « maintenant » pour survivre à la purge > 90 jours de
@@ -121,6 +123,19 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     // Isolation entre tests : le singleton survit d'un test à l'autre.
     svc.viderMemoirePourResetComplet();
+    // ★ R21 §3/§5 — CAUSE DÉMONTRÉE DES ÉCHECS DE CE FICHIER.
+    //
+    //   Sans handler, `FileNotifsDart.effacer()` rend `ok: false` avec
+    //   `motif: 'echec'` (branche `catch (e)` générique de `_appeler`,
+    //   `file_notifs_native.dart:164-173`) et NON `estIndisponible`, dont le
+    //   motif serait 'natif indisponible'. `reinitialiserComplet()` interprète
+    //   donc une simple absence de canal comme un REFUS DE STOCKAGE et lève
+    //   « Reset complet INCOMPLET : ... file_notifs:echec ».
+    //
+    //   Le double rend le comportement d'une plateforme qui répond :
+    //   l'effacement est EFFECTUÉ. Aucune règle du reset n'est contournée — un
+    //   VRAI refus natif reste propagé (`r21_t7` le prouve).
+    installerDoubleCanalFileNotifs(null);
   });
 
   tearDown(() async {
