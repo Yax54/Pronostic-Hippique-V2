@@ -48,6 +48,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/preservation_donnees.dart';
 
 const String _clePoids = 'ia_poids_v3';
 const String _cleSeuils = 'ia_seuils_v1';
@@ -89,6 +90,29 @@ void main() {
   Future<void> declencherSave() =>
       ia.mettreAJourStatsTypes(<Map<String, dynamic>>[]);
 
+  /// ★ R21 tour 20 — LECTURE DU JOURNAL, PAR LE DÉCODEUR DE PRODUCTION.
+  ///
+  /// La clé `ia_poids_fautif_v1` ne contient PAS une chaîne brute : la
+  /// production y écrit un JOURNAL ADDITIF (`encoderPreservation`), une entrée
+  /// par incident distinct. Chaque entrée porte le texte ORIGINAL dans son
+  /// champ `texte`, à l'identique.
+  ///
+  /// Les assertions d'origine comparaient la valeur stockée à la chaîne
+  /// attendue : elles décrivaient donc la FORME DE STOCKAGE, jamais la
+  /// garantie. La garantie (« octet pour octet ») est que le texte soit
+  /// restitué exactement — c'est ce qui est vérifié ci-dessous, via le même
+  /// décodeur que la production.
+  Future<List<EntreePreservation>> journalPreservation() async {
+    final String? brut = (await prefs()).getString(_cleFautif);
+    if (brut == null) return <EntreePreservation>[];
+    final List<EntreePreservation>? entrees =
+        decoderPreservation(brut, _clePoids);
+    expect(entrees, isNotNull,
+        reason: 'le journal de préservation doit être décodable par la '
+            'production elle-même');
+    return entrees!;
+  }
+
   /// Remise à zéro de l'état mémoire du singleton avant chaque cas, sans
   /// toucher au disque simulé, par le mécanisme public de rechargement.
   Future<void> reinitialiserMemoire() => ia.recharger();
@@ -113,13 +137,17 @@ void main() {
       await declencherSave();
 
       // 4. Le blob fautif a été PRÉSERVÉ, à l'identique.
-      final conserve = (await prefs()).getString(_cleFautif);
-      expect(conserve, isNotNull,
+      final List<EntreePreservation> journal = await journalPreservation();
+      expect(journal, hasLength(1),
           reason: 'le témoin des poids appris ne doit jamais être détruit');
-      expect(conserve, _blobTronque,
+      expect(journal.single.texte, _blobTronque,
           reason: 'la préservation doit être OCTET POUR OCTET, sans '
               'reconstruction ni normalisation');
-      expect(conserve!.length, _blobTronque.length);
+      expect(journal.single.texte.length, _blobTronque.length);
+      // Le texte restitué est bien l'ORIGINAL, pas une réécriture.
+      expect(journal.single.empreinte, EntreePreservation.empreinteDe(_blobTronque),
+          reason: 'l\'empreinte du texte conservé doit être celle de '
+              'l\'original, octet pour octet');
 
       // 5. Et il n'est PLUS en mémoire : la préservation n'a lieu qu'une fois.
       expect(ia.poidsFautifPreserve, isFalse);
@@ -135,7 +163,7 @@ void main() {
 
       await declencherSave();
 
-      expect((await prefs()).getString(_cleFautif), _blobMauvaisType,
+      expect((await journalPreservation()).single.texte, _blobMauvaisType,
           reason: 'la branche « mauvais type » doit aussi préserver');
     });
 
@@ -146,7 +174,7 @@ void main() {
 
       expect(ia.poidsFautifPreserve, isTrue);
       await declencherSave();
-      expect((await prefs()).getString(_cleFautif), _blobChaine);
+      expect((await journalPreservation()).single.texte, _blobChaine);
     });
 
     test('D18-4 · DONNÉES PARTIELLES : blob valide à champs corrompus — '
@@ -174,7 +202,7 @@ void main() {
       await declencherSave();
 
       // d) Le témoin est le TEXTE ORIGINAL, pas la réécriture de `_poids`.
-      final conserve = (await prefs()).getString(_cleFautif);
+      final String conserve = (await journalPreservation()).single.texte;
       expect(conserve, _blobPartiel,
           reason: 'la préservation doit conserver le témoin d\'origine, avec '
               'ses champs fautifs, et non la version déjà nettoyée');
@@ -202,7 +230,7 @@ void main() {
       SharedPreferences.setMockInitialValues({_clePoids: _blobTronque});
       await reinitialiserMemoire();
       await declencherSave();
-      expect((await prefs()).getString(_cleFautif), _blobTronque);
+      expect((await journalPreservation()).single.texte, _blobTronque);
 
       // 2e incident, sur un disque qui contient déjà le témoin du 1er.
       final p = await prefs();
@@ -212,10 +240,24 @@ void main() {
 
       await declencherSave();
 
-      expect((await prefs()).getString(_cleFautif), _blobTronque,
+      // ⚠️ R21 tour 20 — CE QUI EST CONSERVÉ ICI EST LE FAIT QUE LE TITRE
+      //    ÉNONCE : l'entrée déjà conservée n'est JAMAIS écrasée.
+      //    La production applique en plus un AJOUT pour chaque incident
+      //    distinct (règle « premier témoin conservé » retirée : elle jetait
+      //    des données postérieures à un apprentissage). Vérifier ici que le
+      //    second témoin REMPLACE le premier serait faux ; vérifier qu'il ne
+      //    le remplace PAS est exactement la garantie.
+      final List<EntreePreservation> apres = await journalPreservation();
+      expect(apres, isNotEmpty);
+      expect(apres[0].texte, _blobTronque,
           reason: 'le PREMIER témoin — le plus ancien, donc le plus difficile '
-              'à reconstituer — doit rester intact');
-      expect((await prefs()).getString(_cleFautif), isNot(_blobMauvaisType));
+              'à reconstituer — doit rester intact, en position 0');
+      expect(apres[0].texte, isNot(_blobMauvaisType),
+          reason: 'un incident plus récent ne doit jamais SUBSTITUER le '
+              'témoin existant');
+      // Et l'incident plus récent n'est pas perdu pour autant : ajout seul.
+      expect(apres.map((EntreePreservation e) => e.texte), contains(_blobMauvaisType),
+          reason: 'aucune donnée n\'est jetée : le second incident est AJOUTÉ');
     });
 
     test('D18-6 · un seul écrasement : une seconde sauvegarde ne réécrit pas '
@@ -224,12 +266,16 @@ void main() {
       await reinitialiserMemoire();
 
       await declencherSave();
-      expect((await prefs()).getString(_cleFautif), _blobTronque);
+      expect((await journalPreservation()).single.texte, _blobTronque);
 
       // Deuxième sauvegarde : le témoin ne doit PAS être remplacé par le
       // contenu d'usine qui vient d'être écrit sur ia_poids_v3.
       await declencherSave();
-      expect((await prefs()).getString(_cleFautif), _blobTronque,
+      final List<EntreePreservation> journal = await journalPreservation();
+      expect(journal, hasLength(1),
+          reason: 'une seconde sauvegarde ne doit produire AUCUNE entrée '
+              'supplémentaire : rien de neuf à préserver');
+      expect(journal.single.texte, _blobTronque,
           reason: 'le témoin doit rester le blob d\'ORIGINE, pas la table '
               'par défaut écrite entre-temps');
 
@@ -290,14 +336,16 @@ void main() {
           reason: 'la relance doit redétecter l\'anomalie, pas la perdre');
 
       await declencherSave();
-      expect((await prefs()).getString(_cleFautif), _blobTronque);
+      expect((await journalPreservation()).single.texte, _blobTronque);
+      expect((await journalPreservation()), hasLength(1),
+          reason: 'idempotence : la relance ne duplique pas le témoin');
 
       // Une nouvelle relance APRÈS préservation ne détruit pas le témoin :
       // `ia_poids_v3` est désormais valide, donc aucune nouvelle anomalie.
       await reinitialiserMemoire();
       expect(ia.anomaliesRestaurationPoids, isEmpty);
       expect(ia.poidsFautifPreserve, isFalse);
-      expect((await prefs()).getString(_cleFautif), _blobTronque,
+      expect((await journalPreservation()).single.texte, _blobTronque,
           reason: 'le témoin préservé doit survivre aux relances');
     });
 
