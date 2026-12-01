@@ -48,6 +48,8 @@ import 'package:pronostic_hippique/services/backup_service.dart';
 import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_archive_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
+
+import 'support/double_canal_file_notifs.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -166,6 +168,24 @@ void _installerStore() {
   store = _Espion();
   SharedPreferencesStorePlatform.instance = store;
   SharedPreferences.resetStatic();
+  // ★ R21 tour 16 (§5) — DISPOSITIF DE CANAL, MÊME CAUSE QUE LA FAMILLE RESET.
+  //
+  //   A4-T7-B échouait par `Bad state: Reset complet INCOMPLET : … clés encore
+  //   présentes sur le disque : file_notifs:echec.` Le motif `echec` est la
+  //   branche `catch (e)` GÉNÉRIQUE de `FileNotifsDart._appeler`
+  //   (file_notifs_native.dart) — et non `indisponible`, qui porterait le motif
+  //   « natif indisponible ». Autrement dit : en l'absence de Binding, l'appel
+  //   au canal ne lève pas `MissingPluginException`, il lève « Binding has not
+  //   yet been initialized », que la production — à juste titre — traite comme
+  //   un REFUS DE STOCKAGE. C'est un artefact d'environnement de test, pas une
+  //   règle métier : le natif Android est bien présent en production.
+  //
+  //   ⚠️ Ce dispositif ne modifie AUCUNE garantie testée ici : le reset efface
+  //      réellement la file (le double répond `ok: true` pour `effacer`), et
+  //      les 108 clés fixes, la RAM d'usine, l'archive et les arrivées sont
+  //      vérifiées à l'identique par les assertions d'origine, inchangées.
+  installerDoubleCanalFileNotifs(null);
+  AlertService.instance.reinitialiserChaineFilePourTest();
 }
 
 // ───────────────────────────────────────────────────────────────────────────

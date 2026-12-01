@@ -223,6 +223,46 @@ TrackedCourse _suivi({
       storageKey: storageKey,
     );
 
+/// Date au format `ddmmyyyy` **zéro-paddée** — le SEUL format que la
+/// production produit et reconnaît.
+///
+/// ══════════════════════════════════════════════════════════════════════════
+/// ★ R21 tour 16 (§4) — CAUSE MESURÉE DE LA DISPARITION DE LA COURSE SUIVIE.
+///
+///   Les trois scénarios construisaient la clé ainsi :
+///       'R1C1_${dep.day}${dep.month}${dep.year}_a0p3a'
+///   soit `d` + `m` + `yyyy` SANS `padLeft`. Au 01/12/2026, `dep.day` vaut 1
+///   et la clé produite est `R1C1_1122026_a0p3a` : **7 chiffres après `_`**,
+///   pas 8.
+///
+///   Or `AlertService._load()` (alert_service.dart, purge « Option B »)
+///   supprime au chargement toute course dont la clé ne satisfait pas
+///   `RegExp(r'R\d+C\d+_\d{8}')`. La course suivie était donc EFFACÉE du suivi
+///   AVANT que le watchdog ne s'arme : `_checkAlerts()` n'avait plus rien à
+///   parcourir, aucun appel `/rapports-definitifs` n'était émis, et AUCUNE
+///   écriture (ni G+P, ni Simple Gagnant, ni Tiercé) n'avait lieu.
+///
+///   Mesuré par sonde comparée, UNE SEULE variable changée (la clé) :
+///       R1C1_1122026_a0p3a  → suivi après init = []        → sg1 null
+///       R1C1_01122026_a0p3a → suivi conservé               → sg1 true, 340 €
+///   Et au jalon `0168d3f` (worktree isolé, §6) les trois tests échouent
+///   IDENTIQUEMENT : ce défaut n'est pas apparu avec les travaux R21.
+///
+///   La production, elle, padde TOUJOURS : `padLeft(2,'0')`
+///   en `alert_service.dart` et `mes_paris_screen.dart` (`TrackedCourse.key`,
+///   `buildCourseKey`). La règle de purge n'est donc pas touchée — on corrige
+///   seulement la donnée du test pour qu'elle respecte le format réel.
+///
+///   ⚠️ Ce défaut était INVISIBLE 65 jours par an seulement : il ne se
+///      manifeste que si `d < 10` OU `m < 10` À LA FOIS avec `d*10 + m < 10`,
+///      c'est-à-dire jamais quand jour et mois sont tous deux ≥ 10.
+///      Mesuré sur 2026 : 300 jours sur 365 font échouer le test.
+/// ══════════════════════════════════════════════════════════════════════════
+String _ddmmyyyy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
 /// Remise à zéro complète, comme dans `a6_partants_p4_p5_test.dart`.
 Future<void> _reset({
   List<Map<String, dynamic>> predictions = const <Map<String, dynamic>>[],
@@ -304,7 +344,7 @@ void main() {
   test('T-P3 — le G+P ne reçoit aucune écriture, le Simple Gagnant est écrit '
       'normalement (même course, même passage)', () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
-    final String sk = 'R1C1_${dep.day}${dep.month}${dep.year}_a0p3a';
+    final String sk = 'R1C1_${_ddmmyyyy(dep)}_a0p3a';
 
     await _reset(
       predictions: <Map<String, dynamic>>[
@@ -385,7 +425,7 @@ void main() {
   test('T-P3b — une course ne contenant QUE des G+P n\'écrit rien, '
       'et le chemin a bien été exécuté (témoin : alerte de résultat)', () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
-    final String sk = 'R2C1_${dep.day}${dep.month}${dep.year}_a0p3b';
+    final String sk = 'R2C1_${_ddmmyyyy(dep)}_a0p3b';
 
     await _reset(
       predictions: <Map<String, dynamic>>[
@@ -445,7 +485,7 @@ void main() {
   test('T-P3c — non-régression : un Tiercé dans l\'ordre reste écrit avec son '
       'gain réel', () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
-    final String sk = 'R3C1_${dep.day}${dep.month}${dep.year}_a0p3c';
+    final String sk = 'R3C1_${_ddmmyyyy(dep)}_a0p3c';
 
     await _reset(
       predictions: <Map<String, dynamic>>[
