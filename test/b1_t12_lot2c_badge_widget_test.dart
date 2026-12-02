@@ -39,6 +39,7 @@ import 'package:pronostic_hippique/services/gain_durable_vue.dart';
 import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 
 import 'support/double_canal_file_notifs.dart';
+import 'support/quiescence_store.dart';
 
 /// ───────────────────────────────────────────────────────────────────────────
 ///  DATES RELATIVES — correction d'une CORRUPTION TEMPORELLE des fixtures.
@@ -163,15 +164,31 @@ Future<PmuProvider> _monter(
 }) async {
   final store = _Store();
   await store.setValue('StringList', 'flutter.user_predictions_v2',
-      pred == null
-          ? <String>[]
-          : <String>[jsonEncode(pred.toJson())]);
-  await store.setValue('StringList', 'flutter.tracked_courses_v1',
-      <String>[
-        jsonEncode(
-            _tc(montantGainManuel: montantSuivi, historique: historique)
-                .toJson())
-      ]);
+      pred == null ? <String>[] : <String>[jsonEncode(pred.toJson())]);
+  await store.setValue('StringList', 'flutter.tracked_courses_v1', <String>[
+    jsonEncode(
+        _tc(montantGainManuel: montantSuivi, historique: historique).toJson())
+  ]);
+
+  // ★ CHANTIER 62 / W7 — QUIESCENCE AVANT SUBSTITUTION DU STORE.
+  //   Les deux `setValue` ci-dessus visent l'objet `store` local : ils ne
+  //   concernent pas le store encore installé. En revanche `resetStatic()` +
+  //   `instance = store` REMPLACENT le store global. Si le scénario précédent a
+  //   laissé une écriture engagée (`AlertService._save()` est lancé sans
+  //   `await` depuis `_addAlert`, alert_service.dart:1643), cette écriture
+  //   atteint le store NEUF et `recharger()` (l.184) la relit : c'est le
+  //   mécanisme démontré pour Z4-B, sur un terrain identique.
+  //   On attend donc la quiescence AVANT la ligne 175. `tester:` est
+  //   obligatoire ici : `testWidgets` tourne dans une zone `FakeAsync` où aucun
+  //   timer n'avance sans `pump`.
+  //   Aucune assertion de ce fichier n'est modifiée.
+  await attendreQuiescenceStore(
+    tester: tester,
+    registresVides: <bool Function()>[
+      () => AlertService.instance.nbEcrituresEnCours == 0,
+    ],
+  );
+
   SharedPreferences.resetStatic();
   SharedPreferencesStorePlatform.instance = store;
   // ★ R21 tour 15 (§5) — HANDLER DU CANAL `file_notifs`.
@@ -237,7 +254,8 @@ void main() {
               'un gain officiel');
     });
 
-    testWidgets('W2 gain manuel de 0,0 € ⇒ badge VISIBLE, « 0 € », distinct '
+    testWidgets(
+        'W2 gain manuel de 0,0 € ⇒ badge VISIBLE, « 0 € », distinct '
         'de l\'absence', (tester) async {
       // 0,0 € EST une information : le pari est traité et le gain est nul.
       // Ce n'est PAS « inconnu ». La règle de présence du montant est donc
@@ -286,7 +304,8 @@ void main() {
       expect(find.textContaining('gain officiel PMU'), findsWidgets);
     });
 
-    testWidgets('W5 décision officielle en attente ⇒ le montant DÉCLARÉ est '
+    testWidgets(
+        'W5 décision officielle en attente ⇒ le montant DÉCLARÉ est '
         'conservé', (tester) async {
       // Un officiel est CONNU (99,0) mais AUCUNE décision n'est prise.
       // Règle : l'officiel ne remplace jamais le manuel sans acceptation.
@@ -327,7 +346,8 @@ void main() {
       expect(_nbGainGagne(), 0);
       expect(_nbGainDeclare(), 0);
     });
-    testWidgets('W7 ticket HISTORIQUE (verdict ET message) + gain durable ⇒ '
+    testWidgets(
+        'W7 ticket HISTORIQUE (verdict ET message) + gain durable ⇒ '
         'UN SEUL badge, jamais deux', (tester) async {
       // ⚠️ CE TEST COMBLE UNE LACUNE MESURÉE PAR MUTATION.
       //
@@ -357,12 +377,15 @@ void main() {
           reason: 'le ticket doit être HISTORIQUE, sinon le bandeau de '
               'verdict n\'existe pas et le doublon est indétectable');
 
-      expect(find.textContaining('Gain gagné', findRichText: true)
-          .evaluate().length, 1,
+      expect(
+          find
+              .textContaining('Gain gagné', findRichText: true)
+              .evaluate()
+              .length,
+          1,
           reason: 'un ticket historique PLUS un gain durable ne doit produire '
               'QU\'UN badge (mutation M6 = 2)');
-      expect(find.textContaining('45', findRichText: true).evaluate().length,
-          1,
+      expect(find.textContaining('45', findRichText: true).evaluate().length, 1,
           reason: 'le montant ne doit pas être affiché deux fois');
     });
   });
@@ -378,15 +401,11 @@ void main() {
         () async {
       final p = _pred(montantGainManuel: 12.0, etatGain: EtatGain.attribue);
       expect(p.etatGain, EtatGain.attribue);
-      expect(
-          vueDurable(p, verdictOfficielPresent: p.etatGain != null), isNull);
+      expect(vueDurable(p, verdictOfficielPresent: p.etatGain != null), isNull);
     });
 
     test('X2 aucun montant, aucune décision ⇒ vue nulle', () async {
-      expect(
-          vueDurable(_pred(),
-              verdictOfficielPresent: false),
-          isNull);
+      expect(vueDurable(_pred(), verdictOfficielPresent: false), isNull);
     });
 
     test('X3 0,0 déclaré ⇒ vue NON nulle, montant 0,0 (pas null)', () async {

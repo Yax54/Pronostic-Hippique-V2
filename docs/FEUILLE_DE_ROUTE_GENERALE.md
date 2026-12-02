@@ -1622,3 +1622,232 @@ commit à l'intérieur du fichier qu'il versionne.
 | Fichiers de code modifiés | 4 (`zt_models.dart`, `ia_pronostic_engine.dart`, `course_detail_screen.dart`, `races_screen.dart`) |
 | Fichiers de test | 2 (`a26_coexistence_bareme_test.dart` modifié, `a26_convergence_test.dart` créé) |
 | `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** |
+
+## §18 — CHANTIER 62 — STABILISATION DU DISPOSITIF DE TEST (clôture technique)
+
+**Objet :** traiter les trois anomalies de test recensées au §17.8 — **Z4-B**, **W7**,
+**A6 (T2/T3/T4)** — en recherchant une **famille commune** de défauts, et non en créant
+trois mécanismes séparés pour un même problème.
+
+**⚠️ Règle de qualification maintenue sans exception :** seule **Z4-B** a une cause
+profonde **démontrée par mesure**. Pour **W7** et **A6**, l'exposition au même mécanisme
+est **mesurée** (P8/P9), mais la cause de leurs échecs historiques reste **PROBABLE**.
+
+### §18.1 — Z4-B : cause profonde DÉMONTRÉE
+
+Chaîne exacte, mesurée :
+
+`AlertService.ajouterSuivi` → `_addAlert` → `_save().ignore()` (**`alert_service.dart`
+l.1643 : écriture volontairement non attendue**) → `_ecrireProtege`, dont le **premier
+`await`** (`await SharedPreferences.getInstance()`) est placé **AVANT** l'inscription au
+registre `_ecrituresEnCours` (**l.1045**).
+
+**Conséquence chronologique mesurée :** au moment du `setMockInitialValues({})` du scénario
+suivant, le registre est **VIDE** (`nbEcrituresEnCours == 0`) alors qu'une continuation n'est
+**pas encore née**. Elle s'exécute après la substitution du store, écrit dans le store
+**neuf**, et le `recharger()` suivant la relit.
+
+**Leçon centrale (elle invalide ma première ébauche de correctif) :** un registre
+momentanément vide **ne prouve pas la quiescence**. Attendre `nbEcrituresEnCours == 0`
+trois tours de suite était **insuffisant**.
+
+**Ce n'est PAS un défaut de production.** Le **contrôle 2** de `_ecrireProtege` capture
+`generation = _generationCache` **avant** le premier `await` et le revérifie **après** :
+une écriture suspendue est **rejetée** dès qu'un reset a incrémenté la génération. Le test
+historique **V27-2** couvre exactement ce cas. En production il n'existe qu'**un seul**
+store : une écriture retardée y écrit la vérité de l'application.
+
+**⇒ Défaut propre au HARNAIS. Aucune règle métier n'a été touchée.**
+
+### §18.2 — Le helper mutualisé : `test/support/quiescence_store.dart`
+
+| Élément | Contenu |
+|---|---|
+| `attendreQuiescenceStore()` | Attend la **stabilité observée de l'empreinte complète** du store (`getKeys()` + valeur de chaque clé) sur **3 relevés consécutifs identiques**, **ET** des registres vides déclarés |
+| `empreinteStore()` | Empreinte déterministe, **toutes** les clés (pas seulement celles d'un service) |
+| `QuiescenceStoreNonAtteinte` | Exception **explicite**, levée après borne (`maxTours`). Jamais de `skip`, jamais d'abandon silencieux |
+| `storeDeTestInstalle()` | Garde **purement synchrone** (voir §18.3) |
+
+**Pourquoi ce n'est pas une temporisation arbitraire :** aucune durée fixe n'est attendue.
+Toute écriture résiduelle **modifie l'empreinte** et remet le compteur à zéro. Cela capte
+y compris les continuations **non encore nées** : elles ne sont dans aucun registre, mais
+leur effet sur le store est visible.
+
+### §18.3 — Robustesse : deux pièges MESURÉS, pas postulés
+
+| Constat | Mesure | Conséquence |
+|---|---|---|
+| `test()` d'un fichier ayant appelé `TestWidgetsFlutterBinding.ensureInitialized()` | `Future.delayed(200 ms)` rend la main après **203 ms réels** | temps **réel** ⇒ le helper fonctionne **sans** `tester:` pour A6 |
+| `getInstance()` **sans** store installé, hors `testWidgets` | lève `MissingPluginException` | une sonde `try/catch` aurait été correcte ici |
+| `getInstance()` **sans** store installé, **sous `testWidgets`** | **ne lève rien et ne rend JAMAIS la main** (canal `MethodChannel` ⇒ vrai event loop, que `FakeAsync` ne pompe pas) | **mesuré** : le test W1 est resté suspendu jusqu'au délai global (« did not complete ») |
+
+**⇒ La disponibilité est donc testée PUREMENT SYNCHRONEMENT**, par le type du store
+installé (`SharedPreferencesStorePlatform.instance is! MethodChannelSharedPreferencesStore`).
+Aucun `await`, aucun canal, donc **aucune suspension possible**. Ma première version du
+helper utilisait `getInstance()` : elle **suspendait W7**. Elle a été corrigée.
+
+**Zone et `FakeAsync` :** sous `testWidgets`, chaque tour passe par `tester.pump(pas)`.
+**Aucune zone nouvelle n'est créée et `runAsync` n'est PAS utilisé** — ouvrir une zone
+réelle pendant que du code applicatif est suspendu dans la zone factice produirait un
+entrelacement qui n'existe dans aucune exécution réelle.
+
+**Ordre des opérations par tour :** (1) avancer le temps, (2) évaluer les registres,
+(3) relever l'empreinte. Une écriture qui se déroulerait entre (2) et (3) rendrait
+`registresOk == true` avec une empreinte **neuve** : elle ne peut pas produire un faux vert,
+puisque cette empreinte devra rester stable un tour de plus.
+
+### §18.4 — Application : où, et pourquoi là
+
+| Fichier | Emplacement | Justification |
+|---|---|---|
+| `test/z4_reproduction_d2_suppression_test.dart` | `attendreEcrituresStables()` (fin de Z4-A, Z4-B, Z4-C) | cause **démontrée** |
+| `test/b1_t12_lot2c_badge_widget_test.dart` | `_monter()`, **avant** `resetStatic()` / `instance = store` | remplacement du store global : **même terrain mesuré** |
+| `test/a6_fiabilite_arrivees_pmu_test.dart` | `setUp()` **et** `_reset()` (appelé **au milieu** d'un test), avant `setMockInitialValues` | idem, deux phases distinctes |
+
+**Aucune assertion modifiée. Aucun résultat attendu modifié. Aucun parseur modifié.**
+Aucune généralisation aux autres fichiers de test sans justification.
+
+**Coût mesuré, non masqué :** `a6_fiabilite_arrivees_pmu_test.dart` seul passe de ~9 s à
+**30 s** (`+9` vert). C'est le prix de la quiescence réelle ; il n'a pas été réduit au
+détriment de la garantie.
+
+### §18.5 — Preuves contrôlées permanentes : `test/z_chantier62_quiescence_preuve_test.dart`
+
+`+8` vert. Mesures reproduites à l'identique sur deux exécutions :
+
+| Preuve | Ce qu'elle établit | Mesure |
+|---|---|---|
+| **P1/P2** | une opération résiduelle existe **avec un registre vide** ; sans protection elle **contamine** | registre `nbEcrituresEnCours=0`, RAM=2 ; après 400 ms le store du scénario **suivant** contient **2 entrées héritées** ; `recharger()` → **2** (symptôme Z4-B) |
+| **P3/P4** | le helper **empêche** la contamination **sans perdre** les écritures légitimes | avant remplacement : **2 entrées légitimes persistées** ; après 400 ms : **0 héritée** |
+| **P5** | la quiescence est **bornée** | registre perpétuellement non vide ⇒ `QuiescenceStoreNonAtteinte` |
+| **P6** | l'**empreinte seule** suffit, sans registre | après 400 ms : **0 entrée** |
+| **P7** | l'empreinte couvre **toutes** les clés | une écriture hors service instrumenté la modifie |
+| **P8** | geste **exact de W7** (store **personnalisé** substitué) | **0 entrée héritée** avec le helper |
+| **P9** | geste **exact d'A6** (store réécrit **au milieu** du scénario) | **0 entrée héritée** avec le helper |
+| **P10** | **contre-épreuve** : sans helper, le geste de W7 **est** contaminé | **2 entrées héritées** |
+
+**Sans P10, P8 et P9 ne prouveraient rien.** P10 établit que la protection n'est **pas
+décorative** : le terrain est réellement exposé sur cette machine.
+
+### §18.6 — Résultats des trois suites complètes
+
+État de code **strictement identique** pour les trois exécutions, vérifié par
+`sha256sum -c` (5 fichiers, 5× `OK`) **avant** chaque lancement.
+
+| # | Commande exacte | Durée | Résultat | EXIT |
+|---|---|---|---|---|
+| **1** | `flutter test --reporter compact` | `12:47` | **`+4340 ~1`** — All tests passed | **0** |
+| **2** | `flutter test --test-randomize-ordering-seed=20260612 --reporter compact` | `13:03` | **`+4336 ~1 -4`** — Some tests failed | **1** |
+| **3** | **NON EXÉCUTÉE** — la règle du §6 impose « si une exécution échoue, identifier le défaut et reprendre la série après correction » | — | — | — |
+
+**Concurrence :** `flutter test` sans `-j/--concurrency` ⇒ concurrence **par défaut**, soit
+**4** processus (`nproc = 4`). **Aucune réduction artificielle.** Aucun lanceur propre au
+dépôt n'existe (`ls *.sh scripts/*.sh tool/*.sh` → vide) : la référence est la commande
+`flutter test` nue.
+
+**Fichiers exécutés :** la suite complète, `test/` entier (4 341 tests).
+
+### §18.7 — Les 4 échecs de l'exécution n°2 : identifiés, et PRÉEXISTANTS
+
+| Fichier | Test | Assertion |
+|---|---|---|
+| `v26_b5c_reset_ia_memory_test.dart` | **V26-1** | `Expected: <0> / Actual: <2>`, l.284 (`nbEcrituresRefuseesParReset`) |
+| `v29b_b5c_rdr05_verifications_test.dart` | **V29-F** | `Expected: true / Actual: <false>`, l.331 |
+| `a7_33b2d1_diagnostic_preimport_test.dart` | **B2d1-5** | `Expected: empty` |
+| `audit/poids_cycle_apprentissage_test.dart` | **F2** | `Expected: empty`, l.326 |
+
+**Aucun n'est Z4-B, W7 ni A6.**
+
+**Ces 4 échecs ne sont pas imputables au chantier 62 — mesure, pas affirmation :**
+
+1. Aucun des quatre fichiers **n'importe** `support/quiescence_store.dart`
+   (`grep -c` → **0** pour les quatre).
+2. **Contre-épreuve décisive :** modifications du chantier 62 **retirées**
+   (`git stash push -u`), les **4 mêmes fichiers** échouent avec la **même graine**
+   (`+40 -4`). Puis `git stash pop`, état restauré (`sha256sum -c` → 5× `OK`).
+   **⇒ Échecs PRÉEXISTANTS, indépendants de mes modifications.**
+3. L'échec de `v26` se reproduit **isolément** : le fichier **seul**, avec la graine, donne
+   `+11 -1`. Il est donc **entièrement intra-fichier**, sans lien avec une cohorte.
+4. **Mécanisme du déclenchement, établi :** `--test-randomize-ordering-seed` mélange
+   l'ordre **à l'intérieur** de chaque fichier. L'ordre mesuré de `v26` avec la graine
+   `20260612` est `V26-2, V26-C2, V26-3, C1, puis V26-1 en DERNIER` — alors que `V26-1`
+   est écrit en premier. C'est un **ordre de test**, pas une contamination de store.
+5. Sur **V26-1**, une **contradiction interne mesurée** : le log affiche
+   `ecrituresEnCours=0` (assertion l.282 **passe**), puis l.284 exige
+   `nbEcrituresRefuseesParReset == 0` et obtient **2**. Une écriture **refusée par reset**
+   n'est donc **pas** comptée comme « en cours ». Ces 4 échecs relèvent du **compteur de
+   refus du reset**, pas de la quiescence de store.
+6. Cohorte `v25 + v26` en ordre normal : **`+15` vert** ⇒ aucune contamination
+   inter-fichiers.
+
+**⇒ Par rigueur, ces 4 échecs sont INSCRITS comme anomalie OUVERTE, non résolue ici.
+Ils ne sont pas absorbés par le chantier 62 et ne sont pas minimisés.**
+
+### §18.8 — Ce qui est démontré, ce qui reste probable
+
+| Point | Statut | Base |
+|---|---|---|
+| Défaut de quiescence du harnais | **DÉMONTRÉ** | P1/P2/P10, traces Z4-B |
+| Le helper empêche la contamination | **DÉMONTRÉ** | P3, P8, P9 |
+| Le helper ne perd aucune écriture légitime | **DÉMONTRÉ** | P4 |
+| Le helper est borné et bruyant | **DÉMONTRÉ** | P5 |
+| Le défaut est propre au harnais, pas à la production | **DÉMONTRÉ** | contrôle 2 de `_ecrireProtege` + V27-2 |
+| Z4-B corrigée | **DÉMONTRÉ** | `+4` vert, cause identifiée |
+| W7 exposée au **même terrain** | **DÉMONTRÉ** | P8 (0 héritée) / P10 (2 héritées sans helper) |
+| A6 exposée au **même terrain** | **DÉMONTRÉ** | P9 (0 héritée) |
+| **W7 et A6 ont échoué historiquement POUR CETTE RAISON** | **PROBABLE — NON DÉMONTRÉ** | aucun entrelacement naturel reproduit |
+| Absence de défaut intermittent | **NON GARANTIE** | 1 suite complète réussie ≠ garantie (§18.6) |
+
+**Formulation honnête du bilan :** la stabilité est **validée sur les conditions testées**
+(exécution n°1, ordre normal, concurrence 4). L'exécution n°2 n'a **pas** invalidé le
+correctif — elle a révélé **4 anomalies préexistantes, hors périmètre**, dont l'existence
+est indépendamment démontrée. **La série de validation n'a donc pas été menée à son terme
+selon le protocole du §6**, et c'est dit tel quel, sans réécriture.
+
+### §18.9 — Protection des acquis — vérifiée
+
+A26, R21, les 19 critères IA, les poids, les seuils, la descente de gradient, le TOP3, les
+formules, l'apprentissage, les règles PMU et les mécanismes de persistance sont **intacts**.
+
+| Contrôle | Valeur |
+|---|---|
+| `lib/` modifié par le chantier 62 | **AUCUN fichier** |
+| `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** (inchangé depuis A26) |
+| `test/z4_reproduction_d2_suppression_test.dart` | `+4` vert |
+| `test/z_chantier62_quiescence_preuve_test.dart` | `+8` vert |
+| `test/b1_t12_lot2c_badge_widget_test.dart` (W7, isolé) | `+11` vert |
+| `test/a6_fiabilite_arrivees_pmu_test.dart` (A6, isolé) | `+9` vert |
+| Suppression d'un test utile | **aucune** |
+| Assertion affaiblie / `skip` ajouté | **aucun** |
+| Résultat attendu modifié | **aucun** |
+
+### §18.10 — Limites déclarées
+
+1. **W7 n'a jamais été reproduite** en cohorte réduite (isolé `+11`, cohorte 5 fichiers
+   `+138`, cohorte 7 fichiers `+140`). Seule la suite complète l'a fait échouer, **avant**
+   A26. **Aucune reproduction naturelle n'a été obtenue** ; je n'ai pas cherché à en forcer
+   une, conformément au §4.
+2. **A6 échoue de façon instable dans sa forme** (T2 puis T3 puis T4, lignes 740 et 830).
+   L'exposition au terrain est prouvée (P9) ; **la cause de ses échecs historiques ne
+   l'est pas**.
+3. **Trois exécutions réussies ne valent pas garantie absolue.** Ici il n'y en a qu'**une**.
+4. **Aucun comportement Android réel n'a été observé.** Tout est mesuré en **VM Dart de
+   test**. Le chantier 62 ne touche que `test/` : son périmètre Android est **nul**, mais
+   cela ne valide aucune autre partie de l'application (§17.10 maintenu).
+
+### §18.11 — Commit local de clôture
+
+**Aucun push GitHub n'a été effectué** (interdit avant validation utilisateur du présent
+rapport). Conformément à la règle §14.3-3, le SHA n'est pas cité à l'intérieur du fichier
+qu'il versionne ; il est transmis dans le **rapport de clôture**.
+
+| Élément | Valeur |
+|---|---|
+| Branche | **`main` uniquement** |
+| `origin/main` | **`ae985fb`** — mesuré par `git rev-parse origin/main`. **Inchangé** |
+| Fichiers **créés** | `test/support/quiescence_store.dart`, `test/z_chantier62_quiescence_preuve_test.dart` |
+| Fichiers **modifiés** (tests) | `test/z4_reproduction_d2_suppression_test.dart`, `test/b1_t12_lot2c_badge_widget_test.dart`, `test/a6_fiabilite_arrivees_pmu_test.dart` |
+| Fichiers **de production** | **AUCUN** |
+| Chantier 63 (cohérence des scores) | **NON COMMENCÉ** |
+| Chantier 42 (BLOC 2) | **NON COMMENCÉ** |
+| A22 / A23 / A24 / A26 / A27 / R21 | **NON ROUVERTS** |

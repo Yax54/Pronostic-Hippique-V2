@@ -57,6 +57,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/alert_service.dart';
 
+import 'support/quiescence_store.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  1. L'EXPRESSION DE CLÉ DE LA PRODUCTION — recopiée à l'identique
 // ───────────────────────────────────────────────────────────────────────────
@@ -68,6 +70,35 @@ import 'package:pronostic_hippique/services/alert_service.dart';
 /// Si cette expression cesse de pointer sur la clé d'index, ce test doit
 /// échouer — c'est son unique raison d'être.
 String cleDeSuppression(TrackedCourse tc) => tc.storageKey ?? tc.key;
+
+// ───────────────────────────────────────────────────────────────────────────
+//  1-bis. QUIESCENCE — CORRECTION DU CHANTIER 62 (Z4-B)
+//
+//  ⚠️ CAUSE PROFONDE DÉMONTRÉE, PAS SUPPOSÉE. Elle est documentée en tête de
+//     `test/support/quiescence_store.dart` ; en résumé :
+//
+//      `ajouterSuivi` → `_addAlert` → `_save().ignore()` (alert_service.dart
+//      l.1643, écriture VOLONTAIREMENT non attendue) → `_ecrireProtege` dont
+//      le PREMIER `await` précède l'inscription au registre `_ecrituresEnCours`.
+//
+//     Au `setMockInitialValues({})` du scénario suivant, le registre est donc
+//     VIDE alors qu'une continuation n'est pas encore née. Elle écrit ensuite
+//     dans le store NEUF, et le `recharger()` suivant la relit : c'est
+//     l'entrée fantôme observée (mesuré : 3 attendues, 4 obtenues).
+//
+//  ⚠️ LEÇON MESURÉE, ET CORRIGÉE ICI : un registre momentanément vide ne
+//     prouve RIEN. La première ébauche attendait `nbEcrituresEnCours == 0`
+//     trois tours de suite — insuffisant, car la continuation fautive n'y est
+//     pas encore inscrite. Le helper retenu exige la STABILITÉ DE L'EMPREINTE
+//     COMPLÈTE DU STORE, ce qui capte aussi les écritures non nées.
+//
+//  ⚠️ AUCUNE RÈGLE DE SUPPRESSION N'EST MODIFIÉE. Aucune assertion n'est
+//     affaiblie : `expect(length, 3)` reste `3`.
+Future<void> attendreEcrituresStables() => attendreQuiescenceStore(
+      registresVides: <bool Function()>[
+        () => AlertService.instance.nbEcrituresEnCours == 0,
+      ],
+    );
 
 // ───────────────────────────────────────────────────────────────────────────
 //  2. FABRIQUES
@@ -194,6 +225,8 @@ void main() {
         reason: 'le pari visé est bien absent');
     expect(restants.containsKey(cles[0]) && restants.containsKey(cles[2]), isTrue,
         reason: 'les deux AUTRES suivis sont conservés');
+
+    await attendreEcrituresStables();
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -222,6 +255,8 @@ void main() {
         reason: 'le pari supprimé ne doit pas revenir du disque');
     expect(apresReload.containsKey(cles[1]), isTrue,
         reason: 'le pari conservé est bien rechargé sous la même clé');
+
+    await attendreEcrituresStables();
   });
 
   // ═══════════════════════════════════════════════════════════════════════

@@ -41,6 +41,8 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
+import 'support/quiescence_store.dart';
+
 // ─────────────────────────── Outils de formatage ───────────────────────────
 
 String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
@@ -48,7 +50,8 @@ String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.year}';
 
 /// Affichage d'une arrivée. `[]` si vide, `null` si absente.
-String _arr(List<int>? a) => a == null ? 'null' : (a.isEmpty ? '[]' : a.join('-'));
+String _arr(List<int>? a) =>
+    a == null ? 'null' : (a.isEmpty ? '[]' : a.join('-'));
 
 /// Vrai si [obtenu] commence EXACTEMENT par [attendu].
 ///
@@ -139,15 +142,17 @@ Future<T> _avecPmu<T>(
         final cle = m == null ? '' : 'R${m.group(1)}C${m.group(2)}';
         final c = corpsParCourse[cle];
         if (c != null) {
-          return http.Response(c, 200, headers: {'content-type': 'application/json'});
+          return http.Response(c, 200,
+              headers: {'content-type': 'application/json'});
         }
       }
       return http.Response(corps ?? '[]', 200,
           headers: {'content-type': 'application/json'});
     }
     if (p.contains('participants')) {
-      return http.Response(json.encode({'participants': <Map<String, dynamic>>[]}),
-          200, headers: {'content-type': 'application/json'});
+      return http.Response(
+          json.encode({'participants': <Map<String, dynamic>>[]}), 200,
+          headers: {'content-type': 'application/json'});
     }
     return http.Response(_programme(dep), 200,
         headers: {'content-type': 'application/json'});
@@ -170,12 +175,25 @@ Future<bool> _attendreQue(bool Function() c, {int ms = 3000}) async {
 // ─────────────────────────── État simulé ───────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefs({
@@ -202,8 +220,14 @@ Map<String, Object> _prefs({
 /// Choisi pour que le classement PMU officiel 7-4-2-9-1 place le favori au
 /// rang RÉEL 2 — le rendant sensible à toute permutation des trois premiers.
 const Map<String, double> _scoresFavori4 = <String, double>{
-  '4': 95.0, '7': 88.0, '2': 70.0, '9': 60.0,
-  '1': 55.0, '3': 40.0, '5': 30.0, '6': 20.0,
+  '4': 95.0,
+  '7': 88.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
+  '3': 40.0,
+  '5': 30.0,
+  '6': 20.0,
 };
 
 IaPronostic _pronostic({
@@ -262,6 +286,21 @@ Future<void> _reset({
   List<IaPronostic> pronostics = const <IaPronostic>[],
   List<TrackedCourse> tracked = const <TrackedCourse>[],
 }) async {
+  // ★ CHANTIER 62 / A6 — QUIESCENCE AVANT SUBSTITUTION DU STORE.
+  //   `setMockInitialValues` ci-dessous REMPLACE le store global au milieu d'un
+  //   test. Si une écriture du scénario précédent — ou d'une étape antérieure du
+  //   scénario courant — est encore engagée, elle atteint le store NEUF et le
+  //   `recharger()` qui suit la relit : c'est le mécanisme démontré pour Z4-B,
+  //   sur un terrain identique.
+  //   `tester:` n'est PAS passé : ce fichier n'utilise que `test()`, dont le
+  //   corps s'exécute dans la zone racine (temps réel — mesuré : un
+  //   `Future.delayed(200 ms)` y rend la main après 203 ms réels).
+  //   Aucune assertion, aucun résultat attendu, aucun parseur n'est modifié.
+  await attendreQuiescenceStore(
+    registresVides: <bool Function()>[
+      () => AlertService.instance.nbEcrituresEnCours == 0,
+    ],
+  );
   SharedPreferences.setMockInitialValues(_prefs(
     pronostics: pronostics.map((p) => json.encode(p.toJson())).toList(),
     tracked: tracked.map((t) => json.encode(t.toJson())).toList(),
@@ -349,7 +388,8 @@ Future<Map<String, _Mesure>> _mesurerLes5(
   // ── P1 — analyseJourneeComplete ────────────────────────────────────────
   {
     final cle = 'R1C${s + 1}_${_fmt(dep)}';
-    await _reset(pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
+    await _reset(
+        pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
     await _avecPmu(
       () => IaMemoryService.instance.analyseJourneeComplete(date: dep),
       corps: corps,
@@ -379,7 +419,8 @@ Future<Map<String, _Mesure>> _mesurerLes5(
   // ── P3 — relancerRecuperationPMU ──────────────────────────────────────
   {
     final cle = 'R3C${s + 1}_${_fmt(dep)}';
-    await _reset(pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
+    await _reset(
+        pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
     final res = await _avecPmu(
       () => IaMemoryService.instance.relancerRecuperationPMU(),
       corps: corps,
@@ -394,7 +435,8 @@ Future<Map<String, _Mesure>> _mesurerLes5(
   // ── P4 — DataRefreshService.refresh ───────────────────────────────────
   {
     final cle = 'R4C${s + 1}_${_fmt(dep)}';
-    await _reset(pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
+    await _reset(
+        pronostics: [_pronostic(cle: cle, date: dep, scoresIA: scoresIA)]);
     await _avecPmu(
       () => DataRefreshService.instance.refresh(),
       corps: corps,
@@ -493,6 +535,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() async {
+    // ★ CHANTIER 62 / A6 — QUIESCENCE AVANT SUBSTITUTION DU STORE.
+    //   Même mécanisme que `_reset()`, ici entre deux scénarios. Le tout premier
+    //   `setUp` du fichier est couvert sans risque : le helper détecte
+    //   SYNCHRONEMENT qu'aucun store de test n'est installé et conclut
+    //   immédiatement (aucun appel de canal, donc aucune suspension possible).
+    await attendreQuiescenceStore(
+      registresVides: <bool Function()>[
+        () => AlertService.instance.nbEcrituresEnCours == 0,
+      ],
+    );
     SharedPreferences.setMockInitialValues(_prefs());
     SharedPreferences.resetStatic();
     ZoneTurfService.viderCachePourResetComplet();
@@ -517,7 +569,8 @@ void main() {
   //  T1 — ARRIVÉE OFFICIELLE ORDONNÉE : 7 - 4 - 2 - 9 - 1
   //  Attendu : les cinq parseurs restituent ces cinq chevaux dans cet ordre.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T1 — arrivée ordonnée 7-4-2-9-1 : ordre restitué par les 4 parseurs reconstructeurs',
+  test(
+      'T1 — arrivée ordonnée 7-4-2-9-1 : ordre restitué par les 4 parseurs reconstructeurs',
       () async {
     const attendu = [7, 4, 2, 9, 1];
     final corps = _corps(const [
@@ -545,12 +598,17 @@ void main() {
     final p3T1 = m['P3']!.arrivee;
     final p3T1Ok = p3T1 == null;
     if (p3T1Ok) pass++;
-    _ligne('T1', 'P3', 'aucune arrivée (L0 seul)',
-        _arr(p3T1), p3T1Ok ? 'PASS' : 'FAIL');
+    _ligne('T1', 'P3', 'aucune arrivée (L0 seul)', _arr(p3T1),
+        p3T1Ok ? 'PASS' : 'FAIL');
 
     // L0 — référence : aucune perte d'ordre, groupes préservés.
-    final l0 = ArriveeOfficielleService.lireOrdreArrivee(
-        <List<int>>[[7], [4], [2], [9], [1]]);
+    final l0 = ArriveeOfficielleService.lireOrdreArrivee(<List<int>>[
+      [7],
+      [4],
+      [2],
+      [9],
+      [1]
+    ]);
     final l0plat = l0?.expand((g) => g).toList();
     final l0ok = l0plat != null &&
         l0plat.length == 5 &&
@@ -604,7 +662,10 @@ void main() {
           obtenu != null && obtenu.any((n) => desordre.contains(n));
       final ok = _commencePar(obtenu, attendu) && !contientDesordre;
       if (ok) pass++;
-      _ligne('T2', p, _arr(attendu),
+      _ligne(
+          'T2',
+          p,
+          _arr(attendu),
           '${_arr(obtenu)}${contientDesordre ? " ← désordre inclus" : ""}',
           ok ? 'PASS' : 'FAIL');
     }
@@ -635,8 +696,13 @@ void main() {
         '(${_arr(p3)}) | P5 propre=$p5Propre');
 
     // L0 : le désordre n'a aucune représentation en groupes → référence.
-    final l0 = ArriveeOfficielleService.lireOrdreArrivee(
-        <List<int>>[[7], [4], [2], [9], [1]]);
+    final l0 = ArriveeOfficielleService.lireOrdreArrivee(<List<int>>[
+      [7],
+      [4],
+      [2],
+      [9],
+      [1]
+    ]);
     final l0plat = l0?.expand((g) => g).toList();
     _ligne('T2', 'L0', _arr(attendu), _arr(l0plat), 'PASS');
 
@@ -661,9 +727,7 @@ void main() {
         reason: 'T2 : P3 ne peut plus être pollué par un DESORDRE, puisqu\'il '
             'n\'enregistre plus aucune arrivée reconstruite (A6 n° 2-b-3)');
     // Les quatre parseurs reconstructeurs doivent être IDENTIQUES.
-    expect(
-        <String>{_arr(p1), _arr(p2), _arr(p4), _arr(p5)}.length,
-        1,
+    expect(<String>{_arr(p1), _arr(p2), _arr(p4), _arr(p5)}.length, 1,
         reason: 'T2 (CORRIGÉ) : P1, P2, P4 et P5 produisent la MÊME arrivée '
             'sur ce corps');
     debugPrint('T2 : $pass/4 PASS sur les parseurs reconstructeurs '
@@ -711,12 +775,17 @@ void main() {
     // invariant : il ne DIVERGE plus, puisqu'il ne produit plus d'arrivée.
     final p3 = m['P3']!.arrivee;
     final p3Diverge = p3 != null && !_commencePar(p3, attendu);
-    _ligne('T3', 'P3', 'n\'enregistre plus depuis le PMU (2-b-3)',
-        _arr(p3), p3Diverge ? 'FAIL (a reconstruit)' : 'PASS');
+    _ligne('T3', 'P3', 'n\'enregistre plus depuis le PMU (2-b-3)', _arr(p3),
+        p3Diverge ? 'FAIL (a reconstruit)' : 'PASS');
 
     // L0 : la référence ne dépend d'aucun rapport.
-    final l0 = ArriveeOfficielleService.lireOrdreArrivee(
-        <List<int>>[[7], [4], [2], [9], [1]]);
+    final l0 = ArriveeOfficielleService.lireOrdreArrivee(<List<int>>[
+      [7],
+      [4],
+      [2],
+      [9],
+      [1]
+    ]);
     final l0plat = l0?.expand((g) => g).toList();
     final l0ok = l0plat != null &&
         List.generate(5, (i) => l0plat[i] == attendu[i]).every((e) => e);
@@ -762,19 +831,25 @@ void main() {
   test('T4 — ex æquo : L0 conserve les groupes, les parseurs les aplatissent',
       () async {
     // ── L0 : référence ────────────────────────────────────────────────────
-    final l0 = ArriveeOfficielleService.lireOrdreArrivee(
-        <List<int>>[[7, 4], [2], [9], [1]]);
+    final l0 = ArriveeOfficielleService.lireOrdreArrivee(<List<int>>[
+      [7, 4],
+      [2],
+      [9],
+      [1]
+    ]);
     debugPrint('');
     debugPrint('| Test | Parseur | Attendu | Obtenu | Verdict |');
     debugPrint('|---|---|---|---|---|');
 
-    final l0Groupes = l0 == null ? 'null' : l0.map((g) => '[${g.join(',')}]').join(' ');
+    final l0Groupes =
+        l0 == null ? 'null' : l0.map((g) => '[${g.join(',')}]').join(' ');
     final l0ok = l0 != null &&
         l0.length == 4 &&
         l0[0].length == 2 &&
         l0[0].contains(7) &&
         l0[0].contains(4);
-    _ligne('T4', 'L0', '[[7,4],[2],[9],[1]]', l0Groupes, l0ok ? 'PASS' : 'FAIL');
+    _ligne(
+        'T4', 'L0', '[[7,4],[2],[9],[1]]', l0Groupes, l0ok ? 'PASS' : 'FAIL');
 
     // ── Les 5 parseurs : seul le plat est représentable ───────────────────
     final corps = _corps(const [
@@ -795,17 +870,18 @@ void main() {
       // L'égalité n'existe pas dans le type de retour : une arrivée plate de
       // 5 chevaux est le SEUL résultat atteignable. Ce n'est pas une
       // divergence de fidélité, c'est une perte d'information structurelle.
-      _ligne('T4', p, 'ex æquo conservés (4 rangs)',
-          _arr(obtenu), ok ? 'FAIL (aplati)' : 'NON CONCLUANT');
+      _ligne('T4', p, 'ex æquo conservés (4 rangs)', _arr(obtenu),
+          ok ? 'FAIL (aplati)' : 'NON CONCLUANT');
     }
     final p3T4 = m['P3']!.arrivee;
-    _ligne('T4', 'P3', 'ex æquo différé (aucun aplatissement)',
-        _arr(p3T4), p3T4 == null ? 'PASS' : 'FAIL (aplati)');
+    _ligne('T4', 'P3', 'ex æquo différé (aucun aplatissement)', _arr(p3T4),
+        p3T4 == null ? 'PASS' : 'FAIL (aplati)');
 
     // ── Conséquence sur le rang du favori IA ─────────────────────────────
     // Le favori est « 4 ». Rang RÉEL (L0) = 1, ex æquo avec 7.
     // Rang obtenu par parsing = 2 (index 1 dans 7-4-2-9-1).
-    final rangReel = l0 == null ? null : l0.indexWhere((g) => g.contains(4)) + 1;
+    final rangReel =
+        l0 == null ? null : l0.indexWhere((g) => g.contains(4)) + 1;
     // Re-mesure explicite pour lire le rang enregistré par P1.
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final cle = 'R1C${_slot++ + 1}_${_fmt(dep)}';
@@ -827,9 +903,10 @@ void main() {
         'nbTop5=${p1?.nbTop5DansArriveeReelle}');
 
     expect(l0ok, isTrue, reason: 'T4 : L0 doit conserver les ex æquo');
-    expect(aplat, 4, reason: 'T4 : les quatre parseurs reconstructeurs '
-        'produisent une arrivée plate de 5 chevaux — l\'ex æquo est '
-        'structurellement perdu pour eux');
+    expect(aplat, 4,
+        reason: 'T4 : les quatre parseurs reconstructeurs '
+            'produisent une arrivée plate de 5 chevaux — l\'ex æquo est '
+            'structurellement perdu pour eux');
     expect(p3T4, isNull,
         reason: 'T4 : P3, depuis A6 n° 2-b-3, REFUSE l\'arrivée contenant des '
             'ex æquo au lieu de l\'aplatir — c\'est précisément la sécurité '
@@ -844,7 +921,8 @@ void main() {
   //  Attendu : ne pas accepter une arrivée d'un seul cheval comme résultat
   //            suffisant pour l'apprentissage.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T5 — résultat partiel (1 seul cheval) : accepté pour l\'apprentissage ?',
+  test(
+      'T5 — résultat partiel (1 seul cheval) : accepté pour l\'apprentissage ?',
       () async {
     final corps = _corps(const [
       _Bloc('E_SIMPLE_GAGNANT', ['7']),
@@ -863,13 +941,16 @@ void main() {
       final obtenu = m[p]!.arrivee;
       final accepte = obtenu != null && obtenu.length == 1;
       if (accepte) acceptes++;
-      _ligne('T5', p, 'refusé (arrivée incomplète)',
+      _ligne(
+          'T5',
+          p,
+          'refusé (arrivée incomplète)',
           '${_arr(obtenu)} → ${accepte ? "accepté" : "refusé"}',
           accepte ? 'FAIL' : 'PASS');
     }
     final p3T5 = m['P3']!.arrivee;
-    _ligne('T5', 'P3', 'refusé (n\'enregistre plus)',
-        _arr(p3T5), p3T5 == null ? 'PASS' : 'FAIL');
+    _ligne('T5', 'P3', 'refusé (n\'enregistre plus)', _arr(p3T5),
+        p3T5 == null ? 'PASS' : 'FAIL');
 
     // ── Conséquence mesurée sur les données transmises au gradient ────────
     // Une SEULE course résolue dans l'état : les quatre gardes d'apprentissage
@@ -976,7 +1057,10 @@ void main() {
       final obtenu = m[p]!.arrivee;
       final accepte = obtenu != null && obtenu.isNotEmpty;
       if (accepte) fail++;
-      _ligne('T6a', p, 'aucune arrivée',
+      _ligne(
+          'T6a',
+          p,
+          'aucune arrivée',
           '${_arr(obtenu)}${accepte ? " → 1er=${obtenu.first} (arbitraire)" : ""}',
           accepte ? 'FAIL' : 'PASS');
     }
@@ -1095,7 +1179,8 @@ void main() {
   //       incohérence (§5, exigence explicite).
   //  Aucun test n'est supprimé, aucune assertion n'est neutralisée.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T7 — numéro 99 absent des partants : refusé si liste fiable, '
+  test(
+      'T7 — numéro 99 absent des partants : refusé si liste fiable, '
       'jamais refusé si liste indisponible', () async {
     const invalide = 99;
     const partantsConnus = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -1118,7 +1203,10 @@ void main() {
       final obtenu = m[p]!.arrivee;
       final contient = obtenu != null && obtenu.contains(invalide);
       if (contient) conserves++;
-      _ligne('T7a', p, '99 refusé (liste fiable 1..8)',
+      _ligne(
+          'T7a',
+          p,
+          '99 refusé (liste fiable 1..8)',
           '${_arr(obtenu)}${contient ? " ← 99 conservé" : ""}',
           contient ? 'FAIL' : 'PASS');
     }
@@ -1127,7 +1215,10 @@ void main() {
     for (final p in ['P4', 'P5']) {
       final obtenu = m[p]!.arrivee;
       final contient = obtenu != null && obtenu.contains(invalide);
-      _ligne('T7a', p, 'liste indisponible → non refusé au motif du 99',
+      _ligne(
+          'T7a',
+          p,
+          'liste indisponible → non refusé au motif du 99',
           '${_arr(obtenu)}${contient ? " ← 99 conservé" : " ← aucune arrivée"}',
           'PASS');
     }
@@ -1149,7 +1240,10 @@ void main() {
       final obtenu = sansListe[p]!.arrivee;
       final contient = obtenu != null && obtenu.contains(invalide);
       if (!contient) refusesAuMotifDu99++;
-      _ligne('T7b', p, 'liste absente → contrôle impossible',
+      _ligne(
+          'T7b',
+          p,
+          'liste absente → contrôle impossible',
           '${_arr(obtenu)}${contient ? " ← 99 conservé" : " ← 99 non conservé"}',
           'PASS');
     }
@@ -1224,12 +1318,16 @@ void main() {
     debugPrint('');
     debugPrint('| Test | Parseur | Attendu | Obtenu | Verdict |');
     debugPrint('|---|---|---|---|---|');
-    _ligne('T8', 'P1 (référence)',
+    _ligne(
+        'T8',
+        'P1 (référence)',
         'rang 2 / nbTop3 3 / nbTop5 5',
         'rang ${a?.rangFavoriIaDansArrivee} / nbTop3 ${a?.nbTop3DansArriveeReelle}'
             ' / nbTop5 ${a?.nbTop5DansArriveeReelle} / perf ${a?.scorePerformance}',
         a?.rangFavoriIaDansArrivee == 2 ? 'PASS' : 'NON CONCLUANT');
-    _ligne('T8', 'P1 (permut. 2-7-4)',
+    _ligne(
+        'T8',
+        'P1 (permut. 2-7-4)',
         'identique à la référence',
         'rang ${b?.rangFavoriIaDansArrivee} / nbTop3 ${b?.nbTop3DansArriveeReelle}'
             ' / nbTop5 ${b?.nbTop5DansArriveeReelle} / perf ${b?.scorePerformance}',
@@ -1237,7 +1335,9 @@ void main() {
                 b?.scorePerformance == a?.scorePerformance
             ? 'PASS'
             : 'FAIL');
-    _ligne('T8', 'P1 (permut. 2-9-4)',
+    _ligne(
+        'T8',
+        'P1 (permut. 2-9-4)',
         'identique à la référence',
         'rang ${c?.rangFavoriIaDansArrivee} / nbTop3 ${c?.nbTop3DansArriveeReelle}'
             ' / nbTop5 ${c?.nbTop5DansArriveeReelle} / perf ${c?.scorePerformance}',
