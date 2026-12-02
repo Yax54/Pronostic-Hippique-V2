@@ -751,14 +751,24 @@ class _CourseCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Builder(builder: (_) {
                         if (top3.isEmpty) return const SizedBox.shrink();
-                        final conseil = IaPronosticEngine.determinerConseilPublic(course);
-                        // ★ A26 — couleur et icône dérivées du TYPE CANONIQUE
-                        //   décidé par `cascadeRecommandation`, et non plus de
-                        //   sous-chaînes du libellé. Les trois types que
-                        //   l'ancien barème n'émettait jamais (Couplé Placé,
-                        //   Gagnant+Placé, Simple Placé) ont désormais leur
-                        //   propre présentation au lieu de tomber dans « Simple ».
-                        final typePari = IaPronosticEngine.determinerTypePariPublic(course);
+                        // ★ CHANTIER 63 — UNE SEULE DÉCISION, DEUX USAGES.
+                        //
+                        //   AVANT : deux portes publiques étaient appelées pour
+                        //   la même course au même instant —
+                        //   `determinerConseilPublic(course)` (l.754) et
+                        //   `determinerTypePariPublic(course)` (l.761) — et
+                        //   chacune traversait `_recommandationUnique()` puis
+                        //   `cascadeRecommandation()`. La cascade, PURE, était
+                        //   donc évaluée DEUX fois pour un résultat identique.
+                        //
+                        //   APRÈS : la décision est calculée une fois, puis le
+                        //   libellé et le type en sont DÉRIVÉS. Le type vient
+                        //   toujours du champ `typePari` de la décision — jamais
+                        //   d'une sous-chaîne du libellé (acquis A26 préservé).
+                        final reco = IaPronosticEngine.decisionUnique(course);
+                        final conseil =
+                            IaPronosticEngine.conseilDepuisDecision(reco, course);
+                        final typePari = reco?.typePari ?? 'À surveiller';
                         final Color conseilColor;
                         final IconData conseilIcon;
                         switch (typePari) {

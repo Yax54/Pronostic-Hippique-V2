@@ -998,6 +998,52 @@ class IaPronosticEngine {
     return _recommandationUnique(course, sorted).typePari;
   }
 
+  /// ★ CHANTIER 63 — DÉCISION UNIQUE POUR LA LISTE DES COURSES.
+  ///
+  /// DÉFAUT MESURÉ : `races_screen` (l.754 et l.761) appelait DEUX portes
+  /// publiques pour la MÊME course au même instant :
+  ///   • `determinerConseilPublic(course)` → `_determinerConseil()` →
+  ///     `_recommandationUnique()` → `cascadeRecommandation` ;
+  ///   • `determinerTypePariPublic(course)` → `_recommandationUnique()` →
+  ///     `cascadeRecommandation`.
+  /// `cascadeRecommandation` était donc évaluée DEUX fois, et
+  /// `course.partantsParRangIA` (qui ALLOUE et TRIE une copie, l.1376-1380)
+  /// était construit QUATRE fois par cellule : une fois par porte publique,
+  /// puis une fois par `adaptateurLibelleConseil()` et une fois par
+  /// `_listeNumeros()`.
+  ///
+  /// `cascadeRecommandation` est PURE et sans état (documenté l.163 de
+  /// `data_refresh_service`) : les deux appels produisaient donc la MÊME
+  /// décision. Ce n'était pas un défaut de résultat, c'était un calcul
+  /// redondant — exactement ce que le chantier 63 doit éliminer.
+  ///
+  /// ⚠️ AUCUNE FORMULE N'EST MODIFIÉE : cette porte appelle la MÊME cascade,
+  ///    avec les MÊMES arguments, et délègue au MÊME adaptateur de
+  ///    présentation. Elle ne fait que cesser d'appeler deux fois ce qui est
+  ///    pur. `determinerConseilPublic` et `determinerTypePariPublic` sont
+  ///    CONSERVÉES telles quelles : ce sont des points d'entrée publics
+  ///    utilisés par les tests A26, et les supprimer serait une régression.
+  ///
+  /// Retourne `null` sur une course sans partant classé : l'appelant décide
+  /// alors de son propre affichage, et la cascade n'est pas invoquée.
+  static RecommandationPari? decisionUnique(ZtCourse course) {
+    final sorted = course.partantsParRangIA;
+    if (sorted.isEmpty) return null;
+    return _recommandationUnique(course, sorted);
+  }
+
+  /// Libellé de présentation pour une décision DÉJÀ calculée.
+  ///
+  /// Évite de recalculer la cascade quand l'appelant en détient le résultat.
+  /// Le comportement est identique à `determinerConseilPublic` : même
+  /// adaptateur, même entrée, donc même phrase.
+  static String conseilDepuisDecision(RecommandationPari? reco, ZtCourse course) {
+    if (reco == null) {
+      return 'À surveiller — aucun partant classé, aucune recommandation possible';
+    }
+    return adaptateurLibelleConseil(reco, course);
+  }
+
   /// Ancien barème parallèle → **adaptateur de présentation** (A26).
   ///
   /// ⚠️ Garde : `sorted` peut être VIDE (course sans partant classé). On ne
