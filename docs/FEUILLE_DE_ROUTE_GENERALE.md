@@ -2696,6 +2696,19 @@ concurrence, de persistance et de pureté sont **faits et mesurés**. Les trois 
 au §21.9 attendent un arbitrage ; ils ne bloquent ni ne fragilisent les acquis. Refonte
 architecturale : **non engagée, non nécessaire**.
 
-**Suites de stabilité sur l'état final `6a13d91`** : suite A (ordre normal)
-**+4426 ~1, EXITCODE=0** — 4340 + 86 tests du chantier 63. Les suites B (seed 20260612) et C
-(seed 77314429) **restent à exécuter** ; elles ne sont pas déclarées faites ici.
+**Suites de stabilité sur l'état final du code** (commit `6a13d91` pour A, `f5a8edc` pour B ;
+le second ne modifie que `docs/`, aucun fichier de test ni de `lib/`) :
+
+| Suite | Commande | Résultat |
+|---|---|---|
+| **A** — ordre normal | `flutter test` | **+4426 ~1, EXITCODE=0** |
+| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4426 ~1, EXITCODE=0** |
+| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **NON EXÉCUTÉE** |
+
+Compte : 4340 (état `b5361d2`) + 86 tests du chantier 63 = **4426**. Le seul `~1` est
+`COEX-2.1`, ignoré depuis le chantier 41 et déclaré au §19.6 — **aucun nouveau test ignoré**.
+
+**La suite C n'est PAS déclarée faite.** A et B, exécutées dans deux ordres différents,
+donnent le même total et le même unique skip : c'est une présomption forte de stabilité, pas
+la preuve complète qu'exige le protocole à trois suites. Elle reste **à exécuter** avant
+validation du rapport final.
