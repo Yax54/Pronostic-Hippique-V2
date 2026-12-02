@@ -1851,3 +1851,27 @@ qu'il versionne ; il est transmis dans le **rapport de clôture**.
 | Chantier 63 (cohérence des scores) | **NON COMMENCÉ** |
 | Chantier 42 (BLOC 2) | **NON COMMENCÉ** |
 | A22 / A23 / A24 / A26 / A27 / R21 | **NON ROUVERTS** |
+
+### §18.12 — Bruit de formatage introduit : mesuré et déclaré
+
+`dart format` a été exécuté sur les fichiers touchés (réflexe de pré-vol). Il a
+**reformaté des passages sans rapport** avec le chantier. Ce n'est pas une modification
+fonctionnelle, mais ce n'est pas neutre non plus : cela gonfle le diff et rend la relecture
+plus coûteuse. **Déclaré ici plutôt que laissé à découvrir.**
+
+| Fichier | Diff brut | Diff `-w` | Lignes **supprimées** hors quiescence (reformatage seul) |
+|---|---|---|---|
+| `test/a6_fiabilite_arrivees_pmu_test.dart` | `+154 −54` | `+152 −52` | **52** |
+| `test/b1_t12_lot2c_badge_widget_test.dart` | `+41 −22` | `+39 −20` | **20** |
+| `test/z4_reproduction_d2_suppression_test.dart` | `+35 −0` | `+35 −0` | **0** |
+| `test/support/quiescence_store.dart` (créé) | `+263` | — | — |
+| `test/z_chantier62_quiescence_preuve_test.dart` (créé) | `+457` | — | — |
+
+**Garantie vérifiée :** les 52 et 20 lignes supprimées sont **exclusivement** du
+reformatage (`String _arr(...)` coupé, `http.Response(...)` réindenté). **Aucune assertion,
+aucun résultat attendu, aucun parseur, aucune valeur n'est modifié.** Les 4 tests du
+fichier Z4 passent de toute façon : **`+4` vert** après reformatage.
+
+**Règle que j'aurais dû appliquer :** `dart format` **uniquement** sur les lignes
+ajoutées, ou pas du tout. Le bruit est ici cosmétique, mais sur un fichier de 1 300 lignes
+il pourrait masquer une modification réelle.
