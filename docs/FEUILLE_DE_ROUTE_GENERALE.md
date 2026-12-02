@@ -8,14 +8,19 @@
 > (dernier commit **de code** — état du code que ce document décrit), branche `main`,
 > sauvegardé sur GitHub (`Yax54/Pronostic-Hippique-V2`).
 >
-> **Révision documentaire :** **R2** — rectification des statuts A22 / A23 / A24 / A26 / A27
-> (§16). Premier versionnement du document : `2f46963` (R1). Le SHA de cette révision R2 n'est
-> pas encore connu à l'instant où ces lignes sont écrites : il est **impossible** de citer son
-> propre commit à l'intérieur du fichier qu'il versionne. Il est reporté au **rapport final** et
-> dans la ligne « Jalon » du §2 par la révision suivante (règle §14.3-3).
+> **Révision documentaire :** **R3** — clôture technique du **chantier 41 / A26** (§17).
+> Historique des révisions : R1 = `2f46963` (premier versionnement) · R2 = `ae985fb`
+> (rectification des statuts A22 / A23 / A24 / A26 / A27, §16) · **R3 = la présente révision**,
+> qui accompagne le commit de clôture d'A26. Le SHA de cette révision R3 n'est pas connu à
+> l'instant où ces lignes sont écrites : il est **impossible** de citer son propre commit à
+> l'intérieur du fichier qu'il versionne. Il est reporté au **rapport final** et dans la ligne
+> « Jalon » du §2 par la révision suivante (règle §14.3-3).
 >
-> **Nature de cette mise à jour : exclusivement documentaire.** Aucun code de production,
-> aucun test, aucun mécanisme protégé n'a été modifié pour produire ce document.
+> **Nature de cette mise à jour : mixte.** R1 et R2 étaient **exclusivement documentaires**.
+> **R3 accompagne un commit de CODE** (A26) : elle décrit un changement réel de production
+> (suppression du barème parallèle, transport de la décision canonique). Les mécanismes IA
+> protégés (19 critères, poids, seuils, gradient, TOP3, formules, calibration, ELO,
+> historiques, règles PMU, calculs de gains) n'ont **pas** été modifiés — voir §17.7.
 
 ---
 
@@ -448,7 +453,7 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 |---|---|---|
 | **F1** | Clé de course sans date | 7 sites — A05, A29, A35, A37 |
 | **F2** | Critère IA neutralisé | A22 (**corrigé** — `643af65`), A23 (**raccordé** — `1ec25ac`, décision P5 reportée), A24 (**raccordé** — `1ec25ac`) |
-| **F3** | 7 barèmes concurrents | A26 (**partiellement** — 8 cascades unifiées), A27 (**corrigé par suppression** — `7bccc29`) |
+| **F3** | 7 barèmes concurrents | A26 (**TERMINÉ TECHNIQUEMENT** — 8 cascades unifiées **+ barème parallèle supprimé**, §17), A27 (**corrigé par suppression** — `7bccc29`) |
 | **F4** | Paramètre UI sans effet | 12 constats — A07→A18 |
 | **F5** | Préfixe `flutter.` ignoré | 6 canaux — A32 |
 | **F6** | Double moteur de notification | A31, A34 |
@@ -461,13 +466,15 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 | Rang | ID | Défaut | Conséquence mesurée | Statut réel |
 |---|---|---|---|---|
 | 1 | ~~**A22**~~ | Ancre produite (`$numOfficiel$numOrdre`) ≠ ancre attendue par le critère R | Critère R neutralisé (6 % du score) | **TERMINÉ ET VALIDÉ** — `643af65` (25/11 11h49) ⇒ **ne figure plus parmi les P0 restants** |
-| 2 | **A26** | 7 barèmes concurrents, 4 figés | La recommandation **affichée** n'est pas celle **enregistrée** | **PARTIELLEMENT RÉALISÉ** — reste **1 barème parallèle vivant** |
+| 2 | ~~**A26**~~ | 7 barèmes concurrents, 4 figés | La recommandation **affichée** n'est pas celle **enregistrée** | **TERMINÉ TECHNIQUEMENT** (chantier 41) — barème parallèle **supprimé**, décision canonique transportée. **Validation Android restante**. ⇒ **ne figure plus parmi les P0 restants** |
 | 3 | **A05 / A29** | Clé de course sans date | **Un pari d'hier peut être réglé par la course d'aujourd'hui** | **À RÉALISER** |
 | 4 | **A32** | 6 canaux natifs violent le préfixe `flutter.` | 3 fonctionnalités d'arrière-plan **inertes** | **TERMINÉ TECHNIQUEMENT** (R21, `66cef8c`) |
 | 5 | **A31** | 17 champs d'`AlertConfig` ignorés en arrière-plan | L'utilisateur reçoit des alertes qu'il a désactivées | **À RÉALISER** |
 | 6 | **A21** | Panne réseau présentée comme « aucune course » | L'utilisateur croit qu'il n'y a pas de course | **À RÉALISER** |
 
-**Donc : sur 6 P0, 2 sont terminés (A22, A32), 1 est partiel (A26), 3 restent à traiter (A05/A29, A31, A21).**
+**Donc : sur 6 P0, 3 sont terminés techniquement (A22, A32, A26), 0 partiel, 3 restent à traiter
+(A05/A29, A31, A21).** La distinction « terminé techniquement » / « validé » reste celle du §15 :
+A26 n'est **pas** validée au sens produit tant que la validation Android n'a pas eu lieu.
 
 **Registre des 50 anomalies BL3 avec statut réel post-R21 :**
 
@@ -488,7 +495,7 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 | A23 | MOYENNE | Terrain figé à « Pelouse » : critère Terrain neutralisé | **Oui — pré-R21** | **TERMINÉ (raccordement)** — `1ec25ac` (25/11 13h11). `pisteReelle = _pisteDepuisJsonPmu(c)` (`zone_turf_service.dart:562`, l.1737+) : `penetrometre.intitule` prioritaire, `typePiste` ensuite, **chaîne vide** si rien — aucun `'Pelouse'` exécutable. 7 tests `bl3_a23_a24` verts. **Décision métier P5 (surface ≠ état) REPORTÉE à l'étude mathématique conjointe** (chantier 56) : tant que seule la surface est connue, le score reste neutre — mesure `score ≠ 50` sur **0/452** partants au 28/11 (`AUDIT_FONCTIONNEL_19_CRITERES.md`, postérieur à la correction) |
 | A24 | MOYENNE | Catégorie vide : ajustement Handicap/Réclamer inopérant | **Oui — pré-R21** | **TERMINÉ (raccordement + modulation testée)** — `1ec25ac`. `categorieReelle = _categorieDepuisJsonPmu(c)` (`zone_turf_service.dart:563`, injecté l.645 et l.681). Tests `BL3-A24-1` (alimente), `-2` (`INCONNU` → vide), `-3` (**la modulation catégorie s'applique**). **Réserve :** la modulation est prouvée sur données de test, **pas** sur corpus PMU réel ⇒ **validation sur corpus réel inscrite à l'audit TOTAL (chantier 58)** |
 | A25 | FAIBLE | Pronostic ZT jamais alimenté : 3 affichages morts | Non | **À RÉALISER** |
-| **A26** | **CRITIQUE / P0** | Sept barèmes concurrents dont 4 figés | **Partiel — pré-R21** | **PARTIELLEMENT RÉALISÉ** — `643af65` + `6ed12d1` : **8 cascades unifiées** dans `cascadeRecommandation` (`recommandation_pari_service.dart:195`), **17 sites consommateurs**. Les 4 barèmes figés sont retirés. **RESTE À TRAITER : un barème parallèle subsiste et il est VIVANT** — `_determinerConseil` (`ia_pronostic_engine.dart:876`), exposé l.872, **consommé par `races_screen.dart:754`**, avec ses propres seuils et son propre calcul de confiance (l.840-860). **Aucun test ne couvre sa coexistence** |
+| **A26** | **CRITIQUE / P0** | Sept barèmes concurrents dont 4 figés | **Partiel — pré-R21** | **TERMINÉ TECHNIQUEMENT** — `643af65` + `6ed12d1` (8 cascades unifiées) **+ clôture chantier 41 (§17)** : le **barème parallèle `_determinerConseil` est SUPPRIMÉ** et remplacé par un **adaptateur de présentation sans aucun seuil** qui délègue à `cascadeRecommandation`. `typePari` + `nbNumerosPari` sont **transportés** dans `PronosticIA` : les écrans lisent la **décision**, ils ne reconstruisent plus le type depuis la phrase. **Convergence mesurée : 1 452/1 452 cas identiques** à entrées identiques. **Réserve :** garantie valable **à état de données et instant de référence identiques** — voir §17.9 (cohérence temporelle des analyses, chantier futur). **Validation Android restante** |
 | A27 | MOYENNE | `BestBetEngine` (587 l.) jamais exécuté ; `FusionConfig` seconde identité de classe | **Oui — pré-R21** | **TERMINÉ ET VALIDÉ (par suppression)** — `7bccc29` (25/11 **21h41**, soit **2h26 après** le versionnement des rapports) : `best_bet_engine.dart` (629 l.), `fusion_config_screen.dart` (947 l.), `fusion_config_service.dart` (88 l.) supprimés = **−1 681 lignes**. Vérifié : `FusionConfig` → **0 occurrence** dans `lib/` et `test/` ; `BestBetEngine` → **1 seule occurrence, un commentaire** (`best_bet_screen.dart:609`) |
 | A28 | FAIBLE | `updateFromOpportunities` = stub qui journalise | Non | **À RÉALISER** |
 | **A29** | **HAUTE / P0** | « Analyser » applique le verdict à tous les paris R/C, sans date | Non | **À RÉALISER** |
@@ -516,8 +523,9 @@ audit **corrigé**. C'est la distinction que ce document maintient partout.
 
 **Corrections BLOC 3 rattachées au chantier BLOC 1** (décision de non-duplication déjà fixée) :
 A22, A23, A24, A26, A27 → **corrigées une seule fois, dans le chantier BLOC 1**.
-⇒ **État réel, vérifié au §16 : 4 déjà faites (A22 `643af65`, A23 `1ec25ac`, A24 `1ec25ac` — toutes trois
-avant R21 ; A27 par suppression `7bccc29`). Seul A26 reste ouvert, partiellement.**
+⇒ **État réel après R3 : les 5 sont faites** — A22 `643af65`, A23 `1ec25ac`, A24 `1ec25ac`
+(toutes trois avant R21), A27 par suppression `7bccc29`, **A26 par délégation (chantier 41, §17)**.
+**Aucune des cinq n'est plus ouverte.** La validation Android d'A26 reste due (§17.10).
 **Note de numérotation :** dans la version R1, le texte du §11.3 appelait cette ligne « chantier 42 »
 alors que ce tableau la numérote **41**. La note du §16.4 tranche : **41 = reliquat BLOC 1**,
 **42 = BLOC 2**.
@@ -991,8 +999,8 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 38 | **Décision utilisateur : exécuter la purge 90 j** (§9, pt 10) | aucune | Non | **EN ATTENTE DE DÉCISION UTILISATEUR** |
 | 39 | **Décision utilisateur : BLOC 6** — intégrer le schéma V5 | BLOC 5 | Oui | **BLOQUÉ PAR UNE DÉPENDANCE** |
 | 40 | **Validation Android de R21** (BLOC 8) | un appareil | **Oui, obligatoire** | **À RÉALISER — par l'utilisateur** |
-| 41 | **Chantier BLOC 1 (corrections résiduelles)** — **A26 uniquement** : convergence du barème parallèle `_determinerConseil` (`ia_pronostic_engine.dart:876` → `races_screen.dart:754`), **par délégation, jamais par suppression** | aucune | Oui (affichage touché) | **PARTIELLEMENT RÉALISÉ** — A22 ✅, A23 ✅, A24 ✅, A27 ✅ ; **seul A26 reste** |
-| 42 | **Chantier BLOC 2** — 22 anomalies BL2 + 8 BL3 rattachées | #35 **et #41** (le barème résiduel doit être traité **avant** de certifier A01/A02) | Oui si UI touchée | **À RÉALISER** |
+| 41 | **Chantier BLOC 1 (corrections résiduelles)** — **A26** : convergence du barème parallèle `_determinerConseil` (`ia_pronostic_engine.dart:876` → `races_screen.dart:754`), **par délégation, jamais par suppression** | aucune | Oui (affichage touché) | **TERMINÉ TECHNIQUEMENT** — A22 ✅, A23 ✅, A24 ✅, A27 ✅, **A26 ✅ (§17)**. Convergence **1 452/1 452**. **Reste : validation Android** |
+| 42 | **Chantier BLOC 2** — 22 anomalies BL2 + 8 BL3 rattachées | #35 **et** #41 (fait) **et** #62 | Oui si UI touchée | **À RÉALISER** |
 | 43 | **Chantier BLOC 3** — datation (F1 : A05, A29, A35, A37) | A30 | Oui | **À RÉALISER** |
 | 44 | **Chantier BLOC 3** — paramètres Profil sans effet (11 constats restants) | A11 fait | Oui | **À RÉALISER** |
 | 45 | **Chantier BLOC 3** — intégrité sauvegarde (A40, A41, A42, A44) | A43 | Oui | **À RÉALISER** |
@@ -1006,6 +1014,8 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 53 | **§9 pt 2, 5** — lecteurs de `cote_mouvements_live_v1`, compteur global | — | Non | **PARTIELLEMENT RÉALISÉ** |
 | 54 | **BLOC 9** — acquisition PMU / HTTP 420 | externe | Non | **BLOQUÉ PAR UNE RESTRICTION EXTERNE** |
 | 55 | **M7-a** — correctif du non-déterminisme | décision | Oui | **STATUT NON DOCUMENTÉ** |
+| 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **PROCHAIN CHANTIER — À RÉALISER** |
+| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **À RÉALISER — anomalie inscrite (§17.9), refonte NON commencée** |
 
 ### §10.4 — Futurs chantiers obligatoires (déjà décidés)
 
@@ -1030,8 +1040,8 @@ sélectionnée à ce jour.** Ne commencer qu'après finalisation de l'applicatio
 
 | Question | Réponse mesurée |
 |---|---|
-| Le code est-il sain ? | **Oui** : 4 311 tests verts, 0 échec, `flutter analyze` 0 erreur / 0 avertissement |
-| Est-il sauvegardé ? | **Oui** : dernier commit **de code** `main` = `origin/main` = `72f328f`, 1 220 fichiers suivis ; le présent document y ajoute ensuite deux révisions **documentaires** (`2f46963` = R1, puis R2 = §16) |
+| Le code est-il sain ? | **Non — une suite complète n'est pas verte à ce jour.** Mesure à la clôture d'A26 : **4 333 tests, `+4331 ~1 -1`, 1 échec** (`a6_fiabilite_arrivees_pmu_test.dart`, instabilité multi-parseurs, §17.8). `flutter analyze` : **0 erreur, 0 avertissement, 61 infos**. La mention « 4 311 tests verts, 0 échec » des révisions R1/R2 était **déjà contredite** par la mesure sur `ae985fb` (`+4309 -2`) |
+| Est-il sauvegardé ? | **Localement oui, sur GitHub non.** Dernier commit de code poussé : `72f328f` (= `origin/main`). Les révisions documentaires `2f46963` (R1) et `ae985fb` (R2), le harnais `fd4c305` et la **clôture d'A26** ne sont **pas poussés** : **aucun push avant validation utilisateur du rapport de clôture** |
 | Les mécanismes protégés sont-ils intacts ? | **Oui**, et par construction : `ia_memory_models.dart` n'a **pas** été touché sur tout R21 |
 | L'application est-elle validée ? | **NON.** Aucun comportement Android réel n'a été observé. **Aucun chantier R21 n'est « validé » au sens produit** |
 | L'audit est-il terminé ? | **L'audit est livré** (3 blocs, 88 anomalies distinctes). **Le BLOC 1 de l'audit est clos et ses corrections principales faites** (dont A22, A23, A24, A27). **Les corrections des BLOC 2 et BLOC 3 ne sont pas faites** |
@@ -1047,15 +1057,18 @@ Source des chiffres : les tableaux du §6.1 (BLOC 1), §6.2 (BLOC 2), §6.3 (BLO
 |---|---|---|---|---|---|
 | **BLOC 1 (audit)** | 20 | **12 CT** (A01, A02, A03, A05, A08, A09, A10, A11, A12, A13, A14, A19) | 0 | **5 DU** (A04, A06, A15, A16, A17) | **3 DM** (A07, A18, A20) — documentés, pas corrigés |
 | **BLOC 2** | 22 | **0** | 0 | 1 (BL2-A19) + 1 (BL2-A16) = **2** | **20** |
-| **BLOC 3 (49 distinctes)** | 49 | **7** (A11, A22, A23, A24, A27, A32, A34) | **6** (A26, A31, A33, A38, A40, A41) | 0 | **36** |
+| **BLOC 3 (49 distinctes)** | 49 | **8** (A11, A22, A23, A24, **A26**, A27, A32, A34) | **5** (A31, A33, A38, A40, A41) | 0 | **36** |
 | **Points hors blocs** | 11 | **3** (pts 3, 7, 11) | **2** (pts 2, 5) | **2** (pts 9, 10) | **4** (pts 1, 4, 8, + 1 bloqué : pt 6) |
-| **TOTAL** | **102** | **22** | **8** | **9** | **63** |
+| **TOTAL** | **102** | **23** | **7** | **9** | **63** |
 
 **Vérification arithmétique, ligne par ligne et en total :**
 
 - Par source : BLOC 3 → 7 + 6 + 0 + 36 = **49** ✓ · BLOC 1 → 12 + 0 + 5 + 3 = **20** ✓ ·
   BLOC 2 → 0 + 0 + 2 + 20 = **22** ✓ · hors blocs → 3 + 2 + 2 + 4 = **11** ✓
-- En total : 20 + 22 + 49 + 11 = **102** ✓ et 22 + 8 + 9 + 63 = **102** ✓
+- En total : 20 + 22 + 49 + 11 = **102** ✓ et **après clôture A26** : 22→**23** terminées,
+  8→**7** partielles, 9 décisions, 63 restants ⇒ 23 + 7 + 9 + 63 = **102** ✓
+  (A26 bascule de « partiel » à « terminé techniquement » : +1 / −1, **le « restant réel »
+  ne bouge pas** — A26 n'était pas comptée dans les 63 restants, elle était en « partiel »).
 
 **Lecture honnête de ce tableau :**
 
@@ -1180,7 +1193,9 @@ disponibles.
 | **L-13** | **Je n'ai pas relu ligne à ligne les 16 commits postérieurs au 25/11 qui touchent `zone_turf_service.dart`** (fuseau, identité, corpus, alimentation). Je me fonde sur leurs messages, sur l'état final des trois champs (`anchor` l.638, `pisteReelle` l.562, `categorieReelle` l.563) et sur les 15 tests dédiés verts | Les statuts A22/A23/A24 sont établis par **état final + tests**, pas par revue exhaustive de chaque diff intermédiaire |
 | **L-14** | **La modulation catégorie (A24) est prouvée sur données de test uniquement** (`BL3-A24-3`), **pas** sur un corpus PMU réel | D'où la réserve inscrite à l'**audit TOTAL (chantier 58)** |
 | **L-15** | **A23 : aucun test ne prouve que le critère Terrain sort un score ≠ 50 sur données réelles.** La mesure du 28/11 (`AUDIT_FONCTIONNEL_19_CRITERES.md`) donne toujours **0/452** partants non neutres, **malgré** le raccordement corrigé | Le raccordement est fait ; l'**exploitation effective** dépend de P5 (décision métier reportée à l'étude mathématique conjointe, chantier 56) |
-| **L-16** | **A26 : je n'ai pas mesuré l'écart de décision** entre `_determinerConseil` et `cascadeRecommandation` sur un même cas réel | Le périmètre du chantier 41 est identifié, son **impact chiffré** ne l'est pas |
+| **L-16** | **A26 : l'écart de décision est désormais mesuré** — sur **1 452 cas** générés, **150 identiques (10,3 %)** avant convergence, **1 452/1 452 (100 %)** après. **Mais cette mesure porte sur des cas synthétiques construits pour le harnais**, pas sur un corpus PMU réel | L'impact chiffré est établi **en laboratoire**. La mesure **sur données PMU réelles** reste due, comme pour A24 (L-14) |
+| **L-17** | **A26 : la garantie de convergence est conditionnelle.** Elle vaut **à données d'entrée, paramètres IA, contexte décisionnel et instant de référence identiques**. Elle ne dit **rien** de deux écrans qui analyseraient la même course à des instants différents, ni de deux référentiels de scores différents | La coexistence de référentiels est inscrite comme **anomalie distincte** (chantier **#63**, §17.9). **Ne jamais présenter A26 comme une identité permanente des recommandations** |
+| **L-18** | **Les 3 anomalies de test (Z4-B, W7, A6 multi-parseurs) n'ont PAS de cause profonde démontrée.** J'ai établi : elles passent en exécution isolée, elles échouent en cohorte, la forme de A6 **se déplace** (T2 / T3 / T4 selon la cohorte) | **Je ne les qualifie pas de « défauts d'isolation »** : ce serait nommer un symptôme. Inscrites au chantier **#62** avec obligation de démonstration |
 
 ---
 
@@ -1245,18 +1260,19 @@ Ce document est **exclusivement documentaire**. Il ne contient **aucune** correc
 | **A22** | **TERMINÉE ET VALIDÉE** | **Rien.** `643af65`. Ne pas retoucher : toute intervention serait une régression |
 | **A23** | **RACCORDEMENT TERMINÉ** — la décision **P5** est **reportée à l'étude mathématique conjointe** (chantier 56) | La décision métier « surface ≠ état ». **Pas un travail de code** |
 | **A24** | **RACCORDEMENT ET MODULATION TERMINÉS** — la **validation sur corpus réel** est **inscrite à l'audit TOTAL** (chantier 58) | La mesure sur données PMU réelles. **Pas un travail de code à ce stade** |
-| **A26** | **PARTIELLEMENT RÉALISÉE** — **seul le barème parallèle subsistant reste à traiter** (chantier 41) | `_determinerConseil` → `races_screen.dart:754`, **par délégation**, en commençant par le test de coexistence |
+| **A26** | **TERMINÉE TECHNIQUEMENT** — le barème parallèle est **supprimé** (chantier 41, §17) | **La validation Android.** Aucune observation sur appareil réel. La garantie de convergence est **à entrées et instant identiques** (§17.9) |
 | **A27** | **TERMINÉE ET VALIDÉE** (par suppression) | **Rien.** `7bccc29`, −1 681 lignes |
 
-- Code sain : **4 311 tests verts**, **0 échec**, **0 erreur d'analyse**, **0 avertissement**.
-- Domaines protégés : **intacts**, et `ia_memory_models.dart` **jamais modifié** sur tout R21.
+- Code : **suite complète NON verte** — `+4331 ~1 -1` (1 échec, instabilité multi-parseurs A6) ; **0 erreur d'analyse**, **0 avertissement**.
+- Domaines protégés : **intacts**, et `ia_memory_models.dart` **jamais modifié** sur tout R21 **ni sur A26**.
 - Audit : **livré** (3 blocs, 88 anomalies distinctes).
-- **Corrections restantes : 63**, dont **36 sur le seul BLOC 3**.
-- **P0 restants : A26 (partiel), A05/A29, A31, A21.**
+- **Corrections restantes : 62** (63 au §11.2 **moins A26**, désormais terminée techniquement).
+- **P0 restants : A05/A29, A31, A21.** (A26 en est sortie — voir §6.3.)
 - Application : **non validée** au sens produit — aucune mesure Android réelle.
-- Prochain chantier : **décision BL2-A19**, à défaut **chantier 41 — A26 uniquement**, par
-  **délégation** vers `cascadeRecommandation`, **jamais par suppression**, et **en commençant par
-  écrire le test de coexistence qui manque** — sans jamais toucher aux formules.
+- **Prochain chantier : #62 — stabilisation des trois anomalies de test** (Z4-B, W7,
+  A6 instabilité multi-parseurs), **avec démonstration de leur cause profonde**.
+- **Puis #63 — cohérence des scores**, puis **#42 (BLOC 2)**, qui **n'est pas commencé** et
+  dépend toujours de la décision **BL2-A19** (#35).
 
 ---
 
@@ -1352,3 +1368,256 @@ n'ai pas relu ces 16 diffs ligne à ligne**.
    avertissement » était faux à cause d'un `grep` mal ancré). Deux fois de suite, j'ai fait
    confiance à un artefact intermédiaire plutôt qu'à la mesure directe. La règle **R0.10** existe
    pour l'empêcher une troisième fois.
+
+---
+
+## §17 — CLÔTURE TECHNIQUE DU CHANTIER 41 / A26 (révision R3)
+
+> **Statut de cette section :** elle décrit un **changement de code réel**, pas une simple
+> rectification documentaire. Tout ce qui y est affirmé est adossé à une mesure exécutée,
+> reproduite ci-dessous avec sa commande.
+
+### §17.1 — Ce qu'était le défaut (rappel, non réinvestigué)
+
+**A26 = coexistence de deux mécanismes de recommandation différents.**
+
+- **Mécanisme de référence** : `cascadeRecommandation`
+  (`lib/services/recommandation_pari_service.dart:195`). Pur, sans état, isolable.
+  C'est lui que la roadmap désignait comme source de vérité (R2).
+- **Barème parallèle** : `_determinerConseil` (`lib/services/ia_pronostic_engine.dart`,
+  ancienne l.876-938), **63 lignes de seuils codés en dur** (75/55/45, 80/65/58, 70/58,
+  60/52, 48, 80+écart 30, 70/62/57/52, 65/58/57, 65/52, 65, `nbPartants ≤ 8`).
+  Il **ne lisait aucun seuil adaptatif**.
+
+Les deux produisaient un **type de pari** pour la même course. L'un était affiché,
+l'autre enregistré. **Les deux consommateurs ne pouvaient pas être d'accord.**
+
+### §17.2 — Solution retenue : délégation + transport de la décision
+
+**Aucun seuil n'a été aligné, aucun calcul n'a été modifié pour faire coïncider les résultats.**
+
+1. Le barème de 63 lignes est **supprimé**.
+2. Il est remplacé par un **adaptateur de présentation sans aucun seuil**
+   (`IaPronosticEngine.adaptateurLibelleConseil`) : il **traduit** une `RecommandationPari`
+   déjà décidée en une phrase lisible. Il ne décide **rien**.
+3. Un **appel unique** à `cascadeRecommandation` (`_recommandationUnique`,
+   `ia_pronostic_engine.dart:1025`).
+4. La décision est **transportée** dans le modèle : `PronosticIA` porte désormais
+   `typePari` et `nbNumerosPari` (champs **additifs**, valeurs par défaut `''` et `0`,
+   accesseurs `typePariRenseigne` / `estAbstentionPari`).
+5. Les deux écrans **lisent la décision** au lieu de la reconstruire depuis la phrase :
+   - `course_detail_screen.dart` : `_typePariDuPronostic()` / `_nbChevauxDuPronostic()`
+     consultent `typePariRenseigne` **en premier**. Les anciens analyseurs de sous-chaînes
+     (`_typePariDuConseil`, `_nbChevauxPourConseil`) sont **conservés uniquement comme repli
+     documenté** pour d'éventuels pronostics historiques sans `typePari`.
+   - `races_screen.dart` : la chaîne de `contains()` est remplacée par un
+     `switch (IaPronosticEngine.determinerTypePariPublic(course))`, avec des branches
+     explicites pour **Couplé Placé**, **Gagnant+Placé**, **Simple Placé** et **À surveiller**.
+
+### §17.3 — Preuve de la suppression du barème parallèle
+
+```bash
+grep -nE "score1 *[<>]=? *(75|80|70|65|60|58|57|55|52|50|48|45)|nbPartants *<=? *8|ecart *>=? *30" \
+  lib/services/ia_pronostic_engine.dart
+```
+
+**Résultat mesuré : 0 occurrence.** Aucune comparaison de seuil de barème ne subsiste
+dans le moteur.
+
+Le corps réel de `_determinerConseil` tient en 3 instructions : garde sur liste vide,
+appel de `_recommandationUnique`, appel de `adaptateurLibelleConseil`. **Il ne contient
+plus une seule constante numérique de décision.**
+
+### §17.4 — Preuve d'utilisation du type de pari canonique
+
+```bash
+grep -c "cascadeRecommandation(" lib/services/ia_pronostic_engine.dart
+```
+
+**Résultat mesuré : 2** — dont **1 seul appel exécutable** (l.1025) ; l'autre occurrence
+est une **ligne de commentaire** (l.913). Donc **un et un seul point de décision**.
+
+```bash
+grep -n "typePariRenseigne" lib/screens/course_detail_screen.dart
+```
+
+`_typePariDuPronostic()` consulte la décision **avant** tout repli. La reconstruction
+depuis la phrase n'est plus le chemin nominal.
+
+### §17.5 — Convergence mesurée : 1 452/1 452
+
+Harnais : `test/a26_coexistence_bareme_test.dart` (mesure **avant** correction) et
+`test/a26_convergence_test.dart` (après).
+
+| Mesure | Résultat |
+|---|---|
+| Cas générés | **1 452** |
+| Identiques **avant** convergence | **150** ⇒ **10,3 %** |
+| Identiques **après** convergence | **1 452** ⇒ **100 %** |
+| Transitions observées avant | 10 |
+| Types de pari **jamais émis** par le barème parallèle avant | **3** (Couplé Placé, Gagnant+Placé, Simple Placé) |
+| Sensibilité du barème parallèle aux seuils appris | **aucune** |
+| Défaut de reconstruction côté consommateur | **COEX-4.2** : une phrase « Couplé gagnant … Tiercé » était reconstruite en **Tiercé** (bug d'ordre de tests de sous-chaînes) |
+
+**Conséquence fonctionnelle assumée :** environ **89,7 %** des recommandations ont changé
+de valeur affichée. Ce n'est pas une régression : c'est la **conséquence mesurée** de la
+suppression d'un barème qui divergeait.
+
+### §17.6 — Résultats des tests A26
+
+| Fichier | Résultat mesuré |
+|---|---|
+| `test/a26_coexistence_bareme_test.dart` | **`+7 ~1`** — 7 verts, **1 `skip`** (`A26-COEX-2.1`, conservé comme **preuve historique** du comportement d'avant, avec sa raison inscrite dans le code) |
+| `test/a26_convergence_test.dart` | **`+14`** — 14 verts, groupes A26-CONV-1→8 |
+
+Le test **CONV-6.1** est une **non-régression permanente** du défaut **COEX-4.2** :
+il interdirait un retour de la reconstruction `QUARTÉ`-avant-`TIERCÉ`.
+
+### §17.7 — Préservation des mécanismes IA (vérifiée, pas affirmée)
+
+| Mécanisme | État | Preuve |
+|---|---|---|
+| `confianceGlobale` | **BYTE-IDENTIQUE** | `diff` des **33 lignes** du bloc de confiance avant/après : **seule** la ligne `final conseil = _determinerConseil(...)` a changé, remplacée par le bloc A26 |
+| 19 critères IA | **intacts** | `_calculerScoreBrutEtCriteres` non modifié |
+| Poids d'apprentissage | **intacts** | `ia_memory_models.dart` **jamais touché** |
+| Seuils IA / seuils adaptatifs | **intacts** | `SeuilsConfianceAdaptatifs` non modifié ; défauts vérifiés identiques au singleton |
+| Descente de gradient | **intacte** | aucun fichier `gradient*` modifié |
+| TOP3 | **intact** | non modifié |
+| Formules mathématiques | **intactes** | aucune formule touchée |
+| Calibration | **intacte** | `IaCalibrationRegistry` non touché |
+| ELO | **intact** | `elo_service.dart` non modifié |
+| Critère R + fenêtre 30 min | **intacts** | `CoteTrackerService` et la fenêtre **non modifiés** |
+| Historiques d'apprentissage | **intacts** | aucun recalcul rétroactif |
+| Règles PMU / calculs de gains | **intacts** | non touchés |
+
+**Aucun recalcul rétroactif n'a été effectué. Aucun arbitrage automatique entre deux scores
+contradictoires n'a été introduit.**
+
+### §17.8 — Bilan de non-régression et trois anomalies de test
+
+**Référence :** commit `ae985fb` (arbre propre), **avant** A26.
+
+| Suite complète | Résultat mesuré |
+|---|---|
+| **Avant A26** (`ae985fb`) | **`12:38 +4309 -2`**, EXITCODE=1 — 2 échecs : **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`) et **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`) |
+| **Après A26** (état clôturé) | **`12:40 +4331 ~1 -1`**, EXITCODE=1 — **4 333 tests**, `~1` skip, **1 échec** |
+
+**Lecture honnête :**
+- Les **2 échecs initiaux ont disparu** de la suite complète après A26 (Z4-B et W7 passent).
+- Le nombre d'échecs passe de **2 à 1**.
+- Le nombre de tests passe de **4 311 à 4 333** (+22 : 8 coexistence + 14 convergence ;
+  1 coexistence désormais `skip`).
+- **Aucune régression imputable à A26 n'a été trouvée.**
+
+**Les trois anomalies de test, à traiter au chantier #62 :**
+
+| # | Identifiant | Fichier / ligne | Signature | Cause profonde |
+|---|---|---|---|---|
+| 1 | **Z4-B** | `test/z4_reproduction_d2_suppression_test.dart:182` | `expect(AlertService.instance.trackedCourses.length, 3)` | **NON DÉMONTRÉE** |
+| 2 | **W7** | `test/b1_t12_lot2c_badge_widget_test.dart:364` | `Expected: <1>` | **NON DÉMONTRÉE** |
+| 3 | **A6 — Instabilité multi-parseurs (T2, T3, T4)** | `test/a6_fiabilite_arrivees_pmu_test.dart` | `Expected: <4> / Actual: <3>` | **NON DÉMONTRÉE** |
+
+**Sur l'anomalie A6, mesure précise (elle n'est pas stable dans sa forme) :**
+
+| Conditions d'exécution | Scénario qui échoue | Assertion |
+|---|---|---|
+| Fichier seul | **aucun échec** | `+9: All tests passed!` |
+| Cohorte `a6_fiabilite_arrivees_pmu + l2_4_1_memoire_ia_l0` | **T2** (« rapport DESORDRE ») | `Expected: <4> / Actual: <3>`, l.~830 |
+| Suite complète (1ʳᵉ exécution A26) | **T3** (« rapports PLACÉ désordonnés ») | `Expected: <0> / Actual: <1>`, l.740 |
+| Suite complète (2ᵉ exécution A26) | **T4** (« ex æquo ») | `Expected: <4> / Actual: <3>`, l.830 |
+
+**Signature commune :** `Expected 4 / Actual 3` = **un seul des quatre parseurs reconstructeurs
+cesse d'aplatir l'arrivée** (ou, pour T3, reconstruit à tort). **Le parseur qui échoue change
+selon la cohorte.** Le tableau de T4 le montre nommément : `P1 / P2 / P4 = FAIL (aplati)`,
+`P5 = NON CONCLUANT`, `P3 = PASS`.
+
+**Éléments démontrant son antériorité à A26 :**
+1. `test/a6_fiabilite_arrivees_pmu_test.dart` **n'est pas modifié** : `git status --porcelain`
+   sur ce fichier renvoie **vide**.
+2. Il **n'importe pas** `ia_pronostic_engine` : `grep -c` → **0 occurrence**.
+3. Il **n'appelle aucune** des fonctions modifiées par A26
+   (`genererPronostic`, `determinerConseilPublic`, `determinerTypePariPublic`,
+   `_determinerConseil`, `adaptateurLibelleConseil`) : **0 occurrence**.
+4. `lib/services/alert_service.dart` (dont le parseur **P5** dépend) **n'importe pas**
+   `ia_pronostic_engine` : **0 occurrence**.
+5. **L'échec se reproduit sans le code d'A26** dans la cohorte
+   `a6_fiabilite_arrivees_pmu + l2_4_1_memoire_ia_l0`, cohorte qui ne contient **aucun**
+   des fichiers modifiés par A26.
+
+**Statut : anomalie OUVERTE, à investiguer. Non qualifiée de « défaut d'isolation » :
+ce serait nommer un symptôme sans avoir démontré la cause.** Si les investigations du
+chantier #62 révèlent **plusieurs causes indépendantes**, elles seront **distinguées à ce
+moment-là**.
+
+*Traçabilité :* l'identifiant historique **« A6-T3 »** est **conservé** (il correspond à la
+première observation) mais **il ne désigne plus qu'un des scénarios** de l'entrée unique
+**« A6 — Instabilité multi-parseurs (T2, T3, T4) »**. **Aucun doublon documentaire.**
+
+### §17.9 — RÉSERVE MAJEURE : coexistence de plusieurs référentiels de scores
+
+**Ce n'est pas A26. C'est une anomalie distincte, de nature différente.**
+
+| | A26 | Anomalie de scores |
+|---|---|---|
+| Objet | **la décision** : plusieurs mécanismes décidaient | **les données** : plusieurs jeux de scores alimentent la décision |
+| Résolu ? | **Oui** (un seul mécanisme) | **Non — inscrit au chantier #63** |
+
+**Fait mesuré :** `zone_turf_service.dart:737` (`_appliquerScoresIA`) réinjecte les scores
+produits par `IaPronosticEngine.analyserCourse` **dans** `course.partants`, **avant** mise en
+cache (`_cache[dateStr] = withIA`). Les deux chemins peuvent donc **partager une origine
+commune**. **Mais cela ne démontre pas** que `_appliquerScoresIA` soit le point d'entrée
+unique de toutes les analyses : `analyserCourse` est aussi appelé directement
+(`zone_turf_service.dart:1659`, `ia_pronostic_engine.dart:821`), et `data_refresh_service`
+utilise `analyserCourseAvecCriteres` (`:147`, `:1220`, `:1497`).
+
+**Garantie exacte d'A26, formule validée par l'utilisateur — c'est la seule qui soit démontrée :**
+
+> **À données d'entrée, paramètres IA, contexte décisionnel et instant de référence
+> identiques, les consommateurs concernés produisent la même recommandation en utilisant
+> le mécanisme canonique `cascadeRecommandation`.**
+
+**Ce que cette garantie ne dit PAS, et qu'il est interdit de prétendre :**
+- Elle **ne dit pas** que deux écrans affichent toujours la même recommandation pour une
+  même course **à des instants différents**.
+- Elle **ne dit pas** que les recommandations sont **permanentes** quand les données évoluent.
+
+**Une différence entre `races_screen` et `course_detail_screen` n'est donc pas automatiquement
+une anomalie** — elle peut résulter d'une **évolution réelle** (cotes, informations PMU,
+composante temporelle du critère R, fenêtre de 30 min **non modifiée**).
+**Inversement, elle n'est pas automatiquement légitime.** Tranché au chantier #63, avec
+examen de la cohérence temporelle, de la fraîcheur, des caches et des recalculs redondants.
+
+**Interdits maintenus :** ne pas figer les scores, ne pas neutraliser les actualisations,
+ne pas modifier la fenêtre de 30 min du critère R, ne modifier aucun calcul ni apprentissage.
+
+### §17.10 — Validations Android restantes
+
+**Aucun comportement Android réel n'a été observé dans ce chantier.** Ce qui est démontré
+s'est produit en **Dart/VM de test** : analyse statique, tests unitaires et de widgets,
+harnais de mesure. **Ce n'est pas une validation produit.**
+
+| À valider sur appareil | Pourquoi |
+|---|---|
+| Affichage du **type de pari** dans la liste des courses | `races_screen` change de **chemin de décision** (switch au lieu de `contains()`) |
+| Cohérence **liste ↔ fiche course** | Le badge de la fiche lit désormais `typePari` transporté |
+| Rendu des **3 nouveaux types** (Couplé Placé, Gagnant+Placé, Simple Placé) | Ces libellés **n'existaient jamais** avant A26 : icônes et couleurs sont **neuves** et non vues sur appareil |
+| **Pronostics persistés antérieurs** à A26 | Ils n'ont **pas** de `typePari` ⇒ ils passent par le **repli** documenté. À vérifier qu'aucun ne s'affiche dégradé |
+| Non-régression de la **fiche course** complète | Bloc de confiance préservé, mais l'écran doit être revu |
+
+**Rappel du §11.1 : l'application n'est pas validée au sens produit.**
+
+### §17.11 — Commit local de clôture
+
+**Aucun push GitHub n'a été effectué** (interdit avant validation utilisateur du présent
+rapport). Le commit local de clôture est référencé dans le **rapport de clôture transmis**,
+avec son SHA et le diffstat complet — la règle §14.3-3 interdisant de citer son propre
+commit à l'intérieur du fichier qu'il versionne.
+
+| Élément | Valeur |
+|---|---|
+| Branche | **`main` uniquement** (aucune branche secondaire) |
+| `origin/main` | `72f328f` — **inchangé** |
+| Commits locaux non poussés | R1 `2f46963`, R2 `ae985fb`, harnais `fd4c305`, **clôture A26** |
+| Fichiers de code modifiés | 4 (`zt_models.dart`, `ia_pronostic_engine.dart`, `course_detail_screen.dart`, `races_screen.dart`) |
+| Fichiers de test | 2 (`a26_coexistence_bareme_test.dart` modifié, `a26_convergence_test.dart` créé) |
+| `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** |
