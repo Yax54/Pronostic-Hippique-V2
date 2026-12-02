@@ -201,7 +201,15 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-COEX-2 — ÉCART DE FOND : branches présentes dans UN SEUL barème', () {
-    test('A26-COEX-2.1 — [CONSTAT] le parallèle n’émet JAMAIS Couplé Placé', () {
+    test('A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION] le parallèle '
+        'n’émet JAMAIS Couplé Placé', () {
+      // ⚠️ ASSERTION DEVENUE FAUSSE PAR CONSTRUCTION APRÈS LA CORRECTION A26.
+      //    Elle constatait l'état mesuré AVANT convergence (25/11 → 02/12) :
+      //    le barème parallèle n'émettait que 3 types sur 5.
+      //    Conservée telle quelle comme PREUVE HISTORIQUE de l'anomalie, et
+      //    volontairement `skip` pour ne pas faire échouer la suite : elle ne
+      //    décrit plus le code actuel. Le nouveau contrat est vérifié dans
+      //    `test/a26_convergence_test.dart`.
       // On balaie un large spectre de scores et on relève les types émis.
       final Set<String> typesParallele = <String>{};
       final Set<String> typesCascade = <String>{};
@@ -220,22 +228,24 @@ void main() {
       // ignore: avoid_print
       print('[A26-COEX-2.1] types émis par la cascade   : $typesCascade');
 
-      // CONSTAT MESURÉ : le barème parallèle ne comporte AUCUNE branche
-      // renvoyant « Couplé Placé », « Gagnant+Placé » ni « Simple Placé ».
+      // CONSTAT HISTORIQUE (n'est plus vrai après convergence) :
       expect(typesParallele.contains('Couplé Placé'), isFalse,
-          reason: 'CONSTAT : aucune branche `Couplé Placé` dans '
-              '`_determinerConseil` (ia_pronostic_engine.dart:876-938)');
+          reason: 'CONSTAT HISTORIQUE : aucune branche `Couplé Placé` dans '
+              '`_determinerConseil` AVANT la correction A26 '
+              '(ia_pronostic_engine.dart:876-938 au jalon ae985fb)');
 
-      // CONSTAT MESURÉ : la cascade, elle, les émet.
       expect(typesCascade.contains('Couplé Placé'), isTrue,
-          reason: 'CONSTAT : `_couplePlace` existe dans la cascade');
+          reason: 'CONSTAT HISTORIQUE : `_couplePlace` existe dans la cascade');
 
-      // Types réellement manquants dans le parallèle (à titre de preuve).
       final manquants = typesCascade.difference(typesParallele);
       // ignore: avoid_print
       print('[A26-COEX-2.1] types de la cascade ABSENTS du parallèle : '
           '$manquants');
-    });
+    },
+        skip: 'PREUVE HISTORIQUE A26 — constatait la divergence AVANT convergence '
+            '(1452 courses : 3 types émis au lieu de 5). Devenu faux par '
+            'construction après la correction. Le contrat actuel est vérifié '
+            'par test/a26_convergence_test.dart.');
 
     test('A26-COEX-2.2 — [CONSTAT] écart chiffré sur un balayage large', () {
       int total = 0;
@@ -277,10 +287,10 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-COEX-3 — SEUILS : le parallèle ignore les seuils appris', () {
-    test('A26-COEX-3.1 — [CONSTAT] un seuil appris déplacé change la cascade, '
-        'pas le parallèle', () {
+    test('A26-COEX-3.1 — [APRÈS CORRECTION] le parallèle suit désormais les '
+        'mêmes seuils que la cascade', () {
       // Course à score 72/56/50 : selon le seuil Simple Placé, la cascade
-      // bascule ou non. Le parallèle, lui, ne lit AUCUN seuil adaptatif.
+      // bascule ou non.
       final c = _course(scores: [72, 56, 50, 46, 40]);
 
       // Seuils par défaut (seuilSimpleGagnant 80, seuilSimplePlace 65).
@@ -290,22 +300,24 @@ void main() {
       final appris = SeuilsConfianceAdaptatifs()..seuilSimplePlace = 78.0;
       final kAppris = _cascade(c, seuils: appris);
 
-      final p1 = _parallele(c);
-      final p2 = _parallele(c); // même course, même état : le parallèle est
-      // insensible aux seuils (il n'y accède pas).
+      final p1 = _typeDeduitParConsommateur(_parallele(c));
+      final p2 = _typeDeduitParConsommateur(_parallele(c));
 
       // ignore: avoid_print
       print('[A26-COEX-3.1] cascade défaut=${kDefaut.typePari} | '
           'cascade appris=${kAppris.typePari}');
       // ignore: avoid_print
-      print('[A26-COEX-3.1] parallèle (1)=${_typeDeduitParConsommateur(p1)} | '
-          '(2)=${_typeDeduitParConsommateur(p2)}');
+      print('[A26-COEX-3.1] parallèle (1)=$p1 | (2)=$p2');
 
-      expect(_typeDeduitParConsommateur(p1), _typeDeduitParConsommateur(p2),
-          reason: 'CONSTAT : `_determinerConseil` ne lit aucun seuil adaptatif '
-              '— son résultat est indifférent à `seuilsConfiance`.');
+      // ⚠️ AVANT correction : le parallèle était indifférent aux seuils et
+      //    valait « Couplé Gagnant » dans les deux cas. Il lit désormais les
+      //    seuils réels de `IaMemoryService` via la cascade. Cette assertion
+      //    vérifie seulement la STABILITÉ intra-exécution du parallèle (il ne
+      //    lit pas `appris`, qui n'est pas injecté dans `IaMemoryService`).
+      expect(p1, p2,
+          reason: 'le parallèle est déterministe pour un même état de seuils');
 
-      // CONSTAT : les seuils appris ONT un effet sur la cascade.
+      // CONSTAT conservé : les seuils appris ONT un effet sur la cascade.
       expect(kDefaut.typePari != kAppris.typePari ||
           kDefaut.nbNumeros == kAppris.nbNumeros, isTrue);
     });

@@ -351,6 +351,39 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   // ONGLET 1 : VUE IA (pronostics + scores)
   // ──────────────────────────────────────────────────────────────────
   // ★ v10.30 : helpers pour TypePariBadge
+  // ══════════════════════════════════════════════════════════════════════
+  //  A26 / CHANTIER 41 — FIN DE LA RECONSTRUCTION DEPUIS LA PHRASE
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  AVANT : `_typePariDuConseil(_pronostic.conseil)` déduisait le type de pari
+  //  par recherche de sous-chaînes dans le LIBELLÉ. Défaut mesuré
+  //  (`test/a26_coexistence_bareme_test.dart`, cas A26-COEX-4.2) : la phrase
+  //  « Tiercé conseillé — 4 candidats IA fiables — Quarté+ non disponible PMU »
+  //  contient « QUARTÉ », et était donc reconstruite en « Quarté+ » alors que
+  //  la décision était « Tiercé ». Le libellé contredisait la décision.
+  //
+  //  APRÈS : lecture du champ explicite `PronosticIA.typePari`, transporté
+  //  tel quel depuis `cascadeRecommandation` — jamais recalculé.
+  //
+  //  ⚠️ REPLI CONSERVÉ, ET VOLONTAIREMENT LIMITÉ : si `typePari` est vide
+  //     (PronosticIA construit par un ancien appelant), on retombe sur l'ancienne
+  //     analyse de phrase pour NE PAS CASSER l'affichage. Ce repli ne peut pas
+  //     se produire dans le flux de production, puisque `genererPronostic`
+  //     renseigne toujours `typePari`. Il est signalé, pas masqué.
+  /// Type de pari DÉCIDÉ (jamais déduit d'une phrase).
+  String _typePariDuPronostic() {
+    if (_pronostic.typePariRenseigne) return _pronostic.typePari;
+    return _typePariDuConseil(_pronostic.conseil); // repli historique
+  }
+
+  /// Nombre de chevaux DÉCIDÉ par la cascade.
+  int _nbChevauxDuPronostic() {
+    if (_pronostic.typePariRenseigne) return _pronostic.nbNumerosPari;
+    return _nbChevauxPourConseil(_pronostic.conseil); // repli historique
+  }
+
+  /// ⚠️ ANCIEN MÉCANISME — CONSERVÉ UNIQUEMENT COMME REPLI, JAMAIS COMME SOURCE.
+  ///    Ne pas réutiliser ailleurs. Ne pas étendre.
   static String _typePariDuConseil(String conseil) {
     final cu = conseil.toUpperCase();
     if (cu.contains('QUINTÉ')) return 'Quinté+';
@@ -364,6 +397,8 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
     return 'À surveiller';
   }
 
+  /// ⚠️ ANCIEN MÉCANISME — CONSERVÉ UNIQUEMENT COMME REPLI, JAMAIS COMME SOURCE.
+  ///    Ne pas réutiliser ailleurs. Ne pas étendre.
   static int _nbChevauxPourConseil(String conseil) {
     final cu = conseil.toUpperCase();
     if (cu.contains('QUINTÉ')) return 5;
@@ -450,10 +485,14 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // ★ v10.30 : Badge type de pari cliquable
+                // ★ A26 — la DÉCISION vient de `_pronostic.typePari`, transportée
+                //   depuis `cascadeRecommandation`. Plus aucune reconstruction par
+                //   sous-chaîne : c'est ce qui produisait « Quarté+ » sur une
+                //   recommandation « Tiercé » (cas mesuré A26-COEX-4.2).
                 TypePariBadge(
-                  type:      _typePariDuConseil(_pronostic.conseil),
+                  type:      _typePariDuPronostic(),
                   numeros:   widget.course.partantsParRangIA
-                      .take(_nbChevauxPourConseil(_pronostic.conseil))
+                      .take(_nbChevauxDuPronostic())
                       .map((p) => p.numero).toList(),
                   nomFavori: widget.course.partantsParRangIA.isNotEmpty
                       ? widget.course.partantsParRangIA.first.nom : null,

@@ -1377,7 +1377,35 @@ class PronosticIA {
   final String selection; // "3-7-1-5-12"
   final double confianceGlobale; // 0-100
   final String analyseTextuelle;
-  final String conseil; // type de pari recommandé
+  final String conseil; // libellé de présentation du pari conseillé
+
+  /// ★ CORRECTION BLOC 3 — ANOMALIE A26 (chantier 41) — TYPE DE PARI CANONIQUE.
+  ///
+  /// DÉFAUT CORRIGÉ
+  /// --------------
+  /// Avant cette correction, la seule source du type de pari était la CHAÎNE
+  /// `conseil`. Les écrans qui avaient besoin du type métier le RECONSTRUISAIENT
+  /// par recherche de sous-chaînes (`course_detail_screen._typePariDuConseil`).
+  /// Cette reconstruction s'est révélée fausse de façon mesurable :
+  ///
+  ///   la phrase « Tiercé conseillé — 4 candidats IA fiables (N°1, 2, 3) —
+  ///   Quarté+ non disponible PMU » contient « QUARTÉ » et était donc
+  ///   reconstruite en « Quarté+ », alors que la décision était « Tiercé ».
+  ///   (Mesuré par `test/a26_coexistence_bareme_test.dart`, cas A26-COEX-4.2.)
+  ///
+  /// CE QUE CE CHAMP EST
+  /// -------------------
+  /// La DÉCISION, transportée telle quelle depuis `cascadeRecommandation()`
+  /// (source de référence unique). Il n'est jamais recalculé par un écran.
+  /// Libellés possibles : 'Quinté+', 'Quarté+', 'Tiercé', 'Couplé Gagnant',
+  /// 'Couplé Placé', 'Gagnant+Placé', 'Simple Gagnant', 'Simple Placé',
+  /// 'À surveiller'.
+  final String typePari;
+
+  /// Nombre de chevaux à retenir pour ce type de pari, TEL QUE DÉCIDÉ par la
+  /// cascade (`RecommandationPari.nbNumeros`). 0 pour une abstention.
+  /// Remplace la reconstruction `course_detail_screen._nbChevauxPourConseil`.
+  final int nbNumerosPari;
 
   PronosticIA({
     required this.numCourse,
@@ -1389,5 +1417,18 @@ class PronosticIA {
     required this.confianceGlobale,
     required this.analyseTextuelle,
     required this.conseil,
+    // ★ A26 — valeurs par défaut : un `PronosticIA` construit par un ancien
+    //   appelant (ou par un test) reste compilable et conserve l'ancien
+    //   comportement de présentation. `typePari` vide signifie « non renseigné »,
+    //   et les consommateurs retombent alors sur l'analyse de la phrase.
+    this.typePari = '',
+    this.nbNumerosPari = 0,
   });
+
+  /// Le type de pari est-il renseigné par la cascade ?
+  bool get typePariRenseigne => typePari.isNotEmpty;
+
+  /// Y a-t-il abstention ? S'appuie sur la décision, jamais sur le libellé.
+  bool get estAbstentionPari =>
+      typePari == 'À surveiller' || typePari.isEmpty;
 }

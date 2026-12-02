@@ -23,6 +23,8 @@ import 'ia_memory_service.dart';
 import 'ia_memory_models.dart';
 import 'elo_service.dart';
 import 'cote_tracker_service.dart'; // ★ v9.92
+import 'recommandation_pari_service.dart'
+    show cascadeRecommandation, RecommandationPari;
 
 class IaPronosticEngine {
 
@@ -853,7 +855,19 @@ class IaPronosticEngine {
       confiance = (confiance * facteurCalib).clamp(40.0, 95.0);
     }
 
-    final conseil = _determinerConseil(course, sorted);
+    // ★ A26 — DÉCISION UNIQUE : un seul appel à la cascade de référence.
+    //   Le libellé ET le type canonique proviennent de la MÊME recommandation :
+    //   impossible désormais qu'ils divergent.
+    final RecommandationPari reco = sorted.isEmpty
+        ? const RecommandationPari(
+            typePari: 'À surveiller',
+            conseil: 'Aucun partant classé : aucune recommandation possible.',
+            nbNumeros: 0,
+          )
+        : _recommandationUnique(course, sorted);
+    final conseil = sorted.isEmpty
+        ? 'À surveiller — aucun partant classé, aucune recommandation possible'
+        : adaptateurLibelleConseil(reco, course);
     final analyse = _genererAnalyseTextuelle(course, sorted, hippodrome);
 
     return PronosticIA(
@@ -866,75 +880,157 @@ class IaPronosticEngine {
       confianceGlobale: confiance,
       analyseTextuelle: analyse,
       conseil: conseil,
+      // ★ A26 — la DÉCISION est transportée telle quelle, sans recalcul.
+      typePari: reco.typePari,
+      nbNumerosPari: reco.nbNumeros,
     );
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  A26 / CHANTIER 41 — BARÈME PARALLÈLE SUPPRIMÉ
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  CE QUI A ÉTÉ SUPPRIMÉ ET POURQUOI
+  //  ---------------------------------
+  //  La méthode `_determinerConseil` contenait, jusqu'à cette correction, un
+  //  SEPTIÈME barème indépendant : 63 lignes de conditions numériques figées
+  //  (75/55/45, 80/65/58, 65/58/57, 80/30, 70/62/57/52…) qui ne lisaient
+  //  AUCUN seuil adaptatif. Mesuré par `test/a26_coexistence_bareme_test.dart` :
+  //    • 150/1 452 courses seulement donnaient le même type que la cascade
+  //      (10,3 % de concordance) sur un corpus simulé ;
+  //    • trois types de pari n'étaient JAMAIS émis par ce barème
+  //      (Couplé Placé, Gagnant+Placé, Simple Placé) alors que la cascade
+  //      les émet couramment ;
+  //    • déplacer un seuil appris changeait la cascade sans changer ce barème.
+  //
+  //  ⚠️ PORTÉE DES MESURES : les 89,7 % de divergences portent EXCLUSIVEMENT
+  //     sur le corpus SIMULÉ de 1 452 courses. Aucune extrapolation n'est faite
+  //     aux courses PMU réelles.
+  //
+  //  CE QUE CES MÉTHODES SONT DEVENUES
+  //  --------------------------------
+  //  De simples ADAPTATEURS DE PRÉSENTATION. Elles n'appliquent plus aucune
+  //  décision : elles interrogent `cascadeRecommandation()` — référence unique
+  //  (feuille de route R2) — puis formatent le libellé à partir du type
+  //  canonique et des données réelles (numéros, noms).
+  //
+  //  ⚠️ AUCUN SEUIL, AUCUNE BORNE, AUCUNE CONDITION NUMÉRIQUE ne subsiste ici.
+  //     Si un jour un nombre doit changer, il change DANS la cascade, jamais ici.
+  //
+  //  GARANTIES
+  //  ---------
+  //  • `cascadeRecommandation` n'est pas modifiée ; elle n'est pas infléchie
+  //    pour reproduire l'ancien barème ;
+  //  • aucun critère, poids, seuil, gradient, TOP3, ELO, historique touché ;
+  //  • le calcul de `confianceGlobale` (facteurVariance, IaCalibrationRegistry,
+  //    clamp 40–95) est TOTALEMENT INCHANGÉ et indépendant de cette méthode ;
+  //  • appel unique à la cascade par conseil : aucune double exécution.
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Conseil de présentation pour un type de pari canonique.
+  ///
+  /// Le TYPE vient de la cascade ; seul le TEXTE est construit ici.
+  ///
+  /// ⚠️ Ce texte n'est PLUS une source de vérité : les écrans qui ont besoin du
+  ///    type métier lisent `PronosticIA.typePari` (champ explicite) et
+  ///    `RecommandationPari.nbNumeros`, jamais cette phrase.
+  static String adaptateurLibelleConseil(
+    RecommandationPari reco,
+    ZtCourse course,
+  ) {
+    final sorted = course.partantsParRangIA;
+    final premier = sorted.isNotEmpty ? sorted.first : null;
+    final n1 = premier?.numero ?? '?';
+    final nom1 = premier?.nom ?? '?';
+    String num(int i) => i < sorted.length ? sorted[i].numero : '?';
+
+    switch (reco.typePari) {
+      case 'Quinté+':
+        return 'Quinté+ officiel — jouer les ${reco.nbNumeros} numéros de la '
+            'sélection IA (${_listeNumeros(course, reco.nbNumeros)})';
+      case 'Quarté+':
+        return 'Quarté+ officiel — sélection resserrée sur ${reco.nbNumeros} '
+            'chevaux (${_listeNumeros(course, reco.nbNumeros)})';
+      case 'Tiercé':
+        return 'Tiercé — ${reco.nbNumeros} candidats retenus '
+            '(${_listeNumeros(course, reco.nbNumeros)})';
+      case 'Couplé Gagnant':
+        return 'Couplé Gagnant N°$n1–N°${num(1)} — deux favoris très proches';
+      case 'Couplé Placé':
+        return 'Couplé Placé N°$n1–N°${num(1)} — les deux dans le top 3';
+      case 'Gagnant+Placé':
+        return 'Gagnant+Placé N°$n1 $nom1 — sécurise la mise';
+      case 'Simple Gagnant':
+        return 'Simple gagnant N°$n1 $nom1 — favori IA dominant';
+      case 'Simple Placé':
+        return 'Simple placé N°$n1 $nom1 — jouer la sécurité (top 3)';
+      case 'À surveiller':
+        return 'À surveiller — scores IA insuffisants, passer cette course';
+      default:
+        // Type inconnu : on n'invente RIEN, on relaie le libellé de la cascade.
+        return reco.conseil;
+    }
+  }
+
+  /// Liste « N°1, 2, 3 » bornée au nombre réellement décidé par la cascade.
+  static String _listeNumeros(ZtCourse course, int n) {
+    final sorted = course.partantsParRangIA;
+    final pris = sorted.take(n < 1 ? 0 : n).map((p) => p.numero).toList();
+    return pris.isEmpty ? 'sélection incomplète' : 'N°${pris.join(', ')}';
+  }
+
+  /// Méthode historique CONSERVÉE comme point d'entrée public.
+  ///
+  /// ⚠️ Elle ne contient plus aucun barème : elle délègue intégralement.
+  ///    Signature inchangée ⇒ aucun appelant n'est cassé.
   static String determinerConseilPublic(ZtCourse course) {
     return _determinerConseil(course, course.partantsParRangIA);
   }
 
+  /// ★ A26 — TYPE DE PARI CANONIQUE, porte d'entrée publique.
+  ///
+  /// Utilisée par `races_screen` pour la couleur et l'icône : la décision ne
+  /// doit plus être déduite du libellé. Retourne `'À surveiller'` sur une
+  /// course sans partant classé, comme la cascade.
+  static String determinerTypePariPublic(ZtCourse course) {
+    final sorted = course.partantsParRangIA;
+    if (sorted.isEmpty) return 'À surveiller';
+    return _recommandationUnique(course, sorted).typePari;
+  }
+
+  /// Ancien barème parallèle → **adaptateur de présentation** (A26).
+  ///
+  /// ⚠️ Garde : `sorted` peut être VIDE (course sans partant classé). On ne
+  ///    touche donc jamais `sorted.first` sans vérification préalable.
   static String _determinerConseil(ZtCourse course, List<ZtPartant> sorted) {
-    final nbPartants = course.partants.length;
-    final score1  = sorted.isNotEmpty         ? sorted[0].scoreIA : 0.0;
-    final score2  = sorted.length >= 2        ? sorted[1].scoreIA : 0.0;
-    final score3  = sorted.length >= 3        ? sorted[2].scoreIA : 0.0;
-    final score4  = sorted.length >= 4        ? sorted[3].scoreIA : 0.0;
-    final ecart12 = score1 - score2;
+    if (sorted.isEmpty) {
+      // Abstention explicite, cohérente avec la garde de la cascade (l.243).
+      return 'À surveiller — aucun partant classé, aucune recommandation possible';
+    }
+    final reco = _recommandationUnique(course, sorted);
+    return adaptateurLibelleConseil(reco, course);
+  }
 
-    // ★ v9.93 : Course classique sans Quarté/Quinté → limiter au Tiercé max
-    if (course.isClassiqueSansMultiple) {
-      if (score1 >= 75 && score2 >= 55 && score3 >= 45) {
-        return 'Tiercé — grande course classique, Quarté/Quinté non disponibles';
-      }
-      if (score1 >= 80 && ecart12 >= 25) {
-        return 'Simple gagnant — favori IA très dominant (N°${sorted[0].numero}) — grande course classique';
-      }
-      if (score1 >= 65 && score2 >= 52) {
-        return 'Couplé gagnant N°${sorted[0].numero}–N°${sorted[1].numero} — grande course classique';
-      }
-      if (score1 >= 65) {
-        return 'Simple gagnant N°${sorted[0].numero} — grande course classique';
-      }
-      return 'Simple placé N°${sorted[0].numero} — grande course classique, jouer la sécurité';
-    }
-
-    if (course.isQuinte) {
-      // ★ v9.2 : seuils +5 pts après normalisation min/max
-      if (score1 >= 80 && score2 >= 65 && score3 >= 58) {
-        return 'Quinté+ : jouer les 5 numéros sélectionnés — IA confiante';
-      }
-      if (score1 >= 70 && score2 >= 58) {
-        return 'Quarté+ conseillé — confiance suffisante sur le top 4 (Quinté+ risqué)';
-      }
-      if (score1 >= 60 && score2 >= 52) {
-        return 'Tiercé dans l\'ordre — confiance limitée, éviter le Quinté+';
-      }
-      if (score1 >= 48) {
-        return 'Couplé gagnant N°${sorted[0].numero}–N°${sorted[1].numero} — confiance trop faible pour le Quinté+';
-      }
-      return 'À surveiller — scores IA insuffisants, passer cette course';
-    }
-
-    if (score1 >= 80 && ecart12 >= 30) {
-      return 'Simple gagnant — favori IA très dominant (N°${sorted[0].numero})';
-    }
-    // ★ v10.56 : "Quarté+ par scores+partants" supprimé — PMU only.
-    // Quarté+ uniquement si course.isQuarte == true (géré dans la branche isQuarte ci-dessus).
-    // Fallback : mêmes chevaux IA, Tiercé (pari disponible PMU sans condition officielle).
-    if (score1 >= 70 && score2 >= 62 && score3 >= 57 && score4 >= 52 && nbPartants >= 10) {
-      return 'Tiercé conseillé — 4 candidats IA fiables (N°${sorted[0].numero}, ${sorted[1].numero}, ${sorted[2].numero}) — Quarté+ non disponible PMU';
-    }
-    if (score1 >= 65 && score2 >= 58 && score3 >= 57) {
-      return 'Tiercé dans l\'ordre — 3 candidats fiables';
-    }
-    if (score1 >= 65 && score2 >= 52) {
-      return 'Couplé gagnant N°${sorted[0].numero}–N°${sorted[1].numero} — 3ᵉ place incertaine (${score3.toStringAsFixed(0)}/100)';
-    }
-    if (score1 >= 65) {
-      return 'Simple gagnant N°${sorted[0].numero} — reste du tiercé peu fiable';
-    }
-    if (nbPartants <= 8) return 'Simple gagnant ou couplé — scores IA limités';
-    return 'Couplé gagnant — tiercé déconseillé (scores trop proches)';
+  /// Appel UNIQUE à la cascade de référence.
+  ///
+  /// ⚠️ Le point de vérité est ici, et nulle part ailleurs : c'est ce qui
+  ///    garantit qu'un seul barème décide. `seuilsConfiance` est le même
+  ///    getter que celui utilisé par `conseils_screen`, `alert_service`,
+  ///    `widget_service`, `premium_utils` et `bet_bottom_sheet` — conventions
+  ///    identiques aux autres consommateurs de référence.
+  static RecommandationPari _recommandationUnique(
+    ZtCourse course,
+    List<ZtPartant> sorted,
+  ) {
+    return cascadeRecommandation(
+      course: course,
+      seuils: IaMemoryService.instance.seuilsConfiance,
+      scoreConf: sorted.first.scoreIA,
+      score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
+      score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
+      score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
+      coteTop: sorted.first.coteDecimale,
+    );
   }
 
   static String _genererAnalyseTextuelle(

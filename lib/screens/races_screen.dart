@@ -752,22 +752,48 @@ class _CourseCard extends StatelessWidget {
                       Builder(builder: (_) {
                         if (top3.isEmpty) return const SizedBox.shrink();
                         final conseil = IaPronosticEngine.determinerConseilPublic(course);
-                        // Couleur selon type de pari
+                        // ★ A26 — couleur et icône dérivées du TYPE CANONIQUE
+                        //   décidé par `cascadeRecommandation`, et non plus de
+                        //   sous-chaînes du libellé. Les trois types que
+                        //   l'ancien barème n'émettait jamais (Couplé Placé,
+                        //   Gagnant+Placé, Simple Placé) ont désormais leur
+                        //   propre présentation au lieu de tomber dans « Simple ».
+                        final typePari = IaPronosticEngine.determinerTypePariPublic(course);
                         final Color conseilColor;
                         final IconData conseilIcon;
-                        final cl = conseil.toLowerCase();
-                        if (cl.contains('quinté')) {
-                          conseilColor = const Color(0xFFFFD700);
-                          conseilIcon = Icons.star;
-                        } else if (cl.contains('quarté') || cl.contains('tiercé')) {
-                          conseilColor = const Color(0xFF4CAF7D);
-                          conseilIcon = Icons.emoji_events;
-                        } else if (cl.contains('couplé')) {
-                          conseilColor = const Color(0xFF29B6F6);
-                          conseilIcon = Icons.looks_two;
-                        } else {
-                          conseilColor = const Color(0xFFFF9800);
-                          conseilIcon = Icons.looks_one;
+                        switch (typePari) {
+                          case 'Quinté+':
+                            conseilColor = const Color(0xFFFFD700);
+                            conseilIcon = Icons.star;
+                            break;
+                          case 'Quarté+':
+                          case 'Tiercé':
+                            conseilColor = const Color(0xFF4CAF7D);
+                            conseilIcon = Icons.emoji_events;
+                            break;
+                          case 'Couplé Gagnant':
+                            conseilColor = const Color(0xFF29B6F6);
+                            conseilIcon = Icons.looks_two;
+                            break;
+                          case 'Couplé Placé':
+                            conseilColor = const Color(0xFF4DD0E1);
+                            conseilIcon = Icons.link;
+                            break;
+                          case 'Gagnant+Placé':
+                            conseilColor = const Color(0xFF7C4DFF);
+                            conseilIcon = Icons.verified;
+                            break;
+                          case 'Simple Placé':
+                            conseilColor = const Color(0xFF26C6DA);
+                            conseilIcon = Icons.adjust;
+                            break;
+                          case 'À surveiller':
+                            conseilColor = const Color(0xFF78909C);
+                            conseilIcon = Icons.visibility;
+                            break;
+                          default:
+                            conseilColor = const Color(0xFFFF9800);
+                            conseilIcon = Icons.looks_one;
                         }
                         return Container(
                           width: double.infinity,
