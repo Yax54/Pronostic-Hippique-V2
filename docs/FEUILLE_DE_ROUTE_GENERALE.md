@@ -1901,6 +1901,25 @@ historique commune de W7 et A6 reste **PROBABLE**, inchangée.
 **Aucune n'est un défaut de production. `lib/` n'a reçu AUCUNE modification**
 (`git diff --name-only -- lib/` → **0**).
 
+#### Point de mesure précis sur V26-1 — DEUX quantités à ne pas confondre
+
+L'arbitrage demande de distinguer explicitement :
+
+| Quantité | Valeur mesurée | Nature |
+|---|---|---|
+| **Nombre de tests du fichier** `v26_b5c_reset_ia_memory_test.dart` | **12** tests, tous verts en ordre normal (`+12`) | volumétrie du fichier |
+| **Delta du compteur de refus pendant le reset** | **NUL** (`refuseesAvantReset` → `refuseesAvantReset`), soit **+0** | propriété testée |
+
+**Mesure du delta, deux ordres :**
+- graine `20260612` : `V26-1 refus cumulés AVANT reset=2`, puis **delta = 0** ;
+- ordre normal : `V26-1 refus cumulés AVANT reset=0`, puis **delta = 0**.
+
+Le chiffre **2** observé à la graine est **hérité de V26-8** (le compteur est cumulatif
+sur le processus, `setUp` ne remplace que le store). Il **ne mesure rien** du scénario
+courant. Ce que V26-1 démontre est **le delta**, et il vaut **0** dans les deux ordres :
+**le reset lui-même ne produit aucun refus**. Les **12** tests du fichier sont une
+volumétrie, pas un résultat de delta — les deux nombres ne doivent pas être confondus.
+
 ### §19.2 — Diagnostic détaillé des deux plus instructives
 
 **V29-F — la précondition était obtenue par l'ordre.** Le fichier écrivait : « ce test DOIT
@@ -1947,20 +1966,51 @@ test ignoré, zéro erreur d'analyse, zéro avertissement d'analyse.**
 ignoré **antérieurement** au chantier 62, avec sa couverture fonctionnelle active par
 ailleurs. **Ce n'est pas un test ajouté en skip par ce chantier.**
 
-**Séries intermédiaires abandonnées, déclarées :** la première série (S1 `12:46 +4340`,
-S2 `12:39 +4340`, S3 `+4339 -1` sur **Z4-C**) a été **invalidée** par la découverte de
-Z4-C ; la deuxième (T1 `12:39 +4340`, T2 `+4339 -1` sur **Z4-C**) également. **Aucune
-n'est comptabilisée** dans la série finale.
+**Séries intermédiaires abandonnées, déclarées — TROIS, et non deux (rectifié).**
+Chacune a échoué, a été diagnostiquée, corrigée, puis la série a été **reprise de zéro**.
+Les journaux sont conservés dans le dépôt (`*.log` à la racine, non versionnés).
+
+| Série | Passes | Échec mesuré | Anomalie réelle |
+|---|---|---|---|
+| **A** | `run1_normal` `15:52` `+4340` · `run2_seed` `16:06` `+4340` · `run3_seed` `16:22` **`+4339 -1`** EXIT 1 | `a7_32_observabilite_persistance_test.dart: T1` | **A7-32-T1** |
+| **B** | `S1_normal` `16:38` `+4340` · `S2_seed20260612` `16:52` `+4340` · `S3_seed77314429` `17:07` **`+4339 -1`** EXIT 1 | `z4_reproduction_d2_suppression_test.dart: Z4-C / D2` | **Z4-C** |
+| **C** | `T1_normal` `17:26` `+4340` · `T2_seed20260612` `17:40` **`+4339 -1`** EXIT 1 | `z4_reproduction_d2_suppression_test.dart: Z4-C / D2` | **Z4-C** (premier correctif insuffisant) |
+
+**⇒ RECTIFICATION D'UNE ERREUR DE MA PART.** Le message du commit `4f81a41` attribue
+l'échec de **S3** à **A7-32-T1**. **C'est faux.** Mesure sur les journaux :
+`grep -a "\[E\]" S3_seed77314429.log` → **`z4_reproduction_d2_suppression_test.dart:
+Z4-C / D2 — la suppression persiste après rechargement`**, `Expected: <1>`.
+A7-32-T1 est l'échec de **`run3_seed.log`** (série **A**), pas de S3 (série **B**).
+L'historique **n'est pas réécrit** (interdit) : la correction est portée ici, et le
+rapport de sauvegarde la reprend explicitement. Le contenu technique du commit — six
+causes de harnais démontrées, `lib/` intact, trois suites vertes — **n'est pas affecté** ;
+seule la ligne d'attribution d'une série abandonnée était inexacte.
+
+**Mémoire de la série `§18` (distincte, déjà déclarée au §18.6-§18.7) :**
+`suite_run1_normal` `10:06` `+4340 ~1` EXIT 0 ; `suite_run2_seed20260612` `10:21`
+**`+4336 ~1 -4`** EXIT 1. Les quatre échecs mesurés sont **V26-1**, **V29-H/V29-F**
+(même fichier), **B2d1-5**, **F2** — exactement la liste du §18.7. Ces quatre-là sont
+préexistants (§18.7, contre-épreuve par `git stash`), et les six anomalies du §19 les
+recouvrent. **Aucune exécution échouée n'est comptabilisée dans la série finale.**
 
 ### §19.4 — Vérifications complémentaires (toutes vertes)
 
-| Vérification | Résultat |
-|---|---|
-| Z4-B (`z4_...`, 4 tests) + 8 preuves du helper + W7 (11) + A6 (9) | **`+32`** |
-| Reset/concurrence V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V29b | **`+79`** |
-| A26 (coexistence + convergence) | **`+21 ~1`** (COEX-2.1, antérieur) |
-| `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** |
-| `lib/` modifié | **0 fichier** |
+**RECTIFICATION (arbitrage utilisateur) : les deux nombres étaient confondus.** Le `+32`
+mesuré sur quatre fichiers **n'est pas** le total des preuves du helper. Décomposition
+**mesurée**, fichier par fichier :
+
+| Vérification | Périmètre | Résultat mesuré |
+|---|---|---|
+| Z4-B/D/C/D2 (`z4_reproduction_d2_suppression_test.dart`, **4** tests) + **8 preuves spécifiques du helper** (`z_chantier62_quiescence_preuve_test.dart`, P1–P10) + W7 (`b1_t12_lot2c_badge_widget_test.dart`, **11** tests) + A6 (`a6_fiabilite_arrivees_pmu_test.dart`, **9** tests) | **4 fichiers** | **`+32`** — les 4 fichiers ensemble, **pas** les preuves seules |
+| **Preuves spécifiques du helper, isolées** | `z_chantier62_quiescence_preuve_test.dart` **seul** | **`+8`** (P1→P10), `00:06` |
+| Reset/concurrence V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V29b | 11 fichiers | **`+79`** |
+| A26 (coexistence + convergence) | 2 fichiers | **`+21 ~1`** (COEX-2.1, antérieur au chantier 62) |
+| `flutter analyze` | tout le dépôt | **61 infos · 0 erreur · 0 avertissement** |
+| `lib/` modifié | — | **0 fichier** |
+
+**Arithmétique vérifiée :** 4 + 8 + 11 + 9 = **32**. Les **8** preuves P1–P10 sont donc un
+**sous-ensemble** du `+32`, et **non** le `+32` lui-même. Formulation antérieure
+« 8 preuves du helper » agrégée au `+32` : ambiguë, corrigée ici.
 
 ### §19.5 — Coût réel du helper, documenté et non optimisé
 
@@ -1979,7 +2029,13 @@ asynchrone future ne peut exister. Formulation conservée telle quelle.
 
 ### §19.6 — Ce que ces six cas enseignent (règle générale)
 
-**Cinq des six anomalies sont la MÊME erreur de raisonnement, sous cinq formes :**
+**RECTIFICATION (arbitrage utilisateur) : la mesure par DELTA concerne TROIS anomalies
+sur six — V26-1, F2 et A7-32-T1 — et non cinq.** La version antérieure de ce paragraphe
+annonçait « cinq des six » et n'en listait que trois dans son propre tableau : c'était une
+incohérence interne, elle est supprimée.
+
+**Groupe 1 — TROIS anomalies : assertion ABSOLUE sur une grandeur CUMULATIVE, corrigée
+par DELTA.**
 
 > Une assertion écrite en **valeur absolue** sur une grandeur **cumulative de portée
 > processus** (singleton), alors que le scénario voisin la fait délibérément bouger.
@@ -1990,18 +2046,33 @@ asynchrone future ne peut exister. Formulation conservée telle quelle.
 | `anomaliesProjection` | liste | `isEmpty` | F7 (injecte 3 anomalies) |
 | `nbEchouees` | compteur | `== 0` | T2 (provoque une exception) |
 
-**La correction n'est jamais « remettre à zéro »** (ce serait masquer) : c'est **mesurer
-par DELTA**, convention que ces fichiers emploient déjà eux-mêmes ailleurs. La propriété
-métier est **conservée à l'identique** et reste **discriminante** : une anomalie survenue
-pendant le test ferait toujours échouer l'assertion.
+**Correction : MESURER PAR DELTA** — jamais « remettre à zéro » (ce serait masquer).
+Convention que ces fichiers emploient déjà eux-mêmes ailleurs. La propriété métier est
+**conservée à l'identique** et reste **discriminante** : une anomalie survenue pendant le
+test ferait toujours échouer l'assertion.
 
-**Les deux autres sont des préconditions déterministes obtenues par accident :**
-- **V29-F** : par **l'ordre d'écriture** du fichier.
-- **B2d1-5** : par un **index absolu** supposant un compteur reparti de zéro.
+**Groupe 2 — DEUX anomalies : précondition déterministe obtenue par accident, corrigée en
+rendant la précondition EXPLICITE.**
+- **V29-F** : `_charge == false` obtenu par **l'ordre d'écriture** du fichier → premier
+  chargement **forcé** (`rechargerDepuisStockage()`), au lieu d'être supposé.
+- **B2d1-5** : index de suspension **absolu** supposant un compteur reparti de zéro →
+  index rendu **relatif** à l'armement.
+
+**Groupe 3 — UNE anomalie : exposition réelle au résidu asynchrone, corrigée par
+quiescence.**
+- **Z4-C** : **quatre** substitutions de store, **une seule** protégée ; le
+  `_save().ignore()` en vol atterrait dans le store du scénario suivant → point de
+  substitution **unique et protégé** `substituerStoreVide()`, plus protection du 4ᵉ site.
 
 **Garde-fou à conserver :** dans un harnais où des singletons survivent d'un scénario à
 l'autre, **toute assertion absolue sur un état de singleton est suspecte**. Elle doit être
-soit **delta-relative**, soit **précédée d'une remise en état explicite par API publique**.
+soit **delta-relative**, soit **précédée d'une remise en état explicite**.
+
+**⚠️ Décision d'arbitrage (utilisateur) — NE PAS ajouter d'API de remise à zéro.**
+Aucune API publique de remise à zéro des compteurs cumulatifs ne doit être créée **dans le
+seul but de faciliter les tests**, et **aucun chantier de production** ne doit être ouvert
+sur ces compteurs **sans anomalie fonctionnelle démontrée**. La voie retenue reste donc
+**exclusivement** la mesure par delta côté harnais.
 
 ### §19.7 — Protection des acquis — vérifiée
 
@@ -2019,9 +2090,44 @@ skip ajouté, aucun résultat attendu modifié, aucun ordre imposé, aucune conc
 2. **Aucun entrelacement naturel n'a été reproduit** pour W7 et A6 : leur cause historique
    reste **PROBABLE** (§18.8), sans changement.
 3. **Aucun comportement Android réel n'a été observé.** Tout est mesuré en **VM Dart de
-   test**.
-4. **Deux séries intermédiaires ont échoué** et sont déclarées (§19.3). Elles ne sont pas
+   test**. Une compilation réussie et une suite verte **ne sont pas** une preuve de
+   comportement Android ; les **validations Android restantes du §17.10 restent dues**.
+4. **Trois séries intermédiaires ont échoué** et sont déclarées (§19.3). Elles ne sont pas
    comptabilisées.
+5. **Le helper reste une protection expérimentale**, pas une garantie mathématique (§19.5).
+6. **Rectification assumée :** le message du commit `4f81a41` attribue l'échec de S3 à
+   A7-32-T1 ; la mesure dit **Z4-C** (§19.3). L'historique n'est pas réécrit ; la
+   correction est documentaire.
+
+### §19.8bis — Décisions d'arbitrage (utilisateur), consignées
+
+| # | Décision | Effet |
+|---|---|---|
+| 1 | **Aucune API publique de remise à zéro** des compteurs cumulatifs créée **uniquement** pour faciliter les tests | harnais uniquement, mesure par **delta** |
+| 2 | **Aucun chantier de production** ouvert sur ces compteurs **sans anomalie fonctionnelle démontrée** | pas de chantier ouvert |
+| 3 | Maintien du test historique **COEX-2.1** ignoré, **sous réserve** que sa couverture fonctionnelle soit **effectivement assurée par les tests actifs** | `~1` maintenu, identifié séparément |
+
+**Vérification de la réserve n° 3 — examinée, pas affirmée.**
+
+`COEX-2.1` est ignoré dans `a26_coexistence_bareme_test.dart:204`, avec un motif de skip
+explicite (l.244-247). Contenu **exact** de l'assertion historique (l.232-238), en deux
+parties :
+
+| Assertion d'origine | Statut après A26 | Couverture active |
+|---|---|---|
+| `typesParallele.contains('Couplé Placé')` **`isFalse`** — « le barème **parallèle** n'émet jamais Couplé Placé » | **vide par construction** : A26 a **supprimé** le barème parallèle. Le sujet de l'assertion **n'existe plus** | **impossible** — non pas non couverte, mais **sans objet** |
+| `typesCascade.contains('Couplé Placé')` **`isTrue`** — « la cascade, elle, l'émet » | **propriété vivante** | **assurée** par `A26-CONV-2.1` (`a26_convergence_test.dart:190`), **actif** : balayage `s1 45→95 × s2 40→90`, exige `trouve.length == 3` (Couplé Placé + Gagnant+Placé + Simple Placé **atteignables**) et `nbNumeros` cohérent (2 pour Couplé, 1 pour Simple) |
+
+Mesure : `flutter test test/a26_coexistence_bareme_test.dart test/a26_convergence_test.dart`
+→ **`+21 ~1`, All tests passed, EXIT 0**. Le `~1` est **le seul** test ignoré de la cohorte.
+
+**⇒ Réserve satisfaite, avec sa limite exacte :** la partie de l'assertion qui décrit
+encore le code est **effectivement couverte par un test actif** ; l'autre partie est
+**vacuous par suppression du barème parallèle**, et **aucun test actif ne peut la
+remplacer** puisque l'objet testé a été retiré. Le maintien du `~1` n'est donc pas un
+masquage : c'est la conservation d'une **preuve historique** dont une moitié n'a plus de
+référent. Formulation antérieure (« couverture fonctionnelle active par ailleurs »)
+sans preuve : remplacée par la mesure ci-dessus.
 
 ### §19.9 — Commit local de clôture
 
@@ -2038,3 +2144,27 @@ respectée : le SHA est transmis dans le rapport, pas inscrit dans le fichier qu
 | Chantier 63 | **NON COMMENCÉ** |
 | Chantier 42 | **NON COMMENCÉ** |
 | R21 / A26 | **NON ROUVERTS** |
+
+### §19.10 — Rectifications documentaires postérieures au commit `4f81a41`
+
+Demandées par l'arbitrage utilisateur. **Aucun fichier de test ni de production n'a été
+touché.** Seul ce document a été modifié. **Les trois suites n'ont PAS été relancées** :
+l'état de code testé est inchangé octet pour octet (`sha256sum -c` sur les **10** fichiers
+du manifeste `/tmp/etat_v5.txt` → **10/10 `OK`** après rectification), donc les résultats
+F1/F2/F3 restent valides **pour cet état**.
+
+| # | Incohérence relevée | État antérieur | Rectification |
+|---|---|---|---|
+| **R-1** | « la mesure par delta concerne cinq anomalies sur six » | §19.6 l'affirmait, mais son propre tableau n'en listait que **trois** | **TROIS sur six** : V26-1, F2, A7-32-T1. Le §19.6 est restructuré en **trois groupes** (delta=3 · précondition explicite=2 · quiescence=1) |
+| **R-2** | V26-1 : 12 tests vs delta | les deux étaient mentionnés sans séparation ; le « 2 » pouvait passer pour le résultat du test | tableau dédié : **12 tests = volumétrie** ; **delta du compteur = 0** dans les deux ordres (`avant=2→delta 0` à la graine, `avant=0→delta 0` en ordre normal) |
+| **R-3** | 8 preuves du helper vs 32 de la cohorte | `+32` présenté comme incluant « 8 preuves » sans décomposition | décomposition mesurée : **4** (Z4) + **8** (preuves, mesurées seules `+8` en `00:06`) + **11** (W7) + **9** (A6) = **32**. Les 8 preuves sont un **sous-ensemble**, pas le total |
+| **R-4** | Séries abandonnées : **deux** déclarées | §19.3 en déclarait deux, toutes deux attribuées à Z4-C | **TROIS** séries mesurées depuis les journaux : **A** (`run3_seed` `16:22`) = **A7-32-T1** ; **B** (`S3_seed77314429` `17:07`) = **Z4-C** ; **C** (`T2_seed20260612` `17:40`) = **Z4-C**. La série `§18` (`suite_run2_seed20260612` `10:21`, `+4336 -4`) est rappelée séparément : elle est déjà déclarée au §18.6-§18.7 |
+| **R-5** | **Erreur d'attribution dans le commit** | le message de `4f81a41` attribue l'échec de **S3** à A7-32-T1 | **FAUX — mesuré** : `S3_seed77314429.log` échoue sur `z4_reproduction_d2_suppression_test.dart: Z4-C / D2`. A7-32-T1 est l'échec de `run3_seed.log`. **Historique non réécrit** ; correction portée ici et dans le rapport de sauvegarde |
+| **R-6** | Réserve COEX-2.1 | « couverture active par ailleurs » — non prouvé | assertion **décomposée** : moitié 1 (`parallèle isFalse`) **vacuous** — le barème parallèle a été supprimé par A26, l'objet n'existe plus ; moitié 2 (`cascade isTrue` sur Couplé Placé) **couverte** par `A26-CONV-2.1` **actif** (`a26_convergence_test.dart:190`, exige les 3 types atteignables). Mesure `+21 ~1`, EXIT 0 |
+| **R-7** | Décisions d'arbitrage non consignées | absentes du document | §19.8bis : **pas d'API de remise à zéro pour les tests**, **pas de chantier de production sans anomalie fonctionnelle démontrée**, **COEX-2.1 maintenu sous réserve vérifiée** |
+
+**Incident de mesure, déclaré :** une première tentative de vérification A26 a affiché
+`+7 ~1 -1`. **Ce `-1` n'était pas un échec de test** : ma commande citait
+`a26_convergence_ia_test.dart`, fichier **inexistant** (le vrai nom est
+`a26_convergence_test.dart`). Message exact : `Failed to load "...a26_convergence_ia_test.dart": Does not exist.`
+Reproduction à l'appui. **La cohorte réelle est `+21 ~1`, EXIT 0.** Aucun défaut A26.
