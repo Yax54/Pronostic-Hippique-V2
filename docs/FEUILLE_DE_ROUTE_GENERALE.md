@@ -1014,8 +1014,8 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 53 | **§9 pt 2, 5** — lecteurs de `cote_mouvements_live_v1`, compteur global | — | Non | **PARTIELLEMENT RÉALISÉ** |
 | 54 | **BLOC 9** — acquisition PMU / HTTP 420 | externe | Non | **BLOQUÉ PAR UNE RESTRICTION EXTERNE** |
 | 55 | **M7-a** — correctif du non-déterminisme | décision | Oui | **STATUT NON DOCUMENTÉ** |
-| 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **PROCHAIN CHANTIER — À RÉALISER** |
-| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **À RÉALISER — anomalie inscrite (§17.9), refonte NON commencée** |
+| 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **TERMINÉ TECHNIQUEMENT** — clôturé aux commit `9dbc741` (chantiers 41 + 62 consolidés, poussés). **6 anomalies de harnais** démontrées et corrigées au §19 (`V26-1`, `V29-F`, `B2d1-5`, `F2`, `A7-32-T1`, `Z4-C`), **zéro ligne de `lib/` modifiée**. Protocole de stabilité réussi : **3 suites complètes consécutives `+4340 ~1`, EXIT 0** (ordre normal, graine 20260612, graine 77314429), concurrence 4. `COEX-2.1` maintenu ignoré, couverture de remplacement vérifiée. **Validations Android restantes : voir §17.10/§9.2.** Le statut antérieur « PROCHAIN CHANTIER — À RÉALISER » est **historique** et ne vaut plus. |
+| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **Restent ouverts** : fraîcheur / invalidation de cache, situations §12 restantes, validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. |
 
 ### §10.4 — Futurs chantiers obligatoires (déjà décidés)
 
@@ -2168,3 +2168,316 @@ F1/F2/F3 restent valides **pour cet état**.
 `a26_convergence_ia_test.dart`, fichier **inexistant** (le vrai nom est
 `a26_convergence_test.dart`). Message exact : `Failed to load "...a26_convergence_ia_test.dart": Does not exist.`
 Reproduction à l'appui. **La cohorte réelle est `+21 ~1`, EXIT 0.** Aucun défaut A26.
+
+---
+
+## §20 — CHANTIER 63 — COHÉRENCE GLOBALE DES SCORES IA
+
+> **Nature : documentaire et technique.** Cette section consigne ce qui a été **mesuré**,
+> **corrigé** et ce qui **reste ouvert**. Elle ne propose **aucune** formule, **aucun** poids,
+> **aucun** seuil, **aucune** modification de règle métier. Aucun critère IA, seuil, gradient,
+> ELO, TOP3, calibration ou mécanisme d'apprentissage n'a été touché.
+
+### §20.1 — Point de départ, vérifié par commandes réelles
+
+| Élément | Valeur mesurée |
+|---|---|
+| Commit de départ | `9dbc741cf7ed6850b7f442f219022dd477cd9234` |
+| Branche | `main` uniquement (`git branch --show-current` → `main`) |
+| HEAD local = `origin/main` | oui (`git rev-list --left-right --count` → `0 0`) |
+| Fichiers suivis | 1 225 |
+| Dart dans `lib/` | 170 |
+| Dart dans `test/` | 308 |
+| Feuille de route | 2 170 lignes |
+| Suites complètes consécutives | 3 × `+4340 ~1`, EXIT 0 |
+| Test ignoré historique | 1 (`COEX-2.1`, `a26_coexistence_bareme_test.dart`) |
+| `flutter analyze` | 0 erreur, 0 avertissement, 61 infos |
+
+### §20.2 — Les quatre défauts démontrés et corrigés
+
+Chantier 63 a produit **quatre** démonstrations, aucune hypothèse. Chaque ligne est un test
+exécutable ou une mesure reproductible, pas une opinion.
+
+#### (1) Perte silencieuse de `arriveeDefinitive` — état tri-valué écrasé
+
+`ZtCourse.arriveeDefinitive` est un `bool?` **tri-valué** : `true` = l'API affirme l'arrivée
+définitive, `false` = elle la nie, `null` = elle **ne dit rien**. Mesure sur données réelles :
+**8 courses sur 316** sont dans l'état `null`.
+
+Trois sites reconstruisaient un `ZtCourse` à la main en énumérant les champs, et **oubliaient**
+`arriveeDefinitive`. Le `null` (absence d'information) devenait alors indiscernable d'une
+reconstruction volontaire. `ZtCourse.fromJson` / `toJson` n'avaient d'ailleurs **aucune** clé
+pour ce champ : la persistance le perdait aussi.
+
+| Site | Ligne (avant) | Nature |
+|---|---|---|
+| `_appliquerScoresIA` | `zone_turf_service.dart:2116` | reconstruction manuelle, 13 champs sur 16 |
+| `courseTmp` | `zone_turf_service.dart:1644` | reconstruction manuelle |
+| `reAnalyserCourse` | `data_refresh_service.dart:1204` | reconstruction manuelle, 11 champs sur 16 |
+| `toJson` / `fromJson` | `zt_models.dart` | **clé absente** des deux côtés |
+
+**Correction :** `ZtCourse.copyWith` avec un **geste explicite** de remise à `null`
+(`clearArriveeDefinitive: true`), parce que `null` passé en argument signifie déjà
+« ne pas modifier ». Les trois reconstructions deviennent `course.copyWith(...)`. `toJson`
+n'écrit la clé **que si** la valeur est non nulle ; `fromJson` lit `as bool?`.
+
+#### (2) Perte de l'identité de fournisseur — chaîne D-11 rompue
+
+`ZtPartant.idFournisseur` porte l'`idCheval` PMU, de forme `'<nom>-<mère>-<père>'`
+(**471/471** mesurés). `niveauIdentite` vaut `fournisseur`, `composite` ou `provisoire`.
+Trois consommateurs en dépendent : `zone_turf_service.dart:1617` et `:3282` alimentent le
+`ResolveurIdentite` et les associations d'entraîneurs ; `surveillance_elo_coordination.dart:346`
+ne refuse un rapprochement ELO que si **les deux** identités sont non vides — **une identité
+vidée rend donc cette garde inerte**, silencieusement.
+
+Ni `ZtPartant.toJson`, ni `fromJson`, ni le `copyWith` préexistant ne transportaient ces deux
+champs.
+
+**Correction :** les deux champs sont ajoutés aux deux sens de la sérialisation et au
+`copyWith` existant. **Aucune identité n'est inventée** : `fromJson` rend `''` sur une
+sauvegarde ancienne qui ne portait pas la clé — c'est la valeur « non connue », jamais une
+valeur fabriquée.
+
+#### (3) `ZtReunion` sans `copyWith`
+
+`ZtReunion` était reconstruit par énumération complète en quatre champs à plusieurs endroits,
+dont `data_refresh_service.dart:1281`. Un champ ajouté demain serait perdu de la même façon.
+`ZtReunion.copyWith` est créé ; le site mesuré l'utilise.
+
+#### (4) Double évaluation de la cascade dans la liste des courses
+
+`races_screen.dart` appelait **deux** portes publiques pour la **même** course au **même**
+instant : `determinerConseilPublic(course)` (l.754) et `determinerTypePariPublic(course)`
+(l.761). Chacune traverse `_recommandationUnique` → `cascadeRecommandation`, puis
+`adaptateurLibelleConseil` et `_listeNumeros` rappellent `course.partantsParRangIA` — getter
+qui **alloue et trie une copie** (`zt_models.dart:1376-1380`).
+
+**Mesure :** **4** constructions de la liste triée par cellule, pour **2** appels de cascade.
+
+`cascadeRecommandation` étant **pure et sans état** (`data_refresh_service.dart:163`), les deux
+appels produisaient la **même** décision : ce n'était pas un défaut de résultat, c'était un
+calcul redondant.
+
+**Correction :** `IaPronosticEngine.decisionUnique()` calcule la liste **une fois** et rend la
+recommandation ; `conseilDepuisDecision()` en dérive le libellé. **4 → 3** constructions.
+`determinerConseilPublic` et `determinerTypePariPublic` sont **conservées telles quelles** :
+ce sont les portes des tests A26, les supprimer serait une régression.
+
+### §20.3 — Mesures avant / après, par fichier de test
+
+| Fichier de test | Avant correction | Après correction |
+|---|---|---|
+| `z63_integrite_transmission_test.dart` | **7 réussis / 7 échoués** | **21 / 21** |
+| `z63_recalculs_redondants_test.dart` | 4 / 4 (équivalence sur **880** cas exacts) | 4 / 4 |
+| `z63_confiance_caracterisation_test.dart` | — (caractérisation, aucun correctif) | **18 / 18** |
+| `z63_coherence_cote_cascade_test.dart` | — (verrou, aucun correctif) | **15 / 15** |
+
+### §20.4 — Cartographie des consommateurs de la confiance
+
+Mesurée par `grep -rn "\.confianceIA"` et `grep -rn "confianceGlobale"` sur `lib/`.
+
+**`ZtCourse.confianceIA`** — formule **A** (`zt_models.dart:1397`) :
+
+| Consommateur | Ligne | Usage |
+|---|---|---|
+| `home_screen` | 644, 1446, 1533, 1753 | affichage (badge, score) |
+| `programme_screen` | 866 | affichage (badge) |
+| `races_screen` | 678 | affichage (badge) |
+| `widget_service` | 139 | **widget Android** |
+| `data_refresh_service` | 153, 1225, 1502 | **enregistrement des pronostics** |
+| `ia_memory_service` | 6989, 7003 | **apprentissage** (`precisionIA`, `confiancePredite`) |
+
+**`PronosticIA.confianceGlobale`** — formule **B** (`ia_pronostic_engine.dart:826-856`) :
+
+| Consommateur | Ligne | Usage |
+|---|---|---|
+| `course_detail_screen` | 465, 475 | affichage (indicateur, texte) |
+| `paris_detail_screen` | 1768 | affichage (`% confiance`) |
+
+**Conclusion mesurée, et elle est décisive :**
+
+1. `confianceGlobale` n'a que **deux** consommateurs, tous deux d'**affichage**. Sa valeur
+   n'est **jamais** persistée, ni apprise, ni transmise à la cascade.
+2. `confianceIA` est **persistée** (`IaPronostic.confiancePredite`,
+   `ia_memory_service.dart:7003`) et **entre dans l'apprentissage** :
+   `poidsIndices.calculerPrecision()` (`ia_memory_models.dart:468`) en fait un terme pondéré
+   à **0,35**, et `Δ2(confiance)` (`ia_memory_service.dart:6746`) repose sur un seuil fixe
+   de **65** appliqué à `confiancePredite`.
+3. **Modifier `ZtCourse.confianceIA` aurait donc une conséquence d'apprentissage ; modifier
+   `confianceGlobale` n'en aurait aucune.** Ce sont deux grandeurs de nature différente, et
+   c'est la raison, mesurée, pour laquelle elles ne peuvent pas être déclarées
+   interchangeables.
+
+### §20.5 — Divergence des deux formules de confiance : mesurée, NON corrigée
+
+**Arbitrage utilisateur :** ne modifier aucune des deux formules ; le choix mathématique est
+reporté au chantier 56.
+
+Le test `z63_confiance_caracterisation_test.dart` prouve d'abord que ses **deux transcriptions
+sont fidèles à la production** (Z63-H1 sur 18 situations + 77 combinaisons ; Z63-H2 sur les
+mêmes 18 situations + 35 combinaisons), puis mesure. **Ce qui suit est donc une mesure, pas
+une relecture de code.**
+
+Tableau complet des 15 situations (scores du rang 1 au dernier) :
+
+| Situation | Scores | Formule A (`confianceIA`) | Formule B (`confianceGlobale`) | Écart B−A |
+|---|---|---|---|---|
+| aucun partant | — | **0,00** | **40,00** | **+40,00** |
+| un seul partant | 72 | 72,00 | 63,49 | −8,51 |
+| deux partants | 84 / 61 | 75,31 | 63,49 | −11,82 |
+| trois partants | 84 / 70 / 66 | 72,12 | 63,49 | −8,63 |
+| quatre partants | 84 / 70 / 66 / 62 | 72,12 | 44,44 | −27,68 |
+| six partants | 88 / 71 / 69 / 55 / 48 / 30 | 74,54 | 44,44 | −30,10 |
+| scores tous nuls | 0 / 0 / 0 / 0 | **0,00** | **44,44** | **+44,44** |
+| scores homogènes | 62 / 61 / 61 / 60 / 60 / 59 | 60,79 | 44,44 | −16,35 |
+| scores très homogènes | 50 / 50 / 50 / 50 | 56,50 | 44,44 | −12,06 |
+| scores dispersés | 95 / 40 / 30 / 20 / 10 / 5 | 86,75 | 44,44 | −42,31 |
+| scores très dispersés | 98 / 20 / 15 / 10 | 85,49 | 44,44 | −41,04 |
+| favori dominant | 92 / 55 / 50 / 45 | 82,30 | 44,44 | −37,85 |
+| niveaux proches | 80 / 78 / 77 / 76 | 67,00 | 44,44 | −22,56 |
+| borne haute | 100 ×4 | 73,00 | 44,44 | −28,56 |
+| borne basse | 1 ×4 | 40,33 | 44,44 | +4,11 |
+
+Effet de la calibration (scores 80/60/58/55) :
+
+| Calibration | A | B | Écart |
+|---|---|---|---|
+| 10,0 (facteur 0,85) | 61,956 | 40,000 | −21,956 |
+| 50,0 (neutre) | 72,890 | 44,444 | −28,446 |
+| 90,0 (facteur 1,10) | 80,179 | 48,888 | −31,291 |
+
+**Trois causes se cumulent, chacune isolée par un test :**
+
+1. **Le `facteurVariance` n'existe que dans B**, et seulement à partir de **4 partants**.
+   Z63-H3.3 le prouve : à 2 et 3 partants, A et B sont **numériquement identiques**. Z63-H3.4
+   prouve qu'à 4 partants et plus, l'écart apparaît — donc il est intégralement attribuable à
+   ce facteur, puisque le reste du barème est commun.
+2. **La garde sur score nul n'existe que dans A** (`score1 > 0 ? confiance : 0.0`).
+   Z63-H3.7 : favori à 0 ⇒ A rend 0,00, B rend ≥ 40,00.
+3. **Le cas « aucun partant » est traité à l'opposé** : A rend 0,0 ; B rend 40,0 (sa valeur
+   d'amorçage, `double confiance = 40.0;`, que la branche `if (sorted.isNotEmpty)` ne
+   corrige jamais).
+
+La **calibration** ne crée pas de divergence : elle est le dernier facteur des deux formules,
+avec le même bornage `[0,85 ; 1,10]`. Elle **met à l'échelle** un écart déjà présent
+(Z63-H3.8).
+
+**Point supplémentaire, mesuré et non hypothétique :** les deux grandeurs de production ne
+lisent pas les mêmes scores. La formule A lit les `scoreIA` **portés par `course.partants`** ;
+la formule B lit ceux **recalculés** par `analyserCourse`. `a26_convergence_test.dart:110-125`
+documentait déjà ce fait. La comparaison des deux grandeurs de production
+(`course.confianceIA` contre `genererPronostic(...).confianceGlobale`) mêle donc **deux causes
+cumulées** : formule et référentiel. C'est pourquoi Z63-H3 isole la formule en imposant les
+mêmes entrées, et Z63-I1 mesure la divergence de bout en bout.
+
+**Z63-I2 est un verrou documentaire, pas un test de formule** : il échoue si la confiance
+persistée/apprise cesse un jour de provenir de `ZtCourse`. Il matérialise l'arbitrage.
+
+**Non interchangeable — trois grandeurs distinctes, jamais substituables :**
+
+| Grandeur | Nature | Consommateur |
+|---|---|---|
+| `scoreIA` du 1er au rang IA | score **individuel** d'un cheval | `scoreConf` de la cascade |
+| `ZtCourse.confianceIA` | niveau **global de course**, composé | persistance, apprentissage, widget |
+| `PronosticIA.confianceGlobale` | niveau **global de course**, autre formule | affichage détail |
+
+### §20.6 — Cote du favori : arbitrage et preuve qu'il est respecté
+
+**Arbitrage utilisateur :** conserver la cote du cheval classé premier **par notre IA**. Le
+score et la cote doivent concerner **le même cheval**. Ne jamais substituer la cote du favori
+PMU.
+
+`z63_coherence_cote_cascade_test.dart` le prouve de deux façons.
+
+**Preuve de conséquence (Z63-J1.2) :** sur une course où le 1er au rang IA (score 91, cote 17,5)
+n'est **pas** le favori de cote (N°2, cote 2,1), deux assemblages sont comparés : celui des
+consommateurs, et un assemblage volontairement fautif qui passerait la cote du favori PMU.
+**La décision change.** La substitution interdite par l'arbitrage aurait donc un effet réel —
+elle n'est pas théorique.
+
+**Preuve sur les neuf sites de production (Z63-J4) :**
+
+| Site | Ligne | `coteTop` | Lectures `coteDecimale` | Récepteur score | Récepteur cote |
+|---|---|---|---|---|---|
+| `best_bet_screen` | 625 | `cote` | 1 | `top` | `top` |
+| `conseils_screen` | 303 | `sorted.first.coteDecimale` | 1 | `sorted.first` | `sorted.first` |
+| `alert_service` | 3064 | `sorted.first.coteDecimale` | 1 | `sorted.first` | `sorted.first` |
+| `widget_service` | 116 | `cote` | 1 | `top` | `top` |
+| `data_refresh_service` (isolate) | 168 | `coteTop` | 1 | `partantsClasses.first` | `partantsClasses.first` |
+| `data_refresh_service` (repli) | 1515 | `coteTop` | 1 | `partantsClasses.first` | `partantsClasses.first` |
+| `ia_memory_service` | 6948 | `coteTop` | 1 | `partantsClasses.first` | `partantsClasses.first` |
+| `premium_utils` | 54 | `sorted.first.coteDecimale` | 1 | `sorted.first` | `sorted.first` |
+| `bet_bottom_sheet` | 546 | `sorted.first.coteDecimale` | 1 | `sorted.first` | `sorted.first` |
+
+**Aucune substitution, aucune lecture double, aucun récepteur divergent.** Les deux classements
+coexistent sans se remplacer : `pronosticPMU` (cote croissante) reste disponible, il n'alimente
+pas la cascade.
+
+**Deux défauts de mesure commis puis corrigés dans ce verrou**, consignés parce qu'ils sont
+instructifs :
+
+1. La 1re version exigeait `coteDecimale` **dans le texte de l'argument**. Or cinq sites passent
+   une **variable locale** (`cote`, `coteTop`) affectée plus haut — style licite et plus
+   lisible. Le verrou produisait **cinq faux positifs** : il ne signalait pas un défaut de
+   production, il signalait sa propre incapacité à suivre une affectation.
+2. La 2e version prenait la **dernière** affectation du **fichier** : sur `best_bet_screen`
+   elle tombait sur une homonyme d'une **autre fonction** et accusait à tort un mélange de
+   partants (`top` contre `p`). Résoudre **à la portée lexicale** — l'affectation la plus
+   proche précédant l'appel — est la seule lecture fidèle.
+
+### §20.7 — Couverture déjà existante, non dupliquée
+
+Pour ne pas ajouter de doublon, la couverture a été vérifiée **avant** d'écrire :
+
+| Besoin de l'arbitrage | Déjà couvert par | Mesure |
+|---|---|---|
+| Les sites transmettent les six arguments | `b1_a02_garde_structurel_consommateurs_test.dart` G1/G2/G3 | **14 tests verts** (avec `b1_a02_coherence_consommateurs_test.dart` T1..T8) |
+| Cote absente ⇒ pas de décision fabriquée | `b1_a02_coherence` T3 / T7 / T8 | idem |
+
+`z63_coherence_cote_cascade_test.dart` couvre donc la **cohérence de valeur** (score et cote sur
+le même cheval), qui est un autre sujet que la **présence** des arguments.
+
+### §20.8 — Ce que le chantier 63 n'a pas fait, et pourquoi
+
+| Sujet de la consigne | État | Raison |
+|---|---|---|
+| Choix d'une formule de confiance unique | **REPORTÉ au chantier 56** | Arbitrage utilisateur du présent chantier : pas de validation mathématique disponible |
+| Modification de `ZtCourse.confianceIA` / `confianceGlobale` | **AUCUNE** | Interdit sans décision métier |
+| Substitution de la cote PMU | **AUCUNE** | Interdit par l'arbitrage |
+| Tests de fraîcheur / invalidation de cache | **NON TRAITÉ à ce stade** | Sujet distinct, non couvert par les présents tests |
+| Situations §12 de la consigne | **PARTIELLEMENT** (aucun partant, scores nuls, cote absente, cote évolutive, premier changeant) | Les autres exigent des services à état global |
+| Validation Android réelle | **AUCUNE** | Aucun appareil. Aucune prétention à ce sujet |
+| Chantier 42 / chantier 56 | **NON COMMENCÉS** | Interdit |
+
+### §20.9 — Réserve mathématique inscrite au chantier 56
+
+Conformément à l'arbitrage, une réserve est inscrite **au chantier 56**, sans être déclarée
+corrigée :
+
+> **RÉSERVE MATHÉMATIQUE R-M1 (chantier 56)** — *Divergence entre `ZtCourse.confianceIA` et
+> `PronosticIA.confianceGlobale` : choix et validation d'une formule de confiance cohérente lors
+> de l'étude mathématique indépendante ChatGPT / Genspark.*
+>
+> **Statut : DIAGNOSTIQUÉE ET DOCUMENTÉE (chantier 63) — NON CORRIGÉE.**
+>
+> Preuves conservées : `test/z63_confiance_caracterisation_test.dart` (18 tests), tableau des
+> 15 situations et des 3 calibrations au §20.5, cartographie des consommateurs au §20.4,
+> `test/z63_coherence_cote_cascade_test.dart` (15 tests) pour la grandeur voisine `scoreConf`.
+>
+> Ce qui devra être tranché au chantier 56, et que le chantier 63 n'a **pas** tranché :
+> le `facteurVariance` doit-il exister, et à partir de quelle cardinalité ; une course sans
+> partant classé doit-elle valoir 0 ou 40 ; un favori à score nul doit-il rendre 0 ; les deux
+> formules doivent-elles lire le même référentiel de scores (`course.partants` ou
+> `analyserCourse`).
+>
+> **Aucune formule n'a été modifiée. Aucun historique n'a été recalculé.**
+
+### §20.10 — État des commits du chantier 63
+
+| Commit | Objet | Contenu |
+|---|---|---|
+| `ec9cad3` | Intégrité de transmission | `copyWith` (`ZtCourse`, `ZtReunion`), `ZtPartant.copyWith` complété, JSON symétrique, 3 sites de reconstruction corrigés, `z63_integrite_transmission_test.dart` (**21 tests**) |
+| `1fadfbe` | Recalcul redondant | `decisionUnique` / `conseilDepuisDecision`, `races_screen` 4→3 constructions, `z63_recalculs_redondants_test.dart` (**4 tests**) |
+
+Commits suivants (caractérisation de confiance, cohérence de cote, présente section) :
+voir `git log --oneline` sur `main`. **Rien n'a été poussé avant validation du rapport final.**
