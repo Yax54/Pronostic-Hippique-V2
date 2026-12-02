@@ -1041,7 +1041,7 @@ sélectionnée à ce jour.** Ne commencer qu'après finalisation de l'applicatio
 | Question | Réponse mesurée |
 |---|---|
 | Le code est-il sain ? | **Non — une suite complète n'est pas verte à ce jour.** Mesure à la clôture d'A26 : **4 333 tests, `+4331 ~1 -1`, 1 échec** (`a6_fiabilite_arrivees_pmu_test.dart`, instabilité multi-parseurs, §17.8). `flutter analyze` : **0 erreur, 0 avertissement, 61 infos**. La mention « 4 311 tests verts, 0 échec » des révisions R1/R2 était **déjà contredite** par la mesure sur `ae985fb` (`+4309 -2`) |
-| Est-il sauvegardé ? | **Localement oui, sur GitHub non.** Dernier commit de code poussé : `72f328f` (= `origin/main`). Les révisions documentaires `2f46963` (R1) et `ae985fb` (R2), le harnais `fd4c305` et la **clôture d'A26** ne sont **pas poussés** : **aucun push avant validation utilisateur du rapport de clôture** |
+| Est-il sauvegardé ? | **Localement oui, sur GitHub partiellement.** `origin/main` = **`ae985fb`** (mesuré). Le harnais `fd4c305`, la **clôture d'A26** (`76e7627`) et la révision R3 (`11f2b89`) sont **locaux, non poussés** : **aucun push avant validation utilisateur du rapport de clôture** |
 | Les mécanismes protégés sont-ils intacts ? | **Oui**, et par construction : `ia_memory_models.dart` n'a **pas** été touché sur tout R21 |
 | L'application est-elle validée ? | **NON.** Aucun comportement Android réel n'a été observé. **Aucun chantier R21 n'est « validé » au sens produit** |
 | L'audit est-il terminé ? | **L'audit est livré** (3 blocs, 88 anomalies distinctes). **Le BLOC 1 de l'audit est clos et ses corrections principales faites** (dont A22, A23, A24, A27). **Les corrections des BLOC 2 et BLOC 3 ne sont pas faites** |
@@ -1616,8 +1616,9 @@ commit à l'intérieur du fichier qu'il versionne.
 | Élément | Valeur |
 |---|---|
 | Branche | **`main` uniquement** (aucune branche secondaire) |
-| `origin/main` | `72f328f` — **inchangé** |
-| Commits locaux non poussés | R1 `2f46963`, R2 `ae985fb`, harnais `fd4c305`, **clôture A26** |
+| `origin/main` | **`ae985fb`** — mesuré par `git rev-parse origin/main`. **Inchangé** par ce chantier |
+| Commits poussés | `2f46963` (R1) et `ae985fb` (R2) — **déjà sur `origin/main`** |
+| Commits locaux **non poussés** | `fd4c305` (harnais), `76e7627` (clôture A26, code), `11f2b89` (R3, documentation) ⇒ **3 commits d'avance** (`git rev-list --left-right --count origin/main...main` → `0 3`) |
 | Fichiers de code modifiés | 4 (`zt_models.dart`, `ia_pronostic_engine.dart`, `course_detail_screen.dart`, `races_screen.dart`) |
 | Fichiers de test | 2 (`a26_coexistence_bareme_test.dart` modifié, `a26_convergence_test.dart` créé) |
 | `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** |
