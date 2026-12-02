@@ -1015,7 +1015,7 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 54 | **BLOC 9** — acquisition PMU / HTTP 420 | externe | Non | **BLOQUÉ PAR UNE RESTRICTION EXTERNE** |
 | 55 | **M7-a** — correctif du non-déterminisme | décision | Oui | **STATUT NON DOCUMENTÉ** |
 | 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **TERMINÉ TECHNIQUEMENT** — clôturé aux commit `9dbc741` (chantiers 41 + 62 consolidés, poussés). **6 anomalies de harnais** démontrées et corrigées au §19 (`V26-1`, `V29-F`, `B2d1-5`, `F2`, `A7-32-T1`, `Z4-C`), **zéro ligne de `lib/` modifiée**. Protocole de stabilité réussi : **3 suites complètes consécutives `+4340 ~1`, EXIT 0** (ordre normal, graine 20260612, graine 77314429), concurrence 4. `COEX-2.1` maintenu ignoré, couverture de remplacement vérifiée. **Validations Android restantes : voir §17.10/§9.2.** Le statut antérieur « PROCHAIN CHANTIER — À RÉALISER » est **historique** et ne vaut plus. |
-| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **Restent ouverts** : fraîcheur / invalidation de cache, situations §12 restantes, validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. |
+| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **(5) FRAÎCHEUR / INVALIDATION MESURÉES (§21)** sur les chemins de production réels : dans le TTL de 15 min une cote modifiée n'est pas vue, l'ancien score est servi et le **TOP3 peut différer** ; **a donnée identique, cache et recalcul donnent des scores STRICTEMENT identiques** ⇒ l'écart vient de la donnée, pas de la formule ; critère R inter-isolate **opérant** (clé producteur == clé moteur, transmission restaurée puis lue) ; **ordre de publication : aucun écrasement d'un résultat récent par un ancien** (mutualisation ⇒ un seul résultat partagé) ; persistance : scores/rangs conservés, **aucun marqueur d'état des paramètres** ; **pureté de `cascadeRecommandation` PROUVÉE** (7 paramètres requis, 0 impureté, `_cascadeBrut` seule dépendance). **Restent ouverts** : 3 points consignés non corrigés faute de dysfonctionnement démontré (§21.9 : fenêtre de mutualisation sous `forceRefresh`, `_chargementsEnVol` non purgée au reset, absence de marqueur d'état des paramètres dans la persistance) — décision attendue ; validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. |
 
 ### §10.4 — Futurs chantiers obligatoires (déjà décidés)
 
@@ -2511,3 +2511,191 @@ corrigées au chantier 62 (V26-1, V29-F, Z4-C, F2, A7-32-T1, B2d1-5) restent ver
 
 Commits suivants (caractérisation de confiance, cohérence de cote, présente section) :
 voir `git log --oneline` sur `main`. **Rien n'a été poussé avant validation du rapport final.**
+
+---
+
+## §21 — CHANTIER 63 (suite) — MESURES DE FRAÎCHEUR, CONCURRENCE, PERSISTANCE, PURETÉ
+
+### §21.1 — Ce qui a été mesuré, et non lu
+
+Quatre fichiers de test **exécutables** ajoutés, **28 tests**, tous sur les **chemins de
+production réels** (`ZoneTurfService.chargerProgramme` + `MockClient` injecté selon le patron
+déjà validé `v10_a6s` / `v31b`). Aucune ligne de `lib/` modifiée dans ce lot.
+
+| Fichier | Tests | Groupes |
+|---|---|---|
+| `z63_fraicheur_cache_test.dart` | 14 | K (6), L (2), M (4), N (2) |
+| `z63_ordre_publication_test.dart` | 5 | O |
+| `z63_situations_persistance_test.dart` | 4 | P |
+| `z63_purete_cascade_test.dart` | 5 | Q |
+| **Total** | **28** | — |
+
+### §21.2 — Fraîcheur du cache : mesures chiffrées
+
+La cote entre **prouvablement** dans le score (`_scoreCote`, poids `cote`). Elle sert donc de
+levier de mesure. Toutes les valeurs ci-dessous sont **imprimées par les tests**, pas estimées.
+
+| Mesure | Résultat |
+|---|---|
+| K.1 — 2ᵉ appel dans le TTL | **0 requête**, scores **identiques** |
+| K.2 — cote modifiée à la source pendant le TTL | cache sert `cote=5.0` alors que la source publie `1.2` ; **score d'avant servi** |
+| K.3 — **source identique**, cache vs `forceRefresh` | scores **STRICTEMENT identiques** → **l'écart de K.2 vient de la DONNÉE, pas de la formule** |
+| K.3 — source modifiée, `forceRefresh` | `{1: 68.84, 2: 45.58, 3: 38.22, 4: 26.17}` ≠ `{1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}` |
+| K.4 — classement IA et TOP3 | cache `[4,3,2]` → forcé `[3,2,1]` : **le TOP3 change** |
+| K.5 — apparition d'un non-partant | cache `4` partants `[1,2,3,4]` → forcé `3` partants `[1,2,4]` |
+| K.6 — deux dates distinctes | aucune contamination (cache indexé par `dateStr`) |
+
+**Origine du couplage entre chevaux, mesurée et non supposée** : le n°2 garde sa cote mais son
+score bouge — ce n'est **pas** un défaut. `_normaliserScores` normalise sur le **min/max de la
+course** ; quand la cote du n°1 passe de 5.0 à 1.2, les bornes se déplacent. Couplage
+structurel et voulu. **Aucune formule touchée.**
+
+**Conséquence à retenir** : dans le TTL de 15 min, un score servi par le cache ne correspond
+pas nécessairement à l'état courant de la source, et le **TOP3** — entrée de
+`cascadeRecommandation` (`scoreConf`, `score2nd`, `score3`, `score4`) — peut différer du
+podium courant. Ce n'est **pas** corrigé : le TTL est un mécanisme validé, `forceRefresh`
+fonctionne, et §7/§12 interdisent d'imposer une durée ou un recalcul systématique.
+
+### §21.3 — Critère R et transmission inter-isolate (§5 de l'arbitrage)
+
+Vérification **fonctionnelle**, pas déduction depuis l'absence de mémoire partagée.
+
+| Test | Mesure |
+|---|---|
+| M.1 — sans transmission | `scoreMouvementCote` = **50.0** pour les 4 partants (neutre) |
+| M.1 — avec transmission (`variationPct = -50`) | n°1 = **90.0** (barème), n°2 = 50.0 |
+| M.2 — clé producteur vs clé moteur | `R1C1_02122026` == `R1C1_02122026` sur un programme **réellement parsé** |
+| M.3 — écriture sous clé producteur, lecture moteur | `scoreCritereR(...)` = **75.0** pour `-30 %` |
+| M.4 — numéro absent de la map | `null` (aucun mouvement inventé) |
+
+**Conclusion mesurée** : la chaîne écriture → transmission → restauration → lecture est
+**opérante**. L'information nécessaire au calcul **n'est pas perdue** sur ce chemin. Aucune
+correction de transmission n'est justifiée — et donc aucune n'est appliquée.
+
+### §21.4 — Ordre de publication et concurrence (§7 de l'arbitrage)
+
+| Test | Mesure |
+|---|---|
+| O.1 — A en vol sur état ancien, B tardif en `forceRefresh` | B émet **0 requête**, reçoit le résultat de A ; `identical(rA, rB) == true` |
+| O.2 — cache après le vol | un seul état, jamais deux ; `forceRefresh` ultérieur rapporte bien l'état courant |
+| O.3 — reset **postérieur** | purge effective : l'appel ordinaire repart au réseau |
+| O.4 — 4 appels simultanés | **1 émission**, **3 mutualisations**, états cohérents |
+| O.5 — échec sur `/participants` | 0 partant, issue `incomplet` — aucun succès simulé |
+
+**Le scénario « A finit après B et écrase B » n'existe pas** : il n'y a **qu'un** résultat,
+produit une fois, partagé. C'est la mutualisation qui l'empêche. Le point 4 du §7 (mélange
+d'états pendant une analyse) est **réfuté** sur ce chemin.
+
+**Deux constats consignés, non corrigés, faute de dysfonctionnement démontré :**
+
+1. **Fenêtre de mutualisation** : pendant la durée d'un vol, un appelant ayant demandé la
+   fraîcheur reçoit un état lu **avant** sa demande. La prémisse écrite dans le code
+   (« une seconde requête ne donnerait pas une donnée plus fraîche ») suppose que la source n'a
+   pas changé pendant le vol ; O.1 montre un cas où elle a changé. Corriger exigerait de
+   supprimer la mutualisation pour `forceRefresh` (multiplierait les requêtes — §12) ou de
+   détecter un changement de source sans requête (impossible). **Bornée par un aller-retour
+   réseau, elle ne survit pas à la fin du vol** (O.2).
+2. **`_chargementsEnVol` n'est pas purgée par `viderCachePourResetComplet()`** — contrairement
+   à `_cache`, `_cacheTime`, `_cacheDrapeauDefinitif`, `_enVolDrapeauDefinitif`,
+   `_cachePerfDetail`, `_cachePerfDetailTime`. Un appelant entrant après un reset mais avant la
+   résolution du vol serait encore mutualisé sur le chargement d'avant le reset.
+3. **L'écriture du cache n'est pas gardée par `_generationReset`** : le témoin est capturé
+   l.315 et n'est utilisé que par `_capturerArriveesOfficielles` (l.705). Ce n'est **pas** un
+   défaut : l'état réécrit est **postérieur** au reset, jamais antérieur. O.3 le démontre.
+
+### §21.5 — Persistance et redémarrage (§8 de l'arbitrage)
+
+| Test | Mesure |
+|---|---|
+| P.1 | `score_ia` et `rang` **survivent** au cycle JSON ; `isQuarte`, `arriveeDefinitive`, `idFournisseur`, `niveauIdentite` aussi |
+| P.2 | **52 clés** persistées, **aucune** ne porte l'état des paramètres IA (les 10 marqueurs testés sont absents) |
+| P.3 | **résultat NÉGATIF conservé** : sur des scores bien séparés (81.5/62.9/55.1/40.6), **aucun** des 5 profils n'inverse le classement |
+| P.4 | sur une fixture à **critères opposés**, `cote=0.40, forme=0.02` **inverse** le classement : `[2,4,3,1]` → `[2,4,1,3]` |
+
+**Attention à une homonymie** : la clé `poids` existe dans la charge persistée, mais c'est le
+**poids porté du cheval** (`ZtPartant.poids`, kg), **pas** un paramètre d'analyse. Le test
+l'exclut explicitement — la confondre aurait produit une fausse conclusion.
+
+**Limite consignée** : un résultat persisté est **cohérent avec l'état où il a été produit**,
+mais **indiscernable** d'un résultat courant après restauration. La condition d'inversion est
+mesurée (critères opposés). **Non corrigé** : corriger exigerait une évolution de format de la
+persistance (marqueur de génération), touchant un mécanisme validé borné à 8 h
+(`_cacheLocalDuree`), sans dysfonctionnement démontré. **À arbitrer.**
+
+### §21.6 — Pureté de `cascadeRecommandation` (§3 de l'arbitrage)
+
+Vérifiée **par mesure**, pas par affirmation. **Aucune règle interne modifiée.**
+
+| Test | Mesure |
+|---|---|
+| Q.1 | Paramètres = exactement `course:ZtCourse`, `seuils:SeuilsConfianceAdaptatifs`, `scoreConf:double`, `score2nd:double?`, `score3:double?`, `score4:double?`, `coteTop:double` — **tous `required`**, **aucune valeur par défaut** |
+| Q.2 | **0 impureté** détectée sur 18 motifs (horloge, `.instance`, aléa, disque, réseau, `prefs`, `Firestore`, `setState`, `notifyListeners`, `print`, `Timer`…) |
+| Q.3 | Dépendances de calcul recensées : **`_cascadeBrut` uniquement** (+ constructeur `RecommandationPari`, exclu du calcul). `_cascadeBrut` → impureté : **aucune** |
+| Q.4 | Verdict identique malgré perturbation d'état global entre les deux appels |
+| Q.5 | Argument `course` **intact** : scores, rangs, cotes, nombre de partants, `isQuarte` |
+
+**Distinction demandée, désormais établie :** les **paramètres** sont les 7 ci-dessus ; la
+**dépendance** est `_cascadeBrut` (pure) ; il n'existe **aucune lecture d'état évolutif**. C'est
+ce qui autorise à traiter la cascade comme fonction pure dans tout comparatif
+cache↔recalcul — et ce que Q.2/Q.3 garantissent désormais de façon permanente.
+
+### §21.7 — Conservation des cinq champs (§3 de l'arbitrage) — sans duplication
+
+Les preuves existaient déjà dans `z63_integrite_transmission_test.dart` (**21 tests**). Elles
+sont **identifiées**, pas redupliquées :
+
+| Champ | Preuve JSON | Preuve reconstruction |
+|---|---|---|
+| `isQuarte` | l.112, 128, 162, 267 (+ A5 : 8 combinaisons) | l.267, 268 |
+| `isClassiqueSansMultiple` | l.113, 129, 163, 268 (+ A5) | l.267, 268 |
+| `arriveeDefinitive` | l.114, 133, 166, 229-246, 390-403 (A6 : historique ⇒ `null`, jamais `false`) | E1–E7 |
+| `idFournisseur` | l.98, 207, 310, 326 (B2/B3 : historique ⇒ `''`) | E1–E7 |
+| `niveauIdentite` | l.99, 208, 314, 329 (B2/B3) | E1–E7 |
+
+**Distinction exigée, désormais explicite :** les pertes par **reconstruction manuelle** (4
+sites énumérant 13 champs sur 16) sont couvertes par les groupes **E** et par K/P de ce lot ;
+les pertes par **sérialisation JSON** sont couvertes par les groupes **A/B/C**. Ce sont **deux
+mécanismes distincts**, corrigés au même commit `ec9cad3` mais prouvés séparément.
+
+### §21.8 — R-M1 : dépendances documentées (§9 de l'arbitrage) — aucune modification
+
+**Formule A** = `ZtCourse.confianceIA` (`zt_models.dart` l.1397).
+**Formule B** = bloc `confiance` de `IaPronosticEngine.genererPronostic` (l.826-856), exposé
+comme `PronosticIA.confianceGlobale`.
+
+| Élément | Rôle | Référence |
+|---|---|---|
+| `precisionIA` (poids **0.35**) | la confiance entre dans l'apprentissage par ce poids | `ia_memory_models.dart:468` |
+| `Δ2(confiance)`, seuil **65** | condition de mise à jour de la mémoire | `ia_memory_service.dart:6746` |
+| `IaPronostic.confiancePredite` | **A seule** est persistée | `ia_memory_service.dart:7003` |
+| `confianceGlobale` | **B seule**, 2 consommateurs d'affichage | `course_detail_screen.dart:465,475` ; `paris_detail_screen.dart:1768` |
+
+**Asymétrie mesurée** : A est **persistée et apprise**, B est **affichée seulement**. Les deux
+ne sont donc pas interchangeables **par nature**. **Aucune des deux formules n'a été modifiée**
+dans le chantier 63. Réserve **R-M1 maintenue au chantier 56**.
+
+### §21.9 — Ce qui reste ouvert, et ce qui ne l'est pas
+
+**Réalisé et mesuré** : intégrité de transmission, recalculs redondants, caractérisation de la
+divergence de confiance, cohérence de cote, **fraîcheur du cache**, **critère R inter-isolate**,
+**ordre de publication**, **persistance/redémarrage**, **pureté de la cascade**.
+
+**Consigné, non corrigé (aucun dysfonctionnement démontré — décision attendue)** :
+1. fenêtre de mutualisation sous `forceRefresh` (§21.4-1) ;
+2. `_chargementsEnVol` non purgée au reset (§21.4-2) ;
+3. absence de marqueur d'état des paramètres dans la persistance (§21.5).
+
+**Hors périmètre, non engagé** : R-M1 et les deux formules de confiance → **chantier 56** ;
+inventaire des données PMU (document séparé) ; **validation Android réelle** (aucun test
+d'exécution sur appareil n'a été réalisé — une compilation ne la prouve pas).
+
+### §21.10 — État de clôture
+
+Chantier 63 : **PARTIELLEMENT RÉALISÉ**. Le socle technique, les mesures de fraîcheur, de
+concurrence, de persistance et de pureté sont **faits et mesurés**. Les trois points consignés
+au §21.9 attendent un arbitrage ; ils ne bloquent ni ne fragilisent les acquis. Refonte
+architecturale : **non engagée, non nécessaire**.
+
+**Suites de stabilité sur l'état final `6a13d91`** : suite A (ordre normal)
+**+4426 ~1, EXITCODE=0** — 4340 + 86 tests du chantier 63. Les suites B (seed 20260612) et C
+(seed 77314429) **restent à exécuter** ; elles ne sont pas déclarées faites ici.
