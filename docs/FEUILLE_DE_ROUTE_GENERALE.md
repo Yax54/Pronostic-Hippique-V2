@@ -2696,19 +2696,21 @@ concurrence, de persistance et de pureté sont **faits et mesurés**. Les trois 
 au §21.9 attendent un arbitrage ; ils ne bloquent ni ne fragilisent les acquis. Refonte
 architecturale : **non engagée, non nécessaire**.
 
-**Suites de stabilité sur l'état final du code** (commit `6a13d91` pour A, `f5a8edc` pour B ;
-le second ne modifie que `docs/`, aucun fichier de test ni de `lib/`) :
+**Suites de stabilité — protocole à trois suites, exécuté sur le même état final du code**
+(arbre de travail propre, `HEAD = 8c98293` ; les commits `7f54be3` et `8c98293` ne modifient
+que `docs/`, aucun fichier de `lib/` ni de `test/`) :
 
-| Suite | Commande | Résultat |
-|---|---|---|
-| **A** — ordre normal | `flutter test` | **+4426 ~1, EXITCODE=0** |
-| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4426 ~1, EXITCODE=0** |
-| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **NON EXÉCUTÉE** |
+| Suite | Commande | Résultat | Durée |
+|---|---|---|---|
+| **A** — ordre normal | `flutter test` | **+4426 ~1, EXITCODE=0** | ~12 min 33 |
+| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4426 ~1, EXITCODE=0** | ~12 min 30 |
+| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **+4426 ~1, EXITCODE=0** | ~12 min 28 |
 
-Compte : 4340 (état `b5361d2`) + 86 tests du chantier 63 = **4426**. Le seul `~1` est
-`COEX-2.1`, ignoré depuis le chantier 41 et déclaré au §19.6 — **aucun nouveau test ignoré**.
+**Protocole à trois suites : ACHEVÉ.** Trois ordres d'exécution distincts (naturel, seed
+20260612, seed 77314429) sur un état de code identique donnent **le même total (+4426), le
+même unique test ignoré (~1) et le même code de sortie (0)**. Aucune dépendance à l'ordre
+d'exécution n'est mesurée.
 
-**La suite C n'est PAS déclarée faite.** A et B, exécutées dans deux ordres différents,
-donnent le même total et le même unique skip : c'est une présomption forte de stabilité, pas
-la preuve complète qu'exige le protocole à trois suites. Elle reste **à exécuter** avant
-validation du rapport final.
+Compte : 4340 (état `b5361d2`) + 86 tests du chantier 63 = **4426** — concordance exacte,
+donc aucun test silencieusement disparu. Le seul `~1` est `COEX-2.1`, ignoré depuis le
+chantier 41 et déclaré au §19.6 — **aucun nouveau test ignoré, aucun skip ajouté**.
