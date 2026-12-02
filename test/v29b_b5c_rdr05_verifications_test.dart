@@ -323,11 +323,47 @@ void main() {
 
     // ── Suspension sur l'écriture 2 ───────────────────────────────────────
     final entree = store.armerSuspensionSet(kPurgeKey);
-    final chargement = EloService.init();
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ CHANTIER 62 / V29-F — LE PREMIER CHARGEMENT EST FORCÉ, PAS SUPPOSÉ.
+    //
+    //  DÉFAUT MESURÉ ET CORRIGÉ ICI. Le commentaire plus haut disait « ce test
+    //  DOIT être le premier du fichier : `_charge` n'a pas de setter et ne
+    //  repasse jamais à `false` ». C'était exact — mais la précondition
+    //  `_charge == false` était obtenue par **l'ORDRE D'ÉCRITURE** du fichier,
+    //  pas par la préparation du test.
+    //
+    //  MESURE avec `--test-randomize-ordering-seed=20260612` : l'ordre devient
+    //  `V29-H, V29-F, V29-I`. `V29-H` s'exécute AVANT et charge ELO ; `_charge`
+    //  vaut alors `true`, `EloService.init()` → `_charger()` sort
+    //  immédiatement (`if (_charge) return;`), **aucun `GETALL`**, et la garde
+    //  de précondition (l.331) tombe sur `Actual: <false>`.
+    //
+    //  ⇒ Ce n'était PAS un défaut de production. C'était une précondition
+    //    d'ORDRE. La corriger en imposant l'ordre (tag, groupe, fichier
+    //    séparé) aurait DISSIMULÉ la dépendance — interdit (§7).
+    //
+    //  MOYEN EMPLOYÉ, et il est EXACTEMENT équivalent : `EloService.init()`
+    //  n'est que `static Future<void> init() => _instance._charger();`
+    //  (l.2418). `rechargerDepuisStockage()` (l.2426-2429) est
+    //  `_charge = false; await _charger();`. Sur un service neuf, `_charge`
+    //  vaut déjà `false` : les deux exécutent donc **le même `_charger()`**,
+    //  sur le **même store**, à partir du **même état**. Le test conserve son
+    //  écriture `remove` puis sa suspension sur `setBool` : il mesure toujours
+    //  les écritures 1 et 2 face au reset.
+    //
+    //  ⚠️ L'API PUBLIQUE est utilisée telle quelle. `lib/services/elo_service.dart`
+    //     N'EST PAS MODIFIÉ : aucun setter de test n'est ajouté à la production.
+    //
+    //  ⚠️ La garde l.331 est CONSERVÉE telle quelle : si `rechargerDepuisStockage`
+    //     cessait de forcer le chargement, elle tomberait au lieu de laisser le
+    //     test mesurer une session déjà chargée.
+    // ═══════════════════════════════════════════════════════════════════════
+    final chargement = elo.rechargerDepuisStockage();
 
     final suspendu = await _attendreEntreeOuFin(entree, chargement);
-    // GARDE DE PRÉCONDITION : si `_charge` valait déjà `true`, `init()` aurait
-    // rendu la main sans jamais lire le disque.
+    // GARDE DE PRÉCONDITION : si `_charge` valait déjà `true`, le chargement
+    // aurait rendu la main sans jamais lire le disque.
     expect(store.journal.contains('GETALL'), isTrue,
         reason: 'GARDE : `_charger()` a bien lu le disque — donc `_charge` '
             'valait `false` au départ. Sinon ce test ne mesurerait rien.');

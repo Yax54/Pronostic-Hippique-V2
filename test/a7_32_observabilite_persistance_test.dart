@@ -201,6 +201,30 @@ void main() {
     await _preparerElo();
     final persisteesAvant = EloService.instance.nbPersistees;
     final refuseesAvant = EloService.instance.nbRefuseesStockage;
+    // ★ CHANTIER 62 / A7-32-T1 — BASE DE MESURE POUR UN COMPTEUR CUMULATIF.
+    //
+    // DÉFAUT MESURÉ ET CORRIGÉ PLUS BAS (assertion « nbEchouees == 0 »).
+    // Le présent fichier ÉNONCE lui-même la règle, quelques lignes plus bas
+    // (T3, l.286-289) : « Les compteurs du singleton sont CUMULATIFS sur la
+    // vie du processus : le `setUp` ne les remet pas à zéro (aucune API
+    // publique ne le fait). On mesure donc TOUJOURS par DELTA, comme
+    // v29/v29b. »
+    //
+    // T1 était la SEULE assertion de ce fichier à déroger à sa propre règle,
+    // en exigeant `nbEchouees == 0` en VALEUR ABSOLUE. Or T2 de ce même
+    // fichier provoque DÉLIBÉRÉMENT une exception (`setString` lève) et
+    // incrémente donc `nbEchouees`.
+    //
+    // MESURE avec `--test-randomize-ordering-seed=77314429` : T2 s'exécute
+    // AVANT T1 ; `nbEchouees` vaut déjà 1 quand T1 s'exécute, et l'assertion
+    // absolue tombe sur `Actual: <1>`. Aucune écriture n'a pourtant échoué
+    // pendant T1.
+    //
+    // ⇒ La propriété vérifiée est CONSERVÉE À L'IDENTIQUE : « un refus n'est
+    //   pas une exception, il ne doit donc pas incrémenter `nbEchouees` ».
+    //   Mesurée par delta, elle reste tout aussi discriminante : une exception
+    //   survenue PENDANT T1 ferait échouer l'assertion.
+    final echoueesAvant = EloService.instance.nbEchouees;
 
     _store.refus.add('flutter.$kCleElo');
 
@@ -230,7 +254,12 @@ void main() {
     // ⚠️ Ce qui suit n'est PAS une preuve d'absence d'écriture physique :
     // c'est l'observation du store de test, qui n'a effectivement rien écrit
     // puisqu'il a refusé AVANT d'écrire. Un store réel pourrait différer.
-    expect(EloService.instance.nbEchouees, 0,
+    //
+    // ⚠️ Mesuré par DELTA (voir `echoueesAvant` en tête de test) : le compteur
+    //    est CUMULATIF sur le processus, et T2 de ce fichier provoque
+    //    volontairement une exception. La propriété est inchangée — un refus
+    //    n'est pas une exception, et n'incrémente donc pas `nbEchouees`.
+    expect(EloService.instance.nbEchouees, echoueesAvant,
         reason: 'un refus n\'est pas une exception : ne pas confondre les deux');
   });
 

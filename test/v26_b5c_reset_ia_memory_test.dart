@@ -268,6 +268,12 @@ void main() {
     expect(store.clesArchive, hasLength(2),
         reason: 'TÉMOIN : archive semée sur le disque');
 
+    // ── MESURE DE BASE pour le compteur CUMULATIF de refus ────────────────
+    //    Relevé AVANT le reset : toute écriture refusée PENDANT le reset se
+    //    traduira par un delta positif. Voir le commentaire long plus bas.
+    final refuseesAvantReset = mem.nbEcrituresRefuseesParReset;
+    debugPrint('V26-1 refus cumulés AVANT reset=$refuseesAvantReset');
+
     await BackupService.instance.reinitialiserComplet();
 
     // ── ASSERTIONS RAM ────────────────────────────────────────────────────
@@ -281,8 +287,46 @@ void main() {
     expect(mem.rapports, isEmpty, reason: '_rapports vidé');
     expect(mem.bilansSemaine, isEmpty, reason: '_bilansSemaine vidé');
     expect(mem.nbEcrituresEnCours, 0, reason: 'aucun Future orphelin');
-    expect(mem.nbEcrituresRefuseesParReset, 0,
-        reason: 'le reset lui-même n\'effectue aucune écriture protégée');
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ CHANTIER 62 / V26-1 — COMPTEUR DE REFUS : MESURÉ PAR DELTA.
+    //
+    //  DÉFAUT MESURÉ ET CORRIGÉ ICI. L'assertion était `== 0` en VALEUR
+    //  ABSOLUE. Or `_nbEcrituresRefuseesParReset` (ia_memory_service.dart
+    //  l.460-461) est un compteur CUMULATIF de portée PROCESSUS : il est
+    //  incrémenté aux deux contrôles de `_ecrireProtege` (l.3089, l.3104) et
+    //  n'est **jamais** remis à zéro, ni par le reset, ni par `init()`.
+    //  `IaMemoryService` est un singleton ; le `setUp(installerStore)` de ce
+    //  fichier ne remplace que le store, pas le service.
+    //
+    //  CONSÉQUENCE CHRONOLOGIQUE MESURÉE : exécuté APRÈS `V26-8`, ce test
+    //  héritait de ses **deux** refus. `V26-8` l'affirme lui-même :
+    //  `expect(mem.nbEcrituresRefuseesParReset, refuseesAvant + 2)`.
+    //  `--test-randomize-ordering-seed` mélangeant l'ordre À L'INTÉRIEUR de
+    //  chaque fichier, `V26-8` passait avant `V26-1` et l'assertion absolue
+    //  tombait sur `Actual: <2>`.
+    //
+    //  ⇒ Ce n'était PAS un défaut de persistance ni de reset : c'était une
+    //    assertion ABSOLUE sur une GRANDEUR CUMULATIVE. Le symptôme
+    //    (`ecrituresEnCours == 0` ET `refusees == 2`) est parfaitement
+    //    cohérent : une écriture REFUSÉE n'est jamais inscrite au registre
+    //    des écritures EN COURS.
+    //
+    //  LA PROPRIÉTÉ MÉTIER EST CONSERVÉE, à l'identique : « le reset
+    //  lui-même n'effectue aucune écriture protégée ». On la mesure par
+    //  DELTA, convention déjà employée par ce même fichier en `V26-8`
+    //  (l.694), `V26-9` (l.900) et `V26-10` (l.963). Un refus PENDANT le
+    //  reset ferait toujours échouer le test.
+    //
+    //  ⚠️ Interdit respecté : la correction ne remet AUCUN compteur à zéro
+    //     (ce qui aurait masqué le comportement), ne touche AUCUNE protection
+    //     de reset, AUCUNE génération, AUCUNE barrière. `lib/` est intact.
+    // ═══════════════════════════════════════════════════════════════════════
+    expect(mem.nbEcrituresRefuseesParReset, refuseesAvantReset,
+        reason: 'le reset lui-même n\'effectue aucune écriture protégée '
+            '(mesuré par delta : le compteur est cumulatif sur le processus, '
+            'refuseesAvantReset=$refuseesAvantReset, '
+            'apres=${mem.nbEcrituresRefuseesParReset})');
 
     // ── ASSERTIONS DISQUE : aucune clé IA ne survit ───────────────────────
     //    Lecture via le store (non typée) : `prefs.getString` lèverait un

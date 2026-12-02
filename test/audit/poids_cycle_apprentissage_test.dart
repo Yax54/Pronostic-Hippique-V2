@@ -272,6 +272,26 @@ void main() {
     final avant = _poidsEffectifs();
     final j0 = mem.journal.length;
     final nb0 = mem.poids.nbMisesAJour;
+    // ★ CHANTIER 62 / F2 — BASE DE MESURE POUR UNE LISTE CUMULATIVE.
+    //
+    // DÉFAUT MESURÉ ET CORRIGÉ PLUS BAS. `_anomaliesProjection`
+    // (ia_memory_service.dart l.372, exposée l.376-377) est une liste
+    // CUMULATIVE de portée PROCESSUS : elle n'est jamais vidée, ni par un
+    // reset, ni par `init()`, et n'a aucune API de remise à zéro. Or le test
+    // F7 de ce MÊME fichier y injecte DÉLIBÉRÉMENT un NaN, un infini et un
+    // négatif, et l'affirme : `expect(mem.anomaliesProjection, isNotEmpty)`
+    // (l.622).
+    //
+    // MESURE avec `--test-randomize-ordering-seed=20260612` : l'ordre place
+    // F7 AVANT F2. La liste est donc déjà peuplée quand F2 s'exécute, et
+    // l'assertion absolue `isEmpty` (l.326) tombe — alors qu'aucune anomalie
+    // n'a été produite par l'apprentissage de F2 lui-même.
+    //
+    // ⇒ On mesure donc le DELTA de cette liste sur la fenêtre du test, ce qui
+    //   est exactement ce que l'assertion veut dire (« un apprentissage sain
+    //   ne produit aucune anomalie de projection »). La correction ne vide
+    //   AUCUNE liste de production et ne touche pas `lib/`.
+    final anomaliesAvant = mem.anomaliesProjection.length;
 
     // CHEMIN DE PRODUCTION : `enregistrerResultat` → `_save()`,
     // `_apprendreParGradient()`, `_apprendreParDiscipline()`.
@@ -323,7 +343,14 @@ void main() {
     expect(partEnr, inInclusiveRange(0.18 - 1e-9, 0.40 + 1e-9),
         reason: 'C4 : la part enrichie doit rester dans [0,18 ; 0,40]');
     // Aucune anomalie de projection en fonctionnement normal.
-    expect(mem.anomaliesProjection, isEmpty,
+    //
+    // ⚠️ Mesuré par DELTA, jamais en valeur absolue : la liste est CUMULATIVE
+    //    sur le processus et F7 y injecte volontairement des valeurs
+    //    invalides (voir le commentaire de `anomaliesAvant` en tête de test).
+    //    La propriété vérifiée est inchangée : « un apprentissage sain ne
+    //    produit AUCUNE anomalie de projection ». Une anomalie apparue pendant
+    //    CE test ferait toujours échouer l'assertion.
+    expect(mem.anomaliesProjection.length, anomaliesAvant,
         reason: 'un apprentissage sain ne doit produire aucune anomalie de '
             'projection (sinon la trace serait bavarde et sans valeur)');
   });

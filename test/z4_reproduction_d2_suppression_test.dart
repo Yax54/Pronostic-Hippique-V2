@@ -101,6 +101,36 @@ Future<void> attendreEcrituresStables() => attendreQuiescenceStore(
     );
 
 // ───────────────────────────────────────────────────────────────────────────
+//  1bis. SUBSTITUTION DU STORE — POINT UNIQUE ET PROTÉGÉ
+//
+//  ★ CHANTIER 62 / Z4-C — CAUSE PROFONDE, SECONDE MESURE.
+//
+//  Mon PREMIER correctif de Z4-C (quiescence posée juste avant le
+//  `recharger()` de relecture) était INSUFFISANT : Z4-C est retombé avec la
+//  graine 20260612 (`Expected: <1> / Actual: <2>`, l.275), alors qu'il passait
+//  isolément. Mesure honnête : le point d'exposition n'était pas seulement la
+//  relecture.
+//
+//  CAUSE RÉELLE : ce fichier substitue le store à QUATRE endroits
+//  (`setMockInitialValues`), et un seul était protégé. Le `_save().ignore()`
+//  non attendu de `_addAlert` (alert_service.dart l.1643) reste en vol, atterrit
+//  dans le store NEUF du scénario SUIVANT et y dépose l'état du scénario
+//  PRÉCÉDENT. Le scénario suivant démarre alors avec des entrées héritées, et
+//  son `recharger()` les compte : « 2 » au lieu de « 1 ».
+//
+//  ⇒ La protection doit précéder CHAQUE substitution, pas seulement la
+//    relecture. On centralise donc le geste pour qu'il ne puisse plus être
+//    oublié à un endroit : c'est la seule façon durable de garantir que le
+//    fichier entier est couvert.
+//
+//  ⚠️ Aucune assertion n'est modifiée. Aucune valeur attendue. Le scénario
+//     vérifie toujours la même propriété métier.
+Future<void> substituerStoreVide() async {
+  await attendreEcrituresStables();
+  SharedPreferences.setMockInitialValues(<String, Object>{});
+}
+
+// ───────────────────────────────────────────────────────────────────────────
 //  2. FABRIQUES
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -147,7 +177,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('Z4-A / D2 — la clé de production retire le pari choisi, et lui seul',
       () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await substituerStoreVide();
     await AlertService.instance.recharger();
     expect(AlertService.instance.trackedCourses, isEmpty,
         reason: 'TÉMOIN : départ à vide');
@@ -200,7 +230,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('Z4-B / D2 — avec trois paris, seul celui du milieu disparaît',
       () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await substituerStoreVide();
     await AlertService.instance.recharger();
 
     final dep = DateTime.now().subtract(const Duration(minutes: 90));
@@ -233,7 +263,7 @@ void main() {
   //  Z4-C — PERSISTANCE : la suppression survit-elle à un rechargement ?
   // ═══════════════════════════════════════════════════════════════════════
   test('Z4-C / D2 — la suppression persiste après rechargement', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await substituerStoreVide();
     await AlertService.instance.recharger();
 
     final dep = DateTime.now().subtract(const Duration(minutes: 90));
@@ -245,6 +275,30 @@ void main() {
     final vise = AlertService.instance.trackedCourses[cles[0]]!;
 
     await AlertService.instance.retirerSuivi(cleDeSuppression(vise));
+
+    // ★ CHANTIER 62 / Z4-C — QUIESCENCE AVANT LA RELECTURE DU DISQUE.
+    //
+    // DÉFAUT MESURÉ ET CORRIGÉ ICI, même mécanisme que Z4-B mais à un AUTRE
+    // point d'exposition : non pas la SUBSTITUTION du store, mais sa
+    // RELECTURE. `recharger()` lit le disque ; or `_addAlert` a lancé un
+    // `_save().ignore()` (alert_service.dart l.1643) NON attendu pour le 2e
+    // ajout. Cette écriture, encore en vol, porte l'état « 2 entrées » et
+    // peut atterrir APRÈS le `_save()` de la suppression (qui en porte 1) :
+    // elle réécrit alors 2 lignes, et `recharger()` en relit 2.
+    //
+    // MESURE avec `--test-randomize-ordering-seed=77314429` :
+    //   `Expected: <1> / Actual: <2>` à la ligne 251.
+    //
+    // ⇒ Le helper est appliqué AVANT la relecture, ce qui est précisément sa
+    //   raison d'être : ne jamais lire un store encore en mouvement.
+    //   Aucune assertion n'est modifiée : le test vérifie toujours que la
+    //   suppression survit à un rechargement, et il le vérifie désormais dans
+    //   des conditions déterministes.
+    //
+    // ⚠️ Le `attendreEcrituresStables()` de fin de test est CONSERVÉ : il
+    //    protège le scénario SUIVANT, ce n'est pas le même rôle.
+    await attendreEcrituresStables();
+
     await AlertService.instance.recharger();
 
     final apresReload = AlertService.instance.trackedCourses;
@@ -274,6 +328,12 @@ void main() {
     expect(jsonAncien.containsKey('storageKey'), isFalse,
         reason: 'TÉMOIN : la donnée simulée est bien au format ANCIEN');
 
+    // ★ CHANTIER 62 / Z4-D — substitution protégée comme les trois autres.
+    //   Cette quatrième substitution était la seule encore NON protégée : le
+    //   `_save().ignore()` du scénario précédent pouvait y déposer ses entrées
+    //   et faire échouer le TÉMOIN de la l.336 (« l'ancienne entrée est
+    //   chargée ») sur un nombre gonflé par héritage.
+    await attendreEcrituresStables();
     SharedPreferences.setMockInitialValues(<String, Object>{
       'tracked_courses_v1': <String>[json.encode(jsonAncien)],
     });

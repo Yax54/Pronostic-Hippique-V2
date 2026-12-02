@@ -1875,3 +1875,166 @@ fichier Z4 passent de toute façon : **`+4` vert** après reformatage.
 **Règle que j'aurais dû appliquer :** `dart format` **uniquement** sur les lignes
 ajoutées, ou pas du tout. Le bruit est ici cosmétique, mais sur un fichier de 1 300 lignes
 il pourrait masquer une modification réelle.
+
+## §19 — CHANTIER 62 (SUITE) — SIX ANOMALIES DE TEST SUPPLÉMENTAIRES (clôture)
+
+**Périmètre étendu** sur décision utilisateur : les quatre anomalies révélées par la
+validation du §18 sont intégrées au chantier 62 (pas de chantier séparé), et **deux
+autres** ont été découvertes pendant le protocole.
+
+**⚠️ Qualification maintenue :** la cause de **Z4-B** reste la seule **démontrée au sens
+du §18.1** (chaîne de production). Ici, les six causes sont **démontrées** — mais elles
+sont toutes **propres au harnais** : aucune n'est un défaut de production. La cause
+historique commune de W7 et A6 reste **PROBABLE**, inchangée.
+
+### §19.1 — Les six anomalies, une par une
+
+| # | Identifiant | Fichier | Assertion | Cause démontrée | Défaut |
+|---|---|---|---|---|---|
+| 1 | **V26-1** | `v26_b5c_reset_ia_memory_test.dart:284` | `nbEcrituresRefuseesParReset == 0` | assertion **ABSOLUE** sur un compteur **CUMULATIF** de processus ; **V26-8** y ajoute exactement **+2** | harnais |
+| 2 | **V29-F** | `v29b_b5c_rdr05_verifications_test.dart:331` | garde `GETALL == true` | précondition `_charge == false` obtenue par **l'ORDRE D'ÉCRITURE**, pas par la préparation | harnais |
+| 3 | **B2d1-5** | `a7_33b2d1_diagnostic_preimport_test.dart` (5a) | `TimeoutException 30 s` | index de suspension **ABSOLU** alors que le `setUp` peut déjà avoir consommé l'appel n°1 | harnais |
+| 4 | **F2** | `audit/poids_cycle_apprentissage_test.dart:326` | `anomaliesProjection isEmpty` | liste **CUMULATIVE** ; **F7** y injecte volontairement NaN/infini/négatif (`isNotEmpty`, l.622) | harnais |
+| 5 | **A7-32-T1** | `a7_32_observabilite_persistance_test.dart:233` | `nbEchouees == 0` | assertion **ABSOLUE** alors que le fichier **énonce lui-même** la règle du DELTA (l.286-289) et que **T2** provoque une exception | harnais |
+| 6 | **Z4-C** | `z4_reproduction_d2_suppression_test.dart:275` | `length == 1` | **quatre** substitutions de store, **une seule** protégée ; `_save().ignore()` en vol atterrit dans le store suivant | harnais |
+
+**Aucune n'est un défaut de production. `lib/` n'a reçu AUCUNE modification**
+(`git diff --name-only -- lib/` → **0**).
+
+### §19.2 — Diagnostic détaillé des deux plus instructives
+
+**V29-F — la précondition était obtenue par l'ordre.** Le fichier écrivait : « ce test DOIT
+être le premier du fichier : `_charge` n'a pas de setter et ne repasse jamais à `false` ».
+C'était exact, mais la précondition venait de **l'ordre d'écriture du fichier**.
+Mesure : avec la graine, l'ordre devient `V29-H, V29-F, V29-I` ; `V29-H` charge ELO,
+`_charge` passe à `true`, `init()` → `_charger()` sort immédiatement, **aucun `GETALL`**,
+la garde tombe.
+
+**Correction :** `EloService.init()` n'est que `static Future<void> init() => _instance._charger();`
+(l.2418). `rechargerDepuisStockage()` (l.2426-2429) est `_charge = false; await _charger();`.
+Sur un service neuf, `_charge` vaut déjà `false` : **les deux exécutent le même `_charger()`,
+sur le même store, depuis le même état**. Le déclencheur est donc remplacé par l'API publique,
+sans ajouter de setter de test à la production. **Imposer l'ordre** (tag, groupe, fichier
+séparé) aurait **dissimulé** la dépendance — interdit.
+
+**Z4-C — mon premier correctif était insuffisant.** J'ai d'abord posé la quiescence juste
+avant le `recharger()` de relecture. **Mesure : Z4-C est retombé** (`Expected: <1> /
+Actual: <2>`, l.275) avec la graine 20260612, alors qu'il passait isolément. Le point
+d'exposition n'était pas seulement la relecture : ce fichier **substitue le store à quatre
+endroits** et **un seul** était protégé. L'écriture résiduelle atterrit dans le store du
+scénario **suivant**, qui démarre avec des entrées héritées.
+**Correction :** un point unique `substituerStoreVide()` (quiescence **puis** substitution)
+pour les trois substitutions vides, plus la protection de la quatrième (Z4-D, avec données
+initiales). Le geste ne peut plus être oublié à un endroit.
+
+### §19.3 — Protocole de validation intégral, repris DE ZÉRO
+
+Série relancée **depuis le début après chaque correction** (exigence §9 : ne pas
+comptabiliser une exécution antérieure). État **strictement identique** vérifié par
+`sha256sum -c` sur **10 fichiers** avant chaque lancement (10/10 `OK` à chaque fois).
+Concurrence **par défaut = 4** (`nproc = 4`), **jamais réduite**.
+
+| # | Commande exacte | Durée | Résultat | EXIT |
+|---|---|---|---|---|
+| **F1** | `flutter test --reporter compact` | `12:36` | **`+4340 ~1`** — All tests passed | **0** |
+| **F2** | `flutter test --test-randomize-ordering-seed=20260612 --reporter compact` | `12:31` | **`+4340 ~1`** — All tests passed | **0** |
+| **F3** | `flutter test --test-randomize-ordering-seed=77314429 --reporter compact` | `12:35` | **`+4340 ~1`** — All tests passed | **0** |
+
+**Trois suites complètes consécutives réussies. Zéro échec, zéro blocage, zéro nouveau
+test ignoré, zéro erreur d'analyse, zéro avertissement d'analyse.**
+
+**Le `~1` est identifié séparément** : `COEX-2.1` (`a26_coexistence_bareme_test.dart`),
+ignoré **antérieurement** au chantier 62, avec sa couverture fonctionnelle active par
+ailleurs. **Ce n'est pas un test ajouté en skip par ce chantier.**
+
+**Séries intermédiaires abandonnées, déclarées :** la première série (S1 `12:46 +4340`,
+S2 `12:39 +4340`, S3 `+4339 -1` sur **Z4-C**) a été **invalidée** par la découverte de
+Z4-C ; la deuxième (T1 `12:39 +4340`, T2 `+4339 -1` sur **Z4-C**) également. **Aucune
+n'est comptabilisée** dans la série finale.
+
+### §19.4 — Vérifications complémentaires (toutes vertes)
+
+| Vérification | Résultat |
+|---|---|
+| Z4-B (`z4_...`, 4 tests) + 8 preuves du helper + W7 (11) + A6 (9) | **`+32`** |
+| Reset/concurrence V20, V21, V22, V23, V24, V25, V26, V27, V28, V29, V29b | **`+79`** |
+| A26 (coexistence + convergence) | **`+21 ~1`** (COEX-2.1, antérieur) |
+| `flutter analyze` | **61 infos · 0 erreur · 0 avertissement** |
+| `lib/` modifié | **0 fichier** |
+
+### §19.5 — Coût réel du helper, documenté et non optimisé
+
+Le helper de quiescence a un **coût mesuré**, qui n'a **pas** été réduit au détriment de la
+fiabilité :
+
+| Fichier | Avant | Après |
+|---|---|---|
+| `z4_reproduction_d2_suppression_test.dart` (graine 20260612) | `00:04` | **`00:20`** |
+| `a6_fiabilite_arrivees_pmu_test.dart` (isolé) | ~`00:09` | **`00:30`** |
+
+**Ce n'est pas une garantie mathématique.** La stabilité observée sur **trois relevés
+d'empreinte** consécutifs, associée aux registres vides, est une **protection
+expérimentale validée dans les scénarios testés** — pas une preuve qu'aucune continuation
+asynchrone future ne peut exister. Formulation conservée telle quelle.
+
+### §19.6 — Ce que ces six cas enseignent (règle générale)
+
+**Cinq des six anomalies sont la MÊME erreur de raisonnement, sous cinq formes :**
+
+> Une assertion écrite en **valeur absolue** sur une grandeur **cumulative de portée
+> processus** (singleton), alors que le scénario voisin la fait délibérément bouger.
+
+| Grandeur | Type | Assertion fautive | Fauteur |
+|---|---|---|---|
+| `nbEcrituresRefuseesParReset` | compteur | `== 0` | V26-8 (+2) |
+| `anomaliesProjection` | liste | `isEmpty` | F7 (injecte 3 anomalies) |
+| `nbEchouees` | compteur | `== 0` | T2 (provoque une exception) |
+
+**La correction n'est jamais « remettre à zéro »** (ce serait masquer) : c'est **mesurer
+par DELTA**, convention que ces fichiers emploient déjà eux-mêmes ailleurs. La propriété
+métier est **conservée à l'identique** et reste **discriminante** : une anomalie survenue
+pendant le test ferait toujours échouer l'assertion.
+
+**Les deux autres sont des préconditions déterministes obtenues par accident :**
+- **V29-F** : par **l'ordre d'écriture** du fichier.
+- **B2d1-5** : par un **index absolu** supposant un compteur reparti de zéro.
+
+**Garde-fou à conserver :** dans un harnais où des singletons survivent d'un scénario à
+l'autre, **toute assertion absolue sur un état de singleton est suspecte**. Elle doit être
+soit **delta-relative**, soit **précédée d'une remise en état explicite par API publique**.
+
+### §19.7 — Protection des acquis — vérifiée
+
+A26, R21, les 19 critères IA, les poids, les seuils, la descente de gradient, le TOP3, les
+formules, la calibration, l'ELO, le critère R et sa fenêtre de 30 min, les historiques,
+l'apprentissage, les règles PMU et les calculs de gains sont **intacts**. **Aucune ligne de
+`lib/` n'a été modifiée** ; aucune assertion n'a été affaiblie, aucun test supprimé, aucun
+skip ajouté, aucun résultat attendu modifié, aucun ordre imposé, aucune concurrence réduite.
+
+### §19.8 — Limites déclarées
+
+1. **Trois suites réussies ne valent pas garantie absolue d'absence de défaut intermittent.**
+   Elles établissent la réussite sur **ces trois ordres précis**, à cette concurrence, sur
+   cet état de code.
+2. **Aucun entrelacement naturel n'a été reproduit** pour W7 et A6 : leur cause historique
+   reste **PROBABLE** (§18.8), sans changement.
+3. **Aucun comportement Android réel n'a été observé.** Tout est mesuré en **VM Dart de
+   test**.
+4. **Deux séries intermédiaires ont échoué** et sont déclarées (§19.3). Elles ne sont pas
+   comptabilisées.
+
+### §19.9 — Commit local de clôture
+
+**Aucun push GitHub n'a été effectué** (interdit avant validation du rapport). Règle §14.3-3
+respectée : le SHA est transmis dans le rapport, pas inscrit dans le fichier qu'il versionne.
+
+| Élément | Valeur |
+|---|---|
+| Branche | **`main` uniquement** |
+| `origin/main` | **`ae985fb`** — inchangé, mesuré par `git rev-parse origin/main` |
+| Fichiers modifiés | **6**, tous dans `test/` : `v26_b5c_reset_ia_memory_test.dart`, `v29b_b5c_rdr05_verifications_test.dart`, `a7_33b2d1_diagnostic_preimport_test.dart`, `audit/poids_cycle_apprentissage_test.dart`, `a7_32_observabilite_persistance_test.dart`, `z4_reproduction_d2_suppression_test.dart` |
+| Fichiers **de production** | **AUCUN** |
+| Diff | `242 insertions, 14 suppressions` — **aucun bruit de formatage** |
+| Chantier 63 | **NON COMMENCÉ** |
+| Chantier 42 | **NON COMMENCÉ** |
+| R21 / A26 | **NON ROUVERTS** |

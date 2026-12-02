@@ -148,11 +148,34 @@ class _Store extends SharedPreferencesStorePlatform {
   }
 
   // ── Suspension de LECTURE (nouvelle en B2-d1) ────────────────────────────
-  /// Suspend le `n`-ième appel à `getAllWithParameters`.
+  /// Suspend le `n`-ième appel à `getAllWithParameters` **COMPTÉ À PARTIR DE
+  /// L'ARMEMENT**.
+  ///
+  /// ★ CHANTIER 62 / B2d1-5 — L'INDEX ÉTAIT ABSOLU, IL DEVIENT RELATIF.
+  ///
+  /// DÉFAUT MESURÉ ET CORRIGÉ ICI. L'implémentation comparait
+  /// `_getAllAppels == _suspendreAuGetAll`, où `_getAllAppels` est un compteur
+  /// **cumulatif depuis l'installation du store**. Or le `setUp` de ce fichier
+  /// exécute `EloService.init()` → `_charger()`, qui appelle
+  /// `getAllWithParameters`. Le compteur ne repart donc PAS de zéro au début
+  /// d'un test : il vaut déjà 1 après le `setUp` quand `_charge` valait
+  /// `false`, et 0 quand il valait déjà `true`.
+  ///
+  /// Le test B2d1-5a demande explicitement « le PREMIER appel **DE CE TEST** »
+  /// (cf. son commentaire), mais armait l'index absolu 1. Selon l'ordre
+  /// d'exécution, l'appel n°1 était déjà consommé par le `setUp`, la
+  /// suspension ne se déclenchait **jamais**, `await entree` ne rendait pas la
+  /// main, et le test mourait en **`TimeoutException after 30 seconds`**.
+  ///
+  /// ⇒ Le numéro est désormais interprété **relativement au compteur au moment
+  ///   de l'armement**. `armerSuspensionLecture(1)` suspend donc toujours le
+  ///   1er appel **suivant** l'armement, quel que soit l'historique du store.
+  ///   Aucune assertion du scénario n'est modifiée : c'est la PRÉPARATION qui
+  ///   devient déterministe, pas le résultat attendu.
   Future<void> armerSuspensionLecture(int numero) {
     final entree = Completer<void>();
     _entreeGetAll = entree;
-    _suspendreAuGetAll = numero;
+    _suspendreAuGetAll = _getAllAppels + numero; // ← RELATIF, plus absolu
     _verrouGetAll = Completer<void>();
     return entree.future;
   }
@@ -665,8 +688,17 @@ void main() {
       elo.viderMemoirePourResetComplet();
 
       // Le diagnostic est le PREMIER à appeler `getAllWithParameters` dans ce
-      // test : on suspend ce 1er appel. `setUp` a déjà consommé son propre
-      // `_charger()`, donc le compteur repart de zéro ici.
+      // test : on suspend ce 1er appel.
+      //
+      // ⚠️ CORRIGÉ AU CHANTIER 62 — L'ANCIENNE JUSTIFICATION ÉTAIT FAUSSE.
+      //    Elle affirmait : « `setUp` a déjà consommé son propre `_charger()`,
+      //    donc le compteur repart de zéro ici ». C'est vrai SEULEMENT si le
+      //    `setUp` a effectivement chargé. Si `_charge` valait déjà `true`
+      //    avant lui (test précédent du même processus), `_charger()` sort
+      //    immédiatement et ne consomme AUCUN appel : le compteur ne repart
+      //    pas de zéro. `armerSuspensionLecture` compte désormais RELATIVEMENT
+      //    à l'armement, ce qui rend cette préparation déterministe dans les
+      //    deux cas. Aucune assertion n'est changée.
       final entree = store.armerSuspensionLecture(1);
       final index = store.journal.length;
       final abandonsAvant = elo.nbAbandonsFileParGeneration;
