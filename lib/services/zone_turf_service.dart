@@ -1641,21 +1641,15 @@ class ZoneTurfService {
             discipline: course.type);
     // Appliquer les scores IA
     if (partants.isNotEmpty) {
-      final courseTmp = ZtCourse(
-        numCourse: numC,
-        anchor: course.anchor,
-        nom: course.nom,
-        heure: course.heure,
-        distance: course.distance,
-        prix: course.prix,
-        type: course.type,
-        piste: course.piste,
-        categorie: course.categorie,
-        isQuinte: course.isQuinte,
-        pronosticZt: course.pronosticZt,
-        partants: partants,
-        dateStr: dateStr,
-      );
+      // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
+      //
+      //   MÊME DÉFAUT QUE `_appliquerScoresIA` : la copie manuelle omettait
+      //   `isQuarte`, `isClassiqueSansMultiple` et `arriveeDefinitive`. Cette
+      //   course temporaire sert à CALCULER les scores, mais elle porte aussi
+      //   les drapeaux PMU que les scores ne remplacent pas. La copie ne
+      //   modifie donc que `partants` et `dateStr` (date effective du
+      //   chargement, qui peut différer de celle de l'objet d'origine).
+      final courseTmp = course.copyWith(partants: partants, dateStr: dateStr);
       final avecIA = IaPronosticEngine.analyserCourse(courseTmp);
       return avecIA;
     }
@@ -2112,22 +2106,23 @@ class ZoneTurfService {
       final courses = reunion.courses.map((course) {
         if (course.partants.isNotEmpty) {
           final partantsAvecIA = IaPronosticEngine.analyserCourse(course);
-          // ★ Fix: conserver dateStr pour heureDateTime correct après re-création
-          return ZtCourse(
-            numCourse: course.numCourse,
-            anchor: course.anchor,
-            nom: course.nom,
-            heure: course.heure,
-            distance: course.distance,
-            prix: course.prix,
-            type: course.type,
-            piste: course.piste,
-            categorie: course.categorie,
-            isQuinte: course.isQuinte,
-            pronosticZt: course.pronosticZt,
-            partants: partantsAvecIA,
-            dateStr: course.dateStr, // ← propagation obligatoire
-          );
+          // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
+          //
+          //   DÉFAUT MESURÉ AVANT CORRECTION : cette reconstruction énumérait
+          //   13 champs sur les 16 de `ZtCourse` et omettait `isQuarte`,
+          //   `isClassiqueSansMultiple` et `arriveeDefinitive`. La course
+          //   réinjectée dans le cache retombait donc sur `false`, `false`,
+          //   `null` — valeurs par défaut du constructeur — alors que
+          //   `cascadeRecommandation` lit `isQuarte` (l.320) et
+          //   `isClassiqueSansMultiple` (l.364). Une course Quarté+ officielle
+          //   mise en cache devenait indiscernable d'une course ordinaire, et
+          //   la décision PMU pouvait changer sans qu'aucune donnée PMU n'ait
+          //   changé.
+          //
+          //   Seul `partants` est modifié : c'est l'enrichissement des scores,
+          //   l'unique objet de cette transformation. Tout le reste est
+          //   conservé par construction.
+          return course.copyWith(partants: partantsAvecIA);
         }
         return course;
       }).toList();

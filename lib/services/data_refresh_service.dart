@@ -1201,20 +1201,22 @@ class DataRefreshService extends ChangeNotifier {
           .toList();
       if (partantsActifs.isEmpty) return;
 
-      final courseFiltre = ZtCourse(
-        numCourse:   course.numCourse,
-        anchor:      course.anchor,
-        nom:         course.nom,
-        heure:       course.heure,
-        distance:    course.distance,
-        prix:        course.prix,
-        type:        course.type,
-        piste:       course.piste,
-        categorie:   course.categorie,
-        isQuinte:    course.isQuinte,
-        pronosticZt: course.pronosticZt,
-        partants:    partantsActifs,
-      )..dateStr = course.dateStr;
+      // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
+      //
+      //   DÉFAUT MESURÉ AVANT CORRECTION : cette copie énumérait 11 champs sur
+      //   les 16 de `ZtCourse` et omettait `isQuarte`,
+      //   `isClassiqueSansMultiple` et `arriveeDefinitive`. Or `courseFiltre`
+      //   n'est pas jetable : il est RÉINJECTÉ dans `_reunions` plus bas
+      //   (l.1281), donc il devient l'objet que sert l'UI. La liste des
+      //   courses héritait ainsi d'une course dont les drapeaux PMU étaient
+      //   retombés à leurs valeurs par défaut, alors que seule la liste des
+      //   PARTANTS ACTIFS devait changer.
+      //
+      //   Deux modifications volontaires, et deux seulement :
+      //     • `partants`    : filtré aux partants actifs (contrat du filtrage) ;
+      //     • `dateStr`     : date effective, comme avant.
+      final courseFiltre =
+          course.copyWith(partants: partantsActifs, dateStr: course.dateStr);
 
       final (partantsClasses, scoresCriteres) =
           IaPronosticEngine.analyserCourseAvecCriteres(courseFiltre);

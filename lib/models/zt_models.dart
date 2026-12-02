@@ -267,6 +267,30 @@ class ZtPartant {
         labelIA: j['label_ia'] as String? ?? '',
         explicationIA: j['explication_ia'] as String? ?? '',
         rang: j['rang'] as int? ?? 0,
+        // ★ CHANTIER 63 — L'IDENTITÉ DU CHEVAL (D-11) ÉTAIT PERDUE PAR LA
+        //   SÉRIALISATION DANS LES DEUX SENS.
+        //
+        //   DÉFAUT MESURÉ : `ZtPartant` porte `idFournisseur` et
+        //   `niveauIdentite` (l.183, l.187), renseignés par le programme PMU
+        //   (`zone_turf_service.dart` l.1564). Ni `toJson()` ni `fromJson()`
+        //   ne les transmettaient. Tout passage par JSON — cache local, retour
+        //   d'isolate, sauvegarde/restauration — les remettait à `''`.
+        //
+        //   CONSÉQUENCE MESURÉE, pas supposée : trois consommateurs lisent
+        //   `p.idFournisseur` (`zone_turf_service.dart` l.1617, l.3282 ;
+        //   `surveillance_elo_coordination.dart` l.346). Les deux premiers
+        //   alimentent `ResolveurIdentite` et les associations entraîneur ; le
+        //   troisième REFUSE une correspondance ELO quand deux identités
+        //   fournisseur divergent. Identité vidée ⇒ ce refus ne peut plus
+        //   s'exercer : le garde-fou devient inerte, silencieusement.
+        //
+        //   ⚠️ RESTAURATION DE LA TRANSMISSION UNIQUEMENT. Aucune règle du
+        //      résolveur, du rapprochement, des homonymes ou de l'ELO n'est
+        //      touchée. Aucun identifiant n'est inventé : clé absente ⇒ `''`,
+        //      qui est la valeur « inconnu » déjà traitée par les appelants
+        //      (`.isNotEmpty`). Aucun recalcul rétroactif.
+        idFournisseur: j['id_fournisseur'] as String? ?? '',
+        niveauIdentite: j['niveau_identite'] as String? ?? '',
       );
 
   Map<String, dynamic> toJson() => {
@@ -290,6 +314,9 @@ class ZtPartant {
         'gains_src': gainsDernierAnSource, // D-10
         'score_ia': scoreIA, 'label_ia': labelIA,
         'explication_ia': explicationIA, 'rang': rang,
+        // ★ CHANTIER 63 — symétrie avec `fromJson` (identité D-11).
+        'id_fournisseur': idFournisseur,
+        'niveau_identite': niveauIdentite,
       };
 
   // ── Numéro entier ──────────────────────────────────────────────────
@@ -459,12 +486,36 @@ class ZtPartant {
     //   `null` = non fourni ⇒ la valeur de l'original est conservée, comme
     //   pour les autres champs de cette méthode.
     double? scoreMouvementCote, // ★ LOT Z2-D
+    // ★ CHANTIER 63 — L'IDENTITÉ DU CHEVAL (D-11) DOIT SURVIVRE À LA COPIE.
+    //
+    //   DÉFAUT MESURÉ : ce `copyWith` est le constructeur de copie utilisé par
+    //   `IaPronosticEngine.analyserCourse()` pour produire les partants
+    //   enrichis. Il énumère 30 champs et n'incluait ni `idFournisseur` ni
+    //   `niveauIdentite`. Chaque partant rendu par une analyse arrivait donc
+    //   avec une identité VIDE, y compris quand la source PMU la fournissait.
+    //
+    //   Conséquences mesurées sur les consommateurs existants :
+    //     • `zone_turf_service.dart` l.1617 et l.3282 alimentent
+    //       `ResolveurIdentite` et les associations entraîneur avec
+    //       `p.idFournisseur` — l'identité transmise était vide ;
+    //     • `surveillance_elo_coordination.dart` l.346 n'écarte une
+    //       correspondance ELO que si les DEUX identités sont non vides : une
+    //       identité vidée rend ce garde-fou inerte.
+    //
+    //   ⚠️ RESTAURATION DE LA TRANSMISSION SEULE. Aucun identifiant n'est
+    //      inventé, aucune règle de rapprochement, d'homonymie ou d'ELO n'est
+    //      modifiée. `null` ⇒ valeur de l'original conservée, comme partout
+    //      dans cette méthode.
+    String? idFournisseur,
+    String? niveauIdentite,
   }) {
     return ZtPartant(
       numero: numero, nom: nom, driver: driver, entraineur: entraineur,
       proprietaire: proprietaire, gains: gains, record: record,
       musique: musique, cote: cote, ageSexe: ageSexe, poids: poids,
       placeDepartInt: placeDepartInt,
+      idFournisseur: idFournisseur ?? this.idFournisseur, // ★ CHANTIER 63
+      niveauIdentite: niveauIdentite ?? this.niveauIdentite, // ★ CHANTIER 63
       musiqueDistanceSpecifique:
           musiqueDistanceSpecifique ?? this.musiqueDistanceSpecifique,
       joursRepos: joursRepos ?? this.joursRepos,
@@ -1144,6 +1195,74 @@ class ZtCourse {
     this.arriveeDefinitive,
   });
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ CHANTIER 63 — copyWith : SEULE façon autorisée de dériver un ZtCourse.
+  //
+  //  DÉFAUT MESURÉ (chantier 63) : quatre sites reconstruisaient un `ZtCourse`
+  //  à la main en énumérant les champs (« zone_turf_service.dart » l.1644 et
+  //  l.2116, « data_refresh_service.dart » l.1204). Chaque énumération omettait
+  //  silencieusement `isQuarte`, `isClassiqueSansMultiple` et
+  //  `arriveeDefinitive` : la course transmise retombait sur les valeurs par
+  //  défaut du constructeur (`false`, `false`, `null`), alors que
+  //  `cascadeRecommandation` LIT `isQuarte` (l.320) et
+  //  `isClassiqueSansMultiple` (l.364). La décision PMU pouvait donc changer
+  //  alors que les données PMU d'origine étaient correctes.
+  //
+  //  PRINCIPE (validé par l'utilisateur, chantier 63 §3) : une transformation
+  //  préserve TOUS les champs sauf ceux explicitement modifiés. `copyWith` rend
+  //  cette garantie STRUCTURELLE au lieu de dépendre de la vigilance.
+  //
+  //  ⚠️ `arriveeDefinitive` est DOUBLEMENT nullable (bool?). Un simple
+  //     `bool? arriveeDefinitive` ne permettrait pas de distinguer « conserver
+  //     l'existant » de « remettre à null ». On utilise donc le motif
+  //     `bool? clearArriveeDefinitive` en plus de `bool? arriveeDefinitive` :
+  //       • non renseigné (null) + clear=false → CONSERVE la valeur existante
+  //       • renseigné                          → REMPLACE par cette valeur
+  //       • clear=true                         → REMET explicitement à null
+  //     Aucune valeur n'est jamais inventée : null reste null.
+  // ══════════════════════════════════════════════════════════════════════════
+  ZtCourse copyWith({
+    int? numCourse,
+    String? anchor,
+    String? nom,
+    String? heure,
+    String? distance,
+    String? prix,
+    String? type,
+    String? piste,
+    String? categorie,
+    bool? isQuinte,
+    bool? isQuarte,
+    bool? isClassiqueSansMultiple,
+    List<int>? pronosticZt,
+    List<ZtPartant>? partants,
+    String? dateStr,
+    bool? arriveeDefinitive,
+    bool clearArriveeDefinitive = false,
+  }) =>
+      ZtCourse(
+        numCourse: numCourse ?? this.numCourse,
+        anchor: anchor ?? this.anchor,
+        nom: nom ?? this.nom,
+        heure: heure ?? this.heure,
+        distance: distance ?? this.distance,
+        prix: prix ?? this.prix,
+        type: type ?? this.type,
+        piste: piste ?? this.piste,
+        categorie: categorie ?? this.categorie,
+        isQuinte: isQuinte ?? this.isQuinte,
+        isQuarte: isQuarte ?? this.isQuarte,
+        isClassiqueSansMultiple:
+            isClassiqueSansMultiple ?? this.isClassiqueSansMultiple,
+        pronosticZt: pronosticZt ?? this.pronosticZt,
+        partants: partants ?? this.partants,
+        dateStr: dateStr ?? this.dateStr,
+        // clear=true ⇒ null ; valeur fournie ⇒ cette valeur ; sinon CONSERVE.
+        arriveeDefinitive: clearArriveeDefinitive
+            ? null
+            : (arriveeDefinitive ?? this.arriveeDefinitive),
+      );
+
   factory ZtCourse.fromJson(Map<String, dynamic> j) => ZtCourse(
         numCourse: j['num'] as int? ?? 0,
         anchor: j['anchor'] as String? ?? '',
@@ -1171,6 +1290,17 @@ class ZtCourse {
         //   Absence = '' : aucune date n'est inventée. Le sentinel 2000 reste
         //   le signal d'absence, il n'est jamais converti en date réelle.
         dateStr: j['dateStr'] as String? ?? '',
+        // ★ CHANTIER 63 — `arriveeDefinitive` n'était sérialisé dans AUCUN
+        //   sens : il était perdu au premier aller-retour JSON (cache local,
+        //   retour d'isolate, sauvegarde/restauration). Il est désormais lu.
+        //
+        //   ⚠️ COMPATIBILITÉ ASCENDANTE ET TRI-ÉTAT : les JSON antérieurs au
+        //      chantier 63 n'ont pas la clé. On lit alors `null`, qui signifie
+        //      exactement « l'API ne se prononce pas ». On ne convertit JAMAIS
+        //      une absence en `false` : ce serait affirmer un caractère
+        //      non-définitif que la source n'a pas publié.
+        //      `as bool?` protège aussi contre une valeur d'un autre type.
+        arriveeDefinitive: j['arrivee_definitive'] as bool?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1193,6 +1323,12 @@ class ZtCourse {
         //   ZtReunion.toJson(). Ajout purement additif : aucune clé existante
         //   n'est retirée ni renommée.
         'dateStr': dateStr,
+        // ★ CHANTIER 63 — symétrie obligatoire avec `fromJson`. La clé n'est
+        //   écrite QUE si la valeur est non nulle : un JSON historique reste
+        //   donc strictement inchangé dans sa forme, et `null` ne se propage
+        //   pas comme une clé explicite.
+        if (arriveeDefinitive != null)
+          'arrivee_definitive': arriveeDefinitive,
       };
 
   // Heure en DateTime — utilise dateStr (ddmmyyyy) si disponible.
@@ -1335,6 +1471,22 @@ class ZtReunion {
         'date': dateStr,
         'courses': courses.map((c) => c.toJson()).toList(),
       };
+
+  // ★ CHANTIER 63 — copyWith : SEULE façon autorisée de dériver un ZtReunion.
+  ZtReunion copyWith({
+    String? code,
+    String? lieu,
+    String? discipline,
+    String? dateStr,
+    List<ZtCourse>? courses,
+  }) =>
+      ZtReunion(
+        code: code ?? this.code,
+        lieu: lieu ?? this.lieu,
+        discipline: discipline ?? this.discipline,
+        dateStr: dateStr ?? this.dateStr,
+        courses: courses ?? this.courses,
+      );
 
   // Icône hippodrome selon type
   String get disciplineIcon {
