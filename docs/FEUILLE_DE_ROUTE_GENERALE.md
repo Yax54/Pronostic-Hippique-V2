@@ -2472,7 +2472,37 @@ corrigée :
 >
 > **Aucune formule n'a été modifiée. Aucun historique n'a été recalculé.**
 
-### §20.10 — État des commits du chantier 63
+### §20.10 — Protocole de stabilité : trois suites complètes sur le MÊME état de code
+
+Exécutées **détachées**, concurrence par défaut (**4**, `nproc = 4`), chacune avec son journal à
+la racine du dépôt (`.log`, couverts par `.gitignore` l.19, jamais versionnés).
+
+| Suite | Commande | Résultat | `EXITCODE` | Durée |
+|---|---|---|---|---|
+| **A** — ordre normal | `flutter test` | `+4398 ~1: All tests passed!` | **0** | ~12 min |
+| **B** — graine `20260612` | `flutter test --test-randomize-ordering-seed=20260612` | `+4398 ~1: All tests passed!` | **0** | ~12 min |
+| **C** — graine `77314429` | `flutter test --test-randomize-ordering-seed=77314429` | `+4398 ~1: All tests passed!` | **0** | ~13 min |
+
+**Contrôle de cohérence du décompte, fait avant d'être cru :**
+
+| Élément | Valeur |
+|---|---|
+| Suites du chantier 62 (point de départ) | `+4340 ~1` |
+| `z63_integrite_transmission_test.dart` | +21 |
+| `z63_recalculs_redondants_test.dart` | +4 |
+| `z63_confiance_caracterisation_test.dart` | +18 |
+| `z63_coherence_cote_cascade_test.dart` | +15 |
+| **Total attendu** | 4340 + 58 = **4398** |
+| **Total mesuré, trois fois** | **4398** |
+
+**Zéro échec, zéro blocage, zéro nouveau test ignoré** (le seul `~1` est `COEX-2.1`, ignoré
+depuis le chantier 41 et déclaré au §19.6).
+
+**Instabilité des suites précédentes : aucune reproduction.** Les trois anomalies de harnais
+corrigées au chantier 62 (V26-1, V29-F, Z4-C, F2, A7-32-T1, B2d1-5) restent vertes dans les
+**deux** ordres aléatoires — c'est précisément ce que le protocole de stabilité doit vérifier.
+
+### §20.11 — État des commits du chantier 63
 
 | Commit | Objet | Contenu |
 |---|---|---|
