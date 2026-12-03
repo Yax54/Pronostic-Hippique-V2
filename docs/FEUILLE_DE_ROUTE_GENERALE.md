@@ -2905,3 +2905,12 @@ Aucune formule, aucun coefficient, aucun seuil, aucun poids, aucun critère, ni 
 TOP3, ni la descente de gradient, ni le critère R, ni `cascadeRecommandation`, ni le TTL de
 15 min, ni la fréquence du poll de 3 min, ni le format de persistance. **Zéro ligne de `lib/`
 modifiée** dans ces contrôles.
+
+**Périmètre de cette affirmation, explicitement borné.** Elle porte sur les **contrôles §21.11**
+(groupes R/S/T/U/V) : `git diff --stat 8c98293..3759569 -- lib` est **vide**, et
+`git diff --stat 3759569..HEAD -- lib` l'est aussi. Elle ne prétend pas que le chantier 63 dans
+son ensemble n'a pas touché `lib/` : il l'a touché **deux fois, plus tôt et pour d'autres motifs**,
+et ces deux commits sont assumés :
+`ec9cad3` (intégrité de transmission — `copyWith` et sérialisation des objets de domaine) et
+`1fadfbe` (une seule évaluation de la cascade par cellule, **4 → 3**, équivalence vérifiée sur
+880 cas). Aucun des deux ne touche une formule, un poids, un seuil, l'ELO ou le TOP3.
