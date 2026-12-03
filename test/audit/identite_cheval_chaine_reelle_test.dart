@@ -61,8 +61,7 @@ void main() {
       if (p.aIdentifiantFournisseur) avecId++;
       // L'identifiant fournisseur est '<nom>-<mère>-<père>' : on vérifie que
       // le décodage les a TOUS conservés, pas seulement l'identifiant.
-      final String attendu =
-          '${j['nom']}-${j['nomMere']}-${j['nomPere']}';
+      final String attendu = '${j['nom']}-${j['nomMere']}-${j['nomPere']}';
       if (p.idFournisseur == attendu &&
           p.nomMere.isNotEmpty &&
           p.nomPere.isNotEmpty) {
@@ -113,25 +112,47 @@ void main() {
     // distingue, et le mécanisme validé doit faire de même.
     const String nom = 'OURAGAN DU BOIS';
     final Map<String, dynamic> a = <String, dynamic>{
-      'nom': nom, 'nomMere': 'JUMENT A', 'nomPere': 'ETALON A',
+      'nom': nom,
+      'nomMere': 'JUMENT A',
+      'nomPere': 'ETALON A',
       'idCheval': '$nom-JUMENT A-ETALON A',
     };
     final Map<String, dynamic> b = <String, dynamic>{
-      'nom': nom, 'nomMere': 'JUMENT B', 'nomPere': 'ETALON B',
+      'nom': nom,
+      'nomMere': 'JUMENT B',
+      'nomPere': 'ETALON B',
       'idCheval': '$nom-JUMENT B-ETALON B',
     };
     final PmuParticipant pa = PmuParticipant.fromJson(<String, dynamic>{
       ...a,
-      'numPmu': 1, 'driver': '', 'entraineur': '', 'age': 5, 'sexe': 'M',
-      'robe': '', 'musique': '', 'nombreCourses': 0, 'nombreVictoires': 0,
-      'nombrePlaces': 0, 'statut': 'PARTANT', 'handicapPoids': 0,
+      'numPmu': 1,
+      'driver': '',
+      'entraineur': '',
+      'age': 5,
+      'sexe': 'M',
+      'robe': '',
+      'musique': '',
+      'nombreCourses': 0,
+      'nombreVictoires': 0,
+      'nombrePlaces': 0,
+      'statut': 'PARTANT',
+      'handicapPoids': 0,
       'urlCasaque': '',
     }, anneeCourse: 2026);
     final PmuParticipant pb = PmuParticipant.fromJson(<String, dynamic>{
       ...b,
-      'numPmu': 2, 'driver': '', 'entraineur': '', 'age': 5, 'sexe': 'M',
-      'robe': '', 'musique': '', 'nombreCourses': 0, 'nombreVictoires': 0,
-      'nombrePlaces': 0, 'statut': 'PARTANT', 'handicapPoids': 0,
+      'numPmu': 2,
+      'driver': '',
+      'entraineur': '',
+      'age': 5,
+      'sexe': 'M',
+      'robe': '',
+      'musique': '',
+      'nombreCourses': 0,
+      'nombreVictoires': 0,
+      'nombrePlaces': 0,
+      'statut': 'PARTANT',
+      'handicapPoids': 0,
       'urlCasaque': '',
     }, anneeCourse: 2026);
 
@@ -142,10 +163,10 @@ void main() {
         reason: 'les parents séparent les homonymes');
 
     // Le mécanisme validé doit produire deux identités distinctes.
-    final IdentiteCheval ia = identiteFournisseur(
-      idFournisseur: pa.idFournisseur, nom: pa.nom);
-    final IdentiteCheval ib = identiteFournisseur(
-      idFournisseur: pb.idFournisseur, nom: pb.nom);
+    final IdentiteCheval ia =
+        identiteFournisseur(idFournisseur: pa.idFournisseur, nom: pa.nom);
+    final IdentiteCheval ib =
+        identiteFournisseur(idFournisseur: pb.idFournisseur, nom: pb.nom);
     expect(ia.id, isNot(ib.id),
         reason: 'deux identifiants fournisseurs distincts ⇒ deux ids internes');
     expect(ia.niveau, NiveauIdentite.fournisseur);
@@ -185,16 +206,17 @@ void main() {
 
     // Deux homonymes NON résolus doivent avoir des ids DIFFÉRENTS ou être
     // explicitement non fusionnés : ici l'id dépend du nom + attributs.
-    final IdentiteCheval a = identiteFournisseur(
-        idFournisseur: 'X-A-P', nom: 'MEME NOM');
-    final IdentiteCheval b = identiteFournisseur(
-        idFournisseur: 'X-B-Q', nom: 'MEME NOM');
+    final IdentiteCheval a =
+        identiteFournisseur(idFournisseur: 'X-A-P', nom: 'MEME NOM');
+    final IdentiteCheval b =
+        identiteFournisseur(idFournisseur: 'X-B-Q', nom: 'MEME NOM');
     expect(a.id, isNot(b.id),
         reason: 'le nom identique ne suffit jamais à fusionner');
   });
 
   // ── I6..I8 : conservation, lecture fournisseur, persistance ───────────────
-  test('I6-I8 — conservation sous identité fournisseur, priorité de lecture, '
+  test(
+      'I6-I8 — conservation sous identité fournisseur, priorité de lecture, '
       'persistance après redémarrage', () async {
     sqfliteFfiInit();
     final Directory racine = await Directory.systemTemp.createTemp('ident_');
@@ -209,22 +231,32 @@ void main() {
     const List<String> dates = <String>['01032026', '02032026', '03032026'];
     for (final String d in dates) {
       await CorpusPerformancesService.instance.enregistrer(
-        dateStr: d, numR: 1, numC: 1, source: 'identite',
+        dateStr: d,
+        numR: 1,
+        numC: 1,
+        source: 'identite',
         parNumero: <String, List<PerformancePmu>>{
           '1': <PerformancePmu>[
             PerformancePmu(
               nomCheval: nom,
               dateIso: '${d.substring(4, 8)}-${d.substring(2, 4)}-'
                   '${d.substring(0, 2)}',
-              hippodrome: 'VINCENNES', discipline: 'PLAT', distance: 2100,
-              place: 1, gains: 5000,
+              hippodrome: 'VINCENNES',
+              discipline: 'PLAT',
+              distance: 2100,
+              place: 1,
+              gains: 5000,
             ),
           ],
         },
       );
       await CorpusPerformancesService.instance.enregistrerAssociationEntraineur(
-        dateStr: d, numR: 1, numC: 1,
-        idCheval: nom, nomEntraineur: entr, discipline: 'PLAT',
+        dateStr: d,
+        numR: 1,
+        numC: 1,
+        idCheval: nom,
+        nomEntraineur: entr,
+        discipline: 'PLAT',
         idFournisseur: idf,
       );
     }
@@ -239,7 +271,8 @@ void main() {
       if (m is Map && '${m['idFournisseur'] ?? ''}' == idf) avecIdf++;
     }
     // ignore: avoid_print
-    print('[I6] observations=${contenus.length} · portant idFournisseur=$avecIdf');
+    print(
+        '[I6] observations=${contenus.length} · portant idFournisseur=$avecIdf');
     expect(avecIdf, 3, reason: 'les 3 associations conservent l\'identité');
 
     // I7 — lecture par identité fournisseur : prioritaire et fonctionnelle.

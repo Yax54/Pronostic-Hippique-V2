@@ -150,7 +150,8 @@ void main() {
       expect(r.motif, contains('En attente du rapport officiel'));
     });
 
-    test('le cheval PERD : aucun rapport ⇒ non calculable, mise 20 € connue', () {
+    test('le cheval PERD : aucun rapport ⇒ non calculable, mise 20 € connue',
+        () {
       final r = calculerGain(composantes: [
         const ComposanteMise(mise: 10.0, rapport: null),
         const ComposanteMise(mise: 10.0, rapport: null),
@@ -227,7 +228,8 @@ void main() {
       expect(r.motif, contains('Mises non renseignées'));
     });
 
-    test('mise connue mais rapport inconnu ⇒ « En attente du rapport officiel »',
+    test(
+        'mise connue mais rapport inconnu ⇒ « En attente du rapport officiel »',
         () {
       final r = calculerGain(composantes: [
         const ComposanteMise(mise: 10.0, rapport: null),
@@ -263,7 +265,8 @@ void main() {
       expect(r.beneficeNet, closeTo(1227.60, 0.01));
     });
 
-    test('le même ticket Ordre vs Désordre ne donne JAMAIS le même montant', () {
+    test('le même ticket Ordre vs Désordre ne donne JAMAIS le même montant',
+        () {
       final ordre = calculerGain(composantes: [
         const ComposanteMise(mise: 2.0, rapport: 4735.20),
       ]);

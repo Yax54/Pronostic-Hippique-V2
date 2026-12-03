@@ -74,18 +74,16 @@ double bruit(int i, int n, int sel) {
 ScoresCriteres notesCorrelees(double r, int i, int numero) {
   final n = numero.toDouble();
   // Signal « forme » : déterministe, variable selon la course et le partant.
-  final forme = (50.0 +
-          30.0 * math.sin(i * 0.7 + n * 1.3) +
-          10.0 * bruit(i, numero, 1))
-      .clamp(0.0, 100.0);
+  final forme =
+      (50.0 + 30.0 * math.sin(i * 0.7 + n * 1.3) + 10.0 * bruit(i, numero, 1))
+          .clamp(0.0, 100.0);
   // Bruit indépendant pour `gains`.
-  final b = (50.0 +
-          30.0 * math.cos(i * 1.1 + n * 0.6) +
-          10.0 * bruit(i, numero, 2))
-      .clamp(0.0, 100.0);
+  final b =
+      (50.0 + 30.0 * math.cos(i * 1.1 + n * 0.6) + 10.0 * bruit(i, numero, 2))
+          .clamp(0.0, 100.0);
   // Mélange : corrélation ≈ r avec `forme`.
-  final gains = (r * forme + math.sqrt(math.max(0.0, 1.0 - r * r)) * b)
-      .clamp(0.0, 100.0);
+  final gains =
+      (r * forme + math.sqrt(math.max(0.0, 1.0 - r * r)) * b).clamp(0.0, 100.0);
 
   double autre(int sel, double f) => (50.0 +
           25.0 * math.sin(i * f + n * (f + 0.37)) +
@@ -93,13 +91,25 @@ ScoresCriteres notesCorrelees(double r, int i, int numero) {
       .clamp(0.0, 100.0);
 
   return ScoresCriteres(
-    forme: forme, gains: gains, record: autre(3, 1.9),
-    cote: autre(4, 2.3), constance: autre(5, 0.9), victoires: autre(6, 3.1),
-    discipline: autre(7, 1.4), distSpec: autre(8, 2.7), jockey: autre(9, 0.5),
-    repos: autre(10, 3.7), hippo: autre(11, 1.2), entraineur: autre(12, 2.1),
-    elo: autre(13, 0.8), terrain: autre(14, 3.3), divergence: autre(15, 1.6),
-    poidsRel: autre(16, 2.9), progression: autre(17, 0.4),
-    mouvCote: autre(18, 1.8), placeDepart: autre(19, 2.5),
+    forme: forme,
+    gains: gains,
+    record: autre(3, 1.9),
+    cote: autre(4, 2.3),
+    constance: autre(5, 0.9),
+    victoires: autre(6, 3.1),
+    discipline: autre(7, 1.4),
+    distSpec: autre(8, 2.7),
+    jockey: autre(9, 0.5),
+    repos: autre(10, 3.7),
+    hippo: autre(11, 1.2),
+    entraineur: autre(12, 2.1),
+    elo: autre(13, 0.8),
+    terrain: autre(14, 3.3),
+    divergence: autre(15, 1.6),
+    poidsRel: autre(16, 2.9),
+    progression: autre(17, 0.4),
+    mouvCote: autre(18, 1.8),
+    placeDepart: autre(19, 2.5),
   );
 }
 
@@ -187,7 +197,8 @@ void main() {
     final avec = m.pronosticsAvecResultat
         .where((p) => DateTime.now().difference(p.datePronostic).inDays <= 45)
         .toList();
-    final nb = (avec.isNotEmpty ? avec : m.pronosticsAvecResultat).take(50).length;
+    final nb =
+        (avec.isNotEmpty ? avec : m.pronosticsAvecResultat).take(50).length;
 
     // ignore: avoid_print
     print('');
@@ -254,7 +265,17 @@ void main() {
       () async {
     // On monte d'abord le mécanisme à r = 0,95, puis on DESCEND par paliers.
     // `r` est piloté par les données ; le harnais le RELIT à chaque palier.
-    const paliers = <double>[0.95, 0.90, 0.85, 0.84, 0.80, 0.75, 0.70, 0.69, 0.60];
+    const paliers = <double>[
+      0.95,
+      0.90,
+      0.85,
+      0.84,
+      0.80,
+      0.75,
+      0.70,
+      0.69,
+      0.60
+    ];
     await amorcer(120, r: 0.95);
     for (var i = 0; i < 55; i++) {
       await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
@@ -367,7 +388,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  D3 — INFLUENCE DU POIDS INITIAL SUR LA SÉLECTION (?)
   // ═══════════════════════════════════════════════════════════════════════
-  test('D3 — la sélection du critère gelé suit-elle la PERTINENCE ou le POIDS ?',
+  test(
+      'D3 — la sélection du critère gelé suit-elle la PERTINENCE ou le POIDS ?',
       () async {
     // On donne au critère le plus LÉGER (repos, 0,03) un signal FORT, et au
     // plus LOURD (forme, 0,25) un signal FAIBLE, tout en les rendant corrélés.
@@ -427,7 +449,8 @@ void main() {
     final m = IaMemoryService.instance;
     final diag = m.journal.isEmpty ? '' : m.journal.first.diagnostic;
     // ignore: avoid_print
-    print('[D3] ⇒ forme domine parce que p_forme=0,2${(poids['forme']! * 100).toStringAsFixed(0).substring(1)} '
+    print(
+        '[D3] ⇒ forme domine parce que p_forme=0,2${(poids['forme']! * 100).toStringAsFixed(0).substring(1)} '
         'est le PLUS GRAND poids : la règle de sélection la protège '
         'MÉCANIQUEMENT, indépendamment de sa pertinence.');
     if (diag.isNotEmpty) {

@@ -109,7 +109,8 @@ void main() {
       expect(src.contains('resoudreSuivi('), isTrue, reason: 'B-4.5');
     });
 
-    test('T2e — P5 (B-4.5) : paris_detail_screen n\'écrit plus de dividende MAX',
+    test(
+        'T2e — P5 (B-4.5) : paris_detail_screen n\'écrit plus de dividende MAX',
         () {
       // ★ LOT B-4.5 — même raison que T2d.
       final src = _lire('lib/screens/paris_detail_screen.dart');
@@ -141,7 +142,8 @@ void main() {
       expect(
         RegExp(r'\.where\([^)]*estTypeGagnantPlace').hasMatch(src),
         isFalse,
-        reason: 'S2 interdit d\'exclure les entrées : on neutralise, on ne filtre pas',
+        reason:
+            'S2 interdit d\'exclure les entrées : on neutralise, on ne filtre pas',
       );
       // gainNet neutralisé, jamais un montant.
       final gainNeutralise =
@@ -235,7 +237,9 @@ void main() {
       expect(src.contains('if (isCorrect == null) continue;'), isTrue,
           reason: 'la règle préexistante doit être intacte');
       expect(src.contains('_statsTypes.clear();'), isTrue);
-      expect(src.contains('Future<AnalyseJourneeResultat> analyseJourneeComplete({'),
+      expect(
+          src.contains(
+              'Future<AnalyseJourneeResultat> analyseJourneeComplete({'),
           isTrue);
     });
 
@@ -250,7 +254,8 @@ void main() {
       expect(provider.contains('? (old.cote * mise) - mise'), isTrue,
           reason: 'validatePrediction ne doit pas être modifiée');
       expect(
-          provider.contains('? (dividendePmuReel * old.montantMise) - old.montantMise'),
+          provider.contains(
+              '? (dividendePmuReel * old.montantMise) - old.montantMise'),
           isTrue,
           reason: 'enregistrerDividendePmu ne doit pas être modifiée');
     });

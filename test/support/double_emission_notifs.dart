@@ -61,7 +61,8 @@ class AppelEmission {
   final String courseKey;
 
   @override
-  String toString() => 'AppelEmission(notifId: $notifId, courseKey: $courseKey)';
+  String toString() =>
+      'AppelEmission(notifId: $notifId, courseKey: $courseKey)';
 }
 
 /// Résultat d'une séquence d'émission, prêt à être confronté aux cinq

@@ -46,13 +46,25 @@ ScoresCriteres notesAvecPente(
     Map<String, double> base, Map<String, double> pente, int numero) {
   double v(String k) => base[k]! - (numero - 1) * (pente[k] ?? 0.0);
   return ScoresCriteres(
-    forme: v('forme'), gains: v('gains'), record: v('record'), cote: v('cote'),
-    constance: v('constance'), victoires: v('victoires'),
-    discipline: v('discipline'), distSpec: v('distSpec'), jockey: v('jockey'),
-    repos: v('repos'), hippo: v('hippo'), entraineur: v('entraineur'),
-    elo: v('elo'), terrain: v('terrain'), divergence: v('divergence'),
-    poidsRel: v('poidsRel'), progression: v('progression'),
-    mouvCote: v('mouvCote'), placeDepart: v('placeDepart'),
+    forme: v('forme'),
+    gains: v('gains'),
+    record: v('record'),
+    cote: v('cote'),
+    constance: v('constance'),
+    victoires: v('victoires'),
+    discipline: v('discipline'),
+    distSpec: v('distSpec'),
+    jockey: v('jockey'),
+    repos: v('repos'),
+    hippo: v('hippo'),
+    entraineur: v('entraineur'),
+    elo: v('elo'),
+    terrain: v('terrain'),
+    divergence: v('divergence'),
+    poidsRel: v('poidsRel'),
+    progression: v('progression'),
+    mouvCote: v('mouvCote'),
+    placeDepart: v('placeDepart'),
   );
 }
 
@@ -97,7 +109,8 @@ Future<void> preparer(int nombreCycles, int amorce,
 
 /// Réécrit la donnée du pronostic cible (jamais le moteur), puis exécute un
 /// cycle réel et rapporte l'état.
-Future<Cycle> cycle(String key, ScoresCriteres Function(int numero) notes) async {
+Future<Cycle> cycle(
+    String key, ScoresCriteres Function(int numero) notes) async {
   final mem = IaMemoryService.instance;
   await IaStockageReecriture.reecrire(<IaPronostic>[
     for (final p in mem.pronostics)
@@ -186,7 +199,8 @@ void main() {
     print('[G0] seuils réels : peuplement r ≥ 0,65 (l.4521) · gel r ≥ 0,85 '
         '(l.4119) · fenêtre ≥ 50 (l.4116)');
     expect(maxPaires, greaterThan(0),
-        reason: 'GARDE POSITIVE : les corrélations DOIVENT être calculées. Sans '
+        reason:
+            'GARDE POSITIVE : les corrélations DOIVENT être calculées. Sans '
             'cette garde, un « pas de gel » pourrait n\'être qu\'un défaut de '
             'montage — c\'est exactement l\'erreur de ma première version.');
     expect(maxR, greaterThan(0.99),
@@ -197,7 +211,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  G1 — L'ÉQUILIBRE EST-IL FIXÉ PAR LE COEFFICIENT OU PAR LE SIGNAL ? (§4)
   // ═══════════════════════════════════════════════════════════════════════
-  test('G1 — un critère à coefficient 0,5 très discriminant dépasse-t-il ses '
+  test(
+      'G1 — un critère à coefficient 0,5 très discriminant dépasse-t-il ses '
       'paires de même coefficient ? (§4, §10)', () async {
     // Expérience A : les 19 critères ont une note CONSTANTE (pente 0) ⇒
     //                discrimination NULLE partout.
@@ -252,7 +267,8 @@ void main() {
         'de coefficient 0,5 = ${moyTemoins.toStringAsFixed(9)} · rapport = '
         '${(avecSignal['jockey']! / moyTemoins).toStringAsFixed(4)}');
     // ignore: avoid_print
-    print('[G1] ⇒ jockey SANS signal = ${sansSignal['jockey']!.toStringAsFixed(9)}'
+    print(
+        '[G1] ⇒ jockey SANS signal = ${sansSignal['jockey']!.toStringAsFixed(9)}'
         ' · effet propre du signal = '
         '${(avecSignal['jockey']! - sansSignal['jockey']!).toStringAsExponential(3)}');
     // ignore: avoid_print
@@ -290,8 +306,7 @@ void main() {
       final geles = gelesSuspects(c);
       if (geles.isEmpty) continue;
       cyclesAvecGel++;
-      if (dernierGel != null &&
-          geles.join(',') == dernierGel.join(',')) {
+      if (dernierGel != null && geles.join(',') == dernierGel.join(',')) {
         gelStable++;
       }
       dernierGel = geles;
@@ -332,7 +347,8 @@ void main() {
     print('[G2] ⇒ ce sont les plus lourds ? '
         '${nonGeles.isNotEmpty && ordre.take(nonGeles.length).toSet().containsAll(nonGeles)}');
     // ignore: avoid_print
-    print('[G2] ⇒ poids du plus lourd = ${poids[ordre.first]!.toStringAsFixed(9)}'
+    print(
+        '[G2] ⇒ poids du plus lourd = ${poids[ordre.first]!.toStringAsFixed(9)}'
         ' ("${ordre.first}") · poids du plus léger = '
         '${poids[ordre.last]!.toStringAsFixed(9)} ("${ordre.last}") · '
         'rapport = ${(poids[ordre.first]! / poids[ordre.last]!).toStringAsFixed(2)}');
@@ -343,7 +359,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  G3 — SCÉNARIO EXIGÉ PAR §5 : UN CRITÈRE GELÉ DEVIENT PLUS PERTINENT
   // ═══════════════════════════════════════════════════════════════════════
-  test('G3 — un critère gelé peut-il regagner l\'influence que son nouveau '
+  test(
+      'G3 — un critère gelé peut-il regagner l\'influence que son nouveau '
       'pouvoir discriminant justifie ? (§5)', () async {
     // MONTAGE : les 19 critères sont fortement corrélés jusqu'au cycle 80
     // (pente 6 partout) ⇒ le gel s'installe à partir du cycle ~37.
@@ -369,8 +386,14 @@ void main() {
     for (var i = 0; i < 300; i++) {
       final c = await cycle('C${i.toString().padLeft(4, '0')}',
           i < 80 ? correles : seulInformatif);
-      if (i == 20 || i == 40 || i == 60 || i == 79 ||
-          i == 100 || i == 150 || i == 200 || i == 299) {
+      if (i == 20 ||
+          i == 40 ||
+          i == 60 ||
+          i == 79 ||
+          i == 100 ||
+          i == 150 ||
+          i == 200 ||
+          i == 299) {
         poids[i] = c.obtenu['placeDepart']!;
         geles[i] = gelesSuspects(c).length;
       }

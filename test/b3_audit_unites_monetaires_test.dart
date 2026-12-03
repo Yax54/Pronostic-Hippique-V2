@@ -28,8 +28,7 @@ import 'fixtures/fixture_paths.dart';
 
 final String _dossier = dossierMulti;
 
-String _corps(String fichier) =>
-    File('$_dossier/$fichier').readAsStringSync();
+String _corps(String fichier) => File('$_dossier/$fichier').readAsStringSync();
 
 /// Tous les blocs bruts d'une capture (la racine est une LISTE).
 List<Map<String, dynamic>> _blocsBruts(String fichier) {
@@ -77,7 +76,8 @@ void main() {
       // ignore: avoid_print
       print('│ dividendeUnite observés : $vues');
       expect(vues, containsAll(<String>['PourUnEuro', 'PourUneMiseDeBase']),
-          reason: 'les deux conventions doivent être attestées par les données');
+          reason:
+              'les deux conventions doivent être attestées par les données');
     });
 
     test('AUDIT/1.2 « PourUnEuro » : dividende == dividendePourUnEuro', () {
@@ -148,7 +148,8 @@ void main() {
       expect(controles, greaterThan(4000),
           reason: 'l\'audit doit porter sur un volume significatif');
       expect(coherents, controles,
-          reason: 'une incohérence interne de l\'API doit être vue, pas lissée');
+          reason:
+              'une incohérence interne de l\'API doit être vue, pas lissée');
     });
 
     test('AUDIT/2.2 le seul écart mesuré est l\'arrondi de la Tirelire', () {
@@ -215,7 +216,8 @@ void main() {
         }
         final off = _officiel(c.fichier, c.libelle);
         expect(off, isNotNull,
-            reason: 'le décodeur Dart doit produire le rapport présent en brut');
+            reason:
+                'le décodeur Dart doit produire le rapport présent en brut');
         final pe = (brut.rapport['dividendePourUnEuro'] as num).toDouble();
         final pbd =
             (brut.rapport['dividendePourUneMiseDeBase'] as num?)?.toDouble();
@@ -318,7 +320,13 @@ void main() {
 
       final etat = EtatCourseOfficiel(
         arriveeGroupes: const [
-          [9], [4], [15], [10], [1], [7], [12]
+          [9],
+          [4],
+          [15],
+          [10],
+          [1],
+          [7],
+          [12]
         ],
         arriveeDefinitive: true,
         rapports: rapports,
@@ -351,7 +359,8 @@ void main() {
       // ignore: avoid_print
       print('│ RapportOfficiel.rapportPourUnEuro = ${o.rapportPourUnEuro}');
       expect(o.rapportPourUnEuro, closeTo(477.40, 1e-6),
-          reason: 'le résolveur travaille en euros ; 47740 serait des centimes');
+          reason:
+              'le résolveur travaille en euros ; 47740 serait des centimes');
       // Le résolveur ne fait que sélectionner : il ne multiplie pas.
       final res = resoudreRapportPmu(
         libelleTypePari: 'Tiercé',

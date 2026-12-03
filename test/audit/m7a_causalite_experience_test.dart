@@ -140,7 +140,8 @@ void main() {
       print('[SÉRIE D]   $p');
     }
     final seau = chemins
-        .where((p) => !p.contains('performances-detaillees') &&
+        .where((p) =>
+            !p.contains('performances-detaillees') &&
             !p.contains('participants'))
         .length;
     // ignore: avoid_print
@@ -173,7 +174,8 @@ void main() {
       print('[SÉRIE E]   $p');
     }
     final seau = chemins
-        .where((p) => !p.contains('performances-detaillees') &&
+        .where((p) =>
+            !p.contains('performances-detaillees') &&
             !p.contains('participants'))
         .length;
     // ignore: avoid_print

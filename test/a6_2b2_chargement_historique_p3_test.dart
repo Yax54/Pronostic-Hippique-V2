@@ -58,13 +58,11 @@ import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
 // ─────────────────────────── Formatage ─────────────────────────────────────
 
-String _fmt(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String _jour(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _jour(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
@@ -126,17 +124,36 @@ class _Enregistreur {
 // ────────────────────────── État simulé ────────────────────────────────────
 
 const Map<String, double> _poidsDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 const Map<String, double> _scores = <String, double>{
-  '4': 95.0, '7': 88.0, '2': 70.0, '9': 60.0,
-  '1': 55.0, '3': 40.0, '5': 30.0, '8': 20.0,
+  '4': 95.0,
+  '7': 88.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
+  '3': 40.0,
+  '5': 30.0,
+  '8': 20.0,
 };
 
 Map<String, Object> _prefs({List<String>? pronostics}) => <String, Object>{
@@ -172,8 +189,8 @@ IaPronostic _pronostic({required String cle, required DateTime date}) =>
 Future<void> _reset({
   List<IaPronostic> pronostics = const <IaPronostic>[],
 }) async {
-  SharedPreferences.setMockInitialValues(
-      _prefs(pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
+  SharedPreferences.setMockInitialValues(_prefs(
+      pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
   SharedPreferences.resetStatic();
   ArriveeOfficielleService.instance.viderMemoireSeulement();
   ZoneTurfService.viderCachePourResetComplet();
@@ -210,7 +227,10 @@ String _corpsRapports() => json.encode(<Map<String, dynamic>>[
       <String, dynamic>{
         'typePari': 'E_QUINTE_ORDRE',
         'rapports': <Map<String, dynamic>>[
-          <String, dynamic>{'combinaison': '7-4-2-9-1', 'dividendePourUnEuro': 12000},
+          <String, dynamic>{
+            'combinaison': '7-4-2-9-1',
+            'dividendePourUnEuro': 12000
+          },
         ],
       },
     ]);
@@ -366,8 +386,12 @@ void main() {
       ]);
 
       // L0 contient DÉJÀ les deux courses.
-      await _semerL0(cles[0], <List<int>>[<int>[1]]);
-      await _semerL0(cles[1], <List<int>>[<int>[2]]);
+      await _semerL0(cles[0], <List<int>>[
+        <int>[1]
+      ]);
+      await _semerL0(cles[1], <List<int>>[
+        <int>[2]
+      ]);
 
       final rec = _Enregistreur();
       IaMemoryService.instance.sourceProgrammeHistorique = rec.appeler;
@@ -396,7 +420,9 @@ void main() {
         _pronostic(cle: 'R5C1_${_fmt(couverte)}', date: couverte),
         _pronostic(cle: 'R5C2_${_fmt(vide)}', date: vide),
       ]);
-      await _semerL0('R5C1_${_fmt(couverte)}', <List<int>>[<int>[3]]);
+      await _semerL0('R5C1_${_fmt(couverte)}', <List<int>>[
+        <int>[3]
+      ]);
 
       final rec = _Enregistreur();
       IaMemoryService.instance.sourceProgrammeHistorique = rec.appeler;
@@ -425,7 +451,8 @@ void main() {
       // ── Exécution 1 : le chargement échoue ──
       final r1 = await _avecPmu(
           () => IaMemoryService.instance.relancerRecuperationPMU());
-      debugPrint('C1-5 exec1 appels=${rec.jours} tente=${r1['historiqueTente']} '
+      debugPrint(
+          'C1-5 exec1 appels=${rec.jours} tente=${r1['historiqueTente']} '
           'l0Apres=${r1['l0PresentApres']}');
 
       expect(rec.appels, hasLength(1), reason: 'TÉMOIN : un chargement tenté');
@@ -467,7 +494,8 @@ void main() {
 
       final r2 = await _avecPmu(
           () => IaMemoryService.instance.relancerRecuperationPMU());
-      debugPrint('C1-5 exec2 appels=${rec.jours} l0Apres=${r2['l0PresentApres']}');
+      debugPrint(
+          'C1-5 exec2 appels=${rec.jours} l0Apres=${r2['l0PresentApres']}');
 
       expect(rec.appels, hasLength(1),
           reason: 'la MÊME journée doit être retentée : un échec réseau ne '
@@ -503,7 +531,8 @@ void main() {
         () => client,
       );
 
-      expect(reunions, isEmpty, reason: 'TÉMOIN : l\'échec rend une liste vide');
+      expect(reunions, isEmpty,
+          reason: 'TÉMOIN : l\'échec rend une liste vide');
       expect(urls, isNotEmpty, reason: 'TÉMOIN : une requête a bien eu lieu');
 
       // Second appel : il doit RÉÉMETTRE une requête, preuve qu'aucun cache
@@ -533,8 +562,8 @@ void main() {
 
       final avant = DataRefreshService.instance.reunions;
       final avantLongueur = avant.length;
-      final avantIdentite = identical(
-          avant, DataRefreshService.instance.reunions);
+      final avantIdentite =
+          identical(avant, DataRefreshService.instance.reunions);
 
       final rec = _Enregistreur();
       IaMemoryService.instance.sourceProgrammeHistorique = rec.appeler;
@@ -572,8 +601,7 @@ void main() {
     //  chargement historique (`capturerL0`), avec une arrivée différente de
     //  celle des rapports.
     // ═════════════════════════════════════════════════════════════════════
-    test('C1-8 l\'arrivée enregistrée vient de L0, les cotes du PMU',
-        () async {
+    test('C1-8 l\'arrivée enregistrée vient de L0, les cotes du PMU', () async {
       final dep = DateTime.now().subtract(const Duration(days: 13));
       final j = _fmt(dep);
       final cle = 'R9C1_$j';
@@ -581,7 +609,11 @@ void main() {
 
       // Le chargement historique alimente L0 avec une arrivée VOLONTAIREMENT
       // différente de celle que les rapports PMU simulés fourniront.
-      const arriveeL0 = <List<int>>[<int>[3], <int>[8], <int>[5]];
+      const arriveeL0 = <List<int>>[
+        <int>[3],
+        <int>[8],
+        <int>[5]
+      ];
       final rec = _Enregistreur()
         ..capturerL0 = ((DateTime d) async {
           await _semerL0(cle, arriveeL0);
@@ -633,12 +665,16 @@ void main() {
         _pronostic(cle: 'R1C1_${_fmt(dejaCouverte)}', date: dejaCouverte),
         _pronostic(cle: 'R1C2_$j', date: aCharger),
       ]);
-      await _semerL0('R1C1_${_fmt(dejaCouverte)}', <List<int>>[<int>[1]]);
+      await _semerL0('R1C1_${_fmt(dejaCouverte)}', <List<int>>[
+        <int>[1]
+      ]);
 
       // Le chargement simulé alimente L0 de la journée à charger.
       final rec = _Enregistreur()
         ..capturerL0 = ((DateTime d) async {
-          await _semerL0('R1C2_$j', <List<int>>[<int>[4]]);
+          await _semerL0('R1C2_$j', <List<int>>[
+            <int>[4]
+          ]);
         });
       IaMemoryService.instance.sourceProgrammeHistorique = rec.appeler;
 
@@ -659,8 +695,8 @@ void main() {
       expect(
         (rapport['l0PresentApres'] as int) - (rapport['l0PresentAvant'] as int),
         1,
-          reason: 'le delta doit correspondre aux courses effectivement '
-              'couvertes par le chargement',
+        reason: 'le delta doit correspondre aux courses effectivement '
+            'couvertes par le chargement',
       );
 
       // La mesure 2-b-1 reste cohérente : elle est prise APRÈS le chargement,
@@ -758,7 +794,9 @@ void main() {
           final jj = _fmt(d);
           for (final p in IaMemoryService.instance.pronostics) {
             if (p.courseKey.endsWith('_$jj')) {
-              await _semerL0(p.courseKey, <List<int>>[<int>[6]]);
+              await _semerL0(p.courseKey, <List<int>>[
+                <int>[6]
+              ]);
             }
           }
         });

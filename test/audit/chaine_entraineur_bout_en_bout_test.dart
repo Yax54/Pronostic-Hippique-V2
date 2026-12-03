@@ -24,8 +24,8 @@ void main() {
   test('E1 — sans dépôt ouvert, aucune valeur inventée', () async {
     // Le dépôt SQLite n'est pas ouvert dans cet environnement : la chaîne doit
     // alors rendre la chaîne vide, jamais une valeur par défaut fabriquée.
-    final String csv = await CorpusPerformancesService.instance
-        .statsEntraineurCsv(
+    final String csv =
+        await CorpusPerformancesService.instance.statsEntraineurCsv(
       nomCheval: 'CHEVAL INEXISTANT',
       nomEntraineur: 'ENTRAINEUR INEXISTANT',
     );

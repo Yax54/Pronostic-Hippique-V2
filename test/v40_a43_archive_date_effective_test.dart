@@ -47,7 +47,11 @@ const List<int> arriveeGagnante = <int>[3, 7, 1, 5, 2];
 const List<int> arriveePerdante = <int>[9, 8, 6, 4, 10];
 
 const Map<String, double> scoresIA = <String, double>{
-  '3': 92.0, '7': 84.0, '1': 76.0, '5': 68.0, '2': 60.0,
+  '3': 92.0,
+  '7': 84.0,
+  '1': 76.0,
+  '5': 68.0,
+  '2': 60.0,
 };
 
 /// Pronostic synthétique.
@@ -68,9 +72,8 @@ IaPronostic prono({
       scoresIA: scoresIA,
       scoresCriteres: const <String, ScoresCriteres>{},
       resultatsReels: resolu,
-      arriveeReelle: resolu
-          ? (gagnant ? arriveeGagnante : arriveePerdante)
-          : null,
+      arriveeReelle:
+          resolu ? (gagnant ? arriveeGagnante : arriveePerdante) : null,
       typePariConseille: typePari,
       confiancePredite: 71.0,
       varianceScores: 12.5,
@@ -181,16 +184,11 @@ void main() {
       () async {
     await amorcerShards(<String, List<IaPronostic>>{
       '2024-01': <IaPronostic>[
-        prono(
-            cle: 'R1C3_15062024',
-            jour: DateTime(2024, 6, 15),
-            gagnant: true),
+        prono(cle: 'R1C3_15062024', jour: DateTime(2024, 6, 15), gagnant: true),
       ],
       '2024-02': <IaPronostic>[
         prono(
-            cle: 'R2C4_16062024',
-            jour: DateTime(2024, 6, 16),
-            gagnant: false),
+            cle: 'R2C4_16062024', jour: DateTime(2024, 6, 16), gagnant: false),
       ],
     });
     final svc = IaMemoryService.instance;
@@ -309,15 +307,15 @@ void main() {
   // ═════════════════════ A4-3-7 · MÉMOIRE PRIORITAIRE ══════════════════════
   test('A4-3-7 — la mémoire active reste prioritaire', () async {
     const cle = 'R1C8_15062024';
-    final enMemoire = prono(cle: cle, jour: DateTime(2024, 6, 15), gagnant: true);
+    final enMemoire =
+        prono(cle: cle, jour: DateTime(2024, 6, 15), gagnant: true);
     final enArchive =
         prono(cle: cle, jour: DateTime(2024, 6, 15), gagnant: false);
 
     final store = <String, Object>{
       'flutter.$kFlagMigration': true,
       'flutter.$kPronosticsKey': <String>[json.encode(enMemoire.toJson())],
-      'flutter.${kShardPrefix}2024-02':
-          encoderShard(<IaPronostic>[enArchive]),
+      'flutter.${kShardPrefix}2024-02': encoderShard(<IaPronostic>[enArchive]),
     };
     SharedPreferences.setMockInitialValues(store);
     SharedPreferences.resetStatic();
@@ -345,8 +343,8 @@ void main() {
         prono(cle: 'R1C9_15062024', jour: DateTime(2024, 6, 15)),
       ],
     });
-    expect(
-        IaArchiveService.instance.versionsDuMoisParDate('2024-06'), hasLength(1));
+    expect(IaArchiveService.instance.versionsDuMoisParDate('2024-06'),
+        hasLength(1));
 
     await redemarrer();
 
@@ -370,8 +368,8 @@ void main() {
         prono(cle: 'R1C10_15062024', jour: DateTime(2024, 6, 15)),
       ],
     });
-    expect(
-        IaArchiveService.instance.versionsDuMoisParDate('2024-06'), hasLength(1));
+    expect(IaArchiveService.instance.versionsDuMoisParDate('2024-06'),
+        hasLength(1));
 
     // Étape 1 — vidage PUR de l'état RAM (sans relecture) :
     // l'index doit disparaître avec les shards, aucun orphelin.
@@ -383,8 +381,8 @@ void main() {
 
     // Étape 2 — rechargement : l'index est reconstruit à l'identique.
     await IaArchiveService.instance.charger();
-    expect(
-        IaArchiveService.instance.versionsDuMoisParDate('2024-06'), hasLength(1),
+    expect(IaArchiveService.instance.versionsDuMoisParDate('2024-06'),
+        hasLength(1),
         reason: 'index reconstruit après rechargement');
 
     // Étape 3 — réinitialisation complète (vidage + relecture) :
@@ -396,7 +394,8 @@ void main() {
         reason: 'aucune double indexation après réinitialisation');
 
     // ignore: avoid_print
-    print('A4-3-9 vidage → 0 | rechargement → 1 | réinit → ${apresReinit.length}');
+    print(
+        'A4-3-9 vidage → 0 | rechargement → 1 | réinit → ${apresReinit.length}');
   });
 
   // ═════════════════════ A4-3-10 · EFFACEMENT TOTAL ═════════════════════════
@@ -417,7 +416,8 @@ void main() {
     expect(a.nbVersionsArchivees, 0);
 
     // ignore: avoid_print
-    print('A4-3-10 après effacerTout : parDate=${a.versionsDuMoisParDate('2024-06').length} '
+    print(
+        'A4-3-10 après effacerTout : parDate=${a.versionsDuMoisParDate('2024-06').length} '
         'mois=${a.moisConnus}');
   });
 
@@ -453,8 +453,7 @@ void main() {
   });
 
   // ═════════════════════ A4-3-12 · ÉQUIVALENCE ══════════════════════════════
-  test('A4-3-12 — équivalence avec l\'ancien comportement (24 mois)',
-      () async {
+  test('A4-3-12 — équivalence avec l\'ancien comportement (24 mois)', () async {
     // Archive correctement rangée : chaque version dans le shard de sa date.
     final shards = <String, List<IaPronostic>>{};
     for (int m = 1; m <= 12; m++) {
@@ -484,10 +483,12 @@ void main() {
 
     var identiques = 0;
     for (final mois in a.moisConnus) {
-      final parDate = a.versionsDuMoisParDate(mois)
+      final parDate = a
+          .versionsDuMoisParDate(mois)
           .map((p) => IaArchiveService.empreinteDe(p))
           .toSet();
-      final parShard = a.versionsDuMois(mois)
+      final parShard = a
+          .versionsDuMois(mois)
           .map((p) => IaArchiveService.empreinteDe(p))
           .toSet();
       expect(parDate, parShard, reason: 'mois $mois non équivalent');
@@ -562,10 +563,7 @@ void main() {
     await amorcerShards(<String, List<IaPronostic>>{
       '2024-03': <IaPronostic>[
         // Type vide → jamais compté dans le calendrier.
-        prono(
-            cle: 'R1C16_15062024',
-            jour: DateTime(2024, 6, 15),
-            typePari: ''),
+        prono(cle: 'R1C16_15062024', jour: DateTime(2024, 6, 15), typePari: ''),
         // « À surveiller » → jamais compté (A4-4 non traitée).
         prono(
             cle: 'R2C17_16062024',
@@ -582,8 +580,8 @@ void main() {
     expect(data.containsKey(17), isTrue, reason: 'type valide compté');
 
     // Les 3 versions existent bien dans l'index par date.
-    expect(
-        IaArchiveService.instance.versionsDuMoisParDate('2024-06'), hasLength(3),
+    expect(IaArchiveService.instance.versionsDuMoisParDate('2024-06'),
+        hasLength(3),
         reason: 'l\'index ne filtre pas : le filtre métier reste en aval');
 
     // ignore: avoid_print

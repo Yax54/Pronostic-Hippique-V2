@@ -107,7 +107,8 @@ class _Store extends SharedPreferencesStorePlatform {
       GetAllParameters parameters) async {
     getAllCount++;
     if (leverTousGetAll || echecsGetAll.contains(getAllCount)) {
-      throw StateError('getAllWithParameters — échec PROVOQUÉ (appel $getAllCount)');
+      throw StateError(
+          'getAllWithParameters — échec PROVOQUÉ (appel $getAllCount)');
     }
     final prefix = parameters.filter.prefix;
     return <String, Object>{
@@ -474,8 +475,8 @@ void main() {
     test('F4a — store illisible au diagnostic → avertissement, pas de groupe',
         () async {
       _semerRatings(<String, double>{'C11 FOXTROT|PLAT': 1499.0});
-      store.semer(kCleRegistre, _registreCoherent(
-          <String, double>{'C11 FOXTROT|PLAT': 1499.0}));
+      store.semer(kCleRegistre,
+          _registreCoherent(<String, double>{'C11 FOXTROT|PLAT': 1499.0}));
       store.semer(kCleTs, 1794900700000);
       await _accorderRamAuDisque();
 
@@ -540,9 +541,11 @@ void main() {
       expect(res.succes, isFalse);
       expect(res.erreur, isNotNull);
       expect(res.avertissements, isEmpty,
-          reason: 'une exception ne doit pas être requalifiée en avertissement');
+          reason:
+              'une exception ne doit pas être requalifiée en avertissement');
       expect(res.complet, isFalse);
-      expect(res.filePath, isNull, reason: 'aucun fichier ne doit être produit');
+      expect(res.filePath, isNull,
+          reason: 'aucun fichier ne doit être produit');
     });
   });
 
@@ -682,7 +685,8 @@ void main() {
     test('F8b — un export complet reste complet après copie (contrôle +)',
         () async {
       _semerRatings(<String, double>{'C11 LIMA|PLAT': 1444.0});
-      _semerRegistre(_registreCoherent(<String, double>{'C11 LIMA|PLAT': 1444.0}));
+      _semerRegistre(
+          _registreCoherent(<String, double>{'C11 LIMA|PLAT': 1444.0}));
       await _accorderRamAuDisque();
 
       final ExportResult res =

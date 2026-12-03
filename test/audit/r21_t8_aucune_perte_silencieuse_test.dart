@@ -72,23 +72,25 @@ void main() {
     FileNotifsDart.reinitialiserDiagnosticPourTest();
   });
 
-  test('T1 — canal indisponible : l\'identifiant N\'EST PAS consommé, la '
+  test(
+      'T1 — canal indisponible : l\'identifiant N\'EST PAS consommé, la '
       'seconde tentative aboutit', () async {
     _installerNatif(ok: true, disponible: false);
     final AlertService s = AlertService.instance;
     await s.reinitialiserHistoriquePourTest();
 
     // Première tentative : le canal est absent, donc rien n'est persisté.
-    final bool premier =
-        await s.emettreAlertePourTest(id: 'notif-perdue-1', titre: 'T', message: 'M');
-    expect(premier, isTrue, reason: 'l\'alerte est bien ENREGISTRÉE localement');
+    final bool premier = await s.emettreAlertePourTest(
+        id: 'notif-perdue-1', titre: 'T', message: 'M');
+    expect(premier, isTrue,
+        reason: 'l\'alerte est bien ENREGISTRÉE localement');
     // Laisser la continuation s\'exécuter.
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
     // Deuxième tentative, canal toujours absent : elle doit être ACCEPTÉE,
     // car la première n\'a rien persisté.
-    final bool second =
-        await s.emettreAlertePourTest(id: 'notif-perdue-1', titre: 'T', message: 'M');
+    final bool second = await s.emettreAlertePourTest(
+        id: 'notif-perdue-1', titre: 'T', message: 'M');
     expect(second, isTrue,
         reason: 'R21 §2 : la première tentative n\'ayant rien persisté, '
             'l\'identifiant NE DOIT PAS être consommé. La seconde tentative '
@@ -96,7 +98,8 @@ void main() {
             'définitivement.');
   });
 
-  test('T2 — TÉMOIN NÉGATIF : si l\'identifiant est consommé d\'abord, la '
+  test(
+      'T2 — TÉMOIN NÉGATIF : si l\'identifiant est consommé d\'abord, la '
       'seconde tentative est REFUSÉE (perte silencieuse)', () async {
     _installerNatif(ok: true, disponible: false);
     final AlertService s = AlertService.instance;

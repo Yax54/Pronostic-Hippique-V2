@@ -135,8 +135,8 @@ IaPronostic _pronostic() => IaPronostic(
 /// (tri par rang) soit déterministe, et `scoreIA` porte une domination nette
 /// du favori : c'est cette domination qui rend l'effet du facteur de
 /// calibration MESURABLE sur `confianceIA`.
-ZtPartant _partant(String numero, String nom, String cote, double score,
-        int rang) =>
+ZtPartant _partant(
+        String numero, String nom, String cote, double score, int rang) =>
     ZtPartant(
       numero: numero,
       nom: nom,
@@ -271,7 +271,8 @@ void main() {
     print('─────────────────────────────────────────────────────────────');
 
     expect(calibApres, kCalibNeutre,
-        reason: 'Le reset doit rendre les poids d\'usine (dont la calibration).');
+        reason:
+            'Le reset doit rendre les poids d\'usine (dont la calibration).');
     expect(registreApres, kCalibNeutre,
         reason: 'BL1-A05 : le registre STATIQUE doit suivre le reset. Avant '
             'correction il restait à $kCalibApprise alors que les poids '
@@ -324,7 +325,8 @@ void main() {
             'c\'est la valeur d\'entrée du facteur qui est enfin la bonne.');
   });
 
-  test('A5-3 — `resetPoids()` ne touche NI aux seuils, NI à l\'historique, '
+  test(
+      'A5-3 — `resetPoids()` ne touche NI aux seuils, NI à l\'historique, '
       'NI au journal', () async {
     // Un historique non vide est indispensable : sur une mémoire vide, une
     // suppression accidentelle serait invisible.
@@ -384,7 +386,8 @@ void main() {
   //  A1 — PROTECTION DU BOUTON « Reset »
   // ═══════════════════════════════════════════════════════════════════════
 
-  testWidgets('A1-1/A1-2 — le bouton « Reset » exige une confirmation, et '
+  testWidgets(
+      'A1-1/A1-2 — le bouton « Reset » exige une confirmation, et '
       '« Annuler » ne modifie rien', (WidgetTester tester) async {
     // `avecPronostic: true` : sans donnée, l'onglet affiche son écran d'accueil
     // et le bouton « Reset » n'est pas monté (mode mémoire vide).
@@ -406,10 +409,7 @@ void main() {
         final m = re.allMatches(d.toString());
         debordements.add(m.isEmpty
             ? 'emplacement inconnu'
-            : m
-                .map((x) => '${x.group(1)}:${x.group(2)}')
-                .take(2)
-                .join(' → '));
+            : m.map((x) => '${x.group(1)}:${x.group(2)}').take(2).join(' → '));
       }
     };
 
@@ -417,113 +417,114 @@ void main() {
     await http.runWithClient(() async {
       await tester.binding.setSurfaceSize(const Size(900, 30000));
       try {
-      await tester.pumpWidget(
-        ChangeNotifierProvider<PmuProvider>.value(
-          value: PmuProvider(),
-          child: MaterialApp(
-            home: Scaffold(
-              body: IaPerformanceScreen(alertService: AlertService.instance),
+        await tester.pumpWidget(
+          ChangeNotifierProvider<PmuProvider>.value(
+            value: PmuProvider(),
+            child: MaterialApp(
+              home: Scaffold(
+                body: IaPerformanceScreen(alertService: AlertService.instance),
+              ),
             ),
           ),
-        ),
-      );
-      // `_autoRecreerSiVide()` attend 600 ms : on dépasse pour ne pas laisser
-      // de minuterie en vol à la destruction de l'arbre.
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      await tester.pump(const Duration(milliseconds: 700));
-      for (var i = 0; i < 6; i++) {
-        await tester.pump(const Duration(milliseconds: 20));
-      }
+        );
+        // `_autoRecreerSiVide()` attend 600 ms : on dépasse pour ne pas laisser
+        // de minuterie en vol à la destruction de l'arbre.
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await tester.pump(const Duration(milliseconds: 700));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
 
-      final mem = IaMemoryService.instance;
-      final avant = mem.poids.calibrationScore;
+        final mem = IaMemoryService.instance;
+        final avant = mem.poids.calibrationScore;
 
-      // ── Le bouton RÉEL est cherché par son libellé de production ──
-      final bouton = find.text('Reset');
-      expect(bouton, findsWidgets,
-          reason: 'Le bouton « Reset » doit exister dans l\'onglet Poids : '
-              'on n\'ajoute pas une protection autour d\'un bouton absent.');
+        // ── Le bouton RÉEL est cherché par son libellé de production ──
+        final bouton = find.text('Reset');
+        expect(bouton, findsWidgets,
+            reason: 'Le bouton « Reset » doit exister dans l\'onglet Poids : '
+                'on n\'ajoute pas une protection autour d\'un bouton absent.');
 
-      final nbBoutons = tester.widgetList(bouton).length;
-      // ignore: avoid_print
-      print('─── MESURE A1-1 (bouton Reset) ────────────────────────────');
-      // ignore: avoid_print
-      print('  occurrences du libellé « Reset » : $nbBoutons');
-      // ignore: avoid_print
-      print('  calibration avant interaction   : $avant');
+        final nbBoutons = tester.widgetList(bouton).length;
+        // ignore: avoid_print
+        print('─── MESURE A1-1 (bouton Reset) ────────────────────────────');
+        // ignore: avoid_print
+        print('  occurrences du libellé « Reset » : $nbBoutons');
+        // ignore: avoid_print
+        print('  calibration avant interaction   : $avant');
 
-      await tester.tap(bouton.first);
-      await tester.pumpAndSettle();
+        await tester.tap(bouton.first);
+        await tester.pumpAndSettle();
 
-      // ── Un dialogue doit être présent, et RIEN ne doit avoir bougé ──
-      final dialogue = find.byType(AlertDialog);
-      expect(dialogue, findsOneWidget,
-          reason: 'BL1-A01 : la première pression doit ouvrir une '
-              'confirmation, pas exécuter le reset.');
+        // ── Un dialogue doit être présent, et RIEN ne doit avoir bougé ──
+        final dialogue = find.byType(AlertDialog);
+        expect(dialogue, findsOneWidget,
+            reason: 'BL1-A01 : la première pression doit ouvrir une '
+                'confirmation, pas exécuter le reset.');
 
-      final titre = find.text('Réinitialiser les poids IA ?');
-      expect(titre, findsOneWidget);
+        final titre = find.text('Réinitialiser les poids IA ?');
+        expect(titre, findsOneWidget);
 
-      final apresOuverture = mem.poids.calibrationScore;
-      // ignore: avoid_print
-      print('  dialogue ouvert : OUI');
-      // ignore: avoid_print
-      print('  calibration après OUVERTURE    : $apresOuverture');
-      // ignore: avoid_print
-      print('  le texte énonce le périmètre  : '
-          '${find.textContaining("CONSERVÉ").evaluate().isNotEmpty}');
-      expect(apresOuverture, avant,
-          reason: 'Ouvrir une confirmation ne doit RIEN modifier. Avant '
-              'correction, le simple contact exécutait déjà le reset.');
+        final apresOuverture = mem.poids.calibrationScore;
+        // ignore: avoid_print
+        print('  dialogue ouvert : OUI');
+        // ignore: avoid_print
+        print('  calibration après OUVERTURE    : $apresOuverture');
+        // ignore: avoid_print
+        print('  le texte énonce le périmètre  : '
+            '${find.textContaining("CONSERVÉ").evaluate().isNotEmpty}');
+        expect(apresOuverture, avant,
+            reason: 'Ouvrir une confirmation ne doit RIEN modifier. Avant '
+                'correction, le simple contact exécutait déjà le reset.');
 
-      // ── Branche ANNULER : aucune modification ──
-      await tester.tap(find.text('Annuler'));
-      await tester.pumpAndSettle();
+        // ── Branche ANNULER : aucune modification ──
+        await tester.tap(find.text('Annuler'));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsNothing,
-          reason: '« Annuler » doit refermer le dialogue.');
-      final apresAnnulation = mem.poids.calibrationScore;
-      // ignore: avoid_print
-      print('  calibration après ANNULER      : $apresAnnulation');
+        expect(find.byType(AlertDialog), findsNothing,
+            reason: '« Annuler » doit refermer le dialogue.');
+        final apresAnnulation = mem.poids.calibrationScore;
+        // ignore: avoid_print
+        print('  calibration après ANNULER      : $apresAnnulation');
 
-      expect(apresAnnulation, avant,
-          reason: 'BL1-A01 : « Annuler » ne doit produire AUCUN effet. C\'est '
-              'la branche qui manquait totalement avant correction.');
+        expect(apresAnnulation, avant,
+            reason:
+                'BL1-A01 : « Annuler » ne doit produire AUCUN effet. C\'est '
+                'la branche qui manquait totalement avant correction.');
 
-      // ── Branche CONFIRMER : le reset a bien lieu (contre-épreuve) ──
-      await tester.tap(bouton.first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Réinitialiser'));
-      await tester.pumpAndSettle();
+        // ── Branche CONFIRMER : le reset a bien lieu (contre-épreuve) ──
+        await tester.tap(bouton.first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Réinitialiser'));
+        await tester.pumpAndSettle();
 
-      final apresConfirmation = mem.poids.calibrationScore;
-      final registreApres = IaCalibrationRegistry.value;
+        final apresConfirmation = mem.poids.calibrationScore;
+        final registreApres = IaCalibrationRegistry.value;
 
-      // ignore: avoid_print
-      print('  calibration après CONFIRMER    : $apresConfirmation');
-      // ignore: avoid_print
-      print('  registre après CONFIRMER       : $registreApres');
-      // ignore: avoid_print
-      print('─────────────────────────────────────────────────────────────');
+        // ignore: avoid_print
+        print('  calibration après CONFIRMER    : $apresConfirmation');
+        // ignore: avoid_print
+        print('  registre après CONFIRMER       : $registreApres');
+        // ignore: avoid_print
+        print('─────────────────────────────────────────────────────────────');
 
-      expect(apresConfirmation, kCalibNeutre,
-          reason: 'La branche de confirmation doit RÉELLEMENT exécuter le '
-              'reset : sans cette contre-épreuve, le test ne prouverait que '
-              'l\'existence d\'un dialogue, pas son effet.');
-      expect(registreApres, kCalibNeutre,
-          reason: 'Le geste de l\'utilisateur passe par `resetPoids()` : la '
-              'resynchronisation BL1-A05 doit donc être visible ici aussi.');
+        expect(apresConfirmation, kCalibNeutre,
+            reason: 'La branche de confirmation doit RÉELLEMENT exécuter le '
+                'reset : sans cette contre-épreuve, le test ne prouverait que '
+                'l\'existence d\'un dialogue, pas son effet.');
+        expect(registreApres, kCalibNeutre,
+            reason: 'Le geste de l\'utilisateur passe par `resetPoids()` : la '
+                'resynchronisation BL1-A05 doit donc être visible ici aussi.');
 
-      // ignore: avoid_print
-      print('  débordements de rendu : ${debordements.length}'
-          '${debordements.isEmpty ? "" : " → $debordements"}');
+        // ignore: avoid_print
+        print('  débordements de rendu : ${debordements.length}'
+            '${debordements.isEmpty ? "" : " → $debordements"}');
 
-      // Démontage propre.
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 900));
-      await tester.binding.setSurfaceSize(null);
+        // Démontage propre.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 900));
+        await tester.binding.setSurfaceSize(null);
       } finally {
         FlutterError.onError = ancien;
       }

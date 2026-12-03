@@ -209,8 +209,8 @@ Future<void> _monterDialogue(
           filtreInitial: filtre,
           filtreDebutInitial: debut,
           filtreFinInitial: fin,
-          buildCarte: (pr, type) =>
-              Text('CARTE::${pr.courseKey}', key: ValueKey<String>(pr.courseKey)),
+          buildCarte: (pr, type) => Text('CARTE::${pr.courseKey}',
+              key: ValueKey<String>(pr.courseKey)),
           chipStat: (txt, coul) => Text('CHIP::$txt'),
           green: const Color(0xFF4CAF7D),
         ),
@@ -249,15 +249,20 @@ void main() {
   //
   //  Conséquence mesurable : sur la MÊME journée, l'un affiche N, l'autre 0.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z3-A / N6 — même jour, « Aujourd\'hui » et « Période » ne donnent pas le même total',
+  test(
+      'Z3-A / N6 — même jour, « Aujourd\'hui » et « Période » ne donnent pas le même total',
       () async {
     final DateTime now = DateTime.now();
     final DateTime debutJour = DateTime(now.year, now.month, now.day);
 
     // Deux pronostics RÉSOLUS et BONS aujourd'hui, de type `Gagnant+Placé`.
     final pronostics = <IaPronostic>[
-      _pronostic(datePronostic: debutJour.add(const Duration(hours: 14)), suffixe: 'A'),
-      _pronostic(datePronostic: debutJour.add(const Duration(hours: 15)), suffixe: 'B'),
+      _pronostic(
+          datePronostic: debutJour.add(const Duration(hours: 14)),
+          suffixe: 'A'),
+      _pronostic(
+          datePronostic: debutJour.add(const Duration(hours: 15)),
+          suffixe: 'B'),
     ];
 
     // `historiqueComplet` NE contient PAS aujourd'hui : c'est l'état réel
@@ -273,10 +278,8 @@ void main() {
     // ★ LOT Z3-A : l'écran lit désormais `statsJourUnique(auj, auj)`, qui agrège
     //   `precisionAujourdhuiDepuisPronostics` ET `historiqueComplet`. On mesure
     //   donc la MÊME fonction que l'écran, au lieu de l'une de ses deux sources.
-    final DateTime aujJ =
-        DateTime(now.year, now.month, now.day);
-    final Map<String, int> auj =
-        _statsChargee().statsJourUnique(aujJ, aujJ);
+    final DateTime aujJ = DateTime(now.year, now.month, now.day);
+    final Map<String, int> auj = _statsChargee().statsJourUnique(aujJ, aujJ);
 
     // DÉLÉGUÉ PUBLIC EXACT du filtre « Période personnalisée » quand la
     // plage inclut aujourd'hui (ia_performance_screen.dart).
@@ -291,27 +294,34 @@ void main() {
     // ignore: avoid_print
     print('─── MESURE Z3-A / N6 (« aujourd\'hui » vs « période ») ─────');
     // ignore: avoid_print
-    print('  TÉMOIN pronostics chargés        : ${IaMemoryService.instance.pronostics.length}');
+    print(
+        '  TÉMOIN pronostics chargés        : ${IaMemoryService.instance.pronostics.length}');
     // ignore: avoid_print
-    print('  TÉMOIN stats chargées            : ${IaMemoryService.instance.precisionParType.length}');
+    print(
+        '  TÉMOIN stats chargées            : ${IaMemoryService.instance.precisionParType.length}');
     // ignore: avoid_print
-    print('  source « Aujourd\'hui » (pronostics) : nb=${auj['nb']} bons=${auj['bons']}');
+    print(
+        '  source « Aujourd\'hui » (pronostics) : nb=${auj['nb']} bons=${auj['bons']}');
     // ignore: avoid_print
-    print('  source « Période » (historiqueComplet) : nb=${periodeAuj['nb']} bons=${periodeAuj['bons']}');
+    print(
+        '  source « Période » (historiqueComplet) : nb=${periodeAuj['nb']} bons=${periodeAuj['bons']}');
     // ignore: avoid_print
-    print('  jours de historiqueComplet : ${_statsChargee().historiqueComplet.map((e) => e['d']).toList()}');
+    print(
+        '  jours de historiqueComplet : ${_statsChargee().historiqueComplet.map((e) => e['d']).toList()}');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
     // TÉMOINS — le harnais a bien chargé les deux sources.
     expect(IaMemoryService.instance.pronostics, hasLength(2),
-        reason: 'TÉMOIN : les pronostics doivent être chargés depuis le disque simulé');
+        reason:
+            'TÉMOIN : les pronostics doivent être chargés depuis le disque simulé');
     expect(IaMemoryService.instance.precisionParType, isNotEmpty,
         reason: 'TÉMOIN : les stats par type doivent être chargées');
 
     // ASSERTION 1 — « Aujourd'hui » voit réellement les 2 pronostics.
     expect(auj['nb'], 2,
-        reason: 'le filtre Aujourd\'hui doit compter les 2 pronostics résolus du jour');
+        reason:
+            'le filtre Aujourd\'hui doit compter les 2 pronostics résolus du jour');
 
     // ASSERTION 2 — le total obtenu doit être le MÊME que par « Période »
     //               restreinte à aujourd'hui. C'est la cohérence attendue par
@@ -337,15 +347,18 @@ void main() {
   //  fenêtre. La définition attendue est « 6 jours historiques + aujourd'hui »
   //  = 7 DATES : `d-6`, `d-5`, `d-4`, `d-3`, `d-2`, `d-1`, `d`.
   // ───────────────────────────────────────────────────────────────────────
-  testWidgets('Z3-B / N5 — le filtre « 7 jrs » du dialogue vivant inclut d-7 (8 dates)',
+  testWidgets(
+      'Z3-B / N5 — le filtre « 7 jrs » du dialogue vivant inclut d-7 (8 dates)',
       (tester) async {
     final DateTime now = DateTime.now();
     final DateTime debutJour = DateTime(now.year, now.month, now.day);
 
     // Course à d-7, à 23 h 59 : hors des 7 dates attendues (d-6 .. d).
-    final DateTime dateD7 = DateTime(now.year, now.month, now.day - 7, 23, 59, 59);
+    final DateTime dateD7 =
+        DateTime(now.year, now.month, now.day - 7, 23, 59, 59);
     // Course à d-6, à 12 h : dans les 7 dates attendues.
-    final DateTime dateD6 = DateTime(now.year, now.month, now.day - 6, 12, 0, 0);
+    final DateTime dateD6 =
+        DateTime(now.year, now.month, now.day - 6, 12, 0, 0);
 
     final p7 = _pronostic(datePronostic: dateD7, suffixe: 'D7');
     final p6 = _pronostic(datePronostic: dateD6, suffixe: 'D6');
@@ -356,11 +369,13 @@ void main() {
     await _monterDialogue(tester, stats: stats, filtre: '7j');
 
     final bool d7Present = find
-        .byWidgetPredicate((w) => w is Text && (w.data ?? '').contains(p7.courseKey))
+        .byWidgetPredicate(
+            (w) => w is Text && (w.data ?? '').contains(p7.courseKey))
         .evaluate()
         .isNotEmpty;
     final bool d6Present = find
-        .byWidgetPredicate((w) => w is Text && (w.data ?? '').contains(p6.courseKey))
+        .byWidgetPredicate(
+            (w) => w is Text && (w.data ?? '').contains(p6.courseKey))
         .evaluate()
         .isNotEmpty;
 
@@ -386,7 +401,8 @@ void main() {
 
     // ASSERTION — d-7 doit être EXCLU de « 7 derniers jours ».
     expect(d7Present, isFalse,
-        reason: 'N5 (ia_performance_dialogs.dart:120-126) — le filtre « 7 jrs » '
+        reason:
+            'N5 (ia_performance_dialogs.dart:120-126) — le filtre « 7 jrs » '
             'utilise `DateTime.now().subtract(const Duration(days: 7))`, soit '
             '7x24 h et non 7 dates. Le pronostic daté du ${_iso(dateD7)} '
             '23:59:59 (il y a 7 jours calendaires) est donc INCLUS alors que '
@@ -401,19 +417,22 @@ void main() {
   //  (d-6 .. d-1 pour la partie historique) et interdit de « corriger » N5
   //  en cassant le seul consommateur qui est déjà juste.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z3-C / N5 — contrôle : la fenêtre historique de « 7 j » couvre bien d-6 .. d-1',
+  test(
+      'Z3-C / N5 — contrôle : la fenêtre historique de « 7 j » couvre bien d-6 .. d-1',
       () async {
     final DateTime now = DateTime.now();
     final DateTime debutJour = DateTime(now.year, now.month, now.day);
     final DateTime debutHist = debutJour.subtract(const Duration(days: 6));
-    final DateTime finHist = DateTime(now.year, now.month, now.day - 1, 23, 59, 59, 999);
+    final DateTime finHist =
+        DateTime(now.year, now.month, now.day - 1, 23, 59, 59, 999);
 
     final stats = _stats(parJour: <String, int>{
       _iso(DateTime(now.year, now.month, now.day - 8)): 100, // hors fenêtre
       _iso(DateTime(now.year, now.month, now.day - 7)): 100, // hors fenêtre
       _iso(debutHist): 1, // d-6 : PREMIER jour inclus
       _iso(DateTime(now.year, now.month, now.day - 3)): 1,
-      _iso(DateTime(now.year, now.month, now.day - 1)): 1, // d-1 : DERNIER inclus
+      _iso(DateTime(now.year, now.month, now.day - 1)):
+          1, // d-1 : DERNIER inclus
       _iso(debutJour): 100, // aujourd'hui : HORS de la partie historique
     });
 
@@ -426,7 +445,8 @@ void main() {
     // ignore: avoid_print
     print('  statsPourPeriode -> nb=${res['nb']} bons=${res['bons']}');
     // ignore: avoid_print
-    print('  attendu nb=3  (d-6 + d-3 + d-1 ; d-7, d-8 et aujourd\'hui exclus)');
+    print(
+        '  attendu nb=3  (d-6 + d-3 + d-1 ; d-7, d-8 et aujourd\'hui exclus)');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -444,7 +464,8 @@ void main() {
   //  entre 23h57 et minuit »). Le test FIXE la borne mesurée pour servir de
   //  non-régression, et rend l'arbitrage explicite.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z3-D / N6 — passage à minuit : un pronostic de la veille 23:58 est compté aujourd\'hui',
+  test(
+      'Z3-D / N6 — passage à minuit : un pronostic de la veille 23:58 est compté aujourd\'hui',
       () async {
     final DateTime now = DateTime.now();
     final DateTime debutJour = DateTime(now.year, now.month, now.day);
@@ -457,7 +478,8 @@ void main() {
     await _semer(
       stats: null,
       pronostics: <IaPronostic>[
-        _pronostic(datePronostic: veille2358, suffixe: 'V58'), // dans la fenêtre
+        _pronostic(
+            datePronostic: veille2358, suffixe: 'V58'), // dans la fenêtre
         _pronostic(datePronostic: veille2356, suffixe: 'V56'), // hors fenêtre
         _pronostic(datePronostic: matin0005, suffixe: 'M05'), // dans la fenêtre
       ],
@@ -475,11 +497,14 @@ void main() {
     // ignore: avoid_print
     print('  fenêtre réelle = debutJour - 3 min  ..  debutJour + 24 h');
     // ignore: avoid_print
-    print('  veille 23:58 (debutJour - 2 min) -> compté ? ${veille2358.isAfter(debutJour.subtract(const Duration(minutes: 3)))}');
+    print(
+        '  veille 23:58 (debutJour - 2 min) -> compté ? ${veille2358.isAfter(debutJour.subtract(const Duration(minutes: 3)))}');
     // ignore: avoid_print
-    print('  veille 23:56 (debutJour - 4 min) -> compté ? ${veille2356.isAfter(debutJour.subtract(const Duration(minutes: 3)))}');
+    print(
+        '  veille 23:56 (debutJour - 4 min) -> compté ? ${veille2356.isAfter(debutJour.subtract(const Duration(minutes: 3)))}');
     // ignore: avoid_print
-    print('  total retenu pour « Aujourd\'hui » : nb=${auj['nb']} bons=${auj['bons']}');
+    print(
+        '  total retenu pour « Aujourd\'hui » : nb=${auj['nb']} bons=${auj['bons']}');
     // ignore: avoid_print
     print('  attendu nb=2  (23:58 + 00:05 ; 23:56 exclu)');
     // ignore: avoid_print
@@ -499,7 +524,8 @@ void main() {
   //  Attendu : VERT. Vérifie que `statsPourPeriode` compare des DATES (minuit
   //  à minuit), donc que la borne de fin est bien INCLUSIVE.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z3-E / N6 — la période personnalisée est inclusive aux deux bornes', () {
+  test('Z3-E / N6 — la période personnalisée est inclusive aux deux bornes',
+      () {
     final DateTime d = DateTime(2026, 11, 19);
 
     final stats = _stats(parJour: <String, int>{

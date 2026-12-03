@@ -363,7 +363,8 @@ void main() {
       expect(diag.etabli, isTrue, reason: 'le diagnostic doit être établi');
       expect(diag.coherence, DiagnosticCoherenceElo.registreAbsent);
       expect(diag.origine, OrigineRegistreElo.courante,
-          reason: '0 rating persisté ⇒ premier usage, PAS « historique inconnu »');
+          reason:
+              '0 rating persisté ⇒ premier usage, PAS « historique inconnu »');
       expect(diag.nombrePersistee, 0);
       expect(diag.empreintePersistee, kEmpreinteVide,
           reason: 'l\'empreinte d\'une map vide est mesurée, pas supposée');
@@ -422,7 +423,10 @@ void main() {
   group('B2d1-2 — registre lisible', () {
     test('2a — registre cohérent avant import : coherence == coherent',
         () async {
-      final ratings = <String, double>{'ECHO|PLAT': 1700.0, 'FOXTROT|PLAT': 1400.0};
+      final ratings = <String, double>{
+        'ECHO|PLAT': 1700.0,
+        'FOXTROT|PLAT': 1400.0
+      };
       _semerRatings(ratings);
       store.semer(kCleRegistre, _registreCoherent(ratings));
       final empreinteAvant = _empreinteDe(ratings);
@@ -461,7 +465,8 @@ void main() {
       print('[B2d1-2b] $diag');
 
       expect(diag.coherence, DiagnosticCoherenceElo.divergent,
-          reason: 'l\'empreinte déclarée n\'est pas celle des ratings persistés');
+          reason:
+              'l\'empreinte déclarée n\'est pas celle des ratings persistés');
       expect(diag.resultat!.empreinteRegistre, kEmpreinteVide);
       expect(diag.empreintePersistee, isNot(kEmpreinteVide));
       expect(diag.autoriseApplication, isFalse,
@@ -534,7 +539,8 @@ void main() {
       print('[B2d1-3b] $diag');
 
       expect(diag.coherence, DiagnosticCoherenceElo.schemaIncompatible,
-          reason: 'schema 99 ≠ kSchemaRegistreElo : refusé par `interpretable`');
+          reason:
+              'schema 99 ≠ kSchemaRegistreElo : refusé par `interpretable`');
       expect(diag.empreinteRegistre, kEmpreinteVide,
           reason: 'l\'empreinte EST lisible — c\'est le SCHÉMA qui est refusé. '
               'Un schéma inconnu ne produit jamais `coherent`.');
@@ -729,13 +735,15 @@ void main() {
       expect(elo.nbAbandonsFileParGeneration, abandonsAvant + 1,
           reason: 'l\'abandon est COMPTÉ, jamais silencieux');
       expect(store.clesEcritesDepuis(index), isEmpty,
-          reason: 'aucune écriture : l\'opération est morte avant la persistance');
+          reason:
+              'aucune écriture : l\'opération est morte avant la persistance');
       expect(elo.dernierDiagnosticPreImport, isNull,
           reason: 'une opération abandonnée ne publie AUCUN diagnostic — sinon '
               'un test croirait qu\'un état a été établi');
     });
 
-    test('5b — reset APRÈS publication : le diagnostic reste observable et honnête',
+    test(
+        '5b — reset APRÈS publication : le diagnostic reste observable et honnête',
         () async {
       final ratings = <String, double>{'BRAVO2|PLAT': 1600.0};
       _semerRatings(ratings);
@@ -781,7 +789,8 @@ void main() {
       await _laisserProgresser();
 
       expect(elo.nbPersistees, persistees + 1,
-          reason: 'l\'import persiste, comme avant ce lot : +1 et rien d\'autre');
+          reason:
+              'l\'import persiste, comme avant ce lot : +1 et rien d\'autre');
       expect(elo.nbRefuseesStockage, refusees);
       expect(elo.nbEchouees, echouees);
       expect(elo.nbRefusParReset, refusReset);
@@ -790,8 +799,7 @@ void main() {
               'pas provoquer de refus par génération');
     });
 
-    test('6b — aucun ensemble d\'écritures en cours n\'est alimenté',
-        () async {
+    test('6b — aucun ensemble d\'écritures en cours n\'est alimenté', () async {
       _semerRatings(<String, double>{'FOXTROT2|PLAT': 1620.0});
       final elo = EloService.instance;
 
@@ -894,7 +902,8 @@ void main() {
       expect(store.contient(kCleElo), isTrue);
       expect(store.contient(kCleTs), isTrue);
       expect(elo.exporterPourBackup().keys.toSet(), payload.keys.toSet(),
-          reason: 'les ratings importés sont EXACTEMENT ceux de la charge utile');
+          reason:
+              'les ratings importés sont EXACTEMENT ceux de la charge utile');
     });
   });
 
@@ -907,7 +916,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('B2d1-7 — cohérence datée', () {
-    test('7a — après import, le registre coexistait avec un état qui n\'existe plus',
+    test(
+        '7a — après import, le registre coexistait avec un état qui n\'existe plus',
         () async {
       final ratings = <String, double>{'MIKE2|PLAT': 1660.0};
       _semerRatings(ratings);
@@ -923,8 +933,9 @@ void main() {
           reason: 'AVANT l\'import, le registre était cohérent');
 
       // Relecture du MÊME registre contre les ratings MAINTENANT sur le disque.
-      final empreinteApres = empreinte64Ratings(
-          elo.exporterPourBackup().map((k, v) => MapEntry(k, EloScore.fromJson(v))));
+      final empreinteApres = empreinte64Ratings(elo
+          .exporterPourBackup()
+          .map((k, v) => MapEntry(k, EloScore.fromJson(v))));
       final diagnosticApres = diagnostiquerRegistre(
         jsonRegistre: registre,
         empreinteDisque: empreinteApres,
@@ -932,7 +943,8 @@ void main() {
       );
 
       // ignore: avoid_print
-      print('[B2d1-7a] avant=${pre.coherence} | après=${diagnosticApres.coherence}');
+      print(
+          '[B2d1-7a] avant=${pre.coherence} | après=${diagnosticApres.coherence}');
 
       expect(diagnosticApres.coherence, DiagnosticCoherenceElo.divergent,
           reason: 'APRÈS l\'import, le registre décrit un état révolu. C\'est '

@@ -25,18 +25,16 @@ import 'package:flutter_test/flutter_test.dart';
 /// DOCUMENTATION citant un nom avec un APPEL réel.
 String _sourceSansCommentaires(String chemin) {
   final src = File(chemin).readAsStringSync();
-  return src
-      .split('\n')
-      .where((l) {
-        final t = l.trimLeft();
-        return !t.startsWith('//') && !t.startsWith('///');
-      })
-      .join('\n');
+  return src.split('\n').where((l) {
+    final t = l.trimLeft();
+    return !t.startsWith('//') && !t.startsWith('///');
+  }).join('\n');
 }
 
 void main() {
   group('B4.6-G — la chaîne divergente ne doit pas redevenir vivante', () {
-    test('G-1 · `recupererDividendesPmuManquants` n\'a AUCUN appelant '
+    test(
+        'G-1 · `recupererDividendesPmuManquants` n\'a AUCUN appelant '
         'en production', () {
       const cheminGarde = 'test/b4_6_garde_chaine_dormante_test.dart';
       final fichiers = <File>[];
@@ -77,7 +75,8 @@ void main() {
               'rapport arbitraire via `matching.first`.');
     });
 
-    test('G-2 · `fetchDividendePourPari` n\'est appelé que depuis la chaîne '
+    test(
+        'G-2 · `fetchDividendePourPari` n\'est appelé que depuis la chaîne '
         'dormante', () {
       const chemin = 'lib/providers/pmu_provider.dart';
       final src = File(chemin).readAsStringSync();
@@ -107,7 +106,8 @@ void main() {
           reason: 'l\'unique usage est bien DANS la méthode dormante');
     });
 
-    test('G-3 · `enregistrerDividendePmuTracked` n\'est appelé nulle part '
+    test(
+        'G-3 · `enregistrerDividendePmuTracked` n\'est appelé nulle part '
         'en production', () {
       final appels = <String>[];
       for (final d in ['lib/screens', 'lib/widgets', 'lib/providers']) {
@@ -126,19 +126,20 @@ void main() {
         }
       }
       // ignore: avoid_print
-      print('G-3 appels UI de enregistrerDividendePmuTracked : ${appels.length}');
+      print(
+          'G-3 appels UI de enregistrerDividendePmuTracked : ${appels.length}');
       expect(appels, isEmpty);
     });
 
     test('G-4 · la fonction reste PRÉSENTE (rien n\'a été supprimé)', () {
       final src = File('lib/services/alert_service.dart').readAsStringSync();
-      expect(src.contains('Future<void> enregistrerDividendePmuTracked'),
-          isTrue,
+      expect(
+          src.contains('Future<void> enregistrerDividendePmuTracked'), isTrue,
           reason: 'B-4.6 n\'a supprimé aucune fonction : '
               'la garde est une interdiction d\'usage, pas une suppression');
       final prov = File('lib/providers/pmu_provider.dart').readAsStringSync();
-      expect(prov.contains('Future<int> recupererDividendesPmuManquants'),
-          isTrue);
+      expect(
+          prov.contains('Future<int> recupererDividendesPmuManquants'), isTrue);
     });
   });
 }

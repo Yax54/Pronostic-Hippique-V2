@@ -81,19 +81,34 @@ ZtReunion _reunion({
       lieu: 'VINCENNES',
       discipline: 'Trot',
       dateStr: date,
-      courses: List.generate(nbCourses, (i) => _course(i + 1, date, heure: heure)),
+      courses:
+          List.generate(nbCourses, (i) => _course(i + 1, date, heure: heure)),
     );
 
 Map<String, Object> _prefs() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -112,8 +127,11 @@ Future<void> _creerPronostics(List<ZtReunion> reunions) async {
       if (IaMemoryService.instance.getPronostic(key) != null) continue;
       final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
       batch.add({
-        'courseKey': key, 'course': c, 'partantsClasses': pc,
-        'scoresCriteres': sc, 'confiance': c.confianceIA,
+        'courseKey': key,
+        'course': c,
+        'partantsClasses': pc,
+        'scoresCriteres': sc,
+        'confiance': c.confianceIA,
         'typePariConseille': 'Quinté+',
       });
     }
@@ -150,8 +168,8 @@ _Verdict _verdictReel(
   // now = date cible, MAIS à l'heure de l'appui (comportement réel du code)
   final now = DateTime(
       dateCible.year, dateCible.month, dateCible.day, heureAppui, minuteAppui);
-  final course = DateTime(
-      dateCible.year, dateCible.month, dateCible.day, heureCourse, minuteCourse);
+  final course = DateTime(dateCible.year, dateCible.month, dateCible.day,
+      heureCourse, minuteCourse);
   final diffMin = course.difference(now).inMinutes;
 
   if (diffMin > 0) return _Verdict.sauteeFuture;
@@ -162,8 +180,8 @@ _Verdict _verdictReel(
 /// Arithmétique corrigée : référence = MAINTENANT (heure réelle), pas la date cible.
 _Verdict _verdictCorrige(DateTime dateCible, DateTime maintenantReel,
     int heureCourse, int minuteCourse) {
-  final course = DateTime(
-      dateCible.year, dateCible.month, dateCible.day, heureCourse, minuteCourse);
+  final course = DateTime(dateCible.year, dateCible.month, dateCible.day,
+      heureCourse, minuteCourse);
   final diffMin = course.difference(maintenantReel).inMinutes;
   if (diffMin > 0) return _Verdict.sauteeFuture;
   if (diffMin > -30) return _Verdict.sauteeEnCours;
@@ -186,7 +204,8 @@ void main() {
   //  Le résultat réel de la course est IDENTIQUE dans les 4 cas :
   //  la course a eu lieu il y a 2 jours. Seul le verdict change.
   // ═══════════════════════════════════════════════════════════════════════
-  test('A6/1 — même journée J-2, appui à 08h/12h/16h/21h : le verdict '
+  test(
+      'A6/1 — même journée J-2, appui à 08h/12h/16h/21h : le verdict '
       'change alors que la réalité est identique', () {
     final j2 = DateTime.now().subtract(const Duration(days: 2));
 
@@ -261,8 +280,12 @@ void main() {
         .where((h) => _verdictReel(j2, heureAppui, h, 15) != _Verdict.analysee)
         .length;
 
-    final mesure = {8: perdues(8), 12: perdues(12), 16: perdues(16),
-                    21: perdues(21)};
+    final mesure = {
+      8: perdues(8),
+      12: perdues(12),
+      16: perdues(16),
+      21: perdues(21)
+    };
 
     for (final e in mesure.entries) {
       // ignore: avoid_print
@@ -282,7 +305,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  A6/4 — LA CORRECTION ARITHMÉTIQUE : référence = maintenant réel
   // ═══════════════════════════════════════════════════════════════════════
-  test('A6/4 — avec une référence « maintenant réel », les 4 heures donnent '
+  test(
+      'A6/4 — avec une référence « maintenant réel », les 4 heures donnent '
       'le même verdict', () {
     final j2 = DateTime.now().subtract(const Duration(days: 2));
     // "maintenant" réel = le jour de l'appui, à l'heure de l'appui
@@ -318,16 +342,17 @@ void main() {
   //  Une course terminée depuis moins de 30 min est sautée par diffMin > -30.
   //  Ce comportement est INDÉPENDANT de A6 et doit être préservé.
   // ═══════════════════════════════════════════════════════════════════════
-  test('A6/5 — une course terminée depuis moins de 30 min reste sautée '
+  test(
+      'A6/5 — une course terminée depuis moins de 30 min reste sautée '
       '(comportement à préserver)', () {
     final maintenantReel = DateTime.now();
     // Course du jour terminée il y a 10 minutes
     final ilYa10min = maintenantReel.subtract(const Duration(minutes: 10));
-    final courseDate = DateTime(ilYa10min.year, ilYa10min.month,
-        ilYa10min.day, ilYa10min.hour, ilYa10min.minute);
-
-    final verdict = _verdictCorrige(courseDate, maintenantReel,
+    final courseDate = DateTime(ilYa10min.year, ilYa10min.month, ilYa10min.day,
         ilYa10min.hour, ilYa10min.minute);
+
+    final verdict = _verdictCorrige(
+        courseDate, maintenantReel, ilYa10min.hour, ilYa10min.minute);
 
     // ignore: avoid_print
     print('  [A6/5] course terminée il y a 10 min → ${verdict.name} '
@@ -403,7 +428,16 @@ void main() {
       () {
     // Reproduit l'arithmétique de _calculerFacteurJourneeAtypique
     // (le taux d'échec ne lit que les pronostics, jamais now)
-    final statuts = <bool>[true, true, false, false, false, false, false, false];
+    final statuts = <bool>[
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ];
     final nbEchecs = statuts.where((ok) => !ok).length;
     final tauxEchec = nbEchecs / statuts.length;
 
@@ -449,10 +483,9 @@ void main() {
 
     // ── C. Appelant : date cible à 23:59 ───────────────────────────────
     _Verdict strategieC(int heureAppui) {
-      final nowTardif =
-          DateTime(j2.year, j2.month, j2.day, 23, 59);
-      final course = DateTime(
-          j2.year, j2.month, j2.day, heureCourse, minuteCourse);
+      final nowTardif = DateTime(j2.year, j2.month, j2.day, 23, 59);
+      final course =
+          DateTime(j2.year, j2.month, j2.day, heureCourse, minuteCourse);
       final diffMin = course.difference(nowTardif).inMinutes;
       if (diffMin > 0) return _Verdict.sauteeFuture;
       if (diffMin > -30) return _Verdict.sauteeEnCours;
@@ -495,7 +528,8 @@ void main() {
   //  un pronostic pourrait être marqué « traité » à tort.
   //  → La stratégie C doit être conditionnée à : date < aujourd'hui.
   // ═══════════════════════════════════════════════════════════════════════
-  test('A6/10 — 23:59 appliqué à aujourd\'hui casserait la protection '
+  test(
+      'A6/10 — 23:59 appliqué à aujourd\'hui casserait la protection '
       'des courses à venir', () {
     final t = DateTime.now();
 
@@ -525,12 +559,10 @@ void main() {
   //
   //  Chaque usage est classé : impacté / neutre / cosmétique.
   // ═══════════════════════════════════════════════════════════════════════
-  test('A6/11 — les 9 usages de now et leur sensibilité à la stratégie C',
-      () {
+  test('A6/11 — les 9 usages de now et leur sensibilité à la stratégie C', () {
     // Table établie par lecture du code (lignes vérifiées une par une)
     const usages = <String, String>{
-      'l.2993 now = date ?? now':
-          'SOURCE — la date transmise devient now',
+      'l.2993 now = date ?? now': 'SOURCE — la date transmise devient now',
       'l.3012 dateDebut (sélection du jour)':
           'NEUTRE — year/month/day identiques',
       'l.3087 now.hour (message contextuel)':
@@ -545,11 +577,9 @@ void main() {
           'NEUTRE — seuls year/month servent de clé de quota',
       'l.3474 _mettreAJourPrecisionIA(date)':
           'ACTIF — date de la journée dans historiqueComplet '
-          '(même jour civil → identique)',
-      'l.3481 ia_derniere_analyse_v1':
-          'NEUTRE — même jour civil',
-      'l.3490 _calculerRapportJournalier':
-          'NEUTRE — même jour civil',
+              '(même jour civil → identique)',
+      'l.3481 ia_derniere_analyse_v1': 'NEUTRE — même jour civil',
+      'l.3490 _calculerRapportJournalier': 'NEUTRE — même jour civil',
     };
 
     for (final e in usages.entries) {
@@ -559,8 +589,7 @@ void main() {
 
     expect(usages.length, 10);
     // Un seul usage est réellement corrigé ; aucun n'est sémantiquement cassé
-    final corriges =
-        usages.values.where((v) => v.startsWith('★')).length;
+    final corriges = usages.values.where((v) => v.startsWith('★')).length;
     expect(corriges, 1, reason: 'un seul point de bascule');
   });
 }

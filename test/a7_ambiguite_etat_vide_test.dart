@@ -223,7 +223,8 @@ void main() {
   //  A7-1 — ANCIEN STOCKAGE VIDE (état hérité, blob `{}` déjà sur le disque)
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-1 — ancien stockage vide (`{}` hérité)', () {
-    test('A7-1a [MESURE] — `{}` se charge sans erreur, sans rating, et ne '
+    test(
+        'A7-1a [MESURE] — `{}` se charge sans erreur, sans rating, et ne '
         'crée AUCUNE entrée fantôme', () async {
       final store = await _monter(data: <String, Object>{
         'flutter.elo_ratings_v2': '{}',
@@ -243,7 +244,8 @@ void main() {
           reason: 'MESURE : l\'export est vide — aucune entrée fantôme');
     });
 
-    test('A7-1b [INVARIANT I0] — `{}` et « clé absente » sont DISTINGUABLES '
+    test(
+        'A7-1b [INVARIANT I0] — `{}` et « clé absente » sont DISTINGUABLES '
         'par la seule présence de la clé', () async {
       // État A : blob `{}` hérité.
       final storeA = await _monter(data: <String, Object>{
@@ -276,14 +278,16 @@ void main() {
   //  A7-2 — NOUVELLE INSTALLATION VIERGE
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-2 — nouvelle installation vierge', () {
-    test('A7-2a [MESURE] — store totalement vide : chargement sans création '
+    test(
+        'A7-2a [MESURE] — store totalement vide : chargement sans création '
         'de clé, aucune écriture ELO', () async {
       final store = await _monter();
 
       await EloService.init();
 
       // ignore: avoid_print
-      print('[A7-2a] clés présentes=EloService(1=${store.contient('elo_ratings_v2')}, '
+      print(
+          '[A7-2a] clés présentes=EloService(1=${store.contient('elo_ratings_v2')}, '
           'ts=${store.contient('elo_ratings_v2_ts')}) | '
           'écritures ELO=${store.ecrituresEloV2}');
 
@@ -294,8 +298,10 @@ void main() {
           reason: 'MESURE : le chargement n\'écrit rien');
     });
 
-    test('A7-2b [INVARIANT I1] — une application ELO réussie rend la map '
-        'NON VIDE : une arrivée de 3 partants crée au moins 2 entrées', () async {
+    test(
+        'A7-2b [INVARIANT I1] — une application ELO réussie rend la map '
+        'NON VIDE : une arrivée de 3 partants crée au moins 2 entrées',
+        () async {
       final store = await _monter();
       await EloService.init();
 
@@ -328,7 +334,8 @@ void main() {
   //  A7-3 — RESET COMPLET PUIS PREMIÈRE NOUVELLE COURSE
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-3 — reset complet, puis première nouvelle course', () {
-    test('A7-3a [MESURE] — après `reinitialiserComplet()`, la clé ELO est '
+    test(
+        'A7-3a [MESURE] — après `reinitialiserComplet()`, la clé ELO est '
         'ABSENTE (pas `{}`)', () async {
       final store = await _monter(data: <String, Object>{
         'flutter.ia_precision_migrated_v3': true,
@@ -359,7 +366,8 @@ void main() {
           reason: 'MESURE : le vidage RAM est fait dans le `finally`');
     });
 
-    test('A7-3b [INVARIANT I2] — la première course APRÈS reset s\'applique '
+    test(
+        'A7-3b [INVARIANT I2] — la première course APRÈS reset s\'applique '
         'normalement : aucun blocage', () async {
       final store = await _monter(data: <String, Object>{
         'flutter.ia_precision_migrated_v3': true,
@@ -402,17 +410,24 @@ void main() {
   //  A7-4 — RESTAURATION D'UNE ANCIENNE SAUVEGARDE (map plate, sans registre)
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-4 — restauration d\'une ancienne sauvegarde', () {
-    test('A7-4a [MESURE] — une map PLATE (format historique) est restaurée '
+    test(
+        'A7-4a [MESURE] — une map PLATE (format historique) est restaurée '
         'sans erreur et sans entrée fantôme', () async {
       final store = await _monter();
       await EloService.init();
 
       final ancien = <String, dynamic>{
         _cle('ALPHA'): <String, dynamic>{
-          'nom': 'ALPHA', 'rating': 1922.5, 'nb': 17, 'var': 12.5,
+          'nom': 'ALPHA',
+          'rating': 1922.5,
+          'nb': 17,
+          'var': 12.5,
         },
         _cle('BRAVO'): <String, dynamic>{
-          'nom': 'BRAVO', 'rating': 1687.25, 'nb': 9, 'var': -3.0,
+          'nom': 'BRAVO',
+          'rating': 1687.25,
+          'nb': 9,
+          'var': -3.0,
         },
       };
 
@@ -432,14 +447,18 @@ void main() {
           reason: 'MESURE : le disque contient exactement les 2 ratings');
     });
 
-    test('A7-4b [MESURE] — le format historique est INDÉTERMINABLE : aucune '
+    test(
+        'A7-4b [MESURE] — le format historique est INDÉTERMINABLE : aucune '
         'information ne dit si une course a déjà été comptée', () async {
       final store = await _monter();
       await EloService.init();
 
       await EloService.instance.importerDepuisBackup(<String, dynamic>{
         _cle('ALPHA'): <String, dynamic>{
-          'nom': 'ALPHA', 'rating': 1590.0, 'nb': 4, 'var': 0.0,
+          'nom': 'ALPHA',
+          'rating': 1590.0,
+          'nb': 4,
+          'var': 0.0,
         },
       });
 
@@ -516,7 +535,8 @@ void main() {
 
     const reference = <String, double>{'ALPHA': 1922.5, 'BRAVO': 1687.25};
 
-    test('A7-5a [MESURE — DESTRUCTION] — CHEMIN 2 '
+    test(
+        'A7-5a [MESURE — DESTRUCTION] — CHEMIN 2 '
         '`chargerDepuisMapIsolate` : 2 lignes fantômes, 0 rating réel',
         () async {
       final store = await _monter();
@@ -548,18 +568,24 @@ void main() {
               'rien, donc le disque n\'est pas encore corrompu à ce stade');
     });
 
-    test('A7-5b [MESURE — DESTRUCTION + RÉÉCRITURE] — CHEMIN 3 '
+    test(
+        'A7-5b [MESURE — DESTRUCTION + RÉÉCRITURE] — CHEMIN 3 '
         '`importerDepuisBackup` détruit ET réécrit le disque corrompu',
         () async {
       final store = await _monter();
       await EloService.init();
       // Le disque porte les ratings corrects AVANT l'import.
-      store.poser('elo_ratings_v2', jsonEncode(<String, dynamic>{
-        for (final e in reference.entries)
-          _cle(e.key): <String, dynamic>{
-            'nom': e.key, 'rating': e.value, 'nb': 17, 'var': 0.0,
-          },
-      }));
+      store.poser(
+          'elo_ratings_v2',
+          jsonEncode(<String, dynamic>{
+            for (final e in reference.entries)
+              _cle(e.key): <String, dynamic>{
+                'nom': e.key,
+                'rating': e.value,
+                'nb': 17,
+                'var': 0.0,
+              },
+          }));
       final disqueAvant = _disque(store).keys.toList()..sort();
 
       await EloService.instance.importerDepuisBackup(enveloppe(reference));
@@ -584,7 +610,8 @@ void main() {
       expect(_rating('ALPHA'), 1500.0);
     });
 
-    test('A7-5c [MESURE — CONSÉQUENCE] — le contrat `exporterPourBackup()'
+    test(
+        'A7-5c [MESURE — CONSÉQUENCE] — le contrat `exporterPourBackup()'
         '.length == 3` des tests historiques est rompu, et pas par excès',
         () async {
       final store = await _monter();
@@ -609,14 +636,14 @@ void main() {
           reason: 'MESURE : 2 fantômes, 0 rating réel. Le contrat est rompu '
               'PAR DÉFAUT (2 < 3), pas par excès (5 > 3) comme je l\'avais '
               'prédit à tort');
-      expect(longueur, isNot(3),
-          reason: 'MESURE : `length == 3` échouerait');
+      expect(longueur, isNot(3), reason: 'MESURE : `length == 3` échouerait');
       expect(_rating('ALPHA'), 1500.0,
           reason: 'MESURE : les 3 ratings sont perdus, pas déplacés');
       expect(_rating('CHARLIE'), 1500.0);
     });
 
-    test('A7-5d [INVARIANT I5] — le format legacy PLAT reste intact : la '
+    test(
+        'A7-5d [INVARIANT I5] — le format legacy PLAT reste intact : la '
         'destruction ne concerne QUE le format à enveloppe', () async {
       await _monter();
       await EloService.init();
@@ -624,7 +651,10 @@ void main() {
       final plate = <String, dynamic>{
         for (final e in reference.entries)
           _cle(e.key): <String, dynamic>{
-            'nom': e.key, 'rating': e.value, 'nb': 17, 'var': 0.0,
+            'nom': e.key,
+            'rating': e.value,
+            'nb': 17,
+            'var': 0.0,
           },
       };
       EloService.instance.chargerDepuisMapIsolate(plate);
@@ -652,14 +682,15 @@ void main() {
   //  (`utils/date_utils.dart`), dont dépend l'identité des courses du registre.
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-6 — identifiants de courses', () {
-    test('A7-6a [INVARIANT I3] — les variantes d\'un MÊME courseKey rendent '
+    test(
+        'A7-6a [INVARIANT I3] — les variantes d\'un MÊME courseKey rendent '
         'la même date canonique', () async {
       const variantes = <String>[
-        'R1C1_17042026',                 // format nominal
-        'R1C1_17042026_17042026',        // date DOUBLÉE (alert_service:2717)
-        'R1C1_17042026_ia',              // suffixe `_ia` (overrideKey)
-        'R1C1_17042026_1745000000000',   // storageKey + horodatage
-        'R1C1_2026-04-17',               // format ISO
+        'R1C1_17042026', // format nominal
+        'R1C1_17042026_17042026', // date DOUBLÉE (alert_service:2717)
+        'R1C1_17042026_ia', // suffixe `_ia` (overrideKey)
+        'R1C1_17042026_1745000000000', // storageKey + horodatage
+        'R1C1_2026-04-17', // format ISO
         'R1C1_2026-04-17_suffixe',
       ];
 
@@ -681,19 +712,20 @@ void main() {
           reason: 'INVARIANT I3 : 6 variantes -> 1 seule date canonique');
     });
 
-    test('A7-6b [INVARIANT I3] — les formats INVALIDES rendent `null` : aucun '
+    test(
+        'A7-6b [INVARIANT I3] — les formats INVALIDES rendent `null` : aucun '
         'identifiant inventé', () async {
       const invalides = <String>[
-        'R1C1_31022026',   // 31 février : inexistant
-        'R1C1_29022025',   // 29/02 d'une année NON bissextile
-        'R1C1_32012026',   // jour 32
-        'R1C1_1704202',    // 7 chiffres
-        'R1C1_',           // date absente
-        'R1C1',            // aucune date
-        'C1_17042026',     // pas de préfixe R
-        'R1C1_00002026',   // mois 00
-        'R1C1_17002026',   // mois 00
-        'R1C1_17042026abc',// chiffres collés à des lettres (pas de `_`)
+        'R1C1_31022026', // 31 février : inexistant
+        'R1C1_29022025', // 29/02 d'une année NON bissextile
+        'R1C1_32012026', // jour 32
+        'R1C1_1704202', // 7 chiffres
+        'R1C1_', // date absente
+        'R1C1', // aucune date
+        'C1_17042026', // pas de préfixe R
+        'R1C1_00002026', // mois 00
+        'R1C1_17002026', // mois 00
+        'R1C1_17042026abc', // chiffres collés à des lettres (pas de `_`)
       ];
 
       for (final v in invalides) {
@@ -715,7 +747,8 @@ void main() {
   //  A7-7 — ABSENCE DE COLLISION ENTRE DEUX COURSES DIFFÉRENTES
   // ═════════════════════════════════════════════════════════════════════════
   group('A7-7 — absence de collision entre deux courses différentes', () {
-    test('A7-7a [INVARIANT I4] — R1C1, R11C1, R1C11 et R4C7 restent '
+    test(
+        'A7-7a [INVARIANT I4] — R1C1, R11C1, R1C11 et R4C7 restent '
         'DISTINCTS après normalisation', () async {
       // La clé canonique retenue pour le registre est
       // `R{numR}C{numC}_{YYYYMMDD}` reconstruite depuis le préfixe et la date.
@@ -747,7 +780,8 @@ void main() {
               'donnent ${canoniques.length} clés canoniques distinctes');
     });
 
-    test('A7-7b [INVARIANT I4] — les variantes de la MÊME course convergent '
+    test(
+        'A7-7b [INVARIANT I4] — les variantes de la MÊME course convergent '
         'vers UNE SEULE clé canonique', () async {
       String canonique(String courseKey) {
         final m = RegExp(r'^R(\d+)C(\d+)_').firstMatch(courseKey);
@@ -778,7 +812,8 @@ void main() {
       expect(canoniques.first, 'R1C1_20260417');
     });
 
-    test('A7-7c [INVARIANT I4] — un identifiant invalide ne produit JAMAIS '
+    test(
+        'A7-7c [INVARIANT I4] — un identifiant invalide ne produit JAMAIS '
         'de clé canonique : il ne peut donc pas collisionner', () async {
       String canonique(String courseKey) {
         final m = RegExp(r'^R(\d+)C(\d+)_').firstMatch(courseKey);

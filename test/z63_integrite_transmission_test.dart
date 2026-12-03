@@ -186,8 +186,11 @@ List<_Champ> _champsPartant(ZtPartant p, {String numero = '7'}) => <_Champ>[
       ('musique', '1a2a3a', p.musique),
       ('cote', '4.7', p.cote),
       ('ageSexe', '6H', p.ageSexe),
-      ('musiqueDistanceSpecifique', 'MUSIQUE_DIST_REF',
-          p.musiqueDistanceSpecifique),
+      (
+        'musiqueDistanceSpecifique',
+        'MUSIQUE_DIST_REF',
+        p.musiqueDistanceSpecifique
+      ),
       ('poids', 58.5, p.poids),
       ('placeDepartInt', 3, p.placeDepartInt),
       ('joursRepos', 21, p.joursRepos),
@@ -220,8 +223,8 @@ void main() {
     test('A1 — toJson → fromJson conserve TOUS les champs', () {
       final source = _courseReference();
       final relu = ZtCourse.fromJson(source.toJson());
-      _verifierAucunePerte('ZtCourse.toJson → ZtCourse.fromJson',
-          _champsCourse(relu));
+      _verifierAucunePerte(
+          'ZtCourse.toJson → ZtCourse.fromJson', _champsCourse(relu));
     });
 
     test('A2 — arriveeDefinitive=true survit à l\'aller-retour JSON', () {
@@ -241,14 +244,15 @@ void main() {
     });
 
     test('A4 — arriveeDefinitive=null survit à l\'aller-retour JSON', () {
-      final relu = ZtCourse.fromJson(
-          _courseReference(arriveeDefinitive: null).toJson());
+      final relu =
+          ZtCourse.fromJson(_courseReference(arriveeDefinitive: null).toJson());
       expect(relu.arriveeDefinitive, isNull,
           reason: 'null signifie « l\'API ne se prononce pas ». Il ne doit '
               'JAMAIS devenir false (affirmation négative inventée) ni true');
     });
 
-    test('A5 — isQuarte / isClassiqueSansMultiple / isQuinte : les 8 '
+    test(
+        'A5 — isQuarte / isClassiqueSansMultiple / isQuinte : les 8 '
         'combinaisons survivent à l\'aller-retour JSON', () {
       for (final q in [true, false]) {
         for (final cl in [true, false]) {
@@ -317,7 +321,8 @@ void main() {
               'identité fournisseur prouvée');
     });
 
-    test('B3 — JSON historique SANS clés d\'identité ⇒ chaîne vide, jamais '
+    test(
+        'B3 — JSON historique SANS clés d\'identité ⇒ chaîne vide, jamais '
         'd\'identifiant inventé', () {
       final json = _partantReference().toJson()
         ..remove('id_fournisseur')
@@ -342,11 +347,12 @@ void main() {
     test('C2 — les champs de la COURSE survivent au passage par la réunion',
         () {
       final relu = ZtReunion.fromJson(_reunionReference().toJson());
-      _verifierAucunePerte(
-          'ZtReunion ⇒ ZtCourse (imbrication JSON)', _champsCourse(relu.courses.first));
+      _verifierAucunePerte('ZtReunion ⇒ ZtCourse (imbrication JSON)',
+          _champsCourse(relu.courses.first));
     });
 
-    test('C3 — les champs du PARTANT survivent au double aller-retour '
+    test(
+        'C3 — les champs du PARTANT survivent au double aller-retour '
         '(réunion → course → partant)', () {
       final relu = ZtReunion.fromJson(_reunionReference().toJson());
       _verifierAucunePerte('ZtReunion ⇒ ZtPartant (imbrication JSON)',
@@ -358,17 +364,17 @@ void main() {
   group('Z63-E — COPIE (copyWith) : le contrat de préservation', () {
     test('E1 — ZtCourse.copyWith() sans argument ne perd RIEN', () {
       final copie = _courseReference().copyWith();
-      _verifierAucunePerte('ZtCourse.copyWith() sans argument',
-          _champsCourse(copie));
+      _verifierAucunePerte(
+          'ZtCourse.copyWith() sans argument', _champsCourse(copie));
     });
 
-    test('E2 — ZtCourse.copyWith(partants:) modifie SEULEMENT les partants '
+    test(
+        'E2 — ZtCourse.copyWith(partants:) modifie SEULEMENT les partants '
         '(geste exact d\'_appliquerScoresIA)', () {
       final nouveaux = <ZtPartant>[_partantReference(numero: '9')];
       final copie = _courseReference().copyWith(partants: nouveaux);
-      final champs = _champsCourse(copie)
-          .where((c) => c.$1 != 'partants.length')
-          .toList();
+      final champs =
+          _champsCourse(copie).where((c) => c.$1 != 'partants.length').toList();
       _verifierAucunePerte(
           'ZtCourse.copyWith(partants:) — préservation du reste', champs);
       expect(copie.partants.length, 1);
@@ -376,25 +382,35 @@ void main() {
           reason: 'la seule modification demandée doit être effective');
     });
 
-    test('E3 — ZtCourse.copyWith(partants:) modifie SEULEMENT les partants '
+    test(
+        'E3 — ZtCourse.copyWith(partants:) modifie SEULEMENT les partants '
         '(geste exact de data_refresh.reAnalyserCourse)', () {
       final actifs = <ZtPartant>[_partantReference(numero: '11')];
-      final copie = _courseReference()
-          .copyWith(partants: actifs, dateStr: '12062026');
-      final champs = _champsCourse(copie)
-          .where((c) => c.$1 != 'partants.length')
-          .toList();
+      final copie =
+          _courseReference().copyWith(partants: actifs, dateStr: '12062026');
+      final champs =
+          _champsCourse(copie).where((c) => c.$1 != 'partants.length').toList();
       _verifierAucunePerte('ZtCourse.copyWith(partants:, dateStr:)', champs);
     });
 
-    test('E4 — arriveeDefinitive : CONSERVER, REMPLACER et REMETTRE À NULL '
+    test(
+        'E4 — arriveeDefinitive : CONSERVER, REMPLACER et REMETTRE À NULL '
         'sont trois gestes distincts', () {
       // 1. CONSERVER : aucun argument ⇒ la valeur existante reste.
-      expect(_courseReference(arriveeDefinitive: true).copyWith().arriveeDefinitive,
+      expect(
+          _courseReference(arriveeDefinitive: true)
+              .copyWith()
+              .arriveeDefinitive,
           isTrue);
-      expect(_courseReference(arriveeDefinitive: false).copyWith().arriveeDefinitive,
+      expect(
+          _courseReference(arriveeDefinitive: false)
+              .copyWith()
+              .arriveeDefinitive,
           isFalse);
-      expect(_courseReference(arriveeDefinitive: null).copyWith().arriveeDefinitive,
+      expect(
+          _courseReference(arriveeDefinitive: null)
+              .copyWith()
+              .arriveeDefinitive,
           isNull);
 
       // 2. REMPLACER : un argument explicite écrase.
@@ -416,7 +432,8 @@ void main() {
               'l\'état « non publié par l\'API »');
     });
 
-    test('E5 — ZtPartant.copyWith(scoreIA:, rang:) conserve l\'IDENTITÉ '
+    test(
+        'E5 — ZtPartant.copyWith(scoreIA:, rang:) conserve l\'IDENTITÉ '
         '(geste exact du moteur d\'analyse)', () {
       final enrichi = _partantReference().copyWith(scoreIA: 91.0, rang: 1);
       expect(enrichi.scoreIA, 91.0);
@@ -430,22 +447,23 @@ void main() {
 
     test('E6 — ZtPartant.copyWith() sans argument ne perd RIEN', () {
       final copie = _partantReference().copyWith();
-      _verifierAucunePerte('ZtPartant.copyWith() sans argument',
-          _champsPartant(copie));
+      _verifierAucunePerte(
+          'ZtPartant.copyWith() sans argument', _champsPartant(copie));
     });
 
     test('E7 — ZtReunion.copyWith(courses:) modifie SEULEMENT les courses', () {
       final copie =
           _reunionReference().copyWith(courses: <ZtCourse>[_courseReference()]);
-      _verifierAucunePerte('ZtReunion.copyWith(courses:)',
-          _champsReunion(copie));
+      _verifierAucunePerte(
+          'ZtReunion.copyWith(courses:)', _champsReunion(copie));
     });
   });
 
   // ════════════════════════════════════════════════════════════════════════
   group('Z63-D — CONSTRUCTION : le contrat du constructeur est-il complet ?',
       () {
-    test('D1 — tous les champs du constructeur ZtCourse sont relus par le '
+    test(
+        'D1 — tous les champs du constructeur ZtCourse sont relus par le '
         'test (garde anti-oubli du TEST lui-même)', () {
       // Cette assertion ne teste pas la production : elle protège CE FICHIER.
       // Si un champ est ajouté à ZtCourse sans être ajouté à `_champsCourse`,
@@ -453,29 +471,66 @@ void main() {
       final c = _courseReference();
       final nomsLus = _champsCourse(c).map((e) => e.$1).toSet();
       const attendus = {
-        'numCourse', 'anchor', 'nom', 'heure', 'distance', 'prix', 'type',
-        'piste', 'categorie', 'isQuinte', 'isQuarte',
-        'isClassiqueSansMultiple', 'pronosticZt', 'dateStr',
-        'arriveeDefinitive', 'partants.length',
+        'numCourse',
+        'anchor',
+        'nom',
+        'heure',
+        'distance',
+        'prix',
+        'type',
+        'piste',
+        'categorie',
+        'isQuinte',
+        'isQuarte',
+        'isClassiqueSansMultiple',
+        'pronosticZt',
+        'dateStr',
+        'arriveeDefinitive',
+        'partants.length',
       };
       expect(nomsLus.containsAll(attendus), isTrue,
           reason: 'champs non lus par le test : '
               '${attendus.difference(nomsLus)}');
     });
 
-    test('D2 — tous les champs du constructeur ZtPartant sont relus par le '
+    test(
+        'D2 — tous les champs du constructeur ZtPartant sont relus par le '
         'test (garde anti-oubli du TEST lui-même)', () {
       final p = _partantReference();
       final nomsLus = _champsPartant(p).map((e) => e.$1).toSet();
       const attendus = {
-        'numero', 'nom', 'driver', 'entraineur', 'proprietaire', 'gains',
-        'record', 'musique', 'cote', 'ageSexe', 'musiqueDistanceSpecifique',
-        'poids', 'placeDepartInt', 'joursRepos', 'hippodromeActuel',
-        'statsJockeyCsv', 'statsHippodromeCsv', 'statutPmu',
-        'statsEntraineurCsv', 'eloRating', 'eloNbCourses', 'eloVariationMois',
-        'statsTerrainCsv', 'gainsDernierAn', 'gainsDernierAnDisponible',
-        'gainsDernierAnSource', 'idFournisseur', 'niveauIdentite',
-        'scoreIA', 'labelIA', 'explicationIA', 'rang',
+        'numero',
+        'nom',
+        'driver',
+        'entraineur',
+        'proprietaire',
+        'gains',
+        'record',
+        'musique',
+        'cote',
+        'ageSexe',
+        'musiqueDistanceSpecifique',
+        'poids',
+        'placeDepartInt',
+        'joursRepos',
+        'hippodromeActuel',
+        'statsJockeyCsv',
+        'statsHippodromeCsv',
+        'statutPmu',
+        'statsEntraineurCsv',
+        'eloRating',
+        'eloNbCourses',
+        'eloVariationMois',
+        'statsTerrainCsv',
+        'gainsDernierAn',
+        'gainsDernierAnDisponible',
+        'gainsDernierAnSource',
+        'idFournisseur',
+        'niveauIdentite',
+        'scoreIA',
+        'labelIA',
+        'explicationIA',
+        'rang',
       };
       expect(nomsLus.containsAll(attendus), isTrue,
           reason: 'champs non lus par le test : '

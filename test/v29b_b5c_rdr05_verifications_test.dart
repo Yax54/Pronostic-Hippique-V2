@@ -98,7 +98,7 @@ class _StoreControle extends SharedPreferencesStorePlatform {
     if (_echecsRemove.any((c) => key.contains(c))) {
       journal.add('REM-REFUS $key');
       return false; // clé NON supprimée : le cache local est déjà vidé par
-                    // `remove()` de shared_preferences, mais le store refuse
+      // `remove()` de shared_preferences, mais le store refuse
     }
     _valeurs.remove(key);
     return true;
@@ -177,7 +177,8 @@ void _installerStore() {
 
 /// Avance jusqu'à ce que [condition] soit vraie, ou épuisement du budget.
 /// DÉTERMINISTE : aucune durée, seulement des tours de boucle bornés.
-Future<bool> _attendreQue(bool Function() condition, [int maxTours = 800]) async {
+Future<bool> _attendreQue(bool Function() condition,
+    [int maxTours = 800]) async {
   for (var i = 0; i < maxTours; i++) {
     if (condition()) return true;
     await Future<void>.delayed(Duration.zero);
@@ -303,7 +304,8 @@ void main() {
   //  l'index 69), on laisse le reset finir, puis on libère : l'écriture 2 se
   //  termine APRÈS l'effacement.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V29-F — écritures de `_charger()` au PREMIER chargement pendant un reset',
+  test(
+      'V29-F — écritures de `_charger()` au PREMIER chargement pendant un reset',
       () async {
     final elo = EloService.instance;
 
@@ -319,7 +321,8 @@ void main() {
           ).toJson(),
         }));
     expect(store.contient(kEloKey), isFalse, reason: 'TÉMOIN : pas de v2');
-    expect(store.contient(kPurgeKey), isFalse, reason: 'TÉMOIN : pas de drapeau');
+    expect(store.contient(kPurgeKey), isFalse,
+        reason: 'TÉMOIN : pas de drapeau');
 
     // ── Suspension sur l'écriture 2 ───────────────────────────────────────
     final entree = store.armerSuspensionSet(kPurgeKey);
@@ -373,7 +376,8 @@ void main() {
 
     // TÉMOIN : l'écriture 1 (`remove`) a déjà eu lieu AVANT la suspension.
     expect(store.journal.contains('REM flutter.$kEloV1Key'), isTrue,
-        reason: 'TÉMOIN : `remove(elo_ratings_v1)` s\'exécute avant l\'écriture 2');
+        reason:
+            'TÉMOIN : `remove(elo_ratings_v1)` s\'exécute avant l\'écriture 2');
     debugPrint('V29-F avant reset : journal=${store.journal}');
 
     // ── Reset complet, mené jusqu'au bout ─────────────────────────────────
@@ -507,7 +511,8 @@ void main() {
   //  → La génération seule ne peut pas couvrir ce cas : `_resetEnCours` est
   //    indispensable. C'est ce que ce test établit.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V29-I / M26 — écriture née PENDANT l\'effacement : la génération ne suffit pas',
+  test(
+      'V29-I / M26 — écriture née PENDANT l\'effacement : la génération ne suffit pas',
       () async {
     final elo = EloService.instance;
 
@@ -518,8 +523,8 @@ void main() {
     store.armerSuspensionRemove(kCleTardive);
     final reset = BackupService.instance.reinitialiserComplet();
 
-    final suspendu = await _attendreQue(() => store.journal
-        .any((e) => e == 'REM flutter.$kCleTardive'));
+    final suspendu = await _attendreQue(
+        () => store.journal.any((e) => e == 'REM flutter.$kCleTardive'));
     expect(suspendu, isTrue,
         reason: 'TÉMOIN DE PRÉPARATION : la boucle est suspendue sur la clé '
             'tardive');
@@ -544,8 +549,9 @@ void main() {
     final ecritPendant = store.contient(kEloKey);
     final deltaReset = elo.nbRefusParReset - refusResetAvant;
     final deltaGen = elo.nbRefusParGeneration - refusGenAvant;
-    final journalEcriture =
-        store.journal.skip(indexDebutEcriture).where((e) => e.contains(kEloKey));
+    final journalEcriture = store.journal
+        .skip(indexDebutEcriture)
+        .where((e) => e.contains(kEloKey));
     debugPrint('V29-I écriture née pendant l\'effacement : '
         'RAM=${elo.nbChevauxSuivis} disque=$ecritPendant '
         'deltaReset=$deltaReset deltaGen=$deltaGen '
@@ -596,7 +602,8 @@ void main() {
   //  l.1486, c'est-à-dire APRÈS la fermeture du bloc qui lève (l.1479). Sur
   //  ce chemin, elle n'est donc JAMAIS exécutée.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V29-H — échec partiel : propagation, `_ratings`, `_charge`, disque, nouveau reset',
+  test(
+      'V29-H — échec partiel : propagation, `_ratings`, `_charge`, disque, nouveau reset',
       () async {
     final elo = EloService.instance;
 
@@ -609,7 +616,8 @@ void main() {
     );
     final nbAvant = elo.nbChevauxSuivis;
     expect(nbAvant, greaterThan(0), reason: 'TÉMOIN : ratings en RAM');
-    expect(store.contient(kEloKey), isTrue, reason: 'TÉMOIN : clé sur le disque');
+    expect(store.contient(kEloKey), isTrue,
+        reason: 'TÉMOIN : clé sur le disque');
 
     // ── Panne déterministe sur une clé TARDIVE ────────────────────────────
     // ⚠️ La clé doit EXISTER sur le disque : sans elle, sa « survie » après
@@ -637,7 +645,8 @@ void main() {
     debugPrint('V29-H génération : $genAvant → $genApres');
 
     debugPrint('V29-H erreur=${erreur.runtimeType}');
-    debugPrint('V29-H message=${erreur is Error ? erreur.toString().split("\n").first : erreur}');
+    debugPrint(
+        'V29-H message=${erreur is Error ? erreur.toString().split("\n").first : erreur}');
 
     // ── 3a. Propagation de la StateError ORIGINALE ────────────────────────
     expect(erreur, isNotNull,
@@ -657,7 +666,8 @@ void main() {
 
     // ── 3a-bis. La génération a bien été incrémentée sur le chemin d'échec ─
     expect(genApres, genAvant + 1,
-        reason: 'FAIT : l\'incrément de génération est à l\'ÉTAPE 1, donc AVANT '
+        reason:
+            'FAIT : l\'incrément de génération est à l\'ÉTAPE 1, donc AVANT '
             'tout `await` — il a lieu même quand l\'effacement échoue. '
             'C\'est ce qui permet au contrôle 2 d\'invalider une écriture née '
             'avant le reset et achevée après lui (mutation M23)');
@@ -692,8 +702,7 @@ void main() {
     // ── 3d. COHÉRENCE RAM/disque malgré l'échec ──────────────────────────
     // Avant correctif : RAM peuplée + disque ELO vide = divergence.
     // Après : RAM vidée + disque ELO vide = COHÉRENT.
-    expect(nbApresEchec, 0,
-        reason: 'CORRECTION (D-M1) : RAM vidée');
+    expect(nbApresEchec, 0, reason: 'CORRECTION (D-M1) : RAM vidée');
     expect(eloDisque, isFalse,
         reason: 'CORRECTION : disque vide de clés ELO — RAM et disque ne '
             'divergent PLUS après un échec partiel');

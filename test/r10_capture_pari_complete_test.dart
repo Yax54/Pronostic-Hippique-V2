@@ -231,8 +231,8 @@ void main() {
         'Quarté+',
         'Quinté+',
       ]) {
-        final p = _p(
-            typePari: t, numerosJoues: const [], codePmuOfficiel: 'E_X');
+        final p =
+            _p(typePari: t, numerosJoues: const [], codePmuOfficiel: 'E_X');
         expect(p.capturePariComplete, isFalse, reason: '$t : aucun numéro');
       }
     });
@@ -261,13 +261,55 @@ void main() {
       // Table de cas : (type, numéros, code, variante, ordre)
       final cas = <List<Object?>>[
         ['Quinté+', <int>[], 'E_QUINTE_PLUS', null, null],
-        ['Tiercé', <int>[1, 2], 'E_TIERCE', null, null],
-        ['Simple Gagnant', <int>[7], 'E_SIMPLE_GAGNANT', null, null],
-        ['Tiercé', <int>[1, 3, 5], 'E_TIERCE', null, null],
-        ['Quinté+', <int>[1, 3, 5, 7, 9], 'E_QUINTE_PLUS', null, null],
-        ['Tiercé Ordre', <int>[1, 2, 3], 'E_TIERCE', 'ordre', <int>[9, 8, 7]],
-        ['Tiercé Ordre', <int>[1, 2, 3], 'E_TIERCE', 'ordre', <int>[3, 1, 2]],
-        ['Multi', <int>[1, 2, 3, 4], 'E_MULTI', null, null],
+        [
+          'Tiercé',
+          <int>[1, 2],
+          'E_TIERCE',
+          null,
+          null
+        ],
+        [
+          'Simple Gagnant',
+          <int>[7],
+          'E_SIMPLE_GAGNANT',
+          null,
+          null
+        ],
+        [
+          'Tiercé',
+          <int>[1, 3, 5],
+          'E_TIERCE',
+          null,
+          null
+        ],
+        [
+          'Quinté+',
+          <int>[1, 3, 5, 7, 9],
+          'E_QUINTE_PLUS',
+          null,
+          null
+        ],
+        [
+          'Tiercé Ordre',
+          <int>[1, 2, 3],
+          'E_TIERCE',
+          'ordre',
+          <int>[9, 8, 7]
+        ],
+        [
+          'Tiercé Ordre',
+          <int>[1, 2, 3],
+          'E_TIERCE',
+          'ordre',
+          <int>[3, 1, 2]
+        ],
+        [
+          'Multi',
+          <int>[1, 2, 3, 4],
+          'E_MULTI',
+          null,
+          null
+        ],
       ];
       for (final c in cas) {
         final type = c[0] as String;
@@ -340,9 +382,11 @@ void main() {
       expect(relu.capturePariComplete, isTrue);
 
       final vide = _p(
-          typePari: 'Tiercé', numerosJoues: const [], codePmuOfficiel: 'E_TIERCE');
-      expect(UserPrediction.fromJson(vide.toJson()).capturePariComplete,
-          isFalse);
+          typePari: 'Tiercé',
+          numerosJoues: const [],
+          codePmuOfficiel: 'E_TIERCE');
+      expect(
+          UserPrediction.fromJson(vide.toJson()).capturePariComplete, isFalse);
     });
   });
 }

@@ -80,7 +80,8 @@ const double kGainTierce = 10.0 * 25.0; // 250.0
 // ───────────────────────── Faux serveur PMU (aucun réseau) ──────────────────
 
 /// Bloc `{typePari, rapports[]}` au format RÉEL de l'API (dividende en centimes).
-Map<String, dynamic> _bloc(String type, List<String> combinaisons, int centimes) =>
+Map<String, dynamic> _bloc(
+        String type, List<String> combinaisons, int centimes) =>
     <String, dynamic>{
       'typePari': type,
       'rapports': <Map<String, dynamic>>[
@@ -108,17 +109,20 @@ String _corpsRapports({bool avecTierce = false}) => json.encode(<dynamic>[
 /// True si l'URL demandée est celle des rapports définitifs.
 /// Le chemin `/programme/.../participants` contient « programme » : l'ordre des
 /// tests est donc significatif (rapports d'abord).
-MockClient _client({bool avecTierce = false}) => MockClient((http.Request r) async {
+MockClient _client({bool avecTierce = false}) =>
+    MockClient((http.Request r) async {
       final String p = r.url.path;
       const Map<String, String> json = {'content-type': 'application/json'};
       if (p.contains('rapports-definitifs')) {
-        return http.Response(_corpsRapports(avecTierce: avecTierce), 200, headers: json);
+        return http.Response(_corpsRapports(avecTierce: avecTierce), 200,
+            headers: json);
       }
       if (p.contains('participants')) {
         return http.Response('{"participants":[]}', 200, headers: json);
       }
       if (p.contains('programme')) {
-        return http.Response('{"programme":{"reunions":[]}}', 200, headers: json);
+        return http.Response('{"programme":{"reunions":[]}}', 200,
+            headers: json);
       }
       return http.Response('{}', 200, headers: json);
     });
@@ -126,12 +130,25 @@ MockClient _client({bool avecTierce = false}) => MockClient((http.Request r) asy
 // ───────────────────────────── État simulé ─────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 /// Cache de préférences minimal : mêmes clés que les harnais existants.
@@ -258,8 +275,7 @@ TrackedCourse _suivi({
 ///      c'est-à-dire jamais quand jour et mois sont tous deux ≥ 10.
 ///      Mesuré sur 2026 : 300 jours sur 365 font échouer le test.
 /// ══════════════════════════════════════════════════════════════════════════
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -341,19 +357,34 @@ void main() {
   //  de la course encore en attente. Les deux types sont donc bien vus par la
   //  même exécution : la différence observée ne peut venir que de la garde.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T-P3 — le G+P ne reçoit aucune écriture, le Simple Gagnant est écrit '
+  test(
+      'T-P3 — le G+P ne reçoit aucune écriture, le Simple Gagnant est écrit '
       'normalement (même course, même passage)', () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
     final String sk = 'R1C1_${_ddmmyyyy(dep)}_a0p3a';
 
     await _reset(
       predictions: <Map<String, dynamic>>[
-        _predJson(id: 'gp1', numR: 1, numC: 1, typePari: 'Gagnant+Placé', cote: kCoteGagnant),
-        _predJson(id: 'sg1', numR: 1, numC: 1, typePari: 'Simple Gagnant', cote: kCoteGagnant),
+        _predJson(
+            id: 'gp1',
+            numR: 1,
+            numC: 1,
+            typePari: 'Gagnant+Placé',
+            cote: kCoteGagnant),
+        _predJson(
+            id: 'sg1',
+            numR: 1,
+            numC: 1,
+            typePari: 'Simple Gagnant',
+            cote: kCoteGagnant),
       ],
       tracked: <TrackedCourse>[
         // La colonne suivie est un G+P : c'est le cas réel décrit au mandat.
-        _suivi(numR: 1, numC: 1, storageKey: sk, heureDepart: dep,
+        _suivi(
+            numR: 1,
+            numC: 1,
+            storageKey: sk,
+            heureDepart: dep,
             typePari: 'Gagnant+Placé'),
       ],
     );
@@ -422,17 +453,28 @@ void main() {
   //  AVANT la garde (l.2650 < l.2701) : elle prouve que la voie 3 est allée
   //  jusqu'au bout du chemin financier.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T-P3b — une course ne contenant QUE des G+P n\'écrit rien, '
-      'et le chemin a bien été exécuté (témoin : alerte de résultat)', () async {
+  test(
+      'T-P3b — une course ne contenant QUE des G+P n\'écrit rien, '
+      'et le chemin a bien été exécuté (témoin : alerte de résultat)',
+      () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
     final String sk = 'R2C1_${_ddmmyyyy(dep)}_a0p3b';
 
     await _reset(
       predictions: <Map<String, dynamic>>[
-        _predJson(id: 'gp2', numR: 2, numC: 1, typePari: 'Gagnant+Placé', cote: kCoteGagnant),
+        _predJson(
+            id: 'gp2',
+            numR: 2,
+            numC: 1,
+            typePari: 'Gagnant+Placé',
+            cote: kCoteGagnant),
       ],
       tracked: <TrackedCourse>[
-        _suivi(numR: 2, numC: 1, storageKey: sk, heureDepart: dep,
+        _suivi(
+            numR: 2,
+            numC: 1,
+            storageKey: sk,
+            heureDepart: dep,
             typePari: 'Gagnant+Placé'),
       ],
     );
@@ -482,7 +524,8 @@ void main() {
   //  Le Tiercé n'est pas concerné par la garde A-0 : il doit conserver
   //  exactement son comportement d'avant, gain réel inclus.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T-P3c — non-régression : un Tiercé dans l\'ordre reste écrit avec son '
+  test(
+      'T-P3c — non-régression : un Tiercé dans l\'ordre reste écrit avec son '
       'gain réel', () async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 40));
     final String sk = 'R3C1_${_ddmmyyyy(dep)}_a0p3c';
@@ -500,9 +543,15 @@ void main() {
         ),
       ],
       tracked: <TrackedCourse>[
-        _suivi(numR: 3, numC: 1, storageKey: sk, heureDepart: dep,
-            typePari: 'Tiercé', numerosJoues: <int>[7, 4, 2],
-            mise: 10.0, cote: 0.0),
+        _suivi(
+            numR: 3,
+            numC: 1,
+            storageKey: sk,
+            heureDepart: dep,
+            typePari: 'Tiercé',
+            numerosJoues: <int>[7, 4, 2],
+            mise: 10.0,
+            cote: 0.0),
       ],
     );
 
@@ -535,7 +584,8 @@ void main() {
     expect(tc.isCorrect, isTrue,
         reason: 'Non-régression : un Tiercé ordre gagnant reste validé');
     expect(tc.gainRealise, closeTo(kGainTierce, 1e-9),
-        reason: 'Non-régression : 10 € × 25,00 = 250,00 € (comportementinaltéré)');
+        reason:
+            'Non-régression : 10 € × 25,00 = 250,00 € (comportementinaltéré)');
     expect(tc.montantMise, 10.0, reason: 'Non-régression : mise inchangée');
   });
 }

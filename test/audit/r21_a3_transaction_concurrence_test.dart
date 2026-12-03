@@ -93,8 +93,7 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════
   group('G0 — témoin : la sonde n\'est pas muette', () {
     test('T0a : false hors transaction, true dedans, false après', () async {
-      expect(depot.estDansUneTransaction, isFalse,
-          reason: 'hors transaction');
+      expect(depot.estDansUneTransaction, isFalse, reason: 'hors transaction');
       await depot.upsertElo(_elo('t0-hors', 1200.0));
       expect(depot.estDansUneTransaction, isFalse,
           reason: 'une écriture hors transaction n\'en crée pas');
@@ -324,7 +323,8 @@ void main() {
   //  G3 — ROLLBACK, ÉCRITURES APRÈS, LECTURES PENDANT
   // ══════════════════════════════════════════════════════════════════════
   group('G3 — rollback, écriture après rollback, lectures', () {
-    test('T9 : après un rollback, une écriture indépendante persiste', () async {
+    test('T9 : après un rollback, une écriture indépendante persiste',
+        () async {
       await expectLater(
         depot.transaction(() async {
           await depot.upsertElo(_elo('rb-annule', 1000.0));
@@ -352,7 +352,8 @@ void main() {
       });
     });
 
-    test('T11 : le contexte transactionnel NE FUIT PAS vers une opération '
+    test(
+        'T11 : le contexte transactionnel NE FUIT PAS vers une opération '
         'indépendante', () async {
       // ⚠️ PREMIÈRE VERSION DE CE TEST : elle provoquait un INTERBLOCAGE, et
       //    c'était une mesure utile. Une lecture indépendante partie sur
@@ -399,7 +400,8 @@ void main() {
           reason: 'après validation, l\'écriture est bien persistée');
     });
 
-    test('T11b : une opération indépendante attend la fin de la transaction '
+    test(
+        'T11b : une opération indépendante attend la fin de la transaction '
         'ouverte, sans interbloquer', () async {
       // Conséquence mesurée et ACCEPTÉE de la correction : une opération
       // indépendante qui touche la base pendant qu'une transaction est
@@ -425,11 +427,13 @@ void main() {
           'validation de la transaction.',
         ),
       );
-      expect(vues.contains('att-A'), isTrue,
-          reason: 'la lecture reprend APRÈS la validation : elle voit '
-              'l\'écriture. C\'est le comportement attendu d\'une isolation '
-              'correcte, et cela signifie qu\'une opération indépendante ne '
-              'lit jamais un état non validé.',
+      expect(
+        vues.contains('att-A'),
+        isTrue,
+        reason: 'la lecture reprend APRÈS la validation : elle voit '
+            'l\'écriture. C\'est le comportement attendu d\'une isolation '
+            'correcte, et cela signifie qu\'une opération indépendante ne '
+            'lit jamais un état non validé.',
       );
     });
   });
@@ -498,9 +502,9 @@ void main() {
       final String cible = '${racine.path}/instantane.db';
       // L'instantané doit se sérialiser avec la transaction, pas s'y mêler.
       await depot.instantaneVers(cible).timeout(
-        const Duration(seconds: 20),
-        onTimeout: () => fail('INTERBLOCAGE pendant l\'instantané'),
-      );
+            const Duration(seconds: 20),
+            onTimeout: () => fail('INTERBLOCAGE pendant l\'instantané'),
+          );
       await a;
 
       expect(File(cible).existsSync(), isTrue,

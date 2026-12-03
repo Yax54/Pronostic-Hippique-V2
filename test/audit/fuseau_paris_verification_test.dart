@@ -28,20 +28,26 @@ void main() {
     test('BASCULE PRINTEMPS 2026 : dernier dimanche de mars = 29/03', () {
       // 29/03/2026 : passage à 01:00 UTC.
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 3, 29, 0, 59)),
-          const Duration(hours: 1), reason: 'une minute avant');
+          const Duration(hours: 1),
+          reason: 'une minute avant');
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 3, 29, 1, 0)),
-          const Duration(hours: 2), reason: 'à la bascule exacte');
+          const Duration(hours: 2),
+          reason: 'à la bascule exacte');
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 3, 29, 1, 1)),
-          const Duration(hours: 2), reason: 'une minute après');
+          const Duration(hours: 2),
+          reason: 'une minute après');
     });
 
     test('BASCULE AUTOMNE 2026 : dernier dimanche d\'octobre = 25/10', () {
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 10, 25, 0, 59)),
-          const Duration(hours: 2), reason: 'une minute avant');
+          const Duration(hours: 2),
+          reason: 'une minute avant');
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 10, 25, 1, 0)),
-          const Duration(hours: 1), reason: 'à la bascule exacte');
+          const Duration(hours: 1),
+          reason: 'à la bascule exacte');
       expect(decalageParisDepuisUtc(DateTime.utc(2026, 10, 25, 1, 1)),
-          const Duration(hours: 1), reason: 'une minute après');
+          const Duration(hours: 1),
+          reason: 'une minute après');
     });
   });
 
@@ -85,8 +91,10 @@ void main() {
       final DateTime base = DateTime.utc(2027, 7, 13, 22);
       for (var h = 0; h < 24; h++) {
         final DateTime t = base.add(Duration(hours: h));
-        expect(jourParisIso(t), jourParisIso(DateTime.utc(
-            t.year, t.month, t.day, t.hour, t.minute)));
+        expect(
+            jourParisIso(t),
+            jourParisIso(
+                DateTime.utc(t.year, t.month, t.day, t.hour, t.minute)));
       }
     });
   });

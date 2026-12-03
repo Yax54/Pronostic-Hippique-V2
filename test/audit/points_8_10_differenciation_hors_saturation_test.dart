@@ -93,7 +93,18 @@ const double kPenteBaseNeutre = 0.0;
 /// enrichie sous son plafond (mesuré 0.290846194) et rend la différenciation
 /// observable hors saturation.
 const List<double> kPentesDemo = <double>[
-  8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0, -1.0, -2.0, -3.0, -4.0,
+  8.0,
+  7.0,
+  6.0,
+  5.0,
+  4.0,
+  3.0,
+  2.0,
+  1.0,
+  -1.0,
+  -2.0,
+  -3.0,
+  -4.0,
 ];
 
 /// Nombre de mises à jour réelles par phase. 100 suffit à laisser la projection
@@ -121,15 +132,25 @@ ScoresCriteres _scoresPour(int rang, Map<String, double> pertinence) {
   double note(String c) =>
       (50.0 + (pertinence[c] ?? 0.0) * (rang - 3)).clamp(0.0, 100.0);
   return ScoresCriteres(
-    forme: note('forme'), gains: note('gains'), record: note('record'),
-    cote: note('cote'), constance: note('constance'),
-    victoires: note('victoires'), discipline: note('discipline'),
-    distSpec: note('distSpec'), jockey: note('jockey'),
-    repos: note('repos'), hippo: note('hippo'),
-    entraineur: note('entraineur'), elo: note('elo'),
-    terrain: note('terrain'), divergence: note('divergence'),
-    poidsRel: note('poidsRel'), progression: note('progression'),
-    mouvCote: note('mouvCote'), placeDepart: note('placeDepart'),
+    forme: note('forme'),
+    gains: note('gains'),
+    record: note('record'),
+    cote: note('cote'),
+    constance: note('constance'),
+    victoires: note('victoires'),
+    discipline: note('discipline'),
+    distSpec: note('distSpec'),
+    jockey: note('jockey'),
+    repos: note('repos'),
+    hippo: note('hippo'),
+    entraineur: note('entraineur'),
+    elo: note('elo'),
+    terrain: note('terrain'),
+    divergence: note('divergence'),
+    poidsRel: note('poidsRel'),
+    progression: note('progression'),
+    mouvCote: note('mouvCote'),
+    placeDepart: note('placeDepart'),
   );
 }
 
@@ -149,13 +170,17 @@ Future<Cycle> _executer({
         courseKey: 'C${i.toString().padLeft(4, '0')}',
         date: DateTime.now().subtract(Duration(days: 1 + i ~/ 10)),
         resolu: false,
-        scoresCriteres: {for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)},
+        scoresCriteres: {
+          for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)
+        },
       ),
     for (var j = 0; j < 12; j++)
       pronostic(
         courseKey: 'A${j.toString().padLeft(4, '0')}',
         date: DateTime.now().subtract(Duration(days: 1 + (cycles + j) ~/ 10)),
-        scoresCriteres: {for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)},
+        scoresCriteres: {
+          for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)
+        },
       ),
   ];
   await semer(
@@ -196,7 +221,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  GARDE PRÉALABLE — exécutée EN PREMIER, avant toute conclusion
   // ═════════════════════════════════════════════════════════════════════════
-  test('S8-GARDE — le scénario permet réellement d observer (sensibilité)', () async {
+  test('S8-GARDE — le scénario permet réellement d observer (sensibilité)',
+      () async {
     // G-a : deux régimes STRICTEMENT OPPOSÉS doivent donner deux tables
     // différentes. Si le moteur était insensible, tout « pas de différence »
     // mesuré plus loin serait un faux négatif du montage, pas un fait du
@@ -215,7 +241,8 @@ void main() {
     );
     final (maxi, pire, bouges) = ecart(cA.obtenu, cB.obtenu);
     // ignore: avoid_print
-    print('[S8-GARDE] G-a sensibilité : écartMax=${maxi.toStringAsExponential(6)} '
+    print(
+        '[S8-GARDE] G-a sensibilité : écartMax=${maxi.toStringAsExponential(6)} '
         'pire=$pire bougés=$bouges/19');
     expect(maxi, greaterThan(1e-3),
         reason: 'GARDE G-a : des pentes opposées DOIVENT produire des tables '
@@ -262,7 +289,9 @@ void main() {
       cycles: kCyclesDemo,
     );
     final refNeutre = cNeutre.momentum['forme']!;
-    final momsNeutres = <double>[for (final k in kCles) cNeutre.momentum[k] ?? 0.0];
+    final momsNeutres = <double>[
+      for (final k in kCles) cNeutre.momentum[k] ?? 0.0
+    ];
     final ampNeutre = momsNeutres.reduce((a, b) => a > b ? a : b) -
         momsNeutres.reduce((a, b) => a < b ? a : b);
     final partNeutre = sommeCle(cNeutre.obtenu, kEnrichis);
@@ -295,7 +324,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  POINT 8 — les 12 enrichis se différencient SELON LEUR PERTINENCE
   // ═════════════════════════════════════════════════════════════════════════
-  test('S8-1 — les 12 enrichis se différencient par pertinence, hors saturation',
+  test(
+      'S8-1 — les 12 enrichis se différencient par pertinence, hors saturation',
       () async {
     final depart = poidsNormalisesDeDepart();
     final partDepart = sommeCle(depart, kEnrichis);
@@ -350,9 +380,11 @@ void main() {
       (kPentesDemo[i] > 0 ? anti : pertinents).add(kEnrichis[i]);
     }
     final maxAnti = anti.map((k) => obtenu[k]!).reduce((a, b) => a > b ? a : b);
-    final minPert = pertinents.map((k) => obtenu[k]!).reduce((a, b) => a < b ? a : b);
+    final minPert =
+        pertinents.map((k) => obtenu[k]!).reduce((a, b) => a < b ? a : b);
     // ignore: avoid_print
-    print('[S8-1] poids max des ${anti.length} ANTI=${maxAnti.toStringAsFixed(9)} '
+    print(
+        '[S8-1] poids max des ${anti.length} ANTI=${maxAnti.toStringAsFixed(9)} '
         '< poids min des ${pertinents.length} PERTINENTS=${minPert.toStringAsFixed(9)}');
     expect(maxAnti, lessThan(minPert),
         reason: 'tout critère pertinent doit peser plus que tout critère '
@@ -362,8 +394,7 @@ void main() {
     // (5) CONCORDANCE DE RANG : corrélation de Spearman entre la pertinence
     //     (−pente, positive = pertinent) et le poids obtenu.
     final pertinence = <String, double>{
-      for (var i = 0; i < kEnrichis.length; i++)
-        kEnrichis[i]: -kPentesDemo[i],
+      for (var i = 0; i < kEnrichis.length; i++) kEnrichis[i]: -kPentesDemo[i],
     };
     final rho = spearman(kEnrichis, pertinence, obtenu);
     // ignore: avoid_print
@@ -378,11 +409,12 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  POINT 8 (suite) — un critère pertinent PROGRESSE, les autres reculent
   // ═════════════════════════════════════════════════════════════════════════
-  test('S8-2 — un critère pertinent progresse et le collectif recule', () async {
+  test('S8-2 — un critère pertinent progresse et le collectif recule',
+      () async {
     final depart = poidsNormalisesDeDepart();
     final partDepart = sommeCle(depart, kEnrichis);
-    final sommeAutresDepart = sommeCle(
-        depart, kEnrichis.where((k) => k != 'jockey').toList());
+    final sommeAutresDepart =
+        sommeCle(depart, kEnrichis.where((k) => k != 'jockey').toList());
     final jockeyDepart = depart['jockey']!;
 
     // UNE seule perturbation : `jockey` reçoit la pente la PLUS pertinente
@@ -409,15 +441,16 @@ void main() {
     final obtenu = c.obtenu;
     final jockey = obtenu['jockey']!;
     final part = sommeCle(obtenu, kEnrichis);
-    final sommeAutres = sommeCle(
-        obtenu, kEnrichis.where((k) => k != 'jockey').toList());
+    final sommeAutres =
+        sommeCle(obtenu, kEnrichis.where((k) => k != 'jockey').toList());
 
     // ignore: avoid_print
     print('[S8-2] jockey : ${jockeyDepart.toStringAsFixed(9)} → '
         '${jockey.toStringAsFixed(9)}   (momentum=${(c.momentum["jockey"] ?? 0).toStringAsExponential(3)}, '
         'variation=${c.obtenu_("jockey").toStringAsExponential(3)})');
     // ignore: avoid_print
-    print('[S8-2] somme des 11 autres : ${sommeAutresDepart.toStringAsFixed(9)} '
+    print(
+        '[S8-2] somme des 11 autres : ${sommeAutresDepart.toStringAsFixed(9)} '
         '→ ${sommeAutres.toStringAsFixed(9)}');
     // ignore: avoid_print
     print('[S8-2] part enrichie : ${partDepart.toStringAsFixed(9)} → '
@@ -517,7 +550,8 @@ void main() {
     // (3) R3 — RÉCUPÉRATION : le critère redevient pertinent et REMONTE
     //     depuis le niveau atteint en R2 (précédemment défavorisé).
     // ignore: avoid_print
-    print('[S10-1] RÉCUPÉRATION R2→R3 : ${poidsJockey[1].toStringAsFixed(12)} → '
+    print(
+        '[S10-1] RÉCUPÉRATION R2→R3 : ${poidsJockey[1].toStringAsFixed(12)} → '
         '${poidsJockey[2].toStringAsFixed(12)}');
     expect(poidsJockey[2], greaterThan(poidsJockey[1]),
         reason: 'un critère précédemment défavorisé doit pouvoir REGAGNER '
@@ -528,9 +562,7 @@ void main() {
     //     avec la variation observée DANS CHACUNE DES TROIS PHASES.
     for (var p = 0; p < phases.length; p++) {
       if (moments[p] == 0.0) continue;
-      final concordant = moments[p] > 0
-          ? variations[p] > 0
-          : variations[p] < 0;
+      final concordant = moments[p] > 0 ? variations[p] > 0 : variations[p] < 0;
       expect(concordant, isTrue,
           reason: 'momentum de signe ${moments[p].sign} mais variation de '
               'signe ${variations[p].sign} en phase ${p + 1}');
@@ -598,7 +630,8 @@ void main() {
     final forces = parForce.keys.toList()..sort();
     for (var i = 1; i < forces.length; i++) {
       // ignore: avoid_print
-      expect(parForce[forces[i]]!, greaterThanOrEqualTo(parForce[forces[i - 1]]! - 1e-12),
+      expect(parForce[forces[i]]!,
+          greaterThanOrEqualTo(parForce[forces[i - 1]]! - 1e-12),
           reason: 'l intensité du momentum doit croître avec |pente| : '
               '${forces[i - 1]} → ${parForce[forces[i - 1]]}, '
               '${forces[i]} → ${parForce[forces[i]]}');
@@ -622,7 +655,8 @@ void main() {
       final mom = c.momentum[k] ?? 0.0;
       final variation = c.obtenu_(k);
       final auDessus = mom > ref;
-      if ((auDessus && variation >= -1e-15) || (!auDessus && variation <= 1e-15)) {
+      if ((auDessus && variation >= -1e-15) ||
+          (!auDessus && variation <= 1e-15)) {
         concordants++;
       }
     }

@@ -267,8 +267,7 @@ Map<String, dynamic> _payloadElo() => <String, dynamic>{
 Future<String> _semerEtatElo() async {
   await EloService.instance.importerDepuisBackup(_payloadElo());
 
-  final Map<String, dynamic> ramJson =
-      EloService.instance.exporterPourBackup();
+  final Map<String, dynamic> ramJson = EloService.instance.exporterPourBackup();
   _store.poser(kCleElo, jsonEncode(ramJson));
   _store.poser(kCleTs, 1763500000000);
 
@@ -323,8 +322,8 @@ EntreeRegistreElo _entree(int id, int nbChevaux, {bool incertaine = false}) {
       nom: 'X1B$i',
       avant:
           ImageRatingElo(rating: 1500.0 + i, nbCourses: 12, variationMois: 3.5),
-      apres:
-          ImageRatingElo(rating: 1512.5 + i, nbCourses: 13, variationMois: 16.0),
+      apres: ImageRatingElo(
+          rating: 1512.5 + i, nbCourses: 13, variationMois: 16.0),
     ));
   }
   return EntreeRegistreElo(
@@ -434,8 +433,7 @@ String _cleCourse(int r, int c) => 'R${r}C${c}_$kDatePassee';
 ///
 /// C'est le seul appel qui permet de mesurer sans écrire. Un appel avec une
 /// course nouvelle, lui, applique réellement et passe l'indicateur en ESTIMÉ.
-Future<EtatPersistanceElo> _observer() =>
-    _appelerService(courseKey: kCleRefus);
+Future<EtatPersistanceElo> _observer() => _appelerService(courseKey: kCleRefus);
 
 /// Partants minimaux mais réels, ratings déjà semés à 1600.
 List<ZtPartant> _partants() => <ZtPartant>[
@@ -576,7 +574,8 @@ void main() {
       // Seconde application de la MÊME course : doit être refusée.
       final e2 = await _appelerService(courseKey: courseKey);
       expect(e2, EtatPersistanceElo.nonTentee,
-          reason: 'la surveillance ne doit pas affaiblir le blocage de doublon');
+          reason:
+              'la surveillance ne doit pas affaiblir le blocage de doublon');
       expect(EloService.instance.dernierResultatMiseAJour!.motifRefus,
           MotifRefusApplicationElo.courseDejaJournalisee);
       expect(_store.nbEcrituresRegistre, ecrituresApresPremiere,
@@ -596,8 +595,7 @@ void main() {
 
       expect(etat, EtatPersistanceElo.persistee,
           reason: 'AU-DELÀ DE 6 Mio l\'application doit RESTER possible');
-      expect(EloService.instance.niveauRegistre,
-          NiveauRetentionElo.saturation,
+      expect(EloService.instance.niveauRegistre, NiveauRetentionElo.saturation,
           reason: 'le niveau a bien été mesuré à `saturation`');
       expect(EloService.instance.dernierResultatMiseAJour!.motifRefus, isNull,
           reason: 'aucun motif de refus : la saturation est INFORMATIVE');
@@ -763,8 +761,7 @@ void main() {
       await _appelerService(courseKey: _cleCourse(4, 31));
 
       final ecrit = _store.lire(kCleRegistre) as String;
-      expect(EloService.instance.niveauRegistre,
-          classerRetention(ecrit.length),
+      expect(EloService.instance.niveauRegistre, classerRetention(ecrit.length),
           reason: 'la valeur annoncée est bien `brut.length` classé');
       expect(EloService.instance.niveauRegistre,
           classerRetention(octetsUtf8(ecrit)),
@@ -797,7 +794,8 @@ void main() {
       await _redemarrer();
       await _observer();
       expect(EloService.instance.niveauRegistre, NiveauRetentionElo.normal,
-          reason: 'sans registre sur le disque, le niveau ne peut que redescendre');
+          reason:
+              'sans registre sur le disque, le niveau ne peut que redescendre');
 
       _store.poser(kCleRegistre, json); // le disque est la SEULE source
       await _redemarrer();
@@ -999,7 +997,8 @@ void main() {
         erreurBis = e;
       }
       expect(erreurBis, isA<StateError>(),
-          reason: 'C1-a : un reset incomplet LÈVE, il ne s\'annonce pas réussi');
+          reason:
+              'C1-a : un reset incomplet LÈVE, il ne s\'annonce pas réussi');
       expect((erreurBis! as StateError).message, contains(kCleRegistre),
           reason: 'le diagnostic NOMME la clé qui a survécu');
       expect(_store.contient(kCleRegistre), isTrue,
@@ -1027,7 +1026,8 @@ void main() {
       expect(EloService.instance.niveauRegistre, NiveauRetentionElo.normal,
           reason: 'reset réussi : registre ABSENT => niveau `normal`');
       expect(EloService.instance.niveauRegistreEstExact, isTrue,
-          reason: 'reset réussi : le registre est absent, la mesure EST exacte');
+          reason:
+              'reset réussi : le registre est absent, la mesure EST exacte');
     });
   });
 
@@ -1295,4 +1295,3 @@ void main() {
     });
   });
 }
-

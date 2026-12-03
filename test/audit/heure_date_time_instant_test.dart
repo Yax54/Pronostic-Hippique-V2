@@ -58,7 +58,8 @@ ZtCourse _course(String dateStr, String heure) => ZtCourse(
 
 void main() {
   group('T — contrat de référence de heureDateTime', () {
-    test('T-1 la paire (dateStr, heure) est rendue TELLE QUELLE, sans conversion',
+    test(
+        'T-1 la paire (dateStr, heure) est rendue TELLE QUELLE, sans conversion',
         () {
       // État validé `92d75af` : `DateTime(year, month, day, h, m)`.
       // Un test exprimé par rapport au CONSTRUCTEUR LOCAL rend le résultat
@@ -80,10 +81,9 @@ void main() {
       for (final String heure in <String>['00:05', '12:00', '23:59']) {
         final ZtCourse c = _course('14072027', heure);
         final List<String> p = heure.split(':');
-        final DateTime attendu = DateTime(
-            2027, 7, 14, int.parse(p[0]), int.parse(p[1]));
-        expect(c.heureDateTime, attendu,
-            reason: 'heure $heure non conservée');
+        final DateTime attendu =
+            DateTime(2027, 7, 14, int.parse(p[0]), int.parse(p[1]));
+        expect(c.heureDateTime, attendu, reason: 'heure $heure non conservée');
       }
     });
 

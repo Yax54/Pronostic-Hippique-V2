@@ -68,10 +68,9 @@ void main() {
     purgerProducteur();
     final reunions = await rejouerCourse(course);
     expect(reunions, isNotEmpty, reason: 'le programme doit se reconstruire');
-    final ztCourse = reunions
-        .expand((r) => r.courses)
-        .firstWhere((c) => c.partants.isNotEmpty,
-            orElse: () => reunions.first.courses.first);
+    final ztCourse = reunions.expand((r) => r.courses).firstWhere(
+        (c) => c.partants.isNotEmpty,
+        orElse: () => reunions.first.courses.first);
     final partants = ztCourse.partants;
     expect(partants, isNotEmpty, reason: 'la course doit avoir des partants');
 
@@ -108,8 +107,7 @@ void main() {
     // `NOM|DISCIPLINE` où la discipline passe par `normaliserDiscipline`
     // (ATTELE → TROT_ATTELE). Construire la clé à la main sans cette
     // normalisation ne trouvait rien — défaut du test, pas du code.
-    final cle =
-        '${cible.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ')}'
+    final cle = '${cible.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ')}'
         '|${EloService.normaliserDiscipline(course.discipline)}';
     final map = <String, dynamic>{
       cle: const EloScore(nomCheval: 'CIBLE', rating: 1820.0, nbCourses: 25)
@@ -122,8 +120,7 @@ void main() {
       discipline: course.discipline,
     );
 
-    final enrichiCible =
-        avecConnaissance.firstWhere((p) => p.nom == cible);
+    final enrichiCible = avecConnaissance.firstWhere((p) => p.nom == cible);
     final autres = avecConnaissance.where((p) => p.nom != cible).toList();
     final autresNeutres = autres.where((p) => p.scoreElo == 50.0).length;
 

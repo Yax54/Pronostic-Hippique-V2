@@ -151,7 +151,7 @@ void _semerShard(Map<String, List<List<int>>> arrivees, {String? mois}) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const String _kPronosticsKey = 'ia_pronostics_v2';
-const String _kFlagMigration  = 'ia_precision_migrated_v3';
+const String _kFlagMigration = 'ia_precision_migrated_v3';
 
 /// Pronostic GAGNANT.
 ///
@@ -372,12 +372,14 @@ void main() {
     final code = _codeSansCommentaires(_lire(_cheminCalendrier));
 
     // 1. Le widget du calendrier.
-    expect(code.contains('class IaCalendrierTab extends StatefulWidget'), isTrue);
+    expect(
+        code.contains('class IaCalendrierTab extends StatefulWidget'), isTrue);
 
     // 2. La grille et son gestionnaire de clic.
     expect(code.contains('Widget _buildGrille('), isTrue,
         reason: 'la grille mensuelle est le conteneur des cases');
-    expect(code.contains('() => _ouvrirDetailJour(context, dd, moisRef)'), isTrue,
+    expect(
+        code.contains('() => _ouvrirDetailJour(context, dd, moisRef)'), isTrue,
         reason: 'le clic sur une case doit appeler _ouvrirDetailJour');
     expect(
         code.contains(
@@ -390,14 +392,17 @@ void main() {
     expect(code.contains('_DetailJourSheet(dd: dd, moisRef: moisRef)'), isTrue);
 
     // 4. La classe exacte réellement ouverte.
-    expect(code.contains('class _DetailJourSheet extends StatelessWidget'), isTrue);
+    expect(code.contains('class _DetailJourSheet extends StatelessWidget'),
+        isTrue);
 
     // 5. La méthode qui affiche pronostics et arrivées.
     expect(code.contains('Widget _buildPronosticCard('), isTrue);
     expect(
-        code.contains('_buildPronosticCard(context, p, premiumsDuJour, dateRef)'),
+        code.contains(
+            '_buildPronosticCard(context, p, premiumsDuJour, dateRef)'),
         isTrue,
-        reason: '_buildPronosticCard doit être appelée depuis _DetailJourSheet');
+        reason:
+            '_buildPronosticCard doit être appelée depuis _DetailJourSheet');
 
     // Aucun AUTRE appelant : la carte n'existe que dans le détail de journée.
     expect(RegExp(r'_buildPronosticCard\(').allMatches(code).length, 2,
@@ -408,13 +413,16 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.2 — EX ÆQUO L0 RENDUS DANS LE DÉTAIL DE JOURNÉE
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.2 [widget] ex æquo L0 → « = » et « · », badge '
+  testWidgets(
+      'L2-3.2 [widget] ex æquo L0 → « = » et « · », badge '
       '« Officielle complète »', (tester) async {
     final cle = _cleNeuve();
     // Historique VOLONTAIREMENT différent de L0 : si L0 n'était pas
     // prioritaire, le rendu afficherait « N°1 - N°2 - N°3 - N°4 - N°5 ».
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[1, 2, 3, 4, 5]),
     ]);
     _semerShard(<String, List<List<int>>>{
@@ -446,13 +454,13 @@ void main() {
 
     // Ordre de lecture réel : N°4 = N°7 · N°2 · N°9 = N°1.
     // Le « = » du groupe [9,1] est rendu ENTRE N°9 et N°1 : i9 < iEg2 < i1.
-    final i4   = textes.indexOf('N°4');
+    final i4 = textes.indexOf('N°4');
     final iEg1 = textes.indexOf('=', i4 + 1);
-    final i7   = textes.indexOf('N°7', iEg1 + 1);
-    final i2   = textes.indexOf('N°2', i7 + 1);
-    final i9   = textes.indexOf('N°9', i2 + 1);
+    final i7 = textes.indexOf('N°7', iEg1 + 1);
+    final i2 = textes.indexOf('N°2', i7 + 1);
+    final i9 = textes.indexOf('N°9', i2 + 1);
     final iEg2 = textes.indexOf('=', i9 + 1);
-    final i1   = textes.indexOf('N°1', iEg2 + 1);
+    final i1 = textes.indexOf('N°1', iEg2 + 1);
     expect(
         i4 >= 0 &&
             iEg1 > i4 &&
@@ -479,11 +487,14 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.3 — REPLI HISTORIQUE QUAND L0 EST ABSENT
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.3 [widget] L0 absent → liste plate historique, badge '
+  testWidgets(
+      'L2-3.3 [widget] L0 absent → liste plate historique, badge '
       '« Résultat historique »', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[3, 7, 1, 5, 2]),
     ]);
     // AUCUN shard L0 pour cette clé.
@@ -511,17 +522,23 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.4 — L0 EXISTE MAIS SANS CETTE COURSE → repli, rien d'inventé
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.4 [widget] L0 sans entrée pour la clé → repli, '
+  testWidgets(
+      'L2-3.4 [widget] L0 sans entrée pour la clé → repli, '
       'aucun groupe fabriqué', (tester) async {
     final cle = _cleNeuve();
     final autre = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[6, 8, 2, 4, 1]),
     ]);
     // L0 contient une AUTRE course : la clé cherchée reste absente.
     _semerShard(<String, List<List<int>>>{
-      autre: <List<int>>[<int>[1], <int>[2]],
+      autre: <List<int>>[
+        <int>[1],
+        <int>[2]
+      ],
     });
     await ArriveeOfficielleService.instance.charger();
     await _ouvrirDetail(tester);
@@ -538,15 +555,21 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.5 — PRONOSTICS ET RÉSULTATS HISTORIQUES NON MODIFIÉS
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.5 [widget] consultation : arriveeReelle du pronostic '
+  testWidgets(
+      'L2-3.5 [widget] consultation : arriveeReelle du pronostic '
       'strictement inchangée malgré la présence de groupes L0', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[1, 2, 3, 4, 5]),
     ]);
     _semerShard(<String, List<List<int>>>{
-      cle: <List<int>>[<int>[4, 7], <int>[2]],
+      cle: <List<int>>[
+        <int>[4, 7],
+        <int>[2]
+      ],
     });
     await ArriveeOfficielleService.instance.charger();
     await _ouvrirDetail(tester);
@@ -572,24 +595,30 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.6 — ZÉRO RÉSEAU, ZÉRO APPRENTISSAGE PENDANT LA CONSULTATION
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.6 [widget] ouverture du détail : 0 requête réseau, '
+  testWidgets(
+      'L2-3.6 [widget] ouverture du détail : 0 requête réseau, '
       '0 apprentissage, 0 écriture', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[3, 7, 1, 5, 2]),
     ]);
     _semerShard(<String, List<List<int>>>{
-      cle: <List<int>>[<int>[3, 7], <int>[1]],
+      cle: <List<int>>[
+        <int>[3, 7],
+        <int>[1]
+      ],
     });
     await ArriveeOfficielleService.instance.charger();
     await IaMemoryService.instance.recharger();
 
     final mem = IaMemoryService.instance;
-    final poidsAvant  = jsonEncode(mem.poids.toJson());
-    final calibAvant  = mem.poids.calibrationScore;
-    final nbPronosAv  = mem.pronostics.length;
-    final clefsAvant  = _store.clesToutes;
+    final poidsAvant = jsonEncode(mem.poids.toJson());
+    final calibAvant = mem.poids.calibrationScore;
+    final nbPronosAv = mem.pronostics.length;
+    final clefsAvant = _store.clesToutes;
     _urls.clear();
 
     await _sousReseauSimule(() => _ouvrirDetail(tester));
@@ -604,7 +633,8 @@ void main() {
     expect(IaMemoryService.instance.poids.calibrationScore, calibAvant);
     expect(IaMemoryService.instance.pronostics.length, nbPronosAv);
     expect(_store.clesToutes, clefsAvant,
-        reason: 'aucune clé de stockage créée ni supprimée par la consultation');
+        reason:
+            'aucune clé de stockage créée ni supprimée par la consultation');
     expect(ArriveeOfficielleService.instance.nbEntrees, 1,
         reason: 'L0 n\'a rien écrit : une seule entrée, celle semée');
   });
@@ -615,11 +645,14 @@ void main() {
   //  Indispensable : sans lui, L2-3.6 pourrait passer parce que le réseau est
   //  inerte pour tout le monde, et non parce que la consultation l'interdit.
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-3.7 [widget] contrôle négatif : le compteur réseau '
+  testWidgets(
+      'L2-3.7 [widget] contrôle négatif : le compteur réseau '
       'détecte bien une requête réelle', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[3, 7, 1, 5, 2]),
     ]);
     await ArriveeOfficielleService.instance.charger();
@@ -641,7 +674,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.8 — LES QUATRE INDICATEURS DU CALENDRIER PRINCIPAL INCHANGÉS
   // ─────────────────────────────────────────────────────────────────────
-  test('L2-3.8 [structurel] flamme / étoile / trophée / aura dorée : '
+  test(
+      'L2-3.8 [structurel] flamme / étoile / trophée / aura dorée : '
       'conditions, calculs et couleurs intactes', () {
     final code = _codeSansCommentaires(_lire(_cheminCalendrier));
 
@@ -669,9 +703,11 @@ void main() {
             'if (dd.palier == PalierCalendrier.or) return PalierCalendrier.or;'),
         isTrue);
     expect(code.contains('PalierCalendrier _getPalierDynamique('), isTrue);
-    expect(code.contains('_seuilVert') &&
-        code.contains('_seuilJaune') &&
-        code.contains('_seuilOrange'), isTrue);
+    expect(
+        code.contains('_seuilVert') &&
+            code.contains('_seuilJaune') &&
+            code.contains('_seuilOrange'),
+        isTrue);
 
     // L2-3 n'a ajouté AUCUN accès L0 dans ces quatre mécanismes :
     // un seul point de lecture L0 dans tout le fichier, dans le détail.
@@ -684,19 +720,20 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-3.9 — CARTES GROS PARIS ET QUASI GAGNANTS INCHANGÉES
   // ─────────────────────────────────────────────────────────────────────
-  test('L2-3.9 [structurel] cartes Gros Paris et Quasi gagnants : '
+  test(
+      'L2-3.9 [structurel] cartes Gros Paris et Quasi gagnants : '
       'sources d\'arrivée plate inchangées', () {
     final code = _codeSansCommentaires(_lire(_cheminCalendrier));
 
     // Les quatre sites hors périmètre lisent TOUJOURS la liste plate.
-    expect(code.contains('final arriveeComplete = g.arriveePMUComplete'), isTrue,
+    expect(
+        code.contains('final arriveeComplete = g.arriveePMUComplete'), isTrue,
         reason: 'carte Gros Paris garde sa source');
     expect(code.contains('final arriveeComplete = qg.arriveeReelle'), isTrue,
         reason: 'carte Quasi garde sa source');
     expect(code.contains('arriveePMU:   qg.arriveeReelle'), isTrue,
         reason: 'comparerCourseIA continue de recevoir la liste plate');
-    expect(code.contains('qg.arriveeReelle.isEmpty ?'),
-        isTrue,
+    expect(code.contains('qg.arriveeReelle.isEmpty ?'), isTrue,
         reason: 'la fiche Quasi garde son rendu plat');
 
     // _buildArriveeDetail et _buildGroupesArrivee n'existent QUE dans la

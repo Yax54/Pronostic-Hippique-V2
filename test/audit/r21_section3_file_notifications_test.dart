@@ -54,7 +54,8 @@ Future<void> enfilerSansChaine(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('R21 §3 — T1 : le défaut C1 est réel quand il n\'y a pas de chaîne', () {
+  group('R21 §3 — T1 : le défaut C1 est réel quand il n\'y a pas de chaîne',
+      () {
     test('T1a — deux enfilements entrelacés PERDENT une entrée', () async {
       final prefs = await prefsVueDart();
 
@@ -76,7 +77,8 @@ void main() {
       expect(apres.contains('A'), isFalse);
     });
 
-    test('T1b — sérialisés, les deux mêmes enfilements conservent les 2 entrées',
+    test(
+        'T1b — sérialisés, les deux mêmes enfilements conservent les 2 entrées',
         () async {
       final prefs = await prefsVueDart();
 
@@ -143,7 +145,8 @@ void main() {
         pending.removeAt(idx >= 0 ? idx : 0);
       }
       expect(pending.length, 10);
-      expect(pending.first, '{"v":2,"id":2}', reason: 'les 2 plus anciennes retirées');
+      expect(pending.first, '{"v":2,"id":2}',
+          reason: 'les 2 plus anciennes retirées');
     });
 
     test('T2b — une entrée illisible survit au plafond', () async {
@@ -165,14 +168,15 @@ void main() {
   });
 
   group('R21 §3 — T3 : le retrait après confirmation est idempotent', () {
-    test('T3a — retirer une entrée présente la retire, et elle seule', () async {
+    test('T3a — retirer une entrée présente la retire, et elle seule',
+        () async {
       final prefs = await prefsVueDart();
-      await prefs.setString(kCleLogiqueFileNotifs,
-          jsonEncode(<String>['A', 'B', 'C']));
+      await prefs.setString(
+          kCleLogiqueFileNotifs, jsonEncode(<String>['A', 'B', 'C']));
 
       // Reproduction de `_retirerEntreeFile`.
-      final brut = jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!)
-          as List<dynamic>;
+      final brut =
+          jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List<dynamic>;
       final restantes = <String>[];
       bool retiree = false;
       for (final e in brut) {
@@ -198,13 +202,15 @@ void main() {
       for (final e in ['A', 'B']) {
         if (e == 'Z') retiree = true;
       }
-      expect(retiree, isFalse, reason: 'aucune correspondance : aucune écriture');
+      expect(retiree, isFalse,
+          reason: 'aucune correspondance : aucune écriture');
 
       expect(prefs.getString(kCleLogiqueFileNotifs), avant,
           reason: 'la file est inchangée');
     });
 
-    test('T3c — retirer la DERNIÈRE entrée supprime la clé, pas un tableau vide',
+    test(
+        'T3c — retirer la DERNIÈRE entrée supprime la clé, pas un tableau vide',
         () async {
       final prefs = await prefsVueDart();
       await prefs.setString(kCleLogiqueFileNotifs, jsonEncode(<String>['A']));

@@ -160,7 +160,11 @@ void main() {
     test('les getters dérivés ne sont JAMAIS persistés', () {
       final jsonT = _tc().toJson();
       final jsonU = _up().toJson();
-      for (final interdit in ['capturePariComplete', 'typePmu', 'typePariReconnu']) {
+      for (final interdit in [
+        'capturePariComplete',
+        'typePmu',
+        'typePariReconnu'
+      ]) {
         expect(jsonT.containsKey(interdit), isFalse, reason: 'TC: $interdit');
         expect(jsonU.containsKey(interdit), isFalse, reason: 'UP: $interdit');
       }
@@ -179,10 +183,13 @@ void main() {
     });
 
     test('un ordre saisi différent ne modifie pas numerosJoues', () {
-      final a = _tc(numerosJoues: const [1, 3, 5], numerosDansOrdre: const [3, 1, 5]);
-      final b = _tc(numerosJoues: const [1, 3, 5], numerosDansOrdre: const [5, 3, 1]);
+      final a =
+          _tc(numerosJoues: const [1, 3, 5], numerosDansOrdre: const [3, 1, 5]);
+      final b =
+          _tc(numerosJoues: const [1, 3, 5], numerosDansOrdre: const [5, 3, 1]);
       expect(a.numerosJoues, b.numerosJoues,
-          reason: 'numerosJoues garde sa signification : ensemble, pas séquence');
+          reason:
+              'numerosJoues garde sa signification : ensemble, pas séquence');
       expect(a.numerosDansOrdre, isNot(b.numerosDansOrdre));
     });
   });
@@ -245,8 +252,7 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  group('4F-E1/5 — PROPAGATION dans les reconstructions de TrackedCourse',
-      () {
+  group('4F-E1/5 — PROPAGATION dans les reconstructions de TrackedCourse', () {
     test('withResultat propage les quatre champs', () {
       final tc = _tc(
         codePmuOfficiel: 'E_TIERCE',
@@ -287,7 +293,8 @@ void main() {
       expect(copie.combinaisonPmu, '3-1-5-7-9');
     });
 
-    test('withResultat puis withDividende : capture intacte de bout en bout', () {
+    test('withResultat puis withDividende : capture intacte de bout en bout',
+        () {
       final tc = _tc(
         codePmuOfficiel: 'E_TIERCE',
         varianteChoisie: 'desordre',
@@ -371,7 +378,12 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('4F-E1/7 — aucune régression sur les champs historiques', () {
     test('typePari et numerosJoues traversent toJson/fromJson inchangés', () {
-      for (final t in ['Tiercé Ordre', 'Tiercé Désordre', 'Quarté+', 'Quinté+']) {
+      for (final t in [
+        'Tiercé Ordre',
+        'Tiercé Désordre',
+        'Quarté+',
+        'Quinté+'
+      ]) {
         final relu = TrackedCourse.fromJson(_tc(typePari: t).toJson());
         expect(relu.typePari, t, reason: 'typePari réécrit pour $t');
         expect(relu.numerosJoues, const [1, 3, 5]);
@@ -381,26 +393,64 @@ void main() {
     test('les 24 clés historiques de TrackedCourse sont toujours écrites', () {
       final json = _tc().toJson();
       for (final cle in [
-        'numReunion', 'numCourse', 'nomCourse', 'hippodrome', 'heureDepart',
-        'nomCheval', 'numeroCheval', 'miseEngagee', 'miseGagnant', 'misePlace',
-        'coteGagnant', 'cotePlace', 'addedAt', 'typePari', 'numerosJoues',
-        'iaMemKey', 'scoreIA', 'cote', 'isGagne', 'arriveeFinale',
-        'messageResultat', 'dividendePmuReel', 'combinaisonPmu', 'storageKey',
+        'numReunion',
+        'numCourse',
+        'nomCourse',
+        'hippodrome',
+        'heureDepart',
+        'nomCheval',
+        'numeroCheval',
+        'miseEngagee',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
+        'addedAt',
+        'typePari',
+        'numerosJoues',
+        'iaMemKey',
+        'scoreIA',
+        'cote',
+        'isGagne',
+        'arriveeFinale',
+        'messageResultat',
+        'dividendePmuReel',
+        'combinaisonPmu',
+        'storageKey',
       ]) {
-        expect(json.containsKey(cle), isTrue, reason: 'clé historique perdue : $cle');
+        expect(json.containsKey(cle), isTrue,
+            reason: 'clé historique perdue : $cle');
       }
     });
 
     test('les 22 clés historiques de UserPrediction sont toujours écrites', () {
       final json = _up().toJson();
       for (final cle in [
-        'id', 'dateStr', 'numReunion', 'numCourse', 'nomCourse', 'hippodrome',
-        'numeroCheval', 'nomCheval', 'cote', 'typePari', 'createdAt', 'isCorrect',
-        'scoreIA', 'montantMise', 'gainRealise', 'numerosJoues',
-        'dividendePmuReel', 'combinaisonPmu', 'miseGagnant', 'misePlace',
-        'coteGagnant', 'cotePlace',
+        'id',
+        'dateStr',
+        'numReunion',
+        'numCourse',
+        'nomCourse',
+        'hippodrome',
+        'numeroCheval',
+        'nomCheval',
+        'cote',
+        'typePari',
+        'createdAt',
+        'isCorrect',
+        'scoreIA',
+        'montantMise',
+        'gainRealise',
+        'numerosJoues',
+        'dividendePmuReel',
+        'combinaisonPmu',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
       ]) {
-        expect(json.containsKey(cle), isTrue, reason: 'clé historique perdue : $cle');
+        expect(json.containsKey(cle), isTrue,
+            reason: 'clé historique perdue : $cle');
       }
       expect(json.length, 26, reason: '22 historiques + 4 de capture');
     });

@@ -56,13 +56,14 @@ void main() {
     expect(cleA == cleSans, isFalse,
         reason: 'sans hippodrome, la clé technique diffère aussi');
     // ignore: avoid_print
-    print('[C0] 3 clés techniques pour la MÊME course : $cleA / $cleB / $cleSans');
+    print(
+        '[C0] 3 clés techniques pour la MÊME course : $cleA / $cleB / $cleSans');
 
     // ── L'identité VALIDÉE, elle, est unique.
-    final String identite = ident.cleCourseIdentite(
-        dateCourse: date, reunion: numR, course: numC);
-    final String identiteBis = ident.cleCourseIdentite(
-        dateCourse: date, reunion: numR, course: numC);
+    final String identite =
+        ident.cleCourseIdentite(dateCourse: date, reunion: numR, course: numC);
+    final String identiteBis =
+        ident.cleCourseIdentite(dateCourse: date, reunion: numR, course: numC);
     expect(identite, identiteBis, reason: 'identité déterministe');
     expect(identite.startsWith('ci_'), isTrue);
     // ignore: avoid_print
@@ -111,7 +112,8 @@ void main() {
         reason: 'C3 : l hippodrome connu est conservé');
     expect(relue['cle_identite'], identite);
     // ignore: avoid_print
-    print('[C3/C5] arrivee=${relue['arrivee']} hippodrome=${relue['hippodrome']} '
+    print(
+        '[C3/C5] arrivee=${relue['arrivee']} hippodrome=${relue['hippodrome']} '
         'cle_identite=${relue['cle_identite']}');
 
     // ── C2 : un producteur SANS hippodrome retrouve la course.
@@ -166,9 +168,7 @@ void main() {
     // ── Limite ASSUMÉE : l'identité est calculée, jamais déduite d'un nom.
     //    Une course sans date exploitable ne produit pas de clé : elle est
     //    refusée, pas devinée.
-    expect(
-        () => ident.cleCourseIdentite(
-            dateCourse: '', reunion: 0, course: 0),
+    expect(() => ident.cleCourseIdentite(dateCourse: '', reunion: 0, course: 0),
         returnsNormally,
         reason: 'une clé est produite mais ne correspond à aucune course '
             'réelle : le refus est fait en amont par _isoDepuisDdmmyyyy');

@@ -216,8 +216,7 @@ String corpsReel() => json.encode([
       },
     ]);
 
-List<RapportPmu> _pmu() =>
-    PmuApiService.decoderRapportsDefinitifs(corpsReel());
+List<RapportPmu> _pmu() => PmuApiService.decoderRapportsDefinitifs(corpsReel());
 
 /// Tous les rapports, adaptés.
 List<RapportOfficiel> _officiels() => adaptateurRapportsPmu(_pmu());
@@ -602,8 +601,8 @@ void main() {
       expect(tierce.map((o) => o.libelle).toSet(),
           <String>{'e-Tiercé Ordre', 'e-Tiercé Désordre'});
       // Et le rapport Désordre est bien celui à 105,10 € (pas l'Ordre à 739,50).
-      expect(
-          source.firstWhere((r) => !r.estOrdre).dividende, closeTo(105.10, 1e-9));
+      expect(source.firstWhere((r) => !r.estOrdre).dividende,
+          closeTo(105.10, 1e-9));
     });
 
     test('l\'adaptateur ignore estOrdre : même résultat s\'il est inversé', () {
@@ -636,8 +635,8 @@ void main() {
     });
 
     test('l\'adaptateur ne lit jamais estOrdre : preuve par la source', () {
-      final src =
-          File('lib/services/adaptateur_rapport_officiel.dart').readAsStringSync();
+      final src = File('lib/services/adaptateur_rapport_officiel.dart')
+          .readAsStringSync();
       // Hors commentaires, `estOrdre` ne doit apparaître dans AUCUNE
       // instruction : on retire les lignes de commentaire avant de chercher.
       final sansCommentaires = src
@@ -649,8 +648,8 @@ void main() {
     });
 
     test('l\'adaptateur ne prend aucune décision de sélection', () {
-      final src =
-          File('lib/services/adaptateur_rapport_officiel.dart').readAsStringSync();
+      final src = File('lib/services/adaptateur_rapport_officiel.dart')
+          .readAsStringSync();
       for (final interdit in <String>[
         '.first',
         'reduce(',
@@ -664,8 +663,8 @@ void main() {
     });
 
     test('l\'adaptateur n\'accède pas au réseau', () {
-      final src =
-          File('lib/services/adaptateur_rapport_officiel.dart').readAsStringSync();
+      final src = File('lib/services/adaptateur_rapport_officiel.dart')
+          .readAsStringSync();
       // On neutralise les commentaires : un mot cité en documentation n'est
       // pas une dépendance. Seul le CODE compte.
       final code = src
@@ -786,8 +785,8 @@ void main() {
     });
 
     test('l\'adaptateur n\'importe pas le résolveur', () {
-      final src =
-          File('lib/services/adaptateur_rapport_officiel.dart').readAsStringSync();
+      final src = File('lib/services/adaptateur_rapport_officiel.dart')
+          .readAsStringSync();
       // ⚠️ L'import du second module s'écrit sur DEUX lignes
       //    (`import 'gain_ticket_calculator.dart'` puis `show …`), d'où un
       //    motif qui ne suppose pas le `;` sur la même ligne.
@@ -796,10 +795,12 @@ void main() {
           .map((m) => m.group(1))
           .toList();
       expect(imports, hasLength(2), reason: 'imports lus : $imports');
-      expect(imports, containsAll(<String>[
-        'gain_calculator.dart',
-        'gain_ticket_calculator.dart',
-      ]));
+      expect(
+          imports,
+          containsAll(<String>[
+            'gain_calculator.dart',
+            'gain_ticket_calculator.dart',
+          ]));
       for (final i in imports) {
         expect(i, isNot(contains('resolveur')),
             reason: 'l\'adaptateur ne doit pas dépendre du résolveur');
@@ -837,7 +838,8 @@ void main() {
       citationsSeules.sort();
       expect(dependantsReels, equals(dependantsAutorises),
           reason: 'branchement interdit : $dependantsReels');
-      expect(citationsSeules, equals(<String>['lib/services/arbitre_variante_pmu.dart']),
+      expect(citationsSeules,
+          equals(<String>['lib/services/arbitre_variante_pmu.dart']),
           reason: 'citations du résolveur sans import : $citationsSeules');
     });
   });

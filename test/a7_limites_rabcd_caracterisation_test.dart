@@ -199,7 +199,8 @@ const String _cleCourse3 = 'R3C3_03112026';
 
 String _cle(String nom) => '${nom.toUpperCase()}|$_discNorm';
 
-ZtPartant _partant(int num, {String? nom, double rating = 1500.0, int nbCourses = 20}) {
+ZtPartant _partant(int num,
+    {String? nom, double rating = 1500.0, int nbCourses = 20}) {
   final nomCheval = nom ?? 'CHEVAL_$num';
   return ZtPartant(
     numero: '$num',
@@ -233,18 +234,31 @@ DateTime get _jour {
   return DateTime(n.year, n.month, n.day);
 }
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
 String _cleCourse(int r, int c, DateTime d) => 'R${r}C${c}_${_ddmmyyyy(d)}';
 
 const ScoresCriteres _critereNeutre = ScoresCriteres(
-  forme: 60, gains: 60, record: 60, cote: 60, constance: 60,
-  victoires: 60, discipline: 60, distSpec: 60, jockey: 60,
-  repos: 60, hippo: 60, entraineur: 60, elo: 60, terrain: 60,
-  divergence: 60, poidsRel: 60, progression: 60, mouvCote: 60,
+  forme: 60,
+  gains: 60,
+  record: 60,
+  cote: 60,
+  constance: 60,
+  victoires: 60,
+  discipline: 60,
+  distSpec: 60,
+  jockey: 60,
+  repos: 60,
+  hippo: 60,
+  entraineur: 60,
+  elo: 60,
+  terrain: 60,
+  divergence: 60,
+  poidsRel: 60,
+  progression: 60,
+  mouvCote: 60,
   placeDepart: 60,
 );
 
@@ -257,9 +271,8 @@ const String _kPoids =
 
 ZtCourse _course(String courseKey, List<ZtPartant> partants) {
   final m = RegExp(r'_(\d{2})(\d{2})(\d{4})$').firstMatch(courseKey);
-  final dateStr = m != null
-      ? '${m.group(1)}${m.group(2)}${m.group(3)}'
-      : _ddmmyyyy(_jour);
+  final dateStr =
+      m != null ? '${m.group(1)}${m.group(2)}${m.group(3)}' : _ddmmyyyy(_jour);
   return ZtCourse(
     numCourse: 1,
     anchor: 'R21C1',
@@ -356,7 +369,8 @@ void main() {
   //  R-a — RÉSULTAT CONSIGNÉ UNIQUEMENT EN ARCHIVE
   // ═════════════════════════════════════════════════════════════════════════
   group('C-RA — R-a : une course évincée n\'alimente PAS l\'ELO', () {
-    test('C-RA-1 [CARACTÉRISATION] — archive seule : résultat consigné, '
+    test(
+        'C-RA-1 [CARACTÉRISATION] — archive seule : résultat consigné, '
         'retour false, AUCUNE écriture ELO', () async {
       final store = await _buildStore();
       final key = _cleCourse(21, 1, _jour);
@@ -400,8 +414,8 @@ void main() {
         'CHEVAL_3': (rating: 1500.0, nb: 0),
       });
       final ecrituresAvant = store.ecrituresElo;
-      final ratingAvant  = _rating('CHEVAL_1');
-      final nbAvant      = _nb('CHEVAL_1');
+      final ratingAvant = _rating('CHEVAL_1');
+      final nbAvant = _nb('CHEVAL_1');
 
       // 3. L'arrivée officielle arrive APRÈS l'éviction.
       final bool retour = await IaMemoryService.instance.enregistrerResultat(
@@ -410,7 +424,7 @@ void main() {
       );
 
       final ratingApres = _rating('CHEVAL_1');
-      final nbApres     = _nb('CHEVAL_1');
+      final nbApres = _nb('CHEVAL_1');
       final ecrituresApres = store.ecrituresElo;
 
       // 4. Le résultat EST consigné dans l'archive…
@@ -435,7 +449,8 @@ void main() {
           '$ecrituresApres | archive résolue=${archive.resultatsReels}');
     });
 
-    test('C-RA-2 [LIMITE DÉCLARÉE] — l\'archive ne contient AUCUN nom par '
+    test(
+        'C-RA-2 [LIMITE DÉCLARÉE] — l\'archive ne contient AUCUN nom par '
         'numéro : le calcul ELO est matériellement impossible', () async {
       final store = await _buildStore();
       final key = _cleCourse(21, 2, _jour);
@@ -497,7 +512,8 @@ void main() {
   //  R-b — RÉSULTAT ENREGISTRÉ SANS ELO, DÉFINITIVEMENT
   // ═════════════════════════════════════════════════════════════════════════
   group('C-RB — R-b : un résultat enregistré sans ELO ne le reçoit JAMAIS', () {
-    test('C-RB-1 [CARACTÉRISATION] — enregistrement seul (chemin '
+    test(
+        'C-RB-1 [CARACTÉRISATION] — enregistrement seul (chemin '
         'AlertService/relancerRecuperationPMU) : true, ELO intact', () async {
       final store = await _buildStore();
       final key = _cleCourse(22, 1, _jour);
@@ -534,7 +550,8 @@ void main() {
           '${store.ecrituresElo}');
     });
 
-    test('C-RB-2 [CARACTÉRISATION — LE DÉFAUT CENTRAL] — l\'ELO n\'est jamais '
+    test(
+        'C-RB-2 [CARACTÉRISATION — LE DÉFAUT CENTRAL] — l\'ELO n\'est jamais '
         'rattrapé : un second passage retourne false et le rating reste figé',
         () async {
       final store = await _buildStore();
@@ -584,7 +601,8 @@ void main() {
   //  R-c — TRAITEMENT NON ATTENDU ET SORTIES SILENCIEUSES
   // ═════════════════════════════════════════════════════════════════════════
   group('C-RC — R-c : pertes silencieuses de mise à jour ELO', () {
-    test('C-RC-1 [CARACTÉRISATION] — `mettreAJourApresArrivee` sort '
+    test(
+        'C-RC-1 [CARACTÉRISATION] — `mettreAJourApresArrivee` sort '
         'SILENCIEUSEMENT si les partants sont absents ou vides', () async {
       final store = await _buildStore();
       await _preparerElo(store, {
@@ -614,7 +632,8 @@ void main() {
           'écritures ELO=${store.ecrituresElo} | AUCUNE erreur signalée');
     });
 
-    test('C-RC-2 [CARACTÉRISATION] — `_mettreAJourEloApresArrivee` comporte '
+    test(
+        'C-RC-2 [CARACTÉRISATION] — `_mettreAJourEloApresArrivee` comporte '
         'DEUX sorties anticipées muettes avant tout appel ELO', () async {
       // Mesure STATIQUE : on lit le code de production et on compte les
       // sorties anticipées. Ce test ne remplace pas une exécution du service :
@@ -658,7 +677,8 @@ void main() {
   //  R-d — ÉCHEC DE PERSISTANCE SILENCIEUX
   // ═════════════════════════════════════════════════════════════════════════
   group('C-RD — R-d : divergence durable entre RAM et disque', () {
-    test('C-RD-1 [CARACTÉRISATION — LE DÉFAUT LE PLUS GRAVE] — écriture '
+    test(
+        'C-RD-1 [CARACTÉRISATION — LE DÉFAUT LE PLUS GRAVE] — écriture '
         'REFUSÉE (false) : la RAM est modifiée, le disque ne l\'est pas',
         () async {
       final store = _StoreDefaillant(
@@ -678,7 +698,10 @@ void main() {
       final data = <String, dynamic>{
         for (final n in <String>['CHEVAL_1', 'CHEVAL_2'])
           _cle(n): <String, dynamic>{
-            'nom': n, 'rating': 1500.0, 'nb': 0, 'var': 0.0,
+            'nom': n,
+            'rating': 1500.0,
+            'nb': 0,
+            'var': 0.0,
           },
       };
       store.setValueBrut(_cleElo, jsonEncode(data));
@@ -697,8 +720,8 @@ void main() {
         courseKey: _cleCourse1, // ★ B2-e : identité exigée
       );
 
-      final ratingRam  = _rating('CHEVAL_1');
-      final nbRam      = _nb('CHEVAL_1');
+      final ratingRam = _rating('CHEVAL_1');
+      final nbRam = _nb('CHEVAL_1');
       final disqueApres = _eloSurDisque(store);
 
       // 1. La RAM a bien été mise à jour (le calcul a eu lieu).
@@ -720,7 +743,8 @@ void main() {
           '| AUCUNE erreur propagée ⇒ DIVERGENCE DURABLE');
     });
 
-    test('C-RD-2 [CARACTÉRISATION] — écriture LEVANT une exception : '
+    test(
+        'C-RD-2 [CARACTÉRISATION] — écriture LEVANT une exception : '
         '`_executerSauvegarde` l\'avale intégralement', () async {
       final store = _StoreDefaillant(
         data: <String, Object>{
@@ -737,7 +761,10 @@ void main() {
       final data = <String, dynamic>{
         for (final n in <String>['CHEVAL_1', 'CHEVAL_2'])
           _cle(n): <String, dynamic>{
-            'nom': n, 'rating': 1500.0, 'nb': 0, 'var': 0.0,
+            'nom': n,
+            'rating': 1500.0,
+            'nb': 0,
+            'var': 0.0,
           },
       };
       store.setValueBrut(_cleElo, jsonEncode(data));
@@ -766,8 +793,7 @@ void main() {
           (disqueApres[_cle('CHEVAL_1')] as Map?)?['rating'] as num?;
       final ratingRam = _rating('CHEVAL_1');
 
-      expect(disqueRating, 1500.0,
-          reason: 'le disque n\'a rien reçu');
+      expect(disqueRating, 1500.0, reason: 'le disque n\'a rien reçu');
       expect(ratingRam, greaterThan(1500.0),
           reason: 'la RAM a été mise à jour malgré l\'échec');
 
@@ -776,7 +802,8 @@ void main() {
           '${store.tentativesSurCleDefaillante}');
     });
 
-    test('C-RD-3 [CARACTÉRISATION] — après REDÉMARRAGE, la mise à jour '
+    test(
+        'C-RD-3 [CARACTÉRISATION] — après REDÉMARRAGE, la mise à jour '
         '« appliquée » en RAM est DÉFINITIVEMENT PERDUE', () async {
       final store = _StoreDefaillant(
         data: <String, Object>{
@@ -793,7 +820,10 @@ void main() {
       final data = <String, dynamic>{
         for (final n in <String>['CHEVAL_1', 'CHEVAL_2'])
           _cle(n): <String, dynamic>{
-            'nom': n, 'rating': 1500.0, 'nb': 0, 'var': 0.0,
+            'nom': n,
+            'rating': 1500.0,
+            'nb': 0,
+            'var': 0.0,
           },
       };
       store.setValueBrut(_cleElo, jsonEncode(data));
@@ -830,7 +860,8 @@ void main() {
           'aucun registre ne permet de savoir qu\'elle reste à traiter');
     });
 
-    test('C-RD-4 [CARACTÉRISATION] — rien ne rattrape l\'échec : la course '
+    test(
+        'C-RD-4 [CARACTÉRISATION] — rien ne rattrape l\'échec : la course '
         'est résolue ET l\'ELO est perdu, sans état de reprise', () async {
       final store = _StoreDefaillant(
         data: <String, Object>{
@@ -851,7 +882,8 @@ void main() {
       ]);
 
       // Résultat nouveau + ELO dont la persistance échoue.
-      final bool enregistre = await IaMemoryService.instance.enregistrerResultat(
+      final bool enregistre =
+          await IaMemoryService.instance.enregistrerResultat(
         courseKey: key,
         arriveeReelle: const <int>[1, 2, 3],
       );
@@ -898,7 +930,8 @@ void main() {
   //  T21/T22/T23/T23 — NON-RÉGRESSION DES INVARIANTS DÉJÀ VALIDÉS
   // ═════════════════════════════════════════════════════════════════════════
   group('C-NR — non-régression des invariants A7 déjà validés', () {
-    test('C-NR-1 [NORMATIF] — le correctif A7 de double comptage est intact', () async {
+    test('C-NR-1 [NORMATIF] — le correctif A7 de double comptage est intact',
+        () async {
       final store = await _buildStore();
       final key = _cleCourse(24, 1, _jour);
       final partants = [_partant(1), _partant(2), _partant(3)];
@@ -914,10 +947,12 @@ void main() {
 
       // Cycle 1 : nouveau ⇒ ELO appliqué UNE fois.
       final r1 = await IaMemoryService.instance.enregistrerResultat(
-        courseKey: key, arriveeReelle: const <int>[1, 2, 3]);
+          courseKey: key, arriveeReelle: const <int>[1, 2, 3]);
       if (r1) {
         await EloService.instance.mettreAJourApresArrivee(
-          arrivee: const <int>[1, 2, 3], partants: partants, discipline: _disc);
+            arrivee: const <int>[1, 2, 3],
+            partants: partants,
+            discipline: _disc);
       }
       final rating1 = _rating('CHEVAL_1');
       final nb1 = _nb('CHEVAL_1');

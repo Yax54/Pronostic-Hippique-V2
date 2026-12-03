@@ -89,13 +89,27 @@ ZtReunion _reunion({
 Map<String, Object> _prefs() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -115,8 +129,11 @@ Future<void> _creerPronostics(List<ZtReunion> reunions) async {
       if (IaMemoryService.instance.getPronostic(key) != null) continue;
       final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
       batch.add({
-        'courseKey': key, 'course': c, 'partantsClasses': pc,
-        'scoresCriteres': sc, 'confiance': c.confianceIA,
+        'courseKey': key,
+        'course': c,
+        'partantsClasses': pc,
+        'scoresCriteres': sc,
+        'confiance': c.confianceIA,
         'typePariConseille': 'Quinté+',
       });
     }
@@ -271,7 +288,8 @@ void main() {
             'descend réellement à 0');
   });
 
-  test('H8/2b — divergence : compter sur une date et recréer sur une autre '
+  test(
+      'H8/2b — divergence : compter sur une date et recréer sur une autre '
       'laisse le compteur bloqué', () async {
     final hier = DateTime.now().subtract(const Duration(days: 1));
     final auj = DateTime.now();
@@ -284,7 +302,8 @@ void main() {
     expect(manquantsHier, 2);
 
     // Ancien comportement : pas de dateCible → recrée AUJOURD'HUI
-    final nb = await IaMemoryService.instance.recreerPronosticsManquants(reunions);
+    final nb =
+        await IaMemoryService.instance.recreerPronosticsManquants(reunions);
     final (_, manquantsHierApres) = _compterManquants(reunions, hier);
 
     // ignore: avoid_print
@@ -305,7 +324,8 @@ void main() {
 
   // ═══════════ Préservation des chemins existants ════════════════════════
 
-  test('H8/3a — l\'enregistrement auto accepte toujours hier, aujourd\'hui, '
+  test(
+      'H8/3a — l\'enregistrement auto accepte toujours hier, aujourd\'hui, '
       'demain', () async {
     await _creerPronostics([
       _reunion(code: 'R1', nbCourses: 1, date: _j(-1)),
@@ -345,14 +365,16 @@ void main() {
   test('H8/3c — persistance et absence de doublon après redémarrage', () async {
     final auj = DateTime.now();
     await IaMemoryService.instance.recreerPronosticsManquants(
-        [_reunion(nbCourses: 2, date: _fmt(auj))], dateCible: auj);
+        [_reunion(nbCourses: 2, date: _fmt(auj))],
+        dateCible: auj);
     expect(_cles().length, 2);
 
     await IaMemoryService.instance.recharger();
     expect(_cles().length, 2, reason: 'restaurés depuis le disque');
 
     final nb2 = await IaMemoryService.instance.recreerPronosticsManquants(
-        [_reunion(nbCourses: 2, date: _fmt(auj))], dateCible: auj);
+        [_reunion(nbCourses: 2, date: _fmt(auj))],
+        dateCible: auj);
 
     // ignore: avoid_print
     print('  [H8/3c] après redémarrage : ${_cles().length} ; '
@@ -394,7 +416,8 @@ void main() {
   });
 
   test('H8/4c — la règle existe bien dans le code de production', () {
-    final src = File('lib/screens/ia_performance_screen.dart').readAsStringSync();
+    final src =
+        File('lib/screens/ia_performance_screen.dart').readAsStringSync();
 
     expect(src.contains('bool _dateAnalyseAutomatique = true;'), isTrue,
         reason: '_dateAnalyseAutomatique doit exister');
@@ -418,15 +441,15 @@ void main() {
 
     final iChoisir = src.indexOf('Future<void> _choisirDateAnalyse()');
     expect(iChoisir, greaterThan(-1));
-    final blocChoisir = src.substring(
-        iChoisir, (iChoisir + 1600).clamp(0, src.length));
+    final blocChoisir =
+        src.substring(iChoisir, (iChoisir + 1600).clamp(0, src.length));
     expect(blocChoisir.contains('_dateAnalyseAutomatique = false;'), isTrue,
         reason: 'un choix explicite doit désactiver le recalage');
 
     final iRecreer = src.indexOf('Future<void> _recreerPronostics()');
     expect(iRecreer, greaterThan(-1));
-    final blocRecreer = src.substring(
-        iRecreer, (iRecreer + 1800).clamp(0, src.length));
+    final blocRecreer =
+        src.substring(iRecreer, (iRecreer + 1800).clamp(0, src.length));
     expect(blocRecreer.contains('dateCible: _dateAnalyse'), isTrue,
         reason: 'palier 2 : la recréation doit viser la date affichée');
 
@@ -438,9 +461,7 @@ void main() {
   test('H8/4d — après recalage, comptage et recréation visent la même date',
       () async {
     final auj = recaler(
-        DateTime.now().subtract(const Duration(days: 1)),
-        true,
-        DateTime.now());
+        DateTime.now().subtract(const Duration(days: 1)), true, DateTime.now());
 
     final reunion = _reunion(nbCourses: 2, date: _fmt(auj));
     final (_, manquantsAvant) = _compterManquants([reunion], auj);

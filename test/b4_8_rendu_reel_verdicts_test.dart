@@ -92,7 +92,13 @@ List<RapportPmu> _rapportsReels() => PmuApiService.decoderRapportsDefinitifs(
 
 /// Arrivée officielle GROUPÉE de la capture (aucun ex æquo).
 const List<List<int>> _kArrivee = <List<int>>[
-  <int>[9], <int>[4], <int>[15], <int>[10], <int>[1], <int>[7], <int>[12],
+  <int>[9],
+  <int>[4],
+  <int>[15],
+  <int>[10],
+  <int>[1],
+  <int>[7],
+  <int>[12],
 ];
 
 const List<int> _kArriveePlate = <int>[9, 4, 15, 10, 1, 7, 12];
@@ -153,6 +159,7 @@ TrackedCourse _resoudre({
   required List<int> numeros,
   double mise = 10.0,
   int numCourse = 6,
+
   /// Rapports servis au moteur. Par défaut : la CAPTURE RÉELLE.
   /// Surchargeable pour éprouver un état officiel que la capture ne contient
   /// pas (ex. bloc marqué « remboursé » par l'opérateur).
@@ -249,12 +256,25 @@ TrackedCourse _nonDetermine() => TrackedCourse(
 // ───────────────────────────────────────────────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefs(List<TrackedCourse> suivis) => <String, Object>{
@@ -269,8 +289,7 @@ Map<String, Object> _prefs(List<TrackedCourse> suivis) => <String, Object>{
       'ia_stats_labels_v1': json.encode({}),
       'ia_stats_types_v1': <String>[],
       'ia_journal_v2': <String>[],
-      'tracked_courses_v1':
-          suivis.map((t) => json.encode(t.toJson())).toList(),
+      'tracked_courses_v1': suivis.map((t) => json.encode(t.toJson())).toList(),
     };
 
 /// Rapports servis à l'écran de détail : ceux de la capture réelle.
@@ -379,7 +398,8 @@ Future<void> _preparer(List<TrackedCourse> suivis) async {
   await IaMemoryService.instance.recharger();
   await AlertService.instance.recharger();
   expect(AlertService.instance.trackedCourses.length, suivis.length,
-      reason: 'TÉMOIN : les ${suivis.length} ticket(s) du scénario sont chargés');
+      reason:
+          'TÉMOIN : les ${suivis.length} ticket(s) du scénario sont chargés');
 }
 
 /// Monte le VÉRITABLE `MesPariScreen` sur l'onglet « Suivi ».
@@ -544,8 +564,7 @@ void main() {
           reason: 'TÉMOIN : la carte du ticket est rendue');
       expect(_contient(tester, 'Gain gagné'), isTrue,
           reason: 'le gain doit être annoncé');
-      expect(_contient(tester, '75 €') || _contient(tester, '75.00'),
-          isTrue,
+      expect(_contient(tester, '75 €') || _contient(tester, '75.00'), isTrue,
           reason: '7,50 € × 10 € = 75,00 € — le montant doit être CELUI du '
               'rapport Simple Gagnant de la capture');
 
@@ -577,7 +596,8 @@ void main() {
       print('A/3 ── MESURE : textes construits contenant « Résultat », '
           '« indéterminé » ou « attend » :');
       // ignore: avoid_print
-      print('     ${rendu.where((s) => s.contains("Résultat") || s.contains("indéterminé") || s.contains("attent")).toList()}');
+      print(
+          '     ${rendu.where((s) => s.contains("Résultat") || s.contains("indéterminé") || s.contains("attent")).toList()}');
 
       // ★ B-4.7 — DÉFAUT CORRIGÉ ET DÉSORMAIS PROUVÉ ICI.
       //
@@ -633,8 +653,8 @@ void main() {
           reason: 'TÉMOIN : l\'écran de détail a bien chargé la course');
       expect(_contient(tester, 'Pari perdu'), isTrue,
           reason: 'le bandeau officiel doit annoncer la perte');
-      expect(_contient(tester, 'Perte établie par le résultat officiel.'),
-          isTrue,
+      expect(
+          _contient(tester, 'Perte établie par le résultat officiel.'), isTrue,
           reason: 'le détail doit dire sur quoi la perte est établie');
       expect(_contient(tester, 'Gain gagné'), isFalse,
           reason: 'AUCUN montant sur un ticket perdu');
@@ -673,7 +693,8 @@ void main() {
       await _demonter(tester);
     });
 
-    testWidgets('B/3 « nonDetermine » : bandeau « ❔ Résultat indéterminé » '
+    testWidgets(
+        'B/3 « nonDetermine » : bandeau « ❔ Résultat indéterminé » '
         'avec son MOTIF', (tester) async {
       final indecis = _nonDetermine();
       await _preparer(<TrackedCourse>[indecis]);
@@ -706,7 +727,8 @@ void main() {
     //   « E_SIMPLE_GAGNANT » est déclaré `rembourse: true` par l'opérateur,
     //   puis le moteur B-3 est laissé libre de conclure. Le rendu est ensuite
     //   mesuré sur les DEUX écrans.
-    testWidgets('B/4 « rembourse » : état et montant cohérents avec le '
+    testWidgets(
+        'B/4 « rembourse » : état et montant cohérents avec le '
         'remboursement officiel', (tester) async {
       final rembourse = _resoudre(
         typePari: 'Simple Gagnant',
@@ -748,7 +770,8 @@ void main() {
       expect(_contient(tester, 'CHEVAL_9'), isTrue,
           reason: 'TÉMOIN : la carte du ticket est rendue');
       expect(_contient(tester, 'Remboursé') || _contient(tester, 'remboursé'),
-          isTrue, reason: 'le remboursement doit être LISIBLE sur la carte');
+          isTrue,
+          reason: 'le remboursement doit être LISIBLE sur la carte');
       expect(_contient(tester, 'Gain gagné'), isFalse,
           reason: 'un remboursement n\'est JAMAIS un gain');
       expect(_contient(tester, 'Pari perdu'), isFalse,
@@ -785,14 +808,14 @@ void main() {
 
       final textes = _textes(tester);
       // ignore: avoid_print
-      print('B/4 Détail : ${textes.where((s) => s.contains("embours")).toList()}');
+      print(
+          'B/4 Détail : ${textes.where((s) => s.contains("embours")).toList()}');
 
       expect(
           textes.any((s) => s.contains('Rembours') || s.contains('rembours')),
           isTrue,
           reason: 'B-4.7 : le bandeau du Détail doit rendre l\'état remboursé');
-      expect(
-          textes.any((s) => s.contains('Gain gagné')), isFalse,
+      expect(textes.any((s) => s.contains('Gain gagné')), isFalse,
           reason: 'aucun gain gagnant pour un rembourse');
 
       await _demonter(tester);
@@ -803,7 +826,7 @@ void main() {
   //  C — CONTRÔLE n°3 : LA BRANCHE C N'ENREGISTRE RIEN D'INDÉMONTRÉ
   // ─────────────────────────────────────────────────────────────────────────
   group('C — aucun verdict définitif insuffisamment démontré n\'est enregistré',
-        () {
+      () {
     test('C/1 branche C : un « perdu » n\'écrit AUCUN montant', () {
       final d = deciderEcritureVerdict(
         etatExistant: null,
@@ -826,7 +849,8 @@ void main() {
               '(motif=${d.motif})');
       final e = d.ecriture!;
       expect(e.etat, EtatGain.perdu);
-      expect(e.rapportsAttribues, isNull, reason: 'jamais `[]`, jamais un rapport');
+      expect(e.rapportsAttribues, isNull,
+          reason: 'jamais `[]`, jamais un rapport');
       expect(e.dividendeGagnant, isNull);
       expect(e.dividendePlace, isNull);
     });
@@ -859,7 +883,8 @@ void main() {
       expect(d.ecriture!.dividendePlace, isNull);
     });
 
-    test('C/3 « attribue » dont le rapport officiel est INTROUVABLE ⇒ refus', () {
+    test('C/3 « attribue » dont le rapport officiel est INTROUVABLE ⇒ refus',
+        () {
       // Le verdict porte une composante à 7,50 € ; l'API ne publie que 3,00 €.
       final verdict = VerdictGain.attribue(
         composantes: <ComposanteGain>[
@@ -892,11 +917,13 @@ void main() {
       expect(d.estRefuse, isTrue,
           reason: 'aucun rapport ne confirme 7,50 € : le verdict ne doit pas '
               'être écrit');
-      expect(d.statut, StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
+      expect(d.statut,
+          StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
       expect(d.ecriture, isNull, reason: 'on ne peut pas « écrire à moitié »');
     });
 
-    test('C/4 « attribue » AMBIGU (deux candidats) ⇒ refus, jamais le plus élevé',
+    test(
+        'C/4 « attribue » AMBIGU (deux candidats) ⇒ refus, jamais le plus élevé',
         () {
       final verdict = VerdictGain.attribue(
         composantes: <ComposanteGain>[
@@ -943,7 +970,8 @@ void main() {
       expect(d.motif, contains('le montant le plus élevé ne départage JAMAIS'));
     });
 
-    test('C/5 un verdict DÉFINITIF existant n\'est jamais écrasé, même démontré',
+    test(
+        'C/5 un verdict DÉFINITIF existant n\'est jamais écrasé, même démontré',
         () {
       // Existant : perdu. Nouveau : attribué (avec une composante identifiée).
       final d = deciderEcritureVerdict(
@@ -973,8 +1001,8 @@ void main() {
           ),
         ],
       );
-      expect(d.statut,
-          StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
+      expect(
+          d.statut, StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
       expect(d.ecriture, isNull);
     });
 

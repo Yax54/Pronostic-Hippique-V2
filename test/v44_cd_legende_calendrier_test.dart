@@ -446,12 +446,12 @@ void main() {
         expect(t.style?.fontSize, 14, reason: libelle);
       }
 
-      verifierFixe('Noble');       // OR : non éditable (immuable)
+      verifierFixe('Noble'); // OR : non éditable (immuable)
       verifierEditable('≥30%', kVert);
       verifierEditable('≥25%', kJaune);
       verifierEditable('≥20%', kOrange);
-      verifierFixe('<20%');        // ROUGE : dérivé de orange, non éditable
-      verifierFixe('Repos');       // GRIS : non éditable
+      verifierFixe('<20%'); // ROUGE : dérivé de orange, non éditable
+      verifierFixe('Repos'); // GRIS : non éditable
 
       // Icônes : fontSize 15 — inchangé.
       for (final icone in kIconesPuces) {
@@ -495,5 +495,4 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
-
 }

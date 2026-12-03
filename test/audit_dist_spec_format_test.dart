@@ -61,8 +61,10 @@ void main() {
 
     test('F2 — une musique réellement préfixée reste discriminante', () {
       // Une musique avec deux victoires doit scorer plus qu'une musique vide.
-      final gagnante = partant(dist: '1700:1p1p1p1p1p').scoreFormeDistanceSpecifique;
-      final quelconque = partant(dist: '1700:8p8p8p8p8p').scoreFormeDistanceSpecifique;
+      final gagnante =
+          partant(dist: '1700:1p1p1p1p1p').scoreFormeDistanceSpecifique;
+      final quelconque =
+          partant(dist: '1700:8p8p8p8p8p').scoreFormeDistanceSpecifique;
 
       // ignore: avoid_print
       print('  F2  gagnante=$gagnante  quelconque=$quelconque');
@@ -80,7 +82,8 @@ void main() {
       //    échouait pour une raison de CONCEPTION DU TEST, pas à cause d'un
       //    défaut du code. La musique « 5p5p5p » (score de base 50.0) rend le
       //    bonus réellement observable.
-      final sans = partant(dist: '', musique: '5p5p5p').scoreFormeDistanceSpecifique;
+      final sans =
+          partant(dist: '', musique: '5p5p5p').scoreFormeDistanceSpecifique;
       final avec = partant(dist: '1700:5p5p5p').scoreFormeDistanceSpecifique;
 
       // ignore: avoid_print

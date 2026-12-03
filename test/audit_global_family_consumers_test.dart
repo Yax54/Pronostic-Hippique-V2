@@ -39,8 +39,10 @@ void main() {
       // La chaîne vide est la valeur par défaut de `IaPronostic.discipline`
       // dans `fromJson` (`j['discipline'] as String? ?? ''`).
       expect(IaPoidsAdaptatifs.normaliseDiscipline(''), equals('global'));
-      expect(IaPoidsAdaptatifs.normaliseDiscipline('Inconnu'), equals('global'));
-      expect(IaPoidsAdaptatifs.normaliseDiscipline('TROT'), equals('trot_attele'));
+      expect(
+          IaPoidsAdaptatifs.normaliseDiscipline('Inconnu'), equals('global'));
+      expect(
+          IaPoidsAdaptatifs.normaliseDiscipline('TROT'), equals('trot_attele'));
     });
   });
 
@@ -50,16 +52,30 @@ void main() {
       // (ligne 4253 : `_poids.poidsParDiscipline[discNorm] = poidsDisc;`
       //  où discNorm = normaliseDiscipline(p.discipline)).
       final Map<String, double> vingt = <String, double>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       IaPoidsAdaptatifs.clampDiscipline(vingt);
 
-      final p = IaPoidsAdaptatifs(poidsParDiscipline: <String, Map<String, double>>{
+      final p =
+          IaPoidsAdaptatifs(poidsParDiscipline: <String, Map<String, double>>{
         'global': vingt,
       });
 
@@ -71,19 +87,35 @@ void main() {
           reason: 'la clé « global » survit à un cycle toJson → fromJson');
     });
 
-    test('H2 — si « global » est stockée, elle est SERVIE à toute discipline inconnue', () {
+    test(
+        'H2 — si « global » est stockée, elle est SERVIE à toute discipline inconnue',
+        () {
       final Map<String, double> vingt = <String, double>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       IaPoidsAdaptatifs.clampDiscipline(vingt);
       final Map<String, double> servi = Map<String, double>.from(vingt);
 
-      final p = IaPoidsAdaptatifs(poidsParDiscipline: <String, Map<String, double>>{
+      final p =
+          IaPoidsAdaptatifs(poidsParDiscipline: <String, Map<String, double>>{
         'global': servi,
       });
 
@@ -102,11 +134,21 @@ void main() {
   });
 
   group('I — État « vierge » : quels poids la production sert-elle ?', () {
-    test('I1 — sans aucune clé de discipline, le repli sert les 19 champs d\'instance', () {
+    test(
+        'I1 — sans aucune clé de discipline, le repli sert les 19 champs d\'instance',
+        () {
       final p = IaPoidsAdaptatifs();
       expect(p.poidsParDiscipline, isEmpty);
 
-      for (final libelle in <String>['Plat', 'Haies', 'Steeple Chase', 'Attelé', 'Monté', 'Cross', '']) {
+      for (final libelle in <String>[
+        'Plat',
+        'Haies',
+        'Steeple Chase',
+        'Attelé',
+        'Monté',
+        'Cross',
+        ''
+      ]) {
         final res = p.poidsEffectifsPourDiscipline(libelle);
         expect(res.length, equals(19),
             reason: 'discipline « $libelle » → 19 critères servis');
@@ -120,7 +162,9 @@ void main() {
       }
     });
 
-    test('I2 — la somme effective servie par le repli est mesurée, non supposée', () {
+    test(
+        'I2 — la somme effective servie par le repli est mesurée, non supposée',
+        () {
       final p = IaPoidsAdaptatifs();
       final res = p.poidsEffectifsPourDiscipline('Plat');
       double somme = 0.0;

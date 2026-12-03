@@ -364,7 +364,8 @@ void main() {
           reason: 'variance faible → facteurVariance < 1 → B < A');
     });
 
-    test('H3.6 — scores dispersés : B APPROCHE A sans la dépasser à variance '
+    test(
+        'H3.6 — scores dispersés : B APPROCHE A sans la dépasser à variance '
         'maximale', () {
       const scores = <double>[98.0, 20.0, 15.0, 10.0];
       final sorted = <ZtPartant>[
@@ -391,7 +392,8 @@ void main() {
       expect(b, greaterThanOrEqualTo(40.0));
     });
 
-    test('H3.8 — calibration : les deux formules réagissent dans le même sens, '
+    test(
+        'H3.8 — calibration : les deux formules réagissent dans le même sens, '
         'avec la même amplitude relative', () {
       const scores = <double>[80.0, 60.0, 58.0, 55.0];
       final sorted = <ZtPartant>[
@@ -441,9 +443,8 @@ void main() {
       for (final entree in _situations.entries) {
         final course = _course(entree.value);
         final persistee = course.confianceIA;
-        final affichee =
-            IaPronosticEngine.genererPronostic(course, 'VINCENNES')
-                .confianceGlobale;
+        final affichee = IaPronosticEngine.genererPronostic(course, 'VINCENNES')
+            .confianceGlobale;
         if ((persistee - affichee).abs() > 1e-9) divergentes++;
       }
       // MESURÉ : la divergence n'est pas un cas de bord, elle est générale.
@@ -463,11 +464,11 @@ void main() {
     });
 
     test('I1.3 — les deux grandeurs ne sont pas interchangeables', () {
-      final course = _course(const <double>[62.0, 61.0, 61.0, 60.0, 60.0, 59.0]);
+      final course =
+          _course(const <double>[62.0, 61.0, 61.0, 60.0, 60.0, 59.0]);
       final persistee = course.confianceIA;
-      final affichee =
-          IaPronosticEngine.genererPronostic(course, 'VINCENNES')
-              .confianceGlobale;
+      final affichee = IaPronosticEngine.genererPronostic(course, 'VINCENNES')
+          .confianceGlobale;
       expect(persistee, isNot(closeTo(affichee, 1e-6)),
           reason: 'persistée=$persistee, affichée=$affichee');
     });
@@ -476,9 +477,8 @@ void main() {
         () {
       final course = _course(const <double>[90.0, 89.0, 89.0, 88.0]);
       final persistee = course.confianceIA;
-      final affichee =
-          IaPronosticEngine.genererPronostic(course, 'VINCENNES')
-              .confianceGlobale;
+      final affichee = IaPronosticEngine.genererPronostic(course, 'VINCENNES')
+          .confianceGlobale;
       expect((persistee - affichee).abs(), greaterThan(0.0));
     });
   });
@@ -492,7 +492,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-I2 — provenance de la confiance utilisée pour la persistance', () {
     test('I2.1 — la valeur persistée correspond à la formule A, pas à B', () {
-      final course = _course(const <double>[62.0, 61.0, 61.0, 60.0, 60.0, 59.0]);
+      final course =
+          _course(const <double>[62.0, 61.0, 61.0, 60.0, 60.0, 59.0]);
       final persisteAttendu = course.confianceIA; // ce que lit IaMemoryService
       final formuleB = _formuleB(course.partantsParRangIA);
       expect((persisteAttendu - formuleB).abs(), greaterThan(1e-9),

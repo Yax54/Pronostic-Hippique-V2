@@ -31,7 +31,11 @@ void main() {
     cas.forEach((nom, contenu) {
       test('titre préserve : $nom', () {
         final e = EntreeNotifV2(
-            id: 7, cat: CatNotif.favori, titre: contenu, message: 'm', timestampMs: 1);
+            id: 7,
+            cat: CatNotif.favori,
+            titre: contenu,
+            message: 'm',
+            timestampMs: 1);
         final d = EntreeNotifV2.decoder(e.encoder());
         expect(d, isNotNull, reason: 'décodage doit réussir');
         expect(d!.titre, contenu);
@@ -39,7 +43,11 @@ void main() {
 
       test('message préserve : $nom', () {
         final e = EntreeNotifV2(
-            id: 7, cat: CatNotif.favori, titre: 't', message: contenu, timestampMs: 1);
+            id: 7,
+            cat: CatNotif.favori,
+            titre: 't',
+            message: contenu,
+            timestampMs: 1);
         final d = EntreeNotifV2.decoder(e.encoder());
         expect(d, isNotNull);
         expect(d!.message, contenu);
@@ -50,7 +58,11 @@ void main() {
   group('R21 §7 — schéma produit', () {
     test('l\'encodage est du JSON avec v=2 et la catégorie nommée', () {
       final e = EntreeNotifV2(
-          id: 42, cat: CatNotif.depart30, titre: 't', message: 'm', timestampMs: 99);
+          id: 42,
+          cat: CatNotif.depart30,
+          titre: 't',
+          message: 'm',
+          timestampMs: 99);
       final brut = e.encoder();
       final m = jsonDecode(brut) as Map<String, dynamic>;
       expect(m['v'], 2);
@@ -65,7 +77,11 @@ void main() {
       const contenus = ['a|b', 'x\ny', 'éàü', '{"k":"v|w"}'];
       for (final c in contenus) {
         final e = EntreeNotifV2(
-            id: 1, cat: CatNotif.resultats, titre: c, message: c, timestampMs: 5);
+            id: 1,
+            cat: CatNotif.resultats,
+            titre: c,
+            message: c,
+            timestampMs: 5);
         final d = EntreeNotifV2.decoder(e.encoder())!;
         expect(d.encoder(), e.encoder(), reason: 'contenu=$c');
       }
@@ -117,9 +133,15 @@ void main() {
 
     test('chaque AlertType connu obtient une catégorie non perdue', () {
       const types = [
-        'courseImminente', 'courseCommence', 'courseEnCours',
-        'resultatsGagnant', 'resultatsPerdant', 'rappelMise',
-        'conseilIA', 'derniereChance', 'gainTardif',
+        'courseImminente',
+        'courseCommence',
+        'courseEnCours',
+        'resultatsGagnant',
+        'resultatsPerdant',
+        'rappelMise',
+        'conseilIA',
+        'derniereChance',
+        'gainTardif',
       ];
       for (final t in types) {
         final cat = catDepuisTypeAlerte(t);

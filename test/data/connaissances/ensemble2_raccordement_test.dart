@@ -168,8 +168,7 @@ void main() {
 
         // 3) Le corpus doit être resté identique : rien n'a été détruit.
         final apres = await CorpusPerformancesService.instance.compter();
-        expect(apres, total,
-            reason: 'une coupure réseau ne doit rien effacer');
+        expect(apres, total, reason: 'une coupure réseau ne doit rien effacer');
 
         // 4) Et il doit être LISIBLE : on interroge un nom réellement présent.
         final unNom = _unNomDuCorpus(course);
@@ -300,8 +299,8 @@ void mainSuiteAlimentationDesCriteres() {
           await Future<void>.delayed(const Duration(milliseconds: 25));
           if (await CorpusPerformancesService.instance.compter() > 0) break;
         }
-        expect(await CorpusPerformancesService.instance.compter(),
-            greaterThan(0));
+        expect(
+            await CorpusPerformancesService.instance.compter(), greaterThan(0));
 
         // 2) Analyse avec SEUL `performances-detaillees` indisponible.
         //

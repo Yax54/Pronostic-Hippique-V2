@@ -124,10 +124,10 @@ void main() {
     //    `_retenues` (autorité en mémoire) ET, à la persistance, le miroir
     //    segmenté. Écrire directement dans le miroir mesurerait un état que
     //    la production ne produit jamais.
-    await archive.securiser(
-        _p('R1C1_20112026', '2026-11-20', avecResultat: true));
-    await archive.securiser(
-        _p('R1C2_20112026', '2026-11-20', avecResultat: true));
+    await archive
+        .securiser(_p('R1C1_20112026', '2026-11-20', avecResultat: true));
+    await archive
+        .securiser(_p('R1C2_20112026', '2026-11-20', avecResultat: true));
 
     final historique = IaMemoryService.instance.historiqueCompletAvecResultat;
     final cles = historique.map((p) => p.courseKey).toList();
@@ -146,12 +146,12 @@ void main() {
       () async {
     const cle = 'R1C1_20112026';
     // La version archivale existe ET la version active aussi.
-    await ArchivesSegmenteess.instance
-        .archiver(<EntreeArchive>[_e(_p(cle, '2026-11-20', avecResultat: true))]);
+    await ArchivesSegmenteess.instance.archiver(
+        <EntreeArchive>[_e(_p(cle, '2026-11-20', avecResultat: true))]);
 
     // La mémoire de travail contient la même course, avec résultat.
-    await archive.securiser(
-        _p(cle, '2026-11-20', avecResultat: true, rangFavori: 2));
+    await archive
+        .securiser(_p(cle, '2026-11-20', avecResultat: true, rangFavori: 2));
 
     final historique = IaMemoryService.instance.historiqueCompletAvecResultat;
     final pourLaCle = historique.where((p) => p.courseKey == cle).toList();
@@ -171,13 +171,13 @@ void main() {
   test('R-3 le calendrier (consommateur réel) ne double pas les journées',
       () async {
     // Deux courses le même jour, par le chemin de production.
-    await archive.securiser(
-        _p('R1C1_20112026', '2026-11-20', avecResultat: true));
-    await archive.securiser(
-        _p('R1C2_20112026', '2026-11-20', avecResultat: true));
+    await archive
+        .securiser(_p('R1C1_20112026', '2026-11-20', avecResultat: true));
+    await archive
+        .securiser(_p('R1C2_20112026', '2026-11-20', avecResultat: true));
 
-    final data = IaMemoryService.instance
-        .donneesCalendrierJourAvecGrosParis(2026, 11);
+    final data =
+        IaMemoryService.instance.donneesCalendrierJourAvecGrosParis(2026, 11);
 
     final jour = data[20];
     // ignore: avoid_print
@@ -261,14 +261,14 @@ void main() {
         'miroir état=${consultation.etat} entrées=${consultation.entrees.length}');
 
     expect(versions.length, 3,
-        reason: '§1/arbitrage : AUCUNE version authentique ne doit être perdue');
+        reason:
+            '§1/arbitrage : AUCUNE version authentique ne doit être perdue');
     expect(empreintesConservees.length, 3,
         reason: 'les trois empreintes doivent rester distinctes en mémoire');
 
     // ── 4. SÉLECTION DE LA RÉFÉRENCE : une seule, choisie par autorité ──────
     final retenue = archive.versionRetenue(cle);
-    expect(retenue, isNotNull,
-        reason: 'une version de référence doit exister');
+    expect(retenue, isNotNull, reason: 'une version de référence doit exister');
     expect(IaArchiveService.empreinteDe(retenue!), isIn(<String>{e1, e2, e3}),
         reason: 'la référence est l’UNE des versions conservées, '
             'jamais une recombinaison');
@@ -331,7 +331,8 @@ void main() {
     final corr = archive.correspondanceEmpreintesPourTest;
 
     // ignore: avoid_print
-    print('[MESURE R-3bis-ter] migration : versions=${rapport['versionsExaminees']} '
+    print(
+        '[MESURE R-3bis-ter] migration : versions=${rapport['versionsExaminees']} '
         'correspondances=${rapport['correspondancesTotal']} '
         'ambiguïtés=${rapport['ambiguites']}');
 
@@ -388,11 +389,11 @@ void main() {
   test('R-3ter un pronostic non résolu ne crée jamais de journée', () async {
     // Garantie inverse de R-3 : le calendrier ne doit pas inventer de jour
     // à partir d'un pronostic sans résultat officiel.
-    await archive.securiser(
-        _p('R9C9_20261121', '2026-11-21', avecResultat: false));
+    await archive
+        .securiser(_p('R9C9_20261121', '2026-11-21', avecResultat: false));
 
-    final data = IaMemoryService.instance
-        .donneesCalendrierJourAvecGrosParis(2026, 11);
+    final data =
+        IaMemoryService.instance.donneesCalendrierJourAvecGrosParis(2026, 11);
 
     // ignore: avoid_print
     print('[MESURE R-3ter] jour 21/11 (pronostic non résolu) : '
@@ -405,8 +406,7 @@ void main() {
   test('R-3quater corruption du miroir : distinction des états, pas de perte',
       () async {
     const cle = 'R1C1_20112026';
-    await archive.securiser(
-        _p(cle, '2026-11-20', avecResultat: true));
+    await archive.securiser(_p(cle, '2026-11-20', avecResultat: true));
 
     // Corrompre le miroir sur disque : l'autorité est en mémoire (`_retenues`),
     // la lecture ciblée doit donc encore répondre, et l'état doit être
@@ -439,8 +439,8 @@ void main() {
 
   test('R-4 l\'archive n\'est JAMAIS réinjectée dans la mémoire de travail',
       () async {
-    await archive.securiser(
-        _p('R1C1_20112026', '2026-11-20', avecResultat: true));
+    await archive
+        .securiser(_p('R1C1_20112026', '2026-11-20', avecResultat: true));
 
     final avant = IaMemoryService.instance.pronostics.length;
     // On lit le consommateur, ce qui parcourt l'archive.
@@ -561,7 +561,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         rangFavoriIaDansArrivee: 3,
       ),
@@ -572,7 +576,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         typePariConseille: 'Couplé Gagnant',
       ),
@@ -583,7 +591,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 51.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 51.0,
         },
       ),
       'confiance': IaPronostic(
@@ -593,7 +605,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         confiancePredite: 0.91,
       ),
@@ -604,7 +620,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         varianceScores: 12.75,
       ),
@@ -615,7 +635,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         favoriIaNom: 'AUTRE CHEVAL',
       ),
@@ -626,7 +650,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         nbTop3DansArriveeReelle: 2,
       ),
@@ -637,7 +665,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         nbTop5DansArriveeReelle: 4,
       ),
@@ -648,7 +680,11 @@ void main() {
         discipline: 'ATTELE',
         datePronostic: DateTime.parse('2026-11-20'),
         scoresIA: <String, double>{
-          '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+          '1': 72.5,
+          '2': 65.0,
+          '3': 60.0,
+          '4': 55.0,
+          '5': 50.0,
         },
         arriveeReelle: <int>[3, 1, 2, 5, 4],
         resultatsReels: true,
@@ -692,8 +728,12 @@ void main() {
     final charge = jsonEncode(<dynamic>[ancienne.toJson()]);
     final b64 = base64Encode(GZipCodec().encode(utf8.encode(charge)));
     await prefs.setString('ia_archive_v1_$mois', b64);
-    await prefs.setString('ia_archive_v1_manifest',
-        jsonEncode(<String, dynamic>{'version': 1, 'mois': <String>[mois]}));
+    await prefs.setString(
+        'ia_archive_v1_manifest',
+        jsonEncode(<String, dynamic>{
+          'version': 1,
+          'mois': <String>[mois]
+        }));
 
     // ── Relecture par le chemin de production (simule un redémarrage) ──────
     await archive.reinitialiserMemoirePourTest();
@@ -702,9 +742,8 @@ void main() {
     final verif = archive.derniereVerificationArchive;
 
     // L'identité de la version historique est calculée par V2.
-    final empreinte = versions.isEmpty
-        ? ''
-        : IaArchiveService.empreinteDe(versions.first);
+    final empreinte =
+        versions.isEmpty ? '' : IaArchiveService.empreinteDe(versions.first);
 
     // ignore: avoid_print
     print('[MESURE R-6] archive ancienne relue : versions=${versions.length} '
@@ -723,8 +762,7 @@ void main() {
     // c'est une liste, pas un compteur.)
     expect(verif?.shardsPerdus, isEmpty,
         reason: 'le manifeste et le shard concordent : aucune perte');
-    expect(verif?.shardsIllisibles, isEmpty,
-        reason: 'aucun shard illisible');
+    expect(verif?.shardsIllisibles, isEmpty, reason: 'aucun shard illisible');
     expect(IaArchiveService.versionEmpreinte(empreinte), 2,
         reason: '§3 : les archives anciennes sont identifiées par le '
             'canonique V2, sans réécriture de leur contenu');
@@ -780,8 +818,7 @@ void main() {
     ];
     expect(listeEmpreintes, isNotEmpty);
     expect(
-        listeEmpreintes
-            .every((e) => IaArchiveService.versionEmpreinte(e) == 2),
+        listeEmpreintes.every((e) => IaArchiveService.versionEmpreinte(e) == 2),
         isTrue,
         reason: '§3 : les empreintes d\'une sauvegarde sont des V2');
 
@@ -810,7 +847,8 @@ void main() {
     expect(seconde.versionsAjoutees, 0,
         reason: '§3 : une restauration idempotente ne duplique pas');
     expect(seconde.versionsDejaPresentes, 1,
-        reason: 'la version est reconnue comme déjà présente par son empreinte');
+        reason:
+            'la version est reconnue comme déjà présente par son empreinte');
     expect(archive.toutesLesVersions(cle).length, 1,
         reason: 'aucun doublon créé par la seconde restauration');
   });
@@ -840,8 +878,8 @@ void main() {
   Future<void> semerMemoire(List<IaPronostic> pronostics) async {
     final prefs = await SharedPreferences.getInstance();
     final charge = jsonEncode(pronostics.map((p) => p.toJson()).toList());
-    await prefs.setString(
-        'ia_pronostics_v2_gz', base64Encode(GZipCodec().encode(utf8.encode(charge))));
+    await prefs.setString('ia_pronostics_v2_gz',
+        base64Encode(GZipCodec().encode(utf8.encode(charge))));
     await IaMemoryService.instance.recharger();
   }
 
@@ -857,7 +895,11 @@ void main() {
       discipline: 'ATTELE',
       datePronostic: d,
       scoresIA: <String, double>{
-        '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+        '1': 72.5,
+        '2': 65.0,
+        '3': 60.0,
+        '4': 55.0,
+        '5': 50.0,
       },
       scoresCriteres: <String, ScoresCriteres>{
         for (final n in <String>['1', '2', '3', '4', '5'])
@@ -912,7 +954,11 @@ void main() {
       discipline: 'ATTELE',
       datePronostic: DateTime.parse('2026-11-20'),
       scoresIA: <String, double>{
-        '1': 72.5, '2': 65.0, '3': 60.0, '4': 55.0, '5': 50.0,
+        '1': 72.5,
+        '2': 65.0,
+        '3': 60.0,
+        '4': 55.0,
+        '5': 50.0,
       },
       scoresCriteres: <String, ScoresCriteres>{
         for (final n in <String>['1', '2', '3', '4', '5'])

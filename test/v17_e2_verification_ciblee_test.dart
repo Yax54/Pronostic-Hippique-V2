@@ -175,8 +175,8 @@ void main() {
       SharedPreferences.resetStatic();
       store.panne = true;
 
-      final res = await IaArchiveService.instance
-          .restaurerDepuisBackup(<String, dynamic>{'shards': <String, String>{}});
+      final res = await IaArchiveService.instance.restaurerDepuisBackup(
+          <String, dynamic>{'shards': <String, String>{}});
 
       expect(res.succes, isFalse);
     });
@@ -265,7 +265,8 @@ void main() {
         () async {
       final j1 = jour(6);
       await archiver([pronoGagnant(courseKey: cleCourse(1, 1, j1), date: j1)]);
-      store.ecrire('ia_archive_v1_2024-03',
+      store.ecrire(
+          'ia_archive_v1_2024-03',
           enveloppeAvecUneEntreeCorrompue(
               pronoGagnant(courseKey: cleCourse(1, 2, j1), date: j1)));
 
@@ -515,7 +516,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('L-3 — rafraîchissement automatique : rebuild après '
+    testWidgets(
+        'L-3 — rafraîchissement automatique : rebuild après '
         'notification d\'archive', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();
@@ -534,8 +536,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Journée d'archive désormais visible dans le service.
-      final data = IaMemoryService.instance
-          .donneesCalendrierJour(now.year, now.month);
+      final data =
+          IaMemoryService.instance.donneesCalendrierJour(now.year, now.month);
       expect(data.containsKey(3), isTrue);
 
       // Le widget a été reconstruit par le listener : un rebuild manuel
@@ -546,7 +548,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('L-4 — l\'archive déjà chargée avant montage est exploitée '
+    testWidgets(
+        'L-4 — l\'archive déjà chargée avant montage est exploitée '
         'immédiatement', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();
@@ -573,7 +576,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('L-5 — ARCHIVE CORROMPUE : le widget affiche la mémoire, '
+    testWidgets(
+        'L-5 — ARCHIVE CORROMPUE : le widget affiche la mémoire, '
         'ne casse pas, puis récupère après correction', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();
@@ -613,7 +617,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('L-6 — journées existantes : aucun changement visuel après '
+    testWidgets(
+        'L-6 — journées existantes : aucun changement visuel après '
         'chargement d\'archive sur des courses DIFFÉRENTES', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();
@@ -624,15 +629,16 @@ void main() {
       final jArch = DateTime(now.year, now.month, 6);
 
       // Mémoire : une course sur le 5.
-      installerStore(data: prefsAvecMemoire([
+      installerStore(
+          data: prefsAvecMemoire([
         pronoGagnant(courseKey: cleCourse(1, 1, jMem), date: jMem),
       ]));
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.viderPourTest();
       await IaMemoryService.instance.recharger();
 
-      final avant = IaMemoryService.instance
-          .donneesCalendrierJour(now.year, now.month);
+      final avant =
+          IaMemoryService.instance.donneesCalendrierJour(now.year, now.month);
 
       // Archive : une course sur le 6.
       await _preparerArchiveEnZoneReelle(
@@ -645,8 +651,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final apres = IaMemoryService.instance
-          .donneesCalendrierJour(now.year, now.month);
+      final apres =
+          IaMemoryService.instance.donneesCalendrierJour(now.year, now.month);
 
       // Le 5 est STRICTEMENT inchangé.
       expect(apres[5]!.nbCourses, avant[5]!.nbCourses);
@@ -717,7 +723,8 @@ void main() {
           reason: 'dispose() doit retirer le listener');
     });
 
-    testWidgets('M-3 — notification après destruction : aucun setState '
+    testWidgets(
+        'M-3 — notification après destruction : aucun setState '
         'sur un widget détruit', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();
@@ -770,7 +777,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('M-5 — deux instances successives : pas d\'accumulation de '
+    testWidgets(
+        'M-5 — deux instances successives : pas d\'accumulation de '
         'listeners', (tester) async {
       _surfaceHaute(tester);
       preparerArchiveDansLaZoneDeTest();

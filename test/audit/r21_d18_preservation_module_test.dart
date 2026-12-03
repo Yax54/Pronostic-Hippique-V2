@@ -40,7 +40,8 @@ void main() {
       expect(l.length, 3);
     });
 
-    test('P-1b · la liste ne rétrécit JAMAIS, quel que soit le nombre '
+    test(
+        'P-1b · la liste ne rétrécit JAMAIS, quel que soit le nombre '
         'd\'incidents (aucun plafond)', () {
       List<EntreePreservation> l = <EntreePreservation>[];
       const int n = 250; // très au-delà de tout plafond qu'on aurait pu coder
@@ -54,7 +55,8 @@ void main() {
       expect(l.last.texte, 'incident-249');
     });
 
-    test('P-1c · un incident identique n\'est pas dupliqué, mais les autres '
+    test(
+        'P-1c · un incident identique n\'est pas dupliqué, mais les autres '
         'survivent', () {
       List<EntreePreservation> l = <EntreePreservation>[];
       l = ajouterSansEcraser(l, e('A')).entrees;
@@ -70,7 +72,8 @@ void main() {
               'distinct');
     });
 
-    test('P-1d · l\'identité est le CONTENU, pas la date : deux textes '
+    test(
+        'P-1d · l\'identité est le CONTENU, pas la date : deux textes '
         'différents observés au même instant sont deux incidents', () {
       final DateTime t = DateTime(2026, 11, 30, 12);
       List<EntreePreservation> l = <EntreePreservation>[];
@@ -100,7 +103,8 @@ void main() {
           'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     });
 
-    test('P-2b · une entrée relue recalcule son empreinte : un champ '
+    test(
+        'P-2b · une entrée relue recalcule son empreinte : un champ '
         'd\'empreinte altéré ne peut pas faire croire à un doublon', () {
       final EntreePreservation? relu =
           EntreePreservation.depuisJson(<String, dynamic>{
@@ -115,14 +119,16 @@ void main() {
     });
 
     test('P-2c · une entrée sans texte exploitable est écartée SEULE', () {
-      expect(EntreePreservation.depuisJson(<String, dynamic>{'o': 'x'}), isNull);
+      expect(
+          EntreePreservation.depuisJson(<String, dynamic>{'o': 'x'}), isNull);
       expect(EntreePreservation.depuisJson('pas une map'), isNull);
       expect(EntreePreservation.depuisJson(null), isNull);
     });
   });
 
   group('P-3 · reprise des formes historiques, sans perte', () {
-    test('P-3a · forme historique = TEXTE BRUT du blob (première version de '
+    test(
+        'P-3a · forme historique = TEXTE BRUT du blob (première version de '
         'la correction) : il devient une entrée, donc il est CONSERVÉ', () {
       const String brut = '{"forme":0.5,"gains":0.1';
       final List<EntreePreservation>? l =
@@ -135,8 +141,8 @@ void main() {
     });
 
     test('P-3b · forme courante (liste) : toutes les entrées sont relues', () {
-      final String brut = encoderPreservation(
-          <EntreePreservation>[e('A'), e('B')]);
+      final String brut =
+          encoderPreservation(<EntreePreservation>[e('A'), e('B')]);
       final List<EntreePreservation>? l =
           decoderPreservation(brut, 'ia_poids_v3');
       expect(l, isNotNull);
@@ -144,7 +150,8 @@ void main() {
           <String>['A', 'B']);
     });
 
-    test('P-3c · liste contenant une entrée corrompue : les AUTRES survivent '
+    test(
+        'P-3c · liste contenant une entrée corrompue : les AUTRES survivent '
         'et la corrompue est conservée en texte brut', () {
       final String brut = json.encode(<Object?>[
         <String, dynamic>{'t': 'valide', 'o': 'ia_poids_v3', 'm': '', 'h': ''},
@@ -184,7 +191,8 @@ void main() {
   });
 
   group('P-4 · intégrité octet pour octet', () {
-    test('P-4a · un texte unicode, avec sauts de ligne et guillemets, est '
+    test(
+        'P-4a · un texte unicode, avec sauts de ligne et guillemets, est '
         'restitué à l\'identique après aller-retour', () {
       const String original = '{"a":"éàü €","b":"ligne1\\nligne2","c":"«»"}';
       final String brut =

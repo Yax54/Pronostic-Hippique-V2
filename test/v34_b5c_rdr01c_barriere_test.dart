@@ -174,8 +174,9 @@ String get _dateDuJour {
 String get kCache => 'cache_reunions_$_dateDuJour';
 String get kTs => '${kCache}_ts';
 
-int _nbAlertesNonPartant() =>
-    AlertService.instance.alerts.where((a) => a.titre.contains('Non-partant')).length;
+int _nbAlertesNonPartant() => AlertService.instance.alerts
+    .where((a) => a.titre.contains('Non-partant'))
+    .length;
 
 // ── Scénario mutable : réunion / partants modifiables entre deux appels ────
 class _Scenario {
@@ -359,8 +360,7 @@ Future<T> _avecScenario<T>(
       await verrou.future;
     }
     return http.Response(
-        _programme(lieu: s.lieu, numOfficiel: 1, url: request.url),
-        200,
+        _programme(lieu: s.lieu, numOfficiel: 1, url: request.url), 200,
         headers: {'content-type': 'application/json'});
   });
   return http.runWithClient(action, () => client);
@@ -401,7 +401,8 @@ void main() {
 
     // Le rafraîchissement est ENGAGÉ et suspendu dans le chargement réseau.
     final refresh = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s, urls: urls);
+        () => DataRefreshService.instance.refresh(), s,
+        urls: urls);
 
     final suspendu = await _attendreQue(
         () => urls.any((u) => u.path.contains('/programme/')));
@@ -409,7 +410,8 @@ void main() {
         reason: 'GARDE DE PRÉCONDITION : la requête programme est partie — le '
             'rafraîchissement est bien EN VOL');
     expect(DataRefreshService.instance.reunions, isEmpty,
-        reason: 'TÉMOIN : la RAM est encore vide, la réponse n\'est pas arrivée');
+        reason:
+            'TÉMOIN : la RAM est encore vide, la réponse n\'est pas arrivée');
 
     // Reset complet PENDANT le chargement.
     await BackupService.instance.reinitialiserComplet();
@@ -436,8 +438,10 @@ void main() {
         reason: 'CORRECTION R01-c : la reprise APRÈS le reset ne réécrit plus '
             '`_reunions`. Avant, la ligne `_reunions = reunions` repeuplait la '
             'RAM que R-DR-01-b venait de vider — le reset était annulé');
-    expect(DataRefreshService.instance.reunions
-        .any((r) => r.lieu == 'ANCIENNE-VILLE'), isFalse,
+    expect(
+        DataRefreshService.instance.reunions
+            .any((r) => r.lieu == 'ANCIENNE-VILLE'),
+        isFalse,
         reason: 'CORRECTION R01-c : la réunion d\'avant le reset n\'est servie '
             'sous aucune forme');
     expect(store.clesCache(), isEmpty,
@@ -463,11 +467,11 @@ void main() {
     store.armerSuspensionSet(kCache);
     final marque = store.journal.length;
 
-    final refresh = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s);
+    final refresh =
+        _avecScenario(() => DataRefreshService.instance.refresh(), s);
 
-    final suspendu = await _attendreQue(
-        () => store.journal.contains('SET flutter.$kCache'));
+    final suspendu =
+        await _attendreQue(() => store.journal.contains('SET flutter.$kCache'));
     expect(suspendu, isTrue,
         reason: 'GARDE DE PRÉCONDITION : l\'écriture du JSON est suspendue — '
             'le `_ts` a donc déjà été écrit');
@@ -500,12 +504,14 @@ void main() {
     debugPrint('R01c-B final : cles=$finales');
 
     expect(finales, isEmpty,
-        reason: 'CORRECTION R01-c : après un reset terminé, AUCUNE clé du cache '
+        reason:
+            'CORRECTION R01-c : après un reset terminé, AUCUNE clé du cache '
             'ne survit — ni le JSON, ni la `_ts`. Le drain garantit que '
             'l\'écriture est TERMINÉE avant le balayage de R01-a, qui la voit '
             'donc et la supprime');
     expect(store.contient(kTs), isFalse,
-        reason: 'CORRECTION R01-c : la clé d\'horodatage orpheline est éliminée '
+        reason:
+            'CORRECTION R01-c : la clé d\'horodatage orpheline est éliminée '
             '— défaut mesuré V31b R01-K, désormais impossible');
     expect(DataRefreshService.instance.reunions, isEmpty,
         reason: 'CORRECTION R01-c : la RAM non plus n\'a pas été repeuplée — '
@@ -536,11 +542,13 @@ void main() {
     expect(store.contient(kCache), isFalse,
         reason: 'FAIT : l\'écriture du JSON a été refusée par le stockage');
     expect(store.contient(kTs), isFalse,
-        reason: 'CORRECTION R01-c : le `_ts` déjà posé est RETIRÉ quand le JSON '
+        reason:
+            'CORRECTION R01-c : le `_ts` déjà posé est RETIRÉ quand le JSON '
             'échoue. Avant, la paire restait désynchronisée : une clé '
             'd\'horodatage sans contenu');
     expect(DataRefreshService.instance.derniereErreurCache, isNotNull,
-        reason: 'CORRECTION R01-c : l\'échec n\'est plus SILENCIEUX — le retour '
+        reason:
+            'CORRECTION R01-c : l\'échec n\'est plus SILENCIEUX — le retour '
             'de `setString` est contrôlé et mémorisé');
     expect(DataRefreshService.instance.reunions.length, 1,
         reason: 'NON-RÉGRESSION : l\'échec d\'écriture n\'empêche pas le '
@@ -576,7 +584,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E — AUCUN EFFET SECONDAIRE OBSOLÈTE
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01c-E — reset pendant le chargement : aucun pronostic ni alerte '
+  test(
+      'R01c-E — reset pendant le chargement : aucun pronostic ni alerte '
       'obsolète', () async {
     final s = _Scenario(lieu: 'OBSOLETE', nums: [1, 2, 3]);
     final verrou = Completer<void>();
@@ -587,7 +596,8 @@ void main() {
     final alertesAvant = AlertService.instance.alerts.length;
 
     final refresh = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s, urls: urls);
+        () => DataRefreshService.instance.refresh(), s,
+        urls: urls);
     await _attendreQue(() => urls.any((u) => u.path.contains('/programme/')));
 
     await BackupService.instance.reinitialiserComplet();
@@ -597,7 +607,8 @@ void main() {
     await refresh;
     await _laisserProgresser(300);
 
-    debugPrint('R01c-E : pronostics=${IaMemoryService.instance.pronostics.length} '
+    debugPrint(
+        'R01c-E : pronostics=${IaMemoryService.instance.pronostics.length} '
         '(avant reset=$pronosticsAvant) '
         'alertes=${AlertService.instance.alerts.length} '
         '(avant=$alertesAvant) RAM=${DataRefreshService.instance.reunions.length}');
@@ -676,8 +687,8 @@ void main() {
     // JSON du cache. Sans cela, le reset se termine en quelques microtâches et
     // la fenêtre « pendant le reset » ne serait pas observable.
     store.armerSuspensionSet(kCache);
-    final premier = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s);
+    final premier =
+        _avecScenario(() => DataRefreshService.instance.refresh(), s);
     await _attendreQue(() => store.journal.contains('SET flutter.$kCache'));
 
     final reset = BackupService.instance.reinitialiserComplet();
@@ -689,15 +700,16 @@ void main() {
 
     // Tentative de refresh PENDANT le reset : doit être refusée net.
     final urls = <Uri>[];
-    await _avecScenario(
-        () => DataRefreshService.instance.refresh(), s, urls: urls);
+    await _avecScenario(() => DataRefreshService.instance.refresh(), s,
+        urls: urls);
     await _laisserProgresser();
 
     debugPrint('R01c-G : appelsRéseauPendantReset=${urls.length} '
         'RAM=${DataRefreshService.instance.reunions.length}');
 
     expect(urls, isEmpty,
-        reason: 'CORRECTION R01-c : un rafraîchissement né pendant le reset est '
+        reason:
+            'CORRECTION R01-c : un rafraîchissement né pendant le reset est '
             'REFUSÉ AVANT tout appel réseau — `_resetEnCours` est contrôlé avant '
             'la pose de `_loading` et avant `chargerProgramme()`');
     //  ⚠️ On n'assert PAS `reunions.isEmpty` ICI : le PREMIER refresh a déjà
@@ -711,11 +723,13 @@ void main() {
     await reset;
     await _laisserProgresser(50);
 
-    debugPrint('R01c-G final : RAM=${DataRefreshService.instance.reunions.length} '
+    debugPrint(
+        'R01c-G final : RAM=${DataRefreshService.instance.reunions.length} '
         'cles=${store.clesCache()}');
 
     expect(DataRefreshService.instance.reunions, isEmpty,
-        reason: 'CORRECTION R01-c : le reset se termine sur une RAM vide, et le '
+        reason:
+            'CORRECTION R01-c : le reset se termine sur une RAM vide, et le '
             'premier refresh — pourtant parti AVANT — n\'a rien réintroduit');
     expect(store.clesCache(), isEmpty,
         reason: 'CORRECTION R01-c : et sur un disque sans clé de cache');
@@ -774,7 +788,8 @@ void main() {
     final s = _Scenario(lieu: 'NONPARTANTS', nums: [1, 2, 3]);
     await _avecScenario(() => DataRefreshService.instance.refresh(), s);
     final cacheEcrit = await _attendreQue(() => store.clesCache().length >= 2);
-    expect(cacheEcrit, isTrue, reason: 'TÉMOIN 1 : cache disque du refresh n°1');
+    expect(cacheEcrit, isTrue,
+        reason: 'TÉMOIN 1 : cache disque du refresh n°1');
     expect(DataRefreshService.instance.reunions.length, 1,
         reason: 'TÉMOIN 1 : RAM peuplée par le refresh n°1');
     await _laisserProgresser(150); // laisse retomber l'isolate du refresh n°1
@@ -789,18 +804,20 @@ void main() {
     store.armerSuspensionSet('ia_poids_v3'); // 1re écriture de `_save()`
     final urls2 = <Uri>[];
     final refresh2 = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s, urls: urls2);
+        () => DataRefreshService.instance.refresh(), s,
+        urls: urls2);
 
-    final ecritureAtteinte = await _attendreQue(() => store.journal
-        .sublist(marque)
-        .contains('SET flutter.ia_poids_v3'));
+    final ecritureAtteinte = await _attendreQue(() =>
+        store.journal.sublist(marque).contains('SET flutter.ia_poids_v3'));
     expect(ecritureAtteinte, isTrue,
         reason: 'TÉMOIN 2 : le refresh n°2 est retenu sur une ÉCRITURE IA, '
             'donc APRÈS le déclenchement de `_detecterNonPartants`');
-    expect(urls2.where((u) => u.path.contains('participants')).isNotEmpty, isTrue,
+    expect(
+        urls2.where((u) => u.path.contains('participants')).isNotEmpty, isTrue,
         reason: 'TÉMOIN 2 : la détection de non-partants a bien été lancée');
     expect(store.nbSuspensionsGetAll, 0,
-        reason: 'A1 : la suspension armée sur une LECTURE préfs n\'a jamais été '
+        reason:
+            'A1 : la suspension armée sur une LECTURE préfs n\'a jamais été '
             'activée — `getInstance()` est servi par sa future mise en cache, '
             'donc `_load()` ne constitue PAS un point de suspension');
 
@@ -819,7 +836,8 @@ void main() {
     //  MESURES DÉCISIVES, prises AVANT `await reset` : le `finally` du reset
     //  n'a pas encore vidé la RAM, donc ces valeurs décrivent l'état au moment
     //  EXACT de la reprise du refresh n°2.
-    debugPrint('R01c-H reprise : generation=${DataRefreshService.instance.generationCache} '
+    debugPrint(
+        'R01c-H reprise : generation=${DataRefreshService.instance.generationCache} '
         'resetEnCours=${DataRefreshService.instance.resetEnCours} '
         'lastRefresh=${DataRefreshService.instance.lastRefresh}');
 
@@ -858,32 +876,39 @@ void main() {
     //    `return`, fait tomber (b) ou l'état final.
     //  ══════════════════════════════════════════════════════════════════════
     expect(DataRefreshService.instance.resetEnCours, isTrue,
-        reason: 'SÉCURITÉ (a) : au moment où le refresh n°2 reprend, le reset a '
+        reason:
+            'SÉCURITÉ (a) : au moment où le refresh n°2 reprend, le reset a '
             'armé la barrière de DataRefresh — donc `_estObsolete(...)` rend '
             '`true` pour cette génération, et AUCUNE écriture issue de '
             'l\'ancienne génération ne peut plus aboutir');
-    expect(DataRefreshService.instance.generationCache, greaterThan(generationAvant),
+    expect(DataRefreshService.instance.generationCache,
+        greaterThan(generationAvant),
         reason: 'SÉCURITÉ (b) : la génération a changé pendant la suspension — '
             'toute écriture de l\'ancienne génération est donc refusée');
 
     await reset;
     await _laisserProgresser(200);
 
-    debugPrint('R01c-H final : RAM=${DataRefreshService.instance.reunions.length} '
+    debugPrint(
+        'R01c-H final : RAM=${DataRefreshService.instance.reunions.length} '
         'cles=${store.clesCache()} '
         'generation=${DataRefreshService.instance.generationCache}');
 
     // ── 5 : invariants de fin de reset, sur le chemin réel ──────────────
     expect(DataRefreshService.instance.reunions, isEmpty,
         reason: 'INVARIANT R01-c : RAM vide après le reset');
-    expect(DataRefreshService.instance.reunions.any((r) => r.lieu == 'NONPARTANTS'),
-        isFalse, reason: 'INVARIANT R01-c : aucune réunion d\'AVANT le reset');
+    expect(
+        DataRefreshService.instance.reunions
+            .any((r) => r.lieu == 'NONPARTANTS'),
+        isFalse,
+        reason: 'INVARIANT R01-c : aucune réunion d\'AVANT le reset');
     expect(store.clesCache(), isEmpty,
         reason: 'INVARIANT R01-a/c : disque vide, aucune clé recréée');
     expect(DataRefreshService.instance.lastRefresh, isNull,
         reason: 'INVARIANT R01-b : `_lastRefresh` remis à null par le reset');
     expect(DataRefreshService.instance.generationCache, greaterThan(0),
-        reason: 'INVARIANT : la génération a bien été incrémentée par le reset');
+        reason:
+            'INVARIANT : la génération a bien été incrémentée par le reset');
     expect(DataRefreshService.instance.resetEnCours, isFalse,
         reason: 'INVARIANT : barrière rouverte après le reset');
   });

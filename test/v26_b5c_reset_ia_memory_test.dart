@@ -147,15 +147,13 @@ DateTime get dateRefA3 {
 }
 
 /// Date de référence au format `ddMMyyyy` (celui de `ZtCourse.dateStr`).
-String get dateRefDdMmYyyy =>
-    '${dateRefA3.day.toString().padLeft(2, '0')}'
+String get dateRefDdMmYyyy => '${dateRefA3.day.toString().padLeft(2, '0')}'
     '${dateRefA3.month.toString().padLeft(2, '0')}'
     '${dateRefA3.year}';
 
 /// Date de référence au format ISO `YYYY-MM-DD` (celui des `courseKey` de ce
 /// fichier, et celui que `dateDepuisCourseKey()` sait relire).
-String get dateRefIso =>
-    '${dateRefA3.year.toString().padLeft(4, '0')}-'
+String get dateRefIso => '${dateRefA3.year.toString().padLeft(4, '0')}-'
     '${dateRefA3.month.toString().padLeft(2, '0')}-'
     '${dateRefA3.day.toString().padLeft(2, '0')}';
 
@@ -262,7 +260,8 @@ void main() {
         kClesIASurDisque.where((k) => store.contient(k)).toList();
     debugPrint('V26-1 témoin clés présentes avant reset : $presentesAvant');
     expect(presentesAvant, isNotEmpty,
-        reason: 'TÉMOIN : aucune clé à effacer → assertion finale vide de sens');
+        reason:
+            'TÉMOIN : aucune clé à effacer → assertion finale vide de sens');
     expect(presentesAvant, hasLength(kClesIASurDisque.length),
         reason: 'TÉMOIN : les 11 clés IA doivent exister avant le reset');
     expect(store.clesArchive, hasLength(2),
@@ -397,7 +396,8 @@ void main() {
     // Σ = 1,26). `defaut()` reste la référence brute, opposée au témoin
     // ci-dessus ; c'est bien `effectif()` que le service doit poser.
     expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson(),
-        reason: 'TOUS les poids remis aux valeurs d\'usine EFFECTIVES (Σ = 1,00)');
+        reason:
+            'TOUS les poids remis aux valeurs d\'usine EFFECTIVES (Σ = 1,00)');
     expect(mem.seuilsConfiance.toJson(), seuilsAttendus.toJson(),
         reason: 'seuils remis aux constantes de classe');
     expect(IaCalibrationRegistry.value, 50.0,
@@ -486,7 +486,8 @@ void main() {
     // valeur BRUTE de `defaut()` (0,25) — celle-ci reste la référence opposée
     // au témoin de V26-2.
     expect(mem.poids.forme, IaPoidsAdaptatifs.effectif().forme,
-        reason: 'RAM aux valeurs d\'usine EFFECTIVES (forme = 0,21126760563380267)');
+        reason:
+            'RAM aux valeurs d\'usine EFFECTIVES (forme = 0,21126760563380267)');
     expect(mem.poids.forme, isNot(IaPoidsAdaptatifs.defaut().forme),
         reason: 'TÉMOIN : la table servie n\'est PAS la table brute — sans '
             'cette distinction, l\'assertion précédente serait indiscernable '
@@ -648,7 +649,8 @@ void main() {
         resultatsReels: true,
         arriveeReelle: const <int>[1, 2, 3],
       );
-      store.semer('ia_pronostics_v2', <String>[jsonEncode(pronosticResolu.toJson())]);
+      store.semer(
+          'ia_pronostics_v2', <String>[jsonEncode(pronosticResolu.toJson())]);
       // Flag de migration ABSENT → la branche s'exécute et tente setBool.
       store.clesEnPanne.add('ia_precision_migrated_v3');
 
@@ -804,7 +806,8 @@ void main() {
       //    semée APRÈS l'amorçage, sinon elle est écrasée avant le reset.
       store.semer(cible, jsonEncode(residuel.toJson()));
       expect(store.contient(cible), isTrue,
-          reason: 'TÉMOIN : la donnée résiduelle est bien présente avant le reset');
+          reason:
+              'TÉMOIN : la donnée résiduelle est bien présente avant le reset');
 
       // ── Point 3 : le service est DÉJÀ CHARGÉ avant le reset ──────────────
       //    Sans ce témoin, un `_loaded` resté `false` rendrait l'assertion 4
@@ -962,7 +965,8 @@ void main() {
     //  ici le store n'a JAMAIS atteint le disque, donc la clé est intacte ET le
     //  cache de `SharedPreferences` n'a pas été vidé pour cette clé.
     // ────────────────────────────────────────────────────────────────────────
-    test('V26-10 — remove() lève : l\'exception réelle est préservée', () async {
+    test('V26-10 — remove() lève : l\'exception réelle est préservée',
+        () async {
       const cible = 'ia_journal_v2';
 
       await IaMemoryService.init();
@@ -1092,7 +1096,8 @@ void main() {
       expect(store.contient(temoinEfface), isFalse,
           reason: 'la clé effacée avec succès ne réapparaît PAS sur le disque');
       expect(prefs.containsKey(temoinEfface), isFalse,
-          reason: 'et le `reload()` ne la fait pas réapparaître dans le cache : '
+          reason:
+              'et le `reload()` ne la fait pas réapparaître dans le cache : '
               'il reflète le stockage, il ne le réécrit pas');
     });
 
@@ -1102,7 +1107,8 @@ void main() {
     //  Couvre le point 8 et démontre que l'échec ne laisse pas le service
     //  définitivement bloqué (pas de barrière collée, pas de `_loaded` figé).
     // ────────────────────────────────────────────────────────────────────────
-    test('V26-12 — une nouvelle tentative après échec réussit et vide le disque',
+    test(
+        'V26-12 — une nouvelle tentative après échec réussit et vide le disque',
         () async {
       const cible = 'ia_seuils_v1';
       store.semer(cible, jsonEncode({'seuilQuinte': 99.0}));
@@ -1121,7 +1127,8 @@ void main() {
       }
       store.clesEnPanne.clear();
 
-      debugPrint('V26-12 échec1=$premierEchec contientAprèsÉchec=${store.contient(cible)}');
+      debugPrint(
+          'V26-12 échec1=$premierEchec contientAprèsÉchec=${store.contient(cible)}');
       expect(store.pannes.any((p) => p.contains(cible)), isTrue,
           reason: 'TÉMOIN : le premier essai a bien échoué sur cette clé');
       expect(premierEchec, isTrue, reason: 'TÉMOIN : un échec a bien eu lieu');
@@ -1151,7 +1158,8 @@ void main() {
       // donc le rechargement ne la retrouve pas (contraste avec V26-9).
       expect(mem.seuilsConfiance.seuilQuinte,
           SeuilsConfianceAdaptatifs().seuilQuinte,
-          reason: 'après succès, la donnée résiduelle de V26-9 n\'existe plus : '
+          reason:
+              'après succès, la donnée résiduelle de V26-9 n\'existe plus : '
               'c\'est bien la preuve que le second reset a réellement écrit');
     });
   });

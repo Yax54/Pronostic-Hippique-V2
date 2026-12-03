@@ -12,7 +12,8 @@ import 'package:pronostic_hippique/services/gains_tardifs_regles.dart';
 
 void main() {
   group('F1/1 — CAS A : aucun gain manuel', () {
-    test('F1/1.1 officiel établi, aucun manuel ⇒ sansGainManuel, AUCUNE notification',
+    test(
+        'F1/1.1 officiel établi, aucun manuel ⇒ sansGainManuel, AUCUNE notification',
         () {
       final d = deciderGainTardif(gainManuel: null, gainOfficiel: 75.0);
       expect(d.cas, CasGainTardif.sansGainManuel);
@@ -24,7 +25,8 @@ void main() {
       expect(d.ecritureRequise, isTrue);
     });
 
-    test('F1/1.2 un officiel de 0 € est une PERTE ÉTABLIE, pas une absence', () {
+    test('F1/1.2 un officiel de 0 € est une PERTE ÉTABLIE, pas une absence',
+        () {
       final d = deciderGainTardif(gainManuel: null, gainOfficiel: 0.0);
       expect(d.cas, CasGainTardif.sansGainManuel);
       expect(d.gainOfficiel, 0.0);
@@ -33,7 +35,8 @@ void main() {
   });
 
   group('F1/2 — CAS B : montants IDENTIQUES au centime', () {
-    test('F1/2.1 75.00 vs 75.00 ⇒ identique, notification OUI, décision NON', () {
+    test('F1/2.1 75.00 vs 75.00 ⇒ identique, notification OUI, décision NON',
+        () {
       final d = deciderGainTardif(gainManuel: 75.0, gainOfficiel: 75.0);
       expect(d.cas, CasGainTardif.identique);
       expect(d.notificationRequise, isTrue);
@@ -97,7 +100,8 @@ void main() {
       expect(d.decisionRequise, isFalse);
     });
 
-    test('F1/4.2 un remboursement n\'est PAS un gain : il ne fonde aucune comparaison',
+    test(
+        'F1/4.2 un remboursement n\'est PAS un gain : il ne fonde aucune comparaison',
         () {
       // La règle ne reçoit QUE le gain officiel. Un remboursement seul laisse
       // `gainOfficiel` à null ⇒ cas `aucun`. C'est la garantie qu'un
@@ -116,7 +120,8 @@ void main() {
   });
 
   group('F1/5 — DÉFAUT CORRIGÉ : les étapes sont DISSOCIÉES', () {
-    test('F1/5.1 écriture faite + notification manquante ⇒ notification seule', () {
+    test('F1/5.1 écriture faite + notification manquante ⇒ notification seule',
+        () {
       // C'EST LE DÉFAUT DE `dcb4b49` : ce cas était inexprimable, donc la
       // notification disparaissait définitivement.
       final e = resteAFaire(
@@ -132,7 +137,8 @@ void main() {
       expect(e.notificationSeule, isTrue);
     });
 
-    test('F1/5.2 l\'inverse : notification émise mais écriture non confirmée', () {
+    test('F1/5.2 l\'inverse : notification émise mais écriture non confirmée',
+        () {
       final e = resteAFaire(
         resultatOfficielPersiste: false,
         ecritureDejaConfirmee: false,
@@ -156,7 +162,8 @@ void main() {
       expect(e.quelqueChoseAFaire, isFalse);
     });
 
-    test('F1/5.4 CAS A (aucune notification requise) ⇒ jamais de notification', () {
+    test('F1/5.4 CAS A (aucune notification requise) ⇒ jamais de notification',
+        () {
       final e = resteAFaire(
         resultatOfficielPersiste: true,
         ecritureDejaConfirmee: true,
@@ -169,7 +176,8 @@ void main() {
       expect(e.quelqueChoseAFaire, isFalse);
     });
 
-    test('F1/5.5 les trois familles de marqueurs ont des PRÉFIXES DISTINCTS', () {
+    test('F1/5.5 les trois familles de marqueurs ont des PRÉFIXES DISTINCTS',
+        () {
       const id = 'ticket_42';
       final e = cleIdempotenceEcriture(id);
       final n = cleIdempotenceNotification(id);

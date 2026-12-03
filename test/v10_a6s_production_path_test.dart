@@ -81,21 +81,34 @@ ZtReunion _reunion(String code, List<DateTime> departs) => ZtReunion(
       discipline: 'Trot',
       dateStr: _fmt(departs.first),
       courses: [
-        for (var i = 0; i < departs.length; i++)
-          _course(i + 1, departs[i]),
+        for (var i = 0; i < departs.length; i++) _course(i + 1, departs[i]),
       ],
     );
 
 Map<String, Object> _prefs() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -115,8 +128,11 @@ Future<void> _creerPronostics(List<ZtReunion> reunions) async {
       if (IaMemoryService.instance.getPronostic(key) != null) continue;
       final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
       batch.add({
-        'courseKey': key, 'course': c, 'partantsClasses': pc,
-        'scoresCriteres': sc, 'confiance': c.confianceIA,
+        'courseKey': key,
+        'course': c,
+        'partantsClasses': pc,
+        'scoresCriteres': sc,
+        'confiance': c.confianceIA,
         'typePariConseille': 'Quinté+',
       });
     }
@@ -179,8 +195,8 @@ Future<T> _avecPmuSimule<T>(
     // Numéro de course dans l'URL pour varier le gagnant
     final m = RegExp(r'/C(\d+)/').firstMatch(request.url.path);
     final numC = m != null ? int.tryParse(m.group(1) ?? '0') ?? 0 : 0;
-    final corps = bodyForce ??
-        (resultatDisponible ? _reponsePmu(1 + (numC % 8)) : '[]');
+    final corps =
+        bodyForce ?? (resultatDisponible ? _reponsePmu(1 + (numC % 8)) : '[]');
     return http.Response(corps, 200,
         headers: {'content-type': 'application/json'});
   });
@@ -206,7 +222,8 @@ void main() {
   //  14h15 ces courses étaient sautées. Ici l'appui est réel (maintenant),
   //  mais la journée est passée : les courses DOIVENT être analysées.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T1 — journée passée : les courses terminées sont analysées '
+  test(
+      'T1 — journée passée : les courses terminées sont analysées '
       '(vrai chemin de production)', () async {
     final j2 = DateTime.now().subtract(const Duration(days: 2));
     // 2 courses de J-2, départs 13h30 et 16h40
@@ -241,8 +258,7 @@ void main() {
             'ou « en cours », même si l\'appui a lieu avant 14h15');
     expect(res.nbNouveauxResultats, 2,
         reason: 'les 2 courses terminées doivent être analysées');
-    expect(urls.length, 2,
-        reason: 'une requête PMU par course éligible');
+    expect(urls.length, 2, reason: 'une requête PMU par course éligible');
 
     // L'URL doit porter la date de la COURSE, pas celle du jour
     for (final u in urls) {
@@ -296,8 +312,8 @@ void main() {
   test('T2 — courses futures du jour : exclues, aucune requête PMU', () async {
     final maintenant = DateTime.now();
     // Jour civil J+1, par arithmétique de calendrier.
-    final jour = DateTime(
-        maintenant.year, maintenant.month, maintenant.day + 1);
+    final jour =
+        DateTime(maintenant.year, maintenant.month, maintenant.day + 1);
     final departs = [
       DateTime(jour.year, jour.month, jour.day, 14, 15),
       DateTime(jour.year, jour.month, jour.day, 16, 40),
@@ -320,8 +336,8 @@ void main() {
 
     final urls = <Uri>[];
     final res = await _avecPmuSimule(
-      () => IaMemoryService.instance.analyseJourneeComplete(
-          date: departs.first),
+      () =>
+          IaMemoryService.instance.analyseJourneeComplete(date: departs.first),
       urlsVues: urls,
     );
 
@@ -353,8 +369,8 @@ void main() {
     // Départ il y a 10 minutes → dans la zone -30
     final depart = t.subtract(const Duration(minutes: 10));
     final reunion = _reunion('R1', [
-      DateTime(depart.year, depart.month, depart.day, depart.hour,
-          depart.minute),
+      DateTime(
+          depart.year, depart.month, depart.day, depart.hour, depart.minute),
     ]);
     await _creerPronostics([reunion]);
 
@@ -390,8 +406,7 @@ void main() {
     ]);
     await _creerPronostics([reunion]);
 
-    final misesAvant =
-        IaMemoryService.instance.poids.nbMisesAJour;
+    final misesAvant = IaMemoryService.instance.poids.nbMisesAJour;
     final journalAvant = IaMemoryService.instance.journal.length;
 
     final res = await _avecPmuSimule(
@@ -399,8 +414,7 @@ void main() {
       resultatDisponible: false, // PMU répond []
     );
 
-    final misesApres =
-        IaMemoryService.instance.poids.nbMisesAJour;
+    final misesApres = IaMemoryService.instance.poids.nbMisesAJour;
     final journalApres = IaMemoryService.instance.journal.length;
 
     // ignore: avoid_print
@@ -435,9 +449,9 @@ void main() {
     final nbPronosticsAvant = IaMemoryService.instance.pronostics.length;
 
     final res1 = await _avecPmuSimule(
-      () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
+        () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
     final res2 = await _avecPmuSimule(
-      () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
+        () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
 
     final nbPronosticsApres = IaMemoryService.instance.pronostics.length;
     final nbResolus = IaMemoryService.instance.pronostics
@@ -474,7 +488,7 @@ void main() {
     await _creerPronostics([reunion]);
 
     await _avecPmuSimule(
-      () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
+        () => IaMemoryService.instance.analyseJourneeComplete(date: j1));
 
     final avant = IaMemoryService.instance.pronostics.first;
     expect(avant.resultatsReels, isTrue);
@@ -505,8 +519,7 @@ void main() {
     expect(apres.arriveeReelle, arriveeAvant);
     expect(nbCriteresApres, nbCriteresAvant,
         reason: 'les critères ne doivent pas être perdus');
-    expect(nbCriteresApres, 19,
-        reason: 'D1 : 19 critères attendus');
+    expect(nbCriteresApres, 19, reason: 'D1 : 19 critères attendus');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -517,7 +530,8 @@ void main() {
   //  des départs très tardifs (22h, 23h) doit être analysée, alors que
   //  ces heures seraient « futures » par rapport à un appui matinal.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T7 — départs tardifs d\'une journée passée : analysés malgré '
+  test(
+      'T7 — départs tardifs d\'une journée passée : analysés malgré '
       'l\'heure de l\'appui', () async {
     final j2 = DateTime.now().subtract(const Duration(days: 2));
     final reunion = _reunion('R1', [

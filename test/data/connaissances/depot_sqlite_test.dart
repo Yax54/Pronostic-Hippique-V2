@@ -50,7 +50,10 @@ void main() {
 
     test('toutes les tables déclarées existent réellement', () async {
       final inv = await depot.inventaire();
-      for (final table in <String>[...kTablesPermanentes, ...kTablesAPurgeExplicite]) {
+      for (final table in <String>[
+        ...kTablesPermanentes,
+        ...kTablesAPurgeExplicite
+      ]) {
         expect(inv.containsKey(table), isTrue,
             reason: 'table manquante dans la base : $table');
       }
@@ -209,12 +212,15 @@ void main() {
   group('Rapports — déduplication par contenu', () {
     /// Contenu de rapport tel qu'observé dans le corpus : date + champs +
     /// `fnum2` présent ou absent.
-    Map<String, Object?> rapport({required String date, bool avecFnum2 = true}) {
+    Map<String, Object?> rapport(
+        {required String date, bool avecFnum2 = true}) {
       return <String, Object?>{
         'date': date,
         'fnum': '20261113',
         if (avecFnum2) 'fnum2': '20261113B',
-        'rj': <Object?>[<String, Object?>{'r': 1, 'c': 1, 'lib': 'Prix Test'}],
+        'rj': <Object?>[
+          <String, Object?>{'r': 1, 'c': 1, 'lib': 'Prix Test'}
+        ],
       };
     }
 
@@ -251,8 +257,10 @@ void main() {
       final sansFnum2 = rapport(date: '2026-11-13', avecFnum2: false);
       final avecFnum2 = rapport(date: '2026-11-13');
 
-      expect(empreinteContenu(sansFnum2), isNot(equals(empreinteContenu(avecFnum2))),
-          reason: 'fnum2 présent ou absent ne doit PAS produire la même empreinte');
+      expect(empreinteContenu(sansFnum2),
+          isNot(equals(empreinteContenu(avecFnum2))),
+          reason:
+              'fnum2 présent ou absent ne doit PAS produire la même empreinte');
 
       for (final c in <Map<String, Object?>>[sansFnum2, avecFnum2]) {
         final brut = jsonEncode(c);
@@ -294,11 +302,13 @@ void main() {
       final reconstruit = denormaliserContenu(normalise);
 
       // fnum2 était absent : après dénormalisation il disparaît à nouveau.
-      expect((reconstruit! as Map<String, Object?>).containsKey('fnum2'), isFalse);
+      expect(
+          (reconstruit! as Map<String, Object?>).containsKey('fnum2'), isFalse);
       expect(serialiserCanonique(reconstruit), serialiserCanonique(original));
     });
 
-    test('absent, null et renseigné produisent trois empreintes distinctes', () {
+    test('absent, null et renseigné produisent trois empreintes distinctes',
+        () {
       final absent = empreinteContenu(<String, Object?>{'a': 1},
           schemaAttendu: <String>{'a', 'b'});
       final nul = empreinteContenu(<String, Object?>{'a': 1, 'b': null},
@@ -308,7 +318,8 @@ void main() {
       expect(<String>{absent, nul, rempli}.length, 3);
     });
 
-    test('les copies multiples d\'un même contenu sont toutes tracées', () async {
+    test('les copies multiples d\'un même contenu sont toutes tracées',
+        () async {
       final c = rapport(date: '2026-11-13');
       final empreinte = empreinteContenu(c);
       final brut = jsonEncode(c);
@@ -335,12 +346,14 @@ void main() {
       final copies = await depot.copiesDuRapport(empreinte);
       expect(copies.length, 3);
       expect(copies.any((c) => c.source == 'bilan_semaine'), isTrue,
-          reason: 'les rapports présents UNIQUEMENT dans les bilans sont tracés');
+          reason:
+              'les rapports présents UNIQUEMENT dans les bilans sont tracés');
     });
   });
 
   group('Pronostics — conservation conditionnelle', () {
-    test('un pronostic avec résultat officiel est conservé et archivé', () async {
+    test('un pronostic avec résultat officiel est conservé et archivé',
+        () async {
       await depot.insererPronostic(
         empreinte: 'p1',
         contenu: '{"x":1}',
@@ -361,7 +374,8 @@ void main() {
 
   group('Transactions et interruption', () {
     test('une transaction annulée ne laisse aucune trace partielle', () async {
-      await depot.upsertCheval(identiteComposite(nom: 'AVANT', anneeNaissance: 2018));
+      await depot
+          .upsertCheval(identiteComposite(nom: 'AVANT', anneeNaissance: 2018));
       final avant = await depot.compterChevaux();
 
       await expectLater(
@@ -376,7 +390,8 @@ void main() {
       );
 
       expect(await depot.compterChevaux(), avant,
-          reason: 'consigne §14 : une interruption ne doit rien laisser de partiel');
+          reason:
+              'consigne §14 : une interruption ne doit rien laisser de partiel');
     });
 
     test('rejouer une étape ne duplique rien (idempotence)', () async {
@@ -399,7 +414,8 @@ void main() {
       );
       expect(await depot.compterConflits(resolution: 'en_attente'), 1);
       expect(await depot.compterConflits(resolution: 'auto'), 0,
-          reason: 'D-24 : aucune fusion arbitraire, aucune résolution automatique');
+          reason:
+              'D-24 : aucune fusion arbitraire, aucune résolution automatique');
     });
 
     test('le journal permet de reprendre une opération', () async {
@@ -423,16 +439,22 @@ void main() {
     test('aucune table permanente n\'est marquée purgeable', () {
       for (final nom in kTablesPermanentes) {
         expect(kTablesAPurgeExplicite.contains(nom), isFalse,
-            reason: '$nom est permanente et ne peut pas être dans la liste purgeable');
+            reason:
+                '$nom est permanente et ne peut pas être dans la liste purgeable');
       }
     });
 
     test('ELO et rapports sont déclarés permanents', () {
-      expect(RegistrePolitiques.pour('ratings_elo')!.conservationPermanente, isTrue);
-      expect(RegistrePolitiques.pour('rapports')!.conservationPermanente, isTrue);
-      expect(RegistrePolitiques.pour('pronostics_actifs')!.conservationPermanente,
+      expect(RegistrePolitiques.pour('ratings_elo')!.conservationPermanente,
+          isTrue);
+      expect(
+          RegistrePolitiques.pour('rapports')!.conservationPermanente, isTrue);
+      expect(
+          RegistrePolitiques.pour('pronostics_actifs')!.conservationPermanente,
           isFalse);
-      expect(RegistrePolitiques.pour('pronostics_archives')!.conservationPermanente,
+      expect(
+          RegistrePolitiques.pour('pronostics_archives')!
+              .conservationPermanente,
           isTrue);
     });
   });

@@ -23,8 +23,7 @@ import 'package:http/testing.dart';
 import 'package:pronostic_hippique/data/connaissances/_acquisition/acquisition_pmu.dart';
 
 http.Client _repond(int statut, String corps) =>
-    MockClient((http.Request req) async => http.Response(
-        corps, statut,
+    MockClient((http.Request req) async => http.Response(corps, statut,
         headers: <String, String>{'content-type': 'application/json'}));
 
 http.Client _leve(Object erreur) =>
@@ -85,13 +84,10 @@ void main() {
 
       final suspects = <String>[];
       for (final f in fichiers) {
-        final sansCommentaires = f
-            .readAsLinesSync()
-            .map((l) {
-              final i = l.indexOf('//');
-              return i >= 0 ? l.substring(0, i) : l;
-            })
-            .join('\n');
+        final sansCommentaires = f.readAsLinesSync().map((l) {
+          final i = l.indexOf('//');
+          return i >= 0 ? l.substring(0, i) : l;
+        }).join('\n');
         if (sansCommentaires.contains('/rapports-definitifs?specialisation') ||
             sansCommentaires.contains('/participants?specialisation') ||
             sansCommentaires.contains('client/7/programme')) {
@@ -113,17 +109,18 @@ void main() {
   group('Q — qualification des causes', () {
     test('Q-1 : succès avec charge JSON', () async {
       final r = await AcquisitionPmu.get('programme/01012026',
-          client: _repond(200, jsonEncode(<String, Object?>{
-            'programme': <String, Object?>{'reunions': <Object?>[]},
-          })));
+          client: _repond(
+              200,
+              jsonEncode(<String, Object?>{
+                'programme': <String, Object?>{'reunions': <Object?>[]},
+              })));
       expect(r.nature, NatureReponse.succes);
       expect(r.charge, isNotNull);
       expect(r.estReessayable, isFalse);
     });
 
     test('Q-2 : liste vide = ABSENCE DE DONNÉES, pas un succès', () async {
-      final r = await AcquisitionPmu.get('x',
-          client: _repond(200, '[]'));
+      final r = await AcquisitionPmu.get('x', client: _repond(200, '[]'));
       expect(r.nature, NatureReponse.aucuneDonnee,
           reason: 'un tableau vide ne porte aucune information : le traiter '
               'comme un succès ferait « traiter » du vide');
@@ -188,8 +185,7 @@ void main() {
     test('Q-9 : `nonConfigure` n\'est PAS réessayable', () async {
       // Une URL inexploitable est un défaut de code : réessayer ne changerait
       // rien et masquerait le défaut.
-      final r = await AcquisitionPmu.get('   ',
-          client: _repond(200, '{}'));
+      final r = await AcquisitionPmu.get('   ', client: _repond(200, '{}'));
       // «    » produit une URL valide par chance ; on vérifie donc la nature
       // obtenue sans présumer : ce qui compte est qu'aucune exception ne
       // s'échappe.
@@ -204,7 +200,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('C — construction d\'URL', () {
     test('C-1 : la spécialisation n\'est ajoutée qu\'une fois', () {
-      final u = AcquisitionPmu.uri('programme/01012026?specialisation=INTERNET');
+      final u =
+          AcquisitionPmu.uri('programme/01012026?specialisation=INTERNET');
       expect('specialisation='.allMatches(u.query).length, 1);
     });
 

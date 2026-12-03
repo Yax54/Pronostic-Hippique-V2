@@ -148,7 +148,8 @@ void main() {
     for (final f in _fichiers(kDossier)) {
       final nom = f.uri.pathSegments.last;
       final m = RegExp(r'^R(\d+)C(\d+)_(\d{8})\.json$').firstMatch(nom);
-      if (m == null) continue; // fichier programme : pas une capture de rapports
+      if (m == null)
+        continue; // fichier programme : pas une capture de rapports
       coursesRapports++;
 
       final date = m.group(3)!;
@@ -158,8 +159,8 @@ void main() {
       if (groupes == null) continue;
       coursesJointes++;
 
-      final rapportsApi = PmuApiService.decoderRapportsDefinitifs(
-          f.readAsStringSync());
+      final rapportsApi =
+          PmuApiService.decoderRapportsDefinitifs(f.readAsStringSync());
       if (rapportsApi.isEmpty) continue;
 
       final resultat = ResultatOfficielCourse(
@@ -234,14 +235,16 @@ void main() {
         print('  ${e.value.toString().padLeft(5)} × verdict=${e.key}');
       }
       final mo = motifsParType[type]!;
-      final moe = mo.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      final moe = mo.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
       for (final e in moe) {
         if (e.key == '-') continue;
         // ignore: avoid_print
         print('  ${e.value.toString().padLeft(5)}   motif ${e.key}');
       }
       final st = statutsParType[type]!;
-      final ste = st.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      final ste = st.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
       for (final e in ste) {
         // ignore: avoid_print
         print('  ${e.value.toString().padLeft(5)}   statut ${e.key}');

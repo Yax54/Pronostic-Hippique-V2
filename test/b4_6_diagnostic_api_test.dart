@@ -17,7 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+import 'package:pronostic_hippique/services/gain_calculator.dart'
+    show RapportPmu;
 import 'package:pronostic_hippique/services/pmu_api_service.dart';
 
 /// Aucun réseau réel : chaque cas fournit sa propre réponse simulée.
@@ -174,7 +175,8 @@ void main() {
           reason: 'le délai le plus court expire en premier');
     });
 
-    test('délai d\'écran PLUS LONG que le délai interne ⇒ le service gagne, '
+    test(
+        'délai d\'écran PLUS LONG que le délai interne ⇒ le service gagne, '
         'résultat identique', () async {
       // On ne peut pas raccourcir le timeout interne (15 s codés en dur) :
       // on rend donc le CLIENT plus lent que lui, et on abandonne le test

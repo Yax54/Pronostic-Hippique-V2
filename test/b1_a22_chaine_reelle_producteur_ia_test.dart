@@ -48,8 +48,7 @@ const double kCoteDebut = 5.00;
 const double kCoteFin = 4.00;
 const double kScoreAttendu = 75.0;
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -89,7 +88,8 @@ Map<String, dynamic> _programmeJson(DateTime depart) => <String, dynamic>{
       },
     };
 
-Map<String, dynamic> _participantsJsonZoneTurf(double cote) => <String, dynamic>{
+Map<String, dynamic> _participantsJsonZoneTurf(double cote) =>
+    <String, dynamic>{
       'participants': <Map<String, dynamic>>[
         <String, dynamic>{
           'numPmu': int.parse(kNumeroCheval),
@@ -141,8 +141,8 @@ http.Client _clientProducteur(DateTime depart) =>
         return http.Response(json.encode(_programmeJson(depart)), 200,
             headers: <String, String>{'content-type': 'application/json'});
       }
-      return http.Response(json.encode(_participantsJsonZoneTurf(kCoteDebut)),
-          200,
+      return http.Response(
+          json.encode(_participantsJsonZoneTurf(kCoteDebut)), 200,
           headers: <String, String>{'content-type': 'application/json'});
     });
 
@@ -164,8 +164,8 @@ http.Client _clientWriter(List<Uri> urlsWriter) =>
       urlsWriter.add(req.url);
       _snapshots++;
       return http.Response(
-          json.encode(_participantsJsonWriter(
-              _snapshots <= 1 ? kCoteDebut : kCoteFin)),
+          json.encode(
+              _participantsJsonWriter(_snapshots <= 1 ? kCoteDebut : kCoteFin)),
           200,
           headers: <String, String>{'content-type': 'application/json'});
     });
@@ -194,7 +194,8 @@ void main() {
 
     // TÉMOIN — le producteur a réellement produite une course.
     expect(reunions, isNotEmpty,
-        reason: 'TÉMOIN : le programme simulé doit produire au moins une réunion');
+        reason:
+            'TÉMOIN : le programme simulé doit produire au moins une réunion');
     final ZtReunion reunion = reunions.first;
     expect(reunion.courses, hasLength(1));
     final ZtCourse course = reunion.courses.first;
@@ -207,11 +208,13 @@ void main() {
     // ignore: avoid_print
     print('─── MESURE B1-A22-1 (producteur réel) ──────────────────────');
     // ignore: avoid_print
-    print('  reunion.code = « ${reunion.code} », course.numCourse = ${course.numCourse}');
+    print(
+        '  reunion.code = « ${reunion.code} », course.numCourse = ${course.numCourse}');
     // ignore: avoid_print
     print('  course.anchor PRODUITE = « ${course.anchor} »');
     // ignore: avoid_print
-    print('  ATTENDU : « R${kNumR}C$kNumC »  (l\'ancien défaut donnait « $kNumR$kNumC »)');
+    print(
+        '  ATTENDU : « R${kNumR}C$kNumC »  (l\'ancien défaut donnait « $kNumR$kNumC »)');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -225,7 +228,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  B1-A22-2 — LA CLÉ DU MOTEUR EST CELLE DE LA PRODUCTION
   // ─────────────────────────────────────────────────────────────────────────
-  test('B1-A22-2 — la clé IA construite depuis la course produite est exploitable',
+  test(
+      'B1-A22-2 — la clé IA construite depuis la course produite est exploitable',
       () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await CoteTrackerService.instance.viderCachePourResetComplet();
@@ -319,14 +323,14 @@ void main() {
     final String cleEcriture = 'R${kNumR}C${kNumC}_$dateStr';
     final String cleMoteur = IaPronosticEngine.cleCourseMouvements(course);
 
-    final MouvementCote? vuEcriture =
-        CoteTrackerService.instance.mouvementPourPartant(cleEcriture, kNumeroCheval);
+    final MouvementCote? vuEcriture = CoteTrackerService.instance
+        .mouvementPourPartant(cleEcriture, kNumeroCheval);
     final double? scoreMoteur =
         CoteTrackerService.instance.scoreCritereR(cleMoteur, kNumeroCheval);
 
     // Contre-épreuve : la clé fabriquée par l'ANCIEN défaut ne trouve rien.
-    final double? scoreAncienDefaut = CoteTrackerService.instance
-        .scoreCritereR('', kNumeroCheval);
+    final double? scoreAncienDefaut =
+        CoteTrackerService.instance.scoreCritereR('', kNumeroCheval);
 
     // ignore: avoid_print
     print('─── MESURE B1-A22-3 (consommateur IA) ──────────────────────');
@@ -386,8 +390,10 @@ void main() {
           dateStr: date,
         );
 
-    final String cle1 = IaPronosticEngine.cleCourseMouvements(courseDu('03112026'));
-    final String cle2 = IaPronosticEngine.cleCourseMouvements(courseDu('10112026'));
+    final String cle1 =
+        IaPronosticEngine.cleCourseMouvements(courseDu('03112026'));
+    final String cle2 =
+        IaPronosticEngine.cleCourseMouvements(courseDu('10112026'));
 
     // ignore: avoid_print
     print('─── MESURE B1-A22-4 (distinction des dates) ────────────────');
@@ -416,7 +422,8 @@ void main() {
   //  `analyserCourse()` le faisait. Le critère R restait donc à 50.0 dans
   //  tous les scores enregistrés, même quand un mouvement réel existait.
   // ─────────────────────────────────────────────────────────────────────────
-  test('B1-A22-5 — analyserCourseAvecCriteres() alimente le critère R', () async {
+  test('B1-A22-5 — analyserCourseAvecCriteres() alimente le critère R',
+      () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await CoteTrackerService.instance.viderCachePourResetComplet();
 

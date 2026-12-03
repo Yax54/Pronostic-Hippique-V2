@@ -195,7 +195,8 @@ void main() {
           reason: 'B-2 bis : N°1, seul au rang 4, porte « 4e »');
       // Seuls les ex æquo portent un encadré « Ex æquo ».
       expect(_nbTextes(tester, 'Ex æquo'), 3,
-          reason: 'un encadré sous chacun des trois ex æquo, et sous eux seuls');
+          reason:
+              'un encadré sous chacun des trois ex æquo, et sous eux seuls');
     });
 
     testWidgets('A6-2.3 ex æquo au 3e rang : « 3e » sous les concernés',
@@ -346,8 +347,7 @@ void main() {
       final textes = _textes(tester);
       expect(textes.where((s) => s == '='), isEmpty,
           reason: 'aucun ex æquo → aucun séparateur d\'égalité');
-      expect(_nbTextes(tester, '·'), 2,
-          reason: '2 séparateurs pour 3 groupes');
+      expect(_nbTextes(tester, '·'), 2, reason: '2 séparateurs pour 3 groupes');
     });
   });
 

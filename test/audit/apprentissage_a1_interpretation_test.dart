@@ -71,7 +71,8 @@ void main() {
       if ((norm[k]! - brut[k]!) < 0) baisses++;
     }
     expect(baisses, 19,
-        reason: 'Renormaliser 1,26 vers 1,00 ne peut que BAISSER les 19 poids.');
+        reason:
+            'Renormaliser 1,26 vers 1,00 ne peut que BAISSER les 19 poids.');
 
     // ignore: avoid_print
     print('[V0] brut   : ${etatGroupes(brut)}');
@@ -119,9 +120,11 @@ void main() {
     // ignore: avoid_print
     print('[V1] ── CAS A : départ BRUT, Σ = ${f12(sommeCle(a.avant, kCles))}');
     // ignore: avoid_print
-    print('[V1]    Σ|proposé|   = ${amplitudeProposee(a).toStringAsExponential(6)}');
+    print(
+        '[V1]    Σ|proposé|   = ${amplitudeProposee(a).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    normalisation= ${dA.normalisation.toStringAsExponential(6)}');
+    print(
+        '[V1]    normalisation= ${dA.normalisation.toStringAsExponential(6)}');
     // ignore: avoid_print
     print('[V1]    signal        = ${dA.signal.toStringAsExponential(6)}');
     // ignore: avoid_print
@@ -139,11 +142,14 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[V1] ── CAS B : départ NORMALISÉ, Σ = ${f12(sommeCle(b.avant, kCles))}');
+    print(
+        '[V1] ── CAS B : départ NORMALISÉ, Σ = ${f12(sommeCle(b.avant, kCles))}');
     // ignore: avoid_print
-    print('[V1]    Σ|proposé|   = ${amplitudeProposee(b).toStringAsExponential(6)}');
+    print(
+        '[V1]    Σ|proposé|   = ${amplitudeProposee(b).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    normalisation= ${dB.normalisation.toStringAsExponential(6)}');
+    print(
+        '[V1]    normalisation= ${dB.normalisation.toStringAsExponential(6)}');
     // ignore: avoid_print
     print('[V1]    signal        = ${dB.signal.toStringAsExponential(6)}');
     // ignore: avoid_print
@@ -211,7 +217,9 @@ void main() {
     //    (≈ 0,21 · 0,11 · 0,08 …), qui sont presque identiques avant/après un
     //    cycle. Elle rendait donc 1,000000 par construction, sans rien dire du
     //    signal. La bonne grandeur est la VARIATION : `propose_` et `obtenu_`.
-    final proposeVar = <String, double>{for (final k in kCles) k: b.propose_(k)};
+    final proposeVar = <String, double>{
+      for (final k in kCles) k: b.propose_(k)
+    };
     final obtenuVar = <String, double>{for (final k in kCles) k: b.obtenu_(k)};
     final rho = spearman(kCles, proposeVar, obtenuVar);
 
@@ -234,7 +242,8 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[V2] sommes de contrôle : Σ proposé = ${sx.toStringAsExponential(6)} '
+    print(
+        '[V2] sommes de contrôle : Σ proposé = ${sx.toStringAsExponential(6)} '
         '· Σ obtenu = ${sy.toStringAsExponential(6)}');
     // ignore: avoid_print
     print('[V2] régression obtenu = α·proposé + β  ⇒  '

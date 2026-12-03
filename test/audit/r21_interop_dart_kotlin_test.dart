@@ -56,10 +56,11 @@ void main() {
     // Deux entrées hétérogènes.
     entrees.add('999|Titre hérité|Message hérité|1699999999999');
 
-    final fichier = File('/home/user/flutter_app/tool/preuves_kotlin/corpus_interop.json');
+    final fichier =
+        File('/home/user/flutter_app/tool/preuves_kotlin/corpus_interop.json');
     fichier.writeAsStringSync(jsonEncode({
       'generePar': 'test/audit/r21_interop_dart_kotlin_test.dart',
-      'attendu': cas,          // contenu exact que Kotlin doit retrouver
+      'attendu': cas, // contenu exact que Kotlin doit retrouver
       'entrees': entrees,
     }));
 

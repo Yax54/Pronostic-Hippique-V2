@@ -83,7 +83,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('F2/1 — ACCEPTATION : le gain officiel devient le gain retenu', () {
-    test('F2/1.1 accepter remplace le manuel par l\'officiel, sur le DISQUE', () async {
+    test('F2/1.1 accepter remplace le manuel par l\'officiel, sur le DISQUE',
+        () async {
       final t = _ticket(id: 'a1', gainManuel: 20.0, gainOfficiel: 75.0);
       final p = await _providerAvec([t]);
       await p.reloadPredictions();
@@ -110,7 +111,8 @@ void main() {
       expect(disque.montantGainManuelAvantDecision, 20.0);
     });
 
-    test('F2/1.2 accepter un officiel de 0 € donne bien 0 € retenu (perte établie)',
+    test(
+        'F2/1.2 accepter un officiel de 0 € donne bien 0 € retenu (perte établie)',
         () async {
       final t = _ticket(id: 'a2', gainManuel: 15.0, gainOfficiel: 0.0);
       final p = await _providerAvec([t]);
@@ -135,8 +137,10 @@ void main() {
     });
   });
 
-  group('F2/2 — REFUS : le manuel reste retenu, l\'officiel reste en trace', () {
-    test('F2/2.1 refuser conserve le manuel et garde le montant officiel', () async {
+  group('F2/2 — REFUS : le manuel reste retenu, l\'officiel reste en trace',
+      () {
+    test('F2/2.1 refuser conserve le manuel et garde le montant officiel',
+        () async {
       final t = _ticket(id: 'b1', gainManuel: 20.0, gainOfficiel: 75.0);
       final p = await _providerAvec([t]);
       await p.reloadPredictions();
@@ -163,7 +167,8 @@ void main() {
       expect(p.predictions.first.decisionGainPmu, DecisionGainPmu.refuse);
     });
 
-    test('F2/2.3 accepter puis refuser : la dernière décision fait foi', () async {
+    test('F2/2.3 accepter puis refuser : la dernière décision fait foi',
+        () async {
       final t = _ticket(id: 'b3', gainManuel: 20.0, gainOfficiel: 75.0);
       final p = await _providerAvec([t]);
       await p.reloadPredictions();
@@ -181,7 +186,8 @@ void main() {
   });
 
   group('F2/3 — DÉCISION SANS OBJET : rien n\'est écrit', () {
-    test('F2/3.1 accepter sans montant officiel ⇒ echec, aucune décision', () async {
+    test('F2/3.1 accepter sans montant officiel ⇒ echec, aucune décision',
+        () async {
       final t = _ticket(id: 'c1', gainManuel: 20.0);
       final p = await _providerAvec([t]);
       await p.reloadPredictions();
@@ -198,7 +204,8 @@ void main() {
   });
 
   group('F2/4 — REDÉMARRAGE : la décision survit', () {
-    test('F2/4.1 une acceptation persiste après une NOUVELLE instance', () async {
+    test('F2/4.1 une acceptation persiste après une NOUVELLE instance',
+        () async {
       final t = _ticket(id: 'd1', gainManuel: 20.0, gainOfficiel: 75.0);
       final p1 = await _providerAvec([t]);
       await p1.reloadPredictions();
@@ -256,7 +263,8 @@ void main() {
       await p.reloadPredictions();
 
       p.refuserProchaineEcriturePourTest();
-      expect(await p.accepterGainOfficiel('e2'), isNot(IssueEcritureGain.confirme));
+      expect(await p.accepterGainOfficiel('e2'),
+          isNot(IssueEcritureGain.confirme));
 
       // Le support redevient disponible : la décision doit pouvoir aboutir.
       // ⚠️ La mémoire a été remise dans son état d'avant : la reprise n'est

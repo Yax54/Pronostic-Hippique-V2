@@ -194,7 +194,8 @@ void main() {
     await _monter(tester, _g2ExAequo, largeurDp: 320, echelleTexte: 2.0);
 
     final erreur = tester.takeException();
-    debugPrint('A6-L2 largeur=320dp échelle=2.0 exception=${erreur ?? "aucune"}');
+    debugPrint(
+        'A6-L2 largeur=320dp échelle=2.0 exception=${erreur ?? "aucune"}');
     expect(erreur, isNull,
         reason: 'A6 §1 : le réglage d\'accessibilité ×2 doit être RESPECTÉ, '
             'et l\'affichage doit s\'y adapter par retour à la ligne, sans '
@@ -211,7 +212,8 @@ void main() {
   //    (c) aucun `Transform` d'échelle n'est présent (un `Transform.scale`
   //        réduirait visuellement la police sans toucher `fontSize`).
   // ─────────────────────────────────────────────────────────────────────────
-  testWidgets('A6-L3 aucune réduction de police, aucun FittedBox, '
+  testWidgets(
+      'A6-L3 aucune réduction de police, aucun FittedBox, '
       'aucune mise à l\'échelle', (tester) async {
     await _monter(tester, _g2ExAequo, largeurDp: 320, echelleTexte: 1.0);
 
@@ -244,9 +246,9 @@ void main() {
     //     partagé, et non sur l'arbre : `MaterialApp` et `Scaffold` insèrent
     //     leurs propres `Transform` (transitions, encre), qui n'ont rien à
     //     voir avec la lisibilité et feraient échouer un comptage global.
-    final sourceWidget = File(
-            'lib/widgets/arrivee_officielle_groupes_widget.dart')
-        .readAsStringSync();
+    final sourceWidget =
+        File('lib/widgets/arrivee_officielle_groupes_widget.dart')
+            .readAsStringSync();
     final codeWidget = sourceWidget
         .split('\n')
         .where((l) => !l.trimLeft().startsWith('//'))
@@ -273,7 +275,8 @@ void main() {
   //  On mesure donc que la hauteur du `Wrap` AUGMENTE quand la largeur
   //  diminue : c'est la signature d'un retour à la ligne réel.
   // ─────────────────────────────────────────────────────────────────────────
-  testWidgets('A6-L4 le Wrap grandit quand la largeur diminue '
+  testWidgets(
+      'A6-L4 le Wrap grandit quand la largeur diminue '
       '(retour à la ligne réel)', (tester) async {
     await _monter(tester, _g3ExAequo, largeurDp: 900);
     final hLarge = _hauteurBloc(tester);
@@ -393,8 +396,7 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   test('A6-L8 mes_paris_screen utilise Wrap + LigneArriveeExAequo (source)',
       () {
-    final source =
-        File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+    final source = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
 
     // Commentaires retirés : un commentaire qui MENTIONNE `Row` ne doit pas
     // faire échouer le test, et un commentaire qui mentionne `Wrap` ne doit

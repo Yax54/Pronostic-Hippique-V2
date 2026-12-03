@@ -301,7 +301,8 @@ void main() {
   //     `remboursementPmu`. C'est la lacune P1.
   // ═════════════════════════════════════════════════════════════════════════
   group('P9/A — redémarrage : remboursement inclus', () {
-    test('P9/A.1 les SIX champs financiers survivent à un redémarrage, '
+    test(
+        'P9/A.1 les SIX champs financiers survivent à un redémarrage, '
         '`remboursementPmu` compris', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -342,12 +343,15 @@ void main() {
       });
     });
 
-    test('P9/A.2 un remboursement établi à `0.0` survit et reste DISTINCT '
+    test(
+        'P9/A.2 un remboursement établi à `0.0` survit et reste DISTINCT '
         'd\'une absence', () async {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [
-          _ticket(montantOfficielPmu: 0.0, remboursementPmu: 0.0,
+          _ticket(
+              montantOfficielPmu: 0.0,
+              remboursementPmu: 0.0,
               etatGain: EtatGain.perdu),
         ]);
         await pmu.sauvegardeTerminee();
@@ -368,7 +372,8 @@ void main() {
       });
     });
 
-    test('P9/A.3 un ticket SANS remboursement reste `null` après redémarrage '
+    test(
+        'P9/A.3 un ticket SANS remboursement reste `null` après redémarrage '
         '— l\'absence n\'est jamais convertie en 0 €', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -400,7 +405,8 @@ void main() {
   //    API publique du BackupService.
   // ═════════════════════════════════════════════════════════════════════════
   group('P9/B — export / import / restauration, réseau PMU coupé', () {
-    test('P9/B.1 les six champs financiers survivent à l\'export puis à la '
+    test(
+        'P9/B.1 les six champs financiers survivent à l\'export puis à la '
         'restauration, sans aucun accès PMU', () async {
       await _sansReseau(() async {
         // ── Phase 1 : l'appareil porte les données financières ─────────────
@@ -472,7 +478,8 @@ void main() {
 
         final import = await BackupService.instance.importerDepuisFichier();
         expect(import.succes, isTrue,
-            reason: 'restauration doit réussir (${import.erreur ?? "sans erreur"})');
+            reason:
+                'restauration doit réussir (${import.erreur ?? "sans erreur"})');
         expect(import.nbParis, 1,
             reason: 'la sauvegarde contient exactement un pari');
 
@@ -497,7 +504,8 @@ void main() {
       });
     });
 
-    test('P9/B.2 un remboursement intégral (20 € sur 20 €) restauré donne un '
+    test(
+        'P9/B.2 un remboursement intégral (20 € sur 20 €) restauré donne un '
         'net de 0 €, jamais −20 € ni +20 €', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -579,7 +587,8 @@ void main() {
           remboursementPmu: remboursementPmu,
         );
 
-    test('P9/C.1 une course suivie RÉCENTE conserve ses champs financiers '
+    test(
+        'P9/C.1 une course suivie RÉCENTE conserve ses champs financiers '
         'après rechargement', () async {
       final store = _Store();
       final recent = DateTime.now().subtract(const Duration(hours: 1));
@@ -616,7 +625,8 @@ void main() {
       expect(tc.rapportsAttribues?.single.montantRetour, 75.0);
     });
 
-    test('P9/C.2 la purge à 24 heures est CONSERVÉE : une course plus ancienne '
+    test(
+        'P9/C.2 la purge à 24 heures est CONSERVÉE : une course plus ancienne '
         'disparaît, avec ses champs financiers', () async {
       final store = _Store();
       final ancienne = DateTime.now().subtract(const Duration(hours: 30));
@@ -646,7 +656,8 @@ void main() {
               'temporaire n\'est PAS un stockage permanent');
     });
 
-    test('★ P9/C.3 la purge de tracked_courses_v1 n\'efface AUCUNE donnée '
+    test(
+        '★ P9/C.3 la purge de tracked_courses_v1 n\'efface AUCUNE donnée '
         'financière durable de user_predictions_v2', () async {
       // C'est l'exigence explicite : « Démontrer que cette purge n'efface pas
       // les données financières durables de user_predictions_v2. »

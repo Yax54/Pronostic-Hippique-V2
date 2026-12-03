@@ -132,7 +132,8 @@ Future<Uint8List> _exporterOctets() async {
 }
 
 /// Restaure par la VOIE RÉELLE, à partir des octets d'une sauvegarde.
-Future<void> _restaurerOctets(Uint8List octets, {String nom = 'backup.json'}) async {
+Future<void> _restaurerOctets(Uint8List octets,
+    {String nom = 'backup.json'}) async {
   FilePicker.platform = _FakeFilePicker(FilePickerResult([
     PlatformFile(name: nom, size: octets.length, bytes: octets),
   ]));
@@ -173,7 +174,8 @@ void main() {
     }
   });
 
-  group('P5 — PERSISTANCE DE BOUT EN BOUT (vrai export / vraie restauration)', () {
+  group('P5 — PERSISTANCE DE BOUT EN BOUT (vrai export / vraie restauration)',
+      () {
     // ═══════════════════════════════════════════════════════════════════════
     //  P5.1 — UNE NOTIFICATION DÉJÀ ÉMISE N'EST PAS RÉÉMISE
     // ═══════════════════════════════════════════════════════════════════════
@@ -184,8 +186,8 @@ void main() {
       // notification posé (la notification a déjà été produite).
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(id: 'b1', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson()),
+          jsonEncode(
+              _ticket(id: 'b1', gainManuel: 20.0, gainOfficiel: 75.0).toJson()),
         ],
       });
 
@@ -208,8 +210,7 @@ void main() {
           '23032026_R1C3': EtatSuiviCourse(
             tentatives: 1,
             dernierEssai: DateTime(2026, 3, 23, 15, 0),
-            derniereClassification:
-                ClassificationCourseTardive.rapportsAbsents,
+            derniereClassification: ClassificationCourseTardive.rapportsAbsents,
           ).toJson(),
         }),
       );
@@ -228,9 +229,8 @@ void main() {
       );
       expect(emise, isTrue, reason: 'la notification doit réellement exister');
 
-      final avant = alertSvc.alerts
-          .where((a) => a.type == AlertType.gainTardif)
-          .length;
+      final avant =
+          alertSvc.alerts.where((a) => a.type == AlertType.gainTardif).length;
       expect(avant, 1);
 
       // ── EXPORT RÉEL ────────────────────────────────────────────────────
@@ -279,8 +279,8 @@ void main() {
         'attente est intacte et reste renotifiable', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(id: 'b2', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson()),
+          jsonEncode(
+              _ticket(id: 'b2', gainManuel: 20.0, gainOfficiel: 75.0).toJson()),
         ],
       });
 
@@ -412,8 +412,8 @@ void main() {
       final date = DateTime(2026, 3, 23, 15, 0);
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(id: 'b6', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson()),
+          jsonEncode(
+              _ticket(id: 'b6', gainManuel: 20.0, gainOfficiel: 75.0).toJson()),
         ],
         BackoffTardifStore.clePrefs: jsonEncode({
           '23032026_R1C3': EtatSuiviCourse(
@@ -444,13 +444,12 @@ void main() {
     // ═══════════════════════════════════════════════════════════════════════
     //  P5.7 — AUCUNE NOTIFICATION DUPLIQUÉE APRÈS RESTAURATION
     // ═══════════════════════════════════════════════════════════════════════
-    test(
-        'P5.7 après restauration, relancer l\'émission ne crée AUCUN doublon',
+    test('P5.7 après restauration, relancer l\'émission ne crée AUCUN doublon',
         () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(id: 'b7', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson()),
+          jsonEncode(
+              _ticket(id: 'b7', gainManuel: 20.0, gainOfficiel: 75.0).toJson()),
         ],
       });
 
@@ -486,9 +485,8 @@ void main() {
       // purge surtout pas ici.
       final s2 = _alerteService();
       await s2.recharger();
-      final apresChargement = s2.alerts
-          .where((a) => a.type == AlertType.gainTardif)
-          .length;
+      final apresChargement =
+          s2.alerts.where((a) => a.type == AlertType.gainTardif).length;
       expect(apresChargement, 1,
           reason: 'la notification restaurée doit être rechargée depuis le '
               'disque, sans doublon');
@@ -506,9 +504,8 @@ void main() {
         reason: 'la notification existe déjà : succès, pas échec',
       );
 
-      final final_ = s2.alerts
-          .where((a) => a.type == AlertType.gainTardif)
-          .toList();
+      final final_ =
+          s2.alerts.where((a) => a.type == AlertType.gainTardif).toList();
       expect(final_.length, 1,
           reason: 'aucune notification dupliquée après restauration');
       // Et sur le disque non plus.
@@ -569,9 +566,11 @@ void main() {
       final octets = Uint8List.fromList(
           utf8.encode(const JsonEncoder.withIndent('  ').convert(ancienne)));
 
-      expect(ancienne['alertes']
-          .toString()
-          .contains(MemoireGainsTardifsNotifies.clePrefs), isFalse,
+      expect(
+          ancienne['alertes']
+              .toString()
+              .contains(MemoireGainsTardifsNotifies.clePrefs),
+          isFalse,
           reason: 'l\'ancienne sauvegarde ne doit PAS porter la nouvelle clé');
 
       SharedPreferences.setMockInitialValues(<String, Object>{});

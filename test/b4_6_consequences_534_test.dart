@@ -260,8 +260,7 @@ void main() {
           miseEngagee: 2.0,
           typePari: nums.length == 4 ? 'Quarté+' : 'Quinté+',
           numerosJoues: nums,
-          codePmuOfficiel:
-              nums.length == 4 ? 'E_QUARTE_PLUS' : 'E_QUINTE_PLUS',
+          codePmuOfficiel: nums.length == 4 ? 'E_QUARTE_PLUS' : 'E_QUINTE_PLUS',
           varianteChoisie: 'ordre',
           numerosDansOrdre: nums,
         );
@@ -469,7 +468,8 @@ void main() {
         }
         if (desordre == null) continue;
 
-        final combOfficielle = _numeros(desordre['combinaison']?.toString() ?? '');
+        final combOfficielle =
+            _numeros(desordre['combinaison']?.toString() ?? '');
         if (combOfficielle == null) continue;
         final taille = combOfficielle.length;
 
@@ -503,8 +503,7 @@ void main() {
           miseEngagee: 2.0,
           typePari: taille == 4 ? 'Quarté+' : 'Quinté+',
           numerosJoues: joues,
-          codePmuOfficiel:
-              taille == 4 ? 'E_QUARTE_PLUS' : 'E_QUINTE_PLUS',
+          codePmuOfficiel: taille == 4 ? 'E_QUARTE_PLUS' : 'E_QUINTE_PLUS',
           varianteChoisie: 'desordre',
           numerosDansOrdre: joues,
         );
@@ -640,9 +639,8 @@ List<_LigneEcartee> _lignesEcartees(String corps) {
         rang: r['rangCombinaisonPayable'] is num
             ? (r['rangCombinaisonPayable'] as num).toInt()
             : null,
-        nombreGagnants: r['nombreGagnants'] is num
-            ? r['nombreGagnants'] as num
-            : null,
+        nombreGagnants:
+            r['nombreGagnants'] is num ? r['nombreGagnants'] as num : null,
         dividendeCentimes: v,
       ));
     }

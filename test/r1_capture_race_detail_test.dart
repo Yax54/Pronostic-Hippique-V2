@@ -101,7 +101,8 @@ void main() {
       expect(kTypesRaceDetail.length, 7);
     });
 
-    test('les sept libellés sont connus du référentiel, sauf Gagnant+Placé', () {
+    test('les sept libellés sont connus du référentiel, sauf Gagnant+Placé',
+        () {
       for (final t in kTypesRaceDetail) {
         if (t == 'Gagnant+Placé') {
           expect(typePmuDepuisLibelleHistorique(t), isNull,
@@ -146,8 +147,8 @@ void main() {
 
     test('Gagnant+Placé ne reçoit AUCUN code PMU inventé', () {
       expect(codePmuPour('Gagnant+Placé'), isNull);
-      final gp = construireCommeRaceDetail(
-          typePari: 'Gagnant+Placé', numeroCheval: 5);
+      final gp =
+          construireCommeRaceDetail(typePari: 'Gagnant+Placé', numeroCheval: 5);
       expect(gp.codePmuOfficiel, isNull);
     });
 
@@ -196,7 +197,8 @@ void main() {
     test('varianteChoisie, numerosDansOrdre, formulePari sont null', () {
       for (final t in kTypesRaceDetail) {
         final p = construireCommeRaceDetail(typePari: t, numeroCheval: 4);
-        expect(p.varianteChoisie, isNull, reason: '$t : aucune variante saisie');
+        expect(p.varianteChoisie, isNull,
+            reason: '$t : aucune variante saisie');
         expect(p.numerosDansOrdre, isNull, reason: '$t : ordre inconnu');
         expect(p.formulePari, isNull, reason: '$t : aucune formule');
       }
@@ -223,8 +225,8 @@ void main() {
     });
 
     test('les composantes G+P restent null (aucune mise fabriquée)', () {
-      final p = construireCommeRaceDetail(
-          typePari: 'Gagnant+Placé', numeroCheval: 6);
+      final p =
+          construireCommeRaceDetail(typePari: 'Gagnant+Placé', numeroCheval: 6);
       expect(p.miseGagnant, isNull);
       expect(p.misePlace, isNull);
       expect(p.coteGagnant, isNull);
@@ -245,8 +247,8 @@ void main() {
     });
 
     test('Gagnant+Placé sérialise un code null sans erreur', () {
-      final p = construireCommeRaceDetail(
-          typePari: 'Gagnant+Placé', numeroCheval: 3);
+      final p =
+          construireCommeRaceDetail(typePari: 'Gagnant+Placé', numeroCheval: 3);
       final map = p.toJson();
       expect(map.containsKey('codePmuOfficiel'), isTrue);
       expect(map['codePmuOfficiel'], isNull);

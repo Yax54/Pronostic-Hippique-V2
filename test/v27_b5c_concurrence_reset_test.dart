@@ -397,7 +397,9 @@ void main() {
     // ── ASSERTION 1 : ordre réel des opérations sur le disque ─────────────
     // ⚠️ Le store reçoit la clé PRÉFIXÉE ('flutter.…') : on cherche donc par
     //    `startsWith` + `contains`, jamais par égalité sur la clé nue.
-    final iSetOk = store.journal.asMap().entries
+    final iSetOk = store.journal
+        .asMap()
+        .entries
         .where((e) =>
             e.value.startsWith('SET-ENTREE') && e.value.contains(cleEcriture))
         .map((e) => e.key)
@@ -420,7 +422,8 @@ void main() {
             'après l\'effacement et le reset serait annulé');
 
     // ── ASSERTION 2 : la clé ne survit pas sur le disque ──────────────────
-    debugPrint('V27-1 disque : $cleEcriture présent=${store.contient(cleEcriture)}');
+    debugPrint(
+        'V27-1 disque : $cleEcriture présent=${store.contient(cleEcriture)}');
     expect(store.contient(cleEcriture), isFalse,
         reason: 'aucune écriture ancienne ne survit après un reset réussi');
 
@@ -548,7 +551,8 @@ void main() {
       arriveeReelle: const <int>[1, 2, 3],
     );
     store.semer(kPronostics, '[${jsonEncode(pronosticPoison.toJson())}]');
-    store.semer(kPoids, jsonEncode((IaPoidsAdaptatifs.defaut()..forme = 0.77).toJson()));
+    store.semer(kPoids,
+        jsonEncode((IaPoidsAdaptatifs.defaut()..forme = 0.77).toJson()));
 
     // `_load()` doit repasser par le store : cache invalidé.
     SharedPreferences.resetStatic();
@@ -621,7 +625,8 @@ void main() {
 
     // Poison lisible sur le disque : si un chargement avait lieu, `forme`
     // passerait à 0.77 et serait observable via `mem.poids`.
-    store.semer(kPoids, jsonEncode((IaPoidsAdaptatifs.defaut()..forme = 0.77).toJson()));
+    store.semer(kPoids,
+        jsonEncode((IaPoidsAdaptatifs.defaut()..forme = 0.77).toJson()));
 
     int? getAllPendantReset;
     double? formePendantReset;
@@ -697,7 +702,8 @@ void main() {
       ),
     );
 
-    debugPrint('V27-5 après reset : refusees=${mem.nbEcrituresRefuseesParReset} '
+    debugPrint(
+        'V27-5 après reset : refusees=${mem.nbEcrituresRefuseesParReset} '
         '(avant=$refuseesAvant) premiumDuJour=${store.contient(kPremiumDuJour)} '
         'widgets=${store.contient(kWidgetsSelection)}');
 
@@ -727,7 +733,8 @@ void main() {
   //  resynchronisé sur le stockage réellement restant, les archives E3/E4
   //  survivent, et le registre revient à zéro.
   // ══════════════════════════════════════════════════════════════════════════
-  test('V27-6 — échec pendant l\'effacement : barrières libérées, archives '
+  test(
+      'V27-6 — échec pendant l\'effacement : barrières libérées, archives '
       'préservées', () async {
     await IaMemoryService.init();
     final mem = IaMemoryService.instance;
@@ -847,8 +854,7 @@ void main() {
         reason: 'les archives E3/E4 restent préservées');
 
     // ── Au moins un des deux resets a abouti, sans exception ─────────────
-    expect(erreur1, isNull,
-        reason: 'le premier reset concurrent doit aboutir');
+    expect(erreur1, isNull, reason: 'le premier reset concurrent doit aboutir');
     debugPrint('V27-7 erreur2 (2e reset concurrent) = $erreur2');
 
     // ── Le service reste utilisable ──────────────────────────────────────
@@ -969,7 +975,8 @@ void main() {
     expect(mem.pronostics, isEmpty,
         reason: 'TÉMOIN : la RAM a bien été vidée par le reset');
     expect(mem.poids.toJson(), IaPoidsAdaptatifs.effectif().toJson(),
-        reason: 'TÉMOIN : les poids sont revenus aux valeurs d\'usine EFFECTIVES');
+        reason:
+            'TÉMOIN : les poids sont revenus aux valeurs d\'usine EFFECTIVES');
 
     // ── F : réveil de l'écriture (plus aucun reset en cours) ──────────────
     verrou.complete();

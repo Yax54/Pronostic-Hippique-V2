@@ -245,7 +245,8 @@ void main() {
   //  Clé absente  → null.  Clé présente de type String → exception.
   //  Ce test DOCUMENTE le comportement réel, il ne le loue pas.
   // ═══════════════════════════════════════════════════════════════════════
-  test('B1-T6 — clé absente → null ; valeur String → _TypeError (comportement '
+  test(
+      'B1-T6 — clé absente → null ; valeur String → _TypeError (comportement '
       'réel de `as num?`, identique aux 8 autres champs optionnels)', () {
     // (a) Clé ABSENTE : tolérée.
     final Map<String, dynamic> absent = <String, dynamic>{..._jsonSimple()};
@@ -311,8 +312,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('B1-T9 — montantMise (10) reste distinct de miseTotaleEngagee (20)', () {
     final UserPrediction p = _gpComplet(montantMise: kMiseSaisie);
-    expect(p.montantMise, 10.0,
-        reason: 'B1 : montantMise conserve son sens');
+    expect(p.montantMise, 10.0, reason: 'B1 : montantMise conserve son sens');
     expect(p.miseTotaleEngagee, 20.0);
     expect(p.montantMise, isNot(p.miseTotaleEngagee),
         reason: 'B1 : les deux notions sont DISTINCTES, pas fusionnées');
@@ -323,7 +323,8 @@ void main() {
   //
   //  Exigence explicite du mandat : ne pas calculer une fausse mise totale.
   // ═══════════════════════════════════════════════════════════════════════
-  test('B1-T10 — une seule composante renseignée → miseTotaleEngagee null '
+  test(
+      'B1-T10 — une seule composante renseignée → miseTotaleEngagee null '
       '(état incomplet signalé, aucune mise inventée)', () {
     final UserPrediction gagnantSeul =
         _gpComplet(miseGagnant: 10.0, misePlace: null);
@@ -394,7 +395,8 @@ void main() {
   //
   //  ATTENDU DE B4 : gainNet == 202,00 €  (ce test DOIT alors être réécrit).
   // ═══════════════════════════════════════════════════════════════════════
-  test('B1-T12 — [DETTE B4] G+P : gainNet vaut encore 170,00 € au lieu de '
+  test(
+      'B1-T12 — [DETTE B4] G+P : gainNet vaut encore 170,00 € au lieu de '
       '202,00 € — comportement TEMPORAIREMENT INCORRECT, figé volontairement',
       () {
     final UserPrediction gp = _gpComplet()..isCorrect = true;

@@ -43,8 +43,7 @@ const String kAutreTronque = '{"forme":0.33,"cote":0.9';
 const String kMauvaisType = '[1,2,3]';
 
 /// JSON VALIDE, champs PARTIELLEMENT corrompus, valeurs saines présentes.
-const String kPartiel =
-    '{"forme":0.2415,"gains":0.1271,"record":0.0903,'
+const String kPartiel = '{"forme":0.2415,"gains":0.1271,"record":0.0903,'
     '"cote":"0.0812","constance":-0.05,"calibrationScore":61.5,'
     '"nbMisesAJour":37}';
 
@@ -55,14 +54,15 @@ void main() {
   Future<SharedPreferences> prefs() => SharedPreferences.getInstance();
 
   /// Déclencheur PUBLIC RÉEL de `_save()` (aucun effet de bord métier).
-  Future<void> save() =>
-      ia.mettreAJourStatsTypes(<Map<String, dynamic>>[]);
+  Future<void> save() => ia.mettreAJourStatsTypes(<Map<String, dynamic>>[]);
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · poids illisibles : aucun écrasement silencieux', () {
-    test('D18-1 · blob tronqué : le témoin est conservé OCTET POUR OCTET '
+    test(
+        'D18-1 · blob tronqué : le témoin est conservé OCTET POUR OCTET '
         'avant écrasement, et le blob actif devient valide', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
 
       expect(ia.anomaliesRestaurationPoids, isNotEmpty);
@@ -86,11 +86,13 @@ void main() {
           isA<Map<String, dynamic>>());
     });
 
-    test('D18-2 · DEUX incidents SÉPARÉS PAR UNE PÉRIODE D\'APPRENTISSAGE : '
+    test(
+        'D18-2 · DEUX incidents SÉPARÉS PAR UNE PÉRIODE D\'APPRENTISSAGE : '
         'les deux témoins sont conservés (règle du premier témoin retirée)',
         () async {
       // ── Incident 1 ────────────────────────────────────────────────────
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       expect(ia.poidsFautifPreserve, isTrue);
 
@@ -129,7 +131,8 @@ void main() {
           reason: 'CHAQUE incident distinct doit être préservé : l\'IA a '
               'appris entre les deux, le second témoin contient donc des '
               'données plus récentes que le premier');
-      expect(l2[0].texte, kTronque, reason: 'le premier témoin n\'est pas perdu');
+      expect(l2[0].texte, kTronque,
+          reason: 'le premier témoin n\'est pas perdu');
       expect(l2[1].texte, kAutreTronque,
           reason: 'le second témoin est ajouté, pas substitué');
       // Aucun écrasement : le contenu du témoin 1 est inchangé.
@@ -139,9 +142,11 @@ void main() {
       expect(formeAvant, isNot(formeApres));
     });
 
-    test('D18-3 · trois incidents distincts ⇒ trois témoins, ordre chronologique',
+    test(
+        'D18-3 · trois incidents distincts ⇒ trois témoins, ordre chronologique',
         () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       await save();
 
@@ -163,9 +168,11 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · désérialisation PARTIELLE', () {
-    test('D18-4 · données partielles : les valeurs saines sont CONSERVÉES et '
+    test(
+        'D18-4 · données partielles : les valeurs saines sont CONSERVÉES et '
         'le texte original (avec ses champs fautifs) est préservé', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kPartiel});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kPartiel});
       await ia.recharger();
 
       // a) `fromJson` tolérant : les deux champs corrompus sont écartés SEULS.
@@ -195,9 +202,11 @@ void main() {
       expect(actif, isNot(contains('-0.05')));
     });
 
-    test('D18-5 · les valeurs de secours ne remplacent pas DÉFINITIVEMENT : '
+    test(
+        'D18-5 · les valeurs de secours ne remplacent pas DÉFINITIVEMENT : '
         'l\'original reste récupérable sur disque', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kPartiel});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kPartiel});
       await ia.recharger();
       await save();
 
@@ -220,10 +229,12 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · apprentissage sur valeurs de secours : NON SILENCIEUX', () {
-    test('D18-6 · l\'état de secours est exposé, PERSISTÉ, et survit au '
+    test(
+        'D18-6 · l\'état de secours est exposé, PERSISTÉ, et survit au '
         'redémarrage ; il n\'est PAS confondu avec une première installation',
         () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
 
       // 1. Constat en RAM.
@@ -239,7 +250,8 @@ void main() {
       //    d'usine modifiée ne peut plus passer pour une table apprise.
       final String? sante = (await prefs()).getString(kSante);
       expect(sante, isNotNull);
-      final Map<String, dynamic> s = json.decode(sante!) as Map<String, dynamic>;
+      final Map<String, dynamic> s =
+          json.decode(sante!) as Map<String, dynamic>;
       expect(s['secours'], isTrue);
       expect(s['motifs'], isNotEmpty);
       expect(s['nbMisesAJour'], isA<int>());
@@ -250,11 +262,13 @@ void main() {
       expect(ia.anomaliesRestaurationPoids, isEmpty,
           reason: 'le disque est redevenu lisible');
       expect(ia.apprentissageSurDonneesDeSecours, isTrue,
-          reason: 'l\'état dégradé doit SURVIVRE au redémarrage : les poids sur '
+          reason:
+              'l\'état dégradé doit SURVIVRE au redémarrage : les poids sur '
               'le disque sont ceux d\'une table de secours retouchée');
     });
 
-    test('D18-13 · PREMIÈRE INSTALLATION ≠ données perdues : aucune '
+    test(
+        'D18-13 · PREMIÈRE INSTALLATION ≠ données perdues : aucune '
         'dégradation n\'est signalée', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       await ia.recharger();
@@ -266,8 +280,8 @@ void main() {
               'doit être présenté comme perdu');
 
       await save();
-      final Map<String, dynamic> s =
-          json.decode((await prefs()).getString(kSante)!) as Map<String, dynamic>;
+      final Map<String, dynamic> s = json
+          .decode((await prefs()).getString(kSante)!) as Map<String, dynamic>;
       expect(s['secours'], isFalse);
       expect((await prefs()).getString(kPoidsFautif), isNull);
       expect((await prefs()).getString(kSeuilsFautif), isNull);
@@ -276,9 +290,11 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · interruption et redémarrage', () {
-    test('D18-7 · interruption AVANT la préservation : rien n\'est perdu, le '
+    test(
+        'D18-7 · interruption AVANT la préservation : rien n\'est perdu, le '
         'témoin est reconstitué au cycle suivant', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       expect(ia.poidsFautifPreserve, isTrue);
       // … interruption : AUCUN `_save()`. Le disque garde le blob fautif.
@@ -296,9 +312,11 @@ void main() {
       expect(l.single.texte, kTronque);
     });
 
-    test('D18-8 · interruption APRÈS la préservation : le témoin survit aux '
+    test(
+        'D18-8 · interruption APRÈS la préservation : le témoin survit aux '
         'relances successives', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       await save();
       final String apres =
@@ -323,7 +341,8 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · seuils : même donnée d\'apprentissage, même protection', () {
-    test('D18-14 · seuils illisibles : le silence a disparu, le témoin est '
+    test(
+        'D18-14 · seuils illisibles : le silence a disparu, le témoin est '
         'préservé et les seuils survivent', () async {
       SharedPreferences.setMockInitialValues(
           <String, Object>{kSeuils: '{"sg":90.0,"gp":'});
@@ -362,9 +381,8 @@ void main() {
       await save();
       expect((await prefs()).getString(kSeuilsFautif), isNull,
           reason: 'aucune préservation parasite sur des seuils valides');
-      final Map<String, dynamic> apres =
-          json.decode((await prefs()).getString(kSeuils)!)
-              as Map<String, dynamic>;
+      final Map<String, dynamic> apres = json
+          .decode((await prefs()).getString(kSeuils)!) as Map<String, dynamic>;
       expect(apres['sg'], 83.0);
       expect(apres['gp'], 47.5);
     });
@@ -372,9 +390,11 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1 · réinitialisation autorisée', () {
-    test('D18-10 · le reset conserve son fonctionnement ET remet l\'état '
+    test(
+        'D18-10 · le reset conserve son fonctionnement ET remet l\'état '
         'd\'intégrité à sain', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       await save();
       expect(ia.apprentissageSurDonneesDeSecours, isTrue);
@@ -382,7 +402,12 @@ void main() {
       // Reset réel, avec un effaceur qui ne touche que des clés choisies ici.
       await ia.executerResetComplet(() async {
         final SharedPreferences p = await SharedPreferences.getInstance();
-        for (final String k in <String>[kPoids, kSeuils, kPoidsFautif, kSante]) {
+        for (final String k in <String>[
+          kPoids,
+          kSeuils,
+          kPoidsFautif,
+          kSante
+        ]) {
           await p.remove(k);
         }
       });
@@ -397,9 +422,11 @@ void main() {
       expect(ia.seuilsFautifPreserve, isFalse);
     });
 
-    test('D18-10b · après reset, aucune écriture de témoin antérieur au reset '
+    test(
+        'D18-10b · après reset, aucune écriture de témoin antérieur au reset '
         'n\'est réintroduite par le cycle suivant', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       expect(ia.poidsFautifPreserve, isTrue);
 
@@ -420,9 +447,11 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§1/§3 · échec de persistance du témoin', () {
-    test('D18-12 · si la persistance échoue, le témoin RESTE en mémoire pour '
+    test(
+        'D18-12 · si la persistance échoue, le témoin RESTE en mémoire pour '
         'un nouvel essai — la donnée n\'est pas perdue', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{kPoids: kTronque});
+      SharedPreferences.setMockInitialValues(
+          <String, Object>{kPoids: kTronque});
       await ia.recharger();
       expect(ia.poidsFautifPreserve, isTrue);
 
@@ -440,14 +469,16 @@ void main() {
       expect(ia.poidsFautifPreserve, isFalse);
 
       // …et il est bien sur disque.
-      expect(decoderPreservation((await prefs()).getString(kPoidsFautif), kPoids),
+      expect(
+          decoderPreservation((await prefs()).getString(kPoidsFautif), kPoids),
           isNotNull);
     });
   });
 
   // ══════════════════════════════════════════════════════════════════════
   group('§3 · aucun chemin d\'écriture ne contourne la protection', () {
-    test('D18-14c · MESURE : `ia_poids_v3` et `ia_seuils_v1` n\'ont qu\'UN '
+    test(
+        'D18-14c · MESURE : `ia_poids_v3` et `ia_seuils_v1` n\'ont qu\'UN '
         'seul point d\'écriture dans le service', () async {
       // Ce contrôle est un test de code, pas d\'exécution : il vérifie que la
       // protection est branchée sur le SEUL chemin qui écrase le témoin.
@@ -461,7 +492,8 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('§3 · aucune modification des poids ni des seuils', () {
-    test('D18-15 · situation NORMALE : ni les poids ni les seuils ne sont '
+    test(
+        'D18-15 · situation NORMALE : ni les poids ni les seuils ne sont '
         'modifiés par le mécanisme de protection', () async {
       const String poidsValide =
           '{"forme":0.2113,"gains":0.1099,"record":0.0845,"cote":0.0812,'

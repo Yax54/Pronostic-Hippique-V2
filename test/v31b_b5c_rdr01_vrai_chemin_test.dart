@@ -100,7 +100,8 @@ class _Store extends SharedPreferencesStorePlatform {
   Future<bool> setValue(String valueType, String key, Object value) async {
     journal.add('SET $key');
     if (cleEnEchec != null && key == 'flutter.$cleEnEchec') return false;
-    final verrou = (_cleSuspendue != null && key == _cleSuspendue) ? _verrouSet : null;
+    final verrou =
+        (_cleSuspendue != null && key == _cleSuspendue) ? _verrouSet : null;
     if (verrou != null) {
       final entree = _entreeSet;
       _entreeSet = null;
@@ -202,9 +203,8 @@ String get kCleTs => '${kCleCache}_ts';
 
 /// Un programme d'UNE réunion, UNE course, ZÉRO partant.
 String _programmePmu({required String lieu, int numOfficiel = 1}) {
-  final depart = DateTime.now()
-      .add(const Duration(hours: 3))
-      .millisecondsSinceEpoch;
+  final depart =
+      DateTime.now().add(const Duration(hours: 3)).millisecondsSinceEpoch;
   return jsonEncode({
     'programme': {
       'reunions': [
@@ -288,7 +288,8 @@ void main() {
     debugPrint('R01-I URLs vues : ${urls.map((u) => u.path).toList()}');
     debugPrint('R01-I journal  : $journal');
     debugPrint('R01-I cles     : $cles');
-    debugPrint('R01-I RAM      : ${DataRefreshService.instance.reunions.length} '
+    debugPrint(
+        'R01-I RAM      : ${DataRefreshService.instance.reunions.length} '
         'réunion(s)');
 
     // ── 1. Le réseau a RÉELLEMENT été appelé (deux endpoints PMU) ────────
@@ -343,8 +344,7 @@ void main() {
     final marque = store.journal.length;
 
     // `_sauvegarderCacheLocal(...).ignore()` : on n'attend pas refresh().
-    final refresh = _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+    final refresh = _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'DEAUVILLE');
 
     final suspendu = await _attendreQue(
@@ -403,7 +403,8 @@ void main() {
   //  « `_ts` posé, JSON absent ». On vérifie cet état AU BON INSTANT, puis on
   //  laisse le reset drainer et refuser l'écriture restée en vol.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01-K — état intermédiaire `_ts` posé / JSON absent, puis disque propre',
+  test(
+      'R01-K — état intermédiaire `_ts` posé / JSON absent, puis disque propre',
       () async {
     //  On suspend le JSON, PAS le `_ts` : les deux écritures sont
     //  SÉQUENTIELLES, donc suspendre le `_ts` empêcherait le JSON d'être
@@ -411,12 +412,11 @@ void main() {
     store.armerSuspensionSet(kCleCache);
     final marque = store.journal.length;
 
-    final refresh = _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+    final refresh = _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'ENGHIEN');
 
-    final suspendu = await _attendreQue(() =>
-        store.journal.sublist(marque).contains('SET flutter.$kCleCache'));
+    final suspendu = await _attendreQue(
+        () => store.journal.sublist(marque).contains('SET flutter.$kCleCache'));
     expect(suspendu, isTrue,
         reason: 'GARDE DE PRÉCONDITION : l\'écriture du JSON est retenue');
 
@@ -456,7 +456,6 @@ void main() {
             'plus');
   });
 
-
   // ═══════════════════════════════════════════════════════════════════════
   //  R01-L — ÉCHEC de setString : comportement du cache
   // ═══════════════════════════════════════════════════════════════════════
@@ -464,8 +463,7 @@ void main() {
       () async {
     store.cleEnEchec = kCleCache;
 
-    await _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+    await _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'VIRE');
     await _attendreQue(() => store.contient(kCleTs));
     await _laisserProgresser();
@@ -495,16 +493,14 @@ void main() {
     final urls = <Uri>[];
 
     // 1er refresh : réseau sollicité, cache statique peuplé.
-    await _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+    await _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'CAGNES', urlsVues: urls);
     await _attendreQue(() => store.contient(kCleTs));
     final appelsApres1 = urls.length;
     debugPrint('R01-M 1er refresh : $appelsApres1 appel(s) réseau');
 
     // 2e refresh, MÊME DateStr : `refresh()` passe forceRefresh: true.
-    await _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+    await _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'CAGNES', urlsVues: urls);
     await _laisserProgresser();
     final appelsApres2 = urls.length;
@@ -526,9 +522,9 @@ void main() {
   //  d'AVANT le reset (`reunions=1 appelsRéseau=0`). R-DR-01-b ajoute la
   //  purge : l'assertion est donc INVERSÉE, pas supprimée.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01-N — le cache statique de ZoneTurf est purgé par le reset', () async {
-    await _avecPmuSimule(
-        () => DataRefreshService.instance.refresh(),
+  test('R01-N — le cache statique de ZoneTurf est purgé par le reset',
+      () async {
+    await _avecPmuSimule(() => DataRefreshService.instance.refresh(),
         lieu: 'MARSEILLE');
     await _attendreQue(() => store.contient(kCleTs));
 
@@ -536,12 +532,13 @@ void main() {
     // par le cache statique chaud, sans aucun appel réseau. On le vérifie
     // AVANT le reset, sinon l'assertion d'après ne prouverait rien.
     final urlsAvant = <Uri>[];
-    final avantReset = await _avecPmuSimule(
-        () => _chargerSansForce(), lieu: 'MARSEILLE', urlsVues: urlsAvant);
+    final avantReset = await _avecPmuSimule(() => _chargerSansForce(),
+        lieu: 'MARSEILLE', urlsVues: urlsAvant);
     debugPrint('R01-N témoin avant reset : reunions=${avantReset.length} '
         'appelsRéseau=${urlsAvant.length}');
     expect(urlsAvant, isEmpty,
-        reason: 'TÉMOIN DE PRÉPARATION : le cache statique est bien CHAUD avant '
+        reason:
+            'TÉMOIN DE PRÉPARATION : le cache statique est bien CHAUD avant '
             'le reset — un `chargerProgramme()` sans forceRefresh est servi '
             'depuis `_cache[dateStr]` (zone_turf_service l.52-58)');
     expect(avantReset.length, 1,
@@ -553,8 +550,7 @@ void main() {
     // Appel SANS forceRefresh : c'est le chemin des écrans
     // (best_bet_screen l.182, conseils_screen l.184, races_screen l.67).
     final urls = <Uri>[];
-    final reunions = await _avecPmuSimule(
-        () => _chargerSansForce(),
+    final reunions = await _avecPmuSimule(() => _chargerSansForce(),
         lieu: 'MARSEILLE', urlsVues: urls);
     await _laisserProgresser();
 

@@ -80,7 +80,12 @@ void main() {
       expect(codeApiPourTypePmu(TypePariPmu.quartePlus), 'E_QUARTE_PLUS');
       expect(codeApiPourTypePmu(TypePariPmu.tierce), 'E_TIERCE');
 
-      for (final code in ['E_MULTI', 'E_MINI_MULTI', 'E_SUPER_QUATRE', 'E_TRIO']) {
+      for (final code in [
+        'E_MULTI',
+        'E_MINI_MULTI',
+        'E_SUPER_QUATRE',
+        'E_TRIO'
+      ]) {
         expect(code, isNot('E_QUINTE_PLUS'), reason: code);
         expect(code, isNot('E_QUARTE_PLUS'), reason: code);
         expect(code, isNot('E_TIERCE'), reason: code);
@@ -128,12 +133,14 @@ void main() {
     test('une liste historique multiple n\'est jamais réduite', () {
       // Le référentiel ne rend qu'un code : réduire une liste à deux éléments
       // changerait le rapport retenu par reduce(MAX). On refuse.
-      final rendu = _codeUnique(TypePariPmu.quintePlus, ['E_MULTI', 'E_MINI_MULTI']);
+      final rendu =
+          _codeUnique(TypePariPmu.quintePlus, ['E_MULTI', 'E_MINI_MULTI']);
       expect(rendu, ['E_MULTI', 'E_MINI_MULTI']);
       expect(rendu.length, 2, reason: 'aucune réduction silencieuse');
     });
 
-    test('le résultat est toujours une liste non vide pour les cas traités', () {
+    test('le résultat est toujours une liste non vide pour les cas traités',
+        () {
       for (final e in _equivalentes.entries) {
         expect(_codeUnique(e.key, e.value), isNotEmpty);
       }
@@ -174,8 +181,7 @@ void main() {
 
       // Les 4 délégations équivalentes sont effectivement câblées.
       for (final t in _equivalentes.keys) {
-        expect(src.contains('_codeUnique(TypePariPmu.'),
-            isTrue,
+        expect(src.contains('_codeUnique(TypePariPmu.'), isTrue,
             reason: 'au moins une délégation doit être câblée');
         expect(src.contains(t.name), isTrue,
             reason: 'la délégation de $t doit apparaître');
@@ -200,12 +206,17 @@ void main() {
       // Il est signalé, pas corrigé.
       const chemin = 'lib/services/pmu_api_service.dart';
       final src = File(chemin).readAsStringSync();
-      expect(src.contains("if (l.contains('tiercé'))         return ['E_TRIO'];"),
+      expect(
+          src.contains("if (l.contains('tiercé'))         return ['E_TRIO'];"),
           isTrue,
           reason: 'le mapper faux est conservé, hors périmètre de l\'étape 3');
-      expect(src.contains("if (l.contains('quinté'))         return ['E_MULTI', 'E_MINI_MULTI'];"),
+      expect(
+          src.contains(
+              "if (l.contains('quinté'))         return ['E_MULTI', 'E_MINI_MULTI'];"),
           isTrue);
-      expect(src.contains("if (l.contains('quarté'))         return ['E_SUPER_QUATRE'];"),
+      expect(
+          src.contains(
+              "if (l.contains('quarté'))         return ['E_SUPER_QUATRE'];"),
           isTrue);
     });
 
@@ -216,7 +227,8 @@ void main() {
 
       final prov = File('lib/providers/pmu_provider.dart').readAsStringSync();
       expect(
-        prov.contains('? (dividendePmuReel * old.montantMise) - old.montantMise'),
+        prov.contains(
+            '? (dividendePmuReel * old.montantMise) - old.montantMise'),
         isTrue,
         reason: 'formule provider protégée (T8b)',
       );
@@ -242,7 +254,8 @@ void main() {
     //   « 🏆 Gain gagné : 180 € brut ». Les 6 contrôles comportementaux de
     //   `e3_4_gagnant_place_comportement_test.dart` rejouent cette
     //   démonstration sur le VÉRITABLE écran et échouent si elle réapparaît.
-    test('la protection Gagnant+Placé couvre les DEUX calculs d\'affichage '
+    test(
+        'la protection Gagnant+Placé couvre les DEUX calculs d\'affichage '
         '(et les deux produisent un refus, jamais un montant)', () {
       final mesParis =
           File('lib/screens/mes_paris_screen.dart').readAsStringSync();

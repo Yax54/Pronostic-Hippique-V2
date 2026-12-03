@@ -69,9 +69,8 @@ class StoreEspion extends SharedPreferencesStorePlatform {
   }
 
   @override
-  Future<Map<String, Object>> getAll() async =>
-      getAllWithParameters(GetAllParameters(
-          filter: PreferencesFilter(prefix: 'flutter.')));
+  Future<Map<String, Object>> getAll() async => getAllWithParameters(
+      GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.')));
 
   @override
   Future<Map<String, Object>> getAllWithParameters(
@@ -175,11 +174,17 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L0-1 — Sérialisation aller-retour
   // ═════════════════════════════════════════════════════════════════════════
-  test('L0-1 sérialisation : une arrivée écrite est relue à l\'identique', () async {
+  test('L0-1 sérialisation : une arrivée écrite est relue à l\'identique',
+      () async {
     final svc = ArriveeOfficielleService.instance;
     const cle = 'R1C2_16012025';
     final rangs = <List<int>>[
-      [10], [7], [2], [9], [6], [8]
+      [10],
+      [7],
+      [2],
+      [9],
+      [6],
+      [8]
     ];
 
     final e = ArriveeOfficielleService.depuisJsonCourse(
@@ -212,7 +217,9 @@ void main() {
 
     // Ex æquo au 1er rang (4 et 7), puis 2, puis ex æquo au 3e rang (9 et 1).
     final rangs = <List<int>>[
-      [4, 7], [2], [9, 1]
+      [4, 7],
+      [2],
+      [9, 1]
     ];
 
     final e = ArriveeOfficielleService.depuisJsonCourse(
@@ -243,7 +250,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: cle,
       rangs: <List<int>>[
-        [4, 7], [2]
+        [4, 7],
+        [2]
       ],
     ));
 
@@ -264,7 +272,9 @@ void main() {
     expect(
       ArriveeOfficielleService.depuisJsonCourse(
         courseJson(ordreArrivee: [
-          [1], [2], [3]
+          [1],
+          [2],
+          [3]
         ]),
         courseKey: 'R1C1_16012025',
       ),
@@ -282,7 +292,9 @@ void main() {
     ]) {
       final e = ArriveeOfficielleService.depuisJsonCourse(
         courseJson(ordreArrivee: [
-          [1], [2], [3]
+          [1],
+          [2],
+          [3]
         ], statut: statut),
         courseKey: 'R1C1_16012025',
       );
@@ -293,7 +305,9 @@ void main() {
     expect(
       ArriveeOfficielleService.depuisJsonCourse(
         courseJson(ordreArrivee: [
-          [1], [2], [3]
+          [1],
+          [2],
+          [3]
         ], isArriveeDefinitive: false),
         courseKey: 'R1C1_16012025',
       ),
@@ -303,7 +317,9 @@ void main() {
     expect(
       ArriveeOfficielleService.depuisJsonCourse(
         courseJson(ordreArrivee: [
-          [1], [2], [3]
+          [1],
+          [2],
+          [3]
         ], arriveeDefinitive: false),
         courseKey: 'R1C1_16012025',
       ),
@@ -355,7 +371,8 @@ void main() {
         <dynamic>[1, 5]
       ]),
       equals(<List<int>>[
-        [3], [1, 5]
+        [3],
+        [1, 5]
       ]),
     );
   });
@@ -365,7 +382,8 @@ void main() {
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'CLE_SANS_DATE',
       rangs: <List<int>>[
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     debugPrint('L0-3c res=$res');
@@ -379,25 +397,32 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L0-4 — Persistance : une clé PAR MOIS
   // ═════════════════════════════════════════════════════════════════════════
-  test('L0-4 persistance : une clé mensuelle par mois, format b64(gzip)', () async {
+  test('L0-4 persistance : une clé mensuelle par mois, format b64(gzip)',
+      () async {
     final svc = ArriveeOfficielleService.instance;
 
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: <List<int>>[
-        [1], [2], [3]
+        [1],
+        [2],
+        [3]
       ],
     ));
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C2_16012025',
       rangs: <List<int>>[
-        [4], [5], [6]
+        [4],
+        [5],
+        [6]
       ],
     ));
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R2C1_05022025',
       rangs: <List<int>>[
-        [7], [8], [9]
+        [7],
+        [8],
+        [9]
       ],
     ));
 
@@ -430,7 +455,9 @@ void main() {
         EntreeArrivee(
           courseKey: 'R1C${i}_16012025',
           rangs: <List<int>>[
-            [i], [i + 1], [i + 2]
+            [i],
+            [i + 1],
+            [i + 2]
           ],
         ),
     ];
@@ -458,9 +485,18 @@ void main() {
       () async {
     final svc = ArriveeOfficielleService.instance;
     final lot = <EntreeArrivee>[
-      EntreeArrivee(courseKey: 'R1C1_16012025', rangs: [[1], [2]]),
-      EntreeArrivee(courseKey: 'R1C2_17012025', rangs: [[3], [4]]),
-      EntreeArrivee(courseKey: 'R2C1_05022025', rangs: [[5], [6]]),
+      EntreeArrivee(courseKey: 'R1C1_16012025', rangs: [
+        [1],
+        [2]
+      ]),
+      EntreeArrivee(courseKey: 'R1C2_17012025', rangs: [
+        [3],
+        [4]
+      ]),
+      EntreeArrivee(courseKey: 'R2C1_05022025', rangs: [
+        [5],
+        [6]
+      ]),
     ];
     final res = await svc.enregistrerGroupe(lot);
     expect(res.succes, isTrue);
@@ -480,7 +516,11 @@ void main() {
 
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2], [3]],
+      rangs: [
+        [1],
+        [2],
+        [3]
+      ],
     ));
     debugPrint('L0-6 res=$res');
     expect(res.succes, isFalse, reason: 'l\'échec est remonté');
@@ -489,9 +529,13 @@ void main() {
     expect(store.contient('arrivee_officielle_complete_v1_2025-01'), isFalse);
 
     // Elle reste lisible en mémoire (pas de perte silencieuse).
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2], [3]
-    ]));
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2],
+          [3]
+        ]));
 
     // Le stockage redevient sain → le rejeu écrit vraiment.
     store.clesEnPanne.clear();
@@ -511,11 +555,15 @@ void main() {
 
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2]],
+      rangs: [
+        [1],
+        [2]
+      ],
     ));
     debugPrint('L0-6b res=$res');
     expect(res.succes, isFalse,
-        reason: 'TÉMOIN : un `false` du store ne doit pas passer pour un succès');
+        reason:
+            'TÉMOIN : un `false` du store ne doit pas passer pour un succès');
     expect(res.nbEnAttente, 1);
   });
 
@@ -523,19 +571,26 @@ void main() {
     final svc = ArriveeOfficielleService.instance;
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2]],
+      rangs: [
+        [1],
+        [2]
+      ],
     ));
     final avant = store.brut('arrivee_officielle_complete_v1_2025-01');
 
     store.clesEnPanne.add('arrivee_officielle_complete_v1_2025-01');
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C2_16012025',
-      rangs: [[3], [4]],
+      rangs: [
+        [3],
+        [4]
+      ],
     ));
     expect(res.succes, isFalse);
 
     final apres = store.brut('arrivee_officielle_complete_v1_2025-01');
-    expect(apres, equals(avant), reason: 'TÉMOIN : le shard existant est intact');
+    expect(apres, equals(avant),
+        reason: 'TÉMOIN : le shard existant est intact');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -550,26 +605,36 @@ void main() {
 
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2]],
+      rangs: [
+        [1],
+        [2]
+      ],
     ));
 
     final export = await svc.exporterPourBackup();
     final shards = export['shards'] as Map<String, String>;
     debugPrint('L0-7 export nbClefs=${export['nbClefs']} cles=${shards.keys}');
     expect(shards, hasLength(2),
-        reason: 'TÉMOIN : la clé opaque est exportée AUSSI (découverte dynamique)');
+        reason:
+            'TÉMOIN : la clé opaque est exportée AUSSI (découverte dynamique)');
     expect(shards.containsKey('arrivee_officielle_complete_v1_2024-06'), isTrue,
         reason: 'aucune liste figée ne doit filtrer les mois');
-    expect(shards.containsKey('arrivee_officielle_complete_v1_2025-01'), isTrue);
+    expect(
+        shards.containsKey('arrivee_officielle_complete_v1_2025-01'), isTrue);
   });
 
-  test('L0-7b restauration : ajoute les absentes, ne remplace jamais', () async {
+  test('L0-7b restauration : ajoute les absentes, ne remplace jamais',
+      () async {
     final svc = ArriveeOfficielleService.instance;
 
     // Local : R1C1 vaut [1],[2],[3]
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2], [3]],
+      rangs: [
+        [1],
+        [2],
+        [3]
+      ],
     ));
 
     // Sauvegarde : R1C1 avec une valeur DIFFÉRENTE + R1C2 absente localement.
@@ -579,18 +644,20 @@ void main() {
       'arrivees': {
         'R1C1_16012025': {
           'rangs': [
-            [9], [8]
+            [9],
+            [8]
           ]
         },
         'R1C2_16012025': {
           'rangs': [
-            [4], [5]
+            [4],
+            [5]
           ]
         },
       },
     };
-    final b64 = base64Encode(
-        gzip.encode(utf8.encode(jsonEncode(payloadSauvegarde))));
+    final b64 =
+        base64Encode(gzip.encode(utf8.encode(jsonEncode(payloadSauvegarde))));
 
     final res = await svc.restaurerDepuisBackup({
       'version': 1,
@@ -603,15 +670,25 @@ void main() {
 
     svc.viderMemoireSeulement();
     await svc.charger();
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2], [3]
-    ]), reason: 'TÉMOIN : le local n\'est PAS écrasé par la sauvegarde');
-    expect(svc.arrivee('R1C2_16012025'), equals(<List<int>>[
-      [4], [5]
-    ]), reason: 'TÉMOIN : l\'absente est bien ajoutée');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2],
+          [3]
+        ]),
+        reason: 'TÉMOIN : le local n\'est PAS écrasé par la sauvegarde');
+    expect(
+        svc.arrivee('R1C2_16012025'),
+        equals(<List<int>>[
+          [4],
+          [5]
+        ]),
+        reason: 'TÉMOIN : l\'absente est bien ajoutée');
   });
 
-  test('L0-7c restauration : un shard illisible est ignoré, pas inventé', () async {
+  test('L0-7c restauration : un shard illisible est ignoré, pas inventé',
+      () async {
     final svc = ArriveeOfficielleService.instance;
     final res = await svc.restaurerDepuisBackup({
       'version': 1,
@@ -637,7 +714,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L0-8 — Réinitialisation complète
   // ═════════════════════════════════════════════════════════════════════════
-  test('L0-8 les arrivées SURVIVENT à reinitialiserComplet(), rien n\'est réinjecté',
+  test(
+      'L0-8 les arrivées SURVIVENT à reinitialiserComplet(), rien n\'est réinjecté',
       () async {
     // Contexte minimal pour que le reset puisse s'exécuter.
     await IaMemoryService.init();
@@ -646,13 +724,18 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [4, 7], [2], [9]
+        [4, 7],
+        [2],
+        [9]
       ],
       declares: 12,
     ));
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R2C1_05022025',
-      rangs: [[1], [2]],
+      rangs: [
+        [1],
+        [2]
+      ],
     ));
 
     // TÉMOIN : les clés existent avant.
@@ -674,9 +757,14 @@ void main() {
     // ── ASSERTION 2 : contenu intact, ex æquo préservés ────────────────────
     svc.viderMemoireSeulement();
     await svc.charger();
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [4, 7], [2], [9]
-    ]), reason: 'ex æquo et ordre intacts après reset');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [4, 7],
+          [2],
+          [9]
+        ]),
+        reason: 'ex æquo et ordre intacts après reset');
     expect(svc.declares('R1C1_16012025'), 12);
 
     // ── ASSERTION 3 : aucune réinjection dans la mémoire active ────────────
@@ -689,7 +777,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L0-9 — NON-RÉGRESSION : poids, ELO, statistiques, pronostics
   // ═════════════════════════════════════════════════════════════════════════
-  test('L0-9 poids IA et seuils strictement inchangés par une écriture d\'arrivée',
+  test(
+      'L0-9 poids IA et seuils strictement inchangés par une écriture d\'arrivée',
       () async {
     await IaMemoryService.init();
     final mem = IaMemoryService.instance;
@@ -704,7 +793,9 @@ void main() {
         EntreeArrivee(
           courseKey: 'R1C${i}_16012025',
           rangs: [
-            [i], [i + 1], [i + 2]
+            [i],
+            [i + 1],
+            [i + 2]
           ],
         ),
     ]);
@@ -718,12 +809,12 @@ void main() {
 
     expect(poidsApres, equals(poidsAvant),
         reason: 'TÉMOIN : aucune écriture de poids déclenchée');
-    expect(seuilsApres, equals(seuilsAvant),
-        reason: 'aucun seuil modifié');
+    expect(seuilsApres, equals(seuilsAvant), reason: 'aucun seuil modifié');
     expect(IaCalibrationRegistry.value, equals(calibAvant),
         reason: 'calibration inchangée');
     expect(mem.journal, isEmpty,
-        reason: 'TÉMOIN : le journal du gradient reste vide — aucun apprentissage');
+        reason:
+            'TÉMOIN : le journal du gradient reste vide — aucun apprentissage');
   });
 
   test('L0-9b ELO strictement inchangé par une écriture d\'arrivée', () async {
@@ -734,13 +825,16 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [3], [5], [4]
+        [3],
+        [5],
+        [4]
       ],
     ));
 
     final eloApres = jsonEncode(EloService.instance.exporterPourBackup());
     expect(eloApres, equals(eloAvant),
-        reason: 'TÉMOIN : le stockage n\'appelle jamais mettreAJourApresArrivee');
+        reason:
+            'TÉMOIN : le stockage n\'appelle jamais mettreAJourApresArrivee');
   });
 
   test('L0-9c pronostics et statistiques strictement inchangés', () async {
@@ -753,14 +847,19 @@ void main() {
 
     final svc = ArriveeOfficielleService.instance;
     await svc.enregistrerGroupe(<EntreeArrivee>[
-      EntreeArrivee(courseKey: 'R1C1_16012025', rangs: [[1], [2]]),
-      EntreeArrivee(courseKey: 'R1C2_16012025', rangs: [[3], [4]]),
+      EntreeArrivee(courseKey: 'R1C1_16012025', rangs: [
+        [1],
+        [2]
+      ]),
+      EntreeArrivee(courseKey: 'R1C2_16012025', rangs: [
+        [3],
+        [4]
+      ]),
     ]);
 
     expect(mem.pronostics.length, pronosticsAvant,
         reason: 'TÉMOIN : aucun pronostic créé ni supprimé');
-    expect(
-        jsonEncode(mem.statsParType.map((s) => s.toJson()).toList()),
+    expect(jsonEncode(mem.statsParType.map((s) => s.toJson()).toList()),
         equals(statsAvant),
         reason: 'aucune statistique modifiée');
   });
@@ -775,11 +874,13 @@ void main() {
         reason: '32 janvier n\'existe pas → refus, pas de date inventée');
     expect(moisDepuisCourseKey('CLE_BIDON'), isNull);
 
-    expect(cleStockageMois('2025-01'), 'arrivee_officielle_complete_v1_2025-01');
+    expect(
+        cleStockageMois('2025-01'), 'arrivee_officielle_complete_v1_2025-01');
     expect(moisDepuisCleStockage('arrivee_officielle_complete_v1_2025-01'),
         '2025-01');
-    expect(moisDepuisCleStockage('arrivee_officielle_complete_v1_2025-13'),
-        isNull, reason: 'mois 13 invalide');
+    expect(
+        moisDepuisCleStockage('arrivee_officielle_complete_v1_2025-13'), isNull,
+        reason: 'mois 13 invalide');
     expect(moisDepuisCleStockage('autre_prefixe_2025-01'), isNull);
   });
 
@@ -787,7 +888,10 @@ void main() {
     final svc = ArriveeOfficielleService.instance;
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
-      rangs: [[1], [2]],
+      rangs: [
+        [1],
+        [2]
+      ],
     ));
     svc.viderMemoireSeulement();
 

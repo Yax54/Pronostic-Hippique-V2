@@ -134,9 +134,9 @@ class MagasinInstrumente extends SharedPreferencesStorePlatform {
 
   /// Toutes les écritures journalisées touchant la file de notifications,
   /// sous ses DEUX clés physiques possibles.
-  List<String> get ecrituresFile =>
-      journal.where((e) => e.contains('hippique_pending_notifs'))
-          .toList(growable: false);
+  List<String> get ecrituresFile => journal
+      .where((e) => e.contains('hippique_pending_notifs'))
+      .toList(growable: false);
 
   /// Contenu actuel de la file telle que la lira Kotlin (clé physique).
   List<dynamic>? get contenuFileKotlin {
@@ -237,7 +237,8 @@ void main() {
               'notifications (repli déjà défini par PlageSommeil.depuisJson)');
     });
 
-    test('un rappel émis pendant la plage est CONSERVÉ dans la file lue par '
+    test(
+        'un rappel émis pendant la plage est CONSERVÉ dans la file lue par '
         'Kotlin, sous la seule clé physique valide', () async {
       installerMagasin({'alerte_sommeil_v1': plageToujoursActive()});
       await svc.recharger();
@@ -259,8 +260,9 @@ void main() {
           reason: 'la notification retenue doit être persistée, jamais perdue');
 
       // Elle doit l'être sous la clé physique que lit Kotlin.
-      expect(magasin.ecrituresFile.any(
-              (e) => e.contains('SET $kClePhysiqueFileNotifs')),
+      expect(
+          magasin.ecrituresFile
+              .any((e) => e.contains('SET $kClePhysiqueFileNotifs')),
           isTrue,
           reason: 'la file doit être écrite sous $kClePhysiqueFileNotifs');
 
@@ -283,7 +285,8 @@ void main() {
           reason: 'le titre doit être préservé intégralement');
     });
 
-    test('le cache n\'est jamais nul : une invalidation conserve l\'ancienne '
+    test(
+        'le cache n\'est jamais nul : une invalidation conserve l\'ancienne '
         'valeur au lieu de rendre le sommeil inerte', () async {
       installerMagasin({'alerte_sommeil_v1': plageToujoursActive()});
       await svc.recharger();

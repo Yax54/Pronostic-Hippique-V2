@@ -215,7 +215,8 @@ void main() {
   //  C3 — GARDE DANS `validatePrediction`
   // ═════════════════════════════════════════════════════════════════════════
 
-  group('C3 — validatePrediction ne crée aucune écriture sur un ticket sans pari',
+  group(
+      'C3 — validatePrediction ne crée aucune écriture sur un ticket sans pari',
       () {
     test('C3/1 — « Gagné » (10 €, gain 32 €) N\'EST PLUS écrit', () async {
       final provider = await providerVide();
@@ -349,7 +350,8 @@ void main() {
   //  C4bis — GARDE DANS `enregistrerDividendePmu`
   // ═════════════════════════════════════════════════════════════════════════
 
-  group('C4bis — enregistrerDividendePmu ne déclare rien sur un ticket sans pari',
+  group(
+      'C4bis — enregistrerDividendePmu ne déclare rien sur un ticket sans pari',
       () {
     test('C4bis/1 — un dividende > 0 ne déclare pas « gagnant »', () async {
       final provider = await providerVide();
@@ -361,7 +363,8 @@ void main() {
       final p = provider.predictions.first;
       expect(p.isCorrect, isNull, reason: 'aucun gagnant déclaré');
       expect(p.dividendePmuReel, isNull, reason: 'aucun dividende enregistré');
-      expect(p.combinaisonPmu, isNull, reason: 'aucune combinaison enregistrée');
+      expect(p.combinaisonPmu, isNull,
+          reason: 'aucune combinaison enregistrée');
       expect(p.gainRealise, isNull, reason: 'aucun gainRealise écrit');
       expect(p.gainNet, 0.0);
       expect(p.statutLabel, 'En attente');
@@ -405,7 +408,8 @@ void main() {
       expect(photo(provider.predictions.first), equals(avant));
     });
 
-    test('C4bis/5 — NON-RÉGRESSION : un pari réel reçoit toujours son dividende',
+    test(
+        'C4bis/5 — NON-RÉGRESSION : un pari réel reçoit toujours son dividende',
         () async {
       final provider = await providerVide();
       provider.addPrediction(ticketPariReel(typePari: 'Tiercé'));
@@ -421,7 +425,8 @@ void main() {
       expect(p.gainRealise, 110.0);
     });
 
-    test('C4bis/6 — NON-RÉGRESSION : un dividende à 0 perd la mise d\'un pari réel',
+    test(
+        'C4bis/6 — NON-RÉGRESSION : un dividende à 0 perd la mise d\'un pari réel',
         () async {
       final provider = await providerVide();
       provider.addPrediction(ticketPariReel(typePari: 'Tiercé'));
@@ -524,7 +529,8 @@ void main() {
       expect(decode['isCorrect'], isTrue);
     });
 
-    test('P/5 — un ticket sans pari refusé n\'écrit AUCUN changement sur disque',
+    test(
+        'P/5 — un ticket sans pari refusé n\'écrit AUCUN changement sur disque',
         () async {
       final provider = await providerVide();
       provider.addPrediction(ticketSansPari());
@@ -562,7 +568,8 @@ void main() {
     /// apparaît AVANT le repli `: 10.0` et qu'un motif est affiché.
     void verifierGarde(String fichier, String nomMethodeMotif) {
       final source = File(fichier).readAsStringSync();
-      final idxGarde = source.indexOf('estEtatSansPariRecommande(pred.typePari)');
+      final idxGarde =
+          source.indexOf('estEtatSansPariRecommande(pred.typePari)');
       final idxRepli = source.indexOf(': 10.0');
 
       expect(idxGarde, greaterThan(-1),
@@ -589,9 +596,8 @@ void main() {
     //   avait qu'un seul vérifié. On vérifie donc TOUS les couples présents,
     //   par paire, au lieu du seul premier.
     test('C2/1 — profile_historique_tab : CHAQUE garde précède son repli', () {
-      final source =
-          File('lib/widgets/profile/profile_historique_tab.dart')
-              .readAsStringSync();
+      final source = File('lib/widgets/profile/profile_historique_tab.dart')
+          .readAsStringSync();
       final gardes = <int>[];
       var i = 0;
       const motif = 'estEtatSansPariRecommande(pred.typePari)';
@@ -630,7 +636,8 @@ void main() {
             reason: 'le repli @$r doit être protégé par une garde en amont');
       }
       expect(source.contains('_afficherAucunPariRecommande'), isTrue,
-          reason: 'profile_historique_tab doit afficher un motif compréhensible');
+          reason:
+              'profile_historique_tab doit afficher un motif compréhensible');
     });
 
     test('C2/2 — profile_historique_tab.dart garde avant le repli de 10 €', () {
@@ -640,13 +647,14 @@ void main() {
       );
     });
 
-    test('C2/3 — le bouton de validation du fichier VIVANT est conditionné', () {
+    test('C2/3 — le bouton de validation du fichier VIVANT est conditionné',
+        () {
       // ★ BL1-A18 — transféré de `predictions_screen.dart` (supprimé) vers
       //   `profile_historique_tab.dart` (seul écran vivant portant ce bouton).
       //   L'exigence est IDENTIQUE : la condition doit être présente dans le
       //   CODE, avec l'opérateur « et non pas un pari recommandé ».
-      final b =
-          File('lib/widgets/profile/profile_historique_tab.dart').readAsStringSync();
+      final b = File('lib/widgets/profile/profile_historique_tab.dart')
+          .readAsStringSync();
 
       expect(
         b.contains(
@@ -660,9 +668,8 @@ void main() {
         () {
       // ★ BL1-A18 — `predictions_screen.dart` retiré de la liste (supprimé).
       //   L'exigence porte désormais sur le seul fichier VIVANT.
-      final s =
-          File('lib/widgets/profile/profile_historique_tab.dart')
-              .readAsStringSync();
+      final s = File('lib/widgets/profile/profile_historique_tab.dart')
+          .readAsStringSync();
       final f = 'lib/widgets/profile/profile_historique_tab.dart';
       expect(s.contains('Aucun pari recommandé'), isTrue, reason: f);
       expect(s.contains('passer cette course'), isTrue,
@@ -683,23 +690,31 @@ void main() {
       expect(source.contains('if (gainRealise != null) return gainRealise!;'),
           isTrue);
       expect(
-          source.contains('if (isCorrect == false && montantMise > 0) return -montantMise;'),
+          source.contains(
+              'if (isCorrect == false && montantMise > 0) return -montantMise;'),
           isTrue);
-      expect(source.contains('return (dividendePmuReel! * montantMise) - montantMise;'),
+      expect(
+          source.contains(
+              'return (dividendePmuReel! * montantMise) - montantMise;'),
           isTrue);
-      expect(source.contains('return (cote * montantMise) - montantMise;'), isTrue);
+      expect(source.contains('return (cote * montantMise) - montantMise;'),
+          isTrue);
     });
 
     test('I/2 — la garde A-0 est intacte et non déplacée', () {
       final source = File('lib/utils/type_pari_utils.dart').readAsStringSync();
-      expect(source.contains('const Set<String> kLibellesGagnantPlace'), isTrue);
-      expect(source.contains('bool estTypeGagnantPlace(String? typePari)'), isTrue);
+      expect(
+          source.contains('const Set<String> kLibellesGagnantPlace'), isTrue);
+      expect(source.contains('bool estTypeGagnantPlace(String? typePari)'),
+          isTrue);
       // Le nouveau prédicat est ADDITIF : il ne remplace pas A-0.
-      expect(source.contains('bool estEtatSansPariRecommande(String? typePari)'),
+      expect(
+          source.contains('bool estEtatSansPariRecommande(String? typePari)'),
           isTrue);
     });
 
-    test('I/3 — le résolveur PMU n\'est pas branché sur les voies modifiées', () {
+    test('I/3 — le résolveur PMU n\'est pas branché sur les voies modifiées',
+        () {
       // ★ BL1-A18 — `predictions_screen.dart` retiré (supprimé) ; les deux
       //   fichiers VIVANTS restent vérifiés.
       for (final f in <String>[
@@ -733,7 +748,8 @@ void main() {
       for (final f in existants) {
         expect(File(f).existsSync(), isTrue, reason: f);
         expect(File(f).readAsStringSync().contains('À surveiller'), isTrue,
-            reason: '$f doit rester inchangé et toujours mentionner le libellé');
+            reason:
+                '$f doit rester inchangé et toujours mentionner le libellé');
       }
     });
   });

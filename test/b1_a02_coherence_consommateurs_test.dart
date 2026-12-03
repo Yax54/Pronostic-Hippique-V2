@@ -98,7 +98,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   test('T1 — premium_utils et la cascade directe rendent la MÊME décision', () {
     // Course à fort score et cote longue : branche « Gagnant+Placé ».
-    final course = _courseOrdinaire(scores: [88.0, 55.0, 50.0, 45.0], cote: '12.0');
+    final course =
+        _courseOrdinaire(scores: [88.0, 55.0, 50.0, 45.0], cote: '12.0');
     final seuils = IaMemoryService.instance.seuilsConfiance;
 
     final reco = cascadeRecommandation(
@@ -115,9 +116,11 @@ void main() {
     // ignore: avoid_print
     print('─── MESURE T1 ──────────────────────────────────────────────');
     // ignore: avoid_print
-    print('  cascadeRecommandation  → « ${reco.typePari} » (${reco.nbNumeros} numéros)');
+    print(
+        '  cascadeRecommandation  → « ${reco.typePari} » (${reco.nbNumeros} numéros)');
     // ignore: avoid_print
-    print('  premium_utils          → « ${viaPremium.tp} » (${viaPremium.nums.length} numéros)');
+    print(
+        '  premium_utils          → « ${viaPremium.tp} » (${viaPremium.nums.length} numéros)');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -139,7 +142,8 @@ void main() {
   test('T2 — muter un seuil APPRIS change la décision du consommateur', () {
     // Score intermédiaire : sous le défaut Tiercé (35) il donne Tiercé ;
     // si le seuil appris monte à 55, la décision doit changer.
-    final course = _courseOrdinaire(scores: [40.0, 30.0, 25.0, 20.0], cote: '30.0');
+    final course =
+        _courseOrdinaire(scores: [40.0, 30.0, 25.0, 20.0], cote: '30.0');
     final SeuilsConfianceAdaptatifs seuils =
         IaMemoryService.instance.getSeuilsAdaptatifs();
 
@@ -198,7 +202,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  T3 — COTE INCONNUE : PAS DE « GAGNANT+PLACÉ » AUTOMATIQUE
   // ─────────────────────────────────────────────────────────────────────────
-  test('T3 — cote absente : jamais « Gagnant+Placé », coteDisponible = false', () {
+  test('T3 — cote absente : jamais « Gagnant+Placé », coteDisponible = false',
+      () {
     // `cote: ''` ⇒ `coteDecimale` renvoie 99.0 (`zt_models.dart:331`), valeur
     // réelle du producteur quand PMU n'expose pas de rapport. Ce n'est donc pas
     // une valeur de test arbitraire : c'est CE QUE LA PRODUCTION PRODUIT.
@@ -223,7 +228,8 @@ void main() {
     // ignore: avoid_print
     print('  cote = « » → coteDecimale = 99.0 → coteConnue = false');
     // ignore: avoid_print
-    print('  décision = « ${reco.typePari} », coteDisponible = ${reco.coteDisponible}');
+    print(
+        '  décision = « ${reco.typePari} », coteDisponible = ${reco.coteDisponible}');
     // ignore: avoid_print
     print('  (cote connue, la même course donnerait « Gagnant+Placé »)');
     // ignore: avoid_print
@@ -245,9 +251,11 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  T4 — COTE CONNUE : « Gagnant+Placé » reste atteignable
   // ─────────────────────────────────────────────────────────────────────────
-  test('T4 — même course AVEC cote : « Gagnant+Placé » revient (T3 non obtenu '
+  test(
+      'T4 — même course AVEC cote : « Gagnant+Placé » revient (T3 non obtenu '
       'en supprimant la branche)', () {
-    final course = _courseOrdinaire(scores: [88.0, 55.0, 50.0, 45.0], cote: '12.0');
+    final course =
+        _courseOrdinaire(scores: [88.0, 55.0, 50.0, 45.0], cote: '12.0');
     final seuils = IaMemoryService.instance.seuilsConfiance;
 
     final reco = cascadeRecommandation(
@@ -278,7 +286,8 @@ void main() {
   //  T5 — ABSTENTION EXPLICITE
   // ─────────────────────────────────────────────────────────────────────────
   test('T5 — scores insuffisants : « À surveiller » et ZÉRO numéro', () {
-    final course = _courseOrdinaire(scores: [20.0, 15.0, 10.0, 5.0], cote: '12.0');
+    final course =
+        _courseOrdinaire(scores: [20.0, 15.0, 10.0, 5.0], cote: '12.0');
     final seuils = IaMemoryService.instance.seuilsConfiance;
 
     final reco = cascadeRecommandation(
@@ -297,7 +306,8 @@ void main() {
     // ignore: avoid_print
     print('  décision = « ${reco.typePari} », nbNumeros = ${reco.nbNumeros}');
     // ignore: avoid_print
-    print('  premium_utils → « ${viaPremium.tp} », ${viaPremium.nums.length} numéros');
+    print(
+        '  premium_utils → « ${viaPremium.tp} », ${viaPremium.nums.length} numéros');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -355,15 +365,16 @@ void main() {
   //  score = 70. L'ancien raccourci produisait « Simple Placé » alors que le
   //  seuil APPRIS l'interdisait — exactement le défaut BL1-A08.
   // ─────────────────────────────────────────────────────────────────────────
-  test('T7 — cote inconnue : le repli suit le seuil adaptatif RÉEL, pas un raccourci',
+  test(
+      'T7 — cote inconnue : le repli suit le seuil adaptatif RÉEL, pas un raccourci',
       () {
     final course = _courseOrdinaire(scores: [70.0, 50.0, 45.0, 40.0], cote: '');
     final seuils = SeuilsConfianceAdaptatifs();
 
     // Seuils APPRIS qui CROISENT les défauts : SG très bas, SP très haut.
     seuils.seuilSimpleGagnant = 65.0;
-    seuils.seuilSimplePlace   = 80.0;
-    seuils.seuilTierce        = 55.0;
+    seuils.seuilSimplePlace = 80.0;
+    seuils.seuilTierce = 55.0;
 
     final reco = cascadeRecommandation(
       course: course,
@@ -385,7 +396,8 @@ void main() {
     print('  ATTENDU : « Tiercé » — 70 < SP(80) donc pas de Simple Placé, '
         'mais 70 >= Tiercé(55)');
     // ignore: avoid_print
-    print('  (le raccourci fautif aurait rendu « Simple Placé », interdit par SP=80)');
+    print(
+        '  (le raccourci fautif aurait rendu « Simple Placé », interdit par SP=80)');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -394,7 +406,8 @@ void main() {
             'n\'est PAS autorisé par le seuil appris. Le raccourci qui '
             'renvoyait _simplePlace() directement produisait ce résultat faux.');
     expect(reco.typePari, isNot('Gagnant+Placé'),
-        reason: 'Cote inconnue : la prémisse « cote longue » est indémontrable.');
+        reason:
+            'Cote inconnue : la prémisse « cote longue » est indémontrable.');
     expect(reco.typePari, 'Tiercé',
         reason: 'Le seuil Tiercé appris (55) est satisfait par 70 : c\'est la '
             'branche RÉELLE de la cascade, avec son propre seuil.');
@@ -404,13 +417,14 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  T8 — ET AVEC LE SEUIL ADAPTATIF QUI AUTORISE Simple Placé
   // ─────────────────────────────────────────────────────────────────────────
-  test('T8 — cote inconnue : Simple Placé rendu quand SON seuil appris le permet',
+  test(
+      'T8 — cote inconnue : Simple Placé rendu quand SON seuil appris le permet',
       () {
     final course = _courseOrdinaire(scores: [70.0, 50.0, 45.0, 40.0], cote: '');
     final seuils = SeuilsConfianceAdaptatifs();
     seuils.seuilSimpleGagnant = 65.0;
-    seuils.seuilSimplePlace   = 68.0; // 70 >= 68 : autorisé
-    seuils.seuilTierce        = 55.0;
+    seuils.seuilSimplePlace = 68.0; // 70 >= 68 : autorisé
+    seuils.seuilTierce = 55.0;
 
     final reco = cascadeRecommandation(
       course: course,

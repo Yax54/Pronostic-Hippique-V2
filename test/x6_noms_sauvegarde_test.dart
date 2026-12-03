@@ -238,7 +238,8 @@ void main() {
       expect(r1.fileName, isNot(r2.fileName),
           reason: 'deux exports successifs ne doivent JAMAIS partager un nom');
       expect(r1.filePath, isNot(r2.filePath),
-          reason: 'deux chemins distincts : le second n\'écrase pas le premier');
+          reason:
+              'deux chemins distincts : le second n\'écrase pas le premier');
 
       // Les DEUX fichiers existent réellement, et chacun a son contenu.
       final f1 = File(r1.filePath!);
@@ -262,7 +263,8 @@ void main() {
       final r2 = await BackupService.instance.exporterDonnees();
 
       for (final r in <dynamic>[r1, r2]) {
-        final contenu = jsonDecode(File(r.filePath as String).readAsStringSync());
+        final contenu =
+            jsonDecode(File(r.filePath as String).readAsStringSync());
         expect(contenu, isA<Map<String, dynamic>>(),
             reason: 'format JSON préservé par la correction');
         expect((contenu as Map<String, dynamic>), isNotEmpty);
@@ -281,10 +283,12 @@ void main() {
       // ignore: avoid_print
       print('[X6b-1] n1=$n1 | n2=$n2 | n3=$n3');
 
-      expect(n1, isNot(n2), reason: 'collision simulée : le 2e nom doit différer');
+      expect(n1, isNot(n2),
+          reason: 'collision simulée : le 2e nom doit différer');
       expect(n2, isNot(n3));
       expect(n1, isNot(n3));
-      expect(<String>{n1, n2, n3}.length, 3, reason: 'trois noms, trois distincts');
+      expect(<String>{n1, n2, n3}.length, 3,
+          reason: 'trois noms, trois distincts');
     });
 
     test('X6b-2 — l\'ordre lexicographique suit l\'ordre d\'emission', () {
@@ -298,13 +302,17 @@ void main() {
 
       final tries = List<String>.from(noms)..sort();
       expect(noms, tries,
-          reason: 'des noms émis dans l\'ordre doivent se trier dans cet ordre');
+          reason:
+              'des noms émis dans l\'ordre doivent se trier dans cet ordre');
     });
 
     test('X6b-3 — deux instants DIFFERENTS ne collisionnent pas', () {
-      final a = BackupService.nomFichierBackup(DateTime(2026, 11, 18, 14, 5, 9, 123));
-      final b = BackupService.nomFichierBackup(DateTime(2026, 11, 18, 14, 5, 9, 124));
-      final c = BackupService.nomFichierBackup(DateTime(2026, 11, 19, 0, 0, 0, 0));
+      final a =
+          BackupService.nomFichierBackup(DateTime(2026, 11, 18, 14, 5, 9, 123));
+      final b =
+          BackupService.nomFichierBackup(DateTime(2026, 11, 18, 14, 5, 9, 124));
+      final c =
+          BackupService.nomFichierBackup(DateTime(2026, 11, 19, 0, 0, 0, 0));
 
       // ignore: avoid_print
       print('[X6b-3] a=$a | b=$b | c=$c');
@@ -322,7 +330,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('X6-e — compatibilite preservee', () {
     test('X6e-1 — prefixe et suffixe inchanges', () {
-      final nom = BackupService.nomFichierBackup(DateTime(2026, 1, 2, 3, 4, 5, 6));
+      final nom =
+          BackupService.nomFichierBackup(DateTime(2026, 1, 2, 3, 4, 5, 6));
 
       // ignore: avoid_print
       print('[X6e-1] nom=$nom');
@@ -357,7 +366,8 @@ void main() {
         () async {
       // Un fichier portant l'ANCIEN nom est écrit tel quel, puis relu par le
       // chemin de restauration. S'il échouait, X6 aurait cassé la compatibilité.
-      final ancien = File('${_tmp.path}/backup_pronostic_hippique_18112026.json');
+      final ancien =
+          File('${_tmp.path}/backup_pronostic_hippique_18112026.json');
       // Contenu minimal valide au format de sauvegarde.
       final export = await BackupService.instance.exporterDonnees();
       final contenu = File(export.filePath!).readAsStringSync();
@@ -446,7 +456,8 @@ void main() {
 
       expect(n1, '${kPrefixe}18112026_140509500$kSuffixe');
       expect(n2, '${kPrefixe}18112026_140509100$kSuffixe',
-          reason: 'DÉFAUT : un recul de 400 ms déclenchait la chasse au suffixe '
+          reason:
+              'DÉFAUT : un recul de 400 ms déclenchait la chasse au suffixe '
               'alors qu\'aucun nom n\'avait été émis pour cet instant');
       expect(n1, isNot(n2), reason: 'l\'unicité ne dépend pas de l\'horloge');
     });
@@ -473,7 +484,8 @@ void main() {
           reason: 'les deux derniers noms émis doivent différer');
     });
 
-    test('X6f-5 — saturation puis changement de mois : aucun nom rendu deux fois',
+    test(
+        'X6f-5 — saturation puis changement de mois : aucun nom rendu deux fois',
         () {
       // Le pire cas : on sature un mois, puis on bascule sur le mois suivant.
       // Aucun nom ne doit être rendu deux fois.

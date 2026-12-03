@@ -186,7 +186,8 @@ Future<void> _laisserProgresser([int tours = 24]) async {
   }
 }
 
-Future<bool> _attendreQue(bool Function() condition, [int maxTours = 1200]) async {
+Future<bool> _attendreQue(bool Function() condition,
+    [int maxTours = 1200]) async {
   for (var i = 0; i < maxTours; i++) {
     if (condition()) return true;
     await Future<void>.delayed(Duration.zero);
@@ -261,8 +262,13 @@ ZtCourse _course(List<ZtPartant> partants) => ZtCourse(
 final List<ZtPartant> kPartants = List.generate(6, (i) => _partant(i + 1));
 
 ScoresCriteres _criteres() => const ScoresCriteres(
-      forme: 71, gains: 62, record: 55, cote: 48,
-      constance: 60, victoires: 66, discipline: 58,
+      forme: 71,
+      gains: 62,
+      record: 55,
+      cote: 48,
+      constance: 60,
+      victoires: 66,
+      discipline: 58,
     );
 
 Future<void> _invalider({
@@ -333,7 +339,8 @@ void main() {
   //    • l'écriture est ENGAGÉE et au registre.
   //  Le reset la DRAINE avant d'effacer, puis vide la RAM.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-A — recalcul terminé PENDANT le reset (écriture drainée)', () async {
+  test('R04-A — recalcul terminé PENDANT le reset (écriture drainée)',
+      () async {
     final mem = IaMemoryService.instance;
 
     await _invalider(raison: 'état initial');
@@ -410,7 +417,8 @@ void main() {
   //     vaut `true` et où `_load()` ne suspend donc jamais. Ce point est
   //     documenté comme risque résiduel (R-DR-04-note-1).
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-B — écriture née AVANT le reset, refusée par la GÉNÉRATION', () async {
+  test('R04-B — écriture née AVANT le reset, refusée par la GÉNÉRATION',
+      () async {
     final mem = IaMemoryService.instance;
 
     await _invalider(raison: 'état initial');
@@ -508,15 +516,16 @@ void main() {
     await _laisserProgresser(4);
 
     final deltaRefus = mem.nbEcrituresRefuseesParReset - refusAvant;
-    final ecrit = _journalDepuis(
-        marqueEcriture, (e) => e.contains(kPronosticsKey));
+    final ecrit =
+        _journalDepuis(marqueEcriture, (e) => e.contains(kPronosticsKey));
     debugPrint('R04-C dans la fenêtre : RAM=${_nbPronostics()} '
         'deltaRefus=$deltaRefus disque=${store.contient(kPronosticsKey)} '
         'journal=$ecrit');
 
     // ── CORRECTION R-DR-04 : la mutation RAM est REFUSÉE ─────────────────
     expect(_nbPronostics(), 0,
-        reason: 'CORRECTION R-DR-04 : la garde de génération refuse la MUTATION '
+        reason:
+            'CORRECTION R-DR-04 : la garde de génération refuse la MUTATION '
             'RAM. Avant correctif, le pronostic réapparaissait en RAM alors que '
             'le reset avait déjà vidé `_pronostics` (défaut mesuré)');
     // ── CORRECTION R-DR-04 : le refus a lieu AVANT `_save()` ─────────────
@@ -560,7 +569,8 @@ void main() {
   //  pronostic muté dans la fenêtre d'un pronostic légitime. Le premier
   //  `_save()` suivant le persiste → la réinitialisation est ANNULÉE.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-D — PERSISTANCE : un `_save()` ultérieur réécrit le fantôme', () async {
+  test('R04-D — PERSISTANCE : un `_save()` ultérieur réécrit le fantôme',
+      () async {
     final mem = IaMemoryService.instance;
 
     await _invalider(raison: 'état initial');
@@ -630,7 +640,8 @@ void main() {
     debugPrint('R04-E après reset : RAM=${_nbPronostics()} '
         'disque=${store.contient(kPronosticsKey)}');
     expect(_nbPronostics(), 0, reason: 'FAIT : reset réussi');
-    expect(store.contient(kPronosticsKey), isFalse, reason: 'FAIT : disque vide');
+    expect(store.contient(kPronosticsKey), isFalse,
+        reason: 'FAIT : disque vide');
 
     await _invalider(raison: 'après reset');
     await _laisserProgresser();
@@ -670,7 +681,8 @@ void main() {
   //        `_pronostics` (l.1553) → `length == 0 <= 600` → l'éviction sort
   //        immédiatement (`if (_pronostics.length <= _maxPronostics) return`).
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-F — aucune éviction ni archivage déclenché dans la fenêtre', () async {
+  test('R04-F — aucune éviction ni archivage déclenché dans la fenêtre',
+      () async {
     final archive = IaArchiveService.instance;
 
     await _invalider(raison: 'état initial');
@@ -735,7 +747,8 @@ void main() {
   //        barrière refusait `_save()`), mais rendu plus fréquent par elle.
   //  Ce test mesure le canal DataRefreshService.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-G — DataRefreshService annonce un recalcul malgré le refus', () async {
+  test('R04-G — DataRefreshService annonce un recalcul malgré le refus',
+      () async {
     final mem = IaMemoryService.instance;
     final refresh = DataRefreshService.instance;
 

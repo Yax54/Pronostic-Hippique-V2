@@ -113,7 +113,8 @@ Future<void> _laisserProgresser([int tours = 24]) async {
   }
 }
 
-Future<bool> _attendreQue(bool Function() condition, [int maxTours = 1200]) async {
+Future<bool> _attendreQue(bool Function() condition,
+    [int maxTours = 1200]) async {
   for (var i = 0; i < maxTours; i++) {
     if (condition()) return true;
     await Future<void>.delayed(Duration.zero);
@@ -175,8 +176,13 @@ ZtCourse _course(List<ZtPartant> partants) => ZtCourse(
     )..dateStr = _dateDuJour();
 
 ScoresCriteres _criteres() => const ScoresCriteres(
-      forme: 71, gains: 62, record: 55, cote: 48,
-      constance: 60, victoires: 66, discipline: 58,
+      forme: 71,
+      gains: 62,
+      record: 55,
+      cote: 48,
+      constance: 60,
+      victoires: 66,
+      discipline: 58,
     );
 
 Future<void> _invalider() {
@@ -213,7 +219,8 @@ void main() {
   //  `_loaded == false`. C'est la seule configuration où `_load()` lit
   //  réellement le disque et peut donc être suspendu.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R04-H — capture AVANT `_load()` : indispensable quand `_load()` suspend',
+  test(
+      'R04-H — capture AVANT `_load()` : indispensable quand `_load()` suspend',
       () async {
     final mem = IaMemoryService.instance;
 
@@ -226,8 +233,7 @@ void main() {
 
     final recalcul = _invalider(); // non attendu : on veut le suspendre
 
-    final suspendu = await _attendreQue(
-        () => store.journal.contains('GETALL'));
+    final suspendu = await _attendreQue(() => store.journal.contains('GETALL'));
     expect(suspendu, isTrue,
         reason: 'GARDE DE PRÉCONDITION : `_load()` LIT le disque, donc '
             '`_loaded` valait bien `false` au départ. Sinon ce test serait muet');

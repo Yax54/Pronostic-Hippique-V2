@@ -161,10 +161,10 @@ void main() {
 
     test('fusion sans doublon entre ancienne et nouvelle clé', () async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kCleLogiqueFautive,
-          '["10|Depart|R1C3|1700","20|Analyse|msg|1800"]');
-      await prefs.setString(kCleLogiqueCorrigee,
-          '["20|Analyse|msg|1800","30|Bilan|msg|1900"]');
+      await prefs.setString(
+          kCleLogiqueFautive, '["10|Depart|R1C3|1700","20|Analyse|msg|1800"]');
+      await prefs.setString(
+          kCleLogiqueCorrigee, '["20|Analyse|msg|1800","30|Bilan|msg|1900"]');
 
       final res = await migrerFileNotifications(prefs);
 
@@ -183,8 +183,8 @@ void main() {
 
     test('aucune entrée utile n\'est perdue', () async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kCleLogiqueFautive,
-          '["1|⏰ Départ dans 10 minutes !|R1C3|1700"]');
+      await prefs.setString(
+          kCleLogiqueFautive, '["1|⏰ Départ dans 10 minutes !|R1C3|1700"]');
       await migrerFileNotifications(prefs);
       final contenu = prefs.getString(kCleLogiqueCorrigee)!;
       expect(contenu.contains('Départ dans 10 minutes'), isTrue);
@@ -235,19 +235,21 @@ void main() {
 
     test('les notifications utiles survivent à la purge', () async {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(kCleLogiqueFautive, jsonEncode([
-        '4|⏰ Départ dans 10 minutes !|R1C3|1700',
-        '5|🏁 Résultats PMU du jour disponibles|3 résultats|1700',
-        '6|⭐ Favori IA à surveiller !|Cote ×4.2, score 78/100|1700',
-        '7|📊 Analyse IA en attente|Analysez la journée|1700',
-        '8|📉 Cote en baisse — X|5.0 → 3.5|1700',
-      ]));
+      await prefs.setString(
+          kCleLogiqueFautive,
+          jsonEncode([
+            '4|⏰ Départ dans 10 minutes !|R1C3|1700',
+            '5|🏁 Résultats PMU du jour disponibles|3 résultats|1700',
+            '6|⭐ Favori IA à surveiller !|Cote ×4.2, score 78/100|1700',
+            '7|📊 Analyse IA en attente|Analysez la journée|1700',
+            '8|📉 Cote en baisse — X|5.0 → 3.5|1700',
+          ]));
       final res = await migrerFileNotifications(prefs);
       expect(res['purgees'], 1, reason: 'seule la notification de cote part');
       expect(res['conservees'], 4);
 
-      final contenu =
-          List<String>.from(jsonDecode(prefs.getString(kCleLogiqueCorrigee)!) as List);
+      final contenu = List<String>.from(
+          jsonDecode(prefs.getString(kCleLogiqueCorrigee)!) as List);
       expect(contenu.length, 4);
       expect(contenu.any((e) => e.contains('Favori IA')), isTrue,
           reason: 'la notification de favori ne doit PAS être supprimée');
@@ -276,7 +278,8 @@ void main() {
       final res = await migrerFileNotifications(prefs);
       expect(res['anciennes'], 1);
       expect(lireCommeKotlin(prefs), isNotNull,
-          reason: 'la restauration d\'une vieille sauvegarde reste exploitable');
+          reason:
+              'la restauration d\'une vieille sauvegarde reste exploitable');
     });
 
     test('file vide ou absente : aucune clé parasite créée', () async {

@@ -14,13 +14,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 Map<String, double> _v(IaPoidsAdaptatifs p) =>
@@ -32,11 +54,25 @@ double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
 /// son choix hippique d'origine). Injecté via le constructeur pour être soumis
 /// EXACTEMENT au même traitement que le jeu actuel.
 IaPoidsAdaptatifs _historique() => IaPoidsAdaptatifs(
-      forme: 0.32, gains: 0.15, record: 0.12,
-      cote: 0.08, constance: 0.09, victoires: 0.04, discipline: 0.02,
-      distSpec: 0.08, jockey: 0.07, repos: 0.03, hippo: 0.04,
-      entraineur: 0.04, elo: 0.05, terrain: 0.05, divergence: 0.04,
-      poidsRel: 0.03, progression: 0.03, mouvCote: 0.06, placeDepart: 0.03,
+      forme: 0.32,
+      gains: 0.15,
+      record: 0.12,
+      cote: 0.08,
+      constance: 0.09,
+      victoires: 0.04,
+      discipline: 0.02,
+      distSpec: 0.08,
+      jockey: 0.07,
+      repos: 0.03,
+      hippo: 0.04,
+      entraineur: 0.04,
+      elo: 0.05,
+      terrain: 0.05,
+      divergence: 0.04,
+      poidsRel: 0.03,
+      progression: 0.03,
+      mouvCote: 0.06,
+      placeDepart: 0.03,
     );
 
 void main() {
@@ -48,7 +84,8 @@ void main() {
       final h = _v(histo);
 
       // ignore: avoid_print
-      print('critère        | BRUT actuel | EFF actuel | BRUT histo | EFF histo | Δ effectif');
+      print(
+          'critère        | BRUT actuel | EFF actuel | BRUT histo | EFF histo | Δ effectif');
       for (final k in kCles) {
         final brutA = IaPoidsAdaptatifs().getPoids(k);
         final brutH = _historique().getPoids(k);
@@ -96,7 +133,8 @@ void main() {
       final a = _v(actuel);
       final h = _v(histo);
       // ignore: avoid_print
-      print('critère        | EFF actuel % | EFF histo % | Δ points | Δ relatif %');
+      print(
+          'critère        | EFF actuel % | EFF histo % | Δ points | Δ relatif %');
       var ecartMax = 0.0;
       var critMax = '';
       for (final k in kCles) {
@@ -116,7 +154,8 @@ void main() {
       // ignore: avoid_print
       print('→ écart max = ${ecartMax.toStringAsFixed(4)} pt sur "$critMax"');
       expect(ecartMax, greaterThan(0.0),
-          reason: 'les deux jeux doivent produire des répartitions différentes');
+          reason:
+              'les deux jeux doivent produire des répartitions différentes');
     });
 
     test('M13.4 — Hiérarchie : l\'ordre des critères change-t-il ?', () {

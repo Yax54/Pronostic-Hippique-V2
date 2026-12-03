@@ -159,7 +159,8 @@ Future<void> _laisserProgresser([int tours = 24]) async {
   }
 }
 
-Future<bool> _attendreQue(bool Function() condition, [int maxTours = 1200]) async {
+Future<bool> _attendreQue(bool Function() condition,
+    [int maxTours = 1200]) async {
   for (var i = 0; i < maxTours; i++) {
     if (condition()) return true;
     await Future<void>.delayed(Duration.zero);
@@ -247,13 +248,15 @@ void main() {
             'clés distinctes, et un correctif qui n\'en supprime qu\'une '
             'laisserait un cache orphelin');
     expect(cles.length, 2,
-        reason: 'TÉMOIN : deux clés préfixées « cache_reunions_ » sont présentes');
+        reason:
+            'TÉMOIN : deux clés préfixées « cache_reunions_ » sont présentes');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
   //  B — CACHE TOUJOURS PRÉSENT APRÈS RESET  ← DÉFAUT PRINCIPAL
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01-B — le cache disque est SUPPRIMÉ par reinitialiserComplet() [CORRIGÉ R01-a]',
+  test(
+      'R01-B — le cache disque est SUPPRIMÉ par reinitialiserComplet() [CORRIGÉ R01-a]',
       () async {
     store.semer(kCleCache, _jsonDes(_reunions()));
     store.semer(kCleTs, DateTime.now().millisecondsSinceEpoch);
@@ -264,7 +267,8 @@ void main() {
     final apres = store.clesCacheReunions();
     debugPrint('R01-B : apres=$apres '
         'cache=${store.contient(kCleCache)} ts=${store.contient(kCleTs)}');
-    debugPrint('R01-B : RAM reunions=${DataRefreshService.instance.reunions.length}');
+    debugPrint(
+        'R01-B : RAM reunions=${DataRefreshService.instance.reunions.length}');
 
     // ── CORRECTION R-DR-01-a (appliquée) ─────────────────────────────────
     //
@@ -299,8 +303,8 @@ void main() {
     final ecriture =
         _ecrireCacheCommeLaProduction(_reunions('DEAUVILLE'), _dateDuJour());
 
-    final suspendu = await _attendreQue(() => store.journal.contains(
-        'SET flutter.$kCleCache'));
+    final suspendu = await _attendreQue(
+        () => store.journal.contains('SET flutter.$kCleCache'));
     expect(suspendu, isTrue,
         reason: 'GARDE DE PRÉCONDITION : l\'écriture est bien retenue AVANT '
             'd\'atteindre le store');
@@ -365,8 +369,8 @@ void main() {
 
     final reset = BackupService.instance.reinitialiserComplet();
 
-    final suspendu = await _attendreQue(() =>
-        store.journal.contains('REM flutter.$kCleTardive'));
+    final suspendu = await _attendreQue(
+        () => store.journal.contains('REM flutter.$kCleTardive'));
     expect(suspendu, isTrue,
         reason: 'GARDE DE PRÉCONDITION : la boucle de suppression est retenue '
             'sur la clé tardive — le reset est EN COURS');
@@ -403,7 +407,8 @@ void main() {
             'l\'effacement est désormais vue et supprimée par le balayage '
             'dynamique, qui lit les clés réellement présentes');
     expect(cles, isEmpty,
-        reason: 'CORRECTION R-DR-01-a : plus aucune clé de cache après le reset');
+        reason:
+            'CORRECTION R-DR-01-a : plus aucune clé de cache après le reset');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -485,7 +490,8 @@ void main() {
         'lieu=${ramApres.isNotEmpty ? ramApres.first.lieu : "-"}');
 
     expect(ramApres, isEmpty,
-        reason: 'CORRECTION R-DR-01-b : `reinitialiserComplet()` vide désormais '
+        reason:
+            'CORRECTION R-DR-01-b : `reinitialiserComplet()` vide désormais '
             '`DataRefreshService._reunions` via '
             '`viderMemoirePourResetComplet()`, comme les 5 autres services '
             'B5/B5c. Avant la correction, la réunion d\'avant le reset restait '
@@ -516,7 +522,8 @@ void main() {
         'loading=${svc.loading} erreur=${svc.lastError}');
 
     expect(svc.loading, isFalse,
-        reason: 'NON-RÉGRESSION : le service ne reste pas bloqué en chargement');
+        reason:
+            'NON-RÉGRESSION : le service ne reste pas bloqué en chargement');
 
     // ── NOTE D'ORDRE — LEVÉE PAR R-DR-01-b ────────────────────────────────
     //  Avant R01-b, on n'assertait PAS `reunions.isEmpty` ici : `_reunions`

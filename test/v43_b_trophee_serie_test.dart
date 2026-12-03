@@ -177,14 +177,12 @@ void main() {
     test('B-T10 — iconeDoubleSignal et iconeSource inchangés', () {
       expect(SourcePronosticUtils.iconeDoubleSignal, '⭐🔥');
       expect(
-        SourcePronosticUtils.iconeSource(
-            SourcePronosticUtils.sourceGrosParis),
+        SourcePronosticUtils.iconeSource(SourcePronosticUtils.sourceGrosParis),
         '🔥',
         reason: 'la source Gros Paris garde sa flamme',
       );
       expect(
-        SourcePronosticUtils.iconeSource(
-            SourcePronosticUtils.sourceProgramme),
+        SourcePronosticUtils.iconeSource(SourcePronosticUtils.sourceProgramme),
         '⭐',
         reason: 'la source programme garde son étoile',
       );
@@ -200,10 +198,8 @@ void main() {
             hasBestBet: true, hasGrosParis: false),
         SourcePronosticUtils.iconeCombinaison(
             hasBestBet: false, hasGrosParis: true),
-        SourcePronosticUtils.iconeSource(
-            SourcePronosticUtils.sourceGrosParis),
-        SourcePronosticUtils.iconeSource(
-            SourcePronosticUtils.sourceProgramme),
+        SourcePronosticUtils.iconeSource(SourcePronosticUtils.sourceGrosParis),
+        SourcePronosticUtils.iconeSource(SourcePronosticUtils.sourceProgramme),
         SourcePronosticUtils.iconeDoubleSignal,
       ];
       for (final icone in combinaisons) {

@@ -74,7 +74,8 @@ void main() {
     test('524 copies physiques sont récupérées', () {
       exigereSauvegarde();
       expect(analyse.copies, 524,
-          reason: 'mesure de référence : 195 collection + 185 semaines + 144 mois');
+          reason:
+              'mesure de référence : 195 collection + 185 semaines + 144 mois');
     });
 
     test('les 3 sources sont distinguées et totalisées', () {
@@ -101,7 +102,8 @@ void main() {
       //    défaut).
       expect(analyse.contenusNormalises, 225);
       expect(analyse.contenusNormalises, analyse.contenusBruts,
-          reason: 'constat mesuré : la complétion de schéma ne regroupe rien ici');
+          reason:
+              'constat mesuré : la complétion de schéma ne regroupe rien ici');
     });
 
     test('24 rapports n\'existent que dans les bilans', () {
@@ -200,8 +202,7 @@ void main() {
       });
       await recup.enregistrer(depot, copies);
       final problemes = await recup.controlerFnum2(depot, copies);
-      expect(problemes, isEmpty,
-          reason: '§13 : ne pas supprimer fnum2');
+      expect(problemes, isEmpty, reason: '§13 : ne pas supprimer fnum2');
     }, timeout: const Timeout(Duration(minutes: 3)));
 
     test('un rapport présent uniquement en bilan est bien récupéré', () async {
@@ -220,8 +221,8 @@ void main() {
         expect(copiesDeCeRapport, isNotEmpty,
             reason: 'rapport orphelin $empreinte non récupéré');
         expect(
-          copiesDeCeRapport.any((c) =>
-              c.source == 'bilanSemaine' || c.source == 'bilanMois'),
+          copiesDeCeRapport.any(
+              (c) => c.source == 'bilanSemaine' || c.source == 'bilanMois'),
           isTrue,
           reason: 'la provenance bilan doit être conservée',
         );
@@ -249,7 +250,8 @@ void main() {
       expect(await depot.compterCopiesRapport(), 2);
     });
 
-    test('deux contenus de même date restent deux rapports distincts', () async {
+    test('deux contenus de même date restent deux rapports distincts',
+        () async {
       final copies = <CopieBrute>[
         const CopieBrute(
           contenu: '{"date":"2026-11-13","fnum":"1","rj":[]}',
@@ -273,4 +275,5 @@ void main() {
 
 /// Normalise un contenu pour comparaison (schéma complet).
 Object? copienormalisee(Map<String, Object?> contenu) =>
-    normaliserContenu(contenu, schemaAttendu: RecuperateurRapports.schemaAttendu);
+    normaliserContenu(contenu,
+        schemaAttendu: RecuperateurRapports.schemaAttendu);

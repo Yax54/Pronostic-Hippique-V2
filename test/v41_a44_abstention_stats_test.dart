@@ -57,7 +57,11 @@ const List<int> kArriveeGagnante = <int>[3, 7, 1, 5, 2];
 const List<int> kArriveePerdante = <int>[9, 8, 6, 4, 10];
 
 const Map<String, double> kScoresIA = <String, double>{
-  '3': 92.0, '7': 84.0, '1': 76.0, '5': 68.0, '2': 60.0,
+  '3': 92.0,
+  '7': 84.0,
+  '1': 76.0,
+  '5': 68.0,
+  '2': 60.0,
 };
 
 /// Libellé EXACT produit par l'IA pour une abstention.
@@ -179,16 +183,23 @@ void main() {
   //  correspondait à aucune donnée. Il est remplacé par « À surveiller ».
   // ═══════════════════════════════════════════════════════════════════════
 
-  testWidgets('A4-4-T1 — calendrier : abstention exclue de la précision par type',
+  testWidgets(
+      'A4-4-T1 — calendrier : abstention exclue de la précision par type',
       (tester) async {
     final now = DateTime.now();
     await amorcer(<IaPronostic>[
       // Une abstention GAGNANTE (pire cas : elle gonflerait le panneau à 100 %).
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: true),
       // Un vrai pari conseillé, GAGNANT.
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Tiercé', gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Tiercé',
+          gagnant: true),
     ]);
 
     await pomperCalendrier(tester);
@@ -211,14 +222,26 @@ void main() {
       (tester) async {
     final now = DateTime.now();
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Quinté+', gagnant: true),
-      faireProno(cle: 'R1C3_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Simple Placé', gagnant: true),
-      faireProno(cle: 'R1C4_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Quinté+',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C3_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Simple Placé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C4_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     await pomperCalendrier(tester);
@@ -235,20 +258,28 @@ void main() {
       (tester) async {
     final now = DateTime.now();
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     // Règle métier : l'abstention ne crée JAMAIS de journée dans le calendrier.
-    final data = IaMemoryService.instance.donneesCalendrierJour(now.year, now.month);
+    final data =
+        IaMemoryService.instance.donneesCalendrierJour(now.year, now.month);
     expect(data.containsKey(now.day), isTrue,
         reason: 'la journée doit exister grâce au Tiercé');
 
     final jour = data[now.day]!;
     expect(jour.nbCourses, 1,
-        reason: 'seul le vrai pari compte : l\'abstention n\'ajoute pas de course');
+        reason:
+            'seul le vrai pari compte : l\'abstention n\'ajoute pas de course');
     expect(jour.nbBons, 1);
     // Le palier OR vient du Tiercé réussi — règle inchangée.
     expect(jour.palier, PalierCalendrier.or);
@@ -266,10 +297,16 @@ void main() {
     // 1 vrai pari GAGNANT + 1 abstention PERDANTE.
     // Avant correction : 1/2 = 50 %. Après : 1/1 = 100 %.
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: false),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: false),
     ]);
 
     await pomperProfil(tester);
@@ -290,14 +327,26 @@ void main() {
       (tester) async {
     final now = DateTime.now();
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Quinté+', gagnant: false),
-      faireProno(cle: 'R1C3_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: true),
-      faireProno(cle: 'R1C4_${_ddmmyyyy(now)}', jour: now,
-          typePari: kAbstention, gagnant: false),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Quinté+',
+          gagnant: false),
+      faireProno(
+          cle: 'R1C3_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: true),
+      faireProno(
+          cle: 'R1C4_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: kAbstention,
+          gagnant: false),
     ]);
 
     await pomperProfil(tester);
@@ -319,10 +368,16 @@ void main() {
       (tester) async {
     final now = DateTime.now();
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Simple Gagnant', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(now)}', jour: now,
-          typePari: 'Simple Placé', gagnant: false),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Simple Gagnant',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(now)}',
+          jour: now,
+          typePari: 'Simple Placé',
+          gagnant: false),
     ]);
 
     await pomperProfil(tester);
@@ -343,11 +398,15 @@ void main() {
   test('A4-4-T7 — ROI : abstention exclue des statistiques', () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
-    final res = RoiValueService.instance.calculerResume(const RoiValueFilters());
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
 
     expect(res.nbCourses, 0,
         reason: 'une abstention n\'est pas une course pariée');
@@ -362,13 +421,20 @@ void main() {
   test('A4-4-T8 — ROI : vrais paris toujours comptabilisés', () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
-    final res = RoiValueService.instance.calculerResume(const RoiValueFilters());
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
 
     expect(res.nbCourses, 1, reason: 'seul le Tiercé est un vrai pari');
     expect(res.nbParisRoi, 1, reason: 'une seule mise (cote disponible)');
@@ -381,14 +447,21 @@ void main() {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
       // Gagnant : cote 3.4 → retour 3.4
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Tiercé', gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
       // Perdant : cote 3.4 → mise perdue
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Quinté+', gagnant: false),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Quinté+',
+          gagnant: false),
     ]);
 
-    final res = RoiValueService.instance.calculerResume(const RoiValueFilters());
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
 
     expect(res.nbParisRoi, 2);
     expect(res.gagnants, 1);
@@ -396,17 +469,24 @@ void main() {
     expect(res.mises, 2.0);
     expect(res.retours, closeTo(3.4, 0.0001));
     expect(res.gainNet, closeTo(1.4, 0.0001));
-    expect(res.roi, closeTo(70.0, 0.0001));   // (3.4-2)/2*100
+    expect(res.roi, closeTo(70.0, 0.0001)); // (3.4-2)/2*100
     expect(res.tauxReussite, closeTo(50.0, 0.0001));
   });
 
-  test('A4-4-T10 — ROI : filtre par type explicite reste fonctionnel', () async {
+  test('A4-4-T10 — ROI : filtre par type explicite reste fonctionnel',
+      () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Quinté+', gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Quinté+',
+          gagnant: true),
     ]);
 
     final tierce = RoiValueService.instance
@@ -427,8 +507,11 @@ void main() {
   test('A4-4-T11 — les résultats historiques ne sont pas modifiés', () async {
     final jour = DateTime(2024, 6, 10);
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     final p = IaMemoryService.instance.pronostics.first;
@@ -445,10 +528,16 @@ void main() {
   test('A4-4-T12 — aucune modification de l\'apprentissage IA', () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     final mem = IaMemoryService.instance;
@@ -477,10 +566,16 @@ void main() {
     final ancien = DateTime.now().subtract(const Duration(days: 200));
 
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(recent)}', jour: recent,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(ancien)}', jour: ancien,
-          typePari: 'Tiercé', gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(recent)}',
+          jour: recent,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(ancien)}',
+          jour: ancien,
+          typePari: 'Tiercé',
+          gagnant: true),
     ]);
 
     // Le rechargement a appliqué M1 telle quelle (aucune modification A4-4).
@@ -488,8 +583,7 @@ void main() {
     // M1 ne purge qu'au moment de `_save()` ; après un simple `_load()`,
     // les deux pronostics sont présents. Ce test fige donc le comportement
     // observé sans prétendre le corriger.
-    expect(pronos.length, 2,
-        reason: 'M1 n\'est pas modifié par A4-4');
+    expect(pronos.length, 2, reason: 'M1 n\'est pas modifié par A4-4');
   });
 
   test('A4-4-T14 — littéral du filtre identique au libellé produit', () async {
@@ -515,18 +609,27 @@ void main() {
   test('A4-4-T15 — ROI financier : abstention exclue des mises', () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Tiercé', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
-    final res = RoiValueService.instance.calculerResume(const RoiValueFilters());
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
 
     // Le Tiercé reste compté normalement.
-    expect(res.nbCourses, 1, reason: 'l\'abstention ne doit pas être une course pariée');
+    expect(res.nbCourses, 1,
+        reason: 'l\'abstention ne doit pas être une course pariée');
     expect(res.nbParisRoi, 1);
-    expect(res.mises, 1.0, reason: 'une seule mise : aucun euro sur l\'abstention');
+    expect(res.mises, 1.0,
+        reason: 'une seule mise : aucun euro sur l\'abstention');
     expect(res.gagnants, 1);
   });
 
@@ -559,19 +662,24 @@ void main() {
       ),
     ]);
 
-    final fauxFav = RoiValueService.instance
-        .detecterFauxFavoris(const RoiValueFilters());
+    final fauxFav =
+        RoiValueService.instance.detecterFauxFavoris(const RoiValueFilters());
 
     expect(fauxFav.length, 1,
-        reason: 'une abstention sur-confiante et perdante reste un faux favori');
+        reason:
+            'une abstention sur-confiante et perdante reste un faux favori');
     expect(fauxFav.first.typePari, kAbstention);
   });
 
-  test('A4-4-T17 — Value : comportement inchangé pour les abstentions', () async {
+  test('A4-4-T17 — Value : comportement inchangé pour les abstentions',
+      () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     // L'abstention ne satisfait pas les conditions de Value (score < 70 :
@@ -580,14 +688,19 @@ void main() {
     final values =
         RoiValueService.instance.detecterValue(const RoiValueFilters());
     expect(values, isEmpty,
-        reason: 'conditions Value non satisfaites — résultat identique à avant');
+        reason:
+            'conditions Value non satisfaites — résultat identique à avant');
   });
 
-  test('A4-4-T18 — Outsiders : comportement inchangé pour les abstentions', () async {
+  test('A4-4-T18 — Outsiders : comportement inchangé pour les abstentions',
+      () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: kAbstention, gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: kAbstention,
+          gagnant: true),
     ]);
 
     // Aucune cote >= 8 dans cotesPmuParNumero → aucun outsider, avant comme après.
@@ -601,14 +714,22 @@ void main() {
       () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
-      faireProno(cle: 'R1C1_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: 'Inconnu', gagnant: true),
-      faireProno(cle: 'R1C2_${_ddmmyyyy(jour)}', jour: jour,
-          typePari: '', gagnant: true),
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Inconnu',
+          gagnant: true),
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: '',
+          gagnant: true),
     ]);
 
-    final res = RoiValueService.instance.calculerResume(const RoiValueFilters());
-    expect(res.nbCourses, 0, reason: '« Inconnu » et vide ne sont pas des paris');
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
+    expect(res.nbCourses, 0,
+        reason: '« Inconnu » et vide ne sont pas des paris');
     expect(res.mises, 0.0);
 
     final fauxFav =
@@ -664,6 +785,5 @@ void main() {
 }
 
 /// Format `JJMMAAAA` utilisé par `buildCourseKey`.
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}${d.year}';

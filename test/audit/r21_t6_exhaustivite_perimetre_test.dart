@@ -129,7 +129,8 @@ Set<String> _clesEcrites() {
 
 void main() {
   test('GF1 — TOUTE clé écrite par lib/ est au périmètre ou exemptée', () {
-    final Set<String> perimetre = BackupService.clesSauvegardeesPourTest().toSet();
+    final Set<String> perimetre =
+        BackupService.clesSauvegardeesPourTest().toSet();
     final Set<String> ecrites = _clesEcrites();
 
     final List<String> nonCouvertes = ecrites.where((String cle) {
@@ -170,7 +171,8 @@ void main() {
   });
 
   test('GF4 — les clés témoins D18 sont bien au périmètre', () {
-    final Set<String> perimetre = BackupService.clesSauvegardeesPourTest().toSet();
+    final Set<String> perimetre =
+        BackupService.clesSauvegardeesPourTest().toSet();
     for (final String cle in <String>[
       'ia_poids_v3',
       'ia_seuils_v1',

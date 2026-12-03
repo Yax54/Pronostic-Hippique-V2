@@ -97,8 +97,7 @@ void main() {
   //  S1 — VIRGULE ET POINT
   // ═══════════════════════════════════════════════════════════════════════
   group('S1 — saisie numérique avec virgule et point', () {
-    test('S1.1 la virgule est acceptée et vaut la même chose que le point',
-        () {
+    test('S1.1 la virgule est acceptée et vaut la même chose que le point', () {
       expect(normaliser('12,50'), 12.50);
       expect(normaliser('12.50'), 12.50);
       expect(normaliser('12,50'), normaliser('12.50'),
@@ -120,15 +119,14 @@ void main() {
       expect(normaliser(''), isNull, reason: 'champ vide = pas de montant');
     });
 
-    test('S1.4 le formateur du champ accepte les trois caractères utiles',
-        () {
+    test('S1.4 le formateur du champ accepte les trois caractères utiles', () {
       // Vérification STRUCTURELLE sur la source : le formateur appliqué au
       // champ doit autoriser chiffres, virgule ET point. Un formateur qui
       // n'autoriserait que `\d+\.?\d{0,2}` (comme l'ex-widget
       // `mise_gain_widget`, supprimé en BL1-A18) ferait
       // échouer cette assertion — c'est précisément le défaut corrigé.
-      final src = File('lib/widgets/paris/gain_manuel_dialog.dart')
-          .readAsStringSync();
+      final src =
+          File('lib/widgets/paris/gain_manuel_dialog.dart').readAsStringSync();
       expect(src.contains("RegExp(r'[0-9.,]')"), isTrue,
           reason: 'le formateur doit autoriser chiffres, virgule et point');
       expect(src.contains('numberWithOptions(decimal: true)'), isTrue,
@@ -159,8 +157,10 @@ void main() {
     test('S2.1 le gain est écrit sur le bon ticket, pas sur son voisin',
         () async {
       final svc = AlertService.instance;
-      await svc.ajouterSuivi(_ticket(numeroCheval: 5), overrideKey: 'R3C7_25112026_101');
-      await svc.ajouterSuivi(_ticket(numeroCheval: 7), overrideKey: 'R3C7_25112026_102');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 5),
+          overrideKey: 'R3C7_25112026_101');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 7),
+          overrideKey: 'R3C7_25112026_102');
 
       await svc.enregistrerGainManuel('R3C7_25112026_102', 42.0);
 
@@ -181,8 +181,10 @@ void main() {
     test('S2.3 deux paris sur la MÊME course gardent des gains indépendants',
         () async {
       final svc = AlertService.instance;
-      await svc.ajouterSuivi(_ticket(numeroCheval: 5), overrideKey: 'R3C7_25112026_103');
-      await svc.ajouterSuivi(_ticket(numeroCheval: 7), overrideKey: 'R3C7_25112026_104');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 5),
+          overrideKey: 'R3C7_25112026_103');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 7),
+          overrideKey: 'R3C7_25112026_104');
 
       await svc.enregistrerGainManuel('R3C7_25112026_103', 11.0);
       await svc.enregistrerGainManuel('R3C7_25112026_104', 99.0);
@@ -241,9 +243,11 @@ void main() {
     test('S3.2 la virgule survit au JSON sans perte', () async {
       final svc = AlertService.instance;
       await svc.ajouterSuivi(_ticket(), overrideKey: 'R3C7_25112026_106');
-      await svc.enregistrerGainManuel('R3C7_25112026_106', normaliser('12,50')!);
+      await svc.enregistrerGainManuel(
+          'R3C7_25112026_106', normaliser('12,50')!);
 
-      final brut = json.encode(svc.trackedCourses['R3C7_25112026_106']!.toJson());
+      final brut =
+          json.encode(svc.trackedCourses['R3C7_25112026_106']!.toJson());
       final relu =
           TrackedCourse.fromJson(json.decode(brut) as Map<String, dynamic>);
       expect(relu.montantGainManuel, 12.50);
@@ -313,12 +317,14 @@ void main() {
         () async {
       final svc = AlertService.instance;
       await svc.ajouterSuivi(_ticket(), overrideKey: 'R3C7_25112026_111');
-      await svc.ajouterSuivi(_ticket(numeroCheval: 8), overrideKey: 'R3C7_25112026_112');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 8),
+          overrideKey: 'R3C7_25112026_112');
       await svc.enregistrerGainManuel('R3C7_25112026_111', 0.0);
       // `cle_rien` n'a AUCUNE déclaration.
 
-      final brutes =
-          svc.trackedCourses.values.map((t) => json.encode(t.toJson())).toList();
+      final brutes = svc.trackedCourses.values
+          .map((t) => json.encode(t.toJson()))
+          .toList();
       SharedPreferences.setMockInitialValues(<String, Object>{
         'tracked_courses_v1': brutes,
       });
@@ -349,8 +355,8 @@ void main() {
     test('S6.1 la saisie ne touche ni dividende, ni verdict, ni mise',
         () async {
       final svc = AlertService.instance;
-      await svc.ajouterSuivi(
-          _ticket(miseEngagee: 10.0), overrideKey: 'R3C7_25112026_114');
+      await svc.ajouterSuivi(_ticket(miseEngagee: 10.0),
+          overrideKey: 'R3C7_25112026_114');
       final avant = svc.trackedCourses['R3C7_25112026_114']!;
 
       await svc.enregistrerGainManuel('R3C7_25112026_114', 250.0);
@@ -417,12 +423,11 @@ void main() {
     test('S7.1 un ticket sans idTicketLie reste modifiable', () async {
       final svc = AlertService.instance;
       // Ticket HISTORIQUE : aucune liaison, aucun `UserPrediction` jumeau.
-      await svc.ajouterSuivi(
-          _ticket(idTicketLie: null), overrideKey: 'R3C7_25112026_116');
+      await svc.ajouterSuivi(_ticket(idTicketLie: null),
+          overrideKey: 'R3C7_25112026_116');
       expect(svc.trackedCourses['R3C7_25112026_116']!.estLieAuProfil, isFalse);
 
-      final ecrit =
-          await svc.enregistrerGainManuel('R3C7_25112026_116', 88.0);
+      final ecrit = await svc.enregistrerGainManuel('R3C7_25112026_116', 88.0);
       expect(ecrit, isTrue,
           reason: 'un ticket non lié conserve son DROIT à un gain manuel');
       expect(svc.trackedCourses['R3C7_25112026_116']!.montantGainManuel, 88.0);
@@ -465,9 +470,12 @@ void main() {
     test('S8.2 le total des gains ne peut pas dépasser le total des manuels',
         () async {
       final svc = AlertService.instance;
-      await svc.ajouterSuivi(_ticket(numeroCheval: 1), overrideKey: 'R3C7_25112026_120');
-      await svc.ajouterSuivi(_ticket(numeroCheval: 2), overrideKey: 'R3C7_25112026_121');
-      await svc.ajouterSuivi(_ticket(numeroCheval: 3), overrideKey: 'R3C7_25112026_122');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 1),
+          overrideKey: 'R3C7_25112026_120');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 2),
+          overrideKey: 'R3C7_25112026_121');
+      await svc.ajouterSuivi(_ticket(numeroCheval: 3),
+          overrideKey: 'R3C7_25112026_122');
       await svc.enregistrerGainManuel('R3C7_25112026_120', 10.0);
 
       final totalManuel = svc.trackedCourses.values

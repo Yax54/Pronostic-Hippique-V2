@@ -356,8 +356,7 @@ void main() {
             .evaluate()
             .first;
         final box = colonne.renderObject! as RenderBox;
-        final centre =
-            box.localToGlobal(Offset(0, box.size.height / 2)).dy;
+        final centre = box.localToGlobal(Offset(0, box.size.height / 2)).dy;
         if (!centres.any((c) => (c - centre).abs() < 1.0)) centres.add(centre);
       }
       return centres.length;
@@ -366,8 +365,7 @@ void main() {
     testWidgets('E-T12 — 320 dp : deux lignes de deux statistiques',
         (tester) async {
       await pomperEtCapturer(tester, 320);
-      expect(lignesDesStats(tester), 2,
-          reason: '320 dp : disposition 2 × 2');
+      expect(lignesDesStats(tester), 2, reason: '320 dp : disposition 2 × 2');
     });
 
     testWidgets('E-T13 — 480 dp : une seule ligne de quatre statistiques',
@@ -377,8 +375,7 @@ void main() {
           reason: '480 dp : 4 colonnes sur une ligne');
     });
 
-    testWidgets('E-T14 — aucun libellé tronqué, même à 320 dp',
-        (tester) async {
+    testWidgets('E-T14 — aucun libellé tronqué, même à 320 dp', (tester) async {
       await pomperEtCapturer(tester, 320);
 
       for (final libelle in kLibelles) {
@@ -430,8 +427,7 @@ void main() {
 
         // Les libellés aussi.
         for (final libelle in kLibelles) {
-          final box =
-              tester.renderObject<RenderBox>(libelleDuBilan(libelle));
+          final box = tester.renderObject<RenderBox>(libelleDuBilan(libelle));
           final pos = box.localToGlobal(Offset.zero);
           expect(pos.dx, greaterThanOrEqualTo(-0.5),
               reason: '$libelle déborde à gauche à $largeur dp');

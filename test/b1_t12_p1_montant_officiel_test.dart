@@ -149,13 +149,11 @@ class _Store extends SharedPreferencesStorePlatform {
 
 // ═══════════════════════════ Outils de montage ═════════════════════════════
 
-MockClient _clientNeutre() => MockClient(
-    (http.Request r) async => http.Response('{"programme":[],"reunions":[]}', 200));
+MockClient _clientNeutre() => MockClient((http.Request r) async =>
+    http.Response('{"programme":[],"reunions":[]}', 200));
 
 Future<T> _sansReseau<T>(Future<T> Function() action) =>
     http.runWithClient(action, _clientNeutre);
-
-
 
 UserPrediction _ticket({
   String id = 'p1',
@@ -257,7 +255,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('R — remboursement', () {
-    test('R1 MESURE CONTRAIRE À MON HYPOTHÈSE : sur le chemin MONO-composante, '
+    test(
+        'R1 MESURE CONTRAIRE À MON HYPOTHÈSE : sur le chemin MONO-composante, '
         'le moteur rend bien `rembourse` — il teste `publie.rembourse` '
         '(`_verdictDepuisRapportPublie`, ligne 1257)', () async {
       await _sansReseau(() async {
@@ -276,7 +275,8 @@ void main() {
       });
     });
 
-    test('R2 PAR LE CHEMIN RÉEL : l\'écriture du montant officiel est '
+    test(
+        'R2 PAR LE CHEMIN RÉEL : l\'écriture du montant officiel est '
         'BLOQUÉE — `montantOfficielPmu` reste `null`, jamais `0.0`, jamais '
         'le montant remboursé', () async {
       await _sansReseau(() async {
@@ -302,7 +302,8 @@ void main() {
       });
     });
 
-    test('R3 ★ CHANTIER 1/3 — Gagnant + Placé dont SEULE la composante Placé '
+    test(
+        'R3 ★ CHANTIER 1/3 — Gagnant + Placé dont SEULE la composante Placé '
         'est remboursée : le montant officiel est ÉCRIT et vaut 75,0, le '
         'remboursement 10,0 — les deux champs DISTINCTS', () async {
       // AVANT : ce test exigeait le BLOCAGE (montant `null`). Ce blocage était
@@ -353,7 +354,8 @@ void main() {
       });
     });
 
-    test('R3bis ★ CHANTIER 1/3 — LE RÉSULTAT MIXTE EST DÉSORMAIS CORRECT : '
+    test(
+        'R3bis ★ CHANTIER 1/3 — LE RÉSULTAT MIXTE EST DÉSORMAIS CORRECT : '
         'le moteur rend `attribue` avec 75,0 de gain ET 10,0 de remboursement, '
         'jamais 96,0', () async {
       // ── CE TEST A CHANGÉ DE SENS, ET C'EST LÉGITIME ──────────────────────
@@ -408,7 +410,8 @@ void main() {
       });
     });
 
-    test('R4 ★ CHANTIER 1/3 — les DEUX composantes remboursées : aucun gain '
+    test(
+        'R4 ★ CHANTIER 1/3 — les DEUX composantes remboursées : aucun gain '
         'écrit, mais le REMBOURSEMENT INTÉGRAL (20,0) est écrit', () async {
       // AVANT : ce test exigeait seulement `montantOfficielPmu == null`, sans
       // rien dire du remboursement — un remboursement intégral était donc
@@ -448,7 +451,8 @@ void main() {
       });
     });
 
-    test('R5 un rapport remboursé SANS RAPPORT avec le ticket ne bloque PAS '
+    test(
+        'R5 un rapport remboursé SANS RAPPORT avec le ticket ne bloque PAS '
         'un ticket valide : la précision se fait sur combinaison ET libellé',
         () async {
       await _sansReseau(() async {
@@ -476,12 +480,14 @@ void main() {
         expect(issue, IssueEcritureGain.confirme);
         // 10 € × 7,50 = 75,0 : le ticket Simple Gagnant est VALIDE.
         expect(_enMemoire(pmu, 'p1').montantOfficielPmu, 75.0,
-            reason: 'un remboursement étranger au ticket ne doit pas le bloquer');
+            reason:
+                'un remboursement étranger au ticket ne doit pas le bloquer');
         expect(store.predictionParId('p1')!['montantOfficielPmu'], 75.0);
       });
     });
 
-    test('R5bis MÊME combinaison (« 7 »), LIBELLÉ DE PARI DIFFÉRENT : le '
+    test(
+        'R5bis MÊME combinaison (« 7 »), LIBELLÉ DE PARI DIFFÉRENT : le '
         'remboursement étranger ne bloque PAS — c\'est le libellé qui tranche',
         () async {
       await _sansReseau(() async {
@@ -520,7 +526,8 @@ void main() {
       });
     });
 
-    test('R6 ticket VALIDE sans aucun remboursement : montant écrit '
+    test(
+        'R6 ticket VALIDE sans aucun remboursement : montant écrit '
         'normalement (non-régression du garde)', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -544,7 +551,8 @@ void main() {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         // 10 × 7,50 = 75,0 (brut). Le net serait 65,0.
         final m = _enMemoire(pmu, 'p1').montantOfficielPmu;
@@ -553,7 +561,8 @@ void main() {
       });
     });
 
-    test('O2 MESURE : sans rapport officiel sur le cheval joué, le moteur '
+    test(
+        'O2 MESURE : sans rapport officiel sur le cheval joué, le moteur '
         'rend `nonDetermine` — PAS `perdu`. Aucun `0.0` n\'est donc écrit ici',
         () async {
       await _sansReseau(() async {
@@ -578,13 +587,15 @@ void main() {
         expect(memoire.etatGain, EtatGain.nonDetermine,
             reason: 'sans rapport publié, la perte n\'est pas établie');
         expect(memoire.montantOfficielPmu, isNull,
-            reason: 'non déterminé ne doit JAMAIS devenir 0,0 (perte inventée)');
+            reason:
+                'non déterminé ne doit JAMAIS devenir 0,0 (perte inventée)');
         expect(memoire.montantOfficielPmu, isNot(0.0));
         expect(store.predictionParId('p1')!['montantOfficielPmu'], isNull);
       });
     });
 
-    test('O2bis `perdu` → `0.0` : la conversion est prouvée sur le VERDICT '
+    test(
+        'O2bis `perdu` → `0.0` : la conversion est prouvée sur le VERDICT '
         'lui-même (le chemin provider ne produit pas `perdu` sur Simple '
         'Gagnant, mesuré en O2)', () async {
       await _sansReseau(() async {
@@ -602,8 +613,8 @@ void main() {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1',
-            _resultat([_rapGagnant(rembourse: true)]),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultat([_rapGagnant(rembourse: true)]),
             enregistrerMontantOfficiel: true);
         final memoire = _enMemoire(pmu, 'p1');
         expect(memoire.montantOfficielPmu, isNull,
@@ -650,7 +661,8 @@ void main() {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
         expect(m.montantGainManuel, isNull);
@@ -683,17 +695,21 @@ void main() {
       });
     });
 
-    test('M2 gain manuel IDENTIQUE à l\'officiel : les deux informations '
+    test(
+        'M2 gain manuel IDENTIQUE à l\'officiel : les deux informations '
         'sont conservées durablement (support de la notification unique)',
         () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 75.0)]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 75.0)]);
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
         expect(m.montantGainManuel, 75.0, reason: 'le manuel est intact');
-        expect(m.montantOfficielPmu, 75.0, reason: 'l\'officiel est enregistré');
+        expect(m.montantOfficielPmu, 75.0,
+            reason: 'l\'officiel est enregistré');
         expect(m.decisionGainPmu, isNull,
             reason: 'aucune décision automatique, même en cas d\'égalité');
         final d = store.predictionParId('p1')!;
@@ -703,20 +719,25 @@ void main() {
       });
     });
 
-    test('M3 gain manuel DIFFÉRENT : le manuel reste le montant ACTIF, '
+    test(
+        'M3 gain manuel DIFFÉRENT : le manuel reste le montant ACTIF, '
         'l\'officiel est enregistré en attente de décision', () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 40.0)]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 40.0)]);
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
-        expect(m.montantGainManuel, 40.0, reason: 'le manuel n\'est pas écrasé');
+        expect(m.montantGainManuel, 40.0,
+            reason: 'le manuel n\'est pas écrasé');
         expect(m.montantOfficielPmu, 75.0, reason: 'l\'officiel est conservé');
         expect(m.decisionGainPmu, isNull,
             reason: 'AUCUNE décision Accepter/Refuser automatique');
         expect(m.gainRetenuBrut, 40.0,
-            reason: 'le manuel fait foi tant que l\'utilisateur n\'a pas tranché');
+            reason:
+                'le manuel fait foi tant que l\'utilisateur n\'a pas tranché');
         final d = store.predictionParId('p1')!;
         expect(d['montantGainManuel'], 40.0);
         expect(d['montantOfficielPmu'], 75.0);
@@ -724,12 +745,15 @@ void main() {
       });
     });
 
-    test('M4 gain manuel `0.0` : véritable saisie, jamais assimilée à une '
+    test(
+        'M4 gain manuel `0.0` : véritable saisie, jamais assimilée à une '
         'absence', () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 0.0)]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 0.0)]);
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
         expect(m.montantGainManuel, 0.0);
@@ -751,7 +775,8 @@ void main() {
             manuelAvantDecision: 40.0,
           ),
         ]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
         expect(m.decisionGainPmu, DecisionGainPmu.refuse,
@@ -764,12 +789,15 @@ void main() {
       });
     });
 
-    test('M6 comparaison au CENTIME : 75,00 et 75,001 sont deux montants '
+    test(
+        'M6 comparaison au CENTIME : 75,00 et 75,001 sont deux montants '
         'différents — aucun arrondi silencieux', () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 75.001)]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 75.001)]);
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final m = _enMemoire(pmu, 'p1');
         expect(m.montantGainManuel, 75.001);
@@ -790,8 +818,10 @@ void main() {
     test('P1 le montant officiel survit à un REDÉMARRAGE complet', () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 40.0)]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 40.0)]);
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         await pmu.sauvegardeTerminee();
 
@@ -813,7 +843,8 @@ void main() {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final d = store.predictionParId('p1')!;
         expect(d['montantOfficielPmu'], 75.0);
@@ -843,17 +874,20 @@ void main() {
       });
     });
 
-    test('P3 IDEMPOTENCE : deux écritures du même verdict ne changent rien '
+    test(
+        'P3 IDEMPOTENCE : deux écritures du même verdict ne changent rien '
         'et n\'ajoutent aucun doublon', () async {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         final apres1 = store.predictionsBrutes().length;
         final m1 = _enMemoire(pmu, 'p1').montantOfficielPmu;
 
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
 
         expect(store.predictionsBrutes().length, apres1,
@@ -863,12 +897,14 @@ void main() {
       });
     });
 
-    test('P4 DÉSACTIVÉ PAR DÉFAUT : sans le drapeau, AUCUN montant officiel '
+    test(
+        'P4 DÉSACTIVÉ PAR DÉFAUT : sans le drapeau, AUCUN montant officiel '
         'n\'est écrit (les appelants historiques sont intacts)', () async {
       await _sansReseau(() async {
         final store = _Store();
         final pmu = await _providerAvec(store, [_ticket()]);
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple());
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple());
         expect(_enMemoire(pmu, 'p1').montantOfficielPmu, isNull,
             reason: 'le défaut ne doit rien écrire');
         expect(_enMemoire(pmu, 'p1').etatGain, EtatGain.attribue,
@@ -876,7 +912,8 @@ void main() {
       });
     });
 
-    test('P5 un officiel déjà établi n\'est PAS effacé par un verdict '
+    test(
+        'P5 un officiel déjà établi n\'est PAS effacé par un verdict '
         'ultérieur qui ne permet aucun montant', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -885,13 +922,15 @@ void main() {
         ]);
         // Un second verdict est refusé par B-4.3 (verdict définitif existant) :
         // le montant officiel antérieur doit rester.
-        await pmu.appliquerVerdictGainPredictionSecurise('p1', _resultatSimple(),
+        await pmu.appliquerVerdictGainPredictionSecurise(
+            'p1', _resultatSimple(),
             enregistrerMontantOfficiel: true);
         expect(_enMemoire(pmu, 'p1').montantOfficielPmu, 55.0);
       });
     });
 
-    test('P6 le montant officiel écrit est EXACTEMENT celui du retour brut, '
+    test(
+        'P6 le montant officiel écrit est EXACTEMENT celui du retour brut, '
         'sans arrondi', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -910,7 +949,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('C — concurrence', () {
-    test('C1 une saisie manuelle survenue PENDANT l\'attente de l\'écriture '
+    test(
+        'C1 une saisie manuelle survenue PENDANT l\'attente de l\'écriture '
         'officielle survit (mémoire ET disque)', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -934,7 +974,8 @@ void main() {
       });
     });
 
-    test('C2 deux écritures officielles concurrentes : la dernière génération '
+    test(
+        'C2 deux écritures officielles concurrentes : la dernière génération '
         'gagne, aucun mélange de champs', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -975,7 +1016,8 @@ void main() {
       });
     });
 
-    test('C4 génération obsolète : une opération antérieure ne rétablit pas '
+    test(
+        'C4 génération obsolète : une opération antérieure ne rétablit pas '
         'un état périmé', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -997,7 +1039,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('F — échecs et divergence', () {
-    test('F1 sauvegarde refusée : le montant officiel n\'est PAS confirmé '
+    test(
+        'F1 sauvegarde refusée : le montant officiel n\'est PAS confirmé '
         'et n\'est pas laissé en mémoire', () async {
       await _sansReseau(() async {
         final store = _Store();
@@ -1030,7 +1073,8 @@ void main() {
         () async {
       await _sansReseau(() async {
         final store = _Store();
-        final pmu = await _providerAvec(store, [_ticket(montantGainManuel: 12.0)]);
+        final pmu =
+            await _providerAvec(store, [_ticket(montantGainManuel: 12.0)]);
 
         // ① POSER LA DIVERGENCE — mesure obligatoire, deux conditions.
         //
@@ -1054,7 +1098,8 @@ void main() {
             reason: 'la mémoire, elle, porte encore 12,0');
 
         store.refusRestants = 2;
-        final issueManuelle = await pmu.enregistrerGainManuelPrediction('p1', 99.0);
+        final issueManuelle =
+            await pmu.enregistrerGainManuelPrediction('p1', 99.0);
         expect(issueManuelle, IssueEcritureGain.echecNonReconcilie,
             reason: 'la divergence doit être PROUVÉE, sinon F3 ne prouve rien');
         store.refusRestants = null;

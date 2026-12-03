@@ -272,10 +272,9 @@ void main() {
     });
 
     test('la casse et les espaces ne changent pas le classement', () {
-      expect(varianteDepuisLibellePmu('  E-TIERCÉ ORDRE  '),
-          VariantePmu.ordre);
-      expect(varianteDepuisLibellePmu('e-tiercé désordre'),
-          VariantePmu.desordre);
+      expect(varianteDepuisLibellePmu('  E-TIERCÉ ORDRE  '), VariantePmu.ordre);
+      expect(
+          varianteDepuisLibellePmu('e-tiercé désordre'), VariantePmu.desordre);
     });
   });
 
@@ -406,8 +405,7 @@ void main() {
       // Aucun libellé « Couplé Désordre » n'existe côté API : mesuré.
       expect(typePmuDepuisLibelleHistorique('Couplé Désordre'),
           TypePariPmu.coupleGagnant);
-      expect(codeApiPourTypePmu(TypePariPmu.coupleGagnant),
-          'E_COUPLE_GAGNANT');
+      expect(codeApiPourTypePmu(TypePariPmu.coupleGagnant), 'E_COUPLE_GAGNANT');
     });
 
     test('la table est immuable (const) et sans entrée vide', () {
@@ -419,8 +417,7 @@ void main() {
       }
     });
 
-    test('aucun libellé historique ne pointe vers un pari à jeu variable',
-        () {
+    test('aucun libellé historique ne pointe vers un pari à jeu variable', () {
       // Les 12 libellés applicatifs ne contiennent ni Trio, ni Super4, ni
       // Multi : la table ne doit pas en inventer.
       for (final e in kLibellesHistoriquesVersTypePmu.entries) {
@@ -442,8 +439,10 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('E1/8 — cohérence avec le sous-lot A, sans le modifier', () {
     test('aucun code du module A n\'est un code étranger au référentiel', () {
-      final codesReferentiel =
-          TypePariPmu.values.map(codeApiPourTypePmu).whereType<String>().toSet();
+      final codesReferentiel = TypePariPmu.values
+          .map(codeApiPourTypePmu)
+          .whereType<String>()
+          .toSet();
       for (final type in module_a.TypePariJoue.values) {
         final code = module_a.codeApiPourType(type);
         if (code == null) continue;
@@ -521,8 +520,8 @@ void main() {
     test('les résultats sont déterministes', () {
       for (final type in TypePariPmu.values) {
         expect(codeApiPourTypePmu(type), codeApiPourTypePmu(type));
-        expect(tailleCombinaisonGagnante(type),
-            tailleCombinaisonGagnante(type));
+        expect(
+            tailleCombinaisonGagnante(type), tailleCombinaisonGagnante(type));
         expect(exigeOrdreExactSaisie(type), exigeOrdreExactSaisie(type));
       }
     });
@@ -531,8 +530,8 @@ void main() {
       for (final lib in ['', ' ', '?', 'e-', 'NP', '0', 'é' * 500]) {
         expect(() => varianteDepuisLibellePmu(lib), returnsNormally);
         expect(() => typePmuDepuisLibelleHistorique(lib), returnsNormally);
-        expect(() => estTicketApplicatifHorsReferentielPmu(lib),
-            returnsNormally);
+        expect(
+            () => estTicketApplicatifHorsReferentielPmu(lib), returnsNormally);
       }
     });
   });

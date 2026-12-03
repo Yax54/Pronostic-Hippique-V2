@@ -50,7 +50,8 @@ void main() {
         'Quinté+',
       ];
       for (final t in monoComposante) {
-        expect(estTypeGagnantPlace(t), isFalse, reason: 'ne doit pas matcher: $t');
+        expect(estTypeGagnantPlace(t), isFalse,
+            reason: 'ne doit pas matcher: $t');
       }
     });
 

@@ -91,13 +91,27 @@ ZtReunion _reunion({
 Map<String, Object> _prefs() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -147,7 +161,8 @@ void main() {
   //  Donc : aucune date sélectionnable, aucune divergence possible via l'UI.
   //  Ce test fige cette observation au niveau service.
   // ═══════════════════════════════════════════════════════════════════════
-  test('H8/A — le comptage utilise une date figée, la recréation une date '
+  test(
+      'H8/A — le comptage utilise une date figée, la recréation une date '
       'fraîche : ils peuvent diverger au passage de minuit', () async {
     // Une réunion "hier" et une "aujourd'hui"
     final rHier = _reunion(code: 'R1', nbCourses: 2, date: _hier());
@@ -156,8 +171,7 @@ void main() {
 
     // ── État 1 : l'écran a été construit HIER (sa date est figée) ────────
     final dateEcran = DateTime.now().subtract(const Duration(days: 1));
-    final (totalEcran, manquantsEcran) =
-        _compterManquants(reunions, dateEcran);
+    final (totalEcran, manquantsEcran) = _compterManquants(reunions, dateEcran);
 
     // ── La recréation, elle, utilise DateTime.now() en interne ───────────
     final nbCrees =
@@ -194,10 +208,14 @@ void main() {
   //  disponible, il ne faut pas supprimer cette possibilité ».
   //  On vérifie que le batch auto accepte bien les 3 dates.
   // ═══════════════════════════════════════════════════════════════════════
-  test('H8/B — l\'enregistrement automatique accepte aujourd\'hui, demain '
+  test(
+      'H8/B — l\'enregistrement automatique accepte aujourd\'hui, demain '
       'et hier (comportement à préserver)', () async {
-    final dates = {'hier': _hier(), 'aujourdhui': _aujourdhui(),
-                   'demain': _demain()};
+    final dates = {
+      'hier': _hier(),
+      'aujourdhui': _aujourdhui(),
+      'demain': _demain()
+    };
     final reunions = <ZtReunion>[
       _reunion(code: 'R1', nbCourses: 1, date: dates['hier']!),
       _reunion(code: 'R2', nbCourses: 1, date: dates['aujourdhui']!),
@@ -214,23 +232,26 @@ void main() {
         if (IaMemoryService.instance.getPronostic(key) != null) continue;
         final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
         batch.add({
-          'courseKey': key, 'course': c, 'partantsClasses': pc,
-          'scoresCriteres': sc, 'confiance': c.confianceIA,
+          'courseKey': key,
+          'course': c,
+          'partantsClasses': pc,
+          'scoresCriteres': sc,
+          'confiance': c.confianceIA,
           'typePariConseille': 'Quinté+',
         });
       }
     }
     await IaMemoryService.instance.enregistrerPronosticsBatch(batch);
 
-    final cles = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toList();
+    final cles =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
 
     // ignore: avoid_print
     print('  [H8/B] batch auto a enregistré ${cles.length} courses : $cles');
 
     for (final entry in dates.entries) {
-      final attendu = 'R${reunions.indexWhere((r) => r.dateStr == entry.value) + 1}'
+      final attendu =
+          'R${reunions.indexWhere((r) => r.dateStr == entry.value) + 1}'
           'C1_${entry.value}';
       expect(cles.contains(attendu), isTrue,
           reason: '${entry.key} doit être enregistré par le chemin auto');
@@ -260,7 +281,8 @@ void main() {
         '(0 = aucune fabrication rétroactive)');
 
     expect(nb, 0,
-        reason: 'une date passée ne doit rien créer : le filtre « aujourd\'hui » '
+        reason:
+            'une date passée ne doit rien créer : le filtre « aujourd\'hui » '
             'joue déjà le rôle de garde-fou');
     expect(IaMemoryService.instance.pronostics, isEmpty);
   });
@@ -269,7 +291,8 @@ void main() {
   //  H8/D — Les pronostics déjà enregistrés survivent, quelle que soit
   //  leur date (décision utilisateur n°4)
   // ═══════════════════════════════════════════════════════════════════════
-  test('H8/D — une recréation ne supprime jamais les pronostics d\'autres '
+  test(
+      'H8/D — une recréation ne supprime jamais les pronostics d\'autres '
       'dates', () async {
     // On enregistre hier + demain via le batch (chemin qui accepte tout)
     final rHier = _reunion(code: 'R1', nbCourses: 1, date: _hier());
@@ -283,23 +306,24 @@ void main() {
       final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
       batch.add({
         'courseKey': 'R${numR}C${c.numCourse}_${_fmt(c.heureDateTime)}',
-        'course': c, 'partantsClasses': pc, 'scoresCriteres': sc,
-        'confiance': c.confianceIA, 'typePariConseille': 'Quinté+',
+        'course': c,
+        'partantsClasses': pc,
+        'scoresCriteres': sc,
+        'confiance': c.confianceIA,
+        'typePariConseille': 'Quinté+',
       });
     }
     await IaMemoryService.instance.enregistrerPronosticsBatch(batch);
-    final avant = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toSet();
+    final avant =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet();
     expect(avant.length, 2);
 
     // Recréation pour aujourd'hui
     await IaMemoryService.instance.recreerPronosticsManquants(
         [_reunion(code: 'R3', nbCourses: 2, date: _aujourdhui())]);
 
-    final apres = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toSet();
+    final apres =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet();
 
     // ignore: avoid_print
     print('  [H8/D] avant=$avant');

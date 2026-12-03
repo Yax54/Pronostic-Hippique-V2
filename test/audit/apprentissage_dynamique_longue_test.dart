@@ -43,15 +43,24 @@ import '../support/atelier_apprentissage.dart';
 
 /// Notes DÉCROISSANTES avec le rang : les 19 critères sont pertinents.
 ScoresCriteres notesAlignees(int numero) => ScoresCriteres(
-      forme: 96.0 - numero * 6, gains: 96.0 - numero * 6,
-      record: 96.0 - numero * 6, cote: 96.0 - numero * 6,
-      constance: 96.0 - numero * 6, victoires: 96.0 - numero * 6,
-      discipline: 96.0 - numero * 6, distSpec: 96.0 - numero * 6,
-      jockey: 96.0 - numero * 6, repos: 96.0 - numero * 6,
-      hippo: 96.0 - numero * 6, entraineur: 96.0 - numero * 6,
-      elo: 96.0 - numero * 6, terrain: 96.0 - numero * 6,
-      divergence: 96.0 - numero * 6, poidsRel: 96.0 - numero * 6,
-      progression: 96.0 - numero * 6, mouvCote: 96.0 - numero * 6,
+      forme: 96.0 - numero * 6,
+      gains: 96.0 - numero * 6,
+      record: 96.0 - numero * 6,
+      cote: 96.0 - numero * 6,
+      constance: 96.0 - numero * 6,
+      victoires: 96.0 - numero * 6,
+      discipline: 96.0 - numero * 6,
+      distSpec: 96.0 - numero * 6,
+      jockey: 96.0 - numero * 6,
+      repos: 96.0 - numero * 6,
+      hippo: 96.0 - numero * 6,
+      entraineur: 96.0 - numero * 6,
+      elo: 96.0 - numero * 6,
+      terrain: 96.0 - numero * 6,
+      divergence: 96.0 - numero * 6,
+      poidsRel: 96.0 - numero * 6,
+      progression: 96.0 - numero * 6,
+      mouvCote: 96.0 - numero * 6,
       placeDepart: 96.0 - numero * 6,
     );
 
@@ -64,14 +73,25 @@ ScoresCriteres notesUnCritereFort(int numero, String fort) {
   };
   base[fort] = 118.0 - numero * 20; // pente forte, bornée à 100 par le moteur
   return ScoresCriteres(
-    forme: base['forme']!, gains: base['gains']!, record: base['record']!,
-    cote: base['cote']!, constance: base['constance']!,
-    victoires: base['victoires']!, discipline: base['discipline']!,
-    distSpec: base['distSpec']!, jockey: base['jockey']!, repos: base['repos']!,
-    hippo: base['hippo']!, entraineur: base['entraineur']!, elo: base['elo']!,
-    terrain: base['terrain']!, divergence: base['divergence']!,
-    poidsRel: base['poidsRel']!, progression: base['progression']!,
-    mouvCote: base['mouvCote']!, placeDepart: base['placeDepart']!,
+    forme: base['forme']!,
+    gains: base['gains']!,
+    record: base['record']!,
+    cote: base['cote']!,
+    constance: base['constance']!,
+    victoires: base['victoires']!,
+    discipline: base['discipline']!,
+    distSpec: base['distSpec']!,
+    jockey: base['jockey']!,
+    repos: base['repos']!,
+    hippo: base['hippo']!,
+    entraineur: base['entraineur']!,
+    elo: base['elo']!,
+    terrain: base['terrain']!,
+    divergence: base['divergence']!,
+    poidsRel: base['poidsRel']!,
+    progression: base['progression']!,
+    mouvCote: base['mouvCote']!,
+    placeDepart: base['placeDepart']!,
   );
 }
 
@@ -83,14 +103,25 @@ ScoresCriteres notesAvecUnCritereNeutre(int numero, String neutre) {
   };
   base[neutre] = 50.0;
   return ScoresCriteres(
-    forme: base['forme']!, gains: base['gains']!, record: base['record']!,
-    cote: base['cote']!, constance: base['constance']!,
-    victoires: base['victoires']!, discipline: base['discipline']!,
-    distSpec: base['distSpec']!, jockey: base['jockey']!, repos: base['repos']!,
-    hippo: base['hippo']!, entraineur: base['entraineur']!, elo: base['elo']!,
-    terrain: base['terrain']!, divergence: base['divergence']!,
-    poidsRel: base['poidsRel']!, progression: base['progression']!,
-    mouvCote: base['mouvCote']!, placeDepart: base['placeDepart']!,
+    forme: base['forme']!,
+    gains: base['gains']!,
+    record: base['record']!,
+    cote: base['cote']!,
+    constance: base['constance']!,
+    victoires: base['victoires']!,
+    discipline: base['discipline']!,
+    distSpec: base['distSpec']!,
+    jockey: base['jockey']!,
+    repos: base['repos']!,
+    hippo: base['hippo']!,
+    entraineur: base['entraineur']!,
+    elo: base['elo']!,
+    terrain: base['terrain']!,
+    divergence: base['divergence']!,
+    poidsRel: base['poidsRel']!,
+    progression: base['progression']!,
+    mouvCote: base['mouvCote']!,
+    placeDepart: base['placeDepart']!,
   );
 }
 
@@ -217,7 +248,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  D0 — LE DÉFAUT DU CYCLE 1 EST-IL TRANSITOIRE OU PERMANENT ? (§8, §10)
   // ═══════════════════════════════════════════════════════════════════════
-  test('D0 — le signe du gradient survit-il à la projection, cycle après cycle ?',
+  test(
+      'D0 — le signe du gradient survit-il à la projection, cycle après cycle ?',
       () async {
     await preparer(nombreCycles: 40, amorce: 12);
     final lignes = <String>[];
@@ -225,28 +257,25 @@ void main() {
     var signesInverses = 0;
     final lr = lrGlobal();
 
-    await derouler(40, notes: (numero, cycle) => notesAlignees(numero),
+    await derouler(40,
+        notes: (numero, cycle) => notesAlignees(numero),
         suivi: (i, c) {
-      if (!c.aAppris) return;
-      // Un cycle « respecte son signal » si, sur les critères de base (facteur
-      // 1.0, donc aucun amortissement), la variation OBTENUE a le signe de la
-      // discrimination. La discrimination est positive dans ce scénario.
-      final respects = kBase
-          .where((k) => c.obtenu_(k) > 0)
-          .length;
-      final inverses = kBase
-          .where((k) => c.obtenu_(k) < 0)
-          .length;
-      signesRespectes += respects;
-      signesInverses += inverses;
-      if (i < 12 || i % 10 == 0) {
-        final somme = sommeCle(c.obtenu, kCles);
-        lignes.add('[D0] cycle ${i.toString().padLeft(2)} | Σ avant='
-            '${_f(sommeCle(c.avant, kCles))} | Σ obtenu=${_f(somme)} | '
-            'base ↑$respects ↓$inverses | forme ${c.obtenu_('forme').toStringAsExponential(3)}'
-            ' | cote ${c.obtenu_('cote').toStringAsExponential(3)}');
-      }
-    });
+          if (!c.aAppris) return;
+          // Un cycle « respecte son signal » si, sur les critères de base (facteur
+          // 1.0, donc aucun amortissement), la variation OBTENUE a le signe de la
+          // discrimination. La discrimination est positive dans ce scénario.
+          final respects = kBase.where((k) => c.obtenu_(k) > 0).length;
+          final inverses = kBase.where((k) => c.obtenu_(k) < 0).length;
+          signesRespectes += respects;
+          signesInverses += inverses;
+          if (i < 12 || i % 10 == 0) {
+            final somme = sommeCle(c.obtenu, kCles);
+            lignes.add('[D0] cycle ${i.toString().padLeft(2)} | Σ avant='
+                '${_f(sommeCle(c.avant, kCles))} | Σ obtenu=${_f(somme)} | '
+                'base ↑$respects ↓$inverses | forme ${c.obtenu_('forme').toStringAsExponential(3)}'
+                ' | cote ${c.obtenu_('cote').toStringAsExponential(3)}');
+          }
+        });
     for (final l in lignes) {
       // ignore: avoid_print
       print(l);
@@ -269,18 +298,19 @@ void main() {
     await preparer(nombreCycles: 300, amorce: 12);
     final etats = <int, Map<String, double>>{};
     var maxMvt = 0.0;
-    await derouler(300, notes: (numero, cycle) => notesAlignees(numero),
+    await derouler(300,
+        notes: (numero, cycle) => notesAlignees(numero),
         suivi: (i, c) {
-      if (i % 25 == 0 || i == 299) {
-        etats[i] = Map<String, double>.from(c.obtenu);
-      }
-      if (i > 250) {
-        final m = kCles
-            .map((k) => c.obtenu_(k).abs())
-            .reduce((a, b) => a > b ? a : b);
-        if (m > maxMvt) maxMvt = m;
-      }
-    });
+          if (i % 25 == 0 || i == 299) {
+            etats[i] = Map<String, double>.from(c.obtenu);
+          }
+          if (i > 250) {
+            final m = kCles
+                .map((k) => c.obtenu_(k).abs())
+                .reduce((a, b) => a > b ? a : b);
+            if (m > maxMvt) maxMvt = m;
+          }
+        });
 
     // ignore: avoid_print
     print('');
@@ -290,7 +320,7 @@ void main() {
     final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
     for (final k in kCles) {
       final v0 = etats[0]![k]!;
-      final v50 = etats[50] ?[k] ?? double.nan;
+      final v50 = etats[50]?[k] ?? double.nan;
       final v150 = etats[150]?[k] ?? double.nan;
       final v299 = etats[299]![k]!;
       final etat = (v299 - bornes[k]![0]).abs() < 1e-9
@@ -341,18 +371,19 @@ void main() {
     await derouler(400,
         notes: (numero, cycle) => cycle < 150
             ? notesAlignees(numero)
-            : notesUnCritereFort(numero, cible), suivi: (i, c) {
-      if (i % 40 == 0 || i == 399) {
-        poids[i] = c.obtenu[cible]!;
-        poidsTemoin[i] = c.obtenu[temoin]!;
-        // La part du groupe enrichi est mesurée à chaque point : c'est elle qui
-        // dit si le groupe est SOUS ou AU plafond collectif (0,40). Sans cette
-        // mesure, toute explication par la saturation serait une supposition.
-        partEnrichie[i] = sommeCle(c.obtenu, kEnrichis);
-        final geles = gelesSuspects(c);
-        suivi[i] = geles.length.toDouble();
-      }
-    });
+            : notesUnCritereFort(numero, cible),
+        suivi: (i, c) {
+          if (i % 40 == 0 || i == 399) {
+            poids[i] = c.obtenu[cible]!;
+            poidsTemoin[i] = c.obtenu[temoin]!;
+            // La part du groupe enrichi est mesurée à chaque point : c'est elle qui
+            // dit si le groupe est SOUS ou AU plafond collectif (0,40). Sans cette
+            // mesure, toute explication par la saturation serait une supposition.
+            partEnrichie[i] = sommeCle(c.obtenu, kEnrichis);
+            final geles = gelesSuspects(c);
+            suivi[i] = geles.length.toDouble();
+          }
+        });
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
@@ -426,7 +457,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  D3 — CRITÈRE NON ALIMENTÉ PUIS RÉALIMENTÉ (§10)
   // ═══════════════════════════════════════════════════════════════════════
-  test('D3 — critère neutre (peu alimenté) puis réalimenté : '
+  test(
+      'D3 — critère neutre (peu alimenté) puis réalimenté : '
       'l\'IA le récupère-t-elle ?', () async {
     const cible = 'jockey';
     // TÉMOIN — `distSpec` partage le groupe ET le coefficient (0,5) de
@@ -441,23 +473,24 @@ void main() {
     await derouler(400,
         notes: (numero, cycle) => cycle < 150
             ? notesAvecUnCritereNeutre(numero, cible)
-            : notesAlignees(numero), suivi: (i, c) {
-      if (i % 40 == 0 || i == 399) {
-        poids[i] = c.obtenu[cible]!;
-        poidsTemoin[i] = c.obtenu[temoin]!;
-        // DEUX variations distinctes, et il est indispensable de ne pas les
-        // confondre :
-        //   obtenu_   = post-projection  → contient la renormalisation Σ 1,26→1,00
-        //   propose_  = pré-projection   = momentum × facteur (gradient seul)
-        // MESURE : sur un critère de discrimination NULLE, `obtenu_` vaut
-        // 1.91e-2 au cycle 0 alors que le gradient est nul. C'est la PROJECTION
-        // qui déplace le poids, pas l'apprentissage. Assertter `obtenu_ == 0`
-        // aurait donc été une assertion FAUSSE — elle a été mesurée fausse et
-        // corrigée, pas contournée.
-        mvtsObtenus[i] = c.obtenu_(cible);
-        mvtsProposes[i] = c.propose_(cible);
-      }
-    });
+            : notesAlignees(numero),
+        suivi: (i, c) {
+          if (i % 40 == 0 || i == 399) {
+            poids[i] = c.obtenu[cible]!;
+            poidsTemoin[i] = c.obtenu[temoin]!;
+            // DEUX variations distinctes, et il est indispensable de ne pas les
+            // confondre :
+            //   obtenu_   = post-projection  → contient la renormalisation Σ 1,26→1,00
+            //   propose_  = pré-projection   = momentum × facteur (gradient seul)
+            // MESURE : sur un critère de discrimination NULLE, `obtenu_` vaut
+            // 1.91e-2 au cycle 0 alors que le gradient est nul. C'est la PROJECTION
+            // qui déplace le poids, pas l'apprentissage. Assertter `obtenu_ == 0`
+            // aurait donc été une assertion FAUSSE — elle a été mesurée fausse et
+            // corrigée, pas contournée.
+            mvtsObtenus[i] = c.obtenu_(cible);
+            mvtsProposes[i] = c.propose_(cible);
+          }
+        });
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
@@ -568,47 +601,73 @@ void main() {
             for (final k in kCles) k: 96.0 - numero * 6,
           };
           if (enrichisForts) {
-            for (final k in kEnrichis) { base[k] = 96.0 - numero * 30; }
+            for (final k in kEnrichis) {
+              base[k] = 96.0 - numero * 30;
+            }
           } else {
-            for (final k in kEnrichis) { base[k] = 50.0; }
+            for (final k in kEnrichis) {
+              base[k] = 50.0;
+            }
           }
           return ScoresCriteres(
-            forme: base['forme']!, gains: base['gains']!,
-            record: base['record']!, cote: base['cote']!,
-            constance: base['constance']!, victoires: base['victoires']!,
-            discipline: base['discipline']!, distSpec: base['distSpec']!,
-            jockey: base['jockey']!, repos: base['repos']!,
-            hippo: base['hippo']!, entraineur: base['entraineur']!,
-            elo: base['elo']!, terrain: base['terrain']!,
-            divergence: base['divergence']!, poidsRel: base['poidsRel']!,
-            progression: base['progression']!, mouvCote: base['mouvCote']!,
+            forme: base['forme']!,
+            gains: base['gains']!,
+            record: base['record']!,
+            cote: base['cote']!,
+            constance: base['constance']!,
+            victoires: base['victoires']!,
+            discipline: base['discipline']!,
+            distSpec: base['distSpec']!,
+            jockey: base['jockey']!,
+            repos: base['repos']!,
+            hippo: base['hippo']!,
+            entraineur: base['entraineur']!,
+            elo: base['elo']!,
+            terrain: base['terrain']!,
+            divergence: base['divergence']!,
+            poidsRel: base['poidsRel']!,
+            progression: base['progression']!,
+            mouvCote: base['mouvCote']!,
             placeDepart: base['placeDepart']!,
           );
         },
       );
       final parts = <double>[];
-      await derouler(250,
-          notes: (numero, cycle) {
-            final b = <String, double>{
-              for (final k in kCles) k: 96.0 - numero * 6,
-            };
-            if (enrichisForts) {
-              for (final k in kEnrichis) { b[k] = 96.0 - numero * 30; }
-            } else {
-              for (final k in kEnrichis) { b[k] = 50.0; }
-            }
-            return ScoresCriteres(
-              forme: b['forme']!, gains: b['gains']!, record: b['record']!,
-              cote: b['cote']!, constance: b['constance']!,
-              victoires: b['victoires']!, discipline: b['discipline']!,
-              distSpec: b['distSpec']!, jockey: b['jockey']!,
-              repos: b['repos']!, hippo: b['hippo']!,
-              entraineur: b['entraineur']!, elo: b['elo']!,
-              terrain: b['terrain']!, divergence: b['divergence']!,
-              poidsRel: b['poidsRel']!, progression: b['progression']!,
-              mouvCote: b['mouvCote']!, placeDepart: b['placeDepart']!,
-            );
-          }, suivi: (i, c) {
+      await derouler(250, notes: (numero, cycle) {
+        final b = <String, double>{
+          for (final k in kCles) k: 96.0 - numero * 6,
+        };
+        if (enrichisForts) {
+          for (final k in kEnrichis) {
+            b[k] = 96.0 - numero * 30;
+          }
+        } else {
+          for (final k in kEnrichis) {
+            b[k] = 50.0;
+          }
+        }
+        return ScoresCriteres(
+          forme: b['forme']!,
+          gains: b['gains']!,
+          record: b['record']!,
+          cote: b['cote']!,
+          constance: b['constance']!,
+          victoires: b['victoires']!,
+          discipline: b['discipline']!,
+          distSpec: b['distSpec']!,
+          jockey: b['jockey']!,
+          repos: b['repos']!,
+          hippo: b['hippo']!,
+          entraineur: b['entraineur']!,
+          elo: b['elo']!,
+          terrain: b['terrain']!,
+          divergence: b['divergence']!,
+          poidsRel: b['poidsRel']!,
+          progression: b['progression']!,
+          mouvCote: b['mouvCote']!,
+          placeDepart: b['placeDepart']!,
+        );
+      }, suivi: (i, c) {
         if (i % 25 == 0 || i == 249) {
           parts.add(sommeCle(c.obtenu, kEnrichis));
         }
@@ -633,8 +692,10 @@ void main() {
     print('[D4] ⇒ maximum observé (forts) = ${_f(maxFort)} · minimum observé '
         '(neutres) = ${_f(minFaible)} · bornes de production [0.18, 0.40]');
     expect(maxFort, lessThanOrEqualTo(0.40 + 1e-9),
-        reason: 'C4 : le plafond collectif de 0,40 ne doit jamais être franchi');
+        reason:
+            'C4 : le plafond collectif de 0,40 ne doit jamais être franchi');
     expect(minFaible, greaterThanOrEqualTo(0.18 - 1e-9),
-        reason: 'C4 : le plancher collectif de 0,18 ne doit jamais être franchi');
+        reason:
+            'C4 : le plancher collectif de 0,18 ne doit jamais être franchi');
   });
 }

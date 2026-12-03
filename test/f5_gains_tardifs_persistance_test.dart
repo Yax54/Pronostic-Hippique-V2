@@ -124,9 +124,8 @@ void main() {
       // État 1 : on pose le marqueur de notification.
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(
-                  id: 's1', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson())
+          jsonEncode(
+              _ticket(id: 's1', gainManuel: 20.0, gainOfficiel: 75.0).toJson())
         ],
       });
       var m = await MemoireGainsTardifsNotifies.ouvrir();
@@ -140,9 +139,8 @@ void main() {
       // Restauration : on remet l'état sauvegardé.
       SharedPreferences.setMockInitialValues(<String, Object>{
         _cleTickets: [
-          jsonEncode(_ticket(
-                  id: 's1', gainManuel: 20.0, gainOfficiel: 75.0)
-              .toJson())
+          jsonEncode(
+              _ticket(id: 's1', gainManuel: 20.0, gainOfficiel: 75.0).toJson())
         ],
         kClePrefsGainsTardifsNotifies: sauvegarde!,
       });
@@ -178,7 +176,9 @@ void main() {
   group('P4 — PLANIFICATEUR : non-réentrance et distance minimale', () {
     test('P4.1 deux appels rapprochés ne produisent QU\'UN cycle', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        _cleTickets: [jsonEncode(_ticket(id: 'q1', gainOfficiel: 5.0).toJson())],
+        _cleTickets: [
+          jsonEncode(_ticket(id: 'q1', gainOfficiel: 5.0).toJson())
+        ],
       });
       final provider = PmuProvider();
       await provider.reloadPredictions();
@@ -212,7 +212,9 @@ void main() {
     test('P4.2 après la distance minimale, un nouveau cycle est permis',
         () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        _cleTickets: [jsonEncode(_ticket(id: 'q2', gainOfficiel: 5.0).toJson())],
+        _cleTickets: [
+          jsonEncode(_ticket(id: 'q2', gainOfficiel: 5.0).toJson())
+        ],
       });
       final provider = PmuProvider();
       await provider.reloadPredictions();
@@ -241,7 +243,8 @@ void main() {
       planificateur.arreter();
     });
 
-    test('P4.3 une erreur de cycle ne remonte PAS et n\'empêche rien', () async {
+    test('P4.3 une erreur de cycle ne remonte PAS et n\'empêche rien',
+        () async {
       final planificateur = PlanificateurGainsTardifs(
         fabrique: () async => throw StateError('support indisponible'),
       );

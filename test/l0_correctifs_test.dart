@@ -164,7 +164,9 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [4], [7], [2]
+        [4],
+        [7],
+        [2]
       ],
     ));
 
@@ -174,7 +176,9 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [4], [7], [2]
+              [4],
+              [7],
+              [2]
             ]
           },
         }),
@@ -194,7 +198,9 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2], [3]
+        [1],
+        [2],
+        [3]
       ],
     ));
 
@@ -204,7 +210,9 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [9], [8], [7]
+              [9],
+              [8],
+              [7]
             ]
           },
         }),
@@ -223,7 +231,9 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2], [3]
+        [1],
+        [2],
+        [3]
       ],
     ));
     final avant = store.brut('arrivee_officielle_complete_v1_2025-01');
@@ -235,7 +245,9 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [9], [8], [7]
+              [9],
+              [8],
+              [7]
             ]
           },
         }),
@@ -254,7 +266,9 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2], [3]
+        [1],
+        [2],
+        [3]
       ],
     ));
     await svc.restaurerDepuisBackup({
@@ -263,7 +277,9 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [9], [8], [7]
+              [9],
+              [8],
+              [7]
             ]
           },
         }),
@@ -271,9 +287,14 @@ void main() {
     });
 
     await redemarrer(svc);
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2], [3]
-    ]), reason: 'TÉMOIN : la sauvegarde n\'a jamais écrasé le local');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2],
+          [3]
+        ]),
+        reason: 'TÉMOIN : la sauvegarde n\'a jamais écrasé le local');
   });
 
   test('C1-5 quantification : doublons et conflits enfin séparés', () async {
@@ -283,7 +304,8 @@ void main() {
       await svc.enregistrer(EntreeArrivee(
         courseKey: 'R1C${i}_16012025',
         rangs: [
-          [i], [i + 10]
+          [i],
+          [i + 10]
         ],
       ));
     }
@@ -295,27 +317,32 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [91], [92]
+              [91],
+              [92]
             ]
           },
           'R1C2_16012025': {
             'rangs': [
-              [93], [94]
+              [93],
+              [94]
             ]
           },
           'R1C3_16012025': {
             'rangs': [
-              [3], [13]
+              [3],
+              [13]
             ]
           },
           'R1C6_16012025': {
             'rangs': [
-              [6], [16]
+              [6],
+              [16]
             ]
           },
           'R1C7_16012025': {
             'rangs': [
-              [7], [17]
+              [7],
+              [17]
             ]
           },
         }),
@@ -335,9 +362,11 @@ void main() {
   test('C1-6 l\'ordre d\'un ex æquo compte : [4,7] ≠ [7,4]', () {
     expect(
       ArriveeOfficielleService.memeArrivee(<List<int>>[
-        [4, 7], [2]
+        [4, 7],
+        [2]
       ], <List<int>>[
-        [4, 7], [2]
+        [4, 7],
+        [2]
       ]),
       isTrue,
     );
@@ -352,9 +381,12 @@ void main() {
     );
     expect(
       ArriveeOfficielleService.memeArrivee(<List<int>>[
-        [1], [2]
+        [1],
+        [2]
       ], <List<int>>[
-        [1], [2], [3]
+        [1],
+        [2],
+        [3]
       ]),
       isFalse,
       reason: 'nombre de groupes différent → divergent',
@@ -373,7 +405,8 @@ void main() {
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     debugPrint('C2-1 res=$res  file=${store.contientFile}');
@@ -389,9 +422,13 @@ void main() {
     expect(svc.nbEnAttente, 1,
         reason: 'TÉMOIN : avant correctif, la file était vide après restart');
     expect(svc.clesEnAttente, equals(<String>['R1C1_16012025']));
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]), reason: 'l\'arrivée reste lisible depuis la file');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]),
+        reason: 'l\'arrivée reste lisible depuis la file');
   });
 
   test('C2-1b rejeu après redémarrage : l\'entrée atteint enfin son shard',
@@ -401,7 +438,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
 
@@ -420,9 +458,13 @@ void main() {
         reason: 'TÉMOIN : la file est nettoyée quand elle est vide');
 
     await redemarrer(svc);
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]), reason: 'la donnée est bien dans le shard, pas dans la file');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]),
+        reason: 'la donnée est bien dans le shard, pas dans la file');
     expect(svc.nbEnAttente, 0);
   });
 
@@ -432,7 +474,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
       declares: 9,
     ));
@@ -444,9 +487,12 @@ void main() {
     final item = file.first as Map<String, dynamic>;
     expect(item['courseKey'], 'R1C1_16012025',
         reason: 'TÉMOIN : avant correctif, courseKey était ABSENTE');
-    expect(item['rangs'], equals([
-      [1], [2]
-    ]));
+    expect(
+        item['rangs'],
+        equals([
+          [1],
+          [2]
+        ]));
     expect(item['declares'], 9);
   });
 
@@ -456,16 +502,16 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
 
     final idxFile1 = store.sets.indexOf(kArriveePendingKey);
-    final idxShard = store.sets.indexWhere((k) =>
-        k == 'arrivee_officielle_complete_v1_2025-01');
+    final idxShard = store.sets
+        .indexWhere((k) => k == 'arrivee_officielle_complete_v1_2025-01');
     debugPrint('C2-3 sets=${store.sets}');
-    expect(idxFile1, isNonNegative,
-        reason: 'TÉMOIN : la file est bien écrite');
+    expect(idxFile1, isNonNegative, reason: 'TÉMOIN : la file est bien écrite');
     expect(idxShard, isNonNegative);
     expect(idxFile1, lessThan(idxShard),
         reason: 'TÉMOIN : file ÉCRITE avant le shard (secours en place)');
@@ -480,7 +526,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     await redemarrer(svc);
@@ -509,25 +556,32 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
-    store.semer(kArriveePendingKey, fileEncodee([
-      {
-        'courseKey': 'R1C1_16012025',
-        'rangs': [
-          [1], [2]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        fileEncodee([
+          {
+            'courseKey': 'R1C1_16012025',
+            'rangs': [
+              [1],
+              [2]
+            ]
+          }
+        ]));
 
     await redemarrer(svc);
     debugPrint('C2-4b nbEnAttente=${svc.nbEnAttente}');
     expect(svc.nbEnAttente, 0,
         reason: 'TÉMOIN : une entrée déjà dans un shard n\'est PAS rejouée');
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]));
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]));
   });
 
   test('C2-5 compatibilité : un export SANS courseKey reste lisible', () async {
@@ -539,7 +593,8 @@ void main() {
         'arrivee_officielle_complete_v1_2025-01': shard({
           'R1C1_16012025': {
             'rangs': [
-              [5], [6]
+              [5],
+              [6]
             ]
           },
         }),
@@ -547,7 +602,8 @@ void main() {
       'enAttente': [
         {
           'rangs': [
-            [3], [4]
+            [3],
+            [4]
           ],
           'declares': 9
         }
@@ -556,22 +612,28 @@ void main() {
 
     debugPrint('C2-5 r=$r');
     expect(r.succes, isTrue, reason: 'TÉMOIN : la sauvegarde reste acceptée');
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [5], [6]
-    ]), reason: 'le shard est restauré normalement');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [5],
+          [6]
+        ]),
+        reason: 'le shard est restauré normalement');
     // L'entrée de file sans courseKey n'est PAS devinée : elle est ignorée.
     expect(svc.nbEnAttente, 0,
         reason: 'TÉMOIN : pas de courseKey → non rejouable, jamais inventée');
   });
 
-  test('C2-6 un échec de shard laisse l\'entrée dans la file durable', () async {
+  test('C2-6 un échec de shard laisse l\'entrée dans la file durable',
+      () async {
     final svc = ArriveeOfficielleService.instance;
     store.clesEnPanne.add('arrivee_officielle_complete_v1_2025-01');
 
     final res = await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     expect(res.succes, isFalse);
@@ -630,14 +692,16 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     store.clesEnPanne.add(kFev);
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R2C1_05022025',
       rangs: [
-        [3, 5], [4]
+        [3, 5],
+        [4]
       ],
       declares: 11,
     ));
@@ -685,9 +749,13 @@ void main() {
             'n\'est abandonnée');
     expect(svc.nbEnAttente, 1,
         reason: 'POINT 4 : l\'entrée reste en attente après un échec');
-    expect(svc.arrivee('R2C1_05022025'), equals(<List<int>>[
-      [3, 5], [4]
-    ]), reason: 'POINT 3 : l\'entrée est toujours lisible, ex æquo compris');
+    expect(
+        svc.arrivee('R2C1_05022025'),
+        equals(<List<int>>[
+          [3, 5],
+          [4]
+        ]),
+        reason: 'POINT 3 : l\'entrée est toujours lisible, ex æquo compris');
 
     // ══ POINT 2 + POINT 3 — rejeu RÉUSSI au redémarrage suivant ══════════
     store.clesEnPanne.clear();
@@ -702,21 +770,29 @@ void main() {
             'mensuel');
     expect(store.contientFile, isFalse,
         reason: 'POINT 2 : la file est nettoyée une fois le shard confirmé');
-    expect(svc.nbEnAttente, 0,
-        reason: 'POINT 2 : plus rien en attente');
-    expect(svc.arrivee('R2C1_05022025'), equals(<List<int>>[
-      [3, 5], [4]
-    ]), reason: 'POINT 3 : l\'ex æquo [3,5] a traversé la sérialisation '
-        'intact — il n\'a pas été aplati en [3],[5]');
+    expect(svc.nbEnAttente, 0, reason: 'POINT 2 : plus rien en attente');
+    expect(
+        svc.arrivee('R2C1_05022025'),
+        equals(<List<int>>[
+          [3, 5],
+          [4]
+        ]),
+        reason: 'POINT 3 : l\'ex æquo [3,5] a traversé la sérialisation '
+            'intact — il n\'a pas été aplati en [3],[5]');
     expect(svc.declares('R2C1_05022025'), 11,
         reason: 'POINT 3 : les métadonnées suivent l\'arrivée');
     expect(svc.nbEntrees, 2, reason: 'POINT 3 : les deux arrivées coexistent');
 
     // ══ POINT 6 — les shards antérieurs sont intacts ═════════════════════
-    expect(store.clesArrivees, equals(<String>['flutter.$kJan', 'flutter.$kFev']));
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]), reason: 'POINT 6 : janvier n\'a pas été altéré par le rejeu');
+    expect(
+        store.clesArrivees, equals(<String>['flutter.$kJan', 'flutter.$kFev']));
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]),
+        reason: 'POINT 6 : janvier n\'a pas été altéré par le rejeu');
     expect(store.brut(kJan), equals(brutJanAvant),
         reason: 'POINT 6 : le shard de janvier est octet pour octet '
             'identique à avant le reset — le rejeu n\'y a pas touché');
@@ -745,14 +821,17 @@ void main() {
       () async {
     final svc = ArriveeOfficielleService.instance;
     // File laissée par une session antérieure, jamais chargée en mémoire.
-    store.semer(kArriveePendingKey, fileEncodee([
-      {
-        'courseKey': 'R1C9_16012025',
-        'rangs': [
-          [7], [8]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        fileEncodee([
+          {
+            'courseKey': 'R1C9_16012025',
+            'rangs': [
+              [7],
+              [8]
+            ]
+          }
+        ]));
 
     final export = await svc.exporterPourBackup();
     final file = export['enAttente'] as List;
@@ -769,7 +848,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
       declares: 8,
     ));
@@ -786,9 +866,13 @@ void main() {
     debugPrint('C2-8b r=$r');
     expect(r.succes, isTrue,
         reason: 'TÉMOIN : la file exportée est réimportable');
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]), reason: 'la donnée a bien traversé la sauvegarde');
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]),
+        reason: 'la donnée a bien traversé la sauvegarde');
     expect(svc.declares('R1C1_16012025'), 8);
   });
 
@@ -806,18 +890,24 @@ void main() {
   test('C2-10 une entrée en file est prioritaire sur le shard pour arriver()',
       () async {
     final svc = ArriveeOfficielleService.instance;
-    store.semer(kArriveePendingKey, fileEncodee([
-      {
-        'courseKey': 'R1C1_16012025',
-        'rangs': [
-          [3], [4]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        fileEncodee([
+          {
+            'courseKey': 'R1C1_16012025',
+            'rangs': [
+              [3],
+              [4]
+            ]
+          }
+        ]));
     await svc.charger();
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [3], [4]
-    ]));
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [3],
+          [4]
+        ]));
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -839,7 +929,9 @@ void main() {
         EntreeArrivee(
           courseKey: 'R1C${i}_16012025',
           rangs: [
-            [i], [i + 1], [i + 2]
+            [i],
+            [i + 1],
+            [i + 2]
           ],
         ),
     ]);
@@ -869,13 +961,15 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     store.clesEnPanne.clear();
     await svc.persisterEnAttente();
 
-    expect(jsonEncode(EloService.instance.exporterPourBackup()), equals(eloAvant),
+    expect(
+        jsonEncode(EloService.instance.exporterPourBackup()), equals(eloAvant),
         reason: 'TÉMOIN : ELO jamais recalculé');
     expect(mem.pronostics.length, pronosticsAvant);
     expect(jsonEncode(mem.statsParType.map((s) => s.toJson()).toList()),
@@ -884,20 +978,24 @@ void main() {
 
   test('NR-3 la clé de file n\'est PAS un shard mensuel', () {
     expect(kArriveePendingKey.startsWith(kArriveeStoragePrefix), isFalse,
-        reason: 'TÉMOIN : sinon la découverte dynamique la prendrait pour un mois');
+        reason:
+            'TÉMOIN : sinon la découverte dynamique la prendrait pour un mois');
     expect(moisDepuisCleStockage(kArriveePendingKey), isNull);
   });
 
   test('NR-4 la clé de file n\'est pas dans les listes de reset', () async {
     final svc = ArriveeOfficielleService.instance;
-    store.semer(kArriveePendingKey, fileEncodee([
-      {
-        'courseKey': 'R1C1_16012025',
-        'rangs': [
-          [1], [2]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        fileEncodee([
+          {
+            'courseKey': 'R1C1_16012025',
+            'rangs': [
+              [1],
+              [2]
+            ]
+          }
+        ]));
 
     // Les clés découvertes comme shards excluent la file.
     final cles = await svc.enumererClesSurStockage();
@@ -912,7 +1010,8 @@ void main() {
     await svc.enregistrer(EntreeArrivee(
       courseKey: 'R1C1_16012025',
       rangs: [
-        [1], [2]
+        [1],
+        [2]
       ],
     ));
     final export = await svc.exporterPourBackup();

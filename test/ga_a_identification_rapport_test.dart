@@ -82,7 +82,8 @@ void main() {
       expect(varianteDepuisLibelle('   '), VarianteRapport.illisible);
     });
 
-    test('« 1 NP » n\'est JAMAIS un désordre (ancienne heuristique fausse)', () {
+    test('« 1 NP » n\'est JAMAIS un désordre (ancienne heuristique fausse)',
+        () {
       // pmu_api_service.dart classait « combinaison.contains(NP) » ⇒ désordre.
       expect(
         varianteDepuisLibelle('e-Couplé Placé 1 NP'),
@@ -97,7 +98,8 @@ void main() {
     });
 
     test('« e-Bonus 4sur5 » n\'est pas classé « bonusQuarte »', () {
-      expect(varianteDepuisLibelle('e-Bonus 4sur5'), VarianteRapport.bonus4sur5);
+      expect(
+          varianteDepuisLibelle('e-Bonus 4sur5'), VarianteRapport.bonus4sur5);
       expect(varianteDepuisLibelle('e-Bonus'), VarianteRapport.bonusQuarte);
     });
   });
@@ -140,7 +142,8 @@ void main() {
       expect(typePariDepuisLibelle('simple gagnant'), TypePariJoue.inconnu);
     });
 
-    test('les 8 libellés de bet_bottom_sheet sont un sous-ensemble reconnu', () {
+    test('les 8 libellés de bet_bottom_sheet sont un sous-ensemble reconnu',
+        () {
       const libelles = [
         'Simple Gagnant',
         'Simple Placé',
@@ -177,8 +180,10 @@ void main() {
       // Régression mesurée : un paramètre booléen de composante, par défaut
       // `false`, faisait retomber un Simple Placé joué seul sur le rapport
       // Gagnant (4.73 au lieu de 1.40).
-      expect(codeApiPourType(TypePariJoue.simpleGagnant), isNot('E_SIMPLE_PLACE'));
-      expect(codeApiPourType(TypePariJoue.simplePlace), isNot('E_SIMPLE_GAGNANT'));
+      expect(
+          codeApiPourType(TypePariJoue.simpleGagnant), isNot('E_SIMPLE_PLACE'));
+      expect(
+          codeApiPourType(TypePariJoue.simplePlace), isNot('E_SIMPLE_GAGNANT'));
       expect(
         codeApiPourType(TypePariJoue.simpleGagnant),
         isNot(codeApiPourType(TypePariJoue.simplePlace)),
@@ -260,7 +265,8 @@ void main() {
       expect(codesTierce.contains('E_TRIO_ORDRE'), isFalse);
     });
 
-    test('E_SUPER_QUATRE n\'est JAMAIS assimilé au Quarté+ (E_QUARTE_PLUS)', () {
+    test('E_SUPER_QUATRE n\'est JAMAIS assimilé au Quarté+ (E_QUARTE_PLUS)',
+        () {
       // Mesuré : E_SUPER_QUATRE = 44 courses (« e-Super4 », ordre imposé,
       // règlement l.7172) ; E_QUARTE_PLUS = 9 courses. Co-occurrence : 0/206.
       expect(codeApiPourType(TypePariJoue.quarte), 'E_QUARTE_PLUS');
@@ -287,7 +293,8 @@ void main() {
       );
     });
 
-    test('aucun type joué ne renvoie un code de pari NON PROPOSÉ par l\'app', () {
+    test('aucun type joué ne renvoie un code de pari NON PROPOSÉ par l\'app',
+        () {
       // E_DEUX_SUR_QUATRE, E_SUPER_PICK5, EB5 (« Big 5 ») existent sur l'API
       // mais ne correspondent à aucun pari de l'application : ils ne doivent
       // jamais être atteints.
@@ -804,7 +811,8 @@ void main() {
       expect(id.rapport!.typePari, 'E_COUPLE_ORDRE');
     });
 
-    test('Couplé Ordre : 3-8 ne paie pas à l\'ordre quand l\'arrivée est 8-3', () {
+    test('Couplé Ordre : 3-8 ne paie pas à l\'ordre quand l\'arrivée est 8-3',
+        () {
       final id = identifierRapportExact(
         typeJoue: TypePariJoue.coupleOrdre,
         numerosJoues: const [3, 8],
@@ -833,7 +841,8 @@ void main() {
       expect(id.rapport!.rapportPourUnEuro, closeTo(3.20, 0.001));
     });
 
-    test('trois rapports de même combinaison mais codes différents : '
+    test(
+        'trois rapports de même combinaison mais codes différents : '
         'aucune ambiguïté, chacun trouve le sien', () {
       for (final t in [
         TypePariJoue.coupleOrdre,
@@ -845,7 +854,8 @@ void main() {
           numerosJoues: const [8, 3],
           rapports: rapports,
         );
-        expect(id.trouve, isTrue, reason: '$t doit être identifié sans ambiguïté');
+        expect(id.trouve, isTrue,
+            reason: '$t doit être identifié sans ambiguïté');
       }
     });
   });
@@ -907,7 +917,8 @@ void main() {
       );
       expect(id.trouve, isFalse);
       expect(id.motif, contains('deux composantes'));
-    });  });
+    });
+  });
 
   // ─────────────────────────────────────────────────────────────────────────
   // 11. ÉCHECS FERMÉS
@@ -999,7 +1010,8 @@ void main() {
   // rapport « e-Quinté+ Ordre », qui devient alors le rapport brut commun
   // DÉFINITIF. Les deux rapports ne sont pas deux paiements alternatifs.
   // ─────────────────────────────────────────────────────────────────────────
-  group('A/13 — e-Tirelire : conflit détecté, jamais résolu par le montant '
+  group(
+      'A/13 — e-Tirelire : conflit détecté, jamais résolu par le montant '
       'le plus élevé', () {
     // Rapports réels de la course 15112026 R1C6, convertis en €/€.
     const rapportsReels = <RapportOfficiel>[
@@ -1023,7 +1035,8 @@ void main() {
       ),
     ];
 
-    test('la Tirelire est classée comme sa PROPRE variante, pas comme « ordre »',
+    test(
+        'la Tirelire est classée comme sa PROPRE variante, pas comme « ordre »',
         () {
       // Piège mesuré : « e-Quinté+ Ordre + Tirelire » contient le mot
       // « ordre ». Si la détection passait après, la variante serait [ordre]
@@ -1077,7 +1090,8 @@ void main() {
       expect(id.motif, contains('art. 7.1'));
     });
 
-    test('Quinté+ Désordre reste identifiable sur une course AVEC Tirelire', () {
+    test('Quinté+ Désordre reste identifiable sur une course AVEC Tirelire',
+        () {
       // La Tirelire n'affecte QUE le rapport « e-Quinté+ Ordre ». Jouer
       // explicitement le Désordre reste donc identifiable sans ambiguïté :
       // un seul candidat porte la variante [desordre].

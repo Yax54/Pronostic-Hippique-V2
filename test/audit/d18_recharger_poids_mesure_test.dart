@@ -73,7 +73,9 @@ void main() {
     if (raw == null) return null;
     try {
       final d = json.decode(raw);
-      return d is Map<String, dynamic> ? d : <String, dynamic>{'__type__': '${d.runtimeType}'};
+      return d is Map<String, dynamic>
+          ? d
+          : <String, dynamic>{'__type__': '${d.runtimeType}'};
     } catch (e) {
       return <String, dynamic>{'__illisible__': true, '__brut__': raw};
     }
@@ -87,7 +89,8 @@ void main() {
   // ════════════════════════════════════════════════════════════════════════
   //  H1 — blob VALIDE : les valeurs doivent ressortir IDENTIQUES (aucune projection)
   // ════════════════════════════════════════════════════════════════════════
-  test('H1 : blob valide => recharger() restitue les valeurs SANS projection', () async {
+  test('H1 : blob valide => recharger() restitue les valeurs SANS projection',
+      () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'ia_poids_v3': json.encode(_blobAppris()),
     });
@@ -124,7 +127,8 @@ void main() {
         reason: 'H1 : les 19 poids doivent ressortir IDENTIQUES au blob');
     // MESURE : les champs annexes doivent aussi survivre.
     expect(obtenu['nbMisesAJour'], 123,
-        reason: 'H1 : le compteur de mises à jour ne doit pas être réinitialisé');
+        reason:
+            'H1 : le compteur de mises à jour ne doit pas être réinitialisé');
     expect(obtenu['calibrationScore'], 57.5,
         reason: 'H1 : la calibration ne doit pas être ramenée au défaut');
   });
@@ -132,7 +136,8 @@ void main() {
   // ════════════════════════════════════════════════════════════════════════
   //  H2 — blob ABSENT : table d'usine, et recharger() n'écrit pas
   // ════════════════════════════════════════════════════════════════════════
-  test('H2 : blob absent => table d usine, et recharger() N ECRIT PAS', () async {
+  test('H2 : blob absent => table d usine, et recharger() N ECRIT PAS',
+      () async {
     final svc = IaMemoryService.instance;
     await svc.recharger();
 
@@ -146,18 +151,21 @@ void main() {
     print('=== H2 : blob absent ===');
     print('forme obtenu=${obtenu['forme']}');
     print('forme effectif()=${effectif['forme']} (ce que recharger() pose)');
-    print('forme defaut()  =${defaut['forme']} (reference BRUTE, non utilisee ici)');
+    print(
+        'forme defaut()  =${defaut['forme']} (reference BRUTE, non utilisee ici)');
     print('blob sur disque apres recharger() = $blob');
 
     expect(obtenu['forme'], effectif['forme'],
         reason: 'H2 : recharger() pose la table EFFECTIVE (Σ=1,00)');
-    expect(blob, isNull, reason: 'H2 : recharger() seul ne doit créer aucun blob');
+    expect(blob, isNull,
+        reason: 'H2 : recharger() seul ne doit créer aucun blob');
   });
 
   // ════════════════════════════════════════════════════════════════════════
   //  H3 — blob CORROMPU : que devient _poids, et le blob survit-il à recharger() ?
   // ════════════════════════════════════════════════════════════════════════
-  test('H3 : blob corrompu => table d usine + anomalie tracee + blob INTACT', () async {
+  test('H3 : blob corrompu => table d usine + anomalie tracee + blob INTACT',
+      () async {
     const corrompu = '{"forme": 0.71, "gains":'; // JSON tronqué
     SharedPreferences.setMockInitialValues(<String, Object>{
       'ia_poids_v3': corrompu,
@@ -214,7 +222,8 @@ void main() {
           '${svc.anomaliesRestaurationPoids}');
     }
 
-    expect(apres, isNotNull, reason: 'H3b : le blob doit exister après _save()');
+    expect(apres, isNotNull,
+        reason: 'H3b : le blob doit exister après _save()');
     // On consigne le fait sans faire échouer le test : c'est une MESURE.
     expect(ecrase, isTrue,
         reason: 'H3b : D18 attendu CONFIRMÉ — le blob corrompu est remplacé '
@@ -224,7 +233,8 @@ void main() {
   // ════════════════════════════════════════════════════════════════════════
   //  H4 — D18 proprement dit : les poids APPRIS survivent-ils à recharger()+_save ?
   // ════════════════════════════════════════════════════════════════════════
-  test('H4 : poids appris => recharger() puis _save() ne doit PAS les perdre', () async {
+  test('H4 : poids appris => recharger() puis _save() ne doit PAS les perdre',
+      () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'ia_poids_v3': json.encode(_blobAppris()),
     });

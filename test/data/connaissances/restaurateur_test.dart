@@ -81,7 +81,8 @@ Future<BilanControleElo> _controlerEloExhaustif(
   for (final cle in cles) {
     final attendu = source[cle];
     if (attendu is! Map) {
-      ecarts.add('$cle : entrée source non exploitable (${attendu.runtimeType})');
+      ecarts
+          .add('$cle : entrée source non exploitable (${attendu.runtimeType})');
       continue;
     }
     final obtenu = await depot.lireElo(cle);
@@ -97,7 +98,8 @@ Future<BilanControleElo> _controlerEloExhaustif(
     // Nom d'origine : fourni par la source, sinon déduit de la clé jusqu'au
     // dernier `|` (jamais jusqu'au premier : un nom peut en contenir).
     final i = cle.lastIndexOf('|');
-    final nomAttendu = '${attendu['nom'] ?? (i < 0 ? cle : cle.substring(0, i))}';
+    final nomAttendu =
+        '${attendu['nom'] ?? (i < 0 ? cle : cle.substring(0, i))}';
     if (obtenu.nomOrigine != nomAttendu) {
       ecarts.add('$cle : nom "${obtenu.nomOrigine}" != "$nomAttendu"');
     }
@@ -167,15 +169,17 @@ void main() {
 
   // ───────────────────────────────────────────────────────────────────────
   group('Détection du format et refus avant écriture', () {
-    test('une ancienne sauvegarde JSON est reconnue legacy, sans faux '
+    test(
+        'une ancienne sauvegarde JSON est reconnue legacy, sans faux '
         'certificat d\'intégrité', () {
       exigereSauvegarde(_cheminSauvegarde13);
       final contenu = File(_cheminSauvegarde13).readAsStringSync();
       final v = format.verifier(contenu);
       expect(v.lisible, isTrue);
       expect(v.formatReconnu, isTrue);
-      expect(v.legacy, isTrue, reason: 'aucun manifeste dans une sauvegarde '
-          'v9.0 : le format doit être identifié comme historique');
+      expect(v.legacy, isTrue,
+          reason: 'aucun manifeste dans une sauvegarde '
+              'v9.0 : le format doit être identifié comme historique');
       expect(v.empreinteGlobaleValide, isFalse,
           reason: 'aucune empreinte globale ne peut être validée sur un format '
               'qui n\'en porte pas');
@@ -224,13 +228,13 @@ void main() {
       // Altération du bloc encodé : le contenu ne correspond plus à l'empreinte.
       final blocs = Map<String, Object?>.from(conteneur['blocs'] as Map);
       final original = '${blocs['elo_ratings']}';
-      blocs['elo_ratings'] =
-          'H4sIAAAAAAAAA${original.substring(12)}';
+      blocs['elo_ratings'] = 'H4sIAAAAAAAAA${original.substring(12)}';
       conteneur['blocs'] = blocs;
 
       final v = format.verifier(jsonEncode(conteneur));
-      expect(v.utilisable, isFalse, reason: 'un contenu altéré ne doit jamais '
-          'être considéré utilisable');
+      expect(v.utilisable, isFalse,
+          reason: 'un contenu altéré ne doit jamais '
+              'être considéré utilisable');
       expect(v.blocsAlteres, contains('elo_ratings'));
 
       final r = await restaurateur.restaurer(
@@ -393,7 +397,8 @@ void main() {
           reason: 'la sauvegarde précédente doit rester vérifiable');
     });
 
-    test('un instantané de retour arrière est écrit AVANT toute écriture de '
+    test(
+        'un instantané de retour arrière est écrit AVANT toute écriture de '
         'données', () async {
       final conteneur = format.construire(
         blocs: <Map<String, Object?>>[
@@ -430,7 +435,8 @@ void main() {
       expect(v.utilisable, isTrue);
     });
 
-    test('un dossier temp inexistant provoque un refus AVANT écriture', () async {
+    test('un dossier temp inexistant provoque un refus AVANT écriture',
+        () async {
       final conteneur = format.construire(
         blocs: <Map<String, Object?>>[
           FormatSauvegarde.bloc(
@@ -512,7 +518,8 @@ void main() {
       expect(await depot.compterConflits(), 1);
     });
 
-    test('mode complet : la valeur est remplacée ET le conflit est tracé, '
+    test(
+        'mode complet : la valeur est remplacée ET le conflit est tracé, '
         'sans fusion arithmétique (D-24)', () async {
       await depot.upsertElo(const LigneElo(
         cle: 'DIVERGENT|PLAT',
@@ -765,7 +772,8 @@ void main() {
 
   // ───────────────────────────────────────────────────────────────────────
   group('Sauvegardes réelles de l\'utilisateur (lecture seule, §14)', () {
-    test('la restauration de la sauvegarde 13/11 rend 9 001 ratings, valeurs '
+    test(
+        'la restauration de la sauvegarde 13/11 rend 9 001 ratings, valeurs '
         'identiques, aucun orphelin perdu', () async {
       exigereSauvegarde(_cheminSauvegarde13);
       final fichier = File(_cheminSauvegarde13);
@@ -795,7 +803,8 @@ void main() {
       };
       final cles = eloSource.keys.toList()..sort();
 
-      final bilan = await _controlerEloExhaustif(depot, eloSource, etiquette: '13/11');
+      final bilan =
+          await _controlerEloExhaustif(depot, eloSource, etiquette: '13/11');
       expect(bilan.ecarts, isEmpty,
           reason: 'écarts constatés sur ${bilan.ecarts.length} rating(s) parmi '
               '${cles.length} : ${bilan.ecarts.take(10).join(" ; ")}');
@@ -814,7 +823,8 @@ void main() {
           reason: 'la sauvegarde historique doit rester intacte');
     });
 
-    test('les rapports de la sauvegarde 13/11 sont restaurés avec leur '
+    test(
+        'les rapports de la sauvegarde 13/11 sont restaurés avec leur '
         'provenance et leur contenu intégral (fnum2 inclus)', () async {
       exigereSauvegarde(_cheminSauvegarde13);
       final contenu = File(_cheminSauvegarde13).readAsStringSync();
@@ -832,7 +842,8 @@ void main() {
       // Chaque rapport stocké conserve son contenu d'origine : le contenu
       // contient `fnum2` lorsque la source le contenait.
       final stockes = await depot.tousLesRapports();
-      final avecFnum2 = stockes.where((s) => s.contenu.contains('"fnum2"')).length;
+      final avecFnum2 =
+          stockes.where((s) => s.contenu.contains('"fnum2"')).length;
       expect(avecFnum2, greaterThan(0),
           reason: 'fnum2 doit être conservé dans le contenu d\'origine (§13)');
 

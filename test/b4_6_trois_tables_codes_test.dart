@@ -38,8 +38,7 @@ void main() {
       expect(codes.first, 'E_TIERCE');
     });
 
-    test('C-2 · le référentiel, lui, distingue Tiercé / Trio / Trio Ordre',
-        () {
+    test('C-2 · le référentiel, lui, distingue Tiercé / Trio / Trio Ordre', () {
       final t = codeApiPourTypePmu(TypePariPmu.tierce);
       final trio = codeApiPourTypePmu(TypePariPmu.trio);
       final trioO = codeApiPourTypePmu(TypePariPmu.trioOrdre);
@@ -58,8 +57,7 @@ void main() {
       expect(codeApiPourType(TypePariJoue.quarte), 'E_QUARTE_PLUS');
     });
 
-    test('C-4 · Quinté+ / Multi / MiniMulti restent trois codes distincts',
-        () {
+    test('C-4 · Quinté+ / Multi / MiniMulti restent trois codes distincts', () {
       final q = codeApiPourTypePmu(TypePariPmu.quintePlus);
       final m = codeApiPourTypePmu(TypePariPmu.multi);
       final mm = codeApiPourTypePmu(TypePariPmu.miniMulti);
@@ -68,7 +66,8 @@ void main() {
       expect({q, m, mm}.length, 3);
     });
 
-    test('C-5 · aucun couple de paris distincts ne reçoit le même code '
+    test(
+        'C-5 · aucun couple de paris distincts ne reçoit le même code '
         'dans le RÉFÉRENTIEL', () {
       final codes = <String, List<TypePariPmu>>{};
       for (final t in TypePariPmu.values) {
@@ -161,12 +160,12 @@ void main() {
           '« E_MINI_MULTI » : ${parCode['E_MINI_MULTI'] ?? 0} cours');
     });
 
-    test('C-8 · la 3ᵉ table est INATTEIGNABLE : elle ne peut pas rendre les '
+    test(
+        'C-8 · la 3ᵉ table est INATTEIGNABLE : elle ne peut pas rendre les '
         'codes du moteur', () {
       // `_typePariApiFromLabel` est privée : on prouve l'absence de chemin
       // par lecture de la source, seule preuve possible sur du privé.
-      final src = File('lib/services/pmu_api_service.dart')
-          .readAsStringSync();
+      final src = File('lib/services/pmu_api_service.dart').readAsStringSync();
       final debut = src.indexOf('static List<String> _typePariApiFromLabel');
       expect(debut, greaterThan(0));
       final fin = src.indexOf('return [];', debut);

@@ -57,7 +57,8 @@ const Map<String, dynamic> kPrefsAnciennes = <String, dynamic>{
 
 /// Faux TrackedCourse pour `analyserDepuisParis` (accès duck-typing).
 class _FauxTracked {
-  _FauxTracked(this.typePari, this.hippodrome, this.miseEngagee, this.heureDepart);
+  _FauxTracked(
+      this.typePari, this.hippodrome, this.miseEngagee, this.heureDepart);
   final String typePari;
   final String hippodrome;
   final double miseEngagee;
@@ -180,14 +181,16 @@ void main() {
     // NOTE : `messagePersonnalise` (l.166-187) retourne « Mise habituelle :
     // 5 €. » même sans préférence, car `miseBase > 0` est vrai avec le défaut
     // 5.0 (l.181-184). Comportement PRÉEXISTANT, indépendant du reset.
-    final msg = svc.messagePersonnalise('Prix test', 'VINCENNES-TEST', 'Quinté+');
+    final msg =
+        svc.messagePersonnalise('Prix test', 'VINCENNES-TEST', 'Quinté+');
     expect(msg, isNot(contains('hippodrome préféré')),
         reason: 'sans correctif : l\'ancien hippodrome serait reconnu comme '
             'favori et le message « C\'est ton hippodrome préféré » apparaîtrait');
     expect(msg, isNot(contains('VINCENNES-TEST')),
         reason: 'sans correctif : l\'ancien hippodrome serait cité');
     expect(msg, isNot(contains('ta stratégie habituelle')),
-        reason: 'sans correctif : l\'ancien type favori Quinté+ serait suggéré');
+        reason:
+            'sans correctif : l\'ancien type favori Quinté+ serait suggéré');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -198,7 +201,8 @@ void main() {
   //  le premier recalcul après reset ne contient AUCUNE trace des anciennes
   //  préférences.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V23-3 — reset puis analyserDepuisParis : aucune trace des anciennes '
+  test(
+      'V23-3 — reset puis analyserDepuisParis : aucune trace des anciennes '
       'préférences', () async {
     await installerPrefsAnciennes();
     await BackupService.instance.reinitialiserComplet();
@@ -281,7 +285,8 @@ void main() {
   //  ia_user_prefs_v1 est dans `_keysConfigIA`, ni dans `_keysIA` ni
   //  `_keysParis`. Seul le reset COMPLET doit y toucher.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V23-6 — reinitialiserIA() et reinitialiserParis() préservent les '
+  test(
+      'V23-6 — reinitialiserIA() et reinitialiserParis() préservent les '
       'préférences', () async {
     await installerPrefsAnciennes();
     final disqueAvant = await brutPrefs();

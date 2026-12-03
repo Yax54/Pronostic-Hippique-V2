@@ -27,7 +27,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/models/pmu_models.dart';
-import 'package:pronostic_hippique/services/alert_service.dart' show TrackedCourse;
+import 'package:pronostic_hippique/services/alert_service.dart'
+    show TrackedCourse;
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart'
     show
         StatutEnregistrementVerdict,
@@ -55,8 +56,8 @@ RapportAttribue _attribue(String combinaison, double pourUnEuro, double mise) =>
       miseAppliquee: mise,
     );
 
-ComposanteGain _composanteUnique(String combinaison, double pourUnEuro,
-        double mise) =>
+ComposanteGain _composanteUnique(
+        String combinaison, double pourUnEuro, double mise) =>
     ComposanteGain(
       libelleRapport: 'e-Simple Gagnant',
       combinaisonRapport: combinaison,
@@ -165,7 +166,8 @@ void main() {
   //     est défensif. C'est écrit ici plutôt que passé sous silence.
   // ═════════════════════════════════════════════════════════════════════════
   group('P3/3 — effet réel sur la décision d\'écriture du verdict', () {
-    test('P3/3.1 un total persisté dérivé d\'un millième d\'euro est reconnu '
+    test(
+        'P3/3.1 un total persisté dérivé d\'un millième d\'euro est reconnu '
         'IDENTIQUE au verdict', () {
       // Le total persisté vient d'un VRAI JSON, pas d'un double fabriqué à la
       // main : c'est exactement le chemin de relecture de production.
@@ -192,8 +194,7 @@ void main() {
               'même montant au centime');
 
       // Le verdict, lui, porte 75,00 €.
-      final verdict =
-          VerdictGain.attribue(composantes: <ComposanteGain>[
+      final verdict = VerdictGain.attribue(composantes: <ComposanteGain>[
         _composanteUnique('9', 7.50, 10.0),
       ]);
       expect(verdict.total, 75.0);
@@ -211,7 +212,8 @@ void main() {
               'faux refus');
     });
 
-    test('P3/3.2 un total persisté séparé d\'un CENTIME est un verdict '
+    test(
+        'P3/3.2 un total persisté séparé d\'un CENTIME est un verdict '
         'DIFFÉRENT (donc refusé, pas « déjà identique »)', () {
       // Témoin indispensable : sans lui, P3/3.1 serait compatible avec un
       // comparateur qui répondrait « toujours identique ».
@@ -222,8 +224,7 @@ void main() {
           'montantRetour': 75.01,
         }),
       ];
-      final verdict =
-          VerdictGain.attribue(composantes: <ComposanteGain>[
+      final verdict = VerdictGain.attribue(composantes: <ComposanteGain>[
         _composanteUnique('9', 7.50, 10.0),
       ]);
 
@@ -238,7 +239,8 @@ void main() {
           reason: '75,01 € n\'est pas 75,00 € : un centime d\'écart réel ne '
               'doit jamais être absorbé');
       // Et la nature du refus est celle d\'un verdict définitif déjà posé.
-      expect(decision.statut, StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
+      expect(decision.statut,
+          StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
     });
 
     test('P3/3.3 un total persisté ABSENT n\'est jamais assimilé à zéro', () {
@@ -253,10 +255,10 @@ void main() {
       expect(memesCentimes(0.0, 75.0), isFalse);
     });
 
-    test('P3/3.4 le montant officiel est produit depuis le VRAI point '
+    test(
+        'P3/3.4 le montant officiel est produit depuis le VRAI point '
         'd\'entrée public', () {
-      final verdict =
-          VerdictGain.attribue(composantes: <ComposanteGain>[
+      final verdict = VerdictGain.attribue(composantes: <ComposanteGain>[
         _composanteUnique('9', 7.50, 10.0),
       ]);
       // Gain démontré complet : le montant officiel EST le total.

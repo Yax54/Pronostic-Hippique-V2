@@ -41,56 +41,128 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 // ─── Référentiel recopié — VERROUILLÉ par P0 ────────────────────────────────
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
-final List<String> kEnrichis =
-    kCles.where((k) => !kBase.contains(k)).toList();
+final List<String> kEnrichis = kCles.where((k) => !kBase.contains(k)).toList();
 
 /// Bornes de la configuration de référence (§4 de la consigne).
 const Map<String, double> kBas = <String, double>{
-  'forme': 0.05, 'gains': 0.04, 'record': 0.03, 'cote': 0.05,
-  'constance': 0.03, 'victoires': 0.01, 'discipline': 0.01,
-  'distSpec': 0.005, 'jockey': 0.005, 'repos': 0.005, 'hippo': 0.005,
-  'entraineur': 0.005, 'elo': 0.005, 'terrain': 0.005, 'divergence': 0.005,
-  'poidsRel': 0.005, 'progression': 0.005, 'mouvCote': 0.005,
+  'forme': 0.05,
+  'gains': 0.04,
+  'record': 0.03,
+  'cote': 0.05,
+  'constance': 0.03,
+  'victoires': 0.01,
+  'discipline': 0.01,
+  'distSpec': 0.005,
+  'jockey': 0.005,
+  'repos': 0.005,
+  'hippo': 0.005,
+  'entraineur': 0.005,
+  'elo': 0.005,
+  'terrain': 0.005,
+  'divergence': 0.005,
+  'poidsRel': 0.005,
+  'progression': 0.005,
+  'mouvCote': 0.005,
   'placeDepart': 0.005,
 };
 
 const Map<String, double> kHaut = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
   'placeDepart': 0.07,
 };
 
 /// Les 19 poids initiaux BRUTS du constructeur (somme 1,26 — voir §10).
 const Map<String, double> kInitial = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
 /// Poids RÉELLEMENT appris au 13/11/2026 (3871 mises à jour). [REEL]
 const Map<String, double> kPoids1311 = <String, double>{
-  'forme': 0.0587743673, 'gains': 0.0401813881, 'record': 0.0301360411,
-  'cote': 0.4018138807, 'constance': 0.1239518902, 'victoires': 0.1506802053,
-  'discipline': 0.0100453470, 'distSpec': 0.0538273691, 'jockey': 0.0200906940,
-  'repos': 0.0100453470, 'hippo': 0.0100453470, 'entraineur': 0.0100453470,
-  'elo': 0.0100453470, 'terrain': 0.0100453470, 'divergence': 0.0100453470,
-  'poidsRel': 0.0100453470, 'progression': 0.0100453470,
-  'mouvCote': 0.0200906940, 'placeDepart': 0.0100453470,
+  'forme': 0.0587743673,
+  'gains': 0.0401813881,
+  'record': 0.0301360411,
+  'cote': 0.4018138807,
+  'constance': 0.1239518902,
+  'victoires': 0.1506802053,
+  'discipline': 0.0100453470,
+  'distSpec': 0.0538273691,
+  'jockey': 0.0200906940,
+  'repos': 0.0100453470,
+  'hippo': 0.0100453470,
+  'entraineur': 0.0100453470,
+  'elo': 0.0100453470,
+  'terrain': 0.0100453470,
+  'divergence': 0.0100453470,
+  'poidsRel': 0.0100453470,
+  'progression': 0.0100453470,
+  'mouvCote': 0.0200906940,
+  'placeDepart': 0.0100453470,
 };
 
 // ─── Utilitaires ────────────────────────────────────────────────────────────
@@ -98,14 +170,25 @@ Map<String, double> _depuis(IaPoidsAdaptatifs p) =>
     <String, double>{for (final k in kCles) k: p.getPoids(k)};
 
 IaPoidsAdaptatifs _fabrique(Map<String, double> v) => IaPoidsAdaptatifs(
-      forme: v['forme']!, gains: v['gains']!, record: v['record']!,
-      cote: v['cote']!, constance: v['constance']!,
-      victoires: v['victoires']!, discipline: v['discipline']!,
-      distSpec: v['distSpec']!, jockey: v['jockey']!, repos: v['repos']!,
-      hippo: v['hippo']!, entraineur: v['entraineur']!, elo: v['elo']!,
-      terrain: v['terrain']!, divergence: v['divergence']!,
-      poidsRel: v['poidsRel']!, progression: v['progression']!,
-      mouvCote: v['mouvCote']!, placeDepart: v['placeDepart']!,
+      forme: v['forme']!,
+      gains: v['gains']!,
+      record: v['record']!,
+      cote: v['cote']!,
+      constance: v['constance']!,
+      victoires: v['victoires']!,
+      discipline: v['discipline']!,
+      distSpec: v['distSpec']!,
+      jockey: v['jockey']!,
+      repos: v['repos']!,
+      hippo: v['hippo']!,
+      entraineur: v['entraineur']!,
+      elo: v['elo']!,
+      terrain: v['terrain']!,
+      divergence: v['divergence']!,
+      poidsRel: v['poidsRel']!,
+      progression: v['progression']!,
+      mouvCote: v['mouvCote']!,
+      placeDepart: v['placeDepart']!,
     );
 
 double _sommeCle(Map<String, double> m, List<String> cles) =>
@@ -150,13 +233,16 @@ void main() {
   test('P0 — GARDE : bornes recopiées == bornesIndividuelles() de production',
       () {
     final prod = IaPoidsAdaptatifs.bornesIndividuelles();
-    expect(prod.length, 19, reason: 'production doit définir exactement 19 bornes');
+    expect(prod.length, 19,
+        reason: 'production doit définir exactement 19 bornes');
     for (final k in kCles) {
       expect(prod.containsKey(k), isTrue, reason: 'borne manquante : $k');
       expect(prod[k]![0], closeTo(kBas[k]!, 1e-15),
-          reason: 'plancher $k : recopié ${kBas[k]} ≠ production ${prod[k]![0]}');
+          reason:
+              'plancher $k : recopié ${kBas[k]} ≠ production ${prod[k]![0]}');
       expect(prod[k]![1], closeTo(kHaut[k]!, 1e-15),
-          reason: 'plafond $k : recopié ${kHaut[k]} ≠ production ${prod[k]![1]}');
+          reason:
+              'plafond $k : recopié ${kHaut[k]} ≠ production ${prod[k]![1]}');
     }
     // La liste figée et les deux groupes doivent coïncider avec les miens.
     expect(IaPoidsAdaptatifs.kClesOrdonnees, kCles);
@@ -177,7 +263,8 @@ void main() {
   //  le domaine, y compris très au-delà des bornes (facteur ×3), puisque le
   //  gradient peut proposer n'importe quelle valeur avant contrainte.
   // ═══════════════════════════════════════════════════════════════════════════
-  test('P1 — C1..C6 [SYNTH] : 3000 tables aléatoires, y compris hors bornes', () {
+  test('P1 — C1..C6 [SYNTH] : 3000 tables aléatoires, y compris hors bornes',
+      () {
     final alea = math.Random(20261127);
     var pires = <String>[];
     var violations = 0;
@@ -198,7 +285,8 @@ void main() {
       final vio = _violations(sortie);
       if (vio.isNotEmpty) {
         violations++;
-        if (pires.length < 6) pires.add('tirage $i : ${vio.take(4).join(' | ')}');
+        if (pires.length < 6)
+          pires.add('tirage $i : ${vio.take(4).join(' | ')}');
       }
     }
     // ignore: avoid_print
@@ -220,7 +308,8 @@ void main() {
   //  à l'ancien `clamp()` (mesuré : 19/19 dans le coin « un seul au plafond,
   //  tous les autres au plancher »).
   // ═══════════════════════════════════════════════════════════════════════════
-  test('P2 — C1..C6 [SYNTH] : les coins de l\'espace qui faisaient déborder', () {
+  test('P2 — C1..C6 [SYNTH] : les coins de l\'espace qui faisaient déborder',
+      () {
     final cas = <String, Map<String, double>>{};
 
     // (1) « coin » : un critère au plafond, tous les autres au plancher.
@@ -243,8 +332,7 @@ void main() {
     cas['tout à zéro'] = <String, double>{for (final k in kCles) k: 0.0};
     // (7) valeurs absurdes : 1e6 et 1e-9 mélangés.
     cas['absurdes'] = <String, double>{
-      for (var i = 0; i < kCles.length; i++)
-        kCles[i]: i.isEven ? 1e6 : 1e-9,
+      for (var i = 0; i < kCles.length; i++) kCles[i]: i.isEven ? 1e6 : 1e-9,
     };
     // (8) table réelle du 13/11 (violations incluses). [REEL]
     cas['sauvegarde 13/11 réelle'] = <String, double>{...kPoids1311};
@@ -315,7 +403,8 @@ void main() {
         if (d > pireEcart) pireEcart = d;
       }
       // ignore: avoid_print
-      print('P3  ${e.key.padRight(16)} 1→2 : ${ecart2.toStringAsExponential(3)} '
+      print(
+          'P3  ${e.key.padRight(16)} 1→2 : ${ecart2.toStringAsExponential(3)} '
           '· 1→10 : ${ecart10.toStringAsExponential(3)}');
     }
     expect(pireEcart, lessThanOrEqualTo(1e-12),
@@ -382,7 +471,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════════
   //  P5 — C9 : DÉTERMINISME, y compris vis-à-vis de l'ordre d'itération
   // ═══════════════════════════════════════════════════════════════════════════
-  test('P5 — C9 : même entrée ⇒ même sortie ; l\'ordre de la Map est neutre', () {
+  test('P5 — C9 : même entrée ⇒ même sortie ; l\'ordre de la Map est neutre',
+      () {
     final alea = math.Random(999);
     // On construit la même table dans trois ORDRES d'insertion différents.
     final cles = <String>[...kCles];
@@ -552,7 +642,8 @@ void main() {
     final rAvant = echelle['distSpec']! / echelle['jockey']!;
     final rApres = pEchelle['distSpec']! / pEchelle['jockey']!;
     // ignore: avoid_print
-    print('P8  rapport interne distSpec/jockey : avant ${rAvant.toStringAsFixed(9)} '
+    print(
+        'P8  rapport interne distSpec/jockey : avant ${rAvant.toStringAsFixed(9)} '
         '→ après ${rApres.toStringAsFixed(9)} (écart relatif '
         '${((rApres - rAvant) / rAvant * 100).toStringAsFixed(6)} %)');
     expect((rApres - rAvant).abs() / rAvant, lessThan(1e-6),
@@ -567,8 +658,14 @@ void main() {
     // 8 critères poussés très au-delà de leur plafond simultanément.
     final v = <String, double>{...kInitial};
     final satures = <String>[
-      'cote', 'victoires', 'distSpec', 'jockey', 'mouvCote', 'forme',
-      'record', 'progression',
+      'cote',
+      'victoires',
+      'distSpec',
+      'jockey',
+      'mouvCote',
+      'forme',
+      'record',
+      'progression',
     ];
     for (final k in satures) {
       v[k] = kHaut[k]! * 50;
@@ -638,13 +735,17 @@ void main() {
   test('P10 — limites : NaN, infini, négatifs, zéros, clés absentes', () {
     // NaN et infinis.
     final avecNan = <String, double>{
-      ...kInitial, 'forme': double.nan, 'gains': double.infinity,
+      ...kInitial,
+      'forme': double.nan,
+      'gains': double.infinity,
       'record': double.negativeInfinity,
     };
     final s1 = IaPoidsAdaptatifs.projeter(avecNan);
-    expect(_violations(s1), isEmpty, reason: 'C6 : NaN/infini doivent être absorbés');
+    expect(_violations(s1), isEmpty,
+        reason: 'C6 : NaN/infini doivent être absorbés');
     // ignore: avoid_print
-    print('P10 NaN/infini : forme=${_f(s1['forme']!)} gains=${_f(s1['gains']!)} '
+    print(
+        'P10 NaN/infini : forme=${_f(s1['forme']!)} gains=${_f(s1['gains']!)} '
         'record=${_f(s1['record']!)} (ramenés à leur plancher, C5/C6)');
 
     // Négatifs.
@@ -686,11 +787,25 @@ void main() {
     // Facteurs RÉELS du gradient (ia_memory_service.dart) — recopiés, non
     // modifiés : ils servent uniquement à rendre le pas synthétique réaliste.
     const facteur = <String, double>{
-      'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-      'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-      'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-      'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-      'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5, 'placeDepart': 0.3,
+      'forme': 1.0,
+      'gains': 1.0,
+      'record': 1.0,
+      'cote': 1.0,
+      'constance': 1.0,
+      'victoires': 1.0,
+      'discipline': 1.0,
+      'distSpec': 0.5,
+      'jockey': 0.5,
+      'repos': 0.3,
+      'hippo': 0.4,
+      'entraineur': 0.4,
+      'elo': 0.5,
+      'terrain': 0.5,
+      'divergence': 0.4,
+      'poidsRel': 0.3,
+      'progression': 0.4,
+      'mouvCote': 0.5,
+      'placeDepart': 0.3,
     };
     const lr = 0.08; // lrBase, non modifié
 
@@ -706,25 +821,63 @@ void main() {
       for (var i = 0; i < n; i++) {
         final pas = lr * discrimination * facteur[cible]!;
         switch (cible) {
-          case 'forme': p.forme = p.forme + pas; break;
-          case 'gains': p.gains = p.gains + pas; break;
-          case 'record': p.record = p.record + pas; break;
-          case 'cote': p.cote = p.cote + pas; break;
-          case 'constance': p.constance = p.constance + pas; break;
-          case 'victoires': p.victoires = p.victoires + pas; break;
-          case 'discipline': p.discipline = p.discipline + pas; break;
-          case 'distSpec': p.distSpec = p.distSpec + pas; break;
-          case 'jockey': p.jockey = p.jockey + pas; break;
-          case 'repos': p.repos = p.repos + pas; break;
-          case 'hippo': p.hippo = p.hippo + pas; break;
-          case 'entraineur': p.entraineur = p.entraineur + pas; break;
-          case 'elo': p.elo = p.elo + pas; break;
-          case 'terrain': p.terrain = p.terrain + pas; break;
-          case 'divergence': p.divergence = p.divergence + pas; break;
-          case 'poidsRel': p.poidsRel = p.poidsRel + pas; break;
-          case 'progression': p.progression = p.progression + pas; break;
-          case 'mouvCote': p.mouvCote = p.mouvCote + pas; break;
-          case 'placeDepart': p.placeDepart = p.placeDepart + pas; break;
+          case 'forme':
+            p.forme = p.forme + pas;
+            break;
+          case 'gains':
+            p.gains = p.gains + pas;
+            break;
+          case 'record':
+            p.record = p.record + pas;
+            break;
+          case 'cote':
+            p.cote = p.cote + pas;
+            break;
+          case 'constance':
+            p.constance = p.constance + pas;
+            break;
+          case 'victoires':
+            p.victoires = p.victoires + pas;
+            break;
+          case 'discipline':
+            p.discipline = p.discipline + pas;
+            break;
+          case 'distSpec':
+            p.distSpec = p.distSpec + pas;
+            break;
+          case 'jockey':
+            p.jockey = p.jockey + pas;
+            break;
+          case 'repos':
+            p.repos = p.repos + pas;
+            break;
+          case 'hippo':
+            p.hippo = p.hippo + pas;
+            break;
+          case 'entraineur':
+            p.entraineur = p.entraineur + pas;
+            break;
+          case 'elo':
+            p.elo = p.elo + pas;
+            break;
+          case 'terrain':
+            p.terrain = p.terrain + pas;
+            break;
+          case 'divergence':
+            p.divergence = p.divergence + pas;
+            break;
+          case 'poidsRel':
+            p.poidsRel = p.poidsRel + pas;
+            break;
+          case 'progression':
+            p.progression = p.progression + pas;
+            break;
+          case 'mouvCote':
+            p.mouvCote = p.mouvCote + pas;
+            break;
+          case 'placeDepart':
+            p.placeDepart = p.placeDepart + pas;
+            break;
         }
         // Sortie standard du cycle d'apprentissage : contraintes appliquées.
         p.clamp();
@@ -812,7 +965,8 @@ void main() {
     final dCote = (avant['cote']! - apres['cote']!).abs();
     final dVict = (avant['victoires']! - apres['victoires']!).abs();
     // ignore: avoid_print
-    print('P12a [REEL] corrections imposées : cote −${dCote.toStringAsFixed(9)} · '
+    print(
+        'P12a [REEL] corrections imposées : cote −${dCote.toStringAsFixed(9)} · '
         'victoires −${dVict.toStringAsFixed(9)} (part du poids total : '
         '${((dCote + dVict) * 100).toStringAsFixed(2)} pts)');
 
@@ -838,8 +992,8 @@ void main() {
 
     // (c) Ce que le plafond strict EMPÊCHE désormais : la configuration
     //     « un critère écrase tout » qui produisait 0,575438596491.
-    final ecrasement = IaPoidsAdaptatifs.projeter(
-        <String, double>{...kBas, 'cote': 0.40});
+    final ecrasement =
+        IaPoidsAdaptatifs.projeter(<String, double>{...kBas, 'cote': 0.40});
     // ignore: avoid_print
     print('P12c [SYNTH] « cote écrase tout » : ANCIEN 0,575438596491 → '
         'NOUVEAU ${_f(ecrasement['cote']!)} '
@@ -874,7 +1028,8 @@ void main() {
     // Cohérence GLOBALE vs DISCIPLINE sur la même entrée : la projection ne
     // doit pas dépendre du chemin.
     final parClamp = IaPoidsAdaptatifs.projeter(<String, double>{
-      ...kInitial, 'divergence': 0.06,
+      ...kInitial,
+      'divergence': 0.06,
     });
     final parDisc = <String, double>{...kInitial, 'divergence': 0.06};
     IaPoidsAdaptatifs.clampDiscipline(parDisc);
@@ -884,7 +1039,8 @@ void main() {
       if (d > ecart) ecart = d;
     }
     // ignore: avoid_print
-    print('P13 global (`projeter`) vs discipline (`clampDiscipline`) sur la même '
+    print(
+        'P13 global (`projeter`) vs discipline (`clampDiscipline`) sur la même '
         'entrée : écart max = ${ecart.toStringAsExponential(3)}');
     expect(ecart, lessThanOrEqualTo(1e-15),
         reason: 'une seule définition des contraintes : les deux chemins '
@@ -892,7 +1048,12 @@ void main() {
 
     // Les 6 spécialités suivies par l'application.
     const specialites = <String>[
-      'trot_attele', 'trot_monte', 'plat', 'obstacle', 'global', 'inconnue',
+      'trot_attele',
+      'trot_monte',
+      'plat',
+      'obstacle',
+      'global',
+      'inconnue',
     ];
     var ok = 0;
     for (final _ in specialites) {
@@ -941,7 +1102,9 @@ void main() {
       'null': <String, dynamic>{'forme': null},
       'numérique': <String, dynamic>{'forme': 0.31},
       'texte': <String, dynamic>{'forme': '0.31'},
-      'type incompatible': <String, dynamic>{'forme': <int>[1, 2]},
+      'type incompatible': <String, dynamic>{
+        'forme': <int>[1, 2]
+      },
       'négatif': <String, dynamic>{'forme': -0.31},
       'non fini': <String, dynamic>{'forme': double.nan},
       'hors bornes (historique)': <String, dynamic>{'forme': 0.40},
@@ -977,7 +1140,9 @@ void main() {
     final avecDisc = IaPoidsAdaptatifs.fromJson(<String, dynamic>{
       'poidsParDiscipline': <String, dynamic>{
         'plat': <String, dynamic>{
-          'forme': 0.20, 'gains': 'ILLISIBLE', 'record': 0.10,
+          'forme': 0.20,
+          'gains': 'ILLISIBLE',
+          'record': 0.10,
         },
         'trot_attele': 'pas une map',
       },
@@ -987,7 +1152,8 @@ void main() {
         '« trot_attele » écarté = '
         '${!avecDisc.poidsParDiscipline.containsKey('trot_attele')}');
     expect(avecDisc.poidsParDiscipline['plat']!['forme'], closeTo(0.20, 1e-12));
-    expect(avecDisc.poidsParDiscipline['plat']!['record'], closeTo(0.10, 1e-12));
+    expect(
+        avecDisc.poidsParDiscipline['plat']!['record'], closeTo(0.10, 1e-12));
 
     // ⚠️ ASSERTION CORRIGÉE (27/11/2026) — POLITIQUE D-3 ARBITRÉE.
     //    Cette assertion exigeait `containsKey('gains') == false`, c'est-à-dire
@@ -1021,7 +1187,8 @@ void main() {
   //  compare aux poids bruts. Aucune donnée hippique n'intervient : c'est une
   //  mesure de CODE, pas une mesure de performance de pronostic.
   // ═══════════════════════════════════════════════════════════════════════════
-  test('P15 — démarrage : poids bruts → poids effectifs, sans perte de rang', () {
+  test('P15 — démarrage : poids bruts → poids effectifs, sans perte de rang',
+      () {
     final p = IaPoidsAdaptatifs();
     final brut = _depuis(p);
     final sommeBrut = _sommeCle(brut, kCles);
@@ -1055,7 +1222,8 @@ void main() {
       ..sort((a, b) => effectif[b]!.compareTo(effectif[a]!));
     final desordres = <String>[];
     for (var i = 0; i < kCles.length; i++) {
-      if (rangBrut[i] != rangEff[i]) desordres.add('${rangBrut[i]}↔${rangEff[i]}');
+      if (rangBrut[i] != rangEff[i])
+        desordres.add('${rangBrut[i]}↔${rangEff[i]}');
     }
     // ignore: avoid_print
     print('P15 rangs : ${kCles.length - desordres.length}/19 positions '
@@ -1071,7 +1239,16 @@ void main() {
 
 // Alias utilisé dans P10 pour rester lisible.
 const List<String> kEnrichies2 = <String>[
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
   'placeDepart',
 ];

@@ -49,12 +49,25 @@ void main() {
 
     // Avec une map par discipline complète (cas réaliste après apprentissage)
     final Map<String, double> profil = <String, double>{
-      'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-      'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-      'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-      'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-      'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-      'mouvCote': 0.06, 'placeDepart': 0.03,
+      'forme': 0.25,
+      'gains': 0.13,
+      'record': 0.10,
+      'cote': 0.08,
+      'constance': 0.09,
+      'victoires': 0.04,
+      'discipline': 0.02,
+      'distSpec': 0.08,
+      'jockey': 0.07,
+      'repos': 0.03,
+      'hippo': 0.04,
+      'entraineur': 0.04,
+      'elo': 0.05,
+      'terrain': 0.05,
+      'divergence': 0.04,
+      'poidsRel': 0.03,
+      'progression': 0.03,
+      'mouvCote': 0.06,
+      'placeDepart': 0.03,
     };
     for (final k in <String>['trot_attele', 'trot_monte', 'plat', 'obstacle']) {
       p.poidsParDiscipline[k] = Map<String, double>.from(profil);
@@ -68,11 +81,25 @@ void main() {
     final scores = <String, ScoresCriteres>{
       for (final n in <String>['1', '2', '3', '4', '5', '6', '7', '8'])
         n: ScoresCriteres(
-          forme: 55.5, gains: 44.2, record: 61.0, cote: 38.7,
-          constance: 72.1, victoires: 30.0, discipline: 50.0, distSpec: 58.3,
-          jockey: 49.9, repos: 66.0, hippo: 41.5, entraineur: 52.2,
-          elo: 37.5, terrain: 50.0, divergence: 47.1, poidsRel: 55.0,
-          progression: 60.4, mouvCote: 50.0, placeDepart: 62.0,
+          forme: 55.5,
+          gains: 44.2,
+          record: 61.0,
+          cote: 38.7,
+          constance: 72.1,
+          victoires: 30.0,
+          discipline: 50.0,
+          distSpec: 58.3,
+          jockey: 49.9,
+          repos: 66.0,
+          hippo: 41.5,
+          entraineur: 52.2,
+          elo: 37.5,
+          terrain: 50.0,
+          divergence: 47.1,
+          poidsRel: 55.0,
+          progression: 60.4,
+          mouvCote: 50.0,
+          placeDepart: 62.0,
         ),
     };
     final p = IaPronostic(
@@ -121,7 +148,8 @@ void main() {
     final sansCotes = <String, dynamic>{
       ...(json.decode(brut) as Map<String, dynamic>),
     }..remove('cotesPmuParNumero');
-    debugPrint('[S2]   …sans cotesPmuParNumero = ${json.encode(sansCotes).length} octets');
+    debugPrint(
+        '[S2]   …sans cotesPmuParNumero = ${json.encode(sansCotes).length} octets');
 
     expect(brut.length, greaterThan(0));
   });
@@ -132,7 +160,8 @@ void main() {
     const tailleUnitaire = 3200; // ordre de grandeur mesuré en S2, à affiner
     debugPrint('[S3] 600 pronostics × ~$tailleUnitaire o = '
         '~${(600 * tailleUnitaire / 1024).toStringAsFixed(0)} Ko brut');
-    debugPrint('[S3] soit ~${(600 * tailleUnitaire / 1024 / 1024).toStringAsFixed(2)} Mo');
+    debugPrint(
+        '[S3] soit ~${(600 * tailleUnitaire / 1024 / 1024).toStringAsFixed(2)} Mo');
     // GZip sur du JSON répétitif : ratio observé usuel 5:1 à 10:1
     // ⚠️ Le ratio GZip dépend FORTEMENT de la redondance des données. Mesuré
     //    en S7 sur des scores IDENTIQUES (cas artificiel) : 70:1. Sur des
@@ -153,14 +182,32 @@ void main() {
     //    test/fixtures_corpus/*_perfdet.json
     const racine = <String>['allure', 'participants'];
     const coursesCourues = <String>[
-      'allocation', 'date', 'discipline', 'distance', 'hippodrome',
-      'nbParticipants', 'nomPrix', 'participants', 'tempsDuPremier',
+      'allocation',
+      'date',
+      'discipline',
+      'distance',
+      'hippodrome',
+      'nbParticipants',
+      'nomPrix',
+      'participants',
+      'tempsDuPremier',
       'timezoneOffset',
     ];
-    const participantPerfDet = <String>['coursesCourues', 'nomCheval', 'numPmu'];
+    const participantPerfDet = <String>[
+      'coursesCourues',
+      'nomCheval',
+      'numPmu'
+    ];
     const coursePassee = <String>[
-      'allocation', 'date', 'discipline', 'distance', 'hippodrome',
-      'nbParticipants', 'nomPrix', 'participants', 'tempsDuPremier',
+      'allocation',
+      'date',
+      'discipline',
+      'distance',
+      'hippodrome',
+      'nbParticipants',
+      'nomPrix',
+      'participants',
+      'tempsDuPremier',
       'timezoneOffset',
     ];
     debugPrint('[S4] racine            = $racine');
@@ -175,19 +222,41 @@ void main() {
     // Relevé sur les 44 fixtures : champs présents au niveau d'une course
     // passée. Toute clé ABSENTE est documentée comme telle, jamais inventée.
     const presents = <String>[
-      'date', 'discipline', 'distance', 'hippodrome', 'nbParticipants',
-      'nomPrix', 'allocation', 'tempsDuPremier', 'timezoneOffset',
+      'date',
+      'discipline',
+      'distance',
+      'hippodrome',
+      'nbParticipants',
+      'nomPrix',
+      'allocation',
+      'tempsDuPremier',
+      'timezoneOffset',
       'participants',
     ];
     // Le participant d'une course passée porte (relevé antérieur mesuré) :
     const participantPasse = <String>[
-      'numPmu', 'nomCheval', 'place', 'reductionKilometrique', 'tempsObtenu',
-      'estDisqualifie', 'gains', 'cote', 'jockey', 'entraineur',
-      'indicateurInedit', 'itsHim', 'musique', 'age', 'sexe', 'poids',
-      'deferre', 'oeilleres',
+      'numPmu',
+      'nomCheval',
+      'place',
+      'reductionKilometrique',
+      'tempsObtenu',
+      'estDisqualifie',
+      'gains',
+      'cote',
+      'jockey',
+      'entraineur',
+      'indicateurInedit',
+      'itsHim',
+      'musique',
+      'age',
+      'sexe',
+      'poids',
+      'deferre',
+      'oeilleres',
     ];
     debugPrint('[S5] course passée : ${presents.length} champs : $presents');
-    debugPrint('[S5] participant    : ${participantPasse.length} champs observés');
+    debugPrint(
+        '[S5] participant    : ${participantPasse.length} champs observés');
     expect(presents.length, greaterThan(0));
   });
 
@@ -213,10 +282,12 @@ void main() {
       final unite = octets > 1024 * 1024
           ? '${mo.toStringAsFixed(2)} Mo'
           : '${(octets / 1024).toStringAsFixed(0)} Ko';
-      debugPrint('[S6] $horizon : $total pronostics ≈ $unite (brut, sans GZip)');
+      debugPrint(
+          '[S6] $horizon : $total pronostics ≈ $unite (brut, sans GZip)');
     }
 
-    debugPrint('[S6] ── HYPOTHÈSES (non mesurées) : $coursesParJour pronostics/jour, '
+    debugPrint(
+        '[S6] ── HYPOTHÈSES (non mesurées) : $coursesParJour pronostics/jour, '
         '$tailleUnitaire o/pronostic ──');
     projeter('1 mois   ', 30);
     projeter('6 mois   ', 183);
@@ -244,11 +315,25 @@ void main() {
     final scores = <String, ScoresCriteres>{
       for (final n in <String>['1', '2', '3', '4', '5', '6', '7', '8'])
         n: ScoresCriteres(
-          forme: 55.5, gains: 44.2, record: 61.0, cote: 38.7,
-          constance: 72.1, victoires: 30.0, discipline: 50.0, distSpec: 58.3,
-          jockey: 49.9, repos: 66.0, hippo: 41.5, entraineur: 52.2,
-          elo: 37.5, terrain: 50.0, divergence: 47.1, poidsRel: 55.0,
-          progression: 60.4, mouvCote: 50.0, placeDepart: 62.0,
+          forme: 55.5,
+          gains: 44.2,
+          record: 61.0,
+          cote: 38.7,
+          constance: 72.1,
+          victoires: 30.0,
+          discipline: 50.0,
+          distSpec: 58.3,
+          jockey: 49.9,
+          repos: 66.0,
+          hippo: 41.5,
+          entraineur: 52.2,
+          elo: 37.5,
+          terrain: 50.0,
+          divergence: 47.1,
+          poidsRel: 55.0,
+          progression: 60.4,
+          mouvCote: 50.0,
+          placeDepart: 62.0,
         ),
     };
     final liste = <Map<String, dynamic>>[];
@@ -259,7 +344,9 @@ void main() {
         'hippodrome': 'VINCENNES',
         'discipline': 'Attelé',
         'datePronostic': '2026-11-26T15:15:00.000',
-        'scoresIA': <String, double>{for (var n = 1; n <= 8; n++) '$n': 50.0 + n},
+        'scoresIA': <String, double>{
+          for (var n = 1; n <= 8; n++) '$n': 50.0 + n
+        },
         'scoresCriteres': scores.map((k, v) => MapEntry(k, v.toJson())),
         'varianceScores': 42.5,
         'arriveeReelle': <int>[1, 2, 3, 4, 5],
@@ -319,10 +406,12 @@ void main() {
     }
     final brut = utf8.encode(json.encode(liste));
     final gz = gzip.encode(brut);
-    debugPrint('[S7-bis] 50 pronostics SCORES VARIÉS : brut = ${brut.length} o, '
+    debugPrint(
+        '[S7-bis] 50 pronostics SCORES VARIÉS : brut = ${brut.length} o, '
         'gzip = ${gz.length} o, ratio = '
         '${(brut.length / gz.length).toStringAsFixed(2)}:1');
-    debugPrint('[S7-bis] ⇒ c\'est CE ratio qui doit servir à projeter, pas le 70:1 de S7');
+    debugPrint(
+        '[S7-bis] ⇒ c\'est CE ratio qui doit servir à projeter, pas le 70:1 de S7');
     expect(gz.length, lessThan(brut.length));
   });
 
@@ -332,7 +421,8 @@ void main() {
     //    détermine le coût réseau et le coût de stockage d'une conservation
     //    exhaustive.
     const nbFixtures = 44;
-    debugPrint('[S8] $nbFixtures réponses performances-detaillees dans le corpus');
+    debugPrint(
+        '[S8] $nbFixtures réponses performances-detaillees dans le corpus');
     debugPrint('[S8] 471 partants au total, soit '
         '${(471 / nbFixtures).toStringAsFixed(1)} partants/fixture');
     expect(nbFixtures, equals(44));

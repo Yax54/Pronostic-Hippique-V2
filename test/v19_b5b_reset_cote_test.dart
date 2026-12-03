@@ -114,7 +114,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  1 — Vidage des mouvements et des alertes après reset
   // ═══════════════════════════════════════════════════════════════════════
-  test('B5b-1 — le reset vide les caches RAM (mouvements et alertes)', () async {
+  test('B5b-1 — le reset vide les caches RAM (mouvements et alertes)',
+      () async {
     // Cache peuplé, comme au démarrage de l'app.
     await CoteTrackerService.instance.chargerMouvementsPersistes();
 
@@ -154,9 +155,10 @@ void main() {
         reason: 'B5 : la clé live doit avoir disparu du disque');
 
     // RAM
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()),
-        isEmpty,
-        reason: 'B5b : le cache RAM doit être vide en même temps que le disque');
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()), isEmpty,
+        reason:
+            'B5b : le cache RAM doit être vide en même temps que le disque');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -176,8 +178,8 @@ void main() {
     // Avant correctif : retour immédiat, le cache restait plein.
     await CoteTrackerService.instance.chargerMouvementsPersistes();
 
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()),
-        isEmpty,
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()), isEmpty,
         reason: 'A.3 : une clé absente doit vider le cache, pas le laisser '
             'dans son état précédent');
   });
@@ -192,23 +194,24 @@ void main() {
 
     // Chargement
     await CoteTrackerService.instance.chargerMouvementsPersistes();
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()).length,
-        1,
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()).length, 1,
         reason: 'le rechargement doit conserver les mouvements existants');
 
     // Rechargement répété : idempotent, pas de doublon.
     await CoteTrackerService.instance.chargerMouvementsPersistes();
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()).length,
-        1,
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()).length, 1,
         reason: 'un second chargement ne doit pas dupliquer les entrées');
 
     // Les accesseurs restent fonctionnels.
-    final m = CoteTrackerService.instance.mouvementPourPartant(cleCourse(), '1');
+    final m =
+        CoteTrackerService.instance.mouvementPourPartant(cleCourse(), '1');
     expect(m, isNotNull);
     expect(m!.variationPct, -52.0);
     expect(m.categorie, 'effondrement');
-    expect(CoteTrackerService.instance.scoreCritereR(cleCourse(), '1'),
-        isNotNull);
+    expect(
+        CoteTrackerService.instance.scoreCritereR(cleCourse(), '1'), isNotNull);
 
     // Aucun vidage n'a eu lieu : la génération n'a pas bougé.
     expect(CoteTrackerService.instance.generationCache, generationAvant,
@@ -231,8 +234,8 @@ void main() {
     expect(apres.getInt('elo_ratings_v2_ts'), isNull);
     expect(apres.getString('elo_ratings_v1'), isNull);
     // Et le vidage cote n'a rien cassé au passage.
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()),
-        isEmpty);
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()), isEmpty);
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -252,8 +255,8 @@ void main() {
     // Le chargement se termine maintenant, APRÈS le reset.
     await chargement;
 
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()),
-        isEmpty,
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()), isEmpty,
         reason: 'un chargement démarré avant le reset ne doit pas repeupler '
             'le cache : la garde de génération doit l\'abandonner');
     expect(CoteTrackerService.instance.generationCache, greaterThan(0),
@@ -289,8 +292,8 @@ void main() {
 
     expect(gen2, greaterThan(gen1),
         reason: 'chaque reset incrémente la génération');
-    expect(CoteTrackerService.instance.mouvementsPourCourse(cleCourse()),
-        isEmpty);
+    expect(
+        CoteTrackerService.instance.mouvementsPourCourse(cleCourse()), isEmpty);
     expect(await cleCotePresente(), isFalse,
         reason: 'aucune clé ne doit être recréée entre les deux resets');
   });

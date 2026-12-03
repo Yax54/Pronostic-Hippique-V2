@@ -97,8 +97,8 @@ class _Store extends SharedPreferencesStorePlatform {
   }
 
   @override
-  Future<Map<String, Object>> getAll() async =>
-      getAllWithParameters(GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.')));
+  Future<Map<String, Object>> getAll() async => getAllWithParameters(
+      GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.')));
 
   @override
   Future<Map<String, Object>> getAllWithParameters(GetAllParameters p) async {
@@ -169,7 +169,8 @@ class _Store extends SharedPreferencesStorePlatform {
 const String kCleLiee = 'R1C3_23112026_1000';
 const String kCleNonLiee = 'R1C4_23112026_1100';
 
-UserPrediction _pred(String id, {
+UserPrediction _pred(
+  String id, {
   double? montantGainManuel,
   String? idTicketLie,
   double? montantOfficielPmu,
@@ -193,7 +194,8 @@ UserPrediction _pred(String id, {
       decisionGainPmu: decision,
     );
 
-TrackedCourse _tc(String cle, {
+TrackedCourse _tc(
+  String cle, {
   double? montantGainManuel,
   String? idTicketLie,
   int numReunion = 1,
@@ -285,8 +287,7 @@ void main() {
           12.0);
       // ② écriture du SUIVI temporaire
       expect(
-          (store.suiviParCle(kCleLiee)!['montantGainManuel'] as num)
-              .toDouble(),
+          (store.suiviParCle(kCleLiee)!['montantGainManuel'] as num).toDouble(),
           12.0);
     });
 
@@ -322,8 +323,7 @@ void main() {
         () async {
       final store = _Store();
       await _preparer(store,
-          preds: const <UserPrediction>[],
-          suivis: [_tc(kCleNonLiee)]);
+          preds: const <UserPrediction>[], suivis: [_tc(kCleNonLiee)]);
 
       final r = await AlertService.instance
           .enregistrerGainManuelDetaille(kCleNonLiee, 8.0);
@@ -336,12 +336,12 @@ void main() {
       expect(store.predictions(), isEmpty);
     });
 
-    test('S5 ticket NON LIÉ, suivi NON écrit ⇒ `echecFinancier` (rien d\'écrit)',
+    test(
+        'S5 ticket NON LIÉ, suivi NON écrit ⇒ `echecFinancier` (rien d\'écrit)',
         () async {
       final store = _Store();
       await _preparer(store,
-          preds: const <UserPrediction>[],
-          suivis: [_tc(kCleNonLiee)]);
+          preds: const <UserPrediction>[], suivis: [_tc(kCleNonLiee)]);
 
       // ⚠️ PRÉPARATION HONNÊTE : même exigence que S3 — une valeur de départ
       //    doit exister pour que l'écriture du suivi soit réellement tentée.
@@ -359,7 +359,8 @@ void main() {
           reason: 'la mémoire est réalignée sur ce que le support porte');
     });
 
-    test('S6 ticket LIÉ, écriture FINANCIÈRE refusée ⇒ `echecFinancier` et '
+    test(
+        'S6 ticket LIÉ, écriture FINANCIÈRE refusée ⇒ `echecFinancier` et '
         'le suivi n\'est même pas tenté', () async {
       final store = _Store();
       await _preparer(store,
@@ -371,10 +372,12 @@ void main() {
 
       final r = await AlertService.instance
           .enregistrerGainManuelDetaille(kCleLiee, 12.0);
-      expect(r, isIn(<ResultatEcritureGain>[
-        ResultatEcritureGain.echecFinancier,
-        ResultatEcritureGain.echecNonReconcilie,
-      ]));
+      expect(
+          r,
+          isIn(<ResultatEcritureGain>[
+            ResultatEcritureGain.echecFinancier,
+            ResultatEcritureGain.echecNonReconcilie,
+          ]));
 
       // ORDRE FINANCIER RESPECTÉ : le suivi n'a pas été écrit après l'échec.
       expect(store.suiviParCle(kCleLiee)!['montantGainManuel'], isNull,
@@ -395,7 +398,8 @@ void main() {
           reason: 'la 1ʳᵉ opération a bien été remplacée');
     });
 
-    test('S8 `enregistrerGainManuel` (contrat historique) reste un `bool` '
+    test(
+        'S8 `enregistrerGainManuel` (contrat historique) reste un `bool` '
         'cohérent avec les 7 états', () async {
       final store = _Store();
       await _preparer(store,
@@ -405,19 +409,18 @@ void main() {
       expect(await AlertService.instance.enregistrerGainManuel(kCleLiee, 5.0),
           isTrue);
       expect(
-          await AlertService.instance
-              .enregistrerGainManuel('cle_absente', 5.0),
+          await AlertService.instance.enregistrerGainManuel('cle_absente', 5.0),
           isFalse,
           reason: 'ticket introuvable ⇒ false, comme avant');
     });
 
     test('S9 annulation (`null`) écrite durablement ET sur le suivi', () async {
       final store = _Store();
-      await _preparer(store,
-          preds: [_pred('p1', idTicketLie: kCleLiee, montantGainManuel: 12.0)],
-          suivis: [
-            _tc(kCleLiee, idTicketLie: 'p1', montantGainManuel: 12.0),
-          ]);
+      await _preparer(store, preds: [
+        _pred('p1', idTicketLie: kCleLiee, montantGainManuel: 12.0)
+      ], suivis: [
+        _tc(kCleLiee, idTicketLie: 'p1', montantGainManuel: 12.0),
+      ]);
 
       final r = await AlertService.instance
           .enregistrerGainManuelDetaille(kCleLiee, null);
@@ -426,7 +429,8 @@ void main() {
       expect(store.suiviParCle(kCleLiee)!['montantGainManuel'], isNull);
     });
 
-    test('S10 gain déclaré à 0.0 : DISTINCT de l\'annulation, sur les deux '
+    test(
+        'S10 gain déclaré à 0.0 : DISTINCT de l\'annulation, sur les deux '
         'supports', () async {
       final store = _Store();
       await _preparer(store,
@@ -441,8 +445,7 @@ void main() {
       expect(store.predParId('p1')!['montantGainManuel'], isNull);
     });
 
-    test('S11 après purge du suivi, le gain durable est TOUJOURS là',
-        () async {
+    test('S11 après purge du suivi, le gain durable est TOUJOURS là', () async {
       final store = _Store();
       await _preparer(store,
           preds: [_pred('p1', idTicketLie: kCleLiee)],
@@ -451,13 +454,14 @@ void main() {
       await AlertService.instance.enregistrerGainManuelDetaille(kCleLiee, 12.0);
 
       // La purge de 24 h vide les suivis : le durable ne bouge pas.
-      await store.setValue('StringList', 'flutter.tracked_courses_v1', <String>[]);
+      await store
+          .setValue('StringList', 'flutter.tracked_courses_v1', <String>[]);
       await (await SharedPreferences.getInstance()).reload();
       await AlertService.instance.recharger();
 
       expect(store.suiviParCle(kCleLiee), isNull, reason: 'suivi purgé');
-      expect((store.predParId('p1')!['montantGainManuel'] as num).toDouble(),
-          12.0,
+      expect(
+          (store.predParId('p1')!['montantGainManuel'] as num).toDouble(), 12.0,
           reason: 'c\'est TOUT l\'intérêt du durable : survivre à la purge');
     });
   });
@@ -484,8 +488,7 @@ void main() {
     test('V2.2 sur ticket NON lié, aucun durable n\'est écrit', () async {
       final store = _Store();
       await _preparer(store,
-          preds: const <UserPrediction>[],
-          suivis: [_tc(kCleNonLiee)]);
+          preds: const <UserPrediction>[], suivis: [_tc(kCleNonLiee)]);
 
       store.journal.clear();
       await AlertService.instance
@@ -519,13 +522,13 @@ void main() {
   //  que la valeur affichée CHANGE quand la source durable change.
   // ═══════════════════════════════════════════════════════════════════════
   group('H — déclencheurs de rafraîchissement', () {
-    test('H1 saisie du gain manuel : le libellé passe de « en attente » à '
+    test(
+        'H1 saisie du gain manuel : le libellé passe de « en attente » à '
         '« Gain gagné »', () async {
       final avant = vueDurable(_pred('p1'), verdictOfficielPresent: false);
       expect(avant, isNull, reason: 'aucun gain déclaré au départ');
 
-      final apres = vueDurable(
-          _pred('p1', montantGainManuel: 12.0),
+      final apres = vueDurable(_pred('p1', montantGainManuel: 12.0),
           verdictOfficielPresent: false)!;
       expect(apres.libelle, contains('Gain gagné'));
     });
@@ -586,7 +589,8 @@ void main() {
       expect(b.montant, 99.0);
     });
 
-    test('H6 la carte et la carte de partage ne peuvent PAS se contredire '
+    test(
+        'H6 la carte et la carte de partage ne peuvent PAS se contredire '
         '(même source)', () async {
       final p = _pred('p1',
           montantGainManuel: 12.0,
@@ -605,10 +609,10 @@ void main() {
   //  FAMILLE U — SNACKBAR : UN SEUL PAR OPÉRATION, ET IL DIT LA VÉRITÉ
   // ═══════════════════════════════════════════════════════════════════════
   group('U — messages et unicité', () {
-    test('U1 la source ne contient qu\'UN SEUL `showSnackBar` dans la saisie '
+    test(
+        'U1 la source ne contient qu\'UN SEUL `showSnackBar` dans la saisie '
         'du gain', () {
-      final src =
-          File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+      final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       // On isole la méthode de saisie puis la méthode de message.
       final iDebut = src.indexOf('Future<void> _ouvrirSaisieGainManuel()');
       expect(iDebut, greaterThan(-1));
@@ -626,18 +630,17 @@ void main() {
     test('U2 les 7 états produisent 7 textes DIFFÉRENTS', () {
       // On vérifie que le commutateur de l'écran couvre chaque valeur de
       // l'énumération : aucune ne peut retomber sur un message générique.
-      final src =
-          File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+      final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       for (final e in ResultatEcritureGain.values) {
         expect(src.contains('ResultatEcritureGain.${e.name}'), isTrue,
             reason: 'état ${e.name} non traité explicitement');
       }
     });
 
-    test('U3 les textes d\'échec ne contiennent JAMAIS « enregistré » sans '
+    test(
+        'U3 les textes d\'échec ne contiennent JAMAIS « enregistré » sans '
         'négation', () {
-      final src =
-          File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+      final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       final iDebut = src.indexOf('void _snackBarIssueGain(');
       expect(iDebut, greaterThan(-1));
       final corps = src.substring(iDebut, iDebut + 5000);
@@ -656,8 +659,7 @@ void main() {
     });
 
     test('U4 trois couleurs distinctes sont utilisées', () {
-      final src =
-          File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+      final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       final iDebut = src.indexOf('void _snackBarIssueGain(');
       final corps = src.substring(iDebut, iDebut + 5000);
       // vert (succès durable), orange (conservation limitée), rouge (échec).
@@ -667,12 +669,10 @@ void main() {
     });
 
     test('U5 l\'ancien message vert inconditionnel a bien disparu', () {
-      final src =
-          File('lib/screens/mes_paris_screen.dart').readAsStringSync();
+      final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       expect(src.contains('Gain manuel enregistré'), isFalse,
           reason: 'l\'ancien message de succès inconditionnel doit être parti');
-      expect(src.contains('Gain manuel retiré : le rapport officiel'),
-          isFalse,
+      expect(src.contains('Gain manuel retiré : le rapport officiel'), isFalse,
           reason: 'ancien message remplacé par la version durable');
     });
   });
@@ -714,8 +714,7 @@ void main() {
       expect(avecVerdictModele.etatGain, EtatGain.attribue);
       expect(
           vueDurable(avecVerdictModele,
-              verdictOfficielPresent:
-                  avecVerdictModele.etatGain != null),
+              verdictOfficielPresent: avecVerdictModele.etatGain != null),
           isNull);
     });
   });
@@ -754,15 +753,14 @@ void main() {
       expect(r, ResultatEcritureGain.complet);
       // Preuve matérielle : le support porte bien la valeur.
       expect(
-          (store.suiviParCle(kCleLiee)!['montantGainManuel'] as num)
-              .toDouble(),
+          (store.suiviParCle(kCleLiee)!['montantGainManuel'] as num).toDouble(),
           12.0);
       // Aucune nouvelle erreur : un succès ne laisse pas de trace d'échec.
-      expect(AlertService.instance.derniereErreurEcriture,
-          same(erreurAvant));
+      expect(AlertService.instance.derniereErreurEcriture, same(erreurAvant));
     });
 
-    test('P2 écriture retournant `false` SANS exception ⇒ échec RÉELLEMENT '
+    test(
+        'P2 écriture retournant `false` SANS exception ⇒ échec RÉELLEMENT '
         'propagé, `durableSeul` (jamais un faux succès)', () async {
       final store = _Store();
       await _preparer(store,
@@ -787,12 +785,12 @@ void main() {
       // Le défaut est MÉMORISÉ, donc diagnostiquable.
       expect(AlertService.instance.derniereErreurEcriture, isNotNull);
       // Le durable, lui, est bien écrit : c'est la définition de `durableSeul`.
-      expect(
-          (store.predParId('p1')!['montantGainManuel'] as num).toDouble(),
+      expect((store.predParId('p1')!['montantGainManuel'] as num).toDouble(),
           12.0);
     });
 
-    test('P3 écriture levant une exception ⇒ échec propagé, `durableSeul`, et '
+    test(
+        'P3 écriture levant une exception ⇒ échec propagé, `durableSeul`, et '
         'l\'exception est mémorisée', () async {
       final store = _Store();
       await _preparer(store,
@@ -811,12 +809,12 @@ void main() {
 
       expect(r, ResultatEcritureGain.durableSeul);
       expect(AlertService.instance.derniereErreurEcriture, isNotNull);
-      expect(
-          (store.predParId('p1')!['montantGainManuel'] as num).toDouble(),
+      expect((store.predParId('p1')!['montantGainManuel'] as num).toDouble(),
           12.0);
     });
 
-    test('P4 les CINQ écritures sont TOUTES tentées, même si la première est '
+    test(
+        'P4 les CINQ écritures sont TOUTES tentées, même si la première est '
         'refusée (aucun court-circuit)', () async {
       // Un court-circuit après la première écrite laisserait cinq clés non
       // tentées : la sauvegarde ne serait alors ni complète ni honnêtement

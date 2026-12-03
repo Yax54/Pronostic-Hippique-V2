@@ -51,23 +51,58 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 // ─── Référentiel (recopié de la production, gardé par F0) ───────────────────
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 final List<String> kEnrichis =
     kCles.where((k) => !kBase.contains(k)).toList(growable: false);
 
 /// Les 19 poids INITIAUX du constructeur de production (somme 1,26).
 const Map<String, double> kInitial = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
@@ -123,18 +158,33 @@ IaPronostic _pronostic({
       discipline: discipline,
       datePronostic: date,
       scoresIA: const {
-        '1': 100.0, '2': 92.0, '3': 84.0, '4': 76.0, '5': 68.0,
+        '1': 100.0,
+        '2': 92.0,
+        '3': 84.0,
+        '4': 76.0,
+        '5': 68.0,
       },
       scoresCriteres: <String, ScoresCriteres>{
         for (var n = 1; n <= 5; n++)
           '$n': ScoresCriteres(
-            forme: 92.0 - n * 4, gains: 82.0 - n * 3, record: 72.0 - n * 2,
-            cote: 86.0 - n * 5, constance: 76.0 - n, victoires: 66.0 + n,
-            discipline: 61.0 + n * 2, distSpec: 89.0 - n * 6,
-            jockey: 73.0 - n, repos: 56.0 + n, hippo: 69.0 - n * 2,
-            entraineur: 63.0 + n, elo: 79.0 - n * 3, terrain: 71.0 + n,
-            divergence: 51.0 + n * 4, poidsRel: 67.0 - n,
-            progression: 75.0 + n * 2, mouvCote: 59.0 + n * 3,
+            forme: 92.0 - n * 4,
+            gains: 82.0 - n * 3,
+            record: 72.0 - n * 2,
+            cote: 86.0 - n * 5,
+            constance: 76.0 - n,
+            victoires: 66.0 + n,
+            discipline: 61.0 + n * 2,
+            distSpec: 89.0 - n * 6,
+            jockey: 73.0 - n,
+            repos: 56.0 + n,
+            hippo: 69.0 - n * 2,
+            entraineur: 63.0 + n,
+            elo: 79.0 - n * 3,
+            terrain: 71.0 + n,
+            divergence: 51.0 + n * 4,
+            poidsRel: 67.0 - n,
+            progression: 75.0 + n * 2,
+            mouvCote: 59.0 + n * 3,
             placeDepart: 65.0 - n * 2,
           ),
       },
@@ -156,7 +206,8 @@ List<IaPronostic> _historique() {
   return [
     for (var i = 0; i < 15; i++)
       _pronostic(
-        courseKey: 'H${1 + i % 3}C${1 + i % 7}_${_fmt(base.add(Duration(days: i)))}',
+        courseKey:
+            'H${1 + i % 3}C${1 + i % 7}_${_fmt(base.add(Duration(days: i)))}',
         date: base.add(Duration(days: i)),
       ),
   ];
@@ -186,8 +237,7 @@ Future<void> _semerVierge(List<IaPronostic> pronostics) async {
     'ia_stats_labels_v1': json.encode(<String, dynamic>{}),
     'ia_stats_types_v1': <String>[],
     'ia_journal_v2': <String>[],
-    'ia_pronostics_v2':
-        pronostics.map((p) => json.encode(p.toJson())).toList(),
+    'ia_pronostics_v2': pronostics.map((p) => json.encode(p.toJson())).toList(),
   });
   SharedPreferences.resetStatic();
   await IaMemoryService.instance.recharger();
@@ -223,7 +273,9 @@ void main() {
     }
     // ignore: avoid_print
     print('F0  constructeur vs table du harnais : écart max = ${_f(ecart)} · '
-        'Σ = ${_f(_sommeCle(<String, double>{for (final k in kCles) k: defaut.getPoids(k)}, kCles))}');
+        'Σ = ${_f(_sommeCle(<String, double>{
+          for (final k in kCles) k: defaut.getPoids(k)
+        }, kCles))}');
     expect(ecart, lessThanOrEqualTo(1e-12),
         reason: 'les 19 poids initiaux du constructeur doivent être EXACTEMENT '
             'ceux recopiés ici, sinon toutes les mesures porteraient sur une '
@@ -258,13 +310,16 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════════
   //  F2 — PREMIER APPRENTISSAGE RÉEL : évolution + projection
   // ═══════════════════════════════════════════════════════════════════════════
-  test('F2 — premier apprentissage réel : les poids évoluent, puis sont projetés',
+  test(
+      'F2 — premier apprentissage réel : les poids évoluent, puis sont projetés',
       () async {
     final hist = _historique();
     final cible = _pronostic(
-      courseKey: 'CIBLE_${_fmt(DateTime.now().subtract(const Duration(days: 2)))}',
+      courseKey:
+          'CIBLE_${_fmt(DateTime.now().subtract(const Duration(days: 2)))}',
       date: DateTime.now().subtract(const Duration(days: 2)),
-      resolu: false, // pronostic EN ATTENTE : c'est `enregistrerResultat` qui apprend
+      resolu:
+          false, // pronostic EN ATTENTE : c'est `enregistrerResultat` qui apprend
     );
     await _semerVierge(<IaPronostic>[...hist, cible]);
 
@@ -307,7 +362,8 @@ void main() {
         .whereType<String>()
         .toList(growable: false);
     // ignore: avoid_print
-    print('F2  enregistrerResultat=$ecrit · journal $j0 → ${mem.journal.length} '
+    print(
+        'F2  enregistrerResultat=$ecrit · journal $j0 → ${mem.journal.length} '
         '· méthodes apparues = ${methodes.take(mem.journal.length - j0).toList()}');
     // ignore: avoid_print
     print('F2  critères déplacés : $bouges/19 · écart max = ${_f(ecartMax)} '
@@ -358,11 +414,13 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════════
   //  F3 — PERSISTANCE PUIS RESTITUTION APRÈS REDÉMARRAGE
   // ═══════════════════════════════════════════════════════════════════════════
-  test('F3 — les poids appris sont écrits par _save() et restitués à l\'identique',
+  test(
+      'F3 — les poids appris sont écrits par _save() et restitués à l\'identique',
       () async {
     final hist = _historique();
     final cible = _pronostic(
-      courseKey: 'PERSIST_${_fmt(DateTime.now().subtract(const Duration(days: 3)))}',
+      courseKey:
+          'PERSIST_${_fmt(DateTime.now().subtract(const Duration(days: 3)))}',
       date: DateTime.now().subtract(const Duration(days: 3)),
       resolu: false,
     );
@@ -398,7 +456,8 @@ void main() {
         reason: 'les poids appris doivent être restitués À L\'IDENTIQUE : le '
             'chargement ne doit ni re-projeter ni re-normaliser');
     expect(mem.poids.nbMisesAJour, nbAppris,
-        reason: 'aucune réinitialisation silencieuse du compteur d\'apprentissage');
+        reason:
+            'aucune réinitialisation silencieuse du compteur d\'apprentissage');
     expect(_sommeCle(relus, kCles), closeTo(1.0, 1e-9));
     // Et les pronostics/archives restent accessibles après ce cycle.
     expect(mem.pronostics, isNotEmpty,
@@ -411,7 +470,8 @@ void main() {
   test('F4 — cinq rechargements sans apprentissage ne changent RIEN', () async {
     final hist = _historique();
     final cible = _pronostic(
-      courseKey: 'STABLE_${_fmt(DateTime.now().subtract(const Duration(days: 4)))}',
+      courseKey:
+          'STABLE_${_fmt(DateTime.now().subtract(const Duration(days: 4)))}',
       date: DateTime.now().subtract(const Duration(days: 4)),
       resolu: false,
     );
@@ -453,7 +513,8 @@ void main() {
       () async {
     final hist = _historique();
     final cible = _pronostic(
-      courseKey: 'DISC_${_fmt(DateTime.now().subtract(const Duration(days: 5)))}',
+      courseKey:
+          'DISC_${_fmt(DateTime.now().subtract(const Duration(days: 5)))}',
       date: DateTime.now().subtract(const Duration(days: 5)),
       resolu: false,
     );
@@ -496,7 +557,8 @@ void main() {
           reason: 'C2/C3 : la table de discipline ${e.key} doit respecter les '
               'MÊMES 19 bornes que le global (D-2)');
       expect(t['divergence']!, lessThanOrEqualTo(0.08 + 1e-9),
-          reason: 'D-2 : la discipline ne doit plus autoriser divergence à 0,10');
+          reason:
+              'D-2 : la discipline ne doit plus autoriser divergence à 0,10');
       final part = _sommeCle(t, kEnrichis);
       expect(part, inInclusiveRange(0.18 - 1e-9, 0.40 + 1e-9),
           reason: 'C4 : part enrichie de la discipline hors intervalle');
@@ -520,7 +582,8 @@ void main() {
   test('F6 — rejouer la même arrivée n\'apprend pas deux fois', () async {
     final hist = _historique();
     final cible = _pronostic(
-      courseKey: 'ONCE_${_fmt(DateTime.now().subtract(const Duration(days: 6)))}',
+      courseKey:
+          'ONCE_${_fmt(DateTime.now().subtract(const Duration(days: 6)))}',
       date: DateTime.now().subtract(const Duration(days: 6)),
       resolu: false,
     );
@@ -556,8 +619,7 @@ void main() {
         '${_f(ecart)} ("$pire")');
     expect(ok2, isFalse,
         reason: 'le rejeu doit être refusé (`p.resultatsReels` déjà vrai)');
-    expect(j2, j1,
-        reason: 'le rejeu ne doit consigner AUCUN apprentissage');
+    expect(j2, j1, reason: 'le rejeu ne doit consigner AUCUN apprentissage');
     expect(ecart, lessThanOrEqualTo(1e-12),
         reason: 'le rejeu ne doit pas déplacer les poids');
   });
@@ -582,9 +644,11 @@ void main() {
     local.forme = double.nan;
     local.cote = double.infinity;
     local.gains = -0.4;
-    final sentinelleAvant = IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
+    final sentinelleAvant =
+        IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
     local.clamp();
-    final sentinelleApres = IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
+    final sentinelleApres =
+        IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
     final trace = IaPoidsAdaptatifs.dernieresAnomaliesProjection;
     final sommeLocale = _sommeCle(
         <String, double>{for (final k in kCles) k: local.getPoids(k)}, kCles);
@@ -602,7 +666,8 @@ void main() {
         reason: 'le NaN doit être nommé dans la trace');
     expect(trace.any((t) => t.contains('cote') && t.contains('infini')), isTrue,
         reason: 'l\'infini doit être nommé dans la trace');
-    expect(trace.any((t) => t.contains('gains') && t.contains('NÉGATIF')), isTrue,
+    expect(
+        trace.any((t) => t.contains('gains') && t.contains('NÉGATIF')), isTrue,
         reason: 'le négatif doit être nommé dans la trace');
     expect(sentinelleApres, greaterThan(sentinelleAvant),
         reason: 'la sentinelle de projection doit avancer');
@@ -631,7 +696,8 @@ void main() {
     //     dans le service — c'est ce relais qu'on mesure ici.
     final anomaliesServiceAvant = mem.anomaliesProjection.length;
     final cible = _pronostic(
-      courseKey: 'RELAIS_${_fmt(DateTime.now().subtract(const Duration(days: 7)))}',
+      courseKey:
+          'RELAIS_${_fmt(DateTime.now().subtract(const Duration(days: 7)))}',
       date: DateTime.now().subtract(const Duration(days: 7)),
       resolu: false,
     );

@@ -387,7 +387,8 @@ void main() {
       expect(identical(src.numerosJoues, copie.numerosJoues), isFalse);
       expect(identical(src.arriveeFinale, copie.arriveeFinale), isFalse);
       expect(identical(src.numerosDansOrdre, copie.numerosDansOrdre), isFalse);
-      expect(identical(src.rapportsAttribues, copie.rapportsAttribues), isFalse);
+      expect(
+          identical(src.rapportsAttribues, copie.rapportsAttribues), isFalse);
       // Modification d'une liste de la copie : la source ne bouge pas.
       copie.numerosJoues.add(99);
       expect(src.numerosJoues, <int>[9, 4, 15]);
@@ -407,8 +408,8 @@ void main() {
       expect(copie.numerosJoues, isEmpty);
       expect(copie.numerosDansOrdre, isNull);
       // « aucun cheval dans l'ordre » ≠ « non capturé »
-      expect(copie.copyWith(numerosDansOrdre: <int>[]).numerosDansOrdre,
-          isEmpty);
+      expect(
+          copie.copyWith(numerosDansOrdre: <int>[]).numerosDansOrdre, isEmpty);
     });
 
     test('2.7 arriveeGroupes est recopié en profondeur', () {
@@ -426,8 +427,8 @@ void main() {
       );
       final copie = src.copyWith();
       expect(identical(src.arriveeGroupes, copie.arriveeGroupes), isFalse);
-      expect(identical(src.arriveeGroupes![0], copie.arriveeGroupes![0]),
-          isFalse);
+      expect(
+          identical(src.arriveeGroupes![0], copie.arriveeGroupes![0]), isFalse);
       copie.arriveeGroupes![0].add(99);
       expect(src.arriveeGroupes![0], <int>[5, 7]);
     });
@@ -902,7 +903,8 @@ void main() {
       expect(second.ticket.rapportsAttribues!.single.montantRetour, 954.80);
     });
 
-    test('5.3 nonDetermine : transition vers un verdict définitif AUTORISÉE', () {
+    test('5.3 nonDetermine : transition vers un verdict définitif AUTORISÉE',
+        () {
       // Corrigé en B-4.7 : voir B4.3/5.3.
       final premier = enregistrerVerdictGainSuivi(
         ticket: suiviHistorique(),
@@ -959,7 +961,9 @@ void main() {
       // Depuis B-4.7 le verdict « perdu » est ENREGISTRÉ (plus refusé) : le
       // ticket prend donc la forme B-1. Le point vérifié ici n'est plus le
       // nombre de clés mais l'ABSENCE de tout montant.
-      final r = enregistrerVerdictGainSuivi(ticket: t, verdict: _perdu(),
+      final r = enregistrerVerdictGainSuivi(
+          ticket: t,
+          verdict: _perdu(),
           rapportsOfficiels: <RapportPublie>[rapportOfficielTierceOrdre()]);
       expect(r.statut, StatutEnregistrementVerdict.enregistre);
       expect(r.ticket.etatGain, EtatGain.perdu);
@@ -1050,8 +1054,8 @@ void main() {
         rapportsOfficiels: <RapportPublie>[rapportOfficielTierceOrdre()],
       );
       final j1 = jsonEncode(r.ticket.toJson());
-      final relu = TrackedCourse.fromJson(
-          jsonDecode(j1) as Map<String, dynamic>);
+      final relu =
+          TrackedCourse.fromJson(jsonDecode(j1) as Map<String, dynamic>);
       final j2 = jsonEncode(relu.toJson());
       expect(j2, j1);
     });
@@ -1104,8 +1108,7 @@ void main() {
       expect(r.ticket.rapportsAttribues!.single.montantRetour, 954.80);
     });
 
-    test('6.7 le ticket enrichi traverse le VRAI encodage de AlertService',
-        () {
+    test('6.7 le ticket enrichi traverse le VRAI encodage de AlertService', () {
       // AlertService persiste via `jsonEncode(tc.toJson())` dans une
       // `List<String>` de SharedPreferences. On reproduit ce trajet exact.
       final r = enregistrerVerdictGainSuivi(
@@ -1208,7 +1211,8 @@ void main() {
       );
       expect(viaCopy.rapportsAttribues!.single.montantRetour,
           viaWith.rapportsAttribues!.single.montantRetour);
-      expect(viaCopy.miseBaseCentimesUtilisee, viaWith.miseBaseCentimesUtilisee);
+      expect(
+          viaCopy.miseBaseCentimesUtilisee, viaWith.miseBaseCentimesUtilisee);
       expect(viaCopy.etatGain, viaWith.etatGain);
     });
 
@@ -1287,8 +1291,7 @@ void main() {
       expect(rs.ticket.etatGain, rp.ticket.etatGain);
       expect(rs.ticket.miseBaseCentimesUtilisee,
           rp.ticket.miseBaseCentimesUtilisee);
-      expect(
-          rs.ticket.rapportsAttribues!.single.montantRetour,
+      expect(rs.ticket.rapportsAttribues!.single.montantRetour,
           rp.ticket.rapportsAttribues!.single.montantRetour);
       expect(resoudreTotalDepuisRapports(rs.ticket.rapportsAttribues),
           resoudreTotalDepuisRapports(rp.ticket.rapportsAttribues));
@@ -1304,21 +1307,19 @@ void main() {
     });
 
     test('8.3 nonDetermine : même statut, même motif', () {
-      final v = _nonDetermine(
-          motif: MotifNonDetermination.rapportAmbigu);
+      final v = _nonDetermine(motif: MotifNonDetermination.rapportAmbigu);
       final rp =
           enregistrerVerdictGain(ticket: jumeau(suiviHistorique()), verdict: v);
       final rs =
           enregistrerVerdictGainSuivi(ticket: suiviHistorique(), verdict: v);
       expect(rs.statut, rp.statut);
-      expect(rs.ticket.motifNonDetermination,
-          rp.ticket.motifNonDetermination);
+      expect(rs.ticket.motifNonDetermination, rp.ticket.motifNonDetermination);
     });
 
     test('8.4 rapport introuvable : même REFUS des deux côtés', () {
       final v = verdictTierceOrdreAttribue();
-      final rp = enregistrerVerdictGain(
-          ticket: jumeau(suiviHistorique()), verdict: v);
+      final rp =
+          enregistrerVerdictGain(ticket: jumeau(suiviHistorique()), verdict: v);
       final rs =
           enregistrerVerdictGainSuivi(ticket: suiviHistorique(), verdict: v);
       expect(rs.statut, rp.statut);
@@ -1364,9 +1365,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   group('B4.4/9 — aucun automatisme, aucune synchronisation', () {
     test('9.1 l\'enregistreur n\'écrit rien sur disque', () {
-      final source =
-          File('lib/services/enregistreur_verdict_gain_suivi.dart')
-              .readAsStringSync();
+      final source = File('lib/services/enregistreur_verdict_gain_suivi.dart')
+          .readAsStringSync();
       for (final interdit in <String>[
         'SharedPreferences',
         'setStringList',
@@ -1379,11 +1379,11 @@ void main() {
       }
     });
 
-    test('9.2 il n\'importe ni écran, ni provider, ni AlertService comme service',
+    test(
+        '9.2 il n\'importe ni écran, ni provider, ni AlertService comme service',
         () {
-      final source =
-          File('lib/services/enregistreur_verdict_gain_suivi.dart')
-              .readAsStringSync();
+      final source = File('lib/services/enregistreur_verdict_gain_suivi.dart')
+          .readAsStringSync();
       expect(source.contains('package:flutter/material.dart'), isFalse);
       expect(source.contains('../screens/'), isFalse);
       expect(source.contains('../providers/'), isFalse);
@@ -1395,9 +1395,8 @@ void main() {
     });
 
     test('9.3 il n\'appelle JAMAIS le moteur B-3', () {
-      final source =
-          File('lib/services/enregistreur_verdict_gain_suivi.dart')
-              .readAsStringSync();
+      final source = File('lib/services/enregistreur_verdict_gain_suivi.dart')
+          .readAsStringSync();
       // Hors commentaire, `resoudreGainTicket` ne doit pas apparaître.
       final sansCommentaires = source
           .split('\n')
@@ -1407,9 +1406,8 @@ void main() {
     });
 
     test('9.4 aucune sélection par montant maximal', () {
-      final source =
-          File('lib/services/enregistreur_verdict_gain_suivi.dart')
-              .readAsStringSync();
+      final source = File('lib/services/enregistreur_verdict_gain_suivi.dart')
+          .readAsStringSync();
       for (final interdit in <String>[
         'reduce(',
         'reduce(MAX',
@@ -1436,7 +1434,8 @@ void main() {
               '$coupables');
     });
 
-    test('9.6 SEUL le branchement B-4.5 appelle enregistrerVerdictGainSuivi', () {
+    test('9.6 SEUL le branchement B-4.5 appelle enregistrerVerdictGainSuivi',
+        () {
       // ★ LOT B-4.5 — la garde d'origine exigeait ZÉRO appelant, ce qui était
       // exact pour B-4.4 (branchement hors périmètre). B-4.5 EST ce
       // branchement : la propriété à défendre devient donc « un seul point
@@ -1482,8 +1481,7 @@ void main() {
   //  B4.4/10 — barrière d'identité
   // ═══════════════════════════════════════════════════════════════════════
   group('B4.4/10 — barrière d\'identité entre les deux modèles', () {
-    test('10.1 même COURSE, même TYPE, mêmes NUMÉROS, même MISE ⇒ refus',
-        () {
+    test('10.1 même COURSE, même TYPE, mêmes NUMÉROS, même MISE ⇒ refus', () {
       // Les deux tickets décrivent le même pari sur tous les plans
       // observables... sauf qu'aucun identifiant n'est partagé.
       final pred = predictionHistorique().copyWith(id: 'profil_1');
@@ -1507,10 +1505,10 @@ void main() {
         () {
       // Le cas RÉEL du flux bet_bottom_sheet : deux appels distincts à
       // DateTime.now() produisent deux suffixes différents.
-      final pred = predictionHistorique()
-          .copyWith(id: 'R1C6_15112026_1763000123456');
-      final suivi = suiviHistorique()
-          .copyWith(storageKey: 'R1C6_15112026_1763000123999');
+      final pred =
+          predictionHistorique().copyWith(id: 'R1C6_15112026_1763000123456');
+      final suivi =
+          suiviHistorique().copyWith(storageKey: 'R1C6_15112026_1763000123999');
       expect(identitePari(prediction: pred, course: suivi), isNull,
           reason: 'un préfixe de course ne prouve pas l\'identité d\'un pari');
     });
@@ -1542,15 +1540,15 @@ void main() {
     });
 
     test('10.8 identifiants égaux mais MISE différente ⇒ refus', () {
-      final pred = predictionHistorique()
-          .copyWith(id: 'cle_partagee', montantMise: 5.0);
+      final pred =
+          predictionHistorique().copyWith(id: 'cle_partagee', montantMise: 5.0);
       final suivi = suiviHistorique().copyWith(storageKey: 'cle_partagee');
       expect(identitePari(prediction: pred, course: suivi), isNull);
     });
 
     test('10.9 mise nulle (non saisie) ⇒ refus, zéro n\'est pas une mise', () {
-      final pred = predictionHistorique()
-          .copyWith(id: 'cle_partagee', montantMise: 0.0);
+      final pred =
+          predictionHistorique().copyWith(id: 'cle_partagee', montantMise: 0.0);
       final suivi = suiviHistorique().copyWith(storageKey: 'cle_partagee');
       expect(identitePari(prediction: pred, course: suivi), isNull);
     });
@@ -1572,8 +1570,8 @@ void main() {
         miseGagnant: 2.0,
         misePlace: 2.0,
       );
-      final suivi = suiviHistorique()
-          .copyWith(storageKey: 'cle_partagee', miseGagnant: 2.0, misePlace: 2.0);
+      final suivi = suiviHistorique().copyWith(
+          storageKey: 'cle_partagee', miseGagnant: 2.0, misePlace: 2.0);
       expect(identitePari(prediction: pred, course: suivi), isNotNull);
     });
 
@@ -1688,11 +1686,11 @@ void main() {
   //  B4.4/12 — garde de périmètre
   // ═══════════════════════════════════════════════════════════════════════
   group('B4.4/12 — périmètre', () {
-    test('12.1 l\'enregistreur suivi n\'appelle ni calculer ni totalDesMontants',
+    test(
+        '12.1 l\'enregistreur suivi n\'appelle ni calculer ni totalDesMontants',
         () {
-      final source =
-          File('lib/services/enregistreur_verdict_gain_suivi.dart')
-              .readAsStringSync();
+      final source = File('lib/services/enregistreur_verdict_gain_suivi.dart')
+          .readAsStringSync();
       final sansCommentaires = source
           .split('\n')
           .where((l) => !l.trimLeft().startsWith('//'))

@@ -28,7 +28,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/models/pmu_models.dart';
-import 'package:pronostic_hippique/services/alert_service.dart' show TrackedCourse;
+import 'package:pronostic_hippique/services/alert_service.dart'
+    show TrackedCourse;
 // ★ `TrackedCourse.copyWith` est fourni par une EXTENSION déclarée dans
 //   `enregistreur_verdict_gain_suivi.dart` (classe `TrackedCourseCopy`), et
 //   non par la classe elle-même. Sans cet import, l'appel ne compile pas :
@@ -38,10 +39,10 @@ import 'package:pronostic_hippique/services/enregistreur_verdict_gain_suivi.dart
 
 // ── Nombres mesurés, jamais inventés ───────────────────────────────────────
 const double kMiseComposante = 10.0; // une composante G+P
-const double kMiseTotaleGP = 20.0;   // les deux composantes
+const double kMiseTotaleGP = 20.0; // les deux composantes
 const double kCoteGagnant = 18.00;
-const double kBrutManuel = 250.00;   // ce que l'utilisateur déclare recevoir
-const double kNetAttendu = 230.00;   // 250 − 20
+const double kBrutManuel = 250.00; // ce que l'utilisateur déclare recevoir
+const double kNetAttendu = 230.00; // 250 − 20
 
 UserPrediction _gpSansGainManuel() => UserPrediction(
       id: 'pred_gp_1',
@@ -88,7 +89,8 @@ void main() {
   group('G — gainRetenu : priorité, brut et net', () {
     test('G1 — le gain manuel est prioritaire, des deux côtés', () {
       final p = _gpSansGainManuel().copyWith(montantGainManuel: kBrutManuel);
-      final c = _courseSansGainManuel().copyWith(montantGainManuel: kBrutManuel);
+      final c =
+          _courseSansGainManuel().copyWith(montantGainManuel: kBrutManuel);
 
       expect(p.aGainManuel, isTrue);
       expect(p.gainRetenuBrut, kBrutManuel);
@@ -181,8 +183,7 @@ void main() {
           reason: 'sans mise, aucun net ne peut être calculé');
     });
 
-    test('G6b — 0 € de mise reste distinguable de « mise connue à 0 »',
-        () {
+    test('G6b — 0 € de mise reste distinguable de « mise connue à 0 »', () {
       // Le corollaire de G6 : `mise <= 0` est traité comme NON RENSEIGNÉE,
       // donc le net est indéterminé même quand le brut est connu et positif.
       final miseZero = UserPrediction(
@@ -219,8 +220,7 @@ void main() {
       expect(p.retourTotal, 180.0);
 
       // Et le gain manuel ne la change pas non plus.
-      final avecManuel =
-          p.copyWith(montantGainManuel: kBrutManuel);
+      final avecManuel = p.copyWith(montantGainManuel: kBrutManuel);
       expect(avecManuel.gainNet, 170.0,
           reason: 'gainRetenu vit à côté de gainNet, il ne le remplace pas');
     });
@@ -247,8 +247,7 @@ void main() {
     });
 
     test('J2 — avec un gain manuel, 28 / 30 clés (les deux ajoutées)', () {
-      final p =
-          _gpSansGainManuel().copyWith(montantGainManuel: kBrutManuel);
+      final p = _gpSansGainManuel().copyWith(montantGainManuel: kBrutManuel);
       expect(p.toJson().length, 28, reason: '26 + 2');
       final c =
           _courseSansGainManuel().copyWith(montantGainManuel: kBrutManuel);

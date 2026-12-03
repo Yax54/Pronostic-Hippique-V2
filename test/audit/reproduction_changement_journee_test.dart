@@ -107,7 +107,9 @@ void main() {
           );
         }
         return http.Response(_programmeJson(), 200,
-            headers: const <String, String>{'content-type': 'application/json'});
+            headers: const <String, String>{
+              'content-type': 'application/json'
+            });
       });
 
       await http.runWithClient(() async {
@@ -118,7 +120,8 @@ void main() {
       return provider;
     }
 
-    test('R-1 la date demandée au réseau est celle de la construction', () async {
+    test('R-1 la date demandée au réseau est celle de la construction',
+        () async {
       final PmuProvider provider = await construireProvider();
 
       // La date de construction est calculée à partir de `DateTime.now()`

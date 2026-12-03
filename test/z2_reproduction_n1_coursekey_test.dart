@@ -65,8 +65,7 @@ const double kScoreAttendu = 75.0;
 //  HELPERS
 // ═══════════════════════════════════════════════════════════════════════════
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -90,7 +89,8 @@ ZtPartant _partant16() => ZtPartant(
 /// Course R1C10 dont le départ est à +10 min : `estDansFenetre()`
 /// (`cote_tracker_service.dart:354-359`) exige 0..30 min, et
 /// `_pollCotesImminentes()` (`:370-385`) exige 0..35 min.
-ZtCourse _courseR1C10({required String dateStr, required String heure}) => ZtCourse(
+ZtCourse _courseR1C10({required String dateStr, required String heure}) =>
+    ZtCourse(
       numCourse: kNumC,
       anchor: 'R1C10',
       nom: 'PRIX DE BAD GODESBERG',
@@ -149,14 +149,16 @@ http.Client _clientParticipants() => MockClient((http.Request req) async {
 /// est public et remet `_historique` / `_mouvements` à zéro avant chaque test.
 ///
 /// Retourne (dateStr, heure, clé de production `R{numR}C{numC}_…`).
-Future<({String dateStr, String heure, String cleProd})> _faireEcrireParLeWriterReel() async {
+Future<({String dateStr, String heure, String cleProd})>
+    _faireEcrireParLeWriterReel() async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   SharedPreferences.resetStatic();
   await CoteTrackerService.instance.viderCachePourResetComplet();
 
   final String dateStr = _ddmmyyyy(DateTime.now());
-  final ZtCourse course =
-      _courseR1C10(dateStr: dateStr, heure: _hhmm(DateTime.now().add(const Duration(minutes: 10))));
+  final ZtCourse course = _courseR1C10(
+      dateStr: dateStr,
+      heure: _hhmm(DateTime.now().add(const Duration(minutes: 10))));
   final ZtReunion reunion = _reunionR1(dateStr: dateStr, course: course);
 
   _appelsReseau = 0;
@@ -175,7 +177,11 @@ Future<({String dateStr, String heure, String cleProd})> _faireEcrireParLeWriter
   // Le timer périodique de 3 min doit être annulé : sinon il survivrait au test.
   CoteTrackerService.instance.arreter();
 
-  return (dateStr: dateStr, heure: course.heure, cleProd: 'R${kNumR}C${kNumC}_$dateStr');
+  return (
+    dateStr: dateStr,
+    heure: course.heure,
+    cleProd: 'R${kNumR}C${kNumC}_$dateStr'
+  );
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -191,7 +197,8 @@ void main() {
   //  Attendu : VERT. Ce test VERROUILLE le format de production par MESURE :
   //  il interdit de « corriger » N1 en alignant le writer sur le moteur.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z2-A / N1 — les producteurs réels écrivent sous « R{nR}C{nC}_date »', () async {
+  test('Z2-A / N1 — les producteurs réels écrivent sous « R{nR}C{nC}_date »',
+      () async {
     // ── Producteur 1 : fonction publique réellement utilisée par l'UI ────
     final String cleUi = buildCourseKey(
       reunionCode: 'R$kNumR',
@@ -214,7 +221,8 @@ void main() {
     // ignore: avoid_print
     print('─── MESURE Z2-A / N1 (producteurs) ─────────────────────────');
     // ignore: avoid_print
-    print('  buildCourseKey("R$kNumR", $kNumC, "$kDateReference") -> « $cleUi »');
+    print(
+        '  buildCourseKey("R$kNumR", $kNumC, "$kDateReference") -> « $cleUi »');
     // ignore: avoid_print
     print('  writer réel (demarrer x2)   : « ${mesure.cleProd} »');
     // ignore: avoid_print
@@ -224,7 +232,8 @@ void main() {
     // ignore: avoid_print
     print('  mouvements sous la clé du moteur     : ${sousCleMoteur.length}');
     // ignore: avoid_print
-    print('  requêtes réseau émises : ${_urlsAppelees.map((u) => u.path).toSet()}');
+    print(
+        '  requêtes réseau émises : ${_urlsAppelees.map((u) => u.path).toSet()}');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -237,11 +246,13 @@ void main() {
 
     // ASSERTION 1 — format exact du producteur public.
     expect(cleUi, 'R${kNumR}C${kNumC}_$kDateReference',
-        reason: 'buildCourseKey() doit produire R{numR}C{numCourse}_{ddmmyyyy}');
+        reason:
+            'buildCourseKey() doit produire R{numR}C{numCourse}_{ddmmyyyy}');
 
     // ASSERTION 2 — le writer réel écrit dans le MÊME espace.
     expect(sousCleProd, hasLength(1),
-        reason: 'le writer de production doit ranger la course sous « ${mesure.cleProd} »');
+        reason:
+            'le writer de production doit ranger la course sous « ${mesure.cleProd} »');
     expect(sousCleProd.single.numero, kNumeroCheval);
     expect(sousCleProd.single.variationPct, closeTo(kVariationAttendue, 0.01),
         reason: 'variation mesurée : ${sousCleProd.single.variationPct}');
@@ -262,20 +273,22 @@ void main() {
   //  Z2-B — L'ESPACE DE CLÉS DU MOTEUR EST CELUI DE LA PRODUCTION
   //  Attendu : VERT après correction de Z2-B (était ROUGE).
   // ───────────────────────────────────────────────────────────────────────
-  test('Z2-B / N1 — un mouvement réel de production est visible sous la clé du moteur', () async {
+  test(
+      'Z2-B / N1 — un mouvement réel de production est visible sous la clé du moteur',
+      () async {
     final ({String dateStr, String heure, String cleProd}) mesure =
         await _faireEcrireParLeWriterReel();
     final ZtCourse course =
         _courseR1C10(dateStr: mesure.dateStr, heure: mesure.heure);
     // ★ Z2-B : la clé n'est plus SUPPOSÉE, elle est produite par le moteur.
-    final String cleMoteur =
-        IaPronosticEngine.cleCourseMouvements(course);
+    final String cleMoteur = IaPronosticEngine.cleCourseMouvements(course);
 
     // TÉMOIN 1 — la donnée EXISTE et est lisible sous la clé de production.
-    final MouvementCote? vuSousCleProd =
-        CoteTrackerService.instance.mouvementPourPartant(mesure.cleProd, kNumeroCheval);
+    final MouvementCote? vuSousCleProd = CoteTrackerService.instance
+        .mouvementPourPartant(mesure.cleProd, kNumeroCheval);
     expect(vuSousCleProd, isNotNull,
-        reason: 'TÉMOIN : la donnée doit être présente sous « ${mesure.cleProd} »');
+        reason:
+            'TÉMOIN : la donnée doit être présente sous « ${mesure.cleProd} »');
     expect(vuSousCleProd!.variationPct, closeTo(kVariationAttendue, 0.01));
 
     // TÉMOIN 2 — la course est bien dans la fenêtre des 30 min
@@ -286,8 +299,8 @@ void main() {
             '(départ ${mesure.heure}, fenêtre 0-30 min)');
 
     // MESURE — ce que voit le moteur, avec la clé qu'il construit lui-même.
-    final MouvementCote? vuSousCleMoteur =
-        CoteTrackerService.instance.mouvementPourPartant(cleMoteur, kNumeroCheval);
+    final MouvementCote? vuSousCleMoteur = CoteTrackerService.instance
+        .mouvementPourPartant(cleMoteur, kNumeroCheval);
     final double? scoreMoteur =
         CoteTrackerService.instance.scoreCritereR(cleMoteur, kNumeroCheval);
 
@@ -297,7 +310,8 @@ void main() {
     print('  clé lue par la production : « ${mesure.cleProd} » -> '
         'variation ${vuSousCleProd.variationPct} %, score ${vuSousCleProd.scoreIA}');
     // ignore: avoid_print
-    print('  clé lue par le moteur IA  : « $cleMoteur » -> ${vuSousCleMoteur ?? "NULL"}');
+    print(
+        '  clé lue par le moteur IA  : « $cleMoteur » -> ${vuSousCleMoteur ?? "NULL"}');
     // ignore: avoid_print
     print('  scoreCritereR(clé moteur) : ${scoreMoteur ?? "NULL"}');
     // ignore: avoid_print
@@ -308,7 +322,8 @@ void main() {
     // ASSERTION MÉTIER — le moteur doit voir le mouvement réel de production,
     // et en tirer exactement le score du barème (−20 % ⇒ 75,0).
     expect(scoreMoteur, kScoreAttendu,
-        reason: 'Z2-B — le moteur doit interroger « ${mesure.cleProd} » (clé de '
+        reason:
+            'Z2-B — le moteur doit interroger « ${mesure.cleProd} » (clé de '
             'production) et non un identifiant propre. Avant correction il lisait '
             '« C${kNumC}_${mesure.dateStr} », ne trouvait rien, et le critère R '
             '(6 % du score) restait neutralisé à 50.0 alors qu\'un mouvement de '
@@ -322,17 +337,20 @@ void main() {
   //  vaut exactement la tranche du barème. Cela prouve que l'échec de Z2-B
   //  provient de la divergence d'identifiant, et non d'un harnais défaillant.
   // ───────────────────────────────────────────────────────────────────────
-  test('Z2-C / N1 — contrôle : avec la clé de production, le score est lu à 75.0', () async {
+  test(
+      'Z2-C / N1 — contrôle : avec la clé de production, le score est lu à 75.0',
+      () async {
     final ({String dateStr, String heure, String cleProd}) mesure =
         await _faireEcrireParLeWriterReel();
 
-    final double? scoreProd =
-        CoteTrackerService.instance.scoreCritereR(mesure.cleProd, kNumeroCheval);
+    final double? scoreProd = CoteTrackerService.instance
+        .scoreCritereR(mesure.cleProd, kNumeroCheval);
 
     // ignore: avoid_print
     print('─── MESURE Z2-C / N1 (contrôle) ────────────────────────────');
     // ignore: avoid_print
-    print('  scoreCritereR("${mesure.cleProd}", "$kNumeroCheval") = ${scoreProd ?? "NULL"}');
+    print(
+        '  scoreCritereR("${mesure.cleProd}", "$kNumeroCheval") = ${scoreProd ?? "NULL"}');
     // ignore: avoid_print
     print('  attendu : 75.0  (variation −20 % → tranche « <= -20 »)');
     // ignore: avoid_print

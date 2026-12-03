@@ -48,7 +48,8 @@ import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/branchement_verdict_course.dart';
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart';
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_suivi.dart';
-import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+import 'package:pronostic_hippique/services/gain_calculator.dart'
+    show RapportPmu;
 import 'package:pronostic_hippique/services/gain_pmu_types.dart';
 import 'package:pronostic_hippique/services/gain_ticket_calculator.dart'
     show VarianteRapport;
@@ -244,7 +245,8 @@ void main() {
       expect(verdict.composantes, isEmpty);
     });
 
-    test('B4.6/1.2 autres rapports publiés, bloc Tiercé absent ⇒ blocJusteAbsent',
+    test(
+        'B4.6/1.2 autres rapports publiés, bloc Tiercé absent ⇒ blocJusteAbsent',
         () {
       final verdict = resoudreGainTicketDepuisDonnees(
         ticket: const TicketAGainResoudre.ticketSimple(
@@ -252,8 +254,7 @@ void main() {
           numerosJoues: <int>[9, 4, 15],
           mise: kMise,
         ),
-        resultat:
-            _resultat(<RapportPmu>[rapportApiSimpleGagnantLisible()]),
+        resultat: _resultat(<RapportPmu>[rapportApiSimpleGagnantLisible()]),
       );
 
       // ignore: avoid_print
@@ -327,8 +328,7 @@ void main() {
           motif: MotifNonDetermination.blocJusteAbsent,
           explication: 'aucun bloc publié',
         ),
-        rapportsOfficiels:
-            const <RapportPublie>[], // ← LA variable isolée
+        rapportsOfficiels: const <RapportPublie>[], // ← LA variable isolée
       );
 
       // ignore: avoid_print
@@ -345,7 +345,8 @@ void main() {
           reason: 'null, JAMAIS [] — verrou documenté de B-4.3');
     });
 
-    test('B4.6/2.2 ★ B-4.7 : rapports NON VIDE ⇒ le MÊME nonDetermine est '
+    test(
+        'B4.6/2.2 ★ B-4.7 : rapports NON VIDE ⇒ le MÊME nonDetermine est '
         'désormais ENREGISTRÉ (incohérence corrigée)', () {
       final avant = _suivi();
       final r = enregistrerVerdictGainSuivi(
@@ -380,7 +381,8 @@ void main() {
       expect(r.ticket.dividendePlace, isNull);
     });
 
-    test('B4.6/2.3 la frontière ne dépend PLUS de la VACUITÉ de la liste '
+    test(
+        'B4.6/2.3 la frontière ne dépend PLUS de la VACUITÉ de la liste '
         '(corrigé en B-4.7)', () {
       // Même mesure avec `montantAbsent`. AVANT B-4.7 : `vide` était enregistré
       // et `plein` refusé — la frontière suivait la vacuité de la liste, ce qui
@@ -425,7 +427,8 @@ void main() {
   //    idempotente (A2/2).
   // ─────────────────────────────────────────────────────────────────────────
   group('B4.6/3 — transition depuis un ticket déjà nonDeterminé', () {
-    test('B4.6/3.1 nonDetermine → attribue PROUVÉ : la transition est '
+    test(
+        'B4.6/3.1 nonDetermine → attribue PROUVÉ : la transition est '
         'autorisée et le montant est écrit UNE fois', () {
       final avant = _suivi(
         etatGain: EtatGain.nonDetermine,
@@ -449,7 +452,8 @@ void main() {
       expect(r.ticket.rapportsAttribues, isNotNull);
     });
 
-    test('B4.6/3.2 nonDetermine → perdu : la transition est autorisée, sans '
+    test(
+        'B4.6/3.2 nonDetermine → perdu : la transition est autorisée, sans '
         'aucun montant', () {
       final avant = _suivi(
         etatGain: EtatGain.nonDetermine,
@@ -470,7 +474,8 @@ void main() {
       expect(r.ticket.dividendePlace, isNull);
     });
 
-    test('B4.6/3.3 nonDetermine → rembourse : la transition est autorisée, '
+    test(
+        'B4.6/3.3 nonDetermine → rembourse : la transition est autorisée, '
         'sans aucun montant', () {
       final avant = _suivi(
         etatGain: EtatGain.nonDetermine,
@@ -489,7 +494,8 @@ void main() {
       expect(r.ticket.rapportsAttribues, isNull);
     });
 
-    test('B4.6/3.4 transition nonDetermine → nonDetermine (autre motif) '
+    test(
+        'B4.6/3.4 transition nonDetermine → nonDetermine (autre motif) '
         'autorisée : une indétermination peut S\'AMÉLIORER', () {
       // Une indétermination n'est pas un verdict définitif : la remplacer par
       // une indétermination MIEUX motivée (ici l'arrivée est connue, seul le
@@ -622,8 +628,8 @@ void main() {
       print('─── B4.6/5.2 : statut=${r.statut.name} '
           'totalConserve=${resoudreTotalDepuisRapports(r.ticket.rapportsAttribues)}');
 
-      expect(r.statut,
-          StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
+      expect(
+          r.statut, StatutEnregistrementVerdict.refuseVerdictDefinitifExistant);
       expect(resoudreTotalDepuisRapports(r.ticket.rapportsAttribues),
           closeTo(kTotalAttendu, 1e-9),
           reason: 'le montant déjà établi est conservé tel quel');
@@ -666,7 +672,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('B4.6/6 — branche C : verdict à zéro composante face à des rapports',
       () {
-    test('B4.6/6.1 ★ B-4.7 : ticket vierge + perdu + rapports publiés ⇒ '
+    test(
+        'B4.6/6.1 ★ B-4.7 : ticket vierge + perdu + rapports publiés ⇒ '
         'la perte EST écrite, sans aucun montant', () {
       final avant = _suivi(); // etatGain == null : première écriture
       final r = enregistrerVerdictGainSuivi(
@@ -690,7 +697,8 @@ void main() {
       expect(r.ticket.dividendePlace, isNull);
     });
 
-    test('B4.6/6.2 même ticket, mêmes rapports VIDES ⇒ la perte EST écrite', () {
+    test('B4.6/6.2 même ticket, mêmes rapports VIDES ⇒ la perte EST écrite',
+        () {
       // Contrôle : la SEULE variable est la vacuité de la liste. Cela isole
       // la branche C comme cause unique du refus mesuré en 6.1.
       final r = enregistrerVerdictGainSuivi(
@@ -707,7 +715,8 @@ void main() {
       expect(r.ticket.etatGain, EtatGain.perdu);
     });
 
-    test('B4.6/6.3 ★ B-4.7 : ticket vierge + rembourse + rapports publiés ⇒ '
+    test(
+        'B4.6/6.3 ★ B-4.7 : ticket vierge + rembourse + rapports publiés ⇒ '
         'le remboursement EST écrit, sans aucun montant', () {
       final r = enregistrerVerdictGainSuivi(
         ticket: _suivi(),
@@ -764,7 +773,8 @@ void main() {
   //  incomplet est réellement écrit.
   // ─────────────────────────────────────────────────────────────────────────
   group('B4.6/7 — scénario D1 de bout en bout (trois temps)', () {
-    test('B4.6/7.1 TEMPS 1 : le bloc juste n\'est pas publié, la liste API '
+    test(
+        'B4.6/7.1 TEMPS 1 : le bloc juste n\'est pas publié, la liste API '
         'contient pourtant des lignes ⇒ le nonDetermine est ÉCRIT', () {
       // Ticket VIERGE : c'est la condition `course.etatGain == null` de
       // l'écran. Groupes d'arrivée PRÉSENTS et DÉFINITIFS : la première
@@ -789,12 +799,12 @@ void main() {
       expect(resolution.enregistrement!.statut,
           StatutEnregistrementVerdict.enregistre);
       expect(resolution.enregistrement!.estEnregistre, isTrue);
-      expect(resolution.enregistrement!.ticket.etatGain,
-          EtatGain.nonDetermine,
+      expect(resolution.enregistrement!.ticket.etatGain, EtatGain.nonDetermine,
           reason: 'LE VERDICT INCOMPLET EST PERSISTÉ');
     });
 
-    test('B4.6/7.2 TEMPS 2 : le bloc juste est publié ⇒ la transition est '
+    test(
+        'B4.6/7.2 TEMPS 2 : le bloc juste est publié ⇒ la transition est '
         'REFUSÉE, définitivement', () {
       // On reprend le ticket tel qu'il vient d'être écrit au temps 1 : c'est
       // ce que `_load()` relirait au prochain démarrage.
@@ -830,7 +840,8 @@ void main() {
       expect(resolution.enregistrement!.ticket.etatGain, EtatGain.attribue);
     });
 
-    test('B4.6/7.3 TEMPS 3 : l\'écran ne rappelle même plus la chaîne '
+    test(
+        'B4.6/7.3 TEMPS 3 : l\'écran ne rappelle même plus la chaîne '
         '(garde `etatGain == null`)', () {
       // Mesure de la SECONDE barrière. Elle n'est pas dans l'enregistreur :
       // elle est dans les deux écrans B-4.5, sous la forme
@@ -870,7 +881,8 @@ void main() {
   //  qui est REFUSÉE. Ces deux mesures le prouvent, terme à terme.
   // ─────────────────────────────────────────────────────────────────────────
   group('B4.6/8 — les deux situations, mesurées séparément', () {
-    test('B4.6/8.1 « rapport pas encore publié » (liste API vide) : rien '
+    test(
+        'B4.6/8.1 « rapport pas encore publié » (liste API vide) : rien '
         'n\'est tenté — l\'écran s\'arrête avant la chaîne', () {
       // Mesure de la garde d'écran, traduite en appel de chaîne : quand la
       // liste API est VIDE, l'écran ne descend pas jusqu'à `resoudreSuivi`.
@@ -885,7 +897,8 @@ void main() {
       expect(laChaineEstAppelee, isFalse);
     });
 
-    test('B4.6/8.2 « résultat officiel incomplet » (lignes publiées mais '
+    test(
+        'B4.6/8.2 « résultat officiel incomplet » (lignes publiées mais '
         'inconvertibles) : le nonDetermine EST écrit', () {
       // C'est le cas dangereux : l'API a répondu (liste non vide), donc
       // l'écran descend jusqu'à la chaîne, mais la conversion écarte tout.
@@ -903,7 +916,8 @@ void main() {
           reason: 'un verdict SANS preuve suffisante est écrit');
     });
 
-    test('B4.6/8.3 « autres blocs publiés, bloc joué absent » : le'
+    test(
+        'B4.6/8.3 « autres blocs publiés, bloc joué absent » : le'
         ' nonDetermine est REFUSÉ (protection existante)', () {
       // Contre-exemple mesuré de 8.2 : il suffit qu'UN rapport soit
       // convertible pour que la branche C refuse l'écriture. C'est une

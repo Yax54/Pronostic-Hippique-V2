@@ -203,7 +203,8 @@ void main() {
       );
     });
 
-    test('S1 — plus aucun verrou posé inconditionnellement dans le finally', () {
+    test('S1 — plus aucun verrou posé inconditionnellement dans le finally',
+        () {
       // Le défaut D1 était cette forme exacte :
       //     setState(() => _resolutionOfficielleTerminee = true);
       // dans le `finally`. On refuse toute affectation de `true` LITTÉRAL.

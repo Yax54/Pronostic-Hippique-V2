@@ -213,7 +213,8 @@ void main() {
   //  (clé absente ⇒ aucune identité exploitable) du mandat.
   // ═════════════════════════════════════════════════════════════════════════
   group('B2b-1 — clé absente', () {
-    test('B2b-1a — sans `courseKey`, aucune identité n\'est publiée et l\'ELO '
+    test(
+        'B2b-1a — sans `courseKey`, aucune identité n\'est publiée et l\'ELO '
         'est mis à jour normalement', () async {
       final elo = EloService.instance;
 
@@ -248,7 +249,8 @@ void main() {
           reason: 'B2-e : aucune mutation RAM, donc aucun cheval suivi');
     });
 
-    test('B2b-1b — `courseKey: null` explicite et clé vide/blanche : aucune '
+    test(
+        'B2b-1b — `courseKey: null` explicite et clé vide/blanche : aucune '
         'identité', () async {
       final elo = EloService.instance;
 
@@ -275,7 +277,8 @@ void main() {
           reason: 'B2-e : aucun refus ne mute les ratings');
     });
 
-    test('B2b-1c — une identité d\'opération PRÉCÉDENTE n\'est jamais laissée '
+    test(
+        'B2b-1c — une identité d\'opération PRÉCÉDENTE n\'est jamais laissée '
         'en observation', () async {
       final elo = EloService.instance;
 
@@ -481,7 +484,8 @@ void main() {
       expect(ancienne!.date, '1990-01-01');
     });
 
-    test('B2b-4c — date impossible via le service : identité nulle, ELO '
+    test(
+        'B2b-4c — date impossible via le service : identité nulle, ELO '
         'intact', () async {
       final elo = EloService.instance;
 
@@ -524,11 +528,13 @@ void main() {
 
     test('B2b-5b — autres disciplines', () {
       expect(
-          IdentiteCourseElo.tenter(courseKey: 'R1C1_23042026', discipline: 'Plat')
+          IdentiteCourseElo.tenter(
+                  courseKey: 'R1C1_23042026', discipline: 'Plat')
               ?.discipline,
           'PLAT');
       expect(
-          IdentiteCourseElo.tenter(courseKey: 'R1C1_23042026', discipline: 'Haies')
+          IdentiteCourseElo.tenter(
+                  courseKey: 'R1C1_23042026', discipline: 'Haies')
               ?.discipline,
           'OBSTACLE_HAIE');
       expect(
@@ -543,10 +549,10 @@ void main() {
           'OBSTACLE_CROSS');
     });
 
-    test('B2b-5c — discipline vide ou inconnue ⇒ `INCONNU` (valeur réelle de '
+    test(
+        'B2b-5c — discipline vide ou inconnue ⇒ `INCONNU` (valeur réelle de '
         'la normalisation, pas une invention)', () {
-      expect(
-          IdentiteCourseElo.tenter(courseKey: 'R1C1_23042026')?.discipline,
+      expect(IdentiteCourseElo.tenter(courseKey: 'R1C1_23042026')?.discipline,
           'INCONNU');
       expect(
           IdentiteCourseElo.tenter(
@@ -557,7 +563,8 @@ void main() {
           reason: 'TÉMOIN : `INCONNU` est bien ce que rend la production');
     });
 
-    test('B2b-5d — la discipline de l\'identité est EXACTEMENT celle des clés '
+    test(
+        'B2b-5d — la discipline de l\'identité est EXACTEMENT celle des clés '
         'écrites dans `_ratings`', () async {
       final elo = EloService.instance;
 
@@ -591,7 +598,8 @@ void main() {
   //  le registre n'est pas activé ». Ces tests comparent des RÉSULTATS.
   // ═════════════════════════════════════════════════════════════════════════
   group('B2b-6 — comportement ELO préservé', () {
-    test('B2b-6a — sans `courseKey` : refus ; avec `courseKey` : application '
+    test(
+        'B2b-6a — sans `courseKey` : refus ; avec `courseKey` : application '
         'effective', () async {
       final elo = EloService.instance;
 
@@ -606,7 +614,8 @@ void main() {
       );
       await _laisserProgresser();
       final sansCle = <String, double>{
-        for (final p in kPartants) p.nom: elo.getRating(p.nom, discipline: kDisc)
+        for (final p in kPartants)
+          p.nom: elo.getRating(p.nom, discipline: kDisc)
       };
       final chevauxSansCle = elo.nbChevauxSuivis;
 
@@ -627,7 +636,8 @@ void main() {
       );
       await _laisserProgresser();
       final avecCle = <String, double>{
-        for (final p in kPartants) p.nom: elo.getRating(p.nom, discipline: kDisc)
+        for (final p in kPartants)
+          p.nom: elo.getRating(p.nom, discipline: kDisc)
       };
 
       // ignore: avoid_print
@@ -637,7 +647,8 @@ void main() {
       expect(etatAvecCle, EtatPersistanceElo.persistee,
           reason: 'TÉMOIN : avec une identité valide, l\'application aboutit');
       expect(avecCle.values.any((v) => v != 1500.0), isTrue,
-          reason: 'TÉMOIN : les ratings ont RÉELLEMENT bougé — les formules ELO '
+          reason:
+              'TÉMOIN : les ratings ont RÉELLEMENT bougé — les formules ELO '
               'sont inchangées, seule la journalisation conditionne l\'accès');
       expect(elo.nbChevauxSuivis, greaterThan(chevauxSansCle),
           reason: 'TÉMOIN : des chevaux ont été créés par l\'application');
@@ -645,7 +656,8 @@ void main() {
           reason: 'le refus n\'a laissé AUCUNE trace dans les ratings');
     });
 
-    test('B2b-6b — les clés écrites sont EXACTEMENT celles attendues : ratings, '
+    test(
+        'B2b-6b — les clés écrites sont EXACTEMENT celles attendues : ratings, '
         'horodatage et registre', () async {
       final elo = EloService.instance;
       final indexAvant = store.journal.length;
@@ -667,8 +679,7 @@ void main() {
       //   `elo_registre_v3` est écrit — c'est un fait MESURÉ, pas un oubli.
       //   Aucune AUTRE clé n'apparaît : l'ensemble est exhaustif, il n'est pas
       //   seulement minoré.
-      expect(
-          cles,
+      expect(cles,
           <String>{kJournalElo, 'flutter.$kCleTs', 'flutter.elo_registre_v3'},
           reason: 'exactement trois clés : ratings, horodatage et registre');
       expect(store.contient('elo_registre_v3'), isTrue,
@@ -677,7 +688,8 @@ void main() {
           reason: 'aucune écriture supplémentaire n\'est introduite');
     });
 
-    test('B2b-6c — compteurs d\'écriture inchangés après une opération avec '
+    test(
+        'B2b-6c — compteurs d\'écriture inchangés après une opération avec '
         'identité', () async {
       final elo = EloService.instance;
       final refusResetAvant = elo.nbRefusParReset;
@@ -699,7 +711,8 @@ void main() {
       expect(elo.nbRefusParGeneration, refusGenAvant);
     });
 
-    test('B2b-6d — le reset n\'est pas modifié : il vide la RAM et laisse la '
+    test(
+        'B2b-6d — le reset n\'est pas modifié : il vide la RAM et laisse la '
         'barrière ouverte', () async {
       final elo = EloService.instance;
 
@@ -771,7 +784,8 @@ void main() {
   //  exploitable » quand il n'y a rien à journaliser.
   // ═════════════════════════════════════════════════════════════════════════
   group('B2b-7 — opération sans effet', () {
-    test('B2b-7a — `arrivee` vide ou d\'un seul élément ⇒ `nonTentee` et '
+    test(
+        'B2b-7a — `arrivee` vide ou d\'un seul élément ⇒ `nonTentee` et '
         'aucune identité', () async {
       final elo = EloService.instance;
 
@@ -811,7 +825,8 @@ void main() {
       expect(elo.derniereIdentiteCourse, isNull);
     });
 
-    test('B2b-7c — opération ABANDONNÉE par le contrôle G : aucune identité '
+    test(
+        'B2b-7c — opération ABANDONNÉE par le contrôle G : aucune identité '
         'n\'est laissée en observation', () async {
       final elo = EloService.instance;
 

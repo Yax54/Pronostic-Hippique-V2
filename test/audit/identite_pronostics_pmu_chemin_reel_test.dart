@@ -51,7 +51,21 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// (Mesure reproduite dans `test/audit/chaine_pronostic_datahippique_test.dart`,
 /// constante `kClassementDatahippique`.)
 const List<int> kClassementAuthentique = <int>[
-  7, 10, 12, 9, 1, 15, 4, 5, 3, 8, 6, 11, 13, 16, 2
+  7,
+  10,
+  12,
+  9,
+  1,
+  15,
+  4,
+  5,
+  3,
+  8,
+  6,
+  11,
+  13,
+  16,
+  2
 ];
 
 /// Date que `PmuProvider` calcule dans son constructeur : `JJMMAAAA`, à partir
@@ -76,11 +90,8 @@ int _minuitParisMs(String ddmmyyyy, {int decalageJours = 0}) {
   final int annee = int.parse(ddmmyyyy.substring(4, 8));
   final DateTime midi = DateTime.utc(annee, mois, jour, 12);
   final Duration offset = fuseau.decalageParisDepuisUtc(midi);
-  final DateTime minuit =
-      DateTime.utc(annee, mois, jour).subtract(offset);
-  return minuit
-      .add(Duration(days: decalageJours))
-      .millisecondsSinceEpoch;
+  final DateTime minuit = DateTime.utc(annee, mois, jour).subtract(offset);
+  return minuit.add(Duration(days: decalageJours)).millisecondsSinceEpoch;
 }
 
 /// Instant de départ RÉELLEMENT dans le futur de l'horloge courante.
@@ -181,12 +192,13 @@ void main() {
     required String Function(Uri url) reponsePronostics,
   }) async {
     await PontElo.instance.fermer();
-    final Directory dossier = await Directory(
-            '${racine.path}/scenario_${compteurScenario++}')
-        .create(recursive: true);
+    final Directory dossier =
+        await Directory('${racine.path}/scenario_${compteurScenario++}')
+            .create(recursive: true);
     final bool ouvert =
         await PontElo.instance.ouvrir(racineForcee: dossier.path);
-    expect(ouvert, isTrue, reason: 'le dépôt doit s\'ouvrir sur une racine neuve');
+    expect(ouvert, isTrue,
+        reason: 'le dépôt doit s\'ouvrir sur une racine neuve');
 
     final DepotSqlite depot = PontElo.instance.depotPourSauvegarde!;
     expect(await depot.compterPronostics(), 0,
@@ -206,7 +218,9 @@ void main() {
       }
       if (chemin.contains('/pronostics')) {
         return http.Response(reponsePronostics(request.url), 200,
-            headers: const <String, String>{'content-type': 'application/json'});
+            headers: const <String, String>{
+              'content-type': 'application/json'
+            });
       }
       return http.Response(_programmeJson(heureDepart: depart), 200,
           headers: const <String, String>{'content-type': 'application/json'});
@@ -252,7 +266,8 @@ void main() {
       // Aucune ligne ne porte une autre identité que celle demandée.
       final String dateIso = '${dateStr.substring(4, 8)}-'
           '${dateStr.substring(2, 4)}-${dateStr.substring(0, 2)}';
-      final List<String> contenus = await depot.chargerPronosticsParDate(dateIso);
+      final List<String> contenus =
+          await depot.chargerPronosticsParDate(dateIso);
       final Set<int> courses = <int>{};
       for (final String c in contenus) {
         final Map<String, dynamic> m = jsonDecode(c) as Map<String, dynamic>;
@@ -270,7 +285,8 @@ void main() {
           reason: 'I-1 : exactement les courses demandées, aucune autre');
     });
 
-    test('I-2 mauvaise DATE (J+1), même réunion, même course → REFUS', () async {
+    test('I-2 mauvaise DATE (J+1), même réunion, même course → REFUS',
+        () async {
       final String dateStr = _dateStrCommeLeProvider();
       // ⚠️ DONNÉE DE TEST : dateReunion décalée d'un jour.
       final int minuitLendemain = _minuitParisMs(dateStr, decalageJours: 1);
@@ -387,7 +403,8 @@ void main() {
 
       final String dateIso = '${dateStr.substring(4, 8)}-'
           '${dateStr.substring(2, 4)}-${dateStr.substring(0, 2)}';
-      final List<String> contenus = await depot.chargerPronosticsParDate(dateIso);
+      final List<String> contenus =
+          await depot.chargerPronosticsParDate(dateIso);
       for (final String c in contenus) {
         final Map<String, dynamic> m = jsonDecode(c) as Map<String, dynamic>;
         expect(m['course'], 4,

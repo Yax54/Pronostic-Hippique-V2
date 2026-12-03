@@ -266,7 +266,9 @@ Future<void> _monterDetail(
   await _pomper(tester);
 
   final liste = find.byType(ListView);
-  for (var i = 0; i < 3 && find.byType(ArriveReelleWidget).evaluate().isEmpty; i++) {
+  for (var i = 0;
+      i < 3 && find.byType(ArriveReelleWidget).evaluate().isEmpty;
+      i++) {
     await tester.drag(liste.first, const Offset(0, -600));
     await _pomper(tester);
   }
@@ -383,14 +385,14 @@ void main() {
   //  L2-2.1 / L2-2.2 — CÂBLAGE : sourceL0 SUIT lectureSeule
   // ═════════════════════════════════════════════════════════════════════════
   test('L2-2.1 [structurel] sourceL0 == lectureSeule, et rien d\'autre', () {
-    final code = _codeSansCommentaires(_lire('lib/screens/course_detail_screen.dart'));
+    final code =
+        _codeSansCommentaires(_lire('lib/screens/course_detail_screen.dart'));
 
     final nSourceL0 = 'sourceL0'.allMatches(code).length;
     expect(nSourceL0, 1,
         reason: 'un SEUL passage de sourceL0 : celui du widget d\'arrivée');
 
-    expect(code.contains('sourceL0: widget.lectureSeule'),
-        isTrue,
+    expect(code.contains('sourceL0: widget.lectureSeule'), isTrue,
         reason: 'L0 réservé au détail ouvert en consultation');
 
     // Aucune forme permissive ne doit exister : un `sourceL0: true` en dur
@@ -398,18 +400,19 @@ void main() {
     expect(code.contains('sourceL0: true'), isFalse,
         reason: 'aucune activation inconditionnelle');
     expect(code.contains('sourceL0: !'), isFalse,
-        reason: 'aucune inversion : sourceL0 suit lectureSeule, il ne le nie pas');
+        reason:
+            'aucune inversion : sourceL0 suit lectureSeule, il ne le nie pas');
 
     debugPrint('L2-2.1 structurel : sourceL0=$nSourceL0');
   });
 
   test('L2-2.2 [structurel] autoriserRecuperation: !lectureSeule conservé', () {
-    final code = _codeSansCommentaires(_lire('lib/screens/course_detail_screen.dart'));
+    final code =
+        _codeSansCommentaires(_lire('lib/screens/course_detail_screen.dart'));
     final n = 'autoriserRecuperation'.allMatches(code).length;
 
     expect(n, 1, reason: 'un seul passage, comme en R1');
-    expect(code.contains('autoriserRecuperation: !widget.lectureSeule'),
-        isTrue,
+    expect(code.contains('autoriserRecuperation: !widget.lectureSeule'), isTrue,
         reason: 'R1 ne doit pas être affaibli par L2-2');
 
     debugPrint('L2-2.2 structurel : autoriserRecuperation=$n');
@@ -437,13 +440,15 @@ void main() {
 
     // TÉMOIN : L0 détient bien l'arrivée avant le montage.
     expect(ArriveeOfficielleService.instance.arrivee(key), equals(groupes),
-        reason: 'TÉMOIN : sans donnée L0, le test ne prouverait pas la lecture');
+        reason:
+            'TÉMOIN : sans donnée L0, le test ne prouverait pas la lecture');
 
     await _monterDetail(tester, course: course, lectureSeule: true);
 
     final w = _widgetArrivee(tester);
     expect(w.sourceL0, isTrue, reason: 'sourceL0 doit suivre lectureSeule');
-    expect(w.autoriserRecuperation, isFalse, reason: 'R1 : aucune récupération');
+    expect(w.autoriserRecuperation, isFalse,
+        reason: 'R1 : aucune récupération');
 
     final textes = _textes(tester);
     debugPrint('L2-2.3 textes=$textes');
@@ -500,7 +505,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L2-2.4 — lectureSeule=true + L0 absent → repli historique
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-2.4 [comportemental] lectureSeule=true, L0 vide → repli historique',
+  testWidgets(
+      'L2-2.4 [comportemental] lectureSeule=true, L0 vide → repli historique',
       (tester) async {
     final course = _course(numCourse: 2);
     final key = buildCourseKey(
@@ -532,7 +538,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L2-2.5 — lectureSeule=false → comportement historique, L0 ignoré
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-2.5 [comportemental] lectureSeule=false → L0 ignoré, badge « Officiel »',
+  testWidgets(
+      'L2-2.5 [comportemental] lectureSeule=false → L0 ignoré, badge « Officiel »',
       (tester) async {
     final course = _course(numCourse: 3);
     final key = buildCourseKey(
@@ -566,8 +573,7 @@ void main() {
     expect(textes, isNot(contains('N°4')),
         reason: 'L0 ne doit PAS être lu quand lectureSeule=false');
     expect(textes, isNot(contains('N°7')));
-    expect(textes, contains('Officiel'),
-        reason: 'libellé historique conservé');
+    expect(textes, contains('Officiel'), reason: 'libellé historique conservé');
     expect(textes, isNot(contains('Officielle complète')));
     expect(textes, isNot(contains('Résultat historique')));
 
@@ -577,7 +583,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L2-2.6 — consultation : 0 réseau, 0 apprentissage, 0 écriture
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-2.6 [comportemental] consultation → 0 réseau, 0 apprentissage',
+  testWidgets(
+      'L2-2.6 [comportemental] consultation → 0 réseau, 0 apprentissage',
       (tester) async {
     final course = _course(numCourse: 4);
     final key = buildCourseKey(
@@ -630,8 +637,7 @@ void main() {
     expect(pronostic.resultatsReels, isFalse,
         reason: 'la consultation ne résout pas le pronostic');
     expect(mem.pronostics.length, nbPronosticsAvant);
-    expect(parisApres, parisAvant,
-        reason: 'aucun résultat de pari modifié');
+    expect(parisApres, parisAvant, reason: 'aucun résultat de pari modifié');
     expect(_store.clesToutes, clesAvant,
         reason: 'aucune clé créée ni supprimée pendant la consultation');
 
@@ -645,7 +651,8 @@ void main() {
   //  que la récupération est cassée pour tout le monde, et non parce que la
   //  consultation l'interdit.
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-2.7 [comportemental] lectureSeule=false → récupération toujours possible',
+  testWidgets(
+      'L2-2.7 [comportemental] lectureSeule=false → récupération toujours possible',
       (tester) async {
     final course = _course(numCourse: 5);
     await ArriveeOfficielleService.instance.charger();
@@ -668,7 +675,9 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L2-2.8 — les neuf autres appelants restent hors du dispositif
   // ═════════════════════════════════════════════════════════════════════════
-  test('L2-2.8 [structurel] les autres écrans n\'activent ni L0 ni lectureSeule', () {
+  test(
+      'L2-2.8 [structurel] les autres écrans n\'activent ni L0 ni lectureSeule',
+      () {
     const autres = <String>[
       'lib/screens/best_bet_screen.dart',
       'lib/screens/conseils_screen.dart',
@@ -693,8 +702,7 @@ void main() {
       if (f == 'lib/screens/races_screen.dart') {
         expect(nL0, 1,
             reason: 'L2-1 : une seule activation, sur le widget du calendrier');
-        expect(nLS, 1,
-            reason: 'R1 : une seule propagation de lecture seule');
+        expect(nLS, 1, reason: 'R1 : une seule propagation de lecture seule');
         expect(code.trim(), isNotEmpty, reason: 'TÉMOIN : fichier lu non vide');
         continue;
       }
@@ -718,7 +726,8 @@ void main() {
   //  unification future soit visible, et vérifie surtout qu'à la borne la
   //  consultation ne déclenche toujours aucune requête.
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-2.9 [comportemental] divergence 60 s documentée, 0 réseau à la borne',
+  testWidgets(
+      'L2-2.9 [comportemental] divergence 60 s documentée, 0 réseau à la borne',
       (tester) async {
     // ── Mesure des deux règles sur le MÊME instant ────────────────────────
     final now = DateTime(2026, 11, 16, 12, 0, 0);
@@ -739,7 +748,9 @@ void main() {
             'divergent sur (90 min ; 90 min 59 s]. Non unifiées (autorisation '
             'L2-2 §2) : ce test fixe l\'état observé, pas un contrat.');
     // Convergence en dehors de la fenêtre : la divergence est bien bornée.
-    expect(now.subtract(const Duration(minutes: 91)).difference(now).inMinutes < -90,
+    expect(
+        now.subtract(const Duration(minutes: 91)).difference(now).inMinutes <
+            -90,
         isTrue);
     expect(
         now

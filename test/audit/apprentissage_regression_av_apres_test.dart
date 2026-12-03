@@ -74,13 +74,29 @@ Map<String, double> poidsInitiaux(String src) {
   // Le bloc du constructeur s'arrête à la première `)` de fin de constructeur :
   // on borne prudemment la fenêtre de recherche à 6000 caractères après la
   // déclaration de classe, ce qui couvre le constructeur et ses `this.x = …`.
-  final fenetre = src.substring(
-      debutClasse, (debutClasse + 6000).clamp(0, src.length));
+  final fenetre =
+      src.substring(debutClasse, (debutClasse + 6000).clamp(0, src.length));
   final out = <String, double>{};
   for (final k in const [
-    'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-    'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo', 'terrain',
-    'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+    'forme',
+    'gains',
+    'record',
+    'cote',
+    'constance',
+    'victoires',
+    'discipline',
+    'distSpec',
+    'jockey',
+    'repos',
+    'hippo',
+    'entraineur',
+    'elo',
+    'terrain',
+    'divergence',
+    'poidsRel',
+    'progression',
+    'mouvCote',
+    'placeDepart',
   ]) {
     final m = RegExp('this\\.$k\\s*=\\s*([0-9]+\\.[0-9]+)').firstMatch(fenetre);
     if (m != null) out[k] = double.parse(m.group(1)!);
@@ -127,8 +143,7 @@ Map<String, double> coefficients(String src) {
   for (final m in RegExp(
           r"case '(forme|gains|record|cote|constance|victoires|discipline|distSpec|jockey|repos|hippo|entraineur|elo|terrain|divergence|poidsRel|progression|mouvCote|placeDepart)':\s*_poids\.\w+\s*\+=\s*gradAvecMomentum(\s*\*\s*([0-9.]+))?")
       .allMatches(src)) {
-    out[m.group(1)!] =
-        m.group(3) == null ? 1.0 : double.parse(m.group(3)!);
+    out[m.group(1)!] = m.group(3) == null ? 1.0 : double.parse(m.group(3)!);
   }
   return out;
 }
@@ -201,7 +216,8 @@ void main() {
         reason: '§2 exige que les 19 poids initiaux soient inchangés. '
             'Un écart ici serait une violation directe de la protection.');
     expect(sa, closeTo(1.26, 1e-9),
-        reason: 'MESURÉ : la somme brute vaut 1,26 y compris AVANT le chantier. '
+        reason:
+            'MESURÉ : la somme brute vaut 1,26 y compris AVANT le chantier. '
             'C est le fait qui établit l antériorité du défaut.');
   });
 
@@ -218,7 +234,8 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[R2] critère      | plancher AV | plancher RÉF | plafond AV | plafond RÉF | changement');
+    print(
+        '[R2] critère      | plancher AV | plancher RÉF | plafond AV | plafond RÉF | changement');
     var planchersChanges = 0;
     var plafondsChanges = 0;
     for (final k in a.keys) {
@@ -351,8 +368,8 @@ void main() {
     double? partMax(String s) {
       final m = RegExp(r'kPartEnrichieMax\s*=\s*([0-9.]+)').firstMatch(s);
       if (m != null) return double.parse(m.group(1)!);
-      final m2 = RegExp(r'fractionEnrichi\.clamp\(0\.18,\s*([0-9.]+)\)')
-          .firstMatch(s);
+      final m2 =
+          RegExp(r'fractionEnrichi\.clamp\(0\.18,\s*([0-9.]+)\)').firstMatch(s);
       return m2 == null ? null : double.parse(m2.group(1)!);
     }
 
@@ -370,7 +387,8 @@ void main() {
     // ignore: avoid_print
     print('[R4] part enrichie max : AV≈$maxA · RÉF=$maxB');
     // ignore: avoid_print
-    print('[R4] ⇒ VERDICT : 18 % / 40 % ${minA == minB && maxA == maxB ? "IDENTIQUES ⇒ antérieurs au chantier" : "MODIFIÉS ⇒ à instruire"}');
+    print(
+        '[R4] ⇒ VERDICT : 18 % / 40 % ${minA == minB && maxA == maxB ? "IDENTIQUES ⇒ antérieurs au chantier" : "MODIFIÉS ⇒ à instruire"}');
 
     expect(minB, 0.18, reason: 'kPartEnrichieMin = 0,18 (protégé).');
     expect(maxB, 0.40, reason: 'kPartEnrichieMax = 0,40 (protégé).');
@@ -382,11 +400,13 @@ void main() {
   test('R5 — classification des défauts (synthèse mesurée)', () {
     // Cette synthèse ne fait que RELIRE les mesures des tests précédents.
     // Aucune valeur n'est postulée ici.
-    final initiauxIdentiques = poidsInitiaux(modelsAvant).length ==
-            poidsInitiaux(modelsRef).length &&
-        poidsInitiaux(modelsAvant).entries.every(
-            (e) => poidsInitiaux(modelsRef)[e.key] == e.value);
-    final coeffIdentiques = coefficients(serviceAvant).entries
+    final initiauxIdentiques =
+        poidsInitiaux(modelsAvant).length == poidsInitiaux(modelsRef).length &&
+            poidsInitiaux(modelsAvant)
+                .entries
+                .every((e) => poidsInitiaux(modelsRef)[e.key] == e.value);
+    final coeffIdentiques = coefficients(serviceAvant)
+        .entries
         .every((e) => coefficients(serviceRef)[e.key] == e.value);
     final bornesA = bornes(modelsAvant);
     final bornesB = bornes(modelsRef);
@@ -401,7 +421,8 @@ void main() {
     // ignore: avoid_print
     print('[R5] DÉFAUT ANCIEN (antérieur au chantier) :');
     // ignore: avoid_print
-    print('[R5]   • Σ des poids initiaux = 1,26 (jamais normalisé au constructeur)'
+    print(
+        '[R5]   • Σ des poids initiaux = 1,26 (jamais normalisé au constructeur)'
         ' → identiques AVANT/RÉF : $initiauxIdentiques');
     // ignore: avoid_print
     print('[R5]   • coefficients 1,0/0,5/0,4/0,3 (switch en dur)'

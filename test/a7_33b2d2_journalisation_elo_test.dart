@@ -264,12 +264,14 @@ String _registreCoherentAvecEntrees({
   OrigineRegistreElo origine = OrigineRegistreElo.courante,
 }) {
   final empreinte = _empreinteDe(ratings);
-  return RegistreEloV3.vierge(empreinteRatings: empreinte).copyWith(
-    empreinteRatings: empreinte,
-    origine: origine,
-    horloge: horloge,
-    entrees: entrees,
-  ).encoder();
+  return RegistreEloV3.vierge(empreinteRatings: empreinte)
+      .copyWith(
+        empreinteRatings: empreinte,
+        origine: origine,
+        horloge: horloge,
+        entrees: entrees,
+      )
+      .encoder();
 }
 
 /// Entrée INCERTAINE (jamais supprimable) de type `course`.
@@ -404,8 +406,8 @@ void main() {
       avant?.call();
 
       final index = store.journal.length;
-      final etat = await EloService.instance.importerDepuisBackup(
-          _payloadElo(importe));
+      final etat =
+          await EloService.instance.importerDepuisBackup(_payloadElo(importe));
       await _laisserProgresser();
 
       final res = EloService.instance.dernierResultatImport!;
@@ -518,7 +520,10 @@ void main() {
   group('B2d2-2 — contenu du témoin écrit', () {
     test('2a — une entrée horsCourse/importBackup, appliquée et persistée',
         () async {
-      const disque = <String, double>{'DELTA|PLAT': 1650.0, 'ECHO|PLAT': 1550.0};
+      const disque = <String, double>{
+        'DELTA|PLAT': 1650.0,
+        'ECHO|PLAT': 1550.0
+      };
       _semerRatings(disque);
       _semerRegistre(_registreCoherent(disque));
 
@@ -538,7 +543,8 @@ void main() {
           reason: 'les DEUX persistances ont été confirmées');
 
       final brut = store.lire(kCleRegistre);
-      expect(brut, isA<String>(), reason: 'le registre doit être sur le disque');
+      expect(brut, isA<String>(),
+          reason: 'le registre doit être sur le disque');
       final relu = RegistreEloV3.decoder(brut! as String);
 
       expect(relu.entrees, hasLength(1),
@@ -568,22 +574,24 @@ void main() {
 
       await EloService.instance.importerDepuisBackup(_payloadElo(importe));
 
-      final relu =
-          RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
+      final relu = RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
       final empreinteAttendue = _empreinteDe(importe);
 
       expect(relu.empreinteRatings, empreinteAttendue,
           reason: 'le registre doit décrire l\'état RÉELLEMENT persisté');
-      expect(relu.empreinteRatings,
-          empreinte64Ratings(EloService.instance.exporterPourBackup().map(
-              (k, v) => MapEntry(k, EloScore.fromJson(v)))),
+      expect(
+          relu.empreinteRatings,
+          empreinte64Ratings(EloService.instance
+              .exporterPourBackup()
+              .map((k, v) => MapEntry(k, EloScore.fromJson(v)))),
           reason: 'l\'empreinte déclarée est EXACTEMENT celle des ratings en '
               'mémoire persistée — vérification non circulaire');
       expect(EloService.instance.dernierResultatImport!.empreinteApres,
           empreinteAttendue);
     });
 
-    test('2c — chaîne d\'empreintes : `avant` est celle que le registre '
+    test(
+        '2c — chaîne d\'empreintes : `avant` est celle que le registre '
         'déclarait, donc celle du DISQUE', () async {
       const disque = <String, double>{'INDIA|PLAT': 1620.0};
       const importe = <String, double>{'JULIET|PLAT': 1520.0};
@@ -599,8 +607,7 @@ void main() {
       await EloService.instance.importerDepuisBackup(_payloadElo(importe));
 
       final diag = EloService.instance.dernierDiagnosticPreImport!;
-      final relu =
-          RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
+      final relu = RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
       final entree = relu.entrees.single;
 
       // ignore: avoid_print
@@ -616,9 +623,11 @@ void main() {
       expect(entree.empreinteAvant, diag.empreintePersistee,
           reason: 'la chaîne exige l\'égalité avec ce que le registre '
               'déclarait déjà');
-      expect(entree.empreinteAvant, isNot(_empreinteDe(<String, double>{
-        'RAMSEUL|PLAT': 1100.0,
-      })));
+      expect(
+          entree.empreinteAvant,
+          isNot(_empreinteDe(<String, double>{
+            'RAMSEUL|PLAT': 1100.0,
+          })));
       expect(entree.empreinteApres, _empreinteDe(importe));
     });
 
@@ -634,8 +643,7 @@ void main() {
       await EloService.instance.importerDepuisBackup(
           _payloadElo(<String, double>{'LIMA|PLAT': 1500.0}));
 
-      final relu =
-          RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
+      final relu = RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
       // ignore: avoid_print
       print('[B2d2-2d] ${relu.toString()} | horloge=${relu.horloge}');
 
@@ -715,8 +723,8 @@ void main() {
           reason: 'en `historiqueInconnu`, la protection est impossible PAR '
               'CONSTRUCTION : la revendiquer serait mentir. C\'est un FAIT '
               'mesuré, pas une omission.');
-      expect(EloService.instance.dernierResultatImport!.operationSecurisee,
-          isTrue,
+      expect(
+          EloService.instance.dernierResultatImport!.operationSecurisee, isTrue,
           reason: 'les deux persistances ont réussi — ce qui ne doit jamais '
               'être lu comme une protection');
     });
@@ -735,8 +743,7 @@ void main() {
       await EloService.instance.importerDepuisBackup(
           _payloadElo(<String, double>{'TANGO|PLAT': 1500.0}));
 
-      final relu =
-          RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
+      final relu = RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
       expect(relu.entrees.single.id, 0);
       expect(relu.horloge, 1,
           reason: '`vierge()` part de 0 : la première entrée donne 1');
@@ -762,8 +769,7 @@ void main() {
           _payloadElo(<String, double>{'WHISKY|PLAT': 1520.0}));
       final second = elo.dernierResultatImport!;
 
-      final relu =
-          RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
+      final relu = RegistreEloV3.decoder(store.lire(kCleRegistre)! as String);
       // ignore: avoid_print
       print('[B2d2-3b] ids=${relu.entrees.map((e) => e.id).toList()} | '
           'horloge=${relu.horloge} | second=$second');
@@ -883,7 +889,8 @@ void main() {
       expect(res.operationSecurisee, isFalse);
       expect(res.ratingsSeulsPersistes, isTrue);
       expect(res.origineAppliquee, isNull,
-          reason: 'aucune origine n\'est appliquée puisque rien n\'a été écrit');
+          reason:
+              'aucune origine n\'est appliquée puisque rien n\'a été écrit');
       expect(store.lire(kCleRegistre), registre,
           reason: 'le registre existant n\'est PAS prouvé inchangé par un '
               'refus, mais il est bien resté la valeur d\'origine ici');
@@ -932,8 +939,8 @@ void main() {
               'ne vient PAS du diagnostic mais de la sérialisation');
       expect(res.issueTemoin, isNull,
           reason: 'rien n\'a été TENTÉ : l\'exception précède l\'écriture');
-      expect(res.motifNonEcriture,
-          MotifNonEcritureTemoin.serialisationImpossible);
+      expect(
+          res.motifNonEcriture, MotifNonEcritureTemoin.serialisationImpossible);
       expect(store.clesEcritesDepuis(index).contains('flutter.$kCleRegistre'),
           isFalse);
       expect(store.lire(kCleRegistre), registre,
@@ -947,8 +954,8 @@ void main() {
       _semerRegistre(_registreCoherent(disque));
       store.leve.add('flutter.$kCleRegistre');
 
-      final etat = await EloService.instance.importerDepuisBackup(
-          _payloadElo(importe));
+      final etat =
+          await EloService.instance.importerDepuisBackup(_payloadElo(importe));
       await _laisserProgresser();
 
       expect(etat, EtatPersistanceElo.persistee,
@@ -1061,7 +1068,8 @@ void main() {
       expect(EloService.instance.nbEcrituresEnCours, 0);
     });
 
-    test('5c — reset démarré pendant la persistance des ratings : le témoin '
+    test(
+        '5c — reset démarré pendant la persistance des ratings : le témoin '
         'est ABANDONNÉ et rien n\'est recréé', () async {
       const disque = <String, double>{'PAPA2|PLAT': 1600.0};
       _semerRatings(disque);
@@ -1251,11 +1259,11 @@ void main() {
       print('[B2d2-6e] diag=$diag | res=$res');
 
       expect(diag.etabli, isFalse);
-      expect(diag.etablissementImpossible,
-          contains('n\'est pas une chaîne'));
+      expect(diag.etablissementImpossible, contains('n\'est pas une chaîne'));
       expect(res.motifNonEcriture, MotifNonEcritureTemoin.diagnosticNonEtabli);
       expect(store.lire(kCleRegistre), 42,
-          reason: 'la valeur non textuelle est PRÉSERVÉE, ni écrasée ni réparée');
+          reason:
+              'la valeur non textuelle est PRÉSERVÉE, ni écrasée ni réparée');
       expect(store.clesEcritesDepuis(index).contains('flutter.$kCleRegistre'),
           isFalse);
     });
@@ -1276,11 +1284,14 @@ void main() {
           _payloadElo(<String, double>{'CHARLIE3|PLAT': 1500.0}));
       await _laisserProgresser();
 
-      expect(store.clesEcritesDepuis(index), <String>{
-        'flutter.$kCleElo',
-        'flutter.$kCleTs',
-        'flutter.$kCleRegistre',
-      }, reason: 'trois clés, toutes préexistantes : AUCUNE clé ajoutée');
+      expect(
+          store.clesEcritesDepuis(index),
+          <String>{
+            'flutter.$kCleElo',
+            'flutter.$kCleTs',
+            'flutter.$kCleRegistre',
+          },
+          reason: 'trois clés, toutes préexistantes : AUCUNE clé ajoutée');
     });
 
     test('7b — les compteurs de persistance gardent leur sémantique', () async {

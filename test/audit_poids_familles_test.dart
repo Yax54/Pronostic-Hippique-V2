@@ -18,14 +18,36 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 /// Les 19 clés canoniques, dans l'ordre de déclaration du modèle.
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// Les 7 critères « de base » au sens de `normaliser()`.
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
@@ -96,7 +118,8 @@ void main() {
       // ignore: avoid_print
       print('  SOMME (après division interne) = ${_fmt(_somme(m.values))}');
       expect(m.length, 19,
-          reason: 'clampDiscipline doit produire les 19 clés depuis une map vide');
+          reason:
+              'clampDiscipline doit produire les 19 clés depuis une map vide');
     });
   });
 
@@ -111,20 +134,24 @@ void main() {
 
       var nbDivergents = 0;
       // ignore: avoid_print
-      print('critère        | #1 ctor  | #2 defauts | #3 fromJson | #4 clampD(norm) | nb valeurs');
+      print(
+          'critère        | #1 ctor  | #2 defauts | #3 fromJson | #4 clampD(norm) | nb valeurs');
       // ignore: avoid_print
-      print('---------------|----------|------------|-------------|----------------|-----------');
+      print(
+          '---------------|----------|------------|-------------|----------------|-----------');
       for (final k in kCles) {
         final a = f1[k]!, b = f2[k]!, c = f3[k]!, d = f4raw[k]!;
         final distinct = <double>{a, b, c};
         final estDivergent = distinct.length > 1;
         if (estDivergent) nbDivergents++;
         // ignore: avoid_print
-        print('${k.padRight(14)} | ${_fmt(a)} | ${_fmt(b)} | ${_fmt(c)} | ${_fmt(d)} | '
+        print(
+            '${k.padRight(14)} | ${_fmt(a)} | ${_fmt(b)} | ${_fmt(c)} | ${_fmt(d)} | '
             '${distinct.length}${estDivergent ? "  ⚠ DIVERGENT" : ""}');
       }
       // ignore: avoid_print
-      print('→ critères divergents entre familles BRUTES (#1/#2/#3) : $nbDivergents / 19');
+      print(
+          '→ critères divergents entre familles BRUTES (#1/#2/#3) : $nbDivergents / 19');
       expect(nbDivergents, greaterThanOrEqualTo(0));
     });
 
@@ -149,7 +176,8 @@ void main() {
           pire = k;
         }
         // ignore: avoid_print
-        print('${k.padRight(14)} | ${_fmt(n1[k]!)} | ${_fmt(f4[k]!)} | ${_fmt(e)}');
+        print(
+            '${k.padRight(14)} | ${_fmt(n1[k]!)} | ${_fmt(f4[k]!)} | ${_fmt(e)}');
       }
       // ignore: avoid_print
       print('→ écart max = ${_fmt(maxEcart)} sur "$pire"');
@@ -194,7 +222,8 @@ void main() {
   // ★ 27/11/2026 — les replis étaient 0,32 / 0,15 / 0,12 ; ils valent désormais
   //   0,25 / 0,13 / 0,10 (correction §1) et sont IDENTIQUES au constructeur.
   group('M3 — Atteignabilité du repli fromJson (0.25 / 0.13 / 0.10)', () {
-    test('M3.1 — Un JSON COMPLET issu de toJson() ne déclenche AUCUN repli', () {
+    test('M3.1 — Un JSON COMPLET issu de toJson() ne déclenche AUCUN repli',
+        () {
       final source = IaPoidsAdaptatifs();
       final json = source.toJson();
       // toJson doit écrire les 19 clés : on le vérifie.
@@ -255,7 +284,8 @@ void main() {
         final d = replie[k]! - normal[k]!;
         if (k == 'forme') deltaForme = d;
         // ignore: avoid_print
-        print('${k.padRight(14)} | ${_fmt(normal[k]!)} | ${_fmt(replie[k]!)} | ${_fmt(d)}');
+        print(
+            '${k.padRight(14)} | ${_fmt(normal[k]!)} | ${_fmt(replie[k]!)} | ${_fmt(d)}');
       }
       // ignore: avoid_print
       print('→ Δ forme = ${_fmt(deltaForme)}  '
@@ -294,17 +324,29 @@ void main() {
       // ignore: avoid_print
       print('  SOMME = ${_fmt(_somme(partiel.values))}');
       expect(absentes, isEmpty,
-          reason: 'la liste ?? doit couvrir les 19 clés (mesure de ma note antérieure)');
+          reason:
+              'la liste ?? doit couvrir les 19 clés (mesure de ma note antérieure)');
     });
 
     test('M4.2 — Sensibilité de la pondération au sous-ensemble fourni', () {
       // Deux maps ne différant que par la PRÉSENCE de 3 clés : mesure de
       // l'effet de la normalisation interne sur les poids effectifs obtenus.
       final a = <String, double>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
         'poidsRel': 0.03,
       };
       final b = Map<String, double>.from(a)
@@ -320,7 +362,8 @@ void main() {
         final d = (b[k]! - a[k]!).abs();
         if (d > maxD) maxD = d;
         // ignore: avoid_print
-        print('${k.padRight(14)} | ${_fmt(a[k]!)} | ${_fmt(b[k]!)} | ${_fmt(d)}');
+        print(
+            '${k.padRight(14)} | ${_fmt(a[k]!)} | ${_fmt(b[k]!)} | ${_fmt(d)}');
       }
       // ignore: avoid_print
       print('→ écart max = ${_fmt(maxD)}');
@@ -400,9 +443,11 @@ void main() {
       // ignore: avoid_print
       print('── AVANT normaliser() ──');
       // ignore: avoid_print
-      print('  base (7)     = ${_fmt(baseBrut)} (${(baseBrut / sommeBrut * 100).toStringAsFixed(4)} %)');
+      print(
+          '  base (7)     = ${_fmt(baseBrut)} (${(baseBrut / sommeBrut * 100).toStringAsFixed(4)} %)');
       // ignore: avoid_print
-      print('  enrichis (12)= ${_fmt(enrichiBrut)} (${(enrichiBrut / sommeBrut * 100).toStringAsFixed(4)} %)');
+      print(
+          '  enrichis (12)= ${_fmt(enrichiBrut)} (${(enrichiBrut / sommeBrut * 100).toStringAsFixed(4)} %)');
       // ignore: avoid_print
       print('  SOMME        = ${_fmt(sommeBrut)}');
 
@@ -413,7 +458,8 @@ void main() {
       // ignore: avoid_print
       print('── APRÈS normaliser() ──');
       // ignore: avoid_print
-      print('  base (7)     = ${_fmt(baseApres)} (${(baseApres / sommeApres * 100).toStringAsFixed(4)} %)');
+      print(
+          '  base (7)     = ${_fmt(baseApres)} (${(baseApres / sommeApres * 100).toStringAsFixed(4)} %)');
       // ignore: avoid_print
       print('  enrichis (12)= ${_fmt(sommeApres - baseApres)} '
           '(${((sommeApres - baseApres) / sommeApres * 100).toStringAsFixed(4)} %)');
@@ -447,7 +493,8 @@ void main() {
       print('ordre après : ${ordreApres.join(" > ")}');
       final identique = ordreAvant.join(',') == ordreApres.join(',');
       // ignore: avoid_print
-      print('→ ordre identique ? $identique  (false ⇒ normaliser() N\'EST PAS une homothétie)');
+      print(
+          '→ ordre identique ? $identique  (false ⇒ normaliser() N\'EST PAS une homothétie)');
       // ────────────────────────────────────────────────────────────────────
       //  CARACTÉRISATION (conversion de l'assertion expérimentale M5.2)
       //
@@ -508,18 +555,23 @@ void main() {
       // seulement ; elles ne sont pas modifiées.
       const bornes = <String, List<double>>{
         'forme': [0.05, 0.55], 'gains': [0.04, 0.40], 'record': [0.03, 0.35],
-        'cote': [0.05, 0.40], 'constance': [0.03, 0.25], 'victoires': [0.01, 0.15],
+        'cote': [0.05, 0.40], 'constance': [0.03, 0.25],
+        'victoires': [0.01, 0.15],
         // ★ 27/11/2026 — CORRECTION §2 : planchers enrichis abaissés à 0,005.
         //   AVANT : distSpec 0,03 / jockey 0,02 / mouvCote 0,02 / 9 × 0,01.
         //   PLAFONDS INCHANGÉS (la modification de plafond a été refusée).
-        'discipline': [0.01, 0.10], 'distSpec': [0.005, 0.18], 'jockey': [0.005, 0.15],
-        'repos': [0.005, 0.08], 'hippo': [0.005, 0.10], 'entraineur': [0.005, 0.08],
-        'elo': [0.005, 0.10], 'terrain': [0.005, 0.10], 'divergence': [0.005, 0.08],
+        'discipline': [0.01, 0.10], 'distSpec': [0.005, 0.18],
+        'jockey': [0.005, 0.15],
+        'repos': [0.005, 0.08], 'hippo': [0.005, 0.10],
+        'entraineur': [0.005, 0.08],
+        'elo': [0.005, 0.10], 'terrain': [0.005, 0.10],
+        'divergence': [0.005, 0.08],
         'poidsRel': [0.005, 0.07], 'progression': [0.005, 0.08],
         'mouvCote': [0.005, 0.12], 'placeDepart': [0.005, 0.07],
       };
       // ignore: avoid_print
-      print('critère        | départ | min  | max  | marge basse | marge haute | ratio');
+      print(
+          'critère        | départ | min  | max  | marge basse | marge haute | ratio');
       for (final k in kCles) {
         final b = bornes[k]!;
         final val = v[k]!;
@@ -537,17 +589,31 @@ void main() {
 
   // ──────────────────────────────────────────────────────────────────────────
   group('M7 — Évolution sous gradient : les 19 poids bougent-ils ?', () {
-    test('M7.1 — Simulation du gradient RÉEL (formules recopiées du service)', () {
+    test('M7.1 — Simulation du gradient RÉEL (formules recopiées du service)',
+        () {
       // ⚠️ Ce bloc reproduit l'ARITHMÉTIQUE observée dans
       //    ia_memory_service.dart:3984-4057 (lrBase 0.08, momentum 0.3,
       //    facteurs par critère, puis clamp()). Il ne modifie RIEN en
       //    production ; il mesure la cinétique d'un état vierge.
       const facteurs = <String, double>{
-        'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-        'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-        'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-        'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-        'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5,
+        'forme': 1.0,
+        'gains': 1.0,
+        'record': 1.0,
+        'cote': 1.0,
+        'constance': 1.0,
+        'victoires': 1.0,
+        'discipline': 1.0,
+        'distSpec': 0.5,
+        'jockey': 0.5,
+        'repos': 0.3,
+        'hippo': 0.4,
+        'entraineur': 0.4,
+        'elo': 0.5,
+        'terrain': 0.5,
+        'divergence': 0.4,
+        'poidsRel': 0.3,
+        'progression': 0.4,
+        'mouvCote': 0.5,
         'placeDepart': 0.3,
       };
       const lrBase = 0.08;
@@ -605,7 +671,8 @@ void main() {
       // Deux critères reçoivent une discrimination TRÈS différente : on
       // mesure si le facteur d'ajustement (0.3 vs 1.0) empêche le rattrapage.
       const facteurs = <String, double>{
-        'forme': 1.0, 'placeDepart': 0.3,
+        'forme': 1.0,
+        'placeDepart': 0.3,
       };
       const lrBase = 0.08;
       const momentumFactor = 0.3;
@@ -682,7 +749,8 @@ void main() {
               '<= 1 signalerait une inversion de hiérarchie.');
     });
 
-    test('M7.3 — Saturation : les bornes bloquent-elles l\'apprentissage ?', () {
+    test('M7.3 — Saturation : les bornes bloquent-elles l\'apprentissage ?',
+        () {
       final p = IaPoidsAdaptatifs();
       const lr = 0.08;
       var cyclesAvantBlocage = 0;
@@ -713,7 +781,13 @@ void main() {
   group('M8 — Poids par discipline : structure réelle', () {
     test('M8.1 — poidsEffectifsPourDiscipline() renvoie 19 clés en repli', () {
       final p = IaPoidsAdaptatifs();
-      for (final disc in ['Trot Attelé', 'Trot Monté', 'Plat', 'Obstacle', '']) {
+      for (final disc in [
+        'Trot Attelé',
+        'Trot Monté',
+        'Plat',
+        'Obstacle',
+        ''
+      ]) {
         final m = p.poidsEffectifsPourDiscipline(disc);
         final manquantes = kCles.where((k) => !m.containsKey(k)).toList();
         // ignore: avoid_print
@@ -723,7 +797,9 @@ void main() {
       }
     });
 
-    test('M8.2 — Après clamp(), les maps par discipline sont-elles normalisées ?', () {
+    test(
+        'M8.2 — Après clamp(), les maps par discipline sont-elles normalisées ?',
+        () {
       final p = IaPoidsAdaptatifs(
         poidsParDiscipline: {
           'trot_attele': {'forme': 0.25, 'gains': 0.13},
@@ -746,24 +822,62 @@ void main() {
 /// Utilisé par les simulations M7 (aucun effet en production).
 void _ecrire(IaPoidsAdaptatifs p, String cle, double valeur) {
   switch (cle) {
-    case 'forme': p.forme = valeur; break;
-    case 'gains': p.gains = valeur; break;
-    case 'record': p.record = valeur; break;
-    case 'cote': p.cote = valeur; break;
-    case 'constance': p.constance = valeur; break;
-    case 'victoires': p.victoires = valeur; break;
-    case 'discipline': p.discipline = valeur; break;
-    case 'distSpec': p.distSpec = valeur; break;
-    case 'jockey': p.jockey = valeur; break;
-    case 'repos': p.repos = valeur; break;
-    case 'hippo': p.hippo = valeur; break;
-    case 'entraineur': p.entraineur = valeur; break;
-    case 'elo': p.elo = valeur; break;
-    case 'terrain': p.terrain = valeur; break;
-    case 'divergence': p.divergence = valeur; break;
-    case 'poidsRel': p.poidsRel = valeur; break;
-    case 'progression': p.progression = valeur; break;
-    case 'mouvCote': p.mouvCote = valeur; break;
-    case 'placeDepart': p.placeDepart = valeur; break;
+    case 'forme':
+      p.forme = valeur;
+      break;
+    case 'gains':
+      p.gains = valeur;
+      break;
+    case 'record':
+      p.record = valeur;
+      break;
+    case 'cote':
+      p.cote = valeur;
+      break;
+    case 'constance':
+      p.constance = valeur;
+      break;
+    case 'victoires':
+      p.victoires = valeur;
+      break;
+    case 'discipline':
+      p.discipline = valeur;
+      break;
+    case 'distSpec':
+      p.distSpec = valeur;
+      break;
+    case 'jockey':
+      p.jockey = valeur;
+      break;
+    case 'repos':
+      p.repos = valeur;
+      break;
+    case 'hippo':
+      p.hippo = valeur;
+      break;
+    case 'entraineur':
+      p.entraineur = valeur;
+      break;
+    case 'elo':
+      p.elo = valeur;
+      break;
+    case 'terrain':
+      p.terrain = valeur;
+      break;
+    case 'divergence':
+      p.divergence = valeur;
+      break;
+    case 'poidsRel':
+      p.poidsRel = valeur;
+      break;
+    case 'progression':
+      p.progression = valeur;
+      break;
+    case 'mouvCote':
+      p.mouvCote = valeur;
+      break;
+    case 'placeDepart':
+      p.placeDepart = valeur;
+      break;
   }
 }

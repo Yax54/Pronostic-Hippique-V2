@@ -30,28 +30,71 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// Clés ABRÉGÉES réellement utilisées dans `scoresCriteres` des backups.
 /// MESURÉ sur les données : le champ porte des abréviations, pas les noms
 /// longs. La correspondance est celle observée dans les fichiers.
 const Map<String, String> kAbbrev = <String, String>{
-  'f': 'forme', 'g': 'gains', 'r': 'record', 'c': 'cote', 'k': 'constance',
-  'v': 'victoires', 'd': 'discipline', 'ds': 'distSpec', 'j': 'jockey',
-  'rp': 'repos', 'hp': 'hippo', 'en': 'entraineur', 'el': 'elo',
-  'tr': 'terrain', 'dv': 'divergence', 'pr': 'poidsRel', 'pg': 'progression',
-  'mc': 'mouvCote', 'pd': 'placeDepart',
+  'f': 'forme',
+  'g': 'gains',
+  'r': 'record',
+  'c': 'cote',
+  'k': 'constance',
+  'v': 'victoires',
+  'd': 'discipline',
+  'ds': 'distSpec',
+  'j': 'jockey',
+  'rp': 'repos',
+  'hp': 'hippo',
+  'en': 'entraineur',
+  'el': 'elo',
+  'tr': 'terrain',
+  'dv': 'divergence',
+  'pr': 'poidsRel',
+  'pg': 'progression',
+  'mc': 'mouvCote',
+  'pd': 'placeDepart',
 };
 
 const Map<String, double> kDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
@@ -70,8 +113,8 @@ _Corpus? _charger(String fichier) {
   if (!f.existsSync()) return null;
   final racine = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
   final ia = racine['ia'] as Map<String, dynamic>;
-  final brut = (ia['ia_pronostics_v2_gz'] as Map<String, dynamic>)['value']
-      as String;
+  final brut =
+      (ia['ia_pronostics_v2_gz'] as Map<String, dynamic>)['value'] as String;
   final json = utf8.decode(gzip.decode(base64Decode(brut)));
   final liste = (jsonDecode(json) as List).cast<Map<String, dynamic>>();
   final poidsBrut =

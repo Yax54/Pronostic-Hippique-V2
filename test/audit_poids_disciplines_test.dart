@@ -20,9 +20,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
@@ -37,7 +53,11 @@ void _normaliserScores(Map<String, double> scores) {
   final range = maxS - minS;
   if (range <= 1.0) return;
   final n = vals.length;
-  final ratioNorme = n <= 6 ? 0.40 : n <= 12 ? 0.60 : 0.75;
+  final ratioNorme = n <= 6
+      ? 0.40
+      : n <= 12
+          ? 0.60
+          : 0.75;
   final ratioBrut = 1.0 - ratioNorme;
   for (final k in scores.keys) {
     final brut = scores[k]!;
@@ -70,7 +90,8 @@ void main() {
   group('M11 — Influence réelle sur le classement', () {
     // Champ de 8 chevaux. Les 18 critères « neutres » = 50.0 pour tous.
     // Seuls `forme` et `placeDepart` varient : c'est le seul différentiel.
-    Map<String, Map<String, double>> champ(double formeSpread, double pdSpread) {
+    Map<String, Map<String, double>> champ(
+        double formeSpread, double pdSpread) {
       final m = <String, Map<String, double>>{};
       for (var i = 0; i < 8; i++) {
         final row = <String, double>{for (final c in kCles) c: 50.0};
@@ -108,7 +129,8 @@ void main() {
     //  à chaque exécution ; elles ne sont pas recopiées ici à l'avance, pour
     //  qu'aucun chiffre de ce commentaire ne puisse être une supposition.
     // ──────────────────────────────────────────────────────────────────────
-    test('M11.1 — Poids bruts vs poids effectifs : effet réellement mesuré', () {
+    test('M11.1 — Poids bruts vs poids effectifs : effet réellement mesuré',
+        () {
       final poidsBrut = {
         for (final k in kCles) k: IaPoidsAdaptatifs().getPoids(k)
       };
@@ -132,8 +154,10 @@ void main() {
       // ASSERTION 1 — l'ordre est strictement décroissant en indice, POUR LES
       // DEUX pondérations. Si l'arithmétique de `_composites` ou la
       // normalisation était incorrecte, cette monotonie casserait.
-      expect(_classement(aBrut), <String>['C8', 'C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1'],
-          reason: 'Le score composite doit rester monotone en l\'indice pour le '
+      expect(_classement(aBrut),
+          <String>['C8', 'C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1'],
+          reason:
+              'Le score composite doit rester monotone en l\'indice pour le '
               'montage symétrique (forme +28·i, placeDepart −3.5·i).');
       expect(_classement(aEff), _classement(aBrut),
           reason: 'MESURE : le classement est identique — la projection ne '
@@ -170,7 +194,8 @@ void main() {
       final poidsEff = {for (final k in kCles) k: p.getPoids(k)};
       final s = _somme(poidsEff.values);
       // ignore: avoid_print
-      print('critère        | poids effectif | contrib. (Δ+10) | part % | rang contrib');
+      print(
+          'critère        | poids effectif | contrib. (Δ+10) | part % | rang contrib');
       final contrib = <String, double>{
         for (final k in kCles) k: poidsEff[k]! * 10.0
       };
@@ -202,7 +227,13 @@ void main() {
       print('référence : ${refCl.join(" > ")}');
       // ignore: avoid_print
       print('critère        | places déplacées (max) | amplitude requise');
-      for (final cible in ['forme', 'placeDepart', 'discipline', 'repos', 'cote']) {
+      for (final cible in [
+        'forme',
+        'placeDepart',
+        'discipline',
+        'repos',
+        'cote'
+      ]) {
         // amplitude nécessaire pour faire bouger le classement d'au moins 1
         var amplitude = 0.0;
         var deplace = 0;
@@ -241,14 +272,18 @@ void main() {
     test('M12.1 — Poids effectifs par discipline sur un état vierge', () {
       final p = IaPoidsAdaptatifs()..clamp();
       final disciplines = <String>[
-        'Trot Attelé', 'Trot Monté', 'Plat', 'Obstacle',
+        'Trot Attelé',
+        'Trot Monté',
+        'Plat',
+        'Obstacle',
       ];
       final parDisc = <String, Map<String, double>>{};
       for (final d in disciplines) {
         parDisc[d] = p.poidsEffectifsPourDiscipline(d);
       }
       // ignore: avoid_print
-      print('critère        | Trot Attelé | Trot Monté | Plat | Obstacle | max écart');
+      print(
+          'critère        | Trot Attelé | Trot Monté | Plat | Obstacle | max écart');
       var ecartMax = 0.0;
       for (final k in kCles) {
         final vals = disciplines.map((d) => parDisc[d]![k]!).toList();
@@ -256,16 +291,19 @@ void main() {
         final maxi = vals.reduce(math.max);
         if (maxi - mini > ecartMax) ecartMax = maxi - mini;
         // ignore: avoid_print
-        print('${k.padRight(14)} | ${vals.map((v) => v.toStringAsFixed(4).padLeft(11)).join(" | ")} | '
+        print(
+            '${k.padRight(14)} | ${vals.map((v) => v.toStringAsFixed(4).padLeft(11)).join(" | ")} | '
             '${(maxi - mini).toStringAsFixed(10)}');
       }
       // ignore: avoid_print
-      print('→ écart max inter-disciplines sur un état VIERGE = ${ecartMax.toStringAsFixed(10)}');
+      print(
+          '→ écart max inter-disciplines sur un état VIERGE = ${ecartMax.toStringAsFixed(10)}');
       // ignore: avoid_print
       print('  (= 0 ⇒ aucune différenciation par discipline tant que '
           'poidsParDiscipline est vide)');
       expect(ecartMax, 0.0,
-          reason: 'mesure : aucune différenciation par discipline à l\'état vierge');
+          reason:
+              'mesure : aucune différenciation par discipline à l\'état vierge');
     });
 
     // ──────────────────────────────────────────────────────────────────────
@@ -307,7 +345,8 @@ void main() {
               'constructeur sont rendus tels quels : Σ = 1,26.');
     });
 
-    test('M12.2b — ORDRE DE PRODUCTION : le repli hérite de l\'échelle projetée',
+    test(
+        'M12.2b — ORDRE DE PRODUCTION : le repli hérite de l\'échelle projetée',
         () {
       // Reproduction FIDÈLE de la séquence d'`enregistrerResultat` :
       //   1. le global est projeté par `_apprendreParGradient` → `clamp()`
@@ -318,11 +357,24 @@ void main() {
         for (final k in kCles) k: p.getPoids(k)
       };
       const facteurs = <String, double>{
-        'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-        'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-        'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-        'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-        'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5,
+        'forme': 1.0,
+        'gains': 1.0,
+        'record': 1.0,
+        'cote': 1.0,
+        'constance': 1.0,
+        'victoires': 1.0,
+        'discipline': 1.0,
+        'distSpec': 0.5,
+        'jockey': 0.5,
+        'repos': 0.3,
+        'hippo': 0.4,
+        'entraineur': 0.4,
+        'elo': 0.5,
+        'terrain': 0.5,
+        'divergence': 0.4,
+        'poidsRel': 0.3,
+        'progression': 0.4,
+        'mouvCote': 0.5,
         'placeDepart': 0.3,
       };
       const lr = 0.09;
@@ -346,7 +398,8 @@ void main() {
 
       // FAIT ASSERTÉ : dans l'ordre réel de production, les DEUX valent 1,00.
       expect(sommeAutre, closeTo(1.00, 1e-9),
-          reason: 'Le global est déjà projeté quand la discipline est amorcée : '
+          reason:
+              'Le global est déjà projeté quand la discipline est amorcée : '
               'le repli est donc à Σ = 1,00, PAS 1,26. L\'affirmation inverse '
               'était un artefact du montage, pas un comportement du moteur.');
       expect(sommeTrot, closeTo(1.00, 1e-9));
@@ -397,7 +450,8 @@ void main() {
             'B=${sc["B"]!.toStringAsFixed(4)}, écart=${ecart.toStringAsFixed(6)}');
       }
       // ignore: avoid_print
-      print('→ l\'écart de score dû à placeDepart diffère selon la discipline : '
+      print(
+          '→ l\'écart de score dû à placeDepart diffère selon la discipline : '
           'la pondération par discipline a un effet réel, mais uniquement '
           'APRÈS apprentissage de cette discipline.');
       expect(_somme(poidsDisc.values), closeTo(1.0, 1e-9));

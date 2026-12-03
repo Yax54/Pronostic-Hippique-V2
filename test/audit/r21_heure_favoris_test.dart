@@ -82,11 +82,14 @@ void main() {
   }
 
   group('R21 §2 — heure de favori : aucun cas inventé', () {
-    test('nouveau favori sans heure + course suivie concordante → heure '
+    test(
+        'nouveau favori sans heure + course suivie concordante → heure '
         'récupérée depuis TrackedCourse', () async {
       final depart = departFutur(14, 35);
       SharedPreferences.setMockInitialValues({
-        'tracked_courses_v1': [courseSuivieJson(numR: 3, numC: 5, heureDepart: depart)],
+        'tracked_courses_v1': [
+          courseSuivieJson(numR: 3, numC: 5, heureDepart: depart)
+        ],
       });
       await svc.recharger();
 
@@ -102,13 +105,17 @@ void main() {
           reason: 'l\'heure doit venir de TrackedCourse, pas d\'une invention');
     });
 
-    test('aucune course suivie concordante → heure laissée vide, favori '
+    test(
+        'aucune course suivie concordante → heure laissée vide, favori '
         'CONSERVÉ', () async {
       SharedPreferences.setMockInitialValues({});
       await svc.recharger();
 
       await svc.ajouterFavoriPourWorker(
-        numR: 7, numC: 2, nomCourse: 'COURSE_INCONNUE', hippodrome: 'DEAUVILLE',
+        numR: 7,
+        numC: 2,
+        nomCourse: 'COURSE_INCONNUE',
+        hippodrome: 'DEAUVILLE',
         scoreIA: 70.0,
       );
 
@@ -119,17 +126,23 @@ void main() {
               'd\'heure inconnue déjà honoré par les deux producteurs Kotlin');
     });
 
-    test('réunion identique mais numéro de course DIFFÉRENT → pas de '
+    test(
+        'réunion identique mais numéro de course DIFFÉRENT → pas de '
         'récupération (identité complète exigée)', () async {
       final depart = departFutur(15, 10);
       SharedPreferences.setMockInitialValues({
         // Même réunion (3), autre course (7).
-        'tracked_courses_v1': [courseSuivieJson(numR: 3, numC: 7, heureDepart: depart)],
+        'tracked_courses_v1': [
+          courseSuivieJson(numR: 3, numC: 7, heureDepart: depart)
+        ],
       });
       await svc.recharger();
 
       await svc.ajouterFavoriPourWorker(
-        numR: 3, numC: 5, nomCourse: 'AUTRE_COURSE', hippodrome: 'VINCENNES',
+        numR: 3,
+        numC: 5,
+        nomCourse: 'AUTRE_COURSE',
+        hippodrome: 'VINCENNES',
         scoreIA: 66.0,
       );
 
@@ -142,12 +155,17 @@ void main() {
         () async {
       final depart = departFutur(16, 0);
       SharedPreferences.setMockInitialValues({
-        'tracked_courses_v1': [courseSuivieJson(numR: 4, numC: 1, heureDepart: depart)],
+        'tracked_courses_v1': [
+          courseSuivieJson(numR: 4, numC: 1, heureDepart: depart)
+        ],
       });
       await svc.recharger();
 
       await svc.ajouterFavoriPourWorker(
-        numR: 4, numC: 1, nomCourse: 'COURSE', hippodrome: 'VINCENNES',
+        numR: 4,
+        numC: 1,
+        nomCourse: 'COURSE',
+        hippodrome: 'VINCENNES',
         scoreIA: 80.0,
         heure: '16:00',
       );
@@ -158,13 +176,22 @@ void main() {
     test('ancien favori sans heure, complété au rechargement', () async {
       final depart = departFutur(17, 20);
       SharedPreferences.setMockInitialValues({
-        'tracked_courses_v1': [courseSuivieJson(numR: 6, numC: 4, heureDepart: depart)],
+        'tracked_courses_v1': [
+          courseSuivieJson(numR: 6, numC: 4, heureDepart: depart)
+        ],
         // Favori hérité, enregistré AVANT la correction : heure vide.
         'hippique_favorites_v1': json.encode([
           {
-            'numR': 6, 'numC': 4, 'nomCourse': 'HERITE', 'hippodrome': 'VINCENNES',
-            'scoreIA': 72.0, 'heure': '', 'distance': '', 'prix': '',
-            'dejaParI': false, 'ajouteLe': '2026-11-29T10:00:00.000',
+            'numR': 6,
+            'numC': 4,
+            'nomCourse': 'HERITE',
+            'hippodrome': 'VINCENNES',
+            'scoreIA': 72.0,
+            'heure': '',
+            'distance': '',
+            'prix': '',
+            'dejaParI': false,
+            'ajouteLe': '2026-11-29T10:00:00.000',
           }
         ]),
       });
@@ -177,14 +204,22 @@ void main() {
               'enregistrés, pas seulement pour les nouveaux');
     });
 
-    test('ancien favori sans heure et sans source fiable → reste vide, '
+    test(
+        'ancien favori sans heure et sans source fiable → reste vide, '
         'conservé, et AUCUNE écriture inutile', () async {
       SharedPreferences.setMockInitialValues({
         'hippique_favorites_v1': json.encode([
           {
-            'numR': 9, 'numC': 9, 'nomCourse': 'ORPHELIN', 'hippodrome': 'VIRE',
-            'scoreIA': 61.0, 'heure': '', 'distance': '', 'prix': '',
-            'dejaParI': false, 'ajouteLe': '2026-11-29T10:00:00.000',
+            'numR': 9,
+            'numC': 9,
+            'nomCourse': 'ORPHELIN',
+            'hippodrome': 'VIRE',
+            'scoreIA': 61.0,
+            'heure': '',
+            'distance': '',
+            'prix': '',
+            'dejaParI': false,
+            'ajouteLe': '2026-11-29T10:00:00.000',
           }
         ]),
       });
@@ -195,7 +230,8 @@ void main() {
       expect(f.first['heure'], '');
     });
 
-    test('date de départ DIFFÉRENTE (course homonyme d\'un autre jour) → pas '
+    test(
+        'date de départ DIFFÉRENTE (course homonyme d\'un autre jour) → pas '
         'de récupération', () async {
       // La clé de `TrackedCourse` porte la date du départ. On fabrique une
       // course dont la clé ne peut pas concorder avec le favori du jour.
@@ -210,7 +246,10 @@ void main() {
       // Même réunion + même numéro, mais l'identité datée doit être vérifiée
       // contre la date de départ réellement portée par la course.
       await svc.ajouterFavoriPourWorker(
-        numR: 2, numC: 3, nomCourse: 'HOMONYME', hippodrome: 'CAGNES',
+        numR: 2,
+        numC: 3,
+        nomCourse: 'HOMONYME',
+        hippodrome: 'CAGNES',
         scoreIA: 69.0,
       );
 
@@ -222,19 +261,26 @@ void main() {
           reason: 'seule l\'heure de la source peut être écrite');
     });
 
-    test('identifiant de course absent des suivies mais présent ailleurs → '
+    test(
+        'identifiant de course absent des suivies mais présent ailleurs → '
         'aucune récupération croisée', () async {
       final depart = departFutur(18, 45);
       SharedPreferences.setMockInitialValues({
-        'tracked_courses_v1': [courseSuivieJson(numR: 1, numC: 1, heureDepart: depart)],
+        'tracked_courses_v1': [
+          courseSuivieJson(numR: 1, numC: 1, heureDepart: depart)
+        ],
       });
       await svc.recharger();
 
       // Le favori porte un score IA élevé mais une course totalement absente.
       await svc.ajouterFavoriPourWorker(
-        numR: 12, numC: 8, nomCourse: 'ABSENTE', hippodrome: 'MARSEILLE',
+        numR: 12,
+        numC: 8,
+        nomCourse: 'ABSENTE',
+        hippodrome: 'MARSEILLE',
         scoreIA: 95.0,
-        distance: '2700m', prix: 'Prix Test',
+        distance: '2700m',
+        prix: 'Prix Test',
       );
 
       final f = await favoris();

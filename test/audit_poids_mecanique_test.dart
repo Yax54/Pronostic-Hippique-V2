@@ -21,13 +21,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 Map<String, double> _v(IaPoidsAdaptatifs p) =>
@@ -37,44 +59,108 @@ double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
 
 // Bornes RÉELLES de clamp() — recopiées pour comparaison, jamais modifiées.
 const Map<String, List<double>> kBornes = <String, List<double>>{
-  'forme': [0.05, 0.55], 'gains': [0.04, 0.40], 'record': [0.03, 0.35],
-  'cote': [0.05, 0.40], 'constance': [0.03, 0.25], 'victoires': [0.01, 0.15],
-  'discipline': [0.01, 0.10], 'distSpec': [0.03, 0.18], 'jockey': [0.02, 0.15],
-  'repos': [0.01, 0.08], 'hippo': [0.01, 0.10], 'entraineur': [0.01, 0.08],
-  'elo': [0.01, 0.10], 'terrain': [0.01, 0.10], 'divergence': [0.01, 0.08],
-  'poidsRel': [0.01, 0.07], 'progression': [0.01, 0.08],
-  'mouvCote': [0.02, 0.12], 'placeDepart': [0.01, 0.07],
+  'forme': [0.05, 0.55],
+  'gains': [0.04, 0.40],
+  'record': [0.03, 0.35],
+  'cote': [0.05, 0.40],
+  'constance': [0.03, 0.25],
+  'victoires': [0.01, 0.15],
+  'discipline': [0.01, 0.10],
+  'distSpec': [0.03, 0.18],
+  'jockey': [0.02, 0.15],
+  'repos': [0.01, 0.08],
+  'hippo': [0.01, 0.10],
+  'entraineur': [0.01, 0.08],
+  'elo': [0.01, 0.10],
+  'terrain': [0.01, 0.10],
+  'divergence': [0.01, 0.08],
+  'poidsRel': [0.01, 0.07],
+  'progression': [0.01, 0.08],
+  'mouvCote': [0.02, 0.12],
+  'placeDepart': [0.01, 0.07],
 };
 
 const Map<String, double> kFacteurs = <String, double>{
-  'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-  'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-  'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-  'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-  'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5, 'placeDepart': 0.3,
+  'forme': 1.0,
+  'gains': 1.0,
+  'record': 1.0,
+  'cote': 1.0,
+  'constance': 1.0,
+  'victoires': 1.0,
+  'discipline': 1.0,
+  'distSpec': 0.5,
+  'jockey': 0.5,
+  'repos': 0.3,
+  'hippo': 0.4,
+  'entraineur': 0.4,
+  'elo': 0.5,
+  'terrain': 0.5,
+  'divergence': 0.4,
+  'poidsRel': 0.3,
+  'progression': 0.4,
+  'mouvCote': 0.5,
+  'placeDepart': 0.3,
 };
 
 void _ecrire(IaPoidsAdaptatifs p, String cle, double v) {
   switch (cle) {
-    case 'forme': p.forme = v; break;
-    case 'gains': p.gains = v; break;
-    case 'record': p.record = v; break;
-    case 'cote': p.cote = v; break;
-    case 'constance': p.constance = v; break;
-    case 'victoires': p.victoires = v; break;
-    case 'discipline': p.discipline = v; break;
-    case 'distSpec': p.distSpec = v; break;
-    case 'jockey': p.jockey = v; break;
-    case 'repos': p.repos = v; break;
-    case 'hippo': p.hippo = v; break;
-    case 'entraineur': p.entraineur = v; break;
-    case 'elo': p.elo = v; break;
-    case 'terrain': p.terrain = v; break;
-    case 'divergence': p.divergence = v; break;
-    case 'poidsRel': p.poidsRel = v; break;
-    case 'progression': p.progression = v; break;
-    case 'mouvCote': p.mouvCote = v; break;
-    case 'placeDepart': p.placeDepart = v; break;
+    case 'forme':
+      p.forme = v;
+      break;
+    case 'gains':
+      p.gains = v;
+      break;
+    case 'record':
+      p.record = v;
+      break;
+    case 'cote':
+      p.cote = v;
+      break;
+    case 'constance':
+      p.constance = v;
+      break;
+    case 'victoires':
+      p.victoires = v;
+      break;
+    case 'discipline':
+      p.discipline = v;
+      break;
+    case 'distSpec':
+      p.distSpec = v;
+      break;
+    case 'jockey':
+      p.jockey = v;
+      break;
+    case 'repos':
+      p.repos = v;
+      break;
+    case 'hippo':
+      p.hippo = v;
+      break;
+    case 'entraineur':
+      p.entraineur = v;
+      break;
+    case 'elo':
+      p.elo = v;
+      break;
+    case 'terrain':
+      p.terrain = v;
+      break;
+    case 'divergence':
+      p.divergence = v;
+      break;
+    case 'poidsRel':
+      p.poidsRel = v;
+      break;
+    case 'progression':
+      p.progression = v;
+      break;
+    case 'mouvCote':
+      p.mouvCote = v;
+      break;
+    case 'placeDepart':
+      p.placeDepart = v;
+      break;
   }
 }
 
@@ -105,13 +191,14 @@ void main() {
       };
 
       // ignore: avoid_print
-      print('cycle | forme     | placeDepart | somEnrichis | placeDepart à sa borne ?');
+      print(
+          'cycle | forme     | placeDepart | somEnrichis | placeDepart à sa borne ?');
       for (var i = 1; i <= 200; i++) {
         _unCycle(p, discrim, momentum, 0.08);
         if (i == 1 || i == 5 || i == 20 || i == 50 || i == 100 || i == 200) {
           final v = _v(p);
-          final enrichis = _somme(kCles.where((k) => !kBase.contains(k))
-              .map((k) => v[k]!));
+          final enrichis =
+              _somme(kCles.where((k) => !kBase.contains(k)).map((k) => v[k]!));
           final aLaBorne =
               (p.placeDepart - kBornes['placeDepart']![1]).abs() < 1e-9;
           // ignore: avoid_print
@@ -152,7 +239,10 @@ void main() {
       print('  ⇒ contrainte EFFECTIVE = min(borne individuelle '
           '${kBornes["placeDepart"]![1]}, borne structurelle '
           '${(plafondGroupe - minAutresEnrichis).toStringAsFixed(4)}) '
-          '= ${[kBornes["placeDepart"]![1], plafondGroupe - minAutresEnrichis].reduce((a, b) => a < b ? a : b).toStringAsFixed(6)}');
+          '= ${[
+        kBornes["placeDepart"]![1],
+        plafondGroupe - minAutresEnrichis
+      ].reduce((a, b) => a < b ? a : b).toStringAsFixed(6)}');
 
       expect(p.placeDepart, lessThanOrEqualTo(0.07 + 1e-9));
     });
@@ -167,7 +257,11 @@ void main() {
       {
         final p = IaPoidsAdaptatifs();
         final mo = <String, double>{};
-        final d = {for (final k in kCles) k: 0.0, 'forme': 0.02, 'placeDepart': 0.06};
+        final d = {
+          for (final k in kCles) k: 0.0,
+          'forme': 0.02,
+          'placeDepart': 0.06
+        };
         for (var i = 0; i < 200; i++) {
           _unCycle(p, d, mo, 0.08);
         }
@@ -179,7 +273,11 @@ void main() {
       {
         final p = IaPoidsAdaptatifs();
         final mo = <String, double>{};
-        final d = {for (final k in kCles) k: 0.0, 'forme': 0.02, 'placeDepart': 0.06};
+        final d = {
+          for (final k in kCles) k: 0.0,
+          'forme': 0.02,
+          'placeDepart': 0.06
+        };
         for (var i = 0; i < 200; i++) {
           // même arithmétique, mais facteur forcé à 1.0 pour placeDepart
           for (final c in kCles) {
@@ -199,7 +297,11 @@ void main() {
       {
         final p = IaPoidsAdaptatifs();
         final mo = <String, double>{};
-        final d = {for (final k in kCles) k: 0.0, 'forme': 0.02, 'placeDepart': 0.06};
+        final d = {
+          for (final k in kCles) k: 0.0,
+          'forme': 0.02,
+          'placeDepart': 0.06
+        };
         for (var i = 0; i < 200; i++) {
           for (final c in kCles) {
             final grad = 0.08 * (d[c] ?? 0.0);
@@ -216,7 +318,11 @@ void main() {
       {
         final p = IaPoidsAdaptatifs();
         final mo = <String, double>{};
-        final d = {for (final k in kCles) k: 0.0, 'forme': 0.02, 'placeDepart': 0.06};
+        final d = {
+          for (final k in kCles) k: 0.0,
+          'forme': 0.02,
+          'placeDepart': 0.06
+        };
         for (var i = 0; i < 200; i++) {
           for (final c in kCles) {
             final grad = 0.08 * (d[c] ?? 0.0);
@@ -252,7 +358,11 @@ void main() {
     test('M9.3 — Vitesse de convergence comparée (poids relatifs)', () {
       final p = IaPoidsAdaptatifs();
       final mo = <String, double>{};
-      final d = {for (final k in kCles) k: 0.0, 'forme': 0.02, 'placeDepart': 0.06};
+      final d = {
+        for (final k in kCles) k: 0.0,
+        'forme': 0.02,
+        'placeDepart': 0.06
+      };
       final init = _v(p);
       // ignore: avoid_print
       print('cycle | placeDepart relatif | forme relatif | ratio');
@@ -356,7 +466,8 @@ void main() {
       // final par rapport à la valeur initiale. Cela mesure l'AMPLITUDE
       // d'exploration réellement offerte à chaque critère.
       // ignore: avoid_print
-      print('critère        | initial | final    | Δ %    | part finale % | borne atteinte');
+      print(
+          'critère        | initial | final    | Δ %    | part finale % | borne atteinte');
       for (final cible in kCles) {
         final p = IaPoidsAdaptatifs();
         final mo = <String, double>{};
@@ -394,7 +505,8 @@ void main() {
         }
       }
       // ignore: avoid_print
-      print('── cycles nécessaires pour que placeDepart ≥ forme (discrim. 0.50) ──');
+      print(
+          '── cycles nécessaires pour que placeDepart ≥ forme (discrim. 0.50) ──');
       // ignore: avoid_print
       print('  cycles = $cycles  (−1 = jamais atteint en 5000 cycles)');
       // ignore: avoid_print

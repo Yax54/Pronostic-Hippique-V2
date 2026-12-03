@@ -141,7 +141,11 @@ IaPronostic prono({
     discipline: 'Trot Attelé',
     datePronostic: date,
     scoresIA: const {
-      '1': 100.0, '2': 92.0, '3': 84.0, '4': 76.0, '5': 68.0,
+      '1': 100.0,
+      '2': 92.0,
+      '3': 84.0,
+      '4': 76.0,
+      '5': 68.0,
     },
     varianceScores: 12.0,
     confiancePredite: 70.0,
@@ -191,13 +195,27 @@ IaPronostic pronoPerdant({
 Map<String, Object> prefsPoids() => <String, Object>{
       'ia_precision_migrated_v3': true,
       kPoidsKey: json.encode(<String, dynamic>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       kSeuilsKey: json.encode(<String, dynamic>{}),
     };
@@ -257,4 +275,4 @@ String enveloppeAvecUneEntreeCorrompue(IaPronostic valide) {
 
 /// Preuves statiques documentées (voir le commentaire de A1-1 dans le test).
 const bool ancienLoadAvaitUnCatch = false; // try/finally sans catch (65edcab)
-const bool nouveauLoadRethrow = true;      // catch + rethrow explicite (E2)
+const bool nouveauLoadRethrow = true; // catch + rethrow explicite (E2)

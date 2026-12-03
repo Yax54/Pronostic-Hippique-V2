@@ -34,17 +34,19 @@ void main() {
     // La preuve du défaut du harnais précédent : les deux structures diffèrent.
     expect((parts['participants'] as List).first as Map, isA<Map>());
     expect(
-      ((parts['participants'] as List).first as Map).containsKey('coursesCourues'),
+      ((parts['participants'] as List).first as Map)
+          .containsKey('coursesCourues'),
       isFalse,
       reason: '`/participants` NE contient PAS `coursesCourues`',
     );
     expect(
-      ((perf['participants'] as List).first as Map).containsKey('coursesCourues'),
+      ((perf['participants'] as List).first as Map)
+          .containsKey('coursesCourues'),
       isTrue,
       reason: '`/performances-detaillees` contient `coursesCourues`',
     );
-    expect((perf['participants'] as List).first as Map,
-        isNot(contains('musique')),
+    expect(
+        (perf['participants'] as List).first as Map, isNot(contains('musique')),
         reason: '`/performances-detaillees` NE contient PAS `musique`');
   });
 

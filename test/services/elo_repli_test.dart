@@ -91,8 +91,8 @@ void main() {
 
     test('les quatre situations sont numériquement distinctes', () {
       final absent = _partant('A').copyWith(eloRating: 0.0);
-      final authentique = _partant('B').copyWith(
-          eloRating: 1500.0, eloNbCourses: 12);
+      final authentique =
+          _partant('B').copyWith(eloRating: 1500.0, eloNbCourses: 12);
       final fort = _partant('C').copyWith(eloRating: 1800.0, eloNbCourses: 30);
       final faible = _partant('D').copyWith(eloRating: 1200.0, eloNbCourses: 5);
 
@@ -120,8 +120,8 @@ void main() {
       // Avant correction, ces deux partants avaient la MÊME note 37,5 : l'un
       // par absence totale de connaissance, l'autre par rating réel médiocre.
       final inconnu = _partant('INCONNU').copyWith(eloRating: 0.0);
-      final mediocre = _partant('MEDIOCRE').copyWith(
-          eloRating: 1500.0, eloNbCourses: 20);
+      final mediocre =
+          _partant('MEDIOCRE').copyWith(eloRating: 1500.0, eloNbCourses: 20);
       // ignore: avoid_print
       print('[MESURE] inconnu=${_noteElo(inconnu)} vs '
           'médiocre=${_noteElo(mediocre)} — avant correction : 37.5 / 37.5');

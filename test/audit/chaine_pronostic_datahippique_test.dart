@@ -40,7 +40,22 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Classement RÉELLEMENT publié pour R1C4 du 28/11/2026 (mesuré).
 const List<int> kClassementDatahippique = <int>[
-  7, 10, 12, 9, 1, 15, 4, 5, 3, 8, 6, 11, 13, 14, 16, 2
+  7,
+  10,
+  12,
+  9,
+  1,
+  15,
+  4,
+  5,
+  3,
+  8,
+  6,
+  11,
+  13,
+  14,
+  16,
+  2
 ];
 
 /// Arrivée officielle RÉELLE du Quinté+ du 28/11/26 (mesurée sur la source).
@@ -88,8 +103,10 @@ void main() {
     );
     expect(await depot.compterCourses(), 1,
         reason: 'D4 : la course doit être réellement conservée');
-    final Map<String, Object?>? courseLue = await depot.chargerCourseParCle(cle);
-    expect(courseLue, isNotNull, reason: 'la course doit être relisible par sa clé');
+    final Map<String, Object?>? courseLue =
+        await depot.chargerCourseParCle(cle);
+    expect(courseLue, isNotNull,
+        reason: 'la course doit être relisible par sa clé');
     expect(courseLue!['arrivee'], contains('7'),
         reason: "D4 : l'arrivée officielle doit être attachée à la course");
     // ignore: avoid_print
@@ -304,7 +321,6 @@ void main() {
         'preuve=${reluDepartInconnu.first['preuveTemporelle']} '
         'utilisable=${reluDepartInconnu.first['utilisableAvantCourse']}');
 
-
     const String datePassee = '2026-01-10';
     final ResultatConservation r2 =
         await DepotPronosticsExternes.instance.conserver(
@@ -361,7 +377,8 @@ void main() {
         reason: 'D5 : deux auteurs indépendants coexistent, sans écrasement');
     final Set<String> auteurs =
         deux.map((m) => '${m['auteurRevendique']}').toSet();
-    expect(auteurs, containsAll(<String>['DATAHIPPIQUE', 'AUTEUR INDEPENDANT']));
+    expect(
+        auteurs, containsAll(<String>['DATAHIPPIQUE', 'AUTEUR INDEPENDANT']));
     // ignore: avoid_print
     print('[D5] auteurs conservés = $auteurs (2 lignes distinctes)');
 

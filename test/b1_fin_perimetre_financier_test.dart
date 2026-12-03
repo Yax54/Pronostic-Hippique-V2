@@ -401,7 +401,8 @@ void main() {
       expect(sim.estRembourse, isTrue);
     });
 
-    test('1.3 bis REMBOURSEMENT PARTIEL : deux lignes jouables, une seule rendue',
+    test(
+        '1.3 bis REMBOURSEMENT PARTIEL : deux lignes jouables, une seule rendue',
         () async {
       await _vierge();
       // ★ CE QUE CE TEST COUVRE, ET QUE 1.3 NE COUVRE PAS : le remboursement
@@ -442,7 +443,8 @@ void main() {
           reason: 'aucun gain fictif ne doit s\'ajouter au remboursement');
     });
 
-    test('1.3 ter MIXTE : un pari gagné et un pari remboursé ne se contaminent pas',
+    test(
+        '1.3 ter MIXTE : un pari gagné et un pari remboursé ne se contaminent pas',
         () async {
       await _vierge();
       // ★ CETTE COUVERTURE EST EXIGÉE PAR LA CONSIGNE (« couvrir les
@@ -974,9 +976,9 @@ void main() {
       //   séries soient remises à zéro, sans imposer la mise en forme.
       final src = _codeSansCommentaires(
           await _lireSource('lib/services/backtesting_service.dart'));
-      final branche = RegExp(
-          r'nbNonDetermines\+\+;\s*misesIndeterminees \+= sim\.mise;\s*'
-          r'serieGagnante = 0;\s*seriePerdante = 0;');
+      final branche =
+          RegExp(r'nbNonDetermines\+\+;\s*misesIndeterminees \+= sim\.mise;\s*'
+              r'serieGagnante = 0;\s*seriePerdante = 0;');
       expect(branche.hasMatch(src), isTrue,
           reason: 'dans la branche INDÉTERMINÉ du backtesting, les deux '
               'séries doivent être REMISES À ZÉRO (séparateur). Sans cela, '
@@ -987,11 +989,11 @@ void main() {
       // service de backtesting : c'est là que la mesure l'a trouvée.
       final srcMartingale = _codeSansCommentaires(
           await _lireSource('lib/widgets/ia/ia_tab_backtesting.dart'));
-      expect(
-          RegExp(r'case SortPariSimule\.rembourse:').hasMatch(srcMartingale),
+      expect(RegExp(r'case SortPariSimule\.rembourse:').hasMatch(srcMartingale),
           isTrue,
           reason: 'la branche remboursement doit exister dans la Martingale');
-      expect(RegExp(r'case SortPariSimule\.nonDeterminee:')
+      expect(
+          RegExp(r'case SortPariSimule\.nonDeterminee:')
               .hasMatch(srcMartingale),
           isTrue,
           reason: 'la branche indéterminé doit exister dans la Martingale');
@@ -1128,8 +1130,8 @@ void main() {
       final src = _codeSansCommentaires(
           await _lireSource('lib/screens/best_bet_screen.dart'));
 
-      final motifCoteDepuisScore =
-          RegExp(r'\(?\s*2\.0\s*\+?\s*\(100\.0 - [A-Za-z_.]*scoreConfiance\)\s*/?\s*20\.0');
+      final motifCoteDepuisScore = RegExp(
+          r'\(?\s*2\.0\s*\+?\s*\(100\.0 - [A-Za-z_.]*scoreConfiance\)\s*/?\s*20\.0');
       expect(motifCoteDepuisScore.hasMatch(src), isFalse,
           reason: 'la fabrication d\'une cote depuis le score IA doit avoir '
               'disparu du CODE : elle n\'était reliée à aucun rapport PMU');
@@ -1139,8 +1141,7 @@ void main() {
 
       // La formule de classement est PROTÉGÉE : elle ne doit pas avoir été
       // modifiée par la correction financière. Vérifiée sur code normalisé.
-      expect(
-          src.contains('composite = scoreConf * 0.65 + scoreGainRaw * 0.35'),
+      expect(src.contains('composite = scoreConf * 0.65 + scoreGainRaw * 0.35'),
           isTrue,
           reason: 'la formule de classement est PROTÉGÉE : elle ne doit pas '
               'avoir été modifiée par la correction financière');
@@ -1196,8 +1197,7 @@ void main() {
         'mes_paris',
         'flutter/material', // un service financier n'a aucune raison d'être UI
       ]) {
-        final fautifs =
-            imports.where((imp) => imp.contains(interdit)).toList();
+        final fautifs = imports.where((imp) => imp.contains(interdit)).toList();
         expect(fautifs, isEmpty,
             reason: 'le simulateur ne doit PAS importer « $interdit » : '
                 'c\'est ce qui garantit l\'absence d\'effet de bord. '
@@ -1205,10 +1205,12 @@ void main() {
       }
 
       // Et il doit bien importer la chaîne officielle et le repository.
-      expect(imports.any((i) => i.endsWith('chaine_financiere_officielle.dart')),
+      expect(
+          imports.any((i) => i.endsWith('chaine_financiere_officielle.dart')),
           isTrue,
           reason: 'imports réels mesurés : $imports');
-      expect(imports.any((i) => i.endsWith('resultat_officiel_repository.dart')),
+      expect(
+          imports.any((i) => i.endsWith('resultat_officiel_repository.dart')),
           isTrue,
           reason: 'imports réels mesurés : $imports');
     });
@@ -1256,7 +1258,8 @@ void main() {
           reason: 'le repository DOIT persister le résultat officiel');
     });
 
-    test('7.3 bis AUCUN store de tickets n\'est MÊME INSTANCIÉ par le simulateur',
+    test(
+        '7.3 bis AUCUN store de tickets n\'est MÊME INSTANCIÉ par le simulateur',
         () async {
       // ★ PREUVE FONCTIONNELLE, ET PAS SEULEMENT STRUCTURELLE (7.1).
       //
@@ -1300,16 +1303,15 @@ void main() {
 
       // On relit le magasin APRÈS — et on EXCLUT les clés du repository
       // officiel, seule écriture autorisée (démontrée par 7.3).
-      final ecrites = prefs
-          .getKeys()
-          .where((k) => !k.contains('resultat'))
-          .toList();
+      final ecrites =
+          prefs.getKeys().where((k) => !k.contains('resultat')).toList();
       expect(ecrites, isEmpty,
           reason: 'une simulation ne doit écrire AUCUNE clé hors du '
               'repository officiel. Clés mesurées : $ecrites');
     });
 
-    test('7.3 ter le simulateur CONVERGE avec le moteur officiel, sans le doubler',
+    test(
+        '7.3 ter le simulateur CONVERGE avec le moteur officiel, sans le doubler',
         () async {
       // ★ PREUVE FONCTIONNELLE DE L'UNICITÉ DU MOTEUR.
       //
@@ -1479,7 +1481,9 @@ void main() {
           numerosJoues: const <int>[numeroPerdant],
           mise: 10.0,
         );
-      }, corpsRapports: _corpsRapportsAvecVainqueurReel, courseInjoignable: true);
+      },
+          corpsRapports: _corpsRapportsAvecVainqueurReel,
+          courseInjoignable: true);
       expect(panne.sort, SortPariSimule.nonDeterminee,
           reason: 'SANS drapeau définitif, une PERTE ne peut pas être '
               'démontrée : une panne ne doit jamais produire une perte');

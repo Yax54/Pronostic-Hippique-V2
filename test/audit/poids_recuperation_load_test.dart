@@ -47,9 +47,25 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const String kPoidsKey = 'ia_poids_v3';
@@ -73,11 +89,24 @@ const String kPoidsKey = 'ia_poids_v3';
 ///    Somme vérifiée ci-dessous : 21+11+7+6+7+3+1+7+5+2+3+3+4+4+3+2+2+5+4
 ///    = 100 centièmes = 1,00.
 const Map<String, double> kGlobauxTest = <String, double>{
-  'forme': 0.2100, 'gains': 0.1100, 'record': 0.0700, 'cote': 0.0600,
-  'constance': 0.0700, 'victoires': 0.0300, 'discipline': 0.0100,
-  'distSpec': 0.0700, 'jockey': 0.0500, 'repos': 0.0200, 'hippo': 0.0300,
-  'entraineur': 0.0300, 'elo': 0.0400, 'terrain': 0.0400, 'divergence': 0.0300,
-  'poidsRel': 0.0200, 'progression': 0.0200, 'mouvCote': 0.0500,
+  'forme': 0.2100,
+  'gains': 0.1100,
+  'record': 0.0700,
+  'cote': 0.0600,
+  'constance': 0.0700,
+  'victoires': 0.0300,
+  'discipline': 0.0100,
+  'distSpec': 0.0700,
+  'jockey': 0.0500,
+  'repos': 0.0200,
+  'hippo': 0.0300,
+  'entraineur': 0.0300,
+  'elo': 0.0400,
+  'terrain': 0.0400,
+  'divergence': 0.0300,
+  'poidsRel': 0.0200,
+  'progression': 0.0200,
+  'mouvCote': 0.0500,
   'placeDepart': 0.0400,
 };
 
@@ -85,11 +114,24 @@ const Map<String, double> kGlobauxTest = <String, double>{
 /// globales ET des initiales, pour tracer sans ambiguïté l'origine de chaque
 /// valeur restituée.
 const Map<String, double> kDiscAttelle = <String, double>{
-  'forme': 0.3000, 'gains': 0.1200, 'record': 0.0600, 'cote': 0.0400,
-  'constance': 0.0500, 'victoires': 0.0200, 'discipline': 0.0100,
-  'distSpec': 0.0500, 'jockey': 0.0400, 'repos': 0.0200, 'hippo': 0.0200,
-  'entraineur': 0.0200, 'elo': 0.0300, 'terrain': 0.0300, 'divergence': 0.0300,
-  'poidsRel': 0.0200, 'progression': 0.0200, 'mouvCote': 0.1000,
+  'forme': 0.3000,
+  'gains': 0.1200,
+  'record': 0.0600,
+  'cote': 0.0400,
+  'constance': 0.0500,
+  'victoires': 0.0200,
+  'discipline': 0.0100,
+  'distSpec': 0.0500,
+  'jockey': 0.0400,
+  'repos': 0.0200,
+  'hippo': 0.0200,
+  'entraineur': 0.0200,
+  'elo': 0.0300,
+  'terrain': 0.0300,
+  'divergence': 0.0300,
+  'poidsRel': 0.0200,
+  'progression': 0.0200,
+  'mouvCote': 0.1000,
   'placeDepart': 0.0400,
 };
 
@@ -98,11 +140,24 @@ const Map<String, double> kDiscAttelle = <String, double>{
 ///    valeur initiale du constructeur (0,06), donc indiscernable. Détecté par la
 ///    garde D3-g (`plat : 1/19`). Aucune autre valeur n'a été retouchée.
 const Map<String, double> kDiscPlat = <String, double>{
-  'forme': 0.2700, 'gains': 0.1400, 'record': 0.0700, 'cote': 0.0500,
-  'constance': 0.0600, 'victoires': 0.0300, 'discipline': 0.0150,
-  'distSpec': 0.0400, 'jockey': 0.0350, 'repos': 0.0150, 'hippo': 0.0250,
-  'entraineur': 0.0250, 'elo': 0.0350, 'terrain': 0.0350, 'divergence': 0.0250,
-  'poidsRel': 0.0250, 'progression': 0.0250, 'mouvCote': 0.0650,
+  'forme': 0.2700,
+  'gains': 0.1400,
+  'record': 0.0700,
+  'cote': 0.0500,
+  'constance': 0.0600,
+  'victoires': 0.0300,
+  'discipline': 0.0150,
+  'distSpec': 0.0400,
+  'jockey': 0.0350,
+  'repos': 0.0150,
+  'hippo': 0.0250,
+  'entraineur': 0.0250,
+  'elo': 0.0350,
+  'terrain': 0.0350,
+  'divergence': 0.0250,
+  'poidsRel': 0.0250,
+  'progression': 0.0250,
+  'mouvCote': 0.0650,
   'placeDepart': 0.0200,
 };
 
@@ -123,12 +178,24 @@ IaPronostic _pronostic(String key, DateTime date) => IaPronostic(
       scoresCriteres: <String, ScoresCriteres>{
         for (var n = 1; n <= 3; n++)
           '$n': ScoresCriteres(
-            forme: 90.0 - n, gains: 80.0 - n, record: 70.0 - n,
-            cote: 60.0 - n, constance: 50.0 + n, victoires: 40.0 + n,
-            discipline: 30.0 + n, distSpec: 88.0 - n, jockey: 72.0 - n,
-            repos: 55.0 + n, hippo: 68.0 - n, entraineur: 62.0 + n,
-            elo: 78.0 - n, terrain: 70.0 + n, divergence: 50.0 + n,
-            poidsRel: 66.0 - n, progression: 74.0 + n, mouvCote: 58.0 + n,
+            forme: 90.0 - n,
+            gains: 80.0 - n,
+            record: 70.0 - n,
+            cote: 60.0 - n,
+            constance: 50.0 + n,
+            victoires: 40.0 + n,
+            discipline: 30.0 + n,
+            distSpec: 88.0 - n,
+            jockey: 72.0 - n,
+            repos: 55.0 + n,
+            hippo: 68.0 - n,
+            entraineur: 62.0 + n,
+            elo: 78.0 - n,
+            terrain: 70.0 + n,
+            divergence: 50.0 + n,
+            poidsRel: 66.0 - n,
+            progression: 74.0 + n,
+            mouvCote: 58.0 + n,
             placeDepart: 64.0 - n,
           ),
       },
@@ -170,16 +237,15 @@ Future<void> _semerAvecCorruption({
     kPoidsKey: json.encode(blob),
     // Seuils : valeurs NON par défaut pour prouver leur conservation.
     'ia_seuils_v1': json.encode(<String, dynamic>{
-      'sg': 66.0,   // seuilSimpleGagnant  (défaut 80)
-      'ti': 41.0,   // seuilTierce         (défaut 35)
-      'qi': 7.0,    // seuilQuinte         (défaut  0)
+      'sg': 66.0, // seuilSimpleGagnant  (défaut 80)
+      'ti': 41.0, // seuilTierce         (défaut 35)
+      'qi': 7.0, // seuilQuinte         (défaut  0)
     }),
     'ia_precision_v2': json.encode(<String, dynamic>{}),
     'ia_stats_labels_v1': json.encode(<String, dynamic>{}),
     'ia_stats_types_v1': <String>[],
     'ia_journal_v2': <String>[],
-    'ia_pronostics_v2':
-        pronostics.map((p) => json.encode(p.toJson())).toList(),
+    'ia_pronostics_v2': pronostics.map((p) => json.encode(p.toJson())).toList(),
   });
   SharedPreferences.resetStatic();
 }
@@ -190,7 +256,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  GARDE — le montage lui-même est-il sain ?
   // ═══════════════════════════════════════════════════════════════════════
-  test('D3-g — garde : les valeurs du montage sont DISTINCTES des initiales', () {
+  test('D3-g — garde : les valeurs du montage sont DISTINCTES des initiales',
+      () {
     var identiques = 0;
     for (final k in kCles) {
       if ((kDiscAttelle[k]! - IaPoidsAdaptatifs.defauts[k]!).abs() < 1e-12) {
@@ -221,7 +288,8 @@ void main() {
     //    contournée.
     final sommeGlob = _somme(kGlobauxTest);
     // ignore: avoid_print
-    print('D3-g Σ des poids globaux du montage = ${_f(sommeGlob)} (1,00 exigé)');
+    print(
+        'D3-g Σ des poids globaux du montage = ${_f(sommeGlob)} (1,00 exigé)');
     expect(sommeGlob, closeTo(1.0, 1e-12),
         reason: 'le montage doit être une table de poids plausible');
     // ignore: avoid_print
@@ -236,14 +304,16 @@ void main() {
       }
     }
     // ignore: avoid_print
-    print('D3-g valeurs de "plat" identiques à la valeur initiale : $idPlat/19');
+    print(
+        'D3-g valeurs de "plat" identiques à la valeur initiale : $idPlat/19');
     expect(idPlat, 0);
   });
 
   // ═══════════════════════════════════════════════════════════════════════
   //  D3-a — LE CŒUR : corruption par discipline sur le VRAI chemin `_load()`
   // ═══════════════════════════════════════════════════════════════════════
-  test('D3-a — _load() : une pondération de discipline corrompue est REMPLACÉE '
+  test(
+      'D3-a — _load() : une pondération de discipline corrompue est REMPLACÉE '
       'par la valeur initiale, tout le reste est conservé', () async {
     final base = DateTime.now().subtract(const Duration(days: 10));
     final pronostics = <IaPronostic>[
@@ -335,8 +405,7 @@ void main() {
     expect(autresTouchees, 0,
         reason: 'les 18 autres pondérations de la discipline doivent être '
             'conservées STRICTEMENT');
-    expect(attelle.length, 19,
-        reason: 'la table doit conserver ses 19 clés');
+    expect(attelle.length, 19, reason: 'la table doit conserver ses 19 clés');
 
     // ── L'AUTRE discipline est intacte octet pour octet ────────────────────
     final plat = ppd['plat']!;
@@ -360,13 +429,16 @@ void main() {
     }
     // ignore: avoid_print
     print('D3-a poids globaux : écart max = ${_f(ecartGlob)} · Σ = '
-        '${_f(_somme(<String, double>{for (final k in kCles) k: mem.poids.getPoids(k)}))}');
+        '${_f(_somme(<String, double>{
+          for (final k in kCles) k: mem.poids.getPoids(k)
+        }))}');
     expect(ecartGlob, lessThanOrEqualTo(1e-12),
         reason: 'une corruption dans une discipline ne doit pas toucher les '
             'poids GLOBAUX');
     // Et la somme globale n'est pas re-projetée au chargement.
     expect(
-        _somme(<String, double>{for (final k in kCles) k: mem.poids.getPoids(k)}),
+        _somme(
+            <String, double>{for (final k in kCles) k: mem.poids.getPoids(k)}),
         closeTo(1.0, 1e-9),
         reason: 'Σ globale du montage = 1,00 : le chargement ne doit pas la '
             'modifier (`fromJson` n\'appelle jamais `clamp()`)');
@@ -398,7 +470,8 @@ void main() {
         reason: 'les seuils adaptatifs doivent être conservés (valeur saisie '
             '66, distincte du défaut 80 : la mesure n\'est pas vacue)');
     expect(seuils.seuilTierce, closeTo(41.0, 1e-9),
-        reason: 'les seuils adaptatifs doivent être conservés (41 vs défaut 35)');
+        reason:
+            'les seuils adaptatifs doivent être conservés (41 vs défaut 35)');
     expect(seuils.seuilQuinte, closeTo(7.0, 1e-9),
         reason: 'les seuils adaptatifs doivent être conservés (7 vs défaut 0)');
 
@@ -482,8 +555,7 @@ void main() {
       // l'assertion précédente serait indiscernable d'une absence de projection.
       var ecartBrut = 0.0;
       for (final k in kCles) {
-        final d =
-            (mem.poids.getPoids(k) - IaPoidsAdaptatifs.defauts[k]!).abs();
+        final d = (mem.poids.getPoids(k) - IaPoidsAdaptatifs.defauts[k]!).abs();
         if (d > ecartBrut) ecartBrut = d;
       }
       // ignore: avoid_print
@@ -505,7 +577,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  D3-c — une pondération HORS BORNES n'est PAS une corruption
   // ═══════════════════════════════════════════════════════════════════════
-  test('D3-c — _load() : une valeur authentique hors des nouvelles bornes est '
+  test(
+      'D3-c — _load() : une valeur authentique hors des nouvelles bornes est '
       'CONSERVÉE, jamais remplacée', () async {
     final base = DateTime.now().subtract(const Duration(days: 10));
     // `cote` de la discipline à 0,90 : très au-dessus du plafond 0,40.
@@ -621,7 +694,8 @@ void main() {
     print('D3-e sans corruption : anomalies = '
         '${mem.anomaliesRestaurationPoids.length} (0 attendu)');
     expect(mem.anomaliesRestaurationPoids, isEmpty,
-        reason: 'sans corruption, la trace doit rester VIDE — sinon elle serait '
+        reason:
+            'sans corruption, la trace doit rester VIDE — sinon elle serait '
             'bavarde et sans valeur diagnostique');
     // Les 19+19+19 valeurs sont restituées exactement.
     var ecart = 0.0;
@@ -629,14 +703,16 @@ void main() {
       ecart = (mem.poids.getPoids(k) - kGlobauxTest[k]!).abs() > ecart
           ? (mem.poids.getPoids(k) - kGlobauxTest[k]!).abs()
           : ecart;
-      ecart = (mem.poids.poidsParDiscipline['trot_attele']![k]! -
+      ecart =
+          (mem.poids.poidsParDiscipline['trot_attele']![k]! - kDiscAttelle[k]!)
+                      .abs() >
+                  ecart
+              ? (mem.poids.poidsParDiscipline['trot_attele']![k]! -
                       kDiscAttelle[k]!)
+                  .abs()
+              : ecart;
+      ecart = (mem.poids.poidsParDiscipline['plat']![k]! - kDiscPlat[k]!)
                   .abs() >
-              ecart
-          ? (mem.poids.poidsParDiscipline['trot_attele']![k]! - kDiscAttelle[k]!)
-              .abs()
-          : ecart;
-      ecart = (mem.poids.poidsParDiscipline['plat']![k]! - kDiscPlat[k]!).abs() >
               ecart
           ? (mem.poids.poidsParDiscipline['plat']![k]! - kDiscPlat[k]!).abs()
           : ecart;

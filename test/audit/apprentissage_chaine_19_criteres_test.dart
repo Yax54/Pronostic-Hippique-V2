@@ -61,62 +61,113 @@ import '../support/atelier_apprentissage.dart';
 //     sa discrimination doit être NÉGATIVE. C'est la démonstration qu'un
 //     critère « peu pertinent » est distingué d'un critère « mal alimenté ».
 ScoresCriteres notesAlignees(int numero) => ScoresCriteres(
-      forme: 96.0 - numero * 6, gains: 96.0 - numero * 6,
-      record: 96.0 - numero * 6, cote: 96.0 - numero * 6,
-      constance: 96.0 - numero * 6, victoires: 96.0 - numero * 6,
-      discipline: 96.0 - numero * 6, distSpec: 96.0 - numero * 6,
-      jockey: 96.0 - numero * 6, repos: 96.0 - numero * 6,
-      hippo: 96.0 - numero * 6, entraineur: 96.0 - numero * 6,
-      elo: 96.0 - numero * 6, terrain: 96.0 - numero * 6,
-      divergence: 96.0 - numero * 6, poidsRel: 96.0 - numero * 6,
-      progression: 96.0 - numero * 6, mouvCote: 96.0 - numero * 6,
+      forme: 96.0 - numero * 6,
+      gains: 96.0 - numero * 6,
+      record: 96.0 - numero * 6,
+      cote: 96.0 - numero * 6,
+      constance: 96.0 - numero * 6,
+      victoires: 96.0 - numero * 6,
+      discipline: 96.0 - numero * 6,
+      distSpec: 96.0 - numero * 6,
+      jockey: 96.0 - numero * 6,
+      repos: 96.0 - numero * 6,
+      hippo: 96.0 - numero * 6,
+      entraineur: 96.0 - numero * 6,
+      elo: 96.0 - numero * 6,
+      terrain: 96.0 - numero * 6,
+      divergence: 96.0 - numero * 6,
+      poidsRel: 96.0 - numero * 6,
+      progression: 96.0 - numero * 6,
+      mouvCote: 96.0 - numero * 6,
       placeDepart: 96.0 - numero * 6,
     );
 
 ScoresCriteres notesAvecUnCritereInverse(int numero, String critere) {
   final base = notesAlignees(numero);
-  final inverse = 36.0 + numero * 6; // CROÎT avec le rang ⇒ désigne les derniers
+  final inverse =
+      36.0 + numero * 6; // CROÎT avec le rang ⇒ désigne les derniers
   switch (critere) {
-    case 'forme':      return _copier(base, forme: inverse);
-    case 'gains':      return _copier(base, gains: inverse);
-    case 'record':     return _copier(base, record: inverse);
-    case 'cote':       return _copier(base, cote: inverse);
-    case 'constance':  return _copier(base, constance: inverse);
-    case 'victoires':  return _copier(base, victoires: inverse);
-    case 'discipline': return _copier(base, discipline: inverse);
-    case 'distSpec':   return _copier(base, distSpec: inverse);
-    case 'jockey':     return _copier(base, jockey: inverse);
-    case 'repos':      return _copier(base, repos: inverse);
-    case 'hippo':      return _copier(base, hippo: inverse);
-    case 'entraineur': return _copier(base, entraineur: inverse);
-    case 'elo':        return _copier(base, elo: inverse);
-    case 'terrain':    return _copier(base, terrain: inverse);
-    case 'divergence': return _copier(base, divergence: inverse);
-    case 'poidsRel':   return _copier(base, poidsRel: inverse);
-    case 'progression':return _copier(base, progression: inverse);
-    case 'mouvCote':   return _copier(base, mouvCote: inverse);
-    case 'placeDepart':return _copier(base, placeDepart: inverse);
+    case 'forme':
+      return _copier(base, forme: inverse);
+    case 'gains':
+      return _copier(base, gains: inverse);
+    case 'record':
+      return _copier(base, record: inverse);
+    case 'cote':
+      return _copier(base, cote: inverse);
+    case 'constance':
+      return _copier(base, constance: inverse);
+    case 'victoires':
+      return _copier(base, victoires: inverse);
+    case 'discipline':
+      return _copier(base, discipline: inverse);
+    case 'distSpec':
+      return _copier(base, distSpec: inverse);
+    case 'jockey':
+      return _copier(base, jockey: inverse);
+    case 'repos':
+      return _copier(base, repos: inverse);
+    case 'hippo':
+      return _copier(base, hippo: inverse);
+    case 'entraineur':
+      return _copier(base, entraineur: inverse);
+    case 'elo':
+      return _copier(base, elo: inverse);
+    case 'terrain':
+      return _copier(base, terrain: inverse);
+    case 'divergence':
+      return _copier(base, divergence: inverse);
+    case 'poidsRel':
+      return _copier(base, poidsRel: inverse);
+    case 'progression':
+      return _copier(base, progression: inverse);
+    case 'mouvCote':
+      return _copier(base, mouvCote: inverse);
+    case 'placeDepart':
+      return _copier(base, placeDepart: inverse);
   }
   throw ArgumentError('critère inconnu : $critere');
 }
 
 ScoresCriteres _copier(ScoresCriteres s,
-        {double? forme, double? gains, double? record, double? cote,
-        double? constance, double? victoires, double? discipline,
-        double? distSpec, double? jockey, double? repos, double? hippo,
-        double? entraineur, double? elo, double? terrain,
-        double? divergence, double? poidsRel, double? progression,
-        double? mouvCote, double? placeDepart}) =>
+        {double? forme,
+        double? gains,
+        double? record,
+        double? cote,
+        double? constance,
+        double? victoires,
+        double? discipline,
+        double? distSpec,
+        double? jockey,
+        double? repos,
+        double? hippo,
+        double? entraineur,
+        double? elo,
+        double? terrain,
+        double? divergence,
+        double? poidsRel,
+        double? progression,
+        double? mouvCote,
+        double? placeDepart}) =>
     ScoresCriteres(
-      forme: forme ?? s.forme, gains: gains ?? s.gains,
-      record: record ?? s.record, cote: cote ?? s.cote,
-      constance: constance ?? s.constance, victoires: victoires ?? s.victoires,
-      discipline: discipline ?? s.discipline, distSpec: distSpec ?? s.distSpec,
-      jockey: jockey ?? s.jockey, repos: repos ?? s.repos,
-      hippo: hippo ?? s.hippo, entraineur: entraineur ?? s.entraineur,
-      elo: elo ?? s.elo, terrain: terrain ?? s.terrain,
-      divergence: divergence ?? s.divergence, poidsRel: poidsRel ?? s.poidsRel,
-      progression: progression ?? s.progression, mouvCote: mouvCote ?? s.mouvCote,
+      forme: forme ?? s.forme,
+      gains: gains ?? s.gains,
+      record: record ?? s.record,
+      cote: cote ?? s.cote,
+      constance: constance ?? s.constance,
+      victoires: victoires ?? s.victoires,
+      discipline: discipline ?? s.discipline,
+      distSpec: distSpec ?? s.distSpec,
+      jockey: jockey ?? s.jockey,
+      repos: repos ?? s.repos,
+      hippo: hippo ?? s.hippo,
+      entraineur: entraineur ?? s.entraineur,
+      elo: elo ?? s.elo,
+      terrain: terrain ?? s.terrain,
+      divergence: divergence ?? s.divergence,
+      poidsRel: poidsRel ?? s.poidsRel,
+      progression: progression ?? s.progression,
+      mouvCote: mouvCote ?? s.mouvCote,
       placeDepart: placeDepart ?? s.placeDepart,
     );
 
@@ -126,7 +177,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  S3-0 — GARDE : l'atelier est fidèle à la production
   // ═══════════════════════════════════════════════════════════════════════
-  test('S3-0 — garde : les constantes de l\'atelier sont celles de la production',
+  test(
+      'S3-0 — garde : les constantes de l\'atelier sont celles de la production',
       () {
     expect(IaPoidsAdaptatifs.kClesOrdonnees, kCles,
         reason: 'les 19 clés recopiées doivent être celles de la production');
@@ -155,7 +207,8 @@ void main() {
     );
     final cycle = await cycleIsole(
       historique: hist,
-      cibleKey: 'S3_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+      cibleKey:
+          'S3_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arrivee: const <int>[1, 2, 3, 4, 5],
     );
 
@@ -216,12 +269,14 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  S3-2 — LA DISCRIMINATION BRUTE EST MESURÉE (pas lue)
   // ═══════════════════════════════════════════════════════════════════════
-  test('S3-2 — discrimination mesurée sur le cycle 1 : signe, amplitude, bornes',
+  test(
+      'S3-2 — discrimination mesurée sur le cycle 1 : signe, amplitude, bornes',
       () async {
     final hist = historique(n: 15, notes: (numero, _) => notesAlignees(numero));
     final cycle = await cycleIsole(
       historique: hist,
-      cibleKey: 'S3B_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+      cibleKey:
+          'S3B_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arrivee: const <int>[1, 2, 3, 4, 5],
     );
     await _mesurerDiscrimination(cycle, etiquette: 'notes ALIGNÉES');
@@ -244,7 +299,8 @@ void main() {
     );
     final cycle = await cycleIsole(
       historique: hist,
-      cibleKey: 'S3C_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+      cibleKey:
+          'S3C_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arrivee: const <int>[1, 2, 3, 4, 5],
     );
     final lr = lrGlobal();
@@ -256,10 +312,8 @@ void main() {
     // ignore: avoid_print
     print('[S3-3] "$cible" (donnée retournée) : discrim = '
         '${disc[cible]!.toStringAsFixed(9)}');
-    final positifs =
-        kCles.where((k) => k != cible && disc[k]! > 1e-6).length;
-    final negatifs =
-        kCles.where((k) => k != cible && disc[k]! < -1e-6).length;
+    final positifs = kCles.where((k) => k != cible && disc[k]! > 1e-6).length;
+    final negatifs = kCles.where((k) => k != cible && disc[k]! < -1e-6).length;
     // ignore: avoid_print
     print('[S3-3] les 18 autres : $positifs positifs · $negatifs négatifs');
     expect(disc[cible]!, lessThan(0),
@@ -353,7 +407,8 @@ void main() {
     await semer(pronostics: <IaPronostic>[
       ...hist,
       pronostic(
-        courseKey: 'S3E_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+        courseKey:
+            'S3E_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
         date: DateTime.now().subtract(const Duration(days: 2)),
         resolu: false,
       ),
@@ -363,7 +418,8 @@ void main() {
       for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
     };
     await mem.enregistrerResultat(
-      courseKey: 'S3E_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+      courseKey:
+          'S3E_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
     );
     final apres = <String, double>{
@@ -408,7 +464,8 @@ void main() {
     final hist = historique(n: 15, notes: (numero, _) => notesAlignees(numero));
     final cycle = await cycleIsole(
       historique: hist,
-      cibleKey: 'S3F_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
+      cibleKey:
+          'S3F_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arrivee: const <int>[1, 2, 3, 4, 5],
     );
     final lr = lrGlobal();
@@ -418,7 +475,8 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[S3-6] lr mesuré = ${f12(lr)} · mise à jour n°${cycle.nbMisesAJour}');
+    print(
+        '[S3-6] lr mesuré = ${f12(lr)} · mise à jour n°${cycle.nbMisesAJour}');
     // ignore: avoid_print
     print('[S3-6] critère      | discrim×100 | grad brut   | coef | '
         'proposé     | obtenu      | proj.       | état');
@@ -452,7 +510,8 @@ void main() {
         'Σ obtenu = ${f12(sommeCle(cycle.obtenu, kCles))}');
 
     // Le fait structurel à retenir : la projection n'est PAS neutre.
-    final corriges = kCles.where((k) => cycle.projection_(k).abs() > 1e-9).length;
+    final corriges =
+        kCles.where((k) => cycle.projection_(k).abs() > 1e-9).length;
     // ignore: avoid_print
     print('[S3-6] ⇒ la projection RÉÉCRIT la proposition sur '
         '$corriges/19 critères · amplitude max de réécriture = '
@@ -464,12 +523,14 @@ void main() {
 }
 
 /// Mesure et publie la discrimination des 19 critères sur un cycle 1.
-Future<void> _mesurerDiscrimination(Cycle cycle, {required String etiquette}) async {
+Future<void> _mesurerDiscrimination(Cycle cycle,
+    {required String etiquette}) async {
   final lr = lrGlobal();
   final disc = <String, double>{
     for (final k in kCles) k: (cycle.momentum[k] ?? 0.0) / lr,
   };
-  final maxDisc = disc.values.map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
+  final maxDisc =
+      disc.values.map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
   final positifs = disc.values.where((v) => v > 1e-9).length;
   final negatifs = disc.values.where((v) => v < -1e-9).length;
   final nuls = disc.values.where((v) => v.abs() <= 1e-9).length;

@@ -170,8 +170,7 @@ void main() {
   //  Sans correctif : `charger()` sort immédiatement (`_charge == true`)
   //  et `tous` renvoie encore les 3 anciennes entrées.
   // ═══════════════════════════════════════════════════════════════════════
-  test(
-      'V20-2 — après reset, charger() ne ressuscite rien et n\'écrit rien',
+  test('V20-2 — après reset, charger() ne ressuscite rien et n\'écrit rien',
       () async {
     for (var i = 1; i <= 3; i++) {
       await PronosticResultatsRepository.instance.ajouterOuRemplacer(_res(i));

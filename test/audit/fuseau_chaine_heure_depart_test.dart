@@ -115,7 +115,8 @@ void main() {
     test('départ passé de 30 min → rejeté, sans rabais de fuseau', () async {
       final DateTime depart =
           DateTime.now().toUtc().subtract(const Duration(minutes: 30));
-      final DateTime publication = DateTime.now().toUtc()
+      final DateTime publication = DateTime.now()
+          .toUtc()
           .subtract(const Duration(minutes: 90)); // antérieure : pas (a)
 
       final ResultatConservation r =
@@ -136,7 +137,8 @@ void main() {
     test('départ dans 2 h, publication il y a 30 min → conservé', () async {
       final DateTime depart =
           DateTime.now().toUtc().add(const Duration(hours: 2));
-      final DateTime publication = DateTime.now().toUtc()
+      final DateTime publication = DateTime.now()
+          .toUtc()
           .subtract(const Duration(minutes: 30)); // antérieure : pas (a)
 
       final ResultatConservation r =
@@ -218,11 +220,13 @@ void main() {
       final DateTime depart = DateTime.utc(2026, 12, 5, 16, 15);
       final PmuCourse c = PmuCourse.fromJson(_programmeJson(depart));
 
-      final String attendu = '${depart.toLocal().hour.toString().padLeft(2, '0')}:'
+      final String attendu =
+          '${depart.toLocal().hour.toString().padLeft(2, '0')}:'
           '${depart.toLocal().minute.toString().padLeft(2, '0')}';
 
       expect(c.heureStr, attendu,
-          reason: 'l\'heure affichée est la représentation LOCALE de l\'instant. '
+          reason:
+              'l\'heure affichée est la représentation LOCALE de l\'instant. '
               'Ce n\'est PAS l\'heure de Paris : c\'est le défaut d\'affichage '
               'connu, documenté ici et non corrigé.');
     });

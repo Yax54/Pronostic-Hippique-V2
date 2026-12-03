@@ -219,8 +219,7 @@ void main() {
       expect(bilan.etat, EtatBasculeElo.baseLegitimementVide);
       expect(bilan.migrationExecutee, isFalse,
           reason: 'le cœur de l\'exigence : aucune réimportation');
-      expect(await depot.compterElo(), 0,
-          reason: 'la base doit RESTER vide');
+      expect(await depot.compterElo(), 0, reason: 'la base doit RESTER vide');
     });
 
     test('sans marqueur, la même base vide déclenche la migration', () async {

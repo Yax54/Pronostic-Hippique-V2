@@ -78,12 +78,34 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 // ─── Référentiel (recopié de la production, gardé par l'atelier) ────────────
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 final List<String> kEnrichis =
     kCles.where((k) => !kBase.contains(k)).toList(growable: false);
@@ -91,11 +113,24 @@ final List<String> kEnrichis =
 /// Les 19 poids INITIAUX du constructeur de production (Σ = 1,26).
 /// ⚠️ Aucune modification : ce sont ceux de GitHub, exigés par §2 et §11.
 const Map<String, double> kInitial = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
@@ -104,11 +139,25 @@ const Map<String, double> kInitial = <String, double>{
 ///    rapprocher `dernierGradient` (= gradAvecMomentum) et le déplacement réel,
 ///    ce qui est un CONTRÔLE de cohérence, pas un calcul d'apprentissage.
 const Map<String, double> kFacteur = <String, double>{
-  'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0, 'constance': 1.0,
-  'victoires': 1.0, 'discipline': 1.0,
-  'distSpec': 0.5, 'jockey': 0.5, 'elo': 0.5, 'terrain': 0.5, 'mouvCote': 0.5,
-  'hippo': 0.4, 'entraineur': 0.4, 'divergence': 0.4, 'progression': 0.4,
-  'repos': 0.3, 'poidsRel': 0.3, 'placeDepart': 0.3,
+  'forme': 1.0,
+  'gains': 1.0,
+  'record': 1.0,
+  'cote': 1.0,
+  'constance': 1.0,
+  'victoires': 1.0,
+  'discipline': 1.0,
+  'distSpec': 0.5,
+  'jockey': 0.5,
+  'elo': 0.5,
+  'terrain': 0.5,
+  'mouvCote': 0.5,
+  'hippo': 0.4,
+  'entraineur': 0.4,
+  'divergence': 0.4,
+  'progression': 0.4,
+  'repos': 0.3,
+  'poidsRel': 0.3,
+  'placeDepart': 0.3,
 };
 
 const String kDisc = 'Trot Attelé';
@@ -164,7 +213,8 @@ IaPronostic pronostic({
   List<int>? arrivee,
   double variance = 12.0,
 }) {
-  final arriveeFinale = arrivee ?? <int>[for (var n = 1; n <= nbPartants; n++) n];
+  final arriveeFinale =
+      arrivee ?? <int>[for (var n = 1; n <= nbPartants; n++) n];
   return IaPronostic(
     courseKey: courseKey,
     nomCourse: 'PRIX $courseKey',
@@ -172,23 +222,33 @@ IaPronostic pronostic({
     discipline: discipline,
     datePronostic: date,
     scoresIA: <String, double>{
-      for (var n = 1; n <= nbPartants; n++)
-        '$n': 100.0 - (n - 1) * 8.0,
+      for (var n = 1; n <= nbPartants; n++) '$n': 100.0 - (n - 1) * 8.0,
     },
     scoresCriteres: scoresCriteres ??
         <String, ScoresCriteres>{
           for (var n = 1; n <= nbPartants; n++)
             '$n': ScoresCriteres(
-              forme: 92.0 - n * 4, gains: 82.0 - n * 3, record: 72.0 - n * 2,
-              cote: 86.0 - n * 5, constance: 76.0 - n, victoires: 66.0 + n,
-              discipline: 61.0 + n * 2, distSpec: 89.0 - n * 6,
-              jockey: 73.0 - n, repos: 56.0 + n, hippo: 69.0 - n * 2,
-              entraineur: 63.0 + n, elo: 79.0 - n * 3, terrain: 71.0 + n,
-              divergence: 51.0 + n * 4, poidsRel: 67.0 - n,
-              progression: 75.0 + n * 2, mouvCote: 59.0 + n * 3,
+              forme: 92.0 - n * 4,
+              gains: 82.0 - n * 3,
+              record: 72.0 - n * 2,
+              cote: 86.0 - n * 5,
+              constance: 76.0 - n,
+              victoires: 66.0 + n,
+              discipline: 61.0 + n * 2,
+              distSpec: 89.0 - n * 6,
+              jockey: 73.0 - n,
+              repos: 56.0 + n,
+              hippo: 69.0 - n * 2,
+              entraineur: 63.0 + n,
+              elo: 79.0 - n * 3,
+              terrain: 71.0 + n,
+              divergence: 51.0 + n * 4,
+              poidsRel: 67.0 - n,
+              progression: 75.0 + n * 2,
+              mouvCote: 59.0 + n * 3,
               placeDepart: 65.0 - n * 2,
             ),
-    },
+        },
     varianceScores: variance,
     confiancePredite: 70.0,
     typePariConseille: 'Simple Gagnant',
@@ -246,6 +306,7 @@ Future<void> semer({
   Map<String, double>? poidsDepart,
   bool verifierNombre = true,
   bool autoriserVide = false,
+
   /// Σ attendue AU CHARGEMENT. Par défaut 1,26 : c'est le fait mesuré pour une
   /// installation vierge. **Le harnais §1 doit pouvoir passer 1,0** pour
   /// étudier un départ DÉJÀ normalisé ; sans ce paramètre, la garde rendrait
@@ -268,8 +329,7 @@ Future<void> semer({
     'ia_stats_labels_v1': json.encode(<String, dynamic>{}),
     'ia_stats_types_v1': <String>[],
     'ia_journal_v2': <String>[],
-    'ia_pronostics_v2':
-        pronostics.map((p) => json.encode(p.toJson())).toList(),
+    'ia_pronostics_v2': pronostics.map((p) => json.encode(p.toJson())).toList(),
   });
   SharedPreferences.resetStatic();
   await IaMemoryService.instance.recharger();
@@ -282,7 +342,8 @@ Future<void> semer({
     // initiaux). La garde « non vide » n'a de sens que pour un semis peuplé.
   } else if (verifierNombre) {
     expect(mem.pronostics.length, pronostics.length,
-        reason: 'GARDE : les ${pronostics.length} pronostics semés doivent être '
+        reason:
+            'GARDE : les ${pronostics.length} pronostics semés doivent être '
             'chargés (obtenu : ${mem.pronostics.length})');
   } else {
     // Le plafond `_maxPronostics = 600` et la purge à 90 jours peuvent réduire
@@ -449,14 +510,25 @@ Map<String, double> projeterTable(Map<String, double> m) => _projeter(m);
 
 Map<String, double> _projeter(Map<String, double> m) {
   final w = IaPoidsAdaptatifs(
-    forme: m['forme']!, gains: m['gains']!, record: m['record']!,
-    cote: m['cote']!, constance: m['constance']!,
-    victoires: m['victoires']!, discipline: m['discipline']!,
-    distSpec: m['distSpec']!, jockey: m['jockey']!, repos: m['repos']!,
-    hippo: m['hippo']!, entraineur: m['entraineur']!, elo: m['elo']!,
-    terrain: m['terrain']!, divergence: m['divergence']!,
-    poidsRel: m['poidsRel']!, progression: m['progression']!,
-    mouvCote: m['mouvCote']!, placeDepart: m['placeDepart']!,
+    forme: m['forme']!,
+    gains: m['gains']!,
+    record: m['record']!,
+    cote: m['cote']!,
+    constance: m['constance']!,
+    victoires: m['victoires']!,
+    discipline: m['discipline']!,
+    distSpec: m['distSpec']!,
+    jockey: m['jockey']!,
+    repos: m['repos']!,
+    hippo: m['hippo']!,
+    entraineur: m['entraineur']!,
+    elo: m['elo']!,
+    terrain: m['terrain']!,
+    divergence: m['divergence']!,
+    poidsRel: m['poidsRel']!,
+    progression: m['progression']!,
+    mouvCote: m['mouvCote']!,
+    placeDepart: m['placeDepart']!,
   );
   w.clamp();
   return <String, double>{for (final k in kCles) k: w.getPoids(k)};
@@ -466,7 +538,8 @@ Map<String, double> _projeter(Map<String, double> m) {
 /// Sert à mesurer si la projection conserve l'ORDRE du signal, ce qui est la
 /// vraie question : la contrainte de somme interdit que tout monte, mais elle
 /// n'interdit pas que l'ordre soit respecté.
-double spearman(List<String> cles, Map<String, double> a, Map<String, double> b) {
+double spearman(
+    List<String> cles, Map<String, double> a, Map<String, double> b) {
   final n = cles.length;
   List<int> rangs(Map<String, double> m) {
     final tri = List<String>.from(cles)
@@ -580,8 +653,7 @@ Future<Cycle> executerCycle({
   final aAppris = mem.journal.length > j0 && ecrit;
   final obtenu = poidsEffectifs();
   final momentum = <String, double>{
-    for (final k in kCles)
-      k: mem.poids.dernierGradient[k] ?? 0.0,
+    for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
   };
 
   // ── La variation PROPOSÉE ne se lit PAS dans le journal (mesuré) ──────────
@@ -602,7 +674,8 @@ Future<Cycle> executerCycle({
   // reproduire l'algorithme (aucun gradient, aucun momentum, aucune
   // discrimination n'est recalculée ici).
   final propose = <String, double>{
-    for (final k in kCles) k: (avant[k] ?? 0.0) + (momentum[k] ?? 0.0) * kFacteur[k]!,
+    for (final k in kCles)
+      k: (avant[k] ?? 0.0) + (momentum[k] ?? 0.0) * kFacteur[k]!,
   };
 
   return Cycle(
@@ -628,11 +701,14 @@ Future<Cycle> cycleIsole({
 }) async {
   final depart = poidsDepart ?? kInitial;
   await semer(
-    pronostics: <IaPronostic>[...historique, pronostic(
-      courseKey: cibleKey,
-      date: DateTime.now().subtract(const Duration(days: 2)),
-      resolu: false,
-    )],
+    pronostics: <IaPronostic>[
+      ...historique,
+      pronostic(
+        courseKey: cibleKey,
+        date: DateTime.now().subtract(const Duration(days: 2)),
+        resolu: false,
+      )
+    ],
     poidsDepart: depart,
     sigmaAttendue: sommeCle(depart, kCles),
   );
@@ -645,8 +721,7 @@ Future<Cycle> cycleIsole({
 /// C'est ce qui autorise à comparer deux configurations mesurées séparément :
 /// sans cette garde, toute différence observée entre deux mesures pourrait
 /// provenir d'un état résiduel du singleton et non de la différence étudiée.
-Future<bool> deterministicite(
-    Future<Cycle> Function() executer) async {
+Future<bool> deterministicite(Future<Cycle> Function() executer) async {
   final a = await executer();
   final b = await executer();
   final (ecartMax, _, _) = ecart(a.obtenu, b.obtenu, seuil: 0.0);
@@ -754,8 +829,7 @@ double lrGlobal() {
   final recents = avecScores
       .where((p) => maintenant.difference(p.datePronostic).inDays <= 45)
       .toList();
-  final fenetre =
-      (recents.isNotEmpty ? recents : avecScores).take(50).toList();
+  final fenetre = (recents.isNotEmpty ? recents : avecScores).take(50).toList();
   final nb = fenetre.length;
   final stabilisation = nbAvecResultat < 30 ? 0.3 : 1.0;
   final lrFactor = (nb / 20.0) > 1.0 ? 1.0 : nb / 20.0;

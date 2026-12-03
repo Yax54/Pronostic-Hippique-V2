@@ -131,21 +131,17 @@ DateTime get _jour {
   return DateTime(n.year, n.month, n.day);
 }
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String _iso(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _iso(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
-String _cleCourse(int r, int c, DateTime d) =>
-    'R${r}C${c}_${_ddmmyyyy(d)}';
+String _cleCourse(int r, int c, DateTime d) => 'R${r}C${c}_${_ddmmyyyy(d)}';
 
-String _moisDe(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _moisDe(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -201,10 +197,24 @@ ZtCourse _course({
     );
 
 const ScoresCriteres _critereNeutre = ScoresCriteres(
-  forme: 60, gains: 60, record: 60, cote: 60, constance: 60,
-  victoires: 60, discipline: 60, distSpec: 60, jockey: 60,
-  repos: 60, hippo: 60, entraineur: 60, elo: 60, terrain: 60,
-  divergence: 60, poidsRel: 60, progression: 60, mouvCote: 60,
+  forme: 60,
+  gains: 60,
+  record: 60,
+  cote: 60,
+  constance: 60,
+  victoires: 60,
+  discipline: 60,
+  distSpec: 60,
+  jockey: 60,
+  repos: 60,
+  hippo: 60,
+  entraineur: 60,
+  elo: 60,
+  terrain: 60,
+  divergence: 60,
+  poidsRel: 60,
+  progression: 60,
+  mouvCote: 60,
   placeDepart: 60,
 );
 
@@ -426,8 +436,7 @@ void main() {
       final supprimes = await svc.purgerCoursesSansResultat();
 
       // ── Mesures APRÈS ───────────────────────────────────────────────────
-      expect(supprimes, 3,
-          reason: 'T-A1-1a : la purge annonce 3 suppressions');
+      expect(supprimes, 3, reason: 'T-A1-1a : la purge annonce 3 suppressions');
       expect(svc.pronostics.length, 1,
           reason: 'T-A1-1a : il ne reste que le pronostic RÉSOLU');
       expect(svc.pronostics.single.courseKey, ckResolu,
@@ -577,7 +586,8 @@ void main() {
       }
 
       // ── Motif EXACT d'archivage — mesuré, non supposé ───────────────────
-      final journal = archive.journalVersionsPourTest(clesEvinceesAttendues.first);
+      final journal =
+          archive.journalVersionsPourTest(clesEvinceesAttendues.first);
       expect(journal, isNotEmpty,
           reason: 'T-A1-2a : le journal de versions doit tracer l\'archivage');
       final motifs = journal.map((e) => e['motif'] ?? '').toSet();
@@ -634,7 +644,8 @@ void main() {
           reason: 'T-A1-2b témoin : 10 archivés avant redémarrage');
       final datesAvant = <String, String>{
         for (final ck in clesEvinceesAttendues)
-          ck: IaArchiveService.instance.versionRetenue(ck)!
+          ck: IaArchiveService.instance
+              .versionRetenue(ck)!
               .datePronostic
               .toIso8601String(),
       };
@@ -807,10 +818,8 @@ void main() {
 
       expect(second, isTrue,
           reason: 'T-A1-3b : file déjà vide → retour immédiat `true` (l.739)');
-      expect(residuApres2, 0,
-          reason: 'T-A1-3b : la file reste vide');
-      expect(geleApres2, isFalse,
-          reason: 'T-A1-3b : aucun gel');
+      expect(residuApres2, 0, reason: 'T-A1-3b : la file reste vide');
+      expect(geleApres2, isFalse, reason: 'T-A1-3b : aucun gel');
       expect(versionsApres2, 1,
           reason: 'T-A1-3b CARACTÉRISATION : la réécriture ne crée PAS de '
               'seconde version — `_shards[mois]` est dédoublonné par empreinte '
@@ -864,8 +873,8 @@ void main() {
       // ── Mesures : AUCUN effet de bord ───────────────────────────────────
       expect(svc.pronostics.length, 1,
           reason: 'T-A3-1a : le refus n\'ajoute RIEN en RAM');
-      expect(svc.pronostics.any((p) => p.courseKey == ckContradictoire),
-          isFalse,
+      expect(
+          svc.pronostics.any((p) => p.courseKey == ckContradictoire), isFalse,
           reason: 'T-A3-1a : la fiche contradictoire n\'existe pas');
       expect(_nbDisque(store), disqueAvant,
           reason: 'T-A3-1a : le disque est INCHANGÉ ($disqueAvant)');
@@ -878,7 +887,8 @@ void main() {
       expect(dateDepuisCourseKey(ckContradictoire), _iso(jour),
           reason: 'T-A3-1a : la clé porte bien la date du jour');
       expect(estDateCourseCalendaireValide(_ddmmyyyy(autreJour)), isTrue,
-          reason: 'T-A3-1a : le dateStr de la course est calendairement valide');
+          reason:
+              'T-A3-1a : le dateStr de la course est calendairement valide');
       expect(_iso(jour) == _iso(autreJour), isFalse,
           reason: 'T-A3-1a : les deux dates sont bien DIFFÉRENTES');
 
@@ -908,7 +918,8 @@ void main() {
   //  indéterminables sont écartées (T-A3-2D).
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A3-2 — batch : règle A3 appliquée', () {
-    test('T-A3-2A — dateStr absent, date FIABLE dans la courseKey : '
+    test(
+        'T-A3-2A — dateStr absent, date FIABLE dans la courseKey : '
         'enregistrée avec la bonne date', () async {
       final jour = _jour;
       final store = await _monter();
@@ -946,8 +957,9 @@ void main() {
       expect(_nbDisque(store), 1,
           reason: 'T-A3-2A : la fiche SURVIT à la purge 90 jours de `_save()` '
               '(elle n\'est plus antérieure à J-90) et atteint le disque');
-      expect(svc.pronostics.single.datePronostic.isAfter(
-              DateTime.now().subtract(const Duration(days: 90))),
+      expect(
+          svc.pronostics.single.datePronostic
+              .isAfter(DateTime.now().subtract(const Duration(days: 90))),
           isTrue,
           reason: 'T-A3-2A : la date n\'est pas antérieure à J-90');
 
@@ -982,7 +994,8 @@ void main() {
           'courseKey. Aucune sentinelle, aucune date inventée.');
     });
 
-    test('T-A3-2B — dateStr absent, AUCUNE date fiable : refus local', () async {
+    test('T-A3-2B — dateStr absent, AUCUNE date fiable : refus local',
+        () async {
       final store = await _monter();
       final svc = IaMemoryService.instance;
 
@@ -1006,8 +1019,7 @@ void main() {
       // ── REFUS ───────────────────────────────────────────────────────────
       expect(svc.pronostics, isEmpty,
           reason: 'T-A3-2B : la fiche est REFUSÉE — aucune date inventée');
-      expect(_nbDisque(store), 0,
-          reason: 'T-A3-2B : rien n\'est persisté');
+      expect(_nbDisque(store), 0, reason: 'T-A3-2B : rien n\'est persisté');
       expect(IaArchiveService.instance.nbVersionsArchivees, 0,
           reason: 'T-A3-2B : aucune archive créée');
       expect(ecritures, 0,
@@ -1157,9 +1169,8 @@ void main() {
 
       // ── Cohérence après rechargement ────────────────────────────────────
       await _redemarrer(store);
-      final apres = IaMemoryService.instance.pronostics
-          .map((p) => p.courseKey)
-          .toSet();
+      final apres =
+          IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet();
       expect(apres, <String>{ckValide1, ckValide2, ckValide3},
           reason: 'T-A3-2D : cohérence RAM/disque après rechargement — '
               'mesuré=$apres');
@@ -1177,7 +1188,8 @@ void main() {
           'aucune 2000-01-01 | après redémarrage=${apres.length} fiches');
     });
 
-    test('T-A3-2E — lot MIXTE avec heures RÉELLES distinctes : chaque fiche '
+    test(
+        'T-A3-2E — lot MIXTE avec heures RÉELLES distinctes : chaque fiche '
         'conserve SA propre heure', () async {
       final jour = _jour;
       final store = await _monter();
@@ -1287,7 +1299,8 @@ void main() {
   //  §2 F : date ET heure identiques en RAM et sur disque après rechargement.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A3-5 — heure du batch', () {
-    test('T-A3-5B — l\'heure vient de course.heure : deux heures différentes '
+    test(
+        'T-A3-5B — l\'heure vient de course.heure : deux heures différentes '
         'donnent deux résultats différents', () async {
       final jour = _jour;
 
@@ -1327,7 +1340,8 @@ void main() {
       print('[T-A3-5B] 09:05 → $matin | 18:40 → $apresMidi | distincts=true');
     });
 
-    test('T-A3-5C — heure ABSENTE (\'\') ou INVALIDE (\'?\') : aucune heure '
+    test(
+        'T-A3-5C — heure ABSENTE (\'\') ou INVALIDE (\'?\') : aucune heure '
         'inventée, la journée reste juste', () async {
       final jour = _jour;
 
@@ -1372,7 +1386,8 @@ void main() {
           'inventée, enregistrement NON refusé (la date seule est fiable)');
     });
 
-    test('T-A3-5F — après rechargement, date ET heure sont identiques en RAM '
+    test(
+        'T-A3-5F — après rechargement, date ET heure sont identiques en RAM '
         'et sur disque', () async {
       final jour = _jour;
       final store = await _monter();
@@ -1401,8 +1416,8 @@ void main() {
 
       expect(IaMemoryService.instance.pronostics.length, 1,
           reason: 'T-A3-5F : la fiche survit au redémarrage');
-      final ramApres = _jourHeure(
-          IaMemoryService.instance.pronostics.single.datePronostic);
+      final ramApres =
+          _jourHeure(IaMemoryService.instance.pronostics.single.datePronostic);
       final disqueApres = _jourHeure(_lireDisque(store).single.datePronostic);
 
       expect(ramApres, ramAvant,
@@ -1448,8 +1463,7 @@ void main() {
           reason: 'T-A3-3a : l\'HEURE réelle est conservée');
       expect(p.datePronostic.minute, 42,
           reason: 'T-A3-3a : la MINUTE réelle est conservée');
-      expect(_nbDisque(store), 1,
-          reason: 'T-A3-3a : 1 fiche sur le disque');
+      expect(_nbDisque(store), 1, reason: 'T-A3-3a : 1 fiche sur le disque');
 
       // Le shard d'archive doit tomber sur le mois de la COURSE.
       IaArchiveService.instance.enregistrerEviction(p);
@@ -1526,8 +1540,7 @@ void main() {
           p.courseKey: p.datePronostic.toIso8601String(),
       };
 
-      expect(apres.length, 3,
-          reason: 'T-A3-4a : les 3 fiches sont rechargées');
+      expect(apres.length, 3, reason: 'T-A3-4a : les 3 fiches sont rechargées');
       for (final cle in cles) {
         expect(apres[cle], datesAvant[cle],
             reason: 'T-A3-4a : la date de $cle doit être IDENTIQUE après '
@@ -1573,7 +1586,8 @@ void main() {
           '${p.datePronostic.toIso8601String()} → identiques');
     });
 
-    test('T-A3-4c — une fiche purgée par les 90 jours ne revient PAS', () async {
+    test('T-A3-4c — une fiche purgée par les 90 jours ne revient PAS',
+        () async {
       final jour = _jour;
       final store = await _monter();
       final svc = IaMemoryService.instance;
@@ -1631,7 +1645,8 @@ void main() {
   //     traitement d'une date INDÉTERMINABLE entre les deux écrivains.
   // ═════════════════════════════════════════════════════════════════════════
   group('NON-RÉGRESSION A1/A3 + caractérisation — tous VERTS', () {
-    test('NR-A3-1 (VERT après correction) — une date indéterminable est '
+    test(
+        'NR-A3-1 (VERT après correction) — une date indéterminable est '
         'REFUSÉE par le batch, comme par `enregistrerPronostic`', () async {
       final store = await _monter();
       final svc = IaMemoryService.instance;
@@ -1680,7 +1695,8 @@ void main() {
           reason: 'NR-A3-1 : aucune fiche au 01/01/2000');
     });
 
-    test('NR-A3-2 (VERT après correction) — une contradiction clé/dateStr '
+    test(
+        'NR-A3-2 (VERT après correction) — une contradiction clé/dateStr '
         'n\'est plus enregistrée silencieusement', () async {
       final store = await _monter();
       final svc = IaMemoryService.instance;
@@ -1720,7 +1736,8 @@ void main() {
           reason: 'NR-A3-2 : aucune date artificielle produite');
     });
 
-    test('NR-A1-1 (VERT — caractérisation) — la purge manuelle supprime '
+    test(
+        'NR-A1-1 (VERT — caractérisation) — la purge manuelle supprime '
         'VOLONTAIREMENT, sans trace récupérable', () async {
       final jour = _jour;
       final ck = _cleCourse(15, 1, jour);
@@ -1764,8 +1781,7 @@ void main() {
 
       // ── ACTION : la vraie API publique, déclenchée par l'utilisateur ────
       final supprimees = await svc.purgerCoursesSansResultat();
-      expect(supprimees, 1,
-          reason: 'NR-A1-1 : la purge annonce 1 suppression');
+      expect(supprimees, 1, reason: 'NR-A1-1 : la purge annonce 1 suppression');
 
       // ── 1) SUPPRESSION VOLONTAIRE ───────────────────────────────────────
       //  Le compte retourné par l'API est la mesure que la suppression a été

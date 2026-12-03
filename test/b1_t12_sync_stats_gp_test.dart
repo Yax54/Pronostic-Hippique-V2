@@ -182,7 +182,8 @@ void main() {
   //  exactement celui que la production atteint : `isCorrect = true` écrit,
   //  `gainRealise` laissé `null`, et la formule actuelle produisant 170,00 €.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T0 — validatePrediction(G+P, gagné) écrit isCorrect=true et '
+  test(
+      'T0 — validatePrediction(G+P, gagné) écrit isCorrect=true et '
       'gainRealise=null : la formule produit 170,00 €', () async {
     final provider = await _validerCommeEnProduction(
       _gp(),
@@ -191,7 +192,8 @@ void main() {
       montantMise: null,
     );
 
-    final ticket = provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
+    final ticket =
+        provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
 
     // ignore: avoid_print
     print('─── MESURE T0 (état réellement écrit par la production) ────');
@@ -233,7 +235,8 @@ void main() {
       montantMise: null,
     );
 
-    final ticket = provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
+    final ticket =
+        provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
     expect(ticket.gainGagnantPlaceEtabli, isFalse,
         reason: 'G+P gagné SANS gain officiel : le gain n\'est pas établi');
   });
@@ -243,7 +246,8 @@ void main() {
   //
   //  C'EST LE TEST QUI DOIT ÉCHOUER AVANT LA CORRECTION.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T1 — ★ un G+P gagnant SANS gain officiel contribue 0,00 € aux '
+  test(
+      'T1 — ★ un G+P gagnant SANS gain officiel contribue 0,00 € aux '
       'statistiques, pas 170,00 €', () async {
     await _validerCommeEnProduction(
       _gp(),
@@ -268,7 +272,8 @@ void main() {
     // ignore: avoid_print
     print('  gainNet ATTENDU      = 0,00 € (aucun gain établi)');
     // ignore: avoid_print
-    print('  gainNet RÉEL métier  = $kGainGpOfficiel € (jamais dans les stats)');
+    print(
+        '  gainNet RÉEL métier  = $kGainGpOfficiel € (jamais dans les stats)');
     // ignore: avoid_print
     print('────────────────────────────────────────────────────────────');
 
@@ -290,7 +295,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  T2 — G+P AVEC GAIN OFFICIELLEMENT ÉTABLI : MONTANT CONSERVÉ
   // ═══════════════════════════════════════════════════════════════════════
-  test('T2 — un G+P dont le gain est officiellement établi conserve son '
+  test(
+      'T2 — un G+P dont le gain est officiellement établi conserve son '
       'montant (202,00 €)', () async {
     await _validerCommeEnProduction(
       _gp(),
@@ -321,7 +327,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  T3 — G+P PERDANT : COMPORTEMENT EXISTANT CONSERVÉ
   // ═══════════════════════════════════════════════════════════════════════
-  test('T3 — un G+P perdant conserve sa contribution négative '
+  test(
+      'T3 — un G+P perdant conserve sa contribution négative '
       '(−10,00 €)', () async {
     await _validerCommeEnProduction(
       _gp(),
@@ -349,7 +356,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  T4 — PARI SIMPLE : COMPORTEMENT EXISTANT CONSERVÉ
   // ═══════════════════════════════════════════════════════════════════════
-  test('T4 — un Simple Gagnant gagnant conserve sa contribution '
+  test(
+      'T4 — un Simple Gagnant gagnant conserve sa contribution '
       '(340,00 €)', () async {
     await _validerCommeEnProduction(
       _simple(),
@@ -380,7 +388,8 @@ void main() {
   //  La correction ne doit toucher que la VALEUR TRANSMISE, jamais le ticket,
   //  jamais son `gainNet`, jamais `gainRealise`.
   // ═══════════════════════════════════════════════════════════════════════
-  test('T5 — la synchronisation des statistiques ne modifie aucune donnée '
+  test(
+      'T5 — la synchronisation des statistiques ne modifie aucune donnée '
       'du ticket source', () async {
     final provider = await _validerCommeEnProduction(
       _gp(),
@@ -389,7 +398,8 @@ void main() {
       montantMise: null,
     );
 
-    final ticket = provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
+    final ticket =
+        provider.predictions.firstWhere((p) => p.typePari == kTypeGp);
 
     // ignore: avoid_print
     print('─── MESURE T5 (intégrité du ticket source) ─────────────────');

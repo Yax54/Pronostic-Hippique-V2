@@ -114,10 +114,12 @@ class _Sonde {
         if (p != null) await p.future;
         final e = leverRapports;
         if (e != null) throw e;
-        return repondRapports(
-            _id(dateStr: dateStr, r: numR, c: numC));
+        return repondRapports(_id(dateStr: dateStr, r: numR, c: numC));
       },
-      sourceArrivee: ({required heureDepart, required numReunion, required numCourse}) async {
+      sourceArrivee: (
+          {required heureDepart,
+          required numReunion,
+          required numCourse}) async {
         appelsArrivee++;
         final e = leverArrivee;
         if (e != null) throw e;
@@ -146,7 +148,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('A — identité de course et validation de date', () {
-    test('A1 la clé inclut la DATE : deux courses de mêmes numéros à des '
+    test(
+        'A1 la clé inclut la DATE : deux courses de mêmes numéros à des '
         'dates différentes sont DEUX courses', () {
       final a = _id(dateStr: '15032025');
       final b = _id(dateStr: '16032025');
@@ -163,7 +166,8 @@ void main() {
       expect(d.day, 15);
     });
 
-    test('A3 longueur incorrecte, caractères non numériques, champs hors '
+    test(
+        'A3 longueur incorrecte, caractères non numériques, champs hors '
         'bornes : TOUT rend null, rien n\'est corrigé', () {
       for (final mauvais in <String>[
         '',
@@ -180,14 +184,15 @@ void main() {
         '15031800', // année trop ancienne
         '15032300', // année trop lointaine
       ]) {
-        final d = IdentiteCourseTardive(
-                dateStr: mauvais, numReunion: 1, numCourse: 1)
-            .date;
+        final d =
+            IdentiteCourseTardive(dateStr: mauvais, numReunion: 1, numCourse: 1)
+                .date;
         expect(d, isNull, reason: 'dateStr="$mauvais" aurait dû rendre null');
       }
     });
 
-    test('A4 le 31 avril est REFUSÉ : la relecture détecte la composante '
+    test(
+        'A4 le 31 avril est REFUSÉ : la relecture détecte la composante '
         'réécrite par le constructeur de DateTime', () {
       // 31/04 n'existe pas : `DateTime(2025, 4, 31)` devient le 1er mai.
       // Sans relecture, on accepterait une date que le ticket ne porte pas.
@@ -214,7 +219,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('B — classification', () {
-    test('B1 rapports exploitables + arrivée définitive + groupes non vides '
+    test(
+        'B1 rapports exploitables + arrivée définitive + groupes non vides '
         '⇒ exploitable', () async {
       final s = _Sonde(store: await _store());
       final r = await s.detecteur.interroger(_id());
@@ -224,7 +230,8 @@ void main() {
       expect(r.erreur, isNull);
     });
 
-    test('B2 `aucunRapportPublie` ⇒ rapportsAbsents (JAMAIS indisponible : '
+    test(
+        'B2 `aucunRapportPublie` ⇒ rapportsAbsents (JAMAIS indisponible : '
         'l\'API a répondu, elle dit qu\'elle n\'a rien)', () async {
       final s = _Sonde(store: await _store());
       s.repondRapports = (_) => _diag(CauseAbsenceRapports.aucunRapportPublie);
@@ -234,7 +241,8 @@ void main() {
       expect(r.causeRapports, CauseAbsenceRapports.aucunRapportPublie);
     });
 
-    test('B3 `aucunRapportExploitable` ⇒ rapportsInexploitables, distinct '
+    test(
+        'B3 `aucunRapportExploitable` ⇒ rapportsInexploitables, distinct '
         'de « absents »', () async {
       final s = _Sonde(store: await _store());
       s.repondRapports =
@@ -242,12 +250,15 @@ void main() {
       final r = await s.detecteur.interroger(_id());
       expect(
           r.classification, ClassificationCourseTardive.rapportsInexploitables);
-      expect(r.classification, isNot(ClassificationCourseTardive.rapportsAbsents));
+      expect(
+          r.classification, isNot(ClassificationCourseTardive.rapportsAbsents));
       expect(r.classification.permetEcriture, isFalse);
     });
 
-    test('B4 les cinq causes de PANNE ⇒ indisponible, et jamais '
-        '« rapports absents » : la course peut très bien être réglée', () async {
+    test(
+        'B4 les cinq causes de PANNE ⇒ indisponible, et jamais '
+        '« rapports absents » : la course peut très bien être réglée',
+        () async {
       for (final cause in <CauseAbsenceRapports>[
         CauseAbsenceRapports.httpNonOk,
         CauseAbsenceRapports.timeout,
@@ -260,13 +271,15 @@ void main() {
         final r = await s.detecteur.interroger(_id());
         expect(r.classification, ClassificationCourseTardive.indisponible,
             reason: 'cause=${cause.name}');
-        expect(r.classification, isNot(ClassificationCourseTardive.rapportsAbsents),
+        expect(r.classification,
+            isNot(ClassificationCourseTardive.rapportsAbsents),
             reason: 'cause=${cause.name}');
         expect(r.causeRapports, cause);
       }
     });
 
-    test('B5 arrivée explicitement PROVISOIRE ⇒ arriveeProvisoire, '
+    test(
+        'B5 arrivée explicitement PROVISOIRE ⇒ arriveeProvisoire, '
         'aucune écriture autorisée', () async {
       final s = _Sonde(store: await _store());
       s.repondArrivee = (_) => const ResultatCourse(
@@ -283,7 +296,8 @@ void main() {
       expect(r.classification.permetEcriture, isFalse);
     });
 
-    test('B6 `arriveeDefinitive == null` n\'est PAS converti en « provisoire » '
+    test(
+        'B6 `arriveeDefinitive == null` n\'est PAS converti en « provisoire » '
         'ni refusé : l\'absence de démenti n\'est pas une confirmation, mais '
         'elle n\'est pas non plus une infirmation — on continue', () async {
       final s = _Sonde(store: await _store());
@@ -308,8 +322,10 @@ void main() {
       expect(r.erreur, isNotNull);
     });
 
-    test('B8 groupes nuls ou vides ⇒ indisponible — on n\'écrit pas un '
-        'verdict sur une arrivée dont on ne connaît pas la structure', () async {
+    test(
+        'B8 groupes nuls ou vides ⇒ indisponible — on n\'écrit pas un '
+        'verdict sur une arrivée dont on ne connaît pas la structure',
+        () async {
       for (final groupes in <List<List<int>>?>[
         null,
         const <List<int>>[],
@@ -341,8 +357,10 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('C — court-circuit des sources', () {
-    test('C1 quand les rapports sont absents, l\'arrivée n\'est PAS '
-        'interrogée : un appel réseau inutile par cycle et par course', () async {
+    test(
+        'C1 quand les rapports sont absents, l\'arrivée n\'est PAS '
+        'interrogée : un appel réseau inutile par cycle et par course',
+        () async {
       final s = _Sonde(store: await _store());
       s.repondRapports = (_) => _diag(CauseAbsenceRapports.aucunRapportPublie);
       await s.detecteur.interroger(_id());
@@ -350,7 +368,8 @@ void main() {
       expect(s.appelsArrivee, 0);
     });
 
-    test('C2 quand les rapports sont inexploitables, l\'arrivée n\'est PAS '
+    test(
+        'C2 quand les rapports sont inexploitables, l\'arrivée n\'est PAS '
         'interrogée', () async {
       final s = _Sonde(store: await _store());
       s.repondRapports =
@@ -359,7 +378,8 @@ void main() {
       expect(s.appelsArrivee, 0);
     });
 
-    test('C3 quand les rapports sont exploitables, l\'arrivée EST interrogée '
+    test(
+        'C3 quand les rapports sont exploitables, l\'arrivée EST interrogée '
         '— une fois, pas deux', () async {
       final s = _Sonde(store: await _store());
       await s.detecteur.interroger(_id());
@@ -373,7 +393,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('D — les pannes sont classées, jamais propagées', () {
-    test('D1 une exception de la source de rapports ⇒ indisponible, '
+    test(
+        'D1 une exception de la source de rapports ⇒ indisponible, '
         'et l\'appelant ne lève pas', () async {
       final s = _Sonde(store: await _store());
       s.leverRapports = StateError('réseau coupé');
@@ -410,7 +431,8 @@ void main() {
       expect(EtatSuiviCourse.delais[4], const Duration(hours: 48));
     });
 
-    test('E2 `delaiApres` : immédiat avant le premier essai, puis indexation, '
+    test(
+        'E2 `delaiApres` : immédiat avant le premier essai, puis indexation, '
         'puis PLANCHER à 48 h — jamais d\'abandon', () {
       expect(EtatSuiviCourse.delaiApres(0), Duration.zero);
       expect(EtatSuiviCourse.delaiApres(1), const Duration(minutes: 15));
@@ -424,16 +446,18 @@ void main() {
       expect(EtatSuiviCourse.delaiApres(5000), const Duration(hours: 48));
     });
 
-    test('E3 `prochainEssai` est null avant tout essai, puis dernierEssai + '
+    test(
+        'E3 `prochainEssai` est null avant tout essai, puis dernierEssai + '
         'délai', () {
       expect(const EtatSuiviCourse().prochainEssai, isNull);
       final t0 = DateTime(2025, 3, 15, 12);
-      final e1 = const EtatSuiviCourse().apresEssai(
-          t0, ClassificationCourseTardive.rapportsAbsents);
+      final e1 = const EtatSuiviCourse()
+          .apresEssai(t0, ClassificationCourseTardive.rapportsAbsents);
       expect(e1.prochainEssai, t0.add(const Duration(minutes: 15)));
     });
 
-    test('E4 éligibilité : refusée AVANT l\'échéance, accordée À l\'échéance '
+    test(
+        'E4 éligibilité : refusée AVANT l\'échéance, accordée À l\'échéance '
         'et après', () {
       final t0 = DateTime(2025, 3, 15, 12);
       final e1 = const EtatSuiviCourse()
@@ -445,21 +469,24 @@ void main() {
     });
 
     test('E5 un état vierge est immédiatement éligible', () {
-      expect(const EtatSuiviCourse().estEligibleA(DateTime(2025, 1, 1)),
-          isTrue);
+      expect(
+          const EtatSuiviCourse().estEligibleA(DateTime(2025, 1, 1)), isTrue);
     });
 
-    test('E6 chaque essai incrémente le compteur et mémorise la '
+    test(
+        'E6 chaque essai incrémente le compteur et mémorise la '
         'classification', () {
       final t0 = DateTime(2025, 3, 15, 12);
       var e = const EtatSuiviCourse();
       expect(e.tentatives, 0);
       e = e.apresEssai(t0, ClassificationCourseTardive.indisponible);
       expect(e.tentatives, 1);
-      expect(e.derniereClassification, ClassificationCourseTardive.indisponible);
+      expect(
+          e.derniereClassification, ClassificationCourseTardive.indisponible);
       e = e.apresEssai(t0, ClassificationCourseTardive.rapportsAbsents);
       expect(e.tentatives, 2);
-      expect(e.derniereClassification, ClassificationCourseTardive.rapportsAbsents);
+      expect(e.derniereClassification,
+          ClassificationCourseTardive.rapportsAbsents);
       // Le délai suit le NOMBRE de tentatives, pas la dernière classification.
       expect(e.prochainEssai, t0.add(const Duration(hours: 1)));
     });
@@ -481,11 +508,16 @@ void main() {
       expect(d.selectionner(candidates).length, 3);
     });
 
-    test('F2 l\'ordre est DÉTERMINISTE : les jamais-essayées d\'abord, '
+    test(
+        'F2 l\'ordre est DÉTERMINISTE : les jamais-essayées d\'abord, '
         'par clé croissante', () async {
       final store = await _store();
       final d = DetecteurGainsTardifs(store: store);
-      final candidates = <IdentiteCourseTardive>[_id(c: 3), _id(c: 1), _id(c: 2)];
+      final candidates = <IdentiteCourseTardive>[
+        _id(c: 3),
+        _id(c: 1),
+        _id(c: 2)
+      ];
       final sel = d.selectionner(candidates);
       expect(sel.map((e) => e.cle).toList(),
           <String>['${_date}_R1C1', '${_date}_R1C2', '${_date}_R1C3']);
@@ -501,7 +533,8 @@ void main() {
         _id(c: 2).cle: EtatSuiviCourse(
             tentatives: 1, dernierEssai: t0.subtract(const Duration(days: 2))),
         _id(c: 3).cle: EtatSuiviCourse(
-            tentatives: 1, dernierEssai: t0.subtract(const Duration(minutes: 1))),
+            tentatives: 1,
+            dernierEssai: t0.subtract(const Duration(minutes: 1))),
       });
       final d = DetecteurGainsTardifs(store: store, horloge: () => t0);
       final sel = d.selectionner(<IdentiteCourseTardive>[
@@ -511,7 +544,8 @@ void main() {
       expect(sel.map((e) => e.cle).toList(), <String>['${_date}_R1C2']);
     });
 
-    test('F3bis à échéances égales, l\'ordre retombe sur la clé : le tri est '
+    test(
+        'F3bis à échéances égales, l\'ordre retombe sur la clé : le tri est '
         'TOTAL, donc reproductible', () async {
       final t0 = DateTime(2025, 3, 15, 12);
       final store = await _store();
@@ -528,7 +562,8 @@ void main() {
           <String>['${_date}_R1C1', '${_date}_R1C2']);
     });
 
-    test('F4 dédoublonnage : la même course proposée deux fois n\'est '
+    test(
+        'F4 dédoublonnage : la même course proposée deux fois n\'est '
         'sélectionnée qu\'une fois, et une date invalide est écartée',
         () async {
       final store = await _store();
@@ -548,7 +583,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('G — non-concurrence', () {
-    test('G1 le verrou est posé AVANT le premier `await` : une seconde '
+    test(
+        'G1 le verrou est posé AVANT le premier `await` : une seconde '
         'demande de la même course est exclue de la sélection', () async {
       final store = await _store();
       final s = _Sonde(store: store);
@@ -564,7 +600,8 @@ void main() {
       await futur;
       expect(s.detecteur.estEnVol(_id().cle), isFalse);
       // Une fois relâchée, la course redevient sélectionnable.
-      expect(s.detecteur.selectionner(<IdentiteCourseTardive>[_id()]).length, 1);
+      expect(
+          s.detecteur.selectionner(<IdentiteCourseTardive>[_id()]).length, 1);
     });
 
     test('G2 le verrou est relâché MÊME si la source lève', () async {
@@ -575,7 +612,8 @@ void main() {
       expect(s.detecteur.estEnVol(_id().cle), isFalse);
     });
 
-    test('G3 deux cycles successifs interrogent bien la course deux fois : '
+    test(
+        'G3 deux cycles successifs interrogent bien la course deux fois : '
         'le verrou n\'est pas un abandon définitif', () async {
       final store = await _store();
       var t = DateTime(2025, 3, 15, 12);
@@ -612,7 +650,8 @@ void main() {
           ClassificationCourseTardive.rapportsAbsents);
     });
 
-    test('H2 un cycle persiste l\'état : un SECOND détecteur sur le même '
+    test(
+        'H2 un cycle persiste l\'état : un SECOND détecteur sur le même '
         'stockage respecte le backoff du Premier', () async {
       final t0 = DateTime(2025, 3, 15, 12);
       final store = await _store();
@@ -652,7 +691,8 @@ void main() {
       }
     });
 
-    test('I2 AUCUN cas n\'est un abandon définitif : tous restent '
+    test(
+        'I2 AUCUN cas n\'est un abandon définitif : tous restent '
         'réessayables, y compris « inexploitables »', () {
       for (final c in ClassificationCourseTardive.values) {
         expect(c.reessayable, isTrue, reason: 'classification=${c.name}');

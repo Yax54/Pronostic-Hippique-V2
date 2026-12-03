@@ -101,9 +101,22 @@ void main() {
 
       expect(ids, hasLength(12),
           reason: 'aucune des 12 demandes ne doit être perdue');
-      expect(ids, <String>['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7',
-        'P8', 'P9', 'P10', 'P11']);
-      expect(ids.last, 'P11', reason: 'le DERNIER état doit être celui du disque');
+      expect(ids, <String>[
+        'P0',
+        'P1',
+        'P2',
+        'P3',
+        'P4',
+        'P5',
+        'P6',
+        'P7',
+        'P8',
+        'P9',
+        'P10',
+        'P11'
+      ]);
+      expect(ids.last, 'P11',
+          reason: 'le DERNIER état doit être celui du disque');
     });
 
     test('le VRAI PmuProvider : removal puis ajout, l\'état final est exact',

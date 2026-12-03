@@ -160,43 +160,44 @@ void main() {
         reason: 'préparation : le timestamp doit être présent avant l\'export');
 
     // ── Un registre VALIDE contenant au moins UNE entrée ────────────────────
-    final String registreValide =
-        RegistreEloV3.vierge(empreinteRatings: empreinte64Ratings(
-          <String, EloScore>{
-            for (final n in <String>['SAUV ALPHA', 'A7 SAVE BRAVO'])
-              _cleElo(n): EloScore(nomCheval: n, rating: 1600.0),
-          },
-        )).copyWith(
-          entrees: <EntreeRegistreElo>[
-            EntreeRegistreElo(
-              id: 1,
-              type: TypeEntreeRegistre.course,
-              cle: 'R1C1_01112026',
-              numR: 1,
-              numC: 1,
-              date: '2026-11-01',
-              discipline: 'TROT_ATTELE',
-              etape: EtapeEntreeRegistre.appliquee,
-              issue: IssueEcritureElo.persistee,
-              tsIntention: 1794900000000,
-              tsFinal: 1794900001000,
-              empreinteAvant: empreinte64Ratings(const <String, EloScore>{}),
-              empreinteApres: empreinte64Ratings(
-                <String, EloScore>{
-                  _cleElo('SAUV ALPHA'): EloScore(
-                      nomCheval: 'SAUV ALPHA', rating: 1637.5),
-                },
-              ),
-            ),
-          ],
-        ).encoder();
+    final String registreValide = RegistreEloV3.vierge(
+        empreinteRatings: empreinte64Ratings(
+      <String, EloScore>{
+        for (final n in <String>['SAUV ALPHA', 'A7 SAVE BRAVO'])
+          _cleElo(n): EloScore(nomCheval: n, rating: 1600.0),
+      },
+    )).copyWith(
+      entrees: <EntreeRegistreElo>[
+        EntreeRegistreElo(
+          id: 1,
+          type: TypeEntreeRegistre.course,
+          cle: 'R1C1_01112026',
+          numR: 1,
+          numC: 1,
+          date: '2026-11-01',
+          discipline: 'TROT_ATTELE',
+          etape: EtapeEntreeRegistre.appliquee,
+          issue: IssueEcritureElo.persistee,
+          tsIntention: 1794900000000,
+          tsFinal: 1794900001000,
+          empreinteAvant: empreinte64Ratings(const <String, EloScore>{}),
+          empreinteApres: empreinte64Ratings(
+            <String, EloScore>{
+              _cleElo('SAUV ALPHA'):
+                  EloScore(nomCheval: 'SAUV ALPHA', rating: 1637.5),
+            },
+          ),
+        ),
+      ],
+    ).encoder();
 
     _store.poser(kCleRegistre, registreValide);
     expect(_store.contient(kCleRegistre), isTrue,
         reason: 'préparation : le registre doit être présent avant l\'export');
 
     // ── MESURE ──────────────────────────────────────────────────────────────
-    final Map<String, dynamic> exporte = EloService.instance.exporterPourBackup();
+    final Map<String, dynamic> exporte =
+        EloService.instance.exporterPourBackup();
 
     // ignore: avoid_print
     print('[D1a] clefs exportees=${exporte.keys.toList()} | '
@@ -247,7 +248,8 @@ void main() {
   //  D1a et D1c ne sont PAS touchés : ils caractérisent `exporterPourBackup()`,
   //  strictement inchangée, et doivent continuer de la photographier.
   // ═════════════════════════════════════════════════════════════════════════
-  test('D1b — exporterDonnees : groupe ELO enrichi et cohérent, sans les 2 '
+  test(
+      'D1b — exporterDonnees : groupe ELO enrichi et cohérent, sans les 2 '
       'clés sœurs à la racine', () async {
     // ── Préparation des ratings ─────────────────────────────────────────────
     await EloService.instance.importerDepuisBackup(_payloadRatings());
@@ -275,12 +277,11 @@ void main() {
     final String empreintePersistee = empreinte64Ratings(persistes);
 
     final RegistreEloV3 registre =
-        RegistreEloV3.vierge(empreinteRatings: empreintePersistee)
-            .copyWith(
-              empreinteRatings: empreintePersistee,
-              origine: OrigineRegistreElo.courante,
-              entrees: const <EntreeRegistreElo>[],
-            );
+        RegistreEloV3.vierge(empreinteRatings: empreintePersistee).copyWith(
+      empreinteRatings: empreintePersistee,
+      origine: OrigineRegistreElo.courante,
+      entrees: const <EntreeRegistreElo>[],
+    );
 
     // Contrôles de PRÉPARATION : schéma et version attendus, registre
     // interprétable, et empreinte EFFECTIVEMENT égale à celle des ratings.
@@ -374,8 +375,7 @@ void main() {
     //    les ratings qu'il accompagne.
     final Map<String, EloScore> relusExport = <String, EloScore>{};
     clesCheval(groupe).forEach((cle) {
-      relusExport[cle] =
-          EloScore.fromJson(groupe[cle] as Map<String, dynamic>);
+      relusExport[cle] = EloScore.fromJson(groupe[cle] as Map<String, dynamic>);
     });
     final String empreinteExportee = empreinte64Ratings(relusExport);
     final RegistreEloV3 registreExporte =

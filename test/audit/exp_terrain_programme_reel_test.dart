@@ -99,9 +99,9 @@ http.Client clientAvecProgrammeReel(
   CorpusCourse c,
   Map<String, dynamic>? reel,
 ) {
-  final Map<String, dynamic> parts =
-      jsonDecode(File('$kCorpusDir/${c.key}_participants.json')
-              .readAsStringSync()) as Map<String, dynamic>;
+  final Map<String, dynamic> parts = jsonDecode(
+          File('$kCorpusDir/${c.key}_participants.json').readAsStringSync())
+      as Map<String, dynamic>;
   final Map<String, dynamic> perf =
       jsonDecode(File('$kCorpusDir/${c.key}_perfdet.json').readAsStringSync())
           as Map<String, dynamic>;
@@ -127,7 +127,8 @@ Map<String, int> _incr(Map<String, int> m, String k) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('T1 — le programme PMU réel alimente-t-il le critère Terrain ?', () async {
+  test('T1 — le programme PMU réel alimente-t-il le critère Terrain ?',
+      () async {
     final List<CorpusCourse> corpus = chargerManifeste();
     int coursesAppariees = 0;
     int coursesAvecPenetro = 0;
@@ -271,7 +272,8 @@ void main() {
     expect(details, isNotEmpty);
   }, timeout: const Timeout(Duration(minutes: 8)));
 
-  test('T3 — couverture de statsTerrainCsv par discipline (44 courses)', () async {
+  test('T3 — couverture de statsTerrainCsv par discipline (44 courses)',
+      () async {
     final List<CorpusCourse> corpus = chargerManifeste();
     final Map<String, List<int>> parDisc = <String, List<int>>{};
 

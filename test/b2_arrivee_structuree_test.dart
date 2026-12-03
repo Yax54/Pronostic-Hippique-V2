@@ -47,17 +47,33 @@ import 'package:pronostic_hippique/services/alert_service.dart';
 
 /// prog_17112026 R5C5 — ex æquo au 3ᵉ rang (5 et 7).
 const List<List<int>> _r5c5 = [
-  [2], [4], [5, 7], [8], [3], [6]
+  [2],
+  [4],
+  [5, 7],
+  [8],
+  [3],
+  [6]
 ];
 
 /// prog_17112026 R6C5 — ex æquo au 2ᵉ rang (1 et 7).
 const List<List<int>> _r6c5 = [
-  [12], [1, 7], [9], [2], [10], [8], [6], [13], [5]
+  [12],
+  [1, 7],
+  [9],
+  [2],
+  [10],
+  [8],
+  [6],
+  [13],
+  [5]
 ];
 
 /// prog_20112026 R5C7 — ex æquo au 3ᵉ rang (1 et 5).
 const List<List<int>> _r5c7 = [
-  [4], [6], [1, 5], [2]
+  [4],
+  [6],
+  [1, 5],
+  [2]
 ];
 
 List<int> _aplatir(List<List<int>> groupes) =>
@@ -116,7 +132,9 @@ void main() {
     test('une arrivée SANS ex æquo est bien reconnue comme telle', () {
       final tc = _tc(
         arriveeGroupes: const [
-          [1], [2], [3]
+          [1],
+          [2],
+          [3]
         ],
         arriveeDefinitive: true,
       );
@@ -154,7 +172,8 @@ void main() {
       expect(avec.arriveeFinale, equals(sans.arriveeFinale));
     });
 
-    test('aucune déduction automatique : les groupes ne remplissent pas la '
+    test(
+        'aucune déduction automatique : les groupes ne remplissent pas la '
         'liste plate, et la liste plate ne remplit pas les groupes', () {
       // Groupes seuls : arriveeFinale reste VIDE.
       final groupesSeuls = _tc(arriveeGroupes: _r5c5);
@@ -199,7 +218,8 @@ void main() {
       expect(tc.aDesExAequo, isTrue);
     });
 
-    test('l\'aplatissement sans perte rend TOUS les chevaux, y compris ceux '
+    test(
+        'l\'aplatissement sans perte rend TOUS les chevaux, y compris ceux '
         'que le code actuel perd', () {
       // Mesure : le service actuel perd le 5 sur R5C5, le 1 sur R6C5 et R5C7.
       final a = _tc(arriveeGroupes: _r5c5).arriveeGroupesAplatis!;
@@ -216,7 +236,8 @@ void main() {
       expect(c.contains(1), isTrue);
     });
 
-    test('le nombre de chevaux aplatís dépasse le nombre de rangs '
+    test(
+        'le nombre de chevaux aplatís dépasse le nombre de rangs '
         'exactement quand il y a ex æquo', () {
       for (final cas in <List<List<int>>>[_r5c5, _r6c5, _r5c7]) {
         final tc = _tc(arriveeGroupes: cas);
@@ -253,7 +274,8 @@ void main() {
       expect(apres.arriveeFinale, equals(_aplatir(_r5c5)));
     });
 
-    test('withResultat CONSERVE les groupes déjà connus s\'ils sont '
+    test(
+        'withResultat CONSERVE les groupes déjà connus s\'ils sont '
         'cohérents avec la nouvelle arrivée', () {
       final tc = _tc(
         arriveeFinale: _aplatir(_r5c5),
@@ -269,7 +291,8 @@ void main() {
       expect(apres.arriveeDefinitive, isTrue);
     });
 
-    test('withResultat REFUSE des groupes qui contrediraient la nouvelle '
+    test(
+        'withResultat REFUSE des groupes qui contrediraient la nouvelle '
         'arrivée — il ne les propage pas aveuglément', () {
       // Situation piégeuse : l'ancien ticket portait les groupes de R5C5, mais
       // le résultat enregistré porte une autre arrivée. Propager les groupes
@@ -304,7 +327,8 @@ void main() {
       expect(apres.arriveeFinale, equals(_aplatir(_r5c7)));
     });
 
-    test('withResultat conserve arriveeDefinitive même si les groupes '
+    test(
+        'withResultat conserve arriveeDefinitive même si les groupes '
         'deviennent inconnus', () {
       final tc = _tc(
         arriveeFinale: _aplatir(_r5c5),
@@ -386,12 +410,14 @@ void main() {
       );
       final texte = jsonEncode(tc.toJson());
       final retour = jsonDecode(texte) as Map<String, dynamic>;
-      expect(retour['arriveeGroupes'], equals(<dynamic>[
-        <dynamic>[4],
-        <dynamic>[6],
-        <dynamic>[1, 5],
-        <dynamic>[2],
-      ]));
+      expect(
+          retour['arriveeGroupes'],
+          equals(<dynamic>[
+            <dynamic>[4],
+            <dynamic>[6],
+            <dynamic>[1, 5],
+            <dynamic>[2],
+          ]));
       expect(retour['arriveeDefinitive'], isFalse);
     });
 
@@ -493,33 +519,37 @@ void main() {
     Map<String, dynamic> base() => _tc().toJson();
 
     test('une structure mal formée donne null, pas une correction', () {
-      final j = base()..['arriveeGroupes'] = <dynamic>[
-            <dynamic>[2],
-            'pas une liste',
-          ];
+      final j = base()
+        ..['arriveeGroupes'] = <dynamic>[
+          <dynamic>[2],
+          'pas une liste',
+        ];
       expect(TrackedCourse.fromJson(j).arriveeGroupes, isNull);
     });
 
     test('un rang VIDE fait refuser l\'arrivée ENTIÈRE', () {
-      final j = base()..['arriveeGroupes'] = <dynamic>[
-            <dynamic>[2],
-            <dynamic>[],
-          ];
+      final j = base()
+        ..['arriveeGroupes'] = <dynamic>[
+          <dynamic>[2],
+          <dynamic>[],
+        ];
       expect(TrackedCourse.fromJson(j).arriveeGroupes, isNull,
           reason: 'mieux vaut inconnu qu\'une arrivée partielle');
     });
 
     test('un numéro non entier ou négatif fait refuser l\'ensemble', () {
-      final j = base()..['arriveeGroupes'] = <dynamic>[
-            <dynamic>[2],
-            <dynamic>[0],
-          ];
+      final j = base()
+        ..['arriveeGroupes'] = <dynamic>[
+          <dynamic>[2],
+          <dynamic>[0],
+        ];
       expect(TrackedCourse.fromJson(j).arriveeGroupes, isNull);
 
-      final j2 = base()..['arriveeGroupes'] = <dynamic>[
-            <dynamic>[2],
-            <dynamic>['x'],
-          ];
+      final j2 = base()
+        ..['arriveeGroupes'] = <dynamic>[
+          <dynamic>[2],
+          <dynamic>['x'],
+        ];
       expect(TrackedCourse.fromJson(j2).arriveeGroupes, isNull);
     });
 
@@ -541,14 +571,18 @@ void main() {
 
     test('les groupes lus sont non modifiables', () {
       final tc = TrackedCourse.fromJson(
-        base()..['arriveeGroupes'] = <dynamic>[
-              <dynamic>[2],
-              <dynamic>[5, 7],
-            ],
+        base()
+          ..['arriveeGroupes'] = <dynamic>[
+            <dynamic>[2],
+            <dynamic>[5, 7],
+          ],
       );
-      expect(tc.arriveeGroupes, equals(const [
-        [2], [5, 7]
-      ]));
+      expect(
+          tc.arriveeGroupes,
+          equals(const [
+            [2],
+            [5, 7]
+          ]));
       expect(() => tc.arriveeGroupes!.add(<int>[1]), throwsA(anything));
     });
   });
@@ -634,7 +668,8 @@ void main() {
         final fermeture =
             RegExp(r'\n[ \t]*\)[ \t]*;').firstMatch(src.substring(debut));
         if (fermeture == null) {
-          manquants.add('$chemin : fin de bloc introuvable pour « $signature »');
+          manquants
+              .add('$chemin : fin de bloc introuvable pour « $signature »');
           continue;
         }
         final bloc = src.substring(debut, debut + fermeture.end);

@@ -19,19 +19,28 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/models/pmu_models.dart';
-import 'package:pronostic_hippique/services/alert_service.dart' show TrackedCourse;
+import 'package:pronostic_hippique/services/alert_service.dart'
+    show TrackedCourse;
 import 'package:pronostic_hippique/services/affichage_gain_structure.dart';
 import 'package:pronostic_hippique/services/branchement_verdict_course.dart';
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart';
-import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+import 'package:pronostic_hippique/services/gain_calculator.dart'
+    show RapportPmu;
 import 'package:pronostic_hippique/services/gain_pmu_types.dart';
 import 'package:pronostic_hippique/services/resolution_gain_ticket_pmu.dart';
 
 const List<List<int>> kArrivee = <List<int>>[
-  <int>[9], <int>[4], <int>[15], <int>[10], <int>[1], <int>[7], <int>[12],
+  <int>[9],
+  <int>[4],
+  <int>[15],
+  <int>[10],
+  <int>[1],
+  <int>[7],
+  <int>[12],
 ];
 
-RapportPmu api(String code, String libelle, String combinaison, double pourUnEuro,
+RapportPmu api(
+        String code, String libelle, String combinaison, double pourUnEuro,
         {int? rang, bool rembourse = false}) =>
     RapportPmu(
       typePari: code,
@@ -115,7 +124,8 @@ TrackedCourse suivi(String type, List<int> numeros,
 
 void main() {
   group('S4 — verdicts, transitions, absence de double gain', () {
-    test('S4-1 rejouer la même résolution ⇒ dejaIdentique, rien de réécrit', () {
+    test('S4-1 rejouer la même résolution ⇒ dejaIdentique, rien de réécrit',
+        () {
       final p = pred('Simple Placé', <int>[9], codePmu: 'E_SIMPLE_PLACE');
       final res = resultat(blocSimple());
       final r1 = resoudrePrediction(prediction: p, resultat: res);
@@ -123,7 +133,8 @@ void main() {
 
       final r2 = resoudrePrediction(
           prediction: r1.enregistrement!.ticket, resultat: res);
-      expect(r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
+      expect(
+          r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
       expect(r2.enregistrement!.ticket.rapportsAttribues,
           r1.enregistrement!.ticket.rapportsAttribues);
     });
@@ -132,8 +143,8 @@ void main() {
       final p = pred('Simple Placé', <int>[9], codePmu: 'E_SIMPLE_PLACE');
       final res = resultat(blocSimple());
       final r1 = resoudrePrediction(prediction: p, resultat: res);
-      final m1 = totalDesMontantsRetour(
-          r1.enregistrement!.ticket.rapportsAttribues!);
+      final m1 =
+          totalDesMontantsRetour(r1.enregistrement!.ticket.rapportsAttribues!);
 
       var courant = r1.enregistrement!.ticket;
       for (var i = 0; i < 4; i++) {
@@ -150,8 +161,8 @@ void main() {
       final c = suivi('Simple Placé', <int>[9], codePmu: 'E_SIMPLE_PLACE');
       final res = resultat(blocSimple());
       final r1 = resoudreSuivi(ticket: c, resultat: res);
-      final m1 = totalDesMontantsRetour(
-          r1.enregistrement!.ticket.rapportsAttribues!);
+      final m1 =
+          totalDesMontantsRetour(r1.enregistrement!.ticket.rapportsAttribues!);
       expect(m1, closeTo(30.0, 1e-9));
 
       var courant = r1.enregistrement!.ticket;
@@ -169,7 +180,8 @@ void main() {
       // maximum, c'est la seule combinaison qui corresponde.
       final p = pred('Tiercé', <int>[9, 4, 15],
           codePmu: 'E_TIERCE', ordre: <int>[9, 4, 15]);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.verdict!.etat, EtatGain.attribue);
       // mise 10 € : 477,40 € pour 1 € ⇒ 4 774,00 € retournés
       expect(r.verdict!.total, closeTo(4774.0, 1e-9));
@@ -183,7 +195,8 @@ void main() {
       // inaccessible — c'est l'inverse d'une maximisation.
       final p = pred('Tiercé', <int>[4, 15, 9],
           codePmu: 'E_TIERCE', ordre: <int>[4, 15, 9]);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.verdict!.etat, EtatGain.attribue);
       expect(r.verdict!.total, closeTo(803.0, 1e-9));
       expect(r.verdict!.composantes.single.pourUnEuro, closeTo(80.30, 1e-9));
@@ -212,7 +225,8 @@ void main() {
 
     test('S4-6 ticket en ATTENTE : aucun montant fabriqué', () {
       final p = pred('Simple Placé', <int>[9]); // code PMU inconnu
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       final t = r.enregistrement?.ticket;
       if (t != null) {
         expect(t.rapportsAttribues, anyOf(isNull, isEmpty),
@@ -248,11 +262,15 @@ void main() {
 
     test('S4-9 le montant persisté ÉGALE le total du verdict', () {
       final p = pred('Simple Placé', <int>[9], codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       final v = r.verdict!;
-      expect(v.total,
-          closeTo(totalDesMontantsRetour(
-              r.enregistrement!.ticket.rapportsAttribues!), 1e-9),
+      expect(
+          v.total,
+          closeTo(
+              totalDesMontantsRetour(
+                  r.enregistrement!.ticket.rapportsAttribues!),
+              1e-9),
           reason: 'aucune double multiplication entre verdict et persistance');
     });
 

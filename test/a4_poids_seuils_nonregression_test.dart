@@ -71,46 +71,61 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 /// `courseKey` au format accepté par `IaMemoryService.dateDepuisCourseKey` :
 /// `R{nRéunion}C{nCourse}_YYYY-MM-DD`.
-String _cleDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _cleDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
-String _courseKey(int numCourse, DateTime d) => 'R1C${numCourse}_${_cleDate(d)}';
+String _courseKey(int numCourse, DateTime d) =>
+    'R1C${numCourse}_${_cleDate(d)}';
 
 /// Les 19 critères, dans l'ordre A→S (ia_memory_models.dart:11-33).
 /// Documentaire : sert de référence de lecture, les scores sont construits
 /// explicitement dans [_scores].
 // ignore: unused_element
 const List<String> _criteres = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance',
-  'victoires', 'discipline', 'distSpec', 'jockey', 'repos',
-  'hippo', 'entraineur', 'elo', 'terrain', 'divergence',
-  'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// `ScoresCriteres` volontairement NON neutres : chaque critère porte une
 /// valeur distincte et déterministe, pour que toute modification d'un poids
 /// se traduise par un écart mesurable dans `scoresCriteres`.
 ScoresCriteres _scores(int graine) => ScoresCriteres(
-      forme:       10.0 + graine * 1.0,
-      gains:       20.0 + graine * 1.0,
-      record:      30.0 + graine * 1.0,
-      cote:        40.0 + graine * 1.0,
-      constance:   50.0 + graine * 1.0,
-      victoires:   60.0 + graine * 1.0,
-      discipline:  70.0 + graine * 1.0,
-      distSpec:    15.0 + graine * 1.0,
-      jockey:      25.0 + graine * 1.0,
-      repos:       35.0 + graine * 1.0,
-      hippo:       45.0 + graine * 1.0,
-      entraineur:  55.0 + graine * 1.0,
-      elo:         65.0 + graine * 1.0,
-      terrain:     75.0 + graine * 1.0,
-      divergence:  18.0 + graine * 1.0,
-      poidsRel:    28.0 + graine * 1.0,
+      forme: 10.0 + graine * 1.0,
+      gains: 20.0 + graine * 1.0,
+      record: 30.0 + graine * 1.0,
+      cote: 40.0 + graine * 1.0,
+      constance: 50.0 + graine * 1.0,
+      victoires: 60.0 + graine * 1.0,
+      discipline: 70.0 + graine * 1.0,
+      distSpec: 15.0 + graine * 1.0,
+      jockey: 25.0 + graine * 1.0,
+      repos: 35.0 + graine * 1.0,
+      hippo: 45.0 + graine * 1.0,
+      entraineur: 55.0 + graine * 1.0,
+      elo: 65.0 + graine * 1.0,
+      terrain: 75.0 + graine * 1.0,
+      divergence: 18.0 + graine * 1.0,
+      poidsRel: 28.0 + graine * 1.0,
       progression: 38.0 + graine * 1.0,
-      mouvCote:    48.0 + graine * 1.0,
+      mouvCote: 48.0 + graine * 1.0,
       placeDepart: 58.0 + graine * 1.0,
     );
 
@@ -192,12 +207,25 @@ Map<String, dynamic> _poidsNonTriviaux() {
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875};
   p.poidsParDiscipline['TROT_ATTELE'] = <String, double>{
-    'forme': 0.30, 'gains': 0.12, 'record': 0.10, 'cote': 0.08,
-    'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-    'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03,
-    'hippo': 0.04, 'entraineur': 0.04, 'elo': 0.05,
-    'terrain': 0.05, 'divergence': 0.04, 'poidsRel': 0.03,
-    'progression': 0.03, 'mouvCote': 0.06, 'placeDepart': 0.03,
+    'forme': 0.30,
+    'gains': 0.12,
+    'record': 0.10,
+    'cote': 0.08,
+    'constance': 0.09,
+    'victoires': 0.04,
+    'discipline': 0.02,
+    'distSpec': 0.08,
+    'jockey': 0.07,
+    'repos': 0.03,
+    'hippo': 0.04,
+    'entraineur': 0.04,
+    'elo': 0.05,
+    'terrain': 0.05,
+    'divergence': 0.04,
+    'poidsRel': 0.03,
+    'progression': 0.03,
+    'mouvCote': 0.06,
+    'placeDepart': 0.03,
   };
   return p.toJson();
 }
@@ -225,7 +253,8 @@ List<JournalEntree> _journalInitial(DateTime jour) => <JournalEntree>[
         nomCourse: 'PRIX JOURNAL A4',
         discipline: 'Trot Attelé',
         nbCoursesAnalysees: 12,
-        diagnostic: 'Entrée pré-existante — sert de référence de non-régression',
+        diagnostic:
+            'Entrée pré-existante — sert de référence de non-régression',
         avant: const <String, double>{'forme': 0.25, 'elo': 0.05},
         apres: const <String, double>{'forme': 0.2510, 'elo': 0.0490},
         scorePerf: 61.0,
@@ -310,7 +339,8 @@ void main() {
   // Aucun `setUp()` enregistré : toute la préparation est dans le corps du
   // test (contrainte de zone FakeAsync documentée en A6).
 
-  test('A4-T8 — second enregistrerResultat sur une course déjà résolue : '
+  test(
+      'A4-T8 — second enregistrerResultat sur une course déjà résolue : '
       'aucun apprentissage, aucun état IA modifié', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -360,8 +390,10 @@ void main() {
             'les valeurs d\'usine');
     expect(svc.poids.calibrationScore, closeTo(68.3125, 1e-12),
         reason: 'TÉMOIN : la calibration du disque est préservée');
-    expect(json.encode(svc.poids.correlations),
-        json.encode(<String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
+    expect(
+        json.encode(svc.poids.correlations),
+        json.encode(
+            <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
         reason: 'TÉMOIN : les corrélations font partie du périmètre protégé');
     expect(svc.poids.poidsParDiscipline['TROT_ATTELE']?['forme'], 0.30,
         reason: 'TÉMOIN : les poids par discipline font partie du périmètre');
@@ -383,7 +415,9 @@ void main() {
       courseKey: cleCible,
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
       cotesPmuParNumero: const <String, double>{
-        '1': 4.2, '2': 6.1, '3': 11.0,
+        '1': 4.2,
+        '2': 6.1,
+        '3': 11.0,
       },
     );
 
@@ -410,7 +444,9 @@ void main() {
       courseKey: cleCible,
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
       cotesPmuParNumero: const <String, double>{
-        '1': 4.2, '2': 6.1, '3': 11.0,
+        '1': 4.2,
+        '2': 6.1,
+        '3': 11.0,
       },
     );
 

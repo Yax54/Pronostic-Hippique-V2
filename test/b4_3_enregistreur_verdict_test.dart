@@ -203,7 +203,8 @@ void main() {
 
       expect(identical(copie.numerosJoues, src.numerosJoues), isFalse);
       expect(identical(copie.numerosDansOrdre, src.numerosDansOrdre), isFalse);
-      expect(identical(copie.rapportsAttribues, src.rapportsAttribues), isFalse);
+      expect(
+          identical(copie.rapportsAttribues, src.rapportsAttribues), isFalse);
 
       copie.numerosJoues.add(99);
       expect(src.numerosJoues.length, 3, reason: 'l\'original est intact');
@@ -320,8 +321,7 @@ void main() {
       expect(r.ticket.etatTirelire, EtatTirelire.nonDeterminee);
     });
 
-    test('B4.3/2.5 un verdict sans composante est ENREGISTRÉ sans montant',
-        () {
+    test('B4.3/2.5 un verdict sans composante est ENREGISTRÉ sans montant', () {
       // Corrigé en B-4.7 : refuser tout verdict sans composante dès que des
       // rapports existent condamnait un ticket réellement perdant à rester
       // éternellement « en attente ». Un verdict « perdu » ne porte AUCUN
@@ -572,11 +572,11 @@ void main() {
       );
 
       expect(r.statut, StatutEnregistrementVerdict.enregistre);
-      expect(r.ticket.rapportsAttribues!.single.rapport.libelle,
-          'e-Tiercé Ordre');
+      expect(
+          r.ticket.rapportsAttribues!.single.rapport.libelle, 'e-Tiercé Ordre');
       expect(r.ticket.rapportsAttribues!.single.rapport.pourUnEuro, 477.40);
-      expect(r.ticket.rapportsAttribues!.single.rapport.pourUnEuro,
-          isNot(80.30));
+      expect(
+          r.ticket.rapportsAttribues!.single.rapport.pourUnEuro, isNot(80.30));
     });
 
     test('B4.3/3.7 même dividende, deux variantes : aucune confusion', () {
@@ -618,8 +618,8 @@ void main() {
       );
 
       expect(r.statut, StatutEnregistrementVerdict.enregistre);
-      expect(r.ticket.rapportsAttribues!.single.rapport.combinaison,
-          '4-15-10-1');
+      expect(
+          r.ticket.rapportsAttribues!.single.rapport.combinaison, '4-15-10-1');
     });
 
     test('B4.3/3.8 centimes et arrondis : aucun centime perdu', () {
@@ -671,7 +671,8 @@ void main() {
         ],
       );
 
-      expect(r.statut, StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
+      expect(r.statut,
+          StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
       expect(identical(r.ticket, avant), isTrue);
       expect(r.ticket.etatGain, isNull);
       expect(r.motif, isNotNull);
@@ -682,7 +683,8 @@ void main() {
         ticket: ticketHistorique(),
         verdict: verdictTierceOrdreAttribue(),
       );
-      expect(r.statut, StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
+      expect(r.statut,
+          StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable);
       expect(r.ticket.etatGain, isNull);
     });
 
@@ -709,7 +711,8 @@ void main() {
         rapportsOfficiels: <RapportPublie>[rapportOfficielTierceOrdre()],
       );
 
-      expect(r.statut, StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable,
+      expect(r.statut,
+          StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable,
           reason: 'aucun rapport officiel ne porte ×450,00');
       expect(r.ticket.etatGain, isNull);
     });
@@ -747,7 +750,8 @@ void main() {
         rapportsOfficiels: <RapportPublie>[falsifie],
       );
       expect(
-        r.statut == StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable ||
+        r.statut ==
+                StatutEnregistrementVerdict.refuseRapportOfficielIntrouvable ||
             r.statut == StatutEnregistrementVerdict.refuseTotalIncoherent,
         isTrue,
         reason: 'soit introuvable, soit total incohérent — jamais accepté',
@@ -866,7 +870,8 @@ void main() {
       expect(identical(second.ticket, premier.ticket), isTrue);
     });
 
-    test('B4.3/5.3 nonDetermine : transition vers un verdict définitif AUTORISÉE',
+    test(
+        'B4.3/5.3 nonDetermine : transition vers un verdict définitif AUTORISÉE',
         () {
       // Corrigé en B-4.7 : un ticket « nonDetermine » doit pouvoir devenir
       // définitif dès qu'une récupération officielle démontre le verdict.
@@ -968,7 +973,8 @@ void main() {
           reason: 'le gain survit sans champ scalaire dédié');
     });
 
-    test('B4.3/6.3 le rapport officiel complet survit (code, rang, montant)', () {
+    test('B4.3/6.3 le rapport officiel complet survit (code, rang, montant)',
+        () {
       final r = enregistrerVerdictGain(
         ticket: ticketHistorique(),
         verdict: verdictTierceOrdreAttribue(),
@@ -1026,7 +1032,8 @@ void main() {
       expect(j2.length, j1.length);
     });
 
-    test('B4.3/6.7 une sauvegarde HISTORIQUE (sans clés B-1) reste lisible', () {
+    test('B4.3/6.7 une sauvegarde HISTORIQUE (sans clés B-1) reste lisible',
+        () {
       final ancien = <String, dynamic>{
         'id': 'old_1',
         'dateStr': '2025-01-01',
@@ -1070,7 +1077,8 @@ void main() {
     //     C'est une reproduction fidèle, pas un test d'intégration bout en
     //     bout : la limite est signalée dans le rapport.
     // ═══════════════════════════════════════════════════════════════════════
-    test('B4.3/6.8 le ticket enrichi traverse le VRAI encodage du provider', () {
+    test('B4.3/6.8 le ticket enrichi traverse le VRAI encodage du provider',
+        () {
       final r = enregistrerVerdictGain(
         ticket: ticketHistorique(),
         verdict: verdictTierceOrdreAttribue(),
@@ -1160,8 +1168,8 @@ void main() {
     }
 
     test('B4.3/7.1 l\'enregistreur n\'appelle JAMAIS le moteur B-3', () {
-      final code =
-          codeSansCommentaires('lib/services/enregistreur_verdict_gain_pmu.dart');
+      final code = codeSansCommentaires(
+          'lib/services/enregistreur_verdict_gain_pmu.dart');
       expect(code.contains('resoudreGainTicket('), isFalse,
           reason: 'le verdict est une ENTRÉE, jamais un calcul');
       expect(code.contains('arbitrerVariante('), isFalse);
@@ -1169,8 +1177,8 @@ void main() {
     });
 
     test('B4.3/7.2 l\'enregistreur n\'écrit rien et ne touche aucun écran', () {
-      final code =
-          codeSansCommentaires('lib/services/enregistreur_verdict_gain_pmu.dart');
+      final code = codeSansCommentaires(
+          'lib/services/enregistreur_verdict_gain_pmu.dart');
       for (final interdit in <String>[
         'dart:io',
         'SharedPreferences',
@@ -1184,19 +1192,21 @@ void main() {
       }
     });
 
-    test('B4.3/7.3 `RapportAttribue.calculer` n\'apparaît QUE dans la branche '
+    test(
+        'B4.3/7.3 `RapportAttribue.calculer` n\'apparaît QUE dans la branche '
         'd\'écriture', () {
-      final code =
-          codeSansCommentaires('lib/services/enregistreur_verdict_gain_pmu.dart');
+      final code = codeSansCommentaires(
+          'lib/services/enregistreur_verdict_gain_pmu.dart');
       final occurrences = 'RapportAttribue.calculer'.allMatches(code).length;
       expect(occurrences, 1,
-          reason: 'un seul point de construction, dans la boucle d\'attribution');
+          reason:
+              'un seul point de construction, dans la boucle d\'attribution');
     });
 
     test('B4.3/7.4 aucune sélection par montant maximal dans l\'enregistreur',
         () {
-      final code =
-          codeSansCommentaires('lib/services/enregistreur_verdict_gain_pmu.dart');
+      final code = codeSansCommentaires(
+          'lib/services/enregistreur_verdict_gain_pmu.dart');
       for (final interdit in <String>['reduce(', '.sort(', 'Math.max']) {
         expect(code.contains(interdit), isFalse, reason: interdit);
       }

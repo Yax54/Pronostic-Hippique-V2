@@ -305,5 +305,6 @@ void main() {
 /// Récupère le `NavigationNotifier` depuis l'arbre monté.
 NavigationNotifier _lireNavigation(WidgetTester tester) {
   final element = tester.element(find.byType(MainNavigation));
-  return Provider.of<NavigationNotifier>(element as BuildContext, listen: false);
+  return Provider.of<NavigationNotifier>(element as BuildContext,
+      listen: false);
 }

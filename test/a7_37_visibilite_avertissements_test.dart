@@ -141,7 +141,8 @@ Future<void> _pomperAbsence(WidgetTester tester, Finder cible,
 // ═══════════════════════════════════════════════════════════════════════════
 //  MONTAGE
 // ═══════════════════════════════════════════════════════════════════════════
-Future<void> _monter(WidgetTester tester, OperationsSauvegarde operations) async {
+Future<void> _monter(
+    WidgetTester tester, OperationsSauvegarde operations) async {
   tester.view.physicalSize = const Size(1200, 2600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -180,7 +181,8 @@ void main() {
 
       await tester.tap(find.text(kBtnTelecharger));
       await tester.pump(); // reprise des futures déjà complétées + setState
-      await tester.pump(const Duration(milliseconds: 400)); // animation SnackBar
+      await tester
+          .pump(const Duration(milliseconds: 400)); // animation SnackBar
 
       expect(find.byType(SnackBar), findsOneWidget,
           reason: 'un succès sans avertissement doit être confirmé');
@@ -221,16 +223,16 @@ void main() {
   group('W7 — échec', () {
     testWidgets('W7a — téléchargement en échec : message, pas de dialogue',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _echec('disque plein')));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _echec('disque plein')));
 
       await tester.tap(find.text(kBtnTelecharger));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(SnackBar), findsOneWidget);
-      expect(find.text('❌ Erreur téléchargement : disque plein'),
-          findsOneWidget);
+      expect(
+          find.text('❌ Erreur téléchargement : disque plein'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing,
           reason: 'un échec n\'est pas un avertissement : pas de dialogue');
     });
@@ -256,8 +258,8 @@ void main() {
   group('W3 — apparition du dialogue', () {
     testWidgets('W3a — téléchargement avec avertissement → dialogue',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -271,8 +273,10 @@ void main() {
 
     testWidgets('W3b — partage avec avertissement → dialogue',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(partager: () async => _avecAvertissements(partageOuvert: true)));
+      await _monter(
+          tester,
+          _opsAvec(
+              partager: () async => _avecAvertissements(partageOuvert: true)));
 
       await tester.tap(find.text(kBtnPartager));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -288,8 +292,8 @@ void main() {
   group('W4 — contenu du dialogue', () {
     testWidgets('W4a — avertissement long affiché intégralement',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -307,22 +311,23 @@ void main() {
       await _monter(
         tester,
         _opsAvec(
-            telecharger: () async =>
-                _avecAvertissements(avertissements: <String>[kAvertLong, a2, a3])),
+            telecharger: () async => _avecAvertissements(
+                avertissements: <String>[kAvertLong, a2, a3])),
       );
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
 
       for (final a in <String>[kAvertLong, a2, a3]) {
-        expect(find.text(a), findsOneWidget, reason: 'avertissement manquant : $a');
+        expect(find.text(a), findsOneWidget,
+            reason: 'avertissement manquant : $a');
       }
     });
 
     testWidgets('W4c — en-tête « copie » : parle du fichier, jamais d\'envoi',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -340,8 +345,8 @@ void main() {
   group('W5 — persistance', () {
     testWidgets('W5a — toujours présent après 3 s puis 7 s',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -358,8 +363,8 @@ void main() {
 
     testWidgets('W5b — un tap hors du dialogue ne le referme pas',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -380,8 +385,8 @@ void main() {
   group('W6 — fermeture', () {
     testWidgets('W6a — « J\'ai compris » est le SEUL bouton du dialogue',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -393,16 +398,15 @@ void main() {
               'plusieurs issues');
       expect(
         find.descendant(
-            of: find.byType(AlertDialog),
-            matching: find.text(kActionDialogue)),
+            of: find.byType(AlertDialog), matching: find.text(kActionDialogue)),
         findsOneWidget,
       );
     });
 
     testWidgets('W6b — « J\'ai compris » referme le dialogue',
         (WidgetTester tester) async {
-      await _monter(tester,
-          _opsAvec(telecharger: () async => _avecAvertissements()));
+      await _monter(
+          tester, _opsAvec(telecharger: () async => _avecAvertissements()));
 
       await tester.tap(find.text(kBtnTelecharger));
       await _pomperPresence(tester, find.byType(AlertDialog));
@@ -425,7 +429,8 @@ void main() {
         (WidgetTester tester) async {
       await _monter(
         tester,
-        _opsAvec(partager: () async => _avecAvertissements(partageOuvert: false)),
+        _opsAvec(
+            partager: () async => _avecAvertissements(partageOuvert: false)),
       );
 
       await tester.tap(find.text(kBtnPartager));
@@ -441,7 +446,8 @@ void main() {
         (WidgetTester tester) async {
       await _monter(
         tester,
-        _opsAvec(partager: () async => _avecAvertissements(partageOuvert: true)),
+        _opsAvec(
+            partager: () async => _avecAvertissements(partageOuvert: true)),
       );
 
       await tester.tap(find.text(kBtnPartager));

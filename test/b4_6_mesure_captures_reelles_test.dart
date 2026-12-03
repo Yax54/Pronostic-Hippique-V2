@@ -73,14 +73,16 @@ void main() {
         final combinaison = r.combinaison.trim();
         if (combinaison.isEmpty) {
           causeCombinaisonVide++;
-        } else if (varianteDepuisLibelle(libelle) == VarianteRapport.illisible) {
+        } else if (varianteDepuisLibelle(libelle) ==
+            VarianteRapport.illisible) {
           causeLibelleIllisible++;
         } else {
           causeCodeVide++;
         }
         parLibelle[libelle.isEmpty ? '<VIDE>' : libelle] =
             (parLibelle[libelle.isEmpty ? '<VIDE>' : libelle] ?? 0) + 1;
-        final code = r.codePariOfficiel.isEmpty ? r.typePari : r.codePariOfficiel;
+        final code =
+            r.codePariOfficiel.isEmpty ? r.typePari : r.codePariOfficiel;
         parCode[code.isEmpty ? '<VIDE>' : code] =
             (parCode[code.isEmpty ? '<VIDE>' : code] ?? 0) + 1;
       }
@@ -89,9 +91,7 @@ void main() {
       if (convertisIci == 0) fichiersAvecToutEcartes++;
     }
 
-    final pct = nbRapportsApi == 0
-        ? 0.0
-        : (nbEcartes * 100.0) / nbRapportsApi;
+    final pct = nbRapportsApi == 0 ? 0.0 : (nbEcartes * 100.0) / nbRapportsApi;
 
     // ignore: avoid_print
     print('═══ MESURE SUR CAPTURES RÉELLES ═══');
@@ -104,7 +104,8 @@ void main() {
     // ignore: avoid_print
     print('rapports CONVERTIS       : $nbConvertis');
     // ignore: avoid_print
-    print('rapports ÉCARTÉS         : $nbEcartes  (${pct.toStringAsFixed(2)} %)');
+    print(
+        'rapports ÉCARTÉS         : $nbEcartes  (${pct.toStringAsFixed(2)} %)');
     // ignore: avoid_print
     print('  cause combinaison vide : $causeCombinaisonVide');
     // ignore: avoid_print

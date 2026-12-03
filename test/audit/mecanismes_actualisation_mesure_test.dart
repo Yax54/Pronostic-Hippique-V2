@@ -157,8 +157,7 @@ http.Client echoue() => MockClient((http.Request req) async {
     });
 
 /// Exécute [corps] en injectant [client] comme client HTTP du producteur.
-Future<T> avecClient<T>(
-    http.Client client, Future<T> Function() corps) async {
+Future<T> avecClient<T>(http.Client client, Future<T> Function() corps) async {
   late T resultat;
   await http.runWithClient(() async {
     resultat = await corps();
@@ -378,17 +377,21 @@ void main() {
   //  situations de nature différente sont, ou non, indiscernables.
   // ═════════════════════════════════════════════════════════════════════════
   group('M6 — réponses PMU absentes / invalides / incomplètes', () {
-    test('M6-a : quatre situations distinctes produisent-elles le même '
+    test(
+        'M6-a : quatre situations distinctes produisent-elles le même '
         'résultat observable ?', () async {
       final c = courseLaPlusRiche();
       final date = c.dateReelle;
 
       // 1. Journée légitimement sans course.
       final vide = await avecClient(
-          repond(200, jsonEncode(<String, Object?>{
-            'programme': <String, Object?>{'reunions': <Object?>[]},
-          })), () => ZoneTurfService.chargerProgramme(
-              date: date, forceRefresh: true));
+          repond(
+              200,
+              jsonEncode(<String, Object?>{
+                'programme': <String, Object?>{'reunions': <Object?>[]},
+              })),
+          () =>
+              ZoneTurfService.chargerProgramme(date: date, forceRefresh: true));
       // ⚠️ L'issue est relevée APRÈS CHAQUE chargement : c'est un état
       // « dernière issue », donc la relire une seule fois à la fin ne
       // mesurerait que la dernière des quatre.
@@ -397,8 +400,10 @@ void main() {
       purgerProducteur();
 
       // 2. Coupure réseau : aucune réponse.
-      final panne = await avecClient(echoue(),
-          () => ZoneTurfService.chargerProgramme(date: date, forceRefresh: true));
+      final panne = await avecClient(
+          echoue(),
+          () =>
+              ZoneTurfService.chargerProgramme(date: date, forceRefresh: true));
       final issuePanne = ZoneTurfService.issueCourante;
 
       purgerProducteur();
@@ -406,16 +411,17 @@ void main() {
       // 3. Corps illisible.
       final illisible = await avecClient(
           repond(200, '{ ceci n\'est pas du JSON'),
-          () => ZoneTurfService.chargerProgramme(
-              date: date, forceRefresh: true));
+          () =>
+              ZoneTurfService.chargerProgramme(date: date, forceRefresh: true));
       final issueIllisible = ZoneTurfService.issueCourante;
 
       purgerProducteur();
 
       // 4. Erreur serveur.
-      final serveur = await avecClient(repond(500, '{"erreur":"serveur"}'),
-          () => ZoneTurfService.chargerProgramme(
-              date: date, forceRefresh: true));
+      final serveur = await avecClient(
+          repond(500, '{"erreur":"serveur"}'),
+          () =>
+              ZoneTurfService.chargerProgramme(date: date, forceRefresh: true));
       final issueServeur = ZoneTurfService.issueCourante;
 
       // Mesure des issues RÉELLEMENT publiées à chaque étape : on relève
@@ -437,8 +443,12 @@ void main() {
       // Les quatre situations doivent être DEUX À DEUX DISTINCTES. Une simple
       // différence avec `inconnue` ne suffirait pas : ce qui compte est qu'un
       // appelant puisse choisir entre réessayer et ne rien faire.
-      final issues = <IssueChargement>[issueVide, issuePanne, issueIllisible,
-          issueServeur];
+      final issues = <IssueChargement>[
+        issueVide,
+        issuePanne,
+        issueIllisible,
+        issueServeur
+      ];
       // ignore: avoid_print
       print('[MESURE M6-a] issues = '
           '${issues.map((e) => e.name).toList()}');
@@ -459,13 +469,14 @@ void main() {
         if (req.url.path.contains('participants')) {
           return http.Response('', 500);
         }
-        return http.Response.fromStream(await interieur.send(
-            http.Request(req.method, req.url)
+        return http.Response.fromStream(
+            await interieur.send(http.Request(req.method, req.url)
               ..headers.addAll(req.headers)
               ..bodyBytes = req.bodyBytes));
       });
 
-      final reunions = await avecClient(client,
+      final reunions = await avecClient(
+          client,
           () => ZoneTurfService.chargerProgramme(
               date: c.dateReelle, forceRefresh: true));
 
@@ -500,11 +511,11 @@ void main() {
         for (var i = 1; i <= 8; i++) partant(i, cote: '4.0')
       ];
       final uneCote9 = <ZtPartant>[
-        for (var i = 1; i <= 8; i++)
-          partant(i, cote: i == 1 ? '9.0' : '4.0')
+        for (var i = 1; i <= 8; i++) partant(i, cote: i == 1 ? '9.0' : '4.0')
       ];
 
-      final sig4 = signatureDe(<ZtReunion>[reunionFactice(partants: huitCotes4)]);
+      final sig4 =
+          signatureDe(<ZtReunion>[reunionFactice(partants: huitCotes4)]);
       final sig9 = signatureDe(<ZtReunion>[reunionFactice(partants: uneCote9)]);
 
       // ignore: avoid_print
@@ -545,8 +556,7 @@ void main() {
         () async {
       DataRefreshService.instance.viderMemoirePourResetComplet();
 
-      await avecClient(echoue(),
-          () => DataRefreshService.instance.refresh());
+      await avecClient(echoue(), () => DataRefreshService.instance.refresh());
 
       final dernier = DataRefreshService.instance.lastRefresh;
       final erreur = DataRefreshService.instance.lastError;
@@ -561,13 +571,17 @@ void main() {
           reason: 'aucune donnée obtenue ⇒ aucune actualisation à annoncer');
     });
 
-    test('M4-b : une réponse VIDE est-elle annoncée comme un échec ?', () async {
+    test('M4-b : une réponse VIDE est-elle annoncée comme un échec ?',
+        () async {
       DataRefreshService.instance.viderMemoirePourResetComplet();
 
       await avecClient(
-          repond(200, jsonEncode(<String, Object?>{
-            'programme': <String, Object?>{'reunions': <Object?>[]},
-          })), () => DataRefreshService.instance.refresh());
+          repond(
+              200,
+              jsonEncode(<String, Object?>{
+                'programme': <String, Object?>{'reunions': <Object?>[]},
+              })),
+          () => DataRefreshService.instance.refresh());
 
       final dernier = DataRefreshService.instance.lastRefresh;
       final erreur = DataRefreshService.instance.lastError;
@@ -623,7 +637,8 @@ void main() {
     //     cascade (`CoteTrackerService.mettreAJourReunions`). Compter un appel
     //     privé serait mesurer une intention ; compter celui-ci mesure l'effet.
     // ═══════════════════════════════════════════════════════════════════════
-    test('M7-a : deux cycles avec des données INCHANGÉES déclenchent-ils '
+    test(
+        'M7-a : deux cycles avec des données INCHANGÉES déclenchent-ils '
         'la cascade deux fois ?', () async {
       DataRefreshService.instance.viderMemoirePourResetComplet();
       CoteTrackerService.instance.reinitialiserCompteurPourTest();
@@ -639,7 +654,8 @@ void main() {
 
       final misesAJour = CoteTrackerService.instance.nbMisesAJourPourMesure;
       // ignore: avoid_print
-      print('[MESURE M7-a] 2 cycles inchangés → programme=${compteur.programme} '
+      print(
+          '[MESURE M7-a] 2 cycles inchangés → programme=${compteur.programme} '
           'misesAJourCotes=$misesAJour');
 
       expect(compteur.programme, 2,
@@ -678,12 +694,12 @@ void main() {
       //    d'exécution des tests — dépendance que j'ai mesurée puis
       //    supprimée en passant par le même chemin que C-19-2.
       final reunions = await rejouerCourse(c);
-      await DataRefreshService.instance.executerBatchIsolatePourMesure(reunions);
+      await DataRefreshService.instance
+          .executerBatchIsolatePourMesure(reunions);
 
       // Récupérer une clé réellement présente dans la mémoire de production.
-      final keys = IaMemoryService.instance.pronostics
-          .map((p) => p.courseKey)
-          .toList();
+      final keys =
+          IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
       expect(keys, isNotEmpty,
           reason: 'le batch isolate doit avoir créé des pronostics');
       final cle = keys.first;
@@ -795,7 +811,8 @@ void main() {
           .length;
 
       // ignore: avoid_print
-      print('[MESURE M8-b] résolus $nbAvant -> $resolusApresPremier -> $nbApres '
+      print(
+          '[MESURE M8-b] résolus $nbAvant -> $resolusApresPremier -> $nbApres '
           '| poids.forme $avant -> $poidsApresPremier -> $apres | '
           'programme : cycle1=$programmeApresPremier, '
           'cycle2=${programmeApresDeuxieme - programmeApresPremier}, '

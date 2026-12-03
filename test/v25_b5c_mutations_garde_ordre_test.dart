@@ -219,14 +219,14 @@ void main() {
   Future<void> installerEtatAncien() async {
     final prefs = await p();
     await prefs.setStringList('alert_history_v1', <String>['ANCIENNE_1']);
-    await prefs.setStringList(
-        'tracked_courses_v1', <String>['ANCIEN_PARIS']);
-    await prefs.setStringList(
-        'conseil_ia_notifies_v1', <String>['ANCIENNE_COURSE']);
+    await prefs.setStringList('tracked_courses_v1', <String>['ANCIEN_PARIS']);
+    await prefs
+        .setStringList('conseil_ia_notifies_v1', <String>['ANCIENNE_COURSE']);
     await svc.recharger();
   }
 
-  TrackedCourse nouvelleCourse(String nom, {int numCourse = 9}) => TrackedCourse(
+  TrackedCourse nouvelleCourse(String nom, {int numCourse = 9}) =>
+      TrackedCourse(
         numReunion: 9,
         numCourse: numCourse,
         nomCourse: nom,
@@ -242,7 +242,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V25-M11 — Aucune notification native pendant la barrière de reset
   // ═══════════════════════════════════════════════════════════════════════
-  test('V25-M11 — aucune notification native n\'est émise pendant la '
+  test(
+      'V25-M11 — aucune notification native n\'est émise pendant la '
       'barrière de reset', () async {
     await installerEtatAncien();
 
@@ -327,7 +328,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V25-M12 — Aucune écriture ne s'intercale dans l'effacement
   // ═══════════════════════════════════════════════════════════════════════
-  test('V25-M12 — l\'effacement s\'exécute sous barrière : aucune écriture '
+  test(
+      'V25-M12 — l\'effacement s\'exécute sous barrière : aucune écriture '
       'ne s\'y intercale', () async {
     await installerEtatAncien();
     expect((await p()).getStringList('tracked_courses_v1'), isNotNull);
@@ -382,8 +384,7 @@ void main() {
     final premier = store.journal.indexWhere((e) => e.startsWith('REM'));
     expect(premier, greaterThanOrEqualTo(0));
     final effacement = store.journal.sublist(premier);
-    final intercalees =
-        effacement.where((e) => e.startsWith('SET')).toList();
+    final intercalees = effacement.where((e) => e.startsWith('SET')).toList();
 
     expect(intercalees, isEmpty,
         reason: 'aucune écriture ne doit s\'intercaler dans l\'effacement. '
@@ -421,7 +422,8 @@ void main() {
   //     (l.563). On le suspend via le store : quand le completer statique est
   //     vide, `getInstance()` appelle `getAllWithParameters`
   //     (shared_preferences_legacy.dart:80-97), et c'est là qu'on bloque.
-  test('V25-M3 — une écriture suspendue avant le reset est refusée par le '
+  test(
+      'V25-M3 — une écriture suspendue avant le reset est refusée par le '
       'contrôle de génération, sans que _resetEnCours soit en cause', () async {
     await installerEtatAncien();
     await jusqua(() => svc.nbEcrituresEnCours == 0);

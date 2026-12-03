@@ -380,7 +380,8 @@ void main() {
   //     jamais (cercle vicieux CS-4/CS-5).
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-1 — bout-en-bout §7 sans registre pré-injecté', () {
-    test('B2e-1a — stockage vide → amorçage → application → persistance → '
+    test(
+        'B2e-1a — stockage vide → amorçage → application → persistance → '
         'redémarrage → refus de la même course', () async {
       final elo = EloService.instance;
 
@@ -424,7 +425,8 @@ void main() {
           reason: 'le registre existe désormais sur le disque — il a été créé '
               'par le service, aucun test ne l\'a semé');
       expect(reg1!.entrees.length, 1,
-          reason: 'exactement une entrée : l\'amorçage n\'invente aucune entrée '
+          reason:
+              'exactement une entrée : l\'amorçage n\'invente aucune entrée '
               'historique');
       final entree1 = reg1.entrees.single;
       expect(entree1.type, TypeEntreeRegistre.course);
@@ -505,7 +507,8 @@ void main() {
           reason: 'aucune entrée supplémentaire n\'est journalisée');
     });
 
-    test('B2e-1b — deux courses DISTINCTES sont toutes deux appliquées', () async {
+    test('B2e-1b — deux courses DISTINCTES sont toutes deux appliquées',
+        () async {
       final elo = EloService.instance;
 
       final etat1 = await elo.mettreAJourApresArrivee(
@@ -547,7 +550,8 @@ void main() {
   //  B2e-2 — AMORÇAGE : CAS A / CAS B, ET REFUS DES REGISTRES DÉGRADÉS
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-2 — amorçage du registre', () {
-    test('B2e-2a — CAS A : stockage vide ⇒ `origine: courante`, aucune entrée '
+    test(
+        'B2e-2a — CAS A : stockage vide ⇒ `origine: courante`, aucune entrée '
         'historique inventée', () async {
       final elo = EloService.instance;
 
@@ -567,7 +571,8 @@ void main() {
       expect(reg.entrees.single.type, TypeEntreeRegistre.course);
     });
 
-    test('B2e-2b — CAS B : ratings préexistants SANS registre ⇒ '
+    test(
+        'B2e-2b — CAS B : ratings préexistants SANS registre ⇒ '
         '`historiqueInconnu`, ratings INTACTS', () async {
       final elo = EloService.instance;
 
@@ -624,7 +629,8 @@ void main() {
       expect(reg.entrees.single.cle, kCleCourse);
     });
 
-    test('B2e-2c — un registre DIVERGENT est REFUSÉ et n\'est NI réparé, NI '
+    test(
+        'B2e-2c — un registre DIVERGENT est REFUSÉ et n\'est NI réparé, NI '
         'remplacé', () async {
       final elo = EloService.instance;
 
@@ -640,8 +646,8 @@ void main() {
             },
           }));
       // … et un registre dont l'empreinte NE CORRESPOND PAS.
-      final divergent = RegistreEloV3.vierge(empreinteRatings: 'deadbeefdeadbeef')
-          .encoder();
+      final divergent =
+          RegistreEloV3.vierge(empreinteRatings: 'deadbeefdeadbeef').encoder();
       await store.semer(kCleRegistre, divergent);
       final avant = store.lire(kCleRegistre);
       _simulerRedemarrage();
@@ -662,7 +668,8 @@ void main() {
       expect(res!.motifRefus, MotifRefusApplicationElo.registreNonCoherent,
           reason: 'un registre divergent est refusé, jamais réparé');
       expect(res.amorcageEffectue, isFalse,
-          reason: '§4/§11 : un registre PRÉSENT mais non cohérent n\'est JAMAIS '
+          reason:
+              '§4/§11 : un registre PRÉSENT mais non cohérent n\'est JAMAIS '
               'remplacé par un amorçage');
       expect(store.lire(kCleRegistre), avant,
           reason: 'le registre sur le disque est BYTE POUR BYTE inchangé');
@@ -673,7 +680,8 @@ void main() {
           reason: 'aucune mutation RAM : le seul rating est celui restauré');
     });
 
-    test('B2e-2d — un registre CORROMPU est REFUSÉ et reste tel quel', () async {
+    test('B2e-2d — un registre CORROMPU est REFUSÉ et reste tel quel',
+        () async {
       final elo = EloService.instance;
 
       await store.semer(kCleRegistre, '{ceci n\'est pas du JSON');
@@ -697,7 +705,8 @@ void main() {
       expect(elo.nbChevauxSuivis, 0, reason: 'aucune mutation');
     });
 
-    test('B2e-2e — un registre de SCHEMA INCOMPATIBLE est REFUSÉ et reste tel '
+    test(
+        'B2e-2e — un registre de SCHEMA INCOMPATIBLE est REFUSÉ et reste tel '
         'quel', () async {
       final elo = EloService.instance;
 
@@ -781,8 +790,7 @@ void main() {
           EtapeEntreeRegistre.intention => null,
         },
         tsIntention: 1762000000000,
-        tsFinal:
-            etape == EtapeEntreeRegistre.appliquee ? 1762000000001 : null,
+        tsFinal: etape == EtapeEntreeRegistre.appliquee ? 1762000000001 : null,
         empreinteAvant: empreinte,
         empreinteApres: empreinte,
       );
@@ -792,7 +800,8 @@ void main() {
       _simulerRedemarrage();
     }
 
-    test('B2e-3a — entrée `intention` (issue inconnue) ⇒ refus, registre '
+    test(
+        'B2e-3a — entrée `intention` (issue inconnue) ⇒ refus, registre '
         'INTACT', () async {
       await semerEntreeIncertaise(EtapeEntreeRegistre.intention);
       final avant = store.lire(kCleRegistre);
@@ -818,7 +827,8 @@ void main() {
           reason: 'aucune mutation : le rating restauré reste seul');
     });
 
-    test('B2e-3b — entrée `nonConfirmee` (issue refusée) ⇒ refus, '
+    test(
+        'B2e-3b — entrée `nonConfirmee` (issue refusée) ⇒ refus, '
         'registre INTACT', () async {
       await semerEntreeIncertaise(EtapeEntreeRegistre.nonConfirmee);
       final avant = store.lire(kCleRegistre);
@@ -886,7 +896,8 @@ void main() {
   //  B2e-4 — TRANSACTIONNEL : L'INTENTION PRÉCÈDE LA MUTATION
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-4 — intention persistée avant mutation', () {
-    test('B2e-4a — échec d\'écriture du registre ⇒ AUCUNE mutation, AUCUNE '
+    test(
+        'B2e-4a — échec d\'écriture du registre ⇒ AUCUNE mutation, AUCUNE '
         'sauvegarde de ratings', () async {
       final elo = EloService.instance;
       final index = store.journal.length;
@@ -939,12 +950,14 @@ void main() {
       expect(etat, EtatPersistanceElo.nonTentee);
       expect(elo.dernierResultatMiseAJour!.motifRefus,
           MotifRefusApplicationElo.amorcageNonPersiste);
-      expect(elo.nbChevauxSuivis, 0, reason: 'aucune mutation malgré '
-          'l\'exception');
+      expect(elo.nbChevauxSuivis, 0,
+          reason: 'aucune mutation malgré '
+              'l\'exception');
       expect(store.contient(kCleElo), isFalse);
     });
 
-    test('B2e-4c — après un échec d\'intention, une NOUVELLE tentative '
+    test(
+        'B2e-4c — après un échec d\'intention, une NOUVELLE tentative '
         'aboutit (aucun état bloquant fantôme)', () async {
       final elo = EloService.instance;
       store.echecsEcriture.add('flutter.$kCleRegistre');
@@ -978,7 +991,8 @@ void main() {
   //  B2e-5 — EMPREINTES : LA PROMESSE « APRÈS » EST EXACTE
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-5 — empreintes', () {
-    test('B2e-5a — l\'empreinte `avant` de l\'entrée est celle du disque AVANT '
+    test(
+        'B2e-5a — l\'empreinte `avant` de l\'entrée est celle du disque AVANT '
         'l\'opération', () async {
       final elo = EloService.instance;
       final empreinteAvant = _empreinteDisque();
@@ -1000,7 +1014,8 @@ void main() {
               'mutation');
     });
 
-    test('B2e-5b — l\'empreinte `apres` de l\'entrée est EXACTEMENT celle des '
+    test(
+        'B2e-5b — l\'empreinte `apres` de l\'entrée est EXACTEMENT celle des '
         'ratings écrits', () async {
       final elo = EloService.instance;
 
@@ -1025,7 +1040,8 @@ void main() {
   //  B2e-6 — CONCURRENCE ET RESET : MÉCANISMES PRÉSERVÉS
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-6 — concurrence et reset préservés', () {
-    test('B2e-6a — deux applications SIMULTANÉES de la même course : une seule '
+    test(
+        'B2e-6a — deux applications SIMULTANÉES de la même course : une seule '
         'aboutit', () async {
       final elo = EloService.instance;
 
@@ -1053,12 +1069,13 @@ void main() {
 
       expect(<EtatPersistanceElo>{e1, e2}.length, 2,
           reason: 'la FIFO sérialise : les deux issues sont observables');
-      expect(
-          <EtatPersistanceElo>{e1, e2},
-          <EtatPersistanceElo>{
-            EtatPersistanceElo.persistee,
-            EtatPersistanceElo.nonTentee
-          },
+      expect(<EtatPersistanceElo>{
+        e1,
+        e2
+      }, <EtatPersistanceElo>{
+        EtatPersistanceElo.persistee,
+        EtatPersistanceElo.nonTentee
+      },
           reason: 'une seule application aboutit, la seconde est refusée — '
               'c\'est la protection anti-double-application en conditions '
               'concurrentes');
@@ -1069,7 +1086,8 @@ void main() {
               'n\'a été écrite deux fois');
     });
 
-    test('B2e-6b — un reset pendant l\'opération : aucune résurrection du '
+    test(
+        'B2e-6b — un reset pendant l\'opération : aucune résurrection du '
         'registre', () async {
       final elo = EloService.instance;
 
@@ -1123,7 +1141,8 @@ void main() {
       print('[B2e-6b] après reset → $etatApres | '
           'registre=${store.contient(kCleRegistre)}');
       expect(etatApres, EtatPersistanceElo.persistee,
-          reason: 'la barrière est bien relâchée : le service reste utilisable');
+          reason:
+              'la barrière est bien relâchée : le service reste utilisable');
       expect(store.contient(kCleRegistre), isTrue,
           reason: 'le registre est ré-amorcé pour l\'opération postérieure');
     });
@@ -1163,7 +1182,8 @@ void main() {
   //  Ils ne remplacent aucun test existant : ils COUVRENT le défaut.
   // ═════════════════════════════════════════════════════════════════════════
   group('B2e-8 — non-résurrection du registre pendant un reset', () {
-    test('B2e-8a — reset PENDANT la préparation d\'une intention : le registre '
+    test(
+        'B2e-8a — reset PENDANT la préparation d\'une intention : le registre '
         'n\'est pas recréé', () async {
       final elo = EloService.instance;
 
@@ -1223,7 +1243,8 @@ void main() {
           reason: 'le drain a tout vu : aucune écriture persistante en vol');
     });
 
-    test('B2e-8b — reset pendant une écriture ASYNCHRONE du registre : la clé '
+    test(
+        'B2e-8b — reset pendant une écriture ASYNCHRONE du registre : la clé '
         'n\'est pas ressuscitée', () async {
       final elo = EloService.instance;
 
@@ -1275,7 +1296,8 @@ void main() {
           reason: 'le drain a attendu toutes les écritures engagées');
     });
 
-    test('B2e-8c — après le reset, la PREMIÈRE nouvelle course est autorisée '
+    test(
+        'B2e-8c — après le reset, la PREMIÈRE nouvelle course est autorisée '
         'et le registre est ré-amorcé', () async {
       final elo = EloService.instance;
 
@@ -1395,9 +1417,11 @@ void main() {
   //  est mené à son TERME pendant la suspension ; la reprise a donc lieu avec
   //  `_resetEnCours == false`.
   // ═════════════════════════════════════════════════════════════════════════
-  group('B2e-9 — A-2 : opération née pendant le reset, reprise après la barrière',
+  group(
+      'B2e-9 — A-2 : opération née pendant le reset, reprise après la barrière',
       () {
-    test('B2e-9a — A-2 REPRODUIT : aucune résurrection des ratings ni du '
+    test(
+        'B2e-9a — A-2 REPRODUIT : aucune résurrection des ratings ni du '
         'registre après réouverture de la barrière', () async {
       final elo = EloService.instance;
 
@@ -1448,7 +1472,8 @@ void main() {
       // ── Le reset va À SON TERME : la barrière se referme (false). ────────
       liberation.complete();
       await reset;
-      expect(elo.nbChevauxSuivis, 0, reason: 'TÉMOIN : le `finally` a vidé la RAM');
+      expect(elo.nbChevauxSuivis, 0,
+          reason: 'TÉMOIN : le `finally` a vidé la RAM');
 
       // ── REPRISE : l'opération se débloque alors que `_resetEnCours` est
       //    redevenu `false`. C'est exactement la fenêtre décrite par A-2.
@@ -1535,13 +1560,13 @@ void main() {
       // ignore: avoid_print
       print('[B2e-9b] ecritures après reprise=$ecrituresApres');
 
-      expect(
-          ecrituresApres.where((e) => e.startsWith('SET-ENTREE ')), isEmpty,
+      expect(ecrituresApres.where((e) => e.startsWith('SET-ENTREE ')), isEmpty,
           reason: 'A-2 : AUCUNE écriture n\'est engagée après la barrière — '
               'ni ratings, ni registre, ni témoin');
     });
 
-    test('B2e-9e — opération née AVANT le reset : contrat historique préservé '
+    test(
+        'B2e-9e — opération née AVANT le reset : contrat historique préservé '
         '(`abandonneeParReset`, `nbRefusParReset` +1)', () async {
       final elo = EloService.instance;
 
@@ -1579,7 +1604,8 @@ void main() {
         await store.supprimer(kCleTs);
         await store.supprimer(kCleRegistre);
       });
-      expect(store.contient(kCleElo), isFalse, reason: 'TÉMOIN : disque effacé');
+      expect(store.contient(kCleElo), isFalse,
+          reason: 'TÉMOIN : disque effacé');
 
       // ── Reprise APRÈS fermeture de la barrière. ─────────────────────────
       final indexReprise = store.journal.length;
@@ -1611,7 +1637,8 @@ void main() {
           reason: 'aucune écriture n\'est tentée après la barrière');
     });
 
-    test('B2e-9c — TÉMOIN NÉGATIF : hors reset, la MÊME opération écrit '
+    test(
+        'B2e-9c — TÉMOIN NÉGATIF : hors reset, la MÊME opération écrit '
         'normalement', () async {
       final elo = EloService.instance;
 
@@ -1631,13 +1658,15 @@ void main() {
           'registre=${store.contient(kCleRegistre)}');
 
       expect(etat, EtatPersistanceElo.persistee,
-          reason: 'TÉMOIN NÉGATIF : la correction ne bloque PAS le cas nominal');
+          reason:
+              'TÉMOIN NÉGATIF : la correction ne bloque PAS le cas nominal');
       expect(store.contient(kCleElo), isTrue);
       expect(store.contient(kCleRegistre), isTrue);
       expect(elo.nbChevauxSuivis, greaterThan(0));
     });
 
-    test('B2e-9d — ★ A-1 : `amorcageEffectue` ne vaut JAMAIS true sans '
+    test(
+        'B2e-9d — ★ A-1 : `amorcageEffectue` ne vaut JAMAIS true sans '
         'écriture confirmée', () async {
       final elo = EloService.instance;
 

@@ -110,8 +110,7 @@ class _Espion extends SharedPreferencesStorePlatform {
   Object? brut(String cle) => _valeurs['flutter.$cle'];
 
   /// Nombre de `REM` visant une clé donnée (sans le préfixe natif).
-  int nbRem(String cle) =>
-      journal.where((e) => e == 'REM flutter.$cle').length;
+  int nbRem(String cle) => journal.where((e) => e == 'REM flutter.$cle').length;
 }
 
 late _Espion _store;
@@ -161,8 +160,7 @@ Map<String, dynamic> _registreNonVide() => <String, dynamic>{
     };
 
 /// Remet le service ELO dans un état vierge de processus, sans écrire.
-void _viderEloRam() =>
-    EloService.instance.viderMemoirePourResetComplet();
+void _viderEloRam() => EloService.instance.viderMemoirePourResetComplet();
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -203,7 +201,8 @@ void main() {
         reason: 'le reset doit demander la suppression de `$kCleRegistre` — '
             'sans cela, le témoin survivrait aux ratings qu\'il décrit');
     expect(remRatings, greaterThanOrEqualTo(1),
-        reason: 'le reset doit aussi demander la suppression de `$kCleRatings`');
+        reason:
+            'le reset doit aussi demander la suppression de `$kCleRatings`');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -218,7 +217,8 @@ void main() {
     // Ratings présents, registre JAMAIS semé.
     await EloService.instance.importerDepuisBackup(_payloadElo());
     expect(_store.contient(kCleRatings), isTrue,
-        reason: 'témoin de non-vacuité : les ratings doivent être sur le disque '
+        reason:
+            'témoin de non-vacuité : les ratings doivent être sur le disque '
             'AVANT le reset');
     expect(_store.contient(kCleRegistre), isFalse,
         reason: 'témoin : le registre doit bien être ABSENT dans ce scénario');
@@ -231,7 +231,8 @@ void main() {
     }
 
     // ignore: avoid_print
-    print('[A7-31-1] erreur=${erreur == null ? 'aucune' : erreur.runtimeType} | '
+    print(
+        '[A7-31-1] erreur=${erreur == null ? 'aucune' : erreur.runtimeType} | '
         'ratingsApres=${_store.contient(kCleRatings)} | '
         'registreApres=${_store.contient(kCleRegistre)}');
 
@@ -278,8 +279,7 @@ void main() {
 
     expect(registreApres, isNull,
         reason: 'le registre doit avoir disparu en même temps que les ratings');
-    expect(ratingsApres, isNull,
-        reason: 'les ratings doivent être effacés');
+    expect(ratingsApres, isNull, reason: 'les ratings doivent être effacés');
     expect(EloService.instance.nbChevauxSuivis, 0,
         reason: 'la RAM ELO doit être vidée par le reset');
   });
@@ -318,7 +318,8 @@ void main() {
         'ratingsEffaces=${!_store.contient(kCleRatings)}');
 
     expect(erreur, isA<StateError>(),
-        reason: 'un refus réel doit lever une StateError, jamais un succès muet');
+        reason:
+            'un refus réel doit lever une StateError, jamais un succès muet');
     expect(erreur.toString(), contains(kCleRegistre),
         reason: 'le message doit NOMMER la clé refusée — un diagnostic sans le '
             'nom ne permet pas de reprendre l\'opération');

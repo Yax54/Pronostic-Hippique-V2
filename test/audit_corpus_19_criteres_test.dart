@@ -30,20 +30,46 @@ const List<String> kDiscs = <String>[
 ];
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance',
-  'victoires', 'discipline', 'distSpec', 'jockey', 'repos',
-  'hippo', 'entraineur', 'elo', 'terrain', 'divergence',
-  'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 Map<String, double> _map(ScoresCriteres s) => <String, double>{
-      'forme': s.forme, 'gains': s.gains, 'record': s.record,
-      'cote': s.cote, 'constance': s.constance, 'victoires': s.victoires,
-      'discipline': s.discipline, 'distSpec': s.distSpec,
-      'jockey': s.jockey, 'repos': s.repos, 'hippo': s.hippo,
-      'entraineur': s.entraineur, 'elo': s.elo, 'terrain': s.terrain,
-      'divergence': s.divergence, 'poidsRel': s.poidsRel,
-      'progression': s.progression, 'mouvCote': s.mouvCote,
+      'forme': s.forme,
+      'gains': s.gains,
+      'record': s.record,
+      'cote': s.cote,
+      'constance': s.constance,
+      'victoires': s.victoires,
+      'discipline': s.discipline,
+      'distSpec': s.distSpec,
+      'jockey': s.jockey,
+      'repos': s.repos,
+      'hippo': s.hippo,
+      'entraineur': s.entraineur,
+      'elo': s.elo,
+      'terrain': s.terrain,
+      'divergence': s.divergence,
+      'poidsRel': s.poidsRel,
+      'progression': s.progression,
+      'mouvCote': s.mouvCote,
       'placeDepart': s.placeDepart,
     };
 
@@ -122,7 +148,8 @@ void main() {
     print('\nPartants / courses mesurés : '
         '${parDisc.entries.map((e) => '${e.key}=${e.value.nPartants}/${e.value.nCourses}').join('  ')}');
 
-    int totalPartants = parDisc.values.fold(0, (int a, _Agg b) => a + b.nPartants);
+    int totalPartants =
+        parDisc.values.fold(0, (int a, _Agg b) => a + b.nPartants);
     expect(totalPartants, greaterThan(300),
         reason: 'TÉMOIN : au moins 300 partants réels mesurés');
   }, timeout: const Timeout(Duration(minutes: 10)));
@@ -130,15 +157,15 @@ void main() {
   test('M2 — sources RÉELLEMENT consommées par les critères sensibles',
       () async {
     // Course de plat courte distance : `placeDepart` doit être ACTIF.
-    final CorpusCourse plat1400 = corpusDe('PLAT')
-        .firstWhere((CorpusCourse c) => c.distance <= 1400);
+    final CorpusCourse plat1400 =
+        corpusDe('PLAT').firstWhere((CorpusCourse c) => c.distance <= 1400);
     SharedPreferences.setMockInitialValues(<String, Object>{});
     purgerProducteur();
     final ZtCourse cp = (await rejouerCourse(plat1400)).first.courses.first;
 
     // Course de plat longue distance : `placeDepart` doit être NEUTRE.
-    final CorpusCourse platLong = corpusDe('PLAT')
-        .firstWhere((CorpusCourse c) => c.distance > 1400);
+    final CorpusCourse platLong =
+        corpusDe('PLAT').firstWhere((CorpusCourse c) => c.distance > 1400);
     purgerProducteur();
     final ZtCourse cl = (await rejouerCourse(platLong)).first.courses.first;
 
@@ -147,15 +174,19 @@ void main() {
     final (_, Map<String, ScoresCriteres> sl) =
         IaPronosticEngine.analyserCourseAvecCriteres(cl);
 
-    final Set<double> pdCourt = sp.values.map((ScoresCriteres s) => s.placeDepart).toSet();
-    final Set<double> pdLong = sl.values.map((ScoresCriteres s) => s.placeDepart).toSet();
+    final Set<double> pdCourt =
+        sp.values.map((ScoresCriteres s) => s.placeDepart).toSet();
+    final Set<double> pdLong =
+        sl.values.map((ScoresCriteres s) => s.placeDepart).toSet();
 
     // ignore: avoid_print
     print('\n═══ M2 — APPLICABILITÉ placeDepart ═══');
     // ignore: avoid_print
-    print('PLAT ${plat1400.distance} m (courte) : placeDepart=${pdCourt.toList()..sort()}');
+    print(
+        'PLAT ${plat1400.distance} m (courte) : placeDepart=${pdCourt.toList()..sort()}');
     // ignore: avoid_print
-    print('PLAT ${platLong.distance} m (longue)  : placeDepart=${pdLong.toList()..sort()}');
+    print(
+        'PLAT ${platLong.distance} m (longue)  : placeDepart=${pdLong.toList()..sort()}');
 
     expect(pdLong, equals(<double>{50.0}),
         reason: 'GALOP LONGUE DISTANCE : `_scorePlaceDepart` retourne 50.0 '
@@ -193,9 +224,11 @@ void main() {
     print('TROT ATTELE — courses avec placeCorde publié=$trotAvec '
         'sans=$trotSans ; ${distTrotAvec == null ? 'aucune mesure' : '${distTrotAvec.toStringAsFixed(0)} m → ${pdTrotAvec.toList()..sort()}'}');
     expect(trotAvec, greaterThan(0),
-        reason: 'TÉMOIN : au moins une course de trot attelé publie placeCorde');
+        reason:
+            'TÉMOIN : au moins une course de trot attelé publie placeCorde');
     expect(pdTrotAvec.length, greaterThan(1),
-        reason: 'En trot, sur une course où `placeCorde` EST publié, le critère '
+        reason:
+            'En trot, sur une course où `placeCorde` EST publié, le critère '
             'doit varier : la branche trot de `_scorePlaceDepart` n\'impose '
             'aucune condition de distance.');
   }, timeout: const Timeout(Duration(minutes: 5)));

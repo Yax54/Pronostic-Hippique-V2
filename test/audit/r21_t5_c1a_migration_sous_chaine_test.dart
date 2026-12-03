@@ -122,7 +122,8 @@ void main() {
     AlertService.instance.installerSondeSuspensionPourTest(null);
   });
 
-  test('T0 — TÉMOIN NÉGATIF : sans la chaîne, les sections critiques Dart SE '
+  test(
+      'T0 — TÉMOIN NÉGATIF : sans la chaîne, les sections critiques Dart SE '
       'CHEVAUCHENT', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -164,10 +165,13 @@ void main() {
     expect(journal.operations, List<String>.filled(5, 'ajouter'),
         reason: 'Les cinq enfilements doivent être délégués au propriétaire '
             'natif, dans l\'ordre, sans qu\'aucun ne soit perdu.');
-    expect(journal.entrees.toSet(), <String?>{
-      for (int i = 10; i < 15; i++) _entree(i),
-    }, reason: 'Chaque entrée transmise est bien celle attendue : Dart envoie '
-        'UNE entrée, jamais une liste.');
+    expect(
+        journal.entrees.toSet(),
+        <String?>{
+          for (int i = 10; i < 15; i++) _entree(i),
+        },
+        reason: 'Chaque entrée transmise est bien celle attendue : Dart envoie '
+            'UNE entrée, jamais une liste.');
   });
 
   test('T2 — migration sérialisée avec un enfilement concurrent', () async {

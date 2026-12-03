@@ -198,13 +198,11 @@ DateTime get _jourRef {
   return DateTime(n.year, n.month, n.day);
 }
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String _courseKey(int r, int c, DateTime d) =>
-    'R${r}C${c}_${_ddmmyyyy(d)}';
+String _courseKey(int r, int c, DateTime d) => 'R${r}C${c}_${_ddmmyyyy(d)}';
 
 String _cleElo(String nom, String discipline) {
   final nomNorm = nom.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ' ');
@@ -579,13 +577,17 @@ StatsPrecisionParType _precision(String type, int nb, int bons) {
 
 StatsParLabel _label(String lb, int nb, int t1, int t3, int t5) =>
     StatsParLabel(label: lb, nbTotal: nb, nbTop1: t1, nbTop3: t3, nbTop5: t5)
-      ..historique.add({'d': _jourRef.toIso8601String().substring(0, 10),
-        'nb': nb, 't1': t1, 't3': t3, 't5': t5});
+      ..historique.add({
+        'd': _jourRef.toIso8601String().substring(0, 10),
+        'nb': nb,
+        't1': t1,
+        't3': t3,
+        't5': t5
+      });
 
 /// 'YYYY-MM-DD' — même format que `IaMemoryService._dateKey()` (l.6452) et que
 /// les clés d'historique premium.
-String _dateKey(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _dateKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
@@ -711,22 +713,16 @@ class _Etat {
     // facteur de faux positif.
     final journalTrie = svc.journal.map((j) => _enc(j.toJson())).toList()
       ..sort();
-    final pronosticsTries =
-        svc.pronostics.map((p) => _enc(p.toJson())).toList()..sort();
+    final pronosticsTries = svc.pronostics.map((p) => _enc(p.toJson())).toList()
+      ..sort();
     final rapportsTries = svc.rapports.map((r) => _enc(r.toJson())).toList()
       ..sort();
-    final precisionTriee = svc.precisionParType
-        .map((p) => _enc(p.toJson()))
-        .toList()
-      ..sort();
+    final precisionTriee =
+        svc.precisionParType.map((p) => _enc(p.toJson())).toList()..sort();
     // Getters publics réels : `statsParLabel` (l.969) et `statsParType` (l.276).
-    final labelsTries = svc.statsParLabel
-        .map((l) => _enc(l.toJson()))
-        .toList()
+    final labelsTries = svc.statsParLabel.map((l) => _enc(l.toJson())).toList()
       ..sort();
-    final typesTries = svc.statsParType
-        .map((t) => _enc(t.toJson()))
-        .toList()
+    final typesTries = svc.statsParType.map((t) => _enc(t.toJson())).toList()
       ..sort();
 
     return _Etat(
@@ -739,10 +735,8 @@ class _Etat {
       precisionParType: _enc(precisionTriee),
       statsLabels: _enc(labelsTries),
       statsTypes: _enc(typesTries),
-      clesIADisque: _enc(
-          _clesIA.where(store.contient).toList()..sort()),
-      clesELODisque: _enc(
-          _clesELO.where(store.contient).toList()..sort()),
+      clesIADisque: _enc(_clesIA.where(store.contient).toList()..sort()),
+      clesELODisque: _enc(_clesELO.where(store.contient).toList()..sort()),
       disqueService: _enc(<String, String>{
         // `elo_ratings_v2_ts` est EXCLU de cette photographie : c'est un
         // HORODATAGE (`_executerSauvegarde`, elo_service.dart:192 :
@@ -822,6 +816,7 @@ Future<SharedPreferences> _amorcer({
   required List<JournalEntree> journal,
   required Map<String, StatsPrecisionParType> precision,
   required Map<String, StatsParLabel> labels,
+
   /// Sème AUSSI rapports / bilans / premium en `StringList` JSON réels.
   /// Désactivé par défaut pour ne PAS modifier l'état monté par T6/T7-A,
   /// dont les assertions ont été écrites et validées sur l'ensemble initial.
@@ -835,8 +830,8 @@ Future<SharedPreferences> _amorcer({
   await prefs.setBool('ia_precision_migrated_v3', true);
   await prefs.setString('ia_poids_v3', jsonEncode(poids));
   await prefs.setString('ia_seuils_v1', jsonEncode(seuils.toJson()));
-  await prefs.setStringList(
-      'ia_pronostics_v2', pronostics.map((p) => jsonEncode(p.toJson())).toList());
+  await prefs.setStringList('ia_pronostics_v2',
+      pronostics.map((p) => jsonEncode(p.toJson())).toList());
   await prefs.setStringList(
       'ia_journal_v2', journal.map((j) => jsonEncode(j.toJson())).toList());
   await prefs.setString('ia_precision_v2',
@@ -860,8 +855,7 @@ Future<SharedPreferences> _amorcer({
       jsonEncode(_bilanMois().toJson()),
     ]);
     // ── Champs « String » simples.
-    await prefs.setString(
-        'ia_derniere_analyse_v1', _jourRef.toIso8601String());
+    await prefs.setString('ia_derniere_analyse_v1', _jourRef.toIso8601String());
     // `_chargerPremiumHistorique()` (l.6717) attend `{'entries': {dateKey: [...]}}`.
     // L'historique est VIDE si les entrées sont absentes → on sème une entrée
     // réelle pour que `premiumsPourDate()` soit un témoin non vacuitaire.
@@ -884,7 +878,8 @@ Future<SharedPreferences> _amorcer({
         '${_dateKey(_jourRef)}|${_courseKey(1, 1, _jourRef)}');
     // Bornes réelles des 5 widgets premium (JSON quelconque accepté : aucun
     // `fromJson` n'est appelé au chargement).
-    await prefs.setString('premium_widgets_selection_jour_v1',
+    await prefs.setString(
+        'premium_widgets_selection_jour_v1',
         jsonEncode(<String, dynamic>{
           _dateKey(_jourRef): <String, dynamic>{
             'conseilJour': <String, dynamic>{
@@ -953,7 +948,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  T6 — RESTAURATION AVEC DES PARAMÈTRES IA VOLONTAIREMENT DIFFÉRENTS
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T6 — restauration exacte d\'une sauvegarde aux paramètres différents',
+  test(
+      'A4-T6 — restauration exacte d\'une sauvegarde aux paramètres différents',
       () async {
     final jour = _jourRef;
     final jour2 = jour.subtract(const Duration(days: 1));
@@ -973,7 +969,9 @@ void main() {
       precision: <String, StatsPrecisionParType>{
         'Simple Gagnant': _precision('Simple Gagnant', 5, 1),
       },
-      labels: <String, StatsParLabel>{'LABEL APPAREIL': _label('LABEL APPAREIL', 5, 1, 2, 3)},
+      labels: <String, StatsParLabel>{
+        'LABEL APPAREIL': _label('LABEL APPAREIL', 5, 1, 2, 3)
+      },
     );
     await _amorcerElo(<String, double>{
       _cleElo('OURAGAN DE TEST', 'Trot Attelé'): 1712.5,
@@ -999,8 +997,8 @@ void main() {
     final poidsBackup = _poidsBackup();
     final seuilsBackup = _seuilsBackup();
     final pronosticsBackup = <IaPronostic>[
-      _pronostic(courseKey: _courseKey(1, 2, jour), date: jour,
-          avecResultat: true),
+      _pronostic(
+          courseKey: _courseKey(1, 2, jour), date: jour, avecResultat: true),
       _pronostic(courseKey: _courseKey(2, 4, jour2), date: jour2),
     ];
     final journalBackup = <JournalEntree>[
@@ -1028,7 +1026,7 @@ void main() {
     );
     await _amorcerElo(<String, double>{
       _cleElo('OURAGAN DE TEST', 'Trot Attelé'): 1712.5, // identique (inchangé)
-      _cleElo('TORNADE DU TEST', 'Plat'): 1438.75,        // nouveau
+      _cleElo('TORNADE DU TEST', 'Plat'): 1438.75, // nouveau
     });
     await IaMemoryService.instance.recharger();
 
@@ -1058,7 +1056,9 @@ void main() {
       precision: <String, StatsPrecisionParType>{
         'Simple Gagnant': _precision('Simple Gagnant', 5, 1),
       },
-      labels: <String, StatsParLabel>{'LABEL APPAREIL': _label('LABEL APPAREIL', 5, 1, 2, 3)},
+      labels: <String, StatsParLabel>{
+        'LABEL APPAREIL': _label('LABEL APPAREIL', 5, 1, 2, 3)
+      },
     );
     await _amorcerElo(<String, double>{
       _cleElo('OURAGAN DE TEST', 'Trot Attelé'): 1712.5,
@@ -1100,7 +1100,8 @@ void main() {
     expect(apres.poids, _enc(poidsBackup),
         reason: 'T6 : les poids doivent être EXACTEMENT ceux de la sauvegarde');
     expect(apres.seuils, _enc(seuilsBackup.toJson()),
-        reason: 'T6 : les seuils doivent être EXACTEMENT ceux de la sauvegarde');
+        reason:
+            'T6 : les seuils doivent être EXACTEMENT ceux de la sauvegarde');
     expect(IaMemoryService.instance.poids.nbMisesAJour, 251,
         reason: 'T6 : compteur de mises à jour restauré tel quel');
     expect(IaMemoryService.instance.poids.calibrationScore, 17.5,
@@ -1115,10 +1116,9 @@ void main() {
     // ── ② Autres données : conservation ou remplacement selon le contrat ──
     expect(IaMemoryService.instance.pronostics.length, 2,
         reason: 'T6 : les pronostics de la sauvegarde remplacent les locaux');
-    expect(
-      IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet(),
-      pronosticsBackup.map((p) => p.courseKey).toSet(),
-      reason: 'T6 : identité exacte des courses restaurées');
+    expect(IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet(),
+        pronosticsBackup.map((p) => p.courseKey).toSet(),
+        reason: 'T6 : identité exacte des courses restaurées');
     // Le résidu de l'AUTRE format est purgé (l.860) : jamais deux jeux.
     expect(store.contient('ia_pronostics_v2_gz'), isFalse,
         reason: 'T6 : format gzip purgé après restauration du format JSON');
@@ -1169,31 +1169,35 @@ void main() {
     expect(IaMemoryService.instance.precisionParType.length, 2,
         reason: 'T6 : deux types de pari dans la précision restaurée');
     expect(
-      IaMemoryService.instance.precisionParType.map((p) => p.typePari).toSet(),
-      <String>{'Quinté+', 'Tiercé'},
-      reason: 'T6 : identité des types restaurés');
+        IaMemoryService.instance.precisionParType
+            .map((p) => p.typePari)
+            .toSet(),
+        <String>{'Quinté+', 'Tiercé'},
+        reason: 'T6 : identité des types restaurés');
     expect(IaMemoryService.instance.statsParLabel.length, 1,
         reason: 'T6 : un seul label dans la sauvegarde');
-    expect(IaMemoryService.instance.statsParLabel.first.label, 'FAVORI IA BACKUP',
+    expect(
+        IaMemoryService.instance.statsParLabel.first.label, 'FAVORI IA BACKUP',
         reason: 'T6 : le label de la sauvegarde remplace celui de l\'appareil');
 
     // ── ⑥ Aucune mutation ELO injustifiée ────────────────────────────────
     // `importerDepuisBackup` (elo_service.dart:333) fait `clear` puis réinjecte
     // les ratings du fichier, puis `_sauvegarder()`. Le rating commun garde
     // donc sa valeur EXACTE : aucune formule ELO n'est appliquée.
-    expect(EloService.instance.getRating('OURAGAN DE TEST',
-            discipline: 'Trot Attelé'),
+    expect(
+        EloService.instance
+            .getRating('OURAGAN DE TEST', discipline: 'Trot Attelé'),
         1712.5,
         reason: 'T6 : rating commun inchangé — aucune formule ELO appliquée');
     expect(EloService.instance.getRating('TORNADE DU TEST', discipline: 'Plat'),
         1438.75,
-        reason: 'T6 : rating absent de l\'appareil, présent dans la sauvegarde');
+        reason:
+            'T6 : rating absent de l\'appareil, présent dans la sauvegarde');
     expect(EloService.instance.nbChevauxSuivis, 2,
         reason: 'T6 : exactement les 2 ratings de la sauvegarde');
     // Le rating de l'appareil ABSENT de la sauvegarde a bien disparu —
     // `importerDepuisBackup` REMPLACE la map, il ne fusionne pas.
-    expect(EloService.instance.getRating('INCONNU TOTAL'),
-        1500.0,
+    expect(EloService.instance.getRating('INCONNU TOTAL'), 1500.0,
         reason: 'T6 : un cheval hors sauvegarde retombe sur `_eloDefaut` '
             '(elo_service.dart:29) — la map a bien été REMPLACÉE, pas fusionnée');
 
@@ -1243,8 +1247,8 @@ void main() {
     final poids = _poidsBackup();
     final seuils = _seuilsBackup();
     final pronostics = <IaPronostic>[
-      _pronostic(courseKey: _courseKey(1, 1, jour), date: jour,
-          avecResultat: true),
+      _pronostic(
+          courseKey: _courseKey(1, 1, jour), date: jour, avecResultat: true),
       _pronostic(courseKey: _courseKey(1, 2, jour), date: jour),
     ];
     await _amorcer(
@@ -1268,8 +1272,7 @@ void main() {
     // (`getStringList` pour les collections, `getString` pour les scalaires).
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('ia_rapports_v1', <String>['RAPPORT-A4']);
-    await prefs.setStringList(
-        'ia_bilans_semaine_v1', <String>['BILAN-SEM-A4']);
+    await prefs.setStringList('ia_bilans_semaine_v1', <String>['BILAN-SEM-A4']);
     await prefs.setStringList('ia_bilans_mois_v1', <String>['BILAN-MOIS-A4']);
     await prefs.setString('ia_derniere_analyse_v1', '2026-01-01T00:00:00.000');
     await prefs.setString('ia_premium_historique_v1', 'PREMIUM-HIST-A4');
@@ -1292,19 +1295,16 @@ void main() {
     });
 
     // Archive historique ET arrivées officielles : doivent survivre.
-    IaArchiveService.instance.enregistrerEviction(
-        _pronostic(courseKey: _courseKey(7, 7, jour),
-            date: jour, avecResultat: true));
+    IaArchiveService.instance.enregistrerEviction(_pronostic(
+        courseKey: _courseKey(7, 7, jour), date: jour, avecResultat: true));
     expect(await IaArchiveService.instance.persisterEnAttente(), isTrue,
         reason: 'T7-A : préparation de l\'archive non confirmée');
     final arrivees = await ArriveeOfficielleService.instance.enregistrer(
-        EntreeArrivee(
-            courseKey: _courseKey(8, 8, jour),
-            rangs: <List<int>>[
-              <int>[3],
-              <int>[1],
-              <int>[2],
-            ]));
+        EntreeArrivee(courseKey: _courseKey(8, 8, jour), rangs: <List<int>>[
+      <int>[3],
+      <int>[1],
+      <int>[2],
+    ]));
     expect(arrivees.succes, isTrue,
         reason: 'T7-A : préparation des arrivées officielles non confirmée');
 
@@ -1317,8 +1317,7 @@ void main() {
     // Le contrat réel est donc mesuré sur les 13 autres clés, PLUS l'exigence
     // « exactement un des deux formats est présent ».
     const clesFormat = <String>['ia_pronostics_v2', 'ia_pronostics_v2_gz'];
-    final formatsPresents =
-        clesFormat.where(store.contient).toList();
+    final formatsPresents = clesFormat.where(store.contient).toList();
     expect(formatsPresents.length, 1,
         reason: 'T7-A témoin : `_save()` ne laisse qu\'UN seul format de '
             'pronostics — présents : $formatsPresents');
@@ -1344,13 +1343,12 @@ void main() {
         reason: 'T7-A témoin : compteur de mises à jour non trivial');
     expect(IaArchiveService.instance.nbVersionsArchivees, greaterThan(0),
         reason: 'T7-A témoin : l\'archive contient au moins une version');
-    expect(
-        await ArriveeOfficielleService.instance.enumererClesSurStockage(),
+    expect(await ArriveeOfficielleService.instance.enumererClesSurStockage(),
         isNotEmpty,
         reason: 'T7-A témoin : un shard d\'arrivées existe sur le disque');
 
-    final eloAvant = EloService.instance.getRating('OURAGAN T7A',
-        discipline: 'Trot Attelé');
+    final eloAvant =
+        EloService.instance.getRating('OURAGAN T7A', discipline: 'Trot Attelé');
     expect(eloAvant, 1621.25, reason: 'T7-A témoin : ELO non trivial');
 
     final avant = _Etat.prendre();
@@ -1359,8 +1357,7 @@ void main() {
     await BackupService.instance.reinitialiserIA();
 
     // ── ① Les 15 clés IA ont disparu du DISQUE ───────────────────────────
-    final survivantesIA =
-        _clesIA.where(store.contient).toList();
+    final survivantesIA = _clesIA.where(store.contient).toList();
     expect(survivantesIA, isEmpty,
         reason: 'T7-A : les 15 clés `_keysIA` doivent TOUTES être effacées — '
             'survivantes : $survivantesIA');
@@ -1382,11 +1379,13 @@ void main() {
         reason: 'T7-A : `reinitialiserIA()` ne doit toucher AUCUNE clé hors '
             '`_keysIA` — clés perdues : $disparues');
     expect((await SharedPreferences.getInstance()).getString('profil_nom'),
-        'PROFIL T7-A', reason: 'T7-A : profil conservé, valeur exacte');
+        'PROFIL T7-A',
+        reason: 'T7-A : profil conservé, valeur exacte');
     expect(
         (await SharedPreferences.getInstance())
             .getStringList('user_predictions_v2'),
-        <String>['PARI-A4'], reason: 'T7-A : paris conservés, valeur exacte');
+        <String>['PARI-A4'],
+        reason: 'T7-A : paris conservés, valeur exacte');
 
     // ── ③ Comportement RÉEL de la RAM : elle n'est PAS vidée ─────────────
     // C'est le point le plus important : `reinitialiserIA()` n'appelle aucun
@@ -1401,8 +1400,8 @@ void main() {
         reason: 'T7-A : le compteur reste 251 en RAM');
     expect(IaMemoryService.instance.journal.length, 2,
         reason: 'T7-A : le journal reste en mémoire');
-    expect(EloService.instance.getRating('OURAGAN T7A',
-            discipline: 'Trot Attelé'),
+    expect(
+        EloService.instance.getRating('OURAGAN T7A', discipline: 'Trot Attelé'),
         1621.25,
         reason: 'T7-A : les ratings ELO restent en RAM');
 
@@ -1425,8 +1424,8 @@ void main() {
         reason: 'T7-A : les poids reviennent aux valeurs d\'usine EFFECTIVES '
             'APRÈS rechargement (conséquence du disque effacé, pas d\'un '
             'calcul)');
-    expect(_enc(IaMemoryService.instance.poids.toJson()),
-        isNot(_enc(_poidsUsine)),
+    expect(
+        _enc(IaMemoryService.instance.poids.toJson()), isNot(_enc(_poidsUsine)),
         reason: 'TÉMOIN : la table servie n\'est PAS la table brute — sinon '
             'l\'assertion précédente serait indiscernable d\'une absence de '
             'projection');
@@ -1443,8 +1442,7 @@ void main() {
             '`reinitialiserIA()` (décision E4, commentaire l.1477-1481)');
     expect(store.cles.any((k) => k.startsWith('ia_archive_v1_')), isTrue,
         reason: 'T7-A : des shards d\'archive subsistent sur le disque');
-    expect(
-        await ArriveeOfficielleService.instance.enumererClesSurStockage(),
+    expect(await ArriveeOfficielleService.instance.enumererClesSurStockage(),
         isNotEmpty,
         reason: 'T7-A : les arrivées officielles ne figurent dans AUCUNE liste '
             'de clés effacées — elles survivent');
@@ -1482,7 +1480,8 @@ void main() {
   //  est VÉRIFIÉE AVANT le reset : « absente avant » ne peut jamais passer
   //  pour « correctement supprimée après ».
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T7-B — reinitialiserComplet() : 108 clés, RAM d\'usine, archive '
+  test(
+      'A4-T7-B — reinitialiserComplet() : 108 clés, RAM d\'usine, archive '
       'et arrivées préservées', () async {
     final jour = _jourRef;
     _installerStore();
@@ -1506,7 +1505,8 @@ void main() {
     // ── Clés ELO/Cote restantes, avec leur contenu RÉEL de type String ───
     // `elo_ratings_v1` est la relique de migration lue par `EloService`
     // (`_charger` l.66) : on lui donne un rating ancien non trivial.
-    await prefs.setString('elo_ratings_v1',
+    await prefs.setString(
+        'elo_ratings_v1',
         jsonEncode(<String, dynamic>{
           'OURAGAN HERITE|TROT_ATTELE': EloScore(
             nomCheval: 'OURAGAN HERITE',
@@ -1518,8 +1518,8 @@ void main() {
     // Les deux clés CoteTracker sont de simples chaînes JSON côté service.
     await prefs.setString('cote_tracker_mouvements_v1',
         jsonEncode(<String, dynamic>{'R1C1': 4.65}));
-    await prefs.setString('cote_mouvements_live_v1',
-        jsonEncode(<String, dynamic>{'R1C1': 4.10}));
+    await prefs.setString(
+        'cote_mouvements_live_v1', jsonEncode(<String, dynamic>{'R1C1': 4.10}));
 
     // ★ A7 (3.1) — TÉMOIN DE NON-VACUITÉ DU REGISTRE.
     // Sans ce semis, la nouvelle clé serait ABSENTE avant le reset : le
@@ -1549,19 +1549,16 @@ void main() {
     });
 
     // ── Archive + arrivées officielles : doivent survivre ────────────────
-    IaArchiveService.instance.enregistrerEviction(
-        _pronostic(courseKey: _courseKey(7, 7, jour),
-            date: jour, avecResultat: true));
+    IaArchiveService.instance.enregistrerEviction(_pronostic(
+        courseKey: _courseKey(7, 7, jour), date: jour, avecResultat: true));
     expect(await IaArchiveService.instance.persisterEnAttente(), isTrue,
         reason: 'T7-B : préparation de l\'archive non confirmée');
     final arrivees = await ArriveeOfficielleService.instance.enregistrer(
-        EntreeArrivee(
-            courseKey: _courseKey(8, 8, jour),
-            rangs: <List<int>>[
-              <int>[3],
-              <int>[1],
-              <int>[2],
-            ]));
+        EntreeArrivee(courseKey: _courseKey(8, 8, jour), rangs: <List<int>>[
+      <int>[3],
+      <int>[1],
+      <int>[2],
+    ]));
     expect(arrivees.succes, isTrue,
         reason: 'T7-B : préparation des arrivées officielles non confirmée');
 
@@ -1573,8 +1570,8 @@ void main() {
       poids: _poidsBackup(),
       seuils: _seuilsBackup(),
       pronostics: <IaPronostic>[
-        _pronostic(courseKey: _courseKey(1, 1, jour), date: jour,
-            avecResultat: true),
+        _pronostic(
+            courseKey: _courseKey(1, 1, jour), date: jour, avecResultat: true),
         _pronostic(courseKey: _courseKey(1, 2, jour), date: jour),
       ],
       journal: <JournalEntree>[
@@ -1643,7 +1640,8 @@ void main() {
     expect(svc.premiumsPourDate(jour.year, jour.month, jour.day), isNotEmpty,
         reason: 'T7-B témoin : historique premium NON vide pour la date');
     expect(svc.arriveeConnue(_courseKey(1, 1, jour)), <int>[2, 1, 3, 4],
-        reason: 'T7-B témoin : arrivée connue via le pronostic RÉSOLU (cache RAM '
+        reason:
+            'T7-B témoin : arrivée connue via le pronostic RÉSOLU (cache RAM '
             'vide), ce qui prouve que le cache est bien le chemin mesuré');
     expect(svc.poids.nbMisesAJour, 251,
         reason: 'T7-B témoin : compteur de mises à jour non trivial');
@@ -1659,8 +1657,7 @@ void main() {
         reason: 'T7-B témoin : 2 ratings ELO en mémoire');
     expect(IaArchiveService.instance.nbVersionsArchivees, greaterThan(0),
         reason: 'T7-B témoin : archive non vide');
-    expect(
-        await ArriveeOfficielleService.instance.enumererClesSurStockage(),
+    expect(await ArriveeOfficielleService.instance.enumererClesSurStockage(),
         isNotEmpty,
         reason: 'T7-B témoin : shard d\'arrivées présent sur le disque');
     // Config d'alertes non usine (AlertConfig.defaut a activerCourseEnCours=false).
@@ -1725,8 +1722,7 @@ void main() {
     expect(svc.statsParType, isEmpty, reason: 'T7-B : `_statsTypes.clear()`');
     expect(svc.precisionParType, isEmpty,
         reason: 'T7-B : `_precisionParType.clear()`');
-    expect(svc.statsParLabel, isEmpty,
-        reason: 'T7-B : `_statsLabels.clear()`');
+    expect(svc.statsParLabel, isEmpty, reason: 'T7-B : `_statsLabels.clear()`');
     expect(svc.premiumsPourDate(jour.year, jour.month, jour.day), isEmpty,
         reason: 'T7-B : `_premiumHistorique = {}` (l.2098)');
     // `_arriveeCache` / `_arriveeEnCours` sont vidés (l.2100-2101) : une
@@ -1741,14 +1737,15 @@ void main() {
     expect(EloService.instance.nbChevauxSuivis, 0,
         reason: 'T7-B : `_ratings.clear()` dans le finally de '
             '`EloService.executerResetComplet`');
-    expect(EloService.instance.getRating('OURAGAN T7B',
-            discipline: 'Trot Attelé'),
+    expect(
+        EloService.instance.getRating('OURAGAN T7B', discipline: 'Trot Attelé'),
         1500.0,
         reason: 'T7-B : plus aucun rating → `_eloDefaut` (1500.0)');
 
     // ── ⑥ Alertes et autres services : config d'usine ────────────────────
     expect(AlertService.instance.config.activerCourseEnCours, isFalse,
-        reason: 'T7-B : `_config = AlertConfig.defaut` (alert_service.dart:2896)');
+        reason:
+            'T7-B : `_config = AlertConfig.defaut` (alert_service.dart:2896)');
     expect(AlertService.instance.config.minutesAvantDepart, 15,
         reason: 'T7-B : minutesAvantDepart d\'usine = 15');
     expect(store.contient('alert_config_v2'), isFalse,
@@ -1760,8 +1757,7 @@ void main() {
             'prouvée par v14_e3 Z-1)');
     expect(store.cles.any((k) => k.startsWith('ia_archive_v1_')), isTrue,
         reason: 'T7-B : les shards d\'archive sont bien sur le disque');
-    expect(
-        await ArriveeOfficielleService.instance.enumererClesSurStockage(),
+    expect(await ArriveeOfficielleService.instance.enumererClesSurStockage(),
         isNotEmpty,
         reason: 'T7-B : les arrivées officielles ne sont dans aucune liste '
             'effacée (L0-8) — elles survivent');
@@ -1805,4 +1801,3 @@ void main() {
         'arrivées préservées | rechargement stable');
   });
 }
-

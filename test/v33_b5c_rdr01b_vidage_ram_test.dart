@@ -122,7 +122,8 @@ class _Scenario {
   int numOfficiel;
   String lieu;
   List<int> nums;
-  _Scenario({this.numOfficiel = 1, this.lieu = 'VINCENNES', required this.nums});
+  _Scenario(
+      {this.numOfficiel = 1, this.lieu = 'VINCENNES', required this.nums});
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -278,8 +279,7 @@ Future<T> _avecScenario<T>(
           headers: {'content-type': 'application/json'});
     }
     return http.Response(
-        _programme(
-            lieu: s.lieu, numOfficiel: s.numOfficiel, url: request.url),
+        _programme(lieu: s.lieu, numOfficiel: s.numOfficiel, url: request.url),
         200,
         headers: {'content-type': 'application/json'});
   });
@@ -320,7 +320,8 @@ void main() {
     debugPrint('R01b-A avant : RAM=${avant.length} '
         'lieu=${avant.isNotEmpty ? avant.first.lieu : "-"} '
         'lastRefresh=${DataRefreshService.instance.lastRefresh}');
-    expect(avant.length, 1, reason: 'TÉMOIN : la RAM est peuplée avant le reset');
+    expect(avant.length, 1,
+        reason: 'TÉMOIN : la RAM est peuplée avant le reset');
     expect(DataRefreshService.instance.lastRefresh, isNotNull,
         reason: 'TÉMOIN : `_lastRefresh` est renseigné');
 
@@ -347,12 +348,14 @@ void main() {
     await _avecScenario(() => DataRefreshService.instance.refresh(), s);
     await _attendreQue(() => store.contient(kTs));
 
-    expect(DataRefreshService.instance.lastRefresh, isNotNull, reason: 'TÉMOIN');
+    expect(DataRefreshService.instance.lastRefresh, isNotNull,
+        reason: 'TÉMOIN');
 
     await BackupService.instance.reinitialiserComplet();
     await _laisserProgresser();
 
-    debugPrint('R01b-C : lastRefresh=${DataRefreshService.instance.lastRefresh} '
+    debugPrint(
+        'R01b-C : lastRefresh=${DataRefreshService.instance.lastRefresh} '
         'lastError=${DataRefreshService.instance.lastError}');
 
     expect(DataRefreshService.instance.lastRefresh, isNull,
@@ -385,7 +388,8 @@ void main() {
   //  (l'alerte) fonctionne. Sans lui, une absence d'alerte au temps 5 ne
   //  distinguerait pas « doublon filtré » de « alerte jamais émise ».
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01b-B — _nonPartantsNotifies est vidé (la même alerte peut être '
+  test(
+      'R01b-B — _nonPartantsNotifies est vidé (la même alerte peut être '
       'réémise après reset)', () async {
     final s = _Scenario(nums: [1, 2, 3]);
 
@@ -409,7 +413,8 @@ void main() {
     debugPrint('R01b-B étape 2 : alertes non-partant = '
         '${apresEtape2 - avantEtape2} (attendu 1)');
     expect(apresEtape2 - avantEtape2, 1,
-        reason: 'TÉMOIN DE CANAL : la détection de non-partant produit bien une '
+        reason:
+            'TÉMOIN DE CANAL : la détection de non-partant produit bien une '
             'notification observable, et `_nonPartantsNotifies` contient '
             'désormais « R1C1_<date>_3 »');
 
@@ -462,7 +467,8 @@ void main() {
   //         • map SURVÉCUE → {1,2,3} vs {1,2} → n°3 « disparu »
   //                          → ALERTE FANTÔME                  → delta 1
   // ═══════════════════════════════════════════════════════════════════════
-  test('R01b-B2 — _partantsParCourse est vidé (aucune alerte fantôme issue '
+  test(
+      'R01b-B2 — _partantsParCourse est vidé (aucune alerte fantôme issue '
       'd\'une photo antérieure au reset)', () async {
     final s = _Scenario(numOfficiel: 1, lieu: 'VINCENNES', nums: [1, 2, 3]);
 
@@ -502,7 +508,8 @@ void main() {
         'RAM=${DataRefreshService.instance.reunions.length}');
 
     expect(delta, 0,
-        reason: 'CORRECTION R01-b : `_partantsParCourse` est vidé par le reset. '
+        reason:
+            'CORRECTION R01-b : `_partantsParCourse` est vidé par le reset. '
             'La première photo post-reset de R1 est donc ABSENTE de la map '
             '(l.425 : `numsAnciens == null` → simple mémorisation). Si la map '
             'avait survécu, la comparaison {1,2,3} → {1,2} aurait déclaré le '
@@ -540,7 +547,8 @@ void main() {
     // APRÈS reset : cache vide → même appel SANS forceRefresh doit aller au
     // réseau.
     final urls = <Uri>[];
-    await _avecScenario(() => ZoneTurfService.chargerProgramme(), s, urls: urls);
+    await _avecScenario(() => ZoneTurfService.chargerProgramme(), s,
+        urls: urls);
     debugPrint('R01b-D apres reset : appelsRéseau=${urls.length}');
 
     expect(urls, isNotEmpty,
@@ -560,7 +568,8 @@ void main() {
     final s = _Scenario(nums: [1, 2]);
     await _avecScenario(() => DataRefreshService.instance.refresh(), s);
     await _attendreQue(() => store.contient(kTs));
-    expect(DataRefreshService.instance.reunions.length, 1, reason: 'TÉMOIN RAM');
+    expect(DataRefreshService.instance.reunions.length, 1,
+        reason: 'TÉMOIN RAM');
 
     await BackupService.instance.reinitialiserComplet();
     await _laisserProgresser();

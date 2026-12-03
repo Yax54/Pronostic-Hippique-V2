@@ -53,8 +53,7 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 //  `main()` d'un autre fichier de test)
 // ───────────────────────────────────────────────────────────────────────────
 
-String _cleDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _cleDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
@@ -162,12 +161,25 @@ Map<String, dynamic> _poidsNonTriviaux() {
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875};
   p.poidsParDiscipline['TROT_ATTELE'] = <String, double>{
-    'forme': 0.30, 'gains': 0.12, 'record': 0.10, 'cote': 0.08,
-    'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-    'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03,
-    'hippo': 0.04, 'entraineur': 0.04, 'elo': 0.05,
-    'terrain': 0.05, 'divergence': 0.04, 'poidsRel': 0.03,
-    'progression': 0.03, 'mouvCote': 0.06, 'placeDepart': 0.03,
+    'forme': 0.30,
+    'gains': 0.12,
+    'record': 0.10,
+    'cote': 0.08,
+    'constance': 0.09,
+    'victoires': 0.04,
+    'discipline': 0.02,
+    'distSpec': 0.08,
+    'jockey': 0.07,
+    'repos': 0.03,
+    'hippo': 0.04,
+    'entraineur': 0.04,
+    'elo': 0.05,
+    'terrain': 0.05,
+    'divergence': 0.04,
+    'poidsRel': 0.03,
+    'progression': 0.03,
+    'mouvCote': 0.06,
+    'placeDepart': 0.03,
   };
   return p.toJson();
 }
@@ -301,7 +313,8 @@ class _EtatIA {
   static _EtatIA prendre(SharedPreferences prefs) {
     final svc = IaMemoryService.instance;
     return _EtatIA(
-      poids: json.decode(json.encode(svc.poids.toJson())) as Map<String, dynamic>,
+      poids:
+          json.decode(json.encode(svc.poids.toJson())) as Map<String, dynamic>,
       seuils: json.decode(json.encode(svc.seuilsConfiance.toJson()))
           as Map<String, dynamic>,
       elo: json.encode(EloService.instance.exporterPourBackup()),
@@ -349,7 +362,8 @@ class _EtatIA {
 
   static String rapport(String titre, _EtatIA avant, _EtatIA apres) {
     final d = differences(avant, apres);
-    if (d.isEmpty) return '$titre : AUCUNE différence sur le périmètre protégé.';
+    if (d.isEmpty)
+      return '$titre : AUCUNE différence sur le périmètre protégé.';
     return '$titre : ${d.length} MODIFICATION(S) RÉELLE(S) —\n  ${d.join('\n  ')}';
   }
 }
@@ -389,7 +403,8 @@ void main() {
   //  `IaPoidsAdaptatifs.defaut()` (l.2202) NI les constantes de
   //  `SeuilsConfianceAdaptatifs()` (l.2201).
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T1 — rechargement depuis des poids et seuils persistés non '
+  test(
+      'A4-T1 — rechargement depuis des poids et seuils persistés non '
       'standards : aucune substitution par les valeurs d\'usine', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -428,8 +443,7 @@ void main() {
         reason: 'TÉMOIN : le disque contient calibrationScore=68.3125');
     expect(json.decode(seuilsDisqueAvant)['sg'], 83.5,
         reason: 'TÉMOIN : le disque contient seuilSimpleGagnant=83.5');
-    expect(
-        json.decode(poidsDisqueAvant)['forme'],
+    expect(json.decode(poidsDisqueAvant)['forme'],
         isNot(closeTo(IaPoidsAdaptatifs.defaut().forme, 1e-12)),
         reason: 'TÉMOIN DÉCISIF : la valeur du disque DIFFÈRE de la valeur '
             'd\'usine — sinon le test ne pourrait rien distinguer');
@@ -466,8 +480,10 @@ void main() {
         reason: 'A4-T1 : poidsIndices restaurés');
     expect(svc.poids.poidsIndices.poidsReussite, closeTo(0.2346, 1e-12),
         reason: 'A4-T1 : poidsIndices restaurés');
-    expect(json.encode(svc.poids.correlations),
-        json.encode(<String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
+    expect(
+        json.encode(svc.poids.correlations),
+        json.encode(
+            <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
         reason: 'A4-T1 : correlations restaurées');
     expect(svc.poids.poidsParDiscipline['TROT_ATTELE']?['forme'], 0.30,
         reason: 'A4-T1 : poids par discipline restaurés');
@@ -530,7 +546,8 @@ void main() {
   //  états étaient également faux) : les valeurs sont recontrôlées
   //  EXPLICITEMENT contre les valeurs du disque initial.
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T2 — deux rechargements successifs : aucune dégradation des '
+  test(
+      'A4-T2 — deux rechargements successifs : aucune dégradation des '
       'paramètres IA', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -577,9 +594,11 @@ void main() {
 
     // ── Les deux états sont identiques au DISQUE de référence ─────────────
     expect(e2.poidsDisque, poidsDisqueReference,
-        reason: 'A4-T2 : ia_poids_v3 doit rester byte-identique à la référence');
+        reason:
+            'A4-T2 : ia_poids_v3 doit rester byte-identique à la référence');
     expect(e2.seuilsDisque, seuilsDisqueReference,
-        reason: 'A4-T2 : ia_seuils_v1 doit rester byte-identique à la référence');
+        reason:
+            'A4-T2 : ia_seuils_v1 doit rester byte-identique à la référence');
     expect(_disqueComplet(prefs), disqueReference,
         reason: 'A4-T2 : deux chargements ne doivent produire AUCUNE écriture '
             'disque (ni valeur, ni clé ajoutée)');
@@ -601,7 +620,8 @@ void main() {
   //  calendrier sont PURES. Chaque lecteur est mesuré INDIVIDUELLEMENT pour
   //  attribuer précisément toute écriture imprévue.
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T5 — consultation des statistiques : aucune mutation IA ni '
+  test(
+      'A4-T5 — consultation des statistiques : aucune mutation IA ni '
       'écriture disque injustifiée', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -672,8 +692,8 @@ void main() {
     mesurer('nbPronosticsSansResultat', () => svc.nbPronosticsSansResultat);
     mesurer('arriveeConnue', () => svc.arriveeConnue(cle1));
     mesurer('getPronostic', () => svc.getPronostic(cle1)?.toJson());
-    mesurer('serieChaudePourType',
-        () => svc.serieChaudePourType('Simple Gagnant'));
+    mesurer(
+        'serieChaudePourType', () => svc.serieChaudePourType('Simple Gagnant'));
     mesurer('estBonConseil', () {
       final p = svc.getPronostic(cle1);
       if (p != null) svc.estBonConseil(p, 'Simple Gagnant');
@@ -717,7 +737,8 @@ void main() {
   //    • écrit RÉELLEMENT dans l'archive, et de façon durable (relecture
   //      depuis le stockage après vidage de la mémoire RAM).
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T9 — résultat d\'une course absente de la mémoire active : '
+  test(
+      'A4-T9 — résultat d\'une course absente de la mémoire active : '
       'archivage réel, aucune réinjection, aucun apprentissage', () async {
     final svc = IaMemoryService.instance;
     final archive = IaArchiveService.instance;
@@ -783,7 +804,8 @@ void main() {
         '${archiveAvant.resultatsReels} → ${archiveApres?.resultatsReels} '
         'nbVersions=$nbVersionsAvant → ${archive.nbVersions(cleAbsente)}');
     // ignore: avoid_print
-    print('[A4-T9] différences mémoire=${_EtatIA.differences(avant, apres).length}');
+    print(
+        '[A4-T9] différences mémoire=${_EtatIA.differences(avant, apres).length}');
 
     // ── 1. AUCUNE réinjection dans la mémoire active ──────────────────────
     expect(svc.getPronostic(cleAbsente), isNull,
@@ -801,7 +823,8 @@ void main() {
         reason: 'A4-T9 : le résultat doit être consigné (resultatsReels=true). '
             'Sinon le résultat officiel serait silencieusement perdu');
     expect(archiveApres.arriveeReelle, const <int>[1, 2, 3, 4, 5],
-        reason: 'A4-T9 : l\'arrivée officielle doit être enregistrée telle quelle');
+        reason:
+            'A4-T9 : l\'arrivée officielle doit être enregistrée telle quelle');
     expect(archiveApres.dateResultat, isNotNull,
         reason: 'A4-T9 : la date du résultat doit être renseignée');
     expect(archiveApres.scorePerformance, isNotNull,
@@ -871,9 +894,11 @@ void main() {
 
     // ── 8. Aucune version archivée en attente d'écriture ─────────────────
     expect(archive.nbEvictionsNonArchivees, 0,
-        reason: 'A4-T9 : la file d\'évictions doit être vidée après persistance');
+        reason:
+            'A4-T9 : la file d\'évictions doit être vidée après persistance');
     expect(nbVersionsArchiveesAvant, greaterThan(0),
-        reason: 'TÉMOIN : l\'archive contenait déjà des versions avant l\'appel');
+        reason:
+            'TÉMOIN : l\'archive contenait déjà des versions avant l\'appel');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -891,7 +916,8 @@ void main() {
   //  Avec 8 puis 9 courses résolues, on est dans la branche « poids figés —
   //  apprentissage par règles de base uniquement ».
   // ═════════════════════════════════════════════════════════════════════════
-  test('A4-T10a — moins de 10 résultats SANS nouveau résultat : aucune '
+  test(
+      'A4-T10a — moins de 10 résultats SANS nouveau résultat : aucune '
       'mutation, et le repli « règles de base » n\'est PAS déclenché',
       () async {
     final svc = IaMemoryService.instance;
@@ -908,31 +934,31 @@ void main() {
     expect(svc.pronosticsAvecResultat.length, 8,
         reason: 'TÉMOIN : 8 résultats < 10 ⇒ branche `_apprendreReglesBase`');
     expect(
-        svc.pronosticsAvecResultat.where((p) => p.scoresCriteres.isNotEmpty).length,
+        svc.pronosticsAvecResultat
+            .where((p) => p.scoresCriteres.isNotEmpty)
+            .length,
         8,
         reason: 'TÉMOIN : les 8 portent des scoresCriteres, sinon '
             '`avecScores.length < 3` sortirait avant même le repli');
     expect(
-        svc.pronosticsAvecResultat
-            .map((p) => p.varianceScores!)
-            .toSet()
-            .length,
+        svc.pronosticsAvecResultat.map((p) => p.varianceScores!).toSet().length,
         8,
         reason: 'TÉMOIN : 8 variances DISTINCTES ⇒ `_mettreAJourCalibration` '
             'franchirait l.4143 et l.4149 — c\'est bien la garde '
             '`nbNouveauxResultats > 0` qui protège, pas un retour anticipé');
     expect(svc.poids.nbMisesAJour, 137, reason: 'TÉMOIN : poids non triviaux');
-    expect(svc.journal.length, 1, reason: 'TÉMOIN : journal initial = 1 entrée');
+    expect(svc.journal.length, 1,
+        reason: 'TÉMOIN : journal initial = 1 entrée');
     expect(prefs.getString('ia_precision_v2'), isNull,
         reason: 'TÉMOIN : chemin de réinjection l.4643 réellement parcouru');
 
     final avant = _EtatIA.prendre(prefs);
-    final avantJournalMethodes =
-        svc.journal.map((e) => e.methode).toList()..sort();
+    final avantJournalMethodes = svc.journal.map((e) => e.methode).toList()
+      ..sort();
     final resultat = await svc.analyseJourneeComplete(date: jour);
     final apres = _EtatIA.prendre(prefs);
-    final apresJournalMethodes =
-        svc.journal.map((e) => e.methode).toList()..sort();
+    final apresJournalMethodes = svc.journal.map((e) => e.methode).toList()
+      ..sort();
 
     // ignore: avoid_print
     print('[A4-T10a] succes=${resultat.succes} '
@@ -940,7 +966,8 @@ void main() {
         'nbCoursesAnalysees=${resultat.nbCoursesAnalysees} '
         'erreurs=${resultat.erreurs}');
     // ignore: avoid_print
-    print('[A4-T10a] nbMisesAJour ${avant.nbMisesAJour} → ${apres.nbMisesAJour} '
+    print(
+        '[A4-T10a] nbMisesAJour ${avant.nbMisesAJour} → ${apres.nbMisesAJour} '
         '| journal ${json.decode(avant.journal).length} → '
         '${json.decode(apres.journal).length}');
 
@@ -998,7 +1025,8 @@ void main() {
             'l.4123, regles = l.4358)');
   });
 
-  test('A4-T10b — moins de 10 résultats AVEC un vrai nouveau résultat : '
+  test(
+      'A4-T10b — moins de 10 résultats AVEC un vrai nouveau résultat : '
       'le repli « règles de base » apprend LÉGITIMEMENT', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -1036,7 +1064,8 @@ void main() {
 
     // ── TÉMOIN : on est bien resté sous le seuil de 10 ───────────────────
     expect(svc.pronosticsAvecResultat.length, 9,
-        reason: 'TÉMOIN : 9 résultats < 10 ⇒ branche repli `_apprendreReglesBase`');
+        reason:
+            'TÉMOIN : 9 résultats < 10 ⇒ branche repli `_apprendreReglesBase`');
 
     // ── L'apprentissage a EU LIEU (9 < 10 n'est PAS une raison de ne rien
     //    apprendre — arbitrage T10) ────────────────────────────────────────
@@ -1046,10 +1075,9 @@ void main() {
             '${apres.nbMisesAJour}. Sinon le repli serait cassé');
     expect(json.decode(apres.journal).length,
         greaterThan(json.decode(avant.journal).length),
-        reason: 'A4-T10b : une entrée de journal doit être ajoutée par le repli');
-    expect(
-        svc.journal.any((e) => e.methode == 'regles'),
-        isTrue,
+        reason:
+            'A4-T10b : une entrée de journal doit être ajoutée par le repli');
+    expect(svc.journal.any((e) => e.methode == 'regles'), isTrue,
         reason: 'A4-T10b : l\'entrée doit porter `methode: "regles"` — '
             'preuve que c\'est bien le repli qui a appris '
             '(méthodes présentes : '
@@ -1078,7 +1106,8 @@ void main() {
     final r = await svc.analyseJourneeComplete(date: jour);
     final e2 = _EtatIA.prendre(prefs);
     expect(r.nbNouveauxResultats, 0,
-        reason: 'TÉMOIN : le résultat vient d\'être consommé, plus rien de neuf');
+        reason:
+            'TÉMOIN : le résultat vient d\'être consommé, plus rien de neuf');
     expect(_EtatIA.differences(e1, e2), isEmpty,
         reason: _EtatIA.rapport(
             'A4-T10b : répétition après apprentissage légitime', e1, e2));

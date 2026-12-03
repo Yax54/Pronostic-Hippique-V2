@@ -75,7 +75,8 @@ ZtCourse _course(int num, String date) => ZtCourse(
       dateStr: date,
     );
 
-ZtReunion _reunion({String code = 'R1', int nbCourses = 2, required String date}) =>
+ZtReunion _reunion(
+        {String code = 'R1', int nbCourses = 2, required String date}) =>
     ZtReunion(
       code: code,
       lieu: 'Vincennes',
@@ -136,7 +137,8 @@ void main() {
   //  On teste ici la seconde, en reproduisant exactement la structure de
   //  production : corps asynchrone, `await` sur la chaîne, relâchement après.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V12/L1 — un listener qui réécrit dans le service ne boucle pas', () async {
+  test('V12/L1 — un listener qui réécrit dans le service ne boucle pas',
+      () async {
     final svc = IaMemoryService.instance;
     int appels = 0;
     bool verrou = false;
@@ -200,7 +202,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  L2 — Retour au premier plan après minuit : la date se recale
   // ═══════════════════════════════════════════════════════════════════════
-  test('V12/L2 — après minuit, le retour au premier plan recale la date', () async {
+  test('V12/L2 — après minuit, le retour au premier plan recale la date',
+      () async {
     final hier = _j(-1);
     final auj = _j(0);
 
@@ -282,7 +285,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  L6 — Persistance et absence de doublons après un second passage
   // ═══════════════════════════════════════════════════════════════════════
-  test('V12/L6 — second retour au premier plan : aucun doublon, mémoire intacte',
+  test(
+      'V12/L6 — second retour au premier plan : aucun doublon, mémoire intacte',
       () async {
     final auj = _fmt(_j(0));
     final reunions = [_reunion(code: 'R1', nbCourses: 3, date: auj)];
@@ -320,16 +324,23 @@ void main() {
   //  dans le fichier réel — même méthode que V11/H8/4c.
   // ═══════════════════════════════════════════════════════════════════════
   test('V12/L7 — le code de production déclare bien l\'observateur', () {
-    final src = File('lib/screens/ia_performance_screen.dart').readAsStringSync();
+    final src =
+        File('lib/screens/ia_performance_screen.dart').readAsStringSync();
 
-    expect(src.contains('with SingleTickerProviderStateMixin, WidgetsBindingObserver'),
-        isTrue, reason: 'le mixin doit être déclaré sur l\'état de l\'écran');
+    expect(
+        src.contains(
+            'with SingleTickerProviderStateMixin, WidgetsBindingObserver'),
+        isTrue,
+        reason: 'le mixin doit être déclaré sur l\'état de l\'écran');
     expect(src.contains('WidgetsBinding.instance.addObserver(this)'), isTrue,
         reason: 'l\'observateur doit être enregistré');
     expect(src.contains('WidgetsBinding.instance.removeObserver(this)'), isTrue,
         reason: 'l\'observateur doit être retiré dans dispose()');
-    expect(src.contains('void didChangeAppLifecycleState(AppLifecycleState state)'),
-        isTrue, reason: 'la méthode de cycle de vie doit exister');
+    expect(
+        src.contains(
+            'void didChangeAppLifecycleState(AppLifecycleState state)'),
+        isTrue,
+        reason: 'la méthode de cycle de vie doit exister');
     expect(
         src.contains('if (state != AppLifecycleState.resumed) return;'), isTrue,
         reason: 'seul `resumed` doit déclencher un rechargement');
@@ -343,15 +354,16 @@ void main() {
     expect(src.contains('Future<void> _syncTrackedCoursesToIa() async'), isTrue,
         reason: '_syncTrackedCoursesToIa doit renvoyer son Future');
     expect(src.contains('await _syncTrackedCoursesToIa();'), isTrue,
-        reason: 'la sync doit être ATTENDUE, sinon le verrou est relâché trop tôt');
-    expect(src.contains('await IaMemoryService.instance.mettreAJourStatsTypes('),
+        reason:
+            'la sync doit être ATTENDUE, sinon le verrou est relâché trop tôt');
+    expect(
+        src.contains('await IaMemoryService.instance.mettreAJourStatsTypes('),
         isTrue,
         reason: 'mettreAJourStatsTypes doit être attendu : c\'est sa '
             'notification qui referme la boucle');
 
     // Aucun Timer ne doit avoir été introduit (interdiction explicite).
-    final blocLoadStats = src.substring(
-        src.indexOf('void _loadStats()'),
+    final blocLoadStats = src.substring(src.indexOf('void _loadStats()'),
         src.indexOf('Future<void> _loadStatsCorps() async'));
     expect(blocLoadStats.contains('Timer'), isFalse,
         reason: 'aucun Timer ne doit être ajouté (interdiction utilisateur)');
@@ -386,12 +398,12 @@ void main() {
 
     svc.addListener(loadStats);
 
-    loadStats();                                   // 1er déclenchement
+    loadStats(); // 1er déclenchement
     await Future.delayed(const Duration(milliseconds: 150));
     expect(appels, 1);
     expect(verrou, isFalse, reason: 'le verrou doit être relâché après la fin');
 
-    loadStats();                                   // 2e déclenchement légitime
+    loadStats(); // 2e déclenchement légitime
     await Future.delayed(const Duration(milliseconds: 150));
     svc.removeListener(loadStats);
 
@@ -405,10 +417,13 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  L8 — L'ordre des opérations de dispose() est correct
   // ═══════════════════════════════════════════════════════════════════════
-  test('V12/L8 — dispose() retire l\'observateur avant de libérer le reste', () {
-    final src = File('lib/screens/ia_performance_screen.dart').readAsStringSync();
+  test('V12/L8 — dispose() retire l\'observateur avant de libérer le reste',
+      () {
+    final src =
+        File('lib/screens/ia_performance_screen.dart').readAsStringSync();
     final iRemove = src.indexOf('WidgetsBinding.instance.removeObserver(this)');
-    final iListener = src.indexOf('IaMemoryService.instance.removeListener(_loadStats)');
+    final iListener =
+        src.indexOf('IaMemoryService.instance.removeListener(_loadStats)');
     final iTabDispose = src.indexOf('_tabCtrl.dispose();');
 
     expect(iRemove, greaterThan(0));

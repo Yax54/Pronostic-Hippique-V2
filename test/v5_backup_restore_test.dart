@@ -119,8 +119,25 @@ ScoresCriteres _criteres({double decalage = 0.0}) => ScoresCriteres(
 
 /// Les 19 clés courtes du JSON `ScoresCriteres` (ordre de toJson).
 const List<String> kClesCourt = [
-  'f', 'g', 'r', 'c', 'k', 'v', 'd', 'ds', 'j', 'rp',
-  'hp', 'en', 'el', 'tr', 'dv', 'pr', 'pg', 'mc', 'pd',
+  'f',
+  'g',
+  'r',
+  'c',
+  'k',
+  'v',
+  'd',
+  'ds',
+  'j',
+  'rp',
+  'hp',
+  'en',
+  'el',
+  'tr',
+  'dv',
+  'pr',
+  'pg',
+  'mc',
+  'pd',
 ];
 
 /// Pronostic complet : scores IA, 19 critères par cheval, résultat réel.
@@ -230,7 +247,8 @@ StatsPrecisionParType _precision(String type, int nb, int bons) {
 
 StatsParLabel _label(String lb, int nb, int t1, int t3, int t5) =>
     StatsParLabel(label: lb, nbTotal: nb, nbTop1: t1, nbTop3: t3, nbTop5: t5)
-      ..historique.add({'d': '2026-03-10', 'nb': nb, 't1': t1, 't3': t3, 't5': t5});
+      ..historique
+          .add({'d': '2026-03-10', 'nb': nb, 't1': t1, 't3': t3, 't5': t5});
 
 /// Encode une liste de pronostics au format gzip+base64 — exactement comme
 /// `IaMemoryService._save()` quand `_useCompression && length > 20`.
@@ -255,8 +273,7 @@ Map<String, Object> _prefsCompletes({
     'ia_precision_migrated_v3': true,
     'ia_poids_v3': json.encode(poidsJson),
     'ia_seuils_v1': json.encode(seuilsJson),
-    'ia_pronostics_v2':
-        pronostics.map((p) => json.encode(p.toJson())).toList(),
+    'ia_pronostics_v2': pronostics.map((p) => json.encode(p.toJson())).toList(),
     'ia_journal_v2': journal.map((j) => json.encode(j.toJson())).toList(),
     'ia_precision_v2':
         json.encode(precision.map((k, v) => MapEntry(k, v.toJson()))),
@@ -399,7 +416,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V5/T1 — Cycle complet : export → fichier JSON → restauration → reload
   // ═══════════════════════════════════════════════════════════════════════
-  test('V5/T1 — cycle complet export → fichier → restauration → rechargement', () async {
+  test('V5/T1 — cycle complet export → fichier → restauration → rechargement',
+      () async {
     final pronostics = [
       _pronostic(courseKey: 'R1C1_10032026', avecResultat: true),
       _pronostic(courseKey: 'R2C3_10032026'),
@@ -433,13 +451,23 @@ void main() {
     expect(export.fileName, contains('backup_pronostic_hippique_'));
     expect(export.fileName, endsWith('.json'));
 
-    final contenu = json.decode(await fichier.readAsString()) as Map<String, dynamic>;
+    final contenu =
+        json.decode(await fichier.readAsString()) as Map<String, dynamic>;
     expect(contenu['appName'], 'Pronostic Hippique');
     expect(contenu['version'], isNotNull);
     expect(contenu['dateBackup'], isNotNull);
     for (final groupe in [
-      'ia', 'configIA', 'paris', 'alertes', 'profil', 'widget',
-      'laboIA', 'auditCache', 'grosParis', 'elo_service', 'cote',
+      'ia',
+      'configIA',
+      'paris',
+      'alertes',
+      'profil',
+      'widget',
+      'laboIA',
+      'auditCache',
+      'grosParis',
+      'elo_service',
+      'cote',
     ]) {
       expect(contenu.containsKey(groupe), isTrue,
           reason: 'groupe "$groupe" absent du JSON exporté');
@@ -462,8 +490,7 @@ void main() {
     ]));
 
     final import = await BackupService.instance.importerDepuisFichier();
-    expect(import.succes, isTrue,
-        reason: 'import échoué : ${import.erreur}');
+    expect(import.succes, isTrue, reason: 'import échoué : ${import.erreur}');
     expect(import.nbPronosticsIA, 2);
 
     // ── rechargement de la mémoire IA ───────────────────────────────────
@@ -503,7 +530,8 @@ void main() {
       },
       labels: {
         '🥇 FAVORI IA': _label('🥇 FAVORI IA', 9, 4, 7, 8),
-        '⚡ Coup préparé possible': _label('⚡ Coup préparé possible', 5, 1, 3, 4),
+        '⚡ Coup préparé possible':
+            _label('⚡ Coup préparé possible', 5, 1, 3, 4),
       },
     ));
     await _installerElo(kEloAttendus);
@@ -540,7 +568,8 @@ void main() {
       expect(dst.hippodrome, src.hippodrome, reason: 'hippodrome #$i');
       expect(dst.discipline, src.discipline, reason: 'discipline #$i');
       expect(dst.datePronostic.toIso8601String(),
-          src.datePronostic.toIso8601String(), reason: 'datePronostic #$i');
+          src.datePronostic.toIso8601String(),
+          reason: 'datePronostic #$i');
 
       // ── Scores IA (numéro → score, au bit près) ──────────────────────
       expect(dst.scoresIA.keys.toSet(), src.scoresIA.keys.toSet(),
@@ -556,10 +585,12 @@ void main() {
       for (final num in src.scoresCriteres.keys) {
         final a = src.scoresCriteres[num]!;
         final b = dst.scoresCriteres[num]!;
-        expect(kClesCourt.length, 19, reason: 'le contrat est bien 19 critères');
+        expect(kClesCourt.length, 19,
+            reason: 'le contrat est bien 19 critères');
         // comparaison exhaustive via le JSON canonique des 19 clés
         expect(json.encode(b.toJson()), json.encode(a.toJson()),
-            reason: 'les 19 critères du cheval $num (#$i) doivent être identiques');
+            reason:
+                'les 19 critères du cheval $num (#$i) doivent être identiques');
         // contrôle explicite champ par champ (détecte une clé oubliée)
         expect(b.forme, a.forme);
         expect(b.gains, a.gains);
@@ -622,7 +653,8 @@ void main() {
     expect(svc.poids.nbMisesAJour, 137);
     expect(svc.poids.calibrationScore, 68.3125);
     expect(svc.poids.dernierGradient, {'forme': 0.0125, 'elo': -0.0075});
-    expect(svc.poids.correlations, {'forme|cote': 0.4125, 'elo|gains': -0.1875});
+    expect(
+        svc.poids.correlations, {'forme|cote': 0.4125, 'elo|gains': -0.1875});
     expect(svc.poids.poidsIndices.poidsCriteres, 0.4321);
     expect(svc.poids.poidsParDiscipline['TROT_ATTELE']?['forme'], 0.30);
 
@@ -663,25 +695,29 @@ void main() {
 
   /// Prefs représentant un appareil dont les pronostics sont stockés en
   /// gzip+base64 (clé `ia_pronostics_v2_gz`), format actuel de `_save()`.
-  Map<String, Object> prefsGzip(List<IaPronostic> pronostics) => <String, Object>{
+  Map<String, Object> prefsGzip(List<IaPronostic> pronostics) =>
+      <String, Object>{
         'ia_precision_migrated_v3': true,
         'ia_poids_v3': json.encode(_poidsPersonnalise()),
         'ia_seuils_v1': json.encode(_seuilsPersonnalises().toJson()),
         'ia_pronostics_v2_gz': _gzEncode(pronostics),
-        'ia_journal_v2': [_journal(0)].map((j) => json.encode(j.toJson())).toList(),
+        'ia_journal_v2':
+            [_journal(0)].map((j) => json.encode(j.toJson())).toList(),
         'ia_precision_v2': json.encode({}),
         'ia_stats_labels_v1': json.encode({}),
         'ia_stats_types_v1': <String>[],
       };
 
   /// Prefs « ancien format » : pronostics en StringList JSON, pas de gzip.
-  Map<String, Object> prefsJson(List<IaPronostic> pronostics) => <String, Object>{
+  Map<String, Object> prefsJson(List<IaPronostic> pronostics) =>
+      <String, Object>{
         'ia_precision_migrated_v3': true,
         'ia_poids_v3': json.encode(_poidsPersonnalise()),
         'ia_seuils_v1': json.encode(_seuilsPersonnalises().toJson()),
         'ia_pronostics_v2':
             pronostics.map((p) => json.encode(p.toJson())).toList(),
-        'ia_journal_v2': [_journal(0)].map((j) => json.encode(j.toJson())).toList(),
+        'ia_journal_v2':
+            [_journal(0)].map((j) => json.encode(j.toJson())).toList(),
         'ia_precision_v2': json.encode({}),
         'ia_stats_labels_v1': json.encode({}),
         'ia_stats_types_v1': <String>[],
@@ -757,7 +793,8 @@ void main() {
     // ignore: avoid_print
     print('  [T3] ia_pronostics_v2 restauré : ${jsonRestaure?.length} entrées');
     // ignore: avoid_print
-    print('  [T3] mémoire IA après restauration : ${enMemoire.length} pronostics '
+    print(
+        '  [T3] mémoire IA après restauration : ${enMemoire.length} pronostics '
         '(RSRC=${enMemoire.where((p) => p.courseKey.startsWith('RSRC')).length}, '
         'RLOC=${enMemoire.where((p) => p.courseKey.startsWith('RLOC')).length})');
     // ignore: avoid_print
@@ -823,9 +860,11 @@ void main() {
     print('  [T4] gz restauré présent : '
         '${prefs.getString('ia_pronostics_v2_gz') != null}');
     // ignore: avoid_print
-    print('  [T4] résidu ia_pronostics_v2 local : ${residuJson?.length} entrées');
+    print(
+        '  [T4] résidu ia_pronostics_v2 local : ${residuJson?.length} entrées');
     // ignore: avoid_print
-    print('  [T4] mémoire IA après restauration : ${enMemoire.length} pronostics '
+    print(
+        '  [T4] mémoire IA après restauration : ${enMemoire.length} pronostics '
         '(RSRC=${enMemoire.where((p) => p.courseKey.startsWith('RSRC')).length}, '
         'RLOC=${enMemoire.where((p) => p.courseKey.startsWith('RLOC')).length})');
 
@@ -963,7 +1002,8 @@ void main() {
     await IaMemoryService.instance.recharger();
     final (export, bytes) = await exporterVersMemoire();
     final contenu = json.decode(utf8.decode(bytes)) as Map<String, dynamic>;
-    expect((contenu['ia'] as Map<String, dynamic>).containsKey('ia_rapports_v1'),
+    expect(
+        (contenu['ia'] as Map<String, dynamic>).containsKey('ia_rapports_v1'),
         isFalse,
         reason: 'le backup ne contient pas ia_rapports_v1');
 
@@ -1039,8 +1079,7 @@ void main() {
     await EloService.instance.importerDepuisBackup({
       'LOCAL|TROT_ATTELE':
           const EloScore(nomCheval: 'LOCAL', rating: 2100.0).toJson(),
-      'AUTRE|PLAT':
-          const EloScore(nomCheval: 'AUTRE', rating: 2450.0).toJson(),
+      'AUTRE|PLAT': const EloScore(nomCheval: 'AUTRE', rating: 2450.0).toJson(),
     });
     await IaMemoryService.instance.recharger();
     expect(IaMemoryService.instance.poids.nbMisesAJour, 999,
@@ -1117,9 +1156,11 @@ void main() {
         reason: 'aucune mise à jour de poids ne doit être comptée');
     expect(apres['calibration'], 68.3125,
         reason: 'aucune recalibration ne doit avoir lieu');
-    expect(apres['dernierGradient'], json.encode({'forme': 0.0125, 'elo': -0.0075}),
+    expect(apres['dernierGradient'],
+        json.encode({'forme': 0.0125, 'elo': -0.0075}),
         reason: 'aucun gradient ne doit avoir été calculé');
-    expect(apres['correlations'], json.encode({'forme|cote': 0.4125, 'elo|gains': -0.1875}),
+    expect(apres['correlations'],
+        json.encode({'forme|cote': 0.4125, 'elo|gains': -0.1875}),
         reason: 'aucune corrélation ne doit avoir été recalculée');
 
     // ── Aucune entrée de journal supplémentaire ──────────────────────────
@@ -1186,7 +1227,8 @@ void main() {
     // Le flag étant présent ET restauré à true, la branche ne s'exécute pas :
     // c'est prouvé par V5/T7 (précision et poids inchangés).
     final poidsAvant = json.encode(IaMemoryService.instance.poids.toJson());
-    final seuilsAvant = json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
+    final seuilsAvant =
+        json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
 
     final import = await restaurerDepuis(
         export, await File(export.filePath!).readAsBytes());
@@ -1269,7 +1311,8 @@ void main() {
     // sérialisée par le repository, comme EloService) : on la cherche donc
     // là où B4 l'a placée.
     expect(contenu.containsKey('resultatsGrosParis'), isTrue,
-        reason: 'B4 : les résultats utilisateur doivent figurer dans le backup');
+        reason:
+            'B4 : les résultats utilisateur doivent figurer dans le backup');
 
     // Et AUCUNE autre clé de _keysGrosParis n'a été ajoutée : le périmètre
     // de la correction reste strictement celui demandé.
@@ -1364,8 +1407,8 @@ void main() {
     expect(apres.tous.length, 2, reason: 'les 2 résultats doivent revenir');
 
     // ── Intégrité champ par champ, sans doublon ─────────────────────────
-    final quint = apres.tous
-        .firstWhere((e) => e.courseKey == 'R1C1_10032026' && e.typePari == 'Quinté+');
+    final quint = apres.tous.firstWhere(
+        (e) => e.courseKey == 'R1C1_10032026' && e.typePari == 'Quinté+');
     expect(quint.gagnant, isTrue);
     expect(quint.ordreExact, isTrue);
     expect(quint.nbTrouves, 5);
@@ -1379,8 +1422,8 @@ void main() {
     expect(quint.utilisableApprentissage, isFalse,
         reason: 'grosParisSurveiller ne doit JAMAIS alimenter le gradient');
 
-    final quarte = apres.tous
-        .firstWhere((e) => e.courseKey == 'R4C2_11032026' && e.typePari == 'Quarté+');
+    final quarte = apres.tous.firstWhere(
+        (e) => e.courseKey == 'R4C2_11032026' && e.typePari == 'Quarté+');
     expect(quarte.gagnant, isFalse, reason: 'un perdant doit le rester');
     expect(quarte.ordreExact, isFalse);
     expect(quarte.nbTrouves, 2);
@@ -1422,7 +1465,8 @@ void main() {
   //  pronostic_resultats_repository_v2 doit toujours pouvoir être restaurée
   //  sans erreur ».
   // ═══════════════════════════════════════════════════════════════════════
-  test('V5/T14 — ancien backup sans resultatsGrosParis : restauration OK et '
+  test(
+      'V5/T14 — ancien backup sans resultatsGrosParis : restauration OK et '
       'résultats locaux préservés', () async {
     // ── Appareil SOURCE : backup d'avant B4 ─────────────────────────────
     SharedPreferences.setMockInitialValues(
@@ -1440,8 +1484,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await PronosticResultatsRepository.instance
         .restaurerDepuisBackup({'pronosticResultats': []});
-    await PronosticResultatsRepository.instance
-        .ajouterOuRemplacer(_resultat(
+    await PronosticResultatsRepository.instance.ajouterOuRemplacer(_resultat(
       courseKey: 'RLOC_15032026',
       typePari: 'Quinté+',
       source: 'grosParisSurveiller',
@@ -1450,8 +1493,7 @@ void main() {
       nbTrouves: 5,
       nbRequis: 5,
     ));
-    await PronosticResultatsRepository.instance
-        .ajouterOuRemplacer(_resultat(
+    await PronosticResultatsRepository.instance.ajouterOuRemplacer(_resultat(
       courseKey: 'RLOC_16032026',
       typePari: 'Tiercé',
       source: 'programme',
@@ -1460,8 +1502,9 @@ void main() {
       nbTrouves: 1,
       nbRequis: 3,
     ));
-    final locauxAvant = json.encode(
-        PronosticResultatsRepository.instance.tous.map((e) => e.toJson()).toList());
+    final locauxAvant = json.encode(PronosticResultatsRepository.instance.tous
+        .map((e) => e.toJson())
+        .toList());
 
     // ── Restauration de l'ANCIEN backup : ne doit pas lever d'exception ─
     final import = await restaurerDepuis(export, bytesAnciens);
@@ -1472,8 +1515,7 @@ void main() {
     final apres = PronosticResultatsRepository.instance;
     expect(apres.tous.length, 2,
         reason: "l'absence de la clé ne doit RIEN toucher en local");
-    expect(
-        json.encode(apres.tous.map((e) => e.toJson()).toList()), locauxAvant,
+    expect(json.encode(apres.tous.map((e) => e.toJson()).toList()), locauxAvant,
         reason: 'préservation exacte, aucune modification');
     expect(apres.tous.map((e) => e.courseKey).toSet(),
         {'RLOC_15032026', 'RLOC_16032026'});
@@ -1488,8 +1530,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('V5/T15 — exporterDonnees() ne modifie rien en local (octet à octet)',
       () async {
-    SharedPreferences.setMockInitialValues(
-        prefsJson([_pronostic(courseKey: 'RSRC_10032026', avecResultat: true)]));
+    SharedPreferences.setMockInitialValues(prefsJson(
+        [_pronostic(courseKey: 'RSRC_10032026', avecResultat: true)]));
     await _installerElo(kEloAttendus);
     await IaMemoryService.instance.recharger();
     for (final r in [
@@ -1521,15 +1563,14 @@ void main() {
     // Snapshot AVANT : disque + état en mémoire
     final disqueAvant =
         prefsAvant.getString(PronosticResultatsRepository.storageKey);
-    final memoireAvant = json.encode(PronosticResultatsRepository.instance
-        .tous
+    final memoireAvant = json.encode(PronosticResultatsRepository.instance.tous
         .map((e) => e.toJson())
         .toList());
     final snapshotAvant = _snapshotMemoire();
-    final nbResultatsAvant =
-        PronosticResultatsRepository.instance.exporterPourBackup()['nbResultats'];
-    final nbGagnantsAvant =
-        PronosticResultatsRepository.instance.exporterPourBackup()['nbGagnants'];
+    final nbResultatsAvant = PronosticResultatsRepository.instance
+        .exporterPourBackup()['nbResultats'];
+    final nbGagnantsAvant = PronosticResultatsRepository.instance
+        .exporterPourBackup()['nbGagnants'];
 
     expect(disqueAvant, isNotNull, reason: 'état de départ non persisté');
 
@@ -1543,8 +1584,7 @@ void main() {
     final prefsApres = await SharedPreferences.getInstance();
     final disqueApres =
         prefsApres.getString(PronosticResultatsRepository.storageKey);
-    final memoireApres = json.encode(PronosticResultatsRepository.instance
-        .tous
+    final memoireApres = json.encode(PronosticResultatsRepository.instance.tous
         .map((e) => e.toJson())
         .toList());
 
@@ -1564,7 +1604,8 @@ void main() {
     final contenuFichier =
         json.decode(await File(export1.filePath!).readAsString())
             as Map<String, dynamic>;
-    final blocFichier = contenuFichier['resultatsGrosParis'] as Map<String, dynamic>;
+    final blocFichier =
+        contenuFichier['resultatsGrosParis'] as Map<String, dynamic>;
     expect(json.encode(blocFichier),
         json.encode(PronosticResultatsRepository.instance.exporterPourBackup()),
         reason: "le backup reflète l'état local à l'identique");
@@ -1649,12 +1690,16 @@ void main() {
     // Fabrication d'un backup hybride : on ajoute la clé gzip au JSON exporté
     final contenu = json.decode(utf8.decode(bytes)) as Map<String, dynamic>;
     final ia = contenu['ia'] as Map<String, dynamic>;
-    ia['ia_pronostics_v2_gz'] = {'type': 'String', 'value': _gzEncode(gzSource)};
+    ia['ia_pronostics_v2_gz'] = {
+      'type': 'String',
+      'value': _gzEncode(gzSource)
+    };
     final hybrides = utf8.encode(json.encode(contenu));
 
     // ignore: avoid_print
-    print('  [T11] backup hybride : json=${(ia['ia_pronostics_v2'] as Map)['value']}'
-        .replaceAll(RegExp(r'\[.*\]'), '[3 pronostics RJSON]'));
+    print(
+        '  [T11] backup hybride : json=${(ia['ia_pronostics_v2'] as Map)['value']}'
+            .replaceAll(RegExp(r'\[.*\]'), '[3 pronostics RJSON]'));
     // ignore: avoid_print
     print('  [T11] backup hybride : gz présent = '
         '${ia.containsKey('ia_pronostics_v2_gz')} (7 pronostics RGZ)');
@@ -1673,7 +1718,8 @@ void main() {
     final enMemoire = IaMemoryService.instance.pronostics;
 
     final nbGz = enMemoire.where((p) => p.courseKey.startsWith('RGZ')).length;
-    final nbJson = enMemoire.where((p) => p.courseKey.startsWith('RJSON')).length;
+    final nbJson =
+        enMemoire.where((p) => p.courseKey.startsWith('RJSON')).length;
 
     // ignore: avoid_print
     print('  [T11] après restauration : gz=${gzApres != null}, '
@@ -1717,7 +1763,10 @@ void main() {
 
     // Trois fichiers invalides : mauvais appName, JSON tronqué, fichier vide
     for (final (nom, contenu) in <(String, String)>[
-      ('mauvais appName', json.encode({'appName': 'Autre App', 'version': '9.0'})),
+      (
+        'mauvais appName',
+        json.encode({'appName': 'Autre App', 'version': '9.0'})
+      ),
       ('JSON tronqué', '{"appName": "Pronostic Hippique", "ia": {'),
       ('vide', ''),
     ]) {

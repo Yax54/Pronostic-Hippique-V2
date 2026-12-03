@@ -233,7 +233,9 @@ void main() {
     // Thread principal : ELO réel chargé
     await EloService.instance.importerDepuisBackup(_eloJson());
     expect(
-      EloService.instance.getScore('CHEVAL A', discipline: 'Trot Attelé').rating,
+      EloService.instance
+          .getScore('CHEVAL A', discipline: 'Trot Attelé')
+          .rating,
       closeTo(1800.0, 0.01),
       reason: 'Sur le thread principal, EloService est bien chargé',
     );
@@ -328,7 +330,8 @@ void main() {
     final reference = _criteresEloThreadPrincipal(course);
 
     // Isolate : avec restauration (D3)
-    await EloService.instance.reinitialiser(); // l'isolate ne doit PAS en dépendre
+    await EloService.instance
+        .reinitialiser(); // l'isolate ne doit PAS en dépendre
     final dansIsolate = await compute(
       _calculerMDansIsolate,
       _ProbePayload(course, _eloJson()),
@@ -348,8 +351,7 @@ void main() {
   // ratings sont en mémoire, le calcul est correct. D3 n'ajoute donc
   // aucune formule, il branche une alimentation.
   // ═════════════════════════════════════════════════════════════════════
-  test('V2/T5 — MÉCANISME : charger les ratings suffit à corriger M',
-      () async {
+  test('V2/T5 — MÉCANISME : charger les ratings suffit à corriger M', () async {
     final course = _course();
     expect(_criteresEloThreadPrincipal(course).values.toSet().length, 1,
         reason: 'État initial : M neutralisé');
@@ -426,7 +428,8 @@ void main() {
   //
   // ⚠️ AUCUN CALCUL ELO N'EST MODIFIÉ. On lit `scoreElo` tel quel.
   // ═════════════════════════════════════════════════════════════════════
-  test('V2/T7 — inconnu=50.0 / authentique 1500=37.5 / authentique autre=formule',
+  test(
+      'V2/T7 — inconnu=50.0 / authentique 1500=37.5 / authentique autre=formule',
       () async {
     final course = _courseAvecInconnu();
 

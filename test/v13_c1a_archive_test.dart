@@ -202,16 +202,31 @@ IaPronostic _prono({
     discipline: 'Trot Attelé',
     datePronostic: date ?? DateTime.now(),
     scoresIA: {
-      for (var i = 1; i <= 5; i++) '$i': 100.0 - (i - 1) * 8.0 + favoriNum * 0.01,
+      for (var i = 1; i <= 5; i++)
+        '$i': 100.0 - (i - 1) * 8.0 + favoriNum * 0.01,
     },
     scoresCriteres: criteres ??
         {
           for (var i = 1; i <= 5; i++)
             '$i': const ScoresCriteres(
-              forme: 60, gains: 60, record: 60, cote: 60, constance: 60,
-              victoires: 60, discipline: 60, distSpec: 60, jockey: 60,
-              repos: 60, hippo: 60, entraineur: 60, elo: 60, terrain: 60,
-              divergence: 60, poidsRel: 60, progression: 60, mouvCote: 60,
+              forme: 60,
+              gains: 60,
+              record: 60,
+              cote: 60,
+              constance: 60,
+              victoires: 60,
+              discipline: 60,
+              distSpec: 60,
+              jockey: 60,
+              repos: 60,
+              hippo: 60,
+              entraineur: 60,
+              elo: 60,
+              terrain: 60,
+              divergence: 60,
+              poidsRel: 60,
+              progression: 60,
+              mouvCote: 60,
               placeDepart: 60,
             ),
         },
@@ -246,10 +261,24 @@ List<Map<String, dynamic>> _itemsBatch(int debut, int fin, {int r = 1}) {
         'scoresCriteres': {
           for (var k = 1; k <= 8; k++)
             '$k': const ScoresCriteres(
-              forme: 60, gains: 60, record: 60, cote: 60, constance: 60,
-              victoires: 60, discipline: 60, distSpec: 60, jockey: 60,
-              repos: 60, hippo: 60, entraineur: 60, elo: 60, terrain: 60,
-              divergence: 60, poidsRel: 60, progression: 60, mouvCote: 60,
+              forme: 60,
+              gains: 60,
+              record: 60,
+              cote: 60,
+              constance: 60,
+              victoires: 60,
+              discipline: 60,
+              distSpec: 60,
+              jockey: 60,
+              repos: 60,
+              hippo: 60,
+              entraineur: 60,
+              elo: 60,
+              terrain: 60,
+              divergence: 60,
+              poidsRel: 60,
+              progression: 60,
+              mouvCote: 60,
               placeDepart: 60,
             ),
         },
@@ -262,13 +291,27 @@ List<Map<String, dynamic>> _itemsBatch(int debut, int fin, {int r = 1}) {
 Map<String, Object> _prefsVides() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -314,7 +357,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('T — Invariance de l\'apprentissage', () {
-    test('T1a — calibrationScore inchangé avec 600 pronostics (archive ON)', () async {
+    test('T1a — calibrationScore inchangé avec 600 pronostics (archive ON)',
+        () async {
       final svc = IaMemoryService.instance;
       for (var i = 0; i < 600; i++) {
         final p = _prono(
@@ -330,17 +374,21 @@ void main() {
       await IaArchiveService.instance.persisterEnAttente();
       final apres = svc.poids.calibrationScore;
       expect(apres, avant,
-          reason: 'calibrationScore ne doit jamais être modifié par l\'archive');
+          reason:
+              'calibrationScore ne doit jamais être modifié par l\'archive');
     });
 
-    test('T2 — poids identiques caractère par caractère (archive ON vs OFF)', () async {
+    test('T2 — poids identiques caractère par caractère (archive ON vs OFF)',
+        () async {
       final svc = IaMemoryService.instance;
       final ref = json.encode(svc.poids.toJson());
 
       for (var i = 0; i < 300; i++) {
-        IaArchiveService.instance.enregistrerEviction(
-            _prono(courseKey: _courseKey(1, i + 1), resolu: true,
-                arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now()));
+        IaArchiveService.instance.enregistrerEviction(_prono(
+            courseKey: _courseKey(1, i + 1),
+            resolu: true,
+            arrivee: [1, 2, 3, 4, 5],
+            dateResultat: DateTime.now()));
       }
       await IaArchiveService.instance.persisterEnAttente();
 
@@ -348,7 +396,8 @@ void main() {
           reason: '_poids doit rester strictement identique');
     });
 
-    test('T4 — _pronostics ne dépasse jamais 600, même en échec d\'écriture', () async {
+    test('T4 — _pronostics ne dépasse jamais 600, même en échec d\'écriture',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       await _resetIaMemory();
@@ -362,16 +411,19 @@ void main() {
       expect(svc.pronostics.length, 600,
           reason: 'la mémoire de travail doit rester strictement à 600');
       expect(IaArchiveService.instance.nbEvictionsNonArchivees, 5,
-          reason: 'les 5 évictions non archivées sont conservées, sans abandon');
+          reason:
+              'les 5 évictions non archivées sont conservées, sans abandon');
       expect(IaArchiveService.instance.etatArchive, isNot(EtatArchive.sain));
     });
 
     test('T5 — pronosticsAvecResultat ne lit que _pronostics', () async {
       final svc = IaMemoryService.instance;
       for (var i = 0; i < 10; i++) {
-        IaArchiveService.instance.enregistrerEviction(
-            _prono(courseKey: _courseKey(1, i + 1), resolu: true,
-                arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now()));
+        IaArchiveService.instance.enregistrerEviction(_prono(
+            courseKey: _courseKey(1, i + 1),
+            resolu: true,
+            arrivee: [1, 2, 3, 4, 5],
+            dateResultat: DateTime.now()));
       }
       await IaArchiveService.instance.persisterEnAttente();
 
@@ -380,7 +432,8 @@ void main() {
       expect(IaArchiveService.instance.nbVersionsArchivees, 10);
     });
 
-    test('T6 — IaMemoryPronosticsAccessor pointe toujours sur _pronostics', () async {
+    test('T6 — IaMemoryPronosticsAccessor pointe toujours sur _pronostics',
+        () async {
       final svc = IaMemoryService.instance;
       await svc.enregistrerPronostic(
         courseKey: _courseKey(1, 1),
@@ -390,9 +443,11 @@ void main() {
       );
       // 5 pronostics archivés ne doivent pas apparaître via l'accessor.
       for (var i = 0; i < 5; i++) {
-        IaArchiveService.instance.enregistrerEviction(
-            _prono(courseKey: _courseKey(9, i + 1), resolu: true,
-                arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now()));
+        IaArchiveService.instance.enregistrerEviction(_prono(
+            courseKey: _courseKey(9, i + 1),
+            resolu: true,
+            arrivee: [1, 2, 3, 4, 5],
+            dateResultat: DateTime.now()));
       }
       await IaArchiveService.instance.persisterEnAttente();
 
@@ -406,7 +461,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('P — Persistance et gestion des échecs', () {
-    test('P-1 — échec d\'écriture : aucune destruction, file conservée', () async {
+    test('P-1 — échec d\'écriture : aucune destruction, file conservée',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       store.echouerEcritures = true;
@@ -424,10 +480,12 @@ void main() {
       expect(archive.dernierArchivageConfirme, isFalse);
       expect(archive.etatArchive, EtatArchive.degrade);
       expect(archive.doitGelerBlobPronostics, isTrue,
-          reason: 'le blob doit être gelé pour préserver la dernière copie disque');
+          reason:
+              'le blob doit être gelé pour préserver la dernière copie disque');
     });
 
-    test('P-2 — après redémarrage, un NON-persisté n\'est PAS récupéré', () async {
+    test('P-2 — après redémarrage, un NON-persisté n\'est PAS récupéré',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       store.echouerEcritures = true;
@@ -446,7 +504,8 @@ void main() {
           reason: 'AUCUNE récupération possible : rien n\'a jamais été écrit');
     });
 
-    test('P-2b — le seul cas récupéré : écriture CONFIRMÉE puis redémarrage', () async {
+    test('P-2b — le seul cas récupéré : écriture CONFIRMÉE puis redémarrage',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
 
@@ -461,7 +520,8 @@ void main() {
       expect(versions.first.courseKey, _courseKey(1, 1));
     });
 
-    test('P-7 — échec d\'archive : le blob pronostics n\'est JAMAIS réécrit', () async {
+    test('P-7 — échec d\'archive : le blob pronostics n\'est JAMAIS réécrit',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       await _resetIaMemory();
@@ -470,7 +530,8 @@ void main() {
       // 25 pronostics pour forcer _useCompression (> 20).
       await svc.enregistrerPronosticsBatch(_itemsBatch(0, 25));
       final blobAvant = store.brut('ia_pronostics_v2_gz');
-      expect(blobAvant, isNotNull, reason: 'un blob doit exister avant la panne');
+      expect(blobAvant, isNotNull,
+          reason: 'un blob doit exister avant la panne');
       final poidsAvant = store.brut('ia_poids_v3') as String;
 
       // Panne ciblée : SEULES les clés d'archive échouent.
@@ -489,7 +550,8 @@ void main() {
       expect(svc.pronostics.length, lessThanOrEqualTo(600));
     });
 
-    test('P-8 — blob corrompu : l\'archive reste lisible (aucune perte totale)', () async {
+    test('P-8 — blob corrompu : l\'archive reste lisible (aucune perte totale)',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
 
@@ -503,7 +565,8 @@ void main() {
           reason: 'l\'archive constitue une seconde copie indépendante');
     });
 
-    test('P-9 — 2000 pronostics : 2000 identités conservées, 600 en mémoire', () async {
+    test('P-9 — 2000 pronostics : 2000 identités conservées, 600 en mémoire',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       await _resetIaMemory();
@@ -543,7 +606,8 @@ void main() {
           reason: '2000 identités après redémarrage, sans doublon');
     });
 
-    test('P-10 — shard écrit, manifeste absent : reconstruit par énumération', () async {
+    test('P-10 — shard écrit, manifeste absent : reconstruit par énumération',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
 
@@ -584,7 +648,8 @@ void main() {
 
       // Conclusion du service : fondée sur le bool, pas sur la relecture.
       expect(archive.dernierArchivageConfirme, isFalse,
-          reason: 'le service ne doit JAMAIS conclure au succès sur une relecture');
+          reason:
+              'le service ne doit JAMAIS conclure au succès sur une relecture');
       expect(archive.nbEvictionsNonArchivees, 1);
     });
 
@@ -603,7 +668,8 @@ void main() {
       expect(IaArchiveService.instance.toutesLesVersionsArchivees().length, 1);
     });
 
-    test('P-13 — concurrence : 3 évictions simultanées, aucun entrelacement', () async {
+    test('P-13 — concurrence : 3 évictions simultanées, aucun entrelacement',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       final poidsAvant = store.brut('ia_poids_v3');
@@ -624,7 +690,8 @@ void main() {
       expect(IaArchiveService.instance.toutesLesVersionsArchivees().length, 3);
     });
 
-    test('P-14 — 5000 échecs successifs : AUCUN abandon, aucune perte', () async {
+    test('P-14 — 5000 échecs successifs : AUCUN abandon, aucune perte',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       store.echouerEcritures = true;
@@ -660,7 +727,9 @@ void main() {
       expect(archive.etatArchive, EtatArchive.sain);
     });
 
-    test('P-14b — aucune décision cachée : la file ne décroît que par archivage', () async {
+    test(
+        'P-14b — aucune décision cachée : la file ne décroît que par archivage',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       store.echouerEcritures = true;
@@ -672,11 +741,14 @@ void main() {
         archive.enregistrerEviction(_prono(courseKey: _courseKey(5, i + 1)));
         await archive.persisterEnAttente();
         expect(archive.nbEvictionsNonArchivees, avant + 1,
-            reason: 'chaque échec ajoute exactement 1 entrée : jamais de retrait');
+            reason:
+                'chaque échec ajoute exactement 1 entrée : jamais de retrait');
       }
     });
 
-    test('P-15 — bool true ≠ garantie physique : perte constatée au redémarrage', () async {
+    test(
+        'P-15 — bool true ≠ garantie physique : perte constatée au redémarrage',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
 
@@ -700,7 +772,8 @@ void main() {
           reason: 'aucune reconstitution par heuristique');
     });
 
-    test('P-16 — corruption partielle : seul le shard atteint est signalé', () async {
+    test('P-16 — corruption partielle : seul le shard atteint est signalé',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
 
@@ -756,7 +829,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('C/I — Identité et versions', () {
-    test('I-1 — éviction puis troncature du même objet = UNE seule version', () async {
+    test('I-1 — éviction puis troncature du même objet = UNE seule version',
+        () async {
       final archive = IaArchiveService.instance;
       final p = _prono(courseKey: _courseKey(1, 1));
 
@@ -768,15 +842,19 @@ void main() {
       expect(archive.nbVersions(p.courseKey), 1);
     });
 
-    test('I-2 — non résolu puis résolu : la version résolue est retenue', () async {
+    test('I-2 — non résolu puis résolu : la version résolue est retenue',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
       await archive.securiser(_prono(courseKey: key, date: date));
       final resolu = _prono(
-          courseKey: key, date: date, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now());
+          courseKey: key,
+          date: date,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime.now());
       await archive.securiser(resolu);
 
       expect(archive.nbVersions(key), 2, reason: 'deux versions distinctes');
@@ -786,24 +864,35 @@ void main() {
       expect(IaArchiveService.rangDe(retenue), 2);
     });
 
-    test('I-3 — jamais une fiche complète remplacée par une incomplète', () async {
+    test('I-3 — jamais une fiche complète remplacée par une incomplète',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
       // Version 1 : complète.
       final complete = _prono(
-        courseKey: key, date: date, resolu: true,
-        arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now(),
-        confiance: 72.0, variance: 15.0, scorePerformance: 88.0,
-        rangFavori: 1, cotes: {'1': 2.1}, favoriNom: 'CHEVAL_1',
+        courseKey: key,
+        date: date,
+        resolu: true,
+        arrivee: [1, 2, 3, 4, 5],
+        dateResultat: DateTime.now(),
+        confiance: 72.0,
+        variance: 15.0,
+        scorePerformance: 88.0,
+        rangFavori: 1,
+        cotes: {'1': 2.1},
+        favoriNom: 'CHEVAL_1',
       );
       await archive.securiser(complete);
 
       // Version 2 : même rang, mais fiche appauvrie.
       final pauvre = _prono(
-        courseKey: key, date: date, resolu: true,
-        arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now(),
+        courseKey: key,
+        date: date,
+        resolu: true,
+        arrivee: [1, 2, 3, 4, 5],
+        dateResultat: DateTime.now(),
       );
       await archive.securiser(pauvre);
 
@@ -817,14 +906,18 @@ void main() {
           reason: 'les deux versions restent conservées');
     });
 
-    test('I-4 — 3 versions d\'un même courseKey : 1 seule prédiction comptée', () async {
+    test('I-4 — 3 versions d\'un même courseKey : 1 seule prédiction comptée',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
       for (var i = 0; i < 3; i++) {
         await archive.securiser(_prono(
-          courseKey: key, date: date, favoriNum: i, resolu: i == 2,
+          courseKey: key,
+          date: date,
+          favoriNum: i,
+          resolu: i == 2,
           arrivee: i == 2 ? [1, 2, 3, 4, 5] : null,
           dateResultat: i == 2 ? DateTime.now() : null,
         ));
@@ -836,26 +929,41 @@ void main() {
       expect(archive.toutesLesVersionsArchivees().length, 3);
     });
 
-    test('I-5 — datePronostic différents : versions distinctes, 1 seule retenue', () async {
+    test(
+        'I-5 — datePronostic différents : versions distinctes, 1 seule retenue',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
 
-      await archive.securiser(_prono(courseKey: key, date: DateTime(2025, 1, 1)));
-      await archive.securiser(_prono(courseKey: key, date: DateTime(2025, 1, 2)));
+      await archive
+          .securiser(_prono(courseKey: key, date: DateTime(2025, 1, 1)));
+      await archive
+          .securiser(_prono(courseKey: key, date: DateTime(2025, 1, 2)));
 
       expect(archive.nbVersions(key), 2);
       expect(archive.nbPredictionsDistinctes, 1);
       expect(archive.versionsDuMois('2025-01').length, 2);
     });
 
-    test('I-6 — restauration dans l\'ordre inverse : même version retenue', () async {
+    test('I-6 — restauration dans l\'ordre inverse : même version retenue',
+        () async {
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
-      final a = _prono(courseKey: key, date: date, favoriNum: 1, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime(2025, 6, 1));
-      final b = _prono(courseKey: key, date: date, favoriNum: 2, resolu: true,
-          arrivee: [2, 1, 3, 4, 5], dateResultat: DateTime(2025, 6, 2));
+      final a = _prono(
+          courseKey: key,
+          date: date,
+          favoriNum: 1,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 1));
+      final b = _prono(
+          courseKey: key,
+          date: date,
+          favoriNum: 2,
+          resolu: true,
+          arrivee: [2, 1, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 2));
 
       final archive = IaArchiveService.instance;
       await archive.securiser(a);
@@ -869,7 +977,8 @@ void main() {
 
       expect(IaArchiveService.empreinteDe(retenueOrdre2),
           IaArchiveService.empreinteDe(retenueOrdre1),
-          reason: 'ordre d\'autorité total : la relecture désigne la même version');
+          reason:
+              'ordre d\'autorité total : la relecture désigne la même version');
       expect(retenueOrdre2.dateResultat, DateTime(2025, 6, 2),
           reason: 'la plus récente des deux versions résolues est retenue');
     });
@@ -879,11 +988,19 @@ void main() {
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
-      final v1 = _prono(courseKey: key, date: date, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime(2025, 6, 1),
+      final v1 = _prono(
+          courseKey: key,
+          date: date,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 1),
           confiance: 70.0);
-      final v2 = _prono(courseKey: key, date: date, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime(2025, 6, 2),
+      final v2 = _prono(
+          courseKey: key,
+          date: date,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 2),
           variance: 20.0);
 
       await archive.securiser(v1);
@@ -893,12 +1010,17 @@ void main() {
       // La retenue est v2 ENTIÈRE : confiance null (celle de v2), variance 20.
       expect(retenue.varianceScores, 20.0);
       expect(retenue.confiancePredite, isNull,
-          reason: 'aucune recombinaison : la confiance de v1 ne doit pas migrer');
+          reason:
+              'aucune recombinaison : la confiance de v1 ne doit pas migrer');
     });
 
-    test('I-8 — motif différent, contenu identique : empreinte identique', () async {
-      final p = _prono(courseKey: _courseKey(1, 1), resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime(2025, 6, 1));
+    test('I-8 — motif différent, contenu identique : empreinte identique',
+        () async {
+      final p = _prono(
+          courseKey: _courseKey(1, 1),
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 1));
       final e1 = IaArchiveService.empreinteDe(p);
       final e2 = IaArchiveService.empreinteDe(p);
       expect(e1, e2, reason: 'empreinte déterministe et stable');
@@ -924,15 +1046,19 @@ void main() {
       expect(IaArchiveService.versionEmpreinte(v1), 1);
     });
 
-    test('I-9 — 10 versions d\'un courseKey sur le mois : 1 prédiction', () async {
+    test('I-9 — 10 versions d\'un courseKey sur le mois : 1 prédiction',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
       final date = DateTime(2025, 3, 15);
 
       for (var i = 0; i < 10; i++) {
         await archive.securiser(_prono(
-          courseKey: key, date: date, favoriNum: i,
-          resolu: i == 9, arrivee: i == 9 ? [1, 2, 3, 4, 5] : null,
+          courseKey: key,
+          date: date,
+          favoriNum: i,
+          resolu: i == 9,
+          arrivee: i == 9 ? [1, 2, 3, 4, 5] : null,
           dateResultat: i == 9 ? DateTime(2025, 3, 16) : null,
         ));
       }
@@ -942,14 +1068,19 @@ void main() {
           reason: 'le calendrier ne comptera jamais cette course deux fois');
     });
 
-    test('C-1 — non résolu puis résolu : aucun écrasement destructif', () async {
+    test('C-1 — non résolu puis résolu : aucun écrasement destructif',
+        () async {
       final archive = IaArchiveService.instance;
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
       await archive.securiser(_prono(courseKey: key, date: date));
-      await archive.securiser(_prono(courseKey: key, date: date, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime.now()));
+      await archive.securiser(_prono(
+          courseKey: key,
+          date: date,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime.now()));
 
       expect(archive.nbVersions(key), 2,
           reason: 'la version non résolue est conservée, jamais détruite');
@@ -960,10 +1091,18 @@ void main() {
       final key = _courseKey(1, 1);
       final date = DateTime.now();
 
-      final riche = _prono(courseKey: key, date: date, resolu: true,
-          arrivee: [1, 2, 3, 4, 5], dateResultat: DateTime(2025, 6, 1),
-          confiance: 70.0, variance: 10.0, scorePerformance: 90.0,
-          rangFavori: 1, cotes: {'1': 2.0}, favoriNom: 'CHEVAL_1');
+      final riche = _prono(
+          courseKey: key,
+          date: date,
+          resolu: true,
+          arrivee: [1, 2, 3, 4, 5],
+          dateResultat: DateTime(2025, 6, 1),
+          confiance: 70.0,
+          variance: 10.0,
+          scorePerformance: 90.0,
+          rangFavori: 1,
+          cotes: {'1': 2.0},
+          favoriNom: 'CHEVAL_1');
 
       expect(IaArchiveService.completudeDe(riche), 9);
       expect(IaArchiveService.rangDe(riche), 2);
@@ -975,7 +1114,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('S — La référence est sécurisée AVANT le retrait', () {
-    test('S-1 — enregistrerEviction est synchrone et sans effet de bord', () async {
+    test('S-1 — enregistrerEviction est synchrone et sans effet de bord',
+        () async {
       final archive = IaArchiveService.instance;
       final p = _prono(courseKey: _courseKey(1, 1));
 
@@ -987,7 +1127,8 @@ void main() {
           reason: 'c\'est bien LA MÊME référence, pas une copie');
     });
 
-    test('S-2 — un pronostic jamais persisté peut être perdu (assumé)', () async {
+    test('S-2 — un pronostic jamais persisté peut être perdu (assumé)',
+        () async {
       final store = _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       await _resetIaMemory();
@@ -1017,7 +1158,8 @@ void main() {
           reason: 'aucune récupération promise pour un jamais-persisté');
     });
 
-    test('S-3 — le motif troncature couvre la tranche excédentaire de _save', () async {
+    test('S-3 — le motif troncature couvre la tranche excédentaire de _save',
+        () async {
       _installerStoreFautif();
       await IaArchiveService.instance.viderPourTest();
       await _resetIaMemory();

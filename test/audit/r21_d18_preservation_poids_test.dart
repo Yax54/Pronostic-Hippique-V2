@@ -72,8 +72,7 @@ const String _blobChaine = '"poids"';
 ///     exposant, qui reste un `num` fini : le cas « non fini » n'est pas
 ///     testable via JSON, on ne le simule pas.
 /// Les 15 autres clés sont ABSENTES → repli documenté, non tracé.
-const String _blobPartiel =
-    '{"forme":0.2415,"gains":0.1271,"record":0.0903,'
+const String _blobPartiel = '{"forme":0.2415,"gains":0.1271,"record":0.0903,'
     '"cote":"0.0812","constance":-0.05,"calibrationScore":61.5,'
     '"nbMisesAJour":37}';
 
@@ -118,7 +117,8 @@ void main() {
   Future<void> reinitialiserMemoire() => ia.recharger();
 
   group('R21 §3 (D18) — préservation du blob de poids illisible', () {
-    test('D18-1 · JSON tronqué : le texte fautif est conservé OCTET POUR '
+    test(
+        'D18-1 · JSON tronqué : le texte fautif est conservé OCTET POUR '
         'OCTET avant d\'être écrasé', () async {
       SharedPreferences.setMockInitialValues({_clePoids: _blobTronque});
       await reinitialiserMemoire();
@@ -145,7 +145,8 @@ void main() {
               'reconstruction ni normalisation');
       expect(journal.single.texte.length, _blobTronque.length);
       // Le texte restitué est bien l'ORIGINAL, pas une réécriture.
-      expect(journal.single.empreinte, EntreePreservation.empreinteDe(_blobTronque),
+      expect(journal.single.empreinte,
+          EntreePreservation.empreinteDe(_blobTronque),
           reason: 'l\'empreinte du texte conservé doit être celle de '
               'l\'original, octet pour octet');
 
@@ -177,7 +178,8 @@ void main() {
       expect((await journalPreservation()).single.texte, _blobChaine);
     });
 
-    test('D18-4 · DONNÉES PARTIELLES : blob valide à champs corrompus — '
+    test(
+        'D18-4 · DONNÉES PARTIELLES : blob valide à champs corrompus — '
         'le texte original est préservé et les valeurs saines conservées',
         () async {
       SharedPreferences.setMockInitialValues({_clePoids: _blobPartiel});
@@ -224,7 +226,8 @@ void main() {
           reason: 'le blob actif ne doit plus contenir la valeur négative');
     });
 
-    test('D18-5 · SECOND INCIDENT : le témoin déjà conservé n\'est jamais '
+    test(
+        'D18-5 · SECOND INCIDENT : le témoin déjà conservé n\'est jamais '
         'écrasé par un incident plus récent', () async {
       // 1er incident.
       SharedPreferences.setMockInitialValues({_clePoids: _blobTronque});
@@ -256,11 +259,13 @@ void main() {
           reason: 'un incident plus récent ne doit jamais SUBSTITUER le '
               'témoin existant');
       // Et l'incident plus récent n'est pas perdu pour autant : ajout seul.
-      expect(apres.map((EntreePreservation e) => e.texte), contains(_blobMauvaisType),
+      expect(apres.map((EntreePreservation e) => e.texte),
+          contains(_blobMauvaisType),
           reason: 'aucune donnée n\'est jetée : le second incident est AJOUTÉ');
     });
 
-    test('D18-6 · un seul écrasement : une seconde sauvegarde ne réécrit pas '
+    test(
+        'D18-6 · un seul écrasement : une seconde sauvegarde ne réécrit pas '
         'le témoin avec les valeurs d\'usine', () async {
       SharedPreferences.setMockInitialValues({_clePoids: _blobTronque});
       await reinitialiserMemoire();
@@ -304,7 +309,8 @@ void main() {
               'corruption préalable');
     });
 
-    test('D18-8 · DONNÉES ABSENTES (première installation) : aucune anomalie, '
+    test(
+        'D18-8 · DONNÉES ABSENTES (première installation) : aucune anomalie, '
         'aucune préservation', () async {
       SharedPreferences.setMockInitialValues({});
       await reinitialiserMemoire();
@@ -318,7 +324,8 @@ void main() {
           reason: 'la sauvegarde doit créer le blob de poids normalement');
     });
 
-    test('D18-9 · RESTAURATION puis INTERRUPTION : la préservation est '
+    test(
+        'D18-9 · RESTAURATION puis INTERRUPTION : la préservation est '
         'idempotente et ne dépend d\'aucun état volatil', () async {
       // Simule une sauvegarde interrompue : le blob fautif est en mémoire,
       // mais le `_save()` n'a jamais eu lieu — l'application est relancée.
@@ -369,8 +376,9 @@ void main() {
 
       // Contrôle indépendant : les seuils persistés sont ceux d'usine, non
       // altérés par l'opération de préservation.
-      final seuilsPersistes = json.decode((await prefs()).getString(_cleSeuils)!)
-          as Map<String, dynamic>;
+      final seuilsPersistes =
+          json.decode((await prefs()).getString(_cleSeuils)!)
+              as Map<String, dynamic>;
       expect(seuilsPersistes, SeuilsConfianceAdaptatifs().toJson(),
           reason: 'la persistance des seuils doit rester strictement celle '
               'd\'une table par défaut');

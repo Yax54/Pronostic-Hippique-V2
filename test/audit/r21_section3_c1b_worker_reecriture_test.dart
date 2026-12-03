@@ -62,7 +62,10 @@ Future<void> ancienWorker(
 }) async {
   final json = prefs.getString(kCleLogiqueFileNotifs);
   if (json == null) return;
-  final items = (jsonDecode(json) as List).cast<dynamic>().map((e) => e.toString()).toList();
+  final items = (jsonDecode(json) as List)
+      .cast<dynamic>()
+      .map((e) => e.toString())
+      .toList();
 
   final conservees = <String>[];
   final illisibles = <String>[];
@@ -106,7 +109,10 @@ Future<void> nouveauWorker(
   final json = prefs.getString(kCleLogiqueFileNotifs);
   if (json == null) return;
 
-  final brut = (jsonDecode(json) as List).cast<dynamic>().map((e) => e.toString()).toList();
+  final brut = (jsonDecode(json) as List)
+      .cast<dynamic>()
+      .map((e) => e.toString())
+      .toList();
   final aSupprimer = <String>{};
 
   for (final e in brut) {
@@ -194,14 +200,16 @@ void main() {
         },
       );
 
-      final apres = (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
-          .map((e) => e.toString())
-          .toList();
+      final apres =
+          (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
+              .map((e) => e.toString())
+              .toList();
       expect(apres, [tardive],
           reason: 'a et b ont été émises et retirées ; l\'ajout tardif reste');
     });
 
-    test('T2b — sans ajout concurrent, la file est vidée normalement', () async {
+    test('T2b — sans ajout concurrent, la file est vidée normalement',
+        () async {
       final prefs = await prefsVueDart();
       final a = entree(1);
       await prefs.setString(kCleLogiqueFileNotifs, jsonEncode([a]));
@@ -221,9 +229,10 @@ void main() {
 
       await nouveauWorker(prefs, supprimables: {emise});
 
-      final apres = (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
-          .map((e) => e.toString())
-          .toList();
+      final apres =
+          (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
+              .map((e) => e.toString())
+              .toList();
       expect(apres, [sommeil]);
     });
   });
@@ -233,14 +242,14 @@ void main() {
       final prefs = await prefsVueDart();
       final a = entree(1);
       const corrompue = 'ceci-n-est-pas-du-json{';
-      await prefs.setString(
-          kCleLogiqueFileNotifs, jsonEncode([corrompue, a]));
+      await prefs.setString(kCleLogiqueFileNotifs, jsonEncode([corrompue, a]));
 
       await nouveauWorker(prefs, supprimables: {a});
 
-      final apres = (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
-          .map((e) => e.toString())
-          .toList();
+      final apres =
+          (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
+              .map((e) => e.toString())
+              .toList();
       expect(apres, [corrompue]);
     });
   });
@@ -273,15 +282,16 @@ void main() {
       final perimee = entree(2);
       final sommeil = entree(3);
       final echec = entree(4);
-      await prefs.setString(kCleLogiqueFileNotifs,
-          jsonEncode([emise, perimee, sommeil, echec]));
+      await prefs.setString(
+          kCleLogiqueFileNotifs, jsonEncode([emise, perimee, sommeil, echec]));
 
       // `supprimables` = ce que la boucle Kotlin décide de retirer.
       await nouveauWorker(prefs, supprimables: {emise, perimee});
 
-      final apres = (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
-          .map((e) => e.toString())
-          .toList();
+      final apres =
+          (jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List)
+              .map((e) => e.toString())
+              .toList();
       expect(apres, [sommeil, echec]);
     });
   });

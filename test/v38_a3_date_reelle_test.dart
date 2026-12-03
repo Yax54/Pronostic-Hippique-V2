@@ -42,13 +42,11 @@ DateTime get aujourdhui {
   return DateTime(n.year, n.month, n.day);
 }
 
-String ddMmYyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String ddMmYyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String iso(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String iso(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
@@ -127,7 +125,8 @@ void main() {
     );
 
     final pronostics = IaMemoryService.instance.pronostics;
-    expect(pronostics, hasLength(1), reason: 'le pronostic doit être enregistré');
+    expect(pronostics, hasLength(1),
+        reason: 'le pronostic doit être enregistré');
 
     final d = pronostics.first.datePronostic;
     // La DATE est celle du jour de course…
@@ -204,7 +203,8 @@ void main() {
 
     await IaMemoryService.instance.enregistrerPronostic(
       courseKey: 'R1C1_${iso(jourCle)}', //       source 1 : J−5
-      course: courseT(dateStr: ddMmYyyy(jourDs), heure: '15:30'), // source 2 : J−9
+      course:
+          courseT(dateStr: ddMmYyyy(jourDs), heure: '15:30'), // source 2 : J−9
       partantsClasses: const <ZtPartant>[],
     );
 
@@ -247,7 +247,8 @@ void main() {
       partantsClasses: const <ZtPartant>[],
     );
     expect(IaMemoryService.instance.pronostics, hasLength(1),
-        reason: 'seule la clé est exploitable : elle est utilisée telle quelle');
+        reason:
+            'seule la clé est exploitable : elle est utilisée telle quelle');
     final d = IaMemoryService.instance.pronostics.first.datePronostic;
     expect(d.day, jour.day);
     expect(d.hour, 0, reason: 'dateStr invalide → heure NON déduite, minuit');
@@ -331,9 +332,8 @@ void main() {
       partantsClasses: const <ZtPartant>[],
     );
 
-    final cles = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toList();
+    final cles =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
     expect(cles, isNot(contains('R1C1_${ddMmYyyy(vieux)}')),
         reason: 'M1 : le pronostic non résolu de J−120 est purgé');
     expect(cles, contains('R1C2_${ddMmYyyy(recent)}'),
@@ -351,11 +351,11 @@ void main() {
   //   (b) ACCESSIBILITÉ          — elle est relisible depuis l'archive
   //   (c) AFFICHAGE CALENDRIAIRE — le mois concerné la restitue
   // ══════════════════════════════════════════════════════════════════════════
-  test('A3-8 — un pronostic ancien RÉSOLU est conservé, archivable et relisible',
+  test(
+      'A3-8 — un pronostic ancien RÉSOLU est conservé, archivable et relisible',
       () async {
     final vieux = aujourdhui.subtract(const Duration(days: 120));
-    final moisVieux =
-        '${vieux.year}-${vieux.month.toString().padLeft(2, '0')}';
+    final moisVieux = '${vieux.year}-${vieux.month.toString().padLeft(2, '0')}';
     final cleVieux = 'R1C1_${ddMmYyyy(vieux)}';
 
     await reinitialiser(data: <String, Object>{
@@ -377,9 +377,8 @@ void main() {
       partantsClasses: const <ZtPartant>[],
     );
 
-    final cles = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toList();
+    final cles =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
     expect(cles, contains(cleVieux),
         reason: '(a) M1 ne purge JAMAIS un pronostic résolu, quel que soit '
             'son âge — la donnée survit physiquement');
@@ -418,7 +417,8 @@ void main() {
       expect(relu.courseKey, cleVieux,
           reason: '(b) la version retenue relue porte la même courseKey');
       expect(relu.resultatsReels, isTrue,
-          reason: '(b) le pronostic relu depuis l\'archive est toujours résolu');
+          reason:
+              '(b) le pronostic relu depuis l\'archive est toujours résolu');
       debugPrint('A3-8 (b) relu depuis l\'archive : ${relu.courseKey} '
           'résolu=${relu.resultatsReels} date=${relu.datePronostic}');
     }
@@ -426,9 +426,8 @@ void main() {
     // ── (c) AFFICHAGE CALENDRIAIRE : le mois est-il restitué ? ────────────
     final calMoisVieux =
         IaMemoryService.instance.donneesCalendrierJour(vieux.year, vieux.month);
-    final calMoisCourant =
-        IaMemoryService.instance.donneesCalendrierJour(aujourdhui.year,
-            aujourdhui.month);
+    final calMoisCourant = IaMemoryService.instance
+        .donneesCalendrierJour(aujourdhui.year, aujourdhui.month);
 
     debugPrint('A3-8 (c) calendrier $moisVieux '
         'jours=${calMoisVieux.keys.toList()..sort()} '
@@ -442,4 +441,3 @@ void main() {
             'dans SON mois — conséquence directe de la date réelle A-3');
   });
 }
-

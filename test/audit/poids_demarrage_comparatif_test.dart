@@ -26,52 +26,126 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 final List<String> kEnrichis = kCles.where((k) => !kBase.contains(k)).toList();
 
 /// Poids initiaux BRUTS du constructeur — LUS sur `bornesIndividuelles()`
 /// pour les bornes, et codés ici pour les valeurs (vérifiés par R0).
 const Map<String, double> kInitial = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
 /// Bornes de l'ANCIEN `clamp()` (commit b3a0107) — planchers enrichis AVANT §2.
 const Map<String, double> kBasAncien = <String, double>{
-  'forme': 0.05, 'gains': 0.04, 'record': 0.03, 'cote': 0.05,
-  'constance': 0.03, 'victoires': 0.01, 'discipline': 0.01,
-  'distSpec': 0.03, 'jockey': 0.02, 'repos': 0.01, 'hippo': 0.01,
-  'entraineur': 0.01, 'elo': 0.01, 'terrain': 0.01, 'divergence': 0.01,
-  'poidsRel': 0.01, 'progression': 0.01, 'mouvCote': 0.02, 'placeDepart': 0.01,
+  'forme': 0.05,
+  'gains': 0.04,
+  'record': 0.03,
+  'cote': 0.05,
+  'constance': 0.03,
+  'victoires': 0.01,
+  'discipline': 0.01,
+  'distSpec': 0.03,
+  'jockey': 0.02,
+  'repos': 0.01,
+  'hippo': 0.01,
+  'entraineur': 0.01,
+  'elo': 0.01,
+  'terrain': 0.01,
+  'divergence': 0.01,
+  'poidsRel': 0.01,
+  'progression': 0.01,
+  'mouvCote': 0.02,
+  'placeDepart': 0.01,
 };
 
 const Map<String, double> kHautAncien = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
   'placeDepart': 0.07,
 };
 
 const Map<String, double> kPoids1311 = <String, double>{
-  'forme': 0.0587743673, 'gains': 0.0401813881, 'record': 0.0301360411,
-  'cote': 0.4018138807, 'constance': 0.1239518902, 'victoires': 0.1506802053,
-  'discipline': 0.0100453470, 'distSpec': 0.0538273691, 'jockey': 0.0200906940,
-  'repos': 0.0100453470, 'hippo': 0.0100453470, 'entraineur': 0.0100453470,
-  'elo': 0.0100453470, 'terrain': 0.0100453470, 'divergence': 0.0100453470,
-  'poidsRel': 0.0100453470, 'progression': 0.0100453470,
-  'mouvCote': 0.0200906940, 'placeDepart': 0.0100453470,
+  'forme': 0.0587743673,
+  'gains': 0.0401813881,
+  'record': 0.0301360411,
+  'cote': 0.4018138807,
+  'constance': 0.1239518902,
+  'victoires': 0.1506802053,
+  'discipline': 0.0100453470,
+  'distSpec': 0.0538273691,
+  'jockey': 0.0200906940,
+  'repos': 0.0100453470,
+  'hippo': 0.0100453470,
+  'entraineur': 0.0100453470,
+  'elo': 0.0100453470,
+  'terrain': 0.0100453470,
+  'divergence': 0.0100453470,
+  'poidsRel': 0.0100453470,
+  'progression': 0.0100453470,
+  'mouvCote': 0.0200906940,
+  'placeDepart': 0.0100453470,
 };
 
 /// ─── ANCIEN mécanisme, tel qu'au commit de référence b3a0107 ───────────────
@@ -203,7 +277,8 @@ void main() {
     final nouveau = _depuis(IaPoidsAdaptatifs()..normaliser());
 
     // ignore: avoid_print
-    print('\n| critère | groupe | initial brut | AVANT (ancien) | APRÈS (D-1) | '
+    print(
+        '\n| critère | groupe | initial brut | AVANT (ancien) | APRÈS (D-1) | '
         'écart abs. | écart rel. |');
     // ignore: avoid_print
     print('|---|---|---:|---:|---:|---:|---:|');
@@ -245,7 +320,8 @@ void main() {
     //  • Les deux groupes gardent EXACTEMENT leurs parts : le mécanisme n'a
     //    jamais changé les contraintes collectives.
     expect(_somme(nouveau, kBase), closeTo(_somme(ancien, kBase), 1e-12));
-    expect(_somme(nouveau, kEnrichis), closeTo(_somme(ancien, kEnrichis), 1e-12));
+    expect(
+        _somme(nouveau, kEnrichis), closeTo(_somme(ancien, kEnrichis), 1e-12));
     //  • Chaque critère garde EXACTEMENT sa valeur…
     for (final k in kCles) {
       expect(nouveau[k]!, closeTo(ancien[k]!, 1e-12),
@@ -276,8 +352,9 @@ void main() {
     // ignore: avoid_print
     print('R2  19 poids initiaux hors bornes : $hors / 19 · part enrichie '
         'initiale = ${part.toStringAsFixed(12)} → écrêtée à 0,40');
-    expect(hors, 0, reason: 'si un poids initial était hors bornes, les deux '
-        'mécanismes divergeraient — ce n\'est pas le cas');
+    expect(hors, 0,
+        reason: 'si un poids initial était hors bornes, les deux '
+            'mécanismes divergeraient — ce n\'est pas le cas');
     expect(part, greaterThan(0.40));
 
     // Le fait déterminant : une fois la part ramenée à 0,40, chaque groupe est
@@ -300,7 +377,11 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════════
   test('R3 — par discipline : même répartition que le chemin global', () {
     const specialites = <String>[
-      'trot_attele', 'trot_monte', 'plat', 'obstacle', 'global',
+      'trot_attele',
+      'trot_monte',
+      'plat',
+      'obstacle',
+      'global',
     ];
     final global = _depuis(IaPoidsAdaptatifs()..normaliser());
 
@@ -380,12 +461,23 @@ Map<String, double> _depuis(IaPoidsAdaptatifs p) =>
     <String, double>{for (final k in kCles) k: p.getPoids(k)};
 
 IaPoidsAdaptatifs _fabrique(Map<String, double> v) => IaPoidsAdaptatifs(
-      forme: v['forme']!, gains: v['gains']!, record: v['record']!,
-      cote: v['cote']!, constance: v['constance']!,
-      victoires: v['victoires']!, discipline: v['discipline']!,
-      distSpec: v['distSpec']!, jockey: v['jockey']!, repos: v['repos']!,
-      hippo: v['hippo']!, entraineur: v['entraineur']!, elo: v['elo']!,
-      terrain: v['terrain']!, divergence: v['divergence']!,
-      poidsRel: v['poidsRel']!, progression: v['progression']!,
-      mouvCote: v['mouvCote']!, placeDepart: v['placeDepart']!,
+      forme: v['forme']!,
+      gains: v['gains']!,
+      record: v['record']!,
+      cote: v['cote']!,
+      constance: v['constance']!,
+      victoires: v['victoires']!,
+      discipline: v['discipline']!,
+      distSpec: v['distSpec']!,
+      jockey: v['jockey']!,
+      repos: v['repos']!,
+      hippo: v['hippo']!,
+      entraineur: v['entraineur']!,
+      elo: v['elo']!,
+      terrain: v['terrain']!,
+      divergence: v['divergence']!,
+      poidsRel: v['poidsRel']!,
+      progression: v['progression']!,
+      mouvCote: v['mouvCote']!,
+      placeDepart: v['placeDepart']!,
     );

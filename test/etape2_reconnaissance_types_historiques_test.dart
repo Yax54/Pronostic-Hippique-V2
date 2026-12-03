@@ -187,7 +187,8 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  group('E2/2 — non-assimilation : Tiercé ≠ Trio, Quarté+ ≠ Super4, '
+  group(
+      'E2/2 — non-assimilation : Tiercé ≠ Trio, Quarté+ ≠ Super4, '
       'Quinté+ ≠ Multi', () {
     test('Tiercé n\'est jamais interprété comme Trio', () {
       final tc = _tc('Tiercé');
@@ -225,8 +226,7 @@ void main() {
       expect(_tc('Couplé Gagnant').typePmu, TypePariPmu.coupleGagnant);
       expect(_tc('Couplé Placé').typePmu, TypePariPmu.couplePlace);
       expect(_tc('Couplé Ordre').typePmu, TypePariPmu.coupleOrdre);
-      expect(_tc('Couplé Gagnant').typePmu,
-          isNot(_tc('Couplé Ordre').typePmu));
+      expect(_tc('Couplé Gagnant').typePmu, isNot(_tc('Couplé Ordre').typePmu));
     });
 
     test('Couplé Désordre reste Couplé Gagnant, sans code inventé', () {
@@ -238,8 +238,7 @@ void main() {
     test('Simple Gagnant et Simple Placé restent distincts', () {
       expect(_tc('Simple Gagnant').typePmu, TypePariPmu.simpleGagnant);
       expect(_tc('Simple Placé').typePmu, TypePariPmu.simplePlace);
-      expect(_tc('Simple Gagnant').typePmu,
-          isNot(_tc('Simple Placé').typePmu));
+      expect(_tc('Simple Gagnant').typePmu, isNot(_tc('Simple Placé').typePmu));
     });
 
     test('UserPrediction suit les mêmes règles de non-assimilation', () {
@@ -253,7 +252,8 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  group('E2/3 — refus du défaut : un type absent, vide ou inconnu reste '
+  group(
+      'E2/3 — refus du défaut : un type absent, vide ou inconnu reste '
       'NON RÉSOLU', () {
     test('un type vide n\'est jamais supposé Simple Gagnant', () {
       final tc = _tc('');
@@ -392,8 +392,7 @@ void main() {
       expect(relu.numerosJoues, origine.numerosJoues);
     });
 
-    test('les copies de TrackedCourse propagent le typePari et la lecture',
-        () {
+    test('les copies de TrackedCourse propagent le typePari et la lecture', () {
       final origine = _tc('Quinté+', storageKey: 'R1C3_21112026_1');
       final avecResultat = origine.withResultat(
         isGagne: false,
@@ -480,8 +479,10 @@ void main() {
     });
 
     test('aucun libellé historique ne produit un code hors référentiel', () {
-      final codesValides =
-          TypePariPmu.values.map(codeApiPourTypePmu).whereType<String>().toSet();
+      final codesValides = TypePariPmu.values
+          .map(codeApiPourTypePmu)
+          .whereType<String>()
+          .toSet();
       for (final lib in [
         'Simple Gagnant',
         'Simple Placé',

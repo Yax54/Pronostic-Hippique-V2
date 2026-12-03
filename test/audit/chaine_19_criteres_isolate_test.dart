@@ -221,10 +221,25 @@ void main() {
     // On construit un ScoresCriteres NEUTRE (tous les champs à leur défaut)
     // et on vérifie que chacun des 19 noms y correspond réellement.
     const s = ScoresCriteres(
-      forme: 50, gains: 50, record: 50, cote: 50, constance: 50,
-      victoires: 50, discipline: 50, distSpec: 50, jockey: 50, repos: 50,
-      hippo: 50, entraineur: 50, elo: 50, terrain: 50, divergence: 50,
-      poidsRel: 50, progression: 50, mouvCote: 50, placeDepart: 50,
+      forme: 50,
+      gains: 50,
+      record: 50,
+      cote: 50,
+      constance: 50,
+      victoires: 50,
+      discipline: 50,
+      distSpec: 50,
+      jockey: 50,
+      repos: 50,
+      hippo: 50,
+      entraineur: 50,
+      elo: 50,
+      terrain: 50,
+      divergence: 50,
+      poidsRel: 50,
+      progression: 50,
+      mouvCote: 50,
+      placeDepart: 50,
     );
 
     final valeurs = <String, double>{
@@ -242,7 +257,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  C-19-2 : le chemin RÉEL dans un ISOLATE, sur corpus PMU authentique
   // ═════════════════════════════════════════════════════════════════════════
-  test('C-19-2 le chemin de production s\'exécute réellement dans un '
+  test(
+      'C-19-2 le chemin de production s\'exécute réellement dans un '
       'isolate et alimente les 19 critères', () async {
     // ── 1. Acquisition PMU AUTHENTIQUE (aucune donnée fabriquée) ───────────
     final courses = chargerManifeste()
@@ -367,12 +383,10 @@ void main() {
     }
 
     // ── Rapport comparatif : aucune discipline n'est « meilleure » a priori ─
-    final min = resultats.entries
-        .reduce((a, b) => a.value.nbCriteresCalcules <=
-                b.value.nbCriteresCalcules ? a : b);
-    final max = resultats.entries
-        .reduce((a, b) => a.value.nbCriteresCalcules >=
-                b.value.nbCriteresCalcules ? a : b);
+    final min = resultats.entries.reduce((a, b) =>
+        a.value.nbCriteresCalcules <= b.value.nbCriteresCalcules ? a : b);
+    final max = resultats.entries.reduce((a, b) =>
+        a.value.nbCriteresCalcules >= b.value.nbCriteresCalcules ? a : b);
     // ignore: avoid_print
     print('[MESURE C-19-4] amplitude : min=${min.key} '
         '${min.value.nbCriteresCalcules}/19 — max=${max.key} '
@@ -470,7 +484,8 @@ void main() {
     }
 
     // Exigence : aucune neutralisation ne doit être INEXPLIQUÉE par la donnée.
-    expect(sansRecord == partants.length || sansRecord < partants.length, isTrue);
+    expect(
+        sansRecord == partants.length || sansRecord < partants.length, isTrue);
     expect(pronostics.length, greaterThan(0));
   });
 
@@ -497,7 +512,12 @@ void main() {
   test('C-19-5 sept catégories de disponibilité, discipline par discipline',
       () async {
     const visees = <String>[
-      'ATTELE', 'MONTE', 'PLAT', 'HAIE', 'STEEPLECHASE', 'CROSS',
+      'ATTELE',
+      'MONTE',
+      'PLAT',
+      'HAIE',
+      'STEEPLECHASE',
+      'CROSS',
     ];
     final toutes = chargerManifeste();
     final parDiscipline = <String, List<CorpusCourse>>{};
@@ -533,7 +553,8 @@ void main() {
       // ── Disponibilité RÉELLE de chaque donnée d'entrée ───────────────────
       final n = partants.length;
       final sansRecord = partants.where((p) => p.record.trim().isEmpty).length;
-      final sansMusique = partants.where((p) => p.musique.trim().isEmpty).length;
+      final sansMusique =
+          partants.where((p) => p.musique.trim().isEmpty).length;
       final sansStatsJockey =
           partants.where((p) => p.jockeyTauxVictoire < 0).length;
       final sansStatsEntraineur =
@@ -542,9 +563,8 @@ void main() {
       // `ZtPartant.cote` est une CHAÎNE (zt_models.dart:127), pas un double :
       // la comparer avec `<=` ne compile pas. On teste donc si elle est
       // analysable en nombre, ce qui est exactement « la cote est publiée ».
-      final sansCote = partants
-          .where((p) => double.tryParse(p.cote.trim()) == null)
-          .length;
+      final sansCote =
+          partants.where((p) => double.tryParse(p.cote.trim()) == null).length;
 
       // Scores réellement produits par la chaîne.
       final Map<String, int> calcules = <String, int>{};

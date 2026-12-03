@@ -67,10 +67,14 @@ void main() {
   // §3.1 — ELO : RATINGS DISTINCTS PAR DISCIPLINE
   // ══════════════════════════════════════════════════════════════════════════
   group('E — ELO par discipline (§3.1)', () {
-    test('E1 — la clé ELO est composite NOM|DISCIPLINE : deux ratings distincts', () {
+    test(
+        'E1 — la clé ELO est composite NOM|DISCIPLINE : deux ratings distincts',
+        () {
       EloService.instance.chargerDepuisMapIsolate(<String, dynamic>{
-        'ALPHA|TROT_ATTELE': const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
-        'ALPHA|PLAT': const EloScore(nomCheval: 'ALPHA', rating: 1300.0).toJson(),
+        'ALPHA|TROT_ATTELE':
+            const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
+        'ALPHA|PLAT':
+            const EloScore(nomCheval: 'ALPHA', rating: 1300.0).toJson(),
       });
 
       expect(EloService.instance.getRating('ALPHA', discipline: 'Attelé'),
@@ -81,27 +85,34 @@ void main() {
       expect(EloService.instance.nbChevauxSuivis, equals(2));
     });
 
-    test('E2 — discipline inconnue → repli sur la clé globale, sinon défaut 1500', () {
+    test(
+        'E2 — discipline inconnue → repli sur la clé globale, sinon défaut 1500',
+        () {
       EloService.instance.chargerDepuisMapIsolate(<String, dynamic>{
-        'CHARLIE|': const EloScore(nomCheval: 'CHARLIE', rating: 1620.0).toJson(),
+        'CHARLIE|':
+            const EloScore(nomCheval: 'CHARLIE', rating: 1620.0).toJson(),
       });
       expect(EloService.instance.getRating('CHARLIE', discipline: 'Cross'),
-          equals(1620.0), reason: 'clé globale utilisée en repli');
+          equals(1620.0),
+          reason: 'clé globale utilisée en repli');
       expect(EloService.instance.getRating('DELTA', discipline: 'Cross'),
-          equals(1500.0), reason: 'aucun rating → défaut mesuré 1500');
+          equals(1500.0),
+          reason: 'aucun rating → défaut mesuré 1500');
     });
 
     test('E3 — enrichirAvecElo TRANSMET le rating distinct au partant', () {
       EloService.instance.chargerDepuisMapIsolate(<String, dynamic>{
-        'ALPHA|TROT_ATTELE': const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
-        'ALPHA|PLAT': const EloScore(nomCheval: 'ALPHA', rating: 1300.0).toJson(),
+        'ALPHA|TROT_ATTELE':
+            const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
+        'ALPHA|PLAT':
+            const EloScore(nomCheval: 'ALPHA', rating: 1300.0).toJson(),
       });
 
       final partants = <ZtPartant>[_p('1', 'ALPHA'), _p('2', 'BRAVO')];
-      final enTrot = EloService.instance
-          .enrichirAvecElo(partants, discipline: 'Attelé');
-      final enPlat = EloService.instance
-          .enrichirAvecElo(partants, discipline: 'Plat');
+      final enTrot =
+          EloService.instance.enrichirAvecElo(partants, discipline: 'Attelé');
+      final enPlat =
+          EloService.instance.enrichirAvecElo(partants, discipline: 'Plat');
 
       expect(enTrot[0].eloRating, equals(1700.0));
       expect(enPlat[0].eloRating, equals(1300.0));
@@ -127,7 +138,8 @@ void main() {
       expect(p0.scoreElo, equals(50.0), reason: 'eloRating <= 0 → neutre 50');
     });
 
-    test('E5 — l\'écriture ELO est déclenchée par UN SEUL chemin de production', () {
+    test('E5 — l\'écriture ELO est déclenchée par UN SEUL chemin de production',
+        () {
       // Constat de recensement (mesuré par grep) : `mettreAJourApresArrivee`
       // n'a QU'UN appelant de production, `data_refresh_service.dart:1321`,
       // et il transmet `discipline: typeCourse` (donc la clé est bien
@@ -135,7 +147,8 @@ void main() {
       // exécution : il FIGE la valeur de repli quand `discipline` est vide,
       // afin qu'une régression silencieuse soit détectée.
       EloService.instance.chargerDepuisMapIsolate(<String, dynamic>{
-        'ALPHA|TROT_ATTELE': const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
+        'ALPHA|TROT_ATTELE':
+            const EloScore(nomCheval: 'ALPHA', rating: 1700.0).toJson(),
         'ALPHA|': const EloScore(nomCheval: 'ALPHA', rating: 1510.0).toJson(),
       });
       // discipline vide → aucune clé composite cherchée → clé globale
@@ -171,7 +184,8 @@ void main() {
       expect(m(40).scoreIA, equals(15.0));
     });
 
-    test('R2 — moyenne pondérée des snapshots : transmission par la MAP seule', () {
+    test('R2 — moyenne pondérée des snapshots : transmission par la MAP seule',
+        () {
       // On injecte par `chargerMouvementsDepuisMapIsolate`, exactement le
       // véhicule utilisé par l'isolate : aucune valeur calculée n'est figée,
       // seules les ENTRÉES sont transmises.
@@ -236,7 +250,8 @@ void main() {
       final c = _course(anchor: 'R3C1', dateStr: '26112026');
       final cle = IaPronosticEngine.cleCourseMouvements(c);
       expect(cle, equals('R3C1_26112026'),
-          reason: 'numR=3 est bien EXTRAIT de l\'ancre, numCourse=1 vient du champ');
+          reason:
+              'numR=3 est bien EXTRAIT de l\'ancre, numCourse=1 vient du champ');
     });
 
     test('R5 — ancre inexploitable → clé VIDE, aucune clé inventée', () {
@@ -259,7 +274,8 @@ void main() {
             reason: 'partant ${entry.key} hors fenêtre → R neutre');
       }
       expect(p.scoreMouvementCote, equals(90.0),
-          reason: 'témoin : le copyWith du test n\'a rien modifié en production');
+          reason:
+              'témoin : le copyWith du test n\'a rien modifié en production');
     });
   });
 
@@ -267,7 +283,8 @@ void main() {
   // §3.3 — POIDS EFFECTIFS SUR TOUS LES CHEMINS D'ANALYSE
   // ══════════════════════════════════════════════════════════════════════════
   group('P — poids effectifs, tous chemins (§3.3)', () {
-    test('P1 — les 3 chemins publics du moteur produisent les MÊMES scores', () {
+    test('P1 — les 3 chemins publics du moteur produisent les MÊMES scores',
+        () {
       final c = _course();
 
       final a = IaPronosticEngine.analyserCourse(c);
@@ -277,7 +294,8 @@ void main() {
       for (var i = 0; i < a.length; i++) {
         expect(a[i].numero, equals(b[i].numero));
         expect(a[i].scoreIA, closeTo(b[i].scoreIA, 1e-9),
-            reason: 'chemin « analyserCourse » vs « analyserCourseAvecCriteres »');
+            reason:
+                'chemin « analyserCourse » vs « analyserCourseAvecCriteres »');
       }
     });
 
@@ -309,7 +327,8 @@ void main() {
       }
     });
 
-    test('P3 — POIDS EFFECTIFS identiques pour une discipline sans clé dédiée', () {
+    test('P3 — POIDS EFFECTIFS identiques pour une discipline sans clé dédiée',
+        () {
       final poids = IaPoidsAdaptatifs();
       final a = poids.poidsEffectifsPourDiscipline('Attelé');
       final b = poids.poidsEffectifsPourDiscipline('Plat');
@@ -325,12 +344,25 @@ void main() {
 
     test('P4 — avec une clé de discipline, seule CETTE discipline change', () {
       final Map<String, double> vingtPlat = <String, double>{
-        'forme': 0.30, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
+        'forme': 0.30,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       IaPoidsAdaptatifs.clampDiscipline(vingtPlat);
 
@@ -343,19 +375,34 @@ void main() {
 
       expect(enPlat['forme'], closeTo(vingtPlat['forme']!, 1e-12));
       expect(enTrot['forme'], equals(poids.forme),
-          reason: 'trot sans clé dédiée → champ d\'instance, PAS le poids plat');
+          reason:
+              'trot sans clé dédiée → champ d\'instance, PAS le poids plat');
       expect(enPlat['forme'], isNot(closeTo(enTrot['forme']!, 1e-12)),
           reason: 'les deux disciplines ne partagent donc pas les mêmes poids');
     });
 
-    test('P5 — la serialisation isolate conserve TOUS les poids de discipline', () {
+    test('P5 — la serialisation isolate conserve TOUS les poids de discipline',
+        () {
       final Map<String, double> v = <String, double>{
-        'forme': 0.31, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
+        'forme': 0.31,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       IaPoidsAdaptatifs.clampDiscipline(v);
       final poids = IaPoidsAdaptatifs(

@@ -25,9 +25,7 @@ Map<String, Object?>? lireEloDepuisSauvegarde(String chemin) {
   if (racine is! Map) return null;
   final elo = racine['elo_service'];
   if (elo is Map) {
-    return <String, Object?>{
-      for (final e in elo.entries) '${e.key}': e.value
-    };
+    return <String, Object?>{for (final e in elo.entries) '${e.key}': e.value};
   }
   return null;
 }
@@ -82,7 +80,9 @@ void main() {
       const m = MigrateurElo();
       final lignes = m.decoderElo(<String, Object?>{
         'CHEVAL|BIS|TROT_MONTE': <String, Object?>{
-          'rating': 1500.0, 'nb': 2, 'var': 1.0,
+          'rating': 1500.0,
+          'nb': 2,
+          'var': 1.0,
         },
       });
       expect(lignes.single.nomOrigine, 'CHEVAL|BIS');
@@ -101,17 +101,26 @@ void main() {
   });
 
   group('Migration et identité des valeurs', () {
-    test('les valeurs sont identiques au chiffre près après migration', () async {
+    test('les valeurs sont identiques au chiffre près après migration',
+        () async {
       final brut = <String, Object?>{
         'A|TROT_ATTELE': <String, Object?>{
-          'nom': 'A', 'rating': 1448.322864781434, 'nb': 3,
+          'nom': 'A',
+          'rating': 1448.322864781434,
+          'nb': 3,
           'var': -51.677135218565944,
         },
         'B|PLAT': <String, Object?>{
-          'nom': 'B', 'rating': 1234.5678901234567, 'nb': 17, 'var': 12.5,
+          'nom': 'B',
+          'rating': 1234.5678901234567,
+          'nb': 17,
+          'var': 12.5,
         },
         'C|OBSTACLE': <String, Object?>{
-          'nom': 'C', 'rating': 0.1, 'nb': 1, 'var': 0.30000000000000004,
+          'nom': 'C',
+          'rating': 0.1,
+          'nb': 1,
+          'var': 0.30000000000000004,
         },
       };
       final res = await const MigrateurElo().migrer(depot, brut);
@@ -119,8 +128,7 @@ void main() {
       expect(res.clesLues, 3);
       expect(res.clesEcrites, 3);
       expect(res.clesRelues, 3);
-      expect(res.ecartsValeur, isEmpty,
-          reason: 'aucun écart de valeur toléré');
+      expect(res.ecartsValeur, isEmpty, reason: 'aucun écart de valeur toléré');
       expect(res.ecartsChamp, isEmpty);
       expect(res.conforme, isTrue);
     });
@@ -128,7 +136,10 @@ void main() {
     test('rejouer la migration ne change rien (idempotence)', () async {
       final brut = <String, Object?>{
         'A|TROT_ATTELE': <String, Object?>{
-          'nom': 'A', 'rating': 1448.322864781434, 'nb': 3, 'var': -51.677,
+          'nom': 'A',
+          'rating': 1448.322864781434,
+          'nb': 3,
+          'var': -51.677,
         },
       };
       const m = MigrateurElo();
@@ -147,10 +158,16 @@ void main() {
         () async {
       final brut = <String, Object?>{
         'OURASI|TROT_ATTELE': <String, Object?>{
-          'nom': 'OURASI', 'rating': 1600.0, 'nb': 10, 'var': 0.0,
+          'nom': 'OURASI',
+          'rating': 1600.0,
+          'nb': 10,
+          'var': 0.0,
         },
         'OURASI|TROT_MONTE': <String, Object?>{
-          'nom': 'OURASI', 'rating': 1500.0, 'nb': 4, 'var': 0.0,
+          'nom': 'OURASI',
+          'rating': 1500.0,
+          'nb': 4,
+          'var': 0.0,
         },
       };
       await const MigrateurElo().migrer(depot, brut);
@@ -165,16 +182,23 @@ void main() {
     test('les ratings orphelins sont conservés et comptés', () async {
       final brut = <String, Object?>{
         'ORPHELIN 1|TROT_ATTELE': <String, Object?>{
-          'nom': 'ORPHELIN 1', 'rating': 1400.0, 'nb': 1, 'var': -20.0,
+          'nom': 'ORPHELIN 1',
+          'rating': 1400.0,
+          'nb': 1,
+          'var': -20.0,
         },
         'ORPHELIN 2|PLAT': <String, Object?>{
-          'nom': 'ORPHELIN 2', 'rating': 1350.0, 'nb': 1, 'var': -30.0,
+          'nom': 'ORPHELIN 2',
+          'rating': 1350.0,
+          'nb': 1,
+          'var': -30.0,
         },
       };
       final res = await const MigrateurElo().migrer(depot, brut);
       expect(await depot.compterElo(), 2);
       expect(res.clesSansIdentite, 2,
-          reason: 'D-20 : les identités non résolues sont conservées, pas supprimées');
+          reason:
+              'D-20 : les identités non résolues sont conservées, pas supprimées');
     });
 
     test('aucun rating n\'est recalculé : la valeur écrite est la valeur lue',
@@ -183,7 +207,10 @@ void main() {
       const rating = 1448.3228647814349;
       final brut = <String, Object?>{
         'X|TROT_ATTELE': <String, Object?>{
-          'nom': 'X', 'rating': rating, 'nb': 1, 'var': 0.0,
+          'nom': 'X',
+          'rating': rating,
+          'nb': 1,
+          'var': 0.0,
         },
       };
       await const MigrateurElo().migrer(depot, brut);
@@ -229,7 +256,8 @@ void main() {
       expect(res.clesLues, elo.length);
       expect(res.clesRelues, elo.length);
       expect(res.ecartsValeur, isEmpty,
-          reason: 'consigne §12 : identité des valeurs exigée sur données réelles');
+          reason:
+              'consigne §12 : identité des valeurs exigée sur données réelles');
       expect(res.ecartsChamp, isEmpty);
       expect(res.conforme, isTrue);
       expect(await depot.compterElo(), elo.length);

@@ -42,7 +42,7 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 // ───────────────────────────────────────────────────────────────────────────
 
 const String kPronosticsKey = 'ia_pronostics_v2';
-const String kFlagMigration  = 'ia_precision_migrated_v3';
+const String kFlagMigration = 'ia_precision_migrated_v3';
 
 /// Date du jour, sans composante horaire : les tests restent valables
 /// quel que soit le jour d'exécution.
@@ -51,8 +51,7 @@ DateTime get aujourdhui {
   return DateTime(n.year, n.month, n.day);
 }
 
-String ddMmYyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String ddMmYyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -85,7 +84,11 @@ Map<String, dynamic> prono({
       datePronostic: jour,
       dateResultat: resolu ? jour : null,
       scoresIA: const <String, double>{
-        '3': 92.0, '7': 84.0, '1': 76.0, '5': 68.0, '2': 60.0,
+        '3': 92.0,
+        '7': 84.0,
+        '1': 76.0,
+        '5': 68.0,
+        '2': 60.0,
       },
       scoresCriteres: const <String, ScoresCriteres>{},
       resultatsReels: resolu,
@@ -131,8 +134,8 @@ Future<void> amorcer(List<Map<String, dynamic>> liste) async {
 List<Map<String, dynamic>> liste600({bool cibleResolue = false}) {
   final liste = <Map<String, dynamic>>[];
   for (int i = 0; i < 593; i++) {
-    liste.add(prono(
-        jour: aujourdhui.subtract(Duration(days: i)), numCourse: i));
+    liste
+        .add(prono(jour: aujourdhui.subtract(Duration(days: i)), numCourse: i));
   }
   for (int d = 31; d >= 26; d--) {
     liste.add(prono(jour: DateTime(2025, 3, d), numCourse: 700 + d));
@@ -181,12 +184,28 @@ int occurrencesCalendrier(int annee, int mois, int jour) {
 }
 
 final List<String> champsPersistes = <String>[
-  'courseKey', 'nomCourse', 'hippodrome', 'discipline', 'datePronostic',
-  'scoresIA', 'scoresCriteres', 'varianceScores', 'arriveeReelle',
-  'dateResultat', 'resultatsReels', 'rangFavoriIaDansArrivee',
-  'nbTop3DansArriveeReelle', 'nbTop5DansArriveeReelle', 'scorePerformance',
-  'diagnosticApprentissage', 'confiancePredite', 'typePariConseille',
-  'tauxReussiteAuMoment', 'precisionIA', 'favoriIaNom', 'coteFavoriPmu',
+  'courseKey',
+  'nomCourse',
+  'hippodrome',
+  'discipline',
+  'datePronostic',
+  'scoresIA',
+  'scoresCriteres',
+  'varianceScores',
+  'arriveeReelle',
+  'dateResultat',
+  'resultatsReels',
+  'rangFavoriIaDansArrivee',
+  'nbTop3DansArriveeReelle',
+  'nbTop5DansArriveeReelle',
+  'scorePerformance',
+  'diagnosticApprentissage',
+  'confiancePredite',
+  'typePariConseille',
+  'tauxReussiteAuMoment',
+  'precisionIA',
+  'favoriIaNom',
+  'coteFavoriPmu',
   'cotesPmuParNumero',
 ];
 
@@ -196,7 +215,8 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════════
   //  A4-2-1 — Pronostic NON RÉSOLU évincé au-delà du plafond 600
   // ══════════════════════════════════════════════════════════════════════════
-  test('A4-2-1 — non résolu évincé par le plafond : hors mémoire, dans l\'archive',
+  test(
+      'A4-2-1 — non résolu évincé par le plafond : hors mémoire, dans l\'archive',
       () async {
     await amorcer(liste600());
 
@@ -271,8 +291,8 @@ void main() {
   test('A4-2-3 — version résolue écrite dans le bon shard mensuel', () async {
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     final a = IaArchiveService.instance;
     final shard = a.versionsDuMois('2024-06');
@@ -280,7 +300,9 @@ void main() {
         reason: 'le shard est dérivé de datePronostic');
     expect(shard.map((p) => p.courseKey), contains(cleCible));
     expect(
-        shard.where((p) => p.courseKey == cleCible).any((p) => p.resultatsReels),
+        shard
+            .where((p) => p.courseKey == cleCible)
+            .any((p) => p.resultatsReels),
         isTrue,
         reason: 'une version RÉSOLUE figure dans le shard');
 
@@ -296,8 +318,8 @@ void main() {
   test('A4-2-4 — le résultat survit à un redémarrage complet', () async {
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     await redemarrer();
 
@@ -319,8 +341,8 @@ void main() {
   test('A4-2-5 — la réussite apparaît au jour exact de la course', () async {
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     final cal = IaMemoryService.instance.donneesCalendrierJour(2024, 6);
     expect(cal.keys.toList()..sort(), <int>[15],
@@ -348,18 +370,18 @@ void main() {
       () async {
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     final a = IaArchiveService.instance;
     final nb1 = a.nbVersions(cleCible);
     final tot1 = a.toutesLesVersions(cleCible).length;
     final emp1 = IaArchiveService.empreinteDe(a.versionRetenue(cleCible)!);
 
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     final nb3 = a.nbVersions(cleCible);
     final tot3 = a.toutesLesVersions(cleCible).length;
@@ -381,15 +403,16 @@ void main() {
       () async {
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     // Le calendrier ne présente JAMAIS deux fois la même course.
     expect(occurrencesCalendrier(2024, 6, 15), 1,
         reason: 'une seule occurrence de la course dans le jour');
-    expect(IaMemoryService.instance.donneesCalendrierJour(2024, 6)[15]!.nbCourses,
+    expect(
+        IaMemoryService.instance.donneesCalendrierJour(2024, 6)[15]!.nbCourses,
         1,
         reason: 'la course ne compte qu\'une fois');
 
@@ -400,7 +423,8 @@ void main() {
     expect(versions.where((p) => p.resultatsReels).length, 1,
         reason: 'une seule version résolue');
     expect(IaArchiveService.instance.versionRetenue(cleCible)!.resultatsReels,
-        isTrue, reason: 'la retenue est la résolue');
+        isTrue,
+        reason: 'la retenue est la résolue');
 
     if (kDebugMode) {
       debugPrint('A4-2-7 occurrences calendrier=1 | versions archivées='
@@ -488,8 +512,8 @@ void main() {
     final clesAvant =
         IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
 
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
     await redemarrer();
 
     final memApres = IaMemoryService.instance.pronostics;
@@ -515,8 +539,8 @@ void main() {
     await amorcer(<Map<String, dynamic>>[
       prono(jour: jourCible, numCourse: 600, resolu: false),
     ]);
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
     final ref = IaMemoryService.instance.getPronostic(cleCible);
     expect(ref, isNotNull, reason: 'référence résolue par le chemin normal');
     final refJ = ref!.toJson();
@@ -524,8 +548,8 @@ void main() {
     // ── Candidat : pronostic ÉVINCÉ, complété par A4-2 ──
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
     final cand = IaArchiveService.instance.versionRetenue(cleCible)!;
     final candJ = cand.toJson();
 
@@ -565,8 +589,8 @@ void main() {
         json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
     final memAvant = IaMemoryService.instance.pronostics.length;
 
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveeGagnante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveeGagnante);
 
     final poidsApres = json.encode(IaMemoryService.instance.poids.toJson());
     final seuilsApres =
@@ -592,8 +616,8 @@ void main() {
     await amorcer(<Map<String, dynamic>>[
       prono(jour: jourCible, numCourse: 600, resolu: false),
     ]);
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveePerdante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveePerdante);
     final ddRef = IaMemoryService.instance.donneesCalendrierJour(2024, 6)[15];
     expect(ddRef, isNotNull);
     expect(ddRef!.nbBons, 0, reason: 'un perdant n\'est pas compté réussi');
@@ -601,8 +625,8 @@ void main() {
     // ── Candidat : perdant évincé puis complété par A4-2 ──
     await amorcer(liste600());
     await evincerParPlafond();
-    await IaMemoryService.instance
-        .enregistrerResultat(courseKey: cleCible, arriveeReelle: arriveePerdante);
+    await IaMemoryService.instance.enregistrerResultat(
+        courseKey: cleCible, arriveeReelle: arriveePerdante);
 
     final v = IaArchiveService.instance.versionRetenue(cleCible)!;
     expect(v.resultatsReels, isTrue, reason: 'le résultat est bien consigné');
@@ -613,7 +637,8 @@ void main() {
     expect(v.nbTop5DansArriveeReelle, 0);
 
     final ddCor = IaMemoryService.instance.donneesCalendrierJour(2024, 6)[15];
-    expect(ddCor, isNotNull, reason: 'le jour existe (le pronostic est résolu)');
+    expect(ddCor, isNotNull,
+        reason: 'le jour existe (le pronostic est résolu)');
     expect(ddCor!.nbCourses, ddRef.nbCourses);
     expect(ddCor.nbBons, ddRef.nbBons, reason: 'même décompte de réussites');
     expect(ddCor.nbOrdre, ddRef.nbOrdre);

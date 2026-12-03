@@ -338,8 +338,7 @@ void main() {
     // ── ASSERTION 3 — preuve de l'ordre par le journal du disque ─────────
     //    Le SET de `_save()` doit précéder le PREMIER `REM` du reset.
     final journalReset = store.journal.skip(indexDebutReset).toList();
-    final iPremierRem =
-        journalReset.indexWhere((e) => e.startsWith('REM '));
+    final iPremierRem = journalReset.indexWhere((e) => e.startsWith('REM '));
     final iPremierSetOk =
         journalReset.indexWhere((e) => e.startsWith('SET-OK'));
     debugPrint('V28-A ordre : iPremierSetOk=$iPremierSetOk '
@@ -444,7 +443,8 @@ void main() {
     //    donc le compteur de refus n'est pas sollicité. C'est bien la
     //    comparaison de génération qui agit, à un autre niveau.
     expect(refusDelta, 0,
-        reason: 'le rejet se produit APRÈS `_load()` et AVANT toute insertion : '
+        reason:
+            'le rejet se produit APRÈS `_load()` et AVANT toute insertion : '
             'aucune écriture n\'est engagée, donc aucun refus de barrière');
 
     // ── POINT DE VIGILANCE 1 (e) : un batch frais reste ACCEPTÉ ──────────
@@ -464,7 +464,8 @@ void main() {
     expect(store.contient(kPronostics), isTrue,
         reason: 'CONTRÔLE NÉGATIF : et il persiste normalement');
     expect(mem.pronostics.length, 1,
-        reason: 'CONTRÔLE NÉGATIF : exactement un pronostic, celui du lot frais');
+        reason:
+            'CONTRÔLE NÉGATIF : exactement un pronostic, celui du lot frais');
   });
 
   // ═══════════════════════════════════════════════════════════════════════

@@ -149,12 +149,25 @@ void main() {
     final restaure = ScoresCriteres.fromJson(sc.toJson());
 
     const attendus = {
-      'forme': 71.0, 'gains': 55.5, 'record': 48.0, 'cote': 62.0,
-      'constance': 66.5, 'victoires': 40.0, 'discipline': 52.0,
-      'distSpec': 58.0, 'jockey': 60.5, 'repos': 45.0, 'hippo': 50.0,
-      'entraineur': 49.5, 'elo': 63.5, 'terrain': 54.0,
-      'divergence': 57.5, 'poidsRel': 51.0, 'progression': 46.5,
-      'mouvCote': 50.0, 'placeDepart': 53.0,
+      'forme': 71.0,
+      'gains': 55.5,
+      'record': 48.0,
+      'cote': 62.0,
+      'constance': 66.5,
+      'victoires': 40.0,
+      'discipline': 52.0,
+      'distSpec': 58.0,
+      'jockey': 60.5,
+      'repos': 45.0,
+      'hippo': 50.0,
+      'entraineur': 49.5,
+      'elo': 63.5,
+      'terrain': 54.0,
+      'divergence': 57.5,
+      'poidsRel': 51.0,
+      'progression': 46.5,
+      'mouvCote': 50.0,
+      'placeDepart': 53.0,
     };
 
     expect(attendus.length, 19, reason: 'Référence : 19 critères A→S');
@@ -189,7 +202,8 @@ void main() {
     // Simule l'isolate : instance réinitialisée
     await EloService.instance.reinitialiser();
     expect(EloService.instance.getScore('CHEVAL A', discipline: disc).rating,
-        closeTo(1500.0, 0.01), reason: 'État neutre avant restauration');
+        closeTo(1500.0, 0.01),
+        reason: 'État neutre avant restauration');
 
     // Restauration D3
     EloService.instance.chargerDepuisMapIsolate(exporte);
@@ -230,7 +244,8 @@ void main() {
         reason: 'variationMois intact');
 
     // Le format JSON ne doit pas avoir été réécrit différemment
-    expect(jsonEncode(EloService.instance.exporterPourBackup()), jsonEncode(source),
+    expect(jsonEncode(EloService.instance.exporterPourBackup()),
+        jsonEncode(source),
         reason: 'Aucune transformation appliquée aux valeurs');
   });
 

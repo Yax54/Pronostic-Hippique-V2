@@ -276,9 +276,17 @@ void main() {
         'Gagnant+Place',
       ]) {
         final p = UserPrediction(
-          id: 'x', dateStr: '2026-11-15', numReunion: 1, numCourse: 1,
-          nomCourse: 'C', hippodrome: 'H', numeroCheval: 1, nomCheval: 'C1',
-          cote: 2.0, typePari: libelle, createdAt: DateTime(2026, 11, 15),
+          id: 'x',
+          dateStr: '2026-11-15',
+          numReunion: 1,
+          numCourse: 1,
+          nomCourse: 'C',
+          hippodrome: 'H',
+          numeroCheval: 1,
+          nomCheval: 'C1',
+          cote: 2.0,
+          typePari: libelle,
+          createdAt: DateTime(2026, 11, 15),
         );
         expect(deciderValidationManuelle(p), isA<ValidationManuelleRefusee>(),
             reason: 'sans mises, $libelle doit être refusé');
@@ -328,7 +336,8 @@ void main() {
     });
 
     test('G1/14 — le module n\'invente aucun dividende ni résultat', () {
-      final source = codeSeulFichier('lib/utils/validation_manuelle_ticket.dart');
+      final source =
+          codeSeulFichier('lib/utils/validation_manuelle_ticket.dart');
       // Aucune des méthodes qui écrivent un résultat financier n'est appelée.
       expect(source.contains('enregistrerDividendePmu'), isFalse);
       expect(source.contains('validatePrediction'), isFalse);
@@ -392,7 +401,8 @@ void main() {
 
     test('G2/4 — le gain de repli `mise * 1.5` a disparu', () {
       // Code seul : l'explication de la suppression cite évidemment le motif.
-      final s = codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
+      final s =
+          codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
       expect(s.contains('mise * 1.5'), isFalse,
           reason: 'le gain fabriqué quand cote <= 1.0 doit avoir disparu');
     });
@@ -426,7 +436,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('G3 — mises distinctes : 20 € engagés, jamais 10 €', () {
-    test('G3/1 — validation G+P : mise par composante préservée, aucun gain écrit',
+    test(
+        'G3/1 — validation G+P : mise par composante préservée, aucun gain écrit',
         () async {
       final provider = await providerVide();
       provider.addPrediction(gpComplet());
@@ -465,7 +476,8 @@ void main() {
           reason: 'gainRealise null ⇒ gainNet neutre (aucun montant fabriqué)');
     });
 
-    test('G3/1b — validatePrediction n\'invente plus de gain depuis la cote '
+    test(
+        'G3/1b — validatePrediction n\'invente plus de gain depuis la cote '
         'pour un G+P', () async {
       // Ticket G+P historique dont `montantMise` porte une mise par composante.
       final historique = UserPrediction(
@@ -531,7 +543,8 @@ void main() {
       expect(gpComplet().miseTotaleEngagee, 20.0);
       expect(gpIncomplet(miseGagnant: 10.0).miseTotaleEngagee, isNull,
           reason: 'état incomplet ⇒ null, jamais une valeur inventée');
-      expect(gpIncomplet(miseGagnant: 10.0).misesGagnantPlaceIncompletes, isTrue);
+      expect(
+          gpIncomplet(miseGagnant: 10.0).misesGagnantPlaceIncompletes, isTrue);
     });
   });
 
@@ -556,7 +569,8 @@ void main() {
       expect(p.gainRealise, isNull);
       expect(p.statutLabel, 'En attente');
       expect(p.miseGagnant, 10.0, reason: 'la composante connue est préservée');
-      expect(p.misePlace, isNull, reason: 'la composante absente reste absente');
+      expect(p.misePlace, isNull,
+          reason: 'la composante absente reste absente');
     });
 
     test('G4/2 — G+P sans mises : aucun montant ne peut être exposé', () {
@@ -634,7 +648,8 @@ void main() {
       expect(jsonEncode(p.toJson()), equals(avant));
     });
 
-    test('G5/3 — un ancien ticket G+P déjà résolu n\'est JAMAIS réécrit par le '
+    test(
+        'G5/3 — un ancien ticket G+P déjà résolu n\'est JAMAIS réécrit par le '
         'dialogue', () async {
       // Ticket d'avant ce lot, déjà résolu et déjà soldé.
       final ancien = UserPrediction(
@@ -758,11 +773,14 @@ void main() {
 
     test('G6/4 — aucune formule financière modifiée', () {
       final s = File('lib/models/pmu_models.dart').readAsStringSync();
-      expect(s.contains('if (gainRealise != null) return gainRealise!;'), isTrue);
       expect(
-          s.contains('if (isCorrect == false && montantMise > 0) return -montantMise;'),
+          s.contains('if (gainRealise != null) return gainRealise!;'), isTrue);
+      expect(
+          s.contains(
+              'if (isCorrect == false && montantMise > 0) return -montantMise;'),
           isTrue);
-      expect(s.contains('return (dividendePmuReel! * montantMise) - montantMise;'),
+      expect(
+          s.contains('return (dividendePmuReel! * montantMise) - montantMise;'),
           isTrue);
       expect(s.contains('return (cote * montantMise) - montantMise;'), isTrue);
       // Le getter dérivé B1/B2-A est intact.
@@ -771,10 +789,14 @@ void main() {
     });
 
     test('G6/5 — le calculateur B n\'a pas été modifié', () {
-      final s = File('lib/services/gain_mise_calculator.dart').readAsStringSync();
-      expect(s.contains('double? miseTotaleEngagee(List<ComposanteMise> composantes)'),
+      final s =
+          File('lib/services/gain_mise_calculator.dart').readAsStringSync();
+      expect(
+          s.contains(
+              'double? miseTotaleEngagee(List<ComposanteMise> composantes)'),
           isTrue);
-      expect(s.contains('List<ComposanteMise> composantesDepuisTicket('), isTrue);
+      expect(
+          s.contains('List<ComposanteMise> composantesDepuisTicket('), isTrue);
       expect(s.contains('ResultatGain calculerGain({'), isTrue);
       expect(s.contains('ResultatGain calculerGainPotentiel({'), isTrue);
     });
@@ -792,7 +814,9 @@ void main() {
     });
     test('G6/7 — C4 n\'est pas traité : profile_screen.dart intact', () {
       final s = File('lib/screens/profile_screen.dart').readAsStringSync();
-      expect(s.contains('final taux = allFiltered.isNotEmpty ? (nbGagnes / allFiltered.length) * 100 : 0.0;'),
+      expect(
+          s.contains(
+              'final taux = allFiltered.isNotEmpty ? (nbGagnes / allFiltered.length) * 100 : 0.0;'),
           isTrue,
           reason: 'C4 est hors périmètre : le dénominateur n\'est pas modifié');
     });

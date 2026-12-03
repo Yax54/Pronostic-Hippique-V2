@@ -30,7 +30,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/models/pmu_models.dart' show UserPrediction;
-import 'package:pronostic_hippique/providers/pmu_provider.dart' show PmuProvider;
+import 'package:pronostic_hippique/providers/pmu_provider.dart'
+    show PmuProvider;
 import 'package:pronostic_hippique/utils/format_euros.dart' show fmtEuros;
 import 'package:pronostic_hippique/widgets/paris/mise_manuelle_dialog.dart'
     show MiseManuelleDialog;
@@ -164,8 +165,7 @@ void main() {
       );
       expect(corps.contains('Slider('), isFalse);
       expect(corps.contains('SliderTheme'), isFalse);
-      expect(corps.contains('onChanged: (v) => setState(() => _mise'),
-          isFalse,
+      expect(corps.contains('onChanged: (v) => setState(() => _mise'), isFalse,
           reason: 'le Slider était le seul à écrire _mise par onChanged');
     });
 
@@ -185,8 +185,8 @@ void main() {
       final src = sourceBetSheet();
       expect(src.contains('2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0'), isTrue,
           reason: 'les sept montants rapides doivent rester disponibles');
-      final corps = corpsDe(
-          src, 'Widget _buildMiseSelector()', '// ── Aperçu du gain');
+      final corps =
+          corpsDe(src, 'Widget _buildMiseSelector()', '// ── Aperçu du gain');
       expect(corps.contains('Wrap('), isTrue);
       expect(corps.contains('setState(() => _mise = v)'), isTrue,
           reason: 'un montant rapide écrit directement la mise');
@@ -203,8 +203,10 @@ void main() {
           .readAsStringSync();
       expect(src.contains('onPressed: () => Navigator.pop(context)'), isTrue,
           reason: '« Annuler » doit rendre null, pas un montant');
-      expect(src.contains('child:\n              const Text(\'Annuler\'') ||
-              src.contains("const Text('Annuler'"), isTrue);
+      expect(
+          src.contains('child:\n              const Text(\'Annuler\'') ||
+              src.contains("const Text('Annuler'"),
+          isTrue);
     });
 
     test('A4.2 l\'appelant n\'écrit QUE si la valeur est non nulle', () {
@@ -264,7 +266,8 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
     });
 
-    test('A5.1 une mise décimale simple survit à l\'écriture puis à la relecture',
+    test(
+        'A5.1 une mise décimale simple survit à l\'écriture puis à la relecture',
         () async {
       final p = PmuProvider();
       const id = 'lot2b-A51';
@@ -279,11 +282,13 @@ void main() {
 
       // On relit le DISQUE, pas la mémoire.
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getStringList('user_predictions_v2') ?? const <String>[];
+      final raw =
+          prefs.getStringList('user_predictions_v2') ?? const <String>[];
       expect(raw, isNotEmpty, reason: 'l\'écriture doit avoir eu lieu');
 
       final relu = raw
-          .map((s) => UserPrediction.fromJson(jsonDecode(s) as Map<String, dynamic>))
+          .map((s) =>
+              UserPrediction.fromJson(jsonDecode(s) as Map<String, dynamic>))
           .firstWhere((x) => x.id == id);
       expect(relu.montantMise, 10.5,
           reason: 'le montant engagé doit être EXACTEMENT celui saisi');
@@ -306,9 +311,11 @@ void main() {
       await p.sauvegardeTerminee();
 
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getStringList('user_predictions_v2') ?? const <String>[];
+      final raw =
+          prefs.getStringList('user_predictions_v2') ?? const <String>[];
       final relu = raw
-          .map((s) => UserPrediction.fromJson(jsonDecode(s) as Map<String, dynamic>))
+          .map((s) =>
+              UserPrediction.fromJson(jsonDecode(s) as Map<String, dynamic>))
           .firstWhere((x) => x.id == id);
 
       expect(relu.miseGagnant, 10.5);
@@ -327,8 +334,10 @@ void main() {
       expect(src.contains('miseEngagee: _mise,'), isTrue);
       expect(src.contains('miseGagnant: estGP ? _mise : null,'), isTrue);
       expect(src.contains('misePlace: estGP ? _mise : null,'), isTrue);
-      expect(src.contains('miseGagnant: estGagnantPlace ? _mise : null,'), isTrue);
-      expect(src.contains('misePlace: estGagnantPlace ? _mise : null,'), isTrue);
+      expect(
+          src.contains('miseGagnant: estGagnantPlace ? _mise : null,'), isTrue);
+      expect(
+          src.contains('misePlace: estGagnantPlace ? _mise : null,'), isTrue);
       // Aucun de ces sites ne doit arrondir.
       expect(src.contains('montantMise: _mise.roundToDouble()'), isFalse);
       expect(src.contains('montantMise: _mise.toStringAsFixed'), isFalse);
@@ -336,8 +345,8 @@ void main() {
 
     test('A5.4 Gagnant+Placé engage bien le DOUBLE en affichage', () {
       final src = sourceBetSheet();
-      final corps = corpsDe(
-          src, 'double get _miseReelle {', 'List<double> _getCotes3()');
+      final corps =
+          corpsDe(src, 'double get _miseReelle {', 'List<double> _getCotes3()');
       expect(corps.contains("== 'Gagnant+Placé'"), isTrue);
       expect(corps.contains('return _mise * 2;'), isTrue,
           reason: 'la mise réelle d\'un G+P est le double de la mise saisie');
@@ -411,8 +420,8 @@ void main() {
     test('A7.3 les deux fenêtres partagent la MÊME règle de virgule', () {
       final mise = File('lib/widgets/paris/mise_manuelle_dialog.dart')
           .readAsStringSync();
-      final gain = File('lib/widgets/paris/gain_manuel_dialog.dart')
-          .readAsStringSync();
+      final gain =
+          File('lib/widgets/paris/gain_manuel_dialog.dart').readAsStringSync();
       expect(mise.contains("replaceAll(',', '.')"), isTrue);
       expect(gain.contains("replaceAll(',', '.')"), isTrue);
     });

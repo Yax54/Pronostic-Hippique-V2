@@ -39,7 +39,8 @@ import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart'
 import 'package:pronostic_hippique/services/gain_calculator.dart'
     show RapportPmu;
 import 'package:pronostic_hippique/services/gain_pmu_types.dart';
-import 'package:pronostic_hippique/services/moteur_gain_pmu.dart' show VerdictGain;
+import 'package:pronostic_hippique/services/moteur_gain_pmu.dart'
+    show VerdictGain;
 import 'package:pronostic_hippique/services/pmu_api_service.dart';
 import 'package:pronostic_hippique/services/resolution_gain_ticket_pmu.dart';
 import 'fixtures/fixture_paths.dart';
@@ -56,7 +57,13 @@ List<RapportPmu> rapportsDe(String nom) =>
 /// Couplé Gagnant 9-4 ; e-Tiercé Ordre 9-4-15 @ 477,40 € ;
 /// e-Tiercé Désordre 9-4-15 @ 80,30 €.
 const List<List<int>> kArriveeR1C6 = <List<int>>[
-  <int>[9], <int>[4], <int>[15], <int>[10], <int>[1], <int>[7], <int>[12],
+  <int>[9],
+  <int>[4],
+  <int>[15],
+  <int>[10],
+  <int>[1],
+  <int>[7],
+  <int>[12],
 ];
 
 const String kCaptureR1C6 = 'R1C6_15112026.json';
@@ -149,7 +156,8 @@ void main() {
   //  ANOMALIE 1 — LA PERTE DÉMONTRÉE CESSE D'ÊTRE UNE ATTENTE
   // ═════════════════════════════════════════════════════════════════════════
   group('A1 — pari réellement perdant', () {
-    test('A1/1 Simple Gagnant sur un cheval qui n\'est PAS le gagnant '
+    test(
+        'A1/1 Simple Gagnant sur un cheval qui n\'est PAS le gagnant '
         '⇒ perdu, et la perte est PERSISTÉE', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       // Le 15 est 3e de l'arrivée : son bloc Simple Gagnant (9) est complet
@@ -179,7 +187,8 @@ void main() {
       expect(eDe(res).estEnregistre, isTrue);
     });
 
-    test('A1/3 Couplé Gagnant sur une paire qui n\'est pas celle de tête '
+    test(
+        'A1/3 Couplé Gagnant sur une paire qui n\'est pas celle de tête '
         '⇒ perdu', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       final res = resoudrePrediction(
@@ -190,7 +199,8 @@ void main() {
       expect(vDe(res).etat, EtatGain.perdu);
     });
 
-    test('A1/4 Tiercé sur une combinaison quelconque ⇒ perdu (déjà établi '
+    test(
+        'A1/4 Tiercé sur une combinaison quelconque ⇒ perdu (déjà établi '
         'par l\'arbitre, témoin de non-régression)', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       final res = resoudrePrediction(
@@ -202,7 +212,8 @@ void main() {
       expect(eDe(res).estEnregistre, isTrue);
     });
 
-    test('A1/5 SÉCURITÉ : sans arrivée officielle, la perte n\'est PAS '
+    test(
+        'A1/5 SÉCURITÉ : sans arrivée officielle, la perte n\'est PAS '
         'prononcée — on ne transforme pas une donnée absente en défaite', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: null);
       final res = resoudrePrediction(
@@ -214,8 +225,7 @@ void main() {
           reason: 'aucune arrivée ⇒ aucune preuve de complétude possible');
     });
 
-    test('A1/6 SÉCURITÉ : arrivée explicitement PROVISOIRE ⇒ jamais perdu',
-        () {
+    test('A1/6 SÉCURITÉ : arrivée explicitement PROVISOIRE ⇒ jamais perdu', () {
       final r = resultat(
         rapportsDe(kCaptureR1C6),
         groupes: kArriveeR1C6,
@@ -230,7 +240,8 @@ void main() {
       expect(vDe(res).motif, MotifNonDetermination.arriveeNonDefinitive);
     });
 
-    test('A1/7 SÉCURITÉ : le GAGNANT reste payé au bon dividende '
+    test(
+        'A1/7 SÉCURITÉ : le GAGNANT reste payé au bon dividende '
         '(aucune régression du gain)', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       final res = resoudrePrediction(
@@ -243,7 +254,8 @@ void main() {
       expect(vDe(res).total, closeTo(75.0, 0.001));
     });
 
-    test('A1/8 Gagnant+Placé : les DEUX composantes restent indépendantes '
+    test(
+        'A1/8 Gagnant+Placé : les DEUX composantes restent indépendantes '
         '(gagnant payé, placé payé), mises réelles respectées', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       final res = resoudrePrediction(
@@ -263,7 +275,8 @@ void main() {
       expect(vDe(res).total, closeTo(52.5, 0.001));
     });
 
-    test('A1/9 Gagnant+Placé dont aucune composante n\'est identifiable ⇒ '
+    test(
+        'A1/9 Gagnant+Placé dont aucune composante n\'est identifiable ⇒ '
         'indéterminé, JAMAIS perdu par défaut', () {
       // MESURE : `_resoudreGagnantPlace` ne conclut à `perdu` que si AU MOINS
       // une composante a été identifiée. Ici le cheval 12 n'a ni Simple Gagnant
@@ -296,7 +309,8 @@ void main() {
   //  ANOMALIE 3 — VARIANTE DÉCLARÉE PAR LE PARI, PAS PAR L'ARRIVÉE
   // ═════════════════════════════════════════════════════════════════════════
   group('A3 — Tiercé Désordre', () {
-    test('A3/1 Tiercé Désordre dont la combinaison correspond à l\'arrivée '
+    test(
+        'A3/1 Tiercé Désordre dont la combinaison correspond à l\'arrivée '
         'DANS L\'ORDRE EXACT ⇒ payé au rapport DÉSORDRE publié', () {
       // Arrivée 9-4-15. Le ticket Désordre joue 9-4-15 : il est gagnant
       // Désordre. Avant correction, l'arrivée imposait « ordre » et le ticket
@@ -312,7 +326,8 @@ void main() {
       expect(vDe(res).total, closeTo(803.0, 0.001));
     });
 
-    test('A3/2 Tiercé Désordre joué dans un ordre quelconque gagnant ⇒ '
+    test(
+        'A3/2 Tiercé Désordre joué dans un ordre quelconque gagnant ⇒ '
         'toujours payé Désordre', () {
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
       final res = resoudrePrediction(
@@ -324,7 +339,8 @@ void main() {
       expect(vDe(res).total, closeTo(803.0, 0.001));
     });
 
-    test('A3/3 SÉCURITÉ SYMÉTRIQUE : Tiercé ORDRE joué sur une combinaison '
+    test(
+        'A3/3 SÉCURITÉ SYMÉTRIQUE : Tiercé ORDRE joué sur une combinaison '
         'dans un ordre différent ⇒ PERDU, jamais payé au dividende Désordre',
         () {
       // Avant correction, l'arrivée établissait « desordre » et le ticket
@@ -351,7 +367,8 @@ void main() {
       expect(vDe(res).total, closeTo(4774.0, 0.001));
     });
 
-    test('A3/5 NON-RÉGRESSION : un « Tiercé » sans mention d\'ordre continue '
+    test(
+        'A3/5 NON-RÉGRESSION : un « Tiercé » sans mention d\'ordre continue '
         'd\'être payé selon l\'ARRIVÉE (comportement historique conservé)', () {
       // Arrivée dans l'ordre exact ⇒ variante ordre, dividende Ordre.
       final r = resultat(rapportsDe(kCaptureR1C6), groupes: kArriveeR1C6);
@@ -371,7 +388,8 @@ void main() {
       expect(vDe(autre).total, closeTo(803.0, 0.001));
     });
 
-    test('A3/6 SÉCURITÉ : ex æquo au rang comparé ⇒ indéterminé, jamais payé '
+    test(
+        'A3/6 SÉCURITÉ : ex æquo au rang comparé ⇒ indéterminé, jamais payé '
         'avec l\'Ordre ni avec une autre variante', () {
       // WOLVEGA [[4],[6],[1,5],[2]] : les rangs 1 et 2 sont des singletons,
       // MAIS le rang 3 est un ex æquo. Pour un Tiercé (taille 3), le rang 3
@@ -381,11 +399,18 @@ void main() {
       // `blocJusteAbsent` — la garde d'ex æquo intervient AVANT la recherche
       // du rapport. C'est le comportement correct et il est épinglé ici.
       const arrivee = <List<int>>[
-        <int>[4], <int>[6], <int>[1, 5], <int>[2],
+        <int>[4],
+        <int>[6],
+        <int>[1, 5],
+        <int>[2],
       ];
       final r = resultat(rapportsDe('R5C7_20112026.json'), groupes: arrivee);
 
-      for (final type in <String>['Tiercé Désordre', 'Tiercé Ordre', 'Tiercé']) {
+      for (final type in <String>[
+        'Tiercé Désordre',
+        'Tiercé Ordre',
+        'Tiercé'
+      ]) {
         final res = resoudrePrediction(
           prediction: pred(type, <int>[4, 6, 1], mise: 10),
           resultat: r,
@@ -403,7 +428,8 @@ void main() {
   //  ANOMALIE 2 — LA TRANSITION VERS UN VERDICT DÉFINITIF
   // ═════════════════════════════════════════════════════════════════════════
   group('A2 — transition nonDetermine → définitif', () {
-    test('A2/1 un ticket indéterminé faute de rapports reçoit son verdict '
+    test(
+        'A2/1 un ticket indéterminé faute de rapports reçoit son verdict '
         'définitif quand les rapports arrivent', () {
       // 1er passage : aucun rapport publié ⇒ indétermination persistée.
       final sansRapports = resoudrePrediction(
@@ -425,7 +451,8 @@ void main() {
       expect(vDe(avecRapports).total, closeTo(75.0, 0.001));
     });
 
-    test('A2/2 la transition est IDEMPOTENTE : un second passage ne '
+    test(
+        'A2/2 la transition est IDEMPOTENTE : un second passage ne '
         'réécrit rien et n\'ajoute aucun gain', () {
       final passe1 = resoudrePrediction(
         prediction: pred('Simple Gagnant', <int>[9], mise: 10),
@@ -468,7 +495,8 @@ void main() {
       expect(tDe(apres).rapportsAttribues, tDe(initial).rapportsAttribues);
     });
 
-    test('A2/4 une indétermination dont les données ne démontrent RIEN reste '
+    test(
+        'A2/4 une indétermination dont les données ne démontrent RIEN reste '
         'indéterminée (aucune transition forcée)', () {
       final sansArrivee = resoudrePrediction(
         prediction: pred('Simple Gagnant', <int>[15], mise: 10),
@@ -485,7 +513,8 @@ void main() {
       expect(eDe(encore).statut, StatutEnregistrementVerdict.dejaIdentique);
     });
 
-    test('A2/5 la transition ne fabrique pas de gain : un ticket indéterminé '
+    test(
+        'A2/5 la transition ne fabrique pas de gain : un ticket indéterminé '
         'devenu PERDANT s\'enregistre comme perdu, sans montant', () {
       final sansArrivee = resoudrePrediction(
         prediction: pred('Simple Gagnant', <int>[15], mise: 10),

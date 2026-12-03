@@ -101,7 +101,8 @@ Future<List<TrackedCourse>> _relireTickets() async {
   final prefs = await SharedPreferences.getInstance();
   final raw = prefs.getStringList('tracked_courses_v1') ?? [];
   return raw
-      .map((s) => TrackedCourse.fromJson(json.decode(s) as Map<String, dynamic>))
+      .map(
+          (s) => TrackedCourse.fromJson(json.decode(s) as Map<String, dynamic>))
       .toList();
 }
 
@@ -348,7 +349,8 @@ void main() {
 
       final import = await BackupService.instance.importerDepuisFichier();
       expect(import.succes, isTrue,
-          reason: 'un ancien backup doit rester restaurable : ${import.erreur}');
+          reason:
+              'un ancien backup doit rester restaurable : ${import.erreur}');
 
       final relus = await _relireTickets();
       expect(relus.length, 1);

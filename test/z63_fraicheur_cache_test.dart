@@ -189,7 +189,8 @@ void main() {
   //  Question : le score servi correspond-il à l'état de données associé ?
   // ═══════════════════════════════════════════════════════════════════════
   group('Z63-K — fraîcheur de la cote dans la fenêtre du cache', () {
-    test('K.1 — un 2ᵉ appel dans le TTL ne réémet AUCUNE requête et sert les '
+    test(
+        'K.1 — un 2ᵉ appel dans le TTL ne réémet AUCUNE requête et sert les '
         'mêmes scores', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final urls1 = <Uri>[];
@@ -226,7 +227,8 @@ void main() {
           reason: 'MESURE : et exactement les mêmes cotes');
     });
 
-    test('K.2 — la cote change à la source PENDANT le TTL : le cache sert '
+    test(
+        'K.2 — la cote change à la source PENDANT le TTL : le cache sert '
         'l\'ANCIENNE cote ET l\'ANCIEN score', () async {
       final cotesAvant = <double>[5.0, 8.0, 12.0, 20.0];
       final cotesApres = <double>[1.2, 8.0, 12.0, 20.0]; // le 1 s'effondre
@@ -266,7 +268,8 @@ void main() {
       // juste après, hors cache (K.3).
     });
 
-    test('K.3 — à source IDENTIQUE, cache et recalcul donnent les MÊMES '
+    test(
+        'K.3 — à source IDENTIQUE, cache et recalcul donnent les MÊMES '
         'scores : l\'écart de K.2 vient donc de la donnée, pas de la formule',
         () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
@@ -331,7 +334,8 @@ void main() {
           reason: 'CONTRÔLE : la cote du n°2 est bien INCHANGÉE à la source');
     });
 
-    test('K.4 — le classement IA et le TOP3 suivent la fraîcheur : un '
+    test(
+        'K.4 — le classement IA et le TOP3 suivent la fraîcheur : un '
         'effondrement de cote peut changer le podium', () async {
       // État initial : le n°4 est le favori (cote la plus basse = 2.0).
       final cotesAvant = <double>[20.0, 15.0, 10.0, 2.0];
@@ -366,7 +370,8 @@ void main() {
               'données courantes');
     });
 
-    test('K.5 — apparition d\'un NON-PARTANT pendant le TTL : le cache '
+    test(
+        'K.5 — apparition d\'un NON-PARTANT pendant le TTL : le cache '
         'conserve l\'ancienne liste de partants', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
 
@@ -400,7 +405,8 @@ void main() {
       // partants qui n'est plus le nombre réel.
     });
 
-    test('K.6 — deux DATES distinctes ne se contaminent pas (identité de la '
+    test(
+        'K.6 — deux DATES distinctes ne se contaminent pas (identité de la '
         'clé de cache)', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final demain = DateTime.now().add(const Duration(days: 1));
@@ -438,7 +444,8 @@ void main() {
   //  touché, aucun poids de production n'est modifié.
   // ═══════════════════════════════════════════════════════════════════════
   group('Z63-L — le score dépend de paramètres IA évolutifs', () {
-    test('L.1 — à données STRICTEMENT identiques, deux jeux de poids donnent '
+    test(
+        'L.1 — à données STRICTEMENT identiques, deux jeux de poids donnent '
         'des scores différents : la dépendance est démontrée', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final r = await _avecPmu(
@@ -461,10 +468,10 @@ void main() {
       final poidsNeutre = IaPoidsAdaptatifs.fromJson(jsonNeutre);
       final poidsCote = IaPoidsAdaptatifs.fromJson(jsonCote);
 
-      final avecNeutre = IaPronosticEngine.analyserCourse(course,
-          poidsOverride: poidsNeutre);
-      final avecCote = IaPronosticEngine.analyserCourse(course,
-          poidsOverride: poidsCote);
+      final avecNeutre =
+          IaPronosticEngine.analyserCourse(course, poidsOverride: poidsNeutre);
+      final avecCote =
+          IaPronosticEngine.analyserCourse(course, poidsOverride: poidsCote);
 
       final scoresNeutre = {for (final p in avecNeutre) p.numero: p.scoreIA};
       final scoresCote = {for (final p in avecCote) p.numero: p.scoreIA};
@@ -482,7 +489,8 @@ void main() {
               'n\'a pas été modifié par ce test (surcharge locale seulement)');
     });
 
-    test('L.2 — l\'écart L.1 n\'est pas un artefact : avec le MÊME poids, '
+    test(
+        'L.2 — l\'écart L.1 n\'est pas un artefact : avec le MÊME poids, '
         'deux recalculs sur la MÊME course sont identiques', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final r = await _avecPmu(
@@ -515,7 +523,8 @@ void main() {
   //  dépendant du critère R, et avec QUELLE donnée ?
   // ═══════════════════════════════════════════════════════════════════════
   group('Z63-M — critère R : donnée disponible et clé cohérente', () {
-    test('M.1 — sans transmission, le critère R est NEUTRE (50.0) ; avec la '
+    test(
+        'M.1 — sans transmission, le critère R est NEUTRE (50.0) ; avec la '
         'transmission, il prend la valeur du barème', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final r = await _avecPmu(
@@ -532,7 +541,8 @@ void main() {
         dateStr: '${now.day.toString().padLeft(2, '0')}'
             '${now.month.toString().padLeft(2, '0')}'
             '${now.year}',
-        heure: '${now.add(const Duration(minutes: 15)).hour.toString().padLeft(2, '0')}'
+        heure:
+            '${now.add(const Duration(minutes: 15)).hour.toString().padLeft(2, '0')}'
             ':${now.add(const Duration(minutes: 15)).minute.toString().padLeft(2, '0')}',
       );
 
@@ -542,7 +552,8 @@ void main() {
       final cle = IaPronosticEngine.cleCourseMouvements(imminent);
       debugPrint('[Z63-M.1] clé de course = "$cle"');
       expect(cle, isNotEmpty,
-          reason: 'PRÉCONDITION : l\'ancre `R1C1` permet de construire une clé');
+          reason:
+              'PRÉCONDITION : l\'ancre `R1C1` permet de construire une clé');
 
       // ── État SANS transmission : c'est l'état d'un isolate neuf ─────────
       final sansTransmission = IaPronosticEngine.analyserCourse(imminent);
@@ -593,7 +604,8 @@ void main() {
       await CoteTrackerService.instance.viderCachePourResetComplet();
     });
 
-    test('M.2 — la clé ÉCRITE par le producteur et la clé LUE par le moteur '
+    test(
+        'M.2 — la clé ÉCRITE par le producteur et la clé LUE par le moteur '
         'sont identiques sur un programme réellement parsé', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final r = await _avecPmu(
@@ -631,7 +643,8 @@ void main() {
               'neutralisé en silence — c\'est exactement le défaut Z2-B');
     });
 
-    test('M.3 — un mouvement écrit sous la clé du producteur est EFFECTIVEMENT '
+    test(
+        'M.3 — un mouvement écrit sous la clé du producteur est EFFECTIVEMENT '
         'retrouvé par `scoreCritereR`', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
       final r = await _avecPmu(
@@ -671,8 +684,8 @@ void main() {
               'écriture → transmission → lecture est opérant');
 
       expect(
-          CoteTrackerService.instance
-              .scoreCritereR(IaPronosticEngine.cleCourseMouvements(course), '4'),
+          CoteTrackerService.instance.scoreCritereR(
+              IaPronosticEngine.cleCourseMouvements(course), '4'),
           isNull,
           reason: 'CONTRÔLE : un numéro sans mouvement rend `null`, donc '
               '50.0 au calcul — l\'absence est bien distinguée de la donnée');
@@ -680,7 +693,8 @@ void main() {
       await CoteTrackerService.instance.viderCachePourResetComplet();
     });
 
-    test('M.4 — un numéro ABSENT de la map transmise ne fabrique pas de '
+    test(
+        'M.4 — un numéro ABSENT de la map transmise ne fabrique pas de '
         'mouvement', () async {
       CoteTrackerService.instance.chargerMouvementsDepuisMapIsolate({
         'R9C9_01012026': [
@@ -697,14 +711,12 @@ void main() {
         ],
       });
 
-      expect(
-          CoteTrackerService.instance.scoreCritereR('R9C9_01012026', '8'),
+      expect(CoteTrackerService.instance.scoreCritereR('R9C9_01012026', '8'),
           isNull,
           reason: 'GARANTIE : l\'import n\'invente aucun mouvement pour un '
               'numéro non transmis');
       expect(
-          CoteTrackerService.instance.scoreCritereR('R9C9_01012026', '7'),
-          50.0,
+          CoteTrackerService.instance.scoreCritereR('R9C9_01012026', '7'), 50.0,
           reason: 'CONTRÔLE : une variation nulle donne bien la valeur neutre '
               'du barème (50.0) — la donnée existe, elle est simplement stable');
 
@@ -719,9 +731,11 @@ void main() {
   //  test ne le permet pas. » On caractérise donc la frontière au lieu de la
   //  franchir artificiellement.
   // ═══════════════════════════════════════════════════════════════════════
-  group('Z63-N — frontières temporelles : ce qui est mesurable et ce qui ne '
+  group(
+      'Z63-N — frontières temporelles : ce qui est mesurable et ce qui ne '
       'l\'est pas', () {
-    test('N.1 — la fenêtre du critère R est bien de 30 minutes, bornes '
+    test(
+        'N.1 — la fenêtre du critère R est bien de 30 minutes, bornes '
         'mesurées de part et d\'autre SANS toucher la règle', () async {
       final now = DateTime.now();
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];
@@ -755,7 +769,8 @@ void main() {
           reason: 'MESURE : 120 min avant le départ est HORS fenêtre');
     });
 
-    test('N.2 — LIMITE DOCUMENTÉE : la frontière exacte du TTL de 15 min '
+    test(
+        'N.2 — LIMITE DOCUMENTÉE : la frontière exacte du TTL de 15 min '
         'n\'est pas simulable sans horloge injectable (interdite par '
         'l\'arbitrage). Elle est donc seulement BORNÉE', () async {
       final cotes = <double>[5.0, 8.0, 12.0, 20.0];

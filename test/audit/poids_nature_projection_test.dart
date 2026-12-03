@@ -103,15 +103,30 @@ const Map<String, double> kBrut = <String, double>{
 };
 
 const List<String> kClesBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 const List<String> kClesEnr = <String>[
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
-double _clip(double v, double lo, double hi) =>
-    v < lo ? lo : (v > hi ? hi : v);
+double _clip(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi : v);
 
 double _somme(Map<String, double> m, List<String> cles) {
   var s = 0.0;
@@ -400,7 +415,8 @@ void main() {
   //  P-2 — La production EST le schéma clip + multiplicatif par groupe +
   //        correction résiduelle (réplique indépendante FIDÈLE)
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-2 — `projeter()` reproduit EXACTEMENT la réplique indépendante '
+  test(
+      'P-2 — `projeter()` reproduit EXACTEMENT la réplique indépendante '
       '« clip + multiplicatif par groupe + correction résiduelle »', () {
     final prod = IaPoidsAdaptatifs.projeter(kBrut);
     final replique = _projeterReplique(kBrut);
@@ -418,7 +434,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  P-3 — La production N'EST PAS la projection euclidienne (B)
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-3 — à ensemble réalisable IDENTIQUE, la production n\'est PAS la '
+  test(
+      'P-3 — à ensemble réalisable IDENTIQUE, la production n\'est PAS la '
       'projection euclidienne : (B) est strictement plus proche en ℓ²', () {
     final prod = IaPoidsAdaptatifs.projeter(kBrut);
     final bEnr = _somme(prod, kClesEnr);
@@ -475,7 +492,8 @@ void main() {
   //  s'il existe λ > 0 tel que x_k = clip(λ·w_k, lo_k, hi_k) pour tout k.
   //  C'est la condition KKT du premier ordre, et c'est exactement vérifiable.
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-4 — CERTIFICAT KKT : il existe λ > 0 par groupe tel que '
+  test(
+      'P-4 — CERTIFICAT KKT : il existe λ > 0 par groupe tel que '
       'x_k = clip(λ·w_k, lo_k, hi_k) — c\'est la condition exacte de projection '
       'au sens de D_I', () {
     final prod = IaPoidsAdaptatifs.projeter(kBrut);
@@ -518,7 +536,8 @@ void main() {
     expect(lamEnr, greaterThan(0), reason: 'λ > 0 : une mise à l\'échelle');
     expect(lamBase, greaterThan(0));
     expect(relEnr, lessThan(1e-12),
-        reason: 'si x provenait d\'un DÉCALAGE ADDITIF (projection euclidienne), '
+        reason:
+            'si x provenait d\'un DÉCALAGE ADDITIF (projection euclidienne), '
             'le rapport x_k/w_k varierait d\'un critère à l\'autre. Sa '
             'constance est la signature du FACTEUR MULTIPLICATIF, donc de D_I');
     expect(relBase, lessThan(1e-12));
@@ -600,7 +619,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  P-5 — La production n'est pas la remise à l'échelle proportionnelle
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-5 — la remise à l\'échelle proportionnelle (C) VIOLE les bornes ; la '
+  test(
+      'P-5 — la remise à l\'échelle proportionnelle (C) VIOLE les bornes ; la '
       'production ne les viole pas ⇒ les deux mécanismes sont distincts', () {
     final prod = IaPoidsAdaptatifs.projeter(kBrut);
     final bEnr = _somme(prod, kClesEnr);
@@ -646,7 +666,8 @@ void main() {
   //  la situation de la sortie de `projeter()`, déjà mesurée en P-7.
   //  On le mesure ici sur le groupe BASE réellement observé.
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-6 — λ est INDÉTERMINÉ sur un groupe dont la somme égale le budget, '
+  test(
+      'P-6 — λ est INDÉTERMINÉ sur un groupe dont la somme égale le budget, '
       'mais le VECTEUR résultat reste UNIQUE et déterministe', () {
     // Prémisse réfutée : on mesure d'abord que le brut saturé NE donne PAS la
     // table des bornes, pour que la réfutation soit chiffrée dans le harnais.
@@ -681,10 +702,8 @@ void main() {
             'établir cette réfutation, pas la masquer');
     expect(ePlan, greaterThan(1e-6));
     // Mais C1 est tenu dans les deux cas : la remultiplication est légitime.
-    expect(_somme(rPlaf, IaPoidsAdaptatifs.kClesOrdonnees),
-        closeTo(1.0, 1e-9));
-    expect(_somme(rPlan, IaPoidsAdaptatifs.kClesOrdonnees),
-        closeTo(1.0, 1e-9));
+    expect(_somme(rPlaf, IaPoidsAdaptatifs.kClesOrdonnees), closeTo(1.0, 1e-9));
+    expect(_somme(rPlan, IaPoidsAdaptatifs.kClesOrdonnees), closeTo(1.0, 1e-9));
 
     // Cas où λ EST indéterminé : le groupe dont la somme vaut déjà le budget.
     // C'est exactement la sortie de `projeter()` (voir P-7), donc on le prend
@@ -737,8 +756,10 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  P-7 — Idempotence : condition et mesure sur le vecteur PRODUIT
   // ═════════════════════════════════════════════════════════════════════════
-  test('P-7 — idempotence : la sortie de `projeter()` est un point fixe, '
-      'parce que λ = 1 y est déjà solution et que l\'écart résiduel est nul', () {
+  test(
+      'P-7 — idempotence : la sortie de `projeter()` est un point fixe, '
+      'parce que λ = 1 y est déjà solution et que l\'écart résiduel est nul',
+      () {
     final x = IaPoidsAdaptatifs.projeter(kBrut);
     final xx = IaPoidsAdaptatifs.projeter(x);
     final ecart = _ecartMax(x, xx);
@@ -764,7 +785,8 @@ void main() {
         '${_f((sEnr - bEnr).abs())} / ${_f((sBase - bBase).abs())}');
     expect((sEnr - bEnr).abs(), lessThanOrEqualTo(1e-12));
     expect((sBase - bBase).abs(), lessThanOrEqualTo(1e-12),
-        reason: 'λ = 1 doit être la racine : c\'est la CONDITION d\'idempotence, '
+        reason:
+            'λ = 1 doit être la racine : c\'est la CONDITION d\'idempotence, '
             'pas seulement son constat');
     expect(ecart, lessThanOrEqualTo(IaPoidsAdaptatifs.kToleranceIdempotence),
         reason: 'C7 : deux applications valent une');
@@ -775,8 +797,9 @@ void main() {
       ..._proportionnel(_clipper(kBrut), kClesEnr, bEnr),
       ..._proportionnel(_clipper(kBrut), kClesBase, bBase),
     };
-    final prop2 =
-        <String, double>{...prop1}; // le proportionnel est homogène : idempotent
+    final prop2 = <String, double>{
+      ...prop1
+    }; // le proportionnel est homogène : idempotent
     // ignore: avoid_print
     print('P-7 à titre de comparaison, le proportionnel est homogène : '
         'écart projeter(prop) ↔ prop simulé = ${_f(_ecartMax(prop1, prop2))}');

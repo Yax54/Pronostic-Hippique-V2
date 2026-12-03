@@ -93,7 +93,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Z63-P — résultat persisté vs résultat recalculé (§8)', () {
-    test('P.1 — la sérialisation CONSERVE les scores et les rangs calculés : '
+    test(
+        'P.1 — la sérialisation CONSERVE les scores et les rangs calculés : '
         'un cache rechargé sert donc des scores d\'un état passé', () {
       final r = _reunion();
       final analyse = IaPronosticEngine.analyserCourse(_course(r));
@@ -128,14 +129,14 @@ void main() {
           reason: 'CONTRÔLE : `isQuarte` survit au cycle JSON');
       expect(cRestaure.arriveeDefinitive, isTrue,
           reason: 'CONTRÔLE : `arriveeDefinitive` survit au cycle JSON');
-      expect(cRestaure.partants.first.idFournisseur,
-          'CHEVAL_1-MERE-PERE',
+      expect(cRestaure.partants.first.idFournisseur, 'CHEVAL_1-MERE-PERE',
           reason: 'CONTRÔLE : `idFournisseur` survit au cycle JSON');
       expect(cRestaure.partants.first.niveauIdentite, 'fournisseur',
           reason: 'CONTRÔLE : `niveauIdentite` survit au cycle JSON');
     });
 
-    test('P.2 — la charge persistée ne porte AUCUN marqueur de l\'état des '
+    test(
+        'P.2 — la charge persistée ne porte AUCUN marqueur de l\'état des '
         'paramètres IA : la provenance d\'un score n\'est pas vérifiable après '
         'restauration', () {
       final json = _reunion().toJson();
@@ -166,9 +167,16 @@ void main() {
       // paramètre d'analyse. On l'exclut explicitement pour ne pas confondre
       // deux notions homonymes.
       final marqueursAttendus = <String>[
-        'poids_version', 'poids_ia', 'generation', 'generation_ia',
-        'seuils', 'seuils_confiance', 'calibration', 'elo_generation',
-        'parametres', 'parametres_ia',
+        'poids_version',
+        'poids_ia',
+        'generation',
+        'generation_ia',
+        'seuils',
+        'seuils_confiance',
+        'calibration',
+        'elo_generation',
+        'parametres',
+        'parametres_ia',
       ];
       final presents = marqueursAttendus.where(cles.contains).toList();
       final memeNomMaisAutreChose = cles.contains('poids');
@@ -197,7 +205,8 @@ void main() {
               'qui constitue la limite');
     });
 
-    test('P.3 — ampleur mesurée du décalage : recherche du profil de '
+    test(
+        'P.3 — ampleur mesurée du décalage : recherche du profil de '
         'paramètres qui INVERSE effectivement le classement persisté', () {
       final r = _reunion();
       final analyse = IaPronosticEngine.analyserCourse(_course(r));
@@ -233,21 +242,19 @@ void main() {
       final scoresProfils = <String, Map<String, double>>{};
 
       for (final e in profils.entries) {
-        final j = Map<String, dynamic>.from(
-            IaMemoryService.instance.poids.toJson());
+        final j =
+            Map<String, dynamic>.from(IaMemoryService.instance.poids.toJson());
         for (final v in e.value.entries) {
           j[v.key] = v.value;
         }
         final poids = IaPoidsAdaptatifs.fromJson(j);
-        final recalcule = IaPronosticEngine.analyserCourse(cPersiste,
-            poidsOverride: poids);
+        final recalcule =
+            IaPronosticEngine.analyserCourse(cPersiste, poidsOverride: poids);
         final trie = [...recalcule]
           ..sort((a, b) => b.scoreIA.compareTo(a.scoreIA));
         final classe = [for (final p in trie) p.numero];
         resultats[e.key] = classe;
-        scoresProfils[e.key] = {
-          for (final p in recalcule) p.numero: p.scoreIA
-        };
+        scoresProfils[e.key] = {for (final p in recalcule) p.numero: p.scoreIA};
         debugPrint('[Z63-P.3] ${{e.key}} → $classe  '
             '${scoresProfils[e.key]}');
       }
@@ -257,9 +264,9 @@ void main() {
               'DIFFÉRENTS de ceux qui étaient persistés. Le décalage de score '
               'est donc démontré et chiffré');
 
-      final classementsInverses =
-          resultats.entries.where((e) => !listEquals(e.value, clasPersiste))
-              .toList();
+      final classementsInverses = resultats.entries
+          .where((e) => !listEquals(e.value, clasPersiste))
+          .toList();
 
       debugPrint('[Z63-P.3] profils inversant le classement : '
           '${classementsInverses.map((e) => e.key).toList()}');
@@ -284,7 +291,8 @@ void main() {
               'rapport sans la mesure P.4');
     });
 
-    test('P.4 — condition d\'inversion : avec des critères OPPOSÉS, un autre '
+    test(
+        'P.4 — condition d\'inversion : avec des critères OPPOSÉS, un autre '
         'état de paramètres change effectivement le classement persisté', () {
       // Fixture à CRITÈRES OPPOSÉS — c'est la condition réelle d'inversion.
       //   Le n°1 est le favori des COTES mais le plus mauvais en FORME.

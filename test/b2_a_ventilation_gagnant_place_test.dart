@@ -179,12 +179,25 @@ Future<T> _sansReseau<T>(Future<T> Function() action) {
 // ─────────────────────── Préférences simulées ─────────────────────────────
 
 const Map<String, double> _poidsDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefsSimulees() => <String, Object>{
@@ -351,9 +364,7 @@ Future<void> _valider(WidgetTester tester) async {
 Future<List<Map<String, dynamic>>> _predictionsSurDisque() async {
   final SharedPreferences p = await SharedPreferences.getInstance();
   final List<String> raw = p.getStringList('user_predictions_v2') ?? <String>[];
-  return raw
-      .map((String s) => jsonDecode(s) as Map<String, dynamic>)
-      .toList();
+  return raw.map((String s) => jsonDecode(s) as Map<String, dynamic>).toList();
 }
 
 void main() {
@@ -415,7 +426,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B2-T1 — WIDGET RÉEL : « Gagnant+Placé » renseigne les 4 champs.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('B2-T1 — le VRAI sheet, type Gagnant+Placé : les 4 champs B1 '
+  testWidgets(
+      'B2-T1 — le VRAI sheet, type Gagnant+Placé : les 4 champs B1 '
       'sont renseignés avec miseGagnant = misePlace = mise saisie',
       (WidgetTester tester) async {
     await _sansReseau(() async {
@@ -496,7 +508,8 @@ void main() {
   //  B2-T2 — WIDGET RÉEL : la mise saisie n'est pas divisée par deux.
   //           Vérifié sur la valeur MESURÉE, pas sur une constante du test.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('B2-T2 — deux appuis successifs produisent deux paris avec '
+  testWidgets(
+      'B2-T2 — deux appuis successifs produisent deux paris avec '
       'des ventilations exactes (aucune division par deux)',
       (WidgetTester tester) async {
     await _sansReseau(() async {
@@ -524,9 +537,11 @@ void main() {
 
       expect(mise, greaterThan(0), reason: 'TÉMOIN : une mise a été saisie');
       expect(p.miseGagnant, isNot(closeTo(mise / 2, 1e-9)),
-          reason: "RÈGLE MÉTIER : la mise saisie n'est JAMAIS divisée par deux");
+          reason:
+              "RÈGLE MÉTIER : la mise saisie n'est JAMAIS divisée par deux");
       expect(p.misePlace, isNot(closeTo(mise / 2, 1e-9)),
-          reason: "RÈGLE MÉTIER : la mise saisie n'est JAMAIS divisée par deux");
+          reason:
+              "RÈGLE MÉTIER : la mise saisie n'est JAMAIS divisée par deux");
       expect(p.miseTotaleEngagee, mise * 2,
           reason: 'le total engagé vaut bien le double de la mise saisie');
     });
@@ -535,7 +550,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B2-T3 — WIDGET RÉEL : `cotePlace` = estimation, PAS un rapport PMU.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets("B2-T3 — la cote Placé enregistrée est l'estimation "
+  testWidgets(
+      "B2-T3 — la cote Placé enregistrée est l'estimation "
       "arithmétique pré-course, jamais un rapport officiel",
       (WidgetTester tester) async {
     await _sansReseau(() async {
@@ -575,7 +591,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B2-T4 — PERSISTANCE : les 4 valeurs survivent au disque simulé.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('B2-T4 — persistance : les 4 champs B1 relus depuis le disque '
+  testWidgets(
+      'B2-T4 — persistance : les 4 champs B1 relus depuis le disque '
       'sont identiques aux valeurs du widget', (WidgetTester tester) async {
     await _sansReseau(() async {
       await _monterSheet(tester, pmu);
@@ -593,8 +610,13 @@ void main() {
       // ignore: avoid_print
       print('─── MESURE B2-T4 (disque) ────────────────────────────────────');
       for (final String k in <String>[
-        'typePari', 'montantMise', 'cote',
-        'miseGagnant', 'misePlace', 'coteGagnant', 'cotePlace',
+        'typePari',
+        'montantMise',
+        'cote',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
       ]) {
         // ignore: avoid_print
         print('  $k = ${brut[k]}');
@@ -604,7 +626,10 @@ void main() {
 
       // Sérialisation : les 4 clés existent et ne sont pas nulles
       for (final String k in <String>[
-        'miseGagnant', 'misePlace', 'coteGagnant', 'cotePlace',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
       ]) {
         expect(brut.containsKey(k), isTrue,
             reason: 'toJson doit écrire la clé $k');
@@ -651,7 +676,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B2-T5 — NON-RÉGRESSION : « Simple Gagnant » laisse les 4 champs null.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('B2-T5 — Simple Gagnant : les 4 champs B1 restent null et les '
+  testWidgets(
+      'B2-T5 — Simple Gagnant : les 4 champs B1 restent null et les '
       'valeurs historiques sont inchangées', (WidgetTester tester) async {
     await _sansReseau(() async {
       await _monterSheet(tester, pmu);
@@ -676,7 +702,8 @@ void main() {
       expect(p.typePari, 'Simple Gagnant');
 
       // Aucune ventilation pour un pari mono-composante
-      expect(p.miseGagnant, isNull, reason: 'B2-A ne touche pas Simple Gagnant');
+      expect(p.miseGagnant, isNull,
+          reason: 'B2-A ne touche pas Simple Gagnant');
       expect(p.misePlace, isNull, reason: 'B2-A ne touche pas Simple Gagnant');
       expect(p.coteGagnant, isNull,
           reason: 'B2-A ne touche pas Simple Gagnant');
@@ -731,7 +758,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B2-T7 — NON-RÉGRESSION : un combiné (Tiercé) laisse les 4 champs null.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('B2-T7 — Tiercé : les 4 champs B1 restent null et le pari est '
+  testWidgets(
+      'B2-T7 — Tiercé : les 4 champs B1 restent null et le pari est '
       'bien créé', (WidgetTester tester) async {
     await _sansReseau(() async {
       await _monterSheet(tester, pmu);
@@ -763,7 +791,8 @@ void main() {
   //           champs seraient null. On vérifie que la reconnaissance du
   //           libellé RÉEL du widget est bien celle de l'utilitaire A-0.
   // ═══════════════════════════════════════════════════════════════════════
-  test('B2-T8 — le libellé rendu par le sheet (« Gagnant+Placé ») est bien '
+  test(
+      'B2-T8 — le libellé rendu par le sheet (« Gagnant+Placé ») est bien '
       'reconnu par estTypeGagnantPlace', () {
     // La liste est `_typesPari` de bet_bottom_sheet.dart:128 — rendue telle
     // quelle dans les puces (l.2058-2062) et enregistrée telle quelle

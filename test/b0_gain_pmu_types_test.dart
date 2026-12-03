@@ -225,7 +225,8 @@ void main() {
     test('le fichier ne contient AUCUNE entrée/sortie ni état', () {
       // Lecture du fichier source lui-même : c'est la seule façon de prouver
       // l'absence d'une dépendance que le compilateur autoriserait sans bruit.
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
 
       // Hors commentaires, on cherche des usages réels, pas des mentions.
       final code = source
@@ -241,12 +242,12 @@ void main() {
           reason: 'aucun accès au stockage dans un socle de types');
       expect(code.contains('setState'), isFalse,
           reason: 'aucun état d\'interface');
-      expect(code.contains('http'), isFalse,
-          reason: 'aucun accès réseau');
+      expect(code.contains('http'), isFalse, reason: 'aucun accès réseau');
     });
 
     test('le fichier n\'importe QUE gain_ticket_calculator (0 import)', () {
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       final imports = source
           .split('\n')
           .where((l) => l.trimLeft().startsWith('import '))
@@ -257,8 +258,8 @@ void main() {
       expect(imports.length, 1, reason: 'imports mesurés : $imports');
       expect(imports.single.contains('gain_ticket_calculator.dart'), isTrue);
 
-      final amont = File('lib/services/gain_ticket_calculator.dart')
-          .readAsStringSync();
+      final amont =
+          File('lib/services/gain_ticket_calculator.dart').readAsStringSync();
       final importsAmont = amont
           .split('\n')
           .where((l) => l.trimLeft().startsWith('import '))
@@ -392,12 +393,13 @@ void main() {
     // ═══════════════════════════════════════════════════════════════════════
     group('B0/1-bis la garde d\'import détecte toute forme réelle', () {
       test('import simple avec point-virgule', () {
-        final uris = _directivesImport(
-            "import 'gain_pmu_types.dart';\nvoid f() {}");
+        final uris =
+            _directivesImport("import 'gain_pmu_types.dart';\nvoid f() {}");
         expect(uris.where(_designeLeSocle), hasLength(1));
       });
 
-      test('import avec ALIAS (forme que l\'ancienne garde ratait aussi, '
+      test(
+          'import avec ALIAS (forme que l\'ancienne garde ratait aussi, '
           'mais que la nouvelle doit couvrir)', () {
         final uris = _directivesImport(
             "import 'gain_pmu_types.dart' as socle;\nvoid f() {}");
@@ -411,15 +413,16 @@ void main() {
         expect(uris.where(_designeLeSocle), hasLength(1));
       });
 
-      test('import MULTILIGNE avec show — forme réellement employée par '
+      test(
+          'import MULTILIGNE avec show — forme réellement employée par '
           'pmu_models.dart et alert_service.dart', () {
-        final uris = _directivesImport(
-            "import '../services/gain_pmu_types.dart'\n"
-            "    show\n"
-            "        EtatGain,\n"
-            "        EtatTirelire,\n"
-            "        RapportAttribue;\n"
-            "void f() {}");
+        final uris =
+            _directivesImport("import '../services/gain_pmu_types.dart'\n"
+                "    show\n"
+                "        EtatGain,\n"
+                "        EtatTirelire,\n"
+                "        RapportAttribue;\n"
+                "void f() {}");
         expect(uris.where(_designeLeSocle), hasLength(1),
             reason: 'la forme multiligne porte la directive sur plusieurs '
                 'lignes : elle doit être reconnue');
@@ -432,8 +435,8 @@ void main() {
       });
 
       test('import en chemin RELATIF profond', () {
-        final uris = _directivesImport(
-            "import '../../services/gain_pmu_types.dart';");
+        final uris =
+            _directivesImport("import '../../services/gain_pmu_types.dart';");
         expect(uris.where(_designeLeSocle), hasLength(1));
       });
 
@@ -443,7 +446,8 @@ void main() {
         expect(uris.where(_designeLeSocle), hasLength(1));
       });
 
-      test('EXPORT est détecté (réexporter le socle contournerait la garde)', () {
+      test('EXPORT est détecté (réexporter le socle contournerait la garde)',
+          () {
         final uris =
             _directivesImport("export 'gain_pmu_types.dart' show EtatGain;");
         expect(uris.where(_designeLeSocle), hasLength(1),
@@ -461,8 +465,8 @@ void main() {
       });
 
       test('une MENTION DANS UNE CHAÎNE n\'est PAS une directive', () {
-        final uris = _directivesImport(
-            "const String note = \"gain_pmu_types.dart\";");
+        final uris =
+            _directivesImport("const String note = \"gain_pmu_types.dart\";");
         expect(uris.where(_designeLeSocle), isEmpty);
       });
 
@@ -473,8 +477,7 @@ void main() {
       });
 
       test('plusieurs directives : seules les vraies sont retenues', () {
-        final uris = _directivesImport(
-            "import 'dart:io';\n"
+        final uris = _directivesImport("import 'dart:io';\n"
             "// import 'gain_pmu_types.dart';\n"
             "import 'autre.dart';\n"
             "export 'gain_pmu_types.dart';");
@@ -483,7 +486,8 @@ void main() {
       });
     });
 
-    test('aucun calcul du socle n\'est encore invoqué (B-1 = stockage seul)', () {
+    test('aucun calcul du socle n\'est encore invoqué (B-1 = stockage seul)',
+        () {
       // ★ LOT B-1 — la seconde moitié du contrat d'origine reste INTOUCHÉE :
       // B-1 est un lot de PERSISTANCE. Si un importateur appelait déjà
       // RapportAttribue.calculer ou totalDesMontantsRetour, un montant serait
@@ -584,7 +588,8 @@ void main() {
         containsAll(<String>['pourUnEuro']),
       );
       expect(cles.contains('dividende'), isFalse,
-          reason: 'dividende est une autre unité : elle ne doit pas exister ici');
+          reason:
+              'dividende est une autre unité : elle ne doit pas exister ici');
       expect(cles.contains('dividendePourUneMiseDeBase'), isFalse);
       expect(cles.contains('miseBase'), isFalse,
           reason: 'seul miseBaseCentimes existe, et pour l\'audit');
@@ -606,7 +611,8 @@ void main() {
     });
 
     test('miseBaseCentimes est documenté comme audit seulement', () {
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       expect(source.contains('AUDIT UNIQUEMENT'), isTrue,
           reason: 'le champ doit porter sa propre mise en garde');
     });
@@ -618,14 +624,21 @@ void main() {
   //  Le défaut à empêcher : confondre « on ne sait pas » avec « zéro ».
   // ═════════════════════════════════════════════════════════════════════════
   group('B0/3 — état « non déterminé » représentable', () {
-    test('EtatGain distingue explicitement perdu, attribué et non déterminé', () {
-      expect(EtatGain.values,
-          containsAll(<EtatGain>[EtatGain.nonDetermine, EtatGain.attribue, EtatGain.perdu]));
+    test('EtatGain distingue explicitement perdu, attribué et non déterminé',
+        () {
+      expect(
+          EtatGain.values,
+          containsAll(<EtatGain>[
+            EtatGain.nonDetermine,
+            EtatGain.attribue,
+            EtatGain.perdu
+          ]));
       // `nonDetermine` n'est PAS `perdu` : ce sont deux constats différents.
       expect(EtatGain.nonDetermine == EtatGain.perdu, isFalse);
     });
 
-    test('Etats, motifs et états de Tirelire survivent à l\'aller-retour JSON', () {
+    test('Etats, motifs et états de Tirelire survivent à l\'aller-retour JSON',
+        () {
       for (final e in EtatGain.values) {
         expect(EtatGain.fromJson(e.toJson()), e);
       }
@@ -661,14 +674,20 @@ void main() {
       // dans une valeur existante, ce qui aurait détruit la traçabilité que
       // ce test protège.
       expect(MotifNonDetermination.values.length, 10);
-      expect(MotifNonDetermination.values, contains(MotifNonDetermination.captureIncomplete));
-      expect(MotifNonDetermination.values, contains(MotifNonDetermination.blocJusteAbsent),
-          reason: 'R19 : E_TRIO/E_SUPER_QUATRE/E_MULTI ne sont pas le bon bloc');
-      expect(MotifNonDetermination.values, contains(MotifNonDetermination.deadHeatSansGroupes));
-      expect(MotifNonDetermination.values, contains(MotifNonDetermination.tirelireNonDeterminee));
+      expect(MotifNonDetermination.values,
+          contains(MotifNonDetermination.captureIncomplete));
+      expect(MotifNonDetermination.values,
+          contains(MotifNonDetermination.blocJusteAbsent),
+          reason:
+              'R19 : E_TRIO/E_SUPER_QUATRE/E_MULTI ne sont pas le bon bloc');
+      expect(MotifNonDetermination.values,
+          contains(MotifNonDetermination.deadHeatSansGroupes));
+      expect(MotifNonDetermination.values,
+          contains(MotifNonDetermination.tirelireNonDeterminee));
       expect(MotifNonDetermination.values,
           contains(MotifNonDetermination.ambiguiteReglementaireBonus),
-          reason: 'B-3 : divergence règlement ↔ API sur les Bonus, non tranchée');
+          reason:
+              'B-3 : divergence règlement ↔ API sur les Bonus, non tranchée');
     });
   });
 
@@ -683,11 +702,13 @@ void main() {
       // Deux incertitudes différentes : on peut très bien connaître l'état du
       // rapport Ordre ET ignorer l'éligibilité à la Tirelire.
       expect(EtatTirelire.values, contains(EtatTirelire.nonDeterminee));
-      expect(EtatTirelire.nonDeterminee.name, isNot(EtatGain.nonDetermine.name));
+      expect(
+          EtatTirelire.nonDeterminee.name, isNot(EtatGain.nonDetermine.name));
     });
 
     test('le socle ne fournit AUCUNE fonction d\'addition de rapports', () {
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       final code = source
           .split('\n')
           .where((l) => !l.trimLeft().startsWith('//'))
@@ -701,7 +722,8 @@ void main() {
           reason: 'le socle ne prend jamais une liste de rapports publiés');
     });
 
-    test('retenir le rapport + Tirelire SEUL donne bien le montant définitif', () {
+    test('retenir le rapport + Tirelire SEUL donne bien le montant définitif',
+        () {
       // Reproduit la mesure : les deux rapports publiés pour la même
       // combinaison. On n'en retient QU'UN — celui du définitif.
       final tirelire = _rapport(
@@ -715,7 +737,8 @@ void main() {
         pourUnEuro: 6462670.0,
       );
 
-      final attribue = RapportAttribue.calculer(rapport: tirelire, miseAppliquee: 2.0);
+      final attribue =
+          RapportAttribue.calculer(rapport: tirelire, miseAppliquee: 2.0);
 
       // 2 € × 11 462 670 = 22 925 340 — c'est exactement le champ `dividende`
       // du rapport « + Tirelire » (22 925 341, écart d'arrondi de l'API).
@@ -742,7 +765,8 @@ void main() {
     });
 
     test('aucun opérateur de comparaison monétaire n\'est défini', () {
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       final code = source
           .split('\n')
           .where((l) => !l.trimLeft().startsWith('//'))
@@ -752,10 +776,8 @@ void main() {
       expect(code.contains('compareTo'), isFalse);
       expect(code.contains('reduce('), isFalse,
           reason: 'la forme exacte du défaut ne doit pas apparaître');
-      expect(code.contains('.sort('), isFalse,
-          reason: 'aucun tri par montant');
-      expect(code.contains('.first'), isFalse,
-          reason: 'aucun repli « first »');
+      expect(code.contains('.sort('), isFalse, reason: 'aucun tri par montant');
+      expect(code.contains('.first'), isFalse, reason: 'aucun repli « first »');
     });
 
     test('un montant nul ou négatif n\'est pas un montant exploitable', () {
@@ -776,12 +798,17 @@ void main() {
       expect(a.montantRetour, 40150.0);
     });
 
-    test('une mise nulle ou négative est refusée, pas silencieusement nulle', () {
+    test('une mise nulle ou négative est refusée, pas silencieusement nulle',
+        () {
       // Sans ce refus, un ticket à mise 0 produirait « 0 € » et passerait
       // pour un ticket perdant au lieu de signaler un état anormal.
-      expect(() => RapportAttribue.calculer(rapport: _rapport(), miseAppliquee: 0.0),
+      expect(
+          () =>
+              RapportAttribue.calculer(rapport: _rapport(), miseAppliquee: 0.0),
           throwsArgumentError);
-      expect(() => RapportAttribue.calculer(rapport: _rapport(), miseAppliquee: -3.0),
+      expect(
+          () => RapportAttribue.calculer(
+              rapport: _rapport(), miseAppliquee: -3.0),
           throwsArgumentError);
     });
 
@@ -797,7 +824,8 @@ void main() {
     });
 
     test('le constructeur non contrôlé n\'est pas exposé', () {
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       // Un constructeur public permettrait de fabriquer un attribué dont le
       // montant ne serait pas le produit de sa mise et de son rapport.
       expect(source.contains('const RapportAttribue._('), isTrue,
@@ -809,20 +837,29 @@ void main() {
     test('deux attribués de G+P ne portent jamais la même mise', () {
       // G+P : miseGagnant et misePlace sont deux champs distincts du modèle.
       final g = RapportAttribue.calculer(
-        rapport: _rapport(libelle: 'e-Simple Gagnant', combinaison: '9',
-            variante: VarianteRapport.sansVariante, pourUnEuro: 7.2, rang: 1),
+        rapport: _rapport(
+            libelle: 'e-Simple Gagnant',
+            combinaison: '9',
+            variante: VarianteRapport.sansVariante,
+            pourUnEuro: 7.2,
+            rang: 1),
         miseAppliquee: 10.0,
       );
       final p = RapportAttribue.calculer(
-        rapport: _rapport(libelle: 'e-Simple Placé', combinaison: '9',
-            variante: VarianteRapport.sansVariante, pourUnEuro: 2.9, rang: 1),
+        rapport: _rapport(
+            libelle: 'e-Simple Placé',
+            combinaison: '9',
+            variante: VarianteRapport.sansVariante,
+            pourUnEuro: 2.9,
+            rang: 1),
         miseAppliquee: 10.0,
       );
 
       expect(g.miseAppliquee, 10.0);
       expect(p.miseAppliquee, 10.0);
       // Total des retours = 72 + 29 ; aucune mise n'est comptée deux fois.
-      expect(totalDesMontantsRetour(<RapportAttribue>[g, p]), closeTo(101.0, 1e-9));
+      expect(totalDesMontantsRetour(<RapportAttribue>[g, p]),
+          closeTo(101.0, 1e-9));
       // La mise réellement engagée est 20 (10 G + 10 P), jamais 10 ni 40.
       expect(g.miseAppliquee + p.miseAppliquee, 20.0);
     });
@@ -833,7 +870,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('B0/7 — lecture des combinaisons', () {
     test('une combinaison lisible rend ses numéros dans l\'ordre publié', () {
-      expect(_rapport(combinaison: '9-4-15-10-1').numeros, <int>[9, 4, 15, 10, 1]);
+      expect(
+          _rapport(combinaison: '9-4-15-10-1').numeros, <int>[9, 4, 15, 10, 1]);
       expect(_rapport(combinaison: '9').numeros, <int>[9]);
     });
 
@@ -878,7 +916,8 @@ void main() {
     });
 
     test('aller-retour d\'un RapportAttribue', () {
-      final a = RapportAttribue.calculer(rapport: _rapport(), miseAppliquee: 2.0);
+      final a =
+          RapportAttribue.calculer(rapport: _rapport(), miseAppliquee: 2.0);
       final relu = RapportAttribue.fromJson(a.toJson());
       expect(relu, a);
       expect(relu.montantRetour, a.montantRetour);
@@ -951,15 +990,18 @@ void main() {
     });
 
     test('la somme additionne exactement les montants stockés', () {
-      final a = RapportAttribue.calculer(rapport: _rapport(pourUnEuro: 10.0), miseAppliquee: 3.0);
-      final b = RapportAttribue.calculer(rapport: _rapport(pourUnEuro: 4.0), miseAppliquee: 2.0);
+      final a = RapportAttribue.calculer(
+          rapport: _rapport(pourUnEuro: 10.0), miseAppliquee: 3.0);
+      final b = RapportAttribue.calculer(
+          rapport: _rapport(pourUnEuro: 4.0), miseAppliquee: 2.0);
       expect(totalDesMontantsRetour(<RapportAttribue>[a, b]), 38.0);
     });
 
     test('le socle n\'expose AUCUNE notion de gain net', () {
       // Le gain NET (retour − mise) est une affaire de formule existante,
       // qui n'est pas modifiée par ce lot.
-      final source = File('lib/services/gain_pmu_types.dart').readAsStringSync();
+      final source =
+          File('lib/services/gain_pmu_types.dart').readAsStringSync();
       expect(source.contains('gainNet'), isFalse);
       expect(source.contains('ROI'), isFalse);
     });

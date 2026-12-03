@@ -59,7 +59,8 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 // ───────────────────────────────────────────────────────────────────────────
 const double kCoteGagnant = 4.2;
 const double kMiseParComposante = 10.0;
-const double kGainFictifAttendu = (kCoteGagnant * kMiseParComposante) - kMiseParComposante; // 32.0
+const double kGainFictifAttendu =
+    (kCoteGagnant * kMiseParComposante) - kMiseParComposante; // 32.0
 
 // ───────────────────────────────────────────────────────────────────────────
 //  Fabriques
@@ -383,8 +384,11 @@ void main() {
   group('H2 — aucune formule financière modifiée', () {
     test('H2/1 — `gainNet` garde ses 4 branches, dans l\'ordre', () {
       final s = codeSeulFichier('lib/models/pmu_models.dart');
-      expect(s.contains('if (gainRealise != null) return gainRealise!;'), isTrue);
-      expect(s.contains('if (isCorrect == false && montantMise > 0) return -montantMise;'),
+      expect(
+          s.contains('if (gainRealise != null) return gainRealise!;'), isTrue);
+      expect(
+          s.contains(
+              'if (isCorrect == false && montantMise > 0) return -montantMise;'),
           isTrue);
       expect(
           s.contains('return (dividendePmuReel! * montantMise) - montantMise;'),
@@ -393,9 +397,10 @@ void main() {
 
       final iGain = s.indexOf('double get gainNet {');
       final iPerdu = s.indexOf('if (isCorrect == false && montantMise > 0)');
-      final iDiv =
-          s.indexOf('if (dividendePmuReel != null && montantMise > 0 && isCorrect == true)');
-      final iCote = s.indexOf('if (isCorrect == true && montantMise > 0 && cote > 0)');
+      final iDiv = s.indexOf(
+          'if (dividendePmuReel != null && montantMise > 0 && isCorrect == true)');
+      final iCote =
+          s.indexOf('if (isCorrect == true && montantMise > 0 && cote > 0)');
       expect(iGain, lessThan(iPerdu));
       expect(iPerdu, lessThan(iDiv), reason: 'perdu vérifié AVANT dividende');
       expect(iDiv, lessThan(iCote));
@@ -408,17 +413,21 @@ void main() {
       expect(s.contains('return cote * montantMise;'), isTrue);
     });
 
-    test('H2/3 — les deux formules T8b de enregistrerDividendePmu intactes', () {
+    test('H2/3 — les deux formules T8b de enregistrerDividendePmu intactes',
+        () {
       final s = codeSeulFichier('lib/providers/pmu_provider.dart');
       expect(
-          s.contains('? (dividendePmuReel * old.montantMise) - old.montantMise'),
+          s.contains(
+              '? (dividendePmuReel * old.montantMise) - old.montantMise'),
           isTrue);
       expect(s.contains(': -old.montantMise;'), isTrue);
-      expect(s.contains('final bool estGagnant = dividendePmuReel > 0;'), isTrue,
+      expect(
+          s.contains('final bool estGagnant = dividendePmuReel > 0;'), isTrue,
           reason: 'isCorrect n\'est pas déduit autrement qu\'avant');
     });
 
-    test('H2/4 — le repli de validatePrediction est intact pour les autres types',
+    test(
+        'H2/4 — le repli de validatePrediction est intact pour les autres types',
         () {
       final s = codeSeulFichier('lib/providers/pmu_provider.dart');
       expect(s.contains('? (old.cote * mise) - mise'), isTrue,
@@ -428,8 +437,7 @@ void main() {
     test('H2/5 — le getter mesure EXACTEMENT la valeur de la formule', () {
       // Preuve par le calcul, pas par la lecture du source.
       final p = gpGainNonEtabli();
-      expect(p.gainNet,
-          (kCoteGagnant * p.montantMise) - p.montantMise);
+      expect(p.gainNet, (kCoteGagnant * p.montantMise) - p.montantMise);
       // Le prédicat ne modifie pas le montant : il ne fait que le qualifier.
       expect(p.gainNet, closeTo(32.0, 1e-9));
     });
@@ -460,7 +468,8 @@ void main() {
           reason: 'le ticket doit annoncer le gain non établi');
 
       // Le montant affiché par la carte historique doit être sous la garde.
-      final iGarde = brut.indexOf('final bool gainAffiche = pred.gainGagnantPlaceEtabli;');
+      final iGarde =
+          brut.indexOf('final bool gainAffiche = pred.gainGagnantPlaceEtabli;');
       final iGarde2 = brut.indexOf('!gainAffiche');
       final iMontant = brut.indexOf('fmtEuros(gain)}€');
       expect(iGarde, greaterThanOrEqualTo(0),
@@ -477,15 +486,17 @@ void main() {
 
     test('H3/2 — la carte historique annonce « Gain non établi »', () {
       // Littéral affiché ⇒ texte brut (le filtre codeSeul retire les chaînes).
-      final brut =
-          File('lib/widgets/profile/profile_historique_tab.dart').readAsStringSync();
+      final brut = File('lib/widgets/profile/profile_historique_tab.dart')
+          .readAsStringSync();
       expect(brut.contains('Gain non établi'), isTrue);
-      final code = codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
+      final code =
+          codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
       expect(code.contains('gainGagnantPlaceEtabli'), isTrue);
     });
 
     test('H3/3 — le gain partagé est retiré quand il n\'est pas établi', () {
-      final s = codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
+      final s =
+          codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
       expect(
           s.contains('pred.isCorrect == true && pred.gainGagnantPlaceEtabli'),
           isTrue,
@@ -493,8 +504,11 @@ void main() {
     });
 
     test('H3/4 — le badge ×PMU n\'est pas affiché sur un gain non établi', () {
-      final s = codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
-      expect(s.contains('pred.dividendeRecupere && isCorrect == true && gainAffiche'),
+      final s =
+          codeSeulFichier('lib/widgets/profile/profile_historique_tab.dart');
+      expect(
+          s.contains(
+              'pred.dividendeRecupere && isCorrect == true && gainAffiche'),
           isTrue);
     });
 
@@ -531,7 +545,8 @@ void main() {
           reason: 'les 32 € non prouvés sont exclus, la perte reste comptée');
     });
 
-    test('H4/2 — totalGagnes n\'affiche pas un retour G+P non établi', () async {
+    test('H4/2 — totalGagnes n\'affiche pas un retour G+P non établi',
+        () async {
       final provider = await providerVide();
       provider.addPrediction(gpGainNonEtabli());
       expect(provider.totalGagnes, 0.0,
@@ -553,7 +568,8 @@ void main() {
           reason: 'montantMise ne porte qu\'une composante : 10 € serait faux');
     });
 
-    test('H4/5 — totalMise d\'un pari simple est strictement inchangé', () async {
+    test('H4/5 — totalMise d\'un pari simple est strictement inchangé',
+        () async {
       final provider = await providerVide();
       provider.addPrediction(autreTypeGagnant());
       expect(provider.totalMise, 10.0);
@@ -590,11 +606,14 @@ void main() {
 
   group('H5 — cumuls : bankroll, courbe, gain par type', () {
     test('H5/1 — le cumul n\'ajoute pas un gain non établi', () {
-      final s = codeSeulFichier('lib/widgets/profile/profile_progression_tab.dart');
+      final s =
+          codeSeulFichier('lib/widgets/profile/profile_progression_tab.dart');
       // Les TROIS agrégations doivent porter le prédicat.
-      expect('gainGagnantPlaceEtabli'.allMatches(s).length, greaterThanOrEqualTo(3),
+      expect('gainGagnantPlaceEtabli'.allMatches(s).length,
+          greaterThanOrEqualTo(3),
           reason: 'bankroll + courbe + gain par type');
-      expect(s.contains('capital += p.gainGagnantPlaceEtabli ? p.gainNet : 0.0;'),
+      expect(
+          s.contains('capital += p.gainGagnantPlaceEtabli ? p.gainNet : 0.0;'),
           isTrue);
       expect(s.contains('p.montantMise > 0 &&'), isTrue);
       expect(s.contains('p.gainGagnantPlaceEtabli)'), isTrue);
@@ -707,7 +726,8 @@ void main() {
       final s = File('lib/utils/type_pari_utils.dart').readAsStringSync();
       expect(s.contains('const Set<String> kLibellesGagnantPlace'), isTrue);
       expect(s.contains('bool estTypeGagnantPlace(String? typePari)'), isTrue);
-      expect(s.contains('bool estEtatSansPariRecommande(String? typePari)'), isTrue);
+      expect(s.contains('bool estEtatSansPariRecommande(String? typePari)'),
+          isTrue);
       // Le modèle DÉLÈGUE, il ne redéfinit pas.
       final m = codeSeulFichier('lib/models/pmu_models.dart');
       expect(m.contains('kLibellesGagnantPlace'), isFalse);
@@ -852,7 +872,8 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await svc.recharger();
 
-      final seuilsAvant = Map<String, dynamic>.from(svc.seuilsConfiance.toJson());
+      final seuilsAvant =
+          Map<String, dynamic>.from(svc.seuilsConfiance.toJson());
       final poidsAvant = Map<String, dynamic>.from(svc.poids.toJson());
 
       // Données REPRÉSENTATIVES : un G+P neutralisé (gainNet 0.0, tel que le
@@ -930,7 +951,8 @@ void main() {
         'lib/widgets/profile/profile_historique_tab.dart',
       ]) {
         final s = codeSeulFichier(f);
-        expect(s.contains('deciderValidationManuelle(pred)'), isTrue, reason: f);
+        expect(s.contains('deciderValidationManuelle(pred)'), isTrue,
+            reason: f);
         expect(s.contains('estEtatSansPariRecommande(pred.typePari)'), isTrue,
             reason: f);
       }

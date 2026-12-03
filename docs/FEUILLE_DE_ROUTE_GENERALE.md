@@ -3082,3 +3082,140 @@ Le constat historique est conservé dans le `reason`.
 
 Ce point est important : il montre que la correction **change un comportement observable**, et
 que ce changement a été **détecté par la suite**, non ignoré.
+
+---
+
+### §21.14 — ARBITRAGE FINAL : RETRAIT DU RÉALIGNEMENT DES FICHES DE RÉFÉRENCE
+
+#### §21.14.1 — Décision d'arbitrage
+
+Le §21.12.1 avait présenté comme « défaut » le fait que `_pronostics` conserve l'analyse du
+PREMIER enregistrement tandis que `_reunions` porte l'analyse publiée. La correction alors
+appliquée — `copyWithDynamique` + `realignerSurAnalysePubliee` + `_realignerFichesDynamiques` —
+**réécrivait cinq champs d'une fiche de référence**. L'arbitrage final l'a déclaré **contraire à
+la règle métier** et a ordonné son **retrait**.
+
+Deux protections existantes ont été confirmées dans le code, et elles suffisent :
+
+| Protection | Emplacement | Effet |
+|---|---|---|
+| `enregistrerPronostic` refuse une `courseKey` existante | `ia_memory_service.dart:3454` | le premier enregistrement gagne |
+| `enregistrerPronosticsBatch` écarte une `courseKey` existante | `ia_memory_service.dart:3607` | idem, sur le chemin batch |
+
+Le comportement historique est donc : **le premier pronostic enregistré est la référence, et il
+n'est jamais remplacé.** C'est lui qui est conservé.
+
+Trois points de l'arbitrage ont été suivis à la lettre :
+
+1. **Aucune fenêtre temporelle n'a été introduite.** Ni `-30 / +240` min (`_detecterNonPartants`,
+   l.659), ni `> 90 min` (`_signaturedReunions`, l.569), ni `estHorsCourse` ne servent de règle de
+   verrouillage. `resultatsReels` n'est **pas** le critère de protection : la référence est figée
+   dès la première écriture.
+2. **La protection reste au niveau du SERVICE**, pas dans un filtre d'appelant.
+3. **Aucun nouveau stockage, aucune nouvelle architecture.**
+
+#### §21.14.2 — Ce qui a été retiré, et la preuve que c'était nécessaire
+
+| Pièce retirée | Fichier | Nature du retrait |
+|---|---|---|
+| `IaPronostic.copyWithDynamique` | `ia_memory_models.dart` | suppression intégrale |
+| `IaMemoryService.realignerSurAnalysePubliee` + `_memeClassement` | `ia_memory_service.dart` | suppression intégrale |
+| `DataRefreshService._realignerFichesDynamiques` + son appel | `data_refresh_service.dart` | suppression intégrale |
+
+**Vérification d'intégrité** : `git diff e242e9d -- lib/ ':!lib/services/zone_turf_service.dart'`
+renvoie **un diff vide**. Hors `zone_turf_service.dart` (qui porte la barrière de reset, à
+préserver), `lib/` est donc **strictement identique** à l'état d'avant mes trois ajouts.
+
+**Preuve par réfutation** (les trois pièces restaurées par `git checkout 1cedc0b -- lib/`, tests
+relancés, puis version corrigée restaurée) : **W.6 échoue**, avec la divergence mesurée champ par
+champ sur la fiche de référence :
+
+| Champ | Référence (attendu) | Après un cycle (ancien code) |
+|---|---|---|
+| `scoresIA` n°1 | `67.91686068393656` | `68.83956144207617` |
+| `scoresIA` n°2 | `55.17495001017787` | `46.737118716646684` |
+| `varianceScores` | `234.71452259550284` | **`null`** |
+
+Un cycle de rafraîchissement réécrivait donc bien la fiche de référence, y compris en **effaçant
+la variance**. Le test W.6 est un test de non-régression : il **réfute** l'ancien comportement.
+
+#### §21.14.3 — Raccordement des consommateurs : rien à créer
+
+L'arbitrage demandait de « raccorder les consommateurs réellement dynamiques à l'analyse publiée,
+en réutilisant les mécanismes existants ». La vérification montre que **le raccordement existait
+déjà** :
+
+| Consommateur | Source lue | Nature |
+|---|---|---|
+| `conseils_screen` (l.227, 301, 1236, 1493) | `course.partantsParRangIA` → `_reunions` | **dynamique**, déjà branché |
+| `best_bet_screen` (l.192, 587, 2601) | `course.partantsParRangIA` → `_reunions` | **dynamique**, déjà branché |
+| `course_detail_screen` | `course.partantsParRangIA` → `_reunions` | **dynamique**, déjà branché |
+| `ia_calendrier_tab` (l.1466) | `p.typePariConseille` | **historique** |
+| `ia_performance_screen` (l.3525, 3660) | `pr.topNIA` sur fiche résolue | **historique** |
+| `mes_paris_screen` (l.3682) | `c.favoriIA` (objet course) | combine les deux sources |
+
+**Aucun consommateur dynamique n'était donc privé de l'analyse courante.** Les consommateurs de
+`_pronostics` sont majoritairement historiques et statistiques — les raccorder à l'analyse
+courante aurait précisément constitué l'altération que le §2 interdit. Aucun code de raccordement
+n'a donc été ajouté.
+
+#### §21.14.4 — Tests du §4 : groupe Z63-W réécrit
+
+`test/z63_articulation_cotes_test.dart` : **19 → 21 tests**. Le groupe `Z63-W` est **intégralement
+réécrit** (les quatre anciens tests exigeaient le comportement retiré).
+
+| Test | Garantie du §4 vérifiée | Résultat |
+|---|---|---|
+| `W.1` | une analyse dynamique **peut évoluer** et les consommateurs la voient | vert |
+| `W.2` | la fiche de référence est **intégralement identique** (empreinte `toJson` complète) ; les 5 champs dynamiques et les `scoresCriteres` sont préservés ; aucune seconde fiche créée | vert |
+| `W.3` | `enregistrerResultat` utilise le classement de la **référence** (`rangFavoriIaDansArrivee == 1`) et non celui de l'analyse courante | vert |
+| `W.4` | résultat officiel **tardif** refusé, aucune modification rétroactive | vert |
+| `W.5` | les **paris joués** sont hors de `_pronostics` (`SharedPreferences`), donc intouchables | vert |
+| `W.6` | un cycle de rafraîchissement **complet** ne modifie pas la fiche de référence | vert |
+
+**Mesure du test W.1** — l'analyse évolue réellement :
+
+```
+analyse 1 : {1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}   favori = 1
+analyse 2 : {1: 40.0, 2: 68.59, 3: 42.13, 4: 27.61}    favori = 2 (après dégradation du n°1)
+```
+
+**Correction d'un défaut de mes propres tests, consignée.** Deux erreurs initiales ont été
+trouvées **par mesure**, non par relecture :
+- `W.1` supposait qu'une baisse de cote du n°1 changerait le favori. **Faux** : cela le renforce
+  (`67.92 → 68.84`). Le levier correct est une **dégradation** du n°1.
+- `W.3` comparait `partantsParRangIA.first.numero` (un `String`) à un `int` : l'assertion
+  `isNot(equals(...))` était **toujours vraie** et ne prouvait rien. Corrigée en comparant deux
+  `String`.
+
+#### §21.14.5 — Ce qui n'a pas été touché
+
+Aucune formule, aucun des 19 critères, aucun poids, aucun seuil, aucun gradient, ni TOP3, ni ELO,
+ni calibration, ni apprentissage, ni critère R et sa fenêtre de 30 min, ni les règles internes de
+`cascadeRecommandation`, ni les règles PMU, ni les calculs de gain. TTL 15 min et poll 3 min
+**inchangés**. Aucun recalcul rétroactif.
+
+**Préservé conformément au §4** : la correction du **franchissement de la barrière de reset**
+(`_ChargementEnVol`, retrait par identité, garde à la publication) et **tous les tests U**
+associés. Validé par `test/v19_b5b_reset_cote_test.dart`,
+`test/v34_b5c_rdr01c_barriere_test.dart`, `test/v28_b5c_rdr02_batch_post_reset_test.dart`,
+`test/v10_a6s_production_path_test.dart` → **+29, All tests passed**.
+
+La réserve **R-M1** reste au chantier 56. Les chantiers **42** et **56** ne sont pas ouverts.
+
+#### §21.14.6 — Bilan des validations sur l'état final
+
+| Validation | Résultat |
+|---|---|
+| `flutter analyze` | **0 erreur, 0 avertissement, 61 infos** (référence conservée) |
+| `test/z63_articulation_cotes_test.dart` | **+21, All tests passed** |
+| Campagne ciblée chantier 63 (5 fichiers) | **+49, All tests passed** |
+| Non-régression mécanismes touchés (5 fichiers) | **+71, All tests passed** |
+| Barrière de reset (4 fichiers, tests U) | **+29, All tests passed** |
+
+**Point d'honnêteté sur `W7`.** `b1_t12_lot2c_badge_widget_test.dart` → `W7` reste une
+**instabilité connue et documentée** (ordre d'exécution sous la graine 77314429), qui passe en
+isolation. Le fait que son fichier n'ait **pas** été modifié par ce chantier **ne démontre pas**
+sa préexistence : cette affirmation serait un raisonnement non prouvé. Elle est donc **consignée
+comme instabilité non élucidée**, sans revendication de cause. Le chantier 62 n'est **pas**
+rouvert.

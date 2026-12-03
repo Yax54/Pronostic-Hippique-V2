@@ -83,7 +83,8 @@ void main() {
       );
     });
 
-    test('23:00, départ aujourd\'hui 23:30 → ABANDONNÉ (départ avant 07:00)', () {
+    test('23:00, départ aujourd\'hui 23:30 → ABANDONNÉ (départ avant 07:00)',
+        () {
       expect(
         deciderSousSommeil(
           type: 'rappelMise',

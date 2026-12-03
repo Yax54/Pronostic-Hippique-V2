@@ -40,7 +40,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/services/notif_file_v2.dart';
 
 /// Préfixe historique des listes encodées par la plateforme.
-const String kPrefixeListePlateforme = 'VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu';
+const String kPrefixeListePlateforme =
+    'VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu';
 
 /// Préfixe RÉEL des listes encodées en JSON par Dart : préfixe + `!`.
 const String kPrefixeListeJson = '${kPrefixeListePlateforme}!';
@@ -99,34 +100,40 @@ void main() {
           'This is the prefix for a list.');
     });
 
-    test('T0b — le préfixe des listes JSON vaut le préfixe plateforme SUIVI de !',
+    test(
+        'T0b — le préfixe des listes JSON vaut le préfixe plateforme SUIVI de !',
         () {
       // C'est le point que l'anomalie Logcat révèle : le `!` est présent.
       expect(kPrefixeListeJson, '${kPrefixeListePlateforme}!');
       expect(kPrefixeListeJson.endsWith('!'), isTrue);
       // Le `!` ne peut pas provenir d'un encodage Base64 : il sépare sans
       // ambiguïté le format JSON du format sérialisé par la plateforme.
-      expect(utf8.decode(base64Decode(kPrefixeListePlateforme)).contains('!'), isFalse);
+      expect(utf8.decode(base64Decode(kPrefixeListePlateforme)).contains('!'),
+          isFalse);
     });
   });
 
   group('R21 §4/§6 — clé physique de la file de notifications', () {
-    test('T1a — la clé logique Dart + préfixe = la clé physique lue par le Worker',
+    test(
+        'T1a — la clé logique Dart + préfixe = la clé physique lue par le Worker',
         () {
       expect(kCleLogiqueFileNotifs, 'hippique_pending_notifs',
           reason: 'la clé logique ne doit pas déjà contenir le préfixe');
       expect('flutter.$kCleLogiqueFileNotifs', kClePhysiqueWorker,
-          reason: 'clé physique écrite par Dart == clé physique lue par le Worker');
+          reason:
+              'clé physique écrite par Dart == clé physique lue par le Worker');
     });
 
-    test('T1b — l\'ancienne clé logique fautive produisait une AUTRE clé physique',
+    test(
+        'T1b — l\'ancienne clé logique fautive produisait une AUTRE clé physique',
         () {
       expect('flutter.$kCleLogiqueFautive', isNot(kClePhysiqueWorker),
           reason: 'les deux clés physiques sont distinctes : une lecture ne '
               'peut pas satisfaire l\'autre');
     });
 
-    test('T1c — écriture par la clé logique (Dart) : la valeur physique est un JSON nu',
+    test(
+        'T1c — écriture par la clé logique (Dart) : la valeur physique est un JSON nu',
         () async {
       final dart = await prefsVueDart();
       await dart.setString(
@@ -142,7 +149,8 @@ void main() {
       expect(jsonDecode(vuParDart), isA<List<dynamic>>());
     });
 
-    test('T1d — PREUVE DU DÉFAUT : le fichier ne contient PAS la clé nue', () async {
+    test('T1d — PREUVE DU DÉFAUT : le fichier ne contient PAS la clé nue',
+        () async {
       final fichier = await prefsVueKotlin();
 
       // Ce que Dart écrit réellement (clé logique → clé physique préfixée).
@@ -177,7 +185,8 @@ void main() {
 
     test('T2a — la valeur construite comme sur Android casse JSONArray', () {
       // Format physique réel d'une liste écrite par `setStringList`.
-      final String valeurPhysique = '$kPrefixeListeJson${jsonEncode(<String>['a', 'b'])}';
+      final String valeurPhysique =
+          '$kPrefixeListeJson${jsonEncode(<String>['a', 'b'])}';
 
       expect(valeurPhysique.startsWith(kPrefixeListeJson), isTrue,
           reason: 'la valeur physique commence par le préfixe des listes JSON, '
@@ -190,26 +199,31 @@ void main() {
               'java.lang.String cannot be converted to JSONArray »');
     });
 
-    test('T2b — la lecture tolérante récupère la liste intacte (préfixe avec !)',
+    test(
+        'T2b — la lecture tolérante récupère la liste intacte (préfixe avec !)',
         () {
-      final String valeurPhysique = '$kPrefixeListeJson${jsonEncode(<String>['a', 'b'])}';
+      final String valeurPhysique =
+          '$kPrefixeListeJson${jsonEncode(<String>['a', 'b'])}';
 
       final lecture = lireListeJsonTolerant(valeurPhysique);
       expect(lecture.motif, isNull);
       expect(jsonDecode(lecture.valeur!), <String>['a', 'b']);
     });
 
-    test('T2c — la lecture tolérante accepte aussi une valeur SANS préfixe', () {
+    test('T2c — la lecture tolérante accepte aussi une valeur SANS préfixe',
+        () {
       final lecture = lireListeJsonTolerant('["a","b"]');
       expect(lecture.motif, isNull);
       expect(jsonDecode(lecture.valeur!), <String>['a', 'b']);
     });
 
-    test('T2d — une liste de l\'ANCIEN format plateforme est refusée explicitement',
+    test(
+        'T2d — une liste de l\'ANCIEN format plateforme est refusée explicitement',
         () {
       // Valeur d'une liste sérialisée par la plateforme : préfixe SANS `!`,
       // suivie d'un encodage Base64 qui n'est pas du JSON.
-      final ancien = '${kPrefixeListePlateforme}rO0ABXNyABFqYXZhLnV0aWwuQXJyYXlMaXN0';
+      final ancien =
+          '${kPrefixeListePlateforme}rO0ABXNyABFqYXZhLnV0aWwuQXJyYXlMaXN0';
       final lecture = lireListeJsonTolerant(ancien);
       expect(lecture.motif, isNotNull,
           reason: 'le préfixe SANS ! signale une liste non JSON : on ne '
@@ -217,7 +231,8 @@ void main() {
       expect(lecture.valeur, isNull);
     });
 
-    test('T2e — une valeur réellement illisible est signalée, jamais tronquée', () {
+    test('T2e — une valeur réellement illisible est signalée, jamais tronquée',
+        () {
       final lecture = lireListeJsonTolerant('PAS DU JSON');
       expect(lecture.motif, isNotNull);
       expect(lecture.valeur, isNull, reason: 'rien n\'est inventé');
@@ -225,7 +240,8 @@ void main() {
   });
 
   group('R21 §6 — cours SUIVIES : la clé corrigée est bien une liste', () {
-    test('T3 — tracked_courses_v1 : ancienne lecture en échec, lecture corrigée OK',
+    test(
+        'T3 — tracked_courses_v1 : ancienne lecture en échec, lecture corrigée OK',
         () async {
       // 1) Le PRODUCTEUR est bien un setStringList : on le vérifie sur le mock,
       //    où l'on peut constater que getStringList rend la liste attendue.
@@ -238,8 +254,7 @@ void main() {
       expect(relu!.length, 1);
 
       // 2) Le FORMAT physique correspondant, construit comme sur Android.
-      final String valeurPhysique =
-          '$kPrefixeListeJson${jsonEncode(relu)}';
+      final String valeurPhysique = '$kPrefixeListeJson${jsonEncode(relu)}';
 
       // 3) Ancienne lecture Kotlin : getString + JSONArray → échec systématique.
       expect(() => jsonDecode(valeurPhysique), throwsA(isA<FormatException>()),
@@ -260,7 +275,8 @@ void main() {
     });
   });
 
-  group('R21 §6 — clés NON listes : aucun préfixe, aucune correction à faire', () {
+  group('R21 §6 — clés NON listes : aucun préfixe, aucune correction à faire',
+      () {
     test('T4 — les clés écrites en setString restent lisibles telles quelles',
         () async {
       final fichier = await prefsVueKotlin();

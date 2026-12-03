@@ -48,20 +48,20 @@ enum CatNotif {
 
 /// Un canal par catégorie. Aucun canal réservé aux cotes.
 const Map<CatNotif, String> canalDe = {
-  CatNotif.depart10:      'hippique_depart',
-  CatNotif.depart30:      'hippique_rappel30',
+  CatNotif.depart10: 'hippique_depart',
+  CatNotif.depart30: 'hippique_rappel30',
   CatNotif.rappelAnalyse: 'hippique_rappel_analyse',
-  CatNotif.favori:        'hippique_favori',
-  CatNotif.resultats:     'hippique_resultats',
-  CatNotif.hebdo:         'hippique_hebdo',
-  CatNotif.elo:           'hippique_elo',
-  CatNotif.gainTardif:    'hippique_resultats',
-  CatNotif.nonPartant:    'race_predictor_alerts',
-  CatNotif.conseilIA:     'race_predictor_alerts',
-  CatNotif.rappelMise:    'race_predictor_alerts',
+  CatNotif.favori: 'hippique_favori',
+  CatNotif.resultats: 'hippique_resultats',
+  CatNotif.hebdo: 'hippique_hebdo',
+  CatNotif.elo: 'hippique_elo',
+  CatNotif.gainTardif: 'hippique_resultats',
+  CatNotif.nonPartant: 'race_predictor_alerts',
+  CatNotif.conseilIA: 'race_predictor_alerts',
+  CatNotif.rappelMise: 'race_predictor_alerts',
   CatNotif.courseImminente: 'race_predictor_alerts',
-  CatNotif.courseCommence:  'race_predictor_alerts',
-  CatNotif.courseEnCours:   'race_predictor_alerts',
+  CatNotif.courseCommence: 'race_predictor_alerts',
+  CatNotif.courseEnCours: 'race_predictor_alerts',
 };
 
 // ─── Sérialisation V2 (JSON par entrée) ────────────────────────────────────
@@ -142,24 +142,24 @@ class EntreeNotif {
 /// c'est-à-dire CONSERVÉ et TRACÉ — jamais rangé au hasard, jamais purgé.
 CatNotif categoriserParTitre(String titre) {
   const regles = <(String, CatNotif)>[
-    ('Départ dans 10',        CatNotif.depart10),
-    ('Départ dans 30',        CatNotif.depart30),
-    ('Départ dans',           CatNotif.depart10),
-    ('Départ imminent',       CatNotif.depart10),
+    ('Départ dans 10', CatNotif.depart10),
+    ('Départ dans 30', CatNotif.depart30),
+    ('Départ dans', CatNotif.depart10),
+    ('Départ imminent', CatNotif.depart10),
     ('Analyse IA en attente', CatNotif.rappelAnalyse),
-    ('Résumé du soir',        CatNotif.rappelAnalyse),
-    ('Résultats PMU',         CatNotif.resultats),
-    ('Résultat :',            CatNotif.resultats),
-    ('Bilan hebdomadaire',    CatNotif.hebdo),
-    ('Cheval en forme',       CatNotif.elo),
-    ('Favori IA à surveiller',CatNotif.favori),
-    ('Gain tardif',           CatNotif.gainTardif),
-    ('Non-partant',           CatNotif.nonPartant),
+    ('Résumé du soir', CatNotif.rappelAnalyse),
+    ('Résultats PMU', CatNotif.resultats),
+    ('Résultat :', CatNotif.resultats),
+    ('Bilan hebdomadaire', CatNotif.hebdo),
+    ('Cheval en forme', CatNotif.elo),
+    ('Favori IA à surveiller', CatNotif.favori),
+    ('Gain tardif', CatNotif.gainTardif),
+    ('Non-partant', CatNotif.nonPartant),
     ('Nouvelle course dans tes critères', CatNotif.conseilIA),
-    ('Rappel de mise',        CatNotif.rappelMise),
-    ('Course imminente',      CatNotif.courseImminente),
-    ('Course commencée',      CatNotif.courseCommence),
-    ('Course en cours',       CatNotif.courseEnCours),
+    ('Rappel de mise', CatNotif.rappelMise),
+    ('Course imminente', CatNotif.courseImminente),
+    ('Course commencée', CatNotif.courseCommence),
+    ('Course en cours', CatNotif.courseEnCours),
   ];
   for (final (motif, cat) in regles) {
     if (titre.contains(motif)) return cat;
@@ -230,9 +230,9 @@ Decision router(EntreeNotif e) {
 // ─── Traitement d'une file complète ────────────────────────────────────────
 
 class ResultatFile {
-  final List<String> aEmettre = [];      // entrées conservées (V2 réencodée)
-  final List<String> aTracer = [];       // inconnues/illisibles, conservées
-  final List<String> purgees = [];       // familles de cote
+  final List<String> aEmettre = []; // entrées conservées (V2 réencodée)
+  final List<String> aTracer = []; // inconnues/illisibles, conservées
+  final List<String> purgees = []; // familles de cote
   final List<(String, String)> emissions = []; // (canal, titre)
   final List<String> anomalies = [];
 
@@ -276,8 +276,11 @@ void main() {
     test('le caractère « | » est conservé intact', () {
       const titre = 'Départ | R1C3 | Course 2';
       final e = EntreeNotif(
-          id: 1, cat: CatNotif.depart10, titre: titre,
-          message: 'a|b|c', timestampMs: 1);
+          id: 1,
+          cat: CatNotif.depart10,
+          titre: titre,
+          message: 'a|b|c',
+          timestampMs: 1);
       final relu = EntreeNotif.decoder(e.encoder())!;
       expect(relu.titre, titre);
       expect(relu.message, 'a|b|c');
@@ -286,8 +289,11 @@ void main() {
     test('les retours à la ligne sont conservés intacts', () {
       const msg = 'ligne1\nligne2\r\nligne3';
       final e = EntreeNotif(
-          id: 2, cat: CatNotif.resultats, titre: 't',
-          message: msg, timestampMs: 2);
+          id: 2,
+          cat: CatNotif.resultats,
+          titre: 't',
+          message: msg,
+          timestampMs: 2);
       final relu = EntreeNotif.decoder(e.encoder())!;
       expect(relu.message, msg);
     });
@@ -295,8 +301,11 @@ void main() {
     test('les accents et caractères spéciaux sont conservés', () {
       const titre = 'Éàü — « 100 % » \\ / : ; , 😀 🏇';
       final e = EntreeNotif(
-          id: 3, cat: CatNotif.elo, titre: titre,
-          message: 'montant : 1 234,56 €', timestampMs: 3);
+          id: 3,
+          cat: CatNotif.elo,
+          titre: titre,
+          message: 'montant : 1 234,56 €',
+          timestampMs: 3);
       final relu = EntreeNotif.decoder(e.encoder())!;
       expect(relu.titre, titre);
       expect(relu.message, 'montant : 1 234,56 €');
@@ -305,20 +314,29 @@ void main() {
     test('les données structurées (guillemets, accolades) sont conservées', () {
       const msg = '{"a":1,"b":[2,3]} et "texte entre guillemets"';
       final e = EntreeNotif(
-          id: 4, cat: CatNotif.conseilIA, titre: 't',
-          message: msg, timestampMs: 4);
+          id: 4,
+          cat: CatNotif.conseilIA,
+          titre: 't',
+          message: msg,
+          timestampMs: 4);
       final relu = EntreeNotif.decoder(e.encoder())!;
       expect(relu.message, msg);
     });
 
     test('comparaison AVEC le prototype fautif du rapport n°20 (perte)', () {
       // Reproduit la neutralisation du prototype : replace('|','/')
-      String sanitizeFautif(String s) => s.replaceAll('|', '/').replaceAll('\n', ' ');
+      String sanitizeFautif(String s) =>
+          s.replaceAll('|', '/').replaceAll('\n', ' ');
       const titre = 'Départ | R1C3';
       expect(sanitizeFautif(titre), isNot(titre),
-          reason: 'le prototype n°20 perdait le contenu : c\'est le défaut corrigé ici');
+          reason:
+              'le prototype n°20 perdait le contenu : c\'est le défaut corrigé ici');
       final e = EntreeNotif(
-          id: 5, cat: CatNotif.depart10, titre: titre, message: 'x', timestampMs: 5);
+          id: 5,
+          cat: CatNotif.depart10,
+          titre: titre,
+          message: 'x',
+          timestampMs: 5);
       expect(EntreeNotif.decoder(e.encoder())!.titre, titre,
           reason: 'le format JSON conserve le titre à l\'identique');
     });
@@ -333,7 +351,8 @@ void main() {
     });
 
     test('une entrée héritée est réencodée au format V2', () {
-      final e = EntreeNotif.decoder('13|Bilan hebdomadaire de Aria|corps|1800')!;
+      final e =
+          EntreeNotif.decoder('13|Bilan hebdomadaire de Aria|corps|1800')!;
       expect(e.encoder().startsWith('{'), isTrue);
       expect(EntreeNotif.decoder(e.encoder())!.cat, CatNotif.hebdo);
     });
@@ -368,7 +387,8 @@ void main() {
     });
 
     test('non-partant va vers race_predictor_alerts', () {
-      final e = EntreeNotif.decoder('5|⚠️ Non-partant(s) — R1C3|N°4 retiré|1700')!;
+      final e =
+          EntreeNotif.decoder('5|⚠️ Non-partant(s) — R1C3|N°4 retiré|1700')!;
       expect(router(e), const Emettre('race_predictor_alerts'));
     });
 
@@ -386,7 +406,10 @@ void main() {
       ];
       for (final t in titres) {
         final e = EntreeNotif(
-            id: 1, cat: categoriserParTitre(t), titre: t, message: 'm',
+            id: 1,
+            cat: categoriserParTitre(t),
+            titre: t,
+            message: 'm',
             timestampMs: 1);
         final d = router(e);
         if (d is Emettre) {
@@ -401,13 +424,18 @@ void main() {
     for (final cas in <(String, String)>[
       ('📉 Cote en baisse — OURAGAN', 'Cote : 5.0 → 3.5'),
       ('🏇 Cotes disponibles !', 'R1C3 — publiées'),
-      ('🔥 Signal fort — N°7 FLASH',
-       'Cote 6.0 → 4.0\nIA : 82/100 — Argent informé + IA alignés\nR2C4'),
+      (
+        '🔥 Signal fort — N°7 FLASH',
+        'Cote 6.0 → 4.0\nIA : 82/100 — Argent informé + IA alignés\nR2C4'
+      ),
     ]) {
       test('purgée : ${cas.$1}', () {
         final e = EntreeNotif(
-            id: 1, cat: categoriserParTitre(cas.$1), titre: cas.$1,
-            message: cas.$2, timestampMs: 1);
+            id: 1,
+            cat: categoriserParTitre(cas.$1),
+            titre: cas.$1,
+            message: cas.$2,
+            timestampMs: 1);
         expect(router(e), const Purger());
       });
     }
@@ -420,14 +448,19 @@ void main() {
       const message = 'Prix de Bourgogne (Vincennes) — Cote : ×4.2, '
           'Score IA : 78/100. Pensez à parier !';
       final e = EntreeNotif(
-          id: 9, cat: CatNotif.favori, titre: titre, message: message,
+          id: 9,
+          cat: CatNotif.favori,
+          titre: titre,
+          message: message,
           timestampMs: 1);
       expect(router(e), const Emettre('hippique_favori'));
       final relu = EntreeNotif.decoder(e.encoder())!;
       expect(relu.titre, titre);
       expect(relu.message, message);
-      expect(relu.message.contains('×4.2'), isTrue, reason: 'la cote est conservée');
-      expect(relu.message.contains('78/100'), isTrue, reason: 'le score IA est conservé');
+      expect(relu.message.contains('×4.2'), isTrue,
+          reason: 'la cote est conservée');
+      expect(relu.message.contains('78/100'), isTrue,
+          reason: 'le score IA est conservé');
     });
 
     test('le titre Favori n\'est jamais confondu avec une famille de cote', () {
@@ -495,13 +528,18 @@ void main() {
       expect(r2.aTracer, isEmpty);
     });
 
-    test('écriture puis relecture SharedPreferences conserve le contenu', () async {
+    test('écriture puis relecture SharedPreferences conserve le contenu',
+        () async {
       final prefs = await SharedPreferences.getInstance();
       const message = 'Ligne 1\nLigne 2 | avec tube | et accents : éàü';
       final e = EntreeNotif(
-          id: 7, cat: CatNotif.favori, titre: 'Titre | test',
-          message: message, timestampMs: 1700);
-      await prefs.setString('hippique_pending_notifs', jsonEncode([e.encoder()]));
+          id: 7,
+          cat: CatNotif.favori,
+          titre: 'Titre | test',
+          message: message,
+          timestampMs: 1700);
+      await prefs.setString(
+          'hippique_pending_notifs', jsonEncode([e.encoder()]));
 
       final relu = List<String>.from(
           jsonDecode(prefs.getString('hippique_pending_notifs')!) as List);

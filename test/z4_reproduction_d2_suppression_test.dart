@@ -134,8 +134,7 @@ Future<void> substituerStoreVide() async {
 //  2. FABRIQUES
 // ───────────────────────────────────────────────────────────────────────────
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -249,11 +248,11 @@ void main() {
     await AlertService.instance.retirerSuivi(cleDeSuppression(vise));
 
     final restants = AlertService.instance.trackedCourses;
-    expect(restants.length, 2,
-        reason: 'une seule entrée est retirée');
+    expect(restants.length, 2, reason: 'une seule entrée est retirée');
     expect(restants.containsKey(cles[1]), isFalse,
         reason: 'le pari visé est bien absent');
-    expect(restants.containsKey(cles[0]) && restants.containsKey(cles[2]), isTrue,
+    expect(
+        restants.containsKey(cles[0]) && restants.containsKey(cles[2]), isTrue,
         reason: 'les deux AUTRES suivis sont conservés');
 
     await attendreEcrituresStables();

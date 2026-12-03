@@ -49,20 +49,46 @@ String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
 
 /// Les 19 critères, dans l'ordre de `ScoresCriteres`.
 const List<String> kCriteres = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance',
-  'victoires', 'discipline', 'distSpec', 'jockey', 'repos',
-  'hippo', 'entraineur', 'elo', 'terrain', 'divergence',
-  'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 Map<String, double> _versMap(ScoresCriteres s) => <String, double>{
-      'forme': s.forme, 'gains': s.gains, 'record': s.record,
-      'cote': s.cote, 'constance': s.constance, 'victoires': s.victoires,
-      'discipline': s.discipline, 'distSpec': s.distSpec,
-      'jockey': s.jockey, 'repos': s.repos, 'hippo': s.hippo,
-      'entraineur': s.entraineur, 'elo': s.elo, 'terrain': s.terrain,
-      'divergence': s.divergence, 'poidsRel': s.poidsRel,
-      'progression': s.progression, 'mouvCote': s.mouvCote,
+      'forme': s.forme,
+      'gains': s.gains,
+      'record': s.record,
+      'cote': s.cote,
+      'constance': s.constance,
+      'victoires': s.victoires,
+      'discipline': s.discipline,
+      'distSpec': s.distSpec,
+      'jockey': s.jockey,
+      'repos': s.repos,
+      'hippo': s.hippo,
+      'entraineur': s.entraineur,
+      'elo': s.elo,
+      'terrain': s.terrain,
+      'divergence': s.divergence,
+      'poidsRel': s.poidsRel,
+      'progression': s.progression,
+      'mouvCote': s.mouvCote,
       'placeDepart': s.placeDepart,
     };
 
@@ -117,7 +143,8 @@ Map<String, dynamic> _programmeJson({
       },
     };
 
-http.Client _client(Map<String, dynamic> programme, Map<String, dynamic> parts) =>
+http.Client _client(
+        Map<String, dynamic> programme, Map<String, dynamic> parts) =>
     MockClient((http.Request req) async {
       final int i = req.url.pathSegments.indexOf('programme');
       final List<String> apres =
@@ -144,15 +171,16 @@ Future<({ZtCourse course, Map<String, ScoresCriteres> scores})> _mesurer({
       forceRefresh: true,
       date: depart,
     );
-  }, () => _client(
-        _programmeJson(
-          depart: depart,
-          discipline: discipline,
-          specialite: specialite,
-          distance: distance,
-        ),
-        parts,
-      ));
+  },
+      () => _client(
+            _programmeJson(
+              depart: depart,
+              discipline: discipline,
+              specialite: specialite,
+              distance: distance,
+            ),
+            parts,
+          ));
 
   expect(reunions, isNotEmpty, reason: 'TÉMOIN : programme produit');
   final ZtCourse course = reunions.first.courses.first;
@@ -276,11 +304,22 @@ void main() {
   // ── A5 — CHAÎNE CHAMP PAR CHAMP : ce que le producteur a réellement rempli
   test('A5 — état des champs enrichis chez le producteur (4 disciplines)',
       () async {
-    final Map<String, ({String discipline, int n, int repos, int pd,
-        int terrain, int jockey, int hippo, int entr, int elo})> res = {};
+    final Map<
+        String,
+        ({
+          String discipline,
+          int n,
+          int repos,
+          int pd,
+          int terrain,
+          int jockey,
+          int hippo,
+          int entr,
+          int elo
+        })> res = {};
 
-    for (final (String fichier, String disc, String spec, int dist) in <
-        (String, String, String, int)>[
+    for (final (String fichier, String disc, String spec, int dist)
+        in <(String, String, String, int)>[
       ('trot_attele', 'ATTELE', 'TROT_ATTELE', 2100),
       ('trot_monte', 'MONTE', 'TROT_MONTE', 2200),
       ('plat', 'PLAT', 'PLAT', 1600),
@@ -293,14 +332,15 @@ void main() {
       await http.runWithClient(() async {
         reunions = await ZoneTurfService.chargerProgramme(
             forceRefresh: true, date: depart);
-      }, () => _client(
-            _programmeJson(
-                depart: depart,
-                discipline: disc,
-                specialite: spec,
-                distance: dist),
-            parts,
-          ));
+      },
+          () => _client(
+                _programmeJson(
+                    depart: depart,
+                    discipline: disc,
+                    specialite: spec,
+                    distance: dist),
+                parts,
+              ));
       final List<ZtPartant> ps = reunions.first.courses.first.partants;
       res[fichier] = (
         discipline: disc,
@@ -316,7 +356,8 @@ void main() {
     }
 
     // ignore: avoid_print
-    print('\n═══ A5 — CHAMPS ENRICHIS PRODUITS (source: PMU /participants) ═══');
+    print(
+        '\n═══ A5 — CHAMPS ENRICHIS PRODUITS (source: PMU /participants) ═══');
     // ignore: avoid_print
     print('  discipline   n   joursRepos  placeDepart  terrain  jockey  '
         'hippodrome  entraineur  elo');

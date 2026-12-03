@@ -78,16 +78,28 @@ const String kHippodrome = 'SAINT-CLOUD';
 const String kTypePari = 'Gagnant+Placé';
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -102,7 +114,8 @@ String _ddmmyyyy(DateTime d) =>
 ///   • très en deçà du seuil de purge 24 h de `_load()` (alert_service.dart:522) ;
 ///   • `isGagne` laissé à null pour NE PAS déclencher le chemin financier
 ///     `_majGainReelDansProfil` (D4, hors périmètre et non corrigé).
-TrackedCourse _suivi(DateTime dep, {required int numeroCheval}) => TrackedCourse(
+TrackedCourse _suivi(DateTime dep, {required int numeroCheval}) =>
+    TrackedCourse(
       numReunion: kNumR,
       numCourse: kNumC,
       nomCourse: kNomCourse,
@@ -157,8 +170,18 @@ String _corpsProgramme(DateTime dep) => json.encode({
 
 String _corpsPartants() => json.encode({
       'participants': <Map<String, dynamic>>[
-        {'numPmu': kPremierCheval, 'nom': 'CHEVAL_$kPremierCheval', 'age': 5, 'sexe': 'H'},
-        {'numPmu': kSecondCheval, 'nom': 'CHEVAL_$kSecondCheval', 'age': 6, 'sexe': 'M'},
+        {
+          'numPmu': kPremierCheval,
+          'nom': 'CHEVAL_$kPremierCheval',
+          'age': 5,
+          'sexe': 'H'
+        },
+        {
+          'numPmu': kSecondCheval,
+          'nom': 'CHEVAL_$kSecondCheval',
+          'age': 6,
+          'sexe': 'M'
+        },
       ],
     });
 
@@ -280,13 +303,13 @@ void main() {
 
     installerDoubleCanalFileNotifs(tester);
     AlertService.instance.reinitialiserChaineFilePourTest();
-  // ★ R21 tour 15 (§4/§6) — CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST.
-  //   `_chaineFile` est un champ d'un singleton `static final` : il survit à la
-  //   fermeture de la zone `FakeAsync` du test qui l'a composé. Réutilisée par
-  //   le test suivant, elle enfile ses continuations dans une zone DÉJÀ FERMÉE
-  //   qui ne les dépilera jamais. Mesuré sur b2_a (réduction minimale D1/D2/D3).
-  //   N'abandonne aucune écriture : mesuré (sonde P), la chaîne est ACHEVÉE
-  //   dans la zone du test et `nbEcrituresEnCours = 0` au remplacement.
+    // ★ R21 tour 15 (§4/§6) — CHAÎNE `_chaineFile` NEUVE À CHAQUE TEST.
+    //   `_chaineFile` est un champ d'un singleton `static final` : il survit à la
+    //   fermeture de la zone `FakeAsync` du test qui l'a composé. Réutilisée par
+    //   le test suivant, elle enfile ses continuations dans une zone DÉJÀ FERMÉE
+    //   qui ne les dépilera jamais. Mesuré sur b2_a (réduction minimale D1/D2/D3).
+    //   N'abandonne aucune écriture : mesuré (sonde P), la chaîne est ACHEVÉE
+    //   dans la zone du test et `nbEcrituresEnCours = 0` au remplacement.
     AlertService.instance.reinitialiserChaineFilePourTest();
     ZoneTurfService.viderCachePourResetComplet();
     DataRefreshService.instance.viderMemoirePourResetComplet();
@@ -320,19 +343,22 @@ void main() {
 
     // TÉMOINS sur la dualité d'identifiants — c'est le cœur du défaut.
     expect(premier.numeroCheval, kPremierCheval,
-        reason: 'TÉMOIN : le premier suivi est bien celui du n°$kPremierCheval');
+        reason:
+            'TÉMOIN : le premier suivi est bien celui du n°$kPremierCheval');
     expect(second.numeroCheval, kSecondCheval,
         reason: 'TÉMOIN : le second suivi est bien celui du n°$kSecondCheval');
     expect(premier.storageKey, isNotNull,
         reason: 'TÉMOIN : `ajouterSuivi` doit avoir posé une storageKey');
     expect(cles[0], premier.storageKey,
-        reason: 'TÉMOIN : la map est indexée par la storageKey (pas par tc.key)');
+        reason:
+            'TÉMOIN : la map est indexée par la storageKey (pas par tc.key)');
     expect(premier.key, isNot(cles[0]),
         reason: 'TÉMOIN : `tc.key` (utilisé par le bouton) diffère de la clé '
             'd\'index — c\'est exactement le défaut D2');
     // Forme exacte de `tc.key` (alert_service.dart:3035-3040) : sans millisecondes.
     expect(premier.key, 'R${kNumR}C${kNumC}_${_ddmmyyyy(dep)}',
-        reason: 'TÉMOIN : `tc.key` est « R{nR}C{nC}_ddmmyyyy », la forme que le '
+        reason:
+            'TÉMOIN : `tc.key` est « R{nR}C{nC}_ddmmyyyy », la forme que le '
             'bouton transmet à `retirerSuivi`');
     expect(premier.storageKey, isNot(premier.key),
         reason: 'TÉMOIN : storageKey horodatée ≠ tc.key — les deux espaces de '

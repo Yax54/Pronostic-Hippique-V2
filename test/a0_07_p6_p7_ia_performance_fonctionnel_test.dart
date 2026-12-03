@@ -135,20 +135,38 @@ MockClient _client() => MockClient((http.Request r) async {
 // ─────────────────────────── État simulé ───────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 /// `scoresIA` couvre TOUS les partants de l'arrivée : aucune liste partielle.
 const Map<String, double> _scoresIA = <String, double>{
-  '7': 88.0, '4': 95.0, '2': 70.0, '9': 60.0, '1': 55.0,
+  '7': 88.0,
+  '4': 95.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
 };
 
-Map<String, Object> _prefs({List<TrackedCourse> tracked = const <TrackedCourse>[]}) =>
+Map<String, Object> _prefs(
+        {List<TrackedCourse> tracked = const <TrackedCourse>[]}) =>
     <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
@@ -207,8 +225,7 @@ TrackedCourse _suivi({
 
 /// Pronostic IA résolu, pour que `analyseJourneeComplete` ait une course à
 /// traiter. `resultatsReels` reste faux : c'est le réseau simulé qui résout.
-IaPronostic _pronostic({required int numR, required int numC}) =>
-    IaPronostic(
+IaPronostic _pronostic({required int numR, required int numC}) => IaPronostic(
       courseKey: 'R${numR}C$numC',
       nomCourse: 'PRIX A0 R$numR C$numC',
       hippodrome: 'VINCENNES',
@@ -260,7 +277,8 @@ Future<void> _monter(WidgetTester tester, PmuProvider pmu) async {
     ChangeNotifierProvider<PmuProvider>.value(
       value: pmu,
       child: MaterialApp(
-        home: Scaffold(body: IaPerformanceScreen(alertService: AlertService.instance)),
+        home: Scaffold(
+            body: IaPerformanceScreen(alertService: AlertService.instance)),
       ),
     ),
   );
@@ -303,7 +321,10 @@ String _ou(FlutterErrorDetails d) {
   final RegExp re = RegExp(r'([a-zA-Z_0-9]+\.dart):(\d+)');
   final Iterable<RegExpMatch> m = re.allMatches(txt);
   if (m.isEmpty) return 'emplacement inconnu';
-  return m.map((RegExpMatch x) => '${x.group(1)}:${x.group(2)}').take(2).join(' → ');
+  return m
+      .map((RegExpMatch x) => '${x.group(1)}:${x.group(2)}')
+      .take(2)
+      .join(' → ');
 }
 
 void main() {
@@ -326,8 +347,10 @@ void main() {
   //  donc le filtre amont de P6 (l.322). La seule différence entre elles est
   //  `typePari` — ce que la garde A-0 discrimine.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P6 — le G+P gagnant ne produit aucune statistique, '
-      'le Simple Gagnant gagnant produit la sienne', (WidgetTester tester) async {
+  testWidgets(
+      'T-P6 — le G+P gagnant ne produit aucune statistique, '
+      'le Simple Gagnant gagnant produit la sienne',
+      (WidgetTester tester) async {
     await _reset(
       tmp: tmp,
       tracked: <TrackedCourse>[
@@ -400,8 +423,10 @@ void main() {
   //  Ici, seule la donnée G+P est présente : `statsParType` doit rester VIDE
   //  (aucune écriture) sans qu'aucune exception ne soit levée.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P6b — une liste composée UNIQUEMENT de G+P laisse les '
-      'statistiques vides (neutralisation sans suppression)', (WidgetTester tester) async {
+  testWidgets(
+      'T-P6b — une liste composée UNIQUEMENT de G+P laisse les '
+      'statistiques vides (neutralisation sans suppression)',
+      (WidgetTester tester) async {
     await _reset(
       tmp: tmp,
       tracked: <TrackedCourse>[
@@ -412,7 +437,8 @@ void main() {
     await AlertService.instance.recharger();
 
     expect(AlertService.instance.trackedCourses.length, 2,
-        reason: 'TÉMOIN : deux courses G+P chargées (une gagnante, une perdante)');
+        reason:
+            'TÉMOIN : deux courses G+P chargées (une gagnante, une perdante)');
 
     final PmuProvider pmu = PmuProvider();
     await tester.runAsync(() => _monter(tester, pmu));
@@ -431,7 +457,8 @@ void main() {
     print('──────────────────────────────────────────────────────────────');
 
     expect(_stat(kTypeGP), isNull,
-        reason: 'P6 : ni la victoire ni la défaite G+P ne créent de statistique');
+        reason:
+            'P6 : ni la victoire ni la défaite G+P ne créent de statistique');
     expect(toutes, isEmpty,
         reason: 'TÉMOIN : aucune autre statistique ne doit apparaître');
 
@@ -445,7 +472,8 @@ void main() {
   //  (`http.runWithClient`). Le traitement réel de `_lancerAnalyseJournee`
   //  est exécuté : statut des fichiers J-2/J-1, rattrapage, puis analyse.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('T-P7 — le bouton réel d\'analyse neutralise le G+P et conserve '
+  testWidgets(
+      'T-P7 — le bouton réel d\'analyse neutralise le G+P et conserve '
       'les autres types', (WidgetTester tester) async {
     await _reset(
       tmp: tmp,
@@ -458,8 +486,13 @@ void main() {
         // Contrôle : Simple Gagnant GAGNANT, doit produire la sienne.
         _suivi(numR: 4, numC: 2, typePari: kTypeSimpleG, gagne: true),
         // Contrôle de non-régression : Tiercé PERDANT, autre type de pari.
-        _suivi(numR: 4, numC: 3, typePari: 'Tiercé', gagne: false,
-            mise: 10.0, numerosJoues: <int>[1, 2, 3]),
+        _suivi(
+            numR: 4,
+            numC: 3,
+            typePari: 'Tiercé',
+            gagne: false,
+            mise: 10.0,
+            numerosJoues: <int>[1, 2, 3]),
       ],
     );
     await AlertService.instance.recharger();
@@ -550,7 +583,8 @@ void main() {
             'régression sur les autres types). Mesuré : ${_desc(statTierce)}');
     expect(statTierce!.nbPerdus, 1,
         reason: 'P7 : un Tiercé perdant compte 1 perte');
-    expect(statTierce.nbGagnes, 0, reason: 'P7 : aucun gain sur un Tiercé perdu');
+    expect(statTierce.nbGagnes, 0,
+        reason: 'P7 : aucun gain sur un Tiercé perdu');
 
     await _demonter(tester);
   });

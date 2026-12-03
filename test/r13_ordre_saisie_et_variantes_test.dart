@@ -119,7 +119,8 @@ void main() {
           reason: 'les N plus petits, comme avant');
     });
 
-    test('le tri est bien celui d\'un Set (LinkedHashSet) trié explicitement', () {
+    test('le tri est bien celui d\'un Set (LinkedHashSet) trié explicitement',
+        () {
       // Vérifie que le tri ne dépend pas de l'ordre d'itération du Set :
       // c'est `..sort()` qui décide, pas l'insertion.
       final sel = <int>{42, 7, 19};
@@ -187,8 +188,7 @@ void main() {
     //   rien choisir. Ce qui compte est ceci : QUELS types exigent de désigner
     //   les chevaux dans un ordre à la saisie.
     test('exactement trois types exigent un ordre à la saisie', () {
-      final requis =
-          kTypesDuSelecteur.where(exigeOrdreSaisie).toList();
+      final requis = kTypesDuSelecteur.where(exigeOrdreSaisie).toList();
       expect(requis, ['Tiercé', 'Quarté+', 'Quinté+']);
     });
 
@@ -224,7 +224,8 @@ void main() {
       expect(exigeOrdreExactSaisie(type), isTrue,
           reason: 'le bulletin doit préciser l\'ordre d\'arrivée');
       expect(exigeOrdreExact(typePariDepuisLibelle('Tiercé')), isFalse,
-          reason: 'le Désordre est payable : le paiement n\'exige pas l\'ordre');
+          reason:
+              'le Désordre est payable : le paiement n\'exige pas l\'ordre');
     });
 
     test('Quarté+ et Quinté+ : même dissymétrie', () {
@@ -276,8 +277,8 @@ void main() {
       expect(typePariDepuisLibelle('Tiercé'), TypePariJoue.tierce);
       // `tierce` n'est ni `tierceOrdre` ni `tierceDesordre`.
       expect(typePariDepuisLibelle('Tiercé'), isNot(TypePariJoue.tierceOrdre));
-      expect(typePariDepuisLibelle('Tiercé'),
-          isNot(TypePariJoue.tierceDesordre));
+      expect(
+          typePariDepuisLibelle('Tiercé'), isNot(TypePariJoue.tierceDesordre));
     });
   });
 
@@ -292,8 +293,7 @@ void main() {
     }) {
       if (!exigeOrdreSaisie(typePari)) return null;
       if (ordreSaisi.isEmpty) return null;
-      final filtre =
-          ordreSaisi.where((n) => numerosJoues.contains(n)).toList();
+      final filtre = ordreSaisi.where((n) => numerosJoues.contains(n)).toList();
       if (filtre.length != numerosJoues.length) return null;
       if (filtre.toSet().length != numerosJoues.toSet().length) return null;
       return filtre;

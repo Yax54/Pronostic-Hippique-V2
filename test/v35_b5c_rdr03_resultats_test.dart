@@ -115,7 +115,8 @@ class _Store extends SharedPreferencesStorePlatform {
 
   /// Clés qui ne devraient JAMAIS survivre à un reset.
   List<String> clesDonneesIa() => _valeurs.keys
-      .where((k) => k.startsWith('flutter.ia_') ||
+      .where((k) =>
+          k.startsWith('flutter.ia_') ||
           k.startsWith('flutter.ia_pronostics_v2'))
       .map((k) => k.replaceFirst('flutter.', ''))
       .toList()
@@ -162,8 +163,8 @@ class _Scenario {
   int get numR => 1;
   int get numC => 1;
 
-  _Scenario({this.lieu = 'VINCENNES', required this.nums,
-      required this.dateStr});
+  _Scenario(
+      {this.lieu = 'VINCENNES', required this.nums, required this.dateStr});
 }
 
 String _programme(_Scenario s) {
@@ -175,7 +176,10 @@ String _programme(_Scenario s) {
       'reunions': [
         {
           'numOfficiel': s.numR,
-          'hippodrome': {'libelleLong': '${s.lieu} (FRANCE)', 'libelleCourt': s.lieu},
+          'hippodrome': {
+            'libelleLong': '${s.lieu} (FRANCE)',
+            'libelleCourt': s.lieu
+          },
           'courses': [
             {
               'numOrdre': s.numC,
@@ -387,12 +391,25 @@ Future<void> _preparerPronosticEnAttente(_Scenario s) async {
 List<double> _poidsInstantane() {
   final p = IaMemoryService.instance;
   return <double>[
-    p.poids.forme, p.poids.gains, p.poids.record, p.poids.cote,
-    p.poids.constance, p.poids.victoires, p.poids.discipline,
-    p.poids.distSpec, p.poids.jockey, p.poids.repos, p.poids.hippo,
-    p.poids.entraineur, p.poids.elo, p.poids.terrain,
-    p.poids.divergence, p.poids.poidsRel, p.poids.progression,
-    p.poids.mouvCote, p.poids.placeDepart,
+    p.poids.forme,
+    p.poids.gains,
+    p.poids.record,
+    p.poids.cote,
+    p.poids.constance,
+    p.poids.victoires,
+    p.poids.discipline,
+    p.poids.distSpec,
+    p.poids.jockey,
+    p.poids.repos,
+    p.poids.hippo,
+    p.poids.entraineur,
+    p.poids.elo,
+    p.poids.terrain,
+    p.poids.divergence,
+    p.poids.poidsRel,
+    p.poids.progression,
+    p.poids.mouvCote,
+    p.poids.placeDepart,
   ];
 }
 
@@ -420,7 +437,8 @@ void main() {
   //  drainage, donc le reset peut se terminer ENTIÈREMENT pendant l'attente.
   //  Au retour, rien ne doit être réintroduit.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R03-A — reset pendant la récupération réseau : aucun résultat réinjecté',
+  test(
+      'R03-A — reset pendant la récupération réseau : aucun résultat réinjecté',
       () async {
     final s = _Scenario(nums: [1, 2, 3], dateStr: '01012026');
     final verrouResultats = Completer<void>();
@@ -445,7 +463,8 @@ void main() {
     final suspendu = await _attendreQue(
         () => urls.any((u) => u.path.contains('rapports-definitifs')));
     expect(suspendu, isTrue,
-        reason: 'TÉMOIN 1 : la récupération des résultats a interrogé le réseau '
+        reason:
+            'TÉMOIN 1 : la récupération des résultats a interrogé le réseau '
             'et reste SUSPENDUE dessus');
 
     // ── Reset complet PENDANT cette suspension réseau ────────────────────
@@ -505,12 +524,11 @@ void main() {
     store.armerSuspensionSet('ia_poids_v3');
     final marque = store.journal.length;
 
-    final refresh = _avecScenario(
-        () => DataRefreshService.instance.refresh(), s);
+    final refresh =
+        _avecScenario(() => DataRefreshService.instance.refresh(), s);
 
-    final ecritureSuspendue = await _attendreQue(() => store.journal
-        .sublist(marque)
-        .contains('SET flutter.ia_poids_v3'));
+    final ecritureSuspendue = await _attendreQue(() =>
+        store.journal.sublist(marque).contains('SET flutter.ia_poids_v3'));
     expect(ecritureSuspendue, isTrue,
         reason: 'TÉMOIN : `_save()` a engagé son écriture et reste suspendu '
             'dessus — le réseau a donc déjà répondu');
@@ -526,7 +544,8 @@ void main() {
     await reset;
     await _laisserProgresser(200);
 
-    debugPrint('R03-B final : pronostics=${IaMemoryService.instance.pronostics.length} '
+    debugPrint(
+        'R03-B final : pronostics=${IaMemoryService.instance.pronostics.length} '
         'apprentissages=${_nbApprentissage()} (avant=$apprentissagesAvant) '
         'cles=${store.clesDonneesIa()}');
 
@@ -550,8 +569,8 @@ void main() {
     final s = _Scenario(nums: [1, 2, 3], dateStr: '01012026');
     await _preparerPronosticEnAttente(s);
 
-    final generationObsolete =
-        IaMemoryService.instance.generationCache - 1; // périmée par construction
+    final generationObsolete = IaMemoryService.instance.generationCache -
+        1; // périmée par construction
     final poidsAvant = _poidsInstantane();
     final apprentissagesAvant = _nbApprentissage();
     final cle = _cleCourse(s);
@@ -671,7 +690,8 @@ void main() {
     await BackupService.instance.reinitialiserComplet();
     await _laisserProgresser(120);
 
-    expect(DataRefreshService.instance.reunions, isEmpty, reason: 'TÉMOIN reset');
+    expect(DataRefreshService.instance.reunions, isEmpty,
+        reason: 'TÉMOIN reset');
     expect(DataRefreshService.instance.resetEnCours, isFalse,
         reason: 'TÉMOIN : barrière rouverte');
 
@@ -684,7 +704,8 @@ void main() {
     final p = IaMemoryService.instance.pronostics
         .where((x) => x.courseKey == cle)
         .toList();
-    debugPrint('R03-E : pronostics=${IaMemoryService.instance.pronostics.length} '
+    debugPrint(
+        'R03-E : pronostics=${IaMemoryService.instance.pronostics.length} '
         'resultatsReels=${p.isNotEmpty && p.first.resultatsReels}');
 
     expect(p, isNotEmpty,
@@ -743,8 +764,8 @@ void main() {
     // 3. Reset complet PENDANT cette attente.
     await BackupService.instance.reinitialiserComplet();
     await _laisserProgresser(120);
-    expect(IaMemoryService.instance.generationCache,
-        isNot(generationAvantReset),
+    expect(
+        IaMemoryService.instance.generationCache, isNot(generationAvantReset),
         reason: 'TÉMOIN 2 : le reset a bien incrémenté la génération IA');
 
     // 4. La MÊME course est de nouveau EN ATTENTE après le reset : c'est le
@@ -752,7 +773,8 @@ void main() {
     await _preparerPronosticEnAttente(s);
     expect(IaMemoryService.instance.pronostics.first.courseKey, cle);
     expect(IaMemoryService.instance.pronostics.first.resultatsReels, isFalse,
-        reason: 'TÉMOIN 3 : la course est toujours en attente — le disque a été '
+        reason:
+            'TÉMOIN 3 : la course est toujours en attente — le disque a été '
             'relu après le reset');
 
     final poidsAvant = _poidsInstantane();

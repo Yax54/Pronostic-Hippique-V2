@@ -42,9 +42,7 @@ import 'package:pronostic_hippique/services/affichage_gain_structure.dart';
 import 'package:pronostic_hippique/services/alert_service.dart';
 import 'package:pronostic_hippique/services/branchement_verdict_course.dart';
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart'
-    show
-        resoudreTotalDepuisRapports,
-        StatutEnregistrementVerdict;
+    show resoudreTotalDepuisRapports, StatutEnregistrementVerdict;
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_suivi.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart'
     show RapportPmu;
@@ -358,7 +356,8 @@ Future<T> avecReseau<T>(
     if (RegExp(r'/programme/\d{8}/R\d{2}/C\d{2}$').hasMatch(p)) {
       return http.Response(programmeCourse, 200, headers: entetes);
     }
-    return http.Response('{"programme":{"reunions":[]}}', 200, headers: entetes);
+    return http.Response('{"programme":{"reunions":[]}}', 200,
+        headers: entetes);
   });
   return http.runWithClient(action, () => client);
 }
@@ -413,7 +412,8 @@ void main() {
       );
     });
 
-    test('B4.5/1.5 année bissextile réelle acceptée, 29/02 non bissextile '
+    test(
+        'B4.5/1.5 année bissextile réelle acceptée, 29/02 non bissextile '
         'refusé', () {
       expect(dateCourseDepuisDateStr('29022024'), isNotNull);
       expect(dateCourseDepuisDateStr('2024-02-29'), isNotNull);
@@ -477,7 +477,8 @@ void main() {
   //  B4.5/3 — CHARGEMENT DE L'ARRIVÉE OFFICIELLE POUR LA BONNE COURSE
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.5/3 chargement du résultat officiel', () {
-    test('B4.5/3.1 l\'URL porte la date, la réunion et la course demandées', () async {
+    test('B4.5/3.1 l\'URL porte la date, la réunion et la course demandées',
+        () async {
       cheminsAppeles.clear();
       final res = await avecReseau(() => chargerResultatOfficielCourse(
             date: DateTime(2026, 11, 15),
@@ -564,7 +565,8 @@ void main() {
       );
       expect(r.arriveeGroupes, isNull, reason: 'aucun groupe n\'est inventé');
       expect(r.arriveeDefinitive, isNull,
-          reason: 'le silence de l\'API n\'est jamais traduit en « définitif »');
+          reason:
+              'le silence de l\'API n\'est jamais traduit en « définitif »');
       expect(r.estProvisoire, isFalse);
       expect(r.aDesGroupes, isFalse);
       // La liste transmise est non modifiable : aucun appelant ne peut la trier.
@@ -584,10 +586,7 @@ void main() {
       final pPL = pred('Simple Placé', const <int>[9],
           id: 'p2', mise: 10, codePmu: 'E_SIMPLE_PLACE');
       final pTI = pred('Tiercé', const <int>[4, 15, 9],
-          id: 'p3',
-          mise: 1,
-          codePmu: 'E_TIERCE',
-          ordre: const <int>[4, 15, 9]);
+          id: 'p3', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 15, 9]);
 
       final resolutions = resoudrePredictionsDeCourse(
         predictions: <UserPrediction>[pGN, pPL, pTI],
@@ -611,16 +610,14 @@ void main() {
           '9-4-15');
     });
 
-    test('B4.5/4.2 chaque verdict est persisté sur SON ticket, pas sur un autre',
+    test(
+        'B4.5/4.2 chaque verdict est persisté sur SON ticket, pas sur un autre',
         () {
       final res = resultat(<RapportPmu>[...blocSimple(), ...blocTierce()]);
       final pGN = pred('Simple Gagnant', const <int>[9],
           id: 'p1', mise: 5, codePmu: 'E_SIMPLE_GAGNANT');
       final pTI = pred('Tiercé', const <int>[4, 15, 9],
-          id: 'p3',
-          mise: 1,
-          codePmu: 'E_TIERCE',
-          ordre: const <int>[4, 15, 9]);
+          id: 'p3', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 15, 9]);
       final r = resoudrePredictionsDeCourse(
         predictions: <UserPrediction>[pGN, pTI],
         resultat: res,
@@ -634,7 +631,8 @@ void main() {
       expect(r[1].enregistrement!.ticket.codePmuOfficiel, 'E_TIERCE');
 
       // Les montants persistés ne se contaminent pas.
-      final t1 = resoudreTotalDepuisRapports(r[1].enregistrement!.ticket.rapportsAttribues);
+      final t1 = resoudreTotalDepuisRapports(
+          r[1].enregistrement!.ticket.rapportsAttribues);
       expect(t1, closeTo(80.30, 1e-9));
     });
 
@@ -658,8 +656,7 @@ void main() {
   //  B4.5/5 — MISE RÉELLE, VENTILATION GAGNANT + PLACÉ
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.5/5 mise réelle et ventilation Gagnant+Placé', () {
-    test('B4.5/5.1 Gagnant+Placé : DEUX mises distinctes, jamais agrégées',
-        () {
+    test('B4.5/5.1 Gagnant+Placé : DEUX mises distinctes, jamais agrégées', () {
       final p = pred('Gagnant+Placé', const <int>[9],
           id: 'gp', miseGagnant: 10.0, misePlace: 5.0);
       final c = construireTicketPrediction(p);
@@ -687,29 +684,31 @@ void main() {
       expect(mises, <double>[5.0, 10.0]);
     });
 
-    test('B4.5/5.2 la mise persistée sur la prédiction N\'EST PAS utilisée '
+    test(
+        'B4.5/5.2 la mise persistée sur la prédiction N\'EST PAS utilisée '
         'comme mise unique pour un G+P', () {
       // `montantMise` = 20 (valeur d'affichage) ; les mises réelles sont 10/5.
       final p = pred('Gagnant+Placé', const <int>[9],
           id: 'gp', mise: 20.0, miseGagnant: 10.0, misePlace: 5.0);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       expect(r.verdict!.total, closeTo(90.00, 1e-9));
       expect(r.verdict!.total, isNot(closeTo(20.0 * 7.50, 1e-9)));
     });
 
     test('B4.5/5.3 mise incomplète (une seule des deux) ⇒ refus miseIncomplete',
         () {
-      final pG = pred('Gagnant+Placé', const <int>[9],
-          id: 'g', miseGagnant: 10.0);
-      final pP = pred('Gagnant+Placé', const <int>[9],
-          id: 'p', misePlace: 5.0);
+      final pG =
+          pred('Gagnant+Placé', const <int>[9], id: 'g', miseGagnant: 10.0);
+      final pP = pred('Gagnant+Placé', const <int>[9], id: 'p', misePlace: 5.0);
       expect(construireTicketPrediction(pG).issue,
           IssueConstructionTicket.miseIncomplete);
       expect(construireTicketPrediction(pP).issue,
           IssueConstructionTicket.miseIncomplete);
     });
 
-    test('B4.5/5.4 la mise de `TrackedCourse` vient de `miseEngagee`, jamais '
+    test(
+        'B4.5/5.4 la mise de `TrackedCourse` vient de `miseEngagee`, jamais '
         'de `miseTotaleEngagee`', () {
       final c = suivi(
         typePari: 'Simple Placé',
@@ -738,7 +737,8 @@ void main() {
           codePmu: 'E_TIERCE',
           variante: 'ordre',
           ordre: const <int>[9, 4, 15]);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.aUneIssue, isFalse);
       expect(r.verdict!.etat, EtatGain.attribue);
       expect(r.verdict!.total, closeTo(477.40, 1e-9));
@@ -748,17 +748,16 @@ void main() {
     test('B4.5/6.2 ordre différent ⇒ rapport DÉSORDRE (80,30), pas l\'ordre',
         () {
       final p = pred('Tiercé', const <int>[4, 15, 9],
-          id: 'd',
-          mise: 1,
-          codePmu: 'E_TIERCE',
-          ordre: const <int>[4, 15, 9]);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+          id: 'd', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 15, 9]);
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.verdict!.etat, EtatGain.attribue);
       expect(r.verdict!.total, closeTo(80.30, 1e-9));
       expect(r.verdict!.composantes.single.libelleRapport, 'e-Tiercé Désordre');
     });
 
-    test('B4.5/6.3 ordre ABSENT sur un pari qui l\'exige ⇒ refus ordreAbsent, '
+    test(
+        'B4.5/6.3 ordre ABSENT sur un pari qui l\'exige ⇒ refus ordreAbsent, '
         'AUCUN repli sur la liste triée', () {
       final p = pred('Tiercé', const <int>[9, 4, 15],
           id: 'sansordre', mise: 1, codePmu: 'E_TIERCE');
@@ -767,13 +766,15 @@ void main() {
       expect(c.issue, IssueConstructionTicket.ordreAbsent);
 
       // Et surtout : aucune résolution n'est tentée, donc aucun montant.
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.aUneIssue, isTrue);
       expect(r.verdict, isNull);
       expect(r.enregistrement, isNull);
     });
 
-    test('B4.5/6.4 ordre INCOHÉRENT (chevaux différents) ⇒ refus ordreIncoherent',
+    test(
+        'B4.5/6.4 ordre INCOHÉRENT (chevaux différents) ⇒ refus ordreIncoherent',
         () {
       final p = pred('Tiercé', const <int>[9, 4, 15],
           id: 'incoh',
@@ -786,25 +787,29 @@ void main() {
 
     test('B4.5/6.5 ordre de longueur différente ⇒ refus ordreIncoherent', () {
       final p = pred('Tiercé', const <int>[9, 4, 15],
-          id: 'incoh2',
-          mise: 1,
-          codePmu: 'E_TIERCE',
-          ordre: const <int>[9, 4]);
+          id: 'incoh2', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[9, 4]);
       expect(construireTicketPrediction(p).issue,
           IssueConstructionTicket.ordreIncoherent);
     });
 
-    test('B4.5/6.6 deux paris de MÊME ensemble mais d\'ordres opposés donnent '
+    test(
+        'B4.5/6.6 deux paris de MÊME ensemble mais d\'ordres opposés donnent '
         'deux montants différents', () {
       final res = resultat(blocTierce());
       final ordre = resoudrePrediction(
         prediction: pred('Tiercé', const <int>[9, 4, 15],
-            id: 'a', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[9, 4, 15]),
+            id: 'a',
+            mise: 1,
+            codePmu: 'E_TIERCE',
+            ordre: const <int>[9, 4, 15]),
         resultat: res,
       );
       final desordre = resoudrePrediction(
         prediction: pred('Tiercé', const <int>[4, 9, 15],
-            id: 'b', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 9, 15]),
+            id: 'b',
+            mise: 1,
+            codePmu: 'E_TIERCE',
+            ordre: const <int>[4, 9, 15]),
         resultat: res,
       );
       expect(ordre.verdict!.total, closeTo(477.40, 1e-9));
@@ -837,7 +842,8 @@ void main() {
           IssueConstructionTicket.tailleCombinaisonAnormale);
     });
 
-    test('B4.5/7.4 variante exigée mais non choisie ⇒ refus varianteAbsente', () {
+    test('B4.5/7.4 variante exigée mais non choisie ⇒ refus varianteAbsente',
+        () {
       for (final String type in <String>[
         'Tiercé Ordre',
         'Tiercé Désordre',
@@ -886,11 +892,11 @@ void main() {
         IssueConstructionTicket.codePmuAbsent,
       );
       expect(
-        construireTicketSuivi(suivi(typePari: 'Tiercé Ordre',
-                numeros: const <int>[9, 4, 15],
-                codePmu: 'E_TIERCE',
-                ordre: const <int>[9, 4, 15]))
-            .issue,
+        construireTicketSuivi(suivi(
+            typePari: 'Tiercé Ordre',
+            numeros: const <int>[9, 4, 15],
+            codePmu: 'E_TIERCE',
+            ordre: const <int>[9, 4, 15])).issue,
         IssueConstructionTicket.varianteAbsente,
       );
     });
@@ -953,7 +959,8 @@ void main() {
     test('B4.5/8.1 Simple Placé sur le 9 paie 3,00 — PAS le maximum 31,00', () {
       final p = pred('Simple Placé', const <int>[9],
           id: 'max', mise: 10, codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       expect(r.verdict!.total, closeTo(30.00, 1e-9));
       expect(r.verdict!.total, isNot(closeTo(310.00, 1e-9)),
           reason: 'un reduce(MAX) aurait retenu 31,00 €');
@@ -967,7 +974,8 @@ void main() {
         () {
       final p = pred('Simple Placé', const <int>[2],
           id: 'max2', mise: 10, codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       expect(r.verdict!.total, closeTo(310.00, 1e-9));
       expect(r.verdict!.composantes.single.combinaisonRapport, '2');
     });
@@ -975,17 +983,23 @@ void main() {
     test('B4.5/8.3 le Tiercé Désordre paie 80,30 même si l\'Ordre vaut 477,40',
         () {
       final p = pred('Tiercé', const <int>[4, 15, 9],
-          id: 'tord', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 15, 9]);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
+          id: 'tord',
+          mise: 1,
+          codePmu: 'E_TIERCE',
+          ordre: const <int>[4, 15, 9]);
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocTierce()));
       expect(r.verdict!.total, closeTo(80.30, 1e-9));
       expect(r.verdict!.total, lessThan(477.40));
     });
 
-    test('B4.5/8.4 la ligne persistée porte le dividende du rapport RETENU, '
+    test(
+        'B4.5/8.4 la ligne persistée porte le dividende du rapport RETENU, '
         'et c\'est celui du bas', () {
       final p = pred('Simple Placé', const <int>[9],
           id: 'ligne', mise: 10, codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       final att = r.enregistrement!.ticket.rapportsAttribues!;
       expect(att, hasLength(1));
       expect(att.single.rapport.combinaison, '9');
@@ -1001,9 +1015,10 @@ void main() {
     test('B4.5/9.1 Σ montantRetour persistés == verdict.total', () {
       final p = pred('Simple Placé', const <int>[9],
           id: 'rec', mise: 10, codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
-      final reconstruit =
-          resoudreTotalDepuisRapports(r.enregistrement!.ticket.rapportsAttribues);
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final reconstruit = resoudreTotalDepuisRapports(
+          r.enregistrement!.ticket.rapportsAttribues);
       expect(reconstruit, closeTo(r.verdict!.total, 1e-9));
       expect(reconstruit, closeTo(30.00, 1e-9));
     });
@@ -1011,10 +1026,11 @@ void main() {
     test('B4.5/9.2 le montant reconstruit n\'est PAS total × mise', () {
       final p = pred('Simple Placé', const <int>[9],
           id: 'rec2', mise: 10, codePmu: 'E_SIMPLE_PLACE');
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       final t = r.verdict!.total;
-      final reconstruit =
-          resoudreTotalDepuisRapports(r.enregistrement!.ticket.rapportsAttribues);
+      final reconstruit = resoudreTotalDepuisRapports(
+          r.enregistrement!.ticket.rapportsAttribues);
       expect(reconstruit, isNot(closeTo(t * 10.0, 1e-9)),
           reason: 'une seconde multiplication par la mise serait un double '
               'comptage (30 × 10 = 300)');
@@ -1025,7 +1041,8 @@ void main() {
         () {
       final p = pred('Gagnant+Placé', const <int>[9],
           id: 'recgp', miseGagnant: 10.0, misePlace: 5.0);
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       final att = r.enregistrement!.ticket.rapportsAttribues!;
       expect(att, hasLength(2));
       final total = resoudreTotalDepuisRapports(att)!;
@@ -1079,7 +1096,8 @@ void main() {
       expect(v.detail, contains('aucun montant persisté'));
     });
 
-    test('B4.5/10.3 perdu ⇒ aucun montant, même si un dividende historique '
+    test(
+        'B4.5/10.3 perdu ⇒ aucun montant, même si un dividende historique '
         'traîne', () {
       final c = suivi().copyWith(
         etatGain: EtatGain.perdu,
@@ -1144,8 +1162,9 @@ void main() {
                   ),
                 ]
               : null,
-          motifNonDetermination:
-              e == EtatGain.nonDetermine ? MotifNonDetermination.rapportAmbigu : null,
+          motifNonDetermination: e == EtatGain.nonDetermine
+              ? MotifNonDetermination.rapportAmbigu
+              : null,
         );
         final v = affichageGainSuivi(c);
         expect(v.nature, attendu);
@@ -1159,7 +1178,8 @@ void main() {
   //  B4.5/11 — PRÉSERVATION DES ANCIENS TICKETS
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.5/11 préservation des anciens tickets', () {
-    test('B4.5/11.1 ticket historique (etatGain null) ⇒ affichage historique, '
+    test(
+        'B4.5/11.1 ticket historique (etatGain null) ⇒ affichage historique, '
         'montant marqué non vérifié', () {
       final c = suivi(mise: 20.0).copyWith(
         isGagne: true,
@@ -1175,7 +1195,8 @@ void main() {
               'présenté comme confirmé');
     });
 
-    test('B4.5/11.2 ticket historique perdant ⇒ libellé historique, sans '
+    test(
+        'B4.5/11.2 ticket historique perdant ⇒ libellé historique, sans '
         'recalcul', () {
       final c = suivi().copyWith(isGagne: false);
       final v = affichageGainSuivi(c);
@@ -1189,7 +1210,8 @@ void main() {
         () {
       final dejaResolu = pred('Simple Gagnant', const <int>[9],
               id: 'old', mise: 5, codePmu: 'E_SIMPLE_GAGNANT')
-          .copyWith(etatGain: EtatGain.perdu, isCorrect: false, gainRealise: -5.0);
+          .copyWith(
+              etatGain: EtatGain.perdu, isCorrect: false, gainRealise: -5.0);
       final r = resoudrePrediction(
         prediction: dejaResolu,
         resultat: resultat(blocSimple()),
@@ -1203,7 +1225,8 @@ void main() {
       expect(r.enregistrement!.ticket.gainRealise, -5.0);
     });
 
-    test('B4.5/11.4 les champs historiques du ticket survivent à l\'écriture '
+    test(
+        'B4.5/11.4 les champs historiques du ticket survivent à l\'écriture '
         'd\'un verdict', () {
       final ancien = pred('Simple Placé', const <int>[9],
               id: 'mixte', mise: 10, codePmu: 'E_SIMPLE_PLACE')
@@ -1213,7 +1236,8 @@ void main() {
         combinaisonPmu: '7',
         gainRealise: -10.0,
       );
-      final r = resoudrePrediction(prediction: ancien, resultat: resultat(blocSimple()));
+      final r = resoudrePrediction(
+          prediction: ancien, resultat: resultat(blocSimple()));
       expect(r.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
       final apres = r.enregistrement!.ticket;
       // Le verdict structuré est écrit…
@@ -1226,7 +1250,8 @@ void main() {
       expect(apres.montantMise, 10.0);
     });
 
-    test('B4.5/11.5 un ticket historique ne reçoit pas de clés B-1 '
+    test(
+        'B4.5/11.5 un ticket historique ne reçoit pas de clés B-1 '
         'supplémentaires', () {
       final ancien = suivi();
       final json = ancien.toJson();
@@ -1252,7 +1277,8 @@ void main() {
   //  B4.5/12 — AUCUNE SYNCHRONISATION DES STATISTIQUES IA
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.5/12 aucune synchronisation IA', () {
-    test('B4.5/12.1 appliquerVerdictGainPrediction laisse ia_stats_types_v1 '
+    test(
+        'B4.5/12.1 appliquerVerdictGainPrediction laisse ia_stats_types_v1 '
         'INTACT', () async {
       final p = pred('Simple Placé', const <int>[9],
           id: 'ia', mise: 10, codePmu: 'E_SIMPLE_PLACE');
@@ -1272,9 +1298,12 @@ void main() {
           .getStringList('ia_stats_types_v1');
       expect(avant, <String>['TEMOIN_INTACT']);
 
-      final res = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
-      expect(res.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
-      final applique = pmu.appliquerVerdictGainPrediction(res.enregistrement!.ticket);
+      final res =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      expect(
+          res.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
+      final applique =
+          pmu.appliquerVerdictGainPrediction(res.enregistrement!.ticket);
       expect(applique, isTrue);
 
       final apres = (await SharedPreferences.getInstance())
@@ -1305,12 +1334,14 @@ void main() {
         numerosJoues: const <int>[9],
         codePmuOfficiel: 'E_SIMPLE_GAGNANT',
       );
-      final r = resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
+      final r =
+          resoudrePrediction(prediction: p, resultat: resultat(blocSimple()));
       expect(r.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
       expect(r.verdict!.total, closeTo(37.50, 1e-9));
     });
 
-    test('B4.5/12.3 le ticket suivi voit son verdict persisté sans que '
+    test(
+        'B4.5/12.3 le ticket suivi voit son verdict persisté sans que '
         '`isGagne` ni le dividende soient touchés', () async {
       final c = suivi(
         typePari: 'Simple Placé',
@@ -1345,13 +1376,16 @@ void main() {
         prediction: r1.enregistrement!.ticket,
         resultat: res,
       );
-      expect(r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
+      expect(
+          r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
       expect(identical(r2.enregistrement!.ticket, r1.enregistrement!.ticket),
-          isTrue, reason: 'aucune copie inutile : rien n\'a changé');
+          isTrue,
+          reason: 'aucune copie inutile : rien n\'a changé');
       expect(r2.enregistrement!.ticketInchange, isTrue);
     });
 
-    test('B4.5/13.2 trois résolutions successives ⇒ un seul état, montant stable',
+    test(
+        'B4.5/13.2 trois résolutions successives ⇒ un seul état, montant stable',
         () {
       final p = pred('Simple Placé', const <int>[9],
           id: 'triple', mise: 10, codePmu: 'E_SIMPLE_PLACE');
@@ -1386,11 +1420,14 @@ void main() {
           definitive: true);
       final res = resultat(blocSimple());
       final r1 = resoudreSuivi(ticket: c, resultat: res);
-      final r2 = resoudreSuivi(ticket: r1.enregistrement!.ticket, resultat: res);
+      final r2 =
+          resoudreSuivi(ticket: r1.enregistrement!.ticket, resultat: res);
       expect(r1.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
-      expect(r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
       expect(
-        resoudreTotalDepuisRapports(r2.enregistrement!.ticket.rapportsAttribues),
+          r2.enregistrement!.statut, StatutEnregistrementVerdict.dejaIdentique);
+      expect(
+        resoudreTotalDepuisRapports(
+            r2.enregistrement!.ticket.rapportsAttribues),
         closeTo(30.00, 1e-9),
       );
     });
@@ -1402,7 +1439,10 @@ void main() {
         pred('Simple Gagnant', const <int>[9],
             id: 'c1', mise: 5, codePmu: 'E_SIMPLE_GAGNANT'),
         pred('Tiercé', const <int>[4, 15, 9],
-            id: 'c2', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[4, 15, 9]),
+            id: 'c2',
+            mise: 1,
+            codePmu: 'E_TIERCE',
+            ordre: const <int>[4, 15, 9]),
       ];
       final r1 = resoudrePredictionsDeCourse(predictions: preds, resultat: res);
       final apres = r1.map((r) => r.enregistrement!.ticket).toList();
@@ -1411,8 +1451,10 @@ void main() {
         expect(r2[i].enregistrement!.statut,
             StatutEnregistrementVerdict.dejaIdentique);
         expect(
-          resoudreTotalDepuisRapports(r2[i].enregistrement!.ticket.rapportsAttribues),
-          closeTo(resoudreTotalDepuisRapports(apres[i].rapportsAttribues)!, 1e-9),
+          resoudreTotalDepuisRapports(
+              r2[i].enregistrement!.ticket.rapportsAttribues),
+          closeTo(
+              resoudreTotalDepuisRapports(apres[i].rapportsAttribues)!, 1e-9),
         );
       }
     });
@@ -1425,7 +1467,8 @@ void main() {
     test('B4.5/14.1 `resultatOfficielDepuisSuivi` REFUSE sans arriveeGroupes',
         () {
       final sansGroupes = suivi(groupes: null, definitive: true);
-      final r = resultatOfficielDepuisSuivi(sansGroupes, rapports: blocTierce());
+      final r =
+          resultatOfficielDepuisSuivi(sansGroupes, rapports: blocTierce());
       expect(r, isNull,
           reason: 'une liste plate ne fonde ni ordre ni ex æquo : refus');
     });
@@ -1433,12 +1476,14 @@ void main() {
     test('B4.5/14.2 `resultatOfficielDepuisSuivi` REFUSE sans rapports', () {
       final avecGroupes = suivi(groupes: kArrivee, definitive: true);
       expect(
-        resultatOfficielDepuisSuivi(avecGroupes, rapports: const <RapportPmu>[]),
+        resultatOfficielDepuisSuivi(avecGroupes,
+            rapports: const <RapportPmu>[]),
         isNull,
       );
     });
 
-    test('B4.5/14.3 le Tiercé reste NON RÉSOLU sans groupes, puis devient '
+    test(
+        'B4.5/14.3 le Tiercé reste NON RÉSOLU sans groupes, puis devient '
         'ATTRIBUÉ dès que les groupes arrivent', () {
       final base = suivi(
         typePari: 'Tiercé',
@@ -1461,7 +1506,8 @@ void main() {
 
       // ── Phase 2 : les groupes deviennent disponibles.
       final avecGroupes = base.copyWith(arriveeGroupes: kArrivee);
-      final res2 = resultatOfficielDepuisSuivi(avecGroupes, rapports: blocTierce());
+      final res2 =
+          resultatOfficielDepuisSuivi(avecGroupes, rapports: blocTierce());
       expect(res2, isNotNull);
       final r2 = resoudreSuiviDeCourse(ticket: avecGroupes, resultat: res2!);
       expect(r2.aUneIssue, isFalse);
@@ -1475,7 +1521,8 @@ void main() {
       );
     });
 
-    test('B4.5/14.4 un ex æquo sur un rang comparé ⇒ indéterminé, jamais un '
+    test(
+        'B4.5/14.4 un ex æquo sur un rang comparé ⇒ indéterminé, jamais un '
         'ordre inventé', () {
       // Les rangs 1 et 2 sont des ex æquo : l'ordre relatif n'existe pas.
       const List<List<int>> exAequo = <List<int>>[
@@ -1485,7 +1532,10 @@ void main() {
       ];
       final r = resoudrePrediction(
         prediction: pred('Tiercé', const <int>[9, 4, 15],
-            id: 'ae', mise: 1, codePmu: 'E_TIERCE', ordre: const <int>[9, 4, 15]),
+            id: 'ae',
+            mise: 1,
+            codePmu: 'E_TIERCE',
+            ordre: const <int>[9, 4, 15]),
         resultat: resultat(blocTierce(), groupes: exAequo),
       );
       expect(r.verdict!.etat, EtatGain.nonDetermine);
@@ -1510,7 +1560,8 @@ void main() {
   //  B4.5/15 — SAUVEGARDE ET RESTAURATION DES NOUVEAUX CHAMPS
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.5/15 sauvegarde et restauration', () {
-    test('B4.5/15.1 les sept champs B-1 d\'un ticket suivi font l\'aller-retour '
+    test(
+        'B4.5/15.1 les sept champs B-1 d\'un ticket suivi font l\'aller-retour '
         'JSON', () {
       final c = suivi(
               typePari: 'Simple Placé',
@@ -1546,7 +1597,8 @@ void main() {
       expect(relu.motifNonDetermination, isNull);
       expect(relu.rapportsAttribues, hasLength(1));
       expect(relu.rapportsAttribues!.single.miseAppliquee, 10.0);
-      expect(relu.rapportsAttribues!.single.montantRetour, closeTo(30.00, 1e-9));
+      expect(
+          relu.rapportsAttribues!.single.montantRetour, closeTo(30.00, 1e-9));
       expect(relu.rapportsAttribues!.single.rapport.combinaison, '9');
 
       // Arrivée structurée également préservée.
@@ -1577,7 +1629,8 @@ void main() {
       expect(affichageGainSuivi(relu).nature, NatureAffichageGain.indetermine);
     });
 
-    test('B4.5/15.3 les champs B-1 d\'une prédiction de profil font '
+    test(
+        'B4.5/15.3 les champs B-1 d\'une prédiction de profil font '
         'l\'aller-retour JSON', () {
       final p = pred('Simple Placé', const <int>[9],
               id: 'js', mise: 10, codePmu: 'E_SIMPLE_PLACE')
@@ -1591,7 +1644,8 @@ void main() {
       expect(relu.id, 'js');
     });
 
-    test('B4.5/15.4 les quatre champs 4-F (ordre, variante, code) survivent à '
+    test(
+        'B4.5/15.4 les quatre champs 4-F (ordre, variante, code) survivent à '
         'la sauvegarde', () {
       final c = suivi(
               typePari: 'Tiercé',
@@ -1610,7 +1664,8 @@ void main() {
       expect(relu.formulePari, 'Tiercé');
     });
 
-    test('B4.5/15.5 un ticket suivi restauré puis résolu donne le MÊME montant '
+    test(
+        'B4.5/15.5 un ticket suivi restauré puis résolu donne le MÊME montant '
         'qu\'en mémoire', () {
       final res = resultat(blocSimple());
       final vivant = suivi(
@@ -1631,10 +1686,11 @@ void main() {
           reason: 'le ticket restauré ne porte encore aucun verdict');
     });
 
-    test('B4.5/15.6 l\'arrivée structurée restaurée suffit à reconstruire le '
+    test(
+        'B4.5/15.6 l\'arrivée structurée restaurée suffit à reconstruire le '
         'résultat officiel local', () {
-      final restaure = TrackedCourse.fromJson(jsonDecode(jsonEncode(
-              suivi(groupes: kArrivee, definitive: true).toJson()))
+      final restaure = TrackedCourse.fromJson(jsonDecode(
+              jsonEncode(suivi(groupes: kArrivee, definitive: true).toJson()))
           as Map<String, dynamic>);
       final r = resultatOfficielDepuisSuivi(restaure, rapports: blocSimple());
       expect(r, isNotNull);

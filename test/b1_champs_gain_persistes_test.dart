@@ -236,7 +236,8 @@ void main() {
     test('un ticket non résolu mais avec motif reste à 28 clés', () {
       // `etatGain == null` est la condition d'écriture : un motif seul ne
       // suffit pas à basculer un ticket historique dans le nouveau format.
-      final t = _tc(motifNonDetermination: MotifNonDetermination.captureIncomplete);
+      final t =
+          _tc(motifNonDetermination: MotifNonDetermination.captureIncomplete);
       expect(t.toJson().length, 28);
       expect(t.toJson().containsKey('motifNonDetermination'), isFalse);
     });
@@ -284,14 +285,15 @@ void main() {
 
     test('le montant d\'un RapportAttribue survit à l\'aller-retour', () {
       final avant = _attr(miseAppliquee: 2.0);
-      final apres = TrackedCourse.fromJson(
-          _tc(etatGain: EtatGain.attribue, rapportsAttribues: <RapportAttribue>[avant]).toJson());
+      final apres = TrackedCourse.fromJson(_tc(
+          etatGain: EtatGain.attribue,
+          rapportsAttribues: <RapportAttribue>[avant]).toJson());
 
       // 2 € × 6 462 670 €/€ — le montant ne doit pas être recalculé ni perdu.
       expect(apres.rapportsAttribues!.single.montantRetour,
           closeTo(12925340.0, 1.0));
-      expect(apres.rapportsAttribues!.single.rapport.libelle,
-          'e-Quinté+ Ordre');
+      expect(
+          apres.rapportsAttribues!.single.rapport.libelle, 'e-Quinté+ Ordre');
       expect(apres.rapportsAttribues!.single.variante, VarianteRapport.ordre);
     });
 
@@ -327,7 +329,8 @@ void main() {
     test('« résolu sans rapport » et « non résolu » restent distincts', () {
       // Une liste vide à l'écriture devient `null` à la relecture : on ne peut
       // donc PAS affirmer une résolution sans rapport. C'est le choix assumé.
-      final t = _tc(etatGain: EtatGain.nonDetermine, rapportsAttribues: const []);
+      final t =
+          _tc(etatGain: EtatGain.nonDetermine, rapportsAttribues: const []);
       final relu = TrackedCourse.fromJson(t.toJson());
       expect(relu.rapportsAttribues, isNull);
       // Mais l'ÉTAT, lui, est bien conservé.
@@ -393,7 +396,8 @@ void main() {
       expect(copie.etatGain, EtatGain.attribue);
     });
 
-    test('les quatre champs de capture 4-F survivent aussi (non-régression)', () {
+    test('les quatre champs de capture 4-F survivent aussi (non-régression)',
+        () {
       final t = TrackedCourse(
         numReunion: 1,
         numCourse: 6,
@@ -407,7 +411,8 @@ void main() {
         codePmuOfficiel: 'E_TIERCE',
         numerosDansOrdre: const [9, 4, 15],
       );
-      final copie = t.withResultat(isGagne: true, arrivee: const [9], message: '');
+      final copie =
+          t.withResultat(isGagne: true, arrivee: const [9], message: '');
       expect(copie.codePmuOfficiel, 'E_TIERCE');
       expect(copie.numerosDansOrdre, const [9, 4, 15]);
     });
@@ -480,7 +485,9 @@ void main() {
   //  B1/6 — COMPATIBILITÉ DES SAUVEGARDES
   // ═════════════════════════════════════════════════════════════════════════
   group('B1/6 — sauvegarde et restauration', () {
-    test('une sauvegarde ancienne SANS les sept clés se restaure sans invention', () {
+    test(
+        'une sauvegarde ancienne SANS les sept clés se restaure sans invention',
+        () {
       // Reproduit exactement ce que contiendrait un `StringList` d'avant B-1.
       const ancien = <String, dynamic>{
         'numReunion': 1,
@@ -689,11 +696,11 @@ void main() {
         final fermeture = RegExp(r'\n[ \t]*\)[ \t]*;')
             .firstMatch(src.substring(debutMethode));
         if (fermeture == null) {
-          manquants.add('$chemin : fin de bloc introuvable pour « $signature »');
+          manquants
+              .add('$chemin : fin de bloc introuvable pour « $signature »');
           continue;
         }
-        final bloc = src.substring(
-            debutMethode, debutMethode + fermeture.end);
+        final bloc = src.substring(debutMethode, debutMethode + fermeture.end);
         for (final champ in champsGain) {
           if (!bloc.contains(champ)) {
             manquants.add('$chemin (`$signature`) ne recopie pas $champ');
@@ -723,12 +730,12 @@ void main() {
       expect(manquants, isEmpty, reason: manquants.join(' | '));
     });
 
-    test(
-        'ajouterSuivi propage bien les sept champs (preuve ciblée)', () {
+    test('ajouterSuivi propage bien les sept champs (preuve ciblée)', () {
       final src = File('lib/services/alert_service.dart').readAsStringSync();
       final i = src.indexOf('Future<void> ajouterSuivi(');
       expect(i, greaterThan(0), reason: 'ajouterSuivi introuvable');
-      final fin = src.indexOf('_trackedCourses[storageKey] = courseAvecKey;', i);
+      final fin =
+          src.indexOf('_trackedCourses[storageKey] = courseAvecKey;', i);
       expect(fin, greaterThan(i));
       final bloc = src.substring(i, fin);
       for (final champ in champsGain) {
@@ -742,8 +749,8 @@ void main() {
       // Le montant de la carte vient de `pred.gainNet` sous garde G+P, jamais
       // des champs de gain structurés. Vérifié pour qu'un futur lot ne
       // réintroduise pas un second chemin de calcul silencieux.
-      final src =
-          File('lib/widgets/profile/profile_historique_tab.dart').readAsStringSync();
+      final src = File('lib/widgets/profile/profile_historique_tab.dart')
+          .readAsStringSync();
       expect(
           src.contains(
               'pred.isCorrect == true && pred.gainGagnantPlaceEtabli ? pred.gainNet : null'),
@@ -760,11 +767,28 @@ void main() {
     test('les 22 clés historiques de UserPrediction sont toujours écrites', () {
       final json = _up().toJson();
       for (final cle in <String>[
-        'id', 'dateStr', 'numReunion', 'numCourse', 'nomCourse', 'hippodrome',
-        'numeroCheval', 'nomCheval', 'cote', 'typePari', 'createdAt',
-        'isCorrect', 'scoreIA', 'montantMise', 'gainRealise', 'numerosJoues',
-        'dividendePmuReel', 'combinaisonPmu', 'miseGagnant', 'misePlace',
-        'coteGagnant', 'cotePlace',
+        'id',
+        'dateStr',
+        'numReunion',
+        'numCourse',
+        'nomCourse',
+        'hippodrome',
+        'numeroCheval',
+        'nomCheval',
+        'cote',
+        'typePari',
+        'createdAt',
+        'isCorrect',
+        'scoreIA',
+        'montantMise',
+        'gainRealise',
+        'numerosJoues',
+        'dividendePmuReel',
+        'combinaisonPmu',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
       ]) {
         expect(json.containsKey(cle), isTrue, reason: 'clé perdue : $cle');
       }
@@ -773,19 +797,37 @@ void main() {
     test('les 24 clés historiques de TrackedCourse sont toujours écrites', () {
       final json = _tc().toJson();
       for (final cle in <String>[
-        'numReunion', 'numCourse', 'nomCourse', 'hippodrome', 'heureDepart',
-        'nomCheval', 'numeroCheval', 'miseEngagee', 'miseGagnant', 'misePlace',
-        'coteGagnant', 'cotePlace', 'addedAt', 'typePari', 'numerosJoues',
-        'iaMemKey', 'scoreIA', 'cote', 'isGagne', 'arriveeFinale',
-        'messageResultat', 'dividendePmuReel', 'combinaisonPmu', 'storageKey',
+        'numReunion',
+        'numCourse',
+        'nomCourse',
+        'hippodrome',
+        'heureDepart',
+        'nomCheval',
+        'numeroCheval',
+        'miseEngagee',
+        'miseGagnant',
+        'misePlace',
+        'coteGagnant',
+        'cotePlace',
+        'addedAt',
+        'typePari',
+        'numerosJoues',
+        'iaMemKey',
+        'scoreIA',
+        'cote',
+        'isGagne',
+        'arriveeFinale',
+        'messageResultat',
+        'dividendePmuReel',
+        'combinaisonPmu',
+        'storageKey',
       ]) {
         expect(json.containsKey(cle), isTrue, reason: 'clé perdue : $cle');
       }
     });
 
     test('typePari et numerosJoues traversent inchangés', () {
-      final relu = TrackedCourse.fromJson(
-          _tc(typePari: 'Quinté+').toJson());
+      final relu = TrackedCourse.fromJson(_tc(typePari: 'Quinté+').toJson());
       expect(relu.typePari, 'Quinté+');
       expect(relu.numerosJoues, const [9]);
     });

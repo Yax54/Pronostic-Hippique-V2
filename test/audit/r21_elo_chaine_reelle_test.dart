@@ -207,8 +207,7 @@ void main() {
         discipline: 'Trot Attelé',
       );
       // Les valeurs sont celles PRODUITES par les formules existantes.
-      expect(s.rating, greaterThan(1600),
-          reason: 'rating réel = ${s.rating}');
+      expect(s.rating, greaterThan(1600), reason: 'rating réel = ${s.rating}');
       expect(s.nbCourses, greaterThanOrEqualTo(5),
           reason: 'nbCourses réel = ${s.nbCourses}');
       expect(s.variationMois, greaterThan(60),
@@ -234,8 +233,8 @@ void main() {
       await CoordinationSurveillanceElo.instance.actualiserDepuisElo();
       final Map<String, ChevalSurveille> relu =
           await SurveillanceEloService.instance.charger();
-      final ChevalSurveille c = relu.values
-          .firstWhere((e) => e.nom == 'IDEAL DU CHENE');
+      final ChevalSurveille c =
+          relu.values.firstWhere((e) => e.nom == 'IDEAL DU CHENE');
       expect(c.cle, 'IDEAL DU CHENE|TROT_ATTELE');
       expect(c.discipline, 'TROT_ATTELE');
     });
@@ -298,9 +297,9 @@ void main() {
         ]),
       ];
 
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance
-              .detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 1);
       expect(r.notificationsEmises, 1);
     });
@@ -317,14 +316,16 @@ void main() {
         ]),
       ];
 
-      final RepercussionSurveillanceElo r1 =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r1 = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r1.notificationsEmises, 1);
 
       // ⚠️ MÊME PROCESSUS, donc `_sentAlertIds` est en mémoire : la
       //    déduplication est ici une déduplication d'identifiant.
-      final RepercussionSurveillanceElo r2 =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r2 = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r2.correspondancesTrouvees, 1, reason: 'la course est connue');
       expect(r2.notificationsEmises, 0, reason: 'mais déjà notifiée');
     });
@@ -342,8 +343,9 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 2);
       expect(r.notificationsEmises, 2,
           reason: 'une notification ELO par cheval ET par course');
@@ -359,8 +361,9 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.nonPartantsIgnores, 1);
       expect(r.correspondancesTrouvees, 0);
       expect(r.notificationsEmises, 0);
@@ -372,8 +375,9 @@ void main() {
           course(partants: <ZtPartant>[partant(nom: 'TOTAL INCONNU')]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 0);
       expect(r.notificationsEmises, 0);
     });
@@ -384,8 +388,9 @@ void main() {
           course(partants: <ZtPartant>[partant(nom: 'PEU IMPORTE')]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 0);
     });
   });
@@ -414,13 +419,15 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 0,
           reason: 'la clé ELO contient la discipline');
     });
 
-    test('C3-2 identifiants fournisseur divergents : refus explicite', () async {
+    test('C3-2 identifiants fournisseur divergents : refus explicite',
+        () async {
       await SurveillanceEloService.instance.reevaluer(<EtatEloCheval>[
         const EtatEloCheval(
           nom: 'IDEAL DU CHENE',
@@ -441,8 +448,9 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.refusesIdentiteDivergente, 1);
       expect(r.notificationsEmises, 0);
     });
@@ -467,13 +475,15 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.correspondancesTrouvees, 1);
       expect(r.refusesIdentiteDivergente, 0);
     });
 
-    test('C3-4 homonymes de disciplines différentes : deux surveillances '
+    test(
+        'C3-4 homonymes de disciplines différentes : deux surveillances '
         'distinctes, chacune notifiée dans sa discipline', () async {
       await SurveillanceEloService.instance.reevaluer(<EtatEloCheval>[
         const EtatEloCheval(
@@ -534,8 +544,9 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       expect(r.coursesPasseesIgnorees, 1);
       expect(r.notificationsEmises, 0);
     });
@@ -559,8 +570,9 @@ void main() {
           ]),
         ]),
       ];
-      final RepercussionSurveillanceElo r =
-          await CoordinationSurveillanceElo.instance.detecterDansProgramme(prog);
+      final RepercussionSurveillanceElo r = await CoordinationSurveillanceElo
+          .instance
+          .detecterDansProgramme(prog);
       // Sans date complète, `heureDateTime` rend un repère lointain : on ne
       // doit PAS en déduire que la course est passée.
       expect(r.coursesPasseesIgnorees, 0);
@@ -572,7 +584,8 @@ void main() {
   //  C5 — RETRAIT PUIS RÉINTÉGRATION, INDICATEUR VISUEL
   // ══════════════════════════════════════════════════════════════════════
   group('C5 — retrait / réintégration / indicateur', () {
-    testWidgets('C5-1 indicateur présent, puis absent après retrait, '
+    testWidgets(
+        'C5-1 indicateur présent, puis absent après retrait, '
         'puis de nouveau présent après réintégration', (WidgetTester t) async {
       Future<void> pomper() async {
         await t.pumpWidget(MaterialApp(
@@ -668,7 +681,8 @@ void main() {
       expect(find.text('ELO en progression'), findsNothing);
     });
 
-    testWidgets('C5-5 ★ RÉACTIVITÉ : l\'indicateur apparaît SANS reconstruire '
+    testWidgets(
+        'C5-5 ★ RÉACTIVITÉ : l\'indicateur apparaît SANS reconstruire '
         'l\'écran ni rouvrir la course (§5)', (WidgetTester t) async {
       // On monte le badge avec la liste VIDE, une seule fois.
       await SurveillanceEloService.instance.reinitialiser();
@@ -807,7 +821,8 @@ void main() {
       expect(ligne, contains('Vincennes'));
     });
 
-    test('C6-2 identifiant de déduplication = cheval + discipline + date + '
+    test(
+        'C6-2 identifiant de déduplication = cheval + discipline + date + '
         'course', () async {
       AlertService.instance.signalerProgressionElo(
         cheval: chevalTemoin(),
@@ -824,8 +839,7 @@ void main() {
       expect(hist.length, 1, reason: 'une seule alerte ELO émise');
       final Map<String, dynamic> premiere =
           jsonDecode(hist.first) as Map<String, dynamic>;
-      expect(premiere['id'],
-          'elo::IDEAL DU CHENE|TROT_ATTELE::31122099::R1C3');
+      expect(premiere['id'], 'elo::IDEAL DU CHENE|TROT_ATTELE::31122099::R1C3');
       expect(premiere['type'], AlertType.progressionElo.index);
     });
 
@@ -864,7 +878,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       final SharedPreferences p = await SharedPreferences.getInstance();
       // `setStringList` → `getStringList` (mesuré en C6-1).
-      final List<String> hist = p.getStringList('alert_history_v1') ?? <String>[];
+      final List<String> hist =
+          p.getStringList('alert_history_v1') ?? <String>[];
       expect(hist.any((e) => e.contains('progressionElo')), isFalse);
     });
   });
@@ -885,7 +900,8 @@ void main() {
           derniereActualisation: '2025-01-01T00:00:00.000',
         );
 
-    test('C8-1 périmètre « favoris seulement » : la notification ELO part '
+    test(
+        'C8-1 périmètre « favoris seulement » : la notification ELO part '
         'quand même (décision §3)', () async {
       // Configuration EXACTE qui, avant correction, rendait la famille
       // silencieuse : aucune course « toutes », uniquement les favoris, et la
@@ -909,7 +925,8 @@ void main() {
           reason: 'un filtre de périmètre ne doit pas contredire la décision');
     });
 
-    test('C8-2 périmètre « suivies seulement » : la notification ELO part '
+    test(
+        'C8-2 périmètre « suivies seulement » : la notification ELO part '
         'quand même (décision §3)', () async {
       await AlertService.instance.updateConfig(
         AlertConfig.defaut.copyWith(
@@ -929,7 +946,8 @@ void main() {
       expect(ok, isTrue);
     });
 
-    test('C8-3 notifications ELO DÉSACTIVÉES : la surveillance et '
+    test(
+        'C8-3 notifications ELO DÉSACTIVÉES : la surveillance et '
         'l\'indicateur continuent de fonctionner', () async {
       // Cheval réellement éligible, placé en surveillance.
       await SurveillanceEloService.instance.reevaluer(<EtatEloCheval>[
@@ -943,8 +961,8 @@ void main() {
       ]);
       await CoordinationSurveillanceElo.instance.rafraichirCache();
       expect(
-          CoordinationSurveillanceElo.instance.indicateurPour(
-              nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
+          CoordinationSurveillanceElo.instance
+              .indicateurPour(nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
           isNotNull,
           reason: 'l\'indicateur existe AVANT désactivation');
 
@@ -955,8 +973,8 @@ void main() {
 
       // Le cheval est toujours surveillé.
       expect(
-          CoordinationSurveillanceElo.instance.indicateurPour(
-              nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
+          CoordinationSurveillanceElo.instance
+              .indicateurPour(nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
           isNotNull,
           reason: 'la désactivation des notifications ne doit pas retirer '
               'le cheval de la surveillance');
@@ -981,7 +999,8 @@ void main() {
           reason: 'mais le réglage interdit l\'émission');
     });
 
-    test('C8-4 identité de course inexploitable : pas de notification '
+    test(
+        'C8-4 identité de course inexploitable : pas de notification '
         '(condition d\'intégrité, pas de périmètre)', () async {
       final bool ok = AlertService.instance.signalerProgressionElo(
         cheval: c(),
@@ -1040,8 +1059,8 @@ void main() {
       await CoordinationSurveillanceElo.instance.rafraichirCache();
       expect(CoordinationSurveillanceElo.instance.nbCache, 1);
       expect(
-          CoordinationSurveillanceElo.instance.indicateurPour(
-              nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
+          CoordinationSurveillanceElo.instance
+              .indicateurPour(nom: 'IDEAL DU CHENE', discipline: 'Trot Attelé'),
           isNotNull);
     });
 
@@ -1067,10 +1086,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 80));
       final SharedPreferences p = await SharedPreferences.getInstance();
       // `setStringList` → `getStringList` (mesuré en C6-1).
-      final List<String> ids = p.getStringList('alert_sent_ids_v1') ?? <String>[];
+      final List<String> ids =
+          p.getStringList('alert_sent_ids_v1') ?? <String>[];
       expect(ids, isNotEmpty, reason: 'les identifiants émis sont persistés');
-      expect(ids,
-          contains('elo::IDEAL DU CHENE|TROT_ATTELE::31122099::R1C5'));
+      expect(ids, contains('elo::IDEAL DU CHENE|TROT_ATTELE::31122099::R1C5'));
     });
 
     test('C7-3 la notification atterrit dans la file lue par Kotlin', () async {

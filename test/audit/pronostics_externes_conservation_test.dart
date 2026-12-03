@@ -99,7 +99,8 @@ void main() {
     final int apres = await depot.compterPronostics();
     // ignore: avoid_print
     print('[X1] 1er pronostic → ${r1.motif} · lignes $avant -> $apres');
-    expect(r1.conserve, isTrue, reason: 'l\'écriture doit réellement avoir lieu');
+    expect(r1.conserve, isTrue,
+        reason: 'l\'écriture doit réellement avoir lieu');
     expect(apres, avant + 1);
 
     // ── X4 : déduplication sur l'AUTEUR, pas sur la plateforme ───────────
@@ -157,11 +158,11 @@ void main() {
 
     // ── X2 : relecture ciblée par course ─────────────────────────────────
     final List<Map<String, Object?>> pourCetteCourse =
-        await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: _jourCourant, reunion: 3, course: 4);
-    final List<Map<String, Object?>> autreCourse =
-        await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: _jourCourant, reunion: 3, course: 9);
+        await DepotPronosticsExternes.instance
+            .pourCourse(dateCourse: _jourCourant, reunion: 3, course: 4);
+    final List<Map<String, Object?>> autreCourse = await DepotPronosticsExternes
+        .instance
+        .pourCourse(dateCourse: _jourCourant, reunion: 3, course: 9);
     // ignore: avoid_print
     print('[X2] course R3C4 → ${pourCetteCourse.length} pronostic(s) · '
         'R3C9 → ${autreCourse.length}');
@@ -171,8 +172,9 @@ void main() {
         reason: 'aucune connaissance ne doit fuiter vers une autre course');
 
     // ── X6 : absence de source = état normal ─────────────────────────────
-    expect(await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: '1999-01-01', reunion: 1, course: 1),
+    expect(
+        await DepotPronosticsExternes.instance
+            .pourCourse(dateCourse: '1999-01-01', reunion: 1, course: 1),
         isEmpty);
 
     // ── X3 : persistance après fermeture (redémarrage) ───────────────────
@@ -180,9 +182,9 @@ void main() {
     expect(await PontElo.instance.ouvrir(racineForcee: racine.path), isTrue);
     final DepotSqlite depot2 = PontElo.instance.depotPourSauvegarde!;
     final int apresRedemarrage = await depot2.compterPronostics();
-    final List<Map<String, Object?>> relus =
-        await DepotPronosticsExternes.instance.pourCourse(
-            dateCourse: _jourCourant, reunion: 3, course: 4);
+    final List<Map<String, Object?>> relus = await DepotPronosticsExternes
+        .instance
+        .pourCourse(dateCourse: _jourCourant, reunion: 3, course: 4);
     // ignore: avoid_print
     print('[X3] après redémarrage → lignes=$apresRedemarrage · '
         'R3C4 relus=${relus.length}');

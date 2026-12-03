@@ -112,8 +112,9 @@ void main() {
         final t = entry.value;
 
         // Le bloc du type joué est-il publié dans cette course ?
-        final blocPresent = rapportsApi.any(
-            (r) => (r.codePariOfficiel.isNotEmpty ? r.codePariOfficiel : r.typePari) == t.code);
+        final blocPresent = rapportsApi.any((r) =>
+            (r.codePariOfficiel.isNotEmpty ? r.codePariOfficiel : r.typePari) ==
+            t.code);
         if (blocPresent) {
           coursesAvecBloc[entry.key] = (coursesAvecBloc[entry.key] ?? 0) + 1;
         }
@@ -248,8 +249,8 @@ List<List<int>>? _groupesDepuisRapports(List<dynamic> rapports) {
     final parsed = _numeros(c);
     if (parsed != null) tries.add(<String, dynamic>{'c': parsed});
   }
-  tries.sort((a, b) =>
-      (b['c'] as List).length.compareTo((a['c'] as List).length));
+  tries.sort(
+      (a, b) => (b['c'] as List).length.compareTo((a['c'] as List).length));
   for (final t in tries) {
     for (final n in t['c'] as List) {
       if (!nums.contains(n)) nums.add(n as int);
@@ -257,5 +258,7 @@ List<List<int>>? _groupesDepuisRapports(List<dynamic> rapports) {
     if (nums.length >= 5) break;
   }
   if (nums.length < 3) return null;
-  return <List<int>>[for (final n in nums) <int>[n]];
+  return <List<int>>[
+    for (final n in nums) <int>[n]
+  ];
 }

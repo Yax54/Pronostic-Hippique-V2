@@ -199,7 +199,8 @@ void main() {
       }
       debugPrint('S2-1  lignes=$total  contientD=$avecD  contientNP=$avecNP');
       expect(avecD, 0,
-          reason: 'le terme `!combinaison.contains(\'D\')` ne distinguait RIEN');
+          reason:
+              'le terme `!combinaison.contains(\'D\')` ne distinguait RIEN');
       expect(total, 4684);
     });
 
@@ -237,7 +238,8 @@ void main() {
           }
         }
       }
-      debugPrint('S2-2  paires Ordre/Désordre=$paires  combinaisons identiques=$identiques');
+      debugPrint(
+          'S2-2  paires Ordre/Désordre=$paires  combinaisons identiques=$identiques');
       expect(paires, greaterThan(0));
       expect(identiques, paires,
           reason: 'seul le libellé sépare Ordre et Désordre');
@@ -245,20 +247,12 @@ void main() {
 
     test('S2-3 le libellé officiel tranche, et seulement quand il tranche', () {
       // Le défaut mesuré : 70 lignes annoncées « Dans l'ordre ».
-      expect(estOrdreDepuisLibelleOfficiel('e-Tiercé Désordre'),
-          isFalse);
-      expect(estOrdreDepuisLibelleOfficiel('e-Tiercé Ordre'),
-          isTrue);
-      expect(
-          estOrdreDepuisLibelleOfficiel('e-Quarté+ Désordre'),
-          isFalse);
-      expect(
-          estOrdreDepuisLibelleOfficiel('e-Quinté+ Désordre'),
-          isFalse);
+      expect(estOrdreDepuisLibelleOfficiel('e-Tiercé Désordre'), isFalse);
+      expect(estOrdreDepuisLibelleOfficiel('e-Tiercé Ordre'), isTrue);
+      expect(estOrdreDepuisLibelleOfficiel('e-Quarté+ Désordre'), isFalse);
+      expect(estOrdreDepuisLibelleOfficiel('e-Quinté+ Désordre'), isFalse);
       // « Super Désordre » contient « ordre » : doit rester Désordre.
-      expect(
-          estOrdreDepuisLibelleOfficiel(
-              'e-Super Pick5 Super Désordre'),
+      expect(estOrdreDepuisLibelleOfficiel('e-Super Pick5 Super Désordre'),
           isFalse);
       // Libellés qui ne tranchent PAS → null (heuristique historique gardée).
       for (final l in <String>[
@@ -295,16 +289,15 @@ void main() {
             final lab = (r['libelle'] ?? '').toString();
             final ancien =
                 !c.contains('NP') && !c.contains('D') && !c.contains('d');
-            final nouveau = estOrdreDepuisLibelleOfficiel(lab) ??
-                ancien;
+            final nouveau = estOrdreDepuisLibelleOfficiel(lab) ?? ancien;
             if (nouveau != ancien) {
-              modifiees['$code | $lab'] =
-                  (modifiees['$code | $lab'] ?? 0) + 1;
+              modifiees['$code | $lab'] = (modifiees['$code | $lab'] ?? 0) + 1;
             }
           }
         }
       }
-      debugPrint('S2-4  lignes=$total  modifiées=${modifiees.values.fold(0, (a, b) => a + b)}  $modifiees');
+      debugPrint(
+          'S2-4  lignes=$total  modifiées=${modifiees.values.fold(0, (a, b) => a + b)}  $modifiees');
       expect(total, 4684);
       // Périmètre MESURÉ, code par code. Décomposition :
       //   70 lignes explicitement « Désordre » (classées à tort « ordre »)
@@ -319,16 +312,15 @@ void main() {
         'E_TRIO_ORDRE | e-Trio Ordre 1 NP': 3,
       });
       expect(modifiees.values.fold<int>(0, (a, b) => a + b), 73);
-      expect(
-          modifiees.keys.every((k) {
-            final l = k.toLowerCase();
-            return l.contains('sordre') || l.contains('ordre');
-          }),
-          isTrue,
+      expect(modifiees.keys.every((k) {
+        final l = k.toLowerCase();
+        return l.contains('sordre') || l.contains('ordre');
+      }), isTrue,
           reason: 'aucune ligne sans mention explicite ne doit changer');
     });
 
-    test('S2-5 décodage réel d\'une ligne « Désordre » : estOrdre == false', () {
+    test('S2-5 décodage réel d\'une ligne « Désordre » : estOrdre == false',
+        () {
       final retenus = PmuApiService.decoderRapportsDefinitifs(_corpsPartiel);
       expect(retenus, hasLength(1));
       expect(retenus.single.libelleOfficiel, 'e-Quarté+ Ordre');

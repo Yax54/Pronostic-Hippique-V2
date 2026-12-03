@@ -134,7 +134,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('A — Extraction pure de la date depuis une courseKey', () {
-    test('A-1 — jour ≠ mois : 23/04/2026 (détecte toute inversion année/mois/jour)',
+    test(
+        'A-1 — jour ≠ mois : 23/04/2026 (détecte toute inversion année/mois/jour)',
         () {
       // 23 et 04 sont DIFFÉRENTS et le jour dépasse 12 : une inversion
       // `DateTime(annee, jour, mois)` ou `DateTime(annee, mois, jour)`
@@ -177,15 +178,18 @@ void main() {
       expect(dateDepuisCourseKey('R1C1_abcdefgh'), isNull);
     });
 
-    test('A-6 — calendrier strict : 31/02, 29/02 non bissextile, mois 32 rejetés',
+    test(
+        'A-6 — calendrier strict : 31/02, 29/02 non bissextile, mois 32 rejetés',
         () {
       expect(estDateCourseCalendaireValide('31022026'), isFalse); // 31 février
-      expect(estDateCourseCalendaireValide('29022025'), isFalse); // non bissextile
-      expect(estDateCourseCalendaireValide('29022024'), isTrue);  // bissextile
+      expect(
+          estDateCourseCalendaireValide('29022025'), isFalse); // non bissextile
+      expect(estDateCourseCalendaireValide('29022024'), isTrue); // bissextile
       expect(estDateCourseCalendaireValide('32012026'), isFalse); // jour 32
       expect(estDateCourseCalendaireValide('00132026'), isFalse); // mois 13
       expect(estDateCourseCalendaireValide('00002026'), isFalse); // mois 00
-      expect(estDateCourseCalendaireValide('31042026'), isFalse); // avril = 30 j
+      expect(
+          estDateCourseCalendaireValide('31042026'), isFalse); // avril = 30 j
 
       expect(dateDepuisCourseKey('R1C1_31022026'), isNull);
       expect(dateDepuisCourseKey('R1C1_29022025'), isNull);
@@ -194,7 +198,8 @@ void main() {
       expect(dateDepuisCourseKey('R1C1_00132026'), isNull);
     });
 
-    test('A-7 — 01/01/2000 est une date RÉELLE : acceptée, non « corrigée »', () {
+    test('A-7 — 01/01/2000 est une date RÉELLE : acceptée, non « corrigée »',
+        () {
       // Valeur fabriquée par `heureDateTime` quand dateStr est absent
       // (zt_models.dart:829). A-2 ne l'invente pas et ne la remplace pas :
       // elle est simplement une date valide, donc extraite telle quelle.
@@ -215,7 +220,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('B — Rangement sous la date réelle de la course', () {
-    test('B-1 — la date du téléphone n\'est plus utilisée : 23/04/2026', () async {
+    test('B-1 — la date du téléphone n\'est plus utilisée : 23/04/2026',
+        () async {
       _installerStore();
       await _amorcer();
       final mem = IaMemoryService.instance;
@@ -263,9 +269,12 @@ void main() {
       expect(mem.premiumsPourDate(2026, 4, 26), isEmpty,
           reason: 'aucune date inventée entre les trois');
 
-      expect(mem.premiumsPourDate(2026, 4, 23).first.courseKey, 'R1C1_23042026');
-      expect(mem.premiumsPourDate(2026, 4, 24).first.courseKey, 'R2C2_24042026');
-      expect(mem.premiumsPourDate(2026, 4, 25).first.courseKey, 'R3C3_25042026');
+      expect(
+          mem.premiumsPourDate(2026, 4, 23).first.courseKey, 'R1C1_23042026');
+      expect(
+          mem.premiumsPourDate(2026, 4, 24).first.courseKey, 'R2C2_24042026');
+      expect(
+          mem.premiumsPourDate(2026, 4, 25).first.courseKey, 'R3C3_25042026');
     });
 
     test('B-3 — une seule écriture disque pour un lot multijours', () async {
@@ -286,7 +295,8 @@ void main() {
       expect(store.contient(_kPremiumHistorique), isTrue);
     });
 
-    test('B-4 — clé à suffixe `_ia` : date extraite, identité intacte', () async {
+    test('B-4 — clé à suffixe `_ia` : date extraite, identité intacte',
+        () async {
       _installerStore();
       await _amorcer();
       final mem = IaMemoryService.instance;
@@ -309,7 +319,8 @@ void main() {
           [_premium(courseKey: 'R1C1_2026-01-05')]);
 
       expect(mem.premiumsPourDate(2026, 1, 5).length, 1);
-      expect(mem.premiumsPourDate(2026, 1, 5).first.courseKey, 'R1C1_2026-01-05');
+      expect(
+          mem.premiumsPourDate(2026, 1, 5).first.courseKey, 'R1C1_2026-01-05');
     });
 
     test('B-6 — date indéterminable : REJETÉE, aucune date de remplacement',
@@ -320,9 +331,9 @@ void main() {
       final now = DateTime.now();
 
       await mem.enregistrerPronosticsPremiumDuJour([
-        _premium(courseKey: 'R1C3_'),            // dateStr vide
-        _premium(courseKey: 'R1C1_31022026'),    // 31 février
-        _premium(courseKey: 'R2C2_29022025'),    // 29/02 non bissextile
+        _premium(courseKey: 'R1C3_'), // dateStr vide
+        _premium(courseKey: 'R1C1_31022026'), // 31 février
+        _premium(courseKey: 'R2C2_29022025'), // 29/02 non bissextile
       ]);
 
       // Aucune des trois n'est rangée, nulle part.
@@ -346,7 +357,7 @@ void main() {
 
       await mem.enregistrerPronosticsPremiumDuJour([
         _premium(courseKey: 'R1C1_23042026', sourceWidget: 'conseilJour'),
-        _premium(courseKey: 'R2C2_'),           // rejetée
+        _premium(courseKey: 'R2C2_'), // rejetée
         _premium(courseKey: 'R3C3_24042026', sourceWidget: 'meilleurPari'),
       ]);
 
@@ -455,7 +466,8 @@ void main() {
 
       // L'ancienne est intacte, à sa place.
       expect(mem.premiumsPourDate(2025, 11, 30).length, 1);
-      expect(mem.premiumsPourDate(2025, 11, 30).first.courseKey, 'R7C7_30112025');
+      expect(
+          mem.premiumsPourDate(2025, 11, 30).first.courseKey, 'R7C7_30112025');
       // La nouvelle est à sa place.
       expect(mem.premiumsPourDate(2026, 4, 23).length, 1);
       // Aucune migration de l'ancienne vers la date de la nouvelle.
@@ -572,7 +584,8 @@ void main() {
       await _amorcer();
       final mem = IaMemoryService.instance;
 
-      await mem.enregistrerPronosticsPremiumDuJour(const <PremiumPronosticDuJour>[]);
+      await mem
+          .enregistrerPronosticsPremiumDuJour(const <PremiumPronosticDuJour>[]);
       expect(store.contient(_kPremiumHistorique), isFalse);
 
       await mem.enregistrerPronosticsPremiumDuJour([
@@ -628,7 +641,8 @@ void main() {
       expect(cleLecteur, '2026-04-23');
       expect(mem.premiumsPourDate(2026, 4, 23).length, 1,
           reason: 'écriture et lecture se rencontrent enfin');
-      expect(mem.premiumsPourDate(2026, 4, 23).first.courseKey, 'R1C5_23042026');
+      expect(
+          mem.premiumsPourDate(2026, 4, 23).first.courseKey, 'R1C5_23042026');
     });
   });
 }

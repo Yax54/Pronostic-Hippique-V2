@@ -203,7 +203,8 @@ void main() {
   //  scores figés par le cache de programme ?
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-R — articulation suivi 3 min / scores', () {
-    test('R.1 — le suivi de cotes RÉCUPÈRE la nouvelle cote et calcule un '
+    test(
+        'R.1 — le suivi de cotes RÉCUPÈRE la nouvelle cote et calcule un '
         'mouvement, mais NE TOUCHE PAS aux scores figés dans le cache de '
         'programme', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -304,7 +305,8 @@ void main() {
               'recalcule pas, par construction');
     });
 
-    test('R.2 — la MÊME cote nouvelle actualise les scores dès qu\'un recalcul '
+    test(
+        'R.2 — la MÊME cote nouvelle actualise les scores dès qu\'un recalcul '
         'est demandé (forceRefresh) : l\'écart de R.1 vient bien du CACHE, '
         'pas de la donnée ni du suivi', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -351,7 +353,8 @@ void main() {
               'dimension : le cache');
     });
 
-    test('R.3 — le suivi 3 min transmet bien la cote nouvelle au CALCUL : à '
+    test(
+        'R.3 — le suivi 3 min transmet bien la cote nouvelle au CALCUL : à '
         'partir des mouvements qu\'il a produits, le critère R est alimenté',
         () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -438,7 +441,8 @@ void main() {
   //  encore voir l'ancienne recommandation ?
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-S — subsistance d\'une ancienne recommandation', () {
-    test('S.1 — le pronostic ENREGISTRÉ n\'est jamais recalculé tant qu\'il '
+    test(
+        'S.1 — le pronostic ENREGISTRÉ n\'est jamais recalculé tant qu\'il '
         'existe : ni le suivi 3 min, ni le cycle de rafraîchissement ne '
         'remplacent ses scores', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -494,15 +498,15 @@ void main() {
       await _laisserProgresser();
 
       final p2 = IaMemoryService.instance.getPronostic(cle);
-      expect(p2, isNotNull,
-          reason: 'CONTRÔLE : le pronostic existe toujours');
+      expect(p2, isNotNull, reason: 'CONTRÔLE : le pronostic existe toujours');
       final scoresApres = Map<String, double>.from(p2!.scoresIA);
       final recommApres = p2.typePariConseille;
       debugPrint('[Z63-S.1] après évolution + nouveau lot : '
           'scores=$scoresApres reco="$recommApres"');
 
       expect(scoresApres.toString(), scoresEnregistres.toString(),
-          reason: 'MESURE (1/2) — LE POINT MESURÉ : les scores ENREGISTRÉS sont '
+          reason:
+              'MESURE (1/2) — LE POINT MESURÉ : les scores ENREGISTRÉS sont '
               'inchangés. La garde anti-doublon '
               '(`if (_pronostics.any((p) => p.courseKey == courseKey)) '
               'continue;`) fait que le lot NE RECALCULE PAS une course déjà '
@@ -529,7 +533,8 @@ void main() {
               'mécanisme d\'enregistrement signifie');
     });
 
-    test('S.2 — `invaliderEtRecalculer` est le SEUL chemin qui remplace un '
+    test(
+        'S.2 — `invaliderEtRecalculer` est le SEUL chemin qui remplace un '
         'pronostic existant, et il est bien appelé par la re-analyse '
         'explicite (DQ / retrait)', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -584,7 +589,8 @@ void main() {
 
       expect(scoresAvant.containsKey('4'), isTrue,
           reason: 'TÉMOIN : le n°4 était présent avant la re-analyse');
-      expect(courseAvecRetrait.partants
+      expect(
+          courseAvecRetrait.partants
               .firstWhere((p) => p.numero == '4')
               .estHorsCourse,
           isTrue,
@@ -612,7 +618,8 @@ void main() {
   //  d'instance ne le démontre pas.
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-T — forceRefresh pendant un chargement antérieur', () {
-    test('T.1 — après la fin du vol, l\'appelant forcé obtient un état PLUS '
+    test(
+        'T.1 — après la fin du vol, l\'appelant forcé obtient un état PLUS '
         'RÉCENT dès qu\'il redemande : la fenêtre est bornée par le vol, elle '
         'ne persiste pas', () async {
       // Reprise de la mesure O.1/O.2 sous l'angle exigé au §3 : la garantie
@@ -633,7 +640,8 @@ void main() {
       debugPrint('[Z63-T.1] après forceRefresh = '
           '${_cotes(_course(premier)!)['1']}');
       expect(_cotes(_course(premier)!)['1'], '3.0',
-          reason: 'GARANTIE (1/2) : un `forceRefresh` hors vol rapporte l\'état '
+          reason:
+              'GARANTIE (1/2) : un `forceRefresh` hors vol rapporte l\'état '
               'COURANT de la source. La garantie de fraîcheur de l\'appelant '
               'forcé est donc honorée dès qu\'aucun chargement n\'est en vol');
 
@@ -650,7 +658,8 @@ void main() {
               'Il n\'y a donc aucun état figé persistant');
     });
 
-    test('T.2 — la mutualisation n\'expose un état antérieur QUE pendant le '
+    test(
+        'T.2 — la mutualisation n\'expose un état antérieur QUE pendant le '
         'vol : la mesure est bornée, et l\'état partagé est identique pour les '
         'deux appelants', () async {
       // Vol suspendu : on reproduit exactement le cas O.1 mais en vérifiant
@@ -737,7 +746,8 @@ void main() {
       //   l'information manquante n'excède pas la durée d'un aller-retour.
     });
 
-    test('T.3 — un `forceRefresh` demandé APRÈS la fin du vol ne réutilise '
+    test(
+        'T.3 — un `forceRefresh` demandé APRÈS la fin du vol ne réutilise '
         'PAS le résultat de celui-ci', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
       await http.runWithClient(
@@ -795,7 +805,8 @@ void main() {
   //  conserve le tableau complet.
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-U — chargement antérieur à un reset (APRÈS correction)', () {
-    test('U.1 — un chargement EN VOL pendant le reset ne publie PLUS dans le '
+    test(
+        'U.1 — un chargement EN VOL pendant le reset ne publie PLUS dans le '
         'cache : le chargement suivant repart au réseau et sert l\'état '
         'd\'APRÈS le reset', () async {
       final verrou = Completer<void>();
@@ -874,7 +885,8 @@ void main() {
               '5.0, c\'est-à-dire l\'état lu AVANT le reset.');
     });
 
-    test('U.2 — un appelant entrant APRÈS le reset n\'est PLUS mutualisé sur '
+    test(
+        'U.2 — un appelant entrant APRÈS le reset n\'est PLUS mutualisé sur '
         'un chargement engagé AVANT le reset', () async {
       final verrou = Completer<void>();
       final entree = Completer<void>();
@@ -943,7 +955,8 @@ void main() {
               'correction : `identical(rA, rB) == true`.');
     });
 
-    test('U.3 — après la résolution, un appelant séquentiel ne réutilise rien '
+    test(
+        'U.3 — après la résolution, un appelant séquentiel ne réutilise rien '
         '(garantie historique PRÉSERVÉE, inchangée par la correction)',
         () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -968,7 +981,8 @@ void main() {
           'cote=${_cotes(_course(r)!)['1']}');
 
       expect(emis, greaterThan(0),
-          reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : l\'appelant repart au réseau');
+          reason:
+              'CONTRÔLE HISTORIQUE PRÉSERVÉ : l\'appelant repart au réseau');
       expect(ZoneTurfService.nbChargementsMutualises, 0,
           reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : la table est vide après la '
               'résolution, par le retrait synchrone du `finally`');
@@ -976,7 +990,8 @@ void main() {
           reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : l\'état courant est servi');
     });
 
-    test('U.4 — mutualisation NORMALE préservée : deux appelants de la MÊME '
+    test(
+        'U.4 — mutualisation NORMALE préservée : deux appelants de la MÊME '
         'génération partagent bien une seule opération', () async {
       final verrous = <Completer<void>>[];
       var appelsParticipants = 0;
@@ -987,8 +1002,9 @@ void main() {
           final v = Completer<void>();
           verrous.add(v);
           await v.future;
-          return http.Response(_participants(<double>[5.0, 8.0, 12.0, 20.0]),
-              200, headers: {'content-type': 'application/json'});
+          return http.Response(
+              _participants(<double>[5.0, 8.0, 12.0, 20.0]), 200,
+              headers: {'content-type': 'application/json'});
         }
         if (request.url.path.contains('performances')) {
           return http.Response('{"performances": []}', 200,
@@ -1060,7 +1076,8 @@ void main() {
       debugPrint('[Z63-U.5] après échec : requêtes du nouvel appel=$emis '
           'cote=${_cotes(_course(r)!)['1']}');
 
-      expect(appels, greaterThan(0), reason: 'PRÉCONDITION : la panne a eu lieu');
+      expect(appels, greaterThan(0),
+          reason: 'PRÉCONDITION : la panne a eu lieu');
       expect(emis, greaterThan(0),
           reason: 'NON-RÉGRESSION : le registre est nettoyé après échec — un '
               'appel ultérieur émet bien ses propres requêtes');
@@ -1076,7 +1093,8 @@ void main() {
   //  l'EFFET des mécanismes qui, déjà, font évoluer l'état malgré le TTL.
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-V — mécanismes existants face au TTL de 15 min', () {
-    test('V.1 — le cycle automatique de 15 min appelle bien `forceRefresh`, '
+    test(
+        'V.1 — le cycle automatique de 15 min appelle bien `forceRefresh`, '
         'donc le TTL ne gèle pas indéfiniment l\'état servi', () async {
       // On ne modifie pas le TTL. On vérifie l'existence du contournement
       // DÉJÀ PRÉSENT : `_startAutoTimer` → `_doRefresh(force: true)`.
@@ -1106,7 +1124,8 @@ void main() {
           reason: 'MESURE : et il rapporte l\'état courant');
     });
 
-    test('V.2 — deux TTL séparés coexistent et ne se confondent pas : le '
+    test(
+        'V.2 — deux TTL séparés coexistent et ne se confondent pas : le '
         'cache programme (15 min, `ZoneTurfService`) et la fenêtre du critère R '
         '(30 min, `CoteTrackerService`) sont deux mécanismes distincts',
         () async {
@@ -1139,235 +1158,374 @@ void main() {
     });
   });
   // ═════════════════════════════════════════════════════════════════════════
-  //  Z63-W — COHÉRENCE DES CONSOMMATEURS DYNAMIQUES  (§2, défaut n°1)
+  //  Z63-W — PROTECTION DU PRONOSTIC DE RÉFÉRENCE
   //
-  //  APRÈS CORRECTION. Ces tests EXIGENT la cohérence : la fiche pronostic
-  //  dynamique (consommée pour `typePariConseille`, `favoriIA`, `topNIA`) doit
-  //  refléter l'analyse EFFECTIVEMENT PUBLIÉE dans `_reunions` (consommée pour
-  //  `partantsParRangIA`, `scoreIA`).
+  //  ARBITRAGE APPLIQUÉ (chantier 63, décision finale) :
   //
-  //  AVANT correction, ces assertions ÉCHOUAIENT : la fiche conservait les
-  //  scores du PREMIER enregistrement (anti-doublon `getPronostic != null`
-  //  dans `_enregistrerPronosticsBatchIsolate`), tandis que `_reunions` était
-  //  réécrit par le cycle — mesuré en S.1 / W.0.
+  //    • Le PRONOSTIC DE RÉFÉRENCE est celui du PREMIER enregistrement. Le
+  //      service le protège À LA SOURCE, et non par un filtre d'appelant :
+  //        - `enregistrerPronostic()` : `if (_pronostics.any((p) =>
+  //          p.courseKey == courseKey)) return;`
+  //        - `enregistrerPronosticsBatch()` : `if (_pronostics.any(...))
+  //          continue;`
+  //      Ce comportement historique est CONSERVÉ, non modifié.
+  //
+  //    • AUCUNE fenêtre temporelle n'est introduite. `resultatsReels` n'est
+  //      PAS le critère de protection : la référence est figée dès la
+  //      PREMIÈRE écriture, indépendamment de la connaissance du résultat.
+  //
+  //    • Aucun champ de la fiche de référence n'est réécrit par un mécanisme
+  //      d'analyse dynamique. Les trois pièces qui le faisaient
+  //      (`copyWithDynamique`, `realignerSurAnalysePubliee`,
+  //      `_realignerFichesDynamiques`) ont été RETIRÉES.
+  //
+  //    • Les consommateurs d'une analyse ACTUELLE lisent `_reunions`
+  //      (`partantsParRangIA`, `scoreIA`), qui évolue à chaque cycle publié :
+  //      `conseils_screen`, `best_bet_screen`, `course_detail_screen`. Ils
+  //      sont DÉJÀ branchés sur la source dynamique — aucun relais à créer.
+  //
+  //  CES TESTS SONT DES TESTS DE NON-RÉGRESSION. Ils ÉCHOUERAIENT si une
+  //  intervention future réécrivait la fiche de référence, ou si l'un des
+  //  trois mécanismes retirés était réintroduit.
   // ═════════════════════════════════════════════════════════════════════════
-  group('Z63-W — cohérence _reunions / _pronostics (APRÈS correction)', () {
-    test('W.1 — une analyse publiée après évolution réelle de la source '
-        'réaligne la fiche dynamique : les deux consommateurs ne divergent '
-        'plus', () async {
-      // ── 1. Première analyse : la fiche est créée par le chemin existant.
+  group('Z63-W — protection du pronostic de référence', () {
+    test(
+        "W.1 — l'analyse dynamique ÉVOLUE, et les consommateurs dynamiques "
+        'exploitent cette évolution', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
-      final reunionsInitiales = await http.runWithClient(
+      final r1 = await http.runWithClient(
         () => ZoneTurfService.chargerProgramme(),
         () => pmu.client,
       );
-      final courseInitiale = _course(reunionsInitiales)!;
-      final courseKey = IaPronosticEngine.cleCourseMouvements(courseInitiale);
+      final course1 = _course(r1)!;
+      final scores1 = _scores(course1);
+      final favori1 = course1.partantsParRangIA.first.numero;
+      debugPrint('[Z63-W.1] analyse 1 : scores=$scores1 favori=$favori1');
 
-      // Les scores PUBLIÉS par la première analyse.
-      final scoresPublies1 = _scores(courseInitiale);
-      final favori1 = courseInitiale.partantsParRangIA.first.nom;
-      debugPrint('[Z63-W.1] analyse 1 publiée : scores=$scoresPublies1 '
-          'favori=$favori1');
-
-      // Enregistrement par le chemin EXISTANT (règles A3, date réelle…).
-      await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      courseKey,
-        scoresIA:       scoresPublies1,
-        scoresCriteres: const {},
-        favoriIaNom:    favori1,
-      );
-      // Aucune fiche n'existait : le réalignement n'en CRÉE pas. On vérifie
-      // cette garantie — la création reste le monopole des règles existantes.
-      expect(IaMemoryService.instance.getPronostic(courseKey), isNull,
-          reason: 'GARANTIE : `realignerSurAnalysePubliee` ne CRÉE jamais de '
-              'fiche. La création relève des règles d\'enregistrement '
-              'existantes (A3, anti-doublon, date réelle) — un second chemin '
-              'de création constituerait une seconde source de vérité.');
-
-      // ── 2. La source ÉVOLUE fortement, puis le cycle publie une nouvelle
-      //       analyse (forceRefresh = chemin du timer de 15 min).
-      pmu.cotes = <double>[1.2, 9.0, 14.0, 30.0];
-      final reunions2 = await http.runWithClient(
+      // ── La source évolue, puis le cycle publie une NOUVELLE analyse.
+      //    On DÉGRADE le n°1 (cote 5.0 -> 40.0) : c'est le seul levier qui
+      //    puisse changer le favori, le n°1 étant déjà en tête. Mesuré : une
+      //    BAISSE de sa cote le renforcerait au contraire (67.92 -> 68.84).
+      pmu.cotes = <double>[40.0, 1.5, 14.0, 30.0];
+      final r2 = await http.runWithClient(
         () => ZoneTurfService.chargerProgramme(forceRefresh: true),
         () => pmu.client,
       );
-      final course2 = _course(reunions2)!;
-      final scoresPublies2 = _scores(course2);
-      debugPrint('[Z63-W.1] analyse 2 publiée : scores=$scoresPublies2');
+      final course2 = _course(r2)!;
+      final scores2 = _scores(course2);
+      final favori2 = course2.partantsParRangIA.first.numero;
+      debugPrint('[Z63-W.1] analyse 2 : scores=$scores2 favori=$favori2');
 
-      // PRÉCONDITION : l'analyse a réellement changé. Sans cela, le test ne
-      // mesurerait rien.
-      expect(scoresPublies2, isNot(equals(scoresPublies1)),
-          reason: 'PRÉCONDITION : la nouvelle analyse DIFFÈRE réellement de la '
-              'première — sinon la cohérence serait triviale');
+      // PRÉCONDITION : sans évolution réelle, le test ne mesurerait rien.
+      expect(scores2, isNot(equals(scores1)),
+          reason: 'PRÉCONDITION : la seconde analyse DIFFÈRE réellement de la '
+              'première — sinon la démonstration serait vide');
+      expect(favori2, isNot(equals(favori1)),
+          reason: "PRÉCONDITION : le favori a changé (cote 1.2 au n°1) — "
+              "l'évolution est observable par un consommateur");
 
-      // ── 3. Création de la fiche par le chemin NORMAL, puis réalignement.
-      //    On simule l'état d'AVANT correction : une fiche figée sur
-      //    l'analyse 1, alors que `_reunions` porte l'analyse 2.
-      await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      courseKey,
-        scoresIA:       scoresPublies1,
-        scoresCriteres: const {},
-        favoriIaNom:    favori1,
-      );
-      expect(IaMemoryService.instance.getPronostic(courseKey), isNull,
-          reason: 'RAPPEL : toujours aucune fiche créée ici');
+      // GARANTIE : l'analyse publiée EST l'analyse courante. C'est elle que
+      // lisent `conseils_screen`, `best_bet_screen`, `course_detail_screen`
+      // via `course.partantsParRangIA`.
+      expect(_scores(_course(r2)!), equals(scores2),
+          reason: 'GARANTIE : `_reunions` porte bien la NOUVELLE analyse — les '
+              'consommateurs dynamiques la voient sans aucun intermédiaire');
 
-      // Le réalignement ne s'applique donc qu'à une fiche EXISTANTE. On en
-      // crée une par le chemin d'enregistrement NORMAL du service — et avec
-      // l'analyse 1, pour reproduire EXACTEMENT l'état défectueux : une fiche
-      // figée au PREMIER enregistrement, alors que le cycle a publié l'analyse 2.
-      await IaMemoryService.instance.enregistrerPronosticsBatch([
-        {
-          'courseKey':       courseKey,
-          'course':          courseInitiale,
-          'partantsClasses': courseInitiale.partantsParRangIA,
-          'scoresCriteres':  <String, ScoresCriteres>{},
-          'confiance':       courseInitiale.confianceIA,
-        },
-      ]);
-      final ficheCreee = IaMemoryService.instance.getPronostic(courseKey);
-      expect(ficheCreee, isNotNull,
-          reason: 'PRÉCONDITION : une fiche existe désormais');
-      debugPrint('[Z63-W.1] fiche créée : scores=${ficheCreee!.scoresIA} '
-          'favori=${ficheCreee.favoriIaNom}');
-
-      // ── 3 bis. L'ÉTAT DÉFECTUEUX, mesuré : la fiche est INCOHÉRENTE avec
-      //    l'analyse publiée. C'est ce que le défaut n°1 constatait.
-      expect(ficheCreee.scoresIA, equals(scoresPublies1),
-          reason: 'CONSTAT DU DÉFAUT : la fiche porte encore l\'analyse 1');
-      expect(ficheCreee.scoresIA, isNot(equals(scoresPublies2)),
-          reason: 'CONSTAT DU DÉFAUT (mesuré) : `_pronostics` et `_reunions` '
-              'présentent des résultats issus d\'ÉTATS INCOMPATIBLES — la '
-              'fiche ignore l\'analyse publiée');
-
-      // ── 4. LE POINT DU DÉFAUT : la fiche est-elle cohérente avec
-      //       l'analyse PUBLIÉE ?
-      final realigne = await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      courseKey,
-        scoresIA:       scoresPublies2,
-        scoresCriteres: ficheCreee.scoresCriteres,
-        favoriIaNom:    course2.partantsParRangIA.first.nom,
-      );
-      expect(realigne, isTrue,
-          reason: 'CORRECTION : la fiche dynamique est effectivement réalignée '
-              'sur l\'analyse publiée');
-
-      final fiche = IaMemoryService.instance.getPronostic(courseKey)!;
-      debugPrint('[Z63-W.1] fiche réalignée : scores=${fiche.scoresIA} '
-          'favori=${fiche.favoriIaNom}');
-
-      expect(fiche.scoresIA, equals(scoresPublies2),
-          reason: 'CORRECTION — la fiche porte EXACTEMENT les scores publiés '
-              'par `_reunions`. AVANT correction elle conservait ceux du '
-              'premier enregistrement, et les deux consommateurs présentaient '
-              'des résultats issus d\'états incompatibles.');
-      expect(fiche.favoriIaNom, equals(course2.partantsParRangIA.first.nom),
-          reason: 'CORRECTION — le favori de la fiche est celui de l\'analyse '
-              'publiée');
-      expect(fiche.topNIA.first, equals(fiche.favoriIA),
-          reason: 'CORRECTION — cohérence interne de la fiche : le premier du '
-              'TOP est le favori');
+      // GARANTIE : le classement publié dérive bien des scores publiés.
+      final attendu = scores2.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      expect(course2.partantsParRangIA.map((p) => p.numero).take(2).toList(),
+          equals(attendu.map((e) => e.key).take(2).toList()),
+          reason: 'GARANTIE : le rang publié dérive des scores publiés');
     });
 
-    test('W.2 — une fiche à RÉSULTAT RÉEL n\'est JAMAIS réécrite : référence '
-        'historique et apprentissage préservés', () async {
+    test(
+        'W.2 — le pronostic de référence du PREMIER enregistrement n\'est '
+        'JAMAIS réécrit par une analyse postérieure', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
-      final reunions = await http.runWithClient(
+      final r1 = await http.runWithClient(
         () => ZoneTurfService.chargerProgramme(),
         () => pmu.client,
       );
-      final course = _course(reunions)!;
-      final courseKey = IaPronosticEngine.cleCourseMouvements(course);
+      final course1 = _course(r1)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course1);
 
       await IaMemoryService.instance.enregistrerPronosticsBatch([
         {
-          'courseKey':       courseKey,
-          'course':          course,
-          'partantsClasses': course.partantsParRangIA,
-          'scoresCriteres':  <String, ScoresCriteres>{},
-          'confiance':       course.confianceIA,
+          'courseKey': courseKey,
+          'course': course1,
+          'partantsClasses': course1.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course1.confianceIA,
         },
       ]);
-      final fiche = IaMemoryService.instance.getPronostic(courseKey);
-      expect(fiche, isNotNull);
-      final scoresFiges = Map<String, double>.from(fiche!.scoresIA);
+      final ref = IaMemoryService.instance.getPronostic(courseKey);
+      expect(ref, isNotNull, reason: 'PRÉCONDITION : la référence existe');
 
-      // On marque la fiche comme PORTANT UN RÉSULTAT RÉEL : c'est une
-      // référence historique, exactement comme une course courue.
-      fiche.resultatsReels = true;
-      fiche.arriveeReelle = <int>[1, 2, 3];
+      // Empreinte INTÉGRALE : tous les champs, pas seulement les scores.
+      final empreinte = jsonEncode(ref!.toJson());
+      final scoresRef = Map<String, double>.from(ref.scoresIA);
+      final favoriRef = ref.favoriIaNom;
+      final varianceRef = ref.varianceScores;
+      final confianceRef = ref.confiancePredite;
+      final criteresRef =
+          jsonEncode(ref.scoresCriteres.map((k, v) => MapEntry(k, v.toJson())));
 
-      final realigne = await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      courseKey,
-        scoresIA:       <String, double>{'1': 11.1, '2': 22.2},
-        scoresCriteres: const {},
-        favoriIaNom:    'AUTRE',
+      // ── La source évolue fortement : un SECOND enregistrement est tenté.
+      pmu.cotes = <double>[1.2, 9.0, 14.0, 30.0];
+      final r2 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(forceRefresh: true),
+        () => pmu.client,
       );
+      final course2 = _course(r2)!;
+      expect(_scores(course2), isNot(equals(scoresRef)),
+          reason: 'PRÉCONDITION : la nouvelle analyse diffère de la référence');
 
-      expect(realigne, isFalse,
-          reason: 'PROTECTION : le réalignement REFUSE une fiche à résultat '
-              'réel — un pronostic historique n\'est jamais remplacé '
-              'rétroactivement');
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey': courseKey,
+          'course': course2,
+          'partantsClasses': course2.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course2.confianceIA,
+        },
+      ]);
+
+      // GARANTIE DÉCISIVE : la fiche est STRICTEMENT identique, champ pour
+      // champ. Aucun des cinq champs dynamiques n'a bougé, ni aucun autre.
       final apres = IaMemoryService.instance.getPronostic(courseKey)!;
-      expect(apres.scoresIA, equals(scoresFiges),
-          reason: 'PROTECTION : les scores historiques sont INTACTS');
-      expect(apres.arriveeReelle, equals(<int>[1, 2, 3]),
-          reason: 'PROTECTION : le résultat réel est INTACT');
-      expect(apres.favoriIaNom, isNot(equals('AUTRE')),
-          reason: 'PROTECTION : le favori historique n\'a pas été écrasé');
+      expect(jsonEncode(apres.toJson()), equals(empreinte),
+          reason: 'GARANTIE : le pronostic de référence est INTÉGRALEMENT '
+              "inchangé — comportement historique « le premier enregistrement "
+              "gagne », protégé par le service lui-même et non par un filtre "
+              "d'appelant");
+
+      // Les cinq champs que `copyWithDynamique` réécrivait : tous préservés.
+      expect(apres.scoresIA, equals(scoresRef),
+          reason: 'GARANTIE : le classement de référence est préservé');
+      expect(apres.favoriIaNom, equals(favoriRef),
+          reason: 'GARANTIE : le favori de référence est préservé');
+      expect(apres.varianceScores, equals(varianceRef),
+          reason: 'GARANTIE : la variance de référence est préservée');
+      expect(apres.confiancePredite, equals(confianceRef),
+          reason: 'GARANTIE : la confiance de référence est préservée');
+      expect(
+          jsonEncode(
+              apres.scoresCriteres.map((k, v) => MapEntry(k, v.toJson()))),
+          equals(criteresRef),
+          reason: 'GARANTIE : les scores par critère — donc la base de '
+              "l'apprentissage (`_apprendreParGradient`) — sont préservés");
+
+      expect(IaMemoryService.instance.pronosticsCount, equals(1),
+          reason: 'GARANTIE : aucune seconde fiche n\'a été créée pour la même '
+              'course — un double comptage fausserait statistiques et '
+              'apprentissage');
     });
 
-    test('W.3 — une analyse IDENTIQUE n\'entraîne AUCUNE écriture : pas de '
-        'travail redondant sur une source inchangée', () async {
+    test(
+        'W.3 — le classement utilisé par `enregistrerResultat` est celui de '
+        'la RÉFÉRENCE enregistrée, pas celui de l\'analyse courante', () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
-      final reunions = await http.runWithClient(
+      final r1 = await http.runWithClient(
         () => ZoneTurfService.chargerProgramme(),
         () => pmu.client,
       );
-      final course = _course(reunions)!;
-      final courseKey = IaPronosticEngine.cleCourseMouvements(course);
+      final course1 = _course(r1)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course1);
 
       await IaMemoryService.instance.enregistrerPronosticsBatch([
         {
-          'courseKey':       courseKey,
-          'course':          course,
-          'partantsClasses': course.partantsParRangIA,
-          'scoresCriteres':  <String, ScoresCriteres>{},
-          'confiance':       course.confianceIA,
+          'courseKey': courseKey,
+          'course': course1,
+          'partantsClasses': course1.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course1.confianceIA,
         },
       ]);
-      final fiche = IaMemoryService.instance.getPronostic(courseKey)!;
-      final scores = Map<String, double>.from(fiche.scoresIA);
+      final ref = IaMemoryService.instance.getPronostic(courseKey)!;
+      final topRef = ref.topNIA;
+      expect(topRef, isNotEmpty, reason: 'PRÉCONDITION : un TOP existe');
+      final favoriRef = int.parse(topRef.first);
+      final scoresRef = Map<String, double>.from(ref.scoresIA);
 
-      final r1 = await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      courseKey,
-        scoresIA:       scores,
-        scoresCriteres: fiche.scoresCriteres,
+      // L'analyse courante diverge : un AUTRE cheval devient favori.
+      //   `partantsParRangIA.first.numero` est un `String` : la comparaison
+      //   se fait donc avec `topRef.first` (String), et non avec l'entier —
+      //   une comparaison String/int serait TOUJOURS vraie et ne prouverait
+      //   rien.
+      pmu.cotes = <double>[40.0, 1.5, 14.0, 30.0];
+      final r2 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(forceRefresh: true),
+        () => pmu.client,
       );
-      debugPrint('[Z63-W.3] réalignement sur analyse identique → $r1');
+      final course2 = _course(r2)!;
+      expect(
+          course2.partantsParRangIA.first.numero, isNot(equals(topRef.first)),
+          reason: 'PRÉCONDITION : l\'analyse courante désigne un AUTRE favori '
+              'que la référence — sans quoi la discrimination serait nulle');
 
-      expect(r1, isFalse,
-          reason: 'NON-RÉGRESSION : une analyse identique n\'écrit rien — '
-              'aucune écriture disque inutile toutes les 15 minutes sur une '
-              'source inchangée');
+      // Arrivée : le favori de la RÉFÉRENCE gagne. Si `enregistrerResultat`
+      // lisait l'analyse courante, le rang mesuré serait 2, pas 1.
+      final arrivee = <int>[favoriRef, 2, 3, 4];
+      final ok = await IaMemoryService.instance.enregistrerResultat(
+        courseKey: courseKey,
+        arriveeReelle: arrivee,
+      );
+      expect(ok, isTrue, reason: 'PRÉCONDITION : le résultat est enregistré');
+
+      final apres = IaMemoryService.instance.getPronostic(courseKey)!;
+      expect(apres.rangFavoriIaDansArrivee, equals(1),
+          reason: 'GARANTIE DÉCISIVE : le rang mesuré est celui du favori de '
+              'la RÉFÉRENCE ENREGISTRÉE (1er), et non celui de l\'analyse '
+              'courante (qui plaçait un autre cheval en tête). C\'est cette '
+              'valeur que consomment `precisionParHippodrome` (l.1246), '
+              '`precisionHippodromeXDiscipline` (l.1267) et '
+              "`_calculerFacteurJourneeAtypique` (l.4316) — donc "
+              "l'apprentissage.");
+      expect(apres.scoresIA, equals(scoresRef),
+          reason:
+              'GARANTIE : les scores de référence restent la base du calcul '
+              'du rang — aucun recalcul sur l\'analyse courante');
     });
 
-    test('W.4 — une fiche ABSENTE n\'est pas créée par le réalignement',
-        () async {
-      final r = await IaMemoryService.instance.realignerSurAnalysePubliee(
-        courseKey:      'R9C9_01012000',
-        scoresIA:       <String, double>{'1': 50.0},
-        scoresCriteres: const {},
+    test(
+        'W.4 — résultats officiels tardifs : aucune modification rétroactive '
+        'du pronostic de référence', () async {
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final r1 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
       );
-      expect(r, isFalse,
-          reason: 'GARANTIE : aucune fiche n\'est créée par ce chemin');
-      expect(IaMemoryService.instance.getPronostic('R9C9_01012000'), isNull,
-          reason: 'GARANTIE : le réalignement ne peut pas créer de pronostic — '
-              'les règles de création existantes (A3, date réelle) restent '
-              'seules maîtresses');
+      final course1 = _course(r1)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course1);
+
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey': courseKey,
+          'course': course1,
+          'partantsClasses': course1.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course1.confianceIA,
+        },
+      ]);
+
+      final ok1 = await IaMemoryService.instance.enregistrerResultat(
+        courseKey: courseKey,
+        arriveeReelle: <int>[3, 1, 4, 2],
+      );
+      expect(ok1, isTrue);
+      final fiche = IaMemoryService.instance.getPronostic(courseKey)!;
+      final empreinte = jsonEncode(fiche.toJson());
+      expect(fiche.resultatsReels, isTrue,
+          reason: 'PRÉCONDITION : la fiche porte désormais un résultat réel');
+
+      // Un résultat TARDIF et DIFFÉRENT arrive.
+      final ok2 = await IaMemoryService.instance.enregistrerResultat(
+        courseKey: courseKey,
+        arriveeReelle: <int>[1, 2, 3, 4],
+      );
+      expect(ok2, isFalse,
+          reason: 'GARANTIE : un résultat déjà connu est REFUSÉ — la fiche est '
+              'figée (garde existante `if (p.resultatsReels) return false;`)');
+      expect(
+          jsonEncode(
+              IaMemoryService.instance.getPronostic(courseKey)!.toJson()),
+          equals(empreinte),
+          reason: 'GARANTIE : AUCUNE modification rétroactive — trace '
+              "historique et données d'apprentissage intactes");
+    });
+
+    test(
+        'W.5 — les paris réellement joués sont HORS de `_pronostics` : '
+        'aucune intervention sur une fiche ne peut les altérer', () async {
+      // Les paris sont persistés dans `SharedPreferences` sous forme de
+      // `StringList` (groupe « paris », `backup_service.dart` l.919 et l.957),
+      // JAMAIS dans `_pronostics`. C'est une séparation STRUCTURELLE, non une
+      // discipline d'appelant : elle est vérifiée ici par comparaison de
+      // contenu, pas par convention.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('paris_joues_test', <String>[
+        jsonEncode(<String, dynamic>{
+          'courseKey': 'R1C1_01012000',
+          'type': 'Simple Gagnant',
+          'mise': 10.0,
+        }),
+      ]);
+      final avant = prefs.getStringList('paris_joues_test');
+
+      // Toute une vie de fiche : création, résultat, second résultat refusé.
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final r1 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final course1 = _course(r1)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course1);
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey': courseKey,
+          'course': course1,
+          'partantsClasses': course1.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course1.confianceIA,
+        },
+      ]);
+      await IaMemoryService.instance.enregistrerResultat(
+          courseKey: courseKey, arriveeReelle: <int>[2, 1, 3, 4]);
+      await IaMemoryService.instance.enregistrerResultat(
+          courseKey: courseKey, arriveeReelle: <int>[1, 2, 3, 4]);
+
+      final apres = prefs.getStringList('paris_joues_test');
+      expect(apres, equals(avant),
+          reason: 'GARANTIE STRUCTURELLE : les paris joués vivent dans '
+              '`SharedPreferences`, hors de `_pronostics`. Aucun mécanisme de '
+              'pronostic ne peut les modifier, quelle que soit la correction '
+              'appliquée à une fiche.');
+    });
+
+    test(
+        'W.6 — un cycle de rafraîchissement COMPLET ne modifie pas la fiche '
+        'de référence', () async {
+      // C'est exactement ce que les trois pièces retirées faisaient : le cycle
+      // réalignait la fiche sur l'analyse publiée. La non-régression est ici
+      // mesurée sur le CHEMIN DE PRODUCTION (`DataRefreshService.instance`),
+      // et non sur une méthode de service isolée.
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final r1 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final course1 = _course(r1)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course1);
+
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey': courseKey,
+          'course': course1,
+          'partantsClasses': course1.partantsParRangIA,
+          'scoresCriteres': <String, ScoresCriteres>{},
+          'confiance': course1.confianceIA,
+        },
+      ]);
+      final empreinte = jsonEncode(
+          IaMemoryService.instance.getPronostic(courseKey)!.toJson());
+
+      // La source évolue, puis un cycle réel de rafraîchissement s'exécute.
+      pmu.cotes = <double>[1.2, 9.0, 14.0, 30.0];
+      await http.runWithClient(
+        () => DataRefreshService.instance.refresh(),
+        () => pmu.client,
+      );
+      await _laisserProgresser();
+
+      expect(
+          jsonEncode(
+              IaMemoryService.instance.getPronostic(courseKey)!.toJson()),
+          equals(empreinte),
+          reason: 'GARANTIE : un cycle de rafraîchissement complet ne modifie '
+              'PAS la fiche de référence, même lorsque l\'analyse publiée a '
+              "changé. C'est précisément ce que `_realignerFichesDynamiques` "
+              'faisait avant son retrait.');
     });
   });
-
 }

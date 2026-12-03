@@ -44,17 +44,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
-final List<String> kEnrichis =
-    kCles.where((k) => !kBase.contains(k)).toList();
+final List<String> kEnrichis = kCles.where((k) => !kBase.contains(k)).toList();
 
 /// Bornes RÉELLES de `clamp()` — recopiées pour PILOTER le harnais.
 /// Le test A0 vérifie qu'elles reproduisent EXACTEMENT la production : si
@@ -74,22 +95,47 @@ const Map<String, double> kBas = <String, double>{
 };
 
 const Map<String, double> kHaut = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12, 'placeDepart': 0.07,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
+  'placeDepart': 0.07,
 };
 
 IaPoidsAdaptatifs _fabrique(Map<String, double> v) => IaPoidsAdaptatifs(
-      forme: v['forme']!, gains: v['gains']!, record: v['record']!,
-      cote: v['cote']!, constance: v['constance']!,
-      victoires: v['victoires']!, discipline: v['discipline']!,
-      distSpec: v['distSpec']!, jockey: v['jockey']!, repos: v['repos']!,
-      hippo: v['hippo']!, entraineur: v['entraineur']!, elo: v['elo']!,
-      terrain: v['terrain']!, divergence: v['divergence']!,
-      poidsRel: v['poidsRel']!, progression: v['progression']!,
-      mouvCote: v['mouvCote']!, placeDepart: v['placeDepart']!,
+      forme: v['forme']!,
+      gains: v['gains']!,
+      record: v['record']!,
+      cote: v['cote']!,
+      constance: v['constance']!,
+      victoires: v['victoires']!,
+      discipline: v['discipline']!,
+      distSpec: v['distSpec']!,
+      jockey: v['jockey']!,
+      repos: v['repos']!,
+      hippo: v['hippo']!,
+      entraineur: v['entraineur']!,
+      elo: v['elo']!,
+      terrain: v['terrain']!,
+      divergence: v['divergence']!,
+      poidsRel: v['poidsRel']!,
+      progression: v['progression']!,
+      mouvCote: v['mouvCote']!,
+      placeDepart: v['placeDepart']!,
     );
 
 /// Voie de PRODUCTION : constructeur réel + `clamp()` réel.
@@ -261,11 +307,24 @@ void main() {
     // ignore: avoid_print
     print('[A1] critère      | brut constructeur | appliqué après clamp()');
     final brut = <String, double>{
-      'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-      'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-      'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-      'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-      'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+      'forme': 0.25,
+      'gains': 0.13,
+      'record': 0.10,
+      'cote': 0.08,
+      'constance': 0.09,
+      'victoires': 0.04,
+      'discipline': 0.02,
+      'distSpec': 0.08,
+      'jockey': 0.07,
+      'repos': 0.03,
+      'hippo': 0.04,
+      'entraineur': 0.04,
+      'elo': 0.05,
+      'terrain': 0.05,
+      'divergence': 0.04,
+      'poidsRel': 0.03,
+      'progression': 0.03,
+      'mouvCote': 0.06,
       'placeDepart': 0.03,
     };
     for (final k in kCles) {
@@ -284,7 +343,9 @@ void main() {
 
   // ── A2 — PLAGE ATTEIGNABLE : borne mathématique de chaque critère ────────
   test('A2 — plage atteignable par critère (borne mathématique démontrée)', () {
-    final defaut = {for (final k in kCles) k: (IaPoidsAdaptatifs()..clamp()).getPoids(k)};
+    final defaut = {
+      for (final k in kCles) k: (IaPoidsAdaptatifs()..clamp()).getPoids(k)
+    };
 
     // ignore: avoid_print
     print('[A2] critère      | défaut   | MIN atteig. | MAX atteig. | amplitude'
@@ -418,13 +479,25 @@ void main() {
     // donc pas une « part » mais un coefficient appliqué à une somme de 1.26.
     final p = IaPoidsAdaptatifs();
     final brut = <String, double>{
-      'forme': p.forme, 'gains': p.gains, 'record': p.record, 'cote': p.cote,
-      'constance': p.constance, 'victoires': p.victoires,
-      'discipline': p.discipline, 'distSpec': p.distSpec, 'jockey': p.jockey,
-      'repos': p.repos, 'hippo': p.hippo, 'entraineur': p.entraineur,
-      'elo': p.elo, 'terrain': p.terrain, 'divergence': p.divergence,
-      'poidsRel': p.poidsRel, 'progression': p.progression,
-      'mouvCote': p.mouvCote, 'placeDepart': p.placeDepart,
+      'forme': p.forme,
+      'gains': p.gains,
+      'record': p.record,
+      'cote': p.cote,
+      'constance': p.constance,
+      'victoires': p.victoires,
+      'discipline': p.discipline,
+      'distSpec': p.distSpec,
+      'jockey': p.jockey,
+      'repos': p.repos,
+      'hippo': p.hippo,
+      'entraineur': p.entraineur,
+      'elo': p.elo,
+      'terrain': p.terrain,
+      'divergence': p.divergence,
+      'poidsRel': p.poidsRel,
+      'progression': p.progression,
+      'mouvCote': p.mouvCote,
+      'placeDepart': p.placeDepart,
     };
     final s = _somme(brut.values);
     // ignore: avoid_print
@@ -451,7 +524,8 @@ void main() {
   //  repos/poidsRel/placeDepart 0.3.
   // ═══════════════════════════════════════════════════════════════════════
 
-  group('DYNAMIQUE — le désavantage est-il une limite ou une convergence ?', () {
+  group('DYNAMIQUE — le désavantage est-il une limite ou une convergence ?',
+      () {
     /// Un cycle de gradient identique à la production, puis `clamp()`.
     void cycle(IaPoidsAdaptatifs p, Map<String, double> discrim,
         Map<String, double> momentum, double lr) {
@@ -621,7 +695,8 @@ void main() {
       expect(kCles.length, 19);
     });
 
-    test('A9 — la borne basse est-elle atteignable aussi ? (réversibilité)', () {
+    test('A9 — la borne basse est-elle atteignable aussi ? (réversibilité)',
+        () {
       // §4 : « un critère fortement pondéré doit pouvoir perdre de
       // l'importance ». On donne à forme une discrimination NÉGATIVE — ce qui
       // correspond à un critère réellement contre-productif — et on regarde si
@@ -673,7 +748,8 @@ void main() {
               'le min mathématique 0.017647');
     });
 
-    test('A11 — POINT FIXE : où convergent les poids à discrimination constante ?',
+    test(
+        'A11 — POINT FIXE : où convergent les poids à discrimination constante ?',
         () {
       // Mesure la plus structurante du §4. Si la discrimination est constante
       // et positive, chaque poids monte jusqu'à sa borne haute puis y reste :
@@ -685,7 +761,8 @@ void main() {
       // ignore: avoid_print
       print('[A11] discrim identique 0.02 → état après saturation');
       // ignore: avoid_print
-      print('[A11] critère      | init     | état final | borne haute | = borne ?');
+      print(
+          '[A11] critère      | init     | état final | borne haute | = borne ?');
       final p = IaPoidsAdaptatifs();
       final mo = <String, double>{};
       final d = {for (final k in kCles) k: 0.02};
@@ -728,7 +805,9 @@ void main() {
       //    lui donnerait 0.08. C'est donc le PLAFOND DE GROUPE, et non le
       //    facteur de gradient, qui fixe le niveau absolu de la base.
       final attenduBase = 0.60 / 7.0;
-      final attenduEnrichi03 = 0.40 / 10.0 * 0.6; // 3 groupes : 5×a + 4×0.8a + 3×0.6a = 0.40 → a = 0.04
+      final attenduEnrichi03 = 0.40 /
+          10.0 *
+          0.6; // 3 groupes : 5×a + 4×0.8a + 3×0.6a = 0.40 → a = 0.04
       // ignore: avoid_print
       print('[A11] base attendue (plafond 0.60 / 7) = '
           '${attenduBase.toStringAsFixed(9)} | mesurée = '
@@ -763,10 +842,12 @@ void main() {
               'discrimination constante, les poids initiaux sont OUBLIÉS');
       expect(p.getPoids('distSpec') / p.getPoids('repos'),
           closeTo(0.5 / 0.3, 1e-9),
-          reason: 'entre groupes de facteurs, le rapport EST celui des facteurs');
+          reason:
+              'entre groupes de facteurs, le rapport EST celui des facteurs');
     });
 
-    test('A12 — vitesse comparée : le facteur de gradient est-il le vrai frein ?',
+    test(
+        'A12 — vitesse comparée : le facteur de gradient est-il le vrai frein ?',
         () {
       // À discrimination IDENTIQUE, on mesure le nombre de cycles nécessaires
       // pour que chaque critère parcoure 50 % de sa plage atteignable, en
@@ -814,11 +895,25 @@ void main() {
 
 /// Facteurs de gradient RÉELS par critère (ia_memory_service.dart:4066-4088).
 const Map<String, double> kFacteur = <String, double>{
-  'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-  'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-  'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-  'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-  'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5, 'placeDepart': 0.3,
+  'forme': 1.0,
+  'gains': 1.0,
+  'record': 1.0,
+  'cote': 1.0,
+  'constance': 1.0,
+  'victoires': 1.0,
+  'discipline': 1.0,
+  'distSpec': 0.5,
+  'jockey': 0.5,
+  'repos': 0.3,
+  'hippo': 0.4,
+  'entraineur': 0.4,
+  'elo': 0.5,
+  'terrain': 0.5,
+  'divergence': 0.4,
+  'poidsRel': 0.3,
+  'progression': 0.4,
+  'mouvCote': 0.5,
+  'placeDepart': 0.3,
 };
 
 /// Copie d'état champ par champ (les champs de `IaPoidsAdaptatifs` sont muables).
@@ -849,4 +944,3 @@ void _copier(IaPoidsAdaptatifs dst, IaPoidsAdaptatifs src) {
 int _compteur(IaPoidsAdaptatifs p) => p.nbMisesAJour;
 
 void _incrementer(IaPoidsAdaptatifs p) => p.nbMisesAJour++;
-

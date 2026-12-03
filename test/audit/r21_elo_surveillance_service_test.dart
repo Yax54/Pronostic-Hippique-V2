@@ -216,8 +216,7 @@ void main() {
         etat(discipline: 'PLAT'),
       ]);
       // Seul le PLAT sort des critères.
-      await svc.reevaluer(
-          <EtatEloCheval>[etat(discipline: 'PLAT', prog: 1)]);
+      await svc.reevaluer(<EtatEloCheval>[etat(discipline: 'PLAT', prog: 1)]);
       final Map<String, ChevalSurveille> relu = await svc.charger();
       expect(relu.length, 1);
       expect(relu.values.single.discipline, 'TROT_ATTELE');
@@ -225,8 +224,8 @@ void main() {
 
     test('E4-3 casse et espaces multiples ne créent pas de doublon', () async {
       await svc.reevaluer(<EtatEloCheval>[etat(nom: 'Ideal du Chene')]);
-      final BilanSurveillance b = await svc.reevaluer(
-          <EtatEloCheval>[etat(nom: '  IDEAL   DU CHENE ')]);
+      final BilanSurveillance b = await svc
+          .reevaluer(<EtatEloCheval>[etat(nom: '  IDEAL   DU CHENE ')]);
       expect(b.ajoutes, 0);
       expect(b.inchanges, 1);
       expect((await svc.charger()).length, 1);
@@ -255,8 +254,7 @@ void main() {
           'OBSTACLE_STEEPLE');
       expect(SurveillanceEloService.normaliserDiscipline('Cross'),
           'OBSTACLE_CROSS');
-      expect(SurveillanceEloService.normaliserDiscipline('inconnu'),
-          'INCONNU');
+      expect(SurveillanceEloService.normaliserDiscipline('inconnu'), 'INCONNU');
     });
   });
 
@@ -272,8 +270,7 @@ void main() {
       expect((await svc.charger()).isEmpty, isTrue);
     });
 
-    test('E5-3 entrée corrompue écartée SEULE, les autres survivent',
-        () async {
+    test('E5-3 entrée corrompue écartée SEULE, les autres survivent', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'surveillance_elo_v1':
             '{"v":1,"chevaux":[{"nom":"sans clé"},{"cle":"B|PLAT","nom":"B",'
@@ -291,8 +288,7 @@ void main() {
       expect((await svc.charger()).isEmpty, isTrue);
     });
 
-    test('E5-5 champs manquants : valeurs neutres, entrée conservée',
-        () async {
+    test('E5-5 champs manquants : valeurs neutres, entrée conservée', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         'surveillance_elo_v1': '{"v":1,"chevaux":[{"cle":"X|PLAT"}]}',
       });
@@ -321,8 +317,8 @@ void main() {
       //  C'est pourquoi la synchronisation doit être appelée avec l'ENSEMBLE
       //  des ratings réels — ici A (toujours éligible) et B (devenu
       //  inéligible). Sans B, rien ne peut être conclu sur B.
-      final BilanSurveillance b = await svc.synchroniserDepuisElo(
-          <EtatEloCheval>[
+      final BilanSurveillance b =
+          await svc.synchroniserDepuisElo(<EtatEloCheval>[
         etat(nom: 'A', discipline: 'PLAT'),
         etat(nom: 'B', discipline: 'PLAT', prog: 10), // n'est plus éligible
       ]);
@@ -336,8 +332,9 @@ void main() {
         'surveillance_elo_v1': '{"v":1,"chevaux":['
             '{"cle":"A|PLAT","nom":"A","disc":"PLAT","rating":1700,"var":80,"nb":9}]}',
       });
-      await svc.synchroniserDepuisElo(
-          <EtatEloCheval>[etat(nom: 'A', discipline: 'PLAT', rating: 1810, prog: 120, nb: 12)]);
+      await svc.synchroniserDepuisElo(<EtatEloCheval>[
+        etat(nom: 'A', discipline: 'PLAT', rating: 1810, prog: 120, nb: 12)
+      ]);
       final ChevalSurveille c = (await svc.charger()).values.single;
       expect(c.rating, 1810);
       expect(c.progressionMois, 120);
@@ -377,8 +374,8 @@ void main() {
   // ── E8 — Aucun plafond, aucune purge, aucune durée ───────────────────────
   group('E8 — pas de limite arbitraire', () {
     test('E8-1 60 chevaux éligibles sont tous conservés', () async {
-      final List<EtatEloCheval> beaucoup = List<EtatEloCheval>.generate(
-          60, (int i) => etat(nom: 'CHEVAL $i'));
+      final List<EtatEloCheval> beaucoup =
+          List<EtatEloCheval>.generate(60, (int i) => etat(nom: 'CHEVAL $i'));
       await svc.reevaluer(beaucoup);
       expect((await svc.charger()).length, 60);
     });
@@ -390,8 +387,7 @@ void main() {
             '{"cle":"A|PLAT","nom":"A","disc":"PLAT","rating":1700,"var":80,"nb":9,'
             '"entree":"2019-01-01T00:00:00.000","maj":"2019-01-01T00:00:00.000"}]}',
       });
-      await svc.reevaluer(
-          <EtatEloCheval>[etat(nom: 'A', discipline: 'PLAT')]);
+      await svc.reevaluer(<EtatEloCheval>[etat(nom: 'A', discipline: 'PLAT')]);
       final Map<String, ChevalSurveille> relu = await svc.charger();
       expect(relu.length, 1);
       expect(relu.values.single.premiereEntree, '2019-01-01T00:00:00.000');
@@ -402,8 +398,8 @@ void main() {
   group('E9 — API de lecture pour l\'indicateur et la détection', () {
     test('E9-1 surveille() retrouve par nom + discipline', () async {
       await svc.reevaluer(<EtatEloCheval>[etat()]);
-      final ChevalSurveille? c = await svc.surveille(
-          nom: 'ideal du chene', discipline: 'Trot Attelé');
+      final ChevalSurveille? c =
+          await svc.surveille(nom: 'ideal du chene', discipline: 'Trot Attelé');
       expect(c, isNotNull);
       expect(c!.cle, 'IDEAL DU CHENE|TROT_ATTELE');
     });

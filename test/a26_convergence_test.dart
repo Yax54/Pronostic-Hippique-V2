@@ -160,7 +160,8 @@ void main() {
       print('[A26-CONV-1.1] $verifies courses vérifiées, 0 divergence');
     });
 
-    test('A26-CONV-1.2 — `determinerConseilPublic` ne décide plus : son type '
+    test(
+        'A26-CONV-1.2 — `determinerConseilPublic` ne décide plus : son type '
         'reconstruit vaut celui de la cascade', () {
       // Le libellé produit par l'adaptateur doit CONTENIR le type canonique,
       // de sorte qu'aucun consommateur historique ne lise l'inverse.
@@ -178,7 +179,8 @@ void main() {
         print('[A26-CONV-1.2] type=$type | libelle="$libelle"');
         expect(libelle, isNotEmpty);
         if (type != 'À surveiller') {
-          expect(libelle.toLowerCase(), contains(type.toLowerCase().split('+').first),
+          expect(libelle.toLowerCase(),
+              contains(type.toLowerCase().split('+').first),
               reason: 'le libellé doit refléter le type DÉCIDÉ (« $type »)');
         }
       }
@@ -187,7 +189,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-2 — les trois types nouvellement émis sont traités', () {
-    test('A26-CONV-2.1 — Couplé Placé / Gagnant+Placé / Simple Placé ont un '
+    test(
+        'A26-CONV-2.1 — Couplé Placé / Gagnant+Placé / Simple Placé ont un '
         'libellé propre et un nombre de chevaux cohérent', () {
       // On cherche des courses produisant chacun des trois types.
       final Map<String, RecommandationPari> trouve = {};
@@ -216,7 +219,8 @@ void main() {
       }
     });
 
-    test('A26-CONV-2.2 — le nombre de chevaux suit `nbNumeros`, jamais la phrase',
+    test(
+        'A26-CONV-2.2 — le nombre de chevaux suit `nbNumeros`, jamais la phrase',
         () {
       final c = _course(scores: [92, 61, 55, 50, 45]);
       final k = _cascade(c);
@@ -230,7 +234,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-3 — seuils appris réellement pris en compte', () {
-    test('A26-CONV-3.1 — déplacer un seuil change la CASCADE (donc la décision '
+    test(
+        'A26-CONV-3.1 — déplacer un seuil change la CASCADE (donc la décision '
         'unique)', () {
       final c = _course(scores: [72, 56, 50, 46, 40]);
       final sorted = c.partantsParRangIA;
@@ -284,11 +289,11 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-5 — PronosticIA transporte la décision', () {
-    test('A26-CONV-5.1 — `genererPronostic` renseigne typePari ET nbNumerosPari '
+    test(
+        'A26-CONV-5.1 — `genererPronostic` renseigne typePari ET nbNumerosPari '
         'avec les valeurs de la cascade', () {
       final c = _course(scores: [92, 61, 55, 50, 45]);
-      final pronostic =
-          IaPronosticEngine.genererPronostic(c, 'VINCENNES');
+      final pronostic = IaPronosticEngine.genererPronostic(c, 'VINCENNES');
       // ⚠️ Référentiel CORRECT : `genererPronostic` décide sur les scores
       //    recalculés par `analyserCourse`, pas sur ceux du champ `partants`.
       final k = _cascadeSurScoresCalcules(c);
@@ -305,7 +310,8 @@ void main() {
       expect(pronostic.typePariRenseigne, isTrue);
     });
 
-    test('A26-CONV-5.2 — le libellé et le type explicite ne se contredisent '
+    test(
+        'A26-CONV-5.2 — le libellé et le type explicite ne se contredisent '
         'JAMAIS (balayage)', () {
       int verifies = 0;
       for (int s1 = 40; s1 <= 95; s1 += 5) {
@@ -330,7 +336,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-6 — NON-RÉGRESSION PERMANENTE du défaut COEX-4.2', () {
-    test('A26-CONV-6.1 — une mention « Quarté+ non disponible » ne peut plus '
+    test(
+        'A26-CONV-6.1 — une mention « Quarté+ non disponible » ne peut plus '
         'transformer une recommandation Tiercé en Quarté+', () {
       // Course qui, AVANT correction, produisait exactement la phrase fautive :
       // « Tiercé conseillé — 4 candidats IA fiables — Quarté+ non disponible PMU »
@@ -374,7 +381,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-7 — confianceGlobale strictement inchangée', () {
-    test('A26-CONV-7.1 — la confiance ne dépend pas du type de pari décidé', () {
+    test('A26-CONV-7.1 — la confiance ne dépend pas du type de pari décidé',
+        () {
       // La confiance est calculée AVANT et INDÉPENDAMMENT de la recommandation
       // (ia_pronostic_engine.dart:824-854, inchangé). Deux courses de MÊMES
       // scores mais de drapeaux PMU différents doivent donner la MÊME confiance.
@@ -395,7 +403,8 @@ void main() {
           reason: 'clamp 40–95 préservé');
     });
 
-    test('A26-CONV-7.2 — la confiance est stable et bornée sur un balayage', () {
+    test('A26-CONV-7.2 — la confiance est stable et bornée sur un balayage',
+        () {
       for (int s = 40; s <= 95; s += 5) {
         final c = _course(scores: [s * 1.0, 50, 45, 40, 35]);
         final p = IaPronosticEngine.genererPronostic(c, 'VINCENNES');
@@ -409,7 +418,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-8 — abstracteur sans seuil : vérification structurelle', () {
-    test('A26-CONV-8.1 — les types émis par la porte publique égalent ceux de '
+    test(
+        'A26-CONV-8.1 — les types émis par la porte publique égalent ceux de '
         'la cascade sur TOUS les drapeaux PMU', () {
       final scores = <double>[80, 66, 58, 52, 48, 44, 42, 40, 38, 36];
 

@@ -186,9 +186,8 @@ class _Collecteur extends RecursiveAstVisitor<void> {
 
   @override
   void visitConstructorDeclaration(ConstructorDeclaration n) {
-    final nom = n.name == null
-        ? '<constructeur>'
-        : '<constructeur.${n.name!.lexeme}>';
+    final nom =
+        n.name == null ? '<constructeur>' : '<constructeur.${n.name!.lexeme}>';
     _dans(nom, n, () => super.visitConstructorDeclaration(n));
   }
 
@@ -218,7 +217,8 @@ class _Collecteur extends RecursiveAstVisitor<void> {
     final parent = n.parent;
     if (parent is! ArgumentList) return null;
     final invoque = parent.parent;
-    if (invoque is SuperConstructorInvocation) return NatureEcriture.superArgument;
+    if (invoque is SuperConstructorInvocation)
+      return NatureEcriture.superArgument;
     if (invoque is ConstructorDeclaration) return NatureEcriture.argumentNomme;
     if (invoque is MethodInvocation) {
       if (invoque.methodName.name == 'copyWith') {
@@ -368,8 +368,8 @@ void main() {
       //    (b4_5, b1_t12_lot2c_*) et sa suppression n'apporterait rien. Ce
       //    test constate sa présence pour que sa disparition soit un CHOIX
       //    explicite et non une conséquence accidentelle d'un refactor.
-      final src = _codeSansCommentaires(
-          File('lib/providers/pmu_provider.dart'));
+      final src =
+          _codeSansCommentaires(File('lib/providers/pmu_provider.dart'));
       expect(
           RegExp(r'bool\s+appliquerVerdictGainPrediction\s*\(').hasMatch(src),
           isTrue,
@@ -411,12 +411,11 @@ class Ticket {
 
     test('T1.1 ajout de COMMENTAIRES : identité inchangée', () {
       final mute = reference
-          .replaceFirst('class Ticket {',
-              '// un commentaire\nclass Ticket { // un autre')
+          .replaceFirst(
+              'class Ticket {', '// un commentaire\nclass Ticket { // un autre')
           .replaceFirst('final double? montantOfficielPmu;',
               '/* bloc */ final double? montantOfficielPmu; // fin de ligne')
-          .replaceFirst('Ticket copyWith({',
-              '/// doc\n  Ticket copyWith({');
+          .replaceFirst('Ticket copyWith({', '/// doc\n  Ticket copyWith({');
       expect(cles(mute), base);
     });
 
@@ -427,8 +426,7 @@ class Ticket {
       expect(cles(mute), base);
     });
 
-    test('T1.3 REFORMATAGE (retours à la ligne déplacés, indentation ×2)',
-        () {
+    test('T1.3 REFORMATAGE (retours à la ligne déplacés, indentation ×2)', () {
       // Même code, mise en page entièrement différente : arguments éclatés
       // sur plusieurs lignes, indentation doublée. C'est ce que produit
       // `dart format` quand une ligne devient trop longue.
@@ -451,8 +449,7 @@ class Ticket {
       expect(cles(mute), base);
     });
 
-    test('T1.4 AJOUT D\'ACCOLADES sans changement fonctionnel : identique',
-        () {
+    test('T1.4 AJOUT D\'ACCOLADES sans changement fonctionnel : identique', () {
       // Le cas exact qui faisait échouer l'ancienne garde.
       const avecAccolades = '''
 class Ticket {
@@ -497,8 +494,8 @@ class Ticket {
 
     test('T2.1 écriture SUPPLÉMENTAIRE dans une méthode déjà autorisée', () {
       // Le piège que la clé `chemin + méthode` seule ne verrait PAS.
-      final mute = reference.replaceFirst('void autre() {}',
-          'void autre() { montantOfficielPmu = 1.0; }');
+      final mute = reference.replaceFirst(
+          'void autre() {}', 'void autre() { montantOfficielPmu = 1.0; }');
       expect(cles(mute), isNot(base));
       expect(cles(mute).difference(base).length, 1);
       expect(cles(mute).difference(base).first, contains('autre'));
@@ -526,8 +523,7 @@ class Ticket {
     });
 
     test('T2.3 écriture DÉPLACÉE dans une autre méthode', () {
-      final mute = reference.replaceFirst(
-          'void autre() {}',
+      final mute = reference.replaceFirst('void autre() {}',
           'void autre() {}\n  Ticket copie({double? montantOfficielPmu}) =>\n      Ticket(montantOfficielPmu: montantOfficielPmu);');
       final nouvelles = cles(mute).difference(base);
       expect(nouvelles, isNotEmpty);
@@ -536,14 +532,14 @@ class Ticket {
 
     test('T2.4 CHAMP différent (écriture d\'un champ protégé non autorisé)',
         () {
-      final mute = reference.replaceFirst('void autre() {}',
-          'void autre() { remboursementPmu = 2.0; }');
+      final mute = reference.replaceFirst(
+          'void autre() {}', 'void autre() { remboursementPmu = 2.0; }');
       expect(cles(mute), isNot(base));
     });
 
     test('T2.5 affectation par `this.` détectée comme la même méthode', () {
-      final mute = reference.replaceFirst('void autre() {}',
-          'void autre() { this.montantOfficielPmu = 3.0; }');
+      final mute = reference.replaceFirst(
+          'void autre() {}', 'void autre() { this.montantOfficielPmu = 3.0; }');
       final diff = cles(mute).difference(base);
       expect(diff, isNotEmpty);
       expect(diff.first, contains('autre'));
@@ -551,8 +547,7 @@ class Ticket {
 
     test('T2.6 une LECTURE n\'est pas une écriture', () {
       final mute = reference.replaceFirst(
-          'void autre() {}',
-          'double? lire() => montantOfficielPmu;');
+          'void autre() {}', 'double? lire() => montantOfficielPmu;');
       // Aucun site ajouté : une lecture ne modifie rien.
       expect(collecter('lib/x.dart', contenu: mute).length,
           collecter('lib/x.dart', contenu: reference).length);
@@ -680,7 +675,8 @@ class Ticket {
       for (final c in declare.keys) {
         final attendu = declare[c]!;
         final trouve = reels[c] ?? 0;
-        if (trouve > attendu) surnombre.add('$c (déclaré $attendu, trouvé $trouve)');
+        if (trouve > attendu)
+          surnombre.add('$c (déclaré $attendu, trouvé $trouve)');
       }
       surnombre.sort();
 
@@ -777,10 +773,12 @@ class Ticket {
     });
 
     test('G3.2 la voie sécurisée est le SEUL point d\'entrée exposé', () {
-      final src = _codeSansCommentaires(
-          File('lib/providers/pmu_provider.dart'));
-      expect(src.contains('Future<IssueEcritureGain> '
-          'appliquerVerdictGainPredictionSecurise('), isTrue,
+      final src =
+          _codeSansCommentaires(File('lib/providers/pmu_provider.dart'));
+      expect(
+          src.contains('Future<IssueEcritureGain> '
+              'appliquerVerdictGainPredictionSecurise('),
+          isTrue,
           reason: 'la voie sécurisée doit exister et rendre une issue à '
               'quatre états');
       // Elle doit être la SEULE à recevoir un `ResultatOfficielCourse` pour

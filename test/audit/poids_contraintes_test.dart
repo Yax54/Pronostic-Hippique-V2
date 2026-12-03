@@ -28,61 +28,148 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
-final List<String> kEnrichis =
-    kCles.where((k) => !kBase.contains(k)).toList();
+final List<String> kEnrichis = kCles.where((k) => !kBase.contains(k)).toList();
 
 /// Facteurs de gradient RÉELS (ia_memory_service.dart:4066-4088). NON MODIFIÉS.
 const Map<String, double> kFacteur = <String, double>{
-  'forme': 1.0, 'gains': 1.0, 'record': 1.0, 'cote': 1.0,
-  'constance': 1.0, 'victoires': 1.0, 'discipline': 1.0,
-  'distSpec': 0.5, 'jockey': 0.5, 'repos': 0.3, 'hippo': 0.4,
-  'entraineur': 0.4, 'elo': 0.5, 'terrain': 0.5, 'divergence': 0.4,
-  'poidsRel': 0.3, 'progression': 0.4, 'mouvCote': 0.5, 'placeDepart': 0.3,
+  'forme': 1.0,
+  'gains': 1.0,
+  'record': 1.0,
+  'cote': 1.0,
+  'constance': 1.0,
+  'victoires': 1.0,
+  'discipline': 1.0,
+  'distSpec': 0.5,
+  'jockey': 0.5,
+  'repos': 0.3,
+  'hippo': 0.4,
+  'entraineur': 0.4,
+  'elo': 0.5,
+  'terrain': 0.5,
+  'divergence': 0.4,
+  'poidsRel': 0.3,
+  'progression': 0.4,
+  'mouvCote': 0.5,
+  'placeDepart': 0.3,
 };
 
 /// Bornes RÉELLES de `clamp()` (ia_memory_models.dart:731-750).
 const Map<String, double> kBas = <String, double>{
-  'forme': 0.05, 'gains': 0.04, 'record': 0.03, 'cote': 0.05,
-  'constance': 0.03, 'victoires': 0.01, 'discipline': 0.01,
-  'distSpec': 0.03, 'jockey': 0.02, 'repos': 0.01, 'hippo': 0.01,
-  'entraineur': 0.01, 'elo': 0.01, 'terrain': 0.01, 'divergence': 0.01,
-  'poidsRel': 0.01, 'progression': 0.01, 'mouvCote': 0.02, 'placeDepart': 0.01,
+  'forme': 0.05,
+  'gains': 0.04,
+  'record': 0.03,
+  'cote': 0.05,
+  'constance': 0.03,
+  'victoires': 0.01,
+  'discipline': 0.01,
+  'distSpec': 0.03,
+  'jockey': 0.02,
+  'repos': 0.01,
+  'hippo': 0.01,
+  'entraineur': 0.01,
+  'elo': 0.01,
+  'terrain': 0.01,
+  'divergence': 0.01,
+  'poidsRel': 0.01,
+  'progression': 0.01,
+  'mouvCote': 0.02,
+  'placeDepart': 0.01,
 };
 const Map<String, double> kHaut = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
   'placeDepart': 0.07,
 };
 
 /// Valeurs du CONSTRUCTEUR (ia_memory_models.dart:592-612). Vérifiées par G0.
 const Map<String, double> kDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
 /// Poids RÉELLEMENT appris au 13/11/2026 (3871 mises à jour). [REEL]
 const Map<String, double> kPoidsNov = <String, double>{
-  'forme': 0.0587743673, 'gains': 0.0401813881, 'record': 0.0301360411,
-  'cote': 0.4018138807, 'constance': 0.1239518902, 'victoires': 0.1506802053,
-  'discipline': 0.0100453470, 'distSpec': 0.0538273691, 'jockey': 0.0200906940,
-  'repos': 0.0100453470, 'hippo': 0.0100453470, 'entraineur': 0.0100453470,
-  'elo': 0.0100453470, 'terrain': 0.0100453470, 'divergence': 0.0100453470,
-  'poidsRel': 0.0100453470, 'progression': 0.0100453470,
-  'mouvCote': 0.0200906940, 'placeDepart': 0.0100453470,
+  'forme': 0.0587743673,
+  'gains': 0.0401813881,
+  'record': 0.0301360411,
+  'cote': 0.4018138807,
+  'constance': 0.1239518902,
+  'victoires': 0.1506802053,
+  'discipline': 0.0100453470,
+  'distSpec': 0.0538273691,
+  'jockey': 0.0200906940,
+  'repos': 0.0100453470,
+  'hippo': 0.0100453470,
+  'entraineur': 0.0100453470,
+  'elo': 0.0100453470,
+  'terrain': 0.0100453470,
+  'divergence': 0.0100453470,
+  'poidsRel': 0.0100453470,
+  'progression': 0.0100453470,
+  'mouvCote': 0.0200906940,
+  'placeDepart': 0.0100453470,
 };
 
 // ─── CONFIGURATIONS DE CONTRAINTES (§5) ────────────────────────────────────
@@ -94,12 +181,16 @@ class Config {
   final double? plancherCollectif; // null = contrainte collective ABSENTE
   final double? plafondCollectif;
 
-  const Config(this.nom, this.bas, this.haut,
-      this.plancherCollectif, this.plafondCollectif);
+  const Config(this.nom, this.bas, this.haut, this.plancherCollectif,
+      this.plafondCollectif);
 
   /// C0 — configuration ACTUELLE, à l'identique.
-  static Config actuelle() => Config('C0 ACTUEL',
-      Map<String, double>.from(kBas), Map<String, double>.from(kHaut), 0.18, 0.40);
+  static Config actuelle() => Config(
+      'C0 ACTUEL',
+      Map<String, double>.from(kBas),
+      Map<String, double>.from(kHaut),
+      0.18,
+      0.40);
 
   /// C1 — planchers individuels des 12 enrichis abaissés à 0.005.
   static Config planchersIndividuelsBas() {
@@ -107,13 +198,17 @@ class Config {
     for (final k in kEnrichis) {
       b[k] = 0.005;
     }
-    return Config('C1 PLANCHERS 0.005', b, Map<String, double>.from(kHaut),
-        0.18, 0.40);
+    return Config(
+        'C1 PLANCHERS 0.005', b, Map<String, double>.from(kHaut), 0.18, 0.40);
   }
 
   /// C2 — plancher COLLECTIF abaissé à 0.10, planchers individuels inchangés.
-  static Config plancherCollectifBas() => Config('C2 COLLECTIF 0.10',
-      Map<String, double>.from(kBas), Map<String, double>.from(kHaut), 0.10, 0.40);
+  static Config plancherCollectifBas() => Config(
+      'C2 COLLECTIF 0.10',
+      Map<String, double>.from(kBas),
+      Map<String, double>.from(kHaut),
+      0.10,
+      0.40);
 
   /// C3 — combinée : planchers individuels 0.005 ET collectif 0.10.
   static Config combinee() {
@@ -121,14 +216,19 @@ class Config {
     for (final k in kEnrichis) {
       b[k] = 0.005;
     }
-    return Config('C3 COMBINEE', b, Map<String, double>.from(kHaut), 0.10, 0.40);
+    return Config(
+        'C3 COMBINEE', b, Map<String, double>.from(kHaut), 0.10, 0.40);
   }
 
   /// C4 — RÉFÉRENCE EXPÉRIMENTALE : aucune contrainte collective.
   /// Sert UNIQUEMENT à comprendre l'influence du plafond/plancher de groupe.
   /// JAMAIS proposée comme configuration de production.
-  static Config sansCollectif() => Config('C4 SANS COLLECTIF',
-      Map<String, double>.from(kBas), Map<String, double>.from(kHaut), null, null);
+  static Config sansCollectif() => Config(
+      'C4 SANS COLLECTIF',
+      Map<String, double>.from(kBas),
+      Map<String, double>.from(kHaut),
+      null,
+      null);
 
   /// C5 — ISOLEMENT DU PLAFOND INDIVIDUEL : seul le haut de `placeDepart` est
   /// relevé (0.07 → 0.30). Tout le reste est identique à C0. Si `placeDepart`
@@ -136,8 +236,8 @@ class Config {
   static Config plafondIndividuelLeve() {
     final h = Map<String, double>.from(kHaut);
     h['placeDepart'] = 0.30;
-    return Config('C5 PLAFOND INDIV LEVE', Map<String, double>.from(kBas), h,
-        0.18, 0.40);
+    return Config(
+        'C5 PLAFOND INDIV LEVE', Map<String, double>.from(kBas), h, 0.18, 0.40);
   }
 }
 
@@ -166,7 +266,8 @@ Map<String, double> _appliquer(Map<String, double> entree, Config cfg) {
     }
     return w;
   }
-  final targetE = (e / total).clamp(cfg.plancherCollectif!, cfg.plafondCollectif!);
+  final targetE =
+      (e / total).clamp(cfg.plancherCollectif!, cfg.plafondCollectif!);
   final targetB = 1.0 - targetE;
   if (b > 0) {
     final f = targetB / b;
@@ -184,13 +285,24 @@ Map<String, double> _appliquer(Map<String, double> entree, Config cfg) {
 }
 
 IaPoidsAdaptatifs _ia(Map<String, double> v) => IaPoidsAdaptatifs(
-      forme: v['forme']!, gains: v['gains']!, record: v['record']!,
-      cote: v['cote']!, constance: v['constance']!, victoires: v['victoires']!,
-      discipline: v['discipline']!, distSpec: v['distSpec']!,
-      jockey: v['jockey']!, repos: v['repos']!, hippo: v['hippo']!,
-      entraineur: v['entraineur']!, elo: v['elo']!, terrain: v['terrain']!,
-      divergence: v['divergence']!, poidsRel: v['poidsRel']!,
-      progression: v['progression']!, mouvCote: v['mouvCote']!,
+      forme: v['forme']!,
+      gains: v['gains']!,
+      record: v['record']!,
+      cote: v['cote']!,
+      constance: v['constance']!,
+      victoires: v['victoires']!,
+      discipline: v['discipline']!,
+      distSpec: v['distSpec']!,
+      jockey: v['jockey']!,
+      repos: v['repos']!,
+      hippo: v['hippo']!,
+      entraineur: v['entraineur']!,
+      elo: v['elo']!,
+      terrain: v['terrain']!,
+      divergence: v['divergence']!,
+      poidsRel: v['poidsRel']!,
+      progression: v['progression']!,
+      mouvCote: v['mouvCote']!,
       placeDepart: v['placeDepart']!,
     );
 
@@ -198,15 +310,25 @@ Map<String, double> _etat(IaPoidsAdaptatifs p) =>
     {for (final k in kCles) k: p.getPoids(k)};
 
 void _ecrire(IaPoidsAdaptatifs p, Map<String, double> v) {
-  p.forme = v['forme']!; p.gains = v['gains']!; p.record = v['record']!;
-  p.cote = v['cote']!; p.constance = v['constance']!;
-  p.victoires = v['victoires']!; p.discipline = v['discipline']!;
-  p.distSpec = v['distSpec']!; p.jockey = v['jockey']!;
-  p.repos = v['repos']!; p.hippo = v['hippo']!;
-  p.entraineur = v['entraineur']!; p.elo = v['elo']!;
-  p.terrain = v['terrain']!; p.divergence = v['divergence']!;
-  p.poidsRel = v['poidsRel']!; p.progression = v['progression']!;
-  p.mouvCote = v['mouvCote']!; p.placeDepart = v['placeDepart']!;
+  p.forme = v['forme']!;
+  p.gains = v['gains']!;
+  p.record = v['record']!;
+  p.cote = v['cote']!;
+  p.constance = v['constance']!;
+  p.victoires = v['victoires']!;
+  p.discipline = v['discipline']!;
+  p.distSpec = v['distSpec']!;
+  p.jockey = v['jockey']!;
+  p.repos = v['repos']!;
+  p.hippo = v['hippo']!;
+  p.entraineur = v['entraineur']!;
+  p.elo = v['elo']!;
+  p.terrain = v['terrain']!;
+  p.divergence = v['divergence']!;
+  p.poidsRel = v['poidsRel']!;
+  p.progression = v['progression']!;
+  p.mouvCote = v['mouvCote']!;
+  p.placeDepart = v['placeDepart']!;
 }
 
 double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
@@ -217,10 +339,10 @@ String _p(double v) => '${(v * 100).toStringAsFixed(3)}%';
 class Bilan {
   final int cyclesSaturation;
   final double partEnrichis;
-  final int surBorne;       // critères enrichis à < 2 % d'une borne
-  final double domination;  // poids max / poids forme
-  final int paires;         // paires (enrichi > base) sur 84
-  final int baseRetrogrades;// critères de base dépassés par ≥ 1 enrichi, sur 7
+  final int surBorne; // critères enrichis à < 2 % d'une borne
+  final double domination; // poids max / poids forme
+  final int paires; // paires (enrichi > base) sur 84
+  final int baseRetrogrades; // critères de base dépassés par ≥ 1 enrichi, sur 7
   final Map<String, double> final_;
 
   const Bilan(this.cyclesSaturation, this.partEnrichis, this.surBorne,
@@ -265,7 +387,10 @@ Bilan _simuler(Config cfg, Map<String, double> depart,
   final enr = _somme(kEnrichis.map((k) => v[k]!));
   var surBorne = 0;
   for (final e in kEnrichis) {
-    final bas = cfg.bas[e]! * (enr / math.max(1e-12, _somme(kEnrichis.map((k) => math.max(cfg.bas[k]!, 1e-12)))));
+    final bas = cfg.bas[e]! *
+        (enr /
+            math.max(1e-12,
+                _somme(kEnrichis.map((k) => math.max(cfg.bas[k]!, 1e-12)))));
     if ((v[e]! - cfg.haut[e]!).abs() < 0.02 * cfg.haut[e]! ||
         v[e]! < bas * 1.02) {
       surBorne++;
@@ -287,7 +412,9 @@ Bilan _simuler(Config cfg, Map<String, double> depart,
 
 /// Scénarios de discrimination (§4) : qui « mérite » de la pertinence ?
 Map<String, double> _scenarioUnSeul() => <String, double>{
-      for (final k in kCles) k: 0.05, 'placeDepart': 0.30, 'forme': 0.02,
+      for (final k in kCles) k: 0.05,
+      'placeDepart': 0.30,
+      'forme': 0.02,
     };
 Map<String, double> _scenarioTousEnrichis() => <String, double>{
       for (final k in kCles) k: 0.05,
@@ -326,8 +453,8 @@ void main() {
     // GARDE 0a — les bornes de production recopiées par le harnais.
     var ecartBornes = 0.0;
     for (final k in kCles) {
-      ecartBornes = math.max(
-          ecartBornes, (kHaut[k]! - bornesProd[k]![1]).abs());
+      ecartBornes =
+          math.max(ecartBornes, (kHaut[k]! - bornesProd[k]![1]).abs());
     }
     // ignore: avoid_print
     print('[G0] plafonds du harnais vs `bornesIndividuelles()` : écart max = '
@@ -366,7 +493,8 @@ void main() {
           pire = k;
         }
         // 3. la PRODUCTION tient toujours ses propres bornes.
-        expect(reel.getPoids(k), greaterThanOrEqualTo(bornesProd[k]![0] - 1e-12),
+        expect(
+            reel.getPoids(k), greaterThanOrEqualTo(bornesProd[k]![0] - 1e-12),
             reason: 'production : plancher violé sur $k');
         expect(reel.getPoids(k), lessThanOrEqualTo(bornesProd[k]![1] + 1e-12),
             reason: 'production : plafond violé sur $k');
@@ -419,12 +547,15 @@ void main() {
       final v = <String, double>{
         for (final k in kCles)
           k: cfgAligne.bas[k]! +
-              alea2.nextDouble() * (cfgAligne.haut[k]! - cfgAligne.bas[k]!) * 1.3,
+              alea2.nextDouble() *
+                  (cfgAligne.haut[k]! - cfgAligne.bas[k]!) *
+                  1.3,
       };
       final reel = _ia(v)..clamp();
       final replique = _appliquer(v, cfgAligne);
       for (final k in kCles) {
-        ecartAligne = math.max(ecartAligne, (replique[k]! - reel.getPoids(k)).abs());
+        ecartAligne =
+            math.max(ecartAligne, (replique[k]! - reel.getPoids(k)).abs());
       }
     }
     // ignore: avoid_print
@@ -436,8 +567,7 @@ void main() {
     final c = IaPoidsAdaptatifs();
     var ecartDefaut = 0.0;
     for (final k in kCles) {
-      ecartDefaut =
-          math.max(ecartDefaut, (c.getPoids(k) - kDefaut[k]!).abs());
+      ecartDefaut = math.max(ecartDefaut, (c.getPoids(k) - kDefaut[k]!).abs());
     }
     // ignore: avoid_print
     print('[G0] constructeur vs kDefaut : écart max = ${_f(ecartDefaut)} '
@@ -503,7 +633,9 @@ void main() {
       final brutal = <String, double>{
         for (final k in kCles) k: kPoidsNov[k]!.clamp(kBas[k]!, kHaut[k]!),
       };
-      final debordes = kCles.where((k) => (brutal[k]! - kPoidsNov[k]!).abs() > 1e-12).toList();
+      final debordes = kCles
+          .where((k) => (brutal[k]! - kPoidsNov[k]!).abs() > 1e-12)
+          .toList();
       // ignore: avoid_print
       print('[G1.2] [REEL] état du 13/11/2026 : somme stockée = '
           '${_f(_somme(kPoidsNov.values))}');
@@ -538,7 +670,8 @@ void main() {
       final horsPlancher =
           kEnrichis.where((k) => x[k]! > kBas[k]! * 1.05).toList();
       // ignore: avoid_print
-      print('[G1.2] [REEL] ⇒ au point fixe, ${kEnrichis.length - horsPlancher.length}'
+      print(
+          '[G1.2] [REEL] ⇒ au point fixe, ${kEnrichis.length - horsPlancher.length}'
           ' des 12 enrichis sont à leur plancher ; seuls $horsPlancher le '
           'dépassent');
       expect(horsPlancher, <String>['distSpec'],
@@ -636,15 +769,18 @@ void main() {
           '${_f(c5.final_["placeDepart"]!)} '
           '(${(c5.final_["placeDepart"]! / c0.final_["placeDepart"]!).toStringAsFixed(3)}×)');
       // ignore: avoid_print
-      print('[G2.1] [SYNTH] ⇒ abaisser les planchers individuels (C1) ne change '
+      print(
+          '[G2.1] [SYNTH] ⇒ abaisser les planchers individuels (C1) ne change '
           'RIEN ici : pD ${_f(r["C1 PLANCHERS 0.005"]!.final_["placeDepart"]!)} '
           'vs ${_f(c0.final_["placeDepart"]!)} (gradient ascendant)');
-      expect(c5.final_['placeDepart']!, greaterThan(c0.final_['placeDepart']! * 1.5),
+      expect(c5.final_['placeDepart']!,
+          greaterThan(c0.final_['placeDepart']! * 1.5),
           reason: 'si le plafond individuel est la contrainte opérante, le '
               'relever doit faire monter le poids de façon marquée');
       expect(r['C1 PLANCHERS 0.005']!.final_['placeDepart']!,
           closeTo(c0.final_['placeDepart']!, 1e-9),
-          reason: 'avec un gradient POSITIF, les planchers ne contraignent pas');
+          reason:
+              'avec un gradient POSITIF, les planchers ne contraignent pas');
     });
 
     test('G2.2 — LES 12 enrichis deviennent tous discriminants (0.30)', () {
@@ -658,8 +794,8 @@ void main() {
       for (final cfg in _toutes()) {
         final b = _simuler(cfg, kDefaut, _scenarioTousEnrichis(), 20000);
         r[cfg.nom] = b;
-        final plafondAtteint =
-            cfg.plafondCollectif != null && (b.partEnrichis - cfg.plafondCollectif!).abs() < 1e-6;
+        final plafondAtteint = cfg.plafondCollectif != null &&
+            (b.partEnrichis - cfg.plafondCollectif!).abs() < 1e-6;
         // ignore: avoid_print
         print('[G2.2] [SYNTH] ${cfg.nom.padRight(20)} | '
             '${_p(b.partEnrichis).padLeft(7)} | '
@@ -669,8 +805,12 @@ void main() {
             '${b.domination.toStringAsFixed(2)}×');
       }
       // La prédiction forte : sous C0..C3 le PLAFOND COLLECTIF 0.40 borne.
-      for (final nom in <String>['C0 ACTUEL', 'C1 PLANCHERS 0.005',
-        'C2 COLLECTIF 0.10', 'C3 COMBINEE']) {
+      for (final nom in <String>[
+        'C0 ACTUEL',
+        'C1 PLANCHERS 0.005',
+        'C2 COLLECTIF 0.10',
+        'C3 COMBINEE'
+      ]) {
         expect(r[nom]!.partEnrichis, closeTo(0.40, 1e-6),
             reason: '$nom : quand les 12 enrichis discriminent, le plafond '
                 'collectif 0.40 est la contrainte opérante');
@@ -679,7 +819,8 @@ void main() {
           reason: 'sans plafond collectif, le groupe dépasse 0.40 : le plafond '
               'est donc bien ce qui l\'arrête');
       // ignore: avoid_print
-      print('[G2.2] [SYNTH] ⇒ C4 produit ${_p(r["C4 SANS COLLECTIF"]!.partEnrichis)} '
+      print(
+          '[G2.2] [SYNTH] ⇒ C4 produit ${_p(r["C4 SANS COLLECTIF"]!.partEnrichis)} '
           'soit ${(r["C4 SANS COLLECTIF"]!.partEnrichis / 0.40).toStringAsFixed(2)}× '
           'le plafond actuel : c\'est la mesure de l\'influence du plafond.');
     });
@@ -788,8 +929,7 @@ void main() {
   //  G3 — §4 : LE TEST DÉCISIF — un enrichi peut-il monter DU plancher ?
   // ═══════════════════════════════════════════════════════════════════════
   group('G3 — §4 : lever réelle du plancher par le gradient [REEL+SYNTH]', () {
-    test('G3.1 — un enrichi au plancher, seul à discriminer, monte-t-il ?',
-        () {
+    test('G3.1 — un enrichi au plancher, seul à discriminer, monte-t-il ?', () {
       // Protocole : on part du point fixe RÉEL (11/12 enrichis au plancher),
       // et on donne à UN SEUL enrichi une discrimination FORTE et POSITIVE.
       // Question exacte de l'utilisateur : « un critère enrichi initialement
@@ -805,10 +945,13 @@ void main() {
           '${_f(_somme(kEnrichis.map((k) => base[k]!)))}');
 
       for (final cible in <String>['placeDepart', 'elo', 'jockey', 'repos']) {
-        for (final cfg in <Config>[Config.actuelle(), Config.plafondIndividuelLeve()]) {
+        for (final cfg in <Config>[
+          Config.actuelle(),
+          Config.plafondIndividuelLeve()
+        ]) {
           // discrimination : la cible à 0.60 (très forte), tout le reste à 0.
-          final d = <String, double>{for (final k in kCles) k: 0.0}
-            ..[cible] = 0.60;
+          final d = <String, double>{for (final k in kCles) k: 0.0}..[cible] =
+              0.60;
           final p = _ia(Map<String, double>.from(base));
           final mo = <String, double>{};
           for (var i = 0; i < 20000; i++) {
@@ -832,7 +975,8 @@ void main() {
         _cycle(p0, d0, mo0, 0.08, Config.actuelle());
       }
       // ignore: avoid_print
-      print('[G3.1] [SYNTH] ⇒ placeDepart sous C0 atteint ${_f(p0.placeDepart)} '
+      print(
+          '[G3.1] [SYNTH] ⇒ placeDepart sous C0 atteint ${_f(p0.placeDepart)} '
           'alors que sa borne haute vaut 0.070000000 : plafond individuel '
           'ATTEINT, pas dépassé.');
       expect(p0.placeDepart, closeTo(kHaut['placeDepart']!, 0.007),
@@ -896,7 +1040,8 @@ void main() {
         print('[G3.3] [SYNTH]   placeDepart ${_f(v["placeDepart"]!)} '
             '${sup ? ">" : "<"} $b ${_f(v[b]!)}');
       }
-      final depasse = kBase.where((b) => v['placeDepart']! > v[b]! + 1e-12).length;
+      final depasse =
+          kBase.where((b) => v['placeDepart']! > v[b]! + 1e-12).length;
       // ignore: avoid_print
       print('[G3.3] [SYNTH] ⇒ placeDepart dépasse $depasse/7 critères de base '
           'lorsque son plafond individuel est relevé.');

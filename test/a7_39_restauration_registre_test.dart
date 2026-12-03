@@ -250,7 +250,8 @@ Map<String, dynamic> _entreeHeritee({
       'tsIntention': 1776000000000,
       'tsFinal': 1776000000001,
       'empreinteAvant': empreinteAvant,
-      'empreinteApres': empreinteApres.isEmpty ? empreinteAvant : empreinteApres,
+      'empreinteApres':
+          empreinteApres.isEmpty ? empreinteAvant : empreinteApres,
       'motif': 'importBackup',
       'nbChevauxAvant': 0,
       'nbChevauxApres': 0,
@@ -377,8 +378,8 @@ void main() {
       expect(store.contient(kCleRegistre), isFalse);
 
       final index = store.journal.length;
-      final etat = await EloService.instance
-          .importerDepuisBackup(_payloadEnrichi(ratings: importees, registre: registre));
+      final etat = await EloService.instance.importerDepuisBackup(
+          _payloadEnrichi(ratings: importees, registre: registre));
       await _laisserProgresser();
 
       final res = EloService.instance.dernierResultatImport!;
@@ -401,11 +402,14 @@ void main() {
       // ── 3. Le MODÈLE relit ce que le test a écrit ───────────────────────
       final relu = _registreRelu()!;
       expect(relu.interpretable, isTrue);
-      expect(relu.horloge, 3, reason: 'horloge NON avancée : aucun import greffé');
-      expect(relu.entrees.length, 2, reason: 'aucune entrée `importBackup` ajoutée');
+      expect(relu.horloge, 3,
+          reason: 'horloge NON avancée : aucun import greffé');
+      expect(relu.entrees.length, 2,
+          reason: 'aucune entrée `importBackup` ajoutée');
       expect(relu.entrees.map((e) => e.id), <int>[1, 2]);
       expect(relu.origine, OrigineRegistreElo.courante,
-          reason: 'A-2 : `courante` préservée UNIQUEMENT sur le chemin enrichi');
+          reason:
+              'A-2 : `courante` préservée UNIQUEMENT sur le chemin enrichi');
       expect(relu.schema, 3);
       expect(relu.version, 1);
 
@@ -430,7 +434,8 @@ void main() {
           reason: '`protegeApres` doit COÏNCIDER avec le diagnostic réel après '
               'restauration, mesuré sur le disque relu');
       expect(res.protegeApres, isTrue,
-          reason: 'registre restauré cohérent + origine `courante` ⇒ protection '
+          reason:
+              'registre restauré cohérent + origine `courante` ⇒ protection '
               'réellement constatée, donc publiée');
 
       // (a-bis) LE CHEMIN HISTORIQUE reste, lui, sur son contrat d'origine :
@@ -592,7 +597,8 @@ void main() {
           reason: 'la valeur publiée doit être CELLE du diagnostic réel après '
               'restauration, pas celle de l\'état antérieur de l\'appareil');
       expect(res.protegeApres, isTrue,
-          reason: 'protection CONSTATÉE après restauration alors qu\'elle était '
+          reason:
+              'protection CONSTATÉE après restauration alors qu\'elle était '
               'absente avant : preuve que la valeur vient de la relecture');
 
       // Exigence 9 : jamais de suppression de l'ancien registre.
@@ -620,8 +626,8 @@ void main() {
       // Suspension EXACTE de l'écriture du registre.
       final atteinte = store.armerSuspension('flutter.$kCleRegistre');
 
-      final futur = EloService.instance
-          .importerDepuisBackup(_payloadEnrichi(ratings: importees, registre: registre));
+      final futur = EloService.instance.importerDepuisBackup(
+          _payloadEnrichi(ratings: importees, registre: registre));
 
       await atteinte; // les ratings sont écrits, le registre est BLOQUÉ
 
@@ -716,24 +722,28 @@ void main() {
     test('M4a — registre illisible : refus anticipe, ratings intacts',
         () async {
       const importees = <String, double>{'A7Z NEW|TROT_ATTELE': 1700.0};
-      final payload = _payloadEnrichi(ratings: importees, registre: 'pas-du-json{');
+      final payload =
+          _payloadEnrichi(ratings: importees, registre: 'pas-du-json{');
       await verifierRefusAnticipe(
         libelle: 'M6-1',
         payload: payload,
         motifAttendu: MotifNonEcritureTemoin.registreEnrichiIllisible,
         registreAppareil: _registreBrut(
-          empreinte: _empreinteDe(const <String, double>{'A7Z VIEUX|TROT_ATTELE': 1500.0}),
+          empreinte: _empreinteDe(
+              const <String, double>{'A7Z VIEUX|TROT_ATTELE': 1500.0}),
           origine: 'courante',
         ),
       );
     });
 
-    test('M4b — registre incoherent avec ses ratings : refus anticipe', () async {
+    test('M4b — registre incoherent avec ses ratings : refus anticipe',
+        () async {
       const importees = <String, double>{'A7Z NEW|TROT_ATTELE': 1700.0};
       // Le registre déclare une empreinte qui ne décrit PAS les ratings joints.
       final payload = _payloadEnrichi(
         ratings: importees,
-        registre: _registreBrut(empreinte: 'ffff0000ffff0000', origine: 'courante'),
+        registre:
+            _registreBrut(empreinte: 'ffff0000ffff0000', origine: 'courante'),
       );
       await verifierRefusAnticipe(
         libelle: 'M6-2',
@@ -786,8 +796,8 @@ void main() {
       store.refuse.add('flutter.$kCleElo'); // setString → false sur les ratings
 
       final index = store.journal.length;
-      final etat = await EloService.instance
-          .importerDepuisBackup(_payloadEnrichi(ratings: importees, registre: registre));
+      final etat = await EloService.instance.importerDepuisBackup(
+          _payloadEnrichi(ratings: importees, registre: registre));
       await _laisserProgresser();
 
       final res = EloService.instance.dernierResultatImport!;
@@ -834,8 +844,8 @@ void main() {
       // est VÉRIFIÉE ci-dessous plutôt que supposée.
       store.getAllLeve.add(3);
 
-      final etat = await EloService.instance
-          .importerDepuisBackup(_payloadEnrichi(ratings: importees, registre: registre));
+      final etat = await EloService.instance.importerDepuisBackup(
+          _payloadEnrichi(ratings: importees, registre: registre));
       await _laisserProgresser();
 
       final res = EloService.instance.dernierResultatImport!;
@@ -847,7 +857,8 @@ void main() {
       // Exigence 3 de la correction : relecture non confirmée ⇒ la constatation
       // de protection ne peut pas avoir lieu, et n'est donc pas revendiquée.
       expect(res.protegeApres, isFalse,
-          reason: 'sans relecture confirmée, aucune protection n\'est constatée');
+          reason:
+              'sans relecture confirmée, aucune protection n\'est constatée');
       expect(res.issueTemoin, isNull);
       expect(res.motifNonEcriture, isNotNull,
           reason: 'un non-écrit doit TOUJOURS être motivé');
@@ -928,7 +939,8 @@ void main() {
       expect(store.aSupprimeDepuis(index), isFalse);
     });
 
-    test('M8 — sauvegarde sans registre ET appareil sans registre : aucun temoin',
+    test(
+        'M8 — sauvegarde sans registre ET appareil sans registre : aucun temoin',
         () async {
       const importees = <String, double>{'A7Z NEW|TROT_ATTELE': 1650.0};
       final index = store.journal.length;

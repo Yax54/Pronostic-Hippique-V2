@@ -104,9 +104,27 @@ void main() {
         'l\'état antérieur est rétabli', () async {
       // ── 1. État initial : 3 ratings + une clé prefs ────────────────────
       await depot.upsertEloEnLot(<LigneElo>[
-        const LigneElo(cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 1500.0, nb: 0, var_: 0.0),
-        const LigneElo(cle: 'BETA|trot', nomOrigine: 'BETA', discipline: 'trot', rating: 1600.0, nb: 0, var_: 0.0),
-        const LigneElo(cle: 'GAMMA|galop', nomOrigine: 'GAMMA', discipline: 'galop', rating: 1400.0, nb: 0, var_: 0.0),
+        const LigneElo(
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
+        const LigneElo(
+            cle: 'BETA|trot',
+            nomOrigine: 'BETA',
+            discipline: 'trot',
+            rating: 1600.0,
+            nb: 0,
+            var_: 0.0),
+        const LigneElo(
+            cle: 'GAMMA|galop',
+            nomOrigine: 'GAMMA',
+            discipline: 'galop',
+            rating: 1400.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.31}');
@@ -142,9 +160,19 @@ void main() {
       await prefs.setString('ia_poids_v3', '{"forme":0.99}');
       await prefs.setString('cle_apparue_pendant_la_restauration', 'pollution');
       await depot.upsertElo(const LigneElo(
-          cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 9999.0, nb: 0, var_: 0.0));
+          cle: 'ALPHA|trot',
+          nomOrigine: 'ALPHA',
+          discipline: 'trot',
+          rating: 9999.0,
+          nb: 0,
+          var_: 0.0));
       await depot.upsertElo(const LigneElo(
-          cle: 'DELTA|trot', nomOrigine: 'DELTA', discipline: 'trot', rating: 1111.0, nb: 0, var_: 0.0));
+          cle: 'DELTA|trot',
+          nomOrigine: 'DELTA',
+          discipline: 'trot',
+          rating: 1111.0,
+          nb: 0,
+          var_: 0.0));
 
       expect(prefs.getString('ia_poids_v3'), '{"forme":0.99}');
       expect(await depot.lireElo('DELTA|trot'), isNotNull,
@@ -200,7 +228,13 @@ void main() {
         'interruption APRÈS les écritures mais AVANT les contrôles : les '
         'données sont conservées, jamais annulées', () async {
       await depot.upsertEloEnLot(<LigneElo>[
-        const LigneElo(cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 1500.0, nb: 0, var_: 0.0),
+        const LigneElo(
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.31}');
@@ -223,7 +257,12 @@ void main() {
       // Données réellement appliquées :
       await prefs.setString('ia_poids_v3', '{"forme":0.77}');
       await depot.upsertElo(const LigneElo(
-          cle: 'NOUVEAU|trot', nomOrigine: 'NOUVEAU', discipline: 'trot', rating: 1234.0, nb: 0, var_: 0.0));
+          cle: 'NOUVEAU|trot',
+          nomOrigine: 'NOUVEAU',
+          discipline: 'trot',
+          rating: 1234.0,
+          nb: 0,
+          var_: 0.0));
       // Puis le marqueur, juste avant les contrôles — et le processus meurt.
       depot.ecrireMeta(kMetaRestaurationAppliquee, instantane.chemin);
 
@@ -256,8 +295,12 @@ void main() {
         'est appliqué, la restauration n\'est pas déclarée réussie', () async {
       await depot.upsertEloEnLot(<LigneElo>[
         const LigneElo(
-            cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot',
-            rating: 1500.0, nb: 0, var_: 0.0),
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.31}');
@@ -280,8 +323,12 @@ void main() {
       // meurt. MAIS l'état est incohérent : une clé critique a disparu.
       await prefs.setString('ia_poids_v3', '{"forme":0.77}');
       await depot.upsertElo(const LigneElo(
-          cle: 'NOUVEAU|trot', nomOrigine: 'NOUVEAU', discipline: 'trot',
-          rating: 1234.0, nb: 0, var_: 0.0));
+          cle: 'NOUVEAU|trot',
+          nomOrigine: 'NOUVEAU',
+          discipline: 'trot',
+          rating: 1234.0,
+          nb: 0,
+          var_: 0.0));
       // On retire toutes les clés critiques : les contrôles DOIVENT échouer.
       await prefs.remove('ia_poids_v3');
       await depot.ecrireMeta(kMetaRestaurationAppliquee, instantane.chemin);
@@ -320,8 +367,12 @@ void main() {
     test('§2 — reprise idempotente : un second appel ne fait rien', () async {
       await depot.upsertEloEnLot(<LigneElo>[
         const LigneElo(
-            cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot',
-            rating: 1500.0, nb: 0, var_: 0.0),
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{}');
@@ -358,8 +409,20 @@ void main() {
     test('interruption PENDANT le retour arrière : le rejeu est idempotent',
         () async {
       await depot.upsertEloEnLot(<LigneElo>[
-        const LigneElo(cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 1500.0, nb: 0, var_: 0.0),
-        const LigneElo(cle: 'BETA|trot', nomOrigine: 'BETA', discipline: 'trot', rating: 1600.0, nb: 0, var_: 0.0),
+        const LigneElo(
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
+        const LigneElo(
+            cle: 'BETA|trot',
+            nomOrigine: 'BETA',
+            discipline: 'trot',
+            rating: 1600.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.31}');
@@ -375,7 +438,12 @@ void main() {
       // Pollution, puis un PREMIER retour arrière mené à son terme.
       await prefs.setString('ia_poids_v3', '{"forme":0.99}');
       await depot.upsertElo(const LigneElo(
-          cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 9999.0, nb: 0, var_: 0.0));
+          cle: 'ALPHA|trot',
+          nomOrigine: 'ALPHA',
+          discipline: 'trot',
+          rating: 9999.0,
+          nb: 0,
+          var_: 0.0));
       final premier = await transaction.annuler(instantane);
       expect(premier.reussie, isTrue);
       expect(prefs.getString('ia_poids_v3'), '{"forme":0.31}');
@@ -413,7 +481,13 @@ void main() {
         'instantané disparu : l\'état est déclaré irrécupérable, aucune donnée '
         'n\'est supprimée', () async {
       await depot.upsertEloEnLot(<LigneElo>[
-        const LigneElo(cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 1500.0, nb: 0, var_: 0.0),
+        const LigneElo(
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.42}');
@@ -471,7 +545,8 @@ void main() {
         (l) => l['etape'] == 'intention',
         orElse: () => <String, Object?>{},
       );
-      expect(intention, isNotEmpty, reason: 'l\'intention doit être journalisée');
+      expect(intention, isNotEmpty,
+          reason: 'l\'intention doit être journalisée');
       final detail = jsonDecode('${intention['detail']}') as Map;
       expect(detail['instantane'], instantane.chemin,
           reason: 'le chemin de l\'instantané doit être consigné');
@@ -481,7 +556,13 @@ void main() {
 
     test('l\'instantané couvre réellement les quatre supports', () async {
       await depot.upsertEloEnLot(<LigneElo>[
-        const LigneElo(cle: 'ALPHA|trot', nomOrigine: 'ALPHA', discipline: 'trot', rating: 1500.0, nb: 0, var_: 0.0),
+        const LigneElo(
+            cle: 'ALPHA|trot',
+            nomOrigine: 'ALPHA',
+            discipline: 'trot',
+            rating: 1500.0,
+            nb: 0,
+            var_: 0.0),
       ]);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{}');

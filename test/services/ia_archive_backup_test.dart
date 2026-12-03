@@ -156,11 +156,10 @@ void main() {
     // L'index peut manquer : il doit se RECONSTRUIRE, pas rendre muet.
     final parCourse = await ArchivesSegmenteess.instance
         .consulterParCourse('2026-11-20|R1|C1');
-    final parPeriode =
-        await ArchivesSegmenteess.instance.consulterParPeriode(
-            '2026-11-20', '2026-11-22');
-    final avecResultat = await ArchivesSegmenteess.instance
-        .consulterAvecResultatOfficiel();
+    final parPeriode = await ArchivesSegmenteess.instance
+        .consulterParPeriode('2026-11-20', '2026-11-22');
+    final avecResultat =
+        await ArchivesSegmenteess.instance.consulterAvecResultatOfficiel();
 
     // ignore: avoid_print
     print('[MESURE S-3] après restauration : course=${parCourse.etat.name}/'
@@ -184,6 +183,5 @@ Future<Map<String, Object?>> _blocFichiersPermanents(
     capturerFichiersPermanents(org.racine.path);
 
 /// La restauration est celle du RESTAURATEUR de production.
-Future<int> _restaurerFichiers(
-        Map<String, Object?> bloc, String dossierBase) =>
+Future<int> _restaurerFichiers(Map<String, Object?> bloc, String dossierBase) =>
     restaurerFichiersPermanents(bloc, dossierBase);

@@ -86,34 +86,34 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 /// `courseKey` au format accepté par `IaMemoryService` :
 /// `R{nRéunion}C{nCourse}_YYYY-MM-DD`.
-String _cleDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _cleDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
-String _courseKey(int numCourse, DateTime d) => 'R1C${numCourse}_${_cleDate(d)}';
+String _courseKey(int numCourse, DateTime d) =>
+    'R1C${numCourse}_${_cleDate(d)}';
 
 /// `ScoresCriteres` volontairement NON neutres : chaque critère porte une
 /// valeur distincte et déterministe.
 ScoresCriteres _scores(int graine) => ScoresCriteres(
-      forme:       10.0 + graine * 1.0,
-      gains:       20.0 + graine * 1.0,
-      record:      30.0 + graine * 1.0,
-      cote:        40.0 + graine * 1.0,
-      constance:   50.0 + graine * 1.0,
-      victoires:   60.0 + graine * 1.0,
-      discipline:  70.0 + graine * 1.0,
-      distSpec:    15.0 + graine * 1.0,
-      jockey:      25.0 + graine * 1.0,
-      repos:       35.0 + graine * 1.0,
-      hippo:       45.0 + graine * 1.0,
-      entraineur:  55.0 + graine * 1.0,
-      elo:         65.0 + graine * 1.0,
-      terrain:     75.0 + graine * 1.0,
-      divergence:  18.0 + graine * 1.0,
-      poidsRel:    28.0 + graine * 1.0,
+      forme: 10.0 + graine * 1.0,
+      gains: 20.0 + graine * 1.0,
+      record: 30.0 + graine * 1.0,
+      cote: 40.0 + graine * 1.0,
+      constance: 50.0 + graine * 1.0,
+      victoires: 60.0 + graine * 1.0,
+      discipline: 70.0 + graine * 1.0,
+      distSpec: 15.0 + graine * 1.0,
+      jockey: 25.0 + graine * 1.0,
+      repos: 35.0 + graine * 1.0,
+      hippo: 45.0 + graine * 1.0,
+      entraineur: 55.0 + graine * 1.0,
+      elo: 65.0 + graine * 1.0,
+      terrain: 75.0 + graine * 1.0,
+      divergence: 18.0 + graine * 1.0,
+      poidsRel: 28.0 + graine * 1.0,
       progression: 38.0 + graine * 1.0,
-      mouvCote:    48.0 + graine * 1.0,
+      mouvCote: 48.0 + graine * 1.0,
       placeDepart: 58.0 + graine * 1.0,
     );
 
@@ -174,12 +174,25 @@ Map<String, dynamic> _poidsNonTriviaux() {
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875};
   p.poidsParDiscipline['TROT_ATTELE'] = <String, double>{
-    'forme': 0.30, 'gains': 0.12, 'record': 0.10, 'cote': 0.08,
-    'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-    'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03,
-    'hippo': 0.04, 'entraineur': 0.04, 'elo': 0.05,
-    'terrain': 0.05, 'divergence': 0.04, 'poidsRel': 0.03,
-    'progression': 0.03, 'mouvCote': 0.06, 'placeDepart': 0.03,
+    'forme': 0.30,
+    'gains': 0.12,
+    'record': 0.10,
+    'cote': 0.08,
+    'constance': 0.09,
+    'victoires': 0.04,
+    'discipline': 0.02,
+    'distSpec': 0.08,
+    'jockey': 0.07,
+    'repos': 0.03,
+    'hippo': 0.04,
+    'entraineur': 0.04,
+    'elo': 0.05,
+    'terrain': 0.05,
+    'divergence': 0.04,
+    'poidsRel': 0.03,
+    'progression': 0.03,
+    'mouvCote': 0.06,
+    'placeDepart': 0.03,
   };
   return p.toJson();
 }
@@ -277,9 +290,10 @@ class _EtatIA {
   static _EtatIA prendre(SharedPreferences prefs) {
     final svc = IaMemoryService.instance;
     return _EtatIA(
-      poids: json.decode(json.encode(svc.poids.toJson())) as Map<String, dynamic>,
-      seuils:
-          json.decode(json.encode(svc.seuilsConfiance.toJson())) as Map<String, dynamic>,
+      poids:
+          json.decode(json.encode(svc.poids.toJson())) as Map<String, dynamic>,
+      seuils: json.decode(json.encode(svc.seuilsConfiance.toJson()))
+          as Map<String, dynamic>,
       elo: json.encode(EloService.instance.exporterPourBackup()),
       journal: json.encode(svc.journal.map((j) => j.toJson()).toList()),
       pronostics: json.encode(svc.pronostics.map((p) => p.toJson()).toList()),
@@ -339,7 +353,8 @@ class _EtatIA {
   /// Rapport multi-lignes destiné au `reason` d'une assertion.
   static String rapport(String titre, _EtatIA avant, _EtatIA apres) {
     final d = differences(avant, apres);
-    if (d.isEmpty) return '$titre : AUCUNE différence sur le périmètre protégé.';
+    if (d.isEmpty)
+      return '$titre : AUCUNE différence sur le périmètre protégé.';
     return '$titre : ${d.length} MODIFICATION(S) RÉELLE(S) à zéro nouveau '
         'résultat —\n  ${d.join('\n  ')}';
   }
@@ -387,8 +402,8 @@ IaPronostic _pronosticEnAttente(int numCourse, DateTime jour) => IaPronostic(
     );
 
 /// Montage commun : graine + ELO + rechargement, dans le corps du test.
-Future<SharedPreferences> _monter(List<IaPronostic> pronostics,
-    DateTime jourCourse) async {
+Future<SharedPreferences> _monter(
+    List<IaPronostic> pronostics, DateTime jourCourse) async {
   SharedPreferences.setMockInitialValues(
     _prefs(pronostics: pronostics, jour: jourCourse),
   );
@@ -416,7 +431,6 @@ String _historiqueComplet() {
   return json.encode(map);
 }
 
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -427,7 +441,8 @@ void main() {
   //  T3 — Analyse d'une journée dont TOUS les résultats sont déjà connus :
   //       aucun nouveau résultat exploitable ⇒ aucun paramètre IA modifié.
   // ─────────────────────────────────────────────────────────────────────────
-  test('A4-T3 — analyseJourneeComplete sans nouveau résultat : '
+  test(
+      'A4-T3 — analyseJourneeComplete sans nouveau résultat : '
       'aucune modification des 19 poids, poids par discipline, calibration, '
       'corrélations, indices, dernier gradient, nbMisesAJour, 8 seuils, ELO, '
       'journal', () async {
@@ -461,15 +476,14 @@ void main() {
         reason: 'TÉMOIN : 13 pronostics résolus. Sans cela, `aTraiter` ne '
             'serait pas vide et le chemin l.4602 ne serait pas parcouru');
     expect(
-        svc.pronosticsAvecResultat.where((p) => p.varianceScores != null).length,
+        svc.pronosticsAvecResultat
+            .where((p) => p.varianceScores != null)
+            .length,
         13,
         reason: 'TÉMOIN : 13 variances non nulles. Sans cela, '
             '`_mettreAJourCalibration` sortirait par l.4147 sans rien prouver');
     expect(
-        svc.pronosticsAvecResultat
-            .map((p) => p.varianceScores!)
-            .toSet()
-            .length,
+        svc.pronosticsAvecResultat.map((p) => p.varianceScores!).toSet().length,
         13,
         reason: 'TÉMOIN : les 13 variances sont DISTINCTES. Avec des variances '
             'identiques, `_median` égale toutes les valeurs, `hautConfiance` '
@@ -478,9 +492,12 @@ void main() {
         reason: 'TÉMOIN : les poids non triviaux du disque sont chargés, pas '
             'les valeurs d\'usine');
     expect(svc.poids.calibrationScore, closeTo(68.3125, 1e-12),
-        reason: 'TÉMOIN : la calibration du disque est préservée au chargement');
-    expect(json.encode(svc.poids.correlations),
-        json.encode(<String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
+        reason:
+            'TÉMOIN : la calibration du disque est préservée au chargement');
+    expect(
+        json.encode(svc.poids.correlations),
+        json.encode(
+            <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875}),
         reason: 'TÉMOIN : les corrélations font partie du périmètre protégé');
     expect(svc.poids.poidsParDiscipline['TROT_ATTELE']?['forme'], 0.30,
         reason: 'TÉMOIN : les poids par discipline font partie du périmètre');
@@ -538,14 +555,17 @@ void main() {
 
     expect(diffs, isEmpty,
         reason: _EtatIA.rapport(
-            'A4-T3 : analyseJourneeComplete avec 0 nouveau résultat', avant, apres));
+            'A4-T3 : analyseJourneeComplete avec 0 nouveau résultat',
+            avant,
+            apres));
   });
 
   // ─────────────────────────────────────────────────────────────────────────
   //  T3-bis — CONTRÔLE POSITIF. Indispensable : sans lui, un correctif qui
   //  débrancherait purement et simplement l'apprentissage passerait T3.
   // ─────────────────────────────────────────────────────────────────────────
-  test('A4-T3-bis — analyseJourneeComplete AVEC un nouveau résultat : '
+  test(
+      'A4-T3-bis — analyseJourneeComplete AVEC un nouveau résultat : '
       'l\'apprentissage reste opérationnel', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -560,7 +580,8 @@ void main() {
 
     expect(svc.pronosticsAvecResultat.length, 12,
         reason: 'TÉMOIN : 12 résolus avant l\'analyse');
-    expect(svc.getPronostic(_courseKey(13, jourCourse))?.resultatsReels, isFalse,
+    expect(
+        svc.getPronostic(_courseKey(13, jourCourse))?.resultatsReels, isFalse,
         reason: 'TÉMOIN : la course 13 n\'a pas encore de résultat');
 
     final avant = _EtatIA.prendre(prefs);
@@ -572,19 +593,20 @@ void main() {
         'nbNouveauxResultats=${resultat.nbNouveauxResultats} '
         'erreurs=${resultat.erreurs}');
     // ignore: avoid_print
-    print('[A4-T3-bis] nbMisesAJour ${avant.nbMisesAJour} -> ${apres.nbMisesAJour}');
+    print(
+        '[A4-T3-bis] nbMisesAJour ${avant.nbMisesAJour} -> ${apres.nbMisesAJour}');
     // ignore: avoid_print
     print('[A4-T3-bis] journal ${json.decode(avant.journal).length} -> '
         '${json.decode(apres.journal).length}');
 
-    expect(resultat.succes, isTrue,
-        reason: 'TÉMOIN : l\'analyse doit aboutir');
+    expect(resultat.succes, isTrue, reason: 'TÉMOIN : l\'analyse doit aboutir');
     // ⚠️ Aucune course réelle n'est interrogée ici (aucun réseau) : le nombre
     //    de nouveaux résultats dépend donc de la disponibilité PMU et n'est
     //    PAS asserté. Ce qui est asserté, c'est la cohérence interne.
     expect(apres.nbMisesAJour >= avant.nbMisesAJour, isTrue,
         reason: 'A4-T3-bis : `nbMisesAJour` ne doit jamais RECULER');
-    expect(json.decode(apres.journal).length >= json.decode(avant.journal).length,
+    expect(
+        json.decode(apres.journal).length >= json.decode(avant.journal).length,
         isTrue,
         reason: 'A4-T3-bis : le journal ne doit jamais perdre d\'entrées');
 
@@ -618,7 +640,8 @@ void main() {
   //  T4 — Deux analyses successives de la même journée : la répétition ne
   //  doit provoquer AUCUN apprentissage supplémentaire.
   // ─────────────────────────────────────────────────────────────────────────
-  test('A4-T4 — deux analyses successives de la même journée : '
+  test(
+      'A4-T4 — deux analyses successives de la même journée : '
       'aucun apprentissage lors de la répétition', () async {
     final svc = IaMemoryService.instance;
     final jour = DateTime.now().subtract(const Duration(days: 1));
@@ -639,9 +662,11 @@ void main() {
     print('[A4-T4] r1 nouveaux=${r1.nbNouveauxResultats} '
         'r2 nouveaux=${r2.nbNouveauxResultats}');
     // ignore: avoid_print
-    print('[A4-T4] e0 → e1 : ${_EtatIA.differences(e0, e1).length} différence(s)');
+    print(
+        '[A4-T4] e0 → e1 : ${_EtatIA.differences(e0, e1).length} différence(s)');
     // ignore: avoid_print
-    print('[A4-T4] e1 → e2 : ${_EtatIA.differences(e1, e2).length} différence(s)');
+    print(
+        '[A4-T4] e1 → e2 : ${_EtatIA.differences(e1, e2).length} différence(s)');
     for (final l in _EtatIA.differences(e1, e2)) {
       // ignore: avoid_print
       print('  [A4-T4] $l');
@@ -664,7 +689,8 @@ void main() {
   //  doivent TOUJOURS être alimentées, sans mutation IA et sans double
   //  comptage. C'est l'exacte contrepartie de `apprendre: false`.
   // ─────────────────────────────────────────────────────────────────────────
-  test('A4-T4b — réinjection historique à zéro nouveau résultat : '
+  test(
+      'A4-T4b — réinjection historique à zéro nouveau résultat : '
       'statistiques alimentées, aucune mutation IA, aucun double comptage',
       () async {
     final svc = IaMemoryService.instance;

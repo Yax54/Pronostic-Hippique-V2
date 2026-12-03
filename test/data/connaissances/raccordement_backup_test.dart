@@ -84,7 +84,8 @@ void main() {
         () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.058}');
-      await prefs.setStringList('ia_rapports_v1', <String>['{"date":"2026-01-01"}']);
+      await prefs
+          .setStringList('ia_rapports_v1', <String>['{"date":"2026-01-01"}']);
       // Clé qu'AUCUNE liste du service ne connaît. Si l'export reposait sur une
       // liste recopiée à la main, elle serait absente du fichier.
       await prefs.setString('cle_inconnue_du_service_v99', 'valeur temoin');
@@ -155,7 +156,8 @@ void main() {
         () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('ia_poids_v3', '{"forme":0.123}');
-      await prefs.setStringList('ia_rapports_v1', <String>['{"date":"2026-02-02"}']);
+      await prefs
+          .setStringList('ia_rapports_v1', <String>['{"date":"2026-02-02"}']);
 
       final export = await BackupService.instance.exporterDonneesStructurees();
       expect(export.succes, isTrue, reason: export.erreur ?? '');
@@ -166,7 +168,8 @@ void main() {
           isNull);
 
       final import = await BackupService.instance
-          .restaurerDepuisContenuPourTest(File(export.filePath!).readAsStringSync());
+          .restaurerDepuisContenuPourTest(
+              File(export.filePath!).readAsStringSync());
       expect(import.succes, isTrue, reason: import.erreur ?? '');
 
       final apres = await SharedPreferences.getInstance();
@@ -187,23 +190,27 @@ void main() {
           variationMois: i * 1.25,
         );
       }
-      await const MigrateurEloPourTest().reporter(PontElo.instance.depotPourSauvegarde!, ratings);
+      await const MigrateurEloPourTest()
+          .reporter(PontElo.instance.depotPourSauvegarde!, ratings);
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('elo_service', jsonEncode(<String, Object?>{
-        for (final e in ratings.entries)
-          e.key: <String, Object?>{
-            'nom': e.value.nomCheval,
-            'rating': e.value.rating,
-            'nb': e.value.nbCourses,
-            'var': e.value.variationMois,
-          },
-      }));
+      await prefs.setString(
+          'elo_service',
+          jsonEncode(<String, Object?>{
+            for (final e in ratings.entries)
+              e.key: <String, Object?>{
+                'nom': e.value.nomCheval,
+                'rating': e.value.rating,
+                'nb': e.value.nbCourses,
+                'var': e.value.variationMois,
+              },
+          }));
       final export = await BackupService.instance.exporterDonneesStructurees();
       expect(export.succes, isTrue, reason: export.erreur ?? '');
 
       final import = await BackupService.instance
-          .restaurerDepuisContenuPourTest(File(export.filePath!).readAsStringSync());
+          .restaurerDepuisContenuPourTest(
+              File(export.filePath!).readAsStringSync());
       expect(import.succes, isTrue, reason: import.erreur ?? '');
 
       // Comparaison EXHAUSTIVE : les 200 clés, pas un échantillon.
@@ -232,12 +239,14 @@ void main() {
       blocs['prefs_complet'] = 'H4sIAAAAAAAAA+3OMQ0AAAgEsf3rBgcJ1AQ';
       racineConteneur['blocs'] = blocs;
 
-      final avant = (await SharedPreferences.getInstance()).getString('ia_poids_v3');
+      final avant =
+          (await SharedPreferences.getInstance()).getString('ia_poids_v3');
       final import = await BackupService.instance
           .restaurerDepuisContenuPourTest(jsonEncode(racineConteneur));
       expect(import.succes, isFalse);
       expect(import.erreur, contains('altérée'));
-      final apres = (await SharedPreferences.getInstance()).getString('ia_poids_v3');
+      final apres =
+          (await SharedPreferences.getInstance()).getString('ia_poids_v3');
       expect(apres, avant, reason: 'aucune écriture ne doit avoir eu lieu');
     });
 
@@ -278,7 +287,8 @@ void main() {
       // Le report vers le dépôt structuré a eu lieu : ELO présent.
       final depot = PontElo.instance.depotPourSauvegarde!;
       expect(await depot.compterElo(), greaterThan(0),
-          reason: '§4 : la restauration JSON doit avancer le magasin structuré, '
+          reason:
+              '§4 : la restauration JSON doit avancer le magasin structuré, '
               'sinon deux états divergents coexistent');
     });
   });
@@ -368,8 +378,7 @@ void main() {
       expect(fichierArchive.readAsStringSync(), 'AVANT',
           reason: 'les fichiers permanents doivent être rétablis');
       final elo = await depot.tireEloPourTest('TEMOIN|PLAT');
-      expect(elo, 1400.0,
-          reason: 'SQLite doit être rétabli exactement');
+      expect(elo, 1400.0, reason: 'SQLite doit être rétabli exactement');
     });
 
     test('le retour arrière est idempotent : rejouer ne dégrade pas', () async {
@@ -392,7 +401,8 @@ void main() {
       final p = await SharedPreferences.getInstance();
       expect(p.getString('ia_poids_v3'), 'ETAT_INITIAL');
       expect(b.prefsEcrites, a.prefsEcrites,
-          reason: 'un rejeu réécrit le même état complet, il ne l\'accumule pas');
+          reason:
+              'un rejeu réécrit le même état complet, il ne l\'accumule pas');
     });
 
     test('un instantané altéré est refusé : retour arrière impossible, et dit',
@@ -421,7 +431,8 @@ void main() {
 class MigrateurEloPourTest {
   const MigrateurEloPourTest();
 
-  Future<void> reporter(DepotSqlite depot, Map<String, EloScore> ratings) async {
+  Future<void> reporter(
+      DepotSqlite depot, Map<String, EloScore> ratings) async {
     for (final e in ratings.entries) {
       await depot.upsertElo(LigneElo(
         cle: e.key,

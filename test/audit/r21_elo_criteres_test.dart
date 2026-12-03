@@ -43,7 +43,8 @@ void main() {
       expect(etat(rating: 1685, prog: 75, nb: 8).estEligible, isTrue);
     });
 
-    test('S1-b · PROGRESSION : 60 est REFUSÉ, 60.0001 est accepté '
+    test(
+        'S1-b · PROGRESSION : 60 est REFUSÉ, 60.0001 est accepté '
         '(comparaison STRICTE)', () {
       expect(etat(prog: 60).estEligible, isFalse,
           reason: 'le code existant écrit `variation > 60`, pas `>=`');
@@ -79,7 +80,8 @@ void main() {
       expect(etat(prog: 90, rating: 1500, nb: 20).estEligible, isFalse);
     });
 
-    test('S1-g · le motif de refus nomme le PREMIER critère en échec, dans '
+    test(
+        'S1-g · le motif de refus nomme le PREMIER critère en échec, dans '
         'l\'ordre du code existant', () {
       expect(etat(prog: 10).motifNonEligible, contains('progression'));
       expect(etat(prog: 90, nb: 2).motifNonEligible, contains('nbCourses'));
@@ -124,7 +126,8 @@ void main() {
       expect(r.etat.progressionMois, 90, reason: 'nouvelle valeur conservée');
     });
 
-    test('S2-c · le cheval BAISSE mais satisfait toujours les critères → '
+    test(
+        'S2-c · le cheval BAISSE mais satisfait toujours les critères → '
         'MAINTIEN avec actualisation', () {
       final ResultatReevaluation r = reevaluerSurveillance(
         etat: etat(prog: 65, rating: 1620),
@@ -139,9 +142,9 @@ void main() {
 
     test('S2-d · le cheval ne satisfait PLUS les critères → RETRAIT', () {
       for (final EtatEloCheval e in <EtatEloCheval>[
-        etat(prog: 20),               // progression insuffisante
-        etat(nb: 3),                 // trop peu de courses
-        etat(rating: 1550),          // ELO insuffisant
+        etat(prog: 20), // progression insuffisante
+        etat(nb: 3), // trop peu de courses
+        etat(rating: 1550), // ELO insuffisant
       ]) {
         final ResultatReevaluation r = reevaluerSurveillance(
           etat: e,
@@ -190,7 +193,8 @@ void main() {
       expect(r.ecritureNecessaire, isFalse);
     });
 
-    test('S2-h · progression mensuelle : l\'évolution temporelle est LUE, '
+    test(
+        'S2-h · progression mensuelle : l\'évolution temporelle est LUE, '
         'jamais recalculée', () {
       // La valeur de `variationMois` est calculée par EloService. Ce module ne
       // doit ni la dériver du rating, ni l\'extrapoler.
@@ -204,7 +208,8 @@ void main() {
 
   // ══════════════════════════════════════════════════════════════════════
   group('S3 · la liste reflète les données ELO, jamais l\'inverse (§11)', () {
-    test('S3-a · une liste qui contient un cheval devenu inéligible provoque '
+    test(
+        'S3-a · une liste qui contient un cheval devenu inéligible provoque '
         'un RETRAIT, malgré sa présence', () {
       // C\'est exactement le défaut à éviter : « une ancienne liste ne doit pas
       // maintenir artificiellement un cheval qui ne satisfait plus les
@@ -217,7 +222,8 @@ void main() {
       expect(r.issue, IssueSurveillance.retire);
     });
 
-    test('S3-b · une liste qui NE contient PAS un cheval éligible provoque un '
+    test(
+        'S3-b · une liste qui NE contient PAS un cheval éligible provoque un '
         'AJOUT, malgré son absence', () {
       final ResultatReevaluation r = reevaluerSurveillance(
         etat: etat(rating: 1750, prog: 95, nb: 12),
@@ -253,7 +259,8 @@ void main() {
       expect(etat(nb: 8).memeEtatQue(etat(nb: 9)), isFalse);
     });
 
-    test('S4-c · même nom, mêmes valeurs, même discipline ⇒ état identique', () {
+    test('S4-c · même nom, mêmes valeurs, même discipline ⇒ état identique',
+        () {
       expect(etat().memeEtatQue(etat()), isTrue);
     });
   });

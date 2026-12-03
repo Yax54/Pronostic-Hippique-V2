@@ -147,39 +147,40 @@ class _StoreObservable extends SharedPreferencesStorePlatform {
 //  DONNÉES — valeurs choisies pour un calcul EXACT et vérifiable à la main
 // ═══════════════════════════════════════════════════════════════════════════
 
-const String _disc = 'Trot Attelé';        // → normalisé TROT_ATTELE
+const String _disc = 'Trot Attelé'; // → normalisé TROT_ATTELE
 const String _discNorm = 'TROT_ATTELE';
 const String _cleElo = 'elo_ratings_v2';
 
 String _cle(String nom) => '${nom.toUpperCase()}|$_discNorm';
 
-ZtPartant _partant(int num, {String? nom, double rating = 1500.0, int nbCourses = 20}) {
+ZtPartant _partant(int num,
+    {String? nom, double rating = 1500.0, int nbCourses = 20}) {
   final nomCheval = nom ?? 'CHEVAL_$num';
   return ZtPartant(
-      numero: '$num',
-      nom: nomCheval,
-      driver: 'DRIVER_$num',
-      entraineur: 'ENTR_$num',
-      proprietaire: 'PROP_$num',
-      gains: '${num * 10000}',
-      record: '1\'1${num % 10}"0',
-      musique: '1a2a3a4a5a',
-      cote: '4.0',
-      ageSexe: '${4 + num % 6} M',
-      poids: 57.0 + num,
-      placeDepartInt: num,
-      joursRepos: 10 + num,
-      hippodromeActuel: 'VINCENNES',
-      statsJockeyCsv: 'JOCKEY_$num|15|40|12',
-      statsHippodromeCsv: 'VINCENNES|20|45|15',
-      statsEntraineurCsv: 'ENTR_$num|12|33|8',
-      eloRating: rating,
-      eloNbCourses: nbCourses,
-      eloVariationMois: 0.0,
-      statsTerrainCsv: 'bon|6|2|4',
-      gainsDernierAn: num * 5000,
-      scoreIA: 100.0 - num,
-    );
+    numero: '$num',
+    nom: nomCheval,
+    driver: 'DRIVER_$num',
+    entraineur: 'ENTR_$num',
+    proprietaire: 'PROP_$num',
+    gains: '${num * 10000}',
+    record: '1\'1${num % 10}"0',
+    musique: '1a2a3a4a5a',
+    cote: '4.0',
+    ageSexe: '${4 + num % 6} M',
+    poids: 57.0 + num,
+    placeDepartInt: num,
+    joursRepos: 10 + num,
+    hippodromeActuel: 'VINCENNES',
+    statsJockeyCsv: 'JOCKEY_$num|15|40|12',
+    statsHippodromeCsv: 'VINCENNES|20|45|15',
+    statsEntraineurCsv: 'ENTR_$num|12|33|8',
+    eloRating: rating,
+    eloNbCourses: nbCourses,
+    eloVariationMois: 0.0,
+    statsTerrainCsv: 'bon|6|2|4',
+    gainsDernierAn: num * 5000,
+    scoreIA: 100.0 - num,
+  );
 }
 
 DateTime get _jour {
@@ -187,18 +188,31 @@ DateTime get _jour {
   return DateTime(n.year, n.month, n.day);
 }
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
 String _cleCourse(int r, int c, DateTime d) => 'R${r}C${c}_${_ddmmyyyy(d)}';
 
 const ScoresCriteres _critereNeutre = ScoresCriteres(
-  forme: 60, gains: 60, record: 60, cote: 60, constance: 60,
-  victoires: 60, discipline: 60, distSpec: 60, jockey: 60,
-  repos: 60, hippo: 60, entraineur: 60, elo: 60, terrain: 60,
-  divergence: 60, poidsRel: 60, progression: 60, mouvCote: 60,
+  forme: 60,
+  gains: 60,
+  record: 60,
+  cote: 60,
+  constance: 60,
+  victoires: 60,
+  discipline: 60,
+  distSpec: 60,
+  jockey: 60,
+  repos: 60,
+  hippo: 60,
+  entraineur: 60,
+  elo: 60,
+  terrain: 60,
+  divergence: 60,
+  poidsRel: 60,
+  progression: 60,
+  mouvCote: 60,
   placeDepart: 60,
 );
 
@@ -217,9 +231,8 @@ const String _kPoids =
 /// contradiction, sinon `_dateReelleDeLaCourse()` refuserait la fiche).
 ZtCourse _course(String courseKey, List<ZtPartant> partants) {
   final m = RegExp(r'_(\d{2})(\d{2})(\d{4})$').firstMatch(courseKey);
-  final dateStr = m != null
-      ? '${m.group(1)}${m.group(2)}${m.group(3)}'
-      : _ddmmyyyy(_jour);
+  final dateStr =
+      m != null ? '${m.group(1)}${m.group(2)}${m.group(3)}' : _ddmmyyyy(_jour);
   return ZtCourse(
     numCourse: 1,
     anchor: 'R21C1',
@@ -329,7 +342,8 @@ int _nb(String nom) =>
 ///    (`avecResultat.length < 5`) : aucun de ces trois chemins n'appelle
 ///    `_save()` à son tour. Donc **1 mutation = 1 écriture** de cette clé.
 int _ecrituresPronostics(_StoreObservable store) => store.journal
-    .where((k) => k == 'flutter.ia_pronostics_v2' || k == 'flutter.ia_pronostics_v2_gz')
+    .where((k) =>
+        k == 'flutter.ia_pronostics_v2' || k == 'flutter.ia_pronostics_v2_gz')
     .length;
 
 /// Écritures des shards de l'archive (`ia_archive_v1_YYYY-MM`).
@@ -355,7 +369,7 @@ Future<bool> _cycleDataRefresh({
 }) async {
   final bool resultatEnregistre =
       await IaMemoryService.instance.enregistrerResultat(
-    courseKey:     courseKey,
+    courseKey: courseKey,
     arriveeReelle: arrivee,
   );
   if (resultatEnregistre && avecElo) {
@@ -369,10 +383,10 @@ Future<bool> _cycleDataRefresh({
     //   l'application serait refusée (`identiteNonExploitable`) et AUCUN test
     //   basé sur ce helper ne mesurerait plus rien.
     await EloService.instance.mettreAJourApresArrivee(
-      arrivee:    arrivee,
-      partants:   partants,
+      arrivee: arrivee,
+      partants: partants,
       discipline: _disc,
-      courseKey:  courseKey,
+      courseKey: courseKey,
     );
   }
   return resultatEnregistre;
@@ -431,10 +445,8 @@ void main() {
           reason: 'T-A7-1a : CHEVAL_1 gagnant → 1500 + 18');
       expect(_rating('CHEVAL_2'), closeTo(1482.0, 0.001),
           reason: 'T-A7-1a : CHEVAL_2 perdant → 1500 - 18');
-      expect(_nb('CHEVAL_1'), 21,
-          reason: 'T-A7-1a : nbCourses 20 → 21');
-      expect(_nb('CHEVAL_2'), 21,
-          reason: 'T-A7-1a : nbCourses 20 → 21');
+      expect(_nb('CHEVAL_1'), 21, reason: 'T-A7-1a : nbCourses 20 → 21');
+      expect(_nb('CHEVAL_2'), 21, reason: 'T-A7-1a : nbCourses 20 → 21');
 
       // ── Persistance : le disque porte EXACTEMENT l'état RAM ─────────────
       final disque = _eloSurDisque(store);
@@ -466,9 +478,9 @@ void main() {
   //     CONDITIONNEMENT de l'appel — voir T-A7-4a, T-A7-5a, T-A7-6b et T-A7-14.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-2 — même arrivée rejouée', () {
-    test('T-A7-1b — CARACTÉRISATION de la primitive : un second appel '
-        'ré-applique le delta',
-        () async {
+    test(
+        'T-A7-1b — CARACTÉRISATION de la primitive : un second appel '
+        'ré-applique le delta', () async {
       final store = await _buildStore();
       final elo = _eloService();
 
@@ -479,7 +491,9 @@ void main() {
       // ── 1er appel : NOUVEAU résultat ────────────────────────────────────
       // ★ A7 (3.3-B2-e) — deux courses successives ⇒ deux identités.
       await elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: [p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: [p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(12, 1, _jour));
 
       final r1a = _rating('A');
@@ -489,7 +503,9 @@ void main() {
 
       // ── 2e appel : MÊME arrivée, MÊME résultat ──────────────────────────
       await elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: [p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: [p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(12, 2, _jour));
 
       final r1b = _rating('A');
@@ -524,9 +540,11 @@ void main() {
               'figée)');
     });
 
-    test('T-A7-2c — CARACTÉRISATION de la primitive : cumul chiffré après '
+    test(
+        'T-A7-2c — CARACTÉRISATION de la primitive : cumul chiffré après '
         'N rejeux', () async {
-      final store = await _buildStore();      final elo = _eloService();
+      final store = await _buildStore();
+      final elo = _eloService();
 
       final p1 = _partant(1, nom: 'A', rating: 1600.0);
       final p2 = _partant(2, nom: 'B', rating: 1500.0);
@@ -543,7 +561,9 @@ void main() {
         //   rejeux (protection B2-e) et le cumul mesuré serait nul — ce serait
         //   alors un test de refus, ce qu'il ne doit pas devenir.
         await elo.mettreAJourApresArrivee(
-            arrivee: arrivee, partants: <ZtPartant>[p1, p2], discipline: _disc,
+            arrivee: arrivee,
+            partants: <ZtPartant>[p1, p2],
+            discipline: _disc,
             courseKey: _cleCourse(13, i, _jour));
         final courant = _rating('A');
         mesures.add('passage $i : A $precedent → $courant '
@@ -586,7 +606,8 @@ void main() {
   //      l'état persisté. Aucune autre interprétation.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-3 — même arrivée après redémarrage', () {
-    test('T-A7-2b — CARACTÉRISATION : l\'état persisté ne contient aucune '
+    test(
+        'T-A7-2b — CARACTÉRISATION : l\'état persisté ne contient aucune '
         'trace des arrivées déjà traitées', () async {
       final store = await _buildStore();
       final elo = _eloService();
@@ -596,7 +617,9 @@ void main() {
       final arrivee = [1, 2];
 
       await elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: [p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: [p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(14, 1, _jour)); // ★ B2-e : identité exigée
       final apres1 = _rating('A');
 
@@ -623,7 +646,9 @@ void main() {
       //   après rechargement, pas un rejeu de la même course — celui-ci est
       //   refusé par la protection B2-e et relève du fichier B2-e.
       await elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: [p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: [p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(14, 2, _jour));
       final apres2 = _rating('A');
 
@@ -655,7 +680,8 @@ void main() {
   //     `data_refresh_service.dart` et EXÉCUTÉ par le helper.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-4 — arrivée déjà connue de la mémoire IA', () {
-    test('T-A7-4a — NORMATIF : un résultat DÉJÀ enregistré ne provoque '
+    test(
+        'T-A7-4a — NORMATIF : un résultat DÉJÀ enregistré ne provoque '
         'PLUS de mise à jour ELO', () async {
       final store = await _buildStore();
 
@@ -676,14 +702,14 @@ void main() {
       // ── Cycle 1 : NOUVEAU résultat, chemin de production corrigé ────────
       final bool retour1 = await _cycleDataRefresh(
         courseKey: ck,
-        arrivee:   arrivee,
-        partants:  partants,
+        arrivee: arrivee,
+        partants: partants,
       );
 
-      final resolu1   = IaMemoryService.instance.pronostics.single.resultatsReels;
-      final rating1   = _rating('CHEVAL_1');
-      final nb1       = _nb('CHEVAL_1');
-      final disque1   = _eloSurDisque(store);
+      final resolu1 = IaMemoryService.instance.pronostics.single.resultatsReels;
+      final rating1 = _rating('CHEVAL_1');
+      final nb1 = _nb('CHEVAL_1');
+      final disque1 = _eloSurDisque(store);
       final ecritures1 = store.ecrituresElo;
 
       expect(resolu1, isTrue,
@@ -695,13 +721,13 @@ void main() {
       // ── Cycle 2 : MÊME arrivée, déjà connue ─────────────────────────────
       final bool retour2 = await _cycleDataRefresh(
         courseKey: ck,
-        arrivee:   arrivee,
-        partants:  partants,
+        arrivee: arrivee,
+        partants: partants,
       );
 
-      final resolu2    = IaMemoryService.instance.pronostics.single.resultatsReels;
-      final rating2    = _rating('CHEVAL_1');
-      final nb2        = _nb('CHEVAL_1');
+      final resolu2 = IaMemoryService.instance.pronostics.single.resultatsReels;
+      final rating2 = _rating('CHEVAL_1');
+      final nb2 = _nb('CHEVAL_1');
       final ecritures2 = store.ecrituresElo;
 
       // ignore: avoid_print
@@ -710,16 +736,11 @@ void main() {
           '(cumul) $ecritures1 → $ecritures2');
 
       // ── La mémoire IA reste idempotente ─────────────────────────────────
-      expect(resolu2, isTrue,
-          reason: 'T-A7-4a : le résultat reste enregistré');
-      expect(
-        IaMemoryService.instance.pronostics.single.arriveeReelle,
-        arrivee,
-        reason: 'T-A7-4a : l\'arrivée n\'a pas été réécrite');
-      expect(
-        IaMemoryService.instance.pronostics.single.dateResultat,
-        isNotNull,
-        reason: 'T-A7-4a : la date de résultat est préservée');
+      expect(resolu2, isTrue, reason: 'T-A7-4a : le résultat reste enregistré');
+      expect(IaMemoryService.instance.pronostics.single.arriveeReelle, arrivee,
+          reason: 'T-A7-4a : l\'arrivée n\'a pas été réécrite');
+      expect(IaMemoryService.instance.pronostics.single.dateResultat, isNotNull,
+          reason: 'T-A7-4a : la date de résultat est préservée');
 
       // ── CORRECTION A7 : le 2e cycle est REFUSÉ et n'applique AUCUN ELO ──
       expect(retour2, isFalse,
@@ -740,7 +761,8 @@ void main() {
           reason: 'T-A7-4a : le disque reste aligné après le cycle 2');
     });
 
-    test('T-A7-4b — contrôle NÉGATIF : sans appel ELO, un résultat déjà connu '
+    test(
+        'T-A7-4b — contrôle NÉGATIF : sans appel ELO, un résultat déjà connu '
         'ne modifie RIEN', () async {
       final store = await _buildStore();
       final jour = _jour;
@@ -754,8 +776,8 @@ void main() {
         ],
       );
 
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       final ratingApres1 = _rating('CHEVAL_1');
       final nbApres1 = _nb('CHEVAL_1');
       final ecrituresAvant = store.ecrituresElo;
@@ -764,10 +786,10 @@ void main() {
       //    Prouve que `enregistrerResultat` seul ne touche JAMAIS l'ELO :
       //    même le chemin corrigé, s'il n'appelle pas l'ELO, ne le bouge pas.
       final bool retour2 = await _cycleDataRefresh(
-        courseKey:  ck,
-        arrivee:    arrivee,
-        partants:   partants,
-        avecElo:    false,
+        courseKey: ck,
+        arrivee: arrivee,
+        partants: partants,
+        avecElo: false,
       );
 
       expect(retour2, isFalse,
@@ -775,8 +797,7 @@ void main() {
       expect(_rating('CHEVAL_1'), closeTo(ratingApres1, 0.000001),
           reason: 'T-A7-4b : l\'ELO ne bouge pas — un résultat déjà connu '
               'n\'écrit rien');
-      expect(_nb('CHEVAL_1'), nbApres1,
-          reason: 'T-A7-4b : nbCourses inchangé');
+      expect(_nb('CHEVAL_1'), nbApres1, reason: 'T-A7-4b : nbCourses inchangé');
       expect(store.ecrituresElo, ecrituresAvant,
           reason: 'T-A7-4b : AUCUNE écriture ELO supplémentaire — '
               '`enregistrerResultat` seul est bien idempotent');
@@ -798,7 +819,8 @@ void main() {
   //  APRÈS : `false` empêche cet appel. C'est le test NORMATIF T-A7-5a.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-5 — course sans pronostic actif', () {
-    test('T-A7-5a — NORMATIF : la consignation ARCHIVE SEULE ne provoque '
+    test(
+        'T-A7-5a — NORMATIF : la consignation ARCHIVE SEULE ne provoque '
         'AUCUNE mise à jour ELO', () async {
       await _buildStore();
 
@@ -818,8 +840,8 @@ void main() {
       // ── Chemin de production CORRIGÉ : archive seule → false → pas d'ELO ─
       final bool retour = await _cycleDataRefresh(
         courseKey: ck,
-        arrivee:   arrivee,
-        partants:  partants,
+        arrivee: arrivee,
+        partants: partants,
       );
 
       final ratingApres = _rating('CHEVAL_1');
@@ -846,7 +868,8 @@ void main() {
           reason: 'T-A7-5a : nbCourses INCHANGÉ ($nbAvant → $nbApres)');
     });
 
-    test('T-A7-5b — contrôle NÉGATIF : le résultat archivé seul ne touche pas '
+    test(
+        'T-A7-5b — contrôle NÉGATIF : le résultat archivé seul ne touche pas '
         'l\'ELO', () async {
       await _buildStore();
       const ck = 'R99C2_COURSE_ABSENTE';
@@ -855,14 +878,13 @@ void main() {
       final nbAvant = _nb('CHEVAL_1');
 
       // ── Appel de `enregistrerResultat` SEUL ────────────────────────────
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: const <int>[1, 2]);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: const <int>[1, 2]);
 
       expect(_rating('CHEVAL_1'), closeTo(ratingAvant, 0.000001),
           reason: 'T-A7-5b : `_consignerResultatEnArchive()` ne touche pas '
               'l\'ELO — ce n\'est pas lui le responsable');
-      expect(_nb('CHEVAL_1'), nbAvant,
-          reason: 'T-A7-5b : nbCourses inchangé');
+      expect(_nb('CHEVAL_1'), nbAvant, reason: 'T-A7-5b : nbCourses inchangé');
 
       // ignore: avoid_print
       print('[T-A7-5b] résultat archivé seul : rating=$ratingAvant et '
@@ -878,7 +900,7 @@ void main() {
   //    • T-A7-6a : `EloService` SEUL. Deux applications cumulent quand elles
   //      portent sur DEUX COURSES DISTINCTES — c'est un fait CARACTÉRISÉ de
   //      l'API bas niveau : elle sérialise (file FIFO) mais ne déduplique pas
-      //      les courses différentes.
+  //      les courses différentes.
   //      ⚠️ B2-e : la primitive REFUSE désormais un rejeu de la MÊME course.
   //      Ce test ne mesure donc pas cette protection (elle est mesurée dans le
   //      fichier B2-e) mais bien le CUMUL, avec deux identités distinctes.
@@ -886,7 +908,8 @@ void main() {
   //      conditionnement de l'appel ELO). C'est CE test qui est normatif.
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-6 — traitements concurrents', () {
-    test('T-A7-6a — CARACTÉRISATION de la primitive : EloService seul cumule '
+    test(
+        'T-A7-6a — CARACTÉRISATION de la primitive : EloService seul cumule '
         'deux applications', () async {
       await _buildStore();
       final elo = _eloService();
@@ -904,10 +927,14 @@ void main() {
       //   primitive : deux courses = deux applications. Avec une clé unique, la
       //   seconde serait refusée et le test deviendrait un test de refus.
       final f1 = elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: <ZtPartant>[p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: <ZtPartant>[p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(61, 1, _jour));
       final f2 = elo.mettreAJourApresArrivee(
-          arrivee: arrivee, partants: <ZtPartant>[p1, p2], discipline: _disc,
+          arrivee: arrivee,
+          partants: <ZtPartant>[p1, p2],
+          discipline: _disc,
           courseKey: _cleCourse(61, 2, _jour));
       await Future.wait(<Future<void>>[f1, f2]);
 
@@ -932,7 +959,8 @@ void main() {
           reason: 'T-A7-6a : aucun effet de bord sur la mémoire IA');
     });
 
-    test('T-A7-6b — NORMATIF : deux cycles de production concurrents sur la '
+    test(
+        'T-A7-6b — NORMATIF : deux cycles de production concurrents sur la '
         'même course n\'appliquent l\'ELO qu\'UNE fois', () async {
       await _buildStore();
       final jour = _jour;
@@ -986,10 +1014,9 @@ void main() {
       final store = SharedPreferencesStorePlatform.instance as _StoreObservable;
       expect(_eloSurDisque(store)[_cle('CHEVAL_1')]['nb'], nbApres,
           reason: 'T-A7-6b : disque aligné sur la RAM');
-      expect(
-        _eloSurDisque(store)[_cle('CHEVAL_1')]['rating'],
-        closeTo(ratingApres, 0.001),
-        reason: 'T-A7-6b : le rating disque est celui de la RAM');
+      expect(_eloSurDisque(store)[_cle('CHEVAL_1')]['rating'],
+          closeTo(ratingApres, 0.001),
+          reason: 'T-A7-6b : le rating disque est celui de la RAM');
     });
   });
 
@@ -1054,8 +1081,9 @@ void main() {
 
       //  Aucun rating pour ce cheval → getScore() rend le défaut 1500.
       final inconnu = <ZtPartant>[_partant(7, nom: 'INCONNU_A7')];
-      final enrichi =
-          EloService.instance.enrichirAvecElo(inconnu, discipline: _disc).single;
+      final enrichi = EloService.instance
+          .enrichirAvecElo(inconnu, discipline: _disc)
+          .single;
 
       // ═════════════════════════════════════════════════════════════════════
       //  CE TEST A ÉTÉ RETOURNÉ APRÈS CORRECTION, ET VOICI POURQUOI CE N'EST
@@ -1116,7 +1144,8 @@ void main() {
   //  A — deux appels concurrents, `_load()` NON terminé
   // ─────────────────────────────────────────────────────────────────────────
   group('T-A7-8 — A : deux appels concurrents, _load() en vol', () {
-    test('T-A7-8a — les deux appels se suspendent sur le MÊME _load(), '
+    test(
+        'T-A7-8a — les deux appels se suspendent sur le MÊME _load(), '
         'et UNE SEULE mutation a lieu', () async {
       final store = await _buildStore();
       final jour = _jour;
@@ -1149,10 +1178,10 @@ void main() {
           reason: 'T-A7-8a témoin : `recharger()` a vidé la RAM — les deux '
               'appels vont donc devoir attendre le chargement');
 
-      final f1 = IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
-      final f2 = IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      final f1 = IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
+      final f2 = IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       await Future.wait(<Future<void>>[chargement, f1, f2]);
 
       final wApres = _ecrituresPronostics(store);
@@ -1175,7 +1204,8 @@ void main() {
           '${eApres - eAvant}');
 
       expect(wApres - wAvant, 1,
-          reason: 'T-A7-8a : MESURÉ — UNE SEULE mutation de `_pronostics[idx]`. '
+          reason:
+              'T-A7-8a : MESURÉ — UNE SEULE mutation de `_pronostics[idx]`. '
               'La seconde continuation du chargement a lu '
               '`resultatsReels == true` (garde l.3336) et est sortie. '
               'Mesuré : ${wApres - wAvant} écriture(s).');
@@ -1189,7 +1219,8 @@ void main() {
   //  B — même scénario, `_load()` DÉJÀ terminé
   // ─────────────────────────────────────────────────────────────────────────
   group('T-A7-9 — B : deux appels concurrents, _load() terminé', () {
-    test('T-A7-9a — le `await _load()` rend la main en microtâche même '
+    test(
+        'T-A7-9a — le `await _load()` rend la main en microtâche même '
         'chargé : UNE SEULE mutation', () async {
       final store = await _buildStore();
       final jour = _jour;
@@ -1210,10 +1241,10 @@ void main() {
       // `_loaded == true` : `_load()` sort immédiatement (l.2219). Le `await`
       // de la l.3318 rend néanmoins la main en microtâche : c'est le point
       // d'entrelacement résiduel, même sans chargement réel.
-      final f1 = IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
-      final f2 = IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      final f1 = IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
+      final f2 = IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       await Future.wait(<Future<void>>[f1, f2]);
 
       final wApres = _ecrituresPronostics(store);
@@ -1238,7 +1269,8 @@ void main() {
   //      avant la première mutation ?
   // ─────────────────────────────────────────────────────────────────────────
   group('T-A7-10 — C : atomicité de la garde', () {
-    test('T-A7-10a — un 2e appel lancé PENDANT le `_save()` du 1er voit '
+    test(
+        'T-A7-10a — un 2e appel lancé PENDANT le `_save()` du 1er voit '
         'déjà la mutation : il est refusé', () async {
       final store = await _buildStore();
       final jour = _jour;
@@ -1276,8 +1308,7 @@ void main() {
           resoluAuHook = mem.pronostics.single.resultatsReels;
           mutationsAuHook = _ecrituresPronostics(store);
           // 2e appel lancé ICI, alors que le 1er est suspendu.
-          await mem.enregistrerResultat(
-              courseKey: ck, arriveeReelle: arrivee);
+          await mem.enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
           secondResolu = mem.pronostics.single.resultatsReels;
         };
 
@@ -1312,7 +1343,8 @@ void main() {
               'appel s\'est exécuté pendant la suspension du 1er');
     });
 
-    test('T-A7-10b — PREUVE PAR LECTURE : aucun `await` entre la garde '
+    test(
+        'T-A7-10b — PREUVE PAR LECTURE : aucun `await` entre la garde '
         'et la mutation', () async {
       //  Contrôle NÉGATIF exécutable : la mesure de T-A7-10a ne vaudrait rien
       //  si la fenêtre garde→mutation contenait une suspension. On établit ici
@@ -1349,7 +1381,8 @@ void main() {
 
       expect(appelsHook, 1, reason: 'T-A7-10b : hook atteint une fois');
       expect(secondPendantLeSave, 1,
-          reason: 'T-A7-10b : la lecture faite depuis l\'intérieur de `_save()` '
+          reason:
+              'T-A7-10b : la lecture faite depuis l\'intérieur de `_save()` '
               'voit la mutation — la mutation précède donc la 1re suspension '
               'postérieure à la garde');
       expect(_ecrituresPronostics(store) - wAvant, 1,
@@ -1361,7 +1394,8 @@ void main() {
   //  D — `pronosticsEnAttente` peut-il devenir OBSOLÈTE ?
   // ─────────────────────────────────────────────────────────────────────────
   group('T-A7-11 — D : obsolescence du filtre pronosticsEnAttente', () {
-    test('T-A7-11a — le filtre rend une LISTE FIGÉE d\'objets FIGÉS : '
+    test(
+        'T-A7-11a — le filtre rend une LISTE FIGÉE d\'objets FIGÉS : '
         'après enregistrement, l\'objet filtré reste `!resultatsReels`',
         () async {
       await _buildStore();
@@ -1391,8 +1425,8 @@ void main() {
           reason: 'T-A7-11a témoin : elle est non résolue à la capture');
 
       // ── Résolution par le chemin de production ──────────────────────────
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
 
       final vivant = IaMemoryService.instance.pronostics.single;
       final filtre = pronosticsEnAttente.single;
@@ -1426,15 +1460,16 @@ void main() {
       for (final p in pronosticsEnAttente) {
         retoursFiltre.add(await _cycleDataRefresh(
           courseKey: p.courseKey,
-          arrivee:   arrivee,
-          partants:  partants,
+          arrivee: arrivee,
+          partants: partants,
         ));
       }
       final rApres = _rating('CHEVAL_1');
       final nApres = _nb('CHEVAL_1');
 
       // ignore: avoid_print
-      print('[T-A7-11a] 2e parcours du filtre obsolète | retours=$retoursFiltre '
+      print(
+          '[T-A7-11a] 2e parcours du filtre obsolète | retours=$retoursFiltre '
           '| ELO CHEVAL_1 : $rAvant → $rApres | nbCourses : $nAvant → $nApres');
 
       expect(retoursFiltre, <bool>[false],
@@ -1448,7 +1483,8 @@ void main() {
           reason: 'T-A7-11a : rating inchangé');
     });
 
-    test('T-A7-11b — contrôle NÉGATIF : un filtre RE-CALCULÉ ne contient '
+    test(
+        'T-A7-11b — contrôle NÉGATIF : un filtre RE-CALCULÉ ne contient '
         'plus la course et ne produit aucun ELO', () async {
       await _buildStore();
       final jour = _jour;
@@ -1461,8 +1497,8 @@ void main() {
           _item(courseKey: ck, course: _course(ck, partants)),
         ],
       );
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
 
       // Filtre recalculé APRÈS la résolution — ce que fait un NOUVEAU cycle.
       final filtre = IaMemoryService.instance.pronostics
@@ -1481,8 +1517,7 @@ void main() {
       }
       expect(_rating('CHEVAL_1'), closeTo(rAvant, 0.000001),
           reason: 'T-A7-11b : aucun ELO appliqué');
-      expect(_nb('CHEVAL_1'), nAvant,
-          reason: 'T-A7-11b : nbCourses inchangé');
+      expect(_nb('CHEVAL_1'), nAvant, reason: 'T-A7-11b : nbCourses inchangé');
 
       // ignore: avoid_print
       print('[T-A7-11b] filtre recalculé : ${filtre.length} élément(s) | ELO '
@@ -1511,17 +1546,18 @@ void main() {
 
       // ── ÉTAT 1 : NOUVEAU ────────────────────────────────────────────────
       final w0 = _ecrituresPronostics(store);
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       final w1 = _ecrituresPronostics(store);
       final date1 = IaMemoryService.instance.pronostics.single.dateResultat;
 
       expect(w1 - w0, 1, reason: 'T-A7-12a ÉTAT 1 : une mutation');
-      expect(date1, isNotNull, reason: 'T-A7-12a ÉTAT 1 : date de résultat posée');
+      expect(date1, isNotNull,
+          reason: 'T-A7-12a ÉTAT 1 : date de résultat posée');
 
       // ── ÉTAT 2 : DÉJÀ CONNU ─────────────────────────────────────────────
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       final w2 = _ecrituresPronostics(store);
       final date2 = IaMemoryService.instance.pronostics.single.dateResultat;
 
@@ -1537,7 +1573,8 @@ void main() {
               'preuve que la garde a bien court-circuité avant la mutation');
     });
 
-    test('T-A7-12b — ARCHIVE SEULE : écritures archive oui, mutations '
+    test(
+        'T-A7-12b — ARCHIVE SEULE : écritures archive oui, mutations '
         'pronostics NON, ELO NON', () async {
       final store = await _buildStore();
 
@@ -1572,7 +1609,8 @@ void main() {
           reason: 'T-A7-12b : rating inchangé');
     });
 
-    test('T-A7-12c — ARCHIVE SEULE avec fiche PRÉSENTE dans l\'archive : '
+    test(
+        'T-A7-12c — ARCHIVE SEULE avec fiche PRÉSENTE dans l\'archive : '
         'archive écrite, mémoire active NON, ELO NON', () async {
       final store = await _buildStore();
       const ckArchivee = 'R98C2_ARCHIVEE_A7';
@@ -1582,10 +1620,10 @@ void main() {
       await archive.charger();
       archive.enregistrerEviction(
         IaPronostic(
-          courseKey:     ckArchivee,
-          nomCourse:     'PRIX_ARCHIVE_A7',
-          hippodrome:    'VINCENNES',
-          discipline:    _disc,
+          courseKey: ckArchivee,
+          nomCourse: 'PRIX_ARCHIVE_A7',
+          hippodrome: 'VINCENNES',
+          discipline: _disc,
           datePronostic: _jour,
           scoresIA: const <String, double>{'CHEVAL_1': 90.0, 'CHEVAL_2': 80.0},
           scoresCriteres: const <String, ScoresCriteres>{
@@ -1633,7 +1671,8 @@ void main() {
           reason: 'T-A7-12c : rating ELO inchangé');
     });
 
-    test('T-A7-12d — ANNULÉ PAR RESET : génération périmée, 0 mutation, '
+    test(
+        'T-A7-12d — ANNULÉ PAR RESET : génération périmée, 0 mutation, '
         'contrôle positif sur une 2e course', () async {
       final store = await _buildStore();
       final jour = _jour;
@@ -1672,8 +1711,8 @@ void main() {
 
       // ── ÉTAT 4 : génération PÉRIMÉE → refus l.3310 ──────────────────────
       await IaMemoryService.instance.enregistrerResultat(
-        courseKey:        ckRefusee,
-        arriveeReelle:    const <int>[1, 2],
+        courseKey: ckRefusee,
+        arriveeReelle: const <int>[1, 2],
         generationAppelante: gen0,
       );
       final wApresRefus = _ecrituresPronostics(store);
@@ -1681,8 +1720,8 @@ void main() {
 
       // ── CONTRÔLE POSITIF : même appel, génération COURANTE ──────────────
       await IaMemoryService.instance.enregistrerResultat(
-        courseKey:        ckAcceptee,
-        arriveeReelle:    const <int>[1, 2],
+        courseKey: ckAcceptee,
+        arriveeReelle: const <int>[1, 2],
         generationAppelante: gen1,
       );
       final wApresAccept = _ecrituresPronostics(store);
@@ -1710,7 +1749,8 @@ void main() {
           reason: 'T-A7-12d CONTRÔLE POSITIF : exactement une mutation');
     });
 
-    test('T-A7-12e — branche ARCHIVE sous concurrence : une seule version '
+    test(
+        'T-A7-12e — branche ARCHIVE sous concurrence : une seule version '
         'résolue, donc idempotente elle aussi', () async {
       await _buildStore();
       const ckArchivee = 'R98C3_ARCHIVEE_CONCURRENTE_A7';
@@ -1719,10 +1759,10 @@ void main() {
       await archive.charger();
       archive.enregistrerEviction(
         IaPronostic(
-          courseKey:     ckArchivee,
-          nomCourse:     'PRIX_ARCHIVE_CONC_A7',
-          hippodrome:    'VINCENNES',
-          discipline:    _disc,
+          courseKey: ckArchivee,
+          nomCourse: 'PRIX_ARCHIVE_CONC_A7',
+          hippodrome: 'VINCENNES',
+          discipline: _disc,
           datePronostic: _jour,
           scoresIA: const <String, double>{'CHEVAL_1': 90.0, 'CHEVAL_2': 80.0},
           scoresCriteres: const <String, ScoresCriteres>{
@@ -1737,7 +1777,8 @@ void main() {
 
       final versionsAvant = archive.nbVersions(ckArchivee);
       expect(versionsAvant, 1,
-          reason: 'T-A7-12e témoin : UNE version (non résolue) dans l\'archive');
+          reason:
+              'T-A7-12e témoin : UNE version (non résolue) dans l\'archive');
       expect(archive.versionRetenue(ckArchivee)!.resultatsReels, isFalse,
           reason: 'T-A7-12e témoin : cette version est NON résolue');
 
@@ -1783,7 +1824,8 @@ void main() {
   //  `enregistrerResultat` ne réécrit jamais un résultat existant).
   // ═════════════════════════════════════════════════════════════════════════
   group('T-A7-13 — « déjà connu » : deux causes, un seul critère', () {
-    test('T-A7-13a — une course résolue par un chemin SANS ELO ne reçoit '
+    test(
+        'T-A7-13a — une course résolue par un chemin SANS ELO ne reçoit '
         'JAMAIS son ELO ensuite', () async {
       await _buildStore();
       final jour = _jour;
@@ -1798,8 +1840,8 @@ void main() {
       );
 
       // ── CHEMIN (ii) : `alert_service.dart:2719` — sans appel ELO ────────
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
 
       expect(IaMemoryService.instance.pronostics.single.resultatsReels, isTrue,
           reason: 'T-A7-13a témoin : la course est résolue');
@@ -1834,8 +1876,7 @@ void main() {
       expect(enAttente, isEmpty,
           reason: 'T-A7-13a : MESURÉ — le filtre recalculé est VIDE, donc le '
               'cycle suivant ne voit JAMAIS cette course');
-      expect(eloApplique, 0,
-          reason: 'T-A7-13a : aucun ELO appliqué');
+      expect(eloApplique, 0, reason: 'T-A7-13a : aucun ELO appliqué');
       expect(_nb('CHEVAL_1'), 0,
           reason: 'T-A7-13a : DÉFAUT MESURÉ — nbCourses reste à 0. L\'arrivée '
               'officielle existe, est enregistrée, mais n\'a JAMAIS nourri '
@@ -1878,8 +1919,8 @@ void main() {
       );
       final wAvant = _ecrituresPronostics(store);
 
-      final bool retour = await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      final bool retour = await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
 
       // ignore: avoid_print
       print('[T-A7-14a] NOUVEAU ⇒ retour=$retour | mutations : '
@@ -1906,13 +1947,13 @@ void main() {
           _item(courseKey: ck, course: _course(ck, partants)),
         ],
       );
-      await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       final date1 = IaMemoryService.instance.pronostics.single.dateResultat;
       final wAvant = _ecrituresPronostics(store);
 
-      final bool retour = await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: arrivee);
+      final bool retour = await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: arrivee);
       final date2 = IaMemoryService.instance.pronostics.single.dateResultat;
 
       // ignore: avoid_print
@@ -1932,8 +1973,8 @@ void main() {
       await _buildStore();
       const ck = 'R97C1_ARCHIVE_ONLY_A7';
 
-      final bool retour = await IaMemoryService.instance.enregistrerResultat(
-          courseKey: ck, arriveeReelle: const <int>[1, 2]);
+      final bool retour = await IaMemoryService.instance
+          .enregistrerResultat(courseKey: ck, arriveeReelle: const <int>[1, 2]);
 
       // ignore: avoid_print
       print('[T-A7-14c] ARCHIVE SEULE ⇒ retour=$retour');
@@ -1964,8 +2005,8 @@ void main() {
       final wAvant = _ecrituresPronostics(store);
 
       final bool retour = await IaMemoryService.instance.enregistrerResultat(
-        courseKey:          ck,
-        arriveeReelle:      const <int>[1, 2],
+        courseKey: ck,
+        arriveeReelle: const <int>[1, 2],
         generationAppelante: gen0,
       );
 
@@ -1981,7 +2022,8 @@ void main() {
           reason: 'T-A7-14d : la course reste non résolue');
     });
 
-    test('T-A7-14e — NON-RÉGRESSION des appelants qui IGNORENT la valeur : '
+    test(
+        'T-A7-14e — NON-RÉGRESSION des appelants qui IGNORENT la valeur : '
         'un simple `await` compile et fonctionne', () async {
       await _buildStore();
       final ck = _cleCourse(74, 1, _jour);
@@ -1999,7 +2041,7 @@ void main() {
       // `await` SANS affectation. Le passage à `Future<bool>` doit rester
       // transparent.
       await IaMemoryService.instance.enregistrerResultat(
-        courseKey:     ck,
+        courseKey: ck,
         arriveeReelle: arrivee,
       );
       expect(IaMemoryService.instance.pronostics.single.resultatsReels, isTrue,
@@ -2007,7 +2049,7 @@ void main() {
 
       // Et un second appel, toujours sans lire la valeur, est un no-op.
       await IaMemoryService.instance.enregistrerResultat(
-        courseKey:     ck,
+        courseKey: ck,
         arriveeReelle: arrivee,
       );
       expect(IaMemoryService.instance.pronostics.single.resultatsReels, isTrue,

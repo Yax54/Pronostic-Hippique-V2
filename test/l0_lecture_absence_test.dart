@@ -138,7 +138,9 @@ void main() {
     const cleControle = 'R7C3_15062025';
     const cleAbsente = 'R7C4_15062025'; // même mois, même jour, course 4
     final rangsControle = <List<int>>[
-      [1], [5], [3]
+      [1],
+      [5],
+      [3]
     ];
 
     final e = ArriveeOfficielleService.depuisJsonCourse(
@@ -157,7 +159,8 @@ void main() {
 
     final res = await svc.enregistrer(e!);
     debugPrint('L0-A1 res=$res');
-    expect(res.succes, isTrue, reason: 'TÉMOIN : l\'écriture doit être confirmée');
+    expect(res.succes, isTrue,
+        reason: 'TÉMOIN : l\'écriture doit être confirmée');
     expect(storeVide.nbSetsArrivees, 1,
         reason: 'TÉMOIN : exactement une écriture de shard');
 
@@ -185,8 +188,7 @@ void main() {
         reason: 'contient() doit suivre la même vérité');
     expect(svc.declares(cleAbsente), isNull,
         reason: 'aucune métadonnée ne doit être inventée');
-    expect(svc.nbEntrees, 1,
-        reason: 'la lecture ne doit pas créer d\'entrée');
+    expect(svc.nbEntrees, 1, reason: 'la lecture ne doit pas créer d\'entrée');
 
     // ── Exigence du mandat : la LECTURE n'ajoute RIEN au stockage ─────────
     final clesAvant = List<String>.from(storeVide.clesArrivees);
@@ -218,7 +220,8 @@ void main() {
     // Les mêmes invalidités, comparées à une clé VALIDE du MÊME service.
     const cleValide = 'R2C1_03042025';
     final rangsValide = <List<int>>[
-      [4, 7], [2]
+      [4, 7],
+      [2]
     ];
 
     final e = ArriveeOfficielleService.depuisJsonCourse(
@@ -250,8 +253,7 @@ void main() {
       'R1C1_': 'date absente après le séparateur',
       'R1C1_31022026':
           '31 février : impossible (rejeté par le contrôle aller-retour)',
-      'R1C1_29022025':
-          '29 février 2025 : année non bissextile',
+      'R1C1_29022025': '29 février 2025 : année non bissextile',
       'R1C1_32012026': '32 janvier : jour hors bornes',
       'R1C1_00122026': '0 décembre : jour hors bornes',
       'R1C1_01132026': 'mois 13 : hors bornes',

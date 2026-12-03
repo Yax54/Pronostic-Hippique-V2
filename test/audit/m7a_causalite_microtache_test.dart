@@ -59,8 +59,7 @@ class _Compteur {
   }
 }
 
-Future<T> _avecClient<T>(
-    http.Client client, Future<T> Function() corps) async {
+Future<T> _avecClient<T>(http.Client client, Future<T> Function() corps) async {
   late T resultat;
   await http.runWithClient(() async {
     resultat = await corps();
@@ -108,8 +107,7 @@ void main() {
       await DataRefreshService.instance.refresh();
       // ★ MESURE PRISE EXACTEMENT ICI : juste après le `await` de refresh().
       enVolAuRetour = DataRefreshService.instance.nbTachesEnVol;
-      misesAJourAuRetour =
-          CoteTrackerService.instance.nbMisesAJourPourMesure;
+      misesAJourAuRetour = CoteTrackerService.instance.nbMisesAJourPourMesure;
     });
 
     // Puis on attend explicitement la fin du travail de fond.
@@ -247,8 +245,7 @@ void main() {
       await DataRefreshService.instance.attendreTachesEnVol();
     });
 
-    final int apres =
-        CoteTrackerService.instance.nbMisesAJourPourMesure;
+    final int apres = CoteTrackerService.instance.nbMisesAJourPourMesure;
     // ignore: avoid_print
     print('[MESURE Q4] misesAJour après reset en vol = $apres '
         'enVol=${DataRefreshService.instance.nbTachesEnVol}');

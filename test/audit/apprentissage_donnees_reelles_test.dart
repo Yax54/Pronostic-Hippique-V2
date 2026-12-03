@@ -167,9 +167,8 @@ void main() {
       // (a) APPRENTISSAGE : on produit les pronostics de la journée, puis on
       //     ne résout QUE les courses d'apprentissage.
       purgerProducteur();
-      final reunions = await rejouerCourse(aApprendre.isEmpty
-          ? courses.first
-          : aApprendre.first);
+      final reunions = await rejouerCourse(
+          aApprendre.isEmpty ? courses.first : aApprendre.first);
       if (reunions.isNotEmpty) {
         await DataRefreshService.instance
             .executerBatchIsolatePourMesure(reunions);
@@ -183,8 +182,8 @@ void main() {
         final key = 'R${c.numR}C${c.numC}_${c.date}';
         final idx = mem.pronostics.indexWhere((p) => p.courseKey == key);
         if (idx < 0) continue;
-        final ok = await mem.enregistrerResultat(
-            courseKey: key, arriveeReelle: arr);
+        final ok =
+            await mem.enregistrerResultat(courseKey: key, arriveeReelle: arr);
         if (ok) apprises++;
       }
 

@@ -42,11 +42,19 @@ ZtPartant partant({
 
 void main() {
   group('D-10 — provenance des gains', () {
-    test('par défaut, une valeur est déclarée ABSENTE, jamais supposée vraie', () {
+    test('par défaut, une valeur est déclarée ABSENTE, jamais supposée vraie',
+        () {
       final p = ZtPartant(
-        numero: '1', nom: 'X', driver: 'D', entraineur: 'E',
-        proprietaire: 'P', gains: '1000', record: '', musique: '',
-        cote: '', ageSexe: 'H6',
+        numero: '1',
+        nom: 'X',
+        driver: 'D',
+        entraineur: 'E',
+        proprietaire: 'P',
+        gains: '1000',
+        record: '',
+        musique: '',
+        cote: '',
+        ageSexe: 'H6',
       );
       expect(p.gainsDernierAnDisponible, isFalse);
       expect(p.gainsDernierAnSource, 'absent');
@@ -60,16 +68,26 @@ void main() {
       expect(relu.gainsDernierAnSource, 'pmu_gainsSaison');
     });
 
-    test('un JSON ancien sans marqueur de provenance est traité comme absent', () {
+    test('un JSON ancien sans marqueur de provenance est traité comme absent',
+        () {
       // Compatibilité ascendante : les pronostics historiques n'ont pas ces
       // clés. On ne peut pas affirmer que leur valeur était authentique.
       final ancien = <String, dynamic>{
-        'num': '3', 'cheval': 'ANCIEN', 'driver': '', 'entraineur': '',
-        'proprietaire': '', 'gains': '50000', 'record': '', 'musique': '',
-        'cote': '', 'age_sexe': 'H7', 'gains_an': 12345,
+        'num': '3',
+        'cheval': 'ANCIEN',
+        'driver': '',
+        'entraineur': '',
+        'proprietaire': '',
+        'gains': '50000',
+        'record': '',
+        'musique': '',
+        'cote': '',
+        'age_sexe': 'H7',
+        'gains_an': 12345,
       };
       final p = ZtPartant.fromJson(ancien);
-      expect(p.gainsDernierAn, 12345, reason: 'la valeur numérique est conservée');
+      expect(p.gainsDernierAn, 12345,
+          reason: 'la valeur numérique est conservée');
       expect(p.gainsDernierAnDisponible, isFalse,
           reason: 'mais elle n\'est pas présentée comme authentique');
     });
@@ -97,7 +115,8 @@ void main() {
         gains: 100000,
       );
       expect(nonProuve.scoreProgression, isNot(equals(prouve.scoreProgression)),
-          reason: 'la disponibilité doit changer le résultat, sinon elle est inutile');
+          reason:
+              'la disponibilité doit changer le résultat, sinon elle est inutile');
       expect(prouve.scoreProgression, greaterThan(nonProuve.scoreProgression),
           reason: 'ratio 40 % ⇒ bonus +15 sur une base inchangée');
     });
@@ -108,10 +127,10 @@ void main() {
       // existant, conservé. Mais le score doit être identique à celui d'une
       // absence, ce qui prouve qu'aucune valeur n'a été inventée dans un cas
       // comme dans l'autre.
-      final zeroAuthentique = partant(
-        gainsDernierAn: 0, disponible: true, gains: 100000);
-      final absent = partant(
-        gainsDernierAn: 0, disponible: false, gains: 100000);
+      final zeroAuthentique =
+          partant(gainsDernierAn: 0, disponible: true, gains: 100000);
+      final absent =
+          partant(gainsDernierAn: 0, disponible: false, gains: 100000);
       expect(zeroAuthentique.scoreProgression, absent.scoreProgression);
     });
 
@@ -120,9 +139,10 @@ void main() {
       // code posait gainsDernierAn = 20 000, soit un ratio de 0,20 qui
       // déclenchait +3. Ce chemin n'existe plus : sans donnée authentique, le
       // score reste celui de l'absence.
-      final sansDonnee = partant(gainsDernierAn: 0, disponible: false, gains: 100000);
-      final ancienFallbackSimule = partant(
-          gainsDernierAn: 20000, disponible: false, gains: 100000);
+      final sansDonnee =
+          partant(gainsDernierAn: 0, disponible: false, gains: 100000);
+      final ancienFallbackSimule =
+          partant(gainsDernierAn: 20000, disponible: false, gains: 100000);
       expect(ancienFallbackSimule.scoreProgression, sansDonnee.scoreProgression,
           reason: 'une valeur non authentique ne doit produire aucun effet');
     });
@@ -131,9 +151,16 @@ void main() {
       // Vérification des paliers documentés du critère, à provenance identique.
       // Base âge 6 ans = 50.0, pas de tendance.
       double score(int gainsAn, int gainsTotal) => ZtPartant(
-            numero: '1', nom: 'X', driver: '', entraineur: '',
-            proprietaire: '', gains: '$gainsTotal', record: '', musique: '',
-            cote: '', ageSexe: 'H6',
+            numero: '1',
+            nom: 'X',
+            driver: '',
+            entraineur: '',
+            proprietaire: '',
+            gains: '$gainsTotal',
+            record: '',
+            musique: '',
+            cote: '',
+            ageSexe: 'H6',
             gainsDernierAn: gainsAn,
             gainsDernierAnDisponible: true,
             gainsDernierAnSource: 'pmu_gainsSaison',
@@ -153,8 +180,15 @@ void main() {
 
     test('le bonus d\'âge est préservé', () {
       double basePour(String age) => ZtPartant(
-            numero: '1', nom: 'X', driver: '', entraineur: '',
-            proprietaire: '', gains: '0', record: '', musique: '', cote: '',
+            numero: '1',
+            nom: 'X',
+            driver: '',
+            entraineur: '',
+            proprietaire: '',
+            gains: '0',
+            record: '',
+            musique: '',
+            cote: '',
             ageSexe: age,
           ).scoreProgression;
       expect(basePour('H3'), 62.0); // 50 + 12

@@ -143,12 +143,12 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  1. Aller-retour ZtCourse : dateStr ET heureDateTime conservés
   // ─────────────────────────────────────────────────────────────────────
-  test('1 — aller-retour ZtCourse : dateStr et heureDateTime conservés',
-      () {
+  test('1 — aller-retour ZtCourse : dateStr et heureDateTime conservés', () {
     final origine = _course();
     expect(origine.dateStr, kDate);
     expect(origine.heureDateTime, DateTime(2026, 11, 15, 14, 30),
-        reason: 'pré-condition : la date réelle est bien portée par l\'origine');
+        reason:
+            'pré-condition : la date réelle est bien portée par l\'origine');
 
     final json = origine.toJson();
     expect(json.containsKey('dateStr'), isTrue,
@@ -329,8 +329,8 @@ void main() {
     expect(cleApres.contains('01012000'), isFalse,
         reason: 'aucune date fictive ne doit subsister dans la clé');
 
-    await IaMemoryService.instance
-        .enregistrerPronosticsBatch([_itemBatch(_traverserIsolate(_reunion()), cleAvant)]);
+    await IaMemoryService.instance.enregistrerPronosticsBatch(
+        [_itemBatch(_traverserIsolate(_reunion()), cleAvant)]);
 
     expect(IaMemoryService.instance.pronostics.single.courseKey, cleAvant,
         reason: 'un résultat officiel cherché par R1C3_15112026 doit trouver '

@@ -27,27 +27,72 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 // ───────────────────────────────────────────────────────────────────────────
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 const List<String> kEnrichis = <String>[
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// Poids initiaux — INCHANGÉS par les deux corrections autorisées.
 const Map<String, double> kDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
@@ -55,8 +100,8 @@ const Map<String, double> kDefaut = <String, double>{
 /// AVANT correction (`clamp()` :739-750 et `clampDiscipline()` :815-826).
 /// ⚠️ Ils n'étaient PAS tous égaux à 0,01 : trois étaient plus hauts.
 const Map<String, double> kPlancherEnrichiAvant = <String, double>{
-  'distSpec': 0.03,   // ← pas 0,01
-  'jockey': 0.02,     // ← pas 0,01
+  'distSpec': 0.03, // ← pas 0,01
+  'jockey': 0.02, // ← pas 0,01
   'repos': 0.01,
   'hippo': 0.01,
   'entraineur': 0.01,
@@ -65,26 +110,52 @@ const Map<String, double> kPlancherEnrichiAvant = <String, double>{
   'divergence': 0.01,
   'poidsRel': 0.01,
   'progression': 0.01,
-  'mouvCote': 0.02,   // ← pas 0,01
+  'mouvCote': 0.02, // ← pas 0,01
   'placeDepart': 0.01,
 };
 
 /// Plafonds individuels — INCHANGÉS, conservés à la demande de l'utilisateur.
 const Map<String, double> kPlafond = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
   'placeDepart': 0.07,
 };
 
 const Map<String, double> kPlancher = <String, double>{
-  'forme': 0.05, 'gains': 0.04, 'record': 0.03, 'cote': 0.05,
-  'constance': 0.03, 'victoires': 0.01, 'discipline': 0.01,
-  'distSpec': 0.005, 'jockey': 0.005, 'repos': 0.005, 'hippo': 0.005,
-  'entraineur': 0.005, 'elo': 0.005, 'terrain': 0.005, 'divergence': 0.005,
-  'poidsRel': 0.005, 'progression': 0.005, 'mouvCote': 0.005,
+  'forme': 0.05,
+  'gains': 0.04,
+  'record': 0.03,
+  'cote': 0.05,
+  'constance': 0.03,
+  'victoires': 0.01,
+  'discipline': 0.01,
+  'distSpec': 0.005,
+  'jockey': 0.005,
+  'repos': 0.005,
+  'hippo': 0.005,
+  'entraineur': 0.005,
+  'elo': 0.005,
+  'terrain': 0.005,
+  'divergence': 0.005,
+  'poidsRel': 0.005,
+  'progression': 0.005,
+  'mouvCote': 0.005,
   'placeDepart': 0.005,
 };
 
@@ -176,15 +247,25 @@ void main() {
       // différentes des constantes. Si le code écrasait quoi que ce soit par
       // un repli, le test échouerait.
       final source = <String, double>{
-        'forme': 0.3333333333, 'gains': 0.2222222222, 'record': 0.1111111111,
-        'cote': 0.0999999999, 'constance': 0.0888888888,
-        'victoires': 0.0777777777, 'discipline': 0.0666666666,
-        'distSpec': 0.0555555555, 'jockey': 0.0444444444,
-        'repos': 0.0333333333, 'hippo': 0.0222222222,
-        'entraineur': 0.0199999999, 'elo': 0.0188888888,
-        'terrain': 0.0177777777, 'divergence': 0.0166666666,
-        'poidsRel': 0.0155555555, 'progression': 0.0144444444,
-        'mouvCote': 0.0133333333, 'placeDepart': 0.0122222222,
+        'forme': 0.3333333333,
+        'gains': 0.2222222222,
+        'record': 0.1111111111,
+        'cote': 0.0999999999,
+        'constance': 0.0888888888,
+        'victoires': 0.0777777777,
+        'discipline': 0.0666666666,
+        'distSpec': 0.0555555555,
+        'jockey': 0.0444444444,
+        'repos': 0.0333333333,
+        'hippo': 0.0222222222,
+        'entraineur': 0.0199999999,
+        'elo': 0.0188888888,
+        'terrain': 0.0177777777,
+        'divergence': 0.0166666666,
+        'poidsRel': 0.0155555555,
+        'progression': 0.0144444444,
+        'mouvCote': 0.0133333333,
+        'placeDepart': 0.0122222222,
       };
       final j = <String, dynamic>{...source};
       final p = IaPoidsAdaptatifs.fromJson(j);
@@ -197,7 +278,8 @@ void main() {
           '(Σ = ${_f(_somme(p))})');
     });
 
-    test('S1.3 — JSON PARTIEL : seules les clés absentes prennent le repli', () {
+    test('S1.3 — JSON PARTIEL : seules les clés absentes prennent le repli',
+        () {
       // 3 clés PRÉSENTES (les 3 corrigées), 16 ABSENTES.
       final j = <String, dynamic>{
         'forme': 0.41,
@@ -219,8 +301,11 @@ void main() {
       }
 
       // Mesure : 0,41 + 0,17 + 0,09 + (16 constantes) = 0,67 + 0,86 = 1,53
-      final attendu = 0.41 + 0.17 + 0.09 +
-          kCles.where((k) => !j.containsKey(k))
+      final attendu = 0.41 +
+          0.17 +
+          0.09 +
+          kCles
+              .where((k) => !j.containsKey(k))
               .fold<double>(0.0, (a, k) => a + kDefaut[k]!);
       expect(_somme(p), closeTo(attendu, _eps),
           reason: 'somme partielle attendue ${_f(attendu)}');
@@ -270,12 +355,16 @@ void main() {
           reason: 'D-3 : une perte partielle doit être TRACÉE, jamais muette');
 
       // Le cas `null` explicite, lui, déclenche bien le repli (inchangé).
-      final pNull = IaPoidsAdaptatifs.fromJson(<String, dynamic>{'gains': null});
-      expect(pNull.gains, closeTo(0.13, _eps), reason: 'gains null → repli 0,13');
+      final pNull =
+          IaPoidsAdaptatifs.fromJson(<String, dynamic>{'gains': null});
+      expect(pNull.gains, closeTo(0.13, _eps),
+          reason: 'gains null → repli 0,13');
 
       // Le cas numérique reste préservé.
-      final pNum = IaPoidsAdaptatifs.fromJson(<String, dynamic>{'record': 0.12});
-      expect(pNum.record, closeTo(0.12, _eps), reason: 'record numérique → 0.12');
+      final pNum =
+          IaPoidsAdaptatifs.fromJson(<String, dynamic>{'record': 0.12});
+      expect(pNum.record, closeTo(0.12, _eps),
+          reason: 'record numérique → 0.12');
 
       // ignore: avoid_print
       print('S1.4  valeur texte → repli 0,25 TRAÇÉ (était : TypeError) · '
@@ -297,15 +386,25 @@ void main() {
 
       // Sur un état APPRIS (poids réels du 13/11/2026, réinjectés).
       final reels = <String, double>{
-        'forme': 0.2142514199, 'gains': 0.0840062855, 'record': 0.0637980627,
-        'cote': 0.4018138807, 'constance': 0.0108155001,
-        'victoires': 0.1506802053, 'discipline': 0.0106900000,
-        'distSpec': 0.0538273691, 'jockey': 0.0201945140,
-        'repos': 0.0100980101, 'hippo': 0.0100066786,
-        'entraineur': 0.0101670245, 'elo': 0.0101951061,
-        'terrain': 0.0101193237, 'divergence': 0.0100000000,
-        'poidsRel': 0.0100000000, 'progression': 0.0100000000,
-        'mouvCote': 0.0201314783, 'placeDepart': 0.0101013330,
+        'forme': 0.2142514199,
+        'gains': 0.0840062855,
+        'record': 0.0637980627,
+        'cote': 0.4018138807,
+        'constance': 0.0108155001,
+        'victoires': 0.1506802053,
+        'discipline': 0.0106900000,
+        'distSpec': 0.0538273691,
+        'jockey': 0.0201945140,
+        'repos': 0.0100980101,
+        'hippo': 0.0100066786,
+        'entraineur': 0.0101670245,
+        'elo': 0.0101951061,
+        'terrain': 0.0101193237,
+        'divergence': 0.0100000000,
+        'poidsRel': 0.0100000000,
+        'progression': 0.0100000000,
+        'mouvCote': 0.0201314783,
+        'placeDepart': 0.0101013330,
       };
       final c = IaPoidsAdaptatifs.fromJson(
           jsonDecode(jsonEncode(reels)) as Map<String, dynamic>);
@@ -314,15 +413,18 @@ void main() {
             reason: 'aller-retour appris $k');
       }
       // ignore: avoid_print
-      print('S1.5  aller-retour : 19/19 identiques sur usine ET sur état appris '
+      print(
+          'S1.5  aller-retour : 19/19 identiques sur usine ET sur état appris '
           '(Σ appris = ${_f(_somme(c))})');
     });
 
     test('S1.6 — ANCIENNE SAUVEGARDE 28/05/2026 : restitution intacte', () {
-      final brut = _poidsBrutDepuisBackup('backup_pronostic_hippique_28052026.json.txt');
+      final brut =
+          _poidsBrutDepuisBackup('backup_pronostic_hippique_28052026.json.txt');
       expect(brut, isNotNull, reason: 'sauvegarde du 28/05/2026 introuvable');
       final j = jsonDecode(brut!) as Map<String, dynamic>;
-      final p = IaPoidsAdaptatifs.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
+      final p = IaPoidsAdaptatifs.fromJson(
+          jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
 
       var n = 0;
       for (final k in kCles) {
@@ -332,7 +434,8 @@ void main() {
             reason: 'backup 28/05 : $k altéré');
         n++;
       }
-      expect(n, 19, reason: 'les 19 clés doivent être présentes dans la sauvegarde');
+      expect(n, 19,
+          reason: 'les 19 clés doivent être présentes dans la sauvegarde');
 
       final base = kBase.fold<double>(0.0, (a, k) => a + p.getPoids(k));
       final enr = kEnrichis.fold<double>(0.0, (a, k) => a + p.getPoids(k));
@@ -342,10 +445,12 @@ void main() {
     });
 
     test('S1.7 — SAUVEGARDE AVEC POIDS APPRIS 13/11/2026 : intacte', () {
-      final brut = _poidsBrutDepuisBackup('backup_pronostic_hippique_13112026.json.txt');
+      final brut =
+          _poidsBrutDepuisBackup('backup_pronostic_hippique_13112026.json.txt');
       expect(brut, isNotNull, reason: 'sauvegarde du 13/11/2026 introuvable');
       final j = jsonDecode(brut!) as Map<String, dynamic>;
-      final p = IaPoidsAdaptatifs.fromJson(jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
+      final p = IaPoidsAdaptatifs.fromJson(
+          jsonDecode(jsonEncode(j)) as Map<String, dynamic>);
 
       for (final k in kCles) {
         final attendu = (j[k] as num?)?.toDouble();
@@ -356,7 +461,8 @@ void main() {
 
       final base = kBase.fold<double>(0.0, (a, k) => a + p.getPoids(k));
       final enr = kEnrichis.fold<double>(0.0, (a, k) => a + p.getPoids(k));
-      expect(p.nbMisesAJour, 3871, reason: 'compteur d\'apprentissage préservé');
+      expect(p.nbMisesAJour, 3871,
+          reason: 'compteur d\'apprentissage préservé');
 
       // ⚠️ Ces deux constats sont MESURÉS, pas supposés : l'état appris viole
       //    ses propres bornes (voir §4 du rapport — c'est le défaut de clamp()).
@@ -373,16 +479,31 @@ void main() {
     test('S1.8 — GLOBAL et PAR DISCIPLINE : préservés', () {
       final ppd = <String, dynamic>{
         'trot_attele': <String, double>{
-          'forme': 0.30, 'gains': 0.12, 'record': 0.08, 'cote': 0.11,
-          'constance': 0.07, 'victoires': 0.04, 'discipline': 0.02,
-          'distSpec': 0.06, 'jockey': 0.05, 'repos': 0.02, 'hippo': 0.03,
-          'entraineur': 0.03, 'elo': 0.02, 'terrain': 0.02,
-          'divergence': 0.01, 'poidsRel': 0.01, 'progression': 0.01,
-          'mouvCote': 0.01, 'placeDepart': 0.01,
+          'forme': 0.30,
+          'gains': 0.12,
+          'record': 0.08,
+          'cote': 0.11,
+          'constance': 0.07,
+          'victoires': 0.04,
+          'discipline': 0.02,
+          'distSpec': 0.06,
+          'jockey': 0.05,
+          'repos': 0.02,
+          'hippo': 0.03,
+          'entraineur': 0.03,
+          'elo': 0.02,
+          'terrain': 0.02,
+          'divergence': 0.01,
+          'poidsRel': 0.01,
+          'progression': 0.01,
+          'mouvCote': 0.01,
+          'placeDepart': 0.01,
         },
       };
       final j = <String, dynamic>{
-        'forme': 0.27, 'gains': 0.14, 'record': 0.11,
+        'forme': 0.27,
+        'gains': 0.14,
+        'record': 0.11,
         'poidsParDiscipline': ppd,
       };
       final p = IaPoidsAdaptatifs.fromJson(j);
@@ -397,7 +518,8 @@ void main() {
       expect(p.poidsParDiscipline.containsKey('trot_attele'), isTrue);
       final disc = p.poidsParDiscipline['trot_attele']!;
       for (final k in kCles) {
-        expect(disc[k], closeTo((ppd['trot_attele'] as Map<String, double>)[k]!, _eps),
+        expect(disc[k],
+            closeTo((ppd['trot_attele'] as Map<String, double>)[k]!, _eps),
             reason: 'discipline $k altéré');
       }
       // Et l'accès effectif renvoie bien la table de discipline.
@@ -418,11 +540,22 @@ void main() {
     test('S1.9 — les 16 autres replis sont INCHANGÉS', () {
       // Comparaison explicite avec les valeurs historiques des 16 autres clés.
       const historiques = <String, double>{
-        'cote': 0.08, 'constance': 0.09, 'victoires': 0.04,
-        'discipline': 0.02, 'distSpec': 0.08, 'jockey': 0.07,
-        'repos': 0.03, 'hippo': 0.04, 'entraineur': 0.04, 'elo': 0.05,
-        'terrain': 0.05, 'divergence': 0.04, 'poidsRel': 0.03,
-        'progression': 0.03, 'mouvCote': 0.06, 'placeDepart': 0.03,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       expect(historiques.length, 16);
       final p = IaPoidsAdaptatifs.fromJson(<String, dynamic>{});
@@ -443,11 +576,13 @@ void main() {
     test('S2.1 — les 12 planchers anciens documentés sont ceux mesurés', () {
       // Contrôle de la PRÉMISSE de l'utilisateur : « pas nécessairement 0,01 ».
       final values = kPlancherEnrichiAvant.values.toList()..sort();
-      final somme = kPlancherEnrichiAvant.values.fold<double>(0.0, (a, b) => a + b);
+      final somme =
+          kPlancherEnrichiAvant.values.fold<double>(0.0, (a, b) => a + b);
       expect(somme, closeTo(0.16, _eps),
           reason: 'Σ planchers enrichis AVANT = 0,160 (mesuré ${_f(somme)})');
       // 3 planchers au-dessus de 0,01, 9 à 0,01.
-      final auDessus = kPlancherEnrichiAvant.values.where((v) => v > 0.011).length;
+      final auDessus =
+          kPlancherEnrichiAvant.values.where((v) => v > 0.011).length;
       expect(auDessus, 3, reason: 'distSpec, jockey, mouvCote sont > 0,01');
       expect(values.where((v) => (v - 0.01).abs() < 1e-12).length, 9);
       // ignore: avoid_print
@@ -459,10 +594,18 @@ void main() {
       // On pousse les 12 enrichis TRÈS en dessous de 0,005 : après clamp(),
       // aucun ne doit être < 0,005, et la somme normalisée doit valoir 1.
       final p = IaPoidsAdaptatifs(
-        distSpec: 0.0001, jockey: 0.0001, repos: 0.0001, hippo: 0.0001,
-        entraineur: 0.0001, elo: 0.0001, terrain: 0.0001,
-        divergence: 0.0001, poidsRel: 0.0001, progression: 0.0001,
-        mouvCote: 0.0001, placeDepart: 0.0001,
+        distSpec: 0.0001,
+        jockey: 0.0001,
+        repos: 0.0001,
+        hippo: 0.0001,
+        entraineur: 0.0001,
+        elo: 0.0001,
+        terrain: 0.0001,
+        divergence: 0.0001,
+        poidsRel: 0.0001,
+        progression: 0.0001,
+        mouvCote: 0.0001,
+        placeDepart: 0.0001,
       );
       p.clamp();
       for (final k in kEnrichis) {
@@ -478,7 +621,8 @@ void main() {
           '· Σ = ${_f(_somme(p))}');
     });
 
-    test('S2.3 — clampDiscipline applique le même plancher (définition #2)', () {
+    test('S2.3 — clampDiscipline applique le même plancher (définition #2)',
+        () {
       // Duplicata : on vérifie qu'il n'a PAS été oublié.
       final m = <String, double>{
         for (final k in kCles) k: 0.0001,
@@ -498,10 +642,25 @@ void main() {
       // On pousse les 19 critères très haut, puis clamp() : aucun plafond ne
       // doit avoir bougé par rapport à kPlafond.
       final p = IaPoidsAdaptatifs(
-        forme: 99, gains: 99, record: 99, cote: 99, constance: 99,
-        victoires: 99, discipline: 99, distSpec: 99, jockey: 99, repos: 99,
-        hippo: 99, entraineur: 99, elo: 99, terrain: 99, divergence: 99,
-        poidsRel: 99, progression: 99, mouvCote: 99, placeDepart: 99,
+        forme: 99,
+        gains: 99,
+        record: 99,
+        cote: 99,
+        constance: 99,
+        victoires: 99,
+        discipline: 99,
+        distSpec: 99,
+        jockey: 99,
+        repos: 99,
+        hippo: 99,
+        entraineur: 99,
+        elo: 99,
+        terrain: 99,
+        divergence: 99,
+        poidsRel: 99,
+        progression: 99,
+        mouvCote: 99,
+        placeDepart: 99,
       );
       // Avant normalisation, chaque valeur doit être écrêtée à son plafond.
       // On le mesure via un état où tous les plafonds sont saturés : après
@@ -519,7 +678,8 @@ void main() {
     });
 
     test('S2.5 — Σ planchers 0,160 → 0,060, marge 0,020 → 0,120', () {
-      final avant = kPlancherEnrichiAvant.values.fold<double>(0.0, (a, b) => a + b);
+      final avant =
+          kPlancherEnrichiAvant.values.fold<double>(0.0, (a, b) => a + b);
       final apres = kEnrichis.fold<double>(0.0, (a, k) => a + kPlancher[k]!);
       expect(avant, closeTo(0.16, _eps));
       expect(apres, closeTo(0.06, _eps),
@@ -534,7 +694,8 @@ void main() {
           '${_f(plancherCollectif - apres)} (×6)');
     });
 
-    test('S2.6 — aucun critère désactivé : 0,005 > 0 et réactivation possible', () {
+    test('S2.6 — aucun critère désactivé : 0,005 > 0 et réactivation possible',
+        () {
       // 1) 0,005 strictement positif.
       for (final k in kEnrichis) {
         expect(kPlancher[k]!, greaterThan(0.0));
@@ -543,9 +704,17 @@ void main() {
       //    gradient positifs (+0,02 chacun) puis clamp(). Il doit dépasser
       //    0,005 sans ambiguïté.
       final p = IaPoidsAdaptatifs(
-        distSpec: 0.005, jockey: 0.005, repos: 0.005, hippo: 0.005,
-        entraineur: 0.005, elo: 0.005, terrain: 0.005, divergence: 0.005,
-        poidsRel: 0.005, progression: 0.005, mouvCote: 0.005,
+        distSpec: 0.005,
+        jockey: 0.005,
+        repos: 0.005,
+        hippo: 0.005,
+        entraineur: 0.005,
+        elo: 0.005,
+        terrain: 0.005,
+        divergence: 0.005,
+        poidsRel: 0.005,
+        progression: 0.005,
+        mouvCote: 0.005,
         placeDepart: 0.005,
       );
       p.clamp();
@@ -562,7 +731,8 @@ void main() {
     test('S2.7 — aucune modification rétroactive des poids historiques', () {
       // Une sauvegarde lue par fromJson n'appelle PAS clamp() : les 19 poids
       // passés sont rendus tels quels, y compris ceux SOUS le nouveau plancher.
-      final brut = _poidsBrutDepuisBackup('backup_pronostic_hippique_13112026.json.txt');
+      final brut =
+          _poidsBrutDepuisBackup('backup_pronostic_hippique_13112026.json.txt');
       expect(brut, isNotNull);
       final j = jsonDecode(brut!) as Map<String, dynamic>;
       final p = IaPoidsAdaptatifs.fromJson(j);
@@ -608,39 +778,65 @@ void main() {
       // Le plancher/plafond collectifs : mesurés dans le code source.
       final src = File('lib/services/ia_memory_models.dart').readAsStringSync();
       expect(src.contains('kPartEnrichieMin = 0.18'), isTrue,
-          reason: 'plancher collectif enrichi 0,18 introuvable');      expect(src.contains('kPartEnrichieMax = 0.40'), isTrue,
+          reason: 'plancher collectif enrichi 0,18 introuvable');
+      expect(src.contains('kPartEnrichieMax = 0.40'), isTrue,
           reason: 'plafond collectif enrichi 0,40 introuvable');
       expect(IaPoidsAdaptatifs.kPartEnrichieMin, 0.18);
       expect(IaPoidsAdaptatifs.kPartEnrichieMax, 0.40);
       // Contrôle par l'EFFET : une table qui pousse la base au maximum doit
       // ramener la part enrichie à exactement 0,18 (plancher collectif actif).
       final pBas = IaPoidsAdaptatifs(
-        forme: 0.55, gains: 0.40, record: 0.35, cote: 0.40,
-        constance: 0.25, victoires: 0.15, discipline: 0.10,
-        distSpec: 0.005, jockey: 0.005, repos: 0.005, hippo: 0.005,
-        entraineur: 0.005, elo: 0.005, terrain: 0.005, divergence: 0.005,
-        poidsRel: 0.005, progression: 0.005, mouvCote: 0.005,
+        forme: 0.55,
+        gains: 0.40,
+        record: 0.35,
+        cote: 0.40,
+        constance: 0.25,
+        victoires: 0.15,
+        discipline: 0.10,
+        distSpec: 0.005,
+        jockey: 0.005,
+        repos: 0.005,
+        hippo: 0.005,
+        entraineur: 0.005,
+        elo: 0.005,
+        terrain: 0.005,
+        divergence: 0.005,
+        poidsRel: 0.005,
+        progression: 0.005,
+        mouvCote: 0.005,
         placeDepart: 0.005,
       )..normaliser();
-      final partBas = kEnrichis.fold(
-          0.0, (a, k) => a + pBas.getPoids(k));
+      final partBas = kEnrichis.fold(0.0, (a, k) => a + pBas.getPoids(k));
       expect(partBas, closeTo(0.18, 1e-9),
           reason: 'plancher collectif 0,18 INOPÉRANT : part mesurée $partBas');
       // Et une table qui pousse les enrichis au maximum doit donner 0,40.
       final pHaut = IaPoidsAdaptatifs(
-        forme: 0.05, gains: 0.04, record: 0.03, cote: 0.05,
-        constance: 0.03, victoires: 0.01, discipline: 0.01,
-        distSpec: 0.18, jockey: 0.15, repos: 0.08, hippo: 0.10,
-        entraineur: 0.08, elo: 0.10, terrain: 0.10, divergence: 0.08,
-        poidsRel: 0.07, progression: 0.08, mouvCote: 0.12,
+        forme: 0.05,
+        gains: 0.04,
+        record: 0.03,
+        cote: 0.05,
+        constance: 0.03,
+        victoires: 0.01,
+        discipline: 0.01,
+        distSpec: 0.18,
+        jockey: 0.15,
+        repos: 0.08,
+        hippo: 0.10,
+        entraineur: 0.08,
+        elo: 0.10,
+        terrain: 0.10,
+        divergence: 0.08,
+        poidsRel: 0.07,
+        progression: 0.08,
+        mouvCote: 0.12,
         placeDepart: 0.07,
       )..normaliser();
-      final partHaut = kEnrichis.fold(
-          0.0, (a, k) => a + pHaut.getPoids(k));
+      final partHaut = kEnrichis.fold(0.0, (a, k) => a + pHaut.getPoids(k));
       expect(partHaut, closeTo(0.40, 1e-9),
           reason: 'plafond collectif 0,40 INOPÉRANT : part mesurée $partHaut');
       // Le gradient : lrBase 0,08 non modifié.
-      final svc = File('lib/services/ia_memory_service.dart').readAsStringSync();
+      final svc =
+          File('lib/services/ia_memory_service.dart').readAsStringSync();
       expect(svc.contains('lrBase'), isTrue);
       // ignore: avoid_print
       print('S2.8  19/19 poids initiaux inchangés · collectif 0,18/0,40 intact '
@@ -648,7 +844,9 @@ void main() {
           'gradient (lrBase) intact');
     });
 
-    test('S2.9 — cohérence globale ET par discipline avec les nouveaux planchers', () {
+    test(
+        'S2.9 — cohérence globale ET par discipline avec les nouveaux planchers',
+        () {
       final p = IaPoidsAdaptatifs();
       p.clamp();
       expect(_somme(p), closeTo(1.0, 1e-9));
@@ -656,7 +854,11 @@ void main() {
       // Par discipline : 6 spécialités, chacune doit sommer 1 et respecter
       // les 19 planchers.
       for (final disc in <String>[
-        'trot_attele', 'trot_monte', 'plat', 'obstacle', 'global',
+        'trot_attele',
+        'trot_monte',
+        'plat',
+        'obstacle',
+        'global',
       ]) {
         final m = <String, double>{
           for (final k in kCles) k: 0.0001,

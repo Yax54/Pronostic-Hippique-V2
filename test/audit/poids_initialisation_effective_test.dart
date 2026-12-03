@@ -38,47 +38,82 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 // ─── Référentiel recopié de la production — OPPOSÉ, jamais utilisé pour agir ──
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 /// Les 19 valeurs de référence du constructeur (Σ = 1,26) — INCHANGÉES.
 const Map<String, double> kReference = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
 /// Bornes individuelles recopiées de `bornesIndividuelles()` (models l.871).
 /// Elles servent d'OPPOSITION : la vérification ne passe pas par la méthode.
 const Map<String, List<double>> kBornes = <String, List<double>>{
-  'forme':      <double>[0.05,  0.55],
-  'gains':      <double>[0.04,  0.40],
-  'record':     <double>[0.03,  0.35],
-  'cote':       <double>[0.05,  0.40],
-  'constance':  <double>[0.03,  0.25],
-  'victoires':  <double>[0.01,  0.15],
-  'discipline': <double>[0.01,  0.10],
-  'distSpec':   <double>[0.005, 0.18],
-  'jockey':     <double>[0.005, 0.15],
-  'repos':      <double>[0.005, 0.08],
-  'hippo':      <double>[0.005, 0.10],
+  'forme': <double>[0.05, 0.55],
+  'gains': <double>[0.04, 0.40],
+  'record': <double>[0.03, 0.35],
+  'cote': <double>[0.05, 0.40],
+  'constance': <double>[0.03, 0.25],
+  'victoires': <double>[0.01, 0.15],
+  'discipline': <double>[0.01, 0.10],
+  'distSpec': <double>[0.005, 0.18],
+  'jockey': <double>[0.005, 0.15],
+  'repos': <double>[0.005, 0.08],
+  'hippo': <double>[0.005, 0.10],
   'entraineur': <double>[0.005, 0.08],
-  'elo':        <double>[0.005, 0.10],
-  'terrain':    <double>[0.005, 0.10],
+  'elo': <double>[0.005, 0.10],
+  'terrain': <double>[0.005, 0.10],
   'divergence': <double>[0.005, 0.08],
-  'poidsRel':   <double>[0.005, 0.07],
-  'progression':<double>[0.005, 0.08],
-  'mouvCote':   <double>[0.005, 0.12],
-  'placeDepart':<double>[0.005, 0.07],
+  'poidsRel': <double>[0.005, 0.07],
+  'progression': <double>[0.005, 0.08],
+  'mouvCote': <double>[0.005, 0.12],
+  'placeDepart': <double>[0.005, 0.07],
 };
 
 const double kPartMin = 0.18;
@@ -151,8 +186,7 @@ void main() {
     final s = somme19(m);
     // ignore: avoid_print
     print('[E-1] defaut() : Σ = $s · base = ${f12(sommeGroupe(m, kBase))} '
-        '· enrichis = ${f12(sommeGroupe(
-            m, kCles.where((k) => !kBase.contains(k)).toList()))}');
+        '· enrichis = ${f12(sommeGroupe(m, kCles.where((k) => !kBase.contains(k)).toList()))}');
 
     // Somme brute TOUJOURS 1,26 : le contrat de `defaut()` n'est pas déplacé.
     expect(s, closeTo(1.26, 1e-12),
@@ -170,7 +204,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  E-2 — `effectif()` PRODUIT UNE TABLE CONFORME, VÉRIFIÉE INDÉPENDAMMENT
   // ═════════════════════════════════════════════════════════════════════════
-  test('E-2 — effectif() : Σ = 1,00, bornes et part enrichie vérifiées '
+  test(
+      'E-2 — effectif() : Σ = 1,00, bornes et part enrichie vérifiées '
       'contre les valeurs recopiées', () {
     final m = lire19(IaPoidsAdaptatifs.effectif());
     // ignore: avoid_print
@@ -198,7 +233,10 @@ void main() {
     var pire = '';
     for (final k in kCles) {
       final d = (a[k]! - b[k]!).abs();
-      if (d > ecart) { ecart = d; pire = k; }
+      if (d > ecart) {
+        ecart = d;
+        pire = k;
+      }
     }
     // ignore: avoid_print
     print('[E-3] effectif() vs defaut()..clamp() : écart max = '
@@ -225,7 +263,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  E-4 — L'INITIALISATION NE TOUCHE NI AUX COMPTEURS NI AUX MÉTADONNÉES
   // ═════════════════════════════════════════════════════════════════════════
-  test('E-4 — effectif() : nbMisesAJour 0, calibration 50,0, momentum et '
+  test(
+      'E-4 — effectif() : nbMisesAJour 0, calibration 50,0, momentum et '
       'disciplines VIDES', () {
     final p = IaPoidsAdaptatifs.effectif();
     // ignore: avoid_print
@@ -237,8 +276,7 @@ void main() {
 
     expect(p.nbMisesAJour, 0,
         reason: 'une nouvelle table n\'a subi aucune mise à jour');
-    expect(p.calibrationScore, 50.0,
-        reason: 'calibration neutre d\'usine');
+    expect(p.calibrationScore, 50.0, reason: 'calibration neutre d\'usine');
     expect(p.dernierGradient, isEmpty,
         reason: 'le momentum initial doit rester VIDE (aucune mise à jour)');
     expect(p.correlations, isEmpty,
@@ -256,7 +294,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  E-5 — LE CHARGEMENT NE PROJETTE PAS : tables historiques préservées
   // ═════════════════════════════════════════════════════════════════════════
-  test('E-5 — fromJson préserve EXACTEMENT une table historique, y compris '
+  test(
+      'E-5 — fromJson préserve EXACTEMENT une table historique, y compris '
       'de somme ≠ 1,00', () {
     // CAS 1 : table brute à Σ = 1,26.
     final brut1 = lire19(IaPoidsAdaptatifs.fromJson(
@@ -299,7 +338,8 @@ void main() {
   //  E-6 — LE VRAI SERVICE S'INITIALISE À Σ = 1,00 SANS AUCUNE TABLE
   //         (installation vierge), et ne projette PAS un blob existant
   // ═════════════════════════════════════════════════════════════════════════
-  test('E-6 — installation vierge : le service sert Σ = 1,00 dès le premier '
+  test(
+      'E-6 — installation vierge : le service sert Σ = 1,00 dès le premier '
       'pronostic ; avec blob, il sert la table du fichier', () async {
     // ── CHEMIN 1 : l'INITIALISEUR DE CHAMP, saisi AVANT toute autre action ─
     //    `_instance` est un `static final` initialisé paresseusement : le
@@ -383,7 +423,8 @@ void main() {
   //    Chemins 2/3/4 mesurés ici : `executerResetComplet` (l.2213),
   //    `recharger` (l.2308), `resetPoids` (l.6698).
   // ═════════════════════════════════════════════════════════════════════════
-  test('E-7 — les 4 chemins d\'initialisation donnent effectif() à l\'identique',
+  test(
+      'E-7 — les 4 chemins d\'initialisation donnent effectif() à l\'identique',
       () async {
     final reference = lire19(IaPoidsAdaptatifs.effectif());
     final mem = IaMemoryService.instance;
@@ -433,7 +474,10 @@ void main() {
       var pire = '';
       for (final k in kCles) {
         final d = (e.$2[k]! - reference[k]!).abs();
-        if (d > ecart) { ecart = d; pire = k; }
+        if (d > ecart) {
+          ecart = d;
+          pire = k;
+        }
       }
       // ignore: avoid_print
       print('[E-7] ${e.$1.padRight(16)} Σ = ${f12(somme19(e.$2))} · '

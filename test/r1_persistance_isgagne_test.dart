@@ -130,12 +130,25 @@ MockClient _client() => MockClient((http.Request r) async {
 // ─────────────────────────── État simulé ───────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefs({
@@ -325,9 +338,7 @@ Future<void> _reset({
 Future<List<Map<String, dynamic>>> _prefsTracked() async {
   final SharedPreferences p = await SharedPreferences.getInstance();
   final List<String> raw = p.getStringList('tracked_courses_v1') ?? <String>[];
-  return raw
-      .map((String s) => jsonDecode(s) as Map<String, dynamic>)
-      .toList();
+  return raw.map((String s) => jsonDecode(s) as Map<String, dynamic>).toList();
 }
 
 Future<void> _fermer() async {
@@ -342,7 +353,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  R1-T1 — écriture avec la clé RÉELLE : le résultat sportif est posé.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R1-T1 — enregistrerResultatPari(storageKey) pose isGagne sur la '
+  test(
+      'R1-T1 — enregistrerResultatPari(storageKey) pose isGagne sur la '
       'bonne entrée', () async {
     const String sk = 'R1C10_20112026_1730000000000';
     await _reset(tracked: <TrackedCourse>[_suivi(storageKey: sk)]);
@@ -382,7 +394,8 @@ void main() {
   //  survivent à un rechargement depuis le disque simulé. Il échoue si l'on
   //  ne corrige que l'appelant (défaut B non traité).
   // ═══════════════════════════════════════════════════════════════════════
-  test('R1-T2 — après _save puis rechargement, isGagne ET storageKey sont '
+  test(
+      'R1-T2 — après _save puis rechargement, isGagne ET storageKey sont '
       'conservés à l\'identique', () async {
     const String sk = 'R1C10_20112026_1730000000001';
     await _reset(tracked: <TrackedCourse>[_suivi(storageKey: sk)]);
@@ -396,7 +409,8 @@ void main() {
 
     // ── Ce qui a RÉELLEMENT été écrit sur disque ────────────────────────
     final List<Map<String, dynamic>> disque = await _prefsTracked();
-    final Map<String, dynamic>? surDisque = disque.isEmpty ? null : disque.first;
+    final Map<String, dynamic>? surDisque =
+        disque.isEmpty ? null : disque.first;
 
     // ignore: avoid_print
     print('─── MESURE R1-T2 (disque) ───────────────────────────────────');
@@ -489,7 +503,8 @@ void main() {
   //  `_load()` applique `tc.storageKey ?? tc.key` (l.509) : la map est
   //  indexée par `tc.key`. L'écriture par cette clé doit fonctionner.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R1-T4 — entrée sans storageKey : enregistrerResultatPari(tc.key) '
+  test(
+      'R1-T4 — entrée sans storageKey : enregistrerResultatPari(tc.key) '
       'fonctionne encore', () async {
     final TrackedCourse heritage = _suivi(storageKey: null);
     final String cleHeritee = heritage.key;
@@ -505,8 +520,7 @@ void main() {
       message: '🏆 Gagnant ! (héritage)',
     );
 
-    final TrackedCourse tc =
-        AlertService.instance.trackedCourses[cleHeritee]!;
+    final TrackedCourse tc = AlertService.instance.trackedCourses[cleHeritee]!;
 
     // ignore: avoid_print
     print('─── MESURE R1-T4 (héritage) ────────────────────────────────');
@@ -579,8 +593,10 @@ void main() {
   //  On monte le VRAI `MesPariScreen` : c'est la seule façon d'exercer les
   //  appelants corrigés (l.1286 et l.1426), donc le correctif R1 lui-même.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('R1-T6 — G+P : le résultat sportif est persisté, mais aucune '
-      'écriture financière n\'a lieu (A-0 intact)', (WidgetTester tester) async {
+  testWidgets(
+      'R1-T6 — G+P : le résultat sportif est persisté, mais aucune '
+      'écriture financière n\'a lieu (A-0 intact)',
+      (WidgetTester tester) async {
     // Départ il y a 10 min : `_verifierResultatAuto` est déclenché par
     // `initState` (diff <= -5, mes_paris_screen.dart:982).
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 10));
@@ -666,7 +682,8 @@ void main() {
   //  Même parcours, même correctif : le Simple doit être persisté ET écrit
   //  financièrement comme avant.
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('R1-T7 — Simple Gagnant : persisté ET écrit financièrement '
+  testWidgets(
+      'R1-T7 — Simple Gagnant : persisté ET écrit financièrement '
       '(non-régression)', (WidgetTester tester) async {
     final DateTime dep = DateTime.now().subtract(const Duration(minutes: 10));
     final String sk = 'R1C10_${_fmt(dep)}_r1t7';

@@ -112,7 +112,11 @@ IaPronostic _pronostic({
       discipline: 'Trot Attelé',
       datePronostic: date,
       scoresIA: const {
-        '1': 100.0, '2': 92.0, '3': 84.0, '4': 76.0, '5': 68.0,
+        '1': 100.0,
+        '2': 92.0,
+        '3': 84.0,
+        '4': 76.0,
+        '5': 68.0,
       },
       scoresCriteres: const <String, ScoresCriteres>{},
       varianceScores: 12.0,
@@ -162,7 +166,8 @@ List<IaPronostic> _historiqueResolu() {
   return [
     for (var i = 0; i < 12; i++)
       _pronostic(
-        courseKey: 'R${1 + i % 3}C${1 + i % 7}_${_fmt(base.add(Duration(days: i)))}',
+        courseKey:
+            'R${1 + i % 3}C${1 + i % 7}_${_fmt(base.add(Duration(days: i)))}',
         date: base.add(Duration(days: i)),
         avecResultat: true,
         arrivee: const [1, 2, 3, 4, 5],
@@ -315,8 +320,7 @@ ZtReunion _reunion(List<DateTime> departs) => ZtReunion(
       discipline: 'Trot',
       dateStr: _fmt(departs.first),
       courses: [
-        for (var i = 0; i < departs.length; i++)
-          _course(i + 1, departs[i]),
+        for (var i = 0; i < departs.length; i++) _course(i + 1, departs[i]),
       ],
     );
 
@@ -343,7 +347,6 @@ Future<void> _creerPronostics(List<ZtReunion> reunions) async {
   }
   await IaMemoryService.instance.enregistrerPronosticsBatch(batch);
 }
-
 
 class _Compteurs {
   final int misesAJour;
@@ -398,8 +401,7 @@ void main() {
       final cle = 'R1C1_${_fmt(recent)}';
       await _semer([
         ..._historiqueResolu(),
-        _pronostic(
-            courseKey: cle, date: recent, avecResultat: true),
+        _pronostic(courseKey: cle, date: recent, avecResultat: true),
       ]);
 
       final avant = _Compteurs.lire();
@@ -508,7 +510,11 @@ void main() {
             discipline: 'Trot Attelé',
             datePronostic: base.add(Duration(days: i)),
             scoresIA: const {
-              '1': 100.0, '2': 92.0, '3': 84.0, '4': 76.0, '5': 68.0,
+              '1': 100.0,
+              '2': 92.0,
+              '3': 84.0,
+              '4': 76.0,
+              '5': 68.0,
             },
             // ★ SCORES RENSEIGNÉS : condition `avecScores >= 3` satisfaite.
             scoresCriteres: _scoresParNumero(),
@@ -567,7 +573,8 @@ void main() {
       expect(apres.nouvellesMethodes(avant), isEmpty);
     });
 
-    test('B-2 — BRANCHE POSITIVE : un nouveau résultat fait RÉELLEMENT '
+    test(
+        'B-2 — BRANCHE POSITIVE : un nouveau résultat fait RÉELLEMENT '
         'apprendre, mesuré sur le GRADIENT', () async {
       // ═══════════════════════════════════════════════════════════════════
       //  C'est LE scénario que le commit be406da avait laissé ouvert : il
@@ -590,8 +597,7 @@ void main() {
         urlsVues: urls,
       );
       final apres = _Compteurs.lire();
-      final prono = IaMemoryService.instance
-          .pronostics
+      final prono = IaMemoryService.instance.pronostics
           .firstWhere((p) => p.datePronostic.day == depart.day);
 
       debugPrint('[B-2] AVANT  $avant');
@@ -698,7 +704,8 @@ void main() {
               'un état inchangé ne consigne RIEN de plus');
     });
 
-    test('B-4 — deux CHEMINS de production sur les mêmes résultats : '
+    test(
+        'B-4 — deux CHEMINS de production sur les mêmes résultats : '
         'aucune double prise en compte', () async {
       // ═══════════════════════════════════════════════════════════════════
       //  Obligation « absence de double traitement lorsque plusieurs chemins

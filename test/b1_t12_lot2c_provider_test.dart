@@ -71,8 +71,8 @@ class _StoreControle extends SharedPreferencesStorePlatform {
   ///    Sans ce hook, la protection était structurellement non testable.
   Future<void> Function()? avantChaqueLecture;
 
-  bool _fautive(String key) => key.contains('user_predictions') ||
-      key.contains('tracked_courses');
+  bool _fautive(String key) =>
+      key.contains('user_predictions') || key.contains('tracked_courses');
 
   @override
   Future<bool> clear() async => clearWithParameters(
@@ -172,7 +172,8 @@ Future<void> _installer(_StoreControle store) async {
   SharedPreferencesStorePlatform.instance = store;
 }
 
-UserPrediction _pred(String id, {
+UserPrediction _pred(
+  String id, {
   double? montantGainManuel,
   String? idTicketLie,
   double? montantOfficielPmu,
@@ -241,8 +242,8 @@ void main() {
     test('V2 effacement (`null`) ⇒ la clé disque vaut null, pas 0', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantGainManuel: 12.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantGainManuel: 12.0)]);
 
         final issue = await pmu.enregistrerGainManuelPrediction('p1', null);
         expect(issue, IssueEcritureGain.confirme);
@@ -332,10 +333,14 @@ void main() {
         ]);
 
         await pmu.enregistrerGainManuelPrediction('p1', 12.0);
-        expect((store.predictionParId('p2')!['montantGainManuel'] as num)
-            .toDouble(), 44.0);
-        expect((store.predictionParId('p3')!['montantOfficielPmu'] as num)
-            .toDouble(), 7.0);
+        expect(
+            (store.predictionParId('p2')!['montantGainManuel'] as num)
+                .toDouble(),
+            44.0);
+        expect(
+            (store.predictionParId('p3')!['montantOfficielPmu'] as num)
+                .toDouble(),
+            7.0);
         expect(store.predictionsBrutes().length, 3);
       });
     });
@@ -386,8 +391,8 @@ void main() {
         () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantGainManuel: 12.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantGainManuel: 12.0)]);
 
         store.refusRestants = 2; // l'écriture initiale ET la réconciliation
         final issue = await pmu.enregistrerGainManuelPrediction('p1', 30.0);
@@ -404,8 +409,8 @@ void main() {
         () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantGainManuel: 12.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantGainManuel: 12.0)]);
 
         store.refusRestants = 2;
         await pmu.enregistrerGainManuelPrediction('p1', 30.0);
@@ -429,8 +434,10 @@ void main() {
         store.refusRestants = null;
         final e2 = await pmu.enregistrerGainManuelPrediction('p1', 15.0);
         expect(e2, IssueEcritureGain.confirme);
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 15.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            15.0);
       });
     });
 
@@ -457,10 +464,12 @@ void main() {
 
         store.exceptionRestantes = 2;
         final issue = await pmu.enregistrerGainManuelPrediction('p1', 10.0);
-        expect(issue, isIn(<IssueEcritureGain>[
-          IssueEcritureGain.echec,
-          IssueEcritureGain.echecNonReconcilie,
-        ]));
+        expect(
+            issue,
+            isIn(<IssueEcritureGain>[
+              IssueEcritureGain.echec,
+              IssueEcritureGain.echecNonReconcilie,
+            ]));
         expect(issue, isNot(IssueEcritureGain.confirme));
       });
     });
@@ -501,8 +510,7 @@ void main() {
       });
     });
 
-    test('V19 un montant très précis (centimes) survit sans arrondi',
-        () async {
+    test('V19 un montant très précis (centimes) survit sans arrondi', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
         final pmu = await _providerAvec(store, [_pred('p1')]);
@@ -523,8 +531,10 @@ void main() {
             IssueEcritureGain.confirme);
         expect(await pmu.enregistrerGainManuelPrediction('p1', 8.0),
             IssueEcritureGain.confirme);
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 8.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            8.0);
       });
     });
   });
@@ -533,7 +543,8 @@ void main() {
   //  FAMILLE G — GÉNÉRATIONS D'OPÉRATIONS
   // ═══════════════════════════════════════════════════════════════════════
   group('G — générations d\'opérations', () {
-    test('G1 10 → 20 : la seconde écriture gagne, la première n\'est pas '
+    test(
+        'G1 10 → 20 : la seconde écriture gagne, la première n\'est pas '
         'confirmée rétroactivement', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -548,12 +559,15 @@ void main() {
         expect(r1, isNot(IssueEcritureGain.confirme),
             reason: 'la 1ʳᵉ opération a été remplacée, elle ne peut pas '
                 'être annoncée comme enregistrée');
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 20.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            20.0);
       });
     });
 
-    test('G2 10 → 20 → 10 : le dernier 10 est bien le sien, l\'ambiguïté est '
+    test(
+        'G2 10 → 20 → 10 : le dernier 10 est bien le sien, l\'ambiguïté est '
         'levée par la génération', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -570,8 +584,10 @@ void main() {
         expect(r3, IssueEcritureGain.confirme);
         expect(r1, isNot(IssueEcritureGain.confirme));
         expect(r2, isNot(IssueEcritureGain.confirme));
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 10.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            10.0);
       });
     });
 
@@ -592,8 +608,10 @@ void main() {
         expect(r2, IssueEcritureGain.confirme);
 
         // Le rollback de la 1ʳᵉ ne doit pas avoir écrasé le 20.
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 20.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            20.0);
       });
     });
 
@@ -607,10 +625,14 @@ void main() {
         final r2 = await pmu.enregistrerGainManuelPrediction('p2', 20.0);
         expect(r1, IssueEcritureGain.confirme);
         expect(r2, IssueEcritureGain.confirme);
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 10.0);
-        expect((store.predictionParId('p2')!['montantGainManuel'] as num)
-            .toDouble(), 20.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            10.0);
+        expect(
+            (store.predictionParId('p2')!['montantGainManuel'] as num)
+                .toDouble(),
+            20.0);
       });
     });
   });
@@ -644,7 +666,8 @@ void main() {
       });
     });
 
-    test('R2 le rollback ne réinstalle PAS l\'objet entier : un verdict '
+    test(
+        'R2 le rollback ne réinstalle PAS l\'objet entier : un verdict '
         'officiel posé entre-temps survit', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -689,18 +712,17 @@ void main() {
       });
     });
 
-    test('R5 `reconcilierEtatFinancier` rend true quand mémoire et disque '
+    test(
+        'R5 `reconcilierEtatFinancier` rend true quand mémoire et disque '
         'concordent sur les trois champs', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store,
-            [
-              _pred('p1',
-                  montantGainManuel: 12.0,
-                  montantOfficielPmu: 99.0,
-                  decision: DecisionGainPmu.accepte),
-            ]);
+        final pmu = await _providerAvec(store, [
+          _pred('p1',
+              montantGainManuel: 12.0,
+              montantOfficielPmu: 99.0,
+              decision: DecisionGainPmu.accepte),
+        ]);
 
         expect(await pmu.reconcilierEtatFinancier('p1'), isTrue);
         expect(pmu.estEtatFinancierDivergent('p1'), isFalse);
@@ -724,7 +746,8 @@ void main() {
     Future<PmuProvider> rendreDivergent(_StoreControle store) async {
       final pmu = await _providerAvec(store, [_pred('p1')]);
       // ① Le support porte une valeur que la mémoire ne connaît pas.
-      store.ecrirePredictionBrute(_pred('p1', montantGainManuel: 77.0).toJson());
+      store
+          .ecrirePredictionBrute(_pred('p1', montantGainManuel: 77.0).toJson());
       // ② Toute écriture est refusée : la réconciliation ne peut pas aligner.
       store.refusRestants = 50;
       final issue = await pmu.enregistrerGainManuelPrediction('p1', 10.0);
@@ -753,7 +776,8 @@ void main() {
             (store.predictionParId('p1')!['montantGainManuel'] as num)
                 .toDouble(),
             77.0,
-            reason: 'aucune écriture ne doit être tentée sur un ticket bloqué : '
+            reason:
+                'aucune écriture ne doit être tentée sur un ticket bloqué : '
                 'le support garde la valeur qu\'il portait');
       });
     });
@@ -780,8 +804,8 @@ void main() {
     test('D4 `nombreEtatsFinanciersDivergents` compte exactement', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1'), _pred('p2'), _pred('p3')]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1'), _pred('p2'), _pred('p3')]);
         expect(pmu.nombreEtatsFinanciersDivergents, 0);
 
         store.refusRestants = 50;
@@ -809,9 +833,8 @@ void main() {
         final pmu = await rendreDivergent(store);
         // Le disque porte déjà la valeur mémoire (rollback réussite partielle
         // non survenue) : on force la concordance en écrivant l'état mémoire.
-        store.ecrirePredictionBrute(pmu.predictions
-            .firstWhere((e) => e.id == 'p1')
-            .toJson());
+        store.ecrirePredictionBrute(
+            pmu.predictions.firstWhere((e) => e.id == 'p1').toJson());
         final ok = await pmu.reconcilierEtatFinancier('p1');
         expect(ok, isTrue);
         expect(pmu.estEtatFinancierDivergent('p1'), isFalse);
@@ -824,7 +847,8 @@ void main() {
         final store = _StoreControle();
         final pmu = await rendreDivergent(store);
         // Le disque porte une valeur DIFFÉRENTE de la mémoire.
-        store.ecrirePredictionBrute(_pred('p1', montantGainManuel: 77.0).toJson());
+        store.ecrirePredictionBrute(
+            _pred('p1', montantGainManuel: 77.0).toJson());
         final ok = await pmu.reconcilierEtatFinancier('p1');
         expect(ok, isFalse);
         expect(pmu.estEtatFinancierDivergent('p1'), isTrue,
@@ -854,14 +878,16 @@ void main() {
       });
     });
 
-    test('D9 réconciliation N\'ÉCRASE PAS la mémoire (pas de reloadPredictions)',
+    test(
+        'D9 réconciliation N\'ÉCRASE PAS la mémoire (pas de reloadPredictions)',
         () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantGainManuel: 12.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantGainManuel: 12.0)]);
         // Le disque diverge volontairement.
-        store.ecrirePredictionBrute(_pred('p1', montantGainManuel: 99.0).toJson());
+        store.ecrirePredictionBrute(
+            _pred('p1', montantGainManuel: 99.0).toJson());
 
         await pmu.reconcilierEtatFinancier('p1');
 
@@ -876,7 +902,8 @@ void main() {
   //  FAMILLE N — CONCURRENCE
   // ═══════════════════════════════════════════════════════════════════════
   group('N — concurrence et écritures simultanées', () {
-    test('N1 deux écritures SIMULTANÉES sur le même ticket : l\'état final '
+    test(
+        'N1 deux écritures SIMULTANÉES sur le même ticket : l\'état final '
         'correspond à une opération réelle, jamais un mélange', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -890,14 +917,16 @@ void main() {
             (store.predictionParId('p1')!['montantGainManuel'] as num?)
                 ?.toDouble();
         expect(<double?>[10.0, 20.0], contains(disque),
-            reason: 'le disque porte l\'une des deux demandes, pas autre chose');
+            reason:
+                'le disque porte l\'une des deux demandes, pas autre chose');
         // Au plus une seule peut être confirmée comme « sa » valeur finale.
         expect(r.where((e) => e == IssueEcritureGain.confirme).length,
             lessThanOrEqualTo(1));
       });
     });
 
-    test('N2 écritures SIMULTANÉES sur deux tickets DISTINCTS : les deux '
+    test(
+        'N2 écritures SIMULTANÉES sur deux tickets DISTINCTS : les deux '
         'valeurs sont persistées', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -908,14 +937,19 @@ void main() {
           pmu.enregistrerGainManuelPrediction('p2', 20.0),
         ]);
         expect(r, everyElement(IssueEcritureGain.confirme));
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 10.0);
-        expect((store.predictionParId('p2')!['montantGainManuel'] as num)
-            .toDouble(), 20.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            10.0);
+        expect(
+            (store.predictionParId('p2')!['montantGainManuel'] as num)
+                .toDouble(),
+            20.0);
       });
     });
 
-    test('N3 modification plus récente PENDANT la sauvegarde : elle gagne et '
+    test(
+        'N3 modification plus récente PENDANT la sauvegarde : elle gagne et '
         'la première n\'est pas confirmée', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -932,12 +966,15 @@ void main() {
 
         expect(r1, isNot(IssueEcritureGain.confirme),
             reason: 'une écriture plus récente a pris le dessus');
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 99.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            99.0);
       });
     });
 
-    test('N4 échec puis nouvelle tentative concurrente : la tentative '
+    test(
+        'N4 échec puis nouvelle tentative concurrente : la tentative '
         'réussie gagne', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -950,8 +987,10 @@ void main() {
         final r2 = await e2;
         expect(r2, IssueEcritureGain.confirme);
         expect(r1, isNot(IssueEcritureGain.confirme));
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 30.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            30.0);
       });
     });
 
@@ -969,8 +1008,10 @@ void main() {
         expect(r.last, IssueEcritureGain.confirme);
         expect(r[0], isNot(IssueEcritureGain.confirme));
         expect(r[1], isNot(IssueEcritureGain.confirme));
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 3.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            3.0);
       });
     });
 
@@ -978,24 +1019,31 @@ void main() {
         () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1'), _pred('p2'), _pred('p3')]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1'), _pred('p2'), _pred('p3')]);
 
         await Future.wait(<Future<IssueEcritureGain>>[
           pmu.enregistrerGainManuelPrediction('p1', 11.0),
           pmu.enregistrerGainManuelPrediction('p2', 22.0),
           pmu.enregistrerGainManuelPrediction('p3', 33.0),
         ]);
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 11.0);
-        expect((store.predictionParId('p2')!['montantGainManuel'] as num)
-            .toDouble(), 22.0);
-        expect((store.predictionParId('p3')!['montantGainManuel'] as num)
-            .toDouble(), 33.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            11.0);
+        expect(
+            (store.predictionParId('p2')!['montantGainManuel'] as num)
+                .toDouble(),
+            22.0);
+        expect(
+            (store.predictionParId('p3')!['montantGainManuel'] as num)
+                .toDouble(),
+            33.0);
       });
     });
 
-    test('N7 suppression d\'un autre ticket pendant l\'écriture : l\'écriture '
+    test(
+        'N7 suppression d\'un autre ticket pendant l\'écriture : l\'écriture '
         'aboutit quand même', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -1008,8 +1056,10 @@ void main() {
         final r = await pmu.enregistrerGainManuelPrediction('p1', 12.0);
         await pmu.sauvegardeTerminee();
         expect(r, IssueEcritureGain.confirme);
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 12.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            12.0);
       });
     });
 
@@ -1035,7 +1085,8 @@ void main() {
       });
     });
 
-    test('N9 une écriture concurrente n\'empêche pas la preuve finale', () async {
+    test('N9 une écriture concurrente n\'empêche pas la preuve finale',
+        () async {
       await _sansReseau(() async {
         final store = _StoreControle();
         final pmu = await _providerAvec(store, [_pred('p1')]);
@@ -1047,7 +1098,8 @@ void main() {
       });
     });
 
-    test('N10 dix écritures séquentielles sur le même ticket : la dernière '
+    test(
+        'N10 dix écritures séquentielles sur le même ticket : la dernière '
         'valeur est celle du disque', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -1055,8 +1107,10 @@ void main() {
         for (var i = 1; i <= 10; i++) {
           await pmu.enregistrerGainManuelPrediction('p1', i * 1.5);
         }
-        expect((store.predictionParId('p1')!['montantGainManuel'] as num)
-            .toDouble(), 15.0);
+        expect(
+            (store.predictionParId('p1')!['montantGainManuel'] as num)
+                .toDouble(),
+            15.0);
       });
     });
 
@@ -1071,17 +1125,20 @@ void main() {
         final r2 = pmu.enregistrerGainManuelPrediction('p2', 20.0);
         await r1;
         expect(await r2, IssueEcritureGain.confirme);
-        expect((store.predictionParId('p2')!['montantGainManuel'] as num)
-            .toDouble(), 20.0);
+        expect(
+            (store.predictionParId('p2')!['montantGainManuel'] as num)
+                .toDouble(),
+            20.0);
       });
     });
 
-    test('N12 écriture + effacement concurrents : le disque reflète l\'une '
+    test(
+        'N12 écriture + effacement concurrents : le disque reflète l\'une '
         'des deux demandes', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantGainManuel: 5.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantGainManuel: 5.0)]);
 
         await Future.wait(<Future<IssueEcritureGain>>[
           pmu.enregistrerGainManuelPrediction('p1', 40.0),
@@ -1093,7 +1150,8 @@ void main() {
       });
     });
 
-    test('N13 une décision plus récente n\'est pas annulée par une écriture '
+    test(
+        'N13 une décision plus récente n\'est pas annulée par une écriture '
         'de montant', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
@@ -1178,8 +1236,8 @@ void main() {
         () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1'), _pred('p2'), _pred('p3')]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1'), _pred('p2'), _pred('p3')]);
         final avant = store.predictionsBrutes().length;
         await Future.wait(<Future<IssueEcritureGain>>[
           pmu.enregistrerGainManuelPrediction('p1', 1.0),
@@ -1191,7 +1249,8 @@ void main() {
       });
     });
 
-    test('N18 une opération concurrente démarrée PENDANT la lecture de preuve '
+    test(
+        'N18 une opération concurrente démarrée PENDANT la lecture de preuve '
         'invalide la confirmation (re-vérification après `await`)', () async {
       // ⚠️ CE TEST COMBLE LA LACUNE RÉVÉLÉE PAR LA MUTATION M1.
       //
@@ -1228,7 +1287,8 @@ void main() {
             (store.predictionParId('p1')!['montantGainManuel'] as num)
                 .toDouble(),
             99.0,
-            reason: 'la valeur finale est celle de l\'opération la plus récente');
+            reason:
+                'la valeur finale est celle de l\'opération la plus récente');
       });
     });
   });
@@ -1251,7 +1311,8 @@ void main() {
   //     CONSERVÉES à l'identique dans L3, et L2 conserve l'interdiction pour
   //     l'ÉCRAN d'écrire lui-même une décision.
   group('L — verrou Accepter/Refuser : BRANCHÉ au chantier 2/3', () {
-    test('L1 `invaliderPourDecisionFinanciere` existe mais n\'est appelée '
+    test(
+        'L1 `invaliderPourDecisionFinanciere` existe mais n\'est appelée '
         'NULLE PART en production', () {
       // Preuve de statut : la méthode est déclarée, mais aucun site de
       // production ne l\'invoque. On lit le code source des écrans/services.
@@ -1275,21 +1336,18 @@ void main() {
           reason: 'la déclaration ET au moins un appel de production');
       // Et l'appel doit PRÉCÉDER l'écriture de la décision : sinon une
       // opération concurrente pourrait la rétablir par-dessus.
-      final idxInvalide =
-          File('lib/providers/pmu_provider.dart')
-              .readAsStringSync()
-              .indexOf('invaliderPourDecisionFinanciere(id)');
-      final idxEcriture =
-          File('lib/providers/pmu_provider.dart')
-              .readAsStringSync()
-              .indexOf('decisionGainPmu: decision');
+      final idxInvalide = File('lib/providers/pmu_provider.dart')
+          .readAsStringSync()
+          .indexOf('invaliderPourDecisionFinanciere(id)');
+      final idxEcriture = File('lib/providers/pmu_provider.dart')
+          .readAsStringSync()
+          .indexOf('decisionGainPmu: decision');
       expect(idxInvalide, greaterThan(0));
       expect(idxEcriture, greaterThan(idxInvalide),
           reason: 'invalidation AVANT écriture de la décision');
     });
 
-    test('L2 aucune interface Accepter/Refuser n\'existe dans les écrans',
-        () {
+    test('L2 aucune interface Accepter/Refuser n\'existe dans les écrans', () {
       final src = File('lib/screens/mes_paris_screen.dart').readAsStringSync();
       // ① Les deux actions sont RÉELLES (exigence du chantier 2/3).
       expect(RegExp(r'BlocDecisionGainTardif').hasMatch(src), isTrue,
@@ -1305,12 +1363,13 @@ void main() {
           reason: 'aucune copie ne doit poser de décision');
     });
 
-    test('L3 le modèle SAIT porter une décision sans qu\'aucun canal ne '
+    test(
+        'L3 le modèle SAIT porter une décision sans qu\'aucun canal ne '
         'l\'écrive : la valeur reste stable', () async {
       await _sansReseau(() async {
         final store = _StoreControle();
-        final pmu = await _providerAvec(
-            store, [_pred('p1', montantOfficielPmu: 50.0)]);
+        final pmu =
+            await _providerAvec(store, [_pred('p1', montantOfficielPmu: 50.0)]);
 
         // Même après plusieurs écritures de montant, aucune décision n'apparaît.
         await pmu.enregistrerGainManuelPrediction('p1', 10.0);

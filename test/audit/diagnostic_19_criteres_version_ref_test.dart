@@ -22,8 +22,6 @@
 //     • qu'une source est disponible (les fixtures sont un instantané).
 // ═══════════════════════════════════════════════════════════════════════════
 
-
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
@@ -70,10 +68,8 @@ class _Stat {
 
   /// Nombre de valeurs DISTINCTES (arrondi au centième) : un critère
   /// constamment à 50 aura 1 valeur distincte.
-  int get nDistinctes => valeurs
-      .map((double v) => (v * 100).round())
-      .toSet()
-      .length;
+  int get nDistinctes =>
+      valeurs.map((double v) => (v * 100).round()).toSet().length;
 
   double get min => valeurs.isEmpty
       ? double.nan
@@ -136,13 +132,15 @@ void main() {
     print('[D0] defaut()   Σ = '
         '${_sommeDefaut().toStringAsFixed(12)}');
     expect(somme, closeTo(1.0, 1e-9),
-        reason: 'La table effective doit sommer à 1,00 sur la référence 92d75af');
+        reason:
+            'La table effective doit sommer à 1,00 sur la référence 92d75af');
   });
 
   test('D1 — les 19 critères mesurés sur les 6 disciplines', () async {
     final List<CorpusCourse> toutes = chargerManifeste();
-    final Map<String, List<double>> parCritere =
-        <String, List<double>>{for (final String k in k19) k: <double>[]};
+    final Map<String, List<double>> parCritere = <String, List<double>>{
+      for (final String k in k19) k: <double>[]
+    };
     final Map<String, int> chevauxParDiscipline = <String, int>{};
     int nbCourses = 0;
     int nbPartants = 0;
@@ -240,7 +238,8 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D1] critère      n     moy      min      max      nDist   ecartType');
+    print(
+        '[D1] critère      n     moy      min      max      nDist   ecartType');
     // ignore: avoid_print
     print('[D1] ${'-' * 74}');
     for (final String k in k19) {

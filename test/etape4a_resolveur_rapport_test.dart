@@ -65,7 +65,8 @@ List<RapportOfficiel> _fixtureQuinteAvecTirelire() => [
       _r('E_QUINTE_PLUS', 'e-Bonus 4sur5', '4-15-10-1', pourUnEuro: 7.20),
       _r('E_QUINTE_PLUS', 'e-Bonus 3', '9-4-15', pourUnEuro: 5.10),
       _r('E_QUARTE_PLUS', 'e-Quarté+ Ordre', '9-4-15-10', pourUnEuro: 6585.50),
-      _r('E_QUARTE_PLUS', 'e-Quarté+ Désordre', '9-4-15-10', pourUnEuro: 576.20),
+      _r('E_QUARTE_PLUS', 'e-Quarté+ Désordre', '9-4-15-10',
+          pourUnEuro: 576.20),
       _r('E_QUARTE_PLUS', 'e-Bonus', '9-4-15', pourUnEuro: 17.60),
       _r('E_TIERCE', 'e-Tiercé Ordre', '9-4-15', pourUnEuro: 477.40),
       _r('E_TIERCE', 'e-Tiercé Désordre', '9-4-15', pourUnEuro: 80.30),
@@ -133,7 +134,8 @@ void main() {
       expect(res.rapport!.rapportPourUnEuro, 22.90);
     });
 
-    test('Couplé Désordre retombe sur E_COUPLE_GAGNANT, pas sur un autre code', () {
+    test('Couplé Désordre retombe sur E_COUPLE_GAGNANT, pas sur un autre code',
+        () {
       final res = resoudreRapportPmu(
         libelleTypePari: 'Couplé Désordre',
         numerosJoues: const [9, 4],
@@ -222,7 +224,8 @@ void main() {
       expect(res.trouve, isFalse);
       // e-Bonus figure dans l'inventaire avec son motif propre.
       final bonus = res.ecartes
-          .where((e) => e.motif == MotifEcartementPmu.bonusCombinaisonPlusCourte)
+          .where(
+              (e) => e.motif == MotifEcartementPmu.bonusCombinaisonPlusCourte)
           .toList();
       expect(bonus, isNotEmpty);
       expect(bonus.any((e) => e.libelle == 'e-Bonus'), isTrue);
@@ -235,7 +238,8 @@ void main() {
         rapports: _fixtureQuinteAvecTirelire(),
       );
       final bonus = res.ecartes
-          .where((e) => e.motif == MotifEcartementPmu.bonusCombinaisonPlusCourte)
+          .where(
+              (e) => e.motif == MotifEcartementPmu.bonusCombinaisonPlusCourte)
           .toList();
       expect(bonus.where((e) => e.libelle == 'e-Bonus 4sur5').length, 5);
       expect(bonus.where((e) => e.libelle == 'e-Bonus 3').length, 1);
@@ -255,7 +259,8 @@ void main() {
       expect(res.motifRefus, MotifRefusPmu.tailleCombinaisonIncoherente);
     });
 
-    test('Bonus retenu par le moteur A ⇒ refus par précaution du résolveur', () {
+    test('Bonus retenu par le moteur A ⇒ refus par précaution du résolveur',
+        () {
       // On force l'incohérence en simulant un lot où SEUL le Bonus porte la
       // combinaison complète : le résolveur doit refuser malgré tout.
       final res = resoudreRapportPmu(
@@ -292,7 +297,8 @@ void main() {
       expect(res.explication.contains('114 626'), isFalse);
     });
 
-    test('Tirelire + Ordre, même combinaison ⇒ refus (mesuré 15112026_R1C6)', () {
+    test('Tirelire + Ordre, même combinaison ⇒ refus (mesuré 15112026_R1C6)',
+        () {
       final res = resoudreRapportPmu(
         libelleTypePari: 'Quinté+',
         numerosJoues: const [9, 4, 15, 10, 1],
@@ -362,7 +368,8 @@ void main() {
       expect(np.single.libelle, 'e-Couplé Gagnant 1 NP');
     });
 
-    test('« e-Trio » à 2 chevaux est écarté par la taille (mesuré 09112026_R2C5)',
+    test(
+        '« e-Trio » à 2 chevaux est écarté par la taille (mesuré 09112026_R2C5)',
         () {
       // Le Trio n'est pas couvert par le moteur A : refus en amont.
       // On vérifie donc l'écartement à travers le Couplé, seul pari à 2,
@@ -406,7 +413,8 @@ void main() {
   //  E4A/6 — CONTRÔLE CROISÉ DES DEUX MODULES
   // ══════════════════════════════════════════════════════════════════════════
   group('E4A/6 — contrôle croisé référentiel ⇄ moteur A', () {
-    test('les 11 libellés résolubles ont le MÊME code dans les deux modules', () {
+    test('les 11 libellés résolubles ont le MÊME code dans les deux modules',
+        () {
       const resolubles = [
         'Simple Gagnant',
         'Simple Placé',
@@ -423,7 +431,8 @@ void main() {
       for (final l in resolubles) {
         final canon = typePmuDepuisLibelleHistorique(l);
         final joue = typePariDepuisLibelle(l);
-        expect(canon, isNotNull, reason: '$l doit être reconnu par le référentiel');
+        expect(canon, isNotNull,
+            reason: '$l doit être reconnu par le référentiel');
         expect(joue, isNot(TypePariJoue.inconnu),
             reason: '$l doit être reconnu par le moteur A');
         expect(codeApiPourTypePmu(canon!), equals(codeApiPourType(joue)),
@@ -498,7 +507,8 @@ void main() {
   //  E4A/7 — INTERDITS STRUCTURELS : ni `first`, ni `reduce(MAX)`
   // ══════════════════════════════════════════════════════════════════════════
   group('E4A/7 — interdits structurels', () {
-    test('le résolveur ne rend JAMAIS le rapport de dividende le plus élevé', () {
+    test('le résolveur ne rend JAMAIS le rapport de dividende le plus élevé',
+        () {
       // Un rapport hors combinaison a un dividende énorme : il ne doit jamais
       // être retenu au motif qu'il « rapporte plus ».
       final res = resoudreRapportPmu(
@@ -532,8 +542,8 @@ void main() {
     test('aucun accesseur de montant sur les rapports écartés', () {
       // `EcartementRapport` ne doit exposer que libelle / combinaison /
       // codeApi / motif. On vérifie par la source qu'aucun montant n'y figure.
-      final src = File('lib/services/resolveur_rapport_pmu.dart')
-          .readAsStringSync();
+      final src =
+          File('lib/services/resolveur_rapport_pmu.dart').readAsStringSync();
       final debut = src.indexOf('class EcartementRapport {');
       final fin = src.indexOf('}', src.indexOf('String toString()', debut));
       final classe = src.substring(debut, fin);
@@ -547,8 +557,8 @@ void main() {
 
     test('le résolveur n\'écrit rien et n\'importe aucun service d\'écriture',
         () {
-      final src = File('lib/services/resolveur_rapport_pmu.dart')
-          .readAsStringSync();
+      final src =
+          File('lib/services/resolveur_rapport_pmu.dart').readAsStringSync();
       for (final interdit in [
         'SharedPreferences',
         'FirebaseFirestore',
@@ -568,10 +578,12 @@ void main() {
           .map((m) => m.group(1))
           .toList();
       expect(imports, hasLength(2));
-      expect(imports, containsAll(<String>[
-        'gain_ticket_calculator.dart',
-        'referentiel_paris_pmu.dart',
-      ]));
+      expect(
+          imports,
+          containsAll(<String>[
+            'gain_ticket_calculator.dart',
+            'referentiel_paris_pmu.dart',
+          ]));
     });
 
     test('le résolveur n\'est importé par aucun écran ni service existant', () {
@@ -622,7 +634,8 @@ void main() {
               '$dependantsReels');
       // Une citation en commentaire n'est pas un branchement : elle est
       // tolérée, mais elle est NOMMÉE pour rester auditable.
-      expect(citationsSeules, equals(<String>['lib/services/arbitre_variante_pmu.dart']),
+      expect(citationsSeules,
+          equals(<String>['lib/services/arbitre_variante_pmu.dart']),
           reason: 'citations du résolveur sans import (documentation seule) : '
               '$citationsSeules');
     });
@@ -681,17 +694,24 @@ void main() {
     });
 
     test('chaque refus porte un motif ET une explication non vides', () {
-      final cas = <({String libelle, List<int> numeros, List<RapportOfficiel> r})>[
+      final cas =
+          <({String libelle, List<int> numeros, List<RapportOfficiel> r})>[
         (libelle: '', numeros: const [1], r: const []),
         (libelle: 'Pari Mystère', numeros: const [1], r: const []),
         (libelle: 'Gagnant+Placé', numeros: const [1], r: const []),
         (libelle: 'simple place', numeros: const [1], r: const []),
         (libelle: 'Simple Gagnant', numeros: const [], r: const []),
         (libelle: 'Quinté+', numeros: const [1], r: const []),
-        (libelle: 'Tiercé', numeros: const [9, 4, 15],
-            r: _fixtureQuinteAvecTirelire()),
-        (libelle: 'Quinté+', numeros: const [9, 4, 15, 10, 1],
-            r: _fixtureQuinteAvecTirelire()),
+        (
+          libelle: 'Tiercé',
+          numeros: const [9, 4, 15],
+          r: _fixtureQuinteAvecTirelire()
+        ),
+        (
+          libelle: 'Quinté+',
+          numeros: const [9, 4, 15, 10, 1],
+          r: _fixtureQuinteAvecTirelire()
+        ),
       ];
       for (final c in cas) {
         final res = resoudreRapportPmu(
@@ -779,7 +799,8 @@ void main() {
       );
     });
 
-    test('la liste des motifs de refus est fermée (12 valeurs, pas de fourre-tout)',
+    test(
+        'la liste des motifs de refus est fermée (12 valeurs, pas de fourre-tout)',
         () {
       expect(MotifRefusPmu.values, hasLength(12));
       expect(

@@ -122,7 +122,8 @@ class _StoreT extends SharedPreferencesStorePlatform {
   bool contient(String cle) => _valeurs.containsKey('flutter.$cle');
   Object? brut(String cle) => _valeurs['flutter.$cle'];
 
-  int ecrituresDe(String cle) => journal.where((e) => e == 'SET flutter.$cle').length;
+  int ecrituresDe(String cle) =>
+      journal.where((e) => e == 'SET flutter.$cle').length;
   int ecrituresElo() => ecrituresDe(kCleElo);
 }
 
@@ -165,7 +166,10 @@ ZtPartant _partant(int num) => ZtPartant(
 Map<String, dynamic> _payloadElo() => <String, dynamic>{
       for (final n in <String>['CHEVAL_1', 'CHEVAL_2'])
         _cle(n): <String, dynamic>{
-          'nom': n, 'rating': 1500.0, 'nb': 20, 'var': 0.0,
+          'nom': n,
+          'rating': 1500.0,
+          'nb': 20,
+          'var': 0.0,
         },
     };
 
@@ -180,8 +184,7 @@ Future<void> _preparerElo() async {
   //   disque AVEC le même contenu, de sorte que « disque = RAM » soit vrai
   //   au démarrage de chaque test.
   await EloService.instance.importerDepuisBackup(data);
-  _store.poser(kCleElo, jsonEncode(
-      EloService.instance.exporterPourBackup()));
+  _store.poser(kCleElo, jsonEncode(EloService.instance.exporterPourBackup()));
 }
 
 void main() {
@@ -196,7 +199,8 @@ void main() {
   //  le disque est inchangé. On mesure donc l'état, les compteurs, et l'on
   //  observe le disque SANS en faire une preuve d'absence.
   // ═════════════════════════════════════════════════════════════════════════
-  test('T1 — setString refuse : etat=refusee, rating RAM applique, disque non conclu',
+  test(
+      'T1 — setString refuse : etat=refusee, rating RAM applique, disque non conclu',
       () async {
     await _preparerElo();
     final persisteesAvant = EloService.instance.nbPersistees;
@@ -235,7 +239,8 @@ void main() {
       courseKey: kCleCourse, // ★ B2-e : identité exigée pour journaliser
     );
 
-    final rating1 = EloService.instance.getRating('CHEVAL_1', discipline: kDisc);
+    final rating1 =
+        EloService.instance.getRating('CHEVAL_1', discipline: kDisc);
 
     // ignore: avoid_print
     print('[T1] etat=${etat.name} | rating1=$rating1 | '
@@ -246,7 +251,8 @@ void main() {
     expect(etat, EtatPersistanceElo.refusee,
         reason: 'setString → false doit donner `refusee`, pas `persistee`');
     expect(rating1, closeTo(1518.0, 0.001),
-        reason: 'le CALCUL a bien eu lieu en RAM : 1500 + 18 (K=36, probA=0.5)');
+        reason:
+            'le CALCUL a bien eu lieu en RAM : 1500 + 18 (K=36, probA=0.5)');
     expect(EloService.instance.nbRefuseesStockage, refuseesAvant + 1,
         reason: 'le refus doit être COMPTÉ');
     expect(EloService.instance.nbPersistees, persisteesAvant,
@@ -260,13 +266,15 @@ void main() {
     //    volontairement une exception. La propriété est inchangée — un refus
     //    n'est pas une exception, et n'incrémente donc pas `nbEchouees`.
     expect(EloService.instance.nbEchouees, echoueesAvant,
-        reason: 'un refus n\'est pas une exception : ne pas confondre les deux');
+        reason:
+            'un refus n\'est pas une exception : ne pas confondre les deux');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
   //  T2 — `setString` LÈVE une exception
   // ═════════════════════════════════════════════════════════════════════════
-  test('T2 — setString leve : etat=echouee, exception conservee, pas de propagation',
+  test(
+      'T2 — setString leve : etat=echouee, exception conservee, pas de propagation',
       () async {
     await _preparerElo();
     final echoueesAvant = EloService.instance.nbEchouees;
@@ -282,7 +290,8 @@ void main() {
       courseKey: kCleCourse, // ★ B2-e : identité exigée pour journaliser
     );
 
-    final rating1 = EloService.instance.getRating('CHEVAL_1', discipline: kDisc);
+    final rating1 =
+        EloService.instance.getRating('CHEVAL_1', discipline: kDisc);
     final err = EloService.instance.derniereErreurEcriture;
 
     // ignore: avoid_print
@@ -295,7 +304,8 @@ void main() {
     expect(err, isA<StateError>(),
         reason: 'l\'exception doit être CONSERVÉE, plus seulement imprimée');
     expect(rating1, closeTo(1518.0, 0.001),
-        reason: 'le calcul RAM a eu lieu AVANT l\'écriture : il n\'est pas annulé');
+        reason:
+            'le calcul RAM a eu lieu AVANT l\'écriture : il n\'est pas annulé');
     expect(EloService.instance.nbEchouees, echoueesAvant + 1,
         reason: 'l\'exception doit être COMPTÉE séparément d\'un refus');
   });
@@ -414,19 +424,19 @@ void main() {
   test('T6 — importerDepuisBackup / reinitialiser : meme contrat que W2',
       () async {
     // (a) succès
-    final okImport = await EloService.instance
-        .importerDepuisBackup(_payloadElo());
+    final okImport =
+        await EloService.instance.importerDepuisBackup(_payloadElo());
     final okReinit = await EloService.instance.reinitialiser();
     // (b) refus
     _store.refus.add('flutter.$kCleElo');
-    final refusImport = await EloService.instance
-        .importerDepuisBackup(_payloadElo());
+    final refusImport =
+        await EloService.instance.importerDepuisBackup(_payloadElo());
     final refusReinit = await EloService.instance.reinitialiser();
     // (c) exception
     _store.refus.clear();
     _store.levent.add('flutter.$kCleElo');
-    final excImport = await EloService.instance
-        .importerDepuisBackup(_payloadElo());
+    final excImport =
+        await EloService.instance.importerDepuisBackup(_payloadElo());
 
     // ignore: avoid_print
     print('[T6] import=${okImport.name} | reinit=${okReinit.name} | '
@@ -480,7 +490,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  T8 — ÉCRITURE PENDANT LE RESET : `abandonneeParReset`, contrôle 1
   // ═════════════════════════════════════════════════════════════════════════
-  test('T8 — ecriture pendant reset : abandonneeParReset, nbRefusParReset bouge',
+  test(
+      'T8 — ecriture pendant reset : abandonneeParReset, nbRefusParReset bouge',
       () async {
     await _preparerElo();
     final resetAvant = EloService.instance.nbRefusParReset;

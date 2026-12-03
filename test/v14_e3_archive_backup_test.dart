@@ -1212,7 +1212,8 @@ void main() {
       expect(arc['nbPredictions'], 2);
     });
 
-    test('Z-2 — reinitialiserIA() efface la mémoire, préserve archive ET profil',
+    test(
+        'Z-2 — reinitialiserIA() efface la mémoire, préserve archive ET profil',
         () async {
       final store = _installerStore();
       final prefs = await SharedPreferences.getInstance();
@@ -1259,7 +1260,6 @@ void main() {
     });
   });
 
-
   // ═════════════════════════════════════════════════════════════════════
   //  W — ÉVICTIONS EN ATTENTE : RÉELLEMENT RÉCUPÉRABLES APRÈS RESTAURATION
   //
@@ -1284,7 +1284,8 @@ void main() {
         IaArchiveService.instance.enregistrerEviction(p);
       }
       await IaArchiveService.instance.persisterEnAttente();
-      expect(IaArchiveService.instance.nbEvictionsNonArchivees, enAttente.length,
+      expect(
+          IaArchiveService.instance.nbEvictionsNonArchivees, enAttente.length,
           reason: 'garde-fou : les évictions doivent rester en file');
       final contenu = await _exportData();
       final arc = contenu['archiveIA'] as Map<String, dynamic>;
@@ -1294,7 +1295,8 @@ void main() {
       return contenu;
     }
 
-    test('W-1 — enAttente restauré : les pronostics existent VRAIMENT', () async {
+    test('W-1 — enAttente restauré : les pronostics existent VRAIMENT',
+        () async {
       final p1 = _prono(
           courseKey: _courseKey(1, 40),
           datePronostic: DateTime(2026, 5, 12),
@@ -1321,7 +1323,8 @@ void main() {
       // ── Les pronostics sont RÉELLEMENT là, pas seulement dans le fichier.
       final archive = IaArchiveService.instance;
       expect(archive.nbVersionsArchivees, 2,
-          reason: 'les évictions en attente doivent être intégrées à l\'archive');
+          reason:
+              'les évictions en attente doivent être intégrées à l\'archive');
       expect(archive.nbPredictionsDistinctes, 2);
       expect(archive.moisConnus, ['2026-05', '2026-06']);
 
@@ -1333,8 +1336,8 @@ void main() {
       expect(r2!.arriveeReelle, [4, 2, 1, 5, 3]);
       expect(r1.scoresCriteres.isNotEmpty, isTrue,
           reason: 'la fiche détaillée est complète, pas un résumé');
-      expect(IaArchiveService.empreinteDe(r1),
-          IaArchiveService.empreinteDe(p1));
+      expect(
+          IaArchiveService.empreinteDe(r1), IaArchiveService.empreinteDe(p1));
 
       // ── Durabilité CONSTATÉE : après redémarrage, toujours là.
       await _redemarrer(store2);
@@ -1429,10 +1432,10 @@ void main() {
           'shards': <String, String>{},
           // Entrées volontairement invalides.
           'enAttente': [
-            {'courseKey': 'X'},          // champs requis absents
-            'pas_une_map',               // type faux
-            42,                          // type faux
-            null,                        // null
+            {'courseKey': 'X'}, // champs requis absents
+            'pas_une_map', // type faux
+            42, // type faux
+            null, // null
           ],
           'nbEnAttente': 4,
         },
@@ -1443,9 +1446,7 @@ void main() {
       expect(IaArchiveService.instance.nbVersionsArchivees, 1,
           reason: 'l\'archive locale reste intacte');
       expect(
-          IaArchiveService.instance
-              .versionRetenue(locale.courseKey)!
-              .courseKey,
+          IaArchiveService.instance.versionRetenue(locale.courseKey)!.courseKey,
           locale.courseKey);
     });
   });

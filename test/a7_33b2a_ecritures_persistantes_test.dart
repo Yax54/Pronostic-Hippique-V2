@@ -202,6 +202,7 @@ Future<void> _laisserProgresser([int tours = 24]) async {
 const String kDisc = 'Trot Attelé';
 const String kCleElo = 'elo_ratings_v2';
 const String kCleTs = 'elo_ratings_v2_ts';
+
 /// Clés telles que le STORE les nomme dans son journal : préfixe natif
 /// `flutter.` (mesuré : `SharedPreferences` le préfixe lui-même).
 const String kJournalElo = 'flutter.$kCleElo';
@@ -543,7 +544,8 @@ void main() {
           'historiques=${elo.nbEcrituresEnCours}');
 
       expect(effacements, 1,
-          reason: 'ANTI-BLOCAGE : le drain a abouti, le reset est allé au bout');
+          reason:
+              'ANTI-BLOCAGE : le drain a abouti, le reset est allé au bout');
       expect(elo.nbEcrituresPersistantesEnCours, 0,
           reason: 'ANTI-BLOCAGE : le suivi est vidé après le drain');
       expect(elo.nbEcrituresEnCours, 0,
@@ -644,8 +646,9 @@ void main() {
         await store.effacer(kCleElo);
       });
 
-      expect(effacements, 1, reason: 'le reset aboutit immédiatement : il n\'y '
-          'avait rien à drainer');
+      expect(effacements, 1,
+          reason: 'le reset aboutit immédiatement : il n\'y '
+              'avait rien à drainer');
       expect(elo.nbEcrituresPersistantesEnCours, 0);
       expect(elo.nbEcrituresEnCours, 0);
       expect(elo.nbChevauxSuivis, 0);
@@ -659,7 +662,8 @@ void main() {
   //  EloService est un singleton dont les compteurs sont cumulatifs.
   // ═════════════════════════════════════════════════════════════════════════
   group('B2a-4 — générations reset', () {
-    test('B2a-4a — une opération nominale n\'incrémente AUCUN compteur de '
+    test(
+        'B2a-4a — une opération nominale n\'incrémente AUCUN compteur de '
         'refus ni la génération', () async {
       final elo = EloService.instance;
 
@@ -690,7 +694,8 @@ void main() {
           reason: 'une opération nominale n\'est pas refusée par génération');
     });
 
-    test('B2a-4b — écriture née PENDANT l\'effacement : contrôle 1, EXACTEMENT '
+    test(
+        'B2a-4b — écriture née PENDANT l\'effacement : contrôle 1, EXACTEMENT '
         '+1', () async {
       final elo = EloService.instance;
       await elo.importerDepuisBackup(_chargeImport('THETA', 1600.0));
@@ -743,7 +748,8 @@ void main() {
       expect(elo.nbEcrituresPersistantesEnCours, 0);
     });
 
-    test('B2a-4c — la barrière est RELÂCHÉE : une opération postérieure '
+    test(
+        'B2a-4c — la barrière est RELÂCHÉE : une opération postérieure '
         'aboutit encore', () async {
       final elo = EloService.instance;
 

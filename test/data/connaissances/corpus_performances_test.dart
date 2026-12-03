@@ -110,7 +110,8 @@ void main() {
           'terrain="${lues.first.etatTerrain}", place=${lues.first.place}');
     });
 
-    test('« non publié » reste null et n\'est jamais transformé en 0', () async {
+    test('« non publié » reste null et n\'est jamais transformé en 0',
+        () async {
       final service = CorpusPerformancesService.instance;
       await service.enregistrer(
         dateStr: '13112026',
@@ -203,7 +204,8 @@ void main() {
 
         final n = await depot.compterPerformances();
         expect(n, 1,
-            reason: 'malgré id_cheval NULL, la clé primaire empêche le doublon');
+            reason:
+                'malgré id_cheval NULL, la clé primaire empêche le doublon');
 
         // ignore: avoid_print
         print('[MESURE] id_cheval=NULL : 2 insertions → $n ligne(s) '
@@ -377,7 +379,8 @@ void main() {
           isFalse);
       expect(await service.estSuffisant(nomBrut: 'PEU DE COURSES', minimum: 1),
           isTrue);
-      expect(await service.estSuffisant(nomBrut: 'INCONNU AU CORPUS', minimum: 1),
+      expect(
+          await service.estSuffisant(nomBrut: 'INCONNU AU CORPUS', minimum: 1),
           isFalse);
     });
 

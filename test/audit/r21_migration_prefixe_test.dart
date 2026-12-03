@@ -64,7 +64,8 @@ void main() {
       expect(kClePhysiqueFileNotifs, 'flutter.hippique_pending_notifs');
     });
 
-    test('ancienne clé logique → clé physique défectueuse (double préfixe)', () {
+    test('ancienne clé logique → clé physique défectueuse (double préfixe)',
+        () {
       expect('flutter.$kCleLogiqueFautive', kClePhysiqueFautive);
       expect(kClePhysiqueFautive, 'flutter.flutter.hippique_pending_notifs');
     });
@@ -101,7 +102,8 @@ void main() {
       await AlertService.instance.recharger();
 
       final prefs = await SharedPreferences.getInstance();
-      final fusion = jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List;
+      final fusion =
+          jsonDecode(prefs.getString(kCleLogiqueFileNotifs)!) as List;
       expect(fusion.length, 2, reason: 'doublon 1@1000 fusionné');
       expect(prefs.getString(kCleLogiqueFautive), isNull);
     });
@@ -118,7 +120,8 @@ void main() {
       expect(prefs.getString(kCleLogiqueFautive), 'PAS DU JSON');
     });
 
-    test('aucune ancienne clé : migration neutre, aucune écriture parasite', () async {
+    test('aucune ancienne clé : migration neutre, aucune écriture parasite',
+        () async {
       SharedPreferences.setMockInitialValues({});
       await AlertService.instance.recharger();
 
@@ -126,7 +129,8 @@ void main() {
       expect(prefs.getString(kCleLogiqueFileNotifs), isNull);
     });
 
-    test('idempotence : deux migrations successives ne dupliquent rien', () async {
+    test('idempotence : deux migrations successives ne dupliquent rien',
+        () async {
       SharedPreferences.setMockInitialValues({
         kClePhysiqueFautive: jsonEncode(['1|T|M|1000']),
       });
@@ -141,7 +145,11 @@ void main() {
 
     test('entrées V2 déjà présentes : conservées telles quelles', () async {
       final v2 = const EntreeNotifV2(
-        id: 9, cat: CatNotif.favori, titre: 'a|b', message: 'm\nm', timestampMs: 5,
+        id: 9,
+        cat: CatNotif.favori,
+        titre: 'a|b',
+        message: 'm\nm',
+        timestampMs: 5,
       ).encoder();
       SharedPreferences.setMockInitialValues({
         kClePhysiqueFileNotifs: jsonEncode([v2]),

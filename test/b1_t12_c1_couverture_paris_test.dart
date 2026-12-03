@@ -49,7 +49,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/services/arbitre_variante_pmu.dart';
-import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+import 'package:pronostic_hippique/services/gain_calculator.dart'
+    show RapportPmu;
 import 'package:pronostic_hippique/services/gain_pmu_types.dart'
     show EtatGain, MotifNonDetermination;
 import 'package:pronostic_hippique/services/gain_ticket_calculator.dart'
@@ -80,7 +81,13 @@ final String kDossier = dossierMulti;
 ///   • E_TIERCE         Ordre 9-4-15 @ 477,40 € · Désordre @ 80,30 €
 ///   • E_QUARTE_PLUS / E_QUINTE_PLUS (blocs complets)
 const List<List<int>> kArrivee = <List<int>>[
-  <int>[9], <int>[4], <int>[15], <int>[10], <int>[1], <int>[7], <int>[12],
+  <int>[9],
+  <int>[4],
+  <int>[15],
+  <int>[10],
+  <int>[1],
+  <int>[7],
+  <int>[12],
 ];
 
 List<RapportPmu> rapportsReels() => PmuApiService.decoderRapportsDefinitifs(
@@ -122,7 +129,8 @@ class ArriveeScenario {
   const ArriveeScenario.absente() : this._(null, true);
 
   /// Arrivée de référence de la capture, choisie volontairement.
-  factory ArriveeScenario.parDefaut() => const ArriveeScenario.fournie(kArrivee);
+  factory ArriveeScenario.parDefaut() =>
+      const ArriveeScenario.fournie(kArrivee);
 }
 
 /// Construit l'état officiel par le CHEMIN DE PRODUCTION, sans le réécrire.
@@ -246,12 +254,17 @@ void main() {
       //   E_COUPLE_PLACE, E_COUPLE_ORDRE, E_TIERCE, E_QUARTE_PLUS,
       //   E_QUINTE_PLUS}. Ma première assertion disait 7 : c'était une ERREUR
       //   D'ARITHMÉTIQUE de ma part, pas un défaut du code.
-      expect(codes.length, 8,
-          reason: 'huit codes distincts mesurés : $codes');
+      expect(codes.length, 8, reason: 'huit codes distincts mesurés : $codes');
       // Aucun code EXOTIQUE n'est revendiqué par l'application.
       for (final exotique in <String>[
-        'E_TRIO', 'E_TRIO_ORDRE', 'E_SUPER_QUATRE', 'E_MULTI',
-        'E_MINI_MULTI', 'E_DEUX_SUR_QUATRE', 'E_SUPER_PICK5', 'EB5',
+        'E_TRIO',
+        'E_TRIO_ORDRE',
+        'E_SUPER_QUATRE',
+        'E_MULTI',
+        'E_MINI_MULTI',
+        'E_DEUX_SUR_QUATRE',
+        'E_SUPER_PICK5',
+        'EB5',
       ]) {
         expect(attendu.values.contains(exotique), isFalse,
             reason: '$exotique est un pari DIFFÉRENT : jamais revendiqué');
@@ -268,7 +281,10 @@ void main() {
       expect(variantesIdentifiablesParCombinaison(TypePariJoue.tierceDesordre),
           <VarianteRapport>{VarianteRapport.desordre});
       // Tiercé et Quarté+ génériques admettent LES DEUX.
-      for (final t in <TypePariJoue>[TypePariJoue.tierce, TypePariJoue.quarte]) {
+      for (final t in <TypePariJoue>[
+        TypePariJoue.tierce,
+        TypePariJoue.quarte
+      ]) {
         final v = variantesIdentifiablesParCombinaison(t);
         expect(v.contains(VarianteRapport.ordre), isTrue, reason: t.name);
         expect(v.contains(VarianteRapport.desordre), isTrue, reason: t.name);
@@ -285,8 +301,8 @@ void main() {
       expect(variantesIdentifiablesParCombinaison(TypePariJoue.couplePlace),
           <VarianteRapport>{VarianteRapport.sansVariante});
       // Type inconnu : AUCUNE variante.
-      expect(variantesIdentifiablesParCombinaison(TypePariJoue.inconnu),
-          isEmpty);
+      expect(
+          variantesIdentifiablesParCombinaison(TypePariJoue.inconnu), isEmpty);
     });
 
     test('C1/0.4 la taille de combinaison attendue est celle du référentiel',
@@ -335,7 +351,8 @@ void main() {
       expect(v.etat, EtatGain.perdu);
     });
 
-    test('C1/1.3 Couplé Gagnant sur une paire qui n\'est pas celle de tête '
+    test(
+        'C1/1.3 Couplé Gagnant sur une paire qui n\'est pas celle de tête '
         '⇒ perdu', () {
       // Témoin : c'est A1/3 de b4_7, la régression qui a motivé le
       // périmètre restreint de la preuve de participation.
@@ -343,7 +360,8 @@ void main() {
       expect(v.etat, EtatGain.perdu);
     });
 
-    test('★ C1/1.4 LACUNE L1 COMBLÉE — Couplé Placé sur une paire HORS du '
+    test(
+        '★ C1/1.4 LACUNE L1 COMBLÉE — Couplé Placé sur une paire HORS du '
         'top 3 ⇒ perdu', () {
       // MESURE QUI A MOTIVÉ CE TEST : `grep "Couplé Placé" test/*.dart |
       // grep -i perdu` rend ZÉRO ligne. Or `_dansPerimetrePerteDemontree`
@@ -359,7 +377,8 @@ void main() {
               'le top 3 est démontrée par recoupement avec l\'arrivée');
     });
 
-    test('C1/1.5 Couplé Placé sur une paire PARTIELLEMENT dans le top 3 '
+    test(
+        'C1/1.5 Couplé Placé sur une paire PARTIELLEMENT dans le top 3 '
         '⇒ perdu', () {
       // Le 9 est 1er (donc dans le top 3), le 12 est 7e. La paire 9-12 n'est
       // publiée par AUCUNE ligne : le bloc est complet et ne la contient pas.
@@ -399,7 +418,8 @@ void main() {
       expect(v.total, closeTo(160.60, 1e-9));
     });
 
-    test('C1/2.3 Tiercé Ordre sur un ordre FAUX ⇒ la variante déclarée est '
+    test(
+        'C1/2.3 Tiercé Ordre sur un ordre FAUX ⇒ la variante déclarée est '
         'respectée : aucun rapport Ordre, donc refus ou perte, JAMAIS le '
         'Désordre', () {
       // Le ticket joue 4-9-15 (inversé). Le bloc publie un Désordre 9-4-15.
@@ -411,7 +431,8 @@ void main() {
           reason: 'un Tiercé Ordre faux ne doit JAMAIS toucher le Désordre');
     });
 
-    test('★ C1/2.4 LACUNE L2 COMBLÉE — Couplé Ordre : promesse « exige l\'ordre '
+    test(
+        '★ C1/2.4 LACUNE L2 COMBLÉE — Couplé Ordre : promesse « exige l\'ordre '
         'exact » vérifiée sur le référentiel ET sur le comportement', () {
       // Référentiel : `exigeOrdreExact` n'est PAS exporté par le `show` de ce
       // fichier ; on vérifie donc la même propriété par ses EFFETS mesurables,
@@ -435,13 +456,13 @@ void main() {
               'repli.');
     });
 
-    test('C1/2.5 Couplé Désordre : rattaché au Couplé Gagnant, sans code '
+    test(
+        'C1/2.5 Couplé Désordre : rattaché au Couplé Gagnant, sans code '
         'inventé', () {
       // Décision du référentiel : le PMU ne publie pas de Couplé Désordre
       // distinct — le Couplé Gagnant EST le couplé sans ordre.
       expect(codeApiPourType(TypePariJoue.coupleDesordre), 'E_COUPLE_GAGNANT');
-      expect(
-          variantesIdentifiablesParCombinaison(TypePariJoue.coupleDesordre),
+      expect(variantesIdentifiablesParCombinaison(TypePariJoue.coupleDesordre),
           <VarianteRapport>{VarianteRapport.sansVariante});
       // Le bloc réel publie 9-4 : la paire 9-4 jouée en Désordre paie.
       final v = jouer('Couplé Désordre', <int>[9, 4], 2, etatReel());
@@ -458,7 +479,8 @@ void main() {
   //     AUCUN ne dit ce que vaut un G+P dont AUCUNE composante n'est payable.
   // ═════════════════════════════════════════════════════════════════════════
   group('C1/3 — Gagnant+Placé, perte totale', () {
-    test('★ C1/3.1 LACUNE L3 COMBLÉE — G+P sur un cheval hors de TOUT rang '
+    test(
+        '★ C1/3.1 LACUNE L3 COMBLÉE — G+P sur un cheval hors de TOUT rang '
         'payable : aucune composante ne paie, total nul, jamais un gain', () {
       // Le 12 est 7e : ni gagnant (9), ni dans les 3 rangs du Placé.
       final v = jouerGagnantPlace(<int>[12], 10, 10, etatReel());
@@ -476,7 +498,8 @@ void main() {
               'rang payable');
     });
 
-    test('C1/3.2 G+P sur le gagnant : les DEUX composantes paient, chacune sa '
+    test(
+        'C1/3.2 G+P sur le gagnant : les DEUX composantes paient, chacune sa '
         'mise (témoin de non-régression de B3/6.1)', () {
       final v = jouerGagnantPlace(<int>[9], 10, 10, etatReel());
       expect(v.etat, EtatGain.attribue);
@@ -485,7 +508,8 @@ void main() {
       expect(v.total, closeTo(105.0, 1e-9));
     });
 
-    test('C1/3.3 G+P sur un cheval 3e : seule la composante Placé paie '
+    test(
+        'C1/3.3 G+P sur un cheval 3e : seule la composante Placé paie '
         '(témoin de non-régression de B3/6.5)', () {
       final v = jouerGagnantPlace(<int>[15], 10, 5, etatReel());
       expect(v.etat, EtatGain.attribue);
@@ -505,14 +529,15 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('C1/4 — indétermination : jamais une perte déduite d\'une absence', () {
     test('C1/4.1 arrivée EXPLICITEMENT PROVISOIRE ⇒ aucune attribution', () {
-      final v = jouer('Tiercé Ordre', <int>[9, 4, 15], 2,
-          etatReel(definitive: false));
+      final v = jouer(
+          'Tiercé Ordre', <int>[9, 4, 15], 2, etatReel(definitive: false));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.arriveeNonDefinitive);
       expect(v.total, 0.0);
     });
 
-    test('C1/4.2 ★ CONTRAT B3/9.3 — le provisoire est GLOBAL, pas limité au '
+    test(
+        'C1/4.2 ★ CONTRAT B3/9.3 — le provisoire est GLOBAL, pas limité au '
         'Tiercé', () {
       // MESURE QUI CORRIGE MON PROPRE DIAGNOSTIC : j'avais soupçonné une
       // anomalie « Tiercé Ordre attribué sur arrivée provisoire ». Lecture du
@@ -522,21 +547,31 @@ void main() {
       // donc PAS du passage par l'arbitre de l'arrivée. Aucune anomalie.
       // Elle est vérifiée ici sur les DEUX familles de types.
       for (final libelle in <String>[
-        'Tiercé Ordre', 'Tiercé Désordre', 'Tiercé',
-        'Quarté+', 'Quinté+', 'Simple Gagnant', 'Simple Placé',
-        'Couplé Gagnant', 'Couplé Placé', 'Couplé Ordre',
+        'Tiercé Ordre',
+        'Tiercé Désordre',
+        'Tiercé',
+        'Quarté+',
+        'Quinté+',
+        'Simple Gagnant',
+        'Simple Placé',
+        'Couplé Gagnant',
+        'Couplé Placé',
+        'Couplé Ordre',
       ]) {
-        final numeros = tailleCombinaisonAttendue(typePariDepuisLibelle(libelle))!;
+        final numeros =
+            tailleCombinaisonAttendue(typePariDepuisLibelle(libelle))!;
         final v = jouer(libelle, List<int>.generate(numeros, (i) => i + 1), 2,
             etatReel(definitive: false));
         expect(v.etat, EtatGain.nonDetermine,
             reason: '« $libelle » sur arrivée provisoire');
         expect(v.motif, MotifNonDetermination.arriveeNonDefinitive,
-            reason: '« $libelle » : le motif doit nommer l\'arrivée provisoire');
+            reason:
+                '« $libelle » : le motif doit nommer l\'arrivée provisoire');
       }
     });
 
-    test('C1/4.3 ★ MESURE OPPOSÉE À MON INTUITION — `arriveeDefinitive: null` '
+    test(
+        'C1/4.3 ★ MESURE OPPOSÉE À MON INTUITION — `arriveeDefinitive: null` '
         'n\'est PAS provisoire : B3/9.3 est préservé', () {
       // J'avais asserté `nonDetermine` ici. C'était FAUX, et B3/9.3
       // (b3_moteur_gain_pmu_test.dart:723-728) verrouille explicitement le
@@ -544,8 +579,8 @@ void main() {
       // tenue pour provisoire ». `estProvisoire` est `== false`, et non
       // `!= true` : `null` signifie « non renseigné », jamais « provisoire ».
       // Une attribution reste possible sur un rapport officiel explicite.
-      final v = jouer('Simple Gagnant', <int>[9], 10,
-          etatReel(definitive: null));
+      final v =
+          jouer('Simple Gagnant', <int>[9], 10, etatReel(definitive: null));
       expect(v.etat, EtatGain.attribue,
           reason: 'B3/9.3 : `null` n\'est pas `false`. Le rapport officiel '
               '« E_SIMPLE_GAGNANT 9 » est explicite et applicable.');
@@ -589,7 +624,8 @@ void main() {
               'remboursement');
     });
 
-    test('C1/4.8 témoin de non-vacuité : le même ticket AVEC arrivée donne un verdict '
+    test(
+        'C1/4.8 témoin de non-vacuité : le même ticket AVEC arrivée donne un verdict '
         'DIFFÉRENT — preuve que le test C1/4.4 mesure bien l\'absence', () {
       // Témoin de NON-VACUITÉ exigé par la consigne (« Le test doit démontrer
       // qu'aucune valeur de repli ne masque le scénario négatif ») : le MÊME
@@ -631,7 +667,8 @@ void main() {
               'établie');
     });
 
-    test('C1/4.7 rapport officiel EXPLICITE et applicable ⇒ résolution même '
+    test(
+        'C1/4.7 rapport officiel EXPLICITE et applicable ⇒ résolution même '
         'sans arrivée (carve-out de l\'arbitrage)', () {
       // L'arbitrage l'exige : « Un rapport officiel explicite, définitif et
       // suffisant peut toutefois permettre une résolution sans arrivée
@@ -682,8 +719,8 @@ void main() {
       // Sans cette reconnaissance, un Bonus serait lu comme un Ordre — ou
       // l'inverse : deux façons de payer un même ticket.
       expect(varianteDepuisLibelle('e-Bonus'), VarianteRapport.bonusQuarte);
-      expect(varianteDepuisLibelle('e-Bonus 4sur5'),
-          VarianteRapport.bonus4sur5);
+      expect(
+          varianteDepuisLibelle('e-Bonus 4sur5'), VarianteRapport.bonus4sur5);
       expect(varianteDepuisLibelle('e-Bonus 3'), VarianteRapport.bonus3);
       expect(varianteDepuisLibelle('e-Quinté+ Ordre + Tirelire'),
           VarianteRapport.tirelire);
@@ -696,7 +733,8 @@ void main() {
           VarianteRapport.nonPartant);
     });
 
-    test('C1/5.4 un libellé VIDE ou illisible rend `illisible` : on ne '
+    test(
+        'C1/5.4 un libellé VIDE ou illisible rend `illisible` : on ne '
         'suppose RIEN', () {
       expect(varianteDepuisLibelle(''), VarianteRapport.illisible);
       expect(varianteDepuisLibelle('   '), VarianteRapport.illisible);

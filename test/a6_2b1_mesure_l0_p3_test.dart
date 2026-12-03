@@ -66,8 +66,7 @@ import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 // ─────────────────────────── Formatage ─────────────────────────────────────
 
-String _fmt(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -121,18 +120,37 @@ Future<T> _avecPmu<T>(
 // ────────────────────────── État simulé ────────────────────────────────────
 
 const Map<String, double> _poidsDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 /// Scores IA : favori = « 4 ».
 const Map<String, double> _scores = <String, double>{
-  '4': 95.0, '7': 88.0, '2': 70.0, '9': 60.0,
-  '1': 55.0, '3': 40.0, '5': 30.0, '8': 20.0,
+  '4': 95.0,
+  '7': 88.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
+  '3': 40.0,
+  '5': 30.0,
+  '8': 20.0,
 };
 
 Map<String, Object> _prefs({List<String>? pronostics}) => <String, Object>{
@@ -174,8 +192,8 @@ IaPronostic _pronostic({
 Future<void> _reset({
   List<IaPronostic> pronostics = const <IaPronostic>[],
 }) async {
-  SharedPreferences.setMockInitialValues(
-      _prefs(pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
+  SharedPreferences.setMockInitialValues(_prefs(
+      pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
   SharedPreferences.resetStatic();
   ArriveeOfficielleService.instance.viderMemoireSeulement();
   await IaMemoryService.instance.recharger();
@@ -226,7 +244,8 @@ void main() {
 
       // L0 est alimenté AVANT l'appel : c'est la situation mesurée.
       await _semerL0(cle, <List<int>>[
-        <int>[4, 7], <int>[2]
+        <int>[4, 7],
+        <int>[2]
       ]);
 
       final urls = <Uri>[];
@@ -293,7 +312,8 @@ void main() {
       expect(rapport['recuperes'], 0,
           reason: 'L0 absente : AUCUN résultat ne doit être enregistré');
       expect(rapport['introuvables'], 1,
-          reason: 'la course doit être comptée comme DIFFÉRÉE, pas silencieusement '
+          reason:
+              'la course doit être comptée comme DIFFÉRÉE, pas silencieusement '
               'ignorée');
       expect(rapport['enregistresDepuisL0'], 0,
           reason: 'aucun enregistrement, donc aucun enregistrement depuis L0');
@@ -328,7 +348,8 @@ void main() {
         <int>[1]
       ]);
       await _semerL0(dansL0[1], <List<int>>[
-        <int>[2], <int>[3]
+        <int>[2],
+        <int>[3]
       ]);
       await _semerL0(dansL0[2], <List<int>>[
         <int>[5]
@@ -499,7 +520,9 @@ void main() {
 
       // L0 porte une arrivée VOLONTAIREMENT DIFFÉRENTE de celle du PMU.
       const arriveeL0 = <List<int>>[
-        <int>[3], <int>[8], <int>[5]
+        <int>[3],
+        <int>[8],
+        <int>[5]
       ];
       await _semerL0(cle, arriveeL0);
 

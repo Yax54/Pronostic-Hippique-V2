@@ -168,7 +168,8 @@ void main() {
   Future<int> nbSignauxDisque() async {
     final raw = await brutQuasi();
     if (raw == null || raw.isEmpty) return 0;
-    return ((json.decode(raw) as Map<String, dynamic>)['signaux'] as List? ?? [])
+    return ((json.decode(raw) as Map<String, dynamic>)['signaux'] as List? ??
+            [])
         .length;
   }
 
@@ -176,16 +177,18 @@ void main() {
     final raw = await brutQuasi();
     if (raw == null || raw.isEmpty) return 0;
     return ((json.decode(raw) as Map<String, dynamic>)['quasiGagnants']
-            as List? ??
-        []).length;
+                as List? ??
+            [])
+        .length;
   }
 
   Future<int> nbGagnantsDisque() async {
     final raw = await brutGagnants();
     if (raw == null || raw.isEmpty) return 0;
     return ((json.decode(raw) as Map<String, dynamic>)['grosParisGagnants']
-            as List? ??
-        []).length;
+                as List? ??
+            [])
+        .length;
   }
 
   /// Installe 3 signaux + 3 quasi + 3 gagnants en RAM ET sur le disque.
@@ -242,7 +245,8 @@ void main() {
     expect(svc.quasiGagnants, isEmpty,
         reason: '_quasiGagnants doit être vidé en RAM (sans correctif : 3)');
     expect(svc.grosParisGagnants, isEmpty,
-        reason: '_grosParisGagnants doit être vidé en RAM (sans correctif : 3)');
+        reason:
+            '_grosParisGagnants doit être vidé en RAM (sans correctif : 3)');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -335,7 +339,8 @@ void main() {
   //  `charger()` (l.220). Il échoue si `_grosParisGagnants.clear()` est
   //  retiré du correctif, même si les deux autres clear() sont présents.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V21-5 — reset puis UNE SEULE clé réinjectée : aucune ancienne donnée '
+  test(
+      'V21-5 — reset puis UNE SEULE clé réinjectée : aucune ancienne donnée '
       'ne survit en RAM', () async {
     await installerEtatComplet();
     await BackupService.instance.reinitialiserComplet();
@@ -402,7 +407,8 @@ void main() {
   //  listes vides (risque R-5 documenté) et qu'aucune ancienne donnée ne
   //  revient.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V21-6 — import rétrocompat après reset : clés réécrites VIDES, '
+  test(
+      'V21-6 — import rétrocompat après reset : clés réécrites VIDES, '
       'aucune ancienne donnée', () async {
     await installerEtatComplet();
     await BackupService.instance.reinitialiserComplet();
@@ -439,7 +445,8 @@ void main() {
   //
   //  Non-régression : seul le reset COMPLET doit vider les trois caches.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V21-7 — reinitialiserIA() et reinitialiserParis() préservent les '
+  test(
+      'V21-7 — reinitialiserIA() et reinitialiserParis() préservent les '
       'Gros Paris', () async {
     await installerEtatComplet();
     final quasiAvant = await brutQuasi();
@@ -447,7 +454,8 @@ void main() {
 
     await BackupService.instance.reinitialiserIA();
     expect(await brutQuasi(), quasiAvant,
-        reason: 'reinitialiserIA() ne doit PAS toucher à ia_quasi_gros_paris_v1');
+        reason:
+            'reinitialiserIA() ne doit PAS toucher à ia_quasi_gros_paris_v1');
     expect(await brutGagnants(), gagnantsAvant,
         reason:
             'reinitialiserIA() ne doit PAS toucher à ia_gros_paris_resultats_v1');

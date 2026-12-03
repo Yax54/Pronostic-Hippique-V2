@@ -343,8 +343,8 @@ void main() {
       List<String>.generate(nbCourses, courseAncienneJson),
     );
     await prefs.setStringList('alert_sent_ids_v1', <String>['ANCIEN_ID_1']);
-    await prefs.setStringList(
-        'alert_resultats_verifies_v1', <String>['ANCIEN_RES_1']);
+    await prefs
+        .setStringList('alert_resultats_verifies_v1', <String>['ANCIEN_RES_1']);
     // ★ R21 §1 — 'alert_cote_chute_notifies_v1' n'est plus alimentée ni lue.
     await prefs.setStringList(
         'conseil_ia_notifies_v1', notifies ?? <String>['ANCIEN_NE_1']);
@@ -356,8 +356,7 @@ void main() {
     //   celle que lit HippiqueWorker.kt). L'ancienne clé LOGIQUE
     //   'flutter.hippique_pending_notifs' est en plus alimentée ci-dessous, pour
     //   que la réinitialisation doive aussi balayer l'emplacement historique.
-    await prefs.setString(
-        'hippique_pending_notifs', '["999|ANCIENNE|msg|1"]');
+    await prefs.setString('hippique_pending_notifs', '["999|ANCIENNE|msg|1"]');
     await prefs.setString(
         'flutter.hippique_pending_notifs', '["998|HISTORIQUE|msg|2"]');
 
@@ -397,7 +396,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-2 — Après reset, la RAM d'AlertService est vide
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)',
+  test(
+      'V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)',
       () async {
     await installerEtatAncien();
 
@@ -412,8 +412,9 @@ void main() {
     expect(svc.trackedCourses, isNotEmpty,
         reason: 'les anciens paris doivent être RÉELLEMENT en RAM');
     expect(svc.trackedCourses.length, 2);
-    expect(svc.trackedCourses.values.every(
-            (tc) => tc.nomCourse.startsWith('ANCIENNE_COURSE_')),
+    expect(
+        svc.trackedCourses.values
+            .every((tc) => tc.nomCourse.startsWith('ANCIENNE_COURSE_')),
         isTrue,
         reason: 'les paris chargés doivent être ceux du disque');
     expect(svc.unreadCount, 2);
@@ -452,7 +453,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-4 — Aucun ancien rappel quotidien ne peut plus se déclencher
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-4 — après reset, activerRappelQuotidien == false neutralise '
+  test(
+      'V24-4 — après reset, activerRappelQuotidien == false neutralise '
       'tout rappel', () async {
     await installerEtatAncien(rappelActif: true);
     expect(svc.config.activerRappelQuotidien, isTrue);
@@ -468,7 +470,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-5 — Aucune ancienne alerte / aucun ancien pari ne ressuscite
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-5 — après reset + nouvelles écritures, aucun ancien pari ni '
+  test(
+      'V24-5 — après reset + nouvelles écritures, aucun ancien pari ni '
       'ancienne alerte ne réapparaît', () async {
     await installerEtatAncien();
 
@@ -480,7 +483,8 @@ void main() {
     expect(svc.alerts.length, 2,
         reason: 'et RÉELLEMENT chargées en RAM avant le reset');
     expect(svc.trackedCourses.length, 2,
-        reason: 'les 2 anciens paris doivent être chargés en RAM avant le reset');
+        reason:
+            'les 2 anciens paris doivent être chargés en RAM avant le reset');
 
     await BackupService.instance.reinitialiserComplet();
 
@@ -565,8 +569,8 @@ void main() {
   test('V24-7 — une écriture de favoris suspendue ne survit pas au reset',
       () async {
     await installerEtatAncien(nbCourses: 1);
-    await (await p()).setString('hippique_favorites_v1',
-        '[{"numR":1,"numC":1,"dejaParI":false}]');
+    await (await p()).setString(
+        'hippique_favorites_v1', '[{"numR":1,"numC":1,"dejaParI":false}]');
     await svc.recharger();
 
     store.suspendre('hippique_favorites_v1');
@@ -604,7 +608,8 @@ void main() {
   //  la boucle de `verifierNouvellesCoursesConseilIA` itère réellement et
   //  déclenche `_sauvegarderConseilIANotifies` (chemin n°6).
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas '
+  test(
+      'V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas '
       'au reset', () async {
     await installerEtatAncien(nbCourses: 1);
     // `conseils_filtres_actifs` absent → défaut true, aucun critère → toutes.
@@ -642,7 +647,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-9 — CONCURRENCE (chemin 8, conseil_ia_resume_date)
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-9 — après reset, conseil_ia_resume_date n\'est jamais '
+  test(
+      'V24-9 — après reset, conseil_ia_resume_date n\'est jamais '
       'l\'ancienne valeur', () async {
     await installerEtatAncien(nbCourses: 1);
     await svc.recalculerCoursesConseilIA(
@@ -711,7 +717,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-11 — Aucune écriture ne s'intercale dans la boucle de suppression
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-11 — aucune écriture ne s\'intercale entre le 1er et le dernier '
+  test(
+      'V24-11 — aucune écriture ne s\'intercale entre le 1er et le dernier '
       'remove du reset', () async {
     await installerEtatAncien();
 
@@ -721,7 +728,8 @@ void main() {
     store.journal.clear();
 
     final reset = BackupService.instance.reinitialiserComplet();
-    await jusqua(() => store.journal.any((e) => e.startsWith('REM')), tours: 40);
+    await jusqua(() => store.journal.any((e) => e.startsWith('REM')),
+        tours: 40);
     expect(store.journal.any((e) => e.startsWith('REM')), isTrue,
         reason: 'la boucle d\'effacement doit avoir commencé');
     expect(store.journal.any((e) => e.startsWith('SET')), isFalse,
@@ -763,7 +771,8 @@ void main() {
     store.relacher('alert_config_v2');
     await reset;
 
-    final indexPremierRemove = store.journal.indexWhere((e) => e.startsWith('REM'));
+    final indexPremierRemove =
+        store.journal.indexWhere((e) => e.startsWith('REM'));
     expect(indexPremierRemove, greaterThanOrEqualTo(0));
     final apres = store.journal.sublist(indexPremierRemove);
     // Le dernier REM est l'effacement légitime ; aucun SET ne doit s'y mêler.
@@ -779,7 +788,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-12 — Atomicité des 2 écritures de _resetConseilIANotifiesIfNewDay
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont '
+  test(
+      'V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont '
       'atomiques face au reset', () async {
     await installerEtatAncien(nbCourses: 1);
     expect((await p()).getString('conseil_ia_notifies_v1_date'), '20200101');
@@ -811,7 +821,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-13 — L'instantané S1 est capturé depuis le cache d'entrée
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-13 — les courses déjà connues au reset ne produisent aucune '
+  test(
+      'V24-13 — les courses déjà connues au reset ne produisent aucune '
       'alerte au premier passage (S1)', () async {
     await installerEtatAncien(nbCourses: 1);
     await svc.recalculerCoursesConseilIA(<ZtReunion>[
@@ -881,20 +892,23 @@ void main() {
 
     await svc.verifierNouvellesCoursesConseilIA(<ZtReunion>[]);
     await jusqua(() => svc.nbEcrituresEnCours == 0);
-    final apres1 = svc.alerts.where((a) => a.type == AlertType.conseilIA).length;
+    final apres1 =
+        svc.alerts.where((a) => a.type == AlertType.conseilIA).length;
     expect(apres1, 0);
 
     // 2e passage : la clé est dans `_conseilIANotifies`, plus dans l'instantané.
     await svc.verifierNouvellesCoursesConseilIA(<ZtReunion>[]);
     await jusqua(() => svc.nbEcrituresEnCours == 0);
-    final apres2 = svc.alerts.where((a) => a.type == AlertType.conseilIA).length;
+    final apres2 =
+        svc.alerts.where((a) => a.type == AlertType.conseilIA).length;
     expect(apres2, 0, reason: 'aucune re-rafale au 2e passage');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
   //  V24-16 — Non-régression : reinitialiserIA / reinitialiserParis
   // ═══════════════════════════════════════════════════════════════════════
-  test('V24-16 — reinitialiserIA() et reinitialiserParis() préservent '
+  test(
+      'V24-16 — reinitialiserIA() et reinitialiserParis() préservent '
       'AlertService', () async {
     await installerEtatAncien();
     final nbAvant = svc.alerts.length;
@@ -966,7 +980,8 @@ void main() {
     expect(
       store.journal.contains('SET flutter.hippique_pending_notifs'),
       isTrue,
-      reason: 'la file native doit avoir été écrite (dernière écriture du cycle)',
+      reason:
+          'la file native doit avoir été écrite (dernière écriture du cycle)',
     );
 
     // Maintenant seulement, le registre doit s'être vidé — `whenComplete` du

@@ -85,7 +85,8 @@ Future<void> _monter(
 
 void main() {
   group('U1 — AFFICHAGE DES CINQ INFORMATIONS', () {
-    testWidgets('U1.1 gain manuel, gain officiel, remboursement et « Gain gagné »',
+    testWidgets(
+        'U1.1 gain manuel, gain officiel, remboursement et « Gain gagné »',
         (tester) async {
       final t = _ticket(
           id: 'u1', gainManuel: 20.0, gainOfficiel: 75.0, remboursement: 10.0);
@@ -123,7 +124,8 @@ void main() {
       expect(find.text('Décision en attente'), findsOneWidget);
     });
 
-    testWidgets('U1.2 CAS B (montants identiques) : AUCUN bouton', (tester) async {
+    testWidgets('U1.2 CAS B (montants identiques) : AUCUN bouton',
+        (tester) async {
       final t = _ticket(id: 'u2', gainManuel: 30.0, gainOfficiel: 30.0);
       final p = await _provider(t);
       // ⚠️ `attendDecisionGain` doit exclure le CAS B : aucune décision en
@@ -142,7 +144,8 @@ void main() {
   });
 
   group('U2 — LES BOUTONS AGISSENT RÉELLEMENT', () {
-    testWidgets('U2.1 « Accepter » enregistre et fait passer le retenu à l\'officiel',
+    testWidgets(
+        'U2.1 « Accepter » enregistre et fait passer le retenu à l\'officiel',
         (tester) async {
       final t = _ticket(id: 'u4', gainManuel: 20.0, gainOfficiel: 75.0);
       final p = await _provider(t);
@@ -180,7 +183,8 @@ void main() {
       expect(p.predictions.first.montantOfficielPmu, 75.0);
     });
 
-    testWidgets('U2.3 un ÉCHEC d\'écriture laisse le bloc et affiche un message',
+    testWidgets(
+        'U2.3 un ÉCHEC d\'écriture laisse le bloc et affiche un message',
         (tester) async {
       final t = _ticket(id: 'u6', gainManuel: 20.0, gainOfficiel: 75.0);
       final p = await _provider(t);

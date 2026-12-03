@@ -46,7 +46,8 @@ RapportPublie rp(
 
 /// Bloc Quinté+ réel de R1C6_15112026, converti en euros.
 List<RapportPublie> quinteReel() => <RapportPublie>[
-      rp('E_QUINTE_PLUS', 'e-Quinté+ Ordre + Tirelire', '9-4-15-10-1', 114626.70),
+      rp('E_QUINTE_PLUS', 'e-Quinté+ Ordre + Tirelire', '9-4-15-10-1',
+          114626.70),
       rp('E_QUINTE_PLUS', 'e-Quinté+ Ordre', '9-4-15-10-1', 64626.70),
       rp('E_QUINTE_PLUS', 'e-Quinté+ Désordre', '9-4-15-10-1', 1043.90),
       rp('E_QUINTE_PLUS', 'e-Bonus 4sur5', '9-4-15-10', 7.20),
@@ -58,9 +59,8 @@ List<RapportPublie> quinteReel() => <RapportPublie>[
     ];
 
 /// Même bloc SANS les deux rapports Tirelire — pour isoler l'Ordre simple.
-List<RapportPublie> quinteSansTirelire() => quinteReel()
-    .where((r) => r.variante != VarianteRapport.tirelire)
-    .toList();
+List<RapportPublie> quinteSansTirelire() =>
+    quinteReel().where((r) => r.variante != VarianteRapport.tirelire).toList();
 
 /// Bloc Quarté+ réel de R1C6_15112026, converti en euros.
 List<RapportPublie> quarteReel() => <RapportPublie>[
@@ -124,8 +124,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('B3/1 types de paris différents', () {
     test('B3/1.1 Tiercé : un E_TIERCE n\'est jamais assimilé à un Trio', () {
-      final v = jouer('Tiercé', const [9, 4, 15], 1, etat(tierceReel(),
-              groupes: arriveeSinguliere));
+      final v = jouer('Tiercé', const [9, 4, 15], 1,
+          etat(tierceReel(), groupes: arriveeSinguliere));
       expect(v.etat, EtatGain.attribue);
       expect(v.composantes.single.categorie, VarianteRapport.ordre);
       // 1 € × 477,40 = 477,40 €
@@ -155,15 +155,15 @@ void main() {
     });
 
     test('B3/1.4 Simple Gagnant sur cheval 1er', () {
-      final v = jouer('Simple Gagnant', const [9], 5, etat(simpleReel(),
-              groupes: arriveeSinguliere));
+      final v = jouer('Simple Gagnant', const [9], 5,
+          etat(simpleReel(), groupes: arriveeSinguliere));
       expect(v.etat, EtatGain.attribue);
       expect(v.total, closeTo(37.50, 1e-9)); // 5 € × 7,50
     });
 
     test('B3/1.5 libellé non répertorié ⇒ aucun calcul', () {
-      final v = jouer('Trio', const [9, 4, 15], 10, etat(tierceReel(),
-              groupes: arriveeSinguliere));
+      final v = jouer('Trio', const [9, 4, 15], 10,
+          etat(tierceReel(), groupes: arriveeSinguliere));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.typeNonRepertorie);
       expect(v.total, 0.0);
@@ -212,7 +212,8 @@ void main() {
       expect(v.explication, isNotEmpty);
     });
 
-    test('B3/2.5 l\'arrivée décide, PAS le montant : le Désordre est payé même '
+    test(
+        'B3/2.5 l\'arrivée décide, PAS le montant : le Désordre est payé même '
         's\'il est BIEN PLUS FAIBLE que l\'Ordre', () {
       // Le Désordre réel (1043,90) est ~62× plus faible que l'Ordre (64626,70).
       // Un moteur qui prendrait « le plus élevé » paierait l'Ordre à tort.
@@ -248,7 +249,8 @@ void main() {
       expect(v.total, closeTo(10.20, 1e-9));
     });
 
-    test('B3/3.3 GARDE-FOU : le Bonus 3 est BLOQUÉ quand |T ∖ top4| < 2, '
+    test(
+        'B3/3.3 GARDE-FOU : le Bonus 3 est BLOQUÉ quand |T ∖ top4| < 2, '
         'même si sa comb3 est incluse', () {
       // Ticket 9-4-15-7-10 : top4 officiel = {9,4,15,10}, donc
       // T ∖ top4 = {7} de cardinalité 1 < 2 ⇒ BONUS 3 INTERDIT.
@@ -264,7 +266,8 @@ void main() {
           reason: 'le Bonus 3 est bloqué : |T ∖ top4| = 1 < 2');
     });
 
-    test('B3/3.3bis le Bonus 3 est servi quand |T ∖ top4| ≥ 2 ET aucune '
+    test(
+        'B3/3.3bis le Bonus 3 est servi quand |T ∖ top4| ≥ 2 ET aucune '
         'comb4 publiée n\'est incluse', () {
       // Ticket 9-4-15-11-14 : aucune comb4 publiée n'est incluse (11 et 14 ne
       // sont dans aucune), mais 9-4-15 ⊆ T et T ∖ top4 = {11,14} (2) ⇒ B3.
@@ -274,7 +277,8 @@ void main() {
       expect(v.composantes.single.categorie, VarianteRapport.bonus3);
     });
 
-    test('B3/3.4 un ticket = top5 dans le désordre touche le DÉSORDRE, '
+    test(
+        'B3/3.4 un ticket = top5 dans le désordre touche le DÉSORDRE, '
         'jamais un Bonus en plus', () {
       final v = jouer('Quinté+', const [1, 10, 15, 4, 9], 2,
           etat(quinteReel(), groupes: arriveeSinguliere));
@@ -393,7 +397,8 @@ void main() {
           // combinaison publiée n'est PAS conforme à l'art. 1 c)/d) : on ne
           // tranche pas. Ni gain, ni perte.
           expect(v.etat, EtatGain.nonDetermine,
-              reason: '${t.join("-")} : divergence réglementaire ⇒ nonDetermine');
+              reason:
+                  '${t.join("-")} : divergence réglementaire ⇒ nonDetermine');
           expect(v.motif, MotifNonDetermination.ambiguiteReglementaireBonus,
               reason: '${t.join("-")} : motif explicite exigé');
           expect(v.total, 0.0,
@@ -431,7 +436,8 @@ void main() {
   //  « Tirelire au lieu d'Ordre », c'est « deux fois Ordre + Tirelire ».
   // ═════════════════════════════════════════════════════════════════════════
   group('B3/5 Tirelire', () {
-    test('B3/5.1 Ordre exact + Tirelire publiée ⇒ refus DÉCLARÉ du résolveur, '
+    test(
+        'B3/5.1 Ordre exact + Tirelire publiée ⇒ refus DÉCLARÉ du résolveur, '
         'ni Ordre simple ni somme', () {
       final v = jouer('Quinté+', const [9, 4, 15, 10, 1], 2,
           etat(quinteReel(), groupes: arriveeSinguliere));
@@ -509,10 +515,9 @@ void main() {
 
     test('B3/6.2 chaque composante ne porte QUE sa propre mise', () {
       final v = jouerGP(const [9], 10, 5);
-      final g = v.composantes
-          .firstWhere((c) => c.role == RoleComposante.gagnant);
-      final p =
-          v.composantes.firstWhere((c) => c.role == RoleComposante.place);
+      final g =
+          v.composantes.firstWhere((c) => c.role == RoleComposante.gagnant);
+      final p = v.composantes.firstWhere((c) => c.role == RoleComposante.place);
       expect(g.mise, 10.0);
       expect(p.mise, 5.0);
       // Aucune composante ne porte la mise totale (15 €).
@@ -535,7 +540,8 @@ void main() {
       expect(v.gainGagnant, 0.0);
     });
 
-    test('B3/6.5 cheval placé mais PAS gagnant : seule la composante Placé paie',
+    test(
+        'B3/6.5 cheval placé mais PAS gagnant : seule la composante Placé paie',
         () {
       // Le cheval 4 est 2e : Simple Placé existe (2,60), Simple Gagnant non.
       final v = jouerGP(const [4], 10, 5);
@@ -545,7 +551,8 @@ void main() {
       expect(v.gainGagnant, 0.0);
     });
 
-    test('B3/6.6 aucun rapport publié pour ce cheval ⇒ NON DÉTERMINÉ, '
+    test(
+        'B3/6.6 aucun rapport publié pour ce cheval ⇒ NON DÉTERMINÉ, '
         'jamais « perdu » par supposition', () {
       // Le cheval 12 n'a ni « e-Simple Gagnant » ni « e-Simple Placé » publié.
       // L'absence de rapport ne DÉMONTRE pas la perte : elle rend le gain
@@ -633,7 +640,8 @@ void main() {
       expect(v.total, 0.0);
     });
 
-    test('B3/8.2 rapport sans montant exploitable ⇒ non déterminé, '
+    test(
+        'B3/8.2 rapport sans montant exploitable ⇒ non déterminé, '
         'aucune valeur inventée', () {
       final sansMontant = <RapportPublie>[
         const RapportPublie(
@@ -661,7 +669,8 @@ void main() {
       expect(v.total, 0.0);
     });
 
-    test('B3/8.4 DEUX rapports Ordre avec des montants différents ⇒ '
+    test(
+        'B3/8.4 DEUX rapports Ordre avec des montants différents ⇒ '
         'jamais « le plus élevé »', () {
       final deux = <RapportPublie>[
         rp('E_TIERCE', 'e-Tiercé Ordre', '9-4-15', 100.0),
@@ -675,7 +684,8 @@ void main() {
       expect(v.total, isNot(closeTo(9999.0, 1e-9)));
     });
 
-    test('B3/8.5 Bonus 4sur5 absent du bloc ⇒ non déterminé, pas « perdu »', () {
+    test('B3/8.5 Bonus 4sur5 absent du bloc ⇒ non déterminé, pas « perdu »',
+        () {
       final sansBonus = quinteSansTirelire()
           .where((r) => r.variante != VarianteRapport.bonus4sur5)
           .toList();
@@ -685,8 +695,7 @@ void main() {
       expect(v.motif, MotifNonDetermination.blocJusteAbsent);
     });
 
-    test('B3/8.6 divergence arrivée officielle ↔ rapport Ordre ⇒ refus',
-        () {
+    test('B3/8.6 divergence arrivée officielle ↔ rapport Ordre ⇒ refus', () {
       // L'arrivée dit 9-4-15-10-1, le rapport Ordre publié dit 5-6-7-8-2.
       final divergents = <RapportPublie>[
         rp('E_QUINTE_PLUS', 'e-Quinté+ Ordre', '5-6-7-8-2', 100.0),
@@ -706,8 +715,7 @@ void main() {
   group('B3/9 arrivées provisoires et ex æquo', () {
     test('B3/9.1 arrivée provisoire ⇒ non déterminé, aucun gain', () {
       final v = jouer('Quinté+', const [9, 4, 15, 10, 1], 2,
-          etat(quinteReel(),
-              groupes: arriveeSinguliere, definitive: false));
+          etat(quinteReel(), groupes: arriveeSinguliere, definitive: false));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.arriveeNonDefinitive);
       expect(v.total, 0.0);
@@ -715,13 +723,13 @@ void main() {
 
     test('B3/9.2 arrivée provisoire : le Tiercé est aussi refusé', () {
       final v = jouer('Tiercé', const [9, 4, 15], 1,
-          etat(tierceReel(),
-              groupes: arriveeSinguliere, definitive: false));
+          etat(tierceReel(), groupes: arriveeSinguliere, definitive: false));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.arriveeNonDefinitive);
     });
 
-    test('B3/9.3 drapeau définitif ABSENT (null) ⇒ l\'arrivée n\'est pas '
+    test(
+        'B3/9.3 drapeau définitif ABSENT (null) ⇒ l\'arrivée n\'est pas '
         'tenue pour provisoire', () {
       final v = jouer('Tiercé', const [9, 4, 15], 1,
           etat(tierceReel(), groupes: arriveeSinguliere, definitive: null));
@@ -740,7 +748,10 @@ void main() {
 
     test('B3/9.5 EX ÆQUO sur un rang COMPARÉ ⇒ refus, aucun ordre inventé', () {
       // R5C5 réelle : [[2],[4],[5,7],[8],[3],[6]] — le rang 3 est ex æquo.
-      final v = jouer('Tiercé', const [2, 4, 5], 1,
+      final v = jouer(
+          'Tiercé',
+          const [2, 4, 5],
+          1,
           etat(tierceReel(), groupes: const <List<int>>[
             <int>[2],
             <int>[4],
@@ -760,7 +771,10 @@ void main() {
       // R5C5 réelle : [[2],[4],[5,7],[8],[3],[6]] — l'ex æquo est au RANG 3.
       // Un Couplé Gagnant ne compare que les rangs 1 et 2 (tous singletons) :
       // l'ex æquo du rang 3 est HORS du périmètre, la comparaison est valide.
-      final v = jouer('Couplé Gagnant', const [2, 4], 5,
+      final v = jouer(
+          'Couplé Gagnant',
+          const [2, 4],
+          5,
           etat(<RapportPublie>[
             rp('E_COUPLE_GAGNANT', 'e-Couplé Gagnant', '2-4', 12.50),
             rp('E_COUPLE_GAGNANT', 'e-Couplé Gagnant', '2-5', 30.00),
@@ -778,7 +792,10 @@ void main() {
     });
 
     test('B3/9.7 R6C5 réelle : ex æquo au rang 2, Quinté+ refusé', () {
-      final v = jouer('Quinté+', const [12, 1, 9, 2, 10], 2,
+      final v = jouer(
+          'Quinté+',
+          const [12, 1, 9, 2, 10],
+          2,
           etat(quinteSansTirelire(), groupes: const <List<int>>[
             <int>[12],
             <int>[1, 7],
@@ -795,7 +812,10 @@ void main() {
     });
 
     test('B3/9.8 arrivée trop courte (< taille comparée) ⇒ refus', () {
-      final v = jouer('Quinté+', const [9, 4, 15, 10, 1], 2,
+      final v = jouer(
+          'Quinté+',
+          const [9, 4, 15, 10, 1],
+          2,
           etat(quinteReel(), groupes: const <List<int>>[
             <int>[9],
             <int>[4],
@@ -810,7 +830,8 @@ void main() {
   //  GROUPE B3/10 — DÉLÉGATION AU RÉSOLVEUR EXISTANT
   // ═════════════════════════════════════════════════════════════════════════
   group('B3/10 délégation au résolveur existant', () {
-    test('B3/10.1 DÉMONSTRATION : la liste COMPLÈTE est refusée par le '
+    test(
+        'B3/10.1 DÉMONSTRATION : la liste COMPLÈTE est refusée par le '
         'résolveur, la liste RESTREINTE est acceptée', () {
       final tous = <RapportOfficiel>[
         for (final r in tierceReel()) versRapportOfficiel(r),
@@ -827,15 +848,15 @@ void main() {
       final restreint = resoudreRapportPmu(
         libelleTypePari: 'Tiercé',
         numerosJoues: const [9, 4, 15],
-        rapports: tous
-            .where((r) => r.variante == VarianteRapport.ordre)
-            .toList(),
+        rapports:
+            tous.where((r) => r.variante == VarianteRapport.ordre).toList(),
       );
       expect(restreint.trouve, isTrue,
           reason: 'la restriction à la variante rend le rapport résolvable');
     });
 
-    test('B3/10.2 cohérence : le rapport payé est EXACTEMENT celui que le '
+    test(
+        'B3/10.2 cohérence : le rapport payé est EXACTEMENT celui que le '
         'résolveur retient sur la liste restreinte', () {
       final a = arbitrerVariante(
         type: typePariDepuisLibelleTest('Tiercé'),
@@ -852,12 +873,12 @@ void main() {
 
       expect(res.trouve, isTrue);
       expect(v.composantes.single.libelleRapport, res.rapport!.libelle);
-      expect(v.composantes.single.combinaisonRapport,
-          res.rapport!.combinaison);
+      expect(v.composantes.single.combinaisonRapport, res.rapport!.combinaison);
       expect(v.composantes.single.pourUnEuro, res.rapport!.rapportPourUnEuro);
     });
 
-    test('B3/10.3 l\'arbitre ne duplique PAS les contrôles financiers : '
+    test(
+        'B3/10.3 l\'arbitre ne duplique PAS les contrôles financiers : '
         'il ne lit aucun dividende', () {
       final a = arbitrerVariante(
         type: typePariDepuisLibelleTest('Quinté+'),
@@ -868,8 +889,7 @@ void main() {
       // montant — y compris bien plus faible que l'Ordre.
       expect(a.rapportsCompatibles, hasLength(1));
       expect(a.rapportsCompatibles.single.variante, VarianteRapport.desordre);
-      expect(a.rapportsCompatibles.single.pourUnEuro,
-          closeTo(1043.90, 1e-9));
+      expect(a.rapportsCompatibles.single.pourUnEuro, closeTo(1043.90, 1e-9));
       // L'arbitre ne rend PAS de montant : son type ne le permet pas.
       expect(a.rapportsCompatibles.single.pourUnEuro, lessThan(64626.70));
     });
@@ -883,7 +903,10 @@ void main() {
       expect(a.estDeterminee, isTrue);
       // On force un refus en demandant une combinaison absente de la liste
       // restreinte : le résolveur refuse, le moteur ne paye pas.
-      final v = jouer('Tiercé', const [9, 4, 15], 1,
+      final v = jouer(
+          'Tiercé',
+          const [9, 4, 15],
+          1,
           etat(<RapportPublie>[
             rp('E_TIERCE', 'e-Tiercé Désordre', '9-4-15', 80.30),
           ], groupes: arriveeSinguliere));
@@ -898,10 +921,22 @@ void main() {
   group('B3/11 non-régression et interdits', () {
     test('B3/11.1 le moteur ne rend JAMAIS null', () {
       final cas = <List<Object>>[
-        ['Tiercé', const [9, 4, 15], 1.0],
+        [
+          'Tiercé',
+          const [9, 4, 15],
+          1.0
+        ],
         ['', const <int>[], 0.0],
-        ['Inconnu', const [1], 5.0],
-        ['Quinté+', const [1, 2, 3, 4, 5], 2.0],
+        [
+          'Inconnu',
+          const [1],
+          5.0
+        ],
+        [
+          'Quinté+',
+          const [1, 2, 3, 4, 5],
+          2.0
+        ],
       ];
       for (final c in cas) {
         final v = resoudreGainTicket(
@@ -940,7 +975,8 @@ void main() {
       expect(v.total, 0.0);
     });
 
-    test('B3/11.5 aucun rapport ne peut être payé si son code ne correspond '
+    test(
+        'B3/11.5 aucun rapport ne peut être payé si son code ne correspond '
         'pas au pari joué', () {
       // Un E_MULTI bien payant ne doit jamais rémunérer un Quinté+.
       final melange = <RapportPublie>[
@@ -1027,8 +1063,8 @@ void main() {
         for (final b in <int>[2, 8, 14]) {
           final t = <int>[9, 4, 15, a, b];
           if (t.toSet().length != 5) continue;
-          final v = jouer('Quinté+', t, 2,
-              etat(quinteReel(), groupes: arriveeSinguliere));
+          final v = jouer(
+              'Quinté+', t, 2, etat(quinteReel(), groupes: arriveeSinguliere));
           expect(v.composantes.length, lessThanOrEqualTo(1),
               reason: 'ticket $t : plusieurs catégories empilées');
         }
@@ -1049,8 +1085,7 @@ void main() {
           etat(sansBonus, groupes: arriveeSinguliere));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.blocJusteAbsent);
-      expect(v.total, 0.0,
-          reason: 'aucun montant ne doit être inventé');
+      expect(v.total, 0.0, reason: 'aucun montant ne doit être inventé');
     });
 
     test('B3/12.5 la règle R22 est MESURÉE, pas réglementaire — écart nommé',
@@ -1123,7 +1158,8 @@ void main() {
       expect(v.composantes, isEmpty);
     });
 
-    test('B3/13.2 ticket 9-4-15-1-7 ⇒ PAS de Bonus 4sur5 attribué '
+    test(
+        'B3/13.2 ticket 9-4-15-1-7 ⇒ PAS de Bonus 4sur5 attribué '
         '(exigence nommée)', () {
       // Rangs : 9→1, 4→2, 15→3, 1→5, 7→6.
       // À la lettre de l'art. 1 d), ce ticket est un BONUS 3 (3 du top3 + 2 de
@@ -1258,9 +1294,17 @@ void main() {
         rp('E_QUINTE_PLUS', 'e-Bonus 4sur5', '2-4-5-7', 7.20),
         rp('E_QUINTE_PLUS', 'e-Bonus 3', '2-4-5', 5.10),
       ];
-      final v = jouer('Quinté+', const [2, 4, 5, 7, 8], 2,
+      final v = jouer(
+          'Quinté+',
+          const [2, 4, 5, 7, 8],
+          2,
           etat(exAequo, groupes: const [
-            [2], [4], [5, 7], [8], [3], [6]
+            [2],
+            [4],
+            [5, 7],
+            [8],
+            [3],
+            [6]
           ]));
       expect(v.etat, EtatGain.nonDetermine);
       expect(v.motif, MotifNonDetermination.deadHeatSansGroupes);
@@ -1270,8 +1314,7 @@ void main() {
 }
 
 /// Petit utilitaire de test : type depuis libellé, via l'autorité.
-TypePariJoue typePariDepuisLibelleTest(String l) =>
-    typePariDepuisLibelle(l);
+TypePariJoue typePariDepuisLibelleTest(String l) => typePariDepuisLibelle(l);
 
 /// ★ LOT B-3 — second oracle, INDÉPENDANT du premier : dit si la combinaison
 /// Bonus qui serait servie est CONFORME au règlement e-QUINTÉ+ art. 1 c)/d).

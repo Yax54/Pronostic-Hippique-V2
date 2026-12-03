@@ -88,7 +88,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('F3/1 — DÉFAUT CORRIGÉ : écriture réussie, notification manquante', () {
-    test('F3/1.1 la notification est REPRISE sans réseau ni réécriture', () async {
+    test('F3/1.1 la notification est REPRISE sans réseau ni réécriture',
+        () async {
       // État de départ : l'écriture officielle a DÉJÀ été faite (etatGain posé,
       // montant officiel persisté) mais AUCUN marqueur de notification.
       final t = _ticket(
@@ -151,7 +152,8 @@ void main() {
   });
 
   group('F3/2 — NOTIFICATIONS DÉSACTIVÉES PUIS RÉACTIVÉES', () {
-    test('F3/2.1 une notification refusée par la config n\'est PAS marquée émise',
+    test(
+        'F3/2.1 une notification refusée par la config n\'est PAS marquée émise',
         () async {
       final t = _ticket(
         id: 'n1',
@@ -213,7 +215,8 @@ void main() {
       final apres = await s.reprendreNotifications();
       expect(apres.where((x) => x.idTicket == 'p1'), isEmpty);
       expect(_alertesGainTardif(), isEmpty,
-          reason: 'l\'historique des alertes n\'est pas la preuve d\'idempotence');
+          reason:
+              'l\'historique des alertes n\'est pas la preuve d\'idempotence');
     });
 
     test('F3/3.2 la DÉCISION en attente survit à la purge de l\'historique',
@@ -271,9 +274,17 @@ void main() {
     test('F3/5.1 deux dates différentes ne sont PAS regroupées', () async {
       // ⚠️ MÊMES R1C3, DATES DIFFÉRENTES : deux courses distinctes.
       final a = _ticket(
-          id: 'x1', gainOfficiel: 10.0, dateStr: '23032026', numReunion: 1, numCourse: 3);
+          id: 'x1',
+          gainOfficiel: 10.0,
+          dateStr: '23032026',
+          numReunion: 1,
+          numCourse: 3);
       final b = _ticket(
-          id: 'x2', gainOfficiel: 20.0, dateStr: '24032026', numReunion: 1, numCourse: 3);
+          id: 'x2',
+          gainOfficiel: 20.0,
+          dateStr: '24032026',
+          numReunion: 1,
+          numCourse: 3);
       final s = await _service([a, b]);
 
       final courses = s.coursesCandidates();
@@ -296,14 +307,15 @@ void main() {
     });
 
     test('F3/5.3 un ticket déjà réglé n\'est PAS candidat au réseau', () async {
-      final regle = _ticket(
-          id: 'z1', gainOfficiel: 75.0, etatGain: EtatGain.attribue);
+      final regle =
+          _ticket(id: 'z1', gainOfficiel: 75.0, etatGain: EtatGain.attribue);
       final enAttente = _ticket(id: 'z2', gainOfficiel: 12.0);
       final s = await _service([regle, enAttente]);
 
       final candidats = s.ticketsARattraper();
       expect(candidats.map((p) => p.id), <String>['z2'],
-          reason: 'un ticket financièrement résolu ne déclenche plus de réseau');
+          reason:
+              'un ticket financièrement résolu ne déclenche plus de réseau');
     });
   });
 

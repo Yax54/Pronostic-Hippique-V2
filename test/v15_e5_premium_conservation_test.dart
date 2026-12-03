@@ -135,7 +135,8 @@ class _FauxStore extends SharedPreferencesStorePlatform {
 
 const String _kPremiumKey = 'ia_premium_historique_v1';
 const String _kSelectKey = 'premium_widgets_selection_jour_v1';
-const String _kPronosticsKey = 'ia_pronostics_v2'; // ★ A-3 : semis historique résolu
+const String _kPronosticsKey =
+    'ia_pronostics_v2'; // ★ A-3 : semis historique résolu
 
 String _ymd(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
@@ -228,7 +229,10 @@ Map<String, Object> _stockageAvecHistoriqueAncien({
   };
   if (avecSelectionFigee) {
     data['flutter.$_kSelectKey'] = json.encode({
-      for (final j in jours) _ymd(j): {'conseilJour': {'courseKey': 'R1C1'}}
+      for (final j in jours)
+        _ymd(j): {
+          'conseilJour': {'courseKey': 'R1C1'}
+        }
     });
   }
   return data;
@@ -292,7 +296,8 @@ void main() {
     test('C-1 — 90 jours : entrée conservée (limite exacte d\'avant E5)',
         () async {
       final ancien = _ilYA(90);
-      final store = _installerStore(data: _stockageAvecHistoriqueAncien(
+      final store = _installerStore(
+          data: _stockageAvecHistoriqueAncien(
         jours: [ancien],
       ));
       await IaMemoryService.instance.recharger();
@@ -302,11 +307,14 @@ void main() {
           .enregistrerPronosticsPremiumDuJour([_premium(jour: DateTime.now())]);
 
       final svc = IaMemoryService.instance;
-      expect(svc.premiumsPourDate(ancien.year, ancien.month, ancien.day).length,
-          1,
+      expect(
+          svc.premiumsPourDate(ancien.year, ancien.month, ancien.day).length, 1,
           reason: 'l\'entrée à 90 jours ne doit plus être purgée');
-      expect(svc.premiumsPourDate(DateTime.now().year, DateTime.now().month,
-              DateTime.now().day).length,
+      expect(
+          svc
+              .premiumsPourDate(
+                  DateTime.now().year, DateTime.now().month, DateTime.now().day)
+              .length,
           1,
           reason: 'l\'entrée du jour est bien écrite');
       expect(store.contient(_kPremiumKey), isTrue);
@@ -360,7 +368,8 @@ void main() {
           reason: '2 ans : l\'entrée doit survivre');
     });
 
-    test('C-5 — 90/180/365/730 jours simultanés : les 4 survivent, contenu intact',
+    test(
+        'C-5 — 90/180/365/730 jours simultanés : les 4 survivent, contenu intact',
         () async {
       final jours = [_ilYA(90), _ilYA(180), _ilYA(365), _ilYA(730)];
       final store =
@@ -372,11 +381,12 @@ void main() {
 
       final svc = IaMemoryService.instance;
       for (var i = 0; i < jours.length; i++) {
-        final list = svc.premiumsPourDate(
-            jours[i].year, jours[i].month, jours[i].day);
+        final list =
+            svc.premiumsPourDate(jours[i].year, jours[i].month, jours[i].day);
         expect(list.length, 1, reason: 'jour ${_ymd(jours[i])} conservé');
         // Le contenu doit être INTACT : ni tronqué, ni réécrit, ni inventé.
-        expect(list.first.courseKey, 'R${i + 1}C${i + 1}_${_ddmmyyyy(jours[i])}');
+        expect(
+            list.first.courseKey, 'R${i + 1}C${i + 1}_${_ddmmyyyy(jours[i])}');
         expect(list.first.typePari, 'Quinté+');
         expect(list.first.sourceWidget, 'conseilJour');
         expect(list.first.numeros, ['3', '7', '1', '5', '2']);
@@ -411,7 +421,8 @@ void main() {
               .premiumsPourDate(ancien.year, ancien.month, ancien.day)
               .length,
           1,
-          reason: 'aucun des 40 enregistrements ne doit purger l\'ancienne entrée');
+          reason:
+              'aucun des 40 enregistrements ne doit purger l\'ancienne entrée');
     });
   });
 
@@ -428,8 +439,10 @@ void main() {
       // setUp) ferait écrire les étoiles dans le store précédent, désormais
       // débranché — et le redémarrage suivant ne verrait que le seeding.
       await IaMemoryService.instance.recharger();
-      expect(IaMemoryService.instance
-              .premiumsPourDate(jours[0].year, jours[0].month, jours[0].day).length,
+      expect(
+          IaMemoryService.instance
+              .premiumsPourDate(jours[0].year, jours[0].month, jours[0].day)
+              .length,
           1,
           reason: 'garde-fou : le seeding doit être chargé');
 
@@ -466,7 +479,9 @@ void main() {
       await _redemarrer(store);
 
       expect(
-          IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+          IaMemoryService.instance
+              .premiumsPourDate(j.year, j.month, j.day)
+              .length,
           1,
           reason: '400 jours : rechargé sans purge');
     });
@@ -490,8 +505,7 @@ void main() {
     Future<void> importer(Map<String, dynamic> contenu) async {
       final bytes = Uint8List.fromList(utf8.encode(json.encode(contenu)));
       FilePicker.platform = _FakeFilePicker(FilePickerResult([
-        PlatformFile(
-            name: 'backup_v15.json', size: bytes.length, bytes: bytes),
+        PlatformFile(name: 'backup_v15.json', size: bytes.length, bytes: bytes),
       ]));
       final res = await BackupService.instance.importerDepuisFichier();
       expect(res.succes, isTrue, reason: 'importerDepuisFichier a échoué');
@@ -510,8 +524,8 @@ void main() {
       expect(ia.containsKey(_kPremiumKey), isTrue,
           reason: 'ia_premium_historique_v1 doit figurer dans la sauvegarde');
       final exporte = ia[_kPremiumKey] as Map<String, dynamic>;
-      final entries = json.decode(exporte['value'] as String)
-          as Map<String, dynamic>;
+      final entries =
+          json.decode(exporte['value'] as String) as Map<String, dynamic>;
       final mapEntries = entries['entries'] as Map<String, dynamic>;
       expect(mapEntries.length, 4);
       for (final j in jours) {
@@ -522,8 +536,10 @@ void main() {
       // Appareil vierge → restauration.
       final storeVierge = _installerStore();
       await IaMemoryService.instance.recharger();
-      expect(IaMemoryService.instance.premiumsPourDate(
-              jours[0].year, jours[0].month, jours[0].day).length,
+      expect(
+          IaMemoryService.instance
+              .premiumsPourDate(jours[0].year, jours[0].month, jours[0].day)
+              .length,
           0,
           reason: 'garde-fou : l\'appareil vierge ne contient rien');
 
@@ -532,13 +548,16 @@ void main() {
 
       for (final j in jours) {
         expect(
-            IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+            IaMemoryService.instance
+                .premiumsPourDate(j.year, j.month, j.day)
+                .length,
             1,
             reason: '${_ymd(j)} restauré après redémarrage');
       }
     });
 
-    test('B-2 — ancien format de sauvegarde (sans archiveIA) conserve les étoiles',
+    test(
+        'B-2 — ancien format de sauvegarde (sans archiveIA) conserve les étoiles',
         () async {
       // Sauvegarde fabriquée « à l'ancienne » : v9.0, aucune clé archiveIA,
       // la clé premium au format encapsulé {entries:{...}}.
@@ -555,7 +574,8 @@ void main() {
         };
       }
       final ancien = <String, dynamic>{
-        'appName': 'Pronostic Hippique', // sinon l'import est rejeté (fichier incompatible)
+        'appName':
+            'Pronostic Hippique', // sinon l'import est rejeté (fichier incompatible)
         'version': '9.0',
         'dateExport': DateTime.now().toIso8601String(),
         'ia': {
@@ -565,8 +585,7 @@ void main() {
             'type': 'String',
             'value': json.encode({
               'entries': {
-                for (final j in jours)
-                  _ymd(j): [_premium(jour: j).toJson()],
+                for (final j in jours) _ymd(j): [_premium(jour: j).toJson()],
               }
             }),
           },
@@ -583,7 +602,9 @@ void main() {
 
       for (final j in jours) {
         expect(
-            IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+            IaMemoryService.instance
+                .premiumsPourDate(j.year, j.month, j.day)
+                .length,
             1,
             reason: '${_ymd(j)} restauré depuis une sauvegarde v9.0');
       }
@@ -604,7 +625,9 @@ void main() {
       // Le parseur ne lit que 'entries' : un format plat donne 0 entrée,
       // donc 0 étoile fantôme — jamais d'invention (règle absolue du projet).
       expect(
-          IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+          IaMemoryService.instance
+              .premiumsPourDate(j.year, j.month, j.day)
+              .length,
           0,
           reason: 'format plat non interprété : aucune étoile inventée');
       expect(store.brut(_kPremiumKey), isNotNull,
@@ -644,16 +667,14 @@ void main() {
     test('N-2 — les poids et seuils ne sont pas touchés par E5', () async {
       _installerStore(data: _stockageAvecHistoriqueAncien(jours: [_ilYA(400)]));
       await IaMemoryService.instance.recharger();
-      final poidsAvant =
-          json.encode(IaMemoryService.instance.poids.toJson());
+      final poidsAvant = json.encode(IaMemoryService.instance.poids.toJson());
       final seuilsAvant =
           json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
 
       await IaMemoryService.instance
           .enregistrerPronosticsPremiumDuJour([_premium(jour: DateTime.now())]);
 
-      expect(json.encode(IaMemoryService.instance.poids.toJson()),
-          poidsAvant,
+      expect(json.encode(IaMemoryService.instance.poids.toJson()), poidsAvant,
           reason: 'les poids ne doivent pas bouger');
       expect(json.encode(IaMemoryService.instance.seuilsConfiance.toJson()),
           seuilsAvant,
@@ -662,8 +683,8 @@ void main() {
 
     test('N-3 — la mémoire de travail (600) n\'est pas alimentée par E5',
         () async {
-      final store =
-          _installerStore(data: _stockageAvecHistoriqueAncien(jours: [_ilYA(730)]));
+      final store = _installerStore(
+          data: _stockageAvecHistoriqueAncien(jours: [_ilYA(730)]));
       await IaMemoryService.instance.recharger();
       final nbAvant = IaMemoryService.instance.pronostics.length;
 
@@ -682,13 +703,17 @@ void main() {
       _installerStore(data: _stockageAvecHistoriqueAncien(jours: [j, garde]));
       await IaMemoryService.instance.recharger();
       expect(
-          IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+          IaMemoryService.instance
+              .premiumsPourDate(j.year, j.month, j.day)
+              .length,
           1);
 
       await IaMemoryService.instance.resetPremiumPourDate(j);
 
       expect(
-          IaMemoryService.instance.premiumsPourDate(j.year, j.month, j.day).length,
+          IaMemoryService.instance
+              .premiumsPourDate(j.year, j.month, j.day)
+              .length,
           0,
           reason: 'le reset ciblé volontaire fonctionne toujours');
       expect(
@@ -705,7 +730,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
 
   group('S — calculerStreakPremium : borne et règles inchangées', () {
-    test('S-1 — série de 130 jours : conservée, et plafonnée par la borne de 90',
+    test(
+        'S-1 — série de 130 jours : conservée, et plafonnée par la borne de 90',
         () async {
       // ★ A-3 (Option E′) — HISTORIQUE DÉJÀ RÉSOLU, semé puis CHARGÉ.
       //

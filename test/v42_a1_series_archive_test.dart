@@ -60,7 +60,11 @@ const List<int> kArriveeGagnante = <int>[3, 7, 1, 5, 2];
 const List<int> kArriveePerdante = <int>[9, 8, 6, 4, 10];
 
 const Map<String, double> kScoresIA = <String, double>{
-  '3': 92.0, '7': 84.0, '1': 76.0, '5': 68.0, '2': 60.0,
+  '3': 92.0,
+  '7': 84.0,
+  '1': 76.0,
+  '5': 68.0,
+  '2': 60.0,
 };
 
 /// Numéros de la sélection Best Bet enregistrée (Tiercé gagnant).
@@ -166,7 +170,8 @@ Map<String, Object> construireStore({
     mois.add(e.key);
   }
   if (mois.isNotEmpty) {
-    store['flutter.$kManifestKey'] = json.encode(<String, dynamic>{'mois': mois});
+    store['flutter.$kManifestKey'] =
+        json.encode(<String, dynamic>{'mois': mois});
   }
   return store;
 }
@@ -212,7 +217,10 @@ void main() {
         construireStore(
           enMemoire: [prono(courseKey: cleCourse(1, 1, j(1)), date: j(1))],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(1, 1, j(1)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(1, 1, j(1)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: false,
@@ -232,8 +240,14 @@ void main() {
             prono(courseKey: cleCourse(1, 2, j(2)), date: j(2)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(1, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(1, 2, j(2)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(1, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(1, 2, j(2)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: false,
@@ -260,9 +274,18 @@ void main() {
             prono(courseKey: cleCourse(2, 3, j(3)), date: j(3)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(2, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(2, 2, j(2)), source: 'conseilJour')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(2, 3, j(3)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 2, j(2)), source: 'conseilJour')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 3, j(3)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -283,9 +306,18 @@ void main() {
             prono(courseKey: cleCourse(2, 3, j(3)), date: j(3)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(2, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(2, 2, j(2)), source: 'conseilJour')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(2, 3, j(3)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 2, j(2)), source: 'conseilJour')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(2, 3, j(3)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: false,
@@ -310,10 +342,22 @@ void main() {
             prono(courseKey: cleCourse(3, 4, j(4)), date: j(4)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(3, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(3, 2, j(2)), source: 'conseilJour')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(3, 3, j(3)), source: 'conseilJour')],
-            dk(j(4)): [premiumJson(courseKey: cleCourse(3, 4, j(4)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(3, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(3, 2, j(2)), source: 'conseilJour')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(3, 3, j(3)), source: 'conseilJour')
+            ],
+            dk(j(4)): [
+              premiumJson(
+                  courseKey: cleCourse(3, 4, j(4)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -337,9 +381,18 @@ void main() {
             prono(courseKey: cleCourse(4, 3, j(3)), date: j(3)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(4, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(4, 2, j(2)), source: 'conseilJour')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(4, 3, j(3)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(4, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(4, 2, j(2)), source: 'conseilJour')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(4, 3, j(3)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -347,8 +400,7 @@ void main() {
 
       expect(serie('conseilJour', j(1)), 1,
           reason: 'j(2) perdant coupe la série : 1 seul jour consécutif');
-      expect(serie('conseilJour', j(2)), 0,
-          reason: 'le jour même est perdant');
+      expect(serie('conseilJour', j(2)), 0, reason: 'le jour même est perdant');
       expect(serie('conseilJour', j(3)), 1,
           reason: 'la victoire du jour j(3) existe mais reste isolée');
     });
@@ -375,11 +427,13 @@ void main() {
           ],
           premiumParDate: {
             dk(j(1)): [
-              premiumJson(courseKey: cleCourse(5, 1, j(1)), source: 'topEquilibre'),
+              premiumJson(
+                  courseKey: cleCourse(5, 1, j(1)), source: 'topEquilibre'),
               premiumJson(courseKey: cleCourse(5, 3, j(1)), source: 'plusSur'),
             ],
             dk(j(2)): [
-              premiumJson(courseKey: cleCourse(5, 2, j(2)), source: 'topEquilibre'),
+              premiumJson(
+                  courseKey: cleCourse(5, 2, j(2)), source: 'topEquilibre'),
               premiumJson(courseKey: cleCourse(5, 4, j(2)), source: 'plusSur'),
             ],
             dk(j(3)): [
@@ -432,8 +486,14 @@ void main() {
             prono(courseKey: cleCourse(7, 2, j(2)), date: j(2), resolu: false),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(7, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(7, 2, j(2)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(7, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(7, 2, j(2)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -499,7 +559,8 @@ void main() {
   //   interdit et est toujours vérifié : aucune victoire inventée, aucune
   //   réinjection, aucune modification de la règle de victoire elle-même.
   group('A1-E — arbitrage par autorité (A2)', () {
-    test('A1-T10 — version active NON RÉSOLUE + archive RÉSOLUE : la série '
+    test(
+        'A1-T10 — version active NON RÉSOLUE + archive RÉSOLUE : la série '
         'est retrouvée', () async {
       final cle = cleCourse(9, 1, j(1));
       await amorcer(
@@ -517,13 +578,17 @@ void main() {
 
       // Prérequis : la mémoire active est bien restée non résolue ET l'archive
       // contient bien la version résolue — c'est exactement la règle 4.
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'la fiche active est non résolue (aucune réinjection)');
-      expect(IaArchiveService.instance.versionRetenue(cle)?.resultatsReels,
-          isTrue, reason: 'l\'archive contient bien la version résolue');
-      expect(IaArchiveService.rangDe(
+      expect(
+          IaArchiveService.instance.versionRetenue(cle)?.resultatsReels, isTrue,
+          reason: 'l\'archive contient bien la version résolue');
+      expect(
+          IaArchiveService.rangDe(
               IaArchiveService.instance.versionRetenue(cle)!),
-          2, reason: 'la version archivée est résolue complète (rang 2)');
+          2,
+          reason: 'la version archivée est résolue complète (rang 2)');
 
       expect(serie('conseilJour', j(1)), 1,
           reason: 'A2 : la fiche active NON RÉSOLUE ne masque plus la fiche '
@@ -546,7 +611,8 @@ void main() {
         reason: 'la victoire vient de la règle INCHANGÉE appliquée à la fiche '
             'archivée, jamais d\'une fabrication',
       );
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'aucune complétion sur place de la fiche active');
     });
 
@@ -606,8 +672,8 @@ void main() {
         prono(courseKey: cleCourse(11, 2, j(2)), date: j(2)),
       ];
       for (var i = memoire.length; i < 600; i++) {
-        memoire.add(prono(courseKey: 'FILL${i}_${cleCourse(11, 3, j(30))}',
-            date: j(30)));
+        memoire.add(prono(
+            courseKey: 'FILL${i}_${cleCourse(11, 3, j(30))}', date: j(30)));
       }
 
       await amorcer(
@@ -618,10 +684,22 @@ void main() {
             prono(courseKey: cleCourse(11, 5, j(4)), date: j(4)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(11, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(11, 2, j(2)), source: 'conseilJour')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(11, 4, j(3)), source: 'conseilJour')],
-            dk(j(4)): [premiumJson(courseKey: cleCourse(11, 5, j(4)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(11, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(11, 2, j(2)), source: 'conseilJour')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(11, 4, j(3)), source: 'conseilJour')
+            ],
+            dk(j(4)): [
+              premiumJson(
+                  courseKey: cleCourse(11, 5, j(4)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -653,8 +731,14 @@ void main() {
             prono(courseKey: cleCourse(12, 2, j(2)), date: j(2)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(12, 1, j(1)), source: 'conseilJour')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(12, 2, j(2)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(12, 1, j(1)), source: 'conseilJour')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(12, 2, j(2)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: true,
@@ -675,7 +759,10 @@ void main() {
         construireStore(
           enArchive: [prono(courseKey: cleCourse(13, 1, j(1)), date: j(1))],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(13, 1, j(1)), source: 'conseilJour')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(13, 1, j(1)), source: 'conseilJour')
+            ],
           },
         ),
         chargerArchive: false,
@@ -742,15 +829,15 @@ void main() {
       }
 
       expect(leve, isNull,
-          reason: 'charger() absorbe l\'erreur : runApp() est toujours atteint');
+          reason:
+              'charger() absorbe l\'erreur : runApp() est toujours atteint');
       expect(IaArchiveService.instance.archiveDisponible, isFalse);
       expect(IaArchiveService.instance.derniereErreurChargement, isNotNull,
           reason: 'l\'échec est mémorisé, donc diagnosticable');
 
       // L'application reste utilisable : la mémoire seule est visible.
       expect(
-        IaMemoryService.instance
-            .donneesCalendrierJour(today.year, today.month),
+        IaMemoryService.instance.donneesCalendrierJour(today.year, today.month),
         isEmpty,
       );
     });
@@ -762,7 +849,8 @@ void main() {
       // dans le fichier de démarrage.
       final source = File('lib/main.dart').readAsStringSync();
       final iInit = source.indexOf('await IaMemoryService.init();');
-      final iArchive = source.indexOf('await IaArchiveService.instance.charger();');
+      final iArchive =
+          source.indexOf('await IaArchiveService.instance.charger();');
       // Le PREMIER `runApp(` du fichier est le point de démarrage réel.
       final iRunApp = source.indexOf('  runApp(');
 
@@ -774,7 +862,8 @@ void main() {
           reason: 'chargement APRÈS l\'init des pronostics');
       expect(iArchive, lessThan(iRunApp),
           reason: 'chargement AVANT le premier rendu : c\'est tout R1');
-      expect(source.contains("import 'services/ia_archive_service.dart';"), isTrue,
+      expect(
+          source.contains("import 'services/ia_archive_service.dart';"), isTrue,
           reason: 'l\'import de IaArchiveService est nécessaire');
     });
   });
@@ -793,9 +882,18 @@ void main() {
             prono(courseKey: cleCourse(15, 3, j(3)), date: j(3)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(15, 1, j(1)), source: 'topEquilibre')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(15, 2, j(2)), source: 'topEquilibre')],
-            dk(j(3)): [premiumJson(courseKey: cleCourse(15, 3, j(3)), source: 'topEquilibre')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(15, 1, j(1)), source: 'topEquilibre')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(15, 2, j(2)), source: 'topEquilibre')
+            ],
+            dk(j(3)): [
+              premiumJson(
+                  courseKey: cleCourse(15, 3, j(3)), source: 'topEquilibre')
+            ],
           },
         ),
         chargerArchive: true,
@@ -805,12 +903,15 @@ void main() {
       // Le calendrier passe par le MÊME helper, avec la date de la bulle.
       // Ici la date de bulle = dernière victoire : les trois lectures doivent
       // être identiques, car il n'existe qu'une seule implémentation.
-      final home = streakPourSource(
-          sourceWidget: 'topEquilibre', dateReference: j(1)).jours;
-      final bestBet = streakPourSource(
-          sourceWidget: 'topEquilibre', dateReference: j(1)).jours;
-      final calendrier = streakPourSource(
-          sourceWidget: 'topEquilibre', dateReference: j(1)).jours;
+      final home =
+          streakPourSource(sourceWidget: 'topEquilibre', dateReference: j(1))
+              .jours;
+      final bestBet =
+          streakPourSource(sourceWidget: 'topEquilibre', dateReference: j(1))
+              .jours;
+      final calendrier =
+          streakPourSource(sourceWidget: 'topEquilibre', dateReference: j(1))
+              .jours;
 
       expect(home, 3);
       expect(bestBet, home, reason: 'Best Bet lit la même série que Home');
@@ -828,8 +929,14 @@ void main() {
             prono(courseKey: cleCourse(16, 2, j(2)), date: j(2)),
           ],
           premiumParDate: {
-            dk(j(1)): [premiumJson(courseKey: cleCourse(16, 1, j(1)), source: 'plusRentable')],
-            dk(j(2)): [premiumJson(courseKey: cleCourse(16, 2, j(2)), source: 'plusRentable')],
+            dk(j(1)): [
+              premiumJson(
+                  courseKey: cleCourse(16, 1, j(1)), source: 'plusRentable')
+            ],
+            dk(j(2)): [
+              premiumJson(
+                  courseKey: cleCourse(16, 2, j(2)), source: 'plusRentable')
+            ],
           },
         ),
         chargerArchive: true,

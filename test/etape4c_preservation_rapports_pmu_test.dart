@@ -331,7 +331,8 @@ void main() {
       );
     });
 
-    test('estOrdre suit l\'heuristique historique, corrigée du libellé officiel',
+    test(
+        'estOrdre suit l\'heuristique historique, corrigée du libellé officiel',
         () {
       // ★ B-4.6 — l'heuristique n'est plus seule : un libellé qui tranche
       //   (« … Ordre » / « … Désordre ») prime sur elle. Mesuré sur les
@@ -349,14 +350,14 @@ void main() {
       }
     });
 
-    test('un rapport dont le dividende normalisé n\'est pas > 0 est écarté', () {
+    test('un rapport dont le dividende normalisé n\'est pas > 0 est écarté',
+        () {
       // « e-Quarté+ Ordre » est publié à 0 : il n'entre pas dans la liste
       // historique (comportement d'avant, conservé).
       final quarte = _deBloc('E_QUARTE_PLUS');
       expect(quarte.map((r) => r.libelleOfficiel),
           isNot(contains('e-Quarté+ Ordre')));
-      expect(quarte, hasLength(2),
-          reason: 'Désordre + Bonus seulement');
+      expect(quarte, hasLength(2), reason: 'Désordre + Bonus seulement');
     });
 
     test('aucun rapport n\'a un dividende nul ou négatif', () {
@@ -447,7 +448,8 @@ void main() {
       expect(tierce[0].libelleOfficiel, isNot(tierce[1].libelleOfficiel));
 
       // Les rangs aussi.
-      expect(tierce[0].rangCombinaisonPayable, isNot(tierce[1].rangCombinaisonPayable));
+      expect(tierce[0].rangCombinaisonPayable,
+          isNot(tierce[1].rangCombinaisonPayable));
 
       // Les montants restent distincts et rattachés au bon libellé.
       expect(tierce[0].dividende, closeTo(739.50, 1e-9));
@@ -475,8 +477,7 @@ void main() {
 
       final desordre =
           quarte.firstWhere((r) => r.libelleOfficiel == 'e-Quarté+ Désordre');
-      final bonus =
-          quarte.firstWhere((r) => r.libelleOfficiel == 'e-Bonus');
+      final bonus = quarte.firstWhere((r) => r.libelleOfficiel == 'e-Bonus');
 
       // Un Bonus n'a pas la combinaison du ticket : 3 chevaux au lieu de 4.
       expect(desordre.combinaison.split('-'), hasLength(4));
@@ -513,12 +514,15 @@ void main() {
       expect(multi, hasLength(4));
 
       final libelles = multi.map((r) => r.libelleOfficiel).toSet();
-      expect(libelles, <String>{
-        'e-Multi en 4',
-        'e-Multi en 5',
-        'e-Multi en 6',
-        'e-Multi en 7',
-      }, reason: 'aucune variante ne doit être perdue ni fusionnée');
+      expect(
+          libelles,
+          <String>{
+            'e-Multi en 4',
+            'e-Multi en 5',
+            'e-Multi en 6',
+            'e-Multi en 7',
+          },
+          reason: 'aucune variante ne doit être perdue ni fusionnée');
 
       // MÊME combinaison pour les quatre : seul le libellé (et le rang) diffère.
       for (final r in multi) {
@@ -535,18 +539,20 @@ void main() {
       expect(variantes, hasLength(15),
           reason: 'variantes distinctes attendues : $variantes');
       // La taille seule ne suffit pas : on vérifie les cas sensibles.
-      expect(variantes, containsAll(<String>[
-        'e-Tiercé Ordre',
-        'e-Tiercé Désordre',
-        'e-Quarté+ Désordre',
-        'e-Bonus',
-        'e-Quinté+ Ordre',
-        'e-Quinté+ Désordre',
-        'e-Bonus 4sur5',
-        'e-Bonus 3',
-        'e-Multi en 4',
-        'e-Multi en 7',
-      ]));
+      expect(
+          variantes,
+          containsAll(<String>[
+            'e-Tiercé Ordre',
+            'e-Tiercé Désordre',
+            'e-Quarté+ Désordre',
+            'e-Bonus',
+            'e-Quinté+ Ordre',
+            'e-Quinté+ Désordre',
+            'e-Bonus 4sur5',
+            'e-Bonus 3',
+            'e-Multi en 4',
+            'e-Multi en 7',
+          ]));
     });
   });
 
@@ -585,8 +591,7 @@ void main() {
       // choisir. On interroge le résolveur avec la MÊME liste de rapports et
       // la même combinaison jouée, et l'on vérifie qu'il ne confond pas.
       final officiels = PmuApiService.decoderRapportsOfficiels(corpsReelR1C1());
-      final tierce =
-          officiels.where((o) => o.typePari == 'E_TIERCE').toList();
+      final tierce = officiels.where((o) => o.typePari == 'E_TIERCE').toList();
       expect(tierce, hasLength(2));
 
       final res = resoudreRapportPmu(
@@ -648,8 +653,7 @@ void main() {
       // dividende nul (comportement d'avant), le modèle officiel le conserve
       // avec 0,00 € — c'est au résolveur de trancher, pas au décodeur.
       final officiels = PmuApiService.decoderRapportsOfficiels(corpsReelR1C1());
-      final ordre = officiels.firstWhere(
-          (o) => o.libelle == 'e-Quarté+ Ordre',
+      final ordre = officiels.firstWhere((o) => o.libelle == 'e-Quarté+ Ordre',
           orElse: () => throw StateError('e-Quarté+ Ordre absent'));
       expect(ordre.rapportPourUnEuro, closeTo(0.0, 1e-12));
 
@@ -686,7 +690,8 @@ void main() {
       citationsSeules.sort();
       expect(dependantsReels, equals(dependantsAutorises),
           reason: 'aucun branchement en écriture : $dependantsReels');
-      expect(citationsSeules, equals(<String>['lib/services/arbitre_variante_pmu.dart']),
+      expect(citationsSeules,
+          equals(<String>['lib/services/arbitre_variante_pmu.dart']),
           reason: 'citations du résolveur sans import : $citationsSeules');
     });
   });
@@ -716,7 +721,8 @@ void main() {
           PmuApiService.decoderRapportsDefinitifs(corpsSansLibelle());
 
       // Scénario de `z1` / `a0_04` : n°7 gagnant ×18,00 ; n°16 placé ×4,20.
-      final gagnant = rapports.firstWhere((r) => r.typePari == 'E_SIMPLE_GAGNANT');
+      final gagnant =
+          rapports.firstWhere((r) => r.typePari == 'E_SIMPLE_GAGNANT');
       expect(gagnant.combinaison, '7');
       expect(gagnant.dividende, closeTo(18.00, 1e-9));
       expect(gagnant.estOrdre, isTrue);
@@ -767,11 +773,21 @@ void main() {
       // Somme arithmétique exacte des `dividendePourUnEuro` > 0 de la fixture,
       // divisée par 100. Aucun arrondi, aucune reconstitution.
       const sommeCentimes = 3130 + // E_SIMPLE_GAGNANT
-          630 + 260 + 240 + // E_SIMPLE_PLACE
-          73950 + 10510 + // E_TIERCE
-          14490 + 1620 + // E_QUARTE_PLUS (l'Ordre à 0 est écarté)
-          615350 + 5120 + (220 * 5) + 200 + // E_QUINTE_PLUS
-          14700 + 2940 + 980 + 420 + // E_MULTI
+          630 +
+          260 +
+          240 + // E_SIMPLE_PLACE
+          73950 +
+          10510 + // E_TIERCE
+          14490 +
+          1620 + // E_QUARTE_PLUS (l'Ordre à 0 est écarté)
+          615350 +
+          5120 +
+          (220 * 5) +
+          200 + // E_QUINTE_PLUS
+          14700 +
+          2940 +
+          980 +
+          420 + // E_MULTI
           100; // E_TRIO
       final total = _decoder().fold<double>(0.0, (s, r) => s + r.dividende);
       expect(total, closeTo(sommeCentimes / 100.0, 1e-9));

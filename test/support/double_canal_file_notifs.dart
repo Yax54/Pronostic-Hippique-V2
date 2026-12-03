@@ -227,7 +227,8 @@ Future<Object?> _traiter(MethodCall call) async {
       final bool confirme = fusion.every(relu.contains);
       if (!confirme) {
         return _reponse(relu,
-            ok: false, motif: 'relecture non confirmee (ancienne cle conservee)');
+            ok: false,
+            motif: 'relecture non confirmee (ancienne cle conservee)');
       }
       if (p != null) await p.remove(kCleLogiqueFautive);
       return _reponse(relu, motif: 'migration effectuee');

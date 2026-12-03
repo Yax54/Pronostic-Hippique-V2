@@ -115,7 +115,10 @@ ZtReunion _reunion({
     courses: List.generate(
       nbCourses,
       (i) => _course(
-          numCourse: i + 1, nbPartants: nbPartants, date: d, isQuinte: isQuinte),
+          numCourse: i + 1,
+          nbPartants: nbPartants,
+          date: d,
+          isQuinte: isQuinte),
     ),
   );
 }
@@ -124,13 +127,27 @@ ZtReunion _reunion({
 Map<String, Object> _prefsVides() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -182,7 +199,8 @@ void main() {
   //  et ne jamais produire un état incohérent, même en concurrence avec
   //  un rechargement.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V6/D2-H1 — recreerPronosticsManquants() lancé pendant un recharger() '
+  test(
+      'V6/D2-H1 — recreerPronosticsManquants() lancé pendant un recharger() '
       'ne doit ni perdre ni dupliquer', () async {
     // ── Disque : 2 témoins RÉCENTS (évite la purge > 90 jours de _save) ──
     final aujourdhui = DateTime.now();
@@ -260,7 +278,8 @@ void main() {
   //  Test documentaire : il décrit le comportement RÉEL, pour qu'il soit
   //  visible dans le diagnostic et non découvert en production.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V6/D2-H1b — observation : une recréation déclenche la purge '
+  test(
+      'V6/D2-H1b — observation : une recréation déclenche la purge '
       '> 90 jours via _save()', () async {
     final vieux = DateTime.now().subtract(const Duration(days: 120));
     SharedPreferences.setMockInitialValues({
@@ -277,16 +296,16 @@ void main() {
     await IaMemoryService.instance
         .recreerPronosticsManquants([_reunion(nbCourses: 1)]);
 
-    final cles = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toList();
+    final cles =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
 
     // ignore: avoid_print
     print('  [D2/H1b] après recréation : $cles');
 
     // Comportement attendu d'après le code actuel (purge > 90 j sans résultat)
     expect(cles.contains('RVIEUX_01012026'), isFalse,
-        reason: 'observation : le pronostic de 120 jours est purgé par _save()');
+        reason:
+            'observation : le pronostic de 120 jours est purgé par _save()');
     expect(cles.contains('RRECENT_01012026'), isTrue,
         reason: 'observation : le pronostic récent est conservé');
   });
@@ -317,13 +336,14 @@ void main() {
   //  Le test n'est donc pas supprimé : son scénario est conservé et ses
   //  assertions vérifient désormais les règles VALIDÉES.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V6/D2/H8 — le chemin auto accepte les courses d\'autres jours, la '
+  test(
+      'V6/D2/H8 — le chemin auto accepte les courses d\'autres jours, la '
       'recréation non', () async {
     // ── Chemin AUTO : batch avec une course d'HIER ───────────────────────
     //  (hier = hors « aujourd'hui » mais dans la fenêtre de 90 jours, donc
     //   aucune purge ne vient fausser la mesure)
     final hier = _dateRelative(1);
-    final auj  = _dateRelative(0);
+    final auj = _dateRelative(0);
     final demain = _dateRelative(-1);
 
     final reunionEtrangere = _reunion(code: 'R2', nbCourses: 1, date: hier);
@@ -358,8 +378,7 @@ void main() {
     final reunionAuj = _reunion(code: 'R3', nbCourses: 1, date: auj);
     final courseAuj = reunionAuj.courses.first;
     final keyAuj = _courseKey('3', courseAuj.numCourse, auj);
-    final (pcA, scA) =
-        IaPronosticEngine.analyserCourseAvecCriteres(courseAuj);
+    final (pcA, scA) = IaPronosticEngine.analyserCourseAvecCriteres(courseAuj);
     await IaMemoryService.instance.enregistrerPronosticsBatch([
       {
         'courseKey': keyAuj,
@@ -371,9 +390,8 @@ void main() {
       },
     ]);
 
-    final apresAuto = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toSet();
+    final apresAuto =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet();
     // ignore: avoid_print
     print('  [D2/H8] après 2 batchs : ${apresAuto.length} pronostics — '
         'hier=${apresAuto.contains(keyEtrangere)} '
@@ -392,10 +410,8 @@ void main() {
 
     final creePasse = await IaMemoryService.instance.recreerPronosticsManquants(
       [_reunion(code: 'R2', nbCourses: 1, date: hier)],
-      dateCible: DateTime(
-          int.parse(hier.substring(4)),
-          int.parse(hier.substring(2, 4)),
-          int.parse(hier.substring(0, 2))),
+      dateCible: DateTime(int.parse(hier.substring(4)),
+          int.parse(hier.substring(2, 4)), int.parse(hier.substring(0, 2))),
     );
     final refuseParEcran = IaMemoryService.instance.getPronostic(keyEtrangere);
 
@@ -413,18 +429,14 @@ void main() {
     if (auj != hier) {
       creeAuj = await IaMemoryService.instance.recreerPronosticsManquants(
         [_reunion(code: 'R3', nbCourses: 1, date: auj)],
-        dateCible: DateTime(
-            int.parse(auj.substring(4)),
-            int.parse(auj.substring(2, 4)),
-            int.parse(auj.substring(0, 2))),
+        dateCible: DateTime(int.parse(auj.substring(4)),
+            int.parse(auj.substring(2, 4)), int.parse(auj.substring(0, 2))),
       );
     }
     creeDemain = await IaMemoryService.instance.recreerPronosticsManquants(
       [_reunion(code: 'R4', nbCourses: 1, date: demain)],
-      dateCible: DateTime(
-          int.parse(demain.substring(4)),
-          int.parse(demain.substring(2, 4)),
-          int.parse(demain.substring(0, 2))),
+      dateCible: DateTime(int.parse(demain.substring(4)),
+          int.parse(demain.substring(2, 4)), int.parse(demain.substring(0, 2))),
     );
 
     // ignore: avoid_print
@@ -435,9 +447,8 @@ void main() {
         reason: 'RÈGLE 3 : demain est accepté (programme anticipé)');
 
     // ── RÈGLE 4 : rien n'a été supprimé au passage ───────────────────────
-    final finales = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toSet();
+    final finales =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toSet();
     // ignore: avoid_print
     print('  [D2/H8] mémoire finale : ${finales.length} pronostics');
     expect(finales.length, 2,
@@ -518,7 +529,8 @@ void main() {
   //
   //  Attendu : 2 appels simultanés == 1 appel (pas de doublon).
   // ═══════════════════════════════════════════════════════════════════════
-  test('V6/D2-H2 — deux recreerPronosticsManquants() concurrents ne créent '
+  test(
+      'V6/D2-H2 — deux recreerPronosticsManquants() concurrents ne créent '
       'pas de doublon', () async {
     final reunions = [_reunion(nbCourses: 3)];
 
@@ -595,9 +607,8 @@ void main() {
     await IaMemoryService.instance
         .recreerPronosticsManquants([aujourdhui, autreJour]);
 
-    final cles = IaMemoryService.instance.pronostics
-        .map((p) => p.courseKey)
-        .toList();
+    final cles =
+        IaMemoryService.instance.pronostics.map((p) => p.courseKey).toList();
 
     // ignore: avoid_print
     print('  [D2/H4] clés créées : $cles');
@@ -611,7 +622,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  D2/H5 — Cohérence mémoire ↔ disque après recréation + batch
   // ═══════════════════════════════════════════════════════════════════════
-  test('V6/D2-H5 — mémoire et disque restent cohérents après recréation puis '
+  test(
+      'V6/D2-H5 — mémoire et disque restent cohérents après recréation puis '
       'enregistrement batch', () async {
     final reunions = [_reunion(nbCourses: 2)];
     await IaMemoryService.instance.recreerPronosticsManquants(reunions);
@@ -684,7 +696,8 @@ void main() {
 
     expect(nb2, 0, reason: 'aucun pronostic ne doit être recréé');
     expect(json.encode(apres.toJson()), fige,
-        reason: 'le pronostic existant doit rester identique (aucun écrasement)');
+        reason:
+            'le pronostic existant doit rester identique (aucun écrasement)');
     expect(apres.favoriIaNom, favoriAvant);
     expect(json.encode(apres.scoresIA), scoresAvant);
   });

@@ -107,13 +107,15 @@ void main() {
     expect(c.aboutie, isFalse);
   });
 
-  test('A-2 dossier présent mais aucune entrée ⇒ `lisible` avec zéro entrée : '
+  test(
+      'A-2 dossier présent mais aucune entrée ⇒ `lisible` avec zéro entrée : '
       'c\'est une ABSENCE RÉELLE de connaissance, pas une panne', () async {
     // Le dossier existe (une écriture a eu lieu ailleurs) mais ne contient
     // rien pour cette course.
     await Directory('${racine.path}/archives').create(recursive: true);
-    await ArchivesSegmenteess.instance
-        .archiver(<EntreeArchive>[_entreePour(_pronostic('2026-11-20|R2|C3', '2026-11-20'))]);
+    await ArchivesSegmenteess.instance.archiver(<EntreeArchive>[
+      _entreePour(_pronostic('2026-11-20|R2|C3', '2026-11-20'))
+    ]);
 
     final c = await ArchivesSegmenteess.instance
         .consulterParCourse('2026-11-20|R9|C9');
@@ -152,10 +154,12 @@ void main() {
     expect(c.entrees, hasLength(1));
   });
 
-  test('A-4 segments réellement illisibles ⇒ `corrompu`, distinct d\'absent '
+  test(
+      'A-4 segments réellement illisibles ⇒ `corrompu`, distinct d\'absent '
       'et de lisible-vide', () async {
-    await ArchivesSegmenteess.instance
-        .archiver(<EntreeArchive>[_entreePour(_pronostic('2026-11-20|R1|C1', '2026-11-20'))]);
+    await ArchivesSegmenteess.instance.archiver(<EntreeArchive>[
+      _entreePour(_pronostic('2026-11-20|R1|C1', '2026-11-20'))
+    ]);
 
     // On détruit le contenu de TOUS les segments ET l'index. Un index seul
     // reconstruit ne suffit plus : les segments eux-mêmes sont morts.
@@ -186,7 +190,8 @@ void main() {
   //  B. LE SERVICE : repli OBSERVABLE, jamais masquant
   // ═════════════════════════════════════════════════════════════════════════
 
-  test('B-1 archive LISIBLE ⇒ les versions rendues sont celles de l\'archive, '
+  test(
+      'B-1 archive LISIBLE ⇒ les versions rendues sont celles de l\'archive, '
       'et aucun repli n\'est compté', () async {
     const cle = '2026-11-20|R1|C1';
     // Deux versions RÉELLEMENT distinctes de la même course : dates
@@ -211,7 +216,8 @@ void main() {
     expect(versions, hasLength(2));
   });
 
-  test('B-2 archive ABSENTE ⇒ la version mémoire N\'EST PAS présentée comme '
+  test(
+      'B-2 archive ABSENTE ⇒ la version mémoire N\'EST PAS présentée comme '
       'archivée (zéro version rendue)', () async {
     const cle = '2026-11-20|R7|C7';
     // On force une version retenue en mémoire SANS archive correspondante.
@@ -220,8 +226,7 @@ void main() {
 
     // PRÉCONDITION MESURÉE : si la version n'est pas réellement en mémoire,
     // ce test ne prouverait rien. On refuse un succès obtenu par vacuité.
-    final enMemoire =
-        service.versionsRetenues.any((p) => p.courseKey == cle);
+    final enMemoire = service.versionsRetenues.any((p) => p.courseKey == cle);
     // ignore: avoid_print
     print('[MESURE B-2] precondition : securise=$securise '
         'enMemoire=$enMemoire');
@@ -290,10 +295,12 @@ void main() {
     final apres = service.nbConsultationsRepliees;
 
     // ignore: avoid_print
-    print('[MESURE B-2ter] etat=${service.etatDerniereConsultationArchive?.name} '
+    print(
+        '[MESURE B-2ter] etat=${service.etatDerniereConsultationArchive?.name} '
         'versions=${versions.length} replis $avant->$apres');
 
-    if (service.etatDerniereConsultationArchive == EtatLectureArchive.corrompu) {
+    if (service.etatDerniereConsultationArchive ==
+        EtatLectureArchive.corrompu) {
       expect(versions, isEmpty,
           reason: 'sur corruption, substituer masquerait une perte possible');
       expect(apres, avant,
@@ -306,7 +313,8 @@ void main() {
     }
   });
 
-  test('B-3 consultation d\'UNE course : le coût ne dépend pas du nombre '
+  test(
+      'B-3 consultation d\'UNE course : le coût ne dépend pas du nombre '
       'total de cours archivées', () async {
     // 60 courses différentes dans UN segment, + une course témoin.
     const temoin = '2026-11-25|R1|C1';
@@ -327,7 +335,8 @@ void main() {
 
     expect(bilan.entrees, greaterThan(1));
     expect(versions, hasLength(1),
-        reason: 'la consultation ciblée rend la course demandée, pas l\'archive');
+        reason:
+            'la consultation ciblée rend la course demandée, pas l\'archive');
   });
 
   // ═════════════════════════════════════════════════════════════════════════

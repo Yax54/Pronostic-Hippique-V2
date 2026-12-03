@@ -197,7 +197,8 @@ Map<String, dynamic> _payloadElo(Map<String, double> ratings) {
 String _registreCoherent(Map<String, double> ratings) {
   final empreinte = empreinte64Ratings(_mapElo(ratings));
   return RegistreEloV3.vierge(empreinteRatings: empreinte)
-      .copyWith(empreinteRatings: empreinte, origine: OrigineRegistreElo.courante)
+      .copyWith(
+          empreinteRatings: empreinte, origine: OrigineRegistreElo.courante)
       .encoder();
 }
 
@@ -284,8 +285,8 @@ void main() {
     test('H1a — le partage n\'ajoute AUCUNE collecte', () async {
       await _seedPourCollecte();
 
-      final int coutExportSeul = await _coutCollecte(
-          () => BackupService.instance.exporterDonnees());
+      final int coutExportSeul =
+          await _coutCollecte(() => BackupService.instance.exporterDonnees());
       final int coutPartage = await _coutCollecte(
           () => BackupService.instance.partagerBackupAvecResultat());
 
@@ -305,8 +306,8 @@ void main() {
     test('H1b — le telechargement n\'ajoute AUCUNE collecte', () async {
       await _seedPourCollecte();
 
-      final int coutExportSeul = await _coutCollecte(
-          () => BackupService.instance.exporterDonnees());
+      final int coutExportSeul =
+          await _coutCollecte(() => BackupService.instance.exporterDonnees());
       final int coutCopie = await _coutCollecte(
           () => BackupService.instance.telechargerSurTelephone());
 
@@ -319,7 +320,8 @@ void main() {
           reason: 'contrôle + : la mesure doit voir au moins une collecte');
     });
 
-    test('H1c — controle + : la mesure VOIT bien une double collecte', () async {
+    test('H1c — controle + : la mesure VOIT bien une double collecte',
+        () async {
       await _seedPourCollecte();
 
       // Reproduit VOLONTAIREMENT le motif fautif : une collecte en trop.
@@ -395,7 +397,9 @@ void main() {
 
     test('H3b — avec registre cohérent : aucun avertissement, complet=true',
         () async {
-      const Map<String, double> kRatings = <String, double>{'C12 ECHO|PLAT': 1490.0};
+      const Map<String, double> kRatings = <String, double>{
+        'C12 ECHO|PLAT': 1490.0
+      };
       _semerRatings(kRatings);
       store.semer(kCleRegistre, _registreCoherent(kRatings));
       await _accorderRamAuDisque();
@@ -463,11 +467,14 @@ void main() {
           'nbAvert=${res.avertissements.length} | ${res.avertissements}');
 
       expect(res.succes, isTrue,
-          reason: 'le fichier EXISTE : l\'échec du menu n\'annule pas le fichier');
+          reason:
+              'le fichier EXISTE : l\'échec du menu n\'annule pas le fichier');
       expect(res.partageOuvert, isFalse,
-          reason: 'l\'ouverture a levé : elle ne doit pas être annoncée ouverte');
+          reason:
+              'l\'ouverture a levé : elle ne doit pas être annoncée ouverte');
       expect(res.avertissements, isNotEmpty,
-          reason: 'l\'utilisateur doit être averti que rien n\'a pu être envoyé');
+          reason:
+              'l\'utilisateur doit être averti que rien n\'a pu être envoyé');
       expect(File(res.filePath!).existsSync(), isTrue,
           reason: 'le fichier doit rester disponible sur l\'appareil');
     });
@@ -496,7 +503,8 @@ void main() {
       print('[H5b] ok=$ok | share=${share.appels}');
       expect(ok, isTrue);
       expect(share.appels, 1,
-          reason: 'sauvegarderSurDrive délègue à partagerBackup : 1 sollicitation');
+          reason:
+              'sauvegarderSurDrive délègue à partagerBackup : 1 sollicitation');
     });
   });
 }

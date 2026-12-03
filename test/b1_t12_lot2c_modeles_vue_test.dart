@@ -22,8 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/models/decision_gain_pmu.dart';
 import 'package:pronostic_hippique/models/pmu_models.dart';
 import 'package:pronostic_hippique/services/gain_durable_vue.dart';
-import 'package:pronostic_hippique/services/gain_pmu_types.dart'
-    show EtatGain;
+import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 
 // ─────────────────────────── Outils de construction ────────────────────────
 
@@ -120,8 +119,7 @@ void main() {
     });
 
     test('A6 la décision est sérialisée par son NOM, pas par son index', () {
-      final json =
-          _pred(decisionGainPmu: DecisionGainPmu.accepte).toJson();
+      final json = _pred(decisionGainPmu: DecisionGainPmu.accepte).toJson();
       expect(json['decisionGainPmu'], 'accepte');
       expect(json['decisionGainPmu'], isA<String>());
     });
@@ -162,8 +160,7 @@ void main() {
       final src = _pred(
           montantOfficielPmu: 30.0, decisionGainPmu: DecisionGainPmu.refuse);
       final r1 = UserPrediction.fromJson(src.toJson()).toJson();
-      final r2 =
-          UserPrediction.fromJson(src.toJson()).toJson();
+      final r2 = UserPrediction.fromJson(src.toJson()).toJson();
       expect(r1.keys.toSet(), r2.keys.toSet());
       expect(r1.keys.length, r2.keys.length);
     });
@@ -228,7 +225,8 @@ void main() {
       expect(p.gainRetenuBrut, 45.0);
     });
 
-    test('B3 ① refusé : le montant MANUEL fait foi, l\'officiel est ignoré', () {
+    test('B3 ① refusé : le montant MANUEL fait foi, l\'officiel est ignoré',
+        () {
       final p = _pred(
         montantGainManuel: 12.0,
         montantOfficielPmu: 99.0,
@@ -278,7 +276,8 @@ void main() {
           reason: 'une mise de 0 € ne prouve pas la mise réellement engagée');
     });
 
-    test('B10 non-régression : sans aucun champ 2-C, les branches ② ③ '
+    test(
+        'B10 non-régression : sans aucun champ 2-C, les branches ② ③ '
         'sont IDENTIQUES à l\'historique', () {
       final p = _pred(dividendePmuReel: 10.0, montantMise: 3.0);
       expect(p.montantOfficielPmu, isNull);
@@ -308,10 +307,8 @@ void main() {
     });
 
     test('C3 deux prédictions de la MÊME course restent distinguables', () {
-      final a = _pred(
-          id: 'pA', idTicketLie: 'cle_A', montantGainManuel: 10.0);
-      final b = _pred(
-          id: 'pB', idTicketLie: 'cle_B', montantGainManuel: 20.0);
+      final a = _pred(id: 'pA', idTicketLie: 'cle_A', montantGainManuel: 10.0);
+      final b = _pred(id: 'pB', idTicketLie: 'cle_B', montantGainManuel: 20.0);
       expect(a.idTicketLie, 'cle_A');
       expect(a.idTicketLie == 'cle_B', isFalse);
       expect(b.idTicketLie, 'cle_B');
@@ -468,14 +465,18 @@ void main() {
     test('D14 invariant : « 🏆 Gain gagné » implique TOUJOURS un montant > 0',
         () {
       final cas = <UserPrediction>[
-        _pred(montantGainManuel: 12.0, montantOfficielPmu: 99.0,
+        _pred(
+            montantGainManuel: 12.0,
+            montantOfficielPmu: 99.0,
             decisionGainPmu: DecisionGainPmu.accepte),
-        _pred(montantGainManuel: 12.0, montantOfficielPmu: 99.0,
+        _pred(
+            montantGainManuel: 12.0,
+            montantOfficielPmu: 99.0,
             decisionGainPmu: DecisionGainPmu.refuse),
         _pred(montantGainManuel: 12.0, montantOfficielPmu: 99.0),
         _pred(montantGainManuel: 0.0, decisionGainPmu: DecisionGainPmu.refuse),
-        _pred(montantOfficielPmu: 0.0,
-            decisionGainPmu: DecisionGainPmu.accepte),
+        _pred(
+            montantOfficielPmu: 0.0, decisionGainPmu: DecisionGainPmu.accepte),
         _pred(montantGainManuel: 3.25),
       ];
       for (final p in cas) {
@@ -508,7 +509,8 @@ void main() {
       expect(v.estOfficiel, isFalse);
     });
 
-    test('E3 verdict officiel présent ⇒ null, le verdict garde la priorité', () {
+    test('E3 verdict officiel présent ⇒ null, le verdict garde la priorité',
+        () {
       expect(
         gainDeclareDurable(_pred(montantGainManuel: 21.0),
             verdictOfficielPresent: true, decisionB1T12Presente: false),

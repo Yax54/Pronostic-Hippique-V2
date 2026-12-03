@@ -102,6 +102,7 @@ class _PmuSuspendable {
 
   /// Si non nul, la réponse participants attend ce completer.
   Completer<void>? verrou;
+
   /// Signalé dès qu'une requête participants est ENTRÉE et bloquée.
   Completer<void>? entreeSuspendue;
 
@@ -161,7 +162,8 @@ void main() {
   //  Z63-O — MUTUALISATION : UN APPELANT TARDIF PARTAGE UN CHARGEMENT ANCIEN
   // ═══════════════════════════════════════════════════════════════════════
   group('Z63-O — ordre de publication', () {
-    test('O.1 — un chargement EN VOL sur un état ANCIEN est partagé par un '
+    test(
+        'O.1 — un chargement EN VOL sur un état ANCIEN est partagé par un '
         'appelant TARDIF en `forceRefresh`', () async {
       final pmu = _PmuSuspendable(<double>[5.0, 8.0, 12.0, 20.0]);
       pmu.verrou = Completer<void>();
@@ -255,7 +257,8 @@ void main() {
       //   cohérent. Le point est CONSIGNÉ pour la feuille de route.
     });
 
-    test('O.2 — le cache écrit à la fin du vol sert TOUS les appelants '
+    test(
+        'O.2 — le cache écrit à la fin du vol sert TOUS les appelants '
         'ordinaires suivants : un seul état, jamais deux', () async {
       final pmu = _PmuSuspendable(<double>[5.0, 8.0, 12.0, 20.0]);
       pmu.verrou = Completer<void>();
@@ -301,7 +304,8 @@ void main() {
         () => ZoneTurfService.chargerProgramme(forceRefresh: true),
         () => pmu.client,
       );
-      debugPrint('[Z63-O.2] forcé après coup → cotes ${_cotesDu(_course(rD)!)}');
+      debugPrint(
+          '[Z63-O.2] forcé après coup → cotes ${_cotesDu(_course(rD)!)}');
       expect(_cotesDu(_course(rD)!)['1'], '1.1',
           reason: 'CONTRÔLE DÉCISIF : dès qu\'aucun chargement n\'est en vol, '
               '`forceRefresh` rapporte bien l\'état COURANT. La fenêtre '
@@ -309,11 +313,13 @@ void main() {
               'd\'un chargement, et ne survit pas à sa fin');
 
       expect(_cotesDu(_course(rD)!)['1'], isNot(_cotesDu(cC)['1']),
-          reason: 'CONTRÔLE : le cache n\'a PAS court-circuité ce forçage — les '
+          reason:
+              'CONTRÔLE : le cache n\'a PAS court-circuité ce forçage — les '
               'deux états sont bien distincts et ordonnés');
     });
 
-    test('O.3 — un chargement rendu obsolète par un RESET n\'écrit pas le '
+    test(
+        'O.3 — un chargement rendu obsolète par un RESET n\'écrit pas le '
         'cache : l\'invalidation fonctionne (mécanisme `_generationReset`)',
         () async {
       final pmu = _PmuSuspendable(<double>[5.0, 8.0, 12.0, 20.0]);
@@ -404,7 +410,8 @@ void main() {
       //   un mécanisme validé sans nécessité démontrée.
     });
 
-    test('O.4 — deux `chargerProgramme` SIMULTANÉS sur la même date : une '
+    test(
+        'O.4 — deux `chargerProgramme` SIMULTANÉS sur la même date : une '
         'seule requête, résultat identique (pas de course critique)', () async {
       final pmu = _PmuSuspendable(<double>[5.0, 8.0, 12.0, 20.0]);
       pmu.verrou = Completer<void>();
@@ -441,7 +448,8 @@ void main() {
               'les chargements simultanés');
     });
 
-    test('O.5 — un échec en vol est transmis TEL QUEL aux appelants '
+    test(
+        'O.5 — un échec en vol est transmis TEL QUEL aux appelants '
         'mutualisés (pas de résultat partiel présenté comme un succès)',
         () async {
       var appels = 0;

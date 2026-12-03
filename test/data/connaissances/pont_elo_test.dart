@@ -47,7 +47,12 @@ void main() {
 
     test('les 6 dossiers sont créés sous la racine applicative', () async {
       for (final nom in <String>[
-        'base', 'archives', 'config', 'cache', 'sauvegardes', 'temp',
+        'base',
+        'archives',
+        'config',
+        'cache',
+        'sauvegardes',
+        'temp',
       ]) {
         expect(Directory('${racineTest.path}/$nom').existsSync(), isTrue,
             reason: 'dossier $nom manquant');
@@ -84,10 +89,10 @@ void main() {
 
     test('les deux disciplines d\'un même cheval restent distinctes', () async {
       await PontElo.instance.repliquer(<String, EloScore>{
-        'OURASI|TROT_ATTELE': const EloScore(
-            nomCheval: 'OURASI', rating: 1600.0, nbCourses: 10),
-        'OURASI|TROT_MONTE': const EloScore(
-            nomCheval: 'OURASI', rating: 1500.0, nbCourses: 4),
+        'OURASI|TROT_ATTELE':
+            const EloScore(nomCheval: 'OURASI', rating: 1600.0, nbCourses: 10),
+        'OURASI|TROT_MONTE':
+            const EloScore(nomCheval: 'OURASI', rating: 1500.0, nbCourses: 4),
       });
       final exporte = await PontElo.instance.exporterTout();
       expect(exporte.length, 2);
@@ -158,10 +163,10 @@ void main() {
     test('la recherche par cheval fonctionne sur le dépôt de production',
         () async {
       await PontElo.instance.repliquer(<String, EloScore>{
-        'OURASI|TROT_ATTELE': const EloScore(
-            nomCheval: 'OURASI', rating: 1600.0),
-        'OURASI|TROT_MONTE': const EloScore(
-            nomCheval: 'OURASI', rating: 1500.0),
+        'OURASI|TROT_ATTELE':
+            const EloScore(nomCheval: 'OURASI', rating: 1600.0),
+        'OURASI|TROT_MONTE':
+            const EloScore(nomCheval: 'OURASI', rating: 1500.0),
         'AUTRE|PLAT': const EloScore(nomCheval: 'AUTRE', rating: 1400.0),
       });
       final duCheval = await PontElo.instance.ratingsDuCheval('Ourasi');

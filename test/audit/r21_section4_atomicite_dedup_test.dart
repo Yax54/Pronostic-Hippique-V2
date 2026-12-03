@@ -165,7 +165,8 @@ void main() {
   });
 
   group('§4 Atomicité — le schéma lecture-puis-écriture', () {
-    test('A-1 DEUX décisions concurrentes sur le MÊME identifiant : une seule '
+    test(
+        'A-1 DEUX décisions concurrentes sur le MÊME identifiant : une seule '
         'passe par `_addAlert`, la seconde est refusée', () async {
       const String id = 'elo::ALPHA|TROT_ATTELE::01012025::R1C1';
 
@@ -187,7 +188,8 @@ void main() {
               'aboutir. C\'est une garantie RÉELLE du code actuel.');
     });
 
-    test('A-2 la garde est SYNCHRONE : elle précède tout `await` du chemin '
+    test(
+        'A-2 la garde est SYNCHRONE : elle précède tout `await` du chemin '
         'd\'émission', () async {
       const String id = 'elo::BETA|TROT_ATTELE::01012025::R1C2';
       // Premier appel : aboutit.
@@ -220,7 +222,8 @@ void main() {
       expect(AlertService.instance.nbSentIdsPourTest, 1);
     });
 
-    test('A-3 LIMITE MESURÉE : la garde protège UN isolate, pas deux', () async {
+    test('A-3 LIMITE MESURÉE : la garde protège UN isolate, pas deux',
+        () async {
       // Ce test ne met pas en jeu deux isolates (impossible dans un test
       // unitaire Dart). Il établit le FAIT qui rend la limite réelle : la
       // déduplication vit dans `_sentAlertIds`, une collection EN MÉMOIRE de
@@ -265,15 +268,17 @@ void main() {
 
       // Le fait à retenir : la déduplication persistée est le SEUL média
       // commun possible, et elle est écrite de façon différée.
-      expect(persistes.isEmpty || persistes.contains(id),
-          anyOf(isTrue, isTrue));
+      expect(
+          persistes.isEmpty || persistes.contains(id), anyOf(isTrue, isTrue));
       expect(persistesApres, contains(id),
-          reason: 'après la boucle d\'événements, l\'identifiant est persisté — '
+          reason:
+              'après la boucle d\'événements, l\'identifiant est persisté — '
               'mais il ne l\'était pas nécessairement au moment de la décision. '
               'C\'est la fenêtre de course réelle.');
     });
 
-    test('A-4 deux identifiants DIFFÉRENTS pour le même cheval et la même '
+    test(
+        'A-4 deux identifiants DIFFÉRENTS pour le même cheval et la même '
         'course ne sont PAS dédupliqués', () async {
       // Ce test documente la dépendance de la déduplication à la FORME de
       // l'identifiant. Deux producteurs qui construisent l'identifiant
@@ -328,8 +333,10 @@ void main() {
   //     balayage. La preuve matérielle reste le protocole sur appareil.
   // ══════════════════════════════════════════════════════════════════════════
   group('§4 Atomicité — course provoquée sous barrière', () {
-    test('C-1 deux appels concurrents, premier EN VOL : UNE seule demande '
-        'd\'émission, UN seul identifiant consommé, UNE seule alerte', () async {
+    test(
+        'C-1 deux appels concurrents, premier EN VOL : UNE seule demande '
+        'd\'émission, UN seul identifiant consommé, UNE seule alerte',
+        () async {
       final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
       canal.installer();
       canal.bloquer();
@@ -371,7 +378,8 @@ void main() {
       expect(r[1], isFalse);
     });
 
-    test('C-2 deux identifiants DISTINCTS sous la même barrière : traités '
+    test(
+        'C-2 deux identifiants DISTINCTS sous la même barrière : traités '
         'indépendamment, deux demandes d\'émission', () async {
       final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
       canal.installer();
@@ -381,7 +389,9 @@ void main() {
           id: 'elo::EPS|TROT_ATTELE::01012025::R1C5', titre: 'A', message: 'a');
       await canal.attendreEnVol(1);
       final Future<bool> b = AlertService.instance.emettreAlertePourTest(
-          id: 'elo::ZETA|TROT_ATTELE::01012025::R1C6', titre: 'B', message: 'b');
+          id: 'elo::ZETA|TROT_ATTELE::01012025::R1C6',
+          titre: 'B',
+          message: 'b');
       await canal.attendreEnVol(2);
 
       canal.liberer();
@@ -396,7 +406,8 @@ void main() {
       expect(canal.bilan.courseKeys.length, 2);
     });
 
-    test('C-3 émission REFUSÉE **et file refusée** : l\'identifiant redevient '
+    test(
+        'C-3 émission REFUSÉE **et file refusée** : l\'identifiant redevient '
         'éligible, y compris après redémarrage (rollback persisté)', () async {
       // ⚠️ DISTINCTION DÉCISIVE, MESURÉE EN ÉCRIVANT CE TEST :
       //    une émission REFUSÉE seule ne suffit PAS à rendre l'identifiant
@@ -442,7 +453,8 @@ void main() {
       expect(reessai, isTrue, reason: 'la nouvelle tentative doit aboutir.');
     });
 
-    test('C-3b TÉMOIN : émission refusée mais file ACCEPTÉE → consommation '
+    test(
+        'C-3b TÉMOIN : émission refusée mais file ACCEPTÉE → consommation '
         'légitime (la notification sera traitée par le Worker)', () async {
       final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
       canal.installer();
@@ -461,7 +473,8 @@ void main() {
       //    traitement : l'attendre garantit que plus rien n'est en vol.
       await _attendreStable(
         () => AlertService.instance.nbSentIdsPourTest,
-        description: 'la consommation est enregistrée puis l\'état se stabilise',
+        description:
+            'la consommation est enregistrée puis l\'état se stabilise',
       );
 
       expect(canal.bilan.refusees, 1, reason: 'émission bien refusée');
@@ -472,7 +485,8 @@ void main() {
               'c\'est-à-dire un doublon.');
     });
 
-    test('C-4 émission RÉUSSIE puis redémarrage : la déduplication SURVIT, '
+    test(
+        'C-4 émission RÉUSSIE puis redémarrage : la déduplication SURVIT, '
         'aucun doublon', () async {
       final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
       canal.installer();
@@ -482,7 +496,8 @@ void main() {
           .emettreAlertePourTest(id: id, titre: 't', message: 'm');
       await _attendreStable(
         () => AlertService.instance.nbSentIdsPourTest,
-        description: 'la consommation est enregistrée puis l\'état se stabilise',
+        description:
+            'la consommation est enregistrée puis l\'état se stabilise',
       );
       expect(AlertService.instance.nbSentIdsPourTest, 1);
 
@@ -509,7 +524,8 @@ void main() {
           .emettreAlertePourTest(id: id, titre: 't', message: 'm');
       await _attendreStable(
         () => AlertService.instance.nbSentIdsPourTest,
-        description: 'l\'exception provoque le rollback puis l\'état se stabilise',
+        description:
+            'l\'exception provoque le rollback puis l\'état se stabilise',
       );
 
       expect(canal.bilan.exceptions, 1,
@@ -518,7 +534,8 @@ void main() {
           reason: 'une exception équivaut à « non traitée » : rollback.');
     });
 
-    test('C-6 une alerte d\'une ANCIENNE sauvegarde (sans le champ `delivree`) '
+    test(
+        'C-6 une alerte d\'une ANCIENNE sauvegarde (sans le champ `delivree`) '
         'reste considérée comme délivrée', () async {
       // ⚠️ COMPATIBILITÉ ASCENDANTE, EXIGÉE PAR LA CONSIGNE.
       //    Le champ `delivree` n'existait pas avant ce tour. Une sauvegarde
@@ -545,12 +562,13 @@ void main() {
               'elles seraient toutes réémises au redémarrage.');
 
       // Et l'aller-retour de sérialisation conserve l'état explicite.
-      final AppAlert revive = AppAlert.fromJson(
-          ancienne.toJson()..['priseEnCharge'] = false);
+      final AppAlert revive =
+          AppAlert.fromJson(ancienne.toJson()..['priseEnCharge'] = false);
       expect(revive.priseEnCharge, isFalse);
     });
 
-    test('C-7 une alerte dont l\'émission a ÉCHOUÉ reste CONSULTABLE dans '
+    test(
+        'C-7 une alerte dont l\'émission a ÉCHOUÉ reste CONSULTABLE dans '
         'l\'historique de l\'application', () async {
       // ⚠️ GARANTIE MESURÉE COMME CASSÉE PAR UNE PREMIÈRE VERSION DU CORRECTIF
       //    (a0_06 T-P3b : 3/3 → 2/3). Supprimer l'alerte de `_alerts` rendait
@@ -594,4 +612,3 @@ void main() {
     });
   });
 }
-

@@ -168,11 +168,14 @@ class _StoreTs extends SharedPreferencesStorePlatform {
   Object? lire(String cle) => _valeurs['flutter.$cle'];
 
   // ── Comptages sur le journal ───────────────────────────────────────────
-  int get nbSetEntreeElo => journal.where((e) => e == 'SET-ENTREE $kStoreElo').length;
-  int get nbSetOkElo     => journal.where((e) => e == 'SET-OK $kStoreElo').length;
-  int get nbSetEntreeTs  => journal.where((e) => e == 'SET-ENTREE $kStoreTs').length;
-  int get nbSetOkTs      => journal.where((e) => e == 'SET-OK $kStoreTs').length;
-  int get nbRemDirect    => journal.where((e) => e.startsWith('REM-DIRECT ')).length;
+  int get nbSetEntreeElo =>
+      journal.where((e) => e == 'SET-ENTREE $kStoreElo').length;
+  int get nbSetOkElo => journal.where((e) => e == 'SET-OK $kStoreElo').length;
+  int get nbSetEntreeTs =>
+      journal.where((e) => e == 'SET-ENTREE $kStoreTs').length;
+  int get nbSetOkTs => journal.where((e) => e == 'SET-OK $kStoreTs').length;
+  int get nbRemDirect =>
+      journal.where((e) => e.startsWith('REM-DIRECT ')).length;
 }
 
 // ignore: library_private_types_in_public_api
@@ -200,7 +203,10 @@ Future<void> _laisserProgresser([int tours = 30]) async {
 Map<String, dynamic> _payloadElo() => <String, dynamic>{
       for (final n in <String>['A7E ALPHA', 'A7E BRAVO'])
         '$n|TROT_ATTELE': <String, dynamic>{
-          'nom': n, 'rating': 1550.0, 'nb': 8, 'var': 1.25,
+          'nom': n,
+          'rating': 1550.0,
+          'nb': 8,
+          'var': 1.25,
         },
     };
 
@@ -288,7 +294,8 @@ void main() {
       expect(resetTermine, isFalse,
           reason: '⑤ le reset est RETENU dans son étape 2 (drain)');
       expect(elo.nbEcrituresEnCours, 1,
-          reason: '⑤ témoin : la future est toujours en vol, le drain l\'attend');
+          reason:
+              '⑤ témoin : la future est toujours en vol, le drain l\'attend');
 
       // ⑥ Aucune suppression ne commence avant la libération de `_ts`.
       expect(entreEffacement, 0,
@@ -382,8 +389,8 @@ void main() {
     _store.journal.clear();
 
     // Compteurs de référence — DELTAS obligatoires (singleton cumulatif).
-    final echoueesAvant  = elo.nbEchouees;
-    final echecsTsAvant  = elo.nbEchecsTs;
+    final echoueesAvant = elo.nbEchouees;
+    final echecsTsAvant = elo.nbEchecsTs;
     final persisteesAvant = elo.nbPersistees;
 
     // Injection de l'exception sur la clé des RATINGS uniquement.
@@ -393,8 +400,8 @@ void main() {
 
     await _laisserProgresser();
 
-    final deltaEchouees   = elo.nbEchouees - echoueesAvant;
-    final deltaEchecsTs   = elo.nbEchecsTs - echecsTsAvant;
+    final deltaEchouees = elo.nbEchouees - echoueesAvant;
+    final deltaEchecsTs = elo.nbEchecsTs - echecsTsAvant;
     final deltaPersistees = elo.nbPersistees - persisteesAvant;
 
     // ignore: avoid_print
@@ -429,8 +436,7 @@ void main() {
     // ── Le défaut secondaire NE TRANSFORME PAS l'état principal.
     //    Ici `_ts` réussit : si elle avait pu écraser l'état, on lirait
     //    `persistee`. Ce n'est pas le cas.
-    expect(_store.nbSetOkTs, 1,
-        reason: 'témoin : `_ts` a réussi');
+    expect(_store.nbSetOkTs, 1, reason: 'témoin : `_ts` a réussi');
     expect(etat, isNot(EtatPersistanceElo.persistee),
         reason: 'une `_ts` réussie ne doit JAMAIS promouvoir l\'état à '
             '`persistee` : `_ts` n\'est pas une preuve d\'application ELO');

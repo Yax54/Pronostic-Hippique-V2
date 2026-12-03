@@ -106,8 +106,7 @@ late _Store _store;
 
 int _compteurCle = 0;
 
-String _dateDdMmYyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _dateDdMmYyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -265,8 +264,7 @@ FlutterExceptionHandler? _ancienOnError;
 /// contraintes + direction. Aucun numéro de ligne → insensible aux décalages.
 String _signatureDebordement(String texte) {
   String g(String re) => RegExp(re).firstMatch(texte)?.group(1) ?? '?';
-  final type =
-      g(r'The relevant error-causing widget was:\s*\n\s*([A-Za-z_]+)');
+  final type = g(r'The relevant error-causing widget was:\s*\n\s*([A-Za-z_]+)');
   final fichier = g(r'file://[^:]*/([A-Za-z0-9_]+\.dart)');
   final amplitude = g(r'overflowed by (\d+) pixels on the (\w+)');
   final cote = g(r'overflowed by \d+ pixels on the (\w+)');
@@ -293,8 +291,7 @@ void _restaurerOnError() {
   FlutterError.onError = _ancienOnError;
 }
 
-int get _totalDebordements =>
-    _debordements.values.fold(0, (a, b) => a + b);
+int get _totalDebordements => _debordements.values.fold(0, (a, b) => a + b);
 
 /// Monte `IaPerformanceScreen` en taille haute : l'onglet 0 est un `ListView`,
 /// donc sans surface suffisante la carte Mémoire IA n'est pas construite.
@@ -356,8 +353,7 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   testWidgets(
       'L2-4.1 — ex æquo L0 affichés dans la carte Mémoire IA, '
-      'tous les rangs, aucun aplatissement',
-      (tester) async {
+      'tous les rangs, aucun aplatissement', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
       _pronostic(
@@ -397,13 +393,13 @@ void main() {
         reason: '3 groupes → 2 séparateurs');
 
     // Ordre de lecture : N°4 = N°7 · N°2 · N°9 = N°1
-    final i4   = textes.indexOf('N°4');
+    final i4 = textes.indexOf('N°4');
     final iEg1 = textes.indexOf('=', i4 + 1);
-    final i7   = textes.indexOf('N°7', iEg1 + 1);
-    final i2   = textes.indexOf('N°2', i7 + 1);
-    final i9   = textes.indexOf('N°9', i2 + 1);
+    final i7 = textes.indexOf('N°7', iEg1 + 1);
+    final i2 = textes.indexOf('N°2', i7 + 1);
+    final i9 = textes.indexOf('N°9', i2 + 1);
     final iEg2 = textes.indexOf('=', i9 + 1);
-    final i1   = textes.indexOf('N°1', iEg2 + 1);
+    final i1 = textes.indexOf('N°1', iEg2 + 1);
     expect(
         i4 >= 0 &&
             iEg1 > i4 &&
@@ -427,13 +423,20 @@ void main() {
       (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[1, 2, 3, 4, 5]),
     ]);
     _semerShard(<String, List<List<int>>>{
       cle: <List<int>>[
-        <int>[11], <int>[12], <int>[13], <int>[14],
-        <int>[15], <int>[16], <int>[17],
+        <int>[11],
+        <int>[12],
+        <int>[13],
+        <int>[14],
+        <int>[15],
+        <int>[16],
+        <int>[17],
       ],
     });
 
@@ -461,11 +464,14 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────
   //  L2-4.3 — repli historique quand L0 est absent
   // ─────────────────────────────────────────────────────────────────────
-  testWidgets('L2-4.3 — L0 absent : repli historique et badge '
+  testWidgets(
+      'L2-4.3 — L0 absent : repli historique et badge '
       '« Résultat historique »', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[3, 7, 1, 5, 2]),
     ]);
     // Aucun shard semé.
@@ -497,7 +503,9 @@ void main() {
       (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[1, 2, 3, 4, 5, 6, 7, 8]),
     ]);
 
@@ -528,7 +536,9 @@ void main() {
       (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[6, 8, 2, 4, 1]),
     ]);
     _semerShard(<String, List<List<int>>>{
@@ -597,10 +607,12 @@ void main() {
 
     // Les groupes L0 sont toujours intacts et non aplatis dans le service.
     final groupes = ArriveeOfficielleService.instance.arrivee(cle);
-    expect(groupes, equals(<List<int>>[
-      <int>[4, 7],
-      <int>[2],
-    ]));
+    expect(
+        groupes,
+        equals(<List<int>>[
+          <int>[4, 7],
+          <int>[2],
+        ]));
 
     await _demonter(tester);
   });
@@ -613,7 +625,9 @@ void main() {
       '0 apprentissage, 0 écriture', (tester) async {
     final cle = _cleNeuve();
     _semerPronostics([
-      _pronostic(courseKey: cle, jour: DateTime.now(),
+      _pronostic(
+          courseKey: cle,
+          jour: DateTime.now(),
           arrivee: const <int>[1, 2, 3, 4, 5]),
     ]);
     _semerShard(<String, List<List<int>>>{
@@ -625,11 +639,11 @@ void main() {
     await ArriveeOfficielleService.instance.charger();
     await IaMemoryService.instance.recharger();
 
-    final poidsAvant   = jsonEncode(IaMemoryService.instance.poids.toJson());
-    final calibAvant   = IaMemoryService.instance.poids.calibrationScore;
-    final nbPronos     = IaMemoryService.instance.pronostics.length;
-    final clesAvant    = _store.clesToutes;
-    final nbEntreesL0  = ArriveeOfficielleService.instance.nbEntrees;
+    final poidsAvant = jsonEncode(IaMemoryService.instance.poids.toJson());
+    final calibAvant = IaMemoryService.instance.poids.calibrationScore;
+    final nbPronos = IaMemoryService.instance.pronostics.length;
+    final clesAvant = _store.clesToutes;
+    final nbEntreesL0 = ArriveeOfficielleService.instance.nbEntrees;
 
     await _sousReseauSimule(() async {
       await tester.binding.setSurfaceSize(const Size(900, 30000));
@@ -720,7 +734,9 @@ void main() {
       final cleA = _cleNeuve();
       _store.vider();
       _semerPronostics([
-        _pronostic(courseKey: cleA, jour: DateTime.now(),
+        _pronostic(
+            courseKey: cleA,
+            jour: DateTime.now(),
             arrivee: const <int>[1, 2, 3, 4, 5]),
       ]);
       await _monter(tester, taille: taille);
@@ -735,7 +751,9 @@ void main() {
       final cleB = _cleNeuve();
       _store.vider();
       _semerPronostics([
-        _pronostic(courseKey: cleB, jour: DateTime.now(),
+        _pronostic(
+            courseKey: cleB,
+            jour: DateTime.now(),
             arrivee: const <int>[1, 2, 3, 4, 5]),
       ]);
       _semerShard(<String, List<List<int>>>{
@@ -826,14 +844,16 @@ void main() {
         reason: '1 définition + 1 appel dans _buildPronosticCard');
 
     // 6. L'import L0 est unique dans le fichier hôte.
-    final hote = File('lib/screens/ia_performance_screen.dart')
-        .readAsStringSync();
+    final hote =
+        File('lib/screens/ia_performance_screen.dart').readAsStringSync();
     expect('arrivee_officielle_service.dart'.allMatches(hote).length, 1);
 
     // 7. Les autres cartes de l'écran ne sont pas touchées.
     expect(code.contains('Widget _buildPronosticCardAttente(IaPronostic p)'),
         isTrue);
-    expect(code.contains('Widget _buildCartePronostic(IaPronostic pr, String typePari)'),
+    expect(
+        code.contains(
+            'Widget _buildCartePronostic(IaPronostic pr, String typePari)'),
         isFalse,
         reason: '_buildCartePronostic reste dans le fichier hôte, intact');
   });

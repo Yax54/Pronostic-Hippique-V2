@@ -94,9 +94,16 @@ void main() {
 
     test('un JSON ancien sans place conserve 0 = absent', () {
       final ancien = <String, dynamic>{
-        'num': '2', 'cheval': 'V', 'driver': '', 'entraineur': '',
-        'proprietaire': '', 'gains': '', 'record': '', 'musique': '',
-        'cote': '', 'age_sexe': 'H5',
+        'num': '2',
+        'cheval': 'V',
+        'driver': '',
+        'entraineur': '',
+        'proprietaire': '',
+        'gains': '',
+        'record': '',
+        'musique': '',
+        'cote': '',
+        'age_sexe': 'H5',
       };
       expect(ZtPartant.fromJson(ancien).placeDepartInt, 0);
     });
@@ -133,7 +140,8 @@ void main() {
       expect(d2.disciplineNormalisee, 'global');
       expect(d2.message, contains('NON reconnue'));
       expect(d2.message, contains('inertes'),
-          reason: 'le message doit porter la mesure d\'inertie, pas une opinion');
+          reason:
+              'le message doit porter la mesure d\'inertie, pas une opinion');
     });
 
     test('le message rappelle que la famille est conservée', () {
@@ -156,7 +164,8 @@ void main() {
       // Le moteur mémorise le diagnostic de la dernière course. Sans partants,
       // il sort avant de le construire : on vérifie donc le contrat du champ.
       expect(IaPronosticEngine.dernierDiagnosticDiscipline, isNull,
-          reason: 'aucune analyse n\'a encore eu lieu dans ce processus de test');
+          reason:
+              'aucune analyse n\'a encore eu lieu dans ce processus de test');
     });
   });
 
@@ -169,7 +178,8 @@ void main() {
     });
 
     test('une chaîne malformée est signalée comme invalide', () {
-      expect(diagnostiquerTerrainCsv('bon').etat, EtatAlimentationCritere.invalide);
+      expect(diagnostiquerTerrainCsv('bon').etat,
+          EtatAlimentationCritere.invalide);
     });
 
     test('une chaîne sans course comptabilisée est insuffisante', () {
@@ -202,19 +212,23 @@ void main() {
         ),
         criteres: const <DiagnosticCritere>[
           DiagnosticCritere(
-              critere: 'cote', etat: EtatAlimentationCritere.authentique,
+              critere: 'cote',
+              etat: EtatAlimentationCritere.authentique,
               detail: ''),
           DiagnosticCritere(
-              critere: 'terrain', etat: EtatAlimentationCritere.absent,
+              critere: 'terrain',
+              etat: EtatAlimentationCritere.absent,
               detail: ''),
           DiagnosticCritere(
-              critere: 'jockey', etat: EtatAlimentationCritere.absent,
+              critere: 'jockey',
+              etat: EtatAlimentationCritere.absent,
               detail: ''),
         ],
       );
       expect(d.repartition['authentique'], 1);
       expect(d.repartition['absent'], 2);
-      expect(d.degrades.map((c) => c.critere), containsAll(<String>['terrain', 'jockey']));
+      expect(d.degrades.map((c) => c.critere),
+          containsAll(<String>['terrain', 'jockey']));
       expect(d.degrades.map((c) => c.critere), isNot(contains('cote')));
     });
   });

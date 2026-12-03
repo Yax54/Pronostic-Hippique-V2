@@ -71,10 +71,8 @@ class _Store extends SharedPreferencesStorePlatform {
 
   Object? lire(String cle) => _valeurs['flutter.$cle'];
 
-  List<String> get cles => _valeurs.keys
-      .map((k) => k.replaceFirst('flutter.', ''))
-      .toList()
-    ..sort();
+  List<String> get cles =>
+      _valeurs.keys.map((k) => k.replaceFirst('flutter.', '')).toList()..sort();
 
   List<String> clesCache() =>
       cles.where((k) => k.startsWith('cache_reunions_')).toList();
@@ -181,8 +179,10 @@ void main() {
     // même après l'échec de `setString`).
     store.semer(kTsAujourdhui, 999);
 
-    expect(store.contient(kCacheAujourdhui), isFalse, reason: 'TÉMOIN : pas de JSON');
-    expect(store.contient(kTsAujourdhui), isTrue, reason: 'TÉMOIN : _ts orpheline');
+    expect(store.contient(kCacheAujourdhui), isFalse,
+        reason: 'TÉMOIN : pas de JSON');
+    expect(store.contient(kTsAujourdhui), isTrue,
+        reason: 'TÉMOIN : _ts orpheline');
 
     await BackupService.instance.reinitialiserComplet();
 

@@ -123,7 +123,8 @@ void main() {
         await ArchivesSegmenteess.instance.parCourse('2026-11-20|R1|C1');
 
     // On détruit l'index, comme le ferait un nettoyage de cache.
-    final index = File('${racine.path}/archives/${ArchivesSegmenteess.kNomIndex}');
+    final index =
+        File('${racine.path}/archives/${ArchivesSegmenteess.kNomIndex}');
     expect(await index.exists(), isTrue, reason: 'index attendu présent');
     await index.delete();
     // Et on vérifie qu'il a bien disparu avant de mesurer quoi que ce soit.
@@ -131,8 +132,8 @@ void main() {
 
     // Consultation ciblée : elle doit reconstruire l'index et retrouver
     // EXACTEMENT les mêmes entrées.
-    final apres = await ArchivesSegmenteess.instance
-        .parCourse('2026-11-20|R1|C1');
+    final apres =
+        await ArchivesSegmenteess.instance.parCourse('2026-11-20|R1|C1');
 
     // ignore: avoid_print
     print('[MESURE] index supprimé → consultation ciblée : '
@@ -156,7 +157,8 @@ void main() {
     expect(reconstruit.indexEntrees, avant.entrees);
   });
 
-  test('consultation ciblée : par course, par période, avec résultat', () async {
+  test('consultation ciblée : par course, par période, avec résultat',
+      () async {
     await ArchivesSegmenteess.instance.archiver(<EntreeArchive>[
       _entree(1, resultat: '1-2-3', date: '2026-11-01'),
       _entree(2, date: '2026-11-05'),
@@ -208,8 +210,7 @@ void main() {
         reason: '§11 : aucune entrée perdue pour tenir dans un segment');
   });
 
-  test('les versions EXACTES de rapport et de bilan sont conservées',
-      () async {
+  test('les versions EXACTES de rapport et de bilan sont conservées', () async {
     await ArchivesSegmenteess.instance.archiver(<EntreeArchive>[
       _entree(1, empreinteRapport: 'RAPPORT_v1', empreinteBilan: 'BILAN_v1'),
       _entree(2, empreinteRapport: 'RAPPORT_v2', empreinteBilan: 'BILAN_v1'),
@@ -236,8 +237,8 @@ void main() {
         File('${racine.path}/archives/${ArchivesSegmenteess.kNomIndex}');
     await index.writeAsString('{ ceci n\'est pas du JSON');
 
-    final apres = await ArchivesSegmenteess.instance
-        .parCourse('2026-11-20|R1|C1');
+    final apres =
+        await ArchivesSegmenteess.instance.parCourse('2026-11-20|R1|C1');
     final bilan = await ArchivesSegmenteess.instance.bilan();
 
     // ignore: avoid_print
@@ -247,7 +248,8 @@ void main() {
 
     expect(bilan.entrees, avant.entrees,
         reason: 'aucune entrée perdue à cause d\'un index corrompu');
-    expect(bilan.indexPresent, isTrue, reason: 'l\'index doit être reconstruit');
+    expect(bilan.indexPresent, isTrue,
+        reason: 'l\'index doit être reconstruit');
   });
 
   test('le service ne participe à AUCUN apprentissage', () {

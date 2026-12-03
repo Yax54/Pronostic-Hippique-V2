@@ -144,12 +144,18 @@ void main() {
   /// Écrit les 3 clés non gérées par EloService (v1 + les deux de cote).
   Future<void> installerClesAnnexes() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('elo_ratings_v1',
-        json.encode({'ALPHA': {'rating': 1500.0, 'nb': 3}}));
-    await prefs.setString('cote_tracker_mouvements_v1',
-        json.encode({'R1C1_10032026': []}));
-    await prefs.setString('cote_mouvements_live_v1',
-        json.encode([{'courseKey': 'R1C1_10032026'}]));
+    await prefs.setString(
+        'elo_ratings_v1',
+        json.encode({
+          'ALPHA': {'rating': 1500.0, 'nb': 3}
+        }));
+    await prefs.setString(
+        'cote_tracker_mouvements_v1', json.encode({'R1C1_10032026': []}));
+    await prefs.setString(
+        'cote_mouvements_live_v1',
+        json.encode([
+          {'courseKey': 'R1C1_10032026'}
+        ]));
   }
 
   /// Snapshot des 5 clés telles qu'elles sont SUR LE DISQUE.
@@ -202,9 +208,11 @@ void main() {
     // La v1 contient des ratings DIFFÉRENTS de la v2 : si elle survit et
     // que la v2 disparaît, la migration les réimportera.
     final prefs0 = await SharedPreferences.getInstance();
-    await prefs0.setString('elo_ratings_v1', json.encode({
-      'ANCIEN': {'nom': 'ANCIEN', 'rating': 2300.0, 'nb': 42, 'var': 99.0},
-    }));
+    await prefs0.setString(
+        'elo_ratings_v1',
+        json.encode({
+          'ANCIEN': {'nom': 'ANCIEN', 'rating': 2300.0, 'nb': 42, 'var': 99.0},
+        }));
     await installerElo(kEloAttendus);
 
     expect(EloService.instance.exporterPourBackup().length, 3);
@@ -232,7 +240,8 @@ void main() {
   //  B5-3 — EloService.reinitialiser() ne fait pas réapparaître les
   //         anciens ratings (une clé '{}' est acceptable)
   // ═══════════════════════════════════════════════════════════════════════
-  test('B5-3 — après reset complet, reinitialiser() ne ressuscite aucun '
+  test(
+      'B5-3 — après reset complet, reinitialiser() ne ressuscite aucun '
       "ancien rating (clé '{}' tolérée)", () async {
     await installerElo(kEloAttendus);
     expect(EloService.instance.exporterPourBackup().length, 3);
@@ -298,7 +307,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B5-5 — Cycle complet : export → reset → restauration
   // ═══════════════════════════════════════════════════════════════════════
-  test('B5-5 — export → reset complet → restauration : les ELO reviennent '
+  test(
+      'B5-5 — export → reset complet → restauration : les ELO reviennent '
       'à l\'identique', () async {
     await installerElo(kEloAttendus);
 
@@ -306,8 +316,7 @@ void main() {
     final export = await BackupService.instance.exporterDonnees();
     expect(export.succes, isTrue, reason: 'export échoué : ${export.erreur}');
     final bytes = await File(export.filePath!).readAsBytes();
-    final contenu =
-        json.decode(utf8.decode(bytes)) as Map<String, dynamic>;
+    final contenu = json.decode(utf8.decode(bytes)) as Map<String, dynamic>;
     expect(contenu.containsKey('elo_service'), isTrue,
         reason: "le backup doit contenir le bloc 'elo_service'");
 
@@ -321,8 +330,7 @@ void main() {
 
     // ── Restauration via la VRAIE API publique (FilePicker injecté) ─────
     FilePicker.platform = _FakeFilePicker(FilePickerResult([
-      PlatformFile(
-          name: export.fileName!, size: bytes.length, bytes: bytes),
+      PlatformFile(name: export.fileName!, size: bytes.length, bytes: bytes),
     ]));
     final import = await BackupService.instance.importerDepuisFichier();
     expect(import.succes, isTrue, reason: 'import échoué : ${import.erreur}');
@@ -333,9 +341,9 @@ void main() {
     kEloAttendus.forEach((cle, rating) {
       expect(restaures.containsKey(cle), isTrue,
           reason: '$cle doit être restauré');
-      final score = EloScore.fromJson(
-          restaures[cle] as Map<String, dynamic>);
-      expect(score.rating, rating, reason: 'rating de $cle restauré à l\'identique');
+      final score = EloScore.fromJson(restaures[cle] as Map<String, dynamic>);
+      expect(score.rating, rating,
+          reason: 'rating de $cle restauré à l\'identique');
       expect(score.nbCourses, 17);
       expect(score.variationMois, 12.5);
     });
@@ -344,7 +352,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  B5-6 — L'archive historique survit au reset complet (règle E3/E4)
   // ═══════════════════════════════════════════════════════════════════════
-  test('B5-6 — le reset complet ne détruit AUCUNE clé ia_archive_v1_* '
+  test(
+      'B5-6 — le reset complet ne détruit AUCUNE clé ia_archive_v1_* '
       '(règle E3/E4)', () async {
     final prefs = await SharedPreferences.getInstance();
     // Shards et manifeste factices, avec le préfixe réel.

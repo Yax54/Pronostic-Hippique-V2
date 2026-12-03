@@ -216,7 +216,11 @@ TrackedCourse _suiviGagnantPlace(DateTime dep) => TrackedCourse(
       cote: kDividendeGagnantAutre,
       isGagne: true,
       // Arrivée officielle : le n°7 gagne, le n°16 est deuxième (donc placé).
-      arriveeFinale: const <int>[kNumAutreCheval, kNumChevalJoue, kNumTroisieme],
+      arriveeFinale: const <int>[
+        kNumAutreCheval,
+        kNumChevalJoue,
+        kNumTroisieme
+      ],
       // Arrivée GROUPÉE, telle que `enregistrerResultatPari(arriveeGroupes:)`
       // l'écrit en production. Sans elle, la chaîne B-4.5 sort sans rien faire.
       arriveeGroupes: const <List<int>>[
@@ -237,8 +241,7 @@ TrackedCourse _suiviGagnantPlace(DateTime dep) => TrackedCourse(
 
 /// Pari du PROFIL (`PmuProvider`), créé par `bet_bottom_sheet` avec la même
 /// ventilation et le même code PMU que la course suivie.
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -278,14 +281,15 @@ void main() {
               '(statut mesuré : ${res.enregistrement!.statut.name})');
     });
 
-    test('TÉMOIN — les rapports servis contiennent bien les deux dividendes '
+    test(
+        'TÉMOIN — les rapports servis contiennent bien les deux dividendes '
         'concurrents, dont le maximal pour un AUTRE cheval', () {
       final rapports = _rapports();
       expect(rapports.length, 3,
           reason: 'TÉMOIN : 1 ligne Gagnant + 2 lignes Placé attendues');
 
-      final gagnant = rapports.firstWhere(
-          (RapportPmu r) => r.typePari == 'E_SIMPLE_GAGNANT');
+      final gagnant = rapports
+          .firstWhere((RapportPmu r) => r.typePari == 'E_SIMPLE_GAGNANT');
       expect(gagnant.combinaison, '$kNumAutreCheval');
       expect(gagnant.dividende, closeTo(kDividendeGagnantAutre, 0.001),
           reason: 'TÉMOIN : le dividende MAXIMAL en jeu doit bien être ×18,00 '
@@ -294,7 +298,8 @@ void main() {
       final place = rapports.firstWhere((RapportPmu r) =>
           r.typePari == 'E_SIMPLE_PLACE' && r.combinaison == '$kNumChevalJoue');
       expect(place.dividende, closeTo(kDividendePlaceAttendu, 0.001),
-          reason: 'TÉMOIN : le rapport du n°$kNumChevalJoue doit bien être ×4,20');
+          reason:
+              'TÉMOIN : le rapport du n°$kNumChevalJoue doit bien être ×4,20');
     });
 
     test('le verdict est `attribue` et la composante est celle du n°16, ×4,20',
@@ -304,7 +309,8 @@ void main() {
       final verdict = res.verdict!;
 
       expect(verdict.etat, EtatGain.attribue,
-          reason: 'Le pari doit être ATTRIBUÉ : le n°$kNumChevalJoue est placé, '
+          reason:
+              'Le pari doit être ATTRIBUÉ : le n°$kNumChevalJoue est placé, '
               'son rapport ×${kDividendePlaceAttendu.toStringAsFixed(2)} est '
               'publié.');
       expect(verdict.motif, isNull);
@@ -331,7 +337,8 @@ void main() {
           reason: '20,00 € × 4,20 = 84,00 €');
     });
 
-    test('le ticket persisté ne crédite QUE le rapport ×4,20 — et le total '
+    test(
+        'le ticket persisté ne crédite QUE le rapport ×4,20 — et le total '
         'affiché est 84,00 €', () {
       final c = _suiviGagnantPlace(DateTime.now());
       final res = resoudreSuivi(ticket: c, resultat: _resultat());
@@ -343,12 +350,14 @@ void main() {
       final attribues = ecrit.rapportsAttribues;
       expect(attribues, isNotNull);
       expect(attribues!.length, 1,
-          reason: 'Un seul rapport est attribué : le Placé du n°$kNumChevalJoue. '
+          reason:
+              'Un seul rapport est attribué : le Placé du n°$kNumChevalJoue. '
               'Deux rapports attribués signaleraient un double crédit.');
 
       final attr = attribues.single;
       expect(attr.rapport.codePmu, 'E_SIMPLE_PLACE',
-          reason: 'D4 — le rapport attribué doit venir du bloc PLACÉ, jamais du '
+          reason:
+              'D4 — le rapport attribué doit venir du bloc PLACÉ, jamais du '
               'bloc GAGNANT (« e-Simple Gagnant » ×18,00).');
       expect(attr.rapport.combinaison, '$kNumChevalJoue');
       expect(attr.rapport.pourUnEuro, closeTo(kDividendePlaceAttendu, 0.001));
@@ -363,7 +372,8 @@ void main() {
       expect(montantFautif, closeTo(360.0, 0.001));
       expect(attr.montantRetour, isNot(closeTo(montantFautif, 0.001)),
           reason: 'Le retour ne doit jamais valoir 360,00 €');
-      expect(attr.rapport.pourUnEuro, isNot(closeTo(kDividendeGagnantAutre, 0.001)),
+      expect(attr.rapport.pourUnEuro,
+          isNot(closeTo(kDividendeGagnantAutre, 0.001)),
           reason: 'Le rapport retenu ne doit jamais être ×18,00');
       // `dividendeGagnant` doit rester nul : le n°16 n'a pas gagné.
       expect(ecrit.dividendeGagnant, isNull,
@@ -385,7 +395,8 @@ void main() {
       expect(beneficeNet, closeTo(44.0, 0.001));
     });
 
-    test('NON-RÉGRESSION — un moteur qui sélectionnerait le rapport MAXIMAL '
+    test(
+        'NON-RÉGRESSION — un moteur qui sélectionnerait le rapport MAXIMAL '
         'serait détecté', () {
       // ── Objet de ce test ────────────────────────────────────────────────
       //  Une assertion qui ne peut pas échouer ne protège rien. On vérifie
@@ -432,17 +443,20 @@ void main() {
       );
       final verdictFautif = resFautif.verdict!;
       final attribuesFautifs =
-          resFautif.enregistrement!.ticket.rapportsAttribues ?? const <RapportAttribue>[];
+          resFautif.enregistrement!.ticket.rapportsAttribues ??
+              const <RapportAttribue>[];
 
       // Mesure : la sélection par montant NE produit PAS le résultat correct.
       // Toute assertion du test principal portant sur un montant ou une
       // combinaison tombe dès que le corpus ne contient que le rapport du n°7.
       expect(verdictFautif.total, isNot(closeTo(84.0, 0.001)),
-          reason: 'NON-RÉGRESSION : avec le seul rapport du n°$kNumAutreCheval, '
+          reason:
+              'NON-RÉGRESSION : avec le seul rapport du n°$kNumAutreCheval, '
               'le total ne peut pas valoir 84,00 € — sinon les assertions du '
               'test principal ne discrimineraient rien.');
       expect(verdictFautif.etat, isNot(EtatGain.attribue),
-          reason: 'NON-RÉGRESSION : aucun rapport du n°$kNumChevalJoue n\'étant '
+          reason:
+              'NON-RÉGRESSION : aucun rapport du n°$kNumChevalJoue n\'étant '
               'publié, le verdict ne peut pas être `attribue`');
       expect(attribuesFautifs, isEmpty,
           reason: 'NON-RÉGRESSION : aucun rapport ne doit être attribué');

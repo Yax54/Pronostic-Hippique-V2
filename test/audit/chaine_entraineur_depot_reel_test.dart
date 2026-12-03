@@ -120,7 +120,8 @@ void main() {
     );
     // ignore: avoid_print
     print('[E4] écrit=$ecrit · relu=$relu');
-    expect(ecrit, isTrue, reason: 'le dépôt est ouvert : l écriture doit aboutir');
+    expect(ecrit, isTrue,
+        reason: 'le dépôt est ouvert : l écriture doit aboutir');
     expect(relu, isNotNull);
     expect(relu!['nomEntraineur'], 'JEAN DUPONT');
     expect(relu['discipline'], 'PLAT');
@@ -173,7 +174,8 @@ void main() {
     );
     // ignore: avoid_print
     print('[E6] 2 observations sous seuil 3 · csv="$csv"');
-    expect(csv, '', reason: 'sous le seuil : chaîne vide, jamais un taux sur 1 course');
+    expect(csv, '',
+        reason: 'sous le seuil : chaîne vide, jamais un taux sur 1 course');
   });
 
   test('E7 — au-delà du seuil, la statistique est calculée et vérifiable',
@@ -203,7 +205,8 @@ void main() {
     );
     // ignore: avoid_print
     print('[E7] 4 observations (places 1,3,5,2) · csv="$csv"');
-    expect(csv, isNotEmpty, reason: 'au-delà du seuil : la statistique doit exister');
+    expect(csv, isNotEmpty,
+        reason: 'au-delà du seuil : la statistique doit exister');
     final List<String> parts = csv.split('|');
     expect(parts.length, greaterThanOrEqualTo(3));
     expect(parts[0], isNotEmpty, reason: 'nom d entraîneur attendu en tête');
@@ -324,7 +327,8 @@ void main() {
             'inventée');
   });
 
-  test('E10 — une graphie VARIABLE est retrouvée (défaut A.4 corrigé)', () async {
+  test('E10 — une graphie VARIABLE est retrouvée (défaut A.4 corrigé)',
+      () async {
     // Le producteur réel écrit le nom BRUT du jour ; la lecture cherche par
     // identité. Sans normalisation, la casse suffisait à rompre la liaison.
     final Directory racine = await Directory.systemTemp.createTemp('e10_');
@@ -333,28 +337,39 @@ void main() {
     expect(await PontElo.instance.ouvrir(racineForcee: racine.path), isTrue);
 
     const List<(String, int)> perfs = <(String, int)>[
-      ('01022026', 1), ('02022026', 1), ('03022026', 1),
+      ('01022026', 1),
+      ('02022026', 1),
+      ('03022026', 1),
     ];
     for (final (String d, int p) in perfs) {
       await CorpusPerformancesService.instance.enregistrer(
-        dateStr: d, numR: 1, numC: 1, source: 'e10',
+        dateStr: d,
+        numR: 1,
+        numC: 1,
+        source: 'e10',
         parNumero: <String, List<PerformancePmu>>{
           '1': <PerformancePmu>[
             PerformancePmu(
               nomCheval: 'OURAGAN DU BOIS',
               dateIso: '${d.substring(4, 8)}-${d.substring(2, 4)}-'
                   '${d.substring(0, 2)}',
-              hippodrome: 'VINCENNES', discipline: 'PLAT', distance: 2100,
-              place: p, gains: 1000,
+              hippodrome: 'VINCENNES',
+              discipline: 'PLAT',
+              distance: 2100,
+              place: p,
+              gains: 1000,
             ),
           ],
         },
       );
       // Écriture avec la graphie MINUSCULE, comme un producteur peut la publier.
       await CorpusPerformancesService.instance.enregistrerAssociationEntraineur(
-        dateStr: d, numR: 1, numC: 1,
+        dateStr: d,
+        numR: 1,
+        numC: 1,
         idCheval: 'Ouragan du Bois',
-        nomEntraineur: 'JEAN DUPONT', discipline: 'PLAT',
+        nomEntraineur: 'JEAN DUPONT',
+        discipline: 'PLAT',
       );
     }
 
@@ -365,7 +380,8 @@ void main() {
     // ignore: avoid_print
     print('[E10] graphie variable -> csv="$csv"');
     expect(csv, isNotEmpty,
-        reason: 'la normalisation doit rendre la liaison insensible a la casse');
+        reason:
+            'la normalisation doit rendre la liaison insensible a la casse');
     expect(csv.startsWith('JEAN DUPONT|100|100'), isTrue,
         reason: '3 victoires sur 3 courses observees');
 

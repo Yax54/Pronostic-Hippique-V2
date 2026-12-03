@@ -25,7 +25,8 @@ String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String _j(int offsetJours) => _fmt(DateTime.now().add(Duration(days: offsetJours)));
+String _j(int offsetJours) =>
+    _fmt(DateTime.now().add(Duration(days: offsetJours)));
 
 ZtPartant _p(int n) => ZtPartant(
       numero: '$n',
@@ -84,13 +85,27 @@ ZtReunion _reunion({
 Map<String, Object> _prefs() => <String, Object>{
       'ia_precision_migrated_v3': true,
       'ia_poids_v3': json.encode({
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       'ia_seuils_v1': json.encode({}),
       'ia_precision_v2': json.encode({}),
@@ -110,8 +125,11 @@ Future<void> _creerPronostics(List<ZtReunion> reunions) async {
       if (IaMemoryService.instance.getPronostic(key) != null) continue;
       final (pc, sc) = IaPronosticEngine.analyserCourseAvecCriteres(c);
       batch.add({
-        'courseKey': key, 'course': c, 'partantsClasses': pc,
-        'scoresCriteres': sc, 'confiance': c.confianceIA,
+        'courseKey': key,
+        'course': c,
+        'partantsClasses': pc,
+        'scoresCriteres': sc,
+        'confiance': c.confianceIA,
         'typePariConseille': 'Quinté+',
       });
     }
@@ -144,7 +162,8 @@ void main() {
         .toList();
 
     // ignore: avoid_print
-    print('  [R1] fenêtre codée en dur : $fenetreCode → candidats = $candidats');
+    print(
+        '  [R1] fenêtre codée en dur : $fenetreCode → candidats = $candidats');
     // ignore: avoid_print
     print('  [R1] journées silencieuses : J-3=${_j(-3)} J-2=${_j(-2)} '
         'J-1=${_j(-1)}');
@@ -311,13 +330,15 @@ void main() {
         arriveeReelle: const [1, 2, 3, 4, 5],
       );
     }
-    final etat1 =
-        IaMemoryService.instance.pronostics.where((p) => p.resultatsReels).length;
+    final etat1 = IaMemoryService.instance.pronostics
+        .where((p) => p.resultatsReels)
+        .length;
 
     final nb =
         await IaMemoryService.instance.recreerPronosticsManquants(reunions);
-    final etat2 =
-        IaMemoryService.instance.pronostics.where((p) => p.resultatsReels).length;
+    final etat2 = IaMemoryService.instance.pronostics
+        .where((p) => p.resultatsReels)
+        .length;
 
     // ignore: avoid_print
     print('  [R8] résolus avant=$etat1 après=$etat2 ; recréés=$nb');
@@ -331,9 +352,8 @@ void main() {
   test('R9 — journée ancienne : batch auto oui, recréation non', () async {
     final dateAncienne = _j(-2);
 
-    final nbRecree = await IaMemoryService.instance
-        .recreerPronosticsManquants(
-            [_reunion(code: 'R1', nbCourses: 2, date: dateAncienne)]);
+    final nbRecree = await IaMemoryService.instance.recreerPronosticsManquants(
+        [_reunion(code: 'R1', nbCourses: 2, date: dateAncienne)]);
     // ignore: avoid_print
     print('  [R9] recreerPronosticsManquants(J-2) → $nbRecree (0 = refus)');
     expect(nbRecree, 0);
@@ -354,8 +374,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   test('R10 — le futur garde-fou ne bloque pas la récupération des résultats',
       () async {
-    await _creerPronostics(
-        [_reunion(code: 'R1', nbCourses: 2, date: _j(-2))]);
+    await _creerPronostics([_reunion(code: 'R1', nbCourses: 2, date: _j(-2))]);
     expect(_cles().length, 2);
 
     final consommes = IaMemoryService.instance.pronostics
@@ -388,14 +407,15 @@ void main() {
   //  → Une journée rattrapée le matin est définitivement perdue,
   //    alors qu'elle a déjà eu lieu.
   // ═══════════════════════════════════════════════════════════════════════
-  test('R11 — rattraper J-2 le matin classe ses courses du passé en '
+  test(
+      'R11 — rattraper J-2 le matin classe ses courses du passé en '
       '« à venir » et les saute', () {
     // Reproduit l'arithmétique exacte de la méthode
     int diffMinPour(DateTime dateCible, int heureCourante, int heureCourse) {
-      final now = DateTime(dateCible.year, dateCible.month, dateCible.day,
-          heureCourante, 0);
-      final course = DateTime(dateCible.year, dateCible.month, dateCible.day,
-          heureCourse, 15);
+      final now = DateTime(
+          dateCible.year, dateCible.month, dateCible.day, heureCourante, 0);
+      final course = DateTime(
+          dateCible.year, dateCible.month, dateCible.day, heureCourse, 15);
       return course.difference(now).inMinutes;
     }
 

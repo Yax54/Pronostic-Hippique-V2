@@ -86,13 +86,10 @@ String extraireDeclencheur(String source) {
 }
 
 /// Retire les commentaires `//` et `///` d'un fragment de code.
-String retirerCommentaires(String fragment) => fragment
-    .split('\n')
-    .where((l) {
+String retirerCommentaires(String fragment) => fragment.split('\n').where((l) {
       final t = l.trim();
       return !t.startsWith('//');
-    })
-    .join('\n');
+    }).join('\n');
 
 // ───────────────────────────────────────────────────────────────────────────
 //  MONTAGE / DÉMONTAGE
@@ -148,8 +145,10 @@ List<String> horsBarre(List<String> brut) =>
 /// Description courte d'une exception, pour des messages lisibles.
 String resume(Object? e) {
   if (e == null) return 'aucune';
-  final l = e.toString().split('\n').firstWhere((x) => x.trim().isNotEmpty,
-      orElse: () => '');
+  final l = e
+      .toString()
+      .split('\n')
+      .firstWhere((x) => x.trim().isNotEmpty, orElse: () => '');
   return l.length > 110 ? l.substring(0, 110) : l;
 }
 
@@ -175,8 +174,8 @@ List<String> _prendreEnAttente(WidgetTester tester) {
 ///   écrans lisent `PmuProvider`, `AlertService`, `IaMemoryService`… Sans eux
 ///   l'arbre lève `ProviderNotFoundException`. On reproduit donc exactement
 ///   la liste de `PronosticHippiqueApp`, à une exception près : le notifier.
-Future<void> monterSousProviders(WidgetTester tester, Size taille,
-    NavigationNotifier sonde) async {
+Future<void> monterSousProviders(
+    WidgetTester tester, Size taille, NavigationNotifier sonde) async {
   await tester.binding.setSurfaceSize(taille);
   await tester.pumpWidget(MultiProvider(
     providers: [
@@ -243,15 +242,11 @@ void main() {
       final source = lireSource();
       // On ignore les commentaires : ils MENTIONNENT le Completer pour
       // expliquer pourquoi il a été retiré.
-      final sansCommentaires = source
-          .split('\n')
-          .where((l) {
-            final t = l.trim();
-            return !t.startsWith('//') && !t.startsWith('///');
-          })
-          .join('\n');
-      expect(sansCommentaires.contains('Completer<'),
-          isFalse,
+      final sansCommentaires = source.split('\n').where((l) {
+        final t = l.trim();
+        return !t.startsWith('//') && !t.startsWith('///');
+      }).join('\n');
+      expect(sansCommentaires.contains('Completer<'), isFalse,
           reason: 'H1 : plus aucun Completer ne doit subsister');
       expect(sansCommentaires.contains('completer.future'), isFalse,
           reason: 'H1 : plus aucune attente sur completer.future');
@@ -388,8 +383,7 @@ void main() {
           reason: 'aucune exception en attente après démontage');
     });
 
-    testWidgets('le minuteur est vidé après démontage précoce',
-        (tester) async {
+    testWidgets('le minuteur est vidé après démontage précoce', (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await monter(tester, const Size(393, 852));
       await tester.pump(const Duration(seconds: 1));
@@ -407,8 +401,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
 
   group('G-T3 — l\'annulation empêche toute exécution ultérieure', () {
-    testWidgets('le déclencheur n\'agit plus après dispose()',
-        (tester) async {
+    testWidgets('le déclencheur n\'agit plus après dispose()', (tester) async {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await monter(tester, const Size(393, 852));
       await tester.pump(const Duration(seconds: 1));

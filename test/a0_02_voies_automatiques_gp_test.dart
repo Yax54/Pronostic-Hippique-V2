@@ -64,7 +64,8 @@ void main() {
   });
 
   group('A-0 / T1 — PmuProvider : un G+P en attente ne produit aucun gain', () {
-    test('T1a — gainNet reste 0.0 quand isCorrect est null et dividende null', () {
+    test('T1a — gainNet reste 0.0 quand isCorrect est null et dividende null',
+        () {
       final p = _pred(typePari: 'Gagnant+Placé');
       expect(p.isCorrect, isNull);
       expect(p.gainRealise, isNull);
@@ -73,7 +74,8 @@ void main() {
       expect(p.retourTotal, 0.0);
     });
 
-    test('T1b — un G+P résolu par erreur avec la cote Gagnant seule '
+    test(
+        'T1b — un G+P résolu par erreur avec la cote Gagnant seule '
         'donnerait 340 € : A-0 doit empêcher cet état', () {
       // Démonstration chiffrée du défaut que A-0 évite.
       // Si `validatePrediction(isCorrect: true, montantMise: 20)` était
@@ -84,7 +86,8 @@ void main() {
         gainRealise: (kCoteGagnant * kMiseUneComposante) - kMiseUneComposante,
       );
       expect(avecDefaut.gainNet, 340.0,
-          reason: 'témoin : c\'est exactement le montant FICTIF que A-0 bloque');
+          reason:
+              'témoin : c\'est exactement le montant FICTIF que A-0 bloque');
 
       // Après A-0, l'état attendu d'un G+P est celui-ci :
       final apresA0 = _pred(typePari: 'Gagnant+Placé');
@@ -92,7 +95,8 @@ void main() {
       expect(apresA0.gainNet, isNot(340.0));
     });
 
-    test('T1c — validatePrediction n\'est pas appelée pour un G+P : '
+    test(
+        'T1c — validatePrediction n\'est pas appelée pour un G+P : '
         'la prédiction reste intacte', () async {
       final provider = PmuProvider();
       await provider.reloadPredictions();
@@ -137,11 +141,9 @@ void main() {
         {'typePari': 'Gagnant+Placé', 'isCorrect': null, 'gainNet': 0.0},
         {'typePari': 'Gagnant+Placé', 'isCorrect': null, 'gainNet': 0.0},
       ]);
-      final gp = svc.statsParType
-          .where((s) => s.typePari == 'Gagnant+Placé')
-          .toList();
-      expect(gp, isEmpty,
-          reason: 'aucun gain G+P fictif ne doit apparaître');
+      final gp =
+          svc.statsParType.where((s) => s.typePari == 'Gagnant+Placé').toList();
+      expect(gp, isEmpty, reason: 'aucun gain G+P fictif ne doit apparaître');
 
       // La liste n'était pas vide : le recalcul a bien eu lieu, et il a
       // abouti à zéro ligne G+P (et non à des valeurs périmées).
@@ -182,7 +184,8 @@ void main() {
       final sp = _pred(
         typePari: 'Simple Placé',
         isCorrect: true,
-        gainRealise: (kDividendePlace * kMiseUneComposante) - kMiseUneComposante,
+        gainRealise:
+            (kDividendePlace * kMiseUneComposante) - kMiseUneComposante,
       );
       expect(sp.gainNet, closeTo(64.0, 1e-9));
     });
@@ -209,7 +212,8 @@ void main() {
   });
 
   group('A-0 / T4 — Le résultat SPORTIF n\'est pas un résultat FINANCIER', () {
-    test('T4a — deux plans distincts : le sportif est connu, le financier '
+    test(
+        'T4a — deux plans distincts : le sportif est connu, le financier '
         'est en attente', () {
       // Plan SPORTIF : porté par TrackedCourse / mémoire IA (hors A-0).
       // Plan FINANCIER : porté par UserPrediction.isCorrect / gainRealise.

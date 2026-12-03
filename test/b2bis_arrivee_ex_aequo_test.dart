@@ -40,17 +40,33 @@ import 'package:pronostic_hippique/widgets/arrivee_officielle_groupes_widget.dar
 
 /// prog_17112026 R5C5 — ex æquo au 3ᵉ rang (5 et 7).
 const List<List<int>> _r5c5 = [
-  [2], [4], [5, 7], [8], [3], [6]
+  [2],
+  [4],
+  [5, 7],
+  [8],
+  [3],
+  [6]
 ];
 
 /// prog_17112026 R6C5 — ex æquo au 2ᵉ rang (1 et 7).
 const List<List<int>> _r6c5 = [
-  [12], [1, 7], [9], [2], [10], [8], [6], [13], [5]
+  [12],
+  [1, 7],
+  [9],
+  [2],
+  [10],
+  [8],
+  [6],
+  [13],
+  [5]
 ];
 
 /// prog_20112026 R5C7 — ex æquo au 3ᵉ rang (1 et 5).
 const List<List<int>> _r5c7 = [
-  [4], [6], [1, 5], [2]
+  [4],
+  [6],
+  [1, 5],
+  [2]
 ];
 
 List<int> _aplatir(List<List<int>> groupes) =>
@@ -77,7 +93,8 @@ String _codeSeul(String source) {
     while (i < ligne.length) {
       final c = ligne[i];
       if (enChaine) {
-        if (c.codeUnitAt(0) == 92) { // antislash
+        if (c.codeUnitAt(0) == 92) {
+          // antislash
           i += 2;
           continue;
         }
@@ -168,12 +185,12 @@ void main() {
       expect(_nouvelAlgorithme(_r6c5).length, 10);
       expect(_nouvelAlgorithme(_r5c7).length, 5);
       // Mesure de l'écart avec l'ancien comportement : -1 dans les trois cas.
-      expect(_nouvelAlgorithme(_r5c5).length - _ancienAlgorithme(_r5c5).length,
-          1);
-      expect(_nouvelAlgorithme(_r6c5).length - _ancienAlgorithme(_r6c5).length,
-          1);
-      expect(_nouvelAlgorithme(_r5c7).length - _ancienAlgorithme(_r5c7).length,
-          1);
+      expect(
+          _nouvelAlgorithme(_r5c5).length - _ancienAlgorithme(_r5c5).length, 1);
+      expect(
+          _nouvelAlgorithme(_r6c5).length - _ancienAlgorithme(_r6c5).length, 1);
+      expect(
+          _nouvelAlgorithme(_r5c7).length - _ancienAlgorithme(_r5c7).length, 1);
     });
 
     test('aucun doublon n\'est introduit', () {
@@ -201,13 +218,17 @@ void main() {
       // Un `//` à l'intérieur d'une chaîne n'est pas un commentaire.
       expect(_codeSeul("final s = 'a // b';"), contains("'a // b'"));
       // Le code réel du service, lui, survit au retrait.
-      final src = File('lib/services/zone_turf_service.dart').readAsStringSync();
-      expect(_codeSeul(src),
-          contains('rangsGroupes.putIfAbsent(rangInt, () => <int>[]).add(num)'));
+      final src =
+          File('lib/services/zone_turf_service.dart').readAsStringSync();
+      expect(
+          _codeSeul(src),
+          contains(
+              'rangsGroupes.putIfAbsent(rangInt, () => <int>[]).add(num)'));
     });
 
     test('la Map<int,int> indexée par rang a disparu', () {
-      final src = File('lib/services/zone_turf_service.dart').readAsStringSync();
+      final src =
+          File('lib/services/zone_turf_service.dart').readAsStringSync();
       final code = _codeSeul(src);
       // Le texte brut, lui, contient encore l'ancien code : c'est la citation
       // du commentaire correctif. On le MESURE pour que le test reste honnête.
@@ -220,23 +241,25 @@ void main() {
           reason: 'l\'affectation qui écrasait ne doit plus exister');
       // Forme générique : aucune affectation indexée par un identifiant
       // contenant « rang », quel qu'en soit le nom.
-      expect(
-          RegExp(r'\[[A-Za-z_]*[Rr]ang[A-Za-z_]*\]\s*=[^=]').hasMatch(code),
+      expect(RegExp(r'\[[A-Za-z_]*[Rr]ang[A-Za-z_]*\]\s*=[^=]').hasMatch(code),
           isFalse,
           reason: 'aucune Map indexée par rang ne doit subsister');
     });
 
     test('la structure de remplacement conserve une liste par rang', () {
-      final src = File('lib/services/zone_turf_service.dart').readAsStringSync();
+      final src =
+          File('lib/services/zone_turf_service.dart').readAsStringSync();
       final code = _codeSeul(src);
       expect(code.contains('Map<int, List<int>> rangsGroupes'), isTrue);
       expect(code.contains('.putIfAbsent(rangInt, () => <int>[]).add(num)'),
           isTrue,
-          reason: 'l\'ajout doit se faire dans une liste, jamais en écrasement');
+          reason:
+              'l\'ajout doit se faire dans une liste, jamais en écrasement');
     });
 
     test('les groupes sont joints à l\'aplatissement dans ResultatCourse', () {
-      final src = File('lib/services/zone_turf_service.dart').readAsStringSync();
+      final src =
+          File('lib/services/zone_turf_service.dart').readAsStringSync();
       final code = _codeSeul(src);
       expect(code.contains('arriveeGroupes: List<List<int>>.unmodifiable'),
           isTrue);
@@ -254,8 +277,7 @@ void main() {
       //   Elle est plus exigeante qu'avant, pas moins.
       expect(code.contains('arriveeDefinitive: lectureDrapeau.valeur'), isTrue,
           reason: 'le drapeau doit venir de la lecture par course');
-      expect(
-          code.contains('arriveeDefinitive: _lireDrapeauDefinitif(data)'),
+      expect(code.contains('arriveeDefinitive: _lireDrapeauDefinitif(data)'),
           isFalse,
           reason: 'INTERDIT : le corps de /participants ne porte pas le '
               'drapeau — le relire là reproduirait le défaut mesuré');
@@ -263,14 +285,17 @@ void main() {
           reason: 'la lecture doit cibler l\'endpoint qui publie le drapeau');
     });
 
-    test('aucun tri ni départage n\'est appliqué à l\'intérieur d\'un rang', () {
-      final src = File('lib/services/zone_turf_service.dart').readAsStringSync();
+    test('aucun tri ni départage n\'est appliqué à l\'intérieur d\'un rang',
+        () {
+      final src =
+          File('lib/services/zone_turf_service.dart').readAsStringSync();
       final code = _codeSeul(src);
 
       // On isole la SEULE fonction concernée. Le service contient un autre
       // tri (sur `partants`, dans `_chargerPartants`), totalement étranger à
       // l'arrivée : l'ignorer est une mesure, pas un passe-droit.
-      const debut = 'static Future<ResultatCourse?> chargerResultatsCourseComplet(';
+      const debut =
+          'static Future<ResultatCourse?> chargerResultatsCourseComplet(';
       const finMarqueur = 'static Future<List<int>?> chargerResultatsCourse(';
       final i = code.indexOf(debut);
       final j = code.indexOf(finMarqueur);
@@ -338,9 +363,13 @@ void main() {
       expect(arriveeAvecExAequo(_r6c5), isTrue);
       expect(arriveeAvecExAequo(_r5c7), isTrue);
       // Une arrivée sans ex æquo : aucun badge.
-      expect(arriveeAvecExAequo(const [
-        [1], [2], [3]
-      ]), isFalse);
+      expect(
+          arriveeAvecExAequo(const [
+            [1],
+            [2],
+            [3]
+          ]),
+          isFalse);
       // Groupes inconnus : aucun badge (on n'affirme pas l'absence).
       expect(arriveeAvecExAequo(null), isFalse);
       expect(arriveeAvecExAequo(const []), isFalse);
@@ -369,7 +398,13 @@ void main() {
   group('B2B/4 — cas normaux et cas limites', () {
     test('arrivée NORMALE sans ex æquo : 7 chevaux, 7 rangs distincts', () {
       const cas = [
-        [7], [12], [8], [6], [3], [1], [9]
+        [7],
+        [12],
+        [8],
+        [6],
+        [3],
+        [1],
+        [9]
       ];
       expect(_nouvelAlgorithme(cas), equals(<int>[7, 12, 8, 6, 3, 1, 9]));
       expect(rangsOfficiels(cas), equals(<int>[1, 2, 3, 4, 5, 6, 7]));
@@ -483,16 +518,26 @@ void main() {
     });
 
     test('un groupe d\'un seul cheval n\'est pas un ex æquo', () {
-      expect(arriveeAvecExAequo(const [
-        [1], [2], [3]
-      ]), isFalse);
+      expect(
+          arriveeAvecExAequo(const [
+            [1],
+            [2],
+            [3]
+          ]),
+          isFalse);
       // Mais un groupe de 2 oui, où qu'il soit.
-      expect(arriveeAvecExAequo(const [
-        [1, 2], [3]
-      ]), isTrue);
-      expect(arriveeAvecExAequo(const [
-        [1], [2, 3]
-      ]), isTrue);
+      expect(
+          arriveeAvecExAequo(const [
+            [1, 2],
+            [3]
+          ]),
+          isTrue);
+      expect(
+          arriveeAvecExAequo(const [
+            [1],
+            [2, 3]
+          ]),
+          isTrue);
     });
   });
 
@@ -528,7 +573,8 @@ void main() {
       expect(apres.aDesExAequo, isTrue);
     });
 
-    test('les trois cas réels survivent au cycle complet '
+    test(
+        'les trois cas réels survivent au cycle complet '
         'withResultat → JSON → fromJson', () {
       for (final cas in <List<List<int>>>[_r5c5, _r6c5, _r5c7]) {
         final apres = ticket().withResultat(
@@ -543,8 +589,8 @@ void main() {
         );
         expect(relu.arriveeGroupes, equals(cas));
         expect(relu.arriveeFinale, equals(_aplatir(cas)));
-        expect(rangsOfficiels(relu.arriveeGroupes!),
-            equals(rangsOfficiels(cas)));
+        expect(
+            rangsOfficiels(relu.arriveeGroupes!), equals(rangsOfficiels(cas)));
       }
     });
 

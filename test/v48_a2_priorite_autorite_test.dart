@@ -156,7 +156,11 @@ const List<int> _kArriveeGagnante = <int>[1, 2, 3, 4, 5];
 const List<int> _kArriveePerdante = <int>[9, 10, 11, 12, 13];
 
 const Map<String, double> _kScoresIA = <String, double>{
-  '1': 100.0, '2': 92.0, '3': 84.0, '4': 76.0, '5': 68.0,
+  '1': 100.0,
+  '2': 92.0,
+  '3': 84.0,
+  '4': 76.0,
+  '5': 68.0,
 };
 
 const List<String> _kNumerosTierce = <String>['1', '2', '3'];
@@ -225,13 +229,27 @@ String _encoderShard(List<IaPronostic> versions) {
 Map<String, Object> _prefsPoids() => <String, Object>{
       'ia_precision_migrated_v3': true,
       _kPoidsKey: json.encode(<String, dynamic>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       _kSeuilsKey: json.encode(<String, dynamic>{}),
     };
@@ -288,8 +306,8 @@ int _serie(String source, DateTime dateReference) => IaMemoryService.instance
     .jours;
 
 /// Calendrier du mois de référence.
-Map<int, DonneeJourCalendrier> _calendrier() =>
-    IaMemoryService.instance.donneesCalendrierJour(_moisRef.year, _moisRef.month);
+Map<int, DonneeJourCalendrier> _calendrier() => IaMemoryService.instance
+    .donneesCalendrierJour(_moisRef.year, _moisRef.month);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -329,10 +347,12 @@ void main() {
       );
 
       // L'anomalie d'origine est bien présente côté mémoire active…
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'la mémoire active contient bien la fiche non résolue');
-      expect(IaArchiveService.instance.versionRetenue(cle)?.resultatsReels,
-          isTrue, reason: 'l\'archive contient bien la fiche résolue');
+      expect(
+          IaArchiveService.instance.versionRetenue(cle)?.resultatsReels, isTrue,
+          reason: 'l\'archive contient bien la fiche résolue');
 
       // …et la lecture arbitrée retient l'archive.
       final d = _calendrier();
@@ -590,8 +610,8 @@ void main() {
         _construireStore(
           enMemoire: [_prono(courseKey: c1, date: jour, resolu: false)],
           enArchive: [
-            _prono(courseKey: c1, date: jour),   // même course → arbitrée
-            _prono(courseKey: c2, date: jour),   // course distincte
+            _prono(courseKey: c1, date: jour), // même course → arbitrée
+            _prono(courseKey: c2, date: jour), // course distincte
           ],
         ),
         chargerArchive: true,
@@ -600,7 +620,8 @@ void main() {
       final d = _calendrier();
       expect(d[15]!.nbCourses, 2,
           reason: 'deux courses distinctes, pas une de plus');
-      expect(d[15]!.pronostics.map((p) => p.courseKey).toSet(), <String>{c1, c2});
+      expect(
+          d[15]!.pronostics.map((p) => p.courseKey).toSet(), <String>{c1, c2});
       expect(d[15]!.pronostics.length, 2, reason: 'aucun doublon');
       expect(d[15]!.nbBons, 2, reason: 'les deux sont gagnantes');
     });
@@ -629,8 +650,7 @@ void main() {
       expect(d[16]!.taux, closeTo(1.0, 1e-9));
     });
 
-    test('A2-T12 — la version substituée garde la DATE de sa course',
-        () async {
+    test('A2-T12 — la version substituée garde la DATE de sa course', () async {
       final jour = _jour(17);
       final cle = _cleCourse(4, 1, jour);
 
@@ -683,7 +703,8 @@ void main() {
       expect(apres, avant,
           reason: 'A2 ne réinjecte jamais l\'archive dans _pronostics');
       expect(IaMemoryService.instance.pronostics.length, nbAvant);
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'la fiche active n\'est pas « complétée » sur place');
     });
 
@@ -700,7 +721,8 @@ void main() {
       );
 
       final poidsAvant = json.encode(IaMemoryService.instance.poids.toJson());
-      final seuilsAvant = json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
+      final seuilsAvant =
+          json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
 
       _calendrier();
       _serie('conseilJour', j(1));
@@ -759,8 +781,8 @@ void main() {
       final d = _calendrier();
       expect(d.containsKey(21), isFalse,
           reason: 'sans résultat réel, aucune journée n\'est fabriquée');
-      expect(IaArchiveService.instance.versionRetenue(cle)?.arriveeReelle,
-          isNull,
+      expect(
+          IaArchiveService.instance.versionRetenue(cle)?.arriveeReelle, isNull,
           reason: 'aucune arrivée inventée dans l\'archive');
     });
 
@@ -807,7 +829,8 @@ void main() {
         chargerArchive: true,
       );
 
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'getPronostic ne consulte JAMAIS l\'archive (contrat '
               'historique, utilisé par les gardes anti-recéation)');
 
@@ -870,7 +893,8 @@ void main() {
     //  APRÈS R-1, l'arbitrage s'applique normalement : l'archive RÉSOLUE est
     //  retenue, la journée apparaît, la série Premium la retrouve.
     // ═════════════════════════════════════════════════════════════════════
-    test('A2-T18b — même JOUR, heures différentes : l\'archive RÉSOLUE est '
+    test(
+        'A2-T18b — même JOUR, heures différentes : l\'archive RÉSOLUE est '
         'arbitrée normalement (R-1)', () async {
       final jour = _jour(21);
       final cle = _cleCourse(6, 1, jour);
@@ -932,7 +956,8 @@ void main() {
           reason: 'R-1 : la série Premium retrouve la victoire archivée');
 
       // 3. Non-régression : aucune réinjection, aucune complétion sur place.
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'la mémoire active reste strictement inchangée');
       expect(IaMemoryService.instance.getPronostic(cle)?.datePronostic.hour, 0,
           reason: 'la fiche active conserve sa propre date (00h00)');

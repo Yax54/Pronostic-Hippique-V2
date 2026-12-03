@@ -129,7 +129,10 @@ void main() {
         final av = partants[i];
         final ap = partantsIsolate[i];
         final paires = <String, List<Object?>>{
-          'STATS_HIPPO': <Object?>[av.statsHippodromeCsv, ap.statsHippodromeCsv],
+          'STATS_HIPPO': <Object?>[
+            av.statsHippodromeCsv,
+            ap.statsHippodromeCsv
+          ],
           'STATS_TERRAIN': <Object?>[av.statsTerrainCsv, ap.statsTerrainCsv],
           'MUSIQUE_DIST': <Object?>[
             av.musiqueDistanceSpecifique,
@@ -246,12 +249,14 @@ void main() {
           if (v != 50.0) criteresNonNeutres.add(nom);
         });
         // ignore: avoid_print
-        print('[MESURE] état des 19 critères (partant ${parCritere.keys.first}) : '
+        print(
+            '[MESURE] état des 19 critères (partant ${parCritere.keys.first}) : '
             '$etat');
       }
 
       // ignore: avoid_print
-      print('[MESURE] entrée du moteur : ${ztCourse.partants.length} partant(s), '
+      print(
+          '[MESURE] entrée du moteur : ${ztCourse.partants.length} partant(s), '
           '$avecHippo avec hippodrome, $avecRepos avec repos — '
           '${pronostics.length} pronostic(s), $scoresNonNuls score(s) non nul(s)');
       // ignore: avoid_print

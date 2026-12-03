@@ -156,14 +156,16 @@ void main() {
   //
   //  Scénario exact du défaut, sur le seul déclencheur de production.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V22-3 — reset puis debloquer : le disque ne contient que le '
+  test(
+      'V22-3 — reset puis debloquer : le disque ne contient que le '
       'nouveau badge', () async {
     await installerBadgesAnciens();
     await BackupService.instance.reinitialiserComplet();
     expect(await clePresente(), isFalse);
 
     final ok = await svc.debloquer('premiere_analyse');
-    expect(ok, isTrue, reason: 'le badge est légitimement déblocable après reset');
+    expect(ok, isTrue,
+        reason: 'le badge est légitimement déblocable après reset');
 
     final map = await mapDisque();
     expect(map.length, 1,
@@ -187,15 +189,14 @@ void main() {
   //  la date resterait 2024-01-01. Si le re-déblocage est légitime, la date
   //  doit être NEUVE (>= date de référence prise avant le test).
   // ═══════════════════════════════════════════════════════════════════════
-  test('V22-4 — reset puis re-déblocage des mêmes ids : dates NEUVES, '
+  test(
+      'V22-4 — reset puis re-déblocage des mêmes ids : dates NEUVES, '
       'jamais 2024-01-01', () async {
     final reference = DateTime.now().subtract(const Duration(seconds: 1));
 
     await installerBadgesAnciens();
     // Contrôle : les dates en RAM sont bien celles de 2024.
-    final avantReset = svc.tousLesBadges
-        .where((b) => b.estDebloque)
-        .toList();
+    final avantReset = svc.tousLesBadges.where((b) => b.estDebloque).toList();
     expect(avantReset.length, 3);
     for (final b in avantReset) {
       expect(b.debloqueLe!.year, 2024,
@@ -261,7 +262,8 @@ void main() {
   //  ia_badges_v1 est dans `_keysConfigIA`, pas dans `_keysIA` ni
   //  `_keysParis`. Seul le reset COMPLET doit y toucher.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V22-6 — reinitialiserIA() et reinitialiserParis() préservent les '
+  test(
+      'V22-6 — reinitialiserIA() et reinitialiserParis() préservent les '
       'badges', () async {
     await installerBadgesAnciens();
     final disqueAvant = await brutBadges();
@@ -286,7 +288,8 @@ void main() {
   //  `debloquer()` retourne false si le badge est déjà dans `_debloques`
   //  (l.138). Après un vidage, il doit retourner true.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V22-7 — après reset, debloquer() retourne true pour un badge '
+  test(
+      'V22-7 — après reset, debloquer() retourne true pour un badge '
       'précédemment débloqué', () async {
     await installerBadgesAnciens();
     // Avant le reset : déjà débloqué → false.

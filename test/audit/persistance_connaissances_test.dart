@@ -92,8 +92,7 @@ void main() {
     // ── 2. FERMETURE (RAM perdue) puis RÉOUVERTURE du même dépôt ────────
     await PontElo.instance.fermer();
     expect(await PontElo.instance.ouvrir(racineForcee: racineA.path), isTrue);
-    final int perfsApres =
-        await CorpusPerformancesService.instance.compter();
+    final int perfsApres = await CorpusPerformancesService.instance.compter();
     final String csvApres = await CorpusPerformancesService.instance
         .statsEntraineurCsv(
             nomCheval: 'PERSISTANT', nomEntraineur: 'ENTRAINEUR P');
@@ -142,7 +141,8 @@ void main() {
     // ignore: avoid_print
     print('[P2] après restauration : csv="$csvRestaure"');
     expect(csvRestaure, csvAvant,
-        reason: 'la connaissance restaurée doit reproduire la même statistique');
+        reason:
+            'la connaissance restaurée doit reproduire la même statistique');
 
     // ── 5. Idempotence : restaurer DEUX fois ne duplique rien ───────────
     await depotB.restaurerDepuisInstantane(cheminInstantane);

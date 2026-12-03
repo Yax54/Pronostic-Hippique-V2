@@ -60,7 +60,8 @@ void main() {
             'effacé, sans quoi un reset « complet » la laisserait en place.');
   });
 
-  test('T2 — après un reset COMPLET, la plage effective est INACTIVE', () async {
+  test('T2 — après un reset COMPLET, la plage effective est INACTIVE',
+      () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       'alerte_sommeil_v1': _plageToujoursActive(),
     });
@@ -71,7 +72,8 @@ void main() {
 
     // État de départ vérifié : le mode Sommeil est bien ACTIF avant le reset.
     expect(AlertService.instance.plageSommeilPourDiagnostic().actif, isTrue,
-        reason: 'Précondition : la plage doit avoir été chargée et être active, '
+        reason:
+            'Précondition : la plage doit avoir été chargée et être active, '
             'sinon le test ne prouverait rien.');
 
     await BackupService.instance.reinitialiserComplet();

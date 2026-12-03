@@ -178,6 +178,7 @@ Future<void> _laisserProgresser([int tours = 24]) async {
 const String kDisc = 'Trot Attelé'; // → normaliserDiscipline → TROT_ATTELE
 const String kCleElo = 'elo_ratings_v2';
 const String kCleTs = 'elo_ratings_v2_ts';
+
 /// Clés telles que le STORE les nomme dans son journal : préfixe natif
 /// `flutter.` (le même que `prefs.remove` ajoute lui-même, cf. backup_service).
 const String kJournalElo = 'flutter.$kCleElo';
@@ -274,7 +275,8 @@ void main() {
   //  doit RIEN faire tant que le premier n'est pas terminé.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-1 — FIFO avec opérations concurrentes', () {
-    test('B1-1a — une opération en attente ne démarre pas avant la fin de la '
+    test(
+        'B1-1a — une opération en attente ne démarre pas avant la fin de la '
         'précédente', () async {
       final elo = EloService.instance;
 
@@ -315,7 +317,7 @@ void main() {
       // ORDRE STRICT : l'entrée d'écriture de la 1re précède celle de la 2e,
       // et la 1re est terminée (SET-OK) avant que la 2e n'entre.
       final iEntree1 = store.journal.indexOf('SET-ENTREE $kJournalElo');
-      final iOk1     = store.journal.indexOf('SET-OK $kJournalElo');
+      final iOk1 = store.journal.indexOf('SET-OK $kJournalElo');
       final iEntree2 = store.journal.lastIndexOf('SET-ENTREE $kJournalElo');
 
       expect(iEntree1, greaterThanOrEqualTo(0),
@@ -333,12 +335,13 @@ void main() {
 
       // CONTENU FINAL : c'est la 2e opération qui est la dernière appliquée,
       // donc la RAM porte BETA et non ALPHA. C'est l'ORDRE qui le garantit.
-      final disque = jsonDecode(store.lire(kCleElo)! as String)
-          as Map<String, dynamic>;
+      final disque =
+          jsonDecode(store.lire(kCleElo)! as String) as Map<String, dynamic>;
       expect(disque.containsKey(kCle('BETA')), isTrue,
           reason: 'la dernière opération appliquée est la 2e (BETA)');
       expect(disque.containsKey(kCle('ALPHA')), isFalse,
-          reason: 'l\'import REMPLACE la map : ALPHA a bien été écrasé par BETA');
+          reason:
+              'l\'import REMPLACE la map : ALPHA a bien été écrasé par BETA');
     });
 
     test('B1-1b — ordre FIFO préservé sur TROIS opérations', () async {
@@ -366,10 +369,10 @@ void main() {
       // Les trois SET-ENTREE sont séparés chacun par un SET-OK : aucune
       // n'a démarré avant la confirmation de la précédente.
       final etapes = store.journal
-          .where((e) => e == 'SET-ENTREE $kJournalElo' || e == 'SET-OK $kJournalElo')
+          .where((e) =>
+              e == 'SET-ENTREE $kJournalElo' || e == 'SET-OK $kJournalElo')
           .toList();
-      expect(etapes.length, 6,
-          reason: 'TÉMOIN : 3 entrées + 3 confirmations');
+      expect(etapes.length, 6, reason: 'TÉMOIN : 3 entrées + 3 confirmations');
       for (var i = 0; i < 6; i += 2) {
         expect(etapes[i], 'SET-ENTREE $kJournalElo',
             reason: 'position $i : entrée');
@@ -394,10 +397,10 @@ void main() {
 
       final entree = store.armerSuspension(kCleElo);
       final relance = elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : identité exigée
+        courseKey: kCleCourseA, // ★ B2-e : identité exigée
       );
       await entree;
 
@@ -440,8 +443,8 @@ void main() {
 
       // Après l'import, la RAM est celle de l'import : il est bien passé en
       // dernier, comme l'exige l'ordre d'appel.
-      final disque = jsonDecode(store.lire(kCleElo)! as String)
-          as Map<String, dynamic>;
+      final disque =
+          jsonDecode(store.lire(kCleElo)! as String) as Map<String, dynamic>;
       expect(disque.containsKey(kCle('GAMMA')), isTrue,
           reason: 'l\'import est bien la DERNIÈRE opération appliquée');
     });
@@ -468,8 +471,8 @@ void main() {
       // L'écriture des ratings LÈVE (défaillance réelle du stockage).
       store.leve.add(kJournalElo);
 
-      final etatEchec = await elo.importerDepuisBackup(
-          _chargeImport('DELTA', 1650.0));
+      final etatEchec =
+          await elo.importerDepuisBackup(_chargeImport('DELTA', 1650.0));
 
       expect(etatEchec, EtatPersistanceElo.echouee,
           reason: 'MESURÉ : la défaillance est CONVERTIE en `echouee` — elle '
@@ -486,8 +489,8 @@ void main() {
       // ── L'opération SUIVANTE doit s'exécuter normalement. ────────────────
       store.leve.remove(kJournalElo);
 
-      final etatSuivant = await elo.importerDepuisBackup(
-          _chargeImport('EPSILON', 1750.0));
+      final etatSuivant =
+          await elo.importerDepuisBackup(_chargeImport('EPSILON', 1750.0));
 
       expect(etatSuivant, EtatPersistanceElo.persistee,
           reason: 'PREUVE : la file n\'est PAS restée bloquée par l\'échec — '
@@ -498,8 +501,8 @@ void main() {
           reason: 'file vide après les deux opérations');
 
       // Le contenu persisté est bien celui de l'opération devenue valide.
-      final disque = jsonDecode(store.lire(kCleElo)! as String)
-          as Map<String, dynamic>;
+      final disque =
+          jsonDecode(store.lire(kCleElo)! as String) as Map<String, dynamic>;
       expect(disque.containsKey(kCle('EPSILON')), isTrue,
           reason: 'la 2e opération a réellement écrit sur le disque');
     });
@@ -509,15 +512,15 @@ void main() {
       final elo = EloService.instance;
 
       store.refuse.add(kJournalElo);
-      final etatRefus = await elo.importerDepuisBackup(
-          _chargeImport('ZETA', 1600.0));
+      final etatRefus =
+          await elo.importerDepuisBackup(_chargeImport('ZETA', 1600.0));
 
       expect(etatRefus, EtatPersistanceElo.refusee,
           reason: 'MESURÉ : `setValue → false` est converti en `refusee`');
 
       store.refuse.remove(kJournalElo);
-      final etatOk = await elo.importerDepuisBackup(
-          _chargeImport('ETA', 1850.0));
+      final etatOk =
+          await elo.importerDepuisBackup(_chargeImport('ETA', 1850.0));
 
       expect(etatOk, EtatPersistanceElo.persistee,
           reason: 'PREUVE : après un REFUS, la file laisse passer la suivante');
@@ -536,7 +539,8 @@ void main() {
   //  la repeupler à partir de l'ancien contenu.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-4 — reset pendant une opération', () {
-    test('B1-4a — opération née PENDANT le reset : RAM mutée, écriture refusée '
+    test(
+        'B1-4a — opération née PENDANT le reset : RAM mutée, écriture refusée '
         'par le contrôle 1 (comportements V29-I et T8 préservés)', () async {
       final elo = EloService.instance;
 
@@ -556,10 +560,10 @@ void main() {
       // L'opération NAÎT pendant l'effacement : sa génération est À JOUR
       // (le reset l'a déjà incrémentée), donc le contrôle G ne la rejette pas.
       final etat = await elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : identité exigée
+        courseKey: kCleCourseA, // ★ B2-e : identité exigée
       );
 
       liberation.complete();
@@ -586,7 +590,8 @@ void main() {
           reason: 'AUCUNE résurrection : la clé n\'a pas été recréée');
     });
 
-    test('B1-4b — après le reset, une opération valide repart de la RAM VIDE : '
+    test(
+        'B1-4b — après le reset, une opération valide repart de la RAM VIDE : '
         'pas de résurrection', () async {
       final elo = EloService.instance;
 
@@ -608,14 +613,14 @@ void main() {
       // disque, elle repart de la RAM vide. Elle ne peut donc pas ramener
       // THETA. C'est la preuve de non-résurrection au niveau le plus fort.
       await elo.mettreAJourApresArrivee(
-        arrivee:    <int>[1, 2],
-        partants:   <ZtPartant>[_partant(1), _partant(2)],
+        arrivee: <int>[1, 2],
+        partants: <ZtPartant>[_partant(1), _partant(2)],
         discipline: kDisc,
-        courseKey:  kCleCourseB, // ★ B2-e : course NOUVELLE après reset
+        courseKey: kCleCourseB, // ★ B2-e : course NOUVELLE après reset
       );
 
-      final ratings = jsonDecode(store.lire(kCleElo)! as String)
-          as Map<String, dynamic>;
+      final ratings =
+          jsonDecode(store.lire(kCleElo)! as String) as Map<String, dynamic>;
       expect(ratings.containsKey(kCle('THETA')), isFalse,
           reason: 'NON-RÉSURRECTION : le rating supprimé n\'est PAS revenu');
       expect(elo.getRating('THETA', discipline: kDisc), 1500.0,
@@ -640,7 +645,8 @@ void main() {
   //  s'ABANDONNER avant toute mutation RAM.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-5 — opération en attente devenue périmée', () {
-    test('B1-5a — une opération EN ATTENTE pendant un reset s\'abandonne SANS '
+    test(
+        'B1-5a — une opération EN ATTENTE pendant un reset s\'abandonne SANS '
         'mutations RAM', () async {
       final elo = EloService.instance;
 
@@ -717,7 +723,8 @@ void main() {
               'le défaut 1500');
     });
 
-    test('B1-5b — l\'abandon par le contrôle G n\'incrémente NI '
+    test(
+        'B1-5b — l\'abandon par le contrôle G n\'incrémente NI '
         'nbRefusParReset NI nbRefusParGeneration', () async {
       final elo = EloService.instance;
 
@@ -752,17 +759,18 @@ void main() {
               'bougé non plus');
     });
 
-    test('B1-5c — contrôle G hors reset : une opération NON périmée n\'est '
+    test(
+        'B1-5c — contrôle G hors reset : une opération NON périmée n\'est '
         'jamais abandonnée', () async {
       final elo = EloService.instance;
       final abandonsAvant = elo.nbAbandonsFileParGeneration;
 
       // Aucun reset : la génération est inchangée, le contrôle G est inerte.
       final etat = await elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : identité exigée
+        courseKey: kCleCourseA, // ★ B2-e : identité exigée
       );
 
       expect(etat, EtatPersistanceElo.persistee,
@@ -782,7 +790,8 @@ void main() {
   //  Ce qui est exigé ici : N appels ⟹ N applications, jamais N+1 ni N-1.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-6 — pas de double application due à la file', () {
-    test('B1-6a — deux appels concurrents : exactement DEUX applications '
+    test(
+        'B1-6a — deux appels concurrents : exactement DEUX applications '
         '(caractérisation T-A7-6a préservée)', () async {
       final elo = EloService.instance;
 
@@ -795,16 +804,16 @@ void main() {
       final ecrituresAvant = store.compterEntreesSet(kJournalElo);
 
       final f1 = elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : 1re course
+        courseKey: kCleCourseA, // ★ B2-e : 1re course
       );
       final f2 = elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseB, // ★ B2-e : 2e course, DISTINCTE
+        courseKey: kCleCourseB, // ★ B2-e : 2e course, DISTINCTE
       );
       final etats = await Future.wait(<Future<EtatPersistanceElo>>[f1, f2]);
 
@@ -824,7 +833,8 @@ void main() {
               'mesuré par DELTA, l\'import de préparation ayant déjà écrit 1');
     });
 
-    test('B1-6b — deux IMPORTS concurrents : une seule écriture finale, '
+    test(
+        'B1-6b — deux IMPORTS concurrents : une seule écriture finale, '
         'celle du dernier', () async {
       final elo = EloService.instance;
       final ecrituresAvant = store.compterEntreesSet(kJournalElo);
@@ -837,8 +847,8 @@ void main() {
       expect(store.compterEntreesSet(kJournalElo) - ecrituresAvant, 2,
           reason: 'une écriture par opération, aucune en double (mesuré par '
               'delta : les tests précédents ont pu écrire)');
-      final disque = jsonDecode(store.lire(kCleElo)! as String)
-          as Map<String, dynamic>;
+      final disque =
+          jsonDecode(store.lire(kCleElo)! as String) as Map<String, dynamic>;
       expect(disque.containsKey(kCle('OMICRON')), isTrue,
           reason: 'la dernière opération soumise est bien la dernière écrite');
       expect(disque.keys.length, 1,
@@ -850,10 +860,10 @@ void main() {
       final nbAvant = elo.getScore('CHEVAL_2', discipline: kDisc).nbCourses;
 
       await elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : identité exigée
+        courseKey: kCleCourseA, // ★ B2-e : identité exigée
       );
 
       expect(elo.getScore('CHEVAL_2', discipline: kDisc).nbCourses, nbAvant + 1,
@@ -880,7 +890,8 @@ void main() {
   //  puis rating = clamp(rA + delta, 800, 2500) et nbCourses + 1.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-7 — calculs ELO inchangés', () {
-    test('B1-7a — le rating produit est EXACTEMENT celui de la formule '
+    test(
+        'B1-7a — le rating produit est EXACTEMENT celui de la formule '
         'historique, pour deux chevaux de départ', () async {
       final elo = EloService.instance;
 
@@ -894,14 +905,13 @@ void main() {
       const kAttendu = 52.0;
       final probAAttendue = 1.0 / (1.0 + math.pow(10, (rB - rA) / 400));
       final deltaAAttendu = kAttendu * (1.0 - probAAttendue) * 1.0;
-      final ratingAAttendu =
-          (rA + deltaAAttendu).clamp(800.0, 2500.0);
+      final ratingAAttendu = (rA + deltaAAttendu).clamp(800.0, 2500.0);
 
       await elo.mettreAJourApresArrivee(
-        arrivee:    <int>[1, 2],
-        partants:   <ZtPartant>[_partant(1), _partant(2)],
+        arrivee: <int>[1, 2],
+        partants: <ZtPartant>[_partant(1), _partant(2)],
         discipline: kDisc,
-        courseKey:  kCleCourseC, // ★ B2-e : identité exigée
+        courseKey: kCleCourseC, // ★ B2-e : identité exigée
       );
 
       final ratingObtenu = elo.getRating('CHEVAL_1', discipline: kDisc);
@@ -929,17 +939,18 @@ void main() {
       // Même paire, mais en PLAT : K débutant = 48.0 (l.84, non modifiée).
       const kPlat = 48.0;
       const probA = 0.5; // ratings égaux
-      final attendu = (1500.0 + kPlat * (1.0 - probA) * 1.0).clamp(800.0, 2500.0);
+      final attendu =
+          (1500.0 + kPlat * (1.0 - probA) * 1.0).clamp(800.0, 2500.0);
 
       await elo.mettreAJourApresArrivee(
-        arrivee:    <int>[1, 2],
-        partants:   <ZtPartant>[_partant(1), _partant(2)],
+        arrivee: <int>[1, 2],
+        partants: <ZtPartant>[_partant(1), _partant(2)],
         discipline: 'Plat',
-        courseKey:  kCleCourseD, // ★ B2-e : identité exigée
+        courseKey: kCleCourseD, // ★ B2-e : identité exigée
       );
 
-      expect(elo.getRating('CHEVAL_1', discipline: 'Plat'),
-          closeTo(attendu, 1e-9),
+      expect(
+          elo.getRating('CHEVAL_1', discipline: 'Plat'), closeTo(attendu, 1e-9),
           reason: 'K PAR DISCIPLINE INCHANGÉ : PLAT débutant = $kPlat');
     });
 
@@ -955,10 +966,10 @@ void main() {
           .clamp(800.0, 2500.0);
 
       await elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee, // [1, 2, 3]
-        partants:   kPartants,
+        arrivee: kArrivee, // [1, 2, 3]
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseE, // ★ B2-e : identité exigée
+        courseKey: kCleCourseE, // ★ B2-e : identité exigée
       );
 
       final obtenu = elo.getRating('CHEVAL_1', discipline: kDisc);
@@ -979,7 +990,8 @@ void main() {
   //       reset complet effectué pendant une opération.
   // ═════════════════════════════════════════════════════════════════════════
   group('B1-8 — absence d\'interblocage', () {
-    test('B1-8a — le reset progresse alors qu\'une opération attend dans la '
+    test(
+        'B1-8a — le reset progresse alors qu\'une opération attend dans la '
         'file : aucune attente circulaire', () async {
       final elo = EloService.instance;
 
@@ -1013,7 +1025,8 @@ void main() {
       expect(resetTermine, isTrue,
           reason: 'ANTI-INTERBLOCAGE : le reset s\'est TERMINÉ');
       expect(etat2, EtatPersistanceElo.abandonneeParReset,
-          reason: 'et l\'opération en attente s\'est abandonnée après le reset');
+          reason:
+              'et l\'opération en attente s\'est abandonnée après le reset');
 
       // Aucune future ne reste en vol : la preuve que rien n'attend rien.
       expect(elo.nbEcrituresEnCours, 0,
@@ -1024,10 +1037,10 @@ void main() {
       // Le service reste opérationnel APRÈS tout cela : aucune barrière ni
       // file n\'est restée fermée.
       final etatApres = await elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : identité exigée
+        courseKey: kCleCourseA, // ★ B2-e : identité exigée
       );
       expect(etatApres, EtatPersistanceElo.persistee,
           reason: 'ANTI-INTERBLOCAGE : après la séquence complète, une '
@@ -1035,12 +1048,14 @@ void main() {
               'restés verrouillés');
     });
 
-    test('B1-8b — une opération ne s\'auto-attend pas : elle ne démarre '
+    test(
+        'B1-8b — une opération ne s\'auto-attend pas : elle ne démarre '
         'qu\'une seule fois', () async {
       final elo = EloService.instance;
       final execAvant = elo.nbOperationsFileExecutees;
 
-      final etat = await elo.importerDepuisBackup(_chargeImport('SIGMA', 1600.0));
+      final etat =
+          await elo.importerDepuisBackup(_chargeImport('SIGMA', 1600.0));
 
       expect(etat, EtatPersistanceElo.persistee);
       expect(elo.nbOperationsFileExecutees, execAvant + 1,
@@ -1053,7 +1068,8 @@ void main() {
               'derrière elle-même');
     });
 
-    test('B1-8c — séquence mixte (imports + application + reset) : la file '
+    test(
+        'B1-8c — séquence mixte (imports + application + reset) : la file '
         'se vide et le service reste opérationnel', () async {
       final elo = EloService.instance;
       final execAvant = elo.nbOperationsFileExecutees;
@@ -1061,21 +1077,24 @@ void main() {
       // Quatre opérations concurrentes de natures différentes.
       final f1 = elo.importerDepuisBackup(_chargeImport('TAU', 1500.0));
       final f2 = elo.mettreAJourApresArrivee(
-        arrivee:    kArrivee,
-        partants:   kPartants,
+        arrivee: kArrivee,
+        partants: kPartants,
         discipline: kDisc,
-        courseKey:  kCleCourseA, // ★ B2-e : course A
+        courseKey: kCleCourseA, // ★ B2-e : course A
       );
       final f3 = elo.mettreAJourApresArrivee(
-        arrivee:    <int>[1, 2],
-        partants:   <ZtPartant>[_partant(1), _partant(2)],
+        arrivee: <int>[1, 2],
+        partants: <ZtPartant>[_partant(1), _partant(2)],
         discipline: kDisc,
-        courseKey:  kCleCourseB, // ★ B2-e : course B, DISTINCTE
+        courseKey: kCleCourseB, // ★ B2-e : course B, DISTINCTE
       );
       final f4 = elo.importerDepuisBackup(_chargeImport('UPSILON', 1900.0));
 
       final etats = await Future.wait(<Future<EtatPersistanceElo>>[
-        f1, f2, f3, f4,
+        f1,
+        f2,
+        f3,
+        f4,
       ]);
 
       expect(etats, everyElement(EtatPersistanceElo.persistee),
@@ -1113,10 +1132,10 @@ void main() {
       // Et une dernière opération fonctionne : aucune barrière n\'est restée
       // fermée après toute la séquence.
       final etatFinal = await elo.mettreAJourApresArrivee(
-        arrivee:    <int>[1, 2],
-        partants:   <ZtPartant>[_partant(1), _partant(2)],
+        arrivee: <int>[1, 2],
+        partants: <ZtPartant>[_partant(1), _partant(2)],
         discipline: kDisc,
-        courseKey:  kCleCourseC, // ★ B2-e : course NOUVELLE après reset
+        courseKey: kCleCourseC, // ★ B2-e : course NOUVELLE après reset
       );
       expect(etatFinal, EtatPersistanceElo.persistee,
           reason: 'le service est pleinement opérationnel après tout cela');

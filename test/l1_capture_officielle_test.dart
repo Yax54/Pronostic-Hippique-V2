@@ -107,8 +107,8 @@ class StoreL1 extends SharedPreferencesStorePlatform {
 
   /// Tous les SET touchant le stockage L0 (shards mensuels ET file).
   List<String> get setsL0 => sets
-      .where((k) =>
-          k.startsWith(kArriveeStoragePrefix) || k == kArriveePendingKey)
+      .where(
+          (k) => k.startsWith(kArriveeStoragePrefix) || k == kArriveePendingKey)
       .toList();
 
   int get nbSetsShards =>
@@ -202,8 +202,7 @@ Map<String, dynamic> _reunionJson({
     };
 
 /// Corps JSON de `/programme/{date}`.
-String _programmeJson(List<Map<String, dynamic>> reunions) =>
-    jsonEncode({
+String _programmeJson(List<Map<String, dynamic>> reunions) => jsonEncode({
       'programme': {'reunions': reunions}
     });
 
@@ -235,8 +234,7 @@ Future<T> _avecReseau<T>(
       return http.Response(_participantsJson(nums), 200,
           headers: {'content-type': 'application/json'});
     }
-    return http.Response(
-        _programmeJson(reunions), codeProgramme ?? 200,
+    return http.Response(_programmeJson(reunions), codeProgramme ?? 200,
         headers: {'content-type': 'application/json'});
   });
   return http.runWithClient(action, () => client);
@@ -285,7 +283,12 @@ void main() {
       () => ZoneTurfService.chargerProgramme(),
       _programmeUneCourse(
         ordre: [
-          [10], [7], [2], [9], [6], [8]
+          [10],
+          [7],
+          [2],
+          [9],
+          [6],
+          [8]
         ],
         declares: 10,
       ),
@@ -318,9 +321,15 @@ void main() {
     expect(
         svc.arrivee(cle),
         equals(<List<int>>[
-          [10], [7], [2], [9], [6], [8]
+          [10],
+          [7],
+          [2],
+          [9],
+          [6],
+          [8]
         ]),
-        reason: 'L\'ordre officiel est conservé tel quel, sans réordonnancement');
+        reason:
+            'L\'ordre officiel est conservé tel quel, sans réordonnancement');
     expect(svc.declares(cle), 10,
         reason: 'Le nombre de partants déclarés est conservé');
     expect(requetesProgramme, 1,
@@ -337,7 +346,9 @@ void main() {
     await _avecReseau(
       () => ZoneTurfService.chargerProgramme(),
       _programmeUneCourse(ordre: [
-        [4, 7], [2], [9, 1, 5]
+        [4, 7],
+        [2],
+        [9, 1, 5]
       ], declares: 9),
     );
 
@@ -353,9 +364,17 @@ void main() {
     expect(a[2], equals(<int>[9, 1, 5]),
         reason: 'Un ex æquo à trois est conservé à trois');
     // Un aplatissement produirait [[4],[7],[2],[9],[1],[5]] : on le refuse.
-    expect(a, isNot(equals(<List<int>>[
-      [4], [7], [2], [9], [1], [5]
-    ])), reason: 'TÉMOIN NÉGATIF : aucune trace d\'aplatissement');
+    expect(
+        a,
+        isNot(equals(<List<int>>[
+          [4],
+          [7],
+          [2],
+          [9],
+          [1],
+          [5]
+        ])),
+        reason: 'TÉMOIN NÉGATIF : aucune trace d\'aplatissement');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -404,27 +423,24 @@ void main() {
             statut: 'ARRIVEE_DEFINITIVE_COMPLETE',
             inclureOrdre: false),
         // 2) statut provisoire, ordre présent
-        _courseJson(
-            numOrdre: 2, statut: 'ARRIVEE_DEFINITIVE', ordre: [
-          [1], [2]
+        _courseJson(numOrdre: 2, statut: 'ARRIVEE_DEFINITIVE', ordre: [
+          [1],
+          [2]
         ]),
         // 3) ordre présent mais VIDE
         _courseJson(
             numOrdre: 3, statut: 'ARRIVEE_DEFINITIVE_COMPLETE', ordre: []),
         // 4) ordre contenant un groupe vide (arrivée incomplète)
-        _courseJson(
-            numOrdre: 4,
-            statut: 'ARRIVEE_DEFINITIVE_COMPLETE',
-            ordre: [
-              [1], [], [3]
-            ]),
+        _courseJson(numOrdre: 4, statut: 'ARRIVEE_DEFINITIVE_COMPLETE', ordre: [
+          [1],
+          [],
+          [3]
+        ]),
         // 5) ordre contenant un numéro invalide
-        _courseJson(
-            numOrdre: 5,
-            statut: 'ARRIVEE_DEFINITIVE_COMPLETE',
-            ordre: [
-              [1], [0]
-            ]),
+        _courseJson(numOrdre: 5, statut: 'ARRIVEE_DEFINITIVE_COMPLETE', ordre: [
+          [1],
+          [0]
+        ]),
       ]),
     ];
 
@@ -436,8 +452,9 @@ void main() {
       expect(svc.contient('R2C${c}_$_dateDuJour'), isFalse,
           reason: 'TÉMOIN : la course C$c est bien refusée');
     }
-    expect(svc.derniereErreur, isNull, reason: 'Aucun de ces refus n\'est une '
-        'erreur : ce sont des absences normales');
+    expect(svc.derniereErreur, isNull,
+        reason: 'Aucun de ces refus n\'est une '
+            'erreur : ce sont des absences normales');
     expect(store.setsL0, isEmpty,
         reason: 'TÉMOIN : aucun accès au stockage L0');
   });
@@ -451,12 +468,21 @@ void main() {
 
     final reunions = [
       _reunionJson(numOfficiel: 1, lieu: 'VINCENNES', courses: [
-        _courseJson(numOrdre: 1, ordre: [
-          [3], [1]
-        ], declares: 8),
-        _courseJson(numOrdre: 2, ordre: [
-          [5], [6], [7]
-        ], declares: 12),
+        _courseJson(
+            numOrdre: 1,
+            ordre: [
+              [3],
+              [1]
+            ],
+            declares: 8),
+        _courseJson(
+            numOrdre: 2,
+            ordre: [
+              [5],
+              [6],
+              [7]
+            ],
+            declares: 12),
         // Course sans arrivée au milieu de deux courses avec arrivée : elle ne
         // doit pas perturber la capture des autres.
         _courseJson(
@@ -468,14 +494,19 @@ void main() {
       // Réunion étrangère : exclue du programme, donc JAMAIS capturée.
       _reunionJson(numOfficiel: 3, lieu: 'GOODWOOD', courses: [
         _courseJson(numOrdre: 1, ordre: [
-          [1], [2]
+          [1],
+          [2]
         ]),
       ]),
       _reunionJson(numOfficiel: 5, lieu: 'CAGNES-SUR-MER', courses: [
         // Ex æquo dans la 2e réunion française
-        _courseJson(numOrdre: 4, ordre: [
-          [2, 8], [6]
-        ], declares: 11),
+        _courseJson(
+            numOrdre: 4,
+            ordre: [
+              [2, 8],
+              [6]
+            ],
+            declares: 11),
       ]),
     ];
 
@@ -488,15 +519,25 @@ void main() {
 
     // TÉMOIN : 3 arrivées capturées (R1C1, R1C2, R5C4).
     expect(svc.nbEntrees, 3, reason: 'TÉMOIN : trois courses ont une arrivée');
-    expect(svc.arrivee('R1C1_$_dateDuJour'), equals(<List<int>>[
-      [3], [1]
-    ]));
-    expect(svc.arrivee('R1C2_$_dateDuJour'), equals(<List<int>>[
-      [5], [6], [7]
-    ]));
-    expect(svc.arrivee('R5C4_$_dateDuJour'), equals(<List<int>>[
-      [2, 8], [6]
-    ]));
+    expect(
+        svc.arrivee('R1C1_$_dateDuJour'),
+        equals(<List<int>>[
+          [3],
+          [1]
+        ]));
+    expect(
+        svc.arrivee('R1C2_$_dateDuJour'),
+        equals(<List<int>>[
+          [5],
+          [6],
+          [7]
+        ]));
+    expect(
+        svc.arrivee('R5C4_$_dateDuJour'),
+        equals(<List<int>>[
+          [2, 8],
+          [6]
+        ]));
     // La course sans arrivée n'est pas stockée.
     expect(svc.contient('R1C3_$_dateDuJour'), isFalse);
     // La réunion étrangère n'est jamais capturée (elle est filtrée avant).
@@ -519,7 +560,8 @@ void main() {
       _reunionJson(numOfficiel: 1, lieu: 'VINCENNES', courses: [
         for (var c = 1; c <= 5; c++)
           _courseJson(numOrdre: c, ordre: [
-            [c], [c + 1]
+            [c],
+            [c + 1]
           ]),
       ]),
     ];
@@ -528,7 +570,8 @@ void main() {
     await _avecReseau(() => ZoneTurfService.chargerProgramme(), reunions,
         urls: urls);
 
-    debugPrint('L1-6 nbEntrees=${svc.nbEntrees} setsShards=${store.nbSetsShards} '
+    debugPrint(
+        'L1-6 nbEntrees=${svc.nbEntrees} setsShards=${store.nbSetsShards} '
         'setsFile=${store.nbSetsSur(kArriveePendingKey)}');
 
     // TÉMOIN : 5 arrivées ont bien été vues.
@@ -561,7 +604,9 @@ void main() {
   test('L1-7 chargements répétés → aucun doublon, contenu stable', () async {
     final svc = ArriveeOfficielleService.instance;
     final prog = _programmeUneCourse(ordre: [
-      [4, 7], [2], [9]
+      [4, 7],
+      [2],
+      [9]
     ], declares: 9);
 
     await _avecReseau(
@@ -595,14 +640,19 @@ void main() {
     final svc = ArriveeOfficielleService.instance;
 
     // Première capture légitime.
-    await _avecReseau(() => ZoneTurfService.chargerProgramme(),
+    await _avecReseau(
+        () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [5], [1]
+          [5],
+          [1]
         ]));
     final cle = 'R1C1_$_dateDuJour';
-    expect(svc.arrivee(cle), equals(<List<int>>[
-      [5], [1]
-    ]));
+    expect(
+        svc.arrivee(cle),
+        equals(<List<int>>[
+          [5],
+          [1]
+        ]));
 
     // Deuxième chargement : l'API ne renvoie PLUS d'arrivée (statut changé).
     await _avecReseau(
@@ -610,9 +660,13 @@ void main() {
         _programmeUneCourse(
             ordre: null, statut: 'FIN_COURSE', inclureOrdre: false));
 
-    expect(svc.arrivee(cle), equals(<List<int>>[
-      [5], [1]
-    ]), reason: 'Une absence ne détruit JAMAIS une arrivée confirmée');
+    expect(
+        svc.arrivee(cle),
+        equals(<List<int>>[
+          [5],
+          [1]
+        ]),
+        reason: 'Une absence ne détruit JAMAIS une arrivée confirmée');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -625,7 +679,9 @@ void main() {
     store.clesEnPanne.add(kArriveePendingKey);
 
     final prog = _programmeUneCourse(ordre: [
-      [10], [7], [2]
+      [10],
+      [7],
+      [2]
     ], declares: 10);
     final sortie =
         await _avecReseau(() => ZoneTurfService.chargerProgramme(), prog);
@@ -660,7 +716,8 @@ void main() {
     final sortie = await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [1], [2]
+          [1],
+          [2]
         ]));
 
     expect(sortie, hasLength(1),
@@ -691,7 +748,8 @@ void main() {
       }
       return http.Response(
           _programmeJson(_programmeUneCourse(ordre: [
-            [1], [2]
+            [1],
+            [2]
           ])),
           200,
           headers: {'content-type': 'application/json'});
@@ -730,7 +788,8 @@ void main() {
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [1], [2]
+          [1],
+          [2]
         ]));
 
     expect(ZoneTurfService.generationReset, genAvant,
@@ -743,20 +802,24 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L1-10 — REJEU IDEMPOTENT DE LA FILE AU PREMIER CHARGEMENT
   // ═════════════════════════════════════════════════════════════════════════
-  test('L1-10 file persistante de session précédente → rejouée au 1er chargement',
+  test(
+      'L1-10 file persistante de session précédente → rejouée au 1er chargement',
       () async {
     final svc = ArriveeOfficielleService.instance;
 
     // File laissée par une session antérieure (arrêt brutal avant étape 3).
-    store.semer(kArriveePendingKey, _file([
-      {
-        'courseKey': 'R7C7_16012025',
-        'rangs': [
-          [3, 5], [1]
-        ],
-        'declares': 14,
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        _file([
+          {
+            'courseKey': 'R7C7_16012025',
+            'rangs': [
+              [3, 5],
+              [1]
+            ],
+            'declares': 14,
+          }
+        ]));
 
     // Aucun shard, mémoire vierge : `charger()` est le PREMIER point de contact.
     await svc.charger();
@@ -767,9 +830,13 @@ void main() {
         'cles=${store.clesArrivees}');
 
     // Le rejeu a écrit le shard du mois concerné (janvier 2025).
-    expect(svc.arrivee('R7C7_16012025'), equals(<List<int>>[
-      [3, 5], [1]
-    ]), reason: 'L\'entrée de la file est retrouvée');
+    expect(
+        svc.arrivee('R7C7_16012025'),
+        equals(<List<int>>[
+          [3, 5],
+          [1]
+        ]),
+        reason: 'L\'entrée de la file est retrouvée');
     expect(svc.declares('R7C7_16012025'), 14);
     expect(store.contient('${kArriveeStoragePrefix}2025-01'), isTrue,
         reason: 'TÉMOIN : le shard a bien été écrit par le rejeu');
@@ -780,14 +847,17 @@ void main() {
 
   test('L1-10b le rejeu a lieu UNE seule fois, et il est idempotent', () async {
     final svc = ArriveeOfficielleService.instance;
-    store.semer(kArriveePendingKey, _file([
-      {
-        'courseKey': 'R1C1_16012025',
-        'rangs': [
-          [1], [2]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        _file([
+          {
+            'courseKey': 'R1C1_16012025',
+            'rangs': [
+              [1],
+              [2]
+            ]
+          }
+        ]));
 
     await svc.charger();
     final brut1 = store.brut('${kArriveeStoragePrefix}2025-01');
@@ -806,9 +876,12 @@ void main() {
             'pas été rejoué');
     expect(store.brut('${kArriveeStoragePrefix}2025-01'), equals(brut1),
         reason: 'Le shard est inchangé');
-    expect(svc.arrivee('R1C1_16012025'), equals(<List<int>>[
-      [1], [2]
-    ]));
+    expect(
+        svc.arrivee('R1C1_16012025'),
+        equals(<List<int>>[
+          [1],
+          [2]
+        ]));
   });
 
   test('L1-10c une entrée déjà présente dans un shard n\'est pas rejouée',
@@ -816,22 +889,27 @@ void main() {
     final svc = ArriveeOfficielleService.instance;
     // État d'un arrêt brutal ENTRE l'étape 2 et l'étape 3 : le shard contient
     // déjà l'entrée, et la file la contient encore.
-    store.semer('${kArriveeStoragePrefix}2025-01',
+    store.semer(
+        '${kArriveeStoragePrefix}2025-01',
         _shard({
           'R1C1_16012025': {
             'rangs': [
-              [1], [2]
+              [1],
+              [2]
             ]
           }
         }));
-    store.semer(kArriveePendingKey, _file([
-      {
-        'courseKey': 'R1C1_16012025',
-        'rangs': [
-          [1], [2]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        _file([
+          {
+            'courseKey': 'R1C1_16012025',
+            'rangs': [
+              [1],
+              [2]
+            ]
+          }
+        ]));
 
     await svc.charger();
 
@@ -847,20 +925,24 @@ void main() {
   test('L1-10d la capture déclenche bien le rejeu (point d\'init unique)',
       () async {
     final svc = ArriveeOfficielleService.instance;
-    store.semer(kArriveePendingKey, _file([
-      {
-        'courseKey': 'R2C2_16012025',
-        'rangs': [
-          [9], [8]
-        ]
-      }
-    ]));
+    store.semer(
+        kArriveePendingKey,
+        _file([
+          {
+            'courseKey': 'R2C2_16012025',
+            'rangs': [
+              [9],
+              [8]
+            ]
+          }
+        ]));
 
     // PREMIER point de contact de la production : `chargerProgramme`.
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [4], [5]
+          [4],
+          [5]
         ]));
 
     debugPrint('L1-10d nbEntrees=${svc.nbEntrees} '
@@ -868,9 +950,13 @@ void main() {
         'aujourdhui=${svc.contient('R1C1_$_dateDuJour')}');
 
     // La file d'une session antérieure a été rejouée…
-    expect(svc.arrivee('R2C2_16012025'), equals(<List<int>>[
-      [9], [8]
-    ]), reason: 'TÉMOIN : le rejeu a été déclenché par le chargement L1');
+    expect(
+        svc.arrivee('R2C2_16012025'),
+        equals(<List<int>>[
+          [9],
+          [8]
+        ]),
+        reason: 'TÉMOIN : le rejeu a été déclenché par le chargement L1');
     // …ET la capture du jour a fonctionné dans le même cycle.
     expect(svc.contient('R1C1_$_dateDuJour'), isTrue,
         reason: 'TÉMOIN : la capture et le rejeu cohabitent sans se nuire');
@@ -880,7 +966,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  L1-11 — NON-RÉGRESSION DU PROGRAMME
   // ═════════════════════════════════════════════════════════════════════════
-  test('L1-11 le programme rendu est identique avec ou sans arrivées', () async {
+  test('L1-11 le programme rendu est identique avec ou sans arrivées',
+      () async {
     final donneesSans = [
       _reunionJson(numOfficiel: 1, lieu: 'VINCENNES', courses: [
         _courseJson(
@@ -896,7 +983,11 @@ void main() {
             numOrdre: 1,
             statut: 'ARRIVEE_DEFINITIVE_COMPLETE',
             ordre: [
-              [10], [7], [2], [9], [6]
+              [10],
+              [7],
+              [2],
+              [9],
+              [6]
             ],
             declares: 10,
             paris: ['E_QUINTE_PLUS']),
@@ -928,7 +1019,8 @@ void main() {
     expect(c1.nom, c0.nom);
     expect(c1.isQuinte, c0.isQuinte,
         reason: 'La détection Quinté est INCHANGÉE');
-    expect(c1.isQuinte, isTrue, reason: 'TÉMOIN : le pari E_QUINTE_PLUS est vu');
+    expect(c1.isQuinte, isTrue,
+        reason: 'TÉMOIN : le pari E_QUINTE_PLUS est vu');
     expect(c1.partants.length, c0.partants.length);
     expect(c1.dateStr, c0.dateStr);
     expect(avec.first.lieu, sans.first.lieu);
@@ -941,7 +1033,8 @@ void main() {
     final sortie = await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [1], [2]
+          [1],
+          [2]
         ]),
         codeProgramme: 500);
 
@@ -972,7 +1065,11 @@ void main() {
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [10], [7], [2], [9], [6]
+          [10],
+          [7],
+          [2],
+          [9],
+          [6]
         ], declares: 10));
 
     // TÉMOIN : la capture a bien eu lieu.
@@ -984,12 +1081,14 @@ void main() {
         reason: 'AUCUN seuil modifié');
     expect(IaCalibrationRegistry.value, equals(calibAvant),
         reason: 'AUCUNE calibration modifiée');
-    expect(jsonEncode(EloService.instance.exporterPourBackup()), equals(eloAvant),
+    expect(
+        jsonEncode(EloService.instance.exporterPourBackup()), equals(eloAvant),
         reason: 'AUCUN rating ELO modifié');
     expect(mem.pronostics.length, pronosticsAvant,
         reason: 'AUCUN pronostic créé ni modifié');
     expect(jsonEncode(mem.statsParType.map((s) => s.toJson()).toList()),
-        equals(statsAvant), reason: 'AUCUNE statistique modifiée');
+        equals(statsAvant),
+        reason: 'AUCUNE statistique modifiée');
     expect(mem.journal, isEmpty,
         reason: 'TÉMOIN : le gradient n\'a jamais été appelé');
   });
@@ -1002,7 +1101,8 @@ void main() {
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [1], [2]
+          [1],
+          [2]
         ]));
 
     final apres = mem.pronostics.where((p) => p.resultatsReels).length;
@@ -1024,7 +1124,8 @@ void main() {
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [3], [1]
+          [3],
+          [1]
         ]));
 
     expect(mem.pronostics.where((p) => p.resultatsReels).length, avant,
@@ -1040,7 +1141,9 @@ void main() {
     await _avecReseau(
         () => ZoneTurfService.chargerProgramme(),
         _programmeUneCourse(ordre: [
-          [6, 2], [4], [1]
+          [6, 2],
+          [4],
+          [1]
         ], declares: 13));
 
     final cle = 'R1C1_$_dateDuJour';

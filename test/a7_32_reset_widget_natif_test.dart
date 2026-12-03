@@ -63,7 +63,8 @@ void main() {
         .setMockMethodCallHandler(_canal, null);
   });
 
-  test('T1 — un reset COMPLET demande l\'effacement du stockage natif', () async {
+  test('T1 — un reset COMPLET demande l\'effacement du stockage natif',
+      () async {
     await BackupService.instance.reinitialiserComplet();
 
     expect(appelsWidget, contains('effacerWidgetData'),
@@ -77,8 +78,7 @@ void main() {
 
     // Le reset doit aller au bout : l'impossibilité de repeindre un widget ne
     // doit pas annuler une réinitialisation de données par ailleurs réussie.
-    await expectLater(
-        BackupService.instance.reinitialiserComplet(), completes);
+    await expectLater(BackupService.instance.reinitialiserComplet(), completes);
 
     expect(appelsWidget, contains('effacerWidgetData'),
         reason: 'l\'appel a bien été TENTÉ');

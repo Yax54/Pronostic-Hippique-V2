@@ -46,7 +46,8 @@ ZtPartant _p(String num, double score, {String cote = '5.0'}) => ZtPartant(
       rang: int.parse(num),
     );
 
-ZtCourse _course(List<double> scores, {
+ZtCourse _course(
+  List<double> scores, {
   bool quinte = false,
   bool quarte = false,
   bool classique = false,
@@ -66,8 +67,7 @@ ZtCourse _course(List<double> scores, {
       isClassiqueSansMultiple: classique,
       pronosticZt: const <int>[],
       partants: <ZtPartant>[
-        for (var i = 0; i < scores.length; i++)
-          _p('${i + 1}', scores[i]),
+        for (var i = 0; i < scores.length; i++) _p('${i + 1}', scores[i]),
       ],
       dateStr: '12062026',
     );
@@ -106,7 +106,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Z63-F — la décision unique ne change AUCUN résultat', () {
-    test('F1 — type et libellé identiques aux deux portes historiques, sur '
+    test(
+        'F1 — type et libellé identiques aux deux portes historiques, sur '
         'un balayage de 1 200 combinaisons', () {
       var cas = 0;
       for (var s1 = 40; s1 <= 99; s1 += 3) {
@@ -152,7 +153,8 @@ void main() {
       expect(cas, 880, reason: 'le balayage doit être large ET stable');
     });
 
-    test('F2 — course sans partant classé : décision null, libellé '
+    test(
+        'F2 — course sans partant classé : décision null, libellé '
         'd\'abstention, aucune cascade invoquée', () {
       final vide = ZtCourse(
         numCourse: 1,

@@ -27,7 +27,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// Racine du dépôt, résolue depuis le répertoire de travail des tests.
 final Directory _racine = Directory.current;
 
-String _lire(String chemin) => File('${_racine.path}/$chemin').readAsStringSync();
+String _lire(String chemin) =>
+    File('${_racine.path}/$chemin').readAsStringSync();
 
 /// Toutes les sources Dart de `lib/`, pour ne rien oublier.
 List<File> _sourcesLib() {
@@ -40,8 +41,7 @@ List<File> _sourcesLib() {
 }
 
 /// Le fichier `alert_service.dart`, seule autorité Dart sur la file.
-File _alerte() =>
-    File('${_racine.path}/lib/services/alert_service.dart');
+File _alerte() => File('${_racine.path}/lib/services/alert_service.dart');
 
 void main() {
   // ══════════════════════════════════════════════════════════════════════
@@ -60,17 +60,11 @@ void main() {
       // On teste l'USAGE, pas la mention : le commentaire cite légitimement
       // `synchronized` pour expliquer pourquoi il a été écarté. On retire donc
       // les lignes de commentaire avant de chercher.
-      final String code = src
-          .split('\n')
-          .where((String l) {
-            final String t = l.trimLeft();
-            return !(t.startsWith('*') ||
-                t.startsWith('//') ||
-                t.startsWith('/*'));
-          })
-          .join('\n');
-      expect(code.contains('synchronized'),
-          isFalse,
+      final String code = src.split('\n').where((String l) {
+        final String t = l.trimLeft();
+        return !(t.startsWith('*') || t.startsWith('//') || t.startsWith('/*'));
+      }).join('\n');
+      expect(code.contains('synchronized'), isFalse,
           reason: 'synchronized sur un objet différent par appelant ne '
               'sérialise rien entre composants : ReentrantLock statique est '
               'exigé');
@@ -94,14 +88,14 @@ void main() {
       }
     });
 
-    test('G1c — les mutations utilisent commit() et propagation du booléen', () {
+    test('G1c — les mutations utilisent commit() et propagation du booléen',
+        () {
       final String src = File(
               '${_racine.path}/android/app/src/main/kotlin/com/racepredictor/predict/FileNotifsNative.kt')
           .readAsStringSync();
       // La primitive d'écriture doit confirmer la persistance.
       expect(src, contains('val ok = editor.commit()'));
-      expect(src.contains('editor.apply()'),
-          isFalse,
+      expect(src.contains('editor.apply()'), isFalse,
           reason: 'apply() ne permet pas de confirmer la persistance au '
               'moment de son retour : proscrit sur cette file');
       // Le booléen doit être propagé, pas ignoré.
@@ -121,8 +115,7 @@ void main() {
       expect(_contientMutationDirecte(fauxPositif), isTrue,
           reason: 'TÉMOIN : le détecteur doit voir une écriture directe');
 
-      const String temoinNatif =
-          'await FileNotifsDart.ajouter(entree);';
+      const String temoinNatif = 'await FileNotifsDart.ajouter(entree);';
       expect(_contientMutationDirecte(temoinNatif), isFalse,
           reason: 'TÉMOIN : un appel au propriétaire natif ne doit pas être '
               'signalé comme contournement');
@@ -162,9 +155,11 @@ void main() {
               '${_racine.path}/android/app/src/main/kotlin/com/racepredictor/predict/HippiqueWorker.kt')
           .readAsStringSync();
       // TÉMOIN : on vérifie que le détecteur reconnaît le geste fautif.
-      expect(_ecritAvecApplySurFile('editor.putString(KEY_PENDING_NOTIFS, s)'
-          '; editor.apply()'),
-          isTrue, reason: 'TÉMOIN : le détecteur doit reconnaître apply()');
+      expect(
+          _ecritAvecApplySurFile('editor.putString(KEY_PENDING_NOTIFS, s)'
+              '; editor.apply()'),
+          isTrue,
+          reason: 'TÉMOIN : le détecteur doit reconnaître apply()');
       expect(_ecritAvecApplySurFile(src), isFalse,
           reason: 'aucun apply() ne doit subsister sur la file');
     });
@@ -200,7 +195,8 @@ void main() {
 
     test('G3c — la migration est déléguée, plus réimplémentée en Dart', () {
       final String src = _alerte().readAsStringSync();
-      final int debut = src.indexOf('Future<bool> _migrerFileNotificationsSiBesoin');
+      final int debut =
+          src.indexOf('Future<bool> _migrerFileNotificationsSiBesoin');
       expect(debut, greaterThan(0));
       final String corps = src.substring(debut, debut + 2200);
       expect(corps, contains('FileNotifsDart.migrer()'));
@@ -247,14 +243,15 @@ void main() {
       const String attendu = 'com.racepredictor.predict/file_notifs';
       expect(_lire('lib/services/file_notifs_native.dart'), contains(attendu));
       expect(
-          _lire('android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt'),
+          _lire(
+              'android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt'),
           contains(attendu));
     });
 
     test('G5b — chaque méthode Dart a son handler Kotlin', () {
       final String dart = _lire('lib/services/file_notifs_native.dart');
-      final String kotlin =
-          _lire('android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt');
+      final String kotlin = _lire(
+          'android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt');
       // TÉMOIN : une méthode inventée doit être détectée comme absente.
       expect(kotlin.contains('"inexistante"'), isFalse);
 
@@ -274,8 +271,8 @@ void main() {
     });
 
     test('G5c — aucun argument de type liste complète pour l\'ajout', () {
-      final String kotlin =
-          _lire('android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt');
+      final String kotlin = _lire(
+          'android/app/src/main/kotlin/com/racepredictor/predict/MainActivity.kt');
       final int i = kotlin.indexOf('"ajouter" ->');
       expect(i, greaterThan(0));
       final String bloc = kotlin.substring(i, i + 400);
@@ -298,7 +295,8 @@ String _sansTemoinNegatif(String src) {
   final int j = src.indexOf('return ecrit ? entree : null;', i);
   if (j < 0) return src;
   final int fin = src.indexOf('}', j);
-  return src.substring(0, i) + '// [temoin negatif retire de l analyse]' +
+  return src.substring(0, i) +
+      '// [temoin negatif retire de l analyse]' +
       src.substring(fin + 1);
 }
 
@@ -321,14 +319,15 @@ bool _contientMutationDirecte(String src) {
 }
 
 /// Vrai si le Worker réécrit lui-même la file par SharedPreferences.
-bool _ecritFileDirectement(String src) => RegExp(
+bool _ecritFileDirectement(String src) =>
+    RegExp(
       r'putString\(\s*KEY_PENDING_NOTIFS',
     ).hasMatch(src) ||
     RegExp(r'remove\(\s*KEY_PENDING_NOTIFS').hasMatch(src);
 
 /// Vrai si le source écrit la file puis valide avec `apply()`.
 bool _ecritAvecApplySurFile(String src) {
-  final bool ecrit = RegExp(r'(putString|remove)\(\s*KEY_PENDING_NOTIFS')
-      .hasMatch(src);
+  final bool ecrit =
+      RegExp(r'(putString|remove)\(\s*KEY_PENDING_NOTIFS').hasMatch(src);
   return ecrit && src.contains('.apply()');
 }

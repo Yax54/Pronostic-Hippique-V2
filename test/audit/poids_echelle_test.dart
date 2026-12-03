@@ -24,9 +24,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// Réplique EXACTE de `_normaliserScores` (ia_pronostic_engine.dart:224-242).
@@ -38,7 +54,11 @@ List<double> _normaliser(Map<int, double> scores) {
   final range = maxS - minS;
   if (range <= 1.0) return scores.values.toList();
   final n = vals.length;
-  final ratioNorme = n <= 6 ? 0.40 : n <= 12 ? 0.60 : 0.75;
+  final ratioNorme = n <= 6
+      ? 0.40
+      : n <= 12
+          ? 0.60
+          : 0.75;
   final ratioBrut = 1.0 - ratioNorme;
   return [
     for (final k in scores.keys.toList())
@@ -106,7 +126,8 @@ void main() {
       if (r26.join(',') != r10.join(',')) {
         coursesAvecChangement++;
         for (var i = 0; i < nbPartants; i++) {
-          maxEcartRang = math.max(maxEcartRang, (i - r10.indexOf(r26[i])).abs());
+          maxEcartRang =
+              math.max(maxEcartRang, (i - r10.indexOf(r26[i])).abs());
         }
       }
       if (r26.first != r10.first) changementsTop1++;
@@ -164,7 +185,8 @@ void main() {
     // ignore: avoid_print
     print('[C2] cheval B (forme 50, gains 90) = ${b.toStringAsFixed(6)}');
     // ignore: avoid_print
-    print('[C2] A > B ? ${a > b} — écart = ${(a - b).abs().toStringAsFixed(6)}');
+    print(
+        '[C2] A > B ? ${a > b} — écart = ${(a - b).abs().toStringAsFixed(6)}');
     // ignore: avoid_print
     print('[C2] ⇒ l\'écart vaut (90−50)×(poids forme − poids gains) = '
         '40 × ${(w["forme"]! - w["gains"]!).toStringAsFixed(6)} = '

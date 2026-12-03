@@ -33,7 +33,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import 'dart:async';
 
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -214,7 +213,8 @@ Future<void> _laisserProgresser([int tours = 24]) async {
 
 /// Avance jusqu'à ce que [condition] soit vraie, ou épuisement du budget.
 /// Retourne `true` si la condition a été observée. DÉTERMINISTE : aucune durée.
-Future<bool> _attendreQue(bool Function() condition, [int maxTours = 600]) async {
+Future<bool> _attendreQue(bool Function() condition,
+    [int maxTours = 600]) async {
   for (var i = 0; i < maxTours; i++) {
     if (condition()) return true;
     await Future<void>.delayed(Duration.zero);
@@ -309,8 +309,7 @@ const String kEloTsKey = 'elo_ratings_v2_ts';
 const String kCleTardive = 'alert_config_v2'; // index 86 sur 107
 
 /// Arrivée de 3 chevaux sur 6 partants → 2 mises à jour minimum (paires).
-final List<ZtPartant> kPartants =
-    List.generate(6, (i) => _partant(i + 1));
+final List<ZtPartant> kPartants = List.generate(6, (i) => _partant(i + 1));
 const List<int> kArrivee = <int>[1, 2, 3];
 
 void main() {
@@ -363,7 +362,8 @@ void main() {
         reason: 'TÉMOIN : la clé elo_ratings_v2 est écrite — sinon une clé '
             'absente après reset ne prouverait rien');
     expect(store.contient(kEloTsKey), isTrue,
-        reason: 'TÉMOIN : la seconde écriture de `_sauvegarder()` a lieu aussi');
+        reason:
+            'TÉMOIN : la seconde écriture de `_sauvegarder()` a lieu aussi');
 
     // Un cheval de l'arrivée voit son rating BOUGER depuis le défaut : preuve
     // que le calcul a réellement tourné (aucune formule n'est vérifiée ici).
@@ -385,7 +385,8 @@ void main() {
   //        suppression ;
   //    A5. mesure : la clé effacée est-elle recréée ?
   // ═══════════════════════════════════════════════════════════════════════
-  test('V29-A — écriture ELO suspendue, terminée APRÈS la suppression de la clé',
+  test(
+      'V29-A — écriture ELO suspendue, terminée APRÈS la suppression de la clé',
       () async {
     final elo = EloService.instance;
 
@@ -424,7 +425,8 @@ void main() {
     await _laisserProgresser();
     final remPendantSuspension =
         store.journal.skip(indexDebutReset).where((e) => e.startsWith('REM '));
-    debugPrint('V29-A drain : remPendantSuspension=${remPendantSuspension.length} '
+    debugPrint(
+        'V29-A drain : remPendantSuspension=${remPendantSuspension.length} '
         'enCours=${elo.nbEcrituresEnCours}');
 
     expect(remPendantSuspension, isEmpty,
@@ -510,7 +512,8 @@ void main() {
   //  mesure ce blocage — c'est la preuve directe que la fenêtre B est fermée
   //  PAR CONSTRUCTION et non par chance de calendrier.
   // ═══════════════════════════════════════════════════════════════════════
-  test('V29-B — le DRAIN retient le reset jusqu\'à la fin de l\'écriture engagée',
+  test(
+      'V29-B — le DRAIN retient le reset jusqu\'à la fin de l\'écriture engagée',
       () async {
     final elo = EloService.instance;
 
@@ -533,8 +536,7 @@ void main() {
 
     // ── PREUVE DU DRAIN : le reset n'aboutit pas tant que l'écriture vit ──
     await _laisserProgresser();
-    final effacementCommence =
-        store.journal.any((e) => e.startsWith('REM '));
+    final effacementCommence = store.journal.any((e) => e.startsWith('REM '));
     debugPrint('V29-B reset bloqué : termine=$resetTermine '
         'effacementCommence=$effacementCommence '
         'enCours=${elo.nbEcrituresEnCours}');
@@ -783,8 +785,7 @@ void main() {
 
     final deltaReset = elo.nbRefusParReset - refusResetAvant;
     final deltaGen = elo.nbRefusParGeneration - refusGenAvant;
-    final journalEcriture =
-        store.journal.skip(indexDebutEcriture).toList();
+    final journalEcriture = store.journal.skip(indexDebutEcriture).toList();
     debugPrint('E → deltaReset=$deltaReset deltaGen=$deltaGen '
         'journal=${journalEcriture.where((e) => e.contains(kEloKey)).toList()}');
 
@@ -841,7 +842,8 @@ void main() {
   //  par le test — précisément pour qu'il n'ait pas besoin de `getInstance()`
   //  et puisse donc aboutir pendant que l'écriture est suspendue.
   // ═══════════════════════════════════════════════════════════════════════
-  test('G — contrôle 2 : écriture née AVANT le reset, atteignant le disque APRÈS',
+  test(
+      'G — contrôle 2 : écriture née AVANT le reset, atteignant le disque APRÈS',
       () async {
     final elo = EloService.instance;
 
@@ -947,10 +949,12 @@ void main() {
     // PREUVE D'ISOLATION renforcée : les DEUX compteurs de refus restent à 0,
     // donc AUCUN autre mécanisme n'est intervenu.
     expect(deltaGen, 0,
-        reason: 'PREUVE D\'ISOLATION : le contrôle 2 de `_sauvegarder()` n\'est '
+        reason:
+            'PREUVE D\'ISOLATION : le contrôle 2 de `_sauvegarder()` n\'est '
             'plus atteint — la génération est vérifiée AVANT la mutation RAM');
     expect(deltaAbandonsGen, 1,
-        reason: 'CORRECTION : c\'est bien le CONTRÔLE DE GÉNÉRATION (contrôle G) '
+        reason:
+            'CORRECTION : c\'est bien le CONTRÔLE DE GÉNÉRATION (contrôle G) '
             'qui refuse l\'écriture née avant le reset. Sans lui (mutation M21), '
             'l\'écriture atteindrait le disque APRÈS l\'effacement et '
             'recréerait la clé supprimée');

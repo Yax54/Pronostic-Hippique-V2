@@ -34,7 +34,11 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Les 5 dates RÉELLES du corpus, au format producteur (`DDMMYYYY`).
 const List<String> kDatesCorpus = <String>[
-  '20112026', '21112026', '22112026', '23112026', '26112026',
+  '20112026',
+  '21112026',
+  '22112026',
+  '23112026',
+  '26112026',
 ];
 
 void main() {
@@ -92,8 +96,8 @@ void main() {
     const String entraineur = 'TEST ENTRAINEUR';
 
     // ── ÉCRITURE : par le chemin de PRODUCTION (clé calculée par le service).
-    final bool ecrit =
-        await CorpusPerformancesService.instance.enregistrerAssociationEntraineur(
+    final bool ecrit = await CorpusPerformancesService.instance
+        .enregistrerAssociationEntraineur(
       dateStr: dateStr,
       numR: 1,
       numC: 1,

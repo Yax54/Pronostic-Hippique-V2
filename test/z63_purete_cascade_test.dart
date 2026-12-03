@@ -91,7 +91,8 @@ String _sansCommentaires(String src) {
   final marqueur = RegExp(r'\bRecommandationPari\s+cascadeRecommandation\s*\(');
   final m = marqueur.firstMatch(src);
   expect(m, isNotNull,
-      reason: 'GARDE DE PRÉCONDITION : la fonction `cascadeRecommandation` doit '
+      reason:
+          'GARDE DE PRÉCONDITION : la fonction `cascadeRecommandation` doit '
           'exister avec sa signature publique. Si elle est renommée, ce test '
           'doit être mis à jour explicitement, pas contourné');
   final debut = m!.start;
@@ -133,8 +134,7 @@ String _sansCommentaires(String src) {
   expect(fermantCorps, isPositive, reason: 'GARDE : accolade de fin de corps');
 
   final ligneDebut = '\n'.allMatches(src.substring(0, debut)).length + 1;
-  final ligneFin =
-      '\n'.allMatches(src.substring(0, fermantCorps)).length + 1;
+  final ligneFin = '\n'.allMatches(src.substring(0, fermantCorps)).length + 1;
   return (
     debut: ligneDebut,
     fin: ligneFin,
@@ -167,7 +167,8 @@ void main() {
   });
 
   group('Z63-Q — pureté de `cascadeRecommandation`', () {
-    test('Q.1 — ses PARAMÈTRES sont exactement les sept déclarés, tous '
+    test(
+        'Q.1 — ses PARAMÈTRES sont exactement les sept déclarés, tous '
         '`required` : aucune entrée implicite', () {
       final signature = params;
       final paramsTrouves = RegExp(r'required\s+([\w<>?]+)\s+(\w+)')
@@ -177,18 +178,21 @@ void main() {
 
       debugPrint('[Z63-Q.1] paramètres = $paramsTrouves');
 
-      expect(paramsTrouves, <String>[
-        'course:ZtCourse',
-        'seuils:SeuilsConfianceAdaptatifs',
-        'scoreConf:double',
-        'score2nd:double?',
-        'score3:double?',
-        'score4:double?',
-        'coteTop:double',
-      ], reason: 'GARDE STRUCTUREL : sept paramètres, tous requis. Aucun '
-          'paramètre optionnel avec valeur par défaut ne pourrait masquer une '
-          'entrée implicite (ex. `SeuilsConfianceAdaptatifs()` construit sur '
-          'place). Toute évolution de cette signature doit être explicite');
+      expect(
+          paramsTrouves,
+          <String>[
+            'course:ZtCourse',
+            'seuils:SeuilsConfianceAdaptatifs',
+            'scoreConf:double',
+            'score2nd:double?',
+            'score3:double?',
+            'score4:double?',
+            'coteTop:double',
+          ],
+          reason: 'GARDE STRUCTUREL : sept paramètres, tous requis. Aucun '
+              'paramètre optionnel avec valeur par défaut ne pourrait masquer une '
+              'entrée implicite (ex. `SeuilsConfianceAdaptatifs()` construit sur '
+              'place). Toute évolution de cette signature doit être explicite');
 
       expect(signature.contains('required double? score2nd'), isTrue,
           reason: 'PRÉCISION : `score2nd`, `score3`, `score4` sont '
@@ -199,7 +203,8 @@ void main() {
               'aucune constante de décision cachée dans l\'en-tête');
     });
 
-    test('Q.2 — son corps ne lit AUCUN état évolutif : ni horloge, ni '
+    test(
+        'Q.2 — son corps ne lit AUCUN état évolutif : ni horloge, ni '
         'singleton de service, ni aléa, ni disque, ni réseau', () {
       // Motifs d'impureté, chacun avec la raison de son interdiction.
       final motifs = <String, String>{
@@ -227,8 +232,8 @@ void main() {
       for (final e in motifs.entries) {
         final m = RegExp(e.key, multiLine: true).firstMatch(corps);
         if (m != null) {
-          final ligne = ligneDebut +
-              '\n'.allMatches(corps.substring(0, m.start)).length;
+          final ligne =
+              ligneDebut + '\n'.allMatches(corps.substring(0, m.start)).length;
           impuretes.add('${e.value} (« ${m.group(0)} » ligne ≈ $ligne)');
         }
       }
@@ -245,7 +250,8 @@ void main() {
               'validité');
     });
 
-    test('Q.3 — les DÉPENDANCES appelées depuis son corps sont elles-mêmes '
+    test(
+        'Q.3 — les DÉPENDANCES appelées depuis son corps sont elles-mêmes '
         'pures (liste mesurée, pas supposée)', () {
       // 1) On recense les FONCTIONS DÉCLARÉES dans le fichier (signature en
       //    début de ligne : un type de retour, puis un nom commençant en
@@ -253,10 +259,12 @@ void main() {
       //    ce ne sont pas des dépendances de calcul.
       final fonctions = <String, int>{};
       final declaration = RegExp(
-          r'^(?:[A-Za-z_][\w<>?, ]*?)\s+(_?[a-z]\w*)\s*\(', multiLine: true);
+          r'^(?:[A-Za-z_][\w<>?, ]*?)\s+(_?[a-z]\w*)\s*\(',
+          multiLine: true);
       for (final m in declaration.allMatches(sansComm)) {
         final nom = m.group(1)!;
-        final ligne = '\n'.allMatches(sansComm.substring(0, m.start)).length + 1;
+        final ligne =
+            '\n'.allMatches(sansComm.substring(0, m.start)).length + 1;
         fonctions[nom] = ligne;
       }
       debugPrint('[Z63-Q.3] fonctions du fichier : $fonctions');
@@ -265,8 +273,20 @@ void main() {
       //    hors constructeurs (Commence par une majuscule = constructeur ou
       //    type, pas une dépendance de calcul).
       final motsReserves = <String>{
-        'if', 'for', 'while', 'switch', 'return', 'catch', 'assert',
-        'super', 'this', 'required', 'final', 'var', 'else', 'case',
+        'if',
+        'for',
+        'while',
+        'switch',
+        'return',
+        'catch',
+        'assert',
+        'super',
+        'this',
+        'required',
+        'final',
+        'var',
+        'else',
+        'case',
       };
       final appels = RegExp(r'\b([a-zA-Z_]\w*)\s*\(')
           .allMatches(corps)
@@ -277,11 +297,11 @@ void main() {
         ..sort();
       final appelsFonctions =
           appels.where((n) => fonctions.containsKey(n)).toList();
-      final appelsConstructeurs =
-          appels.where((n) => !fonctions.containsKey(n) && n[0] == n[0].toUpperCase()).toList();
+      final appelsConstructeurs = appels
+          .where((n) => !fonctions.containsKey(n) && n[0] == n[0].toUpperCase())
+          .toList();
       final appelsInconnus = appels
-          .where((n) =>
-              !fonctions.containsKey(n) && n[0] != n[0].toUpperCase())
+          .where((n) => !fonctions.containsKey(n) && n[0] != n[0].toUpperCase())
           .toList();
 
       debugPrint('[Z63-Q.3] appels de fonctions internes : $appelsFonctions');
@@ -299,15 +319,16 @@ void main() {
               'une fonction interne — sinon ce verrou ne testerait rien');
 
       // 3) Chaque fonction interne appelée doit être PURE.
-      final motifsInterdits = RegExp(
-          r'DateTime\.now|\.instance\b|\bRandom\b|\bSharedPreferences\b|'
-          r'\bFirestore\b|\.get\(|\bFile\(');
+      final motifsInterdits =
+          RegExp(r'DateTime\.now|\.instance\b|\bRandom\b|\bSharedPreferences\b|'
+              r'\bFirestore\b|\.get\(|\bFile\(');
       for (final nom in appelsFonctions) {
         final bloc = _blocDeFonction(sansComm, nom);
         expect(bloc, isNotNull,
             reason: 'DÉPENDANCE : le corps de `$nom` doit être extractible');
         final faute = motifsInterdits.firstMatch(bloc!);
-        debugPrint('[Z63-Q.3] $nom → impureté : ${faute?.group(0) ?? "aucune"}');
+        debugPrint(
+            '[Z63-Q.3] $nom → impureté : ${faute?.group(0) ?? "aucune"}');
         expect(faute, isNull,
             reason: 'DÉPENDANCE PURE : `$nom`, appelée par la cascade, ne doit '
                 'pas lire d\'état évolutif (trouvé: « ${faute?.group(0)} »). '
@@ -315,7 +336,8 @@ void main() {
       }
     });
 
-    test('Q.4 — deux appels avec des arguments IDENTIQUES rendent le MÊME '
+    test(
+        'Q.4 — deux appels avec des arguments IDENTIQUES rendent le MÊME '
         'verdict, y compris quand l\'état global change entre les deux', () {
       final course = ZtCourse(
         numCourse: 1,
@@ -360,13 +382,13 @@ void main() {
 
       expect(b.typePari, a.typePari, reason: 'PURETÉ : typePari identique');
       expect(b.conseil, a.conseil, reason: 'PURETÉ : conseil identique');
-      expect(b.nbNumeros, a.nbNumeros,
-          reason: 'PURETÉ : nbNumeros identique');
+      expect(b.nbNumeros, a.nbNumeros, reason: 'PURETÉ : nbNumeros identique');
       expect(b.coteDisponible, a.coteDisponible,
           reason: 'PURETÉ : disponibilité de cote identique');
     });
 
-    test('Q.5 — la cascade ne modifie PAS la course reçue (aucun effet de '
+    test(
+        'Q.5 — la cascade ne modifie PAS la course reçue (aucun effet de '
         'bord sur son argument)', () {
       final partants = <ZtPartant>[
         for (var i = 1; i <= 4; i++)
@@ -402,7 +424,9 @@ void main() {
         dateStr: '03122026',
       );
 
-      final avantScores = {for (final p in course.partants) p.numero: p.scoreIA};
+      final avantScores = {
+        for (final p in course.partants) p.numero: p.scoreIA
+      };
       final avantRangs = {for (final p in course.partants) p.numero: p.rang};
       final avantCotes = {for (final p in course.partants) p.numero: p.cote};
       final avantNb = course.partants.length;
@@ -417,18 +441,18 @@ void main() {
         coteTop: 5.0,
       );
 
-      expect({for (final p in course.partants) p.numero: p.scoreIA},
-          avantScores,
+      expect(
+          {for (final p in course.partants) p.numero: p.scoreIA}, avantScores,
           reason: 'PURETÉ : les scores de l\'argument sont intacts');
       expect({for (final p in course.partants) p.numero: p.rang}, avantRangs,
           reason: 'PURETÉ : les rangs sont intacts');
       expect({for (final p in course.partants) p.numero: p.cote}, avantCotes,
           reason: 'PURETÉ : les cotes sont intactes');
       expect(course.partants.length, avantNb,
-          reason: 'PURETÉ : la liste de partants n\'est ni tronquée ni étendue');
+          reason:
+              'PURETÉ : la liste de partants n\'est ni tronquée ni étendue');
       expect(course.isQuarte, isTrue,
-          reason: 'PURETÉ : les drapeaux de la course sont intacts')
-      ;
+          reason: 'PURETÉ : les drapeaux de la course sont intacts');
     });
   });
 }

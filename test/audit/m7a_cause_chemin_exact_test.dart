@@ -64,10 +64,10 @@ class _Trace {
   }
 
   /// Ce que M7-a compte réellement.
-  int get ceQueCompteM7a =>
-      chemins.where((p) => !p.contains('performances-detaillees') &&
-              !p.contains('participants'))
-          .length;
+  int get ceQueCompteM7a => chemins
+      .where((p) =>
+          !p.contains('performances-detaillees') && !p.contains('participants'))
+      .length;
 
   /// Le nombre de cycles de rafraîchissement RÉELS = appels vers `/programme/<date>`
   /// sans suffixe /R../C..

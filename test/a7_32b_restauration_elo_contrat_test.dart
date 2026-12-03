@@ -183,7 +183,10 @@ String _cleElo(String nom) => '${nom.toUpperCase()}|TROT_ATTELE';
 Map<String, dynamic> _payloadElo() => <String, dynamic>{
       for (final n in <String>['A7R ALPHA', 'A7R BRAVO'])
         _cleElo(n): <String, dynamic>{
-          'nom': n, 'rating': 1600.0, 'nb': 12, 'var': 2.5,
+          'nom': n,
+          'rating': 1600.0,
+          'nb': 12,
+          'var': 2.5,
         },
     };
 
@@ -224,13 +227,19 @@ Map<String, dynamic> _backupAvecElo({bool avecElo = true}) => <String, dynamic>{
       'version': '9.1',
       'dateBackup': '2026-01-15T10:00:00.000',
       'profil': <String, dynamic>{
-        'profil_nom': <String, dynamic>{'type': 'String', 'value': 'PROFIL LOCAL'},
+        'profil_nom': <String, dynamic>{
+          'type': 'String',
+          'value': 'PROFIL LOCAL'
+        },
       },
       if (avecElo)
         'elo_service': <String, dynamic>{
           for (final n in <String>['A7R ALPHA', 'A7R BRAVO'])
             _cleElo(n): <String, dynamic>{
-              'nom': n, 'rating': 1600.0, 'nb': 12, 'var': 2.5,
+              'nom': n,
+              'rating': 1600.0,
+              'nb': 12,
+              'var': 2.5,
             },
         },
     };
@@ -254,10 +263,8 @@ void main() {
         'avertissement=${res.avertissementElo} | '
         'nbCles=${res.nbClesRestaurees} | disque=${_store.contient(kCleElo)}');
 
-    expect(res.succes, isTrue,
-        reason: 'la restauration générale doit réussir');
-    expect(res.nbEloRestaures, 2,
-        reason: 'deux ratings sont chargés en RAM');
+    expect(res.succes, isTrue, reason: 'la restauration générale doit réussir');
+    expect(res.nbEloRestaures, 2, reason: 'deux ratings sont chargés en RAM');
     expect(res.avertissementElo, isNull,
         reason: 'persistance confirmée ⇒ aucun avertissement ELO');
   });
@@ -266,7 +273,8 @@ void main() {
   //  R2 — `setString` REFUSE : avertissement, `succes` INTACT,
   //       autres groupes INTACTS, `nbClesRestaurees` INTACT
   // ═════════════════════════════════════════════════════════════════════════
-  test('R2 — setString refuse : avertissement, succes et autres groupes intacts',
+  test(
+      'R2 — setString refuse : avertissement, succes et autres groupes intacts',
       () async {
     // Mesure de référence, store sain, MÊME sauvegarde.
     final reference = await _restaurerDepuis(_backupAvecElo());
@@ -297,7 +305,8 @@ void main() {
     expect(res.avertissementElo, contains('inchangé'),
         reason: 'le message doit explicitement écarter « disque inchangé »');
     expect(res.nbClesRestaurees, nbClesRef,
-        reason: '`nbClesRestaurees` ne doit PAS bouger : l\'ELO n\'y entre pas');
+        reason:
+            '`nbClesRestaurees` ne doit PAS bouger : l\'ELO n\'y entre pas');
     expect(res.nbProfil, nbProfilRef,
         reason: 'les autres groupes doivent être restaurés à l\'identique');
     expect(res.nbEloRestaures, 2,
@@ -344,8 +353,7 @@ void main() {
     expect(res.avertissementElo, isNotNull,
         reason: 'la charge illisible doit être SIGNALÉE');
     expect(res.avertissementElo, contains('illisible'));
-    expect(res.nbEloRestaures, 0,
-        reason: 'aucun rating n\'a pu être chargé');
+    expect(res.nbEloRestaures, 0, reason: 'aucun rating n\'a pu être chargé');
   });
 
   // ═════════════════════════════════════════════════════════════════════════

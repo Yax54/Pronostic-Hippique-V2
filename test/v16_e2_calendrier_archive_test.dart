@@ -210,13 +210,27 @@ IaPronostic _pronoPerdant({
 Map<String, Object> _prefsPoids() => <String, Object>{
       'ia_precision_migrated_v3': true,
       _kPoidsKey: json.encode(<String, dynamic>{
-        'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
-        'nbMisesAJour': 0, 'calibrationScore': 50.0,
+        'forme': 0.25,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
+        'nbMisesAJour': 0,
+        'calibrationScore': 50.0,
       }),
       _kSeuilsKey: json.encode(<String, dynamic>{}),
     };
@@ -294,8 +308,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.containsKey(7), isTrue,
           reason: 'le jour 7 doit être alimenté par l\'archive seule');
       expect(d[7]!.nbCourses, 1);
@@ -311,8 +325,8 @@ void main() {
       // On oublie le chargement : archive vide du point de vue du service.
       IaArchiveService.instance.oublierChargementPourTest();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.containsKey(7), isFalse,
           reason: 'sans archive chargée, aucune journée inventée');
     });
@@ -332,8 +346,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.keys.toSet(), containsAll(<int>[3, 10, 20]));
       expect(d.length, 3);
     });
@@ -377,10 +391,11 @@ void main() {
       expect(active.resultatsReels, isTrue);
       expect(archive.resultatsReels, isTrue);
       expect(IaArchiveService.comparerAutorite(archive, active), greaterThan(0),
-          reason: 'prérequis : l\'archive est plus autoritaire (plus complète)');
+          reason:
+              'prérequis : l\'archive est plus autoritaire (plus complète)');
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[5]!.nbCourses, 1, reason: 'aucun doublon');
       expect(d[5]!.pronostics.length, 1,
           reason: 'une seule entrée par course : jamais deux journées '
@@ -435,14 +450,15 @@ void main() {
 
       // Prérequis : l'actif est bien non résolu (rang 0), l'archive résolue
       // complète (rang 2). C'est exactement le cas de la règle 4.
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse);
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse);
       expect(
           IaArchiveService.rangDe(
               IaArchiveService.instance.versionRetenue(cle)!),
           2);
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.containsKey(8), isTrue,
           reason: 'A2 : une fiche active NON RÉSOLUE ne masque plus une fiche '
               'archivée RÉSOLUE — la journée redevient visible');
@@ -452,7 +468,8 @@ void main() {
           reason: 'la version retenue est la version résolue');
 
       // Non-régression : la mémoire active n'a PAS été modifiée par la lecture.
-      expect(IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
+      expect(
+          IaMemoryService.instance.getPronostic(cle)?.resultatsReels, isFalse,
           reason: 'aucune réinjection ni complétion sur place de la fiche '
               'active');
     });
@@ -463,8 +480,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
 
   group('C — filtres inchangés', () {
-    test('C-1 — pronostic archivé NON RÉSOLU : aucune journée créée',
-        () async {
+    test('C-1 — pronostic archivé NON RÉSOLU : aucune journée créée', () async {
       final jour = _jour(11);
       await _archiver([
         _prono(courseKey: _cleCourse(1, 1, jour), date: jour, resolu: false),
@@ -483,9 +499,7 @@ void main() {
       final jour = _jour(12);
       await _archiver([
         _pronoGagnant(
-            courseKey: _cleCourse(1, 1, jour),
-            date: jour,
-            typePari: 'Inconnu'),
+            courseKey: _cleCourse(1, 1, jour), date: jour, typePari: 'Inconnu'),
         _pronoGagnant(
             courseKey: _cleCourse(1, 2, jour),
             date: jour,
@@ -516,8 +530,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.keys.toSet(), <int>{13});
     });
 
@@ -528,15 +542,13 @@ void main() {
         _pronoGagnant(courseKey: _cleCourse(1, 1, jour), date: jour),
         _prono(courseKey: _cleCourse(1, 2, jour), date: jour, resolu: false),
         _pronoGagnant(
-            courseKey: _cleCourse(1, 3, jour),
-            date: jour,
-            typePari: 'Inconnu'),
+            courseKey: _cleCourse(1, 3, jour), date: jour, typePari: 'Inconnu'),
       ]);
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[14]!.nbCourses, 1);
       expect(d[14]!.nbBons, 1);
     });
@@ -556,8 +568,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[16]!.palier, PalierCalendrier.or);
       expect(d[16]!.nbCourses, 2);
       expect(d[16]!.nbBons, 1);
@@ -573,14 +585,13 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[17]!.palier, PalierCalendrier.rouge);
       expect(d[17]!.nbBons, 0);
     });
 
-    test('D-3 — ordre exact calculé de la même façon sur l\'archive',
-        () async {
+    test('D-3 — ordre exact calculé de la même façon sur l\'archive', () async {
       final jour = _jour(18);
       await _archiver([
         _prono(
@@ -595,8 +606,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[18]!.nbOrdre, 1);
       expect(d[18]!.nbDesordre, 0);
     });
@@ -609,8 +620,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[19]!.hasBestBet, isFalse,
           reason: 'sans entrée premium pour ce jour, aucune étoile');
       expect(
@@ -651,16 +662,18 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
-      expect(d[21]!.nbCourses, 1, reason: 'une seule journée, une seule course');
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
+      expect(d[21]!.nbCourses, 1,
+          reason: 'une seule journée, une seule course');
       expect(d[21]!.pronostics.length, 1);
       expect(d[21]!.pronostics.single.arriveeReelle, isNotNull,
           reason: 'la version retenue doit être la version complète');
       expect(d[21]!.nbBons, 1);
     });
 
-    test('E-2 — version retenue hors mois : aucune résurrection par la '
+    test(
+        'E-2 — version retenue hors mois : aucune résurrection par la '
         'version écartée', () async {
       final mars = _jour(22);
       final avril = DateTime(2024, 4, 22);
@@ -682,8 +695,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.containsKey(22), isFalse,
           reason: 'la version retenue (avril) est hors mois : rien à afficher');
     });
@@ -704,8 +717,8 @@ void main() {
       await IaArchiveService.instance.charger();
 
       final avant = IaMemoryService.instance.pronostics.length;
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       final apres = IaMemoryService.instance.pronostics.length;
 
       expect(apres, avant);
@@ -726,10 +739,10 @@ void main() {
       await IaArchiveService.instance.charger();
 
       final avant = IaArchiveService.instance.nbVersionsArchivees;
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(IaArchiveService.instance.nbVersionsArchivees, avant);
     });
 
@@ -742,8 +755,8 @@ void main() {
       await IaArchiveService.instance.charger();
 
       final lecturesAvant = _store.nbLectures;
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(_store.nbLectures, lecturesAvant,
           reason: 'la fusion travaille exclusivement en RAM');
     });
@@ -782,8 +795,8 @@ void main() {
       // Volontairement : PAS de charger().
       IaArchiveService.instance.oublierChargementPourTest();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.keys.toSet(), <int>{2});
     });
 
@@ -870,8 +883,8 @@ void main() {
       expect(notifications, 1,
           reason: 'les appels concurrents partagent un seul cycle');
       expect(IaArchiveService.instance.archiveDisponible, isTrue);
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[29]!.nbCourses, 1);
     });
 
@@ -935,8 +948,8 @@ void main() {
 
       expect(IaArchiveService.instance.archiveDisponible, isTrue);
       expect(IaArchiveService.instance.derniereErreurChargement, isNull);
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[30]!.nbCourses, 1,
           reason: 'la reprise doit rendre l\'archive exploitable');
     });
@@ -976,8 +989,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.keys.toSet(), <int>{2, 4, 6, 8, 10});
       expect(d.length, 5);
     });
@@ -995,15 +1008,16 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[3]!.nbCourses, 2);
       expect(d[3]!.nbBons, 1);
       expect(d[3]!.pronostics.map((p) => p.courseKey),
           contains(_cleCourse(1, 9, jour)));
     });
 
-    test('I-3 — même courseKey sur le même jour : mémoire gagne, pas de '
+    test(
+        'I-3 — même courseKey sur le même jour : mémoire gagne, pas de '
         'doublon', () async {
       final jour = _jour(5);
       final cle = _cleCourse(1, 1, jour);
@@ -1015,8 +1029,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d[5]!.nbCourses, 1);
       expect(d[5]!.nbBons, 1, reason: 'version mémoire conservée');
     });
@@ -1044,8 +1058,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.keys.toSet(), <int>{14, 15, 16});
     });
 
@@ -1070,8 +1084,8 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final d = IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      final d = IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
       expect(d.containsKey(17), isFalse);
     });
 
@@ -1095,8 +1109,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
 
   group('J — aucune réinjection dans l\'apprentissage', () {
-    test('J-1 — poids et seuils strictement inchangés après lecture',
-        () async {
+    test('J-1 — poids et seuils strictement inchangés après lecture', () async {
       final jour = _jour(20);
       await _archiver([
         _pronoGagnant(courseKey: _cleCourse(1, 1, jour), date: jour),
@@ -1104,21 +1117,19 @@ void main() {
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
 
-      final poidsAvant =
-          json.encode(IaMemoryService.instance.poids.toJson());
+      final poidsAvant = json.encode(IaMemoryService.instance.poids.toJson());
       final seuilsAvant =
           json.encode(IaMemoryService.instance.seuilsConfiance.toJson());
 
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
 
       expect(json.encode(IaMemoryService.instance.poids.toJson()), poidsAvant);
       expect(json.encode(IaMemoryService.instance.seuilsConfiance.toJson()),
           seuilsAvant);
     });
 
-    test('J-2 — mémoire de travail strictement inchangée (contenu)',
-        () async {
+    test('J-2 — mémoire de travail strictement inchangée (contenu)', () async {
       final jourMem = _jour(21);
       await _preparerMemoire([
         _pronoGagnant(courseKey: _cleCourse(1, 1, jourMem), date: jourMem),
@@ -1134,8 +1145,8 @@ void main() {
       ]);
       IaArchiveService.instance.oublierChargementPourTest();
       await IaArchiveService.instance.charger();
-      IaMemoryService.instance.donneesCalendrierJour(
-          _moisRef.year, _moisRef.month);
+      IaMemoryService.instance
+          .donneesCalendrierJour(_moisRef.year, _moisRef.month);
 
       final apres = IaMemoryService.instance.pronostics
           .map((p) => json.encode(p.toJson()))

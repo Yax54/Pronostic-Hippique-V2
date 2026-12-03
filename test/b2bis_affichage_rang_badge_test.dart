@@ -31,13 +31,29 @@ import 'package:pronostic_hippique/widgets/arrivee_officielle_groupes_widget.dar
 // ─── Les trois arrivées réelles à ex æquo (mesurées) ────────────────────────
 
 const List<List<int>> _r5c5 = [
-  [2], [4], [5, 7], [8], [3], [6]
+  [2],
+  [4],
+  [5, 7],
+  [8],
+  [3],
+  [6]
 ];
 const List<List<int>> _r6c5 = [
-  [12], [1, 7], [9], [2], [10], [8], [6], [13], [5]
+  [12],
+  [1, 7],
+  [9],
+  [2],
+  [10],
+  [8],
+  [6],
+  [13],
+  [5]
 ];
 const List<List<int>> _r5c7 = [
-  [4], [6], [1, 5], [2]
+  [4],
+  [6],
+  [1, 5],
+  [2]
 ];
 
 // ─── Harnais : monte le composant réel, sur fond sombre comme l'application ──
@@ -96,7 +112,8 @@ int _nb(WidgetTester tester, String v) =>
   expect(containers, findsWidgets);
   final conteneur = containers.first;
   final textes = tester
-      .widgetList<Text>(find.descendant(of: conteneur, matching: find.byType(Text)))
+      .widgetList<Text>(
+          find.descendant(of: conteneur, matching: find.byType(Text)))
       .map((t) => t.data)
       .toList();
   final badges = find
@@ -120,8 +137,8 @@ void main() {
 
     test('R6C5 : les deux ex æquo du 2e rang sont tous deux 2e', () {
       // 12→1, 1→2, 7→2, 9→4, 2→5, 10→6, 8→7, 6→8, 13→9, 5→10
-      expect(rangsParCheval(_r6c5),
-          equals(<int>[1, 2, 2, 4, 5, 6, 7, 8, 9, 10]));
+      expect(
+          rangsParCheval(_r6c5), equals(<int>[1, 2, 2, 4, 5, 6, 7, 8, 9, 10]));
     });
 
     test('R5C7 : [1,2,3,3,5]', () {
@@ -151,7 +168,11 @@ void main() {
 
     test('sans ex æquo : rangs strictement consécutifs 1..n', () {
       const normal = <List<int>>[
-        [1], [2], [3], [4], [5]
+        [1],
+        [2],
+        [3],
+        [4],
+        [5]
       ];
       expect(rangsParCheval(normal), equals(<int>[1, 2, 3, 4, 5]));
     });
@@ -248,7 +269,8 @@ void main() {
       expect(_sousNumero(tester, 1).badge, isTrue);
       expect(_sousNumero(tester, 7).badge, isTrue);
       for (final n in <int>[12, 9, 2, 10, 8, 6, 13, 5]) {
-        expect(_sousNumero(tester, n).badge, isFalse, reason: 'N°$n sans badge');
+        expect(_sousNumero(tester, n).badge, isFalse,
+            reason: 'N°$n sans badge');
       }
     });
 
@@ -270,7 +292,8 @@ void main() {
       expect(_sousNumero(tester, 1).badge, isTrue);
       expect(_sousNumero(tester, 5).badge, isTrue);
       for (final n in <int>[4, 6, 2]) {
-        expect(_sousNumero(tester, n).badge, isFalse, reason: 'N°$n sans badge');
+        expect(_sousNumero(tester, n).badge, isFalse,
+            reason: 'N°$n sans badge');
       }
     });
   });
@@ -282,8 +305,10 @@ void main() {
     testWidgets('le badge réutilise kCouleurBadgeExAequo, taille 10',
         (tester) async {
       await _monter(tester, _r5c5);
-      final t = tester.widget<Text>(
-          find.descendant(of: find.byType(BadgeExAequo), matching: find.byType(Text)).first);
+      final t = tester.widget<Text>(find
+          .descendant(
+              of: find.byType(BadgeExAequo), matching: find.byType(Text))
+          .first);
       expect(t.data, 'Ex æquo');
       expect(t.style!.fontSize, 10.0, reason: 'taille du badge inchangée');
       expect(t.style!.color, kCouleurBadgeExAequo);
@@ -320,8 +345,10 @@ void main() {
       expect(find.byType(Card), findsNothing);
       // Les conteneurs des chevaux gardent des fonds translucides (alpha < 255)
       // ou nuls : aucune surface opaque nouvelle.
-      for (final e in find.descendant(
-              of: find.byType(LigneArriveeExAequo), matching: find.byType(Container))
+      for (final e in find
+          .descendant(
+              of: find.byType(LigneArriveeExAequo),
+              matching: find.byType(Container))
           .evaluate()) {
         final c = e.widget as Container;
         final d = c.decoration;
@@ -342,7 +369,8 @@ void main() {
       const Size(360, 640),
       const Size(400, 900),
     ]) {
-      testWidgets('R6C5 (10 chevaux) sans débordement à ${taille.width.toInt()} dp',
+      testWidgets(
+          'R6C5 (10 chevaux) sans débordement à ${taille.width.toInt()} dp',
           (tester) async {
         await _monter(tester, _r6c5, fontSize: 15, taille: taille);
         expect(tester.takeException(), isNull,
@@ -383,9 +411,15 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('B2B-A/6 — absence d\'ex æquo', () {
     test('arriveeAvecExAequo reste faux sur une arrivée normale', () {
-      expect(arriveeAvecExAequo(const <List<int>>[
-        [1], [2], [3], [4], [5]
-      ]), isFalse);
+      expect(
+          arriveeAvecExAequo(const <List<int>>[
+            [1],
+            [2],
+            [3],
+            [4],
+            [5]
+          ]),
+          isFalse);
       expect(arriveeAvecExAequo(null), isFalse);
       expect(arriveeAvecExAequo(const <List<int>>[]), isFalse);
     });

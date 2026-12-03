@@ -59,7 +59,8 @@ String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.year}';
 
 /// Affichage d'une arrivée. `[]` si vide, `null` si absente.
-String _arr(List<int>? a) => a == null ? 'null' : (a.isEmpty ? '[]' : a.join('-'));
+String _arr(List<int>? a) =>
+    a == null ? 'null' : (a.isEmpty ? '[]' : a.join('-'));
 
 // ───────────────── Faux serveur PMU (aucun appel réel) ─────────────────────
 
@@ -184,12 +185,25 @@ Future<bool> _attendreQue(bool Function() c, {int ms = 4000}) async {
 // ─────────────────────────── État simulé ───────────────────────────────────
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 Map<String, Object> _prefs({
@@ -223,8 +237,14 @@ Map<String, Object> _prefs({
 /// 8 partants dont l'arrivée comportait un 9e cheval — un cas qui n'existe
 /// pas en production. La liste a été complétée pour redevenir conforme.
 const Map<String, double> _scoresFavori4 = <String, double>{
-  '4': 95.0, '7': 88.0, '2': 70.0, '9': 60.0,
-  '1': 55.0, '3': 40.0, '5': 30.0, '6': 20.0,
+  '4': 95.0,
+  '7': 88.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
+  '3': 40.0,
+  '5': 30.0,
+  '6': 20.0,
   '8': 25.0,
 };
 
@@ -386,9 +406,8 @@ class _Mesure {
 }
 
 /// Signature d'un observateur de mise à jour ELO.
-typedef _ObserveurElo = void Function(
-    List<int> arrivee, List<ZtPartant> partants, String discipline,
-    String? courseKey);
+typedef _ObserveurElo = void Function(List<int> arrivee,
+    List<ZtPartant> partants, String discipline, String? courseKey);
 
 /// Espion qui relaie l'observation sans RIEN changer au déroulement.
 ///
@@ -421,8 +440,8 @@ Future<Map<String, double>> _ratingsSurDisque(List<String> noms) async {
     for (final e in data.entries) {
       // Clé de production : « NOM|DISCIPLINE », éventuellement « NOM| ».
       if (e.key.split('|').first == norm) {
-        res[e.key] = ((e.value as Map<String, dynamic>)['rating'] as num)
-            .toDouble();
+        res[e.key] =
+            ((e.value as Map<String, dynamic>)['rating'] as num).toDouble();
       }
     }
   }
@@ -573,8 +592,7 @@ Future<_Mesure> _mesurerP4({
   return _Mesure(
     arrivee: p?.arriveeReelle,
     resultatsReels: p?.resultatsReels ?? false,
-    nbMisesAJourPoids:
-        IaMemoryService.instance.poids.nbMisesAJour - poidsAvant,
+    nbMisesAJourPoids: IaMemoryService.instance.poids.nbMisesAJour - poidsAvant,
     nbChevauxElo: EloService.instance.nbChevauxSuivis - eloAvant,
     nbPartantsEnMemoire: nbEnMemoire,
     arriveeElo: arriveeTransmise,
@@ -737,7 +755,9 @@ void main() {
         m.arrivee == null ? 'PASS' : 'FAIL');
     _ligne('P4 / 99 + 9 partants', 'resultatsReels=false',
         '${m.resultatsReels}', m.resultatsReels == false ? 'PASS' : 'FAIL');
-    _ligne('P4 / 99 + 9 partants', 'poids inchangés',
+    _ligne(
+        'P4 / 99 + 9 partants',
+        'poids inchangés',
         'ΔnbMisesAJour=${m.nbMisesAJourPoids}',
         m.nbMisesAJourPoids == 0 ? 'PASS' : 'FAIL');
     _ligne('P4 / 99 + 9 partants', 'ELO inchangé', 'Δchevaux=${m.nbChevauxElo}',
@@ -786,7 +806,9 @@ void main() {
     // pas que l'absence de mise à jour du scénario refusé vient du refus.
     _ligne('P4 / 7-4-2-9-1', 'ELO mis à jour', 'Δchevaux=${m.nbChevauxElo}',
         m.nbChevauxElo > 0 ? 'PASS' : 'FAIL');
-    _ligne('P4 / 7-4-2-9-1', 'arrivée reçue par EloService',
+    _ligne(
+        'P4 / 7-4-2-9-1',
+        'arrivée reçue par EloService',
         m.arriveeElo?.join('-') ?? 'JAMAIS ATTEINTE',
         m.arriveeElo == null ? 'FAIL' : 'PASS');
 
@@ -826,7 +848,8 @@ void main() {
             'Cette assertion sépare « jamais atteinte » de « atteinte sans '
             'effet », ce que le seul delta ne permettait pas');
     expect(m.arriveeElo, equals(<int>[7, 4, 2, 9, 1]),
-        reason: 'l\'arrivée reçue par EloService est celle qui a été enregistrée');
+        reason:
+            'l\'arrivée reçue par EloService est celle qui a été enregistrée');
     expect(m.etatPersistanceElo, 'persistee',
         reason: 'la persistance des ratings doit être CONFIRMÉE, pas seulement '
             'tentée (EtatPersistanceElo.persistee)');
@@ -884,8 +907,7 @@ void main() {
   //  Attendu : l'absence de liste n'est PAS une preuve d'incohérence → aucun
   //  refus au motif du 99. Mesure : l'arrivée est conservée TELLE QUELLE.
   // ═══════════════════════════════════════════════════════════════════════
-  test('P4 — liste indisponible ≠ liste incohérente : 99 non refusé',
-      () async {
+  test('P4 — liste indisponible ≠ liste incohérente : 99 non refusé', () async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     final m = await _mesurerP4(
       nbPartants: 0,
@@ -925,7 +947,9 @@ void main() {
         m.nbPartantsEnMemoire == 9 ? 'PASS' : 'FAIL');
     _ligne('P5 / 99 + 9 partants', 'aucune arrivée enregistrée (99 refusé)',
         _arr(m.arrivee), (m.arrivee?.contains(99) ?? false) ? 'FAIL' : 'PASS');
-    _ligne('P5 / 99 + 9 partants', 'poids inchangés',
+    _ligne(
+        'P5 / 99 + 9 partants',
+        'poids inchangés',
         'ΔnbMisesAJour=${m.nbMisesAJourPoids}',
         m.nbMisesAJourPoids == 0 ? 'PASS' : 'FAIL');
 
@@ -966,8 +990,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  P5 — liste indisponible : aucun refus au motif du 99.
   // ═══════════════════════════════════════════════════════════════════════
-  test('P5 — liste indisponible ≠ liste incohérente : 99 non refusé',
-      () async {
+  test('P5 — liste indisponible ≠ liste incohérente : 99 non refusé', () async {
     final m = await _mesurerP5(
       nbPartants: 0,
       corps: _corpsArrivee(dernier: 99),

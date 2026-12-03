@@ -42,20 +42,32 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
-String _cleDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _cleDate(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
 String _courseKey(int n, DateTime d) => 'R1C${n}_${_cleDate(d)}';
 
 ScoresCriteres _scores(int g) => ScoresCriteres(
-      forme: 10.0 + g, gains: 20.0 + g, record: 30.0 + g, cote: 40.0 + g,
-      constance: 50.0 + g, victoires: 60.0 + g, discipline: 70.0 + g,
-      distSpec: 15.0 + g, jockey: 25.0 + g, repos: 35.0 + g, hippo: 45.0 + g,
-      entraineur: 55.0 + g, elo: 65.0 + g, terrain: 75.0 + g,
-      divergence: 18.0 + g, poidsRel: 28.0 + g, progression: 38.0 + g,
-      mouvCote: 48.0 + g, placeDepart: 58.0 + g,
+      forme: 10.0 + g,
+      gains: 20.0 + g,
+      record: 30.0 + g,
+      cote: 40.0 + g,
+      constance: 50.0 + g,
+      victoires: 60.0 + g,
+      discipline: 70.0 + g,
+      distSpec: 15.0 + g,
+      jockey: 25.0 + g,
+      repos: 35.0 + g,
+      hippo: 45.0 + g,
+      entraineur: 55.0 + g,
+      elo: 65.0 + g,
+      terrain: 75.0 + g,
+      divergence: 18.0 + g,
+      poidsRel: 28.0 + g,
+      progression: 38.0 + g,
+      mouvCote: 48.0 + g,
+      placeDepart: 58.0 + g,
     );
 
 /// Pronostic porteur de `scoresCriteres` sur SIX partants : 1-3 (top3) et 6-8
@@ -74,8 +86,12 @@ IaPronostic _pronostic(
       datePronostic: jour,
       scoresIA: <String, double>{'1': 80.0, '2': 70.0, '3': 60.0},
       scoresCriteres: <String, ScoresCriteres>{
-        '1': _scores(1), '2': _scores(2), '3': _scores(3),
-        '6': _scores(6), '7': _scores(7), '8': _scores(8),
+        '1': _scores(1),
+        '2': _scores(2),
+        '3': _scores(3),
+        '6': _scores(6),
+        '7': _scores(7),
+        '8': _scores(8),
       },
       varianceScores: 40.0 + n * 2.0,
       arriveeReelle: resolu ? const <int>[1, 2, 3, 4, 5] : null,
@@ -128,7 +144,8 @@ void main() {
   //  H1 — ÉLIGIBILITÉ ET SPÉCIFICITÉ
   // ══════════════════════════════════════════════════════════════════════════
   group('H1 — trot monté : éligibilité et spécificité (§3.4)', () {
-    test('H1-a — SOUS le seuil de 5 courses : aucune clé n\'est créée', () async {
+    test('H1-a — SOUS le seuil de 5 courses : aucune clé n\'est créée',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         // 3 historiques + 1 cible = 4 résolus APRÈS l'enregistrement,
@@ -145,7 +162,8 @@ void main() {
       );
 
       // ignore: avoid_print
-      print('[H1-a] appris=$appris ppd=${svc.poids.poidsParDiscipline.keys.toList()}');
+      print(
+          '[H1-a] appris=$appris ppd=${svc.poids.poidsParDiscipline.keys.toList()}');
 
       // L'enregistrement aboutit (le résultat est nouveau)…
       expect(appris, isTrue);
@@ -157,7 +175,8 @@ void main() {
               'Si la clé apparaît ici, le seuil a bougé.');
     });
 
-    test('H1-b — AU seuil : la clé trot_monte est créée, valeurs MESURÉES', () async {
+    test('H1-b — AU seuil : la clé trot_monte est créée, valeurs MESURÉES',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -223,7 +242,9 @@ void main() {
           reason: 'H1-c : aucune contamination croisée.');
     });
 
-    test('H1-d — le trot monté est DISTINCT du trot attelé : deux apprentissages coexistent', () async {
+    test(
+        'H1-d — le trot monté est DISTINCT du trot attelé : deux apprentissages coexistent',
+        () async {
       // Deux historiques séparés, deux disciplines : on vérifie que les deux
       // clés coexistent sans s'écraser — c'est la propriété qui rend le
       // « trot monté » réellement spécifique.
@@ -250,7 +271,8 @@ void main() {
       // ignore: avoid_print
       print('[H1-d] keys=${ppd.keys.toList()}');
       expect(ppd.containsKey('trot_monte'), isTrue,
-          reason: 'H1-d : le monté est appris (appel ciblé sur sa discipline).');
+          reason:
+              'H1-d : le monté est appris (appel ciblé sur sa discipline).');
       // L'attelé n'est appris que si `_apprendreParDiscipline` est appelé avec
       // SA discipline. Ici l'appel porte sur « Monté » : l'attelé ne doit donc
       // PAS être écrit par cet appel.
@@ -264,18 +286,30 @@ void main() {
   //  H2 — PERSISTANCE ET RECHARGEMENT
   // ══════════════════════════════════════════════════════════════════════════
   group('H2 — persistance et rechargement (§3.4)', () {
-    test('H2-a — la clé apprise est réécrite sur le DISQUE à l\'identique', () async {
+    test('H2-a — la clé apprise est réécrite sur le DISQUE à l\'identique',
+        () async {
       final Map<String, double> appris = <String, double>{};
       final base = IaPoidsAdaptatifs();
       final profil = <String, double>{
-        'forme': base.forme, 'gains': base.gains, 'record': base.record,
-        'cote': base.cote, 'constance': base.constance,
-        'victoires': base.victoires, 'discipline': base.discipline,
-        'distSpec': base.distSpec, 'jockey': base.jockey, 'repos': base.repos,
-        'hippo': base.hippo, 'entraineur': base.entraineur, 'elo': base.elo,
-        'terrain': base.terrain, 'divergence': base.divergence,
-        'poidsRel': base.poidsRel, 'progression': base.progression,
-        'mouvCote': base.mouvCote, 'placeDepart': base.placeDepart,
+        'forme': base.forme,
+        'gains': base.gains,
+        'record': base.record,
+        'cote': base.cote,
+        'constance': base.constance,
+        'victoires': base.victoires,
+        'discipline': base.discipline,
+        'distSpec': base.distSpec,
+        'jockey': base.jockey,
+        'repos': base.repos,
+        'hippo': base.hippo,
+        'entraineur': base.entraineur,
+        'elo': base.elo,
+        'terrain': base.terrain,
+        'divergence': base.divergence,
+        'poidsRel': base.poidsRel,
+        'progression': base.progression,
+        'mouvCote': base.mouvCote,
+        'placeDepart': base.placeDepart,
       };
       appris.addAll(profil);
       appris['forme'] = 0.3300; // hors d'usine
@@ -310,7 +344,8 @@ void main() {
           reason: 'H2-a : valeur préservée à l\'identique.');
     });
 
-    test('H2-b — « Monté », « monte » et « TROT_MONTE » donnent la même clé', () {
+    test('H2-b — « Monté », « monte » et « TROT_MONTE » donnent la même clé',
+        () {
       final p = IaPoidsAdaptatifs();
       final a = p.poidsEffectifsPourDiscipline('Monté');
       final b = p.poidsEffectifsPourDiscipline('monte');
@@ -327,12 +362,25 @@ void main() {
 
     test('H2-c — une clé trot_monte PRIME sur les champs d\'instance', () {
       final profil = <String, double>{
-        'forme': 0.35, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-        'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-        'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-        'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-        'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-        'mouvCote': 0.06, 'placeDepart': 0.03,
+        'forme': 0.35,
+        'gains': 0.13,
+        'record': 0.10,
+        'cote': 0.08,
+        'constance': 0.09,
+        'victoires': 0.04,
+        'discipline': 0.02,
+        'distSpec': 0.08,
+        'jockey': 0.07,
+        'repos': 0.03,
+        'hippo': 0.04,
+        'entraineur': 0.04,
+        'elo': 0.05,
+        'terrain': 0.05,
+        'divergence': 0.04,
+        'poidsRel': 0.03,
+        'progression': 0.03,
+        'mouvCote': 0.06,
+        'placeDepart': 0.03,
       };
       IaPoidsAdaptatifs.clampDiscipline(profil);
       final p = IaPoidsAdaptatifs(
@@ -353,7 +401,8 @@ void main() {
   //  §3.6 — EXPÉRIMENTATIONS ISOLÉES SUR LE CHEMIN RÉEL
   // ══════════════════════════════════════════════════════════════════════════
   group('X — apprentissage réellement déclenché, isolé (§3.6)', () {
-    test('X1 — un NOUVEAU résultat incrémente nbMisesAJour (gradient a tourné)', () async {
+    test('X1 — un NOUVEAU résultat incrémente nbMisesAJour (gradient a tourné)',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -368,14 +417,16 @@ void main() {
         arriveeReelle: const <int>[1, 2, 3],
       );
       // ignore: avoid_print
-      print('[X1] appris=$appris nbMisesAJour $avant → ${svc.poids.nbMisesAJour}');
+      print(
+          '[X1] appris=$appris nbMisesAJour $avant → ${svc.poids.nbMisesAJour}');
 
       expect(appris, isTrue);
       expect(svc.poids.nbMisesAJour, greaterThan(avant),
           reason: 'X1 MESURÉ : le gradient global a effectivement tourné.');
     });
 
-    test('X2 — un résultat DÉJÀ connu ne réapprend RIEN (idempotence)', () async {
+    test('X2 — un résultat DÉJÀ connu ne réapprend RIEN (idempotence)',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -399,17 +450,20 @@ void main() {
       );
 
       // ignore: avoid_print
-      print('[X2] rejoue=$rejoue nbMisesAJour $apres1 → ${svc.poids.nbMisesAJour}');
+      print(
+          '[X2] rejoue=$rejoue nbMisesAJour $apres1 → ${svc.poids.nbMisesAJour}');
 
       expect(rejoue, isFalse,
           reason: 'X2 MESURÉ : `if (p.resultatsReels) return false`.');
       expect(svc.poids.nbMisesAJour, equals(apres1),
           reason: 'X2 : aucun second apprentissage.');
-      expect(json.encode(svc.poids.toJson()['poidsParDiscipline']), equals(ppd1),
+      expect(
+          json.encode(svc.poids.toJson()['poidsParDiscipline']), equals(ppd1),
           reason: 'X2 : les poids par discipline sont STRICTEMENT identiques.');
     });
 
-    test('X3 — course INCONNUE : consignation en archive, aucun apprentissage', () async {
+    test('X3 — course INCONNUE : consignation en archive, aucun apprentissage',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -424,7 +478,8 @@ void main() {
         arriveeReelle: const <int>[1, 2, 3],
       );
       // ignore: avoid_print
-      print('[X3] appris=$appris nbMisesAJour $avant → ${svc.poids.nbMisesAJour}');
+      print(
+          '[X3] appris=$appris nbMisesAJour $avant → ${svc.poids.nbMisesAJour}');
 
       expect(appris, isFalse, reason: 'X3 : chemin `idx < 0` → false.');
       expect(svc.poids.nbMisesAJour, equals(avant),
@@ -432,7 +487,9 @@ void main() {
               '(règle A4-2 : jamais de réinjection depuis l\'archive).');
     });
 
-    test('X4 — l\'apprentissage par discipline produit une entrée de journal TRAÇABLE', () async {
+    test(
+        'X4 — l\'apprentissage par discipline produit une entrée de journal TRAÇABLE',
+        () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -466,12 +523,18 @@ void main() {
       expect(e.apres.length, equals(19));
     });
 
-    test('X5 — VÉRITÉ DU TERRAIN : le trot monté est présent dans le corpus PMU', () {
+    test(
+        'X5 — VÉRITÉ DU TERRAIN : le trot monté est présent dans le corpus PMU',
+        () {
       // Relevé MESURÉ sur test/fixtures_corpus/*_perfdet.json (champ
       // « discipline » des courses passées) :
       const releveCorpus = <String, int>{
-        'ATTELE': 728, 'HAIE': 330, 'PLAT': 329,
-        'STEEPLECHASE': 224, 'MONTE': 222, 'CROSS': 105,
+        'ATTELE': 728,
+        'HAIE': 330,
+        'PLAT': 329,
+        'STEEPLECHASE': 224,
+        'MONTE': 222,
+        'CROSS': 105,
       };
       // ignore: avoid_print
       print('[X5] répartition mesurée = $releveCorpus');

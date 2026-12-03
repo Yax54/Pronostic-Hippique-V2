@@ -107,7 +107,8 @@ void main() {
 
     test('Gagnant+Placé ne reçoit AUCUN code PMU', () {
       expect(codePmuPour('Gagnant+Placé'), isNull,
-          reason: 'ce n\'est pas un pari PMU mais un ticket à deux composantes');
+          reason:
+              'ce n\'est pas un pari PMU mais un ticket à deux composantes');
       // Preuve par le référentiel : le libellé est délibérément hors table.
       expect(typePmuDepuisLibelleHistorique('Gagnant+Placé'), isNull);
       expect(estTicketApplicatifHorsReferentielPmu('Gagnant+Placé'), isTrue);
@@ -294,10 +295,19 @@ void main() {
     test('UserPrediction : les mêmes valeurs traversent le JSON', () {
       for (final t in kTypesDuSelecteur) {
         final origine = UserPrediction(
-          id: 'p', dateStr: '2026-11-21', numReunion: 1, numCourse: 1,
-          nomCourse: 'n', hippodrome: 'h', numeroCheval: 3, nomCheval: 'c',
-          cote: 4.2, typePari: t, createdAt: DateTime(2026, 11, 21),
-          montantMise: 10.0, numerosJoues: const [1, 3, 5],
+          id: 'p',
+          dateStr: '2026-11-21',
+          numReunion: 1,
+          numCourse: 1,
+          nomCourse: 'n',
+          hippodrome: 'h',
+          numeroCheval: 3,
+          nomCheval: 'c',
+          cote: 4.2,
+          typePari: t,
+          createdAt: DateTime(2026, 11, 21),
+          montantMise: 10.0,
+          numerosJoues: const [1, 3, 5],
           codePmuOfficiel: codePmuPour(t),
         );
         final relu = UserPrediction.fromJson(origine.toJson());
@@ -333,8 +343,7 @@ void main() {
 
     test('Simple Placé : code distinct du Gagnant', () {
       expect(codePmuPour('Simple Placé'), 'E_SIMPLE_PLACE');
-      expect(codePmuPour('Simple Placé'),
-          isNot(codePmuPour('Simple Gagnant')),
+      expect(codePmuPour('Simple Placé'), isNot(codePmuPour('Simple Gagnant')),
           reason: 'un Simple Placé ne doit jamais retomber sur le Gagnant');
     });
 
@@ -387,9 +396,14 @@ void main() {
 
     test('une composante manquante reste signalée, aucun total inventé', () {
       final incomplet = TrackedCourse(
-        numReunion: 1, numCourse: 1, nomCourse: 'n', hippodrome: 'h',
-        heureDepart: DateTime(2026, 11, 21), typePari: 'Gagnant+Placé',
-        miseEngagee: 10.0, miseGagnant: 10.0,
+        numReunion: 1,
+        numCourse: 1,
+        nomCourse: 'n',
+        hippodrome: 'h',
+        heureDepart: DateTime(2026, 11, 21),
+        typePari: 'Gagnant+Placé',
+        miseEngagee: 10.0,
+        miseGagnant: 10.0,
       );
       expect(incomplet.miseTotaleEngagee, isNull,
           reason: 'état incomplet : aucun total ne doit être calculé');
@@ -401,9 +415,13 @@ void main() {
   group('4F-E2/8 — un ticket non capturé reste identifié comme tel', () {
     test('ancien ticket : capture incomplète, aucune valeur ajoutée', () {
       final ancien = TrackedCourse.fromJson({
-        'numReunion': 1, 'numCourse': 1, 'nomCourse': 'n', 'hippodrome': 'h',
+        'numReunion': 1,
+        'numCourse': 1,
+        'nomCourse': 'n',
+        'hippodrome': 'h',
         'heureDepart': '2026-11-01T15:00:00.000',
-        'typePari': 'Tiercé', 'numerosJoues': [1, 3, 5],
+        'typePari': 'Tiercé',
+        'numerosJoues': [1, 3, 5],
         'storageKey': 'VIEUX',
       });
       expect(ancien.codePmuOfficiel, isNull);

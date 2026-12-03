@@ -78,8 +78,7 @@ Future<List<dynamic>> _mesurerHistorique(
 void main() {
   group('B4.6-D — le diagnostic distingue les causes', () {
     test('D-1 · réponse VALIDE → cause = aucune, rapports présents', () async {
-      final d = await _mesurer(
-          (_) async => http.Response(_corpsValide, 200));
+      final d = await _mesurer((_) async => http.Response(_corpsValide, 200));
       // ignore: avoid_print
       print('D-1 cause=${d.cause.name} http=${d.codeHttp} '
           'rapports=${d.rapports.length}');
@@ -104,8 +103,7 @@ void main() {
       expect(d.codeHttp, 404);
     });
 
-    test('D-4 · HTTP 500 → httpNonOk, DISTINCT de 404 par son code',
-        () async {
+    test('D-4 · HTTP 500 → httpNonOk, DISTINCT de 404 par son code', () async {
       final d = await _mesurer((_) async => http.Response('', 500));
       // ignore: avoid_print
       print('D-4 cause=${d.cause.name} http=${d.codeHttp}');
@@ -122,15 +120,16 @@ void main() {
     });
 
     test('D-6 · racine = objet programme → racineNonListe', () async {
-      final d = await _mesurer((_) async => http.Response(_corpsProgramme, 200));
+      final d =
+          await _mesurer((_) async => http.Response(_corpsProgramme, 200));
       // ignore: avoid_print
       print('D-6 cause=${d.cause.name}');
       expect(d.cause, CauseAbsenceRapports.racineNonListe);
     });
 
     test('D-7 · liste valide sans rapport → aucunRapportPublie', () async {
-      final d = await _mesurer(
-          (_) async => http.Response(_corpsListeVide, 200));
+      final d =
+          await _mesurer((_) async => http.Response(_corpsListeVide, 200));
       // ignore: avoid_print
       print('D-7 cause=${d.cause.name}');
       expect(d.cause, CauseAbsenceRapports.aucunRapportPublie);
@@ -161,13 +160,13 @@ void main() {
           .cause);
       causes.add((await _mesurer((_) async => http.Response('[]', 200))).cause);
       causes.add((await _mesurer((_) async => http.Response('', 404))).cause);
-      causes.add((await _mesurer((_) async => http.Response('<h/>', 200)))
-          .cause);
-      causes.add((await _mesurer((_) async => http.Response(_corpsProgramme, 200)))
-          .cause);
-      causes.add((await _mesurer(
-              (_) async => throw http.ClientException('x')))
-          .cause);
+      causes
+          .add((await _mesurer((_) async => http.Response('<h/>', 200))).cause);
+      causes.add(
+          (await _mesurer((_) async => http.Response(_corpsProgramme, 200)))
+              .cause);
+      causes.add(
+          (await _mesurer((_) async => throw http.ClientException('x'))).cause);
       // ignore: avoid_print
       print('D-10 causes distinctes observées : ${causes.map((c) => c.name)}');
       expect(causes.length, 6);

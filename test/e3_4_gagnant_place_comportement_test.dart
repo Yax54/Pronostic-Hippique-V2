@@ -74,16 +74,28 @@ const double kMiseHistorique = 10.0;
 const double kFauxGainAttendu = kDividendeHistorique * kMiseHistorique; // 180,0
 
 const Map<String, double> _poidsDefaut = {
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
-String _ddmmyyyy(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _ddmmyyyy(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
@@ -140,8 +152,7 @@ Map<String, Object> _prefs({required List<TrackedCourse> suivi}) =>
       'ia_stats_types_v1': <String>[],
       'ia_journal_v2': <String>[],
       'user_predictions_v2': <String>[],
-      'tracked_courses_v1':
-          suivi.map((c) => json.encode(c.toJson())).toList(),
+      'tracked_courses_v1': suivi.map((c) => json.encode(c.toJson())).toList(),
     };
 
 // ─────────────────────────── Faux serveur PMU ──────────────────────────────
@@ -302,7 +313,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E3/4-1 — AUCUN GAIN MONO-DIVIDENDE INVENTÉ POUR UN G+P SANS VERDICT
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('E3/4-1 — Gagnant+Placé historique sans verdict : aucun gain '
+  testWidgets(
+      'E3/4-1 — Gagnant+Placé historique sans verdict : aucun gain '
       'mono-dividende présenté comme gagné', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     await _preparerEtMonter(tester, suivi: <TrackedCourse>[
@@ -341,7 +353,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E3/4-2 — VERDICT OFFICIEL PRIORITAIRE : 75 € + 15 € = 90 €
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('E3/4-2 — Gagnant+Placé avec verdict officiel : le montant '
+  testWidgets(
+      'E3/4-2 — Gagnant+Placé avec verdict officiel : le montant '
       'est celui des rapports attribués (75 + 15 = 90 €)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
 
@@ -401,7 +414,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E3/4-3 — LES AUTRES TYPES DE PARIS GARDENT LEUR COMPORTEMENT
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('E3/4-3 — Simple Gagnant : le dividende × mise reste un gain '
+  testWidgets(
+      'E3/4-3 — Simple Gagnant : le dividende × mise reste un gain '
       'gagné légitime (aucune régression)', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     await _preparerEtMonter(tester, suivi: <TrackedCourse>[
@@ -435,7 +449,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E3/4-4 — LES DONNÉES HISTORIQUES NE SONT PAS RÉÉCRITES
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('E3/4-4 — le montage de l\'écran ne réécrit ni n\'efface le '
+  testWidgets(
+      'E3/4-4 — le montage de l\'écran ne réécrit ni n\'efface le '
       'dividende historique', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     await _preparerEtMonter(tester, suivi: <TrackedCourse>[
@@ -468,7 +483,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  E3/4-5 — L'ANCIEN CALCUL EST NEUTRALISÉ, PAS SUPPRIMÉ
   // ═══════════════════════════════════════════════════════════════════════
-  testWidgets('E3/4-5 — G+P sans verdict : l\'écran ne présente ni gain '
+  testWidgets(
+      'E3/4-5 — G+P sans verdict : l\'écran ne présente ni gain '
       'confirmé, ni perte, ni zéro inventé', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     await _preparerEtMonter(tester, suivi: <TrackedCourse>[
@@ -512,7 +528,8 @@ void main() {
   //
   // Le montant du partage est observé via `ShareCardData`, seule sortie
   // publique de `_gainBrut` réellement consommée par le produit.
-  testWidgets('E3/4-6 — les chemins de gain de production ne produisent '
+  testWidgets(
+      'E3/4-6 — les chemins de gain de production ne produisent '
       'aucun montant G+P mono-dividende', (tester) async {
     final dep = DateTime.now().subtract(const Duration(minutes: 60));
     await _preparerEtMonter(tester, suivi: <TrackedCourse>[

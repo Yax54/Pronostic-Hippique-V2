@@ -231,13 +231,24 @@ void main() {
         () {
       // Mesuré : `getUint64(-1512.5)` rend -4569005176060379136 (hex négatif).
       // L'implémentation n'utilise jamais getUint64 : deux mots non signés.
-      for (final v in <double>[-1.0, -1512.5, -2500.0, double.negativeInfinity]) {
+      for (final v in <double>[
+        -1.0,
+        -1512.5,
+        -2500.0,
+        double.negativeInfinity
+      ]) {
         expect(encoderReelBits(v).contains('-'), isFalse, reason: '$v');
       }
     });
 
     test('T-B6 · déterminisme : deux appels → même chaîne', () {
-      for (final v in <double>[0.0, -0.0, 1512.5, double.nan, double.infinity]) {
+      for (final v in <double>[
+        0.0,
+        -0.0,
+        1512.5,
+        double.nan,
+        double.infinity
+      ]) {
         expect(encoderReelBits(v), encoderReelBits(v));
       }
     });
@@ -377,7 +388,8 @@ void main() {
       expect(empreinte64Ratings(barre), 'b9efea63ab857367');
       expect(empreinte64Ratings(pointVirgule), '973a204a07fc37fe');
 
-      expect(empreinte64Ratings(barre), isNot(empreinte64Ratings(pointVirgule)));
+      expect(
+          empreinte64Ratings(barre), isNot(empreinte64Ratings(pointVirgule)));
       expect(empreinte64Ratings(barre), isNot(empreinte64Ratings(deuxPoints)));
       expect(
         empreinte64Ratings(pointVirgule),
@@ -432,7 +444,12 @@ void main() {
         'K2|PLAT': _sc(1500.0, nb: 1, varMois: 1.0),
       };
 
-      for (final variante in <Map<String, EloScore>>[rating, nb, varMois, cle]) {
+      for (final variante in <Map<String, EloScore>>[
+        rating,
+        nb,
+        varMois,
+        cle
+      ]) {
         expect(empreinte64Ratings(variante), isNot(fp),
             reason: 'variante non détectée : ${canoniqueRatings(variante)}');
       }
@@ -453,7 +470,12 @@ void main() {
       final avant = <String, List<Object>>{};
       for (final k in map.keys) {
         final s = map[k]!;
-        avant[k] = <Object>[s.nomCheval, s.rating, s.nbCourses, s.variationMois];
+        avant[k] = <Object>[
+          s.nomCheval,
+          s.rating,
+          s.nbCourses,
+          s.variationMois
+        ];
       }
       final canonAvant = canoniqueRatings(map);
       final tailleAvant = map.length;
@@ -531,11 +553,13 @@ void main() {
         throwsFormatException,
       );
       expect(
-        () => ImageRatingElo.fromJson(<String, dynamic>{'rating': 1.0, 'var': 0.0}),
+        () => ImageRatingElo.fromJson(
+            <String, dynamic>{'rating': 1.0, 'var': 0.0}),
         throwsFormatException,
       );
       expect(
-        () => ImageRatingElo.fromJson(<String, dynamic>{'rating': 1.0, 'nb': 1}),
+        () =>
+            ImageRatingElo.fromJson(<String, dynamic>{'rating': 1.0, 'nb': 1}),
         throwsFormatException,
       );
     });
@@ -586,7 +610,8 @@ void main() {
       }
     });
 
-    test('T-I5 · ChevalJournalise — `avant == null` = clé ABSENTE, distinct de '
+    test(
+        'T-I5 · ChevalJournalise — `avant == null` = clé ABSENTE, distinct de '
         '1500.0', () {
       final absent = _cheval(avant: null);
       final present = _cheval(
@@ -647,8 +672,8 @@ void main() {
         issue: null,
         tsFinal: null,
       );
-      expect(() => EntreeRegistreElo.fromJson(valide.toJson()),
-          returnsNormally);
+      expect(
+          () => EntreeRegistreElo.fromJson(valide.toJson()), returnsNormally);
 
       final avecIssue = _entreeCourse(
         etape: EtapeEntreeRegistre.intention,
@@ -670,8 +695,8 @@ void main() {
     test('T-N2 · `appliquee` : issue=persistee ET tsFinal non nul OBLIGATOIRES',
         () {
       final valide = _entreeCourse();
-      expect(() => EntreeRegistreElo.fromJson(valide.toJson()),
-          returnsNormally);
+      expect(
+          () => EntreeRegistreElo.fromJson(valide.toJson()), returnsNormally);
 
       final sansTs = _entreeCourse(tsFinal: null);
       expect(() => EntreeRegistreElo.fromJson(sansTs.toJson()),
@@ -696,8 +721,8 @@ void main() {
           issue: issue,
           tsFinal: null,
         );
-        expect(() => EntreeRegistreElo.fromJson(valide.toJson()),
-            returnsNormally);
+        expect(
+            () => EntreeRegistreElo.fromJson(valide.toJson()), returnsNormally);
       }
 
       // persistee interdit en nonConfirmee.
@@ -755,8 +780,7 @@ void main() {
         final e = etape == EtapeEntreeRegistre.appliquee
             ? _entreeCourse()
             : etape == EtapeEntreeRegistre.intention
-                ? _entreeCourse(
-                    etape: etape, issue: null, tsFinal: null)
+                ? _entreeCourse(etape: etape, issue: null, tsFinal: null)
                 : _entreeCourse(
                     etape: etape,
                     issue: IssueEcritureElo.refusee,
@@ -860,7 +884,8 @@ void main() {
       expect(relu.chevaux.single.apres.rating, 1512.5);
     });
 
-    test('T-N12 · tsFinal accepté en double ENTIER, refusé en fractionnaire', () {
+    test('T-N12 · tsFinal accepté en double ENTIER, refusé en fractionnaire',
+        () {
       final entier = _entreeCourse().toJson()..['tsFinal'] = 2000.0;
       expect(() => EntreeRegistreElo.fromJson(entier), returnsNormally);
 
@@ -897,7 +922,8 @@ void main() {
       expect(r.interpretable, isTrue);
     });
 
-    test('T-R3 · aller-retour `encoder()` / `decoder()` — contenu identique', () {
+    test('T-R3 · aller-retour `encoder()` / `decoder()` — contenu identique',
+        () {
       final original = RegistreEloV3(
         schema: kSchemaRegistreElo,
         version: kVersionRegistreElo,
@@ -955,7 +981,8 @@ void main() {
       }
     });
 
-    test('T-R6 · `decoder` refuse `entrees` non-liste et empreinte invalide', () {
+    test('T-R6 · `decoder` refuse `entrees` non-liste et empreinte invalide',
+        () {
       final base = RegistreEloV3.vierge(empreinteRatings: _fpA).toJson();
 
       expect(
@@ -975,7 +1002,8 @@ void main() {
       );
     });
 
-    test('T-R7 · schéma différent : décodé, NON interprétable, NON supprimé', () {
+    test('T-R7 · schéma différent : décodé, NON interprétable, NON supprimé',
+        () {
       final futur = RegistreEloV3(
         schema: 99,
         version: 1,
@@ -1125,7 +1153,8 @@ void main() {
       expect(json.contains('"etape":"nonConfirmee"'), isTrue);
     });
 
-    test('T-S3 · dans le source, `annuleeParReset` n\'apparaît qu\'en commentaire',
+    test(
+        'T-S3 · dans le source, `annuleeParReset` n\'apparaît qu\'en commentaire',
         () {
       // Relevé mesuré : 2 occurrences, lignes 33 et 45, toutes deux `//`.
       final lignes = File(_fichierModele)
@@ -1138,7 +1167,8 @@ void main() {
       }
     });
 
-    test('T-S3b · dans le source, `abandonneeParReset` n\'apparaît qu\'en commentaire',
+    test(
+        'T-S3b · dans le source, `abandonneeParReset` n\'apparaît qu\'en commentaire',
         () {
       final lignes = File(_fichierModele)
           .readAsLinesSync()
@@ -1240,7 +1270,8 @@ void main() {
       expect(d.message, _messageImpose);
     });
 
-    test('T-D3 · registre vide/blanc → corrompu, origine historiqueInconnu', () {
+    test('T-D3 · registre vide/blanc → corrompu, origine historiqueInconnu',
+        () {
       for (final brut in <String>['', '   ', '\n', '\t ']) {
         final d = diagnostiquerRegistre(
           jsonRegistre: brut,
@@ -1548,7 +1579,8 @@ void main() {
       expect(d.autoriseApplication, isFalse);
     });
 
-    test('T-V9 · version inconnue + empreinte DIFFÉRENTE → schemaIncompatible, '
+    test(
+        'T-V9 · version inconnue + empreinte DIFFÉRENTE → schemaIncompatible, '
         'pas divergent', () {
       // L'incompatibilité de version l'emporte sur l'écart d'empreinte : la
       // cause première reste « je ne sais pas lire ce registre ».
@@ -1562,7 +1594,8 @@ void main() {
       expect(d.autoriseApplication, isFalse);
     });
 
-    test('T-V10 · version incompatible : registre NI supprimé, NI migré, '
+    test(
+        'T-V10 · version incompatible : registre NI supprimé, NI migré, '
         'NI réinterprété', () {
       final r = avecVersion(2);
       final brut = r.encoder();
@@ -1721,7 +1754,13 @@ void main() {
     });
 
     test('T-V18 · version non entière → refusée', () {
-      for (final mauvais in <Object>['1', 1.5, true, <int>[], <String, int>{}]) {
+      for (final mauvais in <Object>[
+        '1',
+        1.5,
+        true,
+        <int>[],
+        <String, int>{}
+      ]) {
         final json = RegistreEloV3.vierge(empreinteRatings: _fpA).toJson()
           ..['version'] = mauvais;
         expect(() => RegistreEloV3.fromJson(json), throwsFormatException,
@@ -1753,7 +1792,8 @@ void main() {
       expect(d.message.contains('Historique'), isFalse);
     });
 
-    test('T-H2 · SITUATION 2 — registre absent + ratings existants = '
+    test(
+        'T-H2 · SITUATION 2 — registre absent + ratings existants = '
         'historiqueInconnu', () {
       final d = diagnostiquerRegistre(
         jsonRegistre: null,
@@ -1786,7 +1826,8 @@ void main() {
       }
     });
 
-    test('T-H3 · SITUATION 3 — origine historiqueInconnu + empreinte cohérente '
+    test(
+        'T-H3 · SITUATION 3 — origine historiqueInconnu + empreinte cohérente '
         '→ origine CONSERVÉE, protection FAUSSE', () {
       final r = RegistreEloV3(
         schema: kSchemaRegistreElo,
@@ -1894,8 +1935,7 @@ void main() {
         ),
       ];
       for (final d in diags) {
-        expect(d.protegeContreDoubleApplication, isFalse,
-            reason: d.toString());
+        expect(d.protegeContreDoubleApplication, isFalse, reason: d.toString());
       }
     });
   });
@@ -1951,8 +1991,7 @@ void main() {
         tsFinal: null,
       );
       expect(
-        sousEtatInterruption(
-            entree: e, empreinteDisque: '9999999999999999'),
+        sousEtatInterruption(entree: e, empreinteDisque: '9999999999999999'),
         SousEtatInterruptionElo.indetermine,
       );
     });
@@ -1977,7 +2016,8 @@ void main() {
       );
     });
 
-    test('T-X6 · deux entrées non terminales : une seule peut correspondre', () {
+    test('T-X6 · deux entrées non terminales : une seule peut correspondre',
+        () {
       final e1 = _entreeCourse(
         id: 1,
         etape: EtapeEntreeRegistre.intention,
@@ -2024,15 +2064,16 @@ void main() {
   group('T-L · classerRetention et compacterEntree', () {
     test('T-L1 · bornes exactes des quatre niveaux', () {
       expect(classerRetention(0), NiveauRetentionElo.normal);
-      expect(classerRetention(kSeuilVeilleOctets - 1), NiveauRetentionElo.normal);
+      expect(
+          classerRetention(kSeuilVeilleOctets - 1), NiveauRetentionElo.normal);
       expect(classerRetention(kSeuilVeilleOctets), NiveauRetentionElo.veille);
       expect(
           classerRetention(kSeuilAlerteOctets - 1), NiveauRetentionElo.veille);
       expect(classerRetention(kSeuilAlerteOctets), NiveauRetentionElo.alerte);
-      expect(
-          classerRetention(kSeuilSaturationOctets - 1), NiveauRetentionElo.alerte);
-      expect(
-          classerRetention(kSeuilSaturationOctets), NiveauRetentionElo.saturation);
+      expect(classerRetention(kSeuilSaturationOctets - 1),
+          NiveauRetentionElo.alerte);
+      expect(classerRetention(kSeuilSaturationOctets),
+          NiveauRetentionElo.saturation);
       expect(classerRetention(100000000), NiveauRetentionElo.saturation);
     });
 
@@ -2091,7 +2132,8 @@ void main() {
     });
 
     test('T-L4 · compaction IDEMPOTENTE et source inchangée', () {
-      final e = _entreeCourse(chevaux: <ChevalJournalise>[_cheval(avant: null)]);
+      final e =
+          _entreeCourse(chevaux: <ChevalJournalise>[_cheval(avant: null)]);
       final c1 = compacterEntree(e);
       final c2 = compacterEntree(c1);
       expect(c2.chevaux, isEmpty);
@@ -2106,7 +2148,8 @@ void main() {
     });
 
     test('T-L6 · après compaction, l\'entrée relue reste valide', () {
-      final e = _entreeCourse(chevaux: <ChevalJournalise>[_cheval(avant: null)]);
+      final e =
+          _entreeCourse(chevaux: <ChevalJournalise>[_cheval(avant: null)]);
       final c = compacterEntree(e);
       final r = RegistreEloV3(
         schema: kSchemaRegistreElo,
@@ -2195,13 +2238,11 @@ const String _fichierEmpreinte = 'lib/utils/elo_empreinte.dart';
 /// fin de ligne de code. Les deux fichiers testés n'en contiennent aucun
 /// (vérifié par `T-S3`/`T-S3b` qui exigent que chaque occurrence fautive soit
 /// en début de commentaire).
-List<String> _lignesDeCode(String chemin) => File(chemin)
-    .readAsLinesSync()
-    .where((l) {
+List<String> _lignesDeCode(String chemin) =>
+    File(chemin).readAsLinesSync().where((l) {
       final t = l.trimLeft();
       return t.isNotEmpty && !t.startsWith('//');
-    })
-    .toList();
+    }).toList();
 
 const String _messageImpose =
     'Historique d\'application ELO inconnu. Les courses antérieures ne '

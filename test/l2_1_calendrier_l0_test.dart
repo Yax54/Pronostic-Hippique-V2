@@ -164,7 +164,8 @@ String _encoderShard(Map<String, List<List<int>>> arrivees) {
   final payload = <String, dynamic>{
     'v': 1,
     'arrivees': <String, dynamic>{
-      for (final e in arrivees.entries) e.key: <String, dynamic>{'rangs': e.value},
+      for (final e in arrivees.entries)
+        e.key: <String, dynamic>{'rangs': e.value},
     },
   };
   return base64Encode(gzip.encode(utf8.encode(jsonEncode(payload))));
@@ -345,7 +346,8 @@ void main() {
     debugPrint('L2-1.1a structurel : charger@$iCharger < runApp@$iRunApp');
   });
 
-  test('L2-1.1b [comportemental] sans charger() → null ; après → arrivée', () async {
+  test('L2-1.1b [comportemental] sans charger() → null ; après → arrivée',
+      () async {
     final key = _cleNeuve();
     // Le shard est sur le disque AVANT tout appel au service.
     _semerShard(<String, List<List<int>>>{
@@ -401,15 +403,19 @@ void main() {
     debugPrint('L2-1.2 k1=${svc.arrivee(k1)} k2=${svc.arrivee(k2)} '
         'nbEntrees=${svc.nbEntrees}');
 
-    expect(svc.arrivee(k1), equals(<List<int>>[
-      <int>[1],
-      <int>[2],
-      <int>[3],
-    ]));
-    expect(svc.arrivee(k2), equals(<List<int>>[
-      <int>[9],
-      <int>[8],
-    ]));
+    expect(
+        svc.arrivee(k1),
+        equals(<List<int>>[
+          <int>[1],
+          <int>[2],
+          <int>[3],
+        ]));
+    expect(
+        svc.arrivee(k2),
+        equals(<List<int>>[
+          <int>[9],
+          <int>[8],
+        ]));
     expect(svc.nbEntrees, 2, reason: 'les deux entrées du même shard');
   });
 
@@ -446,7 +452,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  EXIGENCE 4 — AFFICHAGE DISTINCT DES SOURCES L0 ET HISTORIQUE
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-1.4a [comportemental] source L0 → badge « Officielle complète »',
+  testWidgets(
+      'L2-1.4a [comportemental] source L0 → badge « Officielle complète »',
       (tester) async {
     final key = _cleNeuve();
     _semerShard(<String, List<List<int>>>{
@@ -473,7 +480,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('L2-1.4b [comportemental] repli IA → badge « Résultat historique »',
+  testWidgets(
+      'L2-1.4b [comportemental] repli IA → badge « Résultat historique »',
       (tester) async {
     final key = _cleNeuve();
     // L0 ne possède RIEN pour cette clé ; seul un pronostic IA existe.
@@ -511,7 +519,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('L2-1.4c [comportemental] ex æquo rendus avec « = » entre numéros',
+  testWidgets(
+      'L2-1.4c [comportemental] ex æquo rendus avec « = » entre numéros',
       (tester) async {
     final key = _cleNeuve();
     _semerShard(<String, List<List<int>>>{
@@ -583,7 +592,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  EXIGENCE 6 — AUCUN APPEL RÉSEAU NI APPRENTISSAGE DEPUIS LE CALENDRIER
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-1.6 [comportemental] sourceL0 + lecture seule → 0 réseau, 0 apprentissage',
+  testWidgets(
+      'L2-1.6 [comportemental] sourceL0 + lecture seule → 0 réseau, 0 apprentissage',
       (tester) async {
     final key = _cleNeuve();
     _semerShard(<String, List<List<int>>>{
@@ -612,12 +622,11 @@ void main() {
     final poidsAvant = jsonEncode(mem.poids.toJson());
     final calibAvant = mem.poids.calibrationScore;
     final nbPronosticsAvant = mem.pronostics.length;
-    final clesAvant =
-        (await _store.getAllWithParameters(
-                GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.'))))
-            .keys
-            .toList()
-          ..sort();
+    final clesAvant = (await _store.getAllWithParameters(
+            GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.'))))
+        .keys
+        .toList()
+      ..sort();
 
     await _sousReseauSimule(() async {
       await tester.pumpWidget(_monter(
@@ -631,12 +640,11 @@ void main() {
 
     final poidsApres = jsonEncode(mem.poids.toJson());
     final pronostic = mem.getPronostic(key)!;
-    final clesApres =
-        (await _store.getAllWithParameters(
-                GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.'))))
-            .keys
-            .toList()
-          ..sort();
+    final clesApres = (await _store.getAllWithParameters(
+            GetAllParameters(filter: PreferencesFilter(prefix: 'flutter.'))))
+        .keys
+        .toList()
+      ..sort();
 
     debugPrint('L2-1.6 urls=${_urls.length} rapports=$_nbRapports '
         'poidsIdentiques=${poidsAvant == poidsApres} '
@@ -653,7 +661,8 @@ void main() {
     expect(pronostic.arriveeReelle, isNull);
     expect(mem.pronostics.length, nbPronosticsAvant);
     expect(clesApres, clesAvant,
-        reason: 'aucune clé créée ni supprimée : ni écriture IA ni écriture L0');
+        reason:
+            'aucune clé créée ni supprimée : ni écriture IA ni écriture L0');
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -661,7 +670,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  EXIGENCE 7 — COMPORTEMENT INCHANGÉ QUAND sourceL0 = false
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('L2-1.7a [comportemental] sourceL0=false → L0 ignoré, badge « Officiel »',
+  testWidgets(
+      'L2-1.7a [comportemental] sourceL0=false → L0 ignoré, badge « Officiel »',
       (tester) async {
     final key = _cleNeuve();
     // L0 contient une arrivée différente de l'IA : si L0 était lu, on verrait
@@ -689,8 +699,8 @@ void main() {
     _store.semer('ia_pronostics_v2', <String>[jsonEncode(p.toJson())]);
     await IaMemoryService.instance.recharger();
 
-    await tester.pumpWidget(
-        _monter(courseKey: key, isTerminee: true, compact: false, sourceL0: false));
+    await tester.pumpWidget(_monter(
+        courseKey: key, isTerminee: true, compact: false, sourceL0: false));
     await _laisserResoudre(tester);
 
     final textes = _textes(tester);
@@ -709,7 +719,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('L2-1.7b [comportemental] sourceL0=false compact → rendu identique',
+  testWidgets(
+      'L2-1.7b [comportemental] sourceL0=false compact → rendu identique',
       (tester) async {
     final key = _cleNeuve();
     await IaMemoryService.instance.recharger();
@@ -727,8 +738,8 @@ void main() {
     _store.semer('ia_pronostics_v2', <String>[jsonEncode(p.toJson())]);
     await IaMemoryService.instance.recharger();
 
-    await tester.pumpWidget(
-        _monter(courseKey: key, isTerminee: true, sourceL0: false));
+    await tester
+        .pumpWidget(_monter(courseKey: key, isTerminee: true, sourceL0: false));
     await _laisserResoudre(tester);
 
     final textes = _textes(tester);
@@ -745,7 +756,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('L2-1.7c [comportemental] sourceL0=false → course à venir inchangée',
+  testWidgets(
+      'L2-1.7c [comportemental] sourceL0=false → course à venir inchangée',
       (tester) async {
     final key = _cleNeuve();
     await tester.pumpWidget(
@@ -765,7 +777,8 @@ void main() {
   //  Preuve par les sources : L2-1 n'introduit aucune écriture. Les 3 fichiers
   //  touchés sont vérifiés un par un.
   // ═════════════════════════════════════════════════════════════════════════
-  test('L2-1.8 [structurel] les 3 fichiers L2-1 n\'écrivent rien dans l\'IA', () {
+  test('L2-1.8 [structurel] les 3 fichiers L2-1 n\'écrivent rien dans l\'IA',
+      () {
     const fichiers = <String>[
       'lib/main.dart',
       'lib/widgets/arrivee_reelle_widget.dart',
@@ -798,7 +811,8 @@ void main() {
           // L2-1 (mécanisme v9.6, neutralisé par R1 via autoriserRecuperation).
           // L2-1 n'en ajoute aucun : on vérifie donc qu'il n'y en a QU'UN.
           expect(n, 1,
-              reason: 'l\'unique appel préexistant de v9.6, neutralisé par R1 ; '
+              reason:
+                  'l\'unique appel préexistant de v9.6, neutralisé par R1 ; '
                   'L2-1 ne doit pas en ajouter');
           continue;
         }
@@ -883,14 +897,15 @@ void main() {
     // Le rejeu a bien eu lieu : l'entrée est maintenant dans un shard.
     expect(svc.nbEntrees, 1,
         reason: 'le rejeu doit ranger l\'entrée en attente dans son shard');
-    expect(svc.arrivee(key), equals(<List<int>>[
-      <int>[6],
-      <int>[2],
-    ]));
+    expect(
+        svc.arrivee(key),
+        equals(<List<int>>[
+          <int>[6],
+          <int>[2],
+        ]));
     expect(_store.clesShards, hasLength(1),
         reason: 'un shard mensuel a été écrit par le rejeu');
-    expect(svc.nbEnAttente, 0,
-        reason: 'le rejeu réussi vide la file');
+    expect(svc.nbEnAttente, 0, reason: 'le rejeu réussi vide la file');
     expect(_store.aFileEnAttente, isFalse,
         reason: 'la file persistée est supprimée une fois vidée');
   });

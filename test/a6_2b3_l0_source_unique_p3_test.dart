@@ -47,13 +47,11 @@ import 'package:pronostic_hippique/services/zone_turf_service.dart';
 
 // ─────────────────────────── Formatage ─────────────────────────────────────
 
-String _fmt(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}'
+String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}'
     '${d.month.toString().padLeft(2, '0')}'
     '${d.year}';
 
-String _jour(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
+String _jour(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'
     '${d.day.toString().padLeft(2, '0')}';
 
@@ -109,12 +107,25 @@ class _Enregistreur {
 // ────────────────────────── État simulé ────────────────────────────────────
 
 const Map<String, double> _poidsDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-  'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-  'mouvCote': 0.06, 'placeDepart': 0.03,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
+  'placeDepart': 0.03,
 };
 
 // Liste des PARTANTS analysés, telle que la produit la production :
@@ -125,8 +136,14 @@ const Map<String, double> _poidsDefaut = <String, double>{
 // sinon elle simulerait une course à 7 partants dont l'arrivée contient un
 // 8e cheval — un cas qui n'existe pas en production.
 const Map<String, double> _scores = <String, double>{
-  '4': 95.0, '7': 88.0, '2': 70.0, '9': 60.0,
-  '1': 55.0, '3': 40.0, '5': 30.0, '8': 20.0,
+  '4': 95.0,
+  '7': 88.0,
+  '2': 70.0,
+  '9': 60.0,
+  '1': 55.0,
+  '3': 40.0,
+  '5': 30.0,
+  '8': 20.0,
   '6': 15.0,
 };
 
@@ -169,8 +186,8 @@ IaPronostic _pronostic({
 Future<void> _reset({
   List<IaPronostic> pronostics = const <IaPronostic>[],
 }) async {
-  SharedPreferences.setMockInitialValues(
-      _prefs(pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
+  SharedPreferences.setMockInitialValues(_prefs(
+      pronostics: pronostics.map((p) => json.encode(p.toJson())).toList()));
   SharedPreferences.resetStatic();
   ArriveeOfficielleService.instance.viderMemoireSeulement();
   ZoneTurfService.viderCachePourResetComplet();
@@ -310,7 +327,11 @@ void main() {
 
       // L0 : 1 - 9 - 2 - 4 - 7   (PMU simulé : 7 - 4 - 2 - 9 - 1)
       const arriveeL0 = <List<int>>[
-        <int>[1], <int>[9], <int>[2], <int>[4], <int>[7]
+        <int>[1],
+        <int>[9],
+        <int>[2],
+        <int>[4],
+        <int>[7]
       ];
       await _semerL0(cle, arriveeL0);
 
@@ -372,13 +393,13 @@ void main() {
           reason: 'AUCUNE arrivée reconstruite depuis les rapports PMU ne doit '
               'être enregistrée lorsque L0 est absent');
       expect(p.resultatsReels, isFalse,
-          reason: 'le pronostic n\'est PAS marqué résolu — il reste réessayable');
+          reason:
+              'le pronostic n\'est PAS marqué résolu — il reste réessayable');
       expect(p.dateResultat, isNull,
           reason: 'aucune date de résultat ne doit être posée');
       expect(p.scorePerformance, isNull,
           reason: 'aucun score ne doit être calculé sur une arrivée inventée');
-      expect(rapport['recuperes'], 0,
-          reason: 'rien n\'a été enregistré');
+      expect(rapport['recuperes'], 0, reason: 'rien n\'a été enregistré');
       expect(rapport['introuvables'], 1,
           reason: 'la course est comptée comme DIFFÉRÉE');
 
@@ -389,7 +410,9 @@ void main() {
 
       // ── RÉESSAI : L0 est alimenté, la course doit être reprise ──────────
       await _semerL0(cle, <List<int>>[
-        <int>[3], <int>[6], <int>[8]
+        <int>[3],
+        <int>[6],
+        <int>[8]
       ]);
       final rec = _Enregistreur()..enPanne = true; // aucun chargement utile
       IaMemoryService.instance.sourceProgrammeHistorique = rec.appeler;
@@ -423,12 +446,13 @@ void main() {
 
       // Groupe [7, 4] : deux chevaux ex æquo à la 1re place.
       const arriveeL0 = <List<int>>[
-        <int>[7, 4], <int>[2], <int>[9]
+        <int>[7, 4],
+        <int>[2],
+        <int>[9]
       ];
       await _semerL0(cle, arriveeL0);
 
-      final apprentissagesAvant =
-          IaMemoryService.instance.poids.nbMisesAJour;
+      final apprentissagesAvant = IaMemoryService.instance.poids.nbMisesAJour;
       final poidsAvant = <double>[
         IaMemoryService.instance.poids.forme,
         IaMemoryService.instance.poids.cote,
@@ -456,8 +480,7 @@ void main() {
           reason: 'le refus est COMPTÉ dans son propre compteur');
 
       // ── AUCUN APPRENTISSAGE ─────────────────────────────────────────────
-      final apprentissagesApres =
-          IaMemoryService.instance.poids.nbMisesAJour;
+      final apprentissagesApres = IaMemoryService.instance.poids.nbMisesAJour;
       final poidsApres = <double>[
         IaMemoryService.instance.poids.forme,
         IaMemoryService.instance.poids.cote,
@@ -473,19 +496,18 @@ void main() {
       // Le diagnostic des ex æquo est inséré en tête pendant la boucle, puis
       // les deux synthèses (2-b-1, 2-b-3) le repoussent : on le cible donc par
       // son libellé propre, pas par sa position.
-      final aequoLines =
-          details.where((d) => d.contains('REFUSÉ')).toList();
+      final aequoLines = details.where((d) => d.contains('REFUSÉ')).toList();
       expect(aequoLines, isNotEmpty,
           reason: 'le cas doit être SIGNALÉ dans le diagnostic');
       expect(aequoLines.first, contains('[7,4]'),
           reason: 'le signalement doit nommer le groupe d\'ex æquo');
       expect(aequoLines.first, contains('REFUSÉ'),
-          reason: 'le signalement doit dire que l\'enregistrement a été refusé');
+          reason:
+              'le signalement doit dire que l\'enregistrement a été refusé');
       // La ligne de synthèse « source des résultats » porte le compteur.
       // Elle n'est PAS en tête : la mesure L0 de 2-b-1 y reste, comme avant.
-      final synthese = details
-          .where((d) => d.contains('Source des résultats'))
-          .toList();
+      final synthese =
+          details.where((d) => d.contains('Source des résultats')).toList();
       expect(synthese, hasLength(1),
           reason: 'la synthèse « source des résultats » doit être présente '
               'une seule fois');
@@ -518,10 +540,13 @@ void main() {
       ]);
 
       await _semerL0(avecExAequo, <List<int>>[
-        <int>[7, 4], <int>[2]
+        <int>[7, 4],
+        <int>[2]
       ]);
       await _semerL0(sansExAequo, <List<int>>[
-        <int>[5], <int>[3], <int>[8]
+        <int>[5],
+        <int>[3],
+        <int>[8]
       ]);
 
       final rapport = await _avecPmu(
@@ -565,7 +590,8 @@ void main() {
       final rapport = await _avecPmu(
           () => IaMemoryService.instance.relancerRecuperationPMU());
 
-      debugPrint('D1-5 appels=${rec.jours} tente=${rapport['historiqueTente']}');
+      debugPrint(
+          'D1-5 appels=${rec.jours} tente=${rapport['historiqueTente']}');
 
       expect(rapport['total'], 3, reason: 'TÉMOIN : 3 courses sélectionnées');
       expect(rec.appels, hasLength(1),
@@ -591,7 +617,11 @@ void main() {
       // L0 et PMU DIVERGENT dans l'ordre ET dans le gagnant : cote 3.5 pour
       // le n°7 côté PMU, alors que L0 place le n°1 en tête.
       await _semerL0(cle, <List<int>>[
-        <int>[1], <int>[9], <int>[2], <int>[4], <int>[7]
+        <int>[1],
+        <int>[9],
+        <int>[2],
+        <int>[4],
+        <int>[7]
       ]);
 
       final urls = <Uri>[];
@@ -651,10 +681,14 @@ void main() {
 
       // L0 propose une arrivée DIFFÉRENTE pour la course déjà résolue.
       await _semerL0(dejaResolu, <List<int>>[
-        <int>[1], <int>[2], <int>[3]
+        <int>[1],
+        <int>[2],
+        <int>[3]
       ]);
       await _semerL0(nonResolu, <List<int>>[
-        <int>[9], <int>[8], <int>[7]
+        <int>[9],
+        <int>[8],
+        <int>[7]
       ]);
 
       final rapport = await _avecPmu(
@@ -707,7 +741,9 @@ void main() {
           for (final p in IaMemoryService.instance.pronostics) {
             if (p.courseKey.endsWith('_$jj')) {
               await _semerL0(p.courseKey, <List<int>>[
-                <int>[6], <int>[5], <int>[4]
+                <int>[6],
+                <int>[5],
+                <int>[4]
               ]);
             }
           }
@@ -732,7 +768,8 @@ void main() {
       debugPrint('D1-8 exec2 journee=${r2['journeeChargee']} '
           'restantes=${r2['journeesRestantes']}');
       expect(r2['journeeChargee'], _jour(d20),
-          reason: 'après couverture de J-40, c\'est J-20 qui doit être chargée');
+          reason:
+              'après couverture de J-40, c\'est J-20 qui doit être chargée');
 
       // ── Exécution 3 : J-7 enfin atteint ──────────────────────────────────
       rec.appels.clear();
@@ -788,13 +825,13 @@ void main() {
       // L0 propose un ordre volontairement différent du PMU simulé
       // (le PMU des tests rend 7-4-2-9-1).
       await _semerL0(cle, <List<int>>[
-        <int>[1], <int>[9], <int>[2]
+        <int>[1],
+        <int>[9],
+        <int>[2]
       ]);
 
-      final arrivee = await _avecPmu<
-          List<int>?>(
-          () => IaMemoryService.instance
-              .fetchArriveeDirecte(courseKey: cle, heureDepart: dep));
+      final arrivee = await _avecPmu<List<int>?>(() => IaMemoryService.instance
+          .fetchArriveeDirecte(courseKey: cle, heureDepart: dep));
 
       debugPrint('D1-9 P2 arrivee=$arrivee '
           'l0=${ArriveeOfficielleService.instance.arrivee(cle)}');
@@ -819,7 +856,9 @@ void main() {
       await _reset(pronostics: [_pronostic(cle: cle, date: dep)]);
 
       await _semerL0(cle, <List<int>>[
-        <int>[1], <int>[9], <int>[2]
+        <int>[1],
+        <int>[9],
+        <int>[2]
       ]);
 
       await _avecPmu(
@@ -851,8 +890,13 @@ void main() {
         _pronostic(cle: 'R2C3_$j', date: dep),
       ]);
 
-      await _semerL0('R2C1_$j', <List<int>>[<int>[1]]);          // exploitable
-      await _semerL0('R2C2_$j', <List<int>>[<int>[2, 3], <int>[4]]); // ex æquo
+      await _semerL0('R2C1_$j', <List<int>>[
+        <int>[1]
+      ]); // exploitable
+      await _semerL0('R2C2_$j', <List<int>>[
+        <int>[2, 3],
+        <int>[4]
+      ]); // ex æquo
       // R2C3 : pas de L0 → différée
 
       final rapport = await _avecPmu(

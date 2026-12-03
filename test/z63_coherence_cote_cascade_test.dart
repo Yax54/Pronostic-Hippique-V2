@@ -126,7 +126,8 @@ void main() {
       expect(reco.coteDisponible, isTrue);
     });
 
-    test('J1.2 — convention « cote PMU » : `pronosticPMU` donne un AUTRE '
+    test(
+        'J1.2 — convention « cote PMU » : `pronosticPMU` donne un AUTRE '
         'premier, et cette convention n\'est PAS utilisée par la cascade', () {
       final c = courseDiscordante();
 
@@ -141,8 +142,7 @@ void main() {
 
       final sorted = c.partantsParRangIA;
       final favoriPmu = c.pronosticPMU.first;
-      final partantPmu =
-          c.partants.firstWhere((p) => p.numero == '$favoriPmu');
+      final partantPmu = c.partants.firstWhere((p) => p.numero == '$favoriPmu');
       final fautif = cascadeRecommandation(
         course: c,
         seuils: SeuilsConfianceAdaptatifs(),
@@ -160,12 +160,13 @@ void main() {
               '${fautif.typePari} — deux décisions pour la même course');
     });
 
-    test('J1.3 — la cote PMU reste DISPONIBLE sans remplacer celle de la '
+    test(
+        'J1.3 — la cote PMU reste DISPONIBLE sans remplacer celle de la '
         'cascade', () {
       final c = courseDiscordante();
       expect(c.pronosticPMU, isNotEmpty);
-      expect(c.pronosticPMU.first, isNot(equals(
-          int.parse(c.partantsParRangIA.first.numero))),
+      expect(c.pronosticPMU.first,
+          isNot(equals(int.parse(c.partantsParRangIA.first.numero))),
           reason: 'les deux classements coexistent et restent distincts');
     });
   });
@@ -219,7 +220,8 @@ void main() {
       expect(reco.typePari, isNot(equals('Simple Gagnant')));
     });
 
-    test('J2.4 — favori PMU à cote COURTE alors que le favori IA est à cote '
+    test(
+        'J2.4 — favori PMU à cote COURTE alors que le favori IA est à cote '
         'longue : la cote courte ne « remonte » pas dans la décision IA', () {
       final c = _course(<ZtPartant>[
         _p(1, 88.0, 1, '22.0'), // favori IA
@@ -238,7 +240,8 @@ void main() {
               'un Simple Gagnant sur le favori IA');
     });
 
-    test('J2.5 — cote du favori IA INDISPONIBLE : `coteDecimale` = 99,0 et '
+    test(
+        'J2.5 — cote du favori IA INDISPONIBLE : `coteDecimale` = 99,0 et '
         '`coteDisponible` = false', () {
       final c = _course(<ZtPartant>[
         _p(1, 90.0, 1, ''), // cote absente
@@ -257,7 +260,8 @@ void main() {
       expect(reco.typePari, isNot(equals('Gagnant+Placé')));
     });
 
-    test('J2.6 — la cote du favori IA ÉVOLUE : la décision peut changer, la '
+    test(
+        'J2.6 — la cote du favori IA ÉVOLUE : la décision peut changer, la '
         'cohérence score/cote est maintenue', () {
       List<ZtPartant> partants(String cote) => <ZtPartant>[
             _p(1, 90.0, 1, cote),
@@ -280,7 +284,8 @@ void main() {
       );
     });
 
-    test('J2.7 — le PREMIER du classement IA change : score ET cote changent '
+    test(
+        'J2.7 — le PREMIER du classement IA change : score ET cote changent '
         'ensemble', () {
       // Avant : N°1 mène avec 90,0 / cote 12,0.
       final avant = _course(<ZtPartant>[
@@ -313,7 +318,8 @@ void main() {
   //  Z63-J3 — AUCUNE SUBSTITUTION D'UNE COTE ABSENTE
   // ═════════════════════════════════════════════════════════════════════════
   group('Z63-J3 — une cote absente n\'est jamais remplacée', () {
-    test('J3.1 — premier sans cote, second avec cote : la cote du second ne '
+    test(
+        'J3.1 — premier sans cote, second avec cote : la cote du second ne '
         'remonte pas', () {
       final c = _course(<ZtPartant>[
         _p(1, 90.0, 1, ''),
@@ -342,7 +348,8 @@ void main() {
           reason: 'la cascade rend TOUJOURS une décision, même sans cote');
     });
 
-    test('J3.3 — cote à 0,0 est traitée comme inconnue, pas comme « cote '
+    test(
+        'J3.3 — cote à 0,0 est traitée comme inconnue, pas comme « cote '
         'courte »', () {
       final c = _course(<ZtPartant>[
         _p(1, 90.0, 1, '0.0'),
@@ -428,7 +435,8 @@ void main() {
       expect(anomalies, isEmpty, reason: anomalies.join(' ; '));
     });
 
-    test('J4.2 — le score et la cote sont lus sur le MÊME objet, dans chaque '
+    test(
+        'J4.2 — le score et la cote sont lus sur le MÊME objet, dans chaque '
         'site', () {
       final anomalies = <String>[];
       final mesures = <String>[];
@@ -440,8 +448,8 @@ void main() {
 
           final score = _resoudre(
               src, _argument(appel.texte, 'scoreConf'), appel.position);
-          final cote = _resoudre(
-              src, _argument(appel.texte, 'coteTop'), appel.position);
+          final cote =
+              _resoudre(src, _argument(appel.texte, 'coteTop'), appel.position);
 
           final recepteurScore = _recepteur(score.valeur);
           final recepteurCote = _recepteur(cote.valeur);
@@ -636,8 +644,8 @@ _Resolu _resoudre(String src, String brut, int positionAppel) {
   if (plusProche == null || positionPlusProche < 0) {
     return _Resolu(valeur, 'variable locale NON RÉSOLUE');
   }
-  return _Resolu(plusProche.replaceAll(RegExp(r'\s+'), ''),
-      'variable locale résolue');
+  return _Resolu(
+      plusProche.replaceAll(RegExp(r'\s+'), ''), 'variable locale résolue');
 }
 
 /// Numéro de ligne du début d'un texte d'appel.

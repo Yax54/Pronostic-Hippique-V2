@@ -57,9 +57,11 @@ RapportPmu api(
 /// Bloc Quinté+ réel de R1C6_15112026 (euros).
 List<RapportPmu> quinteReel() => <RapportPmu>[
       api('E_QUINTE_PLUS', 'e-Quinté+ Ordre + Tirelire', '9-4-15-10-1',
-          114626.70, rang: 1),
+          114626.70,
+          rang: 1),
       api('E_QUINTE_PLUS', 'e-Quinté+ Ordre', '9-4-15-10-1', 64626.70, rang: 1),
-      api('E_QUINTE_PLUS', 'e-Quinté+ Désordre', '9-4-15-10-1', 1043.90, rang: 2),
+      api('E_QUINTE_PLUS', 'e-Quinté+ Désordre', '9-4-15-10-1', 1043.90,
+          rang: 2),
       api('E_QUINTE_PLUS', 'e-Bonus 4sur5', '9-4-15-10', 7.20, rang: 3),
       api('E_QUINTE_PLUS', 'e-Bonus 4sur5', '9-4-15-1', 7.20, rang: 3),
       api('E_QUINTE_PLUS', 'e-Bonus 4sur5', '9-4-10-1', 7.20, rang: 3),
@@ -145,8 +147,8 @@ void main() {
       // Preuve d'absence : on analyse le CODE (hors commentaires), car les
       // commentaires mentionnent légitimement `reduce`, `max` et `sort` pour
       // expliquer qu'ils sont PROSCRITS.
-      final code = _codeSansCommentaires(
-          'lib/services/resolution_gain_ticket_pmu.dart');
+      final code =
+          _codeSansCommentaires('lib/services/resolution_gain_ticket_pmu.dart');
       expect(code, isNot(contains('reduce(')),
           reason: 'aucun reduce ⇒ aucun MAX possible');
       expect(code, isNot(contains('.sort(')),
@@ -160,8 +162,8 @@ void main() {
     });
 
     test('B4.1/1.4 n\'écrit rien : aucun appel de persistance', () {
-      final code = _codeSansCommentaires(
-          'lib/services/resolution_gain_ticket_pmu.dart');
+      final code =
+          _codeSansCommentaires('lib/services/resolution_gain_ticket_pmu.dart');
       for (final interdit in <String>[
         '_save(',
         'notifyListeners',
@@ -403,7 +405,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('B4.1/9 — ex æquo AVEC groupes officiels (test 8)', () {
-    test('B4.1/9.1 arrivée avec ex æquo au-delà du top3 ⇒ Tiercé tranchable', () {
+    test('B4.1/9.1 arrivée avec ex æquo au-delà du top3 ⇒ Tiercé tranchable',
+        () {
       // R6C5 réelle : [[12],[1,7],[9],[2],[10],...] — ex æquo au rang 2.
       // Un Tiercé compare 3 rangs : le rang 2 est ex æquo ⇒ non tranchable.
       final groupes = <List<int>>[
@@ -570,7 +573,8 @@ void main() {
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  group('B4.1/13 — plusieurs rapports : JAMAIS le montant le plus élevé '
+  group(
+      'B4.1/13 — plusieurs rapports : JAMAIS le montant le plus élevé '
       '(test 12)', () {
     test('B4.1/13.1 un rapport ÉLEVÉ non conforme ne capte pas le gain', () {
       // Le Désordre vaut 80,30 €, l'Ordre 477,40 €. Un ticket Désordre doit
@@ -585,7 +589,8 @@ void main() {
       expect(v.total, isNot(closeTo(477.40, 1e-9)));
     });
 
-    test('B4.1/13.2 Tiercé Ordre joué : le Désordre (moindre) ne capte pas', () {
+    test('B4.1/13.2 Tiercé Ordre joué : le Désordre (moindre) ne capte pas',
+        () {
       final v = resoudreGainTicketDepuisDonnees(
         ticket: t('Tiercé Ordre', const [9, 4, 15], 1),
         resultat: res(tierceReel()),
@@ -617,7 +622,8 @@ void main() {
       );
       expect(inverse.etat, ordin.etat);
       expect(inverse.total, closeTo(ordin.total, 1e-9));
-      expect(inverse.composantes.single.categorie, ordin.composantes.single.categorie);
+      expect(inverse.composantes.single.categorie,
+          ordin.composantes.single.categorie);
     });
 
     test('B4.1/13.5 Quarté+ Désordre joué : montant Désordre seulement', () {
@@ -790,8 +796,14 @@ void main() {
 
       // Les montants survivent, chacun une fois, dans l'ordre publié.
       expect(c.rapports.map((r) => r.pourUnEuro).toList(), <double>[
-        114626.70, 64626.70, 1043.90,
-        7.20, 7.20, 7.20, 7.20, 7.20,
+        114626.70,
+        64626.70,
+        1043.90,
+        7.20,
+        7.20,
+        7.20,
+        7.20,
+        7.20,
         5.10,
       ]);
     });
@@ -813,7 +825,8 @@ void main() {
       expect(c.nbEcartes, 2);
     });
 
-    test('B4.1/17.4 code du bloc : repli sur typePari si codePariOfficiel est vide',
+    test(
+        'B4.1/17.4 code du bloc : repli sur typePari si codePariOfficiel est vide',
         () {
       // Branche jamais exercée jusqu'ici. Constat : le code du bloc est repris
       // depuis `typePari`, et AUCUN code n'est inventé.
@@ -843,7 +856,8 @@ void main() {
       expect(p, isNull);
     });
 
-    test('B4.1/17.6 aucun double comptage : le total d\'un rapport élevé reste '
+    test(
+        'B4.1/17.6 aucun double comptage : le total d\'un rapport élevé reste '
         'celui de SON rapport, pas d\'une somme', () {
       // Contrôle de non-superposition : sur les 9 rapports du Quinté+, un ticket
       // joué DANS L'ORDRE officiel perçoit ×2 de 64626.70 (le rapport

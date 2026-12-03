@@ -120,8 +120,7 @@ void main() {
   //  T1 — MÊME MILLISECONDE : DEUX IDENTIFIANTS, JAMAIS LE MÊME
   // ═══════════════════════════════════════════════════════════════════════
   group('T1 — deux tickets dans la même milliseconde', () {
-    test('T1.1 le générateur ne rend jamais deux fois le même identifiant',
-        () {
+    test('T1.1 le générateur ne rend jamais deux fois le même identifiant', () {
       final svc = AlertService.instance;
 
       // On génère 200 identifiants DOS À DOS, sans aucune pause : c'est bien
@@ -350,10 +349,9 @@ void main() {
           kBaseKey,
           idsProfil: profils.map((p) => p.id).toSet(),
         );
-        await svc.ajouterSuivi(
-            _suivi(idTicketLie: id, numeroCheval: 5 + i), overrideKey: id);
-        profils.add(_prediction(
-            id: id, idTicketLie: id, numeroCheval: 5 + i));
+        await svc.ajouterSuivi(_suivi(idTicketLie: id, numeroCheval: 5 + i),
+            overrideKey: id);
+        profils.add(_prediction(id: id, idTicketLie: id, numeroCheval: 5 + i));
       }
 
       expect(profils.length, 2);
@@ -411,8 +409,7 @@ void main() {
       final brutes = svc.trackedCourses.values
           .map((t) => json.encode(t.toJson()))
           .toList();
-      final profilsBruts =
-          profils.map((p) => json.encode(p.toJson())).toList();
+      final profilsBruts = profils.map((p) => json.encode(p.toJson())).toList();
 
       // ── ON REPART DE ZÉRO : nouvelle instance logique, mêmes octets.
       SharedPreferences.setMockInitialValues(<String, Object>{
@@ -433,8 +430,7 @@ void main() {
 
       // Les liaisons sont INTACTES et toujours symétriques après relecture.
       for (final p in profilsRelus) {
-        expect(p.idTicketLie, p.id,
-            reason: 'liaison profil → suivi conservée');
+        expect(p.idTicketLie, p.id, reason: 'liaison profil → suivi conservée');
         expect(restaures.containsKey(p.id), isTrue,
             reason: 'la clé de suivi est bien celle du profil');
         expect(restaures[p.id]!.idTicketLie, p.id,
@@ -458,8 +454,9 @@ void main() {
       final id = svc.genererIdentifiantTicket(kBaseKey);
       await svc.ajouterSuivi(_suivi(idTicketLie: id), overrideKey: id);
 
-      final brutes =
-          svc.trackedCourses.values.map((t) => json.encode(t.toJson())).toList();
+      final brutes = svc.trackedCourses.values
+          .map((t) => json.encode(t.toJson()))
+          .toList();
       SharedPreferences.setMockInitialValues(<String, Object>{
         'tracked_courses_v1': brutes,
       });
@@ -507,8 +504,8 @@ void main() {
     test('T4.2 un ticket délié conserve son PROPRE gain manuel', () async {
       final svc = AlertService.instance;
       final id = svc.genererIdentifiantTicket(kBaseKey);
-      await svc.ajouterSuivi(
-          _suivi(idTicketLie: id, montantGainManuel: 88.0), overrideKey: id);
+      await svc.ajouterSuivi(_suivi(idTicketLie: id, montantGainManuel: 88.0),
+          overrideKey: id);
 
       svc.libererIdentifiantTicket(id);
       await svc.delierSuivi(id);
@@ -523,7 +520,8 @@ void main() {
           reason: 'net = 88 − 10 de mise, calcul inchangé');
     });
 
-    test('T4.3 la déliaison d\'un ticket déjà non lié est sans effet', () async {
+    test('T4.3 la déliaison d\'un ticket déjà non lié est sans effet',
+        () async {
       final svc = AlertService.instance;
       final id = svc.genererIdentifiantTicket(kBaseKey);
       await svc.ajouterSuivi(_suivi(), overrideKey: id);

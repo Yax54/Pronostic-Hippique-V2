@@ -115,8 +115,7 @@ RecommandationPari _cascade(ZtCourse c, {SeuilsConfianceAdaptatifs? seuils}) {
 }
 
 /// Conseil produit par le barème parallèle (appel de production exact).
-String _parallele(ZtCourse c) =>
-    IaPronosticEngine.determinerConseilPublic(c);
+String _parallele(ZtCourse c) => IaPronosticEngine.determinerConseilPublic(c);
 
 /// Reproduit `course_detail_screen._typePariDuConseil` (l.354-365) — le
 /// consommateur qui RECONSTRUIT une décision métier depuis la phrase.
@@ -156,15 +155,19 @@ int _nbDeduitParConsommateur(String conseil) {
 
 void main() {
   // ═════════════════════════════════════════════════════════════════════════
-  group('A26-COEX-1 — socle : les deux mécanismes répondent sur les mêmes données', () {
+  group(
+      'A26-COEX-1 — socle : les deux mécanismes répondent sur les mêmes données',
+      () {
     test('A26-COEX-1.1 — course ordinaire, favori dominant : les deux décident',
         () {
       final c = _course(scores: [92, 61, 55, 50, 45]);
       final p = _parallele(c);
       final k = _cascade(c);
 
-      expect(p, isNotEmpty, reason: 'le barème parallèle doit produire un texte');
-      expect(k.typePari, isNotEmpty, reason: 'la cascade doit produire un type');
+      expect(p, isNotEmpty,
+          reason: 'le barème parallèle doit produire un texte');
+      expect(k.typePari, isNotEmpty,
+          reason: 'la cascade doit produire un type');
 
       // CONSTAT, sans jugement : les deux mécanismes sont exécutables.
       // ignore: avoid_print
@@ -172,7 +175,8 @@ void main() {
           'cascade=${k.typePari} (${k.nbNumeros} n°)');
     });
 
-    test('A26-COEX-1.2 — aucun partant : la cascade s’abstient explicitement', () {
+    test('A26-COEX-1.2 — aucun partant : la cascade s’abstient explicitement',
+        () {
       final c = _course(scores: <double>[], nbPartants: 0);
       // ⚠️ `_cascade()` ne peut pas être utilisé ici : il lit `sorted.first`
       //    AVANT la garde interne de la cascade. C'est une limite du HARNAIS,
@@ -200,8 +204,10 @@ void main() {
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  group('A26-COEX-2 — ÉCART DE FOND : branches présentes dans UN SEUL barème', () {
-    test('A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION] le parallèle '
+  group('A26-COEX-2 — ÉCART DE FOND : branches présentes dans UN SEUL barème',
+      () {
+    test(
+        'A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION] le parallèle '
         'n’émet JAMAIS Couplé Placé', () {
       // ⚠️ ASSERTION DEVENUE FAUSSE PAR CONSTRUCTION APRÈS LA CORRECTION A26.
       //    Elle constatait l'état mesuré AVANT convergence (25/11 → 02/12) :
@@ -242,7 +248,8 @@ void main() {
       print('[A26-COEX-2.1] types de la cascade ABSENTS du parallèle : '
           '$manquants');
     },
-        skip: 'PREUVE HISTORIQUE A26 — constatait la divergence AVANT convergence '
+        skip:
+            'PREUVE HISTORIQUE A26 — constatait la divergence AVANT convergence '
             '(1452 courses : 3 types émis au lieu de 5). Devenu faux par '
             'construction après la correction. Le contrat actuel est vérifié '
             'par test/a26_convergence_test.dart.');
@@ -287,7 +294,8 @@ void main() {
 
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-COEX-3 — SEUILS : le parallèle ignore les seuils appris', () {
-    test('A26-COEX-3.1 — [APRÈS CORRECTION] le parallèle suit désormais les '
+    test(
+        'A26-COEX-3.1 — [APRÈS CORRECTION] le parallèle suit désormais les '
         'mêmes seuils que la cascade', () {
       // Course à score 72/56/50 : selon le seuil Simple Placé, la cascade
       // bascule ou non.
@@ -318,14 +326,18 @@ void main() {
           reason: 'le parallèle est déterministe pour un même état de seuils');
 
       // CONSTAT conservé : les seuils appris ONT un effet sur la cascade.
-      expect(kDefaut.typePari != kAppris.typePari ||
-          kDefaut.nbNumeros == kAppris.nbNumeros, isTrue);
+      expect(
+          kDefaut.typePari != kAppris.typePari ||
+              kDefaut.nbNumeros == kAppris.nbNumeros,
+          isTrue);
     });
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  group('A26-COEX-4 — RECONSTRUCTION depuis la phrase (fragilité structurelle)', () {
-    test('A26-COEX-4.1 — [CONSTAT] « Simple placé N°X » est reconstruit '
+  group('A26-COEX-4 — RECONSTRUCTION depuis la phrase (fragilité structurelle)',
+      () {
+    test(
+        'A26-COEX-4.1 — [CONSTAT] « Simple placé N°X » est reconstruit '
         '« Simple Placé » alors que le vrai type est « Simple Placé »', () {
       final c = _course(scores: [66, 50, 45, 40, 35], classique: true);
       final p = _parallele(c);
@@ -336,7 +348,8 @@ void main() {
       expect(p, isNotEmpty);
     });
 
-    test('A26-COEX-4.2 — [CONSTAT] une phrase « Couplé gagnant … Tiercé » '
+    test(
+        'A26-COEX-4.2 — [CONSTAT] une phrase « Couplé gagnant … Tiercé » '
         'est reconstruite en Tiercé', () {
       // Cas réel de la branche l.924-926 : le texte contient « Tiercé » ET
       // « Quarté+ ». L'ordre de test du consommateur décide — Quarté+ gagne.

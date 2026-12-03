@@ -54,7 +54,8 @@ import 'package:flutter_test/flutter_test.dart';
 const Map<String, String> kSites = <String, String>{
   'lib/utils/premium_utils.dart': 'adaptatif',
   'lib/services/ia_memory_service.dart': 'adaptatif — ÉCRIT typePariConseille',
-  'lib/services/data_refresh_service.dart': 'adaptatif — ÉCRIT (isolate + repli)',
+  'lib/services/data_refresh_service.dart':
+      'adaptatif — ÉCRIT (isolate + repli)',
   'lib/screens/best_bet_screen.dart': 'adaptatif',
   'lib/screens/conseils_screen.dart': 'figé (avant correction)',
   'lib/services/alert_service.dart': 'figé (copie de conseils)',
@@ -84,7 +85,8 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────
   // G0 — prérequis de mesure : le nettoyeur de commentaires
   // ───────────────────────────────────────────────────────────────────────
-  test('G0 — le nettoyeur de commentaires retire les `//` mais garde les '
+  test(
+      'G0 — le nettoyeur de commentaires retire les `//` mais garde les '
       'lignes et les `://` dans les chaînes', () {
     const src = 'a // commentaire `f()`\n'
         "b = 'https://exemple.tld/x'; // fin\n"
@@ -102,7 +104,8 @@ void main() {
     // ignore: avoid_print
     print('  `://` conservé : ${net.contains("https://exemple.tld/x")}');
     // ignore: avoid_print
-    print('  `//` dans chaîne conservé : ${net.contains("un // dans une chaîne")}');
+    print(
+        '  `//` dans chaîne conservé : ${net.contains("un // dans une chaîne")}');
     // ignore: avoid_print
     print('  appel commenté supprimé : ${!_occ(net, "f(").isNotEmpty}');
     // ignore: avoid_print
@@ -152,9 +155,8 @@ void main() {
     // `data_refresh_service` porte DEUX sites réels : l'ISOLATE et le REPLI.
     // BL1-A03 est précisément l'oubli de la branche Quarté+ dans le repli :
     // un seul appel signifierait que l'un des deux chemins a été recollé.
-    final dr = _appels(
-        _sansCommentaires(File('lib/services/data_refresh_service.dart')
-            .readAsStringSync()));
+    final dr = _appels(_sansCommentaires(
+        File('lib/services/data_refresh_service.dart').readAsStringSync()));
     expect(dr.length, 2,
         reason: 'data_refresh_service doit déléguer dans l\'ISOLATE et dans le '
             'REPLI (BL1-A03).');
@@ -266,7 +268,8 @@ void main() {
         // la reconstruction depuis le JSON transporté vers l'isolate, une
         // variable locale déjà mesurée comme telle, ou — depuis le
         // propriétaire de l'état seulement — son champ privé prouvé.
-        final champPrive = v == '_seuils' && chemin == cheminProprio && proprioProuve;
+        final champPrive =
+            v == '_seuils' && chemin == cheminProprio && proprioProuve;
 
         // Une variable locale n'est PAS acceptée sur parole : on remonte à
         // TOUTES ses affectations dans le même fichier. C'est là que se
@@ -292,7 +295,11 @@ void main() {
                 a.valeur.contains('SeuilsConfianceAdaptatifs()') &&
                 _zoneAvant(src, a.index, 400).contains('debugPrint('))
             .toList();
-        final acceptees = <_Aff>{...apprise, ...deriveeDuPayload, ...repliTrace};
+        final acceptees = <_Aff>{
+          ...apprise,
+          ...deriveeDuPayload,
+          ...repliTrace
+        };
         final nonProuvees = affs.where((a) => !acceptees.contains(a)).toList();
         final localeProuvee = affs.isNotEmpty && nonProuvees.isEmpty;
 
@@ -334,8 +341,7 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────
   // G4 — plus aucun barème figé dans bet_bottom_sheet
   // ───────────────────────────────────────────────────────────────────────
-  test('G4 — `bet_bottom_sheet._conseilIA` n\'a plus aucun seuil littéral',
-      () {
+  test('G4 — `bet_bottom_sheet._conseilIA` n\'a plus aucun seuil littéral', () {
     final src = _sansCommentaires(
         File('lib/widgets/bet_bottom_sheet.dart').readAsStringSync());
     final debut = src.indexOf('Map<String, dynamic> get _conseilIA');
@@ -344,10 +350,11 @@ void main() {
     final region = _regionBloc(src, debut,
         finMarqueur: 'Map<String, dynamic> _conseilIndisponible');
 
-    final comparaisons = RegExp(r'score(Conf|IA|Top)?\s*(<|>|<=|>=)\s*\d+(\.\d+)?')
-        .allMatches(region)
-        .map((m) => m.group(0))
-        .toList();
+    final comparaisons =
+        RegExp(r'score(Conf|IA|Top)?\s*(<|>|<=|>=)\s*\d+(\.\d+)?')
+            .allMatches(region)
+            .map((m) => m.group(0))
+            .toList();
 
     // ignore: avoid_print
     print('─── MESURE G4 (barème figé dans bet_bottom_sheet) ──────────');
@@ -392,9 +399,8 @@ void main() {
         .map((m) => m.group(1)!.trim())
         .toList();
     // La définition de `typePariPourIA` doit venir de `_conseilIA`.
-    final sourceDeTypePariPourIA = RegExp(
-            r'typePariPourIA\s*=\s*[^;]*_conseilIA')
-        .hasMatch(src);
+    final sourceDeTypePariPourIA =
+        RegExp(r'typePariPourIA\s*=\s*[^;]*_conseilIA').hasMatch(src);
 
     // ignore: avoid_print
     print('─── MESURE G5 (chaîne d\'écriture BL3-A26) ─────────────────');
@@ -624,12 +630,13 @@ String _normaliser(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
 /// `<liste>.length >= <seuil> ? <liste>[<index>].scoreIA : null`
 bool _estScoreRang(String brut, {required int seuil, required int index}) {
   final v = _normaliser(brut);
-  final m = RegExp(
-          r'^(sorted|partantsClasses)\.length >= (\d+) \? '
+  final m = RegExp(r'^(sorted|partantsClasses)\.length >= (\d+) \? '
           r'(sorted|partantsClasses)\[(\d+)\]\.scoreIA : null$')
       .firstMatch(v);
   if (m == null) return false;
-  return m.group(2) == '$seuil' && m.group(3) == m.group(1) && m.group(4) == '$index';
+  return m.group(2) == '$seuil' &&
+      m.group(3) == m.group(1) &&
+      m.group(4) == '$index';
 }
 
 /// Numéro de ligne (1-based) d'un index dans la source nettoyée.
@@ -659,8 +666,8 @@ class _Aff {
 /// Accepter la seule présence du nom `seuils` aurait laissé passer ce défaut.
 List<_Aff> _affectations(String src, String nom) {
   final out = <_Aff>[];
-  final motif = RegExp(r'(?<![A-Za-z0-9_$])' + RegExp.escape(nom) +
-      r'\s*=(?!=)');
+  final motif =
+      RegExp(r'(?<![A-Za-z0-9_$])' + RegExp.escape(nom) + r'\s*=(?!=)');
   for (final m in motif.allMatches(src)) {
     var i = m.end;
     var profondeur = 0;
@@ -681,5 +688,3 @@ List<_Aff> _affectations(String src, String nom) {
 /// Zone de [n] caractères précédant [index] (pour prouver qu'une trace existe).
 String _zoneAvant(String src, int index, int n) =>
     src.substring(index - n < 0 ? 0 : index - n, index);
-
-

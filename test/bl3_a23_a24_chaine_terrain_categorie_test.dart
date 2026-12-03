@@ -212,7 +212,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  BL3-A23-2 — LE CRITÈRE TERRAIN CESSE D'ÊTRE NEUTRE (comparaison réelle)
   // ─────────────────────────────────────────────────────────────────────────
-  test('BL3-A23-2 — scoreTerrain() distingue les terrains avec la piste produite',
+  test(
+      'BL3-A23-2 — scoreTerrain() distingue les terrains avec la piste produite',
       () async {
     // Avec « Souple » mesuré : le partant a 5 victoires sur 6 sur souple.
     final ZtCourse souple = await _produireCourse(_programmeJson(
@@ -234,19 +235,21 @@ void main() {
     final double scoreSouple = souple.partants.first.scoreTerrain(souple.piste);
     final double scoreBon = bon.partants.first.scoreTerrain(bon.piste);
     // Contre-épreuve : le littéral fautif d'origine.
-    final double scorePelouse =
-        souple.partants.first.scoreTerrain('Pelouse');
+    final double scorePelouse = souple.partants.first.scoreTerrain('Pelouse');
 
     // ignore: avoid_print
     print('─── MESURE BL3-A23-2 (critère Terrain) ─────────────────────');
     // ignore: avoid_print
     print('  statsTerrainCsv = « ${souple.partants.first.statsTerrainCsv} »');
     // ignore: avoid_print
-    print('  scoreTerrain("${souple.piste}")  = ${scoreSouple.toStringAsFixed(2)}');
+    print(
+        '  scoreTerrain("${souple.piste}")  = ${scoreSouple.toStringAsFixed(2)}');
     // ignore: avoid_print
-    print('  scoreTerrain("${bon.piste}")     = ${scoreBon.toStringAsFixed(2)}');
+    print(
+        '  scoreTerrain("${bon.piste}")     = ${scoreBon.toStringAsFixed(2)}');
     // ignore: avoid_print
-    print('  scoreTerrain("Pelouse") [DÉFAUT] = ${scorePelouse.toStringAsFixed(2)}');
+    print(
+        '  scoreTerrain("Pelouse") [DÉFAUT] = ${scorePelouse.toStringAsFixed(2)}');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -262,13 +265,15 @@ void main() {
             'réellement produite');
     expect(scoreBon, isNot(50.0));
     expect(scoreSouple, greaterThan(scoreBon),
-        reason: '5 victoires sur 6 en souple doit dominer 1 victoire sur 6 en bon');
+        reason:
+            '5 victoires sur 6 en souple doit dominer 1 victoire sur 6 en bon');
   });
 
   // ─────────────────────────────────────────────────────────────────────────
   //  BL3-A23-3 — ABSENCE DE DONNÉE : NEUTRE, JAMAIS UNE VALEUR INVENTÉE
   // ─────────────────────────────────────────────────────────────────────────
-  test('BL3-A23-3 — sans typePiste ni penetrometre, la piste reste VIDE', () async {
+  test('BL3-A23-3 — sans typePiste ni penetrometre, la piste reste VIDE',
+      () async {
     final ZtCourse course = await _produireCourse(_programmeJson(
       depart: depart,
       // Ni typePiste, ni penetrometre : 146 courses des fixtures sont dans ce cas.
@@ -279,9 +284,11 @@ void main() {
     // ignore: avoid_print
     print('  auncun typePiste, aucun penetrometre');
     // ignore: avoid_print
-    print('  course.piste = «${course.piste}» (longueur ${course.piste.length})');
+    print(
+        '  course.piste = «${course.piste}» (longueur ${course.piste.length})');
     // ignore: avoid_print
-    print('  scoreTerrain = ${course.partants.first.scoreTerrain(course.piste)}');
+    print(
+        '  scoreTerrain = ${course.partants.first.scoreTerrain(course.piste)}');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
@@ -344,9 +351,11 @@ void main() {
     // ignore: avoid_print
     print('─── MESURE BL3-A24-1 ───────────────────────────────────────');
     // ignore: avoid_print
-    print('  PMU « HANDICAP »           → course.categorie = « ${handicap.categorie} »');
+    print(
+        '  PMU « HANDICAP »           → course.categorie = « ${handicap.categorie} »');
     // ignore: avoid_print
-    print('  PMU « COURSE_A_CONDITIONS » → course.categorie = « ${conditions.categorie} »');
+    print(
+        '  PMU « COURSE_A_CONDITIONS » → course.categorie = « ${conditions.categorie} »');
     // ignore: avoid_print
     print('  ATTENDU : « handicap » / « course_a_conditions » (défaut : « »)');
     // ignore: avoid_print
@@ -362,7 +371,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  BL3-A24-2 — LA SENTINELLE « INCONNU » NE DEVIENT PAS UNE CATÉGORIE
   // ─────────────────────────────────────────────────────────────────────────
-  test('BL3-A24-2 — `categorieParticularite == "INCONNU"` reste vide', () async {
+  test('BL3-A24-2 — `categorieParticularite == "INCONNU"` reste vide',
+      () async {
     // 'INCONNU' est mesuré 54 fois sur 224 courses dans les fixtures PMU :
     // ce n'est PAS une catégorie, c'est la sentinelle d'absence de l'API.
     final ZtCourse course = await _produireCourse(_programmeJson(
@@ -385,7 +395,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   //  BL3-A24-3 — LE CHEMIN PERSISTANT VOIT ENFIN LA MODULATION
   // ─────────────────────────────────────────────────────────────────────────
-  test('BL3-A24-3 — analyserCourseAvecCriteres() applique la modulation catégorie',
+  test(
+      'BL3-A24-3 — analyserCourseAvecCriteres() applique la modulation catégorie',
       () async {
     // Le consommateur modifie `_scoreDisciplineCompatibilite` : ×0,92 en
     // handicap, ×0,88 en réclam, ×1,06 si score ≥ 70 en conditions.

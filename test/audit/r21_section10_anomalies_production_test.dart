@@ -136,8 +136,8 @@ void main() {
       // 2. Le stockage devient CORROMPU : JSON valide, mais aucune entrée
       //    décodable (valeurs qui ne sont pas des objets).
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-          'elo_ratings_v2', jsonEncode(<String, dynamic>{'X|PLAT': 'pas un map'}));
+      await prefs.setString('elo_ratings_v2',
+          jsonEncode(<String, dynamic>{'X|PLAT': 'pas un map'}));
       await prefs.remove('elo_registre_v3');
 
       // 3. Rechargement.
@@ -261,7 +261,8 @@ void main() {
               'réinitialisé (même constante `_toutesLesCles`)');
     });
 
-    test('D1-2 la synchronisation STRICTE retire un cheval dont les ratings '
+    test(
+        'D1-2 la synchronisation STRICTE retire un cheval dont les ratings '
         'ont disparu', () async {
       // 1. Un cheval éligible entre en surveillance par de vraies arrivées.
       for (int i = 0; i < 6; i++) {
@@ -299,7 +300,10 @@ void main() {
       // 2. Les ratings sont REMPLACÉS par un état qui ne contient plus ALPHA.
       final Map<String, dynamic> etatB = <String, dynamic>{
         'DELTA|TROT_ATTELE': <String, dynamic>{
-          'nom': 'DELTA', 'rating': 1500.0, 'nb': 3, 'var': 5.0,
+          'nom': 'DELTA',
+          'rating': 1500.0,
+          'nb': 3,
+          'var': 5.0,
         },
       };
       final Map<String, EtatEloCheval> etatsB = <String, EtatEloCheval>{
@@ -320,7 +324,8 @@ void main() {
       final Map<String, ChevalSurveille> apres =
           await SurveillanceEloService.instance.charger();
       expect(bilan.retires, greaterThan(0),
-          reason: '§10.1 : les chevaux absents des ratings doivent être retirés');
+          reason:
+              '§10.1 : les chevaux absents des ratings doivent être retirés');
       expect(apres, isEmpty,
           reason: '§10.1 : DELTA n\'est pas éligible (rating 1500), et ALPHA '
               'n\'a plus de données ELO — la liste doit être vide');
@@ -384,9 +389,10 @@ void main() {
       );
       await SurveillanceEloService.instance
           .synchroniserStrictementDepuisElo(<EtatEloCheval>[etat]);
-      final String entree1 =
-          (await SurveillanceEloService.instance.charger()).values.first
-              .premiereEntree;
+      final String entree1 = (await SurveillanceEloService.instance.charger())
+          .values
+          .first
+          .premiereEntree;
       expect(entree1, isNotEmpty);
 
       // Valeurs différentes → actualisation, mais la date d'entrée est gardée.

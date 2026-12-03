@@ -19,69 +19,154 @@
 import 'package:flutter_test/flutter_test.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 const List<String> kBase = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
 ];
 
 final List<String> kEnrichis = kCles.where((k) => !kBase.contains(k)).toList();
 
 /// Poids MESURÉS dans le backup du 28/05/2026 (nbMisesAJour = 802).
 const Map<String, double> kPoids28052026 = <String, double>{
-  'forme': 0.141963537, 'gains': 0.039630215, 'record': 0.029722661,
-  'cote': 0.383824013, 'constance': 0.095171302, 'victoires': 0.119780718,
-  'discipline': 0.009907554, 'distSpec': 0.050352088, 'jockey': 0.019945833,
-  'repos': 0.009972916, 'hippo': 0.009972916, 'entraineur': 0.009972916,
-  'elo': 0.009972916, 'terrain': 0.009972916, 'divergence': 0.009972916,
-  'poidsRel': 0.009972916, 'progression': 0.009972916,
-  'mouvCote': 0.019945833, 'placeDepart': 0.009972916,
+  'forme': 0.141963537,
+  'gains': 0.039630215,
+  'record': 0.029722661,
+  'cote': 0.383824013,
+  'constance': 0.095171302,
+  'victoires': 0.119780718,
+  'discipline': 0.009907554,
+  'distSpec': 0.050352088,
+  'jockey': 0.019945833,
+  'repos': 0.009972916,
+  'hippo': 0.009972916,
+  'entraineur': 0.009972916,
+  'elo': 0.009972916,
+  'terrain': 0.009972916,
+  'divergence': 0.009972916,
+  'poidsRel': 0.009972916,
+  'progression': 0.009972916,
+  'mouvCote': 0.019945833,
+  'placeDepart': 0.009972916,
 };
 
 /// Poids MESURÉS dans le backup du 13/11/2026 (nbMisesAJour = 3871).
 const Map<String, double> kPoids13112026 = <String, double>{
-  'forme': 0.058774367, 'gains': 0.040181388, 'record': 0.030136041,
-  'cote': 0.401813881, 'constance': 0.123951890, 'victoires': 0.150680205,
-  'discipline': 0.010045347, 'distSpec': 0.053827369, 'jockey': 0.020090694,
-  'repos': 0.010045347, 'hippo': 0.010045347, 'entraineur': 0.010045347,
-  'elo': 0.010045347, 'terrain': 0.010045347, 'divergence': 0.010045347,
-  'poidsRel': 0.010045347, 'progression': 0.010045347,
-  'mouvCote': 0.020090694, 'placeDepart': 0.010045347,
+  'forme': 0.058774367,
+  'gains': 0.040181388,
+  'record': 0.030136041,
+  'cote': 0.401813881,
+  'constance': 0.123951890,
+  'victoires': 0.150680205,
+  'discipline': 0.010045347,
+  'distSpec': 0.053827369,
+  'jockey': 0.020090694,
+  'repos': 0.010045347,
+  'hippo': 0.010045347,
+  'entraineur': 0.010045347,
+  'elo': 0.010045347,
+  'terrain': 0.010045347,
+  'divergence': 0.010045347,
+  'poidsRel': 0.010045347,
+  'progression': 0.010045347,
+  'mouvCote': 0.020090694,
+  'placeDepart': 0.010045347,
 };
 
 /// Poids du constructeur — MESURÉS (A1/A5).
 const Map<String, double> kDefaut = <String, double>{
-  'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-  'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-  'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-  'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05, 'divergence': 0.04,
-  'poidsRel': 0.03, 'progression': 0.03, 'mouvCote': 0.06,
+  'forme': 0.25,
+  'gains': 0.13,
+  'record': 0.10,
+  'cote': 0.08,
+  'constance': 0.09,
+  'victoires': 0.04,
+  'discipline': 0.02,
+  'distSpec': 0.08,
+  'jockey': 0.07,
+  'repos': 0.03,
+  'hippo': 0.04,
+  'entraineur': 0.04,
+  'elo': 0.05,
+  'terrain': 0.05,
+  'divergence': 0.04,
+  'poidsRel': 0.03,
+  'progression': 0.03,
+  'mouvCote': 0.06,
   'placeDepart': 0.03,
 };
 
 /// Bornes RÉELLES de `clamp()` (ia_memory_models.dart:731-750).
 const Map<String, double> kBas = <String, double>{
-  'forme': 0.05, 'gains': 0.04, 'record': 0.03, 'cote': 0.05,
-  'constance': 0.03, 'victoires': 0.01, 'discipline': 0.01,
-  'distSpec': 0.03, 'jockey': 0.02, 'repos': 0.01, 'hippo': 0.01,
-  'entraineur': 0.01, 'elo': 0.01, 'terrain': 0.01, 'divergence': 0.01,
-  'poidsRel': 0.01, 'progression': 0.01, 'mouvCote': 0.02, 'placeDepart': 0.01,
+  'forme': 0.05,
+  'gains': 0.04,
+  'record': 0.03,
+  'cote': 0.05,
+  'constance': 0.03,
+  'victoires': 0.01,
+  'discipline': 0.01,
+  'distSpec': 0.03,
+  'jockey': 0.02,
+  'repos': 0.01,
+  'hippo': 0.01,
+  'entraineur': 0.01,
+  'elo': 0.01,
+  'terrain': 0.01,
+  'divergence': 0.01,
+  'poidsRel': 0.01,
+  'progression': 0.01,
+  'mouvCote': 0.02,
+  'placeDepart': 0.01,
 };
 const Map<String, double> kHaut = <String, double>{
-  'forme': 0.55, 'gains': 0.40, 'record': 0.35, 'cote': 0.40,
-  'constance': 0.25, 'victoires': 0.15, 'discipline': 0.10,
-  'distSpec': 0.18, 'jockey': 0.15, 'repos': 0.08, 'hippo': 0.10,
-  'entraineur': 0.08, 'elo': 0.10, 'terrain': 0.10, 'divergence': 0.08,
-  'poidsRel': 0.07, 'progression': 0.08, 'mouvCote': 0.12,
+  'forme': 0.55,
+  'gains': 0.40,
+  'record': 0.35,
+  'cote': 0.40,
+  'constance': 0.25,
+  'victoires': 0.15,
+  'discipline': 0.10,
+  'distSpec': 0.18,
+  'jockey': 0.15,
+  'repos': 0.08,
+  'hippo': 0.10,
+  'entraineur': 0.08,
+  'elo': 0.10,
+  'terrain': 0.10,
+  'divergence': 0.08,
+  'poidsRel': 0.07,
+  'progression': 0.08,
+  'mouvCote': 0.12,
   'placeDepart': 0.07,
 };
 
 double _somme(Iterable<double> v) => v.fold(0.0, (a, b) => a + b);
 String _f(double v) => v.toStringAsFixed(9);
-
 
 void main() {
   test('H1 — MESURE : les 12 enrichis sont ECRASES sur leurs planchers', () {
@@ -127,7 +212,8 @@ void main() {
             'enrichie ne peut PAS exprimer de hiérarchie significative');
   });
 
-  test('H2 — MESURE : où se situent les poids appris par rapport aux bornes', () {
+  test('H2 — MESURE : où se situent les poids appris par rapport aux bornes',
+      () {
     // ignore: avoid_print
     print('[H2] critère      | défaut   | 28-05    | 13-11    | borne basse'
         ' | borne haute | 13-11 sur une borne ?');

@@ -91,8 +91,9 @@ List<CorpusCourse> chargerManifeste() {
 }
 
 /// Le manifeste filtré par discipline.
-List<CorpusCourse> corpusDe(String discipline) =>
-    chargerManifeste().where((CorpusCourse c) => c.discipline == discipline).toList();
+List<CorpusCourse> corpusDe(String discipline) => chargerManifeste()
+    .where((CorpusCourse c) => c.discipline == discipline)
+    .toList();
 
 Map<String, dynamic> _lire(String nom) =>
     jsonDecode(File('$kCorpusDir/$nom').readAsStringSync())

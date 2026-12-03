@@ -35,7 +35,8 @@ import 'package:pronostic_hippique/models/pmu_models.dart';
 import 'package:pronostic_hippique/services/branchement_verdict_course.dart';
 import 'package:pronostic_hippique/services/enregistreur_verdict_gain_pmu.dart'
     show StatutEnregistrementVerdict;
-import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+import 'package:pronostic_hippique/services/gain_calculator.dart'
+    show RapportPmu;
 import 'package:pronostic_hippique/services/gain_pmu_types.dart';
 import 'package:pronostic_hippique/services/moteur_gain_pmu.dart'
     show RoleComposante;
@@ -60,19 +61,40 @@ List<RapportPmu> rapportsDe(String nom) =>
 
 /// Arrivées ex æquo RÉELLES, telles que publiées dans `prog_*.json`.
 const List<List<int>> kArriveeMons = <List<int>>[
-  <int>[2], <int>[4], <int>[5, 7], <int>[8], <int>[3], <int>[6],
+  <int>[2],
+  <int>[4],
+  <int>[5, 7],
+  <int>[8],
+  <int>[3],
+  <int>[6],
 ];
 const List<List<int>> kArriveeConcepcion = <List<int>>[
-  <int>[12], <int>[1, 7], <int>[9], <int>[2], <int>[10], <int>[8], <int>[6],
-  <int>[13], <int>[5],
+  <int>[12],
+  <int>[1, 7],
+  <int>[9],
+  <int>[2],
+  <int>[10],
+  <int>[8],
+  <int>[6],
+  <int>[13],
+  <int>[5],
 ];
 const List<List<int>> kArriveeWolvega = <List<int>>[
-  <int>[4], <int>[6], <int>[1, 5], <int>[2],
+  <int>[4],
+  <int>[6],
+  <int>[1, 5],
+  <int>[2],
 ];
 
 /// Arrivée SANS ex æquo de R1C6 15112026 (témoin de contrôle).
 const List<List<int>> kArrivee16 = <List<int>>[
-  <int>[9], <int>[4], <int>[15], <int>[10], <int>[1], <int>[7], <int>[12],
+  <int>[9],
+  <int>[4],
+  <int>[15],
+  <int>[10],
+  <int>[1],
+  <int>[7],
+  <int>[12],
 ];
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -136,7 +158,8 @@ ResolutionTicketPrediction resoudre(
 void verifierDeadHeat(ResolutionTicketPrediction res, {String? trace}) {
   final contexte = trace == null ? '' : ' [$trace]';
   expect(res.aUneIssue, isFalse,
-      reason: 'Un ex æquo ne doit pas empêcher la CONSTRUCTION du ticket$contexte');
+      reason:
+          'Un ex æquo ne doit pas empêcher la CONSTRUCTION du ticket$contexte');
   final v = res.verdict!;
   expect(v.etat, EtatGain.nonDetermine, reason: 'état$contexte');
   expect(v.motif, MotifNonDetermination.deadHeatSansGroupes,
@@ -159,7 +182,8 @@ void verifierDeadHeat(ResolutionTicketPrediction res, {String? trace}) {
   expect(e.ticket.rapportsAttribues, isNull,
       reason: 'aucun rapport attribué ne doit être écrit$contexte');
   expect(e.ticket.etatGain, EtatGain.nonDetermine,
-      reason: 'l\'indétermination motivée est persistée, sans montant$contexte');
+      reason:
+          'l\'indétermination motivée est persistée, sans montant$contexte');
   expect(e.ticket.dividendeGagnant, isNull,
       reason: 'aucun dividende Gagnant$contexte');
   expect(e.ticket.dividendePlace, isNull,
@@ -190,8 +214,7 @@ void main() {
       final exAequo = <String>[];
 
       for (final f in fichiers) {
-        final racine =
-            jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+        final racine = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
         final reunions =
             (racine['programme'] as Map<String, dynamic>)['reunions'] as List;
         for (final rBrut in reunions) {
@@ -206,8 +229,7 @@ void main() {
             final oa = c['ordreArrivee'];
             if (oa is! List) continue;
             totalArrivees++;
-            final aUnGroupeMultiple =
-                oa.any((g) => g is List && g.length != 1);
+            final aUnGroupeMultiple = oa.any((g) => g is List && g.length != 1);
             if (aUnGroupeMultiple) {
               // ⚠️ MESURÉ : `numReunion` est porté par la COURSE, pas par la
               //    réunion. Lire la réunion rend `null` et produirait
@@ -227,9 +249,12 @@ void main() {
           <String>['R5C5', 'R6C5', 'R5C7'],
           reason: 'les trois ex æquo sont R5C5, R6C5 et R5C7');
       // Toutes trois étrangères — élément factuel, pas une conséquence logique.
-      expect(exAequo.every((e) => e.contains('BELGIQUE') ||
-          e.contains('CHILI') ||
-          e.contains('P-B')), isTrue,
+      expect(
+          exAequo.every((e) =>
+              e.contains('BELGIQUE') ||
+              e.contains('CHILI') ||
+              e.contains('P-B')),
+          isTrue,
           reason: 'mesuré : les 3 ex æquo sont des courses étrangères. '
               'Obtenu : $exAequo');
     });
@@ -239,7 +264,8 @@ void main() {
   //  S8-A — LES TROIS COURSES EX ÆQUO RÉELLES
   // ═══════════════════════════════════════════════════════════════════════
   group('S8-A — les trois courses ex æquo réelles', () {
-    test('S8-1 MONS R5C5 : le Tiercé ne reçoit AUCUN montant (ex æquo au 3e rang)',
+    test(
+        'S8-1 MONS R5C5 : le Tiercé ne reçoit AUCUN montant (ex æquo au 3e rang)',
         () {
       final r = rapportsDe('R5C5_17112026.json');
       expect(r, isNotEmpty, reason: 'la capture MONS est réelle et non vide');
@@ -253,8 +279,7 @@ void main() {
       expect(r.any((x) => x.typePari == 'E_TIERCE'), isFalse,
           reason: 'mesuré : MONS ne publie aucun E_TIERCE');
       final trio = r.where((x) => x.typePari == 'E_TRIO').toList();
-      expect(trio.map((x) => x.combinaison).toSet(),
-          <String>{'2-4-5', '2-4-7'},
+      expect(trio.map((x) => x.combinaison).toSet(), <String>{'2-4-5', '2-4-7'},
           reason: 'mesuré : le bloc Trio de MONS publie les deux combinaisons '
               'ex æquo. Obtenu : ${trio.map((x) => x.combinaison).toList()}');
 
@@ -275,7 +300,8 @@ void main() {
       }
     });
 
-    test('S8-2 CONCEPCION R6C5 : les 3 Placé officiels sont payés à leur montant exact',
+    test(
+        'S8-2 CONCEPCION R6C5 : les 3 Placé officiels sont payés à leur montant exact',
         () {
       final r = rapportsDe('R6C5_17112026.json');
       final res = resultat(r, groupes: kArriveeConcepcion);
@@ -287,8 +313,8 @@ void main() {
       // correct : ces trois chevaux sont effectivement placés.
       const attendus = <int, double>{12: 23.0, 1: 45.0, 7: 23.0};
       for (final entree in attendus.entries) {
-        final p = pred('Simple Placé', <int>[entree.key],
-            code: 'E_SIMPLE_PLACE');
+        final p =
+            pred('Simple Placé', <int>[entree.key], code: 'E_SIMPLE_PLACE');
         final resu = resoudre(p, res);
         expect(resu.verdict!.etat, EtatGain.attribue,
             reason: 'cheval ${entree.key} est placé');
@@ -303,7 +329,8 @@ void main() {
       }
     });
 
-    test('S8-3 WOLVEGA R5C7 : Quarté+ indéterminé, Simple et Couplé Ordre payés',
+    test(
+        'S8-3 WOLVEGA R5C7 : Quarté+ indéterminé, Simple et Couplé Ordre payés',
         () {
       final r = rapportsDe('R5C7_20112026.json');
       final res = resultat(r, groupes: kArriveeWolvega);
@@ -339,8 +366,8 @@ void main() {
       expect(simpleG.verdict!.total, 24.0,
           reason: 'e-Simple Gagnant 4 = 2,40 € pour 1 € → 24,00 € pour 10 €');
 
-      final simpleP = resoudre(
-          pred('Simple Placé', <int>[6], code: 'E_SIMPLE_PLACE'), res);
+      final simpleP =
+          resoudre(pred('Simple Placé', <int>[6], code: 'E_SIMPLE_PLACE'), res);
       expect(simpleP.verdict!.etat, EtatGain.attribue);
       expect(simpleP.verdict!.total, 13.0,
           reason: 'e-Simple Placé 6 = 1,30 € pour 1 € → 13,00 € pour 10 €');
@@ -374,7 +401,8 @@ void main() {
             reason: '${entree.key} : le résultat officiel porte des rapports');
         // Construction possible : la donnée est là, seule la variante manque.
         final c = construireTicketPrediction(
-          pred('Tiercé', <int>[2, 4, 5], code: 'E_TIERCE', ordre: <int>[2, 4, 5]),
+          pred('Tiercé', <int>[2, 4, 5],
+              code: 'E_TIERCE', ordre: <int>[2, 4, 5]),
         );
         expect(c.estExploitable, isTrue,
             reason: '${entree.key} : le ticket est constructible — le refus '
@@ -407,7 +435,8 @@ void main() {
           pred('Tiercé', <int>[9, 4, 15],
               code: 'E_TIERCE', ordre: <int>[9, 4, 15]),
           resultat(r16, groupes: const <List<int>>[
-            <int>[9], <int>[4],
+            <int>[9],
+            <int>[4],
           ]),
         ),
         trace: 'groupes courts',
@@ -421,7 +450,9 @@ void main() {
           pred('Tiercé', <int>[9, 4, 15],
               code: 'E_TIERCE', ordre: <int>[9, 4, 15]),
           resultat(r16, groupes: const <List<int>>[
-            <int>[9], <int>[4, 15], <int>[10],
+            <int>[9],
+            <int>[4, 15],
+            <int>[10],
           ]),
         ),
         trace: 'ex æquo au rang 2',
@@ -432,7 +463,12 @@ void main() {
       // Contrôle négatif : sans lui, S8-7 pourrait passer pour la mauvaise
       // raison (refus systématique dès qu'un groupe est multiple).
       final groupes = <List<int>>[
-        <int>[9], <int>[4], <int>[15], <int>[10, 1], <int>[7], <int>[12],
+        <int>[9],
+        <int>[4],
+        <int>[15],
+        <int>[10, 1],
+        <int>[7],
+        <int>[12],
       ];
       final res = resoudre(
         pred('Tiercé', <int>[9, 4, 15],
@@ -455,15 +491,15 @@ void main() {
     final res = resultat(r16, groupes: kArrivee16);
 
     test('S8-8 le cheval 9 cumule Gagnant 7,50 ET Placé 3,00', () {
-      final resu =
-          resoudre(pred('Gagnant+Placé', <int>[9], miseGagnant: 10, misePlace: 10), res);
+      final resu = resoudre(
+          pred('Gagnant+Placé', <int>[9], miseGagnant: 10, misePlace: 10), res);
       final v = resu.verdict!;
       expect(v.etat, EtatGain.attribue);
       expect(v.composantes.length, 2,
           reason: 'Gagnant+Placé gagnant produit DEUX composantes distinctes');
 
-      final gagnant = v.composantes
-          .firstWhere((c) => c.role == RoleComposante.gagnant);
+      final gagnant =
+          v.composantes.firstWhere((c) => c.role == RoleComposante.gagnant);
       final place =
           v.composantes.firstWhere((c) => c.role == RoleComposante.place);
       expect(gagnant.libelleRapport, 'e-Simple Gagnant');
@@ -485,13 +521,15 @@ void main() {
       expect(v.gainGagnant, 37.5, reason: '5 € × 7,50');
       expect(v.gainPlace, 60.0, reason: '20 € × 3,00');
       expect(v.total, 97.5,
-          reason: 'Un calcul sur mise totale (25 €) donnerait un montant faux : '
+          reason:
+              'Un calcul sur mise totale (25 €) donnerait un montant faux : '
               '25 × 7,50 + 25 × 3,00 = 262,50 €, jamais 97,50 €');
       // Preuve arithmétique de la non-confusion :
       expect(v.total, isNot(equals(262.5)));
     });
 
-    test('S8-10 le 4e cheval (2e de l\'arrivée) : Gagnant perdu, Placé payé', () {
+    test('S8-10 le 4e cheval (2e de l\'arrivée) : Gagnant perdu, Placé payé',
+        () {
       final resu = resoudre(
         pred('Gagnant+Placé', <int>[4], miseGagnant: 10, misePlace: 10),
         res,
@@ -506,14 +544,14 @@ void main() {
       expect(v.total, 26.0);
     });
 
-    test('S8-11 le Placé le plus élevé n\'est JAMAIS sélectionné à la place du joué',
+    test(
+        'S8-11 le Placé le plus élevé n\'est JAMAIS sélectionné à la place du joué',
         () {
       // Le bloc Placé publie 3,00 (9), 2,60 (4) et 6,90 (15).
       // Le ticket porte le 9 : le gain doit être 3,00, jamais 6,90.
-      final places =
-          r16.where((x) => x.typePari == 'E_SIMPLE_PLACE').toList();
-      expect(places.map((x) => x.dividende).reduce((a, b) => a > b ? a : b),
-          6.90,
+      final places = r16.where((x) => x.typePari == 'E_SIMPLE_PLACE').toList();
+      expect(
+          places.map((x) => x.dividende).reduce((a, b) => a > b ? a : b), 6.90,
           reason: 'mesuré : le Placé maximal publié est 6,90');
 
       final resu = resoudre(
@@ -533,7 +571,11 @@ void main() {
     final r16 = rapportsDe('R1C6_15112026.json');
     final sansRapport = resultat(
       const <RapportPmu>[],
-      groupes: const <List<int>>[<int>[9], <int>[4], <int>[15]],
+      groupes: const <List<int>>[
+        <int>[9],
+        <int>[4],
+        <int>[15]
+      ],
     );
 
     test('S8-12 aucun rapport publié : blocJusteAbsent, aucun montant', () {
@@ -554,8 +596,8 @@ void main() {
       //    de contradiction et enregistre l'indétermination MOTIVÉE.
       //    Un ticket en attente porte donc bien `etatGain = nonDetermine`,
       //    avec son motif fermé, et AUCUN rapport attribué (jamais `[]`).
-      expect(resu.enregistrement!.statut,
-          StatutEnregistrementVerdict.enregistre,
+      expect(
+          resu.enregistrement!.statut, StatutEnregistrementVerdict.enregistre,
           reason: 'l\'indétermination motivée est enregistrée');
       expect(resu.enregistrement!.ticket.etatGain, EtatGain.nonDetermine);
       expect(resu.enregistrement!.ticket.motifNonDetermination,
@@ -564,11 +606,12 @@ void main() {
           reason: 'aucun montant, aucun rapport attribué');
     });
 
-    test('S8-13 Gagnant+Placé sans aucun rapport : nonDetermine, pas un gain nul',
+    test(
+        'S8-13 Gagnant+Placé sans aucun rapport : nonDetermine, pas un gain nul',
         () {
-      final resu =
-          resoudre(pred('Gagnant+Placé', <int>[9], miseGagnant: 10, misePlace: 10),
-              sansRapport);
+      final resu = resoudre(
+          pred('Gagnant+Placé', <int>[9], miseGagnant: 10, misePlace: 10),
+          sansRapport);
       final v = resu.verdict!;
       expect(v.etat, EtatGain.nonDetermine,
           reason: 'un gain à 0,00 € serait un mensonge : c\'est indéterminé');
@@ -580,7 +623,8 @@ void main() {
       expect(resu.enregistrement!.ticket.etatGain, EtatGain.nonDetermine);
     });
 
-    test('S8-14 un rapport publié PLUS TARD ne réécrit pas un ticket indéterminé',
+    test(
+        'S8-14 un rapport publié PLUS TARD ne réécrit pas un ticket indéterminé',
         () {
       final plein = resultat(r16, groupes: kArrivee16);
       const ordre = <int>[9, 4, 15];
@@ -608,15 +652,17 @@ void main() {
       //    par la branche A (`refuseTransitionNonDeterminee`), ce qui laissait
       //    le ticket indéterminé POUR TOUJOURS. Le verdict définitif est écrit
       //    une seule fois, et le total reste celui d'un seul règlement.
-      expect(second.enregistrement!.statut,
-          StatutEnregistrementVerdict.enregistre,
-          reason: 'la transition nonDetermine → définitif est autorisée dès lors '
+      expect(
+          second.enregistrement!.statut, StatutEnregistrementVerdict.enregistre,
+          reason:
+              'la transition nonDetermine → définitif est autorisée dès lors '
               'que les rapports officiels démontrent le verdict');
       expect(second.enregistrement!.ticket.etatGain, EtatGain.attribue);
       expect(second.enregistrement!.ticket.rapportsAttribues, isNotNull,
           reason: 'le rapport officiel identifié est persisté');
       expect(second.verdict!.total, 4774.0,
-          reason: 'aucun double gain : le total est celui d\'un seul règlement');
+          reason:
+              'aucun double gain : le total est celui d\'un seul règlement');
 
       // 4) Un ticket NEUF, lui, obtient bien le montant : la donnée tardive
       //    n'est donc pas perdue, elle n'est simplement jamais réécrite
@@ -625,18 +671,19 @@ void main() {
         pred('Tiercé', ordre, code: 'E_TIERCE', ordre: ordre, id: 'p2'),
         plein,
       );
-      expect(neuf.enregistrement!.statut,
-          StatutEnregistrementVerdict.enregistre);
+      expect(
+          neuf.enregistrement!.statut, StatutEnregistrementVerdict.enregistre);
       expect(neuf.enregistrement!.ticket.etatGain, EtatGain.attribue);
-      expect(totalDesMontantsRetour(
+      expect(
+          totalDesMontantsRetour(
               neuf.enregistrement!.ticket.rapportsAttribues!),
           4774.0);
     });
 
-    test('S8-15 arrivée explicitement provisoire : aucun montant, aucun ordre deviné',
+    test(
+        'S8-15 arrivée explicitement provisoire : aucun montant, aucun ordre deviné',
         () {
-      final prov = resultat(r16,
-          groupes: kArrivee16, definitive: false);
+      final prov = resultat(r16, groupes: kArrivee16, definitive: false);
       final resu = resoudre(
         pred('Tiercé', <int>[9, 4, 15],
             code: 'E_TIERCE', ordre: <int>[9, 4, 15]),
@@ -694,7 +741,8 @@ void main() {
       expect(v.total, isNot(equals(4774.0)));
     });
 
-    test('S8-18 les deux rapports Ordre/Désordre portent la MÊME combinaison', () {
+    test('S8-18 les deux rapports Ordre/Désordre portent la MÊME combinaison',
+        () {
       final tierce = r16.where((x) => x.typePari == 'E_TIERCE').toList();
       expect(tierce.length, 2);
       expect(tierce[0].combinaison, tierce[1].combinaison,
@@ -702,11 +750,11 @@ void main() {
               'seul le libellé les sépare');
       expect(tierce.map((x) => x.libelleOfficiel).toSet(),
           <String>{'e-Tiercé Ordre', 'e-Tiercé Désordre'});
-      expect(tierce.map((x) => x.dividende).toSet(),
-          <double>{477.40, 80.30});
+      expect(tierce.map((x) => x.dividende).toSet(), <double>{477.40, 80.30});
     });
 
-    test('S8-19 la variante vient du LIBELLÉ joué, pas de l\'ARRIVÉE '
+    test(
+        'S8-19 la variante vient du LIBELLÉ joué, pas de l\'ARRIVÉE '
         '(corrigé en B-4.7)', () {
       // ★ B-4.7 (Anomalie 3) : ce test épinglait auparavant le DÉFAUT.
       //   « Tiercé Désordre » joué avec un ordre qui EST celui de l'arrivée :
@@ -719,22 +767,22 @@ void main() {
       //   la variante ; seul le libellé joué le peut.
       final resu = resoudre(
         pred('Tiercé Désordre', <int>[9, 4, 15],
-            code: 'E_TIERCE',
-            ordre: <int>[9, 4, 15],
-            variante: 'desordre'),
+            code: 'E_TIERCE', ordre: <int>[9, 4, 15], variante: 'desordre'),
         res,
       );
       final v = resu.verdict!;
       expect(v.etat, EtatGain.attribue,
           reason: 'le Désordre est payable quel que soit l\'ordre d\'arrivée');
       // e-Tiercé Désordre 9-4-15 publié à 80,30 € pour 1 €, mise 10 €.
-      expect(v.total, 803.0, reason: 'dividende Désordre, jamais celui d\'Ordre');
+      expect(v.total, 803.0,
+          reason: 'dividende Désordre, jamais celui d\'Ordre');
       expect(resu.enregistrement!.ticket.etatGain, EtatGain.attribue);
     });
 
-    test('S8-20 Couplé Ordre sur ex æquo hors rangs comparés : payé à 74,00 €', () {
-      final res = resultat(rapportsDe('R5C7_20112026.json'),
-          groupes: kArriveeWolvega);
+    test('S8-20 Couplé Ordre sur ex æquo hors rangs comparés : payé à 74,00 €',
+        () {
+      final res =
+          resultat(rapportsDe('R5C7_20112026.json'), groupes: kArriveeWolvega);
       final resu = resoudre(
         pred('Couplé Ordre', <int>[4, 6],
             code: 'E_COUPLE_ORDRE', ordre: <int>[4, 6], variante: 'ordre'),
@@ -758,13 +806,12 @@ void main() {
       var resolue = resoudre(courant, res);
       expect(resolue.enregistrement!.statut,
           StatutEnregistrementVerdict.enregistre);
-      final montantInitial =
-          totalDesMontantsRetour(resolue.enregistrement!.ticket.rapportsAttribues!);
+      final montantInitial = totalDesMontantsRetour(
+          resolue.enregistrement!.ticket.rapportsAttribues!);
       expect(montantInitial, 30.0);
 
       for (var i = 0; i < 4; i++) {
-        final suivant =
-            resoudre(resolue.enregistrement!.ticket, res);
+        final suivant = resoudre(resolue.enregistrement!.ticket, res);
         expect(suivant.enregistrement!.statut,
             StatutEnregistrementVerdict.dejaIdentique,
             reason: 'rejeu ${i + 1} : rien n\'est réécrit');
@@ -777,7 +824,8 @@ void main() {
       }
     });
 
-    test('S8-22 un verdict définitif n\'est jamais écrasé par une indétermination',
+    test(
+        'S8-22 un verdict définitif n\'est jamais écrasé par une indétermination',
         () {
       final gagne = resoudre(
         pred('Simple Placé', <int>[9], code: 'E_SIMPLE_PLACE'),
@@ -814,17 +862,17 @@ void main() {
       //   Le verdict `perdu` est désormais ENREGISTRÉ — et l'exigence qui
       //   compte est vérifiée ici : AUCUN montant n'est écrit.
       final resu = resoudre(
-        pred('Tiercé', <int>[1, 2, 3],
-            code: 'E_TIERCE', ordre: <int>[1, 2, 3]),
+        pred('Tiercé', <int>[1, 2, 3], code: 'E_TIERCE', ordre: <int>[1, 2, 3]),
         res,
       );
       final v = resu.verdict!;
       expect(v.etat, EtatGain.perdu,
-          reason: 'les chevaux joués ne sont pas les 3 premiers : perte ÉTABLIE');
+          reason:
+              'les chevaux joués ne sont pas les 3 premiers : perte ÉTABLIE');
       expect(v.total, 0.0);
       expect(v.composantes, isEmpty);
-      expect(resu.enregistrement!.statut,
-          StatutEnregistrementVerdict.enregistre,
+      expect(
+          resu.enregistrement!.statut, StatutEnregistrementVerdict.enregistre,
           reason: 'la perte démontrée est persistée');
       expect(resu.enregistrement!.ticket.etatGain, EtatGain.perdu);
       expect(resu.enregistrement!.ticket.rapportsAttribues, isNull,

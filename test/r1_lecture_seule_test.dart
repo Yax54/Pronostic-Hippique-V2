@@ -182,7 +182,8 @@ final List<Uri> _urls = <Uri>[];
 /// Nombre d'appels à `/rapports-definitifs` : c'est LE point d'entrée réseau
 /// de `fetchArriveeDirecte` (ia_memory_service.dart:1399-1402), donc le seul
 /// compteur pertinent pour R1.
-int get _nbRapports => _urls.where((u) => u.path.contains('rapports-definitifs')).length;
+int get _nbRapports =>
+    _urls.where((u) => u.path.contains('rapports-definitifs')).length;
 
 /// Corps JSON de `/rapports-definitifs` — Tiercé ORDRE → arrivée complète
 /// (branche `isOrdre`, ia_memory_service.dart:1428-1445).
@@ -305,7 +306,8 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  R1-0 [CONTRAT] — les deux défauts, lus SUR LES OBJETS réels
   // ═════════════════════════════════════════════════════════════════════════
-  test('R1-0 [contrat] autoriserRecuperation défaut=true, lectureSeule défaut=false',
+  test(
+      'R1-0 [contrat] autoriserRecuperation défaut=true, lectureSeule défaut=false',
       () {
     final arrivee = ArriveReelleWidget(
       courseKey: _nouvelleCourseKey(),
@@ -316,7 +318,8 @@ void main() {
             'appelants existants du widget');
 
     final course = _courseCourue();
-    final detail = CourseDetailScreen(course: course, reunion: _reunionDe(course));
+    final detail =
+        CourseDetailScreen(course: course, reunion: _reunionDe(course));
     expect(detail.lectureSeule, isFalse,
         reason: 'les appelants qui ne passent pas le paramètre '
             '(best_bet, conseils, home, mes_paris, programme, alertes) '
@@ -383,8 +386,8 @@ void main() {
     final key = _nouvelleCourseKey();
 
     await _sousReseauSimule(() async {
-      await tester.pumpWidget(
-          _monterSansParametre(courseKey: key, isTerminee: true));
+      await tester
+          .pumpWidget(_monterSansParametre(courseKey: key, isTerminee: true));
       await _laisserResoudre(tester);
     });
 
@@ -407,7 +410,8 @@ void main() {
   //  (IaArchiveService, ia_memory_service.dart:2881-2896) faute de pronostic.
   //  Cette écriture est hors du périmètre R1 et n'est pas mesurée ici.
   // ═════════════════════════════════════════════════════════════════════════
-  testWidgets('R1-C [comportemental] arrivée connue → toujours affichée, 0 appel',
+  testWidgets(
+      'R1-C [comportemental] arrivée connue → toujours affichée, 0 appel',
       (tester) async {
     final key = _nouvelleCourseKey();
 
@@ -438,7 +442,8 @@ void main() {
 
       debugPrint('R1-C temps 2 rapports=$_nbRapports');
       expect(_nbRapports, 0,
-          reason: 'afficher une arrivée connue ne doit solliciter aucun réseau');
+          reason:
+              'afficher une arrivée connue ne doit solliciter aucun réseau');
       expect(_urls, isEmpty);
 
       expect(find.text('N°5'), findsWidgets,
@@ -447,7 +452,8 @@ void main() {
       expect(find.text('N°3'), findsWidgets);
       expect(find.text('N°1'), findsWidgets);
       expect(find.text('En attente des résultats PMU...'), findsNothing,
-          reason: 'une arrivée connue ne doit jamais céder la place au spinner');
+          reason:
+              'une arrivée connue ne doit jamais céder la place au spinner');
     });
 
     await tester.pumpWidget(const SizedBox());
@@ -480,7 +486,8 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('R1-D2 [comportemental] false→true SANS garde → exactement 1 appel',
+  testWidgets(
+      'R1-D2 [comportemental] false→true SANS garde → exactement 1 appel',
       (tester) async {
     final key = _nouvelleCourseKey();
 
@@ -517,21 +524,24 @@ void main() {
 
     // ── Maillon 1 : races_screen → widget d'arrivée ──────────────────────
     expect(races.contains('autoriserRecuperation: false'), isTrue,
-        reason: 'le widget d\'arrivée du calendrier doit être en lecture seule');
+        reason:
+            'le widget d\'arrivée du calendrier doit être en lecture seule');
 
     // ── Maillon 2 : races_screen → CourseDetailScreen ────────────────────
     expect(races.contains('lectureSeule: true'), isTrue,
         reason: 'la navigation calendrier → détail doit propager lectureSeule');
 
     // ── Maillon 3 : course_detail_screen transmet au widget ──────────────
-    expect(detail.contains('autoriserRecuperation: !widget.lectureSeule'), isTrue,
+    expect(
+        detail.contains('autoriserRecuperation: !widget.lectureSeule'), isTrue,
         reason: 'le détail doit dériver autoriserRecuperation de lectureSeule');
 
     expect(detail.contains('this.lectureSeule = false'), isTrue,
         reason: 'lectureSeule doit avoir false pour défaut');
 
     // ── Le widget porte la garde, en tête de _fetchSiNecessaire ──────────
-    expect(widget.contains('if (!widget.autoriserRecuperation) return;'), isTrue,
+    expect(
+        widget.contains('if (!widget.autoriserRecuperation) return;'), isTrue,
         reason: 'la garde doit exister');
 
     expect(widget.contains('this.autoriserRecuperation = true'), isTrue,
@@ -623,7 +633,8 @@ void main() {
           reason: '$chemin est protégé : le correctif R1 ne doit rien y '
               'introduire');
       expect(src.trim(), isNotEmpty,
-          reason: 'TÉMOIN : fichier lu non vide, sinon l\'assertion serait vide');
+          reason:
+              'TÉMOIN : fichier lu non vide, sinon l\'assertion serait vide');
     }
 
     // Témoin inverse : les 3 fichiers du correctif, eux, PORTENT l'identifiant.

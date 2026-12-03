@@ -95,8 +95,9 @@ ScoresCriteres notesVariees(int numero) => ScoresCriteres(
       placeDepart: 65.0 - numero * 2.0,
     );
 
-double maxAbs(Map<String, double> m) =>
-    m.values.isEmpty ? 0.0 : m.values.map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
+double maxAbs(Map<String, double> m) => m.values.isEmpty
+    ? 0.0
+    : m.values.map((v) => v.abs()).reduce((a, b) => a > b ? a : b);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -140,7 +141,8 @@ void main() {
 
     // ── GARDE 1 : la cible porte bien une matrice AVANT résolution ────────
     final avant = mem.getPronostic('COUV4_CIBLE');
-    expect(avant, isNotNull, reason: 'garde de montage : la cible doit exister');
+    expect(avant, isNotNull,
+        reason: 'garde de montage : la cible doit exister');
     expect(avant!.resultatsReels, isFalse,
         reason: 'garde de montage : la cible doit être NON résolue');
     expect(avant.scoresCriteres.length, 5,
@@ -191,10 +193,25 @@ void main() {
       final a = avantValeurs[num]!;
       final b = apres.scoresCriteres[num]!;
       const cles = <String>[
-        'forme', 'gains', 'record', 'cote', 'constance', 'victoires',
-        'discipline', 'distSpec', 'jockey', 'repos', 'hippo', 'entraineur',
-        'elo', 'terrain', 'divergence', 'poidsRel', 'progression',
-        'mouvCote', 'placeDepart',
+        'forme',
+        'gains',
+        'record',
+        'cote',
+        'constance',
+        'victoires',
+        'discipline',
+        'distSpec',
+        'jockey',
+        'repos',
+        'hippo',
+        'entraineur',
+        'elo',
+        'terrain',
+        'divergence',
+        'poidsRel',
+        'progression',
+        'mouvCote',
+        'placeDepart',
       ];
       for (final k in cles) {
         if (a.valeurPourCritere(k) == b.valeurPourCritere(k)) identiques++;
@@ -244,7 +261,8 @@ void main() {
   //    • les 18 autres critères sont EXACTEMENT inchangés (aucun plomberie
   //      croisée, aucune fuite d'un critère vers un autre).
   // ═══════════════════════════════════════════════════════════════════════
-  test('M-COUV-5 — la matrice est consommée par le gradient : différentiel '
+  test(
+      'M-COUV-5 — la matrice est consommée par le gradient : différentiel '
       'à un seul critère', () async {
     final out = <String>[];
     void w(String s) => out.add(s);
@@ -337,7 +355,8 @@ void main() {
         }
       }
       expect(entree, isNotNull,
-          reason: 'le journal doit contenir une entrée de méthode « gradient »');
+          reason:
+              'le journal doit contenir une entrée de méthode « gradient »');
 
       return <String, Object>{
         'avant': avant,
@@ -480,10 +499,8 @@ void main() {
         if (d > ecartRedistributionMax) ecartRedistributionMax = d;
       }
     }
-    final sPro =
-        pApresPro2.values.reduce((a, b) => a + b);
-    final sAnti =
-        pApresAnti2.values.reduce((a, b) => a + b);
+    final sPro = pApresPro2.values.reduce((a, b) => a + b);
+    final sAnti = pApresAnti2.values.reduce((a, b) => a + b);
     w('[COUV5] APRÈS projection : $redistribues/18 autres poids redistribués '
         '(écart max ${ecartRedistributionMax.toStringAsExponential(3)}) — '
         'ATTENDU, conséquence de la renormalisation globale Σ : '
@@ -498,8 +515,8 @@ void main() {
     final ecartDepart = <String>[
       for (final k in kCles)
         if (((pro['avant'] as Map<String, double>)[k]! -
-                (anti['avant'] as Map<String, double>)[k]!)
-            .abs() !=
+                    (anti['avant'] as Map<String, double>)[k]!)
+                .abs() !=
             0.0)
           k,
     ];

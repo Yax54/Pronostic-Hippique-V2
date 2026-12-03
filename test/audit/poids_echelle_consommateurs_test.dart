@@ -21,9 +21,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 
 const List<String> kCles = <String>[
-  'forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline',
-  'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo',
-  'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart',
+  'forme',
+  'gains',
+  'record',
+  'cote',
+  'constance',
+  'victoires',
+  'discipline',
+  'distSpec',
+  'jockey',
+  'repos',
+  'hippo',
+  'entraineur',
+  'elo',
+  'terrain',
+  'divergence',
+  'poidsRel',
+  'progression',
+  'mouvCote',
+  'placeDepart',
 ];
 
 /// Réplique EXACTE de `_normaliserScores` (ia_pronostic_engine.dart:224-242).
@@ -34,7 +50,11 @@ List<double> _normaliser(List<double> vals) {
   final range = maxS - minS;
   if (range <= 1.0) return List<double>.from(vals);
   final n = vals.length;
-  final ratioNorme = n <= 6 ? 0.40 : n <= 12 ? 0.60 : 0.75;
+  final ratioNorme = n <= 6
+      ? 0.40
+      : n <= 12
+          ? 0.60
+          : 0.75;
   final ratioBrut = 1.0 - ratioNorme;
   return [
     for (final s in vals)
@@ -72,14 +92,18 @@ Map<String, List<double>> _course(math.Random alea, int n) {
   final m = <String, List<double>>{};
   for (final k in kCles) {
     final base = alea.nextDouble() * 40 + 30; // 30..70
-    m[k] = [for (var i = 0; i < n; i++) (base + alea.nextDouble() * 40 - 20).clamp(0.0, 100.0)];
+    m[k] = [
+      for (var i = 0; i < n; i++)
+        (base + alea.nextDouble() * 40 - 20).clamp(0.0, 100.0)
+    ];
   }
   return m;
 }
 
 /// Joue la formule EXACTE du moteur : somme pondérée NON divisée
 /// (`ia_pronostic_engine.dart:391-409`).
-List<double> _scores(Map<String, List<double>> crit, Map<String, double> poids) {
+List<double> _scores(
+    Map<String, List<double>> crit, Map<String, double> poids) {
   final n = crit['forme']!.length;
   return [
     for (var i = 0; i < n; i++)
@@ -100,7 +124,9 @@ void main() {
   final w10 = {for (final k in kCles) k: p10.getPoids(k)};
   // Solution 3 : le MÊME état appris, mais divisé par sa somme au moment du
   // score (ce que ferait « diviser par la somme des poids effectifs »).
-  final wDiv = {for (final k in kCles) k: w10[k]! / w10.values.fold(0.0, (a, b) => a + b)};
+  final wDiv = {
+    for (final k in kCles) k: w10[k]! / w10.values.fold(0.0, (a, b) => a + b)
+  };
 
   // ───────────────────────────────────────────────────────────────────────
   //  H1 — CONDITIONS EXACTES DU 63,40 % / 5,20 %
@@ -130,10 +156,18 @@ void main() {
     var ratiosEnrUniformes = true;
     for (final k in kCles) {
       final r = w26[k]! / w10[k]!;
-      if (k != 'distSpec' && k != 'jockey' && k != 'repos' && k != 'hippo' &&
-          k != 'entraineur' && k != 'elo' && k != 'terrain' &&
-          k != 'divergence' && k != 'poidsRel' && k != 'progression' &&
-          k != 'mouvCote' && k != 'placeDepart') {
+      if (k != 'distSpec' &&
+          k != 'jockey' &&
+          k != 'repos' &&
+          k != 'hippo' &&
+          k != 'entraineur' &&
+          k != 'elo' &&
+          k != 'terrain' &&
+          k != 'divergence' &&
+          k != 'poidsRel' &&
+          k != 'progression' &&
+          k != 'mouvCote' &&
+          k != 'placeDepart') {
         if ((r - rBase).abs() > 1e-12) ratiosBaseUniformes = false;
       } else {
         if ((r - rEnr).abs() > 1e-12) ratiosEnrUniformes = false;
@@ -266,7 +300,7 @@ void main() {
     var labelChange = 0;
     var confianceEcarts = <double>[];
     var seuilMinChange = 0; // best_bet_screen.dart:592
-    var gainRawChange = 0;  // best_bet_screen.dart:605
+    var gainRawChange = 0; // best_bet_screen.dart:605
     var total = 0;
     const seuilMinScore = 62.0; // valeur de production (best_bet_screen)
 
@@ -451,14 +485,16 @@ void main() {
   //         qui change, c'est l'AMPLEUR de la dilatation (26 % au lieu de
   //         37 %), pas son existence — `fromJson` ne clampe toujours pas.
   // ───────────────────────────────────────────────────────────────────────
-  test('H6 — restauration partielle : la table fromJson vaut 1.26 (était 1.37)', () {
+  test('H6 — restauration partielle : la table fromJson vaut 1.26 (était 1.37)',
+      () {
     final vide = IaPoidsAdaptatifs.fromJson(<String, dynamic>{});
     final sommeVide = kCles.fold(0.0, (a, k) => a + vide.getPoids(k));
     // ignore: avoid_print
     print('[H6] fromJson({}) → 19 replis : somme = '
         '${sommeVide.toStringAsFixed(12)}');
     // ignore: avoid_print
-    print('[H6]   forme=${vide.forme} gains=${vide.gains} record=${vide.record} '
+    print(
+        '[H6]   forme=${vide.forme} gains=${vide.gains} record=${vide.record} '
         '— IDENTIQUES au constructeur (étaient 0.32/0.15/0.12)');
     // ★ AVANT correction §1 : 1.370000000000. APRÈS : 1.260000000000.
     expect(sommeVide, closeTo(1.26, 1e-12));
@@ -494,7 +530,15 @@ void main() {
     // ignore: avoid_print
     print('[H6]   après un clamp() explicite : somme = '
         '${sommeApres.toStringAsFixed(12)} ; part enrichie = '
-        '${(1.0 - ["forme","gains","record","cote","constance","victoires","discipline"].fold(0.0, (a, k) => a + p.getPoids(k))).toStringAsFixed(12)}');
+        '${(1.0 - [
+              "forme",
+              "gains",
+              "record",
+              "cote",
+              "constance",
+              "victoires",
+              "discipline"
+            ].fold(0.0, (a, k) => a + p.getPoids(k))).toStringAsFixed(12)}');
     expect(sommeApres, closeTo(1.0, 1e-12));
   });
 }
