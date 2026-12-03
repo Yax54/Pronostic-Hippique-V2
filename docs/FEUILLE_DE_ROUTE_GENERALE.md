@@ -1015,7 +1015,7 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 54 | **BLOC 9** — acquisition PMU / HTTP 420 | externe | Non | **BLOQUÉ PAR UNE RESTRICTION EXTERNE** |
 | 55 | **M7-a** — correctif du non-déterminisme | décision | Oui | **STATUT NON DOCUMENTÉ** |
 | 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **TERMINÉ TECHNIQUEMENT** — clôturé aux commit `9dbc741` (chantiers 41 + 62 consolidés, poussés). **6 anomalies de harnais** démontrées et corrigées au §19 (`V26-1`, `V29-F`, `B2d1-5`, `F2`, `A7-32-T1`, `Z4-C`), **zéro ligne de `lib/` modifiée**. Protocole de stabilité réussi : **3 suites complètes consécutives `+4340 ~1`, EXIT 0** (ordre normal, graine 20260612, graine 77314429), concurrence 4. `COEX-2.1` maintenu ignoré, couverture de remplacement vérifiée. **Validations Android restantes : voir §17.10/§9.2.** Le statut antérieur « PROCHAIN CHANTIER — À RÉALISER » est **historique** et ne vaut plus. |
-| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **(5) FRAÎCHEUR / INVALIDATION MESURÉES (§21)** sur les chemins de production réels : dans le TTL de 15 min une cote modifiée n'est pas vue, l'ancien score est servi et le **TOP3 peut différer** ; **a donnée identique, cache et recalcul donnent des scores STRICTEMENT identiques** ⇒ l'écart vient de la donnée, pas de la formule ; critère R inter-isolate **opérant** (clé producteur == clé moteur, transmission restaurée puis lue) ; **ordre de publication : aucun écrasement d'un résultat récent par un ancien** (mutualisation ⇒ un seul résultat partagé) ; persistance : scores/rangs conservés, **aucun marqueur d'état des paramètres** ; **pureté de `cascadeRecommandation` PROUVÉE** (7 paramètres requis, 0 impureté, `_cascadeBrut` seule dépendance). **Restent ouverts** : 3 points consignés non corrigés faute de dysfonctionnement démontré (§21.9 : fenêtre de mutualisation sous `forceRefresh`, `_chargementsEnVol` non purgée au reset, absence de marqueur d'état des paramètres dans la persistance) — décision attendue ; validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. |
+| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **(5) FRAÎCHEUR / INVALIDATION MESURÉES (§21)** sur les chemins de production réels : dans le TTL de 15 min une cote modifiée n'est pas vue, l'ancien score est servi et le **TOP3 peut différer** ; **a donnée identique, cache et recalcul donnent des scores STRICTEMENT identiques** ⇒ l'écart vient de la donnée, pas de la formule ; critère R inter-isolate **opérant** (clé producteur == clé moteur, transmission restaurée puis lue) ; **ordre de publication : aucun écrasement d'un résultat récent par un ancien** (mutualisation ⇒ un seul résultat partagé) ; persistance : scores/rangs conservés, **aucun marqueur d'état des paramètres** ; **pureté de `cascadeRecommandation` PROUVÉE** (7 paramètres requis, 0 impureté, `_cascadeBrut` seule dépendance). **Restent ouverts** : 3 points consignés non corrigés faute de dysfonctionnement démontré (§21.9 : fenêtre de mutualisation sous `forceRefresh`, `_chargementsEnVol` non purgée au reset, absence de marqueur d'état des paramètres dans la persistance) — décision attendue ; validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. **Arbitrage final (§21.14)** : la divergence entre pronostic historique et analyse dynamique est **LÉGITIME**, non un défaut ; les trois mécanismes qui la « corrigeaient » ont été **RETIRÉS** (`e258c0c`) car ils réécrivaient la fiche de référence. **Seule** la correction du franchissement de la barrière de reset est conservée et en vigueur. **(6) PRONOSTIC IA + PMU** : seconde ligne d'analyse à étudier au **chantier 56** — méthode mathématique **non commencée**, aucun développement engagé. |
 
 ### §10.4 — Futurs chantiers obligatoires (déjà décidés)
 
@@ -2917,13 +2917,34 @@ et ces deux commits sont assumés :
 
 ---
 
-### §21.12 — Correction des deux derniers défauts démontrés
+### §21.12 — Correction du défaut n°2 ; divergence n°1 REQUALIFIÉE puis RETIRÉE
+
+> **⚠️ AVERTISSEMENT DE LECTURE — ARBITRAGE POSTÉRIEUR (§21.14).**
+>
+> Cette section est conservée **telle qu'elle a été écrite**, pour la traçabilité, mais son
+> contenu n°1 n'est **plus l'état du code**. Deux rectifications ont été décidées après
+> rédaction :
+>
+> 1. **La divergence décrite ci-dessous n'est PAS un défaut.** Le pronostic enregistré est une
+>    **référence historique** ; l'analyse publiée dans `_reunions` est une **analyse courante**.
+>    Que les deux diffèrent est **légitime et attendu**. Le mot « défaut » employé ci-dessous
+>    est **impropre** : il est corrigé au §21.14.1.
+> 2. **La correction n°1 a été RETIRÉE** (`e258c0c`) : `copyWithDynamique`,
+>    `realignerSurAnalysePubliee` et `_realignerFichesDynamiques` réécrivaient cinq champs de la
+>    fiche de référence. Les paragraphes « Après correction » et le tableau de garanties de
+>    §21.12.1 décrivent donc un mécanisme qui **n'existe plus**. Ne pas les lire comme l'état
+>    courant.
+>
+> **Seul le défaut n°2 (barrière de reset) reste corrigé et en vigueur.**
 
 Les contrôles du §21.11 avaient **caractérisé** deux comportements. Le §7 de l'arbitrage
 interdit de déclarer une anomalie corrigée lorsque seul son comportement a été caractérisé.
-Ces deux défauts sont donc **corrigés ici**, et les preuves avant / après sont ci-dessous.
+Les deux comportements ont donc été traités : le second **corrigé**, le premier **requalifié
+comme légitime puis retiré**.
 
-#### §21.12.1 — Défaut n°1 : cohérence des consommateurs dynamiques
+#### §21.12.1 — [REQUALIFIÉ] Divergence n°1 : pronostic historique vs analyse dynamique
+
+> **Ce n'était pas un défaut.** Voir l'avertissement ci-dessus et le §21.14.1.
 
 **Ce que les deux sources alimentent réellement** (vérifié par leurs usages, non par leur nom) :
 
@@ -2932,17 +2953,20 @@ Ces deux défauts sont donc **corrigés ici**, et les preuves avant / après son
 | `_reunions` | l'analyse **publiée** par le cycle (`partantsParRangIA`, `scoreIA`) | `conseils_screen` (l.227, 249-250, 301), `best_bet_screen` (l.192, 587, 2601, 2671, 3011), `course_detail_screen` |
 | `_pronostics` | une fiche **créée au premier enregistrement** | `typePariConseille`, `favoriIA`, `topNIA` → `ia_performance_screen`, `ia_calendrier_tab`, `profile_profil_tab`, `bet_bottom_sheet` |
 
-**Défaut mesuré.** `_enregistrerPronosticsBatchIsolate` contient
+**Constat mesuré (requalifié : comportement légitime).**
+`_enregistrerPronosticsBatchIsolate` contient
 `if (IaMemoryService.instance.getPronostic(courseKey) != null) continue;` (l.1343) : une fiche
 existante n'est **jamais** recalculée. Or `_reunions` est réécrit par le même cycle
-(`_reunions = reunions`). Les deux consommateurs présentaient donc des résultats **issus
-d'états incompatibles**.
+(`_reunions = reunions`). Les deux sources portent donc des états **différents par
+construction** : l'une est une **référence figée au premier enregistrement**, l'autre une
+**analyse courante**. Cette séparation est **voulue**, et non un défaut.
 
 Mesure avant correction (`W.1`, assertion de constat) : la fiche porte
 `{1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}` tandis que l'analyse publiée vaut
 `{1: 68.84, 2: 46.74, 3: 39.76, 4: 25.74}` — **écart maximal 8,44 points** sur le n°2.
 
-**Correction, sans second moteur IA.** Trois pièces, toutes réutilisant l'existant :
+**Correction alors appliquée — ⚠️ DEPUIS RETIRÉE (`e258c0c`), voir §21.14.**
+Trois pièces, toutes réutilisant l'existant :
 
 1. `IaPronostic.copyWithDynamique` — remplace **strictement** les champs dynamiques
    (`scoresIA`, `scoresCriteres`, `varianceScores`, `confiancePredite`, `favoriIaNom`) et
@@ -2956,17 +2980,21 @@ Mesure avant correction (`W.1`, assertion de constat) : la fiche porte
 3. `DataRefreshService._realignerFichesDynamiques` — alimenté par l'analyse **publiée**,
    conditionné à `aChangeReel`, sans `await` bloquant.
 
-**Après correction** (`W.1`) : la fiche porte **exactement** les scores publiés. La divergence
-est **reproduite puis fermée dans le même test**, ce qui rend la preuve autoportante.
+**Après correction — ⚠️ ÉTAT RÉVOLU.** `W.1` mesurait alors que la fiche portait **exactement**
+les scores publiés. **Ce comportement a été supprimé** : il réécrivait la référence. Il est
+remplacé par la garantie inverse, mesurée au §21.14.4 (`W.2`, `W.6`) : la fiche de référence est
+**intégralement identique** après un cycle complet.
 
-**Ce que la correction ne fait pas** — et qui est testé :
+**Garanties du mécanisme retiré** — conservées pour mémoire, **non applicables aujourd'hui** :
 
-| Garantie | Test | Résultat |
+| Garantie (mécanisme retiré) | Test | Résultat à l'époque |
 |---|---|---|
 | une fiche à résultat réel n'est **jamais** réécrite | `W.2` | `realigne == false`, scores et arrivée intacts |
 | une fiche absente n'est **jamais** créée | `W.4` | `realigne == false`, `getPronostic == null` |
 | une analyse identique n'écrit **rien** | `W.3` | `realigne == false` |
 | aucun recalcul rétroactif | `W.2` | `arriveeReelle == [1,2,3]` préservé |
+
+Les tests `W.1` à `W.4` de cette version ont été **intégralement réécrits** au §21.14.4.
 
 #### §21.12.2 — Défaut n°2 : franchissement de la barrière de reset
 
@@ -3023,10 +3051,14 @@ La réserve **R-M1** reste au chantier 56.
 
 #### §21.12.4 — Bilan des tests
 
-| Étape | Total | Résultat |
+> **⚠️ Chiffres de l'époque, périmés.** Le bilan **en vigueur** est au §21.14.6. Après le retrait
+de la correction n°1, le fichier compte **21** tests et la campagne ciblée **49**. Les valeurs
+ci-dessous mesuraient un état de code qui n'existe plus.
+
+| Étape (état de l'époque) | Total | Résultat |
 |---|---|---|
 | `test/z63_articulation_cotes_test.dart` avant | 13 | vert |
-| idem, après correction | **19** | **vert** (+6) |
+| idem, après la correction depuis retirée | **19** | **vert** (+6) |
 | campagne ciblée chantier 63 (5 fichiers) | **77** | **All tests passed** |
 | non-régression mécanismes touchés (5 fichiers) | **42** | **All tests passed** |
 | `flutter analyze` | — | **0 erreur, 0 avertissement, 61 infos** |
