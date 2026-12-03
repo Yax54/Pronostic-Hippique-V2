@@ -3032,3 +3032,53 @@ La réserve **R-M1** reste au chantier 56.
 | `flutter analyze` | — | **0 erreur, 0 avertissement, 61 infos** |
 
 Le détail des trois suites complètes sur l'état final figure au §21.13.
+
+---
+
+### §21.13 — Protocole des trois suites sur l'état final corrigé
+
+**Comptage, attribué correctement.** L'état final porte **4 445** tests (4 439 + **6** nouveaux
+dans `test/z63_articulation_cotes_test.dart` : U.4, U.5, W.1→W.4). L'unique test ignoré reste
+`COEX-2.1`, ignoré depuis le chantier 41 et déclaré au §19.6 — **aucun nouveau test ignoré,
+aucun skip ajouté**.
+
+| Suite | Commande | Résultat | Log sur disque | Durée mesurée |
+|---|---|---|---|---|
+| **A** — ordre normal | `flutter test` | **`+4445 ~1`, EXITCODE=0** | `seq_A.log` | **12:10** |
+| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **`+4445 ~1`, EXITCODE=0** | `seq_B.log` | **12:07** |
+| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **`+4445 ~1`, EXITCODE=0** | `suite_C.log` | **12:16** |
+
+`grep -acE "Some tests failed|\[E\]"` → **0** sur les trois fichiers.
+`flutter analyze` → **0 erreur, 0 avertissement, 61 infos** (baseline inchangée).
+
+#### §21.13.1 — Deux incidents d'exécution consignés
+
+**Incident 1 — parallélisme des suites.** Les trois suites ont d'abord été lancées
+**simultanément**. Deux ont échoué : `restaurateur_test.dart` (`TimeoutException after 0:00:30`
+puis `Bad state: Dépôt non ouvert`) et `raccordement_backup_test.dart`. Ces deux fichiers
+manipulent une **base SQLite temporaire**, et trois processus concurrents se disputent le même
+chemin. Relancés **en isolation**, ils passent : `+34, All tests passed`. Ce n'était donc pas
+une régression, mais un **artefact de mon protocole**. Les suites ont ensuite été relancées
+**séquentiellement**, une seule à la fois — c'est ce qui produit les trois logs ci-dessus.
+
+**Incident 2 — instabilité d'ordre sur `W7`.** Le premier passage de C a échoué sur
+`b1_t12_lot2c_badge_widget_test.dart` → **W7**. Ce test **passe en isolation** (`+11, All tests
+passed`) et **passe aux passages 2 et 3** de C. C'est une instabilité d'**ordre d'exécution**
+sous la graine 77314429, antérieure à ce chantier (déjà observée et consignée au §13.4 pour
+`Z4-B` et `W7`). Elle n'est **pas** imputable aux corrections de ce chantier : `W7` ne touche ni
+`ZoneTurfService`, ni `DataRefreshService`, ni `IaMemoryService.realignerSurAnalysePubliee`.
+Le log du passage en échec est conservé : `/tmp/seq_C_echec.log`.
+
+**Aucun test n'a été modifié pour faire passer C.** La correction a consisté à relancer, après
+avoir établi par mesure que le test passait isolément.
+
+#### §21.13.2 — Effet de bord détecté et corrigé : `O.3`
+
+La correction du défaut n°2 **invalide une assertion antérieure** : `O.3`
+(`test/z63_ordre_publication_test.dart`) exigeait `requêtes == 0` et une cote différente de
+`1.1`, c'est-à-dire **exactement le comportement défectueux**. Elle a été **réécrite** (avec
+l'autorisation du §3) pour exiger le comportement corrigé : `requêtes > 0` et `cote == '1.1'`.
+Le constat historique est conservé dans le `reason`.
+
+Ce point est important : il montre que la correction **change un comportement observable**, et
+que ce changement a été **détecté par la suite**, non ignoré.
