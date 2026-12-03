@@ -3219,3 +3219,16 @@ isolation. Le fait que son fichier n'ait **pas** été modifié par ce chantier 
 sa préexistence : cette affirmation serait un raisonnement non prouvé. Elle est donc **consignée
 comme instabilité non élucidée**, sans revendication de cause. Le chantier 62 n'est **pas**
 rouvert.
+
+#### §21.14.7 — Décompte des commits, rectifié
+
+Le rapport précédent annonçait **quatre** nouveaux commits et **treize** précédents. C'était
+**faux**. Le décompte exact, vérifié par `git rev-list --count 9dbc741..HEAD`, est :
+
+| État | Total | Détail |
+|---|---|---|
+| Avant la rectification demandée | **17** | **14 précédents + 3 nouveaux** (`1cedc0b`, `bdb5b73`, `bbb7ac9`) |
+| Après le retrait du §21.14 | **18** | 17 + **1** (`e258c0c`, retrait du réalignement) |
+
+Aucun commit n'a été réécrit, aucun `force-push`, aucune branche secondaire. Le décompte est
+donné par la commande, non par relecture.
