@@ -2586,7 +2586,7 @@ correction de transmission n'est justifiée — et donc aucune n'est appliquée.
 produit une fois, partagé. C'est la mutualisation qui l'empêche. Le point 4 du §7 (mélange
 d'états pendant une analyse) est **réfuté** sur ce chemin.
 
-**Deux constats consignés, non corrigés, faute de dysfonctionnement démontré :**
+**Trois constats consignés, non corrigés, faute de dysfonctionnement démontré :**
 
 1. **Fenêtre de mutualisation** : pendant la durée d'un vol, un appelant ayant demandé la
    fraîcheur reçoit un état lu **avant** sa demande. La prémisse écrite dans le code
@@ -2594,14 +2594,34 @@ d'états pendant une analyse) est **réfuté** sur ce chemin.
    pas changé pendant le vol ; O.1 montre un cas où elle a changé. Corriger exigerait de
    supprimer la mutualisation pour `forceRefresh` (multiplierait les requêtes — §12) ou de
    détecter un changement de source sans requête (impossible). **Bornée par un aller-retour
-   réseau, elle ne survit pas à la fin du vol** (O.2).
+   réseau, elle ne survit pas à la fin du vol.** Mesuré en **T.1** (deux `forceRefresh`
+   séquentiels rapportent chacun l'état courant : `5.0 → 3.0 → 2.2`) et **T.3** (un
+   `forceRefresh` postérieur émet ses propres requêtes, donc ne réutilise pas le vol terminé).
 2. **`_chargementsEnVol` n'est pas purgée par `viderCachePourResetComplet()`** — contrairement
    à `_cache`, `_cacheTime`, `_cacheDrapeauDefinitif`, `_enVolDrapeauDefinitif`,
    `_cachePerfDetail`, `_cachePerfDetailTime`. Un appelant entrant après un reset mais avant la
    résolution du vol serait encore mutualisé sur le chargement d'avant le reset.
 3. **L'écriture du cache n'est pas gardée par `_generationReset`** : le témoin est capturé
-   l.315 et n'est utilisé que par `_capturerArriveesOfficielles` (l.705). Ce n'est **pas** un
-   défaut : l'état réécrit est **postérieur** au reset, jamais antérieur. O.3 le démontre.
+   l.291 et n'est consommé que par `_capturerArriveesOfficielles` (l.705), jamais par les deux
+   lignes d'écriture. **O.3 et U.1 le mesurent** : un chargement en vol pendant le reset réécrit
+   bien le cache (0 requête au chargement suivant).
+
+   ⚠️ **CORRECTION D'UNE AFFIRMATION FAUSSE DE CE DOCUMENT.** J'avais écrit ici que « l'état
+   réécrit est **postérieur** au reset, jamais antérieur ». **U.1 le réfute par la mesure** : la
+   valeur réécrite est **5.0**, c'est-à-dire celle **lue au moment de la requête**, capturée
+   avant la suspension donc **avant** le reset. L'état écrit est donc **contemporain de
+   l'instant de LECTURE**, et peut être **antérieur** au reset.
+
+   Ce n'est pas pour autant un défaut de production, et voici sur quoi repose ce jugement —
+   uniquement des faits mesurés ou vérifiables :
+   - la valeur écrite provient d'une **lecture réseau réelle**, pas d'une restauration du cache
+     d'avant le reset : rien n'est « ressuscité », la requête avait simplement déjà lu ;
+   - `zone_turf_service.dart` **n'écrit rien sur disque** (0 occurrence de `SharedPreferences`
+     dans ce fichier) : le reset, lui, purge bien le disque, et **aucune donnée utilisateur
+     n'est concernée** par ce cache — il ne contient que des données publiques PMU ;
+   - la fenêtre d'exposition est **bornée par un aller-retour réseau** ;
+   - un reset **postérieur** à cette écriture purge normalement (**U.1**, second reset :
+     3 requêtes émises, cote `1.8` — l'invalidation fonctionne).
 
 ### §21.5 — Persistance et redémarrage (§8 de l'arbitrage)
 
@@ -2678,12 +2698,35 @@ dans le chantier 63. Réserve **R-M1 maintenue au chantier 56**.
 
 **Réalisé et mesuré** : intégrité de transmission, recalculs redondants, caractérisation de la
 divergence de confiance, cohérence de cote, **fraîcheur du cache**, **critère R inter-isolate**,
-**ordre de publication**, **persistance/redémarrage**, **pureté de la cascade**.
+**ordre de publication**, **persistance/redémarrage**, **pureté de la cascade**,
+**articulation cache 15 min / suivi 3 min**, **`forceRefresh` sous mutualisation**,
+**`_chargementsEnVol` et reset** (§21.11).
 
-**Consigné, non corrigé (aucun dysfonctionnement démontré — décision attendue)** :
-1. fenêtre de mutualisation sous `forceRefresh` (§21.4-1) ;
-2. `_chargementsEnVol` non purgée au reset (§21.4-2) ;
-3. absence de marqueur d'état des paramètres dans la persistance (§21.5).
+**Consigné, non corrigé — avec, pour chacun, la qualification exacte et la décision** :
+
+1. **Fenêtre de mutualisation sous `forceRefresh`** (§21.4-1, §21.11.4) — **T.1**, **T.2**,
+   **T.3**. Bornée par un aller-retour, ne survit pas au vol. **Décision : conserver et
+   documenter.** Corriger augmenterait la fréquence réseau (§2 l'interdit) ou supposerait une
+   détection impossible.
+2. **`_chargementsEnVol` non purgée au reset** (§21.4-2, §21.11.5) — **U.2**, **U.3**. Effet
+   observé : **une requête économisée** ; aucune donnée antérieure au reset n'est servie.
+   **Décision : ne pas purger** — purger créerait un risque d'incohérence d'issue pour corriger
+   un effet inexistant.
+3. **L'écriture du cache n'est pas gardée par `_generationReset`** (§21.4-3, **U.1**) —
+   **CORRECTION D'UNE AFFIRMATION ANTÉRIEURE** : l'état réécrit peut être **antérieur** au
+   reset (mesuré `5.0`, valeur lue avant la suspension). **Décision : ne pas corriger** — la
+   valeur vient d'une lecture réseau réelle, `ZoneTurfService` n'écrit rien sur disque, et le
+   cache ne porte que des données publiques PMU.
+4. **Absence de marqueur d'état des paramètres dans la persistance** (§21.5, **P.2**) —
+   **Décision : documenter seulement.** Le §5 interdit de modifier le format persisté ; l'intérêt
+   de ce marqueur (traçabilité, comparaisons mathématiques) est **inscrit aux travaux
+   préparatoires du chantier 56**, sans imposer dès maintenant une modification du stockage.
+   **Aucun recalcul rétroactif.**
+5. **Une ancienne recommandation peut subsister après publication d'un état nouveau**
+   (§21.11.3, **S.1**) — fait mesuré, non qualifié d'anomalie : le pronostic est un
+   enregistrement daté, le §5 interdit le recalcul rétroactif, et un chemin d'actualisation
+   explicite existe (**S.2**). **Décision : aucun code modifié** ; la question « quand
+   recalculer » est **métier**, hors périmètre technique du chantier 63.
 
 **Hors périmètre, non engagé** : R-M1 et les deux formules de confiance → **chantier 56** ;
 inventaire des données PMU (document séparé) ; **validation Android réelle** (aucun test
@@ -2711,6 +2754,128 @@ que `docs/`, aucun fichier de `lib/` ni de `test/`) :
 même unique test ignoré (~1) et le même code de sortie (0)**. Aucune dépendance à l'ordre
 d'exécution n'est mesurée.
 
-Compte : 4340 (état `b5361d2`) + 86 tests du chantier 63 = **4426** — concordance exacte,
-donc aucun test silencieusement disparu. Le seul `~1` est `COEX-2.1`, ignoré depuis le
-chantier 41 et déclaré au §19.6 — **aucun nouveau test ignoré, aucun skip ajouté**.
+Compte, **attribué correctement** (rectification du §6 de l'arbitrage) :
+
+| État | Total | Écart |
+|---|---|---|
+| `9dbc741` — baseline (chantiers 41+62 consolidés) | **4 340** | — |
+| `b5361d2` — 58 tests du chantier 63 (intégrité, recalculs, confiance, cote) | **4 398** | **+58** |
+| État final — 28 tests supplémentaires (fraîcheur, ordre, persistance, pureté) | **4 426** | **+28** |
+| **Total chantier 63** | | **+86** |
+
+La version antérieure de ce document écrivait « 4340 (état `b5361d2`) + 86 = 4426 », ce qui
+**attribuait à tort les 4 340 à `b5361d2`** : ce commit portait déjà 4 398. Le total final était
+juste, l'attribution ne l'était pas. Elle est rectifiée ci-dessus.
+
+Le seul `~1` est `COEX-2.1`, ignoré depuis le chantier 41 et déclaré au §19.6 — **aucun nouveau
+test ignoré, aucun skip ajouté**.
+
+### §21.11 — Articulation cache 15 min / suivi 3 min, `forceRefresh`, `_chargementsEnVol`
+
+Derniers contrôles ciblés avant clôture (§2, §3, §4 de l'arbitrage). Fichier
+`test/z63_articulation_cotes_test.dart` (**13 tests**, groupes **R/S/T/U/V**). Toutes les
+valeurs ci-dessous sont **imprimées par les tests**, aucune n'est estimée.
+
+#### §21.11.1 — Les deux mécanismes, distingués
+
+| Mécanisme | Fichier | Ce qu'il mémorise | Durée |
+|---|---|---|---|
+| **Cache programme** | `ZoneTurfService` | des **objets `ZtReunion` déjà enrichis** par `_appliquerScoresIA`, donc des **scores figés** | TTL **15 min** |
+| **Suivi des cotes** | `CoteTrackerService` | des **snapshots horodatés**, puis des `MouvementCote` **recalculés à chaque tick** | poll **3 min**, fenêtre **0..35 min**, critère R **30 min** |
+
+Ces deux durées **ne se confondent pas** et ne doivent pas être alignées (**V.2** : à +19 min du
+départ, `estDansFenetre` = `true` alors que la course est hors de toute considération de TTL).
+
+#### §21.11.2 — Une cote récupérée par le suivi actualise-t-elle les scores ? (§2 a et b)
+
+| Test | Mesure |
+|---|---|
+| **R.1** | le suivi **émet bien sa requête** (1) et alimente la source ; le cache **sert toujours 5.0** ; **les scores servis sont INCHANGÉS** |
+| **R.1** | après **1 seul** tick, **0 mouvement** — `_calculerMouvements` exige `snaps.length >= 2` |
+| **R.2** | à partir de la **MÊME** source évoluée, `forceRefresh` donne `{1: 68.84, 2: 45.58, 3: 38.22, 4: 26.17}` contre `{1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}` en cache |
+| **R.3** | sur **deux** ticks avec cote `5.0 → 2.5` : mouvement produit, `coteDebut=5.0`, `coteCourante=2.5`, `variationPct=−50 %`, `scoreIA=90.0` |
+
+**Réponse, sans ambiguïté :** une cote récupérée par le suivi **n'actualise PAS** les scores
+figés dans le cache programme. **R.2 démontre l'origine** : la même source, recalculée, produit
+des scores différents. L'écart n'est donc ni un défaut de formule, ni une perte de la cote par
+le suivi — il tient **tout entier** au fait que le cache **ne recalcule pas**, par construction.
+
+**Transmission au calcul (§2 c) : opérante.** **R.3** montre que dès qu'un calcul a lieu, la
+cote récupérée par le suivi **alimente le critère R** (`scoreMouvementCote` = 90.0 pour −50 %).
+
+#### §21.11.3 — Une ancienne recommandation peut-elle subsister ? (§2 d)
+
+| Test | Mesure |
+|---|---|
+| **S.1** | après forte évolution de la source **et** un nouveau lot de production : `scoresIA` **inchangés**, `typePariConseille` **inchangé** (`« Couplé Placé »`) ; l'état **vivant** porte bien la nouvelle cote `1.1` |
+| **S.2** | `reAnalyserCourse` → `invaliderEtRecalculer` **remplace** bien le pronostic : n°4 marqué `RETRAIT` → scores `[1,2,3,4]` → `[1,2,3]` |
+
+**FAIT MESURÉ, ET IL RÉPOND « OUI » À LA QUESTION POSÉE** : une ancienne recommandation **peut
+subsister** alors qu'un état plus récent a été publié. Le mécanisme est identifié : le lot de
+production **ne recalcule pas** une course déjà pourvue (`if (_pronostics.any((p) =>
+p.courseKey == courseKey)) continue;`), et le suivi de cotes **n'a aucun chemin d'écriture**
+vers `_pronostics`.
+
+**Cette subsistance n'est PAS qualifiée d'anomalie**, et voici pourquoi ce n'est pas une
+complaisance :
+- le pronostic est un **enregistrement daté** d'un calcul, pas un état vivant ;
+- le §5 de l'arbitrage **interdit** de modifier le format persisté et d'imposer un recalcul
+  rétroactif ;
+- un chemin d'actualisation **explicite existe et fonctionne** (**S.2**) : la subsistance est un
+  **choix de mécanisme**, pas une impasse technique ;
+- l'état vivant, lui, est **correct** (**S.1** : cote `1.1`).
+
+**Point consigné pour décision** : si l'on voulait que l'affichage d'un pronostic reflète
+l'état courant, il faudrait choisir **quand** recalculer — décision **métier**, hors du périmètre
+technique du chantier 63. **Aucun code n'a été modifié.**
+
+#### §21.11.4 — `forceRefresh` pendant un chargement antérieur (§3)
+
+| Test | Mesure |
+|---|---|
+| **T.1** | deux `forceRefresh` séquentiels : `5.0 → 3.0 → 2.2` — chacun rapporte l'état courant |
+| **T.2** | vol suspendu : **1 seule** requête participants, `identical(rA, rB) == true`, cotes identiques |
+| **T.3** | un `forceRefresh` postérieur émet ses **propres** requêtes (2), cote `3.3` |
+
+**Ce qui est établi** : la mutualisation est effective ; l'état partagé est **cohérent** (aucun
+mélange) ; la fenêtre est **bornée par le vol** et **ne survit pas** à sa fin (**T.1**, **T.3**).
+
+**Ce qui n'est pas établi** : qu'un état plus récent soit **écrasé** — il n'existe **qu'un**
+résultat, donc rien à écraser (**T.2**).
+
+**Décision : conserver le comportement, et le documenter.** Corriger exigerait soit de supprimer
+la mutualisation pour `forceRefresh` (**augmenterait la fréquence des appels réseau**, ce que le
+§2 interdit), soit de détecter un changement de source sans requête (**impossible**). Aucun
+dysfonctionnement n'est démontré ; l'information manquante n'excède pas un aller-retour.
+
+#### §21.11.5 — `_chargementsEnVol` et reset complet (§4)
+
+| Test | Mesure | Qualification |
+|---|---|---|
+| **U.1 (a)** | reset pendant le vol → le chargement **réécrit le cache** (0 requête ensuite) | **fait établi** |
+| **U.1 (b)** | la valeur écrite est **5.0**, lue **avant** le reset | **réfute mon affirmation antérieure** (voir §21.4-3) |
+| **U.1** | **second** reset, postérieur → **3 requêtes**, cote `1.8` | l'invalidation fonctionne |
+| **U.2 (c)** | appelant entrant après le reset, avant résolution → **1 requête**, **mutualisé=1**, `identical(rA, rB)` | **fait établi** |
+| **U.3** | après résolution → **2 requêtes**, **mutualisés=0** | rien n'est réutilisé |
+
+**Verdict sur les trois impossibilités exigées :**
+- *(a) ré-alimenter le cache après le reset ?* — **OUI, techniquement.** Mesuré. Ce n'est pas un
+  défaut : voir §21.4-3.
+- *(b) publier des données obsolètes ?* — **NON pour le disque** (`reinitialiserComplet` purge, et
+  `ZoneTurfService` n'écrit rien sur disque : 0 `SharedPreferences`). **OUI pour ce cache RAM**,
+  borné à un aller-retour et portant uniquement des **données publiques PMU**.
+- *(c) réutilisation indue après le reset ?* — **OUI pendant le vol** (**U.2**), **NON après**
+  (**U.3**). Effet observé : **une requête économisée**. Aucune donnée antérieure au reset n'est
+  servie, puisque le vol se termine **après** le reset.
+
+**Décision : ne pas purger `_chargementsEnVol`.** Purger introduirait un risque réel — annuler la
+référence détenue par l'appelant en vol ferait diverger l'issue publiée (`issueCourante`) de
+celle qu'il reçoit — pour corriger un effet **inexistant**. Le §4 exige de ne pas modifier le
+mécanisme en l'absence de défaut démontré.
+
+#### §21.11.6 — Ce qui n'a pas été touché
+
+Aucune formule, aucun coefficient, aucun seuil, aucun poids, aucun critère, ni l'ELO, ni le
+TOP3, ni la descente de gradient, ni le critère R, ni `cascadeRecommandation`, ni le TTL de
+15 min, ni la fréquence du poll de 3 min, ni le format de persistance. **Zéro ligne de `lib/`
+modifiée** dans ces contrôles.
