@@ -1015,7 +1015,7 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 54 | **BLOC 9** — acquisition PMU / HTTP 420 | externe | Non | **BLOQUÉ PAR UNE RESTRICTION EXTERNE** |
 | 55 | **M7-a** — correctif du non-déterminisme | décision | Oui | **STATUT NON DOCUMENTÉ** |
 | 62 | **Chantier STABILISATION DES TESTS** — (1) **Z4-B** (`z4_reproduction_d2_suppression_test.dart:182`), (2) **W7** (`b1_t12_lot2c_badge_widget_test.dart:364`), (3) **A6 — Instabilité multi-parseurs (T2, T3, T4)** (`a6_fiabilite_arrivees_pmu_test.dart`). **La cause profonde des trois n'est PAS démontrée.** Objectif : suite complète stable, **sans affaiblir aucune assertion**, **sans modifier les règles métier**, **sans imposer une exécution séparée permanente** pour masquer un problème de concurrence ou d'isolation. **NE PAS qualifier ces anomalies de « défauts d'isolation » avant démonstration.** Si plusieurs causes indépendantes apparaissent, les distinguer à ce moment-là | #41 (fait) | Non (tests seuls) | **TERMINÉ TECHNIQUEMENT** — clôturé aux commit `9dbc741` (chantiers 41 + 62 consolidés, poussés). **6 anomalies de harnais** démontrées et corrigées au §19 (`V26-1`, `V29-F`, `B2d1-5`, `F2`, `A7-32-T1`, `Z4-C`), **zéro ligne de `lib/` modifiée**. Protocole de stabilité réussi : **3 suites complètes consécutives `+4340 ~1`, EXIT 0** (ordre normal, graine 20260612, graine 77314429), concurrence 4. `COEX-2.1` maintenu ignoré, couverture de remplacement vérifiée. **Validations Android restantes : voir §17.10/§9.2.** Le statut antérieur « PROCHAIN CHANTIER — À RÉALISER » est **historique** et ne vaut plus. |
-| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **(5) FRAÎCHEUR / INVALIDATION MESURÉES (§21)** sur les chemins de production réels : dans le TTL de 15 min une cote modifiée n'est pas vue, l'ancien score est servi et le **TOP3 peut différer** ; **a donnée identique, cache et recalcul donnent des scores STRICTEMENT identiques** ⇒ l'écart vient de la donnée, pas de la formule ; critère R inter-isolate **opérant** (clé producteur == clé moteur, transmission restaurée puis lue) ; **ordre de publication : aucun écrasement d'un résultat récent par un ancien** (mutualisation ⇒ un seul résultat partagé) ; persistance : scores/rangs conservés, **aucun marqueur d'état des paramètres** ; **pureté de `cascadeRecommandation` PROUVÉE** (7 paramètres requis, 0 impureté, `_cascadeBrut` seule dépendance). **Restent ouverts** : 3 points consignés non corrigés faute de dysfonctionnement démontré (§21.9 : fenêtre de mutualisation sous `forceRefresh`, `_chargementsEnVol` non purgée au reset, absence de marqueur d'état des paramètres dans la persistance) — décision attendue ; validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. **Arbitrage final (§21.14)** : la divergence entre pronostic historique et analyse dynamique est **LÉGITIME**, non un défaut ; les trois mécanismes qui la « corrigeaient » ont été **RETIRÉS** (`e258c0c`) car ils réécrivaient la fiche de référence. **Seule** la correction du franchissement de la barrière de reset est conservée et en vigueur. **(6) PRONOSTIC IA + PMU** : seconde ligne d'analyse à étudier au **chantier 56** — méthode mathématique **non commencée**, aucun développement engagé. |
+| 63 | **Chantier COHÉRENCE DES SCORES** — coexistence de **plusieurs référentiels de scores** alimentant le mécanisme de recommandation. Consommateurs à examiner : `races_screen`, `course_detail_screen`, Best Bet, Conseils, Mes Paris, notifications, Widget Android, pronostics enregistrés, services d'acquisition, services de rafraîchissement, traitements en arrière-plan, **et tout autre consommateur effectivement identifié**. À identifier : sources de données, transformations, dates d'acquisition, caches, recalculs. À privilégier : **mutualisation et réutilisation** des résultats d'analyse compatibles avec les garanties existantes. **Ne pas multiplier les recalculs inutiles** ; **ne pas augmenter** CPU, RAM ou batterie. **Ne modifier aucun calcul** pour faire coïncider artificiellement les résultats. Objectif final : pour une **même course, un même instant, un même état des données et un même contexte décisionnel**, un **référentiel cohérent dans toute l'application** — une différence due à une **actualisation réelle** devant rester **possible et explicable** | #62 | Oui | **EN COURS — socle technique réalisé et mesuré (§20)** : (1) intégrité de transmission `ZtCourse`/`ZtPartant`/`ZtReunion` — **3 pertes démontrées puis corrigées** (`arriveeDefinitive`, `idFournisseur`, `niveauIdentite`), `copyWith` introduit, JSON rendu symétrique, **21/21** tests ; (2) recalcul redondant de la cascade dans `races_screen` supprimé (**4→3** constructions, **880** cas d'équivalence) ; (3) **divergence des deux formules de confiance CARACTÉRISÉE et NON corrigée** — réserve **R-M1** inscrite au **chantier 56**, 18 tests ; (4) **cohérence de la cote transmise PROUVÉE** sur les **9** sites de production, 15 tests. **(5) FRAÎCHEUR / INVALIDATION MESURÉES (§21)** sur les chemins de production réels : dans le TTL de 15 min une cote modifiée n'est pas vue, l'ancien score est servi et le **TOP3 peut différer** ; **a donnée identique, cache et recalcul donnent des scores STRICTEMENT identiques** ⇒ l'écart vient de la donnée, pas de la formule ; critère R inter-isolate **opérant** (clé producteur == clé moteur, transmission restaurée puis lue) ; **ordre de publication : aucun écrasement d'un résultat récent par un ancien** (mutualisation ⇒ un seul résultat partagé) ; persistance : scores/rangs conservés, **aucun marqueur d'état des paramètres** ; **pureté de `cascadeRecommandation` PROUVÉE** (7 paramètres requis, 0 impureté, `_cascadeBrut` seule dépendance). **Restent ouverts** : 3 points consignés non corrigés faute de dysfonctionnement démontré (§21.9 : fenêtre de mutualisation sous `forceRefresh`, `_chargementsEnVol` non purgée au reset, absence de marqueur d'état des paramètres dans la persistance) — décision attendue ; validation Android réelle. Refonte architecturale : **NON engagée, non nécessaire**. **Arbitrage final (§21.14)** : la divergence entre pronostic historique et analyse dynamique est **LÉGITIME**, non un défaut ; les trois mécanismes qui la « corrigeaient » ont été **RETIRÉS** (`e258c0c`) car ils réécrivaient la fiche de référence. **Seule** la correction du franchissement de la barrière de reset est conservée et en vigueur. **CHANTIER TERMINÉ — CLÔTURÉ (§21.15)** : rapport `docs/CLOTURE_CHANTIER_63_20261203.md`. Trois suites complètes réexécutées après le retrait : **`+4447 ~1`, EXIT 0, aux trois graines**, **vertes au premier passage**. Analyse : **0 erreur, 0 avertissement, 69 infos**, dont **0 dans `lib/`** (la référence « 61 » est **retirée comme fausse**). Les trois mécanismes retirés : **0 occurrence dans `lib/`**, 5 occurrences sur 4 lignes en commentaires de test. Protections intactes, y compris les **19 critères** et les **trois** gardes anti-doublon. **(6) PRONOSTIC IA + PMU** : seconde ligne d'analyse à étudier au **chantier 56** — méthode mathématique **non commencée**, aucun développement engagé. |
 
 ### §10.4 — Futurs chantiers obligatoires (déjà décidés)
 
@@ -3196,6 +3196,26 @@ n'a donc été ajouté.
 `test/z63_articulation_cotes_test.dart` : **19 → 21 tests**. Le groupe `Z63-W` est **intégralement
 réécrit** (les quatre anciens tests exigeaient le comportement retiré).
 
+**Distinction à ne pas confondre — 21 tests au total, 6 tests dans le seul groupe W.**
+
+| Groupe | Tests | Objet |
+|---|---|---|
+| `Z63-R` — articulation suivi 3 min / scores (l.205) | 3 | cotes et scores |
+| `Z63-S` — subsistance d'une ancienne recommandation (l.443) | 2 | persistance de recommandation |
+| `Z63-T` — `forceRefresh` pendant un chargement antérieur (l.620) | 3 | concurrence de chargement |
+| `Z63-U` — chargement antérieur à un reset, APRÈS correction (l.807) | 5 | **barrière de reset — préservés** |
+| `Z63-V` — mécanismes existants face au TTL de 15 min (l.1095) | 2 | fraîcheur du cache |
+| `Z63-W` — protection du pronostic de référence (l.1191) | **6** | **réécrit au §21.14** |
+| **Total du fichier** | **21** | |
+
+*Décompte obtenu par mesure (`group('Z63-` et `test(` en début de ligne, regroupement par position),
+non par relecture : 3 + 2 + 3 + 5 + 2 + 6 = 21.*
+
+Les **6** tests du groupe W (positions mesurées dans le fichier : l.1192, 1242, 1325, 1391, 1438,
+1486) sont **W.1 à W.6**. Les **15** autres tests appartiennent aux groupes `Z63-R`, `S`, `T`, `U`,
+`V` et sont **antérieurs au retrait** ; ceux du groupe `Z63-U` sont expressément préservés par
+l'ordre d'arbitrage.
+
 | Test | Garantie du §4 vérifiée | Résultat |
 |---|---|---|
 | `W.1` | une analyse dynamique **peut évoluer** et les consommateurs la voient | vert |
@@ -3239,11 +3259,34 @@ La réserve **R-M1** reste au chantier 56. Les chantiers **42** et **56** ne son
 
 | Validation | Résultat |
 |---|---|
-| `flutter analyze` | **0 erreur, 0 avertissement, 61 infos** (référence conservée) |
+| `flutter analyze` | **0 erreur, 0 avertissement, 69 infos** (référence — voir rectification ci-dessous) |
 | `test/z63_articulation_cotes_test.dart` | **+21, All tests passed** |
 | Campagne ciblée chantier 63 (5 fichiers) | **+49, All tests passed** |
 | Non-régression mécanismes touchés (5 fichiers) | **+71, All tests passed** |
 | Barrière de reset (4 fichiers, tests U) | **+29, All tests passed** |
+
+**RECTIFICATION — la référence « 61 infos » était FAUSSE.** Le chiffre **69** est le seul mesuré,
+et il a été vérifié **stable sur plusieurs exécutions propres**. La valeur **61 est retirée**.
+
+| Contrôle de la référence **69** | Mesure |
+|---|---|
+| `grep -cE "^\s+info"` | **69** |
+| Informations dans `lib/` | **0** |
+| Informations dans les fichiers touchés par le chantier | **0** |
+
+Répartition mesurée des 69 : `test/audit/d18_recharger_poids_mesure_test.dart` **28** ·
+`tool/m_dateiso.dart` **15** · `tool/m_cles.dart` **13** · `c3_garde_ecriture_financiere_globale_test.dart`
+**2** · `r21_sommeil_porte_synchrone_test.dart` **2** · `r21_section6_worker_lectures_test.dart` **2** ·
+`poids_projection_test.dart` **2** · **1** chacun dans `b4_6_moteur_sur_arrivees_reelles_test.dart`,
+`r21_t7_proprietaire_natif_test.dart`, `poids_plafonds_contrat_test.dart`, `a4_lot1_reste_scenarios_test.dart`,
+`a4_lot1_analyse_nonregression_test.dart`. **Total : 28+15+13+2+2+2+2+5 = 69.**
+
+**Critère de non-régression à retenir** : ce n'est pas « 61 → 61 », c'est **« 69, dont 0 dans `lib/` »**.
+Toute hausse du total **ou** toute apparition d'une information dans `lib/` constitue une régression.
+Une tentative de mesurer la référence sur le commit d'origine a produit un résultat invalide
+(**25 erreurs**, artefacts incohérents) : elle a été annulée immédiatement, l'arbre vérifié propre
+à `c5c9e6b`. Ce chiffre invalide n'est conservé ici que pour mémoire, afin qu'il ne soit pas
+confondu avec la référence.
 
 **Point d'honnêteté sur `W7`.** `b1_t12_lot2c_badge_widget_test.dart` → `W7` reste une
 **instabilité connue et documentée** (ordre d'exécution sous la graine 77314429), qui passe en
@@ -3264,3 +3307,115 @@ Le rapport précédent annonçait **quatre** nouveaux commits et **treize** pré
 
 Aucun commit n'a été réécrit, aucun `force-push`, aucune branche secondaire. Le décompte est
 donné par la commande, non par relecture.
+
+---
+
+### §21.15 — CLÔTURE DU CHANTIER 63
+
+**Statut : TERMINÉ.** Rapport complet : `docs/CLOTURE_CHANTIER_63_20261203.md`.
+Plan fonctionnel du chantier suivant : `docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`.
+
+#### §21.15.1 — Les trois suites complètes, réexécutées après le retrait
+
+Elles ne l'avaient **pas** été depuis `e258c0c`. Elles le sont désormais, **exécutées
+successivement** (jamais simultanément, pour éviter les conflits SQLite déjà rencontrés).
+
+| Suite | Graine | Début | Fin | Temps tests | Résultat | EXIT | Échecs |
+|---|---|---|---|---|---|---|---|
+| **A** — ordre normal | — | 16:39:32 | 16:52:04 | 12:26 | `+4447 ~1` All tests passed! | **0** | **0** |
+| **B** | `20260612` | 16:54:25 | 17:07:02 | 12:31 | `+4447 ~1` All tests passed! | **0** | **0** |
+| **C** | `77314429` | 17:11:03 | 17:23:38 | 12:29 | `+4447 ~1` All tests passed! | **0** | **0** |
+
+**4447 réussis · 0 échec · 1 ignoré · EXIT 0**, aux **trois** graines.
+**Toutes vertes AU PREMIER PASSAGE** : aucune n'a dû être réexécutée pour obtenir un résultat vert —
+aucun échec n'a été masqué. `grep -ac "[E]"` = **0** sur les trois journaux.
+
+Le test ignoré est **`A26-COEX-2.1`** (`test/a26_coexistence_bareme_test.dart:251`), `skip:`
+explicite justifié : preuve historique devenue fausse par construction après la correction A26, le
+contrat actuel étant vérifié par `test/a26_convergence_test.dart`. **Antérieur au chantier.**
+
+#### §21.15.2 — Référence d'analyse : 69, et non 61
+
+**La référence « 61 infos » annoncée au §21.14.6 était FAUSSE ; elle est RETIRÉE.** Le chiffre **69**
+est le seul mesuré, vérifié **stable sur plusieurs exécutions propres**.
+
+| Métrique | Valeur |
+|---|---|
+| Erreurs | **0** |
+| Avertissements | **0** |
+| Informations | **69** |
+| Informations dans `lib/` | **0** |
+
+**Critère de non-régression** : **69, dont 0 dans `lib/`** — toute hausse du total **ou** toute
+apparition d'une information dans `lib/` constitue une régression.
+
+#### §21.15.3 — Écart de décompte des tests : +4445 → +4447
+
+Le total est passé de `+4445` à **`+4447`**, soit **+2**. Explication mesurée : le groupe `Z63-W` a
+été **recomposé** de 4 en **6** tests par `e258c0c`. **Aucun test n'a été supprimé.**
+
+`test/z63_articulation_cotes_test.dart` compte **21 tests en 6 groupes**, décomptés **par mesure** :
+
+| Groupe | Position | Tests |
+|---|---|---|
+| `Z63-R` | l.205 | 3 |
+| `Z63-S` | l.443 | 2 |
+| `Z63-T` | l.620 | 3 |
+| `Z63-U` | l.807 | **5** (préservés) |
+| `Z63-V` | l.1095 | 2 |
+| `Z63-W` | l.1191 | **6** (réécrits) |
+| **Total** | | **21** |
+
+*3 + 2 + 3 + 5 + 2 + 6 = 21.*
+
+#### §21.15.4 — Les cinq occurrences, sur quatre lignes
+
+Correction du bilan précédent, qui en annonçait **quatre**. Le décompte exact est de
+**5 occurrences sur 4 lignes**, dans le seul `test/z63_articulation_cotes_test.dart` :
+
+| Ligne | Occurrences |
+|---|---|
+| l.1179 | **2** (`copyWithDynamique`, `realignerSurAnalysePubliee`) |
+| l.1180 | 1 (`_realignerFichesDynamiques`) |
+| l.1303 | 1 (`copyWithDynamique`) |
+| l.1527 | 1 (`_realignerFichesDynamiques`) |
+| **Total** | **5** sur **4** lignes |
+
+**Toutes sont des commentaires de traçabilité. `lib/` : 0 occurrence.**
+
+#### §21.15.5 — Protections vérifiées
+
+- **19 critères** : `ScoresCriteres.toJson` sérialise
+  `f g r c k v d ds j rp hp en el tr dv pr pg mc pd` — **19 clés**, décompte vérifié.
+- **Trois gardes anti-doublon** du pronostic initial, toutes présentes : `:3454`, `:3603`, `:6905`.
+  *(Le bilan précédent en annonçait deux : la troisième, dans la reconstruction de journée, manquait à
+  ma description — pas au code.)*
+- `_maxPronostics = 600` (`:181`), `_maxPronosticsAge = 90` (`:183`) : **inchangés**.
+- **Aucune formule modifiée.** Le diff de `ia_pronostic_engine.dart` sur les 20 commits se limite à
+  **deux méthodes statiques additives** (`decisionUnique`, `conseilDepuisDecision`) appelant la
+  **même** `cascadeRecommandation` avec les **mêmes** arguments.
+- **Barrière de reset** : registre `:129-130`, mutualisation gardée `:302`, capture `:320`,
+  enregistrement `:336`, gardes à la publication `:779` et `:839`, classe `:3877`.
+- **Aucun recalcul rétroactif.** TTL 15 min et poll 3 min **inchangés**.
+
+#### §21.15.6 — Points ouverts, consignés, NON corrigés
+
+Faute de dysfonctionnement démontré : fenêtre de mutualisation sous `forceRefresh` ;
+`_chargementsEnVol` non purgée au reset ; absence de marqueur d'état des paramètres dans la
+persistance.
+
+**`W7`** reste une **instabilité connue** (ordre d'exécution sous la graine 77314429), qui passe en
+isolation. Son fichier n'ayant **pas** été modifié par ce chantier **ne démontre pas** sa
+préexistence : **consignée comme instabilité non élucidée**, sans revendication de cause. Le chantier
+62 n'est **pas** rouvert.
+
+**Validation Android réelle** : non faite, hors périmètre revendiqué.
+**Refonte architecturale** : non engagée, non nécessaire.
+
+#### §21.15.7 — Réserve transmise au chantier 56
+
+**R-M1** — divergence des deux formules de confiance : caractérisée, **non corrigée**, rattachée au
+**chantier 56**. Le plan fonctionnel du chantier 56 est consigné dans
+`docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`.
+
+**Les chantiers 42 et 56 ne sont PAS ouverts.**
