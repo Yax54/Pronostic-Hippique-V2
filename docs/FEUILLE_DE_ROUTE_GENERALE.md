@@ -2795,7 +2795,7 @@ départ, `estDansFenetre` = `true` alors que la course est hors de toute consid�
 
 | Test | Mesure |
 |---|---|
-| **R.1** | le suivi **émet bien sa requête** (1) et alimente la source ; le cache **sert toujours 5.0** ; **les scores servis sont INCHANGÉS** |
+| **R.1** | le suivi **émet bien sa requête** (1) — le tick a réellement tourné ; le cache **sert toujours 5.0** ; **les scores servis sont INCHANGÉS** |
 | **R.1** | après **1 seul** tick, **0 mouvement** — `_calculerMouvements` exige `snaps.length >= 2` |
 | **R.2** | à partir de la **MÊME** source évoluée, `forceRefresh` donne `{1: 68.84, 2: 45.58, 3: 38.22, 4: 26.17}` contre `{1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}` en cache |
 | **R.3** | sur **deux** ticks avec cote `5.0 → 2.5` : mouvement produit, `coteDebut=5.0`, `coteCourante=2.5`, `variationPct=−50 %`, `scoreIA=90.0` |
