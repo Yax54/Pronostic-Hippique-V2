@@ -2734,25 +2734,29 @@ d'exécution sur appareil n'a été réalisé — une compilation ne la prouve p
 
 ### §21.10 — État de clôture
 
-Chantier 63 : **PARTIELLEMENT RÉALISÉ**. Le socle technique, les mesures de fraîcheur, de
-concurrence, de persistance et de pureté sont **faits et mesurés**. Les trois points consignés
-au §21.9 attendent un arbitrage ; ils ne bloquent ni ne fragilisent les acquis. Refonte
+Chantier 63 : **RÉALISÉ** sur son périmètre mesurable. Le socle technique, les mesures de
+fraîcheur, de concurrence, de persistance, de pureté et d'**articulation cache / suivi de cotes**
+sont **faits et mesurés**. Les cinq points consignés au §21.9 sont **chacun qualifié et tranché**
+(conserver / documenter / ne pas corriger), avec la justification mesurée. Refonte
 architecturale : **non engagée, non nécessaire**.
 
-**Suites de stabilité — protocole à trois suites, exécuté sur le même état final du code**
-(arbre de travail propre, `HEAD = 8c98293` ; les commits `7f54be3` et `8c98293` ne modifient
-que `docs/`, aucun fichier de `lib/` ni de `test/`) :
+**Suites de stabilité — protocole à trois suites, RÉEXÉCUTÉ sur le nouvel état final**
+(`HEAD = 3759569`, arbre de travail propre ; ce commit ajoute
+`test/z63_articulation_cotes_test.dart`, **+13 tests**, et met à jour ce document) :
 
 | Suite | Commande | Résultat | Durée |
 |---|---|---|---|
-| **A** — ordre normal | `flutter test` | **+4426 ~1, EXITCODE=0** | ~12 min 33 |
-| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4426 ~1, EXITCODE=0** | ~12 min 30 |
-| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **+4426 ~1, EXITCODE=0** | ~12 min 28 |
+| **A** — ordre normal | `flutter test` | **+4439 ~1, EXITCODE=0** | 12 min 42 |
+| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4439 ~1, EXITCODE=0** | 12 min 44 |
+| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **+4439 ~1, EXITCODE=0** | 12 min 02 |
 
-**Protocole à trois suites : ACHEVÉ.** Trois ordres d'exécution distincts (naturel, seed
-20260612, seed 77314429) sur un état de code identique donnent **le même total (+4426), le
-même unique test ignoré (~1) et le même code de sortie (0)**. Aucune dépendance à l'ordre
-d'exécution n'est mesurée.
+**Protocole à trois suites : ACHEVÉ sur l'état final.** Trois ordres d'exécution distincts
+(naturel, seed 20260612, seed 77314429) donnent **le même total (+4439), le même unique test
+ignoré (~1) et le même code de sortie (0)**. Aucune dépendance à l'ordre d'exécution.
+
+Historique des protocoles : l'état précédent (`8c98293`, 4 426 tests) avait déjà passé les trois
+suites ; le nouvel état (4 439 tests) les repasse intégralement, sans réutilisation du résultat
+antérieur — le §8 de l'arbitrage l'exige, un état de code différent étant un objet différent.
 
 Compte, **attribué correctement** (rectification du §6 de l'arbitrage) :
 
@@ -2760,12 +2764,13 @@ Compte, **attribué correctement** (rectification du §6 de l'arbitrage) :
 |---|---|---|
 | `9dbc741` — baseline (chantiers 41+62 consolidés) | **4 340** | — |
 | `b5361d2` — 58 tests du chantier 63 (intégrité, recalculs, confiance, cote) | **4 398** | **+58** |
-| État final — 28 tests supplémentaires (fraîcheur, ordre, persistance, pureté) | **4 426** | **+28** |
-| **Total chantier 63** | | **+86** |
+| `8c98293` — 28 tests supplémentaires (fraîcheur, ordre, persistance, pureté) | **4 426** | **+28** |
+| `3759569` — 13 tests supplémentaires (articulation cotes, §21.11) | **4 439** | **+13** |
+| **Total chantier 63** | | **+99** |
 
 La version antérieure de ce document écrivait « 4340 (état `b5361d2`) + 86 = 4426 », ce qui
-**attribuait à tort les 4 340 à `b5361d2`** : ce commit portait déjà 4 398. Le total final était
-juste, l'attribution ne l'était pas. Elle est rectifiée ci-dessus.
+**attribuait à tort les 4 340 à `b5361d2`** : ce commit portait déjà 4 398. Le total était juste,
+l'attribution ne l'était pas. Elle est rectifiée ci-dessus.
 
 Le seul `~1` est `COEX-2.1`, ignoré depuis le chantier 41 et déclaré au §19.6 — **aucun nouveau
 test ignoré, aucun skip ajouté**.
