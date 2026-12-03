@@ -55,6 +55,9 @@ import 'resolution_gain_ticket_pmu.dart'
         TicketAGainResoudre,
         resoudreGainTicketDepuisDonnees;
 import 'resultat_officiel_repository.dart';
+import '../data/connaissances/_adapters/pont_elo.dart';
+import '../data/connaissances/_core/depot.dart'
+    show DepotConnaissances, PronosticConserve, decoderJsonTolerant;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  1. STATUT D'UNE RÉSOLUTION — « non déterminé » est un état de PREMIÈRE CLASSE
@@ -659,3 +662,569 @@ MiseEngagee miseEngageeGagnantPlace({
   required double misePlace,
 }) =>
     MiseEngagee(miseGagnant: miseGagnant, misePlace: misePlace);
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  5. RACCORDEMENT DU RÉSULTAT OFFICIEL AU PRONOSTIC CONSERVÉ
+//     (chantier 56 — É1-B)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  OBJET — rendre effectivement applicable la politique de conservation
+//  VALIDÉE (`pronostic avec résultat officiel ⇒ conservation sans limite`).
+//
+//  CE QUE CE BLOC NE FAIT PAS, ET NE FERA PAS :
+//    • il n'invente aucune règle de conservation (aucune durée modifiée) ;
+//    • il ne supprime rien (la purge est hors périmètre d'É1-B) ;
+//    • il ne modifie aucune arrivée officielle, aucun gain, aucune notification ;
+//    • il ne touche ni au contenu, ni au classement, ni aux scores, ni aux
+//      poids, ni à l'empreinte, ni à l'horodatage d'un pronostic.
+//
+//  PRINCIPE DE SÛRETÉ — « un résultat officiel n'est un fait que s'il est
+//  ÉTABLI ». Les trois états d'`arriveeDefinitive` ne sont pas binaires :
+//      true  → définitif        ⇒ rattachable
+//      false → provisoire       ⇒ NON rattachable (il peut encore changer)
+//      null  → inconnu          ⇒ NON rattachable (absence d'information)
+//
+//  `estProvisoire` vaut `arriveeDefinitive == false` : une entrée au drapeau
+//  `null` renvoie donc `false`, et confondre « non provisoire » avec
+//  « définitif » est précisément le défaut corrigé dans
+//  `obtenirResultatOfficiel`. Ici, la décision est écrite en clair sur la
+//  valeur du drapeau, jamais sur la négation de `estProvisoire`.
+
+/// Résultat d'une tentative de raccordement sur UNE course.
+enum StatutRaccordement {
+  /// Un résultat établi existait et a été rattaché à au moins une ligne.
+  rattache,
+
+  /// Toutes les lignes visées portaient déjà exactement ce résultat.
+  dejaRattache,
+
+  /// Aucun pronostic conservé ne correspond à cette course.
+  aucunPronostic,
+
+  /// Les pronostics existent mais leur identité est indéterminable :
+  /// `contenu` illisible, incomplet ou incohérent avec la date demandée.
+  identiteIndeterminable,
+
+  /// Aucun résultat officiel établi n'est disponible pour cette course.
+  /// Couvre : absent, provisoire, caractère définitif inconnu.
+  resultatNonEtabli,
+
+  /// Le dépôt SQLite n'est pas disponible dans ce processus.
+  depotIndisponible,
+
+  /// Une erreur technique a interrompu le traitement. Aucune suppression n'a
+  /// eu lieu ; l'état antérieur des lignes est conservé.
+  erreur;
+}
+
+/// Rapport d'une opération de raccordement. Tous les compteurs sont MESURÉS.
+class RapportRaccordement {
+  /// Statut global de l'opération.
+  final StatutRaccordement statut;
+
+  /// Nombre de lignes examinées.
+  final int examinees;
+
+  /// Nombre de lignes effectivement marquées par cet appel.
+  final int marquees;
+
+  /// Nombre de lignes déjà marquées (idempotence).
+  final int dejaMarquees;
+
+  /// Nombre de lignes dont le contenu n'a pas permis d'établir l'identité.
+  final int identitesIndeterminables;
+
+  /// Nombre de lignes appartenant à une AUTRE course que celle demandée.
+  final int horsCourse;
+
+  /// Cause lisible, `null` si l'opération s'est déroulée sans incident.
+  final String? explication;
+
+  const RapportRaccordement({
+    required this.statut,
+    this.examinees = 0,
+    this.marquees = 0,
+    this.dejaMarquees = 0,
+    this.identitesIndeterminables = 0,
+    this.horsCourse = 0,
+    this.explication,
+  });
+
+  bool get aMarque => marquees > 0;
+
+  @override
+  String toString() => 'RapportRaccordement(${statut.name}, '
+      'examinees=$examinees, marquees=$marquees, deja=$dejaMarquees, '
+      'indeterminables=$identitesIndeterminables, horsCourse=$horsCourse)';
+}
+
+/// Extrait l'identité de course d'un `contenu` conservé, SANS jamais deviner.
+///
+/// Les contenus conservés par `DepotPronosticsExternes` portent
+/// `dateCourse`, `reunion` et `course` (`:336-365`). Cette fonction les lit
+/// tels quels et reconstruit l'identité par `IdentiteCoursePmu.construire`,
+/// qui refuse toute date non réelle et tout numéro non strictement positif.
+///
+/// Rend `null` si une seule composante manque ou est inexploitable — jamais
+/// une identité « par défaut ».
+IdentiteCoursePmu? identiteDepuisContenu(String contenu) {
+  final decode = decoderJsonTolerant(contenu);
+  if (decode is! Map) return null;
+
+  final dateBrute = decode['dateCourse'];
+  final reunionBrute = decode['reunion'];
+  final courseBrute = decode['course'];
+  if (dateBrute is! String || reunionBrute is! int || courseBrute is! int) {
+    // `reunion`/`course` peuvent arriver en `num` selon le producteur : on
+    // accepte l'entier exact, jamais un arrondi.
+    if (reunionBrute is! num || courseBrute is! num) return null;
+  }
+  final numR = (reunionBrute is int) ? reunionBrute : (reunionBrute as num).toInt();
+  final numC = (courseBrute is int) ? courseBrute : (courseBrute as num).toInt();
+  if (dateBrute is! String) return null;
+
+  final morceaux = dateBrute.trim().split('-');
+  if (morceaux.length != 3) return null;
+  final annee = int.tryParse(morceaux[0]);
+  final mois = int.tryParse(morceaux[1]);
+  final jour = int.tryParse(morceaux[2]);
+  if (annee == null || mois == null || jour == null) return null;
+
+  // ★ CONTRÔLE CALENDAIRE AVANT CONSTRUCTION — mesuré nécessaire.
+  //
+  //   `IdentiteCoursePmu.construire` valide par ALLER-RETOUR : il compare
+  //   `DateTime(annee, mois, jour)` à lui-même. Or Dart NORMALISE à la
+  //   construction (`DateTime(2026, 2, 31)` donne 2026-03-03) : l'aller-retour
+  //   ne peut donc JAMAIS détecter un débordement de mois, il compare une
+  //   valeur déjà corrigée à cette même valeur. Le garde-fou est donc
+  //   inopérant pour une date issue de TEXTE — ce que ce chemin est
+  //   précisément.
+  //
+  //   On refuse ici, avant tout appel : `'\u002A'2026-02-31'` n'est pas une date
+  //   inconnue, c'est une date INEXISTANTE, et la faire glisser au 3 mars
+  //   fabriquerait une identité qui ne correspond à aucune course réelle.
+  if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return null;
+  final dernierJourDuMois = DateTime(annee, mois + 1, 0).day;
+  if (jour > dernierJourDuMois) return null;
+
+  return IdentiteCoursePmu.construire(
+    date: DateTime(annee, mois, jour),
+    numReunion: numR,
+    numCourse: numC,
+  );
+}
+
+/// Forme textuelle conservée dans la colonne `resultat_officiel`.
+///
+/// Convention EXISTANTE du dépôt (`depot_sqlite_test.dart:361` utilise
+/// `'1-2-3'`). Elle est reprise telle quelle : introduire un second format
+/// créerait deux conventions pour une seule colonne.
+///
+/// Les groupes d'ex æquo sont rendus par `-` ENTRE GROUPES et `,` À
+/// L'INTÉRIEUR d'un groupe, ce qui conserve l'information de frontière. Une
+/// arrivée dont les groupes sont inconnus (`null`) rend `null` : on n'écrit
+/// jamais une arrivée partielle comme si elle était complète.
+String? resultatOfficielDepuisArrivee(List<List<int>>? groupes) {
+  if (groupes == null || groupes.isEmpty) return null;
+  if (groupes.any((g) => g.isEmpty)) return null;
+  final morceaux = <String>[
+    for (final groupe in groupes) groupe.join(','),
+  ];
+  final texte = morceaux.join('-');
+  return texte.trim().isEmpty ? null : texte;
+}
+
+/// Décide si un résultat officiel est SUFFISAMMENT ÉTABLI pour être rattaché.
+///
+/// Réutilise la règle métier EXISTANTE (`estExploitable`) et y ajoute la seule
+/// condition qui manquait : le drapeau définitif doit valoir `true`. Une entrée
+/// provisoire (`false`) ou muette (`null`) n'est pas rattachée.
+///
+/// Rend `null` — et l'appelant ne doit RIEN écrire — dans les trois cas
+/// d'absence d'établissement.
+String? resultatOfficielEtabli(EntreeResultatOfficiel? entree) {
+  if (entree == null) return null;
+  if (!entree.estExploitable) return null;
+  // ★ Le test porte sur la VALEUR du drapeau, pas sur `!estProvisoire`.
+  if (entree.arriveeDefinitive != true) return null;
+  return resultatOfficielDepuisArrivee(entree.arriveeGroupes);
+}
+
+/// Raccorde le résultat officiel d'UNE course à ses pronostics conservés.
+///
+/// ★ PÉRIMÈTRE STRICTEMENT CIBLÉ — une course, désignée par son identité.
+///
+///   La signature prend une [IdentiteCoursePmu], jamais une date seule : une
+///   journée compte plusieurs courses, et une signature par date permettrait
+///   de propager le résultat d'une course à toutes les autres du même jour.
+///   C'est la protection structurelle exigée au §5.2 de la consigne É1.
+///
+/// ★ IDEMPOTENCE — un second appel sur le même état n'écrit rien : les lignes
+///   déjà marquées sont comptées dans [RapportRaccordement.dejaMarquees].
+///
+/// ★ AUCUNE SUPPRESSION — cette fonction ne supprime jamais rien, même en cas
+///   d'erreur. Un échec laisse les lignes exactement dans leur état antérieur.
+///
+/// ★ AUCUNE ÉCRITURE SANS PREUVE — si le résultat n'est pas établi, ou si une
+///   identité est indéterminable, la ligne correspondante n'est pas touchée.
+///   « Ne pas savoir » n'autorise jamais à écrire.
+Future<RapportRaccordement> raccorderResultatOfficielCourse({
+  required IdentiteCoursePmu identite,
+  bool autoriserReseau = false,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+}) async {
+  if (!identite.estValide) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'identité de course invalide : rien n\'est examiné',
+    );
+  }
+
+  // ── 1. Le résultat officiel est-il ÉTABLI pour cette course ? ───────────
+  //       `obtenirResultatOfficiel` porte déjà la règle métier corrigée : il
+  //       ne sert depuis le stockage qu'une entrée exploitable ET non
+  //       provisoire, et distingue explicitement `arriveeDefinitiveInconnue`.
+  //       Aucun second mécanisme de validation n'est introduit.
+  final RecuperationOfficielle recuperation;
+  try {
+    recuperation = await obtenirResultatOfficiel(
+      identite: identite,
+      autoriserReseau: autoriserReseau,
+    );
+  } catch (e) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.erreur,
+      explication: 'lecture du résultat officiel impossible : $e',
+    );
+  }
+
+  // Le repository conserve l'entrée d'origine : c'est elle qui porte le
+  // drapeau `arriveeDefinitive`. `RecuperationOfficielle.resultat` est une vue
+  // déjà filtrée par la règle métier — on repart de l'entrée pour décider.
+  final EntreeResultatOfficiel? entree =
+      ResultatOfficielRepository.instance.entreePourIdentite(identite);
+  final resultat = resultatOfficielEtabli(entree);
+  if (resultat == null) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: entree == null
+          ? 'aucune entrée officielle conservée'
+          : (entree.arriveeDefinitive == false
+              ? 'arrivée explicitement PROVISOIRE : non rattachée'
+              : entree.arriveeDefinitive == null
+                  ? 'caractère définitif INCONNU : non rattaché'
+                  : 'arrivée non exploitable (groupes ou rapports absents)'),
+    );
+  }
+  if (!recuperation.estDisponible && entree == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'résultat non disponible',
+    );
+  }
+
+  // ── 2. Le dépôt SQLite est-il disponible ? ─────────────────────────────
+  final DepotConnaissances? depot =
+      fournisseurDepot != null ? await fournisseurDepot() : PontElo.instance.depotPourSauvegarde;
+  if (depot == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.depotIndisponible,
+      explication: 'dépôt SQLite non ouvert : aucune ligne n\'a été lue ni écrite',
+    );
+  }
+
+  // ── 3. Lire les pronostics de CE jour, filtrer sur CETTE course ────────
+  //
+  //       La colonne `date_course` est écrite au format `AAAA-MM-JJ` par
+  //       `DepotPronosticsExternes` : c'est cette forme qui est interrogée.
+  final String dateIsoTiret =
+      '${identite.date.year.toString().padLeft(4, '0')}-'
+      '${identite.date.month.toString().padLeft(2, '0')}-'
+      '${identite.date.day.toString().padLeft(2, '0')}';
+
+  final List<PronosticConserve> lignes;
+  try {
+    lignes = await depot.chargerPronosticsAvecEmpreinte(dateIsoTiret);
+  } catch (e) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.erreur,
+      explication: 'lecture des pronostics impossible : $e',
+    );
+  }
+  if (lignes.isEmpty) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.aucunPronostic,
+      explication: 'aucun pronostic conservé pour cette date',
+    );
+  }
+
+  var examinees = 0;
+  var marquees = 0;
+  var dejaMarquees = 0;
+  var indeterminees = 0;
+  var horsCourse = 0;
+
+  for (final ligne in lignes) {
+    examinees++;
+
+    // Une ligne non désignable ne peut pas être mise à jour avec certitude.
+    if (!ligne.estDesignable) {
+      indeterminees++;
+      continue;
+    }
+
+    final identiteLigne = identiteDepuisContenu(ligne.contenu);
+    if (identiteLigne == null) {
+      indeterminees++;
+      continue;
+    }
+
+    // ★ RAPPROCHEMENT EXACT — aucune tolérance, aucune ressemblance.
+    //   `IdentiteCoursePmu` implémente `==` sur (réunion, course, date).
+    if (identiteLigne != identite) {
+      horsCourse++;
+      continue;
+    }
+
+    if (ligne.aUnResultatRattache && ligne.resultatOfficiel!.trim() == resultat) {
+      dejaMarquees++;
+      continue;
+    }
+
+    try {
+      final ecrit = await depot.marquerResultatOfficiel(
+        empreinte: ligne.empreinte,
+        resultatOfficiel: resultat,
+      );
+      if (ecrit) {
+        marquees++;
+      } else {
+        // La ligne a disparu entre la lecture et l'écriture (purge
+        // concurrente) : rien n'est inventé, rien n'est recréé.
+        indeterminees++;
+      }
+    } catch (e) {
+      return RapportRaccordement(
+        statut: StatutRaccordement.erreur,
+        examinees: examinees,
+        marquees: marquees,
+        dejaMarquees: dejaMarquees,
+        identitesIndeterminables: indeterminees,
+        horsCourse: horsCourse,
+        explication: 'écriture interrompue : $e — aucune ligne supprimée',
+      );
+    }
+  }
+
+  if (marquees == 0 && dejaMarquees > 0) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.dejaRattache,
+      examinees: examinees,
+      dejaMarquees: dejaMarquees,
+      identitesIndeterminables: indeterminees,
+      horsCourse: horsCourse,
+      explication: 'résultat déjà rattaché à toutes les lignes de cette course',
+    );
+  }
+  if (marquees == 0 && dejaMarquees == 0) {
+    return RapportRaccordement(
+      statut: horsCourse > 0
+          ? StatutRaccordement.aucunPronostic
+          : StatutRaccordement.identiteIndeterminable,
+      examinees: examinees,
+      identitesIndeterminables: indeterminees,
+      horsCourse: horsCourse,
+      explication: horsCourse > 0
+          ? 'les pronostics de cette date appartiennent à d\'AUTRES courses : '
+              'aucun n\'a été touché'
+          : 'aucun contenu exploitable : identités indéterminables',
+    );
+  }
+
+  return RapportRaccordement(
+    statut: StatutRaccordement.rattache,
+    examinees: examinees,
+    marquees: marquees,
+    dejaMarquees: dejaMarquees,
+    identitesIndeterminables: indeterminees,
+    horsCourse: horsCourse,
+  );
+}
+
+/// Raccorde les résultats officiels des courses d'UNE JOURNÉE.
+///
+/// ★ POURQUOI CETTE SIGNATURE PREND LA LISTE DES COURSES, ET NON LA SEULE DATE.
+///
+///   Une date désigne une JOURNÉE, pas une course : la transmettre seule
+///   permettrait d'écrire le résultat d'une course sur toutes les autres du
+///   même jour. Cette fonction exige donc explicitement les numéros de course
+///   à traiter. Un appel avec une liste vide n'examine rien.
+///
+///   Chaque course est traitée INDÉPENDAMMENT : aucune donnée n'est partagée
+///   entre deux itérations, et un échec sur l'une n'interrompt pas les autres.
+Future<List<RapportRaccordement>> raccorderResultatsOfficielsDuJour({
+  required DateTime date,
+  required List<int> numerosCourse,
+  required int numReunion,
+  bool autoriserReseau = false,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+}) async {
+  final rapports = <RapportRaccordement>[];
+  for (final numC in numerosCourse) {
+    final identite = IdentiteCoursePmu.construire(
+      date: date,
+      numReunion: numReunion,
+      numCourse: numC,
+    );
+    if (identite == null) {
+      rapports.add(const RapportRaccordement(
+        statut: StatutRaccordement.identiteIndeterminable,
+        explication: 'composantes de course inexploitables : rien n\'est traité',
+      ));
+      continue;
+    }
+    rapports.add(await raccorderResultatOfficielCourse(
+      identite: identite,
+      autoriserReseau: autoriserReseau,
+      fournisseurDepot: fournisseurDepot,
+    ));
+  }
+  return rapports;
+}
+
+
+/// Borne d'ancienneté de la politique de conservation VALIDÉE.
+///
+/// ⚠️ CE N'EST PAS UNE NOUVELLE CONSTANTE DE POLITIQUE. La valeur 90 est celle
+///    déjà en vigueur dans la mémoire IA (`IaMemoryService._maxPronosticsAge =
+///    90`, `:183`), déclarée dans `RegistresPolitiques` (`pronostics_actifs`)
+///    et rappelée par la consigne É1 §4. Elle est REDÉCLARÉE ici uniquement
+///    pour que le raccordement historique puisse être testé sans importer le
+///    service de mémoire IA — aucune politique n'est créée, aucune durée n'est
+///    modifiée : une seule valeur, à un seul endroit, identique à l'existante.
+const int kMaxPronosticsAgeJours = 90;
+
+/// Raccorde les résultats officiels d'un INTERVALLE DE DATES, de façon ciblée.
+///
+/// ★ COÛT MAÎTRISÉ — PAS DE BALAYAGE INTÉGRAL PERMANENT.
+///
+///   La fonction parcourt les JOURS de l'intervalle demandé, et pour chaque
+///   jour lit une seule fois les pronostics de ce jour (une requête SQL
+///   indexée sur `date_course`). Elle ne relit JAMAIS l'historique complet :
+///   l'intervalle est explicite et borné par l'appelant, et [maxJours] borne
+///   la dépense en cas d'appel mal dimensionné.
+///
+///   Coût mesuré par jour : une lecture `date_course` (index
+///   `idx_pronostics_date`) + au plus une lecture d'entrée officielle en
+///   mémoire + autant d'`UPDATE` que de lignes de CETTE course.
+///
+/// ★ IDEMPOTENT — relancer sur le même intervalle n'écrit rien : les lignes
+///   déjà marquées sont comptées dans [RapportRaccordement.dejaMarquees].
+///
+/// ★ CONCURRENCE AVEC UNE PURGE FUTURE — aucune fenêtre n'est ouverte : la
+///   lecture et l'écriture sont deux opérations distinctes, et une ligne
+///   disparue entre les deux est comptée comme indéterminable, JAMAIS recréée.
+///
+/// [dateDebut] et [dateFin] sont INCLUSES. Si l'intervalle est inversé ou
+/// dépasse [maxJours], l'opération ne traite RIEN et le dit dans son rapport.
+Future<RapportRaccordement> raccordementHistorique({
+  required DateTime dateDebut,
+  required DateTime dateFin,
+  int? numReunion,
+  bool autoriserReseau = false,
+  int maxJours = kMaxPronosticsAgeJours,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+}) async {
+  final debut = DateTime(dateDebut.year, dateDebut.month, dateDebut.day);
+  final fin = DateTime(dateFin.year, dateFin.month, dateFin.day);
+
+  if (fin.isBefore(debut)) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'intervalle inversé : rien n\'est traité',
+    );
+  }
+  final jours = fin.difference(debut).inDays + 1;
+  if (jours > maxJours) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'intervalle de $jours jours supérieur à la borne '
+          'de $maxJours : rien n\'est traité (aucun balayage intégral)',
+    );
+  }
+
+  final DepotConnaissances? depot =
+      fournisseurDepot != null ? await fournisseurDepot() : PontElo.instance.depotPourSauvegarde;
+  if (depot == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.depotIndisponible,
+      explication: 'dépôt SQLite non ouvert : rien n\'est traité',
+    );
+  }
+
+  var examinees = 0;
+  var marquees = 0;
+  var dejaMarquees = 0;
+  var indeterminees = 0;
+
+  for (var i = 0; i < jours; i++) {
+    final jour = debut.add(Duration(days: i));
+    final dateTiret = '${jour.year.toString().padLeft(4, '0')}-'
+        '${jour.month.toString().padLeft(2, '0')}-'
+        '${jour.day.toString().padLeft(2, '0')}';
+
+    final List<PronosticConserve> lignes;
+    try {
+      lignes = await depot.chargerPronosticsAvecEmpreinte(dateTiret);
+    } catch (e) {
+      return RapportRaccordement(
+        statut: StatutRaccordement.erreur,
+        examinees: examinees,
+        marquees: marquees,
+        dejaMarquees: dejaMarquees,
+        identitesIndeterminables: indeterminees,
+        explication: 'lecture du $dateTiret impossible : $e',
+      );
+    }
+
+    // Les courses distinctes présentes CE jour-là, déduites du CONTENU.
+    final Map<String, IdentiteCoursePmu> coursesDuJour =
+        <String, IdentiteCoursePmu>{};
+    for (final l in lignes) {
+      final id = identiteDepuisContenu(l.contenu);
+      if (id == null) continue;
+      if (numReunion != null && id.numReunion != numReunion) continue;
+      coursesDuJour[id.courseKey] = id;
+    }
+
+    for (final identite in coursesDuJour.values) {
+      final rapport = await raccorderResultatOfficielCourse(
+        identite: identite,
+        autoriserReseau: autoriserReseau,
+        fournisseurDepot: fournisseurDepot,
+      );
+      examinees += rapport.examinees;
+      marquees += rapport.marquees;
+      dejaMarquees += rapport.dejaMarquees;
+      indeterminees += rapport.identitesIndeterminables;
+    }
+  }
+
+  if (marquees > 0) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.rattache,
+      examinees: examinees,
+      marquees: marquees,
+      dejaMarquees: dejaMarquees,
+      identitesIndeterminables: indeterminees,
+    );
+  }
+  return RapportRaccordement(
+    statut: dejaMarquees > 0
+        ? StatutRaccordement.dejaRattache
+        : StatutRaccordement.resultatNonEtabli,
+    examinees: examinees,
+    dejaMarquees: dejaMarquees,
+    identitesIndeterminables: indeterminees,
+  );
+}

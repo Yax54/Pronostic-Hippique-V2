@@ -1,0 +1,13 @@
+=== DISCRIMINATION TOP-1 / TOP-3 (courses avec >=4 arrivées) ===
+selection                         n   top1%   top3%
+cote seule (bas=bon)             41   39.0%   68.3%
+cote de reference seule          41   34.1%   68.3%
+gains annee (haut=bon)           41   17.1%   53.7%
+cote + ref moyenne               41   36.6%   65.9%
+
+=== BIAIS DU CRITÈRE R ===
+participations: 432 | cote ET ref disponibles: 431 (99.8%)
+écart relatif (%) : moyenne +23.15 | médiane +2.63 | écart-type 72.22
+|écart| >= 10% : 344 / 431
+|écart| >= 20% : 271 / 431
+|écart| == 0   : 21 / 431

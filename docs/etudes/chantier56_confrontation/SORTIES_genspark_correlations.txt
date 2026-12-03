@@ -1,0 +1,14 @@
+=== CORRÉLATION INTRA-COURSE SIGNAL / RANG D'ARRIVÉE (Spearman) ===
+   (signe orienté : positif = le signal va dans le sens de la performance)
+signal                        n cours   rho moy   médiane   rho>0
+cote (bas=bon)                     40     0.398     0.397   35/40
+cote de référence (bas)            40     0.406     0.443   33/40
+gains carrière (haut)              40     0.190     0.167   31/40
+gains année (haut)                 40     0.279     0.317   32/40
+réduction km (bas=bon)             15     0.984     0.982   15/15
+nb victoires (haut)                37     0.075     0.088   22/37
+nb places (haut)                   40     0.043     0.063   23/40
+nb courses (haut)                  40    -0.019    -0.000   19/40
+âge                                14     0.262     0.296   12/14
+poids (bas=bon)                     4    -0.068    -0.035    2/4
+corde (bas=bon)                    12    -0.060    -0.150    5/12

@@ -1,0 +1,41 @@
+corpus : 44 courses
+
+TOUT LE CORPUS  —  n = 452 partants
+------------------------------------------------------------------------
+  Valeurs brutes observées (repr Python) :
+    None           237    52.43 %
+    'NEUTRE'       180    39.82 %
+    'POSITIF'       26     5.75 %
+    'NEGATIF'        9     1.99 %
+
+  Regroupement en 4 modalités :
+    None / absent      237    52.43 %
+    NEUTRE             180    39.82 %
+    POSITIF             26     5.75 %
+    NEGATIF              9     1.99 %
+    autre valeur         0     0.00 %
+    TOTAL              452
+
+  Renseigné (≠ None)        :   215    47.57 %
+  Porteur d'un signal ≠ neutre :    35     7.74 %
+  Parmi les renseignés, part non neutre :  16.28 %
+
+SOUS-ENSEMBLE S42 (42 courses exploitables)  —  n = 420 partants
+------------------------------------------------------------------------
+  Valeurs brutes observées (repr Python) :
+    None           217    51.67 %
+    'NEUTRE'       169    40.24 %
+    'POSITIF'       25     5.95 %
+    'NEGATIF'        9     2.14 %
+
+  Regroupement en 4 modalités :
+    None / absent      217    51.67 %
+    NEUTRE             169    40.24 %
+    POSITIF             25     5.95 %
+    NEGATIF              9     2.14 %
+    autre valeur         0     0.00 %
+    TOTAL              420
+
+  Renseigné (≠ None)        :   203    48.33 %
+  Porteur d'un signal ≠ neutre :    34     8.10 %
+  Parmi les renseignés, part non neutre :  16.75 %

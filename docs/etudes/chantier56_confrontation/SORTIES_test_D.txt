@@ -1,0 +1,29 @@
+=== 1) Recherche des couples (sf, c) donnant D=36.7756 puis D=56.1838 ===
+Les sorties possibles de D sont DISCRETES : 90/80/68/58/50/38/25 ou 50 par court-circuit.
+Un score de 36.7756 n'est AUCUNE de ces 7 valeurs -> ne peut pas sortir de cette fonction.
+
+=== 2) Verification de l'exemple ChatGPT : D(8)=36.7756, D(4)=56.1838, delta=19.4081 ===
+  delta annonce = 56.1838 - 36.7756 = 19.4082
+  delta * 0.08 (poids divergence)   = 1.5527   (ChatGPT : +1.5526)
+  -> l'arithmetique interne est juste, mais les ENTREES ne peuvent pas produire ces sorties.
+
+=== 3) Le critere D est-il continu ? ===
+  nombre de valeurs distinctes de D sur 44 couples : [25.0, 38.0, 50.0, 58.0, 68.0, 80.0, 90.0]
+
+=== 4) Sens de variation : une COTE PLUS BASSE doit-elle TOUJOURS donner D plus haut ? ===
+  sf=15 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 90.0), (15, 90.0), (20, 90.0), (30, 68.0)]
+  sf=25 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 90.0), (15, 90.0), (20, 80.0), (30, 58.0)]
+  sf=35 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 90.0), (15, 68.0), (20, 58.0), (30, 50.0)]
+  sf=45 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 80.0), (15, 58.0), (20, 50.0), (30, 38.0)]
+  sf=55 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 68.0), (15, 58.0), (20, 50.0), (30, 38.0)]
+  sf=65 ->  [(2.6, 90.0), (4, 90.0), (6, 90.0), (10, 68.0), (15, 50.0), (20, 38.0), (30, 25.0)]
+  sf=75 ->  [(2.6, 90.0), (4, 90.0), (6, 80.0), (10, 58.0), (15, 50.0), (20, 38.0), (30, 25.0)]
+  sf=85 ->  [(2.6, 90.0), (4, 90.0), (6, 68.0), (10, 50.0), (15, 38.0), (20, 25.0), (30, 25.0)]
+
+=== 5) INVERSION structurelle (mesuree) ===
+  Le barème compare la cote RÉELLE à une cote ATTENDUE déduite de la forme.
+  Si deux chevaux ont la même forme mais des cotes différentes, le mieux coté
+  obtient mécaniquement un D plus BAS -> pénalisé comme 'faux favori'.
+  forme=50 : cote 3 -> D= 90.0 | cote 9 -> D= 80.0   (le favori est pénalisé de -10.0)
+  forme=50 : cote 4 -> D= 90.0 | cote 12 -> D= 68.0   (le favori est pénalisé de -22.0)
+  forme=50 : cote 5 -> D= 90.0 | cote 20 -> D= 50.0   (le favori est pénalisé de -40.0)

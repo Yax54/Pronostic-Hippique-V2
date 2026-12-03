@@ -1,0 +1,52 @@
+rho=0.4 (n<=6)  f(range) = 40/range + 0.60
+    range=  20.0  f=  2.6000
+    range=  25.0  f=  2.2000
+    range=  26.0  f=  2.1385
+    range=  30.0  f=  1.9333 <-- dans [1.100 ; 2.125]
+    range=  40.0  f=  1.6000 <-- dans [1.100 ; 2.125]
+    range=  50.0  f=  1.4000 <-- dans [1.100 ; 2.125]
+    range=  60.0  f=  1.2667 <-- dans [1.100 ; 2.125]
+    range=  70.0  f=  1.1714 <-- dans [1.100 ; 2.125]
+    range=  80.0  f=  1.1000 <-- dans [1.100 ; 2.125]
+    range=  85.0  f=  1.0706
+    range=  88.0  f=  1.0545
+    range=  90.0  f=  1.0444
+    range= 100.0  f=  1.0000
+    range= 120.0  f=  0.9333
+
+rho=0.6 (n<=12)  f(range) = 60/range + 0.40
+    range=  20.0  f=  3.4000
+    range=  25.0  f=  2.8000
+    range=  26.0  f=  2.7077
+    range=  30.0  f=  2.4000
+    range=  40.0  f=  1.9000 <-- dans [1.100 ; 2.125]
+    range=  50.0  f=  1.6000 <-- dans [1.100 ; 2.125]
+    range=  60.0  f=  1.4000 <-- dans [1.100 ; 2.125]
+    range=  70.0  f=  1.2571 <-- dans [1.100 ; 2.125]
+    range=  80.0  f=  1.1500 <-- dans [1.100 ; 2.125]
+    range=  85.0  f=  1.1059 <-- dans [1.100 ; 2.125]
+    range=  88.0  f=  1.0818
+    range=  90.0  f=  1.0667
+    range= 100.0  f=  1.0000
+    range= 120.0  f=  0.9000
+
+rho=0.75 (n>=13)  f(range) = 75/range + 0.25
+    range=  20.0  f=  4.0000
+    range=  25.0  f=  3.2500
+    range=  26.0  f=  3.1346
+    range=  30.0  f=  2.7500
+    range=  40.0  f=  2.1250 <-- dans [1.100 ; 2.125]
+    range=  50.0  f=  1.7500 <-- dans [1.100 ; 2.125]
+    range=  60.0  f=  1.5000 <-- dans [1.100 ; 2.125]
+    range=  70.0  f=  1.3214 <-- dans [1.100 ; 2.125]
+    range=  80.0  f=  1.1875 <-- dans [1.100 ; 2.125]
+    range=  85.0  f=  1.1324 <-- dans [1.100 ; 2.125]
+    range=  88.0  f=  1.1023 <-- dans [1.100 ; 2.125]
+    range=  90.0  f=  1.0833
+    range= 100.0  f=  1.0000
+    range= 120.0  f=  0.8750
+
+Domaines de range produisant f dans [1.100 ; 2.125] :
+  rho=0.4: range de 26.23 a 80.00
+  rho=0.6: range de 34.78 a 85.71
+  rho=0.75: range de 40.00 a 88.24

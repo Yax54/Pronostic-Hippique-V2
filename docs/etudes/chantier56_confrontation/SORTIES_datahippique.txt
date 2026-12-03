@@ -1,0 +1,83 @@
+==============================================================================
+1. VALEURS PRODUITES PAR LA TRANSFORMATION PROPOSEE
+==============================================================================
+  n =  2 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 2
+  n =  3 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 3
+  n =  5 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 5
+  n = 10 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 10
+  n = 16 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 16
+  n = 20 : r=1 -> +1.0000   r=n -> -1.0000   valeurs distinctes : 20
+
+  Propriétés vérifiées :
+    • r = 1          -> X = +1 exactement (tête de sélection)
+    • r = n          -> X = -1 exactement (dernier)
+    • X est linéaire et strictement décroissante en r
+    • si n est IMPAIR, r = (n+1)/2 donne X = 0 exactement (médiane)
+      n =  3, r =  2 -> X = +0.0
+      n =  5, r =  3 -> X = +0.0
+      n = 11, r =  6 -> X = +0.0
+
+  ⚠ POINT DE VIGILANCE : la valeur de X dépend de n. Un cheval 3e
+    sur 5 n'a PAS la même valeur qu'un cheval 3e sur 16 :
+      r = 3, n =  5 -> X = +0.0000
+      r = 3, n = 16 -> X = +0.7333
+
+==============================================================================
+2. LE CAS DU PRONOSTIC PARTIEL — le piège identifié par l'utilisateur
+==============================================================================
+  Situation : la source ne classe que k chevaux sur n partants.
+  DEUX traitements sont possibles et donnent des résultats OPPOSÉS :
+
+  Hypothèse : 5 chevaux classés sur 16 partants
+
+  (A) Traitement INTERDIT — assimiler l'absent au dernier :
+      cheval absent traité 'juste après le dernier classé' : X = +0.3333
+      cheval absent traité 'dernier du classement complet' : X = -1.0000
+      -> cela AFFIRME une information défavorable que la source n'a
+         jamais donnée. C'est une donnée fabriquée.
+
+  (B) Traitement CORRECT — absence = absence d'information :
+      q = 0 pour le cheval absent, donc X n'entre PAS dans E.
+      Pour les 5 classés : X calculé sur n = 5 ?
+        r = 1 sur n = 5 -> X = +1.0000
+        r = 2 sur n = 5 -> X = +0.5000
+        r = 3 sur n = 5 -> X = +0.0000
+        r = 4 sur n = 5 -> X = -0.5000
+        r = 5 sur n = 5 -> X = -1.0000
+
+      Mais alors le 5e sur 5 vaut -1,00, ce qui est PLUS SÉVÈRE que
+      le 5e sur 16 (-0,4667). Le pronostic partiel serait donc
+      SUR-PONDÉRÉ par rapport à un pronostic complet.
+
+  (C) Traitement RETENU — n = nombre de PARTANTS, k = nombre de classés :
+        r = 1 sur n = 16 (partants) -> X = +1.0000
+        r = 2 sur n = 16 (partants) -> X = +0.8667
+        r = 3 sur n = 16 (partants) -> X = +0.7333
+        r = 4 sur n = 16 (partants) -> X = +0.6000
+        r = 5 sur n = 16 (partants) -> X = +0.4667
+      Les 11 non classés restent q = 0 (aucune valeur).
+      -> aucune valeur fabriquée, et l'échelle reste celle du champ complet.
+
+==============================================================================
+3. CONSÉQUENCE SUR LA NORMALISATION (convention C2)
+==============================================================================
+  Avec X ∈ [-1, +1], la borne |f_k| <= 1 est respectée :
+    • r = 1  -> f = +1  (borne haute atteinte)
+    • r = n  -> f = -1  (borne basse atteinte)
+  Donc |E| <= 1 reste DÉMONTRÉ, sans nouvelle constante.
+
+  ⚠ Mais un pronostic COMPLET sature la borne à chaque course, alors
+    qu'un pronostic PARTIEL ne l'atteint que sur les premiers rangs.
+    À a_k fixé, un pronostic complet pèsera donc davantage qu'un
+    pronostic partiel. C'est cohérent avec l'idée que 'classer tout
+    le monde' est une information plus riche que 'classer 5 chevaux',
+    mais cela doit être DÉCLARÉ, pas subi.
+
+==============================================================================
+4. CE QUE CE SCRIPT NE FAIT PAS
+==============================================================================
+  • Aucune mesure de performance : le corpus ne contient AUCUN
+    pronostic DATAHIPPIQUE.
+  • Aucune estimation de a_k : impossible sans données.
+  • Aucun choix de traitement : (A) est exclu, (B) et (C) sont
+    présentés pour décision.

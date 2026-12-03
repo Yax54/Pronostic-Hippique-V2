@@ -1,0 +1,647 @@
+# CONTEXTE DE REPRISE — CHANTIER 56 — ARRÊT DU 3 DÉCEMBRE 2026
+
+> **Document de reprise autonome.**
+> Il doit permettre de **reprendre le travail dans une conversation neuve
+> sans perdre une seule décision**, sans dépendre de la mémoire d'un quelconque
+> historique de discussion.
+>
+> **Il ne remplace pas** `docs/FEUILLE_DE_ROUTE_GENERALE.md` (qui reste le point
+> d'entrée général du projet) : il le **complète** pour le chantier 56.
+>
+> **Jalon de référence :** le commit de sauvegarde du 3 décembre 2026 sur
+> `main`. Le SHA exact est reporté au **rapport final de sauvegarde** et dans la
+> ligne « Jalon » ci-dessous par la révision suivante — *un fichier ne peut pas
+> citer son propre commit à l'intérieur de lui-même* (règle §14.3-3 de la
+> feuille de route).
+>
+> **Convention d'étiquetage — obligatoire dans tout ce document et dans toute
+> réponse future :**
+>
+> | Étiquette | Signification |
+> |---|---|
+> | `[MESURÉ]` | constaté par exécution, lecture de code ou commande, avec la preuve citée |
+> | `[DÉRIVÉ]` | conséquence logique d'un fait mesuré |
+> | `[DÉCLARÉ]` | décision de l'utilisateur, non démontrable |
+> | `[HYPOTHÈSE]` | supposition explicitement non vérifiée |
+> | `[NON MESURABLE]` | aucune mesure possible dans l'état actuel |
+
+---
+
+## §1 — RÈGLES ABSOLUES (non négociables, cumulatives)
+
+Ces règles s'appliquent à **toute** reprise. Elles ne sont jamais abandonnées,
+même implicitement, même si une demande ultérieure semble les contredire sans
+le dire explicitement.
+
+| # | Règle | Nature |
+|---|---|---|
+| **RA1** | **Répondre en français.** | `[DÉCLARÉ]` |
+| **RA2** | **Aucune assertion non prouvée. Aucun chiffre, hash, nom de fichier ou mesure inventé. Aucune hypothèse présentée comme une preuve.** Chaque affirmation est étiquetée. | `[DÉCLARÉ]` |
+| **RA3** | Flutter **3.35.4** / Dart **3.9.2** / Android compileSdk 36 · minSdk 24 · build-tools 35.0.0 / Java 17. **NE JAMAIS METTRE À JOUR.** | `[DÉCLARÉ]` |
+| **RA4** | **Une seule branche : `main`.** Aucune branche secondaire. Aucun force-push. Aucune réécriture d'historique. | `[DÉCLARÉ]` |
+| **RA5** | **Aucun push GitHub avant validation explicite de l'utilisateur.** | `[DÉCLARÉ]` |
+| **RA6** | **Protection absolue de l'IA** — voir §2. Aucune modification sans décision écrite et explicite. | `[DÉCLARÉ]` |
+| **RA7** | **Aucun test neutralisé, supprimé ou affaibli** pour obtenir un résultat favorable. | `[DÉCLARÉ]` |
+| **RA8** | **Une compilation réussie n'est pas une preuve de comportement.** Toujours distinguer production / test unitaire / test d'intégration / simulation / prototype / compilation / test réel. | `[DÉCLARÉ]` |
+| **RA9** | **Ne pas déclarer une protection acquise sur la seule base d'une hypothèse structurelle.** | `[DÉCLARÉ]` |
+| **RA10** | **Une seule étape à la fois.** Ne pas rouvrir É0, ni la phase mathématique, ni une décision fonctionnelle déjà validée. | `[DÉCLARÉ]` |
+| **RA11** | **Ne rien laisser d'indispensable dans `/tmp` seul.** Tout script et tout résultat reproductible est conservé dans `docs/etudes/`. | `[DÉCLARÉ]` |
+| **RA12** | **Ne supprimer aucune étude antérieure. Ne pas refaire l'inventaire.** | `[DÉCLARÉ]` |
+| **RA13** | **Ne pas masquer un échec.** Une limite se déclare, elle ne se tait pas. | `[DÉCLARÉ]` |
+| **RA14** | **Ne pas fusionner la purge SharedPreferences et la future purge SQLite.** Chaque mécanisme conserve sa responsabilité propre. | `[DÉCLARÉ]` |
+| **RA15** | **En cas d'impossibilité temporaire de vérifier l'existence d'un résultat officiel, CONSERVER la donnée.** Aucune suppression fondée sur une simple absence de renseignement du champ `resultat_officiel`. | `[DÉCLARÉ]` |
+| **RA16** | **Les chantiers terminés ne se rouvrent pas.** Un chantier à moitié fait ne se déclare pas terminé. | `[DÉCLARÉ]` |
+
+---
+
+## §2 — DOMAINES À PROTECTION ABSOLUE — inventaire nominatif
+
+**Aucun de ces éléments ne peut être modifié, déplacé, renommé ou « amélioré »,
+même si une étape ultérieure semble l'exiger.** Une modification exige une
+décision écrite, explicite et préalable de l'utilisateur.
+
+### §2.1 — Moteur de pronostic
+
+| Élément | Localisation de référence | État au 3 décembre 2026 |
+|---|---|---|
+| Les **19 critères** | `lib/services/ia_pronostic_engine.dart` | **non modifié** `[MESURÉ]` — absent du diff |
+| Formules de calcul | idem | **non modifiées** |
+| Poids initiaux et appris (Σ = 1,26) | `lib/services/ia_memory_models.dart`, `ia_memory_service.dart` | **non modifiés** |
+| Seuils IA | idem | **non modifiés** |
+| Descente de gradient | idem | **non modifiée** |
+| TOP3 learning | idem | **non modifié** |
+| ELO | idem | **non modifié** |
+| Calibration | idem | **non modifiée** |
+| Normalisation (`_normaliserScores`) | `ia_pronostic_engine.dart` | **non modifiée** |
+| Critère **R** + sa **fenêtre de 30 minutes** | idem | **non modifié** |
+| `cascadeRecommandation` | idem | **non modifiée** |
+| Règles PMU | ailleurs | **non modifiées** |
+| Calculs de gains | `lib/services/gain_calculator.dart` | **non modifiés** |
+| Notifications | `lib/services/alert_service.dart`, `notification_service.dart` | **non modifiées** |
+| Historiques d'apprentissage | `ia_memory_service.dart` | **non modifiés** |
+| Pronostic initial de fiche (et ses **3 gardes anti-doublon** `:3454`, `:3603`, `:6905`) | idem | **non modifié** |
+| `_purgerVieuxPronostics()` | `ia_memory_service.dart:1393`, appel unique `:3147` | **non modifiée** |
+| `_maxPronostics = 600` | `ia_memory_service.dart:181` | **inchangé** |
+| `_maxPronosticsAge = 90` | `ia_memory_service.dart:183` | **inchangé** |
+| Mémoire IA (SharedPreferences, clé `ia_pronostics_v2` à `:126`) | `ia_memory_service.dart` | **non touchée** |
+| Sauvegarde / archivage | idem | **non modifiés** |
+
+**Preuve d'intégrité `[MESURÉ]`** : `git status --porcelain` ne liste **aucun** de
+ces fichiers ; `git status --short | grep -cE "ia_memory|ia_pronostic"` = **0**.
+
+**Décompte des 19 critères `[MESURÉ]`** : `ScoresCriteres.toJson` sérialise
+`f g r c k v d ds j rp hp en el tr dv pr pg mc pd` = **19 clés**.
+
+### §2.2 — Fonctionnalités déjà validées — ne pas réintroduire ni « corriger »
+
+- **A26 / barème parallèle** : supprimé, décision canonique transportée. **Clos.**
+- **B5c** et **V10 / T2** : terminés. **NE PAS RÉINTRODUIRE.**
+- **B1-T12** (gains officiels tardifs) : terminé.
+- **Chantier 41 / A26** : clos techniquement (révision R3 de la feuille de route).
+- **Chantier 62** : non rouvert. L'instabilité `W7` reste **consignée comme non élucidée**,
+  sans revendication de cause.
+- **Chantier 63** : clos le 3 décembre 2026 (`docs/CLOTURE_CHANTIER_63_20261203.md`).
+
+---
+
+## §3 — FORMULE MATHÉMATIQUE COMMUNE — enregistrement définitif
+
+**Source :** `docs/CLOTURE_PHASE_MATHEMATIQUE_CHANTIER56.md` §7 (formule
+consolidée). **Statut : validée dans sa structure** `[DÉCLARÉ]`.
+
+```
+Sᵢ(t) = Bᵢ + [ Cᵢ(t) − Cᵢ(t₀) ] + λ × Eᵢ(t)
+
+avec  Bᵢ = Cᵢ(t₀)
+
+                 Σₖ aₖ · qₖ,ᵢ(t) · fₖ,ᵢ(t)
+Eᵢ(t) = ──────────────────────────────────────  si  Σₖ aₖ·qₖ,ᵢ(t) > 0
+                     Σₖ aₖ · qₖ,ᵢ(t)
+
+Eᵢ(t) = 0                                       si  Σₖ aₖ·qₖ,ᵢ(t) = 0
+```
+
+### §3.1 — Décisions figées
+
+| # | Décision | Statut |
+|---|---|---|
+| 1 | `β = 1` **définitivement** — l'évolution est prise telle quelle | `[DÉCLARÉ]` |
+| 2 | `λ = 0` **provisoirement** — affiché à 0, collecte active en coulisse | `[DÉCLARÉ]` |
+| 3 | Calcul sur **scores bruts** (avant `_normaliserScores`) | `[DÉRIVÉ]` — `φ = ρ·100/range + (1−ρ)` dépend du champ |
+| 4 | **Paramètres de référence figés à `t₀`** | `[DÉCLARÉ]` |
+| 5 | **Absence d'amplification supplémentaire** — aucune constante arbitraire | `[DÉRIVÉ]` |
+| 6 | **Séparation absolue entre actualisation IA et apport externe** | `[DÉRIVÉ]` — `E` ne doit pas être fonction de `C`, sinon double comptage |
+| 7 | **18 coefficients externes** : **NON DÉMONTRÉS**, et **NON déclarés définitivement nuls** | `[DÉCLARÉ]` — les champs **restent dans la spécification** avec `q = 0` |
+| 8 | **Aucune activation automatique** | `[DÉCLARÉ]` |
+| 9 | **Aucun apprentissage automatique supplémentaire** | `[DÉCLARÉ]` |
+| 10 | `Σₖ aₖ = 1`, `aₖ ≥ 0` (C1) | `[DÉRIVÉ]` — résout l'identifiabilité `(aₖ → aₖ/κ, λ → λκ)` |
+| 11 | `|E| ≤ 1` par construction (C2) | `[DÉRIVÉ]` — conséquence de `|fₖ| ≤ 1` et de la renormalisation |
+| 12 | `λ` exprimé en **points de score brut** (C3) | `[NÉCESSAIRE]` — sans unité, `λ = 1` n'a pas de sens |
+| 13 | Seul le produit **`λ·aₖ`** est identifiable | `[DÉRIVÉ]` |
+
+### §3.2 — Les quatre états de `q` (distinction essentielle, conservée)
+
+| Situation | `q` | `f` | Effet |
+|---|---|---|---|
+| Information disponible et orientée | 1 | ± intensité | ajuste, **entre au dénominateur** |
+| Information disponible et **neutre** (`avis = NEUTRE`) | **1** | **0** | n'ajuste pas, **mais compte au dénominateur** |
+| Information **absente** (`avis = None`) | **0** | — | n'ajuste pas, ne compte pas |
+| Information **non mesurable** (coefficient indéterminé) | **0** | — | idem, **et le champ reste dans la spécification** |
+
+**La différence entre les deux dernières lignes est documentaire, pas numérique,
+et elle est essentielle** : un champ à `q = 0` parce qu'absent peut redevenir
+`q = 1` demain ; un champ à `q = 0` parce que **non mesurable** ne redeviendra
+`q = 1` qu'après validation de son `aₖ`. **Les deux doivent être distingués dans
+les données enregistrées** `[DÉCLARÉ]`.
+
+### §3.3 — Mesures d'échelle acquises
+
+| # | Mesure | Valeur | Statut |
+|---|---|---|---|
+| 1 | Écart médian entre rangs adjacents | **0,4998 point** (380 paires) | `[MESURÉ]` |
+| 2 | Conversion `ln(cote)` → points | `0,08 × 28 = 2,24` (`_scoreCote`) | `[MESURÉ]` |
+| 3 | Centrage linéaire neutre sur le classement | 102 = 102 | `[MESURÉ]` |
+| 4 | Seuil d'attribution des auras | `|Δᵢ| ≥ θ`, θ = 0,5 pt | `[MESURÉ]` — 95 % non nuls sans centrage, d'où le seuil |
+| 5 | Transformation DATAHIPPIQUE | `X = 1 − 2(r−1)/(n−1)`, `X ∈ [−1,+1]` | `[DÉRIVÉ]` — vérifié n = 2…20 |
+| 6 | Exclusion des 3 champs post-course | `incident`, `commentaireApresCourse`, `combinaisonPmu` | `[MESURÉ]` — 91 porteurs, 0 arrivée |
+
+### §3.4 — Coefficients RESTANT à déterminer — AUCUN n'est déterminé
+
+**`λ` n'est pas déterminé. Aucun `aₖ` n'est déterminé.**
+Ils sont **NON MESURABLES**, jamais « nuls ».
+
+| # | À déterminer | Taux observé | Donnée requise |
+|---|---|---|---|
+| 1 | `λ` | — | ≥ 63 courses, ≥ 15 journées |
+| 2 | `a` déferrage antérieurs | 87/420 = 20,7 % | ≥ 63 courses |
+| 3 | `a` déferrage protégés | 42 actifs = 10,0 % | ≥ 63 courses |
+| 4 | `a` œillères australiennes | 32 = 7,6 % | ≥ 200 courses |
+| 5 | `a` œillères classiques | 14 = 3,3 % | ≥ 250 courses |
+| 6 | `a` cheval inédit | 17 = 4,1 % | ≥ 200 courses |
+| 7 | `a` changement de driver | 9 = 2,1 % | ≥ 300 courses |
+| 8 | `a` avis entraîneur | 35/452 = 7,7 % | **≥ 400 courses** |
+| 9 | `a` changement de poids | 5 = 1,2 % | ≥ 400 courses |
+| 10 | `a` supplément | **CONSTANTE** dans le corpus | corpus où il varie |
+| 11 | `a` engagement | **CONSTANTE** dans le corpus | corpus où il varie |
+| 12 | `a` `placeCorde` | **1 seule journée** (12/44 courses) | corde sur ≥ 15 journées |
+| 13 | `a` DATAHIPPIQUE | **aucune donnée lisible** | chemin de lecture + collecte |
+| 14 | `a` enjeux / masses | **absent du code ET du corpus** | nouveau flux |
+| 15 | `a` combinaisons PMU | **partiellement post-course** | à instruire |
+| 16 | `f` intensité de chaque champ | **non spécifiée** | décision de spécification |
+| 17 | `θ` seuil d'aura | 0,5 pt **hérité du moteur**, non réévalué | décision |
+| 18 | `t₀` formellement | décidé fonctionnellement, **pas enregistré** | développement futur |
+
+**Compter 18 lignes ici et « 18 coefficients externes » au §3.1-7 est cohérent :**
+la ligne 1 est `λ`, les lignes 2 à 15 sont quatorze `aₖ` de champs externes,
+les lignes 16 à 18 sont des grandeurs de spécification (`f`, `θ`, `t₀`) et non
+des coefficients. `[DÉRIVÉ]`
+
+### §3.5 — Trois mesures séparables — identité algébrique
+
+**M3 = M1 + M2** `[DÉRIVÉ]`
+
+| Mesure | Objet |
+|---|---|
+| **M1** | performance de l'**actualisation IA** seule |
+| **M2** | performance de l'**apport externe** seul |
+| **M3** | performance **globale** |
+
+Les **quatre pronostics conservés par course** permettent cette séparation.
+
+### §3.6 — Décisions issues de la confrontation ChatGPT / Genspark
+
+Toutes conservées, aucune perdue :
+- Script 1 de ChatGPT reproduit **au caractère près** (`usable 42 excluded
+  Counter({'missing/invalid odds': 1, 'winner not unique': 1}) runners 428`).
+- Script 2 reproduit à l'identique (7 coefficients, 3 modèles combinés ;
+  `mouvement_log full [0.757]`, `corde full [-0.251]`).
+- Les 4 validations par journée tenues à l'écart donnent **1.00** les quatre fois.
+- **Ce que la reproduction ne prouve pas** `[MESURÉ]` : reproduire un calcul
+  prouve que la **chaîne d'exécution** est reproductible, **pas que les entrées
+  sont valides**. Trois entrées sont dégénérées : `corde` (71,0 % de NaN,
+  30/42 courses sans aucune valeur), `hippodrome_historique` (79,4 % de NaN,
+  20/42 courses sans correspondance), `forme_historique` (convention « non
+  placé = 0 »).
+- **Option 2 retenue** : `λ = 0` affiché, collecte active et mesure en coulisse.
+
+---
+
+## §4 — DÉCISIONS TECHNIQUES VALIDÉES
+
+| # | Décision | Statut |
+|---|---|---|
+| T1 | **Persistance dédiée au chantier 56** (tables `c56_*`), sans toucher `ia_poids_v3` | `[DÉCLARÉ]` |
+| T2 | **Huit tables SQLite** envisagées (voir §4.1) | `[DÉCLARÉ]` |
+| T3 | **Migration additive groupée v4 → v5**, prévue **uniquement en É4**, idempotente (motif existant vérification préalable avant création) | `[DÉCLARÉ]` |
+| T4 | **Méthode sœur** réutilisant les calculs existants — **aucune duplication des 19 critères** | `[DÉCLARÉ]` |
+| T5 | **Isolation de `_dernierDiagnosticDiscipline`** (S5) — à appliquer en **É2**, pas en É1 | `[DÉCLARÉ]` |
+| T6 | **Conservation des paramètres et états adaptatifs à `t₀`** | `[DÉCLARÉ]` |
+| T7 | **Conservation du chemin existant** de collecte et de lecture DATAHIPPIQUE | `[DÉCLARÉ]` |
+| T8 | **Absence de seuil supplémentaire θ pour les auras** — le 0,5 pt du moteur est conservé | `[DÉCLARÉ]` |
+| T9 | **Règles d'attribution individuelle des auras** | `[DÉCLARÉ]` |
+| T10 | **Condition temporelle exacte T−10** | `[DÉCLARÉ]` |
+| T11 | **Identité algébrique M3 = M1 + M2** | `[DÉRIVÉ]` |
+| T12 | **Intégration dans toute l'application** — 13 fichiers, `grep -rc "partantsParRangIA" lib/` = **87 occurrences** `[MESURÉ]`. La liste des emplacements est un **plancher, jamais un plafond**. | `[DÉCLARÉ]` |
+| T13 | **Source unique de référence** | `[DÉCLARÉ]` |
+| T14 | **Séparation absolue du pronostic initial et du pronostic IA + PMU** | `[DÉCLARÉ]` |
+
+### §4.1 — Les huit tables `c56_*` envisagées
+
+1. `c56_contenu_parametres` — `empreinte_contenu` **unique, partageable entre courses**
+2. `c56_pronostic_initial` — `empreinte` **unique**
+3. `c56_parametre_fige`
+4. `c56_score_brut`
+5. `c56_score_normalise`
+6. `c56_actualisation`
+7. `c56_reference_externe` — `empreinte_origine` en **trace**, **pas** en clé étrangère
+8. `c56_verrou`
+
+**Corrections de la version 2, toutes conservées `[DÉCLARÉ]` :**
+- **S1** — `UNIQUE` déplacé de `c56_parametre_fige` vers `c56_contenu_parametres`
+  (deux courses aux paramètres identiques auraient été bloquées).
+- **S2** — **FK vers `pronostics` supprimée** ; `empreinte_origine` devient une
+  **trace**. Une FK vers une table purgable soit casse, soit **bloque la purge**
+  (`ON DELETE RESTRICT`). **C'est une décision de conception majeure : elle
+  sépare la persistance 56 de la table purgable.**
+- **S3** — `etat_ordre_arrivee TEXT` → `arrivee_groupes` + `arrivee_definitive` +
+  `statut_course` (cinq états distincts étaient confondus en une colonne).
+- Ajout de `cle_identite` — rapprochement indépendant de la graphie de l'hippodrome.
+- Ajout de `numeros_analyses` / `numeros_actualises` (Q5) — identité réelle des chevaux.
+- Ajout de `discipline_normalisee` — `poidsEffectifsPourDiscipline` normalise, la discipline brute ne suffit pas.
+
+**Aucune table `c56_*` n'existe dans le code au 3 décembre 2026** `[MESURÉ]` —
+vérifié par le test n°4 de la suite É1.
+
+---
+
+## §5 — ORDRE DES ÉTAPES (figé, ne pas modifier sans autorisation)
+
+```
+É0 → É1 → É4 → É2 → É3 → É5 → É6 → É7 → É8 → É9 → É10 → É11 → É12
+```
+
+**Remarque capitale :** l'ordre est **V-A**, c'est-à-dire que **É4 précède É2**
+(migration avant capture des paramètres de référence). Ce n'est pas une
+coquille : c'est l'ordre validé, motivé par la dépendance des tables avant
+toute écriture.
+
+| Étape | Objet | État au 3 décembre 2026 |
+|---|---|---|
+| **É0** | Périmètre, décisions ouvertes, arrêt de principe | **TERMINÉ ET VALIDÉ** `[DÉCLARÉ]` |
+| **É1** | Raccorder `resultat_officiel` | **É1-A terminé · É1-B socle réalisé et testé · É1-C conception seule** |
+| **É4** | Migration additive groupée v4 → v5 | **NON COMMENCÉE** |
+| **É2** | `t₀` : capture des paramètres de référence | **NON COMMENCÉE** |
+| **É3** | Lecture externe étendue : T−10 et partiels | **NON COMMENCÉE** |
+| **É5** | Moteur de contrôle à paramètres figés | **NON COMMENCÉE** |
+| **É6** | Les trois mesures | **NON COMMENCÉE** |
+| **É7** | Historisation, archivage, purge | **NON COMMENCÉE** |
+| **É8** | Affichage des deux lignes, comportement réel des auras | **NON COMMENCÉE** |
+| **É9** | Intégration transverse : les 13 fichiers | **NON COMMENCÉE** |
+| **É10** | *(à préciser au plan)* | **NON COMMENCÉE** |
+| **É11** | *(à préciser au plan)* | **NON COMMENCÉE** |
+| **É12** | *(à préciser au plan)* | **NON COMMENCÉE** |
+
+---
+
+## §6 — POLITIQUE DE CONSERVATION ET DE PURGE — décision définitive
+
+| Situation | Décision | Statut |
+|---|---|---|
+| Pronostic **avec** résultat officiel | **conservation sans limite de durée** | `[DÉCLARÉ]` |
+| Pronostic **sans** résultat officiel | **suppression automatique après 90 jours**, sous réserve des vérifications nécessaires | `[DÉCLARÉ]` |
+| Plafond de **600** pronostics en mémoire active | **inchangé** | `[DÉCLARÉ]` |
+| Application de cette politique aux différents supports de stockage | **oui** | `[DÉCLARÉ]` |
+| Distinction mémoire active / archives / données intermédiaires | **à maintenir** | `[DÉCLARÉ]` |
+
+### §6.1 — Constats techniques — à ne jamais confondre
+
+| # | Constat | Statut |
+|---|---|---|
+| **M1** | `_purgerVieuxPronostics()` **existe** et fonctionne sur la **mémoire IA SharedPreferences**. Protégé. **Ne doit pas être modifié.** | `[MESURÉ]` — `ia_memory_service.dart:1393`, appel unique `:3147`, `if (p.resultatsReels) return false;` |
+| **M2** | **Aucun exécuteur de purge SQLite n'existe.** | `[MESURÉ]` — aucun `DELETE FROM` ; `kTablesAPurgeExplicite = ['pronostics']` (`schema_sqlite.dart:450`) **sans consommateur hors tests** ; `RegistrePolitiques` (`politiques_conservation.dart:100`) **purement déclaratif, sans exécuteur** |
+| **M3** | É1-C ne contient **qu'une conception**. | `[MESURÉ]` — `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md`, aucun code |
+| **M4** | **Aucune suppression SQLite automatique n'est active.** | `[MESURÉ]` |
+| **M5** | **Aucun nouvel exécuteur ne doit être activé sans validation utilisateur.** | `[DÉCLARÉ]` |
+
+**Interdiction de fusion** : M1 et M2 sont deux mécanismes **distincts**, à
+responsabilité propre. **Ils ne doivent jamais être fusionnés** `[DÉCLARÉ]`.
+
+**Politiques déclarées dans le registre `[MESURÉ]` :**
+- `pronostics_actifs` (`:166`) → purge 90 jours
+- `pronostics_archives` (`:177`) → `conservationPermanente: true`
+
+---
+
+## §7 — ÉTAT EXACT DU CHANTIER 56 — NE PAS ARRONDIR
+
+### §7.1 — Ce qui est terminé
+
+| Jalon | État |
+|---|---|
+| Phase de recherche mathématique du chantier 56 | **TERMINÉE** |
+| Confrontation des études ChatGPT et Genspark | **TERMINÉE** |
+| Formule mathématique commune | **VALIDÉE DANS SA STRUCTURE** |
+| Option 2 (`λ = 0` affiché, collecte active) | **RETENUE** |
+| Plan technique de réalisation | **VALIDÉ** |
+| **É0** | **TERMINÉ ET VALIDÉ** |
+| **É1-A** | **TERMINÉ** |
+
+### §7.2 — Ce qui est partiel — et ne doit PAS être présenté comme terminé
+
+| Jalon | État exact |
+|---|---|
+| **É1-B** | **Socle de raccordement réalisé et testé, mais NON RACCORDÉ à un déclencheur de production.** Disponible, pas actif. |
+| **É1-C** | **Conception documentée uniquement. Ni implémentée, ni activée.** |
+| **É1 (dans son ensemble)** | **NON TERMINÉE.** |
+
+### §7.3 — Ce qui n'est pas commencé
+
+**É4 et toutes les étapes suivantes : NON COMMENCÉES.**
+
+### §7.4 — La limitation à ne jamais masquer
+
+> **La protection effective des pronostics SQLite contre une future purge
+> n'est PAS encore opérationnelle.**
+
+Trois raisons cumulatives, toutes mesurées :
+1. Aucun exécuteur de purge SQLite n'existe (donc rien à protéger d'un exécuteur absent) — **mais** la protection deviendra nécessaire dès qu'il existera.
+2. Le raccordement `resultat_officiel` fonctionne, **mais n'est branché sur aucun déclencheur de production** (L5). Un pronostic dont le résultat est disponible **ne sera pas marqué automatiquement** aujourd'hui.
+3. É1-C n'est qu'une conception.
+
+**Conséquence honnête `[DÉRIVÉ]` :** dire « les pronostics sont protégés » serait
+**faux**. Dire « le socle permettant de les protéger existe et est testé » est
+**exact**.
+
+---
+
+## §8 — TRAVAIL RÉALISÉ EN É1 — inventaire probant
+
+### §8.1 — Trois fichiers de `lib/` modifiés, **798 insertions, 0 suppression**
+
+```
+125  0  lib/data/connaissances/_adapters/depot_sqlite.dart
+104  0  lib/data/connaissances/_core/depot.dart
+569  0  lib/services/chaine_financiere_officielle.dart
+```
+
+`git diff lib/ | grep -c "^-[^-]"` = **0** `[MESURÉ]` — aucune ligne existante
+retirée ni remplacée.
+
+### §8.2 — Méthodes ajoutées
+
+| Méthode | Rôle |
+|---|---|
+| `DepotConnaissances.chargerPronosticsAvecEmpreinte(String)` | lit `empreinte`, `contenu`, `date_course`, `cle_course`, `resultat_officiel`, `cree_le` |
+| `DepotConnaissances.marquerResultatOfficiel({empreinte, resultatOfficiel})` | écrit **seulement** `resultat_officiel` + `maj_le` |
+| `DepotSqlite.requeteBrute(String)` | `rawQuery` en lecture, pour les `PRAGMA` |
+| `integriteSqliteOk(DepotSqlite)` | `PRAGMA integrity_check == 'ok'` |
+| `violationsClesEtrangeresSqlite(DepotSqlite)` | `PRAGMA foreign_key_check` |
+| `raccorderResultatOfficielCourse({identite, …})` | raccorde **une course** |
+| `raccorderResultatsOfficielsDuJour({date, numerosCourse, numReunion})` | raccorde **des courses nommées** d'un jour |
+| `raccordementHistorique({dateDebut, dateFin, maxJours})` | raccorde un intervalle **borné** |
+| `resultatOfficielEtabli(EntreeResultatOfficiel?)` | **la** décision : établi ou non |
+| `resultatOfficielDepuisArrivee(List<List<int>>?)` | groupes → texte `'3-1-7'` / `'1,2-3'` |
+| `identiteDepuisContenu(String)` | `contenu` → `IdentiteCoursePmu` |
+| `enum StatutRaccordement` (7 états) | `rattache`, `dejaRattache`, `aucunPronostic`, `identiteIndeterminable`, `resultatNonEtabli`, `depotIndisponible`, `erreur` |
+| `class PronosticConserve` / `class RapportRaccordement` | transports |
+| `const int kMaxPronosticsAgeJours = 90` | borne existante, non modifiée |
+
+### §8.3 — Les quatre décisions structurantes d'É1-B
+
+**D1 — L'empreinte n'est JAMAIS recalculée.**
+`chargerPronosticsParDate` ne projette que `contenu` : l'empreinte était
+invisible. Un lecteur dédié projette la **colonne stockée**.
+*Refusé :* recalculer depuis le `contenu` relu — une resérialisation, même
+fidèle, peut différer d'un octet et désigner **une autre ligne**.
+*Preuve :* cas 14 — une empreinte inventée touche **0** ligne.
+
+**D2 — Le rapprochement ne convertit JAMAIS une clé en l'autre.**
+`pronostics.cle_course` = `'co_' + sha256[0:16]` → **irréversible**
+(`identifiants.dart:177-190`). Résultat = `'R{n}C{n}_{ddmmyyyy}'` → **réversible**
+(`resultat_officiel_repository.dart:115-119`). Deux espaces de clés.
+*Solution :* décoder `contenu` → `IdentiteCoursePmu.construire` — mécanisme
+**existant**, non réimplémenté. Comparaison sur le **triplet**
+(date, réunion, course), égalité **exacte**, aucune tolérance.
+
+**D3 — La décision sur le caractère définitif est écrite `!= true`, jamais `!estProvisoire`.**
+`estProvisoire == (arriveeDefinitive == false)` renvoie `false` pour `null`.
+« Non provisoire » **n'est pas** « définitif ».
+```dart
+if (entree.arriveeDefinitive != true) return null;  // établi = true SEULEMENT
+```
+*Preuve :* cas 17 vérifie **trois faits simultanément** — `estProvisoire == false`,
+`estDefinitiveInconnue == true`, `resultatOfficielEtabli(…) == null` — puis que
+**0 ligne** n'est marquée. Un test qui ne vérifierait que `estProvisoire`
+passerait à tort.
+
+**D4 — La signature prend une identité ou une liste de numéros, jamais une date nue.**
+Il est **structurellement impossible** d'écrire le résultat d'une course sur les
+pronostics d'une autre course de la même journée.
+*Preuves :* cas 11, 12, 13, 19.
+
+### §8.4 — Deux anomalies réelles trouvées ET corrigées `[MESURÉ]`
+
+**A1 — Contenu vide rendu invisible.**
+Une ligne à `contenu` vide était **filtrée à la lecture**, donc invisible pour
+toute purge future. Corrigé : rendue `contenu: ''` pour que l'appelant la
+déclare `identiteIndeterminable` → **conservée**.
+
+**A2 — Normalisation de date Dart.**
+`DateTime(2026, 2, 31)` se normalise en **2026-03-03 dès la construction**. Le
+garde-fou d'aller-retour de `IdentiteCoursePmu.construire` compare donc une
+valeur déjà corrigée à elle-même : il est **structurellement inopérant** pour
+les dates d'origine textuelle. `'2026-02-31'` produisait silencieusement une
+identité au **3 mars**.
+Corrigé par un **contrôle calendaire explicite AVANT construction**, dans
+`identiteDepuisContenu` — **sans toucher au fichier protégé**.
+
+### §8.5 — Trois erreurs de protocole — assumées, non masquées
+
+**P1 — Fuite d'état entre tests.** `ResultatOfficielRepository` est un
+**singleton** avec un drapeau `_charge`. Sans isolation : **10 échecs**.
+Résolu par le mécanisme **préexistant** `oublierChargementPourTest()` (`:1034`).
+**Aucune porte dérobée de test ajoutée dans le code de production.**
+
+**P2 — Test 20 mal ordonné.** J'attendais `depotIndisponible` **avant** que le
+résultat existe. Le code vérifie délibérément le résultat **d'abord** (ouvrir
+une base pour ne rien écrire est inutile). **C'est le test qui était faux, pas
+le code.** Test réordonné — ni supprimé, ni affaibli.
+
+**P3 — Décompte S5 et volumétrie d'É0 erronés.** `grep` rend 5 lignes / **4 sites
+de code** (le getter s'étend sur `:47`–`:48`). Tailles É0 corrigées :
+plan 1160 → **1297**, rapport 717 → **722**, total **3119**.
+
+### §8.6 — Cinq limites déclarées, aucune masquée
+
+| # | Limite | Nature |
+|---|---|---|
+| **L1** | **Aucun exécuteur de purge SQLite** | Réel. É1-C en propose la conception, **non implémentée** |
+| **L2** | **Irréversibilité non traitée** | Un résultat publié après suppression = perte définitive. **Décision utilisateur requise** |
+| **L3** | **Volume de `pronostics` `[NON MESURÉ]`** | Toute estimation de coût serait inventée |
+| **L4** | `identiteDepuisContenu` ne lit que le format de `DepotPronosticsExternes` | Un autre format ⇒ `identiteIndeterminable` ⇒ **conservé** (sûr, mais couverture non exhaustive) |
+| **L5** | **Raccordement sans déclencheur de production** | Disponible, pas actif. Volontaire (périmètre É1-B) |
+
+### §8.7 — Résultats mesurés
+
+| Contrôle | Résultat |
+|---|---|
+| Tests É1 | **25/25 verts** |
+| Non-régression ciblée (4 suites) | **+34, All tests passed!** |
+| Suite complète | **`+4472 ~1: All tests passed!`** — 12 min 30 s |
+| `grep -ac "[E]"` sur le log | **0** |
+| `flutter analyze lib` | **No issues found!** |
+| `flutter analyze` projet | **69 infos, 0 erreur, 0 warning**, dont **0 dans `lib/`** |
+| `PRAGMA integrity_check` | **ok** |
+| `PRAGMA foreign_key_check` | **aucune anomalie** |
+| Tables `c56_*` créées | **aucune** |
+| `kVersionSchema` | **inchangé (4)** |
+| Fichiers d'étude | **46** (45 + 1 log) — aucune suppression |
+| Branche | **`main`** seule |
+| Push au moment d'É1 | **aucun** |
+
+---
+
+## §9 — POINT EXACT DE REPRISE — les 11 sujets en attente
+
+**Aucune de ces décisions ne doit être prise automatiquement.**
+
+| # | Sujet à traiter | Nature |
+|---|---|---|
+| **1** | **Raccordement effectif des résultats officiels à un déclencheur de production** | Lève L5. Transforme « disponible » en « actif » |
+| **2** | **Rapprochement des pronostics historiques**, y compris ceux **âgés de plus de 90 jours encore présents dans SQLite** | Le cas 22 prouve qu'ils sont rattachables ; reste à décider **quand** le faire |
+| **3** | **Validation du déclencheur de purge SQLite** | Déclencheur proposé : démarrage, ≤ 1/24 h, **après** raccordement réussi. **À valider** |
+| **4** | **Fréquence maximale d'exécution proposée** | ≤ 1 / 24 h (proposition, non validée) |
+| **5** | **Risque de perte irréversible** d'un pronostic dont le résultat officiel serait reçu **après** suppression | L2. Décision utilisateur |
+| **6** | **Nécessité éventuelle d'un mécanisme d'archivage avant suppression** | Si oui, **change le périmètre d'É1-C** et exige une autorisation explicite |
+| **7** | **Seuil de protection P6 contre une suppression anormale** | Aucun chiffre ne peut être posé sans mesure de L3 |
+| **8** | **Mesure réelle du volume de la table `pronostics`** | L3. À faire avant toute activation |
+| **9** | **Distinction entre absence de résultat effectivement vérifiée et impossibilité temporaire de déterminer son existence** | Cœur du principe « le doute conserve » |
+| **10** | **Conditions exactes permettant d'autoriser une suppression** | Les 4 conditions d'É1-C, **à valider** |
+| **11** | **Tests de production et de non-régression restant nécessaires** | À définir avant activation |
+
+### §9.1 — Les trois questions posées à l'utilisateur, restées sans réponse
+
+1. **Le déclencheur** — démarrage (proposé) ou autre moment ?
+2. **L'irréversibilité** — acceptez-vous qu'un résultat officiel publié **après**
+   la purge entraîne la perte **définitive** du pronostic ? Si non, il faut un
+   **archivage avant suppression**, ce qui **change le périmètre** et exige une
+   autorisation explicite.
+3. **Les bornes P6** — quel seuil de suppression anormale doit bloquer l'opération ?
+
+**Aucun code ne sera écrit avant réponse sur ces trois points.**
+
+---
+
+## §10 — PRINCIPE DIRECTEUR D'É1-C : « LE DOUTE CONSERVE »
+
+Document : `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` (256 lignes).
+
+**Un seul chemin supprime. Tous les autres conservent.**
+
+Sont **conservés** sans exception :
+- identité **indéterminable** ;
+- résultat **absent** ;
+- résultat **provisoire** ;
+- caractère définitif **inconnu** (`arriveeDefinitive == null`) ;
+- **toute erreur** (lecture, transaction, base indisponible, incohérence).
+
+**Aucune suppression ne peut être fondée sur la seule absence de renseignement
+du champ `resultat_officiel`** — c'est une clause explicite de l'utilisateur.
+
+Éléments de conception, **non implémentés** : service `PurgePronosticsSqlite`,
+4 conditions de suppression, déclencheur au démarrage ≤ 1/24 h après
+raccordement, transactions par lots de 100, protections **P1 à P8**, 16 tests
+proposés, estimation de performance `[NON MESURÉ]`.
+
+**Ni écrit, ni activé.**
+
+---
+
+## §11 — FEUILLE DE ROUTE GÉNÉRALE — rappel des engagements futurs
+
+Ces éléments **ne sont pas du chantier 56** mais **ne doivent pas être perdus**.
+
+| # | Engagement futur | Position |
+|---|---|---|
+| 1 | **Audit total de l'application** à la fin des chantiers concernés | après la série |
+| 2 | **Tests sur 10 jours** | après implémentation |
+| 3 | **Comparaisons avec le laboratoire IA** | après collecte |
+| 4 | **Vérification complète** des mécanismes d'apprentissage et d'évaluation | obligatoire |
+| 5 | **Futur chantier de l'agent IA indépendant local** | chantier dédié |
+| 6 | **Affichage adaptatif et zoom tactile global** | chantier dédié |
+| 7 | **Compatibilité smartphones et tablettes** | chantier dédié |
+| 8 | **Compte utilisateur et synchronisation multi-appareils** | **DERNIER chantier**, conformément à la décision `[DÉCLARÉ]` |
+
+**Aucun chantier terminé n'est rouvert. Aucun ordre validé n'est modifié sans autorisation.**
+
+---
+
+## §12 — RÉSERVES TRANSMISES, NON REFERMÉES
+
+| # | Réserve | État |
+|---|---|---|
+| **R-M1** | Divergence des deux formules de confiance : **caractérisée, non corrigée**, rattachée au chantier 56 | ouverte |
+| **R21** | Réserves R21 déclarées, non refermées (feuille de route §7.5) | ouvertes |
+| **W7** | Instabilité connue sous la graine 77314429, **passe en isolation**. Son fichier n'ayant pas été modifié **ne démontre pas** sa préexistence ⇒ **instabilité non élucidée**, sans revendication de cause | consignée |
+| **`zt_models.dart`** | Deux anomalies **documentaires** (commentaire d'en-tête `:828-830` contredit par le code ; bornes de commentaire `:846-849` ≠ seuils du code `:850-855`). **Non fonctionnelles.** | conservées |
+| **Poids** | Les poids **ne sont pas versionnés** (`ia_poids_v3`) | constat |
+| **`participations`** | Table **vide** | constat |
+| **Validation Android réelle** | **Non faite**, hors périmètre revendiqué | à faire |
+| **Refonte architecturale** | **Non engagée, non nécessaire** | — |
+
+---
+
+## §13 — INTERDICTIONS EN VIGUEUR AU 3 DÉCEMBRE 2026
+
+**Aucune de ces actions n'est autorisée sans décision écrite et explicite :**
+
+| # | Interdiction |
+|---|---|
+| I1 | Modifier un élément du §2 (protection absolue de l'IA) |
+| I2 | Migrer le schéma SQLite |
+| I3 | Implémenter É1-C |
+| I4 | Activer une purge SQLite |
+| I5 | Passer à É4 |
+| I6 | Fusionner M1 (SharedPreferences) et M2 (SQLite) |
+| I7 | Créer une branche secondaire |
+| I8 | Forcer un push ou réécrire l'historique |
+| I9 | Pousser sur GitHub sans validation |
+| I10 | Rouvrir É0, la phase mathématique ou une décision fonctionnelle validée |
+| I11 | Rouvrir un chantier terminé |
+| I12 | Supprimer ou affaiblir un test |
+| I13 | Supprimer une étude antérieure |
+| I14 | Modifier l'ordre des étapes |
+| I15 | Déclarer une protection acquise sur une hypothèse structurelle |
+
+---
+
+## §14 — CHECKLIST DE REPRISE — à exécuter en début de prochaine session
+
+1. Lire ce document **en entier**.
+2. Lire `docs/RAPPORT_E1_RACCORDEMENT_CHANTIER56.md`.
+3. Lire `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` §12 (les trois décisions).
+4. Lire `docs/FEUILLE_DE_ROUTE_GENERALE.md` §0 (règles de lecture) et §3 (domaines protégés).
+5. Vérifier `git branch --show-current` = `main`, et `git status` propre.
+6. **Ne rien ré-étudier.** La phase mathématique est close.
+7. **Ne rouvrir aucun chantier terminé.**
+8. **Attendre les réponses aux trois questions du §9.1** avant d'écrire une ligne d'É1-C.
+
+**Le premier sujet concret de la reprise est le §9, point 1 : le raccordement
+effectif à un déclencheur de production.** Rien d'autre ne peut être décidé
+avant les réponses du §9.1.
+
+---
+
+## §15 — CE QUE CE DOCUMENT NE PROUVE PAS
+
+Par honnêteté et conformément à `RA13` :
+
+- Il **ne prouve pas** que la protection des pronostics SQLite est active. **Elle ne l'est pas.**
+- Il **ne prouve pas** que le volume de la table `pronostics` est acceptable. **Il n'est pas mesuré.**
+- Il **ne prouve pas** que le raccordement fonctionnera en production réelle : il n'a été exercé que sur `sqfliteFfi` et des données synthétiques `[MESURÉ]`.
+- Il **ne prouve pas** que les 18 coefficients sont nuls — **il dit l'inverse** : ils sont non démontrés et non mesurables.
+- Il **ne prouve pas** que l'ordre `É0 → É1 → É4 → É2 …` est optimal ; il **atteste** qu'il est **validé**.
+
+---
+
+*Fin du document de reprise — chantier 56 — arrêt du 3 décembre 2026.*

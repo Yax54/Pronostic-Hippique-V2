@@ -1,0 +1,10 @@
+courses exploitables : 40
+theta (seuil d'aura) : 0.5 pt
+
+ lambda  deplaces>=0.5  rangs changes  auras/course  chevaux/course
+   0.50           0.0%           2.65          0.00           10.50
+   1.00           0.0%           3.77          0.00           10.50
+   1.50           3.3%           5.00          0.07           10.50
+   2.00           6.7%           5.65          0.20           10.50
+   3.00          28.8%           6.83          0.33           10.50
+   5.00          58.1%           7.60          0.82           10.50

@@ -1,0 +1,32 @@
+courses exploitables : 40   partants : 420
+
+================================================================================================
+PREVALENCE GLOBALE DES MARQUEURS BINAIRES (aucun centrage)
+================================================================================================
+marqueur          actifs   /partants  prevalence   courses avec >=1 actif  max/course
+oeilleres_aus         32         420       7.62%         17/40                      3
+oeilleres_cls         14         420       3.33%         11/40                      2
+inedit                17         420       4.05%          7/40                      7
+driver_change          9         420       2.14%          8/40                      2
+poids_change           5         420       1.19%          4/40                      2
+deferre_ant           87         420      20.71%         11/40                     10
+deferre_prot          42         420      10.00%         12/40                      7
+avis_pos              25         420       5.95%         12/40                      4
+avis_neg               9         420       2.14%          5/40                      4
+
+================================================================================================
+EFFET DU CENTRAGE : part des chevaux a signal NON NUL, par course
+================================================================================================
+  (a) AVEC centrage intra-course : x - moyenne(x)  -> la somme est nulle,
+      donc presque tout le monde est non nul.
+  (b) SANS centrage : le marqueur binaire brut, nul pour la grande majorite.
+
+methode                             chevaux non nuls/course      part
+mouv_log centre                                       10.50    100.0%
+F_combine (5 signaux centres)                         10.50    100.0%
+union des 9 marqueurs bruts                            5.12     48.8%
+
+  LECTURE : le centrage intra-course rend le signal non nul sur
+  quasi tous les chevaux, ce qui detruit l'attribution individuelle
+  (aura) et rend tout deplacement collectif. Sans centrage, seuls les
+  chevaux effectivement concernes par une information bougent.

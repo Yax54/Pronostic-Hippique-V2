@@ -1,0 +1,12 @@
+courses : 42   lignes (partants) : 428
+
+variable                     NaN       %  courses 100%NaN  valeurs distinctes apres imput.
+mouvement_log                  0    0.0%                0                          continu
+forme_historique              18    4.2%                0                              372
+distance_historique           52   12.1%                0                              298
+hippodrome_historique        340   79.4%               20                               59
+age                            0    0.0%                0                               10
+corde                        304   71.0%               30                               16
+repos_historique              18    4.2%                0                               96
+
+COURSES AVEC ZERO correspondance d'hippodrome : 20/42

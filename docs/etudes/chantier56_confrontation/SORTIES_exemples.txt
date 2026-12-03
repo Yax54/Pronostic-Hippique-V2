@@ -1,0 +1,108 @@
+==============================================================================
+EXEMPLE 1 — Deux conventions d'application du poids 0,08 (critère D)
+==============================================================================
+  D(8) = 95 - 28*ln(8) = 36.7756
+  D(4) = 95 - 28*ln(4) = 56.1838
+  Delta D = 19.4081
+  Convention A — poids brut 0,08          : +1.5526 pt
+  Convention B — poids normalisé 1/1,26   : +1.2323 pt
+  Rapport A/B = 1.260000
+  B est 20.6 % plus petit que A
+  Les deux conventions coexistent dans le code : la table `defauts`
+  somme à 1,26, mais projeter() impose somme = 1 à l'usage.
+  Le corpus ne permet PAS de trancher : les paramètres du pronostic
+  initial ne sont pas historisés.
+
+==============================================================================
+EXEMPLE 2 — a_k et lambda ne sont pas conjointement identifiables
+==============================================================================
+  a = [0.5, 0.3, 0.2]   lambda = 2.0   q = [0.8, 1.0, 0.6]   f = [0.7, -1.0, 0.5]
+  E = +0.040000    ajustement lambda*E = +0.080000
+  kappa =  0.50 -> a = [1.0, 0.6, 0.4], lambda =   1.00 -> E = +0.080000, lambda*E = +0.080000
+  kappa =  2.00 -> a = [0.25, 0.15, 0.1], lambda =   4.00 -> E = +0.020000, lambda*E = +0.080000
+  kappa = 10.00 -> a = [0.05, 0.03, 0.02], lambda =  20.00 -> E = +0.004000, lambda*E = +0.080000
+  RESULTAT : lambda*E est INVARIANT. Seul le produit lambda*a_k est
+  identifiable. Une convention est donc OBLIGATOIRE.
+
+==============================================================================
+EXEMPLE 3 — Échelle de référence : que vaut 1 point de score ?
+==============================================================================
+  Facteur de conversion du critère Cote : 0,08 x 28 = 2.24 pt/ln
+  Écart MÉDIAN entre deux chevaux adjacents au classement :
+    0.22314 ln(cote) = 0.4998 pt
+
+    lambda   = ln(cote)   = x ecart median
+      0.25       0.1116               0.50
+      0.50       0.2232               1.00
+      1.00       0.4464               2.00
+      2.00       0.8929               4.00
+      3.00       1.3393               6.00
+      5.00       2.2321              10.00
+
+  LECTURE : lambda = 1,00 pt vaut DÉJÀ deux fois l'écart médian entre
+  deux rangs adjacents. Un lambda de 0,50 pt suffit à inverser la
+  moitié des paires adjacentes.
+
+==============================================================================
+EXEMPLE 4 — Sous la convention (C1), F_combine est une moyenne
+==============================================================================
+  F_combine = (A + B + C + D + E)/5  =>  a_k = 1/5 pour les 5 signaux,
+  donc somme des a_k = 1 : la convention (C1) est déjà respectée.
+    lambda total     amplitude par signal
+             1.0                     0.20 pt
+             3.0                     0.60 pt
+             5.0                     1.00 pt
+             8.0                     1.60 pt
+
+  Comparaison MESURÉE (LogLoss sur 40 courses, hors échantillon) :
+    A_mouvement seul, lambda = 1,00 pt         -> 1,8547
+    F_combine,       lambda = 5,00 pt          -> 1,8229
+    soit 1.00 pt par signal dans les deux cas.
+    F_combine reste MEILLEUR même à budget d'amplitude égal :
+    le gain ne vient donc pas de l'amplitude mais du nombre de signaux.
+    ATTENTION : ce gain n'est PAS significatif (McNemar p = 0,3075).
+
+==============================================================================
+EXEMPLE 5 — Donnée manquante : q_k = 0 et réduction de l'amplitude
+==============================================================================
+  3 champs, a_k = 1/3 chacun, SEUL le premier est disponible.
+  E = +0.266667
+  Amplitude maximale théorique : |E| <= somme(a_k) = 1.000
+  Mais avec 2 champs sur 3 manquants, |E| ne peut atteindre que
+  0.3333 au mieux (un seul terme non nul).
+  Avec lambda = 2,00 pt, l'ajustement réel est +0.5333 pt.
+  CONSÉQUENCE : le manque de données RÉDUIT mécaniquement l'effet.
+  Ce n'est pas neutre : un cheval peu renseigné est moins ajusté,
+  donc structurellement favorisé par rapport à un cheval bien renseigné
+  si tous les a_k sont positifs. Ce biais doit être traité (voir
+  renormalisation conditionnelle, §9 du rapport final).
+
+==============================================================================
+EXEMPLE 6 — Informations contradictoires : annihilation vs atténuation
+==============================================================================
+  f = (1.0, -1.0) -> E = +0.0000   (annulation EXACTE)
+  f = (0.6, -0.6) -> E = +0.0000   (annulation EXACTE)
+  f = (1.0, -0.4) -> E = +0.3000   (atténuation partielle)
+  f = (1.0, 0.4) -> E = +0.7000   (renforcement)
+
+  POINT IMPORTANT : la somme linéaire n'annule que les contradictions
+  SYMÉTRIQUES. Deux avis opposés de poids inégaux laissent un résidu
+  NON nul dans le sens du plus fort. Une formule quadratique (pénalité
+  de désaccord) donnerait un résultat différent : c'est un CHOIX DE
+  MODÈLE, pas une conséquence des données. Aucune des deux n'est
+  démontrée par ce corpus.
+
+==============================================================================
+EXEMPLE 7 — Le centrage intra-course détruit l'attribuabilité
+==============================================================================
+  Chevaux par course : 10.50
+  AVEC centrage intra-course : 10.50 chevaux non nuls = 100.0 %
+  SANS centrage (9 marqueurs bruts) : 5.12 chevaux non nuls = 48.8 %
+
+  Le centrage force la somme intra-course à zéro, donc TOUS les
+  chevaux reçoivent un ajustement. Le déplacement devient COLLECTIF
+  et n'est plus attribuable à un cheval : toute aura devient
+  ininterprétable. C'est le défaut principal des signaux centrés
+  utilisés dans 12_calibration_lambda.py.
+  CONCLUSION : la formule finale doit opérer sur des MARQUEURS BRUTS,
+  jamais sur des signaux centrés sur la course.

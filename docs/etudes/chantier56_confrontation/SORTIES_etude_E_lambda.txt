@@ -1,0 +1,170 @@
+Perimetre S42 : 42 courses, 428 partants
+
+========================================================================================================
+NIVEAU 1 — DISPONIBILITE, DISTRIBUTION, NATURE TEMPORELLE
+========================================================================================================
+champ             famille           dispo       %  distinct              dominante
+oeilleres_aus     nouvelle         428/428  100.0%         2               0.0 x394
+oeilleres_cls     nouvelle         428/428  100.0%         2               0.0 x412
+inedit            nouvelle         428/428  100.0%         2               0.0 x411
+driver_change     nouvelle         428/428  100.0%         2               0.0 x419
+avis_pos          nouvelle         203/428   47.4%         2               0.0 x178
+avis_neg          nouvelle         203/428   47.4%         2               0.0 x194
+deferre_ant       nouvelle         135/428   31.5%         2                1.0 x87
+deferre_prot      nouvelle         135/428   31.5%         2                0.0 x93
+supplement        constante        428/428  100.0%         1               0.0 x428
+poids_change      nouvelle         428/428  100.0%         2               0.0 x423
+engagement        constante        428/428  100.0%         1               0.0 x428
+mouv_log          actualisation    428/428  100.0%       338                0.0 x21
+cote_ref          actualisation    428/428  100.0%       146               10.0 x15
+incident          post-course      428/428  100.0%         2               0.0 x337
+commentaire       post-course      428/428  100.0%         2               1.0 x388
+
+Preuve de fuite temporelle :
+  'incident' renseigne : 91 | dont avec ordreArrivee : 0  -> POST-COURSE (fuite)
+  'commentaireApresCourse' renseigne : 388 | dont avec ordreArrivee : 309  -> partiellement post-course
+
+========================================================================================================
+NIVEAU 2 — REDONDANCE : correlation intra-course du champ avec le RANG D'ARRIVEE
+========================================================================================================
+  lecture : |rho| eleve = le champ porte deja l'information du marche.
+  Un champ redondant avec la cote n'apporte rien en E (deja compte dans C).
+
+champ              n cours   rho moy   mediane  |rho|>=0.30
+oeilleres_aus           15    +0.118    +0.000     6/15    
+oeilleres_cls           10    +0.030    +0.107     6/10    
+inedit                   6    +0.200    +0.333     4/6     
+driver_change            6    +0.011    +0.055     3/6     
+avis_pos                 9    -0.236    -0.274     5/9     
+avis_neg                 3    +0.522    +0.497     3/3     
+deferre_ant              8    +0.041    +0.167     5/8     
+deferre_prot             9    -0.036    -0.060     6/9     
+supplement               -         -         -            -
+poids_change             4    +0.042    +0.137     2/4     
+engagement               -         -         -            -
+mouv_log                39    -0.239    -0.217    20/39    
+cote_ref                39    +0.425    +0.476    30/39    
+incident                 -         -         -            -
+commentaire              -         -         -            -
+
+========================================================================================================
+NIVEAU 3 — APPORT INCREMENTAL au-dela de la cote de reference
+========================================================================================================
+courses exploitables en niveau 3 : 40
+
+  BASE — cote de reference seule : LogLoss 1.9875  TOP1 25.00%  TOP3 67.50%
+
+  Apport de chaque champ externe ajoute a la cote :
+    mouv_log                   w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    mouv_log                   w= 0.05  LogLoss  1.9627  TOP1 30.00%  TOP3 67.50%
+    mouv_log                   w= 0.10  LogLoss  1.9402  TOP1 30.00%  TOP3 65.00%
+    mouv_log                   w= 0.20  LogLoss  1.9020  TOP1 30.00%  TOP3 65.00%
+    mouv_log                   w= 0.30  LogLoss  1.8726  TOP1 30.00%  TOP3 72.50%
+    mouv_log                   w= 0.50  LogLoss  1.8387  TOP1 25.00%  TOP3 75.00%
+    avis_pos                   w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    avis_pos                   w= 0.05  LogLoss  1.9874  TOP1 25.00%  TOP3 67.50%
+    avis_pos                   w= 0.10  LogLoss  1.9882  TOP1 25.00%  TOP3 67.50%
+    avis_pos                   w= 0.20  LogLoss  1.9934  TOP1 22.50%  TOP3 67.50%
+    avis_pos                   w= 0.30  LogLoss  2.0036  TOP1 22.50%  TOP3 67.50%
+    avis_pos                   w= 0.50  LogLoss  2.0404  TOP1 22.50%  TOP3 70.00%
+    avis_neg                   w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    avis_neg                   w= 0.05  LogLoss  1.9881  TOP1 25.00%  TOP3 67.50%
+    avis_neg                   w= 0.10  LogLoss  1.9889  TOP1 25.00%  TOP3 67.50%
+    avis_neg                   w= 0.20  LogLoss  1.9907  TOP1 25.00%  TOP3 65.00%
+    avis_neg                   w= 0.30  LogLoss  1.9934  TOP1 25.00%  TOP3 65.00%
+    avis_neg                   w= 0.50  LogLoss  2.0020  TOP1 25.00%  TOP3 65.00%
+    inedit                     w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    inedit                     w= 0.05  LogLoss  1.9859  TOP1 25.00%  TOP3 67.50%
+    inedit                     w= 0.10  LogLoss  1.9846  TOP1 25.00%  TOP3 67.50%
+    inedit                     w= 0.20  LogLoss  1.9833  TOP1 27.50%  TOP3 67.50%
+    inedit                     w= 0.30  LogLoss  1.9838  TOP1 27.50%  TOP3 67.50%
+    inedit                     w= 0.50  LogLoss  1.9915  TOP1 22.50%  TOP3 67.50%
+    driver_change              w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    driver_change              w= 0.05  LogLoss  1.9835  TOP1 25.00%  TOP3 65.00%
+    driver_change              w= 0.10  LogLoss  1.9800  TOP1 25.00%  TOP3 65.00%
+    driver_change              w= 0.20  LogLoss  1.9749  TOP1 22.50%  TOP3 65.00%
+    driver_change              w= 0.30  LogLoss  1.9729  TOP1 22.50%  TOP3 67.50%
+    driver_change              w= 0.50  LogLoss  1.9814  TOP1 20.00%  TOP3 67.50%
+    oeilleres_aus              w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    oeilleres_aus              w= 0.05  LogLoss  1.9977  TOP1 25.00%  TOP3 67.50%
+    oeilleres_aus              w= 0.10  LogLoss  2.0087  TOP1 25.00%  TOP3 67.50%
+    oeilleres_aus              w= 0.20  LogLoss  2.0339  TOP1 22.50%  TOP3 67.50%
+    oeilleres_aus              w= 0.30  LogLoss  2.0638  TOP1 22.50%  TOP3 62.50%
+    oeilleres_aus              w= 0.50  LogLoss  2.1399  TOP1 20.00%  TOP3 60.00%
+    oeilleres_cls              w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    oeilleres_cls              w= 0.05  LogLoss  1.9818  TOP1 27.50%  TOP3 67.50%
+    oeilleres_cls              w= 0.10  LogLoss  1.9766  TOP1 27.50%  TOP3 67.50%
+    oeilleres_cls              w= 0.20  LogLoss  1.9683  TOP1 27.50%  TOP3 67.50%
+    oeilleres_cls              w= 0.30  LogLoss  1.9633  TOP1 27.50%  TOP3 70.00%
+    oeilleres_cls              w= 0.50  LogLoss  1.9652  TOP1 27.50%  TOP3 70.00%
+    deferre_ant                w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    deferre_ant                w= 0.05  LogLoss  1.9878  TOP1 25.00%  TOP3 67.50%
+    deferre_ant                w= 0.10  LogLoss  1.9887  TOP1 25.00%  TOP3 67.50%
+    deferre_ant                w= 0.20  LogLoss  1.9922  TOP1 22.50%  TOP3 67.50%
+    deferre_ant                w= 0.30  LogLoss  1.9977  TOP1 22.50%  TOP3 67.50%
+    deferre_ant                w= 0.50  LogLoss  2.0138  TOP1 22.50%  TOP3 65.00%
+    deferre_prot               w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    deferre_prot               w= 0.05  LogLoss  1.9889  TOP1 22.50%  TOP3 67.50%
+    deferre_prot               w= 0.10  LogLoss  1.9911  TOP1 22.50%  TOP3 72.50%
+    deferre_prot               w= 0.20  LogLoss  1.9978  TOP1 22.50%  TOP3 72.50%
+    deferre_prot               w= 0.30  LogLoss  2.0077  TOP1 22.50%  TOP3 72.50%
+    deferre_prot               w= 0.50  LogLoss  2.0380  TOP1 22.50%  TOP3 67.50%
+    poids_change               w= 0.00  LogLoss  1.9875  TOP1 25.00%  TOP3 67.50%
+    poids_change               w= 0.05  LogLoss  1.9828  TOP1 25.00%  TOP3 67.50%
+    poids_change               w= 0.10  LogLoss  1.9782  TOP1 25.00%  TOP3 67.50%
+    poids_change               w= 0.20  LogLoss  1.9697  TOP1 27.50%  TOP3 67.50%
+    poids_change               w= 0.30  LogLoss  1.9622  TOP1 27.50%  TOP3 67.50%
+    poids_change               w= 0.50  LogLoss  1.9510  TOP1 27.50%  TOP3 67.50%
+
+========================================================================================================
+NIVEAU 4 — IDENTIFIABILITE : a_k et lambda sont-ils separables ?
+========================================================================================================
+
+  S = C + lambda * E,   E = somme_k a_k * q_k * f_k
+
+  Soit kappa > 0. Le changement (a_k -> a_k/kappa, lambda -> lambda*kappa)
+  laisse S inchange, car lambda*E -> (lambda*kappa)*(E/kappa) = lambda*E.
+
+  => a_k et lambda ne sont PAS conjointement identifiables.
+     Seul le PRODUIT lambda*a_k l'est. Il faut une CONVENTION.
+
+  Convention proposee (analogue aux 19 poids, qui somment a 1.26) :
+     (C1) somme_k a_k = 1      -> les a_k sont des PARTS
+     (C2) |E| <= 1              -> q_k dans [0,1], f_k dans [-1,1], borne
+     (C3) lambda en POINTS de score -> lambda = ajustement maximal possible
+
+  Sous (C1)-(C3), lambda se lit directement : "au plus lambda points".
+  C'est testable, borne, et interpretable sans ambiguite.
+
+  ECHELLE DE REFERENCE — ecart de score necessaire pour inverser deux rangs
+    n = 380 paires adjacentes
+    minimum  0.00000
+    mediane  0.22314
+    moyenne  0.30056
+    |ecart| < 0.5  :   305 ( 80.3%)
+    |ecart| < 1.0  :   367 ( 96.6%)
+    |ecart| < 2.0  :   380 (100.0%)
+
+    LECTURE : un lambda de 1 point suffit deja a inverser la majorite des
+    paires adjacentes. Un lambda eleve rend le classement instable et rend
+    les auras inattribuables (trop de chevaux bougent).
+
+========================================================================================================
+SYNTHESE — statut de chaque information externe
+========================================================================================================
+champ              dispo%     rho  best w  dLogLoss   dTOP1  verdict
+oeilleres_aus      100.0%  +0.118    0.00   +0.0000   +0.00  sans effet mesurable
+oeilleres_cls      100.0%  +0.030    0.30   -0.0243   +2.50  apport faible (a confirmer)
+inedit             100.0%  +0.200    0.20   -0.0043   +2.50  apport faible (a confirmer)
+driver_change      100.0%  +0.011    0.30   -0.0146   -2.50  apport faible (a confirmer)
+avis_pos            47.4%  -0.236    0.05   -0.0002   +0.00  aucun apport / degrade
+avis_neg            47.4%  +0.522    0.00   +0.0000   +0.00  sans effet mesurable
+deferre_ant         31.5%  +0.041    0.00   +0.0000   +0.00  sans effet mesurable
+deferre_prot        31.5%  -0.036    0.00   +0.0000   +0.00  sans effet mesurable
+supplement         100.0%     -         -         -       -  EXCLU (constante dans le corpus)
+poids_change       100.0%  +0.042    0.50   -0.0365   +2.50  apport faible (a confirmer)
+engagement         100.0%     -         -         -       -  EXCLU (constante dans le corpus)
+mouv_log           100.0%  -0.239    0.50   -0.1489   +0.00  apport faible (a confirmer)
+cote_ref           100.0%  +0.425       -         -       -  actualisation, pas information nouvelle
+incident           100.0%     -         -         -       -  EXCLU (fuite temporelle)
+commentaire        100.0%     -         -         -       -  EXCLU (fuite temporelle)

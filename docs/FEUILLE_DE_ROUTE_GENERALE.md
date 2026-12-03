@@ -8,13 +8,27 @@
 > (dernier commit **de code** — état du code que ce document décrit), branche `main`,
 > sauvegardé sur GitHub (`Yax54/Pronostic-Hippique-V2`).
 >
-> **Révision documentaire :** **R3** — clôture technique du **chantier 41 / A26** (§17).
+> **Révision documentaire :** **R4** — jalon de sauvegarde du **chantier 56** (§22).
 > Historique des révisions : R1 = `2f46963` (premier versionnement) · R2 = `ae985fb`
-> (rectification des statuts A22 / A23 / A24 / A26 / A27, §16) · **R3 = la présente révision**,
-> qui accompagne le commit de clôture d'A26. Le SHA de cette révision R3 n'est pas connu à
-> l'instant où ces lignes sont écrites : il est **impossible** de citer son propre commit à
-> l'intérieur du fichier qu'il versionne. Il est reporté au **rapport final** et dans la ligne
-> « Jalon » du §2 par la révision suivante (règle §14.3-3).
+> (rectification des statuts A22 / A23 / A24 / A26 / A27, §16) · **R3** = clôture technique
+> d'A26 (§17) · **R4 = la présente révision**, qui accompagne la sauvegarde intermédiaire du
+> chantier 56 (arrêt du 3 décembre 2026). Le SHA de cette révision R4 est **impossible** à citer
+> ici : un fichier ne peut pas contenir son propre commit. Il est reporté au **rapport final**
+> de sauvegarde, puis inscrit au corps du document **à la révision suivante** (règle §14.3-3).
+>
+> **Statut R3, conservé pour la traçabilité (règle §14.3-4) :** le paragraphe d'en-tête de la
+> révision R3 est **reproduit ci-dessous mot pour mot**, marqué **PÉRIMÉ**. Il ne décrit plus
+> l'état courant, mais **aucune de ses lignes n'est effacée**.
+>
+> > ~~**Révision documentaire :** **R3** — clôture technique du **chantier 41 / A26** (§17).~~
+> > ~~Historique des révisions : R1 = `2f46963` (premier versionnement) · R2 = `ae985fb`
+> > (rectification des statuts A22 / A23 / A24 / A26 / A27, §16) · **R3 = la présente révision**,
+> > qui accompagne le commit de clôture d'A26. Le SHA de cette révision R3 n'est pas connu à
+> > l'instant où ces lignes sont écrites : il est **impossible** de citer son propre commit à
+> > l'intérieur du fichier qu'il versionne. Il est reporté au **rapport final** et dans la ligne
+> > « Jalon » du §2 par la révision suivante (règle §14.3-3).~~
+>
+> La description complète de R3 reste par ailleurs intacte au **§17**.
 >
 > **Nature de cette mise à jour : mixte.** R1 et R2 étaient **exclusivement documentaires**.
 > **R3 accompagne un commit de CODE** (A26) : elle décrit un changement réel de production
@@ -3419,3 +3433,112 @@ préexistence : **consignée comme instabilité non élucidée**, sans revendica
 `docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`.
 
 **Les chantiers 42 et 56 ne sont PAS ouverts.**
+
+---
+
+## §22 — CHANTIER 56 — JALON INTERMÉDIAIRE DU 3 DÉCEMBRE 2026 (révision R4)
+
+> **Attention : la dernière ligne du §21.15.7 (« Les chantiers 42 et 56 ne sont PAS ouverts »)
+> décrit l'état au jalon R3 et n'est PAS effacée** (règle §14.3-4). Elle reste vraie **à sa
+> date**. La présente section en **donne l'état actualisé**, sans la retirer.
+
+### §22.1 — Ce que le chantier 56 est devenu
+
+Au 3 décembre 2026 :
+
+| Élément | Statut |
+|---|---|
+| Chantier 42 | **toujours NON OUVERT** |
+| Chantier 56 — recherche mathématique | **TERMINÉE** |
+| Chantier 56 — confrontation ChatGPT / Genspark | **TERMINÉE** |
+| Chantier 56 — formule mathématique commune | **VALIDÉE DANS SA STRUCTURE** (Option 2 retenue) |
+| Chantier 56 — plan technique | **VALIDÉ** |
+| Chantier 56 — **É0** | **TERMINÉ ET VALIDÉ** |
+| Chantier 56 — **É1-A** | **TERMINÉ** |
+| Chantier 56 — **É1-B** | **SOCLE RÉALISÉ ET TESTÉ, NON RACCORDÉ À UN DÉCLENCHEUR DE PRODUCTION** |
+| Chantier 56 — **É1-C** | **CONCEPTION DOCUMENTÉE UNIQUEMENT — ni implémentée, ni activée** |
+| Chantier 56 — **É1 dans son ensemble** | **NON TERMINÉE** |
+| Chantier 56 — **É4 et suivantes** | **NON COMMENCÉES** |
+
+**Chantier 56 : OUVERT, mais arrêté à l'intérieur d'É1.** Il ne se déclare ni terminé, ni
+rouvert depuis zéro.
+
+### §22.2 — Limitation à ne pas masquer
+
+> **La protection effective des pronostics SQLite contre une future purge n'est pas
+> opérationnelle au 3 décembre 2026.**
+
+Trois raisons cumulatives `[MESURÉ]` :
+1. Aucun exécuteur de purge SQLite n'existe (É1-C = conception seule).
+2. Le raccordement `resultat_officiel` est **branché sur aucun déclencheur de production**.
+3. Le volume de la table `pronostics` n'est **pas mesuré**.
+
+### §22.3 — Ordre des étapes du chantier 56 — FIGÉ
+
+```
+É0 → É1 → É4 → É2 → É3 → É5 → É6 → É7 → É8 → É9 → É10 → É11 → É12
+```
+
+**É4 précède É2** (ordre V-A : la migration additive doit exister avant la capture des
+paramètres de référence). Ce n'est pas une erreur de numérotation.
+
+### §22.4 — Politique de conservation — rappel
+
+| Situation | Décision |
+|---|---|
+| Pronostic **avec** résultat officiel | **conservation sans limite de durée** |
+| Pronostic **sans** résultat officiel | **suppression après 90 jours**, sous réserve des vérifications |
+| Plafond mémoire active | **600, inchangé** |
+
+**Deux mécanismes distincts, jamais fusionnés :**
+- **M1** `_purgerVieuxPronostics()` — SharedPreferences, mémoire IA. **Existe, protégé, ne pas modifier.**
+- **M2** purge SQLite de `pronostics` — **N'EXISTE PAS**. Aucune activation sans validation.
+
+### §22.5 — Point de reprise
+
+**11 sujets en attente**, listés au §9 de
+`docs/CONTEXTE_REPRISE_CHANTIER56_20261203.md`, et **trois questions sans réponse** :
+le déclencheur, l'irréversibilité, le seuil P6.
+
+**Le premier sujet concret est le raccordement effectif des résultats officiels à un
+déclencheur de production.** Rien d'autre ne se décide avant réponse aux trois questions.
+
+### §22.6 — Documents de référence du chantier 56
+
+| Document | Rôle |
+|---|---|
+| `docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` | Plan fonctionnel + exigence transverse d'intégration (13 fichiers) |
+| `docs/ETUDE_MATHEMATIQUE_POINT6_GENSPARK_CHANTIER56.md` | Étude Genspark |
+| `docs/RAPPORT_CONFRONTATION_CHANTIER56.md` | Confrontation ChatGPT / Genspark |
+| `docs/ETUDE_FINALE_E_ET_LAMBDA_CHANTIER56.md` | Étude finale de `E` et `λ` |
+| `docs/CLOTURE_PHASE_MATHEMATIQUE_CHANTIER56.md` | Clôture de la phase mathématique, formule consolidée §7 |
+| `docs/PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` | Plan technique, 8 tables, 13 étapes |
+| `docs/ETAPE_0_RAPPORT_VERIFICATIONS_CHANTIER56.md` | Rapport É0 |
+| `docs/RAPPORT_E1_RACCORDEMENT_CHANTIER56.md` | Rapport É1 (17 points) |
+| `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` | Conception É1-C — **non implémentée** |
+| `docs/CONTEXTE_REPRISE_CHANTIER56_20261203.md` | **Point d'entrée de reprise du chantier 56** |
+| `docs/etudes/chantier56_confrontation/` | **46 fichiers** : scripts, sorties brutes, log de suite |
+
+### §22.7 — Garanties vérifiées à ce jalon
+
+| Contrôle | Résultat `[MESURÉ]` |
+|---|---|
+| Tests É1 | **25/25 verts** |
+| Suite complète | **`+4472 ~1: All tests passed!`**, 0 échec |
+| `flutter analyze lib` | **No issues found!** |
+| Diff `lib/` | **798 insertions, 0 suppression** |
+| Fichiers IA protégés dans le diff | **aucun** (`grep -c` = 0) |
+| Migration de schéma | **aucune** (`kVersionSchema` = 4, inchangé) |
+| Exécuteur de purge SQLite | **aucun** |
+| Fichiers d'étude | **46** — aucune suppression |
+| Branche | **`main`** seule |
+| Commit de ce jalon (R4) | **reporté au rapport final de sauvegarde** — un fichier ne peut pas citer son propre commit (règle §14.3-3). Il sera inscrit ici à la révision **R5** |
+
+### §22.8 — Interdictions maintenues après ce jalon
+
+Cette sauvegarde **ne constitue pas** une autorisation de développement.
+Restent interdits sans décision écrite : modifier un mécanisme IA protégé (§3), migrer le
+schéma, implémenter ou activer É1-C, passer à É4, fusionner M1 et M2, créer une branche
+secondaire, rouvrir un chantier terminé.
+
+**Fin §22.**

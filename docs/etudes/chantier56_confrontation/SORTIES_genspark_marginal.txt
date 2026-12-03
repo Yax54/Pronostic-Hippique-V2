@@ -1,0 +1,22 @@
+courses retenues: 41
+BASE cote seule          top1  39.0%  top3  68.3%  (n=41)
+
+APPORT MARGINAL au-dela de la cote (w=0.30) :
+  gains carriere         top1  31.7% (base 39.0)  top3  56.1% (base 68.3)
+  gains annee            top1  31.7% (base 39.0)  top3  65.9% (base 68.3)
+  derniere perf musique  top1  29.3% (base 39.0)  top3  58.5% (base 68.3)
+  nb victoires           top1  24.4% (base 39.0)  top3  48.8% (base 68.3)
+  nb places              top1  26.8% (base 39.0)  top3  48.8% (base 68.3)
+  taux victoire V/C      top1  29.3% (base 39.0)  top3  53.7% (base 68.3)
+  cote de reference      top1  39.0% (base 39.0)  top3  65.9% (base 68.3)
+  avis entraineur        top1  34.1% (base 39.0)  top3  65.9% (base 68.3)
+  corde                  top1  41.5% (base 39.0)  top3  70.7% (base 68.3)
+
+SENSIBILITE w (cote + gains annee) :
+  w=0.0  top1  39.0%  top3  68.3%
+  w=0.1  top1  34.1%  top3  65.9%
+  w=0.2  top1  34.1%  top3  65.9%
+  w=0.3  top1  31.7%  top3  65.9%
+  w=0.5  top1  26.8%  top3  65.9%
+  w=0.8  top1  22.0%  top3  58.5%
+  w=1.2  top1  19.5%  top3  58.5%

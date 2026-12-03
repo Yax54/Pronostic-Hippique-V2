@@ -1,0 +1,27 @@
+courses exploitables : 40
+lambda = 2.0 pt
+
+==============================================================================
+(a) EFFET SUR LE CLASSEMENT
+==============================================================================
+methode                rangs changes / course     chevaux / course
+AVEC centrage                            5.65                10.50
+SANS centrage                            5.50                10.50
+
+  Ecart observe : 0.1500 rang / course
+  -> DIFFERENT. Le centrage modifie le classement sur ce jeu de donnees.
+     Cause : le denominateur de renormalisation differe si l'on
+     retire des chevaux ou si l'on ne centre pas tous les signaux
+     de la meme facon. A examiner avant toute conclusion.
+
+==============================================================================
+(b) EFFET SUR L'ATTRIBUTION INDIVIDUELLE
+==============================================================================
+methode                  chevaux a ajustement non nul      part
+AVEC centrage                                   10.50    100.0%
+SANS centrage                                    9.97     95.0%
+
+  LECTURE : si (a) est identique et (b) differe, alors le centrage
+  est NEUTRE sur le classement et problematique UNIQUEMENT pour
+  l'attribution individuelle (auras, fenetres explicatives).
+  Il faut donc distinguer les usages, et non proscrire la transformation.

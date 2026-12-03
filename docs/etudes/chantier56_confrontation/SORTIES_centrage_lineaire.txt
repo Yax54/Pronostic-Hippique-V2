@@ -1,0 +1,38 @@
+courses exploitables : 40
+
+==============================================================================
+TEST 1 — Decalage CONSTANT du score final : l'ordre doit etre preserve
+==============================================================================
+  rangs changes sans decalage : 0
+  rangs changes avec decalage : 0
+  -> identique : un decalage constant ne change JAMAIS l'ordre.
+     Proposition de l'utilisateur : CONFIRMEE sur ce point.
+
+==============================================================================
+TEST 2 — Centrage des signaux LINEAIRES (binaires) : ordre preserve ?
+==============================================================================
+  rangs changes — signaux BRUTS    : 102
+  rangs changes — signaux CENTRES  : 102
+  ecart : 0
+  -> IDENTIQUE. Le centrage de signaux LINEAIRES est EXACTEMENT
+     neutre sur le classement. Proposition : CONFIRMEE.
+
+  chevaux a ajustement non nul — BRUTS   : 66/420
+  chevaux a ajustement non nul — CENTRES : 333/420
+  -> c'est ICI que le centrage change quelque chose : il rend non nul
+     TOUT cheval, y compris ceux sans aucune information. Ce n'est pas
+     un probleme de classement, c'est un probleme d'ATTRIBUTION.
+
+==============================================================================
+TEST 3 — Le vrai responsable : tanh du mouvement de cote est non nul partout
+==============================================================================
+  tanh(mr/sd)        : 399/420 chevaux non nuls (95.0%)
+  tanh((mr-m)/sd)    : 420/420 chevaux non nuls (100.0%)
+
+  -> L'attribution non nulle vient du SIGNAL CONTINU lui-meme, pas du
+     centrage. Un signal continu non nul pour tous les chevaux rend
+     l'ajustement non attribuable, qu'il soit centre ou non.
+
+  CONSEQUENCE DE METHODE : la regle d'attribution des auras doit
+  reposer sur un SEUIL d'amplitude (|delta| >= theta), pas sur la
+  valeur nulle. Et le centrage reste autorise comme outil d'etude.

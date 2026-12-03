@@ -1278,6 +1278,93 @@ class DepotSqlite implements DepotConnaissances {
   }
 
   @override
+  Future<List<PronosticConserve>> chargerPronosticsAvecEmpreinte(
+      String dateCourse) async {
+    final date = dateCourse.trim();
+    if (date.isEmpty) return const <PronosticConserve>[];
+    final rows = await _executeur.query(
+      'pronostics',
+      columns: <String>[
+        'empreinte',
+        'contenu',
+        'date_course',
+        'cle_course',
+        'resultat_officiel',
+        'cree_le',
+      ],
+      where: 'date_course = ?',
+      whereArgs: <Object?>[date],
+      orderBy: 'cree_le DESC',
+    );
+    if (rows.isEmpty) return const <PronosticConserve>[];
+    final out = <PronosticConserve>[];
+    for (final Map<String, Object?> r in rows) {
+      // ★ Une ligne dont le `contenu` est vide ou non textuel est RENDUE, pas
+      //   filtrée : la faire disparaître de la lecture la rendrait invisible à
+      //   tout contrôle (dont une future purge), alors qu'elle est justement
+      //   l'état le plus suspect. C'est à l'appelant de la déclarer
+      //   indéterminable — ce qu'il fait.
+      final brut = r['contenu'];
+      final contenu = brut is String ? brut : '';
+      final empreinte = r['empreinte'];
+      out.add(PronosticConserve(
+        empreinte: empreinte is String ? empreinte : '',
+        contenu: contenu,
+        dateCourse: r['date_course'] is String ? r['date_course']! as String : null,
+        cleCourse: r['cle_course'] is String ? r['cle_course']! as String : null,
+        resultatOfficiel: r['resultat_officiel'] is String
+            ? r['resultat_officiel']! as String
+            : null,
+        creeLe: r['cree_le'] is String ? r['cree_le']! as String : null,
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Future<bool> marquerResultatOfficiel({
+    required String empreinte,
+    required String resultatOfficiel,
+  }) async {
+    final cle = empreinte.trim();
+    final valeur = resultatOfficiel.trim();
+
+    // Garde-fous d'entrée : on ne désarme JAMAIS la conservation par accident.
+    // Une empreinte vide ne désigne aucune ligne ; une valeur vide n'est pas
+    // un résultat. Les deux sont refusées sans écrire quoi que ce soit.
+    if (cle.isEmpty || valeur.isEmpty) return false;
+
+    // Idempotence forte : si la ligne porte DÉJÀ exactement cette valeur, il
+    // n'y a rien à écrire. On ne touche pas `maj_le` — réécrire un horodatage
+    // identique serait une écriture sans effet observable mais qui brouillerait
+    // la lecture « la ligne a-t-elle été modifiée ? ».
+    final existantes = await _executeur.query(
+      'pronostics',
+      columns: <String>['resultat_officiel'],
+      where: 'empreinte = ?',
+      whereArgs: <Object?>[cle],
+      limit: 1,
+    );
+    if (existantes.isEmpty) return false;
+    final actuel = existantes.first['resultat_officiel'];
+    if (actuel is String && actuel.trim() == valeur) return true;
+
+    // ⚠️ SEULES `resultat_officiel` et `maj_le` sont écrites.
+    //    `contenu`, `empreinte`, `cle_course`, `date_course` et `cree_le` ne
+    //    figurent pas dans le `Map` : ils restent bit à bit inchangés (§5.4).
+    final maj = await _executeur.update(
+      'pronostics',
+      <String, Object?>{
+        'resultat_officiel': valeur,
+        'maj_le': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'empreinte = ?',
+      whereArgs: <Object?>[cle],
+    );
+    return maj > 0;
+  }
+
+  @override
   Future<int> compterPronostics({bool? archive}) async {
     final rows = await _executeur.rawQuery(
       archive == null
@@ -1408,6 +1495,15 @@ class DepotSqlite implements DepotConnaissances {
   /// volumétrie : la logique métier ne doit pas dépendre de cette méthode.
   Future<void> executerSqlBrut(String sql) async {
     await _executeur.execute(sql);
+  }
+
+  /// Exécute une requête SQL brute en LECTURE et rend ses lignes.
+  ///
+  /// Chantier 56 / É1-B : sert aux sondes d'intégrité (`PRAGMA integrity_check`,
+  /// `PRAGMA foreign_key_check`), qui ne rentrent dans aucune des méthodes
+  /// typées du dépôt. Aucun chemin d'écriture ne passe par ici.
+  Future<List<Map<String, Object?>>> requeteBrute(String sql) async {
+    return _executeur.rawQuery(sql);
   }
 
   /// Exporte la liste des tables et leur nombre de lignes. Sert aux diagnostics
@@ -1601,4 +1697,33 @@ class _ZoneTxn {
   const _ZoneTxn(this.executeur, this.profondeur);
   final DatabaseExecutor executeur;
   final int profondeur;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  SONDES D'INTÉGRITÉ SQLITE (chantier 56 — É1-B)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  Ces deux accesseurs n'existaient pas sous forme publique. Ils sont ajoutés
+//  ici, et non dans la classe, pour ne modifier AUCUNE signature existante ni
+//  l'ordre des membres de `DepotSqlite`.
+//
+//  Ils sont en LECTURE SEULE : aucun des deux n'écrit, ne migre ni ne purge.
+
+/// `true` si `PRAGMA integrity_check` rend `ok`.
+///
+/// Un doute sur l'intégrité n'est jamais converti en succès : toute réponse
+/// autre que le littéral `ok` rend `false`.
+Future<bool> integriteSqliteOk(DepotSqlite depot) async {
+  final rows = await depot.requeteBrute('PRAGMA integrity_check');
+  if (rows.isEmpty) return false;
+  final premiere = rows.first.values.first;
+  return premiere is String && premiere.toLowerCase() == 'ok';
+}
+
+/// Les violations de clé étrangère signalées par SQLite.
+///
+/// Rend une liste VIDE quand il n'y en a aucune — jamais `null`.
+Future<List<Map<String, Object?>>> violationsClesEtrangeresSqlite(
+    DepotSqlite depot) async {
+  return depot.requeteBrute('PRAGMA foreign_key_check');
 }

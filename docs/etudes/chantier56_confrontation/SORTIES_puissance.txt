@@ -1,0 +1,29 @@
+Puissance 0.80, alpha 0.05 bilateral — paires DISCORDANTES necessaires
+  taux d'amelioration parmi les discordants = 0.60 ->   196.2 paires
+  taux d'amelioration parmi les discordants = 0.65 ->    87.2 paires
+  taux d'amelioration parmi les discordants = 0.70 ->    49.1 paires
+  taux d'amelioration parmi les discordants = 0.75 ->    31.4 paires
+  taux d'amelioration parmi les discordants = 0.80 ->    21.8 paires
+
+Taux MESURE de paires discordantes par course :
+  A_mouvement       20 discordantes sur 40 courses = 0.500/course
+  B_oeilleres_cls    7 discordantes sur 40 courses = 0.175/course
+  C_poids_change     3 discordantes sur 40 courses = 0.075/course
+  D_inedit           1 discordantes sur 40 courses = 0.025/course
+  F_combine         24 discordantes sur 40 courses = 0.600/course
+
+Nombre de COURSES necessaires (a 0.50 discordante/course, cas A_mouvement) :
+  pi=0.65 :   87.2 paires ->   174.4 courses ->  17.4 journees de 10 courses
+  pi=0.70 :   49.1 paires ->    98.1 courses ->   9.8 journees de 10 courses
+  pi=0.75 :   31.4 paires ->    62.8 courses ->   6.3 journees de 10 courses
+
+Contrainte du McNemar EXACT avec peu de discordantes (b+c fixe) :
+  b= 1 c= 0 (n= 1) -> p exact bilat = 1.0000
+  b= 2 c= 1 (n= 3) -> p exact bilat = 1.0000
+  b= 3 c= 4 (n= 7) -> p exact bilat = 1.0000
+  b= 4 c= 1 (n= 5) -> p exact bilat = 0.3750
+  b= 5 c= 2 (n= 7) -> p exact bilat = 0.4531
+  b= 6 c= 1 (n= 7) -> p exact bilat = 0.1250
+  b=10 c= 3 (n=13) -> p exact bilat = 0.0923
+  b=13 c= 7 (n=20) -> p exact bilat = 0.2632
+  b=15 c= 9 (n=24) -> p exact bilat = 0.3075

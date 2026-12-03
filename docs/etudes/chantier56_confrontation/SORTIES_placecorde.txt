@@ -1,0 +1,33 @@
+courses : 44
+partants : 452   dont placeCorde renseigne : 124 (27.4 %)
+
+COURSES SELON LA COMPLETUDE DE placeCorde
+------------------------------------------------------------
+  TOUS les partants renseignes       12     27.3 %
+  PARTIELLEMENT renseigne             0      0.0 %
+  AUCUN partant renseigne            32     72.7 %
+
+REPARTITION PAR JOURNEE
+------------------------------------------------------------
+  date            courses renseignees    / total
+  20112026                         12         22
+  21112026                          0         12
+  22112026                          0          6
+  23112026                          0          3
+  26112026                          0          1
+
+REDONDANCE : Spearman intra-course placeCorde <-> rang d'arrivee
+------------------------------------------------------------
+  n courses exploitables : 12
+  rho moyen   : -0.0605
+  rho median  : -0.1500
+  min / max   : -0.5952 / +0.7333
+  |rho| >= 0.30 : 7/12
+
+  INTERPRETATION : un rho positif signifie que les petits numeros
+  de corde arrivent mieux. Un rho proche de 0 signifie que la corde
+  n'est pas liee au resultat sur ce corpus.
+
+NOTE : la mesure de redondance ci-dessus ne porte QUE sur les courses
+       ou TOUS les partants sont renseignes, pour eviter qu'une
+       imputation ne cree la correlation.

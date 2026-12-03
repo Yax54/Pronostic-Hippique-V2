@@ -18,6 +18,12 @@ Thumbs.db
 # Logs
 *.log
 
+# EXCEPTION DÉLIBÉRÉE — journal de suite de tests conservé comme pièce du
+# chantier 56 (consigne : « ne rien laisser d'indispensable dans /tmp seul »,
+# « conserver toutes les sorties brutes »). Fichier de preuve, pas de journal
+# applicatif. Taille ~13 Mo, contenu vérifié : 0 secret, 0 donnée personnelle.
+!docs/etudes/**/*.log
+
 # Temporary files
 *.tmp
 *.temp

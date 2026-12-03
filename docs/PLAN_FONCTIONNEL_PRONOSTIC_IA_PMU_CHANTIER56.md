@@ -1238,6 +1238,127 @@ n'est pas une objection au plan : c'est la condition de son sérieux.**
 
 ---
 
+
+---
+
+---
+
+# EXIGENCE TRANSVERSE — INTÉGRATION DANS L'ENSEMBLE DE L'APPLICATION
+
+**Statut : exigence OBLIGATOIRE, ajoutée au document de référence le 3 décembre 2026
+sur instruction explicite de l'utilisateur. Elle ne rouvre aucune décision : elle en étend
+le PÉRIMÈTRE D'APPLICATION à toute l'application.**
+
+## T.1 — Principe
+
+L'intégralité du fonctionnement du **Pronostic IA + PMU** défini dans les points 1 à 5
+s'applique **partout où un pronostic IA est présenté**, sans exception.
+
+La liste des emplacements n'est **jamais limitative**. Les emplacements nommés par
+l'utilisateur sont un **plancher**, pas un plafond :
+
+| Emplacement cité | Fichier mesuré dans le code |
+|---|---|
+| Accueil | `lib/screens/home_screen.dart` (12 accès à `partantsParRangIA`) |
+| Réunions / Courses | `lib/screens/races_screen.dart` (4) |
+| Détails des courses | `lib/screens/course_detail_screen.dart` (11) |
+| Meilleurs paris du jour | `lib/screens/best_bet_screen.dart` (5) |
+| Best Bet / Best Paris | `lib/screens/best_bet_screen.dart` |
+| Conseils de paris | `lib/screens/conseils_screen.dart` (16) |
+| Programme | `lib/screens/programme_screen.dart` (5) |
+| Paris (fiche de pari) | `lib/widgets/bet_bottom_sheet.dart` (10) |
+| Notifications / alertes | `lib/services/alert_service.dart` (7) |
+| Recommandation de pari | `lib/services/recommandation_pari_service.dart` (6) |
+| Widget d'écran d'accueil | `lib/services/widget_service.dart` (2) |
+| Premium | `lib/utils/premium_utils.dart` (1) |
+
+**Mesure de référence** : `grep -rc "partantsParRangIA" lib/` → **87 occurrences dans
+13 fichiers**. Toute implementation doit couvrir ces 13 fichiers, et tout fichier
+supplémentaire qui viendrait à présenter un pronostic IA.
+
+## T.2 — Ce qui doit être reproduit à l'identique, partout
+
+Aucune partie de ce bloc n'est optionnelle sur un écran donné :
+
+- affichage du **Pronostic IA initial** sur la **première ligne** ;
+- affichage du **Pronostic IA + PMU** sur la **seconde ligne** ;
+- exploitation des **remontées PMU** ;
+- **actualisation** des informations ;
+- **ajustement mathématique** du second pronostic ;
+- **auras jaune et orange** (aucune nouvelle couleur, aucun nouvel indicateur) ;
+- **fenêtre contextuelle explicative** ;
+- **petite croix rouge** de fermeture ;
+- **défilement vertical tactile** ;
+- **historique résumé des changements** ;
+- **commentaires adaptés** aux informations reçues ;
+- **gestion des situations particulières** (§2.5) ;
+- **verrouillage à T−10** ;
+- **conservation et évaluation** des pronostics ;
+- **protection intégrale de l'apprentissage IA**.
+
+## T.3 — Identité stricte entre tous les emplacements
+
+> **Pour une même course, les mêmes pronostics, classements, scores, commentaires et
+> explications doivent être retrouvés dans toutes les parties de l'application.**
+
+Conséquences opposables :
+
+1. **Une seule source commune.** Aucun écran ne recalcule, ne réordonne et ne
+   renormalise de sa propre initiative.
+2. **Interdiction des divergences.** Deux écrans montrant deux classements différents
+   pour la même course au même instant constituent un **défaut**, pas une nuance.
+3. **Interdiction des doublons de calcul.** Une même course ne doit pas produire deux
+   pronostics IA + PMU concurrents.
+4. **Interdiction des recalculs indépendants par écran.** Un écran consomme ; il ne
+   produit pas.
+5. **Propagation obligatoire.** Une actualisation du Pronostic IA + PMU doit être
+   répercutée dans **l'ensemble** des parties concernées. Une actualisation qui
+   n'atteint qu'un écran est un défaut de propagation.
+
+## T.4 — État mesuré de l'architecture actuelle (fait, non hypothèse)
+
+**Ce qui existe déjà et doit être ÉTENDU, non reconstruit :**
+
+`partantsParRangIA` (`lib/models/zt_models.dart:1376`) est un **accesseur de lecture**
+sur `ZtCourse.partants`, trié par `rang`. Les 87 accès recensés lisent tous cette même
+source. **Il existe donc déjà un point de passage unique de fait**, et la ligne 1
+(pronostic IA initial) est déjà servie de façon homogène.
+
+**Ce qui n'existe PAS et devra être construit :**
+
+| Constat mesuré | Preuve |
+|---|---|
+| **Quatre points d'entrée de calcul distincts** du pronostic | `analyserCourse` (`zone_turf_service.dart:1704`, `:2159`), `analyserCourseAvecCriteres` (`data_refresh_service.dart:147`, `:1222`, `:1499`, `ia_memory_service.dart:6927`), `genererPronostic` (`course_detail_screen.dart:61`, `paris_detail_screen.dart:134`), `extraireScoresCriteres` (`bet_bottom_sheet.dart:3163`) |
+| **Deux écrans recalculent leur propre pronostic** au lieu de consommer | `course_detail_screen.dart:61` et `paris_detail_screen.dart:134` appellent `genererPronostic`, qui rappelle `analyserCourse` |
+| **Le pronostic PMU n'est pas une donnée conservée** : il est **recalculé à la volée** depuis les cotes | `ZtCourse.pronosticPMU` (`zt_models.dart:1384`) = tri des partants par `coteDecimale`, `take(5)` |
+| **Aucun conteneur de seconde ligne n'existe** | Aucune occurrence de `pronosticIA_PMU` ou équivalent dans `lib/` |
+
+**Conclusion mesurée, et elle est structurante** : la ligne 1 est déjà mutualisée par un
+accesseur ; la ligne 2 n'existe pas encore. L'exigence transverse ne consiste donc pas à
+réécrire les écrans, mais à **créer un conteneur unique de seconde ligne, alimenté par un
+producteur unique, et consommé en lecture par les 87 sites existants** — sur le modèle
+exact de `partantsParRangIA`.
+
+## T.5 — Vérifications exhaustives exigées lors de l'implémentation
+
+Ces vérifications sont **obligatoires** et doivent être **mesurées**, pas déclarées :
+
+1. **Inventaire complet** de tous les sites affichant un pronostic IA (grep reproductible,
+   résultat chiffré et daté).
+2. **Test d'identité inter-écrans** : pour une course donnée, extraire le classement de
+   la ligne 2 depuis chaque écran et vérifier l'**égalité stricte**.
+3. **Test de propagation** : déclencher une actualisation et vérifier que **tous** les
+   consommateurs observent la même nouvelle valeur au même instant.
+4. **Test d'absence de recalcul** : instrumenter le producteur (compteur d'appels) et
+   vérifier qu'un affichage d'écran ne déclenche aucun nouveau calcul.
+5. **Test de non-régression de la ligne 1** : la ligne 1 doit rester **strictement
+   inchangée** par l'introduction de la ligne 2.
+6. **Test de protection de l'apprentissage** : l'affichage de la ligne 2 sur un écran
+   supplémentaire ne doit produire **aucune** écriture dans les mécanismes
+   d'apprentissage (§4.3, §4.4).
+
+**Un écran oublié est un défaut bloquant**, pas une amélioration ultérieure.
+
 # SCHÉMA GÉNÉRAL DE FONCTIONNEMENT
 
 ```text

@@ -531,6 +531,48 @@ abstract class DepotConnaissances {
   /// Rend une liste vide si rien n'existe — jamais `null`.
   Future<List<String>> chargerPronosticsParDate(String dateCourse);
 
+  /// Relit les pronostics d'une date AVEC leur empreinte réelle.
+  ///
+  /// ★ CHANTIER 56 / É1-B — POURQUOI CE LECTEUR EXISTE.
+  ///
+  ///   `chargerPronosticsParDate` ne projette que `contenu` : l'empreinte de la
+  ///   ligne n'est donc PAS disponible pour un appelant qui voudrait désigner
+  ///   exactement cette ligne. La recalculer à partir du `contenu` relu serait
+  ///   une faute : une resérialisation, même « fidèle », peut différer d'un
+  ///   octet de l'original, et produirait alors une empreinte qui ne désigne
+  ///   aucune ligne — ou, pire, une autre. Cette méthode lit donc la colonne
+  ///   `empreinte` TELLE QU'ELLE EST STOCKÉE, sans rien recalculer.
+  ///
+  /// [dateCourse] filtre sur `date_course` (format `AAAA-MM-JJ`, la convention
+  /// écrite par `DepotPronosticsExternes`). Une date vide rend une liste vide.
+  ///
+  /// Rend une liste vide si rien n'existe — jamais `null`.
+  Future<List<PronosticConserve>> chargerPronosticsAvecEmpreinte(
+      String dateCourse);
+
+  /// Marque UN pronostic comme disposant d'un résultat officiel.
+  ///
+  /// [empreinte] désigne la ligne : c'est la valeur de la colonne `empreinte`,
+  /// lue par [chargerPronosticsAvecEmpreinte] — jamais une empreinte
+  /// recalculée côté appelant.
+  ///
+  /// ★ GARANTIES (exigences §5.4 et §2 de la consigne É1) :
+  ///   • seule la colonne `resultat_officiel` est écrite, avec `maj_le` ;
+  ///   • `contenu`, `empreinte`, `cle_course`, `date_course` et `cree_le` ne
+  ///     sont JAMAIS touchés — l'original n'est ni remplacé ni réécrit ;
+  ///   • l'opération est IDEMPOTENTE : marquer deux fois la même ligne avec la
+  ///     même valeur ne produit aucune écriture supplémentaire ;
+  ///   • une valeur `null` ou vide est REFUSÉE : « pas de résultat » n'est pas
+  ///     un résultat à écrire (on ne désarme jamais la conservation par
+  ///     accident).
+  ///
+  /// Rend `true` si la ligne portait déjà exactement cette valeur ou vient de
+  /// l'acquérir ; `false` si la ligne est absente ou l'entrée invalide.
+  Future<bool> marquerResultatOfficiel({
+    required String empreinte,
+    required String resultatOfficiel,
+  });
+
   // ---------------------------------------------------------------- conflits
   Future<void> enregistrerConflit({
     required String categorie,
@@ -567,4 +609,66 @@ Object? decoderJsonTolerant(String brut) {
   } on FormatException {
     return brut;
   }
+}
+
+/// Un pronostic conservé, relu avec son IDENTITÉ DE LIGNE.
+///
+/// ★ CHANTIER 56 / É1-B — La distinction est le cœur du raccordement :
+///   • [empreinte] désigne la LIGNE (colonne `empreinte`, clé primaire) ;
+///   • [contenu]   décrit la COURSE (date, réunion, numéro, auteur…).
+///
+///   Ces deux informations vivent dans deux espaces différents : l'empreinte
+///   est un condensé du contenu émis à l'écriture, le contenu porte les
+///   composantes d'identité. Aucune ne se déduit de l'autre sans perte — d'où
+///   une classe qui les transporte ensemble, plutôt qu'un `Map` non typé dont
+///   les clés seraient devinées par chaque appelant.
+///
+/// Cette classe est en LECTURE SEULE : elle décrit ce qui est stocké, elle ne
+/// réécrit rien. Une empreinte absente ou vide rend la ligne non désignable et
+/// l'appelant doit l'ignorer — jamais la reconstruire par approximation.
+class PronosticConserve {
+  /// Valeur de la colonne `empreinte` : identité de la LIGNE.
+  final String empreinte;
+
+  /// Valeur de la colonne `contenu` : la connaissance elle-même.
+  final String contenu;
+
+  /// Valeur de la colonne `date_course` (`AAAA-MM-JJ`), si elle est renseignée.
+  final String? dateCourse;
+
+  /// Valeur de la colonne `cle_course`, si elle est renseignée.
+  final String? cleCourse;
+
+  /// Valeur de la colonne `resultat_officiel`, `null` si non rattaché.
+  final String? resultatOfficiel;
+
+  /// Valeur de la colonne `cree_le`, si elle est renseignée.
+  final String? creeLe;
+
+  const PronosticConserve({
+    required this.empreinte,
+    required this.contenu,
+    this.dateCourse,
+    this.cleCourse,
+    this.resultatOfficiel,
+    this.creeLe,
+  });
+
+  /// `true` si cette ligne peut être désignée sans ambiguïté par son empreinte.
+  bool get estDesignable => empreinte.trim().isNotEmpty;
+
+  /// `true` si un résultat officiel est DÉJÀ rattaché à cette ligne.
+  ///
+  /// ⚠️ La réciproque est fausse et ne doit jamais être supposée : `false` ne
+  ///    prouve PAS l'absence de résultat officiel. Il peut exister et n'avoir
+  ///    pas encore été rattaché (voir la consigne É1 §5).
+  bool get aUnResultatRattache {
+    final r = resultatOfficiel;
+    return r != null && r.trim().isNotEmpty;
+  }
+
+  @override
+  String toString() =>
+      'PronosticConserve(empreinte=$empreinte, dateCourse=$dateCourse, '
+      'resultatRattache=$aUnResultatRattache)';
 }
