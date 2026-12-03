@@ -337,22 +337,17 @@ void main() {
       await futureA;
       await _laisserProgresser();
 
-      // ⚠️ CONSTAT MESURÉ, À CONSIGNER SANS CORRECTION : l'écriture en cache
-      //   n'est PAS conditionnée à `_generationReset`.
+      // ★ CHANTIER 63 — ASSERTION RÉÉCRITE (défaut n°2 corrigé).
       //
-      //   Preuve par le code de production (`_chargerProgrammeEffectif`) : le
-      //   témoin `generationResetAuDemarrage` est capturé l.315 puis utilisé
-      //   UNIQUEMENT pour `_capturerArriveesOfficielles` (l.705-709). Les deux
-      //   lignes d'écriture du cache — `_cache[dateStr] = withIA` et
-      //   `_cacheTime[dateStr] = DateTime.now()` — ne le consultent pas.
+      //  AVANT correction, ce test CONSTATAIT que l'écriture en cache n'était
+      //  pas gardée par `_generationReset` : `requêtes == 0` et cote `5.0`
+      //  (état lu avant le reset). Le constat est conservé ci-dessous dans le
+      //  message, mais l'assertion exige désormais la garantie corrigée.
       //
-      //   ⚠️ CE N'EST PAS UN DÉFAUT ICI : le reset a déjà purgé `_cache` et
-      //   `_cacheTime` (O.3 l'a vérifié), et il a purgé AVANT que A ne
-      //   réponde. A réécrit donc un état POSTÉRIEUR au reset, jamais
-      //   antérieur. Le cache reste cohérent avec la source au moment de sa
-      //   réécriture. La seule conséquence est qu'un appelant ordinaire
-      //   suivant est servi par ce cache au lieu de repartir au réseau —
-      //   économie de requête, pas incohérence de donnée.
+      //  APRÈS correction, `_chargerProgrammeEffectif` vérifie
+      //  `generationResetAuDemarrage` AU MOMENT EFFECTIF de la publication :
+      //  A rend son résultat à son appelant (légitime) mais ne publie PLUS
+      //  dans le cache partagé, puisque la génération a changé pendant le vol.
       pmu.changerCotes(<double>[1.1, 8.0, 12.0, 20.0]);
       final appelsAvant = pmu.appelsProgramme + pmu.appelsParticipants;
       final rC = await http.runWithClient(
@@ -364,16 +359,14 @@ void main() {
       debugPrint('[Z63-O.3] après reset et fin de A : requêtes='
           '${appelsApres - appelsAvant} cotes=${_cotesDu(_course(rC)!)}');
 
-      expect(appelsApres - appelsAvant, 0,
-          reason: 'MESURE : A a bien réécrit le cache APRÈS le reset — l\'appel '
-              'ordinaire est servi sans réseau. L\'écriture n\'est donc pas '
-              'protégée par `_generationReset` (constat de code, non défaut : '
-              'l\'état écrit est postérieur au reset)');
-      expect(_cotesDu(_course(rC)!)['1'], isNot('1.1'),
-          reason: 'MESURE : le cache porte l\'état LU par A (5.0), pas l\'état '
-              'que la source publie maintenant (1.1). C\'est le comportement '
-              'ordinaire d\'un cache TTL de 15 min, pas une perte liée au '
-              'reset');
+      expect(appelsApres - appelsAvant, greaterThan(0),
+          reason: 'CORRECTION — un chargement rendu obsolète par un reset ne '
+              'PUBLIE plus dans le cache : l\'appel ordinaire suivant repart '
+              'donc au réseau. AVANT correction : `requêtes == 0`, le cache '
+              'avait été ré-alimenté par A.');
+      expect(_cotesDu(_course(rC)!)['1'], '1.1',
+          reason: 'CORRECTION — l\'état servi est celui de la SOURCE APRÈS le '
+              'reset (1.1), et non l\'état lu par A avant le reset (5.0).');
 
       // ET LE RESET, LUI, INVALIDE BIEN : un reset POSTÉRIEUR à la réécriture
       // de A doit rendre le cache vide.

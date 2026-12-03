@@ -2914,3 +2914,121 @@ et ces deux commits sont assumés :
 `ec9cad3` (intégrité de transmission — `copyWith` et sérialisation des objets de domaine) et
 `1fadfbe` (une seule évaluation de la cascade par cellule, **4 → 3**, équivalence vérifiée sur
 880 cas). Aucun des deux ne touche une formule, un poids, un seuil, l'ELO ou le TOP3.
+
+---
+
+### §21.12 — Correction des deux derniers défauts démontrés
+
+Les contrôles du §21.11 avaient **caractérisé** deux comportements. Le §7 de l'arbitrage
+interdit de déclarer une anomalie corrigée lorsque seul son comportement a été caractérisé.
+Ces deux défauts sont donc **corrigés ici**, et les preuves avant / après sont ci-dessous.
+
+#### §21.12.1 — Défaut n°1 : cohérence des consommateurs dynamiques
+
+**Ce que les deux sources alimentent réellement** (vérifié par leurs usages, non par leur nom) :
+
+| Source | Ce qu'elle porte | Consommateurs identifiés |
+|---|---|---|
+| `_reunions` | l'analyse **publiée** par le cycle (`partantsParRangIA`, `scoreIA`) | `conseils_screen` (l.227, 249-250, 301), `best_bet_screen` (l.192, 587, 2601, 2671, 3011), `course_detail_screen` |
+| `_pronostics` | une fiche **créée au premier enregistrement** | `typePariConseille`, `favoriIA`, `topNIA` → `ia_performance_screen`, `ia_calendrier_tab`, `profile_profil_tab`, `bet_bottom_sheet` |
+
+**Défaut mesuré.** `_enregistrerPronosticsBatchIsolate` contient
+`if (IaMemoryService.instance.getPronostic(courseKey) != null) continue;` (l.1343) : une fiche
+existante n'est **jamais** recalculée. Or `_reunions` est réécrit par le même cycle
+(`_reunions = reunions`). Les deux consommateurs présentaient donc des résultats **issus
+d'états incompatibles**.
+
+Mesure avant correction (`W.1`, assertion de constat) : la fiche porte
+`{1: 67.92, 2: 55.17, 3: 44.18, 4: 26.17}` tandis que l'analyse publiée vaut
+`{1: 68.84, 2: 46.74, 3: 39.76, 4: 25.74}` — **écart maximal 8,44 points** sur le n°2.
+
+**Correction, sans second moteur IA.** Trois pièces, toutes réutilisant l'existant :
+
+1. `IaPronostic.copyWithDynamique` — remplace **strictement** les champs dynamiques
+   (`scoresIA`, `scoresCriteres`, `varianceScores`, `confiancePredite`, `favoriIaNom`) et
+   **préserve intégralement** `arriveeReelle`, `dateResultat`, `resultatsReels`,
+   `rangFavoriIaDansArrivee`, `nbTop3DansArriveeReelle`, `nbTop5DansArriveeReelle`,
+   `scorePerformance`, `diagnosticApprentissage`, `typePariConseille`, `tauxReussiteAuMoment`,
+   `precisionIA`, `coteFavoriPmu`, `cotesPmuParNumero`, `datePronostic`.
+2. `IaMemoryService.realignerSurAnalysePubliee` — **refuse** `resultatsReels == true`,
+   **ne crée jamais** de fiche, n'écrit rien si le classement est identique, vérifie la
+   génération après le `await`.
+3. `DataRefreshService._realignerFichesDynamiques` — alimenté par l'analyse **publiée**,
+   conditionné à `aChangeReel`, sans `await` bloquant.
+
+**Après correction** (`W.1`) : la fiche porte **exactement** les scores publiés. La divergence
+est **reproduite puis fermée dans le même test**, ce qui rend la preuve autoportante.
+
+**Ce que la correction ne fait pas** — et qui est testé :
+
+| Garantie | Test | Résultat |
+|---|---|---|
+| une fiche à résultat réel n'est **jamais** réécrite | `W.2` | `realigne == false`, scores et arrivée intacts |
+| une fiche absente n'est **jamais** créée | `W.4` | `realigne == false`, `getPronostic == null` |
+| une analyse identique n'écrit **rien** | `W.3` | `realigne == false` |
+| aucun recalcul rétroactif | `W.2` | `arriveeReelle == [1,2,3]` préservé |
+
+#### §21.12.2 — Défaut n°2 : franchissement de la barrière de reset
+
+**Défaut mesuré avant correction** (assertions d'origine, conservées au §21.11.5) :
+
+| Constat | Valeur mesurée AVANT |
+|---|---|
+| (a) le cache est ré-alimenté par un chargement d'avant le reset | `requêtes=0`, `cote=5.0` |
+| (c) un appelant d'après le reset est mutualisé sur l'opération d'avant | `mutualisés=1`, `identical(rA,rB) == true` |
+
+**Correction, en trois pièces.**
+
+1. **`_ChargementEnVol`** : chaque entrée du registre porte sa **génération d'engagement**.
+   La mutualisation exige l'**égalité** des générations ; une opération antérieure au reset
+   cesse d'être partageable, sans être annulée ni purgée.
+2. **Retrait par identité** : `if (identical(_chargementsEnVol[dateStr], operation))`.
+   Une opération ancienne terminée en dernier **ne peut plus supprimer** l'opération neuve de
+   la même date. Le retrait reste **synchrone** au `finally` (régression M6-a préservée).
+3. **Écriture du cache gardée au moment effectif de la publication** : `_chargerProgrammeEffectif`
+   vérifie `generationResetAuDemarrage` **avant** `_cache[dateStr]` / `_cacheTime[dateStr]`.
+   Le résultat est **toujours rendu à l'appelant** ; il n'est simplement plus **publié** si la
+   génération a changé pendant le vol.
+
+**Après correction** :
+
+| Garantie | Test | Mesure APRÈS |
+|---|---|---|
+| le cache n'est plus ré-alimenté | `U.1` | `requêtes > 0`, `cote = 2.1` (état d'après le reset) |
+| aucune mutualisation entre générations | `U.2` | `participants = 2`, `mutualisés = 0`, `identical == false` |
+| aucun écrasement d'un résultat récent | `U.2` | A et B ont chacun leur issue |
+| nettoyage correct après échec | `U.5` | nouvel appel émet ses propres requêtes |
+| mutualisation normale préservée | `U.4` | `participants = 1`, `mutualisés = 1`, `identical == true` |
+| pas de réutilisation après résolution | `U.3` | contrôle historique **inchangé** |
+
+**Preuve d'échec sur l'ancien code.** Le correctif de `zone_turf_service.dart` a été **retiré
+par `git stash`**, les tests réexécutés, puis le correctif restauré par `git stash pop` :
+
+```
+U.1 : Expected: a value greater than <0>   Actual: <0>    → 1 échec
+U.2 : Expected: <2>                        Actual: <1>    → 1 échec
+```
+
+Les nouvelles assertions **réfutent** donc bien l'ancien comportement : ce sont des tests de
+non-régression, et non des constats réécrits pour se conformer au code.
+
+#### §21.12.3 — Ce qui n'a pas été touché
+
+Aucune formule, aucun coefficient, aucun seuil, aucun poids, aucun des 19 critères, ni l'ELO,
+ni le TOP3, ni la descente de gradient, ni l'apprentissage, ni la calibration, ni le critère R
+et sa fenêtre de 30 min, ni les règles internes de `cascadeRecommandation`, ni les règles PMU,
+ni les calculs de gain. **Le TTL de 15 min et le poll de 3 min sont inchangés.** Aucun appel
+réseau ajouté. Aucun recalcul rétroactif : les fiches à `resultatsReels == true` sont refusées.
+La réserve **R-M1** reste au chantier 56.
+
+#### §21.12.4 — Bilan des tests
+
+| Étape | Total | Résultat |
+|---|---|---|
+| `test/z63_articulation_cotes_test.dart` avant | 13 | vert |
+| idem, après correction | **19** | **vert** (+6) |
+| campagne ciblée chantier 63 (5 fichiers) | **77** | **All tests passed** |
+| non-régression mécanismes touchés (5 fichiers) | **42** | **All tests passed** |
+| `flutter analyze` | — | **0 erreur, 0 avertissement, 61 infos** |
+
+Le détail des trois suites complètes sur l'état final figure au §21.13.
