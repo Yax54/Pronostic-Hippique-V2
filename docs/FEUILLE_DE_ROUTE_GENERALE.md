@@ -2740,19 +2740,40 @@ sont **faits et mesurés**. Les cinq points consignés au §21.9 sont **chacun q
 (conserver / documenter / ne pas corriger), avec la justification mesurée. Refonte
 architecturale : **non engagée, non nécessaire**.
 
-**Suites de stabilité — protocole à trois suites, RÉEXÉCUTÉ sur le nouvel état final**
-(`HEAD = 3759569`, arbre de travail propre ; ce commit ajoute
+**Suites de stabilité — protocole à trois suites, RÉEXÉCUTÉ sur l'état final**
+(code mesuré = `3759569`, arbre de travail propre ; ce commit ajoute
 `test/z63_articulation_cotes_test.dart`, **+13 tests**, et met à jour ce document) :
 
-| Suite | Commande | Résultat | Durée |
-|---|---|---|---|
-| **A** — ordre normal | `flutter test` | **+4439 ~1, EXITCODE=0** | 12 min 42 |
-| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4439 ~1, EXITCODE=0** | 12 min 44 |
-| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **+4439 ~1, EXITCODE=0** | 12 min 02 |
+| Suite | Commande | Résultat | Log sur disque | Durée mesurée |
+|---|---|---|---|---|
+| **A** — ordre normal | `flutter test` | **+4439 ~1, EXITCODE=0** | `verif_A.log` | **12:43** |
+| **B** — seed 20260612 | `flutter test --test-randomize-ordering-seed=20260612` | **+4439 ~1, EXITCODE=0** | `verif_B.log` | **12:44** |
+| **C** — seed 77314429 | `flutter test --test-randomize-ordering-seed=77314429` | **+4439 ~1, EXITCODE=0** | `suite_C2.log` | **12:35** |
+
+Les trois durées et les trois codes de sortie ci-dessus sont **relus dans les logs eux-mêmes**
+(`grep -aoE "[0-9]+:[0-9]+ \+[0-9]+ ~[0-9]+: All tests passed" <log> | tail -1` et
+`grep -aoE "EXITCODE=[0-9]+" <log> | tail -1`), pas recopiés de mémoire. `grep -acE
+"Some tests failed|\[E\]"` renvoie **0** sur les trois fichiers : **aucun échec, aucun blocage**.
 
 **Protocole à trois suites : ACHEVÉ sur l'état final.** Trois ordres d'exécution distincts
 (naturel, seed 20260612, seed 77314429) donnent **le même total (+4439), le même unique test
 ignoré (~1) et le même code de sortie (0)**. Aucune dépendance à l'ordre d'exécution.
+
+**Incident d'exécution consigné (transparence).** Une première passe de A et B avait été lancée
+et avait conclu vert ; ses logs (`suite_A2.log`, `suite_B2.log`) ont **disparu du disque du
+sandbox** avant que je puisse les présenter. Comme je ne peux pas produire une mesure dont je ne
+peux plus montrer la preuve, ces deux suites ont été **réexécutées** et ce sont **exclusivement**
+`verif_A.log`, `verif_B.log` et `suite_C2.log` — tous trois présents et inspectables — qui
+attestent les valeurs du tableau. Une tentative de C antérieure (`12:02`) avait été **interrompue
+avant démarrage** (aucun log créé, aucun processus `flutter`) : sa durée **n'est pas une mesure**
+et ne figure plus dans ce document ; la valeur retenue pour C est celle de `suite_C2.log`, obtenue
+avec un chemin de log **absolu** (un chemin relatif avait déjà produit un log absent).
+
+**Portée exacte de la mesure.** Ces trois suites ont été exécutées sur `3759569`. Les deux commits
+postérieurs — `41f3794` et `da77dee` — ne modifient **que** `docs/FEUILLE_DE_ROUTE_GENERALE.md`
+(`git show --stat` : 1 fichier chacun ; `git diff --stat 3759569..HEAD -- lib test` → **vide**).
+La mesure est donc valable pour l'arbre de code actuel : le code testé et le code à clôturer sont
+**identiques**, seul le compte rendu a changé.
 
 Historique des protocoles : l'état précédent (`8c98293`, 4 426 tests) avait déjà passé les trois
 suites ; le nouvel état (4 439 tests) les repasse intégralement, sans réutilisation du résultat
