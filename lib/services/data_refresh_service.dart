@@ -918,6 +918,46 @@ class DataRefreshService extends ChangeNotifier {
       // et crée les pronostics manquants (courses dont les partants viennent d'apparaître)
       _enregistrerPronosticsAuto(reunions.isNotEmpty ? reunions : _reunions);
 
+      // ═══════════════════════════════════════════════════════════════════════
+      //  ★ CHANTIER 63 — COHÉRENCE DES CONSOMMATEURS DYNAMIQUES
+      //
+      //  DÉFAUT MESURÉ AVANT CORRECTION : `_enregistrerPronosticsAuto` cède la
+      //  place dès qu'une fiche existe pour la course (anti-doublon
+      //  `getPronostic(courseKey) != null`). Une fiche établie au PREMIER
+      //  enregistrement conservait donc ses `scoresIA` et son
+      //  `typePariConseille` alors que `_reunions` — publié par ce même cycle
+      //  à la ligne `_reunions = reunions` — portait l'analyse À JOUR. Les
+      //  deux consommateurs présentaient alors des résultats issus d'états
+      //  incompatibles (mesuré : S.1 / W.1).
+      //
+      //  CE QUI CHANGE : les fiches DYNAMIQUES (résultat inconnu) sont
+      //  réalignées sur l'analyse EFFECTIVEMENT PUBLIÉE dans `_reunions`.
+      //  Aucune analyse nouvelle n'est calculée : on recopie des valeurs déjà
+      //  produites par `_appliquerScoresIA`.
+      //
+      //  CE QUI NE CHANGE PAS, ET C'EST DÉCISIF :
+      //    • les fiches à `resultatsReels == true` sont REFUSÉES par
+      //      `realignerSurAnalysePubliee` — référence historique et
+      //      apprentissage préservés, aucun recalcul rétroactif ;
+      //    • `typePariConseille`, `tauxReussiteAuMoment`, `precisionIA`,
+      //      `coteFavoriPmu`, `cotesPmuParNumero` sont préservés à l'identique ;
+      //    • aucune fiche n'est CRÉÉE ici : la création reste le monopole des
+      //      règles d'enregistrement existantes (A3, anti-doublon, date réelle) ;
+      //    • conditionné à `aChangeReel` : sur une source inchangée, aucun
+      //      travail n'est fait ;
+      //    • AUCUNE requête réseau, AUCUN recalcul IA supplémentaire.
+      //
+      //  ⚠️ Le réalignement est lancé SANS `await` : il ne doit pas allonger la
+      //     fenêtre sensible au reset de ce cycle, ni retarder les effets
+      //     secondaires qui suivent. Il porte sa propre garde de génération.
+      // ═══════════════════════════════════════════════════════════════════════
+      if (aChangeReel) {
+        _realignerFichesDynamiques(
+          reunions.isNotEmpty ? reunions : _reunions,
+          generationAuDemarrage,
+        ).ignore();
+      }
+
       // ★ Lot 4 : Mettre à jour le widget Android avec les meilleures courses
       //   (§2) Conditionné : un widget qui se réécrit à l'identique toutes les
       //   15 minutes est un traitement redondant sans effet observable.
@@ -1296,7 +1336,77 @@ class DataRefreshService extends ChangeNotifier {
     }
   }
 
-  // ── Enregistrement batch IA ★ v9.0 : dans un isolate via compute() ─
+  // ── ★ CHANTIER 63 — réalignement des fiches DYNAMIQUES ─────────────
+  //
+  //  Aligne les fiches pronostic NON RÉSOLUES sur l'analyse ACTUELLEMENT
+  //  publiée dans `_reunions`, afin que les consommateurs de `_pronostics`
+  //  (`typePariConseille`, `favoriIA`, `topNIA`) ne présentent pas un
+  //  résultat issu d'un état antérieur à celui que sert l'UI.
+  //
+  //  Ce qu'elle ne fait PAS :
+  //    • elle ne calcule aucun score : elle lit `course.partants`, déjà
+  //      enrichi par `_appliquerScoresIA` ;
+  //    • elle ne crée aucune fiche ;
+  //    • elle ne touche aucune fiche à résultat réel (refus dans
+  //      `realignerSurAnalysePubliee`) ;
+  //    • elle n'émet aucune requête réseau.
+  //
+  //  ⚠️ `scoresCriteres` N'EST PAS reconstruit : les scores par critère
+  //     persistés proviennent du moteur et servent à l'apprentissage
+  //     (`_apprendreParGradient`). Les recalculer ici créerait une seconde
+  //     source de vérité. On conserve donc la map EXISTANTE de la fiche :
+  //     seuls `scoresIA`, `confiancePredite` et `favoriIaNom` sont réalignés,
+  //     ce qui suffit à rétablir la cohérence des consommateurs dynamiques.
+  Future<void> _realignerFichesDynamiques(
+    List<ZtReunion> reunions,
+    int generationAuDemarrage,
+  ) async {
+    for (final reunion in reunions) {
+      final numRMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
+      final numR = numRMatch != null
+          ? int.tryParse(numRMatch.group(1) ?? '1') ?? 1 : 1;
+
+      for (final course in reunion.courses) {
+        if (course.partants.isEmpty) continue;
+
+        final dep = course.heureDateTime;
+        final dj  = dep.day.toString().padLeft(2, '0');
+        final dm  = dep.month.toString().padLeft(2, '0');
+        final courseKey = 'R${numR}C${course.numCourse}_$dj$dm${dep.year}';
+
+        // Une fiche absente n'est pas créée ici : on s'arrête avant l'appel.
+        final fiche = IaMemoryService.instance.getPronostic(courseKey);
+        if (fiche == null) continue;
+        // Une fiche résolue est une référence historique : on ne l'approche
+        // même pas (le refus est aussi posé dans le service, en défense).
+        if (fiche.resultatsReels) continue;
+
+        // L'analyse PUBLIÉE : ce sont ces scores que sert `partantsParRangIA`.
+        final scoresPublies = <String, double>{
+          for (final p in course.partants) p.numero: p.scoreIA,
+        };
+        if (scoresPublies.isEmpty) continue;
+
+        final favori = course.partantsParRangIA.isNotEmpty
+            ? course.partantsParRangIA.first.nom
+            : null;
+
+        await IaMemoryService.instance.realignerSurAnalysePubliee(
+          courseKey:            courseKey,
+          scoresIA:             scoresPublies,
+          scoresCriteres:       fiche.scoresCriteres,
+          confiancePredite:     fiche.confiancePredite,
+          favoriIaNom:          favori,
+          generationAuDemarrage: generationAuDemarrage,
+        );
+
+        // Un reset pendant le parcours : on cesse immédiatement.
+        if (_estObsolete(generationAuDemarrage)) return;
+      }
+    }
+  }
+
+  // ── Enregistrement batch IA ★ v9.0 : dans un isolate via compute() ──
   void _enregistrerPronosticsAuto(List<ZtReunion> reunions) {
     // ★ B5c-RDR-01-c : la génération est capturée AU MOMENT DE L'ENVOI, pas
     //   dans la microtâche. Un reset survenu entre les deux doit empêcher le

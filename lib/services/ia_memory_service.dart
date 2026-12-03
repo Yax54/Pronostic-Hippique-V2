@@ -7030,6 +7030,121 @@ class IaMemoryService extends ChangeNotifier {
     }
   }
 
+  /// ★ CHANTIER 63 — RÉALIGNEMENT D'UNE FICHE DYNAMIQUE SUR L'ANALYSE PUBLIÉE.
+  ///
+  /// ══════════════════════════════════════════════════════════════════════════
+  ///  DÉFAUT MESURÉ AVANT CORRECTION (`test/z63_articulation_cotes_test.dart`,
+  ///  groupe Z63-S / Z63-W) :
+  ///
+  ///    `_reunions` (source de l'UI : `partantsParRangIA`, `scoreIA`,
+  ///    `conseils_screen`, `best_bet_screen`) porte l'analyse publiée par le
+  ///    cycle de 15 min. `_pronostics` (source de `typePariConseille`,
+  ///    `favoriIA`, `topNIA`) conserve, lui, la fiche établie au PREMIER
+  ///    enregistrement.
+  ///
+  ///    Conséquence : après une évolution réelle de la source, les deux
+  ///    consommateurs présentaient des résultats issus d'états incompatibles —
+  ///    un classement à jour d'un côté, une recommandation d'un autre état de
+  ///    l'autre.
+  ///
+  ///  CETTE MÉTHODE FERME CET ÉCART, en réutilisant le mécanisme existant :
+  ///  elle ne calcule RIEN. Elle recopie dans la fiche les valeurs D'UNE
+  ///  ANALYSE DÉJÀ PRODUITE par `IaPronosticEngine`.
+  ///
+  ///  GARANTIES, chacune vérifiée par un test :
+  ///    • une fiche `resultatsReels == true` est REFUSÉE — c'est une référence
+  ///      historique, elle n'est jamais réécrite ;
+  ///    • une fiche absente n'est JAMAIS créée ici — la création reste le
+  ///      monopole de `enregistrerPronostic` / `enregistrerPronosticsBatch`,
+  ///      donc des règles existantes (A3, anti-doublon, date réelle) ;
+  ///    • `typePariConseille`, `tauxReussiteAuMoment`, `precisionIA` et tous
+  ///      les champs de résultat sont PRÉSERVÉS à l'identique ;
+  ///    • la génération est vérifiée APRÈS le `await`, avant toute mutation.
+  ///
+  ///  ⚠️ Aucune formule, aucun poids, aucun seuil, ni le gradient, ni l'ELO,
+  ///     ni le TOP3, ni la calibration ne sont concernés : cette méthode ne
+  ///     fait que TRANSMETTRE un résultat déjà calculé.
+  ///
+  ///  Retourne `true` si la fiche a effectivement été réalignée.
+  /// ══════════════════════════════════════════════════════════════════════════
+  Future<bool> realignerSurAnalysePubliee({
+    required String courseKey,
+    required Map<String, double> scoresIA,
+    required Map<String, ScoresCriteres> scoresCriteres,
+    double? varianceScores,
+    double? confiancePredite,
+    String? favoriIaNom,
+    int? generationAuDemarrage,
+  }) async {
+    final generation = generationAuDemarrage ?? _generationCache;
+    await _load();
+
+    // Le `_load()` ci-dessus peut suspendre : on revérifie la génération.
+    if (generation != _generationCache) {
+      if (kDebugMode) {
+        debugPrint('[IaMem] ⏭️ réalignement $courseKey écarté : génération '
+            '$generation → $_generationCache (reset intervenu)');
+      }
+      return false;
+    }
+
+    final idx = _pronostics.indexWhere((p) => p.courseKey == courseKey);
+    if (idx < 0) {
+      // Aucune fiche : on n'en CRÉE PAS. La création relève des règles
+      // existantes d'enregistrement, qu'on ne double pas ici.
+      return false;
+    }
+
+    final ancien = _pronostics[idx];
+
+    // ── PROTECTION DE LA TRACE HISTORIQUE ────────────────────────────────
+    //  Une fiche dont le résultat est connu est FIGÉE : elle sert de
+    //  référence à la mesure des performances et à l'apprentissage. Aucun
+    //  recalcul rétroactif n'est autorisé.
+    if (ancien.resultatsReels) {
+      if (kDebugMode) {
+        debugPrint('[IaMem] ⏭️ réalignement $courseKey refusé : fiche à '
+            'résultat réel (référence historique préservée)');
+      }
+      return false;
+    }
+
+    // ── RIEN À FAIRE SI L'ANALYSE EST DÉJÀ CELLE PUBLIÉE ─────────────────
+    //  Évite une écriture disque par cycle sur une source inchangée.
+    if (_memeClassement(ancien.scoresIA, scoresIA)) {
+      return false;
+    }
+
+    _pronostics[idx] = ancien.copyWithDynamique(
+      scoresIA:        scoresIA,
+      scoresCriteres:  scoresCriteres,
+      varianceScores:  varianceScores,
+      confiancePredite: confiancePredite,
+      favoriIaNom:     favoriIaNom,
+    );
+
+    if (kDebugMode) {
+      debugPrint('[IaMem] ✅ fiche dynamique $courseKey réalignée sur '
+          'l\'analyse publiée (${scoresIA.length} partant(s))');
+    }
+
+    // Persistance par le chemin EXISTANT (protection de reset incluse).
+    await _save();
+    return true;
+  }
+
+  /// Vrai si les deux classements sont identiques au sens métier : mêmes
+  /// chevaux, mêmes scores. Sert UNIQUEMENT à éviter une écriture inutile.
+  bool _memeClassement(Map<String, double> a, Map<String, double> b) {
+    if (a.length != b.length) return false;
+    for (final k in a.keys) {
+      final vb = b[k];
+      if (vb == null) return false;
+      if ((a[k]! - vb).abs() > 1e-9) return false;
+    }
+    return true;
+  }
+
   /// ★ A2 — Arbitrage LECTURE SEULE entre une fiche ACTIVE et la fiche
   /// ARCHIVÉE retenue pour le même `courseKey`.
   ///

@@ -120,9 +120,14 @@ class ZoneTurfService {
   //      liste du premier, sans copie ni reconstruction.
   // ══════════════════════════════════════════════════════════════════════════
 
-  /// Date (`ddmmyyyy`) → chargement EN VOL. Vidée dès la fin, succès ou échec.
-  static final Map<String, Future<List<ZtReunion>>> _chargementsEnVol =
-      <String, Future<List<ZtReunion>>>{};
+  /// Une opération de chargement en vol, avec sa génération d'engagement.
+  ///
+  /// Deux opérations de générations différentes ne sont JAMAIS mutualisées :
+  /// la seconde appartient à un état que la première ne décrit plus.
+  /// L'identité de l'objet sert au retrait : seule l'opération qui a INSÉRÉ
+  /// l'entrée peut la retirer.
+  static final Map<String, _ChargementEnVol> _chargementsEnVol =
+      <String, _ChargementEnVol>{};
 
   /// Nature de l'issue du DERNIER chargement terminé. Observée par les tests et
   /// exploitable par l'appelant. Ne conditionne aucune règle métier.
@@ -263,7 +268,7 @@ class ZoneTurfService {
   }) async {
     final dateStr = date != null ? _dateToStr(date) : _todayStr();
 
-    // ── MUTUALISATION ─────────────────────────────────────────────────────
+    // ── MUTUALISATION, RESTREINTE À LA GÉNÉRATION COURANTE ────────────────
     //  Placée AVANT tout `await`, donc dans la même section synchrone que la
     //  lecture de la table : deux appels réellement simultanés ne peuvent pas
     //  s'intercaler entre le test d'existence et l'enregistrement.
@@ -275,10 +280,28 @@ class ZoneTurfService {
     //     donnerait la même, un instant plus tard. Le sens de `forceRefresh`
     //     est « ne pas servir le cache TTL », il n'est pas « dupliquer une
     //     requête déjà partie ».
+    //
+    //  ★ CHANTIER 63 — CORRECTION DU FRANCHISSEMENT DE RESET.
+    //
+    //  AVANT : la table ne retenait que le `Future`, sans sa génération. Un
+    //  appelant entrant APRÈS un reset retrouvait donc l'opération engagée
+    //  AVANT ce reset et s'y mutualisait — mesuré par le test U.2
+    //  (`mutualisés=1`, `identical(rA, rB) == true`). L'appelant neuf recevait
+    //  ainsi un résultat produit par un état que le reset avait aboli.
+    //
+    //  APRÈS : la mutualisation exige l'ÉGALITÉ DES GÉNÉRATIONS. Une opération
+    //  d'une génération antérieure est simplement IGNORÉE — elle n'est ni
+    //  annulée ni purgée (son détenteur doit pouvoir achever son propre
+    //  nettoyage), elle cesse seulement d'être partageable. L'appelant de la
+    //  génération courante engage sa propre opération.
+    //
+    //  ⚠️ CE N'EST PAS UNE PURGE : l'entrée ancienne reste en place jusqu'à ce
+    //     que SON opération la retire (retrait par identité, plus bas). Aucune
+    //     opération en vol ne se voit privée de sa référence.
     final dejaEnVol = _chargementsEnVol[dateStr];
-    if (dejaEnVol != null) {
+    if (dejaEnVol != null && dejaEnVol.generation == _generationReset) {
       _nbChargementsMutualises++;
-      final resultat = await dejaEnVol;
+      final resultat = await dejaEnVol.future;
       // L'issue publiée reste celle du chargement réellement effectué : le
       // fait qu'un appelant ait partagé ne change pas la nature du résultat.
       return resultat;
@@ -286,8 +309,14 @@ class ZoneTurfService {
 
     // ★ L1 : témoin de reset. Photographié ICI, AVANT l'appel réseau, pour
     // pouvoir détecter un reset survenu PENDANT le chargement (le réseau peut
-    // durer 20 s). Si la génération a bougé, la capture L0 est abandonnée :
-    // un chargement rendu obsolète par un reset ne doit rien écrire.
+    // durer 20 s). Si la génération a bougé, la capture L0 ET l'écriture du
+    // cache sont abandonnées : un chargement rendu obsolète par un reset ne
+    // doit rien écrire.
+    //
+    // ★ CHANTIER 63 : ce témoin EST désormais propagé jusqu'aux deux lignes
+    //   d'écriture du cache (`_cache` / `_cacheTime`), qui ne l'étaient pas.
+    //   C'était la cause mesurée du défaut (a) : un chargement d'avant le
+    //   reset ré-alimentait le cache après celui-ci.
     final generationResetAuDemarrage = _generationReset;
 
     // Vérifier le cache (valide 15 min)
@@ -301,11 +330,11 @@ class ZoneTurfService {
       return cached;
     }
 
-    // Engagement du chargement : la table reçoit le future AVANT que la
-    // méthode ne le complète, de sorte qu'un appelant entrant pendant les
-    // `await` suivants le trouve.
-    final completer = Completer<List<ZtReunion>>();
-    _chargementsEnVol[dateStr] = completer.future;
+    // Engagement du chargement : la table reçoit l'opération AVANT que la
+    // méthode ne la complète, de sorte qu'un appelant entrant pendant les
+    // `await` suivants la trouve — s'il appartient à la même génération.
+    final operation = _ChargementEnVol(generationResetAuDemarrage);
+    _chargementsEnVol[dateStr] = operation;
     _nbChargementsEmis++;
 
     try {
@@ -314,43 +343,39 @@ class ZoneTurfService {
         forceRefresh: forceRefresh,
         generationResetAuDemarrage: generationResetAuDemarrage,
       );
-      completer.complete(resultat);
+      operation.completer.complete(resultat);
       return resultat;
     } catch (e, p) {
       // Un échec doit être transmis TEL QUEL aux appelants mutualisés : ils
       // partagent une issue, pas seulement un succès.
-      completer.completeError(e, p);
+      operation.completer.completeError(e, p);
       rethrow;
     } finally {
       // ══════════════════════════════════════════════════════════════════════
-      //  RETRAIT SYNCHRONE — C'EST ICI QUE SE JOUE LA DIFFÉRENCE ENTRE
-      //  « REQUÊTE EN VOL » ET « REQUÊTE TERMINÉE ».
+      //  RETRAIT SYNCHRONE, ET RETRAIT PAR IDENTITÉ.
       //
-      //  ⚠️ RÉGRESSION QUE J'AI INTRODUITE, MESURÉE PUIS CORRIGÉE.
-      //     Ma première version retirait l'entrée dans un `Future.microtask`.
-      //     Or `completer.complete()` programme la reprise des appelants en
-      //     microtâche, et cette reprise passait AVANT le retrait. Un appel
-      //     SÉQUENTIEL — donc postérieur à la fin du premier — retrouvait
-      //     encore l'entrée et recevait le résultat DÉJÀ TERMINÉ sans émettre
-      //     la moindre requête.
+      //  Le retrait doit être SYNCHRONE : `completer.complete()` programme la
+      //  reprise des appelants en microtâche, et cette reprise passerait AVANT
+      //  un retrait différé. Un appel SÉQUENTIEL retrouverait alors l'entrée
+      //  et recevrait un résultat DÉJÀ TERMINÉ sans émettre de requête
+      //  (régression M6-a mesurée, corrigée).
       //
-      //     Conséquence mesurée (M6-a) : quatre chargements séquentiels sur la
-      //     MÊME date, avec quatre causes d'échec différentes, publiaient
-      //     `[aucuneCourse, aucuneCourse, aucuneCourse, erreurServeur]` — les
-      //     trois premiers n'avaient PAS été exécutés. Le mécanisme d'issue
-      //     paraissait donc défaillant alors qu'il était court-circuité.
+      //  ★ CHANTIER 63 — LE RETRAIT VÉRIFIE L'IDENTITÉ.
       //
-      //  Un retrait SYNCHRONE dans le `finally` s'exécute avant que le future
-      //  rendu à l'appelant ne se résolve, donc avant toute reprise d'un
-      //  appelant séquentiel. À partir de cet instant, la table ne contient
-      //  plus que des chargements RÉELLEMENT en vol.
+      //  AVANT : `_chargementsEnVol.remove(dateStr)` retirait l'entrée
+      //  PRÉSENTE, quelle qu'elle fût. Or une opération ancienne (génération
+      //  antérieure) peut se terminer APRÈS l'engagement d'une opération neuve
+      //  sur la même date : elle supprimait alors du registre l'opération
+      //  NEUVE, encore en vol. Celle-ci devenait introuvable pour les
+      //  appelants suivants — double requête, et perte de la mutualisation
+      //  légitime.
       //
-      //  Ce `finally` couvre les trois chemins exigés : réussite, échec
-      //  (erreur propagée) et exception. Aucune entrée ne peut y rester
-      //  bloquée, ce qui interdirait définitivement les chargements de cette
-      //  date.
+      //  APRÈS : on ne retire que si l'entrée présente est encore CELLE de
+      //  cette opération. Une opération qui a été remplacée ne supprime rien.
       // ══════════════════════════════════════════════════════════════════════
-      _chargementsEnVol.remove(dateStr);
+      if (identical(_chargementsEnVol[dateStr], operation)) {
+        _chargementsEnVol.remove(dateStr);
+      }
     }
   }
 
@@ -732,6 +757,32 @@ class ZoneTurfService {
       _issueCourante = nbPartantsTotal == 0
           ? IssueChargement.incomplet
           : IssueChargement.complet;
+
+      // ── ★ CHANTIER 63 — ÉCRITURE DU CACHE GARDÉE PAR LA GÉNÉRATION ────
+      //
+      //  DÉFAUT MESURÉ AVANT CORRECTION (test U.1) : ce bloc écrivait sans
+      //  jamais consulter `generationResetAuDemarrage`. Un chargement engagé
+      //  AVANT un reset et s'achevant APRÈS lui ré-alimentait donc `_cache` et
+      //  `_cacheTime` avec l'état qu'il avait lu — mesuré : `requêtes=0` au
+      //  chargement suivant, `cote=5.0`, c'est-à-dire la valeur antérieure au
+      //  reset, servie comme si le reset n'avait pas eu lieu.
+      //
+      //  CE QUI CHANGE, ET SON PÉRIMÈTRE EXACT : la vérification a lieu AU
+      //  MOMENT EFFECTIF DE LA PUBLICATION, et non au démarrage. Le résultat
+      //  est TOUJOURS rendu à l'appelant (qui l'a légitimement demandé), mais
+      //  il n'est PLUS publié dans le cache partagé si la génération a changé
+      //  pendant le vol. Aucune donnée n'est inventée, aucun résultat n'est
+      //  retenu : seule la PUBLICATION est conditionnée.
+      //
+      //  ⚠️ Ce bloc n'est PAS un calcul : `_appliquerScoresIA` reste appelé
+      //     tel quel, avec les mêmes entrées. Aucune formule n'est touchée.
+      if (generationResetAuDemarrage != _generationReset) {
+        if (kDebugMode) {
+          debugPrint('[ZoneTurf] ⏭️ cache NON publié : reset survenu pendant '
+              'le chargement ($generationResetAuDemarrage → $_generationReset)');
+        }
+        return reunions.isEmpty ? <ZtReunion>[] : _appliquerScoresIA(reunions);
+      }
 
       // Appliquer les scores IA
       final withIA = _appliquerScoresIA(reunions);
@@ -3803,4 +3854,35 @@ class _HistoCheval {
     }
     return d;
   }
+}
+
+/// ★ CHANTIER 63 — OPÉRATION DE CHARGEMENT EN VOL, ÉTIQUETÉE PAR GÉNÉRATION.
+///
+/// Cette classe existe pour porter DEUX garanties que la table
+/// `Map<String, Future<…>>` ne pouvait pas exprimer :
+///
+///   1. **Génération** — une demande entrante ne peut être mutualisée que sur
+///      une opération engagée dans la MÊME génération de reset. Une opération
+///      antérieure à un reset décrit un état aboli : la partager transmettrait
+///      à l'appelant neuf un résultat appartenant à l'état que le reset a
+///      précisément supprimé.
+///
+///   2. **Identité** — le retrait du registre ne s'applique que si l'entrée
+///      présente est encore CELLE de l'opération qui se termine. Sans cela,
+///      une opération ancienne terminée en dernier effacerait du registre
+///      l'opération NEUVE de la même date, qui serait alors perdue pour tous
+///      les appelants suivants (double requête, voire absence de publication).
+///
+/// Aucune formule, aucun seuil, aucun poids, aucun critère IA n'est concerné.
+class _ChargementEnVol {
+  _ChargementEnVol(this.generation) : completer = Completer<List<ZtReunion>>();
+
+  /// Génération de reset au moment de l'ENGAGEMENT de l'opération.
+  final int generation;
+
+  /// Issue publiée aux appelants, qu'ils aient émis la requête ou l'aient
+  /// partagée. Un échec est transmis TEL QUEL, jamais converti en succès.
+  final Completer<List<ZtReunion>> completer;
+
+  Future<List<ZtReunion>> get future => completer.future;
 }

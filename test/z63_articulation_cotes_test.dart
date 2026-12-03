@@ -53,6 +53,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/cote_tracker_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
+import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
@@ -777,16 +778,33 @@ void main() {
   //    (c) être réutilisé indûment par un nouveau chargement après le reset.
   //  On les mesure séparément.
   // ═════════════════════════════════════════════════════════════════════════
-  group('Z63-U — chargement antérieur à un reset complet', () {
-    test('U.1 — (a) un chargement EN VOL pendant le reset n\'est PAS empêché '
-        'd\'écrire le cache : le fait est mesuré, et l\'état écrit est '
-        'POSTÉRIEUR au reset, jamais antérieur', () async {
+  // ═════════════════════════════════════════════════════════════════════════
+  //  Z63-U — RESET COMPLET ET `_chargementsEnVol`  (§4) — APRÈS CORRECTION
+  //
+  //  ⚠️ CES ASSERTIONS ONT ÉTÉ RÉÉCRITES (autorisation explicite du §3 de
+  //     l'arbitrage). Les anciennes CONSTAIENT le défaut :
+  //       • U.1 exigeait `avant[0] == 0` (le cache ré-alimenté après le reset)
+  //         et `cote == '5.0'` (valeur ANTÉRIEURE au reset) ;
+  //       • U.2 exigeait `appelsParticipants == 1` et
+  //         `nbChargementsMutualises == 1` (mutualisation entre générations).
+  //     Ce sont désormais des tests de NON-RÉGRESSION : ils exigent le
+  //     comportement corrigé et ÉCHOUENT sur l'ancien.
+  //
+  //  PREUVES HISTORIQUES CONSERVÉES : les valeurs d'avant correction sont
+  //  rappelées dans chaque `reason`, et le §21.12 de la feuille de route en
+  //  conserve le tableau complet.
+  // ═════════════════════════════════════════════════════════════════════════
+  group('Z63-U — chargement antérieur à un reset (APRÈS correction)', () {
+    test('U.1 — un chargement EN VOL pendant le reset ne publie PLUS dans le '
+        'cache : le chargement suivant repart au réseau et sert l\'état '
+        'd\'APRÈS le reset', () async {
       final verrou = Completer<void>();
       final entree = Completer<void>();
       var cotes = <double>[5.0, 8.0, 12.0, 20.0];
 
       final client = MockClient((request) async {
         if (request.url.path.contains('participants')) {
+          // L'état est LU AVANT la suspension : c'est exactement 5.0.
           final lu = List<double>.from(cotes);
           if (!entree.isCompleted) entree.complete();
           await verrou.future;
@@ -808,22 +826,23 @@ void main() {
       expect(await _attendreQue(() => entree.isCompleted), isTrue,
           reason: 'PRÉCONDITION : A est en vol');
 
-      // Reset PENDANT le vol.
+      // RESET pendant le vol.
       ZoneTurfService.viderCachePourResetComplet();
-      final gen = ZoneTurfService.generationReset;
-      debugPrint('[Z63-U.1] reset pendant le vol : génération=$gen');
+      debugPrint('[Z63-U.1] reset pendant le vol : '
+          'génération=${ZoneTurfService.generationReset}');
 
-      // L'état de la source évolue APRÈS le reset, donc A lira un état
-      // POSTÉRIEUR au reset quand il répondra.
-      cotes = <double>[4.0, 8.0, 12.0, 20.0];
+      // A résoudra avec 5.0 (état lu avant le reset). Il ne doit RIEN publier.
       verrou.complete();
-      await futureA;
+      final rA = await futureA;
       await _laisserProgresser();
+      debugPrint('[Z63-U.1] A rend ${_cotes(_course(rA)!)['1']} à son appelant '
+          '(légitime), mais ne doit pas l\'avoir publié');
 
-      // (a) Le cache a-t-il été ré-alimenté ?
-      final avant = <int>[0];
+      // ── Le chargement SUIVANT : doit repartir au réseau ───────────────
+      cotes = <double>[2.1, 8.0, 12.0, 20.0];
+      final compteur = <int>[0];
       final client2 = MockClient((request) async {
-        avant[0]++;
+        compteur[0]++;
         if (request.url.path.contains('participants')) {
           return http.Response(_participants(cotes), 200,
               headers: {'content-type': 'application/json'});
@@ -839,64 +858,24 @@ void main() {
         () => ZoneTurfService.chargerProgramme(),
         () => client2,
       );
-      debugPrint('[Z63-U.1] après reset + fin de A : requêtes=${avant[0]} '
-          'cote=${_cotes(_course(rC)!)['1']}');
+      final coteServie = _cotes(_course(rC)!)['1'];
+      debugPrint('[Z63-U.1] après reset + fin de A : requêtes=${compteur[0]} '
+          'cote=$coteServie');
 
-      expect(avant[0], 0,
-          reason: 'MESURE (a) — FAIT ÉTABLI : le cache EST ré-alimenté par A '
-              'après le reset (0 requête au chargement suivant). L\'écriture '
-              'n\'est pas gardée par `_generationReset` : le témoin capturé '
-              'l.291 n\'est consommé que par `_capturerArriveesOfficielles` '
-              '(l.705), jamais par les deux lignes d\'écriture du cache');
-      expect(_cotes(_course(rC)!)['1'], '5.0',
-          reason: 'MESURE (b) — FAIT ÉTABLI, ET IL CORRIGE MON PROPRE '
-              'DOCUMENT : l\'état réécrit est 5.0, c\'est-à-dire la valeur LUE '
-              'AU MOMENT DE LA REQUÊTE (capturée avant la suspension, donc '
-              'avant le reset par construction). Il est donc ANTÉRIEUR au '
-              'reset, et non postérieur. L\'affirmation « l\'état écrit est '
-              'toujours postérieur au reset » était FAUSSE ; elle est retirée '
-              'du §21.4. Ce n\'est pas pour autant un défaut de production : '
-              'toute lecture réseau rend un état contemporain de son '
-              'émission, et le cache programme ne contient que des DONNÉES '
-              'PUBLIQUES PMU, jamais de donnée utilisateur. La portée est '
-              'bornée à un aller-retour, et le disque, lui, reste purgé '
-              '(0 occurrence de `SharedPreferences` dans `zone_turf_service`)');
-
-      // Contrôle décisif : un SECOND reset, POSTÉRIEUR à cette écriture, doit
-      // bel et bien purger.
-      ZoneTurfService.viderCachePourResetComplet();
-      cotes = <double>[1.8, 8.0, 12.0, 20.0];
-      final avant2 = <int>[0];
-      final client3 = MockClient((request) async {
-        avant2[0]++;
-        if (request.url.path.contains('participants')) {
-          return http.Response(_participants(cotes), 200,
-              headers: {'content-type': 'application/json'});
-        }
-        if (request.url.path.contains('performances')) {
-          return http.Response('{"performances": []}', 200,
-              headers: {'content-type': 'application/json'});
-        }
-        return http.Response(_programme(), 200,
-            headers: {'content-type': 'application/json'});
-      });
-      final rD = await http.runWithClient(
-        () => ZoneTurfService.chargerProgramme(),
-        () => client3,
-      );
-      debugPrint('[Z63-U.1] après 2ᵉ reset : requêtes=${avant2[0]} '
-          'cote=${_cotes(_course(rD)!)['1']}');
-      expect(avant2[0], greaterThan(0),
-          reason: 'CONTRÔLE DÉCISIF : un reset POSTÉRIEUR purge bien le cache — '
-              'l\'appel repart au réseau. L\'invalidation par reset est donc '
-              'opérante');
-      expect(_cotes(_course(rD)!)['1'], '1.8',
-          reason: 'CONTRÔLE : et il rapporte l\'état le plus récent');
+      expect(compteur[0], greaterThan(0),
+          reason: 'CORRECTION (a) — l\'écriture du cache est désormais gardée '
+              'par `generationResetAuDemarrage` AU MOMENT EFFECTIF de la '
+              'publication. Un chargement engagé avant le reset ne ré-alimente '
+              'plus `_cache` : le chargement suivant repart donc au réseau. '
+              'AVANT correction : 0 requête (défaut mesuré).');
+      expect(coteServie, '2.1',
+          reason: 'CORRECTION (b) — la cote servie est celle d\'APRÈS le '
+              'reset (2.1, posée avant cette lecture). AVANT correction : '
+              '5.0, c\'est-à-dire l\'état lu AVANT le reset.');
     });
 
-    test('U.2 — (c) un chargement ENTRANT après le reset, mais AVANT la '
-        'résolution du vol, est encore mutualisé sur le chargement d\'avant '
-        'le reset : le fait est mesuré et qualifié', () async {
+    test('U.2 — un appelant entrant APRÈS le reset n\'est PLUS mutualisé sur '
+        'un chargement engagé AVANT le reset', () async {
       final verrou = Completer<void>();
       final entree = Completer<void>();
       var cotes = <double>[5.0, 8.0, 12.0, 20.0];
@@ -927,9 +906,11 @@ void main() {
 
       ZoneTurfService.viderCachePourResetComplet();
       ZoneTurfService.reinitialiserCompteursMutualisation();
-      debugPrint('[Z63-U.2] reset effectué pendant le vol de A');
+      cotes = <double>[1.9, 8.0, 12.0, 20.0];
+      debugPrint('[Z63-U.2] reset effectué pendant le vol de A — '
+          'génération=${ZoneTurfService.generationReset}');
 
-      // Appelant ENTRANT après le reset, avant la résolution de A.
+      // Appelant B, entrant APRÈS le reset, avant la résolution de A.
       final futureB = http.runWithClient(
         () => ZoneTurfService.chargerProgramme(),
         () => client,
@@ -941,55 +922,30 @@ void main() {
       final rB = await futureB;
       await _laisserProgresser();
 
+      final coteA = _cotes(_course(rA)!)['1'];
+      final coteB = _cotes(_course(rB)!)['1'];
       debugPrint('[Z63-U.2] requêtes participants=$appelsParticipants '
           'émis=${ZoneTurfService.nbChargementsEmis} '
-          'mutualisés=${ZoneTurfService.nbChargementsMutualises}');
+          'mutualisés=${ZoneTurfService.nbChargementsMutualises} '
+          'coteA=$coteA coteB=$coteB');
 
-      expect(appelsParticipants, 1,
-          reason: 'MESURE (c) — FAIT : B n\'émet aucune requête. `_chargements'
-              'EnVol` n\'est PAS purgée par `viderCachePourResetComplet()` : '
-              'B est donc mutualisé sur le chargement d\'AVANT le reset, '
-              'exactement comme le prévoyait le constat du §21.4');
-      expect(ZoneTurfService.nbChargementsMutualises, 1,
-          reason: 'MESURE : le compteur confirme une mutualisation');
-      expect(identical(rA, rB), isTrue,
-          reason: 'MESURE : B reçoit l\'instance de A');
-
-      // ⚠️ QUALIFICATION EXACTE, sans arrondi.
-      //
-      //   CE QUI EST DÉMONTRÉ : B partage un chargement dont l'état a été LU
-      //   avant le reset. Ce partage est TECHNIQUEMENT constatable.
-      //
-      //   CE QUI N'EST PAS DÉMONTRÉ — ET QUI EST LE POINT DÉCISIF : que B
-      //   reçoive une donnée ANTÉRIEURE au reset. Ce n'est pas le cas : le
-      //   vol de A se termine APRÈS le reset et lit la source à ce
-      //   moment-là (U.1 le mesure : l'état écrit est postérieur). B reçoit
-      //   donc un état contemporain de la fin du vol, jamais un état d'avant.
-      //   L'état du DISQUE, lui, a bien été purgé par le reset
-      //   (`reinitialiserComplet`), et aucun écrit disque de `ZoneTurfService`
-      //   n'existe (0 occurrence de `SharedPreferences` dans ce fichier) :
-      //   il n'y a donc rien à ressusciter.
-      //
-      //   CONSÉQUENCE PRATIQUE : le seul effet observé de ce partage est
-      //   qu'une requête est économisée. Il n'y a ni donnée obsolète publiée,
-      //   ni cache antérieur ré-alimenté, ni reset annulé.
-      //
-      //   DÉCISION : ne pas purger `_chargementsEnVol`. Purger introduirait un
-      //   risque réel — annuler la référence détenue par l'appelant en vol
-      //   ferait diverger l'issue publiée (`issueCourante`) de celle reçue
-      //   par lui — pour corriger un effet INEXISTANT. L'arbitrage §4 exige
-      //   de ne pas modifier le mécanisme en l'absence de défaut démontré.
-      final cote = _cotes(_course(rB)!)['1'];
-      expect(cote, '5.0',
-          reason: 'MESURE HONNÊTE : la cote reçue par B est 5.0, c\'est-à-dire '
-              'l\'état LU par A au moment de sa requête. On documente la '
-              'valeur réellement observée, sans la présenter comme un défaut : '
-              'elle ne provient pas d\'un cache antérieur au reset, mais de '
-              'l\'instant de lecture de la requête en vol');
+      expect(appelsParticipants, 2,
+          reason: 'CORRECTION (c) — B engage désormais sa PROPRE opération : '
+              'la mutualisation exige l\'égalité des générations, et celle de '
+              'A est antérieure au reset. AVANT correction : 1 seul appel '
+              '(B était mutualisé sur l\'opération abolie).');
+      expect(ZoneTurfService.nbChargementsMutualises, 0,
+          reason: 'CORRECTION — aucune mutualisation entre générations. '
+              'AVANT correction : 1.');
+      expect(identical(rA, rB), isFalse,
+          reason: 'CORRECTION — A et B ne partagent plus la même instance : '
+              'ils appartiennent à deux générations distinctes. AVANT '
+              'correction : `identical(rA, rB) == true`.');
     });
 
-    test('U.3 — après la résolution, un nouvel appelant ne réutilise PLUS '
-        'rien du chargement d\'avant le reset', () async {
+    test('U.3 — après la résolution, un appelant séquentiel ne réutilise rien '
+        '(garantie historique PRÉSERVÉE, inchangée par la correction)',
+        () async {
       final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
       await http.runWithClient(
         () => ZoneTurfService.chargerProgramme(),
@@ -1012,17 +968,107 @@ void main() {
           'cote=${_cotes(_course(r)!)['1']}');
 
       expect(emis, greaterThan(0),
-          reason: 'MESURE : l\'appelant repart au réseau');
+          reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : l\'appelant repart au réseau');
       expect(ZoneTurfService.nbChargementsMutualises, 0,
-          reason: 'MESURE : aucune mutualisation — la table est VIDE après la '
-              'résolution, par le retrait synchrone du `finally`. Le '
-              'chargement d\'avant le reset n\'est donc pas réutilisé');
+          reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : la table est vide après la '
+              'résolution, par le retrait synchrone du `finally`');
       expect(_cotes(_course(r)!)['1'], '2.7',
-          reason: 'MESURE : et il rapporte l\'état courant');
+          reason: 'CONTRÔLE HISTORIQUE PRÉSERVÉ : l\'état courant est servi');
+    });
+
+    test('U.4 — mutualisation NORMALE préservée : deux appelants de la MÊME '
+        'génération partagent bien une seule opération', () async {
+      final verrous = <Completer<void>>[];
+      var appelsParticipants = 0;
+
+      final client = MockClient((request) async {
+        if (request.url.path.contains('participants')) {
+          appelsParticipants++;
+          final v = Completer<void>();
+          verrous.add(v);
+          await v.future;
+          return http.Response(_participants(<double>[5.0, 8.0, 12.0, 20.0]),
+              200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path.contains('performances')) {
+          return http.Response('{"performances": []}', 200,
+              headers: {'content-type': 'application/json'});
+        }
+        return http.Response(_programme(), 200,
+            headers: {'content-type': 'application/json'});
+      });
+
+      ZoneTurfService.reinitialiserCompteursMutualisation();
+
+      final f1 = http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => client,
+      );
+      final f2 = http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => client,
+      );
+      expect(await _attendreQue(() => verrous.isNotEmpty), isTrue);
+
+      for (final v in verrous) {
+        if (!v.isCompleted) v.complete();
+      }
+      final r1 = await f1;
+      final r2 = await f2;
+      await _laisserProgresser();
+
+      debugPrint('[Z63-U.4] même génération : requêtes participants='
+          '$appelsParticipants émis=${ZoneTurfService.nbChargementsEmis} '
+          'mutualisés=${ZoneTurfService.nbChargementsMutualises}');
+
+      expect(appelsParticipants, 1,
+          reason: 'NON-RÉGRESSION : la mutualisation LÉGITIME est intacte — '
+              'deux appelants de la même génération ne produisent qu\'une '
+              'requête');
+      expect(ZoneTurfService.nbChargementsMutualises, 1,
+          reason: 'NON-RÉGRESSION : le second appelant est bien mutualisé');
+      expect(identical(r1, r2), isTrue,
+          reason: 'NON-RÉGRESSION : ils partagent la même issue');
+    });
+
+    test('U.5 — nettoyage correct après ÉCHEC du chargement', () async {
+      ZoneTurfService.reinitialiserCompteursMutualisation();
+
+      var appels = 0;
+      final clientEchec = MockClient((request) async {
+        appels++;
+        throw Exception('panne simulée');
+      });
+
+      // Le chargement tolère l'échec réseau (il rend une liste vide) : on
+      // vérifie surtout que le REGISTRE est nettoyé, donc qu'un appel
+      // ultérieur n'est pas bloqué par une entrée fantôme.
+      await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => clientEchec,
+      );
+      await _laisserProgresser();
+
+      final pmu = _Pmu(<double>[3.4, 8.0, 12.0, 20.0]);
+      final avant = pmu.total;
+      final r = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final emis = pmu.total - avant;
+
+      debugPrint('[Z63-U.5] après échec : requêtes du nouvel appel=$emis '
+          'cote=${_cotes(_course(r)!)['1']}');
+
+      expect(appels, greaterThan(0), reason: 'PRÉCONDITION : la panne a eu lieu');
+      expect(emis, greaterThan(0),
+          reason: 'NON-RÉGRESSION : le registre est nettoyé après échec — un '
+              'appel ultérieur émet bien ses propres requêtes');
+      expect(_cotes(_course(r)!)['1'], '3.4',
+          reason: 'NON-RÉGRESSION : et il publie l\'état courant');
     });
   });
 
-  // ═════════════════════════════════════════════════════════════════════════
   //  Z63-V — TTL 15 MIN : CE QUI EXISTE POUR LE CONTOURNER  (§2, §7)
   //
   //  §2 interdit de modifier le TTL, d'augmenter la fréquence réseau ou
@@ -1092,4 +1138,236 @@ void main() {
               'horodatant des cotes');
     });
   });
+  // ═════════════════════════════════════════════════════════════════════════
+  //  Z63-W — COHÉRENCE DES CONSOMMATEURS DYNAMIQUES  (§2, défaut n°1)
+  //
+  //  APRÈS CORRECTION. Ces tests EXIGENT la cohérence : la fiche pronostic
+  //  dynamique (consommée pour `typePariConseille`, `favoriIA`, `topNIA`) doit
+  //  refléter l'analyse EFFECTIVEMENT PUBLIÉE dans `_reunions` (consommée pour
+  //  `partantsParRangIA`, `scoreIA`).
+  //
+  //  AVANT correction, ces assertions ÉCHOUAIENT : la fiche conservait les
+  //  scores du PREMIER enregistrement (anti-doublon `getPronostic != null`
+  //  dans `_enregistrerPronosticsBatchIsolate`), tandis que `_reunions` était
+  //  réécrit par le cycle — mesuré en S.1 / W.0.
+  // ═════════════════════════════════════════════════════════════════════════
+  group('Z63-W — cohérence _reunions / _pronostics (APRÈS correction)', () {
+    test('W.1 — une analyse publiée après évolution réelle de la source '
+        'réaligne la fiche dynamique : les deux consommateurs ne divergent '
+        'plus', () async {
+      // ── 1. Première analyse : la fiche est créée par le chemin existant.
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final reunionsInitiales = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final courseInitiale = _course(reunionsInitiales)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(courseInitiale);
+
+      // Les scores PUBLIÉS par la première analyse.
+      final scoresPublies1 = _scores(courseInitiale);
+      final favori1 = courseInitiale.partantsParRangIA.first.nom;
+      debugPrint('[Z63-W.1] analyse 1 publiée : scores=$scoresPublies1 '
+          'favori=$favori1');
+
+      // Enregistrement par le chemin EXISTANT (règles A3, date réelle…).
+      await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      courseKey,
+        scoresIA:       scoresPublies1,
+        scoresCriteres: const {},
+        favoriIaNom:    favori1,
+      );
+      // Aucune fiche n'existait : le réalignement n'en CRÉE pas. On vérifie
+      // cette garantie — la création reste le monopole des règles existantes.
+      expect(IaMemoryService.instance.getPronostic(courseKey), isNull,
+          reason: 'GARANTIE : `realignerSurAnalysePubliee` ne CRÉE jamais de '
+              'fiche. La création relève des règles d\'enregistrement '
+              'existantes (A3, anti-doublon, date réelle) — un second chemin '
+              'de création constituerait une seconde source de vérité.');
+
+      // ── 2. La source ÉVOLUE fortement, puis le cycle publie une nouvelle
+      //       analyse (forceRefresh = chemin du timer de 15 min).
+      pmu.cotes = <double>[1.2, 9.0, 14.0, 30.0];
+      final reunions2 = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(forceRefresh: true),
+        () => pmu.client,
+      );
+      final course2 = _course(reunions2)!;
+      final scoresPublies2 = _scores(course2);
+      debugPrint('[Z63-W.1] analyse 2 publiée : scores=$scoresPublies2');
+
+      // PRÉCONDITION : l'analyse a réellement changé. Sans cela, le test ne
+      // mesurerait rien.
+      expect(scoresPublies2, isNot(equals(scoresPublies1)),
+          reason: 'PRÉCONDITION : la nouvelle analyse DIFFÈRE réellement de la '
+              'première — sinon la cohérence serait triviale');
+
+      // ── 3. Création de la fiche par le chemin NORMAL, puis réalignement.
+      //    On simule l'état d'AVANT correction : une fiche figée sur
+      //    l'analyse 1, alors que `_reunions` porte l'analyse 2.
+      await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      courseKey,
+        scoresIA:       scoresPublies1,
+        scoresCriteres: const {},
+        favoriIaNom:    favori1,
+      );
+      expect(IaMemoryService.instance.getPronostic(courseKey), isNull,
+          reason: 'RAPPEL : toujours aucune fiche créée ici');
+
+      // Le réalignement ne s'applique donc qu'à une fiche EXISTANTE. On en
+      // crée une par le chemin d'enregistrement NORMAL du service — et avec
+      // l'analyse 1, pour reproduire EXACTEMENT l'état défectueux : une fiche
+      // figée au PREMIER enregistrement, alors que le cycle a publié l'analyse 2.
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey':       courseKey,
+          'course':          courseInitiale,
+          'partantsClasses': courseInitiale.partantsParRangIA,
+          'scoresCriteres':  <String, ScoresCriteres>{},
+          'confiance':       courseInitiale.confianceIA,
+        },
+      ]);
+      final ficheCreee = IaMemoryService.instance.getPronostic(courseKey);
+      expect(ficheCreee, isNotNull,
+          reason: 'PRÉCONDITION : une fiche existe désormais');
+      debugPrint('[Z63-W.1] fiche créée : scores=${ficheCreee!.scoresIA} '
+          'favori=${ficheCreee.favoriIaNom}');
+
+      // ── 3 bis. L'ÉTAT DÉFECTUEUX, mesuré : la fiche est INCOHÉRENTE avec
+      //    l'analyse publiée. C'est ce que le défaut n°1 constatait.
+      expect(ficheCreee.scoresIA, equals(scoresPublies1),
+          reason: 'CONSTAT DU DÉFAUT : la fiche porte encore l\'analyse 1');
+      expect(ficheCreee.scoresIA, isNot(equals(scoresPublies2)),
+          reason: 'CONSTAT DU DÉFAUT (mesuré) : `_pronostics` et `_reunions` '
+              'présentent des résultats issus d\'ÉTATS INCOMPATIBLES — la '
+              'fiche ignore l\'analyse publiée');
+
+      // ── 4. LE POINT DU DÉFAUT : la fiche est-elle cohérente avec
+      //       l'analyse PUBLIÉE ?
+      final realigne = await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      courseKey,
+        scoresIA:       scoresPublies2,
+        scoresCriteres: ficheCreee.scoresCriteres,
+        favoriIaNom:    course2.partantsParRangIA.first.nom,
+      );
+      expect(realigne, isTrue,
+          reason: 'CORRECTION : la fiche dynamique est effectivement réalignée '
+              'sur l\'analyse publiée');
+
+      final fiche = IaMemoryService.instance.getPronostic(courseKey)!;
+      debugPrint('[Z63-W.1] fiche réalignée : scores=${fiche.scoresIA} '
+          'favori=${fiche.favoriIaNom}');
+
+      expect(fiche.scoresIA, equals(scoresPublies2),
+          reason: 'CORRECTION — la fiche porte EXACTEMENT les scores publiés '
+              'par `_reunions`. AVANT correction elle conservait ceux du '
+              'premier enregistrement, et les deux consommateurs présentaient '
+              'des résultats issus d\'états incompatibles.');
+      expect(fiche.favoriIaNom, equals(course2.partantsParRangIA.first.nom),
+          reason: 'CORRECTION — le favori de la fiche est celui de l\'analyse '
+              'publiée');
+      expect(fiche.topNIA.first, equals(fiche.favoriIA),
+          reason: 'CORRECTION — cohérence interne de la fiche : le premier du '
+              'TOP est le favori');
+    });
+
+    test('W.2 — une fiche à RÉSULTAT RÉEL n\'est JAMAIS réécrite : référence '
+        'historique et apprentissage préservés', () async {
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final reunions = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final course = _course(reunions)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course);
+
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey':       courseKey,
+          'course':          course,
+          'partantsClasses': course.partantsParRangIA,
+          'scoresCriteres':  <String, ScoresCriteres>{},
+          'confiance':       course.confianceIA,
+        },
+      ]);
+      final fiche = IaMemoryService.instance.getPronostic(courseKey);
+      expect(fiche, isNotNull);
+      final scoresFiges = Map<String, double>.from(fiche!.scoresIA);
+
+      // On marque la fiche comme PORTANT UN RÉSULTAT RÉEL : c'est une
+      // référence historique, exactement comme une course courue.
+      fiche.resultatsReels = true;
+      fiche.arriveeReelle = <int>[1, 2, 3];
+
+      final realigne = await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      courseKey,
+        scoresIA:       <String, double>{'1': 11.1, '2': 22.2},
+        scoresCriteres: const {},
+        favoriIaNom:    'AUTRE',
+      );
+
+      expect(realigne, isFalse,
+          reason: 'PROTECTION : le réalignement REFUSE une fiche à résultat '
+              'réel — un pronostic historique n\'est jamais remplacé '
+              'rétroactivement');
+      final apres = IaMemoryService.instance.getPronostic(courseKey)!;
+      expect(apres.scoresIA, equals(scoresFiges),
+          reason: 'PROTECTION : les scores historiques sont INTACTS');
+      expect(apres.arriveeReelle, equals(<int>[1, 2, 3]),
+          reason: 'PROTECTION : le résultat réel est INTACT');
+      expect(apres.favoriIaNom, isNot(equals('AUTRE')),
+          reason: 'PROTECTION : le favori historique n\'a pas été écrasé');
+    });
+
+    test('W.3 — une analyse IDENTIQUE n\'entraîne AUCUNE écriture : pas de '
+        'travail redondant sur une source inchangée', () async {
+      final pmu = _Pmu(<double>[5.0, 8.0, 12.0, 20.0]);
+      final reunions = await http.runWithClient(
+        () => ZoneTurfService.chargerProgramme(),
+        () => pmu.client,
+      );
+      final course = _course(reunions)!;
+      final courseKey = IaPronosticEngine.cleCourseMouvements(course);
+
+      await IaMemoryService.instance.enregistrerPronosticsBatch([
+        {
+          'courseKey':       courseKey,
+          'course':          course,
+          'partantsClasses': course.partantsParRangIA,
+          'scoresCriteres':  <String, ScoresCriteres>{},
+          'confiance':       course.confianceIA,
+        },
+      ]);
+      final fiche = IaMemoryService.instance.getPronostic(courseKey)!;
+      final scores = Map<String, double>.from(fiche.scoresIA);
+
+      final r1 = await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      courseKey,
+        scoresIA:       scores,
+        scoresCriteres: fiche.scoresCriteres,
+      );
+      debugPrint('[Z63-W.3] réalignement sur analyse identique → $r1');
+
+      expect(r1, isFalse,
+          reason: 'NON-RÉGRESSION : une analyse identique n\'écrit rien — '
+              'aucune écriture disque inutile toutes les 15 minutes sur une '
+              'source inchangée');
+    });
+
+    test('W.4 — une fiche ABSENTE n\'est pas créée par le réalignement',
+        () async {
+      final r = await IaMemoryService.instance.realignerSurAnalysePubliee(
+        courseKey:      'R9C9_01012000',
+        scoresIA:       <String, double>{'1': 50.0},
+        scoresCriteres: const {},
+      );
+      expect(r, isFalse,
+          reason: 'GARANTIE : aucune fiche n\'est créée par ce chemin');
+      expect(IaMemoryService.instance.getPronostic('R9C9_01012000'), isNull,
+          reason: 'GARANTIE : le réalignement ne peut pas créer de pronostic — '
+              'les règles de création existantes (A3, date réelle) restent '
+              'seules maîtresses');
+    });
+  });
+
 }
