@@ -4181,3 +4181,93 @@ Restent **interdits sans décision écrite** : modifier un mécanisme IA protég
 créer une branche secondaire, rouvrir un chantier terminé.
 
 **Fin §25.**
+
+---
+
+## §26 — CHANTIER 56 / É1-C — L-F2-a ET L-F2-b CORRIGÉS (révision R7, 5 décembre 2026)
+
+> **Ajout.** Cette section complète §25. Elle lève les deux limites L-F2-a et
+> L-F2-b que §25.7 listait comme résiduelles. Les décisions de §22 à §25 restent
+> valides.
+
+### §26.1 — Ce qui est périmé dans §25
+
+| Réf. §25 | Affirmation | Statut |
+|---|---|---|
+| §25.5 | « 156 / 156 tests É1-C » | **PÉRIMÉ — 161** |
+| §25.7 `L-F2-a` | « Disparition ⇒ quota de 100 restauré » | **CORRIGÉ** |
+| §25.7 `L-F2-b` | « Recul d'horloge ⇒ quota rendu » | **CORRIGÉ** |
+| §25.6 | « Coût d'exécution indépendant du volume » | **RECTIFIÉ — §26.4** |
+| §25.1 à §25.4, §25.8 | inchangés | valides |
+
+### §26.2 — Les deux derniers défauts corrigés
+
+| Réf. | Défaut | Correction | Preuve `[MESURÉ]` |
+|---|---|---|---|
+| **L-F2-a** | Un registre disparu rendait un quota de 100, indistinguable d'une première utilisation | Méta `e1c_purge_derniere_suppression`, écrite **dans la transaction** de la suppression. Confrontation registre ↔ marqueur | `[D6-MESURE] quota=0` · `[D6b-MESURE] quota=100` (expiration) |
+| **L-F2-b** | Un recul d'horloge de 2 h rendait 100 suppressions, les horodatages réels passant « dans le futur » | Borne haute de la fenêtre **supprimée** : `]maintenant − 24 h, +∞[`. Les horodatages futurs sont **comptés** | `[B4-MESURE] dansFenetre=100` (était `0`) |
+
+**Aucune table nouvelle. Aucune migration. Schéma v4. Aucune dépendance externe.**
+
+### §26.3 — Garanties vérifiées à ce jalon complet
+
+| Contrôle | Résultat `[MESURÉ]` |
+|---|---|
+| Tests É1-C (7 fichiers) | **161 / 161 verts, 0 échec** |
+| dont tests F-2 | **42 / 42 verts** |
+| **Suite intégrale — 8 lots, 324 fichiers** | **4 738 réussis, 1 skip, 0 échec, 8/8 `EXIT=0`** |
+| Fichiers de test | 324 inventoriés, **0 doublon, 0 omission** |
+| `flutter analyze lib` | **No issues found!** |
+| `PRAGMA integrity_check` | `ok` |
+| `PRAGMA foreign_key_check` | `[]` |
+| `PRAGMA foreign_keys` | `1` |
+| `user_version` / `kVersionSchema` | **4** / **4** |
+| Tables (`sqlite_master`) | **18** |
+| Tables `c56_*` | **0** |
+| Fichiers protégés modifiés | **1 seul** (`arrivee_officielle_service.dart`, F-1 autorisé) |
+| Les 6 autres fichiers protégés | **identiques** (`git diff --stat dfdd3e5 HEAD` vide) |
+| Migration de schéma | **aucune** |
+| Branche | **`main`** seule, **aucun push** |
+
+### §26.4 — RECTIFICATION de §25.6 (performances)
+
+> **§25.6 était trop générale et doit être lue ainsi :** le coût d'exécution
+> n'est **pas** indépendant du volume du stockage en général.
+
+Le plafond `kPlafondSuppressionsParPassage` limite les **suppressions**, **pas
+nécessairement** le nombre de pronostics **examinés**. Dans les scénarios mesurés,
+la boucle s'arrête au plafond avant d'avoir parcouru tout le stock : c'est ce qui
+borne le coût **dans ces scénarios**, et non une propriété générale.
+
+Les six grandeurs à distinguer : **stock total**, **candidats examinés**,
+**candidats admissibles**, **suppressions réalisées**, **budget consommé**,
+**nombre de passages**. Tableau complet dans
+`RAPPORT_CLOTURE_E1C_CHANTIER56.md` §K.
+
+Le budget de 1 500 ms reste un **objectif technique** : dépassé en simulation à
+10 000 lignes (4 477 ms, bac à sable FFI, **pas** Android).
+
+### §26.5 — Limites résiduelles réelles — à ne pas lire comme des succès
+
+| Réf. | Limite | Preuve |
+|---|---|---|
+| **L-F2-a′** | Disparition **simultanée** du registre et du marqueur ⇒ indiscernable d'une première utilisation. Aucun mécanisme existant ne permet de la détecter sans table ni migration | `D6d` |
+| **L-F2-b′** | **Saut avant** de l'horloge ⇒ indiscernable d'une attente réelle. Comportement borné (jamais > 100), non empêché | `B4c`, `[HYPOTHÈSE]` |
+| **L-F2-c** | Registre corrompu ⇒ quota `0`, progression suspendue | `D3`, `D5` |
+| **L-F2-d** | Multi-processus applicatif **non instrumenté** — aucune garantie déclarée | `[NON MESURÉ]` |
+| **R-1** | Volume réel de `pronostics` inconnu | inchangée |
+| **R-4** | `archive = 1` jamais produit par la production | inchangée |
+| **R-5 / Z1** | Statut `COURSE_ANNULEE` écrasable par `upsertCourse` | inchangée |
+
+### §26.6 — Point d'arrêt et interdictions maintenues
+
+Inchangés : `kPurgeE1CActivatee = false`, politique des 90 jours, conservation
+illimitée avec résultat officiel, conservation en cas d'incertitude, SQLite v4,
+aucune migration, aucune table `c56_*`, branche `main` seule, aucun push, aucun
+passage à É4.
+
+Restent **interdits sans décision écrite** : modifier un mécanisme IA protégé
+(§3), migrer le schéma, **activer** É1-C, passer à É4, fusionner M1 et M2,
+créer une branche secondaire, rouvrir un chantier terminé.
+
+**Fin §26.**

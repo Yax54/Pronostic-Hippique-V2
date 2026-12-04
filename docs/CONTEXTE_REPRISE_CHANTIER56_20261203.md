@@ -879,3 +879,81 @@ avec résultat officiel, conservation au doute, SQLite v4, aucune migration,
 aucune table `c56_*`, branche `main` seule, aucun push, aucun passage à É4.
 
 **Fin §17.**
+
+---
+
+## §18 — CORRECTIFS L-F2-a ET L-F2-b (5 décembre 2026, révision R7)
+
+> **Ajout.** Les deux limites nommées en §17.3 (points 5 et 6) sont **levées**.
+
+### §18.1 — Ce qui est périmé en §17
+
+| Réf. §17 | Affirmation | Statut |
+|---|---|---|
+| §17.3 pt 5 | « La disparition de la méta restaure un quota de 100 (L-F2-a) » | **CORRIGÉ** |
+| §17.3 pt 6 | « Le recul d'horloge rend le quota (L-F2-b) » | **CORRIGÉ** |
+| §17.3 | « 156 tests É1-C » | **PÉRIMÉ — 161** |
+
+Les points 1 à 4 et les limites R-1, R-4, R-5/Z1 **restent inchangés**.
+
+### §18.2 — L-F2-a : preuve de vie du registre
+
+Méta ajoutée dans la table `meta` **existante** : `e1c_purge_derniere_suppression`
+= horodatage ms de la dernière suppression **validée**, écrite dans la **même
+transaction** que la comptabilisation.
+
+Règle : registre vide + marqueur de **moins de 24 h** ⇒ **disparition
+démontrable** ⇒ conservation. Registre vide + marqueur de 24 h ou plus ⇒
+**expiration légitime** ⇒ quota plein. Registre non vide sans marqueur ⇒
+**incohérence** ⇒ conservation.
+
+**Mesure `[MESURÉ]`** :
+```
+[D6-MESURE]  registre vidé + marqueur récent ⇒ quota=0   corrompu=true
+[D6b-MESURE] registre vidé + marqueur 25 h   ⇒ quota=100 corrompu=false
+```
+
+### §18.3 — L-F2-b : recul de l'horloge
+
+La borne haute de la fenêtre est **supprimée** : `]maintenant − 24 h, +∞[`.
+Un horodatage futur est **compté**, pas ignoré.
+
+**Mesure `[MESURÉ]`** :
+```
+[B4-MESURE] après recul de 2 h : dansFenetre=100   (était 0 AVANT le correctif)
+```
+
+Aucun horodatage n'est détruit ⇒ l'historique de consommation est préservé.
+La frontière des 24 h reste exacte (borne basse **exclusive**, test `B2`).
+
+### §18.4 — Limites résiduelles réelles après correction
+
+| Réf. | Limite | Statut |
+|---|---|---|
+| **L-F2-a′** | Disparition **simultanée** du registre ET du marqueur ⇒ indiscernable d'une première utilisation | **DÉCLARÉE** — `D6d`. Aucun mécanisme existant ne permet de la détecter sans table ni migration |
+| **L-F2-b′** | **Saut avant** de l'horloge ⇒ indiscernable d'une attente réelle | **DÉCLARÉE** — `B4c`, borné mais non empêché |
+| **L-F2-c** | Registre corrompu ⇒ progression suspendue | inchangée, assumée |
+| **L-F2-d** | Multi-processus applicatif non instrumenté | **inchangée** |
+| **R-1**, **R-4**, **R-5/Z1** | inchangées | inchangées |
+
+### §18.5 — État exact au 5 décembre 2026
+
+**`[MESURÉ]`**
+
+- **161 tests É1-C verts**, 0 échec (dont **42** F-2).
+- **Suite intégrale achevée par découpage en 8 lots** : **4 738 réussis, 1 skip,
+  0 échec**, 8/8 lots `EXIT=0`. 324 fichiers de test, 0 doublon, 0 omission.
+- `flutter analyze lib` : **No issues found!**
+- SQLite : `integrity_check = ok`, `foreign_key_check = []`, `foreign_keys = 1`,
+  `user_version = 4`, `kVersionSchema = 4`, **18 tables**, **`c56_*` = 0**.
+- Fichiers protégés : **1 seul modifié** (`arrivee_officielle_service.dart`, F-1
+  autorisé, +91/−9). Les **6 autres identiques** (`git diff --stat` vide).
+- Branche `main`, **aucun push**.
+
+**Toujours NON fait :**
+1. Purge non activée (`kPurgeE1CActivatee = false`), aucune suppression réelle.
+2. Volume réel de `pronostics` non mesuré (R-1).
+3. `archive = 1` jamais produit (R-4).
+4. Multi-processus applicatif non instrumenté (L-F2-d).
+
+**Fin §18.**

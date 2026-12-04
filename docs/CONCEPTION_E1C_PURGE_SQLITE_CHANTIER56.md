@@ -1138,3 +1138,97 @@ active**, **pas** le stock SQLite. Test `G-loi` : 601 lignes stockées, **601
 examinées**.
 
 **Fin XVIII.**
+
+---
+
+# XIX — CORRECTIFS L-F2-a ET L-F2-b (5 décembre 2026)
+
+> **Ajout, non substitution.** Cette partie lève les deux limites déclarées en
+> XVIII.6 (`L-F2-a`, `L-F2-b`). Elle ne touche aucune décision de §0 à §XVIII.
+
+## XIX.1 — Ce qui est périmé dans §XVIII
+
+| Réf. | Affirmation de §XVIII | Statut |
+|---|---|---|
+| XVIII.6 `L-F2-a` | « Disparition ⇒ quota de 100 restauré » | **CORRIGÉ** — voir XIX.2 |
+| XVIII.6 `L-F2-b` | « Recul d'horloge ⇒ quota rendu » | **CORRIGÉ** — voir XIX.3 |
+| XVIII.4 | « six métas » | **PÉRIMÉ** — sept métas (`e1c_purge_derniere_suppression`) |
+| XVIII.5 (E) | concurrence et atomicité | **INCHANGÉ, CONFIRMÉ** |
+
+## XIX.2 — L-F2-a : preuve de vie du registre
+
+**Défaut.** Le registre seul ne distinguait pas « première utilisation » de
+« disparition après usage ». Les deux se présentaient comme une absence, et les
+deux rendaient un quota de 100.
+
+**Correction.** Méta `e1c_purge_derniere_suppression` = horodatage (ms epoch UTC)
+de la dernière suppression **validée**, écrite dans la **même transaction** que
+la comptabilisation. Fonction `RegistreFenetre.confronter`.
+
+| Registre | Marqueur | Écart | Verdict | Quota |
+|---|---|---|---|---|
+| vide | absent | — | première utilisation | **plein** |
+| vide | présent | **< 24 h** | **disparition démontrable** | **0** |
+| vide | présent | **≥ 24 h** | expiration légitime | plein |
+| non vide | absent | — | **incohérence** | **0** |
+| non vide | présent | — | normal | calculé |
+
+**Pourquoi ce seuil est une preuve et non une heuristique.** Un marqueur de
+moins de 24 h atteste d'une suppression encore **dans** la fenêtre. Le registre
+devrait donc la contenir. Le trouver vide est une **contradiction logique**, pas
+une présomption.
+
+**Asymétrie assumée.** Le doute penche toujours vers la **conservation** : deux
+des trois cas anormaux bloquent, un seul rend du quota (le cas légitime).
+L'inverse aurait reproduit le défaut.
+
+**Le marqueur n'est jamais réinventé.** Il n'est écrit qu'à la validation réelle
+d'une suppression. Il n'est retiré que lorsque le registre devient vide **par
+expiration**, sinon il accuserait à tort un registre sain lors du passage suivant.
+
+**Blocage borné.** Un état incohérent bloque, mais les entrées expirant, l'élagage
+vide le registre et le service repart — en **au plus 24 h**. Aucun blocage
+définitif n'est possible.
+
+## XIX.3 — L-F2-b : recul de l'horloge
+
+**Défaut.** La borne haute `t <= maintenant` faisait sortir les suppressions
+réelles de la fenêtre en cas de recul d'horloge : `dansFenetre` tombait à `0` et
+100 suppressions supplémentaires étaient autorisées.
+
+**Correction.** La borne haute est **supprimée**. Fenêtre = `]maintenant − 24 h, +∞[`.
+
+| Solution | Retenue | Motif |
+|---|---|---|
+| **Compter les horodatages futurs** | **OUI** | une condition retirée. Ne rend aucun quota, ne détruit rien, ne suppose rien sur l'heure |
+| Suspendre tant que l'incohérence dure | non | introduit un état de suspension à gérer, sans bénéfice démontré |
+
+**Compter est conservatoire par construction** : cela consomme du quota, cela
+n'en rend jamais. Et cela ne détruit aucun horodatage, donc l'historique de
+consommation est intégralement préservé — exigence explicite du mandat.
+
+**Frontière basse inchangée** : exclusive, testée à la milliseconde (`B2`).
+
+**Ce qui n'est pas garanti `[HYPOTHÈSE]`** : aucune durée **physique** exacte.
+Sans référence temporelle fiable, un saut **avant** de 25 h est indiscernable
+d'une attente réelle de 25 h. `B4c` vérifie seulement que le comportement reste
+borné (jamais plus de 100) et non bloquant. Aucune dépendance externe, aucun
+service réseau : l'horloge des tests est **contrôlée** (`maintenant:`).
+
+## XIX.4 — Limites résiduelles après correction
+
+| Réf. | Limite | Statut |
+|---|---|---|
+| **L-F2-a′** | **Disparition SIMULTANÉE** du registre et du marqueur ⇒ indiscernable d'une première utilisation | **DÉCLARÉE** — aucun mécanisme existant ne permet de la détecter sans table ni migration. Test `D6d` |
+| **L-F2-b′** | **Saut avant** de l'horloge ⇒ indiscernable d'une attente réelle | **DÉCLARÉE** — test `B4c`, borné mais non empêché |
+| **L-F2-c** | Registre corrompu ⇒ quota `0`, progression suspendue | **INCHANGÉE, ASSUMÉE** |
+| **L-F2-d** | Multi-processus applicatif non instrumenté | **INCHANGÉE** — aucune garantie affirmée |
+
+## XIX.5 — Non-régression
+
+Aucune garantie antérieure n'est dégradée : lecture transactionnelle du quota,
+vérification avant suppression, comptabilisation atomique, rollback cohérent,
+absence de double comptage, plafond cumulé, protection des déclenchements
+simultanés. **161 tests É1-C verts**, dont 42 F-2.
+
+**Fin XIX.**

@@ -632,3 +632,206 @@ Aucun passage à É4
 
 **É1-C est clos** sur les correctifs F-1 et F-2, avec les limites ci-dessus
 déclarées comme propriétés connues du système.
+
+---
+
+# ADDENDUM 2 — CORRECTIFS L-F2-a ET L-F2-b (5 décembre 2026, révision R7)
+
+> **Ce qui précède reste valide.** Ajout, non substitution.
+> Les deux limites résiduelles déclarées dans l'ADDENDUM 1 (§F : `L-F2-a` et
+> `L-F2-b`) sont **désormais corrigées**. Le paragraphe §F de l'ADDENDUM 1 doit
+> être lu comme l'état **avant** cette révision pour ces deux lignes seulement.
+
+## §H — Correctif L-F2-a : preuve de vie du registre
+
+### H.1 — Défaut, tel qu'il était mesuré
+
+Le registre de fenêtre, seul, ne distingue pas **trois** situations opposées :
+
+| Situation | Ce que le service voyait | Comportement attendu | Comportement constaté |
+|---|---|---|---|
+| Première utilisation | registre absent | quota plein | quota plein — **correct** |
+| Expiration réelle | registre absent | quota plein | quota plein — **correct** |
+| **Disparition après usage** | registre absent | **conservation** | quota plein — **DÉFAUT** |
+
+Mesure d'origine : `[D6-MESURE] disparition de la méta ⇒ quota=100`.
+
+### H.2 — Correction retenue
+
+Une méta complémentaire, dans la table `meta` **existante** :
+
+```
+e1c_purge_derniere_suppression   →  horodatage (ms epoch UTC) en clair
+```
+
+Écrite **dans la même transaction** que la comptabilisation du registre, avec
+l'horodatage réel de la suppression validée. Il ne peut donc exister aucun état
+persisté où le registre compte une suppression que le marqueur ignore.
+
+`RegistreFenetre.confronter(registre, marqueur, maintenant)` tranche :
+
+| Registre | Marqueur | Écart marqueur → maintenant | Verdict |
+|---|---|---|---|
+| vide | absent | — | **première utilisation** ⇒ quota plein |
+| vide | présent | **< 24 h** | **DISPARITION** ⇒ conservation |
+| vide | présent | **≥ 24 h** | **expiration légitime** ⇒ quota plein |
+| non vide | absent | — | **INCOHÉRENCE** ⇒ conservation |
+| non vide | présent | — | normal ⇒ registre fait foi |
+
+**Justification du seuil.** Si le marqueur date de **moins** de 24 h, la
+suppression qu'il atteste est encore **dans** la fenêtre : le registre devrait
+donc contenir au moins cette entrée. Le trouver vide est une **contradiction
+démontrable**, pas une hypothèse. À 24 h ou plus, la suppression est sortie de
+la fenêtre : un registre vide est exactement ce qu'on attend.
+
+### H.3 — Mesures
+
+```
+[D6-MESURE]  registre vidé + marqueur récent  ⇒ quota=0   corrompu=true
+[D6b-MESURE] registre vidé + marqueur 25 h    ⇒ quota=100 corrompu=false
+[D6d-MESURE] disparition simultanée            ⇒ quota=100 : LIMITE DÉCLARÉE
+```
+
+| Test | Assertion | Résultat |
+|---|---|---|
+| **D6** | disparition détectable ⇒ `r.supprimes == 0`, `r.registreCorrompu == true` | vert |
+| **D6b** | expiration réelle ⇒ quota plein **et** le service supprime normalement | vert |
+| **D6c** | registre non vide sans marqueur ⇒ conservation | vert |
+| **D6d** | disparition simultanée ⇒ limite consignée, non contournée | vert |
+
+### H.4 — Conséquences maîtrisées
+
+1. **Aucun blocage injustifié.** Une expiration réelle rend le quota (D6b) : le
+   cas normal du fonctionnement temporel n'est pas entravé.
+2. **Blocage borné en cas d'incohérence.** Un état incohérent (registre non vide
+   sans marqueur) bloque la suppression, mais les entrées finissent par expirer,
+   l'élagage les retire, le registre devient vide et le service repart — en
+   **au plus 24 h**. Jamais de blocage définitif.
+3. **Marqueur jamais réinventé.** Il n'est écrit qu'à la validation d'une
+   suppression réelle. Le réécrire en fin de passage à `now` aurait constitué une
+   preuve de vie **inventée**, blanchissant un registre disparu. Le marqueur n'est
+   retiré que lorsque le registre devient vide **par expiration**.
+
+### H.5 — Limite résiduelle — **déclarée, non masquée**
+
+> **Si le registre ET le marqueur disparaissent simultanément, l'état est
+> indiscernable d'une première utilisation.**
+
+Aucun mécanisme existant (`meta`, `journal_operations`, `bilans`) ne permet de
+le détecter sans **table nouvelle** ni **migration** — les deux sont interdites.
+Conformément au mandat (§1 : « ne pas prétendre pouvoir détecter une disparition
+simultanée de toutes les preuves si aucun mécanisme existant ne le permet »),
+la limite est **consignée par le test D6d** et non dissimulée.
+
+Choix assumé : bloquer le premier usage pour couvrir ce cas serait **pire** que
+le risque qu'il représente — un service qui refuse de démarrer est un défaut
+certain, une disparition simultanée de deux clés distinctes est un événement
+non observé.
+
+## §I — Correctif L-F2-b : recul de l'horloge
+
+### I.1 — Défaut, tel qu'il était mesuré
+
+La borne haute de la fenêtre était `t <= maintenant`. Un recul d'horloge de 2 h
+plaçait les suppressions **réellement effectuées** dans le « futur » : elles
+sortaient de la fenêtre, et **100 suppressions de plus** étaient autorisées.
+
+Mesure d'origine : `[B4-MESURE] après recul de 2 h : dansFenetre=0`.
+
+### I.2 — Correction retenue : comptabiliser, ne rien détruire
+
+La fenêtre devient `]maintenant − 24 h, +∞[`. **La borne haute est supprimée.**
+
+| Solution envisageable | Retenue ? | Pourquoi |
+|---|---|---|
+| **Compter les horodatages futurs** | **OUI** | minimale : une condition retirée. Ne rend aucun quota, ne détruit rien, ne dépend d'aucune hypothèse sur l'heure |
+| Suspendre les suppressions tant que l'incohérence dure | non | plus intrusive : elle introduit un état de suspension à gérer, alors que compter suffit et reste borné |
+
+Un horodatage postérieur à `maintenant` n'a qu'une origine concevable : une
+suppression réelle, horodatée, puis une horloge revenue en arrière. Il est donc
+**compté** comme n'importe quelle suppression. Compter est conservatoire par
+construction : cela **consomme** du quota, cela n'en **rend** jamais.
+
+### I.3 — Mesures
+
+```
+[B4-MESURE]  après recul de 2 h : dansFenetre=100   (était 0 AVANT le correctif)
+```
+
+| Test | Assertion | Résultat |
+|---|---|---|
+| **B3** | un horodatage futur **consomme** du quota (`2` comptés sur `2`, quota `98`) | vert |
+| **B4** | recul de 2 h ⇒ `dansFenetre == 100`, quota `0`, `r2.supprimes == 0`, `horodatageFuturObserve == true` | vert |
+| **B4b** | recul partiel ⇒ quota restant = complément exact, reprise cohérente | vert |
+| **B4c** | saut **avant** ⇒ jamais plus de 100, aucun blocage injustifié | vert |
+
+### I.4 — Ce qui est garanti, et ce qui ne l'est pas
+
+**Garanti `[MESURÉ]` :**
+- aucun quota artificiellement rendu après un recul d'horloge ;
+- les horodatages sont **conservés**, aucun historique de consommation perdu ;
+- la frontière normale des 24 h est respectée (`B2`, borne basse exclusive) ;
+- reprise cohérente quand l'heure redevient valide (`B4` fin, `B4b`) ;
+- aucun blocage en fonctionnement temporel normal (`D6b`, `B5`, suite É1-C).
+
+**Non garanti, et déclaré `[HYPOTHÈSE]` :**
+- **aucune durée physique exacte.** Sans référence temporelle fiable, un saut
+  **avant** de 25 h est indiscernable d'une attente réelle de 25 h. Le test `B4c`
+  ne prétend donc pas l'empêcher : il vérifie seulement que le comportement
+  reste **borné** (jamais plus de 100) et **non bloquant**.
+- Aucun service réseau ni dépendance externe n'a été introduit. L'horloge des
+  tests est **contrôlée** (`maintenant:`) et aucune assertion ne dépend de la
+  vitesse de la machine.
+
+## §J — Non-régression des garanties antérieures
+
+Les deux corrections ne touchent ni la lecture transactionnelle du quota, ni la
+vérification avant suppression, ni la comptabilisation atomique, ni le rollback,
+ni le plafond cumulé, ni la garde anti-déclenchement simultané.
+
+| Groupe | Tests | Statut après correctifs |
+|---|---|---|
+| **A** — plafond cumulé | 6 | vert |
+| **B** — fenêtre glissante | 8 (+3 : B3, B4b, B4c) | vert |
+| **C** — atomicité | 5 | vert |
+| **D** — métadonnées | 10 (+3 : D6b, D6c, D6d) | vert |
+| **E** — concurrence | 4 | vert |
+| **F** — curseur et simulation | 3 | vert |
+| **G** — performance | 7 | vert |
+| **TOTAL F-2** | **42** (était 37) | **42/42 verts** |
+| **TOTAL É1-C** | **161** (était 156) | **161/161 verts** |
+
+**La limite multi-processus reste inchangée et déclarée** : aucune garantie n'est
+affirmée sur deux **processus applicatifs** distincts simultanés. `E1` démontre le
+mécanisme entre deux connexions, pas la topologie Android réelle. Aucune
+refactorisation d'architecture n'a été engagée pour ce seul point.
+
+## §K — Rectification des performances
+
+> **Ne pas présenter le coût d'exécution comme indépendant du volume de stockage
+> de manière générale.**
+
+Formulation rectifiée : le plafond cumulé de 100 borne les **suppressions**, pas
+le nombre de pronostics **examinés**. Dans les scénarios mesurés, le coût
+d'exécution observé est borné *parce que* les candidats admissibles sont
+suffisamment nombreux pour saturer le quota dès la première page, et que le
+passage s'arrête alors. Ce n'est **pas** une propriété générale.
+
+Les scénarios mesurés doivent être décrits par six grandeurs distinctes :
+
+| Scénario | Stock total | Candidats examinés | Admissibles | Suppressions | Budget consommé | Passages |
+|---|---|---|---|---|---|---|
+| `G-SIM-600` | 600 | 600 | 0 (simulation) | 0 | 600 000 ms alloués, 287 ms réels | 1 |
+| `G-SIM-3000` | 3 000 | 3 000 | 0 (simulation) | 0 | 600 000 ms alloués, 1 194 ms réels | 1 |
+| `G-SIM-10000` | 10 000 | 10 000 | 0 (simulation) | 0 | 600 000 ms alloués, 4 477 ms réels | 1 |
+| `G-EXEC-600` | 600 | 100 × 4 | 600 | 400 | budget par défaut | **4** |
+| `G-EXEC-3000` | 3 000 | 100 × 4 | ≥ 400 | 400 | budget par défaut | **4** |
+| `G-EXEC-10000` | 10 000 | 100 × 4 | ≥ 400 | 400 | budget par défaut | **4** |
+
+**Lecture rectifiée** : en exécution, **400 examinés** pour 400 supprimés, sur
+4 passages. Ce qui borne le coût n'est pas la taille du stock mais
+`kPlafondSuppressionsParPassage` : la boucle s'arrête au plafond, avant d'avoir
+parcouru les 10 000 lignes. **Aucune campagne de performance nouvelle** : ces
+mesures suffisent à documenter la distinction.
+
+**Fin ADDENDUM 2.**

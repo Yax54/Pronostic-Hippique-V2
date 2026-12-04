@@ -1572,3 +1572,86 @@ le coût est borné par le plafond, pas par la taille du stock.
 **Une seule branche : `main`. Aucun push. Aucune suppression réelle. Aucun É4.**
 
 **Fin XI.**
+
+---
+
+# XII — MISE À JOUR DU 5 DÉCEMBRE 2026 — L-F2-a ET L-F2-b CORRIGÉS
+
+> ⚠️ **Ajout.** XI.3 et XI.4 sont **rectifiés** ci-dessous. Les décisions de I à XI
+> restent intégralement valides.
+
+## XII.1 — État réel des étapes
+
+| Étape | Statut `[MESURÉ]` |
+|---|---|
+| É0, É1, É1-B | **closes** |
+| **É1-C** | **CLOSE — 161 tests verts — TOUJOURS NON ACTIVÉE** |
+| É4 | **non engagé** |
+
+## XII.2 — Les deux derniers écarts plan/code, corrigés
+
+| # | Le plan prévoyait | Le code fait désormais | Pourquoi |
+|---|---|---|---|
+| 5 | Un registre de fenêtre suffisant pour le plafond cumulé | Registre **+ preuve de vie** (`e1c_purge_derniere_suppression`), écrite dans la transaction | Le registre seul ne distinguait pas « première utilisation » de « disparition après usage » : une perte de la méta rendait 100 suppressions |
+| 6 | Une fenêtre bornée des deux côtés | Fenêtre `]maintenant − 24 h, +∞[`, **sans borne haute** | La borne haute faisait sortir les suppressions réelles de la fenêtre lors d'un recul d'horloge, rendant 100 suppressions |
+
+## XII.3 — Rectification de XI.3 (concurrence)
+
+Les garanties déjà démontrées sont **préservées et re-vérifiées** : lecture
+transactionnelle du quota, vérification avant suppression, comptabilisation
+atomique, rollback cohérent, absence de double comptage, plafond cumulé, garde
+anti-déclenchement. Les groupes `C` et `E` (9 tests) restent verts après
+correctifs.
+
+**La limite multi-processus reste déclarée** : aucune garantie n'est affirmée sur
+deux **processus applicatifs** distincts. Aucune refactorisation d'architecture
+Android ou SQLite n'a été engagée pour ce seul point, conformément au mandat.
+
+## XII.4 — RECTIFICATION de XI.4 (performances)
+
+> **XI.4 était trop générale.** La phrase « le coût est borné par le plafond, pas
+> par la taille du stock » ne vaut que **pour les scénarios mesurés**. Elle ne
+> doit **pas** être présentée comme une propriété générale du dispositif.
+
+Formulation exacte : `kPlafondSuppressionsParPassage` limite les **suppressions**,
+pas nécessairement le nombre de pronostics **examinés**. Dans les scénarios
+mesurés, la boucle s'arrête au plafond avant d'avoir parcouru tout le stock — ce
+qui borne le coût **dans ces scénarios**, et non par construction.
+
+Les six grandeurs à distinguer systématiquement :
+
+| Grandeur | Définition |
+|---|---|
+| **Stock total** | lignes présentes dans `pronostics` |
+| **Candidats examinés** | lignes effectivement lues et jugées par la boucle |
+| **Candidats admissibles** | lignes ayant satisfait toutes les conditions de suppression |
+| **Suppressions réalisées** | lignes effectivement supprimées et validées |
+| **Budget consommé** | durée réelle, comparée à `kBudgetCibleMs` |
+| **Nombre de passages** | nombre d'appels à `executerPassage` nécessaires |
+
+`[MESURÉ]` sur bac à sable FFI, **jamais** sur Android de production :
+
+| Scénario | Stock | Examinés | Admissibles | Supprimés | Durée | Passages |
+|---|---|---|---|---|---|---|
+| `G-SIM-600` | 600 | 600 | 0 | 0 | 287 ms | 1 |
+| `G-SIM-3000` | 3 000 | 3 000 | 0 | 0 | 1 194 ms | 1 |
+| `G-SIM-10000` | 10 000 | 10 000 | 0 | 0 | 4 477 ms | 1 |
+| `G-EXEC-600` | 600 | 400 | 600 | 400 | 3 005 ms | 4 |
+| `G-EXEC-3000` | 3 000 | 400 | ≥ 400 | 400 | 2 930 ms | 4 |
+| `G-EXEC-10000` | 10 000 | 400 | ≥ 400 | 400 | 2 803 ms | 4 |
+
+**Aucune campagne de performance nouvelle** : ces mesures suffisent à documenter
+la distinction. Le budget de 1 500 ms reste un **objectif technique**, dépassé en
+simulation à 10 000 lignes — ce qui n'a pas d'incidence sur l'exécution, bornée
+par le plafond.
+
+## XII.5 — Ce que XII ne change pas
+
+Aucune migration (v4), aucune table `c56_*`, aucun index nouveau,
+`kPurgeE1CActivatee = false`, aucun É4, branche `main` seule, aucun push,
+aucune modification des 19 critères, des formules, des poids (Σ = 1,26), des
+seuils, de la descente de gradient, du TOP3, de l'ELO, de la calibration, de la
+normalisation, de la mémoire IA, de `_maxPronostics = 600`, de
+`_maxPronosticsAge = 90`, ni du critère R.
+
+**Fin XII.**

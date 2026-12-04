@@ -29,7 +29,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
-import 'package:pronostic_hippique/data/connaissances/_core/depot.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';

@@ -552,3 +552,78 @@ n'est pas une refactorisation : c'est la condition de l'atomicité demandée.
 Les six autres fichiers protégés sont **identiques** (`git diff --stat` vide).
 
 **Fin IX.**
+
+---
+
+# X — ADDENDUM DU 5 DÉCEMBRE 2026 : L-F2-a ET L-F2-b SONT CORRIGÉS
+
+> **Ajout.** Les deux limites que ce rapport laissait ouvertes sont levées.
+
+## X.1 — Ce qui est périmé dans IX
+
+| Réf. IX | Affirmation | Statut |
+|---|---|---|
+| IX.1 (tableau) | F-1 et F-2 « livrés » | **CONFIRMÉ** |
+| IX.2 | Estimation « ~25 / ~30 lignes » | **PÉRIMÉ** — voir X.3 |
+
+## X.2 — Les deux défauts corrigés
+
+| Défaut | Correction minimale | Preuve |
+|---|---|---|
+| **L-F2-a** — une disparition du registre rendait un quota de 100 | Méta `e1c_purge_derniere_suppression`, écrite **dans la transaction** de la suppression. `RegistreFenetre.confronter` : registre vide + marqueur < 24 h = disparition démontrable = conservation | `[D6-MESURE] quota=0` · `[D6b-MESURE] quota=100` (expiration légitime) |
+| **L-F2-b** — un recul d'horloge de 2 h rendait 100 suppressions | Borne haute de la fenêtre **supprimée** : `]maintenant − 24 h, +∞[`. Les horodatages futurs sont **comptés** | `[B4-MESURE] dansFenetre=100` (était `0`) |
+
+## X.3 — Volume réel de cette révision
+
+`[MESURÉ]` sur le diff `c7a84d4` :
+
+| Élément | Volume |
+|---|---|
+| `purge_pronostics_sqlite.dart` | 1 méta + 2 méthodes + 1 fonction `confronter` |
+| `e1c_f2_fenetre_atomicite_test.dart` | 37 → **42** tests (+5) |
+| Tables nouvelles | **0** |
+| Migrations | **0** (schéma v4) |
+| Dépendances ajoutées | **0** |
+
+## X.4 — Ce que l'arbitrage demandait, et ce qui a été respecté
+
+| Exigence du mandat §1 et §2 | Respectée ? |
+|---|---|
+| Première initialisation légitime fonctionnelle | **oui** — `D1`, `D6b` |
+| Disparition détectable ⇒ pas de quota restitué | **oui** — `D6` |
+| Incohérence entre métadonnées ⇒ conservation | **oui** — `D6c` |
+| Corruption détectable ⇒ conservation | **oui** — `D3`, `D4`, `D5` |
+| Réinitialisation du curseur ⇒ pas de quota | **oui** — `F1` |
+| Restauration traitée de manière cohérente | **oui** — `C4`, `D6b` |
+| Simulation ne modifie aucun état | **oui** — `F2`, `E3` |
+| Preuves persistées cohérentes avec les transactions | **oui** — marqueur écrit dans la transaction |
+| Ne pas prétendre détecter une disparition simultanée | **oui** — `D6d` consigne la limite |
+| Aucune table, aucune migration | **oui** |
+| D6 modifié pour démontrer la correction | **oui** — non contourné |
+| Aucun quota rendu après recul d'horloge | **oui** — `B4` |
+| Conservation des horodatages, aucune perte d'historique | **oui** — `B4`, `B3` |
+| Reprise cohérente quand l'heure redevient valide | **oui** — `B4`, `B4b` |
+| Frontière normale des 24 h respectée | **oui** — `B2` |
+| Aucun blocage injustifié en fonctionnement normal | **oui** — `D6b`, `B5` |
+| Avance anormale examinée sans prétendre à une durée physique | **oui** — `B4c`, `[HYPOTHÈSE]` déclarée |
+| Aucune dépendance externe, horloge contrôlée | **oui** — `maintenant:` |
+
+## X.5 — Concurrence : aucune garantie dégradée
+
+Les deux correctifs ne touchent ni la lecture transactionnelle du quota, ni la
+vérification avant suppression, ni la comptabilisation atomique, ni le rollback,
+ni le plafond cumulé, ni la garde anti-déclenchement. **42/42 tests F-2 verts**,
+groupes `C` (atomicité) et `E` (concurrence) inclus.
+
+La limite **multi-processus** reste déclarée, sans refactorisation d'architecture.
+
+## X.6 — Rectification des performances
+
+Le coût d'exécution n'est **pas** indépendant du volume du stockage de manière
+générale. Le plafond de 100 borne les **suppressions**, pas les **examens**.
+Dans les scénarios mesurés, la boucle s'arrête au plafond avant d'avoir parcouru
+tout le stock — c'est ce qui borne le coût, pas une propriété générale. Les six
+grandeurs (stock, examinés, admissibles, supprimés, budget, passages) sont
+tabulées dans `RAPPORT_CLOTURE_E1C_CHANTIER56.md` §K.
+
+**Fin X.**
