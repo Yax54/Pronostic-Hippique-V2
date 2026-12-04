@@ -179,7 +179,10 @@ sont nommées ici pour être **détectées**, pas pour être évitées par hasar
   deux pronostics (décision validée), et cette adaptation n'est **pas faite**.
 - Il **ne prouve pas** qu'un échantillon de 44 courses suffira à entraîner quoi que ce soit.
   **Il dit le contraire** : à cette taille, aucune inférence robuste n'est possible.
-- Il **ne préempte aucune décision** sur la référence PMU seule.
+- Il **ne préemptait aucune décision** sur la référence PMU seule.
+  > ⚠️ **Actualisé par §9.** Cette décision a été **rendue le 4 décembre 2026**
+  > (B1, B3) : la référence PMU seule est **retenue** comme instrument
+  > d'évaluation interne, avec quatre bornes. Le §7 est conservé pour mémoire.
 
 ---
 
@@ -189,6 +192,104 @@ sont nommées ici pour être **détectées**, pas pour être évitées par hasar
 
 Ce document existe pour que la préparation ne soit **pas** improvisée, et pour que les
 verrous soient **connus avant** que le chantier ne s'ouvre.
+
+**Une seule branche : `main`. Aucun push sans autorisation.**
+
+---
+
+## §9 — MISE À JOUR DU 4 DÉCEMBRE 2026 (B7) — CE QUE L'AGENT DEVRA RÉUTILISER
+
+> ⚠️ Cette section **actualise** §7 : l'agent devra réutiliser des chaînes qui
+> **existent déjà** et qui n'avaient pas été recensées ici. Les inventaires
+> ci-dessous sont `[MESURÉ]` (lecture directe du code, numéros de ligne cités).
+
+### §9.1 — La chaîne de notification existe et fonctionne déjà
+
+Contrairement à ce que j'avais écrit, l'application **émet déjà** des alertes
+calculées par l'IA, et l'utilisateur **les reçoit**. La chaîne complète, dans
+l'ordre, est :
+
+| Maillon | Emplacement `[MESURÉ]` | Rôle |
+|---|---|---|
+| **Producteur** | `alert_service.dart:2957` `recalculerCoursesConseilIA` | décide quelles courses méritent un conseil |
+| **Filtrage** | `alert_service.dart:2928` `_filtrerCoursesSelonCriteresConseils` | applique les critères utilisateur |
+| **Anti-doublon** | `alert_service.dart:2870` `verifierNouvellesCoursesConseilIA` | évite de notifier deux fois la même course |
+| **Déclencheur** | `data_refresh_service.dart:950-959` | appelle le vérificateur à chaque rafraîchissement (périodique, 15 min) |
+| **Émission** | `alert_service.dart:1579` `_addAlert` | construit l'alerte |
+| **Canal** | `_sendNativeNotification` | notification système |
+| **Type** | `AlertType.conseilIA` (`:90`) | libellé `'🎯 Conseil IA'` (`:105`), couleur `0xFF4CAF7D` (`:120`), icône `Icons.stars` (`:135`) |
+| **Persistance** | clés `conseil_ia_notifies_v1` (`:2789`), `conseil_ia_resume_date` (`:2791`) | anti-doublon durable, remise à zéro quotidienne |
+
+**Conséquence pour l'agent `[DÉRIVÉ]`** : il n'a **pas** à créer de canal de
+notification. Il devra **lire** ce qui a été notifié, et **ne pas** doubler la
+chaîne existante. Toute duplication créerait deux sources de vérité pour un même
+conseil.
+
+### §9.2 — La référence PMU seule est un instrument interne, jamais un avis affiché
+
+**Décision `[DÉCLARÉ]` (B1, B3)** — L'agent pourra s'appuyer sur un classement
+par **cotes croissantes** comme point d'ancrage externe. Quatre bornes :
+
+1. Ce n'est **pas un troisième moteur** : il ne produit aucun `scoreIA`.
+2. **Aucun apprentissage** : lecture seule sur les cotes.
+3. **Invisible** dans les écrans normaux et dans les notifications.
+4. **Aucune fusion** avec l'IA : pas de pondération, pas de moyenne.
+
+`[RECTIFICATION]` Ma thèse antérieure de « redondance à 65 % » entre ce
+classement et l'IA est **retirée** : la saturation du critère `cote` (34,6 % des
+partants sur la valeur plancher, mesure du §3.2 de l'étude) rend les deux
+classements **non superposables** sur cette zone. Le partage de la **source**
+(les cotes PMU) reste un fait, mais il n'implique pas un partage de
+**classement**.
+
+### §9.3 — Les quatre repères temporels que l'agent devra nommer
+
+**Décision `[DÉCLARÉ]` (B2)** — Toute comparaison produite par l'agent devra
+déclarer son repère :
+
+| Repère | Existe en base ? `[MESURÉ]` | Valeur prédictive |
+|---|---|---|
+| **T1** — t₀ (première cote) | **NON** | oui, mais **indisponible** |
+| **T2** — T−10 | **NON** | oui, mais **indisponible** |
+| **T3** — cote directe (dernier relevé) | **OUI** | **aucune** : post-départ (§4.2 de l'étude) |
+| **T4** — post-départ | **OUI** | **aucune** |
+
+`[DÉRIVÉ]` Un rapport d'agent qui compare l'IA au marché à T3 mesure une
+information déjà connue au départ. Il **ne démontre rien** sur la compétence
+prédictive. C'est la limite la plus dure transmise à l'agent.
+
+### §9.4 — Le contrôle temporel n'est pas un diagnostic
+
+**Décision `[DÉCLARÉ]` (B4, B5)** — Sur les cotes post-départ, l'agent devra :
+
+- **vérifier** que l'instant du relevé est conforme à celui déclaré ;
+- **ne pas conclure** à un dysfonctionnement du moteur sur cette seule base.
+
+Un relevé post-départ est une **propriété du flux PMU**, pas une faute de
+conception prouvée. Confondre les deux ferait produire à l'agent des
+« corrections » non justifiées sur des éléments protégés.
+
+### §9.5 — Ce que le §9 ne prouve pas
+
+- Il **ne prouve pas** que la chaîne « Conseil IA » est exempte de défauts.
+  Aucun audit de cette chaîne n'a été conduit dans le chantier 56.
+- Il **ne prouve pas** que l'agent pourra conclure quoi que ce soit : le corpus
+  appariable reste de **22 courses / 249 participants** (§IX.6 du plan
+  technique), taille à laquelle **aucun écart modéré n'est significatif**.
+- Il **n'autorise aucun code**. Il recense ce qui existe, pour éviter une
+  réécriture inutile.
+
+---
+
+## §10 — POINT D'ARRÊT ACTUALISÉ
+
+**Aucun chantier ouvert. Aucun code. Aucune architecture décidée.**
+
+Ce qui est **acquis** : les recensements de §9 (chaîne de notification, bornes
+de la référence PMU, quatre repères temporels, statut du contrôle temporel).
+
+Ce qui **reste ouvert** : l'ouverture du chantier de l'agent, ses capacités, ses
+outils, et toute décision d'implémentation.
 
 **Une seule branche : `main`. Aucun push sans autorisation.**
 

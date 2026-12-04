@@ -3837,9 +3837,46 @@ navigation, affichage des résultats. **Aucun outil pertinent ne doit être oubl
 décidés. Ils sont enregistrés pour ne pas être perdus, et pour ne pas être présentés comme
 des fonctionnalités acquises.
 
-#### §24.5.1 — R-24.2 — Référence « PMU seule » comme troisième point de comparaison
+#### §24.5.1 — R-24.2 — Référence « PMU seule » : **PRINCIPE RETENU**
 
-**Statut : RÉFLEXION OUVERTE. Aucune décision. Aucune implémentation.**
+**Statut : PRINCIPE ARBITRÉ le 4 décembre 2026. Aucune implémentation.**
+
+> ⚠️ **Arbitrage rendu.** Le **principe** d'une référence comparative « PMU
+> seule » est **retenu** pour les futurs outils d'analyse. Ce qui reste ouvert
+> est la **méthode technique**, pas l'opportunité.
+
+Ce que la référence PMU seule **est** :
+
+- une **référence comparative** d'évaluation ;
+- un **outil de mesure** de l'avantage prédictif de nos mécanismes face au
+  marché.
+
+Ce que la référence PMU seule **n'est pas** :
+
+- **pas** une troisième IA ;
+- **pas** un moteur de pronostic ;
+- **pas** un troisième pronostic visible dans les écrans habituels ;
+- **pas** un objet d'apprentissage (aucun apprentissage, aucun coefficient).
+
+**Aucun mécanisme de fusion supplémentaire n'est créé.** Le « Pronostic IA + PMU »
+**est déjà** la synergie entre l'IA et les informations actualisées : il n'y a
+rien à ajouter.
+
+**Méthode retenue** : le **classement par cotes croissantes** constitue la
+première référence comparative, simple et pertinente. Aucune formule complexe
+n'est validée.
+
+`[RECTIFICATION]` Mon argument antérieur selon lequel la redondance partielle
+avec `_scoreCote` « réduirait fortement l'intérêt » de la référence PMU seule
+**est écarté**. Il était de surcroît fragilisé par mes propres mesures
+(`_scoreCote` sature à 34,6 % sur le plancher 10.0, donc le classement par
+cotes et le classement `_scoreCote` **ne coïncident pas**). La comparaison
+reste pertinente : elle mesure un avantage face au marché, sans prétendre
+démontrer la contribution causale de chaque critère.
+
+**Ce qui reste à démontrer** (non arbitré, non implémenté) : probabilités
+implicites normalisées, évolution des cotes, `nombreIndicateurTendance`. Leur
+sémantique n'est pas établie. **Aucun nouveau coefficient n'est validé.**
 
 Question posée : mesurer la **valeur ajoutée réelle de l'IA** face au marché, en comparant
 trois références : (1) IA initiale, (2) PMU seule, (3) IA + PMU.

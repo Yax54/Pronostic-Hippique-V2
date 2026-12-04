@@ -345,14 +345,45 @@ responsabilité propre. **Ils ne doivent jamais être fusionnés** `[DÉCLARÉ]`
 | Plan technique de réalisation | **VALIDÉ** |
 | **É0** | **TERMINÉ ET VALIDÉ** |
 | **É1-A** | **TERMINÉ** |
+| **É1-C** | **IMPLÉMENTÉ, TESTÉ (67 tests), NON ACTIVÉ** — voir §7.5 |
 
 ### §7.2 — Ce qui est partiel — et ne doit PAS être présenté comme terminé
 
 | Jalon | État exact |
 |---|---|
 | **É1-B** | **Socle de raccordement réalisé et testé, mais NON RACCORDÉ à un déclencheur de production.** Disponible, pas actif. |
-| **É1-C** | **Conception documentée uniquement. Ni implémentée, ni activée.** |
-| **É1 (dans son ensemble)** | **NON TERMINÉE.** |
+| **É1-C** | **Implémenté et testé le 4 décembre 2026** (service `PurgePronosticsSqlite`, 67 tests). **Désactivé en production** : `kPurgeE1CActivatee = false`. Aucune suppression réelle n'a jamais eu lieu. |
+| **É1 (dans son ensemble)** | **NON TERMINÉE** — la purge n'est pas activée. |
+
+### §7.5 — É1-C au 4 décembre 2026 : ce qui est fait, ce qui ne l'est pas
+
+**Fait `[MESURÉ]` :**
+
+| Élément | Preuve |
+|---|---|
+| Service de purge `PurgePronosticsSqlite` | `lib/data/connaissances/_services/purge_pronostics_sqlite.dart` |
+| Collecte des 4 sources sans court-circuit | Temps 1 de l'algorithme, règles R0–R10 en Temps 2 |
+| **Préparation explicite de S2 et L0** avant toute conclusion | `if (!_s2.estCharge) await _s2.charger();` — corrige le défaut « non chargée = vide » |
+| État des dépendances déclaré dans le rapport | champ `dependances` (`sourcePrete` / `sourceDouteuse` / `sourceIndisponible`) |
+| 67 tests (44 + 23) | `e1c_purge_pronostics_test.dart`, `e1c_purge_sources_reelles_test.dart` |
+| Accroche dans `main.dart` **après** `runApp` | 14 lignes, désactivée par défaut |
+
+**Non fait, et qu'il ne faut pas laisser croire fait `[MESURÉ]` :**
+
+1. **La purge n'est pas activée.** `kPurgeE1CActivatee = false`. Un seul
+   passage réel supprimerait des lignes ; cela n'a jamais été exécuté.
+2. **Aucune mesure de volume réel.** Le nombre de candidats dans une base de
+   production n'est pas connu (limite R-1). La limitation à 100 suppressions
+   par passage n'a donc **pas** été confrontée à un volume réel.
+3. **`archive = 1` n'est jamais produit par le code de production** (limite R-4) :
+   la protection par archivage est écrite et testée, mais son déclencheur réel
+   n'existe pas.
+4. **La source S3 (`courses.statut`) est écrasable** par `upsertCourse` : le
+   statut `COURSE_ANNULEE` peut être remplacé (limite Z1). La branche
+   `ADMISSIBLE` (R8) n'est donc pas protégée contre un écrasement de statut.
+
+**Conséquence honnête `[DÉRIVÉ]` :** « É1-C est implémenté et testé » est
+**exact**. « Les pronostics SQLite sont purgés » serait **faux**.
 
 ### §7.3 — Ce qui n'est pas commencé
 
@@ -360,16 +391,23 @@ responsabilité propre. **Ils ne doivent jamais être fusionnés** `[DÉCLARÉ]`
 
 ### §7.4 — La limitation à ne jamais masquer
 
-> **La protection effective des pronostics SQLite contre une future purge
+> **La protection effective des pronostics SQLite contre une purge
 > n'est PAS encore opérationnelle.**
 
-Trois raisons cumulatives, toutes mesurées :
-1. Aucun exécuteur de purge SQLite n'existe (donc rien à protéger d'un exécuteur absent) — **mais** la protection deviendra nécessaire dès qu'il existera.
-2. Le raccordement `resultat_officiel` fonctionne, **mais n'est branché sur aucun déclencheur de production** (L5). Un pronostic dont le résultat est disponible **ne sera pas marqué automatiquement** aujourd'hui.
-3. É1-C n'est qu'une conception.
+Trois raisons cumulatives :
+
+1. **Un exécuteur de purge existe désormais** (É1-C, 4 décembre 2026) — mais il
+   est **désactivé** (`kPurgeE1CActivatee = false`). La protection est donc
+   écrite et testée, **pas active**. `[MESURÉ]`
+2. Le raccordement `resultat_officiel` fonctionne, **mais n'est branché sur aucun
+   déclencheur de production** (L5). Un pronostic dont le résultat est disponible
+   **ne sera pas marqué automatiquement** aujourd'hui. `[MESURÉ]`
+3. `archive = 1` **n'est jamais écrit par le code de production** (limite R-4) :
+   la branche de protection par archivage est inatteignable en l'état. `[MESURÉ]`
 
 **Conséquence honnête `[DÉRIVÉ]` :** dire « les pronostics sont protégés » serait
-**faux**. Dire « le socle permettant de les protéger existe et est testé » est
+**faux**. Dire « le service de purge existe, il est testé sur 67 cas, il est
+désactivé, et la protection par archivage n'est pas encore déclenchable » est
 **exact**.
 
 ---

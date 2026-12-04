@@ -1,9 +1,12 @@
 # ÉTUDE — RÉFÉRENCE « PMU SEULE » — CHANTIER 56
 
-**Statut : RÉFLEXION NON ARBITRÉE.** Ce document n'autorise aucune fonctionnalité.
-Il instruit une question posée, il ne la tranche pas.
+**Statut : PRINCIPE ARBITRÉ LE 4 DÉCEMBRE 2026 — voir §17.**
+Ce document autorise un **instrument d'évaluation interne**. Il n'autorise
+**aucune fonctionnalité visible par l'utilisateur**, aucun troisième moteur,
+aucun apprentissage.
 
 **Date de rédaction :** 3 décembre 2026.
+**Dernière mise à jour :** 4 décembre 2026 (§17 — arbitrages B1 à B5).
 **Branche :** `main` uniquement.
 **Portée :** documentaire et métrologique. **Aucune ligne de `lib/` modifiée.**
 
@@ -508,13 +511,129 @@ arbitrer, non validé.**
 
 ## §16 — POINT D'ARRÊT
 
-**Aucune fonctionnalité n'est autorisée par ce document.**
+**Aucune fonctionnalité visible n'est autorisée par ce document.**
 
 Ce qui est **acquis** : les mesures des §2 à §7, reproductibles sur le corpus du dépôt.
 
-Ce qui **reste ouvert** : la décision d'instruire ou non une référence PMU seule, sa
-définition, son instant, sa règle pour les 4,2 % sans cote, et son éventuel affichage.
+Ce qui **reste ouvert au 3 décembre 2026** : la décision d'instruire ou non une
+référence PMU seule, sa définition, son instant, sa règle pour les 4,2 % sans cote,
+et son éventuel affichage.
 
-**Une seule branche : `main`. Aucune modification de `lib/`. Aucun push sans autorisation.**
+> ⚠️ **Ce §16 est conservé tel quel pour mémoire.** Il décrit l'état du 3 décembre.
+> Les arbitrages du 4 décembre sont consignés au §17 et **prévalent** sur lui.
+
+---
+
+## §17 — ARBITRAGES RENDUS LE 4 DÉCEMBRE 2026 (B1 À B5)
+
+> Les cinq arbitrages ci-dessous sont des **décisions utilisateur**. Ils sont
+> `[DÉCLARÉ]` : ils ne sont ni mesurés ni dérivés ici. Chaque fois que je les
+> rattache à une mesure, la mesure est citée avec sa section d'origine.
+
+### §17.1 — B1 : le principe est RETENU, sous quatre bornes
+
+**Décision `[DÉCLARÉ]`** — Une référence « PMU seule » est retenue comme
+**instrument d'évaluation interne** du chantier 56. Elle est bornée par quatre
+interdictions cumulatives :
+
+| # | Interdiction | Formulation exacte |
+|---|---|---|
+| 1 | **Ce n'est pas un troisième moteur de pronostic** | elle n'alimente ni `ZoneTurfService`, ni `partantsParRang`, ni aucun `scoreIA`. Elle produit un *classement de contrôle*, jamais un *pronostic*. |
+| 2 | **Aucun apprentissage** | elle ne touche ni la descente de gradient, ni les poids (Σ = 1,26), ni l'ELO, ni la mémoire IA, ni aucune des 19 blessures protégées. Elle est **lecture seule** sur les cotes. |
+| 3 | **Invisible dans les écrans normaux** | elle ne doit apparaître ni dans la fiche de course, ni dans l'écran de pronostic, ni dans les notifications. Usage confiné aux outils de laboratoire et de diagnostic. |
+| 4 | **Aucun mécanisme de fusion nouveau** | on n'ajoute ni pondération, ni moyenne, ni arbitrage entre « IA » et « marché ». Le classement par cotes est calculé, il n'est pas hybridé. |
+
+**Justification de l'utilité, sans la surévaluer** `[DÉRIVÉ]` : le §13 établit que
+l'intérêt est **élevé** pour le diagnostic et l'analyse d'erreurs, **moyen** pour la
+détection de dérive, et **faible et risqué** pour un affichage utilisateur (§14).
+L'instrument est donc retenu **là où il est utile**, et récusé là où il ne l'est pas.
+
+### §17.2 — B2 : quatre repères temporels, pour le futur Bloc 2
+
+**Décision `[DÉCLARÉ]`** — Toute comparaison future devra nommer explicitement son
+repère temporel. Quatre repères sont retenus :
+
+| Repère | Instant | Ce qu'il mesure | Disponibilité `[MESURÉ]` |
+|---|---|---|---|
+| **T1 — t₀** | ouverture / première cote connue | le marché « initial », comparable à l'IA initiale | **inexistant en base** (§9) |
+| **T2 — T−10** | 10 minutes avant le départ | le marché « stabilisé » | **inexistant en base** (§9) |
+| **T3 — cote directe** | dernier relevé avant départ | le marché « final » | **existant**, c'est la cote utilisée par l'IA (§4.1) |
+| **T4 — post-départ** | après le départ | **aucune valeur prédictive** ; sert uniquement au contrôle de conformité temporelle | existant, mais **à ne pas utiliser en évaluation** |
+
+`[DÉRIVÉ]` Le §4.2 démontre que la cote consommée par l'IA est **post-départ**. Une
+comparaison honnête au repère T3 est donc **temporellement cohérente avec l'IA**,
+mais **inutilisable comme preuve de compétence prédictive** : l'information du
+départ y est déjà contenue. Seuls T1 et T2 autoriseraient une évaluation
+prédictive, et **ni l'un ni l'autre n'est stocké** (§9).
+
+> **Ce que cela impose au Bloc 2** : avant toute conclusion de performance, il
+> faudra soit **constituer** T1/T2, soit **déclarer** que la comparaison porte sur
+> T3 et n'a donc **pas** de valeur prédictive. Il n'y a pas de troisième voie.
+
+### §17.3 — B3 : « PMU seule » = classement par cotes croissantes — et ma thèse de redondance est retirée
+
+**Définition retenue `[DÉCLARÉ]`** — « PMU seule » désigne le **classement des
+partants par cote croissante** (favori = cote la plus basse), au repère temporel
+choisi selon §17.2. Rien d'autre. Pas de normalisation cachée, pas de score
+composite.
+
+**`[RECTIFICATION]` — ma thèse de « redondance à 65 % » est retirée.**
+Le §2.2 l'avait dérivée d'une lecture du poids du critère `cote`. Or le §3.2
+`[MESURÉ]` établit que **le critère `cote` sature** : 34,6 % des partants
+occupent la valeur plancher. Autrement dit, pour plus d'un tiers du corpus,
+le critère `cote` **ne discrimine plus rien**.
+
+`[DÉRIVÉ]` Conséquence que j'aurais dû tirer plus tôt : **le classement par
+cotes croissantes et le classement induit par `_scoreCote` ne coïncident pas**
+sur la zone saturée. Ils peuvent donc produire des ordres différents, et
+l'un n'est pas une copie de l'autre. La « redondance » que j'annonçais comme
+un fait était au mieux une **hypothèse sur la zone non saturée**, non mesurée.
+Elle ne doit plus être citée comme un argument.
+
+**Ce qui subsiste, en revanche** `[MESURÉ]` : le §2.1 montre que les trois
+références **partagent une source commune** (les cotes PMU). Ce partage n'est
+pas une redondance de classement, c'est une **dépendance de source** : il
+interdit de présenter les trois références comme trois avis indépendants
+(§14, raison 1). Cette objection-là **reste valable**, et elle suffit à
+justifier le maintien de l'instrument **hors de tout écran utilisateur**.
+
+### §17.4 — B4 : cotes post-départ — conformité temporelle, pas diagnostic de dysfonctionnement
+
+**Décision `[DÉCLARÉ]`** — Sur les cotes post-départ, la position est simple et
+ne doit pas être durcie : **vérifier la conformité temporelle**, rien de plus.
+
+- On **constate** un fait : le dernier relevé de cote consommé est postérieur au
+  départ (§4.2, `[MESURÉ]`).
+- On **vérifie** un point unique : que l'instant du relevé est bien celui
+  déclaré, et que la chaîne de lecture ne mélange pas des repères.
+- On **ne conclut pas** à un dysfonctionnement. Un relevé post-départ n'est pas
+  en soi une faute : c'est une **propriété du flux PMU**, pas une erreur de
+  conception prouvée.
+
+**Interdit** `[DÉCLARÉ]` : transformer cette observation en « défaut confirmé »,
+en régression, ou en argument pour modifier le moteur. Aucune correction n'est
+autorisée sur cette base.
+
+### §17.5 — B5 : ce que le §17 change dans le corpus documentaire
+
+| Affirmation antérieure | Statut au 4 décembre 2026 |
+|---|---|
+| « La référence PMU serait redondante à 65 % » | **RETIRÉE** (§17.3) — fragilisée par la saturation mesurée au §3.2 |
+| « Un troisième pronostic visible est dangereux » | **MAINTENUE** (§17.1 borne 3, §17.2, §14) |
+| « L'IA et le marché partagent une source » | **MAINTENUE et reformulée** : dépendance de source, pas redondance de classement (§17.3) |
+| « La cote utilisée est post-départ » | **MAINTENUE comme fait**, requalifiée en **constat de conformité**, pas en diagnostic (§17.4) |
+| « t₀ / T−10 sont nécessaires à une évaluation prédictive » | **MAINTENUE** (§17.2) |
+| « Une évaluation par cotes a un intérêt de diagnostic » | **MAINTENUE**, bornée au §13 |
+
+### §17.6 — Ce que le §17 ne prouve pas
+
+- Il **ne prouve pas** que l'instrument PMU seule sera statistiquement
+  exploitable : le corpus appariable reste de **22 courses / 249 participants**
+  (§12, C12). Aucun écart modéré n'y sera significatif.
+- Il **ne prouve pas** que le classement par cotes est « meilleur » que l'IA :
+  aucune mesure de performance n'est faite dans ce document.
+- Il **ne fournit pas** T1 ni T2 : ils n'existent pas (§9).
+- Il **n'autorise aucune** ligne de code. À ce jour, **aucune implémentation**
+  de la référence PMU seule n'existe dans `lib/`.
 
 **Fin du document.**

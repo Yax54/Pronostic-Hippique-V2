@@ -833,47 +833,142 @@ priorité des résultats officiels validées en É1-B.
 
 ---
 
-## 17. Point de décision — **[ACTUALISÉ]**
+## 17. Arbitrages rendus — **[ACTUALISÉ LE 4 DÉCEMBRE 2026]**
 
-La conception est **complète et non implémentée**. **Trois arbitrages** vous
-appartiennent et je ne les trancherai pas seul :
+Cette section ne pose plus de questions : elle **enregistre les décisions
+rendues** et l'état exact de ce qui est démontré. Elle remplace la version
+précédente, qui attendait encore D1, D2 et D3.
 
-### D1 — La preuve d'absence (le point décisif) — **[RÉDUIT APRÈS LA MESURE DE S3]**
+### 17.1 Politique de conservation — INCHANGÉE
 
-`[MESURÉ]` La source **S3** (`courses.statut`, statut PMU publié et persisté) offre
-une preuve d'absence **réelle** pour le seul cas `COURSE_ANNULEE` (7 courses sur
-316 dans les fixtures). Le choix se réduit donc à :
+| Règle | État |
+|---|---|
+| Résultat officiel rattaché ⇒ conservation **sans limite** | maintenue |
+| Aucun résultat ⇒ suppression **au-delà de 90 jours** | maintenue |
+| Rallongement à 120 jours | **REFUSÉ** |
+| Délai de garde supplémentaire de 30 jours | **REFUSÉ (D2)** |
+| Doute sur une source ⇒ conservation | maintenue |
+| Schéma SQLite | **v4**, inchangé |
+| `kPurgeE1CActivee` | **`false`** |
 
-- **Option A (par défaut, recommandée)** : purger **uniquement** les lignes dont
-  la course porte `statut = 'COURSE_ANNULEE'`, avec `ordreArrivee`/drapeau
-  `null`. Purge **partielle mais prouvée**. Aucune perte possible.
-- **Option B (élargissement)** : accepter en outre qu'une absence d'entrée
-  **au-delà d'un délai de garde** vaille preuve. Cela **sort du périmètre prouvé**
-  et **modifie la politique de conservation** ⇒ votre accord explicite requis.
+`[MESURÉ]` `kAgeMinimumJoursPurge = 90` est **importé** de
+`kMaxPronosticsAgeJours` (`chaine_financiere_officielle.dart`) et **non
+redéfini** : une seule source de vérité, aucune dérive possible.
 
-> `[DÉRIVÉ]` **Sans réponse à D1, É1-C ne peut pas être implémentée** : c'est la
-> condition (C6), donc le cœur de la décision de suppression.
->
-> `[DÉRIVÉ]` **Option A est implémentable sans toucher à la politique** : elle
-> applique `pronostics_actifs` (purge 90 j sans résultat) **là où l'absence est
-> démontrée**, et conserve partout ailleurs. Option B, non.
+### 17.2 D1 — Population admissible : **Option A**, première population démontrable
 
-### D2 — Le délai de garde — **[NE S'APPLIQUE QU'EN OPTION B]**
+**Décision rendue.** L'**Option A** est retenue comme **première population
+démontrable** : les lignes dont la course porte `statut = 'COURSE_ANNULEE'`.
 
-`[DÉRIVÉ]` Si **Option A** est retenue (purge des seules courses prouvées
-annulées), **aucun délai de garde n'est nécessaire** : une course annulée ne
-recevra jamais de résultat. D2 devient sans objet.
+> ⚠️ **L'Option A n'est PAS une restriction métier définitive.** Elle ne dit
+> pas « seules les courses annulées seront un jour purgées ». Elle dit : « à ce
+> jour, c'est la seule population dont l'absence de résultat est **démontrable
+> par une source existante** ». Toute formulation qui transformerait ce constat
+> technique en règle de gestion serait une trahison de la décision.
 
-Si **Option B** est retenue : **30 jours** après les 90 jours (soit 120 jours au
-total) ? Votre §2 fixe la purge à « plus de 90 jours » ; un délai de garde
-**repousse** la suppression, il ne la rend pas plus facile.
+### 17.3 D2 — Délai de garde : **REFUSÉ**
 
-### D3 — Le budget de démarrage
+**Décision rendue.** Aucun rallongement. Ni 120 jours, ni « 90 + 30 ». La
+politique reste **strictement** celle des 90 jours. Conséquence directe : D2
+est **sans objet** et ne doit plus être présenté comme une option ouverte.
 
-**1 500 ms** est-il acceptable, ou faut-il un autre plafond ?
+### 17.4 D3 — Budget de temps : **objectif technique, pas garantie**
 
----
+**Décision rendue.** `1 500 ms` (`kBudgetCibleMs`) est un **objectif**. Ce n'est
+**pas** un plafond de durée garanti. Le rapport publie la durée **réellement
+mesurée** (`dureeMs`) et le drapeau `budgetDepasse`. Une formulation qui
+présenterait 1 500 ms comme une borne garantie serait fausse.
 
-**Aucune ligne de code de purge ne sera écrite avant votre réponse sur D1, D2
-et D3. Aucun push, aucune migration, aucune table `c56_*`, aucune suppression
-réelle, aucune activation.**
+`[MESURÉ]` Le budget n'est pas une règle métier : un dépassement **n'annule
+aucune suppression déjà faite**, il **arrête** le passage et le curseur permet
+la reprise.
+
+### 17.5 P6 — Plafond opérationnel : 100 suppressions / 24 h
+
+**Décision rendue.** `kPlafondSuppressionsParPassage = 100` et
+`kIntervalleEntrePassages = 24 h` sont **provisoires** et **opérationnels**.
+
+> ⚠️ Ce sont des protections de charge, **pas** des règles de conservation.
+> Ils ne démontrent **pas** que l'arriéré se résorbe assez vite : le débit réel
+> n'a **pas** été mesuré (voir §17.8, limite R-1).
+
+### 17.6 Le risque résiduel sur le statut officiel local (Z1) — **DÉCLARÉ, NON NUL**
+
+`[MESURÉ]` `upsertCourse` écrit `statut` **sans condition**
+(`depot_sqlite.dart:992`). Un statut `COURSE_ANNULEE` peut donc être **écrasé**
+par une valeur ultérieure. Le service en tire les conséquences :
+
+- R8 exige `S3 == COURSE_ANNULEE` **au moment de l'examen** ;
+- `_supprimerSousVerrou` **relit** le statut dans la transaction et **refuse**
+  si la valeur a changé (`L3`) ;
+- un statut écrasé par `connue` ⇒ **conservation** (`F3`) ;
+- un statut inconnu ⇒ **conservation** (`F2`, `B4`).
+
+**Aucune affirmation de risque nul ne doit être faite.** Ce qui est démontré
+est : « le risque est borné par une relecture sous verrou et par la règle de
+conservation au doute ». Ce qui n'est **pas** démontré est : « le risque
+n'existe pas ».
+
+### 17.7 État de l'implémentation
+
+`[MESURÉ]` Sont implémentés et testés :
+
+- `PronosticCandidat` + 3 primitives de dépôt (`lireCandidatsPurge`,
+  `pronosticParEmpreinte`, `supprimerPronosticParEmpreinte`) ;
+- `PurgePronosticsSqlite` : deux modes, 19 motifs, curseur déterministe,
+  plafond, budget, intervalle, relecture sous verrou ;
+- **préparation explicite de S2** (voir §17.9) ;
+- accroche `main.dart` **après `runApp`**, gardée par `kPurgeE1CActivee = false`.
+
+**Totaux de tests** : 44 (fichier principal) + 23 (sources réelles) = **67**.
+La suite intégrale est rejouée après ces ajouts ; son résultat figure au
+rapport de fin de jalon, pas dans ce document.
+
+### 17.8 Limites résiduelles — **à ne pas lire comme des succès**
+
+| Réf. | Limite | Statut |
+|---|---|---|
+| **R-1** | Volumes réels (nombre de candidats, durée réelle d'un passage, vitesse de résorption de l'arriéré) **non mesurés** | déclaré |
+| **R-2** | La **file d'attente** de S2 corrompue est **silencieusement ignorée** (`_decoderMapEntrees` a son propre `catch (_)`) : aucun signal, donc aucune protection. Classe **protégée**, non corrigée | démontré par test `P6` |
+| **R-3** | Une entrée L0 **présente mais vide** existe en mémoire mais **n'est pas durable** : `lireOrdreArrivee` la refuse au décodage. L'état testé (`Q7/Q9`) ne survit pas à un redémarrage | démontré par test `Q7/Q9` |
+| **R-4** | `archive = 1` n'est **jamais produit** par la production : la branche est testée, pas observée | déclaré |
+| **R-5** | Z1 (statut annulé écrasable) **borné mais non supprimé** | §17.6 |
+| **R-6** | Aucune activation en production : aucune suppression réelle n'a eu lieu | `kPurgeE1CActivee = false` |
+
+### 17.9 Le fait d'initialisation, démontré par le code
+
+`[MESURÉ]` Recherche exhaustive dans `lib/` :
+
+| Source | Appels explicites à `charger()` | Verdict |
+|---|---|---|
+| **S2** `ResultatOfficielRepository` | **AUCUN** | **non chargée de façon fiable** |
+| **L0** `ArriveeOfficielleService` | `main.dart:113` (avant `runApp:185`), `zone_turf_service.dart:894` | **chargée avant le démarrage** |
+
+`[MESURÉ]` `charger()` de S2 n'est appelé qu'**en interne**, en deux points :
+`enregistrer()` (`:701`) et `restaurerDepuisBackup()` (`:941`). Son **lecteur**
+`entreePourIdentite` (`:669`) lit `_shards[mois]?[cle]` et **ne charge pas** :
+sur une source jamais chargée, il rend `null` pour **toute** course —
+indiscernable d'une absence réelle.
+
+**Conséquence.** Sans préparation, R8 serait atteignable **à tort**. Le service
+prépare donc S2 explicitement, en **réutilisant** `charger()` — jamais un
+second mécanisme —, et déclare l'état obtenu dans `RapportPurge.dependances`.
+
+**Pourquoi c'est sûr.** `charger()` est idempotent (`if (_charge) return`,
+`:573`) et déduplique un chargement en cours (`_chargementEnCours`, `:574`) ;
+il ne lit que `SharedPreferences` (aucune requête réseau) ; `derniereErreur`
+est lu **après**, donc une erreur n'est jamais masquée.
+
+> **Règle validée et appliquée** : *une source non chargée n'est jamais une
+> source vide*. Si la préparation n'aboutit pas, la source est
+> `sourceDouteuse` ou `sourceIndisponible`, et **aucune suppression** n'est
+> faite (tests `S1b`, `S4`).
+
+### 17.10 Ce que ce document ne prétend pas
+
+- Il ne prétend pas que la purge partielle réalisable aujourd'hui **modifie la
+  politique générale**. Elle l'**applique** là où l'absence est démontrée.
+- Il ne prétend pas que le risque Z1 est nul.
+- Il ne prétend pas que les volumes réels sont connus.
+- Il ne prétend pas que l'activation en production est acquise : elle reste
+  **interdite** jusqu'à votre validation explicite.

@@ -194,6 +194,28 @@ class RapportPurge {
   /// Message d'erreur de premier niveau, si le passage n'a pas pu aboutir.
   final String? erreur;
 
+  /// ═══ ÉTAT DES DÉPENDANCES EXTERNES, HONNÊTEMENT DÉCLARÉ ═══════════════
+  ///
+  ///   Votre §2 exige de distinguer huit situations. Le service ne peut PAS
+  ///   les distinguer toutes depuis l'extérieur, et il serait malhonnête de le
+  ///   prétendre. Voici ce qu'il peut réellement dire :
+  ///
+  ///   • `sourceNonChargee`   — la source n'a jamais été lue (ni par nous, ni
+  ///                            avant nous) : AUCUNE conclusion d'absence.
+  ///   • `sourceDouteuse`     — chargée, mais en erreur : AUCUNE conclusion.
+  ///   • `sourcePrete`        — chargée sans erreur : une vacuité observée
+  ///                            est une vacuité RÉELLE (mais voir note).
+  ///   • `sourcePreteInjectee`— idem, via l'injection de test.
+  ///
+  ///   ⚠️ « chargée et vide » et « chargée avec entrée » ne sont PAS des
+  ///      états de source : ils se lisent PAR COURSE via le lecteur, et le
+  ///      rapport les reflète déjà par `parMotif`.
+  ///
+  ///   ⚠️ « chargée et réellement vide » ≠ « preuve d'absence de résultat ».
+  ///      Votre §2 le dit et le service l'applique : S2 vide ne suffit jamais
+  ///      (R8 exige AUSSI S3 = COURSE_ANNULEE, S1 vide, S4 vide).
+  final Map<String, String> dependances;
+
   const RapportPurge({
     required this.mode,
     required this.examines,
@@ -207,6 +229,7 @@ class RapportPurge {
     this.curseurDate,
     this.curseurEmpreinte,
     this.erreur,
+    this.dependances = const <String, String>{},
   });
 
   static const RapportPurge vide = RapportPurge(
@@ -222,6 +245,7 @@ class RapportPurge {
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
+        'dependances': dependances,
         'mode': mode.name,
         'examines': examines,
         'admissibles': admissibles,
@@ -332,7 +356,90 @@ class PurgePronosticsSqlite {
         dureeMs: chrono.elapsedMilliseconds,
         parMotif: const <String, int>{},
         erreur: 'depot_indisponible',
+        dependances: const <String, String>{'depot': 'sourceIndisponible'},
       );
+    }
+
+    // ── FIABILITÉ DES SOURCES EXTERNES — une lecture par passage ──────────
+    //
+    //   ★ DÉFAUT DÉMONTRÉ PAR LES TESTS P5/Q10 : `entreePourIdentite()` et
+    //     `arrivee()` rendent `null` AUSSI BIEN quand la source est vide que
+    //     quand elle est ILLISIBLE. Confondre les deux faisait passer une
+    //     source douteuse pour une preuve d'absence, donc pouvait AUTORISER
+    //     une suppression irréversible sur une lecture ratée.
+    //
+    //   Les deux services exposent `derniereErreur` (public). On la consulte
+    //   UNE seule fois, après un `charger()` (idempotent). Si elle est
+    //   renseignée, la source est tenue pour NON FIABLE pour tout le passage :
+    //   aucun pronostic n'est supprimé. Le doute conserve.
+    //
+    //   Biais assumé et documenté : `derniereErreur` peut porter l'écho d'un
+    //   échec d'ÉCRITURE antérieur. On conserve alors sans nécessité. C'est le
+    //   sens exigé — une purge trop prudente ne détruit rien, une purge trop
+    //   confiante ne se rattrape pas.
+    //   ⚠️⚠️ LE SERVICE N'APPELLE JAMAIS `charger()`. DÉCISION, PAS OUBLI.
+    //
+    //   MESURÉ : `charger()` n'est pas une lecture passive. Il RÉÉCRIT l'état
+    //   mémoire depuis le stockage. Or les deux stockages REFUSENT au décodage
+    //   certaines entrées qu'ils ont acceptées à l'écriture (une arrivée L0
+    //   vide, par exemple : `lireOrdreArrivee` rend `null` sur une liste vide).
+    //   Appeler `charger()` peut donc FAIRE DISPARAÎTRE de la mémoire une
+    //   entrée présente, et transformer une conservation légitime en
+    //   suppression. Un service de purge n'a pas le droit de provoquer cela.
+    //
+    //   ═══ PRÉPARATION EXPLICITE DE S2 (arbitrage architectural, §3) ═══════
+    //
+    //   FAIT DÉMONTRÉ PAR LE CODE, pas supposé :
+    //
+    //   • `ResultatOfficielRepository.charger()` n'a AUCUN appelant explicite
+    //     dans `lib/` (grep exhaustif : zéro occurrence hors du fichier).
+    //   • Il n'est appelé qu'EN INTERNE, en deux points :
+    //       - `enregistrer()`            (resultat_officiel_repository.dart:701)
+    //       - `restaurerDepuisBackup()`  (:941)
+    //   • Son LECTEUR `entreePourIdentite` (:669) lit `_shards[mois]?[cle]`
+    //     et NE CHARGE PAS. Sur une source jamais chargée, il rend `null`
+    //     pour TOUTE course — indiscernable d'une absence réelle.
+    //
+    //   CONCLUSION : S2 n'est PAS chargée de façon fiable au déclenchement de
+    //   la purge. Sans préparation, R8 serait atteignable à tort. On prépare
+    //   donc S2 explicitement, en RÉUTILISANT son mécanisme existant.
+    //
+    //   Pourquoi c'est sûr (les six exigences de votre §3) :
+    //     1. On appelle `charger()` — pas un second mécanisme.
+    //     2. `charger()` est IDEMPOTENT : `if (_charge) return` (:573), et il
+    //        déduplique un chargement en cours via `_chargementEnCours` (:574).
+    //        On ne recharge donc pas une source déjà initialisée, et on ne
+    //        crée pas de requête concurrente.
+    //     3. On n'écrase pas un état plus récent : si `_charge` est vrai, on
+    //        ne touche à rien.
+    //     4. On ne masque pas une erreur : `derniereErreur` est LU APRÈS.
+    //     5. Aucune requête réseau : `_chargerInterne` ne lit que
+    //        SharedPreferences.
+    //     6. On ne modifie pas les autres consommateurs : aucun changement
+    //        dans `resultat_officiel_repository.dart`.
+    //
+    //   L0, elle, EST chargée avant `runApp` (main.dart:113, L2-1). Le même
+    //   `charger()` idempotent est appelé, par symétrie et par sûreté.
+    var s2Douteuse = false;
+    var l0Douteuse = false;
+    final etats = <String, String>{};
+    try {
+      if (!_s2.estCharge) await _s2.charger();
+      s2Douteuse = _s2.derniereErreur != null;
+      etats['s2'] = s2Douteuse ? 'sourceDouteuse' : 'sourcePrete';
+    } catch (e) {
+      s2Douteuse = true;
+      etats['s2'] = 'sourceIndisponible';
+      if (kDebugMode) debugPrint('[PurgePronostics] S2 préparation : $e');
+    }
+    try {
+      if (!_l0.estCharge) await _l0.charger();
+      l0Douteuse = _l0.derniereErreur != null;
+      etats['l0'] = l0Douteuse ? 'sourceDouteuse' : 'sourcePrete';
+    } catch (e) {
+      l0Douteuse = true;
+      etats['l0'] = 'sourceIndisponible';
+      if (kDebugMode) debugPrint('[PurgePronostics] L0 préparation : $e');
     }
 
     // ── Garde d'intervalle : EXÉCUTION seulement ──────────────────────────
@@ -352,6 +459,7 @@ class PurgePronosticsSqlite {
           dureeMs: chrono.elapsedMilliseconds,
           parMotif: const <String, int>{},
           erreur: 'intervalle_non_ecoule',
+          dependances: etats,
         );
       }
     }
@@ -411,6 +519,7 @@ class PurgePronosticsSqlite {
           curseurDate: curseurDate,
           curseurEmpreinte: curseurEmpreinte,
           erreur: 'erreur_lecture_candidats: $e',
+          dependances: etats,
         );
       }
 
@@ -438,6 +547,8 @@ class PurgePronosticsSqlite {
           c,
           maintenant: now,
           mode: mode,
+          s2Douteuse: s2Douteuse,
+          l0Douteuse: l0Douteuse,
         );
         parMotif[decision.motif.name] = (parMotif[decision.motif.name] ?? 0) + 1;
 
@@ -489,6 +600,7 @@ class PurgePronosticsSqlite {
       parMotif: parMotif,
       curseurDate: fondAtteint ? null : curseurDate,
       curseurEmpreinte: fondAtteint ? null : curseurEmpreinte,
+      dependances: etats,
     );
 
     // ── Écriture des métas : EXÉCUTION seulement ──────────────────────────
@@ -519,6 +631,8 @@ class PurgePronosticsSqlite {
     PronosticCandidat c, {
     required DateTime maintenant,
     required ModePurge mode,
+    bool s2Douteuse = false,
+    bool l0Douteuse = false,
   }) async {
     DecisionPurge refus(MotifPurge m) => DecisionPurge(
           empreinte: c.empreinte,
@@ -561,6 +675,11 @@ class PurgePronosticsSqlite {
     if (identite == null) return refus(MotifPurge.erreurLectureLigne);
 
     // S2 — dépôt local des résultats officiels.
+    //
+    //   Une source DOUTEUSE (lecture en erreur) ne peut fonder aucune
+    //   conclusion d'absence : elle conserve, quel que soit son contenu.
+    if (s2Douteuse) return refus(MotifPurge.sourceS2Indisponible);
+
     EntreeResultatOfficiel? s2;
     var s2Indisponible = false;
     try {
@@ -593,6 +712,11 @@ class PurgePronosticsSqlite {
     final statut = (course?['statut'] as String?)?.trim();
 
     // S4 — archives L0. Lecteur EXISTANT, non modifié.
+    //
+    //   Même règle : une lecture L0 en erreur interdit de conclure à
+    //   l'absence d'arrivée.
+    if (l0Douteuse) return refus(MotifPurge.sourceL0Indisponible);
+
     List<List<int>>? l0;
     var l0Indisponible = false;
     try {

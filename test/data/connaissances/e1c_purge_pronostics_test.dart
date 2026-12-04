@@ -24,6 +24,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart';
+import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
+import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -72,13 +75,46 @@ void main() {
       fabrique: databaseFactoryFfi,
     );
     await depot.ouvrir();
-    // S2 et S4 volontairement MUETS : `null` ⇒ le service considère la source
-    // absente (états B0 / D0). C'est l'état requis par R8.
+
+    // ═══ PRÉPARATION DES SOURCES EXTERNES (correction §5) ════════════════
+    //
+    //   DÉFAUT DÉMONTRÉ DE CE FICHIER, avant correction : il injectait
+    //   `s2: null, l0: null` en croyant installer « S2 absente, S2 vide ».
+    //   C'était FAUX. `s2: null` signifie « utilise le singleton de
+    //   production », qui n'était ni chargé ni initialisé : `charger()`
+    //   levait (aucun SharedPreferences simulé), le service marquait la
+    //   source `sourceIndisponible` et conservait TOUT. Les 17 tests qui
+    //   attendaient une suppression ou un motif précis échouaient donc sur
+    //   une erreur de PRÉPARATION, pas sur une régression du service.
+    //
+    //   Correction : on installe un état RÉELLEMENT CHARGÉ ET VIDE, avec les
+    //   dispositifs de production (`setMockInitialValues` + `charger()`
+    //   idempotents), exactement comme le fait `main.dart` au démarrage.
+    //   Aucune assertion n'est affaiblie ; aucune source n'est contournée.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    ResultatOfficielRepository.instance.oublierChargementPourTest();
+    ResultatOfficielRepository.instance.derniereErreur = null;
+    await ResultatOfficielRepository.instance.charger();
+    ArriveeOfficielleService.instance.viderMemoireSeulement();
+    ArriveeOfficielleService.instance.derniereErreur = null;
+    await ArriveeOfficielleService.instance.charger();
+
+    // PRÉ-CONDITION : les deux sources sont réellement chargées, et vides.
+    expect(ResultatOfficielRepository.instance.estCharge, isTrue,
+        reason: 'S2 doit être réellement chargée pour que « vide » ait un sens');
+    expect(ResultatOfficielRepository.instance.derniereErreur, isNull);
+    expect(ArriveeOfficielleService.instance.estCharge, isTrue);
+    expect(ArriveeOfficielleService.instance.derniereErreur, isNull);
+
     purge.injecterDependancesPourTest(depot: depot, s2: null, l0: null);
   });
 
   tearDown(() async {
     purge.reinitialiserInjectionsPourTest();
+    ResultatOfficielRepository.instance.oublierChargementPourTest();
+    ResultatOfficielRepository.instance.derniereErreur = null;
+    ArriveeOfficielleService.instance.viderMemoireSeulement();
+    ArriveeOfficielleService.instance.derniereErreur = null;
     await depot.fermer();
     if (await dossier.exists()) {
       await dossier.delete(recursive: true);

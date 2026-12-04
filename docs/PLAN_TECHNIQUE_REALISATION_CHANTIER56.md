@@ -1445,3 +1445,60 @@ formules validées. Une seule branche : `main`. Aucun push GitHub supplémentair
 autorisation.**
 
 **Fin IX.**
+
+---
+
+# X — MISE À JOUR DU 4 DÉCEMBRE 2026 — É1-C IMPLÉMENTÉE, ET ARBITRAGES B1 À B8
+
+> ⚠️ Cette partie **actualise** VIII.1 (qui indiquait « É1-C NON IMPLÉMENTÉE ») et
+> IX.7 (qui interdisait toute modification d'É1-C). Les deux formulations étaient
+> exactes **à leur date**. Elles ne le sont plus.
+
+## X.1 — État réel des étapes au 4 décembre 2026
+
+| Étape | Statut `[MESURÉ]` |
+|---|---|
+| É0 | **close** |
+| É1 | **close** (25 tests) |
+| É1-B | **close** (130 tests) |
+| **É1-C** | **IMPLÉMENTÉE ET TESTÉE — 67 tests verts — NON ACTIVÉE** (`kPurgeE1CActivatee = false`) |
+| É4 | **non engagé** |
+
+## X.2 — Ce que l'implémentation d'É1-C a réellement changé au plan
+
+Trois écarts entre le plan de VIII et le code livré, tous assumés :
+
+| # | Le plan prévoyait | Le code fait | Pourquoi |
+|---|---|---|---|
+| 1 | Une collecte des 4 sources supposées chargées | **Une préparation explicite** de S2 et L0 (`if (!_s2.estCharge) await _s2.charger();`) | `[MESURÉ]` `ResultatOfficielRepository.charger()` n'a **aucun appelant** dans `lib/` hors `enregistrer()` et `restaurerDepuisBackup()` ; son lecteur `entreePourIdentite` ne charge pas. Sans préparation, S2 est silencieusement « vide ». |
+| 2 | Un rapport à 4 sources | Un rapport à 4 sources **plus** un champ `dependances` | Une source non chargée n'est pas une source vide : l'état doit être **déclaré**, pas supposé. |
+| 3 | R8 `ADMISSIBLE` sur S3 seule | R8 exige **S2 lue et vide** et **S4 lue et vide** | Une source douteuse interdit de conclure à l'absence. Le motif de refus est explicite (`sourceS2Indisponible`, `sourceL0Indisponible`). |
+
+## X.3 — Arbitrages B1 à B8 intégrés au plan
+
+| # | Arbitrage | Où il est consigné |
+|---|---|---|
+| **B1** | Référence PMU seule **retenue** comme instrument d'évaluation interne : pas un troisième moteur, aucun apprentissage, invisible dans les écrans normaux, aucun mécanisme de fusion. | `FEUILLE_DE_ROUTE_GENERALE.md` §24.5.1 ; `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.1 |
+| **B2** | **Quatre repères temporels** pour le futur Bloc 2 : T1 (t₀), T2 (T−10), T3 (cote directe), T4 (post-départ). T1 et T2 **n'existent pas en base**. | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.2 |
+| **B3** | « PMU seule » = **classement par cotes croissantes**, au repère choisi. **Ma thèse de redondance à 65 % est RETIRÉE** : la saturation du critère `cote` (34,6 %) rend les deux classements non superposables. | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.3 |
+| **B4** | Cotes post-départ : **contrôle de conformité temporelle uniquement**, pas de diagnostic de dysfonctionnement. | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.4 |
+| **B5** | Cotes post-départ : position simple, pas d'observation transformée en défaut confirmé. | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.4 |
+| **B6** | L'« IA interactive » **EXISTE** : c'est **« Conseil IA »** (`AlertType.conseilIA`). Ma conclusion antérieure était **fausse**. | `RECHERCHE_IA_INTERACTIVE_CHANTIER56.md` (document dédié) |
+| **B7** | Le futur agent IA indépendant devra **réutiliser** cette chaîne, pas la réinventer. | `PREPARATION_AGENT_IA_INDEPENDANT.md` §9 |
+| **B8** | Les futurs outils de contrôle devront **distinguer** les 4 repères temporels et refuser toute comparaison non homogène. | `PREPARATION_AGENT_IA_INDEPENDANT.md` §10 |
+
+## X.4 — Ce que X ne change pas
+
+- **Aucune migration SQLite.** Le schéma reste **v4** (`kVersionSchema = 4`).
+- **Aucune table `c56_*`.** Aucun nouvel index.
+- **Aucune activation.** `kPurgeE1CActivatee = false`.
+- **Aucune modification** des 19 critères, des formules, des poids (Σ = 1,26),
+  des seuils, de la descente de gradient, du TOP3, de l'ELO, de la calibration,
+  de la normalisation, de la mémoire IA, de `_maxPronostics = 600`, de
+  `_maxPronosticsAge = 90`, ni du critère R.
+- **Un seul exécuteur de purge** (M2), **jamais fusionné** avec M1
+  (`_purgerVieuxPronostics`), qui reste intact.
+
+**Une seule branche : `main`. Aucun push sans validation. Aucune suppression réelle.**
+
+**Fin X.**
