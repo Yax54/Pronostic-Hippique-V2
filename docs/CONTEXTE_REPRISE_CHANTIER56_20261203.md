@@ -1136,4 +1136,27 @@ modification de `lib/` ni de `test/`. Aucune modification de l'IA hippique
 actuelle. Le chantier 56 reste prioritaire ; prochain chantier **É4**, non
 engagé.
 
+### §21.5 — Clôture provisoire (R12)
+
+`[DÉCLARÉ]` **La préparation documentaire de l'agent IA est close
+provisoirement.** Elle sera reprise **lors de l'ouverture réelle du chantier**.
+
+Conservé : les **quatre mécanismes M-A à M-D retenus pour étude** (aucun adopté,
+M-C piste principale partagée) · l'**exigence de renouvellement des évaluations**
+(le gel seul est contournable) · l'**organisation fusionnée en 11 espaces**
+(proposition, non imposée) · l'impératif **« Agent IA » après « Accueil »** · les
+**cinq recommandations** (arrêt accessible, limites visibles, échecs montrés,
+ouverture rapide, aucun impact si désactivé ou incompatible) · les exigences
+matérielles complètes, dont **fonctionnement local sans API externe ni
+abonnement**.
+
+**Les deux avis sont conservés distinctement** — ChatGPT (Tableau de bord,
+Analyses hippiques, Contrôle et diagnostic) et Genspark (7 couches, M-A à M-D,
+E5–E7, significativité, O-A/O-B, cinq recommandations, gel + renouvellement).
+**Aucune position effacée ; divergences non arbitrées.**
+
+⚠️ **Lecture obligatoire** : la table des statuts en
+`PREPARATION_AGENT_IA_INDEPENDANT.md` **§19** est la **version de référence**
+après R12. Aucun élément qui y figure ne peut être cité comme **décidé**.
+
 **Fin §21.**

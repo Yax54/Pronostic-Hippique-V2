@@ -4328,6 +4328,51 @@ démontrée sans élargissement du corpus.
 **Aucune architecture définitive imposée. Aucune mesure effectuée. Aucune
 amélioration affirmée. Aucun code.**
 
+#### §24.6.4 — Agent IA : synthèse confrontée et clôture provisoire (R12)
+
+> **Consigne exclusivement documentaire.** Détail complet dans
+> `PREPARATION_AGENT_IA_INDEPENDANT.md` **§20**.
+
+**PRÉPARATION DOCUMENTAIRE — CLOSE PROVISOIREMENT.** Suffisamment avancée pour le
+moment. Elle sera reprise **lors de l'ouverture réelle du chantier de l'agent**.
+
+**Quatre mécanismes d'apprentissage retenus POUR ÉTUDE — aucun adopté, aucun
+exclu** : M-A mémoire augmentée · M-B ajustement des poids du modèle propre à
+l'agent · **M-C génération et sélection autonome de méthodes (piste principale
+partagée par les deux avis)** · M-D auto-critique et révision.
+
+**Exigence nouvelle — renouvellement des évaluations** : prévoir des évaluations
+sur **de nouvelles données**, pour éviter que l'agent ne s'adapte à un banc
+devenu prévisible. `[DÉRIVÉ]` Un banc **gelé une fois pour toutes** devient
+prévisible dès sa réutilisation : il faut **gel pour une campagne ET
+renouvellement entre campagnes**. Le gel seul est contournable.
+
+**Organisation de la rubrique — proposition fusionnée en 11 espaces** (non
+imposés) : Tableau de bord · Conversation · Propositions · Expérimentations ·
+Analyses hippiques · Contrôle et diagnostic · Mémoire et connaissances ·
+Progression · Journal d'activité · Validations · Paramètres et permissions.
+
+**Impératif non discutable** : **« Agent IA » immédiatement après « Accueil »**.
+`[DÉRIVÉ]` La rubrique étant la **2ᵉ entrée**, elle doit s'ouvrir **sans rien
+calculer au démarrage**.
+
+**Cinq recommandations conservées** : arrêt total facilement accessible · limites
+identifiées visibles · échecs présentés autant que réussites · ouverture rapide ·
+**aucun impact sur l'application actuelle** si l'agent est désactivé ou
+matériellement incompatible.
+
+**Compatibility matérielle — exigences maintenues sans modification** : toutes
+marques · une seule APK · **fonctionnement local sans API IA externe ni
+abonnement** · configurations minimale / recommandée / optimale **à déterminer
+par des tests** (aucune valeur fixée) · S24 Ultra = **référence uniquement** ·
+portabilité à **démontrer** · application hippique **pleinement opérationnelle**
+sur appareil incompatible. **Distribution des modèles : reste à étudier.**
+
+**Limite maintenue** : ne pas prétendre à une amélioration démontrée lorsque le
+volume de données est insuffisant (**22 courses / 249 participants**).
+
+**Aucun développement. Aucune architecture définitive. Aucun code.**
+
 ---
 
 ### §24.7 — PROTECTIONS ABSOLUES — RAPPEL INTÉGRAL

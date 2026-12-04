@@ -831,10 +831,153 @@ L'organisation ci-dessus est un **avis**, à confronter à celui de ChatGPT.
 
 | Catégorie | Éléments |
 |---|---|
-| **EXIGENCES VALIDÉES** | apprentissage réel P1–P8 (§14.1) · mesure E1–E7 + test aveugle (§15.1, §15.2) · portabilité des acquis (§16) · compatibilité toutes marques et APK unique (§11.2) · application hippique pleinement opérationnelle sur appareil insuffisant (§11.4, §17.4) · rubrique « Agent IA » après « Accueil » (§18.1) · aucune modification de l'IA hippique (§14.4) |
+| **EXIGENCES VALIDÉES** | apprentissage réel P1–P8 (§14.1) · mesure E1–E7 + test aveugle (§15.1, §15.2) · **gel ET renouvellement des corpus d'évaluation entre campagnes** (§20.2) · portabilité des acquis (§16) · compatibilité toutes marques et APK unique (§11.2) · **fonctionnement local sans API externe ni abonnement** (§20.4) · application hippique pleinement opérationnelle sur appareil insuffisant (§11.4, §17.4) · **rubrique « Agent IA » immédiatement après « Accueil »** (§18.1, §20.3) · aucune modification de l'IA hippique (§14.4) |
 | **ARCHITECTURES ENVISAGÉES** | séparation C1–C7 (§13.1) · **aucune n'est arrêtée** |
-| **HYPOTHÈSES À INSTRUIRE** | mécanismes M-A à M-D (§14.2) · O-A / O-B / combinaison (§17.1, §17.2) · téléchargement du modèle adapté (§17) · organisations de rubrique (§18.2) |
-| **POINTS RESTANT À ÉTUDIER** | format de C4/C5 (§13.2) · banc d'évaluation de C6 · métriques de §15.3 · constitution du corpus de test aveugle · fiche d'identité d'agent par appareil (§16.3) · configurations minimale/recommandée/optimale (§12, **aucune valeur fixée**) |
-| **DÉCISIONS NON PRISES** | modèle retenu · mécanisme d'apprentissage principal · option de distribution · architecture définitive · nombre d'onglets · **toute implémentation** |
+| **HYPOTHÈSES À INSTRUIRE** | mécanismes M-A à M-D (§14.2) — **les quatre retenus pour étude, M-C piste principale partagée, aucun adopté** (§20.1) · O-A / O-B / combinaison (§17.1, §17.2) · téléchargement du modèle adapté (§17) · **organisation fusionnée en 11 espaces** (§20.3) — proposition, pas 11 onglets imposés |
+| **POINTS RESTANT À ÉTUDIER** | format de C4/C5 (§13.2) · banc d'évaluation de C6 · métriques de §15.3 · **cadence de renouvellement du banc de test** (§20.2) · constitution du corpus de test aveugle · fiche d'identité d'agent par appareil (§16.3) · configurations minimale/recommandée/optimale (§12, **aucune valeur fixée**) · regroupements, ergonomie et navigation de la rubrique (§20.3) |
+| **DÉCISIONS NON PRISES** | modèle retenu · **mécanisme d'apprentissage principal** · option de distribution · architecture définitive · nombre d'onglets · **toute implémentation** |
+
+> **Cette table est la version de référence après la synthèse R12 (§20).** Elle
+> prime sur toute lecture antérieure. Un élément listé ici **ne peut pas** être
+> cité comme décidé.
 
 **Fin §19.**
+
+---
+
+## §20 — SYNTHÈSE CONFRONTÉE CHATGPT / GENSPARK ET CLÔTURE PROVISOIRE (R12)
+
+> **STATUT : SYNTHÈSE D'AVIS. Rien n'est arbitré définitivement.**
+> Ce paragraphe **enregistre** un accord de lecture entre les deux avis, il ne
+> transforme aucune piste en décision. La préparation documentaire est
+> **provisoirement close** ; elle sera reprise lors de l'ouverture réelle du
+> chantier de l'agent.
+
+### §20.1 — Mécanismes d'apprentissage : quatre retenus **pour étude**
+
+`[DÉCLARÉ]` Les quatre mécanismes sont **retenus pour étude**. **Aucun n'est
+sélectionné, aucun n'est exclu.**
+
+| Mécanisme | Statut après synthèse |
+|---|---|
+| **M-A** — mémoire augmentée | **retenu pour étude** |
+| **M-B** — ajustement des poids du modèle **propre à l'agent** | **retenu pour étude** |
+| **M-C** — génération et sélection autonome de méthodes | **retenu pour étude — piste principale partagée** |
+| **M-D** — auto-critique et révision | **retenu pour étude** |
+
+**Point d'accord explicite `[DÉCLARÉ]`** : l'intérêt porté à **M-C** comme piste
+principale est **partagé par les deux avis**, principalement pour la
+**portabilité des compétences acquises** (§16).
+
+⚠️ **Ce que cet accord ne signifie pas** : M-C n'est **pas** adopté. Les trois
+autres restent pleinement candidats. L'objectif demeure un **apprentissage
+autonome avec amélioration démontrable des compétences** — **une accumulation de
+connaissances ne suffit pas** (§14.1).
+
+### §20.2 — Validation indépendante : complément exigé
+
+`[DÉCLARÉ]` Sont **approuvés** : tests aveugles · **gel préalable** des corpus
+d'évaluation · séparation apprentissage / validation · mesure des **réussites et
+des échecs** · prévention du **surapprentissage** · **vérification indépendante
+des méthodes générées** · contrôles après **restauration**, après **changement
+d'appareil** et après **changement de modèle**.
+
+**EXIGENCE NOUVELLE INSCRITE — renouvellement des évaluations**
+`[DÉCLARÉ]` : prévoir des **évaluations renouvelées sur de nouvelles données**,
+afin d'éviter que l'agent ne s'adapte progressivement à un **banc de test devenu
+prévisible**.
+
+> `[DÉRIVÉ]` **Conséquence technique directe, à ne pas perdre** : un test aveugle
+> **gelé une fois pour toutes** devient lui-même prévisible dès qu'il est
+> réutilisé pour mesurer E1–E7 et les états suivants. Le gel protège **une
+> mesure**, pas une série de mesures. Il faut donc un **double mécanisme** :
+> **gel** du banc pour une campagne donnée, **et renouvellement** du banc entre
+> campagnes. Un dispositif qui ne ferait que l'un des deux serait contournable.
+
+**Limite maintenue** : **ne pas prétendre avoir démontré une amélioration lorsque
+le volume de données est insuffisant** (§15.3 — corpus appariable **22 courses /
+249 participants**, écart modéré non significatif).
+
+### §20.3 — Organisation de la rubrique « Agent IA » : proposition **fusionnée**
+
+`[DÉCLARÉ]` Organisation prévisionnelle retenue comme **proposition**, issue de
+la réunion des deux visions. **Ce ne sont pas onze onglets imposés.**
+
+| # | Espace | Origine |
+|---|---|---|
+| 1 | **Tableau de bord** | apport ChatGPT |
+| 2 | **Conversation** | commune (texte **et voix**) |
+| 3 | **Propositions** | commune |
+| 4 | **Expérimentations** | commune |
+| 5 | **Analyses hippiques** | apport ChatGPT |
+| 6 | **Contrôle et diagnostic** | apport ChatGPT |
+| 7 | **Mémoire et connaissances** | commune |
+| 8 | **Progression** | commune |
+| 9 | **Journal d'activité** | commune |
+| 10 | **Validations** | commune |
+| 11 | **Paramètres et permissions** | commune |
+
+**Mes cinq recommandations — conservées et confirmées** :
+
+1. **Arrêt total facilement accessible** — en évidence, jamais enfoui.
+2. **Limites identifiées visibles** — P4 affiché, pas seulement calculé.
+3. **Présentation des échecs autant que des réussites** — sinon instrument de
+   persuasion, pas de mesure.
+4. **Ouverture rapide de la rubrique**.
+5. **Absence d'impact sur l'application actuelle** lorsque l'agent est
+   **désactivé** ou **matériellement incompatible**.
+
+**Ce qui reste à étudier, et n'est pas décidé** : regroupements pertinents ·
+ergonomie · navigation · nombre réel d'onglets · composants.
+
+> ⚠️ **Un seul point est impératif `[DÉCLARÉ]`** : la rubrique principale
+> **« Agent IA » doit être située immédiatement après « Accueil »**. Cela ne se
+> discute pas dans cette synthèse.
+>
+> `[DÉRIVÉ]` **Conséquence à instruire** : la position 1 « Tableau de bord » ne
+> doit pas devenir un **écran de chargement** à l'ouverture de l'application. La
+> rubrique étant la deuxième entrée, elle doit s'ouvrir **sans rien calculer au
+> démarrage** (§18.1, exigence 4 et 5 ci-dessus).
+
+### §20.4 — Compatibilité matérielle : exigences maintenues
+
+`[DÉCLARÉ]` Maintenues **sans modification** : smartphones et tablettes Android ·
+**toutes marques** compatibles · **une seule APK** · **fonctionnement local sans
+API IA externe ni abonnement** · adaptation aux capacités matérielles ·
+configurations **minimale, recommandée et optimale à déterminer par des tests**
+(§12 — **aucune valeur fixée**) · **Samsung Galaxy S24 Ultra = appareil de
+référence uniquement** · **portabilité des acquis à démontrer** (§16) ·
+**préservation du fonctionnement de l'application hippique** sur les appareils
+incompatibles avec l'agent.
+
+**Reste à étudier** : **modalités de distribution des modèles** — O-A / O-B /
+combinaison (§17). **Non arbitrées.**
+
+### §20.5 — Ce que cette clôture provisoire signifie exactement
+
+`[DÉCLARÉ]` **La préparation documentaire de l'agent IA est jugée suffisamment
+avancée pour le moment.** Elle est **close provisoirement**, pas terminée.
+
+| Conséquence | Portée |
+|---|---|
+| Aucun développement de l'agent | **maintenu** |
+| Aucune modification fonctionnelle | **maintenue** |
+| Aucune modification de `lib/` ni `test/` | **maintenue** |
+| Aucune architecture définitive imposée | **maintenue** |
+| Aucune modification de l'IA hippique actuelle | **maintenue** |
+| Reprise de la réflexion | **lors de l'ouverture réelle du chantier de l'agent** |
+
+**Priorité rendue au chantier 56 — étape É4**, qui **ne démarre pas sans consigne
+spécifique**.
+
+### §20.6 — Les deux avis conservés, distinctement
+
+| Avis | Apports propres, conservés |
+|---|---|
+| **ChatGPT** | espaces « Tableau de bord », « Analyses hippiques », « Contrôle et diagnostic » · apport à la fusion des organisations |
+| **Genspark** | architecture en 7 couches (§13) · analyse M-A à M-D (§14.2) · les 3 états de portabilité E5–E7 (§15.1) · contrainte de significativité (§15.3) · comparaison O-A/O-B (§17) · les cinq recommandations de rubrique (§18.3, reprises en §20.3) · le double mécanisme gel/renouvellement (§20.2) |
+
+**Aucune des deux positions n'est effacée.** Les divergences éventuelles restent
+**non arbitrées** et seront tranchées lors du chantier réel.
+
+**Fin §20.**
