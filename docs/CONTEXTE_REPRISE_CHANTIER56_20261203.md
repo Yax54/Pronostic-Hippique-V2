@@ -1086,3 +1086,54 @@ branche secondaire · force-push · réécriture d'historique · rouvrir un chan
 validé sans **défaut démontré**.
 
 **Fin §20.**
+
+---
+
+## §21 — PRÉPARATION DOCUMENTAIRE DU FUTUR AGENT IA (R11)
+
+> **Priorité inchangée : le chantier 56 reste prioritaire.** Ce paragraphe existe
+> pour qu'une session future retrouve la préparation de l'agent **sans la
+> confondre avec un chantier ouvert**. **Aucun développement. Aucun code.**
+
+### §21.1 — Où lire quoi
+
+| Besoin | Document |
+|---|---|
+| Exigences de compatibilité matérielle, 3 niveaux de configuration | `PREPARATION_AGENT_IA_INDEPENDANT.md` **§11**, **§12** |
+| Architecture en 7 couches, apprentissage réel, mesure, portabilité, rubrique | `PREPARATION_AGENT_IA_INDEPENDANT.md` **§13** à **§19** |
+| Synthèse par statut — **à lire en premier** | `PREPARATION_AGENT_IA_INDEPENDANT.md` **§19** |
+| Inscription dans la feuille de route | `FEUILLE_DE_ROUTE_GENERALE.md` **§24.6.1**, **§24.6.2**, **§24.6.3** |
+
+### §21.2 — Les cinq statuts à ne pas confondre
+
+`PREPARATION_AGENT_IA_INDEPENDANT.md` **§19** tient la table de répartition :
+**exigences validées** · **architectures envisagées** · **hypothèses à instruire**
+· **points restant à étudier** · **décisions non prises**.
+
+⚠️ **Aucune ligne de ces documents n'est une décision d'implémentation.** Lire un
+élément hors de son statut conduirait à croire décidé ce qui n'est qu'envisagé.
+
+### §21.3 — Points durs à ne pas perdre
+
+1. **Un petit modèle peut moins bien raisonner avec les mêmes acquis.** La
+   séparation modèle / acquis préserve les acquis, **pas la qualité du
+   raisonnement** — l'écart devra être **mesuré**.
+2. **Les poids ne sont pas portables** entre architectures ni quantifications.
+   Seuls les acquis stockés **hors des poids** le sont.
+3. **Les tests doivent porter sur des situations nouvelles.** Sinon la mesure
+   démontre la mémoire, **pas l'intelligence**.
+4. **Significativité** : corpus appariable **22 courses / 249 participants** —
+   aucun écart modéré n'y est significatif (§IX.6 du plan technique).
+5. **Aucune configuration minimale chiffrée** : aucune mesure sur appareil
+   Android n'a été effectuée.
+6. **L'application hippique doit rester pleinement opérationnelle** sur un
+   appareil incapable d'exécuter l'agent.
+
+### §21.4 — Point d'arrêt
+
+Aucun développement de l'agent. Aucune architecture définitive. Aucune
+modification de `lib/` ni de `test/`. Aucune modification de l'IA hippique
+actuelle. Le chantier 56 reste prioritaire ; prochain chantier **É4**, non
+engagé.
+
+**Fin §21.**

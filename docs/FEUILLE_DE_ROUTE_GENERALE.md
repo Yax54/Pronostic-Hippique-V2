@@ -4278,6 +4278,56 @@ performance prévisible chiffrée, aucune garantie sur les fonctionnalités voca
 en entrée de gamme, aucune garantie de fonctionnement en arrière-plan durable.
 **Aucune mesure n'a été faite sur appareil Android.**
 
+#### §24.6.3 — Agent IA : apprentissage réel, mesure, architecture, rubrique (R11)
+
+> **Consigne exclusivement documentaire.** Aucun développement. Détail complet
+> dans `PREPARATION_AGENT_IA_INDEPENDANT.md` §13 à §19.
+
+**EXIGENCE VALIDÉE — l'apprentissage ne se confond pas avec l'accumulation.**
+Une accumulation de connaissances **ne constitue pas** une démonstration
+d'apprentissage. L'agent devra construire ses **propres méthodes**, apprendre de
+ses **expérimentations**, **réutiliser** ce qui a prouvé son efficacité,
+**identifier ses limites**, **corriger ses erreurs**, **abandonner** les méthodes
+inefficaces, améliorer son **raisonnement hippique**, et **mesurer objectivement
+sa progression**.
+
+**EXIGENCE VALIDÉE — mesure indépendante.** Comparer sept états : installation ·
+après connaissances · après expérimentations · après usage prolongé · après
+restauration · après changement de modèle · après changement d'appareil. Tests
+sur **situations nouvelles, non utilisées pendant l'apprentissage** — sans quoi
+la mesure démontrerait la mémoire, pas l'intelligence. **Trois jeux disjoints**
+dont un **test aveugle gelé avant** l'apprentissage.
+
+**ARCHITECTURE ENVISAGÉE — non arrêtée.** Séparer sept couches : modèle de
+raisonnement · mémoire · connaissances · compétences · méthodes d'analyse ·
+mécanismes d'apprentissage · outils de calcul et de vérification. Le modèle
+devient **remplaçable** ; les acquis restent. ⚠️ **La séparation préserve les
+acquis, pas la qualité du raisonnement** — l'écart devra être **mesuré**.
+
+**HYPOTHÈSES À INSTRUIRE.** Quatre mécanismes d'apprentissage, **aucun écarté
+prématurément** : mémoire augmentée · ajustement de poids · acquisition de
+méthodes par génération et sélection · auto-critique. **Aucun n'est décidé.**
+
+**PORTABILITÉ.** Pas de portabilité intégrale **sans démonstration**. Les
+éléments non transférables (poids, ajustements) devront être **identifiés
+précisément** et **déclarés** comme limites, jamais présentés comme des acquis
+conservés.
+
+**RUBRIQUE « AGENT IA »** — **immédiatement après « Accueil »**. Organisation
+proposée (avis, non décidé) : Conversation (texte et voix) · Propositions
+argumentées · Expérimentations · Mémoire et connaissances (dont **limites
+identifiées**) · Journal d'activité · Progression · Validations · Paramètres et
+permissions. **Désactivation totale en évidence** ; **progression affichant les
+échecs autant que les réussites**.
+
+**⚠️ Limite de significativité rappelée** : le corpus appariable du chantier 56
+est de **22 courses / 249 participants** ; à cette taille **aucun écart modéré
+n'est significatif**. Une progression observée là ne pourra pas être déclarée
+démontrée sans élargissement du corpus.
+
+**Aucune architecture définitive imposée. Aucune mesure effectuée. Aucune
+amélioration affirmée. Aucun code.**
+
 ---
 
 ### §24.7 — PROTECTIONS ABSOLUES — RAPPEL INTÉGRAL

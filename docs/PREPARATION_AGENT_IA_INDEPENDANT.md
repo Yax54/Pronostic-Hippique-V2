@@ -533,3 +533,308 @@ Le **chantier 56 reste prioritaire**. L'agent IA indépendant vient **après** l
 déjà validé.
 
 **Fin §12.**
+
+---
+
+## §13 — ARCHITECTURE À ÉTUDIER : SÉPARATION MODÈLE / ACQUIS (R11)
+
+> **STATUT : PISTE À ÉTUDIER — PAS UNE DÉCISION.** Aucune architecture arrêtée.
+
+### §13.1 — Les sept couches à séparer
+
+`[DÉCLARÉ]` L'architecture viserait à distinguer :
+
+| # | Couche | Nature | Portabilité attendue |
+|---|---|---|---|
+| C1 | **Modèle local de raisonnement** | binaire, lié à une architecture/quantification | **non portable** |
+| C2 | **Mémoire persistante** | données structurées | **portable** |
+| C3 | **Connaissances acquises** | faits, mesures, observations | **portable** |
+| C4 | **Compétences acquises** | procédures, méthodes éprouvées | **portable** (texte/exécutable) |
+| C5 | **Méthodes d'analyse développées** | code ou procédures générées | **portable** |
+| C6 | **Mécanismes d'apprentissage autonome** | boucle d'évaluation/correction | **portable** (logique) |
+| C7 | **Outils de calcul, d'expérimentation, de vérification** | déterministes, hors modèle | **portable** |
+
+**Intérêt de la séparation `[DÉRIVÉ]`** : **C1 devient remplaçable.** Un appareil
+faible prend un modèle plus petit ; C2–C7 restent identiques. C'est la seule
+manière connue de tenir la promesse de portabilité (§11.5) sans promettre
+l'impossible.
+
+⚠️ **Ce que la séparation NE résout PAS `[DÉRIVÉ]`** : un petit modèle peut
+**moins bien raisonner** avec les mêmes acquis. La séparation préserve les
+acquis, **pas la qualité du raisonnement**. Il faudra **mesurer** cet écart
+(§15), et non le supposer nul.
+
+### §13.2 — Ce qui reste à étudier avant toute décision
+
+1. **Format** de C4/C5 : texte évalué par le modèle, code exécuté, ou les deux ?
+   Un acquis sous forme de **code** est déterministe mais rigide ; sous forme de
+   **texte**, il est souple mais dépend du modèle.
+2. **Coût d'exécution** des outils C7 : ils échappent au modèle, donc à ses
+   limites matérielles — c'est un avantage **et** un risque (un outil mal
+   spécifié produit une réponse fausse avec assurance).
+3. **Vérification** : comment C6 sait qu'une méthode « a fait ses preuves » sans
+   se tromper lui-même ?
+
+---
+
+## §14 — VÉRITABLE APPRENTISSAGE AUTONOME (R11)
+
+> **STATUT : EXIGENCE VALIDÉE.** Aucune architecture décidée.
+
+### §14.1 — L'exigence, dans les termes du mandat
+
+`[DÉCLARÉ]` **Une accumulation de connaissances ne constitue pas, à elle seule,
+une démonstration d'apprentissage.**
+
+L'agent devra développer de **nouvelles compétences** et **améliorer ses
+méthodes**. Il devra pouvoir :
+
+| # | Capacité exigée |
+|---|---|
+| P1 | **construire ses propres méthodes d'analyse** |
+| P2 | apprendre de ses **expérimentations** |
+| P3 | **réutiliser** les méthodes ayant démontré leur efficacité |
+| P4 | **identifier les limites** de ses connaissances |
+| P5 | **corriger ses erreurs** |
+| P6 | **abandonner** les méthodes inefficaces |
+| P7 | améliorer ses capacités de **raisonnement appliquées au domaine hippique** |
+| P8 | **mesurer objectivement sa progression** |
+
+`[DÉRIVÉ]` **P4 et P8 sont les deux capacités qui distinguent l'apprentissage de
+l'accumulation.** Sans P4, l'agent ne sait pas qu'il ne sait pas ; sans P8, il ne
+peut pas prouver qu'il a progressé. Ce sont aussi les deux plus difficiles.
+
+### §14.2 — Mécanismes envisageables — **ne pas en écarter prématurément**
+
+`[HYPOTHÈSE — à instruire]` Quatre familles, **aucune n'est écartée** :
+
+| Mécanisme | Modifie les poids ? | Ce qu'il apporte | Limite principale |
+|---|---|---|---|
+| **M-A — Mémoire augmentée** (RAG, base de cas, règles) | **non** | connaissances réutilisables, portable, sans réentraînement | **n'est pas de l'apprentissage** au sens du §14.1 — insuffisant **seul** |
+| **M-B — Ajustement de poids** (fine-tuning, LoRA) | **oui** | compétence réellement intégrée au modèle | **non portable** entre architectures ; coûteux ; risque d'oubli catastrophique |
+| **M-C — Acquisition de méthodes par génération + sélection** | **non** | l'agent écrit des procédures, les teste, garde les meilleures | nécessite un **banc d'évaluation fiable** (C6) |
+| **M-D — Auto-critique et révision** (l'agent évalue et corrige sa propre production) | **non** | améliore le raisonnement **à modèle constant** | risque de **confirmation de ses propres erreurs** — doit être couplé à une évaluation externe |
+
+**Point technique `[DÉRIVÉ]`** : **M-C est le mécanisme qui répond le mieux aux
+huit exigences P1–P8 *sans* modifier les poids**, donc le seul compatible avec la
+portabilité (§13). **M-B est le seul qui produise une compétence réellement
+intégrée**, mais il est **intrinsèquement non portable**.
+
+> **Recommandation d'étude, pas une décision** : instruire **M-C comme mécanisme
+> principal** et **M-B comme mécanisme optionnel lié à un appareil** (acquis
+> local, non transférable, à déclarer comme tel). **Ni l'un ni l'autre n'est
+> décidé.**
+
+### §14.3 — Le piège à éviter, nommé explicitement
+
+`[DÉRIVÉ]` Un agent qui **génère ses propres méthodes** et **s'évalue lui-même**
+peut améliorer ses scores **sans améliorer son intelligence** — en apprenant les
+particularités du banc d'évaluation. C'est le risque central de M-C et M-D.
+
+**Parade exigée** : jeux de test **non utilisés pendant l'apprentissage** (§15.2).
+Sans cette séparation, toute progression mesurée est **suspecte**.
+
+### §14.4 — Interdiction rappelée
+
+`[DÉCLARÉ]` **Aucune modification de l'IA hippique actuelle n'est autorisée.**
+L'agent apprend **pour lui-même**, sur ses propres couches C2–C7. La mémoire IA
+hippique (I3) et l'apprentissage sur IA + PMU (I4) restent **interdits**.
+
+---
+
+## §15 — MESURE INDÉPENDANTE DE L'ÉVOLUTION DE L'INTELLIGENCE (R11)
+
+> **STATUT : EXIGENCE VALIDÉE.** Protocole à construire, non construit.
+
+### §15.1 — Les sept états à comparer
+
+| # | État | Ce qu'il isole |
+|---|---|---|
+| E1 | agent **à l'installation** | référence nue |
+| E2 | agent **après acquisition de connaissances** | effet des connaissances seules |
+| E3 | agent **après plusieurs expérimentations** | effet des expérimentations |
+| E4 | agent **après utilisation prolongée** | effet cumulé et dérive éventuelle |
+| E5 | agent **après restauration de ses acquis** | **la restauration restitue-t-elle les capacités ?** |
+| E6 | agent **après changement de modèle local** | **la séparation §13 tient-elle ?** |
+| E7 | agent **après changement d'appareil** | **la portabilité est-elle réelle ?** |
+
+`[DÉRIVÉ]` **E5, E6 et E7 sont les trois états qui valident ou invalident toute
+l'architecture du §13.** E1–E4 mesurent la progression ; E5–E7 mesurent la
+**portabilité**. Un dossier qui ne mesurerait que E1–E4 ne démontrerait rien de ce
+qui est promis.
+
+### §15.2 — Le point non négociable : situations **nouvelles**
+
+`[DÉCLARÉ]` Les tests doivent porter sur des **situations nouvelles, non
+utilisées pendant l'apprentissage.**
+
+**Sans cela, la mesure est invalide** : elle démontrerait la mémoire, pas
+l'intelligence — exactement ce que la consigne interdit de confondre.
+
+**Conséquences opérationnelles `[DÉRIVÉ]`** :
+
+1. **Trois jeux disjoints** au minimum : apprentissage / validation /
+   **test aveugle** (jamais vu, ouvert une seule fois par état mesuré).
+2. Le **test aveugle** doit être **gelé avant** l'apprentissage, avec son
+   empreinte enregistrée — sinon il fuite.
+3. Les situations doivent être **hippiques et réelles**, pas des puzzles abstraits.
+
+### §15.3 — Ce qui doit être mesuré, et comment l'interpréter
+
+`[DÉCLARÉ]` L'objectif est de démontrer que les acquis **améliorent réellement
+les capacités**, pas seulement que la mémoire augmente.
+
+| Grandeur | Ce qu'elle prouve | Piège |
+|---|---|---|
+| Taux de réponses justes sur test aveugle | **capacité réelle** | échantillon trop petit ⇒ non significatif |
+| Nombre de capacités **nouvelles** réussies | apprentissage de compétence | — |
+| **Taille de la mémoire** | **rien** sur l'intelligence | à ne **pas** présenter comme un progrès |
+| Temps de réponse | coût de la progression | à ne pas confondre avec la qualité |
+| Taux d'erreurs **auto-détectées** | effet de P4 | — |
+
+⚠️ **Limite de significativité déjà mesurée dans ce dépôt** : le corpus
+appariable du chantier 56 est de **22 courses / 249 participants** ; à cette
+taille, **aucun écart modéré n'est significatif** (§IX.6 du plan technique).
+**Une progression observée sur un tel corpus ne pourra pas être déclarée
+démontrée** sans élargissement du corpus. C'est une contrainte réelle, pas une
+précaution de style.
+
+### §15.4 — Ce que §15 ne garantit pas
+
+Aucune métrique n'est choisie. Aucun corpus de test n'est constitué. Aucune
+mesure n'a été effectuée. **Aucune amélioration n'est affirmée.**
+
+---
+
+## §16 — PORTABILITÉ DES ACQUIS — INVENTAIRE ET LIMITES (R11)
+
+> **STATUT : EXIGENCE VALIDÉE + LIMITE DÉCLARÉE.**
+
+### §16.1 — Inventaire à transférer
+
+Connaissances · expériences · compétences · méthodes d'analyse · stratégies ·
+règles acquises · résultats expérimentaux · états d'apprentissage · paramètres
+propres à l'agent · **éventuels ajustements de modèle compatibles**.
+
+### §16.2 — Ce qui est transférable, ce qui ne l'est pas
+
+| Élément | Transfert | Condition |
+|---|---|---|
+| Connaissances, expériences, résultats | **OUI** | format documenté |
+| Méthodes, stratégies, règles | **OUI** | si exprimées en **texte ou code**, pas en poids |
+| États d'apprentissage, paramètres | **OUI** | schéma versionné |
+| Ajustements **LoRA / fine-tuning** | **NON entre architectures différentes**<br>**OUI entre appareils de même architecture** | dépend du modèle **exact** |
+| Embeddings | **OUI si** le modèle d'embedding est **identique** | sinon réindexation obligatoire |
+
+### §16.3 — Ce qui n'est pas garanti, et que je ne garantirai pas
+
+`[DÉCLARÉ]` **Pas de portabilité intégrale sans démonstration.** Les éléments
+non transférables devront être **identifiés précisément**, appareil par appareil
+et modèle par modèle, puis documentés comme **limites déclarées** — jamais
+présentés comme des acquis conservés.
+
+**Piste à étudier** : conserver, pour chaque appareil, une **fiche d'identité de
+son agent** (modèle, quantification, architecture, acquis présents, acquis
+manquants). Un changement d'appareil produirait alors un **rapport de perte
+explicite**, plutôt qu'une régression silencieuse.
+
+---
+
+## §17 — MODÈLE ADAPTÉ À L'APPAREIL : ÉTUDE COMPARATIVE (R11)
+
+> **STATUT : PISTE À ÉTUDIER.** Aucune décision. Poursuite de §12.5.
+
+### §17.1 — Les deux options
+
+| Option | Avantages | Inconvénients |
+|---|---|---|
+| **O-A — Modèle embarqué dans l'APK** | fonctionne **hors ligne dès l'installation** ; aucun téléchargement ; version connue et testée ; pas de dépendance réseau | **APK lourde pour tous**, y compris les appareils incapables de l'exécuter ; **un seul modèle** ⇒ soit trop gros pour les faibles, soit trop petit pour les puissants ; mise à jour du modèle = **APK entière** |
+| **O-B — Modèle téléchargé après installation**, adapté à l'appareil | APK **légère** ; modèle **choisi selon l'appareil** ; mise à jour du modèle **indépendante** ; possibilité de plusieurs tailles | nécessite un **réseau** au premier usage ; **hébergement** à assurer ; **versionnage** et compatibilité à gérer ; **reprise** de téléchargement ; stockage à surveiller |
+
+### §17.2 — Ce que je considère comme décisif
+
+`[DÉRIVÉ]` Avec **O-A**, la contrainte « une seule APK » et la contrainte
+« fonctionner sur les appareils faibles » **entrent en conflit direct** : la
+taille du modèle est imposée à tous.
+
+Avec **O-B**, les deux contraintes deviennent **indépendantes** — mais le
+fonctionnement hors ligne **immédiat** est perdu.
+
+**Piste intermédiaire à instruire `[HYPOTHÈSE]`** : **O-A + O-B combinés** — APK
+légère sans modèle, avec un **petit modèle embarqué de secours** pour un premier
+usage hors ligne, et téléchargement d'un modèle supérieur si l'appareil et le
+réseau le permettent. **Ni arbitré, ni décidé.**
+
+### §17.3 — À mesurer si cette piste est poursuivie
+
+Taille d'APK pour chaque option · temps de premier démarrage · volume téléchargé ·
+comportement sans réseau · coût d'hébergement · complexité de versionnage ·
+**impact sur la reprise complète du projet** (une APK doit rester restaurable).
+
+### §17.4 — Exigence maintenue
+
+`[DÉCLARÉ]` **L'application hippique doit rester pleinement opérationnelle sur
+les appareils ne pouvant pas exécuter l'agent.** C'est une exigence de repli, pas
+une option.
+
+---
+
+## §18 — NOUVELLE RUBRIQUE PRINCIPALE « AGENT IA » — ORGANISATION (R11)
+
+> **STATUT : EXIGENCE VALIDÉE sur le principe. Organisation proposée = avis
+> technique, non décidé.** Aucun développement.
+
+### §18.1 — Position dans la navigation
+
+`[DÉCLARÉ]` Rubrique principale **« Agent IA »**, placée **immédiatement après
+« Accueil »**.
+
+`[DÉRIVÉ]` Conséquence à étudier : cette position fait de l'agent la **deuxième
+entrée** de l'application. Il devra donc **s'ouvrir vite** et **ne rien coûter**
+sur un appareil incapable de l'exécuter (état de repli explicite, §17.4), sinon il
+pénalise l'usage principal.
+
+### §18.2 — Organisation proposée — **avis, à arbitrer**
+
+| Sous-rubrique | Contenu | Pourquoi là |
+|---|---|---|
+| **1. Conversation** | échanges **textuels et vocaux**, questions, réponses | c'est l'entrée naturelle : on parle à un agent avant de lire ses rapports |
+| **2. Propositions** | propositions **argumentées**, statut (en attente / acceptée / refusée), motif du refus | sépare ce que l'agent **demande** de ce qu'il **constate** |
+| **3. Expérimentations** | suivis d'expérimentation, protocole, résultats, méthodes retirées | rend visible **P6** (abandon) — sans cela, l'abandon est invisible donc invérifiable |
+| **4. Mémoire et connaissances** | connaissances acquises, compétences, méthodes, **limites identifiées** (P4) | P4 doit être **affiché**, pas seulement calculé |
+| **5. Journal d'activité** | initiatives spontanées, actions, dates, **ce qui a été refusé** | traçabilité : un agent autonome doit être **relisible** |
+| **6. Progression** | états E1–E7 (§15.1), résultats de test aveugle, comparaisons | c'est la preuve exigée au §3 du mandat |
+| **7. Validations** | file d'attente de ce qui attend une **décision utilisateur** | I11 : l'agent propose, l'utilisateur décide |
+| **8. Paramètres et permissions** | autonomie, fréquence des initiatives, périmètre d'expérimentation, **permissions**, **désactivation totale** | indispensable : l'agent doit pouvoir être **borné** et **arrêté** |
+
+### §18.3 — Trois recommandations que je formule explicitement
+
+1. **La désactivation totale doit être en évidence**, pas enfouie : un agent
+   autonome qui tourne en arrière-plan sans bouton d'arrêt visible est un défaut
+   de conception, pas un détail d'ergonomie.
+2. **« Limites identifiées » (P4) doit être une rubrique visible**, pas une note
+   de bas de page. C'est ce qui distingue un agent qui sait qu'il ne sait pas.
+3. **« Progression » doit afficher les échecs autant que les réussites.** Un
+   écran qui ne montrerait que les gains serait un instrument de persuasion, pas
+   de mesure.
+
+### §18.4 — Ce que §18 ne décide pas
+
+Nombre d'onglets réel · ordre définitif · ergonomie · composants · **aucun code**.
+L'organisation ci-dessus est un **avis**, à confronter à celui de ChatGPT.
+
+---
+
+## §19 — SYNTHÈSE DES STATUTS (R11) — ne pas confondre les cinq catégories
+
+> **Cette table existe pour qu'aucune ligne ne soit lue au-delà de son statut.**
+
+| Catégorie | Éléments |
+|---|---|
+| **EXIGENCES VALIDÉES** | apprentissage réel P1–P8 (§14.1) · mesure E1–E7 + test aveugle (§15.1, §15.2) · portabilité des acquis (§16) · compatibilité toutes marques et APK unique (§11.2) · application hippique pleinement opérationnelle sur appareil insuffisant (§11.4, §17.4) · rubrique « Agent IA » après « Accueil » (§18.1) · aucune modification de l'IA hippique (§14.4) |
+| **ARCHITECTURES ENVISAGÉES** | séparation C1–C7 (§13.1) · **aucune n'est arrêtée** |
+| **HYPOTHÈSES À INSTRUIRE** | mécanismes M-A à M-D (§14.2) · O-A / O-B / combinaison (§17.1, §17.2) · téléchargement du modèle adapté (§17) · organisations de rubrique (§18.2) |
+| **POINTS RESTANT À ÉTUDIER** | format de C4/C5 (§13.2) · banc d'évaluation de C6 · métriques de §15.3 · constitution du corpus de test aveugle · fiche d'identité d'agent par appareil (§16.3) · configurations minimale/recommandée/optimale (§12, **aucune valeur fixée**) |
+| **DÉCISIONS NON PRISES** | modèle retenu · mécanisme d'apprentissage principal · option de distribution · architecture définitive · nombre d'onglets · **toute implémentation** |
+
+**Fin §19.**
