@@ -254,10 +254,31 @@ void main() {
     // L'état publié par le rapport est COMPARÉ à l'état réel du stockage :
     // le curseur est-il relu par le passage suivant ?
     expect(r1.budgetDepasse, isTrue, reason: 'interruption réellement obtenue');
-    expect(r1.examines, 0, reason: 'aucune page examinée');
-    expect(r1.curseurDate, isNull,
-        reason: 'MESURÉ : un passage interrompu avant la 1re page publie un '
-            'curseur NUL — il n\'y a rien à reprendre');
+
+    // ⚠️ RECTIFICATION D'UNE SUR-AFFIRMATION (mesurée, pas supposée).
+    //
+    //   Ce test affirmait `r1.examines == 0`. C'EST FAUX EN TOUTE RIGUEUR :
+    //   `budgetMsPourTest: 1` ne garantit pas zéro examen, parce que
+    //   `chrono.elapsedMilliseconds` est un ENTIER de millisecondes
+    //   (purge_pronostics_sqlite.dart:530, 568). Tant que le chrono vaut 0 ms,
+    //   la condition `0 >= 1` est fausse et la boucle continue d'examiner.
+    //   Sur une machine chargée, plusieurs lignes bon marché passent donc avant
+    //   la première milliseconde écoulée.
+    //
+    //   MESURÉ : `examines` vaut 0 sur une machine au repos et 11 en exécution
+    //   groupée. L'assertion d'origine échouait donc de façon INTERMITTENTE
+    //   selon la charge — elle ne décrivait pas le mécanisme.
+    //
+    //   Ce qui EST garanti, et qui est désormais affirmé :
+    //     • l'interruption a bien lieu (`budgetDepasse`) ;
+    //     • elle a bien lieu AVANT la fin du stock (examines < kBouchon) ;
+    //     • le curseur publié est COHÉRENT : nul si et seulement si aucune
+    //       ligne n'a été examinée.
+    expect(r1.examines, lessThan(kBouchon),
+        reason: 'MESURÉ : l’interruption précède la fin du stock');
+    expect(r1.curseurDate == null, r1.examines == 0,
+        reason: 'COHÉRENCE : un curseur nul ⇔ aucune ligne examinée '
+            '(curseur avancé avant examen, purge:576-577)');
 
     // Passage 2, budget large : si le curseur était persisté et relu, les
     // bouchons déjà vus seraient sautés. Sinon, ils sont TOUS réexaminés.

@@ -434,8 +434,44 @@ class PurgePronosticsSqlite {
     }
     try {
       if (!_l0.estCharge) await _l0.charger();
-      l0Douteuse = _l0.derniereErreur != null;
-      etats['l0'] = l0Douteuse ? 'sourceDouteuse' : 'sourcePrete';
+      // ★ CORRECTIF F-1 (chantier 56 / É1-C) — LA FIABILITÉ DE L0 DOIT ÊTRE
+      //   DÉMONTRÉE, PAS SUPPOSÉE.
+      //
+      //   `derniereErreur` ne capte QUE les échecs globaux (shard illisible,
+      //   fin de `charger()`, file d'attente corrompue). Il ne capte PAS les
+      //   entrées rejetées À L'INTÉRIEUR d'un shard par ailleurs décodable —
+      //   or c'est exactement par ce chemin qu'une arrivée officielle pouvait
+      //   disparaître au rechargement.
+      //
+      //   ⚠️ DÉFAUT MESURÉ (test U2) : une entrée à rangs vides protégeait le
+      //      pronostic en mémoire (R3), puis disparaissait au redémarrage,
+      //      faisant basculer le même pronostic en R8 — donc en SUPPRESSION.
+      //
+      //   La vérification est lue ICI, après `charger()`, donc elle porte sur
+      //   l'état EFFECTIVEMENT chargé. Les trois situations d'ignorance sont
+      //   traitées comme douteuses :
+      //     • `derniereVerification == null`  ⇒ aucune vérification n'a eu
+      //       lieu ⇒ on ne conclut pas à l'absence (votre §1 : « une
+      //       vérification absente ne doit pas être assimilée à un succès ») ;
+      //     • `parfaite == false`             ⇒ rejet ou shard illisible ⇒
+      //       douteuse ;
+      //     • `derniereErreur != null`        ⇒ échec global ⇒ douteuse.
+      final VerificationArrivees? verif = _l0.derniereVerification;
+      final bool l0SansVerification = verif == null;
+      final bool l0Imparfaite = verif != null && !verif.parfaite;
+      l0Douteuse =
+          _l0.derniereErreur != null || l0SansVerification || l0Imparfaite;
+      if (l0Douteuse) {
+        etats['l0'] = 'sourceDouteuse';
+        etats['l0Detail'] = l0SansVerification
+            ? 'aucuneVerification'
+            : (l0Imparfaite
+                ? 'verificationImparfaite(${verif.entreesRejetees} rejet(s), '
+                    '${verif.clesIllisibles.length} shard(s) illisible(s))'
+                : 'erreurGlobale');
+      } else {
+        etats['l0'] = 'sourcePrete';
+      }
     } catch (e) {
       l0Douteuse = true;
       etats['l0'] = 'sourceIndisponible';

@@ -252,19 +252,63 @@ class VerificationArrivees {
   final List<String> clesIllisibles;
   final int nbEntrees;
 
+  /// Entrées INDIVIDUELLEMENT rejetées à l'intérieur d'un shard par ailleurs
+  /// DÉCODABLE.
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE (chantier 56 / É1-C, correctif F-1) ──────
+  ///
+  ///   `_decoderShard` rejette une entrée dans quatre cas (clé non textuelle,
+  ///   valeur non map, `rangs` non exploitable, mois incohérent). Ces rejets
+  ///   étaient SILENCIEUX : le shard restait décodable, donc il était compté
+  ///   dans `clesLues` et n'apparaissait PAS dans `clesIllisibles`. Résultat :
+  ///   une entrée d'arrivée officielle pouvait disparaître au rechargement
+  ///   sans qu'aucun indicateur ne le signale.
+  ///
+  ///   ⚠️ CONSÉQUENCE MESURÉE (test U2) : un pronostic protégé en mémoire par
+  ///      une entrée L0 présente mais à rangs vides devenait SUPPRIMABLE après
+  ///      un redémarrage, parce que l'entrée avait disparu et que plus rien ne
+  ///      témoignait de son existence.
+  ///
+  ///   Ce compteur rend le rejet VISIBLE. Il ne change AUCUN comportement de
+  ///   lecture : les entrées rejetées restent rejetées, le shard reste intact
+  ///   sur le disque, et aucun format n'est modifié.
+  final int entreesRejetees;
+
+  /// Motifs de rejet, dans l'ordre de rencontre. Sert au diagnostic ; n'entre
+  /// PAS dans `parfaite` autrement que par `entreesRejetees`.
+  final List<String> motifsRejet;
+
   const VerificationArrivees({
     required this.clesPresentes,
     required this.clesLues,
     required this.clesIllisibles,
     required this.nbEntrees,
+    this.entreesRejetees = 0,
+    this.motifsRejet = const <String>[],
   });
 
-  bool get parfaite => clesIllisibles.isEmpty;
+  /// ══ DÉFINITION VOLONTAIREMENT PLUS STRICTE QU'AVANT ═════════════════════
+  ///
+  ///   Avant : `clesIllisibles.isEmpty`. Un shard décodable contenant une
+  ///   entrée jetée était déclaré « parfait ».
+  ///
+  ///   Après : un rejet d'entrée rend la vérification IMPARFAITE. C'est le sens
+  ///   exigé — « une vérification absente, périmée ou non réalisée ne doit pas
+  ///   être assimilée à une vérification réussie ».
+  ///
+  ///   ⚠️ AUCUN consommateur existant ne dépendait de l'ancienne définition
+  ///      (mesuré : `VerificationArrivees` n'est lu nulle part hors de ce
+  ///      fichier ; le type homonyme `VerificationArchive` de
+  ///      `ia_archive_service.dart` est DISTINCT et n'est pas touché).
+  bool get parfaite => clesIllisibles.isEmpty && entreesRejetees == 0;
 
   @override
   String toString() => 'VerificationArrivees(presentes=$clesPresentes, '
       'lues=$clesLues, illisibles=${clesIllisibles.length}, '
-      'entrees=$nbEntrees)';
+      'entrees=$nbEntrees, '
+      '${entreesRejetees > 0 ? "REJETEES=$entreesRejetees " : ""}'
+      '${motifsRejet.isEmpty ? "" : "motifs=$motifsRejet "}'
+      'parfaite=$parfaite)';
 }
 
 /// Résultat d'une restauration depuis une sauvegarde.
@@ -427,13 +471,14 @@ class ArriveeOfficielleService {
     final cles = await enumererClesSurStockage();
     var lues = 0;
     final illisibles = <String>[];
+    final rejets = <String>[];
     for (final cle in cles) {
       final mois = moisDepuisCleStockage(cle);
       if (mois == null) {
         illisibles.add(cle);
         continue;
       }
-      final shard = _decoderShard(prefs.getString(cle), mois);
+      final shard = _decoderShard(prefs.getString(cle), mois, rejets: rejets);
       if (shard == null) {
         illisibles.add(cle);
       } else {
@@ -446,6 +491,8 @@ class ArriveeOfficielleService {
       clesLues: lues,
       clesIllisibles: illisibles,
       nbEntrees: nbEntrees,
+      entreesRejetees: rejets.length,
+      motifsRejet: List<String>.unmodifiable(rejets),
     );
     derniereVerification = v;
     return v;
@@ -473,6 +520,9 @@ class ArriveeOfficielleService {
       final cles = await enumererClesSurStockage();
       var lues = 0;
       final illisibles = <String>[];
+      // ★ CORRECTIF F-1 : les rejets D'ENTRÉE sont désormais comptés, pas
+      //   seulement les shards entièrement illisibles.
+      final rejets = <String>[];
 
       for (final cle in cles) {
         final mois = moisDepuisCleStockage(cle);
@@ -480,7 +530,7 @@ class ArriveeOfficielleService {
           illisibles.add(cle);
           continue;
         }
-        final shard = _decoderShard(prefs.getString(cle), mois);
+        final shard = _decoderShard(prefs.getString(cle), mois, rejets: rejets);
         if (shard == null) {
           illisibles.add(cle);
         } else {
@@ -494,7 +544,15 @@ class ArriveeOfficielleService {
         clesLues: lues,
         clesIllisibles: illisibles,
         nbEntrees: nbEntrees,
+        entreesRejetees: rejets.length,
+        motifsRejet: List<String>.unmodifiable(rejets),
       );
+
+      if (kDebugMode && rejets.isNotEmpty) {
+        debugPrint('[ArriveeOfficielle] ⚠️ ${rejets.length} entrée(s) '
+            'REJETÉE(S) au décodage — la vérification est IMPARFAITE : '
+            '${rejets.join(' | ')}');
+      }
 
       if (kDebugMode && illisibles.isNotEmpty) {
         debugPrint('[ArriveeOfficielle] ⚠️ ${illisibles.length} shard(s) '
@@ -998,7 +1056,17 @@ class ArriveeOfficielleService {
 
   /// Décode un shard. `null` si illisible ou de version inconnue — le shard
   /// reste alors INTACT sur le disque, il n'est ni écrasé ni supprimé.
-  Map<String, EntreeArrivee>? _decoderShard(String? b64, String mois) {
+  ///
+  /// [rejets] — accumulateur OPTIONNEL des entrées individuellement rejetées
+  ///   (correctif F-1). Chaque `continue` y dépose un motif AVANT de sauter
+  ///   l'entrée. Le comportement de lecture est IDENTIQUE à l'ancien : les
+  ///   quatre causes de rejet rejettent toujours, et le shard reste intact.
+  ///   Seule la VISIBILITÉ change.
+  Map<String, EntreeArrivee>? _decoderShard(
+    String? b64,
+    String mois, {
+    List<String>? rejets,
+  }) {
     if (b64 == null || b64.isEmpty) return null;
     try {
       final jsonStr = utf8.decode(gzip.decode(base64Decode(b64)));
@@ -1017,15 +1085,29 @@ class ArriveeOfficielleService {
       final out = <String, EntreeArrivee>{};
       for (final e in arrivees.entries) {
         final courseKey = e.key;
-        if (courseKey is! String) continue;
+        if (courseKey is! String) {
+          rejets?.add('$mois : clé non textuelle');
+          continue;
+        }
         final v = e.value;
-        if (v is! Map) continue;
+        if (v is! Map) {
+          rejets?.add('$mois : valeur non map pour $courseKey');
+          continue;
+        }
 
         final rangs = lireOrdreArrivee(v['rangs']);
-        if (rangs == null) continue; // entrée invalide ignorée, pas inventée
+        if (rangs == null) {
+          // ← LE CAS DU TEST U2 : une entrée à rangs vides (ou invalides)
+          //   était jetée en silence. Elle est désormais COMPTÉE.
+          rejets?.add('$mois : rangs inexploitables pour $courseKey');
+          continue; // entrée invalide ignorée, pas inventée
+        }
         // Une entrée rangée sous un autre mois que celui de sa clé est
         // incohérente : elle est ignorée plutôt que déplacée d'office.
-        if (moisDepuisCourseKey(courseKey) != mois) continue;
+        if (moisDepuisCourseKey(courseKey) != mois) {
+          rejets?.add('$mois : mois incohérent pour $courseKey');
+          continue;
+        }
 
         final d = v['declares'];
         out[courseKey] = EntreeArrivee(

@@ -359,16 +359,25 @@ void main() {
       expect(ArriveeOfficielleService.instance.arrivee(key), isNotEmpty);
     });
 
-    test('U2 — MESURÉ : après redémarrage, une entrée L0 à rangs vides est '
-        'ABSENTE — conséquence de R-3 sur R8', () async {
-      // ── LA CONSÉQUENCE EXACTE DE R-3, MESURÉE JUSQU’AU BOUT ───────────────
+    test('U2 — CORRIGÉ (F-1) : après redémarrage, une entrée L0 à rangs vides '
+        'est ABSENTE mais son REJET est SIGNALÉ ⇒ aucune suppression', () async {
+      // ── LE DÉFAUT, PUIS SA CORRECTION ────────────────────────────────────
       //
-      //   En mémoire, l'entrée à rangs vides protège (Q7/Q9). Après
-      //   redémarrage, elle DISPARAÎT. Ce test mesure ce que cela change pour
-      //   la décision : la course redevient « L0 absente », donc R8 peut
-      //   s'appliquer si S3 dit COURSE_ANNULEE.
+      //   AVANT F-1 (état mesuré, ce test l'affirmait) : en mémoire, l'entrée à
+      //   rangs vides protège (Q7/Q9). Après redémarrage, elle DISPARAÎT sans
+      //   laisser de trace. `VerificationArrivees.parfaite` restait `true`
+      //   parce que le shard demeurait décodable ⇒ la purge croyait L0 fiable
+      //   ⇒ la course redevenait « L0 absente » ⇒ R8 s'appliquait ⇒ le
+      //   pronostic était SUPPRIMÉ (mesure : supprimes = 1).
       //
-      //   ⚠️ Ce test DÉCRIT la limite, il ne la valide pas comme souhaitable.
+      //   APRÈS F-1 : le rejet est comptabilisé dans `entreesRejetees`, donc
+      //   `parfaite` devient faux, donc L0 est déclarée douteuse, donc la
+      //   suppression devient IMPOSSIBLE alors que R8 serait formellement
+      //   admissible. Le pronostic est CONSERVÉ (mesure : supprimes = 0).
+      //
+      //   ⚠️ L'absence de l'entrée après redémarrage est un comportement
+      //      INCHANGÉ de R-3 : F-1 ne modifie ni le format, ni l'admission,
+      //      ni le décodeur. F-1 rend seulement le rejet OBSERVABLE.
       final d = dateIlYa(120);
       final key = identite(d, 6, 2).courseKey;
       await insererPronostic(
@@ -378,18 +387,37 @@ void main() {
       await ArriveeOfficielleService.instance
           .enregistrer(EntreeArrivee(courseKey: key, rangs: <List<int>>[]));
 
-      // En mémoire : présente ⇒ protection.
+      // En mémoire : présente ⇒ protection. Comportement inchangé.
       expect(ArriveeOfficielleService.instance.arrivee(key), isNotNull);
 
       await redemarrer();
 
-      // Après redémarrage : absente. La protection a disparu avec l'entrée.
+      // Après redémarrage : absente. Comportement inchangé de R-3.
       expect(ArriveeOfficielleService.instance.arrivee(key), isNull,
-          reason: 'MESURÉ (R-3) : le décodeur rejette une liste vide');
+          reason: 'INCHANGÉ (R-3) : le décodeur rejette une liste vide');
+
+      // ★ F-1 : ce rejet n'est plus silencieux.
+      final v = ArriveeOfficielleService.instance.derniereVerification;
+      expect(v, isNotNull,
+          reason: 'F-1 : une vérification a bien eu lieu au rechargement');
+      expect(v!.entreesRejetees, greaterThanOrEqualTo(1),
+          reason: 'F-1 : le rejet est COMPTABILISÉ, plus silencieux');
+      expect(v.parfaite, isFalse,
+          reason: 'F-1 : la fiabilité de L0 n’est PAS démontrée');
+      expect(
+          v.motifsRejet.any((String m) => m.contains('rangs')),
+          isTrue,
+          reason: 'F-1 : le motif nomme la cause (rangs absents/vides)');
 
       final r = await purge.executerPassage(mode: ModePurge.execution);
-      expect(r.supprimes, 1,
-          reason: 'MESURÉ : après redémarrage, la course redevient admissible');
+      expect(r.supprimes, 0,
+          reason: 'CORRIGÉ (F-1) : R8 serait formellement admissible, mais L0 '
+              'est douteuse ⇒ CONSERVATION');
+      expect(r.parMotif['sourceL0Indisponible'], 1,
+          reason: 'CORRIGÉ (F-1) : le refus est motivé, pas silencieux');
+      expect(r.dependances['l0'], 'sourceDouteuse');
+      expect(await compter(), 1,
+          reason: 'aucune suppression réelle : le pronostic est intact');
     });
   });
 
