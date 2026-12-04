@@ -1237,6 +1237,9 @@ disponibles.
 | `tool/journaux/r21_contrat_donnees_flutter_kotlin.md` | 546 | **ACTIF** | Contrat de données Flutter↔Kotlin |
 | `tool/journaux/r21_comparaison_A_B_C.md` | 194 | **ACTIF** | Étude d'impact BLOC 0 |
 | `tool/journaux/r21_elo_audit_arriere_plan.md` | 197 | **ACTIF** | Audit arrière-plan ELO |
+| `docs/ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` | 520 | **ACTIF** — **RÉFLEXION NON ARBITRÉE** | Mesures et instruction de la question « PMU seule » (§24.5.1). **N'autorise aucune fonctionnalité.** |
+| `docs/PREPARATION_AGENT_IA_INDEPENDANT.md` | 195 | **ACTIF** — **DOCUMENT DE PRÉPARATION** | Capacités, interdictions et **verrous mesurés** du futur agent (§24.6). **Aucun chantier ouvert.** |
+| `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` | 722 | **ACTIF** — conception, **non implémentée** | Conception d'É1-C ; rectification 3 sources de résultat (S1/S2/S3) |
 
 ### §14.2 — Documents déclarés PÉRIMÉS — à ne pas citer comme état actuel
 
@@ -3681,3 +3684,289 @@ un pronostic, modifier un mécanisme IA, modifier une règle financière, migrer
 schéma, passer à É4, créer une branche secondaire, pousser sur GitHub.
 
 **Fin §23.**
+
+---
+
+## §24 — CHANTIER 56 / CADRE DES OUTILS DE VÉRIFICATION FUTURS (révision R6, 3 décembre 2026)
+
+### §24.0 — Statut et portée de cette section
+
+Cette section **n'ouvre aucun chantier**. Elle enregistre des **décisions validées** et
+des **réflexions non arbitrées**, conformément à la distinction exigée.
+
+`[DÉCLARÉ]` **Aucune ligne de `lib/` n'a été modifiée pour produire cette section.**
+`git diff --stat lib/` est **vide** au moment de la rédaction.
+
+**Ce qui est décidé ici ne modifie aucun ordre de chantier (§24.3 le confirme).**
+**Ce qui est réflexion ici n'autorise aucune fonctionnalité (§24.5).**
+
+---
+
+### §24.1 — ARCHITECTURE À TROIS MÉCANISMES — RAPPEL NORMATIF
+
+`[DÉCLARÉ]` Trois niveaux distincts, à ne jamais confondre :
+
+| | Mécanisme | Contenu | Apprentissage |
+|---|---|---|---|
+| **A** | **IA actuelle** | 19 critères, poids adaptatifs, apprentissage, descente de gradient, TOP3, évaluation de performance | **propre, actif** |
+| **B** | **Pronostic IA + PMU** | Réutilise le calcul IA ; paramètres **figés à t₀** ; mise à jour des informations avant course ; mise à jour du classement jusqu'à **T−10** ; auras et explications ; historisation et évaluation indépendantes | **AUCUN** |
+| **C** | **Futur agent IA indépendant** | Mémoire, raisonnement et apprentissage **propres** ; exploite les deux pronostics, le laboratoire IA, les statistiques, les outils de diagnostic ; détecte les occasions de pari ; analyse risque et ROI ; conseille et explique ; **local, sans API externe ni abonnement** | propre, **mais jamais sur A ni sur B** |
+
+`[MESURÉ]` **B n'est pas une seconde IA autonome.** Il réutilise le calcul de A avec des
+paramètres gelés. La synergie A+B **est déjà** le pronostic IA + PMU : il n'y a pas lieu de
+parler de « seconde IA » pour B.
+
+`[MESURÉ]` **C n'existe pas.** Aucun fichier de `lib/` ne porte de nom d'agent indépendant.
+Aucune capacité de C n'est implémentée.
+
+---
+
+### §24.2 — ADAPTATION DES OUTILS AUX DEUX PRONOSTICS — **DÉCISION VALIDÉE**
+
+`[DÉCLARÉ]` **Principe validé :** tous les outils d'analyse pertinents doivent être
+adaptés pour fonctionner avec **les deux** mécanismes issus du chantier 56 —
+le pronostic IA **et** le pronostic IA + PMU.
+
+Outils explicitement visés par la décision :
+
+| Outil | Adaptation attendue |
+|---|---|
+| Laboratoire IA | comparer les deux pronostics sur les mêmes courses |
+| Statistiques IA | deux jeux d'indicateurs, séparés |
+| Statistiques générales | deux populations, jamais fusionnées |
+| IA interactive | **outil à remplacer** — voir réserve R-24.1 ci-dessous |
+| Outils de vérification | vérifier chaque mécanisme séparément |
+| Outils de test | couvrir les deux chemins |
+| Outils d'évaluation | Mode 1 / Mode 2 / Mode 3 (§24.2.2) |
+| Outils de diagnostic | localiser le défaut dans l'un **ou** l'autre |
+| Outils de simulation | simuler les deux, jamais l'un contre l'autre |
+| Analyses historiques | deux historiques distincts |
+| Analyses de ROI | mises unitaires identiques |
+| Analyses d'erreurs | attribuer l'erreur au bon mécanisme |
+| Détection de dérive | deux détections séparées |
+
+`[DÉCLARÉ]` **Cette liste n'est pas limitative.** L'audit global devra inventorier les
+autres outils adaptables. Les outils **exclusivement dédiés à l'apprentissage** conservent
+leur responsabilité d'origine et **ne sont pas adaptés**.
+
+#### §24.2.1 — Réserve R-24.1 — « IA interactive » n'existe pas
+
+`[MESURÉ]` Recherche `ia_interactive|IaInteractive` dans `lib/` : **0 occurrence**.
+L'expression « IA interactive » désigne donc **une chose absente du code**. Elle est
+enregistrée ici comme **intention à clarifier**, et **non** comme un outil à adapter.
+`[HYPOTHÈSE]` L'intention visait probablement un écran de dialogue avec l'IA. **Statut :
+à préciser par l'utilisateur avant toute action.**
+
+#### §24.2.2 — Les trois modes d'évaluation — **DÉCISION VALIDÉE**
+
+`[DÉCLARÉ]` Trois modes, et trois seulement :
+
+| Mode | Objet |
+|---|---|
+| **Mode 1** | évaluation **indépendante** du pronostic IA **initial** |
+| **Mode 2** | évaluation **indépendante** du pronostic **actualisé** |
+| **Mode 3** | **comparaison et complémentarité** sur les mêmes courses, à conditions identiques |
+
+`[DÉCLARÉ]` Le Mode 3 doit mesurer : convergences, divergences, améliorations,
+dégradations, classements inchangés, performance par discipline / hippodrome / conditions
+de course / type de pari, pertinence des outsiders, **pertinence des auras jaune et
+orange**, rentabilité théorique à mises identiques, et les situations où chaque pronostic
+est plus pertinent.
+
+`[DÉCLARÉ]` **Le Mode 3 est un mode d'évaluation. Ce n'est pas un troisième moteur de
+pronostic.** Cette précision est normative.
+
+---
+
+### §24.3 — ORDRE DES CHANTIERS — **INCHANGÉ**
+
+`[DÉCLARÉ]` L'ordre précédemment validé est **conservé sans modification** :
+
+```
+chantier 56
+  → autres chantiers prévus
+  → audit total de l'application
+  → les trois blocs de vérification (Bloc 1 / Bloc 2 / Bloc 3)
+  → tests sur 10 jours
+  → comparaisons avec le laboratoire IA
+  → adaptations des outils
+  → futur agent IA indépendant
+  → affichage adaptatif et zoom tactile global
+  → compatibilité smartphones et tablettes
+  → compte utilisateur et synchronisation multi-appareils   ← DERNIER
+```
+
+`[DÉCLARÉ]` **Aucune de ces adaptations n'est développée pendant É1-C.** Ce document
+n'anticipe rien : il enregistre.
+
+---
+
+### §24.4 — EXTENSIONS DES BLOCS DE VÉRIFICATION — **DÉCISION VALIDÉE**
+
+#### §24.4.1 — Bloc 1 — extension à vérifier lors de l'audit total
+
+`[DÉCLARÉ]` Le Bloc 1 reste **CLOS et NE DOIT PAS ÊTRE ROUVERT** dans son périmètre
+d'origine (§6.1). L'extension ci-dessous est un **ajout**, pas une réouverture :
+
+| # | À vérifier |
+|---|---|
+| B1-E1 | intégrité de l'IA (19 critères, poids, formules) |
+| B1-E2 | **séparation effective des deux mécanismes** |
+| B1-E3 | exactitude des calculs du pronostic actualisé |
+| B1-E4 | **absence d'apprentissage** sur le second pronostic |
+| B1-E5 | pertinence des mises à jour (t₀ → T−10) |
+| B1-E6 | qualité des évaluations |
+| B1-E7 | fiabilité des indicateurs de performance |
+| B1-E8 | **absence de dérive** |
+| B1-E9 | **reproductibilité** des analyses |
+
+`[DÉCLARÉ]` **Aucune modification automatique de paramètre.** Toute amélioration doit être
+**démontrée** puis **soumise à validation**.
+
+#### §24.4.2 — Bloc 3 — extension à vérifier lors de l'audit total
+
+`[DÉCLARÉ]` Vérifier la cohérence **de bout en bout** : écrans, onglets, menus, fenêtres,
+profil, historiques, imports, exports, sauvegardes, restaurations, statistiques,
+navigation, affichage des résultats. **Aucun outil pertinent ne doit être oublié.**
+
+---
+
+### §24.5 — RÉFLEXIONS NON ENCORE ARBITRÉES
+
+`[DÉCLARÉ]` **Rien dans cette sous-section n'est autorisé.** Ces points sont instruits, pas
+décidés. Ils sont enregistrés pour ne pas être perdus, et pour ne pas être présentés comme
+des fonctionnalités acquises.
+
+#### §24.5.1 — R-24.2 — Référence « PMU seule » comme troisième point de comparaison
+
+**Statut : RÉFLEXION OUVERTE. Aucune décision. Aucune implémentation.**
+
+Question posée : mesurer la **valeur ajoutée réelle de l'IA** face au marché, en comparant
+trois références : (1) IA initiale, (2) PMU seule, (3) IA + PMU.
+
+`[DÉCLARÉ]` Le demandeur a lui-même relevé que **les trois références ne sont pas
+indépendantes**, l'IA initiale utilisant déjà des données PMU, notamment les cotes.
+
+**Étude complète : `docs/ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md`.** Résultats saillants,
+tous `[MESURÉ]` sur le corpus du dépôt :
+
+| # | Mesure | Valeur |
+|---|---|---|
+| M-1 | poids brut des 19 critères | **Σ = 1,26** (19 valeurs) |
+| M-2 | part de poids **certainement** issue du marché (`cote` 0,08 + `mouvCote` 0,06) | **11,11 %** du poids brut |
+| M-3 | idem, divergence incluse (0,04) | **14,29 %** |
+| M-4 | monotonie de `_scoreCote` en la cote | **0 violation** sur 2 988 points |
+| M-5 | cotes écrasées au plancher (score identique 10,0, c ≥ 20,82) | **156 / 451 = 34,6 %** |
+| M-6 | overround Σ(1/cote) par course (44 courses) | min 1,0969 · médiane **1,1533** · max 1,1803 |
+| M-7 | disponibilité des cotes — champ présent | 463 / 471 (98,3 %) direct · 462 / 471 (98,1 %) référence |
+| M-8 | disponibilité des cotes — **valeur réellement exploitable** | **451 / 471 (95,8 %)** · **450 / 471 (95,5 %)** |
+| M-9 | écart `direct − référence` | médiane **31,17 min** · direction **unanime 462 / 462** |
+| M-10 | position de la **cote directe** vs le départ | **249 / 249 mesures APRÈS le départ** (médiane −1,0 min) |
+| M-11 | position de la **cote de référence** vs le départ | médiane **30,0 min AVANT** (n = 249) |
+| M-12 | `nombreIndicateurTendance` | présent, **0 lecture dans `lib/`** · 88 / 450 à 0,0 |
+| M-13 | `coteDirect` dans `pmu_models` | lu **uniquement** par `coteAffichee` (affichage) |
+
+`[DÉRIVÉ]` Conséquences, énoncées sans adoucissement :
+
+1. **Une référence PMU seule ne serait pas indépendante** de l'IA (M-2, M-3).
+2. **L'IA consomme la cote directe, qui est post-départ** (M-10). Tout pronostic IA
+   enregistré aujourd'hui incorpore une information postérieure au départ.
+3. **Un classement par cote est déjà, aux saturations près, dans l'IA** (M-4), mais l'IA
+   **écrase 34,6 % du champ** (M-5) — c'est le seul argument favorable mesuré.
+4. **Le pronostic IA initial figé n'existe pas** : `insererPronostic` n'a qu'un appelant
+   (`depot_pronostics_externes.dart:385`), et c'est le pronostic externe. **M1, M2 et M3 ne
+   sont donc pas calculables aujourd'hui**, quelle que soit la référence retenue.
+5. **Une variante t₀ et une variante T−10 sont nécessaires**, pas superflues : sans elles,
+   la comparaison mesurerait 31 minutes de marché au lieu de la qualité des mécanismes.
+
+`[DÉCLARÉ]` **Décision : aucune.** Ce point reste une **réflexion non arbitrée**.
+
+#### §24.5.2 — R-24.3 — Affichage d'un troisième pronostic dans l'application
+
+**Statut : RÉFLEXION OUVERTE. Défavorable en l'état, sans décision de rejet.**
+
+`[DÉRIVÉ]` Trois obstacles mesurés : non-indépendance (M-2, M-3), incohérence temporelle
+(M-10), et interdiction d'un troisième moteur sans décision explicite.
+
+`[HYPOTHÈSE]` Une simple **mention informative** du type « le marché donnait X en favori »
+serait sans danger (affichage de donnée, pas de pronostic). **Statut : à arbitrer.**
+
+#### §24.5.3 — R-24.4 — Sémantique de `nombreIndicateurTendance`
+
+**Statut : RÉFLEXION OUVERTE.** Signal publié, jamais lu, **non documenté dans le dépôt**.
+Aucun usage ne peut être proposé avant que sa signification ne soit établie.
+
+---
+
+### §24.6 — PRÉPARATION DU FUTUR AGENT IA INDÉPENDANT
+
+`[DÉCLARÉ]` Décisions validées applicables à l'agent : comparer les deux pronostics,
+exploiter leurs statistiques individuelles, étudier leur complémentarité, exploiter une
+référence PMU seule **si elle est validée**, analyser les résultats historiques, identifier
+forces et faiblesses de chaque mécanisme, détecter les dérives, évaluer les occasions de
+pari, justifier ses conseils, proposer des améliorations **argumentées**.
+
+`[DÉCLARÉ]` **L'agent ne modifie automatiquement ni les réglages de l'IA, ni ceux de
+IA + PMU.**
+
+`[MESURÉ]` **Aucun document de préparation n'existait.** Il est créé :
+**`docs/PREPARATION_AGENT_IA_INDEPENDANT.md`**.
+
+`[DÉRIVÉ]` **Quatre capacités sur dix y sont bloquées par un seul verrou** : l'absence du
+pronostic IA initial figé. Le document le dit explicitement et ne décrit aucun algorithme.
+
+---
+
+### §24.7 — PROTECTIONS ABSOLUES — RAPPEL INTÉGRAL
+
+`[DÉCLARÉ]` **Aucune modification de cette section n'est autorisée par le présent §24.**
+
+Sont protégés, sans exception : les **19 critères IA** ; les **formules** ; les **poids
+initiaux et appris** (Σ = 1,26) ; les **seuils IA** ; la **descente de gradient** ;
+l'**apprentissage TOP3** ; l'**ELO** ; la **calibration** ; la **normalisation** ; le
+**critère R et sa fenêtre de 30 minutes** ; `cascadeRecommandation` ; les **règles PMU** ;
+les **calculs de gain** ; les **historiques d'apprentissage** ; le **pronostic initial de
+fiche** ; `_purgerVieuxPronostics()` ; `_maxPronostics = 600` ; `_maxPronosticsAge = 90` ;
+la **mémoire IA** ; la **sauvegarde et l'archivage** ; les **règles de notification** ; les
+**règles B1-T12** ; `estExploitable` ; les **règles financières** ; le **format L0
+historique**.
+
+Fichiers à ne pas modifier : `ia_memory_service.dart`, `arrivee_officielle_service.dart`,
+`main.dart` (**sauf l'unique ligne de branchement autorisée pour É1-C**) , `PontElo`.
+
+---
+
+### §24.8 — INTERDICTIONS MAINTENUES
+
+`[DÉCLARÉ]` **Aucune seconde IA hippique autonome. Aucun nouvel apprentissage sur
+IA + PMU. Aucun troisième moteur de pronostic sans décision explicite.**
+
+Également interdits, sans changement : migration SQLite, ouverture d'É4, nouvelle table,
+nouvel index, changement de schéma (reste **v4**), nouveau format L0, tables `c56_*`,
+suppression réelle d'un pronostic, activation de la purge.
+
+---
+
+### §24.9 — CE QUE CETTE SECTION NE PROUVE PAS
+
+- Elle **ne prouve pas** que la référence PMU seule est utile ou inutile. Elle enregistre
+  des mesures et **laisse la décision ouverte**.
+- Elle **ne prouve pas** que les outils existants suffiront. Leur adaptation **n'est pas
+  faite**.
+- Elle **ne prouve pas** que l'échantillon disponible (44 courses, 22 appariables à un
+  horaire, 249 participants) permette une inférence statistique. **À cette taille, aucun
+  écart modéré ne peut être déclaré significatif.**
+- Elle **ne prouve pas** que la liste des outils du §24.2 est complète. Elle est
+  **explicitement déclarée non limitative**.
+- Elle **ne prouve pas** que `nombreIndicateurTendance` est un bon signal — seulement qu'il
+  est inexploité et non documenté.
+
+---
+
+### §24.10 — POINT D'ARRÊT
+
+**Aucun développement fonctionnel. Aucune interruption ni modification du périmètre
+d'É1-C. Aucune modification des formules validées. Une seule branche : `main`.
+Aucun push GitHub supplémentaire sans autorisation.**
+
+**Fin §24.**

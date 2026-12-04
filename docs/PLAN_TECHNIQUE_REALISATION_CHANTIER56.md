@@ -1354,3 +1354,94 @@ pronostic. Une seule branche : `main`. Aucun push GitHub.**
 
 **É1-B est close. J'arrête le travail et j'attends votre autorisation pour
 É1-C.**
+
+---
+
+# IX — MISE À JOUR DU 3 DÉCEMBRE 2026 (R6) — PLANIFICATION DE L'AUDIT GLOBAL
+
+`[DÉCLARÉ]` **Cette partie n'ouvre aucun chantier et n'autorise aucun développement.**
+Elle étend la **planification de l'audit global** aux exigences validées après É1-B.
+Elle ne modifie **aucune** des parties 0 à VIII.
+
+## IX.1 — Objet
+
+L'audit total devra vérifier **les deux mécanismes** issus du chantier 56, séparément puis
+conjointement. Cette extension est une **décision validée**, pas une proposition.
+
+## IX.2 — Extension du Bloc 1
+
+Le Bloc 1 reste **CLOS dans son périmètre d'origine** (`FEUILLE_DE_ROUTE_GENERALE.md` §6.1 :
+« CLOS, NE PAS ROUVRIR »). Les points ci-dessous sont un **ajout**, pas une réouverture.
+
+| # | Vérification | Méthode attendue |
+|---|---|---|
+| B1-E1 | Intégrité de l'IA : 19 critères, poids, formules | inventaire + diff contre référence |
+| B1-E2 | **Séparation effective** des deux mécanismes | prouver qu'aucune écriture du second n'atteint la mémoire IA |
+| B1-E3 | Exactitude des calculs du pronostic **actualisé** | recalcul indépendant, comparaison terme à terme |
+| B1-E4 | **Absence d'apprentissage** sur le second pronostic | prouver l'absence de tout appel d'écriture de poids |
+| B1-E5 | Pertinence des mises à jour t₀ → T−10 | diff des informations avant / après |
+| B1-E6 | Qualité des évaluations | contrôle des Modes 1, 2, 3 |
+| B1-E7 | Fiabilité des indicateurs de performance | recalcul sur échantillon connu |
+| B1-E8 | **Absence de dérive** | séries temporelles, détection de rupture |
+| B1-E9 | **Reproductibilité** des analyses | même entrée ⇒ même sortie, horodatage + version de poids |
+
+`[DÉCLARÉ]` **Aucune correction automatique.** Toute amélioration doit être **démontrée**,
+puis **soumise à validation** avant application.
+
+## IX.3 — Extension du Bloc 3
+
+Cohérence de bout en bout, sans outil oublié : écrans, onglets, menus, fenêtres, profil,
+historiques, imports, exports, sauvegardes, restaurations, statistiques, navigation,
+affichage des résultats.
+
+`[DÉCLARÉ]` La liste est **explicitement non limitative**. L'audit devra l'étendre.
+
+## IX.4 — Adaptation des outils — condition technique de l'audit
+
+L'audit ne peut pas comparer ce que les outils ne savent pas montrer. Les outils suivants
+devront donc être adaptés **avant** la phase de comparaison :
+
+laboratoire IA, statistiques IA, statistiques générales, outils de vérification, de test,
+d'évaluation, de diagnostic, de simulation, analyses historiques, analyses de ROI, analyses
+d'erreurs, détection de dérive.
+
+`[DÉCLARÉ]` Les outils **exclusivement dédiés à l'apprentissage** conservent leur
+responsabilité d'origine et **ne sont pas adaptés**.
+
+`[MESURÉ]` Le terme « IA interactive » **n'existe pas** dans `lib/` (0 occurrence). Il ne
+peut donc pas figurer dans la liste des outils à adapter sans clarification préalable.
+
+## IX.5 — Les trois mesures et leur verrou
+
+`[MESURÉ]` `M1 = P(C) − P(B)`, `M2 = P(S) − P(C)`, `M3 = M1 + M2 + terme d'interaction`.
+Le terme d'interaction **n'est pas nul en général** et doit être **calculé**, non supposé.
+
+`[MESURÉ]` **Le pronostic IA initial figé n'existe pas.** `insererPronostic` n'a **qu'un
+seul appelant** — `depot_pronostics_externes.dart:385` — et c'est le pronostic **externe**.
+
+`[DÉRIVÉ]` **M1, M2 et M3 ne sont pas calculables aujourd'hui.** Le Bloc 1 étendu
+(B1-E3, B1-E6) et toute référence PMU seule sont **bloqués par le même verrou**.
+
+`[DÉRIVÉ]` **Ce verrou doit être levé avant l'audit**, et il relève d'une **décision
+utilisateur** : il touche à l'architecture d'enregistrement du pronostic, pas à une formule.
+
+## IX.6 — Conditions de comparaison exigées par l'audit
+
+Une comparaison n'est recevable que si, au minimum : mêmes courses ; mêmes conditions
+d'éligibilité ; **mêmes instants de référence** ; mêmes règles PMU ; mêmes mises unitaires ;
+même source de résultat officiel ; **aucun recalcul rétroactif** ; **aucune information
+post-course** ; séparation stricte apprentissage / évaluation ; traçabilité ;
+reproductibilité ; **mesure de l'incertitude statistique**.
+
+`[MESURÉ]` Le corpus appariable compte **22 courses** et **249 participants**.
+`[DÉRIVÉ]` **À cette taille, aucun écart de performance modéré ne peut être déclaré
+significatif.** Un rapport d'audit qui présenterait un tel écart comme une preuve serait
+faux.
+
+## IX.7 — Point d'arrêt de cette partie
+
+**Aucun développement fonctionnel. Aucune modification d'É1-C. Aucune modification des
+formules validées. Une seule branche : `main`. Aucun push GitHub supplémentaire sans
+autorisation.**
+
+**Fin IX.**

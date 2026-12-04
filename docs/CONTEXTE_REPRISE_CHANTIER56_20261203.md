@@ -674,3 +674,106 @@ Par honnêteté et conformément à `RA13` :
 ---
 
 *Fin du document de reprise — chantier 56 — arrêt du 3 décembre 2026.*
+
+---
+
+## §16 — AJOUT DU 3 DÉCEMBRE 2026 (RÉVISION R6) — EXIGENCES VALIDÉES ET RÉFLEXIONS OUVERTES
+
+Cette section **s'ajoute** au document. Elle **ne modifie aucun** des §1 à §15.
+Elle enregistre les décisions prises après l'arrêt d'É1-B.
+
+`[DÉCLARÉ]` **Aucune ligne de `lib/` n'a été modifiée.** `git diff --stat lib/` est vide.
+
+### §16.1 — Ce qui est DÉCIDÉ (validé, à conserver)
+
+| # | Décision | Portée |
+|---|---|---|
+| **X1** | **Adapter tous les outils d'analyse pertinents aux deux pronostics** (IA et IA + PMU) | décision de principe ; liste **non limitative** |
+| **X2** | **Évaluer chaque mécanisme indépendamment** | Modes 1 et 2 |
+| **X3** | **Comparer les performances des deux mécanismes** | Mode 3 |
+| **X4** | **Analyser leur complémentarité** | Mode 3 |
+| **X5** | **Exploitation future par l'agent IA indépendant** | chantier dédié |
+| **X6** | **Extension du Bloc 1** : intégrité IA, séparation des deux mécanismes, exactitude du pronostic actualisé, absence d'apprentissage sur le second, pertinence des mises à jour, qualité des évaluations, fiabilité des indicateurs, absence de dérive, reproductibilité | audit total |
+| **X7** | **Extension du Bloc 3** : cohérence écrans / onglets / menus / fenêtres / profil / historiques / imports / exports / sauvegardes / restaurations / statistiques / navigation / affichage des résultats | audit total |
+| **X8** | **Aucune modification automatique de paramètre** ; toute amélioration doit être **démontrée** puis **soumise à validation** | permanent |
+
+`[DÉCLARÉ]` Les outils **exclusivement dédiés à l'apprentissage** **ne sont pas adaptés** :
+ils conservent leur responsabilité d'origine.
+
+`[DÉCLARÉ]` **Le Mode 3 est un mode d'évaluation, pas un troisième moteur de pronostic.**
+
+### §16.2 — Ce qui reste RÉFLEXION OUVERTE (aucune décision)
+
+| # | Réflexion | Statut |
+|---|---|---|
+| **R-A** | **Référence « PMU seule »** comme troisième point de comparaison | **non arbitrée** |
+| **R-B** | Sa **définition mathématique** exacte | **non arbitrée** |
+| **R-C** | Ses **conditions d'évaluation** exactes (dont t₀ / T−10) | **non arbitrée** |
+| **R-D** | Son éventuel **affichage dans l'application** | **non arbitrée**, défavorable en l'état |
+| **R-E** | Sémantique de `nombreIndicateurTendance` | **non arbitrée** |
+| **R-F** | Objet exact de l'expression « IA interactive » (absente du code) | **à préciser** |
+
+`[DÉCLARÉ]` **Aucune de ces réflexions ne doit être présentée comme une fonctionnalité
+autorisée.**
+
+### §16.3 — Mesures nouvelles versées au dossier
+
+Toutes `[MESURÉ]` sur le corpus du dépôt. Étude complète :
+`docs/ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md`.
+
+| # | Mesure | Valeur |
+|---|---|---|
+| N-1 | Poids bruts des 19 critères | **Σ = 1,26** |
+| N-2 | Part de poids **certainement** issue du marché | **11,11 %** (`cote` 0,08 + `mouvCote` 0,06 = 0,14 / 1,26) |
+| N-3 | Idem, `divergence` incluse | **14,29 %** |
+| N-4 | Monotonie de `_scoreCote` | **0 violation / 2 988 points** |
+| N-5 | Cotes écrasées au plancher (score 10,0 pour c ≥ 20,82) | **156 / 451 = 34,6 %** |
+| N-6 | Overround Σ(1/cote) par course | médiane **1,1533** (min 1,0969 · max 1,1803 · 44 courses) |
+| N-7 | Cotes — champ présent | 463 / 471 (98,3 %) direct · 462 / 471 (98,1 %) référence |
+| N-8 | Cotes — **valeur réellement exploitable** | **451 / 471 (95,8 %)** · **450 / 471 (95,5 %)** |
+| N-9 | Écart `direct − référence` | médiane **31,17 min** · **462 / 462** dans le même sens |
+| N-10 | **Cote directe vs départ** | **249 / 249 APRÈS le départ** (médiane −1,0 min) |
+| N-11 | **Cote de référence vs départ** | médiane **30,0 min AVANT** (n = 249) |
+| N-12 | `nombreIndicateurTendance` | **0 lecture dans `lib/`** · 88 / 450 à 0,0 |
+| N-13 | `coteDirect` (`pmu_models`) | consommé **uniquement** par `coteAffichee` (affichage) |
+
+`[DÉRIVÉ]` **Trois conséquences qui touchent directement ce contexte de reprise :**
+
+1. **La cote consommée par l'IA est post-départ** (N-10). Le pronostic IA enregistré
+   aujourd'hui incorpore une information postérieure au départ.
+2. **Le pronostic IA initial figé n'existe toujours pas** : `insererPronostic` n'a qu'un
+   appelant (`depot_pronostics_externes.dart:385`), le pronostic externe. **M1 / M2 / M3
+   restent non calculables** — ce que le §3 confirmait déjà, et qui est **reconfirmé** ici
+   par une mesure indépendante.
+3. **Une référence PMU ne serait pas indépendante de l'IA** (N-2, N-3). Toute comparaison
+   présentée comme « valeur ajoutée de l'IA » serait arithmétiquement fausse.
+
+### §16.4 — Documents créés ou actualisés par cette révision
+
+| Document | Nature |
+|---|---|
+| `docs/FEUILLE_DE_ROUTE_GENERALE.md` | **nouveau §24** ajouté (R6) |
+| `docs/CONTEXTE_REPRISE_CHANTIER56_20261203.md` | **nouveau §16** (le présent ajout) |
+| `docs/ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` | **CRÉÉ** — étude de la référence PMU seule |
+| `docs/PREPARATION_AGENT_IA_INDEPENDANT.md` | **CRÉÉ** — préparation du futur agent |
+| `docs/PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` | **nouvelle partie IX** ajoutée |
+
+### §16.5 — Ce que cette révision NE change PAS
+
+- L'**ordre figé** du §5 : `É0 → É1 → É4 → É2 → É3 → É5 → É6 → É7 → É8 → É9 → É10 → É11
+  → É12` reste **intact**.
+- Le **périmètre d'É1-C** reste **intact**. Aucune modification n'y est apportée.
+- Les **décisions mathématiques** du §3 restent **intactes** : β = 1 **définitif**, λ = 0
+  **provisoire**, 18 coefficients **non démontrés**, paramètres figés à t₀, absence
+  d'apprentissage supplémentaire.
+- Les **interdictions** du §13 restent **toutes en vigueur**.
+- Les **engagements du §11** restent **dans le même ordre**, avec le compte utilisateur et
+  la synchronisation multi-appareils toujours **en dernier**.
+
+### §16.6 — Point d'arrêt de cette révision
+
+**Aucun développement fonctionnel. Aucune interruption ni modification du périmètre
+d'É1-C. Aucune modification des formules validées. Une seule branche : `main`. Aucun push
+GitHub supplémentaire sans autorisation.**
+
+**Fin §16.**
