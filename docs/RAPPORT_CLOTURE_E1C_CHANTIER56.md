@@ -457,7 +457,7 @@ trois commentaires ont été corrigés.
 **Aucune correction de code de production nécessaire.**
 **Deux erreurs de documentation de mes propres tests, trouvées et corrigées.**
 
-```
+```text
 kPurgeE1CActivee = false
 Aucune suppression réelle en production
 Aucune migration SQLite — schéma v4
@@ -470,3 +470,165 @@ Aucun passage à É4
 **É1-C peut être clos**, sous réserve que vous acceptiez les limites déclarées
 ci-dessus comme des **propriétés connues du système**, et non comme des défauts
 à corriger dans ce chantier.
+
+---
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADDENDUM — CORRECTIFS F-1 ET F-2 (5 décembre 2026)
+# ═══════════════════════════════════════════════════════════════════════════
+
+> **Ce qui précède reste valide.** Ce qui suit a été **ajouté**, pas substitué.
+> Deux défauts DÉMONTRÉS après la rédaction de ce rapport ont été corrigés.
+> Le §11 ci-dessus (« aucune correction de code nécessaire ») est **désormais
+> FAUX** et doit être lu comme l'état au 4 décembre, avant F-1 et F-2.
+
+## A. RÉTRACTATION D'UNE CONCLUSION ERRONÉE — R8 EST ACCESSIBLE
+
+Le présent rapport, et le rapport d'arbitrage qui l'a suivi, concluaient que R8
+(`S3 = COURSE_ANNULEE ∧ S2 absent ∧ S4 absent ∧ S1 vide`) était **inatteignable**
+en pratique, faute de producteur de `COURSE_ANNULEE`.
+
+**CETTE CONCLUSION ÉTAIT FAUSSE. ELLE EST RÉTRACTÉE.**
+
+`[MESURÉ]` Le producteur existe : `zone_turf_service.dart:732` écrit
+`statut: (c['statut'] as String?) ?? 'connue'`, sans aucune normalisation. La
+valeur `COURSE_ANNULEE` **est** une valeur PMU externe. R8 compare cette chaîne
+à l'identique (`purge_pronostics_sqlite.dart`, `_kStatutCourseAnnulee`).
+
+Preuve exécutée (`e1c_chaine_reelle_pmu_test.dart`, 8 tests) :
+`[Y3-MESURE] examines=1 admissibles=1 supprimes=1 parMotif={preuveAbsencePubliee: 1}`,
+sur la fixture réelle `prog_18112026.json` (réunion 4, AMIENS, 7 courses
+`COURSE_ANNULEE` à `participants: []`). Aucun filtre amont n'élimine une course
+annulée sans participants `[Y1-MESURE] réunions produites = [1, 2, 4, 6]`,
+31 courses persistées, quiescence stable.
+
+## B. DÉFAUT 1 — LES ENTRÉES L0 REJETÉES ÉTAIENT SILENCIEUSES (CORRIGÉ F-1)
+
+**Défaut démontré.** `_decoderShard` rejetait une entrée par l'un de quatre
+`continue`, **sans jamais renseigner `derniereErreur`** : le shard restait
+décodable, donc comptait dans `clesLues`, donc `VerificationArrivees.parfaite`
+restait `true`. Conséquence mesurée : une entrée d'arrivée **à rangs vides**
+protégeait un pronostic en mémoire (R3), puis **disparaissait au redémarrage**,
+faisant basculer le même pronostic en R8 — donc en **suppression**.
+
+**Correction (commit `9a934b8`).** Trois modifications ciblées :
+`VerificationArrivees` gagne `entreesRejetees` + `motifsRejet`, et
+`parfaite` exige `clesIllisibles.isEmpty && entreesRejetees == 0` ; chaque
+`continue` du décodeur dépose un motif nommé ; la purge lit la vérification
+**après** `charger()` et traite trois cas d'ignorance comme douteux
+(vérification absente, imparfaite, erreur globale).
+
+**Format L0, règles d'admission, ex æquo, rattachement : INCHANGÉS.**
+
+`[MESURÉ]` Test U2 retourné : il affirmait `supprimes == 1` (le défaut), il
+affirme désormais `supprimes == 0`, `parMotif['sourceL0Indisponible'] == 1`,
+`dependances['l0'] == 'sourceDouteuse'` — **avant ET après redémarrage**.
+
+## C. DÉFAUT 2 — LE CURSEUR N'ÉTAIT PAS UN POINT DE REPRISE (CORRIGÉ F-2)
+
+**Défaut démontré.** `executerPassage` n'acceptait aucun curseur en entrée.
+`curseurDate`/`curseurEmpreinte` étaient des **variables locales**, sérialisées
+dans `kMetaRapport` mais **jamais réinjectées**. Mesure : avec un budget qui
+coupe avant le fond, le cumul des examens stagnait (les mêmes premières lignes
+réexaminées) et une cible située derrière des milliers de lignes restait
+inatteignable en 40 passages.
+
+**Correction (commit `6bfa568`).**
+
+| Élément | Rôle |
+| --- | --- |
+| `kMetaCurseur` | point de reprise, `{"d":"<date>","e":"<empreinte>"}`, relu **en exécution seulement**, remis à `null` au fond atteint |
+| `kMetaSupprimesFenetre` | **horodatages** des suppressions validées (≤ 100) — une fenêtre glissante exacte, pas un compteur + date |
+| `kFenetrePlafondSuppressions` | 24 h — **distinct** de `kIntervalleEntrePassages` |
+
+**Plafond cumulé.** Le plafond effectif d'un passage est
+`min(100 par passage, quota restant dans la fenêtre)`, contrôlé **avant** la
+suppression.
+
+**Atomicité.** L'écriture du registre se fait **dans la transaction** qui
+supprime, via l'exécuteur transactionnel : rollback annule suppression **et**
+comptabilisation ; une erreur d'écriture de la méta annule la suppression.
+
+**Concurrence.** Le quota est **relu et revérifié dans la transaction** (commit
+`4e8acca`), car la lecture en début de passage pouvait devenir obsolète.
+Protection intra-processus : booléen, en **exécution seulement** (le test S7
+démontre que la simulation ne doit pas être bloquée).
+
+**Deux défauts internes trouvés et corrigés avant livraison** `[MESURÉ]` :
+le registre était réécrit en fin de passage **en plus** de la transaction
+(double comptage ⇒ plafond effectif 50) ; le plafond était testé **après** la
+suppression (dépassement d'une unité par passage borné).
+
+## D. RÉSULTATS DÉFINITIFS
+
+| Contrôle | Résultat |
+| --- | --- |
+| Tests É1-C | **156 réussis, 0 échec** |
+| Suite intégrale | **4 733 réussis, 1 skip, 0 échec** (`EXIT=0`) |
+| `flutter analyze lib` | aucun problème |
+| `PRAGMA integrity_check` | `ok` |
+| `PRAGMA foreign_key_check` | aucune ligne (aucune violation) |
+| `PRAGMA foreign_keys` | `1` (actives) |
+| `PRAGMA user_version` / `kVersionSchema` | `4` / `4` |
+| Tables `c56_*` | **0** |
+| Fichiers protégés `dfdd3e5..HEAD` | **7 identiques** (diff vide) |
+
+## E. MESURES DE PERFORMANCE (synthétiques — PAS de production Android)
+
+`[MESURÉ]` SQLite via FFI, poste de développement du bac à sable. Un poste FFI
+n'est pas un téléphone : ces chiffres ne préjugent **pas** du coût réel en
+production. Le budget de 1 500 ms reste un **objectif technique**.
+
+| Volume | Mode | Examinés | Supprimés | Durée | µs/ligne | ≤ 1 500 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| 600 | simulation | 600 | 0 | 338 ms | 563,6 | oui |
+| 3 000 | simulation | 3 000 | 0 | 1 513 ms | 504,5 | **non** |
+| 10 000 | simulation | 10 000 | 0 | 4 352 ms | 435,2 | **non** |
+
+**`[MESURÉ]` Le budget de 1 500 ms est DÉPASSÉ dès 3 000 lignes en simulation**
+sur ce poste. Ce n'est pas un défaut de correction : c'est la constatation que
+le budget cible ne borne pas un passage complet sur un stock de cette taille.
+Le parcours étant désormais **reprenable**, un dépassement de budget n'empêche
+plus la progression : le passage suivant reprend au curseur.
+
+Exécution (4 passages, horloge avancée de 25 h pour simuler l'expiration) :
+400 suppressions au total dans chaque cas (100 par passage) — `[MESURÉ]`.
+
+**Rectification §4 respectée** : `_maxPronostics = 600` ne concerne que la
+mémoire IA active. Il ne limite **pas** le stock SQLite. Test `G-loi` : 601
+lignes stockées, 601 examinées.
+
+## F. LIMITES RÉSIDUELLES DÉMONTRÉES
+
+1. **Disparition de la méta de fenêtre** `[MESURÉ, test D6]` : le service ne
+   distingue pas « registre absent car première utilisation » de « registre
+   disparu après usage ». Une perte accidentelle redonne un quota plein (100).
+   Aucune correction possible sans un marqueur durable distinct.
+2. **Recul de l'horloge système** `[MESURÉ, test B4]` : un recul place les
+   horodatages dans le futur, donc hors fenêtre, donc libère du quota. Les
+   entrées ne sont **pas** détruites et redeviennent actives au retour à
+   l'heure juste. Non contournable par le code sans source de temps fiable.
+3. **Deux processus simultanés** : démontré mécaniquement (test E1, deux
+   connexions indépendantes ⇒ cumul ≤ 100). L'architecture réelle n'ouvre
+   qu'**une** connexion d'écriture par processus (`PontElo` singleton, ouvert
+   par `elo_service.dart:2439`). Le cas multi-processus de l'application
+   elle-même n'est **pas** instrumenté : non mesuré.
+4. **Volume de production inconnu** : aucune mesure sur base réelle.
+
+## G. POINT D'ARRÊT — INCHANGÉ
+
+```text
+kPurgeE1CActivee = false
+Aucune suppression réelle en production
+Politique des 90 jours inchangée
+Conservation illimitée avec résultat officiel
+Conservation en cas d'incertitude
+Aucune migration SQLite — schéma v4
+Aucune table c56_*
+Une seule branche : main
+Aucun push
+Aucun passage à É4
+```
+
+**É1-C est clos** sur les correctifs F-1 et F-2, avec les limites ci-dessus
+déclarées comme propriétés connues du système.

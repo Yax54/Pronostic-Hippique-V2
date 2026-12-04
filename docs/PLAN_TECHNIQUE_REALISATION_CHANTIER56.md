@@ -1502,3 +1502,73 @@ Trois écarts entre le plan de VIII et le code livré, tous assumés :
 **Une seule branche : `main`. Aucun push sans validation. Aucune suppression réelle.**
 
 **Fin X.**
+
+---
+
+# XI — MISE À JOUR DU 5 DÉCEMBRE 2026 — F-1 ET F-2 LIVRÉS, É1-C CLOSE (NON ACTIVÉE)
+
+> ⚠️ Cette partie **actualise** X.1 (qui indiquait « É1-C = 67 tests verts ») et
+> X.4 (qui listait les interdictions). Les deux étaient exactes **à leur date**.
+> Toutes les décisions de I à X sont conservées.
+
+## XI.1 — État réel des étapes au 5 décembre 2026
+
+| Étape | Statut `[MESURÉ]` |
+|---|---|
+| É0 | **close** |
+| É1 | **close** (25 tests) |
+| É1-B | **close** (130 tests) |
+| **É1-C** | **CLOSE — 156 tests verts — TOUJOURS NON ACTIVÉE** (`kPurgeE1CActivatee = false`) |
+| É4 | **non engagé** |
+
+## XI.2 — Ce que les correctifs ont changé au plan
+
+| # | Le plan prévoyait | Le code fait | Pourquoi |
+|---|---|---|---|
+| 1 | Un curseur « déterministe » suffisant | Le curseur est **persisté** (`e1c_purge_curseur`) **et relu** | Sans persistance, chaque passage repartait du début : les 100 premiers candidats étaient réexaminés indéfiniment |
+| 2 | Un plafond de 100 **par passage** | Un plafond **cumulé** de 100 / 24 h **glissantes**, en plus du plafond par passage | 100 par passage = 100 × N passages. Le mandat exigeait une borne cumulée |
+| 3 | « Relecture sous verrou » (§7) | La relecture couvre aussi le **quota**, dans la transaction | Un instantané de début de passage devient obsolète : deux écrivains pouvaient dépasser 100 ensemble |
+| 4 | `lireMeta` hors transaction acceptable | `lireMeta` passe à `_executeur` | Dans une transaction, `_base` sortait de l'unité atomique (interblocage documenté `:104-117`) |
+
+## XI.3 — Concurrence : ce que le plan peut affirmer, et ce qu'il ne peut pas
+
+- `[MESURÉ]` Deux **connexions indépendantes** sur le même fichier ⇒ cumul borné à 100.
+- `[MESURÉ]` Deux passages simultanés dans le même processus ⇒ 1 seul accepté
+  (`dejaEnCours`), garde limité à `ModePurge.execution` (la simulation n'est jamais bloquée).
+- `[MESURÉ]` `PontElo` est un singleton, `ouvrir()` idempotent, un unique appelant
+  (`elo_service.dart:2439`) ⇒ **une seule connexion d'écriture par processus**.
+- `[NON MESURÉ]` **Deux processus applicatifs distincts** simultanés : non instrumenté.
+  Le plan **ne doit pas** inscrire cette garantie.
+
+## XI.4 — Performance : les chiffres, sans arrondi flatteur
+
+`[MESURÉ]` sur ce bac à sable FFI, **pas** sur Android de production :
+
+| Volume | Simulation | µs/ligne | Sous 1 500 ms |
+|---|---|---|---|
+| 600 | 287 ms | 478,74 | oui |
+| 3 000 | 1 194 ms | 398,11 | oui (limite) |
+| 10 000 | 4 477 ms | 447,76 | **non** |
+
+Exécution : 4 passages de 100 suppressions chacun, ≈ 700–800 ms par passage,
+`dureeTotale` ≈ 2 803–3 005 ms selon le volume. **Le plafond cumulé de 100
+explique directement que 10 000 lignes ne soient pas plus coûteuses que 600** :
+le coût est borné par le plafond, pas par la taille du stock.
+
+`_maxPronostics = 600` borne la **mémoire IA active**, pas SQLite (`G-loi` :
+601 lignes stockées, 601 examinées).
+
+## XI.5 — Ce que XI ne change pas
+
+- **Aucune migration SQLite.** Schéma **v4** (`kVersionSchema = 4`).
+- **Aucune table `c56_*`.** Aucun nouvel index.
+- **Aucune activation.** `kPurgeE1CActivatee = false`.
+- **Aucune modification** des 19 critères, des formules, des poids (Σ = 1,26),
+  des seuils, de la descente de gradient, du TOP3, de l'ELO, de la calibration,
+  de la normalisation, de la mémoire IA, de `_maxPronostics = 600`, de
+  `_maxPronosticsAge = 90`, ni du critère R.
+- **Un seul exécuteur de purge** (M2), **jamais fusionné** avec M1.
+
+**Une seule branche : `main`. Aucun push. Aucune suppression réelle. Aucun É4.**
+
+**Fin XI.**

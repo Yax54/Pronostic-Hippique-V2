@@ -815,3 +815,67 @@ d'É1-C. Aucune modification des formules validées. Une seule branche : `main`.
 GitHub supplémentaire sans autorisation.**
 
 **Fin §16.**
+
+---
+
+## §17 — MISE À JOUR DU 5 DÉCEMBRE 2026 : F-1 ET F-2 LIVRÉS, É1-C VERROUILLÉE
+
+> **Tout ce qui précède reste valide.** Cette section **ajoute** l'état postérieur.
+> Les décisions des §1 à §16 sont conservées sans exception.
+
+### §17.1 — Ce qui est périmé dans ce document
+
+| Réf. | Affirmation du 3 décembre | Statut au 5 décembre 2026 |
+|---|---|---|
+| §7.5 | « 67 tests (44 + 23) » | **PÉRIMÉ** — **156** tests É1-C |
+| §7.5 | « Non fait : la branche `ADMISSIBLE` (R8) n'est pas protégée contre un écrasement de statut » | **TOUJOURS VRAI** — limite Z1/R-5 non levée |
+| §7.5 | « `kPurgeE1CActivatee = false` » | **TOUJOURS VRAI** — inchangé |
+| §7.4 | « la protection par archivage n'est pas encore déclenchable » (R-4) | **TOUJOURS VRAI** |
+| §9 | 11 sujets en attente | **TOUJOURS OUVERTS** — aucun n'est refermé par F-1/F-2 |
+
+### §17.2 — Ce qui a changé, et seulement cela
+
+| Correctif | Défaut démontré | Commit |
+|---|---|---|
+| **F-1** | Quatre `continue` silencieux dans `_decoderShard` ⇒ `parfaite` mentait ⇒ S4 « lue et vide » à tort | `9a934b8` |
+| **F-2** | `kMetaCurseur` inexistant ⇒ reprise au début à chaque passage | `6bfa568` |
+| **F-2 (option B)** | Aucun plafond **cumulé** ⇒ 100 par passage, donc 100 × N | `6bfa568` |
+| **E** | Quota autorisé depuis un instantané de début de passage, obsolète entre-temps | `4e8acca` |
+| **E (bis)** | `lireMeta` hors transaction ⇒ interblocage / lecture non atomique | `4e8acca` |
+
+### §17.3 — État exact du chantier au 5 décembre 2026 — ne pas arrondir
+
+**`[MESURÉ]`**
+
+- **É1-C : implémentée, testée, non activée.** `kPurgeE1CActivatee = false`.
+  Aucun pronostic réel n'a jamais été supprimé.
+- **156 tests É1-C verts**, 0 échec (`e1c_purge_pronostics`, `…sources_reelles`,
+  `…chaine_reelle_pmu` (8), `…curseur_progression` (8), `…cloture_verifications`,
+  `…f1_rejets_l0` (14), `…f2_fenetre_atomicite` (37)).
+- **`flutter analyze lib` : No issues found!**
+- **SQLite : v4** (`kVersionSchema = 4`), `integrity_check = ok`,
+  `foreign_key_check` vide, `foreign_keys = 1`, **aucune table `c56_*`**.
+- **Une seule branche : `main`.** Aucun push.
+
+**Ce qui reste NON fait, et qu'il ne faut pas laisser croire fait :**
+
+1. **La purge n'est pas activée.** Un passage réel supprimerait des lignes.
+2. **Le volume réel de `pronostics` n'est pas mesuré** (limite R-1).
+3. **`archive = 1` n'est jamais produit** (R-4).
+4. **Le multi-processus applicatif n'est pas instrumenté** (limite L-F2-d).
+5. **La disparition de la méta restaure un quota de 100** (L-F2-a, `D6`).
+6. **Le recul d'horloge rend le quota** (L-F2-b, `B4`).
+
+**Conséquence honnête `[DÉRIVÉ]` :** « É1-C est implémentée, testée sur 156 cas,
+durcie contre quatre défauts démontrés, et **toujours désactivée** » est **exact**.
+« Les pronostics sont purgés » serait **faux**. « Le plafond cumulé est
+inviolable en toutes circonstances » serait **faux** : il l'est sous quatre
+limites nommées ci-dessus.
+
+### §17.4 — Point d'arrêt de cette révision
+
+Inchangé : `kPurgeE1CActivee = false`, 90 jours inchangés, conservation illimitée
+avec résultat officiel, conservation au doute, SQLite v4, aucune migration,
+aucune table `c56_*`, branche `main` seule, aucun push, aucun passage à É4.
+
+**Fin §17.**

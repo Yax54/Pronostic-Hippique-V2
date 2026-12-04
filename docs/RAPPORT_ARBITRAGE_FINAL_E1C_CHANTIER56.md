@@ -496,3 +496,59 @@ Les **89 tests É1-C** existants n'ont **pas** été relancés : aucune ligne de
 Après autorisation : implémentation, tests de non-régression, **relance de la suite intégrale** (4 666 + 16 = 4 682 attendus, 1 skip, 0 échec), puis clôture d'É1-C.
 
 **Aucun push. Aucune migration. Aucune table `c56_*`. Aucun passage à É4.**
+
+---
+
+# IX — ADDENDUM DU 5 DÉCEMBRE 2026 : F-1 ET F-2 SONT RÉALISÉS, CE RAPPORT EST PÉRIMÉ SUR DEUX POINTS
+
+> **Ce qui précède reste le compte rendu exact de la situation au 4 décembre 2026.**
+> Cette partie **ajoute** l'état postérieur. Elle ne réécrit rien.
+
+## IX.1 — Ce qui est périmé ici
+
+| Réf. | Affirmation du 4 décembre | Statut au 5 décembre 2026 |
+|---|---|---|
+| §0 et §2 | R8 est atteignable, la branche vit | **CONFIRMÉ** — aucune rectification |
+| §5, tableau des refus | « La correction L0 … **NON VÉRIFIÉ — non implémentée** » | **PÉRIMÉ** — commit `9a934b8` |
+| §5 | « La correction du curseur garantit la progression — **NON VÉRIFIÉ — non implémentée** » | **PÉRIMÉ** — commit `6bfa568` |
+| §6 | « **rien n'a été implémenté** » | **PÉRIMÉ** — les deux corrections sont livrées |
+| §7 | `HEAD 450041d`, 16 tests non commités | **PÉRIMÉ** — `HEAD 4e8acca`, arbre propre |
+| §8 | « j'attends votre validation de F-1 et F-2 » | **PÉRIMÉ** — validation reçue, travaux exécutés |
+
+## IX.2 — Ce que le §6 annonçait, et ce qui a été livré
+
+Le §6 chiffrait F-1 à « ~25 lignes » / F-2 à « ~30 lignes ». **Mesure réelle** sur
+le diff `dfdd3e5..HEAD` :
+
+| Correctif | Fichier | Volume réel `[MESURÉ]` |
+|---|---|---|
+| **F-1** | `arrivee_officielle_service.dart` | **+91 / −9** |
+| **F-1 + F-2 + E** | `purge_pronostics_sqlite.dart` | inclus dans le même lot |
+| **E** | `depot_sqlite.dart` | `lireMeta` : `_base` → `_executeur` |
+
+L'écart entre l'estimation et le volume réel est **assumé** : l'estimation ne
+comptait ni les accumulateurs `rejets`, ni la documentation des motifs, ni la
+classe `RegistreFenetre`. **Le volume annoncé était sous-estimé**, et c'est
+l'estimation qui était fausse, pas le travail.
+
+## IX.3 — Le périmètre du §6 a-t-il été respecté ?
+
+**Oui, `[MESURÉ]` par `git diff --name-status dfdd3e5 HEAD`** : sept entrées, dont
+
+```
+M  lib/data/connaissances/_adapters/depot_sqlite.dart
+M  lib/data/connaissances/_services/purge_pronostics_sqlite.dart
+M  lib/services/arrivee_officielle_service.dart
+M  test/…/e1c_cloture_verifications_test.dart
+M  test/…/e1c_curseur_progression_test.dart
+A  test/…/e1c_f1_rejets_l0_test.dart
+A  test/…/e1c_f2_fenetre_atomicite_test.dart
+```
+
+`depot_sqlite.dart` **n'était pas prévu au §6**. Il a été ajouté pour une raison
+précise : sans le passage de `lireMeta` à `_executeur`, la relecture du quota
+**dans** la transaction aurait interrogé la base hors de l'unité atomique. Ce
+n'est pas une refactorisation : c'est la condition de l'atomicité demandée.
+Les six autres fichiers protégés sont **identiques** (`git diff --stat` vide).
+
+**Fin IX.**

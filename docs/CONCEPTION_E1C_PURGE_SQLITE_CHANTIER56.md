@@ -972,3 +972,169 @@ est lu **après**, donc une erreur n'est jamais masquée.
 - Il ne prétend pas que les volumes réels sont connus.
 - Il ne prétend pas que l'activation en production est acquise : elle reste
   **interdite** jusqu'à votre validation explicite.
+
+---
+
+# XVIII — ACTUALISATION DU 5 DÉCEMBRE 2026 : F-1 ET F-2 SONT IMPLÉMENTÉS
+
+> **Ce qui précède reste valide.** Cette partie est **ajoutée**, pas substituée.
+> Toutes les décisions des §0 à §17.10 sont conservées.
+> Deux points de ce document sont désormais **périmés** et sont signalés comme tels.
+
+## XVIII.1 — Ce qui est périmé dans ce document
+
+| Réf. | Affirmation d'origine | Statut au 5 décembre 2026 |
+|---|---|---|
+| §17.7 (totaux) | « 44 + 23 = **67** tests » | **PÉRIMÉ** — 156 tests É1-C mesurés |
+| §12 (plan de tests) | « **26 scénarios** » | **PÉRIMÉ** — 26 conservés, +14 (F-1), +37 (F-2) |
+| §7 (transactions) | « relecture sous verrou » suffit | **INCOMPLET** — voir XVIII.5 : le **quota** doit aussi être relu dans la transaction |
+
+Aucune autre section n'est contredite.
+
+## XVIII.2 — R8 est réellement atteignable — `[MESURÉ]`
+
+La conception (§4.2, R8 `ADMISSIBLE`) reposait sur une valeur `COURSE_ANNULEE` dont
+l'origine n'avait pas été tracée. Elle l'est désormais : le producteur est
+`zone_turf_service.dart:732`, `statut: (c['statut'] as String?) ?? 'connue'`.
+La valeur vient **du PMU**, elle n'est pas un littéral de `lib/`.
+
+Exécution mesurée (`e1c_chaine_reelle_pmu_test.dart`, fixture PMU originale) :
+
+```
+[Y0-MESURE] COURSE_ANNULEE = [R4C1 … R4C7]   (statut de la réunion 4 = ANNULEE)
+[Y2-MESURE] statut annulée = COURSE_ANNULEE ; L0(R4C1_18112026) = null
+[Y3-MESURE] examines=1 admissibles=1 supprimes=1 parMotif={preuveAbsencePubliee: 1}
+           dependances={s2: sourcePrete, l0: sourcePrete}
+```
+
+**Conclusion retenue** : la seule branche de suppression est **vivante**, et elle
+fonctionne pour la raison exacte prévue par la conception — course annulée, S2 lue
+et vide, L0 lue et vide. La conclusion antérieure « R8 est morte » est **fausse**
+et **retirée**.
+
+## XVIII.3 — Correctif F-1 (rejets L0) — commit `9a934b8`
+
+**Défaut démontré.** `_decoderShard` contenait quatre `continue` silencieux
+(`courseKey is! String`, `v is! Map`, `rangs == null`, `moisDepuisCourseKey != mois`).
+Aucun ne renseignait `derniereErreur`, et le shard restait **décodable** : il
+comptait donc dans `clesLues`, et `parfaite` rendait `true` alors que des entrées
+avaient été jetées. La purge pouvait conclure « S4 lue et vide » à tort.
+
+**Correction minimale.** `VerificationArrivees` gagne `entreesRejetees` et
+`motifsRejet` ; `parfaite` devient `clesIllisibles.isEmpty && entreesRejetees == 0`.
+`_decoderShard` reçoit un accumulateur `rejets` ; chaque `continue` y écrit un motif
+nominatif (`'<mois> : <motif> pour <courseKey>'`). `reconcilierAvecLeStockage()` et
+`_chargerInterne` transmettent l'accumulateur.
+
+**Effet mesuré** (`e1c_f1_rejets_l0_test.dart`, 14 tests) :
+
+```
+[F1-A3-MESURE] rejets=4 motifs=[rangs inexploitables…, valeur non map…, mois incohérent…]
+[F1-B1-MESURE] supprimes=0 mot={sourceL0Indisponible: 1}
+              dep={l0: sourceDouteuse, l0Detail: verificationImparfaite(1 rejet(s), 0 shard(s) illisible(s))}
+```
+
+Un rejet ⇒ `sourceDouteuse` ⇒ **aucune suppression**. Le doute conserve.
+
+## XVIII.4 — Le curseur persistant et le plafond glissant F-2 — commit `6bfa568`
+
+**Défaut démontré.** `kMetaCurseur` n'existait pas : `curseurDate` / `curseurEmpreinte`
+étaient calculés, écrits dans le rapport, jamais relus. Chaque passage repartait du
+début ; les 100 premiers candidats étaient réexaminés indéfiniment.
+
+**Correction — option B, telle qu'arbitrée.**
+
+| Méta | Rôle | Format |
+|---|---|---|
+| `e1c_purge_curseur` | **OÙ** reprendre (position) | `{"d":"<date>","e":"<empreinte>"}` |
+| `e1c_purge_supprimes_fenetre` | **COMBIEN** déjà supprimé dans la fenêtre | `{"v":1,"h":[<ms>,…]}` |
+
+**Deux responsabilités distinctes.** Remettre le curseur à zéro ne rend **jamais**
+de quota (test `F1`). Réciproquement, l'épuisement du quota ne détruit pas la
+position.
+
+`RegistreFenetre` est une classe compacte et bornée : la liste est élaguée à chaque
+fin de passage, elle ne peut donc pas croître indéfiniment. `quotaDisponible` rend
+`100 - utilisé`, borné à `[0, 100]`, et **`0` si le registre est corrompu** —
+un registre illisible ne rend **jamais** 100 (§XVIII.6, test `D3`).
+
+**Plafond effectif** = `min(kPlafondSuppressionsParPassage, quotaDisponible)`,
+et il est vérifié **avant** la suppression (test `A4`), pas après.
+
+**Fenêtre glissante, pas de remise à zéro calendaire.** La borne basse est
+**exclusive**, la borne haute **inclusive** (test `B2`). Il n'existe aucun champ
+« date de remise à zéro » : la seule référence est l'ensemble des horodatages.
+
+## XVIII.5 — Atomicité et concurrence — commit `4e8acca`
+
+**Défaut démontré, trouvé par lecture du code.** Le quota était autorisé à partir
+d'un **instantané pris au début du passage**. Entre cet instantané et la
+suppression, un second écrivain pouvait consommer le même quota : deux passages
+pouvaient donc dépasser 100 ensemble.
+
+**Correction.** Dans `_supprimerSousVerrou`, **à l'intérieur** de
+`d.transaction<bool>(...)` et **après** la suppression effective :
+
+```dart
+final RegistreFenetre registreFrais =
+    RegistreFenetre.decoder(await d.lireMeta(kMetaSupprimesFenetre));
+if (registreFrais.corrompu) return false;                            // annule
+final List<int> dejaDansLaFenetre = registreFrais.dansLaFenetre(maintenant);
+if (dejaDansLaFenetre.length >= kPlafondSuppressionsParPassage) return false;
+if (horodatage != null) { … await d.ecrireMeta(kMetaSupprimesFenetre, …); }
+return true;
+```
+
+Le `return false` **annule la transaction**, donc la suppression **et** sa
+comptabilisation sont validées ou annulées **ensemble**. Aucune suppression
+définitive ne peut subsister sans comptabilisation.
+
+**Second défaut, corrigé dans le même commit.** `DepotSqlite.lireMeta` utilisait
+`_base` et non `_executeur`. Appelée **dans** une transaction, elle aurait
+interrogé la base hors de l'unité atomique — et le risque d'interblocage documenté
+en `:104-117` s'applique. `lireMeta` passe donc à `_executeur`, comme `ecrireMeta`.
+Hors transaction, `_executeur` vaut `_base` : **le comportement extérieur est
+identique**, `[MESURÉ]` par les 156 tests É1-C.
+
+**Concurrence entre processus — ce qui est prouvé et ce qui ne l'est pas.**
+
+- `[MESURÉ]` test `E1` : **deux `DepotSqlite` indépendants sur le même fichier**,
+  travaillant en concurrence ⇒ `comptabilisées=28` pour un plafond de 100.
+  La borne tient.
+- `[MESURÉ]` test `E2` : deux passages simultanés dans le même processus ⇒
+  exactement `1` refusé (`dejaEnCours`), `suppressions totales=13`.
+- `[MESURÉ]` test `E4` : `identical(PontElo.instance, PontElo.instance)` et
+  `identical(depot, PontElo.instance.depotPourSauvegarde)` ⇒ **une seule connexion
+  d'écriture par processus** dans l'architecture réelle (`ouvrir()` idempotent,
+  un unique appelant `elo_service.dart:2439`).
+- `[NON MESURÉ]` Le cas de **deux processus applicatifs distincts** simultanés
+  n'est **pas instrumenté**. Le test `E1` démontre le mécanisme, **pas** la
+  topologie Android réelle. **Aucune garantie n'est déclarée sur ce point.**
+
+## XVIII.6 — Limites résiduelles démontrées, non masquées
+
+| Réf. | Limite | Preuve |
+|---|---|---|
+| **L-F2-a** | **Disparition** de la méta après usage ⇒ quota de 100 restauré. Le service ne peut pas distinguer « absent car première utilisation » de « disparu après usage » | `D6` : `[D6-MESURE] quota=100` |
+| **L-F2-b** | **Recul de l'horloge** ⇒ les horodatages passent dans le futur, quittent la fenêtre, le quota est rendu. Les entrées ne sont **pas détruites** et redeviennent actives au retour à l'heure correcte | `B4` : `dansFenetre=0` après −2 h |
+| **L-F2-c** | **Registre corrompu** ⇒ quota `0`. Conséquence assumée : la purge **cesse** de progresser jusqu'à intervention, plutôt que de risquer un dépassement | `D3`, `D5` |
+| **L-F2-d** | **Multi-processus** non instrumenté (voir XVIII.5) | `[NON MESURÉ]` |
+
+## XVIII.7 — Budget de temps : objectif, pas garantie
+
+`[MESURÉ]` sur ce bac à sable FFI (et **non** sur un Android de production) :
+
+| Volume | Simulation | µs/ligne | Sous 1 500 ms ? |
+|---|---|---|---|
+| 600 | 287 ms | 478,74 | **oui** |
+| 3 000 | 1 194 ms | 398,11 | **oui** (limite) |
+| 10 000 | 4 477 ms | 447,76 | **non** |
+
+Le budget de 1 500 ms **n'est pas une garantie** : c'est un objectif technique.
+Une reprise après dépassement **reste possible** (le rapport porte `budgetDepasse`).
+
+Rappel de la rectification §4 : `_maxPronostics = 600` borne la **mémoire IA
+active**, **pas** le stock SQLite. Test `G-loi` : 601 lignes stockées, **601
+examinées**.
+
+**Fin XVIII.**

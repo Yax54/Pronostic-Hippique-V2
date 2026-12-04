@@ -4078,3 +4078,106 @@ d'É1-C. Aucune modification des formules validées. Une seule branche : `main`.
 Aucun push GitHub supplémentaire sans autorisation.**
 
 **Fin §24.**
+
+---
+
+## §25 — CHANTIER 56 / É1-C — CLÔTURE (révision R7, 5 décembre 2026)
+
+> Cette section **actualise** §22.1 (qui indiquait « É1-C — CONCEPTION DOCUMENTÉE
+> UNIQUEMENT »), §22.2 (qui disait « aucun exécuteur de purge SQLite n'existe »)
+> et §23.14. Les trois étaient exactes **à leur date**. Toutes les décisions de
+> §22, §23 et §24 sont conservées.
+
+### §25.1 — Statut réel des étapes
+
+| Élément | Statut `[MESURÉ]` au 5 décembre 2026 |
+|---|---|
+| Chantier 56 — **É1-C** | **CLOSE — 156 tests verts — NON ACTIVÉE** |
+| Chantier 56 — **É1 dans son ensemble** | **FERMÉE** (É1-A, É1-B, É1-C closes) |
+| Chantier 56 — **É4 et suivantes** | **NON COMMENCÉES** |
+| Purge réelle en production | **AUCUNE** (`kPurgeE1CActivatee = false`) |
+
+### §25.2 — Ce qui a changé depuis §22.2
+
+§22.2 affirmait trois choses. Voici leur statut exact :
+
+| Affirmation §22.2 | Statut au 5 décembre 2026 |
+|---|---|
+| « Aucun exécuteur de purge SQLite n'existe » | **PÉRIMÉ** — `PurgePronosticsSqlite` existe, **désactivé** |
+| « Le raccordement `resultat_officiel` est branché sur aucun déclencheur de production » | **TOUJOURS VRAI** (limite L5) |
+| « Le volume de la table `pronostics` n'est pas mesuré » | **TOUJOURS VRAI** (limite R-1) |
+
+**Conséquence :** §22.2 doit être lu comme « la protection **n'est toujours pas
+active** », mais **plus** comme « rien n'existe ». La formulation exacte au
+5 décembre est : *un exécuteur existe, il est testé sur 156 cas, il est durci
+contre quatre défauts démontrés, et il reste **désactivé**.*
+
+### §25.3 — Les quatre défauts démontrés et corrigés
+
+| Réf. | Défaut | Commit | Effet mesuré |
+|---|---|---|---|
+| **F-1** | 4 `continue` silencieux dans `_decoderShard` ⇒ `parfaite` mentait ⇒ S4 « lue et vide » à tort | `9a934b8` | `[F1-B1-MESURE] supprimes=0 dep={l0: sourceDouteuse}` |
+| **F-2** | `kMetaCurseur` inexistant ⇒ reprise au début à chaque passage | `6bfa568` | `[A5-MESURE] r2.supprimes=98` (reste du quota) |
+| **F-2** | Aucun plafond **cumulé** | `6bfa568` | `[A2-CONCLUSION] 2 passages, 100 suppressions au total` |
+| **E** | Quota autorisé depuis un instantané obsolète de début de passage | `4e8acca` | `[E1-MESURE] comptabilisées=28` (plafond 100) |
+
+### §25.4 — R8 : la rectification du 4 décembre est confirmée
+
+R8 (`ADMISSIBLE`) est **atteignable**, `[MESURÉ]` : producteur
+`zone_turf_service.dart:732`, valeur `COURSE_ANNULEE` venue du PMU ;
+`[Y3-MESURE] examines=1 admissibles=1 supprimes=1 parMotif={preuveAbsencePubliee: 1}`.
+La conclusion antérieure « R8 est morte » est **fausse** et **retirée**.
+
+### §25.5 — Garanties vérifiées à ce jalon
+
+| Contrôle | Résultat `[MESURÉ]` |
+|---|---|
+| Tests É1-C (7 fichiers) | **156 / 156 verts, 0 échec** |
+| `flutter analyze lib` | **No issues found!** |
+| `PRAGMA integrity_check` | `ok` |
+| `PRAGMA foreign_key_check` | `[]` (aucune violation) |
+| `PRAGMA foreign_keys` | `1` (actives) |
+| `user_version` / `kVersionSchema` | **4** / **4** |
+| Tables `c56_*` | **0** |
+| Fichiers protégés modifiés | **1 seul** : `arrivee_officielle_service.dart` (+91/−9, F-1 autorisé) |
+| Les 6 autres fichiers protégés | **identiques** (`git diff --stat dfdd3e5 HEAD` vide) |
+| Migration de schéma | **aucune** |
+| Branche | **`main`** seule |
+
+### §25.6 — Performance — chiffres bruts, sans arrondi
+
+`[MESURÉ]` sur bac à sable FFI, **pas** sur Android de production :
+
+| Volume | Simulation | Sous 1 500 ms |
+|---|---|---|
+| 600 | 287 ms | oui |
+| 3 000 | 1 194 ms | oui (limite) |
+| 10 000 | 4 477 ms | **non** |
+
+Le budget de 1 500 ms reste un **objectif technique**, pas une garantie.
+`_maxPronostics = 600` borne la **mémoire IA active**, pas SQLite (`G-loi`).
+
+### §25.7 — Limites résiduelles — à ne pas lire comme des succès
+
+| Réf. | Limite | Preuve |
+|---|---|---|
+| **L-F2-a** | Disparition de la méta ⇒ quota de 100 restauré (indistinguable d'une première utilisation) | `D6` |
+| **L-F2-b** | Recul d'horloge ⇒ quota rendu ; entrées non détruites, réactivées au retour | `B4` |
+| **L-F2-c** | Registre corrompu ⇒ quota `0`, la purge **cesse** de progresser | `D3`, `D5` |
+| **L-F2-d** | Multi-processus applicatif **non instrumenté** — aucune garantie déclarée | `[NON MESURÉ]` |
+| **R-1** | Volume réel de `pronostics` inconnu | inchangé |
+| **R-4** | `archive = 1` jamais produit par la production | inchangé |
+| **R-5 / Z1** | Statut `COURSE_ANNULEE` écrasable par `upsertCourse` | inchangé |
+
+### §25.8 — Point d'arrêt et interdictions maintenues
+
+Inchangés : `kPurgeE1CActivatee = false`, politique des 90 jours, conservation
+illimitée avec résultat officiel, conservation en cas d'incertitude, SQLite v4,
+aucune migration, aucune table `c56_*`, branche `main` seule, aucun push,
+aucun passage à É4.
+
+Restent **interdits sans décision écrite** : modifier un mécanisme IA protégé
+(§3), migrer le schéma, **activer** É1-C, passer à É4, fusionner M1 et M2,
+créer une branche secondaire, rouvrir un chantier terminé.
+
+**Fin §25.**
