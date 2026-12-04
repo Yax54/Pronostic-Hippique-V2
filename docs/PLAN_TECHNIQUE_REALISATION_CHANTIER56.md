@@ -1723,3 +1723,77 @@ calibration, de la normalisation, de la mémoire IA, de `_maxPronostics = 600`, 
 **Toutes les études validées restent validées. Aucune n'est rouverte.**
 
 **Fin XIII.**
+
+---
+
+# XIV — ÉTAT DE REPRISE APRÈS SAUVEGARDE (révision R9)
+
+> ⚠️ **Ajout.** Aucune décision de I à XIII n'est modifiée. Cette section fixe
+> **le statut du chantier 56** et **le point de reprise** pour toute session
+> future, sans dépendre d'un historique de conversation.
+
+## XIV.1 — Le chantier 56 **n'est pas terminé** — avancement 2 / 13
+
+| Étape | Objet | Statut |
+|---|---|---|
+| **É0** | Vérifications techniques préalables | **TERMINÉE** |
+| **É1-A** | Étude de la conservation | **TERMINÉE** |
+| **É1-B** | Raccordement des résultats officiels | **TERMINÉE** |
+| **É1-C** | Implémentation et validation technique de la purge SQLite | **TERMINÉE TECHNICALEMENT** — activation différée |
+
+| # | Étape restante | Statut |
+|---|---|---|
+| 1 | **É4** — migration additive **v4 → v5** | **PROCHAIN** |
+| 2 | **É2** — capture du pronostic initial | à faire |
+| 3 | **É3** — lecture des informations externes | à faire |
+| 4 | **É5** — moteur à paramètres figés | à faire |
+| 5 | **É6** — mesures **M1 / M2 / M3** | à faire |
+| 6 | **É7** — historisation et conservation | à faire |
+| 7 | **É8** — deux pronostics et auras | à faire |
+| 8 | **É9** — intégration transversale | à faire |
+| 9 | **É10** — non-régression | à faire |
+| 10 | **É11** — performances et stockage | à faire |
+| 11 | **É12** — conditions du **Niveau 2** | à faire |
+
+**Ne jamais présenter le chantier 56 comme terminé. Le deuxième pronostic
+IA + PMU n'est pas opérationnel.**
+
+## XIV.2 — Décisions à préserver
+
+Formules retenues · **18 coefficients externes non démontrés** · **β = 1** ·
+**λ = 0** au Niveau 1 · conditions du **Niveau 2** · paramètres **figés à t₀** ·
+**verrouillage T−10** · **M1 / M2 / M3** · **auras jaune et orange** · fenêtres
+explicatives · historiques · règles de conservation · intégration transversale ·
+protection contre les **recalculs rétroactifs**.
+
+**L'IA actuelle reste la seule qui apprend.** IA + PMU réutilise les mécanismes de
+calcul, **ne participe jamais à l'apprentissage**.
+
+## XIV.3 — É4 : ce qui est exigé avant de commencer
+
+> ⚠️ **É4 ne démarre pas sans validation explicite de la sauvegarde et du ZIP.**
+
+É4 est une **migration additive** v4 → v5. Elle est **interdite aujourd'hui** :
+le schéma reste **v4**, aucune table `c56_*`, aucun index nouveau. Toute
+proposition d'É4 devra démontrer :
+
+1. le **caractère additif** (aucune colonne détruite, aucune donnée perdue) ;
+2. la **réversibilité** ou, à défaut, l'absence de besoin de retour arrière ;
+3. l'**absence d'impact** sur les 19 critères, les formules, les poids (Σ = 1,26),
+   les seuils, la descente de gradient, le TOP3, l'ELO, la calibration, la
+   normalisation, la mémoire IA, `_maxPronostics = 600`, `_maxPronosticsAge = 90` ;
+4. la **non-régression** de la suite intégrale.
+
+## XIV.4 — Réflexion sauvegardes JSON
+
+Inscrite dans `FEUILLE_DE_ROUTE_GENERALE.md` **§24.11** au titre du **Bloc 3**.
+Statut : **à étudier — aucune modification autorisée — décision conditionnée à
+une plus-value mesurée**. Aucune modification du système de sauvegarde
+n'est autorisée.
+
+## XIV.5 — Ce que XIV ne change pas
+
+Aucune migration, aucune table `c56_*`, aucun index, `kPurgeE1CActivatee = false`,
+aucun É4 engagé, branche `main` seule, aucune étude validée rouverte.
+
+**Fin XIV.**

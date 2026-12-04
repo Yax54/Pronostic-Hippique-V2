@@ -3485,6 +3485,43 @@ Trois raisons cumulatives `[MESURÉ]` :
 **É4 précède É2** (ordre V-A : la migration additive doit exister avant la capture des
 paramètres de référence). Ce n'est pas une erreur de numérotation.
 
+#### §22.3.1 — Statut réel : **LE CHANTIER 56 N'EST PAS TERMINÉ**
+
+> ⚠️ **À ne jamais présenter comme terminé.** Seules les **deux premières
+> étapes principales** sont clôturées. **Avancement : 2 / 13.**
+
+**Étapes terminées**
+
+| Étape | Objet | Statut |
+|---|---|---|
+| **É0** | Vérifications techniques préalables | **TERMINÉE** |
+| **É1-A** | Étude de la conservation | **TERMINÉE** |
+| **É1-B** | Raccordement des résultats officiels | **TERMINÉE** |
+| **É1-C** | Implémentation et validation technique de la purge SQLite | **TERMINÉE TECHNICALEMENT** — activation différée |
+
+**Étapes restant à réaliser, dans l'ordre validé**
+
+| # | Étape | Objet | Statut |
+|---|---|---|---|
+| 1 | **É4** | Migration SQLite additive **v4 → v5** | **PROCHAIN** — non engagée |
+| 2 | **É2** | Capture du pronostic initial | à faire |
+| 3 | **É3** | Lecture des informations externes | à faire |
+| 4 | **É5** | Moteur de calcul à paramètres figés | à faire |
+| 5 | **É6** | Mesures **M1, M2 et M3** | à faire |
+| 6 | **É7** | Historisation et conservation | à faire |
+| 7 | **É8** | Deux pronostics et **auras** | à faire |
+| 8 | **É9** | Intégration dans l'ensemble de l'application | à faire |
+| 9 | **É10** | Tests de non-régression | à faire |
+| 10 | **É11** | Performances et stockage | à faire |
+| 11 | **É12** | Conditions du futur **Niveau 2** | à faire |
+
+**`[DÉCLARÉ]` Le deuxième pronostic IA + PMU n'est pas encore opérationnel.**
+Aucune étape de É2 à É12 n'est entamée. Toute formulation contraire dans un
+document antérieur doit être lue comme périmée.
+
+**Prochain point de reprise : É4 — Migration SQLite additive v4 vers v5.**
+É4 ne démarre **pas** sans validation explicite (§27.2, §28.5).
+
 ### §22.4 — Politique de conservation — rappel
 
 | Situation | Décision |
@@ -3829,6 +3866,51 @@ d'origine (§6.1). L'extension ci-dessous est un **ajout**, pas une réouverture
 profil, historiques, imports, exports, sauvegardes, restaurations, statistiques,
 navigation, affichage des résultats. **Aucun outil pertinent ne doit être oublié.**
 
+L'audit du Bloc 3 doit couvrir **100 % de l'application**. Aucun écran, outil ou
+mécanisme ne doit être omis de la couverture.
+
+**Contrôle demandé — réflexion « sauvegardes JSON » (voir §24.11) :** la
+comparaison des quatre formats de sauvegarde et la mesure de leurs effets
+appartiennent au **Bloc 3**. Elles y seront instruites, **aucune modification
+n'étant autorisée d'ici là**.
+
+#### §24.4.3 — Bloc 2 — analyse, statistiques et outils de contrôle
+
+`[DÉCLARÉ]` **Complément d'inscription.** Le Bloc 2 n'avait pas de sous-section
+propre : il est décrit ici pour ne plus dépendre d'une mention implicite.
+
+Vérification et adaptation de **tous** les outils pertinents :
+
+| Outil | À instruire au Bloc 2 |
+|---|---|
+| **Laboratoire IA** | cohérence des valeurs de comparaison (1.40 / 1.30 / 0.0), reproductibilité |
+| **Statistiques IA** | exactitude, absence de biais de sélection |
+| **Statistiques générales** | cohérence avec les données de production |
+| **Outils de vérification** | couverture réelle des contrôles |
+| **Outils de test** | non-régression, absence d'assertion affaiblie |
+| **Outils d'évaluation** | mesure de l'avantage prédictif |
+| **Outils de diagnostic** | capacité à révéler un défaut, pas à le masquer |
+| **Analyse des erreurs** | ventilation par cause, pas seulement par volume |
+| **Analyse du ROI** | justesse des gains, chaîne financière officielle |
+| **Conseil IA** | reprise de ses fonctionnalités utiles (voir §24.5.2.1) |
+
+**Évaluation des quatre références temporelles** — exigence inscrite :
+
+| Réf. | Objet |
+|---|---|
+| **1** | **IA initiale à t₀** |
+| **2** | **PMU seul à t₀** |
+| **3** | **IA + PMU à T−10** |
+| **4** | **PMU seul à T−10** |
+
+⚠️ **Le PMU seul est une référence comparative, pas un troisième moteur de
+pronostic.** Il ne produit aucun pronostic affiché et n'apprend rien
+(§24.5.1, principe déjà arbitré).
+
+Les **études de complémentarité et de synergie** entre les deux mécanismes sont
+conservées et instruites au Bloc 2. Aucune décision métier automatique n'en
+découlera : toute conclusion devra être **démontrée** puis **soumise à validation**.
+
 ---
 
 ### §24.5 — RÉFLEXIONS NON ENCORE ARBITRÉES
@@ -4006,8 +4088,103 @@ Aucun usage ne peut être proposé avant que sa signification ne soit établie.
 
 ---
 
-### §24.6 — PRÉPARATION DU FUTUR AGENT IA INDÉPENDANT
+### §24.11 — R-24.5 — OPTIMISATION DES SAUVEGARDES JSON — **RÉFLEXION À INSTRUIRE AU BLOC 3**
 
+> **STATUT : À ÉTUDIER — AUCUNE MODIFICATION AUTORISÉE — DÉCISION CONDITIONNÉE À
+> UNE PLUS-VALUE MESURÉE.**
+>
+> Ceci est une **réflexion**, pas une décision de développement. **Aucune
+> modification du système de sauvegarde actuel n'est autorisée** tant que la
+> plus-value n'a pas été démontrée puis validée.
+
+#### §24.11.1 — Objet de la réflexion
+
+Étudier l'opportunité d'une sauvegarde **optimisée** qui conserverait :
+
+- l'**intégralité des acquis de l'IA** ;
+- les **valeurs des poids** au moment de la sauvegarde ;
+- l'**évolution des poids** ;
+- les **seuils** ;
+- les **états adaptatifs** nécessaires ;
+- les **compteurs d'apprentissage** ;
+- les **connaissances acquises** ;
+- les **éléments essentiels du compte et du profil** ;
+- les **réglages** ;
+- les données nécessaires à une **restauration fiable** ;
+- **éventuellement les 12 derniers mois** d'historique détaillé.
+
+Étudier aussi la possibilité de conserver des **bilans cumulés** pour les années
+antérieures.
+
+#### §24.11.2 — Limite indissociable de cette réflexion
+
+> ⚠️ **Aucune réduction de l'historique conservé DANS L'APPLICATION n'est
+> autorisée par cette réflexion.**
+
+La réflexion porte **exclusivement** sur le **contenu éventuel d'une sauvegarde
+optimisée**. L'application continue de tout conserver. Confondre les deux serait
+un défaut grave : une sauvegarde plus légère n'est pas une purge.
+
+#### §24.11.3 — Comparaison exigée au Bloc 3
+
+| # | Format à comparer |
+|---|---|
+| 1 | Sauvegarde JSON **actuelle** |
+| 2 | Sauvegarde JSON actuelle **compressée** |
+| 3 | Sauvegarde **optimisée 12 mois** |
+| 4 | Sauvegarde optimisée 12 mois **compressée** |
+
+#### §24.11.4 — Ce qu'il faudra **mesurer réellement**
+
+Taille de chaque sauvegarde · **gain absolu en Mo** · **gain en pourcentage** ·
+temps d'exportation · temps de restauration · consommation de RAM · conséquences
+sur l'**apprentissage** · sur les **statistiques** · sur le **laboratoire IA** ·
+sur les **historiques** · sur la future **synchronisation multi-appareils**.
+
+#### §24.11.5 — Vérification impérative de restauration
+
+Une restauration doit permettre de **reprendre exactement l'état d'apprentissage
+sauvegardé** :
+- **sans repartir de zéro** ;
+- **sans apprendre deux fois** sur les mêmes résultats.
+
+Étudier également l'intérêt de conserver une **sauvegarde intégrale** en
+complément d'une éventuelle sauvegarde optimisée.
+
+#### §24.11.6 — PRINCIPE IMPÉRATIF — ne pas complexifier sans gain
+
+> **Si le gain de place ou la plus-value réelle est négligeable, CONSERVER LE
+> SYSTÈME EXISTANT.**
+>
+> **Ne pas complexifier inutilement l'application.**
+
+#### §24.11.7 — Éléments déjà mesurés, à réutiliser (pas à re-mesurer)
+
+`[MESURÉ]` dans `CHANTIER_GLOBAL_RAPPORT_CONSOLIDE.md` — mesures **existantes**,
+antérieures et indépendantes de cette réflexion :
+
+| Élément | Mesure déjà consignée |
+|---|---|
+| Blob `ia_pronostics_v2_gz` (base64 de gzip de JSON) | 196 086 octets pour 600 pronostics |
+| JSON décompressé (600 pronostics) | 689 790 octets |
+| gzip seul | 147 062 octets → **ratio 4,69:1** |
+| Surcoût du base64 | **×1,333** — « annule un tiers du gain du gzip » |
+| Sérialisation compacte (indentation retirée) | **[CALCULÉ]** −8,2 % à −11,0 % |
+
+**Conséquence `[DÉRIVÉ]`** : le point technique le plus rentable n'est
+probablement pas la réduction du contenu, mais **le retrait du base64** sur le
+gzip. C'est une **piste**, pas une conclusion : elle devra être mesurée au Bloc 3.
+
+#### §24.11.8 — Arbitration prévue
+
+`[DÉCLARÉ]` Les avis de **ChatGPT** et de **Genspark** seront confrontés avant
+toute décision. **Aucune modification actuelle du système de sauvegarde.**
+
+**Fin §24.11.**
+
+---
+
+### §24.6 — PRÉPARATION DU FUTUR AGENT IA INDÉPENDANT
 `[DÉCLARÉ]` Décisions validées applicables à l'agent : comparer les deux pronostics,
 exploiter leurs statistiques individuelles, étudier leur complémentarité, exploiter une
 référence PMU seule **si elle est validée**, analyser les résultats historiques, identifier
@@ -4360,3 +4537,99 @@ technique. Elle porte les **16 commits** locaux d'avance sur `origin/main`
 **unique**, sans force-push et sans réécriture d'historique.
 
 **Fin §27.**
+
+---
+
+## §28 — SAUVEGARDE INTÉGRALE ET ÉTAT DE REPRISE (révision R9)
+
+> Section de **conservation**, pas de développement. Elle enregistre l'état
+> sauvegardé, les décisions à préserver et le point de reprise. Aucune exigence
+> antérieure n'est supprimée ni reformulée.
+
+### §28.1 — État de référence sauvegardé
+
+| Élément | Valeur `[MESURÉ]` |
+|---|---|
+| Commit de référence | `a606dca6f72477b9898d1b2f48b639017298070f` |
+| Branche | **`main`** unique |
+| Tests réussis | **4 738** |
+| Skipped | **1** (historique) |
+| Échecs | **0** |
+| Tests É1-C | **161 / 161** |
+| Tests F-2 | **42 / 42** |
+| `flutter analyze lib` | aucun problème |
+| SQLite | **v4**, intégrité `ok`, aucune violation de clé étrangère |
+| Tables | **18**, aucune `c56_*` |
+| Fichiers d'étude | **46** |
+| Fichiers suivis (dernière sauvegarde) | **1 314** |
+
+### §28.2 — Décisions et exigences du chantier 56 — **à conserver intégralement**
+
+Études mathématiques validées · formules retenues · **18 coefficients externes
+non démontrés** · **β = 1** · **λ = 0** provisoirement au Niveau 1 · conditions
+du futur **Niveau 2** · paramètres IA **figés à t₀** · **verrouillage à T−10** ·
+mesures **M1, M2, M3** · règles des **auras jaunes et orange** · **fenêtres
+explicatives** · **historiques** · règles de **conservation** · **intégration
+transversale** dans toute l'application · protections contre les **recalculs
+rétroactifs**.
+
+> **`[DÉCLARÉ]` Notre IA actuelle reste la seule IA hippique qui apprend.**
+> Le pronostic **IA + PMU réutilise ses mécanismes de calcul mais ne participe
+> jamais à son apprentissage.** Aucune modification de ces décisions sans
+> validation explicite.
+
+### §28.3 — Activation de la purge — condition complète
+
+`kPurgeE1CActivee = false` — **inchangé**. La validation technique d'É1-C **ne
+constitue pas** une autorisation de suppression réelle.
+
+Avant activation, **tout** ce qui suit est requis :
+
+1. vérification représentative **sur l'appareil Android** ;
+2. simulation **sur les données réelles** ;
+3. **mesure des volumes réels** (limite R-1, toujours ouverte) ;
+4. vérification des **performances** ;
+5. vérification des **motifs de conservation et de suppression** ;
+6. **validation explicite écrite**.
+
+Politique inchangée : conservation **illimitée** avec résultat officiel ;
+suppression à **90 jours** seulement si l'absence de résultat est établie de
+manière **fiable** ; **conservation en cas d'incertitude**.
+
+**Limites résiduelles maintenues** : `L-F2-a′` (disparition simultanée),
+`L-F2-b′` (saut d'horloge avant), `L-F2-c` (registre corrompu), `L-F2-d`
+(multi-processus), `R-1`, `R-4`, `R-5 / Z1`. Toutes restent documentées.
+
+### §28.4 — Chantiers futurs conservés
+
+Blocs d'audit **1 / 2 / 3** (§24.4) · tests sur **10 jours** · comparaisons du
+**laboratoire IA** avec **1.40 / 1.30 / 0.0** · **agent IA indépendant** (mémoire,
+raisonnement, apprentissage propres, **local sans API externe ni abonnement**,
+détection des opportunités de paris, analyse des deux pronostics et des
+références PMU, reprise des fonctionnalités utiles de **Conseil IA**,
+conversationnel **textuel et vocal**, contrôle qualité) · **affichage adaptatif**
+· **zoom tactile global** · compatibilité **smartphones et tablettes Samsung** ·
+**une seule APK** · **compte utilisateur** · **synchronisation multi-appareils**.
+
+**Ordre maintenu : le compte utilisateur et la synchronisation multi-appareils
+restent LE DERNIER chantier.**
+
+Réflexion **sauvegardes JSON** : §24.11 — *à étudier, aucune modification
+autorisée, décision conditionnée à une plus-value mesurée*.
+
+### §28.5 — Point de reprise et point d'arrêt
+
+**Prochain chantier : É4 — Migration SQLite additive v4 vers v5.** Non engagé.
+
+**Interdits maintenus** : activer la purge réelle · migrer le schéma · créer une
+table `c56_*` · modifier un mécanisme IA · modifier un mécanisme financier ·
+démarrer É4 sans validation de la sauvegarde et du ZIP · branche secondaire ·
+force-push · réécriture d'historique · rouvrir un chantier validé sans défaut
+démontré.
+
+**Méthode rappelée** : une correction à la fois · aucune décision métier
+automatique sans validation · stabiliser avant d'ajouter · vérifier les
+véritables chaînes de production · ne pas masquer un défaut derrière une limite
+documentaire · une seule branche `main` · push uniquement aux jalons validés.
+
+**Fin §28.**

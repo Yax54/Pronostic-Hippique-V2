@@ -1023,3 +1023,66 @@ explicitement **la dernière**.
 É4 ne démarre **pas** avant validation de la sauvegarde et du ZIP.
 
 **Fin §19.**
+
+---
+
+## §20 — ÉTAT DE REPRISE APRÈS SAUVEGARDE (révision R9)
+
+> **Point d'entrée unique.** Une session neuve doit pouvoir reprendre à partir de
+> ce seul paragraphe et des documents cités. Aucun historique de conversation
+> n'est requis.
+
+### §20.1 — Le chantier 56 n'est PAS terminé — 2 étapes sur 13
+
+**Terminées** : **É0**, **É1-A**, **É1-B**, **É1-C** (techniquement — activation
+différée).
+
+**Restantes, dans l'ordre validé** :
+**1. É4** (migration additive v4 → v5 — **prochaine**) · 2. É2 · 3. É3 · 4. É5 ·
+5. É6 · 6. É7 · 7. É8 · 8. É9 · 9. É10 · 10. É11 · 11. É12.
+
+**Prochain point de reprise : É4.** Non engagé. Ne démarre pas sans validation
+explicite de la sauvegarde et du ZIP.
+
+**Le deuxième pronostic IA + PMU n'est pas opérationnel.**
+
+### §20.2 — Où lire quoi
+
+| Besoin | Document |
+|---|---|
+| Ordre des étapes, statut, blocs d'audit, sauvegardes JSON | `FEUILLE_DE_ROUTE_GENERALE.md` §22.3.1, §24.4, §24.11, §27, §28 |
+| Exigences d'É4 et décisions à préserver | `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` §XIV |
+| Résultats É1-C, correctifs, limites | `RAPPORT_CLOTURE_E1C_CHANTIER56.md` |
+| Conception de la purge | `CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` |
+| Études brutes (46 fichiers) | `docs/etudes/chantier56_confrontation/` |
+
+### §20.3 — Décisions verrouillées
+
+19 critères · formules · poids **Σ = 1,26** · seuils · descente de gradient ·
+TOP3 learning · ELO · calibration · normalisation · mémoire IA ·
+`_maxPronostics = 600` · purge SharedPreferences · historiques d'apprentissage ·
+règles PMU · calculs de gains · B1-T12 · Conseil IA · notifications validées.
+**Aucune modification sans validation.**
+
+**L'IA actuelle reste la seule IA hippique qui apprend.** IA + PMU réutilise ses
+mécanismes de calcul mais **ne participe jamais** à son apprentissage.
+
+### §20.4 — Activation de la purge — rappel des 6 conditions
+
+`kPurgeE1CActivee = false`. Avant activation : (1) vérification sur **appareil
+Android**, (2) simulation sur **données réelles**, (3) **mesure des volumes
+réels**, (4) vérification des **performances**, (5) vérification des **motifs de
+conservation/suppression**, (6) **validation explicite**.
+
+Politique : conservation **illimitée** avec résultat officiel ; suppression à
+**90 jours** seulement si l'absence de résultat est **fiable** ; **conservation
+au doute**.
+
+### §20.5 — Interdits en vigueur au point de reprise
+
+Activer la purge · migrer le schéma · créer une table `c56_*` · modifier un
+mécanisme IA · modifier un mécanisme financier · engager É4 sans validation ·
+branche secondaire · force-push · réécriture d'historique · rouvrir un chantier
+validé sans **défaut démontré**.
+
+**Fin §20.**
