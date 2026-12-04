@@ -106,6 +106,49 @@ const String kMetaCurseur = 'e1c_purge_curseur';
 ///   Aucun horodatage n'est conservé au-delà de [kFenetrePlafondSuppressions].
 const String kMetaSupprimesFenetre = 'e1c_purge_supprimes_fenetre';
 
+/// ★ L-F2-a — PREUVE DE VIE du registre : horodatage (ms epoch UTC) de la
+/// DERNIÈRE suppression VALIDÉE, écrite **dans la même transaction** que la
+/// comptabilisation du registre.
+///
+/// ══ POURQUOI CETTE MÉTA EXISTE ═════════════════════════════════════════════
+///
+///   Le registre, à lui seul, ne permet PAS de distinguer trois situations
+///   pourtant opposées :
+///
+///   1. **Première utilisation** — aucun registre n'a jamais été écrit. Le
+///      quota doit être plein : c'est le fonctionnement normal du service.
+///   2. **Expiration légitime** — le registre a été vidé parce que toutes ses
+///      entrées sont sorties de la fenêtre. Le quota doit être plein : c'est
+///      la reconstitution normale par expiration.
+///   3. **Disparition accidentelle** — le registre a été perdu après usage
+///      (remise à zéro partielle, restauration incomplète, écriture tiers…).
+///      Le quota ne doit PAS être rendu : c'est le défaut L-F2-a.
+///
+///   Le marqueur tranche entre ces trois cas SANS ambiguïté dans les cas
+///   détectables :
+///
+///   | Registre | Marqueur | Écart marqueur → maintenant | Verdict           |
+///   |----------|----------|------------------------------|-------------------|
+///   | vide     | absent   | —                            | première util.    |
+///   | vide     | présent  | **< 24 h**                   | **DISPARITION**   |
+///   | vide     | présent  | **≥ 24 h**                   | expiration légit. |
+///   | non vide | absent   | —                            | **incohérence**   |
+///   | non vide | présent  | —                            | normal            |
+///
+///   La logique : si le marqueur date de MOINS de 24 h, la suppression qu'il
+///   atteste est **encore dans la fenêtre**. Le registre devrait donc contenir
+///   au moins cette entrée. Le trouver vide est une **contradiction démontrable**.
+///   Si le marqueur date de 24 h ou plus, sa suppression est sortie de la
+///   fenêtre : un registre vide est alors **cohérent** avec l'expiration.
+///
+///   ⚠️ LIMITE RÉSIDUELLE ASSUMÉE (documentée, non masquée) : si le registre
+///      ET ce marqueur disparaissent **simultanément**, l'état est
+///      indiscernable d'une première utilisation. Aucun mécanisme existant
+///      (meta, journal_operations, bilans) ne permet de le détecter sans
+///      créer une table ni une migration — les deux sont interdites. Cette
+///      limite est déclarée, pas dissimulée.
+const String kMetaDerniereSuppression = 'e1c_purge_derniere_suppression';
+
 /// ★ F-2 — largeur de la fenêtre glissante du plafond cumulé.
 ///
 ///   ⚠️ Ne pas confondre avec [kIntervalleEntrePassages] : la première borne le
@@ -262,6 +305,15 @@ class RapportPurge {
   /// suppression n'est alors possible.
   final bool registreCorrompu;
 
+  /// ★ L-F2-b — `true` si un horodatage postérieur à l'instant de référence a
+  /// été observé dans le registre persistant.
+  ///
+  /// ⚠️ INDICATEUR SEUL. Il ne reflète pas une décision : les horodatages
+  ///    futurs sont COMPTÉS dans la fenêtre, donc ils ne rendent aucun quota.
+  ///    Ce champ existe pour rendre l'incohérence temporelle visible dans le
+  ///    rapport, pas pour la traiter.
+  final bool horodatageFuturObserve;
+
   /// ★ F-2 — `true` si un autre passage est en cours et que celui-ci a été
   /// refusé (protection contre les déclenchements concurrents).
   final bool dejaEnCours;
@@ -284,6 +336,7 @@ class RapportPurge {
     this.quotaDisponible = kPlafondSuppressionsParPassage,
     this.plafondFenetreAtteint = false,
     this.registreCorrompu = false,
+    this.horodatageFuturObserve = false,
     this.dejaEnCours = false,
   });
 
@@ -316,6 +369,7 @@ class RapportPurge {
         'suppressionsDansFenetreAvant': suppressionsDansFenetreAvant,
         'quotaDisponible': quotaDisponible,
         'plafondFenetreAtteint': plafondFenetreAtteint,
+        'horodatageFuturObserve': horodatageFuturObserve,
       };
 
   @override
@@ -377,18 +431,54 @@ class RegistreFenetre {
 
   const RegistreFenetre.corrompu() : horodatages = const <int>[], corrompu = true;
 
-  /// Ne garde que ce qui est STRICTEMENT dans la fenêtre `]maintenant - 24 h,
-  /// maintenant]`.
+  /// ★ L-F2-b — `true` si au moins un horodatage est POSTÉRIEUR à l'instant
+  /// de référence.
   ///
-  /// La borne basse est EXCLUSIVE : une suppression à exactement
-  /// `maintenant - 24 h` est sortie de la fenêtre. La borne haute est
-  /// INCLUSIVE. Cette convention est testée à la milliseconde près.
+  /// Un horodatage futur n'a qu'une origine concevable : recul de l'horloge
+  /// après une suppression réelle. Il signale une incohérence temporelle
+  /// détectable.
+  ///
+  /// ⚠️ Ce booléen est une OBSERVATION, pas une sanction : voir
+  ///    [dansLaFenetre], qui COMPTE les horodatages futurs au lieu de les
+  ///    ignorer. Observer ne suffit pas, il faut que le calcul de quota
+  ///    lui-même ne les abandonne pas.
+  bool aDesHorodatagesFuturs(DateTime maintenant) {
+    for (final int t in horodatages) {
+      if (t > maintenant.millisecondsSinceEpoch) return true;
+    }
+    return false;
+  }
+
+  /// Ne garde que ce qui est dans la fenêtre `]maintenant - 24 h, +∞[`.
+  ///
+  /// ══ L-F2-b — PAS DE BORNE HAUTE ═════════════════════════════════════════
+  ///
+  ///   La borne basse reste EXCLUSIVE : une suppression à exactement
+  ///   `maintenant - 24 h` est sortie de la fenêtre (frontière testée à la
+  ///   milliseconde près, test `B2`).
+  ///
+  ///   ⚠️ DÉFAUT CORRIGÉ : la borne haute était INCLUSIVE (`t <= maintenant`).
+  ///      Un recul d'horloge de 2 h plaçait alors les suppressions réellement
+  ///      effectuées dans le « futur », donc hors fenêtre : 100 suppressions
+  ///      devenaient 0 et un quota plein était rendu artificiellement
+  ///      (constat `[B4-MESURE]`, désormais corrigé par les tests `B4`/`B4b`).
+  ///
+  ///   Un horodatage postérieur à `maintenant` ne peut avoir qu'une origine :
+  ///   une suppression réelle, horodatée, puis une horloge revenue en arrière.
+  ///   Il est donc COMPTÉ. Compter ne détruit rien et ne rend aucun quota :
+  ///   c'est le comportement conservatoire minimal.
+  ///
+  ///   Conséquence maîtrisée : après un recul d'horloge, les suppressions
+  ///   restent comptabilisées et expirent normalement au terme de leur propre
+  ///   fenêtre de 24 h, mesurée depuis LEUR horodatage — pas depuis l'horloge
+  ///   courante, qui n'est pas fiable. L'historique de consommation n'est donc
+  ///   jamais perdu (exigence du §2 du mandat).
   List<int> dansLaFenetre(DateTime maintenant) {
     final int borneBasse = maintenant.millisecondsSinceEpoch -
         kFenetrePlafondSuppressions.inMilliseconds;
     final List<int> out = <int>[];
     for (final int t in horodatages) {
-      if (t > borneBasse && t <= maintenant.millisecondsSinceEpoch) out.add(t);
+      if (t > borneBasse) out.add(t);
     }
     return out;
   }
@@ -399,6 +489,91 @@ class RegistreFenetre {
     final int utilise = dansLaFenetre(maintenant).length;
     final int reste = kPlafondSuppressionsParPassage - utilise;
     return reste < 0 ? 0 : reste;
+  }
+
+  /// ★ L-F2-a — CONFRONTATION DU REGISTRE À SA PREUVE DE VIE.
+  ///
+  /// Rend le registre EFFECTIF, c'est-à-dire celui qui doit servir au calcul
+  /// de quota. Trois issues :
+  ///
+  /// - le registre est rendu **tel quel** quand les deux preuves concordent ;
+  /// - il est rendu `vide()` quand l'absence est **légitime** (première
+  ///   utilisation, ou expiration réelle attestée par un marqueur ancien) ;
+  /// - il est rendu `corrompu()` quand la confrontation révèle une
+  ///   **contradiction démontrable** — auquel cas [quotaDisponible] rend `0`
+  ///   et la conservation s'applique.
+  ///
+  /// ⚠️ On ne « répare » jamais : on ne réinvente ni un registre ni un quota.
+  static RegistreFenetre confronter(
+    RegistreFenetre registre,
+    int? derniereSuppressionMs,
+    DateTime maintenant,
+  ) {
+    if (registre.corrompu) return const RegistreFenetre.corrompu();
+
+    final bool marqueurPresent = derniereSuppressionMs != null;
+    final bool registreVide = registre.horodatages.isEmpty;
+
+    // ── Cas 1 : registre NON VIDE, marqueur ABSENT ────────────────────────
+    //    Contradiction : des suppressions sont comptabilisées, mais aucune
+    //    preuve de vie ne les accompagne. Le marqueur est écrit dans la MÊME
+    //    transaction que le registre : son absence alors que le registre
+    //    existe prouve qu'un des deux a été altéré.
+    //
+    //    ⚠️ Conséquence assumée : les entrées finiront par expirer, l'élagage
+    //       de fin de passage les retirera, le registre deviendra vide, et le
+    //       service repartira normalement après au plus 24 h. Le blocage est
+    //       donc BORNÉ, jamais définitif.
+    if (!registreVide && !marqueurPresent) {
+      return const RegistreFenetre.corrompu();
+    }
+
+    // ── Cas 2 : registre NON VIDE, marqueur PRÉSENT ───────────────────────
+    //    Cohérent. Le registre fait foi.
+    if (!registreVide && marqueurPresent) return registre;
+
+    // ── Cas 3 : registre VIDE, marqueur ABSENT ────────────────────────────
+    //    Aucune trace d'usage : c'est une PREMIÈRE UTILISATION légitime, ou
+    //    l'état normal après expiration complète. Quota plein.
+    //
+    //    ⚠️ LIMITE DÉCLARÉE : une disparition SIMULTANÉE des deux preuves est
+    //       indiscernable de ce cas. Voir la documentation de
+    //       [kMetaDerniereSuppression]. Aucun mécanisme existant ne permet de
+    //       la détecter sans table nouvelle ni migration.
+    if (registreVide && !marqueurPresent) return const RegistreFenetre.vide();
+
+    // ── Cas 4 : registre VIDE, marqueur PRÉSENT ───────────────────────────
+    //    Il faut trancher entre EXPIRATION LÉGITIME et DISPARITION.
+    //
+    //    Le marqueur atteste d'une suppression réelle à `derniereSuppressionMs`.
+    //    Si cet instant est encore DANS la fenêtre (écart < 24 h), cette
+    //    suppression devrait figurer au registre : le trouver vide est une
+    //    contradiction démontrable ⇒ DISPARITION ⇒ conservation.
+    //
+    //    Si l'écart atteint ou dépasse 24 h, la suppression est sortie de la
+    //    fenêtre : un registre vide est exactement ce qu'on attend ⇒
+    //    EXPIRATION LÉGITIME ⇒ quota plein.
+    final int ecart =
+        maintenant.millisecondsSinceEpoch - derniereSuppressionMs!;
+    if (ecart < kFenetrePlafondSuppressions.inMilliseconds) {
+      return const RegistreFenetre.corrompu();
+    }
+    return const RegistreFenetre.vide();
+  }
+
+  /// ★ L-F2-a — décode le marqueur de preuve de vie : un entier de
+  /// millisecondes epoch UTC, écrit en clair.
+  ///
+  /// Rend `null` si la méta est absente, vide ou **illisible**. Un marqueur
+  /// illisible est traité comme ABSENT : il ne peut donc jamais servir à
+  /// accuser à tort un registre sain, ni à blanchir un registre disparu.
+  static int? decoderMarqueur(String? brut) {
+    if (brut == null) return null;
+    final String s = brut.trim();
+    if (s.isEmpty) return null;
+    final int? v = int.tryParse(s);
+    if (v == null || v < 0) return null;
+    return v;
   }
 
   /// Sérialisation compacte : `{"v":1,"h":[...]}`.
@@ -783,6 +958,11 @@ class PurgePronosticsSqlite {
     var plafondFenetreAtteint = false;
     var registreCorrompu = false;
 
+    /// ★ L-F2-b — un horodatage postérieur à l'instant de référence a été
+    /// observé. Purement informatif : la décision est déjà prise par
+    /// `dansLaFenetre`, qui les compte.
+    var horodatageFuturObserve = false;
+
     // Copie de travail du registre, en mémoire. Elle n'est mutée qu'APRÈS le
     // commit d'une suppression, jamais avant. Elle alimente le plafond cumulé
     // et la traçabilité ; elle n'est JAMAIS réécrite en bloc à la fin.
@@ -806,16 +986,32 @@ class PurgePronosticsSqlite {
         if (kDebugMode) debugPrint('[PurgePronostics] curseur illisible : $e');
       }
 
-      // ── Registre de la fenêtre ──────────────────────────────────────────
+      // ── Registre de la fenêtre + preuve de vie (L-F2-a) ──────────────────
       //   Une méta corrompue n'octroie AUCUN quota (conservation), elle ne
       //   remet jamais 100 suppressions à disposition.
       try {
         final String? brut = await d.lireMeta(kMetaSupprimesFenetre);
-        final RegistreFenetre reg = RegistreFenetre.decoder(brut);
+        final int? derniereSuppression =
+            RegistreFenetre.decoderMarqueur(await d.lireMeta(kMetaDerniereSuppression));
+
+        // ★ L-F2-a — la confrontation registre ↔ preuve de vie décide si
+        //   l'absence est LÉGITIME (première utilisation, expiration réelle)
+        //   ou si elle résulte d'une DISPARITION. Un registre perdu après
+        //   usage ne rend plus un quota de 100.
+        final RegistreFenetre reg = RegistreFenetre.confronter(
+          RegistreFenetre.decoder(brut),
+          derniereSuppression,
+          now,
+        );
+
         registreCorrompu = reg.corrompu;
         suppressionsDansFenetreAvant = reg.dansLaFenetre(now).length;
         quotaDisponible = reg.quotaDisponible(now);
         registreCourant = reg.dansLaFenetre(now);
+        // ★ L-F2-b — observation de l'incohérence temporelle, pour la
+        //   traçabilité du rapport. Elle ne modifie AUCUNE décision : les
+        //   horodatages futurs sont déjà comptés par `dansLaFenetre`.
+        horodatageFuturObserve = reg.aDesHorodatagesFuturs(now);
       } catch (e) {
         registreCorrompu = true;
         suppressionsDansFenetreAvant = 0;
@@ -873,6 +1069,7 @@ class PurgePronosticsSqlite {
           quotaDisponible: quotaDisponible,
           plafondFenetreAtteint: plafondFenetreAtteint,
           registreCorrompu: registreCorrompu,
+          horodatageFuturObserve: horodatageFuturObserve,
         );
       }
 
@@ -1000,6 +1197,7 @@ class PurgePronosticsSqlite {
       quotaDisponible: quotaDisponible,
       plafondFenetreAtteint: plafondFenetreAtteint,
       registreCorrompu: registreCorrompu,
+      horodatageFuturObserve: horodatageFuturObserve,
     );
     // `arretSurQuotaSeul` sert uniquement à la trace : il documente le cas où
     // le passage n'a rien pu faire faute de quota, sans que le fond soit atteint.
@@ -1045,10 +1243,30 @@ class PurgePronosticsSqlite {
         final RegistreFenetre persiste =
             RegistreFenetre.decoder(await d.lireMeta(kMetaSupprimesFenetre));
         if (!persiste.corrompu) {
+          // ★ L-F2-b — les horodatages FUTURS sont désormais CONSERVÉS par
+          //   `dansLaFenetre` : l'élagage ne peut donc plus détruire la trace
+          //   d'une suppression réelle à cause d'un recul d'horloge.
           final List<int> elague = persiste.dansLaFenetre(now);
           if (elague.length != persiste.horodatages.length) {
             await d.ecrireMeta(
                 kMetaSupprimesFenetre, RegistreFenetre._(elague).encoder());
+          }
+
+          // ★ L-F2-a — LE MARQUEUR N'EST JAMAIS RÉÉCRIT ICI.
+          //
+          //   Il n'est écrit qu'à l'endroit où une suppression RÉELLE est
+          //   validée, dans la transaction de cette suppression. Le réécrire
+          //   en fin de passage à `now` reviendrait à prétendre qu'une
+          //   suppression vient d'avoir lieu : ce serait une preuve de vie
+          //   inventée, qui blanchirait un registre disparu.
+          //
+          //   Seul cas où le marqueur est retiré : le registre est devenu VIDE
+          //   par expiration réelle. Le marqueur n'a alors plus d'objet, et le
+          //   laisser ferait croire à une suppression récente — donc, par
+          //   confrontation, à une disparition. On le supprime pour rester
+          //   cohérent, et le quota est rendu par expiration (cas légitime).
+          if (elague.isEmpty) {
+            await d.ecrireMeta(kMetaDerniereSuppression, '');
           }
         }
 
@@ -1371,7 +1589,21 @@ class PurgePronosticsSqlite {
         // suppressions. C'est le sens exigé — une erreur détectable conserve.
         if (registreFrais.corrompu) return false;
 
-        final List<int> dejaDansLaFenetre = registreFrais.dansLaFenetre(maintenant);
+        // ★ L-F2-a — LA PREUVE DE VIE EST RELUE ET CONFRONTÉE ICI AUSSI.
+        //
+        //   Le registre frais est confronté au marqueur DANS la transaction.
+        //   Si la confrontation révèle une disparition (registre vide alors
+        //   qu'un marqueur récent existe), `confronter` rend un registre
+        //   `corrompu` et la suppression est refusée.
+        final RegistreFenetre registreEffectif = RegistreFenetre.confronter(
+          registreFrais,
+          RegistreFenetre.decoderMarqueur(
+              await d.lireMeta(kMetaDerniereSuppression)),
+          maintenant,
+        );
+        if (registreEffectif.corrompu) return false; // état douteux ⇒ conservation
+
+        final List<int> dejaDansLaFenetre = registreEffectif.dansLaFenetre(maintenant);
         if (dejaDansLaFenetre.length >= kPlafondSuppressionsParPassage) {
           return false; // quota de la fenêtre épuisé ⇒ conservation
         }
@@ -1383,6 +1615,17 @@ class PurgePronosticsSqlite {
               : maj;
           await d.ecrireMeta(
               kMetaSupprimesFenetre, RegistreFenetre._(borne).encoder());
+
+          // ★★ L-F2-a — LA PREUVE DE VIE EST ÉCRITE DANS LA MÊME TRANSACTION.
+          //
+          //   Registre et marqueur sont ainsi validés ou annulés ENSEMBLE.
+          //   Il ne peut exister d'état persisté où le registre compte une
+          //   suppression que le marqueur ignore.
+          //
+          //   Le marqueur porte l'horodatage le PLUS RÉCENT effectivement
+          //   écrit, jamais une valeur approchée ni l'heure courante.
+          final int marqueur = horodatage > borne.last ? horodatage : borne.last;
+          await d.ecrireMeta(kMetaDerniereSuppression, '$marqueur');
         }
 
         return true;

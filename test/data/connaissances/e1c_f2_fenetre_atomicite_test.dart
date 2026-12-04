@@ -385,21 +385,39 @@ void main() {
       expect(reg.quotaDisponible(justeAvant), 99);
     });
 
-    test('B3 — horodatages FUTURS : ils ne rendent pas de quota', () async {
-      // Un horodatage futur (horloge reculée après coup) ne doit pas
-      // avantager l'appelant : il est hors fenêtre haute, donc ignoré.
+    test('B3 — horodatages FUTURS : ils sont COMPTÉS et ne rendent aucun '
+        'quota (défaut L-F2-b corrigé)', () async {
+      // Un horodatage postérieur à l'instant de référence ne peut venir que
+      // d'une suppression RÉELLE suivie d'un recul d'horloge.
+      //
+      // ⚠️ DÉFAUT L-F2-b CORRIGÉ. Avant le correctif, la borne haute
+      //    `t <= maintenant` l'IGNORAIT : il ne comptait pas, donc il rendait
+      //    du quota. Désormais la fenêtre est `]maintenant - 24 h, +∞[` : il
+      //    est COMPTÉ comme n'importe quelle suppression réelle.
       final int futur = kT0.add(const Duration(hours: 5)).millisecondsSinceEpoch;
       final int passe = kT0.millisecondsSinceEpoch - 1000;
       await depot.ecrireMeta(kMetaSupprimesFenetre,
           RegistreFenetre.pourTest(<int>[passe, futur]).encoder());
       final RegistreFenetre reg = await registre();
 
-      expect(reg.dansLaFenetre(kT0).length, 1,
-          reason: 'seul le passé récent compte ; le futur est ignoré');
-      expect(reg.quotaDisponible(kT0), 99);
+      expect(reg.dansLaFenetre(kT0).length, 2,
+          reason: 'CORRECTION ATTESTÉE : le futur est compté (2 sur 2)');
+      expect(reg.quotaDisponible(kT0), 98,
+          reason: 'un horodatage futur consomme du quota, il n\'en rend pas');
+      expect(reg.aDesHorodatagesFuturs(kT0), isTrue,
+          reason: 'l\'incohérence temporelle est observée');
+
+      // Un registre composé UNIQUEMENT de futurs ne rend AUCUN quota plein.
+      await depot.ecrireMeta(kMetaSupprimesFenetre,
+          RegistreFenetre.pourTest(<int>[futur]).encoder());
+      final RegistreFenetre regFuturSeul = await registre();
+      expect(regFuturSeul.quotaDisponible(kT0), 99,
+          reason: 'même seul, un horodatage futur consomme du quota');
+      expect(regFuturSeul.quotaDisponible(kT0),
+          lessThan(kPlafondSuppressionsParPassage));
     });
 
-    test('B4 — RECUL de l\'horloge : ne rend PAS le quota consommé', () async {
+    test('B4 — RECUL de l\'horloge : NE REND PLUS le quota consommé', () async {
       await poserAdmissibles(150);
       final RapportPurge r1 = await purge.executerPassage(
         mode: ModePurge.execution,
@@ -409,27 +427,102 @@ void main() {
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
 
       // Horloge RECULÉE de 2 h. Les horodatages de T0 sont maintenant dans le
-      // FUTUR par rapport à l'heure courante : ils sortent de la fenêtre.
-      // ⚠️ C'est une conséquence ASSUMÉE et documentée : un recul d'horloge
-      //    peut libérer du quota. On le MESURE ici plutôt que de le prétendre
-      //    impossible.
+      // « futur » par rapport à l'heure courante.
+      //
+      // ⚠️ DÉFAUT L-F2-b CORRIGÉ : auparavant la borne haute de la fenêtre
+      //    était `t <= maintenant`, donc ces horodatages sortaient de la
+      //    fenêtre et un quota plein était rendu — 100 suppressions de plus
+      //    étaient autorisées alors que 100 venaient d'être faites.
+      //
+      //    Désormais la fenêtre est `]maintenant - 24 h, +∞[` : un horodatage
+      //    futur reste COMPTÉ. Il ne rend donc aucun quota.
       final DateTime recule = kT0.subtract(const Duration(hours: 2));
       final int dansFenetreApres = await dansFenetre(recule);
       // ignore: avoid_print
-      print('[B4-MESURE] après recul de 2 h : dansFenetre=$dansFenetreApres');
+      print('[B4-MESURE] après recul de 2 h : dansFenetre=$dansFenetreApres '
+          '(était 0 AVANT le correctif)');
 
-      // Ce qui est GARANTI : le registre n'est pas effacé, les horodatages
-      // restent sur le disque, et le quota ne redevient pas 100 par « remise à
-      // zéro ». On vérifie que les 100 entrées sont toujours PERSISTÉES.
+      expect(dansFenetreApres, kPlafondSuppressionsParPassage,
+          reason: 'CORRECTION ATTESTÉE : les 100 suppressions restent '
+              'comptabilisées malgré le recul de 2 h');
+
+      // Le quota est donc ÉPUISÉ, pas restitué.
+      final int quota = (await registre()).quotaDisponible(recule);
+      expect(quota, 0,
+          reason: 'aucun quota n\'est rendu par un recul d\'horloge');
+
+      // Aucune entrée n'est détruite : l'historique de consommation survit.
       final RegistreFenetre reg = await registre();
       expect(reg.horodatages.length, kPlafondSuppressionsParPassage,
-          reason: 'aucune entrée n\'est détruite par un recul d\'horloge : '
-              'elles sont seulement hors fenêtre, et reviendront');
+          reason: 'aucune entrée n\'est perdue');
       expect(reg.corrompu, isFalse);
+      expect(reg.aDesHorodatagesFuturs(recule), isTrue,
+          reason: 'l\'incohérence temporelle est bien OBSERVÉE');
 
-      // Retour à l'heure normale : le quota est de nouveau épuisé.
+      // Et une tentative de suppression sous horloge reculée est REFUSÉE.
+      final RapportPurge r2 = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: recule,
+      );
+      expect(r2.supprimes, 0,
+          reason: 'sous horloge reculée, le quota reste épuisé');
+      expect(r2.horodatageFuturObserve, isTrue,
+          reason: 'le rapport signale l\'incohérence temporelle');
+
+      // Retour à l'heure normale : le quota reste épuisé, cohérent.
       expect(await dansFenetre(kT0), kPlafondSuppressionsParPassage,
-          reason: 'de retour à l\'heure juste, le quota consommé est retrouvé');
+          reason: 'de retour à l\'heure juste, la consommation est retrouvée');
+    });
+
+    test('B4b — recul d\'horloge PARTIEL : les suppressions récentes restent '
+        'comptées, la reprise est cohérente', () async {
+      // Deux suppressions seulement, puis recul de 2 h.
+      await poserAdmissibles(2);
+      final RapportPurge r1 = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+        budgetMsPourTest: 600000,
+      );
+      expect(r1.supprimes, greaterThan(0));
+      final int consomme = r1.supprimes;
+
+      final DateTime recule = kT0.subtract(const Duration(hours: 2));
+      expect(await dansFenetre(recule), consomme,
+          reason: 'les suppressions réelles de T0 restent comptées à T0-2h');
+      expect((await registre()).quotaDisponible(recule),
+          kPlafondSuppressionsParPassage - consomme,
+          reason: 'le quota restant est exactement le complément');
+
+      // Reprise cohérente quand l'heure redevient valide.
+      expect(await dansFenetre(kT0), consomme);
+    });
+
+    test('B4c — AVANCEMENT anormal de l\'horloge : aucune garantie de durée '
+        'physique, mais aucun blocage injustifié', () async {
+      await poserAdmissibles(200);
+      await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+      );
+      expect(await dansFenetre(kT0), kPlafondSuppressionsParPassage);
+
+      // ⚠️ HYPOTHÈSE DÉCLARÉE : sans référence temporelle fiable, un saut
+      //    AVANT de l'horloge est indiscernable d'une attente réelle de 25 h.
+      //    On ne prétend donc PAS garantir une durée physique. On vérifie
+      //    seulement que le comportement reste borné et non bloquant.
+      final DateTime saut = kT0.add(const Duration(hours: 25));
+      final RapportPurge r = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: saut,
+      );
+      expect(r.supprimes, lessThanOrEqualTo(kPlafondSuppressionsParPassage),
+          reason: 'jamais plus de 100, même après un saut avant');
+      expect(await dansFenetre(saut), lessThanOrEqualTo(kPlafondSuppressionsParPassage),
+          reason: 'la borne cumulée tient dans tous les cas');
     });
 
     test('B5 — AVANCEMENT de l\'horloge : le quota se reconstitue par '
@@ -545,30 +638,131 @@ void main() {
     });
 
     test('D6 — DISPARITION inattendue d\'un registre initialisé ⇒ le quota '
-        'redevient plein (limite DÉMONTRÉE, non contournée par le code)',
-        () async {
+        'N\'EST PLUS restitué (défaut L-F2-a corrigé)', () async {
       await poserAdmissibles(150);
-      await purge.executerPassage(
+      final RapportPurge r1 = await purge.executerPassage(
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
       );
+      expect(r1.supprimes, kPlafondSuppressionsParPassage);
       expect(await dansFenetre(kT0), kPlafondSuppressionsParPassage);
 
-      // On simule une perte ACCIDENTELLE de la méta (remise à zéro de la base
-      // meta, restauration partielle, etc.).
+      // La preuve de vie a bien été persistée avec le registre.
+      final int? marqueurAvant =
+          RegistreFenetre.decoderMarqueur(await depot.lireMeta(kMetaDerniereSuppression));
+      expect(marqueurAvant, isNotNull,
+          reason: 'chaque suppression validée écrit sa preuve de vie');
+
+      // On simule une perte ACCIDENTELLE du registre seul (remise à zéro
+      // partielle de la table meta, restauration incomplète, écriture tierce).
       await depot.ecrireMeta(kMetaSupprimesFenetre, '');
 
-      // ⚠️ LIMITE RÉELLE, MESURÉE ICI : le service ne peut pas distinguer
-      //    « registre absent car première utilisation » de « registre disparu
-      //    après usage ». Les deux se présentent comme une absence.
-      final RegistreFenetre reg = await registre();
-      expect(reg.corrompu, isFalse);
-      expect(reg.quotaDisponible(kT0), kPlafondSuppressionsParPassage,
-          reason: 'MESURÉ : une disparition de la méta redonne un quota plein');
+      // ⚠️ DÉFAUT L-F2-a CORRIGÉ. Avant le correctif : registre vide ⇒ quota
+      //    plein ⇒ 100 suppressions de plus. Désormais : le marqueur récent
+      //    (écart < 24 h) entre en CONTRADICTION avec un registre vide, ce qui
+      //    est une anomalie DÉTECTABLE ⇒ conservation.
+      final RegistreFenetre brut = await registre();
+      expect(brut.horodatages, isEmpty, reason: 'le registre est bien vide');
+
+      final RegistreFenetre effectif = RegistreFenetre.confronter(
+          brut, marqueurAvant, kT0);
+      expect(effectif.corrompu, isTrue,
+          reason: 'CORRECTION ATTESTÉE : registre vide + marqueur de moins de '
+              '24 h = disparition démontrable, traitée comme corruption');
+      expect(effectif.quotaDisponible(kT0), 0,
+          reason: 'une disparition détectable ne rend AUCUN quota');
+
       // ignore: avoid_print
-      print('[D6-MESURE] disparition de la méta ⇒ quota='
-          '${reg.quotaDisponible(kT0)} (limite assumée et documentée)');
+      print('[D6-MESURE] registre vidé + marqueur récent ⇒ quota='
+          '${effectif.quotaDisponible(kT0)} corrompu=${effectif.corrompu}');
+
+      // Et le SERVICE, lui, refuse réellement de supprimer.
+      final RapportPurge r2 = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+      );
+      expect(r2.supprimes, 0,
+          reason: 'aucune suppression sur un état incohérent');
+      expect(r2.registreCorrompu, isTrue);
+    });
+
+    test('D6b — EXPIRATION LÉGITIME : registre vide + marqueur de plus de '
+        '24 h ⇒ quota PLEIN (le correctif ne bloque pas le cas normal)',
+        () async {
+      // Marqueur daté de 25 h : la suppression qu'il atteste est sortie de la
+      // fenêtre. Un registre vide est alors exactement ce qu'on attend.
+      final int marqueurAncien =
+          kT0.subtract(const Duration(hours: 25)).millisecondsSinceEpoch;
+      await depot.ecrireMeta(kMetaSupprimesFenetre, '');
+      await depot.ecrireMeta(kMetaDerniereSuppression, '$marqueurAncien');
+
+      final RegistreFenetre effectif = RegistreFenetre.confronter(
+          await registre(), marqueurAncien, kT0);
+      expect(effectif.corrompu, isFalse,
+          reason: 'une expiration réelle n\'est PAS une corruption');
+      expect(effectif.quotaDisponible(kT0), kPlafondSuppressionsParPassage,
+          reason: 'le quota se reconstitue normalement par expiration');
+
+      // ignore: avoid_print
+      print('[D6b-MESURE] registre vidé + marqueur ancien (25 h) ⇒ quota='
+          '${effectif.quotaDisponible(kT0)} corrompu=${effectif.corrompu}');
+
+      // Le service fonctionne normalement.
+      await poserAdmissibles(5);
+      final RapportPurge r = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+      );
+      expect(r.supprimes, 5,
+          reason: 'aucun blocage injustifié en fonctionnement temporel normal');
+    });
+
+    test('D6c — INCOHÉRENCE : registre NON VIDE mais marqueur ABSENT ⇒ '
+        'conservation', () async {
+      await poserAdmissibles(2);
+      await depot.ecrireMeta(
+          kMetaSupprimesFenetre,
+          RegistreFenetre.pourTest(<int>[
+            kT0.subtract(const Duration(hours: 1)).millisecondsSinceEpoch
+          ]).encoder());
+      await depot.ecrireMeta(kMetaDerniereSuppression, '');
+
+      final RegistreFenetre effectif = RegistreFenetre.confronter(
+          await registre(), null, kT0);
+      expect(effectif.corrompu, isTrue,
+          reason: 'des suppressions comptées sans preuve de vie = anomalie');
+      expect(effectif.quotaDisponible(kT0), 0);
+
+      final RapportPurge r = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+      );
+      expect(r.supprimes, 0, reason: 'conservation sur incohérence');
+    });
+
+    test('D6d — DISPARITION SIMULTANÉE des deux preuves : LIMITE DÉCLARÉE, '
+        'non masquée', () async {
+      // ⚠️ LIMITE RÉSIDUELLE RÉELLE. Si le registre ET le marqueur disparaissent
+      //    ensemble, l'état est indiscernable d'une PREMIÈRE UTILISATION.
+      //    Aucun mécanisme existant (meta, journal_operations, bilans) ne
+      //    permet de le distinguer sans table nouvelle ni migration — les deux
+      //    sont interdites par le mandat.
+      //
+      //    Ce test ne démontre pas une correction : il CONSIGNE la limite.
+      final RegistreFenetre effectif =
+          RegistreFenetre.confronter(const RegistreFenetre.vide(), null, kT0);
+      expect(effectif.corrompu, isFalse,
+          reason: 'indiscernable d\'une première utilisation — comportement '
+              'volontaire, car bloquer le premier usage serait pire');
+      expect(effectif.quotaDisponible(kT0), kPlafondSuppressionsParPassage);
+      // ignore: avoid_print
+      print('[D6d-MESURE] disparition simultanée ⇒ quota='
+          '${effectif.quotaDisponible(kT0)} : LIMITE DÉCLARÉE, non détectable '
+          'sans table ni migration');
     });
 
     test('D7 — l\'ÉLAGAGE de fin de passage ne détruit pas un registre '
