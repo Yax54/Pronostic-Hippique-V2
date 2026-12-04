@@ -436,7 +436,7 @@ La **remise à zéro au fond atteint** est ce qui garantit le *réexamen ultéri
 | `derniereVerification.parfaite` mentirait | **DÉMONTRÉ PAR CODE** (`clesLues` compte le shard rejeté) |
 | Le curseur n'est jamais relu | **DÉMONTRÉ PAR TEST** (Z3, Z4) + code (`:482-483`) |
 | La progression entre passages est nulle quand le budget coupe | **DÉMONTRÉ PAR TEST** (Z8 : 40 passages, 88 examens) |
-| Le coût par ligne est dominé par S3 | **HYPOTHÈSE** non isolée : mesuré à 17,5 µs… pardon, 17,5 ms/ligne, mais la répartition S2/S3/L0 n'a pas été ventilée |
+| Le coût par ligne est dominé par S3 | **HYPOTHÈSE** : le coût total est mesuré à 17,5 ms/ligne (Z7) et le code exécute une requête SQL par ligne, mais la ventilation S2 / S3 / L0 n'a **pas** été isolée — non mesurée |
 | Un cycle complet de 600 pronostics demanderait ≈ 7 passages | **DÉRIVÉ** de Z7, non mesuré après correction |
 | La correction L0 supprime toute suppression injustifiée | **NON VÉRIFIÉ** — non implémentée |
 | La correction du curseur garantit la progression | **NON VÉRIFIÉ** — non implémentée |
