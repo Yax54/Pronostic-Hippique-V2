@@ -4200,6 +4200,84 @@ IA + PMU.**
 `[DÉRIVÉ]` **Quatre capacités sur dix y sont bloquées par un seul verrou** : l'absence du
 pronostic IA initial figé. Le document le dit explicitement et ne décrit aucun algorithme.
 
+#### §24.6.1 — Compatibilité matérielle de l'agent — **exigences inscrites (R10)**
+
+> **Consigne exclusivement documentaire.** Aucun développement.
+
+`[DÉCLARÉ]` Le **Samsung Galaxy S24 Ultra** (12 Go / 1 To) est **uniquement
+l'appareil de référence**. Il **n'est pas** la cible, ni la configuration
+minimale obligatoire, et l'agent **ne doit pas** être réservé aux Samsung.
+
+**Périmètre visé** : smartphones et tablettes Android, **toutes marques**,
+toutes tailles d'écran, toutes capacités de RAM et de stockage, différentes
+puissances de processeur, différentes architectures. **Une seule APK** dans la
+mesure du possible.
+
+**Ce que l'agent devra identifier** : RAM disponible, stockage, puissance de
+calcul, accélération matérielle, consommation énergétique, **température**,
+niveau de batterie, **restrictions Android**.
+
+**Ce qui pourrait être adapté** `[HYPOTHÈSE — à instruire]` : taille du modèle,
+quantification, profondeur des analyses, tâches simultanées, fréquence des
+recherches autonomes, vitesse, mémoire, ressources des expérimentations.
+
+**Règle de non-régression** : aucune suppression arbitraire de fonctionnalité
+essentielle. Un appareil moins puissant peut être **plus lent**, il n'est pas
+**amputé**. Toute limitation **réellement constatée** doit être **expliquée à
+l'utilisateur**. **L'agent ne doit jamais perturber l'IA hippique actuelle ni
+rendre l'application inutilisable** — sur appareil insuffisant, l'application
+hippique reste **entièrement fonctionnelle** et l'agent se **refuse proprement**.
+
+**Portabilité des acquis** : mémoire, connaissances, apprentissages,
+propositions, expérimentations, historiques, paramètres, conversations doivent
+être transférables. **Un changement d'appareil ne doit pas obliger à repartir de
+zéro.** ⚠️ **Condition d'architecture** : les acquis doivent être stockés **hors
+des poids** du modèle — les poids ne sont **pas** portables entre architectures
+ni entre quantifications. Ce choix conditionne toute la promesse de portabilité
+et devra être tranché **avant** l'implémentation. S'impose aussi au futur
+chantier de **synchronisation multi-appareils**, qui reste le **dernier**.
+
+**Deux points factuels à ne pas perdre** (détail en
+`PREPARATION_AGENT_IA_INDEPENDANT.md` §11.3 et §12.5) :
+
+- **Aucune API Android standard** ne donne la puissance de calcul réelle ni la
+  présence d'un NPU exploitable. `MEDIA_PERFORMANCE_CLASS` (**API 31+**),
+  `isLowRamDevice()` (**API 19+**), `getCurrentThermalStatus()` (**API 29+**)
+  existent ; l'adaptation « automatique » reste **approximative** sur ces points.
+- **C'est la taille du modèle qui décide de la praticité d'une APK unique**, pas
+  le code. Piste à instruire : modèle **téléchargé après installation**, adapté à
+  l'appareil. **Aucune décision prise.**
+
+#### §24.6.2 — Étude des trois niveaux de configuration — **à réaliser, non réalisée**
+
+> **Statut : ÉTUDE À RÉALISER. Aucun niveau fixé aujourd'hui.**
+
+| Niveau | Définition exigée |
+|---|---|
+| **Minimale** | agent **pleinement opérationnel**, performances acceptables — pas seulement « capable de démarrer » |
+| **Recommandée** | fonctionnement **fluide**, **autonomie satisfaisante** |
+| **Optimale** | **exploitation maximale** des capacités |
+
+**Quinze grandeurs à relever pour chaque niveau** : version Android · RAM totale
+**et disponible** · stockage · type et puissance du processeur · architecture ·
+besoin GPU/NPU · taille du modèle · vitesse de raisonnement · temps de réponse ·
+apprentissage autonome · expérimentation · **échanges vocaux** · batterie ·
+**chauffe** · **arrière-plan**.
+
+**Protocole** : tests représentatifs sur smartphones et tablettes **toutes
+marques**, scénario identique, **au moins trois répétitions**, consignation de
+l'appareil et de sa classe de performance. **Aucune valeur publiée sans son
+intervalle ni son appareil de mesure** — leçon des mesures É1-C.
+
+**À étudier explicitement** : comportement sur les appareils **sans les
+ressources nécessaires** — l'application hippique doit rester **entièrement
+opérationnelle**.
+
+**Ce qui n'est pas affirmé** : aucune configuration minimale chiffrée, aucune
+performance prévisible chiffrée, aucune garantie sur les fonctionnalités vocales
+en entrée de gamme, aucune garantie de fonctionnement en arrière-plan durable.
+**Aucune mesure n'a été faite sur appareil Android.**
+
 ---
 
 ### §24.7 — PROTECTIONS ABSOLUES — RAPPEL INTÉGRAL

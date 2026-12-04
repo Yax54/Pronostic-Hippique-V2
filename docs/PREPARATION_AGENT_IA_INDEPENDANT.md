@@ -294,3 +294,242 @@ outils, et toute décision d'implémentation.
 **Une seule branche : `main`. Aucun push sans autorisation.**
 
 **Fin du document.**
+
+---
+
+## §11 — COMPATIBILITÉ MATÉRIELLE DE L'AGENT (R10) — EXIGENCES INSCRITES
+
+> **Consigne exclusivement documentaire.** Aucun développement. Aucune
+> architecture décidée. Aucune configuration minimale fixée.
+
+### §11.1 — Statut du Samsung Galaxy S24 Ultra
+
+`[DÉCLARÉ]` Le **Samsung Galaxy S24 Ultra** (12 Go RAM, 1 To) est **uniquement
+l'appareil de référence** pour le développement et les tests.
+
+Il **n'est ni la cible, ni la configuration minimale obligatoire**, et l'agent
+**ne doit pas** être réservé à cet appareil ni aux appareils Samsung.
+
+### §11.2 — Périmètre de compatibilité visé
+
+`[DÉCLARÉ]` L'agent doit être opérationnel sur :
+
+- smartphones Android ;
+- tablettes Android ;
+- **toutes marques** compatibles ;
+- différentes **tailles d'écran** ;
+- différentes capacités de **RAM** ;
+- différentes capacités de **stockage** ;
+- différentes puissances de **processeur** ;
+- différentes **architectures matérielles** prises en charge.
+
+**Une seule APK** pour l'ensemble des appareils compatibles, dans la mesure du
+possible (§12.5 pour ce que cela implique réellement).
+
+### §11.3 — Adaptation automatique aux ressources — ce que l'agent devra identifier
+
+**Ce qui est techniquement disponible** `[DÉMONTRÉ]` — API Android documentées,
+indépendantes de toute mesure dans ce projet :
+
+| Grandeur | Source Android | Disponibilité |
+|---|---|---|
+| RAM totale et disponible | `ActivityManager.MemoryInfo` (`totalMem`, `availMem`, `lowMemory`, `threshold`) | toutes versions |
+| Appareil « low RAM » | `ActivityManager.isLowRamDevice()` | API 19+ |
+| **Classe de performance** | `Build.VERSION.MEDIA_PERFORMANCE_CLASS` | **API 31+** (`30` = classe R, `31` = S, `33` = T) |
+| Stockage disponible | `StatFs` / `StorageManager.getAllocatableBytes` | toutes versions |
+| Batterie | `BatteryManager` | toutes versions |
+| Température / état thermique | `PowerManager.getCurrentThermalStatus()` | **API 29+** |
+| Restrictions d'arrière-plan | Doze, App Standby buckets, restrictions de démarrage de service au premier plan | **API 31+** |
+| Accélération | GPU via Vulkan/OpenCL ; NPU **propriétaire** (Hexagon, Mali, etc.) ; NNAPI **déprécié** | variable, non standardisé |
+
+⚠️ **Point critique `[DÉRIVÉ]`** : **il n'existe aucune API Android standard
+pour connaître la puissance de calcul réelle, ni la présence d'un NPU
+exploitable.** Les classes de performance sont des indices grossiers ; le NPU est
+exposé par des SDK **constructeur par constructeur**. Toute adaptation
+« automatique » fondée sur ces grandeurs repose donc sur des **approximations**,
+qu'il faudra mesurer plutôt que supposer.
+
+**Ce qui pourrait être adapté** `[HYPOTHÈSE — à instruire]` : taille du modèle
+local, quantification, profondeur des analyses, nombre de tâches simultanées,
+fréquence des recherches autonomes, vitesse de traitement, utilisation mémoire,
+ressources allouées aux expérimentations.
+
+Aucune de ces adaptations n'est décidée. Chacune devra être **mesurée** avant
+d'être retenue.
+
+### §11.4 — Préservation des fonctionnalités — règle de non-régression
+
+`[DÉCLARÉ]` **Aucune suppression arbitraire de fonctionnalité essentielle.** Un
+appareil moins puissant pourra être **plus lent** ; il ne doit pas être **amputé**
+sans justification.
+
+- Toute limitation matérielle **réellement constatée** doit être **expliquée
+  clairement à l'utilisateur** — pas silencieuse, pas masquée.
+- **L'agent ne doit jamais perturber le fonctionnement de l'IA hippique
+  actuelle, ni rendre l'application inutilisable.**
+
+> **Traduction opérationnelle `[DÉRIVÉ]`** : sur un appareil insuffisant,
+> l'application hippique doit rester **entièrement fonctionnelle** et l'agent doit
+> se **désactiver proprement**, pas dégrader le reste. C'est une exigence de
+> repli, pas une option.
+
+### §11.5 — Portabilité des acquis — la distinction décisive
+
+`[DÉCLARÉ]` Doivent pouvoir être transférés entre appareils : mémoire,
+connaissances, apprentissages, propositions, expérimentations, historiques,
+paramètres, conversations. **Un changement d'appareil ne doit pas obliger l'agent
+à repartir de zéro.**
+
+> ⚠️ **DISTINCTION TECHNIQUE MAJEURE `[DÉRIVÉ]` — à ne pas confondre.**
+>
+> | Élément | Portable entre appareils ? | Pourquoi |
+> |---|---|---|
+> | Connaissances structurées, propositions, historiques, paramètres, conversations | **OUI** | Données textuelles et structurées, indépendantes du modèle |
+> | Embeddings / index vectoriels | **OUI, si le modèle d'embedding est fixé** | Sinon il faut réindexer |
+> | **Poids du modèle de base** | **NON** | Ce sont des fichiers binaires liés à **une architecture et une quantification** |
+> | **Apprentissage par ajustement de poids** (fine-tuning) | **NON, en général** | Un ajustement sur un modèle A ne se transpose pas sur un modèle B |
+>
+> **Conséquence** : si l'agent apprend en ajustant ses poids, un appareil plus
+> faible, doté d'un modèle plus petit, **ne pourra pas hériter** de cet
+> apprentissage. La portabilité exige donc que **l'essentiel des acquis soit
+> stocké hors des poids** — connaissances, règles, mémoire, historiques — et que
+> le modèle ne soit qu'un **moteur de raisonnement remplaçable**.
+>
+> **Ce choix d'architecture n'est pas décidé.** Il conditionne pourtant toute la
+> portabilité promise au §4 de la consigne : il devra être tranché **avant**
+> l'implémentation, pas après.
+
+Cette exigence s'impose également au futur chantier de **synchronisation
+multi-appareils**, qui reste **le dernier chantier prévu**.
+
+### §11.6 — Ce que ce §11 ne prouve pas
+
+- Il **ne prouve pas** la faisabilité sur un appareil donné : **aucune mesure
+  n'a été effectuée**, ni ici (bac à sable sans appareil Android), ni ailleurs.
+- Il **ne fixe aucune configuration minimale** (§12 en définit la méthode, pas
+  le résultat).
+- Il **n'autorise aucun code**.
+
+---
+
+## §12 — ÉTUDE DES TROIS NIVEAUX DE CONFIGURATION (R10) — MÉTHODE, PAS RÉSULTAT
+
+> **Statut : ÉTUDE À RÉALISER. Aucun niveau n'est fixé aujourd'hui.**
+> Fixer une configuration minimale sans mesure serait exactement le défaut que la
+> consigne interdit.
+
+### §12.1 — Les trois niveaux à déterminer
+
+| Niveau | Définition exigée |
+|---|---|
+| **Minimale** | Agent **pleinement opérationnel**, performances **acceptables**. Pas seulement « capable de démarrer » : capable d'**utiliser réellement les fonctionnalités essentielles** |
+| **Recommandée** | Fonctionnement **fluide**, **autonomie satisfaisante** |
+| **Optimale** | **Exploitation maximale** des capacités de l'agent |
+
+### §12.2 — Les quinze grandeurs à relever, pour chaque niveau
+
+Version minimale d'Android · RAM totale **et réellement disponible** · espace de
+stockage nécessaire · type et puissance du processeur · architecture du
+processeur · besoin d'accélération **GPU/NPU** · taille du modèle local · vitesse
+de raisonnement · temps de réponse · capacités d'apprentissage autonome ·
+capacités d'expérimentation · performances des **échanges vocaux** · consommation
+de batterie · **chauffe** · capacités de fonctionnement **en arrière-plan**.
+
+### §12.3 — Protocole de mesure exigé
+
+`[DÉCLARÉ]` Tests **représentatifs** sur différentes configurations de
+smartphones et tablettes Android, **toutes marques confondues**. Pour chaque
+appareil :
+
+1. relever les grandeurs du §12.2 **avant** exécution ;
+2. exécuter un **scénario de référence identique** (même question, même tâche,
+   même corpus) ;
+3. mesurer **temps de réponse**, **RAM consommée**, **batterie consommée**,
+   **élévation de température** ;
+4. **répéter** au moins trois fois — les mesures uniques ne sont pas fiables
+   (leçon des mesures de performance É1-C) ;
+5. consigner l'appareil, la version d'Android et la **classe de performance**.
+
+> ⚠️ **Aucune valeur ne sera publiée sans son intervalle et son appareil de
+> mesure.** Les durées dépendent de la charge : c'est déjà démontré dans ce
+> dépôt (É1-C, écarts du simple au double entre deux exécutions sur la même
+> machine).
+
+### §12.4 — Comportement sur appareil insuffisant — à étudier explicitement
+
+`[DÉCLARÉ]` Étudier le comportement de l'application **sur les appareils qui
+n'ont pas les ressources nécessaires**.
+
+Exigence : **l'application hippique actuelle doit rester entièrement
+opérationnelle.** L'agent doit se refuser proprement, avec une explication
+lisible, jamais par un plantage ni par une dégradation silencieuse du reste.
+
+### §12.5 — Une seule APK — ce que cela implique vraiment
+
+`[DÉRIVÉ]` Une APK unique est **techniquement atteignable** avec Flutter
+(APK universelle contenant toutes les ABI). Deux conséquences à mesurer :
+
+- **taille** : embarquer `arm64-v8a`, `armeabi-v7a` et `x86_64` alourdit l'APK ;
+- **taille du modèle** : c'est le facteur dominant. Un modèle local embarqué dans
+  l'APK rend celle-ci lourde pour **tous** les appareils, y compris ceux qui ne
+  pourront pas l'exécuter.
+
+**Piste à instruire `[HYPOTHÈSE]`** : téléchargement du modèle **après
+installation**, adapté à l'appareil, plutôt qu'embarqué dans l'APK. Cela
+préserverait l'APK unique **et** éviterait d'imposer un modèle inutilisable.
+**Aucune décision prise** ; à confronter aux contraintes de stockage et de
+politique de distribution.
+
+### §12.6 — Avis technique indépendant — ce que je peux affirmer et ce que je ne peux pas
+
+**Ce que je peux affirmer `[DÉRIVÉ]`, sur la base de mécanismes documentés :**
+
+1. Un agent local sur une **grande diversité** d'appareils Android est
+   **réalisable en principe** — les API de détection des ressources existent
+   (§11.3).
+2. L'**adaptation automatique** est réalisable pour ce qui est **mesurable**
+   (RAM, stockage, thermique, batterie). Elle est **approximative** pour ce qui
+   ne l'est pas (puissance réelle, NPU).
+3. La **portabilité des acquis** est atteignable **si et seulement si** les
+   acquis sont stockés **hors des poids** du modèle (§11.5). C'est une
+   **condition d'architecture**, pas un réglage.
+4. Une **APK unique** est atteignable ; c'est la **taille du modèle** qui décide
+   de sa praticité.
+
+**Ce que je ne peux pas affirmer, et que je n'affirmerai pas :**
+
+- **Aucune configuration minimale chiffrée.** Je n'ai **mesuré aucun appareil**
+  Android dans cet environnement. Donner « 6 Go suffisent » serait une
+  invention. La consigne l'interdit, à juste titre.
+- **Aucune performance prévisible chiffrée** (temps de réponse, tokens/s,
+  autonomie). Ces valeurs dépendent du modèle retenu, qui n'est pas choisi, et du
+  matériel, qui n'est pas mesuré.
+- **Aucune garantie** que les fonctionnalités vocales soient tenables sur les
+  appareils d'entrée de gamme : la reconnaissance et la synthèse vocales locales
+  sont, à ma connaissance, parmi les postes les plus coûteux. `[HYPOTHÈSE à
+  vérifier]`
+- **Aucune garantie** de fonctionnement en arrière-plan durable : les
+  restrictions Android (Doze, App Standby, API 31+) sont **conçues** pour
+  limiter exactement ce type d'usage. `[DÉRIVÉ]`
+
+**Limites techniques que je considère comme certainement structurantes :**
+
+| Limite | Nature |
+|---|---|
+| Poids non portables entre architectures | **structurelle** |
+| Absence d'API standard pour la puissance de calcul | **structurelle** |
+| NPU non standardisé, SDK par constructeur | **structurelle** |
+| Restrictions d'arrière-plan Android croissantes | **structurelle** |
+| Échauffement sous charge IA continue | **physique** — non supprimable, seulement bornable |
+| Mémoire : un modèle local occupe une part fixe de la RAM | **structurelle** |
+
+### §12.7 — Point d'arrêt de §11 et §12
+
+`[DÉCLARÉ]` **Aucun développement. Aucune configuration minimale fixée. Aucune
+architecture arrêtée. Aucun code.**
+
+Le **chantier 56 reste prioritaire**. L'agent IA indépendant vient **après** les
+11 étapes restantes du chantier 56, les blocs d'audit, et selon l'ordre général
+déjà validé.
+
+**Fin §12.**
