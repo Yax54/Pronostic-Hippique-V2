@@ -31,6 +31,8 @@
 /// ═══════════════════════════════════════════════════════════════════════════
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../services/arrivee_officielle_service.dart';
@@ -79,10 +81,37 @@ const int kBudgetCibleMs = 1500;
 /// Intervalle minimal entre deux passages RÉUSSIS : 24 heures.
 const Duration kIntervalleEntrePassages = Duration(hours: 24);
 
-// Clés méta — trois, et trois seulement.
+// Clés méta.
+//
+// ⚠️ CINQ, et non plus trois. Les deux ajouts sont le correctif F-2 :
+//    `kMetaCurseur` (point de reprise) et `kMetaSupprimesFenetre` (registre de
+//    la fenêtre glissante). Elles vivent dans la table `meta` EXISTANTE :
+//    aucune table nouvelle, aucune migration, schéma v4 inchangé.
 const String kMetaDerniereReussite = 'e1c_purge_derniere_reussite';
 const String kMetaEtat = 'e1c_purge_etat';
 const String kMetaRapport = 'e1c_purge_rapport';
+
+/// ★ F-2 — point de reprise persistant. Format : `{"d":"<date>","e":"<empreinte>"}`.
+///
+///   ⚠️ CE N'EST PAS LE MÊME OBJET QUE LE CURSEUR DU RAPPORT. Le curseur du
+///      rapport décrit une pagination INTERNE à un passage ; celui-ci est
+///      RELU au passage suivant pour reprendre. Les deux portent la même
+///      valeur au moment de l'écriture, mais seule la méta fait autorité.
+const String kMetaCurseur = 'e1c_purge_curseur';
+
+/// ★ F-2 — registre des suppressions VALIDÉES de la fenêtre glissante.
+///
+///   Format compact et borné : `{"v":1,"h":[<ms>,<ms>,...]}` — au plus
+///   [kPlafondSuppressionsParPassage] horodatages, donc 100 au maximum.
+///   Aucun horodatage n'est conservé au-delà de [kFenetrePlafondSuppressions].
+const String kMetaSupprimesFenetre = 'e1c_purge_supprimes_fenetre';
+
+/// ★ F-2 — largeur de la fenêtre glissante du plafond cumulé.
+///
+///   ⚠️ Ne pas confondre avec [kIntervalleEntrePassages] : la première borne le
+///      NOMBRE DE SUPPRESSIONS sur une période glissante, la seconde borne la
+///      FRÉQUENCE des passages. Deux responsabilités distinctes.
+const Duration kFenetrePlafondSuppressions = Duration(hours: 24);
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  MODÈLE DE DÉCISION
@@ -216,6 +245,27 @@ class RapportPurge {
   ///      (R8 exige AUSSI S3 = COURSE_ANNULEE, S1 vide, S4 vide).
   final Map<String, String> dependances;
 
+  /// ★ F-2 — nombre de suppressions déjà VALIDÉES dans la fenêtre glissante au
+  /// moment où ce passage a commencé (avant ses propres suppressions).
+  final int suppressionsDansFenetreAvant;
+
+  /// ★ F-2 — quota réellement disponible au début du passage, après application
+  /// du plafond cumulé. Peut être `0` alors que le plafond par passage ne
+  /// serait pas atteint.
+  final int quotaDisponible;
+
+  /// ★ F-2 — `true` si le passage a été BORNÉ par le plafond cumulé de la
+  /// fenêtre (et non par le plafond de 100 par passage).
+  final bool plafondFenetreAtteint;
+
+  /// ★ F-2 — `true` si la méta du registre existe mais est illisible. Aucune
+  /// suppression n'est alors possible.
+  final bool registreCorrompu;
+
+  /// ★ F-2 — `true` si un autre passage est en cours et que celui-ci a été
+  /// refusé (protection contre les déclenchements concurrents).
+  final bool dejaEnCours;
+
   const RapportPurge({
     required this.mode,
     required this.examines,
@@ -230,6 +280,11 @@ class RapportPurge {
     this.curseurEmpreinte,
     this.erreur,
     this.dependances = const <String, String>{},
+    this.suppressionsDansFenetreAvant = 0,
+    this.quotaDisponible = kPlafondSuppressionsParPassage,
+    this.plafondFenetreAtteint = false,
+    this.registreCorrompu = false,
+    this.dejaEnCours = false,
   });
 
   static const RapportPurge vide = RapportPurge(
@@ -258,6 +313,9 @@ class RapportPurge {
         'curseurDate': curseurDate,
         'curseurEmpreinte': curseurEmpreinte,
         'erreur': erreur,
+        'suppressionsDansFenetreAvant': suppressionsDansFenetreAvant,
+        'quotaDisponible': quotaDisponible,
+        'plafondFenetreAtteint': plafondFenetreAtteint,
       };
 
   @override
@@ -267,10 +325,118 @@ class RapportPurge {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  ★ F-2 — REGISTRE DE LA FENÊTRE GLISSANTE DES SUPPRESSIONS
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// État du registre des suppressions validées sur [kFenetrePlafondSuppressions].
+///
+/// ══ POURQUOI PAS UN COMPTEUR + UNE DATE DE REMISE À ZÉRO ════════════════════
+///
+///   Un couple `(compteur, dateDeRemiseAZero)` ne décrit PAS une fenêtre
+///   glissante : il décrit une fenêtre FIXE. Avec 40 suppressions à T puis 40 à
+///   T+23 h, le compteur vaut 80 et la remise à zéro n'a pas eu lieu ; mais 40
+///   suppressions à T+23 h 59 puis 40 à T+24 h 01 repartent de zéro alors que
+///   80 suppressions ont eu lieu en 3 minutes d'écart réel. Ce n'est pas un
+///   plafond sur 24 heures, c'est un plafond sur des tranches.
+///
+///   On conserve donc les HORODATAGES des suppressions validées. La fenêtre est
+///   alors exacte par construction : on ne compte que ce qui est réellement
+///   dans `[maintenant - 24 h, maintenant]`.
+///
+/// ══ BORNAGE ═════════════════════════════════════════════════════════════════
+///
+///   Le registre ne peut jamais dépasser [kPlafondSuppressionsParPassage]
+///   entrées (100), puisque c'est aussi le plafond cumulé. Une structure
+///   bornée, compacte (un entier de millisecondes par suppression) et
+///   vérifiable.
+class RegistreFenetre {
+  /// Horodatages (ms epoch UTC) des suppressions VALIDÉES, du plus ancien au
+  /// plus récent. Tronqué à la fenêtre à la lecture.
+  final List<int> horodatages;
+
+  /// `true` si la méta existe mais n'a PAS pu être décodée.
+  ///
+  /// ⚠️ Un registre illisible n'autorise AUCUNE suppression : il est traité
+  ///    comme « quota épuisé ». C'est le sens exigé — « en cas d'état douteux,
+  ///    privilégier la conservation ». Un compteur corrompu ne doit JAMAIS
+  ///    rendre automatiquement un quota de 100.
+  final bool corrompu;
+
+  const RegistreFenetre._(this.horodatages) : corrompu = false;
+
+  const RegistreFenetre.vide() : horodatages = const <int>[], corrompu = false;
+
+  const RegistreFenetre.corrompu() : horodatages = const <int>[], corrompu = true;
+
+  /// Ne garde que ce qui est STRICTEMENT dans la fenêtre `]maintenant - 24 h,
+  /// maintenant]`.
+  ///
+  /// La borne basse est EXCLUSIVE : une suppression à exactement
+  /// `maintenant - 24 h` est sortie de la fenêtre. La borne haute est
+  /// INCLUSIVE. Cette convention est testée à la milliseconde près.
+  List<int> dansLaFenetre(DateTime maintenant) {
+    final int borneBasse = maintenant.millisecondsSinceEpoch -
+        kFenetrePlafondSuppressions.inMilliseconds;
+    final List<int> out = <int>[];
+    for (final int t in horodatages) {
+      if (t > borneBasse && t <= maintenant.millisecondsSinceEpoch) out.add(t);
+    }
+    return out;
+  }
+
+  /// Quota encore disponible pour un passage. Jamais négatif.
+  int quotaDisponible(DateTime maintenant) {
+    if (corrompu) return 0;
+    final int utilise = dansLaFenetre(maintenant).length;
+    final int reste = kPlafondSuppressionsParPassage - utilise;
+    return reste < 0 ? 0 : reste;
+  }
+
+  /// Sérialisation compacte : `{"v":1,"h":[...]}`.
+  String encoder() {
+    final List<int> h = horodatages;
+    final StringBuffer b = StringBuffer('{"v":1,"h":[');
+    for (int i = 0; i < h.length; i++) {
+      if (i > 0) b.write(',');
+      b.write(h[i]);
+    }
+    b.write(']}');
+    return b.toString();
+  }
+
+  /// Décodage STRICT. Toute anomalie rend [RegistreFenetre.corrompu].
+  ///
+  /// ⚠️ On ne « répare » pas silencieusement : réparer un registre illisible
+  ///    revient à s'inventer un quota. On refuse, et la conservation s'applique.
+  static RegistreFenetre decoder(String? brut) {
+    if (brut == null) return const RegistreFenetre.vide();
+    final String s = brut.trim();
+    if (s.isEmpty) return const RegistreFenetre.vide();
+    try {
+      final Object? racine = jsonDecode(s);
+      if (racine is! Map) return const RegistreFenetre.corrompu();
+      final Object? v = racine['v'];
+      if (v is! int || v != 1) return const RegistreFenetre.corrompu();
+      final Object? h = racine['h'];
+      if (h is! List) return const RegistreFenetre.corrompu();
+      final List<int> out = <int>[];
+      for (final Object? e in h) {
+        if (e is! int) return const RegistreFenetre.corrompu();
+        out.add(e);
+      }
+      out.sort();
+      return RegistreFenetre._(List<int>.unmodifiable(out));
+    } catch (_) {
+      return const RegistreFenetre.corrompu();
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  SERVICE
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Service de purge. **Sans état persistant propre** : l'état vit dans les trois
+/// Service de purge. **Sans état persistant propre** : l'état vit dans les cinq
 /// clés méta, et uniquement en mode exécution.
 class PurgePronosticsSqlite {
   PurgePronosticsSqlite._();
@@ -343,6 +509,78 @@ class PurgePronosticsSqlite {
     final chrono = Stopwatch()..start();
     final budget = budgetMsPourTest ?? kBudgetCibleMs;
 
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ F-2 — PROTECTION CONTRE LES DÉCLENCHEMENTS CONCURRENTS
+    // ═══════════════════════════════════════════════════════════════════════
+    //
+    //   Deux passages simultanés liraient le MÊME registre de fenêtre et
+    //   chacun croirait disposer du quota complet : 2 × 100 suppressions au
+    //   lieu de 100. Le verrou SQLite sérialise les transactions unitaires,
+    //   pas la décision « puis-je encore supprimer », qui est prise bien plus
+    //   tôt et pour tout le passage.
+    //
+    //   On refuse donc le second passage. Refuser est sûr : il ne détruit
+    //   rien, et un passage ultérieur retrouvera le quota réel.
+    //
+    //   ⚠️ PORTÉE : EXÉCUTION SEULEMENT. La simulation n'écrit rien et ne
+    //      consomme aucun quota ; la bloquer n'apporterait aucune sûreté et
+    //      contredirait la déduplication de `charger()` que le test S7
+    //      démontre. Seul le mode qui supprime est sérialisé.
+    //
+    //   ⚠️ Ce verrou est un booléen remis à `false` dans un `finally` : il ne
+    //      peut pas rester bloqué même si le passage lève.
+    if (_passageEnCours && mode == ModePurge.execution) {
+      chrono.stop();
+      return RapportPurge(
+        mode: mode,
+        examines: 0,
+        admissibles: 0,
+        supprimes: 0,
+        conserves: 0,
+        plafondAtteint: false,
+        budgetDepasse: false,
+        dureeMs: chrono.elapsedMilliseconds,
+        parMotif: const <String, int>{},
+        erreur: 'passage_deja_en_cours',
+        dejaEnCours: true,
+      );
+    }
+    // Le verrou n'est POSÉ qu'en exécution : la simulation ne doit jamais être
+    // empêchée, et elle ne doit jamais empêcher une exécution.
+    final bool poserVerrou = mode == ModePurge.execution;
+    if (poserVerrou) _passageEnCours = true;
+    try {
+      return await _executerPassageInterne(
+        mode: mode,
+        respecterIntervalle: respecterIntervalle,
+        maintenant: maintenant,
+        budget: budget,
+        budgetMsPourTest: budgetMsPourTest,
+        limitePagePourTest: limitePagePourTest,
+        chrono: chrono,
+      );
+    } finally {
+      if (poserVerrou) _passageEnCours = false;
+      chrono.stop();
+    }
+  }
+
+  /// `true` pendant qu'un passage s'exécute. Voir la garde ci-dessus.
+  bool _passageEnCours = false;
+
+  /// Sonde de test : un passage est-il en cours ?
+  @visibleForTesting
+  bool get passageEnCoursPourTest => _passageEnCours;
+
+  Future<RapportPurge> _executerPassageInterne({
+    required ModePurge mode,
+    required bool respecterIntervalle,
+    required DateTime? maintenant,
+    required int budget,
+    required int? budgetMsPourTest,
+    required int? limitePagePourTest,
+    required Stopwatch chrono,
+  }) async {
     final d = _depot;
     if (d == null) {
       return RapportPurge(
@@ -515,9 +753,75 @@ class PurgePronosticsSqlite {
     var budgetDepasse = false;
     final parMotif = <String, int>{};
 
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★★ F-2 — REPRISE PERSISTANTE ET PLAFOND CUMULÉ SUR 24 HEURES
+    // ═══════════════════════════════════════════════════════════════════════
+    //
+    //   DEUX RESPONSABILITÉS DISTINCTES, ET ON NE LES CONFOND PAS :
+    //     • le CURSEUR dit OÙ reprendre (position dans l'ordre
+    //       `date_course ASC, empreinte ASC`) ;
+    //     • le REGISTRE dit COMBIEN on a déjà supprimé dans la fenêtre.
+    //
+    //   ⚠️ Un curseur remis à zéro (fond atteint) ne remet JAMAIS le registre à
+    //      zéro : le quota est une ressource consommée, pas une position.
+
     String? curseurDate;
     String? curseurEmpreinte;
     var fondAtteint = false;
+
+    var suppressionsDansFenetreAvant = 0;
+    var quotaDisponible = kPlafondSuppressionsParPassage;
+    var plafondFenetreAtteint = false;
+    var registreCorrompu = false;
+
+    // Copie de travail du registre, en mémoire. Elle n'est mutée qu'APRÈS le
+    // commit d'une suppression, jamais avant. Elle alimente le plafond cumulé
+    // et la traçabilité ; elle n'est JAMAIS réécrite en bloc à la fin.
+    List<int> registreCourant = <int>[];
+
+    // Les deux états persistants ne sont lus QU'EN EXÉCUTION. La simulation ne
+    // les consulte même pas : elle doit rester entièrement en lecture seule et
+    // ne dépendre d'aucun état d'écriture.
+    if (mode == ModePurge.execution) {
+      // ── Curseur ─────────────────────────────────────────────────────────
+      //   Une méta absente, vide ou illisible ⇒ `null` ⇒ reprise depuis le
+      //   début. C'est la dégradation SÛRE : on réexamine, on ne saute rien.
+      try {
+        final String? brut = await d.lireMeta(kMetaCurseur);
+        final ({String? date, String? empreinte}) lu = _decoderCurseur(brut);
+        curseurDate = lu.date;
+        curseurEmpreinte = lu.empreinte;
+      } catch (e) {
+        curseurDate = null;
+        curseurEmpreinte = null;
+        if (kDebugMode) debugPrint('[PurgePronostics] curseur illisible : $e');
+      }
+
+      // ── Registre de la fenêtre ──────────────────────────────────────────
+      //   Une méta corrompue n'octroie AUCUN quota (conservation), elle ne
+      //   remet jamais 100 suppressions à disposition.
+      try {
+        final String? brut = await d.lireMeta(kMetaSupprimesFenetre);
+        final RegistreFenetre reg = RegistreFenetre.decoder(brut);
+        registreCorrompu = reg.corrompu;
+        suppressionsDansFenetreAvant = reg.dansLaFenetre(now).length;
+        quotaDisponible = reg.quotaDisponible(now);
+        registreCourant = reg.dansLaFenetre(now);
+      } catch (e) {
+        registreCorrompu = true;
+        suppressionsDansFenetreAvant = 0;
+        quotaDisponible = 0;
+        registreCourant = <int>[];
+        if (kDebugMode) debugPrint('[PurgePronostics] registre illisible : $e');
+      }
+    }
+
+    // Le plafond EFFECTIF de ce passage est le plus petit des deux : 100 par
+    // passage, et ce qu'il reste dans la fenêtre. Une reprise ne rouvre donc
+    // pas un quota : elle hérite de celui qui reste.
+    final int plafondEffectif = quotaDisponible < kPlafondSuppressionsParPassage
+        ? quotaDisponible
+        : kPlafondSuppressionsParPassage;
 
     // ── BOUCLE DE PAGES ───────────────────────────────────────────────────
     //
@@ -556,6 +860,10 @@ class PurgePronosticsSqlite {
           curseurEmpreinte: curseurEmpreinte,
           erreur: 'erreur_lecture_candidats: $e',
           dependances: etats,
+          suppressionsDansFenetreAvant: suppressionsDansFenetreAvant,
+          quotaDisponible: quotaDisponible,
+          plafondFenetreAtteint: plafondFenetreAtteint,
+          registreCorrompu: registreCorrompu,
         );
       }
 
@@ -570,6 +878,25 @@ class PurgePronosticsSqlite {
           break;
         }
         if (plafondAtteint) break;
+
+        // ★★ F-2 — LE PLAFOND EFFECTIF EST CONTRÔLÉ AVANT LA SUPPRESSION.
+        //
+        //   ⚠️ DÉFAUT ÉVITÉ (mesuré à la conception, puis couvert par test) :
+        //      contrôler le plafond SEULEMENT après avoir supprimé laisserait
+        //      passer une suppression de trop quand le quota de la fenêtre est
+        //      à zéro. Le plafond cumulé serait alors dépassé de 1 à chaque
+        //      passage borné, ce qui suffirait à le contourner.
+        //
+        //   On s'arrête donc AVANT d'examiner dès que le quota est épuisé.
+        //   `fondAtteint` reste faux : le curseur est conservé, et le parcours
+        //   reprendra là où il s'est arrêté quand le quota sera renouvelé.
+        if (mode == ModePurge.execution && supprimes >= plafondEffectif) {
+          plafondAtteint = true;
+          if (plafondEffectif < kPlafondSuppressionsParPassage) {
+            plafondFenetreAtteint = true;
+          }
+          break;
+        }
 
         // Le curseur avance AVANT l'examen : même si cet élément lève, on ne le
         // réexaminera pas indéfiniment.
@@ -596,15 +923,33 @@ class PurgePronosticsSqlite {
             //   `supprimerPronosticParEmpreinte`, et n'écrit aucune méta.
             conserves++;
           } else {
-            final ok = await _supprimerSousVerrou(
+            final bool ok = await _supprimerSousVerrou(
               d,
               c,
               maintenant: now,
+              registre: registreCourant,
+              horodatage: now.millisecondsSinceEpoch,
             );
             if (ok) {
               supprimes++;
-              if (supprimes >= kPlafondSuppressionsParPassage) {
+              // ★ F-2 : la suppression est COMMITÉE, et le registre a été
+              //   écrit dans la MÊME transaction. On ne met à jour la copie
+              //   mémoire qu'à partir d'ici, jamais avant : elle ne peut donc
+              //   pas décrire une suppression qui n'existe pas.
+              registreCourant = <int>[
+                ...registreCourant,
+                now.millisecondsSinceEpoch,
+              ];
+              if (registreCourant.length > kPlafondSuppressionsParPassage) {
+                registreCourant = registreCourant
+                    .sublist(registreCourant.length -
+                        kPlafondSuppressionsParPassage);
+              }
+              if (supprimes >= plafondEffectif) {
                 plafondAtteint = true;
+                if (plafondEffectif < kPlafondSuppressionsParPassage) {
+                  plafondFenetreAtteint = true;
+                }
               }
             } else {
               // La vérification sous verrou a refusé : le pronostic est conservé.
@@ -624,6 +969,12 @@ class PurgePronosticsSqlite {
 
     chrono.stop();
 
+    // Une page vide alors qu'aucune suppression n'était possible ne signifie
+    // PAS que le fond est atteint : le parcours s'est arrêté sur le quota. On
+    // le distingue explicitement pour ne pas remettre le curseur à zéro.
+    final bool arretSurQuotaSeul =
+        plafondFenetreAtteint && supprimes == 0 && !fondAtteint;
+
     final rapport = RapportPurge(
       mode: mode,
       examines: examines,
@@ -637,11 +988,72 @@ class PurgePronosticsSqlite {
       curseurDate: fondAtteint ? null : curseurDate,
       curseurEmpreinte: fondAtteint ? null : curseurEmpreinte,
       dependances: etats,
+      suppressionsDansFenetreAvant: suppressionsDansFenetreAvant,
+      quotaDisponible: quotaDisponible,
+      plafondFenetreAtteint: plafondFenetreAtteint,
+      registreCorrompu: registreCorrompu,
     );
+    // `arretSurQuotaSeul` sert uniquement à la trace : il documente le cas où
+    // le passage n'a rien pu faire faute de quota, sans que le fond soit atteint.
+    if (kDebugMode && arretSurQuotaSeul) {
+      debugPrint('[PurgePronostics] passage borné par le quota de la fenêtre '
+          '(aucune suppression possible, fond non atteint)');
+    }
 
     // ── Écriture des métas : EXÉCUTION seulement ──────────────────────────
+    //
+    //   ⚠️ ORDRE VOLONTAIRE. Le registre n'est PAS réécrit en fin de passage :
+    //      il est déjà écrit DANS la transaction de chaque suppression, ce qui
+    //      rend la comptabilisation atomique (voir `_supprimerSousVerrou`).
+    //      La fin de passage ne fait qu'ÉLAGUER les entrées sorties de la
+    //      fenêtre, puis écrit le curseur.
+    //
+    //      Cas par cas :
+    //      • interruption AVANT le commit d'une suppression ⇒ la suppression
+    //        ET son horodatage sont annulés ensemble ⇒ quota intact, aucune
+    //        consommation fantôme.
+    //      • interruption APRÈS le commit ⇒ l'horodatage a été écrit DANS la
+    //        même transaction ⇒ quota correctement débité. Il n'existe AUCUNE
+    //        fenêtre où la suppression existerait sans son décompte.
+    //      • erreur d'écriture de la méta DANS la transaction ⇒ la transaction
+    //        échoue, donc la suppression est ANNULÉE : on ne laisse jamais une
+    //        suppression définitive dont la comptabilisation serait perdue.
+    //      • erreur d'écriture de méta EN FIN DE PASSAGE (élagage, curseur) ⇒
+    //        le curseur n'est pas écrit, le passage suivant réexaminera. On
+    //        préfère réexaminer que sauter.
     if (mode == ModePurge.execution) {
       try {
+        // 1) Registre de la fenêtre — ÉLAGAGE seulement, PAS d'ajout.
+        //
+        //    ⚠️ DÉFAUT ÉVITÉ (bug réel, corrigé avant tout test) : le registre
+        //       est déjà écrit DANS la transaction de chaque suppression, avec
+        //       son horodatage. Rajouter ici `horodatagesAjoutes` le comptait
+        //       DEUX FOIS, ce qui doublait la consommation de quota et rendait
+        //       le plafond cumulé effectif de 50 suppressions au lieu de 100.
+        //
+        //    On se contente donc de RELIRE l'état réellement persisté et d'en
+        //    retirer ce qui est sorti de la fenêtre. Aucune valeur n'est
+        //    inventée ici.
+        final RegistreFenetre persiste =
+            RegistreFenetre.decoder(await d.lireMeta(kMetaSupprimesFenetre));
+        if (!persiste.corrompu) {
+          final List<int> elague = persiste.dansLaFenetre(now);
+          if (elague.length != persiste.horodatages.length) {
+            await d.ecrireMeta(
+                kMetaSupprimesFenetre, RegistreFenetre._(elague).encoder());
+          }
+        }
+
+        // 2) Curseur — `null` quand le fond est atteint, ce qui remet le
+        //    parcours au début au cycle suivant. Réexaminer des pronostics
+        //    CONSERVÉS est voulu : une conservation n'est pas un jugement
+        //    définitif.
+        await d.ecrireMeta(kMetaCurseur, _encoderCurseur(
+          fondAtteint ? null : curseurDate,
+          fondAtteint ? null : curseurEmpreinte,
+        ));
+
+        // 3) État, rapport, date de réussite.
         await d.ecrireMeta(kMetaEtat, rapport.plafondAtteint ? 'plafond' : 'ok');
         await d.ecrireMeta(kMetaRapport, _rapportEnJson(rapport));
         // On n'écrit la date de dernière RÉUSSITE que si le passage n'a pas
@@ -658,6 +1070,43 @@ class PurgePronosticsSqlite {
     }
 
     return rapport;
+  }
+
+  // ── Sérialisation des deux états persistants de F-2 ──────────────────────
+
+  /// `{"d":"<date>","e":"<empreinte>"}`, ou `{"d":null,"e":null}`.
+  String _encoderCurseur(String? date, String? empreinte) {
+    final String d = date == null ? 'null' : '"${date.replaceAll('"', '')}"';
+    final String e =
+        empreinte == null ? 'null' : '"${empreinte.replaceAll('"', '')}"';
+    return '{"d":$d,"e":$e}';
+  }
+
+  /// Décodage STRICT et SANS EXCEPTION d'un curseur persisté.
+  ///
+  /// Toute anomalie (JSON invalide, champ manquant, type inattendu, curseur
+  /// partiel) rend `(null, null)` : le parcours repart du DÉBUT. C'est la
+  /// dégradation sûre — on réexamine, on ne saute rien.
+  ({String? date, String? empreinte}) _decoderCurseur(String? brut) {
+    if (brut == null) return (date: null, empreinte: null);
+    final String s = brut.trim();
+    if (s.isEmpty) return (date: null, empreinte: null);
+    try {
+      final Object? racine = jsonDecode(s);
+      if (racine is! Map) return (date: null, empreinte: null);
+      final Object? d = racine['d'];
+      final Object? e = racine['e'];
+      if (d is! String || e is! String) return (date: null, empreinte: null);
+      if (d.trim().isEmpty || e.trim().isEmpty) {
+        return (date: null, empreinte: null);
+      }
+      // Un curseur PARTIEL (un seul des deux champs) est incohérent : la
+      // comparaison SQL `(date_course > ? OR (date_course = ? AND empreinte > ?))`
+      // exige les DEUX. On ne devine pas.
+      return (date: d, empreinte: e);
+    } catch (_) {
+      return (date: null, empreinte: null);
+    }
   }
 
   /// Examen COMPLET d'un candidat : les cinq sources sont consultées dans
@@ -846,6 +1295,8 @@ class PurgePronosticsSqlite {
     DepotConnaissances d,
     PronosticCandidat c, {
     required DateTime maintenant,
+    List<int>? registre,
+    int? horodatage,
   }) async {
     final identite = _identiteDepuisCandidat(c);
     if (identite == null) return false;
@@ -882,7 +1333,44 @@ class PurgePronosticsSqlite {
           return false;
         }
 
-        return await d.supprimerPronosticParEmpreinte(fraiche.empreinte);
+        final bool ok =
+            await d.supprimerPronosticParEmpreinte(fraiche.empreinte);
+        if (!ok) return false;
+
+        // ══════════════════════════════════════════════════════════════════
+        //  ★★ F-2 — ATOMICITÉ DE LA COMPTABILISATION
+        // ══════════════════════════════════════════════════════════════════
+        //
+        //   L'écriture du registre se fait ICI, DANS la transaction qui vient
+        //   de supprimer la ligne — et non après. `ecrireMeta` passe par
+        //   `_executeur`, qui résout l'exécuteur de LA TRANSACTION courante
+        //   (depot_sqlite.dart:119-120). La suppression et sa comptabilisation
+        //   sont donc dans la MÊME unité atomique :
+        //
+        //     • rollback (erreur quelconque après la suppression)      ⇒ la
+        //       suppression ET l'horodatage disparaissent ensemble. Aucune
+        //       consommation fantôme de quota.
+        //     • erreur d'écriture de la méta                          ⇒ la
+        //       transaction échoue, donc la suppression est ANNULÉE. On ne
+        //       laisse jamais une suppression définitive dont la
+        //       comptabilisation pourrait être perdue.
+        //     • interruption du processus entre les deux instructions      ⇒
+        //       non observable : elles sont dans la même transaction SQLite,
+        //       qui est soit entièrement validée, soit entièrement annulée.
+        //
+        //   `registre` n'est muté par l'appelant QU'APRÈS le retour `true`,
+        //   c'est-à-dire après commit. L'état mémoire ne peut donc pas
+        //   diverger de l'état disque.
+        if (registre != null && horodatage != null) {
+          final List<int> maj = <int>[...registre, horodatage];
+          final List<int> borne = maj.length > kPlafondSuppressionsParPassage
+              ? maj.sublist(maj.length - kPlafondSuppressionsParPassage)
+              : maj;
+          await d.ecrireMeta(
+              kMetaSupprimesFenetre, RegistreFenetre._(borne).encoder());
+        }
+
+        return true;
       });
     } catch (e) {
       if (kDebugMode) debugPrint('[PurgePronostics] suppression : $e');

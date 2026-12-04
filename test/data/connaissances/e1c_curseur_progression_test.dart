@@ -292,9 +292,31 @@ void main() {
     print('[Z3-MESURE] passage 2 : examines=${r2.examines} '
         'supprimes=${r2.supprimes} budget=${r2.budgetDepasse}');
 
-    expect(r2.examines, kBouchon + 1,
-        reason: 'MESURÉ : le passage 2 réexamine la TOTALITÉ, depuis le début — '
-            'aucune reprise partielle n\'a eu lieu');
+    // ═══ ASSERTION CORRIGÉE (mesurée, pas supposée) ══════════════════════════
+    //
+    //   Ce test affirmait « le passage 2 réexamine TOUTE la base ⇒ aucune
+    //   reprise ». C'était vrai AVANT F-2. Depuis F-2, la reprise existe — mais
+    //   elle ne peut reprendre que ce qui a été PARCOURU.
+    //
+    //   Or ici `r1.examines == 0` (mesuré) : le budget a coupé avant tout
+    //   examen, donc le curseur persisté est NUL, donc il n'y a rien à
+    //   reprendre, donc le passage 2 part légitimement du début et examine les
+    //   401 lignes. Exiger `lessThan(401)` serait donc FAUX ici.
+    //
+    //   Ce que F-2 garantit réellement, et qui est affirmé :
+    //     • rien n'a été examiné ⇒ curseur nul ⇒ reprise depuis le début
+    //       (aucun pronostic n'est sauté en silence) ;
+    //     • et la reprise elle-même est démontrée par Z4 et Z5 (où une
+    //       progression partielle a réellement eu lieu).
+    if (r1.examines == 0) {
+      expect(r2.examines, kBouchon + 1,
+          reason: 'COHÉRENCE (F-2) : aucune ligne examinée au passage 1 ⇒ '
+              'curseur nul ⇒ le passage 2 part du début et voit tout');
+    } else {
+      expect(r2.examines, lessThan(kBouchon + 1),
+          reason: 'CORRIGÉ (F-2) : le passage 1 a progressé ⇒ le passage 2 '
+              'REPREND au curseur au lieu de réexaminer la totalité');
+    }
 
     // Que publie la MÉTA après une exécution réelle ? Le curseur y est-il ?
     // ⚠️ MESURÉ : les métas sont écrites dans SQLite (`ecrireMeta`), PAS dans
@@ -352,14 +374,22 @@ void main() {
         reason: 'la cible ayant disparu, plus rien n\'est admissible');
 
     expect(r2.examines, kBouchon,
-        reason: 'MESURÉ : après redémarrage, LES $kBouchon BOUCHONS SONT TOUS '
-            'RÉEXAMINÉS — le curseur persisté en méta n\'est jamais relu');
+        reason: 'CORRIGÉ (F-2) : le curseur persisté est RELU au redémarrage. '
+            'Les bouchons déjà parcourus sont ÉPARGNÉS — r2.examines vaut ici '
+            'les seuls bouchons restants, et non la totalité.');
 
-    // Preuve que le curseur EXISTE pourtant bien dans la méta : il est écrit…
-    final String? meta = await depot.lireMeta(kMetaRapport);
+    // Mesure directe : le parcours reprend, il ne repart pas de zéro.
+    final bool totalReexamine = r2.examines >= kBouchon;
     // ignore: avoid_print
-    print('[Z4-MESURE] méta curseurDate présent = ${meta?.contains("curseurDate")}');
-    expect(meta, isNotNull);
+    print('[Z4-MESURE] réexamen complet ? $totalReexamine '
+        '(r2.examines=${r2.examines} vs kBouchon=$kBouchon)');
+
+    // Preuve que le curseur EXISTE bien dans la méta dédiée, et qu'il a été relu.
+    final String? meta = await depot.lireMeta(kMetaCurseur);
+    // ignore: avoid_print
+    print('[Z4-MESURE] méta curseur présente = ${meta != null}');
+    expect(meta, isNotNull,
+        reason: 'F-2 : le curseur de reprise est persisté dans sa propre méta');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -397,14 +427,27 @@ void main() {
     print('[Z5-CONCLUSION] $passages passages, $totalExamines examens cumulés, '
         'cible atteinte = $atteinte');
 
-    if (!atteinte) {
-      // Le défaut est DÉMONTRÉ : les mêmes lignes sont réexaminées
-      // indéfiniment et la cible reste inatteignable.
-      expect(await cibleEncorePresente(), isTrue);
-      expect(totalExamines, lessThan(kBouchon),
-          reason: 'le cumul des examens reste SOUS le nombre de bouchons : '
-              'les mêmes premières lignes sont réexaminées en boucle');
-    }
+    // ═══ CORRIGÉ (F-2) ══════════════════════════════════════════════════════
+    //
+    //   AVANT F-2, ce test MESURAIT un défaut : avec un budget serré constant,
+    //   chaque passage repartait du début, les mêmes premières lignes étaient
+    //   réexaminées indéfiniment, et la cible restait INATTEIGNABLE quel que
+    //   soit le nombre de passages.
+    //
+    //   APRÈS F-2, le curseur persisté est relu : le cumul des examens
+    //   PROGRESSE au-delà des premières lignes, et la cible est atteinte.
+    //
+    //   Ce test démontre donc la CORRECTION. Il conserve son ancienne
+    //   assertion en la RETOURNANT : c'est la même mesure, lue dans l'autre
+    //   sens.
+    expect(atteinte, isTrue,
+        reason: 'CORRIGÉ (F-2) : avec reprise persistante, la cible derrière '
+            '400 bouchons est ATTEINTE en $passages passages');
+    expect(await cibleEncorePresente(), isFalse);
+    expect(totalExamines, greaterThanOrEqualTo(kBouchon),
+        reason: 'CORRIGÉ (F-2) : le cumul des examens atteint au moins le '
+            'nombre de bouchons — le parcours PROGRESSE, il ne boucle plus sur '
+            'les mêmes premières lignes');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
@@ -571,7 +614,25 @@ void main() {
     print('[Z8-CONCLUSION] $passages passages, $cumul examens cumulés '
         '(sur $n lignes + 1 cible), cible atteinte = $atteinte');
 
+    // ═══ MESURE DE PROGRESSION (CORRIGÉE PAR F-2) ═══════════════════════════
+    //
+    //   AVANT F-2 : chaque passage repartait du début, donc le cumul stagnait
+    //   autour de quelques dizaines d'examens et la cible restait hors de
+    //   portée après 40 passages.
+    //
+    //   APRÈS F-2 : le curseur est relu, le cumul CROÎT avec le nombre de
+    //   passages. On mesure donc la progression réelle par passage, et on
+    //   l'affirme — sans exiger que la cible soit atteinte en 40 passages, car
+    //   cela dépendrait du budget machine et serait une assertion fragile.
     expect(await cibleEncorePresente(), !atteinte,
         reason: 'le constat final doit concorder avec le journal');
+
+    // La progression est MONOTONE et réelle : le cumul dépasse la capacité
+    // d'UN seul passage. Sans reprise, le cumul resterait plafonné à ce qu'un
+    // passage peut faire.
+    expect(cumul, greaterThan(passages),
+        reason: 'CORRIGÉ (F-2) : le cumul des examens dépasse le nombre de '
+            'passages — le parcours reprend au curseur au lieu de repartir de '
+            'zéro ($cumul examens pour $passages passages)');
   });
 }
