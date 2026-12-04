@@ -633,6 +633,71 @@ abstract class DepotConnaissances {
 
   /// Exécute une unité de travail atomique. Si [action] lève, tout est annulé.
   Future<T> transaction<T>(Future<T> Function() action);
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ CHANTIER 56 / É1-C — TROIS PRIMITIVES DE PURGE
+  //
+  //  POURQUOI TROIS ET PAS UNE : la purge doit pouvoir (a) LISTER des
+  //  candidats sans rien écrire, (b) RELIRE une ligne précise juste avant de la
+  //  supprimer, (c) SUPPRIMER une ligne désignée par son empreinte. Mélanger
+  //  ces trois opérations dans une seule méthode rendrait impossible le mode
+  //  simulation en lecture seule, qui est exigé.
+  //
+  //  ⚠️ CES TROIS MÉTHODES N'EXISTAIENT PAS. Aucune primitive de suppression de
+  //     pronostic n'existait dans l'interface du dépôt : `_executeur.delete`
+  //     n'était utilisé que pour `elo_ratings`, dans une méthode de test.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Liste les pronostics CANDIDATS dont la `date_course` est ANTÉRIEURE à
+  /// [avantDate] (format `AAAA-MM-JJ`, comparaison lexicographique = chronologique
+  /// sur ce format à largeur fixe).
+  ///
+  /// ── LECTURE SEULE ABSOLUE ────────────────────────────────────────────────
+  ///   Aucune écriture, aucune transaction d'écriture, aucune suppression. Le
+  ///   mode simulation s'appuie uniquement sur cette méthode.
+  ///
+  /// ── PROGRESSION DÉTERMINISTE (exigence « ne pas bloquer les candidats
+  ///    suivants ») ─────────────────────────────────────────────────────────
+  ///   [apresDate] et [apresEmpreinte] constituent un **curseur d'avancement**.
+  ///   La sélection est strictement postérieure au couple
+  ///   `(apresDate, apresEmpreinte)`, ordonné par `date_course ASC, empreinte ASC`.
+  ///   Conséquence : une page entière de candidats NON admissibles n'empêche
+  ///   jamais d'atteindre les suivants, et le parcours ne boucle pas — chaque
+  ///   appel reprend strictement après le dernier élément examiné.
+  ///
+  ///   `null` pour les deux ⇒ premier passage, on repart du début.
+  ///
+  /// [limite] borne le nombre de lignes rendues. Une valeur ≤ 0 rend une liste
+  /// vide.
+  ///
+  /// Rend une liste vide s'il n'y a rien — jamais `null`. Une erreur SQLite
+  /// REMONTE : elle n'est jamais transformée en « plus rien à purger ».
+  Future<List<PronosticCandidat>> lireCandidatsPurge({
+    required String avantDate,
+    String? apresDate,
+    String? apresEmpreinte,
+    required int limite,
+  });
+
+  /// Relit UNE ligne par son `empreinte` EXACTE, ou `null` si elle est absente.
+  ///
+  /// Utilisée **à l'intérieur** de la transaction de suppression, pour vérifier
+  /// que les conditions tiennent encore au moment d'écrire. C'est la réponse au
+  /// risque de rendre une décision obsolète entre sa prise et son application.
+  Future<PronosticCandidat?> pronosticParEmpreinte(String empreinte);
+
+  /// Supprime UNE ligne désignée par son `empreinte` EXACTE.
+  ///
+  /// Rend `true` si une ligne a effectivement été supprimée, `false` sinon
+  /// (absente, empreinte vide). Ne lève pas sur une ligne absente : l'absence
+  /// est un résultat légitime, pas une erreur.
+  ///
+  /// ⚠️ CETTE MÉTHODE NE VÉRIFIE AUCUNE CONDITION DE CONSERVATION. Elle est
+  ///    volontairement « bête » : la vérification appartient à l'appelant, qui
+  ///    doit la refaire **sous la même transaction**. La mettre ici donnerait
+  ///    l'illusion d'une sécurité que le dépôt ne peut pas fournir (il ne
+  ///    connaît ni S2 ni L0).
+  Future<bool> supprimerPronosticParEmpreinte(String empreinte);
 }
 
 /// Décode un JSON de façon tolérante : renvoie la valeur décodée, ou la chaîne
@@ -705,5 +770,96 @@ class PronosticConserve {
   @override
   String toString() =>
       'PronosticConserve(empreinte=$empreinte, dateCourse=$dateCourse, '
+      'resultatRattache=$aUnResultatRattache)';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ CHANTIER 56 / É1-C — CANDIDAT DE PURGE
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Un pronostic **candidat** à l'examen de purge, relu avec tout ce qui est
+/// nécessaire pour décider — et **rien de plus**.
+///
+/// ── POURQUOI CETTE CLASSE EXISTE ──────────────────────────────────────────
+///
+///   [PronosticConserve] transporte ce qui suffisait au RACCORDEMENT (É1-B) :
+///   empreinte, contenu, date, clé, résultat. La purge a besoin de deux
+///   informations supplémentaires, et d'une seule garantie :
+///
+///     • `archive` — une ligne marquée archive n'est jamais candidate ;
+///     • `creeLe` / `dateCourse` — pour établir l'ancienneté sans reconstruire.
+///
+///   La garantie : cette classe est **en lecture seule**. Aucune décision n'est
+///   prise ici, aucun état n'est écrit. Le tri des candidats est fait par
+///   l'appelant, à partir de critères qui lui appartiennent.
+///
+/// ── CE QUE CETTE CLASSE NE PORTE PAS, VOLONTAIREMENT ──────────────────────
+///
+///   Elle ne porte **pas** la preuve d'admissibilité. C'est une décision qui
+///   appartient au service de purge, qui doit consulter quatre sources. Une
+///   classe de données du dépôt ne peut pas connaître S2 (SharedPreferences)
+///   ni L0 (archives), qui vivent hors de SQLite.
+class PronosticCandidat {
+  /// Valeur de la colonne `empreinte` : identité de la LIGNE.
+  final String empreinte;
+
+  /// Valeur de la colonne `date_course` (`AAAA-MM-JJ`), ou `null`.
+  final String? dateCourse;
+
+  /// Valeur de la colonne `cle_course`, ou `null`.
+  ///
+  /// ⚠️ `[MESURÉ]` `cle_course` n'est **pas** de la forme `R1C1_ddmmyyyy` : c'est
+  ///    un condensé `co_<16 hex>` (`identifiants.dart:177`), calculé sur
+  ///    `date|R|C|hippodrome` (l'hippodrome étant mis en majuscules). Elle n'est
+  ///    donc **pas** décodable, et ne doit JAMAIS servir à reconstruire une
+  ///    identité. Le rapprochement passe par le `contenu`.
+  final String? cleCourse;
+
+  /// Valeur de la colonne `contenu`, la connaissance elle-même.
+  ///
+  /// Nécessaire à l'identité : c'est le seul endroit où vivent `dateCourse`,
+  /// `reunion` et `course`. Relu tel quel, jamais resérialisé.
+  final String contenu;
+
+  /// Valeur de la colonne `resultat_officiel`, ou `null`.
+  final String? resultatOfficiel;
+
+  /// Valeur brute de la colonne `archive` : `0` = non archivé.
+  final int archive;
+
+  /// Valeur de la colonne `cree_le`.
+  final String? creeLe;
+
+  const PronosticCandidat({
+    required this.empreinte,
+    this.dateCourse,
+    this.cleCourse,
+    this.contenu = '',
+    this.resultatOfficiel,
+    this.archive = 0,
+    this.creeLe,
+  });
+
+  /// `true` si cette ligne peut être désignée sans ambiguïté par son empreinte.
+  bool get estDesignable => empreinte.trim().isNotEmpty;
+
+  /// `true` si la ligne est marquée ARCHIVE.
+  ///
+  /// Une ligne archivée n'est **jamais** candidate à la suppression : le champ
+  /// `archive` est un marquage produit par l'application, et le sens qui lui
+  /// est donné ici est celui du schéma (`INTEGER NOT NULL DEFAULT 0`).
+  bool get estArchivee => archive != 0;
+
+  /// `true` si un résultat officiel non vide est rattaché.
+  ///
+  /// ⚠️ La réciproque reste fausse : `false` ne prouve pas l'absence.
+  bool get aUnResultatRattache {
+    final r = resultatOfficiel;
+    return r != null && r.trim().isNotEmpty;
+  }
+
+  @override
+  String toString() => 'PronosticCandidat(empreinte=$empreinte, '
+      'dateCourse=$dateCourse, cleCourse=$cleCourse, archive=$archive, '
       'resultatRattache=$aUnResultatRattache)';
 }

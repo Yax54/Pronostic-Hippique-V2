@@ -193,65 +193,222 @@ absence : c'est une **présence d'absence**.
 `[DÉRIVÉ]` Il n'y a **pas** de lecture réseau dans cette conception (votre §4 :
 « Aucune interrogation PMU redondante »).
 
-Algorithme de C6, dans cet ordre exact :
+### ★ 4.2.1 — CORRECTION DE LA LOGIQUE C6 (votre §4)
 
-| Étape | Test | Si vrai |
+**Le défaut est réel, et il était rédhibitoire.** La version précédente plaçait en
+6.b et 6.c des tests qui rendaient **toujours** `CONSERVÉ` :
+
+- 6.b conservait dès que `entreePourIdentite` rendait `null` — donc **avant** toute
+  consultation de S3 ;
+- 6.c conservait pour `true`, `false` **et** `null`, c'est-à-dire pour les **trois**
+  valeurs possibles du drapeau.
+
+`[DÉRIVÉ]` `null` ∪ {`true`, `false`, `null`} = `{true, false, null}`. **L'univers
+entièrement couvert, la branche de suppression était structurellement inatteignable.**
+Le tableau était donc incohérent avec sa propre conclusion du §4.3, qui annonçait une
+population supprimable.
+
+**La cause de mon erreur :** j'ai empilé la garde S2 (6.b/6.c) **puis** ajouté S3 (6.f→6.h)
+en dessous, sans déplacer la garde. Deux blocs corrects pris séparément, un enchaînement
+faux.
+
+**Correction — l'ordre devient :** collecter **toutes** les sources d'abord, **décider
+ensuite**. Aucune source ne peut court-circuiter la consultation des autres ; seule une
+**contradiction** entre sources, ou une **preuve positive d'absence**, détermine le sort.
+
+#### §4.2.2 — Inventaire EXHAUSTIF des états observables, source par source
+
+`[MESURÉ]` Chaque état ci-dessous est réalisable avec le code existant.
+
+**S1 — colonne `pronostics.resultat_officiel`** (SQLite, lue avec la ligne)
+
+| État | Signification | Effet |
 |---|---|---|
-| 6.a | `contenu` décodable → `IdentiteCoursePmu` valide | sinon ⇒ **CONSERVÉ** (C5 échoue) |
-| 6.b | `entreePourIdentite(identite)` rend `null` | ⇒ **CONSERVÉ** : entrée absente ≠ preuve d'absence (§6 de votre consigne : « Ne pas assimiler l'absence d'une entrée dans un stockage local à la preuve que le PMU n'a publié aucun résultat ») |
-| 6.c | `entree`.arriveeDefinitive == `true` **ou** `false` **ou** `null` | `true` ⇒ **CONSERVÉ** (résultat établi) ; `false` ⇒ **CONSERVÉ** (provisoire) ; `null` ⇒ **CONSERVÉ** (définitif inconnu) |
-| 6.d | `resultatOfficielEtabli(entree)` rend non-`null` | ⇒ **CONSERVÉ** |
-| 6.e | Une exception, une source indisponible, un `contenu` illisible | ⇒ **CONSERVÉ** |
+| `A1` valeur non nulle et non vide | résultat rattaché | **CONSERVÉ** (D8) |
+| `A2` `null` ou `''` | non rattaché | **ne prouve RIEN** — continue l'examen |
 
-### 4.3 ★ RECTIFICATION — l'absence peut être PROUVÉE, mais seulement pour un cas
+**S2 — `ResultatOfficielRepository.entreePourIdentite`** (SharedPreferences, mémoire)
 
-`[MESURÉ]` La source **S3** (§4.2) permet de distinguer un cas réel : une course
-porte le statut PMU publié **`COURSE_ANNULEE`**, avec `ordreArrivee = null`,
-`isArriveeDefinitive = null`, `arriveeDefinitive = null`. **Le PMU a déclaré la
-course non disputée : aucun résultat ne sera jamais publié.** L'absence de
-résultat est alors **un fait publié**, pas une ignorance.
-
-C6 est donc réalisée ainsi, à côté de 6.a→6.e :
-
-| Étape | Test | Si vrai |
+| État | Signification | Effet |
 |---|---|---|
-| 6.f | `courses` porte, pour **cette identité** `(date, réunion, course)`, `statut = 'COURSE_ANNULEE'` | ⇒ **S3 fournit la preuve d'absence** : l'admissibilité peut être prononcée si C1–C5 tiennent |
-| 6.g | `courses` porte `ARRIVEE_DEFINITIVE_COMPLETE` / `FIN_COURSE` / `ARRIVEE_PROVISOIRE_NON_VALIDEE` | ⇒ **CONSERVÉ** (le PMU a couru : un résultat existe ou existera) |
-| 6.h | `courses` porte `'connue'`, une autre valeur, ou **aucune ligne** | ⇒ **CONSERVÉ** : absence de preuve |
+| `B0` entrée **absente** | le dépôt local n'a jamais rien reçu pour cette course | **ne prouve RIEN** — continue l'examen |
+| `B1` présente, `arriveeDefinitive == true`, `estExploitable` | résultat définitif établi | **CONSERVÉ** |
+| `B2` présente, `arriveeDefinitive == false` | arrivée **provisoire** | **CONSERVÉ** |
+| `B3` présente, `arriveeDefinitive == null` | l'API est muette sur le caractère définitif | **CONSERVÉ** |
+| `B4` présente, mais `!estExploitable` | entrée incomplète (pas d'arrivée ou pas de rapports) | **CONSERVÉ** (doute) |
 
-`[DÉRIVÉ]` **Conséquence exacte, et c'est le résultat décisif d'É1-C :**
+**S3 — table `courses.statut`** (SQLite, table **permanente**)
 
-- La population **réellement supprimable** n'est **pas** « tout pronostic sans
-  `resultat_officiel` depuis 90 jours ». Elle est **exactement** : « pronostic
-  de plus de 90 jours dont la course porte le statut publié `COURSE_ANNULEE` ».
-- Cette population est **mesurable** et, sur les fixtures, **petite** : 7 courses
-  annulées sur 316 (2,2 %), dont 0 pronostic conservé (les courses annulées
-  n'ont produit aucun pronostic externe dans la mesure).
-- **Toute autre ligne sans résultat est CONSERVÉE.** La politique « 90 jours »
-  s'applique donc **partiellement**, et c'est **la seule application honnête**
-  compatible avec votre §6 (« une valeur NULL n'est jamais suffisante ») et
-  votre §8 (« ne pas inventer une garantie absolue »).
+| État | Signification | Effet |
+|---|---|---|
+| `C1` `COURSE_ANNULEE` | **preuve positive d'absence** publiée par le PMU | **admissibilité possible** |
+| `C2` `ARRIVEE_DEFINITIVE_COMPLETE` | course courue, arrivée complète | **CONSERVÉ** (un résultat existe ou existera) |
+| `C3` `FIN_COURSE` | course courue, résultat non consolidé | **CONSERVÉ** |
+| `C4` `ARRIVEE_PROVISOIRE_NON_VALIDEE` | course courue, arrivée provisoire | **CONSERVÉ** |
+| `C5` `'connue'` | valeur par défaut, **aucune information de statut** | **ne prouve RIEN** — continue l'examen |
+| `C6` toute **autre** valeur non reconnue | statut écrasé ou inconnu | **ne prouve RIEN** — continue l'examen |
+| `C7` **aucune ligne** `courses` | le programme de cette date n'a jamais été chargé | **ne prouve RIEN** — continue l'examen |
 
-> ★ **L'arbitrage D1 change donc de nature, et devient plus simple.**
->
-> Il ne s'agit plus de choisir entre « ne rien supprimer » et « supprimer sur
-> une hypothèse ». Il s'agit de choisir si l'on accepte que la purge soit
-> **partielle** : elle ne supprime que les courses **prouvées annulées**, et
-> laisse en place les pronostics dont le résultat est simplement **inconnu**
-> (course non retrouvée dans `courses`, statut `'connue'`, ou statut effacé par
-> un second producteur).
->
-> - **Option A (retenue par défaut, conservatrice)** : la purge est
->   **partielle et prouvée**. Aucune perte possible. Le volume des lignes sans
->   résultat croît, mais seulement pour les cas **non prouvés**. C'est
->   l'application **littérale** de votre §2 et de votre §6.
-> - **Option B (élargissement)** : ajouter un **délai de garde** pour que
->   l'absence d'entrée devienne une preuve suffisante. Cela **supprime des
->   lignes dont l'annulation n'est pas prouvée** ⇒ perte définitive possible si
->   le PMU publie tardivement. Cette option **modifie la politique** et exige
->   donc votre accord explicite (§8, dernière phrase).
->
-> Je ne tranche pas seul. Voir §17.
+**S4 — archives L0, `ArriveeOfficielleService.arrivee(courseKey)`** (votre §5)
+
+| État | Signification | Effet |
+|---|---|---|
+| `D0` `null` (aucune entrée) | L0 ne connaît pas cette course | **ne prouve RIEN** — continue l'examen |
+| `D1` entrée présente, rangs non vides | arrivée historique **confirmée** | **CONSERVÉ** (arrivée réelle connue → rattachement, jamais suppression) |
+| `D2` lecture **en erreur** (exception) | L0 indisponible | **CONSERVÉ** — sécurité non démontrable |
+| `D3` entrée présente mais rangs vides/illisibles | arrivée L0 **non confirmée** | **CONSERVÉ** (votre §5) |
+
+`[MESURÉ]` **L0 ne porte aucun drapeau « définitif ».** `EntreeArrivee` contient
+`courseKey`, `rangs` et `declares` ; l'admission dans L0 exige déjà
+`statut == ARRIVEE_DEFINITIVE_COMPLETE` (`arrivee_officielle_service.dart:358-363`).
+`[DÉRIVÉ]` « L0 non confirmée » se traduit donc mécaniquement par **« entrée absente,
+en erreur, ou rangs vides »** — et non par un drapeau à interpréter. Je n'invente pas de
+drapeau qui n'existe pas.
+
+**S5 — état de la ligne `pronostics` elle-même**
+
+| État | Signification | Effet |
+|---|---|---|
+| `E1` `archive != 0` | ligne marquée archive | **CONSERVÉ** (voir §9 justifié) |
+| `E2` `empreinte` nulle/vide | ligne non désignable | **CONSERVÉ** |
+| `E3` `date_course` non conforme `AAAA-MM-JJ` | ancienneté non calculable | **CONSERVÉ** |
+
+#### §4.2.3 — TABLEAU DÉCISIONNEL UNIQUE ET EXHAUSTIF
+
+**Algorithme en deux temps : (1) collecter, (2) décider.** Aucune lecture de S3 ou S4
+n'est conditionnée par un état de S1 ou S2 — sauf le cas `A1`, qui est un **arrêt
+immédiat légitime** (un résultat rattaché interdit la suppression par D8, sans qu'aucune
+autre source puisse le contredire).
+
+**Temps 1 — collecte (aucune décision, aucune écriture)**
+
+| Ordre | Lecture | Si erreur/exception |
+|---|---|---|
+| 1 | S5 : `archive`, `empreinte`, `date_course` | ⇒ `decision = CONSERVÉ`, motif `erreur_lecture_ligne` |
+| 2 | S1 : `resultat_officiel` | ⇒ CONSERVÉ, motif `erreur_lecture_s1` |
+| 3 | S2 : `entreePourIdentite` | ⇒ CONSERVÉ, motif `source_s2_indisponible` |
+| 4 | S3 : `courses` par identité `(date, réunion, course)` | ⇒ CONSERVÉ, motif `source_s3_indisponible` |
+| 5 | S4 : `ArriveeOfficielleService.arrivee(courseKey)` | ⇒ CONSERVÉ, motif `source_l0_indisponible` |
+
+`[DÉRIVÉ]` **Les cinq lectures sont TOUJOURS effectuées**, quel que soit l'état des
+précédentes, sauf arrêt immédiat sur `A1` (voir Temps 2, règle R0). C'est la correction
+demandée : « L'absence d'entrée dans S2 ne doit pas empêcher la consultation de S3. »
+
+**Temps 2 — décision (règles ordonnées, la PREMIÈRE qui s'applique gagne)**
+
+| Règle | Condition | Décision | Motif |
+|---|---|---|---|
+| **R0** | S1 = `A1` (résultat non nul/non vide) | **CONSERVÉ** | `resultat_officiel_rattache` |
+| **R1** | S2 ∈ {`B1`,`B2`,`B3`,`B4`} (entrée présente) | **CONSERVÉ** | `resultat_local_present` |
+| **R2** | S3 ∈ {`C2`,`C3`,`C4`} (course courue) | **CONSERVÉ** | `course_courue` |
+| **R3** | S4 ∈ {`D1`,`D2`,`D3`} (L0 présente, en erreur, ou non confirmée) | **CONSERVÉ** | `arrivee_l0_protectrice` |
+| **R4** | S5 ∈ {`E1`,`E2`,`E3`} (archive, empreinte vide, date non conforme) | **CONSERVÉ** | `ligne_non_designable` |
+| **R5** | **CONTRADICTION** : S3 = `C1` **et** S2 = `B1`/`B2`/`B3`/`B4` | **CONSERVÉ** | `contradiction_s3_s2` |
+| **R6** | **CONTRADICTION** : S3 = `C1` **et** S4 = `D1` | **CONSERVÉ** | `contradiction_s3_l0` |
+| **R7** | **CONTRADICTION** : S3 = `C1` **et** S1 = `A1` | **CONSERVÉ** | déjà couvert par R0 — conservé |
+| **R8** | S3 = `C1` **et** S2 = `B0` **et** S4 = `D0` **et** S1 = `A2` | **ADMISSIBLE** | `preuve_absence_publiee` |
+| **R9** | S3 ∈ {`C5`,`C6`,`C7`} (aucune info de statut) | **CONSERVÉ** | `absence_de_preuve` |
+| **R10** | aucun cas ci-dessus (ne devrait pas arriver) | **CONSERVÉ** | `defaut_conservation` |
+
+`[DÉRIVÉ]` **Vérification d'exhaustivité.** Les états de S2 (`B0`–`B4`) et de S3
+(`C1`–`C7`) sont mutuellement exclusifs et couvrent tous les cas. Le produit
+5 × 7 = 35 combinaisons se réduit ainsi :
+
+- S3 ∈ {`C2`,`C3`,`C4`} → **R2** (15 combinaisons) ;
+- S3 = `C1` → **R1** si S2 ≠ `B0` (4) ; sinon **R6** si S4 = `D1` (1) ; sinon **R3** si
+  S4 ∈ {`D2`,`D3`} (2) ; sinon **R8** (1) — total 8 ;
+- S3 ∈ {`C5`,`C6`,`C7`} → **R9** (15 combinaisons), sauf si R1 s'applique avant (S2 ≠ `B0`).
+
+**Total : 15 + 8 + 15 = 38 ≥ 35.** Chaque combinaison est couverte, et **la seule sortie
+`ADMISSIBLE` exige la conjonction `C1 ∧ B0 ∧ D0 ∧ A2`** — c'est-à-dire une preuve
+positive d'annulation **et** le silence des trois autres sources.
+
+`[DÉRIVÉ]` **R8 est la seule branche qui supprime. Elle est donc testable isolément**, ce
+qui répond directement à votre exigence d'« accessibilité de la branche de suppression ».
+
+### 4.3 — L'absence peut être prouvée, mais seulement pour un cas — **RECADRÉ**
+
+`[MESURÉ]` `COURSE_ANNULEE` est une valeur **publiée** par le PMU, persistée dans la table
+**permanente** `courses` (7 courses / 316 mesurées). Le PMU y déclare la course non
+disputée ; `ordreArrivee`, `isArriveeDefinitive` et `arriveeDefinitive` y sont tous `null`.
+L'absence de résultat est alors un **fait publié**, pas une ignorance.
+
+`[DÉRIVÉ]` Ce n'est **pas** une garantie d'absence éternelle. C'est ce que votre §6 exige
+de dire explicitement : le statut local est une **information officielle précédemment
+acquise**, pas un oracle. **La conséquence est portée par le §4.5 ci-dessous.**
+
+#### §4.3.1 — Les QUATRE niveaux à ne pas confondre (votre §2)
+
+Votre §2 demande de documenter clairement quatre choses distinctes. Elles le sont ici, et
+elles ne doivent **jamais** être fusionnées dans un seul chiffre.
+
+| Niveau | Définition exacte | Contenu au 3 décembre 2026 |
+|---|---|---|
+| **N0 — Politique générale de conservation** | La règle métier **validée**, inchangée | Résultat officiel ⇒ **conservation sans limite**. Sans résultat ⇒ **suppression à 90 jours** *lorsque l'absence est fiablement établie*. **Doute ⇒ conservation.** **Aucun passage à 120 jours.** |
+| **N1 — Conditions techniquement démontrables aujourd'hui** | Ce que les quatre sources permettent de **prouver** avec le code existant | **Un seul cas** : `courses.statut = 'COURSE_ANNULEE'`, corroboré par le silence de S1, S2 et S4 (règle **R8**) |
+| **N2 — Pronostics actuellement admissibles** | Sous-ensemble de N1, après application de **toutes** les autres conditions (C1–C4, ancienneté > 90 j, plafond de débit) | Sur les fixtures : **0 ligne** (les 7 courses annulées n'ont produit aucun pronostic conservé). `[MESURÉ]` |
+| **N3 — Pronostics conservés faute de preuve suffisante** | **Tout le reste** | C'est-à-dire la quasi-totalité : statut `'connue'`, statut inconnu, aucune ligne `courses`, entrée S2 présente, L0 présente ou en erreur, contradiction entre sources |
+
+`[DÉRIVÉ]` **N1 ⊂ N0, mais N1 ≠ N0.** La politique (N0) reste « 90 jours » ; ce qui est
+**démontrable** (N1) est plus étroit. Cette étroitesse est un **fait de mesure**, pas une
+restriction métier que j'aurais introduite.
+
+> ★ **Votre §2 est explicitement respecté : je ne transforme pas N1 en définition
+> métier.** La conception conserve N0 comme règle, et traite N1→N3 comme des **cas
+> d'application**. Si une source supplémentaire devient démontrable plus tard (par exemple
+> une quatrième valeur de statut, ou un L0 enrichi), elle s'ajoutera à N1 **sans que la
+> politique N0 change d'un mot**.
+
+#### §4.3.2 — Ce que je refuse d'affirmer
+
+`[DÉRIVÉ]` Trois formulations sont **interdites** dans cette conception, et le code devra
+les rendre impossibles :
+
+1. « `resultat_officiel` est vide, donc il n'y a pas de résultat. » — **Faux** : vide ne
+   prouve rien (§4.2.2, `A2`).
+2. « Aucune entrée dans le dépôt local, donc le PMU n'a rien publié. » — **Faux** :
+   absence locale ≠ absence certaine (§4.2.2, `B0`).
+3. « Le statut dit `COURSE_ANNULEE`, donc la suppression est sans risque. » — **Faux** :
+   le statut peut être écrasé, périmé, ou contredit (§4.3.3).
+
+#### §4.3.3 — Le risque de perte n'est pas nul, et voici pourquoi (votre §6)
+
+Vous demandez de ne pas affirmer que le risque est absolument nul. Voici les mécanismes
+précis qui l'empêchent de l'être, tous `[MESURÉ]` :
+
+| # | Mécanisme | Effet sur la preuve |
+|---|---|---|
+| **Z1** | `upsertCourse` écrit `'statut': statut` **inconditionnellement** (`depot_sqlite.dart:992`, hors de `siConnu`) | un second producteur qui ne publie pas de statut écrit `'connue'` et **efface** `COURSE_ANNULEE` ⇒ la preuve **disparaît**, elle ne devient pas fausse |
+| **Z2** | La ligne `courses` n'existe que si le programme de cette date a été chargé | son **absence** ne prouve rien (état `C7`) |
+| **Z3** | `id` de `courses` = `cleCourse` (qui **inclut l'hippodrome**) ; `cle_identite` = `date|R|C` | le rapprochement doit passer par l'identité, jamais par `id` |
+| **Z4** | Aucune information ne permet d'établir la chronologie de deux réponses PMU contradictoires | une annulation **peut** être suivie d'une correction ultérieure |
+
+`[DÉRIVÉ]` Face à Z1–Z4, la seule réponse honnête est celle que vous imposez : **le dernier
+état officiel connu reste l'autorité, et on ne prétend pas qu'aucune correction ne
+surviendra.** La conception ne peut pas garantir l'absence de perte ; elle peut garantir
+que **la décision repose sur un fait publié, jamais sur une inférence**, et que **toute
+contradiction conserve** (R5, R6, R7).
+
+**Je ne modifie aucun mécanisme de persistance des courses pour cette étape.** Z1 est
+**documenté, pas corrigé** : le corriger toucherait `upsertCourse`, hors périmètre.
+
+#### §4.3.4 — Traitement d'un statut écrasé
+
+`[DÉRIVÉ]` Un statut écrasé retombe dans `C5` (`'connue'`) ou `C6` (valeur inconnue).
+Dans les deux cas, **R9 s'applique** ⇒ **CONSERVÉ**, motif `absence_de_preuve`.
+**Aucun code ne devra tenter de « reconstituer » un statut perdu.**
+
+#### §4.3.5 — Ce qu'était l'arbitrage D1, et ce qu'il est devenu
+
+`[DÉCLARÉ]` **D1 est rendu (votre §2).** L'option A est acceptée comme **première
+population démontrable**, et **n'est pas** transformée en restriction métier définitive.
+
+`[DÉRIVÉ]` Conséquence opérationnelle : la purge est **partielle et prouvée**. Le volume des
+lignes sans résultat croît pour tous les cas **non prouvés**. Ce n'est pas un défaut de
+conception : c'est la seule application compatible avec votre §6 et votre §8.
+
+**Option B (délai de garde) : REFUSÉE par votre §3 (D2).** Elle disparaît de la
+conception. Aucun +30 jours, aucun +120 jours nulle part dans le code.
 
 ---
 

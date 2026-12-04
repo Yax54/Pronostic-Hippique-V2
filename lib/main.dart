@@ -25,6 +25,7 @@ import 'services/ia_user_prefs_service.dart';  // ★ v9.85
 import 'services/ia_badges_service.dart';      // ★ v9.85
 import 'services/ia_archive_service.dart';      // ★ A1/R1 — archive des pronostics évincés
 import 'services/arrivee_officielle_service.dart'; // ★ L2-1 — arrivées officielles complètes (L0)
+import 'data/connaissances/_services/purge_pronostics_sqlite.dart'; // ★ CHANTIER 56 / É1-C — purge (accroche désactivée par défaut)
 import 'services/quasi_gros_paris_service.dart' show QuasiGrosParisService; // ★ v10.75b
 import 'services/planificateur_gains_tardifs.dart'; // ★ CHANTIER 2/3 — déclencheurs du rattrapage
 import 'services/service_gains_tardifs.dart';        // ★ CHANTIER 2/3 — orchestrateur du rattrapage
@@ -182,6 +183,19 @@ void main() async {
   // mais on s'assure bien que la Future est lancée via un ignore explicite.
   DataRefreshService.init().ignore();
   runApp(const PronosticHippiqueApp());
+  // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
+  //
+  //   Placé APRÈS `runApp()` : il ne retarde JAMAIS le premier rendu (§7).
+  //   Exécution SUPERVISÉE, une seule fois, sans nouveau processus ni nouveau
+  //   minuteur permanent. Le service absorbe lui-même ses erreurs.
+  //
+  //   ⚠️ DÉSACTIVÉ PAR DÉFAUT (§15) : `kPurgeE1CActivee` vaut `false` tant que
+  //      vous n'avez pas validé les résultats. Aucune suppression réelle.
+  if (kPurgeE1CActivee) {
+    PurgePronosticsSqlite.instance
+        .executerPassage(mode: ModePurge.execution)
+        .ignore();
+  }
 }
 
 class PronosticHippiqueApp extends StatelessWidget {

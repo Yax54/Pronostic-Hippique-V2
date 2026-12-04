@@ -1424,6 +1424,126 @@ class DepotSqlite implements DepotConnaissances {
     return true;
   }
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ CHANTIER 56 / É1-C — TROIS PRIMITIVES DE PURGE
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Colonnes minimales nécessaires à l'examen d'un candidat de purge.
+  ///
+  /// `contenu` est INDISPENSABLE : c'est la seule source de `dateCourse`,
+  /// `reunion` et `course`, donc de l'identité. `cle_course` ne peut pas la
+  /// remplacer (c'est un hash, non décodable). `maj_le` n'est pas lu : la
+  /// décision de purge n'en a pas besoin.
+  static const List<String> _colonnesCandidat = <String>[
+    'empreinte',
+    'date_course',
+    'cle_course',
+    'contenu',
+    'resultat_officiel',
+    'archive',
+    'cree_le',
+  ];
+
+  PronosticCandidat _candidatDepuisLigne(Map<String, Object?> r) {
+    final archive = r['archive'];
+    final brut = r['contenu'];
+    return PronosticCandidat(
+      empreinte: r['empreinte'] is String ? r['empreinte']! as String : '',
+      dateCourse:
+          r['date_course'] is String ? r['date_course']! as String : null,
+      cleCourse: r['cle_course'] is String ? r['cle_course']! as String : null,
+      // Un `contenu` non textuel est rendu VIDE, pas filtré : la ligne reste
+      // visible et sera déclarée indéterminable par l'appelant (§4.2.2, E3).
+      contenu: brut is String ? brut : '',
+      resultatOfficiel: r['resultat_officiel'] is String
+          ? r['resultat_officiel']! as String
+          : null,
+      // `archive` est `INTEGER NOT NULL DEFAULT 0` au schéma. Une valeur non
+      // numérique inattendue est traitée comme NON nulle (⇒ protégée), jamais
+      // comme zéro : on ne désarme pas une protection par accident.
+      archive: archive is int ? archive : (archive is num ? archive.toInt() : 1),
+      creeLe: r['cree_le'] is String ? r['cree_le']! as String : null,
+    );
+  }
+
+  @override
+  Future<List<PronosticCandidat>> lireCandidatsPurge({
+    required String avantDate,
+    String? apresDate,
+    String? apresEmpreinte,
+    required int limite,
+  }) async {
+    final borne = avantDate.trim();
+    if (borne.isEmpty) return const <PronosticCandidat>[];
+    if (limite <= 0) return const <PronosticCandidat>[];
+
+    // ── CURSEUR D'AVANCEMENT — progression déterministe, sans boucle ──────
+    //
+    //   Le candidat suivant est STRICTEMENT après le couple
+    //   (apresDate, apresEmpreinte), dans l'ordre `date_course ASC, empreinte ASC`.
+    //   Deux conséquences, toutes deux exigées :
+    //     • une page pleine de candidats NON admissibles n'empêche pas
+    //       d'atteindre les suivants (le curseur avance, page après page) ;
+    //     • le parcours ne boucle pas : chaque appel reprend après le dernier
+    //       élément EXAMINÉ, jamais après le dernier élément SUPPRIMÉ.
+    //
+    //   L'ordre sur `empreinte` est nécessaire car `date_course` n'est pas
+    //   unique : sans lui, deux lignes d'une même date pourraient être
+    //   sautées ou relues indéfiniment.
+    final String where;
+    final List<Object?> args;
+    final String d = (apresDate ?? '').trim();
+    final String e = (apresEmpreinte ?? '').trim();
+    if (d.isEmpty && e.isEmpty) {
+      where = 'date_course IS NOT NULL AND date_course < ?';
+      args = <Object?>[borne];
+    } else {
+      where = 'date_course IS NOT NULL AND date_course < ? AND '
+          '(date_course > ? OR (date_course = ? AND empreinte > ?))';
+      args = <Object?>[borne, d.isEmpty ? '' : d, d.isEmpty ? '' : d, e];
+    }
+
+    final rows = await _executeur.query(
+      'pronostics',
+      columns: _colonnesCandidat,
+      where: where,
+      whereArgs: args,
+      orderBy: 'date_course ASC, empreinte ASC',
+      limit: limite,
+    );
+    if (rows.isEmpty) return const <PronosticCandidat>[];
+    return <PronosticCandidat>[
+      for (final Map<String, Object?> r in rows) _candidatDepuisLigne(r),
+    ];
+  }
+
+  @override
+  Future<PronosticCandidat?> pronosticParEmpreinte(String empreinte) async {
+    final cle = empreinte.trim();
+    if (cle.isEmpty) return null;
+    final rows = await _executeur.query(
+      'pronostics',
+      columns: _colonnesCandidat,
+      where: 'empreinte = ?',
+      whereArgs: <Object?>[cle],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return _candidatDepuisLigne(rows.first);
+  }
+
+  @override
+  Future<bool> supprimerPronosticParEmpreinte(String empreinte) async {
+    final cle = empreinte.trim();
+    if (cle.isEmpty) return false;
+    final n = await _executeur.delete(
+      'pronostics',
+      where: 'empreinte = ?',
+      whereArgs: <Object?>[cle],
+    );
+    return n > 0;
+  }
+
   @override
   Future<List<PronosticConserve>> chargerPronosticsAvecEmpreinte(
       String dateCourse) async {
@@ -1475,7 +1595,6 @@ class DepotSqlite implements DepotConnaissances {
   }) async {
     final cle = empreinte.trim();
     final valeur = resultatOfficiel.trim();
-
     // Garde-fous d'entrée : on ne désarme JAMAIS la conservation par accident.
     // Une empreinte vide ne désigne aucune ligne ; une valeur vide n'est pas
     // un résultat. Les deux sont refusées sans écrire quoi que ce soit.
