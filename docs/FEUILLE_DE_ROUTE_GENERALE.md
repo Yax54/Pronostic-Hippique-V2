@@ -4092,7 +4092,7 @@ Aucun push GitHub supplémentaire sans autorisation.**
 
 | Élément | Statut `[MESURÉ]` au 5 décembre 2026 |
 |---|---|
-| Chantier 56 — **É1-C** | **CLOSE — 156 tests verts — NON ACTIVÉE** |
+| Chantier 56 — **É1-C** | **CLOSE — 161 tests verts — NON ACTIVÉE** |
 | Chantier 56 — **É1 dans son ensemble** | **FERMÉE** (É1-A, É1-B, É1-C closes) |
 | Chantier 56 — **É4 et suivantes** | **NON COMMENCÉES** |
 | Purge réelle en production | **AUCUNE** (`kPurgeE1CActivatee = false`) |
@@ -4109,8 +4109,8 @@ Aucun push GitHub supplémentaire sans autorisation.**
 
 **Conséquence :** §22.2 doit être lu comme « la protection **n'est toujours pas
 active** », mais **plus** comme « rien n'existe ». La formulation exacte au
-5 décembre est : *un exécuteur existe, il est testé sur 156 cas, il est durci
-contre quatre défauts démontrés, et il reste **désactivé**.*
+5 décembre est : *un exécuteur existe, il est testé sur 161 cas, il est durci
+contre six défauts démontrés, et il reste **désactivé**.*
 
 ### §25.3 — Les quatre défauts démontrés et corrigés
 
@@ -4132,7 +4132,7 @@ La conclusion antérieure « R8 est morte » est **fausse** et **retirée**.
 
 | Contrôle | Résultat `[MESURÉ]` |
 |---|---|
-| Tests É1-C (7 fichiers) | **156 / 156 verts, 0 échec** |
+| Tests É1-C (7 fichiers) | **161 / 161 verts, 0 échec** |
 | `flutter analyze lib` | **No issues found!** |
 | `PRAGMA integrity_check` | `ok` |
 | `PRAGMA foreign_key_check` | `[]` (aucune violation) |
@@ -4150,9 +4150,12 @@ La conclusion antérieure « R8 est morte » est **fausse** et **retirée**.
 
 | Volume | Simulation | Sous 1 500 ms |
 |---|---|---|
-| 600 | 287 ms | oui |
-| 3 000 | 1 194 ms | oui (limite) |
-| 10 000 | 4 477 ms | **non** |
+| 600 | 287–367 ms | oui |
+| 3 000 | 1 194–1 560 ms | limite, instable |
+| 10 000 | 3 230–4 477 ms | **non** |
+
+> ⚠️ Valeurs en **intervalle** (deux exécutions sur la même machine), jamais des
+> constantes. Rectification complète en §26.4.
 
 Le budget de 1 500 ms reste un **objectif technique**, pas une garantie.
 `_maxPronostics = 600` borne la **mémoire IA active**, pas SQLite (`G-loi`).
@@ -4244,8 +4247,13 @@ Les six grandeurs à distinguer : **stock total**, **candidats examinés**,
 **nombre de passages**. Tableau complet dans
 `RAPPORT_CLOTURE_E1C_CHANTIER56.md` §K.
 
-Le budget de 1 500 ms reste un **objectif technique** : dépassé en simulation à
-10 000 lignes (4 477 ms, bac à sable FFI, **pas** Android).
+Le budget de 1 500 ms reste un **objectif technique** : dépassé en simulation
+dès 3 000 lignes (1 194 à 1 560 ms selon la charge) et à 10 000 lignes
+(3 230 à 4 477 ms). Bac à sable FFI, **pas** Android.
+
+⚠️ **Les durées mesurées sont des INTERVALLES, jamais des constantes.** Deux
+exécutions successives sur la même machine diffèrent. Seuls les **examens**, les
+**suppressions** et les **passages** sont stables d'une exécution à l'autre.
 
 ### §26.5 — Limites résiduelles réelles — à ne pas lire comme des succès
 

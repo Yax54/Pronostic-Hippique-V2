@@ -1518,7 +1518,7 @@ Trois écarts entre le plan de VIII et le code livré, tous assumés :
 | É0 | **close** |
 | É1 | **close** (25 tests) |
 | É1-B | **close** (130 tests) |
-| **É1-C** | **CLOSE — 156 tests verts — TOUJOURS NON ACTIVÉE** (`kPurgeE1CActivatee = false`) |
+| **É1-C** | **CLOSE — 161 tests verts — TOUJOURS NON ACTIVÉE** (`kPurgeE1CActivatee = false`) |
 | É4 | **non engagé** |
 
 ## XI.2 — Ce que les correctifs ont changé au plan
@@ -1546,14 +1546,20 @@ Trois écarts entre le plan de VIII et le code livré, tous assumés :
 
 | Volume | Simulation | µs/ligne | Sous 1 500 ms |
 |---|---|---|---|
-| 600 | 287 ms | 478,74 | oui |
-| 3 000 | 1 194 ms | 398,11 | oui (limite) |
-| 10 000 | 4 477 ms | 447,76 | **non** |
+| 600 | 287–367 ms | 479 à 612 | oui |
+| 3 000 | 1 194–1 560 ms | 398 à 520 | limite, instable |
+| 10 000 | 3 230–4 477 ms | 323 à 448 | **non** |
+
+> ⚠️ **Valeurs en INTERVALLE, jamais des constantes.** Deux exécutions
+> successives sur la même machine diffèrent.
 
 Exécution : 4 passages de 100 suppressions chacun, ≈ 700–800 ms par passage,
-`dureeTotale` ≈ 2 803–3 005 ms selon le volume. **Le plafond cumulé de 100
-explique directement que 10 000 lignes ne soient pas plus coûteuses que 600** :
-le coût est borné par le plafond, pas par la taille du stock.
+`dureeTotale` de **2 803 à 3 406 ms** selon le volume et la charge.
+
+⚠️ **RECTIFICATION (voir XII.4)** : il est **faux** d'en conclure que le coût est
+« borné par le plafond, pas par la taille du stock » de manière générale. Le
+plafond borne les **suppressions**, pas les **examens**. Dans ces scénarios
+seulement, la boucle s'arrête au plafond avant d'avoir parcouru tout le stock.
 
 `_maxPronostics = 600` borne la **mémoire IA active**, pas SQLite (`G-loi` :
 601 lignes stockées, 601 examinées).
@@ -1633,12 +1639,17 @@ Les six grandeurs à distinguer systématiquement :
 
 | Scénario | Stock | Examinés | Admissibles | Supprimés | Durée | Passages |
 |---|---|---|---|---|---|---|
-| `G-SIM-600` | 600 | 600 | 0 | 0 | 287 ms | 1 |
-| `G-SIM-3000` | 3 000 | 3 000 | 0 | 0 | 1 194 ms | 1 |
-| `G-SIM-10000` | 10 000 | 10 000 | 0 | 0 | 4 477 ms | 1 |
-| `G-EXEC-600` | 600 | 400 | 600 | 400 | 3 005 ms | 4 |
-| `G-EXEC-3000` | 3 000 | 400 | ≥ 400 | 400 | 2 930 ms | 4 |
-| `G-EXEC-10000` | 10 000 | 400 | ≥ 400 | 400 | 2 803 ms | 4 |
+| `G-SIM-600` | 600 | 600 | 0 | 0 | 287–367 ms | 1 |
+| `G-SIM-3000` | 3 000 | 3 000 | 0 | 0 | 1 194–1 560 ms | 1 |
+| `G-SIM-10000` | 10 000 | 10 000 | 0 | 0 | 3 230–4 477 ms | 1 |
+| `G-EXEC-600` | 600 | 400 | 600 | 400 | 3 188 ms | 4 |
+| `G-EXEC-3000` | 3 000 | 400 | ≥ 400 | 400 | 3 406 ms | 4 |
+| `G-EXEC-10000` | 10 000 | 400 | ≥ 400 | 400 | 3 198 ms | 4 |
+
+> ⚠️ **Les durées sont des INTERVALLES, pas des constantes** `[MESURÉ]`. Deux
+> exécutions successives sur la même machine donnent des valeurs différentes
+> (1 194 / 1 560 ms à 3 000 lignes ; 4 477 / 3 230 ms à 10 000). Seuls les
+> **examens**, les **suppressions** et les **passages** sont stables.
 
 **Aucune campagne de performance nouvelle** : ces mesures suffisent à documenter
 la distinction. Le budget de 1 500 ms reste un **objectif technique**, dépassé en

@@ -563,8 +563,8 @@ suppression (dépassement d'une unité par passage borné).
 
 | Contrôle | Résultat |
 | --- | --- |
-| Tests É1-C | **156 réussis, 0 échec** |
-| Suite intégrale | **4 733 réussis, 1 skip, 0 échec** (`EXIT=0`) |
+| Tests É1-C | **161 réussis, 0 échec** |
+| Suite intégrale | **4 738 réussis, 1 skip, 0 échec** (`EXIT=0`, 8/8 lots) |
 | `flutter analyze lib` | aucun problème |
 | `PRAGMA integrity_check` | `ok` |
 | `PRAGMA foreign_key_check` | aucune ligne (aucune violation) |
@@ -600,14 +600,22 @@ lignes stockées, 601 examinées.
 
 ## F. LIMITES RÉSIDUELLES DÉMONTRÉES
 
-1. **Disparition de la méta de fenêtre** `[MESURÉ, test D6]` : le service ne
-   distingue pas « registre absent car première utilisation » de « registre
-   disparu après usage ». Une perte accidentelle redonne un quota plein (100).
-   Aucune correction possible sans un marqueur durable distinct.
-2. **Recul de l'horloge système** `[MESURÉ, test B4]` : un recul place les
-   horodatages dans le futur, donc hors fenêtre, donc libère du quota. Les
-   entrées ne sont **pas** détruites et redeviennent actives au retour à
-   l'heure juste. Non contournable par le code sans source de temps fiable.
+> ⚠️ **RELECTURE OBLIGATOIRE — révision R7.** Les points **1** et **2** ci-dessous
+> décrivent l'état **avant** correctif. Ils sont **périmés en tant que défauts** :
+> `L-F2-a` est corrigé (§H) et `L-F2-b` est corrigé (§I). Ce qui subsiste est
+> nommé `L-F2-a′`, `L-F2-b′`, `L-F2-c` et `L-F2-d`, détaillé en **§H.5**, **§I.4**
+> et au point 3 ci-dessous. Ne pas citer les points 1 et 2 comme des états courants.
+
+1. ~~**Disparition de la méta de fenêtre**~~ `[MESURÉ, test D6, **PÉRIMÉ**]` :
+   avant correctif, le service ne distinguait pas « registre absent car première
+   utilisation » de « registre disparu après usage ». **Corrigé en §H** : la
+   disparition détectable ne restitue plus de quota. Limite résiduelle
+   subsistante : la disparition **simultanée** registre + marqueur (§H.5, `D6d`).
+2. ~~**Recul de l'horloge système**~~ `[MESURÉ, test B4, **PÉRIMÉ**]` :
+   avant correctif, un recul plaçait les horodatages hors fenêtre et libérait du
+   quota. **Corrigé en §I** : les horodatages futurs sont désormais **comptés**.
+   Limite résiduelle subsistante : un saut d'horloge vers l'**avant** reste
+   indiscernable d'une attente réelle (§I.4, `B4c`).
 3. **Deux processus simultanés** : démontré mécaniquement (test E1, deux
    connexions indépendantes ⇒ cumul ≤ 100). L'architecture réelle n'ouvre
    qu'**une** connexion d'écriture par processus (`PontElo` singleton, ouvert
@@ -789,17 +797,21 @@ Les deux corrections ne touchent ni la lecture transactionnelle du quota, ni la
 vérification avant suppression, ni la comptabilisation atomique, ni le rollback,
 ni le plafond cumulé, ni la garde anti-déclenchement simultané.
 
-| Groupe | Tests | Statut après correctifs |
-|---|---|---|
-| **A** — plafond cumulé | 6 | vert |
-| **B** — fenêtre glissante | 8 (+3 : B3, B4b, B4c) | vert |
-| **C** — atomicité | 5 | vert |
-| **D** — métadonnées | 10 (+3 : D6b, D6c, D6d) | vert |
-| **E** — concurrence | 4 | vert |
-| **F** — curseur et simulation | 3 | vert |
-| **G** — performance | 7 | vert |
-| **TOTAL F-2** | **42** (était 37) | **42/42 verts** |
-| **TOTAL É1-C** | **161** (était 156) | **161/161 verts** |
+| Groupe | Tests avant | Tests après | Delta | Statut après correctifs |
+|---|---|---|---|---|
+| **A** — plafond cumulé | 6 | 6 | 0 | vert |
+| **B** — fenêtre glissante | 5 | **7** | **+2** (B4b, B4c ajoutés ; **B3 modifié**, non ajouté) | vert |
+| **C** — atomicité | 5 | 5 | 0 | vert |
+| **D** — métadonnées | 7 | **10** | **+3** (D6b, D6c, D6d ; **D6 modifié**) | vert |
+| **E** — concurrence | 4 | 4 | 0 | vert |
+| **F** — curseur et simulation | 3 | 3 | 0 | vert |
+| **G** — performance | 7 | 7 | 0 | vert |
+| **TOTAL F-2** | **37** | **42** | **+5** | **42/42 verts** |
+| **TOTAL É1-C** | **156** | **161** | **+5** | **161/161 verts** |
+
+*Contrôle de cohérence de ce tableau* : 6 + 7 + 5 + 10 + 4 + 3 + 7 = **42**. Le nombre
+de tests est relevé sur la **liste nominative** produite par le runner
+(`--reporter json`), pas estimé par un comptage de motifs.
 
 **La limite multi-processus reste inchangée et déclarée** : aucune garantie n'est
 affirmée sur deux **processus applicatifs** distincts simultanés. `E1` démontre le
@@ -821,12 +833,22 @@ Les scénarios mesurés doivent être décrits par six grandeurs distinctes :
 
 | Scénario | Stock total | Candidats examinés | Admissibles | Suppressions | Budget consommé | Passages |
 |---|---|---|---|---|---|---|
-| `G-SIM-600` | 600 | 600 | 0 (simulation) | 0 | 600 000 ms alloués, 287 ms réels | 1 |
-| `G-SIM-3000` | 3 000 | 3 000 | 0 (simulation) | 0 | 600 000 ms alloués, 1 194 ms réels | 1 |
-| `G-SIM-10000` | 10 000 | 10 000 | 0 (simulation) | 0 | 600 000 ms alloués, 4 477 ms réels | 1 |
+| `G-SIM-600` | 600 | 600 | 0 (simulation) | 0 | 600 000 ms alloués, 287–367 ms réels | 1 |
+| `G-SIM-3000` | 3 000 | 3 000 | 0 (simulation) | 0 | 600 000 ms alloués, 1 194–1 560 ms réels | 1 |
+| `G-SIM-10000` | 10 000 | 10 000 | 0 (simulation) | 0 | 600 000 ms alloués, 3 230–4 477 ms réels | 1 |
 | `G-EXEC-600` | 600 | 100 × 4 | 600 | 400 | budget par défaut | **4** |
 | `G-EXEC-3000` | 3 000 | 100 × 4 | ≥ 400 | 400 | budget par défaut | **4** |
 | `G-EXEC-10000` | 10 000 | 100 × 4 | ≥ 400 | 400 | budget par défaut | **4** |
+
+> **Les durées sont données en INTERVALLE, pas en valeur unique** `[MESURÉ]` :
+> deux exécutions successives sur la même machine ont donné, pour la simulation à
+> 3 000 lignes, **1 194 ms** puis **1 560 ms** ; à 10 000 lignes, **4 477 ms** puis
+> **3 230 ms**. Ces durées dépendent de la charge du bac à sable, pas du code.
+> Aucune valeur unique ne doit être citée comme « la » mesure.
+> Seules grandeurs **stables** d'une exécution à l'autre : le **nombre
+> d'examens**, le **nombre de suppressions** et le **nombre de passages**.
+> En exécution, la durée totale observée est de **2 803 à 3 406 ms** pour
+> 4 passages.
 
 **Lecture rectifiée** : en exécution, **400 examinés** pour 400 supprimés, sur
 4 passages. Ce qui borne le coût n'est pas la taille du stock mais

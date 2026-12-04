@@ -985,7 +985,7 @@ est lu **après**, donc une erreur n'est jamais masquée.
 
 | Réf. | Affirmation d'origine | Statut au 5 décembre 2026 |
 |---|---|---|
-| §17.7 (totaux) | « 44 + 23 = **67** tests » | **PÉRIMÉ** — 156 tests É1-C mesurés |
+| §17.7 (totaux) | « 44 + 23 = **67** tests » | **PÉRIMÉ** — 161 tests É1-C mesurés |
 | §12 (plan de tests) | « **26 scénarios** » | **PÉRIMÉ** — 26 conservés, +14 (F-1), +37 (F-2) |
 | §7 (transactions) | « relecture sous verrou » suffit | **INCOMPLET** — voir XVIII.5 : le **quota** doit aussi être relu dans la transaction |
 
@@ -1094,7 +1094,7 @@ définitive ne peut subsister sans comptabilisation.
 interrogé la base hors de l'unité atomique — et le risque d'interblocage documenté
 en `:104-117` s'applique. `lireMeta` passe donc à `_executeur`, comme `ecrireMeta`.
 Hors transaction, `_executeur` vaut `_base` : **le comportement extérieur est
-identique**, `[MESURÉ]` par les 156 tests É1-C.
+identique**, `[MESURÉ]` par les 161 tests É1-C.
 
 **Concurrence entre processus — ce qui est prouvé et ce qui ne l'est pas.**
 
@@ -1126,9 +1126,13 @@ identique**, `[MESURÉ]` par les 156 tests É1-C.
 
 | Volume | Simulation | µs/ligne | Sous 1 500 ms ? |
 |---|---|---|---|
-| 600 | 287 ms | 478,74 | **oui** |
-| 3 000 | 1 194 ms | 398,11 | **oui** (limite) |
-| 10 000 | 4 477 ms | 447,76 | **non** |
+| 600 | 287–367 ms | 479 à 612 | **oui** |
+| 3 000 | 1 194–1 560 ms | 398 à 520 | **limite**, instable |
+| 10 000 | 3 230–4 477 ms | 323 à 448 | **non** |
+
+⚠️ **Ces durées sont des INTERVALLES, pas des constantes** `[MESURÉ]`. Deux
+exécutions successives sur la même machine donnent des valeurs différentes. Seuls
+les **examens**, les **suppressions** et les **passages** sont stables.
 
 Le budget de 1 500 ms **n'est pas une garantie** : c'est un objectif technique.
 Une reprise après dépassement **reste possible** (le rapport porte `budgetDepasse`).

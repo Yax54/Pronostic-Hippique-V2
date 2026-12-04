@@ -827,7 +827,7 @@ GitHub supplémentaire sans autorisation.**
 
 | Réf. | Affirmation du 3 décembre | Statut au 5 décembre 2026 |
 |---|---|---|
-| §7.5 | « 67 tests (44 + 23) » | **PÉRIMÉ** — **156** tests É1-C |
+| §7.5 | « 67 tests (44 + 23) » | **PÉRIMÉ** — **161** tests É1-C |
 | §7.5 | « Non fait : la branche `ADMISSIBLE` (R8) n'est pas protégée contre un écrasement de statut » | **TOUJOURS VRAI** — limite Z1/R-5 non levée |
 | §7.5 | « `kPurgeE1CActivatee = false` » | **TOUJOURS VRAI** — inchangé |
 | §7.4 | « la protection par archivage n'est pas encore déclenchable » (R-4) | **TOUJOURS VRAI** |
@@ -849,9 +849,10 @@ GitHub supplémentaire sans autorisation.**
 
 - **É1-C : implémentée, testée, non activée.** `kPurgeE1CActivatee = false`.
   Aucun pronostic réel n'a jamais été supprimé.
-- **156 tests É1-C verts**, 0 échec (`e1c_purge_pronostics`, `…sources_reelles`,
+- **156 tests É1-C verts à cette date** — **161 depuis les correctifs L-F2-a/b**,
+  0 échec (`e1c_purge_pronostics`, `…sources_reelles`,
   `…chaine_reelle_pmu` (8), `…curseur_progression` (8), `…cloture_verifications`,
-  `…f1_rejets_l0` (14), `…f2_fenetre_atomicite` (37)).
+  `…f1_rejets_l0` (14), `…f2_fenetre_atomicite` (**42**)).
 - **`flutter analyze lib` : No issues found!**
 - **SQLite : v4** (`kVersionSchema = 4`), `integrity_check = ok`,
   `foreign_key_check` vide, `foreign_keys = 1`, **aucune table `c56_*`**.
@@ -863,14 +864,28 @@ GitHub supplémentaire sans autorisation.**
 2. **Le volume réel de `pronostics` n'est pas mesuré** (limite R-1).
 3. **`archive = 1` n'est jamais produit** (R-4).
 4. **Le multi-processus applicatif n'est pas instrumenté** (limite L-F2-d).
-5. **La disparition de la méta restaure un quota de 100** (L-F2-a, `D6`).
-6. **Le recul d'horloge rend le quota** (L-F2-b, `B4`).
+5. **La disparition SIMULTANÉE du registre et du marqueur reste indiscernable
+   d'une première utilisation** (limite **L-F2-a′**, test `D6d`). Ce n'est plus
+   le défaut L-F2-a, qui est corrigé : la disparition **du registre seul** est
+   désormais détectée et ne restitue aucun quota.
+6. **Un saut d'horloge vers l'avant est indiscernable d'une attente réelle**
+   (limite **L-F2-b′**, test `B4c`). Ce n'est plus le défaut L-F2-b, qui est
+   corrigé : un recul d'horloge ne restitue plus de quota.
+7. **Un registre corrompu suspend la progression** (limite **L-F2-c**, quota 0,
+   comportement conservateur assumé).
 
-**Conséquence honnête `[DÉRIVÉ]` :** « É1-C est implémentée, testée sur 156 cas,
-durcie contre quatre défauts démontrés, et **toujours désactivée** » est **exact**.
+⚠️ **Ne pas confondre les deux niveaux** : L-F2-a et L-F2-b sont des **défauts
+corrigés** ; L-F2-a′, L-F2-b′, L-F2-c et L-F2-d sont des **limites résiduelles**
+qui subsistent après correction. Les points 5 et 6 ci-dessus décrivaient les
+défauts *avant* correction : ils ont été réécrits pour ne plus les présenter
+comme des états courants.
+
+**Conséquence honnête `[DÉRIVÉ]` :** « É1-C est implémentée, testée sur 161 cas,
+durcie contre six défauts démontrés, et **toujours désactivée** » est **exact**.
 « Les pronostics sont purgés » serait **faux**. « Le plafond cumulé est
-inviolable en toutes circonstances » serait **faux** : il l'est sous quatre
-limites nommées ci-dessus.
+inviolable en toutes circonstances » serait **faux** : il l'est sous les quatre
+limites résiduelles nommées ci-dessus (multi-processus, disparition simultanée,
+saut d'horloge avant, registre corrompu).
 
 ### §17.4 — Point d'arrêt de cette révision
 
