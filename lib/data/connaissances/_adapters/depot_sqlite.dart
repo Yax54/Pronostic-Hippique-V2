@@ -1746,7 +1746,22 @@ class DepotSqlite implements DepotConnaissances {
 
   @override
   Future<String?> lireMeta(String cle) async {
-    final rows = await _base
+    // ★ CORRECTIF É1-C / F-2 (défaut démontré, correction minimale).
+    //
+    //   Cette lecture passait par `_base`, c'est-à-dire la connexion BRUTE.
+    //   Hors transaction, `_executeur` rend justement `_base` (voir :119-120) :
+    //   le comportement observable est donc IDENTIQUE dans tous les appels
+    //   existants.
+    //
+    //   Dans une transaction, en revanche, le verrou d'écriture est tenu par
+    //   l'exécuteur transactionnel ; une requête sur `_base` attendrait ce
+    //   verrou, donc s'interbloquerait (ce risque est décrit en :104-117).
+    //
+    //   La purge doit relire le registre des suppressions DANS la transaction
+    //   qui supprime, sinon le quota serait vérifié sur une valeur périmée.
+    //   `ecrireMeta` utilise déjà `_executeur` ; la lecture devait faire de
+    //   même, sans quoi la relecture serait impossible.
+    final rows = await _executeur
         .query('meta', where: 'cle = ?', whereArgs: <Object?>[cle], limit: 1);
     if (rows.isEmpty) return null;
     return '${rows.first['valeur']}';

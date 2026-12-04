@@ -364,6 +364,15 @@ class RegistreFenetre {
 
   const RegistreFenetre._(this.horodatages) : corrompu = false;
 
+  /// Constructeur explicite, réservé aux tests.
+  ///
+  /// Il permet de POSER un registre connu (horodatages choisis) pour vérifier
+  /// l'expiration et la frontière des 24 h avec une horloge contrôlée, sans
+  /// dépendre du rythme réel des suppressions. Le constructeur privé `_` reste
+  /// celui utilisé par la production.
+  @visibleForTesting
+  const RegistreFenetre.pourTest(this.horodatages) : corrompu = false;
+
   const RegistreFenetre.vide() : horodatages = const <int>[], corrompu = false;
 
   const RegistreFenetre.corrompu() : horodatages = const <int>[], corrompu = true;
@@ -927,7 +936,6 @@ class PurgePronosticsSqlite {
               d,
               c,
               maintenant: now,
-              registre: registreCourant,
               horodatage: now.millisecondsSinceEpoch,
             );
             if (ok) {
@@ -1295,7 +1303,6 @@ class PurgePronosticsSqlite {
     DepotConnaissances d,
     PronosticCandidat c, {
     required DateTime maintenant,
-    List<int>? registre,
     int? horodatage,
   }) async {
     final identite = _identiteDepuisCandidat(c);
@@ -1338,31 +1345,39 @@ class PurgePronosticsSqlite {
         if (!ok) return false;
 
         // ══════════════════════════════════════════════════════════════════
-        //  ★★ F-2 — ATOMICITÉ DE LA COMPTABILISATION
+        //  ★★ F-2 — LE QUOTA EST RELU ET VÉRIFIÉ DANS LA TRANSACTION
         // ══════════════════════════════════════════════════════════════════
         //
-        //   L'écriture du registre se fait ICI, DANS la transaction qui vient
-        //   de supprimer la ligne — et non après. `ecrireMeta` passe par
-        //   `_executeur`, qui résout l'exécuteur de LA TRANSACTION courante
-        //   (depot_sqlite.dart:119-120). La suppression et sa comptabilisation
-        //   sont donc dans la MÊME unité atomique :
+        //   ⚠️ DÉFAUT CORRIGÉ (démontré par le test E1) : le registre utilisé
+        //      pour autoriser la suppression provenait de la lecture faite au
+        //      DÉBUT du passage. Entre cette lecture et l'écriture réelle, un
+        //      autre passage — autre connexion, autre processus — pouvait avoir
+        //      consommé le quota. Autoriser sur une valeur périmée permettait
+        //      alors un dépassement du plafond cumulé.
         //
-        //     • rollback (erreur quelconque après la suppression)      ⇒ la
-        //       suppression ET l'horodatage disparaissent ensemble. Aucune
-        //       consommation fantôme de quota.
-        //     • erreur d'écriture de la méta                          ⇒ la
-        //       transaction échoue, donc la suppression est ANNULÉE. On ne
-        //       laisse jamais une suppression définitive dont la
-        //       comptabilisation pourrait être perdue.
-        //     • interruption du processus entre les deux instructions      ⇒
-        //       non observable : elles sont dans la même transaction SQLite,
-        //       qui est soit entièrement validée, soit entièrement annulée.
+        //   Ici le registre est RELU dans la transaction qui réalise la
+        //   suppression, et le quota est recalculé sur cette valeur fraîche.
+        //   Si le quota est épuisé, la suppression est REFUSÉE (conservation) :
+        //   on n'écrit rien, la transaction rend `false`.
         //
-        //   `registre` n'est muté par l'appelant QU'APRÈS le retour `true`,
-        //   c'est-à-dire après commit. L'état mémoire ne peut donc pas
-        //   diverger de l'état disque.
-        if (registre != null && horodatage != null) {
-          final List<int> maj = <int>[...registre, horodatage];
+        //   La relecture et la réécriture sont dans la MÊME transaction, donc
+        //   sérialisées par le verrou d'écriture de SQLite : deux connexions
+        //   indépendantes ne peuvent pas lire le même quota puis l'incrémenter
+        //   chacune de leur côté (voir test E2, deux dépôts distincts).
+        final RegistreFenetre registreFrais =
+            RegistreFenetre.decoder(await d.lireMeta(kMetaSupprimesFenetre));
+
+        // Un registre illisible n'octroie AUCUN quota : il ne rend jamais 100
+        // suppressions. C'est le sens exigé — une erreur détectable conserve.
+        if (registreFrais.corrompu) return false;
+
+        final List<int> dejaDansLaFenetre = registreFrais.dansLaFenetre(maintenant);
+        if (dejaDansLaFenetre.length >= kPlafondSuppressionsParPassage) {
+          return false; // quota de la fenêtre épuisé ⇒ conservation
+        }
+
+        if (horodatage != null) {
+          final List<int> maj = <int>[...dejaDansLaFenetre, horodatage];
           final List<int> borne = maj.length > kPlafondSuppressionsParPassage
               ? maj.sublist(maj.length - kPlafondSuppressionsParPassage)
               : maj;
