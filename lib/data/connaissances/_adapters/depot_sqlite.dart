@@ -19,6 +19,7 @@
 library;
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1860,6 +1861,17 @@ class DepotSqlite implements DepotConnaissances {
     return inventaire();
   }
 
+  /// ★ Chantier 56 / É4-B1 — PLAN DE LA DERNIÈRE RESTAURATION (diagnostic).
+  ///
+  /// Ne participe à aucune décision : il expose ce que la restauration a
+  /// RÉELLEMENT décidé, pour qu'un test puisse le constater au lieu de le
+  /// supposer. Clés : `perimetre` (tables écrites), `conservees` (tables du
+  /// schéma courant hors instantané, contenu local préservé), `ignorees`
+  /// (tables de l'instantané absentes du schéma courant, non écrites),
+  /// `ordre_insertion`, `ordre_suppression`.
+  @visibleForTesting
+  Map<String, List<String>>? dernierPlanRestaurationPourTest;
+
   /// Remplace le CONTENU de la base courante par celui d'un instantané.
   ///
   /// Toutes les tables sont vidées puis rechargées dans une **transaction
@@ -1869,6 +1881,22 @@ class DepotSqlite implements DepotConnaissances {
   /// [verifierClesEtrangeres] est activé par défaut : après recharge, un
   /// `PRAGMA foreign_key_check` doit ne rien signaler. Un instantané
   /// incohérent est donc détecté ici, jamais découvert plus tard.
+  ///
+  /// ★ É4-B1 — L'ORDRE D'INSERTION N'EST PLUS ALPHABÉTIQUE.
+  ///
+  ///   Défaut mesuré avant correction : `aRemplir..sort()` puis insertion dans
+  ///   cet ordre. Dès qu'une table enfant se trouve alphabétiquement avant son
+  ///   parent (famille de tables « c56 » : la table d'actualisation précède
+  ///   celle du pronostic initial), l'insertion échoue avec
+  ///   `sqlite_error: 787, FOREIGN KEY constraint failed`. Le
+  ///   défaut est LATENT en v4 : les 3 paires réellement déclarées
+  ///   (`bilans` < `bilans_references`, `chevaux` < `chevaux_alias`,
+  ///   `courses` < `participations`) sont déjà dans le bon ordre alphabétique.
+  ///
+  ///   L'ordre vient désormais du graphe lu par `PRAGMA foreign_key_list`
+  ///   (voir [_ordreInsertion]) et il est calculé AVANT la transaction : un
+  ///   refus pour cycle ou dépendance incompatible ne laisse aucune écriture.
+  ///   L'ordre de SUPPRESSION n'est pas modifié par É4-B1.
   Future<void> restaurerDepuisInstantane(
     String cheminInstantane, {
     bool verifierClesEtrangeres = true,
@@ -1898,33 +1926,260 @@ class DepotSqlite implements DepotConnaissances {
       };
       final aRemplir = tablesInstantane.intersection(tablesCourantes).toList()
         ..sort();
+      final conservees = tablesCourantes.difference(tablesInstantane).toList()
+        ..sort();
+      final ignorees = tablesInstantane.difference(tablesCourantes).toList()
+        ..sort();
+
+      // ── PÉRIMÈTRE : tables conservées référençant le périmètre restauré ───
+      //
+      // Explicitement identifié, jamais silencieux. Une table conservée n'est
+      // PAS écrasée : elle garde son contenu local. Mais si elle référence une
+      // table restaurée, le remplacement du parent peut rendre ses références
+      // orphelines. Ce cas est donc nommé ici, puis réellement vérifié par
+      // `PRAGMA foreign_key_check` exécuté DANS la transaction.
+      final conserveesReferencantPerimetre =
+          await _verifierDependancesHorsPerimetre(
+        conservees: conservees,
+        perimetre: aRemplir,
+      );
+
+      // ── ORDRE D'INSERTION : lu sur les dépendances RÉELLES, hors écriture ─
+      //
+      // Le calcul est fait AVANT la transaction. Un cycle ou une dépendance
+      // incompatible lève ici, alors qu'aucune ligne n'a encore été supprimée
+      // ni écrite : le refus est donc NON DESTRUCTIF par construction.
+      final ordreInsertion = await _ordreInsertion(aRemplir);
+      final ordreSuppression = _ordreSuppression(aRemplir);
 
       await transaction<void>(() async {
         // Ordre inverse des dépendances pour vider : les références d'abord.
-        for (final table in _ordreSuppression(aRemplir)) {
+        // ⚠️ NON MODIFIÉ PAR É4-B1 : l'ordre de suppression relève d'É4-B2 et
+        // reste la liste fixe de `_ordreSuppression`, dont le défaut connu
+        // (tables non listées ajoutées à la fin) n'est pas corrigé ici.
+        for (final table in ordreSuppression) {
           await _executeur.delete(table);
         }
-        for (final table in aRemplir) {
+        // Insertion : parents avant enfants (graphe des clés étrangères).
+        for (final table in ordreInsertion) {
           final lignes = await source.query(table);
           for (final ligne in lignes) {
             await _executeur.insert(table, ligne,
                 conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
+
+        // ★ É4-B1 — LE CONTRÔLE EST DÉSORMAIS DANS LA TRANSACTION.
+        //
+        //   AVANT : ce contrôle s'exécutait APRÈS le `commit`. Il levait bien
+        //   une exception, mais sur une base DÉJÀ remplacée : le contrat
+        //   annoncé (« soit la base reste exactement dans son état antérieur »)
+        //   était donc faux dans ce cas précis. C'est exactement le type
+        //   d'écart entre le commentaire et le code que le chantier interdit.
+        //
+        //   APRÈS : une violation annule la transaction entière. Le refus est
+        //   donc réellement NON DESTRUCTIF, y compris pour l'incohérence
+        //   résiduelle impliquant une table conservée.
+        //
+        //   Les clés étrangères restent ACTIVES : ce code n'émet jamais
+        //   `PRAGMA foreign_keys = OFF`.
+        if (verifierClesEtrangeres) {
+          final violations =
+              await _executeur.rawQuery('PRAGMA foreign_key_check');
+          if (violations.isNotEmpty) {
+            final premier = violations.first;
+            throw StateError(
+              'instantané incohérent : ${violations.length} violation(s) de clé '
+              'étrangère après restauration '
+              '(table « ${premier['table']} », ligne ${premier['rowid']}, '
+              'cible « ${premier['parent']} »). '
+              'Restauration annulée : la base est restée dans son état '
+              'antérieur.',
+            );
+          }
+        }
       });
 
-      if (verifierClesEtrangeres) {
-        final violations = await _base.rawQuery('PRAGMA foreign_key_check');
-        if (violations.isNotEmpty) {
-          throw StateError(
-            'instantané incohérent : ${violations.length} violation(s) de clé '
-            'étrangère après restauration',
-          );
-        }
-      }
+      dernierPlanRestaurationPourTest = <String, List<String>>{
+        'perimetre': List<String>.unmodifiable(aRemplir),
+        'conservees': List<String>.unmodifiable(conservees),
+        'ignorees': List<String>.unmodifiable(ignorees),
+        'conservees_referencant_perimetre':
+            List<String>.unmodifiable(conserveesReferencantPerimetre),
+        'ordre_insertion': List<String>.unmodifiable(ordreInsertion),
+        'ordre_suppression': List<String>.unmodifiable(ordreSuppression),
+      };
     } finally {
       await source.close();
     }
+  }
+
+  /// ★ Chantier 56 / É4-B1 — TABLES CONSERVÉES QUI RÉFÉRENCENT LE PÉRIMÈTRE.
+  ///
+  /// Rend la liste triée des tables conservées (présentes dans le schéma
+  /// courant mais absentes de l'instantané) dont une clé étrangère pointe vers
+  /// une table du périmètre RESTAURÉ.
+  ///
+  /// CE QUE CETTE LISTE EST : un signalement explicite du périmètre. Elle rend
+  /// visible un cas qui, sinon, ne se manifesterait que par un échec de
+  /// `foreign_key_check` sans dire pourquoi.
+  ///
+  /// CE QUE CETTE LISTE N'EST PAS : elle n'est PAS un refus à elle seule. Une
+  /// table conservée peut parfaitement référencer une table restaurée si les
+  /// clés référencées existent encore dans l'instantané. Seul
+  /// `PRAGMA foreign_key_check`, exécuté dans la transaction, tranche — et son
+  /// verdict est un vrai rollback.
+  ///
+  /// Refuser par principe serait donc faux : cela interdirait des restaurations
+  /// parfaitement cohérentes.
+  Future<List<String>> _verifierDependancesHorsPerimetre({
+    required List<String> conservees,
+    required List<String> perimetre,
+  }) async {
+    final cible = perimetre.toSet();
+    final signalees = <String>[];
+    for (final table in conservees) {
+      final fks = await _base.rawQuery(
+        "PRAGMA foreign_key_list('${table.replaceAll("'", "''")}')",
+      );
+      if (fks.any((fk) => cible.contains('${fk['table']}'))) {
+        signalees.add(table);
+      }
+    }
+    signalees.sort();
+    return signalees;
+  }
+
+  /// ★ Chantier 56 / É4-B1 — DÉPENDANCES RÉELLES LUES SUR LE MOTEUR.
+  ///
+  /// Rend, pour chaque table demandée, l'ensemble des tables qu'elle RÉFÉRENCE
+  /// (`PRAGMA foreign_key_list`), restreint aux tables réellement présentes
+  /// dans le schéma courant.
+  ///
+  /// Trois distinctions sont faites, aucune n'est devinée :
+  ///
+  ///  * **Référence sans table cible** : la table visée n'existe pas dans le
+  ///    schéma courant. Cas anormal — une table pourrait être vidée sans que son
+  ///    parent existe. Levée explicite, jamais silencieuse.
+  ///  * **Référence hors périmètre restauré** : la cible existe mais n'est pas
+  ///    dans l'instantané. Ce n'est PAS une anomalie : la table conservée garde
+  ///    son contenu local. Le cas est nommé par
+  ///    [_verifierDependancesHorsPerimetre] et réellement tranché par
+  ///    `PRAGMA foreign_key_check`.
+  ///  * **Référence interne au périmètre** : contrainte d'ordre topologique.
+  ///
+  /// Le sens retenu est celui qui décide de l'INSERTION : `enfant → parent`.
+  Future<Map<String, Set<String>>> _grapheDependances(
+    List<String> tables,
+  ) async {
+    final perimetre = tables.toSet();
+    final tablesCourantes = <String>{
+      for (final r in await _base.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%'",
+      ))
+        '${r['name']}',
+    };
+
+    final graphe = <String, Set<String>>{};
+    for (final table in perimetre) {
+      final parents = <String>{};
+      // `PRAGMA foreign_key_list` n'accepte pas de paramètre lié : le nom est
+      // donc interpolé. Il ne vient JAMAIS d'une entrée utilisateur — il est
+      // issu de `sqlite_master` ou de la liste de tables passée par
+      // `restaurerDepuisInstantane`, elle-même issue de `sqlite_master`. Les
+      // apostrophes sont doublées pour rester une chaîne SQL valide.
+      final fks = await _base.rawQuery(
+        "PRAGMA foreign_key_list('${table.replaceAll("'", "''")}')",
+      );
+      for (final fk in fks) {
+        final cible = '${fk['table']}';
+        if (!tablesCourantes.contains(cible)) {
+          throw StateError(
+            'instantané incompatible : la table « $table » déclare une clé '
+            'étrangère vers « $cible », absente du schéma courant. '
+            'Restauration refusée sans aucune écriture.',
+          );
+        }
+        parents.add(cible);
+      }
+      graphe[table] = parents;
+    }
+    return graphe;
+  }
+
+  /// ★ Chantier 56 / É4-B1 — ORDRE D'INSERTION TOPOLOGIQUE, DÉTERMINISTE.
+  ///
+  /// Les tables du périmètre sont rendues **parents avant enfants**. Une
+  /// dépendance vers une table HORS périmètre n'impose aucun ordre (la table
+  /// conservée n'est pas écrite) : elle est seulement contrôlée en aval, après
+  /// restauration, par `PRAGMA foreign_key_check`.
+  ///
+  /// DÉTERMINISME : à chaque tour, c'est la plus petite table alphabétiquement
+  /// parmi celles qui sont prêtes qui est émise. Deux restaurations du même
+  /// instantané produisent donc exactement le même ordre — vérifiable, et
+  /// vérifié par le test.
+  ///
+  /// REFUS EXPLICITE, JAMAIS UN ORDRE APPROXIMATIF :
+  ///  * cycle de dépendances ⇒ `StateError` nommant les tables bloquées ;
+  ///  * dépendance vers une table inexistante ⇒ `StateError` (voir
+  ///    [_grapheDependances]).
+  ///
+  /// ⚠️ PORTÉE : cette méthode ne décide QUE de l'ordre d'insertion. L'ordre de
+  ///    suppression reste `_ordreSuppression`, inchangé par É4-B1.
+  Future<List<String>> _ordreInsertion(List<String> tables) async {
+    final graphe = await _grapheDependances(tables);
+    final perimetre = tables.toSet();
+
+    // Parents internes au périmètre uniquement : une dépendance externe ne
+    // crée aucune contrainte d'ordre entre tables restaurées.
+    final parentsInternes = <String, Set<String>>{
+      for (final e in graphe.entries)
+        e.key: e.value.where(perimetre.contains).toSet(),
+    };
+
+    final ordre = <String>[];
+    // Une table n'est émise que lorsque TOUS ses parents internes ont été
+    // émis : `parentsRestants[t]` décompte les parents encore absents.
+    final parentsRestants = <String, int>{
+      for (final e in parentsInternes.entries) e.key: e.value.length,
+    };
+    final enfantsDe = <String, Set<String>>{};
+    for (final e in parentsInternes.entries) {
+      for (final parent in e.value) {
+        enfantsDe.putIfAbsent(parent, () => <String>{}).add(e.key);
+      }
+    }
+
+    // `SplayTreeSet` maintient l'ordre alphabétique en permanence : le
+    // balayage produit déjà les tables prêtes dans l'ordre. Aucun tri
+    // répété n'est donc nécessaire — la complexité reste O(n²) au pire, sur
+    // 18 à 26 tables.
+    final restants = SplayTreeSet<String>.of(perimetre);
+    while (restants.isNotEmpty) {
+      String? table;
+      for (final candidate in restants) {
+        if ((parentsRestants[candidate] ?? 0) == 0) {
+          table = candidate; // Première prête = plus petite alphabétiquement.
+          break;
+        }
+      }
+      if (table == null) {
+        final bloques = restants.toList();
+        throw StateError(
+          'instantané incohérent : cycle de dépendances entre les tables '
+          'suivantes, aucune n\'étant insérable avant une autre : '
+          '${bloques.join(", ")}. '
+          'Restauration refusée sans aucune écriture.',
+        );
+      }
+      restants.remove(table);
+      ordre.add(table);
+      for (final enfant in enfantsDe[table] ?? const <String>{}) {
+        parentsRestants[enfant] = (parentsRestants[enfant] ?? 1) - 1;
+      }
+    }
+    return ordre;
   }
 
   /// Ordre de suppression respectant les dépendances déclarées par le schéma.
