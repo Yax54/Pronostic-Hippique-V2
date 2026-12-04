@@ -710,7 +710,22 @@ void main() {
       expect(kBudgetCibleMs, 1500);
     });
 
-    test('J3 — reprise : le curseur du rapport permet de continuer', () async {
+    test('J3 — RECTIFIÉ : un passage complet voit toutes les lignes ; la '
+        '« reprise » par curseur n’existe PAS', () async {
+      // ══ RECTIFICATION MESURÉE DU 4 DÉCEMBRE 2026 ═════════════════════════
+      //
+      //   Ce test s'appelait « reprise : le curseur du rapport permet de
+      //   continuer ». Ce nom était FAUX.
+      //
+      //   MESURÉ : `executerPassage` n'accepte AUCUN paramètre de curseur en
+      //   entrée. `curseurDate` / `curseurEmpreinte` sont des variables
+      //   LOCALES (lignes 482-483), exposées dans le rapport et dans la méta
+      //   `e1c_purge_rapport`, mais JAMAIS relues pour reprendre. Le passage
+      //   suivant repart donc systématiquement du début.
+      //
+      //   Ce que le test vérifie reste utile : un passage complet voit bien
+      //   les 40 lignes, sans perte ni boucle infinie. Le nom et le commentaire
+      //   sont corrigés ; les assertions n'ont pas été affaiblies.
       final date = isoIlYa(200);
       for (var i = 0; i < 40; i++) {
         await inserer(
@@ -727,9 +742,10 @@ void main() {
         budgetMsPourTest: 1,
       );
 
-      // Le premier passage s'arrête sur le budget ; le curseur doit permettre
-      // de repartir sans réexaminer le début.
+      // Le premier passage s'arrête sur le budget.
       expect(r1.budgetDepasse, isTrue);
+      // MESURÉ : le passage suivant ne reprend PAS au curseur, il repart du
+      // début — et il voit bien les 40 lignes, sans doublon ni perte.
       final r2 = await purge.executerPassage(
         mode: ModePurge.simulation,
         respecterIntervalle: false,
@@ -737,7 +753,7 @@ void main() {
         budgetMsPourTest: 600000,
       );
       expect(r2.examines, 40,
-          reason: 'un passage complet doit voir les 40 lignes');
+          reason: 'un passage complet doit voir les 40 lignes (aucune perte)');
     });
   });
 

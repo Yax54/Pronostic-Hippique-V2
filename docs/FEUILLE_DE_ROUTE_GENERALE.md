@@ -3878,6 +3878,77 @@ démontrer la contribution causale de chaque critère.
 implicites normalisées, évolution des cotes, `nombreIndicateurTendance`. Leur
 sémantique n'est pas établie. **Aucun nouveau coefficient n'est validé.**
 
+#### §24.5.2 — R-24.2bis — « IA interactive » : IDENTIFIÉE — c'est **Conseil IA**
+
+**Statut : IDENTIFICATION MESURÉE le 4 décembre 2026. Aucun développement, aucun audit.**
+
+> `[RECTIFICATION]` Une conclusion antérieure de ce chantier affirmait que
+> « l'IA interactive n'existe pas dans l'architecture ». **Cette conclusion était
+> fausse.** L'utilisateur recevait des notifications calculées par l'IA ; il avait
+> raison contre moi. La fonctionnalité existe, elle est active, et elle est
+> documentée ligne par ligne dans `docs/RECHERCHE_IA_INTERACTIVE_CHANTIER56.md`.
+
+**Identification `[MESURÉ]`** : la fonctionnalité est **« Conseil IA »**.
+
+| Élément | Emplacement |
+|---|---|
+| Type d'alerte | `AlertType.conseilIA` — `alert_service.dart:90` |
+| Libellé affiché | `'🎯 Conseil IA'` — `:105` (couleur `0xFF4CAF7D` `:120`, icône `Icons.stars` `:135`) |
+| Producteur | `recalculerCoursesConseilIA` — `:2957` |
+| Filtrage par critères | `_filtrerCoursesSelonCriteresConseils` — `:2928` |
+| Anti-doublon | `verifierNouvellesCoursesConseilIA` — `:2870` |
+| Déclencheur | `data_refresh_service.dart:950-959` (à chaque rafraîchissement, ~15 min) |
+| Émission | `_addAlert` `:1579` → `_sendNativeNotification` |
+| Persistance | `conseil_ia_notifies_v1` (`:2789`), `conseil_ia_resume_date` (`:2791`) |
+| Score employé | `c.partantsParRangIA.first.scoreIA` (`:3001`) |
+
+**Qualification exacte** `[DÉRIVÉ]` : interactivité de **configuration** et de
+**notification** — **pas** une interactivité de dialogue. Aucun échange
+conversationnel n'existe.
+
+---
+
+#### §24.5.2.1 — Ce que le futur agent IA indépendant devra REPRENDRE de Conseil IA
+
+**Décision `[DÉCLARÉ]` du 4 décembre 2026.** À l'ouverture du chantier de
+l'agent, les éléments suivants devront être **réutilisés**, jamais réinventés :
+
+| # | Élément à reprendre | Ce qu'il contient déjà |
+|---|---|---|
+| 1 | **Critères de conseil** | `conseils_filtres_actifs`, `conseils_filtres_types_paris`, `conseils_filtres_hippodromes`, `conseils_filtres_disciplines`, `conseils_filtres_confiance_min` |
+| 2 | **Réglages utilisateur** | `_config.activerConseilIA` (défaut `true`, `alert_service.dart:352`), remise à zéro quotidienne (`conseil_ia_resume_date`) |
+| 3 | **Mécanismes de détection** | `recalculerCoursesConseilIA` `:2957` (3 états : OFF → vide ; ON sans critères → toutes les courses IA ; ON avec critères → filtrées) |
+| 4 | **Notifications** | `_addAlert` `:1579` → `_sendNativeNotification`, canaux natifs déjà en place |
+| 5 | **Persistance** | clés `conseil_ia_notifies_v1`, `conseil_ia_resume_date` |
+| 6 | **Protection anti-doublon** | `_conseilIANotifies` indexé `'${nom}_${lieu}'` + `_coursePasseFiltreByCourseKey` |
+| 7 | **Connexions avec notre IA** | score lu : `c.partantsParRangIA.first.scoreIA` |
+
+**Interdiction explicite `[DÉCLARÉ]`** : l'agent **ne doit pas** construire un
+second canal de notification. Doubler la chaîne créerait deux sources de vérité
+pour un même conseil.
+
+---
+
+#### §24.5.2.2 — Ce qui est exigé à l'AUDIT GLOBAL, et pas maintenant
+
+**Reporté à l'audit global `[DÉCLARÉ]`.** À ce moment-là, et seulement à ce
+moment-là, devront être vérifiés :
+
+- les **écrans de configuration** de Conseil IA ;
+- ses **accès dans les menus** et dans le **PROFIL** ;
+- ses **actions** et ses **destinations de navigation**.
+
+**Interdictions en vigueur aujourd'hui `[DÉCLARÉ]`** :
+
+- **ne pas développer** Conseil IA ;
+- **ne pas le modifier** ;
+- **ne pas réaliser son audit complet** maintenant ;
+- **aucune ligne de `alert_service.dart` n'a été touchée** dans ce chantier.
+
+`[MESURÉ]` État vérifié : `alert_service.dart` n'a fait l'objet d'**aucune**
+modification dans le chantier 56 — il a seulement été **lu**, pour identifier la
+chaîne.
+
 Question posée : mesurer la **valeur ajoutée réelle de l'IA** face au marché, en comparant
 trois références : (1) IA initiale, (2) PMU seule, (3) IA + PMU.
 

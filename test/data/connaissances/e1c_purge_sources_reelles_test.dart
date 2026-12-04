@@ -301,10 +301,16 @@ void main() {
       //   poursuit : la lecture est DÉGRADÉE mais non interrompue, et
       //   `entreePourIdentite` rend `null` — indiscernable d'une absence.
       //
-      //   En revanche la FILE D'ATTENTE corrompue fait lever
-      //   `_decoderMapEntrees` : lève hors du `try` interne ⇒
-      //   `derniereErreur` est renseignée par le `catch` global. C'est le seul
-      //   état « illisible » observable par le service.
+      //   En revanche la FILE D'ATTENTE corrompue, elle, ne produit AUCUN
+      //   signal : `_decoderMapEntrees` a son propre `catch (_) { return
+      //   null; }` (resultat_officiel_repository.dart:646), donc l'échec est
+      //   avalé. C'est la limite R-2, mesurée par le test P6 ci-dessous.
+      //
+      //   ⚠️ RECTIFICATION DU 4 DÉCEMBRE 2026 : une version antérieure de ce
+      //      commentaire affirmait l'inverse (« la file corrompue fait lever
+      //      `_decoderMapEntrees` » ⇒ `derniereErreur` renseignée). C'était
+      //      FAUX, et P6 le démontre. Le commentaire est corrigé, le test P5
+      //      est inchangé : c'est un shard qu'il corrompt, pas la file.
       final d = dateIlYa(120);
       await insererPronostic(
           empreinte: 'p5', dateIso: d, reunion: 1, course: 5);
