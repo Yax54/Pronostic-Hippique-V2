@@ -4112,7 +4112,13 @@ active** », mais **plus** comme « rien n'existe ». La formulation exacte au
 5 décembre est : *un exécuteur existe, il est testé sur 161 cas, il est durci
 contre six défauts démontrés, et il reste **désactivé**.*
 
-### §25.3 — Les quatre défauts démontrés et corrigés
+### §25.3 — Les défauts démontrés et corrigés
+
+Ce tableau porte les **défauts du premier train** (F-1, F-2, E), corrigés aux
+commits indiqués. Les **deux défauts du second train** — `L-F2-a` (disparition
+du registre) et `L-F2-b` (recul d'horloge) — ont été corrigés ensuite au commit
+`c7a84d4`, ce qui porte le total à **six**. Voir §26.2 et le §H/§I du
+`RAPPORT_CLOTURE_E1C_CHANTIER56.md`.
 
 | Réf. | Défaut | Commit | Effet mesuré |
 |---|---|---|---|
@@ -4120,6 +4126,8 @@ contre six défauts démontrés, et il reste **désactivé**.*
 | **F-2** | `kMetaCurseur` inexistant ⇒ reprise au début à chaque passage | `6bfa568` | `[A5-MESURE] r2.supprimes=98` (reste du quota) |
 | **F-2** | Aucun plafond **cumulé** | `6bfa568` | `[A2-CONCLUSION] 2 passages, 100 suppressions au total` |
 | **E** | Quota autorisé depuis un instantané obsolète de début de passage | `4e8acca` | `[E1-MESURE] comptabilisées=28` (plafond 100) |
+| **L-F2-a** | Registre disparu ⇒ indistinguable d'une première utilisation ⇒ quota de 100 restitué | `c7a84d4` | `[D6] marqueur présent < 24 h + registre vide ⇒ corrompu, quota 0, supprimes=0` |
+| **L-F2-b** | Recul d'horloge ⇒ horodatages dans le futur ⇒ sortis de fenêtre ⇒ 100 suppressions de plus | `c7a84d4` | `[B4] dansFenetreApres=100, quota=0, supprimes=0` |
 
 ### §25.4 — R8 : la rectification du 4 décembre est confirmée
 
