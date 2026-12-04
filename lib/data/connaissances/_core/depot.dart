@@ -550,6 +550,41 @@ abstract class DepotConnaissances {
   Future<List<PronosticConserve>> chargerPronosticsAvecEmpreinte(
       String dateCourse);
 
+  /// Rend la PLUS ANCIENNE `date_course` réellement présente, ou `null`.
+  ///
+  /// ★ CHANTIER 56 / É1-B — POURQUOI CE LECTEUR EXISTE.
+  ///
+  ///   Le rapprochement historique du chemin C examine les pronostics par
+  ///   LOTS bornés (90 jours de coût par passage). Pour progresser d'un lot
+  ///   au suivant SANS jamais s'arrêter à une profondeur arbitraire, il doit
+  ///   savoir quand il a atteint le fond réel du stock. Sans cette
+  ///   information, le curseur devrait s'arrêter à une date choisie d'avance
+  ///   — c'est-à-dire exactement la « limite définitive » que la consigne
+  ///   interdit.
+  ///
+  /// ⚠️ LECTURE SEULE, ET RIEN D'AUTRE. Cette méthode ne supprime rien, ne
+  ///    réécrit rien, ne crée ni table ni index, et n'ouvre aucune
+  ///    transaction d'écriture.
+  ///
+  /// GARANTIES SUR LA COMPARAISON CHRONOLOGIQUE
+  ///   `date_course` est écrite en `AAAA-MM-JJ` à largeur FIXE (conversion
+  ///   explicite depuis `ddMMyyyy` dans `pmu_provider.dart`, et
+  ///   `substring(0, 10)` dans `DepotPronosticsExternes`). Sur ce format, la
+  ///   comparaison lexicographique EST la comparaison chronologique. Pour ne
+  ///   pas dépendre de cette seule convention, l'implémentation ne retient que
+  ///   les valeurs réellement conformes à `AAAA-MM-JJ` : une valeur d'une
+  ///   autre forme est IGNORÉE dans le calcul du minimum, jamais convertie ni
+  ///   devinée.
+  ///
+  /// DISTINCTION ABSOLUE — « aucune ligne » ≠ « lecture impossible »
+  ///   • base vide, ou aucune date exploitable → `null` ;
+  /// • erreur de lecture (base fermée, exception SQLite) → l'exception
+  ///   REMONTE. Elle n'est jamais transformée en « base vide » : confondre
+  ///   les deux ferait croire au chemin C qu'il a atteint le fond du stock
+  ///   alors qu'il n'a rien pu lire, et arrêterait définitivement la
+  ///   couverture historique.
+  Future<String?> plusAncienneDatePronostic();
+
   /// Marque UN pronostic comme disposant d'un résultat officiel.
   ///
   /// [empreinte] désigne la ligne : c'est la valeur de la colonne `empreinte`,

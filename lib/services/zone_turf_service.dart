@@ -10,12 +10,21 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../data/connaissances/_acquisition/acquisition_pmu.dart';
 import '../data/connaissances/_adapters/pont_elo.dart';
+import '../data/connaissances/_core/depot.dart' show DepotConnaissances;
 import '../data/connaissances/_core/identifiants.dart' as ident;
 import '../models/zt_models.dart';
 import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
 import 'ia_pronostic_engine.dart';
+import 'chaine_financiere_officielle.dart'
+    show
+        raccorderPronosticsDepuisGroupesL0,
+        PreuveDefinitifL0,
+        raccordementHistoriqueSurPreuves,
+        kMaxPronosticsAgeJours,
+        StatutRaccordement;
+import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
 
 /// Nature de l'issue d'un chargement de programme.
 ///
@@ -461,6 +470,11 @@ class ZoneTurfService {
       // les boucles). Aucune écriture n'a lieu ici.
       final List<EntreeArrivee> arriveesACapturer = <EntreeArrivee>[];
 
+      // ★ CHANTIER 56 / É1-B — CHEMIN B : identités dont l'arrivée est ADMISE.
+      //   Accumulées au même endroit que les entrées L0, donc sous le même
+      //   contrôle d'admission. Transmises telles quelles au raccordement.
+      final List<IdentiteCoursePmu> coursesAdmises = <IdentiteCoursePmu>[];
+
       for (final rJson in reunionsJson) {
         final r = rJson as Map<String, dynamic>;
         final hippo = r['hippodrome'] as Map<String, dynamic>? ?? {};
@@ -631,6 +645,15 @@ class ZoneTurfService {
           );
           if (entree != null) {
             arriveesACapturer.add(entree);
+            // ★ É1-B — l'admission a réussi : l'identité est mémorisée avec
+            //   sa preuve. `construire` refuse une date non réelle, donc
+            //   aucune identité inventée n'entre ici.
+            final idAdmise = IdentiteCoursePmu.construire(
+              date: heureDt,
+              numReunion: numOfficiel,
+              numCourse: numOrdre,
+            );
+            if (idAdmise != null) coursesAdmises.add(idAdmise);
           }
 
           // Charger les partants via API PMU
@@ -729,6 +752,11 @@ class ZoneTurfService {
         arriveesACapturer,
         generationResetAuDemarrage: generationResetAuDemarrage,
         dateStr: dateStr,
+        // ★ CHANTIER 56 / É1-B — CHEMIN B : les courses dont l'arrivée vient
+        //   d'être ADMISE par `depuisJsonCourse`, donc par
+        //   `estArriveeDefinitiveComplete`. C'est la PREUVE de caractère
+        //   définitif : elle est portée jusqu'au raccordement, jamais supposée.
+        coursesAdmises: coursesAdmises,
       );
 
       if (reunions.isEmpty) {
@@ -830,8 +858,17 @@ class ZoneTurfService {
     List<EntreeArrivee> entrees, {
     required int generationResetAuDemarrage,
     required String dateStr,
+    List<IdentiteCoursePmu> coursesAdmises = const <IdentiteCoursePmu>[],
   }) async {
-    if (entrees.isEmpty) return; // rien à écrire : aucun accès au stockage
+    // ⚠️ CHANTIER 56 / É1-B — PLUS DE RETOUR ANTICIPÉ ICI (§9 de la consigne).
+    //
+    //   Avant : `if (entrees.isEmpty) return;` — ce qui rendait le
+    //   rapprochement historique INATTEIGNABLE les jours sans nouvelle arrivée,
+    //   c'est-à-dire précisément quand il est utile. On ne force pas une
+    //   capture artificielle pour le déclencher : on le déclenche pour lui-même.
+    //
+    //   ⚠️ AUCUN ACCÈS AU STOCKAGE L0 N'EST AJOUTÉ quand `entrees` est vide :
+    //      `enregistrerGroupe` n'est simplement pas appelé.
 
     try {
       // Chargement obsolète : un reset a eu lieu pendant l'appel réseau.
@@ -856,11 +893,47 @@ class ZoneTurfService {
       // idempotent de la file d'attente durable (voir `_chargerInterne`).
       await ArriveeOfficielleService.instance.charger();
 
-      final r = await ArriveeOfficielleService.instance.enregistrerGroupe(
-        entrees,
+      // ⚠️ É1-B : écriture L0 SEULEMENT s'il y a quelque chose à écrire.
+      //    L'accès au stockage reste donc strictement celui d'avant.
+      final ResultatEcriture? r = entrees.isEmpty
+          ? null
+          : await ArriveeOfficielleService.instance.enregistrerGroupe(
+              entrees,
+            );
+
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ CHANTIER 56 / É1-B — CHEMIN B : RACCORDEMENT DES PRONOSTICS
+      //
+      //  Ce bloc s'exécute APRÈS que la capture L0 a réussi, et UNIQUEMENT
+      //  pour les courses dont l'arrivée a franchi `estArriveeDefinitiveComplete`
+      //  (`coursesAdmises`). Il ne lit AUCUNE donnée nouvelle, ne fait AUCUNE
+      //  requête réseau, et n'écrit RIEN dans L0.
+      //
+      //  ⚠️ ISOLATION STRICTE — trois protections distinctes :
+      //     • il est dans son PROPRE `try/catch`, donc une erreur SQLite ne
+      //       peut ni annuler la capture L0 déjà écrite, ni remonter au
+      //       chargement du programme ;
+      //     • il ne modifie NI `resultat`, NI les tickets, NI la mémoire IA,
+      //       NI les notifications : aucun de ces objets n'est atteint ici ;
+      //     • la garde de génération est REVÉRIFIÉE juste avant la boucle,
+      //       parce que `enregistrerGroupe` est asynchrone : un reset peut
+      //       être survenu PENDANT l'écriture L0 (§7 de la consigne).
+      // ══════════════════════════════════════════════════════════════════
+      await _raccorderPronosticsDesCoursesAdmises(
+        coursesAdmises: coursesAdmises,
+        entrees: entrees,
+        generationResetAuDemarrage: generationResetAuDemarrage,
       );
 
-      if (kDebugMode) {
+      // ★ CHEMIN C (§9) — RAPPROCHEMENT HISTORIQUE, INDÉPENDANT DE LA CAPTURE.
+      //   Il s'exécute même quand `entrees` est vide : c'est justement le cas
+      //   « aucune nouvelle arrivée ». Il ne fait AUCUN réseau (la signature
+      //   de `raccordementHistoriqueSurPreuves` n'a pas de paramètre pour
+      //   cela) et il travaille sur la SEULE preuve conservée : le dépôt
+      //   officiel, qui porte le drapeau définitif.
+      await _rapprocherHistoriqueE1B(generationResetAuDemarrage);
+
+      if (kDebugMode && r != null) {
         debugPrint('[ZoneTurf] 📥 capture L0 ($dateStr) : '
             '${entrees.length} arrivée(s) définitive(s) complète(s) — '
             'écrites=${r.nbEcrites}, enAttente=${r.nbEnAttente}, '
@@ -877,6 +950,565 @@ class ZoneTurfService {
       }
     }
   }
+
+  /// ★ CHANTIER 56 / É1-B — CHEMIN B (suite) : raccordement des pronostics.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS. Toute erreur est ABSORBÉE et COMPTÉE : elle ne peut
+  ///    donc ni faire échouer le chargement du programme, ni annuler la
+  ///    capture L0 déjà écrite, ni toucher la chaîne financière, ni émettre
+  ///    une notification, ni déclencher un apprentissage.
+  ///
+  /// ★ AUCUN RÉSEAU : les groupes sont lus dans `entrees`, DÉJÀ en main.
+  ///   `raccorderPronosticsDepuisGroupesL0` ne lit que SQLite.
+  ///
+  /// ★ PREUVE PORTÉE, JAMAIS SUPPOSÉE : seules les courses présentes dans
+  ///   `coursesAdmises` sont raccordées, et elles le sont avec
+  ///   [PreuveDefinitifL0.admisDansCeProcessus]. Une entrée L0 présente mais
+  ///   non admise dans cette exécution n'est jamais traitée ici.
+  ///
+  /// ★ REPRISE : un échec laisse la ligne SANS `resultat_officiel`. Elle reste
+  ///   donc dans la population des pronostics à raccorder, et le prochain
+  ///   chargement du programme (ou le rapprochement historique) la reprend.
+  ///   Rien n'est marqué « terminé » à tort.
+  static Future<void> _raccorderPronosticsDesCoursesAdmises({
+    required List<IdentiteCoursePmu> coursesAdmises,
+    required List<EntreeArrivee> entrees,
+    required int generationResetAuDemarrage,
+  }) async {
+    if (coursesAdmises.isEmpty) return;
+
+    // Groupes DÉJÀ en main, indexés par identité — aucune relecture du stockage.
+    final Map<String, List<List<int>>> groupesParCle =
+        <String, List<List<int>>>{};
+    for (final e in entrees) {
+      groupesParCle[e.courseKey] = e.rangs;
+    }
+
+    for (final identite in coursesAdmises) {
+      // ★ §7 — REVÉRIFICATION APRÈS `await` : un reset peut être survenu
+      //   pendant `enregistrerGroupe`. La garde textuellement antérieure ne
+      //   suffit pas ; c'est ici, juste avant l'écriture SQLite, qu'elle doit
+      //   être vraie. Une opération devenue obsolète n'écrit RIEN.
+      if (generationResetAuDemarrage != _generationReset) {
+        if (kDebugMode) {
+          debugPrint('[ZoneTurf] ⏭️ raccordement É1-B abandonné : reset '
+              'survenu pendant la capture ($generationResetAuDemarrage → '
+              '$_generationReset)');
+        }
+        return;
+      }
+
+      final groupes = groupesParCle[identite.courseKey];
+      if (groupes == null || groupes.isEmpty) continue;
+
+      try {
+        await raccorderPronosticsDepuisGroupesL0(
+          identite: identite,
+          groupes: groupes,
+          preuveDefinitif: PreuveDefinitifL0.admisDansCeProcessus,
+        );
+      } catch (e) {
+        // Compté, jamais tu : la ligne reste non rattachée, donc reprenable.
+        _raccordementsEchoues++;
+        if (kDebugMode) {
+          debugPrint('[ZoneTurf] ⚠️ raccordement É1-B '
+              '${identite.courseKey} échoué (absorbé, programme non affecté, '
+              'capture L0 conservée) : $e');
+        }
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  ★ CHANTIER 56 / É1-B — CHEMIN C : ÉTAT DURABLE DU RAPPROCHEMENT
+  //  ═══════════════════════════════════════════════════════════════════════
+  //
+  //  §8 de la consigne exige QUATRE états distincts, et pas un simple booléen
+  //  qui bloquerait définitivement le processus après un échec :
+  //
+  //    • nonCommence  — rien n'a encore été tenté (ou l'état est illisible) ;
+  //    • enCours      — une exécution est en vol (une seule à la fois) ;
+  //    • termine      — la fenêtre a été traitée avec succès ;
+  //    • interrompu   — tentative échouée ou abandonnée : REPRENABLE.
+  //
+  //  « termine » n'est écrit qu'APRÈS une exécution réussie. Un échec écrit
+  //  « interrompu », ce qui autorise explicitement une nouvelle tentative.
+  //
+  //  ⚠️ PERSISTANCE : on utilise `ecrireMeta`/`lireMeta`, déjà présentes dans
+  //     l'interface du dépôt (`depot.dart:596-597`). AUCUNE nouvelle table,
+  //     AUCUNE migration — c'est la contrainte du §7.
+  //
+  //  ⚠️ APRÈS UN RESET (§7) : l'état est lu AVANT l'opération et revérifié
+  //     APRÈS chaque `await`. Si un reset survient, on écrit « interrompu »,
+  //     jamais « termine ».
+  static const String _cleMetaRapprochementE1B = 'e1b_rapprochement_etat';
+
+  /// Horodatage du dernier passage RÉUSSI, stocké SÉPARÉMENT de l'état.
+  /// Une clé distincte évite de changer la forme des valeurs déjà écrites.
+  static const String _cleMetaRapprochementE1BLe = 'e1b_rapprochement_le';
+
+  /// ★ CURSEUR DURABLE DE COUVERTURE HISTORIQUE (§1).
+  ///
+  ///   Valeur : nombre de JOURS de recul du lot à examiner, par rapport à
+  ///   aujourd'hui. `0` = lot le plus récent. Il avance d'un lot à chaque
+  ///   passage RÉUSSI, ce qui permet d'atteindre progressivement des
+  ///   pronostics de 120, 180, 365 jours — sans jamais balayer toute la base
+  ///   en une fois, et sans jamais s'arrêter aux 90 derniers jours.
+  ///
+  ///   ⚠️ Il ne s'agit PAS d'une durée de conservation : les 90 jours de la
+  ///      mémoire IA restent seuls régisseurs de la purge, inchangés.
+  static const String _cleMetaCurseurE1B = 'e1b_rapprochement_curseur';
+
+  /// Nombre de jours couverts par UN lot de rapprochement historique.
+  /// ★ C'est le COÛT d'un passage, JAMAIS la portée de la recherche.
+  static int get tailleLotRapprochementE1B => kMaxPronosticsAgeJours;
+
+  /// Délai au bout duquel un état « termine » ne court-circuite plus rien.
+  ///
+  /// ★ POURQUOI UNE DURÉE, ET NON UN BOOLÉEN DÉFINITIF.
+  ///   §8 interdit tout blocage permanent. Un rapprochement réussi ne doit pas
+  ///   empêcher la découverte de preuves PLUS ANCIENNES (§10 : les pronostics
+  ///   de plus de 90 jours restent couverts) ni d'une preuve arrivée après lui.
+  ///   Une heure est très au-dessus du rythme de rafraîchissement du programme
+  ///   (une passe de rapprochement coûte des lectures SQLite, pas de réseau),
+  ///   et très en dessous de la fenêtre de conservation de 90 jours.
+  static const Duration _delaiRepriseRapprochementE1B = Duration(hours: 1);
+
+  /// Lecture seule de la fenêtre ci-dessus, pour l'audit et les tests.
+  ///
+  /// Aucune règle métier ne la consulte : c'est un paramètre d'ORCHESTRATION
+  /// du seul chemin C, pas une durée de conservation. La conservation des
+  /// pronostics reste régie par les 90 jours de la mémoire IA, inchangés.
+  static Duration get delaiRepriseRapprochementE1B =>
+      _delaiRepriseRapprochementE1B;
+
+  static const String _valNonCommence = 'nonCommence';
+  static const String _valEnCours = 'enCours';
+  static const String _valTermine = 'termine';
+  static const String _valInterrompu = 'interrompu';
+
+  /// Garde NON RÉENTRANTE en mémoire : une seule exécution simultanée dans ce
+  /// processus. Elle ne survit pas au redémarrage — c'est justement pourquoi
+  /// l'état DURABLE ci-dessous existe.
+  static bool _rapprochementE1BEnVol = false;
+
+  // ────────────────────────────────────────────────────────────────────────
+  //  INJECTION DES DÉPENDANCES D'ORCHESTRATION (chantier 56 / É1-B, §8 et §9)
+  //
+  //  ⚠️ CE QUE CES DEUX POINTS D'INJECTION SONT, ET CE QU'ILS NE SONT PAS.
+  //
+  //    Ils ne remplacent PAS `_rapprocherHistoriqueE1B` : la méthode réelle
+  //    s'exécute intégralement, avec son contrôle d'état, sa fenêtre d'une
+  //    heure, son curseur, ses lectures SQLite, ses décisions de raccordement,
+  //    sa persistance de progression, sa gestion d'erreurs et ses protections
+  //    contre les resets. Seules DEUX dépendances externes deviennent
+  //    contrôlables :
+  //      • le DÉPÔT à interroger (en production : `PontElo`, inchangé) ;
+  //      • l'HORLOGE de l'orchestration (en production : `DateTime.now`,
+  //        inchangée).
+  //
+  //    Aucune branche métier alternative n'existe : le même code s'exécute.
+  //    Si aucune dépendance n'est fournie, le comportement est EXACTEMENT
+  //    celui d'avant l'ajout de ces deux champs.
+  //
+  //  ⚠️ POURQUOI UN CHAMP STATIQUE ICI, ET NON UN PARAMÈTRE DE CONSTRUCTEUR :
+  //    `ZoneTurfService` est une classe à méthodes STATIQUES, sans instance ni
+  //    constructeur. Il n'existe donc aucun point d'injection par constructeur
+  //    à étendre. Le champ statique est le seul point d'injection minimal
+  //    possible sans refactorisation architecturale, que la consigne interdit.
+  // ────────────────────────────────────────────────────────────────────────
+
+  /// Dépôt fourni par un test, `null` en production (⇒ `PontElo`).
+  static Future<DepotConnaissances?> Function()? _depotRapprochementE1B;
+
+  /// Horloge fournie par un test, `null` en production (⇒ `DateTime.now`).
+  ///
+  /// ⚠️ PORTÉE STRICTEMENT BORNÉE : elle n'est lue QUE par
+  ///    `_rapprocherHistoriqueE1B`. Elle ne touche ni les horaires de course,
+  ///    ni le T−10, ni les dates PMU, ni aucun mécanisme temporel de l'IA.
+  static DateTime Function()? _horlogeRapprochementE1B;
+
+  /// Configure (ou retire) les dépendances d'orchestration du chemin C.
+  ///
+  /// Appelée avec des arguments `null` (ou sans argument), cette méthode
+  /// rétablit le comportement de production.
+  @visibleForTesting
+  static void configurerDependancesRapprochementE1B({
+    Future<DepotConnaissances?> Function()? fournisseurDepot,
+    DateTime Function()? horloge,
+  }) {
+    _depotRapprochementE1B = fournisseurDepot;
+    _horlogeRapprochementE1B = horloge;
+  }
+
+  /// Horloge effective de l'orchestration : injectée en test, réelle sinon.
+  static DateTime _maintenantRapprochementE1B() =>
+      (_horlogeRapprochementE1B ?? DateTime.now)();
+
+  /// Exécute le VRAI rapprochement historique du chemin C, tel qu'il tourne en
+  /// production, pour l'audit et les tests.
+  ///
+  /// ⚠️ C'est un POINT D'ENTRÉE, pas un double : la méthode déléguée est celle
+  ///    du programme. La génération de reset courante est photographiée comme
+  ///    le fait `chargerProgramme`.
+  @visibleForTesting
+  static Future<void> executerRapprochementHistoriqueE1BPourTest() =>
+      _rapprocherHistoriqueE1B(_generationReset);
+
+  /// Clé méta du curseur, exposée en LECTURE SEULE pour les tests.
+  ///
+  /// Aucune règle métier ne s'en sert : c'est le nom d'une clé, pas un
+  /// paramètre de décision.
+  @visibleForTesting
+  static String get cleMetaCurseurE1BPourTest => _cleMetaCurseurE1B;
+
+  /// Clé méta de l'état durable, exposée en LECTURE SEULE pour les tests.
+  @visibleForTesting
+  static String get cleMetaEtatRapprochementE1BPourTest =>
+      _cleMetaRapprochementE1B;
+
+  /// Clé méta de l'horodatage du dernier succès, exposée en LECTURE SEULE.
+  @visibleForTesting
+  static String get cleMetaHorodatageRapprochementE1BPourTest =>
+      _cleMetaRapprochementE1BLe;
+
+  /// État durable courant du rapprochement, pour l'audit et les tests.
+  static String? etatRapprochementE1B;
+
+  /// Nombre de courses examinées lors du dernier rapprochement réussi.
+  static int dernierRapprochementExaminees = 0;
+
+  /// Nombre de pronostics rattachés lors du dernier rapprochement réussi.
+  static int dernierRapprochementMarquees = 0;
+
+  /// Rapprochement historique du chemin C, borné et reprenable.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS. Toute erreur est absorbée, l'état durable passe à
+  ///    « interrompu », et AUCUNE capture L0 n'est annulée.
+  static Future<void> _rapprocherHistoriqueE1B(
+    int generationResetAuDemarrage,
+  ) async {
+    // ① UNE SEULE EXÉCUTION SIMULTANÉE.
+    if (_rapprochementE1BEnVol) return;
+
+    // ★ DÉPÔT : celui fourni par un test s'il existe, `PontElo` sinon.
+    //   En production, `_depotRapprochementE1B` est `null` : le comportement
+    //   est identique à celui d'avant l'ajout de ce point d'injection.
+    final DepotConnaissances? depot = _depotRapprochementE1B != null
+        ? await _depotRapprochementE1B!()
+        : PontElo.instance.depotPourSauvegarde;
+    if (depot == null) return; // dépôt non ouvert : rien à faire, rien à écrire
+
+    _rapprochementE1BEnVol = true;
+    String etatEcrit = _valInterrompu;
+    try {
+      // ② LIRE L'ÉTAT DURABLE. Sur une relance du processus, « enCours »
+      //    signifie qu'une exécution a été INTERROMPUE : c'est reprenable.
+      final lit = await depot.lireMeta(_cleMetaRapprochementE1B);
+      // Aucun état durable lisible ⇒ « nonCommence » : rien n'a encore été
+      // tenté dans une exécution précédente. Ce n'est PAS « termine ».
+      etatRapprochementE1B = lit ?? _valNonCommence;
+
+      // ② bis — LE COURT-CIRCUIT « termine » EST BORNÉ DANS LE TEMPS (§8).
+      //
+      //   Un état « termine » durable et sans échéance serait un BLOCAGE
+      //   PERMANENT : les pronostics de plus de 90 jours, que §10 exige de
+      //   couvrir, ne seraient jamais examinés, et une preuve arrivée APRÈS le
+      //   passage ne serait jamais consommée. C'est exactement ce que §8
+      //   interdit (« aucun blocage définitif »).
+      //
+      //   ⚠️ L'horodatage est écrit À CÔTÉ de l'état, dans une seconde clé méta
+      //      (aucune nouvelle table, aucune migration) : ajouter un suffixe à la
+      //      valeur aurait changé la valeur des clés déjà écrites par une
+      //      version antérieure.
+      final horodatageTermine = await depot.lireMeta(_cleMetaRapprochementE1BLe);
+      if (lit == _valTermine && horodatageTermine != null) {
+        final quand = DateTime.tryParse(horodatageTermine);
+        if (quand != null) {
+          final age = _maintenantRapprochementE1B().difference(quand);
+          if (age < _delaiRepriseRapprochementE1B) {
+            // Passage récent et réussi : on ne refait pas le travail maintenant.
+            // Ce n'est PAS définitif — c'est borné par `_delaiReprise...`.
+            return;
+          }
+        }
+      }
+
+      // ③ MARQUER « enCours » AVANT le travail, pour qu'une interruption
+      //    laisse une trace lisible plutôt qu'un silence.
+      await depot.ecrireMeta(_cleMetaRapprochementE1B, _valEnCours);
+      etatRapprochementE1B = _valEnCours;
+
+      // ④ FENÊTRE GLISSANTE PAR LOTS (§1 de la consigne de clôture).
+      //
+      //   ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI. La version précédente examinait
+      //   TOUJOURS l'intervalle [aujourd'hui-90j, aujourd'hui]. Un pronostic de
+      //   200 jours était donc STRUCTURELLEMENT inatteignable par le chemin C :
+      //   les 90 jours servaient de LIMITE DE RECHERCHE, ce que la consigne
+      //   interdit. Ils ne sont qu'une durée de CONSERVATION.
+      //
+      //   CORRECTION : le lot examiné est choisi par un CURSEUR DURABLE qui
+      //   recule d'un lot à chaque passage RÉUSSI, jusqu'à la plus ancienne
+      //   ligne réellement présente en base, puis repart du présent. La
+      //   couverture est donc PROGRESSIVE et COMPLÈTE, sans balayage intégral.
+      //
+      //   ⚠️ La taille du lot (90 jours) reste bornée : c'est le COÛT d'un
+      //      passage, jamais la portée de la recherche.
+      final aujourdhui = _maintenantRapprochementE1B();
+      final jourCourant =
+          DateTime(aujourdhui.year, aujourdhui.month, aujourdhui.day);
+
+      // Recul du curseur : une seule lecture méta, déjà existante.
+      //
+      // ⚠️ Un curseur illisible ou négatif repart de `0`, c'est-à-dire du lot
+      //    le plus récent. Ce n'est pas un blocage : au pire, la couverture
+      //    recommence par le présent, ce qui est TOUJOURS correct.
+      final curseurTexte = await depot.lireMeta(_cleMetaCurseurE1B);
+      var recul = int.tryParse(curseurTexte ?? '') ?? 0;
+      if (recul < 0) recul = 0;
+
+      final dateFinLot = jourCourant.subtract(Duration(days: recul));
+      final dateDebutLot =
+          dateFinLot.subtract(const Duration(days: kMaxPronosticsAgeJours - 1));
+
+      final rapport = await raccordementHistoriqueSurPreuves(
+        dateDebut: dateDebutLot,
+        dateFin: dateFinLot,
+        maxJours: kMaxPronosticsAgeJours,
+        fournisseurDepot: () async => depot,
+      );
+
+      // ⑤ §7 — RÉVÉRIFICATION APRÈS `await` : un reset survenu pendant le
+      //    traitement rend le résultat OBSOLÈTE. On n'écrit alors PAS
+      //    « termine » : l'opération est déclarée interrompue.
+      if (generationResetAuDemarrage != _generationReset) {
+        etatEcrit = _valInterrompu;
+        if (kDebugMode) {
+          debugPrint('[ZoneTurf] ⏭️ rapprochement É1-B non concluant : reset '
+              'survenu pendant le traitement');
+        }
+      } else if (rapport.statut == StatutRaccordement.erreur ||
+          rapport.statut == StatutRaccordement.depotIndisponible) {
+        etatEcrit = _valInterrompu;
+      } else {
+        // ═══════════════════════════════════════════════════════════════════
+        //  SUCCÈS D'UN LOT — CE N'EST PAS « TOUT LE RAPPROCHEMENT EST FAIT ».
+        //
+        //  ⚠️ DISTINCTION VOULUE PAR LA CONSIGNE (§3) : l'état `termine`
+        //     qualifie LA RÉUSSITE DE CE LOT, pas l'achèvement de la
+        //     couverture historique. Le curseur, lui, continue d'avancer vers
+        //     le passé à chaque passage réussi.
+        //
+        //  ⚠️ L'AVANCEMENT DU CURSEUR EST ÉCRIT ICI, DANS LE `try`, ET NON
+        //     DANS LE `finally`. Un avancement décidé sur un résultat que le
+        //     `finally` a ensuite surclassé en `interrompu` (échec d'écriture
+        //     d'état) aurait fait PERDRE une tranche : le lot suivant sauterait
+        //     par-dessus les jours que personne n'a examinés.
+        // ═══════════════════════════════════════════════════════════════════
+        etatEcrit = _valTermine;
+        dernierRapprochementExaminees = rapport.examinees;
+        dernierRapprochementMarquees = rapport.marquees;
+
+        await _avancerCurseurRapprochementE1B(
+          depot: depot,
+          jourCourant: jourCourant,
+          reculCourant: recul,
+        );
+      }
+    } catch (e) {
+      etatEcrit = _valInterrompu;
+      if (kDebugMode) {
+        debugPrint('[ZoneTurf] ⚠️ rapprochement É1-B échoué (absorbé, '
+            'programme et capture L0 non affectés) : $e');
+      }
+    } finally {
+      _rapprochementE1BEnVol = false;
+      try {
+        await depot.ecrireMeta(_cleMetaRapprochementE1B, etatEcrit);
+        etatRapprochementE1B = etatEcrit;
+        // L'horodatage n'est posé QUE sur un succès réel : c'est lui qui borne
+        // le court-circuit « termine ». Un échec ne doit pas repousser la
+        // reprise d'une heure.
+        if (etatEcrit == _valTermine) {
+          await depot.ecrireMeta(
+            _cleMetaRapprochementE1BLe,
+            _maintenantRapprochementE1B().toUtc().toIso8601String(),
+          );
+        }
+      } catch (_) {
+        // Un échec d'écriture d'état ne doit rien casser : au pire, la
+        // prochaine exécution retentera. Ce n'est pas une erreur métier.
+      }
+    }
+  }
+
+  /// Fait avancer le curseur de couverture historique APRÈS un lot réussi.
+  ///
+  /// ═══════════════════════════════════════════════════════════════════════
+  ///  LES SEPT GARANTIES DU §3, ET COMMENT CHACUNE EST TENUE ICI.
+  ///
+  ///  1. COUVERTURE JUSQU'AU PLUS ANCIEN PRONOSTIC RÉELLEMENT PRÉSENT.
+  ///     La borne de fin de progression n'est pas une constante : elle est lue
+  ///     dans la base (`plusAncienneDatePronostic`). Aucune date plancher
+  ///     arbitraire n'existe dans ce code.
+  ///
+  ///  2. PROGRESSION EFFECTIVE ENTRE LES LOTS.
+  ///     Chaque succès ajoute exactement `kMaxPronosticsAgeJours` au recul.
+  ///     Le curseur ne peut donc pas rester sur place après un succès.
+  ///
+  ///  3. CONSERVATION DU DERNIER POINT RÉELLEMENT RÉUSSI.
+  ///     L'écriture n'a lieu que dans la branche de succès de l'appelant. Un
+  ///     lot interrompu ou en erreur ne déplace RIEN : il sera rejoué.
+  ///
+  ///  4. ABSENCE DE JOURNÉE OUBLIÉE ENTRE DEUX FENÊTRES.
+  ///     ⚠️ C'est le point le plus facile à casser, et la raison pour laquelle
+  ///        l'arithmétique est écrite explicitement ci-dessous. Les fenêtres
+  ///        doivent être CONTIGUËS, sans trou et sans recouvrement inutile.
+  ///
+  ///  5. ABSENCE DE BLOCAGE PERMANENT APRÈS ERREUR.
+  ///     Un échec laisse le curseur intact ; le passage suivant (borné à une
+  ///     heure) rejoue le MÊME lot. Rien n'interdit de réessayer.
+  ///
+  ///  6. ABSENCE DE BOUCLE INFINIE.
+  ///     La progression est STRICTEMENT MONOTONE sur un cycle (le recul
+  ///     augmente de `kMaxPronosticsAgeJours` à chaque succès) et repart à `0`
+  ///     une fois le fond atteint. Le nombre de passages pour couvrir une
+  ///     profondeur `D` est donc au plus `D / 90 + 1` : fini par construction.
+  ///
+  ///  7. PRISE EN COMPTE DES NOUVEAUX PRONOSTICS IMPORTÉS OU RESTAURÉS.
+  ///     Le fond est RELU à chaque passage. Un pronostic plus ancien importé
+  ///     après coup abaisse la borne, donc allonge la couverture — il n'est
+  ///     jamais ignoré.
+  ///
+  ///  ⚠️ CE QUE CETTE MÉTHODE NE FAIT PAS : elle ne choisit pas la date
+  ///     minimale (elle la LIT), elle ne supprime rien, elle ne crée ni table
+  ///     ni index, et elle n'écrit qu'une seule clé méta déjà existante.
+  /// ═══════════════════════════════════════════════════════════════════════
+  static Future<void> _avancerCurseurRapprochementE1B({
+    required DepotConnaissances depot,
+    required DateTime jourCourant,
+    required int reculCourant,
+  }) async {
+    // ── ARITHMÉTIQUE DES FENÊTRES — EXPLICITE, POURQUOI ELLE EST CELLE-CI ──
+    //
+    //   Un lot courant couvre `[F - (T-1), F]` où `F = jourCourant - recul`
+    //   et `T = kMaxPronosticsAgeJours`. Il examine donc exactement `T` jours.
+    //
+    //   Le lot SUIVANT doit commencer le jour qui PRÉCÈDE immédiatement le
+    //   début du lot courant, sinon une journée n'est jamais examinée :
+    //       début suivant   = F - (T-1) - 1 = F - T
+    //       fin suivante    = F - T
+    //   ce qui correspond à un recul de `recul + T`. Le recouvrement est donc
+    //   d'EXACTEMENT zéro jour, et le trou d'EXACTEMENT zéro jour.
+    //
+    //   ⚠️ Une progression de `T - 1` aurait laissé UNE JOURNÉE DE TROU à
+    //      chaque lot, et une progression de `T + 1` aurait laissé une journée
+    //      non examinée elle aussi (le jour F - T serait sauté).
+    final prochainRecul = reculCourant + kMaxPronosticsAgeJours;
+
+    // ── BORNE DE FIN : LE FOND RÉEL DU STOCK, LU DANS LA BASE ──────────────
+    //
+    //   Une erreur de lecture REMONTE (elle n'est pas convertie en « base
+    //   vide ») et fait échouer ce passage : le curseur reste alors sur le lot
+    //   courant, qui sera rejoué. C'est volontaire — avancer sans savoir où
+    //   est le fond reviendrait à parier sur la profondeur du stock.
+    final plusAncienneTexte = await depot.plusAncienneDatePronostic();
+    // ★ DEUX LECTIONS DE LA MÊME DATE, ET POURQUOI ELLES SONT DISTINCTES.
+    //
+    //   Le dépôt ne rend que des dates de FORME `AAAA-MM-JJ` et
+    //   CALENDAIREMENT VALIDES (il le prouve par un aller-retour de
+    //   formatage). Une valeur rendue ici est donc déjà sûre ; mais la
+    //   conversion en `DateTime` est refaite avec le MÊME critère d'aller-retour,
+    //   pour que le curseur ne puisse pas avancer sur une date simplement
+    //   NORMALISÉE par l'analyseur de Dart.
+    //
+    //   ⚠️ `DateTime.tryParse` ne rejette pas les dates impossibles, il les
+    //      décale : mesure — '2026-02-31' → 2026-03-03, '2026-13-01' → 2027-01-01.
+    //      Sans l'aller-retour ci-dessous, la borne de fin du curseur pourrait
+    //      être calculée sur une date qui n'a jamais existé.
+    final DateTime? plusAncienne = _dateCalendairementValide(plusAncienneTexte);
+
+    // Début (inclus) du lot suivant.
+    final debutSuivant =
+        jourCourant.subtract(Duration(days: prochainRecul));
+
+    // ── ★ DÉFAUT MESURÉ ET CORRIGÉ : LE FOND INDÉTERMINABLE ────────────────
+    //
+    //   `plusAncienneDatePronostic()` rend `null` dans DEUX cas distincts :
+    //     (a) le stock est VIDE — il n'y a rien à couvrir ;
+    //     (b) le stock n'a AUCUNE date exploitable (formes non conformes, ou
+    //         dates impossibles au calendrier) — il y a des lignes, mais
+    //         aucune borne de fin n'est connaissable.
+    //
+    //   ⚠️ AVANT CETTE CORRECTION, le cas (b) faisait DÉRIVER le curseur sans
+    //      borne : la remise à `'0'` était conditionnée par `plusAncienne !=
+    //      null`, donc jamais atteinte. Mesure sur une base de 3 lignes toutes
+    //      impossibles : le curseur a reculé 90 → 180 → 270 → 360 → 450 sur
+    //      cinq passages « terminés », chacun examinant une fenêtre de plus en
+    //      plus ANCIENNE, donc de plus en plus vide. La couverture s'éloignait
+    //      indéfiniment du présent sans jamais examiner les lignes du stock.
+    //
+    //   CORRECTION : quand le fond n'est pas déterminable, le lot suivant
+    //   repart du PRÉSENT, exactement comme lorsqu'il dépasserait le fond.
+    //   C'est le principe « LE DOUTE CONSERVE » : on ne conclut pas que le
+    //   stock est épuisé (rien n'est marqué définitivement terminé), on
+    //   revient à la seule fenêtre dont on sait qu'elle contient les données
+    //   récentes. Aucune date n'est inventée, aucune ligne n'est supprimée,
+    //   aucune erreur n'est présentée comme un succès — l'état durable reste
+    //   `termine` pour CE lot, ce qui est exact : le lot a bien été traité.
+    //
+    //   Coût : un lot par passage, comme avant. Aucune boucle, aucune
+    //   répétition non bornée.
+    if (plusAncienne == null) {
+      // Cas (a) stock vide : repartir du présent est neutre.
+      // Cas (b) fond indéterminable : repartir du présent est la seule
+      // position dont la pertinence soit démontrable.
+      await depot.ecrireMeta(_cleMetaCurseurE1B, '0');
+      return;
+    }
+
+    if (debutSuivant.isBefore(plusAncienne)) {
+      // ── LE LOT SUIVANT DÉPASSERAIT LE FOND RÉEL ─────────────────────────
+      //
+      //   Couvrir davantage serait possible mais inutile : le lot suivant
+      //   commencerait AVANT la plus ancienne ligne présente, donc n'examinerait
+      //   aucune journée supplémentaire. Le cycle repart du PRÉSENT, ce qui
+      //   permet de consommer les preuves arrivées depuis (§10) sans jamais
+      //   s'arrêter définitivement.
+      await depot.ecrireMeta(_cleMetaCurseurE1B, '0');
+      return;
+    }
+
+    await depot.ecrireMeta(_cleMetaCurseurE1B, '$prochainRecul');
+  }
+
+  /// Convertit un `AAAA-MM-JJ` en `DateTime` SEULEMENT si la date existe
+  /// réellement au calendrier ; rend `null` sinon.
+  ///
+  /// ⚠️ POURQUOI PAS `DateTime.tryParse` SEUL — MESURÉ :
+  ///    `tryParse` NORMALISE au lieu de rejeter. `'2026-02-31'` donne
+  ///    `2026-03-03`, `'2026-13-01'` donne `2027-01-01`. Le résultat n'est donc
+  ///    pas `null`, et un contrôle de nullité seul laisserait passer une date
+  ///    impossible. L'aller-retour de formatage est ce qui la distingue :
+  ///    une date valide se réécrit à l'identique, une date normalisée non.
+  static DateTime? _dateCalendairementValide(String? iso) {
+    if (iso == null) return null;
+    final v = iso.trim();
+    if (v.length != 10) return null;
+    final parsee = DateTime.tryParse(v);
+    if (parsee == null) return null;
+    if (parsee.toIso8601String().substring(0, 10) != v) return null;
+    return DateTime.utc(parsee.year, parsee.month, parsee.day);
+  }
+
+  /// Nombre de raccordements É1-B échoués pendant la vie du processus.
+  /// Compteur de DIAGNOSTIC : lu par aucune règle métier, il rend visible ce
+  /// qu'un `try/catch` aurait sinon rendu muet (§8 de la consigne É1-B).
+  static int _raccordementsEchoues = 0;
+
+  /// Lecture seule du compteur ci-dessus, pour l'audit et les tests.
+  /// Aucune règle métier ne la consulte : ce n'est pas une décision.
+  static int get raccordementsE1BEchoues => _raccordementsEchoues;
 
   // ──────────────────────────────────────────────────────────────────
   // CHARGER LES PARTANTS D'UNE COURSE via API PMU

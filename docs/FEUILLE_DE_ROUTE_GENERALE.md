@@ -3542,3 +3542,142 @@ schéma, implémenter ou activer É1-C, passer à É4, fusionner M1 et M2, crée
 secondaire, rouvrir un chantier terminé.
 
 **Fin §22.**
+
+---
+
+## §23 — CHANTIER 56 / É1-B — CLÔTURE (révision R5, 3 décembre 2026)
+
+**Statut : É1-B TERMINÉ. É1 reste OUVERTE (É1-C non implémentée).**
+
+### §23.1 — Résultats mesurés de la clôture
+
+| Élément | Valeur `[MESURÉ]` |
+|---|---|
+| Suite complète | **4 577 réussis, 1 skip historique, 0 échec** |
+| Suites É1 (7 fichiers) | **130 réussis** |
+| Suites protégées B1-T12 et F1–F6 | **479 réussis** |
+| `flutter analyze lib` | **`No issues found!`** |
+| Intégrité SQLite | `PRAGMA integrity_check` = `ok`, `foreign_key_check` = aucune violation |
+| Version de schéma | **4 — inchangée** |
+| Suppressions de pronostics | **aucune** |
+| Fichiers IA protégés modifiés | **aucun** (`git diff` vide) |
+| Fichiers d'étude | **46** — aucune suppression |
+
+### §23.2 — Couverture historique complète par lots
+
+`[MESURÉ]` Le défaut « chemin C figé sur les 90 derniers jours » est corrigé par
+un **curseur durable** dans la table `meta` (clé `e1b_rapprochement_curseur`),
+qui recule de **exactement 90 jours** par lot réussi — recouvrement nul, trou
+nul — jusqu'à la plus ancienne ligne **réellement présente**, puis repart du
+présent. Les 90 jours sont une **durée de conservation**, jamais une **limite de
+recherche**.
+
+`[MESURÉ]` Trois garanties de non-blocage : (a) l'avancement est écrit dans la
+branche de **succès**, jamais dans le `finally` ; (b) si le lot suivant
+dépasserait le fond réel, retour au présent ; (c) **si le fond est
+indéterminable, retour au présent également** (défaut réel reproduit puis
+corrigé — voir §23.8).
+
+### §23.3 — Les trois chemins
+
+| Chemin | Propriétaire | Réseau | Rôle |
+|---|---|---|---|
+| **A** | `ServiceGainsTardifs` | oui (chargeur injectable) | autorité des gains tardifs et de la décision B1-T12 |
+| **B** | `ZoneTurfService._capturerArriveesOfficielles` | oui | capture L0 + raccordement des **courses admises** dans ce processus |
+| **C** | `ZoneTurfService._rapprocherHistoriqueE1B` | **non** | couverture historique sur les preuves **déjà en base** |
+
+`[DÉRIVÉ]` Aucun chemin ne remplace les deux autres ; C ne fait aucune requête
+réseau et ne lit que SQLite.
+
+### §23.4 — Priorité des véritables actualisations PMU
+
+`[DÉRIVÉ]` Une réponse PMU **définitive** remplace une réponse **provisoire**
+(`resultat_officiel_repository.dart:728`). Deux arrivées **définitives**
+divergentes ne s'écrasent pas : le résultat **local est conservé** et un
+`conflitDefinitif` est enregistré (`:745-761`). Le même fait donne une fusion des
+rapports (`:762-773`).
+
+### §23.5 — Protection contre les anciennes archives
+
+`[DÉRIVÉ]` Une preuve **L0** n'est jamais auto-suffisante : `_decoderShard`
+n'applique pas `estArriveeDefinitiveComplete`. Une entrée L0 présente mais **non
+admise dans ce processus** n'est jamais traitée par le chemin B
+(`PreuveDefinitifL0.admisDansCeProcessus`). Une arrivée provisoire ne rattache
+**rien** (test U7).
+
+### §23.6 — Gestion des contradictions
+
+`[DÉRIVÉ]` Une contradiction est **conservée**, jamais résolue silencieusement :
+`StatutRaccordement.contradictionConservee`, `RapportRaccordement.conflits`,
+ligne écrite dans la table `conflits`. Aucune publication n'est datée, donc
+aucune chronologie n'est inventée.
+
+### §23.7 — Protection transactionnelle et reprise
+
+`[DÉRIVÉ]` Écriture atomique via `depot.transaction()` avec **relecture sous
+verrou** ; `_ZoneTxn` pour l'imbrication réelle, `_chaineTransactions` pour la
+sérialisation. Un reset survenu pendant le traitement **interdit** l'état
+`termine` (S1). Un échec déclare `interrompu` et **n'avance pas** le curseur
+(S3, R4, R5). La progression survit au redémarrage (R6, R7).
+
+### §23.8 — Défaut réel reproduit et corrigé en clôture
+
+`[MESURÉ]` Base dont **aucune** date n'est exploitable ⇒ le curseur reculait
+sans borne : `90 → 180 → 270 → 360 → 450` sur cinq passages « terminés »,
+chacun examinant une fenêtre de plus en plus **vide**. **Cause** : la remise à
+`'0'` était conditionnée par `plusAncienne != null`. **Correction minimale** :
+si le fond est indéterminable, retour au présent — « **le doute conserve** ».
+Aucune date inventée, aucune suppression, aucune erreur présentée comme un
+succès. Couvert par le groupe **W** (6 tests, W1–W6).
+
+### §23.9 — B1-T12 sur le chemin réel
+
+`[MESURÉ]` Les trois situations sont démontrées par U1–U7 sur
+`ServiceGainsTardifs.appliquerCourse` réelle : CAS B (identique ⇒
+`appliqueEtNotifie`, 1 notification), CAS C (divergent ⇒ `divergenceNotifiee`,
+Accepter/Refuser, aucune décision automatique), CAS A (aucun gain manuel ⇒
+`appliqueSilencieusement`, **aucune** notification). U5 prouve l'absence de
+doublon, U6 la persistance de l'attente, U7 le refus d'une arrivée provisoire.
+
+### §23.10 — Intégrité de l'IA
+
+`[MESURÉ]` V1/V2/V3 : empreinte de **tout l'état IA persisté** identique
+avant/après, avec **contrôle positif** (V3) prouvant que l'empreinte détecte une
+vraie modification. Aucun accesseur ajouté à `ia_memory_service.dart`.
+
+### §23.11 — Performances mesurées (SYNTHÉTIQUES)
+
+`[MESURÉ]` M1 : 2 lectures / 1 écriture / 1 transaction, 40 ms. M2 : 90 lectures
+pour 90 jours (180 lignes), 0 écriture sans preuve, 139 ms. M2b : 0 lecture sur
+intervalle refusé. **M2c** : curseur à `90` après un lot sur **300 lignes**,
+122 ms.
+
+`[DÉRIVÉ]` **Ces mesures portent sur le volume effectivement construit dans les
+tests.** Ce ne sont **pas** des garanties de performance maximale sur les futures
+archives.
+
+### §23.12 — Rectification : le plafond de 600 ne borne pas la table
+
+`[MESURÉ]` `_maxPronostics = 600` est propre à la **mémoire IA active**
+(`ia_memory_service.dart:181`) et n'est référencé par aucune requête SQLite.
+**Preuve** : 700 pronostics insérés, **700 comptés** (dont 650 avec
+`resultat_officiel`). Aucun `DELETE FROM pronostics` dans `lib/`. Aucun `LIMIT`
+sur la lecture. La table est donc **sans borne de volume**, et les pronostics
+archivés sont conservés **sans limite de durée** (D8).
+
+### §23.13 — Limites résiduelles acceptées
+
+Mesures synthétiques. Concurrence démontrée dans un seul isolate. Aucune
+information permettant d'établir la chronologie de publication de deux réponses
+PMU contradictoires. État IA vérifié par le disque, sans accès aux états purement
+en RAM. Aucun accès supplémentaire aux fichiers IA protégés.
+
+### §23.14 — Point d'arrêt
+
+**É1-B est terminée.** É1 reste **ouverte** : É1-C (conception de la purge
+SQLite) n'est **pas** implémentée, et ne doit pas l'être sans décision écrite.
+Restent interdits sans décision : écrire un exécuteur de purge SQLite, supprimer
+un pronostic, modifier un mécanisme IA, modifier une règle financière, migrer le
+schéma, passer à É4, créer une branche secondaire, pousser sur GitHub.
+
+**Fin §23.**

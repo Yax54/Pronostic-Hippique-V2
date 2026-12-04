@@ -626,9 +626,38 @@ Ces éléments **ne sont pas du chantier 56** mais **ne doivent pas être perdus
 7. **Ne rouvrir aucun chantier terminé.**
 8. **Attendre les réponses aux trois questions du §9.1** avant d'écrire une ligne d'É1-C.
 
-**Le premier sujet concret de la reprise est le §9, point 1 : le raccordement
-effectif à un déclencheur de production.** Rien d'autre ne peut être décidé
-avant les réponses du §9.1.
+### ⚠️ MISE À JOUR DU 3 DÉCEMBRE 2026 — É1-B EST TERMINÉE
+
+`[MESURÉ]` É1-B est close : suite complète **4 577 réussis / 1 skip historique /
+0 échec**, `flutter analyze lib` = `No issues found!`, schéma v4 inchangé,
+aucune suppression, aucun fichier IA protégé modifié, 46 fichiers d'étude
+conservés. Détail complet dans `docs/RAPPORT_E1B_CHEMIN_C_ET_B1T12_CHANTIER56.md`
+et `docs/FEUILLE_DE_ROUTE_GENERALE.md` §23.
+
+**Ce qui a été livré depuis ce document :**
+
+1. Couverture historique **complète par lots** — curseur durable dans `meta`,
+   +90 jours par lot réussi, recouvrement et trou nuls, jusqu'à la plus ancienne
+   ligne réellement présente. Le défaut « chemin C figé sur 90 jours » est
+   corrigé ; les 90 jours sont une durée de conservation, jamais une limite de
+   recherche.
+2. `plusAncienneDatePronostic()` — lecture seule, `MIN()` **avec** filtre de
+   forme **et** de calendrier dans la requête (mesuré : `MIN()` est
+   lexicographique, et `DateTime.tryParse` **normalise** `2026-02-31` en
+   `2026-03-03`).
+3. Trois points d'injection minimaux (chargeur de résultat, fournisseur de
+   dépôt, horloge), sans effet en production (T1, T2).
+4. Les trois situations **B1-T12 sur le chemin réel** (U1–U7) et l'**absence
+   d'apprentissage supplémentaire** mesurée par empreinte avec contrôle positif
+   (V1–V3).
+5. Un **défaut réel reproduit puis corrigé** en clôture : une base dont aucune
+   date n'est exploitable faisait dériver le curseur sans borne
+   (`90→180→270→360→450`). Correction minimale « le doute conserve » : retour au
+   présent quand le fond est indéterminable. Groupe **W** (6 tests).
+
+**Le premier sujet de la reprise n'est donc plus le déclencheur de production,
+mais la CONCEPTION D'É1-C** (purge SQLite), qui reste entièrement à définir et
+ne doit pas être implémentée sans décision écrite.
 
 ---
 
@@ -636,8 +665,8 @@ avant les réponses du §9.1.
 
 Par honnêteté et conformément à `RA13` :
 
-- Il **ne prouve pas** que la protection des pronostics SQLite est active. **Elle ne l'est pas.**
-- Il **ne prouve pas** que le volume de la table `pronostics` est acceptable. **Il n'est pas mesuré.**
+- Il **ne prouve pas** que la protection des pronostics SQLite est active. **Elle ne l'est pas** (É1-C non implémentée).
+- Il **ne prouve pas** que le volume de la table `pronostics` est acceptable. **Il n'est pas mesuré sur données réelles.** `[MESURÉ]` La table est **sans borne de volume** : `_maxPronostics = 600` ne concerne que la mémoire IA active. 700 lignes ont été insérées et comptées. Les mesures de coût (122 ms pour un lot de 90 jours sur 300 lignes) sont **synthétiques** et ne constituent pas une garantie de performance maximale sur les futures archives.
 - Il **ne prouve pas** que le raccordement fonctionnera en production réelle : il n'a été exercé que sur `sqfliteFfi` et des données synthétiques `[MESURÉ]`.
 - Il **ne prouve pas** que les 18 coefficients sont nuls — **il dit l'inverse** : ils sont non démontrés et non mesurables.
 - Il **ne prouve pas** que l'ordre `É0 → É1 → É4 → É2 …` est optimal ; il **atteste** qu'il est **validé**.

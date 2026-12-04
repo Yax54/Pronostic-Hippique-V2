@@ -65,6 +65,30 @@ import '../services/gains_tardifs_notifies_store.dart';
 import '../services/gains_tardifs_regles.dart';
 import 'branchement_verdict_course.dart';
 import 'resolution_gain_ticket_pmu.dart' show ResultatOfficielCourse;
+// ── CHANTIER 56 / É1-B — conservation des pronostics SQLite ────────────────
+//    Ces deux symboles sont les SEULS points d'entrée utilisés par ce fichier
+//    pour la conservation. Aucun autre symbole de la chaîne officielle n'est
+//    importé : la dépendance reste minimale et sans effet sur les gains.
+import 'chaine_financiere_officielle.dart'
+    show
+        raccorderResultatOfficielDejaObtenu,
+        persisterResultatOfficielDejaObtenu,
+        RapportRaccordement,
+        StatutRaccordement;
+import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
+
+/// Signature EXACTE du chargeur de résultat officiel d'une course.
+///
+/// ★ É1-B (§5) — Un `typedef` plutôt qu'une nouvelle classe : il décrit la
+///   dépendance sans en créer une seconde implémentation. La fonction de
+///   production `chargerResultatOfficielCourse` y satisfait telle quelle,
+///   ce qui garantit qu'aucune conversion n'est nécessaire en production.
+typedef ChargeurResultatOfficielCourse = Future<ResultatOfficielCourse?>
+    Function({
+  required DateTime date,
+  required int numReunion,
+  required int numCourse,
+});
 
 /// Issue d'un cycle de rattrapage, ticket par ticket. FERMÉE : aucun cas
 /// « autre » ne peut masquer une situation non prévue.
@@ -161,12 +185,49 @@ class ServiceGainsTardifs {
   /// Nombre de cycles terminés, pour l'observabilité (jamais une preuve).
   int cyclesTermines = 0;
 
+  /// ── CHANTIER 56 / É1-B — OBSERVABILITÉ DE LA CONSERVATION ───────────────
+  ///
+  /// Compteurs de diagnostic. Ils ne sont lus par AUCUNE règle métier, ne
+  /// modifient AUCUN gain, et ne conditionnent AUCUNE notification : ce sont
+  /// des traces, pas des décisions. Ils existent parce qu'une erreur de
+  /// conservation interceptée doit rester VISIBLE (§8 : « une erreur
+  /// interceptée par un try/catch ne doit pas devenir une erreur silencieusement
+  /// abandonnée ») — la course reste par ailleurs candidate au cycle suivant.
+  int raccordementsEchoues = 0;
+
+  /// Dernier rapport de raccordement obtenu, `null` si aucun n'a encore eu lieu.
+  RapportRaccordement? dernierRaccordement;
+
   ServiceGainsTardifs({
     required this.provider,
     required this.detecteur,
     required this.memoire,
     DateTime Function()? horloge,
-  }) : horloge = horloge ?? DateTime.now;
+    ChargeurResultatOfficielCourse? chargeurResultat,
+  })  : horloge = horloge ?? DateTime.now,
+        _chargeurResultat = chargeurResultat ?? chargerResultatOfficielCourse;
+
+  /// Chargeur du résultat officiel d'UNE course.
+  ///
+  /// ★ CHANTIER 56 / É1-B — POINT D'INJECTION (§5 de la consigne de clôture).
+  ///
+  ///   POURQUOI IL EXISTE : `appliquerCourse` est le SEUL endroit où le
+  ///   programme obtient un résultat officiel pour les TICKETS. Cette
+  ///   dépendance était auparavant un appel direct à une fonction de haut
+  ///   niveau, donc non contrôlable en test : aucune preuve d'exécution des
+  ///   trois situations B1-T12 n'était possible sur le VRAI chemin.
+  ///
+  ///   CE QU'IL CHANGE, ET SURTOUT CE QU'IL NE CHANGE PAS :
+  ///     • en production, aucune valeur n'est fournie ⇒ c'est EXACTEMENT
+  ///       `chargerResultatOfficielCourse` qui est appelée, comme avant ;
+  ///     • en test, une réponse PMU simulée peut être fournie ;
+  ///     • le traitement des tickets, le calcul du service, la décision
+  ///       B1-T12, la notification, la persistance du résultat officiel et le
+  ///       raccordement SQLite restent ceux du programme : SEULE la
+  ///       récupération externe est contrôlée ;
+  ///     • aucune branche conditionnelle « si test » n'existe dans le code
+  ///       métier : le même corps de méthode s'exécute dans les deux cas.
+  final ChargeurResultatOfficielCourse _chargeurResultat;
 
   bool get cycleEnCours => _cycleEnCours;
 
@@ -346,6 +407,25 @@ class ServiceGainsTardifs {
   /// ensuite résolu SÉPARÉMENT par le moteur, avec ses propres numéros, ordre,
   /// variante et mise — aucun `firstWhere`, aucune propagation d'un montant
   /// d'un pari vers un autre.
+  ///
+  /// ★ CHANTIER 56 — É1-B : RACCORDEMENT DU RÉSULTAT AUX PRONOSTICS SQLITE.
+  ///   Le résultat reçu ici est un fait officiel déjà payé en réseau. Il était
+  ///   jusqu'ici utilisé pour les SEULS tickets, jamais rendu visible au dépôt
+  ///   de résultats : les pronostics conservés de cette course ne pouvaient donc
+  ///   jamais recevoir leur `resultat_officiel`, et restaient exposés à une
+  ///   future purge. Les deux appels ci-dessous comblent ce trou.
+  ///
+  ///   ⚠️ PÉRIMÈTRE STRICTEMENT BORNÉ — chaque appel est enveloppé dans son
+  ///      propre `try/catch`, et AUCUNE exception n'en sort :
+  ///        • le résultat financier des tickets est calculé APRÈS, sur le même
+  ///          `resultat` local, inchangé ;
+  ///        • un échec de persistance ou de raccordement ne retire ni n'ajoute
+  ///          aucun ticket à `out` ;
+  ///        • aucune notification, aucun apprentissage, aucune décision
+  ///          Accepter/Refuser n'est déclenché par ces deux appels.
+  ///      Une erreur est CONSIGNÉE et retentée au cycle suivant (le détecteur
+  ///      re-sélectionne la course tant que ses tickets ne sont pas traités) —
+  ///      elle n'est jamais silencieusement abandonnée (§8 de la consigne).
   Future<List<ResultatRattrapageTicket>> appliquerCourse(
       IdentiteCourseTardive id) async {
     final date = id.date;
@@ -354,7 +434,7 @@ class ServiceGainsTardifs {
     final tickets = ticketsDeCourse(id);
     if (tickets.isEmpty) return const <ResultatRattrapageTicket>[];
 
-    final resultat = await chargerResultatOfficielCourse(
+    final resultat = await _chargeurResultat(
       date: date,
       numReunion: id.numReunion,
       numCourse: id.numCourse,
@@ -363,11 +443,91 @@ class ServiceGainsTardifs {
     // Les tickets restent éligibles au cycle suivant (backoff du détecteur).
     if (resultat == null) return const <ResultatRattrapageTicket>[];
 
+    // ── CHANTIER 56 / É1-B — conservation du pronostic, AVANT le financier ─
+    //    L'ordre est délibéré : si le financier échoue, la conservation a déjà
+    //    eu lieu. L'inverse n'est pas vrai et n'est pas souhaité.
+    await _conserverPronosticDeCourse(
+      date: date,
+      numReunion: id.numReunion,
+      numCourse: id.numCourse,
+      resultat: resultat,
+    );
+
     final out = <ResultatRattrapageTicket>[];
     for (final t in tickets) {
       out.add(await appliquerTicket(t, resultat));
     }
     return List<ResultatRattrapageTicket>.unmodifiable(out);
+  }
+
+  /// Rend le résultat officiel visible du dépôt, puis le raccorde aux
+  /// pronostics SQLite de la course.
+  ///
+  /// ★ INDÉPENDANCE ABSOLUE — cette méthode ne rend JAMAIS d'exception et ne
+  ///   rend aucune valeur : son résultat ne peut donc influencer aucun calcul
+  ///   financier. Tout échec est capturé ici, compté, et rejoué au cycle
+  ///   suivant puisque la course reste candidate.
+  ///
+  /// ★ AUCUNE SECONDE REQUÊTE RÉSEAU — le [resultat] est celui que
+  ///   `appliquerCourse` vient d'obtenir. Aucune fonction de ce chemin ne
+  ///   rappelle `chargerResultatOfficielCourse`, ni `obtenirResultatOfficiel`.
+  ///
+  /// ★ AUCUNE RÉCURSION (§4) — l'écriture du résultat passe par
+  ///   `persisterResultatOfficielDejaObtenu`, qui appelle `enregistrer` du
+  ///   dépôt ; le raccordement passe par
+  ///   `raccorderResultatOfficielDejaObtenu`, qui ne lit QUE les pronostics et
+  ///   n'obtient jamais de résultat. Les deux chemins sont disjoints et aucun
+  ///   ne peut rappeler celui qui l'a invoqué.
+  Future<void> _conserverPronosticDeCourse({
+    required DateTime date,
+    required int numReunion,
+    required int numCourse,
+    required ResultatOfficielCourse resultat,
+  }) async {
+    final identite = IdentiteCoursePmu.construire(
+      date: date,
+      numReunion: numReunion,
+      numCourse: numCourse,
+    );
+    if (identite == null) {
+      // Date ou numéros inexploitables : rien n'est tenté, rien n'est inventé.
+      raccordementsEchoues++;
+      return;
+    }
+
+    // ① PERSISTANCE — rend le fait visible des lecteurs du dépôt.
+    try {
+      await persisterResultatOfficielDejaObtenu(
+        identite: identite,
+        resultat: resultat,
+      );
+    } catch (e) {
+      raccordementsEchoues++;
+      if (kDebugMode) {
+        debugPrint('[GainsTardifs] persistance résultat '
+            '${identite.courseKey}: $e — la chaîne financière continue');
+      }
+    }
+
+    // ② RACCORDEMENT — marque les pronostics de CETTE course.
+    //    `raccorderResultatOfficielCourse` n'est PAS appelée : elle récupérerait
+    //    le résultat une seconde fois.
+    try {
+      final rapport = await raccorderResultatOfficielDejaObtenu(
+        identite: identite,
+        resultat: resultat,
+      );
+      dernierRaccordement = rapport;
+      if (rapport.statut == StatutRaccordement.erreur) {
+        raccordementsEchoues++;
+      }
+    } catch (e) {
+      raccordementsEchoues++;
+      if (kDebugMode) {
+        debugPrint('[GainsTardifs] raccordement '
+            '${identite.courseKey}: $e — la chaîne financière continue');
+      }
+    }
   }
 
   /// Applique à UN ticket le résultat officiel de SA course.

@@ -1277,6 +1277,153 @@ class DepotSqlite implements DepotConnaissances {
     ];
   }
 
+  /// ★ CHANTIER 56 / É1-B — LECTURE DU FOND RÉEL DU STOCK (§1).
+  ///
+  /// POURQUOI UN `MIN()` EN SQL PLUTÔT QU'UN BALAYAGE DART
+  ///   Lire toutes les lignes pour en extraire la plus petite date ferait
+  ///   payer un transfert proportionnel à la taille de la base, à chaque
+  ///   passage du chemin C. `MIN(date_course)` laisse ce travail à SQLite, sur
+  ///   l'index `idx_pronostics_date` qui existe DÉJÀ (créé par le schéma v4) :
+  ///   aucune création d'index n'est donc nécessaire, et aucune migration.
+  ///
+  /// POURQUOI UNE SECONDE REQUÊTE DE CONTRÔLE, ET SON COÛT RÉEL
+  ///   `MIN()` sur une colonne TEXTE rend le minimum LEXICOGRAPHIQUE. Ce
+  ///   n'est le minimum CHRONOLOGIQUE que si toutes les valeurs sont en
+  ///   `AAAA-MM-JJ` à largeur fixe. Cette convention est réelle (mesurée dans
+  ///   `pmu_provider.dart`), mais une ligne importée ou restaurée pourrait la
+  ///   violer.
+  ///
+  ///   ⚠️ DÉFAUT MESURÉ PENDANT L'ÉCRITURE DE CETTE MÉTHODE : filtrer la
+  ///      valeur rendue par `MIN()` est INSUFFISANT. Sur `{'2026-1-5',
+  ///      '2026-12-01'}`, `MIN()` rend `'2026-1-5'` — le minimum
+  ///      lexicographique — et un filtre appliqué APRÈS ne rendrait donc que
+  ///      `null`, alors qu'une date parfaitement valide existe. Le filtre de
+  ///      forme doit donc être appliqué DANS la requête (`GLOB`), pour que le
+  ///      minimum soit calculé SUR LES SEULES VALEURS CONFORMES.
+  ///      Mesure : `MIN` brut → `'2026-1-5'` ; `MIN ... WHERE GLOB` →
+  ///      `'2026-12-01'`.
+  ///
+  ///   Le coût de ce filtre est celui du même parcours d'index qu'un `MIN`
+  ///   simple : aucune lecture supplémentaire de ligne n'est nécessaire.
+  ///
+  /// DISTINCTION ABSOLUE : « aucune ligne » (`null`) ≠ « lecture impossible »
+  ///   (exception qui REMONTE). Aucune exception de lecture n'est absorbée ici :
+  ///   l'assimiler à une base vide ferait croire au chemin C qu'il a atteint le
+  ///   fond du stock, et arrêterait définitivement la couverture historique.
+  @override
+  Future<String?> plusAncienneDatePronostic() async {
+    final rows = await _executeur.rawQuery(
+      // GLOB et non LIKE : `LIKE` traite `_` et `%` comme des jokers, et
+      // accepterait donc des formes non conformes.
+      //
+      // ★ DEUX FILTRES DANS LA REQUÊTE, ET NON UN SEUL — DÉFAUT MESURÉ.
+      //
+      //   ① `GLOB` : la FORME à largeur fixe. Sans elle, `2026-1-5` serait le
+      //      minimum lexicographique et une date valide serait perdue.
+      //
+      //   ② `date(date_course) = date_course` : le CALENDRIER. Sans elle, une
+      //      valeur bien formée mais impossible (`2026-02-31`) resterait le
+      //      minimum lexicographique du stock, et le filtre Dart la rejetterait
+      //      APRÈS coup — la méthode rendrait alors `null` ALORS QU'UNE DATE
+      //      VALIDE EXISTE. C'est exactement le défaut mesuré par le test
+      //      P5bis avant cette correction (`Expected: '2026-06-15'`,
+      //      `Actual: <null>`).
+      //
+      //   ⚠️ POURQUOI `date(...)` EST LE BON CONTRÔLE, ET POURQUOI `=` SUFFIT.
+      //      Mesuré sur SQLite :
+      //          date('2026-02-31') -> '2026-03-03'  (≠ entrée ⇒ écartée)
+      //          date('2026-04-31') -> '2026-05-01'  (≠ entrée ⇒ écartée)
+      //          date('2026-13-01') -> NULL          (⇒ écartée)
+      //          date('2024-02-29') -> '2024-02-29'  (= entrée ⇒ conservée)
+      //      `date()` NORMALISE comme `DateTime.tryParse` au lieu de rejeter,
+      //      mais contrairement à lui il rend aussi `NULL` sur un mois hors
+      //      bornes ; l'égalité couvre donc les deux cas, et le 29 février
+      //      bissextile reste accepté.
+      //
+      //   Coût : aucun index ne peut servir un filtre sur `date()`, mais la
+      //   requête reste un agrégat unique sur `pronostics` (≤ 600 lignes par
+      //   construction, `_maxPronostics`), une fois par lot de 90 jours.
+      "SELECT MIN(date_course) AS plus_ancienne FROM pronostics "
+      "WHERE date_course GLOB "
+      "'[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' "
+      "AND date(date_course) = date_course",
+    );
+    if (rows.isEmpty) return null;
+
+    final brut = rows.first['plus_ancienne'];
+    // Base vide, ou aucune valeur conforme : `MIN()` rend `NULL`.
+    if (brut is! String) return null;
+    final candidat = brut.trim();
+    if (candidat.isEmpty) return null;
+
+    // Contrôle Dart en SECOND rideau : `GLOB` est une garantie de FORME, pas
+    // de plausibilité. Une valeur comme `0000-00-00` passerait le `GLOB` tout
+    // en triant n'importe où ; elle est refusée ici.
+    if (!_estDateIsoLargeurFixe(candidat)) return null;
+
+    // Double vérification : une ligne porte-t-elle RÉELLEMENT cette valeur ?
+    final controle = await _executeur.query(
+      'pronostics',
+      columns: const <String>['date_course'],
+      where: 'date_course = ?',
+      whereArgs: <Object?>[candidat],
+      limit: 1,
+    );
+    if (controle.isEmpty) return null;
+    final relu = controle.first['date_course'];
+    if (relu is! String) return null;
+    return relu.trim() == candidat ? candidat : null;
+  }
+
+  /// `AAAA-MM-JJ` exactement, avec des chiffres aux bonnes positions,
+  /// **et une date réellement existante au calendrier**.
+  ///
+  /// Trois exigences distinctes, volontairement séparées parce qu'elles
+  /// échouent pour des raisons différentes :
+  ///
+  ///  ① FORME À LARGEUR FIXE. `2026-1-5` est refusé, parce que sa comparaison
+  ///    lexicographique ne serait pas chronologique (`2026-1-5` > `2026-12-01`).
+  ///    C'est ce qui rend `MIN()` utilisable.
+  ///
+  ///  ② CHAMPS PLAUSIBLES. Un mois hors 01–12 ou un jour hors 01–31 trierait
+  ///    n'importe où : `0000-99-99` serait le minimum de tout le stock.
+  ///
+  ///  ③ ★ DATE CALENDAIREMENT VALIDE — LA DISTINCTION DEMANDÉE.
+  ///    `2026-02-31` satisfait ① et ② (forme parfaite, mois 02, jour 31) tout
+  ///    en n'existant pas. Sans ce troisième contrôle, une telle valeur
+  ///    deviendrait le « fond du stock » et la borne de fin du curseur serait
+  ///    calculée sur une date impossible.
+  ///
+  ///    ⚠️ MESURE QUI JUSTIFIE L'ALLER-RETOUR DE FORMATAGE :
+  ///       `DateTime.tryParse` ne rejette PAS ces valeurs, il les NORMALISE
+  ///       silencieusement (mesuré) :
+  ///           '2026-02-31' -> 2026-03-03     '2026-02-30' -> 2026-03-02
+  ///           '2026-13-01' -> 2027-01-01     '2026-04-31' -> 2026-05-01
+  ///       Un simple `DateTime.tryParse(...) != null` ne prouve donc RIEN.
+  ///       Seul l'aller-retour — analyser PUIS reformater, et exiger l'égalité
+  ///       avec l'entrée — distingue une date valide d'une date normalisée.
+  static bool _estDateIsoLargeurFixe(String v) {
+    // ① Forme à largeur fixe.
+    if (v.length != 10) return false;
+    if (v[4] != '-' || v[7] != '-') return false;
+    for (var i = 0; i < 10; i++) {
+      if (i == 4 || i == 7) continue;
+      final c = v.codeUnitAt(i);
+      if (c < 0x30 || c > 0x39) return false; // 0-9
+    }
+
+    // ② Champs plausibles : écarte `0000-99-99`, qui trierait n'importe où.
+    final mois = int.parse(v.substring(5, 7));
+    final jour = int.parse(v.substring(8, 10));
+    if (mois < 1 || mois > 12 || jour < 1 || jour > 31) return false;
+
+    // ③ Date calendairement valide, prouvée par l'aller-retour de formatage.
+    final parsee = DateTime.tryParse(v);
+    if (parsee == null) return false;
+    if (parsee.toIso8601String().substring(0, 10) != v) return false;
+    return true;
+  }
+
   @override
   Future<List<PronosticConserve>> chargerPronosticsAvecEmpreinte(
       String dateCourse) async {

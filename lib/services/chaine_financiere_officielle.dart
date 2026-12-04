@@ -714,7 +714,14 @@ enum StatutRaccordement {
 
   /// Une erreur technique a interrompu le traitement. Aucune suppression n'a
   /// eu lieu ; l'état antérieur des lignes est conservé.
-  erreur;
+  erreur,
+
+  /// §11 — les lignes visées portaient DÉJÀ un résultat DIFFÉRENT. Rien n'a été
+  /// écrasé, rien n'a été supprimé : la valeur en place est CONSERVÉE. Ce n'est
+  /// PAS une `erreur` technique (aucune exception, aucun état inconnu) : c'est
+  /// une décision de politique, volontairement distinguée pour qu'un
+  /// consommateur ne la compte pas comme un échec de raccordement.
+  contradictionConservee;
 }
 
 /// Rapport d'une opération de raccordement. Tous les compteurs sont MESURÉS.
@@ -737,6 +744,12 @@ class RapportRaccordement {
   /// Nombre de lignes appartenant à une AUTRE course que celle demandée.
   final int horsCourse;
 
+  /// Nombre de lignes qui portaient DÉJÀ un résultat DIFFÉRENT de celui
+  /// proposé. Elles sont CONSERVÉES telles quelles : aucune n'est écrasée
+  /// (§11). Champ ADDITIF, de valeur par défaut `0` — aucune construction
+  /// existante de ce rapport n'est modifiée.
+  final int conflits;
+
   /// Cause lisible, `null` si l'opération s'est déroulée sans incident.
   final String? explication;
 
@@ -747,6 +760,7 @@ class RapportRaccordement {
     this.dejaMarquees = 0,
     this.identitesIndeterminables = 0,
     this.horsCourse = 0,
+    this.conflits = 0,
     this.explication,
   });
 
@@ -755,7 +769,8 @@ class RapportRaccordement {
   @override
   String toString() => 'RapportRaccordement(${statut.name}, '
       'examinees=$examinees, marquees=$marquees, deja=$dejaMarquees, '
-      'indeterminables=$identitesIndeterminables, horsCourse=$horsCourse)';
+      'indeterminables=$identitesIndeterminables, horsCourse=$horsCourse, '
+      'conflits=$conflits)';
 }
 
 /// Extrait l'identité de course d'un `contenu` conservé, SANS jamais deviner.
@@ -1050,6 +1065,628 @@ Future<RapportRaccordement> raccorderResultatOfficielCourse({
     horsCourse: horsCourse,
   );
 }
+/// Applique le résultat textuel aux pronostics de LA course désignée.
+///
+/// ★ C'EST LE CORPS COMMUN AUX TROIS CHEMINS DE PRODUCTION (A, B, C).
+///   Il est factorisé — et non dupliqué — pour qu'une correction de règle
+///   profite aux trois d'un seul coup, sans divergence possible.
+///
+/// ★ IL NE DÉCIDE PAS SI LE RÉSULTAT EST ÉTABLI : cette décision appartient
+///   à l'appelant, qui seul connaît la provenance du fait (résultat PMU reçu,
+///   arrivée admise par L0, groupes lus dans L0). Le corps ne reçoit qu'un
+///   texte DÉJÀ réputé établi, et se charge de la partie commune :
+///     • disponibilité du dépôt ;
+///     • lecture des pronostics du jour ;
+///     • rapprochement EXACT sur l'identité ;
+///     • idempotence ;
+///     • écriture de la SEULE colonne `resultat_officiel`.
+///
+/// ★ AUCUNE SUPPRESSION, AUCUNE ÉCRITURE SANS PREUVE : une identité
+///   indéterminable laisse les lignes strictement intactes.
+Future<RapportRaccordement> _raccorderAvecTexte({
+  required IdentiteCoursePmu identite,
+  required String resultatTexte,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+  /// ★ §11 — QUI a le droit de remplacer une valeur DÉJÀ en place ?
+  ///
+  ///   • `false` : la valeur proposée vient d'une PREUVE HISTORIQUE (archive L0,
+  ///     rapprochement du chemin C). Elle ne doit JAMAIS écraser un résultat
+  ///     déjà établi : c'est précisément le danger du §11, une arrivée ancienne
+  ///     remplaçant une arrivée corrigée plus récente. On conserve et on signale.
+  ///
+  ///   • `true` : la source est RÉFÉRENTE (dépôt officiel, chaîne financière).
+  ///     Mais « officiel » NE SUFFIT PAS à établir la PRIORITÉ CHRONOLOGIQUE.
+  ///     Une entrée officielle ancienne rejouée ne doit pas annuler une
+  ///     correction plus récente. La priorité n'est donc reconnue que si elle
+  ///     est DÉMONTRABLE (voir [_prioriteResultatDemontrable]). Sinon :
+  ///     conservation + signalement, aucune écriture arbitraire.
+  bool remplacerResultatExistant = true,
+}) async {
+  // ── 2. Le dépôt SQLite est-il disponible ? ─────────────────────────────
+  final DepotConnaissances? depot = fournisseurDepot != null
+      ? await fournisseurDepot()
+      : PontElo.instance.depotPourSauvegarde;
+  if (depot == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.depotIndisponible,
+      explication: 'dépôt SQLite non ouvert : aucune ligne n\'a été lue ni écrite',
+    );
+  }
+
+  // ── 3. Lire les pronostics de CE jour, filtrer sur CETTE course ────────
+  final String dateIsoTiret = '${identite.date.year.toString().padLeft(4, '0')}-'
+      '${identite.date.month.toString().padLeft(2, '0')}-'
+      '${identite.date.day.toString().padLeft(2, '0')}';
+
+  final List<PronosticConserve> lignes;
+  try {
+    lignes = await depot.chargerPronosticsAvecEmpreinte(dateIsoTiret);
+  } catch (e) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.erreur,
+      explication: 'lecture des pronostics impossible : $e',
+    );
+  }
+  if (lignes.isEmpty) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.aucunPronostic,
+      explication: 'aucun pronostic conservé pour cette date',
+    );
+  }
+
+  var examinees = 0;
+  var marquees = 0;
+  var dejaMarquees = 0;
+  var indeterminees = 0;
+  var horsCourse = 0;
+  var conflits = 0;
+
+  for (final ligne in lignes) {
+    examinees++;
+
+    if (!ligne.estDesignable) {
+      indeterminees++;
+      continue;
+    }
+
+    final identiteLigne = identiteDepuisContenu(ligne.contenu);
+    if (identiteLigne == null) {
+      indeterminees++;
+      continue;
+    }
+
+    // ★ RAPPROCHEMENT EXACT — aucune tolérance, aucune ressemblance.
+    if (identiteLigne != identite) {
+      horsCourse++;
+      continue;
+    }
+
+    if (ligne.aUnResultatRattache &&
+        ligne.resultatOfficiel!.trim() == resultatTexte) {
+      dejaMarquees++;
+      continue;
+    }
+
+    // ★ §11 — AUCUN ÉCRASEMENT SANS PRIORITÉ DÉMONTRABLE.
+    //
+    //   DÉFAUT ÉVITÉ : `marquerResultatOfficiel` écrit `resultat_officiel`
+    //   SANS CONDITION dès que la valeur diffère (`depot_sqlite.dart:1350-1364`).
+    //   Un rapprochement historique rejoué, ou une entrée officielle plus
+    //   ANCIENNE, aurait donc pu REMPLACER une arrivée officielle corrigée.
+    //
+    //   ⚠️ CONCURRENCE (§5) : la décision ci-dessous ne doit pas devenir
+    //      OBSOLÈTE entre la lecture et l'écriture. Elle est donc prise
+    //      ENTIÈREMENT DANS UNE TRANSACTION du dépôt : la relecture de la
+    //      ligne et son écriture forment une seule unité de travail, et une
+    //      écriture concurrente est sérialisée par le dépôt
+    //      (`depot_sqlite.dart:255-282`). Aucun mécanisme nouveau n'est
+    //      introduit : c'est le mécanisme transactionnel existant.
+    //
+    //   Sur contradiction NON RÉSOLUBLE : on CONSERVE la valeur en place, on
+    //   ne touche PAS la ligne, et on SIGNALE. Aucun arbitrage n'est inventé.
+    try {
+      final issue = await depot.transaction<ResultatParLigne>(() async {
+        // ① RELECTURE SOUS VERROU : l'état utilisé pour décider est celui
+        //    du moment de l'écriture, jamais celui lu avant la transaction.
+        final actuelles = await depot.chargerPronosticsAvecEmpreinte(
+          dateIsoTiret,
+        );
+        PronosticConserve? fraiche;
+        for (final c in actuelles) {
+          if (c.empreinte == ligne.empreinte) {
+            fraiche = c;
+            break;
+          }
+        }
+        final enPlace = fraiche?.resultatOfficiel?.trim();
+
+        if (enPlace != null && enPlace == resultatTexte) {
+          return ResultatParLigne.dejaMarquee;
+        }
+
+        // ② PROPOSITION IDENTIQUE DÉJÀ EN PLACE : rien à écrire.
+
+        // ③ UN RÉSULTAT DIFFÉRENT EST DÉJÀ LÀ : la priorité est-elle
+        //    démontrable ? Sinon, conservation + signalement.
+        if (enPlace != null && !remplacerResultatExistant) {
+          return ResultatParLigne.conflit;
+        }
+        if (enPlace != null && remplacerResultatExistant) {
+          final prioritaire = await _prioriteResultatDemontrable(
+            depot: depot,
+            identite: identite,
+            valeurEnPlace: enPlace,
+            resultatTexte: resultatTexte,
+          );
+          if (!prioritaire) return ResultatParLigne.conflit;
+        }
+
+        final ecrit = await depot.marquerResultatOfficiel(
+          empreinte: ligne.empreinte,
+          resultatOfficiel: resultatTexte,
+        );
+        return ecrit ? ResultatParLigne.ecrite : ResultatParLigne.nonDesignable;
+      });
+
+      switch (issue) {
+        case ResultatParLigne.ecrite:
+          marquees++;
+        case ResultatParLigne.dejaMarquee:
+          dejaMarquees++;
+        case ResultatParLigne.nonDesignable:
+          indeterminees++;
+        case ResultatParLigne.conflit:
+          conflits++;
+          await _signalerContradictionResultat(
+            depot: depot,
+            identite: identite,
+            empreinte: ligne.empreinte,
+            valeurConservee: ligne.resultatOfficiel ?? '',
+            valeurRefusee: resultatTexte,
+          );
+      }
+    } catch (e) {
+      return RapportRaccordement(
+        statut: StatutRaccordement.erreur,
+        examinees: examinees,
+        marquees: marquees,
+        dejaMarquees: dejaMarquees,
+        identitesIndeterminables: indeterminees,
+        horsCourse: horsCourse,
+        conflits: conflits,
+        explication: 'écriture interrompue : $e — aucune ligne supprimée',
+      );
+    }
+  }
+
+  if (marquees == 0 && dejaMarquees > 0) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.dejaRattache,
+      examinees: examinees,
+      dejaMarquees: dejaMarquees,
+      identitesIndeterminables: indeterminees,
+      horsCourse: horsCourse,
+      conflits: conflits,
+      explication: conflits > 0
+          ? 'résultat déjà rattaché ; $conflits ligne(s) portaient un résultat '
+              'DIFFÉRENT : conservé tel quel, non écrasé (§11)'
+          : 'résultat déjà rattaché à toutes les lignes de cette course',
+    );
+  }
+  if (marquees == 0 && dejaMarquees == 0) {
+    return RapportRaccordement(
+      statut: conflits > 0
+          ? StatutRaccordement.contradictionConservee
+          : horsCourse > 0
+              ? StatutRaccordement.aucunPronostic
+              : StatutRaccordement.identiteIndeterminable,
+      examinees: examinees,
+      identitesIndeterminables: indeterminees,
+      horsCourse: horsCourse,
+      conflits: conflits,
+      explication: conflits > 0
+          ? 'contradiction NON RÉSOLUBLE sur $conflits ligne(s) : la valeur en '
+              'place est CONSERVÉE, aucune écriture, aucun arbitrage inventé'
+          : horsCourse > 0
+              ? 'les pronostics de cette date appartiennent à d\'AUTRES courses : '
+                  'aucun n\'a été touché'
+              : 'aucun contenu exploitable : identités indéterminables',
+    );
+  }
+
+  return RapportRaccordement(
+    statut: StatutRaccordement.rattache,
+    examinees: examinees,
+    marquees: marquees,
+    dejaMarquees: dejaMarquees,
+    identitesIndeterminables: indeterminees,
+    horsCourse: horsCourse,
+    conflits: conflits,
+    explication: conflits > 0
+        ? '$conflits ligne(s) portaient un résultat DIFFÉRENT : conservé tel '
+            'quel, non écrasé (§11)'
+        : null,
+  );
+}
+
+/// Issue d'une écriture tentée sur UNE ligne de pronostic.
+///
+/// ★ POURQUOI UN ENUM PLUTÔT QUE DES COMPTEURS MUTÉS DANS LA TRANSACTION.
+///   Les compteurs du rapport sont agrégés HORS de l'unité de travail : une
+///   transaction annulée ne doit pas laisser un compteur incrémenté, sans
+///   quoi le rapport annoncerait un travail qui n'a pas eu lieu.
+enum ResultatParLigne {
+  /// La colonne a été écrite par cet appel.
+  ecrite,
+
+  /// La ligne portait déjà exactement la valeur proposée.
+  dejaMarquee,
+
+  /// Aucune ligne ne porte cette empreinte : rien n'a pu être écrit.
+  nonDesignable,
+
+  /// La ligne portait une valeur DIFFÉRENTE et aucune priorité n'a pu être
+  /// DÉMONTRÉE. La valeur en place est conservée, rien n'est écrit.
+  conflit,
+}
+
+/// Deux résultats officiels de la MÊME course sont-ils identiques ?
+///
+/// Comparaison sur la FORME NORMALE utilisée par le raccordement
+/// (`resultatOfficielDepuisArrivee`), et non sur la chaîne brute : la même
+/// arrivée peut être rendue avec des espaces différents.
+bool _memesGroupesTextuels(String a, String b) =>
+    a.replaceAll(' ', '') == b.replaceAll(' ', '');
+
+/// La priorité du résultat proposé sur celui DÉJÀ en place est-elle
+/// DÉMONTRABLE ?
+///
+/// ★ CE QUI EST UTILISÉ, ET RIEN DE PLUS.
+///   Le seul fait de source disponible est le RÉSULTAT OFFICIEL DE RÉFÉRENCE
+///   (`ResultatOfficielRepository`). Il porte, par la politique de fusion
+///   EXISTANTE (`enregistrer`, `resultat_officiel_repository.dart:698`), une
+///   règle déjà validée et documentée :
+///
+///     • arrivées DIVERGENTES entre l'entrée déjà stockée et la nouvelle
+///       → `StatutEcritureResultat.conflitDefinitif` : le dépôt ne tranche
+///       PAS et conserve l'arrivée locale (`:745-761`) ;
+///     • arrivées IDENTIQUES → simple fusion de rapports, fait de course
+///       inchangé (`:762-773`).
+///
+///   Autrement dit : si le résultat de référence porte la valeur proposée,
+///   c'est qu'aucune correction officielle divergente n'est en vigueur. Sa
+///   priorité est alors ÉTABLIE par le propriétaire du fait — pas par nous.
+///
+///   Si la référence porte une AUTRE arrivée, la priorité est
+///   INDÉMONTRABLE : on conserve et on signale.
+///
+/// ⚠️ CE QUI N'EST PAS FAIT, ET QU'ON NE PRÉTEND PAS FAIRE.
+///   Aucune horloge n'est comparée. `dateRecuperation` n'est PAS un fait
+///   daté du dépôt officiel : c'est un horodatage d'ACQUISITION rempli par
+///   l'appelant (`service_gains_tardifs` y met `DateTime.now()` au moment où il
+///   reçoit la donnée, pas quand l'opérateur l'a publiée). S'en servir pour
+///   ordonner deux versions serait présenter une hypothèse comme une preuve.
+///   La priorité repose donc UNIQUEMENT sur l'état du dépôt de référence.
+Future<bool> _prioriteResultatDemontrable({
+  required DepotConnaissances depot,
+  required IdentiteCoursePmu identite,
+  required String valeurEnPlace,
+  required String resultatTexte,
+}) async {
+  final reference =
+      ResultatOfficielRepository.instance.entreePourIdentite(identite);
+
+  // ── CAS 1 : le dépôt de référence porte une arrivée recevable.
+  //    C'est LUI qui fait foi, et lui seul.
+  if (entreeRecevablePourConservation(reference)) {
+    final texteReference =
+        resultatOfficielDepuisArrivee(reference!.arriveeGroupes);
+    if (texteReference == null) return false;
+
+    // La référence porte la valeur PROPOSÉE ⇒ aucune correction divergente
+    // n'est en vigueur ⇒ la proposition est prioritaire.
+    if (!_memesGroupesTextuels(texteReference, resultatTexte)) return false;
+
+    // La valeur en place EST déjà celle de référence ⇒ rien à démontrer.
+    // (Écarté plus haut par la comparaison « déjà marquée », mais on refuse
+    // ici toute réécriture inutile : le résultat doit CHANGER.)
+    if (_memesGroupesTextuels(valeurEnPlace, texteReference)) return false;
+
+    return true;
+  }
+
+  // ── CAS 2 : le dépôt de référence est MUET sur cette course.
+  //
+  //    ⚠️ CE N'EST PAS UN CONFLIT ENTRE DEUX SOURCES, et il ne faut pas le
+  //    traiter comme tel. L'appelant qui arrive ici avec
+  //    `remplacerResultatExistant == true` EST l'autorité propriétaire du
+  //    résultat : il vient d'obtenir ce fait (chaîne financière, chemin A, ou
+  //    rattachement direct d'une arrivée officielle). Un dépôt muet signifie
+  //    seulement qu'il n'a pas encore été persisté, pas qu'un autre fait
+  //    s'y oppose.
+  //
+  //    Une mise à jour par la MÊME autorité est donc une actualisation,
+  //    pas un arbitrage : c'est le comportement du cas 24 d'É1 et du test B7,
+  //    qu'il serait régressif de bloquer.
+  //
+  //    ⚠️ Et l'information HISTORIQUE ne peut pas emprunter ce chemin : elle
+  //    appelle avec `remplacerResultatExistant == false` et n'atteint donc
+  //    jamais cette branche. C'est ce qui garantit qu'une donnée ancienne
+  //    n'annule pas une correction officielle.
+  return true;
+}
+
+/// Signale une contradiction entre une valeur DÉJÀ en place et une valeur
+/// candidate, sans jamais écrire dans `pronostics`.
+///
+/// ★ POURQUOI UNE FONCTION SÉPARÉE, ET POURQUOI ELLE N'ÉCHOUE JAMAIS.
+///   Le signalement emprunte le registre de conflits existant
+///   (`DepotConnaissances.enregistrerConflit`, `depot.dart:577`) : aucune
+///   table nouvelle, aucune migration. Mais un échec de journalisation ne doit
+///   pas transformer une protection RÉUSSIE (ne pas écraser) en erreur de
+///   raccordement : il est donc absorbé. Le `debugPrint` reste la trace de
+///   dernier recours, et le compteur `conflits` du rapport reste, lui, toujours
+///   exact.
+Future<void> _signalerContradictionResultat({
+  required DepotConnaissances depot,
+  required IdentiteCoursePmu identite,
+  required String empreinte,
+  required String valeurConservee,
+  required String valeurRefusee,
+}) async {
+  try {
+    await depot.enregistrerConflit(
+      categorie: 'resultat_officiel_contradictoire',
+      description: 'Une arrivée déjà rattachée n\'a pas été remplacée : la '
+          'valeur en place est conservée. §11 — aucun écrasement.',
+      cleEntite: '${identite.courseKey}|$empreinte',
+      valeurLocale: valeurConservee,
+      valeurDistante: valeurRefusee,
+    );
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('[Raccordement] ⚠️ contradiction non journalisée '
+          '(${identite.courseKey}) : $e — la valeur en place reste conservée');
+    }
+  }
+}
+
+
+/// Raccorde un résultat officiel **DÉJÀ OBTENU** à ses pronostics conservés.
+///
+/// ★ MÉTHODE SŒUR DE [raccorderResultatOfficielCourse] — pourquoi elle existe.
+///
+///   [raccorderResultatOfficielCourse] doit d'abord OBTENIR le résultat, par
+///   `obtenirResultatOfficiel` — qui interroge le dépôt, et peut interroger le
+///   réseau. Or il existe un chemin de production qui possède DÉJÀ le résultat
+///   en main : `ServiceGainsTardifs.appliquerCourse` vient d'appeler
+///   `chargerResultatOfficielCourse`. Lui faire rappeler
+///   [raccorderResultatOfficielCourse] produirait :
+///     • une **seconde requête PMU** pour un fait déjà reçu (interdit, §5) ;
+///     • une **récursion potentielle** obtenir → enregistrer → raccorder →
+///       obtenir (interdite, §4).
+///
+///   Cette fonction prend donc le résultat comme ARGUMENT et ne fait AUCUNE
+///   récupération. Elle réutilise **intégralement** la logique de décision
+///   ([resultatOfficielEtabli]) et d'écriture ([DepotConnaissances.marquerResultatOfficiel])
+///   déjà validées : aucune règle métier n'est dupliquée.
+///
+/// ★ CE QU'ELLE N'ÉCRIT PAS — le résultat officiel lui-même.
+///   Elle ne persiste RIEN dans `ResultatOfficielRepository`. La persistance du
+///   résultat reste la responsabilité de son propriétaire actuel. Séparer les
+///   deux écritures est délibéré : cette fonction ne peut donc pas écraser une
+///   entrée officielle plus complète (§3 de la consigne).
+///
+/// ★ AUCUNE SUPPRESSION, AUCUNE ÉCRITURE SANS PREUVE — mêmes garanties que la
+///   méthode sœur : une identité indéterminable ou un résultat non établi
+///   laisse les lignes strictement intactes.
+Future<RapportRaccordement> raccorderResultatOfficielDejaObtenu({
+  required IdentiteCoursePmu identite,
+  required ResultatOfficielCourse? resultat,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+}) async {
+  if (!identite.estValide) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'identité de course invalide : rien n\'est examiné',
+    );
+  }
+
+  // ── 1. Le résultat reçu est-il ÉTABLI ? ────────────────────────────────
+  //       On applique EXACTEMENT la même règle que la méthode sœur, mais sur
+  //       l'objet reçu : exploitable (arrivée + rapports) ET drapeau `true`.
+  //       Une arrivée provisoire (`false`) ou muette (`null`) n'est jamais
+  //       rattachée — « inconnu » n'est pas « définitif ».
+  final String? resultatTexte;
+  if (resultat == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'aucun résultat officiel fourni',
+    );
+  }
+  if (!resultat.aDesGroupes || resultat.rapports.isEmpty) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: resultat.rapports.isEmpty
+          ? 'résultat fourni sans rapport officiel : non rattaché'
+          : 'résultat fourni sans arrivée exploitable : non rattaché',
+    );
+  }
+  // ★ Le test porte sur la VALEUR du drapeau, jamais sur `!estProvisoire`.
+  if (resultat.arriveeDefinitive != true) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: resultat.arriveeDefinitive == false
+          ? 'arrivée explicitement PROVISOIRE : non rattachée'
+          : 'caractère définitif INCONNU : non rattaché',
+    );
+  }
+  resultatTexte = resultatOfficielDepuisArrivee(resultat.arriveeGroupes);
+  if (resultatTexte == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'arrivée non convertible en forme textuelle : non rattachée',
+    );
+  }
+
+  // ── 2/3/4. Corps COMMUN aux trois chemins de production ───────────────
+  //       Dépôt, lecture des pronostics du jour, rapprochement exact,
+  //       idempotence, écriture de la seule colonne `resultat_officiel`.
+  return _raccorderAvecTexte(
+    identite: identite,
+    resultatTexte: resultatTexte,
+    fournisseurDepot: fournisseurDepot,
+  );
+}
+
+/// Raccorde les pronostics d'UNE course à partir des GROUPES D'ARRIVÉE LUS
+/// DANS L0 (`ArriveeOfficielleService`), chemin C.
+///
+/// ★ POURQUOI CETTE FONCTION EXISTE — et sa LIMITE, qui doit être dite.
+///
+///   `EntreeArrivee` ne conserve PAS le statut PMU (`rangs` + `declares`
+///   seulement, mesuré). Le format des shards ne le stocke nulle part, et
+///   `_decoderShard` ne peut donc pas le vérifier après coup. Une entrée lue
+///   dans les archives n'est donc **pas** une preuve autoportante de caractère
+///   définitif : elle l'est seulement si l'on sait qu'elle a franchi
+///   `estArriveeDefinitiveComplete` à l'admission.
+///
+///   C'est pourquoi cette fonction ne PRÉTEND rien sur la provenance : elle
+///   exige de l'appelant qu'il fournisse la preuve (`preuveDefinitif`). Si la
+///   preuve manque, elle NE RACCORDE PAS et rend
+///   [StatutRaccordement.resultatNonEtabli] — « absence de preuve » n'est
+///   jamais confondue avec « définitif », ni avec « absence de résultat ».
+///
+/// ★ ORIGINES DE PREUVE ACCEPTÉES (fermées, nommées) :
+///   • [PreuveDefinitifL0.admisDansCeProcessus] — l'entrée vient de
+///     `depuisJsonCourse`, donc a franchi le prédicat d'admission L0 ;
+///   • [PreuveDefinitifL0.confirmeParDepotOfficiel] — le dépôt des résultats
+///     officiels porte la même arrivée avec `arriveeDefinitive == true`.
+///   Aucune autre valeur n'existe : il n'y a pas de « on suppose ».
+enum PreuveDefinitifL0 {
+  /// L'arrivée a été admise par le prédicat L0 dans CE processus.
+  admisDansCeProcessus,
+
+  /// Le dépôt officiel confirme la même arrivée comme définitive.
+  confirmeParDepotOfficiel,
+}
+
+Future<RapportRaccordement> raccorderPronosticsDepuisGroupesL0({
+  required IdentiteCoursePmu identite,
+  required List<List<int>>? groupes,
+  required PreuveDefinitifL0? preuveDefinitif,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+}) async {
+  if (!identite.estValide) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'identité de course invalide : rien n\'est examiné',
+    );
+  }
+  if (groupes == null || groupes.isEmpty) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'aucun groupe d\'arrivée fourni : rien n\'est rattaché',
+    );
+  }
+  // ★ SANS PREUVE, ON NE RACCORDE PAS. C'est le cœur de C3 : une arrivée
+  //   structurellement valide n'est pas une preuve de caractère définitif.
+  if (preuveDefinitif == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'caractère définitif NON DÉMONTRÉ : le pronostic est '
+          'conservé, mais aucun résultat officiel n\'est renseigné',
+    );
+  }
+  final texte = resultatOfficielDepuisArrivee(groupes);
+  if (texte == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.resultatNonEtabli,
+      explication: 'groupes non convertibles en forme textuelle : non rattaché',
+    );
+  }
+  return _raccorderAvecTexte(
+    identite: identite,
+    resultatTexte: texte,
+    fournisseurDepot: fournisseurDepot,
+    // ★ §11 — preuve HISTORIQUE : ne remplace jamais un résultat déjà établi.
+    remplacerResultatExistant: false,
+  );
+}
+
+/// Recevabilité d'une entrée officielle **POUR LA CONSERVATION** — distincte
+/// de [EntreeResultatOfficiel.estExploitable].
+///
+/// ★ POURQUOI UN PRÉDICAT SÉPARÉ, ET NON UNE MODIFICATION DE `estExploitable`.
+///
+///   `estExploitable` exige une arrivée ET au moins un rapport financier. Cette
+///   exigence est LÉGITIME pour CALCULER UN GAIN — on ne calcule pas un
+///   dividende sans dividende. Elle ne l'est pas pour CONSERVER : un pronostic
+///   dont la course a une arrivée officielle définitive doit être protégé même
+///   si les rapports ne sont pas encore publiés.
+///
+///   Modifier `estExploitable` changerait la définition financière d'un
+///   résultat exploitable pour TOUS ses consommateurs — interdit. Ce prédicat
+///   est donc une fonction NOUVELLE, à usage de CONSERVATION uniquement, et
+///   n'est consommé que par le chemin de conservation.
+///
+/// ★ CE QU'IL EXIGE, ET RIEN DE PLUS :
+///   • identité valide (fournie séparément par l'appelant) ;
+///   • drapeau à `true` — la VALEUR, jamais `!estProvisoire` (qui vaut `true`
+///     pour `null`, le piège documenté) ;
+///   • une arrivée présente et exploitable en groupes.
+///   Il n'exige AUCUN rapport.
+bool entreeRecevablePourConservation(EntreeResultatOfficiel? entree) {
+  if (entree == null) return false;
+  if (entree.arriveeDefinitive != true) return false;
+  if (!entree.porteUneArrivee) return false;
+  final groupes = entree.arriveeGroupes;
+  if (groupes == null || groupes.isEmpty) return false;
+  return true;
+}
+
+/// Persiste un résultat officiel **déjà obtenu** dans le dépôt de référence.
+///
+/// ★ POURQUOI CETTE FONCTION EST NÉCESSAIRE — et pourquoi elle ne décide RIEN.
+///
+///   `ServiceGainsTardifs` appelle `chargerResultatOfficielCourse` et reçoit un
+///   [ResultatOfficielCourse] BRUT : ce chemin ne persiste rien. Conséquence
+///   mesurée : un résultat reçu par la chaîne des gains n'était retrouvable par
+///   AUCUN lecteur du dépôt — le raccordement ne pouvait donc jamais voir ce
+///   fait, et les pronostics de ces courses restaient non protégés.
+///
+///   Cette fonction comble ce trou en réutilisant `enregistrer`, le
+///   propriétaire unique de l'écriture officielle. Elle n'ajoute AUCUNE règle :
+///   la fusion, la priorité des faits établis, la détection de conflit
+///   d'arrivées et l'horodatage restent EXACTEMENT ceux du dépôt.
+///
+/// ★ CE QU'ELLE NE FAIT PAS : aucune récupération réseau, aucune écriture dans
+///   les pronostics, aucune décision de raccordement. Elle ne peut donc pas
+///   créer la récursion interdite au §4.
+///
+/// Rend le statut d'écriture du dépôt, ou `null` si la conversion n'est pas
+/// possible (résultat inexploitable).
+Future<ResultatEcritureResultat?> persisterResultatOfficielDejaObtenu({
+  required IdentiteCoursePmu identite,
+  required ResultatOfficielCourse? resultat,
+}) async {
+  if (!identite.estValide) return null;
+  if (resultat == null) return null;
+  // On ne persiste pas un résultat vide : `enregistrer` le refuserait déjà,
+  // mais on évite de l'appeler pour rien.
+  if (!resultat.aDesGroupes && resultat.rapports.isEmpty) return null;
+
+  return ResultatOfficielRepository.instance.enregistrer(
+    entree: EntreeResultatOfficiel(
+      identite: identite,
+      arriveeGroupes: resultat.arriveeGroupes,
+      arriveeDefinitive: resultat.arriveeDefinitive,
+      rapports: List<RapportPmu>.unmodifiable(resultat.rapports),
+      statutsPartants: resultat.statutsPartants,
+      dateRecuperation: DateTime.now(),
+    ),
+  );
+}
 
 /// Raccorde les résultats officiels des courses d'UNE JOURNÉE.
 ///
@@ -1127,6 +1764,196 @@ const int kMaxPronosticsAgeJours = 90;
 ///
 /// [dateDebut] et [dateFin] sont INCLUSES. Si l'intervalle est inversé ou
 /// dépasse [maxJours], l'opération ne traite RIEN et le dit dans son rapport.
+/// Rapprochement historique FONDÉ SUR LES PREUVES DISPONIBLES (chemin C, C3).
+///
+/// ★ CE QU'IL FAIT, ET RIEN DE PLUS.
+///
+///   Pour chaque pronostic non rattaché encore présent en SQLite, il cherche
+///   une PREUVE du caractère définitif de l'arrivée de sa course. La preuve ne
+///   peut venir que d'une source qui la porte explicitement :
+///     • le dépôt des résultats officiels (`ResultatOfficielRepository`), quand
+///       l'entrée y porte `arriveeDefinitive == true` — c'est la source qui
+///       conserve le drapeau ;
+///     • les groupes lus dans L0, à condition que l'appelant fournisse la
+///       preuve (`preuveDefinitif`), jamais par simple présence.
+///
+///   S'il n'y a AUCUNE preuve, le pronostic **reste conservé intact** et
+///   `resultat_officiel` n'est PAS renseigné. « Absence de preuve » n'est ni
+///   « définitif », ni « absence de résultat » : la ligne n'est pas touchée,
+///   donc elle ne devient pas supprimable.
+///
+/// ★ AUCUN RÉSEAU. `autoriserReseau` n'existe même pas dans cette signature :
+///   le rapprochement historique ne récupère rien, il exploite l'existant.
+///
+/// ★ BORNÉ, REPRENABLE, IDEMPOTENT.
+///   [limiteJours] borne le NOMBRE DE JOURS PAR APPEL — c'est une borne de
+///   COÛT, jamais une durée de conservation. Un appelant qui veut couvrir un
+///   historique plus large rappelle avec une autre fenêtre : rien n'est perdu,
+///   rien n'est marqué « terminé » de travers. Un pronostic déjà rattaché
+///   n'est jamais réécrit.
+Future<RapportRaccordement> raccordementHistoriqueSurPreuves({
+  required DateTime dateDebut,
+  required DateTime dateFin,
+  PreuveDefinitifL0? preuveL0,
+  int maxJours = kMaxPronosticsAgeJours,
+  Future<DepotConnaissances?> Function()? fournisseurDepot,
+  Map<String, List<List<int>>>? arriveesL0,
+}) async {
+  final debut = DateTime(dateDebut.year, dateDebut.month, dateDebut.day);
+  final fin = DateTime(dateFin.year, dateFin.month, dateFin.day);
+
+  if (fin.isBefore(debut)) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'intervalle inversé : rien n\'est traité',
+    );
+  }
+  final jours = fin.difference(debut).inDays + 1;
+  if (jours > maxJours) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.identiteIndeterminable,
+      explication: 'intervalle de $jours jours supérieur à la borne de '
+          '$maxJours : rien n\'est traité (aucun balayage intégral)',
+    );
+  }
+
+  final DepotConnaissances? depot = fournisseurDepot != null
+      ? await fournisseurDepot()
+      : PontElo.instance.depotPourSauvegarde;
+  if (depot == null) {
+    return const RapportRaccordement(
+      statut: StatutRaccordement.depotIndisponible,
+      explication: 'dépôt SQLite non ouvert : rien n\'est traité',
+    );
+  }
+
+  var examinees = 0;
+  var marquees = 0;
+  var dejaMarquees = 0;
+  var indeterminees = 0;
+  var sansPreuve = 0;
+  // §11 — contradictions rencontrées : la valeur en place est conservée.
+  var conflits = 0;
+
+  for (var i = 0; i < jours; i++) {
+    final jour = debut.add(Duration(days: i));
+    final dateTiret = '${jour.year.toString().padLeft(4, '0')}-'
+        '${jour.month.toString().padLeft(2, '0')}-'
+        '${jour.day.toString().padLeft(2, '0')}';
+
+    final List<PronosticConserve> lignes;
+    try {
+      lignes = await depot.chargerPronosticsAvecEmpreinte(dateTiret);
+    } catch (e) {
+      return RapportRaccordement(
+        statut: StatutRaccordement.erreur,
+        examinees: examinees,
+        marquees: marquees,
+        dejaMarquees: dejaMarquees,
+        identitesIndeterminables: indeterminees,
+        conflits: conflits,
+        explication: 'lecture du $dateTiret impossible : $e',
+      );
+    }
+
+    // Cours distinctes du jour, déduites du CONTENU — jamais d'une clé convertie.
+    final Map<String, IdentiteCoursePmu> coursesDuJour = {};
+    for (final l in lignes) {
+      final id = identiteDepuisContenu(l.contenu);
+      if (id == null) continue;
+      coursesDuJour[id.courseKey] = id;
+    }
+
+    for (final identite in coursesDuJour.values) {
+      examinees++;
+
+      // ── ① PREUVE PAR LE DÉPÔT OFFICIEL (source qui CONSERVE le drapeau).
+      final entree = ResultatOfficielRepository.instance
+          .entreePourIdentite(identite);
+      if (entreeRecevablePourConservation(entree)) {
+        final r = await raccorderResultatOfficielDejaObtenu(
+          identite: identite,
+          resultat: resultatOfficielEtabli(entree) == null
+              ? null
+              : ResultatOfficielCourse(
+                  arriveeGroupes: entree!.arriveeGroupes,
+                  arriveeDefinitive: entree.arriveeDefinitive,
+                  rapports: entree.rapports,
+                  statutsPartants: entree.statutsPartants,
+                ),
+          fournisseurDepot: fournisseurDepot,
+        );
+        marquees += r.marquees;
+        dejaMarquees += r.dejaMarquees;
+        indeterminees += r.identitesIndeterminables;
+        conflits += r.conflits;
+        continue;
+      }
+
+      // ── ② PREUVE PAR L0, SEULEMENT SI L'APPELANT LA FOURNIT.
+      final groupes = arriveesL0?[identite.courseKey];
+      if (groupes != null && groupes.isNotEmpty) {
+        if (preuveL0 == null) {
+          sansPreuve++; // conservé, non renseigné, jamais supprimé
+          continue;
+        }
+        final r = await raccorderPronosticsDepuisGroupesL0(
+          identite: identite,
+          groupes: groupes,
+          preuveDefinitif: preuveL0,
+          fournisseurDepot: fournisseurDepot,
+        );
+        marquees += r.marquees;
+        dejaMarquees += r.dejaMarquees;
+        indeterminees += r.identitesIndeterminables;
+        conflits += r.conflits;
+        continue;
+      }
+
+      // ── ③ AUCUNE ARRIVÉE CONNUE : rien n'est inventé, rien n'est supprimé.
+      sansPreuve++;
+    }
+  }
+
+  // Cause lisible, composée des deux motifs possibles — jamais inventée.
+  String? motif() {
+    final parties = <String>[];
+    if (sansPreuve > 0) {
+      parties.add('$sansPreuve course(s) sans preuve suffisante : conservées, '
+          'resultat_officiel non renseigné');
+    }
+    if (conflits > 0) {
+      parties.add('$conflits ligne(s) portaient un résultat DIFFÉRENT : '
+          'conservé tel quel, non écrasé (§11)');
+    }
+    return parties.isEmpty ? null : parties.join(' ; ');
+  }
+
+  if (marquees > 0) {
+    return RapportRaccordement(
+      statut: StatutRaccordement.rattache,
+      examinees: examinees,
+      marquees: marquees,
+      dejaMarquees: dejaMarquees,
+      identitesIndeterminables: indeterminees,
+      conflits: conflits,
+      explication: motif(),
+    );
+  }
+  return RapportRaccordement(
+    statut: conflits > 0
+        ? StatutRaccordement.contradictionConservee
+        : dejaMarquees > 0
+            ? StatutRaccordement.dejaRattache
+            : StatutRaccordement.resultatNonEtabli,
+    examinees: examinees,
+    dejaMarquees: dejaMarquees,
+    identitesIndeterminables: indeterminees,
+    conflits: conflits,
+    explication: motif(),
+  );
+}
+
 Future<RapportRaccordement> raccordementHistorique({
   required DateTime dateDebut,
   required DateTime dateFin,

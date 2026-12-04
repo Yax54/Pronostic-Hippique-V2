@@ -1295,3 +1295,62 @@ le moteur IA initial ; ses 19 critères ; ses formules ; ses poids ; ses seuils 
 **Aucune modification de `lib/` ni `test/`. Aucune migration SQLite. Aucune intégration de formule. Aucun développement fonctionnel. Aucun passage à É1. Une seule branche : `main`. Aucun push GitHub.**
 
 **J'arrête le travail ici et j'attends votre validation d'É0 avant d'engager É1.**
+
+---
+
+# VIII — MISE À JOUR APRÈS É1 ET É1-B (3 décembre 2026)
+
+## VIII.1 État réel des étapes
+
+| Étape | Statut `[MESURÉ]` |
+|---|---|
+| É0 — vérifications | **close** |
+| É1 — raccordement du résultat officiel | **close** (rapport : `docs/RAPPORT_E1_RACCORDEMENT_CHANTIER56.md`, 25 tests) |
+| **É1-B — couverture historique, chemin C, B1-T12 réel** | **close** (rapport : `docs/RAPPORT_E1B_CHEMIN_C_ET_B1T12_CHANTIER56.md`, 31 + 10 tests) |
+| É1-C — purge SQLite | **NON IMPLÉMENTÉE — conception à définir** |
+| É4 | **non engagé** |
+
+## VIII.2 Ce que l'architecture réelle a retenu
+
+1. **Deux mécanismes de purge, jamais fusionnés.** M1 (`_purgerVieuxPronostics`,
+   `ia_memory_service.dart:1393`) agit sur `SharedPreferences` et la mémoire IA
+   active : 90 jours, `_maxPronostics = 600`. M2 (purge SQLite) **n'existe pas**.
+2. **Deux espaces de clés.** `pronostics.cle_course` = `'co_' + sha256[0:16]`
+   (irréversible) ; le dépôt de résultats utilise `courseKey` =
+   `'R{n}C{n}_{ddmmyyyy}'` (réversible). Le pont est le décodage de `contenu`
+   via `IdentiteCoursePmu.construire`.
+3. **Trois chemins distincts** A (gains tardifs, réseau), B (capture L0 +
+   courses admises, réseau), C (historique, **sans réseau**).
+4. **Un curseur durable dans `meta`** pour la couverture historique : +90 jours
+   par lot réussi, jusqu'à la plus ancienne ligne réellement présente, puis
+   retour au présent. Aucune nouvelle table, aucun nouvel index, **aucune
+   migration** : `meta` existe en v4.
+5. **Trois points d'injection minimaux**, sans effet en production : chargeur de
+   résultat (`ServiceGainsTardifs`), fournisseur de dépôt et horloge
+   (`ZoneTurfService`).
+
+## VIII.3 Rectification importante pour É1-C
+
+`[MESURÉ]` `_maxPronostics = 600` **ne borne pas** la table SQLite : il est
+propre à la mémoire IA active et n'est référencé par aucune requête SQLite.
+Preuve : 700 pronostics insérés, 700 comptés (dont 650 avec `resultat_officiel`).
+Aucun `DELETE FROM pronostics` dans `lib/`, aucun `LIMIT` sur la lecture.
+
+`[DÉRIVÉ]` **La conception d'É1-C doit donc partir d'une table de volume non
+borné**, avec conservation sans limite de durée des pronostics portant un
+résultat officiel (règle D8). Les mesures de coût disponibles sont synthétiques
+(122 ms pour un lot de 90 jours sur 300 lignes) et ne préjugent pas du volume
+réel des archives.
+
+## VIII.4 Limites résiduelles transmises à É1-C
+
+Mesures synthétiques uniquement. Concurrence démontrée dans un seul isolate.
+Aucune information permettant d'établir la chronologie de publication de deux
+réponses PMU contradictoires. État IA vérifié par le disque, sans accès aux états
+purement en RAM.
+
+**Aucune migration SQLite. Aucun exécuteur de purge. Aucune suppression de
+pronostic. Une seule branche : `main`. Aucun push GitHub.**
+
+**É1-B est close. J'arrête le travail et j'attends votre autorisation pour
+É1-C.**
