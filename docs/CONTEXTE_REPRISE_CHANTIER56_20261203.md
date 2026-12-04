@@ -961,8 +961,13 @@ La frontière des 24 h reste exacte (borne basse **exclusive**, test `B2`).
 - `flutter analyze lib` : **No issues found!**
 - SQLite : `integrity_check = ok`, `foreign_key_check = []`, `foreign_keys = 1`,
   `user_version = 4`, `kVersionSchema = 4`, **18 tables**, **`c56_*` = 0**.
-- Fichiers protégés : **1 seul modifié** (`arrivee_officielle_service.dart`, F-1
-  autorisé, +91/−9). Les **6 autres identiques** (`git diff --stat` vide).
+- Fichiers protégés : **1 seul modifié pendant la seule phase É1-C**
+  (`arrivee_officielle_service.dart`, F-1 autorisé, +91/−9). Les **6 autres
+  identiques** (`git diff` vide). ⚠️ **Précision R8** : mesuré depuis
+  `origin/main`, le diff comprend **aussi** `main.dart` (+14) et
+  `chaine_financiere_officielle.dart` (+829/−2), issus des commits **É1-B
+  antérieurs** (`6246456`) et de l'accroche É1-C (`5dd9f61`), **autorisés au
+  titre du jalon É1**. Ce ne sont pas des modifications de la phase É1-C.
 - Branche `main`, **aucun push**.
 
 **Toujours NON fait :**
@@ -972,3 +977,49 @@ La frontière des 24 h reste exacte (borne basse **exclusive**, test `B2`).
 4. Multi-processus applicatif non instrumenté (L-F2-d).
 
 **Fin §18.**
+
+---
+
+## §19 — STATUT DÉFINITIF DU JALON É1 (révision R8)
+
+> Point d'entrée pour toute reprise après la sauvegarde du jalon. **Lire avant
+> d'agir.** Aucune étude validée n'est rouverte ici.
+
+### §19.1 — Statut
+
+| Élément | Statut |
+|---|---|
+| **É1-A** — étude de conservation | **TERMINÉ** |
+| **É1-B** — raccordement des résultats officiels | **TERMINÉ** |
+| **É1-C** — implémentation et vérification technique | **TECHNIQUEMENT TERMINÉ ET VALIDÉ** |
+| **Activation réelle de la purge** | **NON AUTORISÉE** — condition §19.2 |
+| **Prochaine étape technique** | **É4** — non engagée |
+
+### §19.2 — Condition préalable d'activation — **à ne pas oublier**
+
+L'activation de la purge exige une **validation écrite explicite** après :
+
+1. **vérification du comportement représentatif sur l'appareil** (les mesures
+   existantes viennent d'un bac à sable FFI, **pas** d'Android) ;
+2. **examen des résultats de simulation sur les données réelles** (volume de
+   production **inconnu**, limite **R-1**).
+
+**Aucune suppression réelle sans cette validation.** Politique métier inchangée :
+conservation illimitée avec résultat officiel, suppression à 90 jours seulement
+si l'absence de résultat est établie de manière fiable, conservation au doute.
+
+Inscrit aussi dans `FEUILLE_DE_ROUTE_GENERALE.md` §27.2 et
+`PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` §XIII.2.
+
+### §19.3 — Blocs futurs à ne pas perdre
+
+Blocs d'**audit** · **laboratoire IA** · **évaluation des deux pronostics** ·
+**référence comparative PMU seule** · **quatre repères temporels** (T1 t₀,
+T2 T−10, T3 cote directe, T4 post-départ — `ETUDE_REFERENCE_PMU_SEULE` §17.2) ·
+**Conseil IA** · **agent IA indépendant** · **affichage adaptatif et zoom
+tactile** · **synchronisation multi-appareils**, cette dernière restant
+explicitement **la dernière**.
+
+É4 ne démarre **pas** avant validation de la sauvegarde et du ZIP.
+
+**Fin §19.**

@@ -4287,3 +4287,76 @@ Restent **interdits sans décision écrite** : modifier un mécanisme IA protég
 créer une branche secondaire, rouvrir un chantier terminé.
 
 **Fin §26.**
+
+---
+
+## §27 — VALIDATION TECHNIQUE D'É1-C ET SAUVEGARDE DU JALON É1 (révision R8)
+
+> **Cette section est une validation, pas une réouverture.** Aucune étude validée
+> n'est reprise. Elle inscrit le statut définitif, la condition préalable
+> d'activation et la liste des blocs futurs à ne pas perdre.
+
+### §27.1 — Statut définitif du jalon É1
+
+| Élément | Statut |
+|---|---|
+| **É1-A** — étude de conservation | **TERMINÉ** |
+| **É1-B** — raccordement des résultats officiels | **TERMINÉ** |
+| **É1-C** — implémentation et vérification technique de la purge SQLite | **TECHNIQUEMENT TERMINÉ ET VALIDÉ** |
+| **Activation réelle de la purge** | **NON AUTORISÉE** — vérification opérationnelle **à prévoir** (§27.2) |
+| **Prochaine étape technique** | **É4** — non engagée, soumise à validation |
+
+Statut sans ambiguïté : É1 est **clos techniquement**. « Techniquement clos » ne
+signifie **pas** « actif ». `kPurgeE1CActivatee = false` reste la valeur du code.
+
+### §27.2 — Condition préalable d'activation — à ne jamais oublier
+
+> ⚠️ **L'activation réelle n'est autorisée par aucune clôture technique.**
+
+Elle exige, dans cet ordre, une **validation écrite explicite** après :
+
+1. **Vérification du comportement représentatif sur l'appareil** — un passage
+   réel observé sur un appareil, pas une simulation en bac à sable FFI ;
+2. **Examen des résultats de simulation sur les données réelles** — les volumes
+   de production sont **inconnus** (limite R-1) ; aucune extrapolation ne les
+   remplace.
+
+**Aucune suppression réelle ne doit être effectuée sans cette validation.**
+Cette condition est inscrite ici **et** dans `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md`
+§XII.6, afin qu'elle ne se perde pas entre deux sessions.
+
+Politique métier **inchangée**, non négociable :
+
+- **Conservation illimitée** des pronostics portant un résultat officiel ;
+- **Suppression après 90 jours** uniquement lorsque l'absence de résultat peut
+  être établie **de manière fiable** ;
+- **Conservation en cas d'incertitude**.
+
+### §27.3 — Blocs futurs conservés — ne pas les perdre
+
+Ces blocs restent **intégralement inscrits** dans cette feuille de route. Aucun
+n'est annulé, fusionné ni repoussé par la clôture d'É1.
+
+| Bloc futur | Où il est décrit |
+|---|---|
+| Blocs d'**audit** | chantiers d'audit de la feuille de route |
+| **Laboratoire IA** | `RECHERCHE_IA_INTERACTIVE_CHANTIER56.md` |
+| **Évaluation des deux pronostics** | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` |
+| **Référence comparative PMU seule** | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` |
+| **Quatre repères temporels** (T1 t₀, T2 T−10, T3 cote directe, T4 post-départ) | `ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` §17.2 |
+| **Conseil IA** | feuille de route, chantier dédié |
+| **Agent IA indépendant** | `PREPARATION_AGENT_IA_INDEPENDANT.md` |
+| **Affichage adaptatif et zoom tactile** | feuille de route, chantier dédié |
+| **Synchronisation multi-appareils** | **EN DERNIER** — ordre explicite à respecter |
+
+**Ordre à respecter :** la synchronisation multi-appareils reste le **dernier**
+bloc. Elle ne doit pas être avancée au motif qu'elle serait « simple ».
+
+### §27.4 — Sauvegarde du jalon É1
+
+La sauvegarde GitHub du jalon É1 est un **acte distinct** de la clôture
+technique. Elle porte les **16 commits** locaux d'avance sur `origin/main`
+(comptage Git : `git rev-list --count origin/main..HEAD`), sur la branche `main`
+**unique**, sans force-push et sans réécriture d'historique.
+
+**Fin §27.**

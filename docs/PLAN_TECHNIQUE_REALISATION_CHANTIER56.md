@@ -1666,3 +1666,60 @@ normalisation, de la mémoire IA, de `_maxPronostics = 600`, de
 `_maxPronosticsAge = 90`, ni du critère R.
 
 **Fin XII.**
+
+---
+
+# XIII — VALIDATION TECHNIQUE D'É1-C ET JALON É1 (révision R8)
+
+> ⚠️ **Ajout.** Aucune décision de I à XII n'est modifiée. Cette section inscrit
+> le **statut définitif** et la **condition préalable d'activation**, qui ne
+> figuraient jusqu'ici dans aucune table de statut.
+
+## XIII.1 — Statut définitif
+
+| Étape | Statut `[MESURÉ]` |
+|---|---|
+| **É1-A** — étude de conservation | **TERMINÉ** |
+| **É1-B** — raccordement des résultats officiels | **TERMINÉ** |
+| **É1-C** — implémentation et vérification technique | **TECHNIQUEMENT TERMINÉ ET VALIDÉ** |
+| **Activation réelle de la purge** | **NON AUTORISÉE** — condition en XIII.2 |
+| **É4** | **prochaine étape technique**, non engagée |
+
+**Un statut « techniquement terminé » n'est pas un statut « activé ».** Le code
+porte `kPurgeE1CActivatee = false`, et le restera jusqu'à décision écrite.
+
+## XIII.2 — Condition préalable d'activation — **inscrite pour ne pas être oubliée**
+
+> ⚠️ **Aucune clôture technique n'autorise l'activation.**
+
+Deux vérifications, **dans cet ordre**, précèdent toute activation :
+
+1. **Comportement représentatif sur l'appareil.** Un passage **réel** observé sur
+   un appareil Android. Les mesures dont nous disposons proviennent d'un **bac à
+   sable FFI**, pas d'Android : aucune performance Android n'est démontrée.
+2. **Examen des résultats de simulation sur les données réelles.** Le volume réel
+   de la table `pronostics` est **inconnu** (limite **R-1**). Aucune extrapolation
+   depuis 600 / 3 000 / 10 000 lignes ne le remplace.
+
+**Aucune suppression réelle** avant cette validation. Cette condition est
+également inscrite dans `FEUILLE_DE_ROUTE_GENERALE.md` §27.2.
+
+Politique métier **inchangée** :
+
+- conservation **illimitée** des pronostics avec résultat officiel ;
+- suppression après **90 jours** seulement si l'absence de résultat est établie
+  **de manière fiable** ;
+- **conservation en cas d'incertitude**.
+
+## XIII.3 — Ce que XIII ne change pas
+
+Aucune migration (schéma **v4**), aucune table `c56_*`, aucun index nouveau,
+`kPurgeE1CActivatee = false`, aucun passage à **É4** avant validation, branche
+`main` seule, aucune modification des 19 critères, des formules, des poids
+(Σ = 1,26), des seuils, de la descente de gradient, du TOP3, de l'ELO, de la
+calibration, de la normalisation, de la mémoire IA, de `_maxPronostics = 600`, de
+`_maxPronosticsAge = 90`, ni du critère R.
+
+**Toutes les études validées restent validées. Aucune n'est rouverte.**
+
+**Fin XIII.**
