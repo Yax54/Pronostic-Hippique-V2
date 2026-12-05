@@ -492,30 +492,44 @@ class CoordinateurResynchronisationRam {
     } else {
       try {
         final brut = jsonDecode(brutRepo) as List<dynamic>;
-        // ⚠️ IDENTITÉ = `courseKey|typePari`, PAS `courseKey|typePari|source`.
+
+        // ★ ARB-37 — ON COMPARE LES CONTENUS, PLUS SEULEMENT LES IDENTITÉS.
         //
-        //   MESURÉ, ET C'ÉTAIT UN DÉFAUT DE MA VÉRIFICATION : `source` n'est
-        //   pas restitué à l'identique par la sérialisation du repository
-        //   (disque `null`, RAM `grosParisSurveiller`). L'inclure produisait
-        //   donc une divergence ARTIFICIELLE sur des données parfaitement
-        //   cohérentes — un faux positif, exactement ce qu'une vérification
-        //   ne doit pas faire.
+        //   DÉFAUT MESURÉ (ARB-33 §4, jamais corrigé jusqu'ici) : la version
+        //   précédente comparait deux ENSEMBLES d'identités. Deux ensembles de
+        //   MÊME TAILLE et de CONTENUS DIFFÉRENTS produisaient « aucun
+        //   problème » — un contrôle non effectué présenté comme preuve.
         //
-        //   On retient la paire que le repository lui-même documente comme
-        //   identité de déduplication (v10.79), et rien de plus.
-        final disque = <String>{
-          for (final e in brut)
-            if (e is Map) '${e['courseKey']}|${e['typePari']}',
-        };
-        final ram = <String>{
-          for (final r in ramRepo) '${r.courseKey}|${r.typePari}',
-        };
-        final manquants = disque.difference(ram);
-        final enTrop = ram.difference(disque);
-        if (manquants.isNotEmpty || enTrop.isNotEmpty) {
-          problemes.add('repository: IDENTITÉS divergentes — absents de la RAM '
-              '$manquants / présents en trop $enTrop');
+        //   ⚠️ ET LA JUSTIFICATION DU RETRAIT DE `source` DE L'IDENTITÉ ÉTAIT
+        //      FAUSSE. Elle affirmait que « `source` n'est pas restitué à
+        //      l'identique (disque `null`, RAM `grosParisSurveiller`) ».
+        //      [MESURÉ] C'est vrai du JSON BRUT, faux du MODÈLE : `fromJson`
+        //      normalise l'absence en 'grosParisSurveiller', donc après
+        //      relecture les deux côtés portent la MÊME valeur. Le faux positif
+        //      venait d'une comparaison entre deux NIVEAUX D'ABSTRACTION
+        //      différents (champ JSON brut contre champ de modèle).
+        //
+        //   ✅ On relit donc le disque AU NIVEAU MODÈLE (`analyserJsonListe`,
+        //      même tolérance que `charger()`) et on compare des champs.
+        final illisibles = <String>[];
+        final disque = PronosticResultatsRepository.analyserJsonListe(
+          brut,
+          illisibles: illisibles,
+        );
+
+        // ⚠️ UN ITEM ILLISIBLE EST UNE DONNÉE PERDUE, PAS UNE ABSENCE.
+        //    `charger()` l'ignore en silence : le confondre avec une absence
+        //    légitime serait taire une perte réelle.
+        if (illisibles.isNotEmpty) {
+          problemes.add('repository: ${illisibles.length} entrée(s) '
+              'restaurée(s) ILLISIBLE(S) — perdues au chargement sans erreur '
+              'remontée (${illisibles.first})');
         }
+
+        problemes.addAll(PronosticResultatsRepository.comparerListes(
+          ram: ramRepo,
+          disque: disque,
+        ));
       } catch (_) {
         problemes.add('repository: clé restaurée ILLISIBLE — charger() absorbe '
             'l\'exception et laisse la mémoire dans son état précédent');

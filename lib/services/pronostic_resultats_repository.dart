@@ -170,6 +170,228 @@ class PronosticResultatsRepository {
   }
 
   // ══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-37 — COMPARAISON DE CONTENUS RAM ↔ DISQUE
+  //
+  //  POURQUOI CE BLOC EXISTE (défaut mesuré par ARB-33 §4) :
+  //
+  //    La resynchronisation comparait des ENSEMBLES D'IDENTITÉS
+  //    (`courseKey|typePari`). Deux ensembles de même taille et de contenus
+  //    différents produisaient « aucun problème ». C'est exactement le
+  //    « contrôle non effectué présenté comme preuve de cohérence » qu'ARB-33
+  //    interdit. La comparaison porte désormais sur les CHAMPS.
+  //
+  //  ⚠️ LE POINT DÉLICAT, ET SA RÉSOLUTION :
+  //
+  //    La version précédente EXCLUAIT `source` de l'identité en affirmant
+  //    qu'il « ne fait pas un aller-retour fidèle (disque null, RAM
+  //    grosParisSurveiller) ». [MESURÉ] C'est vrai du JSON BRUT, faux du
+  //    MODÈLE : `fromJson` normalise l'absence en 'grosParisSurveiller', donc
+  //    après relecture les deux côtés portent la MÊME valeur. Le faux positif
+  //    venait d'une comparaison entre deux niveaux d'abstraction différents
+  //    (champ JSON brut d'un côté, champ de modèle de l'autre).
+  //
+  //    ✅ On compare donc MODÈLE À MODÈLE (`analyserJsonListe` passe par
+  //       `fromJson`), et `source` rentre dans l'identité complète SANS
+  //       réintroduire le faux positif. Une divergence réelle de `source` est
+  //       en plus NOMMÉE comme telle par le rapprochement `courseKey|typePari`.
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Identité de déduplication du repository (v10.79), complétée de `source`.
+  static String identiteComplete(PronosticResultatUtilisateur e) =>
+      '${e.courseKey}|${e.typePari}|${e.source}';
+
+  /// Identité de RAPPROCHEMENT : deux entrées de même course et même type mais
+  /// de `source` différente ne doivent pas être signalées comme « absentes »
+  /// l'une de l'autre — elles doivent être signalées comme DIVERGENTES SUR
+  /// `source`. Sans cela, le retrait de `source` de l'identité masquerait une
+  /// altération au lieu de la révéler.
+  static String identiteRapprochement(PronosticResultatUtilisateur e) =>
+      '${e.courseKey}|${e.typePari}';
+
+  /// Relit une liste JSON AU NIVEAU MODÈLE, avec la même tolérance que
+  /// [charger] : un item illisible est ignoré, mais il est COMPTÉ dans
+  /// [illisibles] au lieu de disparaître en silence.
+  ///
+  /// ⚠️ Un item ignoré par `charger()` est une donnée PERDUE. La compter est
+  /// la seule façon de ne pas la confondre avec une absence légitime.
+  static List<PronosticResultatUtilisateur> analyserJsonListe(
+    List<dynamic> brut, {
+    List<String>? illisibles,
+  }) {
+    final sortie = <PronosticResultatUtilisateur>[];
+    var index = 0;
+    for (final item in brut) {
+      try {
+        sortie.add(
+            PronosticResultatUtilisateur.fromJson(item as Map<String, dynamic>));
+      } catch (e) {
+        illisibles?.add('index $index: $e');
+      }
+      index++;
+    }
+    return sortie;
+  }
+
+  /// Champs persistés comparés un à un.
+  ///
+  /// ⚠️ `source` EST COMPARÉ ICI, ET C'EST VOLONTAIRE. Dans
+  /// [comparerListes], il fait partie de l'identité : les entrées appariées ont
+  /// donc déjà le même `source`, et le comparer est neutre. Mais dans
+  /// [comparerContenus], c'est l'APPELANT qui fournit la clé
+  /// (`courseKey|typePari`) : `source` n'y est alors PAS dans l'identité, et
+  /// l'omettre ici masquerait exactement la divergence qu'ARB-34 §4 exige de
+  /// détecter. `courseKey` et `typePari`, eux, restent hors comparaison : ils
+  /// composent la clé dans les deux usages.
+  static List<String> champsDivergents(
+    PronosticResultatUtilisateur ram,
+    PronosticResultatUtilisateur disque,
+  ) {
+    final d = <String>[];
+
+    void comparer(String champ, Object? a, Object? b) {
+      if (a != b) d.add('$champ (RAM=$a ≠ disque=$b)');
+    }
+
+    comparer('source', ram.source, disque.source);
+    comparer('dateCourse', ram.dateCourse.toIso8601String(),
+        disque.dateCourse.toIso8601String());
+    comparer('predictionIA', ram.predictionIA.join(','), disque.predictionIA.join(','));
+    comparer('arriveePMUComplete', ram.arriveePMUComplete.join(','),
+        disque.arriveePMUComplete.join(','));
+    comparer('gagnant', ram.gagnant, disque.gagnant);
+    comparer('ordreExact', ram.ordreExact, disque.ordreExact);
+    comparer('nbTrouves', ram.nbTrouves, disque.nbTrouves);
+    comparer('nbRequis', ram.nbRequis, disque.nbRequis);
+    comparer('utilisableStatsUtilisateur', ram.utilisableStatsUtilisateur,
+        disque.utilisableStatsUtilisateur);
+    comparer('utilisableApprentissage', ram.utilisableApprentissage,
+        disque.utilisableApprentissage);
+    return d;
+  }
+
+  /// Comparaison PURE de deux maps d'items déjà appariés par la clé de
+  /// l'appelant.
+  ///
+  /// Renvoie la liste des problèmes, chacun NOMMANT l'identité et, le cas
+  /// échéant, le CHAMP divergent. Liste vide = contenus identiques.
+  static List<String> comparerContenus(
+    Map<String, PronosticResultatUtilisateur> ram,
+    Map<String, PronosticResultatUtilisateur> disque,
+  ) {
+    final problemes = <String>[];
+
+    for (final cle in disque.keys) {
+      if (!ram.containsKey(cle)) {
+        problemes.add('repository: identité « $cle » présente sur le disque '
+            'mais ABSENTE de la RAM');
+      }
+    }
+    for (final cle in ram.keys) {
+      if (!disque.containsKey(cle)) {
+        problemes.add('repository: identité « $cle » présente en RAM mais '
+            'ABSENTE du disque');
+      }
+    }
+    for (final cle in ram.keys) {
+      final a = ram[cle];
+      final b = disque[cle];
+      if (a == null || b == null) continue;
+      final div = champsDivergents(a, b);
+      if (div.isNotEmpty) {
+        problemes.add('repository: identité « $cle » — CONTENU divergent sur '
+            '${div.join(', ')}');
+      }
+    }
+    return problemes;
+  }
+
+  /// Comparaison PRODUCTION de deux LISTES, à l'identité complète
+  /// (`courseKey|typePari|source`), avec rapprochement par `courseKey|typePari`.
+  ///
+  /// ⚠️ POURQUOI PAS UNE SIMPLE MAP : deux entrées de même `courseKey|typePari`
+  ///    et de `source` différente COEXISTENT légitimement (mesuré N4a). Une map
+  ///    indexée sur la seule paire en perdrait une, et la comparaison
+  ///    porterait alors sur une cardinalité tronquée — un contrôle faux.
+  ///
+  /// ⚠️ LES DOUBLONS NE SONT PAS INVENTÉS COMME DÉFAUT : une donnée historique
+  ///    peut en contenir. On compare les MULTIPLICITÉS ; elles ne divergent
+  ///    donc que si la RAM et le disque ne portent pas le même nombre
+  ///    d'exemplaires d'une même identité.
+  static List<String> comparerListes({
+    required List<PronosticResultatUtilisateur> ram,
+    required List<PronosticResultatUtilisateur> disque,
+  }) {
+    final parRam = <String, List<PronosticResultatUtilisateur>>{};
+    for (final e in ram) {
+      parRam.putIfAbsent(identiteComplete(e), () => []).add(e);
+    }
+    final parDisque = <String, List<PronosticResultatUtilisateur>>{};
+    for (final e in disque) {
+      parDisque.putIfAbsent(identiteComplete(e), () => []).add(e);
+    }
+
+    final problemes = <String>[];
+
+    // ── Identités présentes d'un seul côté ────────────────────────────────
+    void unilateral(
+      String cle,
+      Map<String, List<PronosticResultatUtilisateur>> orphelins,
+      Map<String, List<PronosticResultatUtilisateur>> autres,
+      String ou,
+      String ailleurs,
+    ) {
+      // Rapprochement : même course + même type, `source` différent ?
+      final cible = orphelins[cle]!.first;
+      final rapprochement = identiteRapprochement(cible);
+      final candidat = autres.entries
+          .where((e) => identiteRapprochement(e.value.first) == rapprochement)
+          .toList();
+      if (candidat.isNotEmpty) {
+        problemes.add('repository: $ou uniquement et $ailleurs uniquement — '
+            'CONTENU divergent sur source (RAM='
+            '${ou == 'RAM' ? cible.source : candidat.first.value.first.source}'
+            ' ≠ disque='
+            '${ou == 'disque' ? cible.source : candidat.first.value.first.source}'
+            ') pour « ${cible.courseKey}|${cible.typePari} »');
+      } else {
+        problemes.add('repository: identité « $cle » présente $ou et ABSENTE $ailleurs');
+      }
+    }
+
+    for (final cle in parDisque.keys) {
+      if (!parRam.containsKey(cle)) {
+        unilateral(cle, parDisque, parRam, 'sur le disque', 'de la RAM');
+      }
+    }
+    for (final cle in parRam.keys) {
+      if (!parDisque.containsKey(cle)) {
+        unilateral(cle, parRam, parDisque, 'en RAM', 'du disque');
+      }
+    }
+
+    // ── Identités communes : multiplicité puis champs ─────────────────────
+    for (final cle in parRam.keys) {
+      final lRam = parRam[cle]!;
+      final lDisque = parDisque[cle];
+      if (lDisque == null) continue;
+      if (lRam.length != lDisque.length) {
+        problemes.add('repository: identité « $cle » — MULTIPLICITÉ divergente '
+            '(RAM=${lRam.length} ≠ disque=${lDisque.length})');
+        continue;
+      }
+      for (var i = 0; i < lRam.length; i++) {
+        final div = champsDivergents(lRam[i], lDisque[i]);
+        if (div.isNotEmpty) {
+          problemes.add('repository: identité « $cle » — CONTENU divergent sur '
+              '${div.join(', ')}');
+        }
+      }
+    }
+
+    return problemes;
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
   //  Filtres utilitaires (lecture seule — jamais dans gradient)
   // ══════════════════════════════════════════════════════════════════════
 
