@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coordination_restauration.dart'; // ★ ARB-30
+
 class IaUserPrefs {
   // ── Types de paris favoris (fréquence) ──────────────────────────────────
   final Map<String, int> frequenceParType;   // ex: {'Quinté+': 12, 'Simple Gagnant': 5}
@@ -110,43 +112,66 @@ class IaUserPrefsService extends ChangeNotifier {
   // ── Mise à jour depuis l'historique des paris ─────────────────────────────
   /// Appelé après chaque nouveau pari ou résultat pour mettre à jour les prefs
   Future<void> analyserDepuisParis(List<dynamic> trackedCourses) async {
-    final freqType    = <String, int>{};
-    final freqHippo   = <String, int>{};
-    final freqDisc    = <String, int>{};
-    final freqHeure   = <int, int>{};
-    final mises       = <double>[];
-
-    for (final tc in trackedCourses) {
-      // tc est un TrackedCourse — on accède via réflexion duck-typing
-      try {
-        final type    = tc.typePari as String? ?? '';
-        final hippo   = tc.hippodrome as String? ?? '';
-        final mise    = (tc.miseEngagee as double?) ?? 0.0;
-        final heure   = (tc.heureDepart as DateTime?)?.hour ?? 0;
-
-        if (type.isNotEmpty)  freqType[type]    = (freqType[type]   ?? 0) + 1;
-        if (hippo.isNotEmpty) freqHippo[hippo]  = (freqHippo[hippo] ?? 0) + 1;
-        if (mise > 0)         mises.add(mise);
-        if (heure > 0)        freqHeure[heure]  = (freqHeure[heure] ?? 0) + 1;
-      } catch (_) {}
+    // ★ ARB-30 — LA RÉSERVATION EST PRISE AVANT LE RECALCUL ET LA MUTATION.
+    //
+    //   Le recalcul ci-dessous est certes pur (variables locales), mais il
+    //   se termine par `_prefs = IaUserPrefs(...)` — une MUTATION RAM — suivie
+    //   immédiatement de `_sauvegarder()`. Réserver ici, avant tout, garantit
+    //   qu'aucune mutation RAM n'a lieu pendant une restauration : sans cela,
+    //   `_prefs` serait remplacé alors que le disque n'est pas écrit, et la
+    //   resynchronisation suivante écraserait silencieusement le résultat.
+    if (!CoordinationRestauration.instance.demanderAutorisationEcriture()) {
+      if (kDebugMode) {
+        debugPrint('[IaUserPrefs] analyse REPORTÉE : restauration en cours — '
+            'aucune mutation RAM, aucune écriture disque');
+      }
+      return;
     }
 
-    // Garder max 50 mises pour le calcul de moyenne
-    final misesRecentes = mises.length > 50 ? mises.sublist(mises.length - 50) : mises;
+    try {
+      final freqType    = <String, int>{};
+      final freqHippo   = <String, int>{};
+      final freqDisc    = <String, int>{};
+      final freqHeure   = <int, int>{};
+      final mises       = <double>[];
 
-    _prefs = IaUserPrefs(
-      frequenceParType:    freqType,
-      frequenceHippodrome: freqHippo,
-      misesUtilisees:      misesRecentes,
-      frequenceDiscipline: freqDisc,
-      frequenceHeure:      freqHeure,
-    );
+      for (final tc in trackedCourses) {
+        // tc est un TrackedCourse — on accède via réflexion duck-typing
+        try {
+          final type    = tc.typePari as String? ?? '';
+          final hippo   = tc.hippodrome as String? ?? '';
+          final mise    = (tc.miseEngagee as double?) ?? 0.0;
+          final heure   = (tc.heureDepart as DateTime?)?.hour ?? 0;
 
-    await _sauvegarder();
+          if (type.isNotEmpty)  freqType[type]    = (freqType[type]   ?? 0) + 1;
+          if (hippo.isNotEmpty) freqHippo[hippo]  = (freqHippo[hippo] ?? 0) + 1;
+          if (mise > 0)         mises.add(mise);
+          if (heure > 0)        freqHeure[heure]  = (freqHeure[heure] ?? 0) + 1;
+        } catch (_) {}
+      }
+
+      // Garder max 50 mises pour le calcul de moyenne
+      final misesRecentes = mises.length > 50 ? mises.sublist(mises.length - 50) : mises;
+
+      _prefs = IaUserPrefs(
+        frequenceParType:    freqType,
+        frequenceHippodrome: freqHippo,
+        misesUtilisees:      misesRecentes,
+        frequenceDiscipline: freqDisc,
+        frequenceHeure:      freqHeure,
+      );
+
+      await _sauvegarder();
+    } finally {
+      CoordinationRestauration.instance.terminerEcriture();
+    }
     notifyListeners();
   }
 
   Future<void> _sauvegarder() async {
+    // L'autorisation est prise par `analyserDepuisParis()` AVANT la mutation
+    // de `_prefs`, et libérée après cet `await`. Le contenu écrit et le
+    // format persistant sont inchangés (ARB-30).
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_key, jsonEncode(_prefs.toJson()));
   }

@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coordination_restauration.dart'; // ★ ARB-30
+
 // ─── Définition d'un badge ───────────────────────────────────────────────────
 class IaBadge {
   final String id;
@@ -139,8 +141,26 @@ class IaBadgesService extends ChangeNotifier {
     final badge = IaBadgesCatalogue.findById(id);
     if (badge == null) return false;
 
-    _debloques[id] = DateTime.now();
-    await _sauvegarder();
+    // ★ ARB-30 — LA RÉSERVATION EST PRISE AVANT TOUTE MUTATION RAM.
+    //
+    //   Si une restauration est en cours, on renonce AVANT d'écrire dans
+    //   `_debloques` : la mémoire n'est alors pas modifiée du tout, et rien
+    //   ne peut être perdu en silence plus tard.
+    if (!CoordinationRestauration.instance.demanderAutorisationEcriture()) {
+      if (kDebugMode) {
+        debugPrint('[IaBadges] déblocage de « $id » REPORTÉ : restauration en '
+            'cours — aucune mutation RAM, aucune écriture disque');
+      }
+      return false;
+    }
+
+    try {
+      _debloques[id] = DateTime.now();
+      await _sauvegarder();
+    } finally {
+      // Libérée APRÈS l'écriture : la période de vol couvre l'`await` réel.
+      CoordinationRestauration.instance.terminerEcriture();
+    }
     notifyListeners();
 
     // Déclencher le callback pour la bulle
@@ -198,10 +218,46 @@ class IaBadgesService extends ChangeNotifier {
     if (backtestingLance)          await debloquer('backtesting_1');
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-30 — RACCORDEMENT À LA COORDINATION DES ÉCRITURES
+  //
+  //  POURQUOI CETTE RÉSERVATION EST PRISE AVANT `getInstance()`, ET PAS
+  //  SIMPLEMENT VÉRIFIÉE AU DÉBUT DE `_sauvegarder()` :
+  //
+  //    Une garde placée dans `_sauvegarder()` serait TROP TARDIVE.
+  //    `debloquer()` (l.137) mute `_debloques` puis appelle `_sauvegarder()`
+  //    SANS frontière asynchrone : la mutation RAM est déjà faite quand
+  //    `_sauvegarder()` démarre. Si la période critique s'ouvrait à cet
+  //    instant, le refus empêcherait bien l'écriture disque — mais
+  //    `_debloques` porterait déjà le badge, et la resynchronisation suivante
+  //    l'emporterait sans qu'aucun disque ne l'ait jamais enregistré.
+  //
+  //    C'est pourquoi le producteur RÉSERVE AVANT de muter. Si la réservation
+  //    échoue, il renonce AVANT de toucher à la mémoire.
+  //
+  //  CE QUE CE RACCORDEMENT NE CHANGE PAS :
+  //    · le contenu écrit (`jsonEncode(map)`) est identique ;
+  //    · le format persistant (`ia_badges_v1`) est identique ;
+  //    · les règles d'attribution des badges sont intactes ;
+  //    · la signature publique de `debloquer()` est inchangée.
+  //
+  //  ⚠️ ÉCART RÉSIDUEL DÉCLARÉ : si la réservation échoue, le badge n'est
+  //     PAS débloqué (le catalogue n'est pas touché), mais `debloquer()`
+  //     rend `false` exactement comme pour un badge déjà débloqué. Aucun
+  //     appelant ne distingue les deux cas aujourd'hui — les badges ne sont
+  //     pas une donnée financière. Le comportement reste donc sans danger,
+  //     mais l'ambiguïté est réelle et ici documentée.
+  // ══════════════════════════════════════════════════════════════════════
+
   Future<void> _sauvegarder() async {
+    // L'autorisation a été PRISE par l'appelant (`debloquer`) sur le MÊME
+    // objet `_debloques` lu ici, sans frontière asynchrone entre la mutation
+    // et cet appel. L'écriture est donc cohérente avec la RAM.
     final sp = await SharedPreferences.getInstance();
     final map = _debloques.map((k, v) => MapEntry(k, v.toIso8601String()));
     await sp.setString(_key, jsonEncode(map));
+    // Libération dans le `debloquer()` appelant, APRÈS cet `await` : la
+    // période de vol couvre réellement l'écriture.
   }
 
   // ══════════════════════════════════════════════════════════════════════
