@@ -2120,6 +2120,13 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   final List<String> curseursReinitialises = <String>[];
 
+  /// ★ ARB-27 — curseurs RESTITUÉS (retour arrière technique), avec la valeur
+  ///   AUTHENTIQUE de l'instantané. Distinct de [curseursReinitialises] : une
+  ///   réinitialisation et une restitution sont deux opérations opposées, et
+  ///   les confondre dans un même champ rendrait la politique invérifiable.
+  @visibleForTesting
+  final List<String> curseursRestitues = <String>[];
+
   /// ★ É4-B3 — POLITIQUE PAR MÉTADONNÉE, DÉCIDÉE INDIVIDUELLEMENT.
   ///
   ///   `meta` est un état **local**. La restaurer depuis un instantané
@@ -2853,6 +2860,8 @@ class DepotSqlite implements DepotConnaissances {
     //   ⚠️ AUCUNE RÉPARATION. Ce diagnostic ne supprime aucune ligne
     //      orpheline, n'invente aucune donnée manquante, ne désactive jamais
     //      les clés étrangères. Il décrit, il ne corrige pas.
+    // ★ AUDIT §7 — comptes reellement ecrits, table par table.
+    final comptesRestitues = <String, String>{};
     final incoherencesLocalesAvant = <String>[];
     final incoherencesInstantane = <String>[];
     final List<String> violationsDetectees = <String>[];
@@ -3216,6 +3225,7 @@ class DepotSqlite implements DepotConnaissances {
           //   jamais POURQUOI la référence a été jugée active ou inactive.
           mesuresReferencesActives.clear();
           curseursReinitialises.clear();
+          curseursRestitues.clear();
           for (final conflit in conflits) {
             final table = '${conflit['table']}';
             final parent = '${conflit['parent']}';
@@ -3330,26 +3340,59 @@ class DepotSqlite implements DepotConnaissances {
         //   La réinitialisation n'a lieu que si `pronostics` fait réellement
         //   partie du périmètre remplacé : sans remplacement de cette table,
         //   le curseur décrit toujours la même donnée et reste valide.
+        //
+        // ★ ARB-27 — SAUF EN RETOUR ARRIÈRE TECHNIQUE, QUI RESTITUE AU CONTRAIRE
+        //   LA VALEUR AUTHENTIQUE DE L'INSTANTANÉ.
+        //
+        //   `[DÉCIDÉ]` Restauration volontaire ≠ retour arrière technique.
+        //   Les deux partagent le mécanisme SQLite, pas la politique métier.
+        //
+        //   ★ DÉFAUT DE MA PREMIÈRE CORRECTION, RÉVÉLÉ PAR LE TEST R2 :
+        //     « ne pas réinitialiser » NE SUFFIT PAS. `meta` n'étant pas
+        //     restaurée, ne rien faire laissait le curseur LOCAL AVANCÉ
+        //     survivre — un état que l'antérieur ne contenait pas. Le test a
+        //     échoué avec `{"d":"2026-06-01"}` (valeur postérieure) au lieu de
+        //     `{"d":"2026-01-15"}` (valeur de l'instantané).
+        //
+        //   La restitution fidèle exige donc DEUX gestes distincts :
+        //     * restauration volontaire → RÉINITIALISER (ARB-18) : les données
+        //       viennent d'AILLEURS, le curseur local survit à ce qu'il
+        //       décrivait ;
+        //     * retour arrière technique → RÉÉCRIRE la valeur de l'instantané,
+        //       à l'octet près, ou restituer son ABSENCE si la clé n'existait
+        //       pas encore à cet instant.
         if (aRemplir.contains('pronostics')) {
-          final maintenant = DateTime.now().toUtc().toIso8601String();
-          // ★ É4-B3 — LE FORMAT VIENT DE `kCurseursReinitialisesARestauration`,
-          //   qui porte la valeur CONFORME au lecteur de chaque clé. Écrire un
-          //   `'0'` uniforme était un raccourci non démontré : pour
-          //   `e1c_purge_curseur` — qui attend un JSON — cela produisait une
-          //   valeur illisible, traitée comme « tout réexaminer » par
-          //   dégradation et non par contrat.
-          for (final entree
-              in kCurseursReinitialisesARestauration.entries) {
-            await _executeur.insert(
-              tableMeta,
-              <String, Object?>{
-                'cle': entree.key,
-                'valeur': entree.value,
-                'maj_le': maintenant,
-              },
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
-            curseursReinitialises.add(entree.key);
+          if (rollbackTechnique) {
+            // Restitution de l'état AUTHENTIQUE : la valeur vient de la
+            // source, jamais d'une valeur calculée.
+            for (final cle in kCurseursReinitialisesARestauration.keys) {
+              final entree = await _entreeMeta(source, cle);
+              await _restituerMeta(_executeur, cle, entree);
+              curseursRestitues.add(
+                '$cle = ${entree == null ? "ABSENT (comme dans l'instantané)" : entree['valeur']}',
+              );
+            }
+          } else {
+            final maintenant = DateTime.now().toUtc().toIso8601String();
+            // ★ É4-B3 — LE FORMAT VIENT DE `kCurseursReinitialisesARestauration`,
+            //   qui porte la valeur CONFORME au lecteur de chaque clé. Écrire un
+            //   `'0'` uniforme était un raccourci non démontré : pour
+            //   `e1c_purge_curseur` — qui attend un JSON — cela produisait une
+            //   valeur illisible, traitée comme « tout réexaminer » par
+            //   dégradation et non par contrat.
+            for (final entree
+                in kCurseursReinitialisesARestauration.entries) {
+              await _executeur.insert(
+                tableMeta,
+                <String, Object?>{
+                  'cle': entree.key,
+                  'valeur': entree.value,
+                  'maj_le': maintenant,
+                },
+                conflictAlgorithm: ConflictAlgorithm.replace,
+              );
+              curseursReinitialises.add(entree.key);
+            }
           }
         }
 
@@ -3358,12 +3401,55 @@ class DepotSqlite implements DepotConnaissances {
         for (final table in ordreSuppression) {
           await _executeur.delete(table);
         }
-        // Insertion : parents avant enfants (graphe des clés étrangères).
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ AUDIT §7 — INSERTION QUI REFUSE LES CONFLITS, ET COMPTE CE
+        //    QUI EST RÉELLEMENT ÉCRIT
+        // ══════════════════════════════════════════════════════════════════
+        //
+        //  DÉFAUT CORRIGÉ `[MESURÉ]` : la boucle utilisait
+        //  `ConflictAlgorithm.replace`. Sur une table VIDÉE juste avant, un
+        //  conflit d'unicité ne peut PAS venir de la base locale — il vient de
+        //  l'instantané, ou d'une contrainte que le schéma local possède et que
+        //  la source n'avait pas. Dans les deux cas, `replace` DÉTRUIT une
+        //  ligne sans erreur : deux lignes distinctes de l'instantané
+        //  deviendraient une seule, et la restauration serait déclarée réussie.
+        //
+        //  `[DÉCIDÉ]` Le contrat impose le remplacement INTÉGRAL de tables
+        //  préalablement vidées. Une insertion qui masque une perte est donc
+        //  incompatible avec ce contrat : on insère avec `fail`, un conflit
+        //  lève, la transaction est annulée, la base reste intacte.
+        //
+        //  ⚠️ PORTÉE STRICTEMENT LIMITÉE À CETTE BOUCLE. Les autres usages de
+        //     `ConflictAlgorithm.replace` du dépôt (`upsertElo`, `meta`, …)
+        //     relèvent d'upserts métier légitimes et ne sont PAS modifiés : la
+        //     consigne interdit de les toucher sans autorisation.
+        //
+        //  ⚠️ CE QUI N'EST PAS DÉMONTRÉ PAR LE SEUL `rowCount` : une écriture
+        //     réussie ne prouve pas une donnée identique. Le compte est donc
+        //     comparé, table par table, entre la source et la destination.
         for (final table in ordreInsertion) {
           final lignes = await source.query(table);
           for (final ligne in lignes) {
+            // `fail` : aucun écrasement silencieux. Un conflit d'unicité sur
+            // une table vidée signale une incompatibilité réelle.
             await _executeur.insert(table, ligne,
-                conflictAlgorithm: ConflictAlgorithm.replace);
+                conflictAlgorithm: ConflictAlgorithm.fail);
+          }
+          final attendus = lignes.length;
+          final ecrits = Sqflite.firstIntValue(
+                await _executeur.rawQuery('SELECT COUNT(*) FROM "$table"'),
+              ) ??
+              -1;
+          comptesRestitues[table] = '$ecrits/$attendus';
+          if (ecrits != attendus) {
+            throw StateError(
+              'restauration annulée : la table « $table » devait recevoir '
+              '$attendus ligne(s) de l\'instantané, $ecrits y ont été '
+              'réellement écrites. L\'identité des données restaurées n\'est '
+              'pas démontrée : le contrat tout-ou-rien impose l\'annulation '
+              'plutôt qu\'une base partiellement peuplée. Aucune écriture n\'est '
+              'conservée.',
+            );
           }
         }
 
@@ -3550,6 +3636,7 @@ class DepotSqlite implements DepotConnaissances {
         ]),
         // ★ ARB-18 — curseurs effectivement remis à zéro, avec leur valeur.
         'curseurs_reinitialises': List<String>.unmodifiable(<String>[
+          for (final c in curseursRestitues) 'RESTITUÉ : $c',
           for (final c in curseursReinitialises)
             '$c = ${kCurseursReinitialisesARestauration[c]}',
         ]),
@@ -3568,6 +3655,32 @@ class DepotSqlite implements DepotConnaissances {
         'elo_classe': <String>['A (cohérence démontrée)'],
         'nature_operation': <String>[
           rollbackTechnique ? 'rollback technique' : 'restauration volontaire',
+        ],
+        // ★ ARB-27 — politique RÉELLEMENT appliquée aux curseurs, qui diffère
+        //   selon la nature de l'opération. Sans cette ligne, la distinction
+        //   serait une intention déclarée en commentaire et non une décision
+        //   lisible par test.
+        'curseurs_politique': <String>[
+          rollbackTechnique
+              ? 'CONSERVÉS (restitution fidèle : l\'état antérieur avait ses '
+                  'propres curseurs, cohérents avec ses propres données)'
+              : 'RÉINITIALISÉS si le périmètre remplace pronostics (ARB-18)',
+        ],
+        // ★ AUDIT §7 — identité des données RÉELLEMENT écrites, table par
+        //   table, au format `écrites/attendues`. Un `=` de part et d'autre
+        //   signifie que la source et la destination portent le même nombre de
+        //   lignes : la réussite des écritures ne suffit pas à l'affirmer.
+        'comptes_restitues': List<String>.unmodifiable(<String>[
+          for (final e in comptesRestitues.entries) '${e.key} = ${e.value}',
+        ]),
+        // ★ AUDIT §2 — le marqueur ELO a-t-il RÉELLEMENT changé la base ?
+        //   `false` = il était déjà identique, `true` = il a été remplacé (ou
+        //   son absence restituée). Publier ce drapeau évite qu'un test
+        //   confonde « rien à faire » et « restitution effectuée ».
+        'elo_restitue': <String>[
+          decisionElo.restitue
+              ? 'OUI — ${decisionElo.marqueurSource == null ? "ABSENCE" : "trace"} de l\'instantané écrite dans meta'
+              : 'NON — identique à l\'état local, aucune écriture nécessaire',
         ],
         // ★ É4-B3 — migration effectuée, ou liste vide si aucune.
         'migration': List<String>.unmodifiable(<String>[

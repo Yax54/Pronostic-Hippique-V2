@@ -458,7 +458,27 @@ class TransactionGlobale {
         final cheminTemp = '${instantane.chemin}.restauration.db';
         await File(cheminTemp).writeAsBytes(octets, flush: true);
         try {
-          await depot.restaurerDepuisInstantane(cheminTemp);
+          // ★ ARB-27 — C'EST UN RETOUR ARRIÈRE TECHNIQUE, ET IL LE DIT.
+          //
+          //   `[MESURÉ]` avant correction, cet appel ne passait pas
+          //   `rollbackTechnique` : la valeur par défaut `false` s'appliquait,
+          //   et les deux chemins — restauration volontaire et retour arrière
+          //   — étaient indiscernables pour la politique de restauration. Le
+          //   drapeau existait dans `DepotSqlite` mais AUCUN appelant de
+          //   production ne le renseignait.
+          //
+          //   Ce que cela change concrètement : le retour arrière doit
+          //   restituer l'état authentique ANTERIEUR, y compris les CURSEURS
+          //   DE BALAYAGE tels qu'ils étaient. Une réinitialisation ARB-18 est
+          //   une politique de RESTAURATION VOLONTAIRE : elle suppose qu'on
+          //   remplace `pronostics` par un contenu venu d'ailleurs. Ici on
+          //   revient à un état qui a réellement existé, avec ses propres
+          //   curseurs, cohérents avec ses propres données. Les remettre à zéro
+          //   créerait un état qui n'a jamais existé.
+          await depot.restaurerDepuisInstantane(
+            cheminTemp,
+            rollbackTechnique: true,
+          );
           final inv = blocSqlite['inventaire'];
           if (inv is Map) {
             eloRestaures = (inv['elo_ratings'] as num?)?.toInt() ?? 0;
