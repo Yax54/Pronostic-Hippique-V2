@@ -293,17 +293,55 @@ void main() {
       expect(presents, contains('DataRefreshService'),
           reason: 'le providers de DataRefreshService est bien enregistré');
 
+      // ★ DÉFAUT MESURÉ DANS CE CONTRÔLE LUI-MÊME, ET CORRIGÉ ICI.
+      //
+      //   La version précédente testait `source.contains('$service.init()')`
+      //   sur le fichier BRUT. Deux conséquences vérifiables :
+      //     1. la forme `.init()` sans argument ne correspond plus à l'appel
+      //        réel dès qu'un argument est ajouté (cas d'`IaPersonalityService`
+      //        depuis ARB-33, qui reçoit un `mode:`), donc le contrôle
+      //        ÉCHOUAIT sur un code pourtant correct ;
+      //     2. il passait en réalité grâce à un COMMENTAIRE de `main.dart`
+      //        qui citait littéralement `IaPersonalityService.init()`. Le
+      //        contrôle ne vérifiait donc pas le code : il vérifiait une
+      //        phrase. Ce n'est qu'en supprimant ce commentaire (ARB-36) que
+      //        le défaut est devenu visible.
+      //
+      //   ✅ Correction : on travaille sur une copie SANS COMMENTAIRES, et on
+      //      accepte la forme `.init(` (avec ou sans argument). L'intention
+      //      d'origine est renforcée, pas affaiblie : c'est désormais une
+      //      vraie ligne de code qui doit exister.
+      final codePur = _sansCommentaires(source);
       for (final service in presents) {
+        final bool initialise = codePur.contains('$service.init(') ||
+            codePur.contains('$service.instance.init(') ||
+            codePur.contains('$service.instance.charger(');
         expect(
-          source.contains('$service.init()') ||
-              source.contains('$service.instance.init()') ||
-              source.contains('$service.instance.charger()'),
+          initialise,
           isTrue,
           reason: '$service est fourni à l\'interface mais aucun appel '
-              'd\'initialisation n\'existe dans main.dart : il serait présenté '
-              'comme opérationnel sans l\'être',
+              'd\'initialisation n\'existe dans le CODE de main.dart : il '
+              'serait présenté comme opérationnel sans l\'être',
         );
       }
     });
   });
+}
+
+/// Retire les commentaires de ligne et de bloc d'un source Dart.
+///
+/// ⚠️ INDISPENSABLE ICI : un contrôle qui cherche un appel sur le fichier BRUT
+///    peut être satisfait par un commentaire qui cite cet appel. C'est
+///    exactement ce qui s'est produit dans P3e, et ce n'est qu'en supprimant le
+///    commentaire concerné que le défaut est apparu. Le contrôle doit donc
+///    porter sur le CODE, jamais sur la prose qui l'accompagne.
+String _sansCommentaires(String src) {
+  final sansBlocs = src.replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '');
+  return sansBlocs
+      .split('\n')
+      .map((l) {
+        final i = l.indexOf('//');
+        return i < 0 ? l : l.substring(0, i);
+      })
+      .join('\n');
 }

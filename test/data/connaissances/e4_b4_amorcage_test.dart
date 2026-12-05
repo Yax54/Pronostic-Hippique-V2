@@ -600,10 +600,34 @@ void main() {
         reason: 'la personnalité doit être initialisée AVEC son mode '
             'explicite (ARB-33) — un appel sans mode serait un appel muet',
       );
-      // Et le mode doit être calculé à partir d'un critère OBSERVÉ.
-      expect(code, contains('premiereInstallationReelle'),
+
+      // ★ ARB-36 — LE MODE NE PEUT PLUS VENIR DU CRITÈRE « PREFS VIDE ».
+      //   Ce critère a été définitivement rejeté (faux dès qu'une écriture
+      //   antérieure a eu lieu, indistinguable d'une sauvegarde vide, sans
+      //   survie à une interruption ou à un rollback). Il est donc remplacé
+      //   par `IdentificationInstallation.identifier()`, et le test vérifie
+      //   les DEUX côtés : le nouveau mécanisme est présent, l'ancien a
+      //   disparu. Un test qui ne vérifierait que la présence ne prouverait
+      //   pas le remplacement.
+      expect(
+        code,
+        contains('IdentificationInstallation.identifier('),
+        reason: 'ARB-36 : l\'identification de première installation doit '
+            'passer par le module dédié, seul à consulter le contexte de '
+            'démarrage et le résultat de reprise avant toute inférence',
+      );
+      expect(
+        code,
+        isNot(contains('prefsAmorcage.getKeys().isEmpty')),
+        reason: 'ARB-36 : le critère « magasin totalement vide » est '
+            'DÉFINITIVEMENT rejeté — il ne doit plus subsister dans main.dart',
+      );
+      // Et le mode doit être calculé à partir d'une ISSUE EXPLICITE, jamais
+      // d'un booléen implicite : `IssueInstallation.premiereInstallation` est
+      // le SEUL cas qui autorise l'écriture de la date (ARB-36).
+      expect(code, contains('IssueInstallation.premiereInstallation'),
           reason: 'le mode de première installation doit reposer sur une '
-              'détection mesurée, pas sur une supposition');
+              'issue explicite et nommée, pas sur une supposition');
     });
 
     test('E8 — l\'initialisation après récupération est GARDÉE contre le '

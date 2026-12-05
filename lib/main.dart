@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show kDebugMode; // ★ ARB-33
 import 'package:flutter/services.dart'; // ★ v9.84 : MethodChannel deep link
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // ★ ARB-33
 import 'providers/pmu_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/programme_screen.dart';
@@ -23,7 +22,8 @@ import 'services/elo_service.dart';
 import 'services/amorcage_restauration.dart';
 import 'screens/ecran_recuperation.dart';
 import 'services/data_refresh_service.dart';
-import 'services/ia_personality_service.dart'; // ★ v9.85
+import 'services/ia_personality_service.dart';
+import 'services/identification_installation.dart'; // ★ v9.85
 import 'services/ia_user_prefs_service.dart';  // ★ v9.85
 import 'services/ia_badges_service.dart';      // ★ v9.85
 import 'services/ia_archive_service.dart';      // ★ A1/R1 — archive des pronostics évincés
@@ -304,49 +304,82 @@ Future<void> _effetsDeDemarrage() async {
 ///    idempotentes, minuterie périodique, purge), pas des initialisations de
 ///    consommateur. Les rejouer après une récupération créerait une SECONDE
 ///    minuterie de rafraîchissement — un défaut, pas une réparation.
+/// Traduit le verdict d'amorçage en contexte de démarrage pour ARB-36.
+///
+/// ── CE QUE CETTE FONCTION FAIT, ET RIEN DE PLUS ──────────────────────────
+///   Elle LIT `AmorcageRestauration.instance.dernier`, verdict DÉJÀ calculé
+///   plus haut dans `main()`, et le traduit en [ContexteDemarrage]. Aucun
+///   accès disque, aucune écriture, aucun second appel à la reprise.
+///
+/// ── POURQUOI CE N'EST PAS UNE HYPOTHÈSE ──────────────────────────────────
+///   `EtatAmorcage.recupere` est rendu UNIQUEMENT quand
+///   `Restaurateur.reprendre()` a réellement traité un travail interrompu
+///   (`amorcage_restauration.dart`, table de décision `_decider`). Ce n'est
+///   donc pas une inférence : c'est le résultat mesuré de la reprise.
+///
+/// ⚠️ Si aucun verdict n'existe (test unitaire, appel hors `main()`),
+///    `ordinaire` est rendu — le contexte le MOINS contraignant. Ce n'est pas
+///    une conclusion sur l'installation : c'est l'absence de contexte
+///    explicite, et le module ARB-36 retombe alors sur les faits matériels
+///    puis, à défaut, sur l'incertitude déclarée.
+ContexteDemarrage _contexteDepuisAmorcage() {
+  final verdict = AmorcageRestauration.instance.dernier;
+  if (verdict == null) return ContexteDemarrage.ordinaire;
+  if (verdict.etat == EtatAmorcage.recupere) {
+    return ContexteDemarrage.repriseApresInterruption;
+  }
+  if (verdict.suspenduAvant != null || verdict.suspendu != null) {
+    return ContexteDemarrage.repriseApresInterruption;
+  }
+  return ContexteDemarrage.ordinaire;
+}
+
 Future<void> _initialiserConsommateurs() async {
   // ════════════════════════════════════════════════════════════════════════
-  //  ★ ARB-33 — PREMIÈRE INSTALLATION RÉELLE, MESURÉE AVANT TOUTE ÉCRITURE.
+  //  ★ ARB-36 — IDENTIFICATION DE LA PREMIÈRE INSTALLATION.
   //
-  //  POURQUOI CETTE DÉTECTION EXISTE :
-  //    `IaPersonalityService.init()` écrivait `ia_date_installation` dès que
-  //    la clé manquait — ce qui rendait indiscernables une VRAIE première
-  //    installation et la restauration d'une sauvegarde ANCIENNE dépourvue de
-  //    cette clé (défaut mesuré, ARB-32/H3). ARB-33 exige de distinguer les
-  //    deux. Il faut donc un critère OBSERVABLE, et il n'en existait aucun
-  //    marqueur durable (`grep` sur `premier_lancement`, `first_launch`,
-  //    `install_id` : 0 résultat ; `kMetaRestaurationAppliquee` est effacé en
-  //    fin de restauration, `restaurateur.dart:906`).
+  //  ⚠️ LE CRITÈRE PRÉCÉDENT (« le magasin SharedPreferences est totalement
+  //     vide ») EST DÉFINITIVEMENT ABANDONNÉ. Mesuré, il était faux dans trois
+  //     situations : (1) toute écriture antérieure — y compris une migration —
+  //     le rendait faux ; (2) une sauvegarde restaurée VIDE DE TOUTE CLÉ était
+  //     indiscernable d'une installation neuve ; (3) il ne survivait ni à une
+  //     interruption, ni à un rollback.
   //
-  //  LE CRITÈRE RETENU, ET SA LIMITE DÉCLARÉE :
-  //    « Le magasin SharedPreferences est totalement VIDE au moment où les
-  //      consommateurs vont être initialisés. »
-  //    · Sur une installation neuve, il l'est — aucun code n'a encore écrit.
-  //    · Après une restauration, il contient au minimum les clés restaurées.
-  //    ⚠️ LIMITE : une sauvegarde restaurée qui serait VIDE DE TOUTE CLÉ
-  //      serait indiscernable d'une installation neuve. Ce cas n'existe pas
-  //      avec le format `.ptg` (bloc `prefs_complet` toujours présent, et
-  //      l'export capture au minimum ses propres clés) ; il n'est donc pas
-  //      traité, et il est DÉCLARÉ ici plutôt que passé sous silence.
+  //  ⚠️ ORDRE DE CONSULTATION, IMPOSÉ PAR ARB-36 (« préférer d'abord une
+  //     information fiable existante : contexte de démarrage, résultat de
+  //     reprise ») :
+  //       1. contexte de démarrage explicite (`AmorcageRestauration`, déjà
+  //          exécuté plus haut dans `main()`) ;
+  //       2. résultat de reprise (verdict d'amorçage : reprise effectuée,
+  //          instantané suspendu avant ou après) ;
+  //       3. faits matériels observables (marqueur local, clés présentes,
+  //          base/archives/config/sauvegardes) — utilisés comme EXISTENCE,
+  //          jamais convertis en date ;
+  //       4. incertitude déclarée : l'âge reste INDÉTERMINÉ et RIEN n'est
+  //          écrit.
   //
-  //  ⚠️ PLACEMENT : PREMIÈRE instruction de cette fonction, avant
-  //    `AlertService.init()`. Mesuré : `AlertService._load()` appelle
-  //    `_migrerFileNotificationsSiBesoin()` et peut ÉCRIRE des clés. Mesurer
-  //    plus tard rendrait le critère faux.
+  //  ⚠️ LE MODE TRANSMIS N'EST `premiereInstallation` QUE si l'issue est
+  //     réellement `premiereInstallation`. Le défaut reste donc prudent.
   //
   //  ⚠️ CE QUE CECI NE FAIT PAS : aucune formule, aucun niveau, aucune forme,
-  //    aucune progression, aucun apprentissage n'est touché. Seul le mode
-  //    transmis à `init()` change.
+  //     aucune progression, aucun apprentissage, aucun rating ELO, aucun seuil,
+  //     aucun badge. Seul le MODE transmis à `init()` en dépend.
   // ════════════════════════════════════════════════════════════════════════
-  final prefsAmorcage = await SharedPreferences.getInstance();
-  final bool premiereInstallationReelle = prefsAmorcage.getKeys().isEmpty;
-  final ModeInitPersonnalite modePersonnalite = premiereInstallationReelle
-      ? ModeInitPersonnalite.premiereInstallation
-      : ModeInitPersonnalite.rechargement;
+  final DiagnosticInstallation diagnosticInstallation =
+      await IdentificationInstallation.identifier(
+    contexte: _contexteDepuisAmorcage(),
+  );
+  final ModeInitPersonnalite modePersonnalite =
+      diagnosticInstallation.issue == IssueInstallation.premiereInstallation
+          ? ModeInitPersonnalite.premiereInstallation
+          : ModeInitPersonnalite.rechargement;
   if (kDebugMode) {
-    debugPrint('[main] ARB-33 amorçage : magasin '
-        '${premiereInstallationReelle ? "VIDE → première installation" : "non vide → rechargement"}'
-        ' (${prefsAmorcage.getKeys().length} clé(s))');
+    debugPrint('[main] ARB-36 installation : '
+        '${diagnosticInstallation.issue.name} → mode ${modePersonnalite.name}');
+    debugPrint('[main] ARB-36 raison : ${diagnosticInstallation.raison}');
+    for (final f in diagnosticInstallation.faitsObservables) {
+      debugPrint('[main] ARB-36 fait : $f');
+    }
   }
 
   await AlertService.init();
