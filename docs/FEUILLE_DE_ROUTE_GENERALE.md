@@ -4806,3 +4806,98 @@ véritables chaînes de production · ne pas masquer un défaut derrière une li
 documentaire · une seule branche `main` · push uniquement aux jalons validés.
 
 **Fin §28.**
+
+---
+
+## §29 — MÉTHODE EN QUATRE LOTS ET ENGAGEMENT DU LOT 1 (révision R13, 5 décembre 2026)
+
+### §29.1 — Ce qui change dans la méthode de travail
+
+`[DÉCIDÉ]` Afin d'accélérer la réalisation du chantier 56 **sans diminuer la
+qualité, la sécurité, la traçabilité ni la fiabilité**, les treize étapes sont
+regroupées en **quatre grands lots**.
+
+| Lot | Contenu | Statut au 5 décembre 2026 |
+|---|---|---|
+| **LOT 1** | **É4 complète** — sécurisation SQLite : É4-B2, B3, B4, C, D | **EN COURS** |
+| **LOT 2** | É2 + É3 + É5 + É6 — pronostic IA + PMU et mesures comparatives | **NON ENGAGÉ** |
+| **LOT 3** | É7 + É8 + É9 — historisation, conservation, affichage, intégration | **NON ENGAGÉ** |
+| **LOT 4** | É10 + É11 + É12 — validation finale, performances, stockage | **NON ENGAGÉ** |
+
+**Ce qui ne change pas.** Aucune décision fonctionnelle ou technique
+précédemment validée. Les étapes existantes deviennent des **points de contrôle
+internes** ; elles ne sont ni supprimées, ni fusionnées, ni requalifiées.
+
+### §29.2 — Règles de la méthode
+
+`[DÉCIDÉ]`
+
+1. **Un rapport complet à la fin de chaque grand lot**, et non une succession
+   de rapports intermédiaires redondants.
+2. **Aucune validation systématique demandée** entre les étapes d'un même lot,
+   dès lors que les solutions respectent les contrats existants.
+3. **Commits locaux distincts** conservés à l'intérieur d'un lot, avec
+   contrôles intermédiaires, pour permettre d'identifier précisément l'origine
+   d'une éventuelle régression.
+4. **Aucun nouveau sous-chantier administratif.**
+5. **Arrêt obligatoire à la clôture complète d'É4**, avant tout engagement du
+   LOT 2.
+
+### §29.3 — Conditions imposant un arrêt immédiat
+
+`[DÉCIDÉ]` L'interruption du lot et la sollicitation de l'utilisateur sont
+**obligatoires** dans six situations seulement :
+
+- régression **non résolue** ;
+- **contradiction** entre deux décisions métier validées ;
+- nécessité de modifier un **mécanisme protégé** au-delà du périmètre
+  explicitement autorisé ;
+- **modification structurelle non couverte** par les arbitrages existants ;
+- **risque de perte de données non maîtrisé** ;
+- **impossibilité de démontrer** une protection indispensable.
+
+`[DÉCIDÉ]` Il est **interdit** de prendre seul une nouvelle décision métier, et
+**inutile** d'interrompre le lot pour faire valider un choix technique déjà
+couvert par les contrats.
+
+### §29.4 — Ce que cette révision n'autorise pas
+
+`[DÉCIDÉ]` La cadence **n'autorise aucune dérogation** :
+
+- les **protections absolues** de l'IA, de l'ELO, des règles financières et du
+  reset restent **intégralement en vigueur** ;
+- `kPurgeE1CActivee` reste **`false`** ;
+- **aucun développement de l'agent IA** ;
+- **aucun engagement du LOT 2** ;
+- **une seule branche `main`**, **aucun force-push**, **aucune réécriture
+  d'historique** ;
+- **aucun test supprimé, affaibli ou désactivé**, **aucun seuil ni délai
+  modifié** pour rendre un résultat conforme.
+
+### §29.5 — Registre des arbitrages
+
+`[DÉCIDÉ]` Les décisions du chantier 56 sont désormais consignées dans un
+document de référence unique : **`docs/REGISTRE_ARBITRAGES_CHANTIER56.md`**
+(révision R13). Il porte les arbitrages **ARB-17 à ARB-23**, les décisions
+**S1/S2/S3**, les politiques de conservation, les protections absolues, les
+contrats de restauration et les décisions de migration.
+
+**Statuts employés** : `[DÉCIDÉ]` · `[PROPOSÉ]` · `[À ÉTUDIER]` · `[RÉFUTÉ]` ·
+`[SUSPENDU]`. **Aucun élément `[PROPOSÉ]` ou `[À ÉTUDIER]` ne peut être cité
+comme décidé.**
+
+**Anomalie documentaire déclarée (A-1)** `[OUVERTE]` : les identifiants
+`ARB-1` à `ARB-16` et `R-A1` à `R-A4` **n'apparaissent dans aucun document**
+(recherche exhaustive : zéro occurrence). Ils sont **déclarés manquants**, et
+**non reconstitués** — une reconstitution de mémoire serait une invention
+documentaire.
+
+### §29.6 — Point d'arrêt de cette révision
+
+`[DÉCLARÉ]` **LOT 1 engagé. É4-B1 validé** (commit `864244c`, 4 755 tests, 0
+échec, 1 skip). Étapes restantes du LOT 1 : **É4-B2, É4-B3, É4-B4, É4-C,
+É4-D**.
+
+**Aucun push GitHub avant validation finale du LOT 1.**
+
+**Fin §29.**

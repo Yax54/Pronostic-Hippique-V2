@@ -1160,3 +1160,72 @@ E5–E7, significativité, O-A/O-B, cinq recommandations, gel + renouvellement).
 après R12. Aucun élément qui y figure ne peut être cité comme **décidé**.
 
 **Fin §21.**
+
+---
+
+## §22 — MÉTHODE EN QUATRE LOTS ET ENGAGEMENT DU LOT 1 (révision R13, 5 décembre 2026)
+
+### §22.1 — Où en est réellement le chantier
+
+`[MESURÉ]` **2 étapes sur 13** sont closes : **É0** et **É1** (A, B, C).
+**É4-B1 est validé** (commit `864244c`) : 4 755 tests, 0 échec, 1 skip
+historique, analyse statique sans anomalie.
+
+**É4 n'est PAS close.** Restent **É4-B2, É4-B3, É4-B4, É4-C, É4-D**, regroupées
+dans le **LOT 1**.
+
+### §22.2 — Ce que change la méthode en quatre lots
+
+`[DÉCIDÉ]` Les treize étapes sont regroupées en quatre lots (voir
+`FEUILLE_DE_ROUTE_GENERALE.md` §29). **Un seul rapport par lot.** Aucune
+validation systématique entre étapes d'un même lot. **Commits locaux distincts
+conservés** à l'intérieur du lot. **Arrêt obligatoire à la clôture d'É4**, avant
+tout engagement du LOT 2.
+
+`[DÉCIDÉ]` **Aucune décision fonctionnelle ou technique antérieure n'est
+modifiée.** Les protections absolues restent en vigueur **sans dérogation**.
+
+### §22.3 — Registre des arbitrages — lecture obligatoire
+
+`[DÉCIDÉ]` Le document **`docs/REGISTRE_ARBITRAGES_CHANTIER56.md`** (R13)
+devient le **registre de référence** des décisions du chantier 56. Il porte
+`ARB-17` à `ARB-23`, désormais **inscrits** (ils étaient absents des documents).
+
+**Statuts à ne pas confondre** : `[DÉCIDÉ]` · `[PROPOSÉ]` · `[À ÉTUDIER]` ·
+`[RÉFUTÉ]` · `[SUSPENDU]`. **Aucun élément `[PROPOSÉ]` ou `[À ÉTUDIER]` ne peut
+être cité comme décidé** — règle héritée de §21.2, maintenue intégralement.
+
+### §22.4 — Anomalie documentaire déclarée — A-1
+
+`[MESURÉ]` Les identifiants **`ARB-1` à `ARB-16`** et **`R-A1` à `R-A4`**
+n'apparaissent dans **aucun** document du dépôt :
+
+```
+grep -rn "ARB-[1-9]\b" docs/*.md     → 0 occurrence
+grep -rn "R-A[1-4]"   docs/*.md      → 0 occurrence de décision
+```
+
+`[DÉCLARÉ]` Ils sont donc **déclarés manquants**, et **non reconstitués**. Une
+reconstitution de mémoire produirait un faux document de référence. **Leur
+contenu exact reste hors de portée d'un agent** tant qu'il n'est pas fourni.
+
+### §22.5 — Ce qui est périmé dans ce document après R13
+
+`[DÉCLARÉ]` Les énoncés suivants ne sont **plus exacts** :
+
+- §20.1 « prochain chantier É4, non engagé » → **É4 est engagée**, É4-B1 close ;
+- §21.4 « prochain chantier É4, non engagé » → idem ;
+- `FEUILLE_DE_ROUTE_GENERALE.md` §28.5 « prochain chantier : É4 … Non
+  engagé » → **périmé**, remplacé par §29.6.
+
+**Ce qui n'est PAS périmé** : les protections de l'IA (§20.3), les six
+conditions d'activation de la purge (§20.4), les interdits (§20.5), la
+préparation documentaire de l'agent IA (§21) — **tous restent en vigueur**.
+
+### §22.6 — Point d'arrêt de cette révision
+
+`[DÉCLARÉ]` **LOT 1 en cours.** Aucune branche secondaire. **Aucun push GitHub**
+avant validation finale du LOT 1. `kPurgeE1CActivee = false`. Aucun engagement
+du LOT 2.
+
+**Fin §22.**
