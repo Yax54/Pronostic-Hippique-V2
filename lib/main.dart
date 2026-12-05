@@ -166,8 +166,8 @@ void main() async {
   //   ⚠️ POURQUOI CE N'EST PAS DANS `_initialiserConsommateurs()` :
   //      `DataRefreshService.init()` crée une minuterie PERMANENTE. Rejouer la
   //      séquence d'initialisation après une nouvelle tentative créerait une
-  //      SECONDE minuterie. La garde `_effetsDemarrageEffectues` rend le rejeu
-  //      sans effet, et c'est elle que le test P2 mesure.
+  //      SECONDE minuterie. La garde rend le rejeu sans effet APRÈS SUCCÈS, et
+  //      c'est elle que les tests P3 mesurent.
   await _effetsDeDemarrage();
   runApp(const PronosticHippiqueApp());
   // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
@@ -202,48 +202,81 @@ void main() async {
 ///   `DataRefreshService.init()` appelle `_startAutoTimer()`, qui crée une
 ///   minuterie PERMANENTE. Si une nouvelle tentative de récupération rejouait
 ///   les effets de démarrage, il y aurait DEUX minuteries de rafraîchissement.
-///   `_effetsDemarrageEffectues` rend tout rejeu sans effet : les migrations
-///   (déjà idempotentes par leur propre drapeau) ne sont pas réémises, le
-///   diagnostic différé n'est pas replanifié, et la minuterie n'est pas recréée.
+///   La garde rend tout rejeu APRÈS SUCCÈS sans effet : les migrations (déjà
+///   idempotentes par leur propre drapeau) ne sont pas réémises, le diagnostic
+///   différé n'est pas replanifié, et la minuterie n'est pas recréée.
 ///
 /// ⚠️ CE QUI N'EST **PAS** ICI : la purge É1-C reste dans `main()` après
 ///    `runApp()`. Elle est désactivée par défaut (`kPurgeE1CActivee == false`)
 ///    et sa place — après le premier rendu — fait partie de la consigne §7.
+///
+/// ⚠️ DEUX DRAPEAUX, ET LA DISTINCTION EST ESSENTIELLE :
+///
+///   • `_effetsDemarrageEnCours` est armé AVANT la séquence et relâché à la
+///     fin, quoi qu'il arrive. Il empêche une ENTRÉE CONCURRENTE (deux appels
+///     simultanés), pas une nouvelle tentative après échec.
+///   • `_effetsDemarrageEffectues` n'est armé QU'APRÈS SUCCÈS COMPLET. Il
+///     interdit le rejeu.
+///
+///   `[MESURÉ]` Défaut de la première version : un drapeau unique armé avant la
+///   séquence laissait croire que la séquence avait réussi alors qu'elle avait
+///   pu échouer au milieu. Une tentative suivante était alors refusée, et
+///   l'application restait bloquée sur un état partiel SANS possibilité de
+///   réparation — l'inverse exact de ce que la garde doit faire.
+///
+///   Avec deux drapeaux : une exception en cours de séquence libère
+///   `_effetsDemarrageEnCours`, laisse `_effetsDemarrageEffectues` à `false`,
+///   donc une nouvelle tentative est POSSIBLE et repart de zéro ; et tant que
+///   le succès n'est pas complet, l'application normale n'est jamais affichée.
 bool _effetsDemarrageEffectues = false;
+bool _effetsDemarrageEnCours = false;
 
 Future<void> _effetsDeDemarrage() async {
   if (_effetsDemarrageEffectues) return;
-  _effetsDemarrageEffectues = true;
+  // Entrée concurrente : on ne rejoue pas une séquence déjà en cours.
+  if (_effetsDemarrageEnCours) return;
+  _effetsDemarrageEnCours = true;
+  try {
+    // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
+    // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
+    // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
+    QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin().ignore();
+    // ★ v10.77 : Migration stats v2 — force réinjection gros paris dans
+    // PronosticResultatsRepository pour visibilité dans IA Stats / Calendrier / Précision.
+    // Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
+    QuasiGrosParisService.instance.migrerGrosParisStatsSiBesoin().ignore();
+    // ★ v10.79 : Migration types dérivés — évalue Tiercé/Quarté+/Quinté+ séparément
+    // pour chaque signal Gros Paris. Écrit gagnants ET perdants dans le repository
+    // afin que les stats par type soient correctes (Tiercé gagnant même si signal=Quinté+).
+    // Idempotente : protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
+    QuasiGrosParisService.instance.migrerStatsParTypesSiBesoin().ignore();
+    // ★ v10.80 : Migration suite IA classique — réussites dérivées depuis topNIA figé.
+    // Alimente le repository avec Tiercé/Quarté+/Quinté+ gagnants issus des pronostics IA.
+    // source = 'suiteIAClassique', utilisableApprentissage = false (jamais gradient).
+    // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
+    IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
+    // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
+    // [1] chargés repo [2] injectés stats [3] Tiercé 21/05 [4] 0 violation gradient
+    Future.delayed(const Duration(seconds: 3), () {
+      IaMemoryService.instance.diagnosticPronosticRepository(
+        dateVerif: DateTime(2026, 5, 21),
+      );
+    });
+    // Lancement du rafraîchissement automatique (immédiat + toutes les 15 min)
+    // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
+    // mais on s'assure bien que la Future est lancée via un ignore explicite.
+    DataRefreshService.init().ignore();
 
-  // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
-  // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
-  // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
-  QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin().ignore();
-  // ★ v10.77 : Migration stats v2 — force réinjection gros paris dans
-  // PronosticResultatsRepository pour visibilité dans IA Stats / Calendrier / Précision.
-  // Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
-  QuasiGrosParisService.instance.migrerGrosParisStatsSiBesoin().ignore();
-  // ★ v10.79 : Migration types dérivés — évalue Tiercé/Quarté+/Quinté+ séparément
-  // pour chaque signal Gros Paris. Écrit gagnants ET perdants dans le repository
-  // afin que les stats par type soient correctes (Tiercé gagnant même si signal=Quinté+).
-  // Idempotente : protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
-  QuasiGrosParisService.instance.migrerStatsParTypesSiBesoin().ignore();
-  // ★ v10.80 : Migration suite IA classique — réussites dérivées depuis topNIA figé.
-  // Alimente le repository avec Tiercé/Quarté+/Quinté+ gagnants issus des pronostics IA.
-  // source = 'suiteIAClassique', utilisableApprentissage = false (jamais gradient).
-  // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
-  IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
-  // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
-  // [1] chargés repo [2] injectés stats [3] Tiercé 21/05 [4] 0 violation gradient
-  Future.delayed(const Duration(seconds: 3), () {
-    IaMemoryService.instance.diagnosticPronosticRepository(
-      dateVerif: DateTime(2026, 5, 21),
-    );
-  });
-  // Lancement du rafraîchissement automatique (immédiat + toutes les 15 min)
-  // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
-  // mais on s'assure bien que la Future est lancée via un ignore explicite.
-  DataRefreshService.init().ignore();
+    // ★ LE SUCCÈS EST ARMÉ ICI, PAS AVANT. Si une exception remonte, ce
+    //   drapeau reste `false` et une nouvelle tentative est possible.
+    _effetsDemarrageEffectues = true;
+  } finally {
+    // Quoi qu'il arrive — succès, exception, ou `return` — l'entrée est
+    // relâchée. Sans ce `finally`, une exception laisserait
+    // `_effetsDemarrageEnCours == true` et bloquerait à jamais toute
+    // nouvelle tentative : le défaut serait pire que celui corrigé.
+    _effetsDemarrageEnCours = false;
+  }
 }
 
 /// ★ AUDIT §3 — SÉQUENCE D'INITIALISATION DES SERVICES CONSOMMATEURS.

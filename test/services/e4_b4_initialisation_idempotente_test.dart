@@ -144,16 +144,77 @@ void main() {
       source = await File('lib/main.dart').readAsString();
     });
 
-    test('P3a — le garde existe : drapeau, sortie immédiate, positionnement',
-        () {
+    test('P3a — DEUX drapeaux distincts : entrée concurrente et succès', () {
+      // ★ AUDIT §1 (nouveau tour) — LE DÉFAUT D'UN DRAPEAU UNIQUE.
+      //
+      //   Une première version armait `_effetsDemarrageEffectues = true` AVANT
+      //   la séquence. Si cette séquence levait au milieu, le drapeau restait
+      //   armé : la tentative suivante était refusée, et l'application restait
+      //   bloquée sur un état partiel SANS possibilité de réparation —
+      //   l'inverse exact de ce qu'une garde doit faire.
+      //
+      //   La correction sépare les deux intentions :
+      //     • `_effetsDemarrageEnCours` : anti-entrée-concurrente, relâché dans
+      //       un `finally` quoi qu'il arrive ;
+      //     • `_effetsDemarrageEffectues` : anti-rejeu APRÈS SUCCÈS seulement.
       expect(source, contains('bool _effetsDemarrageEffectues = false;'),
-          reason: 'le drapeau d\'exécution unique doit exister');
+          reason: 'le drapeau de succès doit exister');
+      expect(source, contains('bool _effetsDemarrageEnCours = false;'),
+          reason: 'le drapeau d\'entrée concurrente doit exister');
       expect(source, contains('if (_effetsDemarrageEffectues) return;'),
-          reason: 'le rejeu doit sortir immédiatement');
-      expect(source, contains('_effetsDemarrageEffectues = true;'),
-          reason: 'le drapeau doit être positionné AVANT tout effet, sinon '
-              'une exception en cours de séquence laisserait la porte ouverte '
-              'à un second passage partiel');
+          reason: 'un rejeu après succès doit sortir immédiatement');
+      expect(source, contains('if (_effetsDemarrageEnCours) return;'),
+          reason: 'une entrée concurrente doit sortir immédiatement');
+    });
+
+    test('P3a2 — le succès est armé APRÈS la séquence, et l\'entrée relâchée '
+        'dans un `finally`', () {
+      final debut = source.indexOf('Future<void> _effetsDeDemarrage()');
+      expect(debut, greaterThan(0));
+      final fin = source.indexOf('/// ★ AUDIT §3 — SÉQUENCE', debut);
+      final corps = source.substring(debut, fin > debut ? fin : source.length);
+
+      final idxArmementSucces = corps.indexOf('_effetsDemarrageEffectues = true;');
+      final idxArmementEnCours = corps.indexOf('_effetsDemarrageEnCours = true;');
+      final idxFinally = corps.indexOf('} finally {');
+      final idxRelache = corps.indexOf('_effetsDemarrageEnCours = false;');
+
+      expect(idxArmementEnCours, greaterThan(0),
+          reason: 'l\'entrée concurrente doit être armée avant la séquence');
+      expect(idxArmementSucces, greaterThan(idxArmementEnCours),
+          reason: 'le succès doit être armé APRÈS le début de la séquence — '
+              'l\'armer avant reviendrait à déclarer réussi ce qui peut encore '
+              'échouer');
+      expect(idxFinally, greaterThan(0),
+          reason: 'un `finally` est nécessaire pour relâcher l\'entrée même '
+              'en cas d\'exception');
+      expect(idxRelache, greaterThan(idxFinally),
+          reason: 'la libération de l\'entrée doit être dans le `finally`');
+
+      // ★ CE QUI COMPTE LE PLUS : la libération doit être dans le `finally`,
+      //   donc atteinte même si la séquence lève. On vérifie que la séquence
+      //   elle-même est ENTIÈREMENT dans le `try` qui précède ce `finally`.
+      final idxTry = corps.indexOf('try {');
+      expect(idxTry, greaterThan(0));
+      expect(idxTry, lessThan(idxArmementSucces),
+          reason: 'toute la séquence, armement du succès compris, doit être '
+              'dans le `try` : sinon une exception laisserait l\'entrée armée');
+    });
+
+    test('P3a3 — les effets de démarrage ne sont pas dans '
+        '`_initialiserConsommateurs()` (minuterie non rejouable)', () {
+      final debutInit = source.indexOf('Future<void> _initialiserConsommateurs()');
+      expect(debutInit, greaterThan(0));
+      // ⚠️ `_effetsDeDemarrage` est défini AVANT `_initialiserConsommateurs`
+      //    dans ce fichier : on délimite donc la fin du corps par le marqueur
+      //    de la section suivante, pas par la fonction suivante.
+      final finInit =
+          source.indexOf("await IaBadgesService.init();", debutInit);
+      expect(finInit, greaterThan(debutInit));
+      final corpsInit = source.substring(debutInit, finInit);
+      expect(corpsInit, isNot(contains('DataRefreshService.init()')),
+          reason: '`DataRefreshService.init()` crée une minuterie PERMANENTE ; '
+              'le placer dans la séquence rejouable créerait un doublon');
     });
 
     test('P3b — les DEUX chemins appellent les effets de démarrage', () {
