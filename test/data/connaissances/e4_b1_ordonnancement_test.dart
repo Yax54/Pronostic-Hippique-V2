@@ -1,4 +1,5 @@
-/// Chantier 56 / É4-B1 — ORDONNANCEMENT DES INSERTIONS À LA RESTAURATION.
+/// Chantier 56 / É4-B1 + É4-B2 — ORDONNANCEMENT ET PROTECTION DU PÉRIMÈTRE
+/// À LA RESTAURATION SQLITE.
 ///
 /// CE QUE CE FICHIER DÉMONTRE, ET COMMENT :
 ///
@@ -11,6 +12,56 @@
 ///    (`DepotSqlite.restaurerDepuisInstantane`), et non un tri indépendant.
 ///  * La réussite est constatée par l'identité des données restaurées, ligne
 ///    par ligne, colonne par colonne — pas par la seule absence d'exception.
+///
+/// ★ É4-B2 — CE QUI A CHANGÉ DANS CE FICHIER, ET POURQUOI :
+///
+///   Les fixtures B, C, F1 et F2 étaient, en É4-B1, des tests de
+///   CARACTÉRISATION : ils constataient le comportement du moteur, y compris
+///   quand ce comportement était une destruction silencieuse de données. Deux
+///   d'entre eux (F1, F2) avaient même pour critère de réussite la perte des
+///   lignes conservées. C'était le bon travail d'observation, et le mauvais
+///   critère : un test qui passe quand des données sont détruites ne protège
+///   rien.
+///
+///   Ils sont désormais des tests de PROTECTION. Ils vérifient que l'opération
+///   est REFUSÉE, puis que la table conservée est **réellement intacte** —
+///   contenu comparé ligne par ligne et colonne par colonne, pas déduit d'un
+///   `PRAGMA foreign_key_check` vide :
+///
+///     * un `PRAGMA foreign_key_check` vide ne prouve RIEN ici. Après une
+///       cascade, il ne reste aucune référence orpheline, donc aucun signal ;
+///       après un `SET NULL`, la colonne est devenue `NULL`, donc la
+///       contrainte est satisfaite. Le contrôle est vide dans les deux cas,
+///       y compris quand les données ont été détruites. `[MESURÉ]`
+///
+///   Les trois actions `ON DELETE` mesurées sur le moteur, et ce que chacune
+///   produit réellement pendant le vidage du périmètre :
+///
+///     * `RESTRICT` → le `DELETE` du parent échoue, code **1811**
+///       (`FOREIGN KEY constraint failed` côté DELETE, distinct du 787
+///       d'INSERTION) ;
+///     * `CASCADE` → le `DELETE` réussit et **détruit** les lignes filles ;
+///     * `SET NULL` → le `DELETE` réussit et met la colonne de référence à
+///       `NULL`.
+///
+///   La seconde mesure a été faite, et elle est le fondement de la correction :
+///   `PRAGMA defer_foreign_keys` (ou une déclaration `DEFERRABLE INITIALLY
+///   DEFERRED`) reporterait le contrôle des `RESTRICT` au commit et rendrait le
+///   cas B réalisable. Cela ne change RIEN aux actions `CASCADE` et `SET NULL`,
+///   qui ne sont pas des vérifications de contraintes mais des **actions
+///   référentielles**. Sauver un cas sur trois en laissant deux destructions
+///   silencieuses est plus dangereux qu'un refus uniforme, parce que les trois
+///   auraient la même apparence de succès. Le refus uniforme est donc retenu.
+///
+///   ⚠️ CONSÉQUENCE ASSUMÉE, ÉCRITE ICI POUR NE PAS ÊTRE DÉCOUVERTE PLUS TARD :
+///   sur le schéma v4 réel, les 3 clés étrangères sont toutes `RESTRICT`
+///   (`schema_sqlite.dart:75/196/354`). Le refus prononcé par É4-B2 est donc,
+///   aujourd'hui, un refus PRÉVENTIF : il interdit des restaurations que le
+///   moteur aurait de toute façon refusées (par 1811), mais il le fait AVANT
+///   toute écriture et avec un diagnostic qui nomme la table, la colonne,
+///   l'action et le nombre de lignes exposées. La protection devient
+///   strictement nécessaire dès qu'une clé `CASCADE` ou `SET NULL` existera —
+///   c'est-à-dire dès la migration v5 et les tables `c56_*`.
 ///
 /// CONSTRUCTION DES FIXTURES — POURQUOI LE SCHÉMA RÉEL EST INCLUS :
 ///
@@ -27,14 +78,9 @@
 ///
 /// ⚠️ PÉRIMÈTRE — CE QUE CE FICHIER N'EST PAS :
 ///
-///   L'ordre de SUPPRESSION n'est pas corrigé par É4-B1, et n'est donc pas
-///   présenté comme corrigé ici. Les noms de fixture sont choisis pour que
-///   `_ordreSuppression` fonctionne déjà : non listés par sa table fixe, ils
-///   sont ajoutés à la fin dans l'ordre alphabétique, ce qui place
-///   `zz_enfant_a`, `zz_enfant_b` AVANT `zz_parent`. La suppression est donc
-///   correcte sans que le défaut d'É4-B2 soit touché.
-///
-///   Le défaut de suppression est CONNU, NON CORRIGÉ, NON TESTÉ ICI.
+///   Il ne corrige rien : il constate le comportement de la production. La
+///   correction vit dans `depot_sqlite.dart`. Aucun test d'ici ne redéfinit un
+///   ordre, ne réimplémente un tri, ni ne simule une transaction.
 library;
 
 import 'dart:io';
@@ -72,25 +118,11 @@ const String _cibleAbsente = 'zz_table_inexistante';
 /// de l'instantané. Elle doit survivre intacte et être déclarée comme telle.
 const String _locale = 'zz_locale';
 
-/// Table CONSERVÉE qui référence une table RESTAURÉE. Cas du périmètre mixte :
-/// la table n'est pas réécrite, mais son parent l'est.
-const String _conserveEnfant = 'zz_conserve_enfant';
-
 List<String> _instructionsLocale() => <String>[
       '''
 CREATE TABLE $_locale (
   id   TEXT PRIMARY KEY,
   note TEXT NOT NULL
-)
-''',
-    ];
-
-List<String> _instructionsConserveEnfant() => <String>[
-      '''
-CREATE TABLE $_conserveEnfant (
-  id        TEXT PRIMARY KEY,
-  id_parent TEXT NOT NULL,
-  FOREIGN KEY (id_parent) REFERENCES $_tableParent(id) ON DELETE RESTRICT
 )
 ''',
     ];
@@ -202,8 +234,10 @@ const List<Map<String, Object?>> _lignesEnfantB = <Map<String, Object?>>[
 //   5. l'annulation INTÉGRALE en cas d'échec.
 //
 // Les noms de fixture sont tous préfixés `zz_f` pour rester alphabétiquement
-// après les 18 tables réelles : `_ordreSuppression` les ajoute donc à la fin,
-// sans que sa liste fixe — NON MODIFIÉE par É4-B1 — ait à les connaître.
+// après les 18 tables réelles. Depuis É4-B2, l'ordre de suppression n'est plus
+// une liste fixe de 18 noms : il est l'inverse exact de l'ordre d'insertion,
+// donc dérivé du même graphe de clés étrangères. Ces tables n'ont donc plus
+// besoin d'être « après » quoi que ce soit pour survivre au vidage.
 
 /// Table RESTAURÉE, PRÉSENTE des deux côtés : c'est le « périmètre ».
 /// Les tables conservées B, C et F pointent vers elle.
@@ -895,46 +929,105 @@ void main() {
         'annule tout : la base reste dans son état antérieur', () async {
       // Ce test couvre le seul chemin de refus qui n'était couvert par aucun
       // autre : le contrôle `PRAGMA foreign_key_check` exécuté DANS la
-      // transaction. Il vérifie que ce contrôle n'est pas un simple rapport
-      // après coup, mais un vrai rollback.
+      // transaction, après rechargement. Il vérifie que ce contrôle n'est pas
+      // un simple rapport après coup, mais un vrai rollback.
       //
-      // MONTAGE : la table conservée `zz_conserve_enfant` référence le parent
-      // restauré. L'instantané a remplacé `p1` et `p2` par `q1` : la ligne
-      // locale devient orpheline AU MOMENT de la restauration.
-      final cheminSource = '${dossier.path}/source_violation.db';
+      // ── POURQUOI CETTE CONSTRUCTION, ET PAS UNE AUTRE ─────────────────────
+      //
+      //   Une première version de ce test utilisait une table conservée en
+      //   `ON DELETE RESTRICT`. Depuis É4-B2, ce montage ne peut plus atteindre
+      //   le contrôle `foreign_key_check` : le refus non destructif intervient
+      //   AVANT le premier `DELETE` (voir le test B). C'est le résultat
+      //   attendu, mais il laisse le garde-fou intra-transaction sans
+      //   couverture.
+      //
+      //   Le montage retenu ici n'utilise AUCUNE table conservée. L'incohérence
+      //   vient d'un cycle dans le GRAPHE RESTAURÉ, déclaré
+      //   `DEFERRABLE INITIALLY DEFERRED` :
+      //
+      //     1. le tri topologique de `_ordreInsertion` ne voit aucun cycle,
+      //        car SQLite considère une clé différée comme satisfaite tant
+      //        qu'aucun commit n'a eu lieu — les deux tables sont donc
+      //        insérables dans un ordre quelconque ; `[MESURÉ]`
+      //     2. les deux lignes sont réellement insérées, chacune référençant
+      //        l'autre ;
+      //     3. `PRAGMA foreign_key_check` exécuté DANS la transaction voit la
+      //        violation : mesuré `[{table: e, rowid: 1, parent: p, fkid: 0}]`,
+      //        et le `COMMIT` aurait levé 787 ; `[MESURÉ]`
+      //     4. le code lève donc son `StateError` et la transaction est
+      //        annulée.
+      //
+      //   Aucune destruction, aucune altération : rien n'est conservé hors
+      //   périmètre dans ce montage, ce qui est précisément ce qu'il faut pour
+      //   isoler CE garde-fou.
+      //
+      //   ⚠️ Si un jour `PRAGMA foreign_key_check` cessait de voir les clés
+      //   différées, ce test échouerait en « aucune erreur » — il ne passerait
+      //   pas silencieusement. C'est la propriété recherchée.
+      const tableA = 'zz_def_a';
+      const tableB = 'zz_def_b';
+      final ddlDiffere = <String>[
+        '''
+CREATE TABLE $tableA (
+  id   TEXT PRIMARY KEY,
+  id_b TEXT,
+  FOREIGN KEY (id_b) REFERENCES $tableB(id) DEFERRABLE INITIALLY DEFERRED
+)
+''',
+        // ★ AUCUNE clé étrangère dans cette table : c'est précisément ce qui
+        // distingue ce montage d'un CYCLE DE SCHÉMA. Le graphe reste
+        // acyclique (A → B, B → ∅), donc `_ordreInsertion` l'accepte — il a
+        // déjà été mesuré qu'un vrai cycle est refusé plus tôt, par le calcul
+        // topologique. L'incohérence ne peut donc être vue QUE par le contrôle
+        // de CONTENU, dans la transaction : c'est exactement le chemin que ce
+        // test doit couvrir.
+        '''
+CREATE TABLE $tableB (
+  id   TEXT PRIMARY KEY,
+  id_a TEXT
+)
+''',
+      ];
+
+      final cheminSource = '${dossier.path}/source_differe.db';
       final source =
-          await _creerBase(cheminSource, supplementaires: _instructionsGraphe());
-      await _peuplerGraphe(source);
+          await _creerBase(cheminSource, supplementaires: ddlDiffere);
+      // Instantané VALIDE : aucune ligne, donc aucune violation.
+      expect(await source.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       await source.close();
 
-      final cheminCible = '${dossier.path}/cible_violation.db';
-      final cible = await _creerBase(
-        cheminCible,
-        supplementaires: <String>[
-          ..._instructionsGraphe(),
-          ..._instructionsConserveEnfant(),
-        ],
-        apresCreation: (db) async {
-          await db.insert(_tableParent,
-              <String, Object?>{'id': 'p1', 'libelle': 'local à préserver'});
-          // Référence une clé que l'instantané ne contient PAS comme parent
-          // direct : `zz_enfant_a` pointe vers `p1`, mais `p1` sera supprimé.
-        },
-      );
+      final cheminCible = '${dossier.path}/cible_differe.db';
+      final cible =
+          await _creerBase(cheminCible, supplementaires: ddlDiffere);
+      // État local reconnaissable, qui doit survivre au rollback.
+      await cible.insert(tableA,
+          <String, Object?>{'id': 'local_a', 'id_b': null});
+      expect(await cible.rawQuery('PRAGMA foreign_key_check'), isEmpty,
+          reason: 'la cible doit être saine AVANT la restauration, sinon '
+              'l\'échec ne prouverait rien');
       await cible.close();
-
-      // La table conservée pointe vers une clé ABSENTE de l'instantané :
-      // l'instantané ne contient que p1/p2 comme parents, donc on pointe vers
-      // une clé qui disparaîtra.
-      final prepare = await databaseFactoryFfi.openDatabase(cheminCible);
-      await prepare.insert(_tableParent,
-          <String, Object?>{'id': 'k_local_only', 'libelle': 'local'});
-      await prepare.insert(_conserveEnfant,
-          <String, Object?>{'id': 'ce1', 'id_parent': 'k_local_only'});
-      await prepare.close();
 
       final depot = DepotSqlite(chemin: cheminCible, fabrique: databaseFactoryFfi);
       await depot.ouvrir();
+
+      // ── On rend l'instantané incohérent À LA SOURCE, après coup ──────────
+      //
+      // Une ligne insérée directement dans l'instantané avec les clés
+      // étrangères DÉSACTIVÉES : elle référence une clé inexistante. C'est
+      // exactement la forme d'un instantané corrompu ou d'une sauvegarde
+      // produite par un schéma antérieur incohérent — le cas que le garde-fou
+      // doit arrêter.
+      final sourceCasse = await databaseFactoryFfi.openDatabase(
+        cheminSource,
+        options: OpenDatabaseOptions(
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = OFF'),
+        ),
+      );
+      await sourceCasse.insert(tableA, <String, Object?>{
+        'id': 'a1',
+        'id_b': 'b_inexistant',
+      });
+      await sourceCasse.close();
 
       Object? erreur;
       try {
@@ -943,8 +1036,12 @@ void main() {
         erreur = e;
       }
 
+      // ── Le garde-fou intra-transaction a bien tranché ────────────────────
       expect(erreur, isNotNull,
           reason: 'la violation résiduelle doit faire échouer la restauration');
+      expect(erreur, isA<StateError>(),
+          reason: 'le refus doit être un StateError explicite, pas une '
+              'exception SQLite opaque. Observé : $erreur');
       expect('$erreur', contains('violation'),
           reason: 'le refus doit nommer la nature du problème. '
               'Observé : $erreur');
@@ -954,28 +1051,21 @@ void main() {
       await depot.fermer();
 
       // ── La base est réellement restée dans son état ANTÉRIEUR ────────────
-      final verif = await databaseFactoryFfi.openDatabase(
-        cheminCible,
-        options: OpenDatabaseOptions(version: kVersionSchema),
-      );
-      final parents = await verif.query(_tableParent, orderBy: 'id');
-      // État attendu = EXACTEMENT l'état antérieur : le `p1` local et
-      // `k_local_only`. Le `p2` de l'instantané doit être ABSENT, et le `p1`
-      // local doit avoir gardé SON libellé.
-      expect(parents.map((l) => l['id']), <Object?>['k_local_only', 'p1'],
-          reason: 'la transaction doit avoir été ANNULÉE : la base doit être '
-              'revenue à son état antérieur. Observé : '
-              '${parents.map((l) => l['id']).toList()}');
-      expect(parents.map((l) => l['id']), isNot(contains('p2')),
-          reason: 'p2 n\'existe QUE dans l\'instantané : sa présence '
-              'prouverait que la restauration a été validée malgré la violation');
-      final p1 = parents.firstWhere((l) => l['id'] == 'p1');
-      expect('${p1['libelle']}', 'local à préserver',
-          reason: 'le libellé local doit être intact : la ligne n\'a pas été '
-              'remplacée par celle de l\'instantané');
-      final conserve = await verif.query(_conserveEnfant, orderBy: 'id');
-      expect(conserve.map((l) => l['id']), <Object?>['ce1'],
-          reason: 'la table conservée doit être intacte elle aussi');
+      final verif = await _ouvrirVerification(cheminCible);
+      final restantes = await verif.query(tableA, orderBy: 'id');
+      expect(restantes.map((l) => l['id']), <Object?>['local_a'],
+          reason: 'la transaction doit avoir été ANNULÉE : la ligne locale doit '
+              'être intacte et la ligne a1 de l\'instantané ABSENTE. '
+              'Observé : ${restantes.map((l) => l['id']).toList()}');
+      expect(await verif.query(tableB), isEmpty,
+          reason: 'aucune ligne restaurée ne doit subsister après annulation');
+      expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty,
+          reason: 'l\'état antérieur était sain : il doit le rester');
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
       await verif.close();
     });
 
@@ -1044,12 +1134,13 @@ void main() {
   //
   // AVERTISSEMENT DE PÉRIMÈTRE — À LIRE AVANT LES TESTS.
   //
-  //   Ces tests ne corrigent RIEN. Ils constatent. L'ordre de suppression —
-  //   `_ordreSuppression`, liste fixe de 18 noms — n'est pas modifié ici, et
-  //   les défaillances qui en dépendent sont nommées comme telles, puis
-  //   renvoyées à É4-B2. Aucun de ces tests ne prétend corriger É4-B2.
+  //   Ces tests ne corrigent rien : ils VÉRIFIENT la correction qui vit dans
+  //   `depot_sqlite.dart`. Aucun d'eux ne réimplémente un ordre, ne simule une
+  //   transaction, ni ne remplace un mécanisme de production.
   //
-  //   Ce que la mesure a établi, moteur SQLite réel, hors de tout raisonnement :
+  //   Ce que la mesure a établi sur le moteur SQLite réel, hors de tout
+  //   raisonnement — et qui reste vrai après correction, car c'est la raison
+  //   d'être de la correction :
   //
   //   * Une clé étrangère `ON DELETE RESTRICT` rend le `DELETE` de la table
   //     parente IMPOSSIBLE pendant que l'enfant porte une ligne qui la
@@ -1064,12 +1155,28 @@ void main() {
   //   JAMAIS DANS LE PÉRIMETRE. Il suffit qu'elle référence une table
   //   RESTAURÉE : c'est le `DELETE` du parent restauré qui déclenche l'action.
   //
-  //   Et une seconde conséquence, plus dérangeante : sur le schéma v4 réel,
-  //   où les 3 clés sont RESTRICT, le cas C ne produit aucun refus au niveau
-  //   de `foreign_key_check`, parce que SQLite évalue la contrainte VALEUR PAR
-  //   VALEUR pendant l'INSERT, dans l'état où le parent est encore vide. Le
-  //   résultat est un `DELETE` en échec donc un rollback — mais par 1811, pas
-  //   par le diagnostic `foreign_key_check`. Cela est constaté, pas déduit.
+  //   Et une seconde conséquence, plus dérangeante encore : `PRAGMA
+  //   foreign_key_check` ne signale RIEN dans les cas CASCADE et SET NULL,
+  //   parce qu'il ne reste aucune référence orpheline. Un contrôle vide ne
+  //   démontre donc pas la préservation d'une table conservée. C'est pourquoi
+  //   chaque test de protection de ce groupe compare le CONTENU, ligne et
+  //   colonne, au lieu de se contenter du PRAGMA.
+  //
+  // ★ CE QUE FAIT LA CORRECTION (É4-B2), ET QUE CES TESTS EXIGENT :
+  //
+  //   Toute dépendance d'une table conservée vers une table du périmètre est
+  //   détectée AVANT la transaction (`_conflitsHorsPerimetre`), puis, DANS la
+  //   transaction et avant le premier `DELETE`, confrontée au CONTENU réel de
+  //   la table conservée. Si elle porte au moins une ligne, l'opération est
+  //   REFUSÉE — quelle que soit l'action déclarée. Si elle est vide, rien ne
+  //   peut être détruit ni altéré, et la restauration est autorisée (cas
+  //   couvert par un test dédié, plus bas).
+  //
+  //   Ce refus est PRÉVENTIF sur le schéma v4 actuel, où les 3 clés réelles
+  //   sont toutes `RESTRICT` : le moteur aurait de toute façon refusé (1811).
+  //   Il devient strictement nécessaire dès qu'une clé `CASCADE` ou `SET NULL`
+  //   existera. Il n'est donc pas redondant : il est en avance sur le besoin,
+  //   et c'est délibéré.
 
   group('§2 — Dépendances hors périmètre : fixtures A → F', () {
     // ══════════════════════════════════════════════════════════════════════
@@ -1116,6 +1223,9 @@ void main() {
           reason: 'elle ne référence aucune table restaurée : elle ne doit '
               'donc pas figurer parmi les signalées. Observé : '
               '${plan['conservees_referencant_perimetre']}');
+      expect(plan['conflits_hors_perimetre'], isEmpty,
+          reason: 'aucune clé en conflit : la liste détaillée doit être VIDE '
+              'et non absente. Observé : ${plan['conflits_hors_perimetre']}');
       expect(plan['perimetre'], isNot(contains(_fConserveLibre)),
           reason: 'elle est hors périmètre : elle ne doit pas être réécrite');
 
@@ -1137,13 +1247,30 @@ void main() {
     // ══════════════════════════════════════════════════════════════════════
     //  B — conservée référençant un parent RESTAURÉ dont l'identité subsiste
     // ══════════════════════════════════════════════════════════════════════
-    test('B — une table conservée qui référence un parent restauré DONT LA CLÉ '
-        'SUBSISTE est un cas REJETÉ par le DELETE, et intégralement annulé',
-        () async {
-      // Constat mesuré, contre-intuitif, et c'est précisément pourquoi il est
-      // testé : « la clé existe encore après restauration » ne suffit PAS à
-      // rendre la restauration possible. Le `DELETE` du parent a lieu AVANT
-      // toute réinsertion, donc à un instant où la clé n'existe plus.
+    test('B — une table conservée qui référence un parent restauré est REFUSÉE '
+        'AVANT TOUTE ÉCRITURE, même quand la clé du parent subsiste des deux '
+        'côtés', () async {
+      // ── CE QUE CE TEST PROUVE, ET CE QU'IL A CHANGÉ EN É4-B2 ─────────────
+      //
+      //   En É4-B1 ce test constatait un échec par RESTRICT (code 1811) : le
+      //   DELETE du parent échouait, la transaction était annulée, et la
+      //   propriété « non destructif » était satisfaite — mais PAR ACCIDENT
+      //   du moteur, pas par décision du code.
+      //
+      //   En É4-B2, le refus est PRONONCÉ par le code, AVANT le premier DELETE.
+      //   Ce n'est plus le moteur qui décide du sort de la table conservée :
+      //   c'est un contrôle explicite, qui nomme la table, la colonne,
+      //   l'action et le nombre de lignes concernées.
+      //
+      //   Ce déplacement du refus n'est pas cosmétique : il est la seule forme
+      //   qui protège AUSSI contre CASCADE et SET NULL, où le moteur, lui,
+      //   n'échoue pas du tout (fixtures F1 et F2).
+      //
+      //   L'affirmation contre-intuitive demeure, et c'est pourquoi elle est
+      //   réaffirmée ici : « la clé existe encore après restauration » ne
+      //   suffit PAS à rendre la restauration possible. Le vidage du parent a
+      //   lieu AVANT tout rechargement, donc à un instant où la clé n'existe
+      //   plus.
       await _creerInstantane(
         '${dossier.path}/b_src.db',
         tables: _instructionsPerimetre(),
@@ -1172,40 +1299,72 @@ void main() {
       final erreur =
           await _restaurerEnCapturant(depot, '${dossier.path}/b_src.db');
 
-      // 1. Comportement réel : refus par RESTRICT (1811), PAS par foreign_key_check.
-      expect(erreur, isNotNull,
-          reason: 'le DELETE du parent est bloqué par ON DELETE RESTRICT tant '
-              'que la ligne conservée le référence');
-      expect('$erreur', contains('1811'),
-          reason: 'le refus doit venir de la contrainte RESTRICT (code 1811). '
+      // ── 1. LE REFUS EST PRONONCÉ PAR LE CODE, ET IL EST EXPLICITE ────────
+      expect(erreur, isA<StateError>(),
+          reason: 'le refus doit être un StateError explicite du code, pas une '
+              'exception SQLite remontée du moteur. Observé : $erreur');
+      expect('$erreur', contains('restauration refusée'),
+          reason: 'le message doit annoncer un refus, pas un échec subi. '
               'Observé : $erreur');
-      expect('$erreur', isNot(contains('violation')),
-          reason: 'ce n\'est PAS `foreign_key_check` qui tranche ici : le '
-              'DELETE échoue avant. Constater le bon mécanisme fait partie du '
-              'test. Observé : $erreur');
 
-      // 4. Diagnostic : l'échec ne publie pas de plan de succès.
+      // ── 2. LE DIAGNOSTIC NOMME LA CAUSE EXACTE ──────────────────────────
+      expect('$erreur', contains(_fConserveVersParent),
+          reason: 'la table conservée exposée doit être NOMMÉE. '
+              'Observé : $erreur');
+      expect('$erreur', contains('id_parent'),
+          reason: 'la colonne de référence doit être nommée. Observé : $erreur');
+      expect('$erreur', contains('RESTRICT'),
+          reason: 'l\'action ON DELETE déclarée doit être rapportée : elle '
+              'détermine la conséquence. Observé : $erreur');
+      expect('$erreur', contains('1 ligne'),
+          reason: 'le nombre de lignes exposées doit être chiffré, pas évoqué. '
+              'Observé : $erreur');
+      expect('$erreur', contains('1811'),
+          reason: 'la conséquence propre à RESTRICT doit être expliquée, code '
+              'du moteur inclus, pour que l\'appelant comprenne ce qui se '
+              'serait produit. Observé : $erreur');
+
+      // ── 3. LE REFUS PRÉCÈDE TOUTE ÉCRITURE, ET IL LE DIT ────────────────
+      expect('$erreur', contains('Aucune écriture'),
+          reason: 'le message doit garantir l\'absence d\'écriture : c\'est ce '
+              'qui distingue un refus d\'un rollback. Observé : $erreur');
+      expect('$erreur', isNot(contains('violation')),
+          reason: 'ce n\'est PAS `foreign_key_check` qui tranche ici : le refus '
+              'intervient avant le vidage. Constater le bon mécanisme fait '
+              'partie du test. Observé : $erreur');
+
+      // ── 4. Diagnostic : l'échec ne publie pas de plan de succès ──────────
       expect(depot.dernierPlanRestaurationPourTest, isNull,
           reason: 'une restauration annulée ne doit laisser aucun plan '
               'derrière elle');
 
       await depot.fermer();
 
-      // 5. Annulation intégrale + 3. aucune modification involontaire.
+      // ── 5. LA TABLE CONSERVÉE EST RÉELLEMENT INTACTE ────────────────────
+      //
+      // Comparaison ligne ET colonne, pas un `foreign_key_check` vide : un
+      // contrôle vide serait satisfait même si les lignes avaient été
+      // détruites (voir F1) ou altérées (voir F2).
       final verif = await _ouvrirVerification('${dossier.path}/b_cible.db');
       expect(await verif.query(_fConserveVersParent, orderBy: 'id'), <Object?>[
         <String, Object?>{'id': 'c1', 'id_parent': 'p1'},
-      ], reason: 'la table conservée doit être intacte');
+      ], reason: 'la table conservée doit être identique à son état antérieur, '
+          'ligne et colonne');
       final parentsRestants = await verif.query(_fParent, orderBy: 'id');
       expect(parentsRestants.map((l) => l['id']), <Object?>['p1'],
           reason: 'l\'instantané contenait p1 ET p2 : p2 doit être ABSENT, ce '
-              'qui prouve l\'annulation. Observé : '
+              'qui prouve l\'absence d\'écriture. Observé : '
               '${parentsRestants.map((l) => l['id']).toList()}');
       expect('${parentsRestants.first['libelle']}', 'local à préserver',
           reason: 'le libellé LOCAL doit avoir survécu : la ligne p1 de '
               'l\'instantané ne doit pas l\'avoir remplacé');
       expect(await verif.query(_fEnfant), isEmpty);
       expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
       await verif.close();
     });
 
@@ -1213,8 +1372,8 @@ void main() {
     //  C — conservée référençant un parent ABSENT des données à restaurer
     // ══════════════════════════════════════════════════════════════════════
     test('C — une table conservée qui référence un parent ABSENT de '
-        'l\'instantané est rejetée, et la base revient exactement à son état '
-        'antérieur', () async {
+        'l\'instantané est REFUSÉE avant toute écriture, et la base revient '
+        'exactement à son état antérieur', () async {
       await _creerInstantane(
         '${dossier.path}/c_src.db',
         tables: _instructionsPerimetre(),
@@ -1227,7 +1386,7 @@ void main() {
         conservees: <String>[_ddlConserveVersParent],
         apresCreation: (db) async {
           // `p_local` existe dans la base courante mais NULLE PART dans
-          // l'instantané : la restauration le fera disparaître.
+          // l'instantané : la restauration le ferait disparaître.
           await db.insert(_fParent,
               <String, Object?>{'id': 'p_local', 'libelle': 'local seul'});
           await db.insert(_fConserveVersParent,
@@ -1244,15 +1403,35 @@ void main() {
       final erreur =
           await _restaurerEnCapturant(depot, '${dossier.path}/c_src.db');
 
-      expect(erreur, isNotNull,
-          reason: 'la ligne conservée pointerait vers un parent disparu : la '
-              'restauration ne peut pas être validée');
-      expect('$erreur', contains('1811'),
-          reason: 'le refus vient de ON DELETE RESTRICT. Observé : $erreur');
+      // ── Ce que le cas C ajoute au cas B ──────────────────────────────────
+      //
+      //   Le refus ne peut PAS être justifié ici par « la clé subsiste » : elle
+      //   ne subsiste pas, `p_local` n'existe nulle part dans l'instantané. La
+      //   seule justification correcte est « une table conservée porte des
+      //   lignes qui référencent une table que le vidage va vider ». Le test
+      //   vérifie que le message dit bien CELA, et non une raison de
+      //   circonstance.
+      expect(erreur, isA<StateError>(),
+          reason: 'refus explicite du code attendu. Observé : $erreur');
+      expect('$erreur', contains('restauration refusée'),
+          reason: 'le refus doit être annoncé comme tel. Observé : $erreur');
+      expect('$erreur', contains(_fConserveVersParent),
+          reason: 'la table conservée exposée doit être NOMMÉE. '
+              'Observé : $erreur');
+      expect('$erreur', contains('1 ligne'),
+          reason: 'le nombre de lignes exposées doit être CHIFFRÉ : c\'est ce '
+              'qui permet de mesurer l\'enjeu réel du refus. Le message ne '
+              'nomme pas la valeur de la clé (p_local), et ce test ne prétend '
+              'pas le contraire. Observé : $erreur');
+      expect('$erreur', contains('RESTRICT'),
+          reason: 'l\'action ON DELETE doit être rapportée. Observé : $erreur');
+      expect('$erreur', contains('Aucune écriture'),
+          reason: 'le refus doit garantir l\'absence d\'écriture. '
+              'Observé : $erreur');
       expect(depot.dernierPlanRestaurationPourTest, isNull);
       await depot.fermer();
 
-      // 5. Annulation INTÉGRALE : état antérieur au bit près.
+      // 5. État antérieur au bit près.
       final verif = await _ouvrirVerification('${dossier.path}/c_cible.db');
       expect(await verif.query(_fParent, orderBy: 'id'), <Object?>[
         <String, Object?>{'id': 'p_local', 'libelle': 'local seul'},
@@ -1260,8 +1439,14 @@ void main() {
           'leur présence prouverait que la transaction a été validée');
       expect(await verif.query(_fConserveVersParent, orderBy: 'id'), <Object?>[
         <String, Object?>{'id': 'c1', 'id_parent': 'p_local'},
-      ]);
+      ], reason: 'la table conservée doit être identique à son état antérieur, '
+          'ligne et colonne — un `foreign_key_check` vide ne le prouverait pas');
       expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
       await verif.close();
     });
 
@@ -1395,9 +1580,28 @@ void main() {
     // ══════════════════════════════════════════════════════════════════════
     //  F1 — CASCADE : la table conservée est MODIFIÉE par le DELETE
     // ══════════════════════════════════════════════════════════════════════
-    test('F1 — une relation ON DELETE CASCADE vers le périmètre DÉTRUIT la '
-        'ligne conservée, sans erreur et sans que le diagnostic ne l\'ait '
-        'annoncé (défaut de périmètre renvoyé à É4-B2)', () async {
+    test('F1 — une relation ON DELETE CASCADE vers le périmètre est REFUSÉE : '
+        'les lignes conservées ne sont PAS détruites', () async {
+      // ── CE TEST A CHANGÉ DE SENS EN É4-B2, ET C'EST LE CŒUR DE LA CORRECTION
+      //
+      //   En É4-B1, ce test AFFIRMAIT la destruction : il vérifiait
+      //   `expect(restes, isEmpty)`. Il passait donc quand les deux lignes
+      //   conservées étaient détruites, et il aurait échoué si une correction
+      //   les avait préservées. Un test qui récompense la perte de données
+      //   n'est pas un test de protection : il verrouille le défaut.
+      //
+      //   Il vérifie désormais :
+      //     1. que l'opération est REFUSÉE, avec la cause nommée (CASCADE) ;
+      //     2. que les deux lignes conservées sont TOUJOURS LÀ, à l'identique ;
+      //     3. que le refus a eu lieu AVANT toute écriture, donc sans
+      //        dépendre d'un rollback.
+      //
+      //   La mesure qui justifie tout cela reste vraie et n'est pas effacée :
+      //   sans ce refus, `ON DELETE CASCADE` détruit les lignes filles en
+      //   silence, sans aucune erreur, et `PRAGMA foreign_key_check` reste
+      //   VIDE après coup — il ne reste aucune référence orpheline, donc aucun
+      //   signal. C'est précisément pour cela que ce test ne se contente pas
+      //   d'un contrôle vide : il compare le contenu.
       await _creerInstantane(
         '${dossier.path}/f1_src.db',
         tables: _instructionsPerimetre(),
@@ -1427,44 +1631,77 @@ void main() {
       final erreur =
           await _restaurerEnCapturant(depot, '${dossier.path}/f1_src.db');
 
-      // 1. Comportement réel : SUCCÈS. Le DELETE n'est pas bloqué, il propage.
-      expect(erreur, isNull,
-          reason: 'ON DELETE CASCADE ne bloque rien : le DELETE réussit et '
-              'emporte les lignes enfants. Observé : $erreur');
-
-      // 4. Diagnostic : la table EST signalée, mais comme « référençant le
-      //    périmètre » — le plan ne dit pas que son contenu va être détruit.
-      final plan = depot.dernierPlanRestaurationPourTest!;
-      expect(plan['conservees_referencant_perimetre'],
-          contains(_fConserveCascade),
-          reason: 'le signalement du périmètre fonctionne : la table est bien '
-              'nommée');
+      // ── 1. REFUS, avec la cause CASCADE nommée sans ambiguïté ───────────
+      expect(erreur, isA<StateError>(),
+          reason: 'la destruction silencieuse doit être refusée explicitement. '
+              'Observé : $erreur');
+      expect('$erreur', contains(_fConserveCascade),
+          reason: 'la table exposée à la cascade doit être NOMMÉE. '
+              'Observé : $erreur');
+      expect('$erreur', contains('CASCADE'),
+          reason: 'l\'action ON DELETE doit être rapportée : c\'est elle qui '
+              'détermine que les lignes seraient détruites. Observé : $erreur');
+      expect('$erreur', contains('DÉTRUITES'),
+          reason: 'le message doit dire la conséquence RÉELLE (destruction), '
+              'pas une formulation vague. Observé : $erreur');
+      expect('$erreur', contains('2 ligne'),
+          reason: 'les DEUX lignes exposées doivent être comptées : le '
+              'diagnostic doit chiffrer ce qui aurait été perdu. '
+              'Observé : $erreur');
+      expect('$erreur', contains('Aucune écriture'),
+          reason: 'le refus doit précéder toute écriture. Observé : $erreur');
+      expect(depot.dernierPlanRestaurationPourTest, isNull,
+          reason: 'un refus ne doit pas publier de plan de succès');
       await depot.fermer();
 
-      // 3. ABSENCE de modification involontaire : ÉCHEC CONSTATÉ.
+      // ── 2. LES DONNÉES CONSERVÉES SONT INTACTES — LA VRAIE PREUVE ──────
       final verif = await _ouvrirVerification('${dossier.path}/f1_cible.db');
       final restes = await verif.query(_fConserveCascade, orderBy: 'id');
+      expect(restes, <Object?>[
+        <String, Object?>{'id': 'k1', 'id_parent': 'p1'},
+        <String, Object?>{'id': 'k2', 'id_parent': 'p2'},
+      ], reason: 'PROTECTION : les deux lignes conservées doivent être '
+          'présentes et identiques. Leur absence signerait la destruction '
+          'silencieuse que la correction doit rendre impossible. '
+          'Observé : $restes');
 
-      // 2. Intégrité : elle est préservée (aucune référence orpheline), mais
-      //    au prix de la perte des données conservées.
+      // Le périmètre, lui, n'a pas été touché non plus : l'état local des
+      // parents est intact.
+      expect((await verif.query(_fParent, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['p1', 'p2'],
+          reason: 'aucune écriture ne doit avoir eu lieu, y compris dans le '
+              'périmètre');
+
+      // ── 3. LE CONTRÔLE VIDE N'EST PAS LA PREUVE, MAIS IL DOIT ÊTRE VIDE ─
       expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty,
-          reason: 'la cascade ne laisse aucune référence orpheline');
-
-      // ⚠️ CONSTAT, NON CORRIGÉ ICI.
-      expect(restes, isEmpty,
-          reason: 'MESURE : les deux lignes conservées sont détruites par la '
-              'cascade du DELETE. Le succès de la restauration ne signifie donc '
-              'PAS « aucune donnée hors périmètre modifiée » dans ce cas. '
-              'Observé : $restes');
+          reason: 'l\'état antérieur était sain : il doit le rester');
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
       await verif.close();
     });
 
     // ══════════════════════════════════════════════════════════════════════
     //  F2 — SET NULL : la table conservée est MODIFIÉE (colonne mise à NULL)
     // ══════════════════════════════════════════════════════════════════════
-    test('F2 — une relation ON DELETE SET NULL vers le périmètre MODIFIE la '
-        'ligne conservée en la vidant de sa référence, silencieusement',
-        () async {
+    test('F2 — une relation ON DELETE SET NULL vers le périmètre est REFUSÉE : '
+        'la ligne conservée n\'est PAS vidée de sa référence', () async {
+      // ── CE TEST A CHANGÉ DE SENS EN É4-B2 ───────────────────────────────
+      //
+      //   En É4-B1, il constatait et VALIDAIT l'altération : il vérifiait
+      //   `expect(lignes.first['id_parent'], isNull)`. Il fallait donc, pour
+      //   passer, que la référence conservée ait été effacée.
+      //
+      //   Il vérifie désormais l'inverse : la ligne est intacte, référence
+      //   comprise. C'est cela, la protection.
+      //
+      //   La mesure qui la justifie reste exacte : `SET NULL` ne bloque rien,
+      //   la ligne survit mais sa colonne de référence est mise à NULL, sans
+      //   aucune erreur, et `PRAGMA foreign_key_check` reste VIDE puisque la
+      //   contrainte est désormais satisfaite. Un contrôle vide ne détecte donc
+      //   rien : seule la comparaison de contenu prouve la préservation.
       await _creerInstantane(
         '${dossier.path}/f2_src.db',
         tables: _instructionsPerimetre(),
@@ -1489,25 +1726,269 @@ void main() {
       final erreur =
           await _restaurerEnCapturant(depot, '${dossier.path}/f2_src.db');
 
-      expect(erreur, isNull,
-          reason: 'SET NULL ne bloque rien. Observé : $erreur');
-      expect(depot.dernierPlanRestaurationPourTest!
-              ['conservees_referencant_perimetre'],
-          contains(_fConserveSetNull),
-          reason: 'la table doit être signalée comme référençant le périmètre');
+      // ── 1. REFUS, avec la cause SET NULL nommée ─────────────────────────
+      expect(erreur, isA<StateError>(),
+          reason: 'l\'altération silencieuse doit être refusée explicitement. '
+              'Observé : $erreur');
+      expect('$erreur', contains(_fConserveSetNull),
+          reason: 'la table exposée doit être NOMMÉE. Observé : $erreur');
+      expect('$erreur', contains('SET NULL'),
+          reason: 'l\'action ON DELETE doit être rapportée : sans elle, le '
+              'refus ne peut pas être expliqué. Observé : $erreur');
+      expect('$erreur', contains('id_parent'),
+          reason: 'la colonne qui serait mise à NULL doit être nommée. '
+              'Observé : $erreur');
+      expect('$erreur', contains('NULL'),
+          reason: 'la conséquence réelle doit être dite en clair. '
+              'Observé : $erreur');
+      expect('$erreur', contains('Aucune écriture'),
+          reason: 'le refus doit précéder toute écriture. Observé : $erreur');
+      expect(depot.dernierPlanRestaurationPourTest, isNull);
       await depot.fermer();
 
+      // ── 2. LA LIGNE CONSERVÉE EST INTACTE, RÉFÉRENCE COMPRISE ─────────
       final verif = await _ouvrirVerification('${dossier.path}/f2_cible.db');
       final lignes = await verif.query(_fConserveSetNull, orderBy: 'id');
 
-      // ⚠️ CONSTAT, NON CORRIGÉ ICI : la ligne SURVIT mais son contenu est altéré.
-      expect(lignes, hasLength(1),
-          reason: 'SET NULL conserve la ligne — contrairement à CASCADE');
-      expect(lignes.first['id'], 'k1');
-      expect(lignes.first['id_parent'], isNull,
-          reason: 'MESURE : la référence a été mise à NULL par le DELETE du '
-              'parent restauré. La ligne conservée a donc bien été MODIFIÉE, '
-              'et aucune erreur n\'a été levée. Observé : $lignes');
+      expect(lignes, <Object?>[
+        <String, Object?>{'id': 'k1', 'id_parent': 'p1'},
+      ], reason: 'PROTECTION : la ligne conservée doit exister ET garder sa '
+          'référence. Une référence à NULL signerait l\'altération silencieuse '
+          'que la correction doit rendre impossible. Observé : $lignes');
+      expect(lignes.first['id_parent'], isNotNull,
+          reason: 'la référence NE DOIT PAS avoir été vidée');
+
+      // ── 3. Le contrôle vide n'est pas la preuve, mais doit être vide ───
+      expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty,
+          reason: 'l\'état antérieur était sain. ⚠️ Rappel : ce contrôle serait '
+              'AUSSI vide après une altération SET NULL, puisque la contrainte '
+              'serait satisfaite — c\'est pourquoi la preuve ci-dessus porte '
+              'sur le contenu, pas sur ce PRAGMA');
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  G — TABLE CONSERVÉE VIDE : le refus ne doit PAS être indiscriminé
+    // ══════════════════════════════════════════════════════════════════════
+    test('G — une table conservée qui référence le périmètre mais est VIDE ne '
+        'bloque pas la restauration', () async {
+      // ── POURQUOI CE TEST EXISTE ──────────────────────────────────────────
+      //
+      //   Une protection qui refuse TOUT n'est pas une protection : c'est une
+      //   régression fonctionnelle déguisée. Une table conservée vide ne peut
+      //   être ni détruite par CASCADE, ni altérée par SET NULL, ni bloquer un
+      //   RESTRICT : il n'y a aucune ligne à perdre. Refuser dans ce cas
+      //   interdirait des restaurations parfaitement sûres — par exemple juste
+      //   après une désinstallation/réinstallation, ou sur une base dont les
+      //   tables optionnelles n'ont jamais été alimentées.
+      //
+      //   Le test fixe donc la borne exacte : le refus dépend du CONTENU de la
+      //   table conservée, pas de la seule existence de la clé étrangère.
+      //
+      //   Le montage utilise `ON DELETE SET NULL`, l'action la plus permissive
+      //   (elle ne bloque jamais le DELETE et ne détruit pas la ligne) : si le
+      //   refus était déclenché par la simple présence d'une dépendance, ce
+      //   test échouerait. Et si la table n'était pas vide, il échouerait
+      //   aussi — la fixture controle donc bien le critère « vide ».
+      await _creerInstantane(
+        '${dossier.path}/g_src.db',
+        tables: _instructionsPerimetre(),
+        apresCreation: _peuplerPerimetre,
+      ).then((db) => db.close());
+
+      await _creerCible(
+        '${dossier.path}/g_cible.db',
+        tables: _instructionsPerimetre(),
+        // La table conserve une clé vers le périmètre : c'est la dépendance
+        // qui, si elle portait des lignes, ferait refuser.
+        conservees: <String>[_ddlConserveSetNull],
+        // …et elle reste VIDE : aucune ligne n'est insérée.
+      ).then((db) => db.close());
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/g_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/g_src.db');
+
+      // ── 1. LA RESTAURATION ABOUTIT ───────────────────────────────────────
+      expect(erreur, isNull,
+          reason: 'une table conservée VIDE ne peut rien perdre : refuser '
+              'serait une régression, pas une protection. Observé : $erreur');
+
+      // ── 2. La dépendance ÉTAIT bien présente, et elle est déclarée ───────
+      //
+      // Sans cette vérification, le test pourrait passer parce que la fixture
+      // n'a en réalité aucune dépendance — il ne prouverait alors rien.
+      final plan = depot.dernierPlanRestaurationPourTest!;
+      expect(plan['conservees'], contains(_fConserveSetNull),
+          reason: 'la table doit être hors périmètre');
+      expect(plan['conservees_referencant_perimetre'],
+          contains(_fConserveSetNull),
+          reason: 'la dépendance vers le périmètre doit être DÉTECTÉE et '
+              'SIGNALÉE, même quand elle n\'empêche pas la restauration : le '
+              'diagnostic ne doit pas disparaître sous prétexte que '
+              'l\'opération est autorisée. Observé : '
+              '${plan['conservees_referencant_perimetre']}');
+      expect(plan['conflits_hors_perimetre'], isNotEmpty,
+          reason: 'le détail de la clé en conflit doit être exposé. Observé : '
+              '${plan['conflits_hors_perimetre']}');
+
+      await depot.fermer();
+
+      // ── 3. Le périmètre a bien été restauré… ─────────────────────────────
+      final verif = await _ouvrirVerification('${dossier.path}/g_cible.db');
+      expect((await verif.query(_fParent, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['p1', 'p2'],
+          reason: 'la restauration doit avoir réellement eu lieu');
+      expect((await verif.query(_fEnfant, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['e1', 'e2']);
+
+      // ── 4. …et la table conservée est toujours vide, intacte par vacuité ─
+      expect(await verif.query(_fConserveSetNull), isEmpty,
+          reason: 'elle doit rester vide : une restauration n\'écrit pas hors '
+              'périmètre');
+      expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(
+          (await verif.rawQuery('PRAGMA integrity_check'))
+              .map((r) => '${r.values.first}')
+              .join('; '),
+          contains('ok'));
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  H — L'ORDRE DE SUPPRESSION EST L'INVERSE EXACT DE L'INSERTION
+    // ══════════════════════════════════════════════════════════════════════
+    test('H — l\'ordre de suppression est l\'inverse exact de l\'ordre '
+        'd\'insertion, et aucune table du périmètre n\'est oubliée', () async {
+      // ── CE QUE CE TEST FERME, APRÈS É4-B2 ────────────────────────────────
+      //
+      //   L'ancien `_ordreSuppression` était une liste figée de 18 noms, à
+      //   laquelle les tables non listées étaient AJOUTÉES À LA FIN. Le défaut
+      //   était donc structurel : une table enfant nouvelle arrivait après son
+      //   parent, et le DELETE violait la contrainte.
+      //
+      //   La correction fait de l'ordre de suppression l'inverse exact de
+      //   l'ordre d'insertion. Ce test vérifie les TROIS propriétés qui font
+      //   que ce n'est pas une simple convention :
+      //
+      //     1. l'inversion est EXACTE (même longueur, même contenu, ordre
+      //        rigoureusement retourné) ;
+      //     2. aucune table du périmètre n'est absente de l'un ou de l'autre ;
+      //     3. l'ordre observé n'est pas accidentel : la fixture est construite
+      //        pour que l'ordre alphabétique soit FAUX, donc un retour à une
+      //        liste triée ferait échouer l'insertion.
+      //
+      //   Le test utilise le graphe à trois niveaux : parent, enfant, et un
+      //   second enfant. `zz_f_enfant` et `zz_f_enfant_a2` trient AVANT
+      //   `zz_f_parent` : l'alphabétisme est disqualifié par construction.
+      await _creerInstantane(
+        '${dossier.path}/h_src.db',
+        tables: <String>[
+          ..._instructionsPerimetre(),
+          _ddlConserveLibre, // 3e table du périmètre : une table sans clé
+        ],
+        apresCreation: (db) async {
+          await _peuplerPerimetre(db);
+          await db.insert(_fConserveLibre,
+              <String, Object?>{'id': 'x1', 'note': 'dans l\'instantané'});
+        },
+      ).then((db) => db.close());
+
+      await _creerCible(
+        '${dossier.path}/h_cible.db',
+        tables: <String>[..._instructionsPerimetre(), _ddlConserveLibre],
+        apresCreation: (db) async {
+          // Contenu local à remplacer : prouve que les deux ordres ont servi.
+          await db.insert(_fParent,
+              <String, Object?>{'id': 'local', 'libelle': 'à supprimer'});
+          await db.insert(_fEnfant, <String, Object?>{
+            'id': 'local_e',
+            'id_parent': 'local',
+            'rang': 99,
+          });
+        },
+      ).then((db) => db.close());
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/h_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/h_src.db');
+      expect(erreur, isNull,
+          reason: 'le graphe est acyclique et aucun conflit hors périmètre '
+              'n\'existe : la restauration doit aboutir. Observé : $erreur');
+      await depot.fermer();
+
+      final plan = depot.dernierPlanRestaurationPourTest!;
+      final insertion = plan['ordre_insertion']!;
+      final suppression = plan['ordre_suppression']!;
+
+      // ── 1. INVERSION EXACTE ──────────────────────────────────────────────
+      expect(suppression.length, insertion.length,
+          reason: 'les deux ordres doivent couvrir EXACTEMENT les mêmes '
+              'tables : une longueur différente signalerait une table perdue. '
+              'Insertion : $insertion — Suppression : $suppression');
+      expect(suppression, insertion.reversed.toList(),
+          reason: 'la suppression doit être l\'inverse RIGOUREUX de '
+              'l\'insertion, pas un ordre voisin. '
+              'Insertion : $insertion — Suppression : $suppression');
+
+      // ── 2. AUCUNE TABLE OUBLIÉE ──────────────────────────────────────────
+      expect(insertion.toSet(), suppression.toSet(),
+          reason: 'les deux ordres doivent porter sur le même ENSEMBLE de '
+              'tables');
+      // Le SCHÉMA RÉEL v4 est inclus dans l'instantané par construction (voir
+      // `_creerBase`) : le périmètre contient donc les 18 tables réelles EN
+      // PLUS les 3 tables de fixture. Exiger une égalité avec les seules
+      // fixtures serait faux, et ce test ne le fait pas.
+      expect(insertion.toSet(), containsAll(<String>[
+        _fParent,
+        _fEnfant,
+        _fConserveLibre,
+      ]), reason: 'les 3 tables de fixture doivent figurer dans le périmètre. '
+          'Observé : ${insertion.toSet()}');
+
+      // ── 3. L'ORDRE N'EST PAS ALPHABÉTIQUE, ET LE PARENT PRÉCÈDE ────────
+      final alphabetique = <String>[
+        _fParent,
+        _fEnfant,
+        _fConserveLibre,
+      ]..sort();
+      expect(insertion, isNot(equals(alphabetique)),
+          reason: 'la fixture est construite pour que l\'alphabétisme soit '
+              'FAUX : si l\'ordre observé y revenait, la correction serait '
+              'perdue. Observé : $insertion');
+      expect(insertion.indexOf(_fParent), lessThan(insertion.indexOf(_fEnfant)),
+          reason: 'le parent doit être inséré AVANT son enfant. '
+              'Observé : $insertion');
+      expect(
+          suppression.indexOf(_fEnfant), lessThan(suppression.indexOf(_fParent)),
+          reason: 'l\'enfant doit être supprimé AVANT son parent : c\'est '
+              'exactement ce que l\'ancienne liste figée ne garantissait pas. '
+              'Observé : $suppression');
+
+      // ── 4. Les deux ordres ont réellement servi ──────────────────────────
+      final verif = await _ouvrirVerification('${dossier.path}/h_cible.db');
+      expect((await verif.query(_fParent, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['p1', 'p2'],
+          reason: 'le contenu local « local » doit avoir disparu : le vidage a '
+              'bien eu lieu avant le rechargement');
+      expect((await verif.query(_fEnfant, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['e1', 'e2'],
+          reason: 'l\'enfant local doit avoir disparu lui aussi : si la '
+              'suppression avait échoué sur la contrainte, la transaction '
+              'aurait été annulée et le contenu local serait là');
+      expect(await verif.query(_fConserveLibre, orderBy: 'id'), <Object?>[
+        <String, Object?>{'id': 'x1', 'note': 'dans l\'instantané'},
+      ], reason: 'cette table, présente dans l\'instantané, est RESTAURÉE : '
+          'elle fait partie du périmètre, elle n\'est pas conservée');
       expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
       await verif.close();
     });

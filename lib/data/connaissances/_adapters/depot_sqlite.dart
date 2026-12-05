@@ -1896,7 +1896,8 @@ class DepotSqlite implements DepotConnaissances {
   ///   L'ordre vient désormais du graphe lu par `PRAGMA foreign_key_list`
   ///   (voir [_ordreInsertion]) et il est calculé AVANT la transaction : un
   ///   refus pour cycle ou dépendance incompatible ne laisse aucune écriture.
-  ///   L'ordre de SUPPRESSION n'est pas modifié par É4-B1.
+  ///   L'ordre de SUPPRESSION en est l'inverse exact (É4-B2) : les deux ordres
+  ///   descendent de la MÊME lecture du graphe.
   Future<void> restaurerDepuisInstantane(
     String cheminInstantane, {
     bool verifierClesEtrangeres = true,
@@ -1935,11 +1936,22 @@ class DepotSqlite implements DepotConnaissances {
       //
       // Explicitement identifié, jamais silencieux. Une table conservée n'est
       // PAS écrasée : elle garde son contenu local. Mais si elle référence une
-      // table restaurée, le remplacement du parent peut rendre ses références
-      // orphelines. Ce cas est donc nommé ici, puis réellement vérifié par
-      // `PRAGMA foreign_key_check` exécuté DANS la transaction.
-      final conserveesReferencantPerimetre =
-          await _verifierDependancesHorsPerimetre(
+      // table restaurée, le remplacement du parent l'expose à trois effets
+      // RÉELLEMENT MESURÉS sur le moteur (É4-B1, fixtures A → F) :
+      //
+      //   * `ON DELETE RESTRICT` : le DELETE du parent échoue (code 1811) et la
+      //     transaction est annulée. La restauration devient impossible, même
+      //     quand l'identité du parent est rétablie à l'identique à la fin.
+      //   * `ON DELETE CASCADE` : le DELETE réussit et DÉTRUIT les lignes de la
+      //     table conservée, sans aucune erreur.
+      //   * `ON DELETE SET NULL` : le DELETE réussit et VIDE la référence de la
+      //     table conservée, sans aucune erreur.
+      //
+      // `PRAGMA foreign_key_check` ne voit ni la destruction CASCADE ni
+      // l'altération SET NULL : il ne resterait aucune référence orpheline. Un
+      // contrôle vide ne démontre donc PAS la préservation d'une table
+      // conservée — c'est précisément pourquoi ce contrôle ne suffit pas ici.
+      final conflits = await _conflitsHorsPerimetre(
         conservees: conservees,
         perimetre: aRemplir,
       );
@@ -1950,13 +1962,90 @@ class DepotSqlite implements DepotConnaissances {
       // incompatible lève ici, alors qu'aucune ligne n'a encore été supprimée
       // ni écrite : le refus est donc NON DESTRUCTIF par construction.
       final ordreInsertion = await _ordreInsertion(aRemplir);
-      final ordreSuppression = _ordreSuppression(aRemplir);
+      // ★ É4-B2 — SOURCE DE VÉRITÉ UNIQUE POUR LES DEUX ORDRES.
+      //
+      // La suppression n'a plus de liste fixe. Elle est EXACTEMENT l'inverse de
+      // l'ordre d'insertion, donc l'inverse du même graphe. Deux ordres dérivés
+      // d'une seule lecture des clés étrangères ne peuvent plus diverger, et
+      // aucune table n'est « oubliée puis ajoutée à la fin ».
+      final ordreSuppression = ordreInsertion.reversed.toList();
 
       await transaction<void>(() async {
-        // Ordre inverse des dépendances pour vider : les références d'abord.
-        // ⚠️ NON MODIFIÉ PAR É4-B1 : l'ordre de suppression relève d'É4-B2 et
-        // reste la liste fixe de `_ordreSuppression`, dont le défaut connu
-        // (tables non listées ajoutées à la fin) n'est pas corrigé ici.
+        // ── É4-B2 — REFUS NON DESTRUCTIF DES DÉPENDANCES INCOMPATIBLES ────
+        //
+        // Le contrôle porte sur le CONTENU, pas seulement sur le schéma : une
+        // table conservée VIDE ne peut être ni détruite ni altérée, et refuser
+        // dans ce cas bloquerait des restaurations parfaitement sûres.
+        //
+        // Le comptage a lieu DANS la transaction, AVANT toute écriture. Il ne
+        // peut donc pas être invalidé par une écriture concurrente entre le
+        // comptage et la suppression. Un refus ici lève avant le premier
+        // `DELETE` : aucune ligne n'a été touchée, et le rollback est de toute
+        // façon intégral.
+        //
+        // ⚠️ ALTERNATIVE EXAMINÉE ET ÉCARTÉE : `PRAGMA defer_foreign_keys`.
+        //    Il reporterait le contrôle des RESTRICT au commit et rendrait le
+        //    cas B réalisable. Il ne change RIEN aux actions CASCADE et SET
+        //    NULL, qui ne sont pas des vérifications de contrainte mais des
+        //    actions référentielles : la destruction silencieuse subsisterait.
+        //    Un mécanisme qui sauve un cas sur trois tout en laissant deux
+        //    pertes de données silencieuses est plus dangereux qu'un refus
+        //    uniforme, parce qu'il donne la même apparence de succès aux trois.
+        //    Le refus uniforme est donc retenu, conformément au contrat.
+        if (conflits.isNotEmpty) {
+          final details = <String>[];
+          for (final conflit in conflits) {
+            final table = '${conflit['table']}';
+            final lignes = await _executeur.rawQuery(
+              'SELECT COUNT(*) AS n FROM "$table"',
+            );
+            final nombre = int.parse('${lignes.first['n'] ?? 0}');
+            if (nombre == 0) continue; // Vide : rien à détruire ni à altérer.
+            // ── DIAGNOSTIC PAR ACTION RÉELLEMENT MESURÉE ────────────────────
+            //
+            // Chaque action produit une conséquence DIFFÉRENTE, et l'annoncer
+            // sans la nommer reviendrait à refuser sans pouvoir dire pourquoi.
+            // Les trois formulations ci-dessous reprennent littéralement les
+            // trois comportements mesurés sur le moteur (voir fixtures F1/F2
+            // et le cas B du fichier de test d'ordonnancement).
+            final action = '${conflit['action']}'.toUpperCase();
+            final effet = switch (action) {
+              'CASCADE' => 'ces lignes seraient DÉTRUITES sans aucune erreur '
+                  'au moment du vidage du parent',
+              'SET NULL' => 'la colonne ${conflit['colonne']} de ces lignes '
+                  'serait MISE À NULL sans aucune erreur au moment du vidage '
+                  'du parent',
+              'RESTRICT' => 'le vidage du parent ÉCHOUERAIT sur la contrainte '
+                  'RESTRICT (code 1811) — y compris lorsque la clé référencée '
+                  'subsiste dans l\'instantané, car le vidage précède tout '
+                  'rechargement',
+              _ => 'conséquence NON déterminée par mesure pour l\'action '
+                  '« $action » : elle n\'est donc pas déclarée sûre',
+            };
+            details.add(
+              '« $table » (${conflit['colonne']} → ${conflit['parent']}.'
+              '${conflit['colonne_cible']}, ON DELETE $action) contient '
+              '$nombre ligne(s) : $effet',
+            );
+          }
+
+          if (details.isNotEmpty) {
+            throw StateError(
+              'restauration refusée : ${details.length} table(s) conservée(s) '
+              'référencent une table du périmètre restauré et contiennent des '
+              'données — ${details.join(" ; ")}. '
+              'Or le périmètre est vidé avant d\'être rechargé. '
+              'Aucune écriture n\'a été effectuée : la base est intacte. '
+              'Aucune stratégie sûre de restauration partielle n\'est '
+              'implémentée (elle exigerait un moteur de fusion, hors '
+              'périmètre) ; l\'opération est donc refusée plutôt que '
+              'partiellement appliquée.',
+            );
+          }
+        }
+
+        // ── SUPPRESSION : inverse exact de l'ordre d'insertion ────────────
+        // Enfants avant parents, sans liste fixe. Aucune table écartée.
         for (final table in ordreSuppression) {
           await _executeur.delete(table);
         }
@@ -2004,8 +2093,16 @@ class DepotSqlite implements DepotConnaissances {
         'perimetre': List<String>.unmodifiable(aRemplir),
         'conservees': List<String>.unmodifiable(conservees),
         'ignorees': List<String>.unmodifiable(ignorees),
-        'conservees_referencant_perimetre':
-            List<String>.unmodifiable(conserveesReferencantPerimetre),
+        // Liste des TABLES conservées référençant le périmètre (vue condensée).
+        'conservees_referencant_perimetre': List<String>.unmodifiable(
+          <String>{for (final c in conflits) '${c['table']}'}.toList()..sort(),
+        ),
+        // ★ É4-B2 — détail de chaque clé en conflit, action ON DELETE incluse.
+        'conflits_hors_perimetre': List<String>.unmodifiable(<String>[
+          for (final c in conflits)
+            '${c['table']}.${c['colonne']} -> ${c['parent']}.'
+                '${c['colonne_cible']} [${c['action']}]',
+        ]),
         'ordre_insertion': List<String>.unmodifiable(ordreInsertion),
         'ordre_suppression': List<String>.unmodifiable(ordreSuppression),
       };
@@ -2014,40 +2111,56 @@ class DepotSqlite implements DepotConnaissances {
     }
   }
 
-  /// ★ Chantier 56 / É4-B1 — TABLES CONSERVÉES QUI RÉFÉRENCENT LE PÉRIMÈTRE.
+  /// ★ Chantier 56 / É4-B2 — CONFLITS RÉELS ENTRE TABLES CONSERVÉES ET PÉRIMÈTRE.
   ///
-  /// Rend la liste triée des tables conservées (présentes dans le schéma
-  /// courant mais absentes de l'instantané) dont une clé étrangère pointe vers
-  /// une table du périmètre RESTAURÉ.
+  /// Rend, pour chaque clé étrangère d'une table CONSERVÉE (présente dans le
+  /// schéma courant, absente de l'instantané) qui pointe vers une table du
+  /// périmètre RESTAURÉ, la description EXACTE de ce qui se produirait :
+  /// table, colonne, parent, colonne cible, action `ON DELETE` déclarée.
   ///
-  /// CE QUE CETTE LISTE EST : un signalement explicite du périmètre. Elle rend
-  /// visible un cas qui, sinon, ne se manifesterait que par un échec de
-  /// `foreign_key_check` sans dire pourquoi.
+  /// POURQUOI L'ACTION EST LUE ET NON SUPPOSÉE : les trois actions mesurées
+  /// produisent trois comportements incompatibles avec la préservation d'une
+  /// table conservée, et il serait faux de les traiter comme un seul cas.
+  /// `RESTRICT` fait ÉCHOUER la restauration ; `CASCADE` DÉTRUIT les lignes ;
+  /// `SET NULL` les ALTÈRE. Ne pas lire l'action reviendrait à annoncer un
+  /// refus sans pouvoir nommer sa cause.
   ///
-  /// CE QUE CETTE LISTE N'EST PAS : elle n'est PAS un refus à elle seule. Une
-  /// table conservée peut parfaitement référencer une table restaurée si les
-  /// clés référencées existent encore dans l'instantané. Seul
-  /// `PRAGMA foreign_key_check`, exécuté dans la transaction, tranche — et son
-  /// verdict est un vrai rollback.
+  /// ⚠️ CETTE MÉTHODE NE DÉCIDE PAS. Elle CONSTATE et rapporte. La décision de
+  /// refuser appartient à l'appelant, qui la prend dans la transaction, après
+  /// avoir constaté que la table conservée contient effectivement des lignes.
+  /// Une table conservée VIDE ne peut être ni détruite ni altérée : refuser
+  /// dans ce cas interdirait des restaurations parfaitement sûres.
   ///
-  /// Refuser par principe serait donc faux : cela interdirait des restaurations
-  /// parfaitement cohérentes.
-  Future<List<String>> _verifierDependancesHorsPerimetre({
+  /// CE QU'ELLE COÛTE : un `PRAGMA foreign_key_list` par table conservée.
+  /// `[NON MESURÉ]` — le coût exact n'a pas été chronométré. Il est borné par le
+  /// nombre de tables conservées, lui-même borné par le schéma.
+  Future<List<Map<String, Object?>>> _conflitsHorsPerimetre({
     required List<String> conservees,
     required List<String> perimetre,
   }) async {
     final cible = perimetre.toSet();
-    final signalees = <String>[];
+    final conflits = <Map<String, Object?>>[];
     for (final table in conservees) {
       final fks = await _base.rawQuery(
         "PRAGMA foreign_key_list('${table.replaceAll("'", "''")}')",
       );
-      if (fks.any((fk) => cible.contains('${fk['table']}'))) {
-        signalees.add(table);
+      // Une table peut déclarer PLUSIEURS clés vers le périmètre : chacune est
+      // rapportée séparément, car chacune porte sa propre action.
+      for (final fk in fks) {
+        final parent = '${fk['table']}';
+        if (!cible.contains(parent)) continue;
+        conflits.add(<String, Object?>{
+          'table': table,
+          'colonne': '${fk['from']}',
+          'parent': parent,
+          'colonne_cible': '${fk['to']}',
+          'action': '${fk['on_delete']}',
+        });
       }
     }
-    signalees.sort();
-    return signalees;
+    conflits.sort((a, b) => '${a['table']}${a['colonne']}'
+        .compareTo('${b['table']}${b['colonne']}'));
+    return conflits;
   }
 
   /// ★ Chantier 56 / É4-B1 — DÉPENDANCES RÉELLES LUES SUR LE MOTEUR.
@@ -2063,9 +2176,9 @@ class DepotSqlite implements DepotConnaissances {
   ///    parent existe. Levée explicite, jamais silencieuse.
   ///  * **Référence hors périmètre restauré** : la cible existe mais n'est pas
   ///    dans l'instantané. Ce n'est PAS une anomalie : la table conservée garde
-  ///    son contenu local. Le cas est nommé par
-  ///    [_verifierDependancesHorsPerimetre] et réellement tranché par
-  ///    `PRAGMA foreign_key_check`.
+  ///    son contenu local. Le cas est nommé par [_conflitsHorsPerimetre] puis
+  ///    tranché, contenu en main, par le refus non destructif de
+  ///    `restaurerDepuisInstantane` (É4-B2).
   ///  * **Référence interne au périmètre** : contrainte d'ordre topologique.
   ///
   /// Le sens retenu est celui qui décide de l'INSERTION : `enfant → parent`.
@@ -2126,7 +2239,8 @@ class DepotSqlite implements DepotConnaissances {
   ///    [_grapheDependances]).
   ///
   /// ⚠️ PORTÉE : cette méthode ne décide QUE de l'ordre d'insertion. L'ordre de
-  ///    suppression reste `_ordreSuppression`, inchangé par É4-B1.
+  ///    suppression en est l'INVERSE EXACT (É4-B2) : il n'existe plus
+  ///    d'ordonnancement de suppression distinct.
   Future<List<String>> _ordreInsertion(List<String> tables) async {
     final graphe = await _grapheDependances(tables);
     final perimetre = tables.toSet();
@@ -2182,39 +2296,26 @@ class DepotSqlite implements DepotConnaissances {
     return ordre;
   }
 
-  /// Ordre de suppression respectant les dépendances déclarées par le schéma.
+  /// ★ Chantier 56 / É4-B2 — LA LISTE FIXE EST SUPPRIMÉE.
   ///
-  /// Les tables enfant passent avant leur parent. Toute table non listée est
-  /// simplement ajoutée à la fin : aucune table n'est oubliée.
-  List<String> _ordreSuppression(List<String> tables) {
-    const ordre = <String>[
-      'bilans_references', // référence bilans + rapports
-      'rapports_sources', // référence rapports
-      'participations', // référence courses + chevaux
-      'performances', // référence participations
-      'observations', // référence chevaux
-      'chevaux_alias', // référence chevaux
-      'bilans',
-      'pronostics',
-      'tickets',
-      'conflits',
-      'journal_operations',
-      'elo_etats',
-      'elo_ratings',
-      'rapports',
-      'courses',
-      'chevaux',
-      'entites_nommees',
-      'meta',
-    ];
-    final restantes = List<String>.from(tables);
-    final resultat = <String>[];
-    for (final t in ordre) {
-      if (restantes.remove(t)) resultat.add(t);
-    }
-    resultat.addAll(restantes);
-    return resultat;
-  }
+  /// HISTORIQUE, ET POURQUOI ELLE N'EXISTE PLUS :
+  ///
+  ///   Avant É4-B2, la suppression utilisait une liste figée de 18 noms. Toute
+  ///   table absente de cette liste était simplement ajoutée à la fin
+  ///   (`resultat.addAll(restantes)`). Le défaut était structurel : une table
+  ///   enfant non listée se retrouvait APRÈS son parent, et le `DELETE` violait
+  ///   la contrainte (code 1811). La liste était correcte par coïncidence pour
+  ///   les 18 tables existantes, et fausse dès qu'une table était ajoutée —
+  ///   exactement ce que la migration v5 allait provoquer avec `c56_*`.
+  ///
+  ///   L'ordre de suppression est désormais `ordreInsertion.reversed` : une
+  ///   seule lecture du graphe, deux ordres rigoureusement inverses. Il ne peut
+  ///   plus exister de table « oubliée », ni d'ordre correct par accident.
+  ///
+  /// Aucune conservation de l'ancienne liste n'est justifiée : la garder en
+  /// parallèle aurait recréé une seconde source de vérité, donc la possibilité
+  /// de deux ordres divergents.
+  // Fin de la section d'ordonnancement.
 }
 
 /// ★ R21 §3 (A3) — CONTEXTE DE L'UNITÉ DE TRAVAIL, porté par la zone asynchrone.
