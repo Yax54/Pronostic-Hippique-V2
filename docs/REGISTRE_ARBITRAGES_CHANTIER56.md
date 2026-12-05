@@ -1,6 +1,6 @@
 # CHANTIER 56 — REGISTRE DES ARBITRAGES
 
-**Créé le 5 décembre 2026 — révision R13.**
+**Créé le 5 décembre 2026 — révision R14.**
 
 > **Statut de ce document.** Il est le **registre de référence unique** des
 > décisions du chantier 56. Chaque entrée porte **son statut**
@@ -41,39 +41,84 @@ réévalués ici.
 
 ## §1 — ARB-1 à ARB-16 : décisions antérieures au registre
 
-> **Constat `[MESURÉ]` du 5 décembre 2026.** Les identifiants `ARB-1` à `ARB-16`
-> n'apparaissent **dans aucun fichier** de `docs/*.md` (recherche
-> `grep -rn "ARB-[1-9]\b" docs/*.md` : **zéro occurrence**). Ils ont été
-> employés dans les échanges de travail, **pas dans les documents**.
+> **Constat `[MESURÉ]` du 5 décembre 2026, confirmé en R14.** Les identifiants
+> `ARB-1` à `ARB-16` n'apparaissent **dans aucun fichier** de `docs/*.md`
+> (recherche `grep -rn "ARB-[1-9]\b" docs/*.md` : **zéro occurrence**). Ils ont
+> été employés dans les échanges de travail, **pas dans les documents**. La
+> recherche a été étendue à `lib/`, `test/`, `tool/` et à **tout l'historique
+> Git** (`git log --all -S"ARB-1" -- docs/`) : seule occurrence, le commit
+> `76e11f3` qui a créé ce présent registre.
 >
-> **Conséquence assumée :** ce registre **ne reconstitue pas** leur libellé. Une
-> reconstitution de mémoire serait une invention documentaire. Ce qui est
-> transcrit ci-dessous est **ce que les documents établissent positivement**,
-> avec renvoi à la source. Les décisions antérieures qui ne figurent dans aucun
-> document restent **hors de portée** de ce registre, et sont déclarées comme
-> telles.
+> **Arbitrage de l'utilisateur `[DÉCIDÉ]` — révision R14.** L'obligation de
+> retrouver ces libellés est **levée**. Leur contenu **ne doit pas être
+> inventé**, et il est **interdit** de les faire correspondre artificiellement
+> aux décisions vérifiables (`Q1`-`Q5`, `S1`-`S4`, `§2`-`§12`), qui sont
+> **transcrites séparément** et gardent leur identité propre.
+>
+> **Conséquence assumée :** ce registre **ne reconstitue pas** leur libellé. Ce
+> qui est transcrit ci-dessous est **ce que les documents établissent
+> positivement**, avec renvoi à la source. **Cette absence documentaire n'est
+> pas l'absence des décisions** : celles-ci existent dans le plan technique, le
+> plan fonctionnel, la feuille de route, le contexte de reprise, les documents
+> d'étude et les consignes du LOT 1 — et **restent applicables**.
 
-### §1.1 — Décisions S1, S2, S3 (arbitrages de schéma, É0)
+### §1.1 — Décisions S1, S2, S3, S4 (arbitrages de schéma, É0)
 
-`[DÉCIDÉ]` Source : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` §3.2.2.
+`[DÉCIDÉ]` Source : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` §3.2.2
+(S1, S2, S3) et §3.5 (S4).
 
 | Id | Décision | Cause |
 |---|---|---|
 | **S1** | L'unicité du contenu porte sur `c56_contenu_parametres` (l'objet unique), **pas** sur `c56_parametre_fige` | La portée précédente bloquait deux courses distinctes aux paramètres identiques |
 | **S2** | **Aucune clé étrangère** de `c56_*` vers `pronostics`. `empreinte_origine` est une **trace d'audit** | Une FK vers une table purgable soit casse, soit bloque la purge par `ON DELETE RESTRICT` |
 | **S3** | `etat_ordre_arrivee` éclaté en `arrivee_groupes` + `arrivee_definitive` + `statut_course` | Cinq états distincts étaient confondus en une colonne |
+| **S4** | **Migration groupée 4 → 5** — une **seule** montée de version, exécutée **avant É2** (ordre V-A), et non une migration par étape | `[RETENU]` Éviter une succession de migrations partielles dont l'état intermédiaire n'est pas testable ; le schéma est **présenté avant** migration (Q3) |
 
-### §1.2 — Décisions Q1 à Q6
+### §1.2 — Décisions Q1 à Q5 (arbitrages du chantier)
 
-`[DÉCIDÉ]` Source : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md`, colonne
-« arbitrage » de §3.2.2.
+> **RECTIFICATION `[MESURÉ]` — révision R14.** Une version antérieure de ce
+> registre affirmait « **Q1 à Q4** `[NON RECONSTITUÉS]` ». **Cette affirmation
+> était fausse.** Les décisions `Q1` à `Q5` sont intégralement rédigées dans la
+> `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md`, **PARTIE I** (« Les cinq
+> arbitrages, intégrés », lignes 112 à 296), et résumées dans le tableau §0.2
+> du même document (lignes 91 à 106). Elles sont donc transcrites ci-dessous.
+>
+> `Q6` en revanche **n'existe pas** : `grep -rn "Q6" docs/*.md` renvoie
+> **zéro occurrence**. Son existence ne doit plus être présumée.
 
-- **Q5** `[DÉCIDÉ]` : `nombre_partants` est le **champ réellement analysé**, et
-  `numeros_analyses` / `numeros_actualises` portent l'**identité réelle** des
-  chevaux analysés. Le champ peut **évoluer** (`c56_actualisation.champ_evolue`).
-- **Q1 à Q4, Q6** `[NON RECONSTITUÉS]` : ces identifiants sont cités par les
-  documents sans que leur libellé complet y figure. **Non transcrits ici**, pour
-  ne pas fabriquer un arbitrage.
+| Id | Décision, en substance | Source |
+|---|---|---|
+| **Q1** | **Méthode sœur** en 8 conditions obligatoires, **réutilisant fidèlement les calculs existants**. `[MESURÉ]` `_calculerScoreBrutEtCriteres` (`ia_pronostic_engine.dart:249-251`) accepte déjà `poids` / `poidsEffectifs`, et les 3 producteurs passent déjà `poids: poidsGlobaux`. `[DÉRIVÉ]` **Il n'y a donc pas deux moteurs** : un seul moteur, appelé deux fois avec deux jeux de paramètres — « aucune duplication de formule », « aucun second moteur susceptible de diverger ». | `PLAN_TECHNIQUE` §1.1, l. 114-154 |
+| **Q2** | **Instantanés en SQLite**, `ia_poids_v3` **intact**. `[DÉCIDÉ]` On **ne versionne pas** `ia_poids_v3` : les paramètres de référence sont **archivés à côté**, dans les tables `c56_*`. L'archive ne modifie ni ne remplace la source de poids existante. | `PLAN_TECHNIQUE` §1.2, l. 155-194 |
+| **Q3** | **Persistance dédiée** : le schéma est **présenté avant toute migration**. 11 objets exigés, tous couverts (§3.4). Point 6 : `c56_reference_externe` ne **recopie pas** la donnée — il porte **clé + course + décisions**. Point 9 : **9-A préféré** à 9-B, mais **9-A dépend d'É1** — c'est une question ouverte, pas un choix arbitraire. | `PLAN_TECHNIQUE` §1.3, l. 195-237 |
+| **Q4** | **Purge** : on applique la **règle existante**, on **n'en propose pas d'autre**. `[MESURÉ]` `politiques_conservation.dart:178-186` (permanent) et `:165-176` (90 jours) ; `kTablesAPurgeExplicite = ['pronostics']` (`schema_sqlite.dart:450`). `[DÉRIVÉ]` **« La règle est donc déjà correcte. Ce qui est défaillant, c'est son alimentation. »** | `PLAN_TECHNIQUE` §1.4, l. 238-262 |
+| **Q5** | **Liste réelle des chevaux analysés** : `nombre_partants` est le champ réellement analysé ; `numeros_analyses` / `numeros_actualises` portent l'**identité réelle**. Le champ peut **évoluer** (`c56_actualisation.champ_evolue`). `[MESURÉ]` La source réelle est `ZtCourse.partants`, **pas** `participations` (table vide, §2.10). | `PLAN_TECHNIQUE` §1.5, l. 263-296 |
+
+### §1.2 bis — Décisions §2 à §12 du tableau de prise en compte
+
+`[DÉCIDÉ]` Source : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` §0.2, l. 91-106.
+Ces lignes **portent des décisions de l'utilisateur** au même titre que Q1-Q5 ;
+elles sont transcrites ici pour qu'aucune ne soit perdue.
+
+| Id | Décision | Intégration |
+|---|---|---|
+| **§2** | Correction `heureDepart − acquisLe` | §0.1 + §2.3 |
+| **§3** | Correction M1 / M2 / M3, **retrait du terme d'interaction** | §0.1 + §2.4 |
+| **§4** | « Transverse » = **toute l'application**, pas cinq écrans | §2.5 + É9 |
+| **§5** | **Distinguer** « identique » de « apporté » | §4 |
+| **§6** | DATAHIPPIQUE : **chemin complet à vérifier** | §2.6 + É3 |
+| **§7** | Auras : **tests de comportement réel** | É8 |
+| **§8** | É5 couvre **tous** les états adaptatifs | §2.7 + É5 |
+| **§9** | É11 : **mesures réelles**, **téléphone cible** | É11 |
+| **§10** | Niveau 2 en **4 étapes distinctes** | É12 |
+| **§11** | Plan mis à jour, **13 étapes conservées** | Partie V |
+| **§12** | **Point d'arrêt** | Partie VI |
+
+> **Réserve portée par la source elle-même `[MESURÉ]`.** Le §6 est libellé
+> « chemin complet **à vérifier** » : la décision porte sur l'exigence de
+> vérification, **pas** sur un chemin déjà validé. De même, le constat
+> `M1 = M3 = 0` de la version 1 du plan a été **reconnu faux** par le §3 :
+> l'affirmation ne doit pas être reprise.
 
 ### §1.3 — Politiques de conservation
 
@@ -114,14 +159,32 @@ gains**, les **règles B1-T12**, **Conseil IA**, `estExploitable`.
 > sont des **identifiants de tests** (`C-RA-1`, `NR-A1-1`, `NR-A3-2`), sans
 > rapport avec les rectifications R-A.
 
-`[NON RECONSTITUÉS]` Les rectifications `R-A1` à `R-A4` sont mentionnées dans
-les échanges de travail mais **ne figurent dans aucun document**. Elles sont
-donc **déclarées manquantes**, et non reconstituées.
+`[HORS DE PORTÉE DOCUMENTAIRE]` Les rectifications `R-A1` à `R-A4` ont été
+employées dans les échanges de travail mais **ne figurent dans aucun document**
+du dépôt ni dans son historique Git. Leur contenu **n'est pas reconstitué ici** :
+une reconstitution de mémoire serait une invention documentaire.
 
-**Anomalie documentaire A-1** `[OUVERTE]` : `ARB-1..ARB-16` et `R-A1..R-A4` ne
-sont documentés nulle part. Leur contenu exact ne peut être cité sans risque
-d'invention. **Décision demandée à l'utilisateur** si ces libellés doivent être
-restitués.
+**Cette absence est une lacune de traçabilité, pas une absence de décision.**
+Les décisions fonctionnelles et techniques correspondantes existent dans les
+autres sources (plan technique, plan fonctionnel, feuille de route, contexte de
+reprise, documents d'étude) et **restent pleinement applicables**.
+
+**Ce qu'il faudrait pour les inscrire**, si leur restitution est souhaitée plus
+tard — trois éléments suffisent, aucun n'est déductible du dépôt :
+
+1. **Le libellé** de chaque rectification `R-A1` à `R-A4`.
+2. **L'énoncé d'origine visé** par chacune (quelle formulation antérieure elle
+   corrige).
+3. **Son statut** au moment de l'échange (appliquée, en attente, abandonnée).
+
+**Anomalie documentaire A-1** `[CLOSE PAR ARBITRAGE — révision R14]` :
+`ARB-1..ARB-16` et `R-A1..R-A4` ne sont documentés nulle part.
+`[DÉCIDÉ]` L'obligation de les retrouver est **explicitement levée** ; il est
+**interdit** de les inventorier de mémoire et **interdit** de les faire
+correspondre artificiellement aux décisions `Q1`-`Q5`, `S1`-`S4` ou `§2`-`§12`,
+qui gardent leur identité propre. Les arbitrages **ARB-17 à ARB-23** (§2) et
+**toutes les exigences de la consigne du LOT 1** restent applicables. Cette
+lacune **n'est plus un motif d'arrêt** du LOT 1.
 
 ---
 
@@ -416,7 +479,7 @@ vigueur, sans exception et sans dérogation liée à la cadence.
 
 | Id | Objet | Statut |
 |---|---|---|
-| **A-1** | `ARB-1..ARB-16` et `R-A1..R-A4` absents de tout document | `[ANOMALIE OUVERTE]` |
+| **A-1** | `ARB-1..ARB-16` et `R-A1..R-A4` absents de tout document | `[CLOSE PAR ARBITRAGE R14]` — obligation de recherche levée, contenu non inventé, non assimilé à `Q1`-`Q5`/`S1`-`S4`/`§2`-`§12` |
 | **A-2** | Contradiction 84 vs 85 index | `[À MESURER]` — mesure brute exigée à É4-C |
 | **A-3** | Résolution de conflit de réacquisition de `acquis_le` | `[À ÉTUDIER]` |
 | **A-4** | Mécanisme exact du refus non destructif au downgrade | `[À ÉTUDIER]` |
@@ -433,6 +496,8 @@ vigueur, sans exception et sans dérogation liée à la cadence.
 décisions qu'il rapporte ont été correctement implémentées : cette preuve
 appartient aux tests et aux rapports de lot. Il ne prouve pas non plus
 l'exhaustivité : les décisions antérieures absentes des documents (§1.5,
-anomalie **A-1**) ne peuvent pas être vérifiées par un agent.
+anomalie **A-1**, **close par arbitrage en R14**) ne peuvent pas être vérifiées
+par un agent. **Cette lacune de traçabilité ne remet pas en cause l'existence
+des décisions** consignées dans les autres sources, qui restent applicables.
 
-**Fin du registre — révision R13.**
+**Fin du registre — révision R14.**

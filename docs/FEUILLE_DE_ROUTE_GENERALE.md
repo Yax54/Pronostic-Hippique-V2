@@ -4886,11 +4886,18 @@ contrats de restauration et les décisions de migration.
 `[SUSPENDU]`. **Aucun élément `[PROPOSÉ]` ou `[À ÉTUDIER]` ne peut être cité
 comme décidé.**
 
-**Anomalie documentaire déclarée (A-1)** `[OUVERTE]` : les identifiants
+**Anomalie documentaire A-1** `[CLOSE PAR ARBITRAGE R14]` : les identifiants
 `ARB-1` à `ARB-16` et `R-A1` à `R-A4` **n'apparaissent dans aucun document**
-(recherche exhaustive : zéro occurrence). Ils sont **déclarés manquants**, et
-**non reconstitués** — une reconstitution de mémoire serait une invention
-documentaire.
+(recherche exhaustive : zéro occurrence dans `docs/`, `lib/`, `test/`, `tool/`
+et l'historique Git). Ils sont **déclarés manquants sous leur forme originale**
+et **non reconstitués** — une reconstitution de mémoire serait une invention
+documentaire. `[DÉCIDÉ]` L'obligation de les retrouver est **levée**, il est
+**interdit** de les faire correspondre artificiellement à `Q1`-`Q5`, `S1`-`S4`
+ou `§2`-`§12`, et cette lacune **n'est plus un motif d'arrêt**. Les décisions
+vérifiables restent celles du plan technique, du plan fonctionnel, de la
+présente feuille de route, du contexte de reprise, des documents d'étude, du
+registre des arbitrages, des arbitrages **ARB-17 à ARB-23** et des consignes
+du **LOT 1** — toutes **applicables**.
 
 ### §29.6 — Point d'arrêt de cette révision
 

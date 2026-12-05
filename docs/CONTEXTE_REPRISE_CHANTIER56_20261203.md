@@ -1195,7 +1195,7 @@ devient le **registre de référence** des décisions du chantier 56. Il porte
 `[RÉFUTÉ]` · `[SUSPENDU]`. **Aucun élément `[PROPOSÉ]` ou `[À ÉTUDIER]` ne peut
 être cité comme décidé** — règle héritée de §21.2, maintenue intégralement.
 
-### §22.4 — Anomalie documentaire déclarée — A-1
+### §22.4 — Anomalie documentaire A-1 — **close par arbitrage (R14)**
 
 `[MESURÉ]` Les identifiants **`ARB-1` à `ARB-16`** et **`R-A1` à `R-A4`**
 n'apparaissent dans **aucun** document du dépôt :
@@ -1203,11 +1203,21 @@ n'apparaissent dans **aucun** document du dépôt :
 ```
 grep -rn "ARB-[1-9]\b" docs/*.md     → 0 occurrence
 grep -rn "R-A[1-4]"   docs/*.md      → 0 occurrence de décision
+git log --all -S"ARB-1" -- docs/    → commit 76e11f3 seulement
 ```
 
-`[DÉCLARÉ]` Ils sont donc **déclarés manquants**, et **non reconstitués**. Une
-reconstitution de mémoire produirait un faux document de référence. **Leur
-contenu exact reste hors de portée d'un agent** tant qu'il n'est pas fourni.
+`[DÉCIDÉ]` **Arbitrage de l'utilisateur (R14) :** l'obligation de retrouver ces
+libellés est **explicitement levée**. Il est **interdit** de les inventer et
+**interdit** de les faire correspondre artificiellement aux décisions
+vérifiables (`Q1`-`Q5`, `S1`-`S4`, `§2`-`§12`), qui gardent leur identité
+propre et sont transcrites séparément au registre §1.1-§1.2 bis.
+
+`[DÉCLARÉ]` **Une lacune de traçabilité n'est pas une absence de décision.**
+Les décisions fonctionnelles et techniques correspondantes existent dans le
+plan technique, le plan fonctionnel, la présente feuille de route, les
+documents d'étude et le registre ; elles **restent applicables**, de même que
+les arbitrages **ARB-17 à ARB-23** et les consignes du **LOT 1**. Cette
+difficulté **n'est plus un motif d'arrêt**.
 
 ### §22.5 — Ce qui est périmé dans ce document après R13
 
