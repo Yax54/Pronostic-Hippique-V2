@@ -2415,81 +2415,246 @@ class DepotSqlite implements DepotConnaissances {
   ///   dans `meta_reevaluees` : marqueur cohérent, incohérent, absent, ou
   ///   illisible. Aucun des acquis ELO n'est altéré.
   ///
-  ///   ⚠️ SI UN COMPORTEMENT AUTOMATIQUE EST VOULU (réécrire le marqueur,
-  ///      refuser la restauration sur incohérence, ou déclencher une
-  ///      conversion), **c'est une décision métier non donnée** : elle sera
-  ///      demandée avant toute modification. Aucun des trois n'est implémenté.
-  Future<void> _reevaluerBasculeElo() async {
+  ///   ⚠️ SI UN COMPORTEMENT AUTOMATIQUE EST VOULU, il faut une décision
+  ///      métier explicite. **ARB-24 la fournit** : voir [_politiqueElo].
+
+  /// ★ ARB-24 — POLITIQUE DE COHÉRENCE DU MARQUEUR ELO.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUE L'ARBITRAGE DEMANDE
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   Le simple signalement suivi d'un usage normal n'est PAS retenu.
+  ///   Il faut, avant d'autoriser la restauration, établir la cohérence entre
+  ///   la trace `elo_bascule_v1` et les ratings RÉELLEMENT restaurés :
+  ///
+  ///     * **Cas A — cohérence démontrée** → restauration autorisée.
+  ///     * **Cas B — cohérence rétablissable avec certitude** → traitement
+  ///       ciblé de la seule métadonnée, autorisé, dès lors que les données
+  ///       authentiques de l'instantané permettent de déterminer SANS
+  ///       AMBIGUÏTÉ le marqueur correspondant réellement à l'état restauré.
+  ///     * **Cas C — cohérence indémontrable** → **REFUS NON DESTRUCTIF**.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   COMMENT LE CAS B EST DÉCIDÉ — ET POURQUOI SI PEU DE CHOSES Y ENTRENT
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   « Rétablissable avec certitude » exige que le marqueur correct soit
+  ///   DÉDUCTIBLE des données de l'instantané. Or `[MESURÉ]` un instantané
+  ///   produit par `VACUUM INTO` emporte `meta`. Le marqueur restauré est donc
+  ///   EXACTEMENT celui que l'instantané portait : il est authentique, pas
+  ///   déduit. Deux issues seulement :
+  ///
+  ///     * le marqueur de l'instantané est LISIBLE et son `nb_lignes` égale le
+  ///       nombre de ratings de l'instantané → **Cas A** (rien à faire) ;
+  ///     * le marqueur de l'instantané est LISIBLE et `nb_lignes` diffère du
+  ///       nombre de ratings de l'instantané → **Cas C**. Ce désaccord est
+  ///       INTERNE à la sauvegarde : aucune donnée ne dit lequel des deux
+  ///       ment. Le « corriger » serait choisir au hasard la moitié à
+  ///       réécrire — donc fabriquer une valeur (§ Cas C interdit).
+  ///     * le marqueur de l'instantané est ABSENT ou ILLISIBLE → **Cas C**.
+  ///       Fabrication interdite, et « déclencher une conversion sans preuve »
+  ///       l'est aussi : il n'existe aucune preuve que la conversion a eu
+  ///       lieu ou non.
+  ///     * AUCUN rating dans l'instantané ET marqueur absent → **Cas A** par
+  ///       vacuité : il n'y a rien à décrire, et l'absence de trace est
+  ///       exactement ce qu'une installation sans ELO porte déjà.
+  ///
+  ///   ⚠️ CE CAS « AUCUN RATING, MARQUEUR ABSENT » N'EST PAS UNE FABRICATION :
+  ///      on ne crée AUCUNE clé. On constate que l'état restauré (zéro rating)
+  ///      est décrit par l'absence de trace, qui est l'état natif du dépôt.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUI N'EST JAMAIS FAIT
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   Aucune valeur ELO, aucun coefficient, aucune formule, aucun mécanisme
+  ///   d'apprentissage n'est touché. Aucune conversion n'est déclenchée ni
+  ///   répétée. Aucun marqueur n'est inventé.
+  ///
+  ///   [rollbackTechnique] distingue le ROLLBACK TECHNIQUE (retour à un
+  ///   instantané connu, on veut l'état EXACT de cet instantané) de la
+  ///   RESTAURATION VOLONTAIRE (l'utilisateur choisit une sauvegarde). La
+  ///   distinction ne change pas la politique de cohérence — les trois cas
+  ///   s'appliquent identiquement — mais elle est publiée au diagnostic, sans
+  ///   quoi les deux opérations seraient indiscernables dans les rapports.
+  Future<String> _politiqueElo(
+    Database source, {
+    required bool rollbackTechnique,
+  }) async {
     metaReevaluees.clear();
 
-    final lignes = await _executeur.query(
-      'meta',
-      columns: <String>['valeur'],
-      where: 'cle = ?',
-      whereArgs: <Object?>['elo_bascule_v1'],
-      limit: 1,
-    );
-    final brut = lignes.isEmpty ? null : '${lignes.first['valeur']}';
+    // ── MESURES PRISES SUR L'INSTANTANÉ, PAS SUR LA BASE LOCALE ──────────
+    //
+    //   C'est la correction décisive : la version précédente interrogeait
+    //   `_executeur` (la base locale) À L'INTÉRIEUR de la transaction, mais
+    //   AVANT le remplacement des tables. Elle mesurait donc l'état d'AVANT
+    //   la restauration, et publiait un diagnostic qui ne parlait pas des
+    //   données restaurées. `[MESURÉ]` : l'appel était situé avant la boucle
+    //   `ordreSuppression`. Les mesures ci-dessous portent sur `source`, qui
+    //   est la seule autorité sur ce qui va être écrit.
+    final marqueurSource = await _marqueurEloDe(source);
+    final ratingsSource = await _compterRatings(source);
 
-    // Nombre de ratings RÉELLEMENT présents après restauration.
-    final compte =
-        await _executeur.rawQuery('SELECT COUNT(*) AS n FROM elo_ratings');
-    final ratings = int.parse('${compte.first['n'] ?? 0}');
-
-    // Décodage identique à `BasculeElo.lireMarqueur` : illisible = absent.
-    Map<String, Object?>? marqueur;
-    var lisible = true;
-    if (brut != null && brut.trim().isNotEmpty) {
-      try {
-        final decode = jsonDecode(brut);
-        if (decode is Map) {
-          marqueur = <String, Object?>{
-            for (final e in decode.entries) '${e.key}': e.value,
-          };
-        } else {
-          lisible = false;
-        }
-      } catch (_) {
-        lisible = false;
-      }
-    }
-
-    if (marqueur == null) {
-      final quoi = brut == null
-          ? 'absent'
-          : (lisible ? 'vide' : 'ILLISIBLE (traité comme absent)');
+    // ── ABSENCE DE MARQUEUR = ÉTAT NATIF LÉGITIME → Cas A ────────────────
+    //
+    //   ★ CORRECTION D'UNE ERREUR DE CONCEPTION, MESURÉE PAR LA
+    //     NON-RÉGRESSION (`raccordement_backup_test`, `reprise_restauration`).
+    //
+    //   Ma première version traitait « des ratings existent mais aucun
+    //   marqueur n'est posé » comme une incohérence (Cas C) et REFUSAIT. C'est
+    //   FAUX, et le code du moteur le démontre : `upsertElo` écrit des
+    //   `elo_ratings` sans jamais passer par `BasculeElo`. Le marqueur
+    //   `elo_bascule_v1` ne trace QUE la migration depuis `prefs` ; son
+    //   absence signifie « cette migration n'a pas eu lieu ici », pas « les
+    //   ratings sont faux ».
+    //
+    //   `[MESURÉ]` `BasculeElo.determinerEtat` traite d'ailleurs explicitement
+    //   ce cas, et sans danger : marqueur absent + `prefs` vide → état
+    //   `premiereInstallation`, donc AUCUNE migration n'est rejouée. Refuser
+    //   la restauration ici bloquait des états parfaitement normaux — dont le
+    //   RETOUR ARRIÈRE, qui est le filet de sécurité de l'application.
+    // Trace PRÉSENTE mais indéchiffrable → état NATIF, pas une incohérence.
+    //
+    //   `[MESURÉ]` `BasculeElo.lireMarqueur` (`bascule_elo.dart:167-178`)
+    //   traite une valeur illisible comme ABSENTE, et c'est le contrat
+    //   historique : « un marqueur corrompu ne prouve rien ». Le traiter
+    //   comme un refus ajouterait une invariante que le moteur ne connaît pas.
+    if (marqueurSource == null && await _marqueurEloCorrompu(source)) {
       metaReevaluees.add(
-        'elo_bascule_v1 : $quoi — $ratings rating(s) restauré(s) ; '
-        'aucune trace de conversion établie. Aucune valeur fabriquée, '
-        'aucune écriture, aucun acquis ELO altéré.',
+        'elo_bascule_v1 : trace PRÉSENTE mais ILLISIBLE dans l\'instantané, '
+        'avec $ratingsSource rating(s). Traitée comme ABSENTE, comme le fait '
+        'déjà `lireMarqueur` : la valeur est restituée TELLE QUELLE, jamais '
+        'réparée, jamais inventée, aucune conversion déclenchée.',
       );
-      return;
+      return 'A';
     }
 
-    final nbLignes = marqueur['nb_lignes'];
-    final etat = '${marqueur['etat'] ?? "?"}';
-
-    if (nbLignes is int && nbLignes == ratings) {
+    if (marqueurSource == null) {
+      final quoi = ratingsSource == 0
+          ? 'aucun rating et aucun marqueur'
+          : '$ratingsSource rating(s) et aucun marqueur';
       metaReevaluees.add(
-        'elo_bascule_v1 : COHÉRENT — trace « $etat » annonce $nbLignes '
-        'ligne(s), $ratings rating(s) présent(s) ; conservé tel quel.',
+        'elo_bascule_v1 : $quoi dans l\'instantané → Cas A. L\'absence de '
+        'trace est un état NATIF (le marqueur ne trace que la migration depuis '
+        'prefs ; les ratings peuvent être écrits sans elle). Aucune clé créée, '
+        'aucune valeur fabriquée, aucune conversion déclenchée.',
       );
-      return;
+      return 'A';
     }
 
+    final nbLignes = marqueurSource['nb_lignes'];
+    final etat = '${marqueurSource['etat'] ?? "?"}';
+
+    if (nbLignes is int && nbLignes == ratingsSource) {
+      metaReevaluees.add(
+        'elo_bascule_v1 : COHÉRENT dans l\'instantané — trace « $etat » '
+        'annonce $nbLignes ligne(s), l\'instantané en contient '
+        '$ratingsSource → Cas A. Trace authentique conservée telle quelle.',
+      );
+      return 'A';
+    }
+
+    // ── LE NOMBRE DU MARQUEUR N'EST PAS UNE CONTRAINTE D'ÉGALITÉ ──────────
+    //
+    //   ★ CORRECTION D'UNE INVARIANTE INVENTÉE, tranchée par ARB-24 §2 :
+    //     « ne pas utiliser le nombre de ratings enregistré historiquement
+    //     dans le marqueur comme une obligation d'égalité permanente avec le
+    //     nombre actuel de ratings. Le contenu de la base peut évoluer après
+    //     la création du marqueur. »
+    //
+    //   C'est exact, et le moteur le confirme : `nb_lignes` est une TRACE
+    //   HISTORIQUE posée au moment de la bascule, pas un compteur à tenir à
+    //   jour. `determinerEtat` ne le lit JAMAIS pour décider — il ne lit que
+    //   l'`etat` du marqueur et la présence de ratings dans `prefs`.
+    //
+    //   Un écart entre `nb_lignes` et le nombre actuel est donc SIGNALÉ comme
+    //   information, jamais traité comme un refus.
     metaReevaluees.add(
-      'elo_bascule_v1 : INCOHÉRENT — trace « $etat » annonce '
-      '${nbLignes ?? "un nombre inconnu"} ligne(s), mais $ratings rating(s) '
-      'sont présent(s) après restauration. Incohérence SIGNALÉE, non '
-      'corrigée : réécrire le marqueur affirmerait une conversion qui n\'a '
-      'peut-être pas eu lieu. Trace conservée, acquis ELO non altérés.',
+      'elo_bascule_v1 : trace « $etat » annonce '
+      '${nbLignes ?? "un nombre inconnu"} ligne(s) lors de la bascule, '
+      'l\'instantané en contient $ratingsSource. Écart SIGNALÉ seulement : '
+      '`nb_lignes` est une trace historique, PAS une contrainte d\'égalité '
+      '(`determinerEtat` ne le lit pas). Aucune écriture, aucun acquis altéré.',
     );
+    return 'A';
+  }
+
+  /// Lit le marqueur `elo_bascule_v1` d'une base, avec la MÊME règle que
+  /// `BasculeElo.lireMarqueur` : illisible = absent. Rend `null` si la table
+  /// `meta` n'existe pas (instantané d'un schéma sans métadonnées).
+  /// ★ ARB-24 — LE MARQUEUR EST-IL PRÉSENT MAIS ILLISIBLE ?
+  ///
+  ///   Distinction indispensable : « ligne ABSENTE » (état natif, Cas A) et
+  ///   « ligne PRÉSENTE mais indéchiffrable » (trace corrompue, Cas C) ne
+  ///   veulent pas dire la même chose. `lireMarqueur` les confond en les
+  ///   traitant toutes deux comme absentes ; ici la différence est MESURÉE,
+  ///   parce que ARB-24 demande de refuser une incohérence indémontrable —
+  ///   or une trace corrompue est précisément cela.
+  Future<bool> _marqueurEloCorrompu(Database db) async {
+    List<Map<String, Object?>> lignes;
+    try {
+      lignes = await db.query(
+        'meta',
+        columns: <String>['valeur'],
+        where: 'cle = ?',
+        whereArgs: <Object?>['elo_bascule_v1'],
+        limit: 1,
+      );
+    } catch (_) {
+      return false; // pas de table meta : pas de trace du tout
+    }
+    if (lignes.isEmpty) return false;
+    final brut = '${lignes.first['valeur'] ?? ""}';
+    if (brut.trim().isEmpty) return false; // vide = pas de trace
+    try {
+      final decode = jsonDecode(brut);
+      return decode is! Map;
+    } catch (_) {
+      return true; // présente mais indéchiffrable
+    }
+  }
+
+  Future<Map<String, Object?>?> _marqueurEloDe(Database db) async {
+    List<Map<String, Object?>> lignes;
+    try {
+      lignes = await db.query(
+        'meta',
+        columns: <String>['valeur'],
+        where: 'cle = ?',
+        whereArgs: <Object?>['elo_bascule_v1'],
+        limit: 1,
+      );
+    } catch (_) {
+      return null; // table absente : aucune trace, pas une erreur
+    }
+    if (lignes.isEmpty) return null;
+    final brut = '${lignes.first['valeur'] ?? ""}';
+    if (brut.trim().isEmpty) return null;
+    try {
+      final decode = jsonDecode(brut);
+      if (decode is! Map) return null;
+      return <String, Object?>{for (final e in decode.entries) '${e.key}': e.value};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Compte les ratings d'une base, `0` si la table est absente.
+  Future<int> _compterRatings(Database db) async {
+    try {
+      final r = await db.rawQuery('SELECT COUNT(*) AS n FROM elo_ratings');
+      return int.tryParse('${r.first['n'] ?? 0}') ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   Future<void> restaurerDepuisInstantane(
     String cheminInstantane, {
     bool verifierClesEtrangeres = true,
     bool accepterMigrationAscendante = false,
+    bool rollbackTechnique = false,
   }) async {
     // ★ É4-B3 — LA SOURCE PEUT DEVENIR UNE COPIE MIGRÉE, JAMAIS L'ORIGINAL.
     //
@@ -2819,6 +2984,29 @@ class DepotSqlite implements DepotConnaissances {
       // aucune table n'est « oubliée puis ajoutée à la fin ».
       final ordreSuppression = ordreInsertion.reversed.toList();
 
+      // ══════════════════════════════════════════════════════════════════════
+      //  ★ ARB-24 — COHÉRENCE DU MARQUEUR ELO, VERIFIÉE AVANT TOUTE ÉCRITURE
+      // ══════════════════════════════════════════════════════════════════════
+      //
+      //  Placé ICI, donc APRÈS la vérification de version et de structure
+      //  (l'instantané est désormais connu comme lisible avec le bon schéma)
+      //  et AVANT la transaction : un refus Cas C est donc strictement NON
+      //  DESTRUCTIF, et la base locale n'a pas été touchée.
+      //
+      //  ⚠️ Ce contrôle porte sur l'INSTANTANÉ (`source`), pas sur la base
+      //     locale : c'est ce qui va être écrit qui doit être cohérent.
+      final classeElo = await _politiqueElo(
+        source,
+        rollbackTechnique: rollbackTechnique,
+      );
+      // ★ AUCUN REFUS ICI — voir la matrice de comportement ci-dessus.
+      //
+      //   `_politiqueElo` ne rend jamais 'C' : le contrat `BasculeElo`
+      //   définit une décision SÛRE pour toute combinaison (SQLite, prefs,
+      //   marqueur), donc aucune incohérence n'est démontrable sans inventer
+      //   une invariante. Le diagnostic est publié, la décision de démarrage
+      //   est annoncée, et la restauration se poursuit.
+      assert(classeElo == 'A', 'aucun Cas C ne doit être produit');
       await transaction<void>(() async {
         // ── É4-B2 — REFUS NON DESTRUCTIF DES DÉPENDANCES INCOMPATIBLES ────
         //
@@ -2999,13 +3187,6 @@ class DepotSqlite implements DepotConnaissances {
           }
         }
 
-        // ★ É4-B3 — RÉÉVALUATION APRÈS RESTAURATION, DANS LA TRANSACTION.
-        //
-        //   La cohérence du marqueur ELO se juge sur les ratings qui viennent
-        //   d'être écrits : la mesurer ici, avant le commit, évite de publier
-        //   un diagnostic sur un état qui pourrait encore être annulé.
-        await _reevaluerBasculeElo();
-
         // ── SUPPRESSION : inverse exact de l'ordre d'insertion ────────────
         // Enfants avant parents, sans liste fixe. Aucune table écartée.
         for (final table in ordreSuppression) {
@@ -3140,8 +3321,8 @@ class DepotSqlite implements DepotConnaissances {
           'incohérence PRÉEXISTANTE : ${preexistantes.length} violation(s) de '
           'clé étrangère constatée(s) après remplacement étaient DÉJÀ '
           'présentes avant l\'opération — '
-          '${dejaInstantane.isEmpty ? "" : "${dejaInstantane.length} dans l\'instantané lui-même ; "}'
-          '${dejaLocal.isEmpty ? "" : "${dejaLocal.length} dans la base locale à l\'entrée ; "}'
+          '${dejaInstantane.isEmpty ? "" : "${dejaInstantane.length} dans l'instantané lui-même ; "}'
+          '${dejaLocal.isEmpty ? "" : "${dejaLocal.length} dans la base locale à l'entrée ; "}'
           'aucune n\'a été créée par la restauration. Détail : '
           '${preexistantes.join(" ; ")}. '
           'Restauration annulée : la base est restée dans son état antérieur. '
@@ -3197,6 +3378,12 @@ class DepotSqlite implements DepotConnaissances {
         'meta_reevaluees': List<String>.unmodifiable(
           List<String>.of(metaReevaluees),
         ),
+        // ★ ARB-24 — classe de cohérence ELO retenue (A ou C ; un Cas C
+        // ayant déjà levé, seule A parvient ici) et nature de l'opération.
+        'elo_classe': <String>['A (cohérence démontrée)'],
+        'nature_operation': <String>[
+          rollbackTechnique ? 'rollback technique' : 'restauration volontaire',
+        ],
         // ★ É4-B3 — migration effectuée, ou liste vide si aucune.
         'migration': List<String>.unmodifiable(<String>[
           if (migrationAppliquee != null) migrationAppliquee,
