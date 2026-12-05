@@ -2492,6 +2492,117 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   final List<String> curseursReinitialises = <String>[];
 
+  /// ★ ARB-38 — CONFRONTATION ENTRE LA POLITIQUE DÉCLARÉE ET LE GESTE RÉEL.
+  ///
+  /// ══ LE DÉFAUT QUE CETTE FONCTION REND MESURABLE ══════════════════════════
+  ///
+  ///   `[MESURÉ]` `kPolitiqueMeta` n'est lu QUE par sa propre énumération dans
+  ///   le diagnostic (`:4200`, `for (final e in kPolitiqueMeta.entries)`).
+  ///   Aucun chemin d'exécution ne le consulte pour DÉCIDER. Le geste réel est
+  ///   porté par deux autres tables :
+  ///
+  ///     * [kCurseursReinitialisesARestauration] (2 clés) — la
+  ///       « réinitialisation » ;
+  ///     * [kMetaExcluesDeLaRestitutionFidele] (3 clés) — la « conservation ».
+  ///
+  ///   Deux sources de vérité pour une même décision. Elles peuvent donc
+  ///   DIVERGER sans que rien ne le signale : une clé déclarée `reevaluee`
+  ///   dans `kPolitiqueMeta` serait, en pratique, restituée fidèlement en
+  ///   retour arrière technique — donc ni conservée, ni réévaluée, mais
+  ///   RESTITUÉE, ce que `kPolitiqueMeta` n'exprime pas.
+  ///
+  /// ══ CE QUE CETTE FONCTION FAIT, ET CE QU'ELLE NE FAIT PAS ════════════════
+  ///
+  ///   ✅ Elle rend la divergence LISIBLE et TESTABLE, clé par clé.
+  ///   ❌ Elle ne change AUCUNE décision. Brancher `kPolitiqueMeta` sur
+  ///      l'exécution modifierait le comportement de la restauration — c'est
+  ///      une décision qui n'a pas été donnée, et la sécurité de la
+  ///      restauration prime sur l'élégance.
+  ///
+  ///   ⚠️ Une clé ABSENTE de `kPolitiqueMeta` est « inconnue » et conservée
+  ///      par défaut (voir la documentation de `kPolitiqueMeta`). Elle n'est
+  ///      donc pas listée comme divergence : ce n'est pas une contradiction,
+  ///      c'est le défaut prudent explicitement documenté.
+  ///
+  /// Renvoie une liste vide si et seulement si les deux sources concordent.
+  static List<String> confronterPolitiqueMeta() => confronterPolitiqueMetaAvec(
+        politique: kPolitiqueMeta,
+        reinitialisees: kCurseursReinitialisesARestauration.keys.toSet(),
+        exclues: kMetaExcluesDeLaRestitutionFidele,
+      );
+
+  /// ★ ARB-38 — CŒUR PUR DE LA CONFRONTATION, SOUMIS À DES ENTRÉES ARBITRAIRES.
+  ///
+  /// ══ POURQUOI CETTE SURCHARGE EXISTE ═══════════════════════════════════════
+  ///
+  ///   [confronterPolitiqueMeta] ne peut être testée qu'avec les constantes
+  ///   RÉELLES. Un test qui l'appelle et constate une liste vide ne prouve
+  ///   RIEN : la fonction pourrait aussi bien ne jamais rien détecter, et le
+  ///   résultat serait identique. C'est exactement le « contrôle non effectué
+  ///   présenté comme preuve » qu'ARB-33 interdit.
+  ///
+  ///   ✅ Cette surcharge prend ses trois sources EN PARAMÈTRES. On peut donc
+  ///      lui soumettre des entrées DIVERGENTES CONNUES et vérifier qu'elle les
+  ///      DÉTECTE — contre-épreuve, au même sens qu'ARB-35 J4.
+  ///
+  ///   ⚠️ Elle n'est ni une variation de la règle ni un second mécanisme :
+  ///      [confronterPolitiqueMeta] l'appelle avec les constantes. Une seule
+  ///      implémentation de la règle.
+  @visibleForTesting
+  static List<String> confronterPolitiqueMetaAvec({
+    required Map<String, MetaPolitique> politique,
+    required Set<String> reinitialisees,
+    required Set<String> exclues,
+  }) {
+    final constats = <String>[];
+
+    // ── 1. Chaque clé RÉINITIALISÉE doit être déclarée `reinitialisee`. ──
+    for (final cle in reinitialisees) {
+      final declaree = politique[cle];
+      if (declaree == null) {
+        constats.add('$cle : RÉINITIALISÉE par le geste réel mais ABSENTE de '
+            'kPolitiqueMeta — la politique déclarée ne la couvre pas');
+      } else if (declaree != MetaPolitique.reinitialisee) {
+        constats.add('$cle : RÉINITIALISÉE par le geste réel mais déclarée '
+            '`${declaree.name}` dans kPolitiqueMeta');
+      }
+    }
+
+    // ── 2. Chaque clé EXCLUE de la restitution doit être `conservee`. ────
+    for (final cle in exclues) {
+      final declaree = politique[cle];
+      if (declaree == null) {
+        constats.add('$cle : CONSERVÉE (exclue de la restitution) mais ABSENTE '
+            'de kPolitiqueMeta — la politique déclarée ne la couvre pas');
+      } else if (declaree != MetaPolitique.conservee) {
+        constats.add('$cle : CONSERVÉE par le geste réel mais déclarée '
+            '`${declaree.name}` dans kPolitiqueMeta');
+      }
+    }
+
+    // ── 3. L'inverse : une clé déclarée `reinitialisee` doit être dans le
+    //       geste de réinitialisation, sinon elle ne l'est jamais. ─────────
+    for (final entree in politique.entries) {
+      if (entree.value != MetaPolitique.reinitialisee) continue;
+      if (!reinitialisees.contains(entree.key)) {
+        constats.add('${entree.key} : déclarée `reinitialisee` dans '
+            'kPolitiqueMeta mais ABSENTE de kCurseursReinitialisesARestauration '
+            '— elle ne sera donc JAMAIS réinitialisée');
+      }
+    }
+
+    // ── 4. Une clé ne peut pas être à la fois réinitialisée et exclue. ────
+    for (final cle in reinitialisees) {
+      if (exclues.contains(cle)) {
+        constats.add('$cle : à la fois RÉINITIALISÉE (restauration volontaire) '
+            'et EXCLUE de la restitution fidèle (retour arrière) — les deux '
+            'gestes sont incompatibles sur la même clé');
+      }
+    }
+
+    return constats;
+  }
+
   /// ★ ARB-27 — curseurs RESTITUÉS (retour arrière technique), avec la valeur
   ///   AUTHENTIQUE de l'instantané. Distinct de [curseursReinitialises] : une
   ///   réinitialisation et une restitution sont deux opérations opposées, et
