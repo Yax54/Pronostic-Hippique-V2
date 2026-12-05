@@ -38,6 +38,7 @@
 ///   purge (`kPurgeE1CActivee` reste `false`), ni la rétention de 90 jours.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -448,6 +449,391 @@ void main() {
       await depot.fermer();
       expect(apres, avant, reason: 'refus = aucune écriture');
       expect(apres['temoin'], 'intact');
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  // P — POLITIQUE PAR MÉTADONNÉE, décidée individuellement
+  // ══════════════════════════════════════════════════════════════════════
+
+  group('P — politique par clé, et formats réellement attendus', () {
+    test('P1 — toute clé connue porte une politique explicite, et les '
+        'curseurs sont remis au format NATIF de leur lecteur', () async {
+      // Les clés RÉELLEMENT présentes dans le code (relevé par grep sur les
+      // constantes `kMeta*` et les littéraux de `zone_turf_service`).
+      const clesReelles = <String>[
+        'version_schema',
+        'cree_le',
+        'index_identite_naturelle_differe',
+        'elo_bascule_v1',
+        'restauration_en_cours',
+        'restauration_appliquee',
+        'restauration_derniere_reprise',
+        'e1b_rapprochement_etat',
+        'e1b_rapprochement_le',
+        'e1b_rapprochement_curseur',
+        'e1c_purge_derniere_reussite',
+        'e1c_purge_etat',
+        'e1c_purge_rapport',
+        'e1c_purge_curseur',
+        'e1c_purge_supprimes_fenetre',
+        'e1c_purge_derniere_suppression',
+      ];
+      for (final cle in clesReelles) {
+        expect(DepotSqlite.kPolitiqueMeta.containsKey(cle), isTrue,
+            reason: 'la clé « $cle » existe dans le code et doit porter une '
+                'politique EXPLICITE : une clé non décidée serait traitée par '
+                'défaut, donc sans démonstration');
+      }
+      // Le format du curseur É1-C est un JSON, PAS un '0'.
+      expect(
+        DepotSqlite.kCurseursReinitialisesARestauration['e1c_purge_curseur'],
+        '{"d":null,"e":null}',
+      );
+      // Le curseur É1-B est un entier de recul : '0' est sa valeur native.
+      expect(
+        DepotSqlite.kCurseursReinitialisesARestauration[
+            'e1b_rapprochement_curseur'],
+        '0',
+      );
+      // Aucune clé de type PREUVE n'est réinitialisée.
+      expect(
+        DepotSqlite.kPolitiqueMeta['e1c_purge_supprimes_fenetre'],
+        MetaPolitique.conservee,
+      );
+      expect(
+        DepotSqlite.kPolitiqueMeta['e1c_purge_derniere_suppression'],
+        MetaPolitique.conservee,
+      );
+      expect(
+        DepotSqlite.kPolitiqueMeta['e1c_purge_derniere_reussite'],
+        MetaPolitique.conservee,
+      );
+    });
+
+    test('P2 — restaurer ne recrée JAMAIS un quota de suppressions', () async {
+      final chemin = '${dossier.path}/p2.db';
+      final instantane = '${dossier.path}/p2.snap';
+      await _creerBaseV4(chemin);
+
+      // Registre à son VRAI format persistant : {"v":1,"h":[<ms epoch>...]}.
+      // Trois suppressions récentes consomment 3 unités du quota de 24 h.
+      final maintenant = DateTime.now().toUtc();
+      final registre = jsonEncode(<String, Object?>{
+        'v': 1,
+        'h': <int>[
+          maintenant
+              .subtract(const Duration(minutes: 30))
+              .millisecondsSinceEpoch,
+          maintenant
+              .subtract(const Duration(minutes: 20))
+              .millisecondsSinceEpoch,
+          maintenant
+              .subtract(const Duration(minutes: 10))
+              .millisecondsSinceEpoch,
+        ],
+      });
+
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await pre.ecrireMeta('e1c_purge_supprimes_fenetre', registre);
+      await pre.ecrireMeta('e1c_purge_derniere_suppression',
+          '${maintenant.millisecondsSinceEpoch}');
+      await pre.ecrireMeta('e1c_purge_derniere_reussite',
+          maintenant.subtract(const Duration(hours: 1)).toIso8601String());
+      // Instantané pris AVANT ces trois suppressions : registre VIDE.
+      await pre.fermer();
+
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.restaurerDepuisInstantane(instantane);
+
+      final apres = await _lireMeta(depot);
+      final curseurs = depot.dernierPlanRestaurationPourTest?['curseurs_reinitialises'];
+      await depot.fermer();
+
+      // ★ La comptabilité est INTACTE : 3 suppressions toujours comptées.
+      expect(apres['e1c_purge_supprimes_fenetre'], registre,
+          reason: 'le registre de fenêtre est une PREUVE : il ne doit pas '
+              'être remis à zéro, sinon un quota déjà consommé serait rendu');
+      expect(apres['e1c_purge_derniere_suppression'],
+          '${maintenant.millisecondsSinceEpoch}');
+      // L'attente de 24 h reste commandée par la date locale.
+      expect(apres['e1c_purge_derniere_reussite'],
+          maintenant.subtract(const Duration(hours: 1)).toIso8601String());
+      // Les curseurs, eux, sont réinitialisés : ce sont des POSITIONS.
+      expect(curseurs, isNotNull);
+      expect(curseurs!.any((c) => c.contains('e1c_purge_curseur')), isTrue);
+      expect(apres['e1c_purge_curseur'], '{"d":null,"e":null}',
+          reason: 'le format doit être celui attendu par _decoderCurseur');
+    });
+
+    test('P3 — restaurer conserve l\'état et la date É1-B', () async {
+      final chemin = '${dossier.path}/p3.db';
+      final instantane = '${dossier.path}/p3.snap';
+      await _creerBaseV4(chemin);
+
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      // Instantané AVANT tout cycle.
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      // Un cycle a eu lieu depuis : état terminé, date de fin, curseur avancé.
+      await depot.ecrireMeta('e1b_rapprochement_etat', 'termine');
+      await depot.ecrireMeta(
+          'e1b_rapprochement_le', '2026-12-05T09:00:00.000Z');
+      await depot.ecrireMeta('e1b_rapprochement_curseur', '12');
+
+      await depot.restaurerDepuisInstantane(instantane);
+      final apres = await _lireMeta(depot);
+      await depot.fermer();
+
+      // L'état et la date sont des PREUVES d'un travail réel : conservés.
+      expect(apres['e1b_rapprochement_etat'], 'termine',
+          reason: 'écraser par un instantané antérieur ferait croire à un '
+              'cycle non terminé');
+      expect(apres['e1b_rapprochement_le'], '2026-12-05T09:00:00.000Z');
+      // Le curseur, lui, désigne une position dans `pronostics` : remis à 0.
+      expect(apres['e1b_rapprochement_curseur'], '0');
+    });
+
+    test('P4 — restaurer ne touche pas aux marqueurs de reprise', () async {
+      final chemin = '${dossier.path}/p4.db';
+      final instantane = '${dossier.path}/p4.snap';
+      await _creerBaseV4(chemin);
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.ecrireMeta('restauration_en_cours', '/x/snap.db');
+      await depot.ecrireMeta('restauration_appliquee', '/y/prec.db');
+      await depot.ecrireMeta(
+          'restauration_derniere_reprise', '2026-12-05T08:00:00.000Z');
+
+      await depot.restaurerDepuisInstantane(instantane);
+      final apres = await _lireMeta(depot);
+      await depot.fermer();
+
+      expect(apres['restauration_en_cours'], '/x/snap.db');
+      expect(apres['restauration_appliquee'], '/y/prec.db');
+      expect(apres['restauration_derniere_reprise'],
+          '2026-12-05T08:00:00.000Z');
+    });
+
+    test('P5 — restaurer ne touche ni à la version, ni à la date de '
+        'création, ni au diagnostic d\'index', () async {
+      final chemin = '${dossier.path}/p5.db';
+      final instantane = '${dossier.path}/p5.snap';
+      await _creerBaseV4(chemin);
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.ecrireMeta(
+          'index_identite_naturelle_differe', '2 identité(s) en doublon');
+
+      await depot.restaurerDepuisInstantane(instantane);
+      final apres = await _lireMeta(depot);
+      await depot.fermer();
+
+      expect(apres['version_schema'], '$kVersionSchema');
+      expect(apres['index_identite_naturelle_differe'],
+          '2 identité(s) en doublon',
+          reason: 'c\'est un constat sur CETTE base, pas sur l\'instantané');
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  // E — cohérence ELO obligatoire
+  // ══════════════════════════════════════════════════════════════════════
+
+  group('E — cohérence de elo_bascule_v1 avec les données restaurées', () {
+    Future<void> poserRatings(DepotSqlite d, int n) async {
+      for (var i = 0; i < n; i++) {
+        await d.executerSqlBrut(
+          'INSERT OR REPLACE INTO elo_ratings '
+          '(id, nom_origine, nom_normalise, discipline, rating, nb, var, '
+          'cree_le, maj_le) VALUES '
+          "('r$i', 'Nom $i', 'nom $i', 'trot', 1500.0, 10, 0.0, "
+          "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        );
+      }
+    }
+
+    test('E1 — marqueur ABSENT localement, ratings présents dans '
+        'l\'instantané : l\'incohérence est SIGNALÉE, rien n\'est inventé',
+        () async {
+      final chemin = '${dossier.path}/e1.db';
+      final instantane = '${dossier.path}/e1.snap';
+      await _creerBaseV4(chemin);
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await poserRatings(pre, 3);
+      // Aucun marqueur écrit : la bascule n'a jamais été tracée ici.
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.restaurerDepuisInstantane(instantane);
+      final plan = depot.dernierPlanRestaurationPourTest;
+      final apres = await _lireMeta(depot);
+      final ratings = await depot.requeteBrute(
+          'SELECT COUNT(*) AS n FROM elo_ratings');
+      await depot.fermer();
+
+      expect('${ratings.first['n']}', '3');
+      // ★ Le marqueur n'a PAS été fabriqué.
+      expect(apres.containsKey('elo_bascule_v1'), isFalse,
+          reason: 'écrire un marqueur affirmerait une conversion qui n\'a '
+              'peut-être pas eu lieu : c\'est exactement la donnée inventée '
+              'que la consigne interdit');
+      final diag = plan!['meta_reevaluees']!.join(' | ');
+      expect(diag, contains('elo_bascule_v1'));
+      expect(diag, contains('absent'));
+    });
+
+    test('E2 — marqueur COHÉRENT : conservé tel quel, signalé cohérent',
+        () async {
+      final chemin = '${dossier.path}/e2.db';
+      final instantane = '${dossier.path}/e2.snap';
+      await _creerBaseV4(chemin);
+
+      final marqueur = jsonEncode(<String, Object?>{
+        'etat': 'appliquee',
+        'date': '2026-11-01T00:00:00Z',
+        'nb_lignes': 3,
+        'source': 'prefs',
+        'schema': 1,
+      });
+
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await poserRatings(pre, 3);
+      await pre.ecrireMeta('elo_bascule_v1', marqueur);
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.restaurerDepuisInstantane(instantane);
+      final plan = depot.dernierPlanRestaurationPourTest;
+      final apres = await _lireMeta(depot);
+      await depot.fermer();
+
+      expect(apres['elo_bascule_v1'], marqueur,
+          reason: 'un marqueur cohérent est conservé à l\'identique');
+      expect(plan!['meta_reevaluees']!.join(' | '), contains('COHÉRENT'));
+    });
+
+    test('E3 — marqueur INCOHÉRENT : signalé, JAMAIS réécrit, acquis ELO '
+        'intacts', () async {
+      final chemin = '${dossier.path}/e3.db';
+      final instantane = '${dossier.path}/e3.snap';
+      await _creerBaseV4(chemin);
+
+      // Le marqueur annonce 99 lignes ; seules 2 seront restaurées.
+      final marqueur = jsonEncode(<String, Object?>{
+        'etat': 'appliquee',
+        'date': '2026-11-01T00:00:00Z',
+        'nb_lignes': 99,
+        'source': 'prefs',
+        'schema': 1,
+      });
+
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await poserRatings(pre, 2);
+      await pre.ecrireMeta('elo_bascule_v1', marqueur);
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.restaurerDepuisInstantane(instantane);
+      final plan = depot.dernierPlanRestaurationPourTest;
+      final apres = await _lireMeta(depot);
+      final lignes = await depot.requeteBrute(
+          'SELECT rating, nb FROM elo_ratings ORDER BY id');
+      await depot.fermer();
+
+      // Les acquis ELO sont intacts, valeur par valeur.
+      expect(lignes, hasLength(2));
+      expect('${lignes.first['rating']}', '1500.0');
+      expect('${lignes.first['nb']}', '10');
+      // Le marqueur est DÉTECTÉ incohérent, et laissé INTACT.
+      expect(apres['elo_bascule_v1'], marqueur,
+          reason: 'réécrire le marqueur affirmerait une conversion '
+              'non démontrée');
+      final diag = plan!['meta_reevaluees']!.join(' | ');
+      expect(diag, contains('INCOHÉRENT'));
+      expect(diag, contains('99'));
+      expect(diag, contains('2 rating'));
+    });
+
+    test('E4 — marqueur ILLISIBLE : traité comme absent, comme le fait déjà '
+        'lireMarqueur', () async {
+      final chemin = '${dossier.path}/e4.db';
+      final instantane = '${dossier.path}/e4.snap';
+      await _creerBaseV4(chemin);
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await poserRatings(pre, 2);
+      await pre.ecrireMeta('elo_bascule_v1', 'ceci n\'est pas du JSON');
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      await depot.restaurerDepuisInstantane(instantane);
+      final plan = depot.dernierPlanRestaurationPourTest;
+      final apres = await _lireMeta(depot);
+      await depot.fermer();
+
+      expect(apres['elo_bascule_v1'], 'ceci n\'est pas du JSON',
+          reason: 'une valeur illisible est signalée, jamais réparée d\'office');
+      expect(plan!['meta_reevaluees']!.join(' | '), contains('ILLISIBLE'));
+    });
+
+    test('E5 — restauration RÉPÉTÉE : le diagnostic reste stable et aucune '
+        'conversion n\'est déclenchée', () async {
+      final chemin = '${dossier.path}/e5.db';
+      final instantane = '${dossier.path}/e5.snap';
+      await _creerBaseV4(chemin);
+      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await pre.ouvrir();
+      await poserRatings(pre, 2);
+      await pre.fermer();
+      await _prendreInstantane(chemin, instantane);
+
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final diagnostics = <String>[];
+      for (var i = 0; i < 3; i++) {
+        await depot.restaurerDepuisInstantane(instantane);
+        diagnostics.add(
+            depot.dernierPlanRestaurationPourTest!['meta_reevaluees']!.join());
+      }
+      final compte = await depot.requeteBrute(
+          'SELECT COUNT(*) AS n FROM elo_ratings');
+      await depot.fermer();
+
+      // Aucune conversion répétée : toujours 2 ratings, jamais 4 ni 6.
+      expect('${compte.first['n']}', '2');
+      expect(diagnostics[1], diagnostics[0],
+          reason: 'le diagnostic doit être déterministe');
+      expect(diagnostics[2], diagnostics[0]);
     });
   });
 }

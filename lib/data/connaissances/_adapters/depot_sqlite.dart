@@ -32,6 +32,25 @@ import '../_core/identifiants.dart';
 import 'schema_sqlite.dart';
 
 /// Dépôt adossé à une base SQLite.
+/// ★ É4-B3 — POLITIQUE APPLICABLE À UNE MÉTADONNÉE LORS D'UNE RESTAURATION.
+///
+/// La politique est décidée **par clé**, après lecture de ses lecteurs et
+/// écrivains réels. Aucune clé n'est traitée « par défaut » : la table
+/// `kPolitiqueMeta` porte la décision, et son exhaustivité est vérifiée par
+/// test. Une clé absente de cette table est **conservée** (prudence), jamais
+/// remise à zéro.
+enum MetaPolitique {
+  /// La valeur locale est la seule vérité : ni écrasée, ni remise à zéro.
+  conservee,
+
+  /// La valeur désigne une position dans une table remplacée : elle est
+  /// remise à son état initial, dans le format natif de son lecteur.
+  reinitialisee,
+
+  /// La valeur doit être recalculée sur les données effectivement restaurées.
+  reevaluee,
+}
+
 class DepotSqlite implements DepotConnaissances {
   DepotSqlite({
     required this.chemin,
@@ -1917,19 +1936,159 @@ class DepotSqlite implements DepotConnaissances {
   ///   descendent de la MÊME lecture du graphe.
   /// ★ ARB-18 — CURSEURS DE BALAYAGE RÉINITIALISÉS PAR UNE RESTAURATION.
   ///
-  /// La portée est **fermée et vérifiée par test**. Toute clé ajoutée ici
-  /// devrait l'être après démonstration que sa valeur désigne une **position**
-  /// dans une table remplacée, et **non** une **preuve** comptable.
-  static const List<String> kCurseursReinitialisesARestauration = <String>[
-    'e1c_purge_curseur',
-    'e1b_rapprochement_curseur',
-  ];
+  /// Chaque entrée porte **le format réellement attendu par son lecteur**, et
+  /// non une valeur « neutre » supposée. `[MESURÉ]` sur le code :
+  ///
+  ///   * `e1c_purge_curseur` est lu par `_decoderCurseur`
+  ///     (`purge_pronostics_sqlite.dart:1316`) comme un **JSON**
+  ///     `{"d":<date|null>,"e":<empreinte|null>}`. Écrire `'0'` produirait un
+  ///     JSON invalide : `_decoderCurseur` rend `(null, null)`, donc « tout
+  ///     réexaminer ». Le résultat est fonctionnellement le même, mais par
+  ///     DÉGRADATION, non par contrat — et un diagnostic ne pourrait plus
+  ///     distinguer « remis à zéro par une restauration » de « corrompu ».
+  ///     La valeur écrite est donc l'encodage CONFORME d'un curseur vide.
+  ///
+  ///   * `e1b_rapprochement_curseur` est lu par `int.tryParse(...) ?? 0`
+  ///     (`zone_turf_service.dart:1267`) : c'est un **entier de recul en
+  ///     jours**. `'0'` y est la valeur NATIVE — le service l'écrit lui-même
+  ///     ainsi (`:1466`, `:1478`). Aucune adaptation nécessaire.
+  ///
+  /// ⚠️ La remise à zéro ci-dessus ne recrée **aucun quota** : le quota de la
+  ///    fenêtre glissante dépend exclusivement de la clé
+  ///    `e1c_purge_supprimes_fenetre`, qui n'est pas touchée (voir plus bas).
+  static const Map<String, String> kCurseursReinitialisesARestauration =
+      <String, String>{
+    'e1c_purge_curseur': '{"d":null,"e":null}',
+    'e1b_rapprochement_curseur': '0',
+  };
 
   /// Curseurs effectivement réinitialisés lors du dernier appel à
   /// [restaurerDepuisInstantane]. Vide si `pronostics` n'était pas dans le
   /// périmètre, donc si rien n'a été réinitialisé.
   @visibleForTesting
   final List<String> curseursReinitialises = <String>[];
+
+  /// ★ É4-B3 — POLITIQUE PAR MÉTADONNÉE, DÉCIDÉE INDIVIDUELLEMENT.
+  ///
+  ///   `meta` est un état **local**. La restaurer depuis un instantané
+  ///   reviendrait à adopter la mémoire d'une autre installation — donc à
+  ///   oublier ce que celle-ci a réellement fait. Elle est par conséquent
+  ///   **exclue du mécanisme générique de remplacement**, et chaque clé est
+  ///   traitée ci-dessous selon son rôle RÉEL, mesuré sur son lecteur et son
+  ///   écrivain.
+  ///
+  ///   Trois politiques, et trois seulement :
+  ///
+  ///   * [MetaPolitique.conservee] — la valeur locale est la seule vérité.
+  ///     Ni écrasée par l'instantané, ni remise à zéro.
+  ///   * [MetaPolitique.reinitialisee] — la valeur désigne une POSITION dans
+  ///     une table remplacée : elle survit à ce qu'elle décrit, donc elle est
+  ///     remise à son état initial, dans le format natif de son lecteur.
+  ///   * [MetaPolitique.reevaluee] — la valeur doit être RECALCULÉE après
+  ///     restauration, car sa cohérence dépend des données restaurées.
+  ///
+  ///   ⚠️ Une clé qui n'apparaît pas dans cette table n'est ni conservée par
+  ///      décision, ni réinitialisée : elle est **inconnue**, et une clé
+  ///      inconnue de `meta` est conservée par prudence (on ne détruit pas un
+  ///      état qu'on ne sait pas interpréter). Ce défaut est explicite afin
+  ///      qu'un ajout de clé ne devienne pas silencieusement une remise à zéro.
+  static const Map<String, MetaPolitique> kPolitiqueMeta =
+      <String, MetaPolitique>{
+    // ── Identité de l'installation et du schéma ──────────────────────────
+    // Écrit par `_appliquerSchema` (:174-183) et `migrerSchema`
+    // (`schema_sqlite.dart:552`). Décrit CETTE base, pas celle de
+    // l'instantané. Écrasée, elle ferait croire à une version qui n'est pas
+    // celle du fichier réel.
+    'version_schema': MetaPolitique.conservee,
+    'cree_le': MetaPolitique.conservee,
+
+    // ── Diagnostic de migration ──────────────────────────────────────────
+    // Constante rédigée par `migrerSchema` (`schema_sqlite.dart:536-541`)
+    // quand des doublons d'identité empêchent la création de l'index unique.
+    // C'est un CONSTAT SUR LA BASE LOCALE : la restaurer effacerait un
+    // avertissement toujours valable, ou en importerait un qui ne concerne
+    // pas cette base.
+    'index_identite_naturelle_differe': MetaPolitique.conservee,
+
+    // ── ELO : marqueur de bascule ────────────────────────────────────────
+    // Voir `_reevaluerBasculeElo` ci-dessous. Il ne peut pas être conservé
+    // aveuglément (l'instantané peut décrire des ratings antérieurs à la
+    // bascule) ni écrasé aveuglément (il écraserait une bascule locale
+    // effectuée depuis). Il est donc RECALCULÉ sur les données restaurées.
+    'elo_bascule_v1': MetaPolitique.reevaluee,
+
+    // ── Marqueurs de reprise de restauration ─────────────────────────────
+    // Écrits par `restaurateur.dart` (:786-787, :863-869, :905-906) et lus
+    // par la reprise au démarrage (:1027-1028). Ce sont des marqueurs de
+    // PROTOCOLE, pas des données : les écraser par la valeur de l'instantané
+    // rendrait la reprise aveugle sur une restauration interrompue.
+    'restauration_en_cours': MetaPolitique.conservee,
+    'restauration_appliquee': MetaPolitique.conservee,
+    'restauration_derniere_reprise': MetaPolitique.conservee,
+
+    // ── É1-B : état du rapprochement ─────────────────────────────────────
+    // `zone_turf_service.dart:1044` : état textuel du cycle (`en_cours`,
+    // `termine`, `interrompu`). Décrit un cycle EN COURS sur CETTE
+    // installation. Écrasé par `en_cours` d'un instantané, il ferait croire
+    // à un cycle actif qui n'existe pas.
+    'e1b_rapprochement_etat': MetaPolitique.conservee,
+    // `:1048` : horodatage de fin du dernier cycle. C'est une PREUVE datée
+    // d'un travail réellement effectué ici. La restaurer antidaterait le
+    // travail local ou importerait une date étrangère.
+    'e1b_rapprochement_le': MetaPolitique.conservee,
+    // `:1060` : POSITION de reprise (recul en jours) dans le balayage de
+    // `pronostics`. Table remplacée ⇒ position invalide ⇒ réinitialisée.
+    'e1b_rapprochement_curseur': MetaPolitique.reinitialisee,
+
+    // ── É1-C : purge ─────────────────────────────────────────────────────
+    // `:669` : date du dernier passage RÉUSSI, qui commande l'attente de
+    // 24 h (`doitAttendreProchainPassage`). C'est une PREUVE de travail
+    // local. La restaurer pourrait soit bloquer à tort 24 h, soit au
+    // contraire autoriser un passage immédiat en antidatant — la seconde
+    // possibilité étant la dangereuse.
+    'e1c_purge_derniere_reussite': MetaPolitique.conservee,
+    // `:1283` : dernier état (`ok` / `plafond`). Constat local.
+    'e1c_purge_etat': MetaPolitique.conservee,
+    // `:1284` : rapport JSON du dernier passage. Constat local.
+    'e1c_purge_rapport': MetaPolitique.conservee,
+    // `:979`, `:1277` : POSITION de reprise dans le balayage de
+    // `pronostics` (JSON `{"d":…,"e":…}`). Table remplacée ⇒ réinitialisée,
+    // au format natif.
+    'e1c_purge_curseur': MetaPolitique.reinitialisee,
+    // `:993`, `:1244` : REGISTRE CUMULÉ des suppressions sur 24 h, encodé
+    // `{"v":1,"h":[<ms epoch>…]}`. C'est la COMPTABILITÉ des suppressions
+    // réellement effectuées ici. La remettre à zéro restituerait un quota
+    // déjà consommé : falsification interdite par ARB-18.
+    'e1c_purge_supprimes_fenetre': MetaPolitique.conservee,
+    // `:995`, `:1269`, `:1628` : PREUVE DE VIE — horodatage (ms epoch) de la
+    // dernière suppression. Sert à distinguer un registre légitimement vide
+    // d'un registre DISPARU (`RegistreFenetre.confronter`). La perdre
+    // rendrait l'absence de registre suspecte, donc bloquerait la purge.
+    'e1c_purge_derniere_suppression': MetaPolitique.conservee,
+  };
+
+  /// ★ É4-B3 — MÉTADONNÉES DONT L'ABSENCE EST UNE INFORMATION.
+  ///
+  ///   Pour ces clés, « absente » et « présente avec une valeur vide » ont des
+  ///   significations DIFFÉRENTES, et le code les distingue déjà :
+  ///
+  ///   * `e1c_purge_derniere_suppression` : `decoderMarqueur(null)` rend
+  ///     `null`, alors qu'une chaîne vide rend `null` AUSSI — mais
+  ///     `RegistreFenetre.confronter` reçoit `null` dans les deux cas, donc
+  ///     la distinction est portée par la présence du REGISTRE, pas par cette
+  ///     clé. Aucune écriture n'est donc faite ici : la clé n'est jamais
+  ///     créée par la restauration.
+  ///
+  ///   Ce champ existe pour rendre la vérification EXPLICITE plutôt que
+  ///   laissée à l'interprétation.
+  static const List<String> kMetaDontAbsenceEstSignifiante = <String>[
+    'e1c_purge_derniere_suppression',
+    'e1c_purge_supprimes_fenetre',
+  ];
+
+  /// Détail des clés de `meta` réellement réévaluées lors du dernier appel.
+  @visibleForTesting
+  final List<String> metaReevaluees = <String>[];
 
   /// ★ É4-B3 — VERSION DU SCHÉMA DÉCLARÉE PAR L'INSTANTANÉ.
   ///
@@ -1947,6 +2106,109 @@ class DepotSqlite implements DepotConnaissances {
     final brut = lignes.first['user_version'];
     if (brut is! int) return null;
     return brut;
+  }
+
+  /// ★ É4-B3 — RÉÉVALUATION DE `elo_bascule_v1` SUR LES DONNÉES RESTAURÉES.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUE LE MARQUEUR EST, ET CE QU'IL N'EST PAS
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   `[MESURÉ]` `elo_bascule_v1` est écrit par `BasculeElo._poserMarqueur`
+  ///   (`bascule_elo.dart:550-566`) avec le contenu
+  ///   `{etat, date, nb_lignes, source, schema}` — donc `nb_lignes` = nombre
+  ///   de ratings produits par la bascule, et `etat` = son état. Il est lu par
+  ///   `lireMarqueur` (`:168-179`), qui traite un marqueur ILLISIBLE comme
+  ///   ABSENT.
+  ///
+  ///   `[DÉRIVÉ]` Ce marqueur n'est PAS une autorisation d'exécuter la
+  ///   bascule : c'est une TRACE. Rien dans le moteur ELO ne le relit pour
+  ///   décider d'exécuter la conversion. Sa conservation ou son écrasement ne
+  ///   peut donc provoquer **ni conversion manquante, ni conversion répétée**.
+  ///
+  ///   ⚠️ CE QUE JE NE FAIS PAS : je n'écris AUCUNE valeur fabriquée dans ce
+  ///      marqueur. Y inscrire le nombre de lignes restaurées affirmerait une
+  ///      conversion qui n'a peut-être pas eu lieu — la donnée inventée que la
+  ///      consigne interdit. Le marqueur ne peut donc pas être « recalculé ».
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUI EST FAIT : mesurer et exposer l'incohérence, sans la corriger
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   Le risque réel n'est pas le marqueur, c'est l'écart entre la trace et
+  ///   les ratings effectivement restaurés. Cet écart est mesuré et publié
+  ///   dans `meta_reevaluees` : marqueur cohérent, incohérent, absent, ou
+  ///   illisible. Aucun des acquis ELO n'est altéré.
+  ///
+  ///   ⚠️ SI UN COMPORTEMENT AUTOMATIQUE EST VOULU (réécrire le marqueur,
+  ///      refuser la restauration sur incohérence, ou déclencher une
+  ///      conversion), **c'est une décision métier non donnée** : elle sera
+  ///      demandée avant toute modification. Aucun des trois n'est implémenté.
+  Future<void> _reevaluerBasculeElo() async {
+    metaReevaluees.clear();
+
+    final lignes = await _executeur.query(
+      'meta',
+      columns: <String>['valeur'],
+      where: 'cle = ?',
+      whereArgs: <Object?>['elo_bascule_v1'],
+      limit: 1,
+    );
+    final brut = lignes.isEmpty ? null : '${lignes.first['valeur']}';
+
+    // Nombre de ratings RÉELLEMENT présents après restauration.
+    final compte =
+        await _executeur.rawQuery('SELECT COUNT(*) AS n FROM elo_ratings');
+    final ratings = int.parse('${compte.first['n'] ?? 0}');
+
+    // Décodage identique à `BasculeElo.lireMarqueur` : illisible = absent.
+    Map<String, Object?>? marqueur;
+    var lisible = true;
+    if (brut != null && brut.trim().isNotEmpty) {
+      try {
+        final decode = jsonDecode(brut);
+        if (decode is Map) {
+          marqueur = <String, Object?>{
+            for (final e in decode.entries) '${e.key}': e.value,
+          };
+        } else {
+          lisible = false;
+        }
+      } catch (_) {
+        lisible = false;
+      }
+    }
+
+    if (marqueur == null) {
+      final quoi = brut == null
+          ? 'absent'
+          : (lisible ? 'vide' : 'ILLISIBLE (traité comme absent)');
+      metaReevaluees.add(
+        'elo_bascule_v1 : $quoi — $ratings rating(s) restauré(s) ; '
+        'aucune trace de conversion établie. Aucune valeur fabriquée, '
+        'aucune écriture, aucun acquis ELO altéré.',
+      );
+      return;
+    }
+
+    final nbLignes = marqueur['nb_lignes'];
+    final etat = '${marqueur['etat'] ?? "?"}';
+
+    if (nbLignes is int && nbLignes == ratings) {
+      metaReevaluees.add(
+        'elo_bascule_v1 : COHÉRENT — trace « $etat » annonce $nbLignes '
+        'ligne(s), $ratings rating(s) présent(s) ; conservé tel quel.',
+      );
+      return;
+    }
+
+    metaReevaluees.add(
+      'elo_bascule_v1 : INCOHÉRENT — trace « $etat » annonce '
+      '${nbLignes ?? "un nombre inconnu"} ligne(s), mais $ratings rating(s) '
+      'sont présent(s) après restauration. Incohérence SIGNALÉE, non '
+      'corrigée : réécrire le marqueur affirmerait une conversion qui n\'a '
+      'peut-être pas eu lieu. Trace conservée, acquis ELO non altérés.',
+    );
   }
 
   Future<void> restaurerDepuisInstantane(
@@ -2322,36 +2584,57 @@ class DepotSqlite implements DepotConnaissances {
         //   conserver ferait reprendre le balayage au milieu d'un ensemble qui
         //   n'existe plus — le curseur survivrait à ce qu'il décrit.
         //
-        //   PORTÉE STRICTEMENT LIMITÉE À DEUX CLÉS :
-        //     * `e1c_purge_curseur`
-        //     * `e1b_rapprochement_curseur`
+        //   PORTÉE STRICTEMENT LIMITÉE À DEUX CLÉS, décidées dans
+        //   `kPolitiqueMeta` après lecture de leurs LECTEURS RÉELS :
+        //     * `e1c_purge_curseur`        → JSON `{"d":null,"e":null}`
+        //       (lu par `_decoderCurseur`, JAMAIS un `'0'` : ce serait un
+        //        JSON invalide, correct par accident de dégradation) ;
+        //     * `e1b_rapprochement_curseur` → `'0'` (recul en jours, valeur
+        //       NATIVE du service, qui l'écrit ainsi lui-même).
         //
-        //   ⚠️ NE SONT PAS REMIS À ZÉRO : `e1c_purge_supprimes_fenetre` (le
-        //      registre cumulé des suppressions) et
-        //      `e1c_purge_derniere_suppression` (le marqueur de dernière
-        //      suppression). Ce sont des PREUVES, pas des positions. Les
-        //      remettre à zéro restituerait artificiellement au purgeur un
-        //      quota déjà consommé — une falsification de la comptabilité des
-        //      suppressions. ARB-18 l'interdit explicitement.
+        //   ⚠️ NE SONT PAS REMIS À ZÉRO, et ce n'est pas un oubli :
+        //      `e1c_purge_supprimes_fenetre` est la COMPTABILITÉ des
+        //      suppressions réellement effectuées (registre 24 h, encodé
+        //      `{"v":1,"h":[...]}`) et `e1c_purge_derniere_suppression` en est
+        //      la PREUVE DE VIE. Les remettre à zéro restituerait au purgeur
+        //      un quota déjà consommé — falsification de la comptabilité des
+        //      suppressions, interdite par ARB-18.
+        //      `e1c_purge_derniere_reussite` est également CONSERVÉE : c'est
+        //      elle qui commande l'attente de 24 h, et l'antidater
+        //      autoriserait un passage immédiat.
         //
         //   La réinitialisation n'a lieu que si `pronostics` fait réellement
         //   partie du périmètre remplacé : sans remplacement de cette table,
         //   le curseur décrit toujours la même donnée et reste valide.
         if (aRemplir.contains('pronostics')) {
           final maintenant = DateTime.now().toUtc().toIso8601String();
-          for (final cle in kCurseursReinitialisesARestauration) {
+          // ★ É4-B3 — LE FORMAT VIENT DE `kCurseursReinitialisesARestauration`,
+          //   qui porte la valeur CONFORME au lecteur de chaque clé. Écrire un
+          //   `'0'` uniforme était un raccourci non démontré : pour
+          //   `e1c_purge_curseur` — qui attend un JSON — cela produisait une
+          //   valeur illisible, traitée comme « tout réexaminer » par
+          //   dégradation et non par contrat.
+          for (final entree
+              in kCurseursReinitialisesARestauration.entries) {
             await _executeur.insert(
               tableMeta,
               <String, Object?>{
-                'cle': cle,
-                'valeur': '0',
+                'cle': entree.key,
+                'valeur': entree.value,
                 'maj_le': maintenant,
               },
               conflictAlgorithm: ConflictAlgorithm.replace,
             );
-            curseursReinitialises.add(cle);
+            curseursReinitialises.add(entree.key);
           }
         }
+
+        // ★ É4-B3 — RÉÉVALUATION APRÈS RESTAURATION, DANS LA TRANSACTION.
+        //
+        //   La cohérence du marqueur ELO se juge sur les ratings qui viennent
+        //   d'être écrits : la mesurer ici, avant le commit, évite de publier
+        //   un diagnostic sur un état qui pourrait encore être annulé.
+        await _reevaluerBasculeElo();
 
         // ── SUPPRESSION : inverse exact de l'ordre d'insertion ────────────
         // Enfants avant parents, sans liste fixe. Aucune table écartée.
@@ -2429,9 +2712,20 @@ class DepotSqlite implements DepotConnaissances {
         'meta_intacte': List<String>.unmodifiable(<String>[
           'meta (état local : non restaurée, non vidée)',
         ]),
-        // ★ ARB-18 — curseurs effectivement remis à zéro.
-        'curseurs_reinitialises': List<String>.unmodifiable(
-          List<String>.of(curseursReinitialises),
+        // ★ ARB-18 — curseurs effectivement remis à zéro, avec leur valeur.
+        'curseurs_reinitialises': List<String>.unmodifiable(<String>[
+          for (final c in curseursReinitialises)
+            '$c = ${kCurseursReinitialisesARestauration[c]}',
+        ]),
+        // ★ É4-B3 — politique appliquée PAR CLÉ, et diagnostic de cohérence
+        // ELO. Exposés pour qu'une politique ne soit pas une intention
+        // déclarée mais une décision lisible et vérifiable par test.
+        'meta_politique': List<String>.unmodifiable(<String>[
+          for (final e in kPolitiqueMeta.entries)
+            '${e.key} = ${e.value.name}',
+        ]),
+        'meta_reevaluees': List<String>.unmodifiable(
+          List<String>.of(metaReevaluees),
         ),
         // ★ É4-B3 — migration effectuée, ou liste vide si aucune.
         'migration': List<String>.unmodifiable(<String>[
