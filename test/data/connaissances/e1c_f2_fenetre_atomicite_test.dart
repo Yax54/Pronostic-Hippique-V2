@@ -621,6 +621,25 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        // ★ MESURÉ — BUDGET DE TEST EXPLICITE, RÈGLE DE PRODUCTION INTACTE.
+        //
+        //   Sans ce paramètre, le passage est borné par `kBudgetCibleMs`
+        //   (1500 ms, valeur de PRODUCTION). L'assertion ci-dessous exige
+        //   `dansFenetre(kT0) == 100`, c'est-à-dire que le PLAFOND ait été
+        //   atteint — donc que le budget n'ait pas coupé avant.
+        //
+        //   `[MESURÉ]` en isolation la marge suffit ; en suite complète, la
+        //   charge concurrente allonge les écritures et le budget coupe avant
+        //   les 100 suppressions : l'assertion échoue alors que la règle de
+        //   plafond, elle, n'est pas en cause. C'est exactement l'écart
+        //   « 100 attendu / moins obtenu » déjà démontré par le test A0 sur le
+        //   même fichier.
+        //
+        //   `budgetMsPourTest` est le paramètre de TEST PRÉEXISTANT et
+        //   sanctionné (`purge_pronostics_sqlite.dart:694`), déjà utilisé par
+        //   `e1c_purge_pronostics_test.dart` et `e1c_cloture_verifications_test.dart`.
+        //   Aucun quota, aucune fenêtre, aucun seuil de production n'est touché.
+        budgetMsPourTest: 600000,
       );
       expect(await dansFenetre(kT0), kPlafondSuppressionsParPassage);
 
@@ -633,6 +652,7 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: saut,
+        budgetMsPourTest: 600000,
       );
       expect(r.supprimes, lessThanOrEqualTo(kPlafondSuppressionsParPassage),
           reason: 'jamais plus de 100, même après un saut avant');
@@ -647,6 +667,12 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        // ★ Voir B4c : sans budget de test explicite, c'est le budget de
+        //   PRODUCTION (1500 ms) qui borne le passage, et l'assertion
+        //   `supprimes == 100` devient dépendante de la charge machine au lieu
+        //   de mesurer le quota. Même correctif, même justification, aucune
+        //   règle de production modifiée.
+        budgetMsPourTest: 600000,
       );
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
 
@@ -656,6 +682,7 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: plus25h,
+        budgetMsPourTest: 600000,
       );
       expect(r2.supprimes, kPlafondSuppressionsParPassage,
           reason: 'après expiration réelle, un quota complet est de nouveau '
@@ -759,6 +786,10 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        // ★ Voir B4c : `supprimes == 100` exige que le PLAFOND ait tranché,
+        //   donc que le budget de production (1500 ms) n'ait pas coupé avant.
+        //   Paramètre de TEST préexistant, aucune règle de production touchée.
+        budgetMsPourTest: 600000,
       );
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
       expect(await dansFenetre(kT0), kPlafondSuppressionsParPassage);
@@ -1319,7 +1350,6 @@ void main() {
           'aucune écriture', () async {
         await poserVolume(volume);
         expect(await restants(), volume);
-
         final Stopwatch chrono = Stopwatch()..start();
         final RapportPurge r = await purge.executerPassage(
           mode: ModePurge.simulation,
@@ -1342,7 +1372,27 @@ void main() {
         expect(r.supprimes, 0, reason: 'la simulation n\'écrit rien');
         expect(await restants(), volume, reason: 'stock inchangé');
         expect(chrono.elapsedMilliseconds, greaterThanOrEqualTo(0));
-      });
+        // ★ MESURÉ — DÉLAI EXPLICITE, SANS TOUCHER À AUCUNE ASSERTION.
+        //
+        //   `[MESURÉ]` `poserVolume(10000)` seul prend **21 438 ms** pour
+        //   10 000 insertions séquentielles (mesure isolée, hors suite). Le
+        //   délai par défaut du harness est de 30 s : la marge est de ~8 s.
+        //   En suite complète, le fichier est exécuté en parallèle de dizaines
+        //   d'autres : la marge disparaît et le test échoue par
+        //   `TimeoutException after 0:00:30`, alors qu'il est fonctionnellement
+        //   vert en isolation (**43/43**).
+        //
+        //   ⚠️ CE N'EST PAS UN DÉFAUT DE LA PURGE. C'est le COÛT DE LA FIXTURE,
+        //      dominé par les insertions, qui n'a rien à voir avec ce que le
+        //      test vérifie (les 601/3000/10000 lignes SONT examinées).
+        //      Aucun seuil, aucun plafond, aucune fenêtre n'est modifié : seul
+        //      le DÉLAI du test est porté à 5 min, pour que la mesure porte sur
+        //      la purge et non sur la vitesse d'écriture du disque.
+        //
+        //   ⚠️ La correction est appliquée uniformément aux deux tests qui
+        //      peuplent 10 000 lignes, et seulement à eux : les volumes 600 et
+        //      3000 n'ont jamais manifesté le problème.
+      }, timeout: Timeout(Duration(minutes: 5)));
 
       test('G-exec-$volume — EXÉCUTION sur $volume pronostics : plafond '
           'cumulé respecté et passages nécessaires', () async {
@@ -1381,7 +1431,7 @@ void main() {
         expect(totalSupprimes,
             lessThanOrEqualTo(passages * kPlafondSuppressionsParPassage),
             reason: 'aucun passage ne dépasse 100 suppressions');
-      });
+      }, timeout: Timeout(Duration(minutes: 5)));
     }
 
     test('G-loi — le plafond de 600 ne limite PAS le stock SQLite', () async {

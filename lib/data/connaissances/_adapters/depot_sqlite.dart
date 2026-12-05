@@ -2752,6 +2752,35 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   Map<String, List<String>>? dernierDiagnosticIncoherencesPourTest;
 
+  /// ★ ARB-26 — MARQUEUR DE NON-MESURE, DISTINCT D'UNE MESURE VIDE.
+  ///
+  ///   `[MESURÉ]` avant la correction ARB-26 : le diagnostic n'était construit
+  ///   qu'en fin de parcours nominal. Une liste VIDE signifiait donc aussi bien
+  ///   « aucun contrôle n'a rien trouvé » que « aucun contrôle n'a été
+  ///   exécuté » — deux affirmations opposées portées par la même valeur.
+  ///   Une liste vide ne doit plus jamais être ambiguë : ce littéral la
+  ///   remplace quand la mesure n'a pas eu lieu.
+  static const String kDiagnosticNonMesure =
+      'NON MESURÉ — contrôle non atteint';
+
+  /// ★ ARB-26 — DIAGNOSTIC D'UNE OPÉRATION REFUSÉE AVANT TOUTE MESURE.
+  ///
+  ///   Cas d'usage : la garde « source et destination identiques », qui refuse
+  ///   avant même l'ouverture de l'instantané. Aucune mesure n'existe, et
+  ///   laisser le champ à `null` — ou, pire, à la valeur d'une opération
+  ///   précédente — rendrait le refus indistinguable d'une absence de contrôle.
+  static Map<String, List<String>> diagnosticNonMesure(String motif) =>
+      <String, List<String>>{
+        'preexistante_locale': const <String>[kDiagnosticNonMesure],
+        'preexistante_instantane': const <String>[kDiagnosticNonMesure],
+        'preexistante_constatee': const <String>[kDiagnosticNonMesure],
+        'introduite_par_operation': const <String>[kDiagnosticNonMesure],
+        'mesures_effectuees': <String>['aucune — $motif'],
+        'mesure_locale_avant': const <String>[kDiagnosticNonMesure],
+        'mesure_instantane': const <String>[kDiagnosticNonMesure],
+        'mesure_apres_remplacement': const <String>[kDiagnosticNonMesure],
+      };
+
   /// ★ É4-B3 — VERSION DU SCHÉMA DÉCLARÉE PAR L'INSTANTANÉ.
   ///
   /// Lue par `PRAGMA user_version` sur l'instantané OUVERT EN LECTURE SEULE,
@@ -3404,7 +3433,23 @@ class DepotSqlite implements DepotConnaissances {
     //   chemin (`dir/./x.db` et `dir/x.db`) doivent être reconnues comme un
     //   seul et même fichier, sinon la garde serait contournable par la simple
     //   graphie du chemin.
+    // ★ ARB-26 — ISOLATION ENTRE OPÉRATIONS.
+    //
+    //   Le diagnostic de l'opération PRÉCÉDENTE ne doit jamais pouvoir être lu
+    //   comme celui de celle-ci. Un état « NON MESURÉ » est donc posé AVANT
+    //   toute chose : aucune lecture, y compris pendant l'exécution, ne peut
+    //   tomber sur la valeur laissée par une autre opération. `null` ne
+    //   conviendrait pas : il ne distingue pas « jamais tenté » de « en cours ».
+    dernierDiagnosticIncoherencesPourTest = diagnosticNonMesure(
+      'opération démarrée, aucune mesure encore publiée',
+    );
+
     if (_clePropriete(cheminInstantane) == _clePropriete(chemin)) {
+      // ★ ARB-26 — le refus ci-dessous précède TOUTE mesure : il doit être
+      //   publié comme « non mesuré », jamais comme « aucun problème trouvé ».
+      dernierDiagnosticIncoherencesPourTest = diagnosticNonMesure(
+        'refus avant mesure : source et destination désignent le même fichier',
+      );
       throw ArgumentError(
         'restauration refusée : la source et la destination désignent le MÊME '
         'fichier (« ${p.basename(chemin)} »). Restaurer une base depuis '
@@ -3478,6 +3523,23 @@ class DepotSqlite implements DepotConnaissances {
     final incoherencesInstantane = <String>[];
     final List<String> violationsDetectees = <String>[];
     String? motifRefusConflits;
+    // ★ ARB-26 — diagnostic RÉELLEMENT classé, s'il a pu l'être.
+    //   `null` = la classification n'a pas été atteinte (refus en amont, refus
+    //   de conflits, violation intra-transaction, exception quelconque). Le
+    //   `finally` publie alors les mesures BRUTES réellement effectuées, et
+    //   marque explicitement NON MESURÉ ce qui n'a pas pu l'être.
+    Map<String, List<String>>? diagnosticClasse;
+    // ★ ARB-26 — CE QUI A RÉELLEMENT ÉTÉ MESURÉ.
+    //
+    //   ⚠️ UNE LISTE VIDE N'EST PAS UNE ABSENCE DE MESURE, et l'inverse est
+    //      vrai aussi. Sans ces drapeaux, le `finally` ne pourrait pas
+    //      distinguer « zéro violation, mesuré » de « jamais mesuré » : il
+    //      publierait l'un pour l'autre, ce qui est exactement l'ambiguïté
+    //      qu'ARB-26 interdit. Chaque drapeau est posé JUSTE APRÈS la boucle
+    //      de mesure correspondante, donc il ne peut pas mentir.
+    var mesureLocaleAvantEffectuee = false;
+    var mesureInstantaneEffectuee = false;
+    var controleApresRemplacementExecute = false;
     try {
       // ── ★ É4-B3 §5 — MESURE (b) : COHÉRENCE DE L'INSTANTANÉ SEUL ────────
       //
@@ -3495,6 +3557,8 @@ class DepotSqlite implements DepotConnaissances {
           'cible « ${v['parent']} »',
         );
       }
+      // ★ ARB-26 — la mesure a EU LIEU, y compris si elle n'a rien trouvé.
+      mesureInstantaneEffectuee = true;
 
       // ── ★ É4-B3 §5 — MESURE (a) : COHÉRENCE DE LA BASE LOCALE AVANT ─────
       //
@@ -3508,6 +3572,8 @@ class DepotSqlite implements DepotConnaissances {
           'cible « ${v['parent']} »',
         );
       }
+      // ★ ARB-26 — la mesure de l'état d'entrée a EU LIEU.
+      mesureLocaleAvantEffectuee = true;
 
       // l'instantané est un cas normal (instantané plus ancien) ; une table de
       // l'instantané absente du schéma courant est ignorée, car elle ne peut pas
@@ -4153,6 +4219,10 @@ class DepotSqlite implements DepotConnaissances {
         if (verifierClesEtrangeres) {
           final violations =
               await _executeur.rawQuery('PRAGMA foreign_key_check');
+          // ★ ARB-26 — le contrôle d'APRÈS REMPLACEMENT a réellement eu lieu.
+          //   Il est posé AVANT le test de vacuité : « zéro violation » est
+          //   une MESURE, pas une absence de contrôle.
+          controleApresRemplacementExecute = true;
           if (violations.isNotEmpty) {
             // ★ É4-B3 §5 — CE CONTRÔLE EST APRÈS ÉCRITURE : il doit annuler la
             //   transaction, donc LEVER. Il publie les deux mesures brutes
@@ -4208,8 +4278,7 @@ class DepotSqlite implements DepotConnaissances {
           .toList()
         ..sort();
 
-      dernierDiagnosticIncoherencesPourTest = <String, List<String>>{
-        // (A) La base locale était DÉJÀ incohérente avant l'opération.
+      diagnosticClasse = <String, List<String>>{
         'preexistante_locale': List<String>.unmodifiable(
           incoherencesLocalesAvant.toList()..sort(),
         ),
@@ -4221,6 +4290,25 @@ class DepotSqlite implements DepotConnaissances {
         'preexistante_constatee': List<String>.unmodifiable(preexistantes),
         // (C) Ni dans l'instantané, ni en local avant : apparues PENDANT.
         'introduite_par_operation': List<String>.unmodifiable(introduites),
+        // ★ ARB-26 — LES TROIS CONTRÔLES ONT RÉELLEMENT EU LIEU.
+        //   Ce champ est la SEULE affirmation autorisée à ce sujet : il est
+        //   écrit ici, donc uniquement quand les trois mesures ont été prises.
+        //   Un diagnostic publié sans lui ne prouve aucune exécution.
+        //
+        //   ⚠️ `apres_remplacement` est conditionné au drapeau, PAS à la
+        //      vacuité de `constatees`. Avec `verifierClesEtrangeres: false`,
+        //      les catégories seraient TOUTES vides alors qu'aucun contrôle
+        //      n'aurait eu lieu : c'est exactement l'ambiguïté interdite, et
+        //      elle est rendue lisible ici plutôt que corrigée par un
+        //      commentaire. Mesuré : aucun appelant ne passe `false`, mais un
+        //      diagnostic ne doit pas dépendre de cette accident.
+        'mesures_effectuees': List<String>.unmodifiable(<String>[
+          'locale_avant=${incoherencesLocalesAvant.length}',
+          'instantane=${incoherencesInstantane.length}',
+          controleApresRemplacementExecute
+              ? 'apres_remplacement=${constatees.length}'
+              : 'apres_remplacement=$kDiagnosticNonMesure',
+        ]),
         // Mesures BRUTES, pour qu'aucune catégorie ne soit invérifiable.
         'mesure_locale_avant': List<String>.unmodifiable(
           <String>['${incoherencesLocalesAvant.length} violation(s)'],
@@ -4352,6 +4440,119 @@ class DepotSqlite implements DepotConnaissances {
         ]),
       };
     } finally {
+      // ══════════════════════════════════════════════════════════════════════
+      //  ★ ARB-26 — PUBLICATION DU DIAGNOSTIC SUR TOUS LES CHEMINS
+      // ══════════════════════════════════════════════════════════════════════
+      //
+      //  DÉFAUT MESURÉ AVANT CETTE CORRECTION : la publication n'existait
+      //  qu'en fin de parcours NOMINAL. Sur les refus prononcés avant
+      //  (version inconnue, version future, structure incompatible, conflits
+      //  hors périmètre) et sur la violation de clé étrangère détectée DANS la
+      //  transaction, le champ gardait la valeur de l'opération PRÉCÉDENTE —
+      //  ou `null`. Dans les deux cas, un refus d'origine INCONNUE pouvait être
+      //  lu comme un refus d'origine CONNUE, et une liste vide pouvait être lue
+      //  comme « aucun contrôle n'a rien trouvé » alors qu'aucun contrôle
+      //  n'avait eu lieu.
+      //
+      //  CE QUE CETTE PUBLICATION FAIT, ET NE FAIT PAS :
+      //   ✅ Elle publie, sur TOUS les chemins, les mesures RÉELLEMENT prises.
+      //   ✅ Elle distingue explicitement « zéro violation constatée » (liste
+      //      vide mesurée) de « contrôle non effectué » (littéral de non-mesure).
+      //   ✅ Elle conserve la classification déjà validée quand elle existe.
+      //   ❌ Elle ne MODIFIE aucune décision de refus : elle est placée dans le
+      //      `finally`, après que le refus a été prononcé.
+      //   ❌ Elle ne MASQUE aucune exception : aucune instruction de ce bloc ne
+      //      peut lever (pas d'`await`, pas d'entrée/sortie).
+      //   ❌ Elle n'INTERFÈRE avec le rollback : elle ne touche à aucune
+      //      connexion ni à aucune donnée, elle publie des listes en mémoire.
+      //   ⚠️ Elle n'est PAS la preuve que les contrôles ont eu lieu : seul le
+      //      champ `mesures_effectuees` peut l'affirmer, et il n'est écrit que
+      //      par la classification réelle.
+      try {
+        final classe = diagnosticClasse;
+        if (classe != null) {
+          // La classification a eu lieu : elle est publiée telle quelle, sans
+          // aucune retouche. C'est le seul cas où les quatre catégories sont
+          // renseignées comme des FAITS.
+          dernierDiagnosticIncoherencesPourTest = classe;
+        } else {
+          // La classification n'a PAS été atteinte. On publie les mesures
+          // BRUTES réellement prises, et on marque NON MESURÉ ce qui n'a pas
+          // pu l'être. Aucune origine n'est attribuée par défaut.
+          //
+          // ⚠️ LES DRAPEAUX SONT INDISPENSABLES ICI. Publier
+          //    `[kDiagnosticNonMesure]` pour une mesure VIDE mais EFFECTUÉE
+          //    serait un second mensonge, symétrique du premier : on
+          //    annoncerait « non mesuré » alors que le contrôle a eu lieu et
+          //    n'a rien trouvé. Le sens de chaque liste est donc :
+          //
+          //      • drapeau FAUX + liste vide  ⇒ [NON MESURÉ]  (aucun contrôle)
+          //      • drapeau VRAI + liste vide  ⇒ []             (zéro trouvé)
+          //      • drapeau VRAI + liste pleine ⇒ les violations constatées
+          //
+          //    Un lecteur peut donc distinguer les trois cas sans jamais
+          //    avoir à interpréter une liste vide.
+          dernierDiagnosticIncoherencesPourTest = <String, List<String>>{
+            'preexistante_locale': List<String>.unmodifiable(
+              mesureLocaleAvantEffectuee
+                  ? (incoherencesLocalesAvant.toList()..sort())
+                  : const <String>[kDiagnosticNonMesure],
+            ),
+            'preexistante_instantane': List<String>.unmodifiable(
+              mesureInstantaneEffectuee
+                  ? (incoherencesInstantane.toList()..sort())
+                  : const <String>[kDiagnosticNonMesure],
+            ),
+            // Aucune classification n'a eu lieu : ces deux clés ne peuvent
+            // pas être renseignées. Les laisser vides serait un mensonge par
+            // omission ; y écrire une catégorie serait une attribution
+            // ARTIFICIELLE, interdite par ARB-26.
+            'preexistante_constatee': const <String>[kDiagnosticNonMesure],
+            'introduite_par_operation': const <String>[kDiagnosticNonMesure],
+            'mesures_effectuees': List<String>.unmodifiable(<String>[
+              if (mesureLocaleAvantEffectuee)
+                'locale_avant=${incoherencesLocalesAvant.length}'
+              else
+                'locale_avant=$kDiagnosticNonMesure',
+              if (mesureInstantaneEffectuee)
+                'instantane=${incoherencesInstantane.length}'
+              else
+                'instantane=$kDiagnosticNonMesure',
+              if (controleApresRemplacementExecute)
+                'apres_remplacement=${violationsDetectees.length}'
+              else
+                'apres_remplacement=$kDiagnosticNonMesure',
+              'classification=non atteinte',
+            ]),
+            'mesure_locale_avant': List<String>.unmodifiable(
+              <String>[
+                mesureLocaleAvantEffectuee
+                    ? '${incoherencesLocalesAvant.length} violation(s)'
+                    : kDiagnosticNonMesure,
+              ],
+            ),
+            'mesure_instantane': List<String>.unmodifiable(
+              <String>[
+                mesureInstantaneEffectuee
+                    ? '${incoherencesInstantane.length} violation(s)'
+                    : kDiagnosticNonMesure,
+              ],
+            ),
+            'mesure_apres_remplacement': List<String>.unmodifiable(
+              <String>[
+                controleApresRemplacementExecute
+                    ? '${violationsDetectees.length} violation(s)'
+                    : kDiagnosticNonMesure,
+              ],
+            ),
+          };
+        }
+      } catch (_) {
+        // Publier ne doit JAMAIS remplacer l'exception d'origine. Si la
+        // publication échouait, le champ resterait dans son état « non mesuré »
+        // posé au début de l'opération — ce qui est l'information correcte.
+      }
+
       // ★ AUDIT §10 (N3b) — ON REND UNE PART, ON NE FERME PAS LA CONNEXION.
       //
       //   `await source.close();` fermait la poignée PARTAGÉE : deux lectures

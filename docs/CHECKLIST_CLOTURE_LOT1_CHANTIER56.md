@@ -5,7 +5,7 @@ fonctionnel ni technique existant.
 
 - Branche : `main` unique · **aucun push GitHub** · aucun engagement du LOT 2
 - `kPurgeE1CActivee = false` · Flutter 3.35.4 / Dart 3.9.2 gelés
-- Dernière actualisation : commit `b526282` (ARB-38)
+- Dernière actualisation : ARB-26 (diagnostic publié sur tous les chemins)
 
 ## Statuts
 
@@ -93,7 +93,7 @@ sur le statut de `kPolitiqueMeta`, qui est **documentaire, non décisionnel**.
 
 | Id | Exigence | Statut | Commit | Preuve | Action restante |
 |---|---|---|---|---|---|
-| 5.1 | Diagnostic couvrant **tous** les chemins et distinguant les origines | **PARTIEL** | `8a20320` | Registre : `[PARTIELLEMENT APPLIQUÉ]` | Nommer les chemins **non** couverts. |
+| 5.1 | Diagnostic couvrant **tous** les chemins et distinguant les origines | **VALIDÉ** | `ARB-26` | `e4_b4_arb26_diagnostic_tous_chemins_test.dart` **A1–A4, B1–B3, C1** (8 verts). Publication déplacée dans le `finally` : le diagnostic existe désormais sur les refus prononcés AVANT mesure (source = destination), sur les refus de version (inconnue, future) et sur la violation de clé étrangère détectée DANS la transaction. `kDiagnosticNonMesure` distingue explicitement « contrôle non effectué » de « zéro violation mesuré ». Isolation mesurée par A4 (le diagnostic d'une opération ne survit pas à la suivante). Aucune décision de refus modifiée, aucune exception masquée | — |
 | 5.2 | Interdiction de déduire l'origine de l'égalité des tuples `foreign_key_check` | **VALIDÉ** | `8a20320` | Aucun `rowid` utilisé comme preuve d'origine (lecture) | — |
 | 5.3 | Aucune réparation automatique, aucune désactivation des FK | **VALIDÉ** | `8a20320`, `1027a7f` | `d41983f` (refus non destructif) | — |
 | 5.4 | La sécurité de la restauration prime sur la précision du diagnostic | **VALIDÉ** | `8a20320` | Refus avant écriture (`restaurateur.dart` §1) | — |
@@ -149,8 +149,9 @@ sur le statut de `kPolitiqueMeta`, qui est **documentaire, non décisionnel**.
 |---|---|---|---|---|---|
 | 9.1 | É4-D — vérifications §10 | **OUVERT** | — | — | Réaliser après É4-C. |
 | 9.2 | Suite **intégrale** du projet dans son état final | **OUVERT** | — | Base historique : **4 755 / 0 / 1** (`864244c`, É4-B1) — **ne vaut pas pour l'état actuel** | Exécuter, comparer, ne citer que le chiffre réellement obtenu. |
-| 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `1f4557e` | **629 / 629 · 0 échec · EXIT=0** (après §2.4–2.7) | Re-exécuter après chaque lot. |
-| 9.3-bis | **Instabilité du test A6 — EXPLIQUÉE ET CORRIGÉE.** Écart mesuré `100 attendu / 83 obtenu` | **VALIDÉ** | `à venir` | **A0** : budget 0 ms ⇒ `budgetDepasse = true`, `plafondAtteint = false`, `supprimes < 100`, quota cohérent ; puis budget large ⇒ `plafondAtteint = true`, et `court.supprimes + large.supprimes = 100` exactement. Cause : **budget temporel** (`kBudgetCibleMs` = 1500 ms), **pas** la fenêtre 24 h (`maintenant: kT0` est constant). Correctif : `budgetMsPourTest: 600000` sur A2/A3/A6/B4 (4 tests exposés), comme le font déjà `e1c_purge_pronostics_test` et `e1c_cloture_verifications_test`. Aucune règle, aucun quota, aucune fenêtre, aucun budget de production modifié ; assertions renforcées (`budgetDepasse`/`plafondAtteint`) | — |
+| 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `ARB-26` | **638 / 638 · 0 échec** (après ARB-26 et stabilisation des 4 tests de purge exposés) | Re-exécuter après chaque lot. |
+| 9.3-ter | **Fragilité de harness du groupe G — EXPLIQUÉE ET CORRIGÉE SANS TOUCHER À AUCUNE RÈGLE.** `[MESURÉ]` `poserVolume(10000)` seul coûte **21 438 ms** pour 10 000 insertions séquentielles, pour un délai de harness de 30 s ⇒ marge ~8 s, perdue en exécution parallèle (`TimeoutException after 0:00:30`). `[MESURÉ]` `B4c` et `B5` appelaient en outre `executerPassage` SANS `budgetMsPourTest`, donc bornés par `kBudgetCibleMs` de PRODUCTION : sous charge, le budget coupait avant 100 suppressions et l'assertion de plafond tombait, sans que le plafond soit en cause. Correctifs : `timeout: 5 min` sur les deux tests à 10 000 lignes, et `budgetMsPourTest: 600000` sur B4c, B5, D6 — paramètre de TEST préexistant (`purge_pronostics_sqlite.dart:694`), déjà employé par `e1c_purge_pronostics_test.dart` et `e1c_cloture_verifications_test.dart`. **Aucun quota, aucune fenêtre, aucun seuil, aucun budget de production modifié ; aucune assertion affaiblie.** | **VALIDÉ** | `ARB-26` | Fichier seul **43/43** ; suite **638/638** | — |
+| 9.3-bis | **Instabilité du test A6 — EXPLIQUÉE ET CORRIGÉE.** Écart mesuré `100 attendu / 83 obtenu` | **VALIDÉ** | `303b721` | **A0** : budget 0 ms ⇒ `budgetDepasse = true`, `plafondAtteint = false`, `supprimes < 100`, quota cohérent ; puis budget large ⇒ `plafondAtteint = true`, et `court.supprimes + large.supprimes = 100` exactement. Cause : **budget temporel** (`kBudgetCibleMs` = 1500 ms), **pas** la fenêtre 24 h (`maintenant: kT0` est constant). Correctif : `budgetMsPourTest: 600000` sur A2/A3/A6/B4 (4 tests exposés), comme le font déjà `e1c_purge_pronostics_test` et `e1c_cloture_verifications_test`. Aucune règle, aucun quota, aucune fenêtre, aucun budget de production modifié ; assertions renforcées (`budgetDepasse`/`plafondAtteint`) | — |
 | 9.4 | Aucun nouveau test ignoré (`skip`) | **À VÉRIFIER** | — | Non compté sur la suite intégrale | Compter les `skip`. |
 | 9.5 | Inscription ARB-30 → ARB-38 dans les documents de référence | **OUVERT** | — | — | Inscrire au registre. |
 | 9.6 | Rapport unique de clôture du LOT 1 | **OUVERT** | — | — | Produire **après** 8.x et 9.1/9.2. |
