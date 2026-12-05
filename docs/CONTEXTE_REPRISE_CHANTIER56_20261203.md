@@ -1239,3 +1239,128 @@ avant validation finale du LOT 1. `kPurgeE1CActivee = false`. Aucun engagement
 du LOT 2.
 
 **Fin §22.**
+
+---
+
+## §23 — SAUVEGARDE INTERMÉDIAIRE POUR AUDIT INDÉPENDANT (révision R15, 5 décembre 2026)
+
+> **Nature de cette section.** Elle est une **sauvegarde intermédiaire**, pas une
+> clôture. Elle **ne remplace pas** la sauvegarde définitive prévue à la clôture
+> du LOT 1. Elle **ne déclare É4 ni terminée, ni stable.**
+
+### §23.1 — Où en est réellement le chantier, sans arrondir
+
+`[MESURÉ]` **2 étapes sur 13** closes : **É0** et **É1** (A, B, C).
+
+`[MESURÉ]` Dans **É4** (LOT 1) :
+**É4-B1 close** (`864244c`) · **É4-B2 close** (`d41983f`, `1027a7f`) ·
+**É4-B3 EN COURS, NON CLOSE** (`fcef168`, `9261758`, `8a20320`, `53d04b2`) ·
+**É4-B4 partielle** (mécanismes écrits, **non branchés** sur `main.dart`) ·
+**É4-C NON ENGAGÉE** (engagement suspendu par l'utilisateur) ·
+**É4-D NON ENGAGÉE**.
+
+`[DÉCLARÉ]` **É4-B3 n'est pas close.** L'état actuel est un **point
+intermédiaire**, commité pour permettre un audit indépendant.
+
+### §23.2 — Ce qui est TERMINÉ et vérifié
+
+| Élément | Preuve | Étiquette |
+|---|---|---|
+| Ordre d'insertion topologique par le graphe FK réel | `8e56d91`, `10` tests | `[MESURÉ]` |
+| Refus non destructif des dépendances hors périmètre, sur **références actives** réelles | `d41983f`, `1027a7f` | `[MESURÉ]` |
+| Politique `meta` décidée **par clé** (16 clés, lecteurs/écrivains réels) | `9261758`, `20` tests | `[MESURÉ]` |
+| Curseurs remis dans leur **format natif** (JSON pour `e1c`, entier pour `e1b`) | `9261758`, `E4-B3` | `[MESURÉ]` |
+| Compatibilité de versions : **3 refus non destructifs avant la première écriture** | `fcef168` | `[MESURÉ]` |
+| Vérification de la **structure réelle** de l'instantané (colonnes, types, `NOT NULL`, PK), **limitée au périmètre restauré** | `8a20320` | `[MESURÉ]` |
+| Diagnostic **tri-origine** des incohérences, mesures **avant** écriture | `8a20320` | `[MESURÉ]` |
+| **Politique ELO décidée sur l'INSTANTANÉ**, plus sur la base locale d'avant remplacement | `53d04b2` | `[MESURÉ]` |
+| **Cas C structurellement impossible** (`_politiqueElo` ne retourne jamais `'C'` + `assert`) | `53d04b2` | `[MESURÉ]` |
+| **23 tests ciblés É4-B3 verts** | `flutter test test/data/connaissances/e4_b3_metadonnees_test.dart` → `+23` | `[MESURÉ]` |
+| **Non-régression large sur `test/data/connaissances/`** | `+406: All tests passed`, `EXIT=0`, `0` ligne `[E]` | `[MESURÉ]` |
+| Analyse statique des 2 fichiers modifiés | `No issues found!` | `[MESURÉ]` |
+
+### §23.3 — Ce qui est INTERMÉDIAIRE — et ne doit PAS être lu comme terminé
+
+`[MESURÉ]` **`ARB-27` n'est PAS appliqué.** La distinction restauration
+volontaire / retour arrière technique n'existe aujourd'hui que comme
+**étiquette de diagnostic** (`rollbackTechnique`, `nature_operation`). Les
+**deux** chemins traversent la **même** `_politiqueElo`. Le retour arrière
+technique **n'a pas** encore sa politique propre de restitution fidèle.
+
+`[MESURÉ]` **`ARB-26` n'est que partiellement appliqué.** Le diagnostic
+tri-origine existe, mais **la classification d'origine n'est pas garantie sur
+tous les chemins** : après écriture, un contrôle `foreign_key_check` non vide
+**lève** et publie les comptes bruts **sans classer l'origine**. C'est déclaré
+comme tel dans le code.
+
+`[MESURÉ]` **`motifRestauration` reste du CODE MORT en production** :
+`grep` sur `lib/` et `test/` ne retourne que la documentation
+(`bascule_elo.dart` l.267), la valeur par défaut (l.272), le `if` (l.292) et
+deux occurrences de test (`bascule_elo_test.dart` l.294, l.301). **Aucun appel
+de production ne passe `true`.** Décision R15 : **ne pas l'activer** (§8.5 du
+registre).
+
+`[MESURÉ]` **É4-B4 n'est pas démontré.** Les mécanismes (propriété des
+connexions par chemin, `etatRestaurationSuspendu`, `exigerEtatSain`) sont
+**écrits et testés isolément**, mais `exigerEtatSain` **n'est branché sur aucun
+chemin de démarrage**. **Une protection non appelée sur les chemins réels n'est
+pas une protection démontrée.**
+
+### §23.4 — Vérifications RESTANT à effectuer (aucune n'est facultative)
+
+1. Rédiger la **matrice de comportement** concise issue du code (§5 du mandat) :
+   états légitimes vs incohérences démontrées ; restauration volontaire /
+   retour arrière / reprise après interruption.
+2. Trancher l'**intégration de `motifRestauration`** : pourquoi il existe, s'il
+   doit un jour servir, **sans l'activer aveuglément**.
+3. **Appliquer ARB-27** : politique propre au retour arrière technique.
+4. Écrire et exécuter les **12 tests indispensables** (§6 du mandat), en
+   vérifiant les **décisions réellement prises par `BasculeElo`**, pas seulement
+   la conservation d'une chaîne JSON dans `meta`.
+5. Compléter les **tests manquants d'É4-B3 §4** (registre vide, registre
+   corrompu, frontière 24 h, restauration répétée, retour arrière, reprise).
+6. Compléter les **contrôles structurels §6** (FK, UNIQUE, `DEFAULT`, triggers)
+   avec compatibilité **démontrée**, pas supposée.
+7. **Brancher É4-B4** sur les chemins réels (ARB-19, ordre `main.dart`).
+8. **É4-C** — migration additive v4→v5, 8 tables `c56_*` (ARB-25 autorise
+   `kVersionSchema` 4→5 ; **engagement suspendu** jusqu'à stabilité démontrée
+   du contrat de restauration et du retour arrière).
+9. **É4-D** — vérifications §10 + suite complète.
+10. Inscrire **ARB-27** et la clarification **ARB-24** au registre — `[FAIT en R15]`.
+11. Rapport unique de clôture du LOT 1, avec inventaire des commits depuis
+    `9c1929f`.
+
+### §23.5 — État de la suite de tests — ne pas confondre
+
+`[MESURÉ]` **Suite complète : NON EXÉCUTÉE dans cet état.** La référence
+historique de **4 755 tests passés / 0 échec / 1 skip historique** date d'É4-B1
+(`864244c`) ; elle **n'est pas** reproduite ici et **ne doit pas** être citée
+comme valant pour l'état actuel.
+
+`[MESURÉ]` Seules deux exécutions ont été faites sur l'état actuel :
+`test/data/connaissances/e4_b3_metadonnees_test.dart` → **23 verts** ;
+`test/data/connaissances/` → **406 verts, 0 échec, `EXIT=0`**.
+
+`[DÉCLARÉ]` **La stabilité du périmètre n'est PAS déclarée.** Une
+non-régression partielle n'est pas une non-régression générale.
+
+### §23.6 — Ce que cette sauvegarde NE prouve PAS
+
+`[DÉCLARÉ]` Elle ne prouve **ni** la stabilité du contrat de restauration,
+**ni** la correction d'ARB-27, **ni** la complétude d'ARB-26, **ni** la
+non-régression générale, **ni** la conformité d'É4-B4. Elle est un
+**instantané de travail destiné à l'audit**, pas un certificat.
+
+`[DÉCLARÉ]` Les **protections absolues restent en vigueur sans exception** :
+`kPurgeE1CActivee = false` ; aucune purge réelle activée ; aucun engagement du
+LOT 2 ; aucune modification non autorisée de l'IA, de l'ELO, des règles
+financières ou des mécanismes de réinitialisation ; **une seule branche
+`main`** ; **aucun push GitHub** ; **aucun force-push** ; **aucune réécriture
+d'historique**.
+
+### §23.7 — Point d'arrêt de cette révision
+
+`[DÉCLARÉ]` **Nouvelles modifications SUSPENDUES jusqu'au retour de l'audit
+indépendant.** Aucun push GitHub. `main` unique. **É4 non close.**
+
+**Fin §23.**

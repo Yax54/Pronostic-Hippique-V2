@@ -1,6 +1,6 @@
 # CHANTIER 56 — REGISTRE DES ARBITRAGES
 
-**Créé le 5 décembre 2026 — révision R14.**
+**Créé le 5 décembre 2026 — révision R15.**
 
 > **Statut de ce document.** Il est le **registre de référence unique** des
 > décisions du chantier 56. Chaque entrée porte **son statut**
@@ -500,4 +500,235 @@ anomalie **A-1**, **close par arbitrage en R14**) ne peuvent pas être vérifié
 par un agent. **Cette lacune de traçabilité ne remet pas en cause l'existence
 des décisions** consignées dans les autres sources, qui restent applicables.
 
-**Fin du registre — révision R14.**
+## §8 — ARB-24 à ARB-27 et clarification du contrat ELO (R15)
+
+Cette section transcrit les arbitrages **explicitement rendus** par
+l'utilisateur après É4-B3. Elle est **postérieure** à R14 et **ne réécrit
+aucune** entrée antérieure.
+
+### §8.0 — Clarification du contrat ELO : `elo_bascule_v1` est une ENTRÉE DE DÉCISION
+
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** (É4-B3, commit `53d04b2`).
+
+**Ce que le marqueur est — mesuré, non supposé.** `elo_bascule_v1` n'est **pas**
+une simple trace documentaire. Il est lu par `BasculeElo.lireMarqueur`
+(`_migration/bascule_elo.dart` l.167-178) puis consommé par
+`BasculeElo.determinerEtat()` (l.205-256), qui **choisit la source ELO** :
+
+| Condition (ordre réel d'évaluation) | État retourné | Migration déclenchée |
+|---|---|---|
+| marqueur lisible **et** `etat == 'restauration'` | `restauration` | **non** (l.343-352, `identiques: true`) |
+| marqueur lisible **et** `etat == 'migration_necessaire'` | `nbPrefs > 0` → `repliqueEnRetard`, sinon `migrationDejaFaite` | seulement `repliqueEnRetard` |
+| marqueur lisible, tout autre `etat` | `nbSqlite == 0` → `baseLegitimementVide`, sinon `migrationDejaFaite` | non |
+| **aucun** marqueur | `nbPrefs == 0` → `premiereInstallation`, sinon `migrationNecessaire` | **oui** |
+
+`[MESURÉ]` Le marqueur participe donc bien à la **sélection de la source ELO**
+et aux **décisions de migration** ; il n'est pas décoratif. Le producteur
+principal est `EloService` (`services/elo_service.dart` l.2457), qui le pose
+**durablement** pour éviter qu'un démarrage ultérieur ne rejoue une migration
+déjà faite (rationale l.2450-2454), et le repose avec
+`'motif': 'replique_en_retard'` lorsqu'une réplication tardive est détectée
+(l.2983-2992, l.3030-3033).
+
+`[MESURÉ]` `lireMarqueur` traite un marqueur **présent mais illisible** comme
+**absent** (`return null` sur échec de décodage JSON, l.167-178). Cette règle
+est **native** : elle n'est ni une incohérence, ni une erreur à réparer.
+
+`[MESURÉ]` `nb_lignes`, inscrit dans le marqueur, est une **trace historique**
+— `determinerEtat()` ne le lit **jamais**. Il ne peut donc pas fonder une
+obligation d'égalité permanente.
+
+#### §8.0.1 — Invariants RÉFUTÉS — interdiction de les réintroduire
+
+`[RÉFUTÉ]` **« ratings présents + marqueur absent = incohérence ».** Faux :
+`upsertElo` écrit des ratings **sans** passer par `BasculeElo`. L'état
+« ratings présents sans marqueur » est un **état natif légitime**. Cette règle
+inventée avait **bloqué un retour arrière technique** ; elle est retirée.
+
+`[RÉFUTÉ]` **« ratings absents + marqueur présent = incohérence ».** Faux : la
+base **légitimement vide** est un état explicitement prévu
+(`EtatBasculeElo.baseLegitimementVide`).
+
+`[RÉFUTÉ]` **« `nb_lignes` enregistré = contrainte d'égalité permanente »**.
+Faux : le contenu peut évoluer après la pose du marqueur ; `nb_lignes` est une
+**trace**, pas un compteur vivant. Un écart est **signalé**, jamais traité
+comme un refus.
+
+`[DÉCIDÉ]` **Aucun nouvel invariant ne peut être déduit d'une observation
+partielle.** La cohérence se juge sur le **contrat réel** : état SQLite, état
+SharedPreferences, marqueur réel, source de référence, contexte de l'opération,
+comportement réel au démarrage suivant, réplication tardive éventuelle.
+
+### §8.1 — ARB-24 — Cohérence du marqueur ELO à la restauration
+
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** (É4-B3, commit `53d04b2`).
+
+**Décision.** La cohérence ELO d'une restauration se juge **sur l'instantané
+restauré**, jamais sur la base locale d'avant remplacement. La politique est
+`_politiqueElo(source)` (`_adapters/depot_sqlite.dart`), qui mesure
+`marqueur`, `ratings` et l'éventuelle **illisibilité** du marqueur **sur la
+source**, avant toute écriture.
+
+| Cas | Situation mesurée | Décision |
+|---|---|---|
+| **A** | cohérence **démontrée** (marqueur absent = état natif ; marqueur présent et cohérent) | **autoriser**, valeur restituée **telle quelle** |
+| **B** | cohérence **rétablissable avec certitude** | traitement ciblé des métadonnées |
+| **C** | cohérence **indémontrable** | refus **non destructif** — arbitrage explicite de l'utilisateur |
+
+`[DÉCIDÉ]` **Interdits absolus**, sans exception : inventer une valeur de
+marqueur ; déclencher une conversion sans preuve ; **répéter** une conversion
+déjà faite ; **omettre** une conversion nécessaire ; modifier arbitrairement
+les gains ELO ; autoriser un fonctionnement normal sur des données dont la
+cohérence n'est pas démontrable.
+
+`[MESURÉ]` **Le Cas C est structurellement impossible dans l'implémentation** :
+`_politiqueElo` ne retourne jamais `'C'`, et un `assert(classeElo == 'A')`
+interdit toute régression. Toute absence de marqueur est classée **A** (état
+natif), avec **signalement** explicite dans `metaReevaluees` lorsqu'un écart
+`nb_lignes`/ratings est constaté.
+
+### §8.2 — ARB-25 — Autorisation de la montée de version de schéma v4 → v5
+
+`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — relève d'É4-C, dont
+l'engagement est **suspendu** jusqu'à démonstration de stabilité du contrat de
+restauration et du retour arrière.
+
+**Décision.** La modification de `const int kVersionSchema = 4;` en `= 5;`
+(`_adapters/schema_sqlite.dart` l.32) est **explicitement autorisée dans le
+cadre d'É4-C**, et **seulement** dans ce cadre.
+
+**Conditions cumulatives.**
+- Migration **additive** et **transactionnelle**.
+- **8 tables** `c56_*` créées ; les **18 anciennes tables conservées**.
+- **Aucune perte de données** ; **aucune fabrication rétroactive**.
+- DDL **validé** avant écriture ; ARB-17, ARB-22, ARB-23 respectés.
+- **Versionnement du contenu** ; contraintes d'**unicité** ; contrôles
+  d'**intégrité** ; **clés étrangères actives**.
+- **Refus non destructif** du downgrade.
+- Une création **v5 neuve** doit être **équivalente** à une migration v4→v5.
+- Tests exécutés sur le **schéma v4 réel** ; restauration **inter-versions**
+  couverte ; données `c56_*` existantes **protégées** ; sauvegardes originales
+  préservées **octet pour octet**.
+
+`[DÉCIDÉ]` **Ne pas activer** les producteurs, consommateurs ni purges `c56_*`
+— ils appartiennent aux lots suivants.
+
+### §8.3 — ARB-26 — Diagnostic des incohérences : origine tri-partite
+
+`[DÉCIDÉ]` · **État d'application : `[PARTIELLEMENT APPLIQUÉ]`** — le
+diagnostic est en place, la classification d'origine **n'est pas** garantie sur
+tous les chemins.
+
+**Décision.** Le diagnostic d'incohérence doit couvrir **tous** les chemins
+d'exécution et distinguer quatre origines :
+**locale préexistante** · **présente dans l'instantané** · **introduite pendant
+l'opération** · **origine indéterminée**.
+
+**Interdits.**
+- `[DÉCIDÉ]` **Ne pas déduire l'origine de l'égalité des tuples** retournés par
+  `PRAGMA foreign_key_check` : un `rowid` peut être **réutilisé** après
+  remplacement.
+- **Aucune réparation automatique.**
+- **Aucune désactivation des clés étrangères.**
+- **Aucune complexité disproportionnée** pour attribuer artificiellement une
+  origine certaine.
+
+`[DÉCIDÉ]` **La sécurité de la restauration prime sur la précision du
+diagnostic.**
+
+`[DÉCIDÉ]` Mesures **avant** toute écriture destructive : intégrité de
+l'instantané contrôlée **avant** ; contrôle final **à l'intérieur** de la
+transaction ; refus ou annulation **selon le stade** d'exécution.
+
+### §8.4 — ARB-27 — Restauration volontaire ≠ retour arrière technique
+
+`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — la distinction n'est
+aujourd'hui qu'une **étiquette de diagnostic** (`nature_operation`,
+`rollbackTechnique`), **pas** deux politiques. C'est un **écart déclaré**, non
+un acquis.
+
+**Décision.** Les deux chemins partagent le **même mécanisme SQLite**
+(`DepotSqlite.restaurerDepuisInstantane`) mais **pas la même politique
+métier**. Ils ne peuvent donc pas être traités par une règle unique.
+
+#### A — Restauration **volontaire** (`_sauvegarde/restaurateur.dart` l.840)
+
+Contrôler : **compatibilité**, **intégrité**, **périmètre**, **cohérence de
+l'état réellement utilisé après restauration**. Refuser **non
+destructivement** en cas d'incompatibilité **démontrée** ou de risque réel
+non maîtrisé.
+
+`[DÉCIDÉ]` **La seule absence d'un marqueur ne justifie AUCUN refus.** Le
+contrat réel de `BasculeElo` s'applique (§8.0).
+
+#### B — Retour arrière **technique** (`_sauvegarde/transaction_globale.dart` l.461)
+
+Restituer **fidèlement** l'état authentique **antérieur** à l'opération
+annulée.
+
+- **Ne doit pas** être bloqué par une règle métier nouvelle conçue pour la
+  seule restauration volontaire.
+- **Doit pouvoir** restituer un état valide **contenant des ratings sans
+  marqueur** si cet état a réellement existé.
+- Restitue les données **et** les métadonnées de l'état antérieur, **y compris
+  l'absence authentique du marqueur**.
+- **Ne lance aucune** nouvelle migration ELO pour conformer l'instantané à une
+  règle nouvellement inventée.
+- **Conserve** les contrôles d'intégrité et d'authenticité, les protections de
+  purge et les marqueurs de reprise, **selon leur politique propre**.
+- La restitution fidèle **n'autorise pas** à remettre à zéro des protections de
+  sécurité, ni à supprimer prématurément les preuves d'une restauration
+  interrompue.
+- Si le retour arrière **ne peut réellement pas** s'exécuter : **conserver les
+  données de récupération**, **bloquer le fonctionnement normal** sur un état
+  partiellement restauré, **ne jamais masquer un échec de retour arrière**.
+
+### §8.5 — `motifRestauration` : code mort en production — NE PAS ACTIVER
+
+`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — décision de **ne pas**
+activer.
+
+`[MESURÉ]` `BasculeElo.executer(..., bool motifRestauration = false)`
+(`_migration/bascule_elo.dart` l.269-272) comporte un bloc conditionnel
+(l.292-303) qui pose un marqueur
+`_poserMarqueur(d, etat: 'restauration', nbLignes: nbSqlite, source: 'sauvegarde')`.
+**Aucun appel de production ne passe `true`** : `grep` sur `lib/` et `test/` ne
+retourne que la documentation (l.267), la valeur par défaut (l.272), le `if`
+(l.292) et deux occurrences de test (`test/data/connaissances/bascule_elo_test.dart`
+l.294, l.301).
+
+`[DÉCIDÉ]` Ce mécanisme **reste inactif**. Il n'est **ni supprimé, ni activé,
+ni doublé** par un second mécanisme concurrent. Motif : un marqueur
+`'restauration'` posé au moment d'une sauvegarde **neutraliserait** une
+migration pourtant **nécessaire** lors de la restauration d'une sauvegarde
+**antérieure** à la bascule. L'activer sans démonstration préalable créerait
+exactement le défaut que la protection cherche à éviter.
+
+### §8.6 — Conséquences sur les points ouverts (§6)
+
+`[DÉCIDÉ]` **A-4** (mécanisme exact du refus non destructif au downgrade) est
+**partiellement tranché** par l'implémentation É4-B3 : trois refus
+**non destructifs** avant la première écriture (version future, version
+indéterminée, version antérieure soumise à autorisation explicite via
+`accepterMigrationAscendante` sur **copie temporaire**). Le point reste
+`[EN COURS]` tant qu'É4-D n'a pas validé l'ensemble des chemins.
+
+`[DÉCIDÉ]` **A-7** et **A-8** restent `[EN COURS]` : la protection existe dans
+le code, elle n'est **pas** encore branchée sur les chemins réels de démarrage
+(É4-B4).
+
+---
+
+## §9 — Ce que les sections §8 ne démontrent pas
+
+`[DÉCLARÉ]` La §8 transcrit des **arbitrages**. Elle ne démontre **pas** leur
+application complète : à la date de R15, **ARB-27 n'est pas appliqué** et
+**ARB-26 n'est que partiellement appliqué**. Ces écarts sont **déclarés ici**,
+non dissimulés.
+
+`[DÉCLARÉ]` **Aucun résultat de test n'est cité dans cette section comme
+preuve d'un comportement** : les preuves appartiennent au rapport de LOT 1.
+Les seuls éléments `[MESURÉ]` de la §8 sont des **lectures de code** avec
+références de lignes, reproductibles par `grep`.
+
+**Fin du registre — révision R15.**
