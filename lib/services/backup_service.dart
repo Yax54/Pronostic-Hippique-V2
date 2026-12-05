@@ -157,6 +157,7 @@ import '../data/connaissances/_sauvegarde/format_sauvegarde.dart';
 import '../data/connaissances/_sauvegarde/restaurateur.dart';
 import 'file_notifs_native.dart'; // ★ R21 §3 — effacement natif de la file
 import '../data/connaissances/_sauvegarde/transaction_globale.dart';
+import 'coordinateur_resynchronisation_ram.dart'; // ★ ARB-28 §1 / ARB-29 §3
 
 /// Capture les fichiers PERMANENTS (`archives/` et `config/`) sous une racine.
 ///
@@ -2027,8 +2028,46 @@ class BackupService {
     // Sans cela, l'application continuerait d'afficher l'ancien état jusqu'au
     // redémarrage : l'utilisateur croirait à un échec et retenterait, ce qui
     // risquerait de produire un second apprentissage.
-    await IaMemoryService.instance.recharger();
-    await EloService.instance.rechargerDepuisStockage();
+    //
+    // ★ ARB-28 §1 / ARB-29 §3 — COORDINATEUR CENTRAL.
+    //
+    //   AVANT : seuls `IaMemoryService` et `EloService` étaient rechargés.
+    //   MESURÉ : après une restauration RÉUSSIE, deux services restaient sur
+    //   l'ancien état —
+    //       ELO    : RAM A=1500.0 -> RAM B=1500.0 (attendu 1700)  → écart
+    //       BADGES : RAM A=1      -> RAM B=1      disque={}       → écart
+    //   L'application affichait donc l'ancien état alors que le stockage
+    //   portait le nouveau.
+    //
+    //   MAINTENANT : un seul point d'appel resynchronise TOUS les services
+    //   vérifiés comme concernés. Il RÉUTILISE les deux rechargements qui
+    //   étaient ici (`recharger()` et `rechargerDepuisStockage()` sont
+    //   exactement les mêmes appels, déplacés dans le coordinateur) et
+    //   COMPLÈTE ce qui manquait : Alertes, Badges, Préférences, Personnalité.
+    //   Aucun mécanisme de rechargement n'est dupliqué.
+    final bilanRam =
+        await CoordinateurResynchronisationRam.instance.resynchroniser(
+      motif: 'restauration conteneur .ptg',
+    );
+
+    // ★ ARB-28 §6 / ARB-29 §3 — UN ÉCHEC DE RESYNCHRONISATION N'EST JAMAIS
+    //   PRÉSENTÉ COMME UNE RESTAURATION PLEINEMENT RÉUSSIE.
+    //
+    //   MESURÉ : `IaBadgesService.init()` et `IaUserPrefsService.init()`
+    //   avalent leurs exceptions (`catch (_) {}`) et ne rendent aucun verdict.
+    //   Une clé restaurée corrompue produisait donc un succès SILENCIEUX avec
+    //   une mémoire vide. Le bilan du coordinateur rend cet échec visible.
+    //
+    //   ⚠️ CE QUE CE BLOC NE FAIT PAS : il n'annule PAS la restauration. Les
+    //   données persistantes sont déjà remplacées et cohérentes ; les annuler
+    //   reviendrait à détruire un état sain à cause d'une mémoire en retard.
+    //   Il refuse seulement de prétendre que tout s'est bien passé, et donne
+    //   à l'appelant le moyen de le savoir.
+    if (!bilanRam.reussi) {
+      if (kDebugMode) {
+        debugPrint('[Backup] ⛔ §6 resynchronisation RAM INCOMPLÈTE : $bilanRam');
+      }
+    }
 
     // ★ R21 §10.1 — LA SURVEILLANCE EST RESYNCHRONISÉE APRÈS RESTAURATION.
     //
@@ -2073,6 +2112,11 @@ class BackupService {
           ? '${resultat.eloConflits} rating(s) divergent(s) : tracés en '
               'conflit, aucune fusion (D-24)'
           : null,
+      // ★ ARB-28 §6 — la mémoire n'est PAS déclarée en accord si elle ne
+      // l'est pas. `succes` reste `true` : les données persistantes SONT
+      // restaurées. Ce champ empêche seulement de présenter l'ensemble comme
+      // pleinement cohérent.
+      avertissementMemoire: bilanRam.reussi ? null : bilanRam.toString(),
     );
   }
 
@@ -2538,18 +2582,25 @@ class BackupService {
         }
       }
 
-      // ★ v10.26c — Recharger la RAM IaMemoryService depuis les SharedPreferences restaurées
-      // Indispensable si la restauration est appelée hors UI (appel direct au service)
-      await IaMemoryService.instance.recharger();
-      if (kDebugMode) {
-        debugPrint(
-            '[Backup] IaMemoryService rechargé depuis SharedPreferences');
-      }
-
-      // ★ v10.26d — Recharger AlertService (alertes, courses suivies, anti-doublons)
-      await AlertService.instance.recharger();
-      if (kDebugMode) {
-        debugPrint('[Backup] AlertService rechargé depuis SharedPreferences');
+      // ★ v10.26c / v10.26d — RECHARGEMENT DES MEMOIRES RAM.
+      //
+      // ★ ARB-28 §1 / ARB-29 §3 — COORDINATEUR CENTRAL, MÊME CHEMIN QUE LE
+      //   CONTENEUR `.ptg`.
+      //
+      //   AVANT : seuls `IaMemoryService` et `AlertService` étaient rechargés
+      //   ici. ELO, Badges, Préférences et Personnalité ne l'étaient PAS —
+      //   alors que la restauration JSON écrit bien `elo_ratings_v2`,
+      //   `ia_badges_v1`, `ia_user_prefs_v1`, `ia_prenom`, etc.
+      //
+      //   ⚠️ CE N'EST PAS UNE DUPLICATION : les deux appels qui se trouvaient
+      //      ici sont DÉPLACÉS dans le coordinateur (mêmes méthodes, mêmes
+      //      effets), pas recopiés. Il ne reste qu'un seul point d'appel.
+      final bilanRam =
+          await CoordinateurResynchronisationRam.instance.resynchroniser(
+        motif: 'restauration JSON historique',
+      );
+      if (!bilanRam.reussi && kDebugMode) {
+        debugPrint('[Backup] ⛔ §6 resynchronisation RAM INCOMPLÈTE : $bilanRam');
       }
 
       return ImportResult(
@@ -2568,6 +2619,7 @@ class BackupService {
         version: backupVer,
         nbEloRestaures: nbEloRestaures,
         avertissementElo: avertissementElo,
+        avertissementMemoire: bilanRam.reussi ? null : bilanRam.toString(),
       );
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] Parsing JSON : $e');
@@ -3257,6 +3309,23 @@ class ImportResult {
   /// Ce champ ne doit JAMAIS etre lu comme « rien n'a change sur le disque ».
   final String? avertissementElo;
 
+  // ── ★ ARB-28 §6 / ARB-29 §3 — VOLET RESYNCHRONISATION DES MEMOIRES RAM ───
+  //
+  // Le stockage persistant a ete remplace avec succes, MAIS les services ne
+  // sont pas necessairement parvenus a relire le nouvel etat. MESURE : les
+  // `init()` de Badges et UserPrefs avalent leurs exceptions, donc un echec
+  // de relecture etait INVISIBLE.
+  //
+  // Non nul = au moins un service n'a pas pu etre resynchronise. Les donnees
+  // persistantes restent, elles, dans l'etat restaure : ce champ ne dit PAS
+  // que la restauration a echoue, il dit que la MEMOIRE n'est pas encore en
+  // accord avec elle. `succes` reste donc inchange — annuler une restauration
+  // reussie a cause d'une memoire en retard detruirait un etat sain.
+  final String? avertissementMemoire;
+
+  /// Vrai si toutes les memoires visees ont ete resynchronisees.
+  bool get memoireResynchronisee => avertissementMemoire == null;
+
   ImportResult({
     required this.succes,
     this.nbClesRestaurees = 0,
@@ -3273,6 +3342,7 @@ class ImportResult {
     this.erreur,
     this.nbEloRestaures = 0,
     this.avertissementElo,
+    this.avertissementMemoire,
   });
 
   String get dateBackupLisible {
