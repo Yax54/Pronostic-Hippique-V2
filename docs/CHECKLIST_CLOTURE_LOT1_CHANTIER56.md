@@ -1,0 +1,170 @@
+# CHECKLIST DE CLÔTURE — LOT 1 / CHANTIER 56
+
+**Référence opérationnelle de clôture.** Ne remplace aucun contrat
+fonctionnel ni technique existant.
+
+- Branche : `main` unique · **aucun push GitHub** · aucun engagement du LOT 2
+- `kPurgeE1CActivee = false` · Flutter 3.35.4 / Dart 3.9.2 gelés
+- Dernière actualisation : commit `b526282` (ARB-38)
+
+## Statuts
+
+| Statut | Sens |
+|---|---|
+| **VALIDÉ** | Exigence démontrée par une preuve exécutable citée. |
+| **PARTIEL** | Une partie seulement est démontrée ; le reste est nommé. |
+| **OUVERT** | Correction ou réalisation nécessaire, non commencée. |
+| **À VÉRIFIER** | Preuve insuffisante ou absente ; ne doit jamais être lu comme acquis. |
+
+> **Règle de lecture.** Une ligne `VALIDÉ` sans référence de test exécutable
+> n'existe pas dans ce document. Une ligne `À VÉRIFIER` **n'est pas** un
+> succès : c'est une absence de preuve, déclarée comme telle.
+
+---
+
+## 1. ARB-27 — Restauration volontaire ≠ retour arrière technique
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 1.1 | Le drapeau `rollbackTechnique` existe dans `DepotSqlite.restaurerDepuisInstantane` et pilote une politique distincte | **VALIDÉ** | `b1dc31b` | `e4_b3_arb27_test.dart` R2, R3 (31 verts avec `e4_b3_metadonnees_test.dart`) | — |
+| 1.2 | Restauration **volontaire** ⇒ curseurs de balayage réinitialisés (ARB-18) | **VALIDÉ** | `b1dc31b` | R1 : `e1c_purge_curseur` → `{"d":null,"e":null}` | — |
+| 1.3 | Retour arrière **technique** ⇒ curseurs **restitués** à la valeur authentique antérieure | **VALIDÉ** | `b1dc31b` | R2 | — |
+| 1.4 | Les deux chemins produisent des résultats **différents** sur le même instantané (le drapeau n'est pas décoratif) | **VALIDÉ** | `b1dc31b` | R3 : `apresVolontaire != apresRollback` | — |
+| 1.5 | Le **registre de purge** n'est jamais réinitialisé, ni en volontaire ni en rollback | **VALIDÉ** | `b1dc31b` | R4 | — |
+| 1.6 | Le diagnostic **publie** la politique réellement appliquée et la nature de l'opération | **VALIDÉ** | `b1dc31b` | R5 (`nature_operation`, `curseurs_politique`) | — |
+| 1.7 | **Site de production n°1** : `transaction_globale.dart` (retour arrière technique) passe `rollbackTechnique: true` | **VALIDÉ** | `bd6bce4` | Lecture `transaction_globale.dart:478-481` + `e4_b4_amorcage_test.dart` B1 (`etat_initial` réellement rétabli) | — |
+| 1.8 | **Site de production n°2** : `restaurateur.dart` (restauration volontaire) laisse `rollbackTechnique` à `false` | **VALIDÉ** | `bd6bce4` | Lecture `restaurateur.dart:840` (aucun argument) + R1/R5 | — |
+| 1.9 | **Chaîne réelle** de reprise après interruption : retour arrière exécuté et état antérieur rétabli, verdict `recupere` | **VALIDÉ** | `bd6bce4` | `e4_b4_amorcage_test.dart` B1, B2, C9 | — |
+| 1.10 | Un retour arrière **annoncé mais échoué** est `BLOQUÉ`, jamais présenté comme réussi | **VALIDÉ** | `bd6bce4` | `e4_b4_amorcage_test.dart` C7 | — |
+| 1.11 | `Restaurateur.restaurer()` (chaîne volontaire complète, layout structuré + legacy) exécuté de bout en bout | **VALIDÉ** | antérieur | `restaurateur_test.dart` (26 tests, appels réels `restaurateur.restaurer(`) | — |
+| 1.12 | `kPolitiqueMeta` **déclarée** vs **geste réel** : confrontation mesurée, et la confrontation détecte des divergences connues | **VALIDÉ** | `b526282` | `e4_b4_arb38_politique_meta_test.dart` Q1a–Q4a (10 verts, contre-épreuve Q2a-bis : 5 divergences détectées + 1 cas concordant) | — |
+| 1.13 | `kPolitiqueMeta` est **effectivement consultée** par un chemin de décision (et non seulement énumérée dans un diagnostic) | **À VÉRIFIER** | — | [MESURÉ] `kPolitiqueMeta` n'est référencée qu'en déclaration (`depot_sqlite.dart:2526`) et en énumération de diagnostic (`:4200`) | Décision : brancher, ou inscrire l'écart comme assumé. **Ne pas modifier le comportement sans arbitrage.** |
+
+**Conclusion ARB-27 — `VALIDÉ`** sur l'exigence fonctionnelle (politique
+distincte, deux sites de production câblés, chaînes réelles démontrées).
+Le point **1.13** est un écart **déclaré** : il ne porte pas sur ARB-27 mais
+sur le statut de `kPolitiqueMeta`, qui est **documentaire, non décisionnel**.
+
+---
+
+## 2. Registre de purge, marqueur et quota — pendant les chaînes de restauration
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 2.1 | Registre de la fenêtre glissante 24 h : quota réel, expiration, contradiction | **VALIDÉ** | antérieur | `e1c_f2_fenetre_atomicite_test.dart`, `e1c_purge_pronostics_test.dart`, `e1c_cloture_verifications_test.dart` — **108 verts** | — |
+| 2.2 | Le registre n'est **pas réinitialisé** par une restauration volontaire ni par un rollback | **VALIDÉ** | `b1dc31b` | `e4_b3_arb27_test.dart` **R4** | — |
+| 2.3 | Le registre et le marqueur sont **conservés** par la politique meta (les deux sens) | **VALIDÉ** | `9261758` | `e4_b3_metadonnees_test.dart` (31 verts avec ARB-27) ; `e4_b4_arb38_politique_meta_test.dart` Q3a/Q3b | — |
+| 2.7 | La chaîne `Restaurateur.restaurer()` (layout structuré) ne transporte ni n'écrase le registre local | **VALIDÉ** | `à venir` | **T2.7a** : registre local intact après restauration d'une sauvegarde portant un AUTRE registre (les deux valeurs diffèrent : le test discrimine) | — |
+| 2.4 | Le registre **survit à une reprise après interruption** (retour arrière technique réel) | **VALIDÉ** | `à venir` | `e4_b4_f2_registre_chaines_reelles_test.dart` **T2.4a** (registre + marqueur restitués, quota reconstitué = 100−7), **T2.4b** (registre non corrompu : marqueur non perdu) | — |
+| 2.5 | Le **quota effectif** est inchangé après une restauration volontaire (aucun quota rendu) | **VALIDÉ** | `à venir` | **T2.5a** (40 suppressions ⇒ quota 60 avant ET après restauration) ; **T2.5b** contre-épreuve (registre vide ⇒ 100, consommé ⇒ 60 : la mesure discrimine) | — |
+| 2.6 | Le marqueur ne crée pas de **faux « disparition »** après restauration | **VALIDÉ** | `à venir` | **T2.6a** (vide + marqueur < 24 h ⇒ corrompu, quota 0) ; **T2.6b** (vide + ≥ 24 h ⇒ quota plein) ; **T2.6c** (la restauration ne fabrique pas cet état) | — |
+
+---
+
+## 3. Cohérence RAM — 8 services (ARB-33 · ARB-35 · ARB-37)
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 3.1 | Le coordinateur de resynchronisation existe et son retrait est **mesuré** | **VALIDÉ** | `c8b1d52` | `e4_b4_arb29_coordinateur_test.dart` | — |
+| 3.2 | La coordination **refuse réellement** les écritures pendant la restauration (réentrance par zone) | **VALIDÉ** | `52c3eec` | `e4_b4_arb30_ecritures_concurrentes_test.dart`, `e4_b4_arb34_producteurs_test.dart` K1–K8 | — |
+| 3.3 | Réservation d'écriture prise **avant** la mutation RAM (la garde tardive est mesurée comme perte silencieuse) | **VALIDÉ** | `d60efa0` | K1 contre-épreuve mesurée (retrait du wrapper ⇒ échec) | — |
+| 3.4 | ELO : lecture seule (`UnmodifiableMapView`), comparaison par **identités ET valeurs** | **VALIDÉ** | `804a308` | `e4_b4_arb35_elo_lecture_seule_test.dart` J1–J6 (J4 : 2 vs 2 valeurs différentes détectées) | — |
+| 3.5 | Repository : comparaison de **contenus** (divergences à cardinalité identique détectées) | **VALIDÉ** | `1e46dc4` | `e4_b4_s4_repository_source_test.dart` N1a–N4a (10 verts) | — |
+| 3.6 | Contrat historique du champ `source` établi **au niveau modèle** | **VALIDÉ** | `1e46dc4` | N1a/N1b/N1c | — |
+| 3.7 | Identification fiable de la première installation, sans inventer de date | **VALIDÉ** | `8272f75` | `e4_b4_arb36_installation_test.dart` M1–M11 (M3 : date locale préservée) | — |
+| 3.8 | Champs persistants **restants** de Alertes, UserPrefs, Personnalité, Badges, Mémoire IA, QGP vérifiés **par valeurs** | **PARTIEL** | `71a92cb` | 7 services sur 8 instrumentés ; UserPrefs vérifié sur `typeFavori` seulement | Nommer et vérifier les champs restants, ou déclarer l'écart. |
+| 3.9 | Aucun `avertissement` ne remplace un contrôle **bloquant** de sécurité | **À VÉRIFIER** | — | Séparation `problemes` / `avertissementsCoherence` existe ; non auditée service par service | Audit : pour chaque service, dire si l'échec est bloquant ou seulement remonté. |
+
+---
+
+## 4. ELO — décisions effectives et tests E1 / E8
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 4.1 | Source de référence ELO gouvernée par `BasculeElo.sqliteEstReference` | **VALIDÉ** | `71a92cb` | `_verifierElo` + J1–J6 | — |
+| 4.2 | Le marqueur ELO est **restitué**, pas seulement diagnostiqué | **VALIDÉ** | `0200d56` | `e4_b3_audit_elo_test.dart` | — |
+| 4.3 | **Épreuve E1** « Intégrité de l'IA : 19 critères, poids, formules » | **À VÉRIFIER** | — | Aucun test nommé E1 ne couvre 19 critères + poids + Σ=1,26 | Localiser un test existant, sinon écrire l'inventaire comparatif **sans rien modifier**. |
+| 4.4 | **Épreuve E8** « Absence de dérive » (séries temporelles, détection de rupture) | **À VÉRIFIER** | — | Aucun test correspondant identifié | Écrire la mesure, sans toucher aux poids ni aux formules. |
+| 4.5 | Les **décisions effectives** de `BasculeElo` sont vérifiées (pas la conservation d'une chaîne JSON) | **PARTIEL** | `0200d56` | `bascule_elo_test.dart`, `bascule_elo_replique_test.dart` existent | Vérifier que les assertions portent sur `sqliteEstReference`, pas sur `meta`. |
+
+---
+
+## 5. ARB-26 — Diagnostic tri-partite de l'origine des incohérences
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 5.1 | Diagnostic couvrant **tous** les chemins et distinguant les origines | **PARTIEL** | `8a20320` | Registre : `[PARTIELLEMENT APPLIQUÉ]` | Nommer les chemins **non** couverts. |
+| 5.2 | Interdiction de déduire l'origine de l'égalité des tuples `foreign_key_check` | **VALIDÉ** | `8a20320` | Aucun `rowid` utilisé comme preuve d'origine (lecture) | — |
+| 5.3 | Aucune réparation automatique, aucune désactivation des FK | **VALIDÉ** | `8a20320`, `1027a7f` | `d41983f` (refus non destructif) | — |
+| 5.4 | La sécurité de la restauration prime sur la précision du diagnostic | **VALIDÉ** | `8a20320` | Refus avant écriture (`restaurateur.dart` §1) | — |
+
+---
+
+## 6. Compatibilité structurelle
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 6.1 | Ordre d'insertion **topologique** depuis le graphe FK réel | **VALIDÉ** | `8e56d91` | `e4_b1` (7 tests) | — |
+| 6.2 | Ordre de **suppression** inverse exact | **VALIDÉ** | `d41983f`, `1027a7f` | Fixtures A–F, 10 tests | — |
+| 6.3 | Refus **non destructif** des dépendances hors périmètre | **VALIDÉ** | `d41983f` | Fixtures A–F | — |
+| 6.4 | Vérification de la **structure réelle** de l'instantané (colonnes), un numéro de version ne suffisant pas | **VALIDÉ** | `8a20320` | É4-B3 §4/§5 | — |
+| 6.5 | Contrôles structurels **FK, UNIQUE, DEFAULT, triggers** avec compatibilité **démontrée** | **À VÉRIFIER** | — | Liste des étapes restantes §23.4 point 6 : non fait | Mesurer FK, UNIQUE, DEFAULT, triggers sur une base migrée. |
+
+---
+
+## 7. Contrôles bloquants du restaurateur · multi-supports
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 7.1 | Sauvegarde illisible / format non reconnu ⇒ refus **avant** écriture | **VALIDÉ** | antérieur | `restaurateur_test.dart` (171-207) | — |
+| 7.2 | Bloc **altéré** ⇒ refus, aucun autre bloc appliqué | **VALIDÉ** | antérieur | `restaurateur_test.dart` (207-252) | — |
+| 7.3 | `dossierTemp` inexistant ⇒ refus **avant** écriture | **VALIDÉ** | antérieur | `restaurateur_test.dart` (438) | — |
+| 7.4 | Instantané de retour arrière **non vérifiable** ⇒ refus sans avoir touché aux données | **VALIDÉ** | antérieur | `restaurateur.dart:518-525` + tests | — |
+| 7.5 | Échec **pendant** l'application ⇒ retour arrière **complet**, ou ÉCHEC DÉCLARÉ avec instantané conservé | **VALIDÉ** | antérieur | `restaurateur.dart:869-890` ; `reprise_restauration_test.dart` | — |
+| 7.6 | Multi-supports : `dossierBase` absent ⇒ refus (jamais de restauration partielle) | **VALIDÉ** | antérieur | `restaurateur.dart:397-403` | — |
+| 7.7 | Les **contrôles post-application** (`controlerCoherence`, références orphelines) sont-ils **bloquants** ou seulement des messages ? | **À VÉRIFIER** | — | [MESURÉ] ils sont ajoutés à `messages` et `ResultatRestauration` rend `reussie: true` | Décision requise si un échec de contrôle doit annuler. **Ne pas modifier sans arbitrage.** |
+| 7.8 | Sécurisation multi-supports **complète** (prefs, SQLite, fichiers permanents, cache exclu) | **PARTIEL** | antérieur | `raccordement_backup_test.dart` | Nommer les supports non couverts. |
+
+---
+
+## 8. É4-C — Migration SQLite v4 → v5 (autorisée, non engagée)
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 8.1 | Autorisation de passer `kVersionSchema` 4 → 5 | **VALIDÉ** | — | Arbitrage ARB-25 + confirmation explicite | — |
+| 8.2 | **Prérequis** : stabilité du contrat de restauration et du retour arrière démontrée | **PARTIEL** | `bd6bce4`, `b526282` | ARB-27 validé ; points 2.4–2.6 et 7.7 encore ouverts | Lever 2.4, 2.5, 2.6 avant d'engager É4-C. |
+| 8.3 | Migration **additive**, transactionnelle, non destructive | **OUVERT** | — | — | Réaliser. |
+| 8.4 | Les **18 anciennes tables** conservées avec données et contraintes | **OUVERT** | — | — | Démontrer. |
+| 8.5 | **8 tables `c56_*`** ajoutées | **OUVERT** | — | DDL : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md:460-595` | Réaliser. |
+| 8.6 | `PRAGMA user_version` = 5 après migration ; **retour à 4** après échec provoqué | **OUVERT** | — | — | Démontrer aux **plusieurs** points d'échec demandés. |
+| 8.7 | Fixture v4 **indépendante** du DDL v5 ; `neuve v5 ≡ migrée v5` | **OUVERT** | — | — | Réaliser. |
+| 8.8 | **Aucun downgrade destructif** : refus non destructif + diagnostic, jamais `onDatabaseDowngradeDelete` | **OUVERT** | — | — | Réaliser. Ne pas prétendre protéger rétroactivement les APK déjà distribuées. |
+| 8.9 | Restauration d'une **ancienne sauvegarde** : migration sur **copie temporaire**, original inchangé octet par octet | **PARTIEL** | `fcef168` | Montée de version sur copie temporaire + autorisation explicite | Vérifier le refus par défaut en cas de perte de données `c56_*`. |
+
+---
+
+## 9. É4-D et suite intégrale
+
+| Id | Exigence | Statut | Commit | Preuve | Action restante |
+|---|---|---|---|---|---|
+| 9.1 | É4-D — vérifications §10 | **OUVERT** | — | — | Réaliser après É4-C. |
+| 9.2 | Suite **intégrale** du projet dans son état final | **OUVERT** | — | Base historique : **4 755 / 0 / 1** (`864244c`, É4-B1) — **ne vaut pas pour l'état actuel** | Exécuter, comparer, ne citer que le chiffre réellement obtenu. |
+| 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `b526282` | **611 / 611 · 0 échec · EXIT=0** (après ARB-37) | Re-exécuter après chaque lot. |
+| 9.4 | Aucun nouveau test ignoré (`skip`) | **À VÉRIFIER** | — | Non compté sur la suite intégrale | Compter les `skip`. |
+| 9.5 | Inscription ARB-30 → ARB-38 dans les documents de référence | **OUVERT** | — | — | Inscrire au registre. |
+| 9.6 | Rapport unique de clôture du LOT 1 | **OUVERT** | — | — | Produire **après** 8.x et 9.1/9.2. |
+
+---
+
+## 10. Ce que cette checklist ne démontre pas
+
+`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (1.13, 2.4, 2.5, 2.6, 3.9, 4.3, 4.4,
+6.5, 7.7, 9.4) sont des **absences de preuve**. Elles ne doivent être lues
+ni comme des succès, ni comme des échecs.
+
+`[DÉCLARÉ]` Les lignes **PARTIEL** nomment explicitement ce qui manque.
+Aucune n'est arrondie à `VALIDÉ`.
+
+`[DÉCLARÉ]` Aucune conclusion de cette checklist ne porte sur un appareil
+Android réel (permissions, chemins, disque saturé) : ce point reste
+`[NON MESURABLE]` en sandbox.
