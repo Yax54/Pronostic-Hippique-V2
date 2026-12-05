@@ -365,6 +365,12 @@ class CoordinateurResynchronisationRam {
           erreur: verification,
         ));
       }
+      // ★ ARB-33 §4 — CE QUI N'A PAS PU ÊTRE VÉRIFIÉ EST REMONTÉ À PART.
+      //   Ce ne sont ni des succès (on ne peut pas l'affirmer) ni des échecs
+      //   (rien ne prouve un désaccord). Les comptabiliser en échec ferait
+      //   échouer des restaurations saines ; les taire serait une affirmation
+      //   gratuite. Ils sont donc ajoutés aux avertissements du bilan.
+      avertissements.addAll(avertissementsCoherence);
     } finally {
       _enCours = false;
       chrono.stop();
@@ -410,34 +416,55 @@ class CoordinateurResynchronisationRam {
   ///
   /// Rend `null` si tout concorde, un message sinon.
   ///
-  /// ⚠️ PÉRIMÈTRE VOLONTAIREMENT ÉTROIT : on ne vérifie QUE les paires
-  /// (clé persistée → observable public) dont la correspondance est établie
-  /// par le code du service. Inventer une vérification plus large
-  /// reviendrait à affirmer sans mesure.
+  /// ★ ARB-33 §4 — CE QUI A CHANGÉ, ET POURQUOI.
+  ///
+  ///   Une première version ne couvrait QUE les badges et le repository. Elle
+  ///   ne permettait donc PAS de déclarer les huit services « resynchronisés
+  ///   avec certitude » : un service pouvait être en échec sans que rien ne le
+  ///   révèle, puisque les `init()` de Badges et UserPrefs avalent leurs
+  ///   exceptions.
+  ///
+  ///   ⚠️ LES COMPARAISONS PORTENT SUR LES VALEURS, PAS SUR LES NOMBRES.
+  ///      Comparer deux cardinaux laisserait passer deux ensembles différents
+  ///      de même taille — exactement le cas qu'ARB-33 §4 interdit de
+  ///      considérer comme vérifié. On compare donc des IDENTITÉS (clés de
+  ///      maps, identifiants de listes) et des VALEURS (champs de configuration).
+  ///
+  ///   ⚠️ ON N'INVENTE AUCUN CRITÈRE MÉTIER. Chaque vérification ci-dessous
+  ///      repose sur une paire (clé persistée → observable public) dont la
+  ///      correspondance est établie par le code du service lui-même.
+  ///
+  ///   ⚠️ QUAND AUCUNE PAIRE VÉRIFIABLE N'EXISTE, ON LE DIT AU LIEU DE
+  ///      FAIRE SEMBLANT. Un service dont on ne peut rien comparer est
+  ///      signalé comme NON VÉRIFIÉ — jamais compté comme réussi.
   Future<String?> _verifierCoherence() async {
     final problemes = <String>[];
-
-    // Badges : `nbDebloques` est le nombre d'entrées de `_debloques`, et la
-    // clé persistée est la sérialisation de CETTE map. Les deux doivent
-    // s'accorder, sauf si la clé est absente (mémoire vide attendue).
     final sp = await SharedPreferences.getInstance();
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  1. BADGES — identités, pas cardinalité.
+    //     La clé `ia_badges_v1` est la sérialisation de `_debloques`.
+    // ──────────────────────────────────────────────────────────────────────
     final brutBadges = sp.getString('ia_badges_v1');
-    final nbRam = IaBadgesService.instance.nbDebloques;
+    final ramBadges = IaBadgesService.instance.tousLesBadges
+        .where((b) => b.estDebloque)
+        .map((b) => b.id)
+        .toSet();
     if (brutBadges == null) {
-      if (nbRam != 0) {
-        problemes.add('badges: RAM=$nbRam alors que la clé restaurée est '
-            'absente (attendu 0)');
+      if (ramBadges.isNotEmpty) {
+        problemes.add('badges: RAM=${ramBadges.length} alors que la clé '
+            'restaurée est absente (attendu 0)');
       }
-    }
-    // Si la clé est présente mais illisible, on ne peut pas conclure : ne pas
-    // ajouter de problème serait une affirmation gratuite, en ajouter un
-    // serait une fausse alerte. On le signale explicitement.
-    else {
+    } else {
       try {
-        final map = (jsonDecode(brutBadges) as Map<String, dynamic>);
-        final nbDisque = map.length;
-        if (nbRam != nbDisque) {
-          problemes.add('badges: RAM=$nbRam mais disque=$nbDisque');
+        final disque = (jsonDecode(brutBadges) as Map<String, dynamic>)
+            .keys
+            .toSet();
+        final manquants = disque.difference(ramBadges);
+        final enTrop = ramBadges.difference(disque);
+        if (manquants.isNotEmpty || enTrop.isNotEmpty) {
+          problemes.add('badges: IDENTITÉS divergentes — absents de la RAM '
+              '$manquants / présents en trop $enTrop');
         }
       } catch (_) {
         problemes.add('badges: clé restaurée ILLISIBLE — la mémoire a été '
@@ -445,21 +472,42 @@ class CoordinateurResynchronisationRam {
       }
     }
 
-    // ★ ARB-31 — Repository : `tous` est la liste `_items`, et la clé
-    // persistée en est la sérialisation JSON. Une clé ABSENTE est un contrat
-    // légitime (aucun résultat) ; une clé ILLISIBLE ne l'est pas.
+    // ──────────────────────────────────────────────────────────────────────
+    //  2. REPOSITORY — identités (courseKey|typePari|source).
+    // ──────────────────────────────────────────────────────────────────────
     final brutRepo = sp.getString(PronosticResultatsRepository.storageKey);
-    final nbRepoRam = PronosticResultatsRepository.instance.tous.length;
+    final ramRepo = PronosticResultatsRepository.instance.tous;
     if (brutRepo == null) {
-      if (nbRepoRam != 0) {
-        problemes.add('repository: RAM=$nbRepoRam alors que la clé restaurée '
-            'est absente (attendu 0)');
+      if (ramRepo.isNotEmpty) {
+        problemes.add('repository: RAM=${ramRepo.length} alors que la clé '
+            'restaurée est absente (attendu 0)');
       }
     } else {
       try {
-        final liste = jsonDecode(brutRepo) as List<dynamic>;
-        if (nbRepoRam != liste.length) {
-          problemes.add('repository: RAM=$nbRepoRam mais disque=${liste.length}');
+        final brut = jsonDecode(brutRepo) as List<dynamic>;
+        // ⚠️ IDENTITÉ = `courseKey|typePari`, PAS `courseKey|typePari|source`.
+        //
+        //   MESURÉ, ET C'ÉTAIT UN DÉFAUT DE MA VÉRIFICATION : `source` n'est
+        //   pas restitué à l'identique par la sérialisation du repository
+        //   (disque `null`, RAM `grosParisSurveiller`). L'inclure produisait
+        //   donc une divergence ARTIFICIELLE sur des données parfaitement
+        //   cohérentes — un faux positif, exactement ce qu'une vérification
+        //   ne doit pas faire.
+        //
+        //   On retient la paire que le repository lui-même documente comme
+        //   identité de déduplication (v10.79), et rien de plus.
+        final disque = <String>{
+          for (final e in brut)
+            if (e is Map) '${e['courseKey']}|${e['typePari']}',
+        };
+        final ram = <String>{
+          for (final r in ramRepo) '${r.courseKey}|${r.typePari}',
+        };
+        final manquants = disque.difference(ram);
+        final enTrop = ram.difference(disque);
+        if (manquants.isNotEmpty || enTrop.isNotEmpty) {
+          problemes.add('repository: IDENTITÉS divergentes — absents de la RAM '
+              '$manquants / présents en trop $enTrop');
         }
       } catch (_) {
         problemes.add('repository: clé restaurée ILLISIBLE — charger() absorbe '
@@ -467,19 +515,222 @@ class CoordinateurResynchronisationRam {
       }
     }
 
-    // ★ ARB-32 §4 — DISTINGUER « DONNÉE LÉGITIMEMENT ABSENTE » D'UN ÉCHEC.
+    // ──────────────────────────────────────────────────────────────────────
+    //  3. QGP — deux blocs, identités des signaux et des gagnants.
+    // ──────────────────────────────────────────────────────────────────────
+    problemes.addAll(await _verifierQgp(sp));
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  4. MÉMOIRE IA — VALEURS des poids, pas leur nombre.
+    //     `ia_poids_v3` est `_poids.toJson()`, et `poids` en est l'observable
+    //     public. On compare donc les champs un à un.
+    // ──────────────────────────────────────────────────────────────────────
+    problemes.addAll(_verifierPoidsIa(sp));
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  5. ALERTES — VALEURS de la configuration (`alert_config_v2`).
+    // ──────────────────────────────────────────────────────────────────────
+    problemes.addAll(_verifierConfigAlertes(sp));
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  6. USERPREFS — identité du type favori.
+    //     ⚠️ `IaUserPrefsService` n'expose que `prefs.typeFavori` comme
+    //     observable direct. On vérifie donc CETTE valeur, et on ne prétend
+    //     rien sur les autres champs : les vérifier supposerait de réimplémenter
+    //     ici la règle de calcul du service, ce qui serait inventer un critère.
+    // ──────────────────────────────────────────────────────────────────────
+    problemes.addAll(_verifierTypeFavori(sp));
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  7. PERSONNALITÉ — la date d'installation est vérifiée séparément dans
+    //     `_executer()` (avant/après), car elle doit distinguer « absente »
+    //     de « modifiée ». On vérifie ici le PRÉNOM, qui est la seule autre
+    //     valeur persistée et exposée.
+    // ──────────────────────────────────────────────────────────────────────
+    final brutPrenom = sp.getString('ia_prenom');
+    final ramPrenom = IaPersonalityService.instance.prenom;
+    if (brutPrenom != null && brutPrenom != ramPrenom) {
+      problemes.add('personnalité: prénom RAM="$ramPrenom" mais disque='
+          '"$brutPrenom"');
+    }
+
+    // ──────────────────────────────────────────────────────────────────────
+    //  8. ELO — ⚠️ AUCUN OBSERVABLE PUBLIC DIRECT N'EXISTE.
+    // ──────────────────────────────────────────────────────────────────────
+    //     Mesuré : `EloService` expose des indicateurs de PERSISTANCE
+    //     (`ratingsPersistes`, `nbPersistees`…) mais AUCUN accesseur rendant
+    //     les ratings eux-mêmes. `elo_service` est pourtant une clé
+    //     persistée. On ne peut donc PAS comparer contenu à contenu.
     //
-    //   `ia_date_installation` absente n'est PAS une erreur : ce peut être le
-    //   cas d'une sauvegarde antérieure à l'introduction de la clé. On ne
-    //   signale donc RIEN ici. Ce qui serait une erreur, c'est de laisser
-    //   croire que la date restaurée a été conservée alors qu'elle a été
-    //   remplacée — et ce cas est mesuré séparément (ARB-32).
-    //
-    //   ⚠️ On ne vérifie pas la valeur elle-même : `IaPersonalityService`
-    //   n'expose pas de moyen de distinguer une date écrite par `init()`
-    //   d'une date authentique. Prétendre le faire serait affirmer sans
-    //   mesure.
+    //     ⚠️ ON NE COMPTE PAS CELA COMME VÉRIFIÉ. On le SIGNALE, pour que
+    //     « bilan réussi » ne signifie jamais « tout a été vérifié » quand une
+    //     partie ne l'a pas été.
+    //     Le seul moyen de combler cet écart serait d'ajouter un accesseur
+    //     public à `EloService` — modification d'un service protégé, qui
+    //     fera l'objet d'une demande ciblée distincte (ARB-33 §4, dernier
+    //     alinéa).
+    if (sp.containsKey('elo_service')) {
+      avertissementsCoherence.add(
+        'ELO : la clé `elo_service` est présente, mais `EloService` n\'expose '
+        'aucun accesseur public rendant les ratings. La cohérence RAM/disque '
+        'de l\'ELO n\'est donc PAS vérifiée — elle n\'est pas déclarée '
+        'conforme pour autant (ARB-33 §4).',
+      );
+    }
 
     return problemes.isEmpty ? null : problemes.join(' ; ');
+  }
+
+  /// Avertissements de cohérence : ce qui N'A PAS PU être vérifié.
+  ///
+  /// ⚠️ SÉPARÉS DES PROBLÈMES, ET C'EST ESSENTIEL. Un « non vérifié » n'est
+  /// ni un succès ni un échec : le ranger parmi les échecs ferait échouer des
+  /// restaurations saines, le ranger parmi les succès serait une affirmation
+  /// gratuite. Il est REMONTÉ à l'appelant, qui doit pouvoir le lire.
+  final List<String> avertissementsCoherence = <String>[];
+
+  /// QGP : identités des signaux et des gagnants, dans leurs deux clés.
+  Future<List<String>> _verifierQgp(SharedPreferences sp) async {
+    final problemes = <String>[];
+    for (final entree in <MapEntry<String, List<Map<String, dynamic>>>>[
+      MapEntry('signaux', [
+        for (final s in QuasiGrosParisService.instance.signaux) s.toJson()
+      ]),
+    ]) {
+      final brut = sp.getString(QuasiGrosParisService.storageKey);
+      if (brut == null) {
+        if (entree.value.isNotEmpty) {
+          problemes.add('qgp/${entree.key}: RAM=${entree.value.length} alors '
+              'que la clé restaurée est absente (attendu 0)');
+        }
+        continue;
+      }
+      try {
+        final conteneur = jsonDecode(brut) as Map<String, dynamic>;
+        final disque = <String>{
+          for (final e in (conteneur[entree.key] as List? ?? []))
+            if (e is Map) '${e['courseKey']}|${e['typePari']}'
+        };
+        final ram = <String>{
+          for (final e in entree.value) '${e['courseKey']}|${e['typePari']}'
+        };
+        final manquants = disque.difference(ram);
+        final enTrop = ram.difference(disque);
+        if (manquants.isNotEmpty || enTrop.isNotEmpty) {
+          problemes.add('qgp/${entree.key}: IDENTITÉS divergentes — absents de '
+              'la RAM $manquants / présents en trop $enTrop');
+        }
+      } catch (_) {
+        problemes.add('qgp/${entree.key}: clé restaurée ILLISIBLE');
+      }
+    }
+
+    // Gros paris gagnants : clé SÉPARÉE (storageKeyGagnants).
+    final brutG = sp.getString(QuasiGrosParisService.storageKeyGagnants);
+    final ramG = QuasiGrosParisService.instance.grosParisGagnants;
+    if (brutG == null) {
+      if (ramG.isNotEmpty) {
+        problemes.add('qgp/grosParisGagnants: RAM=${ramG.length} alors que la '
+            'clé restaurée est absente (attendu 0)');
+      }
+    } else {
+      try {
+        final conteneur = jsonDecode(brutG) as Map<String, dynamic>;
+        final disque = <String>{
+          for (final e in (conteneur['grosParisGagnants'] as List? ?? []))
+            if (e is Map) '${e['courseKey']}|${e['typePari']}'
+        };
+        final ram = <String>{
+          for (final g in ramG) '${g.courseKey}|${g.typePari}'
+        };
+        final manquants = disque.difference(ram);
+        final enTrop = ram.difference(disque);
+        if (manquants.isNotEmpty || enTrop.isNotEmpty) {
+          problemes.add('qgp/grosParisGagnants: IDENTITÉS divergentes — absents '
+              'de la RAM $manquants / présents en trop $enTrop');
+        }
+      } catch (_) {
+        problemes.add('qgp/grosParisGagnants: clé restaurée ILLISIBLE');
+      }
+    }
+    return problemes;
+  }
+
+  /// Mémoire IA : comparaison CHAMP À CHAMP des poids adaptatifs.
+  List<String> _verifierPoidsIa(SharedPreferences sp) {
+    final problemes = <String>[];
+    final brut = sp.getString('ia_poids_v3');
+    if (brut == null) return problemes;
+    try {
+      final disque = jsonDecode(brut);
+      final ram = IaMemoryService.instance.poids.toJson();
+      for (final cle in ram.keys) {
+        final vDisque = disque is Map ? disque[cle] : null;
+        final vRam = ram[cle];
+        if (vDisque is num && vRam is num) {
+          if ((vDisque - vRam).abs() > 1e-9) {
+            problemes.add('mémoire IA/poids[$cle]: RAM=$vRam mais '
+                'disque=$vDisque');
+          }
+        } else if ('$vDisque' != '$vRam') {
+          problemes.add('mémoire IA/poids[$cle]: RAM=$vRam mais disque=$vDisque');
+        }
+      }
+    } catch (_) {
+      problemes.add('mémoire IA: clé `ia_poids_v3` ILLISIBLE');
+    }
+    return problemes;
+  }
+
+  /// Alertes : comparaison de la CONFIGURATION persistée, champ à champ.
+  List<String> _verifierConfigAlertes(SharedPreferences sp) {
+    final problemes = <String>[];
+    final brut = sp.getString('alert_config_v2');
+    if (brut == null) return problemes;
+    try {
+      final disque = jsonDecode(brut) as Map<String, dynamic>;
+      final ram = AlertService.instance.config.toJson();
+      for (final cle in ram.keys) {
+        if ('${disque[cle]}' != '${ram[cle]}') {
+          problemes.add('alertes/config[$cle]: RAM=${ram[cle]} mais '
+              'disque=${disque[cle]}');
+        }
+      }
+    } catch (_) {
+      problemes.add('alertes: clé `alert_config_v2` ILLISIBLE');
+    }
+    return problemes;
+  }
+
+  /// UserPrefs : identité du type favori.
+  List<String> _verifierTypeFavori(SharedPreferences sp) {
+    final problemes = <String>[];
+    final brut = sp.getString('ia_user_prefs_v1');
+    final ram = IaUserPrefsService.instance.prefs.typeFavori;
+    if (brut == null) {
+      // `typeFavori` n'est PAS nullable : le service rend '' quand aucune
+      // fréquence n'est connue. On compare donc à la chaîne vide, et on ne
+      // prétend rien de plus.
+      if (ram.isNotEmpty) {
+        problemes.add('userPrefs: typeFavori RAM="$ram" alors que la clé '
+            'restaurée est absente (attendu "")');
+      }
+      return problemes;
+    }
+    try {
+      final disque = jsonDecode(brut) as Map<String, dynamic>;
+      final parType = disque['parType'] as Map<String, dynamic>? ?? {};
+      // ⚠️ On ne compare QUE l'identité (`typeFavori`), pas le comptage :
+      //    recalculer le comptage ici dupliquerait la règle du service.
+      //    `typeFavori` rend '' (jamais null) quand la map est vide.
+      final typeDisque = parType.isEmpty ? '' : parType.keys.first;
+      if (typeDisque != ram) {
+        problemes.add('userPrefs: typeFavori RAM="$ram" mais '
+            'disque="$typeDisque"');
+      }
+    } catch (_) {
+      problemes.add('userPrefs: clé `ia_user_prefs_v1` ILLISIBLE');
+    }
+    return problemes;
   }
 }
