@@ -21,6 +21,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coordination_restauration.dart'; // ★ ARB-34
+
 import '../models/quasi_gros_paris_models.dart';
 import '../models/zt_models.dart';
 import '../models/pronostic_resultat_utilisateur.dart'; // ★ v10.76
@@ -277,44 +279,68 @@ class QuasiGrosParisService {
     // Sécurité : ne rien faire si ce n'est pas un vrai gagnant
     if (!evaluation.estGagnant) return false;
 
-    await charger();
+    // ★ ARB-34 — L'AUTORISATION EST PRISE AVANT TOUTE MUTATION RAM.
+    //
+    //   MESURÉ : la mutation de `_grosParisGagnants` et
+    //   `_quasiGagnants` précède `_sauvegarder()` DANS LA MÊME SECTION
+    //   SYNCHRONE. Une garde placée dans `_sauvegarder()` serait donc trop
+    //   tardive : le gagnant serait en RAM et jamais persisté — il
+    //   disparaîtrait au redémarrage suivant, silencieusement (c'est
+    //   exactement ce qu'ARB-30 a mesuré sur les badges).
+    //
+    //   `let` couvre TOUTE l'opération, `charger()` compris.
+    return CoordinationRestauration.instance.executerEcriture<bool>(
+      operation: 'QGP.enregistrerGrosPariGagnant',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] enregistrerGrosPariGagnant REPORTÉ : '
+              'restauration en cours — aucune mutation, aucune écriture');
+        }
+        // ⚠️ On rend `false` SANS avoir touché la mémoire. `false` signifie
+        //    déjà « pas enregistré » pour les appelants existants.
+        return false;
+      },
+      action: () async {
+        await charger();
 
-    // Idempotence : vérifier si déjà enregistré pour cette course
-    final dejaPresentIdx = _grosParisGagnants.indexWhere(
-      (g) => g.courseKey == signal.courseKey && g.typePari == evaluation.typePari,
+        // Idempotence : vérifier si déjà enregistré pour cette course
+        final dejaPresentIdx = _grosParisGagnants.indexWhere(
+          (g) => g.courseKey == signal.courseKey && g.typePari == evaluation.typePari,
+        );
+        if (dejaPresentIdx >= 0) {
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] Gagnant déjà enregistré pour '
+                '${signal.courseKey} — ${evaluation.typePari}');
+          }
+          return true; // déjà présent, idempotent
+        }
+
+        // Créer le vrai gagnant
+        final gagnant = GrosPariGagnant.depuisSignal(
+          signal:             signal,
+          evaluation:         evaluation,
+          arriveePMUComplete: arriveePMUComplete,
+        );
+        _grosParisGagnants.add(gagnant);
+
+        // ── Nettoyer le quasi éventuel pour cette course ────────────────────
+        // Un quasi sur la même course ne doit pas coexister avec un vrai gagnant
+        final nbAvant = _quasiGagnants.length;
+        _quasiGagnants.removeWhere((q) =>
+            q.courseKey == signal.courseKey &&
+            q.source == SourceQuasiGagnant.grosParisSurveiller);
+        final nbSupprimes = nbAvant - _quasiGagnants.length;
+
+        await _sauvegarder();
+
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] ✅ Gagnant enregistré : '
+              '${gagnant.labelStatut} — ${signal.nomCourse} '
+              '(${nbSupprimes > 0 ? "$nbSupprimes quasi supprimés" : "pas de quasi à supprimer"})');
+        }
+        return true;
+      },
     );
-    if (dejaPresentIdx >= 0) {
-      if (kDebugMode) {
-        debugPrint('[QuasiGros] Gagnant déjà enregistré pour '
-            '${signal.courseKey} — ${evaluation.typePari}');
-      }
-      return true; // déjà présent, idempotent
-    }
-
-    // Créer le vrai gagnant
-    final gagnant = GrosPariGagnant.depuisSignal(
-      signal:             signal,
-      evaluation:         evaluation,
-      arriveePMUComplete: arriveePMUComplete,
-    );
-    _grosParisGagnants.add(gagnant);
-
-    // ── Nettoyer le quasi éventuel pour cette course ────────────────────
-    // Un quasi sur la même course ne doit pas coexister avec un vrai gagnant
-    final nbAvant = _quasiGagnants.length;
-    _quasiGagnants.removeWhere((q) =>
-        q.courseKey == signal.courseKey &&
-        q.source == SourceQuasiGagnant.grosParisSurveiller);
-    final nbSupprimes = nbAvant - _quasiGagnants.length;
-
-    await _sauvegarder();
-
-    if (kDebugMode) {
-      debugPrint('[QuasiGros] ✅ Gagnant enregistré : '
-          '${gagnant.labelStatut} — ${signal.nomCourse} '
-          '(${nbSupprimes > 0 ? "$nbSupprimes quasi supprimés" : "pas de quasi à supprimer"})');
-    }
-    return true;
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -484,6 +510,51 @@ class QuasiGrosParisService {
     required DateTime debut,
     required DateTime fin,
   }) async {
+    // ★ ARB-34 — RÉENTRANCE EXPLICITE, ET C'EST LE CAS QUI L'EXIGE.
+    //
+    //   Cette méthode écrit dans `PronosticResultatsRepository` (l.~620) en
+    //   plus de ses propres listes. Elle appelle donc `ajouterOuRemplacer()`
+    //   APRÈS avoir pris sa propre autorisation.
+    //
+    //   Sans réentrance, `ajouterOuRemplacer()` demanderait une seconde
+    //   autorisation ; si une restauration démarrait entre-temps et appelait
+    //   `suspendre()`, celle-ci attendrait une écriture EN VOL QUI ATTEND SA
+    //   PROPRE AUTORISATION — interblocage jusqu'au délai de 5 s, puis échec
+    //   de la restauration. La réentrance par zone supprime ce cas : l'appel
+    //   imbriqué est reconnu et ne crée AUCUNE seconde écriture en vol.
+    //
+    //   ⚠️ AUCUNE RÈGLE MÉTIER N'EST TOUCHÉE : les compteurs, les évaluations
+    //      et les qualifications restent exactement les mêmes.
+    return CoordinationRestauration.instance
+        .executerEcriture<MigrationGrosParisResult>(
+      operation: 'QGP.recalculerGrosParisHistorique',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] recalculerGrosParisHistorique REPORTÉ : '
+              'restauration en cours — aucun recalcul, aucune écriture');
+        }
+        // ⚠️ Aucun recalcul n'a eu lieu : rendre un résultat à zéro est
+        //    EXACT, ce n'est pas une valeur inventée.
+        return MigrationGrosParisResult(
+          signauxAnalyses:  0,
+          gagnantsDesordre: 0,
+          quasiSupprimes:   0,
+        );
+      },
+      action: () => _executerRecalculHistorique(debut: debut, fin: fin),
+    );
+  }
+
+  /// Corps historique de [recalculerGrosParisHistorique], déplacé tel quel.
+  ///
+  /// ⚠️ AUCUNE LIGNE DE LOGIQUE N'A CHANGÉ : seule l'enveloppe d'autorisation
+  /// a été ajoutée autour. Le déplacement rend la réentrance lisible sans
+  /// réindenter 130 lignes de règles métier, ce qui aurait été le meilleur
+  /// moyen d'en modifier une par accident.
+  Future<MigrationGrosParisResult> _executerRecalculHistorique({
+    required DateTime debut,
+    required DateTime fin,
+  }) async {
     int signauxAnalyses  = 0;
     int nbNouveauxGagnants  = 0;
     int nbQuasiSupprimes    = 0;
@@ -618,17 +689,33 @@ class QuasiGrosParisService {
   /// Supprime le quasi gagnant pour une course spécifique.
   /// Appelé quand un quasi est promu en vrai gagnant.
   Future<void> supprimerQuasiGagnantPourCourse(String courseKey) async {
-    await charger();
-    final nbAvant = _quasiGagnants.length;
-    _quasiGagnants.removeWhere((q) => q.courseKey == courseKey);
-    final nbSupprimes = nbAvant - _quasiGagnants.length;
-    if (nbSupprimes > 0) {
-      await _sauvegarder();
-      if (kDebugMode) {
-        debugPrint('[QuasiGros] supprimerQuasiGagnantPourCourse: '
-            '$nbSupprimes quasi supprimés pour $courseKey');
-      }
-    }
+    // ★ ARB-34 — autorisation prise AVANT `charger()` et avant le
+    //   `removeWhere`, donc avant toute mutation RAM. Le `charger()` est
+    //   inclus : il peut lui-même écrire (`_sauvegarder()` sur import), et
+    //   une autorisation prise après lui laisserait cette écriture passer
+    //   pendant la restauration.
+    await CoordinationRestauration.instance.executerEcriture<void>(
+      operation: 'QGP.supprimerQuasiGagnantPourCourse',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] supprimerQuasiGagnantPourCourse REPORTÉ : '
+              'restauration en cours — aucune suppression');
+        }
+      },
+      action: () async {
+        await charger();
+        final nbAvant = _quasiGagnants.length;
+        _quasiGagnants.removeWhere((q) => q.courseKey == courseKey);
+        final nbSupprimes = nbAvant - _quasiGagnants.length;
+        if (nbSupprimes > 0) {
+          await _sauvegarder();
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] supprimerQuasiGagnantPourCourse: '
+                '$nbSupprimes quasi supprimés pour $courseKey');
+          }
+        }
+      },
+    );
   }
 
   /// Supprime tous les quasi gagnants pour un ensemble de courses gagnantes.
@@ -636,20 +723,34 @@ class QuasiGrosParisService {
   Future<int> supprimerQuasiRequalifies(
     Set<String> courseKeysGagnantes,
   ) async {
-    await charger();
-    final nbAvant = _quasiGagnants.length;
-    _quasiGagnants
-        .removeWhere((q) => courseKeysGagnantes.contains(q.courseKey));
-    final nbSupprimes = nbAvant - _quasiGagnants.length;
-    if (nbSupprimes > 0) {
-      await _sauvegarder();
-      if (kDebugMode) {
-        debugPrint('[QuasiGros] supprimerQuasiRequalifies: '
-            '$nbSupprimes quasi supprimés pour '
-            '${courseKeysGagnantes.length} courses gagnantes');
-      }
-    }
-    return nbSupprimes;
+    // ★ ARB-34 — même enveloppe, même raison : `charger()` est INCLUS.
+    return CoordinationRestauration.instance.executerEcriture<int>(
+      operation: 'QGP.supprimerQuasiRequalifies',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] supprimerQuasiRequalifies REPORTÉ : '
+              'restauration en cours — aucune suppression');
+        }
+        // Aucune suppression n'a eu lieu : 0 est EXACT, pas inventé.
+        return 0;
+      },
+      action: () async {
+        await charger();
+        final nbAvant = _quasiGagnants.length;
+        _quasiGagnants
+            .removeWhere((q) => courseKeysGagnantes.contains(q.courseKey));
+        final nbSupprimes = nbAvant - _quasiGagnants.length;
+        if (nbSupprimes > 0) {
+          await _sauvegarder();
+          if (kDebugMode) {
+            debugPrint('[QuasiGros] supprimerQuasiRequalifies: '
+                '$nbSupprimes quasi supprimés pour '
+                '${courseKeysGagnantes.length} courses gagnantes');
+          }
+        }
+        return nbSupprimes;
+      },
+    );
   }
 
   /// Retourne les vrais gagnants filtrés par période.
@@ -1063,25 +1164,40 @@ class QuasiGrosParisService {
   /// ★ v10.73 : MERGE — ne supprime jamais les anciens signaux du jour.
   /// Purge automatique des signaux > 90 jours.
   Future<void> ajouterSignauxBatch(List<GrosPariSurveiller> signaux) async {
-    await charger();
-    // Merge : anciens + nouveaux, les nouveaux écrasent par id
-    final map = <String, GrosPariSurveiller>{
-      for (final s in _signaux) s.id: s,
-    };
-    for (final s in signaux) {
-      map[s.id] = s; // écrase si même id, sinon ajoute
-    }
-    _signaux
-      ..clear()
-      ..addAll(map.values);
-    // Purge > 90 jours
-    final limite = DateTime.now().subtract(const Duration(days: 90));
-    _signaux.removeWhere((s) => s.dateCourse.isBefore(limite));
-    await _sauvegarder();
-    if (kDebugMode) {
-      debugPrint('[QUASI_GROS_PARIS_SAVE] ${_signaux.length} signaux sauvegardés '
-          '(batch: ${signaux.length})');
-    }
+    // ★ ARB-34 — autorisation AVANT `charger()` : le fuseau `_signaux` est
+    //   réaffecté juste après, et ce serait une mutation RAM non couverte.
+    return CoordinationRestauration.instance.executerEcriture<void>(
+      operation: 'QGP.ajouterSignauxBatch',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QUASI_GROS_PARIS_SAVE] REPORTÉ : restauration en cours '
+              '— aucun ajout, aucune purge, aucune écriture');
+        }
+        // ⚠️ Aucun signal n'a été ajouté ni purgé. Les 90 jours de rétention
+        //    ne s'appliquent pas non plus : rien n'a été retiré.
+      },
+      action: () async {
+        await charger();
+        // Merge : anciens + nouveaux, les nouveaux écrasent par id
+        final map = <String, GrosPariSurveiller>{
+          for (final s in _signaux) s.id: s,
+        };
+        for (final s in signaux) {
+          map[s.id] = s; // écrase si même id, sinon ajoute
+        }
+        _signaux
+          ..clear()
+          ..addAll(map.values);
+        // Purge > 90 jours
+        final limite = DateTime.now().subtract(const Duration(days: 90));
+        _signaux.removeWhere((s) => s.dateCourse.isBefore(limite));
+        await _sauvegarder();
+        if (kDebugMode) {
+          debugPrint('[QUASI_GROS_PARIS_SAVE] ${_signaux.length} signaux sauvegardés '
+              '(batch: ${signaux.length})');
+        }
+      },
+    );
   }
 
   /// ★ v10.73 : Sauvegarde immédiate des signaux du jour (appelé depuis BestBetScreen).
@@ -1251,7 +1367,40 @@ class QuasiGrosParisService {
     'grosParisGagnants': _grosParisGagnants.map((g) => g.toJson()).toList(),
   };
 
-  Future<void> importerDepuisBackup(Map<String, dynamic> data) async {
+  Future<void> importerDepuisBackup(
+    Map<String, dynamic> data, {
+    JetonSuspension? jetonRestauration,
+  }) async {
+    // ★ ARB-34 §3 — OPÉRATION INTERNE DE RESTAURATION, DISTINGUÉE DES
+    //   PRODUCTEURS ORDINAIRES.
+    //
+    //   Cette méthode écrit dans les mêmes listes qu'un producteur, mais elle
+    //   appartient à l'opération de restauration. La bloquer pendant la
+    //   resynchronisation empêcherait la restauration d'aboutir.
+    //
+    //   ⚠️ L'EXEMPTION N'EST PAS GÉNÉRALE : elle exige un JETON DE SUSPENSION
+    //      VALIDE. Un producteur ordinaire n'en possède pas — il ne peut donc
+    //      pas emprunter cette porte. Sans jeton ET avec une période critique
+    //      ouverte, l'appel est REFUSÉ comme n'importe quel producteur.
+    //
+    //   ⚠️ `jetonRestauration` est FACULTATIF : absent, le comportement reste
+    //   celui d'un producteur ordinaire (autorisé hors période critique,
+    //   refusé pendant).
+    return CoordinationRestauration.instance.executerOperationInterne<void>(
+      operation: 'QGP.importerDepuisBackup',
+      jeton: jetonRestauration,
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[QuasiGros] importerDepuisBackup REPORTÉ : restauration '
+              'en cours sans jeton valide — aucune mutation');
+        }
+      },
+      action: () => _executerImportBackup(data),
+    );
+  }
+
+  /// Corps historique de [importerDepuisBackup], déplacé tel quel.
+  Future<void> _executerImportBackup(Map<String, dynamic> data) async {
     try {
       _signaux.clear();
       for (final item in (data['signaux'] as List? ?? [])) {

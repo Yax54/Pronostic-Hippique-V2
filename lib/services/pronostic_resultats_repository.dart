@@ -20,6 +20,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'coordination_restauration.dart'; // ★ ARB-34
+
 import '../models/pronostic_resultat_utilisateur.dart';
 // ignore: unused_import — prioritePari conservé pour rétrocompat éventuelle
 import '../models/quasi_gros_paris_models.dart' show prioritePari;
@@ -96,30 +98,57 @@ class PronosticResultatsRepository {
   // ══════════════════════════════════════════════════════════════════════
 
   Future<void> ajouterOuRemplacer(PronosticResultatUtilisateur item) async {
-    await charger();
+    // ★ ARB-34 — AUTORISATION AVANT TOUTE MUTATION RAM.
+    //
+    //   MESURÉ : `_items.removeWhere` puis `_items.add` puis `clear/addAll`
+    //   précèdent `_sauvegarder()` SANS frontière asynchrone. Une garde dans
+    //   `_sauvegarder()` serait trop tardive : le résultat serait en RAM et
+    //   jamais persisté, donc perdu au redémarrage suivant (défaut mesuré par
+    //   ARB-30 sur les badges).
+    //
+    //   ⚠️ RÉENTRANCE : cette méthode est appelée par
+    //      `QGP.recalculerGrosParisHistorique`, qui détient déjà une
+    //      autorisation. La réentrance par zone la reconnaît et n'ouvre PAS de
+    //      seconde écriture en vol — sans quoi `suspendre()` attendrait une
+    //      écriture qui attend sa propre autorisation (interblocage).
+    return CoordinationRestauration.instance.executerEcriture<void>(
+      operation: 'Repo.ajouterOuRemplacer',
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[PronosticRepo] ajouterOuRemplacer REPORTÉ : '
+              'restauration en cours — aucune mutation, aucune écriture');
+        }
+        // ⚠️ Aucun résultat n'a été ajouté. On ne lève pas : l'appelant
+        //    (`recalculerHistorique`, import, écrans) n'a pas à traiter un
+        //    échec qui n'en est pas un — l'opération est seulement reportée.
+      },
+      action: () async {
+        await charger();
 
-    // Supprimer le doublon exact (courseKey + typePari + source)
-    _items.removeWhere((e) =>
-        e.courseKey == item.courseKey &&
-        e.typePari  == item.typePari  &&
-        e.source    == item.source);
+        // Supprimer le doublon exact (courseKey + typePari + source)
+        _items.removeWhere((e) =>
+            e.courseKey == item.courseKey &&
+            e.typePari  == item.typePari  &&
+            e.source    == item.source);
 
-    _items.add(item);
+        _items.add(item);
 
-    // ★ v10.79 : déduplication courseKey+typePari+source (pas courseKey seul)
-    final dedoublonnes = dedoublonnerParCourseTypeSource(_items);
-    _items
-      ..clear()
-      ..addAll(dedoublonnes);
+        // ★ v10.79 : déduplication courseKey+typePari+source (pas courseKey seul)
+        final dedoublonnes = dedoublonnerParCourseTypeSource(_items);
+        _items
+          ..clear()
+          ..addAll(dedoublonnes);
 
-    await _sauvegarder();
+        await _sauvegarder();
 
-    if (kDebugMode) {
-      debugPrint('[PronosticRepo] ajouterOuRemplacer: '
-          '${item.courseKey} ${item.typePari} '
-          '(${item.gagnant ? "✅ gagnant" : "❌ perdant"}) '
-          '— total: ${_items.length}');
-    }
+        if (kDebugMode) {
+          debugPrint('[PronosticRepo] ajouterOuRemplacer: '
+              '${item.courseKey} ${item.typePari} '
+              '(${item.gagnant ? "✅ gagnant" : "❌ perdant"}) '
+              '— total: ${_items.length}');
+        }
+      },
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -207,7 +236,31 @@ class PronosticResultatsRepository {
     'nbGagnants':  _items.where((e) => e.gagnant).length,
   };
 
-  Future<void> restaurerDepuisBackup(Map<String, dynamic> data) async {
+  Future<void> restaurerDepuisBackup(
+    Map<String, dynamic> data, {
+    JetonSuspension? jetonRestauration,
+  }) async {
+    // ★ ARB-34 §3 — OPÉRATION INTERNE DE RESTAURATION.
+    // Même porte que `QGP.importerDepuisBackup` : exige un JETON VALIDE.
+    // Un producteur ordinaire n'en a pas et reste donc refusé pendant une
+    // période critique.
+    return CoordinationRestauration.instance.executerOperationInterne<void>(
+      operation: 'Repo.restaurerDepuisBackup',
+      jeton: jetonRestauration,
+      lorsqueRefuse: () {
+        if (kDebugMode) {
+          debugPrint('[PronosticRepo] restaurerDepuisBackup REPORTÉ : '
+              'restauration en cours sans jeton valide — aucune mutation');
+        }
+      },
+      action: () => _executerRestaurationDepuisBackup(data),
+    );
+  }
+
+  /// Corps historique de [restaurerDepuisBackup], déplacé tel quel.
+  Future<void> _executerRestaurationDepuisBackup(
+    Map<String, dynamic> data,
+  ) async {
     try {
       final list = data['pronosticResultats'] as List? ?? [];
       _items.clear();
