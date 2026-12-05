@@ -516,58 +516,188 @@ void main() {
       final instantane = '${dossier.path}/p2.snap';
       await _creerBaseV4(chemin);
 
-      // Registre à son VRAI format persistant : {"v":1,"h":[<ms epoch>...]}.
-      // Trois suppressions récentes consomment 3 unités du quota de 24 h.
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ AUDIT §6 — FIXTURE CORRIGÉE.
+      //
+      //  DÉFAUT DE LA FIXTURE PRÉCÉDENTE `[MESURÉ]` : son commentaire
+      //  affirmait « Instantané pris AVANT ces trois suppressions : registre
+      //  VIDE », mais le code ÉCRIVAIT le registre PUIS prenait l'instantané.
+      //  L'instantané contenait donc un registre DÉJÀ PLEIN, et le test ne
+      //  démontrait pas ce qu'il annonçait. Il passait, mais pour une autre
+      //  raison que celle invoquée — exactement le type de test que l'audit
+      //  interdit de conserver.
+      //
+      //  ORDRE CORRIGÉ, et il est le sujet du test :
+      //    1. base neuve → instantané  → l'instantané porte un registre VIDE ;
+      //    2. trois suppressions sont enregistrées LOCALEMENT après l'instantané ;
+      //    3. l'ANCIEN instantané est restauré.
+      //  On vérifie alors sur les VRAIS LECTEURS que le quota consommé par ces
+      //  trois suppressions n'est PAS rendu.
+      // ══════════════════════════════════════════════════════════════════
       final maintenant = DateTime.now().toUtc();
-      final registre = jsonEncode(<String, Object?>{
-        'v': 1,
-        'h': <int>[
-          maintenant
-              .subtract(const Duration(minutes: 30))
-              .millisecondsSinceEpoch,
-          maintenant
-              .subtract(const Duration(minutes: 20))
-              .millisecondsSinceEpoch,
-          maintenant
-              .subtract(const Duration(minutes: 10))
-              .millisecondsSinceEpoch,
-        ],
-      });
 
-      final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
-      await pre.ouvrir();
-      await pre.ecrireMeta('e1c_purge_supprimes_fenetre', registre);
-      await pre.ecrireMeta('e1c_purge_derniere_suppression',
-          '${maintenant.millisecondsSinceEpoch}');
-      await pre.ecrireMeta('e1c_purge_derniere_reussite',
-          maintenant.subtract(const Duration(hours: 1)).toIso8601String());
-      // Instantané pris AVANT ces trois suppressions : registre VIDE.
-      await pre.fermer();
-
+      // (1) Instantané d'une base NEUVE : aucun registre, aucun marqueur.
       await _prendreInstantane(chemin, instantane);
+      final registreDansInstantane =
+          await _lireMetaFichier(instantane);
+      expect(registreDansInstantane['e1c_purge_supprimes_fenetre'], isNull,
+          reason: 'fixture : l\'instantané doit être ANTÉRIEUR aux '
+              'suppressions, donc sans registre — sinon le test ne prouve rien');
+
+      // (2) Trois suppressions récentes, au VRAI format persistant
+      //     {"v":1,"h":[<ms epoch>...]}, écrites APRÈS l'instantané.
+      final horodatages = <int>[
+        maintenant.subtract(const Duration(minutes: 30)).millisecondsSinceEpoch,
+        maintenant.subtract(const Duration(minutes: 20)).millisecondsSinceEpoch,
+        maintenant.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch,
+      ];
+      final registre = RegistreFenetre.pourTest(horodatages).encoder();
 
       final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await depot.ouvrir();
+      await depot.ecrireMeta('e1c_purge_supprimes_fenetre', registre);
+      await depot.ecrireMeta(
+          'e1c_purge_derniere_suppression', '${horodatages.last}');
+      await depot.ecrireMeta('e1c_purge_derniere_reussite',
+          maintenant.subtract(const Duration(hours: 1)).toIso8601String());
+
+      // Preuve AVANT restauration : le quota est réellement entamé.
+      final registreAvant = RegistreFenetre.decoder(
+          await depot.lireMeta(kMetaSupprimesFenetre));
+      expect(registreAvant.quotaDisponible(maintenant),
+          kPlafondSuppressionsParPassage - 3,
+          reason: 'fixture : trois suppressions doivent avoir consommé 3 unités');
+
+      // (3) Restauration de l'ANCIEN instantané (registre vide).
       await depot.restaurerDepuisInstantane(instantane);
 
-      final apres = await _lireMeta(depot);
-      final curseurs = depot.dernierPlanRestaurationPourTest?['curseurs_reinitialises'];
+      // ══ VÉRIFICATION PAR LES VRAIS LECTEURS, PAS PAR UNE CHAÎNE ══════
+      final registreApres = RegistreFenetre.decoder(
+          await depot.lireMeta(kMetaSupprimesFenetre));
+      final marqueurApres = RegistreFenetre.decoderMarqueur(
+          await depot.lireMeta(kMetaDerniereSuppression));
+      final effectif = RegistreFenetre.confronter(
+          registreApres, marqueurApres, maintenant);
+      final curseurs =
+          depot.dernierPlanRestaurationPourTest?['curseurs_reinitialises'];
       await depot.fermer();
 
-      // ★ La comptabilité est INTACTE : 3 suppressions toujours comptées.
-      expect(apres['e1c_purge_supprimes_fenetre'], registre,
-          reason: 'le registre de fenêtre est une PREUVE : il ne doit pas '
-              'être remis à zéro, sinon un quota déjà consommé serait rendu');
-      expect(apres['e1c_purge_derniere_suppression'],
-          '${maintenant.millisecondsSinceEpoch}');
-      // L'attente de 24 h reste commandée par la date locale.
-      expect(apres['e1c_purge_derniere_reussite'],
-          maintenant.subtract(const Duration(hours: 1)).toIso8601String());
+      // Les trois suppressions restent COMPTÉES : aucun quota n'est rendu.
+      expect(registreApres.dansLaFenetre(maintenant).length, 3,
+          reason: 'le registre est une PREUVE ; le remettre à zéro rendrait '
+              'un quota déjà consommé, ce qu\'ARB-18 interdit');
+      expect(effectif.corrompu, isFalse,
+          reason: 'registre ET marqueur survivent ensemble : la confrontation '
+              'ne voit aucune contradiction');
+      expect(effectif.quotaDisponible(maintenant),
+          kPlafondSuppressionsParPassage - 3);
+      expect(marqueurApres, horodatages.last);
+
       // Les curseurs, eux, sont réinitialisés : ce sont des POSITIONS.
       expect(curseurs, isNotNull);
       expect(curseurs!.any((c) => c.contains('e1c_purge_curseur')), isTrue);
-      expect(apres['e1c_purge_curseur'], '{"d":null,"e":null}',
-          reason: 'le format doit être celui attendu par _decoderCurseur');
+    });
+
+    test('P2b — le registre traversé par la restauration reste LISIBLE par '
+        'son lecteur réel (format, vide, corrompu, frontière 24 h)', () async {
+      // Variantes exigées par l'audit §6 : registre valide, vide, corrompu,
+      // et à la frontière exacte des 24 h — chacune restaurée depuis un
+      // instantané ANTÉRIEUR, puis relue par `decoder` + `confronter`.
+      final maintenant = DateTime.now().toUtc();
+
+      Future<void> scenario(
+        String nom,
+        String? registreLocal,
+        String? marqueurLocal,
+        void Function(RegistreFenetre effectif) verifie,
+      ) async {
+        final chemin = '${dossier.path}/p2b_$nom.db';
+        final instantane = '${dossier.path}/p2b_$nom.snap';
+        await _creerBaseV4(chemin);
+        // Instantané AVANT toute écriture de registre.
+        await _prendreInstantane(chemin, instantane);
+
+        final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+        await depot.ouvrir();
+        if (registreLocal != null) {
+          await depot.ecrireMeta(kMetaSupprimesFenetre, registreLocal);
+        }
+        if (marqueurLocal != null) {
+          await depot.ecrireMeta(kMetaDerniereSuppression, marqueurLocal);
+        }
+        await depot.restaurerDepuisInstantane(instantane);
+
+        final r =
+            RegistreFenetre.decoder(await depot.lireMeta(kMetaSupprimesFenetre));
+        final m = RegistreFenetre.decoderMarqueur(
+            await depot.lireMeta(kMetaDerniereSuppression));
+        final e = RegistreFenetre.confronter(r, m, maintenant);
+        await depot.fermer();
+        verifie(e);
+      }
+
+      // (a) Le registre LOCAL survit : il est une preuve, non une position.
+      await scenario(
+        'valide',
+        RegistreFenetre.pourTest(<int>[
+          maintenant.subtract(const Duration(hours: 2)).millisecondsSinceEpoch,
+        ]).encoder(),
+        '${maintenant.subtract(const Duration(hours: 2)).millisecondsSinceEpoch}',
+        (e) {
+          expect(e.corrompu, isFalse);
+          expect(e.dansLaFenetre(maintenant).length, 1);
+          expect(e.quotaDisponible(maintenant), kPlafondSuppressionsParPassage - 1);
+        },
+      );
+
+      // (b) Aucun registre local : restauration de l'instantané vide, quota plein.
+      await scenario('absent', null, null, (e) {
+        expect(e.corrompu, isFalse);
+        expect(e.quotaDisponible(maintenant), kPlafondSuppressionsParPassage,
+            reason: 'registre vide + marqueur absent = première utilisation');
+      });
+
+      // (c) Registre ILLISIBLE : conservé tel quel, jamais réparé d'office, et
+      //     la confrontation refuse de rendre un quota.
+      await scenario('corrompu', 'pas du JSON', '123', (e) {
+        expect(e.corrompu, isTrue,
+            reason: 'un registre illisible ne doit JAMAIS rendre un quota');
+        expect(e.quotaDisponible(maintenant), 0);
+      });
+
+      // (d) FRONTIÈRE 24 h : une suppression à exactement 24 h est HORS
+      //     fenêtre (borne basse exclusive) ; à 24 h moins 1 ms, elle est
+      //     dedans. La restauration ne doit pas déplacer cette frontière.
+      await scenario(
+        'frontiere_hors',
+        RegistreFenetre.pourTest(<int>[
+          maintenant
+              .subtract(kFenetrePlafondSuppressions)
+              .millisecondsSinceEpoch,
+        ]).encoder(),
+        '${maintenant.subtract(kFenetrePlafondSuppressions).millisecondsSinceEpoch}',
+        (e) {
+          expect(e.corrompu, isFalse);
+          expect(e.dansLaFenetre(maintenant), isEmpty,
+              reason: 'à exactement 24 h, la suppression est sortie');
+          expect(e.quotaDisponible(maintenant), kPlafondSuppressionsParPassage);
+        },
+      );
+      await scenario(
+        'frontiere_dedans',
+        RegistreFenetre.pourTest(<int>[
+          maintenant
+                  .subtract(kFenetrePlafondSuppressions)
+                  .millisecondsSinceEpoch +
+              1,
+        ]).encoder(),
+        '${maintenant.subtract(kFenetrePlafondSuppressions).millisecondsSinceEpoch + 1}',
+        (e) {
+          expect(e.corrompu, isFalse);
+          expect(e.dansLaFenetre(maintenant).length, 1,
+              reason: 'à 24 h moins 1 ms, la suppression est encore dedans');
+        },
+      );
     });
 
     test('P3 — restaurer conserve l\'état et la date É1-B', () async {
