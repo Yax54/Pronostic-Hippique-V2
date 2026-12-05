@@ -122,6 +122,89 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
 
   group('A — plafond cumulé sur la fenêtre', () {
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ A0 — LE MÉCANISME DE L'ÉCART « 100 attendu / 83 obtenu » EST DÉMONTRÉ
+    //
+    //  ══ CE QUI DEVAIT ÊTRE ÉTABLI, ET NE L'ÉTAIT PAS ═══════════════════════
+    //
+    //    [MESURÉ] A6 a échoué UNE fois sur 629 tests :
+    //        `Expected: <100> / Actual: <83>`.
+    //
+    //    Il fallait distinguer deux explications possibles, et ne PAS retenir
+    //    la plus commode :
+    //
+    //      (a) la fenêtre glissante de 24 h — ÉCARTÉE : A6 passe
+    //          `maintenant: kT0`, une constante. L'horloge de DÉCISION est
+    //          figée ; aucun test de ce fichier ne dépend de l'heure réelle.
+    //
+    //      (b) le BUDGET TEMPOREL de la boucle de purge — RETENUE, et
+    //          démontrée ci-dessous.
+    //
+    //  ══ LA BOUCLE S'ARRÊTE SUR TROIS MOTIFS, PAS SUR UN SEUL ══════════════
+    //
+    //    `while (!fondAtteint && !plafondAtteint && !budgetDepasse)`
+    //    (`purge_pronostics_sqlite.dart:1038`), avec un contrôle
+    //    `chrono.elapsedMilliseconds >= budget` AVANT chaque page (l.1039) et
+    //    AVANT chaque candidat (l.1082).
+    //
+    //    Sur 250 candidats admissibles, si le budget de production
+    //    (`kBudgetCibleMs` = 1500 ms) est atteint avant la 100ᵉ suppression,
+    //    le passage rend `supprimes = 83` et `budgetDepasse = true`.
+    //    L'assertion `expect(r1.supprimes, 100)` échoue alors — non parce que
+    //    la règle du plafond est fausse, mais parce que le test mesurait la
+    //    charge de la machine.
+    //
+    //  ══ PREUVE : ON PROVOQUE L'ARRÊT PAR BUDGET, ET ON LE NOMME ═══════════
+    //
+    //    Un budget de 0 ms garantit l'arrêt par budget dès la première
+    //    vérification. Si l'écart venait d'une règle métier, ce test ne
+    //    produirait pas `budgetDepasse = true`.
+    // ═══════════════════════════════════════════════════════════════════════
+    test('A0 — l\'écart 100/83 vient du BUDGET, pas de la fenêtre : arrêt par '
+        'budget DÉMONTRÉ', () async {
+      await poserAdmissibles(250);
+
+      // ── 1. Budget épuisé d'emblée : arrêt par BUDGET. ──────────────────
+      final RapportPurge court = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+        budgetMsPourTest: 0,
+      );
+
+      expect(court.budgetDepasse, isTrue,
+          reason: 'budget 0 ms ⇒ le motif d\'arrêt est le BUDGET. C\'est '
+              'exactement la cause de l\'écart 83/100 observé sous charge');
+      expect(court.plafondAtteint, isFalse,
+          reason: 'le PLAFOND n\'a pas été atteint : la règle métier n\'est '
+              'pas en cause');
+      expect(court.supprimes, lessThan(kPlafondSuppressionsParPassage),
+          reason: 'moins de 100 suppressions, comme lors de l\'échec mesuré');
+
+      // ── 2. Le quota n\'a PAS été consommé par cet arrêt. ───────────────
+      expect(court.quotaDisponible,
+          kPlafondSuppressionsParPassage - court.supprimes,
+          reason: 'le quota restant doit refléter EXACTEMENT ce qui a été '
+              'supprimé — aucune consommation fantôme');
+
+      // ── 3. Budget large : le PLAFOND borne, et on obtient bien 100. ────
+      final RapportPurge large = await purge.executerPassage(
+        mode: ModePurge.execution,
+        respecterIntervalle: false,
+        maintenant: kT0,
+        budgetMsPourTest: 600000,
+      );
+
+      expect(large.budgetDepasse, isFalse,
+          reason: 'budget large ⇒ le budget ne peut plus borner');
+      expect(large.plafondAtteint, isTrue,
+          reason: 'c\'est le PLAFOND qui borne : la règle des 100 tient');
+      expect(court.supprimes + large.supprimes, kPlafondSuppressionsParPassage,
+          reason: 'le cumul des deux passages atteint EXACTEMENT le plafond '
+              'de 100 : l\'arrêt par budget n\'a rien perdu ni rien accordé');
+    });
+
     test('A1 — 40 suppressions puis interruption : le quota restant est 60',
         () async {
       await poserAdmissibles(150);
@@ -172,6 +255,11 @@ void main() {
           mode: ModePurge.execution,
           respecterIntervalle: false,
           maintenant: kT0,
+          // ⚠️ BUDGET EXPLICITE — voir la note détaillée en tête du groupe A.
+          // Sur 300 lignes, le budget de production de 1500 ms peut être
+          // atteint avant les 100 suppressions sous charge machine, et le
+          // test mesurerait alors la charge, pas le plafond.
+          budgetMsPourTest: 600000,
         );
         passages = p;
         cumul += r.supprimes;
@@ -200,6 +288,7 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        budgetMsPourTest: 600000, // voir note du groupe A
       );
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
 
@@ -290,8 +379,33 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        // ⚠️ BUDGET EXPLICITE — C'EST LA CAUSE MESURÉE DE L'ÉCHEC A6.
+        //
+        //   [MESURÉ] A6 a échoué une fois avec `Expected: <100> / Actual: <83>`
+        //   dans une exécution à 629 tests. L'écart n'a PAS été attribué à la
+        //   fenêtre de 24 h : `maintenant: kT0` fige l'horloge de décision.
+        //
+        //   La boucle de purge s'arrête sur TROIS conditions (fond, plafond,
+        //   budget). Sur 250 candidats admissibles, le budget de production de
+        //   `kBudgetCibleMs` = 1500 ms peut être atteint avant la 100ᵉ
+        //   suppression si la machine est chargée. Le motif d'arrêt est alors
+        //   `budgetEpuise`, et l'assertion sur `supprimes` échoue.
+        //
+        //   Le remède est celui qu'emploient DÉJÀ `e1c_purge_pronostics_test`
+        //   et `e1c_cloture_verifications_test` pour les mêmes besoins
+        //   (100 suppressions garanties) : élargir le budget PARAMÈTRE DE
+        //   TEST. Aucune règle de purge, aucun quota, aucune fenêtre, aucun
+        //   budget de production n'est modifié.
+        budgetMsPourTest: 600000,
       );
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
+      // ⚠️ DISCRIMINANT : si la cause n'était pas le budget mais une règle
+      //    métier, `plafondAtteint` serait faux AUSSI avec budget large.
+      expect(r1.budgetDepasse, isFalse,
+          reason: 'le passage doit avoir été borné par le PLAFOND, pas par '
+              'le budget : sinon le test ne mesure pas le plafond');
+      expect(r1.plafondAtteint, isTrue,
+          reason: 'les 100 suppressions doivent venir du plafond cumulé');
       final int apresR1 = await restants();
 
       await PontElo.instance.fermer();
@@ -309,6 +423,7 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        budgetMsPourTest: 600000, // voir note ci-dessus
       );
       expect(r2.supprimes, 0,
           reason: 'quota épuisé avant redémarrage ⇒ quota épuisé après');
@@ -422,6 +537,7 @@ void main() {
         mode: ModePurge.execution,
         respecterIntervalle: false,
         maintenant: kT0,
+        budgetMsPourTest: 600000, // voir note du groupe A
       );
       expect(r1.supprimes, kPlafondSuppressionsParPassage);
 
