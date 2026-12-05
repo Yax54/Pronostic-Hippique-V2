@@ -3280,6 +3280,27 @@ class DepotSqlite implements DepotConnaissances {
     //      deux appelants lire l'instantané en même temps. La lecture
     //      simultanée est inoffensive ; c'est l'entrelacement des ÉCRITURES
     //      qui ne l'est pas — et il est, lui, entièrement couvert ici.
+
+    // ★ AUDIT §1a (nouveau tour) — LA CIBLE ET LA SOURCE NE PEUVENT PAS ÊTRE
+    //   LE MÊME FICHIER. MESURÉ AVANT CORRECTION : cet appel ne produisait
+    //   AUCUN refus. Il bloquait 30 secondes (`Warning database has been
+    //   locked for 0:00:10`), puis levait un `TimeoutException`. C'est le pire
+    //   des deux mondes : ni protection, ni message compréhensible — et, en
+    //   production, l'application restait figée au lieu de refuser proprement.
+    //
+    //   La comparaison se fait sur la clé NORMALISÉE (`_clePropriete`), la même
+    //   que celle du registre de propriété : deux écritures différentes du même
+    //   chemin (`dir/./x.db` et `dir/x.db`) doivent être reconnues comme un
+    //   seul et même fichier, sinon la garde serait contournable par la simple
+    //   graphie du chemin.
+    if (_clePropriete(cheminInstantane) == _clePropriete(chemin)) {
+      throw ArgumentError(
+        'restauration refusée : la source et la destination désignent le MÊME '
+        'fichier (« ${p.basename(chemin)} »). Restaurer une base depuis '
+        'elle-même écrirait dans sa propre source de vérité.',
+      );
+    }
+
     return _serialiseParCible(
       chemin,
       () => _restaurerDepuisInstantaneSousVerrou(
