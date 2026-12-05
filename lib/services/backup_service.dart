@@ -2116,7 +2116,16 @@ class BackupService {
       // l'est pas. `succes` reste `true` : les données persistantes SONT
       // restaurées. Ce champ empêche seulement de présenter l'ensemble comme
       // pleinement cohérent.
-      avertissementMemoire: bilanRam.reussi ? null : bilanRam.toString(),
+      avertissementMemoire: bilanRam.reussi
+          ? (bilanRam.avertissements.isEmpty
+              ? null
+              : bilanRam.avertissements.join(' ; '))
+          : '${bilanRam.toString()} | ${bilanRam.avertissements.join(" ; ")}',
+      // ★ ARB-32 §4 — LES DEUX NOTIONS SONT DESORMAIS ALIMENTEES SEPAREMENT.
+      //   Sans ces deux lignes, `memoireResynchronisee` repondait `true` meme
+      //   sur un echec : le getter lit `_memoireEnEchec`, pas le texte.
+      avertissementsMemoire: bilanRam.avertissements,
+      memoireEnEchec: !bilanRam.reussi,
     );
   }
 
@@ -2619,7 +2628,14 @@ class BackupService {
         version: backupVer,
         nbEloRestaures: nbEloRestaures,
         avertissementElo: avertissementElo,
-        avertissementMemoire: bilanRam.reussi ? null : bilanRam.toString(),
+        avertissementMemoire: bilanRam.reussi
+            ? (bilanRam.avertissements.isEmpty
+                ? null
+                : bilanRam.avertissements.join(' ; '))
+            : '${bilanRam.toString()} | ${bilanRam.avertissements.join(" ; ")}',
+        // ★ ARB-32 §4 — idem chemin JSON : les deux notions sont separees.
+        avertissementsMemoire: bilanRam.avertissements,
+        memoireEnEchec: !bilanRam.reussi,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] Parsing JSON : $e');
@@ -3323,8 +3339,25 @@ class ImportResult {
   // reussie a cause d'une memoire en retard detruirait un etat sain.
   final String? avertissementMemoire;
 
-  /// Vrai si toutes les memoires visees ont ete resynchronisees.
-  bool get memoireResynchronisee => avertissementMemoire == null;
+  /// Vrai si toutes les memoires visees ont ete resynchronisees SANS echec.
+  ///
+  /// ★ ARB-32 §4 — NE PAS CONFONDRE UN AVERTISSEMENT AVEC UN ECHEC.
+  ///
+  ///   Une premiere version derivait ce getter de `avertissementMemoire ==
+  ///   null`. Comme les avertissements (ex. `ia_date_installation` absente)
+  ///   sont desormais propages dans ce meme champ, un simple avertissement
+  ///   aurait fait repondre `false` a « memoire resynchronisee » sur une
+  ///   restauration parfaitement saine.
+  ///
+  ///   Les deux notions sont donc SEPAREES : ce getter dit si un service a
+  ///   ECHOUE ; les avertissements restent lisibles dans
+  ///   `avertissementMemoire` et dans `avertissementsMemoire`.
+  bool get memoireResynchronisee => !_memoireEnEchec;
+
+  /// Avertissements non bloquants (donnee legitimement absente, etc.).
+  final List<String> avertissementsMemoire;
+
+  final bool _memoireEnEchec;
 
   ImportResult({
     required this.succes,
@@ -3343,7 +3376,9 @@ class ImportResult {
     this.nbEloRestaures = 0,
     this.avertissementElo,
     this.avertissementMemoire,
-  });
+    this.avertissementsMemoire = const <String>[],
+    bool memoireEnEchec = false,
+  }) : _memoireEnEchec = memoireEnEchec;
 
   String get dateBackupLisible {
     if (dateBackup == null) return 'inconnue';

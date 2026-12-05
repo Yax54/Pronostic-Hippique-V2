@@ -111,6 +111,7 @@ class BilanResynchronisation {
     required this.resultats,
     required this.duree,
     this.erreurGlobale,
+    this.avertissements = const <String>[],
   });
 
   final List<ResultatResynchronisationService> resultats;
@@ -118,6 +119,20 @@ class BilanResynchronisation {
 
   /// Renseignée quand la resynchronisation n'a pas pu être tentée du tout.
   final String? erreurGlobale;
+
+  /// ★ ARB-32 §4 — AVERTISSEMENTS QUI NE SONT PAS DES ÉCHECS.
+  ///
+  /// ⚠️ DISTINCTION ESSENTIELLE, ET ELLE A ÉTÉ CORRIGÉE APRÈS MESURE :
+  ///   Une première version rangeait l'absence de `ia_date_installation`
+  ///   parmi les ÉCHECS, ce qui faisait basculer `reussi` à `false` et
+  ///   présentait TOUTE restauration d'une sauvegarde ancienne comme un
+  ///   échec. C'était faux : une date absente n'est pas une donnée corrompue,
+  ///   c'est une donnée légitimement absente au sens d'ARB-32 §4.
+  ///
+  ///   Ces cas sont donc REMONTÉS À L'APPELANT sans invalider le bilan. Ils
+  ///   restent visibles — ce qui est l'exigence — sans transformer un succès
+  ///   en échec.
+  final List<String> avertissements;
 
   /// ⚠️ CRITÈRE UNIQUE DE SUCCÈS : tous les services visés ont réussi.
   /// Un service en échec rend le bilan en échec, même si les autres ont
@@ -186,6 +201,7 @@ class CoordinateurResynchronisationRam {
     final chrono = Stopwatch()..start();
     _enCours = true;
     final resultats = <ResultatResynchronisationService>[];
+    final avertissements = <String>[];
 
     try {
       // ── 1. Mémoire IA ───────────────────────────────────────────────────
@@ -231,13 +247,48 @@ class CoordinateurResynchronisationRam {
       // PAS de composition : mesuré, `init()` remplace réellement les 4
       // champs persistés et retombe sur les valeurs par défaut si les clés
       // manquent. Une invalidation préalable serait inutile — et
-      // « viderMemoirePourResetComplet() » n'existe pas sur ce service.
-      // ⚠️ Effet de bord déclaré : `init()` écrit `ia_date_installation`
-      // quand la clé manque. C'est le comportement existant du service,
-      // inchangé ; il n'est ni corrigé ni contourné ici.
+      // `viderMemoirePourResetComplet()` n'existe pas sur ce service.
+      //
+      // ★ ARB-32 — LA DATE D'INSTALLATION EST OBSERVÉE AVANT L'APPEL.
+      //
+      //   MESURÉ : `init()` (l.217-223) ÉCRIT `ia_date_installation` quand la
+      //   clé est absente. Sur une sauvegarde antérieure à l'introduction de
+      //   cette clé, la resynchronisation INVENTE donc une date du jour ET la
+      //   persiste dans le stockage restauré.
+      //
+      //   ⚠️ ON NE CORRIGE PAS LE SERVICE ICI : ARB-32 §3 n'autorise pas une
+      //      modification de ce comportement, et le contrat historique ne dit
+      //      pas ce qu'il faut faire d'une sauvegarde sans date. Ce qui est
+      //      fait est de RENDRE LE CAS MESURABLE : on relève l'absence AVANT
+      //      l'appel, et on le déclare dans le bilan. Une date authentique
+      //      présente dans les données restaurées reste, elle, conservée.
+      final spAvantPersonnalite = await SharedPreferences.getInstance();
+      final dateEtaitAbsente =
+          spAvantPersonnalite.getString('ia_date_installation') == null;
+
       resultats.add(await _tenter('IaPersonalityService', () async {
         await IaPersonalityService.init();
       }));
+
+      if (dateEtaitAbsente) {
+        // ⚠️ AVERTISSEMENT, PAS UN ÉCHEC — ET C'EST UNE CORRECTION MESURÉE.
+        //
+        //   Une première version ajoutait ici un `resultat` en échec, ce qui
+        //   faisait passer `reussi` à `false` : TOUTE restauration d'une
+        //   sauvegarde antérieure à l'introduction de la clé aurait été
+        //   annoncée comme un échec de resynchronisation (mesuré : G6
+        //   échouait avec `reussi == false` sur une restauration saine).
+        //
+        //   Or ARB-32 §4 range explicitement « donnée légitimement absente »
+        //   à part de « donnée corrompue ». L'avertissement est donc remonté
+        //   à l'appelant SANS invalider le bilan.
+        avertissements.add(
+          'personnalité: la sauvegarde restaurée ne contient PAS '
+          'ia_date_installation ; init() y a écrit la date du jour. Une '
+          'restauration ne doit pas être assimilée à une première '
+          'installation — arbitrage ARB-32 §3 requis.',
+        );
+      }
 
       // ── 7. Quasi Gros Paris ─────────────────────────────────────────────
       // ★ ARB-31 — COMPOSITION AUTORISÉE, ET ELLE EST NÉCESSAIRE.
@@ -300,6 +351,7 @@ class CoordinateurResynchronisationRam {
     final bilan = BilanResynchronisation(
       resultats: List.unmodifiable(resultats),
       duree: chrono.elapsed,
+      avertissements: List.unmodifiable(avertissements),
     );
     if (kDebugMode) {
       debugPrint('[Resync RAM] ${motif == null ? "" : "($motif) "}$bilan');
