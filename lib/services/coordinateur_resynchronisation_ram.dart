@@ -249,45 +249,67 @@ class CoordinateurResynchronisationRam {
       // manquent. Une invalidation préalable serait inutile — et
       // `viderMemoirePourResetComplet()` n'existe pas sur ce service.
       //
-      // ★ ARB-32 — LA DATE D'INSTALLATION EST OBSERVÉE AVANT L'APPEL.
+      // ★ ARB-33 — LE MODE EST DÉSORMAIS EXPLICITE, ET C'EST LA CORRECTION.
       //
-      //   MESURÉ : `init()` (l.217-223) ÉCRIT `ia_date_installation` quand la
-      //   clé est absente. Sur une sauvegarde antérieure à l'introduction de
-      //   cette clé, la resynchronisation INVENTE donc une date du jour ET la
-      //   persiste dans le stockage restauré.
+      //   AVANT ARB-33 (défaut mesuré) : `init()` écrivait
+      //   `ia_date_installation = DateTime.now()` dès que la clé manquait. Une
+      //   sauvegarde ANCIENNE, dépourvue de cette clé, se trouvait donc
+      //   assimilée à une PREMIÈRE INSTALLATION : la date était inventée ET
+      //   PERSISTÉE dans le stockage restauré (mesuré H3).
       //
-      //   ⚠️ ON NE CORRIGE PAS LE SERVICE ICI : ARB-32 §3 n'autorise pas une
-      //      modification de ce comportement, et le contrat historique ne dit
-      //      pas ce qu'il faut faire d'une sauvegarde sans date. Ce qui est
-      //      fait est de RENDRE LE CAS MESURABLE : on relève l'absence AVANT
-      //      l'appel, et on le déclare dans le bilan. Une date authentique
-      //      présente dans les données restaurées reste, elle, conservée.
+      //   MAINTENANT : `init(mode: apresRestauration)` ne crée JAMAIS la clé.
+      //   Si la sauvegarde n'en portait pas, aucune date n'est inventée,
+      //   aucune écriture n'a lieu, et l'absence est conservée telle quelle —
+      //   ce qui permet aussi à un rollback de la restituer fidèlement.
+      //
+      //   ⚠️ SI UNE DATE AUTHENTIQUE est présente dans les données restaurées,
+      //      elle est relue et CONSERVÉE TELLE QUELLE : `init()` ne remplace
+      //      jamais une date existante (ARB-33 §1).
+      //
+      //   ⚠️ AUCUNE FORMULE, AUCUN NIVEAU, AUCUNE FORME, AUCUNE PROGRESSION
+      //      N'EST TOUCHÉ : seul le mode d'initialisation change.
       final spAvantPersonnalite = await SharedPreferences.getInstance();
-      final dateEtaitAbsente =
-          spAvantPersonnalite.getString('ia_date_installation') == null;
+      final dateAvant = spAvantPersonnalite.getString('ia_date_installation');
 
       resultats.add(await _tenter('IaPersonalityService', () async {
-        await IaPersonalityService.init();
+        await IaPersonalityService.init(
+          mode: ModeInitPersonnalite.apresRestauration,
+        );
       }));
 
-      if (dateEtaitAbsente) {
-        // ⚠️ AVERTISSEMENT, PAS UN ÉCHEC — ET C'EST UNE CORRECTION MESURÉE.
-        //
-        //   Une première version ajoutait ici un `resultat` en échec, ce qui
-        //   faisait passer `reussi` à `false` : TOUTE restauration d'une
-        //   sauvegarde antérieure à l'introduction de la clé aurait été
-        //   annoncée comme un échec de resynchronisation (mesuré : G6
-        //   échouait avec `reussi == false` sur une restauration saine).
-        //
-        //   Or ARB-32 §4 range explicitement « donnée légitimement absente »
-        //   à part de « donnée corrompue ». L'avertissement est donc remonté
-        //   à l'appelant SANS invalider le bilan.
-        avertissements.add(
-          'personnalité: la sauvegarde restaurée ne contient PAS '
-          'ia_date_installation ; init() y a écrit la date du jour. Une '
-          'restauration ne doit pas être assimilée à une première '
-          'installation — arbitrage ARB-32 §3 requis.',
-        );
+      // ── Vérification de la date APRÈS rechargement (ARB-33) ─────────────
+      final spApresPersonnalite = await SharedPreferences.getInstance();
+      final dateApres = spApresPersonnalite.getString('ia_date_installation');
+
+      if (dateAvant == null) {
+        // La sauvegarde restaurée ne portait PAS la clé.
+        if (dateApres != null) {
+          resultats.add(ResultatResynchronisationService(
+            service: 'IaPersonalityService:date-installation',
+            reussi: false,
+            duree: Duration.zero,
+            erreur: 'la resynchronisation a ÉCRIT une date d\'installation '
+                'alors que la sauvegarde n\'en portait aucune',
+          ));
+        } else {
+          avertissements.add(
+            'personnalité: la sauvegarde restaurée ne contient pas '
+            'ia_date_installation ; aucune date n\'a été inventée et rien '
+            'n\'a été écrit (ARB-33). L\'ancienneté de l\'IA est INDÉTERMINÉE '
+            '— elle n\'est pas assimilée à zéro jour, et les badges '
+            'd\'ancienneté ne sont pas attribués tant qu\'aucune date '
+            'authentique n\'est connue.',
+          );
+        }
+      } else if (dateApres != dateAvant) {
+        // Une date AUTHENTIQUE existait : elle ne doit pas être remplacée.
+        resultats.add(ResultatResynchronisationService(
+          service: 'IaPersonalityService:date-installation',
+          reussi: false,
+          duree: Duration.zero,
+          erreur: 'la date d\'installation authentique a été MODIFIÉE par la '
+              'resynchronisation ($dateAvant -> $dateApres)',
+        ));
       }
 
       // ── 7. Quasi Gros Paris ─────────────────────────────────────────────

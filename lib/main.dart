@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode; // ★ ARB-33
 import 'package:flutter/services.dart'; // ★ v9.84 : MethodChannel deep link
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart'; // ★ ARB-33
 import 'providers/pmu_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/programme_screen.dart';
@@ -303,6 +305,50 @@ Future<void> _effetsDeDemarrage() async {
 ///    consommateur. Les rejouer après une récupération créerait une SECONDE
 ///    minuterie de rafraîchissement — un défaut, pas une réparation.
 Future<void> _initialiserConsommateurs() async {
+  // ════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-33 — PREMIÈRE INSTALLATION RÉELLE, MESURÉE AVANT TOUTE ÉCRITURE.
+  //
+  //  POURQUOI CETTE DÉTECTION EXISTE :
+  //    `IaPersonalityService.init()` écrivait `ia_date_installation` dès que
+  //    la clé manquait — ce qui rendait indiscernables une VRAIE première
+  //    installation et la restauration d'une sauvegarde ANCIENNE dépourvue de
+  //    cette clé (défaut mesuré, ARB-32/H3). ARB-33 exige de distinguer les
+  //    deux. Il faut donc un critère OBSERVABLE, et il n'en existait aucun
+  //    marqueur durable (`grep` sur `premier_lancement`, `first_launch`,
+  //    `install_id` : 0 résultat ; `kMetaRestaurationAppliquee` est effacé en
+  //    fin de restauration, `restaurateur.dart:906`).
+  //
+  //  LE CRITÈRE RETENU, ET SA LIMITE DÉCLARÉE :
+  //    « Le magasin SharedPreferences est totalement VIDE au moment où les
+  //      consommateurs vont être initialisés. »
+  //    · Sur une installation neuve, il l'est — aucun code n'a encore écrit.
+  //    · Après une restauration, il contient au minimum les clés restaurées.
+  //    ⚠️ LIMITE : une sauvegarde restaurée qui serait VIDE DE TOUTE CLÉ
+  //      serait indiscernable d'une installation neuve. Ce cas n'existe pas
+  //      avec le format `.ptg` (bloc `prefs_complet` toujours présent, et
+  //      l'export capture au minimum ses propres clés) ; il n'est donc pas
+  //      traité, et il est DÉCLARÉ ici plutôt que passé sous silence.
+  //
+  //  ⚠️ PLACEMENT : PREMIÈRE instruction de cette fonction, avant
+  //    `AlertService.init()`. Mesuré : `AlertService._load()` appelle
+  //    `_migrerFileNotificationsSiBesoin()` et peut ÉCRIRE des clés. Mesurer
+  //    plus tard rendrait le critère faux.
+  //
+  //  ⚠️ CE QUE CECI NE FAIT PAS : aucune formule, aucun niveau, aucune forme,
+  //    aucune progression, aucun apprentissage n'est touché. Seul le mode
+  //    transmis à `init()` change.
+  // ════════════════════════════════════════════════════════════════════════
+  final prefsAmorcage = await SharedPreferences.getInstance();
+  final bool premiereInstallationReelle = prefsAmorcage.getKeys().isEmpty;
+  final ModeInitPersonnalite modePersonnalite = premiereInstallationReelle
+      ? ModeInitPersonnalite.premiereInstallation
+      : ModeInitPersonnalite.rechargement;
+  if (kDebugMode) {
+    debugPrint('[main] ARB-33 amorçage : magasin '
+        '${premiereInstallationReelle ? "VIDE → première installation" : "non vide → rechargement"}'
+        ' (${prefsAmorcage.getKeys().length} clé(s))');
+  }
+
   await AlertService.init();
   await IaMemoryService.init();
   // ★ A1/R1 — L'archive est chargée AVANT `runApp()` afin que les séries
@@ -374,7 +420,7 @@ Future<void> _initialiserConsommateurs() async {
   //
   //   ⚠️ NE PAS LA REMETTRE ICI : à cet endroit, les services consommateurs
   //      ont déjà lu les données que la reprise modifierait.
-  await IaPersonalityService.init(); // ★ v9.85
+  await IaPersonalityService.init(mode: modePersonnalite); // ★ ARB-33
   await IaUserPrefsService.init();   // ★ v9.85
   await IaBadgesService.init();      // ★ v9.85
 }

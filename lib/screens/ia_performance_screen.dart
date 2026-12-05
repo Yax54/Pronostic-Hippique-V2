@@ -829,7 +829,16 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
         seriePerdante:       0,
         aGagneQuinte:        preds.any((tc) => tc.isGagne == true && tc.typePari == 'Quinté+'),
         aGagneOutsider:      preds.any((tc) => tc.isGagne == true && tc.cote > 10),
-        ageIaEnJours:        ia.ageEnJours,
+        // ★ ARB-33 — ancienneté INCONNUE ≠ ancienneté NULLE (ARB-33 §1).
+        //
+        //   AVANT : `ageIaEnJours: ia.ageEnJours`, où `ageEnJours` valait 0
+        //   quand la date était absente — un zéro INVENTÉ, indiscernable d'une
+        //   IA née le jour même. `dateInstall` n'étant plus initialisé à
+        //   `DateTime.now()`, la valeur transmise est `null` quand la date est
+        //   indéterminée ; `verifierTout` n'attribue alors aucun badge
+        //   d'ancienneté. ⚠️ AUCUN SEUIL N'EST MODIFIÉ (30 / 180 / 365
+        //   intacts) : on cesse seulement de fournir une valeur inventée.
+        ageIaEnJours:        ia.ageEnJoursOuNull,
         prenomPersonnalise:  ia.prenom != 'Aria',
         backtestingLance:    false,
       );

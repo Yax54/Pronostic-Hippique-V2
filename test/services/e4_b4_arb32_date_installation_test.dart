@@ -42,7 +42,11 @@ void main() {
       'contrat historique', () async {
     expect(await dateDisque(), isNull);
 
-    await IaPersonalityService.init();
+    // ★ ARB-33 — le mode doit être EXPLICITE pour obtenir le comportement de
+    // première installation : le défaut est désormais prudent (ne rien écrire).
+    await IaPersonalityService.init(
+      mode: ModeInitPersonnalite.premiereInstallation,
+    );
 
     // Ce cas est LÉGITIME et ne doit pas être confondu avec une restauration.
     expect(await dateDisque(), isNotNull);
@@ -54,7 +58,9 @@ void main() {
     final sp = await SharedPreferences.getInstance();
     await sp.setString('ia_date_installation', '2023-03-15T00:00:00.000');
 
-    await IaPersonalityService.init();
+    await IaPersonalityService.init(
+      mode: ModeInitPersonnalite.apresRestauration,
+    );
 
     // ⚠️ Exigence centrale d'ARB-32 : une date authentique présente dans les
     // données restaurées doit être conservée TELLE QUELLE.
@@ -64,39 +70,50 @@ void main() {
         reason: 'l\'âge doit refléter la date restaurée, pas la date du jour');
   });
 
-  test('H3 — SAUVEGARDE ANCIENNE SANS LA CLÉ : la date est INVENTÉE, et c\'est '
-      'mesuré comme un défaut', () async {
+  test('H3 — [TRANSFORMÉ PAR ARB-33] SAUVEGARDE ANCIENNE SANS LA CLÉ : la date '
+      'n\'est PLUS inventée et RIEN n\'est écrit', () async {
+    // ⚠️ CE TEST VALIDAIT LE DÉFAUT. ARB-33 a refusé de le reporter :
+    //    « Ne plus considérer H3 comme un défaut acceptable simplement parce
+    //    qu'il est signalé. » Les assertions qui décrivaient l'ancien
+    //    comportement (âge = 0, clé réécrite) sont donc INVERSÉES, et le
+    //    scénario complet est rejoué dans e4_b4_arb33_..._test.dart (J3).
     final sp = await SharedPreferences.getInstance();
     await sp.setString('ia_date_installation', '2023-03-15T00:00:00.000');
-    await IaPersonalityService.init();
+    await IaPersonalityService.init(mode: ModeInitPersonnalite.rechargement);
     expect(svc.ageEnJours, greaterThan(1000));
 
-    // La restauration remplace le stockage par une sauvegarde SANS la clé.
+    // La restauration installe une sauvegarde SANS la clé.
     await sp.remove('ia_date_installation');
 
-    await IaPersonalityService.init();
+    await IaPersonalityService.init(
+      mode: ModeInitPersonnalite.apresRestauration,
+    );
 
-    // MESURE, PAS SUPPOSITION : la date est remplacée par celle du jour.
-    expect(svc.ageEnJours, 0,
-        reason: 'la date ancienne a été PERDUE — c\'est le défaut constaté');
-    // ET elle est PERSISTÉE dans le stockage restauré.
-    expect(await dateDisque(), isNotNull,
-        reason: 'le stockage restauré a été MODIFIÉ par la resynchronisation');
+    // ARB-33 : aucune date inventée…
+    expect(svc.dateInstallConnue, isFalse,
+        reason: 'une restauration ne doit pas être assimilée à une première '
+            'installation');
+    expect(svc.ageEnJoursOuNull, isNull,
+        reason: 'une ancienneté inconnue ne vaut PAS zéro jour');
+    // …et AUCUNE écriture dans le stockage restauré.
+    expect(await dateDisque(), isNull,
+        reason: 'le stockage restauré ne doit pas être MODIFIÉ');
   });
 
   test('H4 — ROLLBACK TECHNIQUE : la date authentique est RESTAURÉE', () async {
     final sp = await SharedPreferences.getInstance();
     await sp.setString('ia_date_installation', '2023-03-15T00:00:00.000');
-    await IaPersonalityService.init();
+    await IaPersonalityService.init(mode: ModeInitPersonnalite.rechargement);
 
     // Passage par l'état dégradé (comme un rollback en deux temps).
     await sp.remove('ia_date_installation');
-    await IaPersonalityService.init();
-    expect(svc.ageEnJours, 0);
+    await IaPersonalityService.init(mode: ModeInitPersonnalite.apresRollback);
+    // ★ ARB-33 : l'absence est CONSERVÉE, pas remplacée par un zéro jour.
+    expect(svc.dateInstallConnue, isFalse);
 
     // Retour à l'état authentique.
     await sp.setString('ia_date_installation', '2023-03-15T00:00:00.000');
-    await IaPersonalityService.init();
+    await IaPersonalityService.init(mode: ModeInitPersonnalite.apresRollback);
 
     expect(svc.dateInstall.toIso8601String(), '2023-03-15T00:00:00.000');
     expect(svc.ageEnJours, greaterThan(1000),

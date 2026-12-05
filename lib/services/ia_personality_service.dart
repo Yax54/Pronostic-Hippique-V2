@@ -122,6 +122,57 @@ class IaAvatar {
           orElse: () => disponibles.first);
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ ARB-33 — MODE D'INITIALISATION : POURQUOI CETTE DISTINCTION EXISTE
+//
+//  DÉFAUT MESURÉ AVANT CORRECTION (ARB-32, H3) :
+//    `init()` écrivait `ia_date_installation = DateTime.now()` dès que la clé
+//    était absente. Or une clé absente a TROIS causes possibles, et le code
+//    les traitait comme une seule :
+//      1. l'application n'a jamais été installée  → écrire est CORRECT ;
+//      2. une sauvegarde ANCIENNE (antérieure à l'introduction de la clé) est
+//         en cours de restauration              → écrire est FAUX ;
+//      3. un retour arrière technique a rétabli un état SANS cette clé
+//                                                → écrire est FAUX.
+//    Dans les cas 2 et 3, la date était donc INVENTÉE **et PERSISTÉE** dans le
+//    stockage restauré : une restauration se trouvait assimilée à une première
+//    installation, ce qu'ARB-32 §3 puis ARB-33 interdisent.
+//
+//  CE QUI A ÉTÉ AJOUTÉ, ET RIEN DE PLUS :
+//    un paramètre nommé [ModeInitPersonnalite] qui dit POURQUOI `init()` est
+//    appelé. Il ne crée AUCUNE clé persistante, ne modifie AUCUNE formule, ni
+//    niveau, ni forme, ni progression, ni apprentissage. Il ne change que la
+//    décision « écrire la date, ou pas ».
+//
+//  ⚠️ LE DÉFAUT RESTE `rechargement`, PAS `premiereInstallation`.
+//     Un appelant qui n'a pas été mis à jour obtient donc le comportement
+//     PRUDENT (ne rien inventer), jamais le comportement destructeur. C'est le
+//     seul défaut acceptable : une erreur d'oubli ne doit pas inventer une
+//     date.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// ★ ARB-33 — POURQUOI [IaPersonalityService.init] est appelé.
+enum ModeInitPersonnalite {
+  /// Première installation RÉELLE : le contrat historique veut que la date du
+  /// jour soit enregistrée. C'est le SEUL mode qui écrit `ia_date_installation`.
+  premiereInstallation,
+
+  /// Rechargement ordinaire au démarrage : la mémoire relit le stockage et ne
+  /// crée rien. Si la clé manque, elle reste absente.
+  rechargement,
+
+  /// Rechargement après une RESTAURATION de sauvegarde : la mémoire relit
+  /// l'état restauré. Si la sauvegarde ne portait pas la date, aucune date
+  /// n'est inventée — la provenance de la date doit rester celle de la
+  /// sauvegarde (ARB-33 §1).
+  apresRestauration,
+
+  /// Rechargement après un ROLLBACK technique : même règle, avec une
+  /// exigence supplémentaire — l'absence authentique de la clé doit être
+  /// restituée TELLE QUELLE, donc rien n'est réécrit (ARB-33 §1).
+  apresRollback,
+}
+
 // ─── Service principal ───────────────────────────────────────────────────────
 class IaPersonalityService extends ChangeNotifier {
   static IaPersonalityService? _instance;
@@ -143,7 +194,9 @@ class IaPersonalityService extends ChangeNotifier {
   // ── État ────────────────────────────────────────────────────────────────
   String    _prenom        = 'Aria';
   String    _avatarId      = 'robot';
-  DateTime  _dateInstall   = DateTime.now();
+  /// ★ ARB-33 — `null` = date INDÉTERMINÉE. Ce n'est plus `DateTime.now()`,
+  /// qui faisait passer une absence pour une date connue.
+  DateTime? _dateInstall;
   bool      _bulleActive   = true;
   DateTime? _derniereBulle;
 
@@ -157,15 +210,70 @@ class IaPersonalityService extends ChangeNotifier {
   String   get prenom     => _prenom;
   String   get avatarId   => _avatarId;
   String   get avatarEmoji => IaAvatar.fromId(_avatarId).emoji;
-  DateTime get dateInstall => _dateInstall;
   bool     get bulleActive => _bulleActive;
 
+  /// ★ ARB-33 — SANS DATE, ON NE PRÉTEND PAS CONNAÎTRE L'ÂGE.
+  ///
+  /// ⚠️ CE GETTER LÈVE VOLONTAIREMENT QUAND LA DATE EST INDÉTERMINÉE.
+  ///
+  ///   Il rendait `_dateInstall`, initialisé à `DateTime.now()` : quand la clé
+  ///   était absente, il rendait donc la date du jour comme si elle était
+  ///   connue. C'est exactement l'invention qu'ARB-33 interdit.
+  ///
+  ///   Un getter nullable aurait été le choix évident, mais il aurait rendu
+  ///   TOUS les appelants non vérifiés, et un `?.` oublié aurait produit un
+  ///   `null` silencieux là où un âge est attendu. Une exception nommée oblige
+  ///   l'appelant à traiter le cas : c'est préférable pour une donnée dont
+  ///   l'absence doit rester visible.
+  ///
+  ///   Les appelants connus sont couverts : `ageLabel` et `ia_badges_service`
+  ///   consultent [dateInstallConnue] avant d'appeler.
+  DateTime get dateInstall {
+    final d = _dateInstall;
+    if (d == null) {
+      throw StateError(
+        'IaPersonalityService.dateInstall : date d\'installation '
+        'INDÉTERMINÉE — aucune date authentique n\'est connue (ARB-33). '
+        'Consulter dateInstallConnue avant tout usage.',
+      );
+    }
+    return d;
+  }
+
+  /// Vrai si une date d'installation AUTHENTIQUE est connue.
+  ///
+  /// `false` = ni le stockage ni la sauvegarde n'en portaient, et aucune date
+  /// n'a été inventée. Ce n'est PAS une erreur : ce peut être la situation
+  /// légitime d'une sauvegarde antérieure à l'introduction de la clé.
+  bool get dateInstallConnue => _dateInstall != null;
+
+  /// Âge en jours, ou `null` quand la date est indéterminée.
+  ///
+  /// ★ ARB-33 §1 — « Ne pas assimiler automatiquement une ancienneté inconnue
+  /// à zéro jour. » C'est pourquoi `null` est rendu au lieu de 0, et pourquoi
+  /// [ageEnJours] (qui ne peut pas rendre `null`) reste réservé aux appelants
+  /// ayant vérifié [dateInstallConnue].
+  int? get ageEnJoursOuNull {
+    final d = _dateInstall;
+    if (d == null) return null;
+    return DateTime.now().difference(d).inDays;
+  }
+
   int get ageEnJours {
-    return DateTime.now().difference(_dateInstall).inDays;
+    final age = ageEnJoursOuNull;
+    if (age == null) {
+      throw StateError(
+        'IaPersonalityService.ageEnJours : âge INDÉTERMINÉ (ARB-33). '
+        'Consulter dateInstallConnue / ageEnJoursOuNull.',
+      );
+    }
+    return age;
   }
 
   String get ageLabel {
-    final j = ageEnJours;
+    final j = ageEnJoursOuNull;
+    // ★ ARB-33 — ancienneté inconnue ≠ ancienneté nulle. On le DIT.
+    if (j == null) return 'ancienneté inconnue';
     if (j == 0)  return 'Née aujourd\'hui';
     if (j == 1)  return '1 jour';
     if (j < 30)  return '$j jours';
@@ -209,18 +317,51 @@ class IaPersonalityService extends ChangeNotifier {
   }
 
   // ── Initialisation ───────────────────────────────────────────────────────
-  static Future<void> init() async {
+  /// Relit le stockage dans la mémoire.
+  ///
+  /// ★ ARB-33 — LE MODE DÉCIDE SI LA DATE PEUT ÊTRE ÉCRITE.
+  ///
+  ///   Seul [ModeInitPersonnalite.premiereInstallation] écrit
+  ///   `ia_date_installation`. Les trois autres modes RELISENT sans jamais
+  ///   créer la clé : une restauration ou un retour arrière ne doivent pas
+  ///   être assimilés à une première installation.
+  ///
+  ///   ⚠️ AUCUN AUTRE CHAMP N'EST AFFECTÉ PAR CE PARAMÈTRE. `_prenom`,
+  ///   `_avatarId`, `_bulleActive`, `_derniereBulle` gardent exactement leur
+  ///   sémantique historique.
+  ///
+  ///   ⚠️ PROVENANCE DE LA DATE, EN TOUTE TRANSPARENCE :
+  ///     · clé présente et lisible  → date de la SAUVEGARDE (ou du stockage) ;
+  ///     · clé absente + mode `premiereInstallation` → date du jour, écrite ;
+  ///     · clé absente + tout autre mode → AUCUNE date, RIEN n'est écrit.
+  ///   Le troisième cas est celui qui était faux avant ARB-33 : il inventait
+  ///   une date ET la persistait.
+  static Future<void> init({
+    ModeInitPersonnalite mode = ModeInitPersonnalite.rechargement,
+  }) async {
     final svc = instance;
     final prefs = await SharedPreferences.getInstance();
 
-    // Date installation : créer si première fois
+    // ── Date d'installation ────────────────────────────────────────────────
     final installStr = prefs.getString(_keyDateInstall);
-    if (installStr == null) {
-      final now = DateTime.now().toIso8601String();
-      await prefs.setString(_keyDateInstall, now);
-      svc._dateInstall = DateTime.now();
+    if (installStr != null) {
+      // Une date restauREE (ou locale) est CONSERVÉE TELLE QUELLE.
+      // `DateTime.tryParse` peut échouer sur une valeur corrompue : dans ce
+      // cas on ne substitue PAS la date du jour (ce serait inventer), la date
+      // reste indéterminée et la valeur fautive reste sur le disque pour
+      // examen. Le comportement d'avant ARB-33 rendait `DateTime.now()` ici.
+      svc._dateInstall = DateTime.tryParse(installStr);
+    } else if (mode == ModeInitPersonnalite.premiereInstallation) {
+      // SEUL cas légitime d'écriture : installation réelle, comportement
+      // historique préservé à l'identique.
+      final maintenant = DateTime.now();
+      await prefs.setString(_keyDateInstall, maintenant.toIso8601String());
+      svc._dateInstall = maintenant;
     } else {
-      svc._dateInstall = DateTime.tryParse(installStr) ?? DateTime.now();
+      // ★ ARB-33 — RESTAURATION / ROLLBACK / RECHARGEMENT : on n'invente RIEN
+      // et on N'ÉCRIT RIEN. L'absence de clé est un état légitime ; elle est
+      // conservée telle quelle pour que le rollback puisse la restituer.
+      svc._dateInstall = null;
     }
 
     svc._prenom      = prefs.getString(_keyPrenom)   ?? 'Aria';
@@ -230,6 +371,11 @@ class IaPersonalityService extends ChangeNotifier {
     final bulleStr = prefs.getString(_keyDerniereBuille);
     if (bulleStr != null) {
       svc._derniereBulle = DateTime.tryParse(bulleStr);
+    }
+
+    if (kDebugMode) {
+      debugPrint('[IaPersonality] init(mode=${mode.name}) → '
+          'date=${svc._dateInstall?.toIso8601String() ?? "INDÉTERMINÉE"}');
     }
   }
 

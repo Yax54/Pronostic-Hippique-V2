@@ -180,7 +180,15 @@ class IaBadgesService extends ChangeNotifier {
     required int seriePerdante,
     required bool aGagneQuinte,
     required bool aGagneOutsider,
-    required int ageIaEnJours,
+    /// ★ ARB-33 — `null` = ancienneté INDÉTERMINÉE.
+    ///
+    ///   Ce paramètre était `required int`. Il devient optionnel nullable pour
+    ///   qu'un appelant qui ne connaît PAS l'âge de l'IA ne soit pas obligé
+    ///   d'inventer un `0`, qui aurait la même valeur qu'une IA née le jour
+    ///   même. Les seuils ci-dessous sont INCHANGÉS (30 / 180 / 365) : quand
+    ///   l'âge est `null`, les badges d'ancienneté ne sont simplement pas
+    ///   attribués, exactement comme si le seuil n'était pas atteint.
+    int? ageIaEnJours,
     required bool prenomPersonnalise,
     required bool backtestingLance,
   }) async {
@@ -211,9 +219,13 @@ class IaBadgesService extends ChangeNotifier {
     if (seriePerdante >= 3 && nbParisGagnes > 0) await debloquer('rebond');
 
     // ── IA ────────────────────────────────────────────────────────────────────
-    if (ageIaEnJours >= 30)        await debloquer('ia_1mois');
-    if (ageIaEnJours >= 180)       await debloquer('ia_6mois');
-    if (ageIaEnJours >= 365)       await debloquer('ia_1an');
+    // ★ ARB-33 — un âge indéterminé (`null`) n'atteint aucun seuil. Aucun
+    //   seuil n'est modifié : 30 / 180 / 365 restent les valeurs du contrat.
+    if (ageIaEnJours != null) {
+      if (ageIaEnJours >= 30)      await debloquer('ia_1mois');
+      if (ageIaEnJours >= 180)     await debloquer('ia_6mois');
+      if (ageIaEnJours >= 365)     await debloquer('ia_1an');
+    }
     if (prenomPersonnalise)        await debloquer('ia_prenom');
     if (backtestingLance)          await debloquer('backtesting_1');
   }

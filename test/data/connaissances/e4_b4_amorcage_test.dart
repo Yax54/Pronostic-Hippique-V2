@@ -578,15 +578,32 @@ void main() {
 
       // …et le corps de la fonction contient bien les initialisations
       // critiques, pas seulement son nom.
+      //
+      // ★ ARB-33 — `IaPersonalityService.init()` reçoit désormais un MODE
+      //   explicite : il ne peut plus être un « appel muet », puisque c'est ce
+      //   mode qui décide si la date d'installation peut être écrite. Le test
+      //   vérifie donc l'appel AVEC son argument, et non la forme littérale
+      //   d'avant. L'intention d'origine — « l'initialisation est réellement
+      //   présente dans la séquence » — est préservée et renforcée : la forme
+      //   attendue est plus précise, pas plus permissive.
       for (final service in <String>[
         'await AlertService.init()',
         'await IaMemoryService.init()',
         'await EloService.init()',
-        'await IaPersonalityService.init()',
       ]) {
         expect(code, contains(service),
             reason: '« $service » doit figurer dans la séquence d\'init');
       }
+      expect(
+        code,
+        contains('await IaPersonalityService.init(mode: modePersonnalite)'),
+        reason: 'la personnalité doit être initialisée AVEC son mode '
+            'explicite (ARB-33) — un appel sans mode serait un appel muet',
+      );
+      // Et le mode doit être calculé à partir d'un critère OBSERVÉ.
+      expect(code, contains('premiereInstallationReelle'),
+          reason: 'le mode de première installation doit reposer sur une '
+              'détection mesurée, pas sur une supposition');
     });
 
     test('E8 — l\'initialisation après récupération est GARDÉE contre le '
