@@ -151,6 +151,70 @@ void main() async {
   }
 
   await _initialiserConsommateurs();
+  // ★ AUDIT §2 — EFFETS DE DÉMARRAGE : EXTRAITS, GARDÉS, ET EXÉCUTÉS PAR LES
+  //   DEUX CHEMINS.
+  //
+  //   DÉFAUT MESURÉ AVANT CORRECTION : ce bloc (migrations one-shot gros paris,
+  //   diagnostic différé, `DataRefreshService.init()`) était écrit EN LIGNE
+  //   dans `main()`, APRÈS le `return` de l'issue bloquante. L'écran de
+  //   récupération construisait donc `PronosticHippiqueApp`, qui enregistre
+  //   `ChangeNotifierProvider.value(value: DataRefreshService.instance)`
+  //   (l.436) — un service JAMAIS initialisé, présenté comme opérationnel :
+  //   aucune minuterie de rafraîchissement, aucun cache local chargé. C'est
+  //   littéralement le cas interdit par la consigne.
+  //
+  //   ⚠️ POURQUOI CE N'EST PAS DANS `_initialiserConsommateurs()` :
+  //      `DataRefreshService.init()` crée une minuterie PERMANENTE. Rejouer la
+  //      séquence d'initialisation après une nouvelle tentative créerait une
+  //      SECONDE minuterie. La garde `_effetsDemarrageEffectues` rend le rejeu
+  //      sans effet, et c'est elle que le test P2 mesure.
+  await _effetsDeDemarrage();
+  runApp(const PronosticHippiqueApp());
+  // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
+  //
+  //   Placé APRÈS `runApp()` : il ne retarde JAMAIS le premier rendu (§7).
+  //   Exécution SUPERVISÉE, une seule fois, sans nouveau processus ni nouveau
+  //   minuteur permanent. Le service absorbe lui-même ses erreurs.
+  //
+  //   ⚠️ DÉSACTIVÉ PAR DÉFAUT (§15) : `kPurgeE1CActivee` vaut `false` tant que
+  //      vous n'avez pas validé les résultats. Aucune suppression réelle.
+  if (kPurgeE1CActivee) {
+    PurgePronosticsSqlite.instance
+        .executerPassage(mode: ModePurge.execution)
+        .ignore();
+  }
+}
+
+/// ★ AUDIT §2 — EFFETS DE DÉMARRAGE : UNE SEULE EXÉCUTION PAR PROCESSUS.
+///
+/// POURQUOI CETTE FONCTION EXISTE — DÉFAUT MESURÉ :
+///
+///   Les migrations one-shot, le diagnostic différé et `DataRefreshService.init()`
+///   étaient écrits EN LIGNE dans `main()`, APRÈS le `return` de l'issue
+///   bloquante. Sur le chemin de récupération, `PronosticHippiqueApp` était donc
+///   construit avec `ChangeNotifierProvider.value(value: DataRefreshService.instance)`
+///   alors que `DataRefreshService.init()` n'avait JAMAIS été appelé : un service
+///   fourni à l'interface, jamais initialisé, donc présenté comme opérationnel
+///   sans l'être (aucune minuterie, aucun cache local).
+///
+/// CE QUE LA GARDE PROTÈGE — ET POURQUOI ELLE EST OBLIGATOIRE :
+///
+///   `DataRefreshService.init()` appelle `_startAutoTimer()`, qui crée une
+///   minuterie PERMANENTE. Si une nouvelle tentative de récupération rejouait
+///   les effets de démarrage, il y aurait DEUX minuteries de rafraîchissement.
+///   `_effetsDemarrageEffectues` rend tout rejeu sans effet : les migrations
+///   (déjà idempotentes par leur propre drapeau) ne sont pas réémises, le
+///   diagnostic différé n'est pas replanifié, et la minuterie n'est pas recréée.
+///
+/// ⚠️ CE QUI N'EST **PAS** ICI : la purge É1-C reste dans `main()` après
+///    `runApp()`. Elle est désactivée par défaut (`kPurgeE1CActivee == false`)
+///    et sa place — après le premier rendu — fait partie de la consigne §7.
+bool _effetsDemarrageEffectues = false;
+
+Future<void> _effetsDeDemarrage() async {
+  if (_effetsDemarrageEffectues) return;
+  _effetsDemarrageEffectues = true;
+
   // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
   // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
   // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
@@ -180,20 +244,6 @@ void main() async {
   // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
   // mais on s'assure bien que la Future est lancée via un ignore explicite.
   DataRefreshService.init().ignore();
-  runApp(const PronosticHippiqueApp());
-  // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
-  //
-  //   Placé APRÈS `runApp()` : il ne retarde JAMAIS le premier rendu (§7).
-  //   Exécution SUPERVISÉE, une seule fois, sans nouveau processus ni nouveau
-  //   minuteur permanent. Le service absorbe lui-même ses erreurs.
-  //
-  //   ⚠️ DÉSACTIVÉ PAR DÉFAUT (§15) : `kPurgeE1CActivee` vaut `false` tant que
-  //      vous n'avez pas validé les résultats. Aucune suppression réelle.
-  if (kPurgeE1CActivee) {
-    PurgePronosticsSqlite.instance
-        .executerPassage(mode: ModePurge.execution)
-        .ignore();
-  }
 }
 
 /// ★ AUDIT §3 — SÉQUENCE D'INITIALISATION DES SERVICES CONSOMMATEURS.
@@ -345,6 +395,15 @@ class _ApplicationApresRecuperationState
     _lancee = true;
     try {
       await _initialiserConsommateurs();
+      // ★ AUDIT §2 — LES EFFETS DE DÉMARRAGE AUSSI.
+      //
+      //   Sans cet appel, `DataRefreshService.instance` était fourni par
+      //   `PronosticHippiqueApp` sans avoir jamais été initialisé : aucun cache
+      //   local, aucune minuterie, donc un service présenté comme opérationnel
+      //   alors qu'il ne l'était pas. `_effetsDeDemarrage()` porte sa propre
+      //   garde : une nouvelle tentative ne peut pas créer une seconde
+      //   minuterie ni rejouer les migrations.
+      await _effetsDeDemarrage();
       if (!mounted) return;
       setState(() => _terminee = true);
     } catch (e) {
