@@ -876,9 +876,35 @@ void main() {
 
       expect(apres['elo_bascule_v1'], marqueurAttendu,
           reason: 'la trace restituée est celle de l instantané de retour');
-      expect(apres['temoin'], 'derive',
-          reason: 'meta est un état LOCAL : un rollback ne touche pas la '
-              'comptabilité locale de l installation');
+
+      // ★ AUDIT §4 (ARB-27 B) — ASSERTION CORRIGÉE, ET VOICI POURQUOI.
+      //
+      //   AVANT, ce test exigeait `apres['temoin'] == 'derive'` avec la
+      //   justification : « meta est un état LOCAL : un rollback ne touche pas
+      //   la comptabilité locale de l installation ».
+      //
+      //   Cette assertion INSCRIVAIT LE DÉFAUT comme comportement attendu.
+      //   L'audit indépendant l'a établi autrement : §4 B exige qu'un retour
+      //   arrière technique « restitue fidèlement les données authentiques ET
+      //   les métadonnées de l'état antérieur ». Laisser une clé créée APRÈS
+      //   l'instantané survivre au retour arrière fabrique un état qui n'a
+      //   jamais existé — mixte, ni antérieur ni postérieur.
+      //
+      //   E6 était de plus NON DISCRIMINANT, comme l'audit l'a relevé (§5) :
+      //   il modifiait les ratings mais PAS le marqueur local avant le
+      //   rollback, si bien qu'il aurait passé même sans aucune restitution du
+      //   marqueur. C'est A1/A2/A3 de `e4_b3_audit_elo_test.dart` qui portent
+      //   désormais cette démonstration.
+      //
+      //   Vérification faite sur le CODE, pas sur une intention : le cas B1 de
+      //   `e4_b4_amorcage_test.dart` a échoué avec `etat_initial` resté à
+      //   `apres_coupure` — le retour arrière annonçait un succès sans avoir
+      //   rétabli l'état. La restitution est donc désormais RÉELLE, et cette
+      //   assertion la constate.
+      expect(apres.containsKey('temoin'), isFalse,
+          reason: 'la clé « temoin » a été créée APRÈS l instantané : un '
+              'retour arrière fidèle doit la faire DISPARAÎTRE, pas la '
+              'conserver (ARB-27 B)');
     });
 
     test('E7 — RESTAURATION RÉPÉTÉE du même instantané cohérent : '

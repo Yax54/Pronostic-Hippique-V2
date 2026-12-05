@@ -18,7 +18,8 @@ import 'screens/simulation_screen.dart';
 import 'services/alert_service.dart';
 import 'services/ia_memory_service.dart';
 import 'services/elo_service.dart';
-import 'services/reprise_restauration_service.dart';
+import 'services/amorcage_restauration.dart';
+import 'screens/ecran_recuperation.dart';
 import 'services/data_refresh_service.dart';
 import 'services/ia_personality_service.dart'; // ★ v9.85
 import 'services/ia_user_prefs_service.dart';  // ★ v9.85
@@ -79,6 +80,61 @@ class NavigationNotifier extends ChangeNotifier {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ CHANTIER 56 / É4-B4 — LA REPRISE DÉCIDE DU DÉMARRAGE (ARB-19).
+  //
+  //  ⚠️ DÉFAUT CORRIGÉ ICI, ET IL ÉTAIT RÉEL — MESURÉ AVANT CORRECTION :
+  //
+  //    `await RepriseRestaurationService.instance.executerAuDemarrage();`
+  //    se trouvait APRÈS `AlertService.init()`, `IaMemoryService.init()`,
+  //    `IaArchiveService.charger()`, `ArriveeOfficielleService.charger()`,
+  //    `EloService.init()` et l'amorçage de la surveillance ELO, et son
+  //    RÉSULTAT N'ÉTAIT AFFECTÉ À AUCUNE VARIABLE. Trois conséquences, toutes
+  //    vérifiables :
+  //
+  //      1. la reprise modifiait des données APRÈS que les services les aient
+  //         lues et mises en cache — l'application affichait donc un état que
+  //         la reprise venait de corriger ;
+  //      2. un échec de reprise n'empêchait RIEN : migrations, rafraîchissement
+  //         automatique et `runApp()` s'enchaînaient sur un état partiel ;
+  //      3. `exigerEtatSain()`, la protection écrite pour ce cas précis,
+  //         n'avait AUCUN appelant de production.
+  //
+  //  ⚠️ CE QUI EST FAIT MAINTENANT, ET RIEN DE PLUS :
+  //
+  //    `AmorcageRestauration.executer()` ouvre le dépôt SANS charger l'ELO,
+  //    exécute la reprise, puis RELIT le marqueur de suspension. Il rend un
+  //    verdict. Sur verdict bloquant, AUCUN service consommateur n'est
+  //    initialisé et l'application normale n'est pas construite : seul l'écran
+  //    de récupération est affiché.
+  //
+  //  ⚠️ CE QUE CET ORDRE NE FAIT PAS : il ne touche ni aux formules, ni aux
+  //  critères IA, ni aux poids, ni aux seuils, ni à l'ELO, ni aux règles
+  //  financières, ni à la purge. `Restaurateur.reprendre()` n'est pas modifié :
+  //  il décide, comme avant, et la décision est seulement CONSOMMÉE.
+  // ══════════════════════════════════════════════════════════════════════
+  final VerdictAmorcage verdict = await AmorcageRestauration.instance.executer();
+  if (!verdict.autoriseFonctionnementNormal) {
+    // Issue « C » de la consigne : récupération impossible, dépôt
+    // inaccessible, exception, ou marqueur de suspension toujours présent.
+    // Aucune suppression, aucun reset, aucun contournement : l'écran de
+    // récupération propose de relancer la MÊME procédure.
+    debugPrint('[main] ⛔ amorçage bloqué (${verdict.motif}) : démarrage '
+        'normal refusé — écran de récupération affiché');
+    runApp(
+      EcranRecuperation(
+        verdictInitial: verdict,
+        construireApplicationNormale: (_) => const PronosticHippiqueApp(),
+      ),
+    );
+    return;
+  }
+  if (verdict.etat == EtatAmorcage.recupere) {
+    debugPrint('[main] ✅ restauration interrompue reprise (${verdict.motif}) '
+        'AVANT initialisation des services consommateurs');
+  }
+
   await AlertService.init();
   await IaMemoryService.init();
   // ★ A1/R1 — L'archive est chargée AVANT `runApp()` afin que les séries
@@ -139,17 +195,17 @@ void main() async {
   } catch (e) {
     debugPrint('[main] ⚠️ §ELO amorçage surveillance impossible : $e');
   }
-  // ★ Reprise d'une restauration interrompue (§1).
+  // ★ Reprise d'une restauration interrompue — DÉPLACÉE EN TÊTE DE `main()`.
   //
-  //   Placée APRÈS `EloService.init()` parce qu'elle a besoin du dépôt
-  //   structuré ouvert, et AVANT `runApp()` parce qu'il serait dangereux
-  //   d'afficher un état que la reprise va corriger : l'utilisateur verrait des
-  //   données périmées, croirait à un échec, et relancerait une opération.
+  //   Elle s'exécutait ici (après `EloService.init()` et la surveillance ELO)
+  //   et son résultat n'était pas consommé. Elle est désormais exécutée par
+  //   `AmorcageRestauration.instance.executer()` au tout début de `main()`,
+  //   qui ouvre le dépôt sans charger l'ELO, lance la reprise, puis décide si
+  //   le fonctionnement normal est autorisé. Voir le commentaire détaillé en
+  //   tête de `main()`.
   //
-  //   Ne lève jamais : une reprise impossible est constatée et journalisée,
-  //   elle ne bloque pas le démarrage. N'écrit que si un travail a réellement
-  //   été interrompu — le cas normal ne coûte qu'une lecture de méta.
-  await RepriseRestaurationService.instance.executerAuDemarrage();
+  //   ⚠️ NE PAS LA REMETTRE ICI : à cet endroit, les services consommateurs
+  //      ont déjà lu les données que la reprise modifierait.
   await IaPersonalityService.init(); // ★ v9.85
   await IaUserPrefsService.init();   // ★ v9.85
   await IaBadgesService.init();      // ★ v9.85

@@ -2114,6 +2114,23 @@ class DepotSqlite implements DepotConnaissances {
     'e1b_rapprochement_curseur': '0',
   };
 
+  /// ★ AUDIT §4 (ARB-27 B) — CLÉS DE `meta` EXCLUES DE LA RESTITUTION FIDÈLE.
+  ///
+  ///   Ce sont les clés du PROTOCOLE DE RESTAURATION lui-même, et seulement
+  ///   elles. Les réécrire avec la valeur de l'instantané ressusciterait les
+  ///   marqueurs que la reprise vient d'effacer : la reprise suivante croirait
+  ///   à un travail interrompu qui n'existe plus, et boucherait le démarrage
+  ///   pour rien. C'est un écart nécessaire, pas un confort.
+  ///
+  ///   ⚠️ TOUTE AUTRE CLÉ EST RESTITUÉE. Cette liste ne doit jamais servir à
+  ///      « conserver ce qui arrange » : ce serait une réintroduction du défaut
+  ///      corrigé. Toute addition ici exige une raison de protocole démontrée.
+  static const Set<String> kMetaExcluesDeLaRestitutionFidele = <String>{
+    'restauration_en_cours',
+    'restauration_appliquee',
+    'restauration_derniere_reprise',
+  };
+
   /// Curseurs effectivement réinitialisés lors du dernier appel à
   /// [restaurerDepuisInstantane]. Vide si `pronostics` n'était pas dans le
   /// périmètre, donc si rien n'a été réinitialisé.
@@ -2821,6 +2838,73 @@ class DepotSqlite implements DepotConnaissances {
   }
 
 
+  /// ★ AUDIT §4 (ARB-27 B) — RESTITUE `meta` À L'IDENTIQUE DEPUIS LA SOURCE.
+  ///
+  ///   `meta` est exclue du périmètre de remplacement (É4-B3). Un RETOUR
+  ///   ARRIÈRE TECHNIQUE doit pourtant rendre l'état antérieur tel qu'il était,
+  ///   métadonnées comprises — audit §4 B : « restituer fidèlement les données
+  ///   authentiques ET les métadonnées de l'état antérieur, y compris le
+  ///   marqueur ELO ou sa réelle absence ».
+  ///
+  ///   Comportement, sans exception :
+  ///     • clé présente dans la source → réécrite avec les TROIS colonnes
+  ///       (`cle`, `valeur`, `maj_le`), à l'octet près ;
+  ///     • clé absente de la source mais présente localement → SUPPRIMÉE ;
+  ///     • clé de protocole (`kMetaExcluesDeLaRestitutionFidele`) → NON
+  ///       TOUCHÉE, quel que soit son état dans la source.
+  ///
+  ///   Le troisième point est le seul écart, et il est nécessaire : sans lui,
+  ///   la restitution réécrirait `restauration_en_cours` avec la valeur de
+  ///   l'instantané, donc ré-armerait le marqueur que la reprise vient
+  ///   d'effacer.
+  ///
+  ///   Rend le nombre de clés écrites et supprimées, pour le diagnostic.
+  Future<({int ecrites, int supprimees})> _restituerMetaPerimetre(
+    DatabaseExecutor source,
+  ) async {
+    // Source sans table `meta` : rien à restituer, et surtout rien à supprimer
+    // (une source amputée n'est pas une preuve d'absence).
+    final existe = await source.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='meta'",
+    );
+    if (existe.isEmpty) {
+      return (ecrites: 0, supprimees: 0);
+    }
+
+    final local = await _executeur.query('meta', columns: <String>['cle']);
+    final clesLocales = <String>{
+      for (final l in local) '${l['cle']}',
+    };
+    final lignesSource = await source.query('meta');
+    final clesSource = <String>{
+      for (final l in lignesSource)
+        if (!kMetaExcluesDeLaRestitutionFidele.contains('${l['cle']}'))
+          '${l['cle']}',
+    };
+
+    var ecrites = 0;
+    for (final ligne in lignesSource) {
+      final cle = '${ligne['cle']}';
+      if (kMetaExcluesDeLaRestitutionFidele.contains(cle)) continue;
+      await _executeur.insert(
+        'meta',
+        ligne,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      ecrites++;
+    }
+
+    var supprimees = 0;
+    for (final cle in clesLocales) {
+      if (kMetaExcluesDeLaRestitutionFidele.contains(cle)) continue;
+      if (clesSource.contains(cle)) continue;
+      await _executeur.delete('meta', where: 'cle = ?', whereArgs: <Object?>[cle]);
+      supprimees++;
+    }
+
+    return (ecrites: ecrites, supprimees: supprimees);
+  }
+
   Future<void> restaurerDepuisInstantane(
     String cheminInstantane, {
     bool verifierClesEtrangeres = true,
@@ -3363,11 +3447,52 @@ class DepotSqlite implements DepotConnaissances {
         //       pas encore à cet instant.
         if (aRemplir.contains('pronostics')) {
           if (rollbackTechnique) {
-            // Restitution de l'état AUTHENTIQUE : la valeur vient de la
-            // source, jamais d'une valeur calculée.
+            // ══════════════════════════════════════════════════════════════
+            //  ★ AUDIT §4 (ARB-27 B) — RESTITUTION FIDÈLE DE `meta` EN
+            //    RETOUR ARRIÈRE TECHNIQUE.
+            //
+            //  DÉFAUT MESURÉ AVANT CETTE CORRECTION, ET RÉVÉLÉ PAR LE TEST
+            //  `e4_b4_amorcage_test.dart` cas B1 — PAS PAR UNE LECTURE :
+            //
+            //    `meta` est EXCLUE du périmètre restauré (É4-B3). Ma première
+            //    correction ARB-27 restituait donc DEUX curseurs nommément
+            //    désignés, et RIEN D'AUTRE. Conséquence concrète observée :
+            //
+            //      1. écriture `etat_initial = 'avant'` ;
+            //      2. instantané capturé (contient `etat_initial = 'avant'`) ;
+            //      3. opération interrompue, `etat_initial = 'apres_coupure'` ;
+            //      4. retour arrière technique exécuté ;
+            //      5. → `etat_initial` valait TOUJOURS `'apres_coupure'`.
+            //
+            //    Le retour arrière annonçait donc un succès sans avoir rétabli
+            //    l'état antérieur. Un retour arrière qui ne rétablit pas est un
+            //    faux retour arrière, et c'est précisément ce que l'audit
+            //    interdisait : « restituer fidèlement les données authentiques
+            //    ET les métadonnées de l'état antérieur ».
+            //
+            //  CE QUI EST RESTITUÉ, ET CE QUI NE L'EST PAS — SANS AMBIGUÏTÉ :
+            //
+            //    • les clés `meta` de l'INSTANTANÉ sont réécrites à l'octet
+            //      près (valeur ET `maj_le`, les trois colonnes) ;
+            //    • une clé ABSENTE de l'instantané est SUPPRIMÉE localement,
+            //      sinon une clé créée après l'instantané survivrait à un
+            //      retour arrière — état mixte, jamais existé ;
+            //    • les clés de CONTRÔLE DU PROTOCOLE sont explicitement
+            //      EXCLUES : `restauration_en_cours`, `restauration_appliquee`,
+            //      `restauration_derniere_reprise`. Les réécrire avec la valeur
+            //      de l'instantané ressusciterait les marqueurs que la reprise
+            //      vient d'effacer, et la reprise suivante croirait à un travail
+            //      inachevé qui n'existe plus. C'est le seul écart au littéral
+            //      « tout restituer », et il est nécessaire.
+            //
+            //  ⚠️ CE QUE CELA NE FAIT PAS : aucune règle métier n'est créée.
+            //     Aucune formule, aucun seuil, aucun compteur, aucune mémoire
+            //     d'apprentissage n'est recalculé. On réécrit des valeurs qui
+            //     ont réellement existé, et l'absence de celles qui n'ont jamais
+            //     existé.
+            await _restituerMetaPerimetre(source);
             for (final cle in kCurseursReinitialisesARestauration.keys) {
               final entree = await _entreeMeta(source, cle);
-              await _restituerMeta(_executeur, cle, entree);
               curseursRestitues.add(
                 '$cle = ${entree == null ? "ABSENT (comme dans l'instantané)" : entree['valeur']}',
               );
