@@ -24,6 +24,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint, visibleForTesting;
+import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../_core/depot.dart';
@@ -102,6 +103,16 @@ class DepotSqlite implements DepotConnaissances {
   final bool verbeux;
 
   Database? _db;
+
+  /// ★ AUDIT §10 — CETTE INSTANCE EST-ELLE COMPTÉE DANS LE REGISTRE ?
+  ///
+  ///   Une instance ne peut détenir la connexion qu'UNE fois : `ouvrir()` est
+  ///   un no-op si `_db != null`. Le registre doit refléter cela, sinon
+  ///   `fermer()` décrémente une entrée qu'il n'a jamais créée.
+  bool _compteDansLeRegistre = false;
+
+  /// Clé sous laquelle cette instance a été comptée, vide sinon.
+  String _cleComptee = '';
 
   /// Exécuteur courant de la zone SYNCHRONE en cours. Vaut `null` hors
   /// transaction.
@@ -283,20 +294,253 @@ class DepotSqlite implements DepotConnaissances {
   ///      transaction inter-processus n'est donc faite ici.
   static final Map<String, int> _proprietairesParChemin = <String, int>{};
 
+  /// ★ AUDIT §10 — VERROU COMMUN DE LA PROPRIÉTÉ DES CONNEXIONS.
+  ///
+  ///   DÉFAUT MESURÉ AVANT CORRECTION : `ouvrir()` testait `if (_db != null)`
+  ///   AVANT son `await`, donc deux appels simultanés franchissaient tous deux
+  ///   le garde et incrémentaient chacun le registre — mesure : 2 détenteurs
+  ///   pour UNE seule instance ouverte. Le décompte ne revenait alors jamais à
+  ///   0, donc la `close()` réelle n'était JAMAIS atteinte : fuite de
+  ///   connexion, et à terme `database_closed` côté autres détenteurs.
+  ///
+  ///   Portée : process entier, comme le registre qu'il protège. C'est une
+  ///   chaîne de `Future`s (aucun verrou récursif), sur le modèle exact de
+  ///   `_chaineTransactions`, dont le mécanisme est déjà validé par R21 — il
+  ///   n'est ni remplacé, ni modifié.
+  ///
+  ///   ⚠️ LIMITE ASSUMÉE : intra-processus. Aucune atomicité inter-processus
+  ///   n'est affirmée ; celle-ci relève du verrou de fichier de SQLite.
+  static Future<void> _chaineConnexions = Future<void>.value();
+
+  /// Exécute [action] en excluant toute autre mutation de propriété.
+  static Future<T> _sousVerrouConnexions<T>(Future<T> Function() action) {
+    final Future<T> resultat =
+        _chaineConnexions.then((_) => action());
+    _chaineConnexions = resultat.then<void>(
+      (_) {},
+      onError: (Object _) {},
+    );
+    return resultat;
+  }
+
   /// Chemin normalisé servant de clé de propriété.
-  static String _clePropriete(String chemin) => chemin;
+  ///
+  /// ★ AUDIT §10 — LE COMMENTAIRE ANNONÇAIT UNE NORMALISATION QUI N'EXISTAIT
+  ///   PAS. Mesure AVANT correction `[MESURÉ]` :
+  ///
+  ///     chemin   = /tmp/x/x.db
+  ///     variante = /tmp/x/./x.db      (le MÊME fichier)
+  ///
+  ///     ouvrir(reel)   → clé « reel »     : 1 détenteur
+  ///     ouvrir(variante) → clé « reel »  : 1,  clé « variante » : 1
+  ///     fermer(premier) → clé « reel »   : 0
+  ///
+  ///   Conséquence mesurée, et c'est le défaut grave : la clé « reel » tombant
+  ///   à 0, `fermer()` exécutait la VRAIE `close()` alors que le second dépôt
+  ///   se servait de la MÊME connexion. C'est exactement le `database_closed`
+  ///   que la mesure du §C5 avait reproduit, atteint ici par une simple
+  ///   différence d'écriture — et donc aussi atteignable en production, où
+  ///   `OrganisationFichiers` et un chemin forcé peuvent différer.
+  ///
+  ///   La normalisation est volontairement CONSERVATRICE : elle résout `.` et
+  ///   `..` et les séparateurs, sans exiger que le fichier existe (il peut
+  ///   s'agir d'un instantané à créer) et sans suivre les liens symboliques
+  ///   (`resolveSymbolicLinks`, qui échouerait sur un chemin inexistant).
+  ///   `[DÉCLARÉ]` Deux chemins désignant le même fichier par un LIEN
+  ///   SYMBOLIQUE resteraient donc deux clés distinctes : cette limite est
+  ///   assumée et dite, elle n'est pas dissimulée.
+  static String _clePropriete(String chemin) {
+    if (chemin.isEmpty) return chemin;
+    try {
+      return p.normalize(p.absolute(chemin));
+    } catch (_) {
+      // Une normalisation impossible ne doit pas empêcher d'ouvrir : on
+      // retombe sur le chemin brut, comportement d'avant, plutôt que lever.
+      return chemin;
+    }
+  }
 
   /// Nombre de détenteurs connus de la connexion sur [chemin].
   @visibleForTesting
   static int proprietairesPourTest(String chemin) =>
       _proprietairesParChemin[_clePropriete(chemin)] ?? 0;
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ AUDIT §10 (N3b) — PARTAGE COMPTÉ DES CONNEXIONS D'INSTANTANÉ
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  DÉFAUT MESURÉ `[MESURÉ]`, sonde `_sonde_reopen_test.dart` :
+  //
+  //    openDatabase(f)              → poignée A
+  //    A.close()                    → OK
+  //    openDatabase(f, readOnly)    → poignée B, identical(A,B) == false
+  //    B.rawQuery('…')              → RÉUSSIT
+  //
+  //  Donc, contrairement au registre de propriété du DÉPÔT (où sqflite rend
+  //  la MÊME instance et `identical == true`), une connexion d'instantané
+  //  rouverte après `close()` est une poignée NEUVE. Mesure complémentaire
+  //  `[MESURÉ]`, sonde `_sonde_n3_test.dart` : deux `openDatabase` SIMULTANÉS
+  //  sur le même fichier rendent, eux, la MÊME instance
+  //  (`identical == true`), et `close()` de l'une casse l'autre
+  //  (`DatabaseException(error database_closed)`).
+  //
+  //  C'est exactement le défaut N3b : deux `restaurerDepuisInstantane`
+  //  concurrents sur le MÊME instantané ouvrent la même poignée partagée, et
+  //  le premier `finally { source.close(); }` la ferme sous les pieds du
+  //  second → `database_closed` à `:3675`.
+  //
+  //  ⚠️ CE REGISTRE NE COMPTE QUE LES CONNEXIONS D'INSTANTANÉ. Il est
+  //     DÉLIBÉRÉMENT distinct de `_proprietairesParChemin`, qui compte les
+  //     INSTANCES DE DÉPÔT. Mélanger les deux ferait croire qu'un dépôt détient
+  //     un instantané, ce qui est faux (contrat C4) — et
+  //     `proprietairesPourTest(instantane)` doit continuer de rendre 0.
+  static final Map<String, _ConnexionInstantane> _instantanesPartages =
+      <String, _ConnexionInstantane>{};
+
+  /// Ouvre — ou rejoint — la connexion de lecture sur [chemin], en lecture
+  /// seule, et incrémente son décompte de partage.
+  ///
+  /// L'appelant DOIT appeler [_fermerInstantanePartage] dans un `finally`.
+  static Future<Database> _ouvrirInstantanePartage(
+    DatabaseFactory factory,
+    String chemin,
+  ) async {
+    final cle = _clePropriete(chemin);
+    final existante = _instantanesPartages[cle];
+    if (existante != null) {
+      existante.parts++;
+      return existante.db;
+    }
+    final db = await factory.openDatabase(
+      chemin,
+      options: OpenDatabaseOptions(readOnly: true),
+    );
+    _instantanesPartages[cle] = _ConnexionInstantane(db);
+    return db;
+  }
+
+  /// Libère une part sur [chemin] et ne ferme réellement la connexion qu'au
+  /// DERNIER partant — symétrique exact de `_fermerSousVerrou` pour les
+  /// dépôts.
+  static Future<void> _fermerInstantanePartage(String chemin) async {
+    final cle = _clePropriete(chemin);
+    final entree = _instantanesPartages[cle];
+    if (entree == null) return;
+    entree.parts--;
+    if (entree.parts > 0) return;
+    _instantanesPartages.remove(cle);
+    try {
+      await entree.db.close();
+    } catch (_) {
+      // Une fermeture qui échoue ne doit pas masquer l'erreur d'origine : la
+      // part est déjà rendue, l'entrée déjà retirée.
+    }
+  }
+
+  /// Nombre de parts ouvertes sur l'instantané [chemin]. Mesure directe du
+  /// registre de partage, utilisée par les tests.
+  @visibleForTesting
+  static int partsInstantanePourTest(String chemin) =>
+      _instantanesPartages[_clePropriete(chemin)]?.parts ?? 0;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ AUDIT §10 (N3a) — SÉRIALISATION EXPLICITE PAR CIBLE
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  DÉFAUT MESURÉ `[MESURÉ]`, sonde `_sonde_n3a_test.dart`, deux INSTANCES
+  //  de dépôt distinctes sur la MÊME cible et deux instantanés DISJOINTS :
+  //
+  //    R1 = OK      R2 = OK      chevaux finaux = [B1]   (un instantané ENTIER)
+  //
+  //  Aucun mélange n'est donc observé. MAIS la mesure dit aussi pourquoi :
+  //  `_chaineTransactions` est un champ d'INSTANCE, et sqflite rend la MÊME
+  //  poignée pour deux dépôts sur le même fichier — la sérialisation observée
+  //  vient donc du `transaction()` INTERNE de sqflite, pas d'une décision de
+  //  ce code. C'est une protection INCIDENTE, dépendante de l'implémentation
+  //  d'un paquet tiers, et qui n'est écrite nulle part comme contrat.
+  //
+  //  `[DÉCIDÉ]` On ne s'appuie pas sur un comportement non contractuel. La
+  //  chaîne ci-dessous est indexée par la clé de CIBLE (chemin normalisé) :
+  //  deux opérations incompatibles sur la même cible sont SÉRIALISÉES, quel
+  //  que soit le nombre d'instances de dépôt. Les dépôts distincts restent
+  //  indépendants pour des cibles distinctes.
+  static final Map<String, Future<void>> _chainesParCible =
+      <String, Future<void>>{};
+
+  /// Sérialise [action] vis-à-vis de toute autre opération déclarant la même
+  /// [cible]. Même forme que [_sousVerrouConnexions] et que
+  /// `_chaineTransactions` : une chaîne de `Future`s, aucun verrou récursif.
+  static Future<T> _serialiseParCible<T>(
+    String cible,
+    Future<T> Function() action,
+  ) {
+    final cle = _clePropriete(cible);
+    final precedente = _chainesParCible[cle] ?? Future<void>.value();
+    final Future<T> resultat = precedente.then((_) => action());
+    final maillon = resultat.then<void>((_) {}, onError: (Object _) {});
+    _chainesParCible[cle] = maillon;
+    // Ne pas laisser la table croître indéfiniment : le maillon est retiré
+    // quand il est le dernier de sa cible. Une entrée retirée trop tôt ne
+    // casserait rien (la chaîne repartirait de `value()`), mais laisser une
+    // entrée par fichier consulté est une fuite mémoire lente.
+    maillon.whenComplete(() {
+      if (identical(_chainesParCible[cle], maillon)) {
+        _chainesParCible.remove(cle);
+      }
+    });
+    return resultat;
+  }
+
+  /// Vrai si au moins une opération est en cours sur [cible] (diagnostic).
+  @visibleForTesting
+  static bool cibleOccupeePourTest(String cible) =>
+      _chainesParCible.containsKey(_clePropriete(cible));
+
+  /// ★ AUDIT §10 (N3a) — POINT D'ENTRÉE DE MESURE DE LA SÉRIALISATION.
+  ///
+  /// POURQUOI CETTE SONDE EXISTE, ET CE QUE LA MESURE A IMPOSÉ DE RECONNAÎTRE :
+  ///
+  ///   Un test qui n'observe que l'EFFET d'une sérialisation — « pas de
+  ///   mélange de données » — n'est PAS discriminant ici. Contre-épreuve
+  ///   exécutée : en neutralisant `_serialiseParCible` en simple passe-plat,
+  ///   le test N3a RESTE VERT, parce que le `transaction()` interne de sqflite
+  ///   sérialise déjà deux écritures sur la même poignée. L'effet observé ne
+  ///   prouve donc pas que la garantie vient de ce code.
+  ///
+  ///   Cette sonde expose le mécanisme lui-même, pour qu'il soit mesuré
+  ///   directement : deux actions sur la MÊME cible ne se chevauchent jamais ;
+  ///   deux actions sur des cibles DIFFÉRENTES se chevauchent, ce qui prouve
+  ///   que la sérialisation est bien PAR CIBLE et non globale.
+  @visibleForTesting
+  static Future<T> serialiserPourTest<T>(
+    String cible,
+    Future<T> Function() action,
+  ) =>
+      _serialiseParCible(cible, action);
+
   @override
-  Future<void> ouvrir() async {
+  Future<void> ouvrir() => _sousVerrouConnexions(_ouvrirSousVerrou);
+
+  /// Ouverture réellement sérialisée. Voir [_sousVerrouConnexions].
+  ///
+  /// ★ AUDIT §10 — CE QUI A CHANGÉ, ET POURQUOI LE COMPTAGE EST MAINTENANT
+  ///   PAR INSTANCE.
+  ///
+  ///   Le comptage d'avant était indexé par CHEMIN, ce qui supposait qu'un
+  ///   même dépôt pouvait ouvrir deux fois et compter deux fois. Faux : après
+  ///   le garde `if (_db != null) return;`, une SECONDE ouverture de la même
+  ///   instance est un no-op. Le registre décrivait donc des « détenteurs »
+  ///   qui n'existaient pas.
+  ///
+  ///   Le registre compte désormais les INSTANCES détenant réellement la
+  ///   connexion, une seule fois chacune (`_compteDansLeRegistre`). Deux
+  ///   dépôts sur le même fichier ⇒ 2 ; une seule instance ouverte deux fois ⇒
+  ///   1. C'est la seule lecture qui rende `fermer()` sûr : on ne ferme
+  ///   réellement qu'au dernier détenteur RÉEL.
+  Future<void> _ouvrirSousVerrou() async {
     if (_db != null) return;
     final cle = _clePropriete(chemin);
-    final ouverte = _db != null;
-    _db = await _factory.openDatabase(
+    final base = await _factory.openDatabase(
       chemin,
       options: OpenDatabaseOptions(
         version: kVersionSchema,
@@ -314,7 +558,10 @@ class DepotSqlite implements DepotConnaissances {
         },
       ),
     );
-    if (!ouverte) {
+    _db = base;
+    if (!_compteDansLeRegistre) {
+      _compteDansLeRegistre = true;
+      _cleComptee = cle;
       _proprietairesParChemin[cle] = (_proprietairesParChemin[cle] ?? 0) + 1;
     }
     if (verbeux) {
@@ -342,12 +589,37 @@ class DepotSqlite implements DepotConnaissances {
   }
 
   @override
-  Future<void> fermer() async {
+  Future<void> fermer() => _sousVerrouConnexions(_fermerSousVerrou);
+
+  /// Fermeture réellement sérialisée. Voir [_sousVerrouConnexions].
+  ///
+  /// ★ AUDIT §10 — « garantir une fermeture effective lorsque le dernier
+  ///   propriétaire libère la connexion ».
+  ///
+  ///   Le drapeau `_compteDansLeRegistre` est ESSENTIEL ici : sans lui, un
+  ///   `fermer()` répété décrémenterait un registre qu'il n'a pas lui-même
+  ///   incrémenté, et ferait passer la clé sous zéro — donc ouvrirait la
+  ///   porte à une `close()` prématurée chez un autre détenteur.
+  ///
+  ///   ⚠️ La clé décrémentée est `_cleComptee`, c'est-à-dire celle qui avait
+  ///      été incrémentée à l'ouverture. Recalculer `_clePropriete(chemin)` ici
+  ///      donnerait le même résultat aujourd'hui, mais découpler les deux
+  ///      ferait qu'une future évolution de la normalisation déséquilibrerait
+  ///      silencieusement le registre.
+  Future<void> _fermerSousVerrou() async {
     final db = _db;
     _db = null;
     if (db == null) return;
 
-    final cle = _clePropriete(chemin);
+    if (!_compteDansLeRegistre) {
+      // Instance jamais comptée : on ne touche PAS au registre. Cas d'une
+      // fermeture répétée, ou d'une fermeture après échec d'ouverture.
+      await db.close();
+      return;
+    }
+    _compteDansLeRegistre = false;
+    final cle = _cleComptee.isNotEmpty ? _cleComptee : _clePropriete(chemin);
+    _cleComptee = '';
     final restants = (_proprietairesParChemin[cle] ?? 1) - 1;
     if (restants <= 0) {
       _proprietairesParChemin.remove(cle);
@@ -2910,6 +3182,39 @@ class DepotSqlite implements DepotConnaissances {
     bool verifierClesEtrangeres = true,
     bool accepterMigrationAscendante = false,
     bool rollbackTechnique = false,
+  }) {
+    // ★ AUDIT §10 (N3a) — LA CIBLE EST CETTE BASE LOCALE, PAS L'INSTANTANÉ.
+    //
+    //   Deux restaurations VISANT LA MÊME BASE sont donc sérialisées, que
+    //   l'instantané soit le même ou non, et quel que soit le nombre
+    //   d'instances de `DepotSqlite` en jeu. C'est la garantie que la mesure
+    //   `_sonde_n3a_test.dart` a montrée comme seulement INCIDENTE avant cette
+    //   correction (elle venait du `transaction()` interne de sqflite).
+    //
+    //   ⚠️ La sérialisation couvre l'OUVERTURE de l'instantané elle-même, pas
+    //      seulement la transaction d'écriture : la fenêtre mesurée de
+    //      `:3170` (ouverture) à `:3388` (transaction) aurait sinon laissé
+    //      deux appelants lire l'instantané en même temps. La lecture
+    //      simultanée est inoffensive ; c'est l'entrelacement des ÉCRITURES
+    //      qui ne l'est pas — et il est, lui, entièrement couvert ici.
+    return _serialiseParCible(
+      chemin,
+      () => _restaurerDepuisInstantaneSousVerrou(
+        cheminInstantane,
+        verifierClesEtrangeres: verifierClesEtrangeres,
+        accepterMigrationAscendante: accepterMigrationAscendante,
+        rollbackTechnique: rollbackTechnique,
+      ),
+    );
+  }
+
+  /// Corps réel de la restauration. Toujours exécuté sous
+  /// `_serialiseParCible(chemin, …)` : ne jamais l'appeler directement.
+  Future<void> _restaurerDepuisInstantaneSousVerrou(
+    String cheminInstantane, {
+    bool verifierClesEtrangeres = true,
+    bool accepterMigrationAscendante = false,
+    bool rollbackTechnique = false,
   }) async {
     // ★ É4-B3 — LA SOURCE PEUT DEVENIR UNE COPIE MIGRÉE, JAMAIS L'ORIGINAL.
     //
@@ -2917,10 +3222,18 @@ class DepotSqlite implements DepotConnaissances {
     //   courant, c'est une COPIE TEMPORAIRE migrée qui est lue. L'instantané
     //   fourni par l'appelant n'est JAMAIS réécrit — c'est la sauvegarde, et
     //   une restauration ne doit pas modifier ce qu'elle restaure.
-    Database source = await _factory.openDatabase(
-      cheminInstantane,
-      options: OpenDatabaseOptions(readOnly: true),
-    );
+    //
+    // ★ AUDIT §10 (N3b) — LA CONNEXION DE LECTURE EST PARTAGÉE ET COMPTÉE.
+    //
+    //   `[MESURÉ]` deux `openDatabase` simultanés sur le même fichier rendent
+    //   la MÊME poignée (`identical == true`), et `close()` de l'une casse
+    //   l'autre. Le `finally` fermait donc la connexion sous les pieds d'un
+    //   autre appelant → `database_closed` à `:3675`. La poignée est désormais
+    //   obtenue par `_ouvrirInstantanePartage`, qui ne la ferme qu'au dernier
+    //   partant.
+    Database source = await _ouvrirInstantanePartage(_factory, cheminInstantane);
+    // Chemin sur lequel cette invocation détient une part, `null` si aucune.
+    String? cheminSourcePartagee = cheminInstantane;
     // Chemin de la copie temporaire, s'il y en a une. Supprimé en `finally`.
     String? copieTemporaire;
     // ★ É4-B3 — trace de la migration effectuée, exposée au diagnostic.
@@ -3139,7 +3452,16 @@ class DepotSqlite implements DepotConnaissances {
         // ── COPIE TEMPORAIRE : c'est ELLE qui est migrée et lue ────────────
         final dossierTemp = Directory.systemTemp.createTempSync('e4b3_mig_');
         copieTemporaire = '${dossierTemp.path}/instantane_migre.db';
-        await source.close();
+        // ★ AUDIT §10 (N3b) — ON REND LA PART, ON NE FERME PAS LA POIGNÉE.
+        //
+        //   `source.close()` ici fermait la connexion PARTAGÉE de l'instantané
+        //   d'origine, alors que le `finally` allait de toute façon tenter de
+        //   la fermer une seconde fois (et qu'un autre appelant pouvait s'en
+        //   servir). La part est rendue, puis la part sur la copie temporaire
+        //   est prise juste après — les deux compteurs sont distincts car les
+        //   chemins sont distincts.
+        await _fermerInstantanePartage(cheminSourcePartagee);
+        cheminSourcePartagee = null;
         File(cheminInstantane).copySync(copieTemporaire);
 
         final migrable = await _factory.openDatabase(
@@ -3153,10 +3475,12 @@ class DepotSqlite implements DepotConnaissances {
         );
         await migrable.close();
 
-        source = await _factory.openDatabase(
-          copieTemporaire,
-          options: OpenDatabaseOptions(readOnly: true),
-        );
+        // La copie temporaire est ouverte par le MÊME registre de partage :
+        // deux migrations simultanées du même instantané vers la même copie…
+        // ne peuvent pas arriver, la cible étant sérialisée en amont — mais
+        // l'uniformité évite qu'un futur chemin de code oublie la règle.
+        source = await _ouvrirInstantanePartage(_factory, copieTemporaire);
+        cheminSourcePartagee = copieTemporaire;
 
         // Re-mesure APRÈS migration : c'est le schéma réellement lu qui
         // décide, pas celui d'avant la copie.
@@ -3813,7 +4137,15 @@ class DepotSqlite implements DepotConnaissances {
         ]),
       };
     } finally {
-      await source.close();
+      // ★ AUDIT §10 (N3b) — ON REND UNE PART, ON NE FERME PAS LA CONNEXION.
+      //
+      //   `await source.close();` fermait la poignée PARTAGÉE : deux lectures
+      //   concurrentes du même instantané se casssaient mutuellement en
+      //   `database_closed` (défaut N3b mesuré). `_fermerInstantanePartage` ne
+      //   ferme réellement qu'au dernier partant.
+      if (cheminSourcePartagee != null) {
+        await _fermerInstantanePartage(cheminSourcePartagee);
+      }
       // ★ La copie temporaire est TOUJOURS supprimée, y compris en cas
       //   d'échec : elle contient une copie intégrale des données et ne doit
       //   pas s'accumuler dans le dossier temporaire.
@@ -4195,6 +4527,17 @@ class _ZoneTxn {
   const _ZoneTxn(this.executeur, this.profondeur);
   final DatabaseExecutor executeur;
   final int profondeur;
+}
+
+/// ★ AUDIT §10 (N3b) — CONNEXION D'INSTANTANÉ PARTAGÉE, AVEC SON DÉCOMPTE.
+///
+/// Une entrée de `DepotSqlite._instantanesPartages` : la poignée de lecture
+/// et le nombre d'appelants qui la tiennent. La connexion n'est fermée qu'au
+/// dernier partant, jamais avant — sinon le `database_closed` mesuré revient.
+class _ConnexionInstantane {
+  _ConnexionInstantane(this.db);
+  final Database db;
+  int parts = 1;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

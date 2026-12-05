@@ -63,6 +63,16 @@ Future<void> _prendreInstantane(String source, String cible) async {
   }
 }
 
+/// Insère un cheval minimal — table du PÉRIMÈTRE restauré, donc observable
+/// fiable d'une restauration, contrairement à `meta` qui en est exclue.
+Future<void> _insererCheval(DepotSqlite depot, String id, String nom) async {
+  final m = DateTime.now().toUtc().toIso8601String();
+  await depot.executerSqlBrut(
+    "INSERT INTO chevaux (id, nom_normalise, nom_affichage, niveau_identite, "
+    "cree_le, maj_le) VALUES ('$id', '$nom', '$nom', 'atteste', '$m', '$m')",
+  );
+}
+
 void main() {
   setUpAll(() {
     sqfliteFfiInit();
@@ -220,67 +230,154 @@ void main() {
 
   group('N3 — sérialisation sur la MÊME base cible', () {
     test('N3a — deux restaurations SIMULTANÉES sur la MÊME base aboutissent '
-        'toutes deux, et l\'état final est celui d\'un instantané entier',
+        'toutes deux, et l\'état final est celui d\'un instantané ENTIER',
         () async {
+      // ★ AUDIT §10 (N3a) — L'OBSERVABLE D'ORIGINE ÉTAIT INVALIDE, ET VOICI
+      //   POURQUOI, MESURÉ.
+      //
+      //   La version précédente de ce test lisait `meta['origine']` et
+      //   attendait `A` ou `B`. Elle rendait `'courant'` — et l'échec
+      //   n'était PAS un défaut de concurrence : `meta` est explicitement
+      //   EXCLUE du périmètre de remplacement (É4-B3, `aRemplir =
+      //   tablesInstantane.intersection(tablesCourantes).where((t) => t !=
+      //   tableMeta)`). Une restauration VOLONTAIRE ne restaure donc jamais
+      //   `meta`. L'assertion mesurait une garantie qui n'existe pas.
+      //
+      //   La mesure de la CAUSE RÉELLE d'un éventuel mélange doit donc porter
+      //   sur une TABLE MÉTIER réellement remplacée. `chevaux` est dans le
+      //   périmètre, et les deux instantanés ci-dessous portent des
+      //   identifiants DISJOINTS : tout entrelacement produirait un ensemble
+      //   qui n'est ni {A1,A2} ni {B1}.
+      //
+      //   ★ DEUX INSTANCES DE DÉPÔT, PAS UNE. La sérialisation par cible est
+      //     indexée par le CHEMIN de la cible (`_serialiseParCible`), pas par
+      //     l'instance : c'est précisément ce qui la rend valable ici, là où
+      //     `_chaineTransactions` — champ d'INSTANCE — ne garantissait rien
+      //     entre deux dépôts.
       final chemin = '${dossier.path}/n3a.db';
       final snapA = '${dossier.path}/n3a_a.snap';
       final snapB = '${dossier.path}/n3a_b.snap';
 
-      // Deux instantanés DIFFÉRENTS, pour que le résultat final soit
-      // discernable.
       await _creerBaseV4(chemin);
+
+      // Instantané A : chevaux A1 et A2.
       final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await pre.ouvrir();
-      await pre.ecrireMeta('origine', 'A');
+      await _insererCheval(pre, 'A1', 'alpha');
+      await _insererCheval(pre, 'A2', 'alpha-deux');
       await pre.fermer();
       await _prendreInstantane(chemin, snapA);
 
+      // Instantané B : un seul cheval B1, disjoint de A1 et A2.
       final pre2 = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await pre2.ouvrir();
-      await pre2.ecrireMeta('origine', 'B');
+      await pre2.executerSqlBrut('DELETE FROM chevaux');
+      await _insererCheval(pre2, 'B1', 'beta');
       await pre2.fermer();
       await _prendreInstantane(chemin, snapB);
 
-      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
-      await depot.ouvrir();
-      await depot.ecrireMeta('origine', 'courant');
+      // État courant : encore autre chose, pour qu'aucun des deux
+      // instantanés ne puisse être confondu avec l'état de départ.
+      final d1 = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      final d2 = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      await d1.ouvrir();
+      await d2.ouvrir();
+      await d1.executerSqlBrut('DELETE FROM chevaux');
+      await _insererCheval(d1, 'C1', 'courant');
 
-      // ★ Les deux cibles sont IDENTIQUES : c'est ce que C5 ne faisait pas.
-      await Future.wait(<Future<void>>[
-        depot.restaurerDepuisInstantane(snapA),
-        depot.restaurerDepuisInstantane(snapB),
+      // ★ La cible est IDENTIQUE, les instances sont DISTINCTES : c'est
+      //   exactement le cas que C5 ne couvrait pas.
+      final resultats = await Future.wait<Object?>(<Future<Object?>>[
+        d1.restaurerDepuisInstantane(snapA).then<Object?>((_) => 'OK',
+            onError: (Object e) => 'ERREUR: $e'),
+        d2.restaurerDepuisInstantane(snapB).then<Object?>((_) => 'OK',
+            onError: (Object e) => 'ERREUR: $e'),
       ]);
 
-      // L'état final doit être EXACTEMENT l'un des deux instantanés — jamais
-      // un mélange, jamais une base laissée dans un état intermédiaire.
-      final origine = await depot.lireMeta('origine');
-      await depot.fermer();
+      final ids = (await d1.requeteBrute('SELECT id FROM chevaux ORDER BY id'))
+          .map((r) => '${r['id']}')
+          .toList();
 
-      expect(origine, anyOf('A', 'B'),
-          reason: 'une restauration laisse un état COMPLET d\'instantané ; un '
-              'mélange produirait une valeur qui n\'existe dans aucun');
+      await d1.fermer();
+      await d2.fermer();
+
+      // Aucune des deux n'est présentée comme une réussite sans effet réel :
+      // chaque issue est soit un succès, soit une erreur NOMMÉE — jamais un
+      // succès silencieux sur un état inchangé.
+      expect(resultats, everyElement('OK'),
+          reason: 'les deux restaurations sont sérialisées, donc toutes deux '
+              'aboutissent ; une issue autre qu\'OK serait une erreur nommée');
+
+      // ★ LA PROPRIÉTÉ DÉCISIVE : l'état final est un instantané ENTIER.
+      //   {A1,A2} = A a gagné ; {B1} = B a gagné. Tout autre ensemble est un
+      //   MÉLANGE, et c'est cela qu'il faut exclure — pas la valeur d'une
+      //   clé de protocole.
+      expect(
+        ids,
+        anyOf(equals(<String>['A1', 'A2']), equals(<String>['B1'])),
+        reason: 'l\'état final doit être EXACTEMENT l\'un des deux '
+            'instantanés ; {A1,A2,B1}, {C1} ou un ensemble partiel '
+            'trahiraient un entrelacement. Obtenu : $ids',
+      );
     });
 
     test('N3b — deux LECTURES SIMULTANÉES du MÊME instantané sont '
-        'indépendantes', () async {
+        'indépendantes : la fermeture de l\'une ne casse pas l\'autre',
+        () async {
+      // ★ AUDIT §10 (N3b) — CE QUE LA MESURE A ÉTABLI AVANT LA CORRECTION.
+      //
+      //   `[MESURÉ]` deux `openDatabase` simultanés sur le même fichier
+      //   rendent la MÊME poignée (`identical == true`), et `close()` de
+      //   l'une casse l'autre (`DatabaseException(error database_closed)`).
+      //   Le `finally { source.close(); }` de la restauration fermait donc la
+      //   connexion sous les pieds de la seconde, à `:3675`.
+      //
+      //   `[MESURÉ]` (sonde de réouverture) : après `close()`, une nouvelle
+      //   `openDatabase` rend une poignée NEUVE et utilisable — la
+      //   réouverture ne répare donc pas l'appelant déjà cassé.
+      //
+      //   La correction est un partage COMPTÉ (`_ouvrirInstantanePartage` /
+      //   `_fermerInstantanePartage`) : la connexion n'est fermée qu'au
+      //   dernier partant. Ce test mesure les deux faces de cette correction :
+      //   aucune exception, et le registre de partage revient à zéro.
       final chemin = '${dossier.path}/n3b.db';
       final snap = '${dossier.path}/n3b.snap';
       await _creerBaseV4(chemin);
       final pre = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await pre.ouvrir();
-      await pre.ecrireMeta('lecture', 'valeur');
+      await _insererCheval(pre, 'L1', 'lecture');
       await pre.fermer();
       await _prendreInstantane(chemin, snap);
 
       final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await depot.ouvrir();
 
-      await Future.wait(<Future<void>>[
-        depot.restaurerDepuisInstantane(snap),
-        depot.restaurerDepuisInstantane(snap),
+      final resultats = await Future.wait<Object?>(<Future<Object?>>[
+        depot.restaurerDepuisInstantane(snap).then<Object?>((_) => 'OK',
+            onError: (Object e) => 'ERREUR: $e'),
+        depot.restaurerDepuisInstantane(snap).then<Object?>((_) => 'OK',
+            onError: (Object e) => 'ERREUR: $e'),
       ]);
 
-      expect(await depot.lireMeta('lecture'), 'valeur');
+      // ★ AUCUNE exception : c'est la régression précise que N3b mesurait.
+      expect(resultats, everyElement('OK'),
+          reason: 'deux lectures du même instantané ne doivent pas se fermer '
+              'mutuellement ; obtenu : $resultats');
+
+      final ids = (await depot.requeteBrute(
+              'SELECT id FROM chevaux ORDER BY id'))
+          .map((r) => '${r['id']}')
+          .toList();
+      expect(ids, <String>['L1']);
+
+      // ★ Le registre de partage est revenu à zéro : aucune fuite de
+      //   connexion, et aucune entrée fantôme laissée derrière.
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0,
+          reason: 'les deux parts doivent être rendues ; un reste > 0 '
+              'signifierait une connexion fuitée');
+
+      // ★ Le registre de PROPRIÉTÉ du dépôt reste, lui, à zéro : une
+      //   connexion d'instantané n'est pas une propriété du dépôt (contrat C4).
       expect(DepotSqlite.proprietairesPourTest(snap), 0,
           reason: 'les connexions de lecture sur un instantané ne sont pas des '
               'propriétés du dépôt');
@@ -324,6 +421,83 @@ void main() {
       expect('${integrite.first.values.first}'.toLowerCase(), contains('ok'));
 
       await depot.fermer();
+    });
+
+    test('N3d — la sérialisation est PAR CIBLE : deux opérations sur la même '
+        'cible ne se chevauchent JAMAIS, deux cibles distinctes SI', () async {
+      // ★ AUDIT §10 (N3a) — POURQUOI CE TEST EXISTE, ET CE QU'IL A FALLU
+      //   RECONNAÎTRE.
+      //
+      //   N3a observe l'EFFET (absence de mélange). Contre-épreuve exécutée :
+      //   en neutralisant `_serialiseParCible` en simple passe-plat, N3a RESTE
+      //   VERTE — parce que le `transaction()` interne de sqflite sérialise
+      //   déjà deux écritures sur la même poignée. L'effet observé n'est donc
+      //   pas imputable à ce code, et un test qui s'en contenterait laisserait
+      //   croire à une garantie qui viendrait d'un paquet tiers.
+      //
+      //   Ce test mesure le MÉCANISME : les actions s'exécutent-elles
+      //   réellement l'une après l'autre sur la même cible, et réellement en
+      //   parallèle sur des cibles distinctes ? Deux assertions, donc, et la
+      //   seconde est ce qui interdit une sérialisation GLOBALE déguisée.
+      final cibleA = '${dossier.path}/n3d_a.db';
+      final cibleB = '${dossier.path}/n3d_b.db';
+
+      final journal = <String>[];
+      final simultaneMax = <String, int>{};
+      var enCours = 0;
+      var enCoursMax = 0;
+
+      Future<void> travail(String cible, String nom) async {
+        journal.add('debut:$nom');
+        enCours++;
+        if (enCours > enCoursMax) enCoursMax = enCours;
+        simultaneMax[cible] = (simultaneMax[cible] ?? 0) + 1;
+        // Une attente réelle : sans sérialisation, les deux actions se
+        // chevauchent forcément.
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        journal.add('fin:$nom');
+        enCours--;
+      }
+
+      // MÊME cible, deux écritures différentes du chemin (donc deux clés
+      // BRUTES différentes, une seule clé NORMALISÉE) : c'est la
+      // normalisation qui est ici mise à l'épreuve.
+      await Future.wait(<Future<void>>[
+        DepotSqlite.serialiserPourTest(
+            cibleA, () => travail(cibleA, 'a1')),
+        DepotSqlite.serialiserPourTest(
+            '${dossier.path}/./n3d_a.db', () => travail(cibleA, 'a2')),
+      ]);
+
+      // ★ PREUVE 1 : sur la MÊME cible, aucun chevauchement. L'ordre
+      //   début/fin est strictement emboîté.
+      expect(journal, <String>['debut:a1', 'fin:a1', 'debut:a2', 'fin:a2'],
+          reason: 'deux opérations sur la même cible doivent être '
+              'SÉRIALISÉES ; un ordre entrelacé (debut:a1, debut:a2, …) '
+              'prouverait l\'absence de sérialisation. Obtenu : $journal');
+
+      // ★ PREUVE 2 : la sérialisation est bien PAR CIBLE, pas globale. Deux
+      //   cibles distinctes DOIVENT se chevaucher : une sérialisation globale
+      //   passerait aussi la preuve 1, donc ne pas mesurer ceci laisserait
+      //   une correction excessive indiscernable d'une correction juste.
+      journal.clear();
+      enCours = 0;
+      enCoursMax = 0;
+      await Future.wait(<Future<void>>[
+        DepotSqlite.serialiserPourTest(
+            cibleA, () => travail(cibleA, 'a3')),
+        DepotSqlite.serialiserPourTest(
+            cibleB, () => travail(cibleB, 'b3')),
+      ]);
+
+      expect(enCoursMax, 2,
+          reason: 'deux cibles DIFFÉRENTES doivent pouvoir progresser en '
+              'parallèle ; un maximum de 1 signifierait une sérialisation '
+              'globale, donc un blocage inutile de tout le dépôt');
+
+      // Et les deux sont bien allées au bout, sans se bloquer mutuellement.
+      expect(journal.toSet(),
+          <String>{'debut:a3', 'fin:a3', 'debut:b3', 'fin:b3'});
     });
   });
 }

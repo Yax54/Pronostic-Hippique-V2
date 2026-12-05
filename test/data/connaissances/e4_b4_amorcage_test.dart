@@ -39,7 +39,6 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/transaction_globale.dart';
@@ -530,6 +529,108 @@ void main() {
       // Aucune suppression de fichier ni écriture dans l'écran.
       expect(RegExp(r'\bFile\(|\.delete\(|\.writeAs').hasMatch(ecran), isFalse,
           reason: 'l\'écran de récupération ne doit rien supprimer ni écrire');
+    });
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ AUDIT §3 — LA SORTIE DE RÉCUPÉRATION INITIALISE RÉELLEMENT
+    // ═══════════════════════════════════════════════════════════════════════
+    //
+    //  DÉFAUT MESURÉ AVANT CORRECTION : `EcranRecuperation` recevait
+    //  `(_) => const PronosticHippiqueApp()`. Sur blocage, `main()` a déjà fait
+    //  `return`, donc AUCUN service consommateur n'a été initialisé : une
+    //  récupération RÉUSSIE construisait l'application normale sur des
+    //  singletons vides. Les gardes ci-dessous empêchent ce retour.
+
+    test('E6 — la sortie de récupération passe par la séquence d\'initialisation',
+        () {
+      // Le constructeur du widget de sortie doit exister et être celui câblé.
+      expect(code, contains('_ApplicationApresRecuperation('),
+          reason: 'la sortie de récupération doit initialiser les services '
+              'avant d\'afficher l\'application normale');
+      // ⚠️ La régression PRÉCISE : rendre directement l'application normale.
+      expect(
+        RegExp(r'construireApplicationNormale:\s*\(_\)\s*=>\s*const\s+'
+                r'PronosticHippiqueApp\(\)')
+            .hasMatch(code),
+        isFalse,
+        reason: 'rendre `const PronosticHippiqueApp()` directement après une '
+            'récupération afficherait une application dont AUCUN service n\'a '
+            'chargé ses données — c\'est le défaut mesuré',
+      );
+    });
+
+    test('E7 — une SEULE définition de la séquence d\'initialisation, '
+        'utilisée par les DEUX chemins', () {
+      // Une définition, pas deux : la dupliquer rendrait une divergence
+      // possible entre démarrage ordinaire et sortie de récupération.
+      final definitions = RegExp(r'Future<void> _initialiserConsommateurs\(\)')
+          .allMatches(code)
+          .length;
+      expect(definitions, 1,
+          reason: 'la séquence doit avoir UNE définition unique ; obtenu : '
+              '$definitions');
+
+      // Appelée par le chemin ordinaire…
+      expect(RegExp(r'await _initialiserConsommateurs\(\);').allMatches(code)
+          .length, greaterThanOrEqualTo(2),
+          reason: 'la séquence doit être appelée par le démarrage ordinaire ET '
+              'par la sortie de récupération');
+
+      // …et le corps de la fonction contient bien les initialisations
+      // critiques, pas seulement son nom.
+      for (final service in <String>[
+        'await AlertService.init()',
+        'await IaMemoryService.init()',
+        'await EloService.init()',
+        'await IaPersonalityService.init()',
+      ]) {
+        expect(code, contains(service),
+            reason: '« $service » doit figurer dans la séquence d\'init');
+      }
+    });
+
+    test('E8 — l\'initialisation après récupération est GARDÉE contre le '
+        'double appel et n\'affiche pas l\'application si elle échoue', () {
+      final app = _sansCommentaires(
+        File('lib/main.dart').readAsStringSync(),
+      );
+      // Un garde d'exécution unique : sans lui, chaque rebuild relancerait
+      // l'initialisation (rechargements disque, minuteurs en double).
+      expect(app, contains('if (_lancee || !mounted) return;'),
+          reason: 'la séquence doit être exécutée EXACTEMENT UNE FOIS');
+      // L'application n'est rendue qu'APRÈS succès.
+      expect(app, contains('if (_terminee) return const PronosticHippiqueApp();'),
+          reason: 'l\'application normale ne doit être affichée qu\'une fois '
+              'l\'initialisation terminée');
+      // En cas d'échec, le message est posé et l'application n'est pas rendue.
+      // ⚠️ La mesure porte sur la BRANCHE D'ERREUR elle-même, pas sur tout le
+      //    fichier : `return const PronosticHippiqueApp();` existe légitimement
+      //    dans `build` (après succès). Une première version de ce test
+      //    cherchait la chaîne dans TOUT le code situé après la branche
+      //    d'erreur — elle trouvait donc celle de `build` et produisait un faux
+      //    échec. La garde est resserrée sur l'intervalle de la branche.
+      final erreurIdx = app.indexOf('setState(() => _erreur');
+      expect(erreurIdx, greaterThanOrEqualTo(0));
+      final finBranche = app.indexOf('}\n  }', erreurIdx);
+      expect(finBranche, greaterThan(erreurIdx),
+          reason: 'la branche d\'erreur doit être délimitée');
+      final brancheErreur = app.substring(erreurIdx, finBranche);
+      expect(
+        brancheErreur.contains('PronosticHippiqueApp'),
+        isFalse,
+        reason: 'une initialisation échouée ne doit JAMAIS mener à '
+            'l\'application normale',
+      );
+    });
+
+    test('E9 — le blocage ne supprime aucune preuve et n\'initialise rien', () {
+      // Sur blocage, `main()` sort AVANT `_initialiserConsommateurs()`.
+      final blocage = pos('if (!verdict.autoriseFonctionnementNormal)');
+      final retour = code.indexOf('return;', blocage);
+      final init = pos('await _initialiserConsommateurs();');
+      expect(init, greaterThan(retour),
+          reason: 'aucun consommateur ne doit être initialisé sur un état non '
+              'établi — c\'était le défaut d\'ordre corrigé au §9');
     });
   });
 }

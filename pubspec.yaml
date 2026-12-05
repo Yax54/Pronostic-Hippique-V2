@@ -22,6 +22,14 @@ dependencies:
   file_picker: ^8.1.7
   gal: ^2.3.2
   sqflite: ^2.4.2
+  # ★ AUDIT §10 — normalisation des chemins pour la clé de propriété des
+  #   connexions (`DepotSqlite._clePropriete`). Déjà présente dans l'arbre
+  #   résolu (1.9.1, transitive via `path_provider`) ; la déclarer explicitement
+  #   évite de dépendre d'une remontée accidentelle, et rend le lint
+  #   `depend_on_referenced_packages` muet pour la bonne raison.
+  #   Aucun changement de version : la contrainte est large, la résolution
+  #   reste celle déjà en place.
+  path: ^1.9.1
   crypto: ^3.0.8
 
 dev_dependencies:

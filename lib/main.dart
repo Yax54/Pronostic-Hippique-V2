@@ -125,7 +125,22 @@ void main() async {
     runApp(
       EcranRecuperation(
         verdictInitial: verdict,
-        construireApplicationNormale: (_) => const PronosticHippiqueApp(),
+        // ★ AUDIT §3 — SORTIE DE RÉCUPÉRATION : INITIALISER, PUIS AFFICHER.
+        //
+        //   DÉFAUT MESURÉ AVANT CORRECTION : ce constructeur rendait
+        //   `const PronosticHippiqueApp()` directement. Or sur blocage,
+        //   `main()` a DÉJÀ fait `return` : aucun service consommateur n'a été
+        //   initialisé. Une récupération réussie construisait donc
+        //   l'application normale dont tous les providers pointaient sur des
+        //   singletons vides — application inerte, sans aucun message d'erreur.
+        //
+        //   `_ApplicationApresRecuperation` exécute `_initialiserConsommateurs()`
+        //   UNE SEULE FOIS après le premier rendu, c'est-à-dire la MÊME
+        //   séquence que le démarrage ordinaire, puis affiche l'application.
+        //   En cas d'échec, l'application normale n'est pas affichée.
+        construireApplicationNormale: (_) => _ApplicationApresRecuperation(
+          verdict: verdict,
+        ),
       ),
     );
     return;
@@ -135,6 +150,76 @@ void main() async {
         'AVANT initialisation des services consommateurs');
   }
 
+  await _initialiserConsommateurs();
+  // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
+  // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
+  // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
+  QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin().ignore();
+  // ★ v10.77 : Migration stats v2 — force réinjection gros paris dans
+  // PronosticResultatsRepository pour visibilité dans IA Stats / Calendrier / Précision.
+  // Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
+  QuasiGrosParisService.instance.migrerGrosParisStatsSiBesoin().ignore();
+  // ★ v10.79 : Migration types dérivés — évalue Tiercé/Quarté+/Quinté+ séparément
+  // pour chaque signal Gros Paris. Écrit gagnants ET perdants dans le repository
+  // afin que les stats par type soient correctes (Tiercé gagnant même si signal=Quinté+).
+  // Idempotente : protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
+  QuasiGrosParisService.instance.migrerStatsParTypesSiBesoin().ignore();
+  // ★ v10.80 : Migration suite IA classique — réussites dérivées depuis topNIA figé.
+  // Alimente le repository avec Tiercé/Quarté+/Quinté+ gagnants issus des pronostics IA.
+  // source = 'suiteIAClassique', utilisableApprentissage = false (jamais gradient).
+  // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
+  IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
+  // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
+  // [1] chargés repo [2] injectés stats [3] Tiercé 21/05 [4] 0 violation gradient
+  Future.delayed(const Duration(seconds: 3), () {
+    IaMemoryService.instance.diagnosticPronosticRepository(
+      dateVerif: DateTime(2026, 5, 21),
+    );
+  });
+  // Lancement du rafraîchissement automatique (immédiat + toutes les 15 min)
+  // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
+  // mais on s'assure bien que la Future est lancée via un ignore explicite.
+  DataRefreshService.init().ignore();
+  runApp(const PronosticHippiqueApp());
+  // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
+  //
+  //   Placé APRÈS `runApp()` : il ne retarde JAMAIS le premier rendu (§7).
+  //   Exécution SUPERVISÉE, une seule fois, sans nouveau processus ni nouveau
+  //   minuteur permanent. Le service absorbe lui-même ses erreurs.
+  //
+  //   ⚠️ DÉSACTIVÉ PAR DÉFAUT (§15) : `kPurgeE1CActivee` vaut `false` tant que
+  //      vous n'avez pas validé les résultats. Aucune suppression réelle.
+  if (kPurgeE1CActivee) {
+    PurgePronosticsSqlite.instance
+        .executerPassage(mode: ModePurge.execution)
+        .ignore();
+  }
+}
+
+/// ★ AUDIT §3 — SÉQUENCE D'INITIALISATION DES SERVICES CONSOMMATEURS.
+///
+/// ⚠️ DÉFINITION UNIQUE, ET C'EST DÉLIBÉRÉ.
+///
+///   Avant cette correction, la séquence n'existait qu'À UN endroit : la suite
+///   linéaire de `main()`, après la décision d'amorçage. L'écran de récupération
+///   construisait `PronosticHippiqueApp` sans la rejouer — et comme `main()` avait
+///   déjà fait `return`, une récupération RÉUSSIE rendait la main à une
+///   application dont AUCUN service n'avait chargé ses données. L'écran
+///   affichait alors une application inerte : c'est précisément le
+///   « fonctionnement normal sur un état non établi » que la consigne interdit.
+///
+///   Extraire la séquence en une fonction unique garantit que les deux chemins
+///   — démarrage ordinaire et sortie de récupération — exécutent exactement le même
+///   code. Une duplication aurait rendu une divergence probable ; une fonction
+///   unique la rend impossible.
+///
+/// ⚠️ CE QUI N'EST **PAS** ICI, ET POURQUOI : les migrations one-shot
+///    (`QuasiGrosParisService`), `DataRefreshService.init()` et le crochet de
+///    purge restent dans `main()`. Ce sont des EFFETS DE DÉMARRAGE (réécritures
+///    idempotentes, minuterie périodique, purge), pas des initialisations de
+///    consommateur. Les rejouer après une récupération créerait une SECONDE
+///    minuterie de rafraîchissement — un défaut, pas une réparation.
+Future<void> _initialiserConsommateurs() async {
   await AlertService.init();
   await IaMemoryService.init();
   // ★ A1/R1 — L'archive est chargée AVANT `runApp()` afin que les séries
@@ -209,48 +294,133 @@ void main() async {
   await IaPersonalityService.init(); // ★ v9.85
   await IaUserPrefsService.init();   // ★ v9.85
   await IaBadgesService.init();      // ★ v9.85
-  // ★ v10.76 : Migration one-shot gros paris (idempotente, jamais bloquante)
-  // Doit être après IaMemoryService.init() (enregistrement du provider arrivées PMU)
-  // Retourne MigrationGrosParisResult avec logs signaux/gagnants/quasiSupprimes
-  QuasiGrosParisService.instance.migrerGrosParisDesordreSiBesoin().ignore();
-  // ★ v10.77 : Migration stats v2 — force réinjection gros paris dans
-  // PronosticResultatsRepository pour visibilité dans IA Stats / Calendrier / Précision.
-  // Idempotente : protégée par flag 'ia_migration_gros_paris_stats_v2_done'.
-  QuasiGrosParisService.instance.migrerGrosParisStatsSiBesoin().ignore();
-  // ★ v10.79 : Migration types dérivés — évalue Tiercé/Quarté+/Quinté+ séparément
-  // pour chaque signal Gros Paris. Écrit gagnants ET perdants dans le repository
-  // afin que les stats par type soient correctes (Tiercé gagnant même si signal=Quinté+).
-  // Idempotente : protégée par flag 'ia_migration_gros_paris_types_derives_v1_done'.
-  QuasiGrosParisService.instance.migrerStatsParTypesSiBesoin().ignore();
-  // ★ v10.80 : Migration suite IA classique — réussites dérivées depuis topNIA figé.
-  // Alimente le repository avec Tiercé/Quarté+/Quinté+ gagnants issus des pronostics IA.
-  // source = 'suiteIAClassique', utilisableApprentissage = false (jamais gradient).
-  // Idempotente : protégée par flag 'ia_migration_suite_ia_classique_v1_done'.
-  IaMemoryService.instance.migrerSuiteIAClassiqueSiBesoin().ignore();
-  // ★ v10.77 : Diagnostic preuve injection — log 4 métriques au démarrage (debug only)
-  // [1] chargés repo [2] injectés stats [3] Tiercé 21/05 [4] 0 violation gradient
-  Future.delayed(const Duration(seconds: 3), () {
-    IaMemoryService.instance.diagnosticPronosticRepository(
-      dateVerif: DateTime(2026, 5, 21),
+}
+
+/// ★ AUDIT §3 — SORTIE DE RÉCUPÉRATION : INITIALISER, PUIS AFFICHER.
+///
+/// POURQUOI CE WIDGET EXISTE — DÉFAUT MESURÉ AVANT CORRECTION :
+///
+///   `EcranRecuperation` recevait `(_) => const PronosticHippiqueApp()`. Or sur
+///   blocage, `main()` a déjà fait `return` : AUCUN service consommateur n'a
+///   été initialisé. Une récupération réussie construisait donc
+///   `PronosticHippiqueApp`, dont les `ChangeNotifierProvider.value` pointent sur
+///   des singletons VIDES (`EloService`, `IaMemoryService`, `AlertService`, …).
+///   L'utilisateur voyait l'application normale sans données — sans aucune
+///   erreur, ce qui est le pire des symptômes.
+///
+/// CE QUE CE WIDGET GARANTIT :
+///   • l'initialisation est exécutée EXACTEMENT UNE FOIS par instance
+///     (`_lancee`), même si `build` est rappelé plusieurs fois ;
+///   • elle utilise `_initialiserConsommateurs()`, la MÊME fonction que le
+///     démarrage ordinaire : aucune divergence possible ;
+///   • elle est lancée APRÈS le premier rendu (`addPostFrameCallback`) pour
+///     que l'écran de récupération ait cédé la main proprement ;
+///   • si elle ÉCHOUE, l'application normale n'est PAS affichée : on reste sur
+///     l'écran de récupération avec le message d'erreur. Aucune donnée n'est
+///     supprimée, la preuve reste exploitable.
+class _ApplicationApresRecuperation extends StatefulWidget {
+  const _ApplicationApresRecuperation({required this.verdict});
+
+  final VerdictAmorcage verdict;
+
+  @override
+  State<_ApplicationApresRecuperation> createState() =>
+      _ApplicationApresRecuperationState();
+}
+
+class _ApplicationApresRecuperationState
+    extends State<_ApplicationApresRecuperation> {
+  bool _lancee = false;
+  bool _terminee = false;
+  String? _erreur;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initialiser());
+  }
+
+  Future<void> _initialiser() async {
+    if (_lancee || !mounted) return;
+    _lancee = true;
+    try {
+      await _initialiserConsommateurs();
+      if (!mounted) return;
+      setState(() => _terminee = true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _erreur = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_terminee) return const PronosticHippiqueApp();
+
+    final theme = ThemeData(
+      useMaterial3: true,
+      colorSchemeSeed: const Color(0xFF1B5E20),
     );
-  });
-  // Lancement du rafraîchissement automatique (immédiat + toutes les 15 min)
-  // Note : on lance sans await pour ne pas bloquer le démarrage de l'UI,
-  // mais on s'assure bien que la Future est lancée via un ignore explicite.
-  DataRefreshService.init().ignore();
-  runApp(const PronosticHippiqueApp());
-  // ★ CHANTIER 56 / É1-C — point d'accroche de la purge des pronostics SQLite.
-  //
-  //   Placé APRÈS `runApp()` : il ne retarde JAMAIS le premier rendu (§7).
-  //   Exécution SUPERVISÉE, une seule fois, sans nouveau processus ni nouveau
-  //   minuteur permanent. Le service absorbe lui-même ses erreurs.
-  //
-  //   ⚠️ DÉSACTIVÉ PAR DÉFAUT (§15) : `kPurgeE1CActivee` vaut `false` tant que
-  //      vous n'avez pas validé les résultats. Aucune suppression réelle.
-  if (kPurgeE1CActivee) {
-    PurgePronosticsSqlite.instance
-        .executerPassage(mode: ModePurge.execution)
-        .ignore();
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(
+                    _erreur == null
+                        ? Icons.check_circle_outline
+                        : Icons.error_outline,
+                    size: 56,
+                    color: _erreur == null
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.error,
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    _erreur == null
+                        ? 'Vos données sont récupérées.\n'
+                            'Chargement de l\'application…'
+                        : 'Le chargement des services a échoué.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  if (_erreur != null) ...<Widget>[
+                    const SizedBox(height: 12),
+                    Text(
+                      _erreur!,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Aucune donnée n\'a été supprimée.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                  if (_erreur == null) ...<Widget>[
+                    const SizedBox(height: 20),
+                    const SizedBox(
+                      width: 28,
+                      height: 28,
+                      child: CircularProgressIndicator(strokeWidth: 3),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
