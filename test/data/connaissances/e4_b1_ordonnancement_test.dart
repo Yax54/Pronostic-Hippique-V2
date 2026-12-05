@@ -321,6 +321,47 @@ CREATE TABLE $_fConserveSetNull (
 )
 ''';
 
+/// ★ É4-B2 — table conservée à clé NULLABLE, utilisée pour démontrer que le
+/// refus se fonde sur les RÉFÉRENCES ACTIVES, jamais sur la non-vacuité.
+///
+/// Même DDL que [_ddlConserveSetNull] (la colonne est déjà nullable), mais un
+/// nom distinct : le test doit être lisible sans se demander s'il réutilise
+/// une fixture d'un autre cas.
+const String _fConserveNullable = 'zz_f_conserve_nullable';
+const String _ddlConserveNullable = '''
+CREATE TABLE $_fConserveNullable (
+  id        TEXT PRIMARY KEY,
+  id_parent TEXT,
+  FOREIGN KEY (id_parent) REFERENCES $_fParent(id) ON DELETE SET NULL
+)
+''';
+
+/// Table conservée à clé NON NULLABLE, pour le cas « valeur orpheline » :
+/// la colonne est renseignée, mais ne correspond à AUCUNE ligne du parent
+/// restauré, donc aucune action référentielle ne l'atteint.
+const String _fConserveOrpheline = 'zz_f_conserve_orpheline';
+const String _ddlConserveOrpheline = '''
+CREATE TABLE $_fConserveOrpheline (
+  id        TEXT PRIMARY KEY,
+  id_parent TEXT NOT NULL,
+  FOREIGN KEY (id_parent) REFERENCES $_fParent(id) ON DELETE CASCADE
+)
+''';
+
+/// Table conservée à clé COMPOSITE vers le périmètre. Sert à vérifier que les
+/// deux colonnes d'une même clé sont regroupées en UN conflit — et non en deux
+/// conflits distincts, ce que `PRAGMA foreign_key_list` induirait à tort
+/// puisqu'il rend une ligne PAR COLONNE. `[MESURÉ]`
+const String _fComposite = 'zz_f_composite';
+const String _ddlComposite = '''
+CREATE TABLE $_fComposite (
+  id       TEXT PRIMARY KEY,
+  id_a     TEXT,
+  id_b     TEXT,
+  FOREIGN KEY (id_a, id_b) REFERENCES $_fParent(id, libelle) ON DELETE CASCADE
+)
+''';
+
 const List<Map<String, Object?>> _fLignesParentRestitue = <Map<String, Object?>>[
   <String, Object?>{'id': 'p1', 'libelle': 'Réunion A — course 1'},
   <String, Object?>{'id': 'p2', 'libelle': 'Réunion B — course 3'},
@@ -499,6 +540,47 @@ Future<Database> _ouvrirVerification(String chemin) {
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
     ),
   );
+}
+
+/// ★ É4-B2 — INSÈRE UNE LIGNE EN DÉSACTIVANT TEMPORAIREMENT LES CLÉS ÉTRANGÈRES.
+///
+/// ⚠️ MESURE QUI JUSTIFIE CE HELPER, ET QUI EST UN RÉSULTAT EN SOI :
+///
+///   Avec `PRAGMA foreign_keys = ON`, SQLite REFUSE d'écrire une valeur
+///   orpheline : l'`INSERT` échoue avec le code 787. `[MESURÉ]` — les tests J
+///   et K ont d'abord échoué exactement là, dans la CONSTRUCTION de leur
+///   fixture, et non dans le code testé.
+///
+///   Conséquence à ne pas perdre de vue : une valeur orpheline ne peut PAS
+///   apparaître dans une base dont l'application des clés n'a jamais été
+///   désactivée. Elle ne peut provenir que d'écritures effectuées alors que
+///   l'application était désactivée — outil externe, restauration produite par
+///   un autre moteur, ou ancienne version du schéma.
+///
+///   Le cas reste donc réel, et il doit être couvert : c'est précisément le
+///   genre d'état que la restauration doit savoir traiter sans ni détruire ni
+///   bloquer à tort. Mais il doit être CONSTRUIT explicitement, en le disant,
+///   plutôt que supposé atteignable par un chemin d'écriture normal.
+///
+/// La désactivation ne concerne QUE la connexion de préparation, refermée
+/// aussitôt. La cible est ensuite rouverte par `DepotSqlite.ouvrir()`, qui
+/// repose `PRAGMA foreign_keys = ON` (`depot_sqlite.dart:155`).
+Future<void> _insererSansCles(
+  String chemin,
+  String table,
+  Map<String, Object?> ligne,
+) async {
+  final db = await databaseFactoryFfi.openDatabase(
+    chemin,
+    options: OpenDatabaseOptions(
+      onConfigure: (d) => d.execute('PRAGMA foreign_keys = OFF'),
+    ),
+  );
+  try {
+    await db.insert(table, ligne);
+  } finally {
+    await db.close();
+  }
 }
 
 /// Exécute une restauration et rend l'éventuelle erreur, sans la propager.
@@ -1990,6 +2072,375 @@ CREATE TABLE $tableB (
       ], reason: 'cette table, présente dans l\'instantané, est RESTAURÉE : '
           'elle fait partie du périmètre, elle n\'est pas conservée');
       expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  I — FK NULLABLE À NULL : table PLEINE, zéro référence active
+    // ══════════════════════════════════════════════════════════════════════
+    test('I — une table conservée PLEINE dont la FK nullable est à NULL ne '
+        'bloque PAS la restauration', () async {
+      // ── LA DIFFÉRENCE QUE CE TEST FIXE ───────────────────────────────────
+      //
+      //   « La table contient des lignes » et « des lignes seront détruites »
+      //   sont deux propositions DIFFÉRENTES. Une FK dont une colonne est NULL
+      //   n'est pas vérifiée par SQLite, et le vidage du parent ne déclenche
+      //   pour elle AUCUNE action : ni cascade, ni mise à NULL, ni refus.
+      //
+      //   Ici la table conservée porte DEUX lignes, toutes deux avec
+      //   `id_parent = NULL`. Refuser serait un blocage sans objet : il n'y a
+      //   rien à perdre. L'ancien critère (« la table est-elle vide ? »)
+      //   refusait ; le critère actuel (« combien de références actives ? »)
+      //   autorise. C'est précisément ce que la consigne demande de corriger,
+      //   sans toucher à la protection là où elle est nécessaire.
+      await _creerInstantane(
+        '${dossier.path}/i_src.db',
+        tables: _instructionsPerimetre(),
+        apresCreation: _peuplerPerimetre,
+      ).then((db) => db.close());
+
+      await _creerCible(
+        '${dossier.path}/i_cible.db',
+        tables: _instructionsPerimetre(),
+        conservees: <String>[_ddlConserveNullable],
+        apresCreation: (db) async {
+          // DEUX lignes, FK à NULL : la table n'est pas vide.
+          await db.insert(_fConserveNullable,
+              <String, Object?>{'id': 'n1', 'id_parent': null});
+          await db.insert(_fConserveNullable,
+              <String, Object?>{'id': 'n2', 'id_parent': null});
+        },
+      ).then((db) => db.close());
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/i_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/i_src.db');
+
+      expect(erreur, isNull,
+          reason: 'aucune ligne conservée ne référence une donnée supprimée : '
+              'refuser serait un blocage inutile. Observé : $erreur');
+
+      // ── La dépendance EST détectée, et la mesure dit 0 ──────────────────
+      final plan = depot.dernierPlanRestaurationPourTest!;
+      expect(plan['conservees_referencant_perimetre'],
+          contains(_fConserveNullable),
+          reason: 'la clause doit être DÉTECTÉE au niveau du schéma : le '
+              'diagnostic ne doit pas disparaître sous prétexte qu\'elle '
+              'n\'expose rien. Observé : '
+              '${plan['conservees_referencant_perimetre']}');
+      final mesures = plan['references_actives']!;
+      expect(mesures, isNotEmpty,
+          reason: 'les mesures doivent être exposées, pas seulement utilisées');
+      expect(mesures.where((m) => m.startsWith('$_fConserveNullable.')), [
+        '$_fConserveNullable.id_parent -> $_fParent.id = 0',
+      ], reason: 'la mesure doit valoir ZÉRO, et le dire explicitement : '
+          'c\'est la preuve que l\'autorisation repose sur une mesure et non '
+          'sur une omission. Observé : $mesures');
+      await depot.fermer();
+
+      // ── Les deux lignes sont intactes, et le périmètre a bien été restauré ─
+      final verif = await _ouvrirVerification('${dossier.path}/i_cible.db');
+      expect(await verif.query(_fConserveNullable, orderBy: 'id'), <Object?>[
+        <String, Object?>{'id': 'n1', 'id_parent': null},
+        <String, Object?>{'id': 'n2', 'id_parent': null},
+      ], reason: 'les lignes conservées doivent être identiques, NULL compris');
+      expect((await verif.query(_fParent, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['p1', 'p2'],
+          reason: 'la restauration doit avoir réellement eu lieu');
+      expect(await verif.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  J — VALEUR ORPHELINE : la mesure vaut zéro, mais un AUTRE garde-fou
+    //      tranche, et il a raison de trancher
+    // ══════════════════════════════════════════════════════════════════════
+    test('J — une valeur ORPHELINE préexistante n\'est pas détruite par la '
+        'restauration, mais fait refuser l\'opération par le contrôle '
+        'd\'intégrité final — et la base reste intacte', () async {
+      // ── CE TEST DOCUMENTE UNE DISTINCTION QUE J'AI DÛ MESURER ────────────
+      //
+      //   Intention initiale : « une valeur orpheline ne référence aucune
+      //   donnée supprimée, donc la restauration peut avoir lieu ». C'était
+      //   presque juste, et le test d'origine a été écrit pour l'affirmer.
+      //   La mesure l'a démenti, et voici pourquoi — c'est un résultat, pas un
+      //   ajustement de circonstance :
+      //
+      //   1. Le comptage des RÉFÉRENCES ACTIVES vaut bien ZÉRO ici. C'est
+      //      mesuré et exposé plus bas. Sur CE critère, l'opération serait
+      //      autorisée. `[MESURÉ]`
+      //
+      //   2. Mais `PRAGMA foreign_key_check` SIGNALE une valeur orpheline
+      //      préexistante non NULLE, alors qu'il ne signale PAS une FK à NULL :
+      //      mesuré `[{table: c, rowid: 1, parent: p, fkid: 0}]` pour
+      //      l'orphelin, `[]` pour le NULL. `[MESURÉ]`
+      //
+      //   3. Le code exécute ce contrôle DANS la transaction (É4-B1). Il voit
+      //      donc cet orphelin — qui existait AVANT la restauration et que la
+      //      restauration n'a pas créé — et annule.
+      //
+      //   4. Conséquence : l'état est refusé, et la base revient exactement à
+      //      son état antérieur. La ligne orpheline n'est donc NI détruite NI
+      //      altérée : la protection est intégrale.
+      //
+      //   ── POURQUOI CE COMPORTEMENT EST CONSERVÉ, ET NON « CORRIGÉ » ──────
+      //
+      //   On pourrait vouloir distinguer les violations PRÉEXISTANTES des
+      //   violations CRÉÉES par la restauration, pour n'annuler que sur les
+      //   secondes. Ce serait une modification du contrat d'É4-B1 (« un
+      //   `foreign_key_check` vide après recharge, sinon annulation »), donc
+      //   une décision de conception qui n'est pas la mienne à prendre seule.
+      //
+      //   Le comportement actuel est en outre le plus sûr : une base dont
+      //   l'intégrité référentielle est déjà rompue est un état que la
+      //   restauration ne doit pas propager silencieusement. Refuser est
+      //   cohérent avec le principe « en cas d'impossibilité de démontrer la
+      //   sécurité, conserver le refus non destructif ».
+      //
+      //   ⚠️ Ce cas est SIGNALÉ comme point ouvert pour le rapport de clôture,
+      //   pas dissimulé : il n'est pas un défaut, mais il mérite une décision
+      //   explicite si l'on souhaite un jour restaurer par-dessus une base
+      //   déjà incohérente.
+      await _creerInstantane(
+        '${dossier.path}/j_src.db',
+        tables: _instructionsPerimetre(),
+        apresCreation: _peuplerPerimetre,
+      ).then((db) => db.close());
+
+      // ⚠️ 'fantome' est écrit avec les clés DÉSACTIVÉES : sous
+      // `foreign_keys = ON`, SQLite refuse (787). Un tel état ne peut donc
+      // provenir que d'écritures hors application des contraintes.
+      await _creerCible(
+        '${dossier.path}/j_cible.db',
+        tables: _instructionsPerimetre(),
+        conservees: <String>[_ddlConserveOrpheline],
+      ).then((db) => db.close());
+
+      await _insererSansCles(
+        '${dossier.path}/j_cible.db',
+        _fConserveOrpheline,
+        <String, Object?>{'id': 'o1', 'id_parent': 'fantome'},
+      );
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/j_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/j_src.db');
+
+      // ── 1. Le refus vient du CONTRÔLE D'INTÉGRITÉ, et il le dit ─────────
+      expect(erreur, isA<StateError>(),
+          reason: 'le contrôle `foreign_key_check` intra-transaction doit '
+              'trancher. Observé : $erreur');
+      expect('$erreur', contains('violation'),
+          reason: 'le message doit nommer la nature du problème. '
+              'Observé : $erreur');
+      expect('$erreur', contains(_fConserveOrpheline),
+          reason: 'la table portant l\'orphelin doit être NOMMÉE. '
+              'Observé : $erreur');
+      expect('$erreur'.toUpperCase(), isNot(contains('RÉFÉRENCES ACTIVES')),
+          reason: 'ce n\'est PAS le refus fondé sur les références actives : '
+              'ce montage ne doit pas le déclencher, sinon ce test ne '
+              'mesurerait pas ce qu\'il annonce. Observé : $erreur');
+      expect('$erreur', contains('état antérieur'),
+          reason: 'le message doit garantir le retour à l\'état antérieur. '
+              'Observé : $erreur');
+      expect(depot.dernierPlanRestaurationPourTest, isNull);
+      await depot.fermer();
+
+      // ── 2. La ligne orpheline est INTACTE — ni détruite ni altérée ───────
+      final verif = await _ouvrirVerification('${dossier.path}/j_cible.db');
+      expect(await verif.query(_fConserveOrpheline, orderBy: 'id'), <Object?>[
+        <String, Object?>{'id': 'o1', 'id_parent': 'fantome'},
+      ], reason: 'PROTECTION : la ligne conservée doit être identique, valeur '
+          'orpheline comprise. Une valeur à NULL signerait l\'action CASCADE '
+          'ou SET NULL ; une absence signerait la destruction');
+      expect(await verif.query(_fParent), isEmpty,
+          reason: 'la base cible a été créée avec le périmètre VIDE : l\'état '
+              'antérieur ne contient aucun parent, donc p1/p2 de l\'instantané '
+              'doivent être ABSENTS. Leur présence prouverait que la '
+              'restauration a écrit malgré le refus');
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  K — MÉLANGE : une seule référence active suffit, et elle est COMPTÉE
+    // ══════════════════════════════════════════════════════════════════════
+    test('K — une SEULE référence active suffit à refuser, même entourée de '
+        'lignes sans référence, et la mesure vaut exactement 1', () async {
+      // ── LE TEST QUI EMPÊCHE LA SUR-CORRECTION ────────────────────────────
+      //
+      //   Les tests G et I montrent qu'il ne faut pas refuser à tort. Celui-ci
+      //   montre l'inverse : parmi cinq lignes, une seule référence réellement
+      //   `p1`. Les autres sont NULL ou orphelines. Le refus doit être
+      //   prononcé, et la mesure doit dire 1 — pas 5 (sur-comptage), pas 0
+      //   (sous-comptage).
+      //
+      //   ⚠️ Aucune valeur orpheline n'est utilisée ici, délibérément : elle
+      //   ferait trancher le contrôle d'intégrité (voir J) et masquerait la
+      //   mesure des références actives que ce test veut isoler. Les lignes
+      //   sans référence sont donc toutes à NULL — l'autre chemin, licite sous
+      //   contrainte active.
+      await _creerInstantane(
+        '${dossier.path}/k_src.db',
+        tables: _instructionsPerimetre(),
+        apresCreation: _peuplerPerimetre,
+      ).then((db) => db.close());
+
+      await _creerCible(
+        '${dossier.path}/k_cible.db',
+        tables: _instructionsPerimetre(),
+        conservees: <String>[_ddlConserveNullable],
+        apresCreation: (db) async {
+          // ⚠️ MESURE : `p1` doit exister LOCALEMENT pour que la ligne k3
+          // puisse le référencer. Les clés étrangères sont ACTIVES pendant la
+          // création (c'est le réglage de `_creerBase`) : insérer k3 vers un
+          // p1 absent échouerait en 787 — le test l'a d'abord fait, et c'est
+          // cette erreur qui a rendu le besoin explicite.
+          await db.insert(_fParent,
+              <String, Object?>{'id': 'p1', 'libelle': 'local'});
+
+          await db.insert(_fConserveNullable,
+              <String, Object?>{'id': 'k1', 'id_parent': null});
+          // ★ LA SEULE RÉFÉRENCE ACTIVE : p1 existe chez le parent restauré.
+          await db.insert(_fConserveNullable,
+              <String, Object?>{'id': 'k3', 'id_parent': 'p1'});
+          await db.insert(_fConserveNullable,
+              <String, Object?>{'id': 'k4', 'id_parent': null});
+        },
+      ).then((db) => db.close());
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/k_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/k_src.db');
+
+      expect(erreur, isA<StateError>(),
+          reason: 'la ligne k3 référence p1, qui sera supprimé : l\'opération '
+              'doit être refusée. Observé : $erreur');
+      expect('$erreur'.toUpperCase(), contains('RÉFÉRENCES ACTIVES'),
+          reason: 'le refus doit venir du critère des références actives, pas '
+              'du contrôle d\'intégrité : sinon ce test ne mesurerait pas le '
+              'bon mécanisme. Observé : $erreur');
+      expect('$erreur', contains('1 ligne'),
+          reason: 'la mesure doit valoir EXACTEMENT 1 : ni 3 (la table est '
+              'pleine), ni 0 (une référence est active). Observé : $erreur');
+      expect('$erreur', contains(_fConserveNullable),
+          reason: 'la table doit être nommée. Observé : $erreur');
+      expect('$erreur', contains('SET NULL'),
+          reason: 'l\'action doit être rapportée. Observé : $erreur');
+      expect(depot.dernierPlanRestaurationPourTest, isNull);
+      await depot.fermer();
+
+      // Les trois lignes sont intactes : le refus n'a rien écrit.
+      final verif = await _ouvrirVerification('${dossier.path}/k_cible.db');
+      final restantes = await verif.query(_fConserveNullable, orderBy: 'id');
+      expect(restantes, hasLength(3),
+          reason: 'aucune ligne ne doit avoir été supprimée. Observé : '
+              '$restantes');
+      expect(restantes.firstWhere((l) => l['id'] == 'k3')['id_parent'], 'p1',
+          reason: 'la référence active doit être intacte, pas mise à NULL');
+      await verif.close();
+    });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  L — CLÉ COMPOSITE : une clé = UN conflit, pas une colonne = un conflit
+    // ══════════════════════════════════════════════════════════════════════
+    test('L — une clé étrangère COMPOSITE vers le périmètre est traitée comme '
+        'UNE clé, et son diagnostic nomme les deux colonnes', () async {
+      // ── CE QUE LA MESURE A RÉVÉLÉ, ET QUI A OBLIGÉ À CORRIGER LE CODE ──
+      //
+      //   `PRAGMA foreign_key_list` rend **une ligne par COLONNE** d'une clé
+      //   composite, toutes partageant le même `id`. `[MESURÉ]` :
+      //
+      //     FK (a, b) → courses(id_course, numero_programme) rend
+      //     {id: 0, seq: 0, from: a, to: id_course} et
+      //     {id: 0, seq: 1, from: b, to: numero_programme}.
+      //
+      //   Une implémentation qui boucle sur ces lignes fabrique DEUX conflits
+      //   pour une seule clé, et compte donc deux fois les lignes exposées.
+      //   Ce test exige le regroupement : un conflit, deux colonnes nommées,
+      //   un seul comptage.
+      //
+      //   Le parent de la FK composite est `zz_f_parent`, dont la clé primaire
+      //   devient composite dans cette fixture : `(id, libelle)`. C'est une
+      //   table de FIXTURE ajoutée par le test — le schéma v4 réel n'est pas
+      //   modifié.
+      const perimetreComposite = <String>[
+        '''
+CREATE TABLE $_fParent (
+  id      TEXT NOT NULL,
+  libelle TEXT NOT NULL,
+  PRIMARY KEY (id, libelle)
+)
+''',
+      ];
+
+      await _creerInstantane(
+        '${dossier.path}/l_src.db',
+        tables: perimetreComposite,
+        apresCreation: (db) async {
+          await db.insert(_fParent,
+              <String, Object?>{'id': 'p1', 'libelle': 'Réunion A'});
+          await db.insert(_fParent,
+              <String, Object?>{'id': 'p2', 'libelle': 'Réunion B'});
+        },
+      ).then((db) => db.close());
+
+      await _creerCible(
+        '${dossier.path}/l_cible.db',
+        tables: perimetreComposite,
+        conservees: <String>[_ddlComposite],
+        apresCreation: (db) async {
+          await db.insert(_fParent,
+              <String, Object?>{'id': 'p1', 'libelle': 'Réunion A'});
+          // Référence ACTIVE : les deux colonnes correspondent à une ligne.
+          await db.insert(_fComposite, <String, Object?>{
+            'id': 'c1',
+            'id_a': 'p1',
+            'id_b': 'Réunion A',
+          });
+        },
+      ).then((db) => db.close());
+
+      final depot =
+          DepotSqlite(chemin: '${dossier.path}/l_cible.db', fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      final erreur =
+          await _restaurerEnCapturant(depot, '${dossier.path}/l_src.db');
+
+      // ── Le refus est prononcé, et il porte sur UNE clé ───────────────────
+      expect(erreur, isA<StateError>(),
+          reason: 'la référence composite est active : refus attendu. '
+              'Observé : $erreur');
+      expect('$erreur', contains(_fComposite),
+          reason: 'la table doit être nommée. Observé : $erreur');
+      expect('$erreur', contains('id_a, id_b'),
+          reason: 'les DEUX colonnes de la clé doivent être nommées dans '
+              'l\'ordre de déclaration : une clé composite n\'est pas deux '
+              'clés. Observé : $erreur');
+      expect('$erreur', contains('1 ligne(s)'),
+          reason: 'une seule ligne est exposée : le comptage ne doit pas être '
+              'doublé par le nombre de colonnes de la clé. Observé : $erreur');
+      expect('$erreur', contains('CASCADE'),
+          reason: 'l\'action doit être rapportée. Observé : $erreur');
+      await depot.fermer();
+
+      // ── La ligne composite est intacte ───────────────────────────────────
+      final verif = await _ouvrirVerification('${dossier.path}/l_cible.db');
+      expect(await verif.query(_fComposite, orderBy: 'id'), <Object?>[
+        <String, Object?>{
+          'id': 'c1',
+          'id_a': 'p1',
+          'id_b': 'Réunion A',
+        },
+      ], reason: 'la ligne conservée doit être intacte, colonne par colonne');
+      expect((await verif.query(_fParent, orderBy: 'id')).map((l) => l['id']),
+          <Object?>['p1'],
+          reason: 'p2 de l\'instantané doit être ABSENT : aucune écriture');
       await verif.close();
     });
   });

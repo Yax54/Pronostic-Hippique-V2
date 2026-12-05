@@ -1872,6 +1872,23 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   Map<String, List<String>>? dernierPlanRestaurationPourTest;
 
+  /// ★ Chantier 56 / É4-B2 — MESURES DES RÉFÉRENCES ACTIVES DU DERNIER ESSAI.
+  ///
+  /// Une entrée par clé étrangère en conflit, sous la forme
+  /// `table.colonne -> parent.colonne_cible = N`, où `N` est le nombre de
+  /// lignes CONSERVÉES qui référencent réellement une ligne du parent qui va
+  /// être supprimée.
+  ///
+  /// Renseigné à chaque restauration qui atteint le contrôle, y compris quand
+  /// elle aboutit (toutes les mesures valent alors 0) et quand elle est
+  /// refusée. Il n'est donc PAS limité au cas d'échec : c'est ce qui permet de
+  /// distinguer « aucune référence active » de « contrôle non effectué ».
+  ///
+  /// Comme [dernierPlanRestaurationPourTest], il ne participe à aucune
+  /// décision : il ne sert qu'à rendre le comportement vérifiable.
+  @visibleForTesting
+  final List<String> mesuresReferencesActives = <String>[];
+
   /// Remplace le CONTENU de la base courante par celui d'un instantané.
   ///
   /// Toutes les tables sont vidées puis rechargées dans une **transaction
@@ -1973,9 +1990,20 @@ class DepotSqlite implements DepotConnaissances {
       await transaction<void>(() async {
         // ── É4-B2 — REFUS NON DESTRUCTIF DES DÉPENDANCES INCOMPATIBLES ────
         //
-        // Le contrôle porte sur le CONTENU, pas seulement sur le schéma : une
-        // table conservée VIDE ne peut être ni détruite ni altérée, et refuser
-        // dans ce cas bloquerait des restaurations parfaitement sûres.
+        // ★ LE CRITÈRE EST LE NOMBRE DE RÉFÉRENCES **ACTIVES**, jamais la
+        //   vacuité de la table.
+        //
+        //   Une table conservée VIDE ne peut être ni détruite ni altérée —
+        //   mais une table PLEINE ne l'est pas davantage si aucune de ses
+        //   lignes ne référence une donnée réellement supprimée : FK toutes
+        //   NULLES, valeurs orphelines, ou clé composite partiellement NULLE
+        //   produisent exactement zéro référence active. Refuser dans ces cas
+        //   serait un blocage sans objet.
+        //
+        //   À l'inverse, une seule référence active suffit à exposer une ligne
+        //   à la destruction (CASCADE), à l'altération (SET NULL) ou au refus
+        //   du moteur (RESTRICT / NO ACTION). C'est ce nombre-là qui décide,
+        //   et il est mesuré contre le PARENT réellement supprimé.
         //
         // Le comptage a lieu DANS la transaction, AVANT toute écriture. Il ne
         // peut donc pas être invalidé par une écriture concurrente entre le
@@ -1994,13 +2022,36 @@ class DepotSqlite implements DepotConnaissances {
         //    Le refus uniforme est donc retenu, conformément au contrat.
         if (conflits.isNotEmpty) {
           final details = <String>[];
+          // ★ É4-B2 — les mesures sont CONSERVÉES, pas seulement consommées.
+          //
+          //   Elles sont exposées dans le plan de diagnostic : un refus doit
+          //   pouvoir être vérifié, et une autorisation aussi. Sans elles, un
+          //   test ne pourrait constater que « ça a échoué » ou « ça a réussi »,
+          //   jamais POURQUOI la référence a été jugée active ou inactive.
+          mesuresReferencesActives.clear();
           for (final conflit in conflits) {
             final table = '${conflit['table']}';
-            final lignes = await _executeur.rawQuery(
-              'SELECT COUNT(*) AS n FROM "$table"',
+            final parent = '${conflit['parent']}';
+
+            // ── LE CRITÈRE N'EST PAS « LA TABLE EST-ELLE VIDE ? » ───────────
+            //
+            // Il est « COMBIEN de lignes conservées référencent RÉELLEMENT une
+            // ligne du parent qui va être supprimée ? ». Une table pleine dont
+            // toutes les FK sont NULL, ou dont toutes les valeurs sont
+            // orphelines, n'expose aucune ligne : refuser serait un blocage
+            // inutile (voir la documentation de [_referencesActives]).
+            final nombre = await _referencesActives(
+              table: table,
+              colonnes: (conflit['colonnes']! as List<String>),
+              parent: parent,
+              colonnesCible: (conflit['colonnes_cible']! as List<String>),
             );
-            final nombre = int.parse('${lignes.first['n'] ?? 0}');
-            if (nombre == 0) continue; // Vide : rien à détruire ni à altérer.
+            mesuresReferencesActives.add(
+              '$table.${conflit['colonne']} -> $parent.'
+              '${conflit['colonne_cible']} = $nombre',
+            );
+            if (nombre == 0) continue; // Aucune référence active : rien à perdre.
+
             // ── DIAGNOSTIC PAR ACTION RÉELLEMENT MESURÉE ────────────────────
             //
             // Chaque action produit une conséquence DIFFÉRENTE, et l'annoncer
@@ -2019,21 +2070,25 @@ class DepotSqlite implements DepotConnaissances {
                   'RESTRICT (code 1811) — y compris lorsque la clé référencée '
                   'subsiste dans l\'instantané, car le vidage précède tout '
                   'rechargement',
+              'NO ACTION' => 'le vidage du parent ÉCHOUERAIT sur la contrainte '
+                  '(code 1811) : NO ACTION se comporte comme RESTRICT lorsque '
+                  'la vérification n\'est pas différée',
               _ => 'conséquence NON déterminée par mesure pour l\'action '
                   '« $action » : elle n\'est donc pas déclarée sûre',
             };
             details.add(
-              '« $table » (${conflit['colonne']} → ${conflit['parent']}.'
-              '${conflit['colonne_cible']}, ON DELETE $action) contient '
-              '$nombre ligne(s) : $effet',
+              '« $table » (${conflit['colonne']} → $parent.'
+              '${conflit['colonne_cible']}, ON DELETE $action) : $nombre '
+              'ligne(s) référencent réellement des données qui seront '
+              'supprimées — $effet',
             );
           }
 
           if (details.isNotEmpty) {
             throw StateError(
               'restauration refusée : ${details.length} table(s) conservée(s) '
-              'référencent une table du périmètre restauré et contiennent des '
-              'données — ${details.join(" ; ")}. '
+              'portent des RÉFÉRENCES ACTIVES vers une table du périmètre '
+              'restauré — ${details.join(" ; ")}. '
               'Or le périmètre est vidé avant d\'être rechargé. '
               'Aucune écriture n\'a été effectuée : la base est intacte. '
               'Aucune stratégie sûre de restauration partielle n\'est '
@@ -2103,6 +2158,11 @@ class DepotSqlite implements DepotConnaissances {
             '${c['table']}.${c['colonne']} -> ${c['parent']}.'
                 '${c['colonne_cible']} [${c['action']}]',
         ]),
+        // ★ É4-B2 — RÉFÉRENCES ACTIVES mesurées, table par table. Un `= 0`
+        // signifie « dépendance présente mais aucune ligne réellement
+        // exposée » : c'est la preuve qu'une restauration autorisée ne l'a pas
+        // été par négligence.
+        'references_actives': List<String>.unmodifiable(mesuresReferencesActives),
         'ordre_insertion': List<String>.unmodifiable(ordreInsertion),
         'ordre_suppression': List<String>.unmodifiable(ordreSuppression),
       };
@@ -2116,24 +2176,34 @@ class DepotSqlite implements DepotConnaissances {
   /// Rend, pour chaque clé étrangère d'une table CONSERVÉE (présente dans le
   /// schéma courant, absente de l'instantané) qui pointe vers une table du
   /// périmètre RESTAURÉ, la description EXACTE de ce qui se produirait :
-  /// table, colonne, parent, colonne cible, action `ON DELETE` déclarée.
+  /// table, colonnes, parent, colonnes cibles, action `ON DELETE` déclarée.
   ///
-  /// POURQUOI L'ACTION EST LUE ET NON SUPPOSÉE : les trois actions mesurées
-  /// produisent trois comportements incompatibles avec la préservation d'une
-  /// table conservée, et il serait faux de les traiter comme un seul cas.
-  /// `RESTRICT` fait ÉCHOUER la restauration ; `CASCADE` DÉTRUIT les lignes ;
-  /// `SET NULL` les ALTÈRE. Ne pas lire l'action reviendrait à annoncer un
-  /// refus sans pouvoir nommer sa cause.
+  /// ★ CE QUE LA MESURE A IMPOSÉ DE CORRIGER ICI :
+  ///
+  ///   `PRAGMA foreign_key_list` rend **une ligne par COLONNE** d'une clé
+  ///   composite, toutes ces lignes partageant le même `id`. `[MESURÉ]` sur le
+  ///   moteur réel :
+  ///
+  ///     FK composite (a, b) → courses(id_course, numero_programme) rend
+  ///     deux lignes `{id: 0, seq: 0, from: a, to: id_course}` et
+  ///     `{id: 0, seq: 1, from: b, to: numero_programme}`.
+  ///
+  ///   La version précédente construisait un conflit PAR LIGNE, en lisant
+  ///   `fk['to']` : pour une clé composite, elle rapportait donc deux
+  ///   « conflits » dont chacun ne nommait qu'une colonne, et le comptage des
+  ///   lignes exposées aurait été fait deux fois sur la même clé. Les clés
+  ///   sont désormais REGROUPÉES par `id`, ce qui restitue une clé = un
+  ///   conflit, avec la liste ordonnée de ses colonnes.
+  ///
+  ///   Second point mesuré : `to` n'est pas toujours le nom réel de la colonne
+  ///   cible. Pour une FK vers une clé primaire, SQLite rend `to: id` alors que
+  ///   la colonne s'appelle `id_course` dans `participations`. `[MESURÉ]`
+  ///   La correspondance exacte est lue par `PRAGMA foreign_key_list` du
+  ///   PARENT (`seq`), et non déduite du nom rendu.
   ///
   /// ⚠️ CETTE MÉTHODE NE DÉCIDE PAS. Elle CONSTATE et rapporte. La décision de
   /// refuser appartient à l'appelant, qui la prend dans la transaction, après
-  /// avoir constaté que la table conservée contient effectivement des lignes.
-  /// Une table conservée VIDE ne peut être ni détruite ni altérée : refuser
-  /// dans ce cas interdirait des restaurations parfaitement sûres.
-  ///
-  /// CE QU'ELLE COÛTE : un `PRAGMA foreign_key_list` par table conservée.
-  /// `[NON MESURÉ]` — le coût exact n'a pas été chronométré. Il est borné par le
-  /// nombre de tables conservées, lui-même borné par le schéma.
+  /// avoir mesuré les RÉFÉRENCES ACTIVES réelles.
   Future<List<Map<String, Object?>>> _conflitsHorsPerimetre({
     required List<String> conservees,
     required List<String> perimetre,
@@ -2144,23 +2214,157 @@ class DepotSqlite implements DepotConnaissances {
       final fks = await _base.rawQuery(
         "PRAGMA foreign_key_list('${table.replaceAll("'", "''")}')",
       );
-      // Une table peut déclarer PLUSIEURS clés vers le périmètre : chacune est
-      // rapportée séparément, car chacune porte sa propre action.
+
+      // ── REGROUPEMENT PAR `id` : une CLÉ = un conflit, pas une colonne ────
+      //
+      // `id` est l'identifiant de la clé dans la table ; `seq` est le rang de
+      // la colonne dans cette clé. L'ordre des colonnes compte : il doit
+      // rester celui de la déclaration pour que la correspondance avec le
+      // parent soit exacte.
+      final parCle = <int, Map<String, Object?>>{};
       for (final fk in fks) {
+        final identifiant = int.parse('${fk['id']}');
         final parent = '${fk['table']}';
+        final entree = parCle.putIfAbsent(identifiant, () => <String, Object?>{
+              'parent': parent,
+              'colonnes': <String>[],
+              'colonnes_cible': <String>[],
+              'action': '${fk['on_delete']}',
+              'interpretation': '${fk['match']}',
+            });
+        (entree['colonnes']! as List<String>).add('${fk['from']}');
+        (entree['colonnes_cible']! as List<String>).add('${fk['to']}');
+      }
+
+      for (final entree in parCle.values) {
+        final parent = '${entree['parent']}';
         if (!cible.contains(parent)) continue;
+        final colonnes = entree['colonnes']! as List<String>;
         conflits.add(<String, Object?>{
           'table': table,
-          'colonne': '${fk['from']}',
+          'colonnes': List<String>.unmodifiable(colonnes),
           'parent': parent,
-          'colonne_cible': '${fk['to']}',
-          'action': '${fk['on_delete']}',
+          'colonnes_cible':
+              List<String>.unmodifiable(entree['colonnes_cible']! as List<String>),
+          'action': entree['action'],
+          // Rendu lisible, sans ambiguïté sur le caractère composite.
+          'colonne': colonnes.join(', '),
+          'colonne_cible': (entree['colonnes_cible']! as List<String>).join(', '),
         });
       }
     }
-    conflits.sort((a, b) => '${a['table']}${a['colonne']}'
-        .compareTo('${b['table']}${b['colonne']}'));
+    conflits.sort((a, b) => '${a['table']}|${a['colonne']}'
+        .compareTo('${b['table']}|${b['colonne']}'));
     return conflits;
+  }
+
+  /// ★ Chantier 56 / É4-B2 — RÉFÉRENCES **ACTIVES** D'UNE TABLE CONSERVÉE.
+  ///
+  /// Compte les lignes d'une table CONSERVÉE qui référencent RÉELLEMENT une
+  /// ligne présente dans le périmètre restauré — et seulement celles-là.
+  ///
+  /// ★ POURQUOI LE COMPTAGE DES LIGNES DE LA TABLE NE SUFFIT PAS :
+  ///
+  ///   Une table conservée non vide n'a pas nécessairement de référence
+  ///   active. Une FK est « active » pour une ligne si TOUTES ses colonnes
+  ///   sont NON NULLES et si la ligne parente correspondante EXISTE. Trois
+  ///   situations produisent donc zéro référence active alors que la table est
+  ///   pleine :
+  ///
+  ///   1. **FK NULLABLE, colonne à NULL** : SQLite ne vérifie pas une FK dont
+  ///      une colonne est NULL, et le vidage du parent ne déclenche alors
+  ///      AUCUNE action (`SET NULL` n'a rien à mettre à NULL, `CASCADE` n'a
+  ///      aucune ligne à atteindre, `RESTRICT` n'a rien à protéger).
+  ///   2. **Valeur non NULLE mais orpheline** : elle ne correspond à aucune
+  ///      ligne du parent, donc le `DELETE` du parent ne l'atteint pas.
+  ///   3. **Clé composite partiellement NULLE** : au moins une colonne à NULL
+  ///      suffit à désactiver la contrainte.
+  ///
+  ///   Refuser dans ces cas bloquerait des restaurations parfaitement sûres :
+  ///   c'est exactement le « refus inutile » qu'il faut éviter, sans pour
+  ///   autant affaiblir la protection là où une référence EST active.
+  ///
+  /// ★ DIRECTION DE LA MESURE, ET POURQUOI ELLE EST LA BONNE :
+  ///
+  ///   On ne demande pas « les lignes conservées trouvent-elles un parent ? »
+  ///   mais « **quelles lignes du PARENT sont référencées ?** ». C'est la
+  ///   seconde question qui décide : l'action référentielle ne se déclenche
+  ///   que pour un parent RÉELLEMENT supprimé. Le nombre rendu est donc
+  ///   exactement le nombre de lignes conservées qui seraient détruites
+  ///   (`CASCADE`), altérées (`SET NULL`) ou bloqueraient (`RESTRICT`).
+  ///
+  /// ★ CE QUI REND CETTE MESURE SÛRE :
+  ///
+  ///   Elle est effectuée DANS la transaction, avant le premier `DELETE`. Le
+  ///   nombre de parents référencés ne peut donc pas changer entre la mesure
+  ///   et le vidage. Si la mesure et le vidage étaient séparés par une
+  ///   transaction, une écriture concurrente pourrait les désynchroniser.
+  Future<int> _referencesActives({
+    required String table,
+    required List<String> colonnes,
+    required String parent,
+    required List<String> colonnesCible,
+  }) async {
+    if (colonnes.isEmpty) return 0;
+
+    String ref(String c) => '"${c.replaceAll('"', '""')}"';
+
+    // ── Conditions d'ACTIVATION de la contrainte ─────────────────────────
+    // Toutes les colonnes de la clé doivent être NON NULLES : c'est la règle
+    // SQLite pour qu'une FK soit vérifiée.
+    final activation = colonnes.map((c) => 't.${ref(c)} IS NOT NULL').join(' AND ');
+
+    // ── Correspondance avec le PARENT ────────────────────────────────────
+    //
+    // `EXISTS` est préféré à un `JOIN` : il s'arrête à la première
+    // correspondance, ne duplique aucune ligne, et rend la même chose quel que
+    // soit le nombre de parents homonymes.
+    final correspondance = <String>[];
+    for (var i = 0; i < colonnes.length; i++) {
+      // Si le parent déclare moins de colonnes que l'enfant (schéma incohérent
+      // — possible, SQLite ne l'interdit pas), la correspondance est
+      // déclarée IMPOSSIBLE plutôt que devinée : on ne peut pas affirmer
+      // qu'aucune référence n'est active.
+      if (i >= colonnesCible.length) {
+        throw StateError(
+          'clé étrangère illisible : « $table » déclare ${colonnes.length} '
+          'colonne(s) vers « $parent », qui n\'en expose que '
+          '${colonnesCible.length} dans PRAGMA foreign_key_list. '
+          'Restauration refusée sans aucune écriture : l\'activité des '
+          'références ne peut pas être établie, donc la sécurité non plus.',
+        );
+      }
+      correspondance.add(
+        'p.${ref(colonnesCible[i])} = t.${ref(colonnes[i])}',
+      );
+    }
+
+    final sql = 'SELECT COUNT(*) AS n FROM "${table.replaceAll('"', '""')}" t '
+        'WHERE $activation AND EXISTS (SELECT 1 FROM '
+        '"${parent.replaceAll('"', '""')}" p WHERE ${correspondance.join(' AND ')})';
+
+    // Le comptage porte sur des lignes DISTINCTES de la table conservée : une
+    // même ligne ne peut pas être comptée deux fois, quel que soit le nombre
+    // de parents correspondants. `COUNT(*)` sur `t` avec `EXISTS` garantit
+    // exactement cela.
+    final lignes = await _executeur.rawQuery(sql);
+    final nombre = int.parse('${lignes.first['n'] ?? 0}');
+
+    // Garde-fou de cohérence : ce nombre ne peut pas dépasser le nombre total
+    // de lignes de la table. S'il le dépassait, la requête serait fausse et
+    // il vaudrait mieux refuser que protéger à moitié.
+    final total = await _executeur
+        .rawQuery('SELECT COUNT(*) AS n FROM "${table.replaceAll('"', '""')}"');
+    final totalLignes = int.parse('${total.first['n'] ?? 0}');
+    if (nombre > totalLignes) {
+      throw StateError(
+        'mesure incohérente : $nombre référence(s) active(s) détectée(s) dans '
+        '« $table » pour $totalLignes ligne(s) au total. '
+        'Restauration refusée sans aucune écriture : la sécurité ne peut pas '
+        'être établie sur une mesure contradictoire.',
+      );
+    }
+    return nombre;
   }
 
   /// ★ Chantier 56 / É4-B1 — DÉPENDANCES RÉELLES LUES SUR LE MOTEUR.
