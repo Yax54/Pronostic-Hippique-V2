@@ -66,6 +66,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'alert_service.dart';
 import 'elo_service.dart';
 import 'ia_badges_service.dart';
+// ★ ARB-35 §4 — vérification ELO par identités ET valeurs : il faut les types
+// du rating, la source de référence réelle (le dépôt structuré) et les états
+// de bascule qui déterminent laquelle des deux sources fait foi.
+import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import '../data/connaissances/_migration/bascule_elo.dart'
+    show EtatBasculeElo;
+import '../models/zt_models.dart' show EloScore;
 import 'ia_memory_service.dart';
 import 'ia_personality_service.dart';
 import 'ia_user_prefs_service.dart';
@@ -555,28 +562,11 @@ class CoordinateurResynchronisationRam {
     }
 
     // ──────────────────────────────────────────────────────────────────────
-    //  8. ELO — ⚠️ AUCUN OBSERVABLE PUBLIC DIRECT N'EXISTE.
+    //  8. ELO — identités ET valeurs, contre la SOURCE DE RÉFÉRENCE RÉELLE.
+    //     ★ ARB-35 : `EloService` expose désormais une lecture seule
+    //     (`instantaneRatingsRam`), ce qui rend la comparaison possible.
     // ──────────────────────────────────────────────────────────────────────
-    //     Mesuré : `EloService` expose des indicateurs de PERSISTANCE
-    //     (`ratingsPersistes`, `nbPersistees`…) mais AUCUN accesseur rendant
-    //     les ratings eux-mêmes. `elo_service` est pourtant une clé
-    //     persistée. On ne peut donc PAS comparer contenu à contenu.
-    //
-    //     ⚠️ ON NE COMPTE PAS CELA COMME VÉRIFIÉ. On le SIGNALE, pour que
-    //     « bilan réussi » ne signifie jamais « tout a été vérifié » quand une
-    //     partie ne l'a pas été.
-    //     Le seul moyen de combler cet écart serait d'ajouter un accesseur
-    //     public à `EloService` — modification d'un service protégé, qui
-    //     fera l'objet d'une demande ciblée distincte (ARB-33 §4, dernier
-    //     alinéa).
-    if (sp.containsKey('elo_service')) {
-      avertissementsCoherence.add(
-        'ELO : la clé `elo_service` est présente, mais `EloService` n\'expose '
-        'aucun accesseur public rendant les ratings. La cohérence RAM/disque '
-        'de l\'ELO n\'est donc PAS vérifiée — elle n\'est pas déclarée '
-        'conforme pour autant (ARB-33 §4).',
-      );
-    }
+    await _verifierElo(problemes, avertissementsCoherence);
 
     return problemes.isEmpty ? null : problemes.join(' ; ');
   }
@@ -733,4 +723,234 @@ class CoordinateurResynchronisationRam {
     }
     return problemes;
   }
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-35 §4 — VÉRIFICATION ELO : IDENTITÉS ET VALEURS
+  //
+  //  ── CE QUI EST COMPARÉ ───────────────────────────────────────────────────
+  //    La RAM (`EloService.instantaneRatingsRam`, lecture seule ARB-35) est
+  //    comparée à la SOURCE DE RÉFÉRENCE RÉELLE, et cette source n'est PAS
+  //    choisie arbitrairement ici : elle est celle que `_charger()` utilise.
+  //
+  //    MESURÉ (`elo_service.dart`, `BasculeElo`) :
+  //      • SQLite est la référence dès que `bilanBascule.sqliteEstReference`
+  //        est vrai — états `migrationDejaFaite`, `baseLegitimementVide`,
+  //        `restauration`, `premiereInstallation` sans migration, ou migration
+  //        exécutée et identique (`bascule_elo.dart` l.123-128) ;
+  //      • sinon SharedPreferences `elo_ratings_v2` fait foi, avec la
+  //        migration v1 (`elo_ratings_v1`) quand v2 est absente ou vide.
+  //    On reproduit donc CETTE règle, sans la réinventer.
+  //
+  //  ── CE QUI EST REFUSÉ ────────────────────────────────────────────────────
+  //    ⚠️ AUCUNE COMPARAISON DE CARDINALITÉ SEULE. Deux ensembles de même
+  //       taille et de valeurs différentes DOIVENT produire un problème : c'est
+  //       exactement le cas que ARB-33 §4 interdit de considérer comme vérifié,
+  //       et il est couvert par un test dédié (K3 du fichier ARB-35).
+  //    ⚠️ AUCUNE ÉCRITURE, AUCUN CHARGEMENT : cette méthode ne fait que lire.
+  //       Elle n'appelle ni `_charger()`, ni `rechargerDepuisStockage()`.
+  //    ⚠️ QUAND LA COMPARAISON N'EST PAS ÉTABLISSABLE, ON LE DIT
+  //       (`avertissementsCoherence`) au lieu de conclure à la cohérence.
+  //
+  //  ── LES QUATRE CHAMPS SONT COMPARÉS ──────────────────────────────────────
+  //    `EloScore` porte `nomCheval`, `rating`, `nbCourses`, `variationMois`.
+  //    Comparer le seul `rating` laisserait passer une altération du nombre de
+  //    courses ou de la variation : les quatre sont donc confrontés.
+  // ══════════════════════════════════════════════════════════════════════════
+  Future<void> _verifierElo(
+    List<String> problemes,
+    List<String> avertissements,
+  ) async {
+    final elo = EloService.instance;
+
+    // ── La RAM doit avoir été chargée, sinon la comparaison n'a pas de sens ──
+    // Sans ce garde-fou, une RAM vide comparée à un disque peuplé produirait
+    // un « problème » qui ne serait qu'un défaut de chargement, pas une
+    // incohérence. On le dit, et on ne conclut rien.
+    if (!elo.ratingsChargesEnRam) {
+      avertissements.add(
+        'ELO : la RAM n\'a pas été chargée (`ratingsChargesEnRam == false`). '
+        'La cohérence RAM/disque de l\'ELO n\'est donc PAS vérifiée — elle '
+        'n\'est pas déclarée conforme pour autant (ARB-35 §4).',
+      );
+      return;
+    }
+
+    final Map<String, EloScore> ram = elo.instantaneRatingsRam;
+
+    // ── Détermination de la source de référence, avec la règle de `_charger` ─
+    final Map<String, EloScore> reference = <String, EloScore>{};
+    String source;
+    try {
+      final bilan = elo.bilanBascule;
+      final depot = PontElo.instance.depotPourSauvegarde;
+      var lu = false;
+
+      if (bilan != null && bilan.sqliteEstReference && depot != null) {
+        final lignes = await depot.tousLesElo();
+        if (lignes.isNotEmpty) {
+          for (final l in lignes) {
+            reference[l.cle] = EloScore(
+              nomCheval: l.nomOrigine,
+              rating: l.rating,
+              nbCourses: l.nb,
+              variationMois: l.var_,
+            );
+          }
+          lu = true;
+          source = 'SQLite (source de référence)';
+        } else {
+          // Base vide : légitime si le marqueur le dit. Sinon on ne peut pas
+          // affirmer que la référence est vide.
+          if (bilan.etat == EtatBasculeElo.baseLegitimementVide ||
+              bilan.etat == EtatBasculeElo.premiereInstallation) {
+            lu = true;
+            source = 'SQLite vide légitime (aucun rating attendu)';
+          } else {
+            source = '';
+          }
+        }
+      } else {
+        source = '';
+      }
+
+      if (!lu && source.isEmpty) {
+        // ── Repli SharedPreferences, MÊME logique que `_charger` ──────────
+        final sp = await SharedPreferences.getInstance();
+        final jsonV2 = sp.getString('elo_ratings_v2');
+        if (jsonV2 != null && jsonV2.isNotEmpty) {
+          try {
+            final data = jsonDecode(jsonV2) as Map<String, dynamic>;
+            var auMoinsUne = false;
+            data.forEach((k, v) {
+              try {
+                reference[k] = EloScore.fromJson(v as Map<String, dynamic>);
+                auMoinsUne = true;
+              } catch (_) {}
+            });
+            if (auMoinsUne) {
+              source = 'SharedPreferences `elo_ratings_v2`';
+              lu = true;
+            } else {
+              source = '';
+            }
+          } catch (_) {
+            source = '';
+          }
+        } else {
+          final jsonV1 = sp.getString('elo_ratings_v1');
+          if (jsonV1 != null && jsonV1.isNotEmpty) {
+            try {
+              final old = jsonDecode(jsonV1) as Map<String, dynamic>;
+              old.forEach((k, v) {
+                try {
+                  reference['$k|'] = EloScore.fromJson(v as Map<String, dynamic>);
+                } catch (_) {}
+              });
+              source = 'SharedPreferences `elo_ratings_v1` (migration)';
+              lu = true;
+            } catch (_) {
+              source = '';
+            }
+          } else {
+            // Ni v2 ni v1 : le disque ne fournit AUCUNE ligne décodable.
+            // `_charger` conserve alors la mémoire telle quelle (§10.2).
+            // On ne peut donc pas conclure — on le déclare.
+            avertissements.add(
+              'ELO : ni SQLite ni `elo_ratings_v2` ni `elo_ratings_v1` ne '
+              'fournit de ratings décodables. `_charger()` CONSERVE dans ce '
+              'cas la mémoire intacte (§10.2) : la RAM ne peut donc pas être '
+              'confrontée à une référence, et la cohérence N\'EST PAS '
+              'vérifiée (ARB-35 §4).',
+            );
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      avertissements.add(
+        'ELO : lecture de la référence impossible ($e). La cohérence '
+        'RAM/disque N\'EST PAS vérifiée (ARB-35 §4).',
+      );
+      return;
+    }
+
+    // ── Comparaison par IDENTITÉ puis par VALEUR ─────────────────────────────
+    //   ⚠️ DÉLÉGUÉE À UNE FONCTION PURE (voir `comparerRatingsElo` ci-dessous)
+    //      pour que la propriété « cardinalité égale + valeurs différentes
+    //      ⇒ problème » soit TESTABLE directement, sans dépendre du flux de
+    //      `resynchroniser()`. Une comparaison enfouie dans une méthode privée
+    //      ne serait vérifiable qu'indirectement, donc pas vérifiée.
+    problemes.addAll(comparerRatingsElo(ram, reference, source));
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-35 §4 — COMPARAISON ELO PURE (aucune E/S, aucune écriture)
+  //
+  //  OBJET : rendre VÉRIFIABLE la propriété centrale d'ARB-33 §4 — « comparer
+  //  des identités et des valeurs, jamais une cardinalité ». Deux ensembles de
+  //  même taille et de valeurs différentes DOIVENT produire un problème.
+  //
+  //  ⚠️ FONCTION PURE : elle ne lit aucun stockage, n'écrit rien, ne mute
+  //     aucune de ses entrées. Elle est donc utilisable telle quelle dans un
+  //     test unitaire, ce qui est le seul moyen d'affirmer la propriété au
+  //     lieu de la supposer.
+  //
+  //  ⚠️ LES QUATRE CHAMPS D'`EloScore` SONT COMPARÉS : `rating`, `nbCourses`,
+  //     `variationMois`, `nomCheval`. Comparer le seul `rating` laisserait
+  //     passer une altération du nombre de courses ou de la variation.
+  // ══════════════════════════════════════════════════════════════════════════
+  static List<String> comparerRatingsElo(
+    Map<String, EloScore> ram,
+    Map<String, EloScore> reference,
+    String source,
+  ) {
+    final problemes = <String>[];
+    final clesRam = ram.keys.toSet();
+    final clesRef = reference.keys.toSet();
+
+    final manquantesEnRam = clesRef.difference(clesRam);
+    final enTropEnRam = clesRam.difference(clesRef);
+
+    if (manquantesEnRam.isNotEmpty) {
+      final exemples = manquantesEnRam.take(3).join(', ');
+      problemes.add(
+        'ELO: ${manquantesEnRam.length} rating(s) présent(s) dans $source mais '
+        'ABSENT(S) de la RAM (ex. : $exemples)',
+      );
+    }
+    if (enTropEnRam.isNotEmpty) {
+      final exemples = enTropEnRam.take(3).join(', ');
+      problemes.add(
+        'ELO: ${enTropEnRam.length} rating(s) présent(s) en RAM mais ABSENT(S) '
+        'de $source (ex. : $exemples)',
+      );
+    }
+
+    // ⚠️ DIVERGENCES DE VALEUR À IDENTITÉ IDENTIQUE — le cas que la seule
+    //    cardinalité masquerait. C'est la raison d'être de cette fonction.
+    var nbDivergencesValeur = 0;
+    String? premierExemple;
+    for (final cle in clesRam.intersection(clesRef)) {
+      final a = ram[cle]!;
+      final b = reference[cle]!;
+      final divergent = a.rating != b.rating ||
+          a.nbCourses != b.nbCourses ||
+          a.variationMois != b.variationMois ||
+          a.nomCheval != b.nomCheval;
+      if (divergent) {
+        nbDivergencesValeur++;
+        premierExemple ??= '$cle (RAM rating=${a.rating}, '
+            'nb=${a.nbCourses}, var=${a.variationMois}, nom="${a.nomCheval}" '
+            '≠ référence rating=${b.rating}, nb=${b.nbCourses}, '
+            'var=${b.variationMois}, nom="${b.nomCheval}")';
+      }
+    }
+    if (nbDivergencesValeur > 0) {
+      problemes.add(
+        'ELO: $nbDivergencesValeur rating(s) de MÊME IDENTITÉ mais de VALEURS '
+        'DIFFÉRENTES entre la RAM et $source — ex. : $premierExemple',
+      );
+    }
+    return problemes;
+  }
+
 }

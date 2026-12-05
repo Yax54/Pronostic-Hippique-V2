@@ -11,6 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import 'dart:async';
+import 'dart:collection' show UnmodifiableMapView; // ★ ARB-35
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -891,6 +892,70 @@ class EloService {
   // ★ v9.92 : clé = "NOM_NORMALISE|DISCIPLINE_NORM"
   final Map<String, EloScore> _ratings = {};
   bool _charge = false;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-35 — ACCESSIBLE EN LECTURE SEULE : `instantaneRatingsRam`
+  //
+  //  OBJET : permettre la vérification de cohérence entre les ratings
+  //  RÉELLEMENT UTILISÉS en RAM et les données PERSISTÉES de référence, sans
+  //  ouvrir la moindre voie de mutation.
+  //
+  //  ── CE QUE CET ACCESSEUR FAIT ────────────────────────────────────────────
+  //    • retourne une `Map` NEUVE, non modifiable (`UnmodifiableMapView`), donc
+  //      aucune référence mutable vers `_ratings` n'est exposée : un
+  //      `clear()`, un `remove()` ou un `[]=` de l'appelant lèveraient au lieu
+  //      de corrompre la mémoire du service ;
+  //    • retourne une `List` NEUVE, non modifiable, des clés : la collection
+  //      de clés n'est pas une vue vivante de l'état interne ;
+  //    • les valeurs sont des `EloScore`, dont TOUS les champs sont `final` et
+  //      dont le constructeur est `const` (mesuré : `lib/models/zt_models.dart`
+  //      l.71-83). Aucun objet mutable n'est donc contenu dans la collection,
+  //      et il n'existe aucun moyen d'altérer un rating par cette voie.
+  //      ⚠️ Ce point n'est pas une hypothèse : il est vérifié par le test
+  //      `e4_b4_arb35_elo_lecture_seule_test.dart` (J2), qui tente la mutation
+  //      et constate qu'elle est impossible ou sans effet sur l'interne.
+  //
+  //  ── CE QUE CET ACCESSEUR NE FAIT PAS, PAR CONSTRUCTION ──────────────────
+  //    • AUCUNE ÉCRITURE (ni disque, ni mémoire) : il ne fait que lire ;
+  //    • AUCUN CHARGEMENT : il n'appelle pas `_charger()`, ne touche pas
+  //      `_charge`, n'ouvre pas `PontElo`, ne lit pas SharedPreferences. Une
+  //      RAM vide reste une RAM vide — il ne la remplit pas ;
+  //    • AUCUN CALCUL ELO, AUCUN APPRENTISSAGE, AUCUNE MIGRATION ;
+  //    • AUCUNE MODIFICATION D'UN RATING, aucune mise à jour de compteur
+  //      (`nbPersistees`, `nbEcrituresEnCours`, `_nbRepliquesEnRetard`…).
+  //
+  //  ── POURQUOI IL EST NÉCESSAIRE ───────────────────────────────────────────
+  //    `EloService` n'exposait que des indicateurs de PERSISTANCE
+  //    (`ratingsPersistes`, `nbPersistees`, `bilanBascule`…). Vérifier la
+  //    cohérence RAM/disque sur la seule cardinalité serait exactement l'erreur
+  //    interdite : deux ensembles de même taille peuvent porter des valeurs
+  //    différentes. Il fallait donc pouvoir lire les IDENTITÉS et les VALEURS.
+  //
+  //  ⚠️ PORTÉE STRICTEMENT LIMITÉE : ajout d'un accesseur. Aucune autre partie
+  //     du service n'est modifiée (ARB-35).
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Copie indépendante et non modifiable des ratings actuellement en RAM.
+  ///
+  /// ⚠️ Lit `_ratings` SANS `await` : l'instantané décrit l'état au moment de
+  ///    l'appel, jamais un état obtenu après une frontière asynchrone.
+  Map<String, EloScore> get instantaneRatingsRam =>
+      UnmodifiableMapView<String, EloScore>(
+        Map<String, EloScore>.of(_ratings),
+      );
+
+  /// Copie indépendante et non modifiable des clés de rating en RAM.
+  ///
+  /// Fournie séparément pour que l'appelant puisse décrire les DIVERGENCES
+  /// D'IDENTITÉ (clé présente d'un côté seulement) sans passer par l'égalité
+  /// des maps, qui ne les nomme pas.
+  List<String> get clesRatingsRam =>
+      List<String>.unmodifiable(_ratings.keys.toList(growable: false));
+
+  /// Vrai si la RAM a été chargée depuis le stockage.
+  ///
+  /// Lecture seule, pure : ne déclenche AUCUN chargement.
+  bool get ratingsChargesEnRam => _charge;
 
   // ══════════════════════════════════════════════════════════════════════════
   //  ★ B5c-RDR-05 — barrière de reset (patron CoteTrackerService B5b /
