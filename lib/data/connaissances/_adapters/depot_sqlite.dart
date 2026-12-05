@@ -1915,14 +1915,59 @@ class DepotSqlite implements DepotConnaissances {
   ///   refus pour cycle ou dépendance incompatible ne laisse aucune écriture.
   ///   L'ordre de SUPPRESSION en est l'inverse exact (É4-B2) : les deux ordres
   ///   descendent de la MÊME lecture du graphe.
+  /// ★ ARB-18 — CURSEURS DE BALAYAGE RÉINITIALISÉS PAR UNE RESTAURATION.
+  ///
+  /// La portée est **fermée et vérifiée par test**. Toute clé ajoutée ici
+  /// devrait l'être après démonstration que sa valeur désigne une **position**
+  /// dans une table remplacée, et **non** une **preuve** comptable.
+  static const List<String> kCurseursReinitialisesARestauration = <String>[
+    'e1c_purge_curseur',
+    'e1b_rapprochement_curseur',
+  ];
+
+  /// Curseurs effectivement réinitialisés lors du dernier appel à
+  /// [restaurerDepuisInstantane]. Vide si `pronostics` n'était pas dans le
+  /// périmètre, donc si rien n'a été réinitialisé.
+  @visibleForTesting
+  final List<String> curseursReinitialises = <String>[];
+
+  /// ★ É4-B3 — VERSION DU SCHÉMA DÉCLARÉE PAR L'INSTANTANÉ.
+  ///
+  /// Lue par `PRAGMA user_version` sur l'instantané OUVERT EN LECTURE SEULE,
+  /// donc **avant toute écriture** sur la base cible. `[MESURÉ]` cette lecture
+  /// est possible en `readOnly`, et `[MESURÉ]` `PRAGMA user_version` est
+  /// transactionnel : une restauration annulée ne peut pas laisser derrière
+  /// elle une version incohérente.
+  ///
+  /// Rend `null` si l'instantané ne déclare aucune version (base créée hors de
+  /// `DepotSqlite`), ce qui est un cas **refusé** par l'appelant.
+  Future<int?> _versionInstantane(Database source) async {
+    final lignes = await source.rawQuery('PRAGMA user_version');
+    if (lignes.isEmpty) return null;
+    final brut = lignes.first['user_version'];
+    if (brut is! int) return null;
+    return brut;
+  }
+
   Future<void> restaurerDepuisInstantane(
     String cheminInstantane, {
     bool verifierClesEtrangeres = true,
+    bool accepterMigrationAscendante = false,
   }) async {
-    final source = await _factory.openDatabase(
+    // ★ É4-B3 — LA SOURCE PEUT DEVENIR UNE COPIE MIGRÉE, JAMAIS L'ORIGINAL.
+    //
+    //   Elle est donc mutable : si l'instantané est ANTÉRIEUR au schéma
+    //   courant, c'est une COPIE TEMPORAIRE migrée qui est lue. L'instantané
+    //   fourni par l'appelant n'est JAMAIS réécrit — c'est la sauvegarde, et
+    //   une restauration ne doit pas modifier ce qu'elle restaure.
+    Database source = await _factory.openDatabase(
       cheminInstantane,
       options: OpenDatabaseOptions(readOnly: true),
     );
+    // Chemin de la copie temporaire, s'il y en a une. Supprimé en `finally`.
+    String? copieTemporaire;
+    // ★ É4-B3 — trace de la migration effectuée, exposée au diagnostic.
+    String? migrationAppliquee;
     try {
       // Inventaire de l'instantané : une table du schéma courant absente de
       // l'instantané est un cas normal (instantané plus ancien) ; une table de
@@ -1942,12 +1987,181 @@ class DepotSqlite implements DepotConnaissances {
         ))
           '${r['name']}',
       };
-      final aRemplir = tablesInstantane.intersection(tablesCourantes).toList()
+
+      // ★ É4-B3 — LES MÉTADONNÉES SONT UN ÉTAT LOCAL, PAS UNE DONNÉE SAUVEGARDÉE.
+      //
+      //   DÉFAUT MESURÉ, reproduit par `e4_b3_metadonnees_test.dart` groupe D
+      //   avant la présente correction : `meta` figurait dans `aRemplir` comme
+      //   n'importe quelle table. Elle était donc VIDÉE (`delete('meta')`)
+      //   avant d'être rechargée depuis l'instantané. Conséquences mesurées,
+      //   une par test :
+      //
+      //     * le registre cumulatif des suppressions É1-C
+      //       (`e1c_purge_supprimes_fenetre`) revenait de `'40'` à `'0'` :
+      //       des pronostics RÉELLEMENT supprimés depuis l'instantané
+      //       redevenaient « jamais supprimés ». C'est une falsification de la
+      //       comptabilité des suppressions ;
+      //     * le marqueur de restauration en cours
+      //       (`restauration_en_cours`) disparaissait (`null`) : la reprise au
+      //       démarrage devenait aveugle sur une restauration interrompue ;
+      //     * `cree_le` était réécrit avec la valeur de l'instantané.
+      //
+      //   `meta` est donc EXCLUE du périmètre restauré. Elle n'est ni vidée ni
+      //   rechargée : elle reste celle de la base locale, qui est la seule
+      //   vérité sur l'état de CETTE installation.
+      //
+      //   ⚠️ CE QUE CELA N'AUTORISE PAS : ce n'est pas une porte ouverte à
+      //      « restaurer ce qui arrange ». Aucune autre table n'est exclue, et
+      //      aucune donnée métier n'est concernée. `meta` ne contient que des
+      //      marqueurs d'état, des curseurs et des dates d'installation.
+      //
+      //   ⚠️ EXCEPTION, APPLIQUÉE PLUS BAS (ARB-18) : les deux CURSEURS de
+      //      balayage (`e1c_purge_curseur`, `e1b_rapprochement_curseur`) sont,
+      //      eux, REMIS À ZÉRO — parce qu'ils désignent une position dans la
+      //      table `pronostics` qui vient d'être intégralement remplacée. Un
+      //      curseur qui survit à ce qu'il décrit est un curseur faux.
+      const String tableMeta = 'meta';
+      final aRemplir = tablesInstantane.intersection(tablesCourantes)
+          .where((t) => t != tableMeta)
+          .toList()
         ..sort();
-      final conservees = tablesCourantes.difference(tablesInstantane).toList()
+      // Une table conservée peut être `meta` : elle n'est alors pas « hors
+      // périmètre » au sens d'É4-B2, puisqu'elle ne référence aucune table du
+      // périmètre. Elle est simplement laissée intacte.
+      final conservees = tablesCourantes
+          .difference(tablesInstantane)
+          .followedBy(<String>[
+        // `meta` est explicitement AJOUTÉE aux tables laissées intactes, pour
+        // que le plan de diagnostic dise la vérité : elle n'est pas restaurée.
+        tableMeta,
+      ])
+          .toList()
         ..sort();
       final ignorees = tablesInstantane.difference(tablesCourantes).toList()
         ..sort();
+
+      // ── ★ É4-B3 — CONTRÔLE DE COMPATIBILITÉ DE VERSION ──────────────────
+      //
+      //   `PRAGMA user_version` est lu sur l'INSTANTANÉ, ouvert en lecture
+      //   seule : donc AVANT la moindre écriture, et non après une première
+      //   suppression qui aurait déjà détruit la base cible.
+      //
+      //   `[MESURÉ]` cette lecture fonctionne sur une base `readOnly`, et
+      //   `[MESURÉ]` `PRAGMA user_version` est transactionnel. Le contrôle
+      //   peut donc être fait au bon endroit sans risque d'incohérence
+      //   résiduelle si l'opération est ensuite refusée.
+      final versionInstantane = await _versionInstantane(source);
+
+      // ★ REFUS 1 — instantané plus RÉCENT que le schéma courant.
+      //
+      //   Un instantané écrit par une version FUTURE peut déclarer les mêmes
+      //   noms de tables tout en changeant la SÉMANTIQUE d'une colonne
+      //   existante. Comparer les seuls noms de tables ne suffirait donc pas,
+      //   et c'est pourquoi le critère est la VERSION, pas l'inventaire.
+      //
+      //   Ce refus est NON DESTRUCTIF : il précède le premier `DELETE`.
+      if (versionInstantane != null && versionInstantane > kVersionSchema) {
+        throw StateError(
+          'restauration refusée : l\'instantané « $cheminInstantane » '
+          'déclare le schéma v$versionInstantane, alors que cette application '
+          'implémente v$kVersionSchema. Un instantané écrit par une version '
+          'PLUS RÉCENTE peut décrire les mêmes tables avec une sémantique '
+          'différente : le restaurer reviendrait à interpréter des données '
+          'inconnues avec des règles périmées, panne silencieuse impossible à '
+          'détecter après coup. Aucune écriture n\'a été effectuée : la base '
+          'est intacte. Utilisez la version de l\'application qui a produit '
+          'cet instantané.',
+        );
+      }
+
+      // ★ REFUS 2 — instantané sans version identifiable.
+      //
+      //   Une base sans `user_version` n'a pas été créée par ce dépôt, ou a
+      //   été produite par un outil qui ne la renseigne pas. Son schéma n'est
+      //   donc pas connu : ni trop récent, ni trop ancien, mais INCONNU. Ce
+      //   n'est pas un cas à deviner.
+      if (versionInstantane == null || versionInstantane <= 0) {
+        throw StateError(
+          'restauration refusée : l\'instantané « $cheminInstantane » ne '
+          'déclare aucune version de schéma (`PRAGMA user_version` = 0 ou '
+          'absent). Son schéma est donc INCONNU : '
+          'ni postérieur, ni antérieur, mais indéterminé. Restaurer sans '
+          'connaître le schéma reviendrait à écrire des colonnes dont on ne '
+          'sait rien. Aucune écriture n\'a été effectuée : la base est '
+          'intacte.',
+        );
+      }
+
+      // ★ REFUS 3 — instantané ANTÉRIEUR : migration sur COPIE TEMPORAIRE.
+      //
+      //   Un instantané de version antérieure est lisible, mais son schéma
+      //   n'est pas celui que ce code écrit : des colonnes peuvent manquer.
+      //   Il est donc MIGRÉ — jamais l'original, toujours une copie.
+      //
+      //   ⚠️ AUCUNE MIGRATION DESCENDANTE N'EST FAITE ICI, et il ne faut pas
+      //      en ajouter : rétrograder un schéma détruirait des colonnes que la
+      //      version antérieure ne connaît pas, donc des données. Un instantané
+      //      antérieur est MONTÉ (v3 → v4), jamais l'inverse.
+      //
+      //   ⚠️ AUTORISATION EXPLICITE EXIGÉE : cette montée peut faire
+      //      disparaître de l'installation des données que l'instantané ne
+      //      connaît pas. Elle est donc REFUSÉE par défaut, et l'appelant doit
+      //      passer `accepterMigrationAscendante: true` en connaissance de
+      //      cause.
+      if (versionInstantane < kVersionSchema) {
+        if (!accepterMigrationAscendante) {
+          throw StateError(
+            'restauration refusée : l\'instantané « $cheminInstantane » '
+            'déclare le schéma v$versionInstantane, antérieur à '
+            'v$kVersionSchema. Une montée de version est techniquement '
+            'possible — elle se ferait sur une COPIE TEMPORAIRE, jamais sur '
+            'l\'instantané — mais elle doit être explicitement autorisée : '
+            'elle peut faire disparaître de cette installation des tables ou '
+            'des contenus que l\'instantané ne connaît pas. '
+            'Restauration non destructive : aucune écriture n\'a été '
+            'effectuée, la base est intacte. Relancez avec '
+            '`accepterMigrationAscendante: true` après avoir vérifié qu\'aucune '
+            'donnée locale non sauvegardée ne sera perdue.',
+          );
+        }
+
+        // ── COPIE TEMPORAIRE : c'est ELLE qui est migrée et lue ────────────
+        final dossierTemp = Directory.systemTemp.createTempSync('e4b3_mig_');
+        copieTemporaire = '${dossierTemp.path}/instantane_migre.db';
+        await source.close();
+        File(cheminInstantane).copySync(copieTemporaire);
+
+        final migrable = await _factory.openDatabase(
+          copieTemporaire,
+          options: OpenDatabaseOptions(
+            version: kVersionSchema,
+            onUpgrade: (db, ancienne, nouvelle) async {
+              await migrerSchema(db, ancienne, nouvelle);
+            },
+          ),
+        );
+        await migrable.close();
+
+        source = await _factory.openDatabase(
+          copieTemporaire,
+          options: OpenDatabaseOptions(readOnly: true),
+        );
+
+        // Re-mesure APRÈS migration : c'est le schéma réellement lu qui
+        // décide, pas celui d'avant la copie.
+        final apresMigration = await _versionInstantane(source);
+        if (apresMigration != kVersionSchema) {
+          throw StateError(
+            'restauration refusée : après migration de la copie temporaire, '
+            'la version lue est ${apresMigration ?? "inconnue"} au lieu de '
+            'v$kVersionSchema. La migration ne s\'est donc pas appliquée comme '
+            'attendu. Aucune écriture n\'a été effectuée sur la base cible : '
+            'la base est intacte.',
+          );
+        }
+        migrationAppliquee = '$versionInstantane -> $kVersionSchema (copie)';
+      }
+
 
       // ── PÉRIMÈTRE : tables conservées référençant le périmètre restauré ───
       //
@@ -2029,6 +2243,7 @@ class DepotSqlite implements DepotConnaissances {
           //   test ne pourrait constater que « ça a échoué » ou « ça a réussi »,
           //   jamais POURQUOI la référence a été jugée active ou inactive.
           mesuresReferencesActives.clear();
+          curseursReinitialises.clear();
           for (final conflit in conflits) {
             final table = '${conflit['table']}';
             final parent = '${conflit['parent']}';
@@ -2099,6 +2314,45 @@ class DepotSqlite implements DepotConnaissances {
           }
         }
 
+        // ★ ARB-18 — RÉINITIALISATION CIBLÉE DES CURSEURS DE BALAYAGE.
+        //
+        //   Un curseur désigne une POSITION DE REPRISE dans un balayage de la
+        //   table `pronostics`. Or le périmètre vient d'être intégralement
+        //   remplacé : la position ne désigne plus rien de valide. La
+        //   conserver ferait reprendre le balayage au milieu d'un ensemble qui
+        //   n'existe plus — le curseur survivrait à ce qu'il décrit.
+        //
+        //   PORTÉE STRICTEMENT LIMITÉE À DEUX CLÉS :
+        //     * `e1c_purge_curseur`
+        //     * `e1b_rapprochement_curseur`
+        //
+        //   ⚠️ NE SONT PAS REMIS À ZÉRO : `e1c_purge_supprimes_fenetre` (le
+        //      registre cumulé des suppressions) et
+        //      `e1c_purge_derniere_suppression` (le marqueur de dernière
+        //      suppression). Ce sont des PREUVES, pas des positions. Les
+        //      remettre à zéro restituerait artificiellement au purgeur un
+        //      quota déjà consommé — une falsification de la comptabilité des
+        //      suppressions. ARB-18 l'interdit explicitement.
+        //
+        //   La réinitialisation n'a lieu que si `pronostics` fait réellement
+        //   partie du périmètre remplacé : sans remplacement de cette table,
+        //   le curseur décrit toujours la même donnée et reste valide.
+        if (aRemplir.contains('pronostics')) {
+          final maintenant = DateTime.now().toUtc().toIso8601String();
+          for (final cle in kCurseursReinitialisesARestauration) {
+            await _executeur.insert(
+              tableMeta,
+              <String, Object?>{
+                'cle': cle,
+                'valeur': '0',
+                'maj_le': maintenant,
+              },
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            curseursReinitialises.add(cle);
+          }
+        }
+
         // ── SUPPRESSION : inverse exact de l'ordre d'insertion ────────────
         // Enfants avant parents, sans liste fixe. Aucune table écartée.
         for (final table in ordreSuppression) {
@@ -2165,9 +2419,38 @@ class DepotSqlite implements DepotConnaissances {
         'references_actives': List<String>.unmodifiable(mesuresReferencesActives),
         'ordre_insertion': List<String>.unmodifiable(ordreInsertion),
         'ordre_suppression': List<String>.unmodifiable(ordreSuppression),
+        // ★ É4-B3 — version déclarée par l'instantané, et métadonnées
+        // EXCLUES du périmètre. Un test peut donc constater que l'exclusion
+        // n'est pas une omission silencieuse mais une décision lisible.
+        // À ce point, les deux refus ci-dessus ont établi que la version est
+        // connue et non postérieure au schéma courant : elle est donc non
+        // nulle (le promoteur de types le démontre, pas un commentaire).
+        'version_instantane': <String>['$versionInstantane'],
+        'meta_intacte': List<String>.unmodifiable(<String>[
+          'meta (état local : non restaurée, non vidée)',
+        ]),
+        // ★ ARB-18 — curseurs effectivement remis à zéro.
+        'curseurs_reinitialises': List<String>.unmodifiable(
+          List<String>.of(curseursReinitialises),
+        ),
+        // ★ É4-B3 — migration effectuée, ou liste vide si aucune.
+        'migration': List<String>.unmodifiable(<String>[
+          if (migrationAppliquee != null) migrationAppliquee,
+        ]),
       };
     } finally {
       await source.close();
+      // ★ La copie temporaire est TOUJOURS supprimée, y compris en cas
+      //   d'échec : elle contient une copie intégrale des données et ne doit
+      //   pas s'accumuler dans le dossier temporaire.
+      if (copieTemporaire != null) {
+        try {
+          File(copieTemporaire).deleteSync();
+          Directory(File(copieTemporaire).parent.path).deleteSync();
+        } catch (_) {
+          // La suppression ne doit pas masquer l'erreur d'origine.
+        }
+      }
     }
   }
 
