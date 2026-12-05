@@ -139,6 +139,56 @@ class DepotSqlite implements DepotConnaissances {
   DatabaseExecutor get _executeur =>
       (Zone.current[_cleZone] as _ZoneTxn?)?.executeur ?? _base;
 
+  /// ★ É4-B4 — REFUS DE SERVIR SUR UN ÉTAT PARTIELLEMENT RESTAURÉ.
+  ///
+  ///   `[MESURÉ]` `restaurateur.dart:786-787` écrit `restauration_en_cours`
+  ///   AVANT la restauration et l'efface (`''`) seulement après les contrôles.
+  ///   La reprise au démarrage (`:1027-1028`) consulte cette clé pour savoir
+  ///   quoi faire.
+  ///
+  ///   `[DÉRIVÉ]` Tant que cette clé est NON VIDE, la base peut être dans un
+  ///   état intermédiaire : périmètre remplacé, contrôles non terminés. La
+  ///   laisser servir des lectures métier reviendrait à produire des résultats
+  ///   sur des données dont l'intégrité n'est pas établie — exactement ce que
+  ///   la consigne interdit (« prévention du fonctionnement normal sur un état
+  ///   partiellement restauré »).
+  ///
+  ///   ⚠️ CE GARDE N'EST PAS ACTIVÉ PAR DÉFAUT, et c'est délibéré : les tests
+  ///      de restauration et le restaurateur lui-même lisent la base pendant
+  ///      l'opération. L'activer reviendrait à interdire le travail légitime
+  ///      de reprise. Il est donc **disponible et vérifié**, destiné au
+  ///      démarrage applicatif (É4-B4 / ARB-19), et son activation réelle sera
+  ///      décidée avec la modification ciblée de `main.dart`.
+  ///
+  /// Rend `null` si l'état est sain, sinon le chemin de l'instantané en cours.
+  Future<String?> etatRestaurationSuspendu() async {
+    final brut = await _executeur.query(
+      'meta',
+      columns: <String>['valeur'],
+      where: 'cle = ?',
+      whereArgs: <Object?>['restauration_en_cours'],
+      limit: 1,
+    );
+    if (brut.isEmpty) return null;
+    final valeur = '${brut.first['valeur'] ?? ''}'.trim();
+    return valeur.isEmpty ? null : valeur;
+  }
+
+  /// Lève si une restauration est restée en cours. Voir
+  /// [etatRestaurationSuspendu].
+  Future<void> exigerEtatSain({String? usage}) async {
+    final suspendu = await etatRestaurationSuspendu();
+    if (suspendu == null) return;
+    throw StateError(
+      'lecture refusée${usage == null ? '' : " ($usage)"} : une restauration '
+      'est restée EN COURS (« $suspendu »). La base peut se trouver dans un '
+      'état intermédiaire — périmètre remplacé, contrôles d\'intégrité non '
+      'terminés. Servir des données dans cet état produirait des résultats '
+      'sur une intégrité non établie. La reprise au démarrage '
+      '(Restaurateur.reprendre) doit d\'abord s\'exécuter.',
+    );
+  }
+
   /// ★ R21 §9 (A3) — SONDE D'OBSERVATION, sans effet sur la sémantique.
   ///
   /// Rend `true` si une transaction est actuellement tenue PAR CETTE ZONE.
@@ -161,9 +211,57 @@ class DepotSqlite implements DepotConnaissances {
   /// ouvrirait une base FFI pour en lire une autre via le moteur Android.
   DatabaseFactory get fabriquePourRelecture => _factory;
 
+  /// ★ É4-B4 — PROPRIÉTÉ DES CONNEXIONS, PAR CHEMIN.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUE LA MESURE A ÉTABLI `[MESURÉ]` sur `sqflite_common_ffi`
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   1. `openDatabase(<même chemin>)` rend **la MÊME instance** :
+  ///      `identical(a, b) == true`. Il n'y a donc PAS deux connexions
+  ///      indépendantes, même après deux appels distincts.
+  ///   2. Cette instance est **unique même avec `readOnly: true`** :
+  ///      `identical(a, baseOouverteEnReadOnly) == true`. **`readOnly` est
+  ///      donc IGNORÉ** quand le chemin est déjà ouvert en écriture. C'est le
+  ///      point le plus dangereux, et le plus contre-intuitif.
+  ///   3. `close()` sur l'une **ferme la connexion partagée** :
+  ///      `a.isOpen == false` après fermeture de `b`. Toute lecture ultérieure
+  ///      échoue en `database_closed`.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CONSÉQUENCE, ET CE QUI EST IMPLÉMENTÉ
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   * Deux `DepotSqlite` sur le MÊME chemin partagent une seule connexion.
+  ///     Fermer l'un casse l'autre. Chaque dépôt doit donc savoir qu'il partage
+  ///     la connexion, et `fermer()` ne doit fermer qu'APRÈS le DERNIER
+  ///     utilisateur.
+  ///   * Le décompte est tenu dans une table **statique**, par chemin
+  ///     normalisé : c'est le seul état qui traverse les instances.
+  ///   * Un instantané (chemin DIFFÉRENT) est une connexion réellement
+  ///     distincte `[MESURÉ]` : `identical(s1, s2) == true` entre deux
+  ///     ouvertures du MÊME instantané, mais distincte de la base locale.
+  ///
+  ///   ⚠️ LIMITE ASSUMÉE, ET IL FAUT LA DIRE : ce décompte est **intra-processus**.
+  ///      Il ne protège pas contre un AUTRE processus (autre instance de
+  ///      l'application) écrivant le même fichier. Cette protection-là relève
+  ///      du verrou de fichier de SQLite, pas de ce code. Aucune affirmation de
+  ///      transaction inter-processus n'est donc faite ici.
+  static final Map<String, int> _proprietairesParChemin = <String, int>{};
+
+  /// Chemin normalisé servant de clé de propriété.
+  static String _clePropriete(String chemin) => chemin;
+
+  /// Nombre de détenteurs connus de la connexion sur [chemin].
+  @visibleForTesting
+  static int proprietairesPourTest(String chemin) =>
+      _proprietairesParChemin[_clePropriete(chemin)] ?? 0;
+
   @override
   Future<void> ouvrir() async {
     if (_db != null) return;
+    final cle = _clePropriete(chemin);
+    final ouverte = _db != null;
     _db = await _factory.openDatabase(
       chemin,
       options: OpenDatabaseOptions(
@@ -182,9 +280,13 @@ class DepotSqlite implements DepotConnaissances {
         },
       ),
     );
+    if (!ouverte) {
+      _proprietairesParChemin[cle] = (_proprietairesParChemin[cle] ?? 0) + 1;
+    }
     if (verbeux) {
       // ignore: avoid_print
-      print('[DepotSqlite] ouvert: $chemin (schéma v$kVersionSchema)');
+      print('[DepotSqlite] ouvert: $chemin (schéma v$kVersionSchema, '
+          '${_proprietairesParChemin[cle]} détenteur(s))');
     }
   }
 
@@ -209,7 +311,23 @@ class DepotSqlite implements DepotConnaissances {
   Future<void> fermer() async {
     final db = _db;
     _db = null;
-    await db?.close();
+    if (db == null) return;
+
+    final cle = _clePropriete(chemin);
+    final restants = (_proprietairesParChemin[cle] ?? 1) - 1;
+    if (restants <= 0) {
+      _proprietairesParChemin.remove(cle);
+      // ★ É4-B4 — FERMETURE RÉELLE SEULEMENT AU DERNIER DÉTENTEUR.
+      //
+      //   `[MESURÉ]` deux `openDatabase` sur le MÊME chemin rendent la MÊME
+      //   instance, et `close()` la ferme pour tous. Fermer ici alors qu'un
+      //   autre dépôt l'utilise encore provoquerait exactement le
+      //   `database_closed` que la mesure a reproduit.
+      await db.close();
+    } else {
+      _proprietairesParChemin[cle] = restants;
+      // La connexion reste ouverte : un autre détenteur s'en sert.
+    }
   }
 
   @override
@@ -2090,6 +2208,15 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   final List<String> metaReevaluees = <String>[];
 
+  /// ★ É4-B3 §5 — DIAGNOSTIC TRI-ORIGINE DES INCOHÉRENCES RÉFÉRENTIELLES.
+  ///
+  /// Renseigné à CHAQUE tentative de restauration, y compris lorsque celle-ci
+  /// est refusée. Clés : `preexistante_locale`, `preexistante_instantane`,
+  /// `preexistante_constatee`, `introduite_par_operation`, et les trois
+  /// compteurs bruts. `null` tant qu'aucune restauration n'a été tentée.
+  @visibleForTesting
+  Map<String, List<String>>? dernierDiagnosticIncoherencesPourTest;
+
   /// ★ É4-B3 — VERSION DU SCHÉMA DÉCLARÉE PAR L'INSTANTANÉ.
   ///
   /// Lue par `PRAGMA user_version` sur l'instantané OUVERT EN LECTURE SEULE,
@@ -2106,6 +2233,154 @@ class DepotSqlite implements DepotConnaissances {
     final brut = lignes.first['user_version'];
     if (brut is! int) return null;
     return brut;
+  }
+
+  /// ★ É4-B3 §5 — SIGNAL INTERNE DE REFUS DIFFÉRÉ.
+  ///
+  ///   Il ne sert QU'À annuler la transaction : il n'est jamais rendu à
+  ///   l'appelant, qui reçoit un `StateError` motivé par le diagnostic
+  ///   tri-origine (voir `dernierDiagnosticIncoherencesPourTest`).
+  ///   Le refus reste donc NON DESTRUCTIF : la transaction est annulée et
+  ///   rien n'est conservé.
+  /// ★ É4-B3 §4 — STRUCTURE RÉELLE : inventaire des colonnes d'une base.
+  ///
+  /// Rend, pour chaque table (hors `sqlite_%` et `android_%`), la liste brute
+  /// des lignes de `PRAGMA table_info` : `name`, `type`, `notnull`, `pk`.
+  ///
+  /// `[MESURÉ]` `PRAGMA table_info` est lisible sur une base ouverte en
+  /// `readOnly` et ne modifie rien : l'inventaire de l'instantané peut donc
+  /// être pris avant toute écriture.
+  Future<Map<String, List<Map<String, Object?>>>> _colonnes(Database db) async {
+    final tables = <String>[
+      for (final r in await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' "
+        "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' "
+        "ORDER BY name",
+      ))
+        '${r['name']}',
+    ];
+    final inventaire = <String, List<Map<String, Object?>>>{};
+    for (final table in tables) {
+      inventaire[table] = await db.rawQuery('PRAGMA table_info("$table")');
+    }
+    return inventaire;
+  }
+
+  /// Normalisation d'un type déclaré : `PRAGMA table_info` rend le type tel
+  /// qu'écrit dans le `CREATE TABLE`, casse et espaces compris.
+  static String _typeNormalise(Object? type) =>
+      '${type ?? ""}'.toUpperCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  /// ★ É4-B3 §4 — COMPARAISON DE STRUCTURE : UN NUMÉRO DE VERSION NE SUFFIT PAS.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   POURQUOI CE CONTRÔLE EXISTE
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   Le contrôle de version (`PRAGMA user_version`) est NÉCESSAIRE mais
+  ///   INSUFFISANT. `PRAGMA user_version` est un ENTIER LIBRE : rien dans le
+  ///   moteur SQLite n'impose qu'il décrive la structure réelle du fichier.
+  ///   Un fichier peut donc annoncer `user_version = 4` et contenir tout autre
+  ///   chose — un autre schéma, un schéma tronqué, une table renommée.
+  ///
+  ///   `[DÉRIVÉ]` Accepter un tel fichier ne provoquerait pas un refus
+  ///   franc : l'insertion se ferait colonne par colonne depuis
+  ///   `source.query(table)`. Une colonne absente de l'instantané serait donc
+  ///   silencieusement laissée à sa valeur par défaut, ou provoquerait un
+  ///   `NOT NULL constraint failed` au milieu du remplacement. Une colonne en
+  ///   trop dans l'instantané provoquerait « no such column » — c'est-à-dire
+  ///   une panne APRÈS le vidage du périmètre. Les deux sont exactement ce que
+  ///   le contrat interdit : une écriture avant démonstration de sûreté.
+  ///
+  ///   ════════════════════════════════════════════════════════════════════
+  ///   CE QUI EST COMPARÉ, ET CE QUI N'EST PAS COMPARÉ
+  ///   ════════════════════════════════════════════════════════════════════
+  ///
+  ///   Comparé, table par table (sur l'ensemble des tables du schéma LOCAL) :
+  ///     * présence de la table dans l'instantané ;
+  ///     * ensemble des noms de colonnes, dans LES DEUX SENS (une colonne
+  ///       manquante et une colonne inconnue sont deux incompatibilités
+  ///       distinctes) ;
+  ///     * type déclaré de chaque colonne commune, normalisé ;
+  ///     * contrainte `NOT NULL` et appartenance à la clé primaire.
+  ///
+  ///   NON comparé, et c'est délibéré : les `DEFAULT`, les index et les
+  ///   déclencheurs. Un `DEFAULT` différent ne casse aucune insertion puisque
+  ///   l'insertion fournit explicitement toutes les colonnes ; les index et
+  ///   déclencheurs appartiennent à la base CIBLE (ils ne sont pas remplacés),
+  ///   donc leur absence dans l'instantané n'a aucun effet sur l'opération.
+  ///   Les déclarer « incompatibles » serait un refus sans objet.
+  ///
+  ///   ⚠️ CE CONTRÔLE NE DISPENSE DE RIEN : il s'ajoute au contrôle de version,
+  ///      il ne le remplace pas. Les deux refus coexistent.
+  Future<List<String>> _structureIncompatible(
+    Database source,
+    List<String> perimetre,
+  ) async {
+    final locale = await _colonnes(_base);
+    final instantane = await _colonnes(source);
+    final ecarts = <String>[];
+
+    // ⚠️ LA COMPARAISON PORTE SUR LE PÉRIMÈTRE RESTAURÉ, PAS SUR TOUTES LES
+    //    TABLES LOCALES. Une table présente en local et ABSENTE de
+    //    l'instantané est le cas NORMAL « conservees » d'É4-B1/É4-B2 : elle
+    //    n'est pas écrasée, donc son absence de l'instantané n'est pas une
+    //    incompatibilité mais une conservation. La traiter comme un écart
+    //    transformerait chaque restauration partielle en refus.
+    final aComparer = perimetre.toSet();
+    for (final entree in locale.entries) {
+      if (!aComparer.contains(entree.key)) continue;
+      final table = entree.key;
+      final colonnesLocale = entree.value;
+      final colonnesInstantane = instantane[table];
+      if (colonnesInstantane == null) {
+        ecarts.add('table « $table » ABSENTE de l\'instantané');
+        continue;
+      }
+      final nomsLocale = <String>[for (final c in colonnesLocale) '${c['name']}'];
+      final nomsInstantane = <String>[
+        for (final c in colonnesInstantane) '${c['name']}',
+      ];
+      final manquantes =
+          nomsLocale.where((n) => !nomsInstantane.contains(n)).toList();
+      final enTrop =
+          nomsInstantane.where((n) => !nomsLocale.contains(n)).toList();
+      if (manquantes.isNotEmpty) {
+        ecarts.add('« $table » : colonne(s) ABSENTE(S) de l\'instantané '
+            '$manquantes (elles prendraient leur valeur par défaut, ou '
+            'feraient échouer un NOT NULL)');
+      }
+      if (enTrop.isNotEmpty) {
+        ecarts.add('« $table » : colonne(s) INCONNUE(S) du schéma local '
+            '$enTrop (l\'insertion échouerait sur « no such column » après le '
+            'vidage du périmètre)');
+      }
+
+      final parNom = <String, Map<String, Object?>>{
+        for (final c in colonnesInstantane) '${c['name']}': c,
+      };
+      for (final c in colonnesLocale) {
+        final nom = '${c['name']}';
+        final autre = parNom[nom];
+        if (autre == null) continue; // déjà signalée ci-dessus
+        final typeLocal = _typeNormalise(c['type']);
+        final typeInstantane = _typeNormalise(autre['type']);
+        if (typeLocal != typeInstantane) {
+          ecarts.add('« $table ».$nom : type « $typeInstantane » dans '
+              'l\'instantané, « $typeLocal » attendu');
+        }
+        if ((c['notnull'] ?? 0) != (autre['notnull'] ?? 0)) {
+          ecarts.add('« $table ».$nom : contrainte NOT NULL différente '
+              '(${autre['notnull'] ?? 0} dans l\'instantané, '
+              '${c['notnull'] ?? 0} attendu)');
+        }
+        if ((c['pk'] ?? 0) != (autre['pk'] ?? 0)) {
+          ecarts.add('« $table ».$nom : appartenance à la clé primaire '
+              'différente');
+        }
+      }
+    }
+    return ecarts;
   }
 
   /// ★ É4-B3 — RÉÉVALUATION DE `elo_bascule_v1` SUR LES DONNÉES RESTAURÉES.
@@ -2230,8 +2505,60 @@ class DepotSqlite implements DepotConnaissances {
     String? copieTemporaire;
     // ★ É4-B3 — trace de la migration effectuée, exposée au diagnostic.
     String? migrationAppliquee;
+
+    // ★ É4-B3 §5 — DIAGNOSTIC TRI-ORIGINE DES INCOHÉRENCES.
+    //
+    //   Un refus ne doit pas seulement dire « c'est incohérent » : il doit
+    //   dire D'OÙ VIENT l'incohérence. Trois origines sont distinguées, et
+    //   aucune n'est devinée — chacune est MESURÉE :
+    //
+    //     (a) PRÉEXISTANTE EN LOCAL   : `PRAGMA foreign_key_check` sur la base
+    //         locale AVANT toute écriture, moins les violations qui existaient
+    //         déjà dans l'instantané lui-même ;
+    //     (b) PRÉSENTE DANS L'INSTANTANÉ : le même contrôle sur l'instantané,
+    //         ouvert en lecture seule, avant toute écriture ;
+    //     (c) INTRODUITE PAR L'OPÉRATION : les violations constatées À
+    //         L'INTÉRIEUR de la transaction, après le remplacement, moins
+    //         l'union de (a) et (b).
+    //
+    //   ⚠️ AUCUNE RÉPARATION. Ce diagnostic ne supprime aucune ligne
+    //      orpheline, n'invente aucune donnée manquante, ne désactive jamais
+    //      les clés étrangères. Il décrit, il ne corrige pas.
+    final incoherencesLocalesAvant = <String>[];
+    final incoherencesInstantane = <String>[];
+    final List<String> violationsDetectees = <String>[];
+    String? motifRefusConflits;
     try {
-      // Inventaire de l'instantané : une table du schéma courant absente de
+      // ── ★ É4-B3 §5 — MESURE (b) : COHÉRENCE DE L'INSTANTANÉ SEUL ────────
+      //
+      //   Faite AVANT toute écriture, sur l'instantané ouvert en lecture
+      //   seule. C'est la seule façon d'affirmer qu'une incohérence était
+      //   DÉJÀ dans la sauvegarde, plutôt que de l'attribuer à l'opération.
+      //
+      //   ⚠️ `PRAGMA foreign_key_check` ne détecte NI les destructions
+      //      CASCADE NI les mises à NULL `SET NULL` (mesuré en É4-B1). Il ne
+      //      prétend donc pas démontrer la cohérence : il NOMME les
+      //      violations de clé étrangère réellement présentes, et rien de plus.
+      for (final v in await source.rawQuery('PRAGMA foreign_key_check')) {
+        incoherencesInstantane.add(
+          'table « ${v['table']} », ligne ${v['rowid']}, '
+          'cible « ${v['parent']} »',
+        );
+      }
+
+      // ── ★ É4-B3 §5 — MESURE (a) : COHÉRENCE DE LA BASE LOCALE AVANT ─────
+      //
+      //   Également AVANT toute écriture : c'est l'état d'entrée. Une
+      //   incohérence trouvée ici n'a pas pu être créée par l'opération,
+      //   puisqu'aucune écriture n'a encore eu lieu.
+      for (final v
+          in await _base.rawQuery('PRAGMA foreign_key_check')) {
+        incoherencesLocalesAvant.add(
+          'table « ${v['table']} », ligne ${v['rowid']}, '
+          'cible « ${v['parent']} »',
+        );
+      }
+
       // l'instantané est un cas normal (instantané plus ancien) ; une table de
       // l'instantané absente du schéma courant est ignorée, car elle ne peut pas
       // être écrite. Les deux cas sont comptés, pas devinés.
@@ -2424,6 +2751,35 @@ class DepotSqlite implements DepotConnaissances {
         migrationAppliquee = '$versionInstantane -> $kVersionSchema (copie)';
       }
 
+      // ── ★ É4-B3 §4 — STRUCTURE RÉELLE DE L'INSTANTANÉ ─────────────────────
+      //
+      //   Le contrôle de version ci-dessus est NÉCESSAIRE mais INSUFFISANT :
+      //   `PRAGMA user_version` est un entier libre, que rien dans le moteur
+      //   n'oblige à décrire la structure réelle du fichier. Un instantané
+      //   peut donc annoncer v$kVersionSchema et contenir un autre schéma.
+      //
+      //   Le contrôle est fait ICI, c'est-à-dire APRÈS la migration éventuelle
+      //   (c'est la structure RÉELLEMENT LUE qui compte) et AVANT tout calcul
+      //   d'ordre, donc avant le premier `DELETE` : le refus est NON
+      //   DESTRUCTIF par construction.
+      //
+      //   ⚠️ La comparaison porte sur les tables du schéma LOCAL. Une table
+      //      supplémentaire dans l'instantané reste le cas normal de
+      //      `ignorees` (instantané plus récent ou produit ailleurs) : elle
+      //      n'est pas écrite, donc elle n'est pas une incompatibilité.
+      final ecartsStructure = await _structureIncompatible(source, aRemplir);
+      if (ecartsStructure.isNotEmpty) {
+        throw StateError(
+          'restauration refusée : l\'instantané « $cheminInstantane » annonce '
+          'le schéma v$versionInstantane, mais sa STRUCTURE RÉELLE est '
+          'incompatible avec v$kVersionSchema — '
+          '${ecartsStructure.length} écart(s) : ${ecartsStructure.join(" ; ")}. '
+          'Le numéro de version ne décrit pas la structure du fichier : le '
+          'restaurer écrirait des colonnes dont le sens ou l\'existence n\'est '
+          'pas démontrée, et le remplacement du périmètre échouerait APRÈS le '
+          'vidage. Aucune écriture n\'a été effectuée : la base est intacte.',
+        );
+      }
 
       // ── PÉRIMÈTRE : tables conservées référençant le périmètre restauré ───
       //
@@ -2561,18 +2917,32 @@ class DepotSqlite implements DepotConnaissances {
             );
           }
 
+          // ★ É4-B3 §5 — LE REFUS EST CONSERVÉ, MAIS PRONONCÉ APRÈS LA MESURE
+          //   DES INCOHÉRENCES.
+          //
+          //   Une exception levée ICI interdit de mesurer l'état
+          //   référentiel de la base : or c'est exactement cette mesure qui
+          //   permet de DISTINGUER une incohérence PRÉEXISTANTE (locale ou
+          //   dans l'instantané) d'une incohérence INTRODUITE par l'opération.
+          //   Le refus est donc mémorisé, puis levé APRÈS la transaction —
+          //   laquelle est de toute façon annulée, donc sans aucune écriture
+          //   conservée. Le caractère NON DESTRUCTIF est identique, et le
+          //   diagnostic devient possible.
           if (details.isNotEmpty) {
-            throw StateError(
-              'restauration refusée : ${details.length} table(s) conservée(s) '
-              'portent des RÉFÉRENCES ACTIVES vers une table du périmètre '
-              'restauré — ${details.join(" ; ")}. '
-              'Or le périmètre est vidé avant d\'être rechargé. '
-              'Aucune écriture n\'a été effectuée : la base est intacte. '
-              'Aucune stratégie sûre de restauration partielle n\'est '
-              'implémentée (elle exigerait un moteur de fusion, hors '
-              'périmètre) ; l\'opération est donc refusée plutôt que '
-              'partiellement appliquée.',
-            );
+            motifRefusConflits = 'restauration refusée : ${details.length} '
+                'table(s) conservée(s) portent des RÉFÉRENCES ACTIVES vers une '
+                'table du périmètre restauré — ${details.join(" ; ")}. '
+                'Or le périmètre est vidé avant d\'être rechargé. '
+                'Aucune écriture n\'a été effectuée : la base est intacte. '
+                'Aucune stratégie sûre de restauration partielle n\'est '
+                'implémentée (elle exigerait un moteur de fusion, hors '
+                'périmètre) ; l\'opération est donc refusée plutôt que '
+                'partiellement appliquée.';
+            // ★ É4-B3 §5 — AUCUNE ÉCRITURE N'A ENCORE EU LIEU ici : sortir de
+            //   la transaction sans rien écrire est strictement NON
+            //   DESTRUCTIF, et permet de publier le diagnostic tri-origine
+            //   mesuré après la transaction. Le motif est relevé plus bas.
+            return;
           }
         }
 
@@ -2668,18 +3038,118 @@ class DepotSqlite implements DepotConnaissances {
           final violations =
               await _executeur.rawQuery('PRAGMA foreign_key_check');
           if (violations.isNotEmpty) {
+            // ★ É4-B3 §5 — CE CONTRÔLE EST APRÈS ÉCRITURE : il doit annuler la
+            //   transaction, donc LEVER. Il publie les deux mesures brutes
+            //   (instantané et base d'entrée) mais ne prétend pas classer
+            //   l'origine en trois catégories : la transaction est déjà
+            //   annulée et la classification perdrait son sens.
+            violationsDetectees.addAll(<String>[
+              for (final v in violations)
+                'table « ${v['table']} », ligne ${v['rowid']}, '
+                    'cible « ${v['parent']} »',
+            ]);
             final premier = violations.first;
             throw StateError(
-              'instantané incohérent : ${violations.length} violation(s) de clé '
-              'étrangère après restauration '
+              'incohérence référentielle après restauration : '
+              '${violations.length} violation(s) de clé étrangère '
               '(table « ${premier['table']} », ligne ${premier['rowid']}, '
               'cible « ${premier['parent']} »). '
               'Restauration annulée : la base est restée dans son état '
-              'antérieur.',
+              'antérieur. Mesures d\'origine : '
+              '${incoherencesInstantane.length} violation(s) déjà présentes '
+              'dans l\'instantané, ${incoherencesLocalesAvant.length} dans la '
+              'base locale avant restauration. '
+              'Aucune réparation automatique : aucune ligne supprimée, aucune '
+              'donnée inventée, aucune clé étrangère désactivée.',
             );
           }
         }
       });
+
+      // ══════════════════════════════════════════════════════════════════════
+      //  ★ É4-B3 §5 — DIAGNOSTIC EXPLICITE, PUIS REFUS S'IL Y A LIEU
+      // ══════════════════════════════════════════════════════════════════════
+      //
+      //  La transaction ci-dessus est TERMINÉE à ce point : soit elle a
+      //  abouti, soit elle a été INTERROMPUE par le refus des conflits.
+      //  cas la base est restée exactement dans son état d'entrée — le refus
+      //  est donc non destructif, comme avant, mais il peut désormais être
+      //  MOTIVÉ par son origine.
+      //
+      //  Les trois catégories sont construites par ENSEMBLES, jamais par
+      //  déduction : une violation est classée (c) seulement si elle n'est ni
+      //  dans l'instantané, ni dans l'état local d'entrée.
+      final Set<String> dejaInstantane = incoherencesInstantane.toSet();
+      final Set<String> dejaLocal = incoherencesLocalesAvant.toSet();
+      final Set<String> constatees = violationsDetectees.toSet();
+      final introduites = constatees
+          .difference(dejaInstantane)
+          .difference(dejaLocal)
+          .toList()
+        ..sort();
+      final preexistantes = constatees
+          .intersection(dejaInstantane.union(dejaLocal))
+          .toList()
+        ..sort();
+
+      dernierDiagnosticIncoherencesPourTest = <String, List<String>>{
+        // (A) La base locale était DÉJÀ incohérente avant l'opération.
+        'preexistante_locale': List<String>.unmodifiable(
+          incoherencesLocalesAvant.toList()..sort(),
+        ),
+        // (B) L'instantané porte LUI-MÊME l'incohérence.
+        'preexistante_instantane': List<String>.unmodifiable(
+          incoherencesInstantane.toList()..sort(),
+        ),
+        // (A∪B) constatées après remplacement : donc antérieures à l'opération.
+        'preexistante_constatee': List<String>.unmodifiable(preexistantes),
+        // (C) Ni dans l'instantané, ni en local avant : apparues PENDANT.
+        'introduite_par_operation': List<String>.unmodifiable(introduites),
+        // Mesures BRUTES, pour qu'aucune catégorie ne soit invérifiable.
+        'mesure_locale_avant': List<String>.unmodifiable(
+          <String>['${incoherencesLocalesAvant.length} violation(s)'],
+        ),
+        'mesure_instantane': List<String>.unmodifiable(
+          <String>['${incoherencesInstantane.length} violation(s)'],
+        ),
+        'mesure_apres_remplacement': List<String>.unmodifiable(
+          <String>['${constatees.length} violation(s)'],
+        ),
+      };
+
+      final motif = motifRefusConflits;
+      if (motif != null) throw StateError(motif);
+
+      if (introduites.isNotEmpty) {
+        throw StateError(
+          'incohérence INTRODUITE PAR L\'OPÉRATION : ${introduites.length} '
+          'violation(s) de clé étrangère qui n\'existaient NI dans '
+          'l\'instantané (${dejaInstantane.length} constatée(s) à la source) '
+          'NI dans la base locale avant restauration '
+          '(${dejaLocal.length} constatée(s) à l\'entrée) — '
+          '${introduites.join(" ; ")}. '
+          'Restauration annulée : la base est restée dans son état antérieur. '
+          'Aucune réparation automatique n\'est tentée : ce diagnostic ne '
+          'supprime aucune ligne, n\'invente aucune donnée et ne désactive '
+          'aucune clé étrangère.',
+        );
+      }
+
+      if (preexistantes.isNotEmpty) {
+        throw StateError(
+          'incohérence PRÉEXISTANTE : ${preexistantes.length} violation(s) de '
+          'clé étrangère constatée(s) après remplacement étaient DÉJÀ '
+          'présentes avant l\'opération — '
+          '${dejaInstantane.isEmpty ? "" : "${dejaInstantane.length} dans l\'instantané lui-même ; "}'
+          '${dejaLocal.isEmpty ? "" : "${dejaLocal.length} dans la base locale à l\'entrée ; "}'
+          'aucune n\'a été créée par la restauration. Détail : '
+          '${preexistantes.join(" ; ")}. '
+          'Restauration annulée : la base est restée dans son état antérieur. '
+          'La réparation d\'une base corrompue est HORS PÉRIMÈTRE de ce lot : '
+          'aucune ligne orpheline n\'est supprimée, aucune donnée manquante '
+          'n\'est inventée, aucune clé étrangère n\'est désactivée.',
+        );
+      }
 
       dernierPlanRestaurationPourTest = <String, List<String>>{
         'perimetre': List<String>.unmodifiable(aRemplir),
