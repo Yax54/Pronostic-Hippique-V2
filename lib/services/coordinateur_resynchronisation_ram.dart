@@ -69,6 +69,8 @@ import 'ia_badges_service.dart';
 import 'ia_memory_service.dart';
 import 'ia_personality_service.dart';
 import 'ia_user_prefs_service.dart';
+import 'pronostic_resultats_repository.dart';
+import 'quasi_gros_paris_service.dart';
 
 /// Résultat de la resynchronisation d'UN service.
 @immutable
@@ -237,6 +239,43 @@ class CoordinateurResynchronisationRam {
         await IaPersonalityService.init();
       }));
 
+      // ── 7. Quasi Gros Paris ─────────────────────────────────────────────
+      // ★ ARB-31 — COMPOSITION AUTORISÉE, ET ELLE EST NÉCESSAIRE.
+      //
+      //   MESURÉ : `charger()` sort immédiatement si `_charge == true`
+      //   (l.190). Le rejouer seul laisse donc la RAM sur l'ancien état —
+      //   ce n'est PAS un rechargement.
+      //   `viderMemoirePourResetComplet()` (l.1325) vide les TROIS listes et
+      //   remet `_charge = false`, SANS écrire sur le disque (vérifié : les
+      //   `clear()` internes de `charger()` sont conditionnels, d'où la
+      //   nécessité des deux).
+      //
+      //   ⚠️ AUCUNE DONNÉE MÉTIER N'EST RÉINITIALISÉE ICI : on ne vide rien
+      //      sur le disque. On jette une RAM périmée pour relire l'état
+      //      RESTAURÉ. Les historiques, résultats et règles de détection
+      //      Gros Paris sont intacts.
+      resultats.add(await _tenter('QuasiGrosParisService', () async {
+        QuasiGrosParisService.instance.viderMemoirePourResetComplet();
+        await QuasiGrosParisService.instance.charger();
+      }));
+
+      // ── 8. Pronostic Resultats Repository ───────────────────────────────
+      // ★ ARB-31 — MÊME RAISONNEMENT, MESURÉ DE MÊME.
+      //
+      //   `charger()` (l.51) sort si `_charge == true`. Le `clear()` interne
+      //   est CONDITIONNEL (il ne s'exécute que si la clé existe et n'est
+      //   pas vide) : après une restauration sans cette clé, les anciennes
+      //   entrées survivraient malgré `_charge = false`. Les deux lignes sont
+      //   donc nécessaires — c'est écrit dans le service lui-même (l.255-262).
+      //
+      //   ⚠️ Ne touche NI aux résultats, NI aux statistiques, NI au
+      //      financier : la seule écriture possible reste celle de
+      //      `ajouterOuRemplacer()`, jamais déclenchée ici.
+      resultats.add(await _tenter('PronosticResultatsRepository', () async {
+        PronosticResultatsRepository.instance.viderMemoirePourResetComplet();
+        await PronosticResultatsRepository.instance.charger();
+      }));
+
       // ── 7. Vérification de cohérence APRÈS rechargement ─────────────────
       // ⚠️ INDISPENSABLE : les `init()` de Badges et UserPrefs avalent leurs
       // exceptions. Sans cette vérification, un stockage restauré corrompu
@@ -331,6 +370,41 @@ class CoordinateurResynchronisationRam {
             'laissée vide par init() sans qu\'aucune erreur ne soit levée');
       }
     }
+
+    // ★ ARB-31 — Repository : `tous` est la liste `_items`, et la clé
+    // persistée en est la sérialisation JSON. Une clé ABSENTE est un contrat
+    // légitime (aucun résultat) ; une clé ILLISIBLE ne l'est pas.
+    final brutRepo = sp.getString(PronosticResultatsRepository.storageKey);
+    final nbRepoRam = PronosticResultatsRepository.instance.tous.length;
+    if (brutRepo == null) {
+      if (nbRepoRam != 0) {
+        problemes.add('repository: RAM=$nbRepoRam alors que la clé restaurée '
+            'est absente (attendu 0)');
+      }
+    } else {
+      try {
+        final liste = jsonDecode(brutRepo) as List<dynamic>;
+        if (nbRepoRam != liste.length) {
+          problemes.add('repository: RAM=$nbRepoRam mais disque=${liste.length}');
+        }
+      } catch (_) {
+        problemes.add('repository: clé restaurée ILLISIBLE — charger() absorbe '
+            'l\'exception et laisse la mémoire dans son état précédent');
+      }
+    }
+
+    // ★ ARB-32 §4 — DISTINGUER « DONNÉE LÉGITIMEMENT ABSENTE » D'UN ÉCHEC.
+    //
+    //   `ia_date_installation` absente n'est PAS une erreur : ce peut être le
+    //   cas d'une sauvegarde antérieure à l'introduction de la clé. On ne
+    //   signale donc RIEN ici. Ce qui serait une erreur, c'est de laisser
+    //   croire que la date restaurée a été conservée alors qu'elle a été
+    //   remplacée — et ce cas est mesuré séparément (ARB-32).
+    //
+    //   ⚠️ On ne vérifie pas la valeur elle-même : `IaPersonalityService`
+    //   n'expose pas de moyen de distinguer une date écrite par `init()`
+    //   d'une date authentique. Prétendre le faire serait affirmer sans
+    //   mesure.
 
     return problemes.isEmpty ? null : problemes.join(' ; ');
   }
