@@ -397,6 +397,58 @@ class DepotSqlite implements DepotConnaissances {
   static final Map<String, _ConnexionInstantane> _instantanesPartages =
       <String, _ConnexionInstantane>{};
 
+  // ★ AUDIT §1 (nouveau tour) — LE REGISTRE PARTAGÉ A BESOIN DE SON PROPRE
+  //   VERROU, ET LA MESURE A MONTRÉ POURQUOI.
+  //
+  //   `[MESURÉ]` sonde à 8 ouvertures simultanées du MÊME instantané :
+  //
+  //      8 appels lancés sans attendre → parts du registre = 1
+  //      instances distinctes rendues                    = 1   (bonne nouvelle)
+  //
+  //   Une seule entrée pour HUIT appelants : entre le `if (existante != null)`
+  //   et l'affectation, il y a un `await factory.openDatabase(...)`. Les huit
+  //   appelants lisent donc `null`, ouvrent (sqflite déduplique, d'où l'unique
+  //   instance), puis chacun ÉCRASE l'entrée du précédent. Sept parts sont
+  //   perdues.
+  //
+  //   Conséquence, et c'est le défaut grave : la PREMIÈRE fermeture voit
+  //   `parts == 1`, retire l'entrée et ferme RÉELLEMENT la poignée, alors que
+  //   sept autres appelants se croient encore détenteurs → `database_closed`.
+  //
+  //   Pourquoi le verrou par CIBLE ne suffisait pas — c'est le point soulevé à
+  //   juste titre : `_serialiseParCible` est indexé par la base CIBLE. Deux
+  //   restaurations visant deux bases DIFFÉRENTES depuis le MÊME instantané
+  //   franchissent deux verrous distincts et se retrouvent simultanément ici.
+  //   La protection doit donc être indexée par l'IDENTITÉ DE L'INSTANTANÉ,
+  //   et non par la cible.
+  //
+  //   ⚠️ CE N'EST PAS UN VERROU GLOBAL : la chaîne est indexée par clé
+  //      d'instantané normalisée. Deux instantanés distincts ne s'attendent
+  //      jamais. C'est la protection minimale qui couvre le défaut mesuré.
+  static final Map<String, Future<void>> _chainesInstantanes =
+      <String, Future<void>>{};
+
+  /// Sérialise [action] vis-à-vis de toute autre manipulation du registre de
+  /// partage pour l'instantané [cle].
+  ///
+  /// Même forme que `_chaineTransactions`, `_sousVerrouConnexions` et
+  /// `_serialiseParCible` : une chaîne de `Future`s, aucun verrou récursif.
+  static Future<T> _sousVerrouInstantane<T>(
+    String cle,
+    Future<T> Function() action,
+  ) {
+    final precedente = _chainesInstantanes[cle] ?? Future<void>.value();
+    final Future<T> resultat = precedente.then((_) => action());
+    final maillon = resultat.then<void>((_) {}, onError: (Object _) {});
+    _chainesInstantanes[cle] = maillon;
+    maillon.whenComplete(() {
+      if (identical(_chainesInstantanes[cle], maillon)) {
+        _chainesInstantanes.remove(cle);
+      }
+    });
+    return resultat;
+  }
+
   /// Ouvre — ou rejoint — la connexion de lecture sur [chemin], en lecture
   /// seule, et incrémente son décompte de partage.
   ///
@@ -404,37 +456,41 @@ class DepotSqlite implements DepotConnaissances {
   static Future<Database> _ouvrirInstantanePartage(
     DatabaseFactory factory,
     String chemin,
-  ) async {
+  ) {
     final cle = _clePropriete(chemin);
-    final existante = _instantanesPartages[cle];
-    if (existante != null) {
-      existante.parts++;
-      return existante.db;
-    }
-    final db = await factory.openDatabase(
-      chemin,
-      options: OpenDatabaseOptions(readOnly: true),
-    );
-    _instantanesPartages[cle] = _ConnexionInstantane(db);
-    return db;
+    return _sousVerrouInstantane(cle, () async {
+      final existante = _instantanesPartages[cle];
+      if (existante != null) {
+        existante.parts++;
+        return existante.db;
+      }
+      final db = await factory.openDatabase(
+        chemin,
+        options: OpenDatabaseOptions(readOnly: true),
+      );
+      _instantanesPartages[cle] = _ConnexionInstantane(db);
+      return db;
+    });
   }
 
   /// Libère une part sur [chemin] et ne ferme réellement la connexion qu'au
   /// DERNIER partant — symétrique exact de `_fermerSousVerrou` pour les
   /// dépôts.
-  static Future<void> _fermerInstantanePartage(String chemin) async {
+  static Future<void> _fermerInstantanePartage(String chemin) {
     final cle = _clePropriete(chemin);
-    final entree = _instantanesPartages[cle];
-    if (entree == null) return;
-    entree.parts--;
-    if (entree.parts > 0) return;
-    _instantanesPartages.remove(cle);
-    try {
-      await entree.db.close();
-    } catch (_) {
-      // Une fermeture qui échoue ne doit pas masquer l'erreur d'origine : la
-      // part est déjà rendue, l'entrée déjà retirée.
-    }
+    return _sousVerrouInstantane(cle, () async {
+      final entree = _instantanesPartages[cle];
+      if (entree == null) return;
+      entree.parts--;
+      if (entree.parts > 0) return;
+      _instantanesPartages.remove(cle);
+      try {
+        await entree.db.close();
+      } catch (_) {
+        // Une fermeture qui échoue ne doit pas masquer l'erreur d'origine : la
+        // part est déjà rendue, l'entrée déjà retirée.
+      }
+    });
   }
 
   /// Nombre de parts ouvertes sur l'instantané [chemin]. Mesure directe du
@@ -442,6 +498,33 @@ class DepotSqlite implements DepotConnaissances {
   @visibleForTesting
   static int partsInstantanePourTest(String chemin) =>
       _instantanesPartages[_clePropriete(chemin)]?.parts ?? 0;
+
+  /// ★ AUDIT §1 (nouveau tour) — POINTS D'ENTRÉE DE MESURE DU PARTAGE.
+  ///
+  /// Exposer le registre ne suffit pas à MESURER sa sûreté : il faut pouvoir
+  /// provoquer l'entrelacement. Ces deux wrappers appellent les fonctions
+  /// RÉELLES (aucune logique dupliquée), ce qui permet de lancer plusieurs
+  /// ouvertures sans les attendre entre elles.
+  @visibleForTesting
+  static Future<Database> ouvrirInstantanePourTest(
+    String chemin,
+  ) =>
+      _ouvrirInstantanePartage(databaseFactory, chemin);
+
+  @visibleForTesting
+  static Future<void> fermerInstantanePourTest(String chemin) =>
+      _fermerInstantanePartage(chemin);
+
+  /// Poignée SQLite RÉELLE de ce dépôt, pour mesurer l'ISOLATION.
+  ///
+  /// ★ AUDIT §1 (nouveau tour) — « vérifier l'isolation réelle des connexions
+  ///   en lecture seule vis-à-vis des connexions ouvertes en écriture ».
+  ///   Cette question ne peut pas être tranchée sans comparer les IDENTITÉS
+  ///   des poignées : un `readOnly` qui rendrait la poignée d'écriture serait
+  ///   indétectable autrement. `[MESURÉ]` sur un même chemin, `readOnly` est
+  ///   effectivement ignoré — la preuve doit donc porter sur l'identité.
+  @visibleForTesting
+  Database get poigneePourTest => _base;
 
   // ══════════════════════════════════════════════════════════════════════════
   //  ★ AUDIT §10 (N3a) — SÉRIALISATION EXPLICITE PAR CIBLE

@@ -96,7 +96,8 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════
 
   group('N1 — normalisation de la clé de propriété', () {
-    test('N1a — deux écritures du MÊME chemin comptent UN seul détenteur, et '
+    test(
+        'N1a — deux écritures du MÊME chemin comptent UN seul détenteur, et '
         'fermer l\'un ne casse pas l\'autre', () async {
       final reel = '${dossier.path}/n1a.db';
       await _creerBaseV4(reel);
@@ -132,7 +133,8 @@ void main() {
       expect(cles, contains('temoin2'));
     });
 
-    test('N1b — après fermeture du dernier détenteur, le registre revient à '
+    test(
+        'N1b — après fermeture du dernier détenteur, le registre revient à '
         'zéro quel que soit le chemin utilisé', () async {
       final reel = '${dossier.path}/n1b.db';
       await _creerBaseV4(reel);
@@ -156,7 +158,8 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════
 
   group('N2 — ouvrir/fermer sérialisés', () {
-    test('N2a — deux `ouvrir()` SIMULTANÉS sur la MÊME instance : UN seul '
+    test(
+        'N2a — deux `ouvrir()` SIMULTANÉS sur la MÊME instance : UN seul '
         'détenteur, pas deux', () async {
       final chemin = '${dossier.path}/n2a.db';
       await _creerBaseV4(chemin);
@@ -181,7 +184,8 @@ void main() {
               'détenteur — sinon elle fuit');
     });
 
-    test('N2b — `ouvrir()` pendant `fermer()` : aucun état incohérent, la base '
+    test(
+        'N2b — `ouvrir()` pendant `fermer()` : aucun état incohérent, la base '
         'reste utilisable', () async {
       final chemin = '${dossier.path}/n2b.db';
       await _creerBaseV4(chemin);
@@ -229,7 +233,8 @@ void main() {
   // ══════════════════════════════════════════════════════════════════════
 
   group('N3 — sérialisation sur la MÊME base cible', () {
-    test('N3a — deux restaurations SIMULTANÉES sur la MÊME base aboutissent '
+    test(
+        'N3a — deux restaurations SIMULTANÉES sur la MÊME base aboutissent '
         'toutes deux, et l\'état final est celui d\'un instantané ENTIER',
         () async {
       // ★ AUDIT §10 (N3a) — L'OBSERVABLE D'ORIGINE ÉTAIT INVALIDE, ET VOICI
@@ -288,10 +293,12 @@ void main() {
       // ★ La cible est IDENTIQUE, les instances sont DISTINCTES : c'est
       //   exactement le cas que C5 ne couvrait pas.
       final resultats = await Future.wait<Object?>(<Future<Object?>>[
-        d1.restaurerDepuisInstantane(snapA).then<Object?>((_) => 'OK',
-            onError: (Object e) => 'ERREUR: $e'),
-        d2.restaurerDepuisInstantane(snapB).then<Object?>((_) => 'OK',
-            onError: (Object e) => 'ERREUR: $e'),
+        d1
+            .restaurerDepuisInstantane(snapA)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+        d2
+            .restaurerDepuisInstantane(snapB)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
       ]);
 
       final ids = (await d1.requeteBrute('SELECT id FROM chevaux ORDER BY id'))
@@ -321,7 +328,8 @@ void main() {
       );
     });
 
-    test('N3b — deux LECTURES SIMULTANÉES du MÊME instantané sont '
+    test(
+        'N3b — deux LECTURES SIMULTANÉES du MÊME instantané sont '
         'indépendantes : la fermeture de l\'une ne casse pas l\'autre',
         () async {
       // ★ AUDIT §10 (N3b) — CE QUE LA MESURE A ÉTABLI AVANT LA CORRECTION.
@@ -353,10 +361,12 @@ void main() {
       await depot.ouvrir();
 
       final resultats = await Future.wait<Object?>(<Future<Object?>>[
-        depot.restaurerDepuisInstantane(snap).then<Object?>((_) => 'OK',
-            onError: (Object e) => 'ERREUR: $e'),
-        depot.restaurerDepuisInstantane(snap).then<Object?>((_) => 'OK',
-            onError: (Object e) => 'ERREUR: $e'),
+        depot
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+        depot
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
       ]);
 
       // ★ AUCUNE exception : c'est la régression précise que N3b mesurait.
@@ -364,10 +374,10 @@ void main() {
           reason: 'deux lectures du même instantané ne doivent pas se fermer '
               'mutuellement ; obtenu : $resultats');
 
-      final ids = (await depot.requeteBrute(
-              'SELECT id FROM chevaux ORDER BY id'))
-          .map((r) => '${r['id']}')
-          .toList();
+      final ids =
+          (await depot.requeteBrute('SELECT id FROM chevaux ORDER BY id'))
+              .map((r) => '${r['id']}')
+              .toList();
       expect(ids, <String>['L1']);
 
       // ★ Le registre de partage est revenu à zéro : aucune fuite de
@@ -384,7 +394,8 @@ void main() {
       await depot.fermer();
     });
 
-    test('N3c — capture ET restauration concurrentes : la capture produit un '
+    test(
+        'N3c — capture ET restauration concurrentes : la capture produit un '
         'conteneur lisible, la restauration aboutit', () async {
       final chemin = '${dossier.path}/n3c.db';
       final snap = '${dossier.path}/n3c.snap';
@@ -423,7 +434,8 @@ void main() {
       await depot.fermer();
     });
 
-    test('N3d — la sérialisation est PAR CIBLE : deux opérations sur la même '
+    test(
+        'N3d — la sérialisation est PAR CIBLE : deux opérations sur la même '
         'cible ne se chevauchent JAMAIS, deux cibles distinctes SI', () async {
       // ★ AUDIT §10 (N3a) — POURQUOI CE TEST EXISTE, ET CE QU'IL A FALLU
       //   RECONNAÎTRE.
@@ -463,8 +475,7 @@ void main() {
       // BRUTES différentes, une seule clé NORMALISÉE) : c'est la
       // normalisation qui est ici mise à l'épreuve.
       await Future.wait(<Future<void>>[
-        DepotSqlite.serialiserPourTest(
-            cibleA, () => travail(cibleA, 'a1')),
+        DepotSqlite.serialiserPourTest(cibleA, () => travail(cibleA, 'a1')),
         DepotSqlite.serialiserPourTest(
             '${dossier.path}/./n3d_a.db', () => travail(cibleA, 'a2')),
       ]);
@@ -484,10 +495,8 @@ void main() {
       enCours = 0;
       enCoursMax = 0;
       await Future.wait(<Future<void>>[
-        DepotSqlite.serialiserPourTest(
-            cibleA, () => travail(cibleA, 'a3')),
-        DepotSqlite.serialiserPourTest(
-            cibleB, () => travail(cibleB, 'b3')),
+        DepotSqlite.serialiserPourTest(cibleA, () => travail(cibleA, 'a3')),
+        DepotSqlite.serialiserPourTest(cibleB, () => travail(cibleB, 'b3')),
       ]);
 
       expect(enCoursMax, 2,
@@ -498,6 +507,286 @@ void main() {
       // Et les deux sont bien allées au bout, sans se bloquer mutuellement.
       expect(journal.toSet(),
           <String>{'debut:a3', 'fin:a3', 'debut:b3', 'fin:b3'});
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  N4 — LE REGISTRE DE PARTAGE DES INSTANTANÉS A SON PROPRE VERROU
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  Ce groupe répond à une objection PRÉCISE, et elle était fondée :
+  //  `_serialiseParCible` est indexé par la base CIBLE. Deux restaurations
+  //  visant deux bases DIFFÉRENTES depuis le MÊME instantané franchissent
+  //  donc DEUX verrous distincts et se retrouvent simultanément dans le
+  //  registre de partage.
+  //
+  //  `[MESURÉ]` avant correction, 8 ouvertures lancées sans attendre entre
+  //  elles : le registre comptait 1 part pour 8 appelants, et la première
+  //  fermeture fermait réellement la poignée. Après correction : 8 parts.
+  //
+  //  HONNÊTETÉ SUR LA DISCRIMINATION : seul N4b échoue quand
+  //  `_sousVerrouInstantane` est neutralisé. N4a, N4c et N4d passent dans les
+  //  deux états — ils documentent le comportement attendu, ils ne prouvent
+  //  pas la correction. C'est N4b, et lui seul, qui constitue la
+  //  contre-épreuve.
+  group('N4 — registre de partage des instantanés : verrou par instantané', () {
+    test(
+        'N4a — deux CIBLES DIFFÉRENTES, un MÊME instantané : les deux parts '
+        'sont comptées, aucune fermeture prématurée', () async {
+      final cible1 = '${dossier.path}/n4a_1.db';
+      final cible2 = '${dossier.path}/n4a_2.db';
+      final snap = '${dossier.path}/n4a.snap';
+      await _creerBaseV4(cible1);
+      await _creerBaseV4(cible2);
+      await _prendreInstantane(cible1, snap);
+
+      // ★ Les deux verrous de CIBLE sont DIFFÉRENTS : c'est tout l'enjeu.
+      final d1 = DepotSqlite(chemin: cible1, fabrique: databaseFactoryFfi);
+      final d2 = DepotSqlite(chemin: cible2, fabrique: databaseFactoryFfi);
+      await d1.ouvrir();
+      await d2.ouvrir();
+
+      final resultats = await Future.wait<Object?>(<Future<Object?>>[
+        d1
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+        d2
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+      ]);
+
+      expect(resultats, everyElement('OK'),
+          reason: 'les deux restaurations portent sur des cibles distinctes et '
+              'doivent aboutir ; obtenu : $resultats');
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0,
+          reason: 'les deux parts doivent être rendues — un reste > 0 '
+              'signifierait une fuite de connexion');
+
+      await d1.fermer();
+      await d2.fermer();
+    });
+
+    test(
+        'N4b — HUIT ouvertures SIMULTANÉES du même instantané : huit parts '
+        'comptées, UNE seule instance, et retour à zéro', () async {
+      final base = '${dossier.path}/n4b.db';
+      final snap = '${dossier.path}/n4b.snap';
+      await _creerBaseV4(base);
+      await _prendreInstantane(base, snap);
+
+      // Lancées SANS attendre : toutes lisent le registre avant que la
+      // première n'ait fini d'ouvrir. C'est la fenêtre mesurée.
+      final handles = await Future.wait<Database>(<Future<Database>>[
+        for (var i = 0; i < 8; i++) DepotSqlite.ouvrirInstantanePourTest(snap),
+      ]);
+
+      expect(DepotSqlite.partsInstantanePourTest(snap), 8,
+          reason: 'sans verrou par instantané, le registre n\'en comptait '
+              'QU\'UN : sept parts perdues, donc sept appelants qui se '
+              'croient détenteurs d\'une poignée déjà refermée');
+      expect(
+        handles.map((h) => identityHashCode(h)).toSet().length,
+        1,
+        reason: 'sqflite déduplique : une seule poignée réelle pour le même '
+            'fichier — c\'est précisément pourquoi le comptage doit être '
+            'exact, une fermeture les affecte tous',
+      );
+
+      for (var i = 0; i < 8; i++) {
+        await DepotSqlite.fermerInstantanePourTest(snap);
+      }
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0,
+          reason: 'les huit parts rendues ferment réellement la connexion');
+
+      // ★ La poignée est bien refermée : toute lecture échoue désormais.
+      await expectLater(
+        () => handles.first.rawQuery('PRAGMA user_version'),
+        throwsA(anything),
+        reason: 'au dernier partant, la connexion est réellement fermée',
+      );
+    });
+
+    test(
+        'N4c — ouverture et fermeture SIMULTANÉES du même instantané : le '
+        'registre ne descend jamais sous zéro et reste cohérent', () async {
+      final base = '${dossier.path}/n4c.db';
+      final snap = '${dossier.path}/n4c.snap';
+      await _creerBaseV4(base);
+      await _prendreInstantane(base, snap);
+
+      // Deux parts établies…
+      await DepotSqlite.ouvrirInstantanePourTest(snap);
+      await DepotSqlite.ouvrirInstantanePourTest(snap);
+      expect(DepotSqlite.partsInstantanePourTest(snap), 2);
+
+      // …puis une fermeture ET deux ouvertures entrelacées, sans attente.
+      await Future.wait<Object?>(<Future<Object?>>[
+        DepotSqlite.fermerInstantanePourTest(snap),
+        DepotSqlite.ouvrirInstantanePourTest(snap),
+        DepotSqlite.ouvrirInstantanePourTest(snap),
+      ]);
+
+      // Quel que soit l'ordre réel, le registre doit être EXACTEMENT le
+      // résultat d'un décompte correct : 2 - 1 + 2 = 3.
+      expect(DepotSqlite.partsInstantanePourTest(snap), 3,
+          reason: 'l\'ordre des opérations peut varier, jamais le SOLDE : '
+              '2 parts, une rendue, deux prises = 3');
+
+      for (var i = 0; i < 3; i++) {
+        await DepotSqlite.fermerInstantanePourTest(snap);
+      }
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0);
+
+      // Une fermeture de trop ne doit pas faire passer sous zéro.
+      await DepotSqlite.fermerInstantanePourTest(snap);
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0);
+    });
+
+    test(
+        'N4d — une connexion d\'instantané en LECTURE SEULE ne peut pas '
+        'écrire, et ne partage pas la poignée de la base locale', () async {
+      final base = '${dossier.path}/n4d.db';
+      final snap = '${dossier.path}/n4d.snap';
+      await _creerBaseV4(base);
+      await _prendreInstantane(base, snap);
+
+      final depot = DepotSqlite(chemin: base, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+
+      final lecture = await DepotSqlite.ouvrirInstantanePourTest(snap);
+
+      // ★ ISOLATION : l'instantané et la base locale sont deux FICHIERS, donc
+      //   deux poignées réellement distinctes.
+      expect(identical(lecture, depot.poigneePourTest), isFalse,
+          reason: 'l\'instantané ne doit JAMAIS partager la poignée de la '
+              'base locale — sinon le `readOnly` serait ignoré, ce qui a été '
+              'mesuré sur un même chemin');
+
+      // ★ LECTURE SEULE EFFECTIVE : l'écriture est refusée par SQLite.
+      //   ⚠️ LIMITE MESURÉE ET DITE : `readOnly` est IGNORÉ quand le chemin
+      //   est DÉJÀ ouvert en écriture (sonde). L'isolation ne vient donc pas
+      //   du drapeau, mais du fait que ce sont deux fichiers distincts.
+      await expectLater(
+        () => lecture.insert('meta', <String, Object?>{
+          'cle': 'intrusion',
+          'valeur': 'x',
+          'maj_le': DateTime.now().toUtc().toIso8601String(),
+        }),
+        throwsA(anything),
+        reason: 'une connexion de lecture sur un instantané ne doit pas écrire',
+      );
+
+      await DepotSqlite.fermerInstantanePourTest(snap);
+      await depot.fermer();
+    });
+
+    test(
+        'N4e — deux RESTAURATIONS CONCURRENTES, deux CIBLES DIFFÉRENTES, un '
+        'MÊME instantané : le registre atteint RÉELLEMENT deux parts '
+        'simultanées', () async {
+      // ★ C'EST LE SCÉNARIO EXACT SOULEVÉ, ET IL FALLAIT LE MESURER PLUTÔT QUE
+      //   LE SUPPOSER.
+      //
+      //   N4a prouve que les deux restaurations ABOUTISSENT, mais il passait
+      //   AUSSI avec `_sousVerrouInstantane` neutralisé. Il ne démontrait donc
+      //   pas que le chevauchement a lieu — une restauration peut très bien
+      //   ouvrir, lire et fermer son instantané avant que l'autre ne commence.
+      //
+      //   `[MESURÉ]` avec la correction : pic de parts = 2. Le chevauchement
+      //   est RÉEL, et c'est bien parce que `_serialiseParCible` est indexé par
+      //   la CIBLE (deux cibles ⇒ deux verrous distincts) que rien en amont ne
+      //   l'empêche. Ce test rend le scénario impossible à nier.
+      final cible1 = '${dossier.path}/n4e_1.db';
+      final cible2 = '${dossier.path}/n4e_2.db';
+      final snap = '${dossier.path}/n4e.snap';
+      await _creerBaseV4(cible1);
+      await _creerBaseV4(cible2);
+      await _prendreInstantane(cible1, snap);
+
+      final d1 = DepotSqlite(chemin: cible1, fabrique: databaseFactoryFfi);
+      final d2 = DepotSqlite(chemin: cible2, fabrique: databaseFactoryFfi);
+      await d1.ouvrir();
+      await d2.ouvrir();
+
+      var pic = 0;
+      var termine = false;
+      var tours = 0;
+      Future<void> echantillonner() async {
+        // ⚠️ Borné : si le pic n'est jamais atteint, on ne doit pas boucler
+        //    sans fin et faire expirer le test — l'échec doit être un ÉCHEC de
+        //    mesure, pas un gel du harnais.
+        while (!termine && tours < 2000000) {
+          tours++;
+          final parts = DepotSqlite.partsInstantanePourTest(snap);
+          if (parts > pic) pic = parts;
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      final sonde = echantillonner();
+      final resultats = await Future.wait<Object?>(<Future<Object?>>[
+        d1
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+        d2
+            .restaurerDepuisInstantane(snap)
+            .then<Object?>((_) => 'OK', onError: (Object e) => 'ERREUR: $e'),
+      ]);
+      termine = true;
+      await sonde;
+
+      expect(resultats, everyElement('OK'));
+      expect(pic, greaterThanOrEqualTo(2),
+          reason: 'deux restaurations concurrentes sur deux cibles distinctes '
+              'doivent se retrouver SIMULTANÉMENT dans le registre de partage '
+              '— c\'est précisément ce que le verrou par cible ne couvre pas ; '
+              'pic observé : $pic');
+      expect(DepotSqlite.partsInstantanePourTest(snap), 0,
+          reason: 'après coup, aucune part ne doit rester');
+
+      await d1.fermer();
+      await d2.fermer();
+    });
+
+    test(
+        'N4f — isolation RÉELLE limitée à des fichiers distincts : `readOnly` '
+        'est ignoré sur un même chemin déjà ouvert en écriture', () async {
+      // ★ CE TEST FIXE LA LIMITE AU LIEU DE LA CACHER.
+      //
+      //   `[MESURÉ]` : quand le MÊME chemin est déjà ouvert en écriture,
+      //   `openDatabase(..., readOnly: true)` rend la poignée EXISTANTE et le
+      //   drapeau est sans effet — une écriture passe. C'est exactement
+      //   pourquoi la conception ne réutilise JAMAIS le chemin de la base
+      //   locale comme instantané partagé, et pourquoi la restauration
+      //   travaille sur une copie.
+      final base = '${dossier.path}/n4f.db';
+      await _creerBaseV4(base);
+
+      final ecriture =
+          await databaseFactoryFfi.openDatabase(base);
+      final soitDisantLecture = await databaseFactoryFfi.openDatabase(
+        base,
+        options: OpenDatabaseOptions(readOnly: true),
+      );
+
+      expect(identical(ecriture, soitDisantLecture), isTrue,
+          reason: 'sqflite déduplique par chemin : le drapeau ne crée pas une '
+              'seconde connexion');
+
+      await soitDisantLecture.insert('meta', <String, Object?>{
+        'cle': 'intrusion',
+        'valeur': 'acceptee',
+        'maj_le': DateTime.now().toUtc().toIso8601String(),
+      });
+
+      final lu = await ecriture.query('meta',
+          where: 'cle = ?', whereArgs: <Object?>['intrusion']);
+      expect(lu, hasLength(1),
+          reason: 'l\'écriture est passée par la connexion dite « en lecture '
+              'seule » : le drapeau est IGNORÉ, la limite est donc réelle et '
+              'elle est inscrite ici');
+
+      await soitDisantLecture.close();
     });
   });
 }
