@@ -212,6 +212,37 @@ class IaPersonalityService extends ChangeNotifier {
   String   get avatarEmoji => IaAvatar.fromId(_avatarId).emoji;
   bool     get bulleActive => _bulleActive;
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-42 §1 — ACCESSIBILITÉ DES AUTRES CLÉS PERSISTÉES
+  //
+  //  POURQUOI : sur les 6 clés privées de ce service, 4 sont réellement
+  //  observables de l'extérieur (`ia_prenom` par `prenom`, `ia_avatar_id` par
+  //  `avatarId`, `ia_bulle_active` par `bulleActive`, `ia_date_installation`
+  //  par `dateInstall`/`dateInstallConnue`). Il en manquait UNE :
+  //  `ia_derniere_bulle` était écrite sur disque (`_sauvegarder`-like,
+  //  l.432) et lue au chargement (l.371-373) sans aucun moyen de la
+  //  confronter. Un contrôle de cohérence ne pouvait donc pas la vérifier.
+  //
+  //  ⚠️ PROTECTIONS ARB-35 RESPECTÉES :
+  //    · AUCUNE ÉCRITURE — lecture du seul champ `_derniereBulle`.
+  //    · AUCUN RECALCUL NI APPRENTISSAGE — aucune règle de personnalité
+  //      n'est consultée ; `peutAfficherBulle()` n'est PAS appelée.
+  //    · AUCUN CHARGEMENT IMPLIQUÉ — `init()` n'est PAS appelée.
+  //    · AUCUN EFFET SECONDAIRE — pas de `notifyListeners`, pas d'écriture
+  //      de la date du jour (c'est `marquerBulleAffichee()` qui écrit, et
+  //      elle n'est pas touchée).
+  //    · AUCUNE RÉFÉRENCE INTERNE MUTABLE EXPOSÉE — `DateTime` est immuable ;
+  //      un `null` est rendu tel quel, sans substitution (ARB-33 : on
+  //      n'invente jamais une date).
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Date de dernière bulle affichée, telle qu'en mémoire.
+  ///
+  /// `null` = jamais affichée OU valeur illisible : les deux cas sont
+  /// indistinguables ici et le restent volontairement — le contrôle de
+  /// cohérence les traite comme « rien à comparer », jamais comme « OK ».
+  DateTime? get derniereBulle => _derniereBulle;
+
   /// ★ ARB-33 — SANS DATE, ON NE PRÉTEND PAS CONNAÎTRE L'ÂGE.
   ///
   /// ⚠️ CE GETTER LÈVE VOLONTAIREMENT QUAND LA DATE EST INDÉTERMINÉE.
@@ -371,6 +402,27 @@ class IaPersonalityService extends ChangeNotifier {
     final bulleStr = prefs.getString(_keyDerniereBuille);
     if (bulleStr != null) {
       svc._derniereBulle = DateTime.tryParse(bulleStr);
+    } else {
+      // ★ ARB-42 §2 — LA MÉMOIRE NE SURVIT PAS À L'ABSENCE DE LA CLÉ.
+      //
+      //   DÉFAUT MESURÉ : sans cette branche, `_derniereBulle` CONSERVAIT la
+      //   valeur d'un chargement antérieur quand la clé avait disparu du
+      //   stockage. Une restauration qui ne portait pas `ia_derniere_bulle`
+      //   laissait donc en RAM une date que le disque ne contenait plus, et
+      //   la cohérence RAM/disque devenait indémontrable — pire, `init()`
+      //   n'étant pas rejoué pour cette clé, l'écart pouvait durer.
+      //
+      //   ⚠️ CE N'EST PAS UNE INVENTION DE DATE (interdit par ARB-33) :
+      //      `null` signifie EXACTEMENT « aucune bulle affichée dont la date
+      //      soit connue ». C'est la valeur d'initialisation du champ
+      //      (l.203 : `DateTime? _derniereBulle;`). On RESTAURE l'état que le
+      //      disque décrit, on n'en fabrique aucun.
+      //
+      //   ⚠️ AUCUNE ÉCRITURE SUR LE DISQUE : cette branche ne fait que
+      //      remettre le champ RAM à son défaut, exactement comme
+      //      `_dateInstall = null` le fait déjà l.370 pour
+      //      `ia_date_installation` (même raisonnement, même correction).
+      svc._derniereBulle = null;
     }
 
     if (kDebugMode) {

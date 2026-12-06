@@ -803,6 +803,28 @@ class AlertService extends ChangeNotifier {
       final cfgStr = prefs.getString(_configKey);
       if (cfgStr != null) {
         _config = AlertConfig.fromJson(json.decode(cfgStr) as Map<String, dynamic>);
+      } else {
+        // ★ ARB-42 §2 — LA CONFIG RAM NE SURVIT PAS À L'ABSENCE DE LA CLÉ.
+        //
+        //   DÉFAUT MESURÉ : sans cette branche, `_config` CONSERVAIT la
+        //   configuration d'un chargement antérieur quand `alert_config_v2`
+        //   avait disparu du stockage. Une restauration qui ne portait pas
+        //   cette clé laissait donc en RAM une configuration que le disque ne
+        //   contenait plus : la RAM affichait des alertes actives, une heure
+        //   de rappel, des portées, alors que le disque était vide.
+        //
+        //   ⚠️ `AlertConfig.defaut` EST la valeur d'initialisation du champ
+        //      (l.504 : `AlertConfig _config = AlertConfig.defaut;`) et celle
+        //      que le reset complet réinstalle (l.4509). On RESTAURE donc le
+        //      contrat existant : on n'invente aucun réglage, on n'en modifie
+        //      aucun, et aucune préférence utilisateur n'est « décidée » ici —
+        //      c'est la valeur que le service aurait à son premier démarrage.
+        //
+        //   ⚠️ AUCUNE ÉCRITURE : cette branche ne touche pas au disque. La
+        //      clé absente RESTE absente, ce qui permet au rollback de la
+        //      restituer telle quelle (même raisonnement qu'ARB-33 pour
+        //      `ia_date_installation`).
+        _config = AlertConfig.defaut;
       }
       // Historique alertes (50 dernières)
       final alertsRaw = prefs.getStringList(_alertsKey) ?? [];

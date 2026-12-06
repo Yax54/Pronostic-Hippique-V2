@@ -117,6 +117,37 @@ class IaBadgesService extends ChangeNotifier {
   List<IaBadge> get badgesVerrouilles =>
       tousLesBadges.where((b) => !b.estDebloque).toList();
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-42 §1 — ACCESSEUR EN LECTURE SEULE POUR LE CONTRÔLE DE COHÉRENCE
+  //
+  //  POURQUOI IL EXISTE : `tousLesBadges` rend des copies d'`IaBadge` qui
+  //  portent bien `debloqueLe`, mais parcourir tout le CATALOGUE pour
+  //  retrouver les dates oblige l'appelant à filtrer `estDebloque` — et
+  //  surtout ne donne aucun accès aux entrées du disque qu'un `init()`
+  //  aurait ignorées (date illisible, par exemple). Le vérificateur de
+  //  cohérence doit confronter LA DATE, pas seulement l'IDENTITÉ : sans cet
+  //  accès, une restauration qui aurait conservé les bons identifiants avec
+  //  des dates fausses passerait inaperçue.
+  //
+  //  ⚠️ PROTECTIONS ARB-35 RESPECTÉES, ET COMMENT :
+  //    · AUCUNE ÉCRITURE — la méthode ne fait que lire `_debloques`.
+  //    · AUCUN RECALCUL, AUCUN APPRENTISSAGE — aucune règle de badge n'est
+  //      consultée : on ne regarde ni les seuils, ni les conditions
+  //      d'attribution. Seules les entrées déjà présentes sont rendues.
+  //    · AUCUN CHARGEMENT IMPLIQUÉ — `init()` n'est PAS appelée.
+  //    · AUCUN EFFET SECONDAIRE — pas de `notifyListeners`, pas de callback
+  //      `onNouveauBadge`, pas de sérialisation.
+  //    · AUCUNE RÉFÉRENCE INTERNE MUTABLE EXPOSÉE — `_debloques` est copiée
+  //      dans une nouvelle map ; modifier le résultat ne touche pas le service.
+  //    · COPIE INDÉPENDANTE ET NON MODIFIABLE — `Map.unmodifiable`.
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Copie NON MODIFIABLE de `id → date de déblocage` telle qu'en mémoire.
+  ///
+  /// Lecture seule stricte, à usage de contrôle de cohérence (ARB-42 §1).
+  Map<String, DateTime> get instantaneDebloques =>
+      Map<String, DateTime>.unmodifiable(Map<String, DateTime>.of(_debloques));
+
   int get nbDebloques => _debloques.length;
 
   // ── Init ──────────────────────────────────────────────────────────────────
