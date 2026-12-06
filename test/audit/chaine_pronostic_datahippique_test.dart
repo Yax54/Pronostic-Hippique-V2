@@ -61,6 +61,53 @@ const List<int> kClassementDatahippique = <int>[
 /// Arrivée officielle RÉELLE du Quinté+ du 28/11/26 (mesurée sur la source).
 const List<int> kArriveeOfficielle = <int>[7, 10, 5, 12, 4];
 
+/// Formate une date en `AAAA-MM-JJ` (UTC), forme attendue par `cleCourse` et
+/// par `dateCourse` du dépôt.
+String _dateIso(DateTime d) {
+  final u = d.toUtc();
+  final a = u.year.toString().padLeft(4, '0');
+  final m = u.month.toString().padLeft(2, '0');
+  final j = u.day.toString().padLeft(2, '0');
+  return '$a-$m-$j';
+}
+
+/// ══════════════════════════════════════════════════════════════════════════
+///  ★ FIXTURES TEMPORELLES DÉRIVÉES DE L'HORLOGE — PLUS AUCUNE DATE FIGÉE
+///
+///  DÉFAUT MESURÉ (2026-12-06T11:28Z), ET IL N'EST PAS DANS LE CODE PRODUIT :
+///
+///    La fixture était `const String dateAvenir = '2026-12-05'` avec
+///    `depart = DateTime.utc(2026, 12, 5, 13, 50)`. Ces valeurs étaient
+///    FUTURES au moment de l'écriture du test. Le 2026-12-06 elles sont
+///    devenues PASSÉES, donc :
+///        `acquisLe = DateTime.now().toUtc()`  (2026-12-06T11:28Z)
+///        `depart   = 2026-12-05T13:50Z`
+///        `acquisLe.isAfter(depart)` ⇒ VRAI
+///    et la règle (c) de `DepotPronosticsExternes.conserver` refuse — À JUSTE
+///    TITRE — avec le motif `fuite_temporelle`.
+///
+///    ⇒ L'échec était un FAIT DE CALENDRIER, pas une régression de la chaîne
+///      DATAHIPPIQUE ni une régression de ce chantier. Preuve d'antériorité :
+///      la fixture a été introduite par `3f4c1e2` avec le commentaire « Course
+///      dans le FUTUR pour que l'acquisition soit licite » — l'intention était
+///      correcte, seule l'ancrage absolu était fragile.
+///
+///  ✅ CE QUI EST CORRIGÉ, ET CE QUI NE L'EST PAS :
+///     · CORRIGÉ : les instants de la FIXTURE deviennent relatifs à l'instant
+///       présent. Ils restent futurs (ou passés pour le cas négatif) quelle
+///       que soit la date d'exécution.
+///     · NON CORRIGÉ, NON TOUCHÉ : aucun seuil, aucun contrôle de non-fuite,
+///       aucune règle métier, aucun motif de refus. Le contrat historique est
+///       préservé mot pour mot — « acquis AVANT le départ ⇒ conservé et
+///       utilisable / acquis APRÈS ⇒ refusé `fuite_temporelle` ».
+///
+///  ⚠️ NE PAS CONFONDRE AVEC UN VERROUILLAGE T−10 :
+///     ce que ce fichier mesure est l'ACQUISITION confrontée à l'HEURE DE
+///     DÉPART. Aucune fenêtre de dix minutes, aucun gel du pronostic IA + PMU,
+///     aucune règle de coupure n'intervient ici, et aucune n'est introduite.
+/// ══════════════════════════════════════════════════════════════════════════
+DateTime get _maintenant => DateTime.now().toUtc();
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -71,8 +118,10 @@ void main() {
     expect(await PontElo.instance.ouvrir(racineForcee: racine.path), isTrue);
     final DepotSqlite depot = PontElo.instance.depotPourSauvegarde!;
 
-    // Course dans le FUTUR pour que l'acquisition soit licite.
-    const String dateAvenir = '2026-12-05';
+    // Course dans le FUTUR pour que l'acquisition soit licite — futur RELATIF
+    // à l'instant d'exécution, donc jamais périmé.
+    final DateTime departAvenir = _maintenant.add(const Duration(days: 30));
+    final String dateAvenir = _dateIso(departAvenir);
     const String hippodrome = 'VINCENNES';
     const int numR = 1;
     const int numC = 4;
@@ -138,7 +187,7 @@ void main() {
     //  à l'heure de départ. `publieLe` reste `null` : la source ne le publie
     //  pas, on ne l'invente pas. Les contrôles sur une publication déclarée
     //  restent en défense, et sont éprouvés par D2-bis.
-    final DateTime depart = DateTime.utc(2026, 12, 5, 13, 50).toLocal();
+    final DateTime depart = departAvenir;
 
     final ResultatConservation r1 =
         await DepotPronosticsExternes.instance.conserver(
@@ -210,7 +259,11 @@ void main() {
     //    on ne peut pas avoir acquis ce qui n'était pas encore publié.
     //    C'est exactement le jeu d'horodatages que le rapport précédent
     //    présentait comme une preuve (publication 2027, acquisition 2026).
-    const String dateIncoherente = '2026-12-06';
+    // ⚠️ FUTUR RELATIF : `depart` est dérivé de l'horloge, donc toujours
+    //    postérieur à l'acquisition. Aucun seuil n'est modifié : c'est la même
+    //    règle (c) qui s'applique, sur une fixture non périssable.
+    final DateTime departIncoherent = _maintenant.add(const Duration(days: 1));
+    final String dateIncoherente = _dateIso(departIncoherent);
     final ResultatConservation rIncoherente =
         await DepotPronosticsExternes.instance.conserver(
       PronosticExterneBrut(
@@ -222,8 +275,8 @@ void main() {
         hippodrome: 'ENGHIEN',
         classement: kClassementDatahippique,
         // Publication UN AN dans le futur : impossible à acquérir aujourd'hui.
-        publieLe: DateTime.utc(2027, 12, 4, 9, 0).toLocal(),
-        heureDepart: DateTime.utc(2027, 12, 5, 13, 50).toLocal(),
+        publieLe: _maintenant.add(const Duration(days: 366)),
+        heureDepart: _maintenant.add(const Duration(days: 367)),
       ),
     );
     expect(rIncoherente.conserve, isFalse,
@@ -249,7 +302,8 @@ void main() {
     //  Ici l'acquisition (28/11/2026) précède le départ (07/12/2026) : la
     //  connaissance est utilisable, et aucune date de publication n'est
     //  inventée pour autant.
-    const String dateSansPublication = '2026-12-07';
+    final DateTime departSansPub = _maintenant.add(const Duration(days: 3));
+    final String dateSansPublication = _dateIso(departSansPub);
     final ResultatConservation rSansPub =
         await DepotPronosticsExternes.instance.conserver(
       PronosticExterneBrut(
@@ -261,7 +315,7 @@ void main() {
         hippodrome: 'CAGNES-SUR-MER',
         classement: <int>[3, 1, 7],
         publieLe: null,
-        heureDepart: DateTime.utc(2026, 12, 7, 13, 20).toLocal(),
+        heureDepart: departSansPub,
       ),
     );
     expect(rSansPub.conserve, isTrue,
@@ -289,7 +343,8 @@ void main() {
     //  Sans heure de départ, aucune conclusion sur la disponibilité avant
     //  course n'est possible. C'est le seul cas qui doit rendre le drapeau
     //  faux, et il doit le rendre.
-    const String dateDepartInconnu = '2026-12-08';
+    final String dateDepartInconnu =
+        _dateIso(_maintenant.add(const Duration(days: 4)));
     final ResultatConservation rDepartInconnu =
         await DepotPronosticsExternes.instance.conserver(
       PronosticExterneBrut(
@@ -321,7 +376,13 @@ void main() {
         'preuve=${reluDepartInconnu.first['preuveTemporelle']} '
         'utilisable=${reluDepartInconnu.first['utilisableAvantCourse']}');
 
-    const String datePassee = '2026-01-10';
+    // ⚠️ CAS NÉGATIF (D3) : le départ doit être PASSÉ par rapport à
+    //    l'acquisition. Il est donc dérivé lui aussi de l'horloge — un départ
+    //    figé finirait, un jour, par être encore futur et le cas négatif
+    //    cesserait d'être négatif. La règle mesurée reste identique :
+    //    `acquisLe.isAfter(depart)` ⇒ refus `fuite_temporelle`.
+    final DateTime departPasse = _maintenant.subtract(const Duration(days: 2));
+    final String datePassee = _dateIso(departPasse);
     final ResultatConservation r2 =
         await DepotPronosticsExternes.instance.conserver(
       PronosticExterneBrut(
@@ -332,8 +393,8 @@ void main() {
         course: 1,
         hippodrome: 'AUTEUIL',
         classement: kClassementDatahippique,
-        publieLe: DateTime.utc(2026, 1, 10, 9, 0),
-        heureDepart: DateTime.utc(2026, 1, 10, 13, 30),
+        publieLe: departPasse.subtract(const Duration(hours: 4)),
+        heureDepart: departPasse,
       ),
     );
     expect(r2.conserve, isFalse,
@@ -361,7 +422,10 @@ void main() {
         hippodrome: hippodrome,
         discipline: 'ATTELE',
         classement: <int>[12, 7, 1, 9, 4],
-        publieLe: DateTime.utc(2026, 11, 28, 10, 0).toLocal(),
+        // ⚠️ La publication doit PRÉCÉDER l'acquisition (règle (a)). Une
+        //    publication placée après `now` déclencherait `incoherence_horodatage`
+        //    et ferait refuser ce cas, qui doit être CONSERVÉ.
+        publieLe: _maintenant.subtract(const Duration(days: 1)),
         heureDepart: depart,
       ),
     );
