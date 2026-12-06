@@ -615,9 +615,18 @@ cadre d'É4-C**, et **seulement** dans ce cadre.
 
 ### §8.3 — ARB-26 — Diagnostic des incohérences : origine tri-partite
 
-`[DÉCIDÉ]` · **État d'application : `[PARTIELLEMENT APPLIQUÉ]`** — le
-diagnostic est en place, la classification d'origine **n'est pas** garantie sur
-tous les chemins.
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — corrigé au commit
+`cc8e108`. Le diagnostic est publié sur **tous** les chemins (bloc `finally`),
+un résultat **vide mais mesuré** n'est plus confondu avec une **non-mesure**
+(`kDiagnosticNonMesure`, `diagnosticNonMesure(motif)`, trois drapeaux
+`mesureLocaleAvantEffectuee` / `mesureInstantaneEffectuee` /
+`controleApresRemplacementExecute`, et `diagnosticClasse`), et les garanties
+sont éprouvées par `test/data/connaissances/e4_b4_s65_compatibilite_structurelle_test.dart`
+(groupe D1 : les **deux mesures FK ont eu lieu**, les **deux catégories de
+classification ne sont pas mesurées**) ainsi que par
+`e4_b4_arb39_chemin_legacy_test.dart` (E1/E2). ⚠️ Le statut antérieur
+`[PARTIELLEMENT APPLIQUÉ]` était **obsolète** : il est corrigé ici, sans
+modifier la décision elle-même.
 
 **Décision.** Le diagnostic d'incohérence doit couvrir **tous** les chemins
 d'exécution et distinguer quatre origines :
@@ -722,9 +731,10 @@ le code, elle n'est **pas** encore branchée sur les chemins réels de démarrag
 ## §9 — Ce que les sections §8 ne démontrent pas
 
 `[DÉCLARÉ]` La §8 transcrit des **arbitrages**. Elle ne démontre **pas** leur
-application complète : à la date de R15, **ARB-27 n'est pas appliqué** et
-**ARB-26 n'est que partiellement appliqué**. Ces écarts sont **déclarés ici**,
-non dissimulés.
+application complète. À la date de R15, **ARB-27 n'était pas appliqué** et
+**ARB-26 n'était que partiellement appliqué**. Depuis, ARB-26 est passé
+`[APPLIQUÉ]` (commit `cc8e108`, voir §8.3) et ARB-39 est inscrit ci-dessous.
+Les écarts restants sont **déclarés ici**, non dissimulés.
 
 `[DÉCLARÉ]` **Aucun résultat de test n'est cité dans cette section comme
 preuve d'un comportement** : les preuves appartiennent au rapport de LOT 1.
@@ -732,3 +742,105 @@ Les seuls éléments `[MESURÉ]` de la §8 sont des **lectures de code** avec
 références de lignes, reproductibles par `grep`.
 
 **Fin du registre — révision R15.**
+
+---
+
+## §10 — ARB-39 — Sécurisation du chemin de restauration historique (legacy)
+
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** · commit `32f3553`.
+
+### Décision
+
+Le chemin de restauration **historique** (sauvegarde sans manifeste) et le
+chemin **structuré** doivent offrir des **garanties de préservation des données
+équivalentes**. L'âge d'une sauvegarde ne justifie aucune protection moindre.
+
+### Ce qui est décidé, point par point
+
+1. **Un seul moteur de retour arrière.** Le chemin historique réutilise
+   `TransactionGlobale` (`capturer` / `declarerIntention` / `annuler`). Aucun
+   second moteur, aucun second protocole de récupération n'est créé.
+   `[MESURÉ]` La méthode `rollback(depot, InstantaneRollback, dossierTemp)` a
+   été **supprimée** : son seul appelant était un test, et le bloc ELO qu'elle
+   consommait n'est plus écrit par ce chemin.
+2. **Instantané complet de ce qui est réellement modifié.** `[MESURÉ]` Le
+   chemin historique n'écrit **que** dans SQLite (`_appliquerElo`,
+   `insererRapport`, `ajouterCopieRapport`, `insererBilan`,
+   `ajouterReferenceBilan`, `enregistrerConflit`, `journaliser`). Son instantané
+   est donc `TransactionGlobale.capturer(supports: {'sqlite_complet'})`, une
+   copie `VACUUM INTO` de la **base entière** — ratings, rapports, bilans,
+   références, métadonnées. `prefs_complet` et `fichiers_permanents` **ne sont
+   pas** capturés : les capturer donnerait au retour arrière le droit d'écraser
+   des supports qui n'ont pas bougé.
+3. **Refus avant toute modification** si l'instantané ne peut pas être établi
+   (écriture impossible, contenu non vérifiable). `[MESURÉ]` Le refus est
+   prononcé **avant** la première écriture de données.
+4. **Marqueur durable publié avant la première écriture** :
+   `kMetaRestaurationEnCours` porte le chemin de l'instantané. Il est effacé
+   après validation, après échec d'application, et après un retour arrière
+   **réussi**. Il est **conservé** si le retour arrière **échoue**.
+5. **Contrôles post-application séparés en bloquants et informatifs.**
+   Une référence de bilan orpheline **déjà présente avant** l'opération est
+   `[INFORMATIVE]` (elle est **dite**) ; une orpheline **introduite** par
+   l'opération est `[BLOQUANTE]` et déclenche l'annulation. La provenance est
+   établie **par identité** (`Set<String>` d'empreintes, `intersection` /
+   `difference`), **jamais par cardinalité**. Une mesure d'entrée **impossible**
+   rend le cas **bloquant** : une provenance inconnue n'autorise ni le succès
+   ni la tolérance.
+6. **Aucun faux succès.** `[MESURÉ]` Un instantané **sans manifeste** et un
+   instantané **sans support connu** sont refusés par `annuler()`, qui rend
+   `reussie: false` avec un motif explicite. Ce défaut avait été **introduit
+   puis trouvé** par la mesure : un instantané corrompu ne rétablissait rien
+   tout en rendant `reussie: true`.
+7. **Un retour arrière échoué ne s'annonce pas comme réussi.** `[MESURÉ]`
+   Avant correction, `reprendre()` effaçait le marqueur **même en échec** et
+   rendait `actionAnnulee` — dont le libellé est « retour arrière rejoué ».
+   Conséquences : `AmorcageRestauration` ne bloquait plus
+   (`suspendu_persistant` repose sur ce marqueur) et le message utilisateur
+   (`profile_profil_tab.dart:1408`) annonçait « vos données antérieures ont été
+   rétablies » sur un état **mixte**. Désormais l'action est
+   `actionIncoherence`, le marqueur **survit**, et le message distingue les deux
+   situations.
+8. **Rien de ce qui est protégé n'est touché.** Ni les 19 critères IA, ni les
+   formules, ni les poids (Σ = 1.26), ni les seuils, ni la descente de gradient,
+   ni l'apprentissage TOP3, ni l'ELO, ni la calibration, ni la normalisation, ni
+   la mémoire IA, ni `_maxPronostics = 600`, ni `_maxPronosticsAge = 90`, ni la
+   purge SharedPreferences, ni `kPurgeE1CActivee = false`, ni les règles PMU,
+   ni les calculs de gain, ni les notifications, ni les règles B1–T12, ni le
+   Conseil IA, ni `estExploitable`, ni les règles financières, ni
+   `_purgerVieuxPronostics()`, ni la rétention 90 jours, ni les mécanismes
+   transactionnels R21 (`_ZoneTxn`, `_chaineTransactions`).
+9. **Aucune politique de revalorisation inventée.** La limite documentée sur les
+   clés `reevaluee` reste **inscrite** ailleurs (checklist §9.3-sexies, C2-bis)
+   et n'est **pas** dissoute par cette décision.
+
+### Preuves
+
+`test/data/connaissances/e4_b4_arb39_chemin_legacy_test.dart` — **20 tests,
+20 réussis** ; non-régression élargie **679/679**.
+
+| Groupe | Ce qu'il démontre |
+|---|---|
+| A | L'instantané legacy est `sqlite_complet` — ni `elo_ratings`, ni `prefs_complet` ; cycle de vie du marqueur |
+| B | Refus **avant** application : `dossierTemp` incréable, sauvegarde illisible ; base intacte, aucun instantané, aucun marqueur |
+| C | Restauration legacy saine **et** restauration structurée saine (3 supports) |
+| D | Retour arrière rétablit l'état **exact** (rating **et** rapports) ; **contre-épreuve** sans retour arrière |
+| E | Orphelins **hérités** = informatifs et **dits** ; instantané sans manifeste = **pas** un succès |
+| F | Reprise après interruption ; instantané disparu = `actionIrrecuperable` |
+| G | Périmètre des supports ; `kPurgeE1CActivee` reste `false` |
+| H | **Échec réel du retour arrière** : marqueur conservé, instantané conservé, aucune donnée détruite, aucun faux succès ; **blocage effectif** ; **contre-épreuve** (un succès lève le marqueur) |
+| I | **Resynchronisation RAM** chez l'appelant : la RAM porte l'état restauré (1900.0), puis l'état rétabli (1000.0) ; **contre-épreuve** sans coordinateur (800.0 en RAM / 1800.0 sur disque) |
+
+### Écarts déclarés, non corrigés
+
+`[DÉCLARÉ]` `DepotSqlite.exigerEtatSain()` n'a **aucun appelant de
+production** (`grep` sur `lib/` : définie à `depot_sqlite.dart:224`, citée
+seulement dans deux commentaires). Le blocage effectif du fonctionnement normal
+repose donc sur `main.dart`, via le verdict d'amorçage
+(`retour_arriere_echoue`). Cette garde est **démontrée pour ce qu'elle fait**
+(H2) **sans être présentée comme branchée**.
+
+`[DÉCLARÉ]` Le test ne mesure **pas** un appareil Android réel : chemins,
+permissions et disque saturé restent `[NON MESURABLE]` en sandbox.
+
+**Fin de l'inscription ARB-39.**

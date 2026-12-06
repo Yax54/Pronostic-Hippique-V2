@@ -1491,9 +1491,45 @@ class Restaurateur {
     );
     final annulation = await transaction.annuler(instantane);
 
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-39 — UN RETOUR ARRIÈRE ÉCHOUÉ NE SE PRÉSENTE PAS COMME UN SUCCÈS
+    //
+    //  DÉFAUT MESURÉ AVANT CORRECTION, sur ce chemin précis : `annuler()`
+    //  échouait, le marqueur était EFFACÉ quand même (les deux `_ecrireMeta`
+    //  étaient hors du `if`), et l'action rendue était `actionAnnulee` —
+    //  c'est-à-dire, mot pour mot, « écritures interrompues : retour arrière
+    //  rejoué ». Trois conséquences, toutes vérifiables :
+    //
+    //    1. `AmorcageRestauration` ne bloquait plus : son motif
+    //       `suspendu_persistant` repose sur un marqueur qui venait d'être
+    //       effacé, et l'action `actionAnnulee` était traitée comme un
+    //       rétablissement réussi dès lors que `annulation.reussie` était lu
+    //       — sauf que le `if` ci-dessus empêchait déjà la distinction ;
+    //    2. `BilanRepriseDemarrage.messageUtilisateur` annonçait à
+    //       l'utilisateur « vos données antérieures ont été rétablies » alors
+    //       qu'elles ne l'étaient pas, sur un état MIXTE ;
+    //    3. l'instantané n'était plus désigné par aucun marqueur : les
+    //       éléments de récupération existaient sur le disque mais plus rien
+    //       ne les reliait à l'état à corriger.
+    //
+    //  CE QUI EST FAIT ICI, ET RIEN DE PLUS : le marqueur est CONSERVÉ, et
+    //  l'action est `actionIncoherence` — donc `retour_arriere_echoue` côté
+    //  amorçage, donc fonctionnement normal REFUSÉ. Aucune autre règle n'est
+    //  touchée : ce n'est pas une nouvelle politique de reprise, c'est la
+    //  garantie que le seul verdict publié soit le verdict réel.
+    // ══════════════════════════════════════════════════════════════════════
     if (annulation.reussie) {
       await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
       await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
+    } else {
+      await depot.journaliser(
+        operation: 'reprise_restauration',
+        etape: 'retour_arriere',
+        statut: 'echec_conserve',
+        detail: 'retour arrière ÉCHOUÉ (${annulation.erreur}) : marqueur '
+            'CONSERVÉ, instantané conservé ($enCours). Le fonctionnement '
+            'normal est refusé jusqu\'à récupération effective.',
+      );
     }
     await depot.journaliser(
       operation: 'reprise_restauration',
@@ -1510,11 +1546,17 @@ class Restaurateur {
           '${annulation.reussie ? "rétabli" : "ÉCHOUÉ"}');
     }
     return ResultatReprise(
-      action: ResultatReprise.actionAnnulee,
+      // Une incohérence NON résolue n'est pas une annulation : c'est un état
+      // mixte dont la récupération a échoué. Le dire autrement ferait de
+      // `actionAnnulee` un mensonge par son propre libellé.
+      action: annulation.reussie
+          ? ResultatReprise.actionAnnulee
+          : ResultatReprise.actionIncoherence,
       instantane: enCours,
       detail: annulation.reussie
           ? 'restauration interrompue : état antérieur rétabli'
-          : 'restauration interrompue, retour arrière ÉCHOUÉ',
+          : 'restauration interrompue, retour arrière ÉCHOUÉ : état MIXTE, '
+              'instantané conservé',
       annulation: annulation,
       erreur: annulation.erreur,
     );

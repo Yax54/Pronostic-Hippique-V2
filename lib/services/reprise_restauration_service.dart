@@ -57,6 +57,24 @@ class BilanRepriseDemarrage {
         return 'Une restauration interrompue a été finalisée : les données '
             'restaurées ont été conservées après vérification d\'intégrité.';
       case ResultatReprise.actionIncoherence:
+        // ★ ARB-39 — DEUX SITUATIONS DERRIÈRE CETTE MÊME ACTION, ET LE MESSAGE
+        //   DOIT LES SÉPARER.
+        //
+        //   `Restaurateur.reprendre()` rend `actionIncoherence` quand les
+        //   contrôles échouent (retour arrière appliqué) ET quand le retour
+        //   arrière lui-même échoue (état mixte, instantané conservé).
+        //   `[MESURÉ]` avant correction : ce `case` annonçait dans les deux cas
+        //   « elle a été annulée et vos données antérieures ont été
+        //   rétablies » — faux dans le second, et c'est précisément le cas où
+        //   l'utilisateur doit être le plus exactement informé.
+        final reussi = r.annulation?.reussie ?? false;
+        if (!reussi) {
+          return 'Une restauration interrompue s\'est révélée incohérente et '
+              'n\'a PAS pu être défaite : vos données peuvent se trouver dans '
+              'un état mixte. Aucune donnée n\'a été supprimée et une copie de '
+              'protection est conservée. L\'application reste bloquée tant que '
+              'la récupération n\'a pas abouti.';
+        }
         return 'Une restauration interrompue s\'est révélée incohérente à la '
             'vérification : elle a été annulée et vos données antérieures ont '
             'été rétablies. Détail dans le journal.';

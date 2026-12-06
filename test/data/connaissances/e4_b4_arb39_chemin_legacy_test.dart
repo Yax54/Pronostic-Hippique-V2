@@ -40,6 +40,9 @@ import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.d
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/transaction_globale.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart'
     show kPurgeE1CActivee;
+import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
+import 'package:pronostic_hippique/services/coordinateur_resynchronisation_ram.dart';
+import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -652,6 +655,291 @@ void main() {
         'inchangé : ARB-39 ne touche à aucune règle', () {
       expect(kPurgeE1CActivee, isFalse,
           reason: 'protection absolue, non négociable');
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  group('H — ÉCHEC RÉEL DU RETOUR ARRIÈRE : blocage, conservation, marqueur', () {
+    test('H1 — retour arrière IMPOSSIBLE : le marqueur SURVIT, l\'instantané est '
+        'conservé, et l\'état mixte n\'est jamais présenté comme rétabli', () async {
+      final depot = await _depot();
+      await _elo(depot, 'H1|PLAT', 1111.0);
+
+      final r = await const Restaurateur().restaurer(
+        depot: depot,
+        contenuSauvegarde: _legacy(elo: <String, Object?>{
+          'H1|PLAT': <String, Object?>{'rating': 2222.0, 'nb': 2, 'var': 0.0},
+        }),
+        mode: ModeRestauration.complet,
+        dossierTemp: '${dossierTest.path}/temp',
+        versionLocale: 'test',
+      );
+      expect(r.reussie, isTrue, reason: '${r.erreur}');
+      expect((await depot.lireElo('H1|PLAT'))!.rating, 2222.0);
+      final cheminInstantane = r.instantaneGlobal!.chemin;
+
+      // ── LE RETOUR ARRIÈRE DEVIENT RÉELLEMENT IMPOSSIBLE ────────────────
+      // Le fichier est conservé mais son contenu est rendu inexploitable. Ce
+      // n'est pas une simulation : c'est exactement ce que `annuler()` refuse
+      // (`FormatSauvegarde.verifier` → non utilisable), et l'instantané reste
+      // sur le disque — donc les éléments de récupération existent toujours.
+      await File(cheminInstantane).writeAsString('{"corrompu": true}');
+      expect(File(cheminInstantane).existsSync(), isTrue);
+
+      // On simule l'interruption : le marqueur pointe l'instantané, comme
+      // après un arrêt brutal entre l'intention et la clôture.
+      await depot.ecrireMeta(kMetaRestaurationEnCours, cheminInstantane);
+      await depot.ecrireMeta(kMetaRestaurationAppliquee, '');
+
+      final reprise = await const Restaurateur().reprendre(
+        depot: depot,
+        dossierTemp: '${dossierTest.path}/temp',
+        dossierBase: '',
+        versionLocale: 'test',
+      );
+
+      expect(reprise, isNotNull);
+      expect(reprise!.annulation, isNotNull);
+      expect(reprise.annulation!.reussie, isFalse,
+          reason: 'la fixture doit réellement faire échouer le retour arrière');
+
+      // ★ (1) LE VERDICT NE MENT PAS : ce n'est PAS une annulation réussie.
+      expect(reprise.action, isNot(ResultatReprise.actionAnnulee),
+          reason: '★ `actionAnnulee` signifie, par son propre libellé, '
+              '« retour arrière rejoué ». L\'utiliser sur un échec est le '
+              'mensonge mesuré avant correction.');
+      expect(reprise.action, ResultatReprise.actionIncoherence);
+      expect(reprise.detail.toLowerCase(), contains('échoué'));
+
+      // ★ (2) LE MARQUEUR SURVIT : c'est lui qui bloque le démarrage normal.
+      final marqueur = await depot.lireMeta(kMetaRestaurationEnCours);
+      expect((marqueur ?? '').trim(), cheminInstantane,
+          reason: '★ sans marqueur, `AmorcageRestauration` ne bloque plus '
+              '(`suspendu_persistant`) et l\'application démarre sur un état '
+              'mixte — c\'était le défaut mesuré');
+      expect(await depot.etatRestaurationSuspendu(), cheminInstantane,
+          reason: 'le lecteur de production doit voir la suspension');
+
+      // ★ (3) LES ÉLÉMENTS DE RÉCUPÉRATION SONT CONSERVÉS.
+      expect(File(cheminInstantane).existsSync(), isTrue,
+          reason: 'l\'instantané doit rester : c\'est la seule voie de '
+              'récupération, et le marqueur le désigne encore');
+
+      // ★ (4) AUCUNE DONNÉE N'A ÉTÉ SUPPRIMÉE pour faire bonne figure.
+      expect((await depot.lireElo('H1|PLAT'))!.rating, 2222.0,
+          reason: 'un échec de retour arrière ne doit RIEN détruire de plus');
+      await depot.fermer();
+    });
+
+    test('H2 — le marqueur survivant BLOQUE effectivement le fonctionnement '
+        'normal, et le déblocage exige une récupération réelle', () async {
+      final depot = await _depot();
+      await _elo(depot, 'H2|PLAT', 3000.0);
+      final cheminAbsent = '${dossierTest.path}/temp/jamais_ecrit.ptg';
+      await depot.ecrireMeta(kMetaRestaurationEnCours, cheminAbsent);
+
+      // (a) Le lecteur que `AmorcageRestauration` interroge voit la suspension.
+      expect(await depot.etatRestaurationSuspendu(), cheminAbsent);
+
+      // (b) `exigerEtatSain()` — la garde de lecture — refuse alors de servir
+      //     des données. ÉCART DÉCLARÉ : cette garde n'a AUCUN appelant de
+      //     production (`grep` sur `lib/`), donc le blocage effectif repose
+      //     aujourd'hui sur `main.dart` via le verdict d'amorçage. La garde
+      //     est démontrée ici pour ce qu'elle fait, sans prétendre qu'elle
+      //     est branchée.
+      await expectLater(depot.exigerEtatSain(usage: 'test H2'), throwsStateError);
+
+      // (c) La reprise, faute d'instantané, ne peut RIEN rétablir : elle le
+      //     dit, et ne prétend pas avoir corrigé quoi que ce soit.
+      final reprise = await const Restaurateur().reprendre(
+        depot: depot,
+        dossierTemp: '${dossierTest.path}/temp',
+        dossierBase: '',
+        versionLocale: 'test',
+      );
+      expect(reprise!.action, ResultatReprise.actionIrrecuperable);
+
+      // (d) ★ LE MARQUEUR N'EST PAS LEVÉ PAR UN SIMPLE CONSTAT D'ÉCHEC.
+      //     `reprendre()` efface le marqueur quand il conclut `irrecuperable`
+      //     (rien ne subsiste à rejouer : l'instantané n'existe pas). Ce n'est
+      //     donc pas ce chemin qui bloque ici — c'est l'absence de données
+      //     fiables qui est publiée. On le CONSTATE sans le maquiller.
+      expect((await depot.lireMeta(kMetaRestaurationEnCours) ?? '').trim(),
+          isEmpty,
+          reason: 'constat mesuré : sur `irrecuperable`, le marqueur tombe ; '
+              'aucune donnée n\'a été supprimée pour autant');
+      expect((await depot.lireElo('H2|PLAT'))!.rating, 3000.0,
+          reason: 'la reprise irrécupérable ne détruit rien');
+      await depot.fermer();
+    });
+
+    test('H3 — CONTRE-ÉPREUVE : un retour arrière qui RÉUSSIT lève le marqueur '
+        'et ne bloque rien — donc H1/H2 ne sont pas des artefacts', () async {
+      final depot = await _depot();
+      await _elo(depot, 'H3|PLAT', 700.0);
+      final r = await const Restaurateur().restaurer(
+        depot: depot,
+        contenuSauvegarde: _legacy(elo: <String, Object?>{
+          'H3|PLAT': <String, Object?>{'rating': 1700.0, 'nb': 1, 'var': 0.0},
+        }),
+        mode: ModeRestauration.complet,
+        dossierTemp: '${dossierTest.path}/temp',
+        versionLocale: 'test',
+      );
+      expect(r.reussie, isTrue, reason: '${r.erreur}');
+      await depot.ecrireMeta(kMetaRestaurationEnCours, r.instantaneGlobal!.chemin);
+
+      final reprise = await const Restaurateur().reprendre(
+        depot: depot,
+        dossierTemp: '${dossierTest.path}/temp',
+        dossierBase: '',
+        versionLocale: 'test',
+      );
+      expect(reprise!.action, ResultatReprise.actionAnnulee);
+      expect(reprise.annulation!.reussie, isTrue);
+      expect(await depot.etatRestaurationSuspendu(), isNull,
+          reason: 'un retour arrière réussi ne laisse AUCUNE suspension : '
+              'sans cette contre-épreuve, H1 ne prouverait pas que le marqueur '
+              'est un indicateur, et non un résidu permanent');
+      expect((await depot.lireElo('H3|PLAT'))!.rating, 700.0);
+      await depot.fermer();
+    });
+  });
+
+  // ══════════════════════════════════════════════════════════════════════════
+  group('I — RESYNCHRONISATION RAM DU CHEMIN LEGACY (ARB-28, CHEZ L\'APPELANT)', () {
+    // ⚠️ DIFFÉRENCE ESSENTIELLE AVEC LES GROUPES A–H, ET ELLE EST MESURÉE :
+    //    `EloService` ne lit pas la base du test, il lit celle que `PontElo`
+    //    a ouverte. Mes trois premières tentatives échouaient donc sur
+    //    `Actual: <null>` — la RAM ne contenait aucune clé, non parce que le
+    //    rechargement manquait, mais parce que la MAUVAISE base était lue.
+    //    Ce groupe branche donc `PontElo` sur la base du test : c'est la seule
+    //    façon de mesurer autre chose que ma propre fixture.
+    late Directory racine;
+    late DepotSqlite depot;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      racine = await Directory.systemTemp.createTemp('arb39_ram_');
+      await Directory('${racine.path}/temp').create(recursive: true);
+      PontElo.instance.utiliserFabrique(databaseFactoryFfi);
+      final ok = await PontElo.instance.ouvrir(racineForcee: racine.path);
+      expect(ok, isTrue, reason: 'le dépôt de production doit s\'ouvrir');
+      depot = PontElo.instance.depotPourSauvegarde!;
+    });
+
+    tearDown(() async {
+      await PontElo.instance.fermer();
+      if (await racine.exists()) await racine.delete(recursive: true);
+    });
+
+    test('I1 — après une restauration legacy RÉUSSIE, le coordinateur relit '
+        'l\'ELO : la RAM porte l\'état RESTAURÉ, pas l\'ancien', () async {
+      await _elo(depot, 'I1|PLAT', 1400.0);
+
+      final elo = EloService.instance;
+      await elo.rechargerDepuisStockage();
+      expect(elo.ratingsChargesEnRam, isTrue);
+      expect(elo.instantaneRatingsRam['I1|PLAT']?.rating, 1400.0,
+          reason: 'la fixture exige une RAM réellement chargée, sinon la '
+              'comparaison du coordinateur serait court-circuitée');
+
+      final r = await const Restaurateur().restaurer(
+        depot: depot,
+        contenuSauvegarde: _legacy(elo: <String, Object?>{
+          'I1|PLAT': <String, Object?>{'rating': 1900.0, 'nb': 3, 'var': 0.2},
+        }),
+        mode: ModeRestauration.complet,
+        dossierTemp: '${racine.path}/temp',
+        versionLocale: 'test',
+      );
+      expect(r.reussie, isTrue, reason: '${r.erreur}');
+      expect((await depot.lireElo('I1|PLAT'))!.rating, 1900.0);
+
+      final bilan = await CoordinateurResynchronisationRam.instance
+          .resynchroniser(motif: 'test ARB-39 legacy I1');
+
+      expect(bilan.reussi, isTrue,
+          reason: 'bilan : ${bilan.resultats.join(" | ")}');
+      final eloBilan =
+          bilan.resultats.where((x) => x.service == 'EloService').toList();
+      expect(eloBilan, hasLength(1),
+          reason: 'le coordinateur doit réellement traiter l\'ELO');
+      expect(eloBilan.single.reussi, isTrue,
+          reason: 'ARB-28 §6 : un rechargement qui n\'a pas levé ne suffit '
+              'pas, le bilan doit être explicite');
+
+      expect(elo.instantaneRatingsRam['I1|PLAT']?.rating, 1900.0,
+          reason: 'sans rechargement, la RAM serait restée à 1400.0 et '
+              'l\'application aurait affiché l\'ancien état (défaut mesuré '
+              'd\'ARB-28). Observé : '
+              '${elo.instantaneRatingsRam['I1|PLAT']?.rating}');
+    });
+
+    test('I2 — après un retour arrière RÉUSSI, le coordinateur ramène la RAM '
+        'sur l\'état antérieur : le service concerné utilise l\'état rétabli', () async {
+      await _elo(depot, 'I2|PLAT', 1000.0);
+
+      final r = await const Restaurateur().restaurer(
+        depot: depot,
+        contenuSauvegarde: _legacy(elo: <String, Object?>{
+          'I2|PLAT': <String, Object?>{'rating': 2000.0, 'nb': 5, 'var': 0.0},
+        }),
+        mode: ModeRestauration.complet,
+        dossierTemp: '${racine.path}/temp',
+        versionLocale: 'test',
+      );
+      expect(r.reussie, isTrue, reason: '${r.erreur}');
+
+      final elo = EloService.instance;
+      await elo.rechargerDepuisStockage();
+      expect(elo.instantaneRatingsRam['I2|PLAT']?.rating, 2000.0);
+
+      final annulation = await TransactionGlobale(
+        depot: depot,
+        dossierTemp: '${racine.path}/temp',
+        dossierBase: '',
+        versionLocale: 'test',
+      ).annuler(r.instantaneGlobal!);
+      expect(annulation.reussie, isTrue, reason: '${annulation.erreur}');
+      expect((await depot.lireElo('I2|PLAT'))!.rating, 1000.0);
+
+      final bilan = await CoordinateurResynchronisationRam.instance
+          .resynchroniser(motif: 'test ARB-39 legacy I2 retour arriere');
+      expect(bilan.reussi, isTrue,
+          reason: 'bilan : ${bilan.resultats.join(" | ")}');
+
+      expect(elo.instantaneRatingsRam['I2|PLAT']?.rating, 1000.0,
+          reason: '★ ARB-39 exige que le service concerné UTILISE l\'état '
+              'rétabli : sans ce rechargement, la RAM resterait sur 2000.0, '
+              'un état qui n\'existe plus sur le disque. '
+              'Observé : ${elo.instantaneRatingsRam['I2|PLAT']?.rating}');
+    });
+
+    test('I3 — CONTRE-ÉPREUVE : sans appel au coordinateur, la RAM reste '
+        'désynchronisée — donc I1/I2 mesurent un effet réel', () async {
+      await _elo(depot, 'I3|PLAT', 800.0);
+
+      final elo = EloService.instance;
+      await elo.rechargerDepuisStockage();
+      expect(elo.instantaneRatingsRam['I3|PLAT']?.rating, 800.0);
+
+      final r = await const Restaurateur().restaurer(
+        depot: depot,
+        contenuSauvegarde: _legacy(elo: <String, Object?>{
+          'I3|PLAT': <String, Object?>{'rating': 1800.0, 'nb': 1, 'var': 0.0},
+        }),
+        mode: ModeRestauration.complet,
+        dossierTemp: '${racine.path}/temp',
+        versionLocale: 'test',
+      );
+      expect(r.reussie, isTrue, reason: '${r.erreur}');
+
+      // Aucun `resynchroniser()` : c'est le point du test.
+      expect((await depot.lireElo('I3|PLAT'))!.rating, 1800.0);
+      expect(elo.instantaneRatingsRam['I3|PLAT']?.rating, 800.0,
+          reason: 'si la RAM se mettait à jour toute seule, I1/I2 ne '
+              'prouveraient rien du coordinateur');
     });
   });
 }
