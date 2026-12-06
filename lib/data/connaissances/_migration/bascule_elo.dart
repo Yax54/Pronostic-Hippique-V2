@@ -57,6 +57,76 @@ import '../_migration/migrateur_elo.dart';
 /// Clé de méta portant le marqueur de migration réussie.
 const String kMetaBasculeElo = 'elo_bascule_v1';
 
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ ARB-41 — LES SOURCES PERSISTANTES RÉELLES, MESURÉES ET NON SUPPOSÉES
+///
+///  ⚠️ DÉFAUT MESURÉ AVANT CORRECTION, ET SA CAUSE EXACTE.
+///     Cette classe comptait les ratings dans la clé `'elo_service'`
+///     ([clePrefsElo]). Or **aucun code de production n'écrit jamais cette
+///     clé dans SharedPreferences** — mesure : `grep -rn "setString(" lib/`
+///     n'a aucun site ELO visant `'elo_service'` ; `git log -S"setString('elo_service'"`
+///     ne rend AUCUN commit d'écriture. `'elo_service'` est un **nom de BLOC
+///     de sauvegarde JSON** (`backup_service.dart:1174`, `restaurateur.dart:759`),
+///     pas une clé de préférences.
+///
+///  ⚠️ CONSÉQUENCE MESURÉE, TROIS CAS, TOUS REPRODUITS AVANT CORRECTION :
+///     • utilisateur avec des ratings dans `'elo_ratings_v2'` et pas de
+///       `'elo_service'` ⇒ état `premiereInstallation` ⇒
+///       `sqliteEstReference == true` ⇒ `_charger()` pose
+///       `luDepuisSqlite = true` sur une base vide ⇒ **la mémoire est vidée
+///       sans que `elo_ratings_v2` soit jamais lu** (session sans aucun rating) ;
+///     • marqueur `migration_necessaire` (réplique en retard) + ratings dans
+///       `'elo_ratings_v2'` ⇒ `migrationDejaFaite` (car `nbPrefs == 0`) ⇒
+///       **SQLite n'est jamais rattrapé** : la perte silencieuse que le
+///       correctif de réplique en retard avait précisément fermée revenait par
+///       cette porte ;
+///     • utilisateur au format ancien `'elo_ratings_v1'` ⇒ `premiereInstallation`
+///       ⇒ **la migration v1 → v2 du service n'est jamais atteinte** (sa branche
+///       de repli est sous `if (!luDepuisSqlite)`).
+///
+///  ✅ LES TROIS SOURCES PERSISTANTES, ET LEUR PRIORITÉ — AUCUNE N'EST INVENTÉE.
+///     La priorité est celle que `EloService._charger()` applique DÉJÀ, et elle
+///     est documentée en production (`backup_service.dart:498-501`) :
+///
+///       1. `'elo_ratings_v2'`  — format courant `NOM|DISCIPLINE` ; le service
+///          l'écrit (`elo_service.dart:2993`) et le lit (`:2609`) ;
+///       2. `'elo_ratings_v1'`  — format ANCIEN, sans discipline, lu par le
+///          service **seulement si v2 est absente ou vide** (`:2611`, commentaire
+///          de `backup_service.dart:500` : « relique de migration — réimportée
+///          par EloService au démarrage si elo_ratings_v2 est absent ») ;
+///       3. `'elo_service'`    — clé HISTORIQUE de cette bascule, conservée par
+///          compatibilité : la retirer changerait le périmètre d'une classe
+///          protégée sans nécessité démontrée (ARB-41 §3). Aucun code de
+///          production ne l'écrit ; elle n'est donc atteinte que par des données
+///          déjà présentes, et elle est retenue en DERNIER recours.
+///
+///  ⚠️ CE QUI N'EST PAS FAIT, ET POURQUOI.
+///     • la priorité v2 → v1 n'est PAS un arbitrage nouveau : c'est le contrat
+///       déjà en vigueur dans `_charger()` ;
+///     • aucune FUSION de plusieurs sources : une seule est retenue, celle de
+///       plus haute priorité qui contient au moins un rating exploitable. Des
+///       sources divergentes ne sont pas réconciliées — fusionner deux
+///       collections de ratings est explicitement interdit (ARB-41 §3) ;
+///     • aucune valeur, aucun format, aucun seuil, aucune formule n'est touché :
+///       cette classe ne fait que LIRE et DÉPLACER.
+/// ═══════════════════════════════════════════════════════════════════════════
+
+/// Clé SharedPreferences du format **courant** (`NOM|DISCIPLINE`).
+///
+/// ⚠️ Littéral DUPLIQUÉ depuis `EloService._prefsKey` (`elo_service.dart:864`),
+///    qui est **privée** et donc inaccessible ici. Ce n'est pas une négligence :
+///    la valeur est confrontée à celle du service par un test exécutable
+///    (ARB-41, groupe « sources »), qui ÉCHOUE si l'une des deux change sans
+///    l'autre. La duplication est ainsi rendue observable au lieu d'être
+///    silencieuse.
+const String kClePrefsEloV2 = 'elo_ratings_v2';
+
+/// Clé SharedPreferences du format **ancien**, sans discipline.
+///
+/// ⚠️ Littéral DUPLIQUÉ depuis `EloService._prefsKeyOld` (`elo_service.dart:867`),
+///    privée, et confronté de la même façon.
+const String kClePrefsEloV1 = 'elo_ratings_v1';
+
 /// État du stockage ELO, tel qu'il doit être décidé **avant** toute lecture.
 ///
 /// Chaque valeur est exclusive : la logique de bascule en produit exactement
@@ -148,11 +218,108 @@ class BilanBasculeElo {
 class BasculeElo {
   const BasculeElo();
 
-  /// Clé SharedPreferences portant les ratings (format v2 : `NOM|DISCIPLINE`).
+  /// Clé SharedPreferences portant les ratings, **format historique de la
+  /// bascule** (`elo_service`).
+  ///
+  /// ⚠️ ARB-41 — CETTE CLÉ N'EST PLUS LA SOURCE UNIQUE, ET ELLE N'A JAMAIS ÉTÉ
+  ///    LA SOURCE RÉELLE. Mesuré : aucun code de production n'écrit
+  ///    `'elo_service'` dans SharedPreferences (voir le bloc de documentation
+  ///    en tête de fichier). Elle est conservée comme **dernier recours** dans
+  ///    l'ordre de priorité, pour ne pas changer le périmètre d'une classe
+  ///    protégée : des données déjà présentes sous cette clé restent lisibles.
   static const String clePrefsElo = 'elo_service';
 
-  /// Ancienne clé v1, sans discipline.
+  /// Ancienne clé v1, sans discipline (alias historique de [kClePrefsEloV1]).
+  ///
+  /// ⚠️ CONSERVÉE pour ne casser aucun appelant existant. Sa valeur est
+  ///    confrontée à [kClePrefsEloV1] (cf. `ARB-41`, groupe « sources »).
   static const String clePrefsEloV1 = 'elo_service_v1';
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  LECTURE DES SOURCES PERSISTANTES (ARB-41)
+  // ─────────────────────────────────────────────────────────────────────────
+
+  /// Lit une clé de préférences et rend sa map, sans interpréter les valeurs.
+  ///
+  /// Une clé absente, vide, non textuelle, non JSON ou non-objet rend une map
+  /// vide : on ne devine rien et on ne lève pas.
+  Map<String, dynamic> _lireMapPrefs(SharedPreferences prefs, String cle) {
+    final brut = prefs.getString(cle);
+    if (brut == null || brut.trim().isEmpty) return const <String, dynamic>{};
+    try {
+      final decode = jsonDecode(brut);
+      if (decode is! Map) return const <String, dynamic>{};
+      return <String, dynamic>{
+        for (final e in decode.entries) '${e.key}': e.value,
+      };
+    } catch (_) {
+      return const <String, dynamic>{};
+    }
+  }
+
+  /// Compte les ratings EXPLOITABLES d'une map, sans les interpréter.
+  ///
+  /// Même critère que la version antérieure : une entrée sans `rating`
+  /// numérique n'est PAS comptée. Une entrée non exploitable ne doit jamais
+  /// faire croire à une migration utile.
+  static int _compterExploitables(Map<String, dynamic> m) {
+    var n = 0;
+    for (final v in m.values) {
+      if (v is Map && v['rating'] is num) n++;
+    }
+    return n;
+  }
+
+  /// La source persistante **retenue**, dans l'ordre de priorité du service.
+  ///
+  /// L'ordre `v2 → v1 → elo_service` n'est PAS un arbitrage nouveau : c'est
+  /// celui que `EloService._charger()` applique déjà, et il est documenté en
+  /// production (`backup_service.dart:498-501`). Une seule source est retenue :
+  /// aucune fusion n'est faite (ARB-41 §3).
+  ///
+  /// Une source est retenue si elle contient **au moins un** rating
+  /// exploitable. Une source vide n'est pas une source : elle ne masque pas
+  /// une source de priorité inférieure qui, elle, porte des données.
+  ({String cle, Map<String, dynamic> ratings, int nb}) sourceRetenue(
+    SharedPreferences prefs,
+  ) {
+    for (final cle in <String>[kClePrefsEloV2, kClePrefsEloV1, clePrefsElo]) {
+      final m = _lireMapPrefs(prefs, cle);
+      final n = _compterExploitables(m);
+      if (n > 0) return (cle: cle, ratings: m, nb: n);
+    }
+    return (cle: '', ratings: const <String, dynamic>{}, nb: 0);
+  }
+
+  /// Clés de priorité INFÉRIEURE à la source retenue qui portent quand même
+  /// des ratings exploitables.
+  ///
+  /// Sert uniquement à RENDRE OBSERVABLE une divergence : ces données ne sont
+  /// ni fusionnées, ni supprimées, ni migrées. Les taire serait exactement le
+  /// défaut que ARB-41 corrige.
+  List<String> sourcesNonRetenues(SharedPreferences prefs) {
+    final retenue = sourceRetenue(prefs).cle;
+    final ordre = <String>[kClePrefsEloV2, kClePrefsEloV1, clePrefsElo];
+    final i = ordre.indexOf(retenue);
+    if (i < 0) return const <String>[];
+    final out = <String>[];
+    for (final cle in ordre.skip(i + 1)) {
+      if (_compterExploitables(_lireMapPrefs(prefs, cle)) > 0) out.add(cle);
+    }
+    return out;
+  }
+
+  /// Compte les ratings présents dans SharedPreferences, sans les interpréter.
+  ///
+  /// ⚠️ ARB-41 — CETTE MÉTHODE COMPTE DÉSORMAIS LA SOURCE RÉELLE.
+  ///    Avant correction elle ne lisait que `'elo_service'`, clé que la
+  ///    production n'écrit jamais : elle rendait donc **toujours 0** sur un
+  ///    appareil réel, ce qui produisait les trois défauts mesurés en tête de
+  ///    fichier (`premiereInstallation` sur un appareil peuplé, réplique en
+  ///    retard non rattrapée, migration v1 → v2 jamais atteinte).
+  ///
+  /// Le nom et la signature sont conservés : aucun appelant n'est modifié.
+  int compterDansPrefs(SharedPreferences prefs) => sourceRetenue(prefs).nb;
 
   // ─────────────────────────────────────────────────────────────────────────
   //  DÉCISION
@@ -174,26 +341,6 @@ class BasculeElo {
     } catch (e) {
       if (kDebugMode) debugPrint('[BasculeElo] marqueur illisible : $e');
       return null;
-    }
-  }
-
-  /// Compte les ratings présents dans SharedPreferences, sans les interpréter.
-  ///
-  /// Une entrée non exploitable n'est pas comptée comme présente : mieux vaut
-  /// sous-estimer la source que de conclure à une migration inutile.
-  int compterDansPrefs(SharedPreferences prefs) {
-    final brut = prefs.getString(clePrefsElo);
-    if (brut == null || brut.isEmpty) return 0;
-    try {
-      final decode = jsonDecode(brut);
-      if (decode is! Map) return 0;
-      var n = 0;
-      for (final v in decode.values) {
-        if (v is Map && v['rating'] is num) n++;
-      }
-      return n;
-    } catch (_) {
-      return 0;
     }
   }
 
@@ -373,12 +520,44 @@ class BasculeElo {
     }
   }
 
+  /// Met les ratings d'une source au format de clé qu'utilise le MOTEUR.
+  ///
+  /// ⚠️ ARB-41 — CETTE TRANSFORMATION N'EST PAS INVENTÉE ICI. Elle reproduit
+  ///    exactement la règle déjà appliquée par la production lors de la
+  ///    migration v1 → v2 (`elo_service.dart:2619-2624`) :
+  ///
+  ///        lus['$key|'] = EloScore.fromJson(val);
+  ///
+  ///    Une clé `v1` ne porte pas de discipline ; le moteur, lui, cherche
+  ///    toujours `NOM|DISCIPLINE`. Migrer une clé v1 **verbatim** produirait
+  ///    une ligne `'READY CASH'` que `_possedeRating` ne trouverait jamais
+  ///    (il interroge `${_cleNom(nom)}|`) : le rating serait en base mais
+  ///    inutilisable. On applique donc la règle du moteur, et rien d'autre.
+  ///
+  ///    Aucune valeur n'est touchée : seule la CLÉ est mise en forme.
+  Map<String, dynamic> _miseEnFormeCle(
+    String source,
+    Map<String, dynamic> ratings,
+  ) {
+    if (source != kClePrefsEloV1) return ratings;
+    return <String, dynamic>{
+      for (final e in ratings.entries) '${e.key}|': e.value,
+    };
+  }
+
   /// Migre réellement les ratings de prefs vers SQLite, puis vérifie.
   ///
   /// L'ordre est délibéré : on **écrit**, on **relit**, on **compare**, et on
   /// ne pose le marqueur qu'en cas d'égalité stricte. Poser le marqueur avant
   /// la vérification rendrait une migration incomplète indiscernable d'une
   /// migration réussie — c'est-à-dire exactement le défaut à éviter.
+  ///
+  /// ⚠️ ARB-41 — LA SOURCE MIGRÉE EST CELLE QUE [sourceRetenue] DÉSIGNE, plus
+  ///    une clé figée. Avant correction, cette méthode lisait
+  ///    `prefs.getString(clePrefsElo)`, donc `'elo_service'`, et ne pouvait
+  ///    jamais migrer `'elo_ratings_v2'` — la clé que le service utilise
+  ///    réellement. Les valeurs sont recopiées TELLES QUELLES : le migrateur
+  ///    ne recalcule, n'arrondit et ne fusionne rien.
   Future<BilanBasculeElo> _migrer(
     DepotSqlite depot,
     SharedPreferences prefs, {
@@ -386,10 +565,30 @@ class BasculeElo {
     required List<String> messages,
     required EtatBasculeElo etatOrigine,
   }) async {
-    final brut = prefs.getString(clePrefsElo);
+    final retenue = sourceRetenue(prefs);
     final Map<String, dynamic> source;
     try {
-      source = jsonDecode(brut!) as Map<String, dynamic>;
+      source = _miseEnFormeCle(retenue.cle, retenue.ratings);
+      if (source.isEmpty) {
+        // Défense en profondeur : `_migrer` n'est atteint que dans un état où
+        // `compterDansPrefs` a rendu > 0, donc la source retenue est non vide.
+        // Si elle l'était quand même, écrire un marqueur décrirait un état que
+        // l'on n'a pas lu.
+        return BilanBasculeElo(
+          etat: etatOrigine,
+          nbLignesSqlite: await depot.compterElo(),
+          nbLignesPrefs: nbPrefs,
+          messages: messages,
+          erreur: 'source de migration vide alors qu\'un état de migration a '
+              'été décidé : marqueur NON posé, aucune écriture',
+        );
+      }
+      messages.add('source migrée : `${retenue.cle}` (${retenue.nb} rating(s))');
+      final autres = sourcesNonRetenues(prefs);
+      if (autres.isNotEmpty) {
+        messages.add('sources NON retenues (ni fusionnées, ni supprimées, ni '
+            'migrées) : ${autres.join(", ")}');
+      }
     } catch (e) {
       return BilanBasculeElo(
         etat: EtatBasculeElo.migrationNecessaire,
@@ -464,7 +663,11 @@ class BasculeElo {
       depot,
       etat: 'migree',
       nbLignes: nbFinal,
-      source: 'shared_preferences',
+      // ⚠️ ARB-41 — la source NOMMÉE est celle qui a réellement été migrée.
+      //   Avant correction, la valeur était figée à `'shared_preferences'`,
+      //   ce qui ne distinguait pas `elo_ratings_v2` d'`elo_ratings_v1` : un
+      //   diagnostic ne pouvait pas dire d'où venaient les ratings.
+      source: 'shared_preferences:${retenue.cle}',
       nbSource: source.length,
     );
     messages.add('identité vérifiée sur ${verif.$3} rating(s) : marqueur posé, '
