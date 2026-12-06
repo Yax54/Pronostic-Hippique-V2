@@ -1237,6 +1237,10 @@ disponibles.
 | `tool/journaux/r21_contrat_donnees_flutter_kotlin.md` | 546 | **ACTIF** | Contrat de données Flutter↔Kotlin |
 | `tool/journaux/r21_comparaison_A_B_C.md` | 194 | **ACTIF** | Étude d'impact BLOC 0 |
 | `tool/journaux/r21_elo_audit_arriere_plan.md` | 197 | **ACTIF** | Audit arrière-plan ELO |
+| `docs/AUTORISATION_NEUTRALISATION_REDUCE_MAX.md` | 129 | **ACTIF** — pièce de traçabilité | Autorisation **hors dépôt** (échange du 2026-11-22, 07:50 / 07:53 / 11:57 UTC) de la neutralisation du `reduce(MAX)` ; rattachée à `a18d545`. **Consigne : ne jamais réintroduire l'ancien `reduce(MAX)`.** |
+| `test/z_reproduction_MANIFESTE_ACTUEL.sha256` | 106 | **ACTIF** — **ne remplace pas** le manifeste historique | Référence **actuelle** des 4 tests Z (commit `e9af34a`). Le manifeste **historique** `test/z_reproduction_MANIFESTE.sha256` (réf. `b1d4ce6`, 2026-11-22) est **conservé intact** et reste la référence du 22/11. Les deux coexistent volontairement. |
+| `tool/journaux/final_lot1_cloture.log` | 127 297 | **ACTIF** — preuve d'exécution | Suite intégrale finale du LOT 1 : `16:08 +5232 ~1: All tests passed!`, `EXITCODE=0`. SHA-256 `9919e8b3e8757cba2bca88e8b02360f9bb129ac0fe7746d831792257ddfdc28b`, 13 759 966 octets. Contenu **verbatim**, jamais réécrit. |
+| `tool/journaux/final_arb45b.log` | 127 105 | **ACTIF** — preuve d'exécution | Suite intégrale précédente (ARB-45) : `16:06 +5232 ~1: All tests passed!`, `EXITCODE=0`. SHA-256 `e8c8259dce3a8be338910a05b3182e64247f88ed6ddc62583821c73903d60f12`, 13 698 462 octets. Contenu **verbatim**, jamais réécrit. |
 | `docs/ETUDE_REFERENCE_PMU_SEULE_CHANTIER56.md` | 520 | **ACTIF** — **RÉFLEXION NON ARBITRÉE** | Mesures et instruction de la question « PMU seule » (§24.5.1). **N'autorise aucune fonctionnalité.** |
 | `docs/PREPARATION_AGENT_IA_INDEPENDANT.md` | 195 | **ACTIF** — **DOCUMENT DE PRÉPARATION** | Capacités, interdictions et **verrous mesurés** du futur agent (§24.6). **Aucun chantier ouvert.** |
 | `docs/CONCEPTION_E1C_PURGE_SQLITE_CHANTIER56.md` | 722 | **ACTIF** — conception, **non implémentée** | Conception d'É1-C ; rectification 3 sources de résultat (S1/S2/S3) |
