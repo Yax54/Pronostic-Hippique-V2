@@ -2530,10 +2530,47 @@ class DepotSqlite implements DepotConnaissances {
   ///   ⚠️ TOUTE AUTRE CLÉ EST RESTITUÉE. Cette liste ne doit jamais servir à
   ///      « conserver ce qui arrange » : ce serait une réintroduction du défaut
   ///      corrigé. Toute addition ici exige une raison de protocole démontrée.
+  ///
+  /// ══ ★ ARB-40 §5 (tour 7) — DEUX DÉFAUTS MESURÉS ICI, ET LEUR CORRECTIF ═══
+  ///
+  ///   `[MESURÉ]` AVANT CE CORRECTIF, `_restituerMetaPerimetre` itérait sur
+  ///   `kMetaExcluesDeLaRestitutionFidele`, qui ne contenait que TROIS clés.
+  ///   Deux conséquences, toutes deux démontrables par lecture du code :
+  ///
+  ///   1. **`restauration_a_valider` était RESTITUÉE depuis l'instantané.**
+  ///      La clôture du restaurateur POSE ce marqueur (`:1304`) — il décrit un
+  ///      travail TERMINÉ mais non validé. Un retour arrière technique réécrivait
+  ///      donc la valeur de l'instantané, capturée AVANT que ce marqueur soit
+  ///      posé : elle est ABSENTE de l'instantané, donc la boucle de suppression
+  ///      ci-dessous EFFAÇAIT le marqueur local. Le verdict « restauration à
+  ///      valider » disparaissait sur simple rollback. C'est directement
+  ///      contraire à la garantie « conservation des éléments de récupération
+  ///      jusqu'à validation définitive ».
+  ///
+  ///   2. **Une sauvegarde ORDINAIRE pouvait IMPORTER un état de suspension.**
+  ///      `RestaurationParLot` restaure `meta` clé par clé depuis la source, en
+  ///      n'excluant que cette même liste de trois clés. Un instantané anonyme
+  ///      portant `restauration_a_valider` (ou `restauration_en_cours`) imposait
+  ///      donc à l'installation un état de suspension qu'aucune opération locale
+  ///      n'avait produit : faux blocage permanent au démarrage suivant.
+  ///
+  ///   ✅ LES DEUX SE CORRIGENT PAR LA MÊME ADDITION, et elle est de PROTOCOLE :
+  ///      `restauration_a_valider` est un marqueur du protocole de restauration,
+  ///      exactement comme les trois autres. Il est désormais NON RESTITUÉ et
+  ///      NON IMPORTÉ. Les éléments de récupération restent donc ceux de
+  ///      l'installation LOCALE, qui est la seule à savoir ce qu'elle a
+  ///      réellement interrompu — même raisonnement qu'É4-B3 pour `meta` entière.
+  ///
+  ///   ⚠️ CE QUE CELA N'AUTORISE PAS : la liste ne devient pas « tout ce qui
+  ///      gêne ». Elle ne contient que des clés dont l'écrivain est le
+  ///      restaurateur lui-même. Aucune donnée métier, aucun curseur, aucune
+  ///      préférence utilisateur n'y entre.
   static const Set<String> kMetaExcluesDeLaRestitutionFidele = <String>{
     'restauration_en_cours',
     'restauration_appliquee',
     'restauration_derniere_reprise',
+    // ★ ARB-40 §5 — travail TERMINÉ mais NON VALIDÉ. Voir le bloc ci-dessus.
+    'restauration_a_valider',
   };
 
   /// Curseurs effectivement réinitialisés lors du dernier appel à
@@ -2731,6 +2768,12 @@ class DepotSqlite implements DepotConnaissances {
     'restauration_en_cours': MetaPolitique.conservee,
     'restauration_appliquee': MetaPolitique.conservee,
     'restauration_derniere_reprise': MetaPolitique.conservee,
+    // ★ ARB-40 §5 — travail TERMINÉ, validation NON acquittée (restaurateur
+    //   `:1304`). Déclaré `conservee` parce qu'il décrit un état de CETTE
+    //   installation, et qu'il est en outre EXCLU de la restitution fidèle :
+    //   l'écraser par la valeur de l'instantané (où il est absent) effacerait le
+    //   verdict, ou en importerait un qui ne concerne pas cette installation.
+    'restauration_a_valider': MetaPolitique.conservee,
 
     // ── É1-B : état du rapprochement ─────────────────────────────────────
     // `zone_turf_service.dart:1044` : état textuel du cycle (`en_cours`,
