@@ -1407,14 +1407,26 @@ class QuasiGrosParisService {
       operation: 'QGP.importerDepuisBackup',
       jeton: jetonRestauration,
       action: () => _executerImportBackup(data),
-      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR L'IDENTITÉ, PAS SUR UN TOTAL.
+      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR LE CONTENU ET LA PERSISTANCE.
       //
-      //   ⚠️ POURQUOI UN COMPTAGE NE SUFFIRAIT PAS : `_executerImportBackup`
-      //      ignore silencieusement chaque entrée illisible (`catch (_) {}`).
-      //      Deux entrées dont une seule est lisible donnent le même total
-      //      qu'une charge d'une entrée valide — mais ce ne sont PAS les mêmes
-      //      données. Le contrôle compare donc les IDENTIFIANTS attendus, dans
-      //      l'ordre, à ceux réellement détenus en RAM après l'appel.
+      //   ⚠️ CE QUI ÉTAIT INSUFFISANT, ET POURQUOI (mesuré sur `962b0ec`) :
+      //      le contrôle précédent comparait les `id` DANS L'ORDRE. Or un
+      //      `id` est un identifiant, pas un contenu : deux listes peuvent
+      //      porter exactement les mêmes `id` dans le même ordre et des
+      //      valeurs entièrement différentes (`numeros`, `scoresParNumero`,
+      //      `arriveePMUComplete`, `numerosTrouves`, `nbTrouves`, `fiabilite`,
+      //      `dateCourse`, …). La comparaison d'`id` aurait alors rendu `null`,
+      //      c'est-à-dire « conforme » — un contrôle qui valide une altération
+      //      de contenu.
+      //
+      //   ✅ AUCUN MÉCANISME NOUVEAU N'EST CRÉÉ : les trois modèles portent
+      //      DÉJÀ leur sérialisation canonique (`toJson`), et le service s'en
+      //      sert pour exporter ET pour sauvegarder. On confronte donc les
+      //      maps sérialisées : c'est la même représentation que celle écrite
+      //      sur le disque, donc la comparaison porte sur exactement les
+      //      valeurs persistées. Aucune liste de champs n'est recopiée ici :
+      //      si un champ est ajouté au modèle, il entre dans la comparaison
+      //      sans qu'on touche à ce contrôle.
       //
       //   ⚠️ CE CONTRÔLE EST CE QUI REND `appliquee` CRÉDIBLE : sans lui, une
       //      exception absorbée par le `catch` historique du corps produirait
@@ -1423,81 +1435,235 @@ class QuasiGrosParisService {
     );
   }
 
-  /// Vérifie que la charge a été RÉELLEMENT appliquée : chaque identifiant
-  /// attendu est présent, et aucun identifiant étranger ne subsiste.
+  /// Sérialise une liste de modèles en maps JSON, dans l'ordre.
+  ///
+  /// ⚠️ Utilise `toJson()` — la MÊME fonction que `_sauvegarder()` et
+  ///    `exporterPourBackup()`. Il n'y a donc pas deux définitions de « la
+  ///    valeur d'un objet » qui pourraient diverger.
+  static List<Map<String, dynamic>> _serialiser<T>(
+    List<T> objets,
+    Map<String, dynamic> Function(T) versJson,
+  ) =>
+      objets.map(versJson).toList();
+
+  /// Confronte deux listes de maps sérialisées, POSITION PAR POSITION.
+  ///
+  /// Rend `null` si identiques, sinon une description nommant le premier écart
+  /// ET le champ divergent.
+  ///
+  /// ⚠️ POURQUOI L'ORDRE COMPTE ICI : l'import reconstruit les listes par
+  ///    `add` successifs, dans l'ordre de la charge. L'ordre fait donc partie
+  ///    de ce que l'opération promet. Un contenu identique mais réordonné
+  ///    reste conforme si l'ordre annoncé est respecté — l'ordre est confronté,
+  ///    pas imposé.
+  ///
+  /// ⚠️ PAS DE `package:collection` / `DeepCollectionEquality` : mesuré,
+  ///    `collection` n'est ni déclaré dans `pubspec.yaml` ni importé dans
+  ///    `lib/`. Ajouter une dépendance pour comparer deux maps serait un
+  ///    changement d'environnement plus large que le besoin. On compare donc
+  ///    par `json.encode`, qui donne une forme canonique stable pour des maps
+  ///    de clés String construites par `toJson()` (mêmes clés, même ordre
+  ///    d'insertion, valeurs scalaires/listes/maps).
+  static String? _ecartEntreSeries(
+    String etiquette,
+    List<Map<String, dynamic>> attendus,
+    List<Map<String, dynamic>> reels,
+  ) {
+    if (attendus.length != reels.length) {
+      return '$etiquette : ${attendus.length} attendu(s), '
+          '${reels.length} présent(s)';
+    }
+    for (var i = 0; i < attendus.length; i++) {
+      final a = attendus[i];
+      final r = reels[i];
+      final ja = json.encode(a);
+      final jr = json.encode(r);
+      if (ja == jr) continue;
+      // Les deux séries diffèrent : on NOMME le champ, pour que l'écart soit
+      // diagnosticable sans relire ici la définition du modèle.
+      final clesA = a.keys.toList();
+      final clesR = r.keys.toList();
+      final clesDivergentes = <String>[];
+      for (final k in {...clesA, ...clesR}) {
+        if (!a.containsKey(k) || !r.containsKey(k)) {
+          clesDivergentes.add('$k (clé absente d\'un côté)');
+          continue;
+        }
+        if (json.encode(a[k]) != json.encode(r[k])) {
+          clesDivergentes.add('$k (attendu=${a[k]} ≠ réel=${r[k]})');
+        }
+      }
+      final detail = clesDivergentes.isEmpty
+          ? 'ordre des clés sérialisées différent'
+          : clesDivergentes.join(', ');
+      return '$etiquette : entrée $i divergentE sur $detail';
+    }
+    return null;
+  }
+
+  /// Relit une clé de stockage APRÈS `reload()` et la confronte à [attendu].
+  ///
+  /// ⚠️ `reload()` EST INDISPENSABLE — ce n'est pas une précaution. Mesuré
+  ///    dans `shared_preferences-2.5.3/lib/src/shared_preferences_legacy.dart`
+  ///    l.178-187 : `_setValue` écrit d'abord `_preferenceCache[key]`, PUIS
+  ///    appelle `_store.setValue(...)`. Un `getString` sans `reload()`
+  ///    rendrait donc la valeur même si l'écriture réelle avait échoué : le
+  ///    contrôle ne mesurerait que le cache, pas la persistance. `reload()`
+  ///    (l.227-232) vide ce cache et le reconstruit DEPUIS le store.
+  Future<String?> _verifierPersistanceCle(
+    String cle,
+    List<Map<String, dynamic>> attendu,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final brut = prefs.getString(cle);
+      if (brut == null || brut.isEmpty) {
+        return 'persistance : la clé « $cle » est ABSENTE du stockage après '
+            'relecture — la sauvegarde n\'a pas abouti';
+      }
+      final List<Map<String, dynamic>> relu;
+      try {
+        final decode = json.decode(brut);
+        final liste = decode is Map ? decode[cle == storageKey
+                ? 'signaux'
+                : 'grosParisGagnants'] : decode;
+        relu = ((liste as List?) ?? const [])
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      } catch (e) {
+        return 'persistance : la clé « $cle » relue n\'est pas exploitable '
+            '($e)';
+      }
+      // ⚠️ La forme persistée de `storageKey` est un OBJET à deux clés
+      //    (`signaux`, `quasiGagnants`), pas une liste. La confrontation ne
+      //    peut donc porter, pour cette clé, que sur la partie comparée ici.
+      //    Cette limite est DÉCLARÉE plutôt que masquée : la preuve complète
+      //    de `quasiGagnants` est faite par la relecture globale ci-dessous.
+      return _ecartEntreSeries('persistance $cle', attendu, relu);
+    } catch (e) {
+      // ⚠️ Une relecture IMPOSSIBLE n'est pas une relecture conforme.
+      return 'persistance : clé « $cle » NON VÉRIFIABLE ($e) — impossible '
+          'd\'affirmer que la sauvegarde a abouti';
+    }
+  }
+
+  /// Vérifie que la charge a été RÉELLEMENT appliquée — en contenu **et** en
+  /// persistance.
   ///
   /// Rend `null` si conforme, sinon une description de l'écart.
   ///
-  /// ⚠️ LECTURE SEULE : cette méthode ne modifie rien. Elle ne fait que
-  ///    confronter la mémoire à ce que la restauration promettait.
-  String? _verifierApplicationImport(Map<String, dynamic> data) {
-    // ── Identifiants ATTENDUS, extraits de la charge elle-même.
-    //    Un identifiant attendu est celui de la charge dont l'entrée est
-    //    LISIBLE ; une entrée illisible n'est pas attendue (elle est ignorée
-    //    par conception, ce n'est pas une application partielle).
-    final attendusSignaux = <String>[];
-    for (final item in (data['signaux'] as List? ?? [])) {
-      try {
-        attendusSignaux
-            .add(GrosPariSurveiller.fromJson(item as Map<String, dynamic>).id);
-      } catch (_) {
-        // Entrée illisible : non attendue, ignorée par conception.
+  /// ⚠️ LECTURE SEULE : cette méthode ne modifie rien.
+  Future<String?> _verifierApplicationImport(Map<String, dynamic> data) async {
+    // ── 1. CONTENU ───────────────────────────────────────────────────────
+    //  Les ATTENDUS sont obtenus en relisant la charge AU NIVEAU MODÈLE, avec
+    //  la même tolérance que `_executerImportBackup` : une entrée illisible
+    //  est ignorée par conception, donc non attendue. Elle est comptée, pour
+    //  ne pas confondre « absente car illisible » avec « absente à tort ».
+    final illisibles = <String>[];
+
+    List<T> attendusDe<T>(
+      String cle,
+      T Function(Map<String, dynamic>) lire,
+      Map<String, dynamic> Function(T) versJson,
+    ) {
+      final sortie = <T>[];
+      var index = 0;
+      for (final item in (data[cle] as List? ?? const [])) {
+        try {
+          sortie.add(lire(Map<String, dynamic>.from(item as Map)));
+        } catch (e) {
+          illisibles.add('$cle[$index]: $e');
+        }
+        index++;
       }
-    }
-    final attendusQuasi = <String>[];
-    for (final item in (data['quasiGagnants'] as List? ?? [])) {
-      try {
-        attendusQuasi
-            .add(QuasiGagnant.fromJson(item as Map<String, dynamic>).id);
-      } catch (_) {
-        // idem
-      }
-    }
-    final attendusGagnants = <String>[];
-    for (final item in (data['grosParisGagnants'] as List? ?? [])) {
-      try {
-        attendusGagnants
-            .add(GrosPariGagnant.fromJson(item as Map<String, dynamic>).id);
-      } catch (_) {
-        // idem
-      }
+      return sortie;
     }
 
-    final reelsSignaux = _signaux.map((s) => s.id).toList();
-    final reelsQuasi = _quasiGagnants.map((q) => q.id).toList();
-    final reelsGagnants = _grosParisGagnants.map((g) => g.id).toList();
+    final attendusSignaux = attendusDe<GrosPariSurveiller>(
+        'signaux', GrosPariSurveiller.fromJson, (e) => e.toJson());
+    final attendusQuasi = attendusDe<QuasiGagnant>(
+        'quasiGagnants', QuasiGagnant.fromJson, (e) => e.toJson());
+    final attendusGagnants = attendusDe<GrosPariGagnant>(
+        'grosParisGagnants', GrosPariGagnant.fromJson, (e) => e.toJson());
 
-    if (reelsSignaux.length != attendusSignaux.length) {
-      return 'signaux : ${attendusSignaux.length} attendu(s), '
-          '${reelsSignaux.length} présent(s)';
+    if (illisibles.isNotEmpty) {
+      return 'import : ${illisibles.length} entrée(s) de la charge '
+          'ILLISIBLE(S), donc non appliquée(s) — ${illisibles.first}';
     }
-    for (var i = 0; i < attendusSignaux.length; i++) {
-      if (reelsSignaux[i] != attendusSignaux[i]) {
-        return 'signaux : identifiant ${attendusSignaux[i]} attendu en '
-            'position $i, trouvé ${reelsSignaux[i]}';
+
+    // Confrontation des VALEURS, pas seulement des identités. La sérialisation
+    // est celle du modèle lui-même (`toJson`) : aucune liste de champs n'est
+    // recopiée ici.
+    final ecartSignaux = _ecartEntreSeries(
+      'signaux',
+      _serialiser(attendusSignaux, (e) => e.toJson()),
+      _serialiser(_signaux, (e) => e.toJson()),
+    );
+    if (ecartSignaux != null) return 'contenu NON CONFORME — $ecartSignaux';
+
+    final ecartQuasi = _ecartEntreSeries(
+      'quasiGagnants',
+      _serialiser(attendusQuasi, (e) => e.toJson()),
+      _serialiser(_quasiGagnants, (e) => e.toJson()),
+    );
+    if (ecartQuasi != null) return 'contenu NON CONFORME — $ecartQuasi';
+
+    final ecartGagnants = _ecartEntreSeries(
+      'grosParisGagnants',
+      _serialiser(attendusGagnants, (e) => e.toJson()),
+      _serialiser(_grosParisGagnants, (e) => e.toJson()),
+    );
+    if (ecartGagnants != null) return 'contenu NON CONFORME — $ecartGagnants';
+
+    // ── 2. PERSISTANCE ───────────────────────────────────────────────────
+    //  `storageKey` contient les DEUX séries `signaux` et `quasiGagnants` dans
+    //  un objet JSON ; `_verifierPersistanceCle` en relit la partie nommée.
+    final pSignaux = await _verifierPersistanceCle(
+      storageKey,
+      _serialiser(_signaux, (e) => e.toJson()),
+    );
+    if (pSignaux != null) return pSignaux;
+
+    final pGagnants = await _verifierPersistanceCle(
+      storageKeyGagnants,
+      _serialiser(_grosParisGagnants, (e) => e.toJson()),
+    );
+    if (pGagnants != null) return pGagnants;
+
+    // ⚠️ `quasiGagnants` est persisté dans le MÊME objet que `signaux`
+    //    (`storageKey`) : la relecture ci-dessus en extrait `'signaux'`. Pour ne
+    //    pas laisser la seconde série sans preuve de persistance, elle est
+    //    relue explicitement.
+    return _verifierPersistanceQuasi();
+  }
+
+  /// Preuve de persistance de la série `quasiGagnants`, portée par [storageKey].
+  Future<String?> _verifierPersistanceQuasi() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final brut = prefs.getString(storageKey);
+      if (brut == null || brut.isEmpty) {
+        return 'persistance : la clé « $storageKey » est ABSENTE du stockage '
+            'après relecture — la sauvegarde n\'a pas abouti';
       }
+      final decode = json.decode(brut);
+      final liste = (decode is Map ? decode['quasiGagnants'] : null) as List?;
+      final relu = (liste ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      return _ecartEntreSeries(
+        'persistance quasiGagnants',
+        _serialiser(_quasiGagnants, (e) => e.toJson()),
+        relu,
+      );
+    } catch (e) {
+      return 'persistance : quasiGagnants NON VÉRIFIABLE ($e) — impossible '
+          'd\'affirmer que la sauvegarde a abouti';
     }
-    if (reelsQuasi.length != attendusQuasi.length) {
-      return 'quasiGagnants : ${attendusQuasi.length} attendu(s), '
-          '${reelsQuasi.length} présent(s)';
-    }
-    for (var i = 0; i < attendusQuasi.length; i++) {
-      if (reelsQuasi[i] != attendusQuasi[i]) {
-        return 'quasiGagnants : identifiant ${attendusQuasi[i]} attendu en '
-            'position $i, trouvé ${reelsQuasi[i]}';
-      }
-    }
-    if (reelsGagnants.length != attendusGagnants.length) {
-      return 'grosParisGagnants : ${attendusGagnants.length} attendu(s), '
-          '${reelsGagnants.length} présent(s)';
-    }
-    for (var i = 0; i < attendusGagnants.length; i++) {
-      if (reelsGagnants[i] != attendusGagnants[i]) {
-        return 'grosParisGagnants : identifiant ${attendusGagnants[i]} attendu '
-            'en position $i, trouvé ${reelsGagnants[i]}';
-      }
-    }
-    return null;
   }
 
   /// Corps historique de [importerDepuisBackup], déplacé tel quel.

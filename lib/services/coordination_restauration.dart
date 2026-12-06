@@ -342,7 +342,31 @@ class ResultatOperationInterne {
 ///    prouve pas que CE SONT LES BONS. Le contrôle porte donc sur l'identité
 ///    des objets attendus (voir `_attendu`, construit depuis la charge
 ///    restaurée), pas sur un total.
-typedef ControleApplication = String? Function();
+///
+/// ⚠️ POURQUOI IL EST ASYNCHRONE (mesuré, pas supposé) :
+///
+///    Un contrôle qui ne regarde que la RAM ne peut pas distinguer
+///    « appliqué ET persisté » de « appliqué en RAM mais écriture disque
+///    ÉCHOUÉE ». Or les deux `_sauvegarder()` concernés enveloppent leur
+///    écriture dans un `catch { debugPrint }` : un échec de persistance y est
+///    INOBSERVABLE de l'extérieur.
+///
+///    Constater la persistance exige une RELECTURE du stockage, donc une
+///    frontière asynchrone. Le type était synchrone ; il ne pouvait pas
+///    exprimer cette vérification. Le rendre asynchrone ne change RIEN à la
+///    porte ni à l'autorisation : seule la capacité de CONTRÔLE est étendue.
+///
+/// ⚠️ CE QU'UN CONTRÔLE ASYNCHRONE NE DOIT PAS FAIRE : lire le cache legacy
+///    (`SharedPreferences.getString`) pour prouver une écriture. Mesuré dans
+///    `shared_preferences-2.5.3/lib/src/shared_preferences_legacy.dart`
+///    l.178-187 : `_setValue` écrit `_preferenceCache[key] = value` AVANT
+///    d'appeler `_store.setValue(...)`. Un `getString` juste après rendrait
+///    donc la valeur MÊME SI l'écriture réelle avait échoué — ce serait un
+///    contrôle qui ne prouve rien. La relecture doit passer par
+///    `SharedPreferences.reload()` (l.227-232), qui VIDE le cache puis le
+///    remplit depuis le store : c'est le seul canal officiel qui distingue
+///    une écriture réussie d'une écriture perdue.
+typedef ControleApplication = Future<String?> Function();
 
 /// Coordination des opérations qui touchent la mémoire partagée.
 ///
@@ -809,7 +833,7 @@ class CoordinationRestauration {
 
     // ── ★ LA PORTE A LAISSÉ PASSER ET RIEN N'A REMONTÉ. CE N'EST PAS UNE
     //      PREUVE. On confronte à l'état RÉELLEMENT constaté.
-    final ecart = controle();
+    final ecart = await controle();
     if (ecart != null) {
       // ⚠️ L'action n'a pas levé, mais les données attendues ne sont pas là :
       //    une exception a été ABSORBÉE par le `try/catch` historique du

@@ -483,48 +483,144 @@ class PronosticResultatsRepository {
       operation: 'Repo.restaurerDepuisBackup',
       jeton: jetonRestauration,
       action: () => _executerRestaurationDepuisBackup(data),
-      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR L'IDENTITÉ, PAS SUR UN TOTAL.
+      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR LE CONTENU ET LA PERSISTANCE.
       //
-      //   ⚠️ `_executerRestaurationDepuisBackup` ignore silencieusement chaque
-      //      entrée corrompue. Un total identique peut donc recouvrir des
-      //      données DIFFÉRENTES. On compare les identités
-      //      `courseKey|typePari|source`, qui sont exactement ce que la
-      //      déduplication de ce repository considère comme la même entrée.
+      //   ⚠️ CE QUI ÉTAIT INSUFFISANT, ET POURQUOI (mesuré sur `962b0ec`) :
+      //      le contrôle précédent comparait les IDENTIFIANTS
+      //      `courseKey|typePari|source` DANS L'ORDRE. Deux listes peuvent
+      //      porter exactement les mêmes identifiants dans le même ordre et
+      //      des VALEURS entièrement différentes (`predictionIA`, `gagnant`,
+      //      `nbTrouves`, `dateCourse`, …) : la comparaison d'identités aurait
+      //      alors rendu `null`, c'est-à-dire « conforme ». Un contrôle qui
+      //      valide une altération de contenu n'est pas un contrôle.
+      //
+      //   ✅ IL N'Y A AUCUN MÉCANISME À INVENTER : ARB-37 a déjà écrit la
+      //      comparaison de contenu de CE repository — `comparerListes`
+      //      (multiplicités par identité complète + rapprochement par
+      //      `courseKey|typePari` + `champsDivergents` sur 10 champs
+      //      persistés) et `analyserJsonListe` (relecture au niveau MODÈLE).
+      //      On les RÉUTILISE tels quels. Dupliquer cette logique créerait
+      //      deux vérités qui pourraient diverger.
       controle: () => _verifierApplicationRestauration(data),
     );
   }
 
-  /// Vérifie que la charge a été RÉELLEMENT appliquée.
+  /// Vérifie que la charge a été RÉELLEMENT appliquée — en contenu **et** en
+  /// persistance.
   ///
   /// Rend `null` si conforme, sinon une description de l'écart.
   ///
   /// ⚠️ LECTURE SEULE : ne modifie rien, ne déduplique rien, ne recharge rien.
-  String? _verifierApplicationRestauration(Map<String, dynamic> data) {
-    // Identifiants attendus : seules les entrées LISIBLES sont attendues.
-    final attendus = <String>[];
-    for (final item in (data['pronosticResultats'] as List? ?? [])) {
-      try {
-        final r = PronosticResultatUtilisateur.fromJson(
-            item as Map<String, dynamic>);
-        attendus.add('${r.courseKey}|${r.typePari}|${r.source}');
-      } catch (_) {
-        // Entrée illisible : ignorée par conception, donc non attendue.
-      }
+  ///
+  /// ── CE QUI A CHANGÉ, ET POURQUOI (mesuré sur `962b0ec`) ────────────────
+  ///
+  ///   AVANT : deux listes d'identifiants `courseKey|typePari|source`
+  ///   comparées POSITION PAR POSITION. Une telle comparaison ne dit rien des
+  ///   VALEURS : mêmes identifiants, même ordre, contenus différents ⇒
+  ///   « conforme ». Et elle ne dit rien du DISQUE : `_sauvegarder()` avale
+  ///   son exception (l.82-90), donc une écriture perdue produisait elle aussi
+  ///   « conforme ».
+  ///
+  ///   APRÈS — deux constats distincts, tous deux exigés :
+  ///
+  ///   1. CONTENU, par RÉUTILISATION D'ARB-37 (aucune duplication) :
+  ///      `analyserJsonListe` relit la charge AU NIVEAU MODÈLE, puis
+  ///      `comparerListes` confronte la RAM à cette relecture. Il compare les
+  ///      MULTIPLICITÉS par identité complète, RAPPROCHE les divergences de
+  ///      `source`, et sur chaque paire apparie `champsDivergents` — 10 champs
+  ///      persistés, dont `predictionIA`, `arriveePMUComplete`, `gagnant`,
+  ///      `ordreExact`, `nbTrouves`, `nbRequis`, les deux flags d'usage et
+  ///      `dateCourse`. C'est exactement le comparateur qu'ARB-37 a déjà
+  ///      prouvé ; en écrire un second ici créerait deux vérités.
+  ///
+  ///   2. PERSISTANCE, par relecture du stockage APRÈS `reload()` :
+  ///      ⚠️ `reload()` est INDISPENSABLE et n'est pas un détail. Mesuré dans
+  ///      `shared_preferences-2.5.3/lib/src/shared_preferences_legacy.dart`
+  ///      l.178-187 : `_setValue` écrit le CACHE MÉMOIRE avant d'appeler le
+  ///      store. Un `getString` sans `reload()` renverrait donc la valeur même
+  ///      si l'écriture réelle avait échoué — un contrôle nul. `reload()`
+  ///      (l.227-232) vide ce cache puis le remplit DEPUIS le store. C'est le
+  ///      seul canal officiel qui distingue « écrit » de « perdu ».
+  ///
+  ///   ⚠️ CE QUE CE CONTRÔLE NE PROUVE PAS : que l'écriture a atteint le
+  ///      support physique. Sur Android, `SharedPreferences` est asynchrone et
+  ///      la durabilité réelle n'est pas garantie par l'API Dart. Ce qui est
+  ///      prouvé ici est plus étroit et exactement énonçable : « le store
+  ///      expose la valeur attendue après relecture ». Une vérification sur
+  ///      appareil réel reste OBLIGATOIRE et n'est PAS revendiquée ici.
+  Future<String?> _verifierApplicationRestauration(
+      Map<String, dynamic> data) async {
+    // ── 1. CONTENU ───────────────────────────────────────────────────────
+    //  La charge est relue AU NIVEAU MODÈLE, avec la même tolérance que
+    //  `charger()` : une entrée illisible est ignorée — mais elle est COMPTÉE,
+    //  pas perdue en silence. Le compteur évite de confondre « absente parce
+    //  qu'illisible » (conforme à la conception) avec « absente à tort ».
+    final illisibles = <String>[];
+    final disque = PronosticResultatsRepository.analyserJsonListe(
+      data['pronosticResultats'] as List? ?? const [],
+      illisibles: illisibles,
+    );
+    if (illisibles.isNotEmpty) {
+      // Non conforme : la charge contenait des entrées que la restauration ne
+      // pouvait pas appliquer. Une restauration partielle n'est pas une
+      // restauration réussie.
+      return 'résultats : ${illisibles.length} entrée(s) de la charge '
+          'ILLISIBLE(S), donc non appliquée(s) — ${illisibles.first}';
     }
-    final reels = _items
-        .map((e) => '${e.courseKey}|${e.typePari}|${e.source}')
-        .toList();
 
-    if (reels.length != attendus.length) {
-      return 'résultats : ${attendus.length} attendu(s), '
-          '${reels.length} présent(s)';
+    final problemesContenu = PronosticResultatsRepository.comparerListes(
+      ram: _items,
+      disque: disque,
+    );
+    if (problemesContenu.isNotEmpty) {
+      return 'résultats : contenu NON CONFORME après restauration — '
+          '${problemesContenu.length} problème(s), dont : '
+          '${problemesContenu.first}';
     }
-    for (var i = 0; i < attendus.length; i++) {
-      if (reels[i] != attendus[i]) {
-        return 'résultats : identifiant ${attendus[i]} attendu en position '
-            '$i, trouvé ${reels[i]}';
+
+    // ── 2. PERSISTANCE ───────────────────────────────────────────────────
+    //  Le contenu en RAM est conforme. Reste à établir qu'il a été ÉCRIT.
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // ⚠️ `reload()` VIDE le cache puis le remplit depuis le store. Sans lui,
+      //    `getString` lirait le cache que `_setValue` vient d'alimenter AVANT
+      //    même l'écriture — le contrôle ne mesurerait rien.
+      await prefs.reload();
+      final brut = prefs.getString(storageKey);
+      if (brut == null || brut.isEmpty) {
+        return 'résultats : la clé « $storageKey » est ABSENTE du stockage '
+            'après relecture — la sauvegarde n\'a pas abouti';
       }
+      final illisiblesDisque = <String>[];
+      final List<dynamic> decode;
+      try {
+        decode = json.decode(brut) as List? ?? const [];
+      } catch (e) {
+        return 'résultats : la clé « $storageKey » relue n\'est pas un JSON '
+            'exploitable ($e)';
+      }
+      final relu = PronosticResultatsRepository.analyserJsonListe(
+        decode,
+        illisibles: illisiblesDisque,
+      );
+      final problemesDisque = PronosticResultatsRepository.comparerListes(
+        ram: _items,
+        disque: relu,
+      );
+      if (problemesDisque.isNotEmpty) {
+        return 'résultats : PERSISTANCE NON CONFORME — ce qui est relu sur le '
+            'stockage ne correspond pas à ce qui est détenu en mémoire '
+            '(${problemesDisque.length} problème(s), dont : '
+            '${problemesDisque.first})';
+      }
+    } catch (e) {
+      // ⚠️ Une relecture IMPOSSIBLE n'est pas une relecture conforme. Le
+      //    `catch` de `_sauvegarder()` aurait exactement ce visage : on refuse
+      //    donc de conclure à l'application.
+      return 'résultats : persistance NON VÉRIFIABLE ($e) — '
+          'impossible d\'affirmer que la sauvegarde a abouti';
     }
+
     return null;
   }
 
