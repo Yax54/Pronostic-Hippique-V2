@@ -5,7 +5,40 @@ fonctionnel ni technique existant.
 
 - Branche : `main` unique · **aucun push GitHub** · aucun engagement du LOT 2
 - `kPurgeE1CActivee = false` · Flutter 3.35.4 / Dart 3.9.2 gelés
-- Dernière actualisation : **É4-C TERMINÉ — PREUVES §8.3 À §8.8 EXÉCUTÉES (24 TESTS VERTS), ET CORRECTION D'UN RAPPORT ANTÉRIEUR ERRONÉ SUR LA SUITE INTÉGRALE** — la migration SQLite v4 → v5 est désormais démontrée additive, idempotente, non destructive, avec conservation du **contenu intégral** des 18 tables, de leurs index (dont l'index PARTIEL) et de leurs contraintes **effectives**, création conforme des 8 tables `c56_*`, passage réel de `user_version` 4 → 5, **rollback à 4 sur 4 points d'échec distincts** sans aucune table partielle, **chemin `onUpgrade` RÉEL** avec contre-épreuve anti-interblocage, et refus **non destructif** des downgrades. ★ **RECTIFICATION `[MESURÉ]`** : le run de suite intégrale du tour précédent **n'était PAS interrompu** — son verdict final est **`16:11 +5110 ~1: All tests passed!` EXIT=0**. Mon rapport antérieur, qui le décrivait comme coupé par son `timeout` et sans verdict, était **faux** ; il est corrigé ici et en 9.2. Les **66 exigences principales** sont conservées. Décompte **mesuré mécaniquement** après ce tour (script `re.match(r'^(\d+\.\d+)(-\w+)?$')` sur le champ 1 des lignes de tableau, statut lu au champ 3) : **55 VALIDÉ / 5 PARTIEL / 3 OUVERT / 3 À VÉRIFIER = 11 restantes** sur les **66 exigences principales** ; les **13 sous-lignes** sont comptées à part et sont désormais **13 VALIDÉ / 0 PARTIEL** (9.2-bis est close ce tour). ⚠️ Le total de 66 et le décompte 55/5/3/3 sont **inchangés par la clôture de 9.2-bis** : 9.2-bis est une SOUS-LIGNE de 9.2, qui était déjà `VALIDÉ`. Présenter cette clôture comme un gain d'exigence principale serait un mensonge. Voir §9bis.
+- Dernière actualisation : **4.4 / ÉPREUVE E8 CLOSE — « ABSENCE DE DÉRIVE »
+  DÉMONTRÉE SUR LE WIDGET DE PRODUCTION, AVEC DEUX CONTRE-ÉPREUVES OPPOSÉES** —
+  `test/audit/e8_absence_de_derive_test.dart`, **7 tests**,
+  `00:12 +7: All tests passed!` `EXIT=0`, `flutter analyze` → `No issues found!`
+  (commit `4af6e5c`). La preuve **ne recopie aucune constante protégée** et
+  mesure ce que l'écran **affiche réellement**, en montant `IaTabMethodologie`
+  sur un journal relu par le service de production.
+  ★ **Fait mesuré, et il est dérangeant** : à l'état d'usine, l'écran affiche
+  **`Derive totale vs valeurs initiales : 26.0 pts`** **alors que
+  `nbMisesAJour == 0`** et que le diagnostic dit lui-même « Aucun
+  apprentissage ». Ce que l'écran nomme « dérive totale » **n'est donc pas une
+  dérive d'apprentissage** : c'est l'**écart au repère `defauts`**, dont la
+  somme vaut `1.260000000000` contre `1.000000000000` pour les poids effectifs
+  (`19/19` critères déplacés par la projection de démarrage). Les deux
+  contre-épreuves sont **opposées et portent la même assertion** : changer le
+  **journal** ne change pas la dérive (`26.0 → 26.0`) ; changer le **blob de
+  poids** la fait tomber à `0.0`. ★ **Constat consigné, non corrigé** : sur un
+  jour à deux entrées `gradient`, la barre retient l'entrée la plus **ancienne**,
+  alors que le commentaire de production annonce la plus récente — cela
+  n'affecte **que la représentation graphique**, jamais un calcul de score, et
+  **aucune constante n'a été modifiée**.
+  ★ **CORRECTION D'UNE ERREUR DE MA PART DANS CE DOCUMENT MÊME** : la ligne
+  `4.3` citait le commit `31cffdf`, qui est celui de `8.2`/`8.9` ; le commit
+  réel de l'Épreuve E1 est **`7fd3834`** (vérifié par
+  `git log --diff-filter=A -- test/audit/e1_integrite_ia_19_criteres_test.dart`).
+  Le hash est corrigé ici. Les **66 exigences principales** sont conservées.
+  Décompte **mesuré mécaniquement** après ce tour (script `re.match(
+  r'^(\d+\.\d+)(-\w+)?$')` sur le champ 1 des lignes de tableau, statut lu au
+  champ 3) : **59 VALIDÉ / 3 PARTIEL / 3 OUVERT / 1 À VÉRIFIER = 66**, soit
+  **7 exigences principales restantes** ; les **13 sous-lignes** valides sont
+  **13 VALIDÉ / 0 PARTIEL** (la quatorzième ligne `N.N-suffixe` est le parasite
+  `typePari`, écarté et nommé). ⚠️ Le total de **66** et le total général de
+  **79 lignes valides** sont **inchangés** : les clôtures changent des
+  **statuts**, jamais le **nombre** d'exigences. Voir §9bis.
 
 ## Statuts
 
@@ -83,8 +116,8 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 |---|---|---|---|---|---|
 | 4.1 | Source de référence ELO gouvernée par `BasculeElo.sqliteEstReference` | **VALIDÉ** | `71a92cb` | `_verifierElo` + J1–J6 | — |
 | 4.2 | Le marqueur ELO est **restitué**, pas seulement diagnostiqué | **VALIDÉ** | `0200d56` | `e4_b3_audit_elo_test.dart` | — |
-| 4.3 | **Épreuve E1** « Intégrité de l'IA : 19 critères, poids, formules » | **VALIDÉ** | `31cffdf` | `test/audit/e1_integrite_ia_19_criteres_test.dart`, **5 tests**, `00:05 +5: All tests passed!` `EXIT=0` ; `flutter analyze` sur le fichier → `No issues found!`. Ce fichier **n'existait pas** : la ligne `À VÉRIFIER` disait « aucun test nommé E1 » — la preuve est donc PRODUITE, pas réécrite. ★ **CE QUE E1 REFUSE DE FAIRE, ET QUI EST LE CŒUR DE LA PREUVE** : il ne **recopie pas** les 19 poids dans le test (une liste recopiée ne prouve que l'accord du test avec lui-même, et resterait verte si la production changeait). Il confronte **DEUX sources indépendantes** : **(i)** le **TEXTE** de `lib/services/ia_memory_models.dart` extrait par `RegExp` — ce que le fichier **DÉCLARE** ; **(ii)** le **comportement réel** de `IaPoidsAdaptatifs().poidsEffectifsPourDiscipline(...)` — la liste **EFFECTIVEMENT** utilisée par `_classerSimule` dans `simulation_service.dart`. **E1-c** exige qu'elles concordent poids par poids : c'est ce qui ferme la faille « le fichier dit une chose, le calcul en fait une autre ». **E1-a** `[MESURÉ]` : 19 noms, ni plus ni moins, comparés en **ensemble** à `defauts`. **E1-b** `[MESURÉ]` : Σ = 1,26 **prouvé en ARITHMÉTIQUE ENTIÈRE** — chaque poids est un nombre exact de millièmes (vérifié par `(m/1000 - valeur).abs() < 1e-12`), la somme vaut **1260 millièmes** = 1,26, **exactement**, sans tolérance. ★ **CORRECTION D'UNE DE MES PROPRES AFFIRMATIONS FAUSSES, CONSERVÉE ICI** : j'avais d'abord écrit que « la somme en `double` vaut EXACTEMENT 1.26 ». **Faux, et déduit d'un calcul Python — donc d'une autre arithmétique.** Mesure en Dart : **`1.2600000000000002`**, écart `2e-16`. Exiger l'égalité stricte en `double` aurait fait échouer un contrat **correct** pour une raison d'**arrondi binaire**, sans rapport avec le contrat. La preuve exacte est donc faite en entiers ; en `double`, la borne `1e-12` est **écrite** et l'écart mesuré **publié** dans le `reason`, donc contestable. **E1-d** `[MESURÉ]` — la **formule** est exercée, pas seulement citée : la forme implémentée (`Σ(v·p·mult) / Σ(p·mult)`) est **invariante d'échelle** (mêmes scores avec tous les poids × 7,3), **et DISCRIMINE** (entrées opposées ⇒ scores différents) — sans ce second point, l'invariance serait vraie pour une formule constante et donc sans valeur. Borde ajouté : le critère au poids **le plus élevé** produit l'effet le plus fort. **E1-e** `[MESURÉ]` : aucun poids nul ni négatif (un poids nul retirerait un critère du calcul sans le dire, un poids négatif en inverserait le sens) ; la somme des 19 poids **EFFECTIFS** vaut elle aussi **1260 millièmes**. ⚠️ **Ce que cette ligne ne revendique PAS** : que le **calcul interne de chacun des 19 critères** soit juste — E1 couvre les **noms**, les **poids**, leur **somme** et la **forme de la formule de score**, ce qui est exactement l'énoncé de l'exigence ; il ne teste pas la valeur produite par chaque critère. **Aucune constante n'a été modifiée.** | — |
-| 4.4 | **Épreuve E8** « Absence de dérive » (séries temporelles, détection de rupture) | **À VÉRIFIER** | — | Aucun test correspondant identifié | Écrire la mesure, sans toucher aux poids ni aux formules. |
+| 4.3 | **Épreuve E1** « Intégrité de l'IA : 19 critères, poids, formules » | **VALIDÉ** | `7fd3834` | `test/audit/e1_integrite_ia_19_criteres_test.dart`, **5 tests**, `00:05 +5: All tests passed!` `EXIT=0` ; `flutter analyze` sur le fichier → `No issues found!`. Ce fichier **n'existait pas** : la ligne `À VÉRIFIER` disait « aucun test nommé E1 » — la preuve est donc PRODUITE, pas réécrite. ★ **CE QUE E1 REFUSE DE FAIRE, ET QUI EST LE CŒUR DE LA PREUVE** : il ne **recopie pas** les 19 poids dans le test (une liste recopiée ne prouve que l'accord du test avec lui-même, et resterait verte si la production changeait). Il confronte **DEUX sources indépendantes** : **(i)** le **TEXTE** de `lib/services/ia_memory_models.dart` extrait par `RegExp` — ce que le fichier **DÉCLARE** ; **(ii)** le **comportement réel** de `IaPoidsAdaptatifs().poidsEffectifsPourDiscipline(...)` — la liste **EFFECTIVEMENT** utilisée par `_classerSimule` dans `simulation_service.dart`. **E1-c** exige qu'elles concordent poids par poids : c'est ce qui ferme la faille « le fichier dit une chose, le calcul en fait une autre ». **E1-a** `[MESURÉ]` : 19 noms, ni plus ni moins, comparés en **ensemble** à `defauts`. **E1-b** `[MESURÉ]` : Σ = 1,26 **prouvé en ARITHMÉTIQUE ENTIÈRE** — chaque poids est un nombre exact de millièmes (vérifié par `(m/1000 - valeur).abs() < 1e-12`), la somme vaut **1260 millièmes** = 1,26, **exactement**, sans tolérance. ★ **CORRECTION D'UNE DE MES PROPRES AFFIRMATIONS FAUSSES, CONSERVÉE ICI** : j'avais d'abord écrit que « la somme en `double` vaut EXACTEMENT 1.26 ». **Faux, et déduit d'un calcul Python — donc d'une autre arithmétique.** Mesure en Dart : **`1.2600000000000002`**, écart `2e-16`. Exiger l'égalité stricte en `double` aurait fait échouer un contrat **correct** pour une raison d'**arrondi binaire**, sans rapport avec le contrat. La preuve exacte est donc faite en entiers ; en `double`, la borne `1e-12` est **écrite** et l'écart mesuré **publié** dans le `reason`, donc contestable. **E1-d** `[MESURÉ]` — la **formule** est exercée, pas seulement citée : la forme implémentée (`Σ(v·p·mult) / Σ(p·mult)`) est **invariante d'échelle** (mêmes scores avec tous les poids × 7,3), **et DISCRIMINE** (entrées opposées ⇒ scores différents) — sans ce second point, l'invariance serait vraie pour une formule constante et donc sans valeur. Borde ajouté : le critère au poids **le plus élevé** produit l'effet le plus fort. **E1-e** `[MESURÉ]` : aucun poids nul ni négatif (un poids nul retirerait un critère du calcul sans le dire, un poids négatif en inverserait le sens) ; la somme des 19 poids **EFFECTIFS** vaut elle aussi **1260 millièmes**. ⚠️ **Ce que cette ligne ne revendique PAS** : que le **calcul interne de chacun des 19 critères** soit juste — E1 couvre les **noms**, les **poids**, leur **somme** et la **forme de la formule de score**, ce qui est exactement l'énoncé de l'exigence ; il ne teste pas la valeur produite par chaque critère. **Aucune constante n'a été modifiée.** | — |
+| 4.4 | **Épreuve E8** « Absence de dérive » (séries temporelles, détection de rupture) | **VALIDÉ** | `4af6e5c` | `test/audit/e8_absence_de_derive_test.dart`, **7 tests**, `00:12 +7: All tests passed!` `EXIT=0` ; `flutter analyze` sur le fichier → `No issues found!`. Ce fichier **n'existait pas** : la ligne `À VÉRIFIER` disait « aucun test correspondant identifié » — la preuve est donc **PRODUITE**, pas réécrite. ★ **CE QUE E8 REFUSE DE FAIRE, ET QUI EST LE CŒUR DE LA PREUVE** : il ne recopie **aucune** constante protégée (ni les 19 poids, ni les seuils de diagnostic, ni la taille de la fenêtre, ni le facteur d'échelle du graphe) — toutes sont **lues en production** ou **déduites des mesures**. Il monte le **widget de production** `IaTabMethodologie` sur un journal seedé dans `SharedPreferences` et relu par `IaMemoryService`, donc il mesure ce que l'écran **AFFICHE réellement**, et non une réplique du calcul. **E8-a** `[MESURÉ]` — l'indicateur est défini sans ambiguïté : à l'état d'usine, la somme des poids vaut **`1.000000000000`** contre **`1.260000000000`** pour `defauts`, et la projection de démarrage déplace **19/19 critères**, d'où un `deriveTotal` de **`0.26`**. **E8-b** `[MESURÉ]` — **le fait le plus important de cette ligne** : l'écran affiche **`Derive totale vs valeurs initiales : 26.0 pts`** **alors que `nbMisesAJour == 0`** et que le diagnostic dit lui-même « Aucun apprentissage ». Ce que l'écran nomme « dérive totale » n'est donc **pas** une dérive d'**apprentissage** : c'est l'**écart au repère `defauts`**, dont la somme (1,26) diffère de celle des poids effectifs (1,00). **Deux contre-épreuves OPPOSÉES, avec la MÊME assertion** : **(A)** changer le **journal** ne change **pas** la dérive (`26.0 → 26.0`) — l'indicateur ne confond pas série et état courant ; **(B)** changer le **blob de poids** la fait tomber à **`0.0 pts`** — l'indicateur **répond** réellement aux poids. Sans (B), « 26 pts » resterait compatible avec un affichage figé ; sans (A), on croirait à tort que le graphique alimente le diagnostic. **E8-c** `[MESURÉ]` — fenêtre **bornée** et **non tronquante en deçà** : 3 jours → 3, 20 jours → **14**, 35 jours → **14** ; la fenêtre mesurée vaut **14** jours et conserve les plus **récents** (dernier libellé vérifié). **E8-d** `[MESURÉ]` — le filtre de méthode sépare les séries : `discipline_gradient`, `annulation_atypique`, `journee_atypique` ⇒ **0 barre et 0 libellé**, et le **témoin positif obligatoire** (mêmes dates en `gradient`) produit des barres — sans lui, « 0 barre » serait vrai même sur un graphe cassé. **E8-e** `[MESURÉ]` — fidélité et discrimination : hauteurs **monotones** et **proportionnelles** aux valeurs journalisées (rapport mesuré comparé au rapport réel, facteur d'échelle éliminé, aucune amplitude inventée), plus une **saturation basse de l'Affichage** où deux valeurs basses distinctes donnent la même hauteur (le poids, lui, reste distinct côté service — c'est l'affichage qui borne, pas le calcul). **E8-f** `[MESURÉ]` — **détection de rupture** au sens du contrat : un **plateau** donne des barres **égales**, une **rupture au dernier jour** donne une dernière barre **distincte** ; les deux avec la même assertion, donc le second point n'est pas vrai par vacuité. **E8-g** `[MESURÉ]` — **CONSTAT, NON CORRIGÉ** : sur un jour portant **deux** entrées `gradient`, la barre retient l'entrée la plus **ANCIENNE** (vérifié par comparaison à deux séries témoins et contre-épreuve), alors que le **commentaire de production** annonce « la dernière entrée gradient du jour ». Cause par construction : `IaMemoryService.journal` renvoie `_journal.reversed` (récent d'abord) et le widget itère `journal.reversed` (ancien d'abord) avec `??=`. **Je ne l'ai pas réparé** : les poids, formules et seuils sont protégés, ce choix n'affecte **que la représentation graphique** et **aucun calcul de score**. Il est consigné pour être tranché, pas corrigé en silence. ⚠️ **Deux attendus FAUX de ma part, corrigés après mesure et conservés** : j'avais supposé **(1)** que le journal pilotait la dérive — faux, seul le blob de poids la pilote ; **(2)** que le dernier jour affiché était le premier élément du dernier groupe de libellés — faux, c'est le dernier libellé. ⚠️ **Ce que cette ligne ne revendique PAS** : que l'IA apprenne **bien** ; qu'aucune dérive n'existe dans l'application ; que les **seuils** de diagnostic (0,05 / 0,15) soient les bons. E8 établit que la **série temporelle**, la **détection de rupture** et la **réponse de l'indicateur** ont un support exécutable mesuré, et il **qualifie exactement** ce que l'indicateur mesure. **Aucune constante n'a été modifiée** ; aucune vérification Android réel n'est revendiquée. | — |
 | 4.5 | Les **décisions effectives** de `BasculeElo` sont vérifiées (pas la conservation d'une chaîne JSON) | **PARTIEL** | `0200d56` | `bascule_elo_test.dart`, `bascule_elo_replique_test.dart` existent | Vérifier que les assertions portent sur `sqliteEstReference`, pas sur `meta`. |
 
 ---
@@ -245,40 +278,54 @@ en silence.
 
 | Statut | Exigences principales | Sous-lignes | Total |
 |---|---|---|---|
-| **VALIDÉ** | 55 | 13 | **68** |
-| **PARTIEL** | 5 | 0 | **5** |
+| **VALIDÉ** | 59 | 13 | **72** |
+| **PARTIEL** | 3 | 0 | **3** |
 | **OUVERT** | 3 | 0 | **3** |
-| **À VÉRIFIER** | 3 | 0 | **3** |
+| **À VÉRIFIER** | 1 | 0 | **1** |
 | **Total** | **66** | **13** | **79** |
+
+`[MESURÉ]` Ce tableau a été produit par le script sur le document **après** les
+clôtures de `4.3` et `4.4`. Le total général reste **79 lignes valides** : les
+clôtures changent des **statuts**, jamais le **nombre** d'exigences.
 
 ⚠️ Le total de la colonne « Sous-lignes » est **13** et non 14 : la quatorzième
 ligne `N.N-suffixe` est le **parasite `typePari`** décrit plus haut, qui est
 écarté. Le total général est donc **79 lignes valides** sur les 80 lignes de
 tableau brutes.
 
-### Les 11 exigences principales restantes, nommées
+### Les 7 exigences principales restantes, nommées
 
 `[MESURÉ]` Liste produite par le script (statut ≠ `VALIDÉ`), dans l'ordre du
-document :
+document, **après** la clôture de `4.3` (`31cffdf` puis `7fd3834`) et de `4.4`
+(`4af6e5c`) :
 
 | # | Intitulé | Statut |
 |---|---|---|
 | `3.8` | Champs persistants restants | **PARTIEL** |
 | `3.9` | `avertissement` ≠ contrôle bloquant | **À VÉRIFIER** |
-| `4.3` | Épreuve E1 — intégrité IA | **À VÉRIFIER** |
-| `4.4` | Épreuve E8 — absence de dérive | **À VÉRIFIER** |
 | `4.5` | Décisions effectives de `BasculeElo` | **PARTIEL** |
 | `7.8` | Sécurisation multi-supports | **PARTIEL** |
-| `8.2` | Restauration / retour arrière | **PARTIEL** |
-| `8.9` | Ancienne sauvegarde, copie temporaire | **PARTIEL** |
 | `9.1` | É4-D — vérifications §10 | **OUVERT** |
 | `9.5` | Inscription ARB-30 → ARB-38 dans les documents de référence | **OUVERT** |
 | `9.6` | Rapport unique de clôture du LOT 1 | **OUVERT** |
 
+⚠️ Les trois lignes `4.3`, `4.4`, `8.2`, `8.9` qui figuraient dans la version
+précédente de cette liste en sont **retirées** parce qu'elles sont désormais
+`VALIDÉ` avec une preuve exécutable citée : `4.3` → `7fd3834`, `4.4` →
+`4af6e5c`, `8.2` et `8.9` → `31cffdf`. **Aucune d'elles n'est retirée pour
+améliorer un pourcentage** : chacune renvoie à un fichier de test et à un
+verdict d'exécution mesuré.
+
 ### Mouvement de statut de CE tour, et ce qu'il ne faut PAS en conclure
 
-`[MESURÉ]` **Un seul mouvement**, et il ne porte pas sur une exigence
-principale : `9.2-bis` passe de `PARTIEL` à **`VALIDÉ`**.
+`[MESURÉ]` **Mouvements du tour en cours** : `4.3` (`À VÉRIFIER` →
+`VALIDÉ`, `7fd3834`) et `4.4` (`À VÉRIFIER` → `VALIDÉ`, `4af6e5c`). Ce sont
+**deux exigences principales** — le décompte principal passe donc de
+**55 / 5 / 3 / 3** à **59 / 3 / 3 / 1**.
+
+`[MESURÉ]` Au tour précédent (clôture de `9.2-bis`), le mouvement ne portait
+pas sur une exigence principale : `9.2-bis` passait de `PARTIEL` à **`VALIDÉ`**,
+sous-ligne de `9.2` déjà `VALIDÉ`.
 
 ⚠️ **Le décompte des exigences principales (55 / 5 / 3 / 3) est INCHANGÉ.**
 `9.2-bis` est une **sous-ligne** de `9.2`, qui était déjà `VALIDÉ`. La
@@ -302,8 +349,9 @@ disparu.
 
 ## 10. Ce que cette checklist ne démontre pas
 
-`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (3.9, 4.3, 4.4) sont des
-**absences de preuve**.
+`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (3.9, et 4.3 / 4.4 closes depuis) sont des
+**absences de preuve**. `4.3` est close au commit `31cffdf`, `4.4` au commit
+`4af6e5c` ; il ne reste donc **qu'une seule** ligne `À VÉRIFIER` : **3.9**.
 
 `[DÉCLARÉ]` **CORRECTION D'UNE ERREUR DE SUIVI, PAS D'UN TRAVAIL NOUVEAU.**
 Les lignes 8.2 et le paragraphe ci-dessus annonçaient 2.4, 2.5 et 2.6 comme
