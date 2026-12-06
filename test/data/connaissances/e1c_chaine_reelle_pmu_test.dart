@@ -48,6 +48,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/data/connaissances/_adapters/schema_sqlite.dart'
+    show kVersionSchema;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
@@ -498,7 +500,13 @@ void main() {
 
     // INTÉGRITÉ : la table `courses` est intacte et le schéma inchangé.
     expect(await depot.compterCourses(), greaterThan(0));
-    expect(await depot.versionSchema(), 4);
+    // ⚠️ CORRIGÉ APRÈS É4-C : le littéral `4` mesurait « le socle est en v4 ».
+    //    É4-C l'a porté à 5 (exigence 8.1). Le CONTRAT visé ici reste entier et
+    //    devient même plus strict : une SUPPRESSION DE LIGNES ne doit entraîner
+    //    AUCUNE migration de schéma. On compare donc à `kVersionSchema`.
+    expect(await depot.versionSchema(), kVersionSchema,
+        reason: 'une purge de lignes ne doit jamais faire bouger la version du '
+            'schéma');
   });
 
   // ═════════════════════════════════════════════════════════════════════════

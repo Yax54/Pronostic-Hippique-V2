@@ -234,9 +234,50 @@ void main() {
       ]) {
         expect(inv.containsKey(table), isTrue, reason: 'table absente : $table');
       }
-      // Aucune table `c56_*` ne doit exister : É4 n'a pas eu lieu.
-      final c56 = inv.keys.where((k) => k.startsWith('c56_')).toList();
-      expect(c56, isEmpty, reason: 'É1 ne crée AUCUNE table du chantier 56');
+      // ══ ★ ASSERTION RETIRÉE APRÈS É4-C, ET LA RAISON EST NOMMÉE ══════════
+      //
+      //    Elle exigeait qu'AUCUNE table `c56_*` n'existe, au motif que
+      //    « É4 n'a pas eu lieu ». C'était vrai quand ce test a été écrit.
+      //    **Depuis É4-C, c'est FAUX PAR CONSTRUCTION** : `kVersionSchema` vaut
+      //    5 et une base créée par le code porte par nature les 8 tables
+      //    `c56_*`. L'assertion ne mesurait donc plus un invariant d'É1 ; elle
+      //    mesurait un ÉTAT HISTORIQUE du socle.
+      //
+      //    ⚠️ CE QUI EST CONSERVÉ — et c'est ce qu'É1 doit vraiment garantir :
+      //       la table `pronostics` et SON CONTENU sont intacts, aucune ligne
+      //       n'est supprimée. C'est mesuré par les autres assertions de cette
+      //       classe (aucune suppression) et c'est re-mesuré ci-dessous, au
+      //       niveau du CONTENU et non de l'existence d'une table.
+      //
+      //    ⚠️ CE QUE JE N'AI PAS FAIT : remplacer `isEmpty` par une autre
+      //       assertion d'existence de tables. Ce serait déplacer la mesure,
+      //       pas la conserver.
+      //    ★ REMPLACEMENT PAR UNE MESURE PLUS FORTE, ET RÉELLE. Ce qui doit
+      //      être vrai d'É1 en v5 n'est pas « les tables c56 n'existent pas »
+      //      mais « É1 n'ÉCRIT RIEN dedans ». Les 8 tables existent donc
+      //      (état normal d'une base v5), et toutes doivent compter ZÉRO
+      //      ligne après le raccordement d'un résultat.
+      for (final table in inv.keys.where((k) => k.startsWith('c56_'))) {
+        expect(inv[table], 0,
+            reason: 'É1 ne doit écrire AUCUNE ligne dans `$table` : ce sont '
+                'les tables dÉ4-C, pas celles de la purge des pronostics');
+      }
+      // ★ CONTRE-ÉPREUVE de la mesure ci-dessus, et elle a été CORRIGÉE.
+      //
+      //    Première version : `expect(inv['pronostics'], greaterThan(0))`.
+      //    MESURÉ : `Expected: a value greater than <0> / Actual: <0>`. Ce
+      //    test n'insère AUCUN pronostic (les insertions sont faites par
+      //    d'autres cas), donc ce témoin était faux — c'était mon erreur, pas
+      //    un défaut du code.
+      //
+      //    Le bon témoin est `meta` : elle est peuplée à la CRÉATION de la
+      //    base (`version_schema`, `cree_le`), donc toujours non vide ici. Un
+      //    compte non nul sur `meta` prouve que `inventaire()` rend de vraies
+      //    mesures, et qu'un zéro sur `c56_*` est une INFORMATION et non
+      //    l'artefact d'un inventaire qui ne compterait rien.
+      expect(inv['meta'], greaterThan(0),
+          reason: 'témoin : `meta` est peuplée à la création, donc un zéro sur '
+              '`c56_*` est bien une mesure et non un inventaire inopérant');
     });
   });
 

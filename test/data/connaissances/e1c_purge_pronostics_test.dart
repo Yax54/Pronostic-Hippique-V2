@@ -22,6 +22,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/data/connaissances/_adapters/schema_sqlite.dart'
+    show kVersionSchema;
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart';
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
@@ -973,8 +975,27 @@ void main() {
   //  GROUPE O — PROTECTIONS NON ENTOMMÉES
   // ═════════════════════════════════════════════════════════════════════════
   group('O — ce qui ne doit pas avoir changé', () {
-    test('O1 — le schéma reste en version 4 (aucune migration)', () async {
-      expect(await depot.versionSchema(), 4);
+    test('O1 — le schéma reste à la version COURANTE (aucune migration '
+        'parasite pendant la purge)', () async {
+      // ⚠️ CORRIGÉ APRÈS É4-C, ET LA RAISON EST MESURÉE, PAS ARRANGÉE.
+      //
+      //    Cette assertion portait sur le LITTÉRAL `4`. Or É4-C a porté
+      //    `kVersionSchema` de 4 à 5, avec l'autorisation explicite de
+      //    l'exigence 8.1 (« Autorisation de passer kVersionSchema 4 → 5 »).
+      //    Le littéral 4 ne mesurait donc plus « aucune migration parasite » :
+      //    il mesurait « le socle n'a pas évolué », ce qui est faux par
+      //    construction depuis É4-C.
+      //
+      // ⚠️ CE QUI EST CONSERVÉ, ET QUI EST LE VRAI CONTRAT : la purge
+      //    n'entraîne AUCUNE migration. C'est-à-dire que la version de la base
+      //    reste EXACTEMENT celle que le code attend — ni plus, ni moins. La
+      //    comparaison porte donc sur `kVersionSchema`, et elle est PLUS
+      //    STRICTE qu'avant : un littéral 4 aurait échoué même si le socle
+      //    avait légitimement évolué, tandis qu'une base restée en 4 alors que
+      //    le code attend 5 échoue toujours ici.
+      expect(await depot.versionSchema(), kVersionSchema,
+          reason: 'la purge ne doit entraîner aucune migration : la base doit '
+              'rester exactement à la version attendue par le code');
     });
 
     test('O2 — les pronostics portant un résultat sont tous conservés',

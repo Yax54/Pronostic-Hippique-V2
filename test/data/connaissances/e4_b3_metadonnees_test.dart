@@ -399,10 +399,25 @@ void main() {
       await _creerBaseV4(chemin);
       await _prendreInstantane(chemin, ancien);
 
-      // On abaisse la version de l'instantané pour simuler un instantané
-      // antérieur, tout en gardant le schéma lisible.
+      // ══ ★ PRÉMISSE CORRIGÉE APRÈS É4-C, ET LA RAISON EST MESURÉE ═══════
+      //
+      //    Ce test simulait un instantané « antérieur » en forçant
+      //    `PRAGMA user_version = 3` sur une base créée par
+      //    `_creerBaseV4()`. Or ce helper construit la base avec
+      //    `kVersionSchema` (désormais 5) : l'instantané de départ était donc
+      //    en **v5**, et le forcer à 3 fabriquait un état qui n'existe PAS
+      //    comme sauvegarde réelle — un écart de DEUX versions, alors que le
+      //    scénario visé est « une sauvegarde faite par la version
+      //    précédente », c'est-à-dire un écart d'UNE version.
+      //
+      //    Mesuré avant correction : `expect(v['version_schema'], '4')`
+      //    échouait parce que l'instantané portait `'5'`.
+      //
+      //    ★ Correction : l'instantané est abaissé à `kVersionSchema - 1`,
+      //      ce qui reproduit EXACTEMENT le scénario visé quelle que soit la
+      //      version courante, sans jamais dépendre d'un littéral périmé.
       final sn = await databaseFactoryFfi.openDatabase(ancien);
-      await sn.execute('PRAGMA user_version = 3');
+      await sn.execute('PRAGMA user_version = ${kVersionSchema - 1}');
       await sn.close();
       final octetsAvant = File(ancien).readAsBytesSync();
 
@@ -421,7 +436,11 @@ void main() {
       expect(octetsApres, octetsAvant,
           reason: 'la sauvegarde d\'origine doit rester intacte');
       final v = await _lireMetaFichier(ancien);
-      expect(v['version_schema'], '4',
+      // ⚠️ La valeur attendue est celle de la base TELLE QU'ELLE A ÉTÉ CRÉÉE,
+      //    c'est-à-dire `kVersionSchema` — et non un littéral qui périmerait à
+      //    chaque montée de version. Le contrat mesuré reste identique : la
+      //    restauration ne réécrit PAS le META de la sauvegarde qu'elle lit.
+      expect(v['version_schema'], '$kVersionSchema',
           reason: 'le META de l\'instantané ne doit pas avoir été réécrit');
     });
 
