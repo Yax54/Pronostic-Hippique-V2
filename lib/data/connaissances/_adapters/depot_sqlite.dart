@@ -2496,14 +2496,28 @@ class DepotSqlite implements DepotConnaissances {
   ///
   /// ══ LE DÉFAUT QUE CETTE FONCTION REND MESURABLE ══════════════════════════
   ///
-  ///   `[MESURÉ]` `kPolitiqueMeta` n'est lu QUE par sa propre énumération dans
-  ///   le diagnostic (`:4200`, `for (final e in kPolitiqueMeta.entries)`).
-  ///   Aucun chemin d'exécution ne le consulte pour DÉCIDER. Le geste réel est
-  ///   porté par deux autres tables :
+  ///   `[MESURÉ]` AVANT LE CORRECTIF 1.13 : `kPolitiqueMeta` n'était lu QUE par
+  ///   sa propre énumération dans le diagnostic (`:4200` à l'époque,
+  ///   `for (final e in kPolitiqueMeta.entries)`). Aucun chemin d'exécution ne
+  ///   le consultait pour DÉCIDER. Le geste réel est porté par deux autres
+  ///   tables :
   ///
   ///     * [kCurseursReinitialisesARestauration] (2 clés) — la
   ///       « réinitialisation » ;
   ///     * [kMetaExcluesDeLaRestitutionFidele] (3 clés) — la « conservation ».
+  ///
+  ///   ★ 1.13 — CE N'EST PLUS ENTIÈREMENT VRAI, ET LA DIFFÉRENCE COMPTE.
+  ///   Le chemin de RÉINITIALISATION consulte désormais `kPolitiqueMeta` comme
+  ///   SECOND FILTRE : une clé n'est remise à zéro que si elle est à la fois
+  ///   voulue par le protocole ET déclarée `reinitialisee`. Les deux sources
+  ///   restent DISTINCTES — c'est ce qui permet à leur divergence d'être
+  ///   détectée au lieu d'être invisible — mais la politique GOUVERNE au lieu
+  ///   d'être purement documentaire. La « conservation » de son côté reste
+  ///   portée par [kMetaExcluesDeLaRestitutionFidele] seule.
+  ///   `[DÉRIVÉ]` Sur l'état actuel des constantes, l'ensemble déclaré et
+  ///   l'ensemble du geste sont égaux (assertion ARB-38 Q2b), donc le filtre
+  ///   laisse passer toutes les clés : comportement observable IDENTIQUE,
+  ///   vérifié par test et non supposé.
   ///
   ///   Deux sources de vérité pour une même décision. Elles peuvent donc
   ///   DIVERGER sans que rien ne le signale : une clé déclarée `reevaluee`
@@ -4104,14 +4118,79 @@ class DepotSqlite implements DepotConnaissances {
             }
           } else {
             final maintenant = DateTime.now().toUtc().toIso8601String();
+            // ★ 1.13 — LE GESTE DE RÉINITIALISATION EST DÉSORMAIS GOUVERNÉ
+            //   PAR LA POLITIQUE DÉCLARÉE.
+            //
+            //   ══ LE DÉFAUT CORRIGÉ, ET SA MESURE ══════════════════════════
+            //
+            //   `[MESURÉ]` avant ce correctif, `kPolitiqueMeta` n'était lue QUE
+            //   par sa propre énumération dans le diagnostic (`:4399`). Aucun
+            //   chemin d'exécution ne la consultait pour décider. Conséquence
+            //   concrète : une clé déclarée `conservee` ou `reevaluee` mais
+            //   présente dans `kCurseursReinitialisesARestauration` aurait été
+            //   REMISE À ZÉRO quand même. La politique déclarée ne gouvernait
+            //   donc rien, et le geste gouvernait seul.
+            //
+            //   ══ CE QUE LA CORRECTION FAIT, ET CE QU'ELLE NE FAIT PAS ══════
+            //
+            //   ✅ Elle ne REMPLACE PAS la table de geste : elle en fait un
+            //      SECOND FILTRE. Une clé n'est réinitialisée que si elle est
+            //      à la fois VOULUE par le protocole (table de geste) et
+            //      AUTORISÉE par la politique déclarée. Les deux sources
+            //      restent distinctes — c'est ce qui permet à leur divergence
+            //      d'être détectée (ARB-38 Q1a) au lieu d'être invisible.
+            //   ✅ Le FORMAT de la valeur vient TOUJOURS de la table de geste :
+            //      c'est elle qui porte le format natif du lecteur. La politique
+            //      dit « oui / non », jamais « quelle valeur ».
+            //   ✅ Une divergence est TRACÉE et rendue inopérante : la clé n'est
+            //      pas réinitialisée, et l'écart est publié.
+            //   ❌ Elle ne change AUCUNE valeur de politique, ni aucun format,
+            //      ni aucun quota. `[DÉRIVÉ]` Sur l'état actuel des constantes,
+            //      l'ensemble déclaré `reinitialisee` est EXACTEMENT l'ensemble
+            //      du geste (assertion ARB-38 Q2b), donc ce filtre laisse passer
+            //      la totalité des clés : le comportement observable est
+            //      IDENTIQUE. C'est vérifié par contre-épreuve de test, pas
+            //      supposé.
+            //
+            //   ⚠️ Si l'écart survenait, REFUSER est la seule issue
+            //      non destructive : réinitialiser violerait la politique,
+            //      sauter silencieusement créerait un état qu'aucune des deux
+            //      tables ne décrit. Le refus annule la transaction, donc la
+            //      base reste intacte.
+            final reinitialisationsAutorisees =
+                <MapEntry<String, String>>[];
+            final reinitialisationsRefusees = <String>[];
+            for (final entree
+                in kCurseursReinitialisesARestauration.entries) {
+              final declaree = kPolitiqueMeta[entree.key];
+              if (declaree == MetaPolitique.reinitialisee) {
+                reinitialisationsAutorisees.add(entree);
+              } else {
+                reinitialisationsRefusees.add(
+                  '${entree.key} (déclarée '
+                  '`${declaree?.name ?? "ABSENTE de kPolitiqueMeta"}`)',
+                );
+              }
+            }
+            if (reinitialisationsRefusees.isNotEmpty) {
+              throw StateError(
+                'restauration refusée : la politique déclarée dans '
+                'kPolitiqueMeta n\'autorise pas la réinitialisation de '
+                '${reinitialisationsRefusees.length} clé(s) pourtant présentes '
+                'dans kCurseursReinitialisesARestauration : '
+                '${reinitialisationsRefusees.join(" ; ")}. '
+                'Réinitialiser violerait la politique ; sauter silencieusement '
+                'produirait un état qu\'aucune des deux tables ne décrit. '
+                'La transaction est annulée : la base reste intacte.',
+              );
+            }
             // ★ É4-B3 — LE FORMAT VIENT DE `kCurseursReinitialisesARestauration`,
             //   qui porte la valeur CONFORME au lecteur de chaque clé. Écrire un
             //   `'0'` uniforme était un raccourci non démontré : pour
             //   `e1c_purge_curseur` — qui attend un JSON — cela produisait une
             //   valeur illisible, traitée comme « tout réexaminer » par
             //   dégradation et non par contrat.
-            for (final entree
-                in kCurseursReinitialisesARestauration.entries) {
+            for (final entree in reinitialisationsAutorisees) {
               await _executeur.insert(
                 tableMeta,
                 <String, Object?>{

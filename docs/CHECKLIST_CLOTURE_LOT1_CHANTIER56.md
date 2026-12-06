@@ -108,7 +108,7 @@ sur le statut de `kPolitiqueMeta`, qui est **documentaire, non décisionnel**.
 | 6.2 | Ordre de **suppression** inverse exact | **VALIDÉ** | `d41983f`, `1027a7f` | Fixtures A–F, 10 tests | — |
 | 6.3 | Refus **non destructif** des dépendances hors périmètre | **VALIDÉ** | `d41983f` | Fixtures A–F | — |
 | 6.4 | Vérification de la **structure réelle** de l'instantané (colonnes), un numéro de version ne suffisant pas | **VALIDÉ** | `8a20320` | É4-B3 §4/§5 | — |
-| 6.5 | Contrôles structurels **FK, UNIQUE, DEFAULT, triggers** avec compatibilité **démontrée** | **VALIDÉ** | `(voir 9.3-quater)` | `e4_b4_s65_compatibilite_structurelle_test.dart` — **11 tests, 11 réussis** : A1–A2, B1–B4, C1–C2, D1–D3. Détail §9.3-quater | — |
+| 6.5 | Contrôles structurels **FK, UNIQUE, DEFAULT, triggers** avec compatibilité **démontrée** | **VALIDÉ** | `c1133d1` | `e4_b4_s65_compatibilite_structurelle_test.dart` — **11 tests, 11 réussis** : A1–A2, B1–B4, C1–C2, D1–D3. Détail §9.3-quater | — |
 
 ---
 
