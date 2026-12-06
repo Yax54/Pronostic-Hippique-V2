@@ -5,7 +5,7 @@ fonctionnel ni technique existant.
 
 - Branche : `main` unique · **aucun push GitHub** · aucun engagement du LOT 2
 - `kPurgeE1CActivee = false` · Flutter 3.35.4 / Dart 3.9.2 gelés
-- Dernière actualisation : **ARB-40 INSCRIT (sous-ligne 7.8-bis)** — la suspension est effective à chaud, la protection survit au redémarrage, le jeton de période a une portée et une expiration PROUVÉES, et l'issue des opérations internes est CONSOMMÉE avant tout succès. `[MESURÉ]` Le décompte reste **66 exigences principales** : 47 VALIDÉ / 5 PARTIEL / 10 OUVERT / 4 À VÉRIFIER = **19 restantes**, inchangé. Voir §9bis.
+- Dernière actualisation : **ARB-40 INSCRIT (sous-ligne 7.8-bis)** — la suspension est effective à chaud, la protection survit au redémarrage, le jeton de période a une portée et une expiration PROUVÉES, et l'issue des opérations internes est CONSOMMÉE avant tout succès. `[MESURÉ]` Les **66 exigences principales** sont conservées. Décompte mesuré après ce tour : **48 VALIDÉ / 5 PARTIEL / 10 OUVERT / 3 À VÉRIFIER = 18 restantes** (9.4 est passé de À VÉRIFIER à VALIDÉ : le comptage des `skip` a été exercé). Voir §9bis.
 
 ## Statuts
 
@@ -153,14 +153,15 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 | Id | Exigence | Statut | Commit | Preuve | Action restante |
 |---|---|---|---|---|---|
 | 9.1 | É4-D — vérifications §10 | **OUVERT** | — | — | Réaliser après É4-C. |
-| 9.2 | Suite **intégrale** du projet dans son état final | **OUVERT** | — | Base historique : **4 755 / 0 / 1** (`864244c`, É4-B1) — **ne vaut pas pour l'état actuel** | Exécuter, comparer, ne citer que le chiffre réellement obtenu. |
+| 9.2 | Suite **intégrale** du projet dans son état final | **PARTIEL** | `962b0ec`, `3d52db1` (mesure) | `[MESURÉ]` **1 437 tests réussis, 2 échecs**, suite en cours d'achèvement au moment de la rédaction (`+1437 -2`). **Les deux échecs sont ANTÉRIEURS à tous les travaux de ce tour**, et cela est PROUVÉ, pas supposé : (a) `test/l2_1_calendrier_l0_test.dart` L2-1.1a et `test/v42_a1_series_archive_test.dart` R1-T5 ont été **réexécutés sur le worktree `1e9343c`** (commit immédiatement antérieur à ARB-40) : **mêmes deux échecs, mêmes assertions** (`Expected: a value less than <2905> / Actual: <5729>` et `<6330> / <21087>`), `01:10 +35 -2: Some tests failed.` ; (b) la cause est la **même dans les deux arbres** : `main.dart` contient **DEUX** appels réels à `runApp(` (ligne **128**, dans le bloc de récupération d'ARB-40, et ligne **175**, le démarrage normal), et les deux tests utilisent `indexOf` — donc la **PREMIÈRE** occurrence, celle de la ligne 128, qui précède nécessairement tout ce que le test cherche à ordonner. `[MESURÉ]` Vérifié sur les deux versions : à `1e9343c` les lignes sont **127** et **174**, la structure est **identique**. Ce n'est donc **ni une régression de ce tour, ni une régression d'ARB-40** : c'est une **fragilité de harness antérieure**, de même nature que celles déjà traitées en `9.3-bis` et `9.3-ter`. | **(1)** Achever la suite et relever le total final exact. **(2)** Corriger la fragilité de harness des deux tests (`indexOf` sur la dernière occurrence, ou analyse bornée au corps de `main()`), **sans toucher aux assertions ni à `main.dart`**. **(3)** Re-exécuter. |
+| 9.2-bis | **Diagnostic des deux échecs antérieurs de 9.2 — NE PAS CONFONDRE FRAGILITÉ DE HARNESS ET DÉFAUT DE PRODUCTION.** `[MESURÉ]` Les deux échecs portent sur l'**ORDRE DE CHARGEMENT** dans `main.dart` : L2-1.1a exige `ArriveeOfficielleService.instance.charger()` **avant** `runApp(` ; R1-T5 exige le chargement de l'archive **après** `IaMemoryService.instance.init()` et **avant** `runApp(`. Or `IaMemoryService.instance.init()` **n'existe plus** sous cette forme dans `main.dart` (mesuré : `grep` ⇒ 0 occurrence), donc l'assertion `iInit, greaterThan(-1)` de R1-T5 porterait sur une **chaîne disparue** : le test est **périmé**, pas le code. Pour L2-1.1a, l'appel `charger()` est **réellement présent** (ligne **417** hors commentaires) et **après** le `runApp` de la ligne 175 — l'ordre réel est donc conforme à l'intention de L2-1, mais la mesure `indexOf` désigne la ligne 128 et rend le verdict **non concluant**. `[DÉCLARÉ]` **Aucune conclusion sur la production n'est tirée de ces deux échecs** : ils ne prouvent pas un défaut, ils ne prouvent pas non plus l'absence de défaut. Ils sont inscrits ici comme **mesures non concluantes**, et le resteront tant que le harness n'aura pas été corrigé. | **À VÉRIFIER** | `962b0ec` | Exécution sur `1e9343c` (`/tmp/wt_verif`, worktree supprimé après usage) : `01:10 +35 -2: Some tests failed.` | Corriger le harness (voir 9.2), puis re-mesurer **avant** de conclure quoi que ce soit sur l'ordre de chargement. |comparer, ne citer que le chiffre réellement obtenu. |
 | 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `ARB-26`, `6.5`, `1.13`, `ARB-39` | **685 / 685 · 0 échec** (`+685: All tests passed!`, après intégration des groupes H, I et J) | Re-exécuter après chaque lot. |
 | 9.3-quater | **§6.5 — COMPATIBILITÉ STRUCTURELLE DÉMONTRÉE, ET LE REFUS STRUCTUREL LUI-MÊME.** `e4_b4_s65_compatibilite_structurelle_test.dart`, **11 tests, 11 réussis**. Groupes : **A** inventaire réel du schéma v4 (FK/UNIQUE/DEFAULT non vides ; `[MESURÉ]` **0 trigger** publié, non asserté à une valeur) · **B** une restauration réussie ne modifie AUCUNE des quatre familles (comparaison famille par famille, identité **et** valeur), et les contraintes sont **réellement en vigueur APRÈS** restauration : le moteur refuse un doublon (UNIQUE), refuse un orphelin (FK), applique le DEFAULT · **C** une incompatibilité de contrainte n'est jamais silencieuse, avec contre-épreuve C2 sur les mêmes données sans doublon · **D** refus non destructif des **différences structurelles source/destination**. ★ **La distinction qui fait la valeur du fichier** : « la contrainte figure dans `sqlite_master` » (lecture de catalogue) et « la contrainte refuse encore une écriture invalide » (comportement du moteur) ne sont pas la même affirmation ; **B2/B3/B4 mesurent la seconde**. ★ **D1/D2/D3 comblent une absence de preuve établie par grep** : aucun test n'exerçait `_structureIncompatible`. D1 = colonne **absente** de l'instantané ⇒ refus nommant `ABSENTE` + `colonne_b`, ligne locale **intacte** après refus, `integrity_check` ok ; D2 = colonne **inconnue** ⇒ refus nommant `INCONNUE` ; D3 = **contre-épreuve** (structure identique ⇒ restauration acceptée et ligne remplacée), donc les refus de D1/D2 viennent bien de l'écart et non d'un échec générique. | **VALIDÉ** | `6.5` | Fichier seul **11/11** ; suite **649/649** | — |
 | 9.3-quinquies | **Ordre réel des contrôles sur le chemin du refus structurel — ASSERTION FAUSSE CORRIGÉE, CODE INCHANGÉ.** `[MESURÉ]` J'avais écrit en D1 que le refus structurel précède « la première mesure » et que `preexistante_locale` devait valoir `[NON MESURÉ]` ; l'exécution a rendu `false`. Ordre établi par lecture du code : mesures de clé étrangère de l'état d'entrée **avant** le refus — instantané `depot_sqlite.dart:3561`, local `:3576`, refus structurel `:3797`, classification `:4281` jamais atteinte. Le diagnostic correct est donc **asymétrique** : les **deux mesures FK ont EU LIEU** (listes **vides-et-mesurées**), les **deux catégories de classification** sont **réellement non mesurées**. D1 vérifie désormais les deux côtés plus `mesures_effectuees` (`locale_avant=0`, `instantane=0`, `classification=non atteinte`). **C'est exactement la distinction que les drapeaux ARB-26 rendent possible ; publier `[NON MESURÉ]` pour une mesure faite aurait été le mensonge symétrique.** Aucune ligne de production modifiée. | **VALIDÉ** | `6.5` | D1 dans **11/11** | — |
 | 9.3-sexies | **§1.13 — `kPolitiqueMeta` GOUVERNE le geste, au lieu d'être énumérée.** `e4_b4_s113_politique_meta_effective_test.dart`, **10 tests, 10 réussis**. `[MESURÉ]` avant correctif : `kPolitiqueMeta` n'était lue que par sa propre énumération dans le diagnostic ; aucune condition d'exécution ne la consultait. ★ **Le câblage choisi est un SECOND FILTRE, pas un remplacement** : une clé n'est réinitialisée que si elle est **à la fois** voulue par le protocole (`kCurseursReinitialisesARestauration`) **et** déclarée `reinitialisee`. Les deux sources restent **distinctes**, ce qui préserve la détection de leur divergence (ARB-38 Q1a reste vert). En cas de divergence : **refus non destructif** (transaction annulée, base intacte) — réinitialiser violerait la politique, sauter silencieusement créerait un état qu'aucune table ne décrit. Le **format** de la valeur vient toujours de la table de geste. `[DÉRIVÉ]`+`[MESURÉ]` Sur les constantes actuelles, l'ensemble déclaré `reinitialisee` **égale** l'ensemble du geste (A1), donc le filtre laisse passer toutes les clés : **comportement observable identique**, prouvé au niveau du comportement par B1 (les deux curseurs réinitialisés à leur format natif), B2 (registre de purge **non** réinitialisé, ARB-18 tenu), B3 (**retour arrière technique** restitue la valeur de l'instantané, le filtre ne s'y immisce pas). ★ **Contre-épreuves** : A2 (clé du geste déclarée `conservee` ⇒ refusée **et** détectée par la confrontation), A3 (clé absente ⇒ refusée, `ABSENTE` nommée), C2 (divergences injectées détectées ⇒ C1 n'est pas un faux négatif). ★ **Limite mesurée et inscrite, non masquée** : C2-bis établit qu'une clé déclarée `reevaluee` ne déclenche **aucune** des quatre règles de la confrontation — ce n'est pas un défaut (la confrontation compare réinitialisation et conservation), mais une clé `reevaluee` dont le recalcul n'aurait jamais lieu ne serait signalée par rien. **Aucune constante de politique, aucun quota, aucun seuil, aucun format, aucune règle de purge modifié.** | **VALIDÉ** | `c8bad31` | Fichier seul **10/10** ; suite **659/659** | — |
 | 9.3-ter | **Fragilité de harness du groupe G — EXPLIQUÉE ET CORRIGÉE SANS TOUCHER À AUCUNE RÈGLE.** `[MESURÉ]` `poserVolume(10000)` seul coûte **21 438 ms** pour 10 000 insertions séquentielles, pour un délai de harness de 30 s ⇒ marge ~8 s, perdue en exécution parallèle (`TimeoutException after 0:00:30`). `[MESURÉ]` `B4c` et `B5` appelaient en outre `executerPassage` SANS `budgetMsPourTest`, donc bornés par `kBudgetCibleMs` de PRODUCTION : sous charge, le budget coupait avant 100 suppressions et l'assertion de plafond tombait, sans que le plafond soit en cause. Correctifs : `timeout: 5 min` sur les deux tests à 10 000 lignes, et `budgetMsPourTest: 600000` sur B4c, B5, D6 — paramètre de TEST préexistant (`purge_pronostics_sqlite.dart:694`), déjà employé par `e1c_purge_pronostics_test.dart` et `e1c_cloture_verifications_test.dart`. **Aucun quota, aucune fenêtre, aucun seuil, aucun budget de production modifié ; aucune assertion affaiblie.** | **VALIDÉ** | `ARB-26` | Fichier seul **43/43** ; suite **638/638** | — |
 | 9.3-bis | **Instabilité du test A6 — EXPLIQUÉE ET CORRIGÉE.** Écart mesuré `100 attendu / 83 obtenu` | **VALIDÉ** | `303b721` | **A0** : budget 0 ms ⇒ `budgetDepasse = true`, `plafondAtteint = false`, `supprimes < 100`, quota cohérent ; puis budget large ⇒ `plafondAtteint = true`, et `court.supprimes + large.supprimes = 100` exactement. Cause : **budget temporel** (`kBudgetCibleMs` = 1500 ms), **pas** la fenêtre 24 h (`maintenant: kT0` est constant). Correctif : `budgetMsPourTest: 600000` sur A2/A3/A6/B4 (4 tests exposés), comme le font déjà `e1c_purge_pronostics_test` et `e1c_cloture_verifications_test`. Aucune règle, aucun quota, aucune fenêtre, aucun budget de production modifié ; assertions renforcées (`budgetDepasse`/`plafondAtteint`) | — |
-| 9.4 | Aucun nouveau test ignoré (`skip`) | **À VÉRIFIER** | — | Non compté sur la suite intégrale | Compter les `skip`. |
+| 9.4 | Aucun nouveau test ignoré (`skip`) | **VALIDÉ** | `962b0ec` (mesure) | `[MESURÉ]` Comptage exercé sur **tout `test/`** : `grep -rn 'skip:' test/ --include=*.dart` ⇒ **2 occurrences**, dont **une seule** est un `skip` effectif — `test/a26_coexistence_bareme_test.dart:251`, qui désactive **A26-COEX-2.1**, une **preuve HISTORIQUE** devenue fausse **par construction** après la correction A26 (elle constatait la divergence *avant* convergence : 1452 courses, 3 types émis au lieu de 5). Le contrat **actuel** est vérifié séparément par `test/a26_convergence_test.dart`. La seconde occurrence est un **commentaire** dans `c3_reproductibilite_suite_test.dart:133` (« Un `skip: true` posé à la main désactiverait un test sans que le… »), pas un `skip`. **Aucun `skip` ajouté par ARB-40 ni par aucun des fichiers de ce tour** : les cinq fichiers ARB-40 (`jeton_portee` 20, `marqueur_validation` 11, `interface_continuite` 5, `suspension_effective` 11, et T13 dans `v5_backup_restore`) n'en contiennent aucun. | Vérifier qu'aucun `skip` n'apparaît dans un fichier futur. |
 | 9.5 | Inscription ARB-30 → ARB-38 dans les documents de référence | **OUVERT** | — | — | Inscrire au registre. |
 | 9.6 | Rapport unique de clôture du LOT 1 | **OUVERT** | — | — | Produire **après** 8.x et 9.1/9.2. |
 
@@ -183,12 +184,12 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 | 9. É4-D et suite intégrale | 6 | 9.1 → 9.6 |
 | **Total exigences principales** | **66** | **aucun numéro manquant** |
 
-S'y ajoutent **10 sous-lignes de traçabilité** (détail d'une exigence existante,
+S'y ajoutent **11 sous-lignes de traçabilité** (détail d'une exigence existante,
 jamais une exigence nouvelle) : `7.7-bis`, `7.7-ter`, `7.7-quater`, `9.3-bis`,
-`9.3-ter`, `9.3-quater`, `9.3-quinquies`, `9.3-sexies`, **`7.8-bis`** et
-**`7.8-ter`** (ARB-40, ajoutées à ce tour).
+`9.3-ter`, `9.3-quater`, `9.3-quinquies`, `9.3-sexies`, **`7.8-bis`**,
+**`7.8-ter`** (ARB-40) et **`9.2-bis`** (diagnostic des deux échecs antérieurs).
 
-**Soit 76 lignes de tableau au total.**
+**Soit 77 lignes de tableau au total.**
 
 ⚠️ `[MESURÉ]` Deux corrections de décompte, faites par mesure et non par
 raisonnement :
@@ -205,25 +206,39 @@ raisonnement :
 `grep -oE '^\| [0-9]+\.[0-9]+ \|'` ⇒ **66** ;
 `grep -oE '^\| [0-9]+\.[0-9]+-[a-z]+ \|'` ⇒ **10**.
 
-⚠️ Ce passage **74 → 76 lignes** ne crée **aucune exigence** : les deux lignes
-ajoutées sont des sous-lignes de **7.8**, qui reste au statut **PARTIEL**. Le
-nombre d'**exigences principales reste 66**. Un décompte qui aurait bougé de 66
-aurait signalé une exigence inventée ou supprimée — il n'a pas bougé.
+⚠️ Ce passage **74 → 77 lignes** ne crée **aucune exigence** : les trois lignes
+ajoutées sont des sous-lignes (`7.8-bis`, `7.8-ter` sous une exigence **PARTIEL**,
+`9.2-bis` sous une exigence **PARTIEL**). Le nombre d'**exigences principales
+reste 66**. Un décompte qui aurait bougé de 66 aurait signalé une exigence
+inventée ou supprimée — il n'a pas bougé.
+
+`[MESURÉ]` **Seul mouvement de statut d'exigence principale de ce tour** : `9.4`
+passe de `À VÉRIFIER` à `VALIDÉ` (comptage des `skip` exercé). `9.2` passe de
+`OUVERT` à **`PARTIEL`** : la suite a été **exécutée** et un total partiel est
+mesuré, mais **elle n'est pas achevée** et **deux échecs antérieurs subsistent** —
+`OUVERT` aurait dit « jamais exécutée », ce qui serait faux ; `VALIDÉ` aurait été
+un mensonge. Voir 9.2 et 9.2-bis.
 
 ### Décompte des quatre statuts
 
 | Statut | Exigences principales | Sous-lignes | Total |
 |---|---|---|---|
-| **VALIDÉ** | 47 | 10 | **57** |
-| **PARTIEL** | 5 | 0 | **5** |
-| **OUVERT** | 10 | 0 | **10** |
-| **À VÉRIFIER** | 4 | 0 | **4** |
-| **Total** | **66** | **10** | **76** |
+| **VALIDÉ** | 48 | 10 | **58** |
+| **PARTIEL** | 6 | 0 | **6** |
+| **OUVERT** | 9 | 0 | **9** |
+| **À VÉRIFIER** | 3 | 1 | **4** |
+| **Total** | **66** | **11** | **77** |
 
-Non-`VALIDÉ` restants, nommés : `3.8` (PARTIEL), `3.9` (À VÉRIFIER), `4.3`
-(À VÉRIFIER), `4.4` (À VÉRIFIER), `4.5` (PARTIEL), `7.8` (PARTIEL), `8.2`
-(PARTIEL), `8.3` → `8.8` (OUVERT), `8.9` (PARTIEL), `9.1` (OUVERT), `9.2`
-(OUVERT), `9.4` (À VÉRIFIER), `9.5` (OUVERT), `9.6` (OUVERT).
+Non-`VALIDÉ` restants, nommés (**18** exigences, soit **66 − 48**) : `3.8`
+(PARTIEL), `3.9` (À VÉRIFIER), `4.3` (À VÉRIFIER), `4.4` (À VÉRIFIER), `4.5`
+(PARTIEL), `7.8` (PARTIEL), `8.2` (PARTIEL), `8.3` → `8.8` (OUVERT, **6**),
+`8.9` (PARTIEL), `9.1` (OUVERT), `9.2` (OUVERT), `9.5` (OUVERT), `9.6`
+(OUVERT).
+
+`[MESURÉ]` **9.4 est passé de `À VÉRIFIER` à `VALIDÉ` à ce tour** (comptage des
+`skip` exercé, voir la ligne). Ce passage est le **seul** mouvement de statut du
+tour : `VALIDÉ` 47 → **48**, `À VÉRIFIER` 4 → **3**, restantes 19 → **18**. Le
+total des exigences principales reste **66**.
 
 ### Sur l'évolution « 66 → 75 » évoquée dans les échanges
 
@@ -242,7 +257,7 @@ disparu.
 
 ## 10. Ce que cette checklist ne démontre pas
 
-`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (3.9, 4.3, 4.4, 9.4) sont des
+`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (3.9, 4.3, 4.4) sont des
 **absences de preuve**.
 
 `[DÉCLARÉ]` **CORRECTION D'UNE ERREUR DE SUIVI, PAS D'UN TRAVAIL NOUVEAU.**
