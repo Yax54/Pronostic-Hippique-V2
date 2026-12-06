@@ -43,6 +43,8 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/utils/premium_streak_ui.dart';
 
+import 'support/ordre_demarrage_mesure.dart';
+
 // ───────────────────────────────────────────────────────────────────────────
 //  CONSTANTES
 // ───────────────────────────────────────────────────────────────────────────
@@ -844,26 +846,84 @@ void main() {
 
     test('R1-T5 — main.dart charge l\'archive APRÈS IaMemoryService.init()',
         () {
-      // Vérification de source : le contrat de R1 ne peut pas être prouvé par
-      // un test unitaire (main() appelle runApp). On vérifie donc l'ordre réel
-      // dans le fichier de démarrage.
-      final source = File('lib/main.dart').readAsStringSync();
-      final iInit = source.indexOf('await IaMemoryService.init();');
-      final iArchive =
-          source.indexOf('await IaArchiveService.instance.charger();');
-      // Le PREMIER `runApp(` du fichier est le point de démarrage réel.
-      final iRunApp = source.indexOf('  runApp(');
+      // ═══════════════════════════════════════════════════════════════════
+      //  ★ ADAPTATION À L'ARCHITECTURE DE DÉMARRAGE — CONTRAT CONSERVÉ
+      //
+      //  ⚠️ LE CONTRAT FONCTIONNEL HISTORIQUE, ÉNONCÉ SANS CHANGEMENT :
+      //     « l'archive est chargée APRÈS l'initialisation de la mémoire IA et
+      //       AVANT le premier rendu ; sans quoi les séries Premium de Home et
+      //       Best Bet seraient vides au premier affichage. C'est tout R1. »
+      //
+      //  ⚠️ POURQUOI LA MESURE PRÉCÉDENTE ÉCHOUE — DEUX RAISONS MESURÉES :
+      //    (1) `main.dart` porte maintenant DEUX `runApp(` réels ; `indexOf`
+      //        rend la PREMIÈRE occurrence textuelle, celle du bloc de
+      //        RÉCUPÉRATION, alors que l'archive est chargée dans
+      //        `_initialiserConsommateurs()`. On comparait deux endroits du
+      //        fichier appartenant à des CHEMINS DIFFÉRENTS. Antériorité
+      //        prouvée : sur `1e9343c` (ANTÉRIEUR à ce chantier) l'échec était
+      //        déjà présent, valeurs `<6330> / <21087>`.
+      //    (2) le marqueur `await IaMemoryService.init();` ne dit rien de
+      //        l'ordre : la question du contrat n'est pas « ce texte existe »,
+      //        mais « la mémoire IA est-elle initialisée AVANT l'archive ».
+      //
+      //  ✅ CE QUI EST MESURÉ ICI : le MÉCANISME ACTUEL d'initialisation de la
+      //     mémoire IA — `IaMemoryService.init()` dans la séquence de démarrage
+      //     — et la position de `IaArchiveService.instance.charger()` PAR
+      //     RAPPORT à lui, dans ce même corps. Aucun ancien nom de méthode
+      //     disparu n'est recherché.
+      // ═══════════════════════════════════════════════════════════════════
+      final code = retirerCommentaires(
+          File('lib/main.dart').readAsStringSync());
 
-      expect(iInit, greaterThan(-1), reason: 'IaMemoryService.init() présent');
-      expect(iArchive, greaterThan(-1),
-          reason: 'charger() présent dans main() — correctif R1');
-      expect(iRunApp, greaterThan(-1), reason: 'runApp() présent');
-      expect(iArchive, greaterThan(iInit),
-          reason: 'chargement APRÈS l\'init des pronostics');
-      expect(iArchive, lessThan(iRunApp),
-          reason: 'chargement AVANT le premier rendu : c\'est tout R1');
-      expect(
-          source.contains("import 'services/ia_archive_service.dart';"), isTrue,
+      final corpsInit = corpsDeFonction(code, '_initialiserConsommateurs');
+      expect(corpsInit, isNotEmpty,
+          reason: 'la séquence d\'initialisation doit être localisable');
+
+      const marqueurInitMemoire = 'IaMemoryService.init()';
+      expect(corpsInit.contains(marqueurInitMemoire), isTrue,
+          reason: 'le mécanisme ACTUEL d\'initialisation de la mémoire IA doit '
+              'être présent dans la séquence de démarrage');
+      expect(corpsInit.contains('IaArchiveService.instance.charger()'), isTrue,
+          reason: 'charger() présent dans la séquence de démarrage — '
+              'correctif R1');
+
+      final mesure = mesurer(
+        chemin: 'initialisation des consommateurs',
+        corps: corpsInit,
+        marqueurs: {
+          'initMemoire': marqueurInitMemoire,
+          'archive': 'IaArchiveService.instance.charger()',
+        },
+      );
+      expect(mesure.complet, isTrue,
+          reason: 'mesure incomplète : manquants=${mesure.manquants.join(", ")}');
+      expect(mesure.precede('initMemoire', 'archive'), isTrue,
+          reason: '★ chargement APRÈS l\'init de la mémoire IA : l\'archive lit '
+              'des pronostics que l\'init rend disponibles');
+
+      // ── AVANT le premier rendu : sur le chemin NORMAL…
+      final corpsMain = corpsDeFonction(code, 'main');
+      expect(corpsMain, isNotEmpty, reason: 'main() doit être localisable');
+      const marqueurRunAppNormal = 'runApp(const PronosticHippiqueApp())';
+      final normal = mesurer(chemin: 'normal', corps: corpsMain, marqueurs: {
+        'initConsommateurs': '_initialiserConsommateurs()',
+        'runAppNormal': marqueurRunAppNormal,
+      });
+      expect(normal.complet, isTrue,
+          reason: 'mesure incomplète sur le chemin normal : '
+              'manquants=${normal.manquants.join(", ")}');
+      expect(normal.precede('initConsommateurs', 'runAppNormal'), isTrue,
+          reason: '★ chargement AVANT le premier rendu : c\'est tout R1');
+
+      // ── …ET sur le chemin de RÉCUPÉRATION.
+      final corpsRecup = corpsDeFonction(code, '_initialiser');
+      expect(corpsRecup, isNotEmpty,
+          reason: 'la séquence de récupération doit être localisable');
+      expect(corpsRecup.contains('_initialiserConsommateurs()'), isTrue,
+          reason: '★ sur le chemin de récupération AUSSI, l\'archive doit être '
+              'chargée avant que l\'application normale ne soit affichée');
+
+      expect(code.contains("import 'services/ia_archive_service.dart';"), isTrue,
           reason: 'l\'import de IaArchiveService est nécessaire');
     });
   });

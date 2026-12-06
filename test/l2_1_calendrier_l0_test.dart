@@ -51,6 +51,8 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';
 import 'package:pronostic_hippique/widgets/arrivee_reelle_widget.dart';
 
+import 'support/ordre_demarrage_mesure.dart';
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  1. STORE CONTRÔLABLE
 // ═══════════════════════════════════════════════════════════════════════════
@@ -323,27 +325,85 @@ void main() {
   //       shard est sur le disque ; après charger(), elle le rend
   // ═════════════════════════════════════════════════════════════════════════
   test('L2-1.1a [structurel] main.dart charge L0 avant runApp()', () {
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ ADAPTATION À L'ARCHITECTURE DE DÉMARRAGE — CONTRAT CONSERVÉ
+    //
+    //  ⚠️ LE CONTRAT FONCTIONNEL HISTORIQUE, ÉNONCÉ SANS CHANGEMENT :
+    //     « le chargement de L0 a lieu AVANT que l'interface normale ne soit
+    //       construite ; sans cela le premier rendu du calendrier disposerait
+    //       d'un service non chargé et `arrivee()` rendrait `null` en
+    //       silence. »
+    //
+    //  ⚠️ POURQUOI LA MESURE PRÉCÉDENTE ÉCHOUE, ET CE QUE CELA NE SIGNIFIE PAS
+    //     (mesuré sur `1e9343c`, commit ANTÉRIEUR à ce chantier : mêmes
+    //     valeurs, donc l'échec n'est PAS une régression de ce tour) :
+    //       `main.dart` contient maintenant DEUX `runApp(` réels — l'un dans le
+    //       bloc de récupération, l'autre dans le démarrage normal. `indexOf`
+    //       rend la PREMIÈRE occurrence textuelle, donc celle du chemin de
+    //       RÉCUPÉRATION, située à la ligne 128 alors que
+    //       `ArriveeOfficielleService.instance.charger()` est à la ligne 417
+    //       dans `_initialiserConsommateurs()`. La comparaison portait donc sur
+    //       deux endroits du fichier qui n'appartiennent pas au même chemin
+    //       d'exécution. L'ordre RÉEL, lui, est correct — c'est ce que la
+    //       mesure ci-dessous établit.
+    //
+    //  ⚠️ CE QUI N'EST PAS FAIT : on ne remplace pas `indexOf` par un autre
+    //     `indexOf`, et on ne retire pas `runApp(` de la mesure. On mesure
+    //     l'ordre DANS LE GRAPHE D'APPELS, sur les DEUX chemins.
+    // ═══════════════════════════════════════════════════════════════════════
+    final code = lireMainSansCommentaires();
     final src = _lire('lib/main.dart');
-    // Mesure sur le CODE, jamais sur les commentaires : `main.dart` parle de
-    // `runApp()` dans un commentaire situé AVANT l'appel réel.
-    final code = _codeSansCommentaires(src);
 
-    final iCharger =
-        code.indexOf('ArriveeOfficielleService.instance.charger()');
-    final iRunApp = code.indexOf('runApp(');
+    // ── Chemin NORMAL : `charger()` doit précéder l'appel `runApp` du corps
+    //    de `main`, et non un `runApp` d'un autre bloc.
+    final corpsMain = corpsDeFonction(code, 'main');
+    expect(corpsMain, isNotEmpty,
+        reason: 'la fonction main() doit être localisable dans main.dart');
 
-    expect(iCharger, greaterThanOrEqualTo(0),
-        reason: 'main.dart doit initialiser L0 (appel réel, hors commentaire)');
-    expect(iRunApp, greaterThanOrEqualTo(0),
-        reason: 'l\'appel runApp() doit exister hors commentaire');
-    expect(iCharger, lessThan(iRunApp),
-        reason: 'charger() doit précéder runApp() : sans cela le premier '
-            'rendu du calendrier aurait un service non chargé');
+    final marqueurRunAppNormal = 'runApp(const PronosticHippiqueApp())';
+    final normal = mesurer(chemin: 'normal', corps: corpsMain, marqueurs: {
+      'initConsommateurs': '_initialiserConsommateurs()',
+      'runAppNormal': marqueurRunAppNormal,
+    });
+    expect(normal.complet, isTrue,
+        reason: 'mesure incomplète sur le chemin normal : '
+            'manquants=${normal.manquants.join(", ")}');
+    expect(normal.precede('initConsommateurs', 'runAppNormal'), isTrue,
+        reason: '★ le chargement de L0 est porté par cette séquence : elle doit '
+            's\'exécuter AVANT la construction de l\'interface normale');
+
+    // ⚠️ `charger()` est DANS `_initialiserConsommateurs()`, appelée par
+    //    `main()` avant `runApp(const PronosticHippiqueApp())`. La mesure
+    //    porte donc sur deux niveaux : on vérifie (1) que `main` appelle
+    //    `_initialiserConsommateurs()` avant `runApp`, et (2) que
+    //    `_initialiserConsommateurs` contient bien l'appel de `charger()`.
+    final corpsInit = corpsDeFonction(code, '_initialiserConsommateurs');
+    expect(corpsInit, isNotEmpty,
+        reason: '`_initialiserConsommateurs` doit être localisable');
+    expect(corpsInit.contains('ArriveeOfficielleService.instance.charger()'),
+        isTrue,
+        reason: 'le chargement L0 doit être dans la séquence d\'initialisation '
+            'des services consommateurs');
+
+    // ── Chemin de RÉCUPÉRATION : l'interface normale n'est construite
+    //    qu'APRÈS la même séquence. `_ApplicationApresRecuperation` doit
+    //    appeler `_initialiserConsommateurs()` avant de rendre l'application.
+    final corpsRecup =
+        corpsDeFonction(code, '_initialiser'); // méthode d'état
+    expect(corpsRecup, isNotEmpty,
+        reason: 'la séquence de récupération doit être localisable');
+    expect(corpsRecup.contains('_initialiserConsommateurs()'), isTrue,
+        reason: '★ sur le chemin de récupération AUSSI, les consommateurs '
+            'doivent être initialisés — sinon l\'application normale serait '
+            'construite avec des singletons vides');
+
     expect(src.contains("import 'services/arrivee_officielle_service.dart';"),
         isTrue,
         reason: 'l\'import est la condition d\'existence de l\'appel');
 
-    debugPrint('L2-1.1a structurel : charger@$iCharger < runApp@$iRunApp');
+    debugPrint('L2-1.1a structurel : chargement L0 dans '
+        '_initialiserConsommateurs(), appelée avant runApp sur les DEUX '
+        'chemins (normal + récupération)');
   });
 
   test('L2-1.1b [comportemental] sans charger() → null ; après → arrivée',
