@@ -47,7 +47,7 @@ Future<ResultatOperationInterne> _operationInterneSansJetonExplicite(
       operation: nom,
       jeton: null,
       action: () async {},
-      controle: () => null,
+      controle: () async => null,
     );
 
 void main() {
@@ -215,7 +215,7 @@ void main() {
         operation: 'B3.perime',
         jeton: perime,
         action: () async {},
-        controle: () => null,
+        controle: () async => null,
       );
 
       expect(res.issue, IssueOperationInterne.refusee,
@@ -330,7 +330,7 @@ void main() {
             operation: 'D1.differee',
             jeton: null, // hérite du jeton PÉRIMÉ de la zone
             action: () async => aEcrit = true,
-            controle: () => null,
+            controle: () async => null,
           );
           return <String, dynamic>{'res': r, 'aEcrit': aEcrit};
         },
@@ -379,7 +379,7 @@ void main() {
             operation: 'D2.differee',
             jeton: null,
             action: () async => aEcrit = true,
-            controle: () => null,
+            controle: () async => null,
           );
           return <String, dynamic>{'res': r, 'aEcrit': aEcrit};
         },
@@ -443,7 +443,7 @@ void main() {
         operation: 'E1',
         jeton: null,
         action: () async {},
-        controle: () => null,
+        controle: () async => null,
       );
       expect(res.appliquee, isTrue);
       expect(res.absorbee, isFalse);
@@ -460,7 +460,7 @@ void main() {
         action: () async {
           // aucune levée, aucune donnée appliquée
         },
-        controle: () => 'signaux : 2 attendu(s), 0 présent(s)',
+        controle: () async => 'signaux : 2 attendu(s), 0 présent(s)',
       );
 
       expect(res.appliquee, isFalse,
@@ -479,7 +479,7 @@ void main() {
         operation: 'E3',
         jeton: null,
         action: () async => throw StateError('panne interne'),
-        controle: () => fail('le contrôle ne doit pas être appelé sur une levée'),
+        controle: () async => fail('le contrôle ne doit pas être appelé sur une levée'),
       );
 
       expect(res.issue, IssueOperationInterne.echouee);
@@ -496,7 +496,7 @@ void main() {
         operation: 'E4',
         jeton: null, // hors périmètre ⇒ refus
         action: () async => fail('ne doit pas être atteint'),
-        controle: () {
+        controle: () async {
           controleAppele = true;
           return null;
         },
@@ -518,7 +518,7 @@ void main() {
         operation: 'E5.refus',
         jeton: null,
         action: () async {},
-        controle: () => null,
+        controle: () async => null,
       );
       _coord.reparer(jeton);
 
@@ -526,7 +526,7 @@ void main() {
         operation: 'E5.echec',
         jeton: null,
         action: () async => throw StateError('boum'),
-        controle: () => null,
+        controle: () async => null,
       );
 
       expect(refus.issue, IssueOperationInterne.refusee);

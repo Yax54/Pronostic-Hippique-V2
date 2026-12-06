@@ -505,6 +505,33 @@ class PronosticResultatsRepository {
     );
   }
 
+  /// Projette [e] sur une copie dont SEUL `dateCourse` est remplacé.
+  ///
+  /// ⚠️ Cette projection existe UNIQUEMENT pour le contrôle de restauration, et
+  ///    UNIQUEMENT pour les entrées dont la charge ne porte aucune date
+  ///    exploitable (voir le commentaire « TOLÉRANCE NOMMÉE » ci-dessus). Elle
+  ///    ne modifie ni le modèle, ni le comportement de production, ni la
+  ///    comparaison : tous les autres champs sont recopiés à l'identique et
+  ///    restent donc confrontés par `champsDivergents`.
+  static PronosticResultatUtilisateur _projectionAvecDate(
+    PronosticResultatUtilisateur e,
+    DateTime date,
+  ) =>
+      PronosticResultatUtilisateur(
+        courseKey: e.courseKey,
+        dateCourse: date,
+        typePari: e.typePari,
+        predictionIA: e.predictionIA,
+        arriveePMUComplete: e.arriveePMUComplete,
+        gagnant: e.gagnant,
+        ordreExact: e.ordreExact,
+        nbTrouves: e.nbTrouves,
+        nbRequis: e.nbRequis,
+        source: e.source,
+        utilisableStatsUtilisateur: e.utilisableStatsUtilisateur,
+        utilisableApprentissage: e.utilisableApprentissage,
+      );
+
   /// Vérifie que la charge a été RÉELLEMENT appliquée — en contenu **et** en
   /// persistance.
   ///
@@ -568,6 +595,34 @@ class PronosticResultatsRepository {
           'ILLISIBLE(S), donc non appliquée(s) — ${illisibles.first}';
     }
 
+    // ── 1-bis. TOLÉRANCE NOMMÉE SUR `dateCourse` ABSENT (défaut mesuré) ────
+    //
+    //   ⚠️ DÉFAUT MESURÉ, PAS SUPPOSÉ : `PronosticResultatUtilisateur.fromJson`
+    //      est TOLÉRANT sur `dateCourse` — une entrée dont le champ est absent
+    //      ou illisible reçoit `DateTime.now()`. La restauration en produit une
+    //      valeur, puis ce contrôle en produit une AUTRE en relisant la charge :
+    //      les deux horloges diffèrent de quelques microsecondes, et la
+    //      comparaison signalait une divergence de contenu là où la
+    //      restauration était fidèle. C'est un FAUX POSITIF, mesuré par le test
+    //      T2 de `e4_b4_arb40_controle_valeurs_persistance_test.dart`.
+    //
+    //   ✅ RÉSOLUTION, ET SA LIMITE EXACTE : quand la charge ne porte AUCUNE
+    //      date exploitable, il n'existe rien à quoi être fidèle — confronter
+    //      deux instants fabriqués n'a aucun sens. On aligne donc l'attendu sur
+    //      la date détenue en RAM **pour ce seul champ et pour ces seules
+    //      entrées**. Tous les autres champs restent comparés, et une entrée
+    //      qui PORTE une date reste comparée sur sa date.
+    final listeBrute = data['pronosticResultats'] as List? ?? const [];
+    for (var i = 0; i < disque.length && i < listeBrute.length; i++) {
+      final brut = listeBrute[i];
+      final dateBrute = brut is Map ? brut['dateCourse'] : null;
+      final dateExploitable =
+          dateBrute is String && DateTime.tryParse(dateBrute) != null;
+      if (!dateExploitable && i < _items.length) {
+        disque[i] = _projectionAvecDate(disque[i], _items[i].dateCourse);
+      }
+    }
+
     final problemesContenu = PronosticResultatsRepository.comparerListes(
       ram: _items,
       disque: disque,
@@ -588,16 +643,17 @@ class PronosticResultatsRepository {
       await prefs.reload();
       final brut = prefs.getString(storageKey);
       if (brut == null || brut.isEmpty) {
-        return 'résultats : la clé « $storageKey » est ABSENTE du stockage '
-            'après relecture — la sauvegarde n\'a pas abouti';
+        return 'résultats : persistance NON CONFORME — la clé « $storageKey » '
+            'est ABSENTE du stockage après relecture — la sauvegarde n\'a pas '
+            'abouti';
       }
       final illisiblesDisque = <String>[];
       final List<dynamic> decode;
       try {
         decode = json.decode(brut) as List? ?? const [];
       } catch (e) {
-        return 'résultats : la clé « $storageKey » relue n\'est pas un JSON '
-            'exploitable ($e)';
+        return 'résultats : persistance NON CONFORME — la clé « $storageKey » '
+            'relue n\'est pas un JSON exploitable ($e)';
       }
       final relu = PronosticResultatsRepository.analyserJsonListe(
         decode,
