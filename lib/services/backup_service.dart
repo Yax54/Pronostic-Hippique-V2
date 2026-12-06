@@ -1895,18 +1895,32 @@ class BackupService {
     ImportResult resultat;
     try {
       // ── 2. EXÉCUTION ─────────────────────────────────────────────────────
-      const format = FormatSauvegarde();
-      final verif = format.verifier(contenu);
-      if (verif.formatReconnu && !verif.legacy) {
-        resultat = await _restaurerDepuisConteneur(verif, contenu);
-      } else if (!verif.lisible) {
-        resultat = ImportResult(
-          succes: false,
-          erreur: 'contenu illisible : ${verif.messages.join(" ; ")}',
-        );
-      } else {
-        resultat = await _restaurerDepuisJson(contenu);
-      }
+      // ★ ARB-40 §5 / T13 — LE JETON EST PORTÉ PAR LA ZONE PENDANT TOUTE
+      //   L'EXÉCUTION. Sans cela, les restaurations internes du chemin JSON
+      //   (`QGP.importerDepuisBackup`, `Repo.restaurerDepuisBackup`) étaient
+      //   refusées par la porte `executerOperationInterne` — période ouverte,
+      //   aucun jeton transmis — et leurs mutations n'avaient pas lieu. Le
+      //   refus étant silencieux, la resynchronisation RAM relisait ensuite un
+      //   stockage jamais réécrit : disque et mémoire concordaient, la
+      //   restauration était déclarée réussie, les données étaient perdues.
+      //   Mesuré par T13 (`1e9343c` : passe ; `d958533` : échoue).
+      resultat = await coordination.ouvrirPerimetreDeRestauration(
+        jeton: jeton,
+        action: () async {
+          const format = FormatSauvegarde();
+          final verif = format.verifier(contenu);
+          if (verif.formatReconnu && !verif.legacy) {
+            return _restaurerDepuisConteneur(verif, contenu);
+          } else if (!verif.lisible) {
+            return ImportResult(
+              succes: false,
+              erreur: 'contenu illisible : ${verif.messages.join(" ; ")}',
+            );
+          } else {
+            return _restaurerDepuisJson(contenu);
+          }
+        },
+      );
     } finally {
       // ⚠️ CE `finally` NE REND PAS LA MAIN À L'APPLICATION. Il libère la
       //    période critique — une ressource technique qui doit l'être quoi

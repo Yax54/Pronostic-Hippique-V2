@@ -144,6 +144,60 @@ class PorteurEcriture {
 /// Clé de zone portant le [PorteurEcriture] courant.
 final Object _symbolePorteur = Object();
 
+/// ★ ARB-40 §5 / T13 — CLÉ DE ZONE PORTANT LE [JetonSuspension] DE LA PÉRIODE
+///   CRITIQUE COURANTE.
+///
+/// ══ LE DÉFAUT MESURÉ QUE CE PORTEUR CORRIGE ═══════════════════════════════
+///
+///   `[MESURÉ]` T13 **passe** sur `1e9343c` (immédiatement avant `9b409bd`,
+///   fichier complet : `+17: All tests passed!`, EXIT=0) et **échoue** sur
+///   `d958533` (isolé ET fichier complet : `Expected: <2>  Actual: <0>`,
+///   EXIT=1). Ce n'est donc PAS un échec préexistant : c'est une RÉGRESSION
+///   D'ARB-40. Trace obtenue sur l'arbre courant, T13 seul :
+///
+///     [QuasiGros] importerDepuisBackup REPORTÉ : restauration en cours sans
+///                 jeton valide — aucune mutation
+///     [PronosticRepo] restaurerDepuisBackup REPORTÉ : restauration en cours
+///                 sans jeton valide — aucune mutation
+///     Expected: <2>   Actual: <0>
+///
+///   La cause est mécanique : `restaurerDepuisContenu` ouvre la période
+///   critique, puis `_restaurerDepuisJson` appelle les restaurations internes
+///   (`QGP.importerDepuisBackup`, `Repo.restaurerDepuisBackup`) qui empruntent
+///   la porte `executerOperationInterne` — laquelle exige un `jeton` VALIDE.
+///   Aucun jeton n'était transmis : sous période critique, l'écriture était
+///   REFUSÉE et la mutation n'avait pas lieu.
+///
+///   ⚠️ POURQUOI LE DÉFAUT ÉTAIT SILENCIEUX, ET C'EST LE PIRE : refusée, la
+///      mutation laissait le stockage dans son état antérieur (vidé juste
+///      avant par le test) ; la resynchronisation RAM qui suit RELIT alors ce
+///      stockage et le trouve VIDE. Disque et mémoire s'accordent, le bilan
+///      est déclaré « réussi », et les deux résultats sont perdus sans qu'un
+///      seul contrôle ne signale d'incohérence. C'est exactement le faux
+///      succès qu'ARB-40 §1/§5 doit rendre impossible.
+///
+/// ══ POURQUOI UNE ZONE, ET PAS UN PARAMÈTRE ════════════════════════════════
+///
+///   · `_restaurerDepuisJson` est atteint par DEUX chemins (JSON historique et
+///     conteneur `.ptg` via `Restaurateur`). Faire descendre un jeton en
+///     paramètre à travers chacun aurait changé la signature de méthodes
+///     privées ET publiques — donc des contrats d'appel — pour une information
+///     qui est déjà celle de l'opération en cours.
+///   · La zone répond EXACTEMENT à la bonne question : « cet appel appartient-
+///     il à l'opération de restauration QUI DÉTIENT la période critique ? »
+///     Un producteur concurrent, même simultané, s'exécute dans une AUTRE
+///     zone et n'hérite donc pas du jeton.
+///   · C'est le mécanisme DÉJÀ EN PLACE depuis ARB-34 pour [PorteurEcriture] :
+///     aucune seconde machinerie n'est introduite.
+///
+///   ⚠️ LA PORTE N'EST PAS ÉLARGIE, ELLE DEVIENT ATTEIGNABLE PAR SON
+///      PROPRIÉTAIRE LÉGITIME. Le jeton reste REQUIS : la condition
+///      `jeton != null && jeton.estActif && _suspendu` est inchangée. Un
+///      `JetonSuspension` ne s'obtient qu'en appelant `suspendre()` — l'acte
+///      protégé — et [ouvrirPerimetreDeRestauration] refuse de recouvrir un
+///      périmètre déjà ouvert par un AUTRE jeton actif.
+final Object _symboleJetonRestauration = Object();
+
 /// Coordination des opérations qui touchent la mémoire partagée.
 ///
 /// ⚠️ Aucune écriture disque, aucune suppression, aucune réinitialisation.
@@ -399,7 +453,31 @@ class CoordinationRestauration {
       }
     }
 
-    final jetonValide = jeton != null && jeton.estActif && _suspendu;
+    // ★ ARB-40 §5 / T13 — JETON HÉRITÉ DE LA PÉRIODE CRITIQUE COURANTE.
+    //
+    //   ⚠️ CE N'EST PAS UNE SECONDE RÈGLE, C'EST LA MÊME RÈGLE ALIMENTÉE.
+    //      La condition ci-dessous est INCHANGÉE et reste SEULE juge : le jeton
+    //      hérité est simplement substitué au `null` d'un appelant qui n'avait
+    //      aucun jeton à transmettre, puis soumis aux mêmes trois tests
+    //      (`non nul`, `estActif`, `_suspendu`). Un jeton périmé (période
+    //      refermée) ne satisfait PAS `estActif`, un jeton d'une autre
+    //      opération non plus : il n'ouvre donc rien.
+    //
+    //   ⚠️ POURQUOI CETTE SUBSTITUTION EST NÉCESSAIRE, MESURÉE : sans elle,
+    //      les restaurations internes du chemin JSON étaient REFUSÉES pendant
+    //      la période que leur propre opération venait d'ouvrir (T13 :
+    //      `[QuasiGros] … REPORTÉ`, `[PronosticRepo] … REPORTÉ`), et le refus,
+    //      silencieux, produisait un faux succès avec perte de données.
+    //
+    //   ⚠️ POURQUOI ELLE NE PROFITE PAS À UN PRODUCTEUR : le jeton n'est posé
+    //      dans la zone que par [ouvrirPerimetreDeRestauration], qui exige un
+    //      [JetonSuspension] — donc une période critique effectivement ouverte
+    //      par `suspendre()`. Un producteur ordinaire n'en détient aucun.
+    final JetonSuspension? jetonEffectif =
+        jeton ?? Zone.current[_symboleJetonRestauration] as JetonSuspension?;
+    final jetonValide = jetonEffectif != null &&
+        jetonEffectif.estActif &&
+        _suspendu;
 
     // ★ ARB-40 §5 — LA SUSPENSION DURABLE N'EST PAS UNE CONDAMNATION.
     //
@@ -455,6 +533,51 @@ class CoordinationRestauration {
           'restauration autorisée par jeton');
     }
     return action();
+  }
+
+  /// ★ ARB-40 §5 / T13 — EXÉCUTE UNE OPÉRATION DE RESTAURATION EN PORTANT SON
+  ///   JETON DANS LA ZONE COURANTE.
+  ///
+  /// POURQUOI CETTE MÉTHODE EXISTE, ET CE QU'ELLE N'EST PAS :
+  ///
+  ///   `restaurerDepuisContenu` détient légitimement la période critique (il
+  ///   l'a obtenue par `suspendre()`). Les restaurations internes qu'il
+  ///   déclenche — `QGP.importerDepuisBackup`, `Repo.restaurerDepuisBackup` —
+  ///   appartiennent à CETTE opération : elles doivent écrire, sinon la
+  ///   restauration ne restaure rien.
+  ///
+  ///   ⚠️ SANS ELLE, MESURÉ : ces deux méthodes étaient refusées
+  ///      (`… REPORTÉ : restauration en cours sans jeton valide`) alors que la
+  ///      période avait été ouverte par leur propre appelant. Le refus étant
+  ///      silencieux, la resynchronisation RAM relisait ensuite un stockage
+  ///      jamais réécrit, disque et mémoire concordaient, et la restauration
+  ///      était déclarée réussie en ayant perdu les données (T13).
+  ///
+  ///   ⚠️ CE N'EST PAS UNE EXEMPTION : elle EXIGE un [JetonSuspension] et
+  ///      refuse de recouvrir un périmètre déjà ouvert par un AUTRE jeton
+  ///      actif. Elle ne fait que rendre le jeton visible aux appels
+  ///      imbriqués, par le mécanisme de zone déjà utilisé depuis ARB-34.
+  Future<T> ouvrirPerimetreDeRestauration<T>({
+    required JetonSuspension jeton,
+    required Future<T> Function() action,
+  }) {
+    final existant = Zone.current[_symboleJetonRestauration];
+    if (existant is JetonSuspension && existant.estActif) {
+      // Périmètre déjà ouvert : on ne recouvre pas un jeton par un autre, et
+      // on n'en invente pas un second. L'appel est simplement imbriqué.
+      if (!identical(existant, jeton)) {
+        throw StateError(
+          'périmètre de restauration déjà ouvert par une AUTRE période '
+          'critique : deux opérations ne peuvent pas partager le même '
+          'périmètre d\'écriture.',
+        );
+      }
+      return action();
+    }
+    return runZoned(
+      action,
+      zoneValues: <Object, Object>{_symboleJetonRestauration: jeton},
+    );
   }
 
   /// Ouvre une période critique.
