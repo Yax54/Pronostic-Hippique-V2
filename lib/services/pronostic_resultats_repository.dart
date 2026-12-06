@@ -483,7 +483,49 @@ class PronosticResultatsRepository {
       operation: 'Repo.restaurerDepuisBackup',
       jeton: jetonRestauration,
       action: () => _executerRestaurationDepuisBackup(data),
+      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR L'IDENTITÉ, PAS SUR UN TOTAL.
+      //
+      //   ⚠️ `_executerRestaurationDepuisBackup` ignore silencieusement chaque
+      //      entrée corrompue. Un total identique peut donc recouvrir des
+      //      données DIFFÉRENTES. On compare les identités
+      //      `courseKey|typePari|source`, qui sont exactement ce que la
+      //      déduplication de ce repository considère comme la même entrée.
+      controle: () => _verifierApplicationRestauration(data),
     );
+  }
+
+  /// Vérifie que la charge a été RÉELLEMENT appliquée.
+  ///
+  /// Rend `null` si conforme, sinon une description de l'écart.
+  ///
+  /// ⚠️ LECTURE SEULE : ne modifie rien, ne déduplique rien, ne recharge rien.
+  String? _verifierApplicationRestauration(Map<String, dynamic> data) {
+    // Identifiants attendus : seules les entrées LISIBLES sont attendues.
+    final attendus = <String>[];
+    for (final item in (data['pronosticResultats'] as List? ?? [])) {
+      try {
+        final r = PronosticResultatUtilisateur.fromJson(
+            item as Map<String, dynamic>);
+        attendus.add('${r.courseKey}|${r.typePari}|${r.source}');
+      } catch (_) {
+        // Entrée illisible : ignorée par conception, donc non attendue.
+      }
+    }
+    final reels = _items
+        .map((e) => '${e.courseKey}|${e.typePari}|${e.source}')
+        .toList();
+
+    if (reels.length != attendus.length) {
+      return 'résultats : ${attendus.length} attendu(s), '
+          '${reels.length} présent(s)';
+    }
+    for (var i = 0; i < attendus.length; i++) {
+      if (reels[i] != attendus[i]) {
+        return 'résultats : identifiant ${attendus[i]} attendu en position '
+            '$i, trouvé ${reels[i]}';
+      }
+    }
+    return null;
   }
 
   /// Corps historique de [restaurerDepuisBackup], déplacé tel quel.

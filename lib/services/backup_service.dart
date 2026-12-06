@@ -2387,6 +2387,20 @@ class BackupService {
       final prefs = await SharedPreferences.getInstance();
       int total = 0;
 
+      // ★ ARB-40 §5 (T13, enseignement) — ACCUMULATEUR DES OPÉRATIONS
+      //   INTERNES NÉCESSAIRES QUI N'ONT PAS ABOUTI.
+      //
+      //   ⚠️ `null` = toutes les opérations nécessaires ont été VÉRIFIÉES
+      //      appliquées. Non nul = au moins une ne l'a pas été, et le message
+      //      dit laquelle et pourquoi.
+      //
+      //   ⚠️ CE N'EST PAS UN SECOND SYSTÈME DE VERDICT : il alimente le verdict
+      //      DÉJÀ UTILISÉ par le chemin `.ptg` (`_appliquerVerdictIntegrite`) en
+      //      forçant `integriteIndeterminee` — l'état où l'on ne peut affirmer
+      //      ni que tout a été appliqué, ni que rien n'a été touché. C'est
+      //      exactement la catégorie D d'ARB-40 §1.
+      String? echecOperationsInternes;
+
       // 🧠 Memoire IA
       // ★ v10.84 — B1/B3 : les pronostics sont restaurés à part, avec choix
       // d'UN SEUL format (JSON ou gzip). Les autres clés IA continuent de
@@ -2590,19 +2604,51 @@ class BackupService {
       // ── ⚠️ GROS PARIS ★ v10.72 ───────────────────────────────────────────
       // Restaurer les signaux Gros Paris + Quasi Gagnants (obligatoire — non recalculable)
       // Rétrocompat : clé absente dans un ancien backup → reset à vide, jamais crash
+      //
+      // ★ ARB-40 §5 (T13, enseignement) — L'ISSUE EST MAINTENANT CONSOMMÉE.
+      //
+      //   ⚠️ CE QUI ÉTAIT FAUX AVANT, ET QUI EST MESURABLE : `importerDepuisBackup`
+      //      rendait `Future<void>`. Son résultat n'existait donc pas, et le
+      //      `catch` ci-dessous ne pouvait attraper qu'une exception — laquelle
+      //      ne remontait jamais, le corps du service avalant la sienne. Une
+      //      importation REFUSÉE par la porte (période critique sans jeton) ou
+      //      une application PARTIELLE laissaient donc ce bloc se terminer
+      //      normalement, et la méthode rendait ensuite `succes: true`.
+      //
+      //   ⚠️ UNE OPÉRATION NÉCESSAIRE NON ABOUTIE INTERDIT DÉSORMAIS LE SUCCÈS
+      //      GLOBAL. « Nécessaire » = la clé est PRÉSENTE dans la sauvegarde :
+      //      ces données ne sont pas recalculables, ne pas les restaurer est une
+      //      perte. Une clé ABSENTE reste un cas légitime (rétrocompatibilité),
+      //      elle n'est donc jamais comptée comme un échec.
+      //
+      //   ⚠️ LE VERDICT EST `integriteIndeterminee`, ET C'EST LE MÉCANISME
+      //      EXISTANT : des écritures SharedPreferences ont déjà eu lieu, donc
+      //      on ne peut pas affirmer « rien n'a été touché ». `_appliquerVerdict`
+      //      `Integrite` en tire la suspension durable et la récupération
+      //      exigées par ARB-40 §1 catégorie D. Aucun mécanisme n'est ajouté.
       try {
         if (data.containsKey('grosParis')) {
           final grosParisRaw = data['grosParis'];
           if (grosParisRaw is Map<String, dynamic>) {
-            await QuasiGrosParisService.instance
+            final res = await QuasiGrosParisService.instance
                 .importerDepuisBackup(grosParisRaw);
+            if (!res.appliquee) {
+              echecOperationsInternes ??=
+                  'les signaux Gros Paris/Quasi gagnants de la sauvegarde '
+                  'n\'ont PAS été appliqués (${res.issue.name}'
+                  '${res.absorbee ? ', exception absorbée dans le service' : ''}'
+                  '${res.ecart == null ? '' : ' — ${res.ecart}'}); ces données '
+                  'ne sont pas recalculables : les annoncer restaurées serait '
+                  'faux';
+            }
             if (kDebugMode) {
               final nbS = (grosParisRaw['signaux'] as List? ?? []).length;
               final nbQ = (grosParisRaw['quasiGagnants'] as List? ?? []).length;
               final nbG =
                   (grosParisRaw['grosParisGagnants'] as List? ?? []).length;
               debugPrint(
-                  '[Backup] GrosParis restaure : $nbS signaux, $nbQ quasi-gagnants, '
+                  '[Backup] GrosParis ${res.appliquee ? "restaure" : "NON applique"} '
+                  ': $nbS signaux, $nbQ quasi-gagnants, '
                   '$nbG gagnants (ia_gros_paris_resultats_v1)');
             }
           }
@@ -2620,6 +2666,9 @@ class BackupService {
         if (kDebugMode) {
           debugPrint('[Backup] GrosParis restauration partielle (reset) : $e');
         }
+        echecOperationsInternes ??= 'les signaux Gros Paris de la sauvegarde '
+            'sont illisibles ($e) : la clé locale a été remise à vide, les '
+            'données de la sauvegarde ne sont PAS restaurées';
         try {
           await QuasiGrosParisService.instance
               .importerDepuisBackup({'signaux': [], 'quasiGagnants': []});
@@ -2631,22 +2680,34 @@ class BackupService {
       // à RIEN sur l'appareil (les résultats locaux sont préservés).
       // Clé présente → le repository remplace sa liste par celle du backup,
       // sans dédoublonnage ni recalcul (restaurerDepuisBackup fait clear+add).
+      //
+      // ★ ARB-40 §5 — MÊME RÈGLE : le résultat est CONSOMMÉ, pas ignoré.
       if (data.containsKey('resultatsGrosParis')) {
         try {
           final brut = data['resultatsGrosParis'];
           if (brut is Map<String, dynamic>) {
-            await PronosticResultatsRepository.instance
+            final res = await PronosticResultatsRepository.instance
                 .restaurerDepuisBackup(brut);
+            if (!res.appliquee) {
+              echecOperationsInternes ??=
+                  'les résultats Gros Paris de la sauvegarde n\'ont PAS été '
+                  'appliqués (${res.issue.name}'
+                  '${res.absorbee ? ', exception absorbée dans le service' : ''}'
+                  '${res.ecart == null ? '' : ' — ${res.ecart}'}) : la liste '
+                  'locale ne correspond pas au contrat de restauration';
+            }
             if (kDebugMode) {
               debugPrint('[Backup] REP -> '
                   '${PronosticResultatsRepository.instance.tous.length} '
-                  'résultats restaurés');
+                  'résultats en mémoire (${res.appliquee ? "appliqués" : "NON appliqués"})');
             }
           }
         } catch (e) {
           if (kDebugMode) {
             debugPrint('[Backup] REP restauration partielle : $e');
           }
+          echecOperationsInternes ??= 'les résultats Gros Paris de la '
+              'sauvegarde n\'ont pas pu être restaurés ($e)';
         }
       } else {
         if (kDebugMode) {
@@ -2858,7 +2919,15 @@ class BackupService {
       }
 
       return ImportResult(
-        succes: true,
+        // ★ ARB-40 §5 (T13, enseignement) — UNE OPÉRATION NÉCESSAIRE NON
+        //   ABOUTIE INTERDIT LE SUCCÈS GLOBAL.
+        //
+        //   ⚠️ `succes` reste faux dès qu'une donnée NON RECALCULABLE de la
+        //      sauvegarde n'a pas été vérifiée appliquée. Ce n'est pas une
+        //      sévérité ajoutée par confort : présenter comme restaurées des
+        //      données qui ne le sont pas est exactement le faux succès que
+        //      T13 a mesuré. L'écart est décrit dans `erreur`.
+        succes: echecOperationsInternes == null,
         nbClesRestaurees: total,
         nbParis: nbParisCount,
         nbPronosticsIA: nbPronosticsIA,
@@ -2885,7 +2954,17 @@ class BackupService {
         //   resynchronisé : si l'écriture a été atteinte, l'état est `applique`
         //   (catégorie B). Un échec AVANT la première écriture sort par le
         //   `catch` plus bas, qui rend `refusAvantEcriture`.
-        issueIntegrite: IssueIntegrite.applique,
+        //
+        //   ★ ARB-40 §5 — MAIS SEULEMENT SI TOUTES LES OPÉRATIONS NÉCESSAIRES
+        //     ONT ÉTÉ CONSTATÉES APPLIQUÉES. Des écritures SharedPreferences
+        //     ont bien eu lieu (les groupes précédents), donc on ne peut pas
+        //     prétendre « rien n'a été touché » : l'issue publiée est
+        //     `integriteIndeterminee`, qui déclenche la suspension durable et la
+        //     récupération par le mécanisme existant.
+        issueIntegrite: echecOperationsInternes == null
+            ? IssueIntegrite.applique
+            : IssueIntegrite.integriteIndeterminee,
+        erreur: echecOperationsInternes,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] Parsing JSON : $e');

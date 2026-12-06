@@ -267,26 +267,82 @@ enum IssueOperationInterne {
 }
 
 /// Résultat d'une opération interne de restauration.
+///
+/// ══ ⚠️ CE QUE [appliquee] NE SIGNIFIE **PAS** ═══════════════════════════════
+///
+///   La première version de cette file se contentait d'observer « la porte a
+///   laissé passer et l'action n'a pas levé ». C'ÉTAIT INSUFFISANT, ET C'EST
+///   DÉMONTRABLE : `QGP._executerImportBackup` et
+///   `Repo._executerRestaurationDepuisBackup` enveloppent TOUT leur corps dans
+///   un `try/catch` qui avale l'exception (`debugPrint`). Une exception
+///   réellement survenue à l'intérieur — donc une application PARTIELLE —
+///   remontait donc comme « aucune exception », et le résultat aurait été
+///   `appliquee` : exactement le faux succès que T13 a mesuré sur un autre
+///   chemin.
+///
+///   C'est pourquoi l'issue est désormais CONFRONTÉE à un [ControleApplication] :
+///   le service doit déclarer ce qui a été RÉELLEMENT produit (les objets
+///   attendus sont-ils présents ?), pas se contenter de n'avoir rien levé.
+///   « Aucune exception remontée » n'est pas « application réussie ».
 class ResultatOperationInterne {
-  const ResultatOperationInterne(this.issue, {this.erreur});
+  const ResultatOperationInterne(
+    this.issue, {
+    this.erreur,
+    this.ecart,
+    this.absorbee = false,
+  });
 
   final IssueOperationInterne issue;
 
-  /// Message d'erreur, renseigné seulement pour [IssueOperationInterne.echouee].
+  /// Message d'erreur, renseigné pour [IssueOperationInterne.echouee].
   final String? erreur;
 
-  /// Vrai si la mutation a réellement été appliquée sans lever.
+  /// Écart constaté entre l'état attendu et l'état réellement appliqué.
   ///
-  /// ⚠️ Ce n'est PAS « l'opération s'est bien passée » : une opération peut
-  ///    être appliquée et écrire ensuite en échec silencieux (les deux
-  ///    `_sauvegarder()` de ces services avalent leurs erreurs). Ce booléen
-  ///    répond à une seule question : la porte a-t-elle laissé passer ?
-  bool get appliquee => issue == IssueOperationInterne.appliquee;
+  /// Non nul lorsque l'action n'a pas levé MAIS que le contrôle d'application
+  /// a échoué : c'est la trace d'une exception ABSORBÉE par un `try/catch`
+  /// interne, ou d'une application partielle.
+  final String? ecart;
+
+  /// Vrai si une exception a été absorbée à l'intérieur de l'action.
+  ///
+  /// ⚠️ Sert à distinguer les deux faux succès possibles : « rien n'a levé et
+  ///    tout est là » (sain) contre « rien n'a levé mais il manque des
+  ///    données » (l'exception a été avalée par le `catch` historique).
+  final bool absorbee;
+
+  /// Vrai si la mutation a réellement été appliquée **et vérifiée**.
+  ///
+  /// ⚠️ Ce n'est plus « l'opération s'est bien passée » au sens faible : le
+  ///    contrôle d'application a CONFIRMÉ que les données attendues sont
+  ///    présentes. Il ne prouve toujours PAS la persistance disque — les deux
+  ///    `_sauvegarder()` de ces services avalent leurs erreurs d'écriture.
+  bool get appliquee => issue == IssueOperationInterne.appliquee && !absorbee;
+
+  /// Vrai si l'opération n'a PAS produit l'état attendu.
+  ///
+  /// Un appelant qui annoncerait un succès global en ignorant ce booléen
+  /// reproduirait exactement le défaut de T13.
+  bool get nonAboutie => !appliquee;
 
   @override
   String toString() => 'ResultatOperationInterne(${issue.name}'
+      '${absorbee ? ", ABSORBÉE" : ""}'
+      '${ecart == null ? "" : ", écart: $ecart"}'
       '${erreur == null ? "" : ", erreur: $erreur"})';
 }
+
+/// ★ ARB-40 §5 — CONTRÔLE D'APPLICATION D'UNE OPÉRATION INTERNE.
+///
+/// Le service DÉCLARE ce qu'il vient de produire ; il ne juge pas lui-même de
+/// la réussite. Rendre `null` signifie « conforme à ce qui était attendu » ;
+/// rendre une chaîne décrit l'écart constaté.
+///
+/// ⚠️ POURQUOI CE N'EST PAS UNE SIMPLE CARDINALITÉ : compter les éléments ne
+///    prouve pas que CE SONT LES BONS. Le contrôle porte donc sur l'identité
+///    des objets attendus (voir `_attendu`, construit depuis la charge
+///    restaurée), pas sur un total.
+typedef ControleApplication = String? Function();
 
 /// Coordination des opérations qui touchent la mémoire partagée.
 ///
@@ -703,10 +759,18 @@ class CoordinationRestauration {
   ///                   INDÉTERMINÉ (une écriture partielle est possible).
   ///    Les traiter pareil reviendrait à affirmer « rien n'a changé » dans un
   ///    cas où on ne le sait pas.
+  ///
+  /// ⚠️ [controle] EST OBLIGATOIRE, ET C'EST LE POINT : les corps de ces
+  ///    services sont enveloppés d'un `try/catch` historique qui ABSORBE
+  ///    l'exception. Sans confrontation, une exception absorbée produirait
+  ///    mécaniquement `appliquee` — le faux succès de T13, par une autre
+  ///    porte. Le contrôle est donc la SEULE preuve que les données attendues
+  ///    sont réellement là.
   Future<ResultatOperationInterne> executerOperationInterneObservable({
     required String operation,
     required JetonSuspension? jeton,
     required Future<void> Function() action,
+    required ControleApplication controle,
   }) async {
     var issue = IssueOperationInterne.refusee;
     try {
@@ -726,7 +790,6 @@ class CoordinationRestauration {
           await action();
         },
       );
-      return ResultatOperationInterne(issue);
     } catch (e) {
       // ⚠️ L'ACTION A ÉTÉ TENTÉE ET A LEVÉ. On ne peut pas affirmer que rien
       //    n'a été écrit : une écriture partielle a pu précéder la levée.
@@ -735,6 +798,33 @@ class CoordinationRestauration {
         erreur: e.toString(),
       );
     }
+
+    if (issue == IssueOperationInterne.refusee) {
+      // La porte a refusé : aucune mutation, et surtout AUCUN contrôle à faire.
+      // Confronter un état attendu à un état jamais appliqué décrirait un écart
+      // réel mais trompeur : la cause est le REFUS, pas une application
+      // partielle.
+      return const ResultatOperationInterne(IssueOperationInterne.refusee);
+    }
+
+    // ── ★ LA PORTE A LAISSÉ PASSER ET RIEN N'A REMONTÉ. CE N'EST PAS UNE
+    //      PREUVE. On confronte à l'état RÉELLEMENT constaté.
+    final ecart = controle();
+    if (ecart != null) {
+      // ⚠️ L'action n'a pas levé, mais les données attendues ne sont pas là :
+      //    une exception a été ABSORBÉE par le `try/catch` historique du
+      //    service. Déclarer `appliquee` ici serait un faux succès.
+      if (kDebugMode) {
+        debugPrint('[Coordination] $operation : porte franchie SANS erreur '
+            'remontée, mais application NON CONFORME — $ecart');
+      }
+      return ResultatOperationInterne(
+        IssueOperationInterne.refusee,
+        ecart: ecart,
+        absorbee: true,
+      );
+    }
+    return const ResultatOperationInterne(IssueOperationInterne.appliquee);
   }
 
   /// Ouvre une période critique.
@@ -907,6 +997,20 @@ class CoordinationRestauration {
       reparer(jeton);
     }
   }
+
+  /// ★ ARB-40 §5 — FABRIQUE UN SECOND JETON POUR LA PÉRIODE COURANTE.
+  ///
+  /// ⚠️ RÉSERVÉ AUX TESTS, ET C'EST DÉLIBÉRÉ : en production, `suspendre()`
+  ///    refuse une seconde ouverture, donc il n'existe jamais deux jetons
+  ///    distincts pour une même période. Cette fabrique sert UNIQUEMENT à
+  ///    pouvoir démontrer qu'un jeton ÉTRANGER — actif, mais d'une autre
+  ///    identité — ne peut pas recouvrir un périmètre déjà ouvert.
+  ///
+  ///    Sans elle, la preuve C1 serait impossible : on ne pourrait pas
+  ///    construire l'« autre jeton » dont on veut montrer le refus.
+  @visibleForTesting
+  JetonSuspension jetonDeTestPourLaPeriodeCourante() =>
+      JetonSuspension._(this, _generationPeriode);
 
   /// Remet le compteur à zéro. Réservé aux tests : une écriture perdue dans un
   /// test laisserait le compteur bloqué pour tous les suivants.

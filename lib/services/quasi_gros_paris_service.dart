@@ -1407,7 +1407,97 @@ class QuasiGrosParisService {
       operation: 'QGP.importerDepuisBackup',
       jeton: jetonRestauration,
       action: () => _executerImportBackup(data),
+      // ★ ARB-40 §5 — LE CONTRÔLE PORTE SUR L'IDENTITÉ, PAS SUR UN TOTAL.
+      //
+      //   ⚠️ POURQUOI UN COMPTAGE NE SUFFIRAIT PAS : `_executerImportBackup`
+      //      ignore silencieusement chaque entrée illisible (`catch (_) {}`).
+      //      Deux entrées dont une seule est lisible donnent le même total
+      //      qu'une charge d'une entrée valide — mais ce ne sont PAS les mêmes
+      //      données. Le contrôle compare donc les IDENTIFIANTS attendus, dans
+      //      l'ordre, à ceux réellement détenus en RAM après l'appel.
+      //
+      //   ⚠️ CE CONTRÔLE EST CE QUI REND `appliquee` CRÉDIBLE : sans lui, une
+      //      exception absorbée par le `catch` historique du corps produirait
+      //      « aucune levée » donc, à tort, une application réussie.
+      controle: () => _verifierApplicationImport(data),
     );
+  }
+
+  /// Vérifie que la charge a été RÉELLEMENT appliquée : chaque identifiant
+  /// attendu est présent, et aucun identifiant étranger ne subsiste.
+  ///
+  /// Rend `null` si conforme, sinon une description de l'écart.
+  ///
+  /// ⚠️ LECTURE SEULE : cette méthode ne modifie rien. Elle ne fait que
+  ///    confronter la mémoire à ce que la restauration promettait.
+  String? _verifierApplicationImport(Map<String, dynamic> data) {
+    // ── Identifiants ATTENDUS, extraits de la charge elle-même.
+    //    Un identifiant attendu est celui de la charge dont l'entrée est
+    //    LISIBLE ; une entrée illisible n'est pas attendue (elle est ignorée
+    //    par conception, ce n'est pas une application partielle).
+    final attendusSignaux = <String>[];
+    for (final item in (data['signaux'] as List? ?? [])) {
+      try {
+        attendusSignaux
+            .add(GrosPariSurveiller.fromJson(item as Map<String, dynamic>).id);
+      } catch (_) {
+        // Entrée illisible : non attendue, ignorée par conception.
+      }
+    }
+    final attendusQuasi = <String>[];
+    for (final item in (data['quasiGagnants'] as List? ?? [])) {
+      try {
+        attendusQuasi
+            .add(QuasiGagnant.fromJson(item as Map<String, dynamic>).id);
+      } catch (_) {
+        // idem
+      }
+    }
+    final attendusGagnants = <String>[];
+    for (final item in (data['grosParisGagnants'] as List? ?? [])) {
+      try {
+        attendusGagnants
+            .add(GrosPariGagnant.fromJson(item as Map<String, dynamic>).id);
+      } catch (_) {
+        // idem
+      }
+    }
+
+    final reelsSignaux = _signaux.map((s) => s.id).toList();
+    final reelsQuasi = _quasiGagnants.map((q) => q.id).toList();
+    final reelsGagnants = _grosParisGagnants.map((g) => g.id).toList();
+
+    if (reelsSignaux.length != attendusSignaux.length) {
+      return 'signaux : ${attendusSignaux.length} attendu(s), '
+          '${reelsSignaux.length} présent(s)';
+    }
+    for (var i = 0; i < attendusSignaux.length; i++) {
+      if (reelsSignaux[i] != attendusSignaux[i]) {
+        return 'signaux : identifiant ${attendusSignaux[i]} attendu en '
+            'position $i, trouvé ${reelsSignaux[i]}';
+      }
+    }
+    if (reelsQuasi.length != attendusQuasi.length) {
+      return 'quasiGagnants : ${attendusQuasi.length} attendu(s), '
+          '${reelsQuasi.length} présent(s)';
+    }
+    for (var i = 0; i < attendusQuasi.length; i++) {
+      if (reelsQuasi[i] != attendusQuasi[i]) {
+        return 'quasiGagnants : identifiant ${attendusQuasi[i]} attendu en '
+            'position $i, trouvé ${reelsQuasi[i]}';
+      }
+    }
+    if (reelsGagnants.length != attendusGagnants.length) {
+      return 'grosParisGagnants : ${attendusGagnants.length} attendu(s), '
+          '${reelsGagnants.length} présent(s)';
+    }
+    for (var i = 0; i < attendusGagnants.length; i++) {
+      if (reelsGagnants[i] != attendusGagnants[i]) {
+        return 'grosParisGagnants : identifiant ${attendusGagnants[i]} attendu '
+            'en position $i, trouvé ${reelsGagnants[i]}';
+      }
+    }
+    return null;
   }
 
   /// Corps historique de [importerDepuisBackup], déplacé tel quel.
