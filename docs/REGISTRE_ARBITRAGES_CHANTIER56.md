@@ -844,3 +844,180 @@ repose donc sur `main.dart`, via le verdict d'amorçage
 permissions et disque saturé restent `[NON MESURABLE]` en sandbox.
 
 **Fin de l'inscription ARB-39.**
+
+---
+
+## §11 — ARB-40 — La protection qui survit à l'échec (suspension durable)
+
+**Statut : `[DÉCIDÉ]`.** Inscrit au tour du `962b0ec`, à la demande explicite
+de l'utilisateur (« Actualiser le registre ARB-40 »). Les corrections
+correspondantes sont **déjà commitées** ; ce paragraphe ne décide rien de
+nouveau, il **transcrit** ce qui a été fait et **nomme** ce qui reste ouvert.
+
+### §11.1 — Le problème, tel qu'il a été mesuré
+
+`[MESURÉ]` Trois défauts distincts, chacun reproduit par un test avant
+correction :
+
+1. **`suspendre()` n'avait aucun appelant de production.** `_suspendu` valait
+   donc toujours `false` : la période critique n'existait que dans les tests.
+   La coordination était correcte et **jamais branchée**.
+2. **Une resynchronisation RAM échouée était présentée comme un succès.**
+   `BackupService` calculait `memoireEnEchec` et l'exposait, mais le seul
+   consommateur d'interface ne lisait ni `memoireResynchronisee`, ni
+   `avertissementMemoire` : il affichait « ✅ Vos données sont disponibles
+   immédiatement » sur une mémoire en retard. L'utilisateur pouvait retenter,
+   donc produire un second apprentissage sur un état incohérent.
+3. **Un refus silencieux produisait un faux succès avec perte de données
+   (T13).** Une restauration interne refusée laissait le stockage vide ; la
+   resynchronisation relisait ce stockage vide ; disque et mémoire
+   **concordaient** ; la restauration était déclarée réussie sans qu'aucun
+   contrôle ne signale d'incohérence.
+
+`[MESURÉ]` Requalification honnête de T13 : le test **passe** à `1e9343c`
+(immédiatement avant ARB-40) et **échoue** à `d958533`, en conditions
+identiques (fichier complet). Ce n'est donc **pas** un échec préexistant mais
+une **régression d'ARB-40**. Une qualification antérieure fondée sur
+`git stash` est retirée : elle ne prouvait que l'antériorité à `d958533`, et
+la comparaison avait été faite sur un sous-ensemble isolé contre un fichier
+complet — comparaison invalide, refaite.
+
+### §11.2 — La décision
+
+`[DÉCIDÉ]` **Deux états, jamais confondus**, remplacent le booléen unique :
+
+| État | Nature | Durée | Levée |
+|---|---|---|---|
+| *période critique* (`_suspendu`) | ressource technique | bornée à l'opération | `reparer()` dans un `finally` |
+| *suspension durable* (`_suspenduDurablement`) | **verdict d'intégrité** | jusqu'à validation | **uniquement** le responsable autorisé, après récupération + relecture de la persistance + mémoire confirmée + acquittement |
+
+`[DÉCIDÉ]` `reparer()` **ne touche jamais** la suspension durable. Refermer la
+période libère une ressource ; cela n'autorise aucune reprise du
+fonctionnement normal, quel que soit l'endroit d'où l'appel vient — `finally`
+compris.
+
+`[DÉCIDÉ]` Les **quatre issues** d'intégrité (`IssueIntegrite`) portent des
+conséquences **opposées** et ne sont jamais déduites de `succes` :
+
+| Issue | `integriteSaine` | Conséquence |
+|---|---|---|
+| `refusAvantEcriture` | `true` | rien à maintenir — un fichier invalide ne condamne **jamais** l'application |
+| `defait` | `memoireResynchronisee` | retour arrière réussi : protection levée si la mémoire a suivi |
+| `applique` | `memoireResynchronisee` | restauration saine : levée si la mémoire a suivi |
+| `integriteIndeterminee` | `false` | **suspension durable posée** |
+| `retourArriereEchoue` | `false` | **suspension durable posée**, cause **caractérisée** |
+
+### §11.3 — Portée et expiration du jeton (ajouté au `962b0ec`)
+
+`[DÉCIDÉ]` Le jeton de suspension porte une **génération de période**.
+`estActif` n'est vrai que si la période **qui l'a délivré** est celle qui est
+ouverte. Un jeton **périmé** ne redevient donc pas actif parce qu'un tiers a
+ouvert une période.
+
+`[MESURÉ]` Ce point est une **correction d'un défaut de la première
+implémentation** : `estActif` valait `_coordination._suspendu`, donc un jeton
+mort se croyait vivant dès qu'**une** période était ouverte, n'importe
+laquelle. Et `reparer()` fermait la période **sans regarder le jeton reçu** :
+un jeton périmé pouvait refermer la période d'autrui, au milieu de l'opération
+en cours.
+
+`[DÉCIDÉ]` `reparer()` ignore désormais un jeton dont la génération n'est pas
+courante, **sans exception** : un `finally` tardif est un cas normal, pas un
+incident. `ouvrirPerimetreDeRestauration` refuse de recouvrir un périmètre déjà
+ouvert par un **autre** jeton actif (`StateError`). La réentrance **du même**
+jeton reste autorisée.
+
+`[DÉCIDÉ]` **La porte n'est pas élargie.** La condition
+`jeton != null && jeton.estActif && _suspendu` est inchangée ; seule son
+alimentation a changé (le jeton est désormais hérité de la zone de l'opération
+propriétaire). Un producteur ordinaire n'obtient aucun jeton.
+
+### §11.4 — Consommation des résultats, et refus du faux succès par exception absorbée
+
+`[MESURÉ]` `QGP.importerDepuisBackup` et `Repo.restaurerDepuisBackup`
+rendaient `Future<void>` **et** avalaient leurs erreurs. Un refus de la porte
+était donc **indiscernable** d'un succès, et `_restaurerDepuisJson` annonçait
+`succes: true` sans jamais consulter ces résultats.
+
+`[DÉCIDÉ]` Elles rendent un `ResultatOperationInterne` portant une issue
+(`appliquee` / `refusee` / `echouee`), un écart éventuel et un drapeau
+`absorbee`.
+
+`[DÉCIDÉ]` **Le contrôle d'application est obligatoire et structurel.** Il ne
+compte pas les éléments : il compare les **identités** attendues à celles
+réellement détenues en RAM (`id` dans l'ordre pour QGP ;
+`courseKey|typePari|source` dans l'ordre pour le dépôt). Un total identique
+peut recouvrir des données différentes.
+
+`[DÉCIDÉ]` Conséquence directe : **une exception absorbée par un `try/catch`
+historique ne produit jamais `appliquee`.** Une action qui ne lève pas mais
+dont le contrat n'est pas rempli rend `appliquee = false` avec
+`absorbee = true`. « Aucune exception remontée » n'est pas « application
+réussie ».
+
+`[DÉCIDÉ]` Une opération **nécessaire** (clé présente dans la sauvegarde,
+donnée **non recalculable**) refusée ou non appliquée **interdit le succès
+global** : `succes: false`, écart nommé dans `erreur`, et issue
+`integriteIndeterminee` — qui déclenche la suspension durable et la
+récupération par le mécanisme **existant** (`_appliquerVerdictIntegrite`).
+Une clé **absente** reste un cas légitime de rétrocompatibilité et n'est
+**jamais** comptée comme un échec.
+
+### §11.5 — Le marqueur `restauration_a_valider`
+
+`[MESURÉ]` Deux défauts de production : (1) le marqueur était **restitué** par
+un retour arrière technique — l'instantané ayant été capturé avant sa pose —
+ce qui **effaçait le verdict** ; (2) une **sauvegarde ordinaire** pouvait
+l'importer, produisant un **faux blocage permanent**.
+
+`[DÉCIDÉ]` Une **seule** addition de protocole les corrige : le marqueur est
+ajouté à `kMetaExcluesDeLaRestitutionFidele` (3 → 4 clés) et déclaré
+`MetaPolitique.conservee` dans `kPolitiqueMeta`. Aucun second mécanisme.
+
+`[MESURÉ]` Il est posé à la clôture **avant** l'effacement du marqueur de
+travail (ordre mesuré sur le source, recherche bornée depuis la ligne de pose),
+et acquitté par `Restaurateur.validerPersistance` qui exige **les deux**
+constats (persistance constatée **et** mémoire confirmée). Une restauration
+`.ptg` **réussie** l'acquitte : aucun faux blocage après restauration saine.
+
+### §11.6 — Écart déclaré, non corrigé
+
+`[DÉCLARÉ]` `IaBadgesService._sauvegarder()` et
+`IaUserPrefsService._sauvegarder()` ne consultent pas la coordination. Les y
+brancher exigerait de modifier ces services, ce qu'ARB-29 §5 interdit sans
+demande ciblée préalable (ARB-28 §7). **C'est un écart dit, pas une garantie
+silencieusement absente.** La protection réelle contre l'écrasement de données
+restaurées reste assurée **en aval**, par la resynchronisation.
+
+`[DÉCLARÉ]` `DepotSqlite.exigerEtatSain()` n'a **aucun appelant de
+production**. Le blocage effectif du fonctionnement normal repose sur
+`main.dart` via le verdict d'amorçage. Cette garde est **démontrée pour ce
+qu'elle fait**, sans être présentée comme branchée.
+
+### §11.7 — Ce que §11 ne démontre pas
+
+`[DÉCLARÉ]` **Aucune conclusion ne porte sur un appareil Android réel** :
+chemins, permissions, disque saturé et vrai `sqflite` natif restent
+`[NON MESURABLE]` en sandbox. Toutes les mesures ci-dessus sont faites sous
+`sqflite_common_ffi`. Les vérifications sur appareil restent **obligatoires à
+l'étape de validation prévue** et ne sont **pas** revendiquées ici.
+
+`[DÉCLARÉ]` La **suite intégrale** du projet (exigence 9.2) n'a **pas** été
+relancée dans son état final ; le comptage des `skip` (9.4) n'a **pas** été
+fait. Les deux restent **ouverts**.
+
+### §11.8 — Preuves exécutables
+
+| Fichier | Tests | Commit |
+|---|---|---|
+| `test/data/connaissances/e4_b4_arb40_suspension_effective_test.dart` (K/L/M) | 11 | `51ccea0` |
+| `test/data/connaissances/e4_b4_arb40_marqueur_validation_test.dart` (N1–N11) | 11 | `345decf` |
+| `test/data/connaissances/e4_b4_arb40_interface_continuite_test.dart` (P1–P5) | 5 | `c6fd537` |
+| `test/services/e4_b4_arb40_jeton_portee_test.dart` (A1–A5, B1–B5, C1–C2, D1–D3, E1–E5) | 20 | `962b0ec` |
+| `test/v5_backup_restore_test.dart` — dont **T13** | `+17` | `66e6996` |
+
+`[MESURÉ]` `flutter analyze lib/` → `No issues found!` · jeton_portee
+`00:05 +20` EXIT=0 · non-régression élargie (v5 + marqueur + interface +
+suspension + arb29 + arb30 + arb34) `00:24 +73` EXIT=0.
+
+**Fin de l'inscription ARB-40.**
