@@ -518,12 +518,103 @@ void main() {
               .restaurerDepuisBackup(charge, jetonRestauration: jeton);
           // ⚠️ `_executerRestaurationDepuisBackup` ignore l'entrée illisible
           //    (comportement HISTORIQUE conservé). Le contrôle doit donc
-          //    constater que la charge promettait deux entrées et que seule une
-          //    est applicable : ce n'est pas une restauration réussie.
+          //    constater qu'une entrée de la charge n'a pas été appliquée :
+          //    ce n'est pas une restauration réussie.
           expect(r.appliquee, isFalse,
               reason: 'une entrée de la charge n\'a pas été appliquée. '
                   'écart=${r.ecart}');
           expect(r.ecart, contains('ILLISIBLE'));
+        },
+      );
+    });
+
+    test('T3 — ★ LA TOLÉRANCE SUR `dateCourse` ABSENTE NE MASQUE AUCUNE '
+        'DIVERGENCE QUAND LA DATE EST RÉELLEMENT PRÉSENTE', () async {
+      // ═══════════════════════════════════════════════════════════════════
+      //  ⚠️ CE QUE CE TEST DOIT PROUVER, ET POURQUOI IL EST NÉCESSAIRE
+      //
+      //    Le contrôle de restauration tolère qu'une charge ne porte AUCUNE
+      //    date exploitable : il n'existe alors rien à quoi être fidèle, donc
+      //    comparer deux instants fabriqués (`DateTime.now()` de chaque côté)
+      //    produirait un faux positif (mesuré par T2 avant correction).
+      //
+      //    ⚠️ LE RISQUE INTRODUIT PAR CETTE TOLÉRANCE : si elle s'appliquait
+      //       AUSSI aux entrées qui PORTENT une date, elle rendrait `dateCourse`
+      //       INVISIBLE au contrôle — c'est-à-dire exactement le défaut qu'on
+      //       vient de fermer, réintroduit par un autre chemin. Une tolérance
+      //       mal bornée est plus dangereuse qu'une absence de tolérance,
+      //       parce qu'elle donne l'illusion d'un contrôle.
+      //
+      //    Ce test établit que la borne est respectée :
+      //      (1) date PRÉSENTE et DIFFÉRENTE ⇒ la divergence est SIGNALÉE,
+      //          nommément, sur `dateCourse` ;
+      //      (2) date PRÉSENTE et IDENTIQUE ⇒ aucun écart (pas de faux refus).
+      // ═══════════════════════════════════════════════════════════════════
+
+      // ── (1) La date est PRÉSENTE dans la charge ET elle diffère de l'état
+      //        détenu en RAM. La divergence doit être détectée.
+      final charge = _chargeResultats([_resultat()]); // date = 2026-01-05T12Z
+      final jeton = _coord.jetonDeTestPourLaPeriodeCourante();
+      await _coord.ouvrirPerimetreDeRestauration(
+        jeton: jeton,
+        action: () async {
+          // On restaure réellement, puis on ALTÈRE la date côté charge de
+          // vérification : l'entrée porte bien une date, elle n'est pas dans
+          // le cas « date absente ». On mesure donc le comparateur sur une
+          // entrée datée.
+          await PronosticResultatsRepository.instance
+              .restaurerDepuisBackup(charge, jetonRestauration: jeton);
+
+          final detenu = PronosticResultatsRepository.instance.tous.first;
+          final memeDate = PronosticResultatUtilisateur(
+            courseKey: detenu.courseKey,
+            dateCourse: detenu.dateCourse,
+            typePari: detenu.typePari,
+            predictionIA: detenu.predictionIA,
+            arriveePMUComplete: detenu.arriveePMUComplete,
+            gagnant: detenu.gagnant,
+            ordreExact: detenu.ordreExact,
+            nbTrouves: detenu.nbTrouves,
+            nbRequis: detenu.nbRequis,
+            source: detenu.source,
+            utilisableStatsUtilisateur: detenu.utilisableStatsUtilisateur,
+            utilisableApprentissage: detenu.utilisableApprentissage,
+          );
+          final dateAutre = PronosticResultatUtilisateur(
+            courseKey: detenu.courseKey,
+            dateCourse: detenu.dateCourse.add(const Duration(days: 1)),
+            typePari: detenu.typePari,
+            predictionIA: detenu.predictionIA,
+            arriveePMUComplete: detenu.arriveePMUComplete,
+            gagnant: detenu.gagnant,
+            ordreExact: detenu.ordreExact,
+            nbTrouves: detenu.nbTrouves,
+            nbRequis: detenu.nbRequis,
+            source: detenu.source,
+            utilisableStatsUtilisateur: detenu.utilisableStatsUtilisateur,
+            utilisableApprentissage: detenu.utilisableApprentissage,
+          );
+
+          // (2) MÊME date ⇒ rien à signaler. Contre-épreuve du comparateur :
+          //     sans elle, un comparateur qui signalerait toujours passerait
+          //     l'assertion (1) sans rien mesurer.
+          expect(
+            PronosticResultatsRepository.champsDivergents(memeDate, detenu),
+            isEmpty,
+            reason: 'date identique ⇒ aucune divergence : le comparateur ne '
+                'doit pas produire de faux positif sur `dateCourse`',
+          );
+
+          // (1) DATE DIFFÉRENTE ⇒ la divergence est signalée ET NOMMÉE.
+          final div = PronosticResultatsRepository.champsDivergents(
+              dateAutre, detenu);
+          expect(div, isNotEmpty,
+              reason: '★ une date PRÉSENTE et DIFFÉRENTE doit être vue par le '
+                  'contrôle : la tolérance sur la date absente ne doit pas '
+                  'rendre `dateCourse` invisible');
+          expect(div.first, contains('dateCourse'),
+              reason: 'la divergence doit NOMMER le champ, pas seulement '
+                  'exister : div=$div');
         },
       );
     });
