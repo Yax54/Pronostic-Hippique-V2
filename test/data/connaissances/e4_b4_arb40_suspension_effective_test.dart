@@ -455,8 +455,7 @@ void main() {
     });
 
     test('M3 — récupération IMPOSSIBLE ⇒ suspension conservée, aucun reset, '
-        'aucune suppression', () async {
-      await _ecrireEtat(prenom: 'Aria', freq: 3);
+        'aucune suppression', () async {      await _ecrireEtat(prenom: 'Aria', freq: 3);
       final contenu = await _conteneurReel();
       SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
       await BackupService.instance.restaurerDepuisContenu(contenu);
