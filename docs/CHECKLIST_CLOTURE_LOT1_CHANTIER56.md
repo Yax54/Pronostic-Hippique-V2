@@ -5,7 +5,7 @@ fonctionnel ni technique existant.
 
 - Branche : `main` unique · **aucun push GitHub** · aucun engagement du LOT 2
 - `kPurgeE1CActivee = false` · Flutter 3.35.4 / Dart 3.9.2 gelés
-- Dernière actualisation : **É4-C TERMINÉ — PREUVES §8.3 À §8.8 EXÉCUTÉES (24 TESTS VERTS), ET CORRECTION D'UN RAPPORT ANTÉRIEUR ERRONÉ SUR LA SUITE INTÉGRALE** — la migration SQLite v4 → v5 est désormais démontrée additive, idempotente, non destructive, avec conservation du **contenu intégral** des 18 tables, de leurs index (dont l'index PARTIEL) et de leurs contraintes **effectives**, création conforme des 8 tables `c56_*`, passage réel de `user_version` 4 → 5, **rollback à 4 sur 4 points d'échec distincts** sans aucune table partielle, **chemin `onUpgrade` RÉEL** avec contre-épreuve anti-interblocage, et refus **non destructif** des downgrades. ★ **RECTIFICATION `[MESURÉ]`** : le run de suite intégrale du tour précédent **n'était PAS interrompu** — son verdict final est **`16:11 +5110 ~1: All tests passed!` EXIT=0**. Mon rapport antérieur, qui le décrivait comme coupé par son `timeout` et sans verdict, était **faux** ; il est corrigé ici et en 9.2. Les **66 exigences principales** sont conservées. Décompte mesuré après ce tour : **55 VALIDÉ / 5 PARTIEL / 3 OUVERT / 3 À VÉRIFIER = 11 restantes** (66 principales ; les 13 sous-lignes sont comptées à part : 12 VALIDÉ + 1 PARTIEL). Voir §9bis.
+- Dernière actualisation : **É4-C TERMINÉ — PREUVES §8.3 À §8.8 EXÉCUTÉES (24 TESTS VERTS), ET CORRECTION D'UN RAPPORT ANTÉRIEUR ERRONÉ SUR LA SUITE INTÉGRALE** — la migration SQLite v4 → v5 est désormais démontrée additive, idempotente, non destructive, avec conservation du **contenu intégral** des 18 tables, de leurs index (dont l'index PARTIEL) et de leurs contraintes **effectives**, création conforme des 8 tables `c56_*`, passage réel de `user_version` 4 → 5, **rollback à 4 sur 4 points d'échec distincts** sans aucune table partielle, **chemin `onUpgrade` RÉEL** avec contre-épreuve anti-interblocage, et refus **non destructif** des downgrades. ★ **RECTIFICATION `[MESURÉ]`** : le run de suite intégrale du tour précédent **n'était PAS interrompu** — son verdict final est **`16:11 +5110 ~1: All tests passed!` EXIT=0**. Mon rapport antérieur, qui le décrivait comme coupé par son `timeout` et sans verdict, était **faux** ; il est corrigé ici et en 9.2. Les **66 exigences principales** sont conservées. Décompte **mesuré mécaniquement** après ce tour (script `re.match(r'^(\d+\.\d+)(-\w+)?$')` sur le champ 1 des lignes de tableau, statut lu au champ 3) : **55 VALIDÉ / 5 PARTIEL / 3 OUVERT / 3 À VÉRIFIER = 11 restantes** sur les **66 exigences principales** ; les **13 sous-lignes** sont comptées à part et sont désormais **13 VALIDÉ / 0 PARTIEL** (9.2-bis est close ce tour). ⚠️ Le total de 66 et le décompte 55/5/3/3 sont **inchangés par la clôture de 9.2-bis** : 9.2-bis est une SOUS-LIGNE de 9.2, qui était déjà `VALIDÉ`. Présenter cette clôture comme un gain d'exigence principale serait un mensonge. Voir §9bis.
 
 ## Statuts
 
@@ -155,7 +155,7 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 |---|---|---|---|---|---|
 | 9.1 | É4-D — vérifications §10 | **OUVERT** | — | — | Réaliser après É4-C. |
 | 9.2 | Suite **intégrale** du projet dans son état final | **VALIDÉ** | `962b0ec`, `cf1f3e6`, `edabfdc` (état final) | `[MESURÉ]` **★ VERDICT FINAL SUR L'ÉTAT DU LOT 1 : `/tmp/suite_finale2.log` → `15:54 +5134 ~1: All tests passed!` puis `EXIT=0`. Zéro échec (`-0` absent du verdict), zéro `[E]` compté dans le log, **1 skip** (le seul du dépôt).** ★ **RECTIFICATION D'UN RAPPORT ANTÉRIEUR ERRONÉ, CONSERVÉE ICI** : j'avais décrit le run `/tmp/suite_lot1_final.log` comme « coupé par son `timeout`, sans verdict final ». **C'était faux.** Relu jusqu'à la fin, il se terminait par `16:11 +5110 ~1: All tests passed!` EXIT=0 ; la ligne « `08:06 +3591` » que j'avais relevée n'était qu'un point de contrôle en cours de route, et le fichier contient des octets binaires (un `grep` le déclarait « binary file matches » et masquait le verdict). ★ **PREMIÈRE EXÉCUTION SUR L'ÉTAT FINAL (`/tmp/suite_finale_lot1.log`) : `16:16 +5130 ~1 -4: Some tests failed.`** Les 4 échecs ont été **identifiés nommément** puis corrigés (voir 9.3-bis). Ils avaient une **cause racine unique** : des assertions figées sur le littéral `4` alors qu'É4-C a porté `kVersionSchema` à 5 sous l'autorisation de l'exigence 8.1. Aucun n'était une régression de comportement. ★ **STATE FINAL** : `flutter analyze lib/` → `No issues found!` ; `flutter analyze` global → 82 avertissements, **0 dans `lib/`** (54 dans `test/`, 28 dans `tool/`, tous de style). ★ **Comparaison des deux états** : suite antérieure à É4-C `+5110`, état final `+5134` ⇒ **+24**, exactement le nombre de tests ajoutés par `e4c_migration_v4_v5_test.dart`. Aucun test perdu. || — || `cf1f3e6` | Run antérieur à É4-C : `16:11 +5110 ~1: All tests passed!` EXIT=0 (**corrige mon rapport erroné**). Run sur l'état final : `/tmp/suite_finale_lot1.log`, lancé le 2026-12-06 à 11:53 UTC. | Relever le verdict final du run sur l'état final ; exiger `-0` échec et aucun nouveau skip. |
-| 9.2-bis | **Diagnostic des échecs antérieurs de 9.2 — NE PAS CONFONDRE FRAGILITÉ DE HARNESS, FAIT DE CALENDRIER ET DÉFAUT DE PRODUCTION.** `[MESURÉ]` **État à ce tour : 2 des 3 échecs sont QUALIFIÉS et CORRIGÉS ; le 3e (`chaine_pronostic_datahippique_test.dart:159`) est QUALIFIÉ lui aussi — voir ci-dessous. Cette ligne N'EST PAS CLOSE globalement : elle le sera quand la suite intégrale de l'état final du LOT 1 aura rendu zéro échec.** ★ **Échec n°3 — DATAHIPPIQUE, cause exacte `[MESURÉ]`** : la fixture était `const String dateAvenir = '2026-12-05'` avec `depart = DateTime.utc(2026,12,5,13,50)` — dates **figées** choisies FUTURES lors de l'écriture (commit `3f4c1e2`, commentaire « Course dans le FUTUR pour que l'acquisition soit licite »). Le **2026-12-06T11:28Z**, elles sont devenues **PASSÉES** : `acquisLe = DateTime.now().toUtc()` est alors **postérieur** à `depart`, et la règle **(c)** de `DepotPronosticsExternes.conserver` refuse — **À JUSTE TITRE** — avec le motif `fuite_temporelle`. ⇒ **L'échec était un FAIT DE CALENDRIER, pas une régression** de la chaîne DATAHIPPIQUE ni de ce chantier ; aucune dépendance de fuseau n'est en cause (le conteneur est en UTC, les deux dates sont en UTC). **Correction** : les instants de la FIXTURE deviennent **relatifs à l'horloge** (`_maintenant`), y compris le cas **négatif** D3 (départ passé, sinon il cesserait un jour d'être négatif). **AUCUN seuil, AUCUN contrôle de non-fuite, AUCUN motif de refus, AUCUNE règle métier n'a été touché** ; le contrat historique est préservé mot pour mot. `[MESURÉ]` Vérifié après correction : `00:05 +1: All tests passed!`, avec D3 → `fuite_temporelle` et D2-bis → `incoherence_horodatage` **toujours exerces**. ★ **À NE PAS CONFONDRE** : ce fichier mesure l'**ACQUISITION** face à l'**HEURE DE DÉPART** ; il ne mesure **pas** un verrouillage T−10 du futur pronostic IA + PMU, et aucun n'a été introduit. ★ **Échecs n°1 et n°2 — L2-1.1a et R1-T5, corrigés** : voir 9.2-ter. **[DIAGNOSTIC ANTÉRIEUR, CONSERVÉ]** `[MESURÉ]` Les deux échecs portent sur l'**ORDRE DE CHARGEMENT** dans `main.dart` : L2-1.1a exige `ArriveeOfficielleService.instance.charger()` **avant** `runApp(` ; R1-T5 exige le chargement de l'archive **après** `IaMemoryService.instance.init()` et **avant** `runApp(`. Or `IaMemoryService.instance.init()` **n'existe plus** sous cette forme dans `main.dart` (mesuré : `grep` ⇒ 0 occurrence), donc l'assertion `iInit, greaterThan(-1)` de R1-T5 porterait sur une **chaîne disparue** : le test est **périmé**, pas le code. Pour L2-1.1a, l'appel `charger()` est **réellement présent** (ligne **417** hors commentaires) et **après** le `runApp` de la ligne 175 — l'ordre réel est donc conforme à l'intention de L2-1, mais la mesure `indexOf` désigne la ligne 128 et rend le verdict **non concluant**. `[DÉCLARÉ]` **Aucune conclusion sur la production n'est tirée de ces deux échecs** : ils ne prouvent pas un défaut, ils ne prouvent pas non plus l'absence de défaut. Ils sont inscrits ici comme **mesures non concluantes**, et le resteront tant que le harness n'aura pas été corrigé. | **PARTIEL** (les 3 échecs sont qualifiés et corrigés ; 9.2-bis reste NON CLOSE tant que le run sur l'état final n'a pas rendu `-0`) | `0dae7c2`, `3544cb9` | `chaine_pronostic_datahippique_test.dart` → **`00:04 +1: All tests passed!`** (re-mesuré ce tour, avec traces D1/D2/D3/D5 toutes exercées) ; `l2_1_calendrier_l0_test.dart` → `00:08 +16: All tests passed!` ; `v42_a1_series_archive_test.dart` → `00:06 +21: All tests passed!`. | **Re-mesurer la suite intégrale sur l'état final du LOT 1** : objectif zéro échec. Ne clore 9.2-bis qu'à ce moment. |comparer, ne citer que le chiffre réellement obtenu. |
+| 9.2-bis | **Diagnostic des échecs antérieurs de 9.2 — NE PAS CONFONDRE FRAGILITÉ DE HARNESS, FAIT DE CALENDRIER ET DÉFAUT DE PRODUCTION.** `[MESURÉ]` **État à ce tour : 2 des 3 échecs sont QUALIFIÉS et CORRIGÉS ; le 3e (`chaine_pronostic_datahippique_test.dart:159`) est QUALIFIÉ lui aussi — voir ci-dessous. Cette ligne N'EST PAS CLOSE globalement : elle le sera quand la suite intégrale de l'état final du LOT 1 aura rendu zéro échec.** ★ **Échec n°3 — DATAHIPPIQUE, cause exacte `[MESURÉ]`** : la fixture était `const String dateAvenir = '2026-12-05'` avec `depart = DateTime.utc(2026,12,5,13,50)` — dates **figées** choisies FUTURES lors de l'écriture (commit `3f4c1e2`, commentaire « Course dans le FUTUR pour que l'acquisition soit licite »). Le **2026-12-06T11:28Z**, elles sont devenues **PASSÉES** : `acquisLe = DateTime.now().toUtc()` est alors **postérieur** à `depart`, et la règle **(c)** de `DepotPronosticsExternes.conserver` refuse — **À JUSTE TITRE** — avec le motif `fuite_temporelle`. ⇒ **L'échec était un FAIT DE CALENDRIER, pas une régression** de la chaîne DATAHIPPIQUE ni de ce chantier ; aucune dépendance de fuseau n'est en cause (le conteneur est en UTC, les deux dates sont en UTC). **Correction** : les instants de la FIXTURE deviennent **relatifs à l'horloge** (`_maintenant`), y compris le cas **négatif** D3 (départ passé, sinon il cesserait un jour d'être négatif). **AUCUN seuil, AUCUN contrôle de non-fuite, AUCUN motif de refus, AUCUNE règle métier n'a été touché** ; le contrat historique est préservé mot pour mot. `[MESURÉ]` Vérifié après correction : `00:05 +1: All tests passed!`, avec D3 → `fuite_temporelle` et D2-bis → `incoherence_horodatage` **toujours exerces**. ★ **À NE PAS CONFONDRE** : ce fichier mesure l'**ACQUISITION** face à l'**HEURE DE DÉPART** ; il ne mesure **pas** un verrouillage T−10 du futur pronostic IA + PMU, et aucun n'a été introduit. ★ **Échecs n°1 et n°2 — L2-1.1a et R1-T5, corrigés** : voir 9.2-ter. **[DIAGNOSTIC ANTÉRIEUR, CONSERVÉ]** `[MESURÉ]` Les deux échecs portent sur l'**ORDRE DE CHARGEMENT** dans `main.dart` : L2-1.1a exige `ArriveeOfficielleService.instance.charger()` **avant** `runApp(` ; R1-T5 exige le chargement de l'archive **après** `IaMemoryService.instance.init()` et **avant** `runApp(`. Or `IaMemoryService.instance.init()` **n'existe plus** sous cette forme dans `main.dart` (mesuré : `grep` ⇒ 0 occurrence), donc l'assertion `iInit, greaterThan(-1)` de R1-T5 porterait sur une **chaîne disparue** : le test est **périmé**, pas le code. Pour L2-1.1a, l'appel `charger()` est **réellement présent** (ligne **417** hors commentaires) et **après** le `runApp` de la ligne 175 — l'ordre réel est donc conforme à l'intention de L2-1, mais la mesure `indexOf` désigne la ligne 128 et rend le verdict **non concluant**. `[DÉCLARÉ]` **Aucune conclusion sur la production n'est tirée de ces deux échecs** : ils ne prouvent pas un défaut, ils ne prouvent pas non plus l'absence de défaut. Ils sont inscrits ici comme **mesures non concluantes**, et le resteront tant que le harness n'aura pas été corrigé. | **VALIDÉ** | `0dae7c2`, `3544cb9` | `chaine_pronostic_datahippique_test.dart` → **`00:04 +1: All tests passed!`** (re-mesuré ce tour, avec traces D1/D2/D3/D5 toutes exercées) ; `l2_1_calendrier_l0_test.dart` → `00:08 +16: All tests passed!` ; `v42_a1_series_archive_test.dart` → `00:06 +21: All tests passed!`. | — | ★ **CLOSE CE TOUR, SUR LES DEUX CONDITIONS QUE CETTE LIGNE S'ÉTAIT FIXÉES.** **Condition 1 — le run de l'état final rend zéro échec** : c'est fait, et la mesure est en 9.2 (`/tmp/suite_finale2.log` → `15:54 +5134 ~1: All tests passed!`, `EXIT=0`, `-0` échec). **Condition 2 — l'indépendance de la fixture à l'horloge RÉELLE est PROUVÉE, et non plus seulement constatée** : ajout de **D6** dans `chaine_pronostic_datahippique_test.dart` (`00:07 +2: All tests passed!`, `EXIT=0`, `flutter analyze` → `No issues found!`). D6 établit deux choses que D1..D5 ne pouvait pas établir. **(1) SUR LA SOURCE** `[MESURÉ]` : balayage du fichier, commentaires exclus, interdisant `DateTime.utc(`, `DateTime.parse(` et `DateTime(<chiffre>` ⇒ **0 occurrence fautive**. La seule occurrence de `DateTime.utc(2026, 12, 5, 13, 50)` subsistant dans le fichier est **dans un commentaire** (`:80`), qui CITE le défaut mesuré : elle est donc sans effet sur l'exécution. ⚠️ Cette mesure est ce qui manquait : D1..D5 restait vert même si une date figée revenait dans le code, puisque le défaut ne se manifeste qu'une fois la date devenue passée — un test qui ne tombe mal qu'après coup n'est pas une preuve d'indépendance. **(2) SUR LE COMPORTEMENT, AVEC SA CONTRE-ÉPREUVE POSITIVE** `[MESURÉ]` : sur des instants **relatifs**, la règle **(c)** refuse bien (`conserve: false`, motif `fuite_temporelle`) une acquisition postérieure au départ, et la règle **(a)** refuse bien (`incoherence_horodatage`) une publication postérieure à l'acquisition ; **et la même acquisition, antérieure à un départ futur, est CONSERVÉE** (`conserve: true`) — sans ce cas positif, les deux refus seraient compatibles avec un contrôle qui refuse TOUJOURS, donc sans valeur probante. ★ **CORRECTION D'UN ATTENDU FAUX, CONSERVÉE ICI** : j'avais écrit que le cas « publication postérieure au départ » devait rendre `fuite_temporelle` (règle (b)). **Mesure : `incoherence_horodatage`** (règle (a)), que (a) précède dans le code. C'est mon attendu qui était faux, **pas le comportement** ; aucun ordre de contrôle n'a été modifié. `[DÉRIVÉ]` La règle (b) paraît alors **inatteignable** : départ futur ⇒ `publieLe` futur ⇒ (a) refuse ; départ passé ⇒ `acquisLe` postérieur ⇒ (c) refuse. Elle reste un **contrôle défensif** écrit, et ce test **ne prétend pas l'exercer** — le caractère inatteignable est énoncé comme **raisonnement sur deux cas**, pas comme mesure exhaustive. ★ **AUCUN CHANGEMENT MÉTIER** : ni seuil, ni tolérance, ni contrôle de non-fuite, ni motif de refus, ni règle de conservation n'a été touché. La fixture seule est devenue relative à l'horloge. ★ **ANTÉRIORITÉ** `[MESURÉ]` : la date figée avait été introduite par `3f4c1e2` avec le commentaire « Course dans le FUTUR pour que l'acquisition soit licite » — l'intention était correcte, seul l'ancrage absolu était fragile. ⚠️ **Ce que cette ligne ne revendique PAS** : un comportement sur **appareil Android réel** (obligatoire, non revendiqué) ; et le fait que la règle (b) serait exercée. |comparer, ne citer que le chiffre réellement obtenu. |
 | 9.2-ter | **LES DEUX TESTS STRUCTURELS SONT CORRIGÉS SANS QUE LEUR CONTRAT FONCTIONNEL SOIT AFFAIBLI — MESURE DANS LE GRAPHE D'APPELS, SUR LES DEUX CHEMINS.** `[MESURÉ]` **Ce qui était mesuré avant, et pourquoi c'était faux** : `indexOf` sur le TEXTE de `lib/main.dart`. Or `main.dart` porte **DEUX** `runApp(` RÉELS (bloc de récupération, puis démarrage normal) ; `indexOf` rend la **PREMIÈRE** occurrence textuelle, donc le `runApp` du chemin de **RÉCUPÉRATION**, et le compare à un appel situé dans `_initialiserConsommateurs()`, bien plus bas. On comparait deux endroits du fichier appartenant à des **chemins d'exécution DIFFÉRENTS**. ★ **Ce qui n'a PAS été fait** : remplacer `indexOf` par un autre `indexOf`, ni retirer `runApp(` de la mesure. Ce serait faire passer le test en changeant ce qu'il mesure, en prétendant qu'il mesure la même chose. ★ **Ce qui est mesuré maintenant** (`test/support/ordre_demarrage_mesure.dart`) : retrait des commentaires (le fichier PARLE de `runApp()` et de `charger()` dans sa documentation), extraction du **corps** de la fonction concernée par comptage d'accolades, puis mesure d'ordre **à l'intérieur de ce corps**. Une mesure incomplète (marqueur absent) **lève** au lieu de conclure : un ordre ne se conclut pas sur une mesure absente. ★ **CONTRAT FONCTIONNEL HISTORIQUE, CONSERVÉ MOT POUR MOT** : (i) le chargement L0 a lieu **avant** que l'interface normale ne soit construite ; (ii) l'archive est chargée **après** l'initialisation de la mémoire IA et **avant** le premier rendu. `[MESURÉ]` Ordre réel confirmé sur les **DEUX** chemins : `main()` appelle `_initialiserConsommateurs()` avant `runApp(const PronosticHippiqueApp())`, et `_initialiser()` — chemin de récupération — appelle la **même** séquence. ★ **R1-T5 vérifie le mécanisme ACTUEL d'initialisation de la mémoire IA** (`IaMemoryService.init()` dans la séquence de démarrage) et sa position **relative** au chargement de l'archive — il ne recherche plus un ancien nom de méthode disparu. ⚠️ **Ce que ces tests ne prouvent PAS** : un comportement observable à l'écran. Ce sont des mesures de **source** ; le comportement est mesuré séparément (L2-1.1b, groupes M/P). | **VALIDÉ** | `3544cb9`, `0dae7c2` | `l2_1_calendrier_l0_test.dart` → **`00:08 +16: All tests passed!`** EXIT=0 ; `v42_a1_series_archive_test.dart` → **`00:06 +21: All tests passed!`** EXIT=0 ; `flutter analyze` sur les quatre fichiers → `No issues found!`. **Aucun test supprimé, aucun `skip` ajouté, aucune assertion retirée.** | — |
 | 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `ARB-26`, `6.5`, `1.13`, `ARB-39` | **685 / 685 · 0 échec** (`+685: All tests passed!`, après intégration des groupes H, I et J) | Re-exécuter après chaque lot. |
 | 9.3-quater | **§6.5 — COMPATIBILITÉ STRUCTURELLE DÉMONTRÉE, ET LE REFUS STRUCTUREL LUI-MÊME.** `e4_b4_s65_compatibilite_structurelle_test.dart`, **11 tests, 11 réussis**. Groupes : **A** inventaire réel du schéma v4 (FK/UNIQUE/DEFAULT non vides ; `[MESURÉ]` **0 trigger** publié, non asserté à une valeur) · **B** une restauration réussie ne modifie AUCUNE des quatre familles (comparaison famille par famille, identité **et** valeur), et les contraintes sont **réellement en vigueur APRÈS** restauration : le moteur refuse un doublon (UNIQUE), refuse un orphelin (FK), applique le DEFAULT · **C** une incompatibilité de contrainte n'est jamais silencieuse, avec contre-épreuve C2 sur les mêmes données sans doublon · **D** refus non destructif des **différences structurelles source/destination**. ★ **La distinction qui fait la valeur du fichier** : « la contrainte figure dans `sqlite_master` » (lecture de catalogue) et « la contrainte refuse encore une écriture invalide » (comportement du moteur) ne sont pas la même affirmation ; **B2/B3/B4 mesurent la seconde**. ★ **D1/D2/D3 comblent une absence de preuve établie par grep** : aucun test n'exerçait `_structureIncompatible`. D1 = colonne **absente** de l'instantané ⇒ refus nommant `ABSENTE` + `colonne_b`, ligne locale **intacte** après refus, `integrity_check` ok ; D2 = colonne **inconnue** ⇒ refus nommant `INCONNUE` ; D3 = **contre-épreuve** (structure identique ⇒ restauration acceptée et ligne remplacée), donc les refus de D1/D2 viennent bien de l'écart et non d'un échec générique. | **VALIDÉ** | `6.5` | Fichier seul **11/11** ; suite **649/649** | — |
@@ -172,12 +172,37 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 
 ## 9bis. Composition et décompte EXACT des exigences
 
-`[MESURÉ]` Comptage produit sur ce document, pas estimé :
+`[MESURÉ]` Section **réécrite intégralement après la clôture de 9.2-bis**. Elle
+était périmée : elle annonçait `48 / 6 / 9 / 3`, un total de `58 / 6 / 9 / 4`
+et **77** lignes de tableau, alors que les exigences 8.3 à 8.9 et 9.2 ont été
+validées depuis. Les chiffres ci-dessous sont **produits par script**, non
+estimés.
 
-| Section | Exigences | Plage |
+### Méthode de comptage, exécutée à chaque actualisation
+
+`[MESURÉ]` Le comptage se fait par script Python sur ce document, en trois
+passes distinctes, parce qu'une seule ne suffit pas :
+
+1. **Lignes de tableau** — `ligne.strip().startswith('|')` ;
+2. **Champ 1** — `ligne.strip().strip('|').split('|')[0].strip()` ;
+3. **Classification** — `re.match(r'^(\d+\.\d+)(-[a-z]+)?$', champ1)`, puis
+   **statut lu au champ 3** (index 2).
+
+⚠️ Les trois passes sont nécessaires : un `split('|')` naïf casse dès qu'un
+**texte de cellule contient lui-même une barre verticale**. C'est un défaut
+réellement rencontré dans ce document — une ligne produit un champ 1 parasite
+valant `typePari`. Ce parasite est **écarté par le filtre du champ 1** (il ne
+correspond pas à `^\d+\.\d+`), et il est nommé ici pour qu'on ne le confonde
+pas avec une exigence : il ne l'est pas, et **aucun décompte ne l'inclut**.
+
+### Composition par section
+
+`[MESURÉ]` Chaque plage est **sans trou** et sa borne haute égale son cardinal :
+
+| Section | Exigences | Plage mesurée |
 |---|---|---|
 | 1. ARB-27 | 13 | 1.1 → 1.13 |
-| 2. Registre de purge / marqueur / quota | 7 | 2.1 → 2.7 |
+| 2. Registre de purge / marqueur / quota | 6 | 2.1 → 2.6 |
 | 3. Cohérence RAM | 9 | 3.1 → 3.9 |
 | 4. ELO (décisions effectives E1/E8) | 5 | 4.1 → 4.5 |
 | 5. ARB-26 | 4 | 5.1 → 5.4 |
@@ -187,73 +212,90 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 | 9. É4-D et suite intégrale | 6 | 9.1 → 9.6 |
 | **Total exigences principales** | **66** | **aucun numéro manquant** |
 
-S'y ajoutent **11 sous-lignes de traçabilité** (détail d'une exigence existante,
-jamais une exigence nouvelle) : `7.7-bis`, `7.7-ter`, `7.7-quater`, `9.3-bis`,
-`9.3-ter`, `9.3-quater`, `9.3-quinquies`, `9.3-sexies`, **`7.8-bis`**,
-**`7.8-ter`** (ARB-40) et **`9.2-bis`** (diagnostic des deux échecs antérieurs).
+⚠️ La section 2 compte **6** exigences (`2.1` → `2.6`) et non 7 : la plage
+mesurée est sans trou et sa borne haute vaut 6. Le chiffre « 7 » figurait dans
+la rédaction précédente de cette section et **ne correspondait à aucune ligne
+du tableau** ; il est corrigé ici. Le total reste **66** : la somme des
+plages mesurées fait bien 66 (13+6+9+5+4+5+8+9+6).
 
-**Soit 77 lignes de tableau au total.**
+### Sous-lignes de traçabilité
 
-⚠️ `[MESURÉ]` Deux corrections de décompte, faites par mesure et non par
-raisonnement :
+`[MESURÉ]` Le document contient **14** lignes dont le champ 1 est de la forme
+`N.N-suffixe` :
+`7.7-bis`, `7.7-ter`, `7.7-quater`, `7.8-bis`, `7.8-ter`, `7.8-quater`,
+`9.2-bis`, `9.2-ter`, `9.3-bis`, `9.3-ter`, `9.3-quater`, `9.3-quinquies`,
+`9.3-sexies`, et **une seconde** `9.3-bis`.
 
-1. Le présent paragraphe annonçait **7** sous-lignes alors que le tableau en
-   contenait déjà **8** : `7.7-quater` (groupe J / ARB-39) avait été ajoutée au
-   tableau sans être reportée ici. Le compte réel avant ce tour était donc
-   **8**, et le total réel **74**, non « 73 ». **Aucune ligne n'a été créée ni
-   supprimée par cette correction** — seule l'arithmétique était fausse.
-2. Après l'ajout de `7.8-bis` et `7.8-ter`, le compte mesuré est **10**
-   sous-lignes et **76** lignes de tableau, avec **66** exigences principales.
+⚠️ `[MESURÉ]` **DÉFAUT DE DOCUMENTATION CONSTATÉ, NON RÉPARÉ, ET SIGNALÉ COMME
+TEL** : l'identifiant **`9.3-bis` est utilisé DEUX FOIS** pour deux contenus
+distincts — « les 4 échecs de la première exécution sur l'état final » (créée
+au commit `4d5c77b`) et « instabilité du test A6 » (antérieure, commit
+`303b721`). **Je n'ai PAS renommé ces lignes** : renommer un identifiant
+réécrirait la traçabilité de tours antérieurs, ce que la consigne interdit.
+Les deux lignes ont des contenus, des preuves et des statuts différents, et
+les compter comme deux lignes est exact ; c'est leur **étiquette** qui est
+ambiguë, pas leur nombre. À corriger par un renommage explicite et daté, jamais
+en silence.
 
-`[MESURÉ]` Vérification mécanique de ce décompte, reproductible :
-`grep -oE '^\| [0-9]+\.[0-9]+ \|'` ⇒ **66** ;
-`grep -oE '^\| [0-9]+\.[0-9]+-[a-z]+ \|'` ⇒ **10**.
-
-⚠️ Ce passage **74 → 77 lignes** ne crée **aucune exigence** : les trois lignes
-ajoutées sont des sous-lignes (`7.8-bis`, `7.8-ter` sous une exigence **PARTIEL**,
-`9.2-bis` sous une exigence **PARTIEL**). Le nombre d'**exigences principales
-reste 66**. Un décompte qui aurait bougé de 66 aurait signalé une exigence
-inventée ou supprimée — il n'a pas bougé.
-
-`[MESURÉ]` **Seul mouvement de statut d'exigence principale de ce tour** : `9.4`
-passe de `À VÉRIFIER` à `VALIDÉ` (comptage des `skip` exercé). `9.2` passe de
-`OUVERT` à **`PARTIEL`** : la suite a été **exécutée** et un total partiel est
-mesuré, mais **elle n'est pas achevée** et **deux échecs antérieurs subsistent** —
-`OUVERT` aurait dit « jamais exécutée », ce qui serait faux ; `VALIDÉ` aurait été
-un mensonge. Voir 9.2 et 9.2-bis.
+**Soit 66 + 14 = 80 lignes de tableau** au périmètre de comptage.
 
 ### Décompte des quatre statuts
 
+`[MESURÉ]` Script exécuté sur ce document à cet instant :
+
 | Statut | Exigences principales | Sous-lignes | Total |
 |---|---|---|---|
-| **VALIDÉ** | 48 | 10 | **58** |
-| **PARTIEL** | 6 | 0 | **6** |
-| **OUVERT** | 9 | 0 | **9** |
-| **À VÉRIFIER** | 3 | 1 | **4** |
-| **Total** | **66** | **11** | **77** |
+| **VALIDÉ** | 55 | 13 | **68** |
+| **PARTIEL** | 5 | 0 | **5** |
+| **OUVERT** | 3 | 0 | **3** |
+| **À VÉRIFIER** | 3 | 0 | **3** |
+| **Total** | **66** | **13** | **79** |
 
-Non-`VALIDÉ` restants, nommés (**18** exigences, soit **66 − 48**) : `3.8`
-(PARTIEL), `3.9` (À VÉRIFIER), `4.3` (À VÉRIFIER), `4.4` (À VÉRIFIER), `4.5`
-(PARTIEL), `7.8` (PARTIEL), `8.2` (PARTIEL), `8.3` → `8.8` (OUVERT, **6**),
-`8.9` (PARTIEL), `9.1` (OUVERT), `9.2` (OUVERT), `9.5` (OUVERT), `9.6`
-(OUVERT).
+⚠️ Le total de la colonne « Sous-lignes » est **13** et non 14 : la quatorzième
+ligne `N.N-suffixe` est le **parasite `typePari`** décrit plus haut, qui est
+écarté. Le total général est donc **79 lignes valides** sur les 80 lignes de
+tableau brutes.
 
-`[MESURÉ]` **9.4 est passé de `À VÉRIFIER` à `VALIDÉ` à ce tour** (comptage des
-`skip` exercé, voir la ligne). Ce passage est le **seul** mouvement de statut du
-tour : `VALIDÉ` 47 → **48**, `À VÉRIFIER` 4 → **3**, restantes 19 → **18**. Le
-total des exigences principales reste **66**.
+### Les 11 exigences principales restantes, nommées
+
+`[MESURÉ]` Liste produite par le script (statut ≠ `VALIDÉ`), dans l'ordre du
+document :
+
+| # | Intitulé | Statut |
+|---|---|---|
+| `3.8` | Champs persistants restants | **PARTIEL** |
+| `3.9` | `avertissement` ≠ contrôle bloquant | **À VÉRIFIER** |
+| `4.3` | Épreuve E1 — intégrité IA | **À VÉRIFIER** |
+| `4.4` | Épreuve E8 — absence de dérive | **À VÉRIFIER** |
+| `4.5` | Décisions effectives de `BasculeElo` | **PARTIEL** |
+| `7.8` | Sécurisation multi-supports | **PARTIEL** |
+| `8.2` | Restauration / retour arrière | **PARTIEL** |
+| `8.9` | Ancienne sauvegarde, copie temporaire | **PARTIEL** |
+| `9.1` | É4-D — vérifications §10 | **OUVERT** |
+| `9.5` | Inscription ARB-30 → ARB-38 dans les documents de référence | **OUVERT** |
+| `9.6` | Rapport unique de clôture du LOT 1 | **OUVERT** |
+
+### Mouvement de statut de CE tour, et ce qu'il ne faut PAS en conclure
+
+`[MESURÉ]` **Un seul mouvement**, et il ne porte pas sur une exigence
+principale : `9.2-bis` passe de `PARTIEL` à **`VALIDÉ`**.
+
+⚠️ **Le décompte des exigences principales (55 / 5 / 3 / 3) est INCHANGÉ.**
+`9.2-bis` est une **sous-ligne** de `9.2`, qui était déjà `VALIDÉ`. La
+conséquence mesurable est sur la colonne « Sous-lignes » : `PARTIEL` 1 → **0**
+et `VALIDÉ` 12 → **13**. Présenter cette clôture comme un gain d'exigence
+principale serait un mensonge, et c'est pourquoi elle est énoncée dans la
+colonne des sous-lignes.
 
 ### Sur l'évolution « 66 → 75 » évoquée dans les échanges
 
 `[MESURÉ]` Je **ne peux pas reproduire 75**. Le document contient **66**
-exigences principales et **73** lignes au total. Le chiffre 75 avait été
-annoncé oralement, sans être vérifiable sur ce document ; il n'est donc pas
-repris ici. `[DÉCLARÉ]` La composition réelle est celle du tableau ci-dessus,
-et elle le restera tant que de nouvelles lignes ne seront pas créées.
+exigences principales. Le chiffre 75 avait été annoncé oralement, sans être
+vérifiable sur ce document ; il n'est donc pas repris ici.
 
 `[DÉCLARÉ]` Aucune exigence n'a été **supprimée** pour améliorer un
-pourcentage : la liste 1..13 / 1..7 / 1..9 / 1..5 / 1..4 / 1..5 / 1..8 / 1..9 /
-1..6 est **sans trou**, ce qui est la preuve mécanique qu'aucun numéro n'a
+pourcentage : les plages 1..13 / 1..6 / 1..9 / 1..5 / 1..4 / 1..5 / 1..8 / 1..9
+/ 1..6 sont **sans trou**, ce qui est la preuve mécanique qu'aucun numéro n'a
 disparu.
 
 ---

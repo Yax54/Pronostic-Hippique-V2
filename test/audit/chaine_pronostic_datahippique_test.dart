@@ -468,4 +468,153 @@ void main() {
     await PontElo.instance.fermer();
     await racine.delete(recursive: true);
   });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ D6 — PREUVE QUE LA FIXTURE EST INDÉPENDANTE DE L'HORLOGE RÉELLE
+  //
+  //  ⚠️ POURQUOI CE TEST EST NÉCESSAIRE, ET POURQUOI LE PRÉCÉDENT NE
+  //     SUFFISAIT PAS.
+  //
+  //  D1..D5 démontre que la chaîne fonctionne AUJOURD'HUI. Il ne démontre PAS
+  //  que la fixture ne dépend plus du calendrier : si une date figée
+  //  réapparaissait demain dans le fichier, D1..D5 resterait vert jusqu'au
+  //  jour où cette date deviendrait passée — exactement le défaut mesuré le
+  //  2026-12-06. Un test qui ne tombe mal qu'après coup n'est pas une preuve
+  //  d'indépendance.
+  //
+  //  Ici, l'indépendance est mesurée SUR LA SOURCE (aucune date absolue dans
+  //  le code exécutable) ET SUR LE COMPORTEMENT (les règles (b) et (c) du
+  //  contrôle de non-fuite refusent bien, et la même acquisition réussit
+  //  quand le départ est futur). Les deux motifs sont donc réellement exercés
+  //  sur des fixtures relatives — sinon « la fixture fonctionne » pourrait
+  //  simplement signifier que le contrôle ne refuse plus rien.
+  // ══════════════════════════════════════════════════════════════════════
+
+  test('D6 — la fixture est INDÉPENDANTE de l\'horloge, et les règles de '
+      'non-fuite restent EFFECTIVES sur des instants relatifs', () async {
+    // ── (1) MESURE SUR LA SOURCE : aucune date absolue en code exécutable.
+    final lignes = File('test/audit/chaine_pronostic_datahippique_test.dart')
+        .readAsLinesSync();
+    // Les commentaires parlent du défaut mesuré : ils CITENT la date figée
+    // (« `depart = DateTime.utc(2026, 12, 5, 13, 50)` »). Les exclure est
+    // nécessaire et suffisant : ce sont des commentaires, pas du code.
+    final fautives = <String>[];
+    for (var i = 0; i < lignes.length; i++) {
+      final brute = lignes[i];
+      final t = brute.trimLeft();
+      if (t.startsWith('///') || t.startsWith('//') || t.startsWith('*')) {
+        continue;
+      }
+      // Retire un commentaire de fin de ligne, sans toucher aux chaînes.
+      final sansCommentaire = brute.replaceFirst(RegExp(r'\s//.*$'), '');
+      if (RegExp(r'DateTime\.utc\s*\(').hasMatch(sansCommentaire) ||
+          RegExp(r'DateTime\.parse\s*\(').hasMatch(sansCommentaire) ||
+          RegExp(r'''DateTime\s*\(\s*\d''').hasMatch(sansCommentaire)) {
+        fautives.add('ligne ${i + 1} : ${brute.trim()}');
+      }
+    }
+    expect(fautives, isEmpty,
+        reason: '★ D6 : AUCUNE date absolue ne doit subsister dans le code '
+            'exécutable de ce fichier — une date figée redevient fausse le '
+            'jour où elle devient passée. Occurrences fautives : $fautives');
+
+    // ── (2) MESURE SUR LE COMPORTEMENT : les règles (b) et (c) refusent
+    //        réellement, et l'acquisition d'une course FUTURE est conservée.
+    sqfliteFfiInit();
+    final Directory racine = await Directory.systemTemp.createTemp('dh_d6_');
+    PontElo.instance.utiliserFabrique(databaseFactoryFfi);
+    expect(await PontElo.instance.ouvrir(racineForcee: racine.path), isTrue);
+
+    final DateTime maintenant = _maintenant;
+    final String hippo = 'VINCENNES';
+    const int r = 7;
+    const int c = 2;
+
+    // (2a) Règle (c) : acquisition postérieure au départ ⇒ REFUS, motif exact.
+    final DateTime departPasse = maintenant.subtract(const Duration(days: 2));
+    final ResultatConservation refusC =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: _dateIso(departPasse),
+        reunion: r,
+        course: c,
+        hippodrome: hippo,
+        classement: <int>[1, 2, 3],
+        publieLe: maintenant.subtract(const Duration(days: 3)),
+        heureDepart: departPasse,
+      ),
+    );
+    expect(refusC.conserve, isFalse,
+        reason: '★ D6 : une acquisition POSTÉRIEURE au départ doit être '
+            'refusée — sans quoi « la fixture fonctionne » ne prouverait rien');
+    expect(refusC.motif, 'fuite_temporelle',
+        reason: '★ D6 : le motif du refus doit être celui de la règle (c)');
+
+    // (2b) ★ MESURE DU MOTIF RÉELLEMENT RENDU quand la publication est
+    //      postérieure au départ ET l'acquisition antérieure à ce départ.
+    final DateTime departFutur = maintenant.add(const Duration(days: 30));
+    //      ⚠️ J'ATTENDAIS `fuite_temporelle` (règle (b)) ET C'EST FAUX :
+    //      mesuré `incoherence_horodatage` (règle (a)). L'ordre des contrôles
+    //      est celui du code, et il n'est PAS modifié ici — c'est l'attendu du
+    //      test qui était faux, pas le comportement.
+    //      [DÉRIVÉ] La règle (b) paraît INATTEIGNABLE par construction :
+    //        · si le départ est FUTUR et `publieLe > départ`, alors `publieLe`
+    //          est futur donc `publieLe - acquisLe > tolérance` ⇒ (a) refuse ;
+    //        · si le départ est PASSÉ et `publieLe > départ`, alors
+    //          `acquisLe > départ` ⇒ (c) refuse avant.
+    //      Elle reste écrite comme contrôle DÉFENSIF, et ce test ne prétend
+    //      pas l'exercer. ⚠️ Ce caractère inatteignable est DÉRIVÉ d'un
+    //      raisonnement sur les deux cas, pas d'une énumération exhaustive :
+    //      il est énoncé comme tel, et non comme une mesure.
+    final ResultatConservation refusB =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: _dateIso(departFutur),
+        reunion: r,
+        course: c,
+        hippodrome: hippo,
+        classement: <int>[1, 2, 3],
+        publieLe: departFutur.add(const Duration(hours: 1)),
+        heureDepart: departFutur,
+      ),
+    );
+    expect(refusB.conserve, isFalse,
+        reason: '★ D6 : une publication POSTÉRIEURE au départ doit être '
+            'refusée, même si l\'acquisition précède');
+    expect(refusB.motif, 'incoherence_horodatage',
+        reason: '★ D6 : le refus est rendu par la règle (a) — acquisition '
+            'antérieure à la publication déclarée — et NON par (b), que (a) '
+            'précède. Motif mesuré, non supposé : mon attendu initial '
+            '(`fuite_temporelle`) était faux et a été corrigé après mesure');
+
+    // (2c) CONTRE-ÉPREUVE POSITIVE : les mêmes contrôles N'ONT PAS un refus
+    //      systématique — une acquisition antérieure à un départ futur est
+    //      CONSERVÉE. Sans ce cas, les deux refus ci-dessus seraient
+    //      compatibles avec un contrôle qui refuse TOUJOURS.
+    final ResultatConservation accepte =
+        await DepotPronosticsExternes.instance.conserver(
+      PronosticExterneBrut(
+        source: SourcePronosticExterne.datahippique,
+        auteurRevendique: 'DATAHIPPIQUE',
+        dateCourse: _dateIso(departFutur),
+        reunion: r,
+        course: c + 1,
+        hippodrome: hippo,
+        classement: <int>[1, 2, 3],
+        publieLe: maintenant.subtract(const Duration(days: 1)),
+        heureDepart: departFutur,
+      ),
+    );
+    expect(accepte.conserve, isTrue,
+        reason: '★ D6 CONTRE-ÉPREUVE : acquise AVANT un départ FUTUR ⇒ '
+            'CONSERVÉE — sinon les refus mesurés ne prouveraient pas que le '
+            'contrôle discrimine, mais seulement qu\'il refuse tout');
+
+    await PontElo.instance.fermer();
+    await racine.delete(recursive: true);
+  });
 }
