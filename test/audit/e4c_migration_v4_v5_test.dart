@@ -100,6 +100,163 @@ const List<String> kTablesV4Attendues = <String>[
 //  SONDES DE MESURE — toutes lisent la base, aucune ne déclare un résultat.
 // ───────────────────────────────────────────────────────────────────────────
 
+/// Découpe le CORPS d'un `CREATE TABLE` arbitré en ses ÉLÉMENTS de premier
+/// niveau (colonnes et clauses de table).
+///
+/// ⚠️ POURQUOI PAS `split(', ')` : une clause de table peut contenir elle-même
+///    des virgules — `UNIQUE (id_pronostic_initial, numero)`. Un découpage
+///    naïf la coupe en deux morceaux, dont le second (`numero)`) ne commence
+///    ni par `UNIQUE` ni par `FOREIGN KEY`, et serait donc compté comme une
+///    COLONNE. Défaut réellement mesuré sur `c56_score_brut` :
+///    `['id','id_pronostic_initial','numero','score_brut','cree_le','numero)']`
+///    au lieu de `['id','id_pronostic_initial','numero','score_brut',
+///    'cree_le']`.
+///
+/// ⚠️ La profondeur est suivie CARACTÈRE par CARACTÈRE et non par une regex :
+///    c'est la seule façon de garantir qu'aucune virgule interne à une
+///    parenthèse ne peut devenir un séparateur, quel que soit le DDL arbitré.
+List<String> elementsDeTable(String corps) {
+  // ⚠️ ÉTAPE 1 — retirer la PAIRE ENVELOPPANTE du corps.
+  //
+  //    Les colonnes d'un `CREATE TABLE` sont séparées par des virgules à
+  //    l'INTÉRIEUR des parenthèses de définition, donc à profondeur 1. Si l'on
+  //    commence à découper sans retirer cette paire, AUCUNE virgule n'est
+  //    jamais vue comme séparateur et tout le corps devient UN SEUL élément.
+  //    Défaut réellement mesuré sur `c56_contenu_parametres` :
+  //    `Expected: ['empreinte_contenu'] / Actual: ['empreinte_contenu',
+  //    'contenu', 'cree_le']`.
+  var reste = corps.trim();
+  if (reste.startsWith('(') && reste.endsWith(')')) {
+    reste = reste.substring(1, reste.length - 1).trim();
+  }
+
+  // ⚠️ ÉTAPE 2 — découper en suivant la PROFONDEUR DE PARENTHÈSES, pour
+  //    qu'une virgule interne à une clause (`UNIQUE (a, b)`, `CHECK (… IN
+  //    (…))`, `FOREIGN KEY (a, b)`) ne puisse jamais devenir un séparateur.
+  //    Le suivi est CARACTÈRE par CARACTÈRE : aucune regex ne peut garantir
+  //    cela sur un DDL arbitré quelconque.
+  final elements = <String>[];
+  final tampon = StringBuffer();
+  var profondeur = 0;
+  for (final rune in reste.runes) {
+    final c = String.fromCharCode(rune);
+    if (c == '(') {
+      profondeur++;
+      tampon.write(c);
+    } else if (c == ')') {
+      profondeur--;
+      tampon.write(c);
+    } else if (c == ',' && profondeur == 0) {
+      elements.add(tampon.toString().trim());
+      tampon.clear();
+    } else {
+      tampon.write(c);
+    }
+  }
+  final dernier = tampon.toString().trim();
+  if (dernier.isNotEmpty) elements.add(dernier);
+
+  // ⚠️ ÉTAPE 3 — refuser un déséquilibre de parenthèses plutôt que de rendre
+  //    silencieusement une liste plausible. Un DDL illisible doit faire
+  //    ÉCHOUER l'analyse, pas produire un résultat partiel pris pour une
+  //    preuve.
+  if (profondeur != 0) {
+    throw StateError('corps de table à parenthèses déséquilibrées '
+        '(profondeur finale $profondeur) : $corps');
+  }
+  return elements.where((e) => e.isNotEmpty).toList();
+}
+
+/// Une ligne de corps est-elle une CLAUSE DE TABLE (et non une colonne) ?
+bool estClauseDeTable(String element) {
+  final haut = element.toUpperCase();
+  return haut.startsWith('FOREIGN KEY') ||
+      haut.startsWith('UNIQUE') ||
+      haut.startsWith('PRIMARY KEY') ||
+      haut.startsWith('CHECK') ||
+      haut.startsWith('CONSTRAINT');
+}
+
+/// Contrat DDL ARBITRÉ, lu dans `docs/PLAN_TECHNIQUE_REALISATION_CHANTIER56.md`
+/// §3.2.1. Clés `TABLE:<nom>` / `INDEX:<nom>`, valeurs = corps normalisé.
+///
+/// ⚠️ La source est le DOCUMENT, jamais une constante recopiée : une constante
+///    recopiée pourrait diverger du contrat sans que personne ne le voie —
+///    exactement le défaut que ce test doit empêcher.
+Map<String, String> contratArbitre() {
+  final doc =
+      File('docs/PLAN_TECHNIQUE_REALISATION_CHANTIER56.md').readAsStringSync();
+  final bloc = RegExp(r'```sql\n(.*?)```', dotAll: true).firstMatch(doc);
+  if (bloc == null) {
+    throw StateError('le contrat DDL arbitré est illisible dans le plan');
+  }
+  final sql = bloc.group(1)!;
+
+  String normer(String t) {
+    var x = t.replaceAll(RegExp(r'--[^\n]*'), '');
+    x = x.replaceAll(RegExp(r'\s+'), ' ').trim();
+    while (x.endsWith(';')) {
+      x = x.substring(0, x.length - 1).trim();
+    }
+    return x;
+  }
+
+  final attendus = <String, String>{};
+  for (final brute in sql.split(';')) {
+    final t = normer(brute);
+    if (t.isEmpty) continue;
+    final m = RegExp(r'CREATE (TABLE|INDEX|UNIQUE INDEX)\s+'
+            r'(?:IF NOT EXISTS\s+)?(\w+)\s*(.*)',
+        dotAll: true, caseSensitive: false).firstMatch(t);
+    if (m == null) continue;
+    final genre =
+        m.group(1)!.toUpperCase().contains('INDEX') ? 'INDEX' : 'TABLE';
+    attendus['$genre:${m.group(2)}'] = normer(m.group(3)!);
+  }
+  return attendus;
+}
+
+/// Colonnes déduites d'un corps de `CREATE TABLE`, dans l'ordre du contrat.
+List<String> colonnesDeCorps(String corps) {
+  final colonnes = <String>[];
+  for (final e in elementsDeTable(corps)) {
+    if (estClauseDeTable(e)) continue;
+    final nom = e.split(' ').first.trim();
+    if (nom.isNotEmpty) colonnes.add(nom);
+  }
+  return colonnes;
+}
+
+/// Écarts entre les colonnes ARBITRÉES et les colonnes RÉELLES (vide si
+/// conformité exacte, ordre compris).
+///
+/// ⚠️ Cette fonction est EXTRAITE du test pour pouvoir être elle-même mise à
+///    l'épreuve : la contre-épreuve A4-bis lui soumet un DDL volontairement
+///    FAUX et vérifie qu'elle le DÉTECTE. Sans cela, une fonction qui
+///    renverrait toujours « aucun écart » passerait l'acceptation sans rien
+///    prouver.
+List<String> ecartsDeColonnes({
+  required String table,
+  required String corpsArbitre,
+  required List<String> colonnesReelles,
+}) {
+  final attendues = colonnesDeCorps(corpsArbitre);
+  if (attendues.length != colonnesReelles.length) {
+    return <String>[
+      '$table : nombre de colonnes arbitré ${attendues.length} ≠ réel '
+          '${colonnesReelles.length} (arbitré=$attendues, réel=$colonnesReelles)'
+    ];
+  }
+  final ecarts = <String>[];
+  for (var i = 0; i < attendues.length; i++) {
+    if (attendues[i] != colonnesReelles[i]) {
+      ecarts.add('$table : colonne #$i arbitrée `${attendues[i]}` ≠ réelle '
+          '`${colonnesReelles[i]}` (ordre du contrat)');
+    }
+  }
+  return ecarts;
+}
+
 /// Noms de tables réellement présents dans [db], hors objets internes SQLite.
 Future<Set<String>> tablesDe(DatabaseExecutor db) async {
   final lignes = await db.rawQuery(
@@ -638,6 +795,245 @@ void main() {
       }
     });
 
+    test('A4 — ★ CONFORMITÉ AU CONTRAT DDL ARBITRÉ, ET PAS SEULEMENT AU '
+        'CODE IMPLÉMENTÉ', () async {
+      // ══ POURQUOI CE TEST EXISTE ═══════════════════════════════════════
+      //
+      //   ⚠️ A2 et A3 comparent la base aux constantes `kInstructionsCreationV5`
+      //      du code. C'est NÉCESSAIRE mais CIRCULAIRE : si le DDL du code
+      //      s'écartait du DDL ARBITRÉ, A2 et A3 resteraient verts tous les
+      //      deux, et l'écart passerait inaperçu.
+      //
+      //   Ce test lit donc le CONTRAT dans `docs/PLAN_TECHNIQUE_REALISATION_
+      //   CHANTIER56.md` §3.2.1 (le bloc SQL arbitré, avec les corrections S1,
+      //   S2, S3 et Q5), et compare la base RÉELLE à CE document.
+      //
+      //   ⚠️ CE QUE JE N'AI PAS FAIT : recopier le DDL arbitré dans une
+      //      constante de test. Ce serait encore une déclaration à main, qui
+      //      pourrait diverger du document. La source est le document lui-même
+      //      (`contratArbitre()`).
+      final attendus = contratArbitre();
+      expect(attendus.length, 15,
+          reason: '★ le contrat §3.2.1 porte 8 tables + 7 index ; mesuré '
+              '${attendus.length} — si le document change, ce test doit être '
+              'relu, pas ajusté à l\'aveugle');
+
+      final chemin = '${racine.path}/a4.db';
+      final v4 = await creerBaseV4(chemin);
+      await v4.close();
+      final db = await databaseFactoryFfi.openDatabase(
+        chemin,
+        options: OpenDatabaseOptions(
+          version: kVersionSchema,
+          onUpgrade: (d, ancienne, nouvelle) =>
+              migrerSchema(d, ancienne, nouvelle),
+        ),
+      );
+      addTearDown(db.close);
+
+      // (2) Chaque TABLE arbitrée existe, et ses COLONNES réelles sont celles
+      //     du contrat — dans l'ordre, avec les mêmes types et le même NOT NULL.
+      final tablesArbitrees =
+          attendus.keys.where((k) => k.startsWith('TABLE:')).toList();
+      for (final cle in tablesArbitrees) {
+        final table = cle.substring('TABLE:'.length);
+        final corps = attendus[cle]!;
+        final reelles = await db.rawQuery('PRAGMA table_info($table)');
+        expect(reelles, isNotEmpty,
+            reason: '★ §8.5 : la table `$table` du contrat doit exister');
+
+        // Colonnes du contrat : éléments de premier niveau « nom TYPE … »,
+        // hors clauses de table. Le découpage suit la PROFONDEUR DE
+        // PARENTHÈSES (`elementsDeTable`), sans quoi `UNIQUE (a, b)` serait
+        // coupée et `b)` comptée comme une colonne — défaut mesuré.
+        final elements = elementsDeTable(corps);
+        final colonnesContrat = colonnesDeCorps(corps);
+        final colonnesReelles =
+            reelles.map((c) => c['name']! as String).toList();
+        final ecarts = ecartsDeColonnes(
+          table: table,
+          corpsArbitre: corps,
+          colonnesReelles: colonnesReelles,
+        );
+        expect(ecarts, isEmpty,
+            reason: '★ §8.5 : `$table` doit porter EXACTEMENT les colonnes '
+                'arbitrées, dans l\'ordre du contrat — écarts : $ecarts');
+        // Le décompte est rappelé pour que la preuve ne dépende pas d'un
+        // « aucun écart » obtenu sur une liste VIDE (cf. contre-épreuve
+        // A4-bis, qui soumet à `ecartsDeColonnes` un DDL volontairement faux).
+        expect(colonnesContrat, isNotEmpty,
+            reason: '★ §8.5 : `$table` doit déclarer au moins une colonne '
+                'dans le contrat — une liste vide ne serait pas une preuve');
+        expect(colonnesReelles.length, colonnesContrat.length,
+            reason: '★ §8.5 : `$table` — nombre de colonnes réelles ≠ '
+                'arbitrées ($colonnesReelles vs $colonnesContrat)');
+
+        // NOT NULL de chaque colonne, tel qu'arbitré.
+        for (final l in elements) {
+          if (estClauseDeTable(l)) continue;
+          final haut = l.toUpperCase();
+          final nom = l.split(' ').first.trim();
+          if (nom.isEmpty) continue;
+          final doitEtreNotNull = haut.contains('NOT NULL');
+          final info = reelles.firstWhere((c) => c['name'] == nom);
+          // ⚠️ `PRIMARY KEY` implique NON NULL en SQLite sans que `notnull`
+          //    soit à 1 : on neutralise ce cas explicitement plutôt que de
+          //    tolérer une divergence réelle.
+          final estCle = (info['pk'] as int?) == 1;
+          if (!estCle) {
+            expect((info['notnull'] as int?) == 1, doitEtreNotNull,
+                reason: '★ §8.5 : `$table.$nom` doit avoir NOT NULL = '
+                    '$doitEtreNotNull comme arbitré');
+          }
+        }
+      }
+
+      // (3) Chaque INDEX arbitré existe, et porte les MÊMES COLONNES que le
+      //     contrat — pas seulement le même nom.
+      final indexArbitres =
+          attendus.keys.where((k) => k.startsWith('INDEX:')).toList();
+      expect(indexArbitres.length, 7,
+          reason: '★ le contrat §3.2.1 porte 7 index');
+      for (final cle in indexArbitres) {
+        final idx = cle.substring('INDEX:'.length);
+        final corps = attendus[cle]!;
+        final reels = await indexDeLaBase(db);
+        expect(reels.keys, contains(idx),
+            reason: '★ §8.5 : l\'index `$idx` du contrat doit exister');
+
+        // Colonnes déclarées par le contrat : « ON table(col1, col2) ».
+        final m = RegExp(r'ON\s+\w+\s*\(([^)]*)\)').firstMatch(corps);
+        expect(m, isNotNull,
+            reason: '★ le contrat doit déclarer la cible de `$idx`');
+        final colonnesContrat = m!
+            .group(1)!
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+
+        final tablePorteuse =
+            RegExp(r'ON\s+(\w+)').firstMatch(corps)!.group(1)!;
+        final info = await db.rawQuery('PRAGMA index_info($idx)');
+        final colonnesReelles = info
+            .map((c) => (c['name'] as String?) ?? '')
+            .toList();
+        expect(colonnesReelles, colonnesContrat,
+            reason: '★ §8.5 : `$idx` doit indexer EXACTEMENT les colonnes '
+                'arbitrées (mesuré sur `$tablePorteuse`)');
+        // Et il doit être rattaché à la bonne table.
+        expect(reels[idx], contains(tablePorteuse),
+            reason: '★ §8.5 : `$idx` doit être rattaché à `$tablePorteuse`');
+      }
+    });
+
+    test('A4-bis — ★ CONTRE-ÉPREUVE DISCRIMINANTE : l\'analyse de A4 '
+        'DÉTECTE réellement un écart de DDL', () async {
+      // ══ POURQUOI CETTE CONTRE-ÉPREUVE EST OBLIGATOIRE ═════════════════
+      //
+      //   A4 compare les colonnes réelles aux colonnes arbitrées. Une telle
+      //   comparaison peut être VIDE et pourtant PASSER : si l'extraction
+      //   rendait [] d'un côté comme de l'autre, `expect(ecarts, isEmpty)`
+      //   serait vert sans avoir rien vérifié. C'est exactement le « contrôle
+      //   non effectué présenté comme preuve » que la consigne interdit.
+      //
+      //   On soumet donc à `ecartsDeColonnes` — la MÊME fonction que A4
+      //   utilise — des DDL volontairement FAUX, et on exige qu'elle les
+      //   REFUSE, en nommant chaque écart.
+      const corpsArbitre = '(id TEXT PRIMARY KEY NOT NULL, '
+          'score REAL, '
+          'cree_le TEXT NOT NULL, '
+          'UNIQUE (id, cree_le))';
+      // Témoin : le corps arbitré, seul, doit être reconnu conforme.
+      expect(
+        ecartsDeColonnes(
+          table: 'temoin',
+          corpsArbitre: corpsArbitre,
+          colonnesReelles: ['id', 'score', 'cree_le'],
+        ),
+        isEmpty,
+        reason: '★ A4-bis (témoin) : l\'analyse doit déclarer CONFORME le '
+            'corps conforme — sinon toute contre-épreuve négative serait '
+            'satisfaite par un contrôle qui refuse TOUJOURS',
+      );
+
+      // (n1) Colonne RENOMMÉE : la contrainte UNIQUE (id, cree_le) ne doit pas
+      //      être comptée comme colonne, et le renommage doit être détecté.
+      final e1 = ecartsDeColonnes(
+        table: 'renommee',
+        corpsArbitre: corpsArbitre,
+        colonnesReelles: ['id', 'note', 'cree_le'],
+      );
+      expect(e1, isNotEmpty,
+          reason: '★ A4-bis : une colonne renommée DOIT être signalée');
+      expect(e1.join(' '), contains('note'),
+          reason: '★ A4-bis : le diagnostic doit NOMMER la colonne fautive');
+
+      // (n2) Colonne MANQUANTE.
+      expect(
+        ecartsDeColonnes(
+          table: 'manquante',
+          corpsArbitre: corpsArbitre,
+          colonnesReelles: ['id', 'cree_le'],
+        ),
+        isNotEmpty,
+        reason: '★ A4-bis : une colonne manquante DOIT être signalée',
+      );
+
+      // (n3) Colonne en TROP.
+      expect(
+        ecartsDeColonnes(
+          table: 'en_trop',
+          corpsArbitre: corpsArbitre,
+          colonnesReelles: ['id', 'score', 'cree_le', 'numero)'],
+        ),
+        isNotEmpty,
+        reason: '★ A4-bis : une colonne en trop DOIT être signalée — c\'est '
+            'précisément le fragment `numero)` produit par un découpage naïf',
+      );
+
+      // (n4) ORDRE différent : même ensemble, ordre permuté.
+      expect(
+        ecartsDeColonnes(
+          table: 'ordre',
+          corpsArbitre: corpsArbitre,
+          colonnesReelles: ['score', 'id', 'cree_le'],
+        ),
+        isNotEmpty,
+        reason: '★ A4-bis : un ordre différent DOIT être signalé (le contrat '
+            'fixe l\'ordre des colonnes)',
+      );
+
+      // (n5) ★ LE DÉFAUT MESURÉ, reproduit sur un corps RÉEL du contrat :
+      //      si l'on découpait `UNIQUE (id_pronostic_initial, numero)` par un
+      //      `split(', ')` naïf, le fragment `numero)` deviendrait une
+      //      colonne. On vérifie que l'extraction actuelle ne le fait PAS,
+      //      et que la fonction refuse bien la liste fautive.
+      final contrat = contratArbitre();
+      const cleScore = 'TABLE:c56_score_brut';
+      expect(contrat.keys, contains(cleScore),
+          reason: '★ A4-bis : `c56_score_brut` doit figurer au contrat');
+      final corpsScore = contrat[cleScore]!;
+      final extraites = colonnesDeCorps(corpsScore);
+      expect(extraites, isNot(contains('numero)')),
+          reason: '★ A4-bis : aucun fragment de clause ne doit être compté '
+              'comme colonne (défaut mesuré avant correction)');
+      expect(extraites, contains('numero'),
+          reason: '★ A4-bis : `numero` est une VRAIE colonne et doit rester '
+              'extraite — contre-épreuve du filtrage : il ne doit pas être '
+              'perdu en même temps que le fragment');
+      expect(
+        ecartsDeColonnes(
+          table: 'c56_score_brut',
+          corpsArbitre: corpsScore,
+          colonnesReelles: [...extraites, 'numero)'],
+        ),
+        isNotEmpty,
+        reason: '★ A4-bis : la liste fautive portant `numero)` doit être '
+            'refusée pour `c56_score_brut`',
+      );
+    });
+
     test('A3 — les index c56_* déclarés sont réellement créés', () async {
       final chemin = '${racine.path}/a3.db';
       final v4 = await creerBaseV4(chemin);
@@ -1110,10 +1506,19 @@ void main() {
       final tablesApres = await tablesDe(apres);
       final contenuApres = await contenuComplet(apres);
 
-      // (a) La version n'est PAS passée à 5 par un échec.
-      expect(versionApres, isNot(5),
-          reason: '★ §8.6 : un échec au point $i ne doit JAMAIS laisser la '
-              'base en v5');
+      // (a) ★ LE CONTRAT EXACT : `user_version` VAUT 4, et non « autre chose
+      //     que 5 ».
+      //
+      //     ⚠️ MON PREMIÈRE ASSERTION ÉTAIT `isNot(5)`, ET ELLE ÉTAIT TROP
+      //        FAIBLE. Elle aurait accepté 0, 3, 6… — c'est-à-dire une base
+      //        laissée dans un état INDÉTERMINÉ, ce qui n'est pas un retour
+      //        arrière réussi mais une corruption silencieuse. Le contrat
+      //        exige **exactement 4** : la valeur qu'avait le fichier avant
+      //        la tentative.
+      expect(versionApres, 4,
+          reason: '★ §8.6 : après échec au point $i, `user_version` doit être '
+              'EXACTEMENT 4 — la valeur de départ. Toute autre valeur serait '
+              'un état indéterminé, pas un retour arrière');
       // (b) AUCUNE table partiellement créée : ni les tables valides créées
       //     avant le point d'échec, ni la table invalide.
       expect(tablesApres.where((t) => t.startsWith('c56_')), isEmpty,
@@ -1126,6 +1531,45 @@ void main() {
         expect(contenuApres[table], contenuAvant[table],
             reason: '★ §8.6 : après échec au point $i, le contenu de `$table` '
                 'doit être inchangé');
+      }
+
+      // (d) ★ LA BASE RESTE ROUVRABLE NORMALEMENT, ET SE COMPORTE COMME UNE v4.
+      //
+      //     ⚠️ POURQUOI CE N'EST PAS REDONDANT AVEC (a)(b)(c) : une base peut
+      //        porter `user_version = 4`, ne plus avoir de table `c56_*`, et
+      //        pourtant être INABOUCHABLE (fichier verrouillé, `meta` d'une
+      //        version incohérente). On le mesure donc explicitement.
+      //
+      //     Ce que « normalement » veut dire ici, concrètement :
+      //       · la base se rouvre par le chemin de PRODUCTION, sans erreur ;
+      //       · `PRAGMA integrity_check` rend `ok` ;
+      //       · la migration v4 → v5 reste POSSIBLE ensuite — l'échec a annulé
+      //         une tentative, il n'a pas condamné la base.
+      await apres.close();
+      final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
+      final rouvert = await depot.fabriquePourRelecture.openDatabase(
+        chemin,
+        options: OpenDatabaseOptions(
+          version: kVersionSchema,
+          onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (d, _) async {},
+          onUpgrade: (d, ancienne, nouvelle) =>
+              migrerSchema(d, ancienne, nouvelle),
+        ),
+      );
+      addTearDown(rouvert.close);
+      final integrite = await rouvert.rawQuery('PRAGMA integrity_check');
+      expect(integrite.first.values.first, 'ok',
+          reason: '★ §8.6 : après échec au point $i, la base doit être SAINE');
+      // ★ La preuve que la base était bien restée en v4 : la réouverture par
+      //   le chemin de production DÉCLENCHE la migration, et elle aboutit.
+      expect(await versionUtilisateur(rouvert), 5,
+          reason: '★ §8.6 : la base laissée en v4 doit pouvoir être migrée '
+              'normalement APRÈS l\'échec — un rollback qui condamnerait la '
+              'base ne serait pas un rollback');
+      for (final t in kTablesC56Attendues) {
+        expect(await tablesDe(rouvert), contains(t),
+            reason: '★ §8.6 : la migration ultérieure doit créer `$t`');
       }
     }
 

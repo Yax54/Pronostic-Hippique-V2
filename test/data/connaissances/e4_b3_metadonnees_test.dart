@@ -49,8 +49,21 @@ import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.d
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Crée une base au schéma v4 RÉEL, sans migration : le dépôt l'ouvrira
-/// directement à `kVersionSchema`, donc sans `onUpgrade`.
+import '../../support/fixture_schema_v4.dart' as fixture_v4;
+
+/// Crée une base de travail au schéma COURANT (`kVersionSchema`), sans
+/// migration : le dépôt l'ouvrira directement, donc sans `onUpgrade`.
+///
+/// ⚠️ CE N'EST PAS UNE v4. Ce helper porte un nom historique, mais la base
+///    qu'il produit est celle de `kVersionSchema` (aujourd'hui 5). Les tests
+///    qui l'utilisent mesurent le comportement du schéma COURANT et cela leur
+///    convient ; ils ne doivent donc pas changer.
+///
+///    Les tests qui ont besoin d'une **v4 AUTHENTIQUE** — c'est-à-dire d'une
+///    base dont la STRUCTURE est celle de la version précédente — utilisent
+///    [_creerBaseV4Authentique], appuyée sur la fixture indépendante
+///    `test/support/fixture_schema_v4.dart` (18 tables + 37 index figés, sans
+///    aucune référence à `c56_` ni à `schema_sqlite.dart`).
 Future<void> _creerBaseV4(String chemin) async {
   final db = await databaseFactoryFfi.openDatabase(
     chemin,
@@ -75,6 +88,45 @@ Future<void> _creerBaseV4(String chemin) async {
     ),
   );
   await db.close();
+}
+
+/// Crée une base **v4 AUTHENTIQUE** : `PRAGMA user_version` vaut 4 **et** la
+/// STRUCTURE est celle de la v4 (fixture indépendante, 18 tables + 37 index).
+///
+/// ══ POURQUOI CE HELPER EXISTE ════════════════════════════════════════════
+///
+///   Abaisser `PRAGMA user_version` à `kVersionSchema - 1` sur une base créée
+///   par [_creerBaseV4] ne produit **PAS** une v4 : la base conserve les 8
+///   tables `c56_*` et la structure v5, et seule l'étiquette de version
+///   change. Une telle base est un état qui n'a jamais existé sur un appareil,
+///   et un test qui s'appuie dessus démontre la migration d'un état FABRIQUÉ.
+///
+///   Ici la structure vient de `test/support/fixture_schema_v4.dart`, module
+///   volontairement INDÉPENDANT du DDL v5 (aucune référence à `c56_`, aucune
+///   importation de `schema_sqlite.dart`).
+///
+/// ⚠️ La fixture ne peuple pas `meta` : on y écrit les deux clés que le code
+///    de production écrit à la création (`version_schema`, `cree_le`). Sans
+///    `meta.version_schema`, `_versionInstantane` lirait `null` et le refus
+///    porterait sur « version inconnue » au lieu de « version antérieure » —
+///    le test mesurerait alors un autre refus que celui qu'il annonce.
+Future<void> _creerBaseV4Authentique(String chemin) async {
+  final db = await fixture_v4.creerBaseV4(chemin);
+  try {
+    final maintenant = DateTime.now().toUtc().toIso8601String();
+    await db.insert('meta', <String, Object?>{
+      'cle': 'version_schema',
+      'valeur': '4',
+      'maj_le': maintenant,
+    });
+    await db.insert('meta', <String, Object?>{
+      'cle': 'cree_le',
+      'valeur': maintenant,
+      'maj_le': maintenant,
+    });
+  } finally {
+    await db.close();
+  }
 }
 
 /// Instantané : copie intégrale du FICHIER, prise dépôt FERMÉ.
@@ -396,29 +448,68 @@ void main() {
         'jamais sur le fichier d\'origine', () async {
       final chemin = '${dossier.path}/v4.db';
       final ancien = '${dossier.path}/v4.ancien';
-      await _creerBaseV4(chemin);
+      // ★★ É4-C / DEMANDE DE REVUE — LA BASE DE DÉPART EST UNE v4 AUTHENTIQUE,
+      //    ET CE N'EST PLUS UNE v5 RÉ-ÉTIQUETÉE.
+      //
+      //    Historique mesuré : ce test simulait l'instantané « antérieur » en
+      //    forçant `PRAGMA user_version = 3` sur une base créée par
+      //    `_creerBaseV4()`. Ce helper construit en réalité la base au schéma
+      //    COURANT (`kVersionSchema`, aujourd'hui 5) : la base de départ
+      //    portait donc les 8 tables `c56_*` de la v5, et seule l'étiquette de
+      //    version changeait. Un tel état n'a JAMAIS existé sur un appareil :
+      //    le test démontrait la migration d'un état FABRIQUÉ.
+      //
+      //    La correction ne se contente pas de changer `3` en
+      //    `kVersionSchema - 1` : elle change la NATURE de la base de départ.
+      //    `_creerBaseV4Authentique` crée une vraie structure v4 (18 tables +
+      //    37 index, fixture indépendante) et écrit `user_version = 4` ET
+      //    `meta.version_schema = '4'`, les deux cohérents.
+      await _creerBaseV4Authentique(chemin);
+      // (a) MESURE QUE LA BASE DE DÉPART EST RÉELLEMENT UNE v4 — sans quoi tout
+      //     ce qui suit porterait sur autre chose que ce qui est annoncé.
+      final controle = await databaseFactoryFfi.openDatabase(chemin,
+          options: OpenDatabaseOptions(readOnly: true));
+      try {
+        final uv = (await controle.rawQuery('PRAGMA user_version')).first;
+        expect('${uv['user_version']}', '4',
+            reason: '★ la base de départ doit être une v4 (user_version)');
+        final tables = await controle.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name NOT LIKE 'sqlite_%'");
+        expect(tables, hasLength(18),
+            reason: '★ la base de départ doit avoir les 18 tables de la v4');
+        expect(
+          tables.where((t) => '${t['name']}'.startsWith('c56_')),
+          isEmpty,
+          reason: '★ CONTRE-ÉPREUVE DÉCISIVE : une v4 AUTHENTIQUE ne contient '
+              'AUCUNE table `c56_*`. Si une seule apparaissait, la base serait '
+              'une v5 ré-étiquetée et ce test ne démontrerait plus la '
+              'migration d\'une version précédente réelle.',
+        );
+        final meta = await controle.query('meta');
+        final versionMeta = meta.firstWhere((m) => m['cle'] == 'version_schema',
+            orElse: () => <String, Object?>{});
+        expect('${versionMeta['valeur']}', '4',
+            reason: '★ `meta.version_schema` doit annoncer 4, en cohérence avec '
+                '`PRAGMA user_version` — deux étiquettes discordantes '
+                'fabriqueraient un état inexistant');
+      } finally {
+        await controle.close();
+      }
+
       await _prendreInstantane(chemin, ancien);
 
-      // ══ ★ PRÉMISSE CORRIGÉE APRÈS É4-C, ET LA RAISON EST MESURÉE ═══════
-      //
-      //    Ce test simulait un instantané « antérieur » en forçant
-      //    `PRAGMA user_version = 3` sur une base créée par
-      //    `_creerBaseV4()`. Or ce helper construit la base avec
-      //    `kVersionSchema` (désormais 5) : l'instantané de départ était donc
-      //    en **v5**, et le forcer à 3 fabriquait un état qui n'existe PAS
-      //    comme sauvegarde réelle — un écart de DEUX versions, alors que le
-      //    scénario visé est « une sauvegarde faite par la version
-      //    précédente », c'est-à-dire un écart d'UNE version.
-      //
-      //    Mesuré avant correction : `expect(v['version_schema'], '4')`
-      //    échouait parce que l'instantané portait `'5'`.
-      //
-      //    ★ Correction : l'instantané est abaissé à `kVersionSchema - 1`,
-      //      ce qui reproduit EXACTEMENT le scénario visé quelle que soit la
-      //      version courante, sans jamais dépendre d'un littéral périmé.
+      // L'instantané est la COPIE de cette v4 authentique : il est donc lui
+      // aussi en v4, sans qu'aucune étiquette n'ait été forcée à la main.
       final sn = await databaseFactoryFfi.openDatabase(ancien);
-      await sn.execute('PRAGMA user_version = ${kVersionSchema - 1}');
-      await sn.close();
+      try {
+        final uvs = (await sn.rawQuery('PRAGMA user_version')).first;
+        expect('${uvs['user_version']}', '4',
+            reason: '★ l\'instantané doit être en v4 par CONSTRUCTION, et non '
+                'par un `PRAGMA` forcé après coup');
+      } finally {
+        await sn.close();
+      }
       final octetsAvant = File(ancien).readAsBytesSync();
 
       final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
@@ -436,38 +527,79 @@ void main() {
       expect(octetsApres, octetsAvant,
           reason: 'la sauvegarde d\'origine doit rester intacte');
       final v = await _lireMetaFichier(ancien);
-      // ⚠️ La valeur attendue est celle de la base TELLE QU'ELLE A ÉTÉ CRÉÉE,
-      //    c'est-à-dire `kVersionSchema` — et non un littéral qui périmerait à
-      //    chaque montée de version. Le contrat mesuré reste identique : la
-      //    restauration ne réécrit PAS le META de la sauvegarde qu'elle lit.
-      expect(v['version_schema'], '$kVersionSchema',
-          reason: 'le META de l\'instantané ne doit pas avoir été réécrit');
+      // ★ La valeur attendue est '4' : c'est celle de la base TELLE QU'ELLE A
+      //   ÉTÉ CRÉÉE. La restauration ne réécrit PAS le META de la sauvegarde
+      //   qu'elle lit — si elle le réécrivait, on lirait '5' après coup.
+      //   ⚠️ Ce n'est plus `kVersionSchema` : la prémisse ayant changé (v4
+      //   authentique au lieu d'une v5 ré-étiquetée), l'attendu change aussi.
+      //   Le CONTRAT mesuré est identique et même plus exigeant : la valeur
+      //   reste celle d'ORIGINE, alors qu'une réécriture par la migration la
+      //   ferait passer à `kVersionSchema`.
+      expect(v['version_schema'], '4',
+          reason: 'le META de l\'instantané ne doit pas avoir été réécrit — '
+              'il doit encore annoncer la version d\'origine (4), pas '
+              'kVersionSchema ($kVersionSchema)');
+      // (b) ★ CONTRE-ÉPREUVE : la base CIBLE, elle, a bien été migrée en v5.
+      //     Sans cela, « l'instantané n'a pas bougé » serait compatible avec
+      //     « rien ne s'est passé du tout ».
+      final cible = await databaseFactoryFfi.openDatabase(chemin,
+          options: OpenDatabaseOptions(readOnly: true));
+      try {
+        final uvc = (await cible.rawQuery('PRAGMA user_version')).first;
+        expect('${uvc['user_version']}', '$kVersionSchema',
+            reason: '★ contre-épreuve : la CIBLE restaurée doit être en '
+                'v$kVersionSchema — sinon la restauration n\'a rien fait et '
+                'l\'intégrité de la sauvegarde serait une preuve vide');
+      } finally {
+        await cible.close();
+      }
     });
 
     test('V4 bis — un instantané antérieur est REFUSÉ par défaut, sans '
         'écriture', () async {
       final chemin = '${dossier.path}/v4b.db';
       final ancien = '${dossier.path}/v4b.ancien';
-      await _creerBaseV4(chemin);
+      // Même correction de prémisse que V4 : la base de départ est une v4
+      // AUTHENTIQUE, pas une v5 dont on abaisse l'étiquette.
+      await _creerBaseV4Authentique(chemin);
       await _prendreInstantane(chemin, ancien);
-      final sn = await databaseFactoryFfi.openDatabase(ancien);
-      await sn.execute('PRAGMA user_version = 3');
-      await sn.close();
+      final sn = await databaseFactoryFfi.openDatabase(ancien,
+          options: OpenDatabaseOptions(readOnly: true));
+      try {
+        final uvs = (await sn.rawQuery('PRAGMA user_version')).first;
+        expect('${uvs['user_version']}', '4',
+            reason: '★ l\'instantané doit être en v4 par CONSTRUCTION');
+      } finally {
+        await sn.close();
+      }
 
       final depot = DepotSqlite(chemin: chemin, fabrique: databaseFactoryFfi);
       await depot.ouvrir();
       await depot.ecrireMeta('temoin', 'intact');
       final avant = await _lireMeta(depot);
 
+      // ★ La cause du refus doit être la BONNE : un instantané ANTÉRIEUR, et
+      //   non une version illisible. On vérifie donc le message, pas seulement
+      //   le type d'exception.
       await expectLater(
         () => depot.restaurerDepuisInstantane(ancien),
-        throwsA(isA<StateError>()),
+        throwsA(isA<StateError>().having(
+            (e) => e.message, 'message', contains('antérieur'))),
+        reason: '★ V4 bis : le refus doit nommer l\'antériorité de version, '
+            'donc le motif réellement visé — un `StateError` pour une autre '
+            'raison (version inconnue, instantané corrompu) ne prouverait '
+            'rien de ce test',
       );
 
       final apres = await _lireMeta(depot);
       await depot.fermer();
       expect(apres, avant, reason: 'refus = aucune écriture');
       expect(apres['temoin'], 'intact');
+      // ★ CONTRE-ÉPREUVE : l'instantané est lui aussi resté intact.
+      final snApres = await _lireMetaFichier(ancien);
+      expect(snApres['version_schema'], '4',
+          reason: '★ contre-épreuve : le refus ne doit pas avoir modifié '
+              'l\'instantané qu\'il a refusé');
     });
   });
 
