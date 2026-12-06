@@ -83,15 +83,41 @@ import 'package:flutter/foundation.dart';
 /// suspensions verrait la seconde échouer, ce qui est le comportement voulu
 /// (deux restaurations simultanées sont précisément ce qu'il faut empêcher).
 class JetonSuspension {
-  JetonSuspension._(this._coordination);
+  JetonSuspension._(this._coordination, this._generation);
 
   final CoordinationRestauration _coordination;
 
-  /// Vrai tant que la période critique n'est pas terminée.
-  bool get estActif => _coordination._suspendu;
+  /// ★ ARB-40 §5 — NUMÉRO DE LA PÉRIODE CRITIQUE QUI A DÉLIVRÉ CE JETON.
+  ///
+  /// ⚠️ SANS LUI, `estActif` ÉTAIT FAUX APRÈS EXPIRATION, ET C'EST MESURÉ :
+  ///    la version précédente répondait `_coordination._suspendu`. Un jeton
+  ///    d'une période REFERMÉE (`reparer()` déjà appelé) redevenait donc
+  ///    « actif » dès qu'une NOUVELLE période s'ouvrait — il suffisait qu'une
+  ///    autre restauration démarre entre-temps. Le jeton périmé rouvrait alors
+  ///    la porte `executerOperationInterne` au nom d'une période à laquelle il
+  ///    n'appartenait pas.
+  final int _generation;
+
+  /// Vrai tant que la période critique qui a délivré ce jeton est celle qui est
+  /// RÉELLEMENT ouverte.
+  ///
+  /// Un jeton ne vaut donc que pour SA période : ni avant (`_suspendu` faux),
+  /// ni après (génération différente), il ne peut servir.
+  bool get estActif =>
+      _coordination._suspendu && _coordination._generationPeriode == _generation;
+
+  /// Vrai si ce jeton désigne encore la période critique courante.
+  ///
+  /// Distinct de [estActif] volontairement : un jeton est « courant » même
+  /// quand aucune période n'est ouverte, ce qui permet de distinguer
+  /// « jeton périmé » de « jeton valide mais période fermée » dans les
+  /// diagnostics et les preuves.
+  bool get estDeLaPeriodeCourante =>
+      _coordination._generationPeriode == _generation;
 
   @override
-  String toString() => 'JetonSuspension(actif=$estActif)';
+  String toString() => 'JetonSuspension(génération=$_generation, '
+      'courante=${_coordination._generationPeriode}, actif=$estActif)';
 }
 
 /// État consultable de la coordination.
@@ -198,6 +224,70 @@ final Object _symbolePorteur = Object();
 ///      périmètre déjà ouvert par un AUTRE jeton actif.
 final Object _symboleJetonRestauration = Object();
 
+/// ★ ARB-40 §5 (T13, enseignement) — ISSUE OBSERVABLE D'UNE OPÉRATION INTERNE.
+///
+/// ══ LE DÉFAUT QUE CETTE FILE FERME ═══════════════════════════════════════
+///
+///   `[MESURÉ]` `QGP.importerDepuisBackup` et `Repo.restaurerDepuisBackup`
+///   rendaient `Future<void>` et terminaient toutes deux par un
+///   `catch (e) { debugPrint(...) }`. Un appel REFUSÉ par la porte
+///   `executerOperationInterne` — et donc une mutation qui N'A PAS EU LIEU —
+///   était donc rigoureusement INDISCERNABLE, pour l'appelant, d'une mutation
+///   réussie. `_restaurerDepuisJson` enchaînait ensuite sur
+///   `succes: true`, sans jamais consulter ces deux résultats.
+///
+///   C'est exactement le faux succès de T13, et la correction du jeton ne
+///   suffisait pas à le rendre impossible : elle supprimait UNE cause de refus,
+///   elle ne rendait pas les autres observables.
+///
+/// ══ CE QUE CETTE FILE EST, ET CE QU'ELLE N'EST PAS ═══════════════════════
+///
+///   · Ce n'est PAS un mécanisme de sécurité : elle ne décide rien, n'ouvre
+///     aucune porte, ne bloque aucune écriture. La porte et ses conditions
+///     sont INCHANGÉES.
+///   · C'est un RÉSULTAT : il rapporte ce qui s'est réellement passé, pour que
+///     l'appelant puisse EN TENIR COMPTE avant d'annoncer un succès.
+enum IssueOperationInterne {
+  /// La mutation a été exécutée et a rendu la main sans lever.
+  appliquee,
+
+  /// La porte a refusé l'opération : AUCUNE mutation n'a eu lieu.
+  ///
+  /// ⚠️ Ce n'est pas une erreur de l'opération, c'est un REFUS DE LA PORTE.
+  ///    Le distinguer d'[echouee] est indispensable : les deux laissent des
+  ///    états différents derrière eux.
+  refusee,
+
+  /// La mutation a été tentée et a LEVÉ : son effet est INDÉTERMINÉ.
+  ///
+  /// ⚠️ On ne peut pas affirmer que rien n'a été écrit : la levée peut
+  ///    survenir après une écriture partielle. C'est pourquoi ce cas ne doit
+  ///    jamais être présenté comme un simple refus.
+  echouee,
+}
+
+/// Résultat d'une opération interne de restauration.
+class ResultatOperationInterne {
+  const ResultatOperationInterne(this.issue, {this.erreur});
+
+  final IssueOperationInterne issue;
+
+  /// Message d'erreur, renseigné seulement pour [IssueOperationInterne.echouee].
+  final String? erreur;
+
+  /// Vrai si la mutation a réellement été appliquée sans lever.
+  ///
+  /// ⚠️ Ce n'est PAS « l'opération s'est bien passée » : une opération peut
+  ///    être appliquée et écrire ensuite en échec silencieux (les deux
+  ///    `_sauvegarder()` de ces services avalent leurs erreurs). Ce booléen
+  ///    répond à une seule question : la porte a-t-elle laissé passer ?
+  bool get appliquee => issue == IssueOperationInterne.appliquee;
+
+  @override
+  String toString() => 'ResultatOperationInterne(${issue.name}'
+      '${erreur == null ? "" : ", erreur: $erreur"})';
+}
+
 /// Coordination des opérations qui touchent la mémoire partagée.
 ///
 /// ⚠️ Aucune écriture disque, aucune suppression, aucune réinitialisation.
@@ -285,6 +375,18 @@ class CoordinationRestauration {
   /// Motif de la suspension durable, `null` si aucune.
   String? get motifSuspensionDurable => _motifSuspensionDurable;
 
+  /// ★ ARB-40 §5 — NUMÉRO DE LA PÉRIODE CRITIQUE COURANTE.
+  ///
+  /// Incrémenté à CHAQUE ouverture réussie de période (`suspendre()`), jamais
+  /// ailleurs. Il sert uniquement à faire expirer les jetons : un
+  /// [JetonSuspension] ne vaut que pour la génération qui l'a délivré.
+  ///
+  /// ⚠️ CE N'EST PAS UN COMPTEUR DE SÉCURITÉ AJOUTÉ À CÔTÉ DES AUTRES : c'est
+  ///    l'identité de la période, sans laquelle `estActif` ne pouvait pas
+  ///    distinguer « ma période est ouverte » de « une période est ouverte ».
+  int _generationPeriode = 0;
+  int get generationPeriode => _generationPeriode;
+
   /// Date de pose de la suspension durable, pour le journal et l'interface.
   DateTime? get dateSuspensionDurable => _dateSuspensionDurable;
 
@@ -347,7 +449,6 @@ class CoordinationRestauration {
   void terminerEcriture() {
     if (_ecrituresEnVol > 0) _ecrituresEnVol--;
   }
-
   /// ★ ARB-34 — EXÉCUTION D'UNE ÉCRITURE DE PRODUCTEUR, AVEC RÉENTRANCE.
   ///
   ///   - Si l'appel est IMBRIQUÉ dans une opération déjà autorisée (même zone),
@@ -580,6 +681,62 @@ class CoordinationRestauration {
     );
   }
 
+  /// ★ ARB-40 §5 (T13, enseignement) — EXÉCUTE UNE OPÉRATION INTERNE DE
+  ///   RESTAURATION ET RAPPORTE CE QUI S'EST RÉELLEMENT PASSÉ.
+  ///
+  /// ══ POURQUOI CETTE MÉTHODE EXISTE ═══════════════════════════════════════
+  ///
+  ///   `[MESURÉ]` Les deux opérations internes du chemin JSON rendaient
+  ///   `Future<void>` et avalaient leurs erreurs. Un refus de la porte
+  ///   produisait donc EXACTEMENT la même observation qu'un succès : rien du
+  ///   tout. L'appelant ne pouvait pas — et ne le faisait pas — tenir compte
+  ///   du résultat avant d'annoncer `succes: true`.
+  ///
+  ///   Cette méthode NE CHANGE RIEN À LA DÉCISION D'AUTORISER : elle délègue à
+  ///   [executerOperationInterne], avec les mêmes conditions, le même jeton et
+  ///   les mêmes refus. Elle se contente de RENDRE l'issue au lieu de la
+  ///   perdre.
+  ///
+  /// ⚠️ LA DISTINCTION `refusee` / `echouee` N'EST PAS DÉCORATIVE :
+  ///    · `refusee`  → la porte n'a rien laissé passer, AUCUNE mutation ;
+  ///    · `echouee`  → l'action a été TENTÉE puis a levé, l'effet est
+  ///                   INDÉTERMINÉ (une écriture partielle est possible).
+  ///    Les traiter pareil reviendrait à affirmer « rien n'a changé » dans un
+  ///    cas où on ne le sait pas.
+  Future<ResultatOperationInterne> executerOperationInterneObservable({
+    required String operation,
+    required JetonSuspension? jeton,
+    required Future<void> Function() action,
+  }) async {
+    var issue = IssueOperationInterne.refusee;
+    try {
+      await executerOperationInterne<void>(
+        operation: operation,
+        jeton: jeton,
+        lorsqueRefuse: () {
+          // ⚠️ On ne fait RIEN ici : `lorsqueRefuse` est synchrone et rend
+          //    `void`. Marquer l'issue suffit — c'est précisément l'information
+          //    qui manquait. Aucune mutation n'a lieu, la porte l'a décidé.
+          issue = IssueOperationInterne.refusee;
+        },
+        action: () async {
+          // La porte a laissé passer : à partir d'ici, une levée éventuelle
+          // vient de l'ACTION, pas du refus.
+          issue = IssueOperationInterne.appliquee;
+          await action();
+        },
+      );
+      return ResultatOperationInterne(issue);
+    } catch (e) {
+      // ⚠️ L'ACTION A ÉTÉ TENTÉE ET A LEVÉ. On ne peut pas affirmer que rien
+      //    n'a été écrit : une écriture partielle a pu précéder la levée.
+      return ResultatOperationInterne(
+        IssueOperationInterne.echouee,
+        erreur: e.toString(),
+      );
+    }
+  }
+
   /// Ouvre une période critique.
   ///
   /// Attend que les écritures en vol retombent à zéro, puis suspend les
@@ -616,15 +773,40 @@ class CoordinationRestauration {
 
     _suspendu = true;
     _motifSuspension = motif;
+    // ★ ARB-40 §5 — NOUVELLE PÉRIODE, NOUVELLE GÉNÉRATION.
+    //
+    //   Un jeton délivré par une période ANTÉRIEURE — donc déjà refermée —
+    //   porte une génération révolue et ne pourra plus jamais satisfaire
+    //   `estActif`, même si une période est de nouveau ouverte. C'est ce qui
+    //   rend l'expiration RÉELLE au lieu de dépendre d'un simple booléen
+    //   partagé.
+    _generationPeriode++;
     if (kDebugMode) {
-      debugPrint('[Coordination] période critique OUVERTE ($motif)');
+      debugPrint('[Coordination] période critique OUVERTE ($motif, '
+          'génération $_generationPeriode)');
     }
-    return JetonSuspension._(this);
+    return JetonSuspension._(this, _generationPeriode);
   }
 
   /// Ferme la période critique.
   ///
   /// Idempotent : appeler deux fois ne lève pas et ne rouvre rien.
+  ///
+  /// ★ ARB-40 §5 — CE JETON DOIT ÊTRE CELUI DE LA PÉRIODE COURANTE.
+  ///
+  ///   ⚠️ DÉFAUT MESURÉ QUE CE CONTRÔLE FERME : la version précédente fermait
+  ///      la période ouverte SANS REGARDER LE JETON REÇU. Un appelant qui avait
+  ///      conservé un jeton PÉRIMÉ pouvait donc refermer la période d'une AUTRE
+  ///      opération — ou la sienne, un instant trop tard — et rendre la main à
+  ///      des producteurs alors que la restauration était encore en cours.
+  ///      C'est exactement « aucune opération différée incompatible ne doit
+  ///      bénéficier indûment de cette autorisation ».
+  ///
+  ///   ⚠️ UN JETON PÉRIMÉ N'EST PAS UNE ERREUR : un `finally` qui s'exécute
+  ///      après qu'une période a déjà été refermée est un cas NORMAL. L'appel
+  ///      est alors simplement SANS EFFET (aucune exception), et il ne ferme
+  ///      rien. Refuser bruyamment transformerait un nettoyage légitime en
+  ///      incident.
   ///
   /// ★ ARB-40 §3 — CE QU'ELLE NE FAIT **PAS**, ET QUI EST LE POINT DÉCISIF :
   ///   elle ne lève JAMAIS la suspension durable. Refermer la période critique
@@ -634,6 +816,17 @@ class CoordinationRestauration {
   ///   l'endroit d'où elle est appelée — `finally` compris.
   void reparer(JetonSuspension jeton) {
     if (!_suspendu) return;
+    // ★ ARB-40 §5 — SEUL LE PROPRIÉTAIRE DE LA PÉRIODE COURANTE LA REFERME.
+    //   Un jeton périmé sort ici, sans effet et sans bruit.
+    if (!identical(jeton._coordination, this) ||
+        !jeton.estDeLaPeriodeCourante) {
+      if (kDebugMode) {
+        debugPrint('[Coordination] reparer() IGNORÉ : jeton périmé '
+            '(génération ${jeton._generation}, courante $_generationPeriode) '
+            '— la période en cours n\'est pas refermée par un tiers');
+      }
+      return;
+    }
     _suspendu = false;
     _motifSuspension = null;
     if (kDebugMode) {
@@ -730,5 +923,11 @@ class CoordinationRestauration {
     _nbRefusDurable = 0;
     _nbImbrications = 0;
     suspensionDurable.value = false;
+    // ★ ARB-40 §5 — LA REMISE À ZÉRO EST UNE EXPIRATION TOTALE.
+    //   Les jetons délivrés avant elle portent une génération qui ne pourra
+    //   plus jamais être courante : ils sont définitivement inertes. Sans
+    //   cette ligne, un jeton oublié par un test précédent resterait valable
+    //   pour la période suivante — l'inverse de ce que cette file vérifie.
+    _generationPeriode++;
   }
 }

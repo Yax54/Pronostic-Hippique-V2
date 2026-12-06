@@ -1367,10 +1367,26 @@ class QuasiGrosParisService {
     'grosParisGagnants': _grosParisGagnants.map((g) => g.toJson()).toList(),
   };
 
-  Future<void> importerDepuisBackup(
+  /// ★ ARB-40 §5 (T13, enseignement) — L'ISSUE EST RENDUE, PLUS PERDUE.
+  ///
+  ///   ⚠️ CE QUI A CHANGÉ, ET CE QUI N'A **PAS** CHANGÉ :
+  ///      · CHANGÉ : la méthode rend un [ResultatOperationInterne]. Avant, elle
+  ///        rendait `Future<void>` ET avalait ses erreurs, si bien qu'un refus
+  ///        de la porte était INDISCERNABLE d'un succès. `_restaurerDepuisJson`
+  ///        annonçait donc `succes: true` sans jamais pouvoir constater qu'une
+  ///        importation avait été refusée.
+  ///      · INCHANGÉ : la porte, ses conditions, le jeton requis, le
+  ///        comportement de refus. Aucune autorisation n'est élargie.
+  ///
+  ///   ⚠️ LA MUTATION RESTE DANS `_executerImportBackup`, QUI CONSERVE SON
+  ///      `try/catch` HISTORIQUE. Ce n'est donc PAS cette méthode qui décide de
+  ///      l'issue d'une erreur interne : elle rapporte ce que la porte a fait.
+  ///      Le `catch` interne reste volontairement en place — le retirer
+  ///      changerait le comportement de production au-delà de ce qui est exigé.
+  Future<ResultatOperationInterne> importerDepuisBackup(
     Map<String, dynamic> data, {
     JetonSuspension? jetonRestauration,
-  }) async {
+  }) {
     // ★ ARB-34 §3 — OPÉRATION INTERNE DE RESTAURATION, DISTINGUÉE DES
     //   PRODUCTEURS ORDINAIRES.
     //
@@ -1386,15 +1402,10 @@ class QuasiGrosParisService {
     //   ⚠️ `jetonRestauration` est FACULTATIF : absent, le comportement reste
     //   celui d'un producteur ordinaire (autorisé hors période critique,
     //   refusé pendant).
-    return CoordinationRestauration.instance.executerOperationInterne<void>(
+    return CoordinationRestauration.instance
+        .executerOperationInterneObservable(
       operation: 'QGP.importerDepuisBackup',
       jeton: jetonRestauration,
-      lorsqueRefuse: () {
-        if (kDebugMode) {
-          debugPrint('[QuasiGros] importerDepuisBackup REPORTÉ : restauration '
-              'en cours sans jeton valide — aucune mutation');
-        }
-      },
       action: () => _executerImportBackup(data),
     );
   }

@@ -458,23 +458,30 @@ class PronosticResultatsRepository {
     'nbGagnants':  _items.where((e) => e.gagnant).length,
   };
 
-  Future<void> restaurerDepuisBackup(
+  /// ★ ARB-40 §5 (T13, enseignement) — L'ISSUE EST RENDUE, PLUS PERDUE.
+  ///
+  ///   ⚠️ CE QUI A CHANGÉ, ET CE QUI N'A **PAS** CHANGÉ :
+  ///      · CHANGÉ : la méthode rend un `ResultatOperationInterne`. Avant, elle
+  ///        rendait `Future<void>` ET avalait ses erreurs, si bien qu'un refus
+  ///        de la porte était INDISCERNABLE d'un succès.
+  ///      · INCHANGÉ : la porte, ses conditions, le jeton requis, le
+  ///        comportement de refus. Aucune autorisation n'est élargie.
+  ///
+  ///   ⚠️ `_executerRestaurationDepuisBackup` CONSERVE SON `try/catch`
+  ///      HISTORIQUE : le retirer changerait le comportement de production
+  ///      au-delà de ce qui est exigé ici.
+  Future<ResultatOperationInterne> restaurerDepuisBackup(
     Map<String, dynamic> data, {
     JetonSuspension? jetonRestauration,
-  }) async {
+  }) {
     // ★ ARB-34 §3 — OPÉRATION INTERNE DE RESTAURATION.
     // Même porte que `QGP.importerDepuisBackup` : exige un JETON VALIDE.
     // Un producteur ordinaire n'en a pas et reste donc refusé pendant une
     // période critique.
-    return CoordinationRestauration.instance.executerOperationInterne<void>(
+    return CoordinationRestauration.instance
+        .executerOperationInterneObservable(
       operation: 'Repo.restaurerDepuisBackup',
       jeton: jetonRestauration,
-      lorsqueRefuse: () {
-        if (kDebugMode) {
-          debugPrint('[PronosticRepo] restaurerDepuisBackup REPORTÉ : '
-              'restauration en cours sans jeton valide — aucune mutation');
-        }
-      },
       action: () => _executerRestaurationDepuisBackup(data),
     );
   }
