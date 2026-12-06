@@ -1021,3 +1021,140 @@ fait. Les deux restent **ouverts**.
 suspension + arb29 + arb30 + arb34) `00:24 +73` EXIT=0.
 
 **Fin de l'inscription ARB-40.**
+
+---
+
+## §12 — ARB-41 — Le raccordement des sources ELO : l'incohérence mesurée, corrigée à la source
+
+**Date :** tour de clôture du LOT 1 (chantier 56).
+
+**Autorisation (verbatim de l'utilisateur) :** « Nous autorisons explicitement les
+modifications strictement nécessaires dans BasculeElo et, si indispensable, dans
+le raccordement de chargement d'EloService afin de corriger l'incohérence entre
+`elo_service`, `elo_ratings_v1`, `elo_ratings_v2`, SQLite. » Périmètre :
+identification des sources persistantes, détection de données existantes, choix
+de la source de référence conformément aux contrats historiques, chargement des
+ratings acquis, migration et restauration non destructives, prévention des
+fausses premières installations. « Elle ne constitue pas une autorisation de
+modifier les mécanismes d'intelligence ELO. »
+
+### §12.1 — Le défaut, énoncé exactement
+
+`BasculeElo.clePrefsElo` valait `'elo_service'`. **Aucun code de production
+n'écrit jamais cette clé dans SharedPreferences.** Mesures :
+
+* `grep -rn "setString(" lib/` filtré sur ELO : les seuls sites d'écriture sont
+  `elo_service.dart:1794` et `:4118`/`:4220` (`elo_registre_v3`) et `:2993`
+  (`_prefsKey` = `elo_ratings_v2`). Aucun ne vise `elo_service` ;
+* `git log -S"setString('elo_service'"` sur tout l'historique : **aucun commit
+  d'écriture** ;
+* `git grep "'elo_service'" <premier commit>` : présent **uniquement** dans
+  `backup_service.dart`, comme **nom de bloc JSON** — jamais comme clé de
+  préférences. `restaurateur.dart:781` et `transaction_globale.dart:228` le
+  traitent de la même façon (nom de bloc / clé critique d'inventaire) ;
+* `git grep "elo_ratings_v2" <premier commit>` : `elo_service.dart:24` porte
+  **déjà** `_prefsKey = 'elo_ratings_v2'`, **avant** la création de `BasculeElo`.
+
+`[MESURÉ]` L'hypothèse d'une clé ancienne que `BasculeElo` aurait eu raison de
+lire est donc **réfutée** par la mesure : `elo_service` n'a jamais été une clé
+de préférences. `BasculeElo` comptait donc **toujours 0** sur un appareil réel.
+
+### §12.2 — Les trois conséquences mesurées (sonde jetable, supprimée après usage)
+
+| Cas | Avant correction | Après correction |
+|---|---|---|
+| marqueur `migration_necessaire` + `elo_ratings_v2` peuplé | `migrationDejaFaite`, **0 ligne en base** | `repliqueEnRetard`, **1 ligne migrée** |
+| `elo_ratings_v2` seul | `premiereInstallation`, **RAM vide** | `migrationNecessaire`, **RAM 1** |
+| `elo_ratings_v1` seul | `premiereInstallation`, **RAM vide** | `migrationNecessaire`, **RAM 1**, clé `NOM\|` |
+
+`[MESURÉ]` Le premier cas est le plus grave : la **perte silencieuse** que le
+correctif de réplique en retard (`bascule_elo_replique_test.dart`) avait fermée
+**revenait par cette porte**. Le deuxième vidait la mémoire de session sans
+jamais lire la clé du service. Le troisième rendait inatteignable la branche de
+migration v1 → v2 du service, qui vit sous `if (!luDepuisSqlite)`.
+
+### §12.3 — La correction, et pourquoi elle n'invente aucune priorité
+
+Les trois sources et leur ordre **ne sont pas un arbitrage nouveau** : c'est
+l'ordre déjà appliqué par `EloService._charger()` et **déjà documenté en
+production** (`backup_service.dart:498-501`) :
+
+1. `elo_ratings_v2` — format courant `NOM|DISCIPLINE`, écrit par le service
+   (`:2993`) et lu en premier (`:2609`) ;
+2. `elo_ratings_v1` — format ancien sans discipline, lu **seulement si v2 est
+   absente ou vide** (`:2611`) ;
+3. `elo_service` — clé historique de la bascule, **conservée en dernier
+   recours** : la retirer changerait le périmètre d'une classe protégée sans
+   nécessité démontrée (§3 de l'autorisation).
+
+Règles appliquées :
+
+* **une seule** source retenue — celle de plus haute priorité portant **au moins
+  un** rating exploitable ; une source vide ne masque pas une source inférieure
+  qui, elle, porte des données ;
+* **aucune fusion** (§3) : des sources divergentes ne sont pas réconciliées ;
+* **aucune suppression** : les sources non retenues restent sur disque et sont
+  **NOMMÉES** dans le bilan — les taire serait le défaut corrigé ;
+* une clé `v1` est mise en forme `NOM|` selon la règle **déjà appliquée par la
+  production** (`elo_service.dart:2619-2624`) : sans cela la ligne serait en base
+  mais **jamais retrouvée**, le moteur interrogeant `NOM|` ;
+* le marqueur nomme désormais la source **réellement** migrée
+  (`shared_preferences:<clé>`) au lieu du texte figé `shared_preferences`.
+
+**Aucune formule, aucun coefficient, aucun seuil, aucune calibration, aucun
+apprentissage, aucun rating recalculé. Aucune clé historique supprimée. Aucune
+source SQLite authentique écrasée par une ancienne source prefs.**
+`kPurgeE1CActivee` reste `false`.
+
+### §12.4 — Preuves exécutables
+
+`test/data/connaissances/e4_b5_bascule_decisions_effectives_test.dart` —
+**15 tests**, `00:07 +15: All tests passed!` EXIT=0.
+
+Mesuré au niveau du **consommateur** (`EloService._charger()`), pas du booléen,
+avec des valeurs **distinctes** entre SQLite (`1999.25 / 77 / -33.5`) et prefs
+(`1234.5 / 11 / 4.75`) : la valeur présente en RAM **NOMME** la source lue.
+
+Les douze cas du §5 de l'autorisation :
+
+| Cas demandé | Test |
+|---|---|
+| première installation réelle | ELO-4.5-b-bis |
+| `elo_ratings_v2` présent sans `elo_service` | ELO-4.5-b |
+| ancien format légitime | ELO-4.5-f |
+| SQLite déjà référence | ELO-4.5-a |
+| SQLite légitimement vide | ELO-4.5-j |
+| sources divergentes | ELO-4.5-c |
+| réplication en retard | ELO-4.5-d |
+| restauration et rollback | ELO-4.5-e, ELO-4.5-e-bis |
+| redémarrage après migration | ELO-4.5-g |
+| absence de migration / apprentissage en double | ELO-4.5-g |
+| préservation exacte des valeurs et identités | ELO-4.5-h |
+| absence d'écrasement ultérieur par une mémoire vide | ELO-4.5-i |
+
+Deux tests supplémentaires : **ELO-4.5-c-bis** (`elo_service` seul, dernier
+recours — prouve que la clé historique n'a pas été retirée du périmètre) et
+**ELO-4.5-k**, qui confronte les **TEXTES** des deux déclarations de clé
+(`BasculeElo.kClePrefsEloV2/V1` vs `EloService._prefsKey/_prefsKeyOld`) : la
+duplication de littéral, imposée par la `privatisation` de ces constantes,
+devient **observable** et échoue si l'une dérive.
+
+**Non-régression mesurée** — `bascule_elo_test` + `bascule_elo_replique_test` +
+`e4_b3_audit_elo_test` : `00:10 +23` EXIT=0 · `e4_b4_arb29_coordinateur_test` +
+`e4_b4_arb33_date_installation_test` : `00:07 +17` EXIT=0 · `v5_backup_restore`
++ `raccordement_backup` + `restaurateur` : `01:12 +51` EXIT=0.
+`flutter analyze lib/data/connaissances/_migration/bascule_elo.dart` →
+`No issues found!`
+
+### §12.5 — Ce que cette correction ne prouve pas
+
+* le comportement sur **appareil Android réel** (toutes les mesures sont prises
+  sous `sqflite_common_ffi` : même moteur SQLite, hôte différent) ;
+* que `elo_service` soit la clé d'une **autre** application ou d'une version
+  antérieure à ce dépôt — la mesure porte **uniquement** sur cet historique git,
+  et cette question n'est pas tranchée ;
+* l'origine historique de la valeur `'elo_service'` dans `BasculeElo` : elle est
+  **constatée**, pas expliquée. Le commit `f7a5afe` introduit la classe avec
+  cette valeur ; aucun raisonnement retrouvé ne la justifie.
+
+**Fin de l'inscription ARB-41.**
