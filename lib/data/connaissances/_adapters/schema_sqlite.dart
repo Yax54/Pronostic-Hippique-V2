@@ -25,11 +25,18 @@
 ///    sorte que la valeur restaurée est identique bit à bit (§12).
 library;
 
-import 'package:sqflite/sqflite.dart' show ConflictAlgorithm, Database;
+import 'package:sqflite/sqflite.dart'
+    show ConflictAlgorithm, Database, DatabaseExecutor;
+
+import 'schema_v5_c56.dart';
 
 /// Version du schéma. Toute évolution incrémente cette valeur et ajoute les
 /// instructions de migration correspondantes.
-const int kVersionSchema = 4;
+///
+/// ★ É4-C §8.1 (autorisation explicite) — 4 → 5. La v5 est **purement
+///   additive** : huit tables `c56_*` sont ajoutées, aucune table existante
+///   n'est modifiée, recréée ni supprimée. Voir `schema_v5_c56.dart`.
+const int kVersionSchema = 5;
 
 /// Instructions de création, dans l'ordre d'exécution.
 const List<String> kInstructionsCreation = <String>[
@@ -549,6 +556,19 @@ Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
     }
   }
 
+  // ★ É4-C §8.3 — La v5 est appelée ICI, en dernier, après toutes les
+  //   migrations antérieures. Elle reçoit `ancienne` (et non `nouvelle`) :
+  //   c'est la version de DÉPART qui décide s'il y a quelque chose à faire,
+  //   exactement comme les blocs ci-dessus. `dansUneTransactionExistante:
+  //   true` parce que `onUpgrade` de sqflite ouvre déjà la transaction — voir
+  //   la documentation de `migrerVersV5` (piège du blocage mesuré dans la
+  //   source de `sqflite_common`).
+  await migrerVersV5(
+    db,
+    ancienne,
+    dansUneTransactionExistante: true,
+  );
+
   final maintenant = DateTime.now().toUtc().toIso8601String();
   await db.insert(
     'meta',
@@ -560,3 +580,116 @@ Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 }
+
+/// ★ É4-C §8.3 à §8.6 — MIGRATION v4 → v5, ADDITIVE ET TRANSACTIONNELLE.
+///
+/// ── CE QUE CETTE FONCTION FAIT, ET RIEN DE PLUS ─────────────────────────
+///
+///   Elle crée les huit tables `c56_*` décrites dans `schema_v5_c56.dart`,
+///   dans **une seule transaction**, puis met à jour la ligne
+///   `meta.version_schema`. Elle ne lit, ne réécrit et ne supprime **aucune**
+///   ligne des 18 tables existantes.
+///
+/// ── POURQUOI UNE TRANSACTION EXPLICITE, ALORS QUE sqflite EN OUVRE DÉJÀ UNE
+///
+///   `onUpgrade` de sqflite est exécuté dans une transaction, mais une
+///   transaction **implicite** ne donne pas la garantie que la version de
+///   l'utilisateur (`PRAGMA user_version`) soit écrite au même moment que le
+///   DDL. §8.6 exige que `user_version` revienne à 4 **après un échec
+///   provoqué** : c'est la transaction explicite qui rend cette promesse
+///   vérifiable, et non une convention.
+///
+/// ── §8.8 — AUCUN DOWNGRADE DESTRUCTIF ──────────────────────────────────
+///
+///   ⚠️ `onDatabaseDowngradeDelete` n'est utilisé NULLE part dans ce dépôt
+///      (mesuré par test). Une base écrite par une version PLUS RÉCENTE que
+///      l'application courante n'est **jamais** supprimée ni recréée : la
+///      migration refuse, avec un diagnostic explicite, et la base reste
+///      intacte. Refuser est réversible ; supprimer ne l'est pas.
+///
+///   ⚠️ CE QUE CELA NE PROTÈGE PAS, ET QU'IL FAUT DIRE : les APK déjà
+///      distribuées ne sont pas protégées rétroactivement. Une APK ancienne
+///      qui ouvrirait une base v5 ne peut pas être corrigée par ce code — elle
+///      n'en contient pas la version. La protection vaut pour les versions
+///      qui embarquent ce fichier, et pour elles seules.
+Future<void> migrerVersV5(
+  Database db,
+  int ancienne, {
+  List<String>? instructions,
+  bool dansUneTransactionExistante = false,
+}) async {
+  if (ancienne >= kVersionSchemaV5) return;
+
+  // ── 0. LE CORPS DE LA MIGRATION, PRIS TEL QUEL, SANS TRANSACTION PROPRE.
+  //
+  //   ★ POINT TECHNIQUE VÉRIFIÉ DANS LA SOURCE, ET NON SUPPOSÉ.
+  //
+  //   `sqflite_common-2.5.6/lib/sqlite_api.dart:311-321` documente, à propos
+  //   de `Database.transaction` :
+  //
+  //       « DON'T use the database object in a transaction
+  //         await database.execute('CREATE TABLE Test2 ...');
+  //         // this will deadlock! »
+  //
+  //   Autrement dit, lorsqu'un appelant est DÉJÀ dans une transaction (c'est
+  //   le cas de `onUpgrade`, que sqflite enveloppe), toute utilisation de
+  //   l'OBJET `Database` — et non du `Transaction` — provoque un blocage.
+  //   `inTransaction` n'existe pas sur `Database` (mesuré : absent de
+  //   `sqlite_api.dart`), il n'y a donc AUCUN moyen de le deviner à
+  //   l'exécution. Le statut est par conséquent DÉCLARÉ par l'appelant :
+  //     · `dansUneTransactionExistante: true`  ⇒ appelée depuis `onUpgrade`
+  //       (via `migrerSchema`) : on rejoint la transaction de sqflite et on
+  //       n'en ouvre surtout pas une seconde ;
+  //     · `false` (défaut) ⇒ appelée directement (test, outil) : on ouvre
+  //       NOUS-MÊMES la transaction, seule façon d'obtenir la garantie
+  //       « DDL et version ensemble » hors de `onUpgrade`.
+  Future<void> corps(DatabaseExecutor d) async {
+    // ── 1. Le contrôle de downgrade est fait AVANT toute écriture.
+    //
+    //   ⚠️ On interroge `PRAGMA user_version`, pas `ancienne` : c'est la valeur
+    //      RÉELLEMENT portée par le fichier. Si elle est supérieure à la
+    //      version que ce code sait produire, le fichier vient d'une version
+    //      plus récente de l'application. On refuse SANS RIEN TOUCHER.
+    //
+    //   ⚠️ CE CONTRÔLE EST INDÉPENDANT DE `onDatabaseDowngradeDelete` : la
+    //      fabrique n'est jamais configurée pour supprimer (mesuré par §8.8).
+    //      Ce refus-ci est une seconde barrière, placée dans le code de
+    //      migration lui-même, qui ne dépend d'aucune option d'ouverture.
+    final lecture = await d.rawQuery('PRAGMA user_version');
+    final surDisque =
+        (lecture.isEmpty ? 0 : (lecture.first.values.first as int?)) ?? 0;
+    if (surDisque > kVersionSchemaV5) {
+      throw StateError(
+        'refus de migration : la base est en v$surDisque, ce code '
+        'implémente v$kVersionSchemaV5. Aucune table supprimée, aucune ligne '
+        "modifiée. Une version plus récente de l'application est requise.",
+      );
+    }
+
+    // ── 2. Création des huit tables, idempotente.
+    for (final instruction in (instructions ?? kInstructionsCreationV5)) {
+      await d.execute(instruction);
+    }
+
+    // ── 3. La version est écrite DANS la même transaction que le DDL.
+    //   Si une instruction ci-dessus lève, la transaction est annulée : le DDL
+    //   ET la version reviennent ensemble à leur état antérieur. C'est ce que
+    //   §8.6 demande de démontrer à plusieurs points d'échec.
+    await d.insert(
+      'meta',
+      <String, Object?>{
+        'cle': 'version_schema',
+        'valeur': '$kVersionSchemaV5',
+        'maj_le': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  if (dansUneTransactionExistante) {
+    await corps(db);
+  } else {
+    await db.transaction(corps);
+  }
+}
+

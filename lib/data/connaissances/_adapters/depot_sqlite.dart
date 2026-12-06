@@ -31,6 +31,7 @@ import '../_core/depot.dart';
 import '../_core/empreinte_contenu.dart';
 import '../_core/identifiants.dart';
 import 'schema_sqlite.dart';
+import 'schema_v5_c56.dart' show kInstructionsCreationV5;
 
 /// Dépôt adossé à une base SQLite.
 /// ★ É4-B3 — POLITIQUE APPLICABLE À UNE MÉTADONNÉE LORS D'UNE RESTAURATION.
@@ -680,6 +681,20 @@ class DepotSqlite implements DepotConnaissances {
 
   Future<void> _appliquerSchema(Database db) async {
     for (final instruction in kInstructionsCreation) {
+      await db.execute(instruction);
+    }
+    // ★ É4-C §8.7 — « neuve v5 ≡ migrée v5 ».
+    //
+    //   Une base CRÉÉE par ce code doit porter exactement le même schéma qu'une
+    //   base MIGRÉE depuis la v4. Sans cette boucle, une base neuve n'aurait
+    //   aucune table `c56_*` alors que `meta.version_schema` annoncerait 5 :
+    //   deux états différents pour une même version, ce qui est précisément le
+    //   défaut que §8.7 interdit. La comparaison des deux états est mesurée par
+    //   test (`e4c_migration_v4_v5_test.dart`, §8.7).
+    //
+    //   `kInstructionsCreationV5` est en `IF NOT EXISTS` : rejouable sans
+    //   effet, comme le reste du schéma.
+    for (final instruction in kInstructionsCreationV5) {
       await db.execute(instruction);
     }
     final maintenant = DateTime.now().toUtc().toIso8601String();
