@@ -1757,6 +1757,32 @@ class DepotSqlite implements DepotConnaissances {
     return (rows.first['n'] as num).toInt();
   }
 
+  /// ★ ARB-39 — LES EMPREINTES RÉELLEMENT ORPHELINES, PAS SEULEMENT LEUR NOMBRE.
+  ///
+  ///   `compterReferencesOrphelines` rend un compte, ce qui suffit pour
+  ///   ALERTER mais pas pour CLASSER. Une référence orpheline peut avoir deux
+  ///   origines très différentes, et les confondre coûte soit une perte de
+  ///   données, soit la compatibilité avec les anciennes sauvegardes :
+  ///
+  ///     • elle était DÉJÀ orpheline dans la sauvegarde (le bilan cite un
+  ///       rapport que le fichier ne contient pas) ⇒ l'opération n'en est pas
+  ///       la cause, et le format historique étant gelé, on ne peut pas la
+  ///       réparer : c'est une INFORMATION ;
+  ///     • elle est apparue APRÈS l'écriture ⇒ c'est une INCOHÉRENCE
+  ///       introduite ici, donc BLOQUANTE.
+  ///
+  ///   Distinguer les deux exige l'IDENTITÉ des empreintes, pas leur nombre :
+  ///   c'est la leçon d'ARB-37 (comparer par identités et valeurs, jamais par
+  ///   cardinalité).
+  Future<List<String>> empreintesReferencesOrphelines() async {
+    final rows = await _executeur.rawQuery(
+      'SELECT DISTINCT r.empreinte AS e FROM bilans_references r '
+      'LEFT JOIN rapports p ON p.empreinte = r.empreinte '
+      'WHERE p.empreinte IS NULL ORDER BY r.empreinte',
+    );
+    return <String>[for (final r in rows) '${r['e']}'];
+  }
+
   // -------------------------------------------------------------- pronostics
 
   @override

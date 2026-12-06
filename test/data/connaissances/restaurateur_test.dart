@@ -33,6 +33,7 @@ import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dar
 import 'package:pronostic_hippique/data/connaissances/_core/depot.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/format_sauvegarde.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.dart';
+import 'package:pronostic_hippique/data/connaissances/_sauvegarde/transaction_globale.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const String _cheminSauvegarde13 =
@@ -428,11 +429,21 @@ void main() {
       );
       expect(r.reussie, isTrue);
       expect(r.rollbackDisponible, isTrue);
-      expect(r.instantane, isNotNull);
-      expect(File(r.instantane!.chemin).existsSync(), isTrue);
-      // L'instantané est lui-même dans le format vérifiable.
-      final v = format.verifier(File(r.instantane!.chemin).readAsStringSync());
+      // ★ ARB-39 — l'instantané du chemin historique est désormais un
+      //   `InstantaneGlobal` SQLite complet, plus un `InstantaneRollback`
+      //   limité aux ratings : rapports, bilans, références et meta doivent
+      //   être couverts, sinon un retour arrière ne pourrait pas les rétablir.
+      final instantane = r.instantaneGlobal;
+      expect(instantane, isNotNull);
+      expect(File(instantane!.chemin).existsSync(), isTrue);
+      // L'instantané est lui-même dans le format vérifiable, et il contient le
+      // bloc SQLite — pas un bloc ELO isolé.
+      final v = format.verifier(File(instantane.chemin).readAsStringSync());
       expect(v.utilisable, isTrue);
+      expect(v.manifeste!.blocs.map((b) => b.nom), contains('sqlite_complet'));
+      expect(v.manifeste!.blocs.map((b) => b.nom), isNot(contains('elo_ratings')),
+          reason: 'un bloc ELO isolé ne couvrirait ni les rapports, ni les '
+              'bilans, ni les références : c\'est le défaut corrigé par ARB-39');
     });
 
     test('un dossier temp inexistant provoque un refus AVANT écriture',
@@ -567,7 +578,18 @@ void main() {
       expect(await depot.compterConflits(), 0);
     });
 
-    test('le retour arrière rétablit la valeur locale antérieure', () async {
+    test('★ ARB-39 — le retour arrière passe par l\'instantané SQLite COMPLET, '
+        'et rétablit l\'état antérieur exact', () async {
+      // ⚠️ CE TEST REMPLACE `restaurateur.rollback(...)`, SUPPRIMÉ PAR ARB-39.
+      //
+      //    Ce `rollback` ne consommait qu'un bloc `elo_ratings` construit en
+      //    RAM ; le chemin historique ne produit plus ce bloc (son instantané
+      //    est désormais un `sqlite_complet`). Il ne pouvait donc plus rien
+      //    restaurer, et un second mécanisme de rollback contredirait
+      //    l'exigence : `TransactionGlobale.annuler` est l'UNIQUE mécanisme.
+      //
+      //    Le test exerce donc le mécanisme RÉEL de production, et il vérifie
+      //    davantage que l'ancien : l'instantané doit être un `sqlite_complet`.
       await depot.upsertElo(const LigneElo(
         cle: 'DIVERGENT|PLAT',
         nomOrigine: 'DIVERGENT',
@@ -585,12 +607,27 @@ void main() {
       );
       expect((await depot.lireElo('DIVERGENT|PLAT'))!.rating, 1500.0);
 
-      final restaures = await restaurateur.rollback(
-        depot,
-        r.instantane!,
+      final instantane = r.instantaneGlobal;
+      expect(instantane, isNotNull,
+          reason: 'une restauration historique doit publier son instantané '
+              'global : sans lui, aucun retour arrière n\'est possible');
+
+      // L'instantané est VÉRIFIABLE et porte le bloc SQLite complet.
+      const format = FormatSauvegarde();
+      final verif = format.verifier(await File(instantane!.chemin).readAsString());
+      expect(verif.utilisable, isTrue,
+          reason: 'un instantané non vérifiable ne protège de rien');
+      expect(verif.manifeste!.blocs.map((b) => b.nom), contains('sqlite_complet'),
+          reason: 'l\'instantané doit couvrir TOUT l\'état SQLite, pas les '
+              'seuls ratings : rapports, bilans, références et meta');
+
+      final annulation = await TransactionGlobale(
+        depot: depot,
         dossierTemp: '${dossierTest.path}/temp',
-      );
-      expect(restaures, 1);
+        dossierBase: '',
+        versionLocale: 'test',
+      ).annuler(instantane);
+      expect(annulation.reussie, isTrue, reason: '${annulation.erreur}');
       expect((await depot.lireElo('DIVERGENT|PLAT'))!.rating, 1234.5678,
           reason: 'le retour arrière doit rendre l\'état antérieur exact');
     });

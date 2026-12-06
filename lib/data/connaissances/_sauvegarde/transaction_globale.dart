@@ -233,7 +233,27 @@ class TransactionGlobale {
   //  INSTANTANÉ
   // ─────────────────────────────────────────────────────────────────────────
 
-  /// Capture les quatre supports et écrit un instantané vérifié.
+  /// Capture les supports demandés et écrit un instantané vérifié.
+  ///
+  /// [supports] restreint la capture aux seuls supports EFFECTIVEMENT modifiés
+  /// par l'opération qui la demande.
+  ///
+  /// ⚠️ POURQUOI CE PARAMÈTRE EXISTE (ARB-39). Un instantané qui contient un
+  ///    bloc `prefs_complet` autorise `annuler()` à RÉÉCRIRE les préférences.
+  ///    Capturer les préférences pour une opération qui n'y touche pas, c'est
+  ///    donner au retour arrière le pouvoir de modifier un support qui n'a pas
+  ///    bougé — et, si les préférences ont légitimement changé entre-temps,
+  ///    d'écraser un état plus récent.
+  ///
+  ///    Un support absent de l'instantané est un support que `annuler()` ne
+  ///    touchera PAS : son bloc est absent, donc la branche correspondante est
+  ///    sautée. Le périmètre de la protection et celui de la modification
+  ///    doivent coïncider, pas se déborder.
+  ///
+  ///    ⚠️ COROLLAIRE, ET C'EST LE POINT DE SÛRETÉ : un support MODIFIÉ mais
+  ///       NON capturé serait une perte définitive, puisque `annuler()` ne
+  ///       pourrait pas le rétablir. L'appelant doit donc inclure TOUT ce qu'il
+  ///       modifie. Le défaut est la capture intégrale (les trois supports).
   ///
   /// Lève si l'instantané ne peut pas être écrit **ou relu** : l'appelant ne
   /// doit alors rien modifier. C'est ce qui rend l'espace insuffisant
@@ -241,32 +261,28 @@ class TransactionGlobale {
   Future<InstantaneGlobal> capturer({
     required String nom,
     List<String> exclusionsJustifiees = const <String>[],
+    Set<String> supports = const <String>{
+      'sqlite_complet',
+      'prefs_complet',
+      'fichiers_permanents',
+    },
   }) async {
-    final prefs = await SharedPreferences.getInstance();
     final horodatage = DateTime.now().toUtc();
     final chemin = '$dossierTemp/${nom}_'
         '${horodatage.millisecondsSinceEpoch}.ptg';
 
-    // 1. SQLite : copie cohérente produite par le moteur, sans passage en RAM.
-    final cheminSqlite = '$dossierTemp/${nom}_sqlite_'
-        '${horodatage.millisecondsSinceEpoch}.db';
-    final inventaireSqlite = await depot.instantaneVers(cheminSqlite);
-    final octetsSqlite = await File(cheminSqlite).readAsBytes();
+    final blocs = <Map<String, Object?>>[];
+    var inventaireSqlite = <String, int>{};
+    var clesPrefs = <String, Object?>{};
+    var fichiers = <String, Object?>{};
 
-    // 2. SharedPreferences : toutes les clés, avec leur type. Les caches
-    //    explicitement volatils sont exclus par [exclusionsJustifiees].
-    final clesPrefs = _magasin.capturer(
-      prefs,
-      filtre: (cle) => !exclusionsJustifiees.any(cle.startsWith),
-    );
-
-    // 3. Fichiers permanents : inventaire des chemins et de leur empreinte.
-    //    Le contenu lui-même est inclus pour les fichiers de configuration,
-    //    qui sont petits et irremplaçables.
-    final fichiers = await _capturerFichiersPermanents();
-
-    final blocs = <Map<String, Object?>>[
-      FormatSauvegarde.bloc(
+    if (supports.contains('sqlite_complet')) {
+      // 1. SQLite : copie cohérente produite par le moteur, sans passage en RAM.
+      final cheminSqlite = '$dossierTemp/${nom}_sqlite_'
+          '${horodatage.millisecondsSinceEpoch}.db';
+      inventaireSqlite = await depot.instantaneVers(cheminSqlite);
+      final octetsSqlite = await File(cheminSqlite).readAsBytes();
+      blocs.add(FormatSauvegarde.bloc(
         nom: 'sqlite_complet',
         categorie: 'base_structuree',
         nature: NatureBloc.permanente,
@@ -278,24 +294,44 @@ class TransactionGlobale {
         provenance: 'VACUUM INTO avant écriture',
         nbEnregistrements:
             inventaireSqlite.values.fold<int>(0, (s, n) => s + n),
-      ),
-      FormatSauvegarde.bloc(
+      ));
+      if (await File(cheminSqlite).exists()) await File(cheminSqlite).delete();
+    }
+
+    if (supports.contains('prefs_complet')) {
+      // 2. SharedPreferences : toutes les clés, avec leur type. Les caches
+      //    explicitement volatils sont exclus par [exclusionsJustifiees].
+      final prefs = await SharedPreferences.getInstance();
+      final capture = _magasin.capturer(
+        prefs,
+        filtre: (cle) => !exclusionsJustifiees.any(cle.startsWith),
+      );
+      clesPrefs = capture;
+      blocs.add(FormatSauvegarde.bloc(
         nom: 'prefs_complet',
         categorie: 'parametres_et_memoire',
         nature: NatureBloc.permanente,
-        contenu: clesPrefs,
+        contenu: capture,
         provenance: 'SharedPreferences intégral',
-        nbEnregistrements: clesPrefs.length,
-      ),
-      FormatSauvegarde.bloc(
+        nbEnregistrements: capture.length,
+      ));
+    }
+
+    if (supports.contains('fichiers_permanents')) {
+      // 3. Fichiers permanents : inventaire des chemins et de leur empreinte.
+      //    Le contenu lui-même est inclus pour les fichiers de configuration,
+      //    qui sont petits et irremplaçables.
+      final capture = await _capturerFichiersPermanents();
+      fichiers = capture;
+      blocs.add(FormatSauvegarde.bloc(
         nom: 'fichiers_permanents',
         categorie: 'fichiers',
         nature: NatureBloc.permanente,
-        contenu: fichiers,
+        contenu: capture,
         provenance: 'archives/ et config/',
-        nbEnregistrements: fichiers.length,
-      ),
-    ];
+        nbEnregistrements: capture.length,
+      ));
+    }
 
     final conteneur = _format.construire(
       blocs: blocs,
@@ -308,8 +344,10 @@ class TransactionGlobale {
                 'aucune connaissance (§15)',
           },
       ],
-      dependances: const <List<String>>[
-        <String>['prefs_complet', 'sqlite_complet'],
+      dependances: <List<String>>[
+        if (supports.contains('sqlite_complet') &&
+            supports.contains('prefs_complet'))
+          const <String>['prefs_complet', 'sqlite_complet'],
       ],
     );
     await _format.ecrireAtomiquement(conteneur, chemin);
@@ -322,7 +360,6 @@ class TransactionGlobale {
         'aucune écriture ne doit avoir lieu',
       );
     }
-    if (await File(cheminSqlite).exists()) await File(cheminSqlite).delete();
 
     final instantane = InstantaneGlobal(
       chemin: chemin,
@@ -441,18 +478,75 @@ class TransactionGlobale {
       );
     }
 
+    // ★ ARB-39 — UN INSTANTANÉ DOIT PORTER UN MANIFESTE, ET AU MOINS UN SUPPORT.
+    //
+    //   DÉFAUT QUE J'AI INTRODUIT, MESURÉ PAR `raccordement_backup_test` : en
+    //   rendant la lecture des blocs conditionnée à leur présence au manifeste,
+    //   un fichier CORROMPU (`{"corrompu":true}`) n'a plus de manifeste, donc
+    //   plus aucun bloc n'était lu — et `annuler` rendait `reussie: true` en
+    //   n'ayant RIEN rétabli. C'est exactement le faux succès qu'ARB-39
+    //   interdit : une opération qui ne fait rien ne doit jamais s'annoncer
+    //   réussie.
+    //
+    //   Un instantané est TOUJOURS produit par `capturer()` : il porte donc
+    //   toujours un manifeste et au moins un des trois supports connus. Son
+    //   absence signifie que le fichier n'est pas un instantané exploitable.
+    final blocsCaptures = <String>{
+      for (final b in verif.manifeste?.blocs ?? const <DescriptionBloc>[]) b.nom,
+    };
+    const supportsConnus = <String>{
+      'sqlite_complet',
+      'prefs_complet',
+      'fichiers_permanents',
+    };
+    if (verif.manifeste == null) {
+      return ResultatAnnulation(
+        reussie: false,
+        eloRestaures: 0,
+        prefsEcrites: 0,
+        prefsSupprimees: 0,
+        fichiersRestaures: 0,
+        erreur: 'instantané sans manifeste : ce n\'est pas un instantané de '
+            'retour arrière exploitable. Aucun support n\'a été rétabli, et '
+            'rien ne prétend le contraire.',
+      );
+    }
+    if (blocsCaptures.intersection(supportsConnus).isEmpty) {
+      return ResultatAnnulation(
+        reussie: false,
+        eloRestaures: 0,
+        prefsEcrites: 0,
+        prefsSupprimees: 0,
+        fichiersRestaures: 0,
+        erreur: 'instantané sans aucun support connu '
+            '(${blocsCaptures.join(", ")}) : aucun rétablissement possible',
+      );
+    }
+
     var eloRestaures = 0;
     var prefsEcrites = 0;
     var prefsSupprimees = 0;
     var fichiersRestaures = 0;
 
     try {
+      // ★ ARB-39 — PÉRIMÈTRE : ON NE RÉTABLIT QUE LES SUPPORTS CAPTURÉS.
+      //
+      //   Or un instantané ARB-39 peut être DÉLIBÉRÉMENT limité à SQLite,
+      //   parce que l'opération qu'il protège ne touche à aucun autre support.
+      //   Réécrire un support non capturé donnerait au retour arrière le droit
+      //   d'écraser un état qui n'a pas bougé, voire plus récent.
+      //
+      //   ⚠️ La règle est donc : bloc DÉCLARÉ au manifeste ⇒ support rétabli ;
+      //      bloc ABSENT ⇒ support NON TOUCHÉ. Le périmètre de la protection
+      //      et celui du rétablissement coïncident exactement.
       // ── 1. SQLite EN PREMIER ────────────────────────────────────────────
       // L'ordre a une raison : SQLite est le seul support qui puisse échouer
       // proprement (transaction). En le traitant avant SharedPreferences, un
       // échec SQLite laisse les prefs intactes, donc l'état reste celui
       // d'avant la restauration.
-      final blocSqlite = _format.extraireBloc(contenu, 'sqlite_complet');
+      final blocSqlite = blocsCaptures.contains('sqlite_complet')
+          ? _format.extraireBloc(contenu, 'sqlite_complet')
+          : null;
       if (blocSqlite is Map && blocSqlite['base64'] is String) {
         final octets = base64Decode(blocSqlite['base64'] as String);
         final cheminTemp = '${instantane.chemin}.restauration.db';
@@ -489,7 +583,9 @@ class TransactionGlobale {
       }
 
       // ── 2. SharedPreferences ────────────────────────────────────────────
-      final blocPrefs = _format.extraireBloc(contenu, 'prefs_complet');
+      final blocPrefs = blocsCaptures.contains('prefs_complet')
+          ? _format.extraireBloc(contenu, 'prefs_complet')
+          : null;
       if (blocPrefs is Map) {
         final prefs = await SharedPreferences.getInstance();
         final attendues = <String>{for (final k in blocPrefs.keys) '$k'};
@@ -516,7 +612,9 @@ class TransactionGlobale {
       }
 
       // ── 3. Fichiers permanents ──────────────────────────────────────────
-      final blocFichiers = _format.extraireBloc(contenu, 'fichiers_permanents');
+      final blocFichiers = blocsCaptures.contains('fichiers_permanents')
+          ? _format.extraireBloc(contenu, 'fichiers_permanents')
+          : null;
       if (blocFichiers is Map) {
         for (final e in blocFichiers.entries) {
           final desc = e.value;

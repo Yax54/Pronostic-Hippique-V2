@@ -478,59 +478,74 @@ class Restaurateur {
     //   b) détection d'un espace insuffisant AVANT la moindre modification de
     //      données : si le disque est plein, c'est ici que l'écriture échoue,
     //      alors que rien n'a encore été touché.
-    final cheminInstantane =
-        '$dossierTemp/rollback_${DateTime.now().millisecondsSinceEpoch}.ptg';
-    final nbEloAvant = await depot.compterElo();
-    final nbRapportsAvant = await depot.compterRapports();
+    // ★ ARB-39 — LE MÊME MÉCANISME QUE LE CHEMIN STRUCTURÉ, RÉUTILISÉ.
+    //
+    //   `TransactionGlobale` est instancié ICI, et pas ailleurs. Ce n'est pas
+    //   un second moteur : c'est le seul, avec un périmètre de supports réduit
+    //   à ce que ce chemin modifie réellement (voir plus bas).
+    //
+    //   ⚠️ `dossierBase` reste vide, et c'est cohérent : ce chemin ne touche
+    //      AUCUN fichier permanent. La seule situation qui obligerait à le
+    //      propager serait qu'il en modifie un — voir la note de périmètre
+    //      ci-dessous.
+    final transaction = TransactionGlobale(
+      depot: depot,
+      dossierTemp: dossierTemp,
+      dossierBase: '',
+      versionLocale: versionLocale,
+    );
 
-    InstantaneRollback instantane;
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-39 — INSTANTANÉ SQLITE COMPLET, ET PLUS ELO-SEUL
+    // ══════════════════════════════════════════════════════════════════════
+    //
+    //  DÉFAUT MESURÉ AVANT CETTE CORRECTION, ET SES DEUX CONSÉQUENCES :
+    //
+    //    1. L'instantané ne contenait qu'un bloc `elo_ratings` construit en
+    //       RAM. Les RAPPORTS et les BILANS — que ce chemin écrit aussi — n'y
+    //       figuraient pas. Aucun retour arrière ne pouvait les rétablir.
+    //    2. `[MESURÉ]` par grep sur tout `lib/` : `InstantaneRollback`
+    //       n'était consommé par AUCUN mécanisme. Le `.ptg` était écrit,
+    //       son existence vérifiée, `rollbackDisponible` annoncé vrai — et
+    //       rien ne pouvait jamais l'utiliser. Une garantie AFFICHÉE qui
+    //       n'existait pas.
+    //
+    //  CE QUE LA CORRECTION FAIT :
+    //
+    //    • le même mécanisme que le chemin structuré, `TransactionGlobale`,
+    //      est réutilisé — aucun second protocole de récupération n'est créé ;
+    //    • l'instantané est produit par `capturer()`, donc par `VACUUM INTO`
+    //      de la BASE ENTIÈRE : `elo_ratings`, `rapports`, `rapports_sources`,
+    //      `bilans`, `bilans_references`, `meta`, journal — tout l'état SQLite
+    //      concerné, cohérent et vérifié avant la première modification ;
+    //    • il est relu et vérifié par `capturer()` lui-même : un instantané
+    //      non vérifiable LÈVE, et rien n'est alors écrit.
+    //
+    //  ⚠️ PÉRIMÈTRE DE SUPPORTS, ET SA RAISON. `[MESURÉ]` ce chemin n'écrit
+    //     que dans SQLite : `_appliquerElo` (insertions + remplacements),
+    //     `insererRapport` / `ajouterCopieRapport` / `insererBilan` /
+    //     `ajouterReferenceBilan` (additifs, `ConflictAlgorithm.ignore`),
+    //     `enregistrerConflit`, `journaliser`. Aucune SharedPreferences,
+    //     aucun fichier permanent. L'instantané est donc délibérément limité
+    //     au bloc SQLite : `capturer` ne reçoit que ce support, et `annuler`
+    //     ne touchera ni les prefs ni les fichiers — vérifié dans le code
+    //     d'`annuler`, qui ne modifie un support que si son bloc existe.
+    //     Aucun support non modifié n'est donc capturé ni restauré.
+    //
+    //     ⚠️ SI CE CHEMIN VENAIT À MODIFIER UN AUTRE SUPPORT, l'instantané
+    //        devrait être ÉLARGI AVANT, pas après : sans bloc, `annuler` ne
+    //        peut pas rétablir, et un support non capturé mais modifié serait
+    //        une perte définitive. C'est la seule condition qui autorise à
+    //        propager `dossierBase` jusqu'ici.
+    InstantaneGlobal instantane;
     try {
-      final elo = await depot.tousLesElo();
-      final conteneur = format.construire(
-        blocs: <Map<String, Object?>>[
-          FormatSauvegarde.bloc(
-            nom: 'elo_ratings',
-            categorie: 'ratings_elo',
-            nature: NatureBloc.permanente,
-            contenu: <String, Object?>{
-              for (final l in elo) l.cle: l.toJson(),
-            },
-            provenance: 'instantane_avant_restauration',
-          ),
-        ],
-        appVersion: versionLocale,
-        exclusions: const <Map<String, String>>[
-          <String, String>{
-            'bloc': 'rapports',
-            'justification': 'instantané limité à ELO : une restauration '
-                'n\'écrase jamais un rapport (identifié par empreinte de '
-                'contenu) et n\'en supprime aucun',
-          },
-        ],
+      instantane = await transaction.capturer(
+        nom: 'avant_restauration_legacy',
+        supports: const <String>{'sqlite_complet'},
       );
-      await format.ecrireAtomiquement(conteneur, cheminInstantane);
-
-      // Relecture de l'instantané : un retour arrière n'est proposé que s'il
-      // est lui-même vérifiable.
-      final relu = await File(cheminInstantane).readAsString();
-      final verifInstantane = format.verifier(relu);
-      if (!verifInstantane.utilisable) {
-        return _echec(
-          mode: mode,
-          legacy: verif.legacy,
-          messages: messages,
-          erreur: 'instantané de retour arrière non vérifiable : restauration '
-              'refusée sans avoir touché aux données',
-        );
-      }
-      instantane = InstantaneRollback(
-        chemin: cheminInstantane,
-        dateCreation: DateTime.now(),
-        nbElo: nbEloAvant,
-        nbRapports: nbRapportsAvant,
-      );
-      messages.add('instantané de retour arrière écrit et vérifié '
-          '($nbEloAvant rating(s), $nbRapportsAvant rapport(s))');
+      messages.add('instantané SQLite complet écrit et vérifié '
+          '(${instantane.nbLignesSqlite} lignes, '
+          '${instantane.inventaireAvant.length} table(s) inventoriée(s))');
     } on FileSystemException catch (e) {
       // Espace insuffisant (ENOSPC), permission, chemin invalide : rien n'a été
       // modifié dans les données.
@@ -541,12 +556,85 @@ class Restaurateur {
         erreur: 'instantané impossible (${e.message}) : restauration refusée '
             'avant toute modification de données',
       );
+    } on StateError catch (e) {
+      // L'instantané a été écrit mais n'est pas RELISIBLE : il ne protège de
+      // rien. Refuser avant toute écriture est la seule issue non destructive.
+      return _echec(
+        mode: mode,
+        legacy: verif.legacy,
+        messages: messages,
+        erreur: 'instantané non vérifiable (${e.message}) : restauration '
+            'refusée avant toute modification de données',
+      );
+    }
+
+    // ── ★ ARB-39 — INTENTION DÉCLARÉE, ET MARQUEUR DURABLE ───────────────
+    //
+    //   Le marqueur `restauration_en_cours` porte le CHEMIN de l'instantané.
+    //   Sans lui, une interruption laisserait un instantané orphelin que
+    //   `reprendre()` ne saurait pas rejouer — la protection serait
+    //   inutilisable au moment précis où elle sert.
+    //
+    //   ⚠️ Ce chemin n'écrit AUCUNE clé de préférence : `declarerIntention`
+    //      reçoit une liste VIDE, et c'est exact. Annoncer des clés qu'on ne
+    //      touche pas rendrait le journal faux.
+    try {
+      await transaction.declarerIntention(
+        operation: 'restauration_historique',
+        clesPrefsTouchees: const <String>[],
+        cheminInstantane: instantane.chemin,
+      );
+      await _ecrireMeta(depot, kMetaRestaurationEnCours, instantane.chemin);
+      await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
+    } catch (e) {
+      // Écrire le marqueur a échoué : rien de métier n'a été écrit, mais un
+      // instantané existe. Il est CONSERVÉ (il ne gêne pas) et le marqueur est
+      // retiré pour ne pas faire croire à un travail en cours qui n'existe pas.
+      await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
+      return _echec(
+        mode: mode,
+        legacy: verif.legacy,
+        messages: messages,
+        erreur: 'intention impossible ($e) : restauration refusée avant toute '
+            'modification de données. Instantané conservé : '
+            '${instantane.chemin}',
+      );
     }
 
     // ── 3. APPLICATION DANS UNE TRANSACTION UNIQUE ───────────────────────
     final compteurs = _Compteurs();
     final blocsAppliques = <String>[];
     final blocsIgnores = <String>[];
+
+    // ── ★ ARB-39 — MESURE DE L'ÉTAT D'ENTRÉE DES RÉFÉRENCES ──────────────
+    //
+    //   PRISE AVANT LA PREMIÈRE ÉCRITURE, et c'est tout son intérêt : elle
+    //   établit quelles références de bilan étaient DÉJÀ orphelines avant que
+    //   cette opération ne touche à quoi que ce soit. Sans elle, on ne peut pas
+    //   distinguer une orpheline HÉRITÉE de la sauvegarde (le format historique
+    //   est gelé, on ne peut pas la réparer) d'une orpheline INTRODUITE ici
+    //   (incohérence réelle, donc bloquante).
+    //
+    //   ⚠️ MESURÉ : `bilans_references.empreinte` n'a AUCUNE clé étrangère vers
+    //      `rapports` (schéma `schema_sqlite.dart:348-355` — seule `id_bilan`
+    //      est contrainte). Le contrôle §13 est donc applicatif, et une
+    //      orpheline peut exister sans que le moteur la refuse.
+    //
+    //   ⚠️ MESURÉ AUSSI, ET C'EST CE QUI REND CETTE MESURE NÉCESSAIRE : le
+    //      chemin d'écriture remplace l'empreinte citée par `''` quand un
+    //      rapport est ignoré, donc on ne peut PAS reconstituer les orphelines
+    //      à partir de la seule sauvegarde. Comparer les ENSEMBLES d'empreintes
+    //      avant/après est la seule mesure fiable — la leçon d'ARB-37.
+    Set<String> orphelinesAvant = <String>{};
+    var orphelinesAvantMesurees = false;
+    try {
+      orphelinesAvant = (await depot.empreintesReferencesOrphelines()).toSet();
+      orphelinesAvantMesurees = true;
+    } catch (e) {
+      messages.add('mesure d\'entrée des références orphelines IMPOSSIBLE '
+          '($e) : la provenance d\'une éventuelle orpheline ne pourra pas être '
+          'établie, et elle sera alors traitée comme bloquante');
+    }
 
     try {
       final racine = jsonDecode(contenuSauvegarde) as Map;
@@ -639,7 +727,23 @@ class Restaurateur {
         );
       });
     } catch (e) {
+      // ── ★ ARB-39 — LE MARQUEUR NE DOIT PAS RESTER APRÈS UN ÉCHEC ────────
+      //
+      //   La transaction est annulée : SQLite est revenu de lui-même à son
+      //   état antérieur, donc les DONNÉES sont saines. Mais le marqueur
+      //   `restauration_en_cours` a été publié AVANT l'écriture : s'il
+      //   subsistait, la reprise au démarrage croirait à un travail inachevé
+      //   et rejouerait un retour arrière sur un état déjà correct.
+      //
+      //   ⚠️ On ne supprime PAS l'instantané : il reste la preuve de ce qui a
+      //      été tenté, et le seul recours si l'annulation s'avérait
+      //      incomplète. Le marqueur, lui, doit tomber — c'est lui qui commande
+      //      la reprise.
+      await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
+      await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
       messages.add('échec pendant l\'application, transaction annulée : $e');
+      messages.add('marqueur de reprise retiré : les données sont dans leur '
+          'état antérieur. Instantané conservé : ${instantane.chemin}');
       return ResultatRestauration(
         reussie: false,
         mode: mode,
@@ -659,31 +763,175 @@ class Restaurateur {
         conflitsEnregistres: 0,
         messages: messages,
         rollbackDisponible: await File(instantane.chemin).exists(),
-        instantane: instantane,
+        instantaneGlobal: instantane,
         erreur: '$e',
       );
     }
 
-    // ── 4. CONTRÔLE APRÈS APPLICATION ────────────────────────────────────
-    // (a) le nombre d'enregistrements annoncé par le manifeste est comparé au
-    //     réel ;
-    // (b) la cohérence entre magasins est vérifiée : aucune référence de bilan
-    //     ne doit pointer un rapport absent.
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-39 — CONTRÔLES APRÈS APPLICATION, CLASSÉS ET BLOQUANTS
+    // ══════════════════════════════════════════════════════════════════════
+    //
+    //  DÉFAUT MESURÉ AVANT CETTE CORRECTION : les deux contrôles ci-dessous
+    //  n'ajoutaient qu'un message à `messages`, puis rendaient
+    //  `reussie: true`. Une PERTE de ratings et des références ORPHELINES
+    //  étaient donc présentées comme une restauration réussie.
+    //
+    //  DEUX CATÉGORIES, ET LEUR CRITÈRE — tiré du code, pas inventé :
+    //
+    //    • BLOQUANT — « une donnée que l'opération garantissait préserver a
+    //      disparu, ou un contrôle indispensable n'a pas pu être exécuté ».
+    //        - une mesure IMPOSSIBLE (`catch`) : on ne peut pas affirmer la
+    //          cohérence, donc on ne peut pas la déclarer. Confondre « mesure
+    //          vide » et « mesure non exécutée » est exactement le défaut
+    //          qu'ARB-26 corrige ailleurs ; il ne doit pas survivre ici.
+    //        - une PERTE de ratings : `_appliquerElo` n'insère que des lignes
+    //          ABSENTES localement (`upsertEloEnLot`) et ne supprime jamais.
+    //          `[DÉRIVÉ]` Le compte ne peut donc pas baisser du fait de cette
+    //          opération. Une baisse est une anomalie réelle.
+    //        - une référence de bilan ORPHELINE : le contrat §13 impose qu'un
+    //          bilan pointe une version EXACTE de rapport existante. Un
+    //          orphelin viole ce contrat.
+    //
+    //    • INFORMATIF — « constat qui ne détruit rien et que l'opération ne
+    //      pouvait pas empêcher ».
+    //        - une référence orpheline INHÉRENTE À LA SOURCE LEGACY : ce
+    //          format est gelé (ARB-39 §2 : ne pas modifier les formats
+    //          historiques). Le bilan y cite un rapport que la sauvegarde ne
+    //          contient pas ; le restaurer ne peut pas créer ce rapport.
+    //          Le refuser rendrait TOUTE ancienne sauvegarde non restaurable
+    //          — exactement le « moyen de supprimer arbitrairement la
+    //          compatibilité » que la consigne interdit.
+    //
+    //          ⚠️ MAIS LA PORTÉE EST MESURÉE, PAS SUPPOSÉE : on ne tolère que
+    //             les orphelines dont l'empreinte est CITÉE PAR LA SOURCE.
+    //             Une orpheline supplémentaire, apparue après l'écriture,
+    //             reste BLOQUANTE. C'est le seul moyen de distinguer
+    //             l'héritage de la source d'une incohérence introduite ici.
+    final bloquants = <String>[];
+    final informatifs = <String>[];
+
+    // ── (a) Volumétrie ELO annoncée vs réelle ────────────────────────────
     if (verif.manifeste != null) {
-      for (final d in verif.manifeste!.blocs) {
-        if (d.nom != 'elo_ratings' && d.nom != 'elo_service') continue;
-        final reel = await depot.compterElo();
-        if (reel < d.nbEnregistrements) {
-          messages.add('contrôle : $reel rating(s) en base pour '
-              '${d.nbEnregistrements} annoncé(s)');
+      try {
+        for (final d in verif.manifeste!.blocs) {
+          if (d.nom != 'elo_ratings' && d.nom != 'elo_service') continue;
+          final reel = await depot.compterElo();
+          if (reel < d.nbEnregistrements) {
+            bloquants.add('PERTE de ratings : $reel en base pour '
+                '${d.nbEnregistrements} annoncé(s) par la sauvegarde');
+          }
+        }
+      } catch (e) {
+        bloquants.add('contrôle de volumétrie ELO IMPOSSIBLE ($e) : '
+            'la cohérence ne peut pas être affirmée');
+      }
+    }
+
+    // ── (b) Références de bilan orphelines ───────────────────────────────
+    int orphelines = 0;
+    var referencesControlees = false;
+    try {
+      orphelines = await depot.compterReferencesOrphelines();
+      referencesControlees = true;
+    } catch (e) {
+      bloquants.add('contrôle des références de bilan IMPOSSIBLE ($e) : '
+          'la cohérence ne peut pas être affirmée');
+    }
+    if (referencesControlees && orphelines > 0) {
+      if (!orphelinesAvantMesurees) {
+        // Sans mesure d'entrée, la provenance est INDÉTERMINABLE. Attribuer
+        // l'orpheline à la sauvegarde serait une hypothèse, et l'attribuer à
+        // l'opération une accusation non fondée. ARB-33 interdit les deux :
+        // une provenance inconnue n'autorise NI le succès NI la tolérance.
+        bloquants.add('$orphelines référence(s) de bilan orpheline(s), et '
+            'la provenance NE PEUT PAS être établie (mesure d\'entrée '
+            'impossible) : aucune attribution n\'est faite');
+      } else {
+        final orphelinesEffectives =
+            (await depot.empreintesReferencesOrphelines()).toSet();
+        final heritees = orphelinesEffectives.intersection(orphelinesAvant);
+        final introduites = orphelinesEffectives.difference(orphelinesAvant);
+        if (introduites.isNotEmpty) {
+          bloquants.add('INCOHÉRENCE introduite par cette opération : '
+              '${introduites.length} référence(s) de bilan orpheline(s) qui ne '
+              'l\'étaient pas avant elle : ${introduites.take(5).join(", ")}');
+        }
+        if (heritees.isNotEmpty) {
+          informatifs.add('${heritees.length} référence(s) de bilan '
+              'orpheline(s) HÉRITÉE(S) : elles l\'étaient DÉJÀ avant '
+              'l\'opération, elles ne sont donc pas une perte qu\'elle aurait '
+              'causée. Le format historique est gelé (ARB-39 §2) : refuser ces '
+              'sauvegardes supprimerait la compatibilité avec les anciennes '
+              'sauvegardes, ce que la consigne interdit explicitement.');
         }
       }
     }
-    final orphelines = await depot.compterReferencesOrphelines();
-    if (orphelines > 0) {
-      messages.add('incohérence entre magasins : $orphelines référence(s) de '
-          'bilan pointent un rapport absent');
+
+    // ── DÉCISION : annuler si bloquant, et ne jamais annoncer un succès ───
+    messages.addAll(informatifs);
+    if (bloquants.isNotEmpty) {
+      messages.addAll(bloquants);
+      final annulation = await transaction.annuler(instantane);
+      await depot.journaliser(
+        operation: 'restauration_historique',
+        etape: 'controles',
+        statut: 'incoherent',
+        detail: '${bloquants.length} contrôle(s) BLOQUANT(S) : '
+            '${bloquants.take(5).join(" | ")}. Retour arrière '
+            '${annulation.reussie ? "appliqué" : "ÉCHOUÉ"}.',
+      );
+      if (annulation.reussie) {
+        // Le retour arrière a rétabli l'état antérieur : les marqueurs sont
+        // effacés, et l'instantané est CONSERVÉ jusqu'à validation définitiive
+        // — il est la preuve de ce qui a été fait, et le seul recours si un
+        // contrôle ultérieur contredisait ce verdict.
+        await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
+        await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
+      }
+      // ⚠️ Rollback ÉCHOUÉ : le marqueur `restauration_en_cours` est LAISSÉ EN
+      //    PLACE, avec le chemin de l'instantané. C'est ce qui empêche le
+      //    fonctionnement normal de reprendre sur un état incohérent : la
+      //    reprise au prochain démarrage retrouve le travail et rejoue le
+      //    retour arrière. L'instantané n'est donc jamais supprimé ici.
+      return ResultatRestauration(
+        reussie: false,
+        mode: mode,
+        legacy: verif.legacy,
+        blocsAppliques: blocsAppliques,
+        blocsIgnores: blocsIgnores,
+        eloRestaures: compteurs.eloRestaures,
+        eloIdentiques: compteurs.eloIdentiques,
+        eloLocauxConserves: compteurs.eloLocauxConserves,
+        eloConflits: compteurs.eloConflits,
+        rapportsRestaures: compteurs.rapportsRestaures,
+        rapportsIgnores: compteurs.rapportsIgnores,
+        bilansRestaures: compteurs.bilansRestaures,
+        bilansIgnores: compteurs.bilansIgnores,
+        referencesEnregistrees: compteurs.references,
+        referencesOrphelines: orphelines,
+        conflitsEnregistres: compteurs.conflits,
+        messages: messages,
+        rollbackDisponible: await File(instantane.chemin).exists(),
+        instantaneGlobal: instantane,
+        erreur: annulation.reussie
+            ? 'restauration ANNULÉE : ${bloquants.length} contrôle(s) '
+                'bloquant(s) après application. État antérieur rétabli '
+                '(${annulation.eloRestaures} ratings). Instantané conservé : '
+                '${instantane.chemin}'
+            : 'RETOUR ARRIÈRE ÉCHOUÉ (${annulation.erreur}) sur '
+                '${bloquants.length} contrôle(s) bloquant(s). Fonctionnement '
+                'normal à ne pas reprendre : instantané conservé et reprise '
+                'programmée au prochain démarrage : ${instantane.chemin}',
+      );
     }
+
+    // Contrôles passés : la validation est définitiive, les marqueurs tombent.
+    await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
+    await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
+    messages.add('contrôles après application : '
+        '${informatifs.isEmpty ? "aucune anomalie" : "${informatifs.length} "
+            "avertissement(s) informatif(s), aucune incohérence bloquante"}');
 
     return ResultatRestauration(
       reussie: true,
@@ -704,7 +952,7 @@ class Restaurateur {
       conflitsEnregistres: compteurs.conflits,
       messages: messages,
       rollbackDisponible: await File(instantane.chemin).exists(),
-      instantane: instantane,
+      instantaneGlobal: instantane,
     );
   }
 
@@ -1562,48 +1810,26 @@ class Restaurateur {
   // ─────────────────────────────────────────────────────────────────────────
   //  RETOUR ARRIÈRE
   // ─────────────────────────────────────────────────────────────────────────
-
-  /// Applique un instantané pour revenir à l'état antérieur.
-  ///
-  /// Les valeurs de l'instantané remplacent les lignes de même clé ; aucune
-  /// ligne n'est supprimée, donc un retour arrière ne peut pas détruire une
-  /// donnée (§16 : « retour arrière possible »).
-  Future<int> rollback(
-    DepotSqlite depot,
-    InstantaneRollback instantane, {
-    required String dossierTemp,
-  }) async {
-    final fichier = File(instantane.chemin);
-    if (!await fichier.exists()) return 0;
-    const format = FormatSauvegarde();
-    final contenu = await fichier.readAsString();
-    final verif = format.verifier(contenu);
-    if (!verif.utilisable) return 0;
-
-    final elo = format.extraireBloc(contenu, 'elo_ratings');
-    if (elo is! Map) return 0;
-
-    final lignes = decoderEloRestauration(<String, Object?>{
-      for (final e in elo.entries) '${e.key}': e.value
-    });
-    var restaures = 0;
-    await depot.transaction(() async {
-      for (final l in lignes) {
-        await depot.upsertElo(l);
-        restaures++;
-      }
-    });
-    await depot.journaliser(
-      operation: 'rollback',
-      etape: 'application',
-      statut: 'termine',
-      detail: '$restaures rating(s) rétablis',
-    );
-    if (kDebugMode) {
-      debugPrint('[Restaurateur] rollback : $restaures rating(s) rétablis');
-    }
-    return restaures;
-  }
+  //
+  //  ★ ARB-39 — CE MÉCANISME A ÉTÉ SUPPRIMÉ, ET VOICI POURQUOI.
+  //
+  //    Il existait un `rollback(depot, InstantaneRollback, dossierTemp)` qui
+  //    consommait exclusivement un bloc `elo_ratings` construit en RAM. Depuis
+  //    ARB-39, le chemin historique ne produit PLUS ce bloc : son instantané
+  //    est un `sqlite_complet` produit par `TransactionGlobale.capturer`.
+  //    Ce `rollback` ne pouvait donc plus rien restaurer — il serait devenu
+  //    un troisième protocole, mort, à côté du seul autorisé.
+  //
+  //    `[MESURÉ]` son unique appelant était un test, jamais la production.
+  //    L'exigence est explicite : `TransactionGlobale.annuler` est l'UNIQUE
+  //    mécanisme de rollback. Un second mécanisme, même inutilisé, rendrait
+  //    cette unicité fausse.
+  //
+  //    ⚠️ LE RETOUR ARRIÈRE EXISTE TOUJOURS, et il est plus complet :
+  //       `TransactionGlobale.annuler(InstantaneGlobal)` rétablit l'état SQLite
+  //       ENTIER (ratings, rapports, bilans, références, meta) via
+  //       `restaurerDepuisInstantane(rollbackTechnique: true)` — donc avec la
+  //       politique de métadonnées d'ARB-27 — au lieu des seuls ratings.
 
   // ─────────────────────────────────────────────────────────────────────────
   //  OUTILS
