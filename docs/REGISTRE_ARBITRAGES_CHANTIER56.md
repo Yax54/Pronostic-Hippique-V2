@@ -1387,4 +1387,192 @@ serait une dissimulation. Ils sont donc **remontés** — et le sont désormais
 > soit produit un problème, soit produit un avertissement. La séparation est
 > donc étanche, et c'est ce que `D3` mesure.
 
+### 13.7 — Les six clés de Personnalité : pourquoi QUATRE sont couvertes et DEUX ne le sont pas
+
+**Le reproche, énoncé exactement.** `[DÉCLARÉ]` La couverture annoncée portait
+sur **4 clés**, alors que le recensement de la Personnalité en compte **6**
+(`_keyPrenom`, `_keyAvatarId`, `_keyDateInstall`, `_keyDerniereBuille`,
+`_keyBulleActive`, `_keyDernierMsg` — `ia_personality_service.dart:186-192`).
+Les deux manquantes ne sont pas un oubli : chacune a une raison **mesurée**, et
+la voici, référencée plutôt que re-justifiée.
+
+**Les quatre clés couvertes** (`_verifierPersonnalite`) : `ia_prenom`
+(`?? 'Aria'`), `ia_avatar_id` (`?? 'robot'`), `ia_bulle_active` (`?? true`),
+`ia_derniere_bulle` (aucun défaut : une valeur illisible est **signalée** comme
+perdue au lieu d'être remplacée par une valeur inventée). Preuves : `C1`, `C2`,
+`C3` de `e4_b6_arb42_couverture_controles_test.dart`.
+
+**Clé 5 — `ia_date_installation` : vérifiée AILLEURS, et le doublon serait un
+défaut.** `[MESURÉ]` Cette clé est contrôlée **spécifiquement** dans
+`_executer()` (`coordinateur_resynchronisation_ram.dart:279-305`) : `dateAvant`
+et `dateApres` sont comparées, une date écrite indûment produit un
+`ResultatResynchronisationService(reussi: false)` **bloquant**, et une
+sauvegarde qui n'en portait pas produit un **avertissement**. La vérifier aussi
+dans `_verifierPersonnalite` créerait un **second diagnostic** sur le même fait,
+pouvant contredire le premier : deux verdicts pour une seule observation. La
+couverture existe donc — elle est portée par le contrôle le plus spécifique.
+
+**Clé 6 — `ia_dernier_message_jour` : jamais lue ni écrite par la production.**
+`[MESURÉ]` `grep -rn "ia_dernier_message_jour\|_keyDernierMsg" lib/` ne rend que
+la déclaration (`ia_personality_service.dart:192`, portant
+`// ignore: unused_field`), la liste de sauvegarde (`backup_service.dart:582`)
+et des commentaires d'en-tête : **aucune lecture, aucune écriture**. `[MESURÉ]`
+`git log -S"setString(_keyDernierMsg"` ne rend **aucun commit**. Il n'existe donc
+**aucune valeur persistée** dont la RAM pourrait diverger : la vérifier
+comparerait systématiquement deux absences, et un contrôle qui ne peut jamais
+échouer n'est pas une preuve.
+
+> ⚠️ **CE QUE CETTE SECTION NE FAIT PAS.** Elle ne supprime aucune exigence :
+> les six clés restent recensées, et si `ia_dernier_message_jour` devenait
+> persistée, la couverture devrait être complétée. Ce qui est démontré est plus
+> étroit et exactement énonçable : les **quatre** clés à état vivant sont
+> couvertes, la **cinquième** l'est par un contrôle plus spécifique, la
+> **sixième** ne porte aucun état à comparer.
+
 **Fin de l'inscription ARB-42.**
+
+---
+
+# §14 — ARB-43 : INTÉGRITÉ DU ROLLBACK MULTI-SUPPORTS
+
+**Périmètre autorisé par l'arbitre :** `TransactionGlobale.capturer()`,
+`TransactionGlobale.annuler()` et leurs raccordements directs de production,
+exclusivement pour : délimiter le périmètre des fichiers permanents, restituer
+fidèlement leur état antérieur, traiter les fichiers apparus pendant la
+transaction, rendre l'exclusion des caches effective, vérifier le résultat du
+rollback, préserver les moyens de récupération. **Aucune refonte du mécanisme
+transactionnel.** Aucune modification des mécanismes IA, formules, poids,
+seuils, gradient, TOP3, ELO, calibration, apprentissage, règles financières,
+reset. `kPurgeE1CActivee = false`.
+
+## 14.1 — Les deux défauts MESURÉS, et comment ils ont été révélés
+
+Ils n'ont pas été trouvés par lecture : ils ont été **produits par deux tests
+écrits pour les chercher**, après avoir constaté que les 14 premiers tests de
+7.8 ne prouvaient le retour arrière que sur **un support sur trois**.
+
+| Réf | Défaut mesuré | Ce que le test a rendu, littéralement |
+|---|---|---|
+| `G2` | Un fichier **créé pendant la transaction** dans `config/` **survivait** à un retour arrière qui rendait `reussie: true`. | `Expected: false` / `Actual: <true>` sur `orphelin.existsSync()` |
+| `H1` | Les caches étaient **réellement capturés** dans l'instantané de retour arrière : `clesPrefs` valait `['ia_poids_v3', 'cache_reunions_06122026']`. | `Expected: not contains 'cache_reunions_06122026'` |
+
+**Asymétrie qui rend `G2` anormal, et non discutable.** `[MESURÉ]` Le code
+supprimait **explicitement** les clés SharedPreferences apparues après
+l'instantané, avec ce commentaire de production : « Les laisser produirait un
+état mixte, où une part serait revenue en arrière et l'autre non. » La même
+règle n'était **pas** appliquée aux fichiers. L'état rendu n'était donc pas
+celui de l'instantané, alors qu'il s'annonçait restauré.
+
+**Cause exacte de `H1`.** `[MESURÉ]` `grep -rn "\.capturer(" lib/` montre deux
+appelants de production (`restaurateur.dart:646` et `:1138`) et **aucun** ne
+passe `exclusionsJustifiees`. Le filtre de capture ne dépendait donc **que** de
+cet argument : il ne filtrait rien. Une capacité jamais exercée n'est pas une
+protection.
+
+## 14.2 — Ce qui a été corrigé, et à quel niveau
+
+### (A) Le périmètre des fichiers est désormais DÉCLARÉ dans le manifeste
+
+`_capturerFichiersPermanents()` rend maintenant, en plus du contenu, les
+**racines effectivement parcourues** (`archives`, `config`) avec les fichiers
+présents. `capturer()` les transmet au manifeste via le nouveau champ optionnel
+`Manifeste.perimetreFichiers`.
+
+Pourquoi la **racine**, et pas la seule liste des fichiers : `[DÉRIVÉ]` la liste
+seule ne distingue pas « fichier créé pendant la transaction » (à retirer) de
+« fichier supprimé pendant la transaction » (à ne pas recréer). Il faut savoir
+**où** le périmètre s'arrête.
+
+### (B) Le retour arrière restitue, VÉRIFIE, puis retire ce qui est apparu
+
+`annuler()` :
+
+1. réécrit chaque fichier capturé ;
+2. **relit les octets et les compare** (`_memesOctets`) — `[MESURÉ]`
+   `writeAsBytes` peut réussir sans que le contenu attendu soit sur le disque ;
+   une restitution non conforme lève, donc **jamais de faux succès** ;
+3. parcourt les racines **déclarées** et retire tout fichier qui n'était pas
+   dans l'instantané, en vérifiant après coup que la suppression a eu lieu ;
+4. compte les retraits dans un champ distinct (`fichiersSupprimes`), pour que
+   « 0 » reste distinguable de « périmètre inconnu ».
+
+**Aucune suppression spéculative** : si l'instantané ne déclare pas de
+périmètre (`perimetreFichiers == null`), **aucune** suppression. Une map **vide**
+est traitée comme inconnue, jamais comme « aucun fichier » — sinon un conteneur
+altéré autoriserait un nettoyage général.
+
+**Ce qui est protégé du retrait** : une racine contenant `..` ou `/` est
+**refusée** (`StateError`) plutôt que suivie ; `base/` (couvert par l'instantané
+SQLite), `sauvegardes/` (sauvegardes de l'utilisateur), `cache/` et `temp/` ne
+sont **jamais** parcourus, donc jamais touchés — c'est `J1` qui le mesure.
+
+### (C) L'exclusion des caches est EFFECTIVE, sans seconde politique
+
+`capturer()` compose deux filtres : `_estCleVolatile` (la liste de préfixes
+**déjà présente** dans la classe) et `exclusionsJustifiees` (l'argument que
+l'appelant peut toujours étendre). Aucune liste nouvelle n'a été inventée.
+
+**Distinction conservée** : `_estCleVolatile` ne contient que des caches
+régénérables (`cache_reunions_*`, `ia_audit_cache`, `audit_cache`, `flutter.`).
+Les données **indispensables à la récupération** (`ia_poids_v3`, `elo_service`,
+la file de notifications) restent capturées — `H1` l'exige explicitement.
+
+### (D) Compatibilité des instantanés historiques : l'empreinte n'est pas cassée
+
+Le périmètre entre dans la matière de l'empreinte globale **uniquement s'il est
+connu**. Absent, il n'ajoute **aucun segment** : un instantané d'avant ARB-43
+garde donc exactement l'empreinte qu'il portait, et reste rejouable.
+`[MESURÉ]` Ajouter `perim:aucun;` inconditionnellement aurait changé son
+empreinte recalculée et l'aurait fait déclarer « altéré » — donc des moyens de
+récupération détruits par un changement de format. Retirer le périmètre ne peut
+pas contourner une suppression : l'absence signifie « inconnu », donc zéro
+suppression.
+
+Le retrait du champ du JSON est **additif** : `Manifeste.fromJson` lit
+`perimetre_fichiers` s'il est présent, et rend `null` sinon — jamais une map
+vide.
+
+## 14.3 — Preuves exécutables
+
+`test/data/connaissances/e4_b7_78_multi_supports_test.dart` — **24 tests,
+24 réussis**, `flutter analyze` : `No issues found!`.
+
+| Groupe | Ce qui est prouvé |
+|---|---|
+| `A1` | Les quatre supports sont nommés dans la production |
+| `B1`–`B3` | SQLite : flottants sans arrondi, volumétrie, **TÉMOIN** sans opération |
+| `C1`–`C3` | Clé critique signalée et **non recréée** ; cache exclu ; exhaustivité |
+| `D1`–`D2` | La boucle de capture ne nomme que `archives`/`config` ; instantané persisté |
+| `E1`–`E5` | Intention persistée avant écriture, **TÉMOIN** de succès, interruption, échec partiel, rollback SQLite |
+| `F1` | **Rollback des prefs** : valeur ET type restaurés, clé apparue supprimée |
+| `G1` | **Rollback des fichiers** : contenu restitué à l'octet près |
+| `G2` | **Fichier apparu retiré** (le défaut mesuré) ; fichier capturé conservé |
+| `H1` | **Exclusion effective des caches mesurée sur le contenu**, avec contre-épreuve |
+| `I1` | Rejeu **idempotent** : `prefsSupprimees == 0` au second passage |
+| `J1` | Périmètre / hors-périmètre / **moyens de récupération** (instantané intact) |
+| `J2` | Instantané **sans périmètre ⇒ zéro suppression** |
+| `J2-bis` | **TÉMOIN DISCRIMINANT** : même scénario **avec** périmètre ⇒ suppression |
+| `J3` | **Échec provoqué** (répertoire au nom du fichier) ⇒ `reussie: false`, erreur nommée, instantané conservé, **reprise possible** |
+| `J4` | **Cohérence finale** prefs + SQLite + fichiers + `controlerCoherence` |
+
+**Non-régression mesurée** : `restaurateur_test` + `raccordement_backup_test` +
+`reprise_restauration_test` → **`+43: All tests passed!`** · `ia_archive_backup`
+→ **`+3`** · ARB-39 (legacy + app ouverte) + marqueur ARB-40 → **`+37`** ·
+ARB-40 (suspension, interface, valeurs/persistance, jeton) → **`+32`** ·
+`test/services/` + `arb39_chemin_legacy` → **`+215`**.
+
+## 14.4 — Ce que ARB-43 NE PROUVE PAS
+
+- **L'atomicité native entre supports** : elle n'existe pas, et rien ici ne la
+  prétend. Ce qui est prouvé est la sécurité du **mécanisme de coordination** :
+  instantané vérifié, intention persistée, retour arrière rejouable et idempotent.
+- **La durabilité physique après coupure d'alimentation.** Une relecture
+  immédiate prouve ce que le système de fichiers expose, pas ce que le support
+  aura retenu après une coupure.
+- **Le comportement sur appareil Android réel** : tout est mesuré sous
+  `sqflite_common_ffi` (`[NON REVENDIQUÉ]`).
+- **Le chemin d'EXPORT** (`BackupService`) : il n'instancie pas
+  `TransactionGlobale`. L'exclusion des caches y est décidée par sa propre liste
+  de clés, hors du périmètre de cet arbitrage.
+
+**Fin de l'inscription ARB-43.**

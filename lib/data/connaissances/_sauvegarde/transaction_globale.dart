@@ -173,6 +173,7 @@ class ResultatAnnulation {
     required this.prefsEcrites,
     required this.prefsSupprimees,
     required this.fichiersRestaures,
+    this.fichiersSupprimes = 0,
     this.erreur,
   });
 
@@ -181,6 +182,12 @@ class ResultatAnnulation {
   final int prefsEcrites;
   final int prefsSupprimees;
   final int fichiersRestaures;
+
+  /// ★ ARB-43 — fichiers APPARUS pendant la transaction, retirés parce qu'ils
+  /// relevaient du périmètre capturé. Distinct de [fichiersRestaures] : l'un
+  /// compte des restitutions, l'autre des retraits.
+  final int fichiersSupprimes;
+
   final String? erreur;
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -189,6 +196,7 @@ class ResultatAnnulation {
         'prefs_ecrites': prefsEcrites,
         'prefs_supprimees': prefsSupprimees,
         'fichiers_restaures': fichiersRestaures,
+        'fichiers_supprimes': fichiersSupprimes,
         'erreur': erreur,
       };
 }
@@ -275,6 +283,11 @@ class TransactionGlobale {
     var inventaireSqlite = <String, int>{};
     var clesPrefs = <String, Object?>{};
     var fichiers = <String, Object?>{};
+    // ★ ARB-43 — `null` tant qu'aucun périmètre n'a été mesuré. Ce n'est qu'en
+    //   présence du support `fichiers_permanents` qu'un périmètre existe : une
+    //   capture limitée à SQLite ne doit surtout pas déclarer « aucun fichier
+    //   n'existait », ce qui autoriserait une suppression généralisée.
+    Map<String, List<String>>? perimetreFichiers;
 
     if (supports.contains('sqlite_complet')) {
       // 1. SQLite : copie cohérente produite par le moteur, sans passage en RAM.
@@ -300,11 +313,27 @@ class TransactionGlobale {
 
     if (supports.contains('prefs_complet')) {
       // 2. SharedPreferences : toutes les clés, avec leur type. Les caches
-      //    explicitement volatils sont exclus par [exclusionsJustifiees].
+      //    explicitement volatils sont exclus par [exclusionsJustifiees], et
+      //    par la politique d'exclusion du service : les deux se composent.
+      //
+      //    ★ ARB-43 — L'EXCLUSION EST APPLIQUÉE ICI, PAS SEULEMENT OFFERTE.
+      //
+      //    `[MESURÉ]` Avant cette correction, le filtre ne dépendait QUE de
+      //    [exclusionsJustifiees], et AUCUN appelant de production ne passait
+      //    cet argument (`grep -rn ".capturer(" lib/` : les deux appelants de
+      //    `Restaurateur` l'omettaient). Les caches étaient donc réellement
+      //    capturés dans l'instantané de retour arrière. Une capacité jamais
+      //    exercée n'est pas une protection.
+      //
+      //    ⚠️ AUCUNE SECONDE POLITIQUE N'EST INVENTÉE : c'est la liste de
+      //    préfixes déjà présente dans cette classe (`_estCleVolatile`) qui est
+      //    réutilisée, et l'appelant peut toujours l'ÉTENDRE nommément.
       final prefs = await SharedPreferences.getInstance();
       final capture = _magasin.capturer(
         prefs,
-        filtre: (cle) => !exclusionsJustifiees.any(cle.startsWith),
+        filtre: (cle) =>
+            !_estCleVolatile(cle) &&
+            !exclusionsJustifiees.any(cle.startsWith),
       );
       clesPrefs = capture;
       blocs.add(FormatSauvegarde.bloc(
@@ -322,14 +351,15 @@ class TransactionGlobale {
       //    Le contenu lui-même est inclus pour les fichiers de configuration,
       //    qui sont petits et irremplaçables.
       final capture = await _capturerFichiersPermanents();
-      fichiers = capture;
+      fichiers = capture.contenu;
+      perimetreFichiers = capture.perimetre;
       blocs.add(FormatSauvegarde.bloc(
         nom: 'fichiers_permanents',
         categorie: 'fichiers',
         nature: NatureBloc.permanente,
-        contenu: capture,
+        contenu: capture.contenu,
         provenance: 'archives/ et config/',
-        nbEnregistrements: capture.length,
+        nbEnregistrements: capture.contenu.length,
       ));
     }
 
@@ -349,6 +379,9 @@ class TransactionGlobale {
             supports.contains('prefs_complet'))
           const <String>['prefs_complet', 'sqlite_complet'],
       ],
+      // ★ ARB-43 — le périmètre voyage AVEC l'instantané, dans son manifeste
+      //   (donc couvert par l'empreinte globale).
+      perimetreFichiers: perimetreFichiers,
     );
     await _format.ecrireAtomiquement(conteneur, chemin);
 
@@ -388,15 +421,36 @@ class TransactionGlobale {
   /// construction, `sauvegardes/` contient les sauvegardes déjà exportées par
   /// l'utilisateur — les recopier dans chaque sauvegarde les dupliquerait
   /// indéfiniment, ce qui est exactement ce que §15 interdit.
-  Future<Map<String, Object?>> _capturerFichiersPermanents() async {
+  ///
+  /// ★ ARB-43 — REND AUSSI LE PÉRIMÈTRE PARCOURU.
+  ///
+  /// `[MESURÉ]` Le contenu seul ne suffit pas à un retour arrière : savoir
+  /// quels fichiers ont été CAPTURÉS ne dit pas dans QUELLES RACINES regarder
+  /// pour trouver un fichier APPARU pendant la transaction. Sans cette
+  /// frontière, une suppression serait soit impossible (faux succès sur un état
+  /// mixte), soit spéculative (destruction de données hors périmètre).
+  ///
+  /// Le périmètre est donc rendu séparément, **et il nomme les racines
+  /// effectivement parcourues**, y compris celles qui n'existaient pas au
+  /// moment de la capture : un répertoire créé pendant la transaction relève
+  /// bien du périmètre, il doit donc figurer ici avec une liste vide.
+  Future<({Map<String, Object?> contenu, Map<String, List<String>> perimetre})>
+      _capturerFichiersPermanents() async {
     final out = <String, Object?>{};
+    final perimetre = <String, List<String>>{};
     for (final sousDossier in <String>['archives', 'config']) {
+      // Le périmètre est déclaré AVANT le test d'existence : c'est la seule
+      // façon de distinguer « racine parcourue et vide » de « racine jamais
+      // regardée ».
+      final presents = <String>[];
+      perimetre[sousDossier] = presents;
       final racine = Directory('$dossierBase/$sousDossier');
       if (!await racine.exists()) continue;
       await for (final entite in racine.list(recursive: true)) {
         if (entite is! File) continue;
         final relatif =
             entite.path.substring(dossierBase.length + 1).replaceAll('\\', '/');
+        presents.add(relatif);
         try {
           final octets = await entite.readAsBytes();
           out[relatif] = <String, Object?>{
@@ -412,7 +466,7 @@ class TransactionGlobale {
         }
       }
     }
-    return out;
+    return (contenu: out, perimetre: perimetre);
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -527,6 +581,9 @@ class TransactionGlobale {
     var prefsEcrites = 0;
     var prefsSupprimees = 0;
     var fichiersRestaures = 0;
+    // ★ ARB-43 — les fichiers apparus pendant la transaction sont comptés :
+    //   un « 0 » doit rester distinguable d'un « périmètre inconnu ».
+    var fichiersSupprimes = 0;
 
     try {
       // ★ ARB-39 — PÉRIMÈTRE : ON NE RÉTABLIT QUE LES SUPPORTS CAPTURÉS.
@@ -627,7 +684,65 @@ class TransactionGlobale {
             await cible.parent.create(recursive: true);
           }
           await cible.writeAsBytes(base64Decode(encode), flush: true);
+          // ★ ARB-43 — RESTITUTION VÉRIFIÉE, PAS SUPPOSÉE.
+          //
+          // `[MESURÉ]` `writeAsBytes` peut réussir sans que le contenu attendu
+          // soit sur le disque (coupure, quota, système de fichiers en lecture
+          // seule qui rend une écriture nulle). Annoncer un retour arrière
+          // réussi dans ce cas est exactement le faux succès qu'ARB-39
+          // interdit. La relecture est donc faite ici, à l'octet.
+          final relu = await cible.readAsBytes();
+          if (!_memesOctets(relu, base64Decode(encode))) {
+            throw StateError('fichier ${e.key} non restitué à l\'identique');
+          }
           fichiersRestaures++;
+        }
+
+        // ★ ARB-43 — LES FICHIERS APPARUS PENDANT LA TRANSACTION DISPARAISSENT.
+        //
+        // `[MESURÉ]` C'était le défaut G2 : cette boucle n'existait pas. Un
+        // fichier créé pendant l'opération dans `archives/` ou `config/`
+        // survivait à un retour arrière qui rendait `reussie: true`, alors que
+        // le code supprimait explicitement les CLÉS de préférences apparues
+        // après l'instantané pour la même raison (« les laisser produirait un
+        // état mixte »). L'asymétrie rendait l'état rendu différent de l'état
+        // capturé, tout en l'annonçant restauré.
+        //
+        // ⚠️ AUCUNE SUPPRESSION SPÉCULATIVE : on ne supprime que dans les
+        //    racines DÉCLARÉES par le périmètre, et seulement ce qui n'y
+        //    figurait pas. Un instantané antérieur à ARB-43 ne déclare rien
+        //    (`perimetreFichiers == null`) ⇒ zéro suppression, et c'est le sens
+        //    sûr : mieux vaut un état mixte déclaré qu'une donnée détruite.
+        final perimetre = _perimetreDeLInstantane(contenu);
+        if (perimetre != null) {
+          final captures = <String>{for (final k in blocFichiers.keys) '$k'};
+          final supprimes = <String>[];
+          for (final racine in perimetre.keys) {
+            // Garde-fou : une racine qui sortirait de `dossierBase` ferait
+            // écrire/supprimer hors du stockage de l'application. Elle est
+            // refusée plutôt que suivie.
+            if (racine.contains('..') || racine.contains('/')) {
+              throw StateError('racine de périmètre invalide : $racine');
+            }
+            final dossier = Directory('$dossierBase/$racine');
+            if (!await dossier.exists()) continue;
+            await for (final entite in dossier.list(recursive: true)) {
+              if (entite is! File) continue;
+              final relatif = entite.path
+                  .substring(dossierBase.length + 1)
+                  .replaceAll('\\', '/');
+              if (captures.contains(relatif)) continue;
+              // Ce fichier n'existait pas à la capture : il est apparu pendant
+              // la transaction et relève du périmètre parcouru. Il est retiré
+              // pour que l'état rendu soit celui de l'instantané.
+              await entite.delete();
+              if (await entite.exists()) {
+                throw StateError('fichier apparu non supprimé : $relatif');
+              }
+              supprimes.add(relatif);
+            }
+          }
+          fichiersSupprimes = supprimes.length;
         }
       }
 
@@ -636,7 +751,8 @@ class TransactionGlobale {
         etape: 'application',
         statut: 'termine',
         detail: 'elo=$eloRestaures prefs=$prefsEcrites '
-            'supprimees=$prefsSupprimees fichiers=$fichiersRestaures',
+            'supprimees=$prefsSupprimees fichiers=$fichiersRestaures '
+            'fichiers_supprimes=$fichiersSupprimes',
       );
       return ResultatAnnulation(
         reussie: true,
@@ -644,6 +760,7 @@ class TransactionGlobale {
         prefsEcrites: prefsEcrites,
         prefsSupprimees: prefsSupprimees,
         fichiersRestaures: fichiersRestaures,
+        fichiersSupprimes: fichiersSupprimes,
       );
     } catch (e) {
       await depot.journaliser(
@@ -658,15 +775,63 @@ class TransactionGlobale {
         prefsEcrites: prefsEcrites,
         prefsSupprimees: prefsSupprimees,
         fichiersRestaures: fichiersRestaures,
+        fichiersSupprimes: fichiersSupprimes,
         erreur: '$e',
       );
     }
   }
 
-  /// Une clé est-elle volatile (cache reconstructible) ?
+  /// ★ ARB-43 — deux contenus d'octets sont-ils identiques ?
   ///
+  /// Comparaison explicite plutôt que `listEquals` : la longueur est vérifiée
+  /// d'abord, ce qui rend le coût nul sur un fichier de taille différente et
+  /// évite de parcourir des mégaoctets pour rien.
+  static bool _memesOctets(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// ★ ARB-43 — périmètre des fichiers déclaré par un instantané, ou `null`.
+  ///
+  /// `null` signifie « cet instantané ne déclare pas son périmètre » — le cas
+  /// de tout instantané produit avant ARB-43. Le retour arrière ne doit alors
+  /// RIEN supprimer : sans périmètre, il ne peut pas distinguer un fichier
+  /// apparu pendant la transaction d'un fichier extérieur au périmètre, et une
+  /// suppression spéculative détruirait une donnée qui n'appartient pas à
+  /// l'opération.
+  ///
+  /// ⚠️ Une map VIDE est traitée comme inconnue, pas comme « aucun fichier » :
+  /// lue depuis un conteneur altéré, elle autoriserait sinon une suppression
+  /// généralisée des racines.
+  Map<String, List<String>>? _perimetreDeLInstantane(String contenu) {
+    final manifeste = _format.verifier(contenu).manifeste;
+    final perimetre = manifeste?.perimetreFichiers;
+    if (perimetre == null || perimetre.isEmpty) return null;
+    return perimetre;
+  }
+
+  /// Une clé est-elle volatile (cache reconstructible) ?
   /// Ces préfixes sont ceux que l'application régénère : ils ne font pas partie
   /// de l'instantané, et leur absence après retour arrière n'est pas une perte.
+  ///
+  /// ★ ARB-43 §7.8 — VÉRIFICATION D'UNE HYPOTHÈSE, ET SA RÉFUTATION.
+  ///
+  ///   J'avais d'abord cru devoir ajouter ici les préfixes `cache_` et `temp_`,
+  ///   en m'appuyant sur le commentaire de `l.385-389`. [MESURÉ] C'était FAUX :
+  ///   ce commentaire décrit l'exclusion de RÉPERTOIRES DE FICHIERS par
+  ///   construction dans `_capturerFichiersPermanents` (qui ne lit que
+  ///   `archives/` et `config/`), et NON des clés de préférences. Les deux
+  ///   espaces de noms sont distincts : cette méthode-ci filtre des CLÉS
+  ///   SharedPreferences, et `cache/` / `temp/` n'en sont pas.
+  ///
+  ///   Aucun ajout n'est donc fait : il aurait étendu le filtre sur une
+  ///   justification fausse, ce qui aurait pu exclure à tort une clé
+  ///   authentiquement persistée dont le nom commencerait par `cache_`.
+  ///   L'exclusion des caches de FICHIERS est réelle, mais elle est prouvée
+  ///   par `_capturerFichiersPermanents` et non par cette liste.
   bool _estCleVolatile(String cle) {
     const prefixes = <String>[
       'cache_reunions_',

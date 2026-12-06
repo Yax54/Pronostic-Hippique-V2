@@ -138,6 +138,7 @@ class Manifeste {
     required this.blocs,
     required this.exclusions,
     required this.dependances,
+    this.perimetreFichiers,
   });
 
   /// Version du présent format de conteneur.
@@ -155,6 +156,37 @@ class Manifeste {
   /// Paires `[dependant, dependance]`.
   final List<List<String>> dependances;
 
+  /// ★ ARB-43 — PÉRIMÈTRE DES FICHIERS PERMANENTS, ou `null` si l'instantané
+  ///   ne le déclare pas.
+  ///
+  /// `[MESURÉ]` POURQUOI CE CHAMP EXISTE. `annuler()` supprimait les clés
+  /// `SharedPreferences` apparues après l'instantané (« les laisser produirait
+  /// un état mixte ») mais NE SUPPRIMAIT RIEN du côté des fichiers : un fichier
+  /// créé pendant la transaction dans `archives/` ou `config/` survivait à un
+  /// retour arrière qui rendait `reussie: true`. L'état rendu n'était donc pas
+  /// celui de l'instantané, mais le retour arrière s'annonçait réussi.
+  ///
+  /// `[MESURÉ]` POURQUOI LA RACINE ET NON LA SEULE LISTE DES FICHIERS. La
+  /// seule liste des fichiers capturés ne permet pas de distinguer :
+  ///   • un fichier créé pendant la transaction (à supprimer), de
+  ///   • un fichier qui vivait là avant la capture et qui a été SUPPRIMÉ
+  ///     pendant la transaction (à ne surtout pas considérer comme « à créer »).
+  /// Il faut donc savoir QUELLES RACINES ont été parcourues, pour délimiter le
+  /// périmètre exact et ne rien supprimer hors de celui-ci.
+  ///
+  /// ⚠️ `null` N'EST PAS UN DÉFAUT PERMISSIF, C'EST LE SENS SÛR. Un instantané
+  ///    produit avant ARB-43 ne déclare aucun périmètre. Dans ce cas le retour
+  ///    arrière ne supprime AUCUN fichier : il ne peut pas déterminer ce qui
+  ///    relevait du périmètre, et une suppression spéculative détruirait des
+  ///    données extérieures. La protection des moyens de récupération prime.
+  final Map<String, List<String>>? perimetreFichiers;
+
+  /// Ce périmètre déclare-t-il explicitement quels fichiers étaient présents ?
+  ///
+  /// `true` seulement pour un instantané ARB-43 : lui seul autorise le retour
+  /// arrière à supprimer les fichiers apparus dans les racines parcourues.
+  bool get perimetreFichiersConnu => perimetreFichiers != null;
+
   /// Empreinte globale : SHA-256 sur les empreintes de blocs triées, plus les
   /// métadonnées qui doivent être couvertes pour qu'un ajout ou retrait de
   /// bloc soit détecté.
@@ -170,6 +202,30 @@ class Manifeste {
     for (final e in (exclusions.map((x) => '${x['bloc']}').toList()..sort())) {
       matiere.write('excl:$e;');
     }
+    // ★ ARB-43 — LE PÉRIMÈTRE EST COUVERT PAR L'EMPREINTE.
+    //
+    //   Il gouverne des SUPPRESSIONS. S'il n'était pas couvert, un instantané
+    //   dont on aurait élargi le périmètre à la main pourrait faire supprimer
+    //   des fichiers qui n'ont rien à voir, sans que la vérification ne voie
+    //   rien. Une capacité destructive doit être authentifiée comme les autres.
+    //
+    //   Un instantané sans périmètre n'ajoute AUCUN segment : sa matière reste
+    //   octet pour octet celle d'avant ARB-43, donc son empreinte reste celle
+    //   qu'il portait déjà. `[MESURÉ]` C'est la condition de compatibilité des
+    //   instantanés historiques : ajouter `perim:aucun;` inconditionnellement
+    //   aurait changé leur empreinte recalculée et les aurait fait déclarer
+    //   « altérés » par `verifier()`, c'est-à-dire impossibles à rejouer — donc
+    //   des moyens de récupération détruits par un changement de format.
+    //
+    //   Retirer le périmètre ne peut pas servir à contourner une suppression :
+    //   l'absence signifie « périmètre inconnu », donc AUCUNE suppression.
+    final perimetre = perimetreFichiers;
+    if (perimetre != null) {
+      for (final racine in (perimetre.keys.toList()..sort())) {
+        final dedans = (perimetre[racine] ?? const <String>[]).toList()..sort();
+        matiere.write('perim:$racine:[${dedans.join('|')}];');
+      }
+    }
     return sha256.convert(utf8.encode(matiere.toString())).toString();
   }
 
@@ -182,6 +238,9 @@ class Manifeste {
         'blocs': [for (final b in blocs) b.toJson()],
         'exclusions': exclusions,
         'dependances': dependances,
+        // ★ ARB-43 — écrit seulement s'il est connu : un instantané produit
+        //   sans périmètre garde exactement la forme d'avant ARB-43.
+        if (perimetreFichiers != null) 'perimetre_fichiers': perimetreFichiers,
         'empreinte_globale': empreinteGlobale,
       };
 
@@ -207,6 +266,21 @@ class Manifeste {
           for (final d in (j['dependances'] as List? ?? const <Object?>[]))
             <String>[for (final x in (d as List)) '$x'],
         ],
+        // ★ ARB-43 — ABSENT ⇒ `null`, JAMAIS une map vide.
+        //
+        //   Une map vide signifierait « périmètre connu et vide », donc
+        //   « aucun fichier n'existait dans les racines » : une suppression
+        //   généralisée serait alors légitime, ce qui est l'inverse du sens
+        //   voulu. Un instantané historique, qui ne déclare rien, doit donner
+        //   « périmètre INCONNU », donc aucune suppression.
+        perimetreFichiers: j['perimetre_fichiers'] is Map
+            ? <String, List<String>>{
+                for (final e in (j['perimetre_fichiers'] as Map).entries)
+                  '${e.key}': <String>[
+                    for (final x in (e.value as List? ?? const <Object?>[])) '$x'
+                  ],
+              }
+            : null,
       );
 }
 
@@ -337,6 +411,7 @@ class FormatSauvegarde {
     required String appVersion,
     List<Map<String, String>> exclusions = const <Map<String, String>>[],
     List<List<String>> dependances = const <List<String>>[],
+    Map<String, List<String>>? perimetreFichiers,
     int versionSchema = 1,
     DateTime? dateCreation,
   }) {
@@ -376,6 +451,7 @@ class FormatSauvegarde {
       blocs: descriptions,
       exclusions: exclusions,
       dependances: dependances,
+      perimetreFichiers: perimetreFichiers,
     );
 
     return <String, Object?>{
