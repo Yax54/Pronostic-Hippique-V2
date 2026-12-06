@@ -206,12 +206,36 @@ class DepotSqlite implements DepotConnaissances {
   ///      décidée avec la modification ciblée de `main.dart`.
   ///
   /// Rend `null` si l'état est sain, sinon le chemin de l'instantané en cours.
+  ///
+  /// ★ ARB-40 §4 — DEUX MARQUEURS, UN SEUL LECTEUR.
+  ///
+  ///   DÉFAUT MESURÉ AVANT CETTE CORRECTION : seule `restauration_en_cours`
+  ///   était lue. Or le chemin `.ptg` efface ce marqueur à sa clôture, AVANT
+  ///   la resynchronisation des mémoires. Un échec de resynchronisation
+  ///   laissait donc la base « normale » au démarrage suivant, alors que la
+  ///   mémoire ne reflétait pas les données restaurées.
+  ///
+  ///   `restauration_a_valider` est posé par le restaurateur et n'est effacé
+  ///   que par `Restaurateur.validerPersistance`, sur constat de cohérence.
+  ///   Tant qu'il est présent, cet état EST un état suspendu : le fonctionnement
+  ///   normal doit rester refusé.
+  ///
+  /// ⚠️ L'ordre compte : le marqueur de travail est plus grave que celui de
+  ///    validation différée. En lire un seul suffirait à bloquer, mais rendre
+  ///    le plus grave en premier rend le diagnostic exact.
   Future<String?> etatRestaurationSuspendu() async {
+    final enCours = await _lireMetaTexte('restauration_en_cours');
+    if (enCours != null) return enCours;
+    return _lireMetaTexte('restauration_a_valider');
+  }
+
+  /// Lecture d'une méta texte, `null` si absente ou vide.
+  Future<String?> _lireMetaTexte(String cle) async {
     final brut = await _executeur.query(
       'meta',
       columns: <String>['valeur'],
       where: 'cle = ?',
-      whereArgs: <Object?>['restauration_en_cours'],
+      whereArgs: <Object?>[cle],
       limit: 1,
     );
     if (brut.isEmpty) return null;

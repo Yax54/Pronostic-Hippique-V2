@@ -20,6 +20,7 @@ import 'services/alert_service.dart';
 import 'services/ia_memory_service.dart';
 import 'services/elo_service.dart';
 import 'services/amorcage_restauration.dart';
+import 'services/coordination_restauration.dart'; // ★ ARB-40 §4 — blocage à chaud
 import 'screens/ecran_recuperation.dart';
 import 'services/data_refresh_service.dart';
 import 'services/ia_personality_service.dart';
@@ -898,11 +899,61 @@ class _MainNavigationState extends State<MainNavigation>
 
   @override
   Widget build(BuildContext context) {
-    // Écoute le NavigationNotifier pour changer d'onglet
-    final currentIndex = context.watch<NavigationNotifier>().index;
-    return Scaffold(
-      body: IndexedStack(index: currentIndex, children: _screens),
-      bottomNavigationBar: _buildBottomNav(currentIndex),
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-40 §4 — LA SUSPENSION DURABLE BLOQUE LE FONCTIONNEMENT NORMAL,
+    //  PAS SEULEMENT LES ÉCRITURES.
+    //
+    //  DÉFAUT MESURÉ AVANT CETTE CORRECTION : la suspension durable refusait
+    //  les producteurs (`demanderAutorisationEcriture` → `false`), mais
+    //  l'interface normale continuait de s'afficher. L'utilisateur pouvait
+    //  donc LIRE et INTERPRÉTER des pronostics, des ratings ELO et des
+    //  statistiques dont l'intégrité n'était plus garantie — et déclencher des
+    //  écrans qui n'écrivent pas, donc non protégés. Refuser les écritures
+    //  n'empêche pas un affichage de produire une conclusion financière.
+    //
+    //  ⚠️ CE QUE CE BLOC NE FAIT PAS : il ne crée aucun mécanisme nouveau, ne
+    //     supprime rien, ne réinitialise rien. Il CONSOMME un signal qui
+    //     existait déjà (`CoordinationRestauration.suspensionDurable`) et
+    //     réutilise un écran qui existait déjà (`EcranRecuperation`), avec sa
+    //     seule action autorisée : relancer la vérification. C'est la même
+    //     porte que celle du démarrage bloqué — donc les mêmes contrôles.
+    //
+    //  ⚠️ LA LEVÉE RESTE DANS LES MAINS DE L'AMORÇAGE : cet écran ne lève rien.
+    //     `EcranRecuperation._relancer()` appelle `AmorcageRestauration.executer()`,
+    //     seul responsable autorisé (ARB-40 §3/§5). L'interface ne peut donc
+    //     pas libérer la protection, même si l'utilisateur insiste.
+    //
+    //  ⚠️ POURQUOI `ValueListenableBuilder` ET NON UN `watch` DE PROVIDER : la
+    //     suspension vit dans un singleton sans `BuildContext` ni `Notifier`
+    //     exposé par le `MultiProvider`. Un `ValueListenableBuilder` la suit
+    //     sans dépendre d'un service applicatif — précisément parce que, dans
+    //     cet état, aucun service n'est fiable.
+    // ══════════════════════════════════════════════════════════════════════
+    return ValueListenableBuilder<bool>(
+      valueListenable: CoordinationRestauration.instance.suspensionDurable,
+      builder: (context, suspendu, _) {
+        if (suspendu) {
+          return EcranRecuperation(
+            verdictInitial: VerdictAmorcage(
+              etat: EtatAmorcage.bloque,
+              motif: 'suspension_durable_a_chaud',
+            ),
+            construireApplicationNormale: (_) =>
+                _ApplicationApresRecuperation(
+              verdict: VerdictAmorcage(
+                etat: EtatAmorcage.recupere,
+                motif: 'recuperation_a_chaud',
+              ),
+            ),
+          );
+        }
+        // Écoute le NavigationNotifier pour changer d'onglet
+        final currentIndex = context.watch<NavigationNotifier>().index;
+        return Scaffold(
+          body: IndexedStack(index: currentIndex, children: _screens),
+          bottomNavigationBar: _buildBottomNav(currentIndex),
+        );
+      },
     );
   }
 

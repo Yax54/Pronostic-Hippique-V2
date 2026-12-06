@@ -230,14 +230,17 @@ void main() {
         'et les producteurs sont RÉELLEMENT refusés', () async {
       final res = await echecGraveParLaChaine();
 
-      // ⚠️ MESURÉ : avec un stockage entièrement illisible, la restauration
-      //    `.ptg` échoue AVANT d'atteindre la resynchronisation. Le verdict qui
-      //    porte alors la suspension est `integriteIndeterminee` — et c'est
-      //    exactement le comportement voulu : un état non établi ne doit pas
-      //    être présumé sain. Ce test ne prétend donc PAS démontrer le cas
-      //    « resynchronisation échouée » ; L5/M1/M2 le font par un autre
-      //    chemin. Ce qu'il démontre est : état non établi ⇒ suspension tenue.
-      expect(res.issueIntegrite, IssueIntegrite.integriteIndeterminee);
+      // ⚠️ MESURÉ, ET C'EST UNE PRÉCISION, PAS UN RELÂCHEMENT : avec un
+      //    stockage entièrement illisible, la restauration `.ptg` échoue PUIS
+      //    le retour arrière échoue lui aussi. L'issue est donc un échec de
+      //    retour arrière CARACTÉRISÉ (`retourArriereEchoue`), et non un
+      //    « état indéterminé » générique. La distinction est exactement celle
+      //    qu'exige ARB-40 §1 : une cause connue ne doit pas être confondue
+      //    avec une absence de qualification.
+      expect(res.issueIntegrite, IssueIntegrite.retourArriereEchoue,
+          reason: '★ la cause RÉELLE doit être nommée : le retour arrière a '
+              'échoué, il ne s\'agit pas d\'un état non qualifié');
+      expect(res.echecRetourArriere, isTrue);
       expect(res.integriteSaine, isFalse,
           reason: 'ARB-40 §4 : une restauration persistante réussie dont la '
               'mémoire n\'a pas suivi n\'est PAS un état sain');
@@ -278,8 +281,10 @@ void main() {
               'techniques nécessaires, mais ne doit pas autoriser '
               'automatiquement la reprise du fonctionnement normal. »');
       expect(_coord.motifSuspensionDurable, isNotNull);
-      expect(_coord.motifSuspensionDurable, contains("n'est pas établi"),
-          reason: 'le motif doit nommer la cause RÉELLE de la suspension');
+      expect(_coord.motifSuspensionDurable, contains('retour arrière a ÉCHOUÉ'),
+          reason: '★ le motif doit nommer la cause RÉELLE de la suspension : '
+              'un échec de retour arrière CARACTÉRISÉ, jamais un « état non '
+              'établi » générique quand la cause est connue');
       expect(_coord.dateSuspensionDurable, isNotNull);
 
       // Écriture toujours refusée APRÈS la fermeture de la période.

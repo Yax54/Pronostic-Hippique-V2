@@ -125,6 +125,20 @@ class VerdictAmorcage {
             return 'Une restauration est restée inachevée et n\'a pas pu être '
                 'terminée. Vos données n\'ont pas été modifiées par cette '
                 'tentative.';
+          case 'validation_memoire_en_attente':
+            return 'Une restauration a été appliquée, mais l\'application n\'a '
+                'pas pu confirmer que ses données en mémoire correspondent à ce '
+                'qui a été restauré. Vos données restaurées sont conservées. '
+                'Une vérification est nécessaire avant de reprendre '
+                'l\'utilisation normale.';
+          case 'suspension_durable_a_chaud':
+            return 'La vérification de vos données a échoué : l\'application a '
+                'interrompu son fonctionnement normal pour ne pas vous montrer '
+                'des résultats dont l\'intégrité n\'est plus garantie. '
+                'Aucune donnée n\'a été supprimée.';
+          case 'recuperation_a_chaud':
+            return 'La vérification a abouti : vos données sont cohérentes, '
+                'vous pouvez reprendre l\'utilisation normale.';
           case 'irrecuperable':
             return 'Une restauration interrompue n\'a pas pu être analysée. '
                 'Aucune donnée n\'a été supprimée.';
@@ -171,10 +185,12 @@ class AmorcageRestauration {
     this.racineForcee,
     Future<bool> Function()? ouvreur,
     Future<String?> Function(DepotSqlite depot)? lecteurSuspendu,
+    Future<String?> Function(DepotSqlite depot)? lecteurValidation,
     Future<BilanRepriseDemarrage> Function()? reprise,
     Future<bool> Function()? resynchroniseur,
   })  : _ouvreur = ouvreur,
         _lecteurSuspendu = lecteurSuspendu,
+        _lecteurValidation = lecteurValidation,
         _reprise = reprise,
         _resynchroniseur = resynchroniseur;
 
@@ -188,6 +204,18 @@ class AmorcageRestauration {
   final Future<bool> Function()? _ouvreur;
   final Future<String?> Function(DepotSqlite depot)? _lecteurSuspendu;
   final Future<BilanRepriseDemarrage> Function()? _reprise;
+
+  /// ★ ARB-40 §4 — lecteur du MARQUEUR DE VALIDATION DIFFÉRÉE.
+  ///
+  /// ⚠️ POURQUOI UN SECOND LECTEUR, ET PAS UNE HEURISTIQUE SUR LA VALEUR :
+  ///    une première version tentait de distinguer les deux marqueurs en
+  ///    examinant la FORME de la chaîne rendue par
+  ///    `etatRestaurationSuspendu()`. C'était indéfendable : les deux valeurs
+  ///    sont des chemins d'instantané, et une valeur future (motif, horodatage)
+  ///    aurait silencieusement changé la décision. On interroge donc le
+  ///    protocole lui-même, par la porte qu'il expose (`validationEnAttente`),
+  ///    et on ne conclut rien de la forme d'une chaîne.
+  final Future<String?> Function(DepotSqlite depot)? _lecteurValidation;
 
   /// ★ ARB-40 §5 — resynchronisation des mémoires, utilisée comme PREUVE DE
   /// COHÉRENCE avant de lever une suspension durable. Injectable pour les
@@ -279,10 +307,20 @@ class AmorcageRestauration {
       return v;
     }
 
-    // ── 4. MARQUEUR APRÈS REPRISE ────────────────────────────────────────
+    // ── 4. MARQUEURS APRÈS REPRISE ───────────────────────────────────────
+    // ★ ARB-40 §4 — DEUX MARQUEURS SONT LUS SÉPARÉMENT, ET LEUR NATURE EST
+    //   CONNUE PAR LE PROTOCOLE, JAMAIS DEVINÉE :
+    //     · `etatRestaurationSuspendu()` → travail de restauration interrompu
+    //       ET/OU validation différée (les deux marqueurs réunis) ;
+    //     · `validationEnAttente()`     → le seul marqueur de validation.
+    //   Le premier dit « il y a quelque chose à traiter », le second dit
+    //   « de quoi s'agit-il exactement ».
     String? apres;
+    String? validation;
     try {
       apres = await (_lecteurSuspendu ?? (d) => d.etatRestaurationSuspendu())(depot);
+      validation = await (_lecteurValidation ??
+          (d) => const Restaurateur().validationEnAttente(d))(depot);
     } catch (e) {
       final v = VerdictAmorcage(
         etat: EtatAmorcage.bloque,
@@ -295,7 +333,20 @@ class AmorcageRestauration {
       return v;
     }
 
-    final v = _decider(bilan: bilan, avant: avant, apres: apres);
+    // ── 4bis. ★ ARB-40 §4 — LA VALIDATION EN ATTENTE EST UNE INTERDICTION À
+    //          ELLE SEULE.
+    //
+    //  Ce marqueur signifie : les données persistantes ont été remplacées et
+    //  contrôlées, MAIS la cohérence des mémoires n'a jamais été confirmée. Il
+    //  survit à la fermeture du processus — c'est précisément ce qui rend la
+    //  protection CONTINUE. Une reprise de travail interrompu n'a rien à y
+    //  faire : il ne reste aucun travail, seulement une validation à obtenir.
+    final v = _decider(
+      bilan: bilan,
+      avant: avant,
+      apres: apres,
+      validationEnAttente: validation,
+    );
     _dernier = v;
 
     // ── 5. ★ ARB-40 §5 — LA PROTECTION EST RELÂCHÉE ICI SI, ET SEULEMENT SI,
@@ -315,43 +366,149 @@ class AmorcageRestauration {
     //     §5 impose « après récupération réussie ET vérification de la cohérence
     //     persistante ET RAM ». Une resynchronisation en échec laisse donc la
     //     suspension posée, même si les données persistantes sont saines.
-    await _relacherProtectionSiSain(v);
+    await _relacherProtectionSiSain(v, validationEnAttente: validation);
     return v;
   }
 
-  /// Décide de la levée de la suspension durable, et laisse une trace.
+  /// ★ ARB-40 §5 — SEULE PORTE DE LEVÉE, ET ELLE EXIGE DEUX CONSTATS.
   ///
-  /// Isolé de [executer] pour être lisible ligne à ligne. Ne lève jamais.
-  Future<void> _relacherProtectionSiSain(VerdictAmorcage v) async {
+  /// ── CE QU'ELLE EXIGE, DANS CET ORDRE ────────────────────────────────────
+  ///   1. **une récupération AUTORISÉE** — `v.autoriseFonctionnementNormal`.
+  ///      Une suspension qui survit à un démarrage bloqué reste posée : aucun
+  ///      minuteur, aucun écran, aucun producteur ne peut la lever (ARB-40 §3).
+  ///   2. **une PERSISTANCE recontrôlée ici** — `depot.integrite()` et zéro
+  ///      référence orpheline. ⚠️ On ne reprend pas le mot du restaurateur :
+  ///      son constat date d'avant la fermeture de l'opération ; on relit.
+  ///   3. **une MÉMOIRE confirmée** — resynchronisation réelle, `bilan.reussi`.
+  ///      Un échec de resynchronisation CONSERVE la suspension, même si les
+  ///      données persistantes sont saines : c'est exactement l'exigence
+  ///      « la validation définitive ne doit pas intervenir avant la
+  ///      confirmation de la cohérence requise ».
+  ///   4. **l'acquittement du marqueur de validation différée**, avec les DEUX
+  ///      constats. Sans lui, l'application resterait bloquée à chaque
+  ///      démarrage : ce serait une condamnation, qu'ARB-40 §5 interdit.
+  ///
+  /// ⚠️ SI L'ÉTAT DURABLE EST DÉJÀ ABSENT (pas de suspension en mémoire) mais
+  ///    que le marqueur persistant, lui, est encore posé, on NE saute pas : on
+  ///    déroule les mêmes contrôles et on acquitte le marqueur. Sinon, une
+  ///    levée par le chemin de restauration à chaud laisserait un marqueur
+  ///    orphelin qui bloquerait le démarrage suivant — le défaut serait déplacé.
+  ///
+  /// Ne lève jamais. Toute preuve impossible ⇒ la suspension est CONSERVÉE.
+  Future<void> _relacherProtectionSiSain(
+    VerdictAmorcage v, {
+    required String? validationEnAttente,
+  }) async {
     final coordination = CoordinationRestauration.instance;
-    if (!coordination.suspenduDurablement) return;
+    final suspendu = coordination.suspenduDurablement;
+    final marqueurPose = validationEnAttente != null;
+
+    // Rien à décider : ni suspension en mémoire, ni marqueur persistant.
+    if (!suspendu && !marqueurPose) return;
 
     if (!v.autoriseFonctionnementNormal) {
       // Récupération non aboutie : on CONSERVE tout, et on le dit. Aucun
       // reset, aucune suppression d'acquis (ARB-40 §5).
       journal.add(
         'ARB-40 §5 — récupération non aboutie (${v.motif}) : suspension '
-        'durable CONSERVÉE, éléments de récupération intacts.',
+        'durable CONSERVÉE, éléments de récupération intacts. Le marqueur '
+        'persistant « restauration_a_valider » est lui aussi conservé : la '
+        'protection survivra au redémarrage.',
       );
       return;
     }
 
+    // ── Preuve n°2 : la persistance, RELUE maintenant. ────────────────────
+    final persistanceOk = await _verifierCoherencePersistante();
+    if (!persistanceOk) {
+      journal.add(
+        'ARB-40 §5 — récupération autorisée MAIS persistance non reconfirmée : '
+        'suspension CONSERVÉE. Aucune levée sans constat de cohérence.',
+      );
+      return;
+    }
+
+    // ── Preuve n°3 : la mémoire. ──────────────────────────────────────────
     final memoireOk = await _verifierCoherenceMemoire();
     if (!memoireOk) {
       journal.add(
         'ARB-40 §5 — données persistantes saines MAIS mémoire non cohérente : '
-        'suspension durable CONSERVÉE (ARB-40 §4).',
+        'suspension CONSERVÉE (ARB-40 §4). Le marqueur de validation reste '
+        'posé : la protection survivra au redémarrage.',
       );
       return;
     }
 
-    if (coordination.leverSuspensionDurable(
-      par: 'AmorcageRestauration (récupération vérifiée)',
-    )) {
-      journal.add(
-        'ARB-40 §5 — cohérence persistante ET mémoire confirmées : suspension '
-        'durable levée, fonctionnement normal autorisé.',
+    // ── Acquittement du marqueur persistant, avec les DEUX constats. ──────
+    final acquitte = await _acquitterValidation();
+
+    // ── Levée en mémoire, uniquement s'il y avait effectivement suspension. ─
+    var levee = false;
+    if (suspendu) {
+      levee = coordination.leverSuspensionDurable(
+        par: 'AmorcageRestauration (récupération vérifiée)',
       );
+    }
+    journal.add(
+      'ARB-40 §5 — cohérence persistante ET mémoire confirmées : '
+      '${levee ? "suspension durable levée" : "aucune suspension en mémoire à lever"}, '
+      '${acquitte ? "marqueur de validation acquitté" : "marqueur NON acquitté"}, '
+      'fonctionnement normal autorisé.',
+    );
+  }
+
+  /// ★ ARB-40 §5 — RELECTURE DE LA COHÉRENCE PERSISTANTE, PAR L'AMORÇAGE.
+  ///
+  /// ⚠️ CE N'EST PAS UNE DÉFIANCE ENVERS LE RESTAURATEUR, C'EST UNE EXIGENCE DE
+  ///    MESURE : le constat du restaurateur porte sur l'instant qui a suivi ses
+  ///    écritures ; entre-temps, la mémoire a pu être resynchronisée, le
+  ///    processus a pu redémarrer. Une levée de protection doit reposer sur un
+  ///    état lu MAINTENANT, pas sur un souvenir.
+  ///
+  /// Rend `false` sur exception : une preuve impossible n'autorise rien.
+  Future<bool> _verifierCoherencePersistante() async {
+    final depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) return false;
+    try {
+      final integrite = await depot.integrite();
+      if (!integrite.toLowerCase().contains('ok')) {
+        journal.add('ARB-40 §5 — intégrité SQLite en échec ($integrite) : '
+            'suspension CONSERVÉE.');
+        return false;
+      }
+      final orphelines = await depot.compterReferencesOrphelines();
+      if (orphelines > 0) {
+        journal.add('ARB-40 §5 — $orphelines référence(s) orpheline(s) : '
+            'suspension CONSERVÉE.');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      journal.add('ARB-40 §5 — preuve de cohérence persistante IMPOSSIBLE '
+          '($e) : suspension CONSERVÉE.');
+      return false;
+    }
+  }
+
+  /// Efface le marqueur de validation différée, sur constat des deux
+  /// cohérences DÉJÀ établies par l'appelant.
+  ///
+  /// ⚠️ Les deux constats sont passés à `true` parce qu'ils viennent d'être
+  ///    mesurés dans [executer]. `Restaurateur.validerPersistance` reste le
+  ///    SEUL écrivain de ce marqueur : l'amorçage ne connaît pas la clé.
+  Future<bool> _acquitterValidation() async {
+    final depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) return false;
+    try {
+      return await const Restaurateur().validerPersistance(
+        depot,
+        persistanceConstatee: true,
+        memoireConfirmee: true,
+      );
+    } catch (e) {
+      journal.add('ARB-40 §5 — acquittement de validation IMPOSSIBLE ($e) : '
+          'le marqueur reste posé, la protection survivra au redémarrage.');
+      return false;
     }
   }
 
@@ -384,14 +541,35 @@ class AmorcageRestauration {
     required BilanRepriseDemarrage bilan,
     required String? avant,
     required String? apres,
+    required String? validationEnAttente,
   }) {
     // (a) Un marqueur qui SURVIT à la reprise prouve que la reprise n'a pas
-    //     abouti, quelle que soit la réponse qu'elle a rendue. C'est le
+    //     abouti, quelle que soit la réponse qu'elle rendue. C'est le
     //     contrôle le plus direct de l'état réellement restauré.
+    //
+    // ★ ARB-40 §4 — DEUX MARQUEURS, DEUX MOTIFS, UNE SEULE CONCLUSION.
+    //
+    //   `etatRestaurationSuspendu()` rend l'un OU l'autre :
+    //     · `restauration_en_cours`      → travail interrompu, reprise à rejouer ;
+    //     · `restauration_a_valider`     → travail TERMINÉ mais validation non
+    //                                      acquittée (mémoire non confirmée).
+    //
+    //   Le second n'est PAS un travail inachevé : `reprendre()` n'a rien à y
+    //   faire, et le traiter comme tel relancerait un retour arrière sur des
+    //   données saines. Le motif est donc distingué, mais la CONCLUSION est la
+    //   même : le fonctionnement normal est refusé, et la récupération reste
+    //   proposée. C'est ce qui rend la protection CONTINUE après redémarrage.
+    //
+    //   ⚠️ LA DISTINCTION SE FONDE SUR LE PROTOCOLE, PAS SUR LA VALEUR : c'est
+    //      la présence du marqueur de validation, lue par la porte du
+    //      restaurateur, qui décide du motif. Aucune heuristique de forme.
     if (apres != null) {
+      final validationDifferee = validationEnAttente != null;
       return VerdictAmorcage(
         etat: EtatAmorcage.bloque,
-        motif: 'suspendu_persistant',
+        motif: validationDifferee
+            ? 'validation_memoire_en_attente'
+            : 'suspendu_persistant',
         bilan: bilan,
         suspendu: apres,
         suspenduAvant: avant,

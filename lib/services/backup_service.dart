@@ -1965,10 +1965,23 @@ class BackupService {
 
     // ── Catégorie D : intégrité indéterminée, ou mémoire non resynchronisée.
     if (!resultat.integriteSaine) {
-      final motif = !resultat.memoireResynchronisee
-          ? 'la resynchronisation des mémoires RAM a ÉCHOUÉ'
-          : 'l\'état des données n\'est pas établi (retour arrière échoué ou '
-              'opération non qualifiée)';
+      // ★ ARB-40 §1 — LE MOTIF NOMME LA CAUSE RÉELLE, IL NE LA DEVINE PAS.
+      //
+      //   Trois causes distinctes mènent ici, et les confondre rendrait le
+      //   diagnostic inutilisable — pire, un test ne pourrait plus démontrer
+      //   laquelle s'est produite. L'issue vient du restaurateur, qui l'a
+      //   mesurée ; la couche de service ne fait que la TRADUIRE.
+      final String motif;
+      if (resultat.echecRetourArriere) {
+        motif = 'le retour arrière a ÉCHOUÉ : des écritures de la restauration '
+            'sont appliquées et n\'ont pas été défaites';
+      } else if (resultat.echecResynchronisation) {
+        motif = 'la resynchronisation des mémoires RAM a ÉCHOUÉ après une '
+            'restauration persistante réussie';
+      } else {
+        motif = 'l\'état des données n\'est pas établi (opération non '
+            'qualifiée, contrôle impossible)';
+      }
       coordination.suspendreDurablement(
         motif: motif,
         origine: 'BackupService.restaurerDepuisContenu',
@@ -1999,7 +2012,42 @@ class BackupService {
             'reprendre.',
       );
     }
+
+    // ── ★ ARB-40 §4 — ACQUITTEMENT DE LA VALIDATION PERSISTANTE ───────────
+    //
+    //   Le restaurateur a posé `restauration_a_valider` en clôture, parce que
+    //   la cohérence mémoire n'était pas connue à cet instant. C'est ICI, et
+    //   seulement ici, que ce marqueur peut être effacé : on vient d'établir
+    //   les DEUX constats qu'il exige.
+    //
+    //   ⚠️ SUR UN ÉTAT NON SAIN, ON N'ACQUITTE RIEN. Le marqueur reste, donc la
+    //      protection survit à la fermeture de l'application — c'est tout
+    //      l'objet d'ARB-40 §4.
+    _acquitterValidationPersistante();
     return resultat;
+  }
+
+  /// Efface le marqueur de validation différée, sur constat des deux
+  /// cohérences. Ne lève jamais : un journal indisponible ne change pas un
+  /// verdict de sécurité.
+  void _acquitterValidationPersistante() {
+    final depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) return;
+    unawaited(
+      const Restaurateur()
+          .validerPersistance(
+            depot,
+            persistanceConstatee: true,
+            memoireConfirmee: true,
+          )
+          .catchError((Object e) {
+        if (kDebugMode) {
+          debugPrint('[Backup] ARB-40 §4 — acquittement de validation non '
+              'écrit : $e');
+        }
+        return false;
+      }),
+    );
   }
 
   /// Journalise une décision de protection. Ne lève jamais : un journal
@@ -3599,8 +3647,34 @@ class ImportResult {
         return memoireResynchronisee;
       case IssueIntegrite.integriteIndeterminee:
         return false;
+      case IssueIntegrite.retourArriereEchoue:
+        // ★ ARB-40 §1 — un état mixte CARACTÉRISÉ n'est jamais sain, quelle que
+        //   soit la mémoire : il reste des écritures appliquées et non défaites.
+        return false;
     }
   }
+
+  /// ★ ARB-40 §1 — L'ÉCHEC VIENT-IL DU RETOUR ARRIÈRE LUI-MÊME ?
+  ///
+  /// ⚠️ DISTINCT DE [integriteSaine], ET C'EST LE POINT : les deux situations
+  ///    dangereuses ne se démontrent pas de la même façon.
+  ///      · retour arrière ÉCHOUÉ        → cause CARACTÉRISÉE (`true` ici) ;
+  ///      · intégrité non qualifiée      → `false` ici, `false` en santé aussi.
+  ///    Un test qui ne lirait que `integriteSaine` ne pourrait pas distinguer
+  ///    « le rollback a échoué » de « l'état n'a pas pu être qualifié ».
+  bool get echecRetourArriere =>
+      _issueIntegrite == IssueIntegrite.retourArriereEchoue;
+
+  /// ★ ARB-40 §4 — LA MÉMOIRE A-T-ELLE ÉCHOUÉ, ALORS QUE LA PERSISTANCE EST
+  /// SAINE ?
+  ///
+  /// C'est la situation exacte de l'exigence « la validation définitive ne doit
+  /// pas intervenir avant la confirmation de la cohérence requise » : les
+  /// données ont été appliquées, mais un service n'a pas pu les relire. Elle
+  /// n'est ni un échec de restauration, ni un succès — c'est une validation
+  /// DIFFÉRÉE.
+  bool get echecResynchronisation =>
+      _issueIntegrite == IssueIntegrite.applique && _memoireEnEchec;
 
   /// Vrai si une suspension durable est active APRÈS cette opération.
   ///

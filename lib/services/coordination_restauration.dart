@@ -213,6 +213,21 @@ class CoordinationRestauration {
   /// Vrai si une incohérence non résolue interdit le fonctionnement normal.
   bool get suspenduDurablement => _suspenduDurablement;
 
+  /// ★ ARB-40 §4 — SIGNAL D'ÉTAT, LISIBLE PAR L'INTERFACE.
+  ///
+  /// POURQUOI CE SIGNAL EXISTE : refuser les écritures de producteurs ne suffit
+  /// pas. Tant que l'écran normal reste affiché, l'utilisateur peut lire et
+  /// interpréter des données dont l'intégrité n'est plus garantie — « la
+  /// suspension doit empêcher le fonctionnement normal, pas seulement certaines
+  /// écritures ». L'interface a donc besoin d'un moyen de CONNAÎTRE l'état sans
+  /// interroger un service applicatif (qui, précisément, n'est pas fiable).
+  ///
+  /// ⚠️ CE N'EST QU'UN MIROIR DE [suspenduDurablement]. Il ne décide rien, ne
+  ///    lève rien, n'écrit rien. Il est mis à jour dans les deux seules méthodes
+  ///    autorisées à changer l'état durable — c'est ce qui garantit qu'il ne
+  ///    peut pas annoncer autre chose que la réalité.
+  final ValueNotifier<bool> suspensionDurable = ValueNotifier<bool>(false);
+
   /// Motif de la suspension durable, `null` si aucune.
   String? get motifSuspensionDurable => _motifSuspensionDurable;
 
@@ -530,6 +545,7 @@ class CoordinationRestauration {
     _suspenduDurablement = true;
     _motifSuspensionDurable = '$motif [origine: $origine]';
     _dateSuspensionDurable = DateTime.now();
+    suspensionDurable.value = true;
     if (kDebugMode) {
       debugPrint('[Coordination] ⛔ SUSPENSION DURABLE posée : '
           '$_motifSuspensionDurable');
@@ -551,6 +567,7 @@ class CoordinationRestauration {
     _suspenduDurablement = false;
     _motifSuspensionDurable = null;
     _dateSuspensionDurable = null;
+    suspensionDurable.value = false;
     if (kDebugMode) {
       debugPrint('[Coordination] ✅ suspension durable LEVÉE par $par '
           '(motif était : $motif)');
@@ -589,5 +606,6 @@ class CoordinationRestauration {
     _dateSuspensionDurable = null;
     _nbRefusDurable = 0;
     _nbImbrications = 0;
+    suspensionDurable.value = false;
   }
 }

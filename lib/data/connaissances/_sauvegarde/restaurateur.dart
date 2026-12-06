@@ -161,6 +161,27 @@ enum IssueIntegrite {
 
   /// État mixte ou non établi : l'intégrité n'est PAS garantie.
   integriteIndeterminee,
+
+  /// ★ ARB-40 §1 (catégorie C/D) — ÉCHEC DU RETOUR ARRIÈRE LUI-MÊME.
+  ///
+  /// ⚠️ POURQUOI CETTE VALEUR EXISTE, ALORS QUE [integriteIndeterminee] LA
+  ///    RECOUVRE DÉJÀ : les deux situations ne désignent PAS la même chose, et
+  ///    les confondre empêche de démontrer laquelle s'est produite.
+  ///
+  ///      · `integriteIndeterminee` : l'opération n'a pas pu QUALIFIER son
+  ///        résultat (exception inattendue, contrôle impossible, sortie non
+  ///        prévue). On sait que l'état n'est pas établi ; on ne sait pas
+  ///        pourquoi.
+  ///      · `retourArriereEchoue` : on SAIT ce qui s'est passé — le retour
+  ///        arrière a été TENTÉ et a ÉCHOUÉ. L'état est mixte par construction :
+  ///        une partie des écritures de la restauration a eu lieu et n'a pas été
+  ///        défaite.
+  ///
+  ///   Le second est un échec CARACTÉRISÉ, le premier une absence de
+  ///   qualification. Les deux maintiennent la suspension (aucun des deux n'est
+  ///   sain), mais un test ne peut distinguer « rollback échoué » de « état
+  ///   indéterminé » que si le code les nomme séparément.
+  retourArriereEchoue,
 }
 
 class ResultatRestauration {
@@ -371,6 +392,36 @@ class ResultatReprise {
 /// retour arrière les remet automatiquement à leur valeur antérieure.
 const String kMetaRestaurationEnCours = 'restauration_en_cours';
 const String kMetaRestaurationAppliquee = 'restauration_appliquee';
+
+/// ★ ARB-40 §4 — MARQUEUR DE VALIDATION DIFFÉRÉE.
+///
+/// PROBLÈME MESURÉ QU'IL RÉSOUT, ET QUI ÉTAIT UN TROU RÉEL :
+///
+///   Le chemin `.ptg` écrit les données, contrôle, puis EFFACE
+///   `restauration_en_cours` (`:1232`) — et c'est nécessaire, sinon une
+///   reprise au démarrage rejouerait un retour arrière sur un état sain.
+///   Mais l'effacement a lieu AVANT la resynchronisation des mémoires RAM et
+///   AVANT la validation par l'appelant.
+///
+///   `[MESURÉ]` Conséquence : si la resynchronisation échoue APRÈS une
+///   restauration persistante réussie, la base est saine, aucun marqueur ne
+///   subsiste, et `AmorcageRestauration` rend `normal` au démarrage suivant.
+///   La mémoire incohérente est alors exploitée sans aucune protection — et la
+///   suspension durable, purement en mémoire, a disparu avec le processus.
+///
+/// CE QUE CE MARQUEUR AJOUTE, ET RIEN DE PLUS :
+///
+///   Il porte la validation qui RESTE À FAIRE. Posé avant l'effacement du
+///   marqueur de travail, il est effacé par le seul responsable qui a constaté
+///   la cohérence (voir [Restaurateur.validerPersistance]). Tant qu'il est
+///   présent, `AmorcageRestauration` refuse le fonctionnement normal et
+///   l'amorçage propose la récupération — donc les moyens de récupération
+///   restent disponibles jusqu'à validation définitive (ARB-40 §4).
+///
+/// ⚠️ IL N'EST PAS UN SECOND PROTOCOLE : c'est la MÊME table `meta`, lue par
+///    le MÊME lecteur (`etatRestaurationSuspendu`) et traitée par le MÊME
+///    `AmorcageRestauration`. Aucun mécanisme parallèle n'est créé.
+const String kMetaValidationRestauration = 'restauration_a_valider';
 const String kMetaRepriseDerniere = 'restauration_derniere_reprise';
 
 /// Ancienne dénomination, conservée pour ne pas casser l'API publique.
@@ -974,13 +1025,20 @@ class Restaurateur {
         rollbackDisponible: await File(instantane.chemin).exists(),
         instantaneGlobal: instantane,
         // ★ ARB-40 §1 — contrôles bloquants APRÈS application : soit le retour
-        //   arrière a rétabli l'état antérieur (`defait`), soit l'état est
-        //   resté mixte (`integriteIndeterminee`). Jamais `refusAvantEcriture` :
-        //   des données ONT été écrites puis défaites, la distinction compte
-        //   pour le marqueur de reprise et pour la resynchronisation RAM.
+        //   arrière a rétabli l'état antérieur (`defait`), soit le retour
+        //   arrière a ÉCHOUÉ (`retourArriereEchoue`). Jamais
+        //   `refusAvantEcriture` : des données ONT été écrites puis défaites,
+        //   la distinction compte pour le marqueur de reprise et pour la
+        //   resynchronisation RAM.
+        //
+        //   ⚠️ ON NOMME L'ÉCHEC DE RETOUR ARRIÈRE, on ne le fond pas dans un
+        //      « état indéterminé » générique : l'état EST mixte par
+        //      construction (écritures appliquées, non défaites), et un test
+        //      doit pouvoir distinguer cette cause d'une simple absence de
+        //      qualification.
         issueIntegrite: annulation.reussie
             ? IssueIntegrite.defait
-            : IssueIntegrite.integriteIndeterminee,
+            : IssueIntegrite.retourArriereEchoue,
         erreur: annulation.reussie
             ? 'restauration ANNULÉE : ${bloquants.length} contrôle(s) '
                 'bloquant(s) après application. État antérieur rétabli '
@@ -1202,10 +1260,11 @@ class Restaurateur {
         // ★ ARB-40 §1 — LA DISTINCTION DÉCISIVE POUR LA PROTECTION.
         //   Retour arrière réussi  → état antérieur rétabli : la suspension
         //                            durable NE DOIT PAS être posée.
-        //   Retour arrière échoué  → état MIXTE : elle DOIT l'être.
+        //   Retour arrière échoué  → état MIXTE CARACTÉRISÉ : elle DOIT l'être,
+        //                            et le motif nomme la cause réelle.
         issueIntegrite: annulation.reussie
             ? IssueIntegrite.defait
-            : IssueIntegrite.integriteIndeterminee,
+            : IssueIntegrite.retourArriereEchoue,
       );
     }
 
@@ -1229,6 +1288,20 @@ class Restaurateur {
     // La méta « en cours » est effacée AVANT le marqueur de reprise : dans
     // l'ordre inverse, une interruption entre les deux laisserait croire à un
     // travail inachevé alors qu'il est fini.
+    //
+    // ★ ARB-40 §4 — MAIS LA VALIDATION, ELLE, N'EST PAS ACQUISE ICI.
+    //
+    //   DÉFAUT MESURÉ AVANT CETTE CORRECTION : cette clôture effaçait
+    //   `restauration_en_cours` sans rien laisser qui dise « la mémoire reste à
+    //   confirmer ». Un échec de resynchronisation survenu APRÈS rendait donc
+    //   la base silencieusement « normale » au démarrage suivant, et la
+    //   suspension durable — purement en mémoire — avait disparu avec le
+    //   processus. ARB-40 §4 exige que la validation définitive n'intervienne
+    //   pas avant la confirmation de la cohérence requise : on pose donc le
+    //   marqueur de validation différée AVANT d'effacer celui de travail.
+    //   Seul `Restaurateur.validerPersistance` l'efface, et il l'exige d'un
+    //   appelant qui a constaté la cohérence.
+    await _ecrireMeta(depot, kMetaValidationRestauration, instantane.chemin);
     await _ecrireMeta(depot, kMetaRestaurationEnCours, '');
     await _ecrireMeta(depot, kMetaRestaurationAppliquee, '');
     await depot.journaliser(
@@ -1959,6 +2032,104 @@ class Restaurateur {
   // ─────────────────────────────────────────────────────────────────────────
   //  OUTILS
   // ─────────────────────────────────────────────────────────────────────────
+
+  /// ★ ARB-40 §4 — ACQUITTE LA VALIDATION DIFFÉRÉE, SUR PREUVE DE COHÉRENCE.
+  ///
+  /// POURQUOI CETTE MÉTHODE EXISTE :
+  ///
+  ///   `_restaurerStructure()` pose [kMetaValidationRestauration] avant
+  ///   d'effacer le marqueur de travail, parce que la cohérence des mémoires
+  ///   n'est PAS connue à cet instant. Tant que ce marqueur est présent,
+  ///   `AmorcageRestauration` refuse le fonctionnement normal : sans cette
+  ///   méthode, l'application resterait bloquée à vie après toute restauration
+  ///   `.ptg`, ce qu'ARB-40 §5 interdit.
+  ///
+  /// ⚠️ ELLE EXIGE UN CONSTAT, PAS UNE INTENTION. L'appelant doit avoir
+  ///    réellement vérifié ce qu'il affirme :
+  ///      · [memoireConfirmee] — la resynchronisation RAM a réussi ;
+  ///      · [persistanceConstatee] — les données persistantes portent bien
+  ///        l'état attendu (le chemin `.ptg` l'a contrôlé avant de rendre la
+  ///        main ; c'est ce constat qui est transmis).
+  ///    Si l'un des deux manque, le marqueur est CONSERVÉ et `false` est rendu :
+  ///    la seule autre issue serait de déclarer sain un état qui ne l'est pas.
+  ///
+  /// ⚠️ ELLE N'EST PAS UNE PORTE DE SORTIE DE SECOURS. Elle ne lève RIEN de
+  ///    l'état incohérent, ne répare rien, ne supprime rien : elle constate une
+  ///    cohérence déjà établie. Un appelant qui mentirait obtiendrait un
+  ///    marqueur effacé sur un état incohérent — c'est pourquoi les deux
+  ///    constats sont des paramètres NOMMÉS et OBLIGATOIRES, jamais un défaut
+  ///    permissif.
+  Future<bool> validerPersistance(
+    DepotSqlite depot, {
+    required bool persistanceConstatee,
+    required bool memoireConfirmee,
+  }) async {
+    if (!persistanceConstatee || !memoireConfirmee) {
+      final etatPersistance =
+          persistanceConstatee ? 'constatee' : 'NON constatee';
+      final etatMemoire = memoireConfirmee ? 'confirmee' : 'NON confirmee';
+      await depot.journaliser(
+        operation: 'restauration_validation',
+        etape: 'acquittement',
+        statut: 'refuse',
+        detail: 'persistance=$etatPersistance, memoire=$etatMemoire : le '
+            'marqueur de validation est CONSERVÉ, le fonctionnement normal '
+            'reste refusé',
+      );
+      return false;
+    }
+    await _ecrireMeta(depot, kMetaValidationRestauration, '');
+    await depot.journaliser(
+      operation: 'restauration_validation',
+      etape: 'acquittement',
+      statut: 'termine',
+      detail: 'cohérence persistante ET mémoire confirmées : validation '
+          'définitive, fonctionnement normal autorisé',
+    );
+    return true;
+  }
+
+  /// ★ ARB-40 §4 — VALIDATION EN ATTENTE, ou `null` si tout est acquitté.
+  ///
+  /// Lit le marqueur posé par `_restaurerStructure()`. Volontairement exposé
+  /// pour que l'amorçage n'ait pas à connaître le nom de la clé : le protocole
+  /// reste dans le restaurateur, qui seul décide quand écrire et quand effacer.
+  Future<String?> validationEnAttente(DepotSqlite depot) async {
+    try {
+      final brut = await depot.lireMeta(kMetaValidationRestauration);
+      if (brut == null) return null;
+      final v = brut.trim();
+      return v.isEmpty ? null : v;
+    } catch (e) {
+      // Illisible ⇒ on ne peut pas affirmer l'absence de validation en attente.
+      // Le sens sûr est de la déclarer présente (ARB-40 §1).
+      return 'illisible ($e)';
+    }
+  }
+
+  /// ★ ARB-40 §4 — TRAVAIL DE RESTAURATION EN COURS, ou `null`.
+  ///
+  /// ⚠️ POURQUOI CE LECTEUR EXISTE, À CÔTÉ DE [validationEnAttente] :
+  ///    `DepotSqlite.etatRestaurationSuspendu()` réunit les DEUX marqueurs pour
+  ///    répondre à la seule question « y a-t-il quelque chose à traiter ? ».
+  ///    L'amorçage, lui, doit savoir LAQUELLE des deux situations il traite,
+  ///    parce qu'elles n'appellent pas la même action : un travail interrompu se
+  ///    REPREND (`reprendre()`), une validation différée se PROUVE (contrôles
+  ///    persistants + resynchronisation). Les confondre relancerait un retour
+  ///    arrière sur des données déjà saines — c'est-à-dire détruirait ce qui
+  ///    vient d'être restauré.
+  ///
+  /// Illisible ⇒ valeur non nulle, donc « travail en cours » : le sens sûr.
+  Future<String?> travailEnCours(DepotSqlite depot) async {
+    try {
+      final brut = await depot.lireMeta(kMetaRestaurationEnCours);
+      if (brut == null) return null;
+      final v = brut.trim();
+      return v.isEmpty ? null : v;
+    } catch (e) {
+      return 'illisible ($e)';
+    }
+  }
 
   ResultatRestauration _echec({
     required ModeRestauration mode,
