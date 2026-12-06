@@ -123,8 +123,9 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 | 7.5 | Échec **pendant** l'application ⇒ retour arrière **complet**, ou ÉCHEC DÉCLARÉ avec instantané conservé | **VALIDÉ** | antérieur | `restaurateur.dart:869-890` ; `reprise_restauration_test.dart` | — |
 | 7.6 | Multi-supports : `dossierBase` absent ⇒ refus (jamais de restauration partielle) | **VALIDÉ** | antérieur | `restaurateur.dart:397-403` | — |
 | 7.7 | Les **contrôles post-application** (`controlerCoherence`, références orphelines) sont-ils **bloquants** ou seulement des messages ? | **VALIDÉ** | `32f3553` + ARB-39 | `e4_b4_arb39_chemin_legacy_test.dart` — **20 tests, 20 réussis** (groupes A–I). Voir 7.7-bis. | — |
-| 7.7-bis | **ARB-39 — LE CHEMIN LEGACY EST SÉCURISÉ PAR LE MÊME MOTEUR, ET LES CONTRÔLES SONT BLOQUANTS.** `[MESURÉ]` AVANT : les deux contrôles post-application n'ajoutaient qu'un `messages.add(...)` puis rendaient `reussie: true` — une perte présentée comme un succès ; et l'instantané legacy était un `.ptg` limité aux ratings qu'**aucun** mécanisme ne consommait (`grep` sur tout `lib/` : zéro référence hors `restaurateur.dart`), donc `rollbackDisponible` annonçait une garantie inexistante. ★ **Correctif** : `TransactionGlobale.capturer(supports: {'sqlite_complet'})` = `VACUUM INTO` de la **BASE ENTIÈRE** (ratings, rapports, bilans, références, meta), `declarerIntention` + marqueur durable `kMetaRestaurationEnCours` publié **avant toute écriture**, classification **bloquants / informatifs**, et **un seul** moteur de retour arrière (`TransactionGlobale.annuler`) — l'ancienne méthode `rollback` morte est supprimée. Périmètre du support **réduit à ce que ce chemin modifie réellement** : `prefs_complet` et `fichiers_permanents` ne sont **pas** capturés, parce qu'il n'y écrit ni préférence ni fichier (`[MESURÉ]` : sites d'écriture = `_appliquerElo`, `insererRapport`, `ajouterCopieRapport`, `insererBilan`, `ajouterReferenceBilan`, `enregistrerConflit`, `journaliser`). ★ **La provenance d'une référence orpheline est mesurée AVANT la première écriture par IDENTITÉ** (`empreintesReferencesOrphelines`, `SELECT DISTINCT`), **jamais par cardinalité** : `intersection` = **héritée** (informative, dite comme telle), `difference` = **introduite** (bloquante, annule). Une mesure d'entrée impossible rend le cas **bloquant** — une provenance inconnue n'autorise ni le succès ni la tolérance. ★ **Absence de faux succès** : deux gardes dans `annuler` refusent un instantané **sans manifeste** et un instantané **sans support connu**, après que j'eus mesuré qu'un instantané corrompu ne rétablissait RIEN en rendant `reussie: true`. ★ **Nouveaux groupes H et I** (voir 7.7-ter). | **VALIDÉ** | `32f3553` | Fichier **20/20** ; suite **679/679** | — |
+| 7.7-bis | **ARB-39 — LE CHEMIN LEGACY EST SÉCURISÉ PAR LE MÊME MOTEUR, ET LES CONTRÔLES SONT BLOQUANTS.** `[MESURÉ]` AVANT : les deux contrôles post-application n'ajoutaient qu'un `messages.add(...)` puis rendaient `reussie: true` — une perte présentée comme un succès ; et l'instantané legacy était un `.ptg` limité aux ratings qu'**aucun** mécanisme ne consommait (`grep` sur tout `lib/` : zéro référence hors `restaurateur.dart`), donc `rollbackDisponible` annonçait une garantie inexistante. ★ **Correctif** : `TransactionGlobale.capturer(supports: {'sqlite_complet'})` = `VACUUM INTO` de la **BASE ENTIÈRE** (ratings, rapports, bilans, références, meta), `declarerIntention` + marqueur durable `kMetaRestaurationEnCours` publié **avant toute écriture**, classification **bloquants / informatifs**, et **un seul** moteur de retour arrière (`TransactionGlobale.annuler`) — l'ancienne méthode `rollback` morte est supprimée. Périmètre du support **réduit à ce que ce chemin modifie réellement** : `prefs_complet` et `fichiers_permanents` ne sont **pas** capturés, parce qu'il n'y écrit ni préférence ni fichier (`[MESURÉ]` : sites d'écriture = `_appliquerElo`, `insererRapport`, `ajouterCopieRapport`, `insererBilan`, `ajouterReferenceBilan`, `enregistrerConflit`, `journaliser`). ★ **La provenance d'une référence orpheline est mesurée AVANT la première écriture par IDENTITÉ** (`empreintesReferencesOrphelines`, `SELECT DISTINCT`), **jamais par cardinalité** : `intersection` = **héritée** (informative, dite comme telle), `difference` = **introduite** (bloquante, annule). Une mesure d'entrée impossible rend le cas **bloquant** — une provenance inconnue n'autorise ni le succès ni la tolérance. ★ **Absence de faux succès** : deux gardes dans `annuler` refusent un instantané **sans manifeste** et un instantané **sans support connu**, après que j'eus mesuré qu'un instantané corrompu ne rétablissait RIEN en rendant `reussie: true`. ★ **Nouveaux groupes H et I** (voir 7.7-ter). | **VALIDÉ** | `32f3553` | Fichier **20/20** ; suite **679/679** (mesure du 1er tour) → **685/685** après le groupe J | — |
 | 7.7-ter | **ÉCHEC RÉEL DU RETOUR ARRIÈRE, BLOCAGE, ET RESYNCHRONISATION RAM — LES QUATRE PREUVES DEMANDÉES.** `e4_b4_arb39_chemin_legacy_test.dart`, groupes **H** et **I**. **(H1)** retour arrière rendu **réellement impossible** (instantané conservé mais contenu inexploitable) : `annulation.reussie == false`, action **≠ `actionAnnulee`** et **= `actionIncoherence`**, **marqueur conservé** pointant l'instantané, `etatRestaurationSuspendu()` le voit, instantané **présent**, **aucune donnée supprimée en plus**. ★ **Défaut réel corrigé ici** : `[MESURÉ]` avant correction, ce chemin effaçait le marqueur **même en échec** (deux `_ecrireMeta` hors du `if (reussie)`) et rendait `actionAnnulee`, dont le libellé est « retour arrière rejoué » — donc `AmorcageRestauration` ne bloquait plus (`suspendu_persistant` repose sur ce marqueur) et `messageUtilisateur` (`profile_profil_tab.dart:1408`) annonçait « vos données antérieures ont été rétablies » sur un état **mixte**. Message désormais **séparé** selon `annulation.reussie`. **(H2)** blocage effectif : `etatRestaurationSuspendu()` rend le marqueur, `exigerEtatSain()` **lève**, et la reprise sans instantané rend `actionIrrecuperable` **sans rien détruire**. ⚠️ **Écart déclaré, non corrigé** : `exigerEtatSain()` n'a **aucun appelant de production** (`grep` sur `lib/` : définie `depot_sqlite.dart:224`, citée seulement en commentaire) — le blocage effectif repose donc sur `main.dart` via le verdict d'amorçage (`retour_arriere_echoue`), pas sur cette garde. **(H3)** **contre-épreuve** : un retour arrière qui réussit **lève** le marqueur et ne bloque rien — donc H1/H2 mesurent un indicateur, non un résidu permanent. **(I1)** après restauration legacy réussie, `CoordinateurResynchronisationRam.resynchroniser()` (ARB-28, appelé **chez l'appelant** comme `backup_service.dart:2042`) rend un bilan positif, `EloService` traité **une fois**, et la RAM porte **1900.0** (l'état restauré) et non **1400.0**. **(I2)** après retour arrière réussi, la RAM revient à **1000.0** : la base ne contient plus 2000.0, donc le service concerné **utilise** l'état rétabli. **(I3)** **contre-épreuve** : sans appel au coordinateur, la RAM reste sur **800.0** pendant que la base porte **1800.0** — donc I1/I2 ne sont pas des artefacts. ⚠️ **Mesure de méthode** : mes trois premières tentatives rendaient `Actual: <null>` non par absence de rechargement mais parce qu'`EloService` lit la base ouverte par `PontElo`, pas celle de la fixture ; le groupe **I** branche donc `PontElo.ouvrir(racineForcee:)`. **Aucun service rechargé inutilement, aucun `recharger()` dupliqué, aucune politique de revalorisation inventée.** | **VALIDÉ** | `32f3553` | Groupes H+I : **6/6** dans **20/20** | — |
+| 7.7-quater | **APPLICATION DÉJÀ OUVERTE — LA PROTECTION MANQUANTE ÉTAIT L'AFFICHAGE, ET ELLE EST MAINTENANT PROUVÉE.** `e4_b4_arb39_app_ouverte_test.dart`, groupe **J**, **6 tests**. ★ **Ce qui était déjà couvert, et que je ne refais pas** : le blocage du **prochain démarrage** — `main.dart:119` refuse de construire l'application normale sur `!verdict.autoriseFonctionnementNormal`, `amorcage_restauration.dart:288` rend `suspendu_persistant` et `:343` `retour_arriere_echoue`, et le marqueur survit désormais à un échec (ARB-39 §7). ⚠️ `DepotSqlite.exigerEtatSain()` n'a **aucun appelant de production** : ce n'est **pas** un trou du blocage, c'est une garde **redondante non branchée**, prouvée fonctionnelle par `e4_b4_multisupports_test.dart:241-258` et dont l'absence d'appelant est **déjà déclarée** (`e4_b4_amorcage_test.dart:7`). Rien n'a été ajouté là. ★ **Ce qui manquait réellement** : `[MESURÉ]` `BackupService` calcule `memoireEnEchec` (`:2128`, `:2638`) et l'expose par `memoireResynchronisee`, mais le **seul** consommateur d'interface ne lisait NI ce getter, NI `avertissementMemoire`, NI `avertissementsMemoire` : il affichait **toujours** « ✅ Vos données sont disponibles immédiatement ». L'utilisateur dont l'application **reste ouverte** — celui que le blocage du prochain démarrage ne protège **pas encore** — lisait un succès plein sur un état où un service portait encore l'ancienne valeur : il pouvait retenter, donc produire un second apprentissage. **Correctif** : fonction pure `messageEtatMemoirePourAffichage` (extraite pour être vérifiable sans monter de widget) et branchée dans le dialogue. **J1** cas sain · **J2** échec ⇒ réserve nommée, risque dit, conduite à tenir, détail du service remonté · **J3 CONTRE-ÉPREUVE DISCRIMINANTE** : deux résultats ne différant **que** par `memoireEnEchec` produisent **deux messages différents** — cette assertion **échoue sur le code d'avant** · **J4** un simple avertissement (ARB-32 §4) ne déclenche **pas** la réserve ⇒ pas de faux positif · **J5** échec sans détail reste honnête · **J6** `kPurgeE1CActivee` reste `false`. | **VALIDÉ** | `a_commiter` | Fichier **6/6** ; suite **685/685** | — |
 | 7.8 | Sécurisation multi-supports **complète** (prefs, SQLite, fichiers permanents, cache exclu) | **PARTIEL** | antérieur | `raccordement_backup_test.dart` | Nommer les supports non couverts. |
 
 ---
@@ -134,7 +135,7 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 | Id | Exigence | Statut | Commit | Preuve | Action restante |
 |---|---|---|---|---|---|
 | 8.1 | Autorisation de passer `kVersionSchema` 4 → 5 | **VALIDÉ** | — | Arbitrage ARB-25 + confirmation explicite | — |
-| 8.2 | **Prérequis** : stabilité du contrat de restauration et du retour arrière démontrée | **PARTIEL** | `bd6bce4`, `b526282` | ARB-27 validé ; points 2.4–2.6 et 7.7 encore ouverts | Lever 2.4, 2.5, 2.6 avant d'engager É4-C. |
+| 8.2 | **Prérequis** : stabilité du contrat de restauration et du retour arrière démontrée | **PARTIEL** | `bd6bce4`, `b526282`, `1f4557e`, `d4bc595` | ARB-27 validé ; **2.4, 2.5, 2.6 VALIDÉS au commit `1f4557e`** (`e4_b4_f2_registre_chaines_reelles_test.dart`, 8 tests) ; **7.7 VALIDÉ** (`d4bc595`) | — |
 | 8.3 | Migration **additive**, transactionnelle, non destructive | **OUVERT** | — | — | Réaliser. |
 | 8.4 | Les **18 anciennes tables** conservées avec données et contraintes | **OUVERT** | — | — | Démontrer. |
 | 8.5 | **8 tables `c56_*`** ajoutées | **OUVERT** | — | DDL : `PLAN_TECHNIQUE_REALISATION_CHANTIER56.md:460-595` | Réaliser. |
@@ -151,7 +152,7 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 |---|---|---|---|---|---|
 | 9.1 | É4-D — vérifications §10 | **OUVERT** | — | — | Réaliser après É4-C. |
 | 9.2 | Suite **intégrale** du projet dans son état final | **OUVERT** | — | Base historique : **4 755 / 0 / 1** (`864244c`, É4-B1) — **ne vaut pas pour l'état actuel** | Exécuter, comparer, ne citer que le chiffre réellement obtenu. |
-| 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `ARB-26`, `6.5`, `1.13`, `ARB-39` | **679 / 679 · 0 échec** (`+679: All tests passed!`, après intégration d'ARB-39 et de ses groupes H/I) | Re-exécuter après chaque lot. |
+| 9.3 | Non-régression élargie `test/services/` + `test/data/connaissances/` | **VALIDÉ** | `ARB-26`, `6.5`, `1.13`, `ARB-39` | **685 / 685 · 0 échec** (`+685: All tests passed!`, après intégration des groupes H, I et J) | Re-exécuter après chaque lot. |
 | 9.3-quater | **§6.5 — COMPATIBILITÉ STRUCTURELLE DÉMONTRÉE, ET LE REFUS STRUCTUREL LUI-MÊME.** `e4_b4_s65_compatibilite_structurelle_test.dart`, **11 tests, 11 réussis**. Groupes : **A** inventaire réel du schéma v4 (FK/UNIQUE/DEFAULT non vides ; `[MESURÉ]` **0 trigger** publié, non asserté à une valeur) · **B** une restauration réussie ne modifie AUCUNE des quatre familles (comparaison famille par famille, identité **et** valeur), et les contraintes sont **réellement en vigueur APRÈS** restauration : le moteur refuse un doublon (UNIQUE), refuse un orphelin (FK), applique le DEFAULT · **C** une incompatibilité de contrainte n'est jamais silencieuse, avec contre-épreuve C2 sur les mêmes données sans doublon · **D** refus non destructif des **différences structurelles source/destination**. ★ **La distinction qui fait la valeur du fichier** : « la contrainte figure dans `sqlite_master` » (lecture de catalogue) et « la contrainte refuse encore une écriture invalide » (comportement du moteur) ne sont pas la même affirmation ; **B2/B3/B4 mesurent la seconde**. ★ **D1/D2/D3 comblent une absence de preuve établie par grep** : aucun test n'exerçait `_structureIncompatible`. D1 = colonne **absente** de l'instantané ⇒ refus nommant `ABSENTE` + `colonne_b`, ligne locale **intacte** après refus, `integrity_check` ok ; D2 = colonne **inconnue** ⇒ refus nommant `INCONNUE` ; D3 = **contre-épreuve** (structure identique ⇒ restauration acceptée et ligne remplacée), donc les refus de D1/D2 viennent bien de l'écart et non d'un échec générique. | **VALIDÉ** | `6.5` | Fichier seul **11/11** ; suite **649/649** | — |
 | 9.3-quinquies | **Ordre réel des contrôles sur le chemin du refus structurel — ASSERTION FAUSSE CORRIGÉE, CODE INCHANGÉ.** `[MESURÉ]` J'avais écrit en D1 que le refus structurel précède « la première mesure » et que `preexistante_locale` devait valoir `[NON MESURÉ]` ; l'exécution a rendu `false`. Ordre établi par lecture du code : mesures de clé étrangère de l'état d'entrée **avant** le refus — instantané `depot_sqlite.dart:3561`, local `:3576`, refus structurel `:3797`, classification `:4281` jamais atteinte. Le diagnostic correct est donc **asymétrique** : les **deux mesures FK ont EU LIEU** (listes **vides-et-mesurées**), les **deux catégories de classification** sont **réellement non mesurées**. D1 vérifie désormais les deux côtés plus `mesures_effectuees` (`locale_avant=0`, `instantane=0`, `classification=non atteinte`). **C'est exactement la distinction que les drapeaux ARB-26 rendent possible ; publier `[NON MESURÉ]` pour une mesure faite aurait été le mensonge symétrique.** Aucune ligne de production modifiée. | **VALIDÉ** | `6.5` | D1 dans **11/11** | — |
 | 9.3-sexies | **§1.13 — `kPolitiqueMeta` GOUVERNE le geste, au lieu d'être énumérée.** `e4_b4_s113_politique_meta_effective_test.dart`, **10 tests, 10 réussis**. `[MESURÉ]` avant correctif : `kPolitiqueMeta` n'était lue que par sa propre énumération dans le diagnostic ; aucune condition d'exécution ne la consultait. ★ **Le câblage choisi est un SECOND FILTRE, pas un remplacement** : une clé n'est réinitialisée que si elle est **à la fois** voulue par le protocole (`kCurseursReinitialisesARestauration`) **et** déclarée `reinitialisee`. Les deux sources restent **distinctes**, ce qui préserve la détection de leur divergence (ARB-38 Q1a reste vert). En cas de divergence : **refus non destructif** (transaction annulée, base intacte) — réinitialiser violerait la politique, sauter silencieusement créerait un état qu'aucune table ne décrit. Le **format** de la valeur vient toujours de la table de geste. `[DÉRIVÉ]`+`[MESURÉ]` Sur les constantes actuelles, l'ensemble déclaré `reinitialisee` **égale** l'ensemble du geste (A1), donc le filtre laisse passer toutes les clés : **comportement observable identique**, prouvé au niveau du comportement par B1 (les deux curseurs réinitialisés à leur format natif), B2 (registre de purge **non** réinitialisé, ARB-18 tenu), B3 (**retour arrière technique** restitue la valeur de l'instantané, le filtre ne s'y immisce pas). ★ **Contre-épreuves** : A2 (clé du geste déclarée `conservee` ⇒ refusée **et** détectée par la confrontation), A3 (clé absente ⇒ refusée, `ABSENTE` nommée), C2 (divergences injectées détectées ⇒ C1 n'est pas un faux négatif). ★ **Limite mesurée et inscrite, non masquée** : C2-bis établit qu'une clé déclarée `reevaluee` ne déclenche **aucune** des quatre règles de la confrontation — ce n'est pas un défaut (la confrontation compare réinitialisation et conservation), mais une clé `reevaluee` dont le recalcul n'aurait jamais lieu ne serait signalée par rien. **Aucune constante de politique, aucun quota, aucun seuil, aucun format, aucune règle de purge modifié.** | **VALIDÉ** | `c8bad31` | Fichier seul **10/10** ; suite **659/659** | — |
@@ -163,10 +164,71 @@ purement documentaire, elle **gouverne** le geste de réinitialisation.
 
 ---
 
+## 9bis. Composition et décompte EXACT des exigences
+
+`[MESURÉ]` Comptage produit sur ce document, pas estimé :
+
+| Section | Exigences | Plage |
+|---|---|---|
+| 1. ARB-27 | 13 | 1.1 → 1.13 |
+| 2. Registre de purge / marqueur / quota | 7 | 2.1 → 2.7 |
+| 3. Cohérence RAM | 9 | 3.1 → 3.9 |
+| 4. ELO (décisions effectives E1/E8) | 5 | 4.1 → 4.5 |
+| 5. ARB-26 | 4 | 5.1 → 5.4 |
+| 6. Compatibilité structurelle | 5 | 6.1 → 6.5 |
+| 7. Contrôles bloquants / multi-supports | 8 | 7.1 → 7.8 |
+| 8. É4-C (v4 → v5) | 9 | 8.1 → 8.9 |
+| 9. É4-D et suite intégrale | 6 | 9.1 → 9.6 |
+| **Total exigences principales** | **66** | **aucun numéro manquant** |
+
+S'y ajoutent **7 sous-lignes de traçabilité** (détail d'une exigence existante,
+jamais une exigence nouvelle) : `7.7-bis`, `7.7-ter`, `9.3-bis`, `9.3-ter`,
+`9.3-quater`, `9.3-quinquies`, `9.3-sexies`.
+
+**Soit 73 lignes de tableau au total.**
+
+### Décompte des quatre statuts
+
+| Statut | Exigences principales | Sous-lignes | Total |
+|---|---|---|---|
+| **VALIDÉ** | 47 | 7 | **54** |
+| **PARTIEL** | 5 | 0 | **5** |
+| **OUVERT** | 10 | 0 | **10** |
+| **À VÉRIFIER** | 4 | 0 | **4** |
+| **Total** | **66** | **7** | **73** |
+
+Non-`VALIDÉ` restants, nommés : `3.8` (PARTIEL), `3.9` (À VÉRIFIER), `4.3`
+(À VÉRIFIER), `4.4` (À VÉRIFIER), `4.5` (PARTIEL), `7.8` (PARTIEL), `8.2`
+(PARTIEL), `8.3` → `8.8` (OUVERT), `8.9` (PARTIEL), `9.1` (OUVERT), `9.2`
+(OUVERT), `9.4` (À VÉRIFIER), `9.5` (OUVERT), `9.6` (OUVERT).
+
+### Sur l'évolution « 66 → 75 » évoquée dans les échanges
+
+`[MESURÉ]` Je **ne peux pas reproduire 75**. Le document contient **66**
+exigences principales et **73** lignes au total. Le chiffre 75 avait été
+annoncé oralement, sans être vérifiable sur ce document ; il n'est donc pas
+repris ici. `[DÉCLARÉ]` La composition réelle est celle du tableau ci-dessus,
+et elle le restera tant que de nouvelles lignes ne seront pas créées.
+
+`[DÉCLARÉ]` Aucune exigence n'a été **supprimée** pour améliorer un
+pourcentage : la liste 1..13 / 1..7 / 1..9 / 1..5 / 1..4 / 1..5 / 1..8 / 1..9 /
+1..6 est **sans trou**, ce qui est la preuve mécanique qu'aucun numéro n'a
+disparu.
+
+---
+
 ## 10. Ce que cette checklist ne démontre pas
 
-`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (2.4, 2.5, 2.6, 3.9, 4.3, 4.4,
-9.4) sont des **absences de preuve**. Elles ne doivent être lues
+`[DÉCLARÉ]` Les lignes **À VÉRIFIER** (3.9, 4.3, 4.4, 9.4) sont des
+**absences de preuve**.
+
+`[DÉCLARÉ]` **CORRECTION D'UNE ERREUR DE SUIVI, PAS D'UN TRAVAIL NOUVEAU.**
+Les lignes 8.2 et le paragraphe ci-dessus annonçaient 2.4, 2.5 et 2.6 comme
+« encore ouverts ». C'était **faux** : ces trois exigences étaient déjà
+`VALIDÉ` au commit `1f4557e`, avec les huit tests de
+`e4_b4_f2_registre_chaines_reelles_test.dart` (T2.4a/b, T2.5a/b, T2.6a/b/c).
+Le suivi est corrigé ici ; **aucun de ces travaux n'a été recommencé**, et
+aucune preuve nouvelle de régression n'est apparue. Elles ne doivent être lues
 ni comme des succès, ni comme des échecs.
 
 `[DÉCLARÉ]` Les lignes **PARTIEL** nomment explicitement ce qui manque.

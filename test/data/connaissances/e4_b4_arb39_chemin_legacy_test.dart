@@ -909,11 +909,30 @@ void main() {
       expect(bilan.reussi, isTrue,
           reason: 'bilan : ${bilan.resultats.join(" | ")}');
 
-      expect(elo.instantaneRatingsRam['I2|PLAT']?.rating, 1000.0,
-          reason: '★ ARB-39 exige que le service concerné UTILISE l\'état '
-              'rétabli : sans ce rechargement, la RAM resterait sur 2000.0, '
-              'un état qui n\'existe plus sur le disque. '
-              'Observé : ${elo.instantaneRatingsRam['I2|PLAT']?.rating}');
+      // ★ CONCORDANCE EXPLICITE RAM ↔ DISQUE SUR L'ÉTAT ANTÉRIEUR AUTHENTIQUE.
+      //
+      //   ⚠️ CORRECTION DE MA RÉDACTION (pas du test) : j'avais écrit « un état
+      //      qui n'existe plus sur le disque » à propos de la valeur 1000.0.
+      //      C'est FAUX et c'était ambigu : après le retour arrière, 1000.0 est
+      //      précisément l'état antérieur AUTHENTIQUE, et il EST sur le disque.
+      //      Ce qui n'existe plus, c'est **2000.0** — la valeur écrite par la
+      //      restauration puis défaite. Le raisonnement du test était juste, sa
+      //      phrase était fausse.
+      //
+      //   Les deux assertions ci-dessous doivent être lues ENSEMBLE : c'est
+      //   leur conjonction qui démontre la concordance, pas l'une seule.
+      final disque = (await depot.lireElo('I2|PLAT'))!.rating;
+      final ram = elo.instantaneRatingsRam['I2|PLAT']?.rating;
+      expect(disque, 1000.0,
+          reason: 'le disque porte l\'état antérieur authentique');
+      expect(ram, 1000.0,
+          reason: '★ la RAM doit porter la MÊME valeur : sans ce rechargement '
+              'elle resterait sur 2000.0, valeur écrite par la restauration '
+              'puis défaite par le retour arrière. '
+              'Observé : RAM=$ram / disque=$disque');
+      expect(ram, disque,
+          reason: '★ CONCORDANCE : RAM et disque doivent désigner le MÊME état '
+              'après retour arrière ET resynchronisation');
     });
 
     test('I3 — CONTRE-ÉPREUVE : sans appel au coordinateur, la RAM reste '

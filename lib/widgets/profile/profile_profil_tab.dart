@@ -18,6 +18,40 @@ import '../../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant
 import '../../screens/widget_setup_screen.dart';
 
 
+/// ★ ARB-39 §2 — LE VERDICT MÉMOIRE, RENDU LISIBLE PAR L'INTERFACE.
+///
+/// POURQUOI CETTE FONCTION EXISTE, SÉPARÉE DU DIALOGUE :
+///   elle est la seule partie de l'affichage qui PORTE UNE DÉCISION, et une
+///   fonction pure est la seule forme vérifiable sans monter un widget. Sans
+///   cette extraction, la correction ci-dessous ne serait démontrable que par
+///   lecture de code — c'est-à-dire pas démontrable.
+///
+/// DÉFAUT MESURÉ AVANT CORRECTION : `BackupService` calculait `memoireEnEchec`
+/// (`backup_service.dart:2128` et `:2638`) et l'exposait par
+/// `memoireResynchronisee`, mais le dialogue de résultat ne lisait NI ce
+/// getter, NI `avertissementMemoire`, NI `avertissementsMemoire`. Il affichait
+/// donc toujours « ✅ Vos données sont disponibles immédiatement », y compris
+/// quand un service était resté sur l'ancien état — pour une application
+/// DÉJÀ OUVERTE, c'est-à-dire précisément le cas où le blocage du prochain
+/// démarrage ne protège plus l'utilisateur en train de travailler.
+///
+/// ⚠️ CE QUE CETTE FONCTION NE FAIT PAS : elle ne décide d'aucune
+///    récupération, ne modifie aucune donnée, ne relance aucun service et
+///    n'invente aucune politique. Elle DIT l'état que le service a mesuré.
+String messageEtatMemoirePourAffichage(ImportResult result) {
+  if (result.memoireResynchronisee) {
+    return '✅ Vos données sont disponibles immédiatement.';
+  }
+  final detail = result.avertissementMemoire;
+  return '⚠️ MÉMOIRE PARTIELLEMENT RESYNCHRONISÉE.\n'
+      'Les données enregistrées ont bien été restaurées, mais au moins un '
+      'service n\'a pas relu l\'état restauré : certaines valeurs affichées '
+      'peuvent être périmées.\n'
+      'Redémarrez l\'application avant de poursuivre ; ne relancez pas '
+      'd\'apprentissage sur cet état.'
+      '${detail == null || detail.isEmpty ? '' : '\n$detail'}';
+}
+
 // Onglet Profil/Paramètres du ProfileScreen
 
 class ProfileProfilTab extends StatefulWidget {
@@ -1762,7 +1796,8 @@ class ProfileBackupSectionState extends State<ProfileBackupSection> {
               '🧠 ${result.nbPronosticsIA} pronostics IA restaurés.\n'
               '🔔 ${result.nbAlertes} alertes restaurées.\n\n'
               '📅 Backup du : ${result.dateBackupLisible}\n\n'
-              '✅ Vos données sont disponibles immédiatement.'
+              // ★ ARB-39 §2 — voir `messageEtatMemoirePourAffichage`.
+              '${messageEtatMemoirePourAffichage(result)}'
               // ★ A7 (3.2) — C5 : le volet ELO a son PROPRE verdict.
               // Deux informations distinctes, jamais fusionnées :
               //   1. la restauration générale a réussi (✅ ci-dessus) ;
