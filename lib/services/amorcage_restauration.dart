@@ -48,6 +48,8 @@ import 'package:flutter/foundation.dart';
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_sauvegarde/restaurateur.dart';
+import 'coordination_restauration.dart';
+import 'coordinateur_resynchronisation_ram.dart';
 import 'reprise_restauration_service.dart';
 
 /// Issue de l'amorçage, pour `main.dart` et pour l'écran de récupération.
@@ -170,9 +172,11 @@ class AmorcageRestauration {
     Future<bool> Function()? ouvreur,
     Future<String?> Function(DepotSqlite depot)? lecteurSuspendu,
     Future<BilanRepriseDemarrage> Function()? reprise,
+    Future<bool> Function()? resynchroniseur,
   })  : _ouvreur = ouvreur,
         _lecteurSuspendu = lecteurSuspendu,
-        _reprise = reprise;
+        _reprise = reprise,
+        _resynchroniseur = resynchroniseur;
 
   /// Instance de production, utilisée par `main.dart`.
   static final AmorcageRestauration instance = AmorcageRestauration();
@@ -185,7 +189,20 @@ class AmorcageRestauration {
   final Future<String?> Function(DepotSqlite depot)? _lecteurSuspendu;
   final Future<BilanRepriseDemarrage> Function()? _reprise;
 
+  /// ★ ARB-40 §5 — resynchronisation des mémoires, utilisée comme PREUVE DE
+  /// COHÉRENCE avant de lever une suspension durable. Injectable pour les
+  /// tests, comme les trois autres portes ci-dessus.
+  final Future<bool> Function()? _resynchroniseur;
+
   VerdictAmorcage? _dernier;
+
+  /// ★ ARB-40 §5 — journal des décisions de PROTECTION (levée ou maintien).
+  ///
+  /// ⚠️ SÉPARÉ DE [dernier], ET C'EST DÉLIBÉRÉ : le verdict d'amorçage ne dit
+  ///    rien de la suspension durable, qui est une décision d'une autre nature.
+  ///    Les confondre rendrait impossible de démontrer, test à l'appui, LAQUELLE
+  ///    des deux protections a réellement agi.
+  final List<String> journal = <String>[];
 
   /// Dernier verdict rendu, pour l'interface et le journal.
   VerdictAmorcage? get dernier => _dernier;
@@ -280,7 +297,85 @@ class AmorcageRestauration {
 
     final v = _decider(bilan: bilan, avant: avant, apres: apres);
     _dernier = v;
+
+    // ── 5. ★ ARB-40 §5 — LA PROTECTION EST RELÂCHÉE ICI SI, ET SEULEMENT SI,
+    //      L'ÉTAT EST DÉMONTRÉ SAIN.
+    //
+    //  POURQUOI À CET ENDROIT PRÉCIS : c'est le seul point d'exécution qui
+    //  dispose à la fois (a) du verdict de reprise persistant et (b) d'un état
+    //  de stockage ouvert et vérifié. Le faire ailleurs — dans un écran, un
+    //  minuteur, un producteur — serait exactement la « libération arbitraire »
+    //  qu'ARB-40 §3 interdit.
+    //
+    //  ⚠️ CE N'EST PAS UNE SECONDE DÉCISION : le verdict est déjà rendu par
+    //     `_decider()`, qui n'est pas modifié. On CONSOMME ce verdict pour
+    //     accorder ou refuser la levée. Aucune règle n'est réécrite ici.
+    //
+    //  ⚠️ UNE LEVÉE N'A JAMAIS LIEU SANS PREUVE DE COHÉRENCE MÉMOIRE : ARB-40
+    //     §5 impose « après récupération réussie ET vérification de la cohérence
+    //     persistante ET RAM ». Une resynchronisation en échec laisse donc la
+    //     suspension posée, même si les données persistantes sont saines.
+    await _relacherProtectionSiSain(v);
     return v;
+  }
+
+  /// Décide de la levée de la suspension durable, et laisse une trace.
+  ///
+  /// Isolé de [executer] pour être lisible ligne à ligne. Ne lève jamais.
+  Future<void> _relacherProtectionSiSain(VerdictAmorcage v) async {
+    final coordination = CoordinationRestauration.instance;
+    if (!coordination.suspenduDurablement) return;
+
+    if (!v.autoriseFonctionnementNormal) {
+      // Récupération non aboutie : on CONSERVE tout, et on le dit. Aucun
+      // reset, aucune suppression d'acquis (ARB-40 §5).
+      journal.add(
+        'ARB-40 §5 — récupération non aboutie (${v.motif}) : suspension '
+        'durable CONSERVÉE, éléments de récupération intacts.',
+      );
+      return;
+    }
+
+    final memoireOk = await _verifierCoherenceMemoire();
+    if (!memoireOk) {
+      journal.add(
+        'ARB-40 §5 — données persistantes saines MAIS mémoire non cohérente : '
+        'suspension durable CONSERVÉE (ARB-40 §4).',
+      );
+      return;
+    }
+
+    if (coordination.leverSuspensionDurable(
+      par: 'AmorcageRestauration (récupération vérifiée)',
+    )) {
+      journal.add(
+        'ARB-40 §5 — cohérence persistante ET mémoire confirmées : suspension '
+        'durable levée, fonctionnement normal autorisé.',
+      );
+    }
+  }
+
+  /// ★ ARB-40 §4/§5 — preuve de cohérence mémoire, ou `false` si elle ne peut
+  /// pas être établie.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS, et rend `false` sur exception : une preuve impossible
+  ///    n'autorise pas la levée. C'est le sens sûr exigé par ARB-40 §1.
+  Future<bool> _verifierCoherenceMemoire() async {
+    try {
+      final resynchroniseur = _resynchroniseur;
+      if (resynchroniseur != null) return await resynchroniseur();
+      final bilan =
+          await CoordinateurResynchronisationRam.instance.resynchroniser(
+        motif: 'récupération au démarrage (ARB-40 §5)',
+      );
+      return bilan.reussi;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[Amorcage] ARB-40 §5 — preuve de cohérence mémoire '
+            'IMPOSSIBLE ($e) : la suspension durable n\'est pas levée');
+      }
+      return false;
+    }
   }
 
   /// Table de décision. Elle est séparée de [executer] pour être lisible et

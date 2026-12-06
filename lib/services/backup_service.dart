@@ -120,6 +120,7 @@
 //     v9.0 : +ia_quasi_gros_paris_v1 (Gros paris à surveiller + Quasi gagnants — non recalculable)
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -148,6 +149,8 @@ import 'data_refresh_service.dart'; // ★ B5c-RDR-01-b
 import 'zone_turf_service.dart'; // ★ B5c-RDR-01-b
 // ★ R21 §10.1 — resynchronisation de la surveillance après restauration.
 import 'surveillance_elo_coordination.dart';
+// ★ ARB-39 §2 (raccordement manquant) — la période critique de restauration.
+import 'coordination_restauration.dart';
 
 // ★ ENSEMBLE 4 — nouveau système de sauvegarde/restauration.
 import '../data/connaissances/_adapters/pont_elo.dart';
@@ -1820,12 +1823,15 @@ class BackupService {
 
       // Le FORMAT est déterminé par le CONTENU, pas par l'extension : un
       // fichier renommé à la main doit quand même être traité correctement.
-      const format = FormatSauvegarde();
-      final verif = format.verifier(contenu);
-      if (verif.formatReconnu && !verif.legacy) {
-        return await _restaurerDepuisConteneur(verif, contenu);
-      }
-      return await _restaurerDepuisJson(contenu);
+      //
+      // ★ ARB-40 §3 — TOUTE RESTAURATION PASSE PAR LE MÊME POINT D'ENTRÉE.
+      //   DÉFAUT MESURÉ AVANT CORRECTION : `importerDepuisFichier()` appelait
+      //   les deux chemins privés DIRECTEMENT (ici même), en court-circuitant
+      //   `restaurerDepuisContenu()`. Toute période critique ouverte dans ce
+      //   dernier aurait donc été ignorée par la production — le raccordement
+      //   aurait existé pour les tests seulement. Il n'existe plus qu'un seul
+      //   aiguillage, celui de `restaurerDepuisContenu()`.
+      return await restaurerDepuisContenu(contenu);
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] Import ERREUR : $e');
       return ImportResult(succes: false, erreur: e.toString());
@@ -1839,19 +1845,188 @@ class BackupService {
   /// par le contenu, `.ptg` ou JSON historique), sans passer par le sélecteur de
   /// fichiers natif — indisponible en test. Aucune logique n'est dupliquée ici :
   /// la méthode appelle les mêmes chemins privés que la production.
+  ///
+  /// ★ ARB-40 — C'EST ICI QUE LA PROTECTION EST ACQUISE ET RELÂCHÉE.
+  ///
+  ///   POURQUOI CE POINT PRÉCIS, ET PAS UN AUTRE :
+  ///     · c'est le SEUL chemin d'entrée de restauration par contenu — que
+  ///       `importerDepuisFichier()` y passe désormais le rend exclusif ;
+  ///     · il englobe TOUTE la séquence exigée par ARB-40 §3 : capture de
+  ///       l'état de récupération, application, contrôles, retour arrière
+  ///       éventuel, resynchronisation RAM, validation finale. Aucune de ces
+  ///       étapes n'est hors période.
+  ///
+  ///   ⚠️ LA PÉRIODE CRITIQUE EST TOUJOURS REFERMÉE (ressource technique), MAIS
+  ///      ELLE N'AUTORISE AUCUNE REPRISE : la décision de lever la protection
+  ///      est prise SÉPARÉMENT, sur le verdict d'intégrité, après que la
+  ///      resynchronisation s'est prononcée. Voir `_deciderProtection`.
   Future<ImportResult> restaurerDepuisContenu(String contenu) async {
-    const format = FormatSauvegarde();
-    final verif = format.verifier(contenu);
-    if (verif.formatReconnu && !verif.legacy) {
-      return _restaurerDepuisConteneur(verif, contenu);
-    }
-    if (!verif.lisible) {
+    final coordination = CoordinationRestauration.instance;
+
+    // ── 1. ACQUISITION DE LA PÉRIODE CRITIQUE ──────────────────────────────
+    // `suspendre()` attend que les écritures EN VOL retombent à zéro
+    // (ARB-40 §3 : « la protection doit attendre les écritures déjà en
+    // cours ») et refuse toute nouvelle autorisation de producteur.
+    final JetonSuspension jeton;
+    try {
+      jeton = await coordination.suspendre(motif: 'restauration par contenu');
+    } on StateError catch (e) {
+      // Une période est DÉJÀ ouverte : une autre restauration est en cours.
+      // Deux restaurations simultanées ne peuvent pas partager la même
+      // mémoire — refuser est le seul comportement non destructif.
       return ImportResult(
         succes: false,
-        erreur: 'contenu illisible : ${verif.messages.join(" ; ")}',
+        erreur: 'restauration impossible : une autre opération est déjà en '
+            'cours sur les données de l\'application ($e)',
+        protectionMaintenue: coordination.suspenduDurablement,
+      );
+    } on TimeoutException catch (e) {
+      // Des écritures ne se sont pas terminées dans le délai borné. Écrire
+      // maintenant reviendrait à écraser un état que ces écritures modifient.
+      return ImportResult(
+        succes: false,
+        erreur: 'restauration impossible : des écritures étaient toujours en '
+            'cours après le délai d\'attente ($e). Aucune donnée n\'a été '
+            'modifiée.',
+        protectionMaintenue: coordination.suspenduDurablement,
       );
     }
-    return _restaurerDepuisJson(contenu);
+
+    ImportResult resultat;
+    try {
+      // ── 2. EXÉCUTION ─────────────────────────────────────────────────────
+      const format = FormatSauvegarde();
+      final verif = format.verifier(contenu);
+      if (verif.formatReconnu && !verif.legacy) {
+        resultat = await _restaurerDepuisConteneur(verif, contenu);
+      } else if (!verif.lisible) {
+        resultat = ImportResult(
+          succes: false,
+          erreur: 'contenu illisible : ${verif.messages.join(" ; ")}',
+        );
+      } else {
+        resultat = await _restaurerDepuisJson(contenu);
+      }
+    } finally {
+      // ⚠️ CE `finally` NE REND PAS LA MAIN À L'APPLICATION. Il libère la
+      //    période critique — une ressource technique qui doit l'être quoi
+      //    qu'il arrive, sinon plus aucune nouvelle tentative ne serait
+      //    possible. La suspension durable, elle, est un VERDICT et n'est pas
+      //    touchée ici (ARB-40 §3).
+      coordination.reparer(jeton);
+    }
+
+    // ── 3. DÉCISION DE PROTECTION, SUR LE VERDICT ──────────────────────────
+    return _appliquerVerdictIntegrite(resultat);
+  }
+
+  /// ★ ARB-40 §1/§4/§5 — LA PROTECTION EST DÉCIDÉE PAR LE VERDICT, PAS PAR UN
+  /// `finally`.
+  ///
+  /// Les quatre issues d'ARB-40 §1, et ce qu'elles déclenchent :
+  ///
+  ///   A. **Refus avant écriture** (catégorie A) → rien à maintenir. Un fichier
+  ///      simplement invalide ne doit JAMAIS condamner l'application.
+  ///   B. **Restauration réussie** (catégorie B) → si la resynchronisation RAM
+  ///      a réussi, la suspension durable précédente est LEVÉE : l'état est
+  ///      sain et cohérent. Si elle a échoué, catégorie D s'applique.
+  ///   C. **Échec + retour arrière réussi** (catégorie C) → les données sont
+  ///      revenues à leur état antérieur, donc l'intégrité persistante est
+  ///      rétablie : rien à maintenir. ⚠️ Mais la RAM ne l'est pas
+  ///      automatiquement (mesuré : après un retour arrière, la RAM portait
+  ///      encore les valeurs écrites par la restauration défaite) — la
+  ///      resynchronisation ci-dessous s'en charge.
+  ///   D. **Intégrité indéterminée ou resynchronisation partielle** →
+  ///      suspension durable POSÉE. C'est le seul cas où l'application ne doit
+  ///      pas reprendre un fonctionnement normal.
+  ///
+  /// ⚠️ LE CAS D COUVRE AUSSI « restauration persistante réussie MAIS
+  ///    resynchronisation échouée », exigé explicitement par ARB-40 §4 : la
+  ///    validation définitive ne doit pas intervenir avant confirmation de la
+  ///    cohérence requise. Les données sont saines, la MÉMOIRE ne l'est pas —
+  ///    et c'est la mémoire que les services exploitent.
+  ImportResult _appliquerVerdictIntegrite(ImportResult resultat) {
+    final coordination = CoordinationRestauration.instance;
+
+    // ── Sauvegarde AVANT le verdict : une restauration qui échoue AVANT toute
+    //    écriture (fichier invalide, conteneur altéré, instantané impossible)
+    //    n'améliore ni ne dégrade un état antérieur déjà incohérent. Lever la
+    //    protection dans ce cas reviendrait à blanchir un état qu'aucune
+    //    opération n'a réparé.
+    if (resultat.issueRefusAvantEcriture) {
+      if (kDebugMode) {
+        debugPrint('[Backup] ARB-40 A — refus avant écriture : l\'application '
+            'reste opérationnelle'
+            '${coordination.suspenduDurablement ? " (protection antérieure "
+                "CONSERVÉE : aucun état n'a été réparé)" : ""}');
+      }
+      return resultat;
+    }
+
+    // ── Catégorie D : intégrité indéterminée, ou mémoire non resynchronisée.
+    if (!resultat.integriteSaine) {
+      final motif = !resultat.memoireResynchronisee
+          ? 'la resynchronisation des mémoires RAM a ÉCHOUÉ'
+          : 'l\'état des données n\'est pas établi (retour arrière échoué ou '
+              'opération non qualifiée)';
+      coordination.suspendreDurablement(
+        motif: motif,
+        origine: 'BackupService.restaurerDepuisContenu',
+      );
+      _journaliserProtection(
+        etape: 'protection_maintenue',
+        statut: 'suspendu',
+        detail: 'ARB-40 D — $motif. Aucune mutation RAM ni écriture '
+            'persistante de producteur n\'est autorisée ; la récupération doit '
+            'confirmer la cohérence avant toute reprise.',
+      );
+      return resultat.copieAvecProtection(protectionMaintenue: true);
+    }
+
+    // ── Catégories B et C : l'état est sain ET la mémoire est en accord.
+    //    La protection est levée — mais SEULEMENT si elle avait été posée. Le
+    //    retour dit explicitement si une levée a eu lieu : présenter une
+    //    absence de suspension comme une validation serait un faux succès.
+    final levee = coordination.leverSuspensionDurable(
+      par: 'BackupService (restauration validée)',
+    );
+    if (levee) {
+      _journaliserProtection(
+        etape: 'protection_levee',
+        statut: 'termine',
+        detail: 'ARB-40 §5 — cohérence persistante ET mémoire confirmées : la '
+            'suspension durable est levée, le fonctionnement normal peut '
+            'reprendre.',
+      );
+    }
+    return resultat;
+  }
+
+  /// Journalise une décision de protection. Ne lève jamais : un journal
+  /// indisponible ne doit pas changer un verdict de sécurité.
+  void _journaliserProtection({
+    required String etape,
+    required String statut,
+    required String detail,
+  }) {
+    final depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) return;
+    // Volontairement non attendu : cette trace ne doit jamais retarder ni
+    // faire échouer la décision qui vient d'être prise.
+    unawaited(
+      depot
+          .journaliser(
+            operation: 'restauration_protection',
+            etape: etape,
+            statut: statut,
+            detail: detail,
+          )
+          .catchError((Object e) {
+        if (kDebugMode) {
+          debugPrint('[Backup] journal de protection non écrit : $e');
+        }
+      }),
+    );
   }
 
   @visibleForTesting
@@ -2021,6 +2196,11 @@ class BackupService {
         succes: false,
         version: 'ptg/${verif.manifeste?.versionFormat ?? "?"}',
         erreur: resultat.erreur,
+        // ★ ARB-40 §1 — L'ISSUE MESURÉE PAR LE RESTAURATEUR EST PUBLIÉE TELLE
+        //   QUELLE. La déduire ici de `succes: false` serait une supposition :
+        //   un refus avant écriture et un retour arrière échoué ont le même
+        //   `succes`, et des conséquences opposées sur la protection.
+        issueIntegrite: resultat.issueIntegrite,
       );
     }
 
@@ -2126,6 +2306,9 @@ class BackupService {
       //   sur un echec : le getter lit `_memoireEnEchec`, pas le texte.
       avertissementsMemoire: bilanRam.avertissements,
       memoireEnEchec: !bilanRam.reussi,
+      // ★ ARB-40 §1 — restauré et contrôlé : catégorie B, sous réserve de la
+      //   resynchronisation (dont l'échec fait basculer en catégorie D).
+      issueIntegrite: resultat.issueIntegrite,
     );
   }
 
@@ -2636,10 +2819,25 @@ class BackupService {
         // ★ ARB-32 §4 — idem chemin JSON : les deux notions sont separees.
         avertissementsMemoire: bilanRam.avertissements,
         memoireEnEchec: !bilanRam.reussi,
+        // ★ ARB-40 §1 — le chemin JSON a écrit en SharedPreferences puis a
+        //   resynchronisé : si l'écriture a été atteinte, l'état est `applique`
+        //   (catégorie B). Un échec AVANT la première écriture sort par le
+        //   `catch` plus bas, qui rend `refusAvantEcriture`.
+        issueIntegrite: IssueIntegrite.applique,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('[Backup] Parsing JSON : $e');
-      return ImportResult(succes: false, erreur: 'Fichier corrompu : $e');
+      return ImportResult(
+        succes: false,
+        erreur: 'Fichier corrompu : $e',
+        // ★ ARB-40 §1 — une exception peut survenir APRÈS des écritures
+        //   SharedPreferences (une clé mal typée, par exemple). On ne peut donc
+        //   pas affirmer « rien n'a été touché ». L'issue sûre est
+        //   `integriteIndeterminee` : elle posera la suspension durable, ce qui
+        //   est le comportement exigé par ARB-40 §1 pour un état NON ÉTABLI
+        //   (« un état indéterminé ne doit jamais être présumé sain »).
+        issueIntegrite: IssueIntegrite.integriteIndeterminee,
+      );
     }
   }
 
@@ -3354,6 +3552,91 @@ class ImportResult {
   ///   `avertissementMemoire` et dans `avertissementsMemoire`.
   bool get memoireResynchronisee => !_memoireEnEchec;
 
+  // ── ★ ARB-40 — VOlet INTÉGRITÉ : CE QUE L'OPÉRATION LAISSE DERRIÈRE ELLE ──
+  //
+  //  ⚠️ POURQUOI `succes` NE SUFFIT PAS, ET POURQUOI LA PROTECTION NE PEUT PAS
+  //     SE DÉDUIRE DE CE SEUL BOOLÉEN :
+  //
+  //    `succes == false` recouvre QUATRE situations que le code doit
+  //    distinguer pour décider s'il a le droit de rendre la main à
+  //    l'application (ARB-40 §1) :
+  //      · contenu illisible ou conteneur altéré → RIEN n'a été touché ;
+  //      · instantané impossible                → RIEN n'a été touché ;
+  //      · échec + retour arrière réussi        → état antérieur rétabli ;
+  //      · échec + retour arrière ÉCHOUÉ        → état MIXTE, intégrité
+  //                                               indéterminée.
+  //    Condamner l'application sur les deux premières serait une faute : un
+  //    fichier simplement invalide figerait l'application à vie.
+  //
+  //    La distinction est donc portée par `_issueIntegrite`, alimentée par le
+  //    restaurateur lui-même, jamais devinée ici.
+  final IssueIntegrite _issueIntegrite;
+
+  /// Issue d'intégrité de l'opération. Voir [IssueIntegrite].
+  IssueIntegrite get issueIntegrite => _issueIntegrite;
+
+  /// Vrai si l'opération n'a touché à AUCUNE donnée.
+  bool get issueRefusAvantEcriture =>
+      _issueIntegrite == IssueIntegrite.refusAvantEcriture;
+
+  /// Vrai si l'état laissé derrière est sain ET en accord avec la mémoire.
+  ///
+  /// ⚠️ CRITÈRE, ET IL EST VOLONTAIREMENT RESTRICTIF : les données doivent
+  ///    être soit intactes (refus avant écriture), soit rétablies (retour
+  ///    arrière réussi), soit appliquées ET resynchronisées. Tout le reste —
+  ///    y compris une restauration persistante réussie dont la mémoire n'a pas
+  ///    suivi — n'autorise pas la reprise normale (ARB-40 §4).
+  bool get integriteSaine {
+    switch (_issueIntegrite) {
+      case IssueIntegrite.refusAvantEcriture:
+        return true;
+      case IssueIntegrite.defait:
+        // État antérieur rétabli. La mémoire doit elle aussi avoir suivi :
+        // après un retour arrière, elle portait encore les valeurs écrites
+        // puis défaites, et c'est un défaut MESURÉ (cf. groupe I).
+        return memoireResynchronisee;
+      case IssueIntegrite.applique:
+        return memoireResynchronisee;
+      case IssueIntegrite.integriteIndeterminee:
+        return false;
+    }
+  }
+
+  /// Vrai si une suspension durable est active APRÈS cette opération.
+  ///
+  /// ⚠️ Ce champ est renseigné par `BackupService`, APRÈS la décision de
+  ///    protection. Il n'est jamais déduit par l'appelant : une valeur
+  ///    supposée serait exactement le genre de faux succès qu'ARB-40 interdit.
+  final bool protectionMaintenue;
+
+  /// Copie avec le verdict de protection renseigné.
+  ///
+  /// Sert à publier un résultat dont TOUS les champs mesurés sont conservés :
+  /// seule la décision de protection est ajoutée.
+  ImportResult copieAvecProtection({required bool protectionMaintenue}) =>
+      ImportResult(
+        succes: succes,
+        nbClesRestaurees: nbClesRestaurees,
+        nbParis: nbParis,
+        nbPronosticsIA: nbPronosticsIA,
+        nbIA: nbIA,
+        nbAlertes: nbAlertes,
+        nbAlertesCles: nbAlertesCles,
+        nbWidget: nbWidget,
+        nbConfigIA: nbConfigIA,
+        nbProfil: nbProfil,
+        dateBackup: dateBackup,
+        version: version,
+        erreur: erreur,
+        nbEloRestaures: nbEloRestaures,
+        avertissementElo: avertissementElo,
+        avertissementMemoire: avertissementMemoire,
+        avertissementsMemoire: avertissementsMemoire,
+        memoireEnEchec: _memoireEnEchec,
+        issueIntegrite: _issueIntegrite,
+        protectionMaintenue: protectionMaintenue,
+      );
+
   /// Avertissements non bloquants (donnee legitimement absente, etc.).
   final List<String> avertissementsMemoire;
 
@@ -3378,7 +3661,10 @@ class ImportResult {
     this.avertissementMemoire,
     this.avertissementsMemoire = const <String>[],
     bool memoireEnEchec = false,
-  }) : _memoireEnEchec = memoireEnEchec;
+    IssueIntegrite issueIntegrite = IssueIntegrite.refusAvantEcriture,
+    this.protectionMaintenue = false,
+  })  : _memoireEnEchec = memoireEnEchec,
+        _issueIntegrite = issueIntegrite;
 
   String get dateBackupLisible {
     if (dateBackup == null) return 'inconnue';

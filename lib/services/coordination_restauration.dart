@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  CHANTIER 56 / LOT 1 — ARB-29 §4
+//  CHANTIER 56 / LOT 1 — ARB-29 §4, puis ★ ARB-40 — SUSPENSION À CHAUD
 //  COORDINATION NON DESTRUCTIVE DES OPERATIONS SUR LA MEMOIRE PARTAGEE
 //
 //  POURQUOI CE FICHIER EXISTE
@@ -9,19 +9,45 @@
 //    suffit pas. » Il faut donc un mécanisme que les PRODUCTEURS respectent
 //    réellement — pas un drapeau privé.
 //
-//  CE QUI EXISTAIT DÉJÀ, ET QUI N'ÉTAIT PAS UN VERROU D'EXÉCUTION
+//  ★ ARB-40 — DEUX ÉTATS DISTINCTS, ET C'EST LA CORRECTION DÉCISIVE
 //
-//    `kMetaRestaurationEnCours` (restaurateur.dart:319) est un marqueur
-//    PERSISTANT, écrit dans le dépôt. Il sert la reprise après interruption
-//    (processus tué au milieu d'une restauration). Mesuré : il ne bloque
-//    AUCUN appel de production — aucun producteur ne le consulte. Il ne peut
-//    donc pas servir de verrou d'exécution, et ARB-29 §4 le dit.
+//    DÉFAUT MESURÉ AVANT ARB-40 :
+//      `suspendre()` n'avait AUCUN appelant de production (mesuré : deux
+//      occurrences dans `lib/`, toutes deux des commentaires). Donc `_suspendu`
+//      valait TOUJOURS `false`, donc `demanderAutorisationEcriture()` répondait
+//      TOUJOURS `true`, donc AUCUN producteur n'a jamais été refusé. Le
+//      mécanisme existait, était testé, et ne protégeait rien en production.
+//      Seconde mesure, tout aussi décisive : `reparer()` était appelé dans un
+//      `finally`, donc la période se refermait TOUJOURS — y compris après un
+//      échec grave. Aucune protection ne pouvait donc survivre à une
+//      restauration ratée.
+//
+//    CE QUI EXISTE MAINTENANT, ET LA DIFFÉRENCE ENTRE LES DEUX ÉTATS :
+//
+//      1. LA PÉRIODE CRITIQUE (`suspendre` / `reparer`, état `suspendu`) est
+//         TEMPORAIRE. Elle couvre la durée d'une opération de restauration —
+//         capture de l'état de récupération, application, contrôles, retour
+//         arrière, resynchronisation RAM, validation. Elle est refermée dès que
+//         l'opération rend la main, QUE LE VERDICT SOIT BON OU MAUVAIS : c'est
+//         une ressource technique, pas une autorisation de reprise.
+//
+//      2. LA SUSPENSION DURABLE (`suspendreDurablement`, état
+//         `suspenduDurablement`) est PERSISTANTE EN MÉMOIRE. Elle n'est posée
+//         que dans les situations où l'intégrité des données persistantes ou
+//         des mémoires RAM ne peut PLUS être garantie (ARB-40 §1, catégorie D) :
+//         retour arrière échoué, ou resynchronisation partielle. Elle survit à
+//         la fermeture de la période critique, et elle n'est levée QUE par le
+//         responsable de la récupération, après validation (ARB-40 §3).
+//
+//    ⚠️ CONSÉQUENCE, ET C'EST LE POINT : refermer la période ne rend JAMAIS le
+//       fonctionnement normal. `reparer()` est appelé dans un `finally`, mais
+//       il ne touche QUE `_suspendu`. Rien, dans ce fichier, ne lève la
+//       suspension durable à la place du responsable.
 //
 //  CE QUE CE MÉCANISME GARANTIT — ET CE QU'IL NE GARANTIT PAS
 //
 //    ✅ Il empêche un PRODUCTEUR de commencer une écriture pendant la période
-//       critique : [suspendre] rend un jeton, tout producteur qui demande une
-//       autorisation pendant ce temps est REFUSÉ.
+//       critique OU pendant une suspension durable.
 //    ✅ Il empêche le COORDINATEUR de démarrer une resynchronisation pendant
 //       qu'une écriture est en cours : [suspendre] attend que le nombre
 //       d'écritures en vol retombe à zéro.
@@ -75,6 +101,10 @@ enum EtatCoordination {
 
   /// Une opération de restauration / resynchronisation est en cours.
   suspendu,
+
+  /// ★ ARB-40 — L'INTÉGRITÉ N'EST PLUS GARANTIE : la suspension est MAINTENUE
+  /// au-delà de la période critique, jusqu'à validation par récupération.
+  suspenduDurablement,
 
   /// La période critique n'a pas pu être obtenue dans le délai imparti.
   indisponible,
@@ -134,6 +164,15 @@ class CoordinationRestauration {
   int _nbRefus = 0;
   int get nbRefus => _nbRefus;
 
+  /// ★ ARB-40 — Nombre de refus opposés au titre de la SUSPENSION DURABLE.
+  ///
+  /// Distinct de [nbRefus] pour que la preuve soit lisible : `nbRefus` mesure
+  /// la période critique temporaire, celui-ci mesure la protection qui SURVIT
+  /// à l'échec. Les confondre rendrait impossible de démontrer lequel des deux
+  /// mécanismes a réellement refusé une écriture.
+  int _nbRefusDurable = 0;
+  int get nbRefusDurable => _nbRefusDurable;
+
   /// Nombre d'appels imbriqués reconnus comme appartenant à une opération déjà
   /// autorisée. Sert à prouver que la réentrance sert vraiment.
   int _nbImbrications = 0;
@@ -149,7 +188,46 @@ class CoordinationRestauration {
   String? _motifSuspension;
   String? get motifSuspension => _motifSuspension;
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-40 — SUSPENSION DURABLE, DISTINCTE DE LA PÉRIODE CRITIQUE
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  ⚠️ POURQUOI DEUX DRAPEAUX ET PAS UN SEUL :
+  //
+  //    La période critique est une RESSOURCE TECHNIQUE : elle doit être rendue
+  //    quoi qu'il arrive, sinon un blocage du coordinateur empêcherait toute
+  //    nouvelle tentative de récupération — exactement l'inverse du but.
+  //    La suspension durable est un VERDICT D'INTÉGRITÉ : elle ne doit être
+  //    levée que par celui qui a constaté le retour à un état sain.
+  //
+  //    Les confondre obligerait soit à ne jamais refermer la période (donc à
+  //    condamner l'application même sur un fichier simplement invalide), soit
+  //    à lever la suspension dans un `finally` (donc à ne rien protéger).
+  //    ARB-40 §3 tranche : « Un finally peut libérer les ressources
+  //    techniques nécessaires, mais ne doit pas autoriser automatiquement la
+  //    reprise du fonctionnement normal. »
+  bool _suspenduDurablement = false;
+  String? _motifSuspensionDurable;
+  DateTime? _dateSuspensionDurable;
+
+  /// Vrai si une incohérence non résolue interdit le fonctionnement normal.
+  bool get suspenduDurablement => _suspenduDurablement;
+
+  /// Motif de la suspension durable, `null` si aucune.
+  String? get motifSuspensionDurable => _motifSuspensionDurable;
+
+  /// Date de pose de la suspension durable, pour le journal et l'interface.
+  DateTime? get dateSuspensionDurable => _dateSuspensionDurable;
+
+  /// Vrai si une écriture de producteur doit être REFUSÉE à cet instant.
+  ///
+  /// Les deux causes sont volontairement réunies ici : un producteur n'a pas
+  /// à connaître la différence entre « restauration en cours » et « état
+  /// incohérent non résolu ». Dans les deux cas, écrire n'est pas permis.
+  bool get ecritureRefusee => _suspendu || _suspenduDurablement;
+
   EtatCoordination get etat {
+    if (_suspenduDurablement) return EtatCoordination.suspenduDurablement;
     if (_suspendu) return EtatCoordination.suspendu;
     return EtatCoordination.disponible;
   }
@@ -172,6 +250,17 @@ class CoordinationRestauration {
       porteur.profondeur++;
       _nbImbrications++;
       return true;
+    }
+    // ★ ARB-40 — LA SUSPENSION DURABLE REFUSE APRÈS LA FERMETURE DE LA PÉRIODE.
+    //   Sans cette seconde condition, la protection disparaîtrait dès que
+    //   `reparer()` a rendu la période critique, c'est-à-dire au pire moment.
+    if (_suspenduDurablement) {
+      _nbRefusDurable++;
+      if (kDebugMode) {
+        debugPrint('[Coordination] écriture refusée : SUSPENSION DURABLE '
+            '(${_motifSuspensionDurable ?? "sans motif"})');
+      }
+      return false;
     }
     if (_suspendu) {
       _nbRefus++;
@@ -220,6 +309,15 @@ class CoordinationRestauration {
       } finally {
         porteurExistant.profondeur--;
       }
+    }
+
+    if (_suspenduDurablement) {
+      _nbRefusDurable++;
+      if (kDebugMode) {
+        debugPrint('[Coordination] $operation : REPORTÉ — SUSPENSION DURABLE '
+            '(${_motifSuspensionDurable ?? "sans motif"})');
+      }
+      return lorsqueRefuse();
     }
 
     if (_suspendu) {
@@ -287,6 +385,20 @@ class CoordinationRestauration {
     }
 
     final jetonValide = jeton != null && jeton.estActif && _suspendu;
+
+    // ★ ARB-40 §5 — LA SUSPENSION DURABLE N'EST PAS UNE CONDAMNATION.
+    //
+    //   ⚠️ CE BLOC EST UNE DÉCISION, PAS UNE OMISSION. Sous suspension durable,
+    //      une opération interne portant un JETON VALIDE reste AUTORISÉE,
+    //      parce que ce jeton ne peut être obtenu qu'en ouvrant la période
+    //      critique — c'est-à-dire par le responsable de l'opération ou de la
+    //      récupération, et par lui seul. Refuser ce cas rendrait toute
+    //      récupération impossible : l'application resterait bloquée à vie,
+    //      ce qu'ARB-40 §5 interdit explicitement.
+    //
+    //   ⚠️ Un PRODUCTEUR ORDINAIRE n'obtient pas de jeton : il est refusé par
+    //      la branche `!jetonValide && _suspendu` ci-dessous, puis, période
+    //      fermée, par `executerEcriture`. La protection est donc intacte.
     if (!jetonValide && _suspendu) {
       // Une période critique est ouverte MAIS l'appelant n'apporte pas de jeton
       // valide : c'est un producteur ordinaire déguisé. On refuse.
@@ -299,7 +411,20 @@ class CoordinationRestauration {
     }
 
     if (!_suspendu) {
-      // Aucune période critique : rien à protéger, on exécute normalement.
+      // Aucune période critique. Mais ★ ARB-40 : une SUSPENSION DURABLE peut
+      // être active, et elle doit refuser un producteur ordinaire. Le contrôle
+      // est fait ici plutôt que dans `executerEcriture` pour que le refus soit
+      // compté au bon endroit et ne parte pas par la mauvaise porte.
+      if (_suspenduDurablement) {
+        _nbRefusDurable++;
+        if (kDebugMode) {
+          debugPrint('[Coordination] $operation : opération interne REFUSÉE — '
+              'SUSPENSION DURABLE active '
+              '(${_motifSuspensionDurable ?? "sans motif"})');
+        }
+        return lorsqueRefuse();
+      }
+      // Rien à protéger, on exécute normalement.
       return executerEcriture(
         operation: operation,
         action: action,
@@ -362,13 +487,75 @@ class CoordinationRestauration {
   /// Ferme la période critique.
   ///
   /// Idempotent : appeler deux fois ne lève pas et ne rouvre rien.
+  ///
+  /// ★ ARB-40 §3 — CE QU'ELLE NE FAIT **PAS**, ET QUI EST LE POINT DÉCISIF :
+  ///   elle ne lève JAMAIS la suspension durable. Refermer la période critique
+  ///   libère une ressource technique ; cela n'autorise aucune reprise du
+  ///   fonctionnement normal. Appeler cette méthode ne peut donc pas
+  ///   transformer un état incohérent en état exploitable, quel que soit
+  ///   l'endroit d'où elle est appelée — `finally` compris.
   void reparer(JetonSuspension jeton) {
     if (!_suspendu) return;
     _suspendu = false;
     _motifSuspension = null;
     if (kDebugMode) {
-      debugPrint('[Coordination] période critique REFERMÉE');
+      debugPrint('[Coordination] période critique REFERMÉE'
+          '${_suspenduDurablement ? " (SUSPENSION DURABLE MAINTENUE)" : ""}');
     }
+  }
+
+  /// ★ ARB-40 §1 (catégorie D) — POSE UNE SUSPENSION DURABLE.
+  ///
+  /// À appeler UNIQUEMENT quand l'intégrité n'est plus garantie : retour
+  /// arrière échoué, ou resynchronisation partielle. JAMAIS sur un refus avant
+  /// écriture (`ARB-40` §1 catégorie A) — un fichier simplement invalide ne
+  /// doit pas condamner l'application.
+  ///
+  /// ⚠️ Elle est CUMULATIVE et IDEMPOTENTE : le premier motif posé est
+  ///    conservé, un second appel ne remplace rien et ne lève rien. Un motif
+  ///    plus récent écraserait le motif d'origine, donc la trace de la
+  ///    première incohérence — c'est précisément ce qu'il ne faut pas perdre.
+  void suspendreDurablement({
+    required String motif,
+    required String origine,
+  }) {
+    if (_suspenduDurablement) {
+      if (kDebugMode) {
+        debugPrint('[Coordination] suspension durable DÉJÀ active '
+            '($_motifSuspensionDurable) : nouveau motif « $motif » ignoré, '
+            'la trace de l\'incohérence d\'origine est conservée');
+      }
+      return;
+    }
+    _suspenduDurablement = true;
+    _motifSuspensionDurable = '$motif [origine: $origine]';
+    _dateSuspensionDurable = DateTime.now();
+    if (kDebugMode) {
+      debugPrint('[Coordination] ⛔ SUSPENSION DURABLE posée : '
+          '$_motifSuspensionDurable');
+    }
+  }
+
+  /// ★ ARB-40 §5 — LÈVE LA SUSPENSION DURABLE, APRÈS VALIDATION.
+  ///
+  /// ⚠️ RÉSERVÉ AU RESPONSABLE DE LA RÉCUPÉRATION. Aucun producteur, aucun
+  ///    minuteur, aucun écran ne doit l'appeler : ce serait une libération
+  ///    arbitraire, exactement ce qu'ARB-40 §3 interdit.
+  ///
+  /// Rend `true` si une suspension a effectivement été levée, `false` s'il n'y
+  /// avait rien à lever. Un appel sans effet n'est pas une erreur — mais il ne
+  /// doit jamais être présenté comme une validation.
+  bool leverSuspensionDurable({required String par}) {
+    if (!_suspenduDurablement) return false;
+    final motif = _motifSuspensionDurable;
+    _suspenduDurablement = false;
+    _motifSuspensionDurable = null;
+    _dateSuspensionDurable = null;
+    if (kDebugMode) {
+      debugPrint('[Coordination] ✅ suspension durable LEVÉE par $par '
+          '(motif était : $motif)');
+    }
+    return true;
   }
 
   /// Exécute [action] dans une période critique, en refermant TOUJOURS.
@@ -396,6 +583,11 @@ class CoordinationRestauration {
     _suspendu = false;
     _motifSuspension = null;
     _nbRefus = 0;
+    _nbImbrications = 0;
+    _suspenduDurablement = false;
+    _motifSuspensionDurable = null;
+    _dateSuspensionDurable = null;
+    _nbRefusDurable = 0;
     _nbImbrications = 0;
   }
 }

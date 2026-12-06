@@ -124,6 +124,45 @@ enum DecisionConflit {
 const Set<String> kSchemaRapport = <String>{'date', 'fnum', 'fnum2', 'rj'};
 
 /// Résultat détaillé d'une restauration.
+/// ★ ARB-40 §1 — CE QUE LA RESTAURATION LAISSE DERRIÈRE ELLE.
+///
+/// POURQUOI CETTE NOTION EXISTE, ET POURQUOI ELLE EST PLUS PRÉCISE QUE
+/// `reussie: false` :
+///
+///   ARB-40 distingue QUATRE issues, et elles n'ont pas le même effet sur la
+///   protection de l'application :
+///
+///     · [refusAvantEcriture] — rien n'a été touché, l'état initial est intact.
+///       L'application doit continuer de fonctionner normalement. Un fichier
+///       simplement invalide ne doit JAMAIS condamner l'application.
+///     · [applique]          — la restauration a réussi : la validation finale
+///       appartient à l'appelant, qui doit confirmer la cohérence RAM.
+///     · [defait]            — l'opération a échoué mais le retour arrière a
+///       réussi : les données sont revenues à leur état antérieur. La
+///       protection ne doit PAS être maintenue, mais la cohérence RAM doit
+///       encore être rétablie (mesuré : après un retour arrière réussi, la RAM
+///       portait encore les valeurs écrites par la restauration défaite).
+///     · [integriteIndeterminee] — retour arrière ÉCHOUÉ ou contrôles
+///       impossibles : l'état est mixte ou non établi. La protection DOIT être
+///       maintenue jusqu'à récupération effective.
+///
+///   ⚠️ `reussie: false` NE PERMET PAS de distinguer ces cas : c'est
+///      précisément pourquoi un booléen ne suffisait pas à décider s'il fallait
+///      maintenir la suspension. ARB-40 §1 exige cette distinction.
+enum IssueIntegrite {
+  /// Refus avant toute modification : l'état initial est préservé et sain.
+  refusAvantEcriture,
+
+  /// Restauration appliquée. La cohérence RAM reste à confirmer par l'appelant.
+  applique,
+
+  /// Échec, mais retour arrière réussi : état antérieur rétabli.
+  defait,
+
+  /// État mixte ou non établi : l'intégrité n'est PAS garantie.
+  integriteIndeterminee,
+}
+
 class ResultatRestauration {
   ResultatRestauration({
     required this.reussie,
@@ -150,6 +189,7 @@ class ResultatRestauration {
     this.nbFichiersRestaures = 0,
     this.instantaneGlobal,
     this.reprise,
+    this.issueIntegrite = IssueIntegrite.integriteIndeterminee,
   });
 
   final bool reussie;
@@ -190,6 +230,17 @@ class ResultatRestauration {
   /// Renseigné quand ce résultat provient d'une reprise après interruption.
   final ResultatReprise? reprise;
 
+  /// ★ ARB-40 §1 — CE QUE L'OPÉRATION LAISSE DERRIÈRE ELLE.
+  ///
+  /// Détermine si l'appelant doit maintenir la protection de l'application.
+  /// Voir [IssueIntegrite] pour la table des quatre issues.
+  ///
+  /// ⚠️ VALEUR PAR DÉFAUT : [IssueIntegrite.integriteIndeterminee]. C'est
+  ///    volontaire et c'est le sens sûr — un résultat qui n'a pas pris la peine
+  ///    de qualifier son issue ne peut pas être présumé sain (ARB-40 §1 :
+  ///    « un état indéterminé ne doit jamais être présumé sain »).
+  final IssueIntegrite issueIntegrite;
+
   ResultatRestauration copieAvec({ResultatReprise? reprise}) =>
       ResultatRestauration(
         reussie: reussie,
@@ -216,10 +267,12 @@ class ResultatRestauration {
         nbFichiersRestaures: nbFichiersRestaures,
         instantaneGlobal: instantaneGlobal,
         reprise: reprise ?? this.reprise,
+        issueIntegrite: issueIntegrite,
       );
 
   Map<String, Object?> toJson() => <String, Object?>{
         'reussie': reussie,
+        'issue_integrite': issueIntegrite.name,
         'mode': mode.name,
         'legacy': legacy,
         'blocs_appliques': blocsAppliques,
@@ -764,6 +817,12 @@ class Restaurateur {
         messages: messages,
         rollbackDisponible: await File(instantane.chemin).exists(),
         instantaneGlobal: instantane,
+        // ★ ARB-40 §1 — la transaction SQLite a été annulée PAR LE MOTEUR : le
+        //   retour arrière n'est pas constaté, il est GARANTI par la
+        //   transaction. L'état antérieur est donc rétabli, et la suspension
+        //   durable ne doit pas être posée. C'est la différence avec un échec
+        //   SURVENU APRÈS un commit, où seul `annuler()` peut intervenir.
+        issueIntegrite: IssueIntegrite.defait,
         erreur: '$e',
       );
     }
@@ -914,6 +973,14 @@ class Restaurateur {
         messages: messages,
         rollbackDisponible: await File(instantane.chemin).exists(),
         instantaneGlobal: instantane,
+        // ★ ARB-40 §1 — contrôles bloquants APRÈS application : soit le retour
+        //   arrière a rétabli l'état antérieur (`defait`), soit l'état est
+        //   resté mixte (`integriteIndeterminee`). Jamais `refusAvantEcriture` :
+        //   des données ONT été écrites puis défaites, la distinction compte
+        //   pour le marqueur de reprise et pour la resynchronisation RAM.
+        issueIntegrite: annulation.reussie
+            ? IssueIntegrite.defait
+            : IssueIntegrite.integriteIndeterminee,
         erreur: annulation.reussie
             ? 'restauration ANNULÉE : ${bloquants.length} contrôle(s) '
                 'bloquant(s) après application. État antérieur rétabli '
@@ -953,6 +1020,9 @@ class Restaurateur {
       messages: messages,
       rollbackDisponible: await File(instantane.chemin).exists(),
       instantaneGlobal: instantane,
+      // ★ ARB-40 §1 — contrôles passés, données appliquées et vérifiées.
+      //   La cohérence RAM reste à confirmer par l'appelant (ARB-40 §4).
+      issueIntegrite: IssueIntegrite.applique,
     );
   }
 
@@ -1014,6 +1084,8 @@ class Restaurateur {
         messages: messages,
         erreur: 'instantané de retour arrière impossible ($e) : restauration '
             'refusée avant toute modification',
+        // Rien n'a été écrit : refus avant écriture (ARB-40 §1 catégorie A).
+        issueIntegrite: IssueIntegrite.refusAvantEcriture,
       );
     }
     messages.add('instantané global écrit et vérifié '
@@ -1127,6 +1199,13 @@ class Restaurateur {
               : "RETOUR ARRIÈRE ÉCHOUÉ (${annulation.erreur}) — instantané "
                   "conservé : ${instantane.chemin}. La reprise au prochain "
                   "démarrage rejouera le retour arrière."}',
+        // ★ ARB-40 §1 — LA DISTINCTION DÉCISIVE POUR LA PROTECTION.
+        //   Retour arrière réussi  → état antérieur rétabli : la suspension
+        //                            durable NE DOIT PAS être posée.
+        //   Retour arrière échoué  → état MIXTE : elle DOIT l'être.
+        issueIntegrite: annulation.reussie
+            ? IssueIntegrite.defait
+            : IssueIntegrite.integriteIndeterminee,
       );
     }
 
@@ -1189,6 +1268,10 @@ class Restaurateur {
       instantaneGlobal: instantane,
       nbPrefsEcrites: prefsEcrites,
       nbFichiersRestaures: fichiersRestaures,
+      // ★ ARB-40 §1 — restauré et contrôlé. Cohérence RAM à confirmer par
+      //   l'appelant : ARB-40 §4 exige que la validation définitive n'intervienne
+      //   pas avant cette confirmation.
+      issueIntegrite: IssueIntegrite.applique,
     );
   }
 
@@ -1882,11 +1965,13 @@ class Restaurateur {
     required List<String> messages,
     required String erreur,
     bool legacy = false,
+    IssueIntegrite issueIntegrite = IssueIntegrite.refusAvantEcriture,
   }) =>
       ResultatRestauration(
         reussie: false,
         mode: mode,
         legacy: legacy,
+        issueIntegrite: issueIntegrite,
         blocsAppliques: const <String>[],
         blocsIgnores: const <String>[],
         eloRestaures: 0,
