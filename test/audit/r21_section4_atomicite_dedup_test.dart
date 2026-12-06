@@ -102,26 +102,50 @@ Future<void> _attendreQue(
 Future<void> _attendreStable(
   int Function() etat, {
   required String description,
-  int toursStables = 80,
-  int maxTours = 4000,
 }) async {
-  int precedent = etat();
-  int stables = 0;
-  for (int i = 0; i < maxTours; i++) {
-    await Future<void>.delayed(Duration.zero);
-    final int courant = etat();
-    if (courant == precedent) {
-      stables++;
-      if (stables >= toursStables) return;
-    } else {
-      stables = 0;
-      precedent = courant;
-    }
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-45 (complément) — L'ATTENTE EST DÉTERMINISTE, PLUS HEURISTIQUE.
+  //
+  //  CE QUI ÉTAIT FAUX, ET QUI A ÉTÉ MESURÉ. La version précédente attendait
+  //  que [etat] CESSE DE CHANGER pendant `toursStables` tours consécutifs. Ce
+  //  n'est pas un critère de terminaison : c'est un pari sur l'instant où une
+  //  opération en vol atterrira. Il est perdable, et il l'a été — l'échec
+  //  unique de la suite intégrale (2 exécutions sur 2, et de nouveau après
+  //  ARB-45) était :
+  //
+  //      r21_section4_atomicite_dedup_test.dart:222
+  //      Expected: <1>   Actual: <2>
+  //
+  //  Autrement dit : la consommation de A-1 atterrissait APRÈS la fenêtre de
+  //  stabilité, pendant l'attente de A-2. `_attendreStable` rendait donc la
+  //  main sur un état qui n'était pas terminal.
+  //
+  //  CE QUI EST FAIT : on attend les ÉMISSIONS RÉELLEMENT EN VOL, par le
+  //  mécanisme de production (`attendreEmissionsEnVolPourTest`, ARB-45 §5).
+  //  C'est une attente d'ÉVÉNEMENT : elle rend la main quand le registre des
+  //  chaînes d'émission et celui des écritures sont vides, donc quand plus
+  //  rien ne peut modifier l'état. Aucune durée, aucun nombre de tours, aucune
+  //  dépendance à la charge CPU.
+  //
+  //  [etat] et [description] sont conservés dans la signature : les 7 sites
+  //  d'appel restent inchangés, et aucune ASSERTION de ces tests n'est
+  //  modifiée — seul l'instant d'observation devient certain.
+  // ══════════════════════════════════════════════════════════════════════════
+  await AlertService.instance.attendreEmissionsEnVolPourTest();
+  // Contrôle de cohérence : si l'attente a réellement tout drainé, l'état ne
+  // doit plus bouger. On le vérifie SANS en faire le critère de terminaison —
+  // c'est un témoin, pas la condition d'arrêt.
+  final int apresAttente = etat();
+  await Future<void>.delayed(Duration.zero);
+  await Future<void>.delayed(Duration.zero);
+  if (etat() != apresAttente) {
+    throw StateError(
+      'attendreStable : « $description » bouge ENCORE après le drainage '
+      'complet des émissions en vol ($apresAttente → ${etat()}). Le registre '
+      'ne couvre donc pas toute la chaîne : c\'est un défaut du mécanisme '
+      'd\'attente, pas un aléa de timing.',
+    );
   }
-  throw StateError(
-    'attendreStable : « $description » n\'a jamais cessé de changer après '
-    '$maxTours tours. Un traitement asynchrone boucle ou ne se termine pas.',
-  );
 }
 
 void main() {

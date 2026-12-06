@@ -688,7 +688,126 @@ class AlertService extends ChangeNotifier {
   //   PORTÉE : uniquement consulté par `_addAlert`. Aucun autre consommateur,
   //   aucune sérialisation, aucun export, aucune migration.
   final Set<String> _reservations = {};
-  // Courses dont le résultat a déjà été récupéré automatiquement
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-45 (§1/§2/§3) — REGISTRE DES ÉMISSIONS RÉELLEMENT EN VOL
+  //
+  //  DÉFAUT MESURÉ, 3/3 reproductible (diagnostic instrumenté) :
+  //
+  //      DIAG A-1 -> resultats=[true, false] nbSentIds=0
+  //      DIAG A-1 -> identifiants consommés : []
+  //      DIAG A-2 apres attente -> nbSentIds=2
+  //      DIAG A-2 contenu=[elo::ALPHA|...::R1C1, elo::BETA|...::R1C2]
+  //
+  //  L'identifiant ALPHA (celui du test A-1) atterrit PENDANT l'attente de
+  //  A-2 et s'ajoute à son comptage : « 2 » est la mesure de DEUX opérations
+  //  distinctes. Une opération née avant un remplacement d'état pouvait donc
+  //  modifier l'état neuf APRÈS coup.
+  //
+  //  ⚠️ POURQUOI `_ecrituresEnCours` N'EST PAS RÉUTILISÉ ICI (§2 : « si leur
+  //     contrat le permet » — il ne le permet pas, et c'est démontrable).
+  //
+  //     Le drain du reset (l.4527) attend TOUTES les futures du registre.
+  //     Or la chaîne d'émission contient `invokeMethod('showNotification')`,
+  //     que ce fichier documente LUI-MÊME comme échappant à la barrière :
+  //     « R-11 ne peut pas être totalement fermé : MethodChannel
+  //     .invokeMethod('showNotification') dans [_sendNativeNotification] n'est
+  //     pas une écriture SharedPreferences et échappe à la barrière »
+  //     (l.4504-4507). Enregistrer cette chaîne dans `_ecrituresEnCours`
+  //     ferait donc attendre le reset sur un appel natif dont la durée ne
+  //     dépend pas de Dart : c'est exactement l'interblocage qu'ARB-45 §2
+  //     interdit d'introduire, et la contre-épreuve D-1 le rendrait infini.
+  //
+  //     Ce registre n'est DONC PAS un mécanisme de coordination concurrent
+  //     redondant : il ne sert jamais à ATTENDRE avant d'agir. Le reset ne
+  //     l'attend pas (aucun interblocage) ; il sert à (a) savoir ce qui est
+  //     RÉELLEMENT en vol, (b) offrir une attente de test qui ne simule rien,
+  //     (c) garantir qu'une continuation née dans un état révolu ne touche
+  //     plus l'état neuf grâce à [_generationEtat].
+  final Set<Future<void>> _emissionsEnVol = <Future<void>>{};
+
+  /// ★ ARB-45 §2 — IDENTITÉ DE L'ÉTAT DE RÉFÉRENCE.
+  ///
+  /// Incrémenté à chaque remplacement de l'état de référence : reset complet
+  /// réussi ET restauration (`recharger()`). Une continuation capture cette
+  /// valeur à sa NAISSANCE (synchronement, avant tout `await`) et la compare
+  /// au moment d'atterrir. Si elles diffèrent, l'état sur lequel elle allait
+  /// écrire n'existe plus : elle libère sa réservation et n'écrit RIEN — ni
+  /// RAM (`_sentAlertIds`, `priseEnCharge`) ni disque (`_save()`).
+  ///
+  /// ⚠️ Ce n'est pas un verrou : rien n'attend dessus, donc aucun interblocage.
+  ///    C'est une ESTAMPILLE d'identité, la même idée que `_generationCache`
+  ///    pour les écritures, mais sur un axe distinct : `_generationCache`
+  ///    n'est incrémenté que par le reset, or la restauration doit aussi
+  ///    invalider les continuations (ARB-45 §3).
+  int _generationEtat = 0;
+
+  /// ★ ARB-45 §4 — NOMBRE DE RÉSERVATIONS VIVANTES. Diagnostic seul.
+  ///
+  /// La lecture est en LECTURE SEULE et ne modifie rien. Elle existe parce
+  /// qu'un compteur de consommation (`nbSentIdsPourTest`) ne dit pas si une
+  /// réservation fantôme subsiste : sans cette mesure, l'exigence « aucune
+  /// réservation fantôme après reset » ne serait pas vérifiable.
+  @visibleForTesting
+  int get nbReservationsPourDiag => _reservations.length;
+
+  // ──────────────────────────────────────────────────────────────────────────
+  //  ★ ARB-45 §4 — COMPTEURS DE DIAGNOSTIC DES CINQ ISSUES
+  //
+  //  Le §4 exige de ne pas confondre cinq états. Deux d'entre eux sont déjà
+  //  observables sans champ nouveau — « écriture en cours » par
+  //  [nbEcrituresEnCours], « écriture échouée » par [derniereErreurEcriture] —
+  //  mais les trois autres ne l'étaient pas :
+  //
+  //    • ÉMISSION ACCEPTÉE ......... `_addAlert` a rendu `true`. Ce n'est PAS
+  //                                  une consommation : à cet instant rien
+  //                                  n'est consommé, et c'est voulu (R21).
+  //    • CONSOMMATION DURABLE ...... le stockage a CONFIRMÉ l'écriture. C'est
+  //      CONFIRMÉE                   la seule preuve acceptable — « une RAM
+  //                                  correcte avec un disque vide » est
+  //                                  explicitement disqualifiée par le §4.
+  //    • CONTINUATION OBSOLÈTE ..... la garde d'état a refusé d'écrire parce
+  //                                  que l'état de référence a été remplacé.
+  //
+  //  Ces compteurs ne modifient AUCUNE décision : ils n'observent que des
+  //  branches déjà existantes. Aucun chemin de production ne les lit.
+  // ──────────────────────────────────────────────────────────────────────────
+  int _diagEmissionsAcceptees = 0;
+  int _diagConsommationsConfirmees = 0;
+  int _diagEcrituresEchouees = 0;
+  int _diagContinuationsObsoletes = 0;
+
+  /// ★ ARB-45 §4 — INSTANTANÉ DES CINQ ISSUES, EN LECTURE SEULE.
+  ///
+  /// « Écriture en cours » réutilise le registre existant
+  /// ([nbEcrituresEnCours]) au lieu d'un compteur parallèle : c'est la même
+  /// grandeur, et deux compteurs pour un même fait seraient une redondance
+  /// capable de diverger.
+  @visibleForTesting
+  Map<String, int> get etatsEmissionPourDiag => Map<String, int>.unmodifiable(
+        <String, int>{
+          'emissionsAcceptees': _diagEmissionsAcceptees,
+          'emissionsEnVol': _emissionsEnVol.length,
+          'ecrituresEnCours': _ecrituresEnCours.length,
+          'consommationsConfirmees': _diagConsommationsConfirmees,
+          'ecrituresEchouees': _diagEcrituresEchouees,
+          'continuationsObsoletes': _diagContinuationsObsoletes,
+          'reservations': _reservations.length,
+        },
+      );
+
+  /// ★ ARB-45 §4 — DÉCLENCHE UNE ÉCRITURE ET REND SA FUTURE SANS L'ATTENDRE.
+  ///
+  /// Permet de mesurer, de façon SYNCHRONE, que l'écriture est ENREGISTRÉE
+  /// avant sa première suspension : juste après cet appel, sans aucun `await`,
+  /// [nbEcrituresEnCours] doit déjà valoir 1. Avant la correction, il valait 0
+  /// — l'écriture était engagée mais invisible du registre.
+  ///
+  /// Réutilise `_save()` : aucune écriture nouvelle, aucun chemin parallèle.
+  @visibleForTesting
+  Future<bool> declencherEcriturePourTest() => _save();
+
+  /// Courses dont le résultat a déjà été récupéré automatiquement
   final Set<String> _resultatsVerifies = {};
   // ★ Tracking DQ : statuts PMU connus par courseKey pour ne notifier qu'une fois
   // Clé : courseKey, Valeur : set des numéros déjà identifiés comme DQ/RETRAIT
@@ -726,13 +845,55 @@ class AlertService extends ChangeNotifier {
   /// [_resetEnCours] dans le `finally` du reset.
   int _generationCache = 0;
 
-  /// Registre des écritures ENGAGÉES (contrôles franchis, action démarrée).
-  /// Alimenté et vidé par [_ecrireProtege] UNIQUEMENT — jamais par un appelant.
+  /// Registre des écritures RÉELLEMENT EXÉCUTANTES (contrôle 2 franchi, action
+  /// en cours ou sur le point de démarrer). C'est le SEUL ensemble que le drain
+  /// du reset attend.
   final Set<Future<bool>> _ecrituresEnCours = <Future<bool>>{};
 
-  /// Diagnostic : nombre d'écritures encore en vol.
-  /// Miroir de `CoteTrackerService.nbEcrituresEnCours`.
-  int get nbEcrituresEnCours => _ecrituresEnCours.length;
+  /// ★ ARB-45 §2 (complément) — REGISTRE DES ÉCRITURES NÉES MAIS PAS ENCORE
+  /// EXÉCUTANTES : elles existent, elles sont engagées, et elles sont
+  /// suspendues sur `SharedPreferences.getInstance()` — donc EN DEÇÀ du
+  /// contrôle 2.
+  ///
+  /// POURQUOI DEUX REGISTRES, ET POURQUOI CE N'EST PAS UNE REDONDANCE.
+  ///
+  ///   Le défaut mesuré était l'inverse : ces écritures n'étaient dans AUCUN
+  ///   registre, donc invisibles de tout observateur.
+  ///
+  ///   Les mettre dans [_ecrituresEnCours] ferme la fenêtre d'observation mais
+  ///   CRÉE UN INTERBLOCAGE, mesuré 2/2 sur `v25_b5c_mutations_garde_ordre_test`
+  ///   (V25-M3) : le drain du reset attend alors une écriture suspendue dans
+  ///   `getInstance()`, qui ne peut reprendre qu'une fois le reset terminé. Le
+  ///   §3 du complément l'interdit explicitement.
+  ///
+  ///   La distinction est donc la même que celle exigée pour les émissions
+  ///   natives : « écriture ENGAGÉE mais pas encore exécutante » n'est pas
+  ///   « écriture EXÉCUTANTE ». Une écriture de cet ensemble ne peut pas
+  ///   écrire : elle sera refusée par le contrôle 2 (reset en cours, ou
+  ///   génération changée) au moment où elle reprendra. Le drain n'a donc rien
+  ///   à attendre d'elle, et l'attendre serait précisément le blocage à éviter.
+  ///
+  ///   En revanche elle est VISIBLE — c'est ce que le complément demande :
+  ///   [nbEcrituresEnCours] compte les deux ensembles, donc plus aucun
+  ///   observateur ne peut conclure « plus rien en vol » à tort.
+  final Set<Future<bool>> _ecrituresEnAttente = <Future<bool>>{};
+
+  /// Diagnostic : nombre d'écritures encore en vol, TOUTES phases confondues.
+  ///
+  /// Miroir de `CoteTrackerService.nbEcrituresEnCours`, étendu depuis ARB-45 :
+  /// une écriture née mais suspendue dans `getInstance()` est EN VOL, même si
+  /// elle n'est pas encore exécutante. C'est exactement la confusion que le
+  /// complément demande de rendre impossible.
+  int get nbEcrituresEnCours =>
+      _ecrituresEnCours.length + _ecrituresEnAttente.length;
+
+  /// ★ ARB-45 §4 — Nombre d'écritures engagées mais pas encore exécutantes.
+  /// Permet de distinguer « née et suspendue » de « en train d'écrire ».
+  int get nbEcrituresEnAttentePourDiag => _ecrituresEnAttente.length;
+
+  /// ★ ARB-45 §4 — Nombre d'écritures RÉELLEMENT exécutantes (contrôle 2
+  /// franchi). C'est exactement ce que le drain du reset attend.
+  int get nbEcrituresExecutantesPourDiag => _ecrituresEnCours.length;
 
   /// ★ B5c — Instantané des courses déjà connues au moment du dernier reset.
   ///
@@ -778,6 +939,24 @@ class AlertService extends ChangeNotifier {
   /// Appelé après une restauration backup pour activer immédiatement
   /// les données restaurées sans redémarrer l'application.
   Future<void> recharger() async {
+    // ★ ARB-45 §2/§3 — LA RESTAURATION REMPLACE L'ÉTAT DE RÉFÉRENCE.
+    //
+    //   Sans cette ligne, une émission née AVANT la restauration atterrissait
+    //   APRÈS `_load()` et réécrivait `_sentAlertIds` — que `_load()` vient
+    //   précisément de REMPLACER par le contenu restauré. La déduplication de
+    //   l'état restauré se retrouvait donc polluée par un identifiant de
+    //   l'état antérieur, et le `_save()` de la continuation persistait cette
+    //   pollution : c'est le contrat du §2 (« ne doit pas pouvoir modifier
+    //   tardivement le nouvel état RAM ou persistant »).
+    //
+    //   ⚠️ Les réservations encore VIVANTES sont PRÉSERVÉES : `_load()` ne
+    //   touche pas `_reservations`, et on ne le vide pas ici non plus. Le §3
+    //   l'exige : « préserver les réservations encore légitimes et traiter les
+    //   opérations en vol avant de remplacer leur état de référence ». Le
+    //   traitement consiste précisément à les invalider par l'estampille :
+    //   chacune libérera elle-même sa réservation en atterrissant, sans rien
+    //   écrire dans l'état restauré.
+    _generationEtat++;
     await _load();
     notifyListeners();
   }
@@ -1040,35 +1219,109 @@ class AlertService extends ChangeNotifier {
   Object? get derniereErreurEcriture => _derniereErreurEcriture;
 
   /// Exécute [action] sous barrière de reset. Renvoie `true` si l'écriture a
-  /// été exécutée, `false` si elle a été refusée (barrière active) ou si elle
-  /// a échoué.
+  /// été exécutée et CONFIRMÉE par le stockage, `false` si elle a été refusée
+  /// (barrière active) ou si elle a échoué.
   ///
-  /// ⚠️ POINT CRUCIAL — entre le franchissement du contrôle 2 et l'ajout au
-  ///    registre, il n'existe AUCUN `await`. Si une suspension s'y glissait,
-  ///    une écriture pourrait franchir les contrôles sans être vue du drain :
-  ///    c'est exactement le défaut que cette méthode corrige.
+  /// ⚠️ POINT CRUCIAL — L'ENREGISTREMENT PRÉCÈDE LA PREMIÈRE SUSPENSION.
+  ///
+  ///    La version précédente était `async` et procédait ainsi :
+  ///
+  ///        final prefs = await SharedPreferences.getInstance();   // ← suspend
+  ///        ...
+  ///        _ecrituresEnCours.add(f);                              // ← enregistre
+  ///
+  ///    FENÊTRE MESURÉE : entre l'appel et la résolution de `getInstance()`,
+  ///    l'écriture était ENGAGÉE mais ABSENTE du registre. Tout observateur
+  ///    (et le drain du reset lui-même) pouvait donc conclure « plus rien en
+  ///    vol » alors qu'une écriture allait encore s'exécuter. Constaté sur la
+  ///    contre-épreuve B-1 : la RAM portait la consommation, le disque non, et
+  ///    l'attente avait pourtant rendu la main.
+  ///
+  ///    CORRECTION : cette méthode n'est PLUS `async`. Il n'existe donc plus
+  ///    aucun point de suspension entre son entrée et l'`add` — la fenêtre est
+  ///    fermée par construction, et non par convention. La future est créée
+  ///    puis enregistrée dans le même bloc synchrone ; `getInstance()` est
+  ///    appelée À L'INTÉRIEUR de cette future.
+  ///
+  ///    ⚠️ Les CONTRÔLES D'AUTORISATION NE SONT PAS ÉLARGIS, ils sont
+  ///    DÉPLACÉS au bon endroit :
+  ///      • contrôle 1 (naissance) reste AVANT l'enregistrement, donc une
+  ///        écriture née pendant un reset n'est jamais enregistrée ni exécutée ;
+  ///      • contrôle 2 (génération) reste APRÈS la résolution de
+  ///        `getInstance()`, c'est-à-dire à la frontière asynchrone, donc une
+  ///        écriture suspendue quand un reset démarre est toujours refusée
+  ///        avant d'écrire quoi que ce soit. Aucune fenêtre d'écriture tardive
+  ///        après reset ou restauration n'est créée.
   ///
   /// ⚠️ Il n'y a QU'UN `add` et QU'UN `whenComplete` par écriture : un
   ///    appelant ne doit jamais enregistrer lui-même sa future.
   Future<bool> _ecrireProtege(
-      Future<void> Function(SharedPreferences prefs) action) async {
-    // Contrôle 1 — à la naissance : aucune écriture ne doit pouvoir DÉMARRER.
-    if (_resetEnCours) return false;
+      Future<void> Function(SharedPreferences prefs) action) {
+    // Contrôle 1 — à la naissance : aucune écriture ne doit pouvoir DÉMARRER,
+    // et une écriture refusée ici n'entre dans aucun registre (sinon le drain
+    // attendrait une future qui n'écrira rien).
+    if (_resetEnCours) return Future<bool>.value(false);
 
     final generation = _generationCache;
-    final prefs = await SharedPreferences.getInstance();
 
-    // Contrôle 2 — avant démarrage effectif de l'action : rattrape celles
-    // qui étaient suspendues sur `getInstance()` quand le reset a commencé.
+    // ↓ AUCUN `await` n'est possible entre ces lignes : la méthode est
+    //   synchrone. Aucune autre tâche ne peut s'intercaler, donc aucune
+    //   écriture engagée n'est invisible. ↓
+    final Future<bool> f = _executerEcritureProtegee(generation, action);
+    _ecrituresEnAttente.add(f);
+    f.whenComplete(() {
+      // Retrait INCONDITIONNEL : la future ne reste dans aucun des deux
+      // ensembles après son issue, succès ou échec.
+      _ecrituresEnAttente.remove(f);
+      _ecrituresEnCours.remove(f);
+    }).ignore();
+    // ↑
+    return f;
+  }
+
+  /// Corps protégé de l'écriture, créé APRÈS son enregistrement.
+  ///
+  /// Rend `true` seulement si l'action a été exécutée ET que le stockage l'a
+  /// confirmée ; `false` dans les trois autres cas, qui restent distincts dans
+  /// le diagnostic :
+  ///   • contrôle 2 refusé (reset en cours ou génération changée) ;
+  ///   • `getInstance()` en échec ;
+  ///   • action en échec (exception ou refus silencieux du support).
+  Future<bool> _executerEcritureProtegee(
+      int generation,
+      Future<void> Function(SharedPreferences prefs) action) async {
+    final SharedPreferences prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+    } catch (e, st) {
+      _derniereErreurEcriture = e;
+      debugPrint('AlertService._ecrireProtege (getInstance) error: $e\n$st');
+      return false;
+    }
+
+    // Contrôle 2 — à la frontière asynchrone : rattrape les écritures
+    // suspendues sur `getInstance()` au moment où un reset a démarré, et
+    // celles dont la génération a changé entre-temps.
     if (_resetEnCours || generation != _generationCache) return false;
 
-    // ↓↓↓ AUCUN `await` de ce point jusqu'au `add` ↓↓↓
-    final Future<bool> f = _executerEcriture(prefs, action);
-    _ecrituresEnCours.add(f);
-    f.whenComplete(() => _ecrituresEnCours.remove(f)).ignore();
-    // ↑↑↑ aucune écriture ne franchit le contrôle 2 sans être vue du drain ↑↑↑
-
-    return f;
+    // ★ ARB-45 §2 (complément) — BASCULE DES REGISTRES, SANS AUCUN `await`.
+    //
+    //   À partir d'ici l'écriture est EXÉCUTANTE : elle va réellement appeler
+    //   l'action. C'est le seul moment où elle devient quelque chose que le
+    //   drain doit attendre. Le passage d'un ensemble à l'autre se fait dans
+    //   un bloc synchrone, donc sans fenêtre où elle serait dans les deux ou
+    //   dans aucun.
+    //
+    //   ⚠️ La future est DÉJÀ dans `_ecrituresEnAttente` depuis sa naissance :
+    //   c'est SA PROPRE future qui se retire, via le `whenComplete` posé à
+    //   l'enregistrement. On ne fait donc ici qu'ajouter l'autre appartenance,
+    //   et le retrait final reste unique.
+    final Future<bool> fCourante = _executerEcriture(prefs, action);
+    _ecrituresEnCours.add(fCourante);
+    fCourante
+        .whenComplete(() => _ecrituresEnCours.remove(fCourante))
+        .ignore();
+    return fCourante;
   }
 
   /// Corps de l'écriture, isolé pour que [_ecrireProtege] obtienne la future
@@ -1657,6 +1910,16 @@ class AlertService extends ChangeNotifier {
     //
     //   Aucun seuil, aucun poids, aucune formule, aucun critère IA, aucun TOP3
     //   ne sont touchés. Le plafond de 200 de `_save()` reste inchangé.
+    // ★ ARB-45 §2 — ESTAMPILLE D'IDENTITÉ, CAPTURÉE AVANT TOUT `await`.
+    //   `_addAlert` est SYNCHRONE : à cet instant, aucune autre opération ne
+    //   peut s'intercaler, donc l'estampille décrit exactement l'état sur
+    //   lequel cette émission va travailler.
+    final int etatNaissance = _generationEtat;
+
+    // ★ ARB-45 §4 — « ÉMISSION ACCEPTÉE » n'est PAS « CONSOMMATION DURABLE » :
+    //   on compte ici l'acceptation, qui est le seul fait acquis à cet instant.
+    _diagEmissionsAcceptees++;
+
     _reservations.add(alert.id);
 
     _alerts.insert(0, alert);
@@ -1667,7 +1930,35 @@ class AlertService extends ChangeNotifier {
     // L'émission n'est pas attendue : `_addAlert` est SYNCHRONE et le reste.
     // La consommation de l'identifiant est déplacée dans la continuation, qui
     // seule connaît le verdict réel.
-    _sendNativeNotification(alert).then((bool traitee) {
+    //
+    // ★ ARB-45 §2 — LA CONTINUATION EST `async` POUR QUE LA CHAÎNE COUVRE
+    //   LA CONSOMMATION DURABLE. Le type homogène (`FutureOr<void> Function`)
+    //   impose que TOUTES les branches rendent la même chose : d'où
+    //   `return;` sur la branche d'invalidation et `await _save();` ailleurs.
+    //   La chaîne se termine donc réellement APRÈS l'écriture.
+    final Future<void> chaineEmission =
+        _sendNativeNotification(alert).then((bool traitee) async {
+      // ★ ARB-45 §2 — GARDE D'ÉTAT, PREMIER CONTRÔLE DE LA CONTINUATION.
+      //
+      //   L'opération est née dans l'état `etatNaissance`. Si l'état de
+      //   référence a été REMPLACÉ depuis (reset complet ou restauration),
+      //   cette continuation appartient à un état révolu : elle libère SA
+      //   réservation (l'opération est terminée, sa réservation ne doit pas
+      //   lui survivre — §3) et n'écrit RIEN d'autre. En particulier elle ne
+      //   consomme pas l'identifiant dans le nouvel état, ne marque pas
+      //   `priseEnCharge`, et ne persiste rien (`_save()` non appelé).
+      if (etatNaissance != _generationEtat) {
+        _reservations.remove(alert.id);
+        // ★ ARB-45 §4 — « CONTINUATION OBSOLÈTE » : comptée distinctement de
+        //   l'échec et du succès. Rien n'a été écrit, et c'est bien le but.
+        _diagContinuationsObsoletes++;
+        if (kDebugMode) {
+          debugPrint('AlertService[ARB-45] continuation d\'un état révolu '
+              'neutralisée (génération $etatNaissance → $_generationEtat) : '
+              '${alert.id}');
+        }
+        return;
+      }
       if (traitee) {
         // ★ R21 tour 19 (§4) — CONFIRMATION DURABLE.
         //   La réservation devient une CONSOMMATION : la notification est prise
@@ -1705,7 +1996,39 @@ class AlertService extends ChangeNotifier {
         //   L'écriture passe par `_save()`, donc par `_ecrireProtege` : la
         //   garde de reset, la génération de cache et le registre
         //   `_ecrituresEnCours` s'appliquent comme partout ailleurs.
-        _save().ignore();
+        //
+        //   ★ ARB-45 §2 — LA CHAÎNE NE SE TERMINE QU'APRÈS LA CONSOMMATION
+        //     DURABLE (l'ancien `_save().ignore()` est devenu `return _save();`).
+        //     POURQUOI, MESURÉ : `_ecrireProtege` COMMENCE par
+        //     `await SharedPreferences.getInstance()` (l.1059) AVANT d'ajouter
+        //     sa future à `_ecrituresEnCours` (l.1067). Pendant cet `await`,
+        //     l'écriture est invisible du registre. Un observateur pouvait donc
+        //     constater « plus rien en vol » alors que la consommation durable
+        //     n'était pas encore écrite — constaté sur la contre-épreuve B-1
+        //     (disque `[]` pour une RAM correcte). En rendant cette future
+        //     membre de la chaîne, on enregistre son achèvement effectif, ce que
+        //     le §2 exige au titre de la « consommation durable de
+        //     l'identifiant ».
+        //
+        //     ⚠️ Le comportement d'ÉCRITURE est rigoureusement identique (même
+        //     `_save()`, mêmes clés, même protection) : seule la future de la
+        //     chaîne enveloppe désormais celle de l'écriture. Aucun appelant
+        //     n'attend `_addAlert`, et `_emissionsEnVol` est drainé par
+        //     `.whenComplete` — donc aucun producteur n'est ralenti.
+        //
+        //   ★ ARB-45 §4 — ON VÉRIFIE LE RÉSULTAT RÉEL, PAS L'ABSENCE D'EXCEPTION.
+        //     `_save()` rend le booléen de `_ecrireProtege`, qui n'est `true`
+        //     que si le stockage a CONFIRMÉ les cinq écritures. Une RAM
+        //     correcte avec un disque vide n'est donc plus comptée comme un
+        //     succès : elle tombe dans 「 écriture échouée ».
+        final bool confirmee = await _save();
+        if (confirmee) {
+          _diagConsommationsConfirmees++;
+        } else {
+          _diagEcrituresEchouees++;
+          debugPrint('AlertService[ARB-45 §4] consommation NON confirmée par '
+              'le stockage : ${alert.id} (la RAM la porte, le disque non)');
+        }
       } else {
         // ★ R21 tour 18 (§4) — ROLLBACK DE LA RÉSERVATION.
         //
@@ -1739,20 +2062,47 @@ class AlertService extends ChangeNotifier {
         _reservations.remove(alert.id);
         _sentAlertIds.remove(alert.id);
         alert.priseEnCharge = false;
-        _save().ignore();
-        debugPrint('AlertService[§2] notification NON traitée, identifiant '
-            'rendu éligible : ${alert.id}');
+        // ★ ARB-45 §2/§4 — même raisonnement que dans la branche de succès :
+        //   la chaîne ne se termine qu'après la tentative de consommation
+        //   durable, et le RÉSULTAT est vérifié, pas supposé.
+        final bool confirmee = await _save();
+        if (!confirmee) _diagEcrituresEchouees++;
+        return;
       }
-    }).catchError((Object e) {
+    }).catchError((Object e) async {
+      // ★ ARB-45 §2/§3 — MÊME GARDE SUR LE CHEMIN D'EXCEPTION.
+      //   « Ne pas oublier les chemins de refus, d'échec et d'exception » (§3).
+      //   La réservation est libérée dans TOUS les cas : c'est elle qui ne doit
+      //   pas survivre à l'opération. Rien d'autre n'est touché si l'état a
+      //   été remplacé.
+      if (etatNaissance != _generationEtat) {
+        _reservations.remove(alert.id);
+        return;
+      }
       // Une exception équivaut à « non traitée » : même rollback qu'au-dessus,
       // mémoire, marquage ET disque, pour les mêmes raisons.
       _reservations.remove(alert.id);
       _sentAlertIds.remove(alert.id);
       alert.priseEnCharge = false;
-      _save().ignore();
       debugPrint('AlertService[§2] émission échouée, identifiant rendu '
           'éligible : ${alert.id} — $e');
+      // ★ ARB-45 §2/§4 — tentative de consommation durable, résultat vérifié.
+      final bool confirmee = await _save();
+      if (!confirmee) _diagEcrituresEchouees++;
+      return;
     });
+
+    // ★ ARB-45 §1 — ENREGISTREMENT DE L'ÉMISSION RÉELLEMENT EN VOL.
+    //
+    //   Même discipline que `_ecrireProtege` (l.1065-1068) : il n'y a AUCUN
+    //   `await` entre la création de la future et son `add`, donc aucune chaîne
+    //   ne peut exister sans être vue du registre. `whenComplete` la retire à
+    //   sa complétion, quelle qu'en soit l'issue (succès, refus, exception
+    //   capturée par le `catchError` ci-dessus).
+    _emissionsEnVol.add(chaineEmission);
+    chaineEmission
+        .whenComplete(() => _emissionsEnVol.remove(chaineEmission))
+        .ignore();
     return true;
   }
 
@@ -2555,6 +2905,12 @@ class AlertService extends ChangeNotifier {
   //  ⚠️ Aucun écran, aucun service de production ne l'appelle.
   @visibleForTesting
   Future<void> reinitialiserHistoriquePourTest() async {
+    // ⚠️ ARB-45 §5 — CETTE MÉTHODE NE VIDE **PAS** `_reservations`.
+    //   Ce n'est pas un oubli : vider ici escamoterait le défaut (une
+    //   réservation survivante resterait invisible), alors que la consigne dit
+    //   « elle ne doit pas […] vider artificiellement les collections ». Un
+    //   harnais qui veut partir d'un état propre doit ATTENDRE les émissions en
+    //   vol (§5, `attendreEmissionsEnVolPourTest`), pas effacer leurs traces.
     _alerts.clear();
     _sentAlertIds.clear();
     notifyListeners();
@@ -2566,6 +2922,109 @@ class AlertService extends ChangeNotifier {
   /// de l'accumuler. Aucun écran, aucun service de production ne l'appelle.
   @visibleForTesting
   int get nbSentIdsPourTest => _sentAlertIds.length;
+
+  /// ★ ARB-45 §5 — ATTEND L'ACHÈVEMENT DES ÉMISSIONS RÉELLEMENT EN VOL.
+  ///
+  /// Ce que cette méthode fait : elle attend les véritables futures du
+  /// registre [_emissionsEnVol], exactement comme le drain du reset attend
+  /// [_ecrituresEnCours] (boucle + `Future.wait`, l.4527-4535).
+  ///
+  /// Ce qu'elle ne fait PAS, et qui est la raison d'être de cette liste :
+  ///   • aucun `Future.delayed` — l'attente est un ÉVÉNEMENT, pas une durée ;
+  ///   • aucun vidage de collection (`_reservations`, `_sentAlertIds`,
+  ///     `_alerts` restent intacts : vider masquerait précisément le défaut
+  ///     qu'on cherche, et fabriquerait un état que la production n'atteint
+  ///     pas) ;
+  ///   • aucune simulation de succès : si le natif n'a pas répondu, rien n'est
+  ///     consommé et la réservation reste posée ;
+  ///   • aucune décision métier : elle n'appelle ni `_addAlert`, ni `_save`,
+  ///     ni `_sendNativeNotification`.
+  ///
+  /// Elle est donc une simple barrière d'observation, ce qui est exactement ce
+  /// que le §5 autorise.
+  @visibleForTesting
+  Future<void> attendreEmissionsEnVolPourTest() async {
+    // Boucle unique drainant DEUX registres jusqu'à ce que les deux soient
+    // vides. `whenComplete` s'exécute en microtâche APRÈS la complétion, donc
+    // un `Future.wait` unique peut se résoudre alors que le `remove` du
+    // registre n'a pas encore tourné : même raison que le drain du reset.
+    //
+    // ★ POURQUOI [_ecrituresEnCours] S'Y AJOUTE, ET POURQUOI C'EST LICITE.
+    //
+    //   La chaîne d'émission se termine par `_save().ignore()` : la
+    //   CONSOMMATION DURABLE est donc une écriture « fire-and-forget », que le
+    //   §2 cite explicitement parmi les étapes à couvrir (« consommation
+    //   durable de l'identifiant »). S'arrêter à `_emissionsEnVol` vide
+    //   laisserait l'attente s'achever AVANT que le disque ne porte la
+    //   consommation. MESURÉ : sans ce second drain, la contre-épreuve B-1
+    //   lisait un disque encore vide (`Actual: []`) alors que la RAM était
+    //   correcte.
+    //
+    //   Le contrat de `_ecrituresEnCours` le permet ici : il ne contient que
+    //   des écritures SharedPreferences, qui se TERMINENT toujours — le reset
+    //   le draine déjà sans interblocage (l.4527-4535). C'est exactement la
+    //   différence de contrat qui interdit d'y enregistrer la chaîne
+    //   d'émission elle-même : celle-ci contient un appel natif arbitraire
+    //   (`showNotification`), que le reset ne doit jamais attendre.
+    while (_emissionsEnVol.isNotEmpty || _ecrituresEnCours.isNotEmpty) {
+      if (_emissionsEnVol.isNotEmpty) {
+        final enVol = List<Future<void>>.from(_emissionsEnVol);
+        try {
+          await Future.wait(enVol);
+        } catch (_) {
+          // Une chaîne qui échoue ne doit jamais faire échouer l'attente.
+          // L'erreur est déjà journalisée par le `catchError` de `_addAlert`.
+        }
+      }
+      if (_ecrituresEnCours.isNotEmpty) {
+        final ecritures = List<Future<bool>>.from(_ecrituresEnCours);
+        try {
+          await Future.wait(ecritures);
+        } catch (_) {
+          // Idem : une écriture qui échoue est déjà journalisée et mémorisée
+          // par `_executerEcriture`.
+        }
+      }
+    }
+  }
+
+  /// ★ DIAGNOSTIC TEMPORAIRE — contenu exact de l'ensemble de déduplication.
+  ///
+  /// Lit [\_sentAlertIds] en LECTURE SEULE (copie non modifiable). N'écrit
+  /// rien, ne modifie aucune règle. Sert à établir QUEL identifiant est compté
+  /// en trop lorsqu'une assertion de comptage échoue : un compteur ne dit pas
+  /// sa composition, donc un `2` au lieu de `1` est ininterprétable sans elle.
+  ///
+  /// ⚠️ À RETIRER une fois le diagnostic clos. Aucun chemin de production ne
+  /// l'appelle.
+  @visibleForTesting
+  List<String> get identifiantsConsommesPourDiag =>
+      List<String>.unmodifiable(_sentAlertIds.toList()..sort());
+
+  /// ★ ARB-45 — MARQUE UNE ALERTE COMME « NON PRISE EN CHARGE », ET LE PERSISTE.
+  ///
+  /// Réservé aux contre-épreuves de restauration. N'existe pas pour arranger
+  /// une assertion : il rend l'état VRAI d'une émission encore en vol, dont on
+  /// sait qu'elle n'a pas été délivrée. `priseEnCharge` vaut `true` par défaut
+  /// à la construction (l.212), ce qui décrit une alerte dont l'émission a
+  /// abouti ; pour une émission retenue, c'est faux.
+  ///
+  /// ⚠️ POURQUOI PAS UNE MUTATION DIRECTE DU CHAMP. `_load()` RELIT le disque
+  ///    et réapplique `j['priseEnCharge'] as bool? ?? true` (l.250) : toute
+  ///    mutation faite en RAM avant un `recharger()` est donc écrasée. Constaté
+  ///    en exécution, pas supposé. Il faut donc écrire, puis relire.
+  ///
+  /// Ne touche ni l'identifiant, ni le message, ni le type : `_save()` réécrit
+  /// l'historique avec la seule valeur `priseEnCharge` modifiée. Aucune règle
+  /// de déduplication n'est altérée — la réconciliation de `_load()` (l.1035)
+  /// exclut précisément les alertes non prises en charge, par conception.
+  @visibleForTesting
+  Future<void> marquerCommeNonPriseEnChargePourTest(String id) async {
+    for (final AppAlert a in _alerts) {
+      if (a.id == id) a.priseEnCharge = false;
+    }
+    await _save();
+  }
 
   /// ★ R21 §10.3 — Émet une alerte par le chemin de PRODUCTION `_addAlert`
   /// (mêmes gardes, même persistance, même émission), et rend le `bool` réel.
@@ -4496,6 +4955,12 @@ class AlertService extends ChangeNotifier {
       Future<void> Function() supprimerLesCles) async {
     _resetEnCours = true;   // 1. plus aucune écriture ne NAÎT
     _generationCache++;     // 2. verrou définitif sur les suspendues
+    // ★ ARB-45 §2 — 2 bis. ESTAMPILLE D'ÉTAT : toute continuation d'émission
+    //   née AVANT ce point atterrira sur une génération différente et sera
+    //   neutralisée (elle libérera sa réservation sans rien écrire). C'est ce
+    //   qui garantit qu'« une opération commencée avant un reset ne peut pas
+    //   modifier tardivement le nouvel état RAM ou persistant ».
+    _generationEtat++;
     try {
       // 3. Capture S1 — AVANT le drain, donc sur le cache d'entrée.
       //    `recalculerCoursesConseilIA` peut modifier ce cache pendant la
@@ -4522,6 +4987,35 @@ class AlertService extends ChangeNotifier {
       }
 
       // 5. État RAM neuf.
+      //
+      // ★ ARB-45 §3 — `_reservations` N'EST PAS VIDÉ ICI, ET C'EST VOLONTAIRE.
+      //
+      //   La consigne est explicite : « Ne jamais vider aveuglément
+      //   `_reservations` pendant qu'une émission peut encore aboutir. » Or
+      //   chaque entrée de `_reservations` correspond, PAR CONSTRUCTION, à une
+      //   chaîne d'émission lancée (le `add` précède immédiatement le
+      //   `_sendNativeNotification(...)`, sans `await` intermédiaire) : toutes
+      //   sont donc susceptibles d'aboutir encore, et un `clear()` ici serait
+      //   exactement le vidage aveugle interdit.
+      //
+      //   Ce qui est fait à la place — la REMISE, pas le vidage :
+      //     • l'estampille `_generationEtat` vient d'être incrémentée, donc
+      //       chaque continuation en vol est NEUTRALISÉE à l'atterrissage ;
+      //     • chacune libère alors SA réservation (premier `remove` de chaque
+      //       branche de la continuation) ;
+      //     • aucune réservation ne survit donc à l'opération qui l'a créée, et
+      //       après atterrissage de toutes les chaînes, `_reservations` est
+      //       vide : « lors d'un reset complet réussi, aucune réservation
+      //       fantôme provenant de l'ancien état ne subsiste ».
+      //   Entre-temps, l'identifiant reste RÉSERVÉ : c'est ce qui empêche
+      //   qu'une alerte identique soit réémise alors que son émission est
+      //   encore physiquement en vol (absence de doublons, §6).
+      //
+      //   ⚠️ Limite assumée [DÉCLARÉ] : si un appel natif ne rendait JAMAIS la
+      //      main, sa réservation resterait posée. C'est le seul cas où une
+      //      réservation survivrait indéfiniment ; il est inatteignable par le
+      //      chemin Dart (le canal rend la main ou lève), et le vider
+      //      aveuglément pour s'en prémunir rouvrirait le doublon ci-dessus.
       _alerts.clear();
       _trackedCourses.clear();
       _sentAlertIds.clear();

@@ -660,6 +660,19 @@ réelle** pour :
 
 **Il n'est pas nécessaire de conserver intégralement toutes les analyses intermédiaires.**
 
+> **★ ARB-20 — CES RÈGLES SONT OPPOSABLES, PAS DES ORIENTATIONS.**
+> `[DÉCIDÉ]` Les règles des §5.1, §5.2 et §5.3 ci-dessous ont été arbitrées et
+> sont **opposables** : elles ne décrivent pas une intention, elles décrivent un
+> **comportement attendu**, opposable à toute implémentation.
+>
+> **Conséquence opérationnelle** : une implémentation qui ne les respecterait pas
+> est **en défaut**, et ce défaut doit être **nommé** — pas absorbé sous prétexte
+> que la formulation laissait une latitude.
+>
+> **Cette mention ferme l'`[À FAIRE]` annoncé à ARB-20 du registre**
+> (`docs/REGISTRE_ARBITRAGES_CHANTIER56.md`). Elle ne crée aucune règle
+> nouvelle : elle qualifie des règles **déjà écrites** ci-dessous.
+
 ## 5.1 — Règles de conservation
 
 | Données | Durée | Justification |

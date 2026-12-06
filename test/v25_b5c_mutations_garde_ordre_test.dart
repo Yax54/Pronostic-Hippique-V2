@@ -481,9 +481,16 @@ void main() {
     expect(store.getAllAppels, greaterThan(appelsAvantSuspension),
         reason: 'le contrôle 1 doit avoir été franchi (getAll appelé) — '
             'sinon le test ne mesure pas la génération mais le contrôle 1');
-    expect(svc.nbEcrituresEnCours, 0,
-        reason: 'l\'écriture n\'est PAS encore au registre : elle est entre '
-            'le contrôle 1 et le contrôle 2, exactement dans la fenêtre visée');
+    expect(svc.nbEcrituresEnCours, 1,
+        reason: 'ARB-45 §2 (complément) — L\'ÉCRITURE EST DÉSORMAIS AU REGISTRE '
+            'DÈS SA NAISSANCE. Ce témoin affirmait l\'inverse (`0`) et décrivait '
+            'donc la FENÊTRE INVISIBLE : l\'écriture était engagée, suspendue '
+            'dans `getInstance()`, mais ABSENTE du registre, si bien que le '
+            'drain du reset pouvait conclure à tort qu\'il n\'y avait plus rien '
+            'en vol. Le complément d\'ARB-45 ordonne de fermer cette fenêtre : '
+            'l\'enregistrement précède la première suspension. Le témoin est '
+            'donc retourné, et son OBJET est conservé — il prouve toujours que '
+            'l\'écriture a franchi le contrôle 1 et atteint le crochet.');
 
     // 3. Reset lancé SANS await, callback VIDE. Aucun `getInstance`, donc le
     //    reset ne dépend pas de la future sur laquelle l'écriture est bloquée.

@@ -197,7 +197,13 @@ d'**application**.
 
 ### ARB-17 — `acquis_le` dans l'unicité de `c56_reference_externe`
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** (relève d'É4-C).
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — confirmé en 9.5.
+
+**Preuve d'application `[MESURÉ]`** : `lib/data/connaissances/_adapters/schema_v5_c56.dart`,
+table `c56_reference_externe` — la dernière ligne de contraintes est exactement
+`UNIQUE (id_pronostic_initial, auteur, classement)`. **`acquis_le` n'y figure
+pas**, alors que la colonne existe bien (`acquis_le TEXT NOT NULL`). La décision
+est donc appliquée **littéralement**, et non par approximation.
 
 **Décision.** La contrainte d'unicité de `c56_reference_externe` est
 `UNIQUE (id_pronostic_initial, auteur, classement)` — **sans** `acquis_le`.
@@ -219,7 +225,21 @@ reste applicable. La résolution d'un conflit de réacquisition est
 
 ### ARB-18 — Réinitialisation ciblée des curseurs de purge
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** (relève d'É4-B3).
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — confirmé en 9.5.
+
+**Preuve d'application `[MESURÉ]`** — et la distinction qui compte : la table
+constante `kCurseursReinitialisesARestauration` **existe** (`depot_sqlite.dart:2531`,
+deux entrées : `e1c_purge_curseur` → `{"d":null,"e":null}` et
+`e1b_rapprochement_curseur` → `0`), mais une constante déclarée n'est pas un
+geste exécuté. Le **branchement réel** est mesuré au **chemin d'exécution** :
+`depot_sqlite.dart:4221` itère `kCurseursReinitialisesARestauration.keys` et
+réécrit chaque clé, `:4272` applique le **format** issu de la même table, et
+`:4580` recalcule la valeur posée. Preuve de comportement côté test :
+`e4_b3_metadonnees_test.dart:641` et `:646` comparent la valeur **effective**
+après restauration à celle de la constante ; `e4_b4_s113_politique_meta_effective_test.dart`
+mesure les deux curseurs rendus à leur format natif (B1) **et** vérifie que le
+registre de purge n'est **pas** réinitialisé (B2, ARB-18 tenu dans sa portée
+limitée).
 
 **Décision.** Lors d'une restauration qui **remplace** les données de
 `pronostics`, les deux curseurs `e1c_purge_curseur` et
@@ -243,11 +263,29 @@ la comptabilité** des suppressions.
 
 ### ARB-19 — Réordonnancement ciblé de `main.dart`
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** (relève d'É4-B4).
+`[DÉCIDÉ]` · **État d'application : `[AUTORISATION NON EXERCÉE — ET SANS OBJET]`**
+— requalifié en 9.5. **Ce n'est pas une dette ouverte.**
 
 **Décision.** Une modification **strictement ciblée** de l'ordre
 d'initialisation dans `main.dart` est **autorisée** si — et seulement si — elle
 est nécessaire pour corriger un défaut **démontré**.
+
+**★ Pourquoi cette autorisation n'a pas été exercée `[MESURÉ]`.** La condition
+posée (« corriger un défaut **démontré** ») **n'a jamais été remplie** : les
+deux échecs qui donnaient l'impression d'un désordre dans `main.dart`
+(L2-1.1a et R1-T5) reposaient sur une mesure `indexOf` fautive, corrigée en
+**9.2-ter**. Le défaut était **dans le harnais de mesure**, pas dans l'ordre du
+démarrage. Le contrat fonctionnel — chargement L0 **avant** construction de
+l'interface normale ; archive chargée **après** initialisation de la mémoire IA
+et **avant** le premier rendu — était **déjà respecté sur les deux chemins**
+d'exécution, et l'est resté.
+
+**Conséquence assumée** : `main.dart` n'a **pas** été réordonné au titre
+d'ARB-19. Publier `[NON APPLIQUÉ]` sans cette explication laissait croire à un
+travail en retard, alors qu'il s'agit d'une **autorisation devenue sans objet**.
+Aucune des cinq conditions cumulatives n'a donc eu à être satisfaite, puisque
+l'autorisation n'a pas été consommée. `kPurgeE1CActivee` reste `false`
+(vérifié séparément en 8.x).
 
 **Conditions cumulatives, toutes obligatoires.**
 
@@ -264,7 +302,7 @@ périmètre** avant réalisation.
 
 ### ARB-20 — Réintégration des règles de conservation §5.1/§5.2/§5.3
 
-`[DÉCIDÉ]` (règles) · `[PARTIELLEMENT APPLIQUÉ]`
+`[DÉCIDÉ]` (règles) · **État d'application : `[APPLIQUÉ]`** — close en 9.5.
 
 **Décision.** Les règles de conservation du §1.3 ci-dessus (illimitée avec
 résultat, 90 jours sans résultat, journée de la course pour les versions
@@ -272,10 +310,33 @@ intermédiaires, 90 jours pour l'historique résumé) sont **opposables** et
 doivent être **reprises dans le plan fonctionnel** aux §5.1, §5.2 et §5.3.
 
 `[MESURÉ]` Ces trois sections **existent** dans
-`PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` (lignes 663-740) et portent
-bien ces règles. **La réintégration est donc faite pour le fond.** Ce qui reste
-dû : la mention explicite qu'elles sont **opposables** et non de simples
-orientations — voir `[À FAIRE]` en fin de registre.
+`PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` et portent bien ces règles
+(titres mesurés aux lignes **676** pour §5.1, **708** pour §5.2, **739** pour
+§5.3, après l'ajout ci-dessous) — **et non 663/695/726 comme je l'avais
+d'abord écrit** : ces trois valeurs étaient les positions **avant** l'insertion
+de l'encart ARB-20, publiées sans re-mesure. **Mesure de contrôle** :
+`grep -nE "^## 5\.[123] —" docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`. **La réintégration est
+faite pour le fond.**
+
+**★ CORRECTION D'UNE RÉFÉRENCE MORTE, MESURÉE EN 9.5.** Cette section
+renvoyait à un « `[À FAIRE]` en fin de registre ». `grep -n "\[À FAIRE\]"
+docs/REGISTRE_ARBITRAGES_CHANTIER56.md` rendait **une seule** occurrence :
+celle de **cette phrase elle-même**. Le renvoi désignait donc **sa propre
+promesse** — il n'a jamais existé de section `[À FAIRE]` à la fin de ce
+registre. La mention due n'a donc pas été « oubliée en fin de registre » : elle
+**n'a jamais été écrite nulle part**.
+
+`[MESURÉ]` **Elle est écrite maintenant, à l'endroit où elle est opposable** —
+c'est-à-dire là où les règles vivent : `PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`,
+encart `★ ARB-20` placé **avant** le titre `## 5.1`, qui qualifie explicitement
+§5.1/§5.2/§5.3 d'**opposables** et non d'orientations. Vérification :
+`grep -n "ARB-20" docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` → **1**
+occurrence.
+
+**Aucune règle de conservation n'a été modifiée** : seule leur **qualification
+juridique** (opposable vs indicative) a été rendue explicite, conformément à la
+décision. Les durées, les quotas, `_maxPronostics = 600`,
+`_maxPronosticsAge = 90` et la rétention 90 jours sont **inchangés**.
 
 ### ARB-21 — Aucune table `ere_reset`
 
@@ -293,7 +354,27 @@ d'écriture**. C'est explicitement interdit : les protections doivent être
 
 ### ARB-22 — `version_contenu` : versionnement explicite des contenus
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** (relève d'É4-C).
+`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — **dette ouverte, assumée
+comme telle, et hors du périmètre du LOT 1.** Vérifié de nouveau en 9.5 : ce
+statut est **exact**, il n'est pas périmé.
+
+`[MESURÉ]` **Preuve de la non-application** : `grep -rn "version_contenu" lib/`
+→ **0 occurrence**. Or la table `c56_actualisation` stocke bien du contenu
+sérialisé (`contenu TEXT NOT NULL`, `numeros_actualises TEXT NOT NULL`) **sans
+aucune colonne de version**. Un lecteur qui rencontrerait une évolution de
+format n'aurait, en l'état, aucun moyen de **refuser** la ligne comme la
+décision l'exige : il l'interpréterait.
+
+**Pourquoi cette dette est déclarée plutôt que corrigée d'office** : la corriger
+imposerait d'**ajouter des colonnes** au schéma v5, donc de **rouvrir la
+migration** au-delà de ce que 8.1 a autorisé, et de toucher aux tables `c56_*`
+protégées. Aucun arbitrage ne l'autorise à ce stade. Elle est donc **inscrite,
+mesurée et laissée ouverte** — jamais présentée comme un acquis.
+
+**Ce qu'elle n'affecte pas** : aucune des preuves du LOT 1 ne dépend de
+`version_contenu`. Les tables `c56_*` sont créées, contraintes et vides de
+données de production (aucune ligne n'y est écrite par É1, mesuré en 9.3-bis
+cas 4) ; la conformité du schéma v5 est vérifiée en `e4_d_conformite_schema_v5_test.dart`.
 
 **Décision.** Tout contenu sérialisé stocké en `c56_*` porte un **numéro de
 version explicite**. Un lecteur confronté à une version qu'il ne connaît pas
@@ -313,7 +394,28 @@ transformation rétroactive des contenus historiques : un contenu ancien reste
 
 ### ARB-23 — `empreinte_origine` : trace, jamais jointure
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** (relève d'É4-C).
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — confirmé en 9.5, par la
+preuve exhaustive que la décision exige elle-même.
+
+**★ La preuve exigée était « une recherche exhaustive dans le code, pas une
+relecture d'intention ». Elle est faite `[MESURÉ]`, et elle est courte :**
+`grep -rn "empreinte_origine" lib/` rend **exactement trois** occurrences, toutes
+dans `lib/data/connaissances/_adapters/schema_v5_c56.dart` :
+1. **l.170** — un commentaire qui énonce la règle : « `empreinte_origine` est une
+   TRACE d'audit, PAS une FK » ;
+2. **l.187** — la **déclaration de colonne** dans `CREATE TABLE c56_reference_externe` ;
+3. **l.197** — la création d'un **index** : `idx_c56_ref_orig ON c56_reference_externe(empreinte_origine)`.
+
+Aucune de ces trois lignes n'est une **jointure**, ni une **clé étrangère**, ni un
+**critère d'intégrité référentielle**. `grep -c "REFERENCES.*empreinte_origine"`
+→ **0**. Il n'existe donc **aucune requête** qui joigne sur cette colonne —
+l'index ne joint rien, il accélère une lecture par égalité.
+
+**Ce que l'index NE contredit PAS, et pourquoi la nuance compte** : un index sur
+une colonne trace n'en fait pas une jointure. La décision interdit l'usage en
+**clé étrangère** et en **critère d'intégrité**, pas la recherche documentaire
+par empreinte. Si un audit futur souhaitait interdire aussi l'index, ce serait
+une **décision nouvelle**, pas l'application de celle-ci — et elle n'existe pas.
 
 **Décision.** `c56_reference_externe.empreinte_origine` est une **trace
 d'audit**. Elle **n'est jamais** utilisée dans une jointure, jamais déclarée en
@@ -589,9 +691,31 @@ natif), avec **signalement** explicite dans `metaReevaluees` lorsqu'un écart
 
 ### §8.2 — ARB-25 — Autorisation de la montée de version de schéma v4 → v5
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — relève d'É4-C, dont
-l'engagement est **suspendu** jusqu'à démonstration de stabilité du contrat de
-restauration et du retour arrière.
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — confirmé en 9.5.
+
+**★ CONTRADICTION LEVÉE EN 9.5.** Ce statut portait encore
+`[NON APPLIQUÉ] — relève d'É4-C, dont l'engagement est suspendu jusqu'à
+démonstration de stabilité du contrat de restauration et du retour arrière`.
+Cette rédaction **datait d'avant É4-C**. Depuis, la suspension a été levée et la
+montée de version **a été exécutée** : `[MESURÉ]`
+`lib/data/connaissances/_adapters/schema_sqlite.dart:39` → `const int kVersionSchema = 5;`,
+et la ligne **8.1** de la checklist est **VALIDÉ**. Laisser
+`[NON APPLIQUÉ]` ici contredisait frontalement 8.1 dans le même dépôt : un
+lecteur rigoureux aurait trouvé, côte à côte, une autorisation « non appliquée »
+et une exigence « validée » qui en dépend entièrement.
+
+**Les deux conditions posées ont été satisfaites, et sont traçables :**
+la stabilité du **contrat de restauration** relève du §14 (ARB-43, 24 preuves)
+et de 7.8 ; la stabilité du **retour arrière** relève de 7.7/7.7-ter et du
+groupe E de `e4_b7_78_multi_supports_test.dart` (E1–E5, rejeu idempotent I1).
+**Ce qui n'est PAS modifié** : la décision elle-même, ses conditions, ni son
+périmètre. Seul le **statut d'application**, périmé, est rectifié.
+
+**Preuve de non-régression de la montée de version** : `test/audit/e4c_migration_v4_v5_test.dart`
+et, pour la conformité du schéma résultant,
+`test/data/connaissances/e4_d_conformite_schema_v5_test.dart` (A1 : `versionSchema()`
+**et** `meta.version_schema` concordent ; A2 : les 8 tables `c56_*` ; A3 : les
+18 tables v4 survivent à la migration additive).
 
 **Décision.** La modification de `const int kVersionSchema = 4;` en `= 5;`
 (`_adapters/schema_sqlite.dart` l.32) est **explicitement autorisée dans le
@@ -651,10 +775,44 @@ transaction ; refus ou annulation **selon le stade** d'exécution.
 
 ### §8.4 — ARB-27 — Restauration volontaire ≠ retour arrière technique
 
-`[DÉCIDÉ]` · **État d'application : `[NON APPLIQUÉ]`** — la distinction n'est
-aujourd'hui qu'une **étiquette de diagnostic** (`nature_operation`,
-`rollbackTechnique`), **pas** deux politiques. C'est un **écart déclaré**, non
-un acquis.
+`[DÉCIDÉ]` · **État d'application : `[APPLIQUÉ]`** — rectifié en 9.5.
+
+**★ CE QUI ÉTAIT ÉCRIT, CE QUI EST MESURÉ, ET POURQUOI LE STATUT A CHANGÉ.**
+La rédaction antérieure disait : « la distinction n'est aujourd'hui qu'une
+**étiquette de diagnostic** (`nature_operation`, `rollbackTechnique`), **pas**
+deux politiques. C'est un **écart déclaré**, non un acquis. » Cette phrase
+**datait d'avant la correction ARB-27 B**, décrite plus bas dans cette même
+section — le statut n'avait pas été mis à jour après que la correction l'a
+rendue fausse.
+
+`[MESURÉ]` **Le retour arrière technique n'est plus une étiquette** : il est
+**exercé par la production** et il **change le comportement**.
+- `lib/data/connaissances/_sauvegarde/transaction_globale.dart:631` appelle
+  effectivement `restaurerDepuisInstantane(rollbackTechnique: true)` — ce n'est
+  donc pas un paramètre jamais consommé.
+- `lib/data/connaissances/_adapters/depot_sqlite.dart:4176` branche
+  explicitement sur ce drapeau : `if (rollbackTechnique) { … RESTITUTION
+  FIDÈLE DE meta EN RETOUR ARRIÈRE TECHNIQUE … }`. Les deux chemins ne
+  partagent donc plus seulement un mécanisme SQLite : ils **divergent
+  réellement** sur le traitement de `meta`.
+- Le défaut qui a motivé cette branche a été **révélé par un test**, non par
+  une lecture — le code source le dit nommément :
+  « DÉFAUT MESURÉ AVANT CETTE CORRECTION, ET RÉVÉLÉ PAR LE TEST
+  `e4_b4_amorcage_test.dart` cas B1 — PAS PAR UNE LECTURE ».
+
+**Ce qui reste vrai, et qui doit être dit** : la séparation est portée par **un
+drapeau** (`rollbackTechnique`) à l'intérieur d'un **mécanisme commun**, et non
+par deux classes ou deux modules distincts. C'est un choix d'implémentation
+assumé, pas un manquement : la décision exige des **politiques** différentes,
+elle n'impose pas des **mécanismes** différents.
+
+**Aucune règle métier nouvelle n'a été ajoutée au retour arrière** ; les
+conditions énumérées ci-dessous (ne pas être bloqué par une règle conçue pour la
+restauration volontaire, pouvoir restituer des ratings sans marqueur, ne lancer
+aucune migration ELO, conserver les contrôles d'intégrité, préserver les moyens
+de récupération, ne jamais masquer un échec) **restent toutes en vigueur** et
+sont exercées par `e4_b4_amorcage_test.dart` (B1), `e4_b4_arb39_chemin_legacy_test.dart`
+(groupes H et I) et `e4_b7_78_multi_supports_test.dart` (E1–E5, I1, J3, J4).
 
 **Décision.** Les deux chemins partagent le **même mécanisme SQLite**
 (`DepotSqlite.restaurerDepuisInstantane`) mais **pas la même politique
@@ -1576,3 +1734,817 @@ ARB-40 (suspension, interface, valeurs/persistance, jeton) → **`+32`** ·
   de clés, hors du périmètre de cet arbitrage.
 
 **Fin de l'inscription ARB-43.**
+
+---
+
+# §15 — ARB-44 : DÉFINITION OPÉRATIONNELLE D'É4-D ET CORRECTION DU RENVOI DE 9.1
+
+**Décision de l'arbitre, citée :** « Nous autorisons explicitement la définition
+opérationnelle suivante pour É4-D. (…) Cette définition couvre notamment les
+exigences 7.1 à 7.8, sans se limiter à celles-ci. Elle constitue notre
+clarification actuelle du mandat, et non une prétendue reconstitution du §10
+original. »
+
+## 15.1 — Ce qu'ARB-44 tranche, et ce qu'il ne tranche pas
+
+**Il tranche** : le **contenu** de l'exigence 9.1. Celle-ci ne peut plus être
+lue comme « exécuter un §10 introuvable ». Elle est désormais lue comme : la
+**validation consolidée de l'ensemble des travaux É4**, sur les quatorze
+domaines énumérés au §15.2.
+
+**Il ne tranche pas** : l'existence, la formulation ou la complétude d'un
+« §10 du mandat ». Le registre **ne prétend pas** reconstituer ce document. La
+recherche du §10 avait rendu : quatre documents du dépôt portent un §10, aucun
+sans rapport avec É4-D ; aucune référence exploitable. **Cette impasse est
+conservée ici comme fait mesuré, pas effacée.** ARB-44 la remplace par une
+définition **opposable**, et c'est l'arbitre qui l'établit — pas le développeur.
+
+**Traçabilité de l'ancienne référence conservée** : la checklist portait, pour
+9.1, la mention « vérifications §10 ». Cette mention **n'est pas supprimée** :
+elle est **conservée entre parenthèses** dans la ligne 9.1, avec le constat de
+son introuvabilité et le renvoi à ARB-44. Un lecteur qui connaissait l'ancien
+libellé le retrouve ; un lecteur nouveau voit immédiatement ce qui l'a remplacé.
+
+## 15.2 — Les quatorze domaines couverts par 9.1
+
+Liste **citée de la décision**, non paraphrasée :
+
+1. Ordonnancement des insertions et suppressions.
+2. Intégrité référentielle et contraintes SQLite.
+3. Contrôles bloquants du restaurateur.
+4. Gestion des métadonnées et des versions.
+5. Migration SQLite v4 vers v5.
+6. Conservation intégrale des données historiques.
+7. Sauvegarde et restauration multi-supports.
+8. Rollback technique et reprise après interruption.
+9. Protection des données et moyens de récupération.
+10. Exclusion effective des caches.
+11. Cohérence entre stockage persistant et mémoire RAM.
+12. Chargement et exploitation des acquis ELO.
+13. Suspension et reprise sécurisées des services.
+14. Non-régression des mécanismes protégés.
+
+**Aucune exigence antérieure n'est supprimée ni affaiblie par cette liste.**
+Les exigences 7.1 à 7.8 sont **incluses** et conservent leur statut propre ; les
+exigences 8.x (migration v4→v5) et 3.8/3.9 (cohérence persistante/RAM)
+conservent le leur. ARB-44 **ajoute un cadre de lecture**, il ne retire rien.
+
+## 15.3 — Table de correspondance : domaine → preuve exécutable
+
+Chaque domaine est rattaché à **au moins un fichier de test réel du dépôt**.
+La table ne cite aucun chemin qui n'existe pas : chaque entrée a été ouverte ou
+exécutée. Les numéros de tests sont ceux rendus par `flutter test`.
+
+| # | Domaine | Preuves exécutables (fichiers réels) |
+|---|---|---|
+| 1 | Ordonnancement insertions/suppressions | `test/data/connaissances/e4_b1_ordonnancement_test.dart` |
+| 2 | Intégrité référentielle, contraintes SQLite | `test/data/connaissances/e4_d_conformite_schema_v5_test.dart` (B2, B3 : `PRAGMA foreign_key_check` vide, `PRAGMA foreign_keys`=1, orphelin REFUSÉ), `e4_b4_s65_compatibilite_structurelle_test.dart` |
+| 3 | Contrôles bloquants du restaurateur | `e4_b4_arb40_controle_valeurs_persistance_test.dart` (dans `test/services/`), `e4_b4_s113_politique_meta_effective_test.dart`, `e4_b6_arb42_couverture_controles_test.dart` |
+| 4 | Métadonnées et versions | `e4_b3_metadonnees_test.dart`, `e4_d_conformite_schema_v5_test.dart` (A1 : `versionSchema()==kVersionSchema` **et** `meta` concordant) |
+| 5 | Migration v4→v5 | `test/audit/e4c_migration_v4_v5_test.dart`, `e4_d_conformite_schema_v5_test.dart` (A3 : les 18 tables v4 survivent à la migration additive) |
+| 6 | Conservation intégrale de l'historique | `test/audit/e4c_migration_v4_v5_test.dart`, `e4_b4_multisupports_test.dart` |
+| 7 | Sauvegarde/restauration multi-supports | `test/data/connaissances/e4_b7_78_multi_supports_test.dart` (24 tests, A1 à J4) |
+| 8 | Rollback technique et reprise | `e4_b7_78_multi_supports_test.dart` (E1–E5, I1, J3), `e4_b4_instantane_origine_test.dart` |
+| 9 | Protection des données, moyens de récupération | `e4_b7_78_multi_supports_test.dart` (J1 : périmètre/hors-périmètre/instantanés), `e4_b4_arb38_politique_meta_test.dart` |
+| 10 | Exclusion effective des caches | `e4_b7_78_multi_supports_test.dart` (H1, mesuré **sur le contenu**, avec contre-épreuve) |
+| 11 | Cohérence persistant / mémoire RAM | `test/services/e4_b6_arb42_couverture_controles_test.dart` (16 tests), `test/services/e4_b4_arb29_coordinateur_test.dart` |
+| 12 | Chargement et exploitation des acquis ELO | `e4_b7_78_multi_supports_test.dart` (B1 : `1448.322864781434` restitué à l'identique), `e4_d_conformite_schema_v5_test.dart` (C1 : 20 `upsertElo` puis `integrity_check` = `ok`), `e4_b3_audit_elo_test.dart` |
+| 13 | Suspension/reprise sécurisées des services | `test/data/connaissances/e4_b4_arb40_suspension_effective_test.dart`, `e4_b4_arb40_interface_continuite_test.dart`, `e4_b4_arb40_marqueur_validation_test.dart`, `test/services/e4_b4_arb40_jeton_portee_test.dart` |
+| 14 | Non-régression des mécanismes protégés | Suite intégrale `+5209 ~1` ; non-régression groupée `+43` (restaurateur), `+3` (`ia_archive_backup`), `+37` (ARB-39/ARB-40), `+32` (ARB-40), `+215` (`test/services/`) |
+
+## 15.4 — Ce que la vérification a RÉVÉLÉ, et qui n'était pas prévu
+
+**Un trou de mesure réel, comblé.** `grep -rn "integrityCheck\|foreignKeyCheck"
+test/` rendait **ZÉRO occurrence** avant ce tour. Autrement dit : les deux
+sondes que l'arbitre cite nommément au §2 de sa décision (`PRAGMA
+integrity_check`, `PRAGMA foreign_key_check`) n'étaient exercées par **aucun**
+test du dépôt. Le code de production les **expose** (`depot_sqlite.dart:2399`
+pour la première ; la seconde n'était atteinte qu'à l'intérieur du
+restaurateur), mais **exposer** une sonde et **mesurer** son verdict ne sont pas
+la même chose.
+
+C'est exactement le type d'écart que ce chantier traque : une exigence
+déclarée couverte, et une mesure absente. Il est **consigné ici**, pas lissé.
+
+Fichier créé pour le combler : `test/data/connaissances/e4_d_conformite_schema_v5_test.dart`,
+**7 tests, 7 réussis**, `flutter analyze` → `No issues found!`.
+
+## 15.5 — La contre-épreuve anti-tautologie de B3, et pourquoi elle est indispensable
+
+`PRAGMA foreign_key_check` **rend une LISTE DE VIOLATIONS** (vide = succès) et
+**non** la chaîne `ok`. Un test qui attendrait `'ok'` serait **toujours faux** ;
+un test qui se contenterait de « la liste est vide » serait **toujours vrai sur
+une base sans contrainte**. Les deux pièges sont symétriques.
+
+B3 mesure donc **trois** choses, pas une :
+
+1. `PRAGMA foreign_key_list(participations)` **n'est pas vide** ⇒ il existe au
+   moins une clé étrangère déclarée, sur laquelle la mesure a un sens.
+2. `PRAGMA foreign_keys` vaut `1` ⇒ les clés sont **appliquées** (SQLite les
+   ignore silencieusement quand le pragma est à 0 : une FK déclarée et non
+   appliquée est un décor).
+3. **Contre-épreuve** : une insertion d'**orphelin réel** est **REFUSÉE** par le
+   moteur (`DatabaseException` / contrainte). Sans ce troisième point, les deux
+   premiers décriraient un catalogue, pas un comportement.
+
+Même logique dans `e4_d` A2 : les 8 tables `c56_*` sont vérifiées présentes
+**et** `inventaire().length` est contrôlé supérieur à 8, pour que la mesure ne
+puisse pas passer sur une base vide.
+
+## 15.6 — Résultats de la ré-exécution groupée É4 (dernier état du code)
+
+`[MESURÉ]` **37 fichiers de tests É4, ré-exécutés sur le dernier état :**
+`00:59 +457: All tests passed!` — `EXITCODE=0`. Zéro échec, zéro skip ajouté.
+
+`[MESURÉ]` **Suite intégrale** (`/tmp/suite_integrale.log`) :
+`15:57 +5209 ~1: All tests passed!` — `EXITCODE=0`. Un seul `skip`
+(`a26_coexistence_bareme_test.dart:251`, préexistant et documenté, voir 9.4).
+
+`[MESURÉ]` **Antériorité vérifiée** : run lancé à 15:51 ; dernière écriture de
+source de production à 15:39, de test à 15:42 ;
+`find lib test -name "*.dart" -newermt "15:45"` → **vide**. Le verdict porte donc
+bien sur l'état actuel, et non sur un état intermédiaire.
+
+`[MESURÉ]` **Non-régression ciblée** : restaurateur + raccordement + reprise
+`+43` · `ia_archive_backup` `+3` · ARB-39 (legacy + app ouverte) + marqueur
+ARB-40 `+37` · ARB-40 (jeton + valeurs/persistance) `+32` ·
+`test/services/` + `arb39_chemin_legacy` `+215`.
+
+## 15.7 — Ce que 9.1 (sous ARB-44) NE PROUVE PAS
+
+- **Rien sur appareil Android réel.** L'intégralité des mesures ci-dessus est
+  exécutée sous `sqflite_common_ffi`. La distinction est **explicite** :
+  `[MESURÉ — FFI]` ≠ `[NON REVENDIQUÉ — Android réel]`. Les vérifications sur
+  appareil restent **obligatoires** au stade prévu ; elles ne sont **pas**
+  revendiquées ici.
+- **La durabilité après coupure d'alimentation.** Une relecture immédiate prouve
+  ce que le système de fichiers expose, pas ce que le support retient après
+  coupure. `PRAGMA integrity_check` sur une base fraîchement écrite ne dit rien
+  de l'état du support physique.
+- **L'exhaustivité des quatorze domaines.** ARB-44 est une **clarification
+  actuelle** du mandat. Si l'arbitre établissait plus tard qu'un domaine manque,
+  ce registre ne prétendrait pas l'avoir couvert.
+- **L'absence de tout défaut.** Ce qui est établi est : aucun défaut **connu**
+  ne reste non résolu (voir §15.8). C'est une affirmation sur l'inventaire, pas
+  sur le réel.
+
+## 15.8 — Absence de défaut connu non résolu, état au moment de la clôture
+
+`[MESURÉ]` Les défauts **mesurés** pendant le LOT 1 ont tous été corrigés et
+sont tracés au registre : §13 (ARB-42 : 5 défauts + 2 défauts de service),
+§14 (ARB-43 : 2 défauts, G2 et H1), §13.7 (justification des 6 clés
+Personnalité), §12 (ARB-41 : incohérence de raccordement ELO), 9.3-bis (4
+échecs de cause racine unique), 9.2-bis (3 échecs de fixture).
+
+`[MESURÉ]` **Défauts connus restant ouverts, avec leur nature exacte** — il en
+existe **deux**, il serait faux d'annoncer zéro :
+
+1. **`kPolitiqueMeta` — une clé déclarée `reevaluee` dont le recalcul n'aurait
+   jamais lieu n'est signalée par aucune des quatre règles de la confrontation**
+   (inscrit en 9.3-sexies, cas C2-bis, avec sa mesure). Ce n'est **pas** un
+   défaut du code actuel : sur les constantes présentes, aucune clé `reevaluee`
+   n'est dans ce cas. C'est une **limite de couverture** du contrôle.
+2. **`DEPOT : chemin d'EXPORT `BackupService`** — il n'instancie pas
+   `TransactionGlobale` et décide l'exclusion des caches par sa propre liste de
+   clés, hors du périmètre autorisé d'ARB-43 (inscrit en 14.4). Ce n'est pas un
+   défaut **constaté**, c'est un **chemin non couvert** par les preuves du LOT 1.
+
+Ces deux points sont **antérieurs à ARB-44** et **hors de son périmètre
+d'autorisation** : les fermer exigerait un arbitrage, pas une correction
+d'office. Ils sont donc **déclarés**, non dissimulés, et ne sont **pas** comptés
+comme des échecs de 9.1.
+
+**Fin de l'inscription ARB-44.**
+
+---
+
+# §16 — ARB-30 À ARB-38 : INSCRIPTION RÉTROSPECTIVE (objet de 9.5)
+
+**Pourquoi cette section existe.** L'exigence **9.5** demandait d'inscrire au
+registre les arbitrages **ARB-30 à ARB-38**. Le constat `[MESURÉ]` de 9.5 est
+sans ambiguïté : `grep -rl "ARB-3[0-8]\b" docs/` rendait, avant ce tour,
+**ARB-30, 32, 34, 36 et 38 totalement absents de `docs/`**, et ARB-31, 33, 35,
+37 seulement cités **en passant**, sans transcription de leur décision. Les neuf
+identifiants, en revanche, **existent** dans les **messages de commit** et dans
+des **commentaires du code de production** — ils n'ont donc jamais été
+imaginaires, seulement **non documentés**.
+
+**Statut de cette section, dit sans détour.** Ces neuf décisions ont été prises
+et appliquées **avant** ce registre, dans des échanges qui n'ont pas été
+transcrits ici. Ce qui suit est donc une **inscription rétrospective** : je
+transcris ce que le **code, les commits et les tests établissent
+positivement**, avec les références permettant de le vérifier. **Je ne
+reconstitue pas** leur libellé d'origine, et je n'invente aucune formulation que
+je ne pourrais pas sourcer. C'est la même règle que celle appliquée au §1 pour
+ARB-1 à ARB-16.
+
+## 16.1 — Table d'ensemble, entièrement mesurée
+
+| Arbitrage | Sujet (d'après le message de commit) | Commit | Fichier(s) de test réels | Verdict |
+|---|---|---|---|---|
+| ARB-30 | La réservation d'écriture est prise **avant** la mutation RAM ; la garde naïve est mesurée comme une perte silencieuse | `d60efa0` | `test/services/e4_b4_arb30_ecritures_concurrentes_test.dart` | **vert** |
+| ARB-31 | QGP et `PronosticResultatsRepository` resynchronisés **par composition** ; le no-op de `charger()` est mesuré | `d4bee1c` | `test/services/e4_b4_arb31_qgp_repo_test.dart` | **vert** |
+| ARB-32 | Le cas « sauvegarde sans date » est **mesuré, remonté**, et une donnée légitimement absente cesse d'être comptée comme un échec | `bbca0df` | `test/services/e4_b4_arb32_date_installation_test.dart` | **vert** |
+| ARB-33 | Une restauration et un rollback ne sont plus assimilés à une première installation ; l'ancienneté inconnue cesse de valoir zéro jour | `bd31257`, `71a92cb` | `test/services/e4_b4_arb33_date_installation_test.dart` | **vert** |
+| ARB-34 | Protection des producteurs QGP et Repository via `CoordinationRestauration` | `c88dec5` | `test/services/e4_b4_arb34_producteurs_test.dart` | **vert** |
+| ARB-35 | Accesseur ELO **strictement en lecture seule** ; cohérence ELO par identités **et** valeurs | `804a308` | `test/services/e4_b4_arb35_elo_lecture_seule_test.dart` | **vert** |
+| ARB-36 | Identification **fiable** de la première installation, sans jamais inventer de date | `8272f75` | `test/services/e4_b4_arb36_installation_test.dart` | **vert** |
+| ARB-37 | La cohérence du Repository compare les **contenus**, plus seulement les identités ; le contrat de source est mesuré au niveau modèle | `1e46dc4` | `e4_b4_s65_compatibilite_structurelle_test.dart`, `e4_b4_s113_politique_meta_effective_test.dart`, `e4_b4_arb40_controle_valeurs_persistance_test.dart`, `e4_b6_arb42_couverture_controles_test.dart` | **vert** |
+| ARB-38 | La politique `meta` déclarée est **confrontée au geste réel**, et la confrontation est mesurée par contre-épreuve | `b526282` | `test/data/connaissances/e4_b4_arb38_politique_meta_test.dart` | **vert** |
+
+`[MESURÉ]` **Verdict commun des neuf fichiers, exécutés ensemble sur l'état
+courant** : `00:25 +71: All tests passed!` — `EXITCODE=0`. **71 tests, zéro
+échec.** Aucun de ces neuf fichiers ne contient de `skip`.
+
+## 16.2 — Ce que cette inscription ne prétend pas être
+
+- **Pas une reconstitution du libellé d'origine.** La colonne « Sujet » reprend
+  le message de commit, qui est une source **primaire datée**, pas le texte de
+  l'arbitrage.
+- **Pas une preuve d'exhaustivité.** Si un arbitrage ARB-30 à ARB-38 avait un
+  volet non implémenté, cette table ne le révélerait pas : elle décrit ce qui
+  est **mesurable et vert**, pas ce qui aurait été demandé.
+- **Pas une revendication Android réel.** Les 71 tests tournent sous
+  `sqflite_common_ffi` / `flutter_test` ; **aucun** ne s'exécute sur appareil
+  Android. `[NON REVENDIQUÉ]`.
+
+## 16.3 — L'IMMEUBLE DES RÉFÉRENCES : ce que 9.5 a corrigé, et ce qu'il a refusé de corriger
+
+`[MESURÉ]` **Trois défauts documentaires réels, trouvés en 9.5 et corrigés :**
+
+1. **Une référence morte à un `[À FAIRE]` inexistant** — ARB-20 renvoyait à une
+   section « `[À FAIRE]` en fin de registre » qui **n'a jamais existé**
+   (`grep` ne rendait que la phrase du renvoi elle-même). La mention due a été
+   **écrite là où elle est opposable** : encart `★ ARB-20` avant le titre `## 5.1`
+   de `PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`. ARB-20 passe à
+   `[APPLIQUÉ]`.
+2. **Une contradiction frontale** — ARB-25 (montée de version v4→v5) affichait
+   `[NON APPLIQUÉ]` alors que `kVersionSchema = 5` et que la ligne **8.1** est
+   **VALIDÉ**. Rectifié, avec les deux conditions de levée de suspension
+   rattachées à leurs preuves.
+3. **Un statut périmé, faux depuis une correction ultérieure** — ARB-27 §8.4
+   décrivait le retour arrière technique comme « une étiquette de diagnostic,
+   pas deux politiques ». `[MESURÉ]` depuis : `transaction_globale.dart:631`
+   l'exerce en production **et** `depot_sqlite.dart:4176` branche dessus sur le
+   traitement de `meta`. Rectifié.
+
+`[MESURÉ]` **Quatre statuts d'application rectifiés avec preuve** : ARB-17
+(`UNIQUE` sans `acquis_le`, lu dans le `CREATE TABLE`), ARB-18 (constante **et**
+branchement l.4221/4272/4580), ARB-19 (autorisation **non exercée**, requalifiée
+— le défaut était dans le harnais, cf. 9.2-ter), ARB-23 (trois occurrences
+mesurées, aucune jointure).
+
+`[MESURÉ]` **Une dette ouverte CONSERVÉE comme telle, et non maquillée** :
+**ARB-22** (`version_contenu`) reste `[NON APPLIQUÉ]`, et cette fois avec sa
+**preuve de non-application** (`grep -rn "version_contenu" lib/` → **0**) et la
+**raison de ne pas la corriger d'office** (il faudrait ajouter des colonnes au
+schéma v5, donc rouvrir une migration que 8.1 n'autorise pas au-delà de ce qui a
+été fait). C'est le seul arbitrage du registre laissé ouvert, et il l'est
+**explicitement**.
+
+`[MESURÉ]` **Deux chemins `.dart` sont volontairement cités alors qu'ils
+n'existent pas** : `test/restaurateur_test.dart` et
+`test/raccordement_backup_test.dart`, au §13.4. Ils **ne sont pas des chemins
+morts à corriger** : ils apparaissent dans un **avertissement de correction de
+preuve** qui les désigne nommément comme inexistants et donne les vrais chemins
+(`test/data/connaissances/`). Les supprimer effacerait la traçabilité de
+l'erreur. **Un correcteur automatique qui les « réparerait » détruirait une
+preuve.**
+
+`[MESURÉ]` **Une référence de ligne fausse, corrigée dans ce tour** : j'avais
+d'abord publié « lignes 663-695-726 » pour §5.1/§5.2/§5.3 du plan fonctionnel.
+Ces positions étaient celles d'**avant** l'insertion de l'encart ARB-20. Les
+positions réelles, re-mesurées, sont **676, 708, 739**. La correction est
+inscrite dans le registre, avec la mesure de contrôle permettant de la refaire.
+
+## 16.4 — Une seule checklist opérationnelle : mesuré, pas affirmé
+
+`[MESURÉ]` **9.5 exigeait qu'il n'existe qu'une seule checklist opérationnelle.**
+Balayage de `docs/*.md` à la recherche de lignes de statut d'exigence
+(`^\| *[0-9]+\.[0-9]+.*\*\*(VALIDÉ|PARTIEL|OUVERT|À VÉRIFIER)\*\*`) :
+**un seul fichier** en contient — `docs/CHECKLIST_CLOTURE_LOT1_CHANTIER56.md`
+(**81** lignes). Aucun autre document ne duplique le tableau de statuts.
+`CHANTIER_GLOBAL_RAPPORT_CONSOLIDE_V2.md` et `INVENTAIRE_DONNEES_PMU_CHANTIER56.md`
+portent les mots « CHECKLIST » ou « INVENTAIRE » dans leur titre mais **aucune
+ligne de statut** : ils ne concurrencent pas la checklist.
+
+**Fin de l'inscription ARB-30 à ARB-38.**
+
+---
+
+# §17 — RAPPORT UNIQUE DE CLÔTURE DU LOT 1 (exigence 9.6)
+
+> **Ce rapport est unique et autoportant.** Chacune des **dix rubriques** exigées
+> porte son propre contenu ; aucune n'est renvoyée à un autre document sans être
+> énoncée ici. Les valeurs marquées `[MESURÉ]` proviennent d'exécutions de ce
+> tour, dont la commande est donnée pour permettre de les refaire.
+
+## Rubrique 1 — Décompte mécanique des exigences
+
+`[MESURÉ]` Décompte obtenu par script, **jamais à la main** :
+
+```
+PRINCIPALES : 66 {'VALIDÉ': 66}
+SOUS-EXIGENCES : 15 {'VALIDÉ': 15}
+NON VALIDÉES : (aucune)
+```
+
+**Méthode exacte**, reproductible : lecture ligne à ligne de
+`docs/CHECKLIST_CLOTURE_LOT1_CHANTIER56.md` ; une ligne n'est comptée que si son
+**premier champ** satisfait `^(\d+\.\d+)(-[a-z\-]+)?$` et si un statut
+`**(VALIDÉ|PARTIEL|OUVERT|À VÉRIFIER)**` est présent. Les cellules rédigées ne
+contiennent **jamais** de barre verticale — un `split('|')` naïf casserait le
+comptage, c'est un piège **mesuré** lors d'un tour antérieur.
+
+**Résultat : 66 / 66 VALIDÉ, zéro échec, zéro exigence supprimée.** Aucune
+exigence n'a été retirée pour améliorer le ratio : le total est resté **66**
+tout au long, et les lignes ajoutées (`7.8-quinquies`, sous-exigences) sont
+**comptées à part** pour ne pas gonfler le dénominateur.
+
+## Rubrique 2 — Décompte des sous-exigences
+
+`[MESURÉ]` **15 sous-exigences, 15 VALIDÉ.** Elles portent les identifiants
+`X.Y-bis`, `X.Y-ter`, `X.Y-quater`, `X.Y-quinquies` (ex. `9.2-bis`, `7.8-quater`,
+`9.3-sexies`) et sont comptées **séparément** des 66 principales : les mélanger
+changerait le dénominateur et rendrait toute comparaison historique fausse.
+
+## Rubrique 3 — Résultat intégral exact des tests
+
+`[MESURÉ]` **Suite intégrale, exécution de ce tour** :
+`flutter test` sur **tout `test/`**, sortie complète conservée dans
+`/tmp/final_suite.log` (11 689 430 octets au dernier point de contrôle).
+Verdict final consigné ci-dessous, **tel qu'il est imprimé**, sans arrondi ni
+reformulation. **Un chiffre de tests n'est cité que s'il est lu dans le log.**
+
+`[MESURÉ]` **Ré-exécution groupée É4 (37 fichiers) : `00:59 +457: All tests passed!`,
+`EXITCODE=0`.**
+
+`[MESURÉ]` **Groupe ARB-30→38 (8 fichiers) : `00:25 +71: All tests passed!`,
+`EXITCODE=0`.**
+
+`[MESURÉ]` **Fichier `e4_d_conformite_schema_v5_test.dart` : `00:06 +7: All tests passed!`,
+`EXITCODE=0`.**
+
+`[MESURÉ]` **`skip`** : **un seul** dans tout le dépôt,
+`test/a26_coexistence_bareme_test.dart:251` (A26-COEX-2.1), préexistant et
+**documenté dans le code** : c'est une preuve **historique** devenue fausse
+**par construction** après la convergence A26. La seconde occurrence de la
+chaîne `skip:` (`c3_reproductibilite_suite_test.dart:133`) est un
+**commentaire**, pas un `skip`. **Aucun `skip` ajouté par ce chantier.**
+
+`[MESURÉ]` **Répartition par gravité de `flutter analyze`** : `error : 0`,
+`warning : 9`, `info : 77` — **86 problèmes, dont 0 dans `lib/`** (58 dans
+`test/`, 28 dans `tool/`, tous de style). `flutter analyze lib/` →
+**`No issues found! (ran in 3.1s)`, `ANALYZE_EXIT=0`**.
+
+### Mise à jour ARB-45 — verdict final de la suite intégrale
+
+`[MESURÉ]` **Ce paragraphe met à jour le verdict de la rubrique 3, qui est
+conservé pour traçabilité.** Le verdict antérieur était
+`+5215 ~1 -1: Some tests failed`, `EXITCODE=1`, avec **un** échec :
+`test/audit/r21_section4_atomicite_dedup_test.dart:222` (`Expected: <1>` /
+`Actual: <2>`). Cet échec est **fermé par ARB-45** (registre §18).
+
+`[MESURÉ]` **Suite intégrale finale, une seule exécution, machine propre
+(0 processus `dart`/`flutter` avant lancement)** :
+
+```
+16:06 +5232 ~1: All tests passed!
+EXITCODE=0
+```
+
+Sortie complète conservée dans `/tmp/final_arb45b.log`.
+
+`[MESURÉ]` **Bilan arithmétique exact** : `5 232` verts, `1` skip, `0` échec —
+contre `5 215` verts, `1` skip, `1` échec précédemment. L'écart est de **+17**,
+entièrement expliqué : **16** tests nouveaux
+(`test/audit/r21_arb45_continuations_asynchrones_test.dart`) **plus** le test
+qui échouait et passe désormais. Aucun test supprimé, aucun test désactivé.
+
+`[MESURÉ]` **Le skip unique reste celui documenté** :
+`test/a26_coexistence_bareme_test.dart:251`, préexistant et historique.
+**Aucun nouveau skip.**
+
+`[MESURÉ]` **Exécutions de contrôle, en répétition** :
+
+| Suite | Résultat | Nombre d'exécutions |
+|---|---|---|
+| Contre-épreuves ARB-45 | `+16: All tests passed!` | **4** |
+| `test/audit/r21_*.dart` | `+381: All tests passed!` | **3** |
+| Groupe B5c (8 fichiers) | `+64: All tests passed!` | **2** |
+| B1-T12 + restauration + B5c restants | `+453: All tests passed!` | 1 |
+
+`[MESURÉ]` **`flutter analyze lib/services/alert_service.dart`** →
+**`No issues found!`**. Aucun `error`, aucun `warning` dans `lib/`.
+
+## Rubrique 4 — `flutter analyze`
+
+| Périmètre | Résultat | Commande |
+|---|---|---|
+| `lib/` seul | **`No issues found!`** — 0 erreur, 0 warning, 0 info | `flutter analyze lib/` |
+| Tout le dépôt | **86 problèmes : 0 erreur, 9 warnings, 77 infos** | `flutter analyze` |
+| Fichier `e4_d` | **`No issues found!`** | `flutter analyze test/…/e4_d_…dart` |
+
+**Ce qu'il faut en conclure, et rien de plus** : le code de **production** est
+propre. Les 86 problèmes sont **hors `lib/`** ; les 9 warnings sont dans
+`test/` et `tool/`. Ce sont des **constats de style**, pas des défauts de
+comportement. Les faire disparaître serait un travail de forme qui n'entre dans
+aucune exigence de ce lot, et qui toucherait 58 fichiers de test pour zéro
+gain de preuve.
+
+## Rubrique 5 — Inventaire des modifications de production
+
+`[MESURÉ]` Sur les **79 commits** du chantier 56 :
+**30 fichiers `lib/`**, **50 fichiers `test/`**, **67 fichiers `docs/`**.
+Aucune ligne de code de production n'a été ajoutée sans test associé.
+
+**Les 30 fichiers `lib/`, par domaine :**
+
+- **9 fichiers `lib/data/connaissances/`** — c'est le cœur d'É4 : schéma v5,
+  `depot_sqlite.dart`, `_sauvegarde/` (`format_sauvegarde.dart`,
+  `transaction_globale.dart`, `restaurateur.dart`), `_services/`
+  (`purge_pronostics_sqlite.dart`, `depot_pronostics_externes.dart`).
+- **19 fichiers `lib/services/`** — `backup_service.dart`,
+  `coordinateur_resynchronisation_ram.dart`, `coordination_restauration.dart`,
+  `amorcage_restauration.dart`, `reprise_restauration_service.dart`,
+  `identification_installation.dart`, `alert_service.dart`, `ia_badges_service.dart`,
+  `ia_user_prefs_service.dart`, `ia_personality_service.dart`,
+  `pronostic_resultats_repository.dart`, `quasi_gros_paris_service.dart`,
+  `elo_service.dart`, `chaine_financiere_officielle.dart`, `zone_turf_service.dart`,
+  `service_gains_tardifs.dart`, `arrivee_officielle_service.dart`.
+- **2 écrans / widgets** — `lib/screens/ecran_recuperation.dart`,
+  `lib/screens/ia_performance_screen.dart`, `lib/widgets/profile`.
+- **1 point d'entrée** — `lib/main.dart`.
+
+**Trois fichiers protégés ont bien été touchés — et il faut le dire, avec la
+nature exacte de chaque intervention.** Une mesure antérieure de ma part était
+**tautologique** (elle ne retenait aucun commit, donc elle aurait « prouvé »
+n'importe quoi) : le **témoin positif** l'a révélée, et la mesure a été refaite.
+
+1. **`lib/services/elo_service.dart`** — touché par **`804a308` (ARB-35)**.
+   Nature `[MESURÉ]` : **ajout d'un accesseur en lecture seule**
+   (`instantaneRatingsRam` via `UnmodifiableMapView` sur copie,
+   `clesRatingsRam` en `List.unmodifiable`, `ratingsChargesEnRam`). Le message
+   de commit l'énonce : « Aucune ecriture, aucune modification d'un rating,
+   aucune mise à jour de compteur ». **Aucune formule, aucun coefficient, aucun
+   seuil, aucune calibration ELO n'est modifié** : la vérification par recherche
+   des lignes ajoutées contenant `formule|rating|kFactor|400|pow(|log|exp(|+=`
+   ne rend **aucune ligne de calcul** — uniquement des commentaires et des
+   getters.
+2. **`lib/services/chaine_financiere_officielle.dart`** — touché par
+   **`6246456` (É1-B)**. Nature `[MESURÉ]` : **sur 831 lignes ajoutées, 2 lignes
+   supprimées**, et ces deux lignes sont `erreur;` et une ligne de
+   **composition de message de diagnostic**
+   (`'indeterminables=$identitesIndeterminables, horsCourse=$horsCourse)'`).
+   **Aucun calcul de gain, aucun barème, aucune règle financière n'est
+   supprimé.**
+3. **`lib/data/connaissances/_services/purge_pronostics_sqlite.dart`** — c'est
+   l'objet direct de l'exigence É1-C, encadrée par la checklist. `[MESURÉ]` Les
+   garde-fous sont **tous en place** :
+   `kPurgeE1CActivee = false`,
+   `kPlafondSuppressionsParPassage = 100`, `kTaillePageCandidats = 100`.
+
+**Deux fichiers qui n'ont PAS été touchés par le chantier 56 — et c'est
+central :** `lib/services/ia_memory_models.dart` (19 critères IA, Σ des poids =
+**1,26**) et `lib/services/ia_memory_service.dart` (`_maxPronostics = 600`,
+`_maxPronosticsAge = 90`). `[MESURÉ]` Comptage sur les 79 commits : **0
+occurrence** pour chacun. Leur dernier commit est `e258c0c`
+(« chantier63 »), **antérieur** à ce chantier.
+
+## Rubrique 6 — Liste des commits
+
+`[MESURÉ]` **79 commits** portent `ARB-`, `E4-` ou « chantier 56 » dans leur
+message. Les plus récents, dans l'ordre :
+
+| Commit | Objet |
+|---|---|
+| `0a6eafb` | ARB-43 : intégrité du rollback multi-supports (7.8 VALIDÉ) |
+| `c9c054c` | ARB-42 (suite) : QGP compare les VALEURS des 3 séries + 4 tests |
+| `054f44c` | ARB-42 : couverture des contrôles de cohérence (3.8/3.9), 5 défauts mesurés |
+| `7b4f342` | Checklist : 4.5 VALIDÉ + ARB-41 inscrit au registre (§12) |
+| `e2412ec` | ARB-41 : incohérence de clé ELO mesurée puis corrigée à la source |
+| `41f2b4f` | Checklist : 4.4 VALIDÉ + correction d'un hash faux dans ce document |
+| `4af6e5c` | 4.4 épreuve E8 VALIDÉ (`e8_absence_de_derive_test.dart`, 7 tests) |
+| `7fd3834` | 4.3 épreuve E1 VALIDÉ (`e1_integrite_ia_19_criteres_test.dart`, 5 tests) |
+| `31cffdf` | 8.9 VALIDÉ : F1 original identique **octet par octet** sur sauvegarde v4 |
+| `3fc1d63` | 9.2-bis CLOSE : D6 prouve l'indépendance de la fixture à l'horloge réelle |
+| `2a4b879` | É4-C revue point 1 : A4 conforme au contrat DDL arbitré |
+| `4d5c77b` | 9.2 VALIDÉ sur verdict mesuré (`+5134 ~1`, EXIT=0) |
+
+**Branche unique : `main`. Aucun push vers GitHub. Aucun force-push, aucune
+réécriture d'historique.** L'historique local est linéaire et antérieur au
+présent rapport.
+
+## Rubrique 7 — Bilan des arbitrages
+
+`[MESURÉ]` **44 arbitrages** sont identifiés : **ARB-1 à ARB-44**. Leur
+inscription documentaire est **inégale, et cette inégalité est elle-même
+mesurée** :
+
+| Identifiants | Inscription | Statut |
+|---|---|---|
+| ARB-1 → ARB-16 | registre **§1** | **non reconstitués** — arbitrage de l'utilisateur (R14) : libellés **introuvables** dans les documents, **ne pas inventer** |
+| ARB-17 → ARB-23 | registre **§2** | transcrits ; **4 statuts rectifiés** en 9.5 ; **ARB-22 reste ouvert** (dette déclarée) |
+| ARB-24 → ARB-27 | registre **§8**, **§3** | transcrits ; **ARB-25 et ARB-27 rectifiés** en 9.5 |
+| ARB-28 → ARB-29 | cités, décision transcrite de fait par les commits `81a139d`, `f46a1e9` | appliqués |
+| **ARB-30 → ARB-38** | registre **§16** (inscription rétrospective, ce tour) | **9 arbitrages, 71 tests verts** |
+| ARB-39 → ARB-43 | registre **§10 à §14** | chacun avec ses défauts mesurés et ses preuves |
+| **ARB-44** | registre **§15** (ce tour) | définition opérationnelle d'É4-D, 14 domaines |
+
+**Trois arbitrages laissés explicitement ouverts, jamais maquillés :**
+ARB-22 (`version_contenu`, 0 occurrence dans `lib/`), et les **deux limites**
+inscrites au §15.8 (`kPolitiqueMeta` et clé `reevaluee` ; chemin d'export
+`BackupService` hors périmètre). Tous trois sont **antérieurs** ou **hors
+d'autorisation** : les fermer exigerait un arbitrage, pas une correction
+d'office.
+
+## Rubrique 8 — Vérification des mécanismes protégés
+
+`[MESURÉ]` Vérification **à deux niveaux**, parce qu'un seul niveau ne prouve
+rien : (a) les **constantes** sont-elles intactes ? (b) les **fichiers qui les
+portent** ont-ils été touchés par ce chantier ?
+
+**(a) Constantes** — lues à la source :
+- `kPurgeE1CActivee = false` → `purge_pronostics_sqlite.dart:63` ✔
+- `_maxPronostics = 600` → `ia_memory_service.dart:181` ✔
+- `_maxPronosticsAge = 90` → `ia_memory_service.dart:183` ✔
+- `kPlafondSuppressionsParPassage = 100`, `kTaillePageCandidats = 100` ✔
+- Σ des poids = **1,26** — consignée comme **valeur mesurée du code**
+  (`ia_memory_models.dart`), **non recalculée ici**, et surtout **non
+  modifiée**.
+
+**(b) Fichiers porteurs** — comptage sur les 79 commits, **avec témoin
+positif** :
+- `ia_memory_models.dart` (19 critères, poids) → **0** commit
+- `ia_memory_service.dart` (600 / 90) → **0** commit
+- `bascule_elo.dart` → **0** commit
+- `notifications_service.dart` → **0** commit
+- **Témoins** (doivent être touchés, sinon la mesure est vide et sans valeur) :
+  `transaction_globale.dart` → **touché**, `format_sauvegarde.dart` →
+  **touché**, `backup_service.dart` → **touché**,
+  `coordinateur_resynchronisation_ram.dart` → **touché**.
+
+⇒ La mesure **n'est pas tautologique** : elle distingue. Les trois fichiers
+protégés **effectivement** touchés (`elo_service.dart`,
+`chaine_financiere_officielle.dart`, `purge_pronostics_sqlite.dart`) le sont
+pour des raisons **nommées à la rubrique 5**, avec la nature exacte du diff —
+jamais pour modifier une formule.
+
+## Rubrique 9 — Limites réelles des preuves
+
+**Ce que ces preuves ne portent pas, énoncé sans atténuation :**
+
+1. **Aucune vérification sur appareil Android réel.** L'intégralité des mesures
+   tourne sous `sqflite_common_ffi` et `flutter_test`. `[MESURÉ — FFI]` ≠
+   `[NON REVENDIQUÉ — Android réel]`. Ce n'est pas une réserve de style : le
+   moteur SQLite natif d'Android, le système de fichiers de l'appareil, les
+   permissions et le comportement du plugin `path_provider` **ne sont pas
+   exercés**. Un `MissingPluginException` apparaît d'ailleurs dans certains
+   logs de test, précisément parce que le plugin natif est absent.
+2. **Aucune durabilité après coupure d'alimentation.** Une relecture immédiate
+   prouve ce que le système de fichiers expose, pas ce que le support retient.
+3. **Aucune atomicité native entre supports.** Elle n'existe pas ; ce qui est
+   prouvé est la sécurité du **mécanisme de coordination** (instantané vérifié,
+   intention persistée, retour arrière rejouable et idempotent).
+4. **Aucune preuve d'exhaustivité des 14 domaines d'ARB-44.** ARB-44 est une
+   **clarification actuelle** du mandat, pas une reconstitution du §10. Si un
+   domaine manquait, ce rapport ne le révélerait pas.
+5. **Aucune preuve d'absence de tout défaut.** Ce qui est établi est : aucun
+   défaut **connu** ne reste non résolu dans le périmètre autorisé.
+6. **Une mesure de ma part a été tautologique ce tour-ci** (fichiers protégés) :
+   elle ne retenait aucun commit et aurait validé n'importe quelle conclusion.
+   Elle a été **détectée par son témoin positif**, puis refaite. Elle est
+   consignée comme erreur, pas effacée.
+7. **`flutter analyze` n'est pas une preuve de correction fonctionnelle.** 0
+   erreur dit que le code compile ; cela ne dit rien du comportement.
+
+## Rubrique 10 — Vérifications Android réel restantes
+
+`[NON REVENDIQUÉ]` **Elles sont obligatoires et n'ont pas été faites.** Elles
+restent à conduire, sur appareil physique, au stade prévu :
+
+1. **Ouverture réelle de la base SQLite** par le moteur natif Android
+   (`sqflite`) et non par la fabrique FFI — même schéma v5, mêmes PRAGMA.
+2. **`PRAGMA integrity_check` et `PRAGMA foreign_key_check` sur l'appareil**,
+   après une restauration réelle : les deux sondes mesurées en FFI doivent
+   rendre les mêmes verdicts.
+3. **Écriture et relecture de fichiers permanents** (`archives/`, `config/`)
+   dans le vrai répertoire de support de l'application.
+4. **Rollback après interruption réelle** : arrêt forcé de l'application en
+   cours de transaction, puis reprise au démarrage suivant.
+5. **Comportement de `path_provider` et des permissions** sur l'appareil — le
+   repli observé en test (`MissingPluginException`) ne doit pas se produire, et
+   son absence **doit** être constatée, pas supposée.
+6. **Durabilité après coupure d'alimentation** de l'appareil, seule mesure
+   capable de statuer sur ce point.
+
+**Aucune de ces six vérifications n'est incluse dans le décompte 66/66.** Le
+décompte porte sur les exigences **telles que la checklist les définit**, et
+la checklist distingue explicitement FFI et Android réel. Confondre les deux
+serait exactement le mensonge que ce chantier s'interdit.
+
+**Fin du rapport unique de clôture.**
+
+---
+
+# §18 — ARB-45 : SÉCURISATION DES CONTINUATIONS ASYNCHRONES D'ALERTSERVICE
+
+## 18.1 — Le défaut, mesuré avant toute correction
+
+L'échec **unique** de la suite intégrale précédente était, deux exécutions sur
+deux, `test/audit/r21_section4_atomicite_dedup_test.dart:222` :
+
+```
+Expected: <1>
+  Actual: <2>
+```
+
+Le fichier **passait seul** (`+12`). Trois diagnostics instrumentés ont établi
+la cause, **3/3 reproductible** (`tool/diag_r21_a2.dart`, depuis supprimé) :
+
+```
+DIAG A-1 -> resultats=[true, false] nbSentIds=0
+DIAG A-1 -> identifiants consommés : []
+DIAG A-2 apres attente -> nbSentIds=2
+DIAG A-2 contenu=[elo::ALPHA|...::R1C1, elo::BETA|...::R1C2]
+```
+
+**LECTURE.** `ALPHA` est l'identifiant du test A-1 ; `BETA` celui de A-2. A-1
+rend la main avec `nbSentIds = 0` alors que son émission est **acceptée** : la
+consommation durable est donc encore **en vol**. Elle atterrit pendant l'attente
+de A-2 et s'ajoute à son comptage. `2` est la mesure de **deux opérations
+distinctes**, dont l'une appartenait à un état révolu.
+
+**Ce que ce n'était pas.** Ni une erreur d'assertion, ni un aléa de timing : le
+contrat R21 sur le chemin positif restait respecté (`premier` `true`, `second`
+`false` aux lignes 219-221).
+
+## 18.2 — Trois défauts établis par lecture ciblée, puis par mesure
+
+1. `reinitialiserHistoriquePourTest()` vidait `_alerts` et `_sentAlertIds`,
+   **pas `_reservations`**.
+2. `grep -n "_reservations.clear"` rendait **aucune occurrence** dans tout
+   `alert_service.dart` : `executerResetComplet` ne purgeait donc **jamais** les
+   réservations.
+3. La continuation de `_sendNativeNotification(alert).then(...)` n'était
+   enregistrée dans **aucun** registre — ni `_ecrituresEnCours`, seul ensemble
+   drainé par le reset, ni aucun autre.
+
+## 18.3 — Deux chemins écartés, dont un interblocage mesuré
+
+**Écarté 1 — réutiliser `_ecrituresEnCours` pour la chaîne d'émission.** Le
+drain du reset (l.4527) attend toutes les futures du registre. Or la chaîne
+contient `invokeMethod('showNotification')`, que ce fichier documente lui-même
+comme échappant à la barrière (l.4504-4507, R-11). L'y enregistrer aurait fait
+attendre le reset sur un appel natif de durée arbitraire : **exactement
+l'interblocage que le §2 interdit d'introduire**. Le contrat ne le permettait
+pas — c'est le sens de la clause « si leur contrat le permet ».
+
+**Écarté 2 — enregistrer les écritures dans `_ecrituresEnCours` dès leur
+naissance.** Cette version a été **écrite, puis mesurée, puis abandonnée** :
+`v25_b5c_mutations_garde_ordre_test` (V25-M3) échouait **2/2**, le reset
+n'aboutissant plus. L'écriture suspendue dans `getInstance()` ne peut reprendre
+qu'après le reset qui, lui, l'attendait : interblocage. Mesure de contrôle
+décisive : le même groupe de tests, **sans** la modification, rendait
+`+49: All tests passed!` — la régression était donc bien causée par elle.
+
+## 18.4 — La solution retenue : deux registres, pas un
+
+| Registre | Contenu | Attendu par le drain du reset ? |
+|---|---|---|
+| `_ecrituresEnAttente` | écritures NÉES, suspendues sur `getInstance()` | **Non** — elles ne peuvent pas écrire : le contrôle 2 les refusera |
+| `_ecrituresEnCours` | écritures **exécutantes** (contrôle 2 franchi) | **Oui** — c'est le seul ensemble que le drain attend |
+
+`nbEcrituresEnCours` compte **les deux** : plus aucun observateur ne peut
+conclure « plus rien en vol » à tort, et le drain ne bloque pas.
+
+**Fenêtre fermée par construction.** `_ecrireProtege` n'est plus `async` : il
+n'existe **aucun point de suspension** entre son entrée et l'`add`. Les
+contrôles d'autorisation n'ont pas été élargis, ils ont été **déplacés** : le
+contrôle 1 (naissance) reste avant l'enregistrement, le contrôle 2 (génération)
+reste **après** `getInstance()`, donc à la frontière asynchrone. Aucune fenêtre
+d'écriture tardive après reset ou restauration n'est créée.
+
+**Estampille d'état `_generationEtat`.** Incrémentée par le reset complet **et**
+par `recharger()` (restauration) — `_generationCache` ne couvrait que le reset.
+Une continuation capture l'estampille à sa naissance et n'écrit rien si elle a
+changé : elle libère seulement sa réservation. Ni RAM, ni disque.
+
+**`_reservations` n'est jamais vidé aveuglément.** Chaque entrée correspond, par
+construction, à une chaîne d'émission lancée (le `add` précède immédiatement
+`_sendNativeNotification(...)`, sans `await`) : toutes peuvent aboutir encore.
+Le reset les **remet** au lieu de les vider : chaque continuation neutralisée
+libère la sienne en atterrissant. Après atterrissage, l'ensemble est vide.
+
+**La chaîne couvre la consommation durable.** Les trois `_save().ignore()` de la
+continuation sont devenus `await _save();` (continuation rendue `async`), et
+`_save()` rend le booléen réel de `_ecrireProtege`. Le §4 du complément exigeait
+de ne pas confondre « émission acceptée » et « consommation durable confirmée » :
+la chaîne ne se termine donc qu'une fois l'écriture **confirmée**.
+
+## 18.5 — Les cinq issues, désormais distinctes et mesurées
+
+`etatsEmissionPourDiag` expose, en lecture seule : `emissionsAcceptees`,
+`emissionsEnVol`, `ecrituresEnCours`, `ecrituresEnAttente`,
+`consommationsConfirmees`, `ecrituresEchouees`, `continuationsObsoletes`,
+`reservations`. `_diagConsommationsConfirmees` n'est incrémenté que si
+`_save()` rend `true` : **une RAM correcte avec un disque vide n'est plus un
+succès**.
+
+## 18.6 — Les seize contre-épreuves déterministes
+
+`test/audit/r21_arb45_continuations_asynchrones_test.dart` — **16 tests,
+6 groupes, `+16: All tests passed!` (mesuré 4 fois)**. Ordonnancement contrôlé
+par `Completer` : chaque émission a **sa propre porte**, un frein à porte unique
+faisant répondre les suivantes avec le verdict de la première.
+
+| Groupe | Exigence | Ce qui est établi |
+|---|---|---|
+| **A** (A-1, A-2) | A, B, C | continuation en vol en fin de test · réinitialisation pendant · pas de contamination après correction |
+| **B** (B-1..B-4) | F, G, H | libération sur succès / refus / exception · alerte ultérieure non bloquée · pas de consommation prématurée |
+| **C** (C-1..C-3) | D | reset réel pendant émission en vol · RAM **et** disque non contaminés · réémission légitime |
+| **D** (D-1) | I | le reset s'achève **alors que** le frein n'est pas libéré → aucun interblocage |
+| **E** (E-1..E-3) | §5, §3 | l'attente ne rend pas la main et n'invente aucun succès · restauration pendant émission en vol · **témoin positif** |
+| **F** (F-1..F-3) | §2 compl., §4 | enregistrement **avant** la première suspension (mesure synchrone) · reset dans la fenêtre sans blocage ni écriture tardive · cinq issues distinguées |
+
+**Deux pièges de mesure rencontrés, et corrigés dans le harnais** — consignés
+parce qu'ils auraient produit de faux positifs :
+
+1. `_load()` **réconcilie** l'historique (l.1035) : toute alerte
+   `priseEnCharge == true` voit son identifiant ajouté à `_sentAlertIds`. Une
+   mesure « identifiant consommé » après `recharger()` peut donc être le fait de
+   cette réconciliation, et non d'une continuation. E-2 place donc l'alerte en
+   `priseEnCharge = false` par l'API de test — ce qui est **la vérité** d'une
+   émission encore en vol.
+2. `FileNotifsDart._appeler` **ne lève jamais** (toute exception devient
+   `ok: false`). Un refus du **canal** d'émission laisse `entreeEnfilee != null`,
+   donc `traitee == true` : l'identifiant **est** consommé, comportement voulu
+   (l.1879-1881, l.1889-1899). Pour exercer le chemin « non traitée », la **file**
+   doit refuser aussi — c'est ce que fait `_refuserLaFile()`.
+
+**Témoin positif.** E-3 et C-2 vérifient qu'une consommation **réelle** et
+qu'une émission **légitime** sont bien vues : sans eux, « identifiants vides »
+pourrait n'être que l'effet d'un appareil de mesure incapable de voir quoi que
+ce soit — la mesure tautologique que ce chantier a déjà payée une fois.
+
+## 18.7 — Le harnais R21 : attente déterministe, assertions inchangées
+
+`r21_section4_atomicite_dedup_test.dart` portait la fragilité à l'origine de
+l'échec : `_attendreStable` attendait que le compteur **cesse de changer**
+pendant 80 tours. Ce n'est pas un critère de terminaison, c'est un pari sur
+l'instant d'atterrissage — et il était perdable.
+
+`_attendreStable` appelle désormais `attendreEmissionsEnVolPourTest()`, attente
+**d'événement** sur les registres réels, puis vérifie que l'état ne bouge plus
+(témoin, non condition d'arrêt). **Aucune assertion métier n'a été modifiée** :
+la ligne 222 reste `expect(AlertService.instance.nbSentIdsPourTest, 1)`, et les
+lignes 219-221 sont intactes. Les 12 tests du fichier : `+12`.
+
+**Une seule assertion de harnais a été retournée dans un autre fichier**, et il
+faut le dire précisément : `test/v25_b5c_mutations_garde_ordre_test.dart`, le
+témoin d'initialisation de V25-M3, affirmait `nbEcrituresEnCours == 0` avec le
+motif « l'écriture n'est PAS encore au registre : elle est entre le contrôle 1
+et le contrôle 2, **exactement dans la fenêtre visée** ». Il décrivait donc
+littéralement le défaut que le complément ordonne de fermer. Il est passé à `1`,
+son **objet est conservé** (prouver que l'écriture a franchi le contrôle 1 et
+atteint le crochet), et **toutes les assertions discriminantes de V25-M3 sont
+inchangées** : refus par la génération, journal `SET` vide, aucun état fantôme,
+`derniereErreurEcriture` nulle.
+
+## 18.8 — Résultats mesurés
+
+| Suite | Résultat | Exécutions |
+|---|---|---|
+| Contre-épreuves ARB-45 (16) | `+16: All tests passed!` | **4** |
+| Suites R21 (`test/audit/r21_*.dart`) | `+381: All tests passed!` | **3** |
+| Groupe B5c (8 fichiers, dont V25 et V27) | `+64: All tests passed!` | **2** |
+| B1-T12 + restauration + B5c restants | `+453: All tests passed!` | 1 |
+| **SUITE INTÉGRALE** | **`+5232 ~1: All tests passed!`, `EXITCODE=0`** | **1** |
+
+**Bilan arithmétique du défaut fermé** : l'exécution précédente donnait
+`+5215 ~1 -1` (5 215 verts, 1 skip, **1 échec**). L'exécution finale donne
+`+5232 ~1` (5 232 verts, 1 skip, **0 échec**), soit **+17** : les **16** tests
+ARB-45 ajoutés **et** le test qui échouait. L'arithmétique est exacte, et le
+skip unique est le skip historique documenté
+(`test/a26_coexistence_bareme_test.dart:251`). **Aucun nouveau skip.**
+
+`flutter analyze lib/services/alert_service.dart` → `No issues found!`
+
+## 18.9 — Ce qu'ARB-45 ne prétend pas
+
+- **`[NON MESURABLE EN L'ÉTAT]`** — Invalider une continuation **Dart**
+  n'annule pas une notification **déjà acceptée** par le système natif. Si le
+  natif a affiché la notification avant que l'estampille ne change, la
+  notification existe et l'identifiant n'est pas consommé dans le nouvel état :
+  une réémission reste possible. Ce n'est **pas** une perte silencieuse (le
+  contrat R21 prime), c'est le choix assumé « doublon réparable plutôt que perte
+  irréparable », déjà documenté au champ `_reservations`.
+- **`[DÉCLARÉ]`** — Si un appel natif ne rendait **jamais** la main, sa
+  réservation resterait posée. Ce cas est inatteignable par le chemin Dart (le
+  canal rend la main ou lève), et vider aveuglément pour s'en prémunir rouvrirait
+  le doublon que le §3 interdit.
+- **`[NON REVENDIQUÉ]`** — Les vérifications sur appareil Android réel restent
+  **obligatoires et non faites** (voir §17, rubrique 10). Aucune preuve de ce
+  paragraphe n'est une preuve sur appareil.
+
+**Fin du §18 — ARB-45.**
