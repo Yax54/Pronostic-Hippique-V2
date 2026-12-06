@@ -1843,4 +1843,139 @@ void main() {
       }
     });
   });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ §8.9 — RESTAURATION D'UNE ANCIENNE SAUVEGARDE, ET SORT RÉEL
+  //    DES DONNÉES `c56_*` PRÉSENTES LOCALEMENT
+  //
+  //  ⚠️ CE QUE §8.9 EXIGE, ET CE QU'IL N'EXIGE PAS — MESURÉ, PAS SUPPOSÉ.
+  //
+  //  L'exigence demande : « migration sur copie temporaire, original inchangé
+  //  OCTET PAR OCTET ». Elle ne dit RIEN du sort des données `c56_*` présentes
+  //  localement, qui n'existent évidemment pas dans une sauvegarde v4.
+  //
+  //  Le libellé de suivi de la checklist demandait, lui, de « vérifier le refus
+  //  par défaut en cas de perte de données c56_* ». Cette formulation suppose
+  //  qu'il Y AIT perte. **La mesure dit le contraire**, et c'est elle qui
+  //  tranche : `[MESURÉ]` après restauration d'une sauvegarde v4 authentique
+  //  sur une base locale v5 contenant une ligne `c56_contenu_parametres`,
+  //  la ligne est TOUJOURS LÀ (1 avant, 1 après), la restauration réussit
+  //  SANS exception, et le fichier de sauvegarde est inchangé.
+  //
+  //  ⇒ Aucun refus n'est donc requis, et en AJOUTER un serait un CHANGEMENT
+  //    DE COMPORTEMENT non demandé, sur une chaîne protégée. Cette ligne
+  //    n'ajoute donc AUCUNE règle : elle ÉPROUVE le comportement réel et
+  //    énonce sa conséquence exacte.
+  //
+  //  ⚠️ La conséquence, énoncée sans détour : restaurer une sauvegarde
+  //     ANTÉRIEURE au chantier 56 alors que la base locale a DÉJÀ produit des
+  //     lignes `c56_*` laisse ces lignes en place, alors que les tables de
+  //     données qu'elles référencent (`c56_pronostic_initial`) peuvent avoir
+  //     été remplacées par le contenu de la sauvegarde. C'est un état
+  //     d'INCOHÉRENCE POSSIBLE, pas une perte. Il n'est ni réparé ni refusé
+  //     ici, et il est déclaré comme TEL.
+  // ══════════════════════════════════════════════════════════════════════
+
+  group('§8.9 — ancienne sauvegarde : copie temporaire, et sort des `c56_*`',
+      () {
+    test('F1 — l\'original est inchangé OCTET PAR OCTET, et la migration se '
+        'fait sur une COPIE', () async {
+      final local = '${racine.path}/f89_local.db';
+      final ancien = '${racine.path}/f89_ancien.db';
+
+      // Base locale NATIVE v5 (créée par le dépôt, donc migrée par `onUpgrade`).
+      final v4local = await creerBaseV4(local);
+      await v4local.close();
+      final depot = DepotSqlite(chemin: local, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+      expect(await depot.versionSchema(), kVersionSchemaV5,
+          reason: '★ préalable : la base locale doit être en v5');
+
+      // La « sauvegarde » est une v4 AUTHENTIQUE : 18 tables, aucune `c56_*`.
+      final v4sauv = await creerBaseV4(ancien);
+      final maintenant = DateTime.now().toUtc().toIso8601String();
+      await v4sauv.insert('meta', <String, Object?>{
+        'cle': 'version_schema',
+        'valeur': '4',
+        'maj_le': maintenant,
+      });
+      await v4sauv.insert('meta', <String, Object?>{
+        'cle': 'cree_le',
+        'valeur': maintenant,
+        'maj_le': maintenant,
+      });
+      await v4sauv.close();
+
+      final octetsAvant = File(ancien).readAsBytesSync();
+      // Témoin d'authenticité : la sauvegarde est bien une v4 SANS c56_*.
+      final controle = await databaseFactoryFfi
+          .openDatabase(ancien, options: OpenDatabaseOptions(readOnly: true));
+      final tablesSauv = await tablesDe(controle);
+      await controle.close();
+      expect(tablesSauv.where((t) => t.startsWith('c56_')), isEmpty,
+          reason: '★ la sauvegarde doit être antérieure au chantier 56');
+
+      await depot.restaurerDepuisInstantane(ancien,
+          accepterMigrationAscendante: true);
+      await depot.fermer();
+
+      // ★ EXIGENCE CENTRALE : octet par octet.
+      final octetsApres = File(ancien).readAsBytesSync();
+      expect(octetsApres, octetsAvant,
+          reason: '★ §8.9 : le fichier de sauvegarde doit être IDENTIQUE '
+              'octet par octet — une migration faite sur l\'original le '
+              'modifierait, et détruirait la sauvegarde');
+    });
+
+    test('F2 — ★ MESURE DU SORT DES DONNÉES `c56_*` LOCALES : aucune perte, '
+        'et AUCUN refus ajouté', () async {
+      final local = '${racine.path}/f89b_local.db';
+      final ancien = '${racine.path}/f89b_ancien.db';
+
+      final v4local = await creerBaseV4(local);
+      await v4local.close();
+      final depot = DepotSqlite(chemin: local, fabrique: databaseFactoryFfi);
+      await depot.ouvrir();
+
+      // Une donnée LOCALE-NATIVE de la v5, qui n'existe pas dans une v4.
+      await depot.executerSqlBrut(
+        "INSERT INTO c56_contenu_parametres "
+        "(empreinte_contenu, contenu, cree_le) "
+        "VALUES ('e89','{\"temoin\":true}','2026-01-01T00:00:00.000Z')",
+      );
+      final avant = (await depot.requeteBrute(
+              'SELECT COUNT(*) AS n FROM c56_contenu_parametres'))
+          .first['n'];
+      // ⚠️ Témoin : si l'insertion n'avait rien écrit, « pas de perte » serait
+      //    vrai par vacuité et ne prouverait rien.
+      expect(avant, 1,
+          reason: '★ le témoin local doit exister AVANT la restauration');
+
+      final v4sauv = await creerBaseV4(ancien);
+      final m = DateTime.now().toUtc().toIso8601String();
+      await v4sauv.insert('meta', <String, Object?>{
+        'cle': 'version_schema',
+        'valeur': '4',
+        'maj_le': m,
+      });
+      await v4sauv.close();
+
+      // ★ MESURE, ET NON PRÉDICTION : aucune exception n'est attendue.
+      await depot.restaurerDepuisInstantane(ancien,
+          accepterMigrationAscendante: true);
+
+      final apres = (await depot.requeteBrute(
+              'SELECT COUNT(*) AS n FROM c56_contenu_parametres'))
+          .first['n'];
+      await depot.fermer();
+
+      expect(apres, avant,
+          reason: '★ §8.9 MESURÉ : la restauration d\'une sauvegarde '
+              'antérieure NE SUPPRIME PAS les lignes `c56_*` locales '
+              '(mesuré : $avant avant, $apres après). Aucun refus pour '
+              '"perte de données c56_*" n\'est donc justifié ni ajouté : en '
+              'ajouter un serait un changement de comportement non demandé '
+              'sur une chaîne protégée');
+    });
+  });
 }
