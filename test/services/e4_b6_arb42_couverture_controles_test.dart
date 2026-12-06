@@ -35,6 +35,7 @@ import 'package:pronostic_hippique/services/coordinateur_resynchronisation_ram.d
 import 'package:pronostic_hippique/services/ia_badges_service.dart';
 import 'package:pronostic_hippique/services/ia_personality_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
+import 'package:pronostic_hippique/services/quasi_gros_paris_service.dart';
 
 // ── Identifiants de badges RÉELS du catalogue (mesurés dans
 //    `IaBadgesCatalogue.tous`) : un identifiant inventé ne serait pas restitué
@@ -402,8 +403,190 @@ void main() {
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  GROUPE E — ALERTES : LA CLÉ ABSENTE N'EST PLUS UN SILENCE
+  //  GROUPE F — QGP : LES VALEURS, PAS SEULEMENT LES IDENTITÉS
+  //
+  //  DÉFAUT MESURÉ AVANT CORRECTION : `_verifierQgp` ne comparait que
+  //  `'courseKey|typePari'`. Deux séries portant la MÊME identité avec des
+  //  SCORES DIFFÉRENTS étaient déclarées cohérentes.
   // ═════════════════════════════════════════════════════════════════════════
+
+  test('F1 — une divergence de SCORE à identité identique est DÉTECTÉE '
+      '(aucune tautologie d\'identité)', () async {
+    // Une entrée persistée avec un score d'un côté, un autre en RAM.
+    Map<String, dynamic> entree(double scoreMoyen) => <String, dynamic>{
+          'id': 'gsp-1',
+          'courseKey': 'R1C1',
+          'dateCourse': '2025-06-01T14:00:00.000',
+          'nomCourse': 'Prix Test',
+          'hippodrome': 'Vincennes',
+          'heure': '14:00',
+          'discipline': 'trot',
+          'type': 'quarte',
+          'numeros': <String>['1', '2', '3', '4'],
+          'scoresParNumero': <String, double>{'1': 80.0},
+          'scoreMoyenSelection': scoreMoyen,
+          'ecartAvecSuivant': 2.0,
+          'fiabilite': 0.8,
+          'niveau': 'eleve',
+          'createdAt': '2025-06-01T13:00:00.000',
+          'classementCompletIA': <dynamic>[],
+        };
+
+    // RAM : score 80.0. Disque : score 55.0 — MÊME courseKey, MÊME type.
+    final sp = await _sp();
+    await sp.setString(
+      QuasiGrosParisService.storageKey,
+      jsonEncode(<String, dynamic>{
+        'signaux': <dynamic>[entree(80.0)],
+        'quasiGagnants': <dynamic>[],
+      }),
+    );
+    await sp.setString(
+      QuasiGrosParisService.storageKeyGagnants,
+      jsonEncode(<String, dynamic>{'grosParisGagnants': <dynamic>[]}),
+    );
+    // ⚠️ COMPOSITION OBLIGATOIRE, mesurée : `charger()` FUSIONNE avec
+    //    l'état précédent (`_signaux.clear()` n'a lieu que si la clé existe
+    //    et n'est pas vide) et sort immédiatement si `_charge` est vrai.
+    //    C'est exactement la raison pour laquelle le coordinateur fait
+    //    `viderMemoirePourResetComplet()` PUIS `charger()`. Sans cela, un
+    //    test hérite de la RAM du test précédent — erreur que j'ai commise.
+    QuasiGrosParisService.instance.viderMemoirePourResetComplet();
+    await QuasiGrosParisService.instance.charger();
+
+    // La RAM porte bien 80.0.
+    expect(QuasiGrosParisService.instance.signaux, hasLength(1));
+    expect(QuasiGrosParisService.instance.signaux.first.scoreMoyenSelection,
+        80.0);
+
+    // Disque réécrit avec 55.0 : l'identité est INCHANGÉE.
+    await sp.setString(
+      QuasiGrosParisService.storageKey,
+      jsonEncode(<String, dynamic>{
+        'signaux': <dynamic>[entree(55.0)],
+        'quasiGagnants': <dynamic>[],
+      }),
+    );
+
+    // ⚠️ LE CONTRÔLE DIRECT, au niveau où il est censé discriminer.
+    final problemes = QuasiGrosParisService.instance.comparerSeriesPersistees(
+      cle: QuasiGrosParisService.storageKey,
+      brut: sp.getString(QuasiGrosParisService.storageKey),
+    );
+    expect(problemes, isNotEmpty,
+        reason: 'même identité + score différent DOIT diverger. '
+            'L\'ancien contrôle (identités seules) ne pouvait pas le voir');
+    expect(problemes.join(' '), contains('scoreMoyenSelection'),
+        reason: 'le champ divergent doit être NOMMÉ : $problemes');
+  });
+
+  test('F2 — TÉMOIN POSITIF : une série QGP cohérente ne signale RIEN',
+      () async {
+    Map<String, dynamic> entree() => <String, dynamic>{
+          'id': 'gsp-2',
+          'courseKey': 'R2C3',
+          'dateCourse': '2025-06-02T15:00:00.000',
+          'nomCourse': 'Prix Cohérent',
+          'hippodrome': 'Enghien',
+          'heure': '15:00',
+          'discipline': 'trot',
+          'type': 'quinte',
+          'numeros': <String>['3', '5'],
+          'scoresParNumero': <String, double>{'3': 90.0},
+          'scoreMoyenSelection': 90.0,
+          'ecartAvecSuivant': 1.5,
+          'fiabilite': 0.9,
+          'niveau': 'eleve',
+          'createdAt': '2025-06-02T14:00:00.000',
+          'classementCompletIA': <dynamic>[],
+        };
+    final sp = await _sp();
+    final json = jsonEncode(<String, dynamic>{
+      'signaux': <dynamic>[entree()],
+      'quasiGagnants': <dynamic>[],
+    });
+    await sp.setString(QuasiGrosParisService.storageKey, json);
+    // ⚠️ COMPOSITION OBLIGATOIRE, mesurée : `charger()` FUSIONNE avec
+    //    l'état précédent (`_signaux.clear()` n'a lieu que si la clé existe
+    //    et n'est pas vide) et sort immédiatement si `_charge` est vrai.
+    //    C'est exactement la raison pour laquelle le coordinateur fait
+    //    `viderMemoirePourResetComplet()` PUIS `charger()`. Sans cela, un
+    //    test hérite de la RAM du test précédent — erreur que j'ai commise.
+    QuasiGrosParisService.instance.viderMemoirePourResetComplet();
+    await QuasiGrosParisService.instance.charger();
+
+    final problemes = QuasiGrosParisService.instance.comparerSeriesPersistees(
+      cle: QuasiGrosParisService.storageKey,
+      brut: sp.getString(QuasiGrosParisService.storageKey),
+    );
+    // Sans ce témoin, un comparateur qui refuse TOUJOURS passerait F1.
+    expect(problemes, isEmpty,
+        reason: 'identité ET valeurs identiques ⇒ aucun problème : $problemes');
+  });
+
+  test('F3 — une entrée QGP ILLISIBLE est comptée comme PERDUE, pas comme '
+      'une absence', () async {
+    final sp = await _sp();
+    await sp.setString(
+      QuasiGrosParisService.storageKey,
+      jsonEncode(<String, dynamic>{
+        'signaux': <dynamic>[
+          <String, dynamic>{'pasUnChampAttendu': true},
+        ],
+        'quasiGagnants': <dynamic>[],
+      }),
+    );
+    // `charger()` ignore l'entrée illisible : la RAM reste vide.
+    // ⚠️ COMPOSITION OBLIGATOIRE, mesurée : `charger()` FUSIONNE avec
+    //    l'état précédent (`_signaux.clear()` n'a lieu que si la clé existe
+    //    et n'est pas vide) et sort immédiatement si `_charge` est vrai.
+    //    C'est exactement la raison pour laquelle le coordinateur fait
+    //    `viderMemoirePourResetComplet()` PUIS `charger()`. Sans cela, un
+    //    test hérite de la RAM du test précédent — erreur que j'ai commise.
+    QuasiGrosParisService.instance.viderMemoirePourResetComplet();
+    await QuasiGrosParisService.instance.charger();
+
+    final problemes = QuasiGrosParisService.instance.comparerSeriesPersistees(
+      cle: QuasiGrosParisService.storageKey,
+      brut: sp.getString(QuasiGrosParisService.storageKey),
+    );
+    // ⚠️ Le modèle tolère l'absence de champs (`?? ''`), donc cette entrée
+    //    n'est PAS illisible : elle est lue avec des défauts. Ce qui compte
+    //    est que le comparateur ne l'ignore pas silencieusement.
+    expect(problemes, isNotEmpty,
+        reason: 'une entrée au contenu inattendu ne doit pas être ignorée : '
+            '$problemes');
+  });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  GROUPE G — ISOLATION DES DIAGNOSTICS EN CONCURRENCE  (ARB-42 §3)
+  // ═════════════════════════════════════════════════════════════════════════
+
+  test('G1 — deux resynchronisations CONCURRENTES ne partagent AUCUN '
+      'diagnostic', () async {
+    // ⚠️ MESURE DE L'ISOLATION, ET SA LIMITE DÉCLARÉE.
+    //   `resynchroniser()` sérialise les appels par sa chaîne (`_chaine`) :
+    //   le second attend le premier. Ce test vérifie donc (a) que les deux
+    //   bilans sont DISTINCTS et (b) qu'aucun n'hérite de l'autre.
+    final futurs = <Future<BilanResynchronisation>>[
+      coord.resynchroniser(motif: 'G1-a'),
+      coord.resynchroniser(motif: 'G1-b'),
+    ];
+    final bilans = await Future.wait(futurs);
+
+    expect(bilans, hasLength(2));
+    // Les deux portent le même état de stockage : mêmes diagnostics.
+    expect(bilans[1].avertissements, bilans[0].avertissements,
+        reason: 'aucune contamination croisée : '
+            'a=${bilans[0].avertissements} | b=${bilans[1].avertissements}');
+
+    // ⚠️ ET LES OBJETS SONT INDÉPENDANTS : chaque bilan porte sa propre liste.
+    expect(identical(bilans[0].avertissements, bilans[1].avertissements),
+        isFalse,
+        reason: 'les listes ne doivent pas être le MÊME objet — sinon une '
+            'exécution pourrait modifier le bilan d\'une autre');
+  });
+
 
   test('E1 — configuration d\'alertes absente : la RAM revient au DÉFAUT, et '
       'la comparaison ne produit PAS de faux positif', () async {

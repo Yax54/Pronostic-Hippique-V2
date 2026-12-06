@@ -1501,6 +1501,114 @@ class QuasiGrosParisService {
     return null;
   }
 
+  /// ★ ARB-42 §2 — CONFRONTATION DES VALEURS PERSISTÉES, POUR LE CONTRÔLE DE
+  /// COHÉRENCE DU COORDINATEUR.
+  ///
+  /// DÉFAUT MESURÉ AVANT CETTE MÉTHODE : `_verifierQgp` du coordinateur ne
+  /// comparait que des IDENTITÉS (`'${e['courseKey']}|${e['typePari']}'`) —
+  /// c'est-à-dire, comme pour les badges avant ARB-42, le fait qu'une ligne
+  /// EXISTE, et non ce qu'elle CONTIENT. Deux séries portant les mêmes
+  /// `courseKey|typePari` avec des scores, des mises ou des cotes différents
+  /// étaient déclarées cohérentes.
+  ///
+  /// ⚠️ MÉCANISME RÉUTILISÉ, PAS RÉÉCRIT : la confrontation passe par
+  ///    `_ecartEntreSeries` (l.1467), déjà utilisée par
+  ///    `_verifierApplicationImport` pour prouver qu'un import a bien été
+  ///    appliqué. Ce comparateur sérialise avec `toJson()` — la MÊME fonction
+  ///    que `_sauvegarder()` — et NOMME le champ divergent. Aucune seconde
+  ///    définition de « la valeur d'un objet » n'est introduite ici.
+  ///
+  /// ⚠️ LECTURE SEULE STRICTE (protections ARB-35) : aucune écriture, aucune
+  ///    mutation de `_signaux` / `_quasiGagnants` / `_grosParisGagnants`,
+  ///    aucun `_sauvegarder()`, aucun `notifyListeners()`.
+  ///
+  /// [cle] accepte `storageKey` (qui porte `signaux` ET `quasiGagnants`) ou
+  /// `storageKeyGagnants` (qui porte `grosParisGagnants`). Rend la liste des
+  /// problèmes, vide si tout concorde.
+  ///
+  /// ⚠️ MÉTHODE D'INSTANCE, pas `static` : elle lit les trois séries RAM
+  ///    (`_signaux`, `_quasiGagnants`, `_grosParisGagnants`). Les rendre en
+  ///    paramètres aurait obligé l'appelant à les extraire lui-même — donc à
+  ///    choisir COMMENT les lire, ce qui est précisément la duplication que
+  ///    cette méthode évite.
+  List<String> comparerSeriesPersistees({
+    required String cle,
+    required String? brut,
+  }) {
+    final problemes = <String>[];
+    // ⚠️ Une clé ABSENTE n'est pas un problème ICI : c'est l'appelant qui
+    //    décide (le coordinateur signale déjà « RAM non vide / clé absente »).
+    //    Confondre les deux créerait un doublon de diagnostic.
+    if (brut == null) return problemes;
+
+    final Map<String, dynamic> conteneur;
+    try {
+      final decode = json.decode(brut);
+      conteneur = decode is Map
+          ? Map<String, dynamic>.from(decode)
+          : <String, dynamic>{};
+    } catch (_) {
+      // Illisible : déjà signalé par l'appelant qui teste le décodage.
+      return problemes;
+    }
+
+    // Chaque série est relue AU NIVEAU MODÈLE avec `fromJson` — la même
+    // tolérance qu'`_executerImportBackup` : une entrée illisible est ignorée
+    // par conception, donc elle est COMPTÉE et signalée comme perdue, jamais
+    // confondue avec une absence légitime.
+    void confronter<T>(
+      String serie,
+      T Function(Map<String, dynamic>) lire,
+      Map<String, dynamic> Function(T) versJson,
+      List<T> ram,
+    ) {
+      final illisibles = <String>[];
+      final disque = <Map<String, dynamic>>[];
+      for (final item in (conteneur[serie] as List? ?? const [])) {
+        try {
+          final objet = lire(Map<String, dynamic>.from(item as Map));
+          disque.add(versJson(objet));
+        } catch (e) {
+          illisibles.add('$serie[$illisibles.length]: $e');
+        }
+      }
+      if (illisibles.isNotEmpty) {
+        problemes.add('qgp/$serie : ${illisibles.length} entrée(s) '
+            'restaurée(s) ILLISIBLE(S) — perdues au chargement sans erreur '
+            'remontée (${illisibles.first})');
+      }
+      final ecart = _ecartEntreSeries(
+        'qgp/$serie',
+        _serialiser(ram, versJson),
+        disque,
+      );
+      if (ecart != null) problemes.add(ecart);
+    }
+
+    if (cle == storageKey) {
+      confronter<GrosPariSurveiller>(
+        'signaux',
+        GrosPariSurveiller.fromJson,
+        (e) => e.toJson(),
+        _signaux,
+      );
+      confronter<QuasiGagnant>(
+        'quasiGagnants',
+        QuasiGagnant.fromJson,
+        (e) => e.toJson(),
+        _quasiGagnants,
+      );
+    } else if (cle == storageKeyGagnants) {
+      confronter<GrosPariGagnant>(
+        'grosParisGagnants',
+        GrosPariGagnant.fromJson,
+        (e) => e.toJson(),
+        _grosParisGagnants,
+      );
+    }
+    return problemes;
+  }
+
   /// Relit une clé de stockage APRÈS `reload()` et la confronte à [attendu].
   ///
   /// ⚠️ `reload()` EST INDISPENSABLE — ce n'est pas une précaution. Mesuré

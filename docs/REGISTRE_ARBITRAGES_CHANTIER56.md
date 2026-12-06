@@ -1158,3 +1158,233 @@ devient **observable** et échoue si l'une dérive.
   cette valeur ; aucun raisonnement retrouvé ne la justifie.
 
 **Fin de l'inscription ARB-41.**
+
+---
+
+# §13 — ARB-42 : COUVERTURE DES CONTRÔLES DE COHÉRENCE
+
+**Date d'inscription :** après le commit `054f44c`.
+**Périmètre autorisé :** ARB-42 §1 — extension de `_verifierCoherence`, ajout
+des vérificateurs identifiés, correction de `typeFavori`, comparaison des
+valeurs des huit services, accesseurs en lecture seule **strictement
+nécessaires**. « L'ajout des accesseurs en lecture seule strictement
+nécessaires dans les services protégés » — sans autorisation individuelle.
+
+**Ce que cet arbitrage NE permet PAS :** aucune modification des règles
+métier, des 19 critères, des formules, des poids, des seuils, de la descente
+de gradient, du TOP3, des calculs ELO, de la calibration, de l'apprentissage,
+des règles financières ni du reset.
+
+---
+
+## 13.1 — Les cinq défauts MESURÉS avant toute modification
+
+Chaque défaut ci-dessous est **constaté par lecture du code de production**,
+pas supposé. La colonne « conséquence mesurée » décrit ce qui était
+réellement indétectable.
+
+| # | Défaut | Conséquence mesurée |
+|---|---|---|
+| 1 | `_verifierTypeFavori` comparait `parType.keys.first` | **La règle comparée n'était pas celle du service.** `IaUserPrefs.typeFavori` (l.33-38) fait `entries.reduce((a,b) => a.value > b.value ? a : b).key` : la clé de **valeur maximale**. Avec `{'Quinté+':5, 'Simple Gagnant':12}`, le service rend `'Simple Gagnant'` et l'ancien contrôle exigeait `'Quinté+'`. Le refus de dupliquer la règle était légitime ; la remplacer par une règle **différente** ne l'était pas. |
+| 2 | `IaUserPrefs.toJson()` sérialise **5** champs ; seul `parType` était lu | Une restauration restituant le seul type de pari — `hippodrome`, `mises`, `discipline`, `heure` perdus — produisait « aucun problème ». |
+| 3 | Badges : seules les **identités** étaient comparées | `ia_badges_v1` est `{id: dateIso8601}`. Deux restaurations portant les **mêmes** badges avec des **dates différentes** étaient déclarées cohérentes. |
+| 4 | Personnalité : seule `ia_prenom` était comparée, et **uniquement si la clé existait** | `ia_avatar_id`, `ia_bulle_active`, `ia_derniere_bulle` n'étaient jamais confrontées. Une clé **absente** alors que la RAM portait un prénom n'était pas signalée, alors qu'`init()` applique `?? 'Aria'` : le contrat du service est « clé absente ⇒ défaut », pas « clé absente ⇒ ne rien vérifier ». |
+| 5 | Alertes et Poids : `if (brut == null) return problemes;` | Une clé restaurée **absente** avec une RAM portant encore des valeurs non-défaut produisait un silence. |
+| 6 | QGP : la série `quasiGagnants` **n'était pas dans la boucle** | `storageKey` sérialise `signaux` **et** `quasiGagnants` (`_sauvegarder` l.252-253). Une restauration perdant les quasi-gagnants produisait « aucun problème ». |
+| 7 | QGP : comparaison d'**identités** (`courseKey\|typePari`) | Deux séries aux **mêmes identités** et aux **scores différents** étaient déclarées cohérentes. |
+| 8 | `avertissementsCoherence` était un **champ d'instance jamais vidé** | La 2ᵉ resynchronisation publiait les avertissements de la 1ʳᵉ **en plus** des siens. |
+
+> **Note sur le point 8, mesurée :** la voie `ELO : RAM non chargée` est
+> **INATTEVABLE** après l'étape ELO du coordinateur, qui appelle
+> `rechargerDepuisStockage()` et laisse `_charge == true`
+> (`elo_service.dart` l.2731). La contamination était donc **réelle mais
+> silencieuse** : elle n'ajoutait rien tant qu'aucune exécution n'émettait
+> d'avertissement, et devenait visible dès la première.
+
+---
+
+## 13.2 — Ce qui a été corrigé, et à quel niveau
+
+### 13.2.1 — Corrections dans le coordinateur
+
+| Correction | Preuve |
+|---|---|
+| `_verifierTypeFavori` compare les **5 champs** via `IaUserPrefs.fromJson` — le **décodeur du service**, pas une règle réécrite | `A1`, `A2`, `A3` |
+| `_verifierDatesBadges` : dates comparées une à une ; une date **illisible** est signalée comme **donnée perdue** | `B1`, `B2`, `B3` |
+| `_verifierPersonnalite` : `ia_avatar_id`, `ia_bulle_active`, `ia_derniere_bulle` comparés ; les **défauts du service** appliqués | `C1`, `C2`, `C3` |
+| Alertes et Poids : comparaison au **défaut** quand la clé est absente | `E1`, `E2` |
+| Alertes : comparaison ramenée **au niveau modèle** (`AlertConfig.fromJson`) | `E1-bis` |
+| QGP : série `quasiGagnants` ajoutée ; **valeurs** comparées via `comparerSeriesPersistees` | `F1`, `F2`, `F3` |
+| `avertissementsCoherence` **local** à chaque opération | `D1`, `D2`, `D3`, `G1` |
+
+### 13.2.2 — Le faux positif que MA correction a créé, puis corrigé
+
+**Mesuré, et c'est le point le plus important de cet arbitrage.**
+
+Comparer `AlertService.config.toJson()` au **JSON brut** rend `null` pour toute
+clé **absente** du disque. Or `AlertConfig.fromJson` applique un défaut aux
+champs manquants — le service le documente lui-même (l.336-337 : « `fromJson`
+utilise `?? true` : un réglage ABSENT (ancienne sauvegarde) prend ce défaut »).
+
+**Conséquence :** une sauvegarde ANCIENNE, dépourvue d'un réglage ajouté plus
+tard, produisait un problème par réglage absent — et aurait fait **échouer une
+restauration parfaitement saine**. C'est exactement le défaut qu'ARB-37 a
+corrigé pour le Repository (comparer deux **niveaux d'abstraction** différents),
+reproduit ici à l'identique.
+
+**Correction :** la comparaison passe par `AlertConfig.fromJson`. Preuve :
+`E1-bis` (sauvegarde à deux réglages ⇒ aucun problème).
+
+### 13.2.3 — Deux défauts de SERVICE corrigés à la source
+
+Révélés par la **série complète** — `C2` passait seul et échouait en série.
+C'est le signal d'une **pollution d'état**, pas d'une assertion fragile.
+
+| Service | Défaut mesuré | Correction |
+|---|---|---|
+| `IaPersonalityService.init()` | `_derniereBulle` **conservait** sa valeur quand `ia_derniere_bulle` avait disparu du stockage : une restauration sans cette clé laissait en RAM une date que le disque ne contenait plus | branche `else { svc._derniereBulle = null; }` — c'est la valeur d'initialisation du champ (l.203) et **aucune date n'est inventée** (ARB-33) |
+| `AlertService._load()` | ne remettait **pas** `_config` au défaut quand `alert_config_v2` manquait : la RAM affichait des alertes actives et une heure de rappel alors que le disque était vide | `else { _config = AlertConfig.defaut; }` — c'est la valeur d'initialisation (l.504) et celle du reset (l.4509) ; **aucune écriture disque** |
+
+> ⚠️ **Ces deux corrections restorent un contrat EXISTANT.** Elles n'ajoutent
+> aucune règle métier, ne modifient aucun réglage et n'écrivent rien. Le même
+> raisonnement était déjà appliqué à `ia_date_installation` (`_dateInstall = null`
+> l.370), avec le commentaire ARB-33 correspondant.
+
+---
+
+## 13.3 — Ce que la correction N'INVENTE PAS
+
+- **Aucune priorité de source** : la comparaison utilise le décodeur de chaque
+  service (`IaUserPrefs.fromJson`, `AlertConfig.fromJson`) et les modèles QGP
+  (`GrosPariSurveiller.fromJson`, etc.).
+- **Aucune tolérance choisie** : la comparaison de dates reproduit exactement
+  `DateTime.tryParse` d'`init()`. Une entrée illisible est signalée **perdue**,
+  jamais assimilée à une absence.
+- **Aucune nouvelle définition de « la valeur d'un objet »** : QGP réutilise
+  `_ecartEntreSeries`, déjà utilisée par `_verifierApplicationImport`.
+- **Aucun comparateur de poids modifié sans preuve** : `_verifierPoidsIa` reste
+  au niveau JSON brut. L'**asymétrie** avec les alertes est **déclarée dans le
+  code** plutôt que lissée par hypothèse — aucun test ne démontre qu'une
+  ancienne sauvegarde omettrait un critère, et modifier un contrôle portant sur
+  les **poids** sur simple conjecture serait hors autorisation.
+
+---
+
+## 13.4 — Preuves exécutables
+
+**Fichier :** `test/services/e4_b6_arb42_couverture_controles_test.dart` — **19 tests**.
+
+| Cas | Ce qu'il démontre |
+|---|---|
+| `A1` | les 5 champs UserPrefs suivent le disque ; un changement d'`hippodrome` seul est appliqué |
+| `A2` | la règle `typeFavori` est celle du service (**valeur max**), `keys.first` serait **faux** |
+| `A3` | **TÉMOIN** : une restauration convergente ne signale **rien** |
+| `B1` | `instantaneDebloques` rend les **dates** et une copie **non modifiable** |
+| `B2` | une date illisible est une **donnée perdue**, signalée |
+| `B3` | **TÉMOIN** : dates cohérentes ⇒ aucun problème |
+| `C1` | `ia_derniere_bulle` **observable** et réellement chargée |
+| `C2` | clé absente ⇒ **défauts du service** ⇒ convergence |
+| `C3` | avatar et bulle **portés**, pas seulement le prénom |
+| `D1` | deux exécutions : diagnostics **identiques**, jamais cumulés |
+| `D2` | **10 exécutions** : la taille des avertissements reste **constante** |
+| `D3` | une donnée illisible reste **BLOQUANTE**, pas un avertissement |
+| `E1` | clé absente ⇒ RAM au **défaut**, aucune écriture |
+| `E1-bis` | **ancienne sauvegarde ⇒ AUCUN faux positif** |
+| `E2` | **TÉMOIN** : configuration explicite cohérente ⇒ rien |
+| `F1` | **même identité + score différent ⇒ DÉTECTÉ**, champ nommé |
+| `F2` | **TÉMOIN** : série QGP cohérente ⇒ rien |
+| `F3` | une entrée au contenu inattendu n'est pas ignorée |
+| `G1` | **concurrence** : bilans distincts, aucune liste partagée |
+
+### Anti-tautologie
+
+Chaque groupe porte un **témoin positif** (`A3`, `B3`, `E2`, `F2`). Sans eux,
+un contrôle qui **refuserait toujours** passerait toutes les contre-épreuves
+négatives et serait déclaré fonctionnel.
+
+### Non-régression mesurée
+
+| Périmètre | Résultat |
+|---|---|
+| `test/services/` + `e4_b4_arb39_chemin_legacy_test.dart` | **211 / 211** |
+| `restaurateur_test` + `raccordement_backup_test` (**vrais chemins** : `test/data/connaissances/`) | **34 / 34** |
+| backup / reset / ARB-40 (8 fichiers) | **50 / 50** |
+| `e4_b5_bascule_decisions_effectives_test` (**ARB-41**) | **15 / 15** |
+| `e4_b4_arb31_qgp_repo_test` + ARB-42 | **23 / 23** |
+
+> ⚠️ **CORRECTION D'UNE PREUVE FAUSSE DE MON RAPPORT PRÉCÉDENT.** J'avais cité
+> `test/restaurateur_test.dart` et `test/raccordement_backup_test.dart` : ces
+> chemins **n'existent pas**. Aux chemins réels (`test/data/connaissances/`),
+> le résultat est **34/34**. Une commande visant un fichier inexistant ne
+> constitue **pas** une preuve et ne doit jamais être lue comme telle.
+
+---
+
+## 13.5 — Ce que ARB-42 NE PROUVE PAS
+
+- **Aucune vérification sur appareil Android réel.** Les chemins SQLite/FFI et
+  les plugins natifs ne sont pas exercés ici. **Obligatoire, NON REVENDIQUÉ.**
+- **La voie `ELO : RAM non chargée` reste inatteignable** par le flux réel :
+  `D1`/`G1` prouvent l'**absence de reprise** entre exécutions, pas l'émission
+  d'un avertissement ELO.
+- **La concordance des divergences ELO n'est pas démontrée** par ce lot : après
+  `rechargerDepuisStockage()`, la RAM est réécrite depuis la source de
+  référence, si bien qu'une divergence RAM/disque préexistante n'est pas
+  observable. Ce qui **était** à prouver pour 4.5 l'a été par ARB-41.
+- **Le contrôle de cohérence ne peut pas, par construction, révéler une
+  divergence que le rechargement vient d'effacer.** C'est une **limite
+  structurelle** du flux « recharger puis vérifier », déclarée ici et non
+  masquée.
+
+
+---
+
+## 13.6 — Audit des HUIT services : l'échec est-il BLOQUANT ou seulement REMONTÉ ?
+
+**Comment lire ce tableau.** « Bloquant » signifie que le bilan de
+resynchronisation passe en **ÉCHEC** (`bilan.reussi == false`), donc que
+l'appelant **ne peut pas** considérer la restauration comme réussie.
+« Remonté » signifie que l'information est transmise **sans** faire échouer le
+bilan.
+
+| # | Service | Ce qui est vérifié par valeurs | Nature de l'échec | Preuve |
+|---|---|---|---|---|
+| 1 | `IaMemoryService` | `ia_poids_v3` : les 19 critères, **champ à champ** ; clé absente ⇒ comparaison au **défaut `effectif()`** | **BLOQUANT** (`problemes.add`) | `A`-groupe ARB-42 ; `C1` d'ARB-29 |
+| 2 | `EloService` | identités **et** 4 champs (`rating`, `nbCourses`, `variationMois`, `nom`) contre la **source de référence réelle** | **BLOQUANT** si divergence ; **REMONTÉ** si la comparaison n'est pas établissable | `J1`–`J6` d'ARB-35 |
+| 3 | `AlertService` | `alert_config_v2` **tous champs**, via `AlertConfig.fromJson` ; clé absente ⇒ défaut | **BLOQUANT** | `E1`, `E1-bis`, `E2` |
+| 4 | `IaBadgesService` | identités **et** dates de déblocage ; date illisible ⇒ **perdue** | **BLOQUANT** | `B1`, `B2`, `B3` |
+| 5 | `IaUserPrefsService` | les **5** champs ; `typeFavori` selon le **contrat du service** | **BLOQUANT** | `A1`, `A2`, `A3` |
+| 6 | `IaPersonalityService` | `prenom`, `avatarId`, `bulleActive`, `derniereBulle` ; `ia_date_installation` vérifiée **séparément** avant/après | **BLOQUANT** | `C1`, `C2`, `C3` |
+| 7 | `QuasiGrosParisService` | les **3 séries** (`signaux`, `quasiGagnants`, `grosParisGagnants`) par **VALEURS** | **BLOQUANT** | `F1`, `F2`, `F3` |
+| 8 | `PronosticResultatsRepository` | contenus via `analyserJsonListe` + `comparerListes` (ARB-37) ; entrées illisibles comptées **perdues** | **BLOQUANT** | `G1`–`G8` d'ARB-31 |
+
+### Pourquoi « bloquant » est le défaut, et non « remonté »
+
+`_verifierCoherence` rend `null` ou une chaîne. Quand elle rend une chaîne, le
+coordinateur ajoute un résultat **`reussi: false`** nommé
+`vérification-cohérence` (l.378-384), ce qui rend `bilan.reussi == false`
+(`BilanResynchronisation.reussi` exige **tous** les résultats en succès,
+l.150-153). Une incohérence de valeur est donc **bloquante par construction** :
+l'appelant ne peut pas la confondre avec un succès.
+
+### Le seul cas « remonté », et sa justification
+
+`avertissementsCoherence` ne reçoit aujourd'hui que des messages **ELO**
+(`_verifierElo`, trois sites : RAM non chargée l.1030, aucune source
+décodable l.1118, lecture de référence impossible l.1130). Ces trois cas ont en
+commun de rendre la comparaison **impossible**, non de prouver un désaccord :
+
+- il n'y a **rien à comparer** (pas de référence), donc conclure « incohérent »
+  serait une **affirmation gratuite** ;
+- conclure « cohérent » le serait tout autant.
+
+Les classer en échec ferait échouer des restaurations **saines** ; les taire
+serait une dissimulation. Ils sont donc **remontés** — et le sont désormais
+**sans contamination** entre opérations (`D1`, `D2`, `G1`).
+
+> ⚠️ **AUCUN de ces trois cas ne peut masquer un échec bloquant** : ils
+> n'ajoutent rien à `problemes` et `_verifierElo` ne retourne jamais sans avoir
+> soit produit un problème, soit produit un avertissement. La séparation est
+> donc étanche, et c'est ce que `D3` mesure.
+
+**Fin de l'inscription ARB-42.**

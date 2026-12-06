@@ -653,6 +653,19 @@ class CoordinateurResynchronisationRam {
       } catch (_) {
         problemes.add('qgp/${entree.key}: clé restaurée ILLISIBLE');
       }
+      // ★ ARB-42 §2 — LES VALEURS, ET PAS SEULEMENT LES IDENTITÉS.
+      //   Réutilise `comparerSeriesPersistees`, qui s'appuie sur le
+      //   comparateur `_ecartEntreSeries` DÉJÀ utilisé pour prouver qu'un
+      //   import a été appliqué. Aucune seconde définition de « la valeur
+      //   d'un objet » n'est introduite.
+      if (entree.key == 'signaux') {
+        problemes.addAll(
+          QuasiGrosParisService.instance.comparerSeriesPersistees(
+            cle: QuasiGrosParisService.storageKey,
+            brut: sp.getString(QuasiGrosParisService.storageKey),
+          ),
+        );
+      }
     }
 
     // Gros paris gagnants : clé SÉPARÉE (storageKeyGagnants).
@@ -682,6 +695,13 @@ class CoordinateurResynchronisationRam {
       } catch (_) {
         problemes.add('qgp/grosParisGagnants: clé restaurée ILLISIBLE');
       }
+      // ★ ARB-42 §2 — VALEURS des gros paris gagnants (ARB-42).
+      problemes.addAll(
+        QuasiGrosParisService.instance.comparerSeriesPersistees(
+          cle: QuasiGrosParisService.storageKeyGagnants,
+          brut: sp.getString(QuasiGrosParisService.storageKeyGagnants),
+        ),
+      );
     }
     return problemes;
   }
