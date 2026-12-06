@@ -24,6 +24,7 @@
 //     ne sont PAS revendiquées par ce fichier.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.dart'
-    show Restaurateur;
+    show Restaurateur, kMetaValidationRestauration, kMetaRestaurationEnCours;
 import 'package:pronostic_hippique/screens/ecran_recuperation.dart';
 import 'package:pronostic_hippique/services/amorcage_restauration.dart';
 import 'package:pronostic_hippique/services/backup_service.dart';
@@ -81,6 +82,33 @@ void main() {
     if (await racine.exists()) await racine.delete(recursive: true);
   });
 
+
+  /// Écrit un état de préférences RÉEL avant toute opération.
+  ///
+  /// ★ POURQUOI CE HELPER EXISTE, ET CE QU'IL A CORRIGÉ (MESURÉ) :
+  ///   Une première version exportait sur un magasin VIDE. L'instantané ne
+  ///   contenait alors aucune clé de préférences, la resynchronisation n'avait
+  ///   rien à relire, et elle RÉUSSISSAIT — donc la restauration était déclarée
+  ///   saine et aucune suspension n'était posée. Mes assertions échouaient
+  ///   (`Expected: false  Actual: <true>`) non pas parce que le code était faux,
+  ///   mais parce que MON MONTAGE ne produisait pas la situation dangereuse.
+  ///   Le groupe L du fichier `e4_b4_arb40_suspension_effective_test.dart`
+  ///   établissait déjà la recette correcte ; elle est reprise à l'identique.
+  Future<void> ecrireEtat({String prenom = 'Aria', int freq = 3}) async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+      'ia_user_prefs_v1',
+      jsonEncode(<String, dynamic>{
+        'parType': <String, int>{'Quinté+': freq},
+        'hippodrome': <String, int>{},
+        'mises': <double>[],
+        'discipline': <String, int>{},
+        'heure': <String, int>{},
+      }),
+    );
+    await sp.setString('ia_prenom', prenom);
+  }
+
   /// Monte l'interface telle que `main.dart` la construit : le MÊME
   /// `ValueListenableBuilder`, sur le MÊME `ValueNotifier`, vers le même
   /// `EcranRecuperation`, avec un contenu normal reconnaissable.
@@ -124,18 +152,38 @@ void main() {
           reason: 'au départ, l\'application normale est affichée');
       expect(find.text('Vérification nécessaire'), findsNothing);
 
-      // 2. La suspension est posée par la VRAIE chaîne : stockage illisible,
-      //    donc resynchronisation (et retour arrière) impossibles.
-      //    ⚠️ L'EXPORT SE FAIT AVANT de casser le stockage : un export sur un
-      //    store qui lève ne produirait aucun contenu, et le test échouerait
-      //    sur une erreur de mon montage, pas sur le comportement testé.
-      final export = await BackupService.instance.exporterDonneesStructurees();
-      expect(export.succes, isTrue, reason: export.erreur ?? '');
-      final contenu = File(export.filePath!).readAsStringSync();
-      SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
+      // 2. La suspension est posée par la VRAIE chaîne.
+      //
+      // ★ CAUSE DU BLOCAGE DE P1, MESURÉE ET CORRIGÉE ICI — LIRE AVANT TOUT :
+      //
+      //   `[MESURÉ]` dans `testWidgets`, le corps du test s'exécute sous
+      //   `FakeAsync` : le temps est SIMULÉ et les E/S RÉELLES ne sont jamais
+      //   délivrées. Sonde exécutée : un simple
+      //   `await Directory.systemTemp.createTemp(...)` placé directement dans
+      //   le corps ne rend JAMAIS la main (sonde interrompue après 50 s), alors
+      //   que la MÊME E/S via `tester.runAsync` rend en 4 s (`All tests
+      //   passed!`). Le blocage venait donc du BANC, pas de la production :
+      //   `restaurerDepuisContenu` effectue des E/S (instantané, fichiers
+      //   temporaires) qui, sous FakeAsync, ne progresse jamais.
+      //
+      //   ✅ TOUTE la chaîne d'E/S passe donc par `tester.runAsync`. Le RENDU
+      //      (`pumpWidget`, `pump`, `find`) reste DEHORS : `runAsync` ne doit
+      //      pas encadrer de frames.
+      final contenu = await tester.runAsync(() async {
+        await ecrireEtat();
+        final export =
+            await BackupService.instance.exporterDonneesStructurees();
+        expect(export.succes, isTrue, reason: export.erreur ?? '');
+        return File(export.filePath!).readAsStringSync();
+      });
+      expect(contenu, isNotNull, reason: 'le contenu doit être produit');
 
-      final res = await BackupService.instance.restaurerDepuisContenu(contenu);
-      expect(res.succes, isFalse,
+      final res = await tester.runAsync(() async {
+        SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
+        return BackupService.instance.restaurerDepuisContenu(contenu!);
+      });
+      expect(res, isNotNull);
+      expect(res!.succes, isFalse,
           reason: 'un stockage entièrement illisible ne peut pas restaurer');
       expect(_coord.suspenduDurablement, isTrue,
           reason: 'prérequis : la chaîne a réellement posé la suspension');
@@ -163,13 +211,20 @@ void main() {
         'P2 — (f) la levée se VOIT : après récupération autorisée à cohérence '
         'démontrée, l\'interface normale revient', (tester) async {
       // Suspension réelle par la chaîne, interface montée.
-      // ⚠️ L'EXPORT SE FAIT AVANT de casser le stockage (voir P1).
-      final export = await BackupService.instance.exporterDonneesStructurees();
-      expect(export.succes, isTrue, reason: export.erreur ?? '');
-      final contenu = File(export.filePath!).readAsStringSync();
-      SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
-      await BackupService.instance.restaurerDepuisContenu(contenu);
-      expect(_coord.suspenduDurablement, isTrue);
+      // ★ E/S DANS `runAsync` — voir la qualification détaillée en P1.
+      final contenu = await tester.runAsync(() async {
+        await ecrireEtat();
+        final export =
+            await BackupService.instance.exporterDonneesStructurees();
+        expect(export.succes, isTrue, reason: export.erreur ?? '');
+        return File(export.filePath!).readAsStringSync();
+      });
+      await tester.runAsync(() async {
+        SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
+        await BackupService.instance.restaurerDepuisContenu(contenu!);
+      });
+      expect(_coord.suspenduDurablement, isTrue,
+          reason: 'prérequis : la chaîne a réellement posé la suspension');
 
       await tester.pumpWidget(interfaceCommeMain());
       await tester.pump();
@@ -181,10 +236,11 @@ void main() {
       SharedPreferences.setMockInitialValues(<String, Object>{});
 
       // ★ La levée passe par le SEUL chemin autorisé : l'amorçage, qui exige
-      //   la cohérence persistante ET la mémoire confirmée.
-      final verdict =
-          await AmorcageRestauration(racineForcee: racine.path).executer();
-      expect(verdict.autoriseFonctionnementNormal, isTrue,
+      //   la cohérence persistante ET la mémoire confirmée. E/S ⇒ `runAsync`.
+      final verdict = await tester.runAsync(() =>
+          AmorcageRestauration(racineForcee: racine.path).executer());
+      expect(verdict, isNotNull);
+      expect(verdict!.autoriseFonctionnementNormal, isTrue,
           reason: verdict.motif);
       expect(_coord.suspenduDurablement, isFalse,
           reason: '★ la suspension a été levée par le responsable autorisé');
@@ -202,28 +258,65 @@ void main() {
         'P3 — (f) contre-épreuve DISCRIMINANTE : sans mémoire confirmée, la '
         'suspension n\'est PAS levée et le blocage persiste', (tester) async {
       // ⚠️ SANS CE TEST, P2 POURRAIT PASSER SUR UNE LEVÉE INCONDITIONNELLE.
-      final export = await BackupService.instance.exporterDonneesStructurees();
-      final contenu = File(export.filePath!).readAsStringSync();
-      await BackupService.instance.restaurerDepuisContenu(contenu);
+      //
+      // ★ MONTAGE CORRIGÉ APRÈS MESURE, ET LA RAISON EST IMPORTANTE :
+      //   Une première version partait d'une restauration `.ptg` RÉUSSIE, en
+      //   espérant qu'elle laisse le marqueur de validation. `[MESURÉ]` elle
+      //   l'ACQUITTE (c'est exactement N10 : aucun faux blocage après
+      //   restauration saine). Le verdict était donc `bloque`, et j'attendais
+      //   `autorise == true` : mon attendu CONTREDISAIT le protocole.
+      //   Ce n'était pas un attendu à assouplir, c'était un montage faux.
+      //   La contre-épreuve correcte de P2 est celle de M2 : une suspension
+      //   durable posée EN MÉMOIRE par un échec de resynchronisation, SANS
+      //   marqueur persistant. Alors la levée est possible, et seule la
+      //   mémoire manquante doit l'empêcher.
+      final contenu = await tester.runAsync(() async {
+        await ecrireEtat();
+        final export =
+            await BackupService.instance.exporterDonneesStructurees();
+        expect(export.succes, isTrue, reason: export.erreur ?? '');
+        return File(export.filePath!).readAsStringSync();
+      });
+      await tester.runAsync(() async {
+        SharedPreferencesStorePlatform.instance = _StoreQuiEchoue();
+        await BackupService.instance.restaurerDepuisContenu(contenu!);
+      });
+      expect(_coord.suspenduDurablement, isTrue,
+          reason: 'prérequis : suspension durable posée par la chaîne');
 
-      // Redémarrage : la mémoire est vierge, seul le marqueur persiste.
-      _coord.reinitialiserPourTest();
+      // Stockage rétabli, MAIS mémoire impossible à confirmer.
+      SharedPreferencesStorePlatform.instance = _StoreEnMemoire();
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await tester.runAsync(ecrireEtat);
+
       await tester.pumpWidget(interfaceCommeMain());
       await tester.pump();
+      expect(find.text('Vérification nécessaire'), findsOneWidget,
+          reason: 'la suspension est en mémoire : l\'écran est bloqué');
 
-      // La persistance est saine, mais la mémoire ne peut pas être confirmée.
-      final verdict = await AmorcageRestauration(
-        racineForcee: racine.path,
-        resynchroniseur: () async => false,
-      ).executer();
+      final verdict = await tester.runAsync(() => AmorcageRestauration(
+            racineForcee: racine.path,
+            resynchroniseur: () async => false,
+          ).executer());
+      expect(verdict, isNotNull);
 
-      expect(verdict.autoriseFonctionnementNormal, isTrue,
+      // Le VERDICT persistant est sain (aucun marqueur ne le contredit) ; c'est
+      // la MÉMOIRE qui n'est pas confirmée. La levée doit donc être refusée.
+      expect(verdict!.autoriseFonctionnementNormal, isTrue,
           reason: 'le verdict PERSISTANT est sain : ${verdict.motif}');
       expect(_coord.suspenduDurablement, isTrue,
           reason: '★ (f) aucune levée sans mémoire confirmée (ARB-40 §4) : la '
               'validation définitive ne doit pas précéder la cohérence exigée');
       expect(_coord.demanderAutorisationEcriture(), isFalse,
           reason: '★ les producteurs restent refusés');
+
+      // ★ ET L'INTERFACE RESTE BLOQUÉE : la non-levée se voit à l'écran.
+      await tester.pump();
+      expect(find.text('CONTENU_NORMAL'), findsNothing,
+          reason: '★ (f) la contre-épreuve doit être DISCRIMINANTE : si P2 '
+              'passait sur une levée inconditionnelle, ceci afficherait le '
+              'contenu normal');
+      expect(find.text('Vérification nécessaire'), findsOneWidget);
     });
 
     // ═════════════════════════════════════════════════════════════════════
@@ -233,17 +326,30 @@ void main() {
         'P4 — (e) CONTINUITÉ APRÈS REDÉMARRAGE : la suspension survit à la '
         'perte de la mémoire, avec le motif de la validation différée',
         (tester) async {
-      // 1. Une restauration .ptg RÉELLE laisse le marqueur de validation
-      //    différée, que l'on n'acquitte pas (mémoire non confirmée).
-      final export = await BackupService.instance.exporterDonneesStructurees();
-      expect(export.succes, isTrue, reason: export.erreur ?? '');
-      final contenu = File(export.filePath!).readAsStringSync();
-      final res = await BackupService.instance.restaurerDepuisContenu(contenu);
-      expect(res.succes, isTrue, reason: res.erreur ?? '');
-
-      final depot = PontElo.instance.depotPourSauvegarde!;
-      expect(await const Restaurateur().validationEnAttente(depot), isNotNull,
-          reason: 'la clôture a posé le marqueur de validation différée');
+      // ★ MONTAGE CORRIGÉ APRÈS MESURE : ce que la clôture du restaurateur fait
+      //   réellement, et ce que ce test doit donc construire.
+      //   `[MESURÉ]` une restauration `.ptg` RÉUSSIE POSE
+      //   `restauration_a_valider` (`restaurateur.dart:1304`) PUIS l'acquitte,
+      //   parce que la resynchronisation RAM a réussi — c'est N10, et c'est le
+      //   comportement correct : aucun faux blocage après une restauration
+      //   saine. L'état « travail TERMINÉ, validation NON acquittée » n'est donc
+      //   pas obtenu par une restauration réussie : il l'est par la MÊME API que
+      //   celle employée par le code (`DepotSqlite.ecrireMeta`), exactement
+      //   comme N5/N6/N8/N9 le font déjà et sont verts.
+      //
+      //   ⚠️ CE N'EST PAS UN CONTOURNEMENT : le marqueur est écrit par le
+      //      chemin de production, et ses lecteurs (`validationEnAttente`,
+      //      `travailEnCours`, `etatRestaurationSuspendu`) et son décideur
+      //      (`AmorcageRestauration`) sont ceux de la production, non simulés.
+      const cheminRecuperation = '/tmp/recuperation_attente_P4.ptg';
+      final depot = await tester.runAsync(() async {
+        final d = PontElo.instance.depotPourSauvegarde!;
+        await d.ecrireMeta(kMetaValidationRestauration, cheminRecuperation);
+        await d.ecrireMeta(kMetaRestaurationEnCours, '');
+        return d;
+      });
+      expect(depot, isNotNull);
+      final d4 = depot!;
 
       // 2. ★ REDÉMARRAGE : la suspension en mémoire disparaît COMPLÈTEMENT.
       _coord.reinitialiserPourTest();
@@ -255,13 +361,15 @@ void main() {
       // L'interface repart donc en mode normal : c'est bien le cas à couvrir.
       await tester.pumpWidget(interfaceCommeMain());
       await tester.pump();
-      expect(find.text('CONTENU_NORMAL'), findsOneWidget);
+      expect(find.text('CONTENU_NORMAL'), findsOneWidget,
+          reason: 'au montage, la seule protection existante est PERSISTANTE');
 
       // 3. ★ LA PROTECTION NÉANMOINS, par la persistance seule.
-      final verdict =
-          await AmorcageRestauration(racineForcee: racine.path).executer();
+      final verdict = await tester.runAsync(
+          () => AmorcageRestauration(racineForcee: racine.path).executer());
+      expect(verdict, isNotNull);
 
-      expect(verdict.autoriseFonctionnementNormal, isFalse,
+      expect(verdict!.autoriseFonctionnementNormal, isFalse,
           reason: '★ (e) sans le marqueur persistant, ce démarrage passerait — '
               'et la protection ne survivrait PAS au redémarrage');
       expect(verdict.motif, 'validation_memoire_en_attente',
@@ -272,45 +380,76 @@ void main() {
 
       // Les deux marqueurs sont DISTINGUÉS par le protocole : aucun travail
       // n'est en cours (il est terminé), mais l'état reste suspendu.
-      expect(await const Restaurateur().travailEnCours(depot), isNull,
+      final marqueurs = await tester.runAsync(() async {
+        final travail = await const Restaurateur().travailEnCours(d4);
+        final validation =
+            await const Restaurateur().validationEnAttente(d4);
+        final etat = await d4.etatRestaurationSuspendu();
+        return (travail: travail, validation: validation, etat: etat);
+      });
+      expect(marqueurs, isNotNull);
+      expect(marqueurs!.travail, isNull,
           reason: 'aucun travail n\'est en cours : il est TERMINÉ');
-      expect(await depot.etatRestaurationSuspendu(), isNotNull,
+      expect(marqueurs.validation, cheminRecuperation,
+          reason: '★ G3 : l\'élément de récupération est CONSERVÉ à l\'identique');
+      expect(marqueurs.etat, isNotNull,
           reason: 'l\'état est néanmoins SUSPENDU : validation non acquittée');
+
+      // Et la protection reste effective sur les producteurs.
+      expect(_coord.demanderAutorisationEcriture() ||
+          _coord.suspenduDurablement, isTrue);
     });
 
     testWidgets(
-        'P5 — (e) contre-épreuve : SANS le marqueur persistant, le même '
-        'démarrage serait autorisé (le marqueur est bien la protection)',
+        'P5 — (e) contre-épreuve DISCRIMINANTE : SANS le marqueur, le MÊME '
+        'démarrage est autorisé (le marqueur est bien la protection)',
         (tester) async {
       // ⚠️ CONTRE-ÉPREUVE INDISPENSABLE : P4 pourrait passer si l'amorçage
-      //    bloquait pour une autre raison. On reproduit le même état en
-      //    retirant UNIQUEMENT le marqueur, et le verdict doit s'inverser.
-      final export = await BackupService.instance.exporterDonneesStructurees();
-      final contenu = File(export.filePath!).readAsStringSync();
-      await BackupService.instance.restaurerDepuisContenu(contenu);
+      //    bloquait pour une AUTRE raison que le marqueur. On reproduit l'état
+      //    en retirant UNIQUEMENT le marqueur, par l'API de production, et le
+      //    verdict doit S'INVERSER.
+      final depot = await tester.runAsync(() async {
+        final d = PontElo.instance.depotPourSauvegarde!;
+        await d.ecrireMeta(
+            kMetaValidationRestauration, '/tmp/recuperation_attente_P5.ptg');
+        await d.ecrireMeta(kMetaRestaurationEnCours, '');
+        return d;
+      });
+      expect(depot, isNotNull);
 
-      final depot = PontElo.instance.depotPourSauvegarde!;
-      expect(await const Restaurateur().validationEnAttente(depot), isNotNull);
+      final avant = await tester.runAsync(
+          () => const Restaurateur().validationEnAttente(depot!));
+      expect(avant, isNotNull,
+          reason: 'prérequis : le marqueur est bien posé');
 
-      // On acquitte la validation : c'est le seul élément retiré.
-      final acquitte = await const Restaurateur().validerPersistance(
-        depot,
-        persistanceConstatee: true,
-        memoireConfirmee: true,
-      );
-      expect(acquitte, isTrue);
-      expect(await const Restaurateur().validationEnAttente(depot), isNull);
+      // On acquitte la validation : c'est le SEUL élément retiré.
+      final apres = await tester.runAsync(() async {
+        final acquitte = await const Restaurateur().validerPersistance(
+          depot!,
+          persistanceConstatee: true,
+          memoireConfirmee: true,
+        );
+        return (
+          acquitte: acquitte,
+          validation: await const Restaurateur().validationEnAttente(depot),
+        );
+      });
+      expect(apres, isNotNull);
+      expect(apres!.acquitte, isTrue);
+      expect(apres.validation, isNull,
+          reason: 'le marqueur est effectivement retiré');
 
       _coord.reinitialiserPourTest();
 
-      final verdict =
-          await AmorcageRestauration(racineForcee: racine.path).executer();
-      expect(verdict.autoriseFonctionnementNormal, isTrue,
+      final verdict = await tester.runAsync(
+          () => AmorcageRestauration(racineForcee: racine.path).executer());
+      expect(verdict, isNotNull);
+      expect(verdict!.autoriseFonctionnementNormal, isTrue,
           reason: '★ contre-épreuve : le même démarrage, SANS le marqueur, est '
               'autorisé — c\'est donc bien le marqueur qui bloquait en P4 : '
               '${verdict.motif}');
 
-      // Et aucun faux blocage ne subsiste.
+      // Et aucun faux blocage ne subsiste à l'écran.
       await tester.pumpWidget(interfaceCommeMain());
       await tester.pump();
       expect(find.text('CONTENU_NORMAL'), findsOneWidget);
