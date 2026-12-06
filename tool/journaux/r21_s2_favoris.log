@@ -1,0 +1,66 @@
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 85.0.0 (111.0.0 available)
+  analyzer 7.7.1 (14.7.0 available)
+  characters 1.4.0 (1.4.1 available)
+  clock 1.1.2 (1.1.3 available)
+  cross_file 0.3.5+2 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_picker 8.3.7 (13.4.1 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_plugin_android_lifecycle 2.0.34 (2.0.35 available)
+  gal 2.3.2 (3.0.1 available)
+  http 1.5.0 (1.6.0 available)
+  image_picker 1.2.1 (1.2.4 available)
+  image_picker_android 0.8.13+16 (0.8.13+25 available)
+  image_picker_ios 0.8.13+3 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  intl 0.20.2 (0.20.3 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.17 (0.12.20 available)
+  material_color_utilities 0.11.1 (0.13.1 available)
+  meta 1.16.0 (1.19.0 available)
+  mime 2.0.0 (2.1.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  path_provider 2.1.5 (2.1.6 available)
+  path_provider_android 2.2.23 (2.3.1 available)
+  path_provider_foundation 2.5.1 (2.6.0 available)
+  path_provider_linux 2.2.1 (2.2.2 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  platform 3.1.6 (3.2.0 available)
+  share_plus 12.0.2 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.3 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  sqflite 2.4.2 (2.4.6 available)
+  sqflite_android 2.4.2+2 (2.4.6 available)
+  sqflite_common 2.5.6 (2.5.17 available)
+  sqflite_common_ffi 2.3.7+1 (2.4.7 available)
+  sqflite_darwin 2.4.2 (2.4.6 available)
+  sqflite_platform_interface 2.4.0 (2.4.4 available)
+  sqlite3 2.9.4 (3.9.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  synchronized 3.4.0 (3.6.1+1 available)
+  test_api 0.7.6 (0.7.15 available)
+  url_launcher 6.3.1 (6.3.3 available)
+  url_launcher_android 6.3.29 (6.3.35 available)
+  url_launcher_ios 6.3.6 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_web 2.4.1 (2.4.3 available)
+  url_launcher_windows 3.1.5 (3.1.6 available)
+  uuid 4.5.3 (4.6.0 available)
+  vector_math 2.2.0 (2.4.4 available)
+  vm_service 15.0.2 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+Got dependencies!
+58 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:01 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:02 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:03 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:04 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:05 +0: loading /home/user/flutter_app/test/audit/r21_heure_favoris_test.dart                                                                                                                        00:05 +0: R21 §2 — heure de favori : aucun cas inventé nouveau favori sans heure + course suivie concordante → heure récupérée depuis TrackedCourse                                                    00:05 +1: R21 §2 — heure de favori : aucun cas inventé nouveau favori sans heure + course suivie concordante → heure récupérée depuis TrackedCourse                                                    00:05 +1: R21 §2 — heure de favori : aucun cas inventé aucune course suivie concordante → heure laissée vide, favori CONSERVÉ                                                                          00:05 +2: R21 §2 — heure de favori : aucun cas inventé aucune course suivie concordante → heure laissée vide, favori CONSERVÉ                                                                          00:05 +2: R21 §2 — heure de favori : aucun cas inventé réunion identique mais numéro de course DIFFÉRENT → pas de récupération (identité complète exigée)                                              00:05 +3: R21 §2 — heure de favori : aucun cas inventé réunion identique mais numéro de course DIFFÉRENT → pas de récupération (identité complète exigée)                                              00:05 +3: R21 §2 — heure de favori : aucun cas inventé une heure déjà fournie par l'appelant n'est JAMAIS écrasée                                                                                      00:05 +4: R21 §2 — heure de favori : aucun cas inventé une heure déjà fournie par l'appelant n'est JAMAIS écrasée                                                                                      00:05 +4: R21 §2 — heure de favori : aucun cas inventé ancien favori sans heure, complété au rechargement                                                                                              00:05 +4: R21 §2 — heure de favori : aucun cas inventé ancien favori sans heure, complété au rechargement                                                                                              
+AlertService[§2] heure(s) de favori complétée(s) depuis les courses suivies
+00:05 +5: R21 §2 — heure de favori : aucun cas inventé ancien favori sans heure, complété au rechargement                                                                                              00:05 +5: R21 §2 — heure de favori : aucun cas inventé ancien favori sans heure et sans source fiable → reste vide, conservé, et AUCUNE écriture inutile                                               00:05 +6: R21 §2 — heure de favori : aucun cas inventé ancien favori sans heure et sans source fiable → reste vide, conservé, et AUCUNE écriture inutile                                               00:05 +6: R21 §2 — heure de favori : aucun cas inventé date de départ DIFFÉRENTE (course homonyme d'un autre jour) → pas de récupération                                                               00:05 +7: R21 §2 — heure de favori : aucun cas inventé date de départ DIFFÉRENTE (course homonyme d'un autre jour) → pas de récupération                                                               00:05 +7: R21 §2 — heure de favori : aucun cas inventé identifiant de course absent des suivies mais présent ailleurs → aucune récupération croisée                                                    00:05 +8: R21 §2 — heure de favori : aucun cas inventé identifiant de course absent des suivies mais présent ailleurs → aucune récupération croisée                                                    00:05 +8: All tests passed!                                                                                                                                                                            

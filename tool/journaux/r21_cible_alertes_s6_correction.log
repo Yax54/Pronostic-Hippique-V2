@@ -1,0 +1,380 @@
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 85.0.0 (111.0.0 available)
+  analyzer 7.7.1 (14.7.0 available)
+  characters 1.4.0 (1.4.1 available)
+  clock 1.1.2 (1.1.3 available)
+  cross_file 0.3.5+2 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_picker 8.3.7 (13.4.1 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_plugin_android_lifecycle 2.0.34 (2.0.35 available)
+  gal 2.3.2 (3.0.1 available)
+  http 1.5.0 (1.6.0 available)
+  image_picker 1.2.1 (1.2.4 available)
+  image_picker_android 0.8.13+16 (0.8.13+25 available)
+  image_picker_ios 0.8.13+3 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  intl 0.20.2 (0.20.3 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.17 (0.12.20 available)
+  material_color_utilities 0.11.1 (0.13.1 available)
+  meta 1.16.0 (1.19.0 available)
+  mime 2.0.0 (2.1.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  path_provider 2.1.5 (2.1.6 available)
+  path_provider_android 2.2.23 (2.3.1 available)
+  path_provider_foundation 2.5.1 (2.6.0 available)
+  path_provider_linux 2.2.1 (2.2.2 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  platform 3.1.6 (3.2.0 available)
+  share_plus 12.0.2 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.3 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  sqflite 2.4.2 (2.4.6 available)
+  sqflite_android 2.4.2+2 (2.4.6 available)
+  sqflite_common 2.5.6 (2.5.17 available)
+  sqflite_common_ffi 2.3.7+1 (2.4.7 available)
+  sqflite_darwin 2.4.2 (2.4.6 available)
+  sqflite_platform_interface 2.4.0 (2.4.4 available)
+  sqlite3 2.9.4 (3.9.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  synchronized 3.4.0 (3.6.1+1 available)
+  test_api 0.7.6 (0.7.15 available)
+  url_launcher 6.3.1 (6.3.3 available)
+  url_launcher_android 6.3.29 (6.3.35 available)
+  url_launcher_ios 6.3.6 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_web 2.4.1 (2.4.3 available)
+  url_launcher_windows 3.1.5 (3.1.6 available)
+  uuid 4.5.3 (4.6.0 available)
+  vector_math 2.2.0 (2.4.4 available)
+  vm_service 15.0.2 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+Got dependencies!
+58 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:01 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:02 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:03 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:04 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:05 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:05 +0: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService                                                                00:05 +0: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService                                                                
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+00:05 +0 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService [E]                                                         
+  Expected: true
+    Actual: <false>
+  flutter.hippique_pending_notifs doit exister avant reset
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/v24_b5c_reset_alertes_test.dart 364:7          main.<fn>
+  
+
+To run this test again: /opt/flutter/bin/cache/dart-sdk/bin/dart test /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart -p vm --plain-name 'V24-1 — reinitialiserComplet() efface les 11 clés d'\''AlertService'
+00:05 +0 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                     00:05 +0 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                     
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 1, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 1, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 1, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 1)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +1 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                     00:06 +1 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                            00:06 +1 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                            
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 2, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 2, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 2, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 2)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +2 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                            00:06 +2 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                  00:06 +2 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                  
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 3, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 3, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 3, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 3)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +3 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                  00:06 +3 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                00:06 +3 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 4, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 4, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 4, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 4)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +4 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                00:06 +4 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                          00:06 +4 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                          
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 5, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 5, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 5, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 5)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +5 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                          00:06 +5 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                             00:06 +5 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                             
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 6, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 6, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 6, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 6)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +6 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                             00:06 +6 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                    00:06 +6 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                    
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 7, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 7, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 7, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 7)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +7 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                    00:06 +7 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                   00:06 +7 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                   
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 8, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 8, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 8, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 8)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +8 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                   00:06 +8 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-10 — aucune notification native ne subsiste après le reset                                                               00:06 +8 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-10 — aucune notification native ne subsiste après le reset                                                               
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 9, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 9, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 9, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 9)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +9 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: (setUpAll)                                                                                                              00:06 +9 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-11 — aucune écriture ne s'intercale entre le 1er et le dernier remove du reset                                           
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 10, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 10, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 10, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 10)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +10 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: (setUpAll)                                                                                                             00:06 +10 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont atomiques face au reset                                    00:06 +10 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont atomiques face au reset                                    
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 11, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 11, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 11, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 11)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +11 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +11 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-13 — les courses déjà connues au reset ne produisent aucune alerte au premier passage (S1)                              
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 12, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 12, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 12, 2 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 12)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:06 +12 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +12 -1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-14 — une course réellement nouvelle est notifiée après le reset                                                         
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 13, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+00:06 +13 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +14 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +15 -1: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +15 -2: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-17 — reinitialiserAlertes() efface R-12 et R-13 [E]                                                                     
+  Expected: true
+    Actual: <false>
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/v24_b5c_reset_alertes_test.dart 899:5          main.<fn>
+  
+
+To run this test again: /opt/flutter/bin/cache/dart-sdk/bin/dart test /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart -p vm --plain-name 'V24-17 — reinitialiserAlertes() efface R-12 et R-13'
+00:06 +16 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +16 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] IA  ia_pronostics_v2 -> 2 entrees
+[Backup] IA  ia_pronostics_v2_gz -> ABSENT (ok)
+[Backup] IA  ia_poids_v3 -> ok (String)
+[Backup] IA  ia_journal_v2 -> 3 entrees
+[Backup] IA  ia_rapports_v1 -> ABSENT (ok)
+[Backup] IA  ia_bilans_semaine_v1 -> ABSENT (ok)
+[Backup] IA  ia_bilans_mois_v1 -> ABSENT (ok)
+[Backup] IA  ia_derniere_analyse_v1 -> ABSENT (ok)
+[Backup] IA  ia_stats_types_v1 -> 1 entrees
+[Backup] IA  ia_precision_v2 -> ok (String)
+[Backup] IA  ia_stats_labels_v1 -> ok (String)
+[Backup] IA  ia_seuils_v1 -> ok (String)
+[Backup] IA  ia_premium_historique_v1 -> ABSENT (ok)
+[Backup] IA  ia_premium_du_jour_v1 -> ABSENT (ok)
+[Backup] IA  premium_widgets_selection_jour_v1 -> ABSENT (ok)
+[Backup] CFG ia_precision_migrated_v3 -> true
+[Backup] PAR user_predictions_v2 -> 0 paris
+[Backup] PRF profil_nom -> ok
+[Backup] LAB simulation_candidates_v1 -> ABSENT (ok)
+[Backup] AUD ia_audit_cache_v1 -> ABSENT (ok)
+[Backup] GRO -> 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[Backup] REP -> 0 résultats (0 gagnants)
+[IaArchive] Export : 0 shard(s), 0 version(s), 0 prédiction(s), 0 en attente, 0 illisible(s)
+[Backup] ARC -> 0 shard(s), 0 version(s), 0 prédiction(s), 0 en attente
+[Backup] ARR -> 0 shard(s) mensuel(s), 0 en attente
+[Backup] ROP export partiel : type 'Null' is not a subtype of type 'List<dynamic>' in type cast
+[Backup] ELO -> 4 clefs (sansRegistre)
+[Backup] Export OK -> /tmp/a4_lot2_KHANDN/backup_pronostic_hippique_30112026_095651963.json (8.2 Ko) | 1 avertissement(s)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] Pronostics : JSON retenu, résidu gzip purgé
+[Backup] IA restauree : 6 cles (+ pronostics : 1)
+[Backup] Config IA restauree : 1 cles
+[Backup] Paris restaures : 0 paris
+[Backup] Alertes restaurees : 0 alertes (0 cles)
+[Backup] Profil restaure : 1 cles
+[Backup] Widget restaure : 0 cles
+[Backup] dépôt structuré non ouvert : report sauté (SharedPreferences reste la référence, aucune donnée perdue)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] ELO restaure — 2 ratings en RAM, persistance CONFIRMEE
+[Backup] CoteTracker restaure : 0 cles
+[Backup] LaboIA restaure : 0 cles
+[Backup] AuditCache restaure : 0 cles
+[QuasiGros] Backup importé : 0 signaux, 0 quasi-gagnants, 0 gros-paris-gagnants
+[Backup] GrosParis restaure : 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[PronosticRepo] Restauré : 0 résultats
+[Backup] REP -> 0 résultats restaurés
+[IaArchive] Restauration -> ResultatRestaurationArchive(succes=true, lus=0, illisibles=0, ajoutees=0, doublons=0, ameliorees=0, conservees=0, moisNonEcrits=0)
+[Backup] ARC restauration -> 0 shard(s) lus, 0 version(s) ajoutée(s), 0 doublon(s) évité(s), 0 améliorée(s), 0 conservée(s) sans rétrogradation
+[Backup] ARR restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 arrivée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] ROP restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 entrée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] Import complet — 10 cles restaurees (0 paris, 2 pronostics) — format v9.1
+[Backup] ia_narrative_memory_v1 absente → mémoire narrative vide (compat)
+[Backup] ia_narrative_daily_cache_v1 absente → cache narratif reset (compat)
+[Backup] IaMemoryService rechargé depuis SharedPreferences
+[Backup] AlertService rechargé depuis SharedPreferences
+[Backup] Pronostics : JSON retenu, résidu gzip purgé
+[Backup] IA restauree : 6 cles (+ pronostics : 1)
+[Backup] Config IA restauree : 1 cles
+[Backup] Paris restaures : 0 paris
+[Backup] Alertes restaurees : 0 alertes (0 cles)
+[Backup] Profil restaure : 1 cles
+[Backup] Widget restaure : 0 cles
+[Backup] dépôt structuré non ouvert : report sauté (SharedPreferences reste la référence, aucune donnée perdue)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] ELO restaure — 2 ratings en RAM, persistance CONFIRMEE
+[Backup] CoteTracker restaure : 0 cles
+[Backup] LaboIA restaure : 0 cles
+[Backup] AuditCache restaure : 0 cles
+[QuasiGros] Backup importé : 0 signaux, 0 quasi-gagnants, 0 gros-paris-gagnants
+[Backup] GrosParis restaure : 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[PronosticRepo] Restauré : 0 résultats
+[Backup] REP -> 0 résultats restaurés
+[IaArchive] Restauration -> ResultatRestaurationArchive(succes=true, lus=0, illisibles=0, ajoutees=0, doublons=0, ameliorees=0, conservees=0, moisNonEcrits=0)
+[Backup] ARC restauration -> 0 shard(s) lus, 0 version(s) ajoutée(s), 0 doublon(s) évité(s), 0 améliorée(s), 0 conservée(s) sans rétrogradation
+[Backup] ARR restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 arrivée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] ROP restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 entrée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] Import complet — 10 cles restaurees (0 paris, 2 pronostics) — format v9.1
+[Backup] ia_narrative_memory_v1 absente → mémoire narrative vide (compat)
+[Backup] ia_narrative_daily_cache_v1 absente → cache narratif reset (compat)
+[Backup] IaMemoryService rechargé depuis SharedPreferences
+[Backup] AlertService rechargé depuis SharedPreferences
+[T6/idempotence] AUCUNE différence sémantique (12 champs comparés) | elo_ratings_v2_ts : RÉÉCRIT (horodatage ÉLO) 1796032612079 → 1796032612142
+00:06 +17 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                 00:06 +17 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                     00:06 +17 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                     
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[IaArchive] ⚠️ miroir segmenté non écrit pour 2026-11 (UnimplementedError: getApplicationSupportPath() has not been implemented.) — les shards restent la référence intacte
+[Backup] IA reinitialisee (15 cles effacees) — archive historique préservée (décision reportée à E4)
+[A4-T7-A] 15 clés IA effacées | 9 clés extérieures intactes | RAM intacte avant rechargement | poids réinitialisés après rechargement | archive=1 version(s)
+00:06 +18 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                     00:06 +18 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                               00:06 +18 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                               
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (corrompu) — registre existant PRÉSERVÉ, aucune réparation automatique
+[IaArchive] ⚠️ miroir segmenté non écrit pour 2026-11 (UnimplementedError: getApplicationSupportPath() has not been implemented.) — les shards restent la référence intacte
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 1, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 1, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 1, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 1)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+[A4-T7-B] 108 clés fixes effacées | 2 clés dynamiques cache_reunions_* balayées | poids/seuils/calibration d'usine | ELO=0 rating(s) | alertes=defaut | archive=1 version(s) | arrivées préservées | rechargement stable
+00:06 +19 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                               00:06 +19 -2: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: (tearDownAll)                                                                                                          00:07 +19 -2: Some tests failed.                                                                                                                                                                       

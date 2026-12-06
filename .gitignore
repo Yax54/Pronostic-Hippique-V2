@@ -23,6 +23,9 @@ Thumbs.db
 # « conserver toutes les sorties brutes »). Fichier de preuve, pas de journal
 # applicatif. Taille ~13 Mo, contenu vérifié : 0 secret, 0 donnée personnelle.
 !docs/etudes/**/*.log
+# Journaux de PREUVE du chantier R21 (references par docs/FEUILLE_DE_ROUTE_GENERALE.md)
+# 17 fichiers, 648 K : releves de mesures cites comme preuves d'exigences.
+!tool/journaux/**/*.log
 
 # Temporary files
 *.tmp

@@ -1,0 +1,45 @@
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de poids préservé dans `ia_poids_fautif_v1` avant écrasement (37 car., 1 témoin(s) conservé(s))
+00:03 +6: §1 · apprentissage sur valeurs de secours : NON SILENCIEUX D18-6 · l'état de secours est exposé, PERSISTÉ, et survit au redémarrage ; il n'est PAS confondu avec une première installation   00:03 +6: §1 · apprentissage sur valeurs de secours : NON SILENCIEUX D18-13 · PREMIÈRE INSTALLATION ≠ données perdues : aucune dégradation n'est signalée                                              00:03 +7: §1 · apprentissage sur valeurs de secours : NON SILENCIEUX D18-13 · PREMIÈRE INSTALLATION ≠ données perdues : aucune dégradation n'est signalée                                              00:03 +7: §1 · interruption et redémarrage D18-7 · interruption AVANT la préservation : rien n'est perdu, le témoin est reconstitué au cycle suivant                                                   00:03 +7: §1 · interruption et redémarrage D18-7 · interruption AVANT la préservation : rien n'est perdu, le témoin est reconstitué au cycle suivant                                                   
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de poids préservé dans `ia_poids_fautif_v1` avant écrasement (37 car., 1 témoin(s) conservé(s))
+00:03 +8: §1 · interruption et redémarrage D18-7 · interruption AVANT la préservation : rien n'est perdu, le témoin est reconstitué au cycle suivant                                                   00:03 +8: §1 · interruption et redémarrage D18-8 · interruption APRÈS la préservation : le témoin survit aux relances successives                                                                      00:03 +8: §1 · interruption et redémarrage D18-8 · interruption APRÈS la préservation : le témoin survit aux relances successives                                                                      
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de poids préservé dans `ia_poids_fautif_v1` avant écrasement (37 car., 1 témoin(s) conservé(s))
+00:03 +9: §1 · interruption et redémarrage D18-8 · interruption APRÈS la préservation : le témoin survit aux relances successives                                                                      00:03 +9: §1 · seuils : même donnée d'apprentissage, même protection D18-14 · seuils illisibles : le silence a disparu, le témoin est préservé et les seuils survivent                                 00:03 +9: §1 · seuils : même donnée d'apprentissage, même protection D18-14 · seuils illisibles : le silence a disparu, le témoin est préservé et les seuils survivent                                 
+[IaMemory] ⚠️ blob de seuils illisible (FormatException: Unexpected end of input (at character 17)
+{"sg":90.0,"gp":
+                ^
+) → seuils par défaut conservés, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de seuils préservé dans `ia_seuils_fautif_v1` avant écrasement (1 témoin(s) conservé(s))
+00:03 +10: §1 · seuils : même donnée d'apprentissage, même protection D18-14 · seuils illisibles : le silence a disparu, le témoin est préservé et les seuils survivent                                00:03 +10: §1 · seuils : même donnée d'apprentissage, même protection D18-14b · un seuil VALIDE n'est pas altéré par la protection                                                                     00:03 +11: §1 · seuils : même donnée d'apprentissage, même protection D18-14b · un seuil VALIDE n'est pas altéré par la protection                                                                     00:03 +11: §1 · réinitialisation autorisée D18-10 · le reset conserve son fonctionnement ET remet l'état d'intégrité à sain                                                                            00:03 +11: §1 · réinitialisation autorisée D18-10 · le reset conserve son fonctionnement ET remet l'état d'intégrité à sain                                                                            
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de poids préservé dans `ia_poids_fautif_v1` avant écrasement (37 car., 1 témoin(s) conservé(s))
+[IaMemory] 🧹 Reset complet effectué (génération 1, 0 pronostics, disque non réécrit)
+00:03 +12: §1 · réinitialisation autorisée D18-10 · le reset conserve son fonctionnement ET remet l'état d'intégrité à sain                                                                            00:03 +12: §1 · réinitialisation autorisée D18-10b · après reset, aucune écriture de témoin antérieur au reset n'est réintroduite par le cycle suivant                                                 00:03 +12: §1 · réinitialisation autorisée D18-10b · après reset, aucune écriture de témoin antérieur au reset n'est réintroduite par le cycle suivant                                                 
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🧹 Reset complet effectué (génération 2, 0 pronostics, disque non réécrit)
+00:03 +13: §1 · réinitialisation autorisée D18-10b · après reset, aucune écriture de témoin antérieur au reset n'est réintroduite par le cycle suivant                                                 00:03 +13: §1/§3 · échec de persistance du témoin D18-12 · si la persistance échoue, le témoin RESTE en mémoire pour un nouvel essai — la donnée n'est pas perdue                                      00:03 +13: §1/§3 · échec de persistance du témoin D18-12 · si la persistance échoue, le témoin RESTE en mémoire pour un nouvel essai — la donnée n'est pas perdue                                      
+[IaMemory] ⚠️ blob de poids illisible (FormatException: Unexpected end of input (at character 38)
+{"forme":0.5,"gains":0.1,"record":0.9
+                                     ^
+) → table par défaut conservée, blob laissé intact sur disque
+[IaMemory] 🛟 témoin de poids préservé dans `ia_poids_fautif_v1` avant écrasement (37 car., 1 témoin(s) conservé(s))
+00:03 +14: §1/§3 · échec de persistance du témoin D18-12 · si la persistance échoue, le témoin RESTE en mémoire pour un nouvel essai — la donnée n'est pas perdue                                      00:03 +14: §3 · aucun chemin d'écriture ne contourne la protection D18-14c · MESURE : `ia_poids_v3` et `ia_seuils_v1` n'ont qu'UN seul point d'écriture dans le service                                00:03 +15: §3 · aucun chemin d'écriture ne contourne la protection D18-14c · MESURE : `ia_poids_v3` et `ia_seuils_v1` n'ont qu'UN seul point d'écriture dans le service                                00:03 +15: §3 · aucune modification des poids ni des seuils D18-15 · situation NORMALE : ni les poids ni les seuils ne sont modifiés par le mécanisme de protection                                    00:03 +16: §3 · aucune modification des poids ni des seuils D18-15 · situation NORMALE : ni les poids ni les seuils ne sont modifiés par le mécanisme de protection                                    00:03 +16: All tests passed!                                                                                                                                                                           

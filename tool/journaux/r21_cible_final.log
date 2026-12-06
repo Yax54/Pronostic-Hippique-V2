@@ -1,0 +1,371 @@
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 85.0.0 (111.0.0 available)
+  analyzer 7.7.1 (14.7.0 available)
+  characters 1.4.0 (1.4.1 available)
+  clock 1.1.2 (1.1.3 available)
+  cross_file 0.3.5+2 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_picker 8.3.7 (13.4.1 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_plugin_android_lifecycle 2.0.34 (2.0.35 available)
+  gal 2.3.2 (3.0.1 available)
+  http 1.5.0 (1.6.0 available)
+  image_picker 1.2.1 (1.2.4 available)
+  image_picker_android 0.8.13+16 (0.8.13+25 available)
+  image_picker_ios 0.8.13+3 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  intl 0.20.2 (0.20.3 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.17 (0.12.20 available)
+  material_color_utilities 0.11.1 (0.13.1 available)
+  meta 1.16.0 (1.19.0 available)
+  mime 2.0.0 (2.1.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  path_provider 2.1.5 (2.1.6 available)
+  path_provider_android 2.2.23 (2.3.1 available)
+  path_provider_foundation 2.5.1 (2.6.0 available)
+  path_provider_linux 2.2.1 (2.2.2 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  platform 3.1.6 (3.2.0 available)
+  share_plus 12.0.2 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.3 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  sqflite 2.4.2 (2.4.6 available)
+  sqflite_android 2.4.2+2 (2.4.6 available)
+  sqflite_common 2.5.6 (2.5.17 available)
+  sqflite_common_ffi 2.3.7+1 (2.4.7 available)
+  sqflite_darwin 2.4.2 (2.4.6 available)
+  sqflite_platform_interface 2.4.0 (2.4.4 available)
+  sqlite3 2.9.4 (3.9.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  synchronized 3.4.0 (3.6.1+1 available)
+  test_api 0.7.6 (0.7.15 available)
+  url_launcher 6.3.1 (6.3.3 available)
+  url_launcher_android 6.3.29 (6.3.35 available)
+  url_launcher_ios 6.3.6 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_web 2.4.1 (2.4.3 available)
+  url_launcher_windows 3.1.5 (3.1.6 available)
+  uuid 4.5.3 (4.6.0 available)
+  vector_math 2.2.0 (2.4.4 available)
+  vm_service 15.0.2 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+Got dependencies!
+58 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:01 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:02 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:03 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:04 +0: loading /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart                                                                                                                          00:04 +0: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService                                                                00:04 +0: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService                                                                
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 1, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 1, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 1, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 1)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-1 — reinitialiserComplet() efface les 11 clés d'AlertService                                                                00:04 +1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                        00:04 +1: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                        
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 2, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 2, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 2, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 2)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +2: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-2 — reinitialiserComplet() vide la RAM (alertes + paris + compteurs)                                                        00:04 +2: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                               00:04 +2: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                               
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 3, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 3, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 3, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 3)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +3: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-3 — reinitialiserComplet() remet _config à AlertConfig.defaut                                                               00:04 +3: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                     00:04 +3: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                     
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 4, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 4, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 4, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 4)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +4: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-4 — après reset, activerRappelQuotidien == false neutralise tout rappel                                                     00:04 +4: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                   00:04 +4: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                   
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 5, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 5, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 5, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 5)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +5: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-5 — après reset + nouvelles écritures, aucun ancien pari ni ancienne alerte ne réapparaît                                   00:04 +5: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                             00:04 +5: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                             
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 6, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 6, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 6, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 6)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +6: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-6 — une écriture _save suspendue ne réécrit rien après le reset                                                             00:04 +6: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                                00:04 +6: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                                
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 7, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 7, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 7, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 7)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +7: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-7 — une écriture de favoris suspendue ne survit pas au reset                                                                00:04 +7: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                       00:04 +7: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                       
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 8, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 8, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 8, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 8)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +8: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-8 — une écriture conseil_ia_notifies suspendue ne survit pas au reset                                                       00:04 +8: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                      00:04 +8: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                      
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 9, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 9, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 9, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 9)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +9: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-9 — après reset, conseil_ia_resume_date n'est jamais l'ancienne valeur                                                      00:04 +9: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-10 — aucune notification native ne subsiste après le reset                                                                  00:04 +9: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-10 — aucune notification native ne subsiste après le reset                                                                  
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 10, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 10, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 10, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 10)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +10: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-10 — aucune notification native ne subsiste après le reset                                                                 00:04 +10: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-11 — aucune écriture ne s'intercale entre le 1er et le dernier remove du reset                                             00:04 +10: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-11 — aucune écriture ne s'intercale entre le 1er et le dernier remove du reset                                             
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 11, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 11, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 11, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 11)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +11: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-11 — aucune écriture ne s'intercale entre le 1er et le dernier remove du reset                                             00:04 +11: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont atomiques face au reset                                       00:04 +11: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont atomiques face au reset                                       
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 12, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 12, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 12, 1 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 12)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+00:04 +12: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-12 — les 2 écritures de _resetConseilIANotifiesIfNewDay sont atomiques face au reset                                       00:04 +12: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-13 — les courses déjà connues au reset ne produisent aucune alerte au premier passage (S1)                                 00:04 +12: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-13 — les courses déjà connues au reset ne produisent aucune alerte au premier passage (S1)                                 
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 13, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 13, 0 pronostics, disque non réécrit)
+00:04 +13: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: (setUpAll)                                                                                                                00:04 +13: /home/user/flutter_app/test/v24_b5c_reset_alertes_test.dart: V24-14 — une course réellement nouvelle est notifiée après le reset                                                            00:04 +14: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:04 +15: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:04 +16: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:04 +17: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:04 +18: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:04 +18: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] IA  ia_pronostics_v2 -> 2 entrees
+[Backup] IA  ia_pronostics_v2_gz -> ABSENT (ok)
+[Backup] IA  ia_poids_v3 -> ok (String)
+[Backup] IA  ia_journal_v2 -> 3 entrees
+[Backup] IA  ia_rapports_v1 -> ABSENT (ok)
+[Backup] IA  ia_bilans_semaine_v1 -> ABSENT (ok)
+[Backup] IA  ia_bilans_mois_v1 -> ABSENT (ok)
+[Backup] IA  ia_derniere_analyse_v1 -> ABSENT (ok)
+[Backup] IA  ia_stats_types_v1 -> 1 entrees
+[Backup] IA  ia_precision_v2 -> ok (String)
+[Backup] IA  ia_stats_labels_v1 -> ok (String)
+[Backup] IA  ia_seuils_v1 -> ok (String)
+[Backup] IA  ia_premium_historique_v1 -> ABSENT (ok)
+[Backup] IA  ia_premium_du_jour_v1 -> ABSENT (ok)
+[Backup] IA  premium_widgets_selection_jour_v1 -> ABSENT (ok)
+[Backup] CFG ia_precision_migrated_v3 -> true
+[Backup] PAR user_predictions_v2 -> 0 paris
+[Backup] PRF profil_nom -> ok
+[Backup] LAB simulation_candidates_v1 -> ABSENT (ok)
+[Backup] AUD ia_audit_cache_v1 -> ABSENT (ok)
+[Backup] GRO -> 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[Backup] REP -> 0 résultats (0 gagnants)
+[IaArchive] Export : 0 shard(s), 0 version(s), 0 prédiction(s), 0 en attente, 0 illisible(s)
+[Backup] ARC -> 0 shard(s), 0 version(s), 0 prédiction(s), 0 en attente
+[Backup] ARR -> 0 shard(s) mensuel(s), 0 en attente
+[Backup] ROP export partiel : type 'Null' is not a subtype of type 'List<dynamic>' in type cast
+[Backup] ELO -> 4 clefs (sansRegistre)
+[Backup] Export OK -> /tmp/a4_lot2_LRPALO/backup_pronostic_hippique_30112026_095727121.json (8.2 Ko) | 1 avertissement(s)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] Pronostics : JSON retenu, résidu gzip purgé
+[Backup] IA restauree : 6 cles (+ pronostics : 1)
+[Backup] Config IA restauree : 1 cles
+[Backup] Paris restaures : 0 paris
+[Backup] Alertes restaurees : 0 alertes (0 cles)
+[Backup] Profil restaure : 1 cles
+[Backup] Widget restaure : 0 cles
+[Backup] dépôt structuré non ouvert : report sauté (SharedPreferences reste la référence, aucune donnée perdue)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] ELO restaure — 2 ratings en RAM, persistance CONFIRMEE
+[Backup] CoteTracker restaure : 0 cles
+[Backup] LaboIA restaure : 0 cles
+[Backup] AuditCache restaure : 0 cles
+[QuasiGros] Backup importé : 0 signaux, 0 quasi-gagnants, 0 gros-paris-gagnants
+[Backup] GrosParis restaure : 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[PronosticRepo] Restauré : 0 résultats
+[Backup] REP -> 0 résultats restaurés
+[IaArchive] Restauration -> ResultatRestaurationArchive(succes=true, lus=0, illisibles=0, ajoutees=0, doublons=0, ameliorees=0, conservees=0, moisNonEcrits=0)
+[Backup] ARC restauration -> 0 shard(s) lus, 0 version(s) ajoutée(s), 0 doublon(s) évité(s), 0 améliorée(s), 0 conservée(s) sans rétrogradation
+[Backup] ARR restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 arrivée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] ROP restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 entrée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] Import complet — 10 cles restaurees (0 paris, 2 pronostics) — format v9.1
+[Backup] ia_narrative_memory_v1 absente → mémoire narrative vide (compat)
+[Backup] ia_narrative_daily_cache_v1 absente → cache narratif reset (compat)
+[Backup] IaMemoryService rechargé depuis SharedPreferences
+[Backup] AlertService rechargé depuis SharedPreferences
+[Backup] Pronostics : JSON retenu, résidu gzip purgé
+[Backup] IA restauree : 6 cles (+ pronostics : 1)
+[Backup] Config IA restauree : 1 cles
+[Backup] Paris restaures : 0 paris
+[Backup] Alertes restaurees : 0 alertes (0 cles)
+[Backup] Profil restaure : 1 cles
+[Backup] Widget restaure : 0 cles
+[Backup] dépôt structuré non ouvert : report sauté (SharedPreferences reste la référence, aucune donnée perdue)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[Backup] ELO restaure — 2 ratings en RAM, persistance CONFIRMEE
+[Backup] CoteTracker restaure : 0 cles
+[Backup] LaboIA restaure : 0 cles
+[Backup] AuditCache restaure : 0 cles
+[QuasiGros] Backup importé : 0 signaux, 0 quasi-gagnants, 0 gros-paris-gagnants
+[Backup] GrosParis restaure : 0 signaux, 0 quasi-gagnants, 0 gagnants (ia_gros_paris_resultats_v1)
+[PronosticRepo] Restauré : 0 résultats
+[Backup] REP -> 0 résultats restaurés
+[IaArchive] Restauration -> ResultatRestaurationArchive(succes=true, lus=0, illisibles=0, ajoutees=0, doublons=0, ameliorees=0, conservees=0, moisNonEcrits=0)
+[Backup] ARC restauration -> 0 shard(s) lus, 0 version(s) ajoutée(s), 0 doublon(s) évité(s), 0 améliorée(s), 0 conservée(s) sans rétrogradation
+[Backup] ARR restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 arrivée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] ROP restauration -> 0 shard(s) lu(s), 0 illisible(s), 0 entrée(s) ajoutée(s), 0 doublon(s) évité(s)
+[Backup] Import complet — 10 cles restaurees (0 paris, 2 pronostics) — format v9.1
+[Backup] ia_narrative_memory_v1 absente → mémoire narrative vide (compat)
+[Backup] ia_narrative_daily_cache_v1 absente → cache narratif reset (compat)
+[Backup] IaMemoryService rechargé depuis SharedPreferences
+[Backup] AlertService rechargé depuis SharedPreferences
+[T6/idempotence] AUCUNE différence sémantique (12 champs comparés) | elo_ratings_v2_ts : RÉÉCRIT (horodatage ÉLO) 1796032647231 → 1796032647321
+00:05 +19: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T6 — restauration exacte d'une sauvegarde aux paramètres différents                                                    00:05 +19: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                        00:05 +19: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                        
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 1 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[IaArchive] ⚠️ miroir segmenté non écrit pour 2026-11 (UnimplementedError: getApplicationSupportPath() has not been implemented.) — les shards restent la référence intacte
+[Backup] IA reinitialisee (15 cles effacees) — archive historique préservée (décision reportée à E4)
+[A4-T7-A] 15 clés IA effacées | 9 clés extérieures intactes | RAM intacte avant rechargement | poids réinitialisés après rechargement | archive=1 version(s)
+00:05 +20: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-A — reinitialiserIA() : 15 clés IA effacées, le reste intact                                                        00:05 +20: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                                  00:05 +20: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                                  
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 2 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (corrompu) — registre existant PRÉSERVÉ, aucune réparation automatique
+[IaArchive] ⚠️ miroir segmenté non écrit pour 2026-11 (UnimplementedError: getApplicationSupportPath() has not been implemented.) — les shards restent la référence intacte
+[DataRefresh] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[DataRefresh] 🧹 Reset complet effectué (génération 1, disque non réécrit)
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[IaMemory] 🧹 Reset complet effectué (génération 1, 0 pronostics, disque non réécrit)
+[AlertService] 🧹 Reset complet effectué (génération 1, 0 courses déjà connues, disque non réécrit)
+[CoteTracker] 🧹 Caches vidés (reset complet, génération 1)
+[PronosticRepo] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[QuasiGros] 🧹 Caches vidés (reset complet, disque non réécrit)
+[IaBadges] 🧹 0 badges vidés (reset complet, disque non réécrit)
+[IaUserPrefs] 🧹 Préférences réinitialisées (reset complet, disque non réécrit — avait des données : false)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+[Backup] Reinitialisation complete (111 cles effacees) — archive historique préservée (décision reportée à E4)
+[A4-T7-B] 108 clés fixes effacées | 2 clés dynamiques cache_reunions_* balayées | poids/seuils/calibration d'usine | ELO=0 rating(s) | alertes=defaut | archive=1 version(s) | arrivées préservées | rechargement stable
+00:05 +21: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: A4-T7-B — reinitialiserComplet() : 108 clés, RAM d'usine, archive et arrivées préservées                                  00:05 +21: /home/user/flutter_app/test/a4_lot2_restauration_reset_test.dart: (tearDownAll)                                                                                                             00:05 +21: loading /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart                                                                                                                   00:05 +21: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet clé logique corrigée → clé physique attendue par Kotlin                     00:05 +22: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet clé logique corrigée → clé physique attendue par Kotlin                     00:05 +22: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet ancienne clé logique → clé physique défectueuse (double préfixe)            00:05 +23: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet ancienne clé logique → clé physique défectueuse (double préfixe)            00:05 +23: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet les deux clés physiques sont DISTINCTES                                     00:05 +24: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — le préfixe est bien celui du paquet les deux clés physiques sont DISTINCTES                                     00:05 +24: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle migre les entrées de l'ancienne clé vers la nouvelle                                           00:05 +24: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle migre les entrées de l'ancienne clé vers la nouvelle                                           
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+00:05 +25: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle migre les entrées de l'ancienne clé vers la nouvelle                                           00:05 +25: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle fusion sans doublon quand les deux clés coexistent                                             00:05 +25: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle fusion sans doublon quand les deux clés coexistent                                             
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+00:05 +26: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle fusion sans doublon quand les deux clés coexistent                                             00:05 +26: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle données illisibles : rien n'est détruit                                                        00:05 +26: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle données illisibles : rien n'est détruit                                                        
+AlertService[§6] migration reportée, ancienne valeur illisible (conservée) : FormatException: Unexpected character (at character 1)
+PAS DU JSON
+^
+
+00:05 +27: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle données illisibles : rien n'est détruit                                                        00:05 +27: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle aucune ancienne clé : migration neutre, aucune écriture parasite                               00:05 +28: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle aucune ancienne clé : migration neutre, aucune écriture parasite                               00:05 +28: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle idempotence : deux migrations successives ne dupliquent rien                                   00:05 +28: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle idempotence : deux migrations successives ne dupliquent rien                                   
+AlertService[§6] migration terminée : 1 entrée(s) dans flutter.hippique_pending_notifs
+00:05 +29: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle idempotence : deux migrations successives ne dupliquent rien                                   00:05 +29: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle entrées V2 déjà présentes : conservées telles quelles                                          00:05 +29: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle entrées V2 déjà présentes : conservées telles quelles                                          
+AlertService[§6] migration terminée : 2 entrée(s) dans flutter.hippique_pending_notifs
+00:05 +30: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle entrées V2 déjà présentes : conservées telles quelles                                          00:06 +30: /home/user/flutter_app/test/audit/r21_migration_prefixe_test.dart: R21 §6 — migration réelle entrées V2 déjà présentes : conservées telles quelles                                          00:06 +30: loading /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart                                                                                                                     00:06 +30: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu le caractère « | » est conservé intact                                   00:06 +31: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu le caractère « | » est conservé intact                                   00:06 +31: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les retours à la ligne sont conservés intacts                            00:06 +32: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les retours à la ligne sont conservés intacts                            00:06 +32: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les accents et caractères spéciaux sont conservés                        00:06 +33: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les accents et caractères spéciaux sont conservés                        00:06 +33: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les données structurées (guillemets, accolades) sont conservées          00:06 +34: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu les données structurées (guillemets, accolades) sont conservées          00:06 +34: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu comparaison AVEC le prototype fautif du rapport n°20 (perte)             00:06 +35: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: A. Sérialisation réversible — aucun contenu perdu comparaison AVEC le prototype fautif du rapport n°20 (perte)             00:06 +35: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée à 4 champs est lue et classée                                                       00:06 +36: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée à 4 champs est lue et classée                                                       00:06 +36: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée héritée est réencodée au format V2                                                  00:06 +37: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée héritée est réencodée au format V2                                                  00:06 +37: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée illisible retourne null (donc conservée)                                            00:06 +38: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: B. Compatibilité historique une entrée illisible retourne null (donc conservée)                                            00:06 +38: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote résultats PMU va vers hippique_resultats                                             00:06 +39: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote résultats PMU va vers hippique_resultats                                             00:06 +39: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote bilan hebdomadaire va vers hippique_hebdo                                            00:06 +40: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote bilan hebdomadaire va vers hippique_hebdo                                            00:06 +40: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote cheval en forme va vers hippique_elo                                                 00:06 +41: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote cheval en forme va vers hippique_elo                                                 00:06 +41: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote gain tardif va vers hippique_resultats                                               00:06 +42: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote gain tardif va vers hippique_resultats                                               00:06 +42: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote non-partant va vers race_predictor_alerts                                            00:06 +43: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote non-partant va vers race_predictor_alerts                                            00:06 +43: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote AUCUN routage ne cible hippique_cotes                                                00:06 +44: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: C. Routage — plus aucun canal de cote AUCUN routage ne cible hippique_cotes                                                00:06 +44: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 📉 Cote en baisse — OURAGAN                                              00:06 +45: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 📉 Cote en baisse — OURAGAN                                              00:06 +45: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 🏇 Cotes disponibles !                                                   00:06 +46: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 🏇 Cotes disponibles !                                                   00:06 +46: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 🔥 Signal fort — N°7 FLASH                                               00:06 +47: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: D. Familles de cote : plus jamais émises purgée : 🔥 Signal fort — N°7 FLASH                                               00:06 +47: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: E. La notification Favori IA est CONSERVÉE, cote comprise message complet préservé octet pour octet                        00:06 +48: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: E. La notification Favori IA est CONSERVÉE, cote comprise message complet préservé octet pour octet                        00:06 +48: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: E. La notification Favori IA est CONSERVÉE, cote comprise le titre Favori n'est jamais confondu avec une famille de cote   00:06 +49: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: E. La notification Favori IA est CONSERVÉE, cote comprise le titre Favori n'est jamais confondu avec une famille de cote   00:06 +49: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres mélange : purge + émission + traçage coexistent                               00:06 +50: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres mélange : purge + émission + traçage coexistent                               00:06 +50: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres une entrée illisible n'empêche pas les suivantes                              00:06 +51: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres une entrée illisible n'empêche pas les suivantes                              00:06 +51: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres file vide : aucune anomalie                                                   00:06 +52: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres file vide : aucune anomalie                                                   00:06 +52: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres file 100 % de cotes : tout est purgé, aucune émission                         00:06 +53: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: F. File complète : rien ne bloque les autres file 100 % de cotes : tout est purgé, aucune émission                         00:06 +53: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: G. Persistance de la file après traitement la file réécrite est relue à l'identique (idempotence)                          00:06 +54: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: G. Persistance de la file après traitement la file réécrite est relue à l'identique (idempotence)                          00:06 +54: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: G. Persistance de la file après traitement écriture puis relecture SharedPreferences conserve le contenu                   00:06 +55: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: G. Persistance de la file après traitement écriture puis relecture SharedPreferences conserve le contenu                   00:07 +55: /home/user/flutter_app/test/audit/r21_file_v2_routage_test.dart: G. Persistance de la file après traitement écriture puis relecture SharedPreferences conserve le contenu                   00:07 +55: loading /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart                                                                                                            00:07 +55: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : tube                                                            00:07 +56: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : tube                                                            00:07 +56: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : tube                                                          00:07 +57: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : tube                                                          00:07 +57: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : pipe multiple                                                   00:07 +58: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : pipe multiple                                                   00:07 +58: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : pipe multiple                                                 00:07 +59: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : pipe multiple                                                 00:07 +59: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : retour ligne                                                    00:07 +60: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : retour ligne                                                    00:07 +60: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : retour ligne                                                  00:07 +61: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : retour ligne                                                  00:07 +61: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : crlf                                                            00:07 +62: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : crlf                                                            00:07 +62: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : crlf                                                          00:07 +63: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : crlf                                                          00:07 +63: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : accents                                                         00:07 +64: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : accents                                                         00:07 +64: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : accents                                                       00:07 +65: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : accents                                                       00:07 +65: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : emoji                                                           00:07 +66: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : emoji                                                           00:07 +66: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : emoji                                                         00:07 +67: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : emoji                                                         00:07 +67: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : json imbriqué                                                   00:07 +68: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : json imbriqué                                                   00:07 +68: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : json imbriqué                                                 00:07 +69: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : json imbriqué                                                 00:07 +69: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : tabulations                                                     00:07 +70: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : tabulations                                                     00:07 +70: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : tabulations                                                   00:07 +71: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : tabulations                                                   00:07 +71: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : guillemets                                                      00:07 +72: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : guillemets                                                      00:07 +72: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : guillemets                                                    00:07 +73: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : guillemets                                                    00:07 +73: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : backslash                                                       00:07 +74: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : backslash                                                       00:07 +74: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : backslash                                                     00:07 +75: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : backslash                                                     00:07 +75: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : antislash+n littéral                                            00:07 +76: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : antislash+n littéral                                            00:07 +76: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : antislash+n littéral                                          00:07 +77: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : antislash+n littéral                                          00:07 +77: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : vide                                                            00:07 +78: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : vide                                                            00:07 +78: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : vide                                                          00:07 +79: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : vide                                                          00:07 +79: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : très long                                                       00:07 +80: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu titre préserve : très long                                                       00:07 +80: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : très long                                                     00:07 +81: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — aucune perte de contenu message préserve : très long                                                     00:07 +81: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — schéma produit l'encodage est du JSON avec v=2 et la catégorie nommée                                    00:07 +82: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — schéma produit l'encodage est du JSON avec v=2 et la catégorie nommée                                    00:07 +82: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — schéma produit aller-retour complet stable (encode → decode → encode)                                    00:07 +83: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — schéma produit aller-retour complet stable (encode → decode → encode)                                    00:07 +83: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format entrée « id|titre|message|ts » encore lisible                           00:07 +84: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format entrée « id|titre|message|ts » encore lisible                           00:07 +84: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format un « | » dans le message hérité n'est plus tronqué                      00:07 +85: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format un « | » dans le message hérité n'est plus tronqué                      00:07 +85: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format entrée illisible → null (l'appelant la conserve)                        00:07 +86: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — rétrocompatibilité ancien format entrée illisible → null (l'appelant la conserve)                        00:07 +86: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) les noms persistés sont ceux attendus par le lecteur natif   00:07 +87: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) les noms persistés sont ceux attendus par le lecteur natif   00:07 +87: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) chaque AlertType connu obtient une catégorie non perdue      00:07 +88: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) chaque AlertType connu obtient une catégorie non perdue      00:07 +88: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) les 5 titres qui tombaient sur le canal supprimé sont routés 00:07 +89: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) les 5 titres qui tombaient sur le canal supprimé sont routés 00:07 +89: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) un titre inconnu devient inconnue, jamais « cotes »          00:07 +90: /home/user/flutter_app/test/audit/r21_notif_file_v2_production_test.dart: R21 §7 — codage des catégories (contrat avec Kotlin) un titre inconnu devient inconnue, jamais « cotes »          00:07 +90: All tests passed!                                                                                                                                                                           

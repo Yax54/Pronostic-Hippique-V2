@@ -1,0 +1,358 @@
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 85.0.0 (111.0.0 available)
+  analyzer 7.7.1 (14.7.0 available)
+  characters 1.4.0 (1.4.1 available)
+  clock 1.1.2 (1.1.3 available)
+  cross_file 0.3.5+2 (0.4.0 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  file_picker 8.3.7 (13.4.1 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_plugin_android_lifecycle 2.0.34 (2.0.35 available)
+  gal 2.3.2 (3.0.1 available)
+  http 1.5.0 (1.6.0 available)
+  image_picker 1.2.1 (1.2.4 available)
+  image_picker_android 0.8.13+16 (0.8.13+25 available)
+  image_picker_ios 0.8.13+3 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  intl 0.20.2 (0.20.3 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.17 (0.12.20 available)
+  material_color_utilities 0.11.1 (0.13.1 available)
+  meta 1.16.0 (1.19.0 available)
+  mime 2.0.0 (2.1.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  path_provider 2.1.5 (2.1.6 available)
+  path_provider_android 2.2.23 (2.3.1 available)
+  path_provider_foundation 2.5.1 (2.6.0 available)
+  path_provider_linux 2.2.1 (2.2.2 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  platform 3.1.6 (3.2.0 available)
+  share_plus 12.0.2 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.3 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  sqflite 2.4.2 (2.4.6 available)
+  sqflite_android 2.4.2+2 (2.4.6 available)
+  sqflite_common 2.5.6 (2.5.17 available)
+  sqflite_common_ffi 2.3.7+1 (2.4.7 available)
+  sqflite_darwin 2.4.2 (2.4.6 available)
+  sqflite_platform_interface 2.4.0 (2.4.4 available)
+  sqlite3 2.9.4 (3.9.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  synchronized 3.4.0 (3.6.1+1 available)
+  test_api 0.7.6 (0.7.15 available)
+  url_launcher 6.3.1 (6.3.3 available)
+  url_launcher_android 6.3.29 (6.3.35 available)
+  url_launcher_ios 6.3.6 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_web 2.4.1 (2.4.3 available)
+  url_launcher_windows 3.1.5 (3.1.6 available)
+  uuid 4.5.3 (4.6.0 available)
+  vector_math 2.2.0 (2.4.4 available)
+  vm_service 15.0.2 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+Got dependencies!
+58 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:01 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:02 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:03 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:04 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:05 +0: loading /home/user/flutter_app/test/audit/r21_elo_chaine_reelle_test.dart                                                                                                                    00:05 +0: C1 — mise à jour ELO réelle puis entrée en surveillance C1-1 le vrai calcul ELO rend le cheval éligible                                                                                      00:05 +0: C1 — mise à jour ELO réelle puis entrée en surveillance C1-1 le vrai calcul ELO rend le cheval éligible                                                                                      
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+00:05 +1: C1 — mise à jour ELO réelle puis entrée en surveillance C1-1 le vrai calcul ELO rend le cheval éligible                                                                                      00:05 +1: C1 — mise à jour ELO réelle puis entrée en surveillance C1-2 actualiserDepuisElo fait entrer le cheval et le persiste                                                                        00:05 +1: C1 — mise à jour ELO réelle puis entrée en surveillance C1-2 actualiserDepuisElo fait entrer le cheval et le persiste                                                                        
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:05 +2: C1 — mise à jour ELO réelle puis entrée en surveillance C1-2 actualiserDepuisElo fait entrer le cheval et le persiste                                                                        00:05 +2: C1 — mise à jour ELO réelle puis entrée en surveillance C1-3 la clé persistée est bien NOM|DISCIPLINE                                                                                        00:05 +2: C1 — mise à jour ELO réelle puis entrée en surveillance C1-3 la clé persistée est bien NOM|DISCIPLINE                                                                                        
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:05 +3: C1 — mise à jour ELO réelle puis entrée en surveillance C1-3 la clé persistée est bien NOM|DISCIPLINE                                                                                        00:05 +3: C1 — mise à jour ELO réelle puis entrée en surveillance C1-4 un cheval qui ne satisfait pas les critères n'entre pas                                                                         00:05 +3: C1 — mise à jour ELO réelle puis entrée en surveillance C1-4 un cheval qui ne satisfait pas les critères n'entre pas                                                                         
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+00:05 +4: C1 — mise à jour ELO réelle puis entrée en surveillance C1-4 un cheval qui ne satisfait pas les critères n'entre pas                                                                         00:05 +4: C1 — mise à jour ELO réelle puis entrée en surveillance C1-5 sans rating chargé, la liste n'est PAS écrasée                                                                                  00:05 +4: C1 — mise à jour ELO réelle puis entrée en surveillance C1-5 sans rating chargé, la liste n'est PAS écrasée                                                                                  
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[CoordELO] ⏭️ actualisation ignorée : aucun rating ELO en mémoire (état non chargé) — la liste est laissée INTACTE
+00:05 +5: C1 — mise à jour ELO réelle puis entrée en surveillance C1-5 sans rating chargé, la liste n'est PAS écrasée                                                                                  00:05 +5: C2 — détection dans le programme et émission C2-1 cheval surveillé présent : 1 correspondance, 1 notification                                                                                00:05 +5: C2 — détection dans le programme et émission C2-1 cheval surveillé présent : 1 correspondance, 1 notification                                                                                
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=1, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +6: C2 — détection dans le programme et émission C2-1 cheval surveillé présent : 1 correspondance, 1 notification                                                                                00:05 +6: C2 — détection dans le programme et émission C2-2 second passage : aucune seconde notification (déduplication)                                                                               00:05 +6: C2 — détection dans le programme et émission C2-2 second passage : aucune seconde notification (déduplication)                                                                               
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=1, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=0, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +7: C2 — détection dans le programme et émission C2-2 second passage : aucune seconde notification (déduplication)                                                                               00:05 +7: C2 — détection dans le programme et émission C2-3 deux courses différentes = deux notifications                                                                                              00:05 +7: C2 — détection dans le programme et émission C2-3 deux courses différentes = deux notifications                                                                                              
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=2, notifs=2, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +8: C2 — détection dans le programme et émission C2-3 deux courses différentes = deux notifications                                                                                              00:05 +8: C2 — détection dans le programme et émission C2-4 non-partant jamais signalé                                                                                                                 00:05 +8: C2 — détection dans le programme et émission C2-4 non-partant jamais signalé                                                                                                                 
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 3 ELO mis à jour (discipline: Trot Attelé) — persistance: persistee
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:05 +9: C2 — détection dans le programme et émission C2-4 non-partant jamais signalé                                                                                                                 00:05 +9: C2 — détection dans le programme et émission C2-5 cheval non surveillé : aucune correspondance                                                                                               00:05 +9: C2 — détection dans le programme et émission C2-5 cheval non surveillé : aucune correspondance                                                                                               
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:05 +10: C2 — détection dans le programme et émission C2-5 cheval non surveillé : aucune correspondance                                                                                              00:05 +10: C2 — détection dans le programme et émission C2-6 liste vide : aucun travail inutile                                                                                                        00:05 +10: C2 — détection dans le programme et émission C2-6 liste vide : aucun travail inutile                                                                                                        
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:05 +11: C2 — détection dans le programme et émission C2-6 liste vide : aucun travail inutile                                                                                                        00:05 +11: C3 — identités et disciplines C3-1 discipline différente : pas de correspondance                                                                                                            00:05 +11: C3 — identités et disciplines C3-1 discipline différente : pas de correspondance                                                                                                            
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:05 +12: C3 — identités et disciplines C3-1 discipline différente : pas de correspondance                                                                                                            00:05 +12: C3 — identités et disciplines C3-2 identifiants fournisseur divergents : refus explicite                                                                                                    00:05 +12: C3 — identités et disciplines C3-2 identifiants fournisseur divergents : refus explicite                                                                                                    
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] ⛔ identité divergente pour "IDEAL DU CHENE" : ELO=AA111, programme=ZZ999
+00:05 +13: C3 — identités et disciplines C3-2 identifiants fournisseur divergents : refus explicite                                                                                                    00:05 +13: C3 — identités et disciplines C3-3 identifiant fournisseur identique : correspondance acceptée                                                                                              00:05 +13: C3 — identités et disciplines C3-3 identifiant fournisseur identique : correspondance acceptée                                                                                              
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=1, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +14: C3 — identités et disciplines C3-3 identifiant fournisseur identique : correspondance acceptée                                                                                              00:05 +14: C3 — identités et disciplines C3-4 homonymes de disciplines différentes : deux surveillances distinctes, chacune notifiée dans sa discipline                                                00:05 +14: C3 — identités et disciplines C3-4 homonymes de disciplines différentes : deux surveillances distinctes, chacune notifiée dans sa discipline                                                
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=2, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=2, notifs=2, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +15: C3 — identités et disciplines C3-4 homonymes de disciplines différentes : deux surveillances distinctes, chacune notifiée dans sa discipline                                                00:05 +15: C4 — courses passées C4-1 course d'hier : ignorée, aucune notification                                                                                                                      00:05 +15: C4 — courses passées C4-1 course d'hier : ignorée, aucune notification                                                                                                                      
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:05 +16: C4 — courses passées C4-1 course d'hier : ignorée, aucune notification                                                                                                                      00:05 +16: C4 — courses passées C4-2 dateStr incomplète : aucune conclusion de péremption                                                                                                              00:05 +16: C4 — courses passées C4-2 dateStr incomplète : aucune conclusion de péremption                                                                                                              
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=1, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:05 +17: C4 — courses passées C4-2 dateStr incomplète : aucune conclusion de péremption                                                                                                              00:05 +17: C5 — retrait / réintégration / indicateur C5-1 indicateur présent, puis absent après retrait, puis de nouveau présent après réintégration                                                   00:05 +17: C5 — retrait / réintégration / indicateur C5-1 indicateur présent, puis absent après retrait, puis de nouveau présent après réintégration                                                   
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[SurveillanceElo] BilanSurveillance(ajout=0, maj=0, retrait=1, inchangé=0, illisible=0)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:06 +18: C5 — retrait / réintégration / indicateur C5-1 indicateur présent, puis absent après retrait, puis de nouveau présent après réintégration                                                   00:06 +18: C5 — retrait / réintégration / indicateur C5-2 cheval non surveillé : le widget ne rend RIEN                                                                                                00:06 +18: C5 — retrait / réintégration / indicateur C5-2 cheval non surveillé : le widget ne rend RIEN                                                                                                
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:06 +19: C5 — retrait / réintégration / indicateur C5-2 cheval non surveillé : le widget ne rend RIEN                                                                                                00:06 +19: C5 — retrait / réintégration / indicateur C5-3 discipline différente : aucun indicateur                                                                                                     00:06 +19: C5 — retrait / réintégration / indicateur C5-3 discipline différente : aucun indicateur                                                                                                     
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:06 +20: C5 — retrait / réintégration / indicateur C5-3 discipline différente : aucun indicateur                                                                                                     00:06 +20: C5 — retrait / réintégration / indicateur C5-5 ★ RÉACTIVITÉ : l'indicateur apparaît SANS reconstruire l'écran ni rouvrir la course (§5)                                                     00:06 +20: C5 — retrait / réintégration / indicateur C5-5 ★ RÉACTIVITÉ : l'indicateur apparaît SANS reconstruire l'écran ni rouvrir la course (§5)                                                     
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[SurveillanceElo] BilanSurveillance(ajout=0, maj=0, retrait=1, inchangé=0, illisible=0)
+00:06 +21: C5 — retrait / réintégration / indicateur C5-5 ★ RÉACTIVITÉ : l'indicateur apparaît SANS reconstruire l'écran ni rouvrir la course (§5)                                                     00:06 +21: C5 — retrait / réintégration / indicateur C5-6 le cache ne notifie QUE sur un changement réel                                                                                               00:06 +21: C5 — retrait / réintégration / indicateur C5-6 le cache ne notifie QUE sur un changement réel                                                                                               
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:06 +22: C5 — retrait / réintégration / indicateur C5-6 le cache ne notifie QUE sur un changement réel                                                                                               00:06 +22: C5 — retrait / réintégration / indicateur C5-4 cache jamais chargé : aucun indicateur inventé                                                                                               00:06 +22: C5 — retrait / réintégration / indicateur C5-4 cache jamais chargé : aucun indicateur inventé                                                                                               
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:06 +23: C5 — retrait / réintégration / indicateur C5-4 cache jamais chargé : aucun indicateur inventé                                                                                               00:06 +23: C6 — émission par AlertService C6-1 alerte réellement enregistrée dans l'historique persisté                                                                                                00:06 +23: C6 — émission par AlertService C6-1 alerte réellement enregistrée dans l'historique persisté                                                                                                
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:06 +24: C6 — émission par AlertService C6-1 alerte réellement enregistrée dans l'historique persisté                                                                                                00:06 +24: C6 — émission par AlertService C6-2 identifiant de déduplication = cheval + discipline + date + course                                                                                      00:06 +24: C6 — émission par AlertService C6-2 identifiant de déduplication = cheval + discipline + date + course                                                                                      
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:06 +25: C6 — émission par AlertService C6-2 identifiant de déduplication = cheval + discipline + date + course                                                                                      00:06 +25: C6 — émission par AlertService C6-3 même cheval, même course, même date : une seule alerte                                                                                                  00:06 +25: C6 — émission par AlertService C6-3 même cheval, même course, même date : une seule alerte                                                                                                  
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:06 +26: C6 — émission par AlertService C6-3 même cheval, même course, même date : une seule alerte                                                                                                  00:06 +26: C6 — émission par AlertService C6-4 réglage désactivé : aucune alerte                                                                                                                       00:06 +26: C6 — émission par AlertService C6-4 réglage désactivé : aucune alerte                                                                                                                       
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +27: C6 — émission par AlertService C6-4 réglage désactivé : aucune alerte                                                                                                                       00:07 +27: C8 — indépendance vis-à-vis des favoris et du réglage C8-1 périmètre « favoris seulement » : la notification ELO part quand même (décision §3)                                              00:07 +27: C8 — indépendance vis-à-vis des favoris et du réglage C8-1 périmètre « favoris seulement » : la notification ELO part quand même (décision §3)                                              
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +28: C8 — indépendance vis-à-vis des favoris et du réglage C8-1 périmètre « favoris seulement » : la notification ELO part quand même (décision §3)                                              00:07 +28: C8 — indépendance vis-à-vis des favoris et du réglage C8-2 périmètre « suivies seulement » : la notification ELO part quand même (décision §3)                                              00:07 +28: C8 — indépendance vis-à-vis des favoris et du réglage C8-2 périmètre « suivies seulement » : la notification ELO part quand même (décision §3)                                              
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +29: C8 — indépendance vis-à-vis des favoris et du réglage C8-2 périmètre « suivies seulement » : la notification ELO part quand même (décision §3)                                              00:07 +29: C8 — indépendance vis-à-vis des favoris et du réglage C8-3 notifications ELO DÉSACTIVÉES : la surveillance et l'indicateur continuent de fonctionner                                        00:07 +29: C8 — indépendance vis-à-vis des favoris et du réglage C8-3 notifications ELO DÉSACTIVÉES : la surveillance et l'indicateur continuent de fonctionner                                        
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+[CoordELO] RepercussionSurveillanceElo(BilanSurveillance(ajout=0, maj=0, retrait=0, inchangé=0, illisible=0), correspondances=1, notifs=0, nonPartants=0, coursesPassees=0, identitesDivergentes=0, sansNom=0)
+00:07 +30: C8 — indépendance vis-à-vis des favoris et du réglage C8-3 notifications ELO DÉSACTIVÉES : la surveillance et l'indicateur continuent de fonctionner                                        00:07 +30: C8 — indépendance vis-à-vis des favoris et du réglage C8-4 identité de course inexploitable : pas de notification (condition d'intégrité, pas de périmètre)                                 00:07 +30: C8 — indépendance vis-à-vis des favoris et du réglage C8-4 identité de course inexploitable : pas de notification (condition d'intégrité, pas de périmètre)                                 
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +31: C8 — indépendance vis-à-vis des favoris et du réglage C8-4 identité de course inexploitable : pas de notification (condition d'intégrité, pas de périmètre)                                 00:07 +31: C8 — indépendance vis-à-vis des favoris et du réglage C8-5 le retour de signalerProgressionElo est FIDÈLE sur un doublon                                                                    00:07 +31: C8 — indépendance vis-à-vis des favoris et du réglage C8-5 le retour de signalerProgressionElo est FIDÈLE sur un doublon                                                                    
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +32: C8 — indépendance vis-à-vis des favoris et du réglage C8-5 le retour de signalerProgressionElo est FIDÈLE sur un doublon                                                                    00:07 +32: C7 — redémarrage et restauration C7-1 après « redémarrage », la liste est rechargée à l'identique                                                                                           00:07 +32: C7 — redémarrage et restauration C7-1 après « redémarrage », la liste est rechargée à l'identique                                                                                           
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[SurveillanceElo] BilanSurveillance(ajout=1, maj=0, retrait=0, inchangé=0, illisible=0)
+00:07 +33: C7 — redémarrage et restauration C7-1 après « redémarrage », la liste est rechargée à l'identique                                                                                           00:07 +33: C7 — redémarrage et restauration C7-2 la déduplication est persistée (alert_sent_ids_v1)                                                                                                    00:07 +33: C7 — redémarrage et restauration C7-2 la déduplication est persistée (alert_sent_ids_v1)                                                                                                    
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +34: C7 — redémarrage et restauration C7-2 la déduplication est persistée (alert_sent_ids_v1)                                                                                                    00:07 +34: C7 — redémarrage et restauration C7-3 la notification atterrit dans la file lue par Kotlin                                                                                                  00:07 +34: C7 — redémarrage et restauration C7-3 la notification atterrit dans la file lue par Kotlin                                                                                                  
+[EloService] 🧹 Mémoire vidée (reset complet, disque non réécrit)
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+00:07 +35: C7 — redémarrage et restauration C7-3 la notification atterrit dans la file lue par Kotlin                                                                                                  00:07 +35: All tests passed!                                                                                                                                                                           
