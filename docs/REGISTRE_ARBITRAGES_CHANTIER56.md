@@ -3611,3 +3611,156 @@ dans le lot B1-T12 complet (`+411`).
 | `docs/REGISTRE_ARBITRAGES_CHANTIER56.md` | ce §50 + correction d'attribution au §49.11 |
 | `test/_diag_w6_test.dart` | **supprimé** (instrument temporaire) |
 | `test/audit/_diag_arb50_contamination_test.dart` | **supprimé** (devenu le fichier CP définitif) |
+
+---
+
+# ARB-50 (suite et clôture) — DEUX DÉFAUTS DE PLUS, CAMPAGNE FINALE VERTE
+
+**SHA de clôture** : `530e22a` — **Branche** `main` unique, **aucun push**.
+**Décompte LOT 2 : 27 / 52** (inchangé : ARB-50 corrige des harnais).
+
+## 51.1 — Campagne diagnostique initiale (sur `cb61dd0`)
+
+| Suite | Graine | Résultat `[MESURÉ]` | Durée | Échec |
+|---|---|---|---|---|
+| **A** | aucune (ordre déclaré) | **`+5481 ~1` All tests passed**, `EXIT=0` | 16 min 34 s | **aucun** |
+| **B** | `20260612` | **`+5480 ~1 -1`** Some tests failed, `EXIT=1` | 16 min 06 s | `e4_b4_arb35_elo_lecture_seule_test.dart` → **J1** |
+| **C** | `77314429` | **`+5479 ~1 -2`** Some tests failed, `EXIT=1` | 16 min 41 s | **J1** + `e4_b4_initialisation_idempotente_test.dart` → **P2a** |
+
+**Preuve que les trois suites ont tourné sur le MÊME code** — exigée et
+vérifiée, non supposée :
+
+| Vérification | Résultat |
+|---|---|
+| `git diff --name-only fb9ac20 cb61dd0 -- lib/` | **0 fichier** ⇒ code de production identique |
+| Fichiers modifiés entre `fb9ac20` et `cb61dd0` | 2 docs + 2 tests ARB-50 uniquement |
+| `mtime` des fichiers de test | `16:32:57` et `16:32:14` |
+| Démarrage des suites | A `16:53:59`, B `17:10:55` ⇒ **postérieurs** |
+| SHA256 des fichiers testés vs ceux du commit `cb61dd0` | **identiques** (`fa8b380e…`, `a1bc0f9b…`) |
+| Arbre de travail au moment des suites | **propre** (0 fichier non suivi/modifié) |
+
+⇒ **Les trois suites ont bien porté sur un contenu identique.** La mention de
+`fb9ac20` dans la configuration décrit le point de départ du tour, pas le
+contenu testé : celui-ci est `cb61dd0`, dont la seule différence avec `fb9ac20`
+est documentaire et de test — **aucune ligne de `lib/`**.
+
+## 51.2 — Défaut n°2 : J1 — état ELO « non chargé » impossible dans son fichier
+
+**Nature** : précondition dépendant de l'ordre des tests, **intra-fichier**
+(même isolate), pas inter-fichiers.
+
+**Démonstration exigée, pièce par pièce :**
+
+| Question | Réponse mesurée |
+|---|---|
+| Quel scénario initialise `_charge` ? | `elo.rechargerDepuisStockage()` (J2 l.87, J3 l.133, J4 l.147) : `_charge = false;` puis `await _charger();` ⇒ `_charge = true` (l.2492-2493) |
+| Comment l'état persiste-t-il jusqu'à J1 ? | `viderMemoirePourResetComplet()` (l.4771-4773) ne fait que `_ratings.clear()` ; **`_charge` n'est pas touché**, volontairement (V29-C, commentaire l.4801-4804) |
+| Dans quel ordre les scénarios s'exécutent-ils ? | ordre déclaré : J1 en **premier** ⇒ passe. Graine `20260612` : J1 **après** J2/J3/J4 ⇒ échoue |
+| Pourquoi J1 n'a-t-il pas son état attendu ? | `ratingsChargesEnRam` vaut `true` ⇒ `Expected: false / Actual: <true>` (assertion l.57) |
+| États partagés entre **fichiers** ? | **AUCUN** : chaque fichier `flutter test` a son propre isolate, `_charge` y repart de `false` (l.894) |
+| États partagés entre **tests** d'un même fichier ? | **OUI** — c'est la cause, établie ci-dessus |
+| États partagés entre **isolates** ? | **NON** — et c'est ce qui rend l'extraction correcte |
+
+**Correction autorisée** : J1 **déplacé** dans
+`e4_b4_arb35_elo_lecture_seule_j1_test.dart`. Corps, identifiant, titre,
+données, préconditions, assertions : **repris mot pour mot**. L'état
+`_charge == false` est obtenu par le **mécanisme natif de la plateforme**
+(isolation de processus), sans aucun état artificiel.
+
+**Aucune modification d'`EloService`** : pas de nouvelle API, `_charge` intact,
+`viderMemoirePourResetComplet()` intact, `rechargerDepuisStockage()` intact.
+V29-C et ARB-35 préservés. **`rechargerDepuisStockage()` n'a PAS été utilisée**
+comme remède — elle aurait produit l'état inverse (`_charge = true`), ce que la
+consigne avait correctement anticipé.
+
+**Nombre de tests : inchangé** — historique 5 (J2→J6) + dédié 1 (J1) = **6**.
+
+## 51.3 — Défaut n°3 : P2a — même classe, corrigée SANS toucher à la production
+
+**Même classe, établissement indépendant** :
+
+| Mesure | Résultat |
+|---|---|
+| Fichier en **ordre déclaré** | **`+11`** vert |
+| Fichier sous graine **`77314429`** | **`+10 -1`** ⇒ **discriminant** : le défaut est intra-fichier et dépend de l'ordre |
+| Assertion | P2a : `Expected: <1> / Actual: <0>`, « mesuré : 0 » |
+
+**Cause lue dans le code** : `IaArchiveService.charger()` (l.360-361) commence
+par `if (_charge) return;`. Sous cette graine, **P2b passe avant P2a** ; il a
+déjà chargé le service. Les deux appels de P2a retournent immédiatement sans
+atteindre `notifyListeners()` (l.377) : le compteur mesure `0`.
+
+**Pourquoi ce n'est pas une régression de production** : la garde
+`if (_charge) return` **est** l'idempotence voulue, et P2b la vérifie
+légitimement. Le défaut est que P2a exige un état non chargé sans que le
+harnais le lui donne.
+
+**Correction — mécanisme de test DÉJÀ EXISTANT, zéro ligne de production** :
+`IaArchiveService.oublierChargementPourTest()` (l.551, `@visibleForTesting`)
+→ `_resetInMemory()` (l.517) remet `_charge = false` **et**
+`_loadCompleter = null`. `setUp` ajouté **dans le groupe P2** uniquement
+(P1 et P3 non affectés). Aucune assertion modifiée.
+
+**Résultat** : `+11` vert en ordre déclaré, sous `77314429` **et** sous
+`20260612`.
+
+## 51.4 — Campagne finale de validation (sur `530e22a`, même code)
+
+Configuration **identique et documentée** :
+
+| Paramètre | Valeur |
+|---|---|
+| Flutter / Dart | **3.35.4** / **3.9.2** (gelés) |
+| Cœurs | **4** (`nproc`) |
+| Concurrence | **`-j 2`** — représentative des conditions normales (moitié des cœurs, défaut du paquet `test`) ; **non réduite pour masquer un défaut**, identique aux campagnes précédentes |
+| SHA | **`530e22a`**, arbre **propre** (0 fichier non commité) |
+
+| Suite | Graine | Résultat `[MESURÉ]` | Durée | `EXIT` |
+|---|---|---|---|---|
+| **A** | aucune | **`+5481 ~1` All tests passed** | 16 min 27 s | **0** |
+| **B** | `20260612` | **`+5481 ~1` All tests passed** | 16 min 36 s | **0** |
+| **C** | `77314429` | **`+5481 ~1` All tests passed** | 16 min 28 s | **0** |
+
+**Aucun échec. Aucun nouveau skip** — le `~1` est le skip **préexistant**
+`a26_coexistence_bareme_test.dart`, identique dans les trois suites et dans
+toutes les campagnes antérieures. **Aucune assertion affaiblie**, aucune
+suppression, aucun retry, aucun délai augmenté, **aucune modification de
+`lib/`** sur l'ensemble d'ARB-50.
+
+**Contre-épreuves individuelles conservées et vertes** :
+`arb50_contamination_r21_test.dart` **`+4`** (CP-4 → CP-7), ARB-45 **`+16`**,
+r21_section4 **`+12`**, ELO/V29-C/ARB-35 **`+61`**, B1-T12 **`+411`**,
+Z63 **`+21`**, É2 **`+194`**, É3 **`+43`**.
+
+## 51.5 — W.6 : constat conservé, sans revendication
+
+Le test **n'est pas modifié**. L'hypothèse de l'état intermédiaire n'a pas été
+confirmée par l'instrumentation. Dans les trois suites finales, W.6 est
+**vert**. Le constat historique d'une instabilité **non reproduite** est
+conservé tel quel : **aucune cause démontrée, aucune correction revendiquée**.
+Si l'échec réapparaît, sa trace complète sera conservée et sa cause réelle
+identifiée sans présomption.
+
+## 51.6 — Recherche transversale : ce qui a été trouvé, et ce qui n'a PAS été fait
+
+Recherche **limitée** aux catégories effectivement rencontrées :
+
+| Piste | Résultat |
+|---|---|
+| Assertions exigeant un état « non chargé » (`ratingsChargesEnRam`) | **2 occurrences**, toutes deux dans J1 ⇒ traitées ; aucune autre dans le dépôt |
+| Drapeaux persistants `_charge` / `_loaded` dans `lib/services/` | 7 services recensés (`arrivee_officielle`, `elo`, `ia_archive`, `ia_memory`, `pronostic_resultats_repository`, `quasi_gros_paris`, `resultat_officiel_repository`) — **recensement, PAS de modification** |
+| Continuations asynchrones non drainées | R21 ⇒ **déjà traité** en ARB-50 (CP-4 → CP-7) |
+| États de déduplication persistants | R21 ⇒ idem |
+
+**Conformément à la consigne : une suspicion ne justifie pas une modification.**
+Les 7 drapeaux recensés ne sont **pas** corrigés : aucun n'a produit d'échec
+démontré. Aucune réécriture systématique n'a été entreprise.
+
+## 51.7 — Clôture
+
+**ARB-50 est clos.** Conditions remplies : suite A verte, suite B verte, suite C
+verte, aucun nouvel échec, aucun nouveau skip, aucune assertion affaiblie,
+aucune modification du code métier, contre-épreuves CP-4 à CP-7 conservées,
+concurrence représentative maintenue.
+
+**Prochaine étape : É5** (L2-5.1 → L2-5.15), objectif **42 / 52**.
