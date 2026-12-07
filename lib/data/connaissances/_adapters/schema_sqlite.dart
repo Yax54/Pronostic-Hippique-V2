@@ -29,6 +29,7 @@ import 'package:sqflite/sqflite.dart'
     show ConflictAlgorithm, Database, DatabaseExecutor;
 
 import 'schema_v5_c56.dart';
+import 'schema_v6_c56.dart' show migrerVersV6;
 
 /// Version du schéma. Toute évolution incrémente cette valeur et ajoute les
 /// instructions de migration correspondantes.
@@ -36,7 +37,14 @@ import 'schema_v5_c56.dart';
 /// ★ É4-C §8.1 (autorisation explicite) — 4 → 5. La v5 est **purement
 ///   additive** : huit tables `c56_*` sont ajoutées, aucune table existante
 ///   n'est modifiée, recréée ni supprimée. Voir `schema_v5_c56.dart`.
-const int kVersionSchema = 5;
+///
+/// ★ ARB-46 (LOT 2, autorisation explicite) — 5 → 6. La v6 est **ciblée** :
+///   elle reconstruit les huit tables `c56_*` pour porter
+///   `cle_identite TEXT NOT NULL UNIQUE`, supprime l'index `idx_c56_pi_identite`
+///   devenu redondant, et versionne explicitement les contenus sérialisés
+///   (ARB-22). **Aucune des 18 tables historiques n'est touchée.** Voir
+///   `schema_v6_c56.dart` et `migrerVersV6`.
+const int kVersionSchema = 6;
 
 /// Instructions de création, dans l'ordre d'exécution.
 const List<String> kInstructionsCreation = <String>[
@@ -566,6 +574,25 @@ Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
   await migrerVersV5(
     db,
     ancienne,
+    dansUneTransactionExistante: true,
+  );
+
+  // ★ ARB-46 (LOT 2) — La v6 est appelée APRÈS la v5, et dans la MÊME
+  //   transaction. L'ordre est porteur de sens : la v6 reconstruit les tables
+  //   que la v5 vient de créer. Sur une base v4, les deux s'enchaînent donc en
+  //   une seule passe (v4 → v5 → v6), ce qui rend le chemin v4 → v6 identique
+  //   au chemin v5 → v6 et évite une seconde ouverture de base.
+  //
+  //   ⚠️ `ancienne` est passée telle quelle : c'est bien la version de DÉPART
+  //      qui décide, comme pour les blocs précédents.
+  //   ⚠️ `nouvelle` est transmise pour que `migrerVersV6` puisse se retirer
+  //      quand l'appelant migre délibérément vers une version antérieure — les
+  //      preuves historiques du LOT 1 le font, et elles doivent continuer de
+  //      mesurer la v5 telle qu'elle était.
+  await migrerVersV6(
+    db,
+    ancienne,
+    nouvelle,
     dansUneTransactionExistante: true,
   );
 

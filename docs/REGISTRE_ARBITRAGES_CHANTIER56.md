@@ -2548,3 +2548,144 @@ skip unique est le skip historique documenté
   paragraphe n'est une preuve sur appareil.
 
 **Fin du §18 — ARB-45.**
+
+## §19 — ARB-46 — Reconstruction structurelle ciblée v5 → v6 (LOT 2, É2, étape 3)
+
+### 19.1 — Objet de l'arbitrage
+
+La v5 du schéma `c56_*` déclarait `cle_identite TEXT` **nullable** et compensait
+par un index non unique `idx_c56_pi_identite`. ARB-22 exige par ailleurs un
+**versionnement explicite des contenus sérialisés**. La v6 fige donc le contrat :
+
+* `cle_identite TEXT NOT NULL UNIQUE` ;
+* `idx_c56_pi_identite` **supprimé** (redondant avec l'autoindex de la colonne
+  `UNIQUE`) ;
+* `UNIQUE (empreinte)` **conservée** ;
+* `version_contenu TEXT NOT NULL` sur **3 tables seulement** :
+  `c56_contenu_parametres`, `c56_pronostic_initial`, `c56_actualisation` ;
+* `c56_reference_externe` : contrainte **ARB-17 conservée sans modification**
+  (pas d'`acquis_le` — l'étude est renvoyée en É3) ;
+* `c56_parametre_fige` **délibérément non versionnée** : son contenu est déjà
+  versionné par l'instantané parent (`version_moteur` +
+  `c56_pronostic_initial.version_contenu`).
+
+**Refus explicite** de la variante `cle_identite` nullable + index unique
+partiel. Le contrat `NOT NULL UNIQUE` est un acquis, pas une option.
+
+### 19.2 — Les trois voies sondées `[MESURÉ]` sur SQLite 3.46.1
+
+| Voie | Procédé | Résultat mesuré | Sort |
+|---|---|---|---|
+| 1 | `PRAGMA defer_foreign_keys = ON` dans la transaction | DROP + RENAME passent, `PRAGMA foreign_key_check` rend **vide**, puis **le `COMMIT` échoue** (`FOREIGN KEY constraint failed`) | **ÉCARTÉE** |
+| 2 | `PRAGMA foreign_keys = OFF` | Fonctionne hors transaction, mais **SQLite l'ignore à l'intérieur d'une transaction** | **INUTILISABLE depuis `onUpgrade`** |
+| 3 | Détruire les **enfants d'abord**, puis les parents, **FK actives en permanence** | `COMMIT OK`, `integrity_check = ok`, `foreign_key_check` vide, insertion orpheline **refusée** ensuite, NOT NULL et UNIQUE réellement appliqués | **RETENUE** |
+
+**Conséquence méthodologique majeure, et c'est le point que ce registre doit
+retenir** : un `PRAGMA foreign_key_check` **vide ne prouve rien**. La voie 1 le
+rendait vide et échouait au `COMMIT`. La seule preuve acceptable est
+l'**insertion refusée/acceptée** après migration, que les preuves P1.c et P3.c
+exécutent.
+
+### 19.3 — Stratégie retenue, et ce qu'elle n'utilise pas
+
+`CREATE TABLE → INSERT SELECT → contrôles → DROP → RENAME → index` est la
+séquence autorisée. La réalisation retient l'**esprit** de cette séquence en
+supprimant le `RENAME` :
+
+* les tables sont créées **directement au nom définitif**, après destruction de
+  l'ancienne ;
+* cela évite (a) l'ambiguïté de nom d'autoindex après renommage, et (b) la
+  réécriture des FK des tables enfants pendant que **deux versions du parent
+  coexistent** ;
+* le résultat structurel est **identique** `[MESURÉ]` — c'est l'objet de la
+  preuve P5.a, qui compare les structures des trois chemins (création directe,
+  v5 vide → v6, v4 → v6).
+
+Aucune transaction imbriquée : `migrerVersV6` reçoit
+`dansUneTransactionExistante: true` depuis `migrerSchema`, et rejoint donc la
+transaction de `onUpgrade`.
+
+### 19.4 — Ordre de destruction effectif (enfants d'abord)
+
+```
+c56_parametre_fige, c56_score_brut, c56_score_normalise, c56_actualisation,
+c56_reference_externe, c56_verrou, c56_contenu_parametres, c56_pronostic_initial
+```
+
+Sauvegarde par `CREATE TABLE _bak_v5_<t> AS SELECT * FROM <t>` (valeurs et noms,
+sans contraintes), puis recopie par **listes explicites de colonnes**
+(`_colonnesParTableV6`). **Aucun `INSERT OR REPLACE`, aucun `INSERT OR IGNORE`,
+aucune étoile dans le `INSERT`.**
+
+### 19.5 — Refus AVANT toute écriture (non destructifs)
+
+Six motifs, tous levés **avant** le premier `CREATE _bak` :
+
+1. identité NULL → `kMotifRefusV6IdentiteNulle` ;
+2. identité dupliquée → `kMotifRefusV6IdentiteDupliquee` ;
+3. version de contenu absente du JSON → `kMotifRefusV6VersionAbsente` ;
+4. version de contenu inconnue → `kMotifRefusV6VersionInconnue` ;
+5. table v5 absente → `kMotifRefusV6TableV5Absente` ;
+6. `PRAGMA user_version` futur → `StateError` nommant la version.
+
+**Aucune version de contenu n'est inventée.** Une table **vide** ne reçoit
+aucune version : la colonne est omise **des deux côtés** du `INSERT SELECT`.
+
+### 19.6 — Dette mesurée : le downgrade silencieux de sqflite — **NON CORRIGÉE**
+
+`[MESURÉ]` **sqflite n'appelle PAS `onUpgrade` sur un downgrade.** Ouvrir avec
+`version: 6` une base à `user_version = 7` ne lève rien, **n'appelle pas**
+`onUpgrade`, et **réécrit silencieusement `PRAGMA user_version` à 6**, sans
+détruire aucune donnée.
+
+Ce comportement est **identique en v5** : il est **préexistant**, **hors du
+périmètre d'autorisation** d'ARB-46, et n'est **ni corrigé ni aggravé** par ce
+tour. Il est consigné, non résolu. Le refus des versions futures est mesuré là
+où il est effectivement écrit : dans `migrerVersV6` (preuve P8.b-1, appel
+direct).
+
+**Un défaut documenté n'est pas un défaut résolu.** Ce paragraphe ne doit pas
+être lu comme une clôture.
+
+### 19.7 — Inventaire ARB-22 des contenus sérialisés — 2 tables volontairement hors périmètre
+
+Huit colonnes TEXT de contenu ont été relevées. Trois tables portent désormais
+`version_contenu`. Les deux exclusions sont **motivées**, pas oubliées :
+
+* `c56_parametre_fige` : le format est déjà versionné par l'instantané parent ;
+* `c56_reference_externe` : le contenu relève d'É3, **non engagée** — même
+  raison que le refus d'`acquis_le`.
+
+Ajouter un versionnement à ces deux tables reviendrait à engager une décision
+d'É3 sans autorisation. Ce n'est pas fait.
+
+### 19.8 — Résultats réellement mesurés
+
+| Suite | Résultat | Nature |
+|---|---|---|
+| `test/data/connaissances/l2_e2_migration_v6_test.dart` | **`+24: All tests passed!`** | 24 preuves P1–P9 |
+| `test/audit/e4c_migration_v4_v5_test.dart` | **`+28: All tests passed!`** | preuves historiques LOT 1, harnais adapté |
+| `test/data/connaissances/e4_d_conformite_schema_v5_test.dart` | **`+7: All tests passed!`** | fichier **non modifié** |
+| `test/services/l2_e2_instantane_t0_test.dart` + `l2_e2_adaptateur_identite_test.dart` + `l2_e2_identite_numerique_test.dart` | **`+74: All tests passed!`** | étapes 1–2, non-régression |
+| `test/data/connaissances/restaurateur_test.dart` + `reprise_restauration_test.dart` + `raccordement_backup_test.dart` | **`+43: All tests passed!`** | restauration, **avec `kVersionSchema = 6`** |
+| `dart analyze` (6 fichiers touchés) | **`No issues found!`** | — |
+
+**Total mesuré ce tour : 176 tests verts, 0 échec, 0 skip ajouté.**
+
+### 19.9 — Ce qu'ARB-46 ne démontre pas — à ne pas lire comme acquis
+
+* **`[NON MESURÉ]`** — Aucune preuve ne couvre encore la **restauration d'une
+  sauvegarde v5 réelle** dont les `c56_*` contiendraient des contenus
+  sérialisés **sans** champ `format`. Le chemin existe (le restaurateur fait
+  passer un instantané v5 par `migrerSchema(db, 5, 6)`) et, par construction
+  ARB-22, une telle sauvegarde serait **refusée** avec
+  `kMotifRefusV6VersionAbsente` — refus **non destructif**, l'instantané
+  n'étant jamais écrit. Le fait est **déduit du code**, pas encore **mesuré sur
+  le chemin de restauration**. Cette preuve reste **à faire**.
+* **`[DÉCLARÉ]`** — Les 17 preuves demandées au §7 sont couvertes par les 24
+  tests P1–P9, mais **pas une par une sous la numérotation du §7**. Le
+  rattachement exigence → test est explicite dans la checklist, non dans les
+  noms de tests.
+* **`[NON REVENDIQUÉ]`** — Aucune vérification sur appareil Android réel.
+
+**Fin du §19 — ARB-46.**

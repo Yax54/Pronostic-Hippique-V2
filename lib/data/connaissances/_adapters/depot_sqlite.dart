@@ -31,7 +31,7 @@ import '../_core/depot.dart';
 import '../_core/empreinte_contenu.dart';
 import '../_core/identifiants.dart';
 import 'schema_sqlite.dart';
-import 'schema_v5_c56.dart' show kInstructionsCreationV5;
+import 'schema_v6_c56.dart' show kInstructionsCreationV6;
 
 /// Dépôt adossé à une base SQLite.
 /// ★ É4-B3 — POLITIQUE APPLICABLE À UNE MÉTADONNÉE LORS D'UNE RESTAURATION.
@@ -692,9 +692,23 @@ class DepotSqlite implements DepotConnaissances {
     //   défaut que §8.7 interdit. La comparaison des deux états est mesurée par
     //   test (`e4c_migration_v4_v5_test.dart`, §8.7).
     //
-    //   `kInstructionsCreationV5` est en `IF NOT EXISTS` : rejouable sans
-    //   effet, comme le reste du schéma.
-    for (final instruction in kInstructionsCreationV5) {
+    // ★ ARB-46 (LOT 2) — CE N'EST PLUS LE DDL v5 QUI EST APPLIQUÉ ICI, MAIS LE
+    //   DDL v6. Et c'est le SEUL qui doit l'être.
+    //
+    //   ⚠️ DÉFAUT QUE CETTE SUBSTITUTION ÉVITE, ET QUI SERAIT SILENCIEUX :
+    //      `kInstructionsCreationV6` est en `IF NOT EXISTS`. Appliquer la v5
+    //      PUIS la v6 sur une base neuve laisserait donc les huit tables dans
+    //      leur forme v5 — `cle_identite` NULLABLE et sans `UNIQUE` — puisque
+    //      les `CREATE TABLE` de la v6 ne feraient rien : les tables
+    //      existeraient déjà. La base annoncerait v6 en portant le schéma v5.
+    //      Une base neuve n'a pas d'état antérieur à préserver : elle reçoit
+    //      donc DIRECTEMENT l'état final, sans passage par la v5.
+    //
+    //   ⚠️ CONSÉQUENCE ASSUMÉE : les instructions v5 ne sont plus exécutées à
+    //      la création. Elles restent la RÉFÉRENCE DE MIGRATION, utilisée par
+    //      `migrerVersV5` pour construire une base v5 véritable — ce dont les
+    //      preuves historiques du LOT 1 et les preuves v5 → v6 ont besoin.
+    for (final instruction in kInstructionsCreationV6) {
       await db.execute(instruction);
     }
     final maintenant = DateTime.now().toUtc().toIso8601String();

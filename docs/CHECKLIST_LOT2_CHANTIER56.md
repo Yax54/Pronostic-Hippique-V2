@@ -288,3 +288,78 @@ Les 52 cellules de statut avaient d'abord été rédigées **en texte simple**, 
 | `_maxPronostics` | **`600`** | `lib/services/ia_memory_service.dart:181` |
 | `_maxPronosticsAge` | **`90`** | `lib/services/ia_memory_service.dart:183` |
 | Schéma SQLite | **v5**, non modifié sans nécessité démontrée | `schema_v5_c56.dart:27` |
+
+---
+
+## 9. Actualisation ARB-46 — statuts réellement mesurés (LOT 2, É2)
+
+**Règle de lecture de cette section.** Les tableaux des §2 à §6 ne sont **pas**
+modifiés : le décompte de **52 exigences** reste celui de la feuille de route.
+Cette section **ajoute** l'état mesuré, sans réécrire l'historique. Elle
+distingue explicitement **« code implémenté »** de **« exigence validée »** —
+une exigence dont le code existe mais dont les contre-épreuves manquent reste
+**NON VALIDÉE**.
+
+### 9.1 — Exigences dont le code est écrit ET dont les preuves sont vertes
+
+| ID | État mesuré | Preuve réellement exécutée |
+|---|---|---|
+| **L2-2.1** | **VALIDÉE** — `commit 306b8cf` | méthode sœur `analyserCourseAvecBruts` en ajout pur ; `analyserCourse` inchangé |
+| **L2-2.2** | **VALIDÉE** — `commit 54e4b81` | modèle `InstantaneT0` + 24 tests |
+| **L2-2.6** | **VALIDÉE** — `commit 2d41f46` | `test/services/l2_e2_identite_numerique_test.dart` — identité à **1e-9**, non tautologique (3 temps + contre-épreuve REC2) |
+
+### 9.2 — Exigence dont le code est écrit, mais qui n'est PAS validée par sa preuve propre
+
+| ID | État mesuré | Ce qui manque |
+|---|---|---|
+| **L2-2.3** | **CODE ÉCRIT, NON VALIDÉE** — le schéma v6 impose désormais `version_contenu NOT NULL` sur `c56_contenu_parametres`, `c56_pronostic_initial` et `c56_actualisation` | l'écriture des **4 tables en une seule transaction** n'est **pas** encore implémentée ni prouvée. La contrainte v6 est un **prérequis** de cette écriture, pas sa démonstration |
+
+### 9.3 — Exigences NON commencées, ne pas lire comme acquises
+
+`L2-2.4`, `L2-2.5`, `L2-2.7` à `L2-2.10`, `L2-2.13` à `L2-2.18` : **À FAIRE**.
+Aucun de ces points n'est engagé.
+
+### 9.4 — Preuves de migration v6 — HORS DÉCOMPTE DES 52
+
+Ces preuves ne correspondent **à aucune** des 52 exigences : elles démontrent la
+**migration de schéma** exigée par ARB-46 §7. Elles sont donc listées
+**distinctement**, et **ne modifient pas le décompte**.
+
+`test/data/connaissances/l2_e2_migration_v6_test.dart` → **`+24: All tests passed!`** `[MESURÉ]`
+
+| Preuve | Objet |
+|---|---|
+| P1.a / P1.b | création directe v6 — 26 tables, `cle_identite` NOT NULL, `idx_c56_pi_identite` absent, `version_contenu` sur 3 tables et **absent des 5 autres** |
+| P1.c | **contre-épreuve** : NULL refusé, doublon refusé, identité distincte **acceptée**, `UNIQUE(empreinte)` conservée |
+| P2.a | v5 vide → v6, aucun `_bak` résiduel |
+| P3.a / P3.b | v5 peuplée → v6 : données identiques aux **attendus explicites** ; 18 tables historiques inchangées, ELO `1448.322864781434` et `nb=42` préservés |
+| P3.c | `integrity_check` ok, `foreign_key_check` vide, **orphelin refusé** (effectivité réelle) |
+| P3.d | relations FK préservées |
+| P4.a | v4 → v6 en **une seule** ouverture, ELO préservé |
+| P5.a / P5.b | **équivalence structurelle des 3 chemins** ; index v6 = index v5 **moins** `kIndexSupprimesV6` |
+| P6.a → P6.d | refus **non destructifs** : identité NULL, identité dupliquée, version absente, version inconnue |
+| P6.e | **contre-épreuve anti-tautologie** : une base v5 **saine** ne refuse pas |
+| P7.a / P7.b | **rollback intégral** : échec injecté après migration ⇒ retour exact à `user_version = 5`, colonne v6 absente, aucun `_bak`, `integrity_check` ok |
+| P8.a | réouverture v6 ⇒ aucune migration rejouée |
+| P8.b-1 | le **migrateur** refuse une base de version future, en la nommant |
+| P8.b-2 | **dette mesurée** : sqflite n'appelle pas `onUpgrade` sur un downgrade et réécrit la version **sans perte de données** — défaut **préexistant**, non corrigé (voir registre §19.6) |
+| P9.a → P9.c | cohérence des constantes, absence de `idx_c56_pi_identite`, **aucune colonne NOT NULL laissée NULL** après migration |
+
+### 9.5 — Preuves historiques préservées
+
+| Suite | Résultat | État |
+|---|---|---|
+| `test/audit/e4c_migration_v4_v5_test.dart` | **`+28: All tests passed!`** | **adapté au harnais seul** (`kVersionCibleeV5 = 5`), **aucune assertion supprimée, aucun skip, aucune assertion affaiblie** |
+| `test/data/connaissances/e4_d_conformite_schema_v5_test.dart` | **`+7: All tests passed!`** | **non modifié** |
+| `test/services/l2_e2_*` (3 fichiers) | **`+74: All tests passed!`** | non-régression étapes 1–2 |
+| `restaurateur_test` + `reprise_restauration_test` + `raccordement_backup_test` | **`+43: All tests passed!`** | restauration, **avec `kVersionSchema = 6`** |
+
+**Total mesuré : 176 tests verts, 0 échec, 0 skip ajouté.**
+
+### 9.6 — Lacune déclarée, non dissimulée
+
+**`[NON MESURÉ]`** La **restauration d'une sauvegarde v5 réelle** contenant des
+contenus `c56_*` **sans champ `format`** n'est pas encore prouvée. Le code la
+**refuserait** (`kMotifRefusV6VersionAbsente`, refus non destructif, instantané
+jamais écrit) — c'est **déduit** du code, pas **mesuré** sur le chemin de
+restauration. **Cette preuve reste à faire**, et n'est pas comptée ci-dessus.

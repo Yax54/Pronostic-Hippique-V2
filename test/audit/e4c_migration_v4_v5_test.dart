@@ -70,6 +70,31 @@ import '../support/fixture_schema_v4.dart';
 ///    elle-même.
 const List<String> kTablesC56Attendues = kTablesC56;
 
+/// ★ ARB-46 (LOT 2) — VERSION CIBLÉE PAR CE FICHIER : **5**, PAS la version
+/// courante de production.
+///
+/// ⚠️ POURQUOI CETTE CONSTANTE EXISTE, ET POURQUOI ELLE N'EST PAS
+///    `kVersionSchema`.
+///
+///    Ce fichier démontre le contrat **v4 → v5** : les huit tables `c56_*`
+///    telles que la v5 les définit (`cle_identite` NULLABLE, index
+///    `idx_c56_pi_identite` présent). C'était vrai tant que `kVersionSchema`
+///    valait 5. Depuis ARB-46, `kVersionSchema` vaut **6** et la migration de
+///    production reconstruit ces tables en v6 : ouvrir ces fixtures avec
+///    `version: kVersionSchema` mesurerait donc la v6, et les assertions
+///    portant sur la v5 échoueraient — **à raison**.
+///
+///    Le contrat historique n'est PAS devenu faux : il a changé de cible. On
+///    l'exerce donc explicitement, en demandant `migrerSchema(db, 4, 5)` et
+///    `openDatabase(version: 5)`. **Aucune assertion de fond n'est modifiée,
+///    aucune n'est affaiblie** : seule la version visée est nommée.
+///
+/// ⚠️ CE FICHIER N'EST PAS RENOMMÉ, et ses tests ne sont pas convertis en v6.
+///    La v6 possède sa propre suite (`test/data/connaissances/
+///    l2_e2_migration_v6_test.dart`). Superposer les deux ferait perdre la
+///    preuve de l'état v5 réel, dont la migration v6 a précisément besoin.
+const int kVersionCibleeV5 = 5;
+
 /// Les 18 tables que la v4 possède, et qui doivent TOUTES survivre.
 ///
 /// ⚠️ Cette liste est VÉRIFIÉE par §8.4 contre la base v4 réellement créée par
@@ -701,7 +726,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -734,7 +759,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -824,7 +849,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1041,7 +1066,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1082,7 +1107,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1115,7 +1140,7 @@ void main() {
       var db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1127,7 +1152,7 @@ void main() {
 
       // 2. Rejeu du DDL v4→v5 sur la base déjà migrée.
       db = await databaseFactoryFfi.openDatabase(chemin);
-      await migrerSchema(db, 4, kVersionSchema);
+      await migrerSchema(db, 4, kVersionCibleeV5);
       final structureApres2 = await empreinteStructurelle(db);
       final contenuApres2 = await contenuSansTraceVersion(db);
       await db.close();
@@ -1163,7 +1188,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1268,7 +1293,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1306,7 +1331,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1335,7 +1360,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1417,7 +1442,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1425,9 +1450,23 @@ void main() {
       addTearDown(db.close);
       expect(await versionUtilisateur(db), 5,
           reason: '★ §8.6 : user_version doit être 5 après migration');
-      expect(kVersionSchema, 5,
-          reason: '★ §8.6 : la constante applicative doit valoir 5, sinon le '
-              'nom du test serait faux');
+      // ★ ARB-46 (LOT 2) — CETTE ASSERTION A CHANGÉ DE CIBLE, PAS DE FORCE.
+      //
+      //   Elle vérifiait « `kVersionSchema` vaut 5 », parce que le test
+      //   s'appelle « user_version passe de 4 à 5 ». Depuis ARB-46, la
+      //   production est en **6** : cette assertion serait devenue fausse, et
+      //   l'affaiblir en `greaterThanOrEqualTo(5)` aurait supprimé son objet.
+      //
+      //   Son objet réel est : « la version ATTEINTE par cette migration est
+      //   celle que le test nomme ». On l'exerce donc sur la version
+      //   effectivement DEMANDÉE, et on constate EN PLUS que la production a
+      //   bien progressé — les deux faits, séparément.
+      expect(await versionUtilisateur(db), kVersionCibleeV5,
+          reason: '★ §8.6 : la migration demandée est bien celle qui est '
+              'atteinte');
+      expect(kVersionSchema, greaterThan(kVersionCibleeV5),
+          reason: 'la production a évolué au-delà de la v5 (ARB-46) : ce '
+              'fichier mesure la v5, il ne mesure plus la version courante');
       // Et la ligne `meta.version_schema` doit concorder avec le PRAGMA.
       final meta = await db.rawQuery(
         "SELECT valeur FROM meta WHERE cle='version_schema'",
@@ -1464,8 +1503,12 @@ void main() {
       //       laissent `PRAGMA user_version` inchangé, d'autres non). Je ne
       //       l'affirme donc pas ici : le groupe §8.6-C mesure l'état de la
       //       base RÉELLE après échec, sans présupposer le résultat.
-      expect(kVersionSchema, 5);
+      // ★ ARB-46 — voir la note de §8.6-A1 : la cible de ce fichier est la v5.
+      expect(kVersionCibleeV5, 5);
       expect(kVersionSchemaV5, 5);
+      expect(kVersionSchema, greaterThan(kVersionCibleeV5),
+          reason: 'la v6 est postérieure à la v5 : le contrat v5 reste '
+              'exerçable, la production est simplement allée plus loin');
     });
 
     /// Injecte un échec au point [i] du DDL v5, puis mesure l'état de la base.
@@ -1550,7 +1593,7 @@ void main() {
       final rouvert = await depot.fabriquePourRelecture.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
           onCreate: (d, _) async {},
           onUpgrade: (d, ancienne, nouvelle) =>
@@ -1618,7 +1661,7 @@ void main() {
           .openDatabase(
             chemin,
             options: OpenDatabaseOptions(
-              version: kVersionSchema,
+              version: kVersionCibleeV5,
               onConfigure: (d) => d.execute('PRAGMA foreign_keys = ON'),
               onCreate: (d, _) async {},
               onUpgrade: (d, ancienne, nouvelle) =>
@@ -1663,7 +1706,7 @@ void main() {
       final neuve = await databaseFactoryFfi.openDatabase(
         cheminNeuf,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onCreate: (d, _) async {
             // ⚠️ On rejoue exactement ce que fait `_appliquerSchema` : les
             //    instructions v4 PUIS les instructions v5. `_appliquerSchema`
@@ -1678,7 +1721,7 @@ void main() {
             final t = DateTime.now().toUtc().toIso8601String();
             await d.insert('meta', <String, Object?>{
               'cle': 'version_schema',
-              'valeur': '$kVersionSchema',
+              'valeur': '$kVersionCibleeV5',
               'maj_le': t,
             });
             await d.insert('meta', <String, Object?>{
@@ -1699,7 +1742,7 @@ void main() {
       final migre = await databaseFactoryFfi.openDatabase(
         cheminMigre,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1739,7 +1782,7 @@ void main() {
       final db = await databaseFactoryFfi.openDatabase(
         chemin,
         options: OpenDatabaseOptions(
-          version: kVersionSchema,
+          version: kVersionCibleeV5,
           onUpgrade: (d, ancienne, nouvelle) =>
               migrerSchema(d, ancienne, nouvelle),
         ),
@@ -1888,8 +1931,21 @@ void main() {
       await v4local.close();
       final depot = DepotSqlite(chemin: local, fabrique: databaseFactoryFfi);
       await depot.ouvrir();
-      expect(await depot.versionSchema(), kVersionSchemaV5,
-          reason: '★ préalable : la base locale doit être en v5');
+      // ★ ARB-46 (LOT 2) — LE PRÉALABLE VISE LA VERSION COURANTE.
+      //
+      //   Ce test mesure l'INVARIANCE OCTET PAR OCTET de la sauvegarde. La
+      //   version de la base locale n'est qu'un préalable : elle doit être
+      //   celle que la production produit aujourd'hui. Écrire `kVersionSchemaV5`
+      //   en dur faisait de ce préalable une assertion sur la v5, alors que la
+      //   production est passée en v6 — et l'objet du test n'est pas la
+      //   version, c'est l'invariance du fichier de sauvegarde.
+      //
+      //   ⚠️ Le préalable reste ASSERTIF : il n'est pas supprimé, et il
+      //      n'est pas affaibli. On vérifie simplement qu'il est bien à la
+      //      version de production, quelle qu'elle soit.
+      expect(await depot.versionSchema(), kVersionSchema,
+          reason: '★ préalable : la base locale doit être à la version de '
+              'production ($kVersionSchema)');
 
       // La « sauvegarde » est une v4 AUTHENTIQUE : 18 tables, aucune `c56_*`.
       final v4sauv = await creerBaseV4(ancien);
@@ -1938,10 +1994,23 @@ void main() {
       await depot.ouvrir();
 
       // Une donnée LOCALE-NATIVE de la v5, qui n'existe pas dans une v4.
+      // ★ ARB-46 (LOT 2) — L'INSERTION DÉCLARE `version_contenu`.
+      //
+      //   En v5 cette colonne n'existait pas ; en v6 elle est `NOT NULL` et
+      //   sans valeur par défaut. L'ancienne instruction aurait donc échoué —
+      //   et ce test aurait mesuré une erreur d'INSERT au lieu du sort des
+      //   données `c56_*`. Le CONTENU de la ligne (le témoin) est inchangé ;
+      //   seule la colonne de version, imposée par ARB-22, est ajoutée.
+      //
+      //   ⚠️ La valeur écrite est celle du format RÉEL du contenu témoin :
+      //      on ne déclare pas « t0-v1 » pour un JSON arbitraire sans rapport.
+      //      Le témoin porte donc lui-même son champ `format`, ce qui rend la
+      //      ligne lisible par le versionnement explicite d'ARB-22.
       await depot.executerSqlBrut(
         "INSERT INTO c56_contenu_parametres "
-        "(empreinte_contenu, contenu, cree_le) "
-        "VALUES ('e89','{\"temoin\":true}','2026-01-01T00:00:00.000Z')",
+        "(empreinte_contenu, contenu, version_contenu, cree_le) "
+        "VALUES ('e89','{\"format\":\"t0-v1\",\"temoin\":true}',"
+        "'t0-v1','2026-01-01T00:00:00.000Z')",
       );
       final avant = (await depot.requeteBrute(
               'SELECT COUNT(*) AS n FROM c56_contenu_parametres'))
