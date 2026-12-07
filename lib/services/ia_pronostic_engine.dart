@@ -27,6 +27,7 @@ import 'cote_tracker_service.dart'; // ★ v9.92
 //   cycle : `instantane_t0.dart` n'importe NI ce moteur, NI `ia_memory_service`.
 import 'instantane_t0.dart';
 import 'adaptateur_identite_t0.dart';
+import 'admissibilite_temporelle_r.dart';
 import 'recommandation_pari_service.dart'
     show cascadeRecommandation, RecommandationPari;
 
@@ -221,6 +222,17 @@ class ResultatControleT0 {
   ///    libellé, et le test doit le MESURER plutôt que l'affirmer.
   final String? libelleRang1;
 
+  /// ARB-51 — Admissibilité temporelle du critère R, PAR PARTANT.
+  ///
+  /// ⚠️ `null` en mode rejeu : le rejeu n'interroge aucune donnée de
+  ///    mouvement postérieure à t₀, il n'a donc rien à déclarer.
+  ///
+  /// ⚠️ Ce champ est DISTINCT des scores. La valeur 50.0 injectée dans le
+  ///    calcul est la même pour `exclu` et pour `indetermine`, mais la
+  ///    DÉCLARATION, elle, ne les confond jamais : c'est exactement ce que
+  ///    l'ARB-51 §3 exige (« ne jamais présenter la donnée comme admissible »).
+  final Map<String, MouvementAdmissibleR>? mouvCoteAdmissibilite;
+
   const ResultatControleT0({
     required this.mode,
     required this.scores,
@@ -232,7 +244,13 @@ class ResultatControleT0 {
     this.confiance,
     this.libelleRang1,
     this.motif,
+    this.mouvCoteAdmissibilite,
   });
+
+  /// Admissibilité du critère R pour [numero], `null` si non déclarée
+  /// (rejeu, ou numéro absent du champ contrôlé).
+  MouvementAdmissibleR? admissibiliteRDe(String numero) =>
+      mouvCoteAdmissibilite?[numero];
 
   /// Score normalisé d'un partant, `null` s'il n'est pas dans le champ.
   double? normaliseDe(String numero) {
@@ -753,6 +771,7 @@ class IaPronosticEngine {
     ZtCourse course,
     InstantaneT0 instantane, {
     ModeControleT0 mode = ModeControleT0.rejeu,
+    DateTime? instantReference,
   }) {
     // ── 1. Paramètres FIGÉS, et rien d'autre.
     final figes = instantane.parametres;
@@ -786,16 +805,50 @@ class IaPronosticEngine {
     // Le mécanisme de production n'est sollicité QU'EN actualisation. En rejeu
     // il n'est même pas appelé : le gel n'est pas un filtre appliqué après
     // coup, c'est une absence de lecture.
+    //
+    // ── ARB-51 : ADMISSIBILITÉ TEMPORELLE (ACTUALISATION SEULEMENT) ────────
+    //
+    //   La version précédente interrogeait directement `scoreCritereR`, qui ne
+    //   consulte PAS l'horodatage du mouvement : il rend `scoreIA` dès que la
+    //   donnée existe. Un mouvement acquis APRÈS le verrou T−10 — ou même
+    //   après le départ — pouvait donc entrer dans le calcul de contrôle. La
+    //   production le fait aussi, mais un calcul de contrôle ne peut pas s'en
+    //   accommoder : il prétendrait reproduire un pronostic verrouillé.
+    //
+    //   ⇒ La protection `admissibilite_temporelle_r.dart` décide, pour chaque
+    //     partant, si une preuve de mouvement est admissible À L'INSTANT DE
+    //     RÉFÉRENCE DU CALCUL, dans les deux bornes du contrat :
+    //       • verrou T−10 (`kFenetreVerrouillageT10`), égalité admise ;
+    //       • fenêtre historique de R (30 min), évaluée à l'instant de
+    //         référence et NON à l'horloge d'exécution.
+    //
+    //   ⚠️ ELLE EST PROPRE AU MOTEUR DE CONTRÔLE. `scoreCritereR`,
+    //      `estDansFenetre`, la formule de R, sa fenêtre et son poids brut sont
+    //      INTOUCHÉS. Le mode rejeu n'appelle même pas ce module.
+    //
+    //   ⚠️ AUCUN HORODATAGE N'EST INVENTÉ. Si l'admissibilité est indéterminée
+    //      ou la preuve exclue, la valeur injectée est la neutre 50.0 du
+    //      contrat historique, mais l'admissibilité N'EST PAS déclarée pour
+    //      autant : elle est conservée séparément dans `mouvCoteAdmissibilite`.
+    final Map<String, MouvementAdmissibleR> mouvCoteAdmissibilite =
+        <String, MouvementAdmissibleR>{};
     final Map<String, double> mouvCoteActuel = <String, double>{};
     if (mode == ModeControleT0.actualisation) {
       final courseKey = _buildCourseKey(course);
-      final dansFenetre = CoteTrackerService.instance.estDansFenetre(course);
+      // Instant de référence : celui fourni, sinon l'horloge. ⚠️ Un calcul
+      // mené tardivement trouve ici un instant tardif ; c'est la comparaison
+      // aux BORNES (verrou T−10 et fenêtre R) qui empêche la fuite, pas
+      // l'instant lui-même.
+      final reference = instantReference ?? DateTime.now();
       for (final p in course.partants) {
-        final score = dansFenetre
-            ? CoteTrackerService.instance.scoreCritereR(courseKey, p.numero)
-            : null;
-        // Même expression que `analyserCourse` : `score ?? 50.0`.
-        mouvCoteActuel[p.numero] = score ?? 50.0;
+        final m = selectionnerMouvementAdmissibleR(
+          courseKey: courseKey,
+          numero: p.numero,
+          course: course,
+          instantReference: reference,
+        );
+        mouvCoteAdmissibilite[p.numero] = m;
+        mouvCoteActuel[p.numero] = mouvCoteAdmissibleOuNeutre(m);
       }
     }
 
@@ -858,6 +911,11 @@ class IaPronosticEngine {
         ecartRejeuBruts: 0.0,
         ecartRejeuCriteres: 0.0,
         motif: kMotifControleAucuneCorrespondance,
+        // ⚠️ On ne jette pas les admissibilités déjà établies : elles restent
+        //    la seule déclaration honnête sur la donnée de cotes disponible,
+        //    même si aucun numéro n'est commun avec l'instantané.
+        mouvCoteAdmissibilite:
+            mode == ModeControleT0.actualisation ? mouvCoteAdmissibilite : null,
       );
     }
 
@@ -1038,6 +1096,11 @@ class IaPronosticEngine {
       confiance: confiance,
       libelleRang1: libelleRang1,
       motif: motif,
+      // ARB-51 : la déclaration d'admissibilité voyage AVEC le résultat, sinon
+      // elle serait invérifiable de l'extérieur. `null` en rejeu (aucune
+      // donnée postérieure à t₀ n'a été lue).
+      mouvCoteAdmissibilite:
+          mode == ModeControleT0.actualisation ? mouvCoteAdmissibilite : null,
     );
   }
 
