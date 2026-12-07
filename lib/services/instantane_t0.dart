@@ -35,6 +35,7 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../models/zt_models.dart';
@@ -291,18 +292,6 @@ class InstantaneT0 {
   final List<ScoreBrutT0> bruts;
   final List<ScoreNormaliseT0> normalises;
 
-  /// `1` si la production a appliqué son `clamp(0.0, 100.0)` sur le score
-  /// affiché, `0` sinon.
-  ///
-  /// ⚠️ NÉCESSAIRE À LA LECTURE HONNÊTE DE [normalises]. `analyserCourse`
-  ///    écrit `scoreIA = (scores[num] ?? 0).clamp(0.0, 100.0)` avant de rendre
-  ///    le partant, donc le normalisé capturé peut être un score RAMENÉ DANS
-  ///    [0,100] et non la sortie directe de `_normaliserScores`. Sans ce
-  ///    drapeau, un rejeu croirait lire une valeur non écrêtée. Le drapeau
-  ///    DÉCLARE l'écrêtage, il ne le défait pas : aucune inversion n'est
-  ///    tentée (interdit absolu du chantier).
-  final int scoreNormaliseClampe;
-
   const InstantaneT0({
     required this.id,
     required this.cleCourse,
@@ -321,7 +310,6 @@ class InstantaneT0 {
     required this.parametres,
     required this.bruts,
     required this.normalises,
-    required this.scoreNormaliseClampe,
   });
 
   // ── Sérialisation ───────────────────────────────────────────────────────
@@ -346,7 +334,6 @@ class InstantaneT0 {
         'parametres': parametres.toJson(),
         'bruts': bruts.map((e) => e.toJson()).toList(growable: false),
         'normalises': normalises.map((e) => e.toJson()).toList(growable: false),
-        'score_normalise_clampe': scoreNormaliseClampe,
       };
 
   /// Désérialisation symétrique. Aucune valeur n'est inventée ni corrigée.
@@ -383,7 +370,6 @@ class InstantaneT0 {
           .map((e) =>
               ScoreNormaliseT0.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(growable: false),
-      scoreNormaliseClampe: (j['score_normalise_clampe'] as num).toInt(),
     );
   }
 
@@ -457,87 +443,18 @@ String _canoniser(Object? valeur) {
   return jsonEncode(valeur);
 }
 
-/// SHA-256 en hexadécimal, implémenté localement pour ne dépendre d'aucun
-/// paquet supplémentaire (`crypto` n'est pas une dépendance du projet).
+/// SHA-256 en hexadécimal.
 ///
-/// ⚠️ POINT DE MESURE. Cette implémentation est écrite à la main : tant qu'elle
-///    n'est pas confrontée à des vecteurs de référence, sa correction est une
-///    ASSERTION NON PROUVÉE. [sha256HexPourTest] expose le calcul pour que le
-///    test L2-2.1 le confronte à des sorties attendues connues (chaîne vide,
-///    « abc », longueurs de bloc 55/56/64, message multi-blocs).
-String _sha256Hex(List<int> octets) {
-  const k = <int>[
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
-    0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
-    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
-    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
-    0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
-    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-  ];
-  final h = <int>[
-    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-  ];
-  final message = <int>[...octets, 0x80];
-  while (message.length % 64 != 56) {
-    message.add(0);
-  }
-  final longueurBits = octets.length * 8;
-  for (var i = 7; i >= 0; i--) {
-    message.add((longueurBits >> (8 * i)) & 0xff);
-  }
-  int rotr(int x, int n) => ((x >> n) | (x << (32 - n))) & 0xffffffff;
-  for (var bloc = 0; bloc < message.length; bloc += 64) {
-    final w = List<int>.filled(64, 0);
-    for (var i = 0; i < 16; i++) {
-      w[i] = (message[bloc + i * 4] << 24) |
-          (message[bloc + i * 4 + 1] << 16) |
-          (message[bloc + i * 4 + 2] << 8) |
-          message[bloc + i * 4 + 3];
-    }
-    for (var i = 16; i < 64; i++) {
-      final s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
-      final s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) & 0xffffffff;
-    }
-    var a = h[0], b = h[1], c = h[2], d = h[3];
-    var e = h[4], f = h[5], g = h[6], hh = h[7];
-    for (var i = 0; i < 64; i++) {
-      final s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-      final ch = (e & f) ^ ((~e & 0xffffffff) & g);
-      final t1 = (hh + s1 + ch + k[i] + w[i]) & 0xffffffff;
-      final s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-      final maj = (a & b) ^ (a & c) ^ (b & c);
-      final t2 = (s0 + maj) & 0xffffffff;
-      hh = g;
-      g = f;
-      f = e;
-      e = (d + t1) & 0xffffffff;
-      d = c;
-      c = b;
-      b = a;
-      a = (t1 + t2) & 0xffffffff;
-    }
-    h[0] = (h[0] + a) & 0xffffffff;
-    h[1] = (h[1] + b) & 0xffffffff;
-    h[2] = (h[2] + c) & 0xffffffff;
-    h[3] = (h[3] + d) & 0xffffffff;
-    h[4] = (h[4] + e) & 0xffffffff;
-    h[5] = (h[5] + f) & 0xffffffff;
-    h[6] = (h[6] + g) & 0xffffffff;
-    h[7] = (h[7] + hh) & 0xffffffff;
-  }
-  final sb = StringBuffer();
-  for (final v in h) {
-    sb.write(v.toRadixString(16).padLeft(8, '0'));
-  }
-  return sb.toString();
-}
+/// ⚠️ RÉUTILISE LE PAQUET `crypto` DÉJÀ PRÉSENT DANS LE PROJET
+///    (`pubspec.yaml:33`, `crypto: ^3.0.8`) et déjà employé par
+///    `identifiants.dart` pour les clés de course.
+///
+///    DÉFAUT PROPRE CORRIGÉ : une implémentation manuelle avait d'abord été
+///    écrite ici, au motif — FAUX et non vérifié — que « `crypto` n'est pas une
+///    dépendance du projet ». Une seconde implémentation cryptographique
+///    inutile est un risque : elle peut diverger de la référence sans que rien
+///    ne le signale. Elle est donc supprimée, pas conservée « au cas où ».
+String _sha256Hex(List<int> octets) => sha256.convert(octets).toString();
 
 /// Accès de MESURE au calcul SHA-256 interne.
 ///
@@ -663,56 +580,32 @@ class CaptureT0 {
   /// `null` quand la capture a eu lieu.
   final String? motifSansCapture;
 
+  /// Diagnostic lisible du refus, produit par l'adaptateur d'identité.
+  /// `null` quand la capture a eu lieu.
+  final String? diagnosticSansCapture;
+
   const CaptureT0({
     required this.partants,
     required this.instantane,
     required this.motifSansCapture,
+    this.diagnosticSansCapture,
   });
 
   bool get capturee => instantane != null;
 }
 
-/// Motif de refus : la clé de course n'est pas déterminable.
-const String kMotifCaptureCleCourseIndeterminee = 'cle_course_indeterminee';
+/// Motif de refus : l'identité canonique de la course n'est pas déterminable
+/// (date absente ou non calendaire, ancre illisible, contradiction entre les
+/// sources, numéro non strictement positif). Aucune identité n'est inventée.
+const String kMotifCaptureIdentiteIndeterminee = 'identite_indeterminee';
 
-/// Clé canonique d'une course, DÉRIVÉE de la règle de production réelle
-/// `IaPronosticEngine._buildCourseKey` (`ia_pronostic_engine.dart:1190-1221).
-///
-/// Forme de référence : `R{nR}C{nC}_{ddmmyyyy}`.
-///
-/// ⚠️ DIVERGENCE DÉLIBÉRÉE, MESURÉE ET DOCUMENTÉE.
-///    La production (`_buildCourseKey`) comporte DEUX replis :
-///      (1) si `anchor` n'est pas exploitable → clé VIDE ;
-///      (2) si `dateStr` n'a pas 8 caractères → `_dateDuJourDdmmyyyy()`.
-///    Le repli (2) est NON DÉTERMINISTE : la clé d'une même course changerait
-///    de valeur au passage de minuit. Une identité T₀ ne peut pas dépendre de
-///    l'horloge : l'idempotence « le premier instantané gagne » deviendrait
-///    inopérante (deux captures de la même course produiraient deux identités
-///    distinctes). Cette fonction REFUSE donc le repli (2) et rend une chaîne
-///    VIDE, ce qui force l'appelant à refuser la capture plutôt qu'à écrire une
-///    référence dont l'identité est fausse.
-///
-///    Le repli (1) est CONSERVÉ à l'identique : aucune convention inventée.
-///
-/// ⚠️ Cette fonction ne remplace NI ne modifie `_buildCourseKey` : le moteur
-///    reste à zéro ligne modifiée. La conformité sur les cas nominaux est
-///    vérifiée par le test d'identité (L2-2.6) contre
-///    `IaPronosticEngine.cleCourseMouvements`, accès `@visibleForTesting` qui
-///    rend la clé de production elle-même.
-String cleCourseCanonique(ZtCourse course) {
-  // (1) Numéro de réunion : LU dans `anchor` (« R3C5 » → « 3 »), jamais supposé.
-  final m = RegExp(r'^R(\d+)C\d+$').firstMatch(course.anchor.trim());
-  if (m == null) return '';
-  final nR = int.tryParse(m.group(1)!);
-  if (nR == null || nR <= 0) return '';
-
-  // (2) Date : EXIGÉE au format ddmmyyyy. Aucun repli sur l'horloge.
-  final dateStr = course.dateStr;
-  if (dateStr.length != 8) return '';
-  // Contrôle de forme : 8 chiffres. `dateStr` vient de l'API et n'est pas
-  // validé en amont ; une valeur non numérique produirait une clé silencieuse-
-  // ment fausse, donc deux courses distinctes partageant la même identité.
-  if (!RegExp(r'^\d{8}$').hasMatch(dateStr)) return '';
-
-  return 'R${nR}C${course.numCourse}_$dateStr';
-}
+// ⚠️ AUCUNE FONCTION DE CLÉ DE COURSE N'EST DÉFINIE ICI.
+//
+//  Un premier jet avait introduit `cleCourseCanonique()`, qui REPRODUISAIT le
+//  format `R{n}C{n}_{ddmmyyyy}` et lisait même des champs inexistants
+//  (`ZtCourse.date`, `ZtCourse.numReunion`). C'était une TROISIÈME convention
+//  d'identification des courses, exactement ce que le contrat interdit.
+//
+//  Elle est SUPPRIMÉE. L'identité est désormais produite exclusivement par
+//  `adaptateur_identite_t0.dart`, qui réutilise `cleCourseIdentite()` et
+//  `cleCourse()` de `identifiants.dart` sans en reproduire l'algorithme.

@@ -28,9 +28,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart'
     show ScoresCriteres;
-import 'package:pronostic_hippique/services/ia_pronostic_engine.dart'
-    show IaPronosticEngine;
+import 'package:pronostic_hippique/services/adaptateur_identite_t0.dart';
 import 'package:pronostic_hippique/services/instantane_t0.dart';
+
+/// Raccourci de test : rend la clé d'identité canonique d'une course.
+class ResoudrePourTest {
+  static String resoudre(ZtCourse c) {
+    final r = resoudreIdentiteT0(course: c);
+    if (!r.resolu) {
+      throw StateError('Résolution refusée : ${r.motifRefus} — '
+          '${r.diagnosticRefus}');
+    }
+    return r.identite!.cleIdentite;
+  }
+}
 
 // ─── Construction d'une course de référence ────────────────────────────────
 // Patron repris de `test/v7_d2h8_dates_test.dart` (mêmes champs, mêmes
@@ -195,7 +206,6 @@ InstantaneT0 _instantane({
     parametres: _parametres(normalisation: normalisation),
     bruts: bruts,
     normalises: normalises,
-    scoreNormaliseClampe: 0,
   );
   return InstantaneT0(
     id: sansEmpreinte.id,
@@ -215,7 +225,6 @@ InstantaneT0 _instantane({
     parametres: sansEmpreinte.parametres,
     bruts: sansEmpreinte.bruts,
     normalises: sansEmpreinte.normalises,
-    scoreNormaliseClampe: 0,
   );
 }
 
@@ -328,8 +337,7 @@ void main() {
         parametres: _parametres(),
         bruts: _instantane().bruts,
         normalises: _instantane().normalises,
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(a.toJson()['heure_depart'], isNull);
       expect(InstantaneT0.fromJson(a.toJson()).heureDepart, isNull,
           reason: 'Une heure inconnue ne doit pas devenir une heure arbitraire.');
@@ -423,8 +431,7 @@ void main() {
         parametres: a.parametres,
         bruts: a.bruts.reversed.toList(),
         normalises: a.normalises.reversed.toList(),
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(inverse.calculerEmpreinte(), equals(a.empreinte),
           reason: 'Les bruts sont triés par numéro dans la vue canonique.');
     });
@@ -459,8 +466,7 @@ void main() {
           a.bruts[1],
         ],
         normalises: a.normalises,
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(altere.integre(), isFalse,
           reason: 'Une altération de +0.5 sur un seul brut doit être détectée.');
     });
@@ -502,8 +508,7 @@ void main() {
           a.bruts[1],
         ],
         normalises: a.normalises,
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(altere.integre(), isFalse);
     });
 
@@ -539,8 +544,7 @@ void main() {
         ),
         bruts: a.bruts,
         normalises: a.normalises,
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(altere.integre(), isFalse,
           reason: 'Un poids effectif altéré de 1e-7 doit être détecté : les '
               'poids conditionnent la reproductibilité.');
@@ -570,81 +574,41 @@ void main() {
         parametres: a.parametres,
         bruts: a.bruts,
         normalises: a.normalises,
-        scoreNormaliseClampe: 0,
-      );
+        );
       expect(altere.integre(), isFalse);
     });
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  group('L2-2.6 (partie identité de course) — conformité à la production', () {
-    test('L2-2.6.i — cas nominal : identique à cleCourseMouvements', () {
-      // `cleCourseMouvements` est l'ACCÈS À LA CLÉ DE PRODUCTION
-      // (`@visibleForTesting`, ia_pronostic_engine.dart:1188) : le test ne
-      // réimplémente donc pas le format, il le compare.
-      final c = _course();
-      expect(cleCourseCanonique(c), equals(IaPronosticEngine.cleCourseMouvements(c)));
-      expect(cleCourseCanonique(c), equals('R2C3_22112026'));
+  // ─────────────────────────────────────────────────────────────────────────
+  group('Identité de course — déléguée à l\'adaptateur (ARB-46)', () {
+    test('le modèle ne définit AUCUNE convention d\'identité propre', () {
+      // ⚠️ ANTI-RÉGRESSION. Un premier jet avait introduit ici
+      //    `cleCourseCanonique()`, qui reproduisait le format
+      //    `R{n}C{n}_{ddmmyyyy}` — une TROISIÈME convention, interdite.
+      //    Elle est supprimée ; l'identité vient de
+      //    `adaptateur_identite_t0.dart` qui réutilise `cleCourseIdentite()`.
+      //
+      //    Ce test ne peut pas « vérifier une absence de symbole » en Dart ;
+      //    il vérifie donc le CONTRAT OBSERVABLE : une course valide résolue
+      //    par l'adaptateur produit une clé `ci_` de 19 caractères, et non le
+      //    format `R2C3_22112026` de l'ancienne convention.
+      final res = ResoudrePourTest.resoudre(_course());
+      expect(res.startsWith('ci_'), isTrue,
+          reason: 'La clé d\'identité doit venir de cleCourseIdentite() '
+              '(préfixe ci_), pas d\'un format R{n}C{n}_ddmmyyyy inventé.');
+      expect(res.length, equals(3 + 16));
+      // ⚠️ `ci_` contient LUI-MÊME un « _ » : on ne peut donc pas tester
+      //    l'absence de ce caractère (assertion fausse dans un premier jet).
+      //    On teste l'absence du MOTIF de l'ancienne convention : `R<n>C<n>_`.
+      expect(RegExp(r'^R\d+C\d+_').hasMatch(res), isFalse,
+          reason: 'Aucun format « R2C3_22112026 » ne doit subsister.');
     });
 
-    test('L2-2.6.j — plusieurs réunions/courses, même convention', () {
-      for (final cas in <List<Object>>[
-        <Object>['R1C1', 1, '01012026', 'R1C1_01012026'],
-        <Object>['R5C12', 12, '31122026', 'R5C12_31122026'],
-        <Object>['R12C7', 7, '05062026', 'R12C7_05062026'],
-      ]) {
-        final c = _course(
-          anchor: cas[0] as String,
-          numCourse: cas[1] as int,
-          dateStr: cas[2] as String,
-        );
-        expect(cleCourseCanonique(c), equals(cas[3] as String));
-        expect(cleCourseCanonique(c),
-            equals(IaPronosticEngine.cleCourseMouvements(c)),
-            reason: 'Aucune divergence sur les cas nominaux.');
-      }
-    });
-
-    test('L2-2.6.k — ancre inexploitable : clé vide, aucune invention', () {
-      // La production rend '' : on ne fabrique pas « R1 » par défaut, car ce
-      // serait une clé désignant une AUTRE réunion.
-      // ⚠️ `' R2C3 '` n'est PAS dans cette liste : après `trim` cette ancre est
-      //    VALIDE (cf. L2-2.6.m). L'inclure ici aurait rendu le test faux.
-      for (final ancre in <String>['', 'C3', 'R2', 'R2C', 'r2c3', 'R0C3', 'R2C3X', 'R-1C3']) {
-        final c = _course(anchor: ancre);
-        expect(cleCourseCanonique(c), equals(''),
-            reason: 'Ancre « $ancre » : aucune clé ne doit être inventée.');
-        expect(cleCourseCanonique(c),
-            equals(IaPronosticEngine.cleCourseMouvements(c)),
-            reason: 'Ancre « $ancre » : conformité à la production exigée.');
-      }
-    });
-
-    test('L2-2.6.l — DIVERGENCE DÉLIBÉRÉE : date absente ou mal formée', () {
-      // La production retombe sur la DATE DU JOUR (`_dateDuJourDdmmyyyy`),
-      // donc la clé change au passage de minuit. Une identité T₀ ne peut pas
-      // dépendre de l'horloge : on REFUSE la capture.
-      // Preuve que la production, elle, rend bien une clé non vide dans ce
-      // cas : la divergence est donc RÉELLE et non théorique.
-      final sansDate = _course(dateStr: '');
-      expect(IaPronosticEngine.cleCourseMouvements(sansDate), isNotEmpty,
-          reason: 'Constat de la production : repli sur la date du jour.');
-      expect(cleCourseCanonique(sansDate), equals(''),
-          reason: 'Refus délibéré : une identité d\'instantané ne peut pas '
-              'dépendre de l\'horloge, sinon l\'idempotence casse à minuit.');
-
-      for (final mauvaise in <String>['2211202', '221120266', 'abc', '22/11/26']) {
-        final c = _course(dateStr: mauvaise);
-        expect(cleCourseCanonique(c), equals(''),
-            reason: 'Date « $mauvaise » refusée.');
-      }
-    });
-
-    test('L2-2.6.m — ancre avec espaces : trimée comme en production', () {
-      final c = _course(anchor: '  R2C3  ');
-      expect(cleCourseCanonique(c),
-          equals(IaPronosticEngine.cleCourseMouvements(c)),
-          reason: 'La production trime l\'ancre : on doit faire de même.');
+    test('deux courses de MÊME identité produisent la même clé', () {
+      final a = ResoudrePourTest.resoudre(_course());
+      final b = ResoudrePourTest.resoudre(_course());
+      expect(a, equals(b));
     });
   });
 

@@ -26,6 +26,7 @@ import 'cote_tracker_service.dart'; // ★ v9.92
 // ★ CHANTIER 56 / LOT 2 / É2 — modèle pur de l'instantané T₀. Import sans
 //   cycle : `instantane_t0.dart` n'importe NI ce moteur, NI `ia_memory_service`.
 import 'instantane_t0.dart';
+import 'adaptateur_identite_t0.dart';
 import 'recommandation_pari_service.dart'
     show cascadeRecommandation, RecommandationPari;
 
@@ -268,17 +269,24 @@ class IaPronosticEngine {
     final poidsEffectifs =
         poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
 
-    // 3) Identité canonique. Une clé vide signifie que la course n'est pas
-    //    identifiable de façon déterministe : on REFUSE la capture plutôt que
-    //    d'inventer une identité.
-    final cleCourse = cleCourseCanonique(course);
-    if (cleCourse.isEmpty) {
+    // 3) Identité canonique — par l'ADAPTATEUR DÉDIÉ (ARB-46), qui réutilise
+    //    `cleCourseIdentite()` sans en reproduire l'algorithme. Aucune
+    //    troisième convention n'est introduite ici.
+    //    Une résolution refusée (date absente, ancre illisible, contradiction,
+    //    numéro non positif) ⇒ AUCUNE capture. On n'invente aucune identité,
+    //    et cela ne perturbe pas le pronostic historique : `analyserCourse` a
+    //    déjà rendu ses partants à l'étape 1.
+    final resolution = resoudreIdentiteT0(course: course);
+    if (!resolution.resolu) {
       return CaptureT0(
         partants: partants,
         instantane: null,
-        motifSansCapture: kMotifCaptureCleCourseIndeterminee,
+        motifSansCapture: kMotifCaptureIdentiteIndeterminee,
+        diagnosticSansCapture: resolution.diagnosticRefus,
       );
     }
+    final cleIdentite = resolution.identite!.cleIdentite;
+    final cleCourse = resolution.identite!.cleCourse;
 
     // 4) Bruts : recalcul sur une PRISE du MÊME champ enrichi. La prise part
     //    des objets rendus par `analyserCourse`, qui ont déjà reçu l'enrichis-
@@ -321,12 +329,14 @@ class IaPronosticEngine {
     //    Le normalisé est RELU depuis le classement que la production vient de
     //    produire (`partants[i].scoreIA`, qui est
     //    `(scores[num] ?? 0).clamp(0.0, 100.0)` — `analyserCourse` l.114-115).
-    //    Le CLAMP de la production n'est PAS retiré ; il est DÉCLARÉ dans
-    //    l'instantané par le drapeau `scoreNormaliseClampe = 1`, sans quoi un
-    //    rejeu pourrait croire que la valeur est la sortie brute de
-    //    `_normaliserScores`. Aucune reconstruction inverse n'est tentée.
-    final clampApplique =
-        brutsParNumero.values.any((v) => v < 0.0 || v > 100.0);
+    //    Le CLAMP de la production n'est PAS retiré.
+    //
+    //    ⚠️ DÉFAUT PROPRE CORRIGÉ : un drapeau `scoreNormaliseClampe` avait été
+    //    ajouté ici pour « rendre le commentaire exact ». Il ne servait à
+    //    aucune exigence de reproductibilité : le brut est capturé à la source
+    //    (étape 4), donc l'écrêtage éventuel du score AFFICHÉ ne dégrade aucune
+    //    information nécessaire au rejeu. Le champ est SUPPRIMÉ — on n'ajoute
+    //    pas un champ pour justifier un commentaire.
     final bruts = <ScoreBrutT0>[
       for (final e in brutsParNumero.entries)
         ScoreBrutT0(
@@ -375,7 +385,7 @@ class IaPronosticEngine {
     final sansEmpreinte = InstantaneT0(
       id: '',
       cleCourse: cleCourse,
-      cleIdentite: cleCourse,
+      cleIdentite: cleIdentite,
       empreinte: '',
       instantT0: t0,
       heureDepart: heureDepart,
@@ -395,7 +405,6 @@ class IaPronosticEngine {
       parametres: parametres,
       bruts: bruts,
       normalises: normalises,
-      scoreNormaliseClampe: clampApplique ? 1 : 0,
     );
     final empreinte = sansEmpreinte.calculerEmpreinte();
 
@@ -419,7 +428,6 @@ class IaPronosticEngine {
         parametres: sansEmpreinte.parametres,
         bruts: sansEmpreinte.bruts,
         normalises: sansEmpreinte.normalises,
-        scoreNormaliseClampe: sansEmpreinte.scoreNormaliseClampe,
       ),
       motifSansCapture: null,
     );
