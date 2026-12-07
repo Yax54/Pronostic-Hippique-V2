@@ -23,6 +23,7 @@
 //  tautologique et ne démontrerait rien.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -126,9 +127,7 @@ InstantaneT0 construire({
     instantT0: instant,
     heureDepart: provisoire.heureDepart,
     discipline: discipline,
-    disciplineNormalisee: 'provisoire'.isEmpty
-        ? 'trot_attele'
-        : 'trot_attele',
+    disciplineNormalisee: 'provisoire'.isEmpty ? 'trot_attele' : 'trot_attele',
     champ: provisoire.champ,
     arriveeGroupes: null,
     arriveeDefinitive: null,
@@ -259,7 +258,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   //  T3 — L2-2.4 : immuabilité — le premier instantané gagne
   // ═══════════════════════════════════════════════════════════════════════
-  test('T3 — une actualisation ultérieure NE remplace PAS le premier instantané',
+  test(
+      'T3 — une actualisation ultérieure NE remplace PAS le premier instantané',
       () async {
     final premier = construire(decalage: 0);
     final r1 = await persistance.capturer(premier);
@@ -279,7 +279,8 @@ void main() {
     expect(r2.aEcrit, isFalse, reason: '★ rien ne doit avoir été écrit');
     expect(r2.empreinteExistante, premier.empreinte);
     expect(r2.diagnostic, isNotNull);
-    expect(r2.diagnostic, contains('PREMIER instantané'), reason: '★ ${r2.diagnostic}');
+    expect(r2.diagnostic, contains('PREMIER instantané'),
+        reason: '★ ${r2.diagnostic}');
 
     // ★ La valeur d'origine est INTACTE, vérifiée par la table.
     final reste = await depot.requeteBrute(
@@ -294,7 +295,8 @@ void main() {
       "SELECT score_brut FROM c56_score_brut WHERE numero = '1'",
     );
     expect(brut.first['score_brut'], 12.3456789012,
-        reason: '★ le score d\'origine n\'a pas été réécrit par l\'actualisation');
+        reason:
+            '★ le score d\'origine n\'a pas été réécrit par l\'actualisation');
 
     expect(await compter('c56_score_brut'), 3,
         reason: '★ aucun score de l\'actualisation n\'a été ajouté');
@@ -362,9 +364,15 @@ void main() {
           '2026-03-17T09:41:07.123Z',
         ],
       ),
-      throwsA(isA<Object>()),
-      reason: '★ le schéma v6 doit REFUSER le doublon de cle_identite. Si '
-          'cette insertion passe, la contrainte UNIQUE est décorative.',
+      throwsA(predicate((Object e) =>
+          '$e'.toLowerCase().contains('unique') ||
+          '$e'.contains('787') ||
+          '$e'.contains('2067'))),
+      reason: '★ le schéma v6 doit REFUSER le doublon de cle_identite — par '
+          'la contrainte UNIQUE, et non par une erreur quelconque. '
+          '`throwsA(isA<Object>())` acceptait aussi une faute de frappe SQL, '
+          'qui aurait fait passer ce test sans rien démontrer. Si cette '
+          'insertion passe, la contrainte UNIQUE est décorative.',
     );
 
     // ★ Contre-épreuve : une identité DISTINCTE passe. Sans elle, un refus
@@ -458,10 +466,158 @@ void main() {
           'l\'annulation remonte bien jusqu\'au début de l\'unité de travail',
     );
 
-    // ★ Et l'annulation n'a rien cassé : le témoin est toujours lisible.
-    final relu = await persistance.relire(temoin.cleIdentite);
-    expect(relu, isNotNull, reason: '★ le témoin reste intact après rollback');
-    expect(relu!.bruts.first.scoreBrut, 12.3456789012);
+    // ★ Et l'annulation n'a rien cassé : le témoin est toujours préservé.
+    //
+    //   ── ARB-47 §2 — POURQUOI CETTE PARTIE DE T2 A CHANGÉ DE MÉTHODE ──────
+    //
+    //   ⚠️ CONSTAT MESURÉ. Ce test pose volontairement une ligne enfant
+    //      ÉTRANGÈRE (`numero = '99'`) sous l'identité du témoin, pour créer le
+    //      piège de clé primaire. Depuis ARB-47, le contrat d'intégrité est
+    //      STRICT : `PersistanceT0.relire()` REFUSE désormais tout instantané
+    //      dont les données relationnelles ne décrivent pas exactement le
+    //      contenu — y compris en présence d'une ligne en TROP.
+    //
+    //      Il en résulte que `relire()` n'est PLUS une mesure appropriée de la
+    //      « conservation du témoin » : le témoin est, dans ce montage, devenu
+    //      volontairement incohérent. Le refus est donc le COMPORTEMENT
+    //      ATTENDU, et l'asserter est une preuve — pas un renoncement.
+    //
+    //      On démontre donc la conservation par des REQUÊTES SQL DIRECTES, sur
+    //      les valeurs exactes et pas seulement sur des comptes de lignes, puis
+    //      on démontre le refus explicite de `relire()`.
+    final temoinPi = await depot.requeteBruteParametree(
+      'SELECT id, cle_identite, empreinte, nombre_partants, numeros_analyses, '
+      'contenu FROM c56_pronostic_initial WHERE cle_identite = ?',
+      <Object?>[temoin.cleIdentite],
+    );
+    expect(temoinPi, hasLength(1),
+        reason: '★ le témoin doit exister en UNE seule ligne');
+    expect(temoinPi.first['id'], 'pi_temoin');
+    expect(temoinPi.first['empreinte'], temoin.empreinte,
+        reason: '★ l\'empreinte du témoin est INCHANGÉE par le rollback');
+    expect(temoinPi.first['nombre_partants'], 3);
+    expect(temoinPi.first['numeros_analyses'], '["1","2","3"]');
+    expect(temoinPi.first['contenu'], jsonEncode(temoin.toJson()),
+        reason: '★ le CONTENU du témoin, caractère pour caractère, est celui '
+            'de la capture d\'origine');
+
+    // Les lignes ENFANT du témoin sont intactes, valeur par valeur.
+    final brutsTemoin = await depot.requeteBruteParametree(
+      'SELECT numero, score_brut FROM c56_score_brut '
+      'WHERE id_pronostic_initial = ? AND numero <> ? ORDER BY numero',
+      <Object?>['pi_temoin', '99'],
+    );
+    expect(brutsTemoin, hasLength(3),
+        reason: '★ les 3 scores bruts du témoin subsistent');
+    for (var i = 0; i < 3; i++) {
+      expect(brutsTemoin[i]['numero'], '${i + 1}');
+      expect((brutsTemoin[i]['score_brut'] as num).toDouble(),
+          temoin.bruts[i].scoreBrut,
+          reason: '★ le score brut du témoin numero ${i + 1} est EXACTEMENT '
+              'celui de la capture d\'origine');
+    }
+    final normsTemoin = await depot.requeteBruteParametree(
+      'SELECT numero, score_normalise, rang_initial FROM c56_score_normalise '
+      'WHERE id_pronostic_initial = ? ORDER BY numero',
+      <Object?>['pi_temoin'],
+    );
+    expect(normsTemoin, hasLength(3));
+    for (var i = 0; i < 3; i++) {
+      expect(normsTemoin[i]['numero'], '${i + 1}');
+      expect((normsTemoin[i]['score_normalise'] as num).toDouble(),
+          temoin.normalises[i].scoreNormalise);
+      expect(normsTemoin[i]['rang_initial'], temoin.normalises[i].rangInitial);
+    }
+    final pfTemoin = await depot.requeteBruteParametree(
+      'SELECT calibration, min_s, max_s, range_s, ratio_norme, '
+      'normalisation_effectuee FROM c56_parametre_fige '
+      'WHERE id_pronostic_initial = ?',
+      <Object?>['pi_temoin'],
+    );
+    expect(pfTemoin, hasLength(1));
+    expect((pfTemoin.first['calibration'] as num).toDouble(),
+        temoin.parametres.calibration);
+    expect((pfTemoin.first['range_s'] as num).toDouble(),
+        temoin.parametres.rangeS);
+    expect(pfTemoin.first['normalisation_effectuee'],
+        temoin.parametres.normalisationEffectuee);
+
+    // ★ Le PIÈGE lui-même subsiste : il a été posé AVANT la transaction
+    //   testée, et l'annulation de celle-ci ne doit pas l'emporter.
+    final pieges = await depot.requeteBruteParametree(
+      'SELECT id, numero, score_brut FROM c56_score_brut '
+      'WHERE id_pronostic_initial = ? AND numero = ?',
+      <Object?>['pi_temoin', '99'],
+    );
+    expect(pieges, hasLength(1),
+        reason: '★ le piège volontaire a été posé AVANT la transaction : il '
+            'n\'appartient pas à l\'unité de travail annulée, il doit rester');
+    expect(pieges.first['id'], 'pi_echec_b_1');
+    expect((pieges.first['score_brut'] as num).toDouble(), 1.0);
+
+    // ★ AUCUNE ligne résiduelle de la transaction échouée.
+    final residus = await depot.requeteBruteParametree(
+      'SELECT COUNT(*) AS n FROM c56_score_brut WHERE id_pronostic_initial = ?',
+      <Object?>['pi_echec'],
+    );
+    expect(residus.first['n'], 0,
+        reason: '★ aucun score brut de « pi_echec » ne doit subsister');
+    final residusN = await depot.requeteBruteParametree(
+      'SELECT COUNT(*) AS n FROM c56_score_normalise '
+      'WHERE id_pronostic_initial = ?',
+      <Object?>['pi_echec'],
+    );
+    expect(residusN.first['n'], 0);
+    final residusPf = await depot.requeteBruteParametree(
+      'SELECT COUNT(*) AS n FROM c56_parametre_fige '
+      'WHERE id_pronostic_initial = ?',
+      <Object?>['pi_echec'],
+    );
+    expect(residusPf.first['n'], 0);
+    final residusPi = await depot.requeteBruteParametree(
+      'SELECT COUNT(*) AS n FROM c56_pronostic_initial WHERE id = ?',
+      <Object?>['pi_echec'],
+    );
+    expect(residusPi.first['n'], 0);
+    for (final table in const <String>[
+      'c56_actualisation',
+      'c56_reference_externe',
+      'c56_verrou',
+    ]) {
+      final n = await depot.requeteBruteParametree(
+        'SELECT COUNT(*) AS n FROM $table',
+        const <Object?>[],
+      );
+      expect(n.first['n'], 0,
+          reason: '★ ARB-47 §2 : « $table » n\'a reçu '
+              'aucune ligne — l\'échec n\'a pas contaminé les tables voisines');
+    }
+
+    // ★ AUCUN autre instantané n'a été altéré : celui de T10, s'il existe dans
+    //   cette base, ne peut être que le témoin — on vérifie qu'il n'y en a
+    //   qu'un, et que son identité n'a pas bougé.
+    final identites = await depot.requeteBruteParametree(
+      'SELECT cle_identite FROM c56_pronostic_initial ORDER BY cle_identite',
+      const <Object?>[],
+    );
+    expect(identites.map((r) => r['cle_identite']).toList(),
+        <String>[temoin.cleIdentite],
+        reason: '★ une seule identité en base : celle du témoin');
+
+    // ★ ET LE REFUS EXPLICITE : la relecture applicative du témoin, rendu
+    //   volontairement incohérent par le piège, doit être REFUSÉE — et le
+    //   refus doit être EXPLOITABLE (nommer la référence et la nature de
+    //   l'écart), pas un `null` silencieux ni une exception interne.
+    await expectLater(
+      persistance.relire(temoin.cleIdentite),
+      throwsA(predicate((Object e) =>
+          e is StateError &&
+          e.toString().contains('INCOHÉRENT') &&
+          e.toString().contains(temoin.cleIdentite) &&
+          e.toString().contains('c56_score_brut'))),
+      reason: '★ ARB-47 : une ligne enfant en TROP doit faire REFUSER la '
+          'référence, en nommant l\'instantané et la table en cause',
+    );
 
     final integrite = await depot.requeteBrute('PRAGMA integrity_check');
     expect(integrite.first.values.first, 'ok');
@@ -574,9 +730,15 @@ void main() {
 
     await expectLater(
       persistance.relire(instantane.cleIdentite),
-      throwsA(isA<Object>()),
-      reason: '★ un contenu corrompu ne doit PAS être rendu comme valide : '
-          'le service doit refuser, pas renvoyer null en silence',
+      throwsA(predicate((Object e) =>
+          e is StateError &&
+          e.toString().contains('illisible') &&
+          e.toString().contains(instantane.cleIdentite))),
+      reason: '★ ARB-47 §3 : un contenu corrompu ne doit PAS être rendu comme '
+          'valide. Le refus doit être EXPLOITABLE — un `StateError` nommant '
+          'l\'instantané — et non un `TypeError` interne ni un `null` '
+          'silencieux. `throwsA(isA<Object>())` ne démontrait pas cela : il '
+          'acceptait n\'importe quoi, y compris une erreur de programmation.',
     );
   });
 
@@ -588,16 +750,16 @@ void main() {
     final a = construire();
     final b = construire(); // identique : deux tentatives de la même capture
 
-    final resultats = await Future.wait<ResultatCaptureT0>(<Future<ResultatCaptureT0>>[
+    final resultats =
+        await Future.wait<ResultatCaptureT0>(<Future<ResultatCaptureT0>>[
       persistance.capturer(a),
       persistance.capturer(b),
     ]);
 
     final ecrites =
         resultats.where((r) => r.statut == StatutCaptureT0.insere).length;
-    final deja = resultats
-        .where((r) => r.statut == StatutCaptureT0.dejaPresent)
-        .length;
+    final deja =
+        resultats.where((r) => r.statut == StatutCaptureT0.dejaPresent).length;
 
     expect(
       ecrites,
@@ -643,8 +805,7 @@ void main() {
     // Une capture réelle.
     await persistance.capturer(construire());
     // Et une capture refusée, qui ne doit pas non plus contaminer.
-    await persistance.capturer(
-        construire(decalage: 3.3));
+    await persistance.capturer(construire(decalage: 3.3));
 
     // ── État APRÈS : aucune table d'apprentissage n'a bougé.
     for (final t in avant.keys) {

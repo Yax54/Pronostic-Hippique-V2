@@ -2774,3 +2774,182 @@ remonte jusqu'à la **première** écriture).
 * **`[NON MESURABLE EN L'ÉTAT]`** : les vérifications sur appareil Android réel.
 
 **Fin du §19 — ARB-46.**
+
+---
+
+# ARB-47 — Intégrité stricte des instantanés T₀ (clôture d'É2)
+
+**Date d'inscription** : clôture d'É2, LOT 2, chantier 56.
+**Décideur** : utilisateur (relecture adversariale). **Option A retenue**,
+option B **explicitement rejetée**.
+
+## 47.1 — L'arbitrage
+
+Un instantané T₀ doit être **REFUSÉ** lorsque son contenu sérialisé et ses
+données relationnelles ne correspondent pas **intégralement**.
+
+Le contrôle doit détecter : valeurs modifiées, **lignes manquantes**, **lignes
+supplémentaires**, **identités divergentes**, incohérences de cardinalité,
+contenus structurellement incomplets, empreintes invalides.
+
+**L'option B est rejetée** : « une ligne enfant parasite ne doit jamais être
+ignorée au seul motif qu'elle ne figure pas dans le contenu sérialisé ».
+`_verifierCoherenceColonnes` **ne doit pas être affaiblie**.
+
+## 47.2 — Le conflit qui a motivé l'arbitrage (et pourquoi il était réel)
+
+**Constat mesuré, non une hypothèse.** Le renforcement du contrôle d'intégrité
+a rendu **ROUGE** le test historique **T2**
+(`test/services/l2_e2_persistance_t0_test.dart`), avec le diagnostic :
+
+```
+Bad state: instantané « ci_temoin » INCOHÉRENT à la relecture (2 écart(s)) :
+c56_score_brut : 4 ligne(s) en base ≠ 3 dans le contenu |
+c56_score_brut : numéro « 99 » absent du contenu
+```
+
+**Ce n'était pas une régression : c'était la conséquence logique du contrat.**
+T2 pose **volontairement** une ligne enfant étrangère (`numero = '99'`) sous
+l'identité du témoin, pour provoquer un conflit de clé primaire. Puis il
+vérifiait « le témoin est toujours lisible » **par `relire()`**. Depuis ARB-47,
+`relire()` **doit** refuser ce témoin : il est devenu, par construction,
+volontairement incohérent.
+
+Les deux protections — « ne pas modifier les tests historiques » et « refuser
+les lignes parasites » — étaient donc **frontalement incompatibles**. Le choix
+a été **explicite** (§1 de la consigne), pas effectué en silence.
+
+## 47.3 — Adaptation de T2 (autorisée, et bornée)
+
+Autorisation **ciblée**, portant **exclusivement** sur T2. Aucun autre test
+historique n'a été touché.
+
+**Les preuves exigées ont toutes été produites, par SQL direct** :
+
+| Exigence §2 | Preuve produite |
+|---|---|
+| Conservation exacte du témoin dans son état antérieur | `id`, `empreinte`, `nombre_partants`, `numeros_analyses`, **`contenu` (caractère pour caractère)** |
+| Conservation de **toutes** ses lignes et valeurs préexistantes | 3 `score_brut` comparés **valeur par valeur** à `temoin.bruts[i].scoreBrut` ; 3 `score_normalise` avec `rang_initial` ; `parametre_fige` (calibration, `range_s`, `normalisation_effectuee`) |
+| Conservation **du piège volontaire** lui-même | `pi_echec_b_1`, `numero='99'`, `score_brut=1.0` toujours présent |
+| Absence de lignes résiduelles de la transaction échouée | 4 comptes à **0** pour `pi_echec` + `c56_actualisation` / `c56_reference_externe` / `c56_verrou` à **0** |
+| Absence d'altération des autres instantanés | la liste des `cle_identite` en base vaut **exactement** `[ci_temoin]` |
+| **Refus explicite** de relire le témoin incohérent | `throwsA` exigeant `StateError` **et** le mot `INCOHÉRENT` **et** l'identité **et** `c56_score_brut` |
+
+**Aucune suppression, aucune assertion métier affaiblie, aucun skip.** Le
+nombre d'assertions de T2 a **augmenté** ; seule la **méthode** de vérification
+de la conservation a changé — ce qui était précisément l'objet de l'autorisation.
+
+## 47.4 — Écarts de contrat mesurés et corrigés
+
+### (a) `relire()` documentait un refus qu'il ne produisait pas
+
+La documentation annonçait « Lève si le contenu stocké est **illisible** ».
+**Mesuré** : un JSON **syntaxiquement valide** mais **structurellement
+incomplet** (`{"format":"t0-v1","altere":true}`) traversait le `try` de
+`jsonDecode`, puis `InstantaneT0.fromJson` levait un `_TypeError` brut —
+`type 'Null' is not a subtype of type 'String'` — **sans nommer l'instantané ni
+la nature de l'incohérence**.
+
+**Pourquoi T7 restait vert malgré cela** : il asserait
+`throwsA(isA<Object>())`, qui accepte **n'importe quelle** exception, y compris
+un défaut de programmation. Le test passait sur un symptôme, pas sur le contrat.
+
+**Correction** : `try / on FormatException / catch` encadre `fromJson` et rend
+un `StateError` **nommant la référence** et **la nature** de l'incohérence
+(format non reconnu / structure incomplète). Aucune valeur fabriquée, aucune
+réparation, aucun instantané supprimé — les preuves restent en base pour le
+diagnostic et la récupération.
+
+### (b) Couverture partielle du contrôle (ARB-47 §4)
+
+**Mesuré** : `numeros_analyses`, `arrivee_groupes`, `arrivee_definitive`,
+`statut_course`, `poids_effectifs`, `poids_complets`, `empreinte_contenu`,
+`id` des lignes enfants et `c56_contenu_parametres` n'étaient **pas** confrontés.
+
+**Correction** : extension (§13.2 de la checklist). **Chaque ajout est prouvé
+utile** par une contre-épreuve qui **aurait été verte avant** :
+
+| Preuve | Ce qu'elle établit |
+|---|---|
+| **CE4.g** | `numeros_analyses` altéré ⇒ refus |
+| **CE4.h** | `numeros_analyses` **réordonné** ⇒ refus (une comparaison ensembliste aurait laissé passer) |
+| **CE4.i** | `empreinte_contenu` **recâblée vers un autre contenu** ⇒ refus |
+| **CE4.j** | `poids_effectifs` altéré ⇒ refus |
+| **CE4.k** | `id` de ligne enfant divergent ⇒ refus |
+| **CE4.l** | contre-épreuve **globale** : intact ⇒ relu, valeurs à l'appui (sans quoi on aurait pu « tout fermer en refusant tout ») |
+
+### (c) Limite CE5.b — FERMÉE
+
+Déclarée au tour précédent comme réserve assumée : l'altération de
+`c56_contenu_parametres.contenu` n'était **pas** confrontée. **ARB-47 §4 la
+ferme** : le contenu partagé est **constitutif** de l'instantané (il porte les
+poids et la calibration figés). Le test CE5.b est **inversé** — il ne déclare
+plus une limite, il mesure un **refus** — et il vérifie en plus que **rien n'a
+été réparé** (la colonne altérée est toujours là) et que **rien n'a été
+supprimé** (l'instantané subsiste, pour le diagnostic).
+
+### (d) Assertions génériques renforcées (§3)
+
+| Site | Avant | Après |
+|---|---|---|
+| **T7** | `throwsA(isA<Object>())` | `StateError` **+** message contenant `illisible` **+** l'identité |
+| **T10** | `throwsA(isA<Object>())` | refus par la contrainte **UNIQUE** (motif `unique` / code 787 / 2067) — une faute de frappe SQL ne fait plus passer le test |
+
+## 47.5 — Délimitation de couverture : ce qui n'est PAS confronté, et pourquoi
+
+`c56_actualisation`, `c56_reference_externe`, `c56_verrou` **ne sont pas**
+confrontées par `relire()`. **Ce n'est pas une lacune d'implémentation, c'est
+une délimitation de contrat** :
+
+* `PersistanceT0.capturer()` n'écrit **que 5 tables** — mesuré, et T2 le
+  vérifie : ces trois tables restent à **0 ligne** après une capture réussie
+  **comme** après un échec ;
+* leur contenu n'est donc **pas constitutif** de la référence T₀ immuable ;
+* ce sont les tables mères d'**É3** (référence externe) et d'**É5**
+  (actualisation). Les confronter depuis le contrôle T₀ reviendrait à **inventer
+  un contrat qui n'existe pas**, et à faire porter à É2 une exigence d'un autre
+  chantier.
+
+Si É3/É5 venaient à écrire dans ces tables **au moment de la capture**, cette
+délimitation devrait être **réexaminée** — c'est noté ici pour ne pas la
+laisser se périmer silencieusement.
+
+## 47.6 — Ce que ARB-47 ne démontre pas
+
+* **`[NON EXERCÉ]`** une liste de non-partants **NON VIDE** (réserve maintenue
+  depuis §19.13 : `ZtPartant` n'offre aucun moyen de la fabriquer).
+* **`[NON MESURABLE EN L'ÉTAT]`** les vérifications sur appareil Android réel.
+* **`[NON MESURÉ]`** la restauration d'une sauvegarde v5 **réelle** contenant
+  des contenus `c56_*` sans champ `format` (réserve §19.6, maintenue telle
+  quelle — le refus est **déduit** du code, pas mesuré sur ce chemin).
+* **`[DÉLIMITÉ]`** le contrôle ne porte pas sur les tables que `capturer`
+  n'écrit pas (§47.5) — délimitation assumée, pas angle mort ignoré.
+
+**Aucun de ces points n'est compté comme validé.**
+
+## 47.7 — Mesures
+
+| Périmètre | Résultat |
+|---|---|
+| `l2_e2_contre_epreuves_test.dart` | **`+21: All tests passed!`** |
+| `l2_e2_persistance_t0_test.dart` (T2 adapté) | **`+13: All tests passed!`** |
+| Suite É2 complète (10 fichiers) | **`+146: All tests passed!`** |
+| Suite **intégrale** du dépôt | **`+5426 ~1: All tests passed!`** — **0 échec** |
+| `dart analyze` | **0 erreur, 0 warning** |
+
+**Le total annoncé de 223 n'a pas été atteint. Le chiffre réel est 146, et il
+est donné tel quel** : les contre-épreuves CE4.g–CE4.l ont été **ajoutées en
+cours de route** parce que l'extension de couverture (§4) les rendait
+nécessaires, et le « 176 » antérieur était une mesure de **sous-ensembles**, pas
+des 10 fichiers É2 réunis.
+
+## 47.8 — Protections vérifiées inchangées
+
+Aucune modification des 19 critères, formules, poids (Σ = 1,26), seuils,
+descente de gradient, apprentissage TOP3, ELO, calibration ni mémoire IA.
+Acquis du LOT 1 intacts (suite intégrale verte). `kPurgeE1CActivee = false`,
+`_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0, 18 coefficients
+externes **non activés**. Six appelants historiques **non modifiés**. Branche
+`main` unique. **Aucun push.**
+
+**Fin d'ARB-47.**

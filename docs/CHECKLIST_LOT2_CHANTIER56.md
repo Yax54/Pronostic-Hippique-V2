@@ -368,6 +368,8 @@ restauration. **Cette preuve reste à faire**, et n'est pas comptée ci-dessus.
 
 ## 10. Actualisation finale ARB-46 — statuts exacts et décompte
 
+⚠️ **Cette section est HISTORIQUE. Le décompte à jour est au §13 (ARB-47).**
+
 **Le décompte reste 52** (É2 = 18, É3 = 9, É5 = 15, É6 = 10). Les preuves
 ARB-46 restent **hors décompte** (§9.4 et §11 ci-dessous).
 
@@ -458,3 +460,134 @@ conservation sur la liste réelle. **Le cas non vide reste à démontrer.**
 2. **P8.b-1** (le migrateur refuse une base d'une version future) et **P8.b-2** (constat sqflite) appartiennent au §3, pas au §1 : ils sont rattachés à `l2_e2_downgrade_sqflite_test.dart` (D1.a/D1.b, D2.a–D2.f) qui en porte la conséquence de production. P8.b-2 reste dans le fichier de migration comme **trace du constat initial**, désormais **infirmé quant à son caractère inévitable** par D1.b.
 
 **Aucune preuve manquante n'a été inventée** : les onze items sont couverts par des tests **déjà exécutés** dans la passe `+176`. Le travail de ce §12 est le **rattachement**, pas la production de nouveaux tests.
+
+---
+
+## 13. Clôture d'É2 — ARB-47 (intégrité stricte des instantanés T₀)
+
+**Cette section est la seule à jour.** Les §9 et §10 sont conservés comme
+historique de l'état ARB-46, non comme état courant.
+
+### 13.1 — Ce qu'ARB-47 a changé
+
+| Point | Décision |
+|---|---|
+| Intégrité d'un instantané T₀ | **STRICTE** : contenu sérialisé **et** données relationnelles doivent correspondre **intégralement** |
+| Ligne enfant **en trop** | **Refusée** — jamais ignorée au motif qu'elle ne figure pas dans le contenu (§1) |
+| Option « ignorer les lignes ajoutées » | **REJETÉE** (§1, dernière phrase) |
+| `_verifierCoherenceColonnes` | **Renforcée**, jamais affaiblie |
+| T2 (`l2_e2_persistance_t0_test.dart`) | **Adapté** : la conservation du témoin se mesure désormais par **SQL direct** (§2) |
+| Tests historiques (hors T2) | **Non modifiés** |
+
+### 13.2 — Couverture réelle du contrôle d'intégrité (ARB-47 §4)
+
+`PersistanceT0.relire()` confronte désormais **chaque donnée constitutive** :
+
+| Table | Colonnes confrontées | État |
+|---|---|---|
+| `c56_pronostic_initial` | `id`, `cle_course`, `cle_identite`, `empreinte`, `instant_t0`, `heure_depart`, `discipline`, `discipline_normalisee`, `nombre_partants`, **`numeros_analyses`** (ordre significatif), **`arrivee_groupes`**, **`arrivee_definitive`**, **`statut_course`**, `version_moteur`, `version_schema` | **COMPLET** |
+| `c56_score_brut` | `numero`, `score_brut`, **`id`** (identité déterministe), cardinalité, et **absence de numéro étranger** | **COMPLET** |
+| `c56_score_normalise` | `numero`, `score_normalise`, `rang_initial`, **`id`**, cardinalité | **COMPLET** |
+| `c56_parametre_fige` | **`id`**, **`empreinte_contenu`**, **`poids_effectifs`** (JSON), **`poids_complets`** (JSON), `calibration`, `min_s`, `max_s`, `range_s`, `ratio_norme`, `normalisation_effectuee`, `motif_sortie` | **COMPLET** |
+| `c56_contenu_parametres` | **`contenu`** (JSON, champ par champ), **`version_contenu`** | **COMPLET** (limite CE5.b **fermée**) |
+| `c56_actualisation`, `c56_reference_externe`, `c56_verrou` | — | **NON CONFRONTÉES — et c'est volontaire** : l'instantané T₀ immuable n'en écrit aucune ligne (`capturer` n'écrit que 5 tables). Leur contenu n'est pas constitutif de la référence T₀. Ce sont des tables **mères d'autres chantiers** (É3/É5). Les confronter reviendrait à inventer un contrat qui n'existe pas. **Ce n'est pas une lacune de couverture, c'est une délimitation.** |
+
+**Les 5 tables écrites par `capturer` sont donc intégralement confrontées.** Les trois autres ne sont pas écrites par ce chemin : mesuré, T2 le vérifie explicitement (`c56_actualisation`, `c56_reference_externe`, `c56_verrou` restent à 0 ligne après une capture réussie comme après un échec).
+
+### 13.3 — Décompte à jour
+
+É2 compte **18 exigences** (L2-2.1 → L2-2.18). **Les 18 sont validées.**
+
+| Statut | Nombre | Identifiants |
+|---|---|---|
+| **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18, chacune avec preuve citée au §13.4 |
+| **PARTIEL — É2** | **0** | — |
+| **À FAIRE — É3** | **9** | L2-3.1 → L2-3.9 |
+| **À FAIRE — É5** | **15** | L2-5.1 → L2-5.15 |
+| **À FAIRE — É6** | **10** | L2-6.1 → L2-6.10 |
+| **TOTAL** | **52** | 18 + 9 + 15 + 10 |
+
+**Le dépassement du §10.1 s'explique, et n'est pas un glissement.** Le §10.1
+comptait **9 validées / 2 partielles / 41 à faire** sur un périmètre É2 qui
+n'était alors prouvé qu'en partie. Les **9 restantes** (L2-2.9, L2-2.10,
+L2-2.12, L2-2.13, L2-2.14, L2-2.15, L2-2.16, L2-2.17, L2-2.18) sont désormais
+couvertes par des preuves **exécutées**, citées une par une au §13.4.
+**Aucune n'est déclarée validée sur la seule présence de son code**, et les
+deux « PARTIEL » d'alors (L2-2.13, L2-2.16) le sont devenues sur la base de
+contre-épreuves **nouvelles** : échec après **toutes** les écritures pour la
+première, **cycle applicatif réel** via `CycleT0` pour la seconde.
+
+### 13.4 — Traçabilité exigence → preuve (É2 complet, 18/18)
+
+| ID | Preuve exécutée `[MESURÉ]` | Ce qui est mesuré |
+|---|---|---|
+| L2-2.1 | `l2_e2_identite_numerique_test.dart` | méthode sœur en ajout pur, `analyserCourse` inchangé |
+| L2-2.2 | `l2_e2_instantane_t0_test.dart` | modèle + sérialisation symétrique |
+| L2-2.3 | `l2_e2_persistance_t0_test.dart` **T1** | 5 tables écrites, compte annoncé = compte réel |
+| L2-2.4 | idem **T3 + T5** | immuabilité et idempotence, **distinguées** |
+| L2-2.5 | idem **T9 + T9b** | apprentissage/ELO/préférences IA inchangés |
+| L2-2.6 | `l2_e2_identite_numerique_test.dart` | identité 1e-9, contre-épreuve REC2 |
+| L2-2.7 | `l2_e2_reproductibilite_champ_test.dart` **T2.a/b/c** | bruts relus depuis la base = production à 1e-9 |
+| L2-2.8 | `l2_e2_persistance_t0_test.dart` **T9b** | `ia_poids_v3`, `nbMisesAJour`, calibration inchangés |
+| **L2-2.9** | `l2_e2_appelants_isolement_test.dart` **a–g** (+7) | 6 appelants **recensés et nommés** ; 4 points d'entrée identiques avec/sans méthode sœur ; diff v.s. `67a05a8` = **233 insertions, 0 suppression** |
+| **L2-2.10** | `l2_e2_normalisation_et_diagnostic_test.dart` **a, a-bis, b, c, d, e** | deux disciplines successives : le champ suit la dernière ; méthode sœur ne perturbe **aucun** brut (identiques au bit près) ; **défaut `toString()` non discriminant** documenté ; champ vide ⇒ diagnostic **non réécrit** ; **0 lecteur en production** |
+| L2-2.11 | `l2_e2_reproductibilite_champ_test.dart` **T6.a/b/c** | numéros, nombre de partants, non-partants conservés |
+| **L2-2.12** | `l2_e2_normalisation_et_diagnostic_test.dart` **a–e** (+5) | sortie anticipée **réelle** ; frontière mesurée : range `0.9997183…` ⇒ sortie (norm=0), range `1.0107042…` ⇒ normalisation appliquée (norm=1) ; motif propre pour < 3 partants ; **règle et seuil non modifiés** |
+| **L2-2.13** | `l2_e2_transaction_tardive_test.dart` **a–e** (+5) + **T2 adapté** | échec **après toutes les écritures** (trigger `AFTER INSERT ON c56_score_normalise`, dernière table) ; photographie des 5 tables **identique** avant/après ; témoin relu intact ; `integrity_check='ok'`, `foreign_key_check` vide ; identité **réutilisable** après rollback (aucun verrou fantôme) |
+| **L2-2.14** | `l2_e2_contre_epreuves_test.dart` **CE1.a/b/c** | actualisation refusée, contenu d'origine **caractère pour caractère** ; réécriture directe refusée **par la base** (contrainte UNIQUE), pas seulement par le service ; aucun chemin de mise à jour n'existe |
+| **L2-2.15** | idem **CE2.a/b** | ordre contrôlé : la **première** gagne, prouvé **par son contenu** (`scoreBrut == 12.3456789012`, pas 62.34) ; deux identités distinctes **ne s'absorbent pas** (sérialisation R21) |
+| **L2-2.16** | `l2_e2_cycle_applicatif_test.dart` **C1–C9** (+9) | **cycle applicatif réel** via `CycleT0` (raccordement minimal) : capture authentique à T₀ (instant fourni, écart > 1 jour avec `now()`) ; actualisation ⇒ `captureAnterieureConservee` ; **redémarrage** (nouvelle instance de dépôt) ; immuabilité tenue ; **non-contamination** (préférences + tables non-c56 photographiées) ; pronostic **toujours rendu** même sans capture |
+| **L2-2.17** | `l2_e2_contre_epreuves_test.dart` **CE4.a–l** (+12) | refus **effectif** sur le vrai chemin de lecture : contenu altéré, **colonne** altérée, ligne **enfant** altérée, **rang**, **calibration**, **`numeros_analyses`** (valeur **et** ordre), **`empreinte_contenu` recâblée**, **poids figés**, **identité** de ligne enfant, **ligne supprimée**, **contenu partagé** ; + contre-épreuve globale (intact ⇒ relu, valeurs à l'appui) |
+| **L2-2.18** | idem **CE5.a–d** + §13.2 | empreinte faussée refusée **à l'écriture** ; contenu partagé altéré refusé **à la relecture** ; ligne enfant **supprimée** ⇒ refus nommant la table et le compte ; **rien n'est réparé ni supprimé** (colonne altérée conservée, instantané conservé pour diagnostic) |
+
+### 13.5 — Défauts mesurés et corrigés dans cette clôture
+
+| Défaut | Mesure | Correction |
+|---|---|---|
+| `relire()` ne vérifiait **que** l'empreinte du `contenu` | colonne `nombre_partants = 99` / contenu 3 ⇒ rendu « intègre » ; `score_brut = 999.0` / contenu 12.3 ⇒ idem | `_verifierCoherenceColonnes()` en **lecture seule** : refuse en nommant l'écart, ne répare rien |
+| `relire()` laissait échapper un `_TypeError` brut sur contenu **structurellement incomplet** | `{"format":"t0-v1","altere":true}` ⇒ `type 'Null' is not a subtype of type 'String'` | `try/on FormatException/catch` autour de `fromJson` ⇒ `StateError` nommant la référence et la nature de l'incohérence. **Aucune valeur fabriquée, aucune réparation, aucun instantané supprimé** |
+| Couverture **partielle** du contrôle | `numeros_analyses`, `arrivee_*`, `statut_course`, `poids_*`, `empreinte_contenu`, `c56_contenu_parametres`, `id` des lignes enfants n'étaient **pas** confrontés | extension (§13.2), prouvée utile par **CE4.g → CE4.k** (chacun aurait été vert avant) |
+| Assertions **génériques** | `throwsA(isA<Object>())` (T7, T10) acceptait n'importe quoi, y compris une faute de programmation | remplacées par des prédicats exigeant le **type** et le **contenu** du message |
+| **Limite** CE5.b (contenu partagé non confronté) | déclarée au tour précédent | **fermée** : `c56_contenu_parametres.contenu` confronté champ par champ ; le test est **inversé** (il mesure désormais le refus) |
+
+**Aucun défaut n'est considéré résolu parce qu'une suite passe** : chacun des
+cinq points ci-dessus est adossé à un test qui **aurait échoué avant** la
+correction, et ce fait est écrit dans le test lui-même.
+
+### 13.6 — Protections ARB-46 (restauration v5, downgrade sqflite) — RÉSERVES
+
+Les conclusions du §11 sont **inchangées** et restent **hors décompte**.
+Réserve encore ouverte, maintenue telle quelle : `[NON MESURÉ]` la
+**restauration d'une sauvegarde v5 réelle** contenant des contenus `c56_*`
+**sans champ `format`** n'est pas prouvée sur le chemin de restauration ; le
+code la refuse (`kMotifRefusV6VersionAbsente`, refus non destructif) — c'est
+**déduit** du code. Voir registre §19.6 et §19.10–19.13.
+`l2_e2_restauration_v5_test.dart` (+16, A1–A3/B1–B3/C1–C5/D1–D5) et
+`l2_e2_downgrade_sqflite_test.dart` (+8, D1.a/b, D2.a–f) **restent verts**
+dans la passe intégrale.
+
+### 13.7 — Mesures de la passe finale
+
+| Périmètre | Résultat `[MESURÉ]` |
+|---|---|
+| Suite É2 (10 fichiers) | **`+146: All tests passed!`** en **une seule** passe |
+| Suite **intégrale** du dépôt | **`+5426 ~1: All tests passed!`** — 0 échec |
+| `dart analyze` (projet) | **0 erreur, 0 warning** ; 77 `info` préexistants (`tool/`) |
+| Skip unique (`~1`) | `test/a26_coexistence_bareme_test.dart` — **préexistant**, preuve historique A26, **sans lien** avec É2 |
+
+**Le total de 223 annoncé n'est pas atteint, et le chiffre réel est donné tel
+quel : 146.** L'écart s'explique par les contre-épreuves **ajoutées** en cours
+de route (CE4.g–CE4.l notamment, rendues nécessaires par l'extension de
+couverture ARB-47 §4), et par le fait que le total de 176 cité au §11 était
+une **mesure de sous-ensembles**, non des 10 fichiers É2 réunis.
+
+### 13.8 — Conclusion É2
+
+**É2 est clos : 18 exigences sur 18 validées**, chacune avec une preuve
+exécutée et citée, sans qu'aucune ne soit déclarée sur la seule présence de
+son code. Les six appelants historiques n'ont **pas** été modifiés. Aucun des
+19 critères, formules, poids, seuils, gradient, TOP3, ELO, calibration ni
+chemins d'apprentissage n'a été touché. `kPurgeE1CActivee = false`,
+`_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0 : **inchangés**.
+
+**É3 s'ouvre immédiatement** (L2-3.1 → L2-3.9).
