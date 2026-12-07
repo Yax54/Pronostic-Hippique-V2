@@ -481,7 +481,68 @@ const List<String> kTablesAPurgeExplicite = <String>['pronostics'];
 /// Aucune donnée n'est perdue : `ALTER TABLE ... ADD COLUMN` préserve les
 /// lignes existantes, et la valeur par défaut est `NULL`, ce qui distingue
 /// « non publié » de « 0 » (§9).
+///
+/// ★ ARB-46 (LOT 2, §3 de la consigne) — REFUS EXPLICITE D'UN DOWNGRADE.
+///
+///   ── DÉFAUT MESURÉ, AVANT CETTE GARDE ─────────────────────────────────
+///
+///   `[MESURÉ]` (preuves D1.a, D2.a-d de `test/audit/l2_e2_downgrade_sqflite_test.dart`)
+///   ouvrir avec `version: 6` une base portant `user_version = 7` :
+///
+///     · ne lève **AUCUNE** exception ;
+///     · **n'appelle pas** `onUpgrade` (donc cette fonction n'était jamais
+///       atteinte : aucune garde placée ici ne pouvait protéger quoi que ce
+///       soit) ;
+///     · **réécrit silencieusement** `PRAGMA user_version` à 6 ;
+///     · laisse `meta.version_schema` annoncer **7**.
+///
+///   La base se retrouvait donc dans un état **incohérent** : version SQLite 6,
+///   métadonnée 7, schéma réel 7. Au démarrage suivant (version 6 == version
+///   lue en fichier), sqflite n'ouvrait plus aucune transaction : la base
+///   restait figée dans cet état, et toute écriture ultérieure s'appuyait sur
+///   un schéma que ce code ne connaît pas.
+///
+///   ── CAUSE, LUE DANS LA SOURCE ET NON SUPPOSÉE ────────────────────────
+///
+///   `sqflite_common-2.5.6/lib/src/database_mixin.dart` :
+///     · l.1145 `else if (options.version! < oldVersion)` n'exécute
+///       `onDowngrade` **que s'il est non nul** ;
+///     · l.1159 `if (oldVersion != options.version) await setVersion(...)`
+///       s'exécute **inconditionnellement** ensuite.
+///
+///   Le dépôt ne déclarait aucun `onDowngrade` : la branche était donc vide, et
+///   `setVersion` réécrivait la version. **Ce n'est pas un comportement
+///   interne inévitable** : la sonde D1.b mesure qu'un `onDowngrade` qui lève
+///   laisse version ET données intactes. Le défaut était donc **accessible
+///   depuis notre application**, et il est corrigé au point d'ouverture.
+///
+///   ── CE QUE CETTE GARDE EST, ET CE QU'ELLE N'EST PAS ───────────────────
+///
+///   C'est une **seconde barrière**, redondante avec `onDowngrade` : elle
+///   protège même si l'ouverture d'un futur appelant oubliait `onDowngrade`.
+///   Elle ne remplace pas la première, elle la double. Les deux sont requises,
+///   et les preuves D2.e/D2.f mesurent le chemin de production réel.
 Future<void> migrerSchema(Database db, int ancienne, int nouvelle) async {
+  // ── 0. Refus AVANT tout : une version FUTURE n'est pas rétrogradable.
+  //      Placé en tête pour couvrir tout appelant direct de `migrerSchema`
+  //      (outils, tests, restaurateur), indépendamment des options
+  //      d'ouverture.
+  final lectureVersion = await db.rawQuery('PRAGMA user_version');
+  final versionSurDisque =
+      (lectureVersion.isEmpty ? 0 : (lectureVersion.first.values.first as int?)) ??
+          0;
+  if (versionSurDisque > kVersionSchema) {
+    throw StateError(
+      'migration refusée : la base déclare le schéma v$versionSurDisque, '
+      'alors que ce code implémente v$kVersionSchema. Une base écrite par une '
+      'version PLUS RÉCENTE de l\'application n\'est jamais rétrogradée : son '
+      'schéma peut décrire les mêmes tables avec une sémantique différente. '
+      'Aucune écriture n\'a été effectuée, aucune version n\'a été modifiée : '
+      'la base et ses données sont intactes. Utilisez la version de '
+      'l\'application qui a produit cette base.',
+    );
+  }
+
   if (ancienne >= nouvelle) return;
 
   if (ancienne < 2) {

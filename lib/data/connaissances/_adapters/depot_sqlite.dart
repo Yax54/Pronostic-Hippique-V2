@@ -664,6 +664,40 @@ class DepotSqlite implements DepotConnaissances {
           // La migration est ÉCRITE, jamais devinée (voir `migrerSchema`).
           await migrerSchema(db, ancienne, nouvelle);
         },
+        // ★ ARB-46 (LOT 2, §3 de la consigne) — REFUS NON DESTRUCTIF D'UN
+        //   DOWNGRADE. Ce rappel est la CORRECTION du défaut mesuré.
+        //
+        //   `[MESURÉ]` avant correction (preuve D2.a) : sans ce rappel,
+        //   sqflite ne lève rien et réécrit `PRAGMA user_version` à 6 en
+        //   laissant `meta.version_schema` à 7 — incohérence silencieuse.
+        //
+        //   `[MESURÉ]` avec ce rappel (preuves D1.b puis D2.b à D2.f) : lever
+        //   ici annule la transaction d'ouverture de sqflite, donc `setVersion`
+        //   n'est JAMAIS atteint. Conséquences mesurées, une par une :
+        //     · `PRAGMA user_version` reste à sa valeur d'origine ;
+        //     · `meta.version_schema` n'est pas touché ;
+        //     · le CONTENU des tables est intact ;
+        //     · l'intégrité structurelle est intacte ;
+        //     · aucune écriture n'a eu lieu : le refus est non destructif.
+        //
+        //   ⚠️ CE N'EST PAS `onDatabaseDowngradeDelete` : on ne supprime ni ne
+        //      recrée RIEN. Refuser est réversible ; supprimer ne l'est pas.
+        //      Le LOT 1 measure déjà que `onDatabaseDowngradeDelete` n'est
+        //      utilisé nulle part (§8.8-F1) ; ce rappel ne l'introduit pas.
+        onDowngrade: (db, ancienne, nouvelle) async {
+          throw StateError(
+            'ouverture refusée : la base « ${p.basename(chemin)} » déclare le '
+            'schéma v$ancienne, alors que cette application implémente '
+            'v$nouvelle. Une base écrite par une version PLUS RÉCENTE n\'est '
+            'ni rétrogradée ni supprimée : ses tables peuvent porter une '
+            'sémantique que ce code ignore, et les réinterpréter produirait '
+            'des résultats faux présentés comme valides. Aucune version n\'a '
+            'été réécrite, aucune table n\'a été supprimée, aucune ligne n\'a '
+            'été modifiée : la base et ses données sont intactes. Utilisez la '
+            'version de l\'application qui a produit cette base.',
+          );
+        },
+
       ),
     );
     _db = base;
