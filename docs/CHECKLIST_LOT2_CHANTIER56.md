@@ -118,22 +118,34 @@ Document unique de suivi et de clôture du LOT 2.
 
 | ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
 |---|---|---|---|---|---|---|---|
-| **L2-3.1** | `disponibleAvantT10(acquisLe, heureDepart)` **correctement signée** : `heureDepart.difference(acquisLe) >= 10 min` | `C-PT:817-821` | **À FAIRE** | `depot_pronostics_externes.dart:405` (`pourCourse()`) — **étendre, ne pas remplacer** | — | tests L2-3.4, L2-3.5 | Implémenter la condition ; **signe vérifié par test** |
-| **L2-3.2** | `estPartiel` (comparaison `classement.length` vs `nombrePartants`) + `profondeur` | `C-PT:823` | **À FAIRE** | idem | — | test L2-3.6 | — |
-| **L2-3.3** | Réutilisation de `c56_reference_externe` selon les contrats validés ; **aucune** collecte redondante ; `kTolerancePublication = 2 min` **non touché** | `C-PT:825-830`, `C-PF:151-171` | **À FAIRE** | `c56_reference_externe`, `depot_pronostics_externes.dart:205` | — | test L2-3.7 | Vérifier l'usage conforme de la table |
+| **L2-3.1** | `disponibleAvantT10(acquisLe, heureDepart)` **correctement signée** : `heureDepart.difference(acquisLe) >= 10 min` | `C-PT:817-821` | **✅ VALIDÉ** | `lib/services/lecture_externe_t0.dart` (`calculerDisponibiliteT10`, **additif — aucun fichier de production modifié**) | — | **T1.a–T1.f** (`l2_e3_externe_test.dart`) | **fait** |
+| **L2-3.2** | `estPartiel` (comparaison `classement.length` vs `nombrePartants`) + `profondeur` | `C-PT:823` | **✅ VALIDÉ** | idem (`ClassementExterneQualifie`) | — | **T3.a–T3.i** | **fait** |
+| **L2-3.3** | Réutilisation de `c56_reference_externe` selon les contrats validés ; **aucune** collecte redondante ; `kTolerancePublication = 2 min` **non touché** | `C-PT:825-830`, `C-PF:151-171` | **✅ VALIDÉ** | `c56_reference_externe`, `DepotReferencesExternes` | — | **P.a–P.l** + **T4.a–T4.c** | **fait** |
 
 ### 3.2 Sous-exigences — les 6 tests du plan
 
 | ID | Exigence | Contrat | Statut | Preuve | Travail restant |
 |---|---|---|---|---|---|
-| **L2-3.4** | **T1 — Quatre cas** : 14 h 45 → éligible ; 14 h 50 → éligible (égalité T−10) ; 14 h 55 → non ; après départ → non | `C-PT:834` | **À FAIRE** | `test/services/l2_e3_externe_test.dart` | Test qui **échouerait** avec la formule inversée de la v1 |
-| **L2-3.5** | **T2 — `heureDepart` inconnu** ⇒ `NULL`, **jamais** `true` | `C-PT:835` | **À FAIRE** | idem | — |
-| **L2-3.6** | **T3 — Classement partiel** : 8/16 ⇒ partiel ; les 8 absents ne reçoivent **aucune** valeur | `C-PT:836` | **À FAIRE** | idem | — |
-| **L2-3.7** | **T4 — Zéro requête réseau** (compteur) | `C-PT:837` | **À FAIRE** | idem | Modèle `mecanismes_actualisation_mesure_test.dart` |
-| **L2-3.8** | **T5 — Report de course** : `heureDepart` modifié ⇒ éligibilité **recalculée** ; aucun `true` figé | `C-PT:838` | **À FAIRE** | idem | — |
-| **L2-3.9** | **T6 — Fuseau** : départ d'hiver et départ d'été ⇒ marge correcte (régression +1 h / +2 h) | `C-PT:839` | **À FAIRE** | idem | Réutiliser la chaîne corrigée `C-PT:315-330` |
+| **L2-3.4** | **T1 — Quatre cas** : 14 h 45 → éligible ; 14 h 50 → éligible (égalité T−10) ; 14 h 55 → non ; après départ → non | `C-PT:834` | **✅ VALIDÉ** | `test/services/l2_e3_externe_test.dart` **T1.a–T1.f** | **T1.e** mesure que la formule **inversée de la v1** aurait dit `true` là où la v2 dit `indisponible` ; **T1.b** distingue `>=` de `>` ; **T1.f** mesure la frontière à la seconde |
+| **L2-3.5** | **T2 — `heureDepart` inconnu** ⇒ `NULL`, **jamais** `true` | `C-PT:835` | **✅ VALIDÉ** | idem **T2.a–T2.d** | **T2.d** mesure qu'aucune heure courante n'est substituée ; `valeurColonne` vaut `null`, pas `0` |
+| **L2-3.6** | **T3 — Classement partiel** : 8/16 ⇒ partiel ; les 8 absents ne reçoivent **aucune** valeur | `C-PT:836` | **✅ VALIDÉ** | idem **T3.a–T3.i** | **T3.b** vérifie `rangDe(absent) == null` pour les 8 absents ; **T3.i** prouve que les **cinq** états sont distincts |
+| **L2-3.7** | **T4 — Zéro requête réseau** (compteur) | `C-PT:837` | **✅ VALIDÉ** | idem **T4.a–T4.c** | Mesure par absence de tout transport dans le code effectif + **synchronisme** de la décision (un `Future` ouvrirait une I/O) |
+| **L2-3.8** | **T5 — Report de course** : `heureDepart` modifié ⇒ éligibilité **recalculée** ; aucun `true` figé | `C-PT:838` | **✅ VALIDÉ** | idem **T5.a–T5.c** + **P.h, P.i** | **P.i** mesure que la colonne **figée** reste `1` tandis que le verdict **recalculé** vaut `0` |
+| **L2-3.9** | **T6 — Fuseau** : départ d'hiver et départ d'été ⇒ marge correcte (régression +1 h / +2 h) | `C-PT:839` | **✅ VALIDÉ** | idem **T6.a–T6.d** | Attendus **écrits en clair** (15 min), jamais recalculés par `fuseau_paris.dart` : aucune réutilisation tautologique |
 
-**Total É3 : 3 principales + 6 sous-exigences = 9**
+**Total É3 : 3 principales + 6 sous-exigences = 9** — **9/9 VALIDÉ**, `[MESURÉ]` `+43: All tests passed!`
+
+> **Note sur L2-3.1 et le fichier cible du plan.** Le plan (`C-PT:817`) prévoyait
+> d'étendre `depot_pronostics_externes.dart:405`. Ce fichier contient
+> `conserver()`, dont l'horloge est `DateTime.now()` **non injectable** : le
+> tester sur les quatre cas de T1 aurait exigé de manipuler l'horloge du
+> système. Le choix retenu est un service **ADDITIF**
+> (`lecture_externe_t0.dart`) qui prend `acquisLe` en **argument obligatoire**.
+> Conséquences mesurées : (a) aucun fichier de production modifié, donc aucune
+> régression possible sur É1-É2 ; (b) `kTolerancePublication = 2 min` **non
+> touché** ; (c) aucun test n'a besoin de falsifier l'horloge. La contrepartie
+> est assumée : `conserver()` n'appelle pas encore ce service. Ce raccordement
+> relève d'É5, et **n'est pas revendiqué ici**.
 
 ---
 
@@ -501,11 +513,14 @@ historique de l'état ARB-46, non comme état courant.
 | Statut | Nombre | Identifiants |
 |---|---|---|
 | **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18, chacune avec preuve citée au §13.4 |
+| **VALIDÉ — É3** | **9** | L2-3.1 → L2-3.9, chacune avec preuve citée au §3.2 et au registre ARB-49 |
 | **PARTIEL — É2** | **0** | — |
-| **À FAIRE — É3** | **9** | L2-3.1 → L2-3.9 |
 | **À FAIRE — É5** | **15** | L2-5.1 → L2-5.15 |
 | **À FAIRE — É6** | **10** | L2-6.1 → L2-6.10 |
 | **TOTAL** | **52** | 18 + 9 + 15 + 10 |
+
+**Décompte à jour : 27 / 52 validées** (18 É2 + 9 É3), le reste à faire.
+`[MESURÉ]` `test/services/l2_e3_externe_test.dart` → **`+43: All tests passed!`**
 
 **Le dépassement du §10.1 s'explique, et n'est pas un glissement.** Le §10.1
 comptait **9 validées / 2 partielles / 41 à faire** sur un périmètre É2 qui

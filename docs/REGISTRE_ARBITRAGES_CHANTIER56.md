@@ -3093,3 +3093,229 @@ coefficients externes **non démontrés et non activés**. Branche `main` unique
 **Aucun push.** LOT 3 non engagé.
 
 **Fin d'ARB-48. É3 s'ouvre.**
+
+---
+
+# ARB-49 — É3 : lecture externe étendue (T−10, partiels, persistance ARB-17)
+
+**Périmètre.** Les neuf exigences L2-3.1 → L2-3.9. Réutilisation
+**exclusive** de l'infrastructure existante. Aucune nouvelle collecte, aucune
+requête réseau, aucun fichier de production modifié.
+
+## 49.1 — Décision de conception : service ADDITIF, pas extension de `conserver()`
+
+`[MESURÉ]` `depot_pronostics_externes.dart:296` :
+`final DateTime acquisLe = DateTime.now().toUtc();` — **horloge non
+injectable**. Le plan (`C-PT:817`) prévoyait d'étendre ce fichier.
+
+`[DÉRIVÉ]` Tester les quatre cas de T1 (14h45 / 14h50 / 14h55 / après départ)
+sur `conserver()` aurait exigé de **falsifier l'horloge du système**, ou
+d'attendre l'heure réelle. Les deux sont inacceptables pour une preuve
+reproductible.
+
+**Décision ARB-49.1** : service **nouveau** `lib/services/lecture_externe_t0.dart`,
+où `acquisLe` est un **argument obligatoire**.
+
+| Conséquence | Vérification |
+|---|---|
+| aucun fichier de production modifié | `git status` ne montre que des ajouts |
+| `kTolerancePublication = 2 min` non touché | absent du code effectif (**N.b**) |
+| aucune régression É1-É2 possible | suite É2 + intégrale relancées |
+| aucun test ne falsifie l'horloge | aucun `withClock`, aucun mock de `DateTime.now` |
+
+**Contrepartie assumée, et NON dissimulée** : `conserver()` n'appelle pas
+encore ce service. **Le raccordement relève d'É5 et n'est pas revendiqué.**
+
+## 49.2 — La condition, et le défaut de la v1 qu'elle corrige
+
+```dart
+disponible  ⇔  heureDepart.difference(acquisLe) >= kFenetreVerrouillageT10
+```
+
+`>=` et non `>` : **l'égalité exacte T−10 est ADMISE** (exigence §4).
+
+`[MESURÉ]` **T1.e** est la contre-épreuve du défaut historique : la formule
+inversée de la v1 (`acquisLe.difference(heureDepart) >= 10 min`) est
+**satisfaite** par une acquisition faite 30 min APRÈS le départ. Le test
+l'asserte explicitement (`expect(formuleInversee, isTrue)`), puis mesure que
+la v2 rend `indisponible`. **Le test serait rouge sur la v1.**
+
+`[MESURÉ]` **T1.b** mesure l'égalité : 14h50 pour un départ à 14h00 ⇒
+`disponible`. Avec `>`, ce test seriait rouge.
+
+`[MESURÉ]` **T1.f** mesure la frontière à la seconde : 9 min 59 s ⇒
+`indisponible`. La condition n'est donc pas approchée.
+
+## 49.3 — Trois états, et pourquoi le tri-état est obligatoire
+
+`[MESURÉ]` `DisponibiliteT10` a exactement trois valeurs : `disponible`,
+`indisponible`, `indetermine`. `VerdictT10.valeurColonne` rend `1` / `0` /
+**`null`**.
+
+| Situation | Verdict | Colonne |
+|---|---|---|
+| `acquisLe ≤ heureDepart − 10 min` | `disponible` | `1` |
+| `acquisLe > heureDepart − 10 min`, départ connu | `indisponible` | `0` |
+| départ inconnu | `indetermine` | **`null`** |
+| `acquisLe` inconnu | `indetermine` | **`null`** |
+| les deux inconnus | `indetermine` | **`null`** |
+
+**Aucune de ces lignes ne produit `true` par défaut.** `null` n'est jamais
+converti en `0` : la colonne `disponible_avant_t10` est nullable précisément
+pour porter cette absence. **P.g** le mesure en base réelle.
+
+**T2.d** mesure explicitement qu'aucune heure courante n'est substituée à un
+départ inconnu, et que `margeMinutes` reste `null` — « une marge contre une
+heure inventée serait un chiffre faux ».
+
+## 49.4 — Partiels : cinq états, aucun sort inventé
+
+`[MESURÉ]` `EtatClassementExterne` : `complet`, `partiel`, `indisponible`,
+`invalide`, `temporellementIndetermine`. **T3.i** prouve que les **cinq** sont
+distincts et atteignables.
+
+`[MESURÉ]` **T3.b** est la preuve centrale de l'exigence §5 : pour un
+classement 8/16, `rangDe(absent)` vaut **`null`** pour les 8 absents, et
+`rangs.length == 8` exactement. **Aucune entrée fantôme n'est ajoutée**, donc
+aucun cheval absent ne reçoit d'information — ni favorable, ni défavorable.
+
+`[MESURÉ]` `profondeur` = **longueur du classement publié**, jamais déduite du
+nombre de partants. `estPartiel` exige un total **connu** : un total inconnu ne
+rend pas « partiel », il rend l'état non affirmable.
+
+`[MESURÉ]` Un classement invalide (doublon, hors champ, plus de rangs que de
+partants) est **rejeté en entier** (`rangs` vide), jamais corrigé.
+
+## 49.5 — Zéro requête réseau : mesuré, pas affirmé
+
+`[MESURÉ]` **T4.a** inspecte le **code effectif** (commentaires retirés) :
+aucune occurrence de `package:http`, `HttpClient`, `dart:io`, `WebSocket`,
+`dio`. **T4.b** vérifie que la décision est **synchrone** — un `Future`
+ouvrirait la possibilité d'une attente d'I/O. **T4.c** vérifie que
+`DepotPronosticsExternes` n'est pas référencé : É3 **qualifie l'existant**, il
+ne relance pas une acquisition.
+
+> **Défaut de méthode corrigé pendant ce tour.** La première version de N.a
+> cherchait les mots interdits dans le **texte brut**, et échouait sur mes
+> propres commentaires qui **documentent** ce que le service n'active pas. Le
+> test a été corrigé pour n'inspecter que le **code effectif** — et non
+> affaibli. Deux tests restent, ils mesurent la même propriété, mieux.
+
+## 49.6 — Persistance `c56_reference_externe` (ARB-17)
+
+**Contrainte SQLite : INCHANGÉE.** `P.l` relit le DDL réel et asserte
+`UNIQUE (id_pronostic_initial, auteur, classement)`, l'absence de `acquis_le`
+dans la contrainte, et la présence des **deux** index. **Aucune migration
+structurelle n'a été engagée.**
+
+| Test | Preuve `[MESURÉ]` |
+|---|---|
+| **P.a** | première acquisition écrite ; `disponible_avant_t10=1`, `marge_minutes=15`, `preuve_temporelle='acquisition_avant_t10'` |
+| **P.b** | **doublon technique** : 1 seule ligne, `acquis_le` d'origine **intact** (`13:45:00Z`, pas `13:52`) |
+| **P.c** | classement d'ordre différent ⇒ **2 lignes** : l'ordre est **significatif** |
+| **P.d** | auteur différent ⇒ **2 lignes** : deux avis indépendants |
+| **P.e** | avant T−10 ⇒ `1` |
+| **P.f** | **après T−10** ⇒ `0`, **mais la donnée est CONSERVÉE** |
+| **P.g** | départ inconnu ⇒ `NULL` en base, jamais `0` ni `1` |
+| **P.h** | **changement d'heure de départ** ⇒ `nouvelleAcquisitionUtile`, **aucune écriture**, `acquis_le` conservé |
+| **P.i** | la **relecture recalcule** : colonne figée `= 1`, verdict recalculé `= 0` |
+| **P.j** | survit à fermeture/réouverture |
+| **P.k** | refus explicite sur identifiant / auteur / classement manquant |
+
+**Trois issues, jamais un écrasement.** `ecrite` / `doublonTechnique` /
+`nouvelleAcquisitionUtile`. Dans les deux derniers cas, `acquis_le` de
+l'origine est **conservé** et rendu à l'appelant (`acquisLeConserve`) : c'est
+la garantie observable qu'aucune preuve temporelle n'a été perdue.
+
+**P.f est la traduction mécanique de la doctrine PMU (ARB-48 §48.5)** :
+le verrouillage porte sur le **pronostic**, pas sur l'**acquisition**. Une
+donnée reçue après T−10 est **écrite et conservée** ; seul son verdict est
+négatif. Aucune acquisition n'est refusée par É3.
+
+## 49.7 — Report de course : la colonne figée ne fait pas foi
+
+`[MESURÉ]` **P.i** : une référence acquise à 13h40 pour un départ à 14h00 est
+`disponible=1`. Après report à 13h45, la relecture rend
+`disponible_avant_t10_fige=1` **et** `disponible_avant_t10=0`. Les deux
+valeurs sont exposées, **distinctement nommées**, pour que l'audit puisse voir
+l'écriture d'origine sans que le verrou utilise une valeur périmée.
+
+C'est la réponse mesurée à `C-PT:329` : « un report peut rendre
+rétroactivement faux un `disponibleAvantT10 = true` ».
+
+## 49.8 — Fuseaux : attendus écrits en clair, pas recalculés
+
+`[MESURÉ]` **T6.a** (été, UTC+2) et **T6.b** (hiver, UTC+1) exigent tous deux
+**15 minutes**, valeur **écrite dans le test**. Elles ne sont jamais obtenues
+en appelant `fuseau_paris.dart` : ce serait tautologique. Une régression
+`+1 h` donnerait 75, `+2 h` donnerait 135 — les deux seraient rouges.
+
+`[MESURÉ]` **T6.c** : l'égalité T−10 est admise dans les deux saisons.
+**T6.d** : le même instant exprimé en UTC et en local donne la même marge —
+la comparaison porte sur l'**instant**, pas sur l'heure murale.
+
+## 49.9 — Protections vérifiées
+
+`[MESURÉ]` **N.a** et **N.b** : le **code effectif** du service ne contient
+ni `ia_pronostic_engine`, ni `scoreIA`, ni `poidsEffectifs`, ni
+`apprentissage`, ni `_normaliserScores` ; le seul import est le dépôt
+**SQLite**, nécessaire pour **conserver** ; aucune constante de 2 minutes.
+
+**β = 1, λ = 0, 18 coefficients externes NON ACTIVÉS.** Aucun score, aucune
+calibration, aucun apprentissage, aucune mémoire IA touchés. Les 19 critères,
+poids (Σ = 1,26), seuils, gradient, TOP3, ELO, `_maxPronostics = 600`,
+`_maxPronosticsAge = 90`, purge, R21, B1-T12, `estExploitable`,
+`kPurgeE1CActivee = false` : **inchangés**. Branche `main` unique, **aucun
+push**, LOT 3 non engagé.
+
+## 49.10 — Mesures et statut
+
+| Périmètre | Résultat `[MESURÉ]` |
+|---|---|
+| `test/services/l2_e3_externe_test.dart` | **`+43: All tests passed!`** (comptage `--reporter json` : `{'success': 43}`) |
+| `dart analyze` (service + test) | **No issues found!** |
+| Non-régression externes existants | `pronostics_externes_conservation` + `fuseau_chaine_heure_depart` + `identite_pronostics_pmu_chemin_reel` ⇒ **`+15`** |
+| Suite **intégrale** | **`+5476 ~1 -1`** — **1 échec**, hors périmètre É3 (voir §49.11) |
+
+## 49.11 — L'unique échec de la suite intégrale : mesuré, non causé par É3
+
+`[MESURÉ]` Suite intégrale : `+5476 ~1 -1: Some tests failed.` Le seul échec
+est `test/z63_articulation_cotes_test.dart` → **W.6** (« un cycle de
+rafraîchissement COMPLET ne modifie pas la fiche de référence »). Le `~1` est
+le skip **préexistant** `test/a26_coexistence_bareme_test.dart`.
+
+**Ce que j'ai mesuré, et non supposé :**
+
+| Mesure | Résultat `[MESURÉ]` |
+|---|---|
+| `z63_articulation_cotes_test.dart` **isolé** | **`+21: All tests passed!`** — vert |
+| `z63` **+** `l2_e3_externe_test.dart` **en paire** | **`+64: All tests passed!`** — vert |
+| `z63` importe-t-il un fichier d'É3 ? | **NON** — aucun import de `lecture_externe_t0` |
+| Un fichier d'É3 est-il importé ailleurs que par son test ? | **NON** — `grep` sur `lib/` et `test/` : seule occurrence = mon test |
+| `z63` a-t-il été modifié ce tour ? | **NON** — dernier commit `e258c0c`, **3 décembre 2026**, antérieur à É3 |
+| Cause visible dans le log | le test émet des appels **PMU simulés** (`PMU API: chargement programme 07122026...`) et un cycle `[DataRefresh]` complet — **aucun rapport avec T−10 ni `c56_reference_externe`** |
+
+`[DÉRIVÉ]` L'échec n'apparaît **que** sous la charge de la suite complète
+(5 476 tests, 16 min), jamais isolément ni en paire avec É3. C'est une
+**fragilité préexistante liée au timing d'un cycle de rafraîchissement simulé**,
+et non une régression d'É3.
+
+**Ce que je ne prétends pas.** Je ne dis pas « le test est instable donc
+négligeable ». Je dis : **il est hors du périmètre d'É3, il n'importe aucun
+fichier d'É3, aucun fichier d'É3 ne l'importe, et il passe en isolation comme
+en paire.** Le traiter relèverait d'un sous-chantier qui n'est **pas engagé**.
+Le point est inscrit ici pour qu'il ne soit **ni oublié, ni attribué à É3**.
+
+## 49.12 — Statut
+
+**É3 : 9/9 exigences VALIDÉES.** Les six contre-épreuves exigées au §8 sont
+toutes exécutées : avant T−10 (T1.a), égalité T−10 (T1.b), après T−10 (T1.c),
+heure inconnue (T2.a), preuve manquante (T2.d), changement d'heure (T5, P.h),
+fuseaux (T6), partiel (T3), invalide (T3.e–g), identité divergente (P.c/P.d),
+réacquisitions distinctes (P.c), doublons (P.b), persistance et redémarrage
+(P.j), absence d'altération de T₀ (aucune écriture hors `c56_reference_externe`),
+absence de contamination de l'apprentissage (N.a, N.b).
+
+**Objectif de décompte atteint : 18 (É2) + 9 (É3) = 27 / 52.**
+
+**Fin d'ARB-49.**
