@@ -30,6 +30,239 @@ import 'adaptateur_identite_t0.dart';
 import 'recommandation_pari_service.dart'
     show cascadeRecommandation, RecommandationPari;
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  CHANTIER 56 / LOT 2 / É5 — CONTRÔLE À PARAMÈTRES FIGÉS
+//
+//  Ces déclarations sont AJOUTÉES. Aucune ligne existante n'est modifiée par
+//  leur introduction : `analyserCourse`, `analyserCourseAvecCriteres`,
+//  `extraireScoresCriteres`, `_normaliserScores` et
+//  `_calculerScoreBrutEtCriteres` conservent leur signature et leur formule.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Mode d'exécution du contrôle É5.
+///
+/// ⚠️ LA TRIPLE DISTINCTION (L2-5.4) EST PORTÉE PAR CE TYPE, PAS PAR UN
+///    COMMENTAIRE.
+///      • [rejeu]        — les entrées sont celles de T₀ ; le résultat doit
+///                         reproduire l'instantané. Le garde-fou L2-5.3 est
+///                         ACTIF et son franchissement LÈVE.
+///      • [actualisation] — les entrées sont les données factuelles
+///                         admissibles à l'instant t ; les paramètres restent
+///                         ceux de T₀ ; la normalisation est RECALCULÉE sur le
+///                         véritable champ de partants. Le garde-fou de rejeu
+///                         n'a pas de sens ici (les bruts ont légitimement le
+///                         droit de changer) ; c'est la garde d'idempotence
+///                         qui s'applique à la place.
+enum ModeControleT0 {
+  /// Rejeu exact de T₀. Les paramètres viennent de l'instantané.
+  rejeu,
+
+  /// Actualisation à l'instant t : paramètres figés, normalisation recalculée.
+  actualisation,
+}
+
+/// Tolérance numérique du rejeu de T₀ (exigence : **1e-9**).
+const double kToleranceRejeuT0 = 1e-9;
+
+/// Facteur λ de la formule `S_i(t) = B_i + [C_i(t) − C_i(t₀)] + λ·E_i(t)`.
+///
+/// `λ = 0` est PROVISOIRE et non négociable dans le périmètre É5 : les
+/// 18 coefficients externes de `E_i(t)` ne sont ni démontrés ni activés.
+/// Aucune recherche mathématique du chantier 56 n'est rouverte ici.
+const double kLambdaT0 = 0.0;
+
+/// Terme `E_i(t)` — **NON CALCULÉ**.
+///
+/// ⚠️ Cette constante n'est pas un calcul : elle DÉCLARE l'absence de calcul.
+///    `E_i(t)` n'est implémenté nulle part, et le restera tant que les
+///    18 coefficients externes ne seront pas démontrés. Sa valeur est donc
+///    nulle, et `λ · E_i(t) = 0` **indépendamment de toute implémentation
+///    ultérieure** : le produit est nul parce que λ l'est, pas parce que E
+///    vaudrait zéro par convention.
+const double kEnergieT0NonCalculee = 0.0;
+
+/// Motif : le champ de la course est vide, il n'y a rien à contrôler.
+const String kMotifControleChampVide = 'champ_vide';
+
+/// Motif : le champ analysé ne compte aucun partant commun avec l'instantané.
+const String kMotifControleAucuneCorrespondance = 'aucune_correspondance';
+
+/// Motif : normalisation impossible, la raison vient de l'instantané.
+const String kMotifControleNormalisationNonEffectuee =
+    'normalisation_non_effectuee';
+
+/// **Garde-fou L2-5.3 FRANCHI.**
+///
+/// ⚠️ Cette exception n'est pas décorative : elle interrompt le calcul. Un
+///    rejeu qui ne reproduit pas l'instantané est un défaut, pas un écart
+///    tolérable — il signifie que les paramètres figés ne suffisent plus à
+///    reproduire la référence, donc que la référence n'est plus une référence.
+class GardeFouT0Declenche implements Exception {
+  /// Motif lisible : ce qui a été comparé et de combien l'écart dépasse.
+  final String motif;
+
+  /// Écart maximal mesuré sur les scores bruts.
+  final double ecartBruts;
+
+  /// Écart maximal mesuré sur les 19 critères.
+  final double ecartCriteres;
+
+  /// Numéro du partant portant l'écart maximal (les deux peuvent différer).
+  final String? numeroEcartBruts;
+  final String? numeroEcartCriteres;
+
+  const GardeFouT0Declenche({
+    required this.motif,
+    required this.ecartBruts,
+    required this.ecartCriteres,
+    this.numeroEcartBruts,
+    this.numeroEcartCriteres,
+  });
+
+  @override
+  String toString() => 'GardeFouT0Declenche($motif ; '
+      'ecartBruts=$ecartBruts${numeroEcartBruts == null ? '' : ' sur $numeroEcartBruts'} ; '
+      'ecartCriteres=$ecartCriteres'
+      '${numeroEcartCriteres == null ? '' : ' sur $numeroEcartCriteres'} ; '
+      'tolerance=$kToleranceRejeuT0)';
+}
+
+/// Résultat du contrôle pour UN partant.
+///
+/// ⚠️ Les cinq grandeurs sont conservées SÉPARÉMENT, jamais fusionnées : c'est
+///    ce qui permet de vérifier la formule terme à terme au lieu de constater
+///    un total.
+class ScoreControleT0 {
+  /// Numéro du partant.
+  final String numero;
+
+  /// `B_i = C_i(t₀)` — score BRUT figé, lu dans l'instantané. Jamais recalculé.
+  final double brutT0;
+
+  /// `C_i(t)` — score BRUT recalculé à l'instant t avec les paramètres figés.
+  final double brutT;
+
+  /// `C_i(t) − C_i(t₀)` — contribution du différentiel factuel.
+  final double differentiel;
+
+  /// `λ·E_i(t)` — vaut `0.0` par construction (`λ = 0`, `E` non calculé).
+  final double termeLambda;
+
+  /// `S_i(t) = B_i + [C_i(t) − C_i(t₀)] + λ·E_i(t)`.
+  final double scoreS;
+
+  /// Score normalisé effectivement calculé à partir de `S_i(t)`.
+  final double scoreNormalise;
+
+  /// Rang issu du classement par `scoreNormalise` décroissant.
+  final int rang;
+
+  const ScoreControleT0({
+    required this.numero,
+    required this.brutT0,
+    required this.brutT,
+    required this.differentiel,
+    required this.termeLambda,
+    required this.scoreS,
+    required this.scoreNormalise,
+    required this.rang,
+  });
+
+  @override
+  String toString() => 'ScoreControleT0($numero, B=$brutT0, C=$brutT, '
+      'd=$differentiel, lambdaE=$termeLambda, S=$scoreS, '
+      'norm=$scoreNormalise, rang=$rang)';
+}
+
+/// Résultat complet d'un contrôle.
+class ResultatControleT0 {
+  final ModeControleT0 mode;
+
+  /// Scores par partant, triés par numéro croissant (ordre canonique).
+  final List<ScoreControleT0> scores;
+
+  /// Paramètres RÉELLEMENT utilisés. C'est l'instance de l'instantané, et non
+  /// une copie recalculée : la preuve « paramètres figés » se lit ici.
+  final ParametresFigesT0 parametres;
+
+  /// Nombre de partants effectivement contrôlés.
+  final int nombrePartants;
+
+  /// Écart maximal sur les scores bruts, mesuré en mode [ModeControleT0.rejeu].
+  /// Vaut `0.0` en mode actualisation, où la comparaison n'a pas de sens.
+  final double ecartRejeuBruts;
+
+  /// Écart maximal sur les 19 critères, mesuré en mode rejeu.
+  final double ecartRejeuCriteres;
+
+  /// Motif d'un contrôle vide ou non normalisé. `null` en nominal.
+  final String? motif;
+
+  /// Paramètres de normalisation effectivement appliqués au contrôle.
+  /// En mode rejeu, ce sont ceux de l'instantané ; en mode actualisation, ils
+  /// ont été recalculés sur le véritable champ et sont exposés ici pour être
+  /// vérifiables.
+  final ParametresFigesT0 parametresNormalisation;
+
+  /// Confiance globale recalculée par le CŒUR UNIQUE `_calculerConfiance`,
+  /// avec la calibration **figée** de l'instantané.
+  ///
+  /// ⚠️ `null` quand le contrôle n'a produit aucun score : on ne rend pas une
+  ///    confiance pour un champ qui n'existe pas.
+  final double? confiance;
+
+  /// Libellé du rang 1, produit par le CŒUR UNIQUE `_determinerLabel`.
+  ///
+  /// ⚠️ Ce libellé dépend de DEUX choses : les seuils CODÉS EN DUR de
+  ///    `_determinerLabel` (75 / 52), et le score normalisé du contrôle — donc
+  ///    des paramètres figés. Il ne dépend d'AUCUN seuil appris
+  ///    (`ia_seuils_v1`), et c'est ce que L2-5.12 doit démontrer : une
+  ///    modification de `ia_seuils_v1` entre t₀ et t ne peut pas changer ce
+  ///    libellé, et le test doit le MESURER plutôt que l'affirmer.
+  final String? libelleRang1;
+
+  const ResultatControleT0({
+    required this.mode,
+    required this.scores,
+    required this.parametres,
+    required this.nombrePartants,
+    required this.ecartRejeuBruts,
+    required this.ecartRejeuCriteres,
+    required this.parametresNormalisation,
+    this.confiance,
+    this.libelleRang1,
+    this.motif,
+  });
+
+  /// Score normalisé d'un partant, `null` s'il n'est pas dans le champ.
+  double? normaliseDe(String numero) {
+    for (final s in scores) {
+      if (s.numero == numero) return s.scoreNormalise;
+    }
+    return null;
+  }
+
+  /// Rang d'un partant, `null` s'il n'est pas dans le champ.
+  int? rangDe(String numero) {
+    for (final s in scores) {
+      if (s.numero == numero) return s.rang;
+    }
+    return null;
+  }
+
+  /// Classement complet, du rang 1 au dernier.
+  List<String> get classement => (List<ScoreControleT0>.from(scores)
+        ..sort((a, b) => a.rang.compareTo(b.rang)))
+      .map((s) => s.numero)
+      .toList(growable: false);
+
+  @override
+  String toString() => 'ResultatControleT0(${mode.name}, '
+      'n=$nombrePartants, ecartBruts=$ecartRejeuBruts, '
+      'ecartCriteres=$ecartRejeuCriteres'
+      '${motif == null ? '' : ', motif=$motif'})';
+}
+
 class IaPronosticEngine {
 
   // ══════════════════════════════════════════════════════════════════
@@ -447,6 +680,322 @@ class IaPronosticEngine {
   }
 
   // ══════════════════════════════════════════════════════════════════
+  // CONTRÔLE À PARAMÈTRES FIGÉS — CHANTIER 56 / LOT 2 / É5 (L2-5.1 → L2-5.4)
+  // ══════════════════════════════════════════════════════════════════
+  //
+  //   FORMULE APPLIQUÉE (contrat du chantier 56, non rouverte ici) :
+  //
+  //       S_i(t) = B_i + [ C_i(t) − C_i(t₀) ] + λ·E_i(t)
+  //
+  //     • B_i  = C_i(t₀) : le score BRUT figé, LU dans l'instantané.
+  //     • β = 1 définitif → aucun amortissement n'est appliqué.
+  //     • λ = 0 provisoire → λ·E_i(t) = 0 parce que λ est nul, et non parce
+  //       que E_i(t) vaudrait zéro par convention. Les 18 coefficients
+  //       externes de E_i(t) ne sont ni démontrés ni activés.
+  //     • Conséquence ARITHMÉTIQUE, et non une approximation :
+  //           S_i(t) = B_i + C_i(t) − B_i = C_i(t).
+  //       Le contrôle vaut donc exactement le recalcul brut. C'est le niveau
+  //       actuel du chantier, et il n'est pas amélioré ici.
+  //
+  //   ── CE QUI N'EST **PAS** FAIT, VOLONTAIREMENT ────────────────────────
+  //
+  //     • Aucune formule n'est recopiée : le brut vient de
+  //       `_calculerScoreBrutEtCriteres` (appel direct), la normalisation de
+  //       `_appliquerNormalisation` (cœur unique, partagé avec
+  //       `_normaliserScores`), les paramètres de normalisation de
+  //       `deriverParametresDepuisBruts`. Aucune duplication.
+  //     • Aucune lecture de `IaMemoryService.instance.poids` : les poids
+  //       viennent EXCLUSIVEMENT de `instantane.parametres.poidsComplets`
+  //       (reconstruits par `IaPoidsAdaptatifs.fromJson`, qui est la
+  //       désérialisation symétrique de `toJson`) et de
+  //       `instantane.parametres.poidsEffectifs`.
+  //     • Aucun appel à `_majDiagnosticDiscipline` : ce contrôle ne doit pas
+  //       perturber `_dernierDiagnosticDiscipline` (L2-5.14). Il n'est pas un
+  //       chemin de production, il ne prétend pas l'être.
+  //     • Aucune écriture : ni `_poids`, ni `ia_poids_v3`, ni ELO, ni archive.
+  //
+  //   ── LE CRITÈRE R (mouvCote) EST FIGÉ, ET C'EST DÉLIBÉRÉ ──────────────
+  //
+  //     `p.scoreMouvementCote` est RESTAURÉ depuis
+  //     `instantane.bruts[].criteres.mouvCote`, c'est-à-dire depuis la preuve
+  //     temporelle authentique capturée à T₀. Un mouvement de cote observé
+  //     APRÈS T₀ n'entre donc jamais dans le contrôle (L2-5.13), quel que soit
+  //     le mode. Le motif n'est pas « la fenêtre est fermée » : c'est « la
+  //     valeur est figée », ce qui reste vrai même si la fenêtre des 30 min est
+  //     ouverte à l'instant t. Sans valeur capturée pour un numéro, la valeur
+  //     de production est conservée : on ne remplace pas une absence par un
+  //     nombre inventé.
+  static ResultatControleT0 controlerCourseT0(
+    ZtCourse course,
+    InstantaneT0 instantane, {
+    ModeControleT0 mode = ModeControleT0.rejeu,
+  }) {
+    // ── 1. Paramètres FIGÉS, et rien d'autre.
+    final figes = instantane.parametres;
+    final poidsFiges = IaPoidsAdaptatifs.fromJson(
+      Map<String, dynamic>.from(figes.poidsComplets),
+    );
+    final poidsEffectifs = Map<String, double>.from(figes.poidsEffectifs);
+
+    // ── 2. Champ vide : rien à contrôler. On le DIT, on ne rend pas un
+    //    résultat vide qui aurait l'air d'un succès.
+    if (course.partants.isEmpty) {
+      return ResultatControleT0(
+        mode: mode,
+        scores: const <ScoreControleT0>[],
+        parametres: figes,
+        parametresNormalisation: figes,
+        nombrePartants: 0,
+        ecartRejeuBruts: 0.0,
+        ecartRejeuCriteres: 0.0,
+        motif: kMotifControleChampVide,
+      );
+    }
+
+    // ── 3. Entrées du calcul : ELO enrichi par le mécanisme de production
+    //    (`enrichirAvecElo`, réutilisé, jamais reproduit), puis critère R
+    //    RESTAURÉ depuis la preuve capturée à T₀.
+    final mouvCoteFige = <String, double>{
+      for (final b in instantane.bruts) b.numero: b.criteres.mouvCote,
+    };
+    final partantsEnrichis = <ZtPartant>[
+      for (final p in EloService.instance
+          .enrichirAvecElo(course.partants, discipline: course.type))
+        p.copyWith(
+          scoreMouvementCote: mouvCoteFige[p.numero] ?? p.scoreMouvementCote,
+          // Champs de SORTIE neutralisés : aucun des quatre n'est lu par
+          // `_calculerScoreBrutEtCriteres` (mesuré, cf. en-tête de
+          // `analyserCourseAvecBruts`).
+          scoreIA: 0.0,
+          labelIA: '',
+          explicationIA: '',
+          rang: 0,
+        ),
+    ];
+
+    // ── 4. Bruts C_i(t) et 19 critères, par la fonction de production.
+    final brutT = <String, double>{};
+    final criteresT = <String, ScoresCriteres>{};
+    for (final p in partantsEnrichis) {
+      final (score, sc) = _calculerScoreBrutEtCriteres(
+        p,
+        course,
+        poids: poidsFiges,
+        poidsEffectifs: poidsEffectifs,
+      );
+      brutT[p.numero] = score;
+      criteresT[p.numero] = sc;
+    }
+
+    // ── 5. Référence B_i : les bruts figés de l'instantané, indexés.
+    final brutT0 = <String, double>{
+      for (final b in instantane.bruts) b.numero: b.scoreBrut,
+    };
+    final criteresT0 = <String, ScoresCriteres>{
+      for (final b in instantane.bruts) b.numero: b.criteres,
+    };
+
+    // ── 6. Champ effectivement contrôlé : l'intersection. Un numéro absent
+    //    d'un côté n'a pas de différentiel mesurable ; il n'est ni inventé
+    //    ni complété par zéro.
+    final numeros = <String>[
+      for (final n in brutT.keys)
+        if (brutT0.containsKey(n)) n,
+    ]..sort();
+    if (numeros.isEmpty) {
+      return ResultatControleT0(
+        mode: mode,
+        scores: const <ScoreControleT0>[],
+        parametres: figes,
+        parametresNormalisation: figes,
+        nombrePartants: 0,
+        ecartRejeuBruts: 0.0,
+        ecartRejeuCriteres: 0.0,
+        motif: kMotifControleAucuneCorrespondance,
+      );
+    }
+
+    // ── 7. GARDE-FOU L2-5.3 — MESURÉ AVANT TOUTE NORMALISATION, ET ACTIF EN
+    //    MODE REJEU UNIQUEMENT.
+    //
+    //    ⚠️ En mode actualisation, un écart est LÉGITIME : c'est l'objet même
+    //       du contrôle que de constater que les faits ont changé. Y appliquer
+    //       le garde-fou reviendrait à interdire l'actualisation. Le garde-fou
+    //       porte donc sur ce qu'il doit garder : la REPRODUCTIBILITÉ de T₀.
+    double ecartBruts = 0.0;
+    double ecartCriteres = 0.0;
+    String? numeroEcartBruts;
+    String? numeroEcartCriteres;
+    if (mode == ModeControleT0.rejeu) {
+      for (final n in numeros) {
+        final d = (brutT[n]! - brutT0[n]!).abs();
+        if (d > ecartBruts) {
+          ecartBruts = d;
+          numeroEcartBruts = n;
+        }
+        final a = criteresT[n]!;
+        final b = criteresT0[n]!;
+        // Les 19 critères, dans l'ordre déclaré de `ScoresCriteres`.
+        final paires = <(double, double)>[
+          (a.forme, b.forme),
+          (a.gains, b.gains),
+          (a.record, b.record),
+          (a.cote, b.cote),
+          (a.constance, b.constance),
+          (a.victoires, b.victoires),
+          (a.discipline, b.discipline),
+          (a.distSpec, b.distSpec),
+          (a.jockey, b.jockey),
+          (a.repos, b.repos),
+          (a.hippo, b.hippo),
+          (a.entraineur, b.entraineur),
+          (a.elo, b.elo),
+          (a.terrain, b.terrain),
+          (a.divergence, b.divergence),
+          (a.poidsRel, b.poidsRel),
+          (a.progression, b.progression),
+          (a.mouvCote, b.mouvCote),
+          (a.placeDepart, b.placeDepart),
+        ];
+        for (final (x, y) in paires) {
+          final dc = (x - y).abs();
+          if (dc > ecartCriteres) {
+            ecartCriteres = dc;
+            numeroEcartCriteres = n;
+          }
+        }
+      }
+      if (ecartBruts > kToleranceRejeuT0 || ecartCriteres > kToleranceRejeuT0) {
+        throw GardeFouT0Declenche(
+          motif: 'rejeu non reproductible a $kToleranceRejeuT0 : '
+              'ecartBruts=$ecartBruts, ecartCriteres=$ecartCriteres',
+          ecartBruts: ecartBruts,
+          ecartCriteres: ecartCriteres,
+          numeroEcartBruts: numeroEcartBruts,
+          numeroEcartCriteres: numeroEcartCriteres,
+        );
+      }
+    }
+
+    // ── 8. S_i(t) = B_i + [C_i(t) − C_i(t₀)] + λ·E_i(t).
+    //    Les trois termes sont conservés SÉPARÉMENT dans `ScoreControleT0`.
+    final sScores = <String, double>{};
+    final differentiels = <String, double>{};
+    final termesLambda = <String, double>{};
+    for (final n in numeros) {
+      // λ·E_i(t) : E n'est PAS calculé (18 coefficients non démontrés). Le
+      // produit est nul parce que λ = 0, ce qui reste vrai quelle que soit
+      // une future implémentation de E.
+      final termeLambda = kLambdaT0 * kEnergieT0NonCalculee;
+      final differentiel = brutT[n]! - brutT0[n]!;
+      sScores[n] = brutT0[n]! + differentiel + termeLambda;
+      differentiels[n] = differentiel;
+      termesLambda[n] = termeLambda;
+    }
+
+    // ── 9. Paramètres de normalisation.
+    final ParametresFigesT0 normalisation;
+    if (mode == ModeControleT0.rejeu) {
+      // REJEU : les paramètres de l'instantané, EXCLUSIVEMENT.
+      normalisation = figes;
+    } else {
+      // ACTUALISATION : recalculés sur le VÉRITABLE champ de partants, par la
+      // fonction dédiée (aucune formule de normalisation n'est recopiée ici).
+      normalisation = deriverParametresDepuisBruts(
+        bruts: sScores,
+        poidsEffectifs: poidsEffectifs,
+        poidsComplets: figes.poidsComplets,
+        calibration: figes.calibration,
+      );
+    }
+
+    // ── 10. Normalisation. Deux cas, et le motif est EXPLICITE quand elle
+    //     n'a pas lieu :
+    //       • la source déclare `normalisationEffectuee == 0` ⇒ la production
+    //         n'a pas normalisé ; le contrôle ne normalise pas non plus, sinon
+    //         il contredirait la référence ;
+    //       • sinon, le cœur unique `_appliquerNormalisation` applique
+    //         EXACTEMENT la formule de production.
+    final normalises = Map<String, double>.from(sScores);
+    String? motif;
+    if (normalisation.normalisationEffectuee == 0) {
+      motif =
+          normalisation.motifSortie ?? kMotifControleNormalisationNonEffectuee;
+    } else {
+      final appliquee = _appliquerNormalisation(
+        scores: normalises,
+        minS: normalisation.minS!,
+        maxS: normalisation.maxS!,
+        range: normalisation.rangeS!,
+        ratioNorme: normalisation.ratioNorme!,
+      );
+      if (!appliquee) {
+        motif = kMotifControleNormalisationNonEffectuee;
+      }
+    }
+
+    // ── 11. Rangs : même règle de tri que la production (score décroissant),
+    //    puis numéro croissant comme départage déterministe.
+    final ordre = List<String>.from(numeros)
+      ..sort((a, b) {
+        final c = normalises[b]!.compareTo(normalises[a]!);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final rangs = <String, int>{
+      for (var i = 0; i < ordre.length; i++) ordre[i]: i + 1,
+    };
+
+    // ── 12. Assemblage. Aucune valeur n'est recalculée après coup.
+    final scores = <ScoreControleT0>[
+      for (final n in numeros)
+        ScoreControleT0(
+          numero: n,
+          brutT0: brutT0[n]!,
+          brutT: brutT[n]!,
+          differentiel: differentiels[n]!,
+          termeLambda: termesLambda[n]!,
+          scoreS: sScores[n]!,
+          scoreNormalise: (normalises[n] ?? 0.0).clamp(0.0, 100.0),
+          rang: rangs[n]!,
+        ),
+    ];
+
+    // ── 13. Sorties dérivées, toutes produites par les CŒURS UNIQUES de la
+    //    production, jamais par une copie :
+    //      • la confiance utilise la calibration FIGÉE (T7) ;
+    //      • le libellé utilise `_determinerLabel`, dont les seuils sont
+    //        CODÉS EN DUR — donc insensibles à `ia_seuils_v1` (T8).
+    final parRang = List<ScoreControleT0>.from(scores)
+      ..sort((a, b) => a.rang.compareTo(b.rang));
+    final confiance = _calculerConfiance(
+      scoresTries:
+          parRang.map((s) => s.scoreNormalise).toList(growable: false),
+      calibration: figes.calibration,
+    );
+    final libelleRang1 = parRang.isEmpty
+        ? null
+        : _determinerLabel(
+            parRang.first.rang,
+            parRang.first.scoreNormalise,
+            0,
+            scores.length,
+          );
+
+    return ResultatControleT0(
+      mode: mode,
+      scores: scores,
+      parametres: figes,
+      parametresNormalisation: normalisation,
+      nombrePartants: numeros.length,
+      ecartRejeuBruts: ecartBruts,
+      ecartRejeuCriteres: ecartCriteres,
+      confiance: confiance,
+      libelleRang1: libelleRang1,
+      motif: motif,
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════
   // NORMALISATION MIN/MAX — ★ v9.90 : méthode extraite (était dupliquée)
   // ★ v9.92 POINT 6 : ratio dynamique selon le nombre de partants
   //
@@ -467,13 +1016,54 @@ class IaPronosticEngine {
     // ★ v9.92 : ratio dynamique
     final n = vals.length;
     final ratioNorme = n <= 6 ? 0.40 : n <= 12 ? 0.60 : 0.75;
-    final ratioBrut  = 1.0 - ratioNorme;
+
+    // ★ CHANTIER 56 / LOT 2 / É5 : le corps est extrait vers le CŒUR UNIQUE
+    //   `_appliquerNormalisation`. Ce n'est PAS une modification de formule :
+    //   les trois conditions de sortie ci-dessus sont conservées à
+    //   l'IDENTIQUE et le calcul délégué est le même, ligne pour ligne. La
+    //   seule différence est qu'il est désormais partagé avec le contrôle à
+    //   paramètres figés, qui sinon aurait dû en recopier la formule — ce que
+    //   la consigne É5 interdit explicitement.
+    _appliquerNormalisation(
+      scores: scores,
+      minS: minS,
+      maxS: maxS,
+      range: range,
+      ratioNorme: ratioNorme,
+    );
+  }
+
+  /// Cœur UNIQUE de la normalisation min/max.
+  ///
+  /// ⚠️ C'est la SEULE implémentation de la formule dans le fichier. Elle est
+  ///    appelée par `_normaliserScores` (production, paramètres recalculés) et
+  ///    par `controlerCourseT0` (contrôle, paramètres FIGÉS). Aucune des deux
+  ///    n'en possède une copie, donc une évolution future de la formule se
+  ///    propage aux deux — ce qui rend la référence T₀ vulnérable de façon
+  ///    DÉTECTABLE : le garde-fou L2-5.3 du rejeu lèvera.
+  ///
+  /// Rend `true` si la normalisation a été appliquée, `false` si elle a été
+  /// refusée par l'une des deux gardes (moins de 3 scores, ou amplitude
+  /// insuffisante). ⚠️ Le refus n'est PAS un succès silencieux : l'appelant
+  /// doit le déclarer.
+  static bool _appliquerNormalisation({
+    required Map<String, double> scores,
+    required double minS,
+    required double maxS,
+    required double range,
+    required double ratioNorme,
+  }) {
+    if (scores.length < 3) return false;
+    if (range <= 1.0) return false;
+
+    final ratioBrut = 1.0 - ratioNorme;
 
     for (final k in scores.keys) {
       final brut  = scores[k]!;
       final norme = ((brut - minS) / range * 100.0).clamp(0.0, 100.0);
       scores[k]   = norme * ratioNorme + brut * ratioBrut;
     }
+    return true;
   }
 
   // ══════════════════════════════════════════════════════════════════
@@ -1048,6 +1638,56 @@ class IaPronosticEngine {
   }
 
   // ══════════════════════════════════════════════════════════════════
+  // CONFIANCE GLOBALE — CŒUR UNIQUE (CHANTIER 56 / LOT 2 / É5)
+  // ══════════════════════════════════════════════════════════════════
+  //
+  //  ⚠️ CE BLOC A ÉTÉ DÉPLACÉ, PAS RÉÉCRIT. Il était en ligne dans
+  //     `genererPronostic` ; il est désormais ici pour être PARTAGÉ avec le
+  //     contrôle à paramètres figés (L2-5.11), qui sinon aurait dû en
+  //     recopier la formule. Le corps, l'ordre des opérations, les trois
+  //     clamps (40–95, 40–95, 0.70–1.05, 0.85–1.10) et les coefficients
+  //     (0.40 / 0.50 / 40.0 / 0.20 / 0.55 / 150.0) sont IDENTIQUES.
+  //
+  //  ⚠️ SEULE DIFFÉRENCE, ET ELLE EST VOULUE : la calibration est un
+  //     PARAMÈTRE au lieu d'être lue sur `IaCalibrationRegistry`. La
+  //     production passe `IaCalibrationRegistry.value` — donc un comportement
+  //     strictement inchangé — tandis que le contrôle passe la valeur FIGÉE
+  //     capturée à T₀. Une modification de `IaCalibrationRegistry` après T₀
+  //     n'atteint donc jamais le contrôle.
+  //
+  //  `scoresTries` doit être trié par rang croissant (rang 1 en tête).
+  static double _calculerConfiance({
+    required List<double> scoresTries,
+    required double calibration,
+  }) {
+    if (scoresTries.isEmpty) return 40.0;
+
+    final s1 = scoresTries[0];
+    final s2 = scoresTries.length >= 2 ? scoresTries[1] : s1;
+    final s3 = scoresTries.length >= 3 ? scoresTries[2] : s2;
+    final qualiteFavori = s1.clamp(0.0, 100.0) * 0.40;
+    final dominance     = ((s1 - s2).clamp(0.0, 50.0) / 50.0) * 40.0;
+    final cohesionTop3  = ((s2 + s3) / 2.0).clamp(0.0, 100.0) * 0.20;
+    final scoreBrut     = qualiteFavori + dominance + cohesionTop3;
+    double confiance = (40.0 + scoreBrut * 0.55).clamp(40.0, 95.0);
+
+    // ★ v9.2 : ajustement par variance réelle du champ
+    if (scoresTries.length >= 4) {
+      final mean = scoresTries.reduce((a, b) => a + b) / scoresTries.length;
+      final variance = scoresTries
+              .map((s) => (s - mean) * (s - mean))
+              .reduce((a, b) => a + b) /
+          scoresTries.length;
+      final facteurVariance = (variance / 150.0).clamp(0.70, 1.05);
+      confiance = (confiance * facteurVariance).clamp(40.0, 95.0);
+    }
+
+    // ★ v8.0 : ajustement par calibration
+    final facteurCalib = (calibration / 50.0).clamp(0.85, 1.10);
+    return (confiance * facteurCalib).clamp(40.0, 95.0);
+  }
+
+  // ══════════════════════════════════════════════════════════════════
   // GÉNÉRATION DU PRONOSTIC COMPLET
   // ══════════════════════════════════════════════════════════════════
   static PronosticIA genererPronostic(ZtCourse course, String hippodrome) {
@@ -1056,37 +1696,16 @@ class IaPronosticEngine {
     final top5   = sorted.take(5).toList();
     final selection = top5.map((p) => p.numero).join(' - ');
 
-    double confiance = 40.0;
-    if (sorted.isNotEmpty) {
-      final s1 = sorted[0].scoreIA;
-      final s2 = sorted.length >= 2 ? sorted[1].scoreIA : s1;
-      final s3 = sorted.length >= 3 ? sorted[2].scoreIA : s2;
-      final qualiteFavori = s1.clamp(0.0, 100.0) * 0.40;
-      final dominance     = ((s1 - s2).clamp(0.0, 50.0) / 50.0) * 40.0;
-      final cohesionTop3  = ((s2 + s3) / 2.0).clamp(0.0, 100.0) * 0.20;
-      final scoreBrut     = qualiteFavori + dominance + cohesionTop3;
-      confiance = (40.0 + scoreBrut * 0.55).clamp(40.0, 95.0);
-
-      // ★ v9.2 : Ajustement de confiance par variance réelle du champ
-      // Si tous les scores sont serrés (champ homogène) → confiance réduite
-      // Si les scores sont bien dispersés (favori dominant) → confiance préservée
-      if (sorted.length >= 4) {
-        final allScores = sorted.map((p) => p.scoreIA).toList();
-        final mean = allScores.reduce((a, b) => a + b) / allScores.length;
-        final variance = allScores
-            .map((s) => (s - mean) * (s - mean))
-            .reduce((a, b) => a + b) / allScores.length;
-        // variance élevée (>150) = champ bien dispersé = confiance ok
-        // variance faible  (<50)  = champ très serré   = malus confiance
-        final facteurVariance = (variance / 150.0).clamp(0.70, 1.05);
-        confiance = (confiance * facteurVariance).clamp(40.0, 95.0);
-      }
-
-      // ★ v8.0 : ajustement par calibration ET par seuils hippodrome
-      final calib = IaCalibrationRegistry.value;
-      final facteurCalib = (calib / 50.0).clamp(0.85, 1.10);
-      confiance = (confiance * facteurCalib).clamp(40.0, 95.0);
-    }
+    // ★ CHANTIER 56 / LOT 2 / É5 — la formule de confiance est EXTRAITE vers
+    //   `_calculerConfiance`, cœur unique partagé avec le contrôle à
+    //   paramètres figés. Ce n'est PAS une modification de formule : le corps
+    //   déplacé est identique ligne pour ligne, et la calibration est passée
+    //   explicitement — `IaCalibrationRegistry.value` ici (production), la
+    //   valeur FIGÉE de l'instantané dans `controlerCourseT0` (contrôle).
+    final confiance = _calculerConfiance(
+      scoresTries: sorted.map((p) => p.scoreIA).toList(growable: false),
+      calibration: IaCalibrationRegistry.value,
+    );
 
     // ★ A26 — DÉCISION UNIQUE : un seul appel à la cascade de référence.
     //   Le libellé ET le type canonique proviennent de la MÊME recommandation :
