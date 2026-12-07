@@ -430,3 +430,31 @@ conservation sur la liste réelle. **Le cas non vide reste à démontrer.**
 | `l2_e2_reproductibilite_champ_test.dart` | **+6** | T2.a/b/c, T6.a/b/c |
 | `l2_e2_instantane_t0` + `adaptateur_identite` + `identite_numerique` | **+74** | étapes 1–2, non-régression |
 | **TOTAL** | **+176** | 0 échec, 0 skip ajouté |
+
+**Le +176 ci-dessus est désormais `[MESURÉ]` en UNE SEULE PASSE**, pas recomposé par addition : les 10 suites listées ont été lancées ensemble et la sortie de `flutter test` s'est terminée par exactement `+176: All tests passed`. Mesure du présent tour.
+
+---
+
+## 12. Rattachement explicite P1–P9 → les onze items du §1
+
+**Pourquoi cette table.** Le §1 de la consigne interdit de traiter le nombre de tests comme une preuve de couverture. Les 24 tests de `l2_e2_migration_v6_test.dart` ne valent donc **que** par le rattachement ci-dessous : chaque item du §1 est relié à un test **nommé**, et un item dont la preuve est partielle est marqué PARTIEL plutôt que coché.
+
+| Item du §1 | Preuve nommée `[MESURÉ]` | Statut |
+|---|---|---|
+| Migration v5 → v6 | **P2.a** (base v5 vide → v6, sans résidu) ; **P3.a** (base v5 peuplée → v6) ; **P8.a** (rejouer n'exécute rien) | VALIDÉ |
+| Migration v4 → v6 | **P4.a** (une base v4 devient v6 en **une seule** ouverture) | VALIDÉ |
+| Création directe v6 | **P1.a** (base neuve en v6, 26 tables) ; **P1.b** (structure) | VALIDÉ |
+| Équivalence structurelle | **P5.a** (les trois chemins — neuve, migrée de v5, migrée de v4 — produisent la même structure) ; **P5.b** (index v6 ≡ v5 moins le redondant) | VALIDÉ |
+| Préservation intégrale des données historiques | **P3.b** (18 tables historiques **inchangées**) ; relais `e4c` §8.4-A1 (contenu intégral v4, ligne par ligne) | VALIDÉ |
+| Conservation des identifiants et relations | **P3.d** (relations par clé étrangère préservées) ; **P3.a** (données des 8 tables conservées à l'identique) | VALIDÉ |
+| Contraintes **effectives** d'unicité et NOT NULL | **P1.c** (les contraintes **refusent réellement** — contre-épreuve, pas seulement déclarées) ; **P6.a** (identité NULL ⇒ refus) ; **P6.b** (identité dupliquée ⇒ refus sans destruction) | VALIDÉ |
+| Versionnement des contenus | **P6.c** (contenu **sans** version ⇒ refus, ARB-22) ; **P6.d** (version de format inconnue ⇒ refus, ARB-22) ; **P6.e** (contre-épreuve : base v5 saine **ne** refuse pas) | VALIDÉ |
+| Rollback intégral | **P7.a** (échec après migration ⇒ retour exact à v5) ; **P7.b** (échec répété sur trois bases ⇒ toujours v5, jamais v6) | VALIDÉ |
+| Intégrité référentielle | **P3.c** (intégrité et références après migration) ; **D2.e** (`integrity_check = ok`, `fk_check` vide, côté downgrade) | VALIDÉ |
+| Compatibilité des sauvegardes | `l2_e2_restauration_v5_test.dart` **A1–A3, B1–B3, C1–C5, D1–D5** (+16), sur le **véritable** chemin `restaurerDepuisInstantane` | VALIDÉ |
+
+**Deux réserves déclarées, non dissimulées** :
+1. **P9.a/P9.b/P9.c** (cohérence des constantes : versions cohérentes entre elles, le DDL v6 ne redéclare pas l'existant, chaque colonne du DDL v6 est recopiée par la migration) ne sont **pas** rattachés à un item du §1 : ce sont des preuves de **non-divergence code↔contrat**, utiles mais hors des onze items. Les compter dans un item serait une inflation.
+2. **P8.b-1** (le migrateur refuse une base d'une version future) et **P8.b-2** (constat sqflite) appartiennent au §3, pas au §1 : ils sont rattachés à `l2_e2_downgrade_sqflite_test.dart` (D1.a/D1.b, D2.a–D2.f) qui en porte la conséquence de production. P8.b-2 reste dans le fichier de migration comme **trace du constat initial**, désormais **infirmé quant à son caractère inévitable** par D1.b.
+
+**Aucune preuve manquante n'a été inventée** : les onze items sont couverts par des tests **déjà exécutés** dans la passe `+176`. Le travail de ce §12 est le **rattachement**, pas la production de nouveaux tests.
