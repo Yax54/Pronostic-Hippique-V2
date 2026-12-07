@@ -1,0 +1,290 @@
+# CHECKLIST OPÉRATIONNELLE UNIQUE — LOT 2 (É2 → É3 → É5 → É6)
+
+**Chantier 56 — Pronostic IA + PMU**
+Document unique de suivi et de clôture du LOT 2.
+
+---
+
+## 0. Cadre du document
+
+| Élément | Valeur |
+|---|---|
+| Commit de départ | `67a05a8bb41732dbdb6df7aad68629224e5845f0` `[MESURÉ]` |
+| Branche | `main` unique `[MESURÉ]` |
+| État au départ | local = distant, ahead/behind **0/0**, arbre **propre**, **1 386** fichiers `[MESURÉ]` |
+| LOT 1 | clos : 66 exigences principales + 15 sous-exigences VALIDÉ ; 5 232 tests, 0 échec, 1 skip historique |
+| Périmètre | **exclusivement** É2, É3, É5, É6 |
+| Hors périmètre | Écrans, menus, onglets, affichages des deux pronostics, auras, fenêtres explicatives ⇒ **LOT 3** |
+| β | 1, définitif |
+| λ | 0, provisoire |
+| Coefficients externes | 18 non démontrés, **non activés** |
+
+### Statuts autorisés (mêmes 4 que le LOT 1)
+
+| Statut | Sens |
+|---|---|
+| **À FAIRE** | exigence identifiée, non commencée |
+| **EN COURS** | travail engagé, non prouvé |
+| **BLOQUÉ** | dépendance ou arbitrage nécessaire |
+| **VALIDÉ** | preuve exécutable obtenue et consignée |
+
+**Règle de statut** : `VALIDÉ` exige une **preuve exécutable citée** (fichier de test + sortie mesurée + commit). Un défaut connu **n'est pas** résolu parce qu'il est documenté.
+
+### Sources contractuelles utilisées
+
+| Réf. | Document | Usage |
+|---|---|---|
+| `C-PT` | `docs/PLAN_TECHNIQUE_REALISATION_CHANTIER56.md` | étapes, tests, protections |
+| `C-PF` | `docs/PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` | points 1, 2, 4, 5, 6 |
+| `C-CM` | `docs/CLOTURE_PHASE_MATHEMATIQUE_CHANTIER56.md` | décisions mathématiques validées |
+| `C-CR` | `docs/CONTEXTE_REPRISE_CHANTIER56_20261203.md` | état réel de reprise |
+| `C-RA` | `docs/REGISTRE_ARBITRAGES_CHANTIER56.md` | arbitrages ultérieurs prévalents |
+| `C-FR` | `docs/FEUILLE_DE_ROUTE_GENERALE.md` | statuts, index documentaire |
+
+**Règle de préséance** : les arbitrages **ultérieurs** (`C-RA`, `C-CM`, `C-FR`) prévalent sur les formulations anciennes de `C-PT` ou `C-PF`. Toute divergence constatée sera consignée, pas silencieusement tranchée.
+
+---
+
+## 1. Constat préalable — É4 déjà réalisée
+
+`[MESURÉ]` L'**ÉTAPE 4** du plan technique (`C-PT:731`) est une migration additive SQLite, **exécutée AVANT É2** (ordre V-A). Elle est **déjà réalisée** :
+
+| Fait | Preuve |
+|---|---|
+| Fichier de schéma dédié | `lib/data/connaissances/_adapters/schema_v5_c56.dart` (213 l.) |
+| Version de schéma | `kVersionSchemaV5 = 5` (`:27`) |
+| 8 tables créées en `IF NOT EXISTS` | `c56_contenu_parametres`, `c56_pronostic_initial`, `c56_parametre_fige`, `c56_score_brut`, `c56_score_normalise`, `c56_actualisation`, `c56_reference_externe`, `c56_verrou` |
+| Index créés | `idx_c56_pi_*`, `idx_c56_pf_contenu`, `idx_c56_act_pi`, `idx_c56_ref_*` |
+| Raccordement | `depot_sqlite.dart`, `schema_sqlite.dart` référencent `c56_` |
+
+⇒ **É4 n'est pas rouverte.** La consigne autorise explicitement à « réutiliser les tables `c56_*` créées et sécurisées pendant le LOT 1 ». Aucune migration nouvelle n'est prévue.
+
+---
+
+## 2. É2 — Capture du pronostic initial
+
+**Contrat.** `C-PT:760-801` (ÉTAPE 2) ; `C-PF:39-100` (POINT 1).
+
+**Principe** : le **premier** pronostic IA authentiquement produit pour une course constitue la référence **T₀**. Capture **transactionnelle, immuable, idempotente**. Le premier instantané gagne. Aucune actualisation, réouverture d'écran, relance ou nouvelle analyse ne le remplace. Aucune fabrication rétroactive.
+
+**Interdit absolu** : reconstruire un score brut depuis un score normalisé. Les bruts doivent être **capturés**, jamais inversés.
+
+### 2.1 Exigences principales
+
+| ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
+|---|---|---|---|---|---|---|---|
+| **L2-2.1** | Méthode **sœur** `analyserCourseAvecBruts` ajoutée **à côté** de `analyserCourse`, réutilisant `_calculerScoreBrutEtCriteres` **sans duplication de formule** | `C-PT:760`, `C-PT:114-155` (Q1) | **À FAIRE** | `lib/services/ia_pronostic_engine.dart` | — | test L2-2.6 (identité 1e-9) | Créer la méthode sœur ; **0 ligne** modifiée dans `analyserCourse`, `analyserCourseAvecCriteres`, `_calculerScoreBrutEtCriteres` |
+| **L2-2.2** | Modèle `InstantaneT0` + sérialisation/désérialisation **symétriques**, sans `clamp`, portant les 11 champs de `C-PT:199-215` | `C-PT:760`, `C-PF:75-100` | **À FAIRE** | nouveau modèle ; `ia_memory_models.dart` en **lecture seule** | — | tests L2-2.6, L2-2.7 | Définir le modèle et ses `toJson`/`fromJson` |
+| **L2-2.3** | Écriture SQLite des 4 tables `c56_pronostic_initial`, `c56_parametre_fige`, `c56_score_brut`, `c56_score_normalise` **dans UNE SEULE transaction** | `C-PT:760` (modif. 3) | **À FAIRE** | `depot_sqlite.dart` (méthode d'écriture) | — | test L2-2.13 | Implémenter l'écriture groupée |
+| **L2-2.4** | **Immuabilité + idempotence** : le premier instantané gagne ; seconde capture **refusée sans erreur** | consigne §4 ; `C-PT:179-194` | **À FAIRE** | service de capture | — | CE L2-2.14, L2-2.15 | Clause `IF NOT EXISTS` logique + clé d'identité |
+| **L2-2.5** | **Non-contamination** : l'instantané est **donnée de mesure**, jamais entrée d'apprentissage ; `ia_poids_v3`, `nbMisesAJour`, `calibrationScore` **inchangés** | `C-PF:512-647` (POINT 4) | **À FAIRE** | — | — | test L2-2.8 | Vérifier qu'aucun chemin d'écriture IA n'est appelé |
+
+### 2.2 Sous-exigences — les 8 tests du plan
+
+| ID | Exigence | Contrat | Statut | Preuve | Travail restant |
+|---|---|---|---|---|---|
+| **L2-2.6** | **T1 — Identité** : à données et paramètres identiques, la méthode sœur produit **exactement** les résultats de `analyserCourse`, à **1e-9** | `C-PT:783` (exigence **Q1-6**) | **À FAIRE** | `test/services/l2_e2_capture_test.dart` | Test obligatoire malgré l'évidence structurelle |
+| **L2-2.7** | **T2 — Reproductibilité** : rejouer **depuis l'instantané** redonne les bruts à 1e-9 | `C-PT:784` | **À FAIRE** | idem | — |
+| **L2-2.8** | **T3 — Non-contamination** : écrire un instantané ne modifie ni `ia_poids_v3`, ni `nbMisesAJour`, ni `calibrationScore` | `C-PT:785` | **À FAIRE** | idem | — |
+| **L2-2.9** | **T4 — Isolement des appelants** : les **six** appelants historiques produisent des résultats **inchangés** | `C-PT:786`, `C-PT:134-148` | **À FAIRE** | idem | Recenser et figer les six appelants |
+| **L2-2.10** | **T5 — Effet de bord statique** : mesurer si `_dernierDiagnosticDiscipline` est lu entre deux calculs par un appelant (`[S5]`) | `C-PT:787` | **À FAIRE** | idem | Mesure, pas supposition |
+| **L2-2.11** | **T6 — Champ réel (Q5)** : identité des numéros, nombre à t₀, état des non-partants — tous conservés | `C-PT:788`, `C-PF:263-297` | **À FAIRE** | idem | — |
+| **L2-2.12** | **T7 — Sortie anticipée** : une course à `range <= 1.0` est marquée `normalisation_effectuee = 0` **avec motif** | `C-PT:789` | **À FAIRE** | idem | Constaté dans `_normaliserScores:226` : `if (range <= 1.0) return;` |
+| **L2-2.13** | **T8 — Transaction** : une erreur en cours d'écriture ne laisse **aucune** ligne partielle | `C-PT:790` | **À FAIRE** | idem | — |
+
+### 2.3 Sous-exigences — contre-épreuves supplémentaires (consigne §4)
+
+| ID | Exigence | Contrat | Statut | Preuve | Travail restant |
+|---|---|---|---|---|---|
+| **L2-2.14** | **CE1 — Immutabilité** : toute tentative de réécriture du premier instantané est **refusée** et laisse la valeur d'origine intacte | consigne §4 | **À FAIRE** | `test/services/l2_e2_contre_epreuves_test.dart` | — |
+| **L2-2.15** | **CE2 — Concurrence** : deux captures simultanées ⇒ **exactement une** ligne, identique à la première | consigne §4 | **À FAIRE** | idem | — |
+| **L2-2.16** | **CE3 — Redémarrage** : fermeture/réouverture ⇒ l'instantané **survit** et reste le premier | consigne §4 | **À FAIRE** | idem | — |
+| **L2-2.17** | **CE4 — Intégrité** : empreinte de contenu vérifiée à la relecture | consigne §4 | **À FAIRE** | idem | — |
+| **L2-2.18** | **CE5 — Refus d'instantané corrompu** : un instantané altéré est **rejeté**, jamais utilisé comme référence | consigne §4 | **À FAIRE** | idem | — |
+
+**Total É2 : 5 principales + 13 sous-exigences = 18**
+
+---
+
+## 3. É3 — Données externes
+
+**Contrat.** `C-PT:803-847` (ÉTAPE 3) ; `C-PF:101-344` (POINT 2).
+
+**Règle de base** : `acquisLe ≤ heureDepart − 10 minutes`. **L'égalité à T−10 est admissible.** Heure de départ inconnue ⇒ disponibilité **indéterminée**, **jamais** artificiellement vraie.
+
+**Interdit** : collecte redondante, requête réseau supplémentaire non autorisée, valeur artificielle pour un cheval absent d'un classement externe, confusion entre heure **déclarée de publication** et heure **réelle d'acquisition**.
+
+### 3.1 Exigences principales
+
+| ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
+|---|---|---|---|---|---|---|---|
+| **L2-3.1** | `disponibleAvantT10(acquisLe, heureDepart)` **correctement signée** : `heureDepart.difference(acquisLe) >= 10 min` | `C-PT:817-821` | **À FAIRE** | `depot_pronostics_externes.dart:405` (`pourCourse()`) — **étendre, ne pas remplacer** | — | tests L2-3.4, L2-3.5 | Implémenter la condition ; **signe vérifié par test** |
+| **L2-3.2** | `estPartiel` (comparaison `classement.length` vs `nombrePartants`) + `profondeur` | `C-PT:823` | **À FAIRE** | idem | — | test L2-3.6 | — |
+| **L2-3.3** | Réutilisation de `c56_reference_externe` selon les contrats validés ; **aucune** collecte redondante ; `kTolerancePublication = 2 min` **non touché** | `C-PT:825-830`, `C-PF:151-171` | **À FAIRE** | `c56_reference_externe`, `depot_pronostics_externes.dart:205` | — | test L2-3.7 | Vérifier l'usage conforme de la table |
+
+### 3.2 Sous-exigences — les 6 tests du plan
+
+| ID | Exigence | Contrat | Statut | Preuve | Travail restant |
+|---|---|---|---|---|---|
+| **L2-3.4** | **T1 — Quatre cas** : 14 h 45 → éligible ; 14 h 50 → éligible (égalité T−10) ; 14 h 55 → non ; après départ → non | `C-PT:834` | **À FAIRE** | `test/services/l2_e3_externe_test.dart` | Test qui **échouerait** avec la formule inversée de la v1 |
+| **L2-3.5** | **T2 — `heureDepart` inconnu** ⇒ `NULL`, **jamais** `true` | `C-PT:835` | **À FAIRE** | idem | — |
+| **L2-3.6** | **T3 — Classement partiel** : 8/16 ⇒ partiel ; les 8 absents ne reçoivent **aucune** valeur | `C-PT:836` | **À FAIRE** | idem | — |
+| **L2-3.7** | **T4 — Zéro requête réseau** (compteur) | `C-PT:837` | **À FAIRE** | idem | Modèle `mecanismes_actualisation_mesure_test.dart` |
+| **L2-3.8** | **T5 — Report de course** : `heureDepart` modifié ⇒ éligibilité **recalculée** ; aucun `true` figé | `C-PT:838` | **À FAIRE** | idem | — |
+| **L2-3.9** | **T6 — Fuseau** : départ d'hiver et départ d'été ⇒ marge correcte (régression +1 h / +2 h) | `C-PT:839` | **À FAIRE** | idem | Réutiliser la chaîne corrigée `C-PT:315-330` |
+
+**Total É3 : 3 principales + 6 sous-exigences = 9**
+
+---
+
+## 4. É5 — Moteur de contrôle à paramètres figés
+
+**Contrat.** `C-PT:849-894` (ÉTAPE 5).
+
+**Principe** : recalculer avec les paramètres **conservés à T₀**, pendant que **l'apprentissage normal continue indépendamment**. Le contrôle ne relit **jamais** les paramètres adaptatifs actuels.
+
+**Triple distinction à préserver** : rejeu exact de T₀ / actualisation des informations à l'instant t / évolution indépendante de l'apprentissage normal.
+
+### 4.1 Exigences principales
+
+| ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
+|---|---|---|---|---|---|---|---|
+| **L2-5.1** | Moteur `contrôle(course, instantane)` : charge les poids **depuis l'instantané**, appelle `_calculerScoreBrutEtCriteres`, ajoute **λ·E (= 0)** avant normalisation, normalise avec `min_s`/`max_s`/`range_s`/`ratio_norme` de l'instantané | `C-PT:857-867` | **À FAIRE** | `ia_pronostic_engine.dart` (méthode sœur) | — | tests L2-5.5 → L2-5.15 | Implémenter la chaîne |
+| **L2-5.2** | `ia_poids_v3` **jamais écrit** ; l'apprentissage normal **n'est pas gelé** | `C-PT:869`, `C-PF:512-647` | **À FAIRE** | `ia_memory_service.dart` **lecture seule** | — | L2-5.6, L2-5.7 | Vérifier l'absence de tout écrivain |
+| **L2-5.3** | **Garde-fou** : écart entre rejeu et brut conservé **≠ 0 ⇒ ARRÊTER** | `C-PT:866` | **À FAIRE** | moteur | — | L2-5.15 | La reproductibilité devient une assertion **à chaque calcul** |
+| **L2-5.4** | **Triple distinction** : rejeu de T₀ reproduit les valeurs initiales ; actualisation utilise les données factuelles admissibles avec paramètres **figés** | consigne §6 | **À FAIRE** | moteur | — | L2-5.5 → L2-5.9 | — |
+
+### 4.2 Sous-exigences — les 11 tests du plan
+
+| ID | Exigence | Contrat | Statut | Preuve | Travail restant |
+|---|---|---|---|---|---|
+| **L2-5.5** | **T1** — créer le pronostic initial, conserver ses paramètres effectifs | `C-PT:876` | **À FAIRE** | `test/services/l2_e5_controle_test.dart` | — |
+| **L2-5.6** | **T2** — déclencher un **apprentissage normal** entre t₀ et t | `C-PT:877` | **À FAIRE** | idem | — |
+| **L2-5.7** | **T3** — le moteur IA initial **poursuit normalement** son apprentissage | `C-PT:878` | **À FAIRE** | idem | — |
+| **L2-5.8** | **T4** — le contrôle utilise **exclusivement** les paramètres conservés | `C-PT:879` | **À FAIRE** | idem | — |
+| **L2-5.9** | **T5** — le différentiel est **identique** à celui obtenu **sans** modification intermédiaire (non-fuite) | `C-PT:880` | **À FAIRE** | idem | **Test de non-fuite** |
+| **L2-5.10** | **T6 — Poids** : `ia_poids_v3` / `poidsParDiscipline` modifiés entre t₀ et t ⇒ contrôle **inchangé** | `C-PT:884` | **À FAIRE** | idem | — |
+| **L2-5.11** | **T7 — Calibration** : `IaCalibrationRegistry` modifiée ⇒ identité de la confiance **reproduite** | `C-PT:885` | **À FAIRE** | idem | — |
+| **L2-5.12** | **T8 — Seuils** : `ia_seuils_v1` modifiés ⇒ libellé **reproduit depuis l'instantané** | `C-PT:886` | **À FAIRE** | idem | — |
+| **L2-5.13** | **T9 — `mouvCote` / fenêtre 30 min** : un mouvement **postérieur** à t₀ n'entre **pas** dans le contrôle | `C-PT:887` | **À FAIRE** | idem | — |
+| **L2-5.14** | **T10 — `_dernierDiagnosticDiscipline`** : non perturbé de façon observable (`[S5]`) | `C-PT:888` | **À FAIRE** | idem | Mesure conjointe avec L2-2.10 |
+| **L2-5.15** | **T11 — Garde-fou** : altération volontaire d'un paramètre ⇒ le garde-fou **déclenche** | `C-PT:889` | **À FAIRE** | idem | Test **falsifiable** : sans altération, il ne déclenche pas |
+
+**Total É5 : 4 principales + 11 sous-exigences = 15**
+
+---
+
+## 5. É6 — Mesures indépendantes
+
+**Contrat.** `C-PT:896-928` (ÉTAPE 6) ; `C-PF:925-1033` (POINT 6).
+
+**Définitions imposées** (aucune latitude) :
+
+```
+M1 = P(C) − P(B)      B = pronostic IA initial (T₀)
+M2 = P(S) − P(C)      C = analyse IA de contrôle actualisée
+M3 = P(S) − P(B)      S = pronostic IA + PMU
+
+Identité : M3 = M1 + M2          (algébrique, PAS un résidu)
+λ = 0 ⇒ S = C ⇒ M2 = 0 et M3 = M1
+M1 reste LIBRE et peut être ≠ 0
+```
+
+**Interdits** : terme d'interaction supplémentaire, calibration automatique de λ, activation des 18 coefficients externes, recalcul rétroactif des pronostics historiques.
+
+### 5.1 Exigences principales
+
+| ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
+|---|---|---|---|---|---|---|---|
+| **L2-6.1** | Service de mesure **nouveau et séparé**, hors du moteur IA — **aucun** fichier `ia_*` modifié | `C-PT:898` | **À FAIRE** | nouveau service | — | L2-6.6 → L2-6.10 | Créer le service |
+| **L2-6.2** | Définitions **exactes** M1/M2/M3 et identité `M3 = M1 + M2` **algébrique** | `C-PT:900-910` | **À FAIRE** | service | — | L2-6.6 | — |
+| **L2-6.3** | **λ = 0 ⇒ S = C ⇒ M2 = 0, M3 = M1** | `C-PT:911` | **À FAIRE** | service | — | L2-6.7 | — |
+| **L2-6.4** | Le **même** indicateur `P` et les **mêmes** courses pour les trois mesures | consigne §7 | **À FAIRE** | service | — | L2-6.10 | — |
+| **L2-6.5** | Distinction **variations d'information** vs **variations du champ** des partants | consigne §7, `C-PF:263-297` (Q5) | **À FAIRE** | service | — | L2-6.9 | Aucun terme d'interaction |
+
+### 5.2 Sous-exigences — les 5 tests du plan
+
+| ID | Exigence | Contrat | Statut | Preuve | Travail restant |
+|---|---|---|---|---|---|
+| **L2-6.6** | **T1 — Identité** : `M3 = M1 + M2` **exactement**, à **1e-12** | `C-PT:920` | **À FAIRE** | `test/services/l2_e6_mesures_test.dart` | — |
+| **L2-6.7** | **T2 — λ = 0** : `M2 = 0` et `M3 = M1` **exactement** | `C-PT:921` | **À FAIRE** | idem | — |
+| **L2-6.8** | **T3 — M1 non nul possible** : champ **inchangé**, données modifiées ⇒ `M1 ≠ 0` | `C-PT:922` | **À FAIRE** | idem | **Échouerait** avec la définition v1 (`M1 = 0`) ⇒ prouve la correction |
+| **L2-6.9** | **T4 — M1 ≠ 0 par changement de CHAMP** : retrait d'un partant ; le test vérifie que la cause est bien le **champ**, pas l'information | `C-PT:923` | **À FAIRE** | idem | Contre-épreuve **discriminante** |
+| **L2-6.10** | **T5 — Même indicateur** : les trois mesures partagent `P` (test **structurel**) | `C-PT:924` | **À FAIRE** | idem | — |
+
+**Total É6 : 5 principales + 5 sous-exigences = 10**
+
+---
+
+## 6. Synthèse des comptes
+
+| Étape | Principales | Sous-exigences | Total |
+|---|---|---|---|
+| **É2** | 5 | 13 | **18** |
+| **É3** | 3 | 6 | **9** |
+| **É5** | 4 | 11 | **15** |
+| **É6** | 5 | 5 | **10** |
+| **TOTAL** | **17** | **35** | **52** |
+
+**Groupes de tests prévus par le plan technique : 8 + 6 + 11 + 5 = 30** — conforme au « socle minimal » de la consigne (complément, §3).
+
+`[DÉRIVÉ]` Les 30 groupes sont couverts par les sous-exigences suivantes :
+
+| Groupe | Sous-exigences |
+|---|---|
+| É2 — 8 tests | L2-2.6 → L2-2.13 |
+| É3 — 6 tests | L2-3.4 → L2-3.9 |
+| É5 — 11 tests | L2-5.5 → L2-5.15 |
+| É6 — 5 tests | L2-6.6 → L2-6.10 |
+
+Les **5 contre-épreuves supplémentaires** d'É2 (L2-2.14 → L2-2.18) viennent du complément de la consigne, qui autorise à « compléter les contre-épreuves nécessaires lorsque des lacunes sont identifiées ».
+
+---
+
+## 7. Méthode de contrôle de cette checklist
+
+Quatre passes, identiques au LOT 1 :
+
+1. **Passe de structure** — chaque ligne de tableau a le bon nombre de colonnes ; aucune barre verticale non échappée dans une cellule.
+2. **Passe d'unicité** — aucun identifiant `L2-*` en doublon. Deux contrôles distincts sont nécessaires : (a) les **définitions** (ligne commençant par `| **L2-…** |`) doivent être uniques ; (b) un identifiant **cité en référence croisée** (colonne « Preuve ») est normal et ne constitue pas un doublon.
+3. **Passe de statut** — statut lu comme **jeton en gras** sur la ligne entière ; seuls les 4 statuts autorisés apparaissent.
+4. **Passe de décompte** — total recalculé par script, confronté au tableau §6.
+
+### Résultats mesurés de la mise en place `[MESURÉ]`
+
+| Passe | Résultat |
+|---|---|
+| 1 — structure | **17 tableaux**, colonnes régulières dans chacun, **0** tableau irrégulier |
+| 2a — définitions uniques | **52** définitions, **0** doublon |
+| 2b — cohérence définitions / citations | 52 identifiants uniques, 52 définis, **0** cité sans définition |
+| 3 — statut par jeton en gras | **52** lignes, **0** anomalie, statuts utilisés : `À FAIRE` uniquement |
+| 4 — décompte | É2 **18**, É3 **9**, É5 **15**, É6 **10** ⇒ **52**, conforme au tableau §6 |
+
+### Défaut propre trouvé et corrigé à la mise en place `[MESURÉ]`
+
+Les 52 cellules de statut avaient d'abord été rédigées **en texte simple**, alors que la passe 3 exige un **jeton en gras**. La règle était donc **inapplicable mécaniquement** : la passe 3 renvoyait 52 anomalies `statuts trouvés=[]`.
+
+**Ce qui a été corrigé** : le document, **pas la règle** — les 52 cellules sont passées en gras (`**À FAIRE**`). Après correction : **0 anomalie**. La règle de la passe 3 reste inchangée, puisqu'elle est la seule qui rende le décompte mécanique et non déclaratif.
+
+
+---
+
+## 8. État d'avancement
+
+| Étape | Statut global | Commit | Preuve de clôture |
+|---|---|---|---|
+| É2 | **EN COURS** | — | — |
+| É3 | À FAIRE | — | — |
+| É5 | À FAIRE | — | — |
+| É6 | À FAIRE | — | — |
+
+---
+
+## 9. Protections vérifiées au départ `[MESURÉ]`
+
+| Élément | Valeur | Emplacement |
+|---|---|---|
+| `kPurgeE1CActivee` | **`false`** | `lib/data/connaissances/_services/purge_pronostics_sqlite.dart:63` |
+| `_maxPronostics` | **`600`** | `lib/services/ia_memory_service.dart:181` |
+| `_maxPronosticsAge` | **`90`** | `lib/services/ia_memory_service.dart:183` |
+| Schéma SQLite | **v5**, non modifié sans nécessité démontrée | `schema_v5_c56.dart:27` |
