@@ -2689,3 +2689,88 @@ d'É3 sans autorisation. Ce n'est pas fait.
 * **`[NON REVENDIQUÉ]`** — Aucune vérification sur appareil Android réel.
 
 **Fin du §19 — ARB-46.**
+
+## 19.10 — §3 de la consigne : la dette sqflite, caractérisée puis CORRIGÉE
+
+**Le constat de §19.6 est infirmé sur un point, et il faut le dire clairement.**
+§19.6 concluait « dette préexistante, hors périmètre, non corrigée ». La mesure
+approfondie montre autre chose : **le défaut était un défaut de PRODUCTION**, et
+la consigne autorisait sa correction dans le périmètre ARB-46. Il a été corrigé.
+
+**Cause, lue dans la source** (`sqflite_common-2.5.6/lib/src/database_mixin.dart`) :
+l.1145 `else if (options.version! < oldVersion)` n'exécute `onDowngrade` **que
+s'il est non nul** ; l.1159 `if (oldVersion != options.version) await
+setVersion(...)` s'exécute **inconditionnellement**. Le dépôt ne déclarait aucun
+`onDowngrade` ⇒ branche vide, puis réécriture de la version.
+
+**Ce n'était pas inévitable** : la sonde D1.b mesure qu'un `onDowngrade` qui
+lève laisse **version ET données intactes** (la transaction d'ouverture est
+annulée, `setVersion` jamais atteint).
+
+**Conséquences mesurées AVANT correction, sur le chemin de production réel** :
+`user_version` réécrit à 6, `meta.version_schema` laissé à 7, base figée dans un
+état incohérent, aucune exception levée.
+
+**Correction — strictement le raccordement** :
+1. `onDowngrade` qui refuse, ajouté aux options d'ouverture de `DepotSqlite` ;
+2. garde `PRAGMA user_version > kVersionSchema` en tête de `migrerSchema`
+   (couvre tout appelant direct : outils, tests, restaurateur).
+
+**Pas de downgrade destructif** : ce n'est pas `onDatabaseDowngradeDelete`, rien
+n'est supprimé ni recréé. **Pas de modification silencieuse de version** :
+D2.b mesure l'inverse. **Pas de refonte SQLite** : deux ajouts localisés.
+
+## 19.11 — §2 de la consigne : restauration v5, les quatre situations
+
+Démontrées sur `restaurerDepuisInstantane` (le chemin de l'écran), jamais sur
+`migrerVersV6` directement.
+
+| Cas | Attendu | Mesuré |
+|---|---|---|
+| **A** tables `c56_*` vides | restauration fidèle | **+3 verts** : effectivité (tables historiques présentes), source inchangée octet par octet, contre-épreuve non-refus |
+| **B** format authentiquement identifiable | fidèle, `version_contenu` **lu dans le contenu** | **+3 verts** : version établie depuis `format`, relations et identités préservées, source intacte |
+| **C** sans format | refus non destructif | **+5 verts** : refus explicite, **aucune version inventée**, source intacte, données locales intactes, aucun `_bak`, `integrity_check` ok |
+| **D** format inconnu (`t0-v99`) | refus non destructif | **+5 verts** : refus nommant `t0-v99` **et** `t0-v1`, format non réinterprété, source intacte, données et intégrité intactes, **contre-épreuve** : même fichier en `t0-v1` **passe** |
+
+## 19.12 — §4 de la consigne : persistance T₀ (L2-2.3)
+
+`lib/services/persistance_t0.dart` — module **ADDITIF**, aucun mécanisme IA touché.
+
+* `capturer()` exécute **tout** dans `DepotSqlite.transaction` : contrôle
+  d'existence, écriture des 5 tables, vérification des comptes. Une seule unité
+  de travail ⇒ aucune écriture partielle possible.
+* **`StatutCaptureT0` est un ENUM, pas un booléen** : `insere` / `dejaPresent` /
+  `divergenceIdentite` / `empreinteDejaUtilisee` / `refuse`. Confondre écriture
+  et répétition ferait croire à une écriture qui n'a pas eu lieu.
+* Ordre conforme aux FK : `contenu_parametres` → `pronostic_initial` →
+  `parametre_fige` → `score_brut` / `score_normalise`.
+* **Aucun `INSERT OR REPLACE`** : l'immuabilité est portée par la **contrainte**,
+  pas par la discipline de l'appelant. T10 le mesure par une insertion directe
+  qui contourne le service.
+* `version_contenu` = `kVersionFormatInstantaneT0`, **jamais inventée**.
+  `version_schema` stockée = celle de l'instantané, pas `kVersionSchema`.
+* **Vérification des comptes RELUE en base** dans la même transaction : un compte
+  inattendu lève et annule tout. On n'annonce jamais une capture partielle.
+
+**Adaptateur ajouté** (additif) : `requeteBrute` / `executerSqlBrut` n'acceptaient
+**aucun argument**, ce qui aurait imposé de concaténer du SQL à partir de données
+de course. Deux accesseurs paramétrés passent par le **même `_executeur`**, donc
+la même zone transactionnelle — aucun chemin parallèle.
+
+**Défaut auto-détecté dans mes propres preuves** : le premier montage de T2 posait
+un piège violant une FK (code 787) ; le piège était donc impossible. Reconstruit
+sous une identité valide, l'échec survenant **après** les trois premières
+écritures — ce qui rend la mesure de rollback réellement significative (elle
+remonte jusqu'à la **première** écriture).
+
+## 19.13 — Ce que §19 ne démontre toujours pas
+
+* **`[NON EXERCÉ]`** : un échec survenant **après toutes** les écritures (sur la
+  vérification des comptes elle-même). L2-2.13 reste donc **PARTIEL**.
+* **`[NON EXERCÉ]`** : un cycle de vie applicatif complet (arrêt du processus) ;
+  T6 mesure fermeture/réouverture d'instance. L2-2.16 reste **PARTIEL**.
+* **`[NON EXERCÉ]`** : une liste de non-partants **NON VIDE** — `ZtPartant`
+  n'offre aucun moyen de la fabriquer (champ dérivé par le moteur).
+* **`[NON MESURABLE EN L'ÉTAT]`** : les vérifications sur appareil Android réel.
+
+**Fin du §19 — ARB-46.**

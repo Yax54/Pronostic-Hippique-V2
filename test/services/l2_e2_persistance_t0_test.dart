@@ -31,6 +31,7 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart'
     show ScoresCriteres;
 import 'package:pronostic_hippique/services/instantane_t0.dart';
 import 'package:pronostic_hippique/services/persistance_t0.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Construit un instantané T₀ COHÉRENT (empreinte calculée depuis le contenu).
@@ -679,5 +680,64 @@ void main() {
       reason: '★ aucune métadonnée d\'apprentissage ne doit être écrite par '
           'la persistance T₀ (mesuré : ${cles.map((r) => r['cle']).toList()})',
     );
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  T9b — L2-2.8 : non-contamination au niveau des PRÉFÉRENCES IA
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  //  ⚠️ T9 mesure les TABLES. `ia_poids_v3`, `nbMisesAJour` et la calibration
+  //     ne vivent PAS en SQLite : ce sont des clés SharedPreferences
+  //     (`backup_service.dart:406`). Une capture qui les modifierait ne
+  //     changerait AUCUNE table, et T9 ne le verrait pas. Ce test comble
+  //     exactement ce trou, et c'est la formulation littérale de L2-2.8.
+  test('T9b — ni ia_poids_v3, ni nbMisesAJour, ni la calibration ne bougent',
+      () async {
+    // État IA de référence, avec des valeurs NON RONDES et reconnaissables.
+    const poidsInitial =
+        '{"forme":0.0813,"gains":0.0729,"record":0.1104,"nbMisesAJour":347}';
+    const calibrationInitiale = '1.3741';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'ia_poids_v3': poidsInitial,
+      'calibrationScore': calibrationInitiale,
+      'ia_nb_apprentissages': 347,
+      'ia_seuil_precision': '0.6180339',
+    });
+
+    final prefsAvant = await SharedPreferences.getInstance();
+    final empreinteAvant = <String, Object?>{
+      for (final k in prefsAvant.getKeys()) k: prefsAvant.get(k),
+    };
+    expect(empreinteAvant['ia_poids_v3'], poidsInitial,
+        reason: '★ préalable : la préférence doit exister AVANT la capture, '
+            'sinon « inchangée » serait vrai par vacance');
+    expect(empreinteAvant, isNotEmpty);
+
+    // Trois captures : une acceptée, une répétition, une divergence refusée.
+    await persistance.capturer(construire());
+    await persistance.capturer(construire());
+    await persistance.capturer(construire(decalage: 4.4));
+
+    // ★ Aucune clé n'a été ajoutée, retirée, ni modifiée.
+    final prefsApres = await SharedPreferences.getInstance();
+    final empreinteApres = <String, Object?>{
+      for (final k in prefsApres.getKeys()) k: prefsApres.get(k),
+    };
+
+    expect(
+      empreinteApres.keys.toSet(),
+      empreinteAvant.keys.toSet(),
+      reason: '★ aucune clé de préférence ne doit apparaître ni disparaître',
+    );
+    for (final k in empreinteAvant.keys) {
+      expect(
+        empreinteApres[k],
+        empreinteAvant[k],
+        reason: '★ la préférence IA « $k » a été MODIFIÉE par la persistance '
+            'T₀ : c\'est exactement la contamination que L2-2.5 interdit. '
+            'Un instantané est une donnée de mesure, jamais une entrée '
+            'd\'apprentissage.',
+      );
+    }
   });
 }

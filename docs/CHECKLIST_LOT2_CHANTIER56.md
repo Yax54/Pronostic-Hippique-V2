@@ -363,3 +363,70 @@ contenus `c56_*` **sans champ `format`** n'est pas encore prouvée. Le code la
 **refuserait** (`kMotifRefusV6VersionAbsente`, refus non destructif, instantané
 jamais écrit) — c'est **déduit** du code, pas **mesuré** sur le chemin de
 restauration. **Cette preuve reste à faire**, et n'est pas comptée ci-dessus.
+
+---
+
+## 10. Actualisation finale ARB-46 — statuts exacts et décompte
+
+**Le décompte reste 52** (É2 = 18, É3 = 9, É5 = 15, É6 = 10). Les preuves
+ARB-46 restent **hors décompte** (§9.4 et §11 ci-dessous).
+
+### 10.1 — Décompte exact, par statut
+
+| Statut | Nombre | Identifiants |
+|---|---|---|
+| **VALIDÉ** | **9** | L2-2.1, L2-2.2, L2-2.3, L2-2.4, L2-2.5, L2-2.6, L2-2.7, L2-2.8, L2-2.11 |
+| **PARTIEL** | **2** | L2-2.13 (rollback mesuré ; le point d'échec après **toutes** les écritures reste à exercer), L2-2.16 (redémarrage mesuré sur une instance unique, pas sur cycle applicatif complet) |
+| **À FAIRE** | **41** | L2-2.9, L2-2.10, L2-2.12, L2-2.14, L2-2.15, L2-2.17, L2-2.18, **É3 entier (9)**, **É5 entier (15)**, **É6 entier (10)** |
+| **TOTAL** | **52** | — |
+
+⚠️ **Aucune exigence n'est déclarée validée sur la seule présence de son
+code.** Chacune des 9 validées cite la preuve exécutée qui l'établit.
+
+### 10.2 — Traçabilité exigence → preuve (les 9 validées)
+
+| ID | Preuve exécutée | Ce qui est mesuré |
+|---|---|---|
+| L2-2.1 | `l2_e2_identite_numerique_test.dart` | méthode sœur en ajout pur, `analyserCourse` inchangé |
+| L2-2.2 | `l2_e2_instantane_t0_test.dart` | modèle + sérialisation symétrique, 11 champs |
+| L2-2.3 | `l2_e2_persistance_t0_test.dart` **T1** | 5 tables écrites, compte annoncé = compte réel |
+| L2-2.4 | idem **T3 + T5** | immuabilité (le premier gagne) et idempotence, **distinguées** |
+| L2-2.5 | idem **T9 + T9b** | tables d'apprentissage/ELO **et** préférences IA inchangées |
+| L2-2.6 | `l2_e2_identite_numerique_test.dart` | identité 1e-9, non tautologique (contre-épreuve REC2) |
+| L2-2.7 | `l2_e2_reproductibilite_champ_test.dart` **T2.a/b/c** | bruts relus **depuis la base** = production à 1e-9 |
+| L2-2.8 | `l2_e2_persistance_t0_test.dart` **T9b** | `ia_poids_v3`, `nbMisesAJour`, calibration **inchangés** |
+| L2-2.11 | `l2_e2_reproductibilite_champ_test.dart` **T6.a/b/c** | numéros, nombre de partants, non-partants conservés |
+
+### 10.3 — Pourquoi L2-2.13 et L2-2.16 ne sont que PARTIEL
+
+* **L2-2.13** — T2 mesure un échec survenant **après** trois écritures
+  (contenu, pronostic, paramètres) et démontre qu'aucune ligne ne survit,
+  **y compris la première**. Ce qui n'est pas exercé : un échec survenant
+  après **toutes** les écritures (donc sur la vérification des comptes
+  elle-même). Le mécanisme est le même, mais la preuve n'est pas faite.
+* **L2-2.16** — T6 mesure fermeture/réouverture d'une **instance de dépôt**
+  sur le même fichier. Ce n'est pas un cycle de vie applicatif complet
+  (arrêt du processus). L'exigence n'est donc pas pleinement établie.
+
+### 10.4 — L2-2.11 : limite déclarée
+
+Le cas d'une liste de non-partants **NON VIDE** n'est pas exercé :
+`ZtPartant` n'offre aucun moyen de déclarer un non-partant, le champ étant
+**dérivé** par le moteur (`ia_pronostic_engine.dart:375`). T6.b mesure donc la
+conservation sur la liste réelle. **Le cas non vide reste à démontrer.**
+
+---
+
+## 11. Preuves ARB-46 — HORS DÉCOMPTE DES 52 (récapitulatif mesuré)
+
+| Suite | Résultat `[MESURÉ]` | Objet |
+|---|---|---|
+| `l2_e2_migration_v6_test.dart` | **+24** | P1–P9 : migration v5→v6, v4→v6, création directe, équivalence, historique, identifiants, contraintes, versionnement, rollback, intégrité |
+| `e4c_migration_v4_v5_test.dart` | **+28** | preuves historiques LOT 1, harnais adapté, **aucune assertion supprimée** |
+| `e4_d_conformite_schema_v5_test.dart` | **+7** | **fichier non modifié** |
+| `l2_e2_downgrade_sqflite_test.dart` | **+8** | D1.a/b cause+viabilité, D2.a–f chemin de **production** |
+| `l2_e2_restauration_v5_test.dart` | **+16** | A/B/C/D sur `restaurerDepuisInstantane` |
+| `l2_e2_persistance_t0_test.dart` | **+13** | T1–T11, T9b |
+| `l2_e2_reproductibilite_champ_test.dart` | **+6** | T2.a/b/c, T6.a/b/c |
+| `l2_e2_instantane_t0` + `adaptateur_identite` + `identite_numerique` | **+74** | étapes 1–2, non-régression |
+| **TOTAL** | **+176** | 0 échec, 0 skip ajouté |
