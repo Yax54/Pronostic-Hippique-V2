@@ -262,14 +262,27 @@ class IaPronosticEngine {
     // 1) La production d'abord : les partants sont ceux de `analyserCourse`.
     final partants = analyserCourse(course, poidsOverride: poidsOverride);
 
-    // 2) Paramètres EFFECTIFS, relus comme la production les lit. Si
-    //    `analyserCourse` a rendu une liste vide (course sans partant), aucune
-    //    capture n'a de sens : il n'y a rien à mesurer.
+    // 2) Aucun partant ⇒ AUCUNE capture.
+    //    Un instantané à 0 partant prétendrait décrire un champ qui n'existe
+    //    pas : il serait une donnée de mesure FAUSSE. On refuse explicitement,
+    //    avec un motif distinct de celui de l'identité, pour que le diagnostic
+    //    ne confonde pas « identité indéterminable » et « rien à mesurer ».
+    if (partants.isEmpty) {
+      return CaptureT0(
+        partants: const <ZtPartant>[],
+        instantane: null,
+        motifSansCapture: kMotifCaptureChampVide,
+        diagnosticSansCapture:
+            'Course sans partant : aucune mesure à capturer.',
+      );
+    }
+
+    // 3) Paramètres EFFECTIFS, relus comme la production les lit.
     final poidsGlobaux = poidsOverride ?? IaMemoryService.instance.poids;
     final poidsEffectifs =
         poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
 
-    // 3) Identité canonique — par l'ADAPTATEUR DÉDIÉ (ARB-46), qui réutilise
+    // 4) Identité canonique — par l'ADAPTATEUR DÉDIÉ (ARB-46), qui réutilise
     //    `cleCourseIdentite()` sans en reproduire l'algorithme. Aucune
     //    troisième convention n'est introduite ici.
     //    Une résolution refusée (date absente, ancre illisible, contradiction,

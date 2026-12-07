@@ -599,6 +599,11 @@ class CaptureT0 {
 /// sources, numéro non strictement positif). Aucune identité n'est inventée.
 const String kMotifCaptureIdentiteIndeterminee = 'identite_indeterminee';
 
+/// Motif de refus : la course n'a AUCUN partant. Il n'y a rien à mesurer, donc
+/// aucune référence T₀ n'est produite — plutôt qu'un instantané vide qui
+/// prétendrait décrire un champ qui n'existe pas.
+const String kMotifCaptureChampVide = 'champ_vide';
+
 // ⚠️ AUCUNE FONCTION DE CLÉ DE COURSE N'EST DÉFINIE ICI.
 //
 //  Un premier jet avait introduit `cleCourseCanonique()`, qui REPRODUISAIT le
