@@ -161,26 +161,26 @@ Document unique de suivi et de clôture du LOT 2.
 
 | ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
 |---|---|---|---|---|---|---|---|
-| **L2-5.1** | Moteur `contrôle(course, instantane)` : charge les poids **depuis l'instantané**, appelle `_calculerScoreBrutEtCriteres`, ajoute **λ·E (= 0)** avant normalisation, normalise avec `min_s`/`max_s`/`range_s`/`ratio_norme` de l'instantané | `C-PT:857-867` | **À FAIRE** | `ia_pronostic_engine.dart` (méthode sœur) | — | tests L2-5.5 → L2-5.15 | Implémenter la chaîne |
-| **L2-5.2** | `ia_poids_v3` **jamais écrit** ; l'apprentissage normal **n'est pas gelé** | `C-PT:869`, `C-PF:512-647` | **À FAIRE** | `ia_memory_service.dart` **lecture seule** | — | L2-5.6, L2-5.7 | Vérifier l'absence de tout écrivain |
-| **L2-5.3** | **Garde-fou** : écart entre rejeu et brut conservé **≠ 0 ⇒ ARRÊTER** | `C-PT:866` | **À FAIRE** | moteur | — | L2-5.15 | La reproductibilité devient une assertion **à chaque calcul** |
-| **L2-5.4** | **Triple distinction** : rejeu de T₀ reproduit les valeurs initiales ; actualisation utilise les données factuelles admissibles avec paramètres **figés** | consigne §6 | **À FAIRE** | moteur | — | L2-5.5 → L2-5.9 | — |
+| **L2-5.1** | Moteur `contrôle(course, instantane)` : charge les poids **depuis l'instantané**, appelle `_calculerScoreBrutEtCriteres`, ajoute **λ·E (= 0)** avant normalisation, normalise avec `min_s`/`max_s`/`range_s`/`ratio_norme` de l'instantané | `C-PT:857-867` | **VALIDÉ** | `ia_pronostic_engine.dart` (méthode sœur) | — | tests L2-5.5 → L2-5.15 | Implémenter la chaîne |
+| **L2-5.2** | `ia_poids_v3` **jamais écrit** ; l'apprentissage normal **n'est pas gelé** | `C-PT:869`, `C-PF:512-647` | **VALIDÉ** | `ia_memory_service.dart` **lecture seule** | — | L2-5.6, L2-5.7 | Vérifier l'absence de tout écrivain |
+| **L2-5.3** | **Garde-fou** : écart entre rejeu et brut conservé **≠ 0 ⇒ ARRÊTER** | `C-PT:866` | **VALIDÉ** | moteur | — | L2-5.15 | La reproductibilité devient une assertion **à chaque calcul** |
+| **L2-5.4** | **Triple distinction** : rejeu de T₀ reproduit les valeurs initiales ; actualisation utilise les données factuelles admissibles avec paramètres **figés** | consigne §6 | **VALIDÉ** | moteur | — | L2-5.5 → L2-5.9 | — |
 
 ### 4.2 Sous-exigences — les 11 tests du plan
 
 | ID | Exigence | Contrat | Statut | Preuve | Travail restant |
 |---|---|---|---|---|---|
-| **L2-5.5** | **T1** — créer le pronostic initial, conserver ses paramètres effectifs | `C-PT:876` | **À FAIRE** | `test/services/l2_e5_controle_test.dart` | — |
-| **L2-5.6** | **T2** — déclencher un **apprentissage normal** entre t₀ et t | `C-PT:877` | **À FAIRE** | idem | — |
-| **L2-5.7** | **T3** — le moteur IA initial **poursuit normalement** son apprentissage | `C-PT:878` | **À FAIRE** | idem | — |
-| **L2-5.8** | **T4** — le contrôle utilise **exclusivement** les paramètres conservés | `C-PT:879` | **À FAIRE** | idem | — |
-| **L2-5.9** | **T5** — le différentiel est **identique** à celui obtenu **sans** modification intermédiaire (non-fuite) | `C-PT:880` | **À FAIRE** | idem | **Test de non-fuite** |
-| **L2-5.10** | **T6 — Poids** : `ia_poids_v3` / `poidsParDiscipline` modifiés entre t₀ et t ⇒ contrôle **inchangé** | `C-PT:884` | **À FAIRE** | idem | — |
-| **L2-5.11** | **T7 — Calibration** : `IaCalibrationRegistry` modifiée ⇒ identité de la confiance **reproduite** | `C-PT:885` | **À FAIRE** | idem | — |
-| **L2-5.12** | **T8 — Seuils** : `ia_seuils_v1` modifiés ⇒ libellé **reproduit depuis l'instantané** | `C-PT:886` | **À FAIRE** | idem | — |
-| **L2-5.13** | **T9 — `mouvCote` / fenêtre 30 min** : un mouvement **postérieur** à t₀ n'entre **pas** dans le contrôle | `C-PT:887` | **À FAIRE** | idem | — |
-| **L2-5.14** | **T10 — `_dernierDiagnosticDiscipline`** : non perturbé de façon observable (`[S5]`) | `C-PT:888` | **À FAIRE** | idem | Mesure conjointe avec L2-2.10 |
-| **L2-5.15** | **T11 — Garde-fou** : altération volontaire d'un paramètre ⇒ le garde-fou **déclenche** | `C-PT:889` | **À FAIRE** | idem | Test **falsifiable** : sans altération, il ne déclenche pas |
+| **L2-5.5** | **T1** — créer le pronostic initial, conserver ses paramètres effectifs | `C-PT:876` | **VALIDÉ** | `l2_e5_controle_test.dart` T1a/T1b + `l2_e5_sqlite_reproductibilite_test.dart` Q1/Q2 | — |
+| **L2-5.6** | **T2** — déclencher un **apprentissage normal** entre t₀ et t | `C-PT:877` | **VALIDÉ** | `l2_e5_controle_test.dart` T2 + `l2_e5_sqlite_reproductibilite_test.dart` Q3 | — |
+| **L2-5.7** | **T3** — le moteur IA initial **poursuit normalement** son apprentissage | `C-PT:878` | **VALIDÉ** | `l2_e5_controle_test.dart` T3 + Q3 (mesure du delta effectif `[MESURÉ]` 8,548994e-3) | — |
+| **L2-5.8** | **T4** — le contrôle utilise **exclusivement** les paramètres conservés | `C-PT:879` | **VALIDÉ** | `l2_e5_controle_test.dart` T4 + Q4/Q6 (contre-épreuve discriminante) | — |
+| **L2-5.9** | **T5** — le différentiel est **identique** à celui obtenu **sans** modification intermédiaire (non-fuite) | `C-PT:880` | **VALIDÉ** | `l2_e5_controle_test.dart` T5 + Q3/Q6 | — |
+| **L2-5.10** | **T6 — Poids** : `ia_poids_v3` / `poidsParDiscipline` modifiés entre t₀ et t ⇒ contrôle **inchangé** | `C-PT:884` | **VALIDÉ** | `l2_e5_controle_test.dart` T6 + Q4/Q6 (`poidsParDiscipline` muté, 4 niveaux mesurés) | — |
+| **L2-5.11** | **T7 — Calibration** : `IaCalibrationRegistry` modifiée ⇒ identité de la confiance **reproduite** | `C-PT:885` | **VALIDÉ** | `l2_e5_controle_test.dart` T7 + Q2/Q4 (confiance à 1e-9) | — |
+| **L2-5.12** | **T8 — Seuils** : `ia_seuils_v1` modifiés ⇒ libellé **reproduit depuis l'instantané** | `C-PT:886` | **VALIDÉ** | `l2_e5_controle_test.dart` T8 + Q2/Q4 (`libelleRang1`) | — |
+| **L2-5.13** | **T9 — `mouvCote` / fenêtre 30 min** : un mouvement **postérieur** à t₀ n'entre **pas** dans le contrôle | `C-PT:887` | **VALIDÉ** | `l2_e5_mouvcote_test.dart` P1/P2 + **ARB-51** `l2_e5_arb51_test.dart` A→I + Q8 | — |
+| **L2-5.14** | **T10 — `_dernierDiagnosticDiscipline`** : non perturbé de façon observable (`[S5]`) | `C-PT:888` | **VALIDÉ** | `l2_e5_controle_test.dart` T10 | — |
+| **L2-5.15** | **T11 — Garde-fou** : altération volontaire d'un paramètre ⇒ le garde-fou **déclenche** | `C-PT:889` | **VALIDÉ** | `l2_e5_controle_test.dart` T11 (falsifiable : intact ⇒ non ; altéré ⇒ oui) | — |
 
 **Total É5 : 4 principales + 11 sous-exigences = 15**
 
@@ -514,12 +514,63 @@ historique de l'état ARB-46, non comme état courant.
 |---|---|---|
 | **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18, chacune avec preuve citée au §13.4 |
 | **VALIDÉ — É3** | **9** | L2-3.1 → L2-3.9, chacune avec preuve citée au §3.2 et au registre ARB-49 |
-| **PARTIEL — É2** | **0** | — |
-| **À FAIRE — É5** | **15** | L2-5.1 → L2-5.15 |
+| **VALIDÉ — É5** | **15** | L2-5.1 → L2-5.15, chacune avec preuve **exécutée** citée au §14.6 |
+| **PARTIEL** | **0** | — |
 | **À FAIRE — É6** | **10** | L2-6.1 → L2-6.10 |
 | **TOTAL** | **52** | 18 + 9 + 15 + 10 |
 
-**Décompte à jour : 27 / 52 validées** (18 É2 + 9 É3), le reste à faire.
+**Décompte à jour : 42 / 52 validées** (18 É2 + 9 É3 + 15 É5), reste É6 (10).
+
+`[MESURÉ]` Non-régression des cinq harnais É5, une seule exécution :
+`flutter test` sur `l2_e5_controle_test.dart`, `l2_e5_mouvcote_test.dart`,
+`l2_e5_extractions_reference_test.dart`, `l2_e5_arb51_test.dart`,
+`l2_e5_sqlite_reproductibilite_test.dart` → **`+100: All tests passed!`**
+`flutter analyze` sur les fichiers É5 → **`No issues found!`**
+
+### 13.3.1 — Ce qui a changé dans ce décompte, et pourquoi il n'est pas gonflé
+
+Le décompte était figé à **27/52** alors que des preuves existaient déjà. Les
+**15 exigences É5** passent à `VALIDÉ` sur preuves **exécutées**, et non sur
+présence de code :
+
+| Bloc de preuves | Commit | Fichier | Vert |
+|---|---|---|---|
+| §1 — deux extractions contre référence indépendante | `9a3baa8` | `l2_e5_extractions_reference_test.dart` | +32 |
+| §2 — `mouvCote` : gel en rejeu, actualisation en actualisation | `e6c22c7` | `l2_e5_mouvcote_test.dart` (+ T9 réaligné) | +9 |
+| **ARB-51** — admissibilité temporelle de R (A→I) | `300f7c3` | `l2_e5_arb51_test.dart` | +27 |
+| Chaîne de contrôle T1→T11 | `b659a7c`/`e6c22c7` | `l2_e5_controle_test.dart` | — |
+| **Reproductibilité SQLite + non-contamination** (Q1→Q8) | `4f86d63` | `l2_e5_sqlite_reproductibilite_test.dart` | +8 |
+
+**Aucune exigence de raccordement n'est validée sur la seule présence d'un
+service isolé.** L2-5.1 → L2-5.15 portent sur le **moteur de contrôle** et son
+instantané, dont l'existence opérationnelle est mesurée par les cinq harnais
+ci-dessus. Les **quatre raccordements applicatifs** (§14.4) restent, eux,
+**NON RÉALISÉS** et ne sont comptés dans aucune des 15 : ils font l'objet du
+§14.6.2 ci-dessous, séparément.
+
+### 13.3.2 — Preuves ARB-51, identifiables séparément
+
+Exigence de traçabilité : les preuves ARB-51 ne doivent pas être noyées dans
+celles d'É5.
+
+| Contre-épreuve | Objet | Test | Mesure |
+|---|---|---|---|
+| **A** | rejeu T₀ inchangé malgré mouvements ultérieurs | `A1`–`A3` | rejeu identique |
+| **B** | acquis avant T−10 ⇒ admissible dans la fenêtre de R | `B1`–`B2` | `admissible`, égalité admise |
+| **C** | **exactement à T−10** ⇒ admissible | `C1` | `diff >= 0 && diff <= 30` |
+| **D** | après T−10 ⇒ exclu du calcul verrouillé | `D1`–`D3` | `exclu` |
+| **E** | admissible suivi de hors délai ⇒ **conservation de la référence admissible** | `E1`–`E2` | dernier admissible RETENU |
+| **F** | acquisition temporellement indéterminée ⇒ aucune admissibilité artificielle | `F1`–`F5` | `indetermine` (sentinelle an 2000, epoch 0, horodatages incohérents) |
+| **G** | calcul tardif ⇒ aucune fuite temporelle | `G1`–`G3` | verdict dépend de `instantReference`, pas de l'horloge |
+| **H** | comportement historique de `scoreCritereR` et `estDansFenetre` **intact** | `H1`–`H5` | signatures et sémantique inchangées |
+| **I** | acquisition PMU maintenue après verrouillage et après validation d'un pari | `I1`–`I3` | acquisition non interrompue |
+
+**Distinction brute / effective mesurée (H4, B2)** : `IaPoidsAdaptatifs.defaut().mouvCote`
+= **0.06** (table BRUTE, Σ = 1.26) ; `IaMemoryService.instance.poids.mouvCote`
+après reset = **0.04363636363636364** (table EFFECTIVE, Σ = 1.0). L'instantané
+ne capture **que** des poids effectifs : `poidsComplets['mouvCote']` vaut
+`0.0436363…`, **jamais** `0.06`. Les calculs de contrôle utilisent donc bien
+les poids **effectifs**, comme le contrat l'exige.
 `[MESURÉ]` `test/services/l2_e3_externe_test.dart` → **`+43: All tests passed!`**
 
 **Le dépassement du §10.1 s'explique, et n'est pas un glissement.** Le §10.1
@@ -798,6 +849,61 @@ concernées du chantier 56 — **aucune n'est réalisée à ce tour**) :
   `kPurgeE1CActivee = false` : **inchangés**. β = 1, λ = 0. Les 18
   coefficients externes restent **non démontrés et non activés**.
 - Aucun push. Branche `main` unique. LOT 3 non engagé.
+
+### 14.6.1 — Preuves É5, exigence par exigence (preuves EXÉCUTÉES)
+
+| ID | Test(s) qui la démontrent | Ce qui est mesuré, pas seulement affirmé |
+|---|---|---|
+| **L2-5.1** | `T1a`, `T1b`, `Q1`, `Q2` | les poids viennent de l'instantané ; λ·E = 0 ; normalisation avec `min_s`/`max_s`/`range_s`/`ratio_norme` **figés** |
+| **L2-5.2** | `Q5`, `Q7`, `T9b` (É2) | recensement statique : **un seul** écrivain de `ia_poids_v3` (`ia_memory_service.dart:3228`, dans `_save()`) ; le contrôle n'écrit rien, ni en rejeu ni en actualisation |
+| **L2-5.3** | `T11` | garde-fou **falsifiable** : intact ⇒ ne déclenche pas ; altéré ⇒ déclenche. `ecartRejeuBruts < 1e-9` sur un rejeu issu du disque (`Q2`) |
+| **L2-5.4** | `T5`, `T9`, `Q3`, `Q6`, `Q8` | rejeu = valeurs initiales ; actualisation = données factuelles admissibles, paramètres figés ; apprentissage indépendant |
+| **L2-5.5** | `T1a`, `T1b`, `Q1`, `Q2` | paramètres effectifs égaux à ceux réellement consommés par la production (`equals` sur les 19 clés) |
+| **L2-5.6** | `T2`, `Q3` | apprentissage déclenché par `enregistrerResultat`, point d'entrée de **production** |
+| **L2-5.7** | `T3`, `Q3` | `[MESURÉ]` delta effectif « forme » = **8,54899403141643e-3** après 12 courses ; `poidsParDiscipline` créée par l'apprentissage lui-même |
+| **L2-5.8** | `T4`, `Q4`, `Q6` | contre-épreuve **discriminante** : les poids COURANTS produisent un résultat **différent** de celui des FIGÉS |
+| **L2-5.9** | `T5`, `Q3`, `Q6` | non-fuite : rejeu identique malgré apprentissage (`Q3`) et malgré mutation réelle du disque (`Q6`) |
+| **L2-5.10** | `T6`, `Q4`, `Q6` | `poidsParDiscipline` mutée au niveau **exact** `[trot_attele]['forme']` ; 4 niveaux mesurés séparément (global / discipline / effectif / figé) |
+| **L2-5.11** | `T7`, `Q2`, `Q4` | confiance reproduite à 1e-9 depuis la calibration **figée** |
+| **L2-5.12** | `T8`, `Q2`, `Q4` | `libelleRang1` identique malgré modification de `ia_seuils_v1` |
+| **L2-5.13** | `P1`–`P3`, `P2.1`, **ARB-51** `A`→`I`, `Q8` | gel en rejeu / actualisation bornée à T−10 et à la fenêtre de R ; admissibilité **déclarée séparément** |
+| **L2-5.14** | `T10` | `_dernierDiagnosticDiscipline` non perturbé de façon observable |
+| **L2-5.15** | `T11` | garde-fou falsifiable, dans les deux sens |
+
+**Aucun `skip`, aucune assertion affaiblie, aucun attendu adapté.** Les sept
+erreurs de harnais commises et corrigées pendant ce tour sont **conservées
+dans le fichier de test** lui-même, avec leur mesure :
+
+1. comparaison de `Set` par **identité** (`Set` n'override pas `==`) ⇒ `Infinity` fictif ;
+2. mutateur `appliquerPoidsPourTest` **inventé** ⇒ inexistant ;
+3. pollution du singleton entre tests (`setMockInitialValues` ne vide pas la RAM) ⇒ corrigée par `recharger()` + **préalable asserté** ;
+4. mutation d'un champ **global** sans effet sur le poids **effectif** d'une discipline ⇒ mutation portée sur `poidsParDiscipline` ;
+5. `num` affecté à `double` ;
+6. `await` sur une méthode rendant `void` (`chargerMouvementsDepuisMapIsolate`) ;
+7. horodatages sérialisés en **ISO8601** alors que le désérialiseur attend des **epoch millisecondes** ⇒ entrée silencieusement ignorée par le `try` du service, détectée par le préalable `scoreCritereR != null`.
+
+### 14.6.2 — Les quatre raccordements applicatifs : état **NON RÉALISÉ**
+
+Contrairement aux 15 exigences ci-dessus, ces quatre points **ne sont pas**
+démontrés et ne sont comptés dans **aucun** statut validé. Ils restent à faire :
+
+| Raccordement | État | Ce qui manque |
+|---|---|---|
+| `CycleT0` sur un vrai chemin de production | **À FAIRE** | `CycleT0` a été **exercé** (Q1–Q6), mais **aucun appelant de production** ne l'invoque encore. Un service isolé n'est pas un raccordement. |
+| `calculerDisponibiliteT10` sur le mécanisme de qualification | **À FAIRE** | la fonction existe (`lecture_externe_t0.dart:145`) ; son branchement sur la qualification n'est pas fait |
+| Acquisition PMU indépendante de la validation des paris | **À FAIRE** | doctrine §48.5 établie ; le découplage effectif n'est pas démontré |
+| Verrouillage effectif IA + PMU à T−10 | **À FAIRE** | le verrou existe côté contrôle ; son application conjointe IA+PMU reste à brancher |
+
+Les **six appelants historiques** ne sont pas modifiés. Aucun écran LOT 3
+n'est touché.
+
+### 14.6.3 — Contre-épreuves PMU (`PMU-1` → `PMU-7`) : **AUCUNE EXÉCUTÉE**
+
+Les sept contre-épreuves dont les textes figurent au §2 (`PMU-1` → `PMU-7`)
+n'ont **pas** été exécutées dans ce tour. Elles ne sont comptées nulle part.
+Élément de clarification déjà acquis (§14.5) : le verrouillage porte sur le
+**pronostic**, jamais sur l'**acquisition**, et la faculté de parier reste
+indépendante du verrouillage du pronostic.
 
 ---
 
