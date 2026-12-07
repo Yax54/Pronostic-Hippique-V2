@@ -714,17 +714,41 @@ class IaPronosticEngine {
   //       chemin de production, il ne prétend pas l'être.
   //     • Aucune écriture : ni `_poids`, ni `ia_poids_v3`, ni ELO, ni archive.
   //
-  //   ── LE CRITÈRE R (mouvCote) EST FIGÉ, ET C'EST DÉLIBÉRÉ ──────────────
+  //   ── LE CRITÈRE R (mouvCote) : FIGÉ EN REJEU, ACTUALISABLE EN ACTUALISATION
   //
-  //     `p.scoreMouvementCote` est RESTAURÉ depuis
-  //     `instantane.bruts[].criteres.mouvCote`, c'est-à-dire depuis la preuve
-  //     temporelle authentique capturée à T₀. Un mouvement de cote observé
-  //     APRÈS T₀ n'entre donc jamais dans le contrôle (L2-5.13), quel que soit
-  //     le mode. Le motif n'est pas « la fenêtre est fermée » : c'est « la
-  //     valeur est figée », ce qui reste vrai même si la fenêtre des 30 min est
-  //     ouverte à l'instant t. Sans valeur capturée pour un numéro, la valeur
-  //     de production est conservée : on ne remplace pas une absence par un
-  //     nombre inventé.
+  //     MESURE QUI A CORRIGÉ UN DÉFAUT DE `b659a7c`. La première version
+  //     restaurait `p.scoreMouvementCote` depuis `instantane.bruts[].criteres
+  //     .mouvCote` dans LES DEUX modes. C'était une lecture trop large de
+  //     L2-5.13 :
+  //
+  //       L2-5.13 (checklist, l.181) : « un mouvement POSTÉRIEUR à t₀ n'entre
+  //       pas dans le contrôle » — cela ne dit rien d'un mouvement ANTÉRIEUR
+  //       au verrou et POSTÉRIEUR à t₀, c'est-à-dire d'un FAIT ADMISSIBLE ;
+  //
+  //       L2-5.4 (checklist, l.165) : « actualisation utilise les DONNÉES
+  //       FACTUELLES ADMISSIBLES avec paramètres FIGÉS » — les faits entrent,
+  //       seuls les paramètres sont figés ;
+  //
+  //       §48.5 (registre) : « le pronostic IA + PMU évolue jusqu'à T−10,
+  //       pari enregistré ou non ». Figer R en actualisation empêcherait
+  //       cette évolution et rendrait M2 structurellement nul sur R à l'É6.
+  //
+  //     COMPORTEMENT RETENU, et mesuré par `l2_e5_mouvcote_test.dart` :
+  //       • REJEU          ⇒ valeur FIGÉE de l'instantané, exclusivement. Un
+  //                          mouvement postérieur à t₀ n'entre jamais, qu'il
+  //                          soit ou non admissible au sens de T−10.
+  //       • ACTUALISATION  ⇒ le mécanisme de PRODUCTION lui-même
+  //                          (`estDansFenetre` + `scoreCritereR`), exactement
+  //                          comme `analyserCourse` l.317-327. Aucune formule
+  //                          n'est recopiée, aucune fenêtre n'est redéfinie :
+  //                          ce sont les deux fonctions publiques existantes.
+  //
+  //     ⚠️ CE QUI N'EST PAS TOUCHÉ : la formule du critère R
+  //        (`MouvementCote.scoreIA`), sa fenêtre de 30 minutes
+  //        (`estDansFenetre`, `diff >= 0 && diff <= 30`) et son poids (0.06).
+  //        Si le mouvement est absent ou la fenêtre fermée, la production rend
+  //        50.0 (neutre) — et le contrôle rend la même chose, puisqu'il appelle
+  //        la même fonction.
   static ResultatControleT0 controlerCourseT0(
     ZtCourse course,
     InstantaneT0 instantane, {
@@ -754,15 +778,37 @@ class IaPronosticEngine {
 
     // ── 3. Entrées du calcul : ELO enrichi par le mécanisme de production
     //    (`enrichirAvecElo`, réutilisé, jamais reproduit), puis critère R
-    //    RESTAURÉ depuis la preuve capturée à T₀.
+    //    selon le MODE (voir le commentaire de méthode ci-dessus).
     final mouvCoteFige = <String, double>{
       for (final b in instantane.bruts) b.numero: b.criteres.mouvCote,
     };
+
+    // Le mécanisme de production n'est sollicité QU'EN actualisation. En rejeu
+    // il n'est même pas appelé : le gel n'est pas un filtre appliqué après
+    // coup, c'est une absence de lecture.
+    final Map<String, double> mouvCoteActuel = <String, double>{};
+    if (mode == ModeControleT0.actualisation) {
+      final courseKey = _buildCourseKey(course);
+      final dansFenetre = CoteTrackerService.instance.estDansFenetre(course);
+      for (final p in course.partants) {
+        final score = dansFenetre
+            ? CoteTrackerService.instance.scoreCritereR(courseKey, p.numero)
+            : null;
+        // Même expression que `analyserCourse` : `score ?? 50.0`.
+        mouvCoteActuel[p.numero] = score ?? 50.0;
+      }
+    }
+
     final partantsEnrichis = <ZtPartant>[
       for (final p in EloService.instance
           .enrichirAvecElo(course.partants, discipline: course.type))
         p.copyWith(
-          scoreMouvementCote: mouvCoteFige[p.numero] ?? p.scoreMouvementCote,
+          // En rejeu : la valeur FIGÉE, ou la valeur de production si le
+          // numéro n'a pas été capturé (on ne remplace pas une absence par un
+          // nombre inventé). En actualisation : le fait admissible.
+          scoreMouvementCote: mode == ModeControleT0.rejeu
+              ? (mouvCoteFige[p.numero] ?? p.scoreMouvementCote)
+              : (mouvCoteActuel[p.numero] ?? p.scoreMouvementCote),
           // Champs de SORTIE neutralisés : aucun des quatre n'est lu par
           // `_calculerScoreBrutEtCriteres` (mesuré, cf. en-tête de
           // `analyserCourseAvecBruts`).

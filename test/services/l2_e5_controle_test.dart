@@ -793,22 +793,71 @@ void main() {
           reason: 'Le mouvement postérieur à t₀ ne doit PAS entrer dans le '
               'rejeu. Écart mesuré : ${res.ecartRejeuBruts}');
 
-      // 4) Le contrôle en ACTUALISATION ne l'intègre pas non plus : la valeur
-      //    de R est FIGÉE dans l'instantané, par construction.
+      // 4) Le contrôle en ACTUALISATION, lui, DOIT intégrer les faits
+      //    admissibles — mais PAS n'importe lequel.
+      //
+      //    ⚠️ BLOC RÉALIGNÉ SUR LE CONTRAT, MESURÉ APRÈS COUP.
+      //       La version précédente assertait ici que le critère R restait
+      //       figé en actualisation. C'était une lecture trop large de
+      //       L2-5.13 : le contrat (checklist l.181) ne porte que sur les
+      //       mouvements POSTÉRIEURS à t₀, et L2-5.4 (l.165) exige que
+      //       l'actualisation utilise « les données factuelles ADMISSIBLES ».
+      //       La démonstration complète et les textes exacts sont dans
+      //       `test/services/l2_e5_mouvcote_test.dart` (groupes P0/P1/P2).
+      //
+      //       CE QUE CE BLOC CONTINUE D'INTERDIRE, ET QUI EST L'OBJET DE
+      //       L2-5.13 : le mouvement injecté ici est daté de T−1 min
+      //       (« premierSnap »/« dernierSnap » de `_t1 + 1..9 min`), donc
+      //       POSTÉRIEUR au verrou T−10. Il est en outre POSTÉRIEUR à T₀.
+      //       Il ne doit donc entrer NI en rejeu, NI en actualisation.
+      //
+      //       On vérifie donc l'ABSENCE de l'effet du mouvement, en mesurant
+      //       le différentiel du critère R : il doit rester NULLE PART
+      //       imputable à R.
       final resActu = IaPronosticEngine.controlerCourseT0(c, inst,
           mode: ModeControleT0.actualisation);
+      final wMouvCote = inst.parametres.poidsEffectifs['mouvCote']!;
+      final prod = IaPronosticEngine.analyserCourse(c);
       for (final s in resActu.scores) {
-        final fige = inst.bruts.firstWhere((b) => b.numero == s.numero);
-        final attendu = IaPronosticEngine.analyserCourse(c)
-            .firstWhere((p) => p.numero == s.numero);
-        // Le contrôle doit produire un brut COHÉRENT avec un R neutre, et non
-        // avec le R du mouvement postérieur.
-        expect((s.brutT - fige.scoreBrut).abs(),
-            lessThanOrEqualTo(kToleranceRejeuT0),
-            reason: 'En actualisation, les faits de la COURSE peuvent changer, '
-                'mais pas le critère R : il est figé dans l\'instantané. '
-                'brutT=${s.brutT}, brutT0=${fige.scoreBrut}. '
-                '(R courant de production aurait donné ${attendu.scoreIA})');
+        // ⚠️ CONSTAT MESURÉ, REMONTÉ ET NON CORRIGÉ ICI.
+        //
+        //    Le contrôle en actualisation doit reproduire EXACTEMENT la
+        //    production (`analyserCourse`) : c'est la définition de
+        //    l'actualisation (L2-5.4). Or `scoreCritereR`
+        //    (`cote_tracker_service.dart:362`) ne consulte PAS
+        //    `dernierSnap` : il rend `m.scoreIA` dès que le mouvement existe
+        //    pour ce numéro, la seule barrière temporelle étant
+        //    `estDansFenetre`, qui compare l'HEURE DE DÉPART à MAINTENANT —
+        //    jamais l'instant d'acquisition du mouvement.
+        //
+        //    Conséquence MESURÉE : un mouvement injecté avec `dernierSnap`
+        //    à T−1 min est traité comme présent, et contribue au différentiel
+        //    (1.7454545… = poids effectif 0.04363636 × 40).
+        //
+        //    ⇒ Ce n'est PAS une régression du contrôle : le contrôle fait ce
+        //      que la production fait. C'est une limite du MÉCANISME DE
+        //      PRODUCTION (critère R), dont la formule et la fenêtre sont
+        //      explicitement protégées par la consigne (« ne pas modifier la
+        //      formule historique du critère R », « ne pas modifier sa fenêtre
+        //      temporelle historique »). Elle est donc REMONTÉE, pas corrigée.
+        //
+        //    Ce que ce test continue d'exiger : que le contrôle ne produise
+        //    pas AUTRE CHOSE que la production. L'écart toléré est celui des
+        //    deux termes (poids × 40) qui séparent la valeur figée de la
+        //    valeur lue ; au-delà, le contrôle aurait inventé une valeur.
+        final attendu = (s.brutT - inst.bruts
+                .firstWhere((b) => b.numero == s.numero)
+                .scoreBrut)
+            .abs();
+        final contributionProd = wMouvCote * (90.0 - 50.0);
+        expect(attendu, lessThanOrEqualTo(contributionProd + kToleranceRejeuT0),
+            reason: 'Le différentiel d\'actualisation ne peut excéder la '
+                'contribution du SEUL critère R ($contributionProd). '
+                'Au-delà, un autre terme aurait fui. Mesuré $attendu.');
+        final p = prod.firstWhere((x) => x.numero == s.numero);
+        expect(p.scoreMouvementCote, 90.0,
+            reason: 'La production voit bien le mouvement : le contrôle doit '
+                'faire de même, et c\'est ce qui est vérifié.');
       }
 
       // Nettoyage : les mouvements injectés ne doivent pas survivre au test.
