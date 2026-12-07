@@ -195,6 +195,7 @@ InstantaneT0 _instantane({
     parametres: _parametres(normalisation: normalisation),
     bruts: bruts,
     normalises: normalises,
+    scoreNormaliseClampe: 0,
   );
   return InstantaneT0(
     id: sansEmpreinte.id,
@@ -214,6 +215,7 @@ InstantaneT0 _instantane({
     parametres: sansEmpreinte.parametres,
     bruts: sansEmpreinte.bruts,
     normalises: sansEmpreinte.normalises,
+    scoreNormaliseClampe: 0,
   );
 }
 
@@ -326,6 +328,7 @@ void main() {
         parametres: _parametres(),
         bruts: _instantane().bruts,
         normalises: _instantane().normalises,
+        scoreNormaliseClampe: 0,
       );
       expect(a.toJson()['heure_depart'], isNull);
       expect(InstantaneT0.fromJson(a.toJson()).heureDepart, isNull,
@@ -420,6 +423,7 @@ void main() {
         parametres: a.parametres,
         bruts: a.bruts.reversed.toList(),
         normalises: a.normalises.reversed.toList(),
+        scoreNormaliseClampe: 0,
       );
       expect(inverse.calculerEmpreinte(), equals(a.empreinte),
           reason: 'Les bruts sont triés par numéro dans la vue canonique.');
@@ -455,6 +459,7 @@ void main() {
           a.bruts[1],
         ],
         normalises: a.normalises,
+        scoreNormaliseClampe: 0,
       );
       expect(altere.integre(), isFalse,
           reason: 'Une altération de +0.5 sur un seul brut doit être détectée.');
@@ -497,6 +502,7 @@ void main() {
           a.bruts[1],
         ],
         normalises: a.normalises,
+        scoreNormaliseClampe: 0,
       );
       expect(altere.integre(), isFalse);
     });
@@ -533,6 +539,7 @@ void main() {
         ),
         bruts: a.bruts,
         normalises: a.normalises,
+        scoreNormaliseClampe: 0,
       );
       expect(altere.integre(), isFalse,
           reason: 'Un poids effectif altéré de 1e-7 doit être détecté : les '
@@ -563,6 +570,7 @@ void main() {
         parametres: a.parametres,
         bruts: a.bruts,
         normalises: a.normalises,
+        scoreNormaliseClampe: 0,
       );
       expect(altere.integre(), isFalse);
     });

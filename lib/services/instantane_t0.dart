@@ -291,6 +291,18 @@ class InstantaneT0 {
   final List<ScoreBrutT0> bruts;
   final List<ScoreNormaliseT0> normalises;
 
+  /// `1` si la production a appliqué son `clamp(0.0, 100.0)` sur le score
+  /// affiché, `0` sinon.
+  ///
+  /// ⚠️ NÉCESSAIRE À LA LECTURE HONNÊTE DE [normalises]. `analyserCourse`
+  ///    écrit `scoreIA = (scores[num] ?? 0).clamp(0.0, 100.0)` avant de rendre
+  ///    le partant, donc le normalisé capturé peut être un score RAMENÉ DANS
+  ///    [0,100] et non la sortie directe de `_normaliserScores`. Sans ce
+  ///    drapeau, un rejeu croirait lire une valeur non écrêtée. Le drapeau
+  ///    DÉCLARE l'écrêtage, il ne le défait pas : aucune inversion n'est
+  ///    tentée (interdit absolu du chantier).
+  final int scoreNormaliseClampe;
+
   const InstantaneT0({
     required this.id,
     required this.cleCourse,
@@ -309,6 +321,7 @@ class InstantaneT0 {
     required this.parametres,
     required this.bruts,
     required this.normalises,
+    required this.scoreNormaliseClampe,
   });
 
   // ── Sérialisation ───────────────────────────────────────────────────────
@@ -333,6 +346,7 @@ class InstantaneT0 {
         'parametres': parametres.toJson(),
         'bruts': bruts.map((e) => e.toJson()).toList(growable: false),
         'normalises': normalises.map((e) => e.toJson()).toList(growable: false),
+        'score_normalise_clampe': scoreNormaliseClampe,
       };
 
   /// Désérialisation symétrique. Aucune valeur n'est inventée ni corrigée.
@@ -369,6 +383,7 @@ class InstantaneT0 {
           .map((e) =>
               ScoreNormaliseT0.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(growable: false),
+      scoreNormaliseClampe: (j['score_normalise_clampe'] as num).toInt(),
     );
   }
 
@@ -538,8 +553,130 @@ String sha256HexPourTest(String texte) => _sha256Hex(utf8.encode(texte));
 /// Utilisé comme clé primaire textuelle des lignes c56.
 String idDepuisEmpreinte(String empreinte) => empreinte.substring(0, 32);
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  6. PARAMÈTRES DE NORMALISATION — DÉRIVÉS DES SEULS BRUTS
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Motifs de sortie anticipée de `_normaliserScores`.
+///
+/// ⚠️ Ces libellés sont DÉCLARÉS par ce fichier, ils ne sont pas produits par
+///    le moteur : `_normaliserScores` ne retourne rien et ne journalise rien.
+///    Ils sont dérivés de ses trois conditions de sortie, recopiées ici pour
+///    mémoire (mesurées dans `ia_pronostic_engine.dart:226-233`) :
+///      • `vals.length < 3`  → il faut au moins 3 scores ;
+///      • `range <= 1.0`     → écart insuffisant pour normaliser.
+const String kMotifSortieMoinsDeTroisScores = 'moins_de_trois_scores';
+const String kMotifSortieRangeInexploitable = 'range <= 1.0';
+
+/// Ratio de normalisation appliqué par le moteur selon la taille du champ.
+///
+/// Recopie EXACTE de la règle mesurée (`ia_pronostic_engine.dart:236`) :
+/// `n <= 6 ? 0.40 : n <= 12 ? 0.60 : 0.75`.
+///
+/// ⚠️ La formule de `_normaliserScores` N'EST PAS reproduite ici et ne doit
+///    jamais l'être : cette fonction ne sert qu'à DÉCLARER, dans l'instantané,
+///    le paramètre que le moteur a effectivement utilisé. Si le moteur change
+///    ce ratio, le test L2-2.12 doit échouer bruyamment.
+double? ratioNormalisationAttendu(int nombreScores) {
+  if (nombreScores < 3) return null;
+  return nombreScores <= 6 ? 0.40 : nombreScores <= 12 ? 0.60 : 0.75;
+}
+
+/// Dérive les paramètres de normalisation **à partir des seuls scores BRUTS**,
+/// sans jamais exécuter ni dupliquer la normalisation.
+///
+/// ⚠️ INTERDIT ABSOLU : reconstruire un brut depuis un normalisé. Cette
+///    fonction va exclusivement des BRUTS vers les PARAMÈTRES. Elle ne lit
+///    aucun score normalisé — elle n'en reçoit même pas.
+///
+/// Le calcul est strictement celui des trois conditions de sortie mesurées :
+///   • moins de 3 scores            → pas de normalisation, motif dédié ;
+///   • `maxS - minS <= 1.0`         → pas de normalisation, motif dédié ;
+///   • sinon                        → `normalisation_effectuee = 1` + ratio.
+ParametresFigesT0 deriverParametresDepuisBruts({
+  required Map<String, double> bruts,
+  required Map<String, double> poidsEffectifs,
+  required Map<String, dynamic> poidsComplets,
+  required double calibration,
+}) {
+  final vals = bruts.values.toList();
+  final motif = vals.length < 3
+      ? kMotifSortieMoinsDeTroisScores
+      : (() {
+          final mn = vals.reduce((a, b) => a < b ? a : b);
+          final mx = vals.reduce((a, b) => a > b ? a : b);
+          return (mx - mn) <= 1.0 ? kMotifSortieRangeInexploitable : null;
+        })();
+
+  if (motif != null) {
+    return ParametresFigesT0(
+      poidsEffectifs: Map<String, double>.from(poidsEffectifs),
+      poidsComplets: Map<String, dynamic>.from(poidsComplets),
+      calibration: calibration,
+      // Aucune valeur inventée : les extrema n'ont pas été « observés pour
+      // normaliser » puisque la normalisation n'a pas eu lieu.
+      minS: null,
+      maxS: null,
+      rangeS: null,
+      ratioNorme: null,
+      normalisationEffectuee: 0,
+      motifSortie: motif,
+    );
+  }
+
+  final mn = vals.reduce((a, b) => a < b ? a : b);
+  final mx = vals.reduce((a, b) => a > b ? a : b);
+  return ParametresFigesT0(
+    poidsEffectifs: Map<String, double>.from(poidsEffectifs),
+    poidsComplets: Map<String, dynamic>.from(poidsComplets),
+    calibration: calibration,
+    minS: mn,
+    maxS: mx,
+    rangeS: mx - mn,
+    ratioNorme: ratioNormalisationAttendu(vals.length),
+    normalisationEffectuee: 1,
+    motifSortie: null,
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  7. CAPTURE — RÉSULTAT DE LA MÉTHODE SŒUR
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Résultat de `IaPronosticEngine.analyserCourseAvecBruts`.
+///
+/// Il porte DEUX choses distinctes, qui ne doivent jamais être confondues :
+///   • [partants] : ce que `analyserCourse` aurait rendu — mêmes `ZtPartant`,
+///     mêmes scores affichés, mêmes rangs (test d'identité L2-2.6) ;
+///   • [instantane] : la référence T₀, DONNÉE DE MESURE, jamais une entrée
+///     d'apprentissage.
+class CaptureT0 {
+  /// Partants classés, identiques à ceux d'`analyserCourse`.
+  final List<ZtPartant> partants;
+
+  /// Référence T₀. `null` lorsque la course ne peut pas être identifiée de
+  /// façon déterministe (ancre ou date inexploitable → clé vide). Dans ce cas
+  /// AUCUNE capture n'est produite : on ne fabrique pas d'identité.
+  final InstantaneT0? instantane;
+
+  /// Motif du refus de capture, lorsque [instantane] est `null`.
+  /// `null` quand la capture a eu lieu.
+  final String? motifSansCapture;
+
+  const CaptureT0({
+    required this.partants,
+    required this.instantane,
+    required this.motifSansCapture,
+  });
+
+  bool get capturee => instantane != null;
+}
+
+/// Motif de refus : la clé de course n'est pas déterminable.
+const String kMotifCaptureCleCourseIndeterminee = 'cle_course_indeterminee';
+
 /// Clé canonique d'une course, DÉRIVÉE de la règle de production réelle
-/// `IaPronosticEngine._buildCourseKey` (`ia_pronostic_engine.dart:1190-1221`).
+/// `IaPronosticEngine._buildCourseKey` (`ia_pronostic_engine.dart:1190-1221).
 ///
 /// Forme de référence : `R{nR}C{nC}_{ddmmyyyy}`.
 ///

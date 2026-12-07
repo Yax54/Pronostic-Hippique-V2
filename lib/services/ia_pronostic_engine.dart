@@ -23,6 +23,9 @@ import 'ia_memory_service.dart';
 import 'ia_memory_models.dart';
 import 'elo_service.dart';
 import 'cote_tracker_service.dart'; // ★ v9.92
+// ★ CHANTIER 56 / LOT 2 / É2 — modèle pur de l'instantané T₀. Import sans
+//   cycle : `instantane_t0.dart` n'importe NI ce moteur, NI `ia_memory_service`.
+import 'instantane_t0.dart';
 import 'recommandation_pari_service.dart'
     show cascadeRecommandation, RecommandationPari;
 
@@ -211,6 +214,215 @@ class IaPronosticEngine {
       ));
     }
     return (result, criteres);
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  // MÉTHODE SŒUR T₀ — CHANTIER 56 / LOT 2 / É2 (L2-2.1)
+  // ══════════════════════════════════════════════════════════════════
+  //
+  //   OBJET : rendre T₀ reproductible, en capturant les scores BRUTS à la
+  //   source. Un brut n'est JAMAIS reconstruit depuis un score normalisé.
+  //
+  //   ⚠️ AUCUNE LIGNE MODIFIÉE dans `analyserCourse`,
+  //      `analyserCourseAvecCriteres` ni `_calculerScoreBrutEtCriteres`.
+  //      Cette méthode est AJOUTÉE à côté. Elle RÉUTILISE
+  //      `_calculerScoreBrutEtCriteres` : aucune formule n'est dupliquée.
+  //
+  //   ⚠️ L'IDENTITÉ AVEC `analyserCourse` EST OBTENUE PAR CONSTRUCTION, PAS
+  //      PAR COPIE : cette méthode commence par APPELER `analyserCourse`.
+  //      Les partants rendus sont donc littéralement ceux de la production.
+  //      Les bruts sont ensuite recalculés sur une PRISE (`copyWith`), et ce
+  //      second calcul est sans effet de bord, ce qui est PROUVÉ et non
+  //      supposé :
+  //        • `_calculerScoreBrutEtCriteres` ne mute jamais `p` (mesuré :
+  //          aucune affectation `p.<champ> =` dans son corps) ;
+  //        • `_scoreJockey(ZtPartant)` ne reçoit pas `course` et ne peut donc
+  //          pas lire `p.scoreMouvementCote`, que la 1re passe vient de poser ;
+  //        • la copie est faite AVANT tout appel, donc la 1re passe a déjà
+  //          figé `scoreMouvementCote` sur des objets devenus inatteignables.
+  //      Le test L2-2.6 compare le résultat à `analyserCourse` à 1e-9 sur les
+  //      19 critères ET sur les scores affichés, et ne se contente pas de
+  //      cette preuve de lecture.
+  //
+  //   ⚠️ `_dernierDiagnosticDiscipline` EST ÉCRIT ICI, comme dans les trois
+  //      autres chemins, parce que `analyserCourse` est appelée. La valeur
+  //      finale est celle de la DERNIÈRE analyse : l'effet sur un appelant qui
+  //      lirait le diagnostic entre deux calculs est MESURÉ par L2-2.10, pas
+  //      supposé nul.
+  //
+  //   ⚠️ L'INSTANTANÉ EST UNE DONNÉE DE MESURE. Aucune écriture dans
+  //      `IaMemoryService`, aucun appel à `ia_poids_v3`, aucun apprentissage.
+  //      Le test L2-2.8 le mesure.
+  static CaptureT0 analyserCourseAvecBruts(
+    ZtCourse course, {
+    IaPoidsAdaptatifs? poidsOverride,
+    DateTime? instantT0,
+  }) {
+    // 1) La production d'abord : les partants sont ceux de `analyserCourse`.
+    final partants = analyserCourse(course, poidsOverride: poidsOverride);
+
+    // 2) Paramètres EFFECTIFS, relus comme la production les lit. Si
+    //    `analyserCourse` a rendu une liste vide (course sans partant), aucune
+    //    capture n'a de sens : il n'y a rien à mesurer.
+    final poidsGlobaux = poidsOverride ?? IaMemoryService.instance.poids;
+    final poidsEffectifs =
+        poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
+
+    // 3) Identité canonique. Une clé vide signifie que la course n'est pas
+    //    identifiable de façon déterministe : on REFUSE la capture plutôt que
+    //    d'inventer une identité.
+    final cleCourse = cleCourseCanonique(course);
+    if (cleCourse.isEmpty) {
+      return CaptureT0(
+        partants: partants,
+        instantane: null,
+        motifSansCapture: kMotifCaptureCleCourseIndeterminee,
+      );
+    }
+
+    // 4) Bruts : recalcul sur une PRISE du MÊME champ enrichi. La prise part
+    //    des objets rendus par `analyserCourse`, qui ont déjà reçu l'enrichis-
+    //    sement ELO et `scoreMouvementCote` : le second calcul voit donc
+    //    exactement l'état d'entrée de la production, pas un état antérieur.
+    //    Seuls les champs de SORTIE (scoreIA, labelIA, explicationIA, rang)
+    //    sont neutralisés : aucun de ces quatre champs n'est lu par
+    //    `_calculerScoreBrutEtCriteres`.
+    final brutsParNumero = <String, double>{};
+    final criteresParNumero = <String, ScoresCriteres>{};
+    for (final p in partants) {
+      final prise = p.copyWith(
+        scoreIA: 0.0,
+        labelIA: '',
+        explicationIA: '',
+        rang: 0,
+      );
+      final (score, sc) = _calculerScoreBrutEtCriteres(
+        prise,
+        course,
+        poids: poidsGlobaux,
+        poidsEffectifs: poidsEffectifs,
+      );
+      brutsParNumero[p.numero] = score;
+      criteresParNumero[p.numero] = sc;
+    }
+
+    // 5) Paramètres de normalisation, DÉRIVÉS DES SEULS BRUTS. La
+    //    normalisation elle-même reste celle de `_normaliserScores` : elle
+    //    n'est ni reproduite, ni modifiée, ni appelée une seconde fois ici.
+    final parametres = deriverParametresDepuisBruts(
+      bruts: brutsParNumero,
+      poidsEffectifs: poidsEffectifs,
+      poidsComplets: poidsGlobaux.toJson(),
+      calibration: poidsGlobaux.calibrationScore,
+    );
+
+    // 6) Scores BRUTS et NORMALISÉS effectifs.
+    //
+    //    Le normalisé est RELU depuis le classement que la production vient de
+    //    produire (`partants[i].scoreIA`, qui est
+    //    `(scores[num] ?? 0).clamp(0.0, 100.0)` — `analyserCourse` l.114-115).
+    //    Le CLAMP de la production n'est PAS retiré ; il est DÉCLARÉ dans
+    //    l'instantané par le drapeau `scoreNormaliseClampe = 1`, sans quoi un
+    //    rejeu pourrait croire que la valeur est la sortie brute de
+    //    `_normaliserScores`. Aucune reconstruction inverse n'est tentée.
+    final clampApplique =
+        brutsParNumero.values.any((v) => v < 0.0 || v > 100.0);
+    final bruts = <ScoreBrutT0>[
+      for (final e in brutsParNumero.entries)
+        ScoreBrutT0(
+          numero: e.key,
+          scoreBrut: e.value,
+          criteres: criteresParNumero[e.key]!,
+        ),
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+    final normalises = <ScoreNormaliseT0>[
+      for (final p in partants)
+        ScoreNormaliseT0(
+          numero: p.numero,
+          // `scoreIA` et `rang` sont `late final` NON NULLABLES
+          // (`zt_models.dart:190/193`, initialisés par le constructeur à
+          // `scoreIA ?? 0.0` / `rang ?? 0`) : aucun `??` n'est nécessaire.
+          scoreNormalise: p.scoreIA,
+          rangInitial: p.rang,
+        ),
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+
+    // 7) Champ exact. Un non-partant n'est pas « absent » : il est déclaré.
+    final numerosAnalyses = partants.map((p) => p.numero).toList(growable: false);
+    final nonPartants = <String>[
+      for (final p in course.partants)
+        if (!numerosAnalyses.contains(p.numero)) p.numero,
+    ];
+
+    // 8) Heure de départ : `null` si elle n'est pas déterminable. Le getter
+    //    `heureDateTime` de `ZtCourse` retombe sur `DateTime(2000,1,1,...)`
+    //    quand `dateStr` est absent : cette valeur n'est PAS une heure réelle.
+    //    L'accepter rendrait la disponibilité temporelle « artificiellement
+    //    vraie », ce que la consigne interdit (É3).
+    final DateTime? heureDepart;
+    if (course.dateStr.length == 8 &&
+        RegExp(r'^\d{8}$').hasMatch(course.dateStr) &&
+        RegExp(r'^\d{1,2}:\d{2}$').hasMatch(course.heure)) {
+      final h = course.heureDateTime;
+      heureDepart = h.year == 2000 && h.month == 1 && h.day == 1 ? null : h;
+    } else {
+      heureDepart = null;
+    }
+
+    // 9) Instantané. `instantT0` n'est jamais reconstruit : il est mesuré, ou
+    //    fourni par l'appelant qui l'a mesuré.
+    final t0 = instantT0 ?? DateTime.now();
+    final sansEmpreinte = InstantaneT0(
+      id: '',
+      cleCourse: cleCourse,
+      cleIdentite: cleCourse,
+      empreinte: '',
+      instantT0: t0,
+      heureDepart: heureDepart,
+      discipline: course.type,
+      disciplineNormalisee:
+          IaPoidsAdaptatifs.normaliseDiscipline(course.type),
+      champ: ChampT0(
+        numerosAnalyses: numerosAnalyses,
+        nombrePartants: numerosAnalyses.length,
+        numerosNonPartants: nonPartants,
+      ),
+      arriveeGroupes: null,
+      arriveeDefinitive: course.arriveeDefinitive,
+      statutCourse: null,
+      versionMoteur: kVersionMoteurIaPronostic,
+      versionSchema: 5,
+      parametres: parametres,
+      bruts: bruts,
+      normalises: normalises,
+      scoreNormaliseClampe: clampApplique ? 1 : 0,
+    );
+    final empreinte = sansEmpreinte.calculerEmpreinte();
+
+    return CaptureT0(
+      partants: partants,
+      instantane: InstantaneT0(
+        id: idDepuisEmpreinte(empreinte),
+        cleCourse: sansEmpreinte.cleCourse,
+        cleIdentite: sansEmpreinte.cleIdentite,
+        empreinte: empreinte,
+        instantT0: sansEmpreinte.instantT0,
+        heureDepart: sansEmpreinte.heureDepart,
+        discipline: sansEmpreinte.discipline,
+        disciplineNormalisee: sansEmpreinte.disciplineNormalisee,
+        champ: sansEmpreinte.champ,
+        arriveeGroupes: sansEmpreinte.arriveeGroupes,
+        arriveeDefinitive: sansEmpreinte.arriveeDefinitive,
+        statutCourse: sansEmpreinte.statutCourse,
+        versionMoteur: sansEmpreinte.versionMoteur,
+        versionSchema: sansEmpreinte.versionSchema,
+        parametres: sansEmpreinte.parametres,
+        bruts: sansEmpreinte.bruts,
+        normalises: sansEmpreinte.normalises,
+        scoreNormaliseClampe: sansEmpreinte.scoreNormaliseClampe,
+      ),
+      motifSansCapture: null,
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════
