@@ -90,6 +90,41 @@ void main() {
   //  P2 — ARCHIVE IA : UNE SEULE NOTIFICATION, MÊME EN CONCURRENCE
   // ════════════════════════════════════════════════════════════════════════
   group('P2 — IaArchiveService : une seule notification par chargement', () {
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-50 — ISOLATION DU GROUPE P2. DÉFAUT MESURÉ, PUIS CORRIGÉ.
+    //
+    //  MESURE QUI L'IMPOSE : ce fichier passe `+11` en ordre déclaré, mais
+    //  `+10 -1` sous la graine 77314429 (et `-1` dans la suite C). L'échec est
+    //  P2a :
+    //      Expected: <1>   Actual: <0>
+    //      « mesuré : 0 »
+    //
+    //  CAUSE, LUE DANS LE CODE ET NON SUPPOSÉE : `IaArchiveService.charger()`
+    //  (l.360-361) commence par `if (_charge) return;`. Quand la randomisation
+    //  place P2b AVANT P2a, P2b a déjà chargé le service (`_charge == true`).
+    //  Les DEUX appels de P2a retournent alors immédiatement, sans jamais
+    //  atteindre `notifyListeners()` (l.377) : le compteur mesure 0.
+    //
+    //  POURQUOI CE N'EST PAS UNE RÉGRESSION DE PRODUCTION : la garde
+    //  `if (_charge) return` EST l'idempotence voulue, et P2b la vérifie
+    //  légitimement. Le défaut est que P2a exige un état NON CHARGÉ sans que le
+    //  harnais le lui donne.
+    //
+    //  CORRECTION — MÉCANISME DE TEST EXISTANT, ZÉRO LIGNE DE PRODUCTION.
+    //  `IaArchiveService.oublierChargementPourTest()` (l.551,
+    //  `@visibleForTesting`) appelle `_resetInMemory()` (l.517), qui remet
+    //  `_charge = false` ET `_loadCompleter = null`. C'est exactement l'état
+    //  initial attendu par P2a, obtenu par le mécanisme prévu à cet effet — il
+    //  n'est donc pas fabriqué, et aucune API nouvelle n'est créée.
+    //
+    //  PORTÉE : ce `setUp` est placé DANS le groupe P2 ; P1 et P3 ne sont pas
+    //  affectés. Aucune assertion de P2a ni de P2b n'est modifiée : elles
+    //  mesurent désormais dans l'état qu'elles déclarent exiger.
+    // ═══════════════════════════════════════════════════════════════════════
+    setUp(() {
+      IaArchiveService.instance.oublierChargementPourTest();
+    });
+
     test('P2a — deux charger() SIMULTANÉS n\'émettent qu\'UNE notification',
         () async {
       final archive = IaArchiveService.instance;

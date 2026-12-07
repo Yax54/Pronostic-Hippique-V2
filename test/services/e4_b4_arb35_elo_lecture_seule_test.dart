@@ -42,35 +42,26 @@ void main() {
   });
 
   // ─────────────────────────────────────────────────────────────────────────
-  //  J1 — L'ACCESSEUR NE CHARGE RIEN ET N'ÉCRIT RIEN
+  //  J1 — DÉPLACÉ (ARB-50). Voir `e4_b4_arb35_elo_lecture_seule_j1_test.dart`.
+  //
+  //  POURQUOI, ET LA MESURE QUI L'IMPOSE. J1 exige
+  //  `ratingsChargesEnRam == false`, donc un état ELO authentiquement NON
+  //  CHARGÉ. Dans CE fichier, J2, J3 et J4 appellent
+  //  `elo.rechargerDepuisStockage()`, qui laisse `_charge == true`
+  //  (elo_service.dart l.2492-2493) ; `viderMemoirePourResetComplet()` ne le
+  //  remet PAS à `false`, volontairement (V29-C, commentaire l.4801-4804).
+  //  Dès lors que J1 s'exécute APRÈS l'un d'eux dans le même isolate — ce que
+  //  la randomisation d'ordre provoque (graine 20260612) — sa précondition
+  //  échoue : `Expected: false / Actual: <true>` (assertion l.57), échec
+  //  observé dans la suite B.
+  //
+  //  J1 est donc porté par un fichier DÉDIÉ, exécuté dans son propre isolate,
+  //  où `_charge` repart de sa valeur d'initialisation `false` (l.894). Aucune
+  //  API de test nouvelle, aucune modification d'`EloService`, aucune
+  //  assertion affaiblie : le corps de J1 y est repris mot pour mot.
+  //
+  //  Ce fichier conserve donc J2 → J6 (5 tests). Aucune preuve n'est perdue.
   // ─────────────────────────────────────────────────────────────────────────
-  test('J1 — l\'accesseur ne déclenche AUCUN chargement et n\'écrit RIEN',
-      () async {
-    // On place une entrée sur le disque, SANS charger : si l'accesseur
-    // chargeait, il la remonterait.
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(
-      'elo_ratings_v2',
-      jsonEncode(<String, dynamic>{'CHEVAL A|Plat': _s('CHEVAL A', 1700.0).toJson()}),
-    );
-
-    expect(elo.ratingsChargesEnRam, isFalse,
-        reason: 'la RAM ne doit pas être marquée chargée après un simple '
-            'setString — sinon le test ne prouve rien');
-
-    final Map<String, EloScore> vu = elo.instantaneRatingsRam;
-
-    // ⚠️ LE CŒUR : une RAM non chargée reste vide. Si l'accesseur appelait
-    //    `_charger()`, il verrait « CHEVAL A|Plat » et la test échouerait.
-    expect(vu, isEmpty,
-        reason: 'l\'accesseur ne doit PAS charger : une RAM vide reste vide');
-    expect(elo.ratingsChargesEnRam, isFalse,
-        reason: 'l\'accesseur ne doit pas modifier `_charge`');
-
-    // Et il n'a rien écrit : la clé disque est intacte.
-    final sp2 = await SharedPreferences.getInstance();
-    expect(sp2.getString('elo_ratings_v2'), isNotNull);
-  });
 
   // ─────────────────────────────────────────────────────────────────────────
   //  J2 — LA COPIE EST INDÉPENDANTE : MUTER L'EXTERNE NE TOUCHE PAS L'INTERNE
