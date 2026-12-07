@@ -798,3 +798,87 @@ concernées du chantier 56 — **aucune n'est réalisée à ce tour**) :
   `kPurgeE1CActivee = false` : **inchangés**. β = 1, λ = 0. Les 18
   coefficients externes restent **non démontrés et non activés**.
 - Aucun push. Branche `main` unique. LOT 3 non engagé.
+
+---
+
+## 15. ARB-50 — Isolation asynchrone inter-tests (R21) : démonstration, correction, validation
+
+**Statut** : clos. Le décompte reste **27 / 52** — ARB-50 corrige un harnais,
+il ne valide **aucune** exigence nouvelle. Détail complet : registre
+`docs/REGISTRE_ARBITRAGES_CHANTIER56.md` §50.
+
+### 15.1 — Ce qui est établi `[MESURÉ]`
+
+| Élément | Résultat |
+|---|---|
+| **W.6** — hypothèse de l'état intermédiaire | **NON CONFIRMÉE** (aucun champ modifié, ni après 80 tours ni après `attendreTachesEnVol()`) ⇒ **test NON modifié**, instabilité consignée comme **non résolue et non causale** |
+| **Attribution ARB-49 §49.11** (échec = W.6) | **INFIRMÉE** : suite A montre W.6 **VERT** (`16:21 +5475`) et l'échec sur `r21_section4…:246` |
+| Objet compté par l'assertion fautive | `_sentAlertIds.length`, où `_sentAlertIds` est un **`Set<String>`** ⇒ `Actual: <2>` = **deux identifiants DISTINCTS**, jamais un doublon |
+| Identifiants identifiés | `elo::ALPHA\|…::R1C1` (**origine A-1**, génération antérieure) et `elo::BETA\|…::R1C2` (**origine A-2**, génération courante) |
+| Cause racine | `reinitialiserHistoriquePourTest()` **n'incrémente pas `_generationEtat`** (conforme à son contrat) ⇒ la garde « continuation obsolète » d'ARB-45 §2/§3 ne s'applique pas |
+| Reproduction | **déterministe, sans charge CPU** (barrières `Completer`) — `Expected: <1> Actual: <2>` reproduit à volonté |
+| **Défaut secondaire découvert** | la continuation de N **consommait** l'identifiant dans l'état neuf ⇒ **perte silencieuse d'une notification légitime** de N+1 (traité par CP-6) |
+
+### 15.2 — Correction (harnais uniquement)
+
+| Fichier | Modification |
+|---|---|
+| `test/audit/r21_section4_atomicite_dedup_test.dart` | `setUp` : **+1 ligne** `await AlertService.instance.recharger();` (chemin de **production** ARB-45 §2/§3). Second `setUp` vérifiant `nbSentIdsPourTest == 0` et `nbReservationsPourDiag == 0`. `tearDown` **ajouté** : libère les barrières puis neutralise. Helper `_canalEmission()` + registre. **Aucune assertion modifiée.** |
+| `test/audit/arb50_contamination_r21_test.dart` | **créé** : CP-4 (6 étapes après correction), CP-5 (chaîne retenue brisée par le `tearDown`), CP-6 (presque-collision, aucune notification volée), CP-7 (témoin déduplication) |
+
+**Aucune ligne de production touchée.** `_generationEtat`,
+`reinitialiserHistoriquePourTest()`, `_addAlert`, `recharger()` : **inchangés**.
+Aucun délai arbitraire, aucun retry, aucun skip, aucune assertion affaiblie.
+
+### 15.3 — La contre-épreuve est DISCRIMINANTE (exécuté, pas argumenté)
+
+| Expérience | Résultat `[MESURÉ]` |
+|---|---|
+| Contre-épreuve nominale (correction en place) | **`+4`** |
+| **A** — `recharger()` retiré du `setUp` | **`+2 -2`** : CP-4 et CP-6 échouent avec `Actual: ['elo::ALPHA\|…::R1C1']` ⇒ **défaut reproduit** |
+| **B** — libération des barrières retirée | **`+1 -3`** : trois `TimeoutException` ⇒ **le blocage qu'ARB-50 §3 interdit** |
+| **A'** — idem sur le harnais r21 réel | **`+12`** ⇒ chemin nominal déjà propre |
+| **B'** — idem sur le harnais r21 réel | **`+12`** ⇒ idem |
+
+Les assertions **copiées** par erreur dans A et B ont été annulées (`md5sum`
+identiques avant/après).
+
+### 15.4 — Validation `[MESURÉ]`
+
+Config : Flutter **3.35.4** / Dart **3.9.2**, **4 cœurs**, concurrence
+**`-j 2` fixée**, SHA de départ **`fb9ac20`**.
+
+| Périmètre | Résultat |
+|---|---|
+| `r21_section4_atomicite_dedup_test.dart` | **`+12`** |
+| `arb50_contamination_r21_test.dart` | **`+4`** |
+| ARB-45 (`r21_arb45_continuations_asynchrones_test.dart`) | **`+16`** |
+| B1-T12 (16 fichiers, dont W7) | **`+411`** |
+| Z63 (21 tests) | **`+21`** |
+| W7 sous graine `77314429` | **`+11`** ⇒ **stabilisé, non rouvert** |
+| É2 (13 fichiers) | **`+194`** |
+| É3 | **`+43`** |
+| **Suite intégrale A** (`flutter test -j 2`, ordre normal) | **`+5481 ~1: All tests passed`**, **`EXIT=0`**, 16 min 34 s — **zéro échec** |
+
+**Cohérence arithmétique de la suite A** : `5476` (comptage ARB-49)
+`+ 1` (l'échec R21, désormais vert) `+ 4` (CP-4 → CP-7) = **`5481`**. Le `~1`
+reste le skip préexistant de `a26_coexistence_bareme_test.dart`.
+
+### 15.5 — Ce qui n'est PAS revendiqué
+
+- W.6 **n'est pas résolu** : instable en suite intégrale, cause non établie,
+  **non modifié**.
+- R21 **n'est pas déclaré seule cause** d'un futur échec : son défaut est
+  démontré et corrigé, l'attribution de l'échec de la suite A précédente à W.6
+  est infirmée, rien de plus.
+- Le `tearDown` **n'est pas nécessaire au chemin nominal** (A' et B' le
+  montrent) : il couvre le **chemin d'échec**, où l'isolation est précisément
+  ce dont on a besoin.
+
+### 15.6 — Les 4 raccordements non réalisés (rappel, toujours ouverts)
+
+1. `CycleT0` au chemin de production — **NON APPLICATIF** (§14.4)
+2. `calculerDisponibiliteT10` au mécanisme de conservation/exploitation
+3. Acquisition PMU **indépendante** de la validation des paris (§14.5)
+4. Verrouillage effectif du **pronostic** à T−10 (distinct de l'acquisition)
+

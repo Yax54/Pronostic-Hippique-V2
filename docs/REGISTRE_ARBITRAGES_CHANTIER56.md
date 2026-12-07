@@ -3279,6 +3279,15 @@ push**, LOT 3 non engagé.
 
 ## 49.11 — L'unique échec de la suite intégrale : mesuré, non causé par É3
 
+> **⚠️ CORRECTION APPORTÉE PAR ARB-50 (voir §50).** L'attribution de l'échec
+> qui suit est **INFIRMÉE par mesure**. La suite intégrale exécutée pendant
+> ARB-50 montre **W.6 VERT** (`16:21 +5475`) et l'unique échec situé sur
+> `test/audit/r21_section4_atomicite_dedup_test.dart:246`
+> (`Expected: <1>` / `Actual: <2>`). Le raisonnement ci-dessous conserve sa
+> valeur méthodologique (« ne pas attribuer à É3 ce qui n'en dépend pas »),
+> mais **son attribution factuelle est fausse** et ne doit plus être citée.
+> Voir §50.4 pour la cause démontrée.
+
 `[MESURÉ]` Suite intégrale : `+5476 ~1 -1: Some tests failed.` Le seul échec
 est `test/z63_articulation_cotes_test.dart` → **W.6** (« un cycle de
 rafraîchissement COMPLET ne modifie pas la fiche de référence »). Le `~1` est
@@ -3319,3 +3328,286 @@ absence de contamination de l'apprentissage (N.a, N.b).
 **Objectif de décompte atteint : 18 (É2) + 9 (É3) = 27 / 52.**
 
 **Fin d'ARB-49.**
+
+---
+
+# ARB-50 — ISOLATION ASYNCHRONE INTER-TESTS : W.6 NON CAUSAL, R21 DÉMONTRÉ ET CORRIGÉ
+
+**Date** : 7 décembre 2026 — **Branche** : `main` unique. **Aucun push.**
+**Point de départ** : HEAD `fb9ac20` (« LOT 2 / E3 CLOS (ARB-49) »).
+**Autorisation** : correction ciblée du `setUp` de
+`r21_section4_atomicite_dedup_test.dart`, démonstration préalable du scénario
+en 6 étapes, contre-épreuve déterministe, examen du `tearDown`.
+**Protections** : R21, ARB-45, ARB-45b, B1-T12, déduplication, notifications en
+attente, gains manuels et officiels, protections contre les continuations
+obsolètes — **toutes intactes**. 19 critères, formules, poids, seuils, gradient,
+TOP3, ELO, apprentissage : **inchangés**. `kPurgeE1CActivee = false`,
+`_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0.
+
+## 50.1 — W.6 : hypothèse NON CONFIRMÉE, test NON MODIFIÉ
+
+`[MESURÉ]` L'instrumentation de W.6
+(`test/z63_articulation_cotes_test.dart`, groupe `Z63-W`, l.1486-1529) a rendu :
+
+| Mesure | Résultat |
+|---|---|
+| `tachesEnVol` au retour de `DataRefreshService.instance.refresh()` | **2** |
+| `tachesEnVol` après 80 tours d'événements | **0** |
+| Champs de la fiche modifiés après 80 tours | **AUCUN** |
+| Champs modifiés après `attendreTachesEnVol()` (attente réelle) | **AUCUN** |
+| Nombre de fiches avant / après | **1 / 1** |
+| Scores `[MESURÉ]` | `{1: 67.91686068393656, 2: 55.17495001017787, 3: 44.18269406285424, 4: 26.167797239521985}` — identiques à la référence du 3 décembre |
+
+**Conclusion** : l'hypothèse « la fiche est observée dans un état intermédiaire
+parce que le pompage d'événements rend la main avant la fin effective des
+traitements » est **NON CONFIRMÉE**. Aucun champ ne bouge, ni à l'observation
+intermédiaire ni après achèvement réel.
+
+**Décision** : **W.6 n'est pas modifié.** Conformément à la consigne, une
+hypothèse non démontrée ne justifie pas de toucher un test validé. W.6 reste
+consigné ici comme **instabilité non résolue et non causale** : il n'est ni
+présenté comme résolu, ni comme la cause de l'échec de la suite.
+
+## 50.2 — R21 : l'objet compté, et la nature exacte des deux identifiants
+
+`[MESURÉ]` L'assertion `test/audit/r21_section4_atomicite_dedup_test.dart:246`
+est `expect(AlertService.instance.nbSentIdsPourTest, 1)`. L'accesseur
+`nbSentIdsPourTest` (l.2924) rend **`_sentAlertIds.length`**, et `_sentAlertIds`
+est un **`Set<String>`** (l.657).
+
+**Conséquence logique, et non hypothèse** : `Actual: <2>` ne peut **pas** être
+un doublon du même identifiant — un `Set` l'aurait absorbé. Ce sont donc
+**deux identifiants DISTINCTS**.
+
+`[MESURÉ]` La contre-épreuve déterministe a établi leur identité exacte :
+
+| Identifiant | Origine | Génération |
+|---|---|---|
+| `elo::ALPHA\|TROT_ATTELE::01012025::R1C1` | émis par **A-1**, test **précédent** | `etatNaissance` = génération **antérieure** |
+| `elo::BETA\|TROT_ATTELE::01012025::R1C2` | émis par **A-2**, test **courant** | `etatNaissance` = génération **courante** |
+
+Ce ne sont ni le même cheval, ni la même course, ni la même génération.
+
+## 50.3 — Le défaut, démontré sans aucune charge processeur
+
+`[MESURÉ]` Reproduction obtenue en retenant toutes les suspensions par une
+barrière explicite (`DoubleEmissionNotifs.bloquer()` / `liberer()` /
+`attendreEnVol(n)`, adossée à un `Completer<void>`). **Aucune dépendance à la
+saturation CPU.**
+
+Séquence mesurée, dans l'ordre, avec les valeurs observées :
+
+```
+1. test N émet ALPHA, chaîne RETENUE       → enVol=1  réservations=1  consommés=[]
+2. setUp de N+1 : vidage                   → consommés=[]  _generationEtat INCHANGÉ
+3. N atterrit                               → consommés=[ALPHA]
+4. N+1 émet BETA et atterrit                → consommés=[ALPHA, BETA]  longueur=2
+5. assertion de N+1                         → Expected: <1>  Actual: <2>
+```
+
+**Cause racine `[DÉRIVÉ]`** : le `setUp` vidait `_sentAlertIds`, mais
+`reinitialiserHistoriquePourTest()` (l.2907) **n'incrémente PAS
+`_generationEtat`** — et c'est conforme à son contrat : c'est une méthode de
+réinitialisation d'historique, pas un remplacement d'état de référence. La
+garde « continuation obsolète » d'ARB-45 §2/§3 (`if (etatNaissance !=
+_generationEtat)`, l.1951) ne s'appliquait donc **pas**, et une continuation
+née dans le test N pouvait écrire dans l'état du test N+1.
+
+**Ce que la mesure a aussi établi, et qui n'était pas prévu** : le défaut est
+**double**. Outre le comptage faux, la continuation de N **consommait**
+l'identifiant dans l'état neuf. Si N+1 devait émettre une notification
+légitime sur un identifiant proche, elle était **refusée** : c'est une **perte
+silencieuse de notification**, c'est-à-dire un défaut plus grave qu'un simple
+échec d'assertion. Traité par CP-6.
+
+## 50.4 — Correction du harnais : ce qui a été fait, et ce qui a été refusé
+
+### `setUp` — neutralisation par estampille (1 ligne)
+
+```dart
+await AlertService.instance.recharger();   // ← ajouté AVANT reinitialiserHistoriquePourTest()
+await AlertService.instance.reinitialiserHistoriquePourTest();
+await AlertService.instance.updateConfig(AlertConfig.defaut);
+```
+
+`recharger()` est le **chemin de production** prévu par ARB-45 §2/§3 pour
+remplacer l'état de référence : il incrémente `_generationEtat` (l.959)
+**avant** `_load()`. Toute continuation née dans l'état précédent voit son
+estampille différer, libère sa réservation et **n'écrit RIEN** — ni
+`_sentAlertIds`, ni `priseEnCharge`, ni disque.
+
+`[MESURÉ]` Après cette ligne, la contre-épreuve rend :
+`consommés=[] réservations=0 continuationsObsoletes=1`. Le compteur
+`continuationsObsoletes` prouve que la continuation **est bien atterrie** et
+que c'est **elle** qui a renoncé — le tableau vide n'est pas l'effet d'une
+continuation qui n'aurait jamais tourné.
+
+### `setUp` de vérification — l'état initial est CONTRÔLÉ, pas supposé
+
+Un second `setUp` vérifie `nbSentIdsPourTest == 0` et
+`nbReservationsPourDiag == 0` avant chaque test.
+
+### `tearDown` — libération puis neutralisation (ajouté)
+
+Le `tearDown` **libère d'abord** les barrières des doubles du fichier (registre
+`_canauxEmissionsDuFichier`, alimenté par le helper `_canalEmission()` qui
+remplace les 7 constructions directes — mêmes paramètres, même type), **puis**
+appelle `recharger()`.
+
+**Pourquoi la libération est indispensable `[MESURÉ]`** : un test qui échoue
+avant son `canal.liberer()` laisse `invokeMethod('showNotification')` suspendu
+**pour toujours**. La chaîne reste dans `_emissionsEnVol`, et le
+`attendreEmissionsEnVolPourTest()` du test suivant ne rend jamais la main. Un
+échec isolé deviendrait une **cascade de douze timeouts**.
+
+### Ce qui a été REFUSÉ, et pourquoi
+
+| Refusé | Raison |
+|---|---|
+| `attendreEmissionsEnVolPourTest()` dans le `setUp`/`tearDown` | attendrait des chaînes que la production ne termine pas dans un délai borné (l'appel natif ne dépend pas de Dart). C'est le blocage qu'ARB-50 §3 interdit de réintroduire. **On libère, on n'attend pas.** |
+| `_reservations.clear()` | masquerait précisément le défaut qu'on mesure (ARB-45 §5). La propreté est **vérifiée**, pas fabriquée. |
+| `_generationEtat++` manuel, ou modification de `reinitialiserHistoriquePourTest()` | **interdit par ARB-50 §4**. Aucune modification de production n'a été nécessaire : `recharger()` existe déjà et fait exactement le travail. |
+| `Future.delayed`, nombre de tours, retry, skip, assertion affaiblie | interdits par la consigne. |
+
+**Aucune assertion de r21_section4 n'a été modifiée.** Le diff ne touche que le
+harnais (`setUp`, `tearDown`, helper de construction).
+
+## 50.5 — La contre-épreuve est DISCRIMINANTE (mesuré, pas affirmé)
+
+Fichier : `test/audit/arb50_contamination_r21_test.dart`, **4 tests**, **`+4: All tests passed!`**
+
+| Cas | Ce qu'il prouve |
+|---|---|
+| **CP-4** | les 6 étapes d'ARB-50 §2, après correction : `consommés=[]`, `continuationsObsoletes` **+1**, `réservations=0`, `emissionsEnVol=0` |
+| **CP-5** | une chaîne laissée retenue par un test en échec est **brisée** par le `tearDown` : aucune survie, aucun blocage du test suivant |
+| **CP-6** | presque-collision : la continuation neutralisée **ne vole pas** l'identifiant que N+1 doit émettre (`émission de N+1 = true`) |
+| **CP-7** | TÉMOIN : déduplication intacte, notification légitime ni perdue ni dupliquée, consommation durable après redémarrage |
+
+### La discrimination a été **exécutée**, pas seulement argumentée
+
+**Expérience A — la correction du `setUp` retirée :**
+```
+CP-4 [E]  Expected: empty   Actual: ['elo::ALPHA|TROT_ATTELE::01012025::R1C1']
+CP-6 [E]  Expected: empty   Actual: ['elo::ALPHA|TROT_ATTELE::01012025::R1C1']
++2 -2: Some tests failed.
+```
+L'identifiant du test **N** réapparaît dans l'état du test **N+1**, par la seule
+suppression de `recharger()`. **C'est le défaut ARB-50, reproduit à volonté.**
+
+**Expérience B — la libération des barrières retirée :**
+```
+CP-5 [E]  TimeoutException after 0:00:20.000000
+CP-6 [E]  TimeoutException after 0:00:20.000000
+CP-7 [E]  TimeoutException after 0:00:20.000000
++1 -3: Some tests failed.
+```
+Trois timeouts en cascade : **exactement** le blocage qu'ARB-50 §3 interdit. Le
+`tearDown` n'est donc pas décoratif.
+
+Les deux expériences ont été appliquées puis **annulées** (`md5sum` identiques
+au fichier d'origine avant et après).
+
+### Expériences sur le harnais RÉEL (A' et B')
+
+| Expérience | Résultat `[MESURÉ]` | Lecture |
+|---|---|---|
+| **A'** — `recharger()` retiré du `tearDown` de r21 | **`+12: All tests passed!`** | le chemin nominal ne laisse **aucune** chaîne en vol |
+| **B'** — libération retirée du `tearDown` de r21 | **`+12: All tests passed!`** | idem |
+
+**Ce que cela démontre, sans le surinterpréter** : le `tearDown` est un
+**garde-fou de chemin d'échec**, pas la cause du vert. Le `setUp` corrigé suffit
+au chemin nominal. Les deux mesures confirment le diagnostic : les barrières de
+C-1/C-2 sont **toujours** libérées dans le chemin nominal, donc aucune chaîne
+ne survit. La valeur du `tearDown` est de garantir que cela reste vrai **quand
+un test échoue**, ce qui se produit précisément dans les moments où l'on a le
+plus besoin d'isolation.
+
+## 50.6 — Une mesure a corrigé une de MES assertions
+
+`[MESURÉ]` La première version de CP-5 assertait `_consumes() isEmpty` après le
+`tearDown`. **Elle a échoué** :
+`Expected: empty / Actual: ['elo::FANTOME|TROT_ATTELE::01012025::R1C9']`.
+
+L'identifiant revenait **par un autre chemin** que la continuation neutralisée.
+Recherche dans `lib/services/alert_service.dart`, `_load()` l.1118-1120 :
+
+```dart
+for (final AppAlert a in _alerts) {
+  if (a.id.isNotEmpty && a.priseEnCharge) _sentAlertIds.add(a.id);
+}
+```
+
+C'est la **réconciliation « historique ↔ déduplication »** établie par R21
+tour 16 / tour 18 : une alerte présente dans l'historique et marquée prise en
+charge a, par construction, déjà été émise ; refuser de la considérer comme
+consommée autoriserait la réémission d'une notification déjà vue.
+`tearDownCorrige` appelle `recharger()` → `_load()` reconstruit l'ensemble
+depuis l'historique. **La consolidation est LÉGITIME et VOULUE.**
+
+**Décision** : c'est **mon assertion qui était fausse, pas la production**. Elle
+a été corrigée pour affirmer le fait mesuré, et complétée par la vérification
+qui compte réellement pour l'isolation : `tearDown` **puis** `setUp` ⇒
+`_consumes()` **vide** (le vidage est postérieur à la réconciliation dans
+l'ordre du `setUp`).
+
+**Point de méthode** : « corriger » la production pour faire passer mon test
+aurait été exactement ce qu'ARB-50 §4 interdit. Aucune ligne de production n'a
+été touchée.
+
+## 50.7 — Mesures de validation
+
+Configuration **documentée et fixée** :
+
+| Paramètre | Valeur `[MESURÉ]` |
+|---|---|
+| Flutter / Dart | **3.35.4** / **3.9.2** (gelés) |
+| SHA de départ | **`fb9ac20`** |
+| Cœurs | **4** (`nproc`) |
+| Concurrence | **`-j 2`**, explicitement fixée (moitié des cœurs, valeur par défaut du paquet `test`) |
+
+| Périmètre | Résultat `[MESURÉ]` |
+|---|---|
+| `r21_section4_atomicite_dedup_test.dart` | **`+12`** |
+| `arb50_contamination_r21_test.dart` (CP-4→CP-7) | **`+4`** |
+| `r21_arb45_continuations_asynchrones_test.dart` (ARB-45) | **`+16`** |
+| **B1-T12** (16 fichiers, dont W7) | **`+411`** |
+| `z63_articulation_cotes_test.dart` (21 tests) | **`+21`** |
+| W7 `b1_t12_lot2c_badge_widget_test.dart`, graine **`77314429`** | **`+11`** (vert — voir §50.8) |
+| Non-régression **É2** (13 fichiers) | **`+194`** |
+| Non-régression **É3** | **`+43`** |
+| `dart analyze` (2 fichiers modifiés/créés) | **`No issues found!`** |
+
+## 50.8 — W7 : vérifié, stabilisé, NON rouvert
+
+La consigne demandait de vérifier si l'instabilité de W7
+(`b1_t12_lot2c_badge_widget_test.dart`, vert isolément sous la graine
+`77314429`, cause non élucidée au 3 décembre) avait été résolue depuis.
+`[MESURÉ]` : **`+11: All tests passed!`** sous cette graine exacte, et vert
+dans le lot B1-T12 complet (`+411`).
+
+**W7 n'est pas rouvert** : il n'y a plus d'instabilité à traiter.
+
+## 50.9 — Ce que je ne revendique PAS
+
+- **Je ne revendique pas que W.6 est résolu.** Il reste instable dans les suites
+  intégrales, sa cause n'est pas établie, et il n'est **pas modifié**. Il est
+  consigné comme point ouvert.
+- **Je ne revendique pas que l'instabilité des suites A/B/C est expliquée par
+  R21 seul.** L'attribution antérieure de l'échec à W.6 est **infirmée**, et
+  R21 est **démontré** ; cela n'établit pas que R21 soit la seule cause
+  possible d'un futur échec.
+- **Je ne revendique pas d'avoir mesuré `_generationEtat` autrement que par ses
+  effets observables** (`continuationsObsoletes`, `réservations`), faute
+  d'accesseur dédié.
+- **Je ne revendique pas que le `tearDown` soit nécessaire au chemin nominal** :
+  les expériences A' et B' montrent le contraire. Il couvre le chemin d'échec.
+
+## 50.10 — Fichiers touchés
+
+| Fichier | Nature |
+|---|---|
+| `test/audit/r21_section4_atomicite_dedup_test.dart` | **harnais** : `setUp` +1 ligne (`recharger()`), second `setUp` de vérification, `tearDown` ajouté, helper `_canalEmission()` + registre. **Aucune assertion modifiée.** |
+| `test/audit/arb50_contamination_r21_test.dart` | **créé** : contre-épreuve CP-4 → CP-7 |
+| `docs/REGISTRE_ARBITRAGES_CHANTIER56.md` | ce §50 + correction d'attribution au §49.11 |
+| `test/_diag_w6_test.dart` | **supprimé** (instrument temporaire) |
+| `test/audit/_diag_arb50_contamination_test.dart` | **supprimé** (devenu le fichier CP définitif) |

@@ -85,6 +85,42 @@ Future<void> _attendreQue(
   );
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  ★ ARB-50 — REGISTRE DES DOUBLES D'ÉMISSION DU FICHIER.
+//
+//  POURQUOI UN REGISTRE, ET PAS SEULEMENT UN `tearDown` DE NEUTRALISATION.
+//
+//  La neutralisation par estampille (`recharger()`, cf. `setUp`) suffit à
+//  empêcher une continuation révolue d'ÉCRIRE dans l'état neuf. Elle ne règle
+//  PAS un second problème, distinct et réel :
+//
+//      une chaîne retenue sur une barrière `Completer` que le test n'a pas
+//      libérée (parce qu'il a échoué avant d'y arriver) reste EN VOL POUR
+//      TOUJOURS dans `_emissionsEnVol`.
+//
+//  Conséquence mesurée du mécanisme : le `attendreEmissionsEnVolPourTest()`
+//  du test SUIVANT attend cette future et ne rend jamais la main. Un échec
+//  isolé deviendrait donc une cascade de douze timeouts — c'est exactement le
+//  « blocage précédemment corrigé » qu'ARB-50 §3 interdit de réintroduire.
+//
+//  Le `tearDown` ci-dessous libère donc les barrières AVANT de neutraliser.
+//  `liberer()` sur un canal déjà libéré est sans effet : aucun test existant
+//  ne change de comportement, et aucune assertion n'est touchée.
+// ══════════════════════════════════════════════════════════════════════════
+final List<DoubleEmissionNotifs> _canauxEmissionsDuFichier =
+    <DoubleEmissionNotifs>[];
+
+/// Construit un double d'émission ET l'enregistre pour le `tearDown`.
+///
+/// Remplace la construction directe `DoubleEmissionNotifs()` : mêmes
+/// paramètres, même type, aucun comportement modifié.
+DoubleEmissionNotifs _canalEmission({bool reponse = true, bool lever = false}) {
+  final DoubleEmissionNotifs canal =
+      DoubleEmissionNotifs(reponse: reponse, lever: lever);
+  _canauxEmissionsDuFichier.add(canal);
+  return canal;
+}
+
 /// Attend que l'état observé soit STABLE, c'est-à-dire que la chaîne
 /// asynchrone ait fini de produire ses effets.
 ///
@@ -184,8 +220,124 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     installerDoubleCanalFileNotifs(null, refleterLeStockage: true);
     AlertService.instance.reinitialiserChaineFilePourTest();
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-50 — NEUTRALISATION DES CONTINUATIONS DU TEST PRÉCÉDENT.
+    //
+    //  DÉFAUT MESURÉ, NON SUPPOSÉ. Une continuation d'émission née dans un
+    //  test antérieur peut atterrir APRÈS le vidage de `_sentAlertIds` opéré
+    //  par ce `setUp`, et y RÉINSÉRER son propre identifiant. Deux
+    //  identifiants DISTINCTS coexistent alors, et l'assertion du test
+    //  courant — qui compte `_sentAlertIds.length` — lit `2` au lieu de `1`.
+    //
+    //  Reproduction DÉTERMINISTE, sans charge CPU (contre-épreuve CP-2,
+    //  `test/audit/arb50_contamination_r21_test.dart`) :
+    //      A-1 émet `elo::ALPHA|…::R1C1`, chaîne retenue par une barrière
+    //      → `_sentAlertIds` = {} (la consommation vit dans la continuation)
+    //      setUp de A-2 → vidage, `_generationEtat` INCHANGÉ
+    //      A-1 atterrit → `_sentAlertIds` = {ALPHA}
+    //      A-2 émet `elo::BETA|…::R1C2` et atterrit → {ALPHA, BETA}
+    //      assertion de A-2 : longueur = 2  ⇒  `Expected: <1> Actual: <2>`
+    //
+    //  Les deux identifiants sont DISTINCTS, d'origines et de générations
+    //  différentes : ce n'est PAS un doublon du même identifiant. La
+    //  déduplication n'est pas en cause (témoin CP-3 : deux appels sur le
+    //  MÊME identifiant produisent bien UNE consommation).
+    //
+    //  CE QUI CORRIGE, ET POURQUOI CE N'EST PAS UN CONTOURNEMENT.
+    //  `recharger()` est le chemin de PRODUCTION prévu par ARB-45 §2/§3 pour
+    //  « remplacer l'état de référence » : il incrémente `_generationEtat`
+    //  AVANT `_load()`. Toute continuation née dans l'état précédent voit son
+    //  estampille différer à l'atterrissage, libère sa réservation et N'ÉCRIT
+    //  RIEN — ni `_sentAlertIds`, ni `priseEnCharge`, ni disque (`_save()`
+    //  n'est pas appelé sur ce chemin). C'est exactement la garantie
+    //  « continuation obsolète » qu'ARB-45 a établie.
+    //
+    //  ⚠️ POURQUOI PAS UN DRAINAGE PRÉALABLE (`attendreEmissionsEnVolPourTest`)
+    //     ICI : un test peut laisser une chaîne VOLONTAIREMENT suspendue sur
+    //     une barrière (C-1, C-2). L'attendre produirait un blocage, pas une
+    //     mesure — et ARB-50 §3 l'interdit explicitement. La neutralisation
+    //     par estampille ne dépend d'aucune atterrissage : elle est sûre même
+    //     si la chaîne ne se termine jamais.
+    //
+    //  Aucune assertion n'est modifiée. Aucun mécanisme de production n'est
+    //  touché : `_generationEtat`, `reinitialiserHistoriquePourTest()` et
+    //  `_addAlert` sont inchangés. Seul l'INSTANT d'observation devient sûr.
+    // ═══════════════════════════════════════════════════════════════════════
+    await AlertService.instance.recharger();
+
     await AlertService.instance.reinitialiserHistoriquePourTest();
     await AlertService.instance.updateConfig(AlertConfig.defaut);
+  });
+
+  // ★ ARB-50 — VÉRIFICATION DE L'ÉTAT INITIAL ATTENDU.
+  //
+  // Après neutralisation et vidage, le test doit partir d'un état VIDE et
+  // d'AUCUNE réservation survivante. Sans ce contrôle, une correction qui
+  // « marche » en laissant un état faux passerait inaperçue.
+  setUp(() async {
+    expect(AlertService.instance.nbSentIdsPourTest, 0,
+        reason: 'ARB-50 : le test doit partir de `_sentAlertIds` VIDE');
+    expect(AlertService.instance.nbReservationsPourDiag, 0,
+        reason: 'ARB-50 : aucune réservation ne doit survivre au test '
+            'précédent — les continuations neutralisées les libèrent elles-'
+            'mêmes, mais on vérifie l\'état, pas l\'intention');
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-50 §3 — `tearDown` : LE TEST NE DOIT RIEN LAISSER DERRIÈRE LUI.
+  //
+  //  Le `setUp` qui précède NEUTRALISE les continuations du test précédent.
+  //  Ce `tearDown` règle la cause AMONT : faire en sorte qu'il n'y ait plus de
+  //  continuation capable de survivre au test en cours.
+  //
+  //  L'ORDRE DES DEUX OPÉRATIONS EST LA PARTIE ESSENTIELLE, ET IL N'EST PAS
+  //  INDIFFÉRENT.
+  //
+  //   1. LIBÉRER les barrières. Un test qui échoue avant son `canal.liberer()`
+  //      laisse `invokeMethod('showNotification')` suspendu POUR TOUJOURS. La
+  //      chaîne reste alors dans `_emissionsEnVol`, et le `setUp` du test
+  //      suivant n'y changerait rien : la neutralisation par estampille
+  //      empêche d'ÉCRIRE, elle ne fait pas ATTERRIR. Le test suivant
+  //      attendrait indéfiniment dans `attendreEmissionsEnVolPourTest()`.
+  //      C'est le blocage qu'ARB-50 §3 interdit de réintroduire, et c'est
+  //      précisément ce que « ne pas attendre indéfiniment une continuation
+  //      volontairement suspendue » commande d'éviter par la LIBÉRATION et non
+  //      par l'attente.
+  //
+  //   2. NEUTRALISER l'état de référence par `recharger()` (chemin de
+  //      production ARB-45 §2/§3). Une continuation qui atterrit après ce
+  //      point voit son estampille différer : elle libère sa réservation et
+  //      n'écrit RIEN. Sur un test réussi, toutes les barrières sont déjà
+  //      libérées et ce second appel est donc sans effet observable.
+  //
+  //  ⚠️ CE QUI N'EST **PAS** FAIT ICI, ET POURQUOI.
+  //     • Aucun `attendreEmissionsEnVolPourTest()` : il attendrait des chaînes
+  //       que la production ne termine pas dans un délai borné (l'appel natif
+  //       ne dépend pas de Dart). Ce n'est pas un drainage, c'est un pari sur
+  //       la vitesse du système — exactement ce que la consigne refuse.
+  //     • Aucun `_reservations.clear()`, aucun vidage de `_sentAlertIds` :
+  //       masquer l'état rendrait invisible le défaut qu'on vient de mesurer.
+  //       Le `setUp` VÉRIFIE `nbReservationsPourDiag == 0` ; c'est cette
+  //       vérification qui prouve la propreté, pas un effacement.
+  //     • Aucun `Future.delayed`, aucun nombre de tours, aucune temporisation.
+  //
+  //  ⚠️ CE QUE CE `tearDown` NE PEUT PAS GARANTIR, ET QUI EST ASSUMÉ.
+  //     Une continuation neutralisée libère sa réservation au moment où elle
+  //     atterrit, ce qui peut être APRÈS le `tearDown` d'un test qui a échoué.
+  //     Le `setUp` suivant vérifie alors `nbReservationsPourDiag == 0` : si la
+  //     libération n'a pas encore eu lieu, il ÉCHOUE EXPLICITEMENT au lieu de
+  //     laisser passer un état faux. Un échec explicite est préférable à une
+  //     isolation supposée.
+  // ═══════════════════════════════════════════════════════════════════════════
+  tearDown(() async {
+    for (final DoubleEmissionNotifs canal in _canauxEmissionsDuFichier) {
+      canal.liberer();
+    }
+    _canauxEmissionsDuFichier.clear();
+    // Neutralise les continuations éventuellement encore en vol (aucune
+    // écriture possible dans l'état des tests suivants).
+    await AlertService.instance.recharger();
   });
 
   group('§4 Atomicité — le schéma lecture-puis-écriture', () {
@@ -361,7 +513,7 @@ void main() {
         'C-1 deux appels concurrents, premier EN VOL : UNE seule demande '
         'd\'émission, UN seul identifiant consommé, UNE seule alerte',
         () async {
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      final DoubleEmissionNotifs canal = _canalEmission();
       canal.installer();
       canal.bloquer();
 
@@ -405,7 +557,7 @@ void main() {
     test(
         'C-2 deux identifiants DISTINCTS sous la même barrière : traités '
         'indépendamment, deux demandes d\'émission', () async {
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      final DoubleEmissionNotifs canal = _canalEmission();
       canal.installer();
       canal.bloquer();
 
@@ -442,7 +594,7 @@ void main() {
       //    Le cas de « perte » exige que les DEUX voies échouent. C'est
       //    exactement la configuration de `r21_t8` T4 : canal `ok:false` côté
       //    file, et émission native refusée.
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      final DoubleEmissionNotifs canal = _canalEmission(reponse: false);
       canal.installer();
       _refuserFile(ok: false);
 
@@ -480,7 +632,7 @@ void main() {
     test(
         'C-3b TÉMOIN : émission refusée mais file ACCEPTÉE → consommation '
         'légitime (la notification sera traitée par le Worker)', () async {
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      final DoubleEmissionNotifs canal = _canalEmission(reponse: false);
       canal.installer();
 
       const String id = 'elo::KAPPA|TROT_ATTELE::01012025::R1C10';
@@ -512,7 +664,7 @@ void main() {
     test(
         'C-4 émission RÉUSSIE puis redémarrage : la déduplication SURVIT, '
         'aucun doublon', () async {
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs();
+      final DoubleEmissionNotifs canal = _canalEmission();
       canal.installer();
 
       const String id = 'elo::THETA|TROT_ATTELE::01012025::R1C8';
@@ -539,7 +691,7 @@ void main() {
 
     test('C-5 EXCEPTION pendant l\'émission : l\'identifiant reste éligible',
         () async {
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(lever: true);
+      final DoubleEmissionNotifs canal = _canalEmission(lever: true);
       canal.installer();
       _refuserFile(ok: false);
 
@@ -604,7 +756,7 @@ void main() {
       //    en écrivant ce test : avec la réponse par défaut `true`, l'émission
       //    RÉUSSIT, donc la consommation est légitime et l'assertion `0` était
       //    fausse. Le cas de perte exige émission refusée ET file refusée.
-      final DoubleEmissionNotifs canal = DoubleEmissionNotifs(reponse: false);
+      final DoubleEmissionNotifs canal = _canalEmission(reponse: false);
       canal.installer();
       _refuserFile(ok: false);
 
