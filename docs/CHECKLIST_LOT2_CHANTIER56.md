@@ -557,11 +557,18 @@ correction, et ce fait est écrit dans le test lui-même.
 ### 13.6 — Protections ARB-46 (restauration v5, downgrade sqflite) — RÉSERVES
 
 Les conclusions du §11 sont **inchangées** et restent **hors décompte**.
-Réserve encore ouverte, maintenue telle quelle : `[NON MESURÉ]` la
-**restauration d'une sauvegarde v5 réelle** contenant des contenus `c56_*`
-**sans champ `format`** n'est pas prouvée sur le chemin de restauration ; le
-code la refuse (`kMotifRefusV6VersionAbsente`, refus non destructif) — c'est
-**déduit** du code. Voir registre §19.6 et §19.10–19.13.
+
+> **⚠️ RÉSERVE FERMÉE (ARB-48, §14.3 ci-dessous).** Le texte qui suivait
+> décrivait cette réserve comme **ouverte**. Elle ne l'est plus : la
+> contre-épreuve a été **exécutée** sur le **service de production**
+> `Restaurateur.restaurer(...)` — voir §14.3, `[MESURÉ] +7`. Le paragraphe
+> est conservé **tel qu'il était** pour que l'historique de la réserve reste
+> lisible, et non réécrit après coup.
+
+`[NON MESURÉ]` la **restauration d'une sauvegarde v5 réelle** contenant des
+contenus `c56_*` **sans champ `format`** n'est pas prouvée sur le chemin de
+restauration ; le code la refuse (`kMotifRefusV6VersionAbsente`, refus non
+destructif) — c'est **déduit** du code. Voir registre §19.6 et §19.10–19.13.
 `l2_e2_restauration_v5_test.dart` (+16, A1–A3/B1–B3/C1–C5/D1–D5) et
 `l2_e2_downgrade_sqflite_test.dart` (+8, D1.a/b, D2.a–f) **restent verts**
 dans la passe intégrale.
@@ -591,3 +598,188 @@ chemins d'apprentissage n'a été touché. `kPurgeE1CActivee = false`,
 `_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0 : **inchangés**.
 
 **É3 s'ouvre immédiatement** (L2-3.1 → L2-3.9).
+
+---
+
+# 14. ARB-48 — Clôture des trois points en suspens d'É2
+
+**Autorisation.** Le §1 de la consigne du présent tour demandait de vérifier
+trois points avant d'ouvrir É3, et autorisait explicitement à **ne pas
+reconstituer** le chiffre « 223 ». Les trois points sont traités ci-dessous,
+dans l'ordre, avec leurs mesures.
+
+## 14.1 — Origine du chiffre « 223 » : estimation, pas mesure
+
+`[MESURÉ]` Le nombre **223 ne figure dans aucun document antérieur** au
+commit `e34e6b3`. Recherche effectuée sur tout l'historique :
+`git log --all -p -- docs/ | grep "223"` ne renvoie que les deux
+avertissements que j'ai moi-même rédigés **après** la découverte de l'écart
+(`CHECKLIST` §13.7, `REGISTRE` §47.7). Aucun plan, aucune checklist, aucun
+registre n'a jamais écrit « 223 » comme objectif.
+
+`[DÉCLARÉ]` **Origine exacte** (confirmée par l'utilisateur, et cohérente avec
+la structure du §11) : dans mon rapport précédant ARB-47, j'ai annoncé une
+« future passe unique de **176 + 47 nouveaux tests** ». `176 + 47 = 223`.
+**C'était une projection, pas un comptage.** Le chiffre a ensuite été repris
+dans la consigne ARB-47 sous réserve du nombre réellement mesuré.
+
+`[MESURÉ]` La décomposition du **176**, elle, est vérifiable et
+**exacte** — chaque terme recompté par machine au présent tour :
+
+| Terme du §11 | Fichier | Mesure `--reporter json` |
+|---|---|---|
+| 24 | `l2_e2_migration_v6_test.dart` | **24** |
+| 28 | `test/audit/e4c_migration_v4_v5_test.dart` | **28** |
+| 7 | `e4_d_conformite_schema_v5_test.dart` | **7** |
+| 8 | `test/audit/l2_e2_downgrade_sqflite_test.dart` | **8** |
+| 16 | `l2_e2_restauration_v5_test.dart` | **16** |
+| 13 | `l2_e2_persistance_t0_test.dart` | **13** |
+| 6 | `l2_e2_reproductibilite_champ_test.dart` | **6** |
+| 74 | `instantane_t0` (21) + `adaptateur_identite` (27) + `identite_numerique` (26) | **74** |
+| **176** | | **176** ✔ |
+
+Les 47 « prévus » n'ont **pas** été produits sous cette forme. À leur place,
+É2 a reçu, en cours de route, **53 tests É2 supplémentaires** mesurés
+(146 − 93 déjà comptés dans le 176), dont les contre-épreuves `CE4.g–CE4.l`
+rendues nécessaires par l'extension de couverture d'ARB-47 §4. **Le chiffre
+146 n'est donc pas une perte : c'est un autre découpage que la projection.**
+
+> **Décision.** Le « 223 » est **retiré du statut de référence**. Il n'est ni
+> un objectif ni un seuil. La couverture d'É2 est établie par le rattachement
+> exigence → preuve (§13.4, 18/18), pas par un compteur. Aucune recherche
+> supplémentaire n'est consacrée à ce chiffre.
+
+## 14.2 — Écart `24 → 21` sur `l2_e2_instantane_t0_test.dart` : QUALIFIÉ ET RÉSOLU
+
+`[MESURÉ]` Comparaison des intitulés entre `306b8cf` (24 tests) et l'état
+actuel (21 tests). Le commit de retrait est **`419a643`**, dont le message est
+« *adaptateur d'identite T0, SHA-256 par crypto, **3e convention supprimée*** ».
+
+**Les trois tests concernés** (le groupe `L2-2.6` comptait 6 entrées — 1
+`group` + 5 `test` — et a été remplacé par 1 `group` + 2 `test`) :
+
+| Test retiré en `419a643` | Contrat qu'il démontrait | Où il est couvert aujourd'hui |
+|---|---|---|
+| `L2-2.6.i` — cas nominal : identique à `cleCourseMouvements` | la convention d'identité du modèle égale celle du moteur | **C1** + **C2** (`adaptateur_identite_test.dart`) |
+| `L2-2.6.j` — plusieurs réunions/courses, même convention | **DISTINCTIVITÉ** : deux courses différentes ⇒ deux clés différentes | **⚠️ NON COUVERT → RÉTABLI (C5, ci-dessous)** |
+| `L2-2.6.k` — ancre inexploitable : clé vide, aucune invention | refus, jamais « R1 » par défaut | **B2** (`'C3','R2','R2C','r2c3',…`) + **D4** |
+| `L2-2.6.l` — date absente ou mal formée | refus avec motif distinct | **D2** (`kRefusDateAbsente`) + **D3** (`kRefusDateFormatInvalide` / `kRefusDateNonCalendaire`) |
+| `L2-2.6.m` — ancre avec espaces : trimée comme en production | trim périphérique `'  R5C12  '` | **A5** (date) + **B1** (`numerosDepuisAnchor('  R5C12  ')`) |
+
+**Qualification : modification de contrat explicitement autorisée, à une
+exception près.** La suppression de la 3ᵉ convention d'identité propre au
+modèle est le **fait même** qu'ARB-46 a entériné (l'identité est déléguée à
+l'adaptateur unique). Quatre des cinq contrats ont été **déplacés** vers
+l'adaptateur et restent mesurés. Aucune preuve n'a été **perdue** sur ces
+quatre.
+
+**Une preuve manquait réellement : la distinctivité.** `C1–C4` ne comparent
+que des identités qui doivent être **égales**, ou les deux clés d'une **même**
+course (identité vs technique). Rien ne mesurait que deux courses
+**différentes** produisent deux identités **différentes** — c'est-à-dire
+qu'aucune projection ne peut faire collisionner deux courses réelles. C'est un
+défaut d'intégrité potentiel pour la référence T₀, et c'est exactement pourquoi
+cette preuve est **rétablie**.
+
+`[MESURÉ]` **C5** ajouté à `l2_e2_adaptateur_identite_test.dart` : trois
+courses distinctes (`R1C1`/`01012026`, `R5C12`/`31122026`, `R12C7`/`05062026`)
+⇒ trois identités distinctes **et** trois clés techniques distinctes, avec
+recalcul indépendant par `cleCourseIdentite()`, plus une contre-épreuve
+montrant que changer **un seul** des trois numéros (réunion, course, date)
+change l'identité. `+28: All tests passed!` (27 → **28**).
+
+> **Conformité à la consigne.** `scoreNormaliseClampe` **n'a pas été
+> réintroduit**. Le compteur du fichier passe de 21 à 22, et non à 24 : c'est
+> la **garantie** qui a été rétablie, pas le nombre.
+
+## 14.3 — Réserve ARB-46 : CONTRE-ÉPREUVE EXÉCUTÉE
+
+`[MESURÉ]` Nouveau fichier `test/data/connaissances/l2_e2_restauration_v5_chemin_complet_test.dart`,
+**`+7: All tests passed!`**, `dart analyze` : *No issues found!*
+
+Il exerce le **service de production** `Restaurateur.restaurer(...)` — et non
+le dépôt seul, qui était déjà couvert par le groupe C de
+`l2_e2_restauration_v5_test.dart`. Le conteneur est un vrai conteneur de
+sauvegarde `structure` (blocs `sqlite_complet` + `prefs_complet` +
+`fichiers_permanents`), dont le bloc SQLite porte une **vraie base v5** avec
+des contenus `c56_*` **sans champ `format`**.
+
+| Test | Ce qui est prouvé `[MESURÉ]` |
+|---|---|
+| **R1** | le refus **atteint l'appelant** et **nomme la cause** (pas d'avalement) |
+| **R2** | politique **non destructive** : la base locale est intacte |
+| **R3** | **aucune version inventée** : le contenu relu est `'{"id":"pi_001","bruts":[]}'`, pas un contenu « réparé » |
+| **R4** | ELO local exact `1448.322864781434` **préservé**, `integrity_check='ok'` |
+| **R5** | le **fichier de sauvegarde est inchangé octet par octet** |
+| **R6** | contrat `IssueIntegrite` sur **les cinq branches** — dont `refusAvantEcriture`, **découvert par mesure** alors que mes deux hypothèses initiales l'ignoraient |
+| **R7** | **contre-épreuve** : même conteneur **+ `format`** ⇒ `reussie == true`, `elo_ratings` peuplé, `user_version >= 6` |
+| **R8** | deux refus successifs **équivalents** (normalisation des chiffres) et **aucun `_bak` résiduel** |
+
+**La politique de refus non destructif n'a pas été modifiée** : aucun fichier
+de production n'a été touché pour ce test. **Réserve fermée avant la clôture
+du LOT 2**, comme exigé.
+
+## 14.4 — `CycleT0` : raccordement **NON APPLICATIF** — déclaré tel quel
+
+`[MESURÉ]` `grep -rn "CycleT0" lib/` **hors** `lib/services/cycle_t0.dart` :
+**aucune occurrence**. Aucun écran, aucun service, aucun `main.dart` ne
+construit ni n'appelle `CycleT0`.
+
+| Question | Réponse mesurée |
+|---|---|
+| Existe-t-il un cycle **exercé par les tests** ? | **OUI** — `l2_e2_cycle_applicatif_test.dart`, C1–C9, `+9` |
+| Existe-t-il un cycle **déclenché par l'application** ? | **NON** — aucun appelant de production |
+| Le raccordement applicatif est-il réalisé ? | **NON**, et il n'est **pas** revendiqué |
+
+**Ce que cela signifie contractuellement.** `CycleT0` est une **unité de
+service disponible et testée**, pas un mécanisme actif. Sa mise en service
+relève d'une étape d'intégration qui n'est **pas** engagée. La présente
+checklist **ne compte donc aucun item d'intégration applicative** au titre de
+`CycleT0`. Le point est écrit noir sur blanc pour qu'aucune lecture ultérieure
+ne puisse le présenter comme raccordé.
+
+## 14.5 — Précision fonctionnelle PMU : le verrouillage à T−10 porte sur le **pronostic**, pas sur l'**acquisition**
+
+**Règle inscrite aux documents contractuels** (consigne confirmée).
+
+1. Le verrouillage à **T−10** porte sur le **pronostic IA + PMU**. Il ne porte
+   **pas** sur l'**acquisition** des informations PMU.
+2. L'**égalité à T−10** est **admise**.
+3. La **validation ou l'enregistrement d'un pari n'interrompt jamais**
+   l'acquisition des informations PMU.
+4. Le pronostic IA + PMU **continue d'évoluer jusqu'à T−10**, **même si un pari
+   est déjà enregistré**.
+5. **Après T−10**, la réception PMU **continue** selon les mécanismes
+   existants.
+6. Les informations reçues **après T−10** **ne modifient jamais** le pronostic
+   verrouillé.
+7. **Aucun pari déjà enregistré n'est modifié automatiquement.**
+8. Les données **post-verrouillage restent exploitables** pour analyses,
+   statistiques et études ultérieures.
+9. La récupération des **arrivées et résultats officiels reste intégralement
+   opérationnelle**.
+
+**Contre-épreuves à prévoir** (inscrites ici, à exécuter aux étapes
+concernées du chantier 56 — **aucune n'est réalisée à ce tour**) :
+
+| # | Contre-épreuve | Étape |
+|---|---|---|
+| PMU-1 | pari enregistré ⇒ l'acquisition PMU **continue** | É3 |
+| PMU-2 | pronostic **évolue** après enregistrement d'un pari, avant T−10 | É3 |
+| PMU-3 | donnée PMU reçue **après T−10** ⇒ pronostic verrouillé **inchangé** | É3/É5 |
+| PMU-4 | donnée post-T−10 **conservée** et exploitable (non détruite) | É3 |
+| PMU-5 | pari enregistré **non modifié** par une donnée tardive | É5 |
+| PMU-6 | **arrivées/résultats** officiels toujours récupérés | É5 |
+| PMU-7 | **égalité exacte T−10** : acquisition admise, verrou non franchi avant | É3 |
+
+## 14.6 — Ce que ce tour **n'a pas** fait
+
+- Aucune réouverture d'É2 sur un défaut non démontré : le seul défaut réel
+  (`L2-2.6.j`) est corrigé, pas É2 rouvert.
+- `scoreNormaliseClampe` **non réintroduit**.
+- Aucun des 19 critères, formules, poids (Σ = 1,26), seuils, gradient, TOP3,
+  ELO, calibration, mémoire IA, `_maxPronostics = 600`,
+  `_maxPronosticsAge = 90`, purge, R21, B1-T12, `estExploitable`,
+  `kPurgeE1CActivee = false` : **inchangés**. β = 1, λ = 0. Les 18
+  coefficients externes restent **non démontrés et non activés**.
+- Aucun push. Branche `main` unique. LOT 3 non engagé.

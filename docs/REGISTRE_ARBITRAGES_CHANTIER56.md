@@ -2953,3 +2953,143 @@ externes **non activés**. Six appelants historiques **non modifiés**. Branche
 `main` unique. **Aucun push.**
 
 **Fin d'ARB-47.**
+
+---
+
+# ARB-48 — Clôture des points en suspens d'É2 et ouverture d'É3
+
+**Arbitrage demandé** : vérifier trois points (§1 de la consigne) avant
+d'ouvrir É3, sans reconstituer le chiffre « 223 ». Aucun nouvel arbitrage
+structurel n'est requis : les trois points sont des **constats**.
+
+## 48.1 — Le « 223 » n'est pas une référence contractuelle
+
+`[MESURÉ]` Le nombre **223 ne figure dans aucun document du dépôt antérieur à
+`e34e6b3`**. `git log --all -p -- docs/ | grep "223"` ne renvoie que mes deux
+propres avertissements postérieurs (`CHECKLIST` §13.7, `REGISTRE` §47.7).
+
+`[DÉCLARÉ]` **Origine** : rapport précédant ARB-47, annonce d'une « passe
+unique de **176 + 47** nouveaux tests ». `176 + 47 = 223`. **Projection, non
+comptage.**
+
+`[MESURÉ]` Le **176**, lui, se recompose exactement par machine :
+24 (`migration_v6`) + 28 (`e4c`) + 7 (`e4_d`) + 8 (`downgrade`) + 16
+(`restauration_v5`) + 13 (`persistance_t0`) + 6 (`reproductibilite_champ`) +
+74 (`instantane_t0` 21 + `adaptateur_identite` 27 + `identite_numerique` 26)
+= **176** ✔
+
+`[MESURÉ]` Le réel est **146** pour la suite É2 (10 fichiers, une passe,
+`--reporter json` : `{'success': 146}`). L'écart avec 176 s'explique : 93 des
+146 étaient déjà dans le 176 ; **53 tests É2 ont été ajoutés après** (dont
+`CE4.g–CE4.l`), tandis que les 47 « prévus » ne l'ont pas été sous cette
+forme. **Ce n'est pas une perte, c'est un autre découpage.**
+
+**Décision ARB-48.1** : le « 223 » est **retiré du statut de référence**. Ni
+objectif, ni seuil. La couverture d'É2 est établie par le rattachement
+exigence → preuve (§13.4 de la checklist : 18/18), jamais par un compteur.
+
+## 48.2 — Écart `24 → 21` : qualification et résolution
+
+`[MESURÉ]` Commit de retrait : **`419a643`** — « *3e convention supprimée* ».
+Le groupe `L2-2.6` (1 `group` + 5 `test`) a été remplacé par 1 `group` +
+2 `test` : **−3 tests déclarés**, cohérent avec 24 → 21.
+
+| Test retiré | Contrat | Couverture actuelle |
+|---|---|---|
+| `L2-2.6.i` | convention du modèle = celle du moteur | **C1**, **C2** ✔ |
+| `L2-2.6.j` | **DISTINCTIVITÉ** des clés | **✗ ABSENT → rétabli C5** |
+| `L2-2.6.k` | ancre inexploitable ⇒ refus | **B2**, **D4** ✔ |
+| `L2-2.6.l` | date absente / mal formée | **D2**, **D3** ✔ |
+| `L2-2.6.m` | trim des espaces | **A5**, **B1** (`'  R5C12  '`) ✔ |
+
+**Qualification : déplacement de preuve (4/5) + perte réelle (1/5).** Le
+déplacement est la conséquence **voulue** de la suppression de la 3ᵉ
+convention d'identité (ARB-46) : l'identité est désormais déléguée à
+l'adaptateur, c'est donc là que ses contrats doivent être mesurés.
+
+**La preuve perdue est la distinctivité.** `C1–C4` ne comparent que des
+identités devant être **égales**, ou les deux clés d'une **même** course.
+Aucun test ne mesurait que deux courses **différentes** donnent deux identités
+**différentes**. Une collision y serait un défaut d'intégrité de la référence
+T₀ (deux courses réelles partageant le même instantané).
+
+`[MESURÉ]` **Rétabli : `C5`** (`l2_e2_adaptateur_identite_test.dart`).
+3 courses distinctes ⇒ 3 identités **et** 3 clés techniques distinctes,
+recalcul indépendant par `cleCourseIdentite()`, plus contre-épreuve
+« un seul numéro changé ⇒ identité changée » (réunion / course / date).
+`+28: All tests passed!` (27 → **28**).
+
+**Conformité** : `scoreNormaliseClampe` **non réintroduit**. 21 → **22**, et
+non 24 : la garantie est rétablie, pas le compteur.
+
+## 48.3 — Réserve ARB-46 : fermée, mesure à l'appui
+
+`[MESURÉ]` `l2_e2_restauration_v5_chemin_complet_test.dart` →
+**`+7: All tests passed!`** ; `dart analyze` → *No issues found!*
+
+Chemin exercé : le **service de production** `Restaurateur.restaurer(...)`,
+avec un conteneur `structure` complet (3 blocs obligatoires) dont le bloc
+`sqlite_complet` porte une **vraie base v5** dont les contenus `c56_*` sont
+**sans champ `format`**.
+
+| Test | Preuve `[MESURÉ]` |
+|---|---|
+| R1 | refus **atteint l'appelant** + cause nommée |
+| R2 | non destructif : base locale intacte |
+| R3 | **aucune version inventée** (`'{"id":"pi_001","bruts":[]}'`) |
+| R4 | ELO `1448.322864781434` préservé ; `integrity_check='ok'` |
+| R5 | fichier de sauvegarde **inchangé octet par octet** |
+| R6 | `IssueIntegrite` : **les 5 branches**, dont `refusAvantEcriture` |
+| R7 | **contre-épreuve** : + `format` ⇒ accepté, ELO peuplé, `user_version ≥ 6` |
+| R8 | deux refus **équivalents**, **aucun `_bak` résiduel** |
+
+**Politique de refus non destructif : inchangée.** Aucun fichier de production
+modifié pour ce test. **Réserve fermée avant la clôture du LOT 2.**
+
+## 48.4 — `CycleT0` : cycle de TEST, pas cycle applicatif
+
+`[MESURÉ]` `grep -rn "CycleT0" lib/` hors `lib/services/cycle_t0.dart` :
+**aucune occurrence**. Aucun appelant de production.
+
+- Cycle **exercé par les tests** : **OUI** — `l2_e2_cycle_applicatif_test.dart`,
+  C1–C9, `+9`.
+- Cycle **déclenché par l'application** : **NON**.
+- Raccordement applicatif **réalisé** : **NON**, et **non revendiqué**.
+
+`CycleT0` est une **unité de service disponible et testée**, pas un mécanisme
+actif. Aucun item d'intégration applicative n'est compté à ce titre.
+
+## 48.5 — Doctrine PMU : verrouillage du **pronostic**, jamais de l'**acquisition**
+
+**Inscrit au contrat.** Le verrouillage à **T−10** porte sur le **pronostic
+IA + PMU** — **pas** sur l'acquisition des données PMU.
+
+1. Égalité à **T−10** : **admise**.
+2. L'enregistrement / la validation d'un pari **n'interrompt jamais**
+   l'acquisition PMU.
+3. Le pronostic IA + PMU **évolue jusqu'à T−10**, **pari enregistré ou non**.
+4. **Après T−10**, la réception PMU **continue** (mécanismes existants).
+5. Une donnée reçue **après T−10** **ne modifie jamais** le pronostic verrouillé.
+6. **Aucun pari enregistré n'est modifié automatiquement.**
+7. Les données **post-verrouillage restent exploitables** (analyses,
+   statistiques, études).
+8. **Arrivées et résultats officiels** : récupération **intégralement
+   opérationnelle**.
+
+**Contre-épreuves inscrites** (à exécuter aux étapes concernées, **aucune
+réalisée à ce tour**) : PMU-1 (pari ⇒ acquisition continue), PMU-2 (pronostic
+évolue avant T−10 malgré pari), PMU-3 (donnée post-T−10 ⇒ verrou inchangé),
+PMU-4 (donnée tardive conservée), PMU-5 (pari non modifié), PMU-6 (résultats
+toujours récupérés), PMU-7 (**égalité exacte T−10**).
+
+## 48.6 — Protections reconduites
+
+19 critères, formules, poids (Σ = 1,26), seuils, gradient, TOP3, ELO,
+calibration, mémoire IA, `_maxPronostics = 600`, `_maxPronosticsAge = 90`,
+purge SharedPreferences, R21, B1-T12, `estExploitable`, règles financières,
+rétention 90 j, règles de reset : **inchangés**.
+`kPurgeE1CActivee = false`. **β = 1 définitif. λ = 0 provisoire.** 18
+coefficients externes **non démontrés et non activés**. Branche `main` unique.
+**Aucun push.** LOT 3 non engagé.
+
+**Fin d'ARB-48. É3 s'ouvre.**
