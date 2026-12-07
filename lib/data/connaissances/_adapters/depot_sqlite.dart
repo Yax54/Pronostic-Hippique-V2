@@ -2427,6 +2427,44 @@ class DepotSqlite implements DepotConnaissances {
     return _executeur.rawQuery(sql);
   }
 
+  /// ★ ARB-46 (LOT 2, É2, L2-2.3) — REQUÊTE BRUTE **PARAMÉTRÉE**, EN LECTURE.
+  ///
+  /// ── POURQUOI CETTE MÉTHODE EXISTE ────────────────────────────────────────
+  ///
+  ///   `requeteBrute` n'accepte PAS d'arguments : elle ne peut recevoir qu'un
+  ///   SQL déjà concaténé. Pour une écriture d'instantané T₀, dont plusieurs
+  ///   valeurs viennent de données de course (identités, disciplines, numéros),
+  ///   concaténer reviendrait à construire du SQL à partir de données —
+  ///   c'est-à-dire à réintroduire une injection dans un chemin neuf, alors que
+  ///   le reste du dépôt utilise des paramètres liés (`rawInsert(sql, args)`).
+  ///
+  ///   Cette surcharge ne change RIEN au comportement : elle passe par le même
+  ///   `_executeur`, donc par la MÊME zone transactionnelle. Un appel fait
+  ///   depuis `transaction()` rejoint l'unité de travail en cours ; un appel
+  ///   hors transaction utilise la connexion de base. Aucun chemin parallèle
+  ///   n'est ouvert.
+  Future<List<Map<String, Object?>>> requeteBruteParametree(
+    String sql,
+    List<Object?> args,
+  ) async {
+    return _executeur.rawQuery(sql, args);
+  }
+
+  /// ★ ARB-46 (LOT 2, É2, L2-2.3) — EXÉCUTION BRUTE **PARAMÉTRÉE**.
+  ///
+  ///   Pendant en écriture de [requeteBruteParametree], avec la même garantie :
+  ///   même `_executeur`, donc même zone transactionnelle. Rend le `rowid`
+  ///   inséré, comme `rawInsert`.
+  ///
+  ///   ⚠️ Comme `executerSqlBrut`, cette méthode est un OUTIL DE RACCORDEMENT.
+  ///      Elle n'introduit aucune règle métier : les contraintes (NOT NULL,
+  ///      UNIQUE, FK) restent celles du schéma, et c'est voulu — un `INSERT`
+  ///      simple doit ÉCHOUER sur une clé déjà prise, c'est ce qui porte
+  ///      l'immuabilité du premier instantané.
+  Future<int> executerSqlParametre(String sql, List<Object?> args) async {
+    return _executeur.rawInsert(sql, args);
+  }
+
   /// Exporte la liste des tables et leur nombre de lignes. Sert aux diagnostics
   /// et aux contrôles d'intégrité de sauvegarde (§15 : inventaire des blocs).
   Future<Map<String, int>> inventaire() async {
