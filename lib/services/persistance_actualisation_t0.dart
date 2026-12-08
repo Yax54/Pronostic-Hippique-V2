@@ -433,8 +433,25 @@ class PersistanceActualisationT0 {
       );
     }
 
-    // ── 8. L'ÉTAT B DIFFÈRE-T-IL DE A ? Mesuré, jamais supposé.
-    final bool evolue = _champAEvolue(a, controle);
+    // ── 8. L'ÉTAT DE RÉFÉRENCE, PUIS LA COMPARAISON (§1 de l'ARB-54).
+    //
+    //   ★ LA RÈGLE ARBITRÉE, ET ELLE EST DIFFÉRENTE DE CELLE QUE J'APPLIQUAIS :
+    //       • aucune actualisation B n'existe  ⇒ on compare à A ;
+    //       • une actualisation B existe        ⇒ on compare au DERNIER B
+    //                                              DURABLE, jamais à A.
+    //
+    //   ⚠️ CE QUE LA COMPARAISON SYSTÉMATIQUE À A DÉTRUISAIT : un état B qui
+    //      évolue PUIS REVIENT aux valeurs de A. Comparé à A, ce retour est
+    //      « identique » et l'on n'écrit rien — une évolution RÉELLE était
+    //      perdue. C'est exactement le cas D que l'ARB-54 rend obligatoire.
+    final Map<String, Object?>? dernierB = await _relireDernierContenu(idPi);
+    final bool evolue = _aEvolue(
+      nouveau: _signatureDuControle(controle),
+      reference: dernierB == null
+          ? _signatureDeA(a)
+          : _signatureDuContenu(dernierB),
+      origine: dernierB == null ? 'A' : 'dernier B durable',
+    );
 
     // ── 9. Contenu sérialisé, preuves temporelles comprises.
     final String instantIso = instantReference.toUtc().toIso8601String();
@@ -505,7 +522,23 @@ class PersistanceActualisationT0 {
         );
         if (existantes.isNotEmpty) {
           final Object? contenuExistant = existantes.first['contenu'];
-          final bool identique = contenuExistant == contenuJson;
+          final Map<String, Object?>? relu = _decoder(contenuExistant);
+          // ★ L'IDENTITÉ DE REJEU SE JUGE SUR LA SIGNATURE D'ÉTAT, PAS SUR LE
+          //   TEXTE DU CONTENU.
+          //
+          //   ⚠️ DÉFAUT MESURÉ DANS LA VERSION PRÉCÉDENTE : `champ_evolue` est
+          //      une propriété RELATIONNELLE (B comparé à sa référence du
+          //      moment). Le même état, recalculé au même instant, porte donc
+          //      un drapeau différent selon ce que la base contenait avant.
+          //      Comparer le JSON brut rendait « divergenceConservee » pour un
+          //      état strictement identique — un faux refus.
+          //
+          //   La signature ne retient que les éléments CONSTITUTIFS du
+          //   pronostic : deux états identiques sont identiques, quel que soit
+          //   le chemin qui y a conduit.
+          final bool identique = relu != null &&
+              jsonEncode(_signatureDuContenu(relu)) ==
+                  jsonEncode(_signatureDuControle(controle));
           return ResultatActualisation(
             issue: identique
                 ? IssueActualisation.dejaPresente
@@ -528,11 +561,11 @@ class PersistanceActualisationT0 {
           );
         }
 
-        // (b-préalable) L'ÉTAT B DIFFÈRE-T-IL DE A ? Si non, il n'y a RIEN à
-        //     actualiser : B serait la copie de A. Écrire une telle ligne
-        //     reviendrait à FABRIQUER une actualisation pour une donnée qui
-        //     n'a pas évolué, et le verrou désignerait ensuite un état
-        //     prétendument actualisé alors que le pronostic est inchangé.
+        // (b-préalable) L'ÉTAT PRODUIT DIFFÈRE-T-IL DE SON ÉTAT DE RÉFÉRENCE ?
+        //
+        //   La référence est A s'il n'existe aucun état B, et le DERNIER B
+        //   DURABLE sinon (§1 de l'ARB-54). Le calcul de `evolue` a déjà
+        //   appliqué cette règle ; ici on ne fait que la respecter.
         //
         //   ⚠️ Ce test vient APRÈS la vérification du verrou, jamais avant :
         //      un appel tardif doit répondre « verrou » et non « rien à
@@ -542,57 +575,22 @@ class PersistanceActualisationT0 {
           return ResultatActualisation(
             issue: IssueActualisation.sansEvolution,
             cleIdentite: cleIdentite,
+            idActualisation: dernierB == null
+                ? null
+                : (await _idDuDernierContenu(idPi)),
             idPronosticInitial: idPi,
             instantReference: instantReference,
             instantT0: a.instantT0,
             cibleT10: cible,
             controle: controle,
+            contenuRelu: dernierB,
             champEvolue: false,
-            diagnostic: 'AUCUNE ÉVOLUTION par rapport à A : scores normalisés '
-                'et classement identiques. Aucune ligne d\'actualisation n\'est '
-                'créée — B est A, et le prétendre actualisé serait une '
-                'fabrication. Le pronostic initial reste la référence.',
-          );
-        }
-
-        // (b-bis) Aucun état DURABLE n'est-il déjà équivalent ? On compare au
-        //         DERNIER état enregistré, en ignorant les seules preuves
-        //         temporelles (instants de référence et cibles). Si rien
-        //         d'autre ne change, écrire une seconde ligne serait une
-        //         FABRICATION d'actualisation : on ne l'écrit pas, et on
-        //         conserve l'état authentiquement disponible.
-        //
-        //   ⚠️ C'est le seul cas où une tentative aboutit sans écriture pour
-        //      une raison de FOND (et non de rejeu). Il est nommé
-        //      `sansEvolution`, jamais présenté comme un rejeu.
-        if ((await _dernierEquivalent(idPi, contenuJson)) != null) {
-          final List<Map<String, Object?>> dernier = await depot
-              .requeteBruteParametree(
-            'SELECT id, contenu FROM c56_actualisation '
-            'WHERE id_pronostic_initial = ? '
-            'ORDER BY instant_actualisation DESC LIMIT 1',
-            <Object?>[idPi],
-          );
-          return ResultatActualisation(
-            issue: IssueActualisation.sansEvolution,
-            cleIdentite: cleIdentite,
-            idActualisation: dernier.isEmpty
-                ? null
-                : dernier.first['id'] as String?,
-            idPronosticInitial: idPi,
-            instantReference: instantReference,
-            instantT0: a.instantT0,
-            cibleT10: cible,
-            controle: controle,
-            contenuRelu: dernier.isEmpty
-                ? null
-                : _decoder(dernier.first['contenu']),
-            champEvolue: evolue,
-            diagnostic: 'AUCUNE ÉVOLUTION : l\'état produit est identique, '
-                'hors preuves temporelles, au dernier état durable enregistré. '
-                'Rien n\'est réécrit — une seconde ligne équivalente serait une '
-                'actualisation FABRIQUÉE. Le dernier état authentiquement '
-                'disponible est conservé et c\'est lui que le verrou fige.',
+            diagnostic: 'AUCUNE ÉVOLUTION par rapport à '
+                '${dernierB == null ? "A (aucun état B n'existe)" : "au DERNIER B durable"}. '
+                'Scores normalisés, champ de partants et classement identiques. '
+                'Aucune ligne n\'est créée : une seconde ligne équivalente '
+                'serait une actualisation FABRIQUÉE. L\'état de référence est '
+                'conservé tel quel, et c\'est lui que le verrou fige.',
           );
         }
 
@@ -760,60 +758,150 @@ class PersistanceActualisationT0 {
     return id is String && id.isNotEmpty ? id : null;
   }
 
-  /// Le dernier état durable enregistré est-il ÉQUIVALENT au contenu produit,
-  /// HORS preuves temporelles ?
-  ///
-  /// ── CE QUI EST COMPARÉ, ET CE QUI NE L'EST PAS ─────────────────────────
-  ///   • Comparés : TOUT le contenu (scores, rangs, classement, admissibilité
-  ///     du critère R, paramètres recopiés, empreinte de A, nombre de
-  ///     partants, drapeau d'évolution).
-  ///   • NON comparés, et c'est le point : `instant_reference` et
-  ///     `cible_t10`. Ce sont des PREUVES TEMPORELLES du calcul, pas des
-  ///     caractéristiques du pronostic. Les comparer rendrait toute nouvelle
-  ///     tentative « différente » par construction, et l'on ne pourrait
-  ///     jamais constater une absence d'évolution.
-  ///
-  /// ⚠️ Rend `null` s'il n'existe aucun état antérieur, ou si l'état
-  ///    antérieur n'est pas comparable comme il faut (échec de décodage) :
-  ///    on ne conclut alors PAS à l'équivalence, et l'écriture nominale a
-  ///    lieu. Le doute ne fait jamais perdre une évolution réelle.
-  Future<String?> _dernierEquivalent(String idPi, String contenuJson) async {
-    final List<Map<String, Object?>> lignes =
-        await depot.requeteBruteParametree(
-      'SELECT id, contenu FROM c56_actualisation '
-      'WHERE id_pronostic_initial = ? '
-      'ORDER BY instant_actualisation DESC LIMIT 1',
-      <Object?>[idPi],
-    );
-    if (lignes.isEmpty) return null;
-    final Map<String, Object?> aComparer = _sansPreuvesTemporelles(
-      _decoder(lignes.first['contenu']),
-    );
-    final Map<String, Object?> produit = _sansPreuvesTemporelles(
-      _decoder(contenuJson),
-    );
-    if (aComparer.isEmpty || produit.isEmpty) return null;
-    return jsonEncode(aComparer) == jsonEncode(produit)
-        ? lignes.first['id'] as String?
-        : null;
+  static Map<String, Object?> _signatureDuControle(ResultatControleT0 c) {
+    final List<String> numeros = <String>[
+      for (final s in c.scores) s.numero,
+    ]..sort();
+    final List<List<Object?>> scores = <List<Object?>>[
+      for (final String n in numeros)
+        <Object?>[
+          n,
+          _arrondi(c.scores.firstWhere((s) => s.numero == n).scoreNormalise),
+        ],
+    ];
+    return <String, Object?>{
+      'numeros': numeros,
+      'nombre_partants': c.nombrePartants,
+      'scores': scores,
+      'classement': c.classement,
+      'confiance': c.confiance == null ? null : _arrondi(c.confiance!),
+      'libelle_rang1': c.libelleRang1,
+    };
   }
 
-  /// Retire les SEULES clés de preuve temporelle, et rend une map dont les
-  /// clés sont ordonnées pour que la comparaison textuelle soit stable.
-  static Map<String, Object?> _sansPreuvesTemporelles(
-    Map<String, Object?>? contenu,
-  ) {
-    if (contenu == null) return const <String, Object?>{};
-    const Set<String> preuves = <String>{
-      'instant_reference',
-      'cible_t10',
-    };
-    final List<String> cles = <String>[
-      for (final String k in contenu.keys)
-        if (!preuves.contains(k)) k,
+  /// Même signature, vue depuis A (l'instantané T₀).
+  static Map<String, Object?> _signatureDeA(InstantaneT0 a) {
+    final List<ScoreNormaliseT0> norm =
+        List<ScoreNormaliseT0>.from(a.normalises);
+    final List<String> numeros = <String>[
+      for (final n in norm) n.numero,
     ]..sort();
-    return <String, Object?>{for (final String k in cles) k: contenu[k]};
+    final List<List<Object?>> scores = <List<Object?>>[
+      for (final String n in numeros)
+        <Object?>[
+          n,
+          _arrondi(norm.firstWhere((x) => x.numero == n).scoreNormalise),
+        ],
+    ];
+    final List<String> classement = (List<ScoreNormaliseT0>.from(norm)
+          ..sort((x, y) => x.rangInitial.compareTo(y.rangInitial)))
+        .map((n) => n.numero)
+        .toList(growable: false);
+    // Le libellé du rang 1 et la confiance ne sont PAS stockés dans A sous
+    // cette forme : ils sont DÉRIVÉS par le moteur à partir des scores.
+    //
+    // ⚠️ DÉFAUT MESURÉ : les inclure à `null` les rendait « différents » de
+    //    leur valeur calculée côté B, et TOUTE tentative était déclarée
+    //    « évoluée » — y compris quand rien n'avait bougé. Une lacune de
+    //    format n'est pas une évolution. Les clés sont donc ABSENTES, et
+    //    `_aEvolue` les traite comme non comparables des deux côtés.
+    //
+    //    Ce n'est pas une perte de pouvoir discriminant : les deux sont des
+    //    fonctions déterministes des scores et du champ, qui EUX sont
+    //    comparés.
+    return <String, Object?>{
+      'numeros': numeros,
+      'nombre_partants': a.champ.nombrePartants,
+      'scores': scores,
+      'classement': classement,
+    };
   }
+
+  /// Même signature, vue depuis un CONTENU d'actualisation relu.
+  ///
+  /// ⚠️ Certaines composantes peuvent manquer d'un contenu ancien ou écrit
+  ///    par une version antérieure. Elles sont alors marquées comme non
+  ///    comparables, et la comparaison les IGNORE des DEUX côtés — sinon une
+  ///    absence serait lue comme une différence, et l'on écrirait une
+  ///    actualisation pour une simple lacune de format.
+  static Map<String, Object?> _signatureDuContenu(
+    Map<String, Object?> contenu,
+  ) {
+    final Object? scoresBruts = contenu['scores'];
+    if (scoresBruts is! List || scoresBruts.isEmpty) {
+      return const <String, Object?>{'_illisible': true};
+    }
+    final Map<String, double> parNumero = <String, double>{};
+    for (final Object? o in scoresBruts) {
+      if (o is! Map) continue;
+      final Object? n = o['numero'];
+      final Object? s = o['score_normalise'];
+      if (n is! String || s is! num) continue;
+      parNumero[n] = s.toDouble();
+    }
+    if (parNumero.isEmpty) return const <String, Object?>{'_illisible': true};
+    final List<String> numeros = parNumero.keys.toList()..sort();
+    final List<List<Object?>> scores = <List<Object?>>[
+      for (final String n in numeros) <Object?>[n, _arrondi(parNumero[n]!)],
+    ];
+    return <String, Object?>{
+      'numeros': numeros,
+      'nombre_partants':
+          (contenu['nombre_partants'] as num?)?.toInt() ?? numeros.length,
+      'scores': scores,
+      'classement': (contenu['classement'] as List?)?.cast<String>() ??
+          const <String>[],
+      'confiance':
+          (contenu['confiance'] as num?) == null ? null : _arrondi(
+              (contenu['confiance'] as num).toDouble()),
+      'libelle_rang1': contenu['libelle_rang1'],
+    };
+  }
+
+  /// Les deux signatures diffèrent-elles sur une composante COMPARABLE ?
+  static bool _aEvolue({
+    required Map<String, Object?> nouveau,
+    required Map<String, Object?> reference,
+    required String origine,
+  }) {
+    // Une référence illisible n'autorise AUCUNE conclusion d'équivalence : on
+    // déclare alors l'évolution, parce que perdre une évolution réelle est
+    // plus grave que d'écrire une ligne de trop.
+    if (reference.containsKey('_illisible') || nouveau.containsKey('_illisible')) {
+      return true;
+    }
+    for (final String cle in const <String>[
+      'numeros',
+      'nombre_partants',
+      'scores',
+      'classement',
+      'confiance',
+      'libelle_rang1',
+    ]) {
+      // ★ COMPOSANTE ABSENTE D'UN CÔTÉ ⇒ NON COMPARABLE, DONC IGNORÉE.
+      //
+      //   Ce n'est PAS une différence : c'est une lacune de format. A ne
+      //   stocke ni `confiance` ni `libelle_rang1` ; un contenu d'actualisation
+      //   les porte. Les traiter comme différentes déclarait « évolué » à
+      //   chaque tentative, y compris sans le moindre mouvement de cote —
+      //   défaut mesuré sur le cas A de l'ARB-54.
+      //
+      //   ⚠️ Ne pas confondre avec une VALEUR NULLE, qui est une valeur
+      //      légitime et doit être comparée comme telle.
+      if (!nouveau.containsKey(cle) || !reference.containsKey(cle)) continue;
+      final Object? x = nouveau[cle];
+      final Object? y = reference[cle];
+      if (jsonEncode(x) != jsonEncode(y)) return true;
+    }
+    return false;
+  }
+
+  /// Arrondi de comparaison : neutralise le bruit de représentation des
+  /// flottants sans masquer une évolution réelle (10 décimales ≫ 1e-9).
+  static double _arrondi(double v) => (v * 1e10).roundToDouble() / 1e10;
+
+  static List<String> _numerosTries(ResultatControleT0 c) =>
+      c.classement;
 
   Future<bool> _verrouExiste(String idPi) async {
     final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
@@ -823,38 +911,31 @@ class PersistanceActualisationT0 {
     return l.isNotEmpty;
   }
 
-  /// L'état B diffère-t-il de A ?
-  ///
-  /// ★ CRITÈRE : le CLASSEMENT et les SCORES NORMALISÉS. C'est ce qui décide
-  ///   de la lecture de l'utilisateur, et c'est ce que le verrou doit figer.
-  ///   Une différence de score brut sans changement de rang n'est pas un
-  ///   changement de pronostic : elle est conservée dans le contenu, mais ne
-  ///   suffit pas à déclarer le champ « évolué ».
-  static bool _champAEvolue(InstantaneT0 a, ResultatControleT0 b) {
-    final Map<String, double> normA = <String, double>{
-      for (final n in a.normalises) n.numero: n.scoreNormalise,
-    };
-    if (normA.length != b.scores.length) return true;
-    for (final s in b.scores) {
-      final double? nA = normA[s.numero];
-      if (nA == null) return true;
-      if ((nA - s.scoreNormalise).abs() > kToleranceRejeuT0) return true;
-    }
-    // Classement : la liste triée par rang, comparée terme à terme.
-    final List<String> classA = (List<ScoreNormaliseT0>.from(a.normalises)
-          ..sort((x, y) => x.rangInitial.compareTo(y.rangInitial)))
-        .map((n) => n.numero)
-        .toList(growable: false);
-    final List<String> classB = b.classement;
-    if (classA.length != classB.length) return true;
-    for (int i = 0; i < classA.length; i++) {
-      if (classA[i] != classB[i]) return true;
-    }
-    return false;
+  /// Relit le contenu de la DERNIÈRE actualisation durable, décodé.
+  /// `null` si aucune n'existe : c'est alors A qui sert de référence.
+  Future<Map<String, Object?>?> _relireDernierContenu(String idPi) async {
+    final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+      'SELECT contenu FROM c56_actualisation '
+      'WHERE id_pronostic_initial = ? '
+      'ORDER BY instant_actualisation DESC LIMIT 1',
+      <Object?>[idPi],
+    );
+    if (l.isEmpty) return null;
+    return _decoder(l.first['contenu']);
   }
 
-  static List<String> _numerosTries(ResultatControleT0 c) =>
-      c.classement;
+  /// Identifiant de la dernière actualisation durable. Sert UNIQUEMENT à ce
+  /// que le compte rendu de `sansEvolution` désigne la ligne réellement
+  /// conservée — jamais un identifiant fabriqué.
+  Future<String?> _idDuDernierContenu(String idPi) async {
+    final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+      'SELECT id FROM c56_actualisation '
+      'WHERE id_pronostic_initial = ? '
+      'ORDER BY instant_actualisation DESC LIMIT 1',
+      <Object?>[idPi],
+    );
+    return l.isEmpty ? null : l.first['id'] as String?;
+  }
 
   static Map<String, Object?> _construireContenu({
     required String cleIdentite,
