@@ -20,6 +20,11 @@ import 'ia_pronostic_engine.dart';
 // ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 : capture T₀ adossée au premier
 //   pronostic réellement produit. Import ADDITIF ; aucun import existant touché.
 import 'raccordement_cycle_t0.dart';
+// ★ ARB-53 — coordinateur de rapprochement T₀ ↔ informations PMU. Import
+//   ADDITIF. `ZoneTurfService` reste PRODUCTEUR de l'ancien pronostic : il
+//   n'apprend rien des informations externes, il signale seulement à la fin
+//   effective de sa capture qu'une référence T₀ existe.
+import 'coordinateur_rapprochement_pmu.dart';
 import 'chaine_financiere_officielle.dart'
     show
         raccorderPronosticsDepuisGroupesL0,
@@ -2356,8 +2361,14 @@ class ZoneTurfService {
       //  ⚠️ `unawaited` : même contrat de non-ingérence que le site 1. Le
       //     retour de `chargerPartantsCourse` n'attend pas l'écriture ; une
       //     capture impossible ne peut pas empêcher l'affichage des partants.
-      unawaited(RaccordementCycleT0.production()
-          .capturerSiAbsent(courseTmp, partantsProduits: avecIA));
+      //
+      //  ★ ARB-53 / §3.A — la capture est NOMMÉE et transmise au coordinateur,
+      //    qui n'agit qu'après confirmation effective de la référence.
+      final Future<ResultatRaccordementT0> captureT0 =
+          RaccordementCycleT0.production()
+              .capturerSiAbsent(courseTmp, partantsProduits: avecIA);
+      unawaited(CoordinateurRapprochementPmu()
+          .apresCaptureT0(capture: captureT0, course: courseTmp));
       return avecIA;
     }
     return partants;
@@ -2835,8 +2846,22 @@ class ZoneTurfService {
           //     raccordement refuse lui-même un départ non postérieur à
           //     l'instant de référence (aucun T₀ rétroactif). Ce contrôle est
           //     dans le service, pas ici : aucun second contrôle n'est dupliqué.
-          unawaited(RaccordementCycleT0.production()
-              .capturerSiAbsent(course, partantsProduits: partantsAvecIA));
+          //
+          //  ★ ARB-53 / §3.A / §7 — ENCHAÎNEMENT EXPLICITE, PAS UNE SUPPOSITION
+          //
+          //    La `Future` de capture est désormais NOMMÉE puis transmise au
+          //    coordinateur, qui n'agit qu'APRÈS sa résolution et seulement si
+          //    le compte rendu CONFIRME une référence disponible (relue en
+          //    base). Aucune hypothèse n'est faite sur l'achèvement.
+          //
+          //    ⚠️ Le `unawaited` est CONSERVÉ : la production historique ne
+          //       bloque toujours pas, et un échec du coordinateur ne peut pas
+          //       l'atteindre (`apresCaptureT0` ne lève jamais).
+          final Future<ResultatRaccordementT0> captureT0 =
+              RaccordementCycleT0.production()
+                  .capturerSiAbsent(course, partantsProduits: partantsAvecIA);
+          unawaited(CoordinateurRapprochementPmu()
+              .apresCaptureT0(capture: captureT0, course: course));
           // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
           //
           //   DÉFAUT MESURÉ AVANT CORRECTION : cette reconstruction énumérait

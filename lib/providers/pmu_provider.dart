@@ -481,6 +481,33 @@ class PmuProvider extends ChangeNotifier {
     return null;
   }
 
+  /// ★ ARB-53 / §2 et §3.B — POINT D'ACCROCHE DE CONFIRMATION D'ACQUISITION.
+  ///
+  /// ── POURQUOI UN CALLBACK, ET NON UN APPEL DIRECT ────────────────────────
+  ///
+  /// Le §2 interdit explicitement d'introduire « une dépendance directe de
+  /// `PmuProvider` vers le moteur IA ou les instantanés initiaux ». Or le
+  /// rapprochement T₀ ↔ informations PMU a précisément besoin des deux.
+  ///
+  /// Importer ici le coordinateur de rapprochement créerait cette dépendance
+  /// — y compris transitivement, puisqu'il importe `instantane_t0.dart` et
+  /// `raccordement_cycle_t0.dart`. Ce fournisseur ne doit RIEN savoir de T₀.
+  ///
+  /// La dépendance est donc INVERSÉE : `PmuProvider` publie un fait brut
+  /// (« une acquisition a été réellement conservée, pour cette course ») et
+  /// n'en fait rien lui-même. Le coordinateur — ou l'amorçage qui
+  /// l'installe — s'y branche et devient seul responsable du rapprochement.
+  ///
+  /// ⚠️ Aucun type personnalisé n'est introduit : les trois paramètres sont
+  ///    ceux de l'identité PMU (`dateIso` AAAA-MM-JJ, `reunion`, `course`),
+  ///    exactement ce dont `CircleRapprochement` a besoin, et rien de plus.
+  ///
+  /// ⚠️ `null` par défaut : si personne ne s'est branché, une acquisition
+  ///    réussie ne déclenche STRICTEMENT RIEN. L'application historique se
+  ///    comporte donc exactement comme avant ce raccordement.
+  static void Function(String dateIso, int reunion, int course)?
+      surConservationConfirmee;
+
   /// Conserve un pronostic externe dans le dépôt de connaissances.
   ///
   /// ⚠️ NON BLOQUANT ET SANS EFFET SUR LE PRONOSTIC : cette méthode écrit une
@@ -573,7 +600,8 @@ class PmuProvider extends ChangeNotifier {
           : prono.source.trim();
       if (auteur.isEmpty) return;
 
-      await DepotPronosticsExternes.instance.conserver(
+      final ResultatConservation conservation =
+          await DepotPronosticsExternes.instance.conserver(
         PronosticExterneBrut(
           // ★ L'auteur mesuré sur la réponse est DATAHIPPIQUE, obtenu VIA l'API
           //   PMU. Les deux informations sont transmises séparément : les
@@ -595,6 +623,41 @@ class PmuProvider extends ChangeNotifier {
           heureDepart: prono.heureDepart,
         ),
       );
+
+      // ═══════════════════════════════════════════════════════════════════
+      //  ★ ARB-53 / §3.B — CONFIRMATION RÉELLE D'ACQUISITION
+      //
+      //  `conserve == true` est la SEULE preuve que la ligne a été écrite.
+      //  Les motifs `doublon`, `fuite_temporelle`, `incoherence_horodatage`,
+      //  `invalide`, `depot_indisponible` et `erreur` signifient tous
+      //  « rien de nouveau n'est disponible en dépôt » : déclencher sur eux
+      //  ferait travailler le coordinateur sur un état inchangé.
+      //
+      //  ⚠️ On notifie AUSSI `doublon` : une acquisition répétée confirme que
+      //     la donnée est bien là, et le rapprochement correspondant est
+      //     idempotent (ARB-17). Ce qui n'est jamais notifié, c'est un échec.
+      // ═══════════════════════════════════════════════════════════════════
+      final bool depotAJour = conservation.conserve ||
+          conservation.motif == 'doublon' ||
+          conservation.motif == 'ecrit';
+      if (depotAJour) {
+        final void Function(String, int, int)? notifier =
+            surConservationConfirmee;
+        if (notifier != null) {
+          try {
+            // Le callback est SYNCHRONE et doit le rester : s'il renvoyait une
+            // Future, `PmuProvider` en deviendrait responsable, et un échec du
+            // rapprochement pourrait remonter jusqu'à l'acquisition. Ici il
+            // déclenche et rend la main.
+            notifier(dateIso, numR, numC);
+          } catch (e) {
+            // Un échec du branchement ne doit JAMAIS atteindre l'acquisition.
+            if (kDebugMode) {
+              debugPrint('[PmuProvider] notification de conservation : $e');
+            }
+          }
+        }
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('[PmuProvider] pronostic non conservé : $e');
     }

@@ -42,6 +42,11 @@ import 'screens/roi_value_screen.dart';          // ★ v10.46 ROI/Value
 //   actualisation après évolution ELO, détection dans le programme).
 import 'services/surveillance_elo_coordination.dart';
 
+// ★ CHANTIER 56 / LOT 2 / É5 — ARB-53 : coordinateur de rapprochement
+//   pronostic initial ↔ informations PMU. Import ADDITIF, réalisé dans
+//   l'AMORÇAGE uniquement : `PmuProvider` n'en dépend pas (voir §2).
+import 'services/coordinateur_rapprochement_pmu.dart';
+
 // ─── NavigationNotifier — remplace le GlobalKey fragile ──────────────────────
 // Injecté dans le Provider : tout écran peut appeler
 //   context.read<NavigationNotifier>().goTo(index)
@@ -270,6 +275,41 @@ Future<void> _effetsDeDemarrage() async {
     // mais on s'assure bien que la Future est lancée via un ignore explicite.
     DataRefreshService.init().ignore();
 
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ CHANTIER 56 / LOT 2 / É5 — ARB-53 : BRANCHEMENT DU COORDINATEUR
+    //    DE RAPPROCHEMENT (événement B, §3.B)
+    //
+    //  ── POURQUOI ICI, ET PAS DANS `PmuProvider` ────────────────────────────
+    //
+    //    `PmuProvider` publie un fait brut : « une acquisition a été
+    //    réellement conservée pour cette course ». Il ne connaît ni T₀, ni le
+    //    coordinateur, ni le moteur IA — c'est ce que le §2 exige.
+    //
+    //    L'amorçage est le SEUL endroit qui connaît les deux mondes : il
+    //    installe le branchement, une fois par processus, et le coordinateur
+    //    devient alors le seul responsable du rapprochement.
+    //
+    //  ── CE QUE CE BRANCHEMENT NE FAIT PAS ─────────────────────────────────
+    //
+    //    · aucun appel réseau supplémentaire : il réagit à une acquisition
+    //      DÉJÀ effectuée par le chemin historique ;
+    //    · aucune collecte redondante : le rapprochement ne lit que ce qui est
+    //      déjà en dépôt ;
+    //    · aucune modification du comportement historique si le rapprochement
+    //      échoue : la fonction ne lève jamais, et l'erreur est absorbée par
+    //      `PmuProvider` lui-même (try/catch autour de la notification).
+    //
+    //  ── POURQUOI `unawaited` ──────────────────────────────────────────────
+    //
+    //    Le §7 impose de ne pas transformer les opérations historiques en
+    //    opérations bloquantes. `PmuProvider` notifie de façon SYNCHRONE et
+    //    rend la main ; c'est la Future du rapprochement qui est abandonnée
+    //    ici, avec ses erreurs observées par le coordinateur (qui ne lève pas).
+    // ═══════════════════════════════════════════════════════════════════════
+    PmuProvider.surConservationConfirmee = (dateIso, reunion, course) {
+      unawaited(_rapprocherApresAcquisition(dateIso, reunion, course));
+    };
+
     // ★ LE SUCCÈS EST ARMÉ ICI, PAS AVANT. Si une exception remonte, ce
     //   drapeau reste `false` et une nouvelle tentative est possible.
     _effetsDemarrageEffectues = true;
@@ -279,6 +319,96 @@ Future<void> _effetsDeDemarrage() async {
     // `_effetsDemarrageEnCours == true` et bloquerait à jamais toute
     // nouvelle tentative : le défaut serait pire que celui corrigé.
     _effetsDemarrageEnCours = false;
+  }
+}
+
+/// ★ CHANTIER 56 / LOT 2 / É5 — ARB-53 §3.B : RAPPROCHEMENT APRÈS ACQUISITION.
+///
+/// ── CE QUE CETTE FONCTION EST, ET CE QU'ELLE N'EST PAS ────────────────────
+///
+/// Ce n'est PAS le coordinateur : c'est le seul adaptateur entre le fait brut
+/// publié par `PmuProvider` (« une acquisition a été réellement conservée,
+/// pour le triplet date/réunion/course ») et le coordinateur, qui raisonne sur
+/// des objets, pas sur un triplet.
+///
+///   · `PmuProvider` ne connaît ni T₀ ni le moteur IA (§2) : il publie un
+///     triplet de trois types primitifs, et rien de plus ;
+///   · le coordinateur a besoin de l'heure de départ APPLICABLE MAINTENANT et
+///     du nombre de partants, qu'il ne peut pas déduire d'un triplet ;
+///   · cette fonction les résout depuis le PROGRAMME DÉJÀ CHARGÉ, sans aucun
+///     appel réseau (§3 : « Aucun nouvel appel réseau. Aucune collecte
+///     redondante. »).
+///
+/// ── CE QU'ELLE NE FABRIQUE JAMAIS (§4) ────────────────────────────────────
+///
+/// Si la course n'est pas dans le programme en mémoire, ou si son identité est
+/// ambiguë, ou si le programme décrit un autre jour, la résolution rend
+/// `trouvee == false` et les DEUX valeurs restent `null`. Le verdict T−10
+/// correspondant sera alors `indetermine`, et le coordinateur ne persistera
+/// aucune référence exploitable. C'est exact : on ne dispose pas de la preuve.
+///
+/// Un `DateTime.now()` ou un `0` de repli produirait au contraire un verdict
+/// « disponible » sur une heure inventée — exactement ce que le §8 interdit
+/// (« Ne jamais fabriquer rétroactivement une actualisation prétendument
+/// réalisée à T−10 »).
+///
+/// ── CE QU'ELLE NE PEUT PAS CASSER (§7) ────────────────────────────────────
+///
+/// `PmuProvider` l'appelle dans un `try/catch` : même si cette fonction levait,
+/// l'acquisition PMU ne serait pas interrompue. Elle ne lève pas pour autant —
+/// elle observe et nomme, en `debugPrint` uniquement, jamais en exception.
+/// Aucune écriture n'est effectuée ici : tout appartient au coordinateur.
+///
+/// ⚠️ Les données déjà conservées avant que T₀ n'existe ne sont NI perdues NI
+///    antidatées : elles restent dans `pronostics`, et l'événement A (§3.A) les
+///    retrouvera. C'est le coordinateur qui le garantit, pas cette fonction.
+Future<void> _rapprocherApresAcquisition(
+  String dateIso,
+  int reunion,
+  int course,
+) async {
+  try {
+    final ContexteCoursePmu contexte =
+        CoordinateurRapprochementPmu.resoudreContexteDepuisProgramme(
+      reunions: DataRefreshService.instance.reunions,
+      dateIso: dateIso,
+      reunion: reunion,
+      course: course,
+    );
+
+    if (kDebugMode && !contexte.trouvee) {
+      debugPrint('[ARB-53/B] R${reunion}C$course du $dateIso : contexte non '
+          'établi (${contexte.motif}). Rapprochement tenté avec des preuves '
+          'temporelles nulles, jamais inventées.');
+    }
+
+    final ResultatRapprochement? r =
+        await CoordinateurRapprochementPmu().apresAcquisitionExterne(
+      dateIso: dateIso,
+      reunion: reunion,
+      course: course,
+      heureDepartCourante: contexte.heureDepartCourante,
+      nombrePartants: contexte.nombrePartants,
+    );
+
+    if (kDebugMode) {
+      // Compte rendu OBSERVÉ, y compris les issues « rien à faire ». Un
+      // `sansReferenceT0` n'est pas un échec : c'est « T₀ n'existe pas encore,
+      // la donnée reste conservée ». Le journal doit le dire ainsi.
+      debugPrint('[ARB-53/B] R${reunion}C$course du $dateIso → '
+          '${r?.issue.name ?? "aucun résultat"}'
+          '${r == null ? '' : ' (${r.cleIdentite ?? "identité non résolue"})'}');
+    }
+  } catch (e) {
+    // Défense en profondeur : le coordinateur ne lève pas, mais cette fonction
+    // est appelée en `unawaited`. Une exception non observée ici deviendrait
+    // une erreur asynchrone non capturée — elle est donc absorbée et nommée.
+    // Ni l'acquisition PMU ni le pronostic IA n'en dépendent.
+    if (kDebugMode) {
+      debugPrint('[ARB-53/B] rapprochement impossible pour '
+          'R${reunion}C$course du $dateIso : $e. L\'acquisition PMU et le '
+          'pronostic restent inchangés.');
+    }
   }
 }
 

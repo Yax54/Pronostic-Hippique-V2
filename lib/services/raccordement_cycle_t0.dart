@@ -403,4 +403,31 @@ class RaccordementCycleT0 {
     if (d == null) return null;
     return CycleT0(d).relireReference(cleIdentite);
   }
+
+  /// Rend l'`id` de la ligne `c56_pronostic_initial` pour une clé d'identité
+  /// canonique, ou `null` si elle n'existe pas encore.
+  ///
+  /// ★ ARB-53 §5/§6 — POURQUOI CETTE MÉTHODE EST ADDITIVE ET MINIMALE.
+  ///
+  ///   Le coordinateur doit rattacher une qualification externe à un
+  ///   `id_pronostic_initial` (`c56_reference_externe` porte une clé étrangère
+  ///   vers cette ligne). Il ne peut donc pas travailler sur une identité
+  ///   « en attente » : soit T₀ existe et l'`id` est réel, soit T₀ n'existe
+  ///   pas encore et il n'y a RIEN à rattacher — et il est hors de question
+  ///   d'inventer un identifiant fictif (§4).
+  ///
+  ///   La lecture est celle de `RaccordementT10._lireReferenceBrute`, dont la
+  ///   requête est identique ; elle est exposée ici pour que le coordinateur
+  ///   n'ouvre pas un troisième chemin d'accès à la même table.
+  Future<String?> idPronosticInitial(String cleIdentite) async {
+    final DepotSqlite? d = depot;
+    if (d == null) return null;
+    final List<Map<String, Object?>> lignes = await d.requeteBruteParametree(
+      'SELECT id FROM c56_pronostic_initial WHERE cle_identite = ?',
+      <Object?>[cleIdentite],
+    );
+    if (lignes.isEmpty) return null;
+    final Object? id = lignes.first['id'];
+    return id is String && id.isNotEmpty ? id : null;
+  }
 }

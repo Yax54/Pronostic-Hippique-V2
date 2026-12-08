@@ -175,6 +175,37 @@ class ResultatVerrouT10 {
       '${diagnostic.isEmpty ? '' : ', $diagnostic'})';
 }
 
+/// Compte rendu de la persistance d'une qualification.
+///
+/// ★ `ecartesNonEcrits` existe pour rendre VISIBLE le fait que les données
+///   écartées ne sont pas persistées comme exploitables. Un compte rendu qui
+///   ne porterait que `ecrites` laisserait croire que tout a été conservé de
+///   la même façon.
+class ResultatQualificationPersistee {
+  const ResultatQualificationPersistee({
+    required this.ecrites,
+    required this.ecartesNonEcrits,
+    required this.issues,
+    required this.diagnostic,
+  });
+
+  /// Références qualifiées réellement ÉCRITES (`IssueReferenceExterne.ecrite`).
+  final int ecrites;
+
+  /// Classements écartés — CONSERVÉS BRUTS, jamais persistés ici.
+  final int ecartesNonEcrits;
+
+  /// Issue de CHAQUE tentative, dans l'ordre des `retenus`.
+  final List<IssueReferenceExterne> issues;
+
+  final String diagnostic;
+
+  @override
+  String toString() => 'ResultatQualificationPersistee($ecrites écrite(s), '
+      '$ecartesNonEcrits écartée(s) non persistée(s), '
+      '${issues.length} issue(s))';
+}
+
 /// Raccordements 2 et 4 : qualification temporelle + verrou T−10 effectif.
 ///
 /// Injecter un [depot] rend le service testable sur une base temporaire ; en
@@ -326,6 +357,144 @@ class RaccordementT10 {
       retenus: retenus,
       ecartes: ecartes,
       motif: motif,
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  RACCORDEMENT 2 bis — LA QUALIFICATION EST PERSISTÉE (c56_reference_externe)
+  // ══════════════════════════════════════════════════════════════════════
+
+  /// Conserve la QUALIFICATION d'une course dans `c56_reference_externe`.
+  ///
+  /// ── POURQUOI CE N'EST PAS UNE SECONDE LECTURE ───────────────────────────
+  ///
+  /// `DepotPronosticsExternes.conserver` écrit la donnée BRUTE reçue de la
+  /// source. `DepotReferencesExternes.conserver` écrit la QUALIFICATION de
+  /// cette donnée — c'est-à-dire le verdict `disponible` / `indisponible` /
+  /// `indetermine` CALCULÉ par `calculerDisponibiliteT10`, rattaché au
+  /// pronostic initial (`id_pronostic_initial`).
+  ///
+  /// Sans cette écriture, la qualification resterait calculée à la volée et
+  /// rien ne prouverait qu'elle a été prononcée AVANT le verrou. Avec elle,
+  /// la preuve est datée et relisible : la table porte `acquis_le` (jamais
+  /// écrasé) et le verdict appliqué.
+  ///
+  /// ⚠️ SEULES LES DONNÉES `retenus` SONT PERSISTÉES COMME EXPLOITABLES.
+  ///    Une donnée de `ecartes` est CONSERVÉE BRUTE (elle existe déjà dans la
+  ///    table `pronostics`) mais elle n'est JAMAIS écrite ici comme
+  ///    exploitable : c'est la garantie mécanique qu'elle ne peut pas être
+  ///    relue plus tard comme une référence admissible.
+  Future<ResultatQualificationPersistee> persisterQualification({
+    required QualificationExterneCourse qualification,
+    required String idPronosticInitial,
+    required DateTime? heureDepartCourante,
+  }) async {
+    final DepotSqlite? d = depot;
+    if (d == null) {
+      return ResultatQualificationPersistee(
+        ecrites: 0,
+        ecartesNonEcrits: qualification.ecartes.length,
+        issues: const <IssueReferenceExterne>[],
+        diagnostic: 'dépôt structuré non ouvert : aucune qualification n\'est '
+            'persistée. Rien n\'est annoncé comme écrit.',
+      );
+    }
+    if (qualification.retenus.isEmpty) {
+      return ResultatQualificationPersistee(
+        ecrites: 0,
+        ecartesNonEcrits: qualification.ecartes.length,
+        issues: const <IssueReferenceExterne>[],
+        diagnostic: 'aucun classement RETENU : ${qualification.ecartes.length} '
+            'écarté(s) conservé(s) brut(s), AUCUN persisté comme exploitable. '
+            'Aucune écriture.',
+      );
+    }
+
+    final depotRefs = DepotReferencesExternes(d);
+    final List<IssueReferenceExterne> issues = <IssueReferenceExterne>[];
+    var ecrites = 0;
+
+    // ── `acquis_le` : la preuve temporelle vient de la DONNÉE CONSERVÉE ──
+    //
+    //   ⚠️ Elle n'est PAS relue depuis `VerdictT10` (qui ne la porte pas :
+    //      il ne conserve que la disponibilité et la marge). Elle est relue
+    //      sur la ligne source, dans `DepotPronosticsExternes`, où
+    //      `acquLe` a été écrit par `PmuProvider._conserverPronostic` au
+    //      moment RÉEL de l'acquisition. Aucune valeur n'est reconstruite.
+    final List<Map<String, Object?>> lignesSource;
+    try {
+      lignesSource = await externes.pourCourse(
+        dateCourse: qualification.dateCourse,
+        reunion: qualification.reunion,
+        course: qualification.course,
+      );
+    } catch (e) {
+      return ResultatQualificationPersistee(
+        ecrites: 0,
+        ecartesNonEcrits: qualification.ecartes.length,
+        issues: const <IssueReferenceExterne>[],
+        diagnostic: 'relecture des acquisitions impossible : $e. Aucune '
+            'qualification n\'est persistée, et aucune date n\'est inventée.',
+      );
+    }
+
+    for (final ClassementExterneQualifie q in qualification.retenus) {
+      // ── Reconstruction du classement PUBLIÉ, dans l'ordre des rangs ────
+      //   `rangs` est une Map numero→rang : l'ordre publié se retrouve en
+      //   triant par rang. Aucun rang n'est inventé, aucune entrée ajoutée.
+      final List<int> classement = (q.rangs.entries.toList()
+            ..sort((a, b) => a.value.compareTo(b.value)))
+          .map((e) => e.key)
+          .toList(growable: false);
+      if (classement.isEmpty) continue;
+
+      // ── Ligne source correspondant à CE classement, et son `acquisLe` ──
+      final String cleCible = classement.join(',');
+      Map<String, Object?>? source;
+      for (final Map<String, Object?> l in lignesSource) {
+        if (_classementDepuis(l).join(',') == cleCible) {
+          source = l;
+          break;
+        }
+      }
+      if (source == null) continue; // aucune ligne : rien n'est inventé
+      final DateTime? acquis = _dateDepuis(source['acquisLe']);
+      if (acquis == null) continue; // sans preuve d'acquisition : rien
+
+      // ── L'auteur revendiqué est celui de la LIGNE, jamais un littéral ──
+      final String auteur = '${source['auteurRevendique'] ?? ''}'.trim();
+      if (auteur.isEmpty) continue;
+
+      try {
+        final r = await depotRefs.conserver(
+          idPronosticInitial: idPronosticInitial,
+          auteur: auteur,
+          classement: classement,
+          acquisLe: acquis,
+          libelleSource: '${source['plateformeAcquisition'] ?? 'API_PMU'}',
+          empreinteOrigine: '${source['empreinte'] ?? ''}',
+          heureDepart: heureDepartCourante,
+          nombrePartants: q.nombrePartants,
+        );
+        issues.add(r.issue);
+        if (r.issue == IssueReferenceExterne.ecrite) ecrites++;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[RaccordementT10] qualification non conservée : $e');
+        }
+        // Aucun échec silencieux : l'anomalie est nommée dans le diagnostic.
+        issues.add(IssueReferenceExterne.refusee);
+      }
+    }
+
+    return ResultatQualificationPersistee(
+      ecrites: ecrites,
+      ecartesNonEcrits: qualification.ecartes.length,
+      issues: issues,
+      diagnostic: '$ecrites référence(s) qualifiée(s) écrite(s) sur '
+          '${qualification.retenus.length} retenue(s) ; '
+          '${qualification.ecartes.length} écartée(s) NON persistée(s) comme '
+          'exploitable(s).',
     );
   }
 
