@@ -81,6 +81,7 @@ import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart';
 import 'adaptateur_identite_t0.dart' show dateIsoDepuisDdmmyyyy;
 import 'cloture_temporelle_pronostic.dart';
+import 'coordination_restauration.dart';
 import 'lecture_externe_t0.dart' show kFenetreVerrouillageT10;
 import 'raccordement_t10.dart' show kAnneeSentinelleDepart;
 
@@ -125,6 +126,15 @@ enum QualiteCloture {
   /// référence T₀ (rien à figer), départ indéterminé, ou aucune
   /// actualisation admissible. Ce n'est pas une défaillance.
   sansObjet,
+
+  /// ★ ARB-55 §4 — AUCUNE ÉCRITURE N'A ÉTÉ TENTÉE : une période critique de
+  /// restauration était ouverte, ou une suspension durable était posée.
+  ///
+  /// ⚠️ Ce n'est NI un succès NI un manquement : la clôture est REPORTÉE. La
+  ///    distinction est indispensable — la confondre avec `manquee` ferait
+  ///    croire à une protection perdue, alors que le mécanisme de sécurité a
+  ///    précisément fait son travail. Le balayage réessaiera.
+  suspendue,
 }
 
 /// Résultat d'un armement, pour une course.
@@ -432,6 +442,29 @@ class DeclencheurTemporelT10 {
     _minuteurs.clear();
   }
 
+  /// Ré-arme le minuteur d'une course sur le temps RESTANT avant T−10.
+  void _rearmerSurReste({
+    required String cle,
+    required ZtCourse course,
+    required ZtReunion reunion,
+    required DateTime cible,
+    required DateTime instantReel,
+  }) {
+    final Duration reste = cible.difference(instantReel);
+    if (reste <= Duration.zero) return;
+    _minuteurs[cle]?.cancel();
+    _cibles[cle] = cible;
+    _minuteurs[cle] = Timer(reste, () {
+      _minuteurs.remove(cle);
+      unawaited(_cloturerMaintenant(
+        cle: cle,
+        course: course,
+        reunion: reunion,
+        cible: cible,
+      ));
+    });
+  }
+
   /// Annule l'armement d'une course, SANS toucher à son verrou déjà posé.
   void _annuler(String cle) {
     _minuteurs.remove(cle)?.cancel();
@@ -465,49 +498,80 @@ class DeclencheurTemporelT10 {
     final DateTime instantReel = _horloge();
     _nbDeclenchements++;
     try {
-      final ResultatCloture res = await _cloture.appliquerCourse(
-        course: course,
-        dateStrReunion: reunion.dateStr,
-        reunion: _numeroReunion(reunion),
-        instant: instantReel,
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ ARB-55 §4 — PROTECTION RÉELLE DE L'ÉCRITURE
+      // ══════════════════════════════════════════════════════════════════
+      //
+      //  Un simple `if (!ecritureRefusee)` AVANT un `await` ne garantit RIEN :
+      //  la période critique peut s'ouvrir pendant l'attente, et l'écriture
+      //  atterrirait au milieu d'un effacement ou d'une restauration.
+      //
+      //  On passe donc par `executerEcriture`, qui :
+      //    • REFUSE si une suspension durable est posée (elle n'est jamais
+      //      contournable) ;
+      //    • REFUSE pendant une période critique, et rend `lorsqueRefuse()` ;
+      //    • sinon PREND une autorisation qui couvre TOUTE la durée de
+      //      l'action, `await` compris, et la rend dans son `finally`.
+      //
+      //  ⚠️ Le jeton d'autorisation est porté par la Zone : les appels
+      //     imbriqués (la clôture appelle la persistance T₀) n'ouvrent pas
+      //     une seconde autorisation, donc n'attendent pas sur eux-mêmes.
+      //
+      //  ⚠️ EN CAS DE REFUS, ON NE MARQUE RIEN : `_dejaCloture` reste intact,
+      //     et le balayage — ou le prochain retour au premier plan — pourra
+      //     réessayer dès la fermeture de la période.
+      const String kNonTente = '__non_tente__';
+      final String marqueur = await CoordinationRestauration.instance
+          .executerEcriture<String>(
+        operation: 'clotureT10:$cle',
+        action: () async {
+          final ResultatCloture res = await _cloture.appliquerCourse(
+            course: course,
+            dateStrReunion: reunion.dateStr,
+            reunion: _numeroReunion(reunion),
+            instant: instantReel,
+          );
+          final IssueCloture? issue =
+              res.issues.values.isEmpty ? null : res.issues.values.first;
+          final QualiteCloture qualite = _qualifier(issue, cible, instantReel);
+          _derniereQualite = qualite;
+
+          // ★ La marque n'est posée QUE si la clôture a réellement abouti ou
+          //   était déjà posée. Sur un échec, un manquement ou une attente, on
+          //   ne marque rien : le balayage doit pouvoir réessayer.
+          if (issue == IssueCloture.verrouPose ||
+              issue == IssueCloture.verrouDejaPose) {
+            _dejaCloture[cle] = cible;
+          } else if (issue == IssueCloture.encoreOuvert) {
+            // Le minuteur a tiré trop tôt (horloge avancée, cible recalculée) :
+            // on ré-arme sur le temps restant au lieu d'abandonner la course.
+            _rearmerSurReste(cle: cle, course: course, reunion: reunion,
+                cible: cible, instantReel: instantReel);
+          }
+
+          if (kDebugMode) {
+            final Duration retard = instantReel.difference(cible);
+            debugPrint('[T10] clôture demandée pour $cle : cible '
+                '« ${cible.toUtc().toIso8601String()} », décision réelle '
+                '« ${instantReel.toUtc().toIso8601String()} » '
+                '(retard ${retard.isNegative ? "—" : "${retard.inSeconds}s"}) '
+                '→ $res');
+          }
+          return kNonTente;
+        },
+        lorsqueRefuse: () {
+          // ★ RIEN N'EST ÉCRIT, ET ON LE DIT. Ce n'est pas un manquement : le
+          //   mécanisme de sécurité a fait son travail. Le balayage réessaiera.
+          _derniereQualite = QualiteCloture.suspendue;
+          if (kDebugMode) {
+            debugPrint('[T10] $cle : clôture REPORTÉE — écritures suspendues '
+                '(${CoordinationRestauration.instance.etat.name}). Aucun verrou '
+                'n\'est posé, et rien ne prétend le contraire.');
+          }
+          return kNonTente;
+        },
       );
-      final IssueCloture? issue =
-          res.issues.values.isEmpty ? null : res.issues.values.first;
-      final QualiteCloture qualite = _qualifier(issue, cible, instantReel);
-      _derniereQualite = qualite;
-
-      // ★ La marque n'est posée QUE si la clôture a réellement abouti ou était
-      //   déjà posée. Sur un échec, un manquement ou une attente, on ne marque
-      //   rien : le balayage doit pouvoir réessayer.
-      if (issue == IssueCloture.verrouPose ||
-          issue == IssueCloture.verrouDejaPose) {
-        _dejaCloture[cle] = cible;
-      } else if (issue == IssueCloture.encoreOuvert) {
-        // Le minuteur a tiré trop tôt (horloge avancée, cible recalculée) :
-        // on ré-arme sur le temps restant au lieu d'abandonner la course.
-        final Duration reste = cible.difference(instantReel);
-        if (reste > Duration.zero) {
-          _minuteurs[cle]?.cancel();
-          _cibles[cle] = cible;
-          _minuteurs[cle] = Timer(reste, () {
-            _minuteurs.remove(cle);
-            unawaited(_cloturerMaintenant(
-              cle: cle,
-              course: course,
-              reunion: reunion,
-              cible: cible,
-            ));
-          });
-        }
-      }
-
-      if (kDebugMode) {
-        final Duration retard = instantReel.difference(cible);
-        debugPrint('[T10] clôture demandée pour $cle : cible '
-            '« ${cible.toUtc().toIso8601String()} », décision réelle '
-            '« ${instantReel.toUtc().toIso8601String()} » '
-            '(retard ${retard.isNegative ? "—" : "${retard.inSeconds}s"}) → $res');
-      }
+      marqueur.length; // la valeur n'est qu'un marqueur de sortie
     } catch (e) {
       // Un échec de clôture ne doit jamais interrompre l'application.
       if (kDebugMode) debugPrint('[T10] clôture impossible pour $cle : $e');

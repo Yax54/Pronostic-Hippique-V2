@@ -47,6 +47,11 @@ import 'services/surveillance_elo_coordination.dart';
 //   l'AMORÇAGE uniquement : `PmuProvider` n'en dépend pas (voir §2).
 import 'services/coordinateur_rapprochement_pmu.dart';
 
+// ★ CHANTIER 56 / LOT 2 / É5 — ARB-55 : raccordement du déclencheur T−10 au
+//   CYCLE DE VIE RÉEL. Import ADDITIF : le déclencheur existait, testé, mais
+//   n'avait AUCUN appelant de production. Ce raccordement est cet appelant.
+import 'services/raccordement_declencheur_t10.dart';
+
 // ─── NavigationNotifier — remplace le GlobalKey fragile ──────────────────────
 // Injecté dans le Provider : tout écran peut appeler
 //   context.read<NavigationNotifier>().goTo(index)
@@ -816,6 +821,16 @@ class _MainNavigationState extends State<MainNavigation>
   /// premier `initState`, la fabrique s'en charge donc à l'appel.
   PlanificateurGainsTardifs? _planificateur;
 
+  /// ★ CHANTIER 56 / LOT 2 / É5 — ARB-55 : déclencheur temporel T−10.
+  ///
+  /// POSSÉDÉ PAR CE `State`, ET C'EST DÉLIBÉRÉ : `_MainNavigationState` est le
+  /// propriétaire de cycle de vie déjà utilisé par `PlanificateurGainsTardifs`
+  /// — il vit aussi longtemps que l'application, observe `resumed`, et son
+  /// `dispose()` est réellement atteint. Le placer dans une fiche course ou un
+  /// écran l'aurait fait recréer à chaque navigation, avec deux conséquences
+  /// mesurables : minuteurs dupliqués, et arrêt prématuré des cours.
+  RaccordementDeclencheurT10? _declencheurT10;
+
   @override
   void initState() {
     super.initState();
@@ -867,6 +882,45 @@ class _MainNavigationState extends State<MainNavigation>
       //   ne fait rien s'il n'y a rien à décider.
       _presenterDecisionsEnAttenteSiBesoin();
     });
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ CHANTIER 56 / LOT 2 / É5 — ARB-55 : BRANCHEMENT DU DÉCLENCHEUR T−10
+    // ══════════════════════════════════════════════════════════════════════
+    //
+    //  ── POURQUOI CE N'EST PAS DANS LE `microtask` CI-DESSUS ───────────────
+    //
+    //    Le `microtask` attend le premier build pour lire `PmuProvider`. Le
+    //    déclencheur, lui, ne dépend PAS du provider : il ne lit que le
+    //    PROGRAMME en mémoire et n'écrit rien à l'installation. Le brancher
+    //    ici, immédiatement, évite de retarder l'armement des courses de la
+    //    journée — c'est précisément ce retard qui laissait T−10 sans
+    //    minuteur.
+    //
+    //  ── CE QU'IL FAIT, ET RIEN DE PLUS ────────────────────────────────────
+    //
+    //    · il possède l'instance UNIQUE ;
+    //    · il s'abonne à `DataRefreshService.instance` (le propriétaire
+    //      légitime du programme) ;
+    //    · il planifie TOUT DE SUITE avec les réunions DÉJÀ chargées — sans
+    //      attendre une notification supplémentaire, car `init()` a pu
+    //      terminer avant ce point ;
+    //    · il ne démarre AUCUN balayage périodique : le cycle de 15 minutes de
+    //      `DataRefreshService` reste le mécanisme de récupération, et le
+    //      retour au premier plan couvre la reprise. Ajouter un second
+    //      balayage créerait une seconde horloge, donc une seconde vérité.
+    //
+    //  ⚠️ AUCUNE EXCEPTION NE REMONTE : `installer()` ne lève pas, et la
+    //     planification qu'il déclenche est en `unawaited`. Une panne du
+    //     déclencheur ne doit jamais empêcher l'application de démarrer.
+    //  ⚠️ AUCUNE REQUÊTE RÉSEAU : `reunions` est lu en mémoire.
+    final RaccordementDeclencheurT10 declencheurT10 =
+        RaccordementDeclencheurT10(
+      source: DataRefreshService.instance,
+      programme: () => DataRefreshService.instance.reunions,
+      resetEnCours: () => DataRefreshService.instance.resetEnCours,
+    );
+    _declencheurT10 = declencheurT10;
+    declencheurT10.installer();
 
     // ★ v10.1 : Deep link — naviguer vers le pari concerné depuis une notification
     // Ouvre l'onglet Suivi (index 1) ET scrolle vers le paris concerné
@@ -929,6 +983,24 @@ class _MainNavigationState extends State<MainNavigation>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state != AppLifecycleState.resumed) return;
+
+    // ★ ARB-55 — LE RETOUR AU PREMIER PLAN VÉRIFIE AUSSI LES ÉCHÉANCES T−10.
+    //
+    //   POURQUOI ICI, ET PAS SEULEMENT POUR LES GAINS TARDIFS : pendant une
+    //   suspension, les minuteurs Dart ne sont PAS garantis de s'exécuter —
+    //   Android peut geler le processus. Un T−10 franchi pendant l'absence
+    //   n'est donc rattrapé qu'au retour. `replanifier` constate la cible
+    //   dépassée et clôt IMMÉDIATEMENT, en publiant le retard mesuré.
+    //
+    //   ⚠️ On ne prétend PAS qu'un minuteur s'exécute quand l'application est
+    //      suspendue : c'est justement ce contrôle qui le rattrape.
+    //
+    //   ⚠️ Aucun `await` : le cycle de vie ne doit pas être bloqué. Les deux
+    //      appels capturent leurs erreurs et ne lèvent pas.
+    unawaited(_declencheurT10?.retourPremierPlan() ??
+        Future<void>.value());
+    // ↑ volontairement sans `await` : voir le commentaire ci-dessus.
+
     final planificateur = _planificateur;
     if (planificateur == null) return;
     // Aucun `await` : on ne bloque pas le cycle de vie. Les erreurs sont déjà
@@ -1023,6 +1095,13 @@ class _MainNavigationState extends State<MainNavigation>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // ★ ARB-55 — LE DÉCLENCHEUR T−10 EST ARRÊTÉ AVANT LES AUTRES SERVICES.
+    //
+    //   `arreter()` retire le listener PUIS annule les minuteurs, dans cet
+    //   ordre : l'inverse laisserait une notification tardive replanifier des
+    //   minuteurs juste après leur annulation.
+    _declencheurT10?.arreter();
+    _declencheurT10 = null;
     _planificateur?.arreter();
     super.dispose();
   }
