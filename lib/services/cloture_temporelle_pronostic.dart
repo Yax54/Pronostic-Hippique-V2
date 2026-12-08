@@ -57,6 +57,10 @@ import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart';
 import 'adaptateur_identite_t0.dart' show dateIsoDepuisDdmmyyyy;
+// ★ IMPORT DIRECT, ET NON HÉRITÉ : les imports Dart ne sont PAS transitifs.
+//   `raccordement_t10.dart` utilise `kFenetreVerrouillageT10` mais ne le
+//   ré-exporte pas ; se fier à son import aurait rendu le nom indéfini ici.
+import 'lecture_externe_t0.dart' show kFenetreVerrouillageT10;
 import 'raccordement_t10.dart';
 
 /// Issue d'un cycle de clôture, pour UNE course.
@@ -97,6 +101,7 @@ class ResultatCloture {
     required this.verrousDejaPoses,
     required this.echecs,
     required this.diagnostic,
+    this.retards = const <String, Duration>{},
   });
 
   /// Nombre de courses RÉELLEMENT parvenues à T−10 (donc soumises au verrou).
@@ -109,6 +114,34 @@ class ResultatCloture {
   final int verrousPoses;
   final int verrousDejaPoses;
   final int echecs;
+
+  /// Retard RÉEL de la décision, par course traitée : `instant − cible_t10`.
+  ///
+  /// ★ C'EST LA COLONNE QUI INTERDIT DE MENTIR. Une clôture déclenchée par le
+  ///   cycle de 15 minutes, ou rattrapée après un redémarrage, arrive
+  ///   NÉCESSAIREMENT après T−10. Sans cette mesure, le compte rendu dirait
+  ///   « verrou posé » et laisserait croire à une exécution à l'heure. Le
+  ///   retard est donc publié, jamais absorbé.
+  ///
+  /// ⚠️ `Duration.zero` signifie « décidé à T−10 exactement ou avant », donc
+  ///    une clôture PONCTUELLE. Une valeur strictement positive est un retard
+  ///    subi, et il est nommé.
+  final Map<String, Duration> retards;
+
+  /// Retard maximal observé. `Duration.zero` si tout a été décidé à l'heure.
+  Duration get retardMaximal {
+    Duration max = Duration.zero;
+    for (final Duration d in retards.values) {
+      if (d > max) max = d;
+    }
+    return max;
+  }
+
+  /// Vrai si AU MOINS une clôture a été décidée APRÈS T−10.
+  ///
+  /// ★ À publier tel quel : c'est l'information qui empêche de présenter une
+  ///   clôture tardive comme une clôture à l'heure.
+  bool get comporteUnRetard => retardMaximal > Duration.zero;
 
   /// Compte rendu lisible du cycle. Jamais un succès annoncé sans écriture :
   /// il dit ce qui a été posé, ce qui l'était déjà, et ce qui a échoué.
@@ -126,9 +159,23 @@ class ResultatCloture {
   /// « rien à faire » n'est pas « défaut ».
   bool get sansEchec => echecs == 0;
 
+  /// Ligne de compte rendu du retard, à afficher sans arrangement.
+  String get libelleRetard {
+    if (!comporteUnRetard) {
+      return 'clôtures décidées À T−10 ou avant (aucun retard)';
+    }
+    final Duration m = retardMaximal;
+    final String d = m.inHours > 0
+        ? '${m.inHours} h ${m.inMinutes % 60} min'
+        : (m.inMinutes > 0 ? '${m.inMinutes} min' : '${m.inSeconds} s');
+    return '★ RETARD SUBI : au plus $d après T−10. Cette clôture n\'a PAS été '
+        'exécutée à T−10 et n\'est pas présentée comme telle.';
+  }
+
   @override
   String toString() => 'ResultatCloture(examinees: $examinees, '
-      'poses: $verrousPoses, deja: $verrousDejaPoses, echecs: $echecs)';
+      'poses: $verrousPoses, deja: $verrousDejaPoses, echecs: $echecs, '
+      'retardMax: ${retardMaximal.inSeconds}s)';
 }
 
 /// Déclencheur dédié de la clôture T−10 du pronostic.
@@ -172,6 +219,7 @@ class ClotureTemporellePronostic {
     required DateTime instant,
   }) async {
     final Map<String, IssueCloture> issues = <String, IssueCloture>{};
+    final Map<String, Duration> retards = <String, Duration>{};
     var poses = 0;
     var deja = 0;
     var echecs = 0;
@@ -212,6 +260,13 @@ class ClotureTemporellePronostic {
 
         examinees++;
 
+        // ── RETARD RÉEL, MESURÉ ET PUBLIÉ ────────────────────────────────
+        // `instant − (départ − 10 min)`. Négatif ou nul ⇒ ponctuelle.
+        // Positif ⇒ la décision arrive APRÈS T−10, et on le dira.
+        final DateTime cible = depart.subtract(kFenetreVerrouillageT10);
+        final Duration retard = instant.difference(cible);
+        retards[libelle] = retard.isNegative ? Duration.zero : retard;
+
         final String cleIdentite = _cleIdentite(dateIso, r, c);
         final ResultatVerrouT10 res = await _raccordement.appliquerVerrou(
           cleIdentite: cleIdentite,
@@ -251,6 +306,7 @@ class ClotureTemporellePronostic {
       verrousPoses: poses,
       verrousDejaPoses: deja,
       echecs: echecs,
+      retards: retards,
       diagnostic: 'programme de ${reunions.length} réunion(s) examiné à '
           '« ${instant.toUtc().toIso8601String()} » : $poses verrou(s) posé(s), '
           '$deja déjà posé(s), $echecs échec(s) pour $examinees course(s) '
