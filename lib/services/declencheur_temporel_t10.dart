@@ -96,9 +96,35 @@ enum EtatArmement {
   /// retard mesuré. C'est le cas « application fermée au moment du T−10 ».
   rattrapageImmediat,
 
-  /// La course est déjà partie depuis plus de [_delaiDeGraceApresDepart] :
-  /// on ne verrouille plus, on le DIT.
-  tropTardif,
+  /// Une clôture a déjà été POSÉE pour cette course : elle n'est pas
+  /// rouverte. Ce n'est ni un succès neuf ni un échec.
+  dejaCloturee,
+}
+
+/// Ce que la clôture a RÉELLEMENT produit, à l'échelle d'une course.
+///
+/// ★ CES QUATRE SITUATIONS NE SONT PAS INTERCHANGEABLES. Les fondre en un
+///   « pas clôturé » unique rendrait un pronostic protégé indiscernable d'un
+///   pronostic perdu — et l'utilisateur conclurait à une protection qui n'a
+///   pas eu lieu.
+enum QualiteCloture {
+  /// Décidée À T−10 ou avant : aucune attente. C'est la seule situation qui
+  /// mérite le mot « ponctuelle ».
+  aLHeure,
+
+  /// Décidée APRÈS T−10, avec le retard mesuré et publié. L'état réellement
+  /// disponible a été figé — mais ce n'est PAS une exécution à T−10.
+  retardee,
+
+  /// Aucun verrou posé : la course a été découverte alors que son pronostic
+  /// aurait déjà dû être figé, et aucune référence ne permettait de le faire.
+  /// ★ On ne prétend RIEN avoir protégé.
+  manquee,
+
+  /// Aucun verrou posé, mais pour une raison LÉGITIME et nommée : aucune
+  /// référence T₀ (rien à figer), départ indéterminé, ou aucune
+  /// actualisation admissible. Ce n'est pas une défaillance.
+  sansObjet,
 }
 
 /// Résultat d'un armement, pour une course.
@@ -110,6 +136,7 @@ class ArmementCourse {
     this.delai = Duration.zero,
     this.retard = Duration.zero,
     this.motif = '',
+    this.qualite,
   });
 
   final String libelle;
@@ -129,9 +156,18 @@ class ArmementCourse {
 
   final String motif;
 
+  /// Qualité RÉELLEMENT observée après la tentative, ou `null` si aucune
+  /// clôture n'a été demandée (T−10 à venir).
+  ///
+  /// ★ C'est ce champ qui empêche de confondre « clôturé à l'heure »,
+  ///   « clôturé en retard », « manqué » et « sans objet ». Le motif textuel
+  ///   ne suffit pas : il n'est pas comparable.
+  final QualiteCloture? qualite;
+
   @override
   String toString() => 'ArmementCourse($libelle, ${etat.name}, '
-      'delai=${delai.inSeconds}s, retard=${retard.inSeconds}s)';
+      'delai=${delai.inSeconds}s, retard=${retard.inSeconds}s'
+      '${qualite == null ? '' : ', ${qualite!.name}'})';
 }
 
 /// Déclencheur temporel PAR COURSE de la clôture T−10.
@@ -161,14 +197,6 @@ class DeclencheurTemporelT10 {
   /// le déclenchement est le minuteur armé sur T−10 exact.
   final Duration _periodeBalayage;
 
-  /// Au-delà de ce retard, on ne verrouille plus : la course est courue.
-  ///
-  /// ⚠️ VALEUR DE PRUDENCE, DÉCLARÉE, ET NON UN SEUIL MÉTIER. Elle n'entre
-  ///    dans aucun calcul : elle décide seulement s'il est encore sensé de
-  ///    figer un pronostic. Un verrou posé deux heures après le départ ne
-  ///    protégerait plus rien et prétendrait figer un passé.
-  static const Duration _delaiDeGraceApresDepart = Duration(hours: 2);
-
   /// Un minuteur par clé d'identité.
   final Map<String, Timer> _minuteurs = <String, Timer>{};
 
@@ -189,6 +217,12 @@ class DeclencheurTemporelT10 {
   /// Nombre de clôtures RÉELLEMENT demandées par ce déclencheur (diagnostic).
   int get nbDeclenchements => _nbDeclenchements;
   int _nbDeclenchements = 0;
+
+  /// Qualité de la DERNIÈRE clôture tentée (diagnostic).
+  QualiteCloture? _derniereQualite;
+
+  /// Qualité de la dernière clôture tentée, telle que MESURÉE.
+  QualiteCloture? get derniereQualite => _derniereQualite;
 
   /// Nombre de minuteurs actuellement armés (diagnostic).
   int get nbArmes => _minuteurs.length;
@@ -271,36 +305,68 @@ class DeclencheurTemporelT10 {
         }
 
         final Duration delai = cible.difference(maintenant);
-        final Duration depuisDepart = maintenant.difference(depart);
 
-        // ── T−10 DÉJÀ PASSÉ ─────────────────────────────────────────────
+        // ── T−10 DÉJÀ PASSÉ : RATTRAPAGE, SANS LIMITE DE GRÂCE ──────────
+        //
+        // ★ CORRECTION MESURÉE (§2). Ma version précédente refusait de
+        //   verrouiller au-delà de 2 heures après le départ. Cette valeur
+        //   n'avait AUCUN fondement contractuel :
+        //
+        //     `[MESURÉ]` la seule occurrence de « deux heures » dans `lib/`
+        //     est le décalage d'heure d'été (`fuseau_paris.dart:54`). Aucun
+        //     contrat, aucun registre, aucune checklist ne prévoit de fenêtre
+        //     de grâce pour la clôture T−10.
+        //
+        //   Conséquence de mon erreur : une application fermée plusieurs
+        //   heures laissait un pronostic JAMAIS figé, indéfiniment. C'est
+        //   l'inverse de la protection demandée — « une application fermée
+        //   pendant plusieurs heures ne doit pas permettre une actualisation
+        //   tardive du pronostic », et « le dernier état authentiquement
+        //   disponible » doit être conservé.
+        //
+        //   ⇒ On clôture TOUJOURS, quel que soit le retard, et on publie ce
+        //     retard. Aucune borne inventée ne vient décider à la place du
+        //     contrat.
+        //
+        //   ⚠️ Ce que le retard NE permet PAS : rouvrir une actualisation.
+        //     L'actualisation reste bornée par `acquisLe ≤ heureDepart − 10`
+        //     et par l'existence du verrou. Un rattrapage tardif fige donc
+        //     l'état B DÉJÀ EN BASE — ou A seul s'il n'y en a pas — et jamais
+        //     un état fabriqué à l'instant du rattrapage.
         if (delai <= Duration.zero) {
-          if (depuisDepart > _delaiDeGraceApresDepart) {
-            _annuler(cle);
+          // Déjà clôturée ? On ne redemande rien.
+          if (_dejaCloture[cle] == cible) {
             detail.add(ArmementCourse(
               libelle: libelle,
-              etat: EtatArmement.tropTardif,
+              etat: EtatArmement.dejaCloturee,
               cibleT10: cible,
               retard: -delai,
-              motif: 'course partie depuis ${depuisDepart.inMinutes} min : '
-                  'figer un pronostic maintenant ne protégerait plus rien. '
-                  'Aucun verrou n\'est posé, et aucune clôture tardive n\'est '
-                  'présentée comme ponctuelle.',
+              qualite: -delai > Duration.zero
+                  ? QualiteCloture.retardee
+                  : QualiteCloture.aLHeure,
+              motif: 'déjà clôturée pour cette cible : aucun second '
+                  'déclenchement, le verrou d\'origine est conservé',
             ));
             continue;
           }
-          // ★ RATTRAPAGE — l'application était fermée à T−10, ou vient de
-          //   démarrer. On clôture MAINTENANT, et le retard est publié.
+          final QualiteCloture? q = await _cloturerMaintenant(
+            cle: cle,
+            course: c,
+            reunion: r,
+            cible: cible,
+          );
           detail.add(ArmementCourse(
             libelle: libelle,
             etat: EtatArmement.rattrapageImmediat,
             cibleT10: cible,
             retard: -delai,
-            motif: 'T−10 dépassé de ${(-delai).inSeconds} s (application '
-                'absente ou programme découvert tardivement) : clôture '
-                'demandée immédiatement, retard mesuré et PUBLIÉ',
+            qualite: q,
+            motif: 'T−10 dépassé de ${(-delai).inSeconds} s '
+                '(application absente, suspendue, ou programme découvert '
+                'tardivement) : clôture demandée immédiatement. Le retard est '
+                'mesuré et PUBLIÉ ; cette clôture n\'est pas présentée comme '
+                'exécutée à T−10.',
           ));
-          await _cloturerMaintenant(cle: cle, course: c, reunion: r, cible: cible);
           continue;
         }
 
@@ -386,7 +452,7 @@ class DeclencheurTemporelT10 {
   /// ★ Si l'appel survient AVANT T−10 (minuteur qui aurait tiré trop tôt), le
   ///   service rend `encoreOuvert` : rien n'est écrit, aucune marque n'est
   ///   posée, et le minuteur est ré-armé sur le temps restant.
-  Future<void> _cloturerMaintenant({
+  Future<QualiteCloture?> _cloturerMaintenant({
     required String cle,
     required ZtCourse course,
     required ZtReunion reunion,
@@ -394,7 +460,7 @@ class DeclencheurTemporelT10 {
   }) async {
     // Un seul traitement à la fois : deux clôtures concurrentes sur le même
     // dépôt n'ont aucun intérêt et brouilleraient la mesure du retard.
-    if (_enCours) return;
+    if (_enCours) return _derniereQualite;
     _enCours = true;
     final DateTime instantReel = _horloge();
     _nbDeclenchements++;
@@ -407,10 +473,12 @@ class DeclencheurTemporelT10 {
       );
       final IssueCloture? issue =
           res.issues.values.isEmpty ? null : res.issues.values.first;
+      final QualiteCloture qualite = _qualifier(issue, cible, instantReel);
+      _derniereQualite = qualite;
 
       // ★ La marque n'est posée QUE si la clôture a réellement abouti ou était
-      //   déjà posée. Sur un échec ou une attente, on ne marque rien : le
-      //   balayage doit pouvoir réessayer.
+      //   déjà posée. Sur un échec, un manquement ou une attente, on ne marque
+      //   rien : le balayage doit pouvoir réessayer.
       if (issue == IssueCloture.verrouPose ||
           issue == IssueCloture.verrouDejaPose) {
         _dejaCloture[cle] = cible;
@@ -443,8 +511,42 @@ class DeclencheurTemporelT10 {
     } catch (e) {
       // Un échec de clôture ne doit jamais interrompre l'application.
       if (kDebugMode) debugPrint('[T10] clôture impossible pour $cle : $e');
+      _derniereQualite = QualiteCloture.manquee;
     } finally {
       _enCours = false;
+    }
+    return _derniereQualite;
+  }
+
+  /// Traduit une issue MESURÉE en qualité de clôture.
+  ///
+  /// ★ C'est ici que les quatre situations cessent d'être confondues :
+  ///     · verrou posé/déjà posé AVANT T−10         ⇒ `aLHeure` ;
+  ///     · verrou posé APRÈS T−10                   ⇒ `retardee` ;
+  ///     · aucune référence T₀ / départ indéterminé  ⇒ `sansObjet` ;
+  ///     · tout le reste (échec, issue absente)      ⇒ `manquee`.
+  ///
+  /// ⚠️ Une absence de clôture pour cause de données n'est PAS un manquement :
+  ///    il n'y avait rien à figer. La confondre avec `manquee` ferait porter à
+  ///    l'application un défaut qui n'existe pas.
+  static QualiteCloture _qualifier(
+    IssueCloture? issue,
+    DateTime cible,
+    DateTime instant,
+  ) {
+    switch (issue) {
+      case IssueCloture.verrouPose:
+      case IssueCloture.verrouDejaPose:
+        return instant.isAfter(cible)
+            ? QualiteCloture.retardee
+            : QualiteCloture.aLHeure;
+      case IssueCloture.sansReferenceT0:
+      case IssueCloture.departIndetermine:
+      case IssueCloture.encoreOuvert:
+        return QualiteCloture.sansObjet;
+      case IssueCloture.echecEcriture:
+      case null:
+        return QualiteCloture.manquee;
     }
   }
 

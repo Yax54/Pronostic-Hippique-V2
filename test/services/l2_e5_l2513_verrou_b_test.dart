@@ -767,12 +767,28 @@ void main() {
       final DateTime ref = DateTime.now();
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
+
+      // ★ PRÉMISSE AJUSTÉE — ET ELLE EST DE FOND, PAS DE CONFORT.
+      //   L'idempotence ne se teste pas sur « B est la copie de A » : dans ce
+      //   cas le service refuse désormais d'écrire (`sansEvolution`), parce
+      //   qu'une ligne identique à A serait une actualisation FABRIQUÉE.
+      //   Pour éprouver le rejeu, il faut donc une évolution RÉELLE : un
+      //   mouvement de cote admissible, acquis 15 min avant le départ.
+      _injecterMouvement(
+        depart: depart,
+        numeros: <String>['1', '2', '3'],
+        variationPct: -30.0,
+        minutesAvantDepart: 15.0,
+      );
+
       final ResultatActualisation r1 = await service.enregistrer(
         cleIdentite: cleIdentite,
         course: course,
         instantReference: ref,
       );
-      expect(r1.issue, IssueActualisation.ecrite, reason: '$r1');
+      expect(r1.issue, IssueActualisation.ecrite, reason: '$r1 ${r1.diagnostic}');
+      expect(r1.champEvolue, isTrue,
+          reason: '★ l\'écriture n\'a lieu QUE sur une évolution réelle');
       final String id1 = r1.idActualisation!;
 
       final ResultatActualisation r2 = await service.enregistrer(

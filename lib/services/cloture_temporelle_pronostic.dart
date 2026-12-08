@@ -61,6 +61,7 @@ import 'adaptateur_identite_t0.dart' show dateIsoDepuisDdmmyyyy;
 //   `raccordement_t10.dart` utilise `kFenetreVerrouillageT10` mais ne le
 //   ré-exporte pas ; se fier à son import aurait rendu le nom indéfini ici.
 import 'lecture_externe_t0.dart' show kFenetreVerrouillageT10;
+import 'persistance_actualisation_t0.dart';
 import 'raccordement_t10.dart';
 
 /// Issue d'un cycle de clôture, pour UNE course.
@@ -102,6 +103,7 @@ class ResultatCloture {
     required this.echecs,
     required this.diagnostic,
     this.retards = const <String, Duration>{},
+    this.actualisations = const <String, ResultatActualisation>{},
   });
 
   /// Nombre de courses RÉELLEMENT parvenues à T−10 (donc soumises au verrou).
@@ -114,6 +116,22 @@ class ResultatCloture {
   final int verrousPoses;
   final int verrousDejaPoses;
   final int echecs;
+
+  /// Issue de la DERNIÈRE ACTUALISATION ADMISSIBLE, par course.
+  ///
+  /// ★ Une course peut être verrouillée sans qu'aucune actualisation n'ait été
+  ///   produite (`sansReferenceT0`, `echecEcriture`) : le verrou porte alors
+  ///   sur l'état A seul. Le distinguer du cas « B écrit puis verrouillé »
+  ///   est indispensable — sans cette carte, les deux seraient confondus et
+  ///   on présenterait comme complet un verrou qui ne l'est pas.
+  ///
+  /// ⚠️ Absente si aucune tentative n'a pu être faite (dépôt indisponible).
+  final Map<String, ResultatActualisation> actualisations;
+
+  /// Vrai si au moins une course a reçu un état B écrit AVANT son verrou.
+  /// C'est la seule preuve que le verrou protège un pronostic IA + PMU réel.
+  bool get actualisationEffective => actualisations.values
+      .any((ResultatActualisation r) => r.etatBPresent);
 
   /// Retard RÉEL de la décision, par course traitée : `instant − cible_t10`.
   ///
@@ -184,10 +202,33 @@ class ResultatCloture {
 /// Tout son état est en base (`c56_verrou`), ce qui rend le redémarrage
 /// inoffensif et l'appel répété idempotent.
 class ClotureTemporellePronostic {
-  ClotureTemporellePronostic({DepotSqlite? depot, RaccordementT10? raccordement})
-      : _raccordement = raccordement ?? RaccordementT10(depot: depot);
+  ClotureTemporellePronostic({
+    DepotSqlite? depot,
+    RaccordementT10? raccordement,
+    PersistanceActualisationT0? actualisation,
+  })  : _raccordement = raccordement ?? RaccordementT10(depot: depot),
+        _actualisationForcee = actualisation;
 
   final RaccordementT10 _raccordement;
+
+  /// Persistance d'actualisation INJECTÉE (tests, ou appelant explicite).
+  final PersistanceActualisationT0? _actualisationForcee;
+
+  /// Persistance de l'état B, résolue AU MOMENT DE L'USAGE.
+  ///
+  /// ⚠️ Elle n'est PAS figée au constructeur : en production, le dépôt
+  ///    structuré peut n'être ouvert qu'APRÈS la création du service
+  ///    (`PontElo.instance.depotPourSauvegarde` rend `null` tant qu'il ne
+  ///    l'est pas). Le figer rendrait la clôture définitivement incapable
+  ///    d'enregistrer la dernière actualisation admissible.
+  ///
+  /// Rend `null` quand aucun dépôt n'est disponible : la clôture reste alors
+  /// possible, mais elle ne peut pas produire l'état B — et elle le DIT.
+  PersistanceActualisationT0? get _actualisation {
+    if (_actualisationForcee != null) return _actualisationForcee;
+    final DepotSqlite? d = _raccordement.depot;
+    return d == null ? null : PersistanceActualisationT0(d);
+  }
 
   /// Construction de PRODUCTION : le dépôt structuré déjà ouvert, s'il l'est.
   ///
@@ -220,6 +261,8 @@ class ClotureTemporellePronostic {
   }) async {
     final Map<String, IssueCloture> issues = <String, IssueCloture>{};
     final Map<String, Duration> retards = <String, Duration>{};
+    final Map<String, ResultatActualisation> actualisations =
+        <String, ResultatActualisation>{};
     var poses = 0;
     var deja = 0;
     var echecs = 0;
@@ -268,6 +311,61 @@ class ClotureTemporellePronostic {
         retards[libelle] = retard.isNegative ? Duration.zero : retard;
 
         final String cleIdentite = _cleIdentite(dateIso, r, c);
+
+        // ── DERNIÈRE ACTUALISATION ADMISSIBLE, PUIS VERROU ───────────────
+        //
+        // ★ ORDRE IMPOSÉ PAR LE CONTRAT (§1) :
+        //     `acquisLe ≤ heureDepart − 10 minutes`, ÉGALITÉ ADMISE.
+        //   À T−10 exactement, la dernière information admissible doit donc
+        //   pouvoir entrer dans l'état B. Comme le verrou interdit ensuite
+        //   toute écriture, l'actualisation DOIT précéder le verrou — sinon
+        //   le verrou figerait un état B qui n'a jamais reçu cette information,
+        //   et la borne d'admissibilité serait privée d'effet.
+        //
+        //   ⚠️ Cette écriture est soumise à la MÊME transaction que la
+        //      vérification du verrou (voir `PersistanceActualisationT0`) : si
+        //      un verrou se pose concurremment, l'actualisation est refusée
+        //      proprement au lieu de s'écrire après coup.
+        //
+        //   ⚠️ Elle n'est possible QUE si une référence T₀ et un départ fiable
+        //      existent : c'est déjà garanti ici (on est dans la branche
+        //      « verrouillé », donc `depart != null`).
+        ResultatActualisation? actualisationTentee;
+        final PersistanceActualisationT0? act = _actualisation;
+        if (act != null) {
+          try {
+            // ★ INSTANT DE RÉFÉRENCE = L'HEURE RÉELLE D'EXÉCUTION, jamais la
+            //   cible T−10. Passer `cible` ANTIDATERAIT le calcul : on
+            //   déclarerait avoir jugé le marché à T−10 alors qu'on le lit à
+            //   l'instant présent. Le contrat l'interdit explicitement.
+            //
+            //   Conséquence VOULUE : si la clôture arrive après T−10, la
+            //   tentative est refusée par la borne (`apresVerrou`) et l'état B
+            //   antérieur est conservé tel quel. C'est exactement « aucune
+            //   information postérieure à la limite n'influence le pronostic
+            //   définitif ». Si elle arrive exactement à T−10, l'égalité est
+            //   admise et la dernière information disponible entre bien dans
+            //   l'état que le verrou figera.
+            actualisationTentee = await act.enregistrer(
+              cleIdentite: cleIdentite,
+              course: c,
+              instantReference: instant,
+            );
+          } catch (e) {
+            // Un échec d'actualisation ne doit jamais empêcher le verrou :
+            // figer un état existant vaut mieux que ne rien figer. L'échec
+            // est nommé, jamais absorbé.
+            if (kDebugMode) {
+              debugPrint('[ClotureT10] $libelle : actualisation impossible '
+                  'avant verrou : $e');
+            }
+          }
+        }
+
+        if (actualisationTentee != null) {
+          actualisations[libelle] = actualisationTentee;
+        }
+
         final ResultatVerrouT10 res = await _raccordement.appliquerVerrou(
           cleIdentite: cleIdentite,
           heureDepart: depart,
@@ -307,6 +405,7 @@ class ClotureTemporellePronostic {
       verrousDejaPoses: deja,
       echecs: echecs,
       retards: retards,
+      actualisations: actualisations,
       diagnostic: 'programme de ${reunions.length} réunion(s) examiné à '
           '« ${instant.toUtc().toIso8601String()} » : $poses verrou(s) posé(s), '
           '$deja déjà posé(s), $echecs échec(s) pour $examinees course(s) '

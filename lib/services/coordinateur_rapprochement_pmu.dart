@@ -57,6 +57,7 @@ import '../models/zt_models.dart';
 import 'adaptateur_identite_t0.dart';
 import 'raccordement_cycle_t0.dart';
 import 'lecture_externe_t0.dart' show IssueReferenceExterne;
+import 'persistance_actualisation_t0.dart';
 import 'raccordement_t10.dart';
 
 /// Contexte temporel d'une course, résolu SANS réseau depuis le programme déjà
@@ -72,17 +73,20 @@ class ContexteCoursePmu {
     required this.heureDepartCourante,
     required this.nombrePartants,
     required this.motif,
+    this.course,
   });
 
   factory ContexteCoursePmu.present({
     required DateTime? heureDepartCourante,
     required int? nombrePartants,
+    required ZtCourse course,
   }) =>
       ContexteCoursePmu._(
         trouvee: true,
         heureDepartCourante: heureDepartCourante,
         nombrePartants: nombrePartants,
         motif: 'contexte établi depuis le programme chargé.',
+        course: course,
       );
 
   factory ContexteCoursePmu.absent(String motif) => ContexteCoursePmu._(
@@ -104,6 +108,16 @@ class ContexteCoursePmu {
 
   /// Motif lisible — jamais vide, y compris quand le contexte est établi.
   final String motif;
+
+  /// La COURSE RÉELLE du programme, quand elle a été trouvée.
+  ///
+  /// ★ Elle n'est pas reconstruite à partir du triplet : la produire
+  ///   artificiellement (`ZtCourse(nom: '', partants: [])`) donnerait un objet
+  ///   dont `heureDateTime` et le champ des partants ne décriraient aucune
+  ///   course réelle. L'actualisation de l'état B exige la course
+  ///   AUTHENTIQUE — celle qui porte les partants et l'heure de départ
+  ///   RÉELLEMENT publiés.
+  final ZtCourse? course;
 
   @override
   String toString() => 'ContexteCoursePmu(trouvee=$trouvee, '
@@ -188,6 +202,7 @@ class ResultatRapprochement {
     this.idPronosticInitial,
     this.qualification,
     this.persistance,
+    this.actualisation,
     this.diagnostic = '',
   });
 
@@ -206,6 +221,14 @@ class ResultatRapprochement {
 
   /// Résultat de la persistance de la qualification.
   final ResultatQualificationPersistee? persistance;
+
+  /// ★ ÉTAT B — résultat de l'actualisation du pronostic IA + PMU
+  /// (`c56_actualisation`), quand une donnée admissible a réellement évolué.
+  ///
+  /// `null` signifie **qu'aucune actualisation n'a été tentée** (aucune
+  /// qualification écrite, ou aucune course réelle disponible). Ce n'est pas
+  /// une erreur : c'est l'absence déclarée.
+  final ResultatActualisation? actualisation;
 
   final String diagnostic;
 
@@ -283,12 +306,28 @@ class ResultatRapprochement {
 /// reprendra le travail. C'est ce qui rend l'appel sûr depuis le chemin
 /// historique.
 class CoordinateurRapprochementPmu {
-  CoordinateurRapprochementPmu({DepotSqlite? depot, RaccordementT10? t10})
-      : _depotForce = depot,
-        _t10Force = t10;
+  CoordinateurRapprochementPmu({
+    DepotSqlite? depot,
+    RaccordementT10? t10,
+    PersistanceActualisationT0? actualisation,
+  })  : _depotForce = depot,
+        _t10Force = t10,
+        _actualisationForcee = actualisation;
 
   final DepotSqlite? _depotForce;
   final RaccordementT10? _t10Force;
+  final PersistanceActualisationT0? _actualisationForcee;
+
+  /// Persistance de l'état B, résolue AU MOMENT DE L'USAGE.
+  ///
+  /// ⚠️ Comme pour la clôture, le dépôt de production peut n'être ouvert
+  ///    qu'APRÈS la construction : le figer rendrait le raccordement
+  ///    définitivement inerte.
+  PersistanceActualisationT0? get _actualisation {
+    if (_actualisationForcee != null) return _actualisationForcee;
+    final DepotSqlite? d = depot;
+    return d == null ? null : PersistanceActualisationT0(d);
+  }
 
   DepotSqlite? get depot => _depotForce ?? PontElo.instance.depotPourSauvegarde;
 
@@ -353,6 +392,7 @@ class CoordinateurRapprochementPmu {
     required int course,
     required DateTime? heureDepartCourante,
     required int? nombrePartants,
+    ZtCourse? coursePmu,
   }) async {
     // ── 0. Identité canonique, par l'adaptateur EXISTANT (§5) ────────────
     //
@@ -401,6 +441,7 @@ class CoordinateurRapprochementPmu {
           cleIdentite: cleIdentite,
           heureDepartCourante: heureDepartCourante,
           nombrePartants: nombrePartants,
+          coursePmu: coursePmu,
         );
       } catch (e) {
         // ── Aucun échec silencieux, aucune propagation (§7) ──────────────
@@ -428,6 +469,7 @@ class CoordinateurRapprochementPmu {
     required String cleIdentite,
     required DateTime? heureDepartCourante,
     required int? nombrePartants,
+    ZtCourse? coursePmu,
   }) async {
     // ── 1. T₀ EXISTE-T-IL VRAIMENT ? (relecture, jamais supposition) ─────
     //
@@ -579,6 +621,49 @@ class CoordinateurRapprochementPmu {
       issue = IssueRapprochement.persistanceSansEffet;
     }
 
+    // ── 7. ÉTAT B — PRONOSTIC IA + PMU ACTUALISÉ (§4) ─────────────────────
+    //
+    // ★ CE BLOC EST LE RACCORDEMENT QUI MANQUAIT. Écrire
+    //   `PersistanceActualisationT0` ne suffisait pas : sans appel, l'état B
+    //   n'existait que dans les tests. Il est ici produit à CHAQUE
+    //   qualification réellement persistée, c'est-à-dire exactement quand une
+    //   donnée PMU admissible vient d'évoluer.
+    //
+    //   ⚠️ L'appel n'est fait QUE si une écriture de qualification a eu lieu
+    //     (`persistance.ecrites > 0`). Sur un doublon, sur une éligibilité à
+    //     recalculer, rien n'a changé : recalculer B produirait un contenu
+    //     identique et une ligne inutile.
+    //
+    //   ⚠️ L'instant de référence est MAINTENANT (le temps du marché au
+    //     moment de la décision), et non T−10 : c'est la borne
+    //     `≤ heureDepart − 10 min` qui refusera proprement toute tentative
+    //     tardive, avec égalité admise.
+    ResultatActualisation? actualisation;
+    if (persistance.ecrites > 0) {
+      final PersistanceActualisationT0? b = _actualisation;
+      // ⚠️ SANS COURSE RÉELLE, AUCUN ÉTAT B N'EST PRODUIT. Reconstruire un
+      //    `ZtCourse` à partir du triplet donnerait un objet sans partants et
+      //    sans heure fiable : le contrôle rendrait un champ vide, et l'on
+      //    écrirait un état B qui ne décrit aucune course. On préfère l'absence
+      //    déclarée à une ligne fabriquée.
+      if (b != null && coursePmu != null) {
+        try {
+          actualisation = await b.enregistrer(
+            cleIdentite: cleIdentite,
+            course: coursePmu,
+            instantReference: DateTime.now(),
+          );
+        } catch (e) {
+          // Un échec d'actualisation ne doit jamais invalider la
+          // qualification, qui est écrite. Il est nommé.
+          if (kDebugMode) {
+            debugPrint('[CoordRapprochement] état B impossible sur '
+                '$cleIdentite : $e');
+          }
+        }
+      }
+    }
+
     return ResultatRapprochement(
       issue: issue,
       evenement: evenement,
@@ -586,6 +671,7 @@ class CoordinateurRapprochementPmu {
       idPronosticInitial: idPronosticInitial,
       qualification: qualification,
       persistance: persistance,
+      actualisation: actualisation,
       diagnostic: persistance.diagnostic,
     );
   }
@@ -754,6 +840,7 @@ class CoordinateurRapprochementPmu {
       // ★ Une seule règle pour la sentinelle : celle de `departUtilisable`.
       heureDepartCourante: departUtilisable(c),
       nombrePartants: c.partants.isEmpty ? null : c.partants.length,
+      course: c,
     );
   }
 

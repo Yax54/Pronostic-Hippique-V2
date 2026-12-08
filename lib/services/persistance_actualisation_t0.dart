@@ -39,26 +39,72 @@
 //    • il écrit B, lié par clé étrangère à `id_pronostic_initial` ;
 //    • il RELIT B après écriture et le CONFRONTE à ce qu'il a produit.
 //
+//  ── LES CINQ HORODATAGES, ET LEUR RÔLE RESPECTIF ─────────────────────────
+//
+//  ⚠️ CES CINQ VALEURS SONT DISTINCTES. Les confondre produit soit un refus
+//     injustifié, soit une antidatation. C'est la correction demandée au §1.
+//
+//    1. HEURE RÉELLE D'ACQUISITION de l'information (par partant) : c'est le
+//       `dernierSnap` du mouvement de cote. C'est ELLE SEULE que l'ARB-51
+//       confronte à la limite `heureDepart − 10 min`, avec ÉGALITÉ ADMISE.
+//       Elle n'est jamais recalculée ici.
+//
+//    2. INSTANT DE RÉFÉRENCE DU CALCUL ([instantReference]) : le temps du
+//       marché auquel on prétend produire l'état B. Il doit être
+//       `≤ heureDepart − 10 min`, ÉGALITÉ ADMISE — c'est exactement le contrat
+//       `acquisLe ≤ heureDepart − 10 minutes` (CHECKLIST l.113, §14.5 l.841-843).
+//
+//    3. HEURE RÉELLE D'EXÉCUTION : l'horloge au moment où ce code tourne.
+//       Elle n'entre dans AUCUNE borne : un calcul lancé à 15 h 28 pour une
+//       référence de 15 h 20 reste soumis à la référence 15 h 20, et les
+//       preuves qu'il utilise sont bornées par l'ARB-51. C'est ce qui rend
+//       impossible l'entrée d'une donnée postérieure à la limite.
+//
+//    4. HEURE RÉELLE DE PERSISTANCE (`cree_le`) : l'horloge au moment de
+//       l'écriture. Distincte de 2 et de 3 : elle permet de mesurer l'écart
+//       entre décision et persistance, et n'est jamais présentée comme
+//       l'instant de référence.
+//
+//    5. INSTANT DE VERROUILLAGE (`c56_verrou.instant_verrouillage`) : l'heure
+//       RÉELLE à laquelle le verrou a été posé. Jamais antidatée à T−10.
+//
 //  ── LES TROIS REFUS, ET POURQUOI ILS SONT NÉCESSAIRES ────────────────────
 //
 //    1. ANTIDATATION — un instant de référence antérieur à `instant_t0` de
 //       A n'a aucun sens : ce serait calculer une actualisation AVANT le
 //       pronostic initial qu'elle actualise.
 //
-//    2. APRÈS VERROU — dès que l'instant de référence atteint T−10 (égalité
-//       comprise, conformément à `etatVerrouA`), ou dès qu'une ligne de
-//       `c56_verrou` existe, l'écriture est REFUSÉE. C'est la protection
-//       structurelle contre l'actualisation tardive : elle ne dépend pas de
-//       l'honnêteté de l'appelant.
+//    2. APRÈS LA LIMITE — un instant de référence STRICTEMENT postérieur à
+//       `heureDepart − 10 min` est refusé. À l'ÉGALITÉ, il est ADMIS :
 //
-//       ★ C'est aussi ce qui interdit de « fabriquer un pronostic actualisé
-//         rétroactivement ». Une tentative d'écriture à 15 h 28 pour une
-//         course dont T−10 valait 15 h 20 est refusée par la BORNE, pas par
-//         la bonne volonté du code appelant.
+//           acquisLe ≤ heureDepart − 10 minutes   (égalité admissible)
 //
-//    3. DIVERGENCE — si une actualisation de MÊME instant de référence existe
-//       déjà avec un contenu différent, rien n'est écrasé : le premier
-//       l'emporte, et l'écart est signalé.
+//       ★ DÉFAUT CORRIGÉ (mesuré sur ma version précédente) : je refusais
+//         aussi l'égalité, en confondant la BORNE D'ADMISSIBILITÉ (égalité
+//         admise) avec l'ÉTAT DE VERROU (`etatVerrouA`, qui bascule à
+//         l'égalité). Ce sont deux choses différentes : à T−10 exactement, la
+//         DERNIÈRE actualisation admissible doit pouvoir être enregistrée
+//         PUIS le verrou posé — et non l'un privant l'autre.
+//
+//       ⇒ L'ordre correct à T−10 est : actualisation admissible enregistrée,
+//         puis verrou posé sur un état B qui EXISTE. L'inverse (verrou
+//         d'abord) refuserait la dernière information admissible.
+//
+//    3. VERROU DÉJÀ POSÉ — dès qu'une ligne de `c56_verrou` existe, l'écriture
+//       est REFUSÉE, quel que soit l'instant de référence. Un pronostic
+//       verrouillé ne se rouvre JAMAIS automatiquement.
+//
+//    Divergence — si une actualisation de MÊME instant de référence existe
+//    déjà avec un contenu différent, rien n'est écrasé : le premier
+//    l'emporte, et l'écart est signalé.
+//
+//  ── PROTECTION TRANSACTIONNELLE (§1 et §4) ───────────────────────────────
+//
+//  La vérification du verrou, celle de l'existence d'une actualisation
+//  identique, l'INSERT et la RELECTURE de corroboration se font dans UNE SEULE
+//  transaction. Sans cela, un verrou posé entre la vérification et l'INSERT
+//  laisserait un état B écrit APRÈS le verrou — c'est-à-dire un état
+//  verrouillé qui ne serait pas le dernier admissible.
 //
 //  ⚠️ PROTECTIONS ABSOLUES : fichier ADDITIF. Aucune formule, aucun poids
 //     (Σ = 1,26), aucun seuil, aucun des 19 critères, ni la fenêtre de R
@@ -100,6 +146,21 @@ enum IssueActualisation {
   /// Même instant de référence, contenu DIFFÉRENT : le premier est conservé,
   /// la seconde est refusée. Immuabilité de l'écrit déjà posé.
   divergenceConservee,
+
+  /// ★ L'état produit est IDENTIQUE, hors preuves temporelles, au DERNIER
+  /// état durable déjà enregistré pour cette course — à un instant de
+  /// référence DIFFÉRENT.
+  ///
+  /// Rien n'est écrit, et c'est volontaire : écrire une seconde ligne
+  /// strictement équivalente serait une **fabrication d'actualisation**. Le
+  /// dernier état authentiquement disponible est conservé tel quel, et c'est
+  /// LUI que la clôture figera.
+  ///
+  /// ⚠️ Distinct de [dejaPresente] : là, c'est le MÊME instant qui est
+  ///    rejoué ; ici, c'est un instant différent qui ne constate aucune
+  ///    évolution. Confondre les deux ferait croire à un rejeu idempotent
+  ///    là où il y a une tentative d'actualisation sans effet.
+  sansEvolution,
 
   /// Aucune référence T₀ : il n'y a rien à actualiser, et aucune référence
   /// n'est inventée.
@@ -176,9 +237,17 @@ class ResultatActualisation {
 
   /// Vrai si l'état B existe en base à l'issue de cet appel, qu'il vienne de
   /// cet appel ou d'un précédent.
+  /// ★ `sansEvolution` en fait partie : le dernier état durable EXISTE, il
+  ///   n'a simplement pas été réécrit. Le verrou protégera donc bien un état
+  ///   B réel — l'exclure laisserait croire que le verrou ne protège rien.
   bool get etatBPresent =>
       issue == IssueActualisation.ecrite ||
-      issue == IssueActualisation.dejaPresente;
+      issue == IssueActualisation.dejaPresente ||
+      issue == IssueActualisation.sansEvolution;
+
+  /// Vrai si la base contient un état B pour cette course à l'issue de cet
+  /// appel, que cet appel l'ait écrit, rejoué ou constaté inchangé.
+  bool get aucunNouvelEtat => issue == IssueActualisation.sansEvolution;
 
   bool get refuse => issue == IssueActualisation.apresVerrou ||
       issue == IssueActualisation.antidatee;
@@ -262,39 +331,39 @@ class PersistanceActualisationT0 {
     }
     final DateTime cible = depart.subtract(kFenetreVerrouillageT10);
 
-    // ── 3. REFUS SI T−10 EST ATTEINT — égalité comprise, comme `etatVerrouA`.
-    if (!instantReference.isBefore(cible)) {
+    // ── 3. BORNE D'ADMISSIBILITÉ — ÉGALITÉ À T−10 ADMISE ─────────────────
+    //
+    //   Contrat mesuré (CHECKLIST_LOT2_CHANTIER56.md l.113, §14.5 l.841-843) :
+    //       acquisLe ≤ heureDepart − 10 minutes
+    //   « L'égalité à T−10 est admise. »
+    //
+    //   ⚠️ NE PAS CONFONDRE avec `etatVerrouA`, qui bascule à l'égalité : la
+    //      BORNE D'ADMISSIBILITÉ admet l'égalité, l'ÉTAT DE VERROU la
+    //      franchit. À T−10 exactement, la dernière actualisation admissible
+    //      doit pouvoir être écrite, PUIS le verrou posé sur un état B qui
+    //      existe réellement.
+    if (instantReference.isAfter(cible)) {
       return ResultatActualisation(
         issue: IssueActualisation.apresVerrou,
         cleIdentite: cleIdentite,
         idPronosticInitial: idPi,
         instantReference: instantReference,
         cibleT10: cible,
-        diagnostic: 'REFUS : T−10 « ${cible.toUtc().toIso8601String()} » est '
-            'atteint ou franchi (référence '
-            '« ${instantReference.toUtc().toIso8601String()} »). L\'état B ne '
-            's\'actualise plus : c\'est la borne du contrat, et elle est '
-            'antérieure ou égale à l\'instant demandé. Aucun contenu n\'est '
-            'fabriqué rétroactivement.',
+        diagnostic: 'REFUS : instant de référence '
+            '« ${instantReference.toUtc().toIso8601String()} » STRICTEMENT '
+            'postérieur à la limite T−10 '
+            '« ${cible.toUtc().toIso8601String()} ». Le contrat '
+            '« acquisLe ≤ heureDepart − 10 min » admet l\'ÉGALITÉ, pas le '
+            'dépassement. Aucun contenu n\'est fabriqué rétroactivement.',
       );
     }
 
-    // ── 4. REFUS SI UN VERROU EXISTE DÉJÀ. La borne seule ne suffit pas : un
-    //    verrou posé pour une AUTRE cible (départ reporté) reste opposable.
-    if (await _verrouExiste(idPi)) {
-      return ResultatActualisation(
-        issue: IssueActualisation.apresVerrou,
-        cleIdentite: cleIdentite,
-        idPronosticInitial: idPi,
-        instantReference: instantReference,
-        cibleT10: cible,
-        diagnostic: 'REFUS : un verrou T−10 existe déjà pour le pronostic '
-            'initial « $idPi ». Son instant d\'origine est conservé ; '
-            'l\'actualisation ne le réécrit pas.',
-      );
-    }
-
-    // ── 5. Relecture INTÉGRALE de A (scores bruts, normalisés, paramètres).
+    // ── 4. Relecture INTÉGRALE de A (scores bruts, normalisés, paramètres).
+    //
+    //   ⚠️ La VÉRIFICATION DU VERROU n'est plus faite ici : elle est faite
+    //      DANS LA TRANSACTION d'écriture (étape 11). La faire ici laisserait
+    //      une fenêtre où un verrou se poserait entre la vérification et
+    //      l'INSERT, produisant un état B écrit APRÈS le verrou.
     final InstantaneT0? a = await _persistance.relire(cleIdentite);
     if (a == null) {
       // A existait en identité mais n'est pas relisible : anomalie, pas succès.
@@ -381,64 +450,187 @@ class PersistanceActualisationT0 {
     );
     final String contenuJson = jsonEncode(contenu);
 
-    // ── 10. Idempotence : une actualisation de MÊME instant de référence
-    //     existe-t-elle déjà ? On la relit, on ne l'écrase pas.
-    final List<Map<String, Object?>> existantes =
-        await depot.requeteBruteParametree(
-      'SELECT id, contenu FROM c56_actualisation '
-      'WHERE id_pronostic_initial = ? AND instant_actualisation = ?',
-      <Object?>[idPi, instantIso],
-    );
-    if (existantes.isNotEmpty) {
-      final Object? contenuExistant = existantes.first['contenu'];
-      final bool identique = contenuExistant == contenuJson;
-      return ResultatActualisation(
-        issue: identique
-            ? IssueActualisation.dejaPresente
-            : IssueActualisation.divergenceConservee,
-        cleIdentite: cleIdentite,
-        idActualisation: existantes.first['id'] as String?,
-        idPronosticInitial: idPi,
-        instantReference: instantReference,
-        instantT0: a.instantT0,
-        cibleT10: cible,
-        controle: controle,
-        contenuRelu: _decoder(contenuExistant),
-        champEvolue: evolue,
-        diagnostic: identique
-            ? 'actualisation de même instant de référence DÉJÀ présente et '
-                'identique : rien n\'a été réécrit.'
-            : 'actualisation de même instant de référence DÉJÀ présente mais '
-                'de contenu DIFFÉRENT : la première est CONSERVÉE, la seconde '
-                'est refusée. Aucun écrasement.',
-      );
-    }
+    // ═════════════════════════════════════════════════════════════════════
+    //  10-11. VÉRIFICATION ET ÉCRITURE, DANS UNE SEULE TRANSACTION
+    // ═════════════════════════════════════════════════════════════════════
+    //
+    //   ★ POURQUOI TOUT EST TRANSACTIONNEL (§1 et §4) :
+    //     Trois opérations doivent être atomiques vis-à-vis d'un verrou
+    //     concurrent :
+    //        (a) la vérification « aucun verrou n'existe » ;
+    //        (b) la vérification « aucune actualisation identique n'existe » ;
+    //        (c) l'INSERT de l'état B.
+    //     Séparées, il existe une fenêtre où le verrou se pose après (a) et
+    //     avant (c) : l'état B serait alors écrit APRÈS le verrou, et le
+    //     verrou désignerait un état qui n'était pas le dernier admissible.
+    //
+    //   ⚠️ `DepotSqlite.transaction` est le mécanisme EXISTANT : il sérialise
+    //      déjà les unités de travail (R21 §2/§3). Aucun verrou SQL nouveau
+    //      n'est introduit, aucune table n'est ajoutée.
+    //
+    //   ⚠️ L'instant de persistance est pris AVANT la transaction : c'est
+    //      l'heure réelle à laquelle la décision d'écrire est prise, et elle
+    //      n'est jamais confondue avec l'instant de référence.
+    final String horodatagePersistance =
+        DateTime.now().toUtc().toIso8601String();
 
-    // ── 11. ÉCRITURE. Un seul INSERT, aucune transaction multi-lignes : la
-    //     ligne est autonome et sa clé étrangère garantit le rattachement.
-    try {
-      await depot.executerSqlParametre(
-        'INSERT INTO c56_actualisation '
-        '(id, id_pronostic_initial, instant_actualisation, '
-        'nombre_partants_actualise, numeros_actualises, champ_evolue, '
-        'contenu, version_contenu, cree_le) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        <Object?>[
-          idActualisation,
-          idPi,
-          instantIso,
-          controle.nombrePartants,
-          jsonEncode(_numerosTries(controle)),
-          evolue ? 1 : 0,
-          contenuJson,
-          kVersionContenuActualisation,
-          // ⚠️ ARB-52 : `cree_le` est l'instant RÉEL de persistance, jamais
-          //    l'instant de référence. Confondre les deux effacerait la
-          //    possibilité de mesurer un écart de décision.
-          DateTime.now().toUtc().toIso8601String(),
-        ],
-      );
-    } catch (e) {
+    final ResultatActualisation dansTransaction = await depot.transaction(
+      () async {
+        // (a) Un verrou a-t-il été posé pendant que nous calculions ?
+        //     C'est ici, et pas avant, qu'il faut le demander : la réponse
+        //     doit être vraie AU MOMENT de l'INSERT.
+        if (await _verrouExiste(idPi)) {
+          return ResultatActualisation(
+            issue: IssueActualisation.apresVerrou,
+            cleIdentite: cleIdentite,
+            idPronosticInitial: idPi,
+            instantReference: instantReference,
+            instantT0: a.instantT0,
+            cibleT10: cible,
+            controle: controle,
+            diagnostic: 'REFUS (dans la transaction) : un verrou T−10 existe '
+                'pour « $idPi ». Il a pu être posé pendant le calcul. Son '
+                'instant d\'origine est conservé ; l\'actualisation ne le '
+                'réécrit pas, et l\'état B n\'est pas écrit après coup.',
+          );
+        }
+
+        // (b) Une actualisation de MÊME instant de référence existe-t-elle
+        //     déjà ? On la relit, on ne l'écrase pas.
+        final List<Map<String, Object?>> existantes =
+            await depot.requeteBruteParametree(
+          'SELECT id, contenu FROM c56_actualisation '
+          'WHERE id_pronostic_initial = ? AND instant_actualisation = ?',
+          <Object?>[idPi, instantIso],
+        );
+        if (existantes.isNotEmpty) {
+          final Object? contenuExistant = existantes.first['contenu'];
+          final bool identique = contenuExistant == contenuJson;
+          return ResultatActualisation(
+            issue: identique
+                ? IssueActualisation.dejaPresente
+                : IssueActualisation.divergenceConservee,
+            cleIdentite: cleIdentite,
+            idActualisation: existantes.first['id'] as String?,
+            idPronosticInitial: idPi,
+            instantReference: instantReference,
+            instantT0: a.instantT0,
+            cibleT10: cible,
+            controle: controle,
+            contenuRelu: _decoder(contenuExistant),
+            champEvolue: evolue,
+            diagnostic: identique
+                ? 'actualisation de même instant de référence DÉJÀ présente '
+                    'et identique : rien n\'a été réécrit.'
+                : 'actualisation de même instant de référence DÉJÀ présente '
+                    'mais de contenu DIFFÉRENT : la première est CONSERVÉE, '
+                    'la seconde est refusée. Aucun écrasement.',
+          );
+        }
+
+        // (b-préalable) L'ÉTAT B DIFFÈRE-T-IL DE A ? Si non, il n'y a RIEN à
+        //     actualiser : B serait la copie de A. Écrire une telle ligne
+        //     reviendrait à FABRIQUER une actualisation pour une donnée qui
+        //     n'a pas évolué, et le verrou désignerait ensuite un état
+        //     prétendument actualisé alors que le pronostic est inchangé.
+        //
+        //   ⚠️ Ce test vient APRÈS la vérification du verrou, jamais avant :
+        //      un appel tardif doit répondre « verrou » et non « rien à
+        //      faire ». Sinon, un refus de protection passerait pour une
+        //      absence d'évolution.
+        if (!evolue) {
+          return ResultatActualisation(
+            issue: IssueActualisation.sansEvolution,
+            cleIdentite: cleIdentite,
+            idPronosticInitial: idPi,
+            instantReference: instantReference,
+            instantT0: a.instantT0,
+            cibleT10: cible,
+            controle: controle,
+            champEvolue: false,
+            diagnostic: 'AUCUNE ÉVOLUTION par rapport à A : scores normalisés '
+                'et classement identiques. Aucune ligne d\'actualisation n\'est '
+                'créée — B est A, et le prétendre actualisé serait une '
+                'fabrication. Le pronostic initial reste la référence.',
+          );
+        }
+
+        // (b-bis) Aucun état DURABLE n'est-il déjà équivalent ? On compare au
+        //         DERNIER état enregistré, en ignorant les seules preuves
+        //         temporelles (instants de référence et cibles). Si rien
+        //         d'autre ne change, écrire une seconde ligne serait une
+        //         FABRICATION d'actualisation : on ne l'écrit pas, et on
+        //         conserve l'état authentiquement disponible.
+        //
+        //   ⚠️ C'est le seul cas où une tentative aboutit sans écriture pour
+        //      une raison de FOND (et non de rejeu). Il est nommé
+        //      `sansEvolution`, jamais présenté comme un rejeu.
+        if ((await _dernierEquivalent(idPi, contenuJson)) != null) {
+          final List<Map<String, Object?>> dernier = await depot
+              .requeteBruteParametree(
+            'SELECT id, contenu FROM c56_actualisation '
+            'WHERE id_pronostic_initial = ? '
+            'ORDER BY instant_actualisation DESC LIMIT 1',
+            <Object?>[idPi],
+          );
+          return ResultatActualisation(
+            issue: IssueActualisation.sansEvolution,
+            cleIdentite: cleIdentite,
+            idActualisation: dernier.isEmpty
+                ? null
+                : dernier.first['id'] as String?,
+            idPronosticInitial: idPi,
+            instantReference: instantReference,
+            instantT0: a.instantT0,
+            cibleT10: cible,
+            controle: controle,
+            contenuRelu: dernier.isEmpty
+                ? null
+                : _decoder(dernier.first['contenu']),
+            champEvolue: evolue,
+            diagnostic: 'AUCUNE ÉVOLUTION : l\'état produit est identique, '
+                'hors preuves temporelles, au dernier état durable enregistré. '
+                'Rien n\'est réécrit — une seconde ligne équivalente serait une '
+                'actualisation FABRIQUÉE. Le dernier état authentiquement '
+                'disponible est conservé et c\'est lui que le verrou fige.',
+          );
+        }
+
+        // (c) ÉCRITURE. Un seul INSERT : la ligne est autonome et sa clé
+        //     étrangère garantit le rattachement à A.
+        await depot.executerSqlParametre(
+          'INSERT INTO c56_actualisation '
+          '(id, id_pronostic_initial, instant_actualisation, '
+          'nombre_partants_actualise, numeros_actualises, champ_evolue, '
+          'contenu, version_contenu, cree_le) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          <Object?>[
+            idActualisation,
+            idPi,
+            instantIso,
+            controle.nombrePartants,
+            jsonEncode(_numerosTries(controle)),
+            evolue ? 1 : 0,
+            contenuJson,
+            kVersionContenuActualisation,
+            horodatagePersistance,
+          ],
+        );
+
+        return ResultatActualisation(
+          issue: IssueActualisation.ecrite,
+          cleIdentite: cleIdentite,
+          idActualisation: idActualisation,
+          idPronosticInitial: idPi,
+          instantReference: instantReference,
+          instantT0: a.instantT0,
+          cibleT10: cible,
+          controle: controle,
+          champEvolue: evolue,
+        );
+      },
+    ).catchError((Object e) {
+      // L'exception annule la transaction : aucune ligne ne survit. On le DIT.
       return ResultatActualisation(
         issue: IssueActualisation.echecEcriture,
         cleIdentite: cleIdentite,
@@ -447,9 +639,16 @@ class PersistanceActualisationT0 {
         instantT0: a.instantT0,
         cibleT10: cible,
         controle: controle,
-        diagnostic: 'INSERT refusé ou interrompu : $e. Rien n\'est annoncé '
-            'comme écrit.',
+        diagnostic: 'transaction d\'écriture ANNULÉE : $e. Aucune ligne de '
+            '`c56_actualisation` n\'est créée, et la transaction est '
+            'intégralement défaite.',
       );
+    });
+
+    // Les issues autres que `ecrite` sont rendues TELLES QUELLES : rien
+    // n'est annoncé comme écrit, et aucune relecture n'est prétendue.
+    if (dansTransaction.issue != IssueActualisation.ecrite) {
+      return dansTransaction;
     }
 
     // ── 12. RELECTURE ET CONFRONTATION. Sans elle, on ne saurait pas que la
@@ -559,6 +758,61 @@ class PersistanceActualisationT0 {
     if (lignes.isEmpty) return null;
     final Object? id = lignes.first['id'];
     return id is String && id.isNotEmpty ? id : null;
+  }
+
+  /// Le dernier état durable enregistré est-il ÉQUIVALENT au contenu produit,
+  /// HORS preuves temporelles ?
+  ///
+  /// ── CE QUI EST COMPARÉ, ET CE QUI NE L'EST PAS ─────────────────────────
+  ///   • Comparés : TOUT le contenu (scores, rangs, classement, admissibilité
+  ///     du critère R, paramètres recopiés, empreinte de A, nombre de
+  ///     partants, drapeau d'évolution).
+  ///   • NON comparés, et c'est le point : `instant_reference` et
+  ///     `cible_t10`. Ce sont des PREUVES TEMPORELLES du calcul, pas des
+  ///     caractéristiques du pronostic. Les comparer rendrait toute nouvelle
+  ///     tentative « différente » par construction, et l'on ne pourrait
+  ///     jamais constater une absence d'évolution.
+  ///
+  /// ⚠️ Rend `null` s'il n'existe aucun état antérieur, ou si l'état
+  ///    antérieur n'est pas comparable comme il faut (échec de décodage) :
+  ///    on ne conclut alors PAS à l'équivalence, et l'écriture nominale a
+  ///    lieu. Le doute ne fait jamais perdre une évolution réelle.
+  Future<String?> _dernierEquivalent(String idPi, String contenuJson) async {
+    final List<Map<String, Object?>> lignes =
+        await depot.requeteBruteParametree(
+      'SELECT id, contenu FROM c56_actualisation '
+      'WHERE id_pronostic_initial = ? '
+      'ORDER BY instant_actualisation DESC LIMIT 1',
+      <Object?>[idPi],
+    );
+    if (lignes.isEmpty) return null;
+    final Map<String, Object?> aComparer = _sansPreuvesTemporelles(
+      _decoder(lignes.first['contenu']),
+    );
+    final Map<String, Object?> produit = _sansPreuvesTemporelles(
+      _decoder(contenuJson),
+    );
+    if (aComparer.isEmpty || produit.isEmpty) return null;
+    return jsonEncode(aComparer) == jsonEncode(produit)
+        ? lignes.first['id'] as String?
+        : null;
+  }
+
+  /// Retire les SEULES clés de preuve temporelle, et rend une map dont les
+  /// clés sont ordonnées pour que la comparaison textuelle soit stable.
+  static Map<String, Object?> _sansPreuvesTemporelles(
+    Map<String, Object?>? contenu,
+  ) {
+    if (contenu == null) return const <String, Object?>{};
+    const Set<String> preuves = <String>{
+      'instant_reference',
+      'cible_t10',
+    };
+    final List<String> cles = <String>[
+      for (final String k in contenu.keys)
+        if (!preuves.contains(k)) k,
+    ]..sort();
+    return <String, Object?>{for (final String k in cles) k: contenu[k]};
   }
 
   Future<bool> _verrouExiste(String idPi) async {
