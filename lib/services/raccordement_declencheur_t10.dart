@@ -153,6 +153,32 @@ class RaccordementDeclencheurT10 {
   ///   Ce champ rend l'attente possible sans dé-sérialiser quoi que ce soit.
   Future<void>? _planificationEnCoursFuture;
 
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  ★ AUD4-A01 — COALESCENCE DES DEMANDES CONCURRENTES.
+  //
+  //  Une demande arrivée PENDANT une planification n'était pas seulement
+  //  retardée : elle était ABANDONNÉE. Un report d'heure de départ, une course
+  //  nouvellement connue ou une course retirée, signalés dans cette fenêtre,
+  //  n'étaient donc traités qu'au cycle de rafraîchissement suivant
+  //  (15 minutes) — ou jamais.
+  //
+  //  `_demandeEnAttente` est un drapeau, PAS une file : N demandes valent UN
+  //  rejeu, parce qu'un rejeu relit le programme courant et rend l'état
+  //  DÉSIRÉ, pas les opérations demandées. C'est ce qui rend la coalescence
+  //  idempotente et sûre.
+  // ═══════════════════════════════════════════════════════════════════════════
+  bool _demandeEnAttente = false;
+  String? _origineEnAttente;
+
+  /// Nombre de demandes coalescées pendant le cycle en cours (diagnostic).
+  int _nbDemandesCoalescees = 0;
+
+  /// Vrai si une demande a été coalescée et attend son rejeu.
+  ///
+  /// Exposé pour la MESURE : c'est ce qui permet de démontrer qu'une demande
+  /// concurrente a bien été ENREGISTRÉE au lieu d'être perdue.
+  bool get demandeEnAttente => _demandeEnAttente;
+
   int _nbPlanifications = 0;
   int _nbNotifications = 0;
   MotifNonPlanifie? _dernierMotif;
@@ -321,6 +347,23 @@ class RaccordementDeclencheurT10 {
     return _dernierMotif == MotifNonPlanifie.planifie;
   }
 
+  /// Vrai si une clôture est ACTUELLEMENT engagée.
+  ///
+  /// Raccourci de diagnostic vers `DeclencheurTemporelT10.clotureEnCours` :
+  /// c'est l'état que `_attendreCloturesEnCours()` sonde, et le seul point
+  /// d'observation d'un minuteur DÉJÀ ÉCHU. L'exposer ici permet de vérifier,
+  /// dans une contre-épreuve, que l'attente bornée a expiré pour la BONNE
+  /// raison — et non d'après une valeur supposée.
+  ///
+  /// ⚠️ LECTURE SEULE : ne décide rien, ne pilote rien, n'écrit rien.
+  bool get clotureEnCours => _declencheur.clotureEnCours;
+
+  /// Vrai si un cycle de planification est ACTUELLEMENT en cours.
+  ///
+  /// Distinct de [demandeEnAttente] : celui-ci décrit le travail en cours,
+  /// celui-là décrit une demande mise en file pour rejeu.
+  bool get planificationEnCours => _planificationEnCours;
+
   /// Attend que la clôture éventuellement ENGAGÉE retombe.
   ///
   /// ── POURQUOI UNE ATTENTE PAR SONDAGE, ET NON UN `Future` ──────────────────
@@ -363,19 +406,151 @@ class RaccordementDeclencheurT10 {
   }
 
   /// Planifie, SI l'état réel du système l'autorise.
+  ///
+  /// ── ★ AUD4-A01 — COALESCENCE AVEC REJEU DE LA DERNIÈRE DEMANDE UTILE ──────
+  ///
+  /// ── LE DÉFAUT MESURÉ QUE CE BLOC FERME ────────────────────────────────────
+  ///
+  /// La version précédente rendait immédiatement sur une demande concurrente :
+  ///
+  /// ```dart
+  /// if (_planificationEnCours) {
+  ///   _dernierMotif = MotifNonPlanifie.dejaEnCours;
+  ///   return;                       // ← la demande était PERDUE
+  /// }
+  /// ```
+  ///
+  /// C'était correct pour éviter deux `replanifier` concurrents — mais la
+  /// demande elle-même était **abandonnée**. Conséquence mesurée : une
+  /// modification du programme arrivée PENDANT une planification — report
+  /// d'heure de départ, course nouvellement connue, course retirée — n'était
+  /// jamais traitée. Le programme de référence restait celui d'AVANT la
+  /// modification jusqu'à la notification suivante, c'est-à-dire jusqu'au
+  /// cycle de rafraîchissement de 15 minutes suivant. Une course dont l'heure
+  /// de départ avait été avancée pouvait donc dépasser son T−10 sans aucun
+  /// minuteur armé.
+  ///
+  /// ── CE QUE FAIT LA COALESCENCE, ET POURQUOI ELLE EST SÛRE ─────────────────
+  ///
+  ///   1. Une demande arrivée pendant une planification est ENREGISTRÉE
+  ///      (`_demandeEnAttente`), pas exécutée. Deux `replanifier` concurrents
+  ///      restent donc impossibles : on ne désérialise rien.
+  ///   2. Les demandes multiples sont COALESCÉES en une seule : N notifications
+  ///      pendant un cycle produit UN seul rejeu, pas N.
+  ///   3. Le rejeu lit le programme **AU MOMENT DU REJEU**, pas au moment de
+  ///      la demande. Une demande obsolète est donc sans effet : c'est un
+  ///      IDEMPOTENT (état désiré), pas une file d'opérations. C'est
+  ///      exactement `replanifier`, qui compare cibles et programmes réels.
+  ///   4. Le rejeu a lieu immédiatement après le cycle courant, dans un
+  ///      `while` qui s'arrête dès qu'aucune nouvelle demande n'est apparue.
+  ///
+  /// ⚠️ LE REJEU N'EST PAS UN CONTOURNEMENT DE GARDE. Il rappelle `planifier`,
+  ///    donc il retraverse GARDE-FOU 0 (suspension pour reset) et les trois
+  ///    autres : un rejeu qui survient après un reset est REFUSÉ comme
+  ///    n'importe quelle autre demande. C'est ce qui garantit qu'une
+  ///    coalescence ne peut pas réactiver une ancienne génération.
+  ///
+  /// ⚠️ `attendrePlanification()` attend désormais le REJEU AUSSI : après son
+  ///    retour, aucune planification n'est plus en cours, ni en attente.
+  /// ⚠️ `attendrePlanification()` attend désormais le REJEU AUSSI : après son
+  ///    retour, aucune planification n'est plus en cours, ni en attente.
+  ///
+  /// ── ★ POURQUOI ON ATTEND LE REJEU AVANT DE RENDRE ─────────────────────────
+  ///
+  ///   Un appelant qui vient de demander une planification a besoin de savoir
+  ///   quand le travail qu'il a demandé est FAIT — et pas seulement quand le
+  ///   cycle qui l'a précédé est fini. Sans cette attente, `planifier()` rend
+  ///   alors que la demande vient d'être coalescée : l'appelant observe un
+  ///   `_dernierMotif` qui décrit encore le cycle PRÉCÉDENT, et peut conclure
+  ///   à tort que sa demande n'a rien produit.
+  ///
+  ///   C'est exactement ce qui faisait échouer `rearmerApresReset()` dès la
+  ///   première contre-épreuve de la coalescence : il lisait
+  ///   `_dernierMotif == planifie` alors que la planification qu'il venait de
+  ///   demander n'avait pas encore eu lieu, et rendait `false` — donc la porte
+  ///   du déclencheur restait fermée alors que le programme était valide.
+  ///
+  ///   Ce n'est PAS une modification de `attendrePlanification()` au bénéfice
+  ///   d'un test : c'est la définition correcte de « la demande est traitée ».
+  ///   Les appelants existants qui l'utilisent pour attendre ne peuvent qu'y
+  ///   gagner en exactitude.
   Future<void> planifier({String origine = 'appel direct'}) async {
-    // ── UNE SEULE PLANIFICATION À LA FOIS ────────────────────────────────
+    // ── UN SEUL CYCLE À LA FOIS, MAIS AUCUNE DEMANDE PERDUE ──────────────
     // Deux `replanifier` concurrents itéreraient sur le même programme et
     // pourraient armer deux minuteurs pour une même course : le second
     // annulerait le premier puis en poserait un autre, mais l'ordre
-    // d'achèvement des `Future` n'est pas garanti. On sérialise.
+    // d'achèvement des `Future` n'est pas garanti. On sérialise donc — et on
+    // REJOUE la demande au lieu de la jeter.
     if (_planificationEnCours) {
+      _demandeEnAttente = true;
+      _origineEnAttente = origine;
+      _nbDemandesCoalescees++;
       _dernierMotif = MotifNonPlanifie.dejaEnCours;
+      _dernierDiagnostic = 'DEMANDE COALESCÉE ($origine) : une planification '
+          'est en cours. La demande n\'est PAS perdue — elle sera rejouée dès '
+          'la fin du cycle courant, en relisant le programme À CE MOMENT-LÀ '
+          '($_nbDemandesCoalescees demande(s) coalescée(s) sur ce cycle).';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      // ★ On attend le cycle courant ET son rejeu éventuel. Sans cette
+      //   attente, l'appelant lirait un motif qui décrit le cycle précédent.
+      await attendrePlanification();
       return;
     }
+
     final Completer<void> fin = Completer<void>();
     _planificationEnCoursFuture = fin.future;
     _planificationEnCours = true;
+
+    // GARDE ANTI-BOUCLE-INFINIE : un programme qui notifierait à chaque
+    // passage relancerait un rejeu indéfiniment. On borne à une valeur
+    // LARGE — le rejeu est idempotent, donc au-delà de quelques tours il ne
+    // change plus rien — et un dépassement est TRACÉ, jamais silencieux.
+    int rejeux = 0;
+    const int kRejeuxMax = 8;
+
+    try {
+      // ══════════════════════════════════════════════════════════════════
+      //  UN CYCLE, PUIS REJEU TANT QUE DES DEMANDES SONT APPARUES
+      // ══════════════════════════════════════════════════════════════════
+      bool premierCycle = true;
+      do {
+        _demandeEnAttente = false;
+        final String origineCycle =
+            premierCycle ? origine : (_origineEnAttente ?? origine);
+        premierCycle = false;
+
+        await _executerUnCycle(origineCycle);
+
+        // Le rejeu n'a lieu QUE si une demande est arrivée pendant le cycle.
+        // On ne reboucle pas « pour vérifier » : `replanifier` est idempotent,
+        // mais une boucle qui ne s'arrête que sur une absence de notification
+        // est une boucle dont la terminaison dépend de l'extérieur.
+        if (_demandeEnAttente) rejeux++;
+      } while (_demandeEnAttente && rejeux <= kRejeuxMax);
+
+      if (rejeux > kRejeuxMax) {
+        _dernierDiagnostic = 'PLANIFICATION BORNÉE : $kRejeuxMax rejeux '
+            'atteints, des demandes arrivent plus vite qu\'elles ne sont '
+            'traitées. Le dernier état traité est celui du dernier cycle ; '
+            'la notification suivante le rattrapera.';
+        if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      }
+    } finally {
+      _demandeEnAttente = false;
+      _origineEnAttente = null;
+      _nbDemandesCoalescees = 0;
+      _planificationEnCours = false;
+      _planificationEnCoursFuture = null;
+      if (!fin.isCompleted) fin.complete();
+    }
+  }
+
+  /// Exécute UN cycle de planification, gardes comprises.
+  ///
+  /// ⚠️ Séparée de `planifier()` pour que la boucle de rejeu soit LISIBLE, et
+  ///    surtout pour qu'elle retraverse EXACTEMENT les mêmes gardes à chaque
+  ///    tour. Aucune garde n'est court-circuitée par le rejeu.
+  Future<void> _executerUnCycle(String origine) async {
     try {
       // ── GARDE-FOU 0 : SUSPENSION POUR RESET (AUD3-A01 / AUD5-A01) ──────
       //
@@ -466,10 +641,6 @@ class RaccordementDeclencheurT10 {
       _dernierDiagnostic = 'ÉCHEC de planification ($origine) : $e. '
           'Aucun minuteur n\'est présumé armé.';
       if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
-    } finally {
-      _planificationEnCours = false;
-      _planificationEnCoursFuture = null;
-      if (!fin.isCompleted) fin.complete();
     }
   }
 }
