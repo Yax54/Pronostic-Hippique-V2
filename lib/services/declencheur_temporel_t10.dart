@@ -473,6 +473,22 @@ class DeclencheurTemporelT10 {
 
   bool _enCours = false;
 
+  /// Vrai si une clôture est ACTUELLEMENT engagée.
+  ///
+  /// ★ AUD3-A01 — POURQUOI CET ACCESSOIR EXISTE.
+  ///
+  ///   `arreter()` annule les `Timer` ARMÉS, mais elle ne peut rien contre un
+  ///   `Timer` DÉJÀ ÉCHU : celui-ci a retiré sa propre entrée de `_minuteurs`
+  ///   AVANT d'appeler `_cloturerMaintenant`, et il n'est plus dans aucune
+  ///   table. Sa `Future` est lancée en `unawaited`, donc personne ne la
+  ///   retient — il n'existe aucun autre point d'observation que ce drapeau.
+  ///
+  ///   Sans lui, un reset ne pouvait pas savoir si une écriture était encore
+  ///   en train de se produire : il effaçait, puis la clôture écrivait.
+  ///
+  /// ⚠️ LECTURE SEULE. Il ne décide rien, ne pilote rien, n'écrit rien.
+  bool get clotureEnCours => _enCours;
+
   /// Demande la clôture d'UNE course. Aucune exception ne remonte.
   ///
   /// ★ DISTINCTION CRITIQUE : [cible] est la CIBLE PLANIFIÉE (T−10 calculé à

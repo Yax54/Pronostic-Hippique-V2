@@ -55,7 +55,6 @@ import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../models/zt_models.dart';
 import 'coordination_restauration.dart';
 import 'declencheur_temporel_t10.dart';
-
 /// Pourquoi une planification n'a pas eu lieu, quand elle n'a pas eu lieu.
 ///
 /// ★ CES MOTIFS NE SONT PAS INTERCHANGEABLES. Les fondre en un « pas
@@ -101,6 +100,48 @@ class RaccordementDeclencheurT10 {
 
   bool _installe = false;
   bool _planificationEnCours = false;
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  ★ AUD3-A01 / AUD5-A01 — PORTE DE SUSPENSION POUR LE RESET.
+  //
+  //  ── LE DÉFAUT MESURÉ QUE CES MEMBRES FERMENT ──────────────────────────────
+  //
+  //  `DataRefreshService.executerResetComplet` ferme sa barrière d'écriture,
+  //  draine son registre, efface le disque et vide sa mémoire — mais elle
+  //  n'avait AUCUN MOYEN d'atteindre ce raccordement : les minuteurs T−10
+  //  restaient armés pendant et après un reset. Un minuteur qui expirait dans
+  //  cette fenêtre appelait `_cloturerMaintenant`, donc
+  //  `ClotureTemporellePronostic`, donc une écriture SQLite sur un état que le
+  //  reste de l'application avait cessé de connaître.
+  //
+  //  ── POURQUOI UN BOOLÉEN LOCAL, ET NON UN ÉTAT LU AILLEURS ─────────────────
+  //
+  //  `planifier()` consulte déjà `_resetEnCours` (fourni par le propriétaire)
+  //  et `CoordinationRestauration.ecritureRefusee`. Ces deux gardes sont
+  //  CONSERVÉES mais ne suffisent pas, pour deux raisons distinctes :
+  //    · `_resetEnCours` n'est vrai que PENDANT l'effacement. Or un minuteur
+  //      expirant APRÈS l'effacement trouve `_resetEnCours == false` et un
+  //      verrou SQLite toujours présent (cf. AUD5-A02) : il clôture sur une
+  //      référence d'avant le reset.
+  //    · `ecritureRefusee` n'est vrai que pendant une RESTAURATION. Le reset
+  //      volontaire n'ouvre aucune période critique — mesuré : les deux seuls
+  //      appels à `CoordinationRestauration.suspendre()` de la chaîne sont
+  //      dans le chemin de restauration (`backup_service.dart:1864, 1963`).
+  //
+  //  Ce booléen est donc l'état MANQUANT, et il est local parce qu'il décrit
+  //  l'état de CE déclencheur, pas celui du rafraîchissement.
+  //
+  //  ⚠️ IL N'EST JAMAIS LEVÉ PAR UNE NOTIFICATION, NI PAR UN RETOUR AU PREMIER
+  //     PLAN, NI PAR UN CYCLE DE RAFRAÎCHISSEMENT : seule une réactivation
+  //     EXPLICITE le lève, et elle exige un programme non vide.
+  // ═══════════════════════════════════════════════════════════════════════════
+  bool _suspenduPourReset = false;
+
+  /// Vrai entre `suspendrePourReset()` et `rearmerApresReset()`.
+  ///
+  /// Exposé pour la MESURE et le diagnostic : c'est ce qui permet de
+  /// démontrer qu'un reset a réellement fermé la porte, au lieu de le croire.
+  bool get suspenduPourReset => _suspenduPourReset;
 
   /// La planification RÉELLEMENT en cours, pour pouvoir l'ATTENDRE.
   ///
@@ -167,6 +208,141 @@ class RaccordementDeclencheurT10 {
   Future<void> retourPremierPlan() =>
       planifier(origine: 'retour premier plan');
 
+  /// ★ AUD3-A01 / AUD5-A01 — SUSPEND LE DÉCLENCHEUR AVANT UN RESET.
+  ///
+  /// Trois actes, dans cet ordre, et l'ordre est porteur de sens :
+  ///
+  ///   1. **Fermer la porte d'abord.** `_suspenduPourReset = true` avant tout
+  ///      `await` : à partir de cette instruction, `planifier()` refuse, donc
+  ///      plus aucun minuteur ne peut NAÎTRE. Fermer la porte après avoir
+  ///      annulé laisserait une fenêtre où une notification concurrente
+  ///      réarmerait ce qu'on vient d'annuler.
+  ///   2. **Annuler les minuteurs ensuite.** `_declencheur.arreter()` annule le
+  ///      balayage et tous les `Timer` armés, puis vide la table. C'est
+  ///      l'annulation des ANCIENS minuteurs, demandée par le contrat.
+  ///   3. **Attendre les clôtures ENGAGÉES.** Un minuteur déjà expiré a pu
+  ///      entrer dans `_cloturerMaintenant` : son `Timer` n'existe plus, donc
+  ///      `arreter()` ne l'atteint pas. On attend qu'il retombe.
+  ///
+  /// Rend `true` si aucune clôture n'est restée engagée au-delà du délai.
+  /// Un `false` n'est PAS un échec du reset : c'est un signal que
+  /// l'effacement ne doit pas être annoncé comme parfaitement isolé. Le reset
+  /// reste protégé par la période critique que `BackupService` ouvre de toute
+  /// façon (voir `backup_service.dart`) — c'est cette période, et non ce
+  /// booléen, qui empêche réellement l'écriture tardive.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS : un reset ne doit pas échouer parce que le
+  ///    déclencheur est indisponible. L'absence de minuteur n'est pas un
+  ///    danger ; c'est un minuteur ARMÉ qui en est un.
+  Future<bool> suspendrePourReset({
+    Duration delaiAttente = CoordinationRestauration.delaiAttenteEcritures,
+  }) async {
+    final bool dejaSuspendu = _suspenduPourReset;
+
+    // 1. Fermer la porte — AUCUN `await` avant cette ligne.
+    _suspenduPourReset = true;
+
+    // 2. Annuler les minuteurs et le balayage.
+    _declencheur.arreter();
+
+    // 3. Attendre les clôtures déjà engagées.
+    final bool degage = await _attendreCloturesEnCours(delaiAttente);
+
+    _dernierDiagnostic = dejaSuspendu
+        ? 'SUSPENSION POUR RESET (idempotente) : minuteurs déjà annulés ; '
+            'clôtures engagées ${degage ? "retombées" : "ENCORE EN COURS"}.'
+        : 'SUSPENSION POUR RESET : porte fermée, minuteurs annulés ; '
+            'clôtures engagées ${degage ? "retombées" : "ENCORE EN COURS"}.';
+    if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+    return degage;
+  }
+
+  /// ★ AUD3-A01 / AUD5-A01 — RÉARME LE DÉCLENCHEUR APRÈS LE RESET.
+  ///
+  /// ── CE QU'ELLE N'EST PAS ──────────────────────────────────────────────────
+  ///
+  /// Ce n'est PAS `suspendrePourReset(false)`. Rouvrir la porte sans programme
+  /// armerait zéro minuteur tout en laissant croire que le déclencheur est
+  /// opérationnel, et la première notification suivante armerait sur un état
+  /// non vérifié. La réactivation est donc CONDITIONNELLE.
+  ///
+  /// ── LES TROIS REFUS, ET POURQUOI ILS SONT EXPLICITES ──────────────────────
+  ///
+  ///   · **Programme vide** → on refuse sans lever la porte. Un programme vide
+  ///     n'est pas un programme : c'est l'état d'un rafraîchissement qui n'a
+  ///     pas encore rendu ses réunions. Réarmer là-dessus reviendrait à
+  ///     déclarer opérationnel un déclencheur qui n'a rien à surveiller.
+  ///   · **Suspension durable** → on refuse. `CoordinationRestauration` a
+  ///     décidé que l'intégrité n'est plus garantie ; un réarmement ne peut
+  ///     pas contourner cette décision, même après un reset réussi.
+  ///   · **Écritures encore suspendues** → on refuse. La période critique est
+  ///     probablement encore ouverte.
+  ///
+  /// Rend `true` si les minuteurs ont réellement été réarmés.
+  Future<bool> rearmerApresReset() async {
+    if (!_suspenduPourReset) return false;
+
+    // Refus 1 — suspension durable : jamais contournée.
+    if (CoordinationRestauration.instance.suspenduDurablement) {
+      _dernierDiagnostic = 'NON RÉARMÉ après reset : suspension durable posée '
+          '(${CoordinationRestauration.instance.motifSuspensionDurable ?? "sans motif"}). '
+          'La porte reste fermée.';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    // Refus 2 — période critique encore ouverte.
+    if (CoordinationRestauration.instance.ecritureRefusee) {
+      _dernierDiagnostic = 'NON RÉARMÉ après reset : écritures encore '
+          'suspendues (${CoordinationRestauration.instance.etat.name}). La '
+          'porte reste fermée.';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    // Refus 3 — programme vide : la porte reste FERMÉE.
+    final List<ZtReunion> Function()? prog = _programme;
+    final List<ZtReunion> reunions =
+        prog == null ? const <ZtReunion>[] : prog();
+    if (reunions.isEmpty) {
+      _dernierDiagnostic = 'NON RÉARMÉ après reset : programme vide ou absent. '
+          'La porte reste fermée ; une notification ultérieure ne l\'ouvrira '
+          'pas non plus — seul un nouvel appel à `rearmerApresReset()` sur un '
+          'programme non vide le fera.';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    // ── RÉACTIVATION ──────────────────────────────────────────────────────
+    // On lève la porte AVANT `planifier()` : celui-ci la consulte, et la
+    // laisser fermée ferait refuser la planification qu'on vient d'autoriser.
+    _suspenduPourReset = false;
+    await planifier(origine: 'réarmement après reset');
+    return _dernierMotif == MotifNonPlanifie.planifie;
+  }
+
+  /// Attend que la clôture éventuellement ENGAGÉE retombe.
+  ///
+  /// ── POURQUOI UNE ATTENTE PAR SONDAGE, ET NON UN `Future` ──────────────────
+  ///
+  /// `_cloturerMaintenant` est déclenchée depuis un `Timer` par
+  /// `unawaited(_cloturerMaintenant(...))` : sa `Future` n'est donc retenue
+  /// par personne, et il n'existe aucun point où l'attendre. Le seul état
+  /// observable est son drapeau `_enCours`, déjà exposé par
+  /// `DeclencheurTemporelT10.clotureEnCours`.
+  ///
+  /// ⚠️ Le sondage est BORNÉ (`delai`). Une clôture bloquée ne doit pas
+  ///    bloquer le reset indéfiniment : `false` est rendu, le reset continue
+  ///    sous la période critique, et le diagnostic dit que l'isolation n'est
+  ///    pas garantie — au lieu de mentir.
+  Future<bool> _attendreCloturesEnCours(Duration delai) async {
+    final Stopwatch chrono = Stopwatch()..start();
+    while (_declencheur.clotureEnCours && chrono.elapsed < delai) {
+      await Future<void>.delayed(CoordinationRestauration.pasAttente);
+    }
+    return !_declencheur.clotureEnCours;
+  }
+
   /// Retire le listener et arrête tous les minuteurs.
   ///
   /// ★ L'ORDRE COMPTE : on retire d'abord l'abonnement, on arrête ensuite.
@@ -201,6 +377,32 @@ class RaccordementDeclencheurT10 {
     _planificationEnCoursFuture = fin.future;
     _planificationEnCours = true;
     try {
+      // ── GARDE-FOU 0 : SUSPENSION POUR RESET (AUD3-A01 / AUD5-A01) ──────
+      //
+      // ★ CETTE GARDE PASSE AVANT TOUTES LES AUTRES, ET CE N'EST PAS UN
+      //   DÉTAIL D'ORDRE : les trois gardes suivantes sont des conditions
+      //   d'INSTANT (`resetEnCours` vrai maintenant, coordination suspendue
+      //   maintenant). Elles deviennent fausses dès que l'effacement est
+      //   terminé — c'est-à-dire précisément quand un réarmement serait le
+      //   plus dangereux. Celle-ci, au contraire, SURVIT : elle ne tombe
+      //   qu'à la réactivation explicite.
+      //
+      // ⚠️ Elle s'applique AUSSI au réarmement automatique (`retour premier
+      //    plan`, notification du programme). Une notification émise par le
+      //    `notifyListeners()` de fin de reset ne doit donc PAS réarmer : le
+      //    programme qu'elle porte peut être vide ou transitoire, et
+      //    `rearmerApresReset()` est le seul chemin qui vérifie qu'il est
+      //    exploitable AVANT d'armer.
+      if (_suspenduPourReset) {
+        _dernierMotif = MotifNonPlanifie.resetEnCours;
+        _dernierDiagnostic = 'NON PLANIFIÉ ($origine) : déclencheur suspendu '
+            'par un reset. Aucun minuteur n\'est armé ; seul '
+            '`rearmerApresReset()` lèvera cette porte, et uniquement sur un '
+            'programme non vide.';
+        if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+        return;
+      }
+
       // ── GARDE-FOU 1 : RESET EN COURS ───────────────────────────────────
       // Les réunions sont en cours d'effacement. Armer sur cet état
       // reviendrait à planifier sur un programme qui n'existe plus.

@@ -17,6 +17,7 @@ import 'screens/ia_performance_screen.dart';
 import 'screens/audit_screen.dart';
 import 'screens/simulation_screen.dart';
 import 'services/alert_service.dart';
+import 'services/backup_service.dart'; // ★ AUD3-A01 — câblage du cycle de vie T−10
 import 'services/ia_memory_service.dart';
 import 'services/elo_service.dart';
 import 'services/amorcage_restauration.dart';
@@ -922,6 +923,31 @@ class _MainNavigationState extends State<MainNavigation>
     _declencheurT10 = declencheurT10;
     declencheurT10.installer();
 
+    // ★ AUD3-A01 / AUD5-A01 — CÂBLAGE DU CYCLE DE VIE DU DÉCLENCHEUR AU RESET.
+    //
+    //  Le reset complet doit pouvoir, DANS CET ORDRE :
+    //    · suspendre la porte du déclencheur,
+    //    · annuler les minuteurs et le balayage,
+    //    · attendre que la clôture éventuellement ENGAGÉE retombe,
+    //    · réarmer APRÈS l'effacement, et uniquement sur un programme non vide.
+    //
+    //  ⚠️ POURQUOI ICI, ET NULLE PART AILLEURS : `main.dart` est le seul
+    //     propriétaire de cette instance. L'option retenue est l'injection de
+    //     callbacks — aucune instance statique, aucun déplacement du
+    //     déclencheur, aucune dépendance de service à service.
+    //
+    //  ⚠️ LE DÉBRANCHEMENT EST DANS `dispose()` : un propriétaire détruit ne
+    //     doit plus être appelé. La protection des DONNÉES reste intacte sans
+    //     lui — elle est portée par les barrières d'écriture par service et par
+    //     la génération de données de `BackupService` (contre-épreuve R13 :
+    //     sans aucun câblage, une référence T₀ de l'état aboli reste
+    //     neutralisée). Ce qui est perdu sans lui, c'est l'annulation de SES
+    //     PROPRES minuteurs — d'où l'appel à `arreter()` AVANT de débrancher.
+    BackupService.cablerCycleDeVieDeclencheurT10(
+      suspendre: declencheurT10.suspendrePourReset,
+      rearmer: declencheurT10.rearmerApresReset,
+    );
+
     // ★ v10.1 : Deep link — naviguer vers le pari concerné depuis une notification
     // Ouvre l'onglet Suivi (index 1) ET scrolle vers le paris concerné
     _deepLinkChannel.setMethodCallHandler((call) async {
@@ -1102,6 +1128,14 @@ class _MainNavigationState extends State<MainNavigation>
     //   minuteurs juste après leur annulation.
     _declencheurT10?.arreter();
     _declencheurT10 = null;
+    // ★ AUD3-A01 — le propriétaire est détruit : on débranche les callbacks
+    //   de reset pour qu'aucun appel tardif ne vise un objet disposé.
+    //   ⚠️ La protection des DONNÉES ne dépend pas de ce câblage : elle vient
+    //      des barrières par service et de la génération de données de
+    //      `BackupService` (R13 l'établit sans aucun câblage). L'appel à
+    //      `_declencheurT10?.arreter()` ci-dessus a déjà annulé les minuteurs
+    //      de CE propriétaire, ce que le débranchement seul ne ferait pas.
+    BackupService.cablerCycleDeVieDeclencheurT10();
     _planificateur?.arreter();
     super.dispose();
   }

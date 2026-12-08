@@ -97,6 +97,14 @@ enum IssueRaccordementT0 {
   /// Anomalie : une capture a été annoncée écrite mais la relecture ne la
   /// corrobore pas, ou la référence stockée est illisible.
   incoherence,
+
+  /// ★ AUD5-A02 — La référence T₀ retrouvée appartient à un état ANTÉRIEUR au
+  /// dernier reset volontaire, et elle est INEXPLOITABLE sous ce reset.
+  ///
+  /// Distincte de `referenceDejaPresente` parce que la conséquence n'est pas
+  /// la même : ici la référence n'est **ni rendue ni réutilisée**, et aucune
+  /// écriture n'a lieu. La cause exacte est nommée dans le diagnostic.
+  referenceInvalideeParReset,
 }
 
 /// Compte rendu. Chaque champ est renseigné ou nul, jamais deviné.
@@ -148,6 +156,93 @@ class RaccordementCycleT0 {
 
   /// Instance adossée au dépôt de PRODUCTION.
   static RaccordementCycleT0 production() => RaccordementCycleT0();
+
+  /// ★ AUD5-A02 — GÉNÉRATION DE DONNÉES COURANTE, ENREGISTRÉE DANS `meta`.
+  ///
+  /// ── POURQUOI UNE GÉNÉRATION, ET NON UNE DATE ─────────────────────────────
+  ///
+  ///   Ma première version comparait la date de création de la référence à
+  ///   `DateTime.now()`. **Ce n'était pas une preuve de reset**, et c'était
+  ///   réfutable pour deux raisons :
+  ///     · un horodatage n'est pas la trace d'un reset : une écriture
+  ///       simplement plus récente serait jugée « postérieure » sans aucun
+  ///       rapport avec un effacement ;
+  ///     · deux horloges qui se croisent (producteur écrit à T, lecteur lit à
+  ///       T-δ) suffisent à produire un refus, donc à condamner une
+  ///       persistance parfaitement légitime.
+  ///
+  ///   Une GÉNÉRATION est un fait, pas une déduction temporelle : elle est
+  ///   incrémentée par le reset lui-même, et seulement par lui. Une référence
+  ///   porte l'instant de son T₀ ; si cet instant est ANTÉRIEUR à la génération
+  ///   courante, la référence appartient à un état aboli. Si l'instant lui est
+  ///   POSTÉRIEUR, elle est née après le reset : elle est valide, et on ne la
+  ///   touche pas.
+  ///
+  /// ── CE QUI EST ÉCRIT, ET CE QUI N'EST PAS ÉCRIT ───────────────────────────
+  ///
+  ///   On écrit UNE ligne de métadonnée (`meta`, clé `c56_generation_reset`).
+  ///   **Aucune table `c56_*` n'est purgée. Aucun schéma n'est modifié.**
+  ///   La table `meta` existe depuis la v1 et sert déjà à cela
+  ///   (`version_schema`, `index_identite_naturelle_differe`).
+  static const String kCleGenerationReset = 'c56_generation_reset';
+
+  /// Lit la génération courante. `null` si elle n'a jamais été posée.
+  Future<DateTime?> lireGenerationReset(DepotSqlite depot) async {
+    try {
+      final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+        'SELECT valeur FROM meta WHERE cle = ?',
+        <Object?>[kCleGenerationReset],
+      );
+      if (l.isEmpty) return null;
+      return DateTime.tryParse('${l.first['valeur']}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Pose la génération courante. Appelée par le reset, APRÈS l'effacement.
+  ///
+  /// Rend l'instant posé, ou `null` si l'écriture a échoué. Un échec n'est
+  /// pas silencieux : il est rendu à l'appelant.
+  Future<DateTime?> poserGenerationReset(DepotSqlite depot) async {
+    final DateTime maintenant = DateTime.now().toUtc();
+    try {
+      await depot.ecrireMeta(
+        kCleGenerationReset,
+        maintenant.toIso8601String(),
+      );
+      return maintenant;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Le T₀ de [reference] appartient-il à un état ABOLI par le dernier reset ?
+  ///
+  /// Rend le motif du refus, ou `null` si la référence est exploitable.
+  ///
+  /// ⚠️ SANS GÉNÉRATION POSÉE, ON N'INVALIDE RIEN : l'absence de reset est
+  ///    l'état normal, et l'absence d'information n'est pas une preuve.
+  Future<String?> _motifInvalidation(
+    DepotSqlite depot,
+    String cleIdentite,
+    InstantaneT0 reference,
+  ) async {
+    final DateTime? generation = await lireGenerationReset(depot);
+    if (generation == null) return null;
+    if (!reference.instantT0.toUtc().isBefore(generation)) return null;
+
+    return 'référence T₀ APPARTENANT À UN ÉTAT ABOLI : son instant T₀ '
+        '« ${reference.instantT0.toUtc().toIso8601String()} » est ANTÉRIEUR à '
+        'la génération de données courante '
+        '« ${generation.toIso8601String()} », posée par le dernier reset '
+        'volontaire. Elle n\'est NI rendue NI réutilisée. La ligne n\'est pas '
+        'supprimée pour autant (aucune purge) : elle reste intacte et '
+        'reproductible, elle cesse simplement d\'être la référence du calcul. '
+        'Une capture ultérieure pourra être refusée par l\'unicité de '
+        '`cle_identite`, ce qui est préférable à la réutilisation silencieuse '
+        'd\'un état effacé.';
+  }
 
   /// Capture le PREMIER pronostic authentique de la course, si et seulement
   /// si aucune référence n'existe déjà.
@@ -208,6 +303,19 @@ class RaccordementCycleT0 {
       //      raccordement : on se contenterait de la garantir en aval.
       final InstantaneT0? existante = await cycle.relireReference(cleIdentite);
       if (existante != null) {
+        // ★ AUD5-A02 — LE RESET N'A AUCUN EFFET SUR UNE RÉFÉRENCE ANTÉRIEURE
+        //   TANT QU'ELLE RESTE LISIBLE : on la rendait telle quelle. On refuse
+        //   désormais celles qui sont IMPOSSIBLES (voir `_motifInvalidation`),
+        //   sans jamais purger ni réécrire quoi que ce soit.
+        final String? motifInvalidation =
+            await _motifInvalidation(d, cleIdentite, existante);
+        if (motifInvalidation != null) {
+          return ResultatRaccordementT0(
+            issue: IssueRaccordementT0.referenceInvalideeParReset,
+            cleIdentite: cleIdentite,
+            diagnostic: motifInvalidation,
+          );
+        }
         return ResultatRaccordementT0(
           issue: IssueRaccordementT0.referenceDejaPresente,
           cleIdentite: cleIdentite,

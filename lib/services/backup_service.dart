@@ -147,6 +147,9 @@ import 'ia_badges_service.dart'; // ★ B5c
 import 'ia_user_prefs_service.dart'; // ★ B5c
 import 'data_refresh_service.dart'; // ★ B5c-RDR-01-b
 import 'zone_turf_service.dart'; // ★ B5c-RDR-01-b
+import 'raccordement_cycle_t0.dart'; // ★ AUD5-A02 — génération de données
+import '../data/connaissances/_adapters/depot_sqlite.dart';
+
 // ★ R21 §10.1 — resynchronisation de la surveillance après restauration.
 import 'surveillance_elo_coordination.dart';
 // ★ ARB-39 §2 (raccordement manquant) — la période critique de restauration.
@@ -3189,11 +3192,203 @@ class BackupService {
   /// Efface TOUTES les donnees de l'application (remise a zero complete)
   ///
   /// ⚠️ Même réserve que [reinitialiserIA] : l'archive historique survit.
+  ///
+  /// ── ★ AUD3-A01 / AUD5-A01 — POINTS D'INJECTION DU CYCLE DE VIE T−10 ──────
+  ///
+  /// Le propriétaire du déclencheur (`main.dart`) câble ici trois
+  /// comportements. Ce service ne connaît RIEN du déclencheur : il ne le
+  /// référence pas, ne l'importe pas, n'en suppose pas l'existence.
+  ///
+  /// ⚠️ **UN CALLBACK ABSENT N'AUTORISE AUCUNE ÉCRITURE DANGEREUSE.**
+  ///    Deux mécanismes le garantissent, et AUCUN des deux ne dépend de ce
+  ///    câblage :
+  ///      1. les barrières d'écriture par service (`AlertService`,
+  ///         `IaMemoryService`, `EloService`, `DataRefreshService`), qui
+  ///         encadrent l'effacement et retiennent leurs propres écritures ;
+  ///      2. la neutralisation par GÉNÉRATION DE DONNÉES (§ AUD5-A02), qui
+  ///         rend inexploitable toute référence T₀ antérieure à l'effacement.
+  ///    ⚠️ Il n'existe AUCUNE période critique globale dans ce reset, et c'est
+  ///       volontaire : en ouvrir une avant les barrières ci-dessus produit un
+  ///       INTERBLOCAGE mesuré (V27-2/V27-3). Voir le commentaire détaillé
+  ///       au point d'appel, plus bas.
+  ///
+  /// ⚠️ Les deux fonctions doivent être IDEMPOTENTES et ne jamais lever : le
+  ///    reset ne doit pas échouer parce que le déclencheur est indisponible.
+  ///
+  /// ⚠️ Elles sont STATIQUES ET INJECTABLES (comme les autres points
+  ///    d'injection de ce fichier) afin qu'une contre-épreuve puisse les
+  ///    remplacer sans instancier `main.dart`.
+  static Future<bool> Function()? _suspendreDeclencheurT10;
+
+  static Future<bool> Function()? _rearmerDeclencheurT10;
+
+  /// Câble le cycle de vie du déclencheur T−10 pour le reset complet.
+  ///
+  /// Appelée UNE fois par `main.dart`, après construction du raccordement.
+  /// Passer `null` débranche (utile au `dispose` : le propriétaire est
+  /// détruit et ne doit plus être appelé).
+  ///
+  /// ⚠️ Débrancher ne réduit PAS la protection des DONNÉES : elle est portée
+  ///    par les barrières par service et par la génération de données, jamais
+  ///    par ce câblage. En revanche, un propriétaire détruit ne peut
+  ///    évidemment plus annuler ses propres minuteurs — c'est pourquoi
+  ///    `main.dart` appelle `arreter()` AVANT de débrancher.
+  static void cablerCycleDeVieDeclencheurT10({
+    Future<bool> Function()? suspendre,
+    Future<bool> Function()? rearmer,
+  }) {
+    _suspendreDeclencheurT10 = suspendre;
+    _rearmerDeclencheurT10 = rearmer;
+  }
+
+  /// ★ AUD5-A02 — POSE LA GÉNÉRATION DE DONNÉES COURANTE.
+  ///
+  /// Écrit UNE ligne `meta` (`c56_generation_reset = <instant ISO UTC>`).
+  /// Aucune purge, aucun changement de schéma, aucun historique détruit.
+  ///
+  /// ⚠️ Un échec n'interrompt PAS le reset : la protection du disque ne
+  ///    dépend pas de cette ligne, et un reset partiellement réussi ne doit
+  ///    pas se transformer en reset échoué. L'échec est TRACÉ.
+  static Future<void> _poserGenerationDonnees() async {
+    try {
+      final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+      if (depot == null) {
+        debugPrint('[Backup] ⚠️ génération de données NON posée : dépôt '
+            'structuré indisponible (aucune référence T₀ ne peut être relue '
+            'sans lui, donc aucune réutilisation n\'est possible)');
+        return;
+      }
+      final DateTime? pose =
+          await RaccordementCycleT0(depot: depot).poserGenerationReset(depot);
+      if (pose == null) {
+        debugPrint('[Backup] ⚠️ génération de données NON posée : l\'écriture '
+            'de `meta` a échoué. Les références T₀ antérieures resteront '
+            'relisibles telles quelles.');
+      } else if (kDebugMode) {
+        debugPrint('[Backup] Génération de données posée : '
+            '${pose.toIso8601String()}');
+      }
+    } catch (e) {
+      debugPrint('[Backup] ⚠️ génération de données NON posée : $e');
+    }
+  }
+
+  /// Vrai si un cycle de vie T−10 est actuellement CÂBLÉ. Lecture seule.
+  ///
+  /// ★ AUD3-A01 — CE QUE CETTE VALEUR NE DIT PAS : elle ne dit PAS si le
+  ///   disque est protégé. La protection du disque vient de la période
+  ///   critique, posée inconditionnellement, et elle existe aussi quand ce
+  ///   booléen est faux. Ce getter sert uniquement à démontrer, dans une
+  ///   contre-épreuve, qu'un câblage a bien été posé ou retiré.
+  static bool get declencheurTCable =>
+      _suspendreDeclencheurT10 != null && _rearmerDeclencheurT10 != null;
+
   Future<void> reinitialiserComplet() async {
     final prefs = await SharedPreferences.getInstance();
 
     // ══════════════════════════════════════════════════════════════════════
-    //  ★ B5c — AlertService encadre TOUTE la phase d'effacement
+    //  ★ AUD3-A01 / AUD5-A01 — CYCLE DE VIE DU DÉCLENCHEUR T−10.
+    //
+    //  ── LE DÉFAUT MESURÉ ─────────────────────────────────────────────────
+    //
+    //  `reinitialiserComplet()` effaçait le disque et la mémoire sans jamais
+    //  toucher aux minuteurs T−10. Aucun service de la chaîne ne pouvait le
+    //  faire : l'instance unique vit dans `main.dart` (l.916-922), et
+    //  `DataRefreshService` — qui possède la barrière d'écriture — ne la
+    //  possède pas. Deux conséquences mesurées :
+    //    · des minuteurs restaient ARMÉS après le reset, sur des courses dont
+    //      la mémoire applicative venait d'être vidée ;
+    //    · un minuteur expirant APRÈS l'effacement trouvait
+    //      `_resetEnCours == false`, donc `ClotureTemporellePronostic`
+    //      écrivait dans SQLite un état d'avant le reset.
+    //
+    //  ── POURQUOI DES CALLBACKS, ET NON UNE RÉFÉRENCE DIRECTE ─────────────
+    //
+    //  Ce service ne doit pas connaître `RaccordementDeclencheurT10` : ce
+    //  serait une dépendance de service à service, une seconde vérité sur le
+    //  cycle de vie, et l'obligation de traiter l'absence d'instance. Le
+    //  propriétaire du déclencheur câble trois fonctions, et c'est tout.
+    //
+    //  ⚠️ **L'ABSENCE DE CALLBACK N'AUTORISE AUCUNE ÉCRITURE DANGEREUSE.**
+    //     Ce n'est PAS la période critique qui le garantit ici — il n'y en a
+    //     pas (voir le point d'appel : en ouvrir une provoque un interblocage
+    //     mesuré). Ce sont les DEUX mécanismes qui existent déjà :
+    //       · les barrières par service, qui retiennent leurs écritures
+    //         pendant tout l'effacement, câblage présent ou non ;
+    //       · la génération de données, qui neutralise toute référence T₀
+    //         antérieure à un effacement réellement effectué (R13 l'établit
+    //         sans aucun câblage).
+    //     Un propriétaire détruit ne peut plus annuler ses minuteurs : c'est
+    //     pourquoi `main.dart` appelle `arreter()` AVANT de débrancher.
+    // ══════════════════════════════════════════════════════════════════════
+    final Future<bool> Function()? suspendre = _suspendreDeclencheurT10;
+    final Future<bool> Function()? rearmer = _rearmerDeclencheurT10;
+
+    // ── 1. SUSPENDRE ET ANNULER LES MINUTEURS ────────────────────────────
+    // ★ AUD3-A01 — L'ORDRE EST : fermer la porte du déclencheur, annuler les
+    //   minuteurs, PUIS attendre que la clôture éventuellement engaGée
+    //   retombe. C'est ce qui garantit qu'aucun minuteur de l'ancienne
+    //   génération ne peut écrire pendant ou après l'effacement.
+    //
+    // ⚠️ POURQUOI ON N'OUVRE **PAS** DE PÉRIODE CRITIQUE ICI.
+    //
+    //   `CoordinationRestauration.suspendre()` ATTEND que toutes les
+    //   écritures de producteurs retombent. Or l'effacement lui-même
+    //   s'exécute derrière des barrières par service (`AlertService`,
+    //   `IaMemoryService`, `EloService`, `DataRefreshService`) qui retiennent
+    //   délibérément leurs écritures pour les drainer proprement. Ouvrir une
+    //   période critique AVANT ces barrières produit donc un INTERBLOCAGE mesuré
+    //   (V27-2/V27-3 : `suspendre()` attend une écriture que le reset retient
+    //   lui-même, expire au délai, et le reset est refusé).
+    //
+    //   Le mécanisme existant est donc réutilisé TEL QUEL, sans en ajouter un
+    //   second : chaque service possède sa barrière et son drain (R21 §2/§3),
+    //   et la clôture T−10 passe déjà par `executerEcriture`, qui la refuse si
+    //   une période venait à être ouverte par une restauration.
+    //
+    // ⚠️ L'ABSENCE DE CALLBACK RESTE SÛRE : sans déclencheur câblé, il n'y a
+    //   aucun minuteur T−10 à annuler, et les barrières par service protègent
+    //   le reste exactement comme avant.
+    bool declencheurDegage = true;
+
+    // ★ AUD5-A02 — LA GÉNÉRATION N'EST POSÉE QUE SI L'EFFACEMENT A EU LIEU.
+    //
+    //   ── LE DÉFAUT MESURÉ QUE CE DRAPEAU FERME (contre-épreuve R12) ───────
+    //
+    //   `_poserGenerationDonnees()` était appelée dans le `finally`, donc
+    //   INCONDITIONNELLEMENT. Or ce `finally` s'exécute aussi quand le reset
+    //   LÈVE parce qu'une clôture T−10 est restée ENGAGÉE au-delà du délai :
+    //   la génération était alors écrite alors que RIEN n'avait été effacé.
+    //   Conséquence : toutes les références T₀ légitimes, nées avant ce
+    //   refus, devenaient inexploitables (`referenceInvalideeParReset`) au
+    //   motif qu'elles appartenaient à un « état aboli » — un état qui
+    //   n'avait jamais été aboli. Le refus détruisait la traçabilité qu'il
+    //   prétendait protéger.
+    //
+    //   ⇒ Le marqueur d'abolition décrit un FAIT : l'effacement a eu lieu et
+    //     a abouti. Il est donc conditionné à ce fait, et à lui seul. Le
+    //     `finally` conserve son autre rôle, INCONDITIONNEL celui-là, qui est
+    //     de réarmer la surveillance : un refus ne doit pas tuer la
+    //     surveillance T−10.
+    bool effacementEffectue = false;
+
+    try {
+      // ── 2. ANNULER LES MINUTEURS ET ATTENDRE LES CLÔTURES ENGAGÉES ─────
+      // Le callback fait : fermeture de la porte, `arreter()` (annulation des
+      // minuteurs et du balayage), puis attente des clôtures ENGAGÉES.
+      if (suspendre != null) {
+        declencheurDegage = await suspendre();
+        if (!declencheurDegage) {
+          throw StateError(
+            'reset complet REFUSÉ : une clôture T−10 est encore ENGAGÉE et '
+            'n\'est pas retombée dans le délai. L\'effacement écraserait '
+            'l\'état qu\'elle est en train d\'écrire.',
+          );
+        }
+      }
+
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ B5c — AlertService encadre TOUTE la phase d'effacement
     //
     //  C'est le SEUL service appelé AVANT la boucle `remove()`, et c'est
     //  volontaire : `executerResetComplet()` installe une barrière d'écriture
@@ -3472,6 +3667,77 @@ class BackupService {
           '(${_toutesLesCles.length} cles effacees, '
           'widget natif ${widgetEfface ? "efface" : "NON efface"}) '
           '— archive historique préservée (décision reportée à E4)');
+    }
+
+    // ★ AUD5-A02 — LE FAIT EST ACQUIS ICI, ET NULLE PART AVANT.
+    //   Toute la chaîne d'effacement (AlertService > IaMemoryService >
+    //   EloService > DataRefreshService > boucle des clés > file native de
+    //   notifications > vidages RAM > stockage du widget) a abouti. C'est
+    //   seulement à partir de cette ligne que l'état antérieur peut être
+    //   déclaré ABOLI — et pas une ligne plus tôt.
+    effacementEffectue = true;
+
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ AUD3-A01 / AUD5-A01 — 3. RÉARMEMENT APRÈS LE RESET.
+      //
+      //  ── POURQUOI SI TARD, ET PAS AVANT ────────────────────────────────
+      //
+      //  Réarmer avant la fin de l'effacement armerait des minuteurs qui
+      //  clôtureraient sur un état en cours d'effacement. Le réarmement est
+      //  donc le DERNIER acte.
+      //
+      //  ⚠️ CORRECTION DE MESURE : ce commentaire affirmait auparavant que le
+      //     réarmement s'exécutait « encore SOUS la période critique ». C'est
+      //     FAUX depuis le retrait de la suspension globale (interblocage
+      //     V27-2/V27-3) : il n'y a aucune période critique ouverte ici. Ce qui
+      //     protège la première clôture d'un minuteur réarmé, c'est que
+      //     `AlertService` a refermé SA barrière et rendu la main — et que le
+      //     réarmement a lieu APRÈS l'effacement complet.
+      //
+      //  ── POURQUOI LA RÉACTIVATION EST DANS UN `finally` ──────────────────
+      //
+      //  Un échec d'effacement partiel (`StateError` des clés refusées) ne
+      //  doit pas laisser le déclencheur MUET : la surveillance T−10 doit
+      //  reprendre son devoir. La réactivation est donc INCONDITIONNELLE, et
+      //  c'est le même motif que les barrières de
+      //  `AlertService` / `IaMemoryService` / `EloService` / `DataRefreshService`.
+      //
+      //  ⚠️ `reparer()` ne lève JAMAIS une suspension durable (ARB-40 §3) :
+      //     refermer la période ne peut donc pas « réparer » un état
+      //     incohérent. Et un jeton périmé est sans effet (ARB-40 §5).
+      //
+      //  ⚠️ Si `rearmer()` refuse (programme vide, suspension durable), la
+      //     porte du raccordement RESTE FERMÉE. C'est voulu : mieux vaut un
+      //     déclencheur muet qu'un déclencheur armé sur un état non vérifié.
+      //     `retourPremierPlan()` ne l'ouvrira pas non plus — seule la
+      //     réactivation conditionnelle le fait.
+      // ══════════════════════════════════════════════════════════════════
+    } finally {
+      // ★ AUD5-A02 — GÉNÉRATION DE DONNÉES : APRÈS l'effacement, AVANT le
+      //   réarmement. Une seule ligne de métadonnée dans `meta` (table de la
+      //   v1) : aucune table `c56_*` n'est purgée, aucun schéma n'est touché.
+      //   C'est ce fait — et non une comparaison de dates — qui rend une
+      //   référence antérieure au reset INEXPLOITABLE, tout en laissant
+      //   intacte une référence née APRÈS le reset.
+      //
+      // ⚠️ CONDITIONNÉE À L'EFFACEMENT RÉEL (contre-épreuve R12). Un reset
+      //   REFUSÉ (clôture T−10 encore ENGAGÉE) n'a rien effacé : il ne doit
+      //   donc RIEN abolir. Poser la génération sur un refus rendrait
+      //   inexploitables des références T₀ parfaitement valides, au nom d'un
+      //   effacement qui n'a pas eu lieu.
+      if (effacementEffectue) {
+        await _poserGenerationDonnees();
+      } else if (kDebugMode) {
+        debugPrint('[Backup] Génération de données NON posée : le reset a été '
+            'REFUSÉ, aucun effacement n\'a eu lieu — rien n\'est aboli.');
+      }
+      if (rearmer != null) {
+        final bool rearme = await rearmer();
+        if (kDebugMode) {
+          debugPrint('[Backup] Déclencheur T−10 ${rearme ? "RÉARMÉ" : "NON réarmé"} '
+              'après reset');
+        }
+      }
     }
   }
 
