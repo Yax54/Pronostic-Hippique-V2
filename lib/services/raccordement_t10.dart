@@ -93,6 +93,7 @@ class QualificationExterneCourse {
     required this.retenus,
     required this.ecartes,
     required this.motif,
+    this.lectureEnEchec = false,
   });
 
   final String dateCourse;
@@ -123,6 +124,17 @@ class QualificationExterneCourse {
 
   /// Diagnostic lisible, jamais vide.
   final String motif;
+
+  /// Vrai UNIQUEMENT quand la LECTURE des acquisitions a échoué (exception du
+  /// dépôt), et non quand elle a réussi en rendant zéro ligne.
+  ///
+  /// ★ POURQUOI CE CHAMP EXISTE (ARB-53 §3 / contre-épreuve G) :
+  ///   `classements.isEmpty` recouvre deux situations RADICALEMENT distinctes :
+  ///     · aucune source n'a publié          → état NORMAL, définitif ;
+  ///     · le dépôt n'a pas pu être lu       → INCIDENT TECHNIQUE, à réessayer.
+  ///   Les confondre présenterait une panne de lecture comme une absence
+  ///   d'information — c'est-à-dire comme une conclusion.
+  final bool lectureEnEchec;
 
   /// Vrai si au moins un classement est exploitable avant T−10.
   bool get exploitable => retenus.isNotEmpty;
@@ -267,6 +279,7 @@ class RaccordementT10 {
         ecartes: const <({ClassementExterneQualifie classement, String motif})>[],
         motif: 'lecture impossible : $e. Aucune conclusion n\'est tirée, et '
             'aucun verdict n\'est fabriqué.',
+        lectureEnEchec: true,
       );
     }
 

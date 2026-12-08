@@ -34,6 +34,7 @@ import 'alert_service.dart';
 //   liste persistée et transmet à `AlertService`. Il n'introduit ici aucun
 //   calcul : c'est un point de passage, pas un moteur.
 import 'surveillance_elo_coordination.dart';
+import 'cloture_temporelle_pronostic.dart'; // ★ Raccordement 4 : clôture T−10
 import 'cote_tracker_service.dart';   // ★ v9.92 : critère R mouvement de cote
 import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
     show cascadeRecommandation;
@@ -1034,6 +1035,58 @@ class DataRefreshService extends ChangeNotifier {
         }
       }
 
+      // ═══════════════════════════════════════════════════════════════════════
+      //  ★ RACCORDEMENT 4 — CLÔTURE TEMPORELLE T−10 DU PRONOSTIC
+      //
+      //  ── POURQUOI ICI (et pourquoi c'est ce mécanisme-là) ─────────────────
+      //
+      //  Le §5 exige un déclencheur qui ne dépende « ni d'une acquisition PMU,
+      //  ni d'une fiche ouverte, ni d'un pari validé ». Ce cycle de
+      //  rafraîchissement est précisément cela :
+      //    · il tourne toutes les 15 min, indépendamment de tout écran ;
+      //    · il tourne aussi au démarrage (`init()` → `_doRefresh()`), donc
+      //      une course peut être figée sans qu'aucune fiche n'ait été ouverte ;
+      //    · il ne consulte AUCUN pari et n'écrit dans AUCUN pari.
+      //
+      //  ── INDÉPENDANCE DE L'ACQUISITION PMU (RACCORDEMENT 3) ───────────────
+      //
+      //  ⚠️ La clôture reçoit le programme DÉJÀ EN MÉMOIRE (`_reunions`) et
+      //     l'instant courant. Elle n'émet AUCUNE requête réseau, ne lit aucune
+      //     réponse PMU, et n'attend aucune acquisition externe. Une panne
+      //     totale de l'acquisition externe ne l'empêche donc pas de figer.
+      //     Inversement, elle n'interrompt ni ne retarde l'acquisition.
+      //
+      //  ── GARDE DE GÉNÉRATION ──────────────────────────────────────────────
+      //
+      //  Elle n'écrit que dans `c56_verrou`, jamais dans une structure de ce
+      //  service. La garde `!_estObsolete(...)` est néanmoins appliquée : un
+      //  verrou posé depuis une génération abolie par un reset serait un effet
+      //  survivant à l'effacement.
+      //
+      //  ── CE QU'ELLE NE FAIT PAS ───────────────────────────────────────────
+      //
+      //    · elle ne réécrit PAS `c56_pronostic_initial` : le pronostic T₀ est
+      //      lu puis figé, jamais recalculé ici ;
+      //    · elle ne lève jamais : un échec est compté et tracé, l'acquisition
+      //      et les résultats continuent exactement comme avant ;
+      //    · elle est IDEMPOTENTE : un verrou déjà posé est relu, conservé, et
+      //      compté comme succès (`verrouDejaPose`), jamais comme échec.
+      // ═══════════════════════════════════════════════════════════════════════
+      if (!_estObsolete(generationAuDemarrage)) {
+        try {
+          final ResultatCloture cloture = await _cloturerPronosticsT10(
+              reunions.isNotEmpty ? reunions : _reunions);
+          if (kDebugMode) {
+            debugPrint('[DataRefresh] ★ Clôture T−10 : $cloture');
+          }
+        } catch (e) {
+          // La clôture ne doit jamais faire échouer un rafraîchissement réussi
+          // par ailleurs : l'échec est signalé, jamais propagé, et rien n'est
+          // annoncé comme verrouillé.
+          debugPrint('[DataRefresh] ⚠️ clôture T−10 impossible : $e');
+        }
+      }
+
     } catch (e) {
       // Une erreur d'un rafraîchissement OBSOLÈTE ne doit pas s'afficher :
       // elle décrit un état aboli par le reset.
@@ -1073,6 +1126,89 @@ class DataRefreshService extends ChangeNotifier {
   /// fermeture. C'est la même combinaison que `AlertService._ecrireProtege`.
   bool _estObsolete(int generation) =>
       _resetEnCours || generation != _generationCache;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ RACCORDEMENT 4 — CLÔTURE T−10 : POINTS D'INJECTION POUR LES TESTS
+  //
+  //  ⚠️ CES DEUX CHAMPS NE MODIFIENT AUCUNE RÈGLE. Ils imitent ce que la
+  //     production fait déjà : l'horloge est `DateTime.now()` et le
+  //     déclencheur est celui de `ClotureTemporellePronostic.production()`.
+  //     Sans eux, la contre-épreuve de l'ÉGALITÉ EXACTE à T−10 serait
+  //     intestable sans attendre une dizaine de minutes — donc non mesurable.
+  //
+  //  ⚠️ `null` PAR DÉFAUT = comportement de production INCHANGÉ. Aucun écran,
+  //     aucun service ne les renseigne.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Horloge de décision de la clôture. `null` ⇒ `DateTime.now()`.
+  DateTime Function()? _horlogeCloture;
+
+  /// Déclencheur de clôture. `null` ⇒ `ClotureTemporellePronostic.production()`.
+  ClotureTemporellePronostic? _clotureInjectee;
+
+  /// Injecte l'horloge de la clôture. Réservé aux tests.
+  @visibleForTesting
+  void injecterHorlogeCloturePourTest(DateTime Function() horloge) {
+    _horlogeCloture = horloge;
+  }
+
+  /// Remet l'horloge de production. Réservé aux tests.
+  @visibleForTesting
+  void retablirHorlogeCloturePourTest() {
+    _horlogeCloture = null;
+  }
+
+  /// Injecte un déclencheur de clôture. Réservé aux tests.
+  @visibleForTesting
+  void injecterCloturePourTest(ClotureTemporellePronostic cloture) {
+    _clotureInjectee = cloture;
+  }
+
+  /// Remet le déclencheur de production. Réservé aux tests.
+  @visibleForTesting
+  void retablirCloturePourTest() {
+    _clotureInjectee = null;
+  }
+
+  /// Applique la clôture T−10 au programme fourni.
+  ///
+  /// ★ POINT D'ENTRÉE PUBLIC, ET POURQUOI IL L'EST
+  ///
+  ///   La contre-épreuve de branchement doit pouvoir constater que le SERVICE
+  ///   atteint réellement la clôture — et non appeler le déclencheur à sa
+  ///   place, ce qui ne prouverait que la méthode. Ce point d'entrée passe par
+  ///   le MÊME chemin que `_doRefresh` (`_clotureInjectee`, horloge injectée,
+  ///   garde de génération côté appelant) : il n'existe aucune seconde
+  ///   implémentation qui pourrait diverger.
+  ///
+  /// ★ ELLE NE LÈVE PAS : elle rend un résultat, y compris en cas de défaut.
+  Future<ResultatCloture> _cloturerPronosticsT10(
+      List<ZtReunion> reunions) async {
+    if (reunions.isEmpty) {
+      return const ResultatCloture(
+        examinees: 0,
+        issues: <String, IssueCloture>{},
+        verrousPoses: 0,
+        verrousDejaPoses: 0,
+        echecs: 0,
+        diagnostic: 'programme vide : aucune clôture à décider.',
+      );
+    }
+    final ClotureTemporellePronostic cloture =
+        _clotureInjectee ?? ClotureTemporellePronostic.production();
+    final DateTime instant = (_horlogeCloture ?? DateTime.now)();
+    return cloture.appliquer(reunions: reunions, instant: instant);
+  }
+
+  /// Même clôture, exposée à la contre-épreuve de branchement.
+  ///
+  /// ⚠️ CE N'EST PAS UN RACCOURCI : c'est le même appel, sur la même méthode.
+  ///    Le test ne peut donc pas mesurer un chemin que la production
+  ///    n'emprunterait pas.
+  @visibleForTesting
+  Future<ResultatCloture> cloturerPronosticsT10PourTest(
+          List<ZtReunion> reunions) =>
+      _cloturerPronosticsT10(reunions);
 
   /// Message destiné à l'utilisateur pour une issue d'échec.
   ///

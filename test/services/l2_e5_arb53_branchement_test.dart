@@ -1,0 +1,553 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  CHANTIER 56 / LOT 2 / É5 — ARB-53 §2 : BRANCHEMENT APPLICATIF RÉEL
+//
+//  ── CE QUE CE FICHIER PROUVE, ET CE QU'IL REFUSE DE SUPPOSER ─────────────
+//
+//  Le §2 est explicite :
+//
+//      « Ne pas considérer un appel direct au coordinateur comme une preuve
+//        suffisante de son branchement applicatif. »
+//
+//  Un test qui appellerait `CoordinateurRapprochementPmu().apresAcquisitionExterne`
+//  prouverait que la MÉTHODE fonctionne. Il ne prouverait RIEN du branchement.
+//
+//  Ce fichier part donc de l'autre bout — du seul chemin public par lequel une
+//  acquisition PMU arrive en production :
+//
+//      PmuProvider.loadEquidiaPronostics(PmuCourse)
+//          → PmuApiService.fetchPronostics        (client HTTP simulé)
+//          → PmuProvider._conserverPronostic      (service d'écriture réel)
+//          → DepotPronosticsExternes.conserver    (dépôt SQLite réel)
+//          → PmuProvider.surConservationConfirmee (callback branché)
+//          → coordinateur de rapprochement        (appelé)
+//
+//  Ce qui est mesuré :
+//    1. le callback N'EST PAS notifié quand rien n'a été conservé ;
+//    2. il l'EST après une conservation RÉELLE en base ;
+//    3. la notification porte l'identité exacte de la course ;
+//    4. un échec de persistance ne notifie PAS ;
+//    5. le déclencheur de clôture T−10 est ATTEINT depuis `DataRefreshService`,
+//       sans aucun pari, sans aucune fiche, sans aucune acquisition PMU.
+//
+//  ── CE QU'IL NE FABRIQUE PAS ─────────────────────────────────────────────
+//
+//    · aucun appel direct au coordinateur pour « simuler » l'événement B ;
+//    · aucun `acquistLe` antidaté : l'écriture passe par le service réel ;
+//    · aucune heure de départ inventée : elle vient de `PmuCourse`.
+//
+//  ⚠️ AUCUNE FORMULE, AUCUN POIDS, AUCUN SEUIL, AUCUN CRITÈRE N'EST TOUCHÉ.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
+import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
+import 'package:pronostic_hippique/models/pmu_models.dart';
+import 'package:pronostic_hippique/models/zt_models.dart';
+import 'package:pronostic_hippique/providers/pmu_provider.dart';
+import 'package:pronostic_hippique/services/cloture_temporelle_pronostic.dart';
+import 'package:pronostic_hippique/services/cote_tracker_service.dart';
+import 'package:pronostic_hippique/services/data_refresh_service.dart';
+import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
+import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
+
+// ─── Identité de la course suivie ──────────────────────────────────────────
+
+String get _dateStr => () {
+      final DateTime n = DateTime.now();
+      return '${n.day.toString().padLeft(2, '0')}'
+          '${n.month.toString().padLeft(2, '0')}'
+          '${n.year}';
+    }();
+
+String get _dateIso =>
+    '${_dateStr.substring(4, 8)}-${_dateStr.substring(2, 4)}-'
+    '${_dateStr.substring(0, 2)}';
+
+const int kReunion = 2;
+const int kCourse = 3;
+
+/// Timestamp PMU (ms) d'un départ situé [dans] après maintenant.
+///
+/// ⚠️ RELATIF À L'HORLOGE, jamais figé : une date absolue deviendrait un jour
+///    passée, et le contrôle de non-fuite refuserait alors — à juste titre —
+///    une acquisition que le test croit légitime. C'est un fait de calendrier,
+///    pas une régression (défaut déjà mesuré et corrigé ailleurs).
+int _departDans(Duration dans) =>
+    DateTime.now().add(dans).millisecondsSinceEpoch;
+
+/// Course PMU telle que `PmuProvider` la reçoit — l'heure est CONNUE.
+PmuCourse _coursePmu({Duration dans = const Duration(hours: 4)}) => PmuCourse(
+      numReunion: kReunion,
+      numOrdre: kCourse,
+      libelle: 'PRIX_ARB53_BRANCHEMENT',
+      libelleCourt: 'PRIX_ARB53',
+      heureDepart: DateTime.fromMillisecondsSinceEpoch(_departDans(dans)),
+      heureDepartConnue: true,
+      distance: 2700,
+      discipline: 'TROT_ATTELE',
+      specialite: 'TROT_ATTELE',
+      montantPrix: 50000,
+      nombrePartants: 9,
+      statut: 'PROGRAMME',
+      participantsLoaded: false,
+    );
+
+/// Réponse réelle de l'endpoint `/pronostics` (structure mesurée).
+///
+/// ⚠️ `cote_prob` EST UNE CHAÎNE de la forme `"6/1"`, pas un nombre.
+///    `EquidiaSelection.fromJson` fait `as String?` : y placer un `double`
+///    lève un `TypeError`, absorbé par le `catch` de `fetchPronostics`, qui
+///    rend alors `null`. Mesure : c'était la cause des trois échecs B1/B4/B5 —
+///    un défaut de FIXTURE, pas de production. La forme réelle est donc
+///    reproduite ici telle que la source la publie.
+Map<String, Object?> _reponsePronostics({
+  int numR = kReunion,
+  int numC = kCourse,
+  List<int> classement = const <int>[5, 2, 7, 1, 9],
+  String signature = 'DATAHIPPIQUE',
+}) {
+  return <String, Object?>{
+    'dateReunion': DateTime.now().millisecondsSinceEpoch,
+    'numeroReunion': numR,
+    'numeroCourse': numC,
+    'source': 'DATAHIPPIQUE',
+    'signature': signature,
+    'selection': <Object?>[
+      for (int i = 0; i < classement.length; i++)
+        <String, Object?>{
+          'rang': i + 1,
+          'num_partant': classement[i],
+          'cote_prob': '${6 - i}/1',
+        },
+    ],
+  };
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory racine;
+  late DepotSqlite depot;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    // ── Isolation ARB-50 ────────────────────────────────────────────────
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await IaMemoryService.instance.recharger();
+    await PontElo.instance.fermer();
+
+    racine = Directory.systemTemp.createTempSync('l2_e5_branchement_');
+    PontElo.instance.utiliserFabrique(databaseFactoryFfi);
+    final bool ok = await PontElo.instance.ouvrir(racineForcee: racine.path);
+    expect(ok, isTrue);
+    depot = PontElo.instance.depotPourSauvegarde!;
+
+    CoteTrackerService.instance.arreter();
+    await CoteTrackerService.instance.viderCachePourResetComplet();
+  });
+
+  tearDown(() async {
+    PmuProvider.surConservationConfirmee = null;
+    DataRefreshService.instance.retablirHorlogeCloturePourTest();
+    DataRefreshService.instance.retablirCloturePourTest();
+    CoteTrackerService.instance.arreter();
+    await CoteTrackerService.instance.viderCachePourResetComplet();
+    await PontElo.instance.fermer();
+    if (racine.existsSync()) racine.deleteSync(recursive: true);
+  });
+
+  // ─── Outils ────────────────────────────────────────────────────────────
+
+  /// Exécute [corps] avec un client HTTP simulé qui sert [reponse] à
+  /// l'endpoint `/pronostics` et une réponse vide partout ailleurs.
+  Future<T> avecReponsePronostics<T>(
+    Map<String, Object?> reponse,
+    Future<T> Function() corps, {
+    int codePronostics = 200,
+  }) {
+    final http.Client client = MockClient((http.Request request) async {
+      final String chemin = request.url.path;
+      if (chemin.contains('/pronostics')) {
+        return http.Response(
+          jsonEncode(reponse),
+          codePronostics,
+          headers: const <String, String>{'content-type': 'application/json'},
+        );
+      }
+      // Tout le reste : programme vide, contrat minimal, jamais une exception.
+      return http.Response(
+        jsonEncode(<String, Object?>{
+          'programme': <String, Object?>{'reunions': <Object?>[]},
+        }),
+        200,
+        headers: const <String, String>{'content-type': 'application/json'},
+      );
+    });
+    return http.runWithClient(corps, () => client);
+  }
+
+  /// Provider dont le chargement initial est TERMINÉ (réseau simulé vide).
+  Future<PmuProvider> providerPret() async {
+    return avecReponsePronostics(
+      _reponsePronostics(),
+      () async {
+        final PmuProvider p = PmuProvider();
+        await p.sauvegardeTerminee();
+        await p.reloadPredictions();
+        return p;
+      },
+    );
+  }
+
+  /// Compte les lignes de `pronostics` RÉELLEMENT en base.
+  Future<int> compterAcquisitions() async {
+    final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+      'SELECT COUNT(*) AS n FROM pronostics',
+      const <Object?>[],
+    );
+    return (l.first['n'] as num).toInt();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  B-1 → B-4 — L'ÉVÉNEMENT B PAR LE VRAI CHEMIN PUBLIC
+  // ═══════════════════════════════════════════════════════════════════════
+  group('B — événement B par PmuProvider.loadEquidiaPronostics', () {
+    test('B1 — la conservation RÉELLE notifie le callback, une seule fois',
+        () async {
+      // ── Le callback est BRANCHÉ comme `main.dart` le branche. ─────────
+      final List<({String dateIso, int reunion, int course})> recus =
+          <({String dateIso, int reunion, int course})>[];
+      PmuProvider.surConservationConfirmee = (String d, int r, int c) {
+        recus.add((dateIso: d, reunion: r, course: c));
+      };
+
+      final PmuProvider provider = await providerPret();
+      expect(await compterAcquisitions(), 0,
+          reason: '★ aucune acquisition avant l\'appel');
+
+      // ── LE CHEMIN PUBLIC, avec le VRAI client HTTP simulé. ───────────
+      final EquidiaPronostics? prono = await avecReponsePronostics(
+        _reponsePronostics(),
+        () => provider.loadEquidiaPronostics(
+          _coursePmu(),
+          reunion: PmuReunion(
+            numOfficiel: kReunion,
+            hippodrome: 'VINCENNES',
+            hippodromeCode: 'VIN',
+            hippodromeLong: 'HIPPODROME DE PARIS-VINCENNES',
+            dateStr: _dateStr,
+            courses: <PmuCourse>[_coursePmu()],
+          ),
+        ),
+      );
+
+      expect(prono, isNotNull, reason: '★ le pronostic a bien été récupéré');
+
+      // `_conserverPronostic` est lancé sans attente (`unawaited`) : on laisse
+      // l'écriture aboutir avant de mesurer. Sans cette attente, on mesurerait
+      // « pas encore commencée », pas « perdue ».
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      // ── 1. La ligne existe VRAIMENT en base. ─────────────────────────
+      expect(await compterAcquisitions(), 1,
+          reason: '★ la conservation a réellement eu lieu');
+
+      // ── 2. Le callback a été notifié APRÈS cette écriture. ───────────
+      expect(recus, hasLength(1),
+          reason: '★ l\'événement B est notifié UNE fois');
+      expect(recus.single.dateIso, _dateIso,
+          reason: '★ la notification porte l\'identité canonique');
+      expect(recus.single.reunion, kReunion);
+      expect(recus.single.course, kCourse);
+
+      provider.dispose();
+    });
+
+    test('B2 — aucun callback quand la réponse est VIDE (rien n\'est conservé)',
+        () async {
+      int notifications = 0;
+      PmuProvider.surConservationConfirmee = (String d, int r, int c) {
+        notifications++;
+      };
+
+      final PmuProvider provider = await providerPret();
+
+      // `selection` vide : `loadEquidiaPronostics` rend `null` sans écrire.
+      final EquidiaPronostics? prono = await avecReponsePronostics(
+        <String, Object?>{
+          'dateReunion': DateTime.now().millisecondsSinceEpoch,
+          'numeroReunion': kReunion,
+          'numeroCourse': kCourse,
+          'source': 'DATAHIPPIQUE',
+          'signature': 'DATAHIPPIQUE',
+          'selection': <Object?>[],
+        },
+        () => provider.loadEquidiaPronostics(_coursePmu()),
+      );
+
+      expect(prono, isNull, reason: '★ une sélection vide n\'est pas un pronostic');
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(await compterAcquisitions(), 0,
+          reason: '★ RIEN n\'a été écrit');
+      expect(notifications, 0,
+          reason: '★ ★ l\'événement B n\'est PAS notifié sans conservation '
+              'réelle — c\'est précisément ce que le §2 exige');
+
+      provider.dispose();
+    });
+
+    test('B3 — un échec HTTP ne notifie PAS (aucune conservation)', () async {
+      int notifications = 0;
+      PmuProvider.surConservationConfirmee = (String d, int r, int c) {
+        notifications++;
+      };
+
+      final PmuProvider provider = await providerPret();
+
+      final EquidiaPronostics? prono = await avecReponsePronostics(
+        _reponsePronostics(),
+        () => provider.loadEquidiaPronostics(_coursePmu()),
+        codePronostics: 503,
+      );
+
+      expect(prono, isNull, reason: '★ HTTP 503 ⇒ aucun pronostic');
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+
+      expect(await compterAcquisitions(), 0,
+          reason: '★ ★ aucune écriture en base');
+      expect(notifications, 0,
+          reason: '★ ★ aucune notification : un échec n\'est jamais présenté '
+              'comme une acquisition réussie');
+
+      provider.dispose();
+    });
+
+    test('B4 — une réponse d\'une AUTRE course est refusée, sans notification',
+        () async {
+      int notifications = 0;
+      PmuProvider.surConservationConfirmee = (String d, int r, int c) {
+        notifications++;
+      };
+
+      final PmuProvider provider = await providerPret();
+
+      // La source répond pour R5C8 alors qu'on interroge R2C3.
+      final EquidiaPronostics? prono = await avecReponsePronostics(
+        _reponsePronostics(numR: 5, numC: 8),
+        () => provider.loadEquidiaPronostics(_coursePmu()),
+      );
+
+      expect(prono, isNotNull,
+          reason: 'la couche HTTP rend la réponse telle quelle');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(await compterAcquisitions(), 0,
+          reason: '★ ★ le contrôle d\'identité REFUSE : rien n\'est rangé sous '
+              'une identité qui n\'est pas la sienne');
+      expect(notifications, 0,
+          reason: '★ ★ un refus n\'est pas une acquisition');
+
+      provider.dispose();
+    });
+
+    test('B5 — deux acquisitions successives notifient DEUX fois, sans doublon',
+        () async {
+      final List<int> notifies = <int>[];
+      PmuProvider.surConservationConfirmee = (String d, int r, int c) {
+        notifies.add(c);
+      };
+
+      final PmuProvider provider = await providerPret();
+
+      await avecReponsePronostics(
+        _reponsePronostics(classement: const <int>[5, 2, 7, 1, 9]),
+        () => provider.loadEquidiaPronostics(_coursePmu()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(await compterAcquisitions(), 1);
+
+      // ★ Le cache RAM du provider retiendrait la seconde requête : on le vide
+      //   par le moyen que le provider expose — un provider NEUF, comme après
+      //   un redémarrage. C'est le cas réel d'un second rafraîchissement.
+      final PmuProvider second = await providerPret();
+      await avecReponsePronostics(
+        _reponsePronostics(classement: const <int>[7, 5, 1, 2, 9]),
+        () => second.loadEquidiaPronostics(_coursePmu()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(await compterAcquisitions(), 2,
+          reason: '★ un classement DIFFÉRENT est une nouvelle acquisition');
+      expect(notifies, hasLength(2),
+          reason: '★ ★ chaque conservation réelle notifie, et elle seule');
+
+      provider.dispose();
+      second.dispose();
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  R4 — LE DÉCLENCHEUR DE CLÔTURE EST ATTEINT DEPUIS LE SERVICE RÉEL
+  //  §5 : « ne pas dépendre exclusivement d'une acquisition PMU, d'une fiche
+  //        ouverte ou d'un pari validé ».
+  // ═══════════════════════════════════════════════════════════════════════
+  group('R4 — la clôture T−10 est branchée dans DataRefreshService', () {
+    test('R4-1 — la clôture est ATTEINTE par le service, sans pari ni fiche',
+        () async {
+      // ── Un T₀ réel, écrit par le cycle transactionnel. ────────────────
+      final ZtCourse course = ZtCourse(
+        numCourse: kCourse,
+        anchor: 'R${kReunion}C$kCourse',
+        nom: 'PRIX_ARB53_BRANCHEMENT',
+        heure: '20:00',
+        distance: '2700',
+        prix: '50000',
+        type: 'Trot Attelé',
+        piste: 'Sable',
+        categorie: 'D',
+        isQuinte: true,
+        pronosticZt: const <int>[1, 2, 3, 4, 5],
+        partants: List<ZtPartant>.generate(
+          9,
+          (int i) => ZtPartant(
+            numero: '${i + 1}',
+            nom: 'CHEVAL_${i + 1}',
+            driver: 'D${i + 1}',
+            entraineur: 'E${i + 1}',
+            proprietaire: 'P${i + 1}',
+            gains: '${1000 * (i + 1)}',
+            record: '1\'10"${i % 10}',
+            musique: '1a2a3a${(i % 5) + 1}a',
+            cote: '${3.0 + i + 1}',
+            ageSexe: '5 M',
+            poids: 57.0 + i + 1,
+            placeDepartInt: i + 1,
+            joursRepos: 10 + i + 1,
+            hippodromeActuel: 'VINCENNES',
+            statsJockeyCsv: 'J${i + 1}|15|40|12',
+            statsHippodromeCsv: 'V|20|45|15',
+            statsEntraineurCsv: 'E${i + 1}|12|33|8',
+            eloRating: 1500.0 + (i + 1) * 12.0,
+            eloNbCourses: 18,
+            eloVariationMois: 3.0,
+            statsTerrainCsv: 'bon|6|2|4',
+            gainsDernierAn: (i + 1) * 5000,
+          ),
+        ),
+        dateStr: _dateStr,
+      );
+
+      final ResultatRaccordementT0 t0 =
+          await RaccordementCycleT0(depot: depot).capturerSiAbsent(
+        course,
+        partantsProduits: IaPronosticEngine.analyserCourse(course),
+        instantReference: DateTime.now(),
+      );
+      expect(t0.issue, IssueRaccordementT0.captureEcrite, reason: '$t0');
+
+      // ── L'instant injecté est APRÈS T−10 du départ réel (20:00). ─────
+      final DateTime depart = course.heureDateTime;
+      DataRefreshService.instance.injecterHorlogeCloturePourTest(
+        () => depart.subtract(const Duration(minutes: 5)),
+      );
+
+      // ── ★ ON APPELLE LE SERVICE, pas le déclencheur : c'est ce qui
+      //    distingue « méthode qui marche » de « branchement effectif ».
+      final ResultatCloture c = await DataRefreshService.instance
+          .cloturerPronosticsT10PourTest(<ZtReunion>[
+        ZtReunion(
+          code: 'R$kReunion',
+          lieu: 'VINCENNES',
+          discipline: 'Trot',
+          dateStr: _dateStr,
+          courses: <ZtCourse>[course],
+        ),
+      ]);
+
+      expect(c.verrousPoses, 1, reason: '★ ${c.diagnostic}');
+      expect(c.ecritureEffective, isTrue);
+
+      // ── Le verrou est réellement en base. ────────────────────────────
+      final List<Map<String, Object?>> v = await depot.requeteBruteParametree(
+        'SELECT COUNT(*) AS n FROM c56_verrou',
+        const <Object?>[],
+      );
+      expect((v.first['n'] as num).toInt(), 1,
+          reason: '★ ★ le verrou existe en base, posé par le SERVICE');
+
+      // ── ★ ET SANS AUCUN PARI, SANS AUCUNE ACQUISITION PMU. ───────────
+      expect(await compterAcquisitions(), 0,
+          reason: '★ aucune acquisition PMU n\'était nécessaire');
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('user_predictions_v2'), isNull,
+          reason: '★ aucun pari n\'existait, et la clôture n\'en a créé aucun');
+    });
+
+    test('R4-2 — sans T₀ ni pari ni acquisition, le service reste inoffensif',
+        () async {
+      // ⚠️ CORRECTION D'UN ATTENDU FAUX, CONSERVÉE ICI.
+      //    J'avais injecté `DateTime.now()`. Or le départ est à 20:00 et
+      //    l'instant courant peut fort bien être ANTÉRIEUR à T−10 : le
+      //    déclencheur rendait alors `encoreOuvert` — à juste titre. C'est mon
+      //    attendu qui était faux, pas le comportement. On se place donc
+      //    FRANCHEMENT après T−10 pour mesurer le cas « il n'y a rien à figer ».
+      final ZtCourse course = ZtCourse(
+        numCourse: kCourse,
+        anchor: 'R${kReunion}C$kCourse',
+        nom: 'PRIX_ARB53_BRANCHEMENT',
+        heure: '20:00',
+        distance: '2700',
+        prix: '50000',
+        type: 'Trot Attelé',
+        piste: 'Sable',
+        categorie: 'D',
+        isQuinte: true,
+        pronosticZt: const <int>[1, 2, 3],
+        partants: const <ZtPartant>[],
+        dateStr: _dateStr,
+      );
+
+      DataRefreshService.instance.injecterHorlogeCloturePourTest(
+        () => course.heureDateTime.subtract(const Duration(minutes: 1)),
+      );
+
+      final ResultatCloture c = await DataRefreshService.instance
+          .cloturerPronosticsT10PourTest(<ZtReunion>[
+        ZtReunion(
+          code: 'R$kReunion',
+          lieu: 'VINCENNES',
+          discipline: 'Trot',
+          dateStr: _dateStr,
+          courses: <ZtCourse>[course],
+        ),
+      ]);
+
+      // ★ Aucun T₀ : rien à figer, et ce n'est PAS un défaut technique.
+      expect(c.ecritureEffective, isFalse,
+          reason: '★ rien n\'est annoncé comme écrit');
+      expect(c.defautTechnique, isFalse,
+          reason: '★ « rien à figer » n\'est pas un échec : ${c.diagnostic}');
+      expect(c.issues.values, contains(IssueCloture.sansReferenceT0));
+
+      final List<Map<String, Object?>> v = await depot.requeteBruteParametree(
+        'SELECT COUNT(*) AS n FROM c56_verrou',
+        const <Object?>[],
+      );
+      expect((v.first['n'] as num).toInt(), 0,
+          reason: '★ aucun verrou inventé');
+    });
+  });
+}

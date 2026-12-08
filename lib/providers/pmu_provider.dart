@@ -481,7 +481,7 @@ class PmuProvider extends ChangeNotifier {
     return null;
   }
 
-  /// ★ ARB-53 / §2 et §3.B — POINT D'ACCROCHE DE CONFIRMATION D'ACQUISITION.
+  /// ★ ARB-53 / §3.B — POINT D'ACCROCHE DE CONFIRMATION D'ACQUISITION.
   ///
   /// ── POURQUOI UN CALLBACK, ET NON UN APPEL DIRECT ────────────────────────
   ///
@@ -498,9 +498,21 @@ class PmuProvider extends ChangeNotifier {
   /// n'en fait rien lui-même. Le coordinateur — ou l'amorçage qui
   /// l'installe — s'y branche et devient seul responsable du rapprochement.
   ///
-  /// ⚠️ Aucun type personnalisé n'est introduit : les trois paramètres sont
-  ///    ceux de l'identité PMU (`dateIso` AAAA-MM-JJ, `reunion`, `course`),
-  ///    exactement ce dont `CircleRapprochement` a besoin, et rien de plus.
+  /// ── SIGNATURE À TROIS PARAMÈTRES : NE PAS LA CROIRE SUFFISANTE ──────────
+  ///
+  /// ⚠️ MESURÉ (ARB-53, 2ᵉ tour) : ce triplet est né d'un choix délibéré —
+  ///    il ne transporte que l'IDENTITÉ. Il ne porte NI l'heure de départ
+  ///    (dont le §8 exige qu'elle soit la valeur APPLICABLE MAINTENANT, un
+  ///    report devant changer l'éligibilité), NI le nombre de partants (dont
+  ///    dépend la profondeur du classement).
+  ///
+  ///    L'appelant les résout depuis le PROGRAMME DÉJÀ CHARGÉ. La contre-
+  ///    épreuve F a montré la conséquence, et elle est CONFORME : lorsque le
+  ///    programme ne décrit pas cette course, le contexte reste
+  ///    `trouvee == false`, l'heure vaut `null`, et le verdict T−10 devient
+  ///    `indetermine` — donc AUCUNE référence n'est persistée comme
+  ///    exploitable. C'est exact : la preuve temporelle manque réellement.
+  ///    Aucune heure n'est inventée pour faire passer l'acquisition.
   ///
   /// ⚠️ `null` par défaut : si personne ne s'est branché, une acquisition
   ///    réussie ne déclenche STRICTEMENT RIEN. L'application historique se

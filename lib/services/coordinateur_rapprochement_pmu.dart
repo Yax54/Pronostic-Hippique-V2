@@ -137,9 +137,22 @@ enum IssueRapprochement {
   /// une persistance qui n'a pas eu lieu — le motif est dans le diagnostic.
   persistanceSansEffet,
 
-  /// Le triplet était déjà conservé : aucune écriture, preuve d'origine
-  /// intacte (ARB-17).
+  /// Le triplet était déjà conservé à l'IDENTIQUE : aucune écriture, aucune
+  /// information nouvelle, preuve d'origine intacte (ARB-17).
+  /// ★ C'est une RÉUSSITE IDEMPOTENTE, jamais une erreur.
   dejaQualifie,
+
+  /// La ligne était déjà conservée, mais l'heure de départ applicable a CHANGÉ
+  /// (report de course) : `DepotReferencesExternes` rend
+  /// `nouvelleAcquisitionUtile`, l'éligibilité doit être recalculée à la
+  /// lecture. Aucune écriture — et c'est CORRECT : `acquis_le` ne doit pas
+  /// être écrasé. ★ RÉUSSITE, jamais une erreur.
+  eligibiliteARecalculer,
+
+  /// Le triplet n'est pas exploitable (identifiant, auteur ou classement
+  /// manquant). Refus LÉGITIME de la couche de persistance : ce n'est ni une
+  /// panne ni une absence de données.
+  referenceRefusee,
 
   /// T₀ existe, mais AUCUNE information externe n'est conservée pour cette
   /// course. État normal : rien à rapprocher, rien d'écrit.
@@ -207,6 +220,28 @@ class ResultatRapprochement {
   ///    la seule foi d'un calcul.
   bool get ecritureEffective =>
       issue == IssueRapprochement.qualificationPersistee;
+
+  /// Vrai si l'opération a RÉUSSI sans écrire : soit le triplet était déjà
+  /// conservé (`dejaQualifie`), soit son éligibilité doit être recalculée
+  /// après un report d'horaire (`eligibiliteARecalculer`).
+  ///
+  /// ★ POURQUOI CE GETTER EXISTE (ARB-53 §3) : « Une opération idempotente
+  ///   réussie ne doit pas être présentée comme une erreur simplement parce
+  ///   que `ecrites == 0`. » Un appelant qui teste `sansEcriture` conclurait à
+  ///   l'échec ; celui qui teste [succes] obtient la vérité.
+  bool get succes => ecritureEffective || sansEcritureMaisReussi;
+
+  /// Vrai si rien n'a été écrit ALORS QUE c'était correct de ne pas écrire.
+  bool get sansEcritureMaisReussi =>
+      issue == IssueRapprochement.dejaQualifie ||
+      issue == IssueRapprochement.eligibiliteARecalculer;
+
+  /// Vrai si l'issue est un DÉFAUT TECHNIQUE (à reprendre), par opposition à
+  /// un refus légitime ou à une absence normale.
+  bool get defautTechnique =>
+      issue == IssueRapprochement.persistanceSansEffet ||
+      issue == IssueRapprochement.depotIndisponible ||
+      issue == IssueRapprochement.anomalie;
 
   @override
   String toString() => 'ResultatRapprochement(${evenement.name} → '
@@ -443,6 +478,25 @@ class CoordinateurRapprochementPmu {
 
     // ── 3. Aucune acquisition : rien à rapprocher, rien d'écrit ──────────
     if (qualification.classements.isEmpty) {
+      // ★ §3 / contre-épreuve G — UN ÉCHEC DE LECTURE N'EST PAS UNE ABSENCE.
+      //   Un dépôt illisible rend une liste vide tout comme une journée sans
+      //   publication. Les confondre ferait passer un incident technique pour
+      //   une conclusion définitive (« personne n'a publié »), et le prochain
+      //   événement pourrait ne jamais se produire. L'issue est donc nommée
+      //   distinctement, et AUCUNE donnée n'est perdue : rien n'est écrit.
+      if (qualification.lectureEnEchec) {
+        return ResultatRapprochement(
+          issue: IssueRapprochement.anomalie,
+          evenement: evenement,
+          cleIdentite: cleIdentite,
+          idPronosticInitial: idPronosticInitial,
+          qualification: qualification,
+          diagnostic: 'LECTURE des acquisitions en échec : '
+              '${qualification.motif} Ce n\'est PAS une absence '
+              'd\'information — l\'état des dépôts est indéterminé, et une '
+              'reprise est possible sans rien perdre.',
+        );
+      }
       return ResultatRapprochement(
         issue: IssueRapprochement.sansInformationExterne,
         evenement: evenement,
@@ -485,25 +539,42 @@ class CoordinateurRapprochementPmu {
 
     // ── 6. Idempotence (ARB-17) et ANNONCE HONNÊTE ───────────────────────
     //
-    //   Trois cas distincts, et le troisième ne doit JAMAIS être présenté
-    //   comme un succès :
-    //     · toutes les tentatives sont des doublons ⇒ `dejaQualifie` (rien de
-    //       neuf, la preuve d'origine reste intacte) ;
-    //     · au moins une écriture réelle         ⇒ `qualificationPersistee` ;
-    //     · aucune écriture et aucun doublon     ⇒ `persistanceSansEffet`,
-    //       avec le motif rendu par `persisterQualification`. Un dépôt fermé,
-    //       un refus d'entrée ou une anomalie d'écriture tombent ici, et ils
-    //       sont nommés plutôt que déguisés en succès.
-    final bool toutDejaPresent = persistance.ecrites == 0 &&
-        persistance.issues.isNotEmpty &&
-        persistance.issues.every(
-            (i) => i == IssueReferenceExterne.doublonTechnique);
+    //   ★ ARB-53 §3 — « Une opération idempotente réussie ne doit pas être
+    //     présentée comme une erreur simplement parce que ecrites == 0 ».
+    //     « Inversement, une qualification calculée mais non conservée ne doit
+    //     jamais être présentée comme une nouvelle écriture réussie. »
+    //
+    //   Cinq situations sont donc distinguées, et AUCUNE ne se déguise en une
+    //   autre :
+    //
+    //     · au moins une écriture réelle      ⇒ `qualificationPersistee` ;
+    //     · toutes en doublon technique       ⇒ `dejaQualifie`      (RÉUSSITE) ;
+    //     · toutes en éligibilité à recalculer⇒ `eligibiliteARecalculer`
+    //       (RÉUSSITE : un report d'horaire est un fait, pas une panne) ;
+    //     · toutes refusées par la persistance⇒ `referenceRefusee`   (refus
+    //       LÉGITIME, distinct d'un défaut technique) ;
+    //     · tout le reste                     ⇒ `persistanceSansEffet`
+    //       (DÉFAUT TECHNIQUE : dépôt indisponible, anomalie d'écriture,
+    //        ou aucune issue rendue).
+    final bool toutesDoublons = persistance.issues.isNotEmpty &&
+        persistance.issues
+            .every((i) => i == IssueReferenceExterne.doublonTechnique);
+    final bool toutesARecalculer = persistance.issues.isNotEmpty &&
+        persistance.issues
+            .every((i) => i == IssueReferenceExterne.nouvelleAcquisitionUtile);
+    final bool toutesRefusees = persistance.issues.isNotEmpty &&
+        persistance.issues
+            .every((i) => i == IssueReferenceExterne.refusee);
 
     final IssueRapprochement issue;
     if (persistance.ecrites > 0) {
       issue = IssueRapprochement.qualificationPersistee;
-    } else if (toutDejaPresent) {
+    } else if (toutesDoublons) {
       issue = IssueRapprochement.dejaQualifie;
+    } else if (toutesARecalculer) {
+      issue = IssueRapprochement.eligibiliteARecalculer;
+    } else if (toutesRefusees) {
+      issue = IssueRapprochement.referenceRefusee;
     } else {
       issue = IssueRapprochement.persistanceSansEffet;
     }
