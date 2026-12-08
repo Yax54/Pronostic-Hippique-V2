@@ -17,6 +17,9 @@ import '../data/connaissances/_services/corpus_performances.dart';
 import 'arrivee_officielle_service.dart';
 import '../data/connaissances/_services/resolveur_identite.dart';
 import 'ia_pronostic_engine.dart';
+// ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 : capture T₀ adossée au premier
+//   pronostic réellement produit. Import ADDITIF ; aucun import existant touché.
+import 'raccordement_cycle_t0.dart';
 import 'chaine_financiere_officielle.dart'
     show
         raccorderPronosticsDepuisGroupesL0,
@@ -2334,6 +2337,27 @@ class ZoneTurfService {
       //   chargement, qui peut différer de celle de l'objet d'origine).
       final courseTmp = course.copyWith(partants: partants, dateStr: dateStr);
       final avecIA = IaPronosticEngine.analyserCourse(courseTmp);
+      // ══════════════════════════════════════════════════════════════════════
+      //  ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 (SITE 2 : OUVERTURE TARDIVE)
+      //
+      //  Deuxième chemin de production du PREMIER pronostic : la fiche course
+      //  ouverte directement (bet_bottom_sheet), sans passage par le
+      //  chargement complet du programme. C'est typiquement le cas « première
+      //  ouverture après T−10 mais avant le départ » que le §2 impose de
+      //  couvrir : sans ce site, une telle course n'aurait AUCUN instantané.
+      //
+      //  L'appel ci-dessus est INCHANGÉ et `avecIA` reste le retour de la
+      //  méthode. L'identité employée est celle de `courseTmp` — les données
+      //  RÉELLEMENT soumises au moteur (partants chargés, date effective) —
+      //  et non celles de l'objet `course` d'origine : capturer sous une
+      //  identité qui ne correspond pas aux données utilisées produirait un
+      //  instantané dont l'empreinte serait fausse.
+      //
+      //  ⚠️ `unawaited` : même contrat de non-ingérence que le site 1. Le
+      //     retour de `chargerPartantsCourse` n'attend pas l'écriture ; une
+      //     capture impossible ne peut pas empêcher l'affichage des partants.
+      unawaited(RaccordementCycleT0.production()
+          .capturerSiAbsent(courseTmp, partantsProduits: avecIA));
       return avecIA;
     }
     return partants;
@@ -2789,6 +2813,30 @@ class ZoneTurfService {
       final courses = reunion.courses.map((course) {
         if (course.partants.isNotEmpty) {
           final partantsAvecIA = IaPronosticEngine.analyserCourse(course);
+          // ══════════════════════════════════════════════════════════════════
+          //  ★ CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1 (PREMIER PRONOSTIC)
+          //
+          //  L'appel ci-dessus est INCHANGÉ : c'est l'appelant historique, et
+          //  `partantsAvecIA` reste exactement ce qu'il produisait.
+          //
+          //  Ce qui est AJOUTÉ ENSUITE : la capture T₀ de CE pronostic-là. On
+          //  passe les partants RÉELLEMENT produits (`partantsAvecIA`) à
+          //  `capturerSiAbsent`, qui construit l'instantané À PARTIR D'EUX —
+          //  sans relancer d'analyse. L'instantané décrit donc ce que
+          //  l'application affiche, et non une seconde exécution du moteur.
+          //
+          //  ⚠️ NON BLOQUANT ET SANS EFFET SUR LE RETOUR : `unawaited` place la
+          //     capture hors du chemin critique du chargement du programme. Une
+          //     panne de capture, un dépôt indisponible ou une identité
+          //     indéterminable ne peuvent donc pas priver l'utilisateur de son
+          //     programme ni de son pronostic — et la méthode ne lève jamais.
+          //
+          //  ⚠️ NE S'EXÉCUTE QUE SI LA CAPTURE EST ENCORE POSSIBLE : le
+          //     raccordement refuse lui-même un départ non postérieur à
+          //     l'instant de référence (aucun T₀ rétroactif). Ce contrôle est
+          //     dans le service, pas ici : aucun second contrôle n'est dupliqué.
+          unawaited(RaccordementCycleT0.production()
+              .capturerSiAbsent(course, partantsProduits: partantsAvecIA));
           // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.
           //
           //   DÉFAUT MESURÉ AVANT CORRECTION : cette reconstruction énumérait

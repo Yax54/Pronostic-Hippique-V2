@@ -513,6 +513,59 @@ class IaPronosticEngine {
     // 1) La production d'abord : les partants sont ceux de `analyserCourse`.
     final partants = analyserCourse(course, poidsOverride: poidsOverride);
 
+    // 2)…9) La capture est construite par la méthode PARTAGÉE, qui ne
+    //       relance AUCUNE analyse. `analyserCourseAvecBruts` n'est donc
+    //       plus qu'un enchaînement : produire, puis capturer.
+    return capturerDepuisPartants(
+      course,
+      partants,
+      poidsOverride: poidsOverride,
+      instantT0: instantT0,
+    );
+  }
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  VARIANTE ADDITIVE — CAPTURE DEPUIS DES PARTANTS DÉJÀ PRODUITS
+  //  (CHANTIER 56 / LOT 2 / É5 — RACCORDEMENT 1, §2 de la consigne)
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //   POURQUOI CETTE MÉTHODE EXISTE, ET CE QU'ELLE EMPÊCHE
+  //
+  //   Le raccordement applicatif doit capturer le PREMIER pronostic
+  //   AUTHENTIQUE. La première version du raccordement appelait
+  //   `CycleT0.executer` → `analyserCourseAvecBruts` → `analyserCourse` :
+  //   une SECONDE analyse, indépendante de celle que la production venait de
+  //   rendre à l'utilisateur. Deux analyses successives peuvent différer
+  //   (mouvements de cotes arrivés entre-temps, ELO répliqué, discipline
+  //   diagnostiquée) : l'instantané aurait alors décrit un pronostic que
+  //   PERSONNE n'a vu. C'est exactement le « instantané fictif » que la
+  //   consigne proscrit — non pas antidaté, mais DÉSYNCHRONISÉ.
+  //
+  //   Cette méthode supprime la cause : elle reçoit les partants que la
+  //   production a RÉELLEMENT produits et construit la capture À PARTIR
+  //   D'EUX. Une seule analyse, un seul classement, un seul instantané.
+  //
+  //   ⚠️ AUCUNE FORMULE N'EST DUPLIQUÉE. Le corps ci-dessous est
+  //      LITTÉRALEMENT celui de l'ancienne `analyserCourseAvecBruts` à partir
+  //      de l'étape 2 : il a été DÉPLACÉ, pas réécrit. Le brut est recalculé
+  //      par `_calculerScoreBrutEtCriteres` sur une PRISE des partants
+  //      reçus — ce recalcul est sans effet de bord (prouvé par L2-2.6 :
+  //      identité à 1e-9 entre `analyserCourse` et la méthode sœur).
+  //
+  //   ⚠️ LE RECALCUL DU BRUT N'EST PAS UNE SECONDE ANALYSE. `analyserCourse`
+  //      enchaîne : enrichissement ELO → scoreMouvementCote → brut ET
+  //      critères → normalisation → tri. Ici on ne reprend QUE le calcul du
+  //      brut, sur les partants dont l'ENRICHISSEMENT EST DÉJÀ FIGÉ par la
+  //      production. Aucun appel à ELO, aucun appel à `CoteTrackerService`,
+  //      aucun `_majDiagnosticDiscipline`, aucun tri : d'où l'identité
+  //      mesurée, et non espérée.
+  static CaptureT0 capturerDepuisPartants(
+    ZtCourse course,
+    List<ZtPartant> partants, {
+    IaPoidsAdaptatifs? poidsOverride,
+    DateTime? instantT0,
+  }) {
+
     // 2) Aucun partant ⇒ AUCUNE capture.
     //    Un instantané à 0 partant prétendrait décrire un champ qui n'existe
     //    pas : il serait une donnée de mesure FAUSSE. On refuse explicitement,

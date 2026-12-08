@@ -152,6 +152,11 @@ class CycleT0 {
   ///
   /// L'étape 3 n'est pas décorative : c'est elle qui empêche d'annoncer une
   /// capture réussie sur la seule foi du code qui l'a écrite.
+  ///
+  /// ⚠️ CETTE MÉTHODE PRODUIT SON PROPRE PRONOSTIC. Elle est le point d'entrée
+  ///    AUTONOME (tests, outils), pas le point d'entrée du raccordement
+  ///    applicatif. Le raccordement, lui, doit capturer le pronostic que la
+  ///    production vient de rendre : il utilise [capturerDepuisPartants].
   Future<ResultatCycleT0> executer(
     ZtCourse course, {
     IaPoidsAdaptatifs? poidsOverride,
@@ -163,7 +168,48 @@ class CycleT0 {
       poidsOverride: poidsOverride,
       instantT0: instantT0,
     );
+    return _finaliser(course, capture);
+  }
 
+  /// ══════════════════════════════════════════════════════════════════════
+  ///  CYCLE SANS SECONDE ANALYSE — RACCORDEMENT APPLICATIF (É5, §2)
+  /// ══════════════════════════════════════════════════════════════════════
+  ///
+  /// [partants] sont les partants que la PRODUCTION a réellement rendus (ceux
+  /// d'`analyserCourse`, tels quels). La capture est construite À PARTIR
+  /// D'EUX par `IaPronosticEngine.capturerDepuisPartants`, qui ne relance
+  /// AUCUNE analyse : ni ELO, ni `CoteTrackerService`, ni diagnostic de
+  /// discipline, ni tri.
+  ///
+  /// ★ POURQUOI C'EST LA SEULE FORME ACCEPTABLE POUR UN RACCORDEMENT.
+  ///   `executer` produit son propre pronostic. Si le raccordement l'appelait
+  ///   après que la production a rendu le sien, l'instantané décrirait une
+  ///   SECONDE analyse — deux appels successifs pouvant différer (mouvements
+  ///   de cotes, ELO répliqué, discipline). L'instantané ne serait alors plus
+  ///   la référence du pronostic AFFICHÉ. C'est précisément ce que la consigne
+  ///   interdit sous le nom d'« instantané fictif ».
+  Future<ResultatCycleT0> capturerDepuisPartants(
+    ZtCourse course,
+    List<ZtPartant> partants, {
+    IaPoidsAdaptatifs? poidsOverride,
+    DateTime? instantT0,
+  }) async {
+    final capture = IaPronosticEngine.capturerDepuisPartants(
+      course,
+      partants,
+      poidsOverride: poidsOverride,
+      instantT0: instantT0,
+    );
+    return _finaliser(course, capture);
+  }
+
+  /// Étapes 2 et 3 du cycle : persistance puis relecture de corroboration.
+  /// Partagé par [executer] et [capturerDepuisPartants] — la persistance n'est
+  /// écrite qu'UNE fois, elle non plus n'est pas dupliquée.
+  Future<ResultatCycleT0> _finaliser(
+    ZtCourse course,
+    CaptureT0 capture,
+  ) async {
     if (!capture.capturee) {
       return ResultatCycleT0(
         issue: IssueCycleT0.sansCapture,

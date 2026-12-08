@@ -158,11 +158,21 @@ class RaccordementCycleT0 {
   /// fixer sans dépendre de l'horloge de la machine (même motif que
   /// `IaPronosticEngine.controlerCourseT0`).
   ///
+  /// [partantsProduits] sont les partants que la PRODUCTION vient de rendre.
+  ///
+  /// ★ QUAND ILS SONT FOURNIS, L'INSTANTANÉ EST CONSTRUIT À PARTIR D'EUX et
+  ///   AUCUNE analyse n'est relancée. C'est la seule forme qui garantisse que
+  ///   l'instantané décrit le pronostic RÉELLEMENT rendu. Quand ils sont
+  ///   `null`, le cycle produit sa propre analyse — comportement de secours,
+  ///   EXPLICITEMENT signalé dans le diagnostic du compte rendu, pour qu'on ne
+  ///   puisse pas confondre les deux situations.
+  ///
   /// ⚠️ NE LÈVE JAMAIS. Un échec de capture ne doit pas empêcher l'affichage
   ///    du programme ni la production du pronostic. L'échec est NOMMÉ dans le
   ///    compte rendu rendu, jamais avalé en silence.
   Future<ResultatRaccordementT0> capturerSiAbsent(
     ZtCourse course, {
+    List<ZtPartant>? partantsProduits,
     DateTime? instantReference,
   }) async {
     final DepotSqlite? d = depot;
@@ -225,6 +235,20 @@ class RaccordementCycleT0 {
       //   ⚠️ Une course déjà courue n'est PAS privée de pronostic : elle est
       //      privée de RÉFÉRENCE T₀. C'est le comportement correct — un T₀
       //      post-arrivée n'est pas une référence, c'est une reconstruction.
+      //
+      //   ★ ARB-52 — [reference] EST L'INSTANT DE L'ANALYSE, PAS CELUI DE LA
+      //     DÉCISION. Les deux coïncident quand l'appelant ne fournit rien
+      //     (production : il mesure juste après `analyserCourse`), mais ils
+      //     sont DISTINCTS dans une contre-épreuve, où [instantReference] est
+      //     fixé pour simuler une analyse menée à cet instant-là.
+      //
+      //     Le contrat du paramètre est donc : « instant de référence
+      //     AUTHENTIQUE de l'analyse IA initiale ». Il est validé ci-dessous
+      //     contre le départ, puis TRANSMIS À L'INSTANTANÉ — c'est ce qui
+      //     garantit que le T₀ stocké est exactement celui qu'on a contrôlé.
+      //     Un second `DateTime.now()` dans la chaîne de capture ferait
+      //     diverger les deux, et le garde-fou porterait sur une heure qui
+      //     n'est pas celle de la référence.
       final DateTime reference = instantReference ?? DateTime.now();
       final DateTime depart = course.heureDateTime;
       final bool departIndeterminable =
@@ -250,8 +274,53 @@ class RaccordementCycleT0 {
         );
       }
 
-      // ── 3. Première capture — instant MESURÉ, jamais reconstruit ────────
-      final ResultatCycleT0 r = await cycle.executer(course);
+      // ── 3. Première capture — instant TRANSMIS, jamais reconstruit ───────
+      //
+      //   `instantT0: reference` n'est pas un détail de style : c'est la
+      //   condition pour que l'instantané porte EXACTEMENT l'instant validé
+      //   ci-dessus. Sans ce passage, `capturerDepuisPartants` retombe sur
+      //   `DateTime.now()` (`ia_pronostic_engine.dart`, étape 9) et l'on
+      //   obtient deux défauts mesurés :
+      //     · un T₀ postérieur au départ alors que le garde-fou avait validé
+      //       un instant antérieur (contre-épreuve R7.1) ;
+      //     · cinq empreintes DIFFÉRENTES pour cinq appels concurrents, car
+      //       `instant_t0` entre dans le contenu haché (contre-épreuve R3.1).
+      //   Le premier défaut fabriquait un T₀ fictif, le second rendait
+      //   l'idempotence inopérante.
+      final ResultatCycleT0 r = partantsProduits == null
+          ? await cycle.executer(course, instantT0: reference)
+          : await cycle.capturerDepuisPartants(
+              course,
+              partantsProduits,
+              instantT0: reference,
+            );
+
+      // ── 3 bis. POST-CONDITION : le T₀ STOCKÉ est celui qui a été contrôlé ─
+      //
+      //   ⚠️ Ce n'est PAS une redondance du garde-fou : c'est la vérification
+      //      que la chaîne de capture n'a pas substitué son propre horodatage.
+      //      Si une évolution future réintroduisait un `DateTime.now()` en aval,
+      //      cette post-condition le rendrait VISIBLE au lieu de le laisser
+      //      produire un T₀ incohérent en silence.
+      final InstantaneT0? produit = r.instantane;
+      if (produit != null && produit.instantT0 != reference) {
+        if (kDebugMode) {
+          debugPrint('[RaccordementT0] T₀ substitué : stocké '
+              '« ${produit.instantT0.toUtc().toIso8601String()} », contrôlé '
+              '« ${reference.toUtc().toIso8601String()} »');
+        }
+        return ResultatRaccordementT0(
+          issue: IssueRaccordementT0.incoherence,
+          cleIdentite: cleIdentite,
+          reference: r.instantaneRelu,
+          diagnostic: 'T₀ SUBSTITUÉ : l\'instantané produit porte '
+              '« ${produit.instantT0.toUtc().toIso8601String()} » alors que '
+              'l\'instant de référence contrôlé était '
+              '« ${reference.toUtc().toIso8601String()} ». La chaîne de '
+              'capture a donc introduit son propre horodatage. Aucune '
+              'référence n\'est annoncée comme authentique.',
+        );
+      }
 
       // Le pronostic est rendu par le cycle, mais ce raccordement ne
       // l'utilise pas : la production a déjà rendu le sien. Le champ
@@ -265,7 +334,11 @@ class RaccordementCycleT0 {
             reference: r.instantaneRelu ?? r.instantane,
             captureEffectuee: true,
             diagnostic: 'première capture T₀ écrite et relue : '
-                'id « ${r.instantane?.id ?? "—"} ».',
+                'id « ${r.instantane?.id ?? "—"} », T₀ '
+                '« ${produit!.instantT0.toUtc().toIso8601String()} » '
+                '(instant de référence de l\'analyse, transmis tel quel) — '
+                'construite depuis '
+                '${partantsProduits == null ? "une analyse PROPRE au cycle (aucun partant fourni : l instantané ne décrit PAS le pronostic rendu par la production)" : "les ${partantsProduits.length} partants RÉELLEMENT produits par l application, sans seconde analyse"}.',
           );
 
         case IssueCycleT0.captureDejaPresente:
