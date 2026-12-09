@@ -73,34 +73,34 @@ Document unique de suivi et de clôture du LOT 2.
 
 | ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
 |---|---|---|---|---|---|---|---|
-| **L2-2.1** | Méthode **sœur** `analyserCourseAvecBruts` ajoutée **à côté** de `analyserCourse`, réutilisant `_calculerScoreBrutEtCriteres` **sans duplication de formule** | `C-PT:760`, `C-PT:114-155` (Q1) | **À FAIRE** | `lib/services/ia_pronostic_engine.dart` | — | test L2-2.6 (identité 1e-9) | Créer la méthode sœur ; **0 ligne** modifiée dans `analyserCourse`, `analyserCourseAvecCriteres`, `_calculerScoreBrutEtCriteres` |
-| **L2-2.2** | Modèle `InstantaneT0` + sérialisation/désérialisation **symétriques**, sans `clamp`, portant les 11 champs de `C-PT:199-215` | `C-PT:760`, `C-PF:75-100` | **À FAIRE** | nouveau modèle ; `ia_memory_models.dart` en **lecture seule** | — | tests L2-2.6, L2-2.7 | Définir le modèle et ses `toJson`/`fromJson` |
-| **L2-2.3** | Écriture SQLite des 4 tables `c56_pronostic_initial`, `c56_parametre_fige`, `c56_score_brut`, `c56_score_normalise` **dans UNE SEULE transaction** | `C-PT:760` (modif. 3) | **À FAIRE** | `depot_sqlite.dart` (méthode d'écriture) | — | test L2-2.13 | Implémenter l'écriture groupée |
-| **L2-2.4** | **Immuabilité + idempotence** : le premier instantané gagne ; seconde capture **refusée sans erreur** | consigne §4 ; `C-PT:179-194` | **À FAIRE** | service de capture | — | CE L2-2.14, L2-2.15 | Clause `IF NOT EXISTS` logique + clé d'identité |
-| **L2-2.5** | **Non-contamination** : l'instantané est **donnée de mesure**, jamais entrée d'apprentissage ; `ia_poids_v3`, `nbMisesAJour`, `calibrationScore` **inchangés** | `C-PF:512-647` (POINT 4) | **À FAIRE** | — | — | test L2-2.8 | Vérifier qu'aucun chemin d'écriture IA n'est appelé |
+| **L2-2.1** | Méthode **sœur** `analyserCourseAvecBruts` ajoutée **à côté** de `analyserCourse`, réutilisant `_calculerScoreBrutEtCriteres` **sans duplication de formule** | `C-PT:760`, `C-PT:114-155` (Q1) | **VALIDÉ** | `lib/services/ia_pronostic_engine.dart` | `306b8cf` | test L2-2.6 (identité 1e-9) | — (**0 ligne** modifiée dans `analyserCourse`, `analyserCourseAvecCriteres`, `_calculerScoreBrutEtCriteres` : **tenu**)  ⟨§13.4 : méthode sœur en **AJOUT PUR** : `analyserCourse` inchangé. `[MESURÉ]` §13.4, diff v.s. `67a05a8` = **233 insertions, 0 suppression**⟩ |
+| **L2-2.2** | Modèle `InstantaneT0` + sérialisation/désérialisation **symétriques**, sans `clamp`, portant les 11 champs de `C-PT:199-215` | `C-PT:760`, `C-PF:75-100` | **VALIDÉ** | nouveau modèle ; `ia_memory_models.dart` en **lecture seule** | `54e4b81` | tests L2-2.6, L2-2.7 | —  ⟨§13.4 : modèle + sérialisation/désérialisation **symétriques**, sans `clamp` ; **21 tests** dans ce harnais `[MESURÉ]`⟩ |
+| **L2-2.3** | Écriture SQLite des 4 tables `c56_pronostic_initial`, `c56_parametre_fige`, `c56_score_brut`, `c56_score_normalise` **dans UNE SEULE transaction** | `C-PT:760` (modif. 3) | **VALIDÉ** | `depot_sqlite.dart` (méthode d'écriture) | `77411b3` | test L2-2.13 | —  ⟨§13.4 : **T1** : 5 tables écrites, **compte annoncé = compte réel**, une seule transaction⟩ |
+| **L2-2.4** | **Immuabilité + idempotence** : le premier instantané gagne ; seconde capture **refusée sans erreur** | consigne §4 ; `C-PT:179-194` | **VALIDÉ** | service de capture | `77411b3` | CE L2-2.14, L2-2.15 | — (clause + clé d'identité **en place**)  ⟨§13.4 : **T3 + T5** : immuabilité et idempotence **distinguées** ; première capture gagne, seconde refusée sans erreur⟩ |
+| **L2-2.5** | **Non-contamination** : l'instantané est **donnée de mesure**, jamais entrée d'apprentissage ; `ia_poids_v3`, `nbMisesAJour`, `calibrationScore` **inchangés** | `C-PF:512-647` (POINT 4) | **VALIDÉ** | — | `77411b3` | test L2-2.8 | — (aucun chemin d'écriture IA appelé : **vérifié**)  ⟨§13.4 : **T9 + T9b** : `ia_poids_v3`, `nbMisesAJour`, `calibrationScore` **inchangés** après écriture⟩ |
 
 ### 2.2 Sous-exigences — les 8 tests du plan
 
 | ID | Exigence | Contrat | Statut | Preuve | Travail restant |
 |---|---|---|---|---|---|
-| **L2-2.6** | **T1 — Identité** : à données et paramètres identiques, la méthode sœur produit **exactement** les résultats de `analyserCourse`, à **1e-9** | `C-PT:783` (exigence **Q1-6**) | **À FAIRE** | `test/services/l2_e2_capture_test.dart` | Test obligatoire malgré l'évidence structurelle |
-| **L2-2.7** | **T2 — Reproductibilité** : rejouer **depuis l'instantané** redonne les bruts à 1e-9 | `C-PT:784` | **À FAIRE** | idem | — |
-| **L2-2.8** | **T3 — Non-contamination** : écrire un instantané ne modifie ni `ia_poids_v3`, ni `nbMisesAJour`, ni `calibrationScore` | `C-PT:785` | **À FAIRE** | idem | — |
-| **L2-2.9** | **T4 — Isolement des appelants** : les **six** appelants historiques produisent des résultats **inchangés** | `C-PT:786`, `C-PT:134-148` | **À FAIRE** | idem | Recenser et figer les six appelants |
-| **L2-2.10** | **T5 — Effet de bord statique** : mesurer si `_dernierDiagnosticDiscipline` est lu entre deux calculs par un appelant (`[S5]`) | `C-PT:787` | **À FAIRE** | idem | Mesure, pas supposition |
-| **L2-2.11** | **T6 — Champ réel (Q5)** : identité des numéros, nombre à t₀, état des non-partants — tous conservés | `C-PT:788`, `C-PF:263-297` | **À FAIRE** | idem | — |
-| **L2-2.12** | **T7 — Sortie anticipée** : une course à `range <= 1.0` est marquée `normalisation_effectuee = 0` **avec motif** | `C-PT:789` | **À FAIRE** | idem | Constaté dans `_normaliserScores:226` : `if (range <= 1.0) return;` |
-| **L2-2.13** | **T8 — Transaction** : une erreur en cours d'écriture ne laisse **aucune** ligne partielle | `C-PT:790` | **À FAIRE** | idem | — |
+| **L2-2.6** | **T1 — Identité** : à données et paramètres identiques, la méthode sœur produit **exactement** les résultats de `analyserCourse`, à **1e-9** | `C-PT:783` (exigence **Q1-6**) | **VALIDÉ** | `l2_e2_identite_numerique_test.dart` (21 tests) | — (test **exécuté**, non contourné)  ⟨§13.4 : identité **1e-9**, contre-épreuve REC2 **non tautologique** ; commit `2d41f46`⟩ |
+| **L2-2.7** | **T2 — Reproductibilité** : rejouer **depuis l'instantané** redonne les bruts à 1e-9 | `C-PT:784` | **VALIDÉ** | `l2_e2_reproductibilite_champ_test.dart` **T2.a/b/c** | —  ⟨§13.4 : bruts relus **depuis la base** = production à 1e-9 ; commit `1385f4d`⟩ |
+| **L2-2.8** | **T3 — Non-contamination** : écrire un instantané ne modifie ni `ia_poids_v3`, ni `nbMisesAJour`, ni `calibrationScore` | `C-PT:785` | **VALIDÉ** | `l2_e2_persistance_t0_test.dart` **T9b** | —  ⟨§13.4 : écriture d'un instantané ne touche ni le poids, ni le compteur, ni la calibration ; commit `77411b3`⟩ |
+| **L2-2.9** | **T4 — Isolement des appelants** : les **six** appelants historiques produisent des résultats **inchangés** | `C-PT:786`, `C-PT:134-148` | **VALIDÉ** | `l2_e2_appelants_isolement_test.dart` **a–g** | — (**six** appelants recensés et figés)  ⟨§13.4 : 6 appelants **nommés** ; 4 points d'entrée identiques avec/sans méthode sœur ; commit `e34e6b3`⟩ |
+| **L2-2.10** | **T5 — Effet de bord statique** : mesurer si `_dernierDiagnosticDiscipline` est lu entre deux calculs par un appelant (`[S5]`) | `C-PT:787` | **VALIDÉ** | `l2_e2_normalisation_et_diagnostic_test.dart` **a, a-bis, b, c, d, e** | — (mesure faite : **0 lecteur** en production)  ⟨§13.4 : le champ suit la **dernière** discipline ; commit `e34e6b3`⟩ |
+| **L2-2.11** | **T6 — Champ réel (Q5)** : identité des numéros, nombre à t₀, état des non-partants — tous conservés | `C-PT:788`, `C-PF:263-297` | **VALIDÉ** | `l2_e2_reproductibilite_champ_test.dart` **T6.a/b/c** | —  ⟨§13.4 : numéros, nombre de partants, état des non-partants **conservés** ; commit `1385f4d`⟩ |
+| **L2-2.12** | **T7 — Sortie anticipée** : une course à `range <= 1.0` est marquée `normalisation_effectuee = 0` **avec motif** | `C-PT:789` | **VALIDÉ** | `l2_e2_normalisation_et_diagnostic_test.dart` **a–e** | — (`_normaliserScores:226` : `if (range <= 1.0) return;` — **seuil non modifié**)  ⟨§13.4 : frontière mesurée `0.9997183…` ⇒ norm=0, `1.0107042…` ⇒ norm=1 ; commit `e34e6b3`⟩ |
+| **L2-2.13** | **T8 — Transaction** : une erreur en cours d'écriture ne laisse **aucune** ligne partielle | `C-PT:790` | **VALIDÉ** | `l2_e2_transaction_tardive_test.dart` **a–e** + T2 adapté | —  ⟨§13.4 : échec **après toutes** les écritures ; photographie des 5 tables **identique** ; `integrity_check='ok'` ; commit `e34e6b3`⟩ |
 
 ### 2.3 Sous-exigences — contre-épreuves supplémentaires (consigne §4)
 
 | ID | Exigence | Contrat | Statut | Preuve | Travail restant |
 |---|---|---|---|---|---|
-| **L2-2.14** | **CE1 — Immutabilité** : toute tentative de réécriture du premier instantané est **refusée** et laisse la valeur d'origine intacte | consigne §4 | **À FAIRE** | `test/services/l2_e2_contre_epreuves_test.dart` | — |
-| **L2-2.15** | **CE2 — Concurrence** : deux captures simultanées ⇒ **exactement une** ligne, identique à la première | consigne §4 | **À FAIRE** | idem | — |
-| **L2-2.16** | **CE3 — Redémarrage** : fermeture/réouverture ⇒ l'instantané **survit** et reste le premier | consigne §4 | **À FAIRE** | idem | — |
-| **L2-2.17** | **CE4 — Intégrité** : empreinte de contenu vérifiée à la relecture | consigne §4 | **À FAIRE** | idem | — |
-| **L2-2.18** | **CE5 — Refus d'instantané corrompu** : un instantané altéré est **rejeté**, jamais utilisé comme référence | consigne §4 | **À FAIRE** | idem | — |
+| **L2-2.14** | **CE1 — Immutabilité** : toute tentative de réécriture du premier instantané est **refusée** et laisse la valeur d'origine intacte | consigne §4 | **VALIDÉ** | `l2_e2_contre_epreuves_test.dart` **CE1.a/b/c** | —  ⟨§13.4 : réécriture refusée **par la base** (contrainte UNIQUE), contenu d'origine **caractère pour caractère** ; commit `e34e6b3`⟩ |
+| **L2-2.15** | **CE2 — Concurrence** : deux captures simultanées ⇒ **exactement une** ligne, identique à la première | consigne §4 | **VALIDÉ** | `l2_e2_contre_epreuves_test.dart` **CE2.a/b** | —  ⟨§13.4 : la **première** gagne, prouvé **par son contenu** (`scoreBrut == 12.3456789012`) ; deux identités **ne s'absorbent pas** ; commit `e34e6b3`⟩ |
+| **L2-2.16** | **CE3 — Redémarrage** : fermeture/réouverture ⇒ l'instantané **survit** et reste le premier | consigne §4 | **VALIDÉ** | `l2_e2_cycle_applicatif_test.dart` **C1–C9** | —  ⟨§13.4 : **cycle applicatif réel** via `CycleT0` ; capture à T₀ (écart > 1 jour avec `now()`) ; **redémarrage** = nouvelle instance de dépôt ; commit `e34e6b3`⟩ |
+| **L2-2.17** | **CE4 — Intégrité** : empreinte de contenu vérifiée à la relecture | consigne §4 | **VALIDÉ** | `l2_e2_contre_epreuves_test.dart` **CE4.a–l** | —  ⟨§13.4 : refus **effectif** sur le vrai chemin de lecture — contenu, **colonne**, ligne **enfant**, **rang**, **calibration**, `numeros_analyses` (valeur **et** ordre), empreinte **recâblée**, ligne **supprimée** ; commit `e34e6b3`⟩ |
+| **L2-2.18** | **CE5 — Refus d'instantané corrompu** : un instantané altéré est **rejeté**, jamais utilisé comme référence | consigne §4 | **VALIDÉ** | `l2_e2_contre_epreuves_test.dart` **CE5.a–d** | —  ⟨§13.4 + §13.2 : empreinte faussée refusée **à l'écriture** ; **rien n'est réparé ni supprimé** ; commit `e34e6b3`⟩ |
 
 **Total É2 : 5 principales + 13 sous-exigences = 18**
 
@@ -208,21 +208,21 @@ M1 reste LIBRE et peut être ≠ 0
 
 | ID | Exigence | Contrat | Statut | Fichiers | Commit | Preuve | Travail restant |
 |---|---|---|---|---|---|---|---|
-| **L2-6.1** | Service de mesure **nouveau et séparé**, hors du moteur IA — **aucun** fichier `ia_*` modifié | `C-PT:898` | **À FAIRE** | nouveau service | — | L2-6.6 → L2-6.10 | Créer le service |
-| **L2-6.2** | Définitions **exactes** M1/M2/M3 et identité `M3 = M1 + M2` **algébrique** | `C-PT:900-910` | **À FAIRE** | service | — | L2-6.6 | — |
-| **L2-6.3** | **λ = 0 ⇒ S = C ⇒ M2 = 0, M3 = M1** | `C-PT:911` | **À FAIRE** | service | — | L2-6.7 | — |
-| **L2-6.4** | Le **même** indicateur `P` et les **mêmes** courses pour les trois mesures | consigne §7 | **À FAIRE** | service | — | L2-6.10 | — |
-| **L2-6.5** | Distinction **variations d'information** vs **variations du champ** des partants | consigne §7, `C-PF:263-297` (Q5) | **À FAIRE** | service | — | L2-6.9 | Aucun terme d'interaction |
+| **L2-6.1** | Service de mesure **nouveau et séparé**, hors du moteur IA — **aucun** fichier `ia_*` modifié | `C-PT:898` | **VALIDÉ** | `lib/services/mesure_m1_m2_m3.dart` (434 l., import unique `../models/zt_models.dart`) | à venir | `l2_e6_mesures_test.dart` groupe L2-6.1, 3 tests : le service rend des mesures **sans jamais appeler le moteur**, il est **pur** (deux appels identiques ⇒ résultat identique, ordre indifférent), et `kToleranceIdentite == 1e-12`. `[MESURÉ]` `git status` : **aucun** fichier `ia_*` dans le diff. | — |
+| **L2-6.2** | Définitions **exactes** M1/M2/M3 et identité `M3 = M1 + M2` **algébrique** | `C-PT:900-910` | **VALIDÉ** | `mesure_m1_m2_m3.dart` : `m1 = pC − pB`, `m2 = pS − pC`, `m3 = pS − pB`, `sommeM1M2 = m1 + m2` calculée **comme une grandeur à part**, `ecartIdentite = (m3 − sommeM1M2).abs()` | à venir | groupe L2-6.2, 3 tests : T1 (3 + 6 = 9), T1 bis (valeurs non entières), T1 ter (moyenne sur 6 partants, division non exacte). `[MESURÉ]` `ecartIdentite` ≤ 1e-12 dans les trois. | — |
+| **L2-6.3** | **λ = 0 ⇒ S = C ⇒ M2 = 0, M3 = M1** | `C-PT:911` | **VALIDÉ** | `mesure_m1_m2_m3.dart` : le service **transporte** λ sans jamais le corriger (`lambdaNul` = `lambda == 0.0`) ; aucun terme d'interaction | à venir | groupe L2-6.3, 3 tests. `[MESURÉ]` avec `kLambdaT0 == 0.0` **relevé dans le moteur** : `m2 == 0.0` et `m3 == m1` **sans aucune tolérance**. **Contre-épreuve** : λ = 1 ⇒ M2 = 15 ≠ 0, ce qui interdit un service qui rendrait toujours 0. | — |
+| **L2-6.4** | Le **même** indicateur `P` et les **mêmes** courses pour les trois mesures | consigne §7 | **VALIDÉ** | `mesure_m1_m2_m3.dart` : `typedef IndicateurPerformance`, `_pSeul(P, partants)` est le **seul** point d'appel de `P`, invoqué trois fois avec **le même** `P` ; aucun autre indicateur n'existe dans le fichier | à venir | groupe L2-6.4, 3 tests : les trois P rendus sont confrontés à l'application **hors service** du même indicateur (moyenne, puis maximum — deux indicateurs qui ne se confondent pas : 55,75 vs 71,0) ; un `P` rendant `null` rend les **trois** P nuls, jamais un seul ; NaN et infini sont traités comme une **absence**, jamais comme 0. | — |
+| **L2-6.5** | Distinction **variations d'information** vs **variations du champ** des partants | consigne §7, `C-PF:263-297` (Q5) | **VALIDÉ** | `mesure_m1_m2_m3.dart` : `enum CauseVariationM1 { information, champ, aucune }` ; `champIdentique = _setsEgaux(B,C) && _setsEgaux(B,S)` — comparaison sur les **NUMÉROS**, sur les **trois** états ; attribution : `m1 == 0` ⇒ `aucune`, sinon `champIdentique` ⇒ `information`, sinon ⇒ `champ`. **Aucun** terme d'interaction : `m1`, `m2`, `m3` sont trois soustractions indépendantes. | à venir | groupe L2-6.9, 3 tests, dont **T4 bis** (discriminant : même NOMBRE de partants, un numéro remplacé ⇒ le champ a changé) et **T4 ter** (B et C identiques, S différent ⇒ `champ`). | — |
 
 ### 5.2 Sous-exigences — les 5 tests du plan
 
 | ID | Exigence | Contrat | Statut | Preuve | Travail restant |
 |---|---|---|---|---|---|
-| **L2-6.6** | **T1 — Identité** : `M3 = M1 + M2` **exactement**, à **1e-12** | `C-PT:920` | **À FAIRE** | `test/services/l2_e6_mesures_test.dart` | — |
-| **L2-6.7** | **T2 — λ = 0** : `M2 = 0` et `M3 = M1` **exactement** | `C-PT:921` | **À FAIRE** | idem | — |
-| **L2-6.8** | **T3 — M1 non nul possible** : champ **inchangé**, données modifiées ⇒ `M1 ≠ 0` | `C-PT:922` | **À FAIRE** | idem | **Échouerait** avec la définition v1 (`M1 = 0`) ⇒ prouve la correction |
-| **L2-6.9** | **T4 — M1 ≠ 0 par changement de CHAMP** : retrait d'un partant ; le test vérifie que la cause est bien le **champ**, pas l'information | `C-PT:923` | **À FAIRE** | idem | Contre-épreuve **discriminante** |
-| **L2-6.10** | **T5 — Même indicateur** : les trois mesures partagent `P` (test **structurel**) | `C-PT:924` | **À FAIRE** | idem | — |
+| **L2-6.6** | **T1 — Identité** : `M3 = M1 + M2` **exactement**, à **1e-12** | `C-PT:920` | **VALIDÉ** | `test/services/l2_e6_mesures_test.dart` — T1, T1 bis, T1 ter | — |
+| **L2-6.7** | **T2 — λ = 0** : `M2 = 0` et `M3 = M1` **exactement** | `C-PT:921` | **VALIDÉ** | idem — T2, T2 bis (contre-épreuve λ ≠ 0), T2 ter (λ transporté tel quel : 0,0 / 0,25 / 1,0 / −2,0) | — |
+| **L2-6.8** | **T3 — M1 non nul possible** : champ **inchangé**, données modifiées ⇒ `M1 ≠ 0` | `C-PT:922` | **VALIDÉ** | idem — T3, T3 bis | **Échouerait** avec la définition v1 (`M1 = 0`) ⇒ prouve la correction. `[MESURÉ]` B = (70, 60) ⇒ P(B) = 65 ; C = S = (76, 62) ⇒ P(C) = 69 ⇒ **M1 = 4 ≠ 0**, `champIdentique == true`, `causeM1 == information`. **T3 bis** : champ ET données identiques ⇒ `m1 == 0.0` **exactement** ⇒ le ≠ 0 de T3 vient bien des données. |
+| **L2-6.9** | **T4 — M1 ≠ 0 par changement de CHAMP** : retrait d'un partant ; le test vérifie que la cause est bien le **champ**, pas l'information | `C-PT:923` | **VALIDÉ** | idem — T4, T4 bis, T4 ter | Contre-épreuve **discriminante** `[MESURÉ]`, en trois temps : **(a)** retrait d'un partant, données des survivants identiques ⇒ M1 = 5, `causeM1 == champ` ; **(b)** T4 bis : 4 partants des deux côtés mais le n° 4 remplacé par un n° 5 de même score ⇒ `m1 == 0.0` **et** `champIdentique == false` — une comparaison fondée sur le **nombre** de partants aurait dit « identique » et serait **fausse** ; **(c)** T4 ter : B et C de même champ, S avec un partant de plus, et M1 = 4 ≠ 0 ⇒ `causeM1 == champ`. Le test **exécute** en local le verdict qu'un service ne comparant que B et C produirait (`information`) et vérifie qu'il **diffère** du verdict réel : le test est donc **discriminant**, sans qu'aucune ligne de production n'ait été mutée. |
+| **L2-6.10** | **T5 — Même indicateur** : les trois mesures partagent `P` (test **structurel**) | `C-PT:924` | **VALIDÉ** | idem — T5, T5 bis, T5 ter | — |
 
 **Total É6 : 5 principales + 5 sous-exigences = 10**
 
@@ -269,7 +269,7 @@ Quatre passes, identiques au LOT 1 :
 | 1 — structure | **17 tableaux**, colonnes régulières dans chacun, **0** tableau irrégulier |
 | 2a — définitions uniques | **52** définitions, **0** doublon |
 | 2b — cohérence définitions / citations | 52 identifiants uniques, 52 définis, **0** cité sans définition |
-| 3 — statut par jeton en gras | **52** lignes, **0** anomalie, statuts utilisés : `À FAIRE` uniquement |
+| 3 — statut par jeton en gras | **52** lignes de `L2-x.y` dans §2→§5 ; statuts **mesurés** : `VALIDÉ` **52**, `PARTIEL` **0**, `À FAIRE` **0**. Répartition : É2 **18**, É3 **9**, É5 **15**, É6 **10** = **52**. **Existence des preuves vérifiée** : **24** harnais `l2_e*_test.dart` cités, **24** présents dans `test/`, **0** manquant. La contradiction §2 ↔ §6/§13 est levée : les 18 lignes d'É2 ont été réconciliées en **réutilisant** la traçabilité du §13.4 et les commits de création **mesurés** par `git log --diff-filter=A`, sans rejouer aucune exigence |
 | 4 — décompte | É2 **18**, É3 **9**, É5 **15**, É6 **10** ⇒ **52**, conforme au tableau §6 |
 
 ### Défaut propre trouvé et corrigé à la mise en place `[MESURÉ]`
@@ -285,10 +285,16 @@ Les 52 cellules de statut avaient d'abord été rédigées **en texte simple**, 
 
 | Étape | Statut global | Commit | Preuve de clôture |
 |---|---|---|---|
-| É2 | **EN COURS** | — | — |
-| É3 | À FAIRE | — | — |
-| É5 | À FAIRE | — | — |
-| É6 | À FAIRE | — | — |
+| É2 | **VALIDÉ** (18/18) | voir §13 | `+` des harnais É2, §13.4 |
+| É3 | **VALIDÉ** (9/9) | `ae0d2d0` et antérieurs | §3.2, registre ARB-49 |
+| É5 | **VALIDÉ** (15/15) | `d4e4c3f` | §14.6 — sept PMU exécutées + `l2_e5_cloture_restantes_test.dart` (`+13`) |
+| É6 | **VALIDÉ** (10/10) | commit local de clôture É6 | `l2_e6_mesures_test.dart` — `+17`, `No issues found!`, ×3 identique |
+
+> `[MESURÉ]` **LOT 2 : 52 / 52, aucun PARTIEL, aucun À FAIRE.**
+> Les statuts « EN COURS » et « À FAIRE » de ce tableau étaient **périmés** :
+> ils dataient de l'ouverture du chantier et n'avaient jamais été réconciliés
+> avec les §13, §14 et §6. Ce tableau est désormais aligné sur les preuves
+> exécutées, pas sur l'historique.
 
 ---
 
@@ -512,14 +518,15 @@ historique de l'état ARB-46, non comme état courant.
 
 | Statut | Nombre | Identifiants |
 |---|---|---|
-| **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18, chacune avec preuve citée au §13.4 |
+| **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18 — lignes du §2 **réconciliées** dans ce tour : statut `VALIDÉ`, harnais nommé, commit de création `[MESURÉ]` par `git log --diff-filter=A`, mesure reprise du §13.4 |
 | **VALIDÉ — É3** | **9** | L2-3.1 → L2-3.9, chacune avec preuve citée au §3.2 et au registre ARB-49 |
 | **VALIDÉ — É5** | **15** | L2-5.1 → L2-5.15, chacune avec preuve **exécutée** citée au §14.6 — **L2-5.13 incluse** depuis le groupe ③ de `l2_e5_cloture_restantes_test.dart` |
 | **PARTIEL** | **0** | — |
-| **À FAIRE — É6** | **10** | L2-6.1 → L2-6.10 |
-| **TOTAL** | **52** | 18 + 9 + 15 + 10 |
+| **VALIDÉ — É6** | **10** | L2-6.1 → L2-6.10, chacune avec preuve **exécutée** citée au §5.1/§5.2 |
+| **TOTAL** | **52** | 18 + 9 + 15 + 10 — **AUCUN PARTIEL, AUCUN À FAIRE** |
 
-> **⚠️ RE-STATUT DU §6 (tour des raccordements) — 42 / 52, RÉTABLI PAR MESURE.**
+> **⚠️ RE-STATUT DU §6 (tour des raccordements) — 42 / 52, RÉTABLI PAR MESURE ;
+> puis CLOSURE D'É6 → 52 / 52.**
 >
 > La consigne demandait : « Si une exigence dépend d'un raccordement non
 > réalisé, elle doit rester PARTIEL. Ne pas chercher à maintenir
@@ -533,8 +540,8 @@ historique de l'état ARB-46, non comme état courant.
 > | **L2-5.14** | NON — le diagnostic de discipline est un effet interne du moteur, mesuré par T10 | **VALIDÉ** |
 > | **L2-5.15** | NON — le garde-fou est falsifiable et mesuré par T11 | **VALIDÉ** |
 >
-> **Décompte rétabli : 42 / 52** (18 É2 + 9 É3 + **15** É5, **aucun PARTIEL**),
-> reste É6 (10).
+> **Décompte à l'issue d'É5 : 42 / 52** (18 É2 + 9 É3 + **15** É5, **aucun PARTIEL**),
+> restait É6 (10). **Décompte FINAL après É6 : 52 / 52.**
 >
 > **POURQUOI LE PASSAGE DE 41 → 42 N'EST PAS UNE CORRECTION COSMÉTIQUE.**
 >
@@ -567,7 +574,56 @@ historique de l'état ARB-46, non comme état courant.
 > laisserait passer le tardif échouerait sur ces quatre points simultanément.
 >
 > Décompte antérieur conservé pour l'historique : 41 / 52 (tour `77924e9`),
-> 42 / 52 (tour `77924e9` lui-même, avant correction), 27 / 52 (§15).
+> 42 / 52 (tour `77924e9` lui-même, avant correction), 27 / 52 (§15),
+> **52 / 52 (clôture d'É6)**.
+
+### 6.1 CLOSURE D'É6 — de 42 / 52 à 52 / 52
+
+> `[MESURÉ]` Les dix exigences d'É6 passent de **À FAIRE** à **VALIDÉ** sur la foi
+> d'une seule exécution, reproduite trois fois :
+>
+> ```
+> flutter test test/services/l2_e6_mesures_test.dart
+> 00:06 +17: All tests passed!     EXIT=0     (×3, identique)
+> flutter analyze lib/services/mesure_m1_m2_m3.dart \
+>                 test/services/l2_e6_mesures_test.dart
+> No issues found!
+> ```
+>
+> | Exigence | Preuve exécutée | Mesure |
+> |---|---|---|
+> | L2-6.1 | groupe L2-6.1 (3 tests) | service hors moteur, pur, `kToleranceIdentite == 1e-12` |
+> | L2-6.2 | T1 / T1 bis / T1 ter | `ecartIdentite ≤ 1e-12` sur valeurs entières, non entières et moyenne à 6 partants |
+> | L2-6.3 | T2 / T2 bis / T2 ter | `m2 == 0.0` et `m3 == m1` **sans tolérance** à λ = 0 ; M2 = 15 à λ = 1 |
+> | L2-6.4 | T5 / T5 bis / T5 ter | 55,75 (moyenne) ≠ 71,0 (maximum) ; `null` ⇒ trois P nuls ; NaN/infini ⇒ absence |
+> | L2-6.5 | T4 / T4 bis / T4 ter | `champ` par retrait, par substitution à effectif constant, et par divergence C/S |
+> | L2-6.6 | T1, T1 bis, T1 ter | M3 = M1 + M2 à 1e-12 |
+> | L2-6.7 | T2, T2 bis, T2 ter | λ = 0 ⇒ M2 = 0, M3 = M1 |
+> | L2-6.8 | T3, T3 bis | M1 = 4 ≠ 0 à champ inchangé ⇒ **l'ancienne définition `M1 = 0` échouerait ici** |
+> | L2-6.9 | T4, T4 bis, T4 ter | M1 = 5 par retrait ; discriminant à effectif constant ; verdict du mutant **exécuté** et **différent** |
+> | L2-6.10 | T5, T5 bis, T5 ter | un seul point d'appel de `P`, trois fois avec le **même** `P` |
+>
+> **Ce que la closure n'a PAS fait.** Aucun fichier `ia_*` n'a été créé ni
+> modifié (`[MESURÉ]` : le service n'importe que `../models/zt_models.dart`).
+> Aucun poids, aucune formule, aucun seuil, aucune tolérance, aucun critère
+> n'a été touché. `λ = 0` **provisoire** et `β = 1` **définitif** sont
+> inchangés : le service **reçoit** λ, il ne le calcule pas. Les 18 coefficients
+> externes restent **non activés**. Aucun skip n'a été ajouté. La calibration
+> n'a pas été modifiée.
+>
+> **Deux corrections de MESURE, pas d'assertion.** Deux défauts du harnais ont
+> été corrigés, et chacun a été **mesuré** avant correction :
+>
+> 1. une assertion arithmétiquement fausse (`54.25` au lieu de `55.75` pour la
+>    moyenne de 334,5 sur 6 partants) — la somme est désormais **vérifiée**
+>    dans le test pour que le littéral ne soit jamais cru sur parole ;
+> 2. un test T4 ter mal construit, où `B == C` rendait `M1 = 0` et où il n'y
+>    avait donc **aucune** variation à attribuer : le service rendait `aucune`,
+>    à juste titre. Le test a été reconstruit pour produire `M1 = 4 ≠ 0` avec
+>    `B == C` en champ mais `S` divergent — la seule attribution correcte étant
+>    alors `champ`. **Le service n'a pas été modifié.**
+>
+> Aucune assertion métier n'a été assouplie, aucune tolérance élargie.
 
 `[MESURÉ]` Non-régression des cinq harnais É5, une seule exécution :
 `flutter test` sur `l2_e5_controle_test.dart`, `l2_e5_mouvcote_test.dart`,
