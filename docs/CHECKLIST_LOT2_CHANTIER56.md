@@ -178,7 +178,7 @@ Document unique de suivi et de clôture du LOT 2.
 | **L2-5.10** | **T6 — Poids** : `ia_poids_v3` / `poidsParDiscipline` modifiés entre t₀ et t ⇒ contrôle **inchangé** | `C-PT:884` | **VALIDÉ** | `l2_e5_controle_test.dart` T6 + Q4/Q6 (`poidsParDiscipline` muté, 4 niveaux mesurés) | — |
 | **L2-5.11** | **T7 — Calibration** : `IaCalibrationRegistry` modifiée ⇒ identité de la confiance **reproduite** | `C-PT:885` | **VALIDÉ** | `l2_e5_controle_test.dart` T7 + Q2/Q4 (confiance à 1e-9) | — |
 | **L2-5.12** | **T8 — Seuils** : `ia_seuils_v1` modifiés ⇒ libellé **reproduit depuis l'instantané** | `C-PT:886` | **VALIDÉ** | `l2_e5_controle_test.dart` T8 + Q2/Q4 (`libelleRang1`) | — |
-| **L2-5.13** | **T9 — `mouvCote` / fenêtre 30 min** : un mouvement **postérieur** à t₀ n'entre **pas** dans le contrôle | `C-PT:887` | **PARTIEL** | `l2_e5_mouvcote_test.dart` P1/P2 + **ARB-51** `l2_e5_arb51_test.dart` A→I + Q8 — **côté moteur SEULEMENT**. Le volet « pronostic VERROUILLÉ » exige `RaccordementT10.appliquerVerrou` **exercé par PMU-3/PMU-5/PMU-7**, non exécutées (§14.6.3). | preuve de raccordement manquante |
+| **L2-5.13** | **T9 — `mouvCote` / fenêtre 30 min** : un mouvement **postérieur** à t₀ n'entre **pas** dans le contrôle | `C-PT:887` | **VALIDÉ** | **Volet moteur** : `l2_e5_mouvcote_test.dart` P1/P2 + **ARB-51** `l2_e5_arb51_test.dart` A→I + Q8. **Volet raccordement** : `l2_e5_arb53_coordinateur_test.dart` — groupes K/L/M/N/O et tests nommés `PMU-2`, `PMU-4`, `PMU-6`, `PMU-7` — plus `l2_e5_cloture_restantes_test.dart` groupe ③ (C1/C2/C3), `l2_e5_arb55_raccordement_test.dart`, `l2_e5_arb55_restauration_test.dart`. | — |
 | **L2-5.14** | **T10 — `_dernierDiagnosticDiscipline`** : non perturbé de façon observable (`[S5]`) | `C-PT:888` | **VALIDÉ** | `l2_e5_controle_test.dart` T10 | — |
 | **L2-5.15** | **T11 — Garde-fou** : altération volontaire d'un paramètre ⇒ le garde-fou **déclenche** | `C-PT:889` | **VALIDÉ** | `l2_e5_controle_test.dart` T11 (falsifiable : intact ⇒ non ; altéré ⇒ oui) | — |
 
@@ -514,13 +514,12 @@ historique de l'état ARB-46, non comme état courant.
 |---|---|---|
 | **VALIDÉ — É2** | **18** | L2-2.1 → L2-2.18, chacune avec preuve citée au §13.4 |
 | **VALIDÉ — É3** | **9** | L2-3.1 → L2-3.9, chacune avec preuve citée au §3.2 et au registre ARB-49 |
-| **VALIDÉ — É5** | **15** | L2-5.1 → L2-5.15, chacune avec preuve **exécutée** citée au §14.6 |
+| **VALIDÉ — É5** | **15** | L2-5.1 → L2-5.15, chacune avec preuve **exécutée** citée au §14.6 — **L2-5.13 incluse** depuis le groupe ③ de `l2_e5_cloture_restantes_test.dart` |
 | **PARTIEL** | **0** | — |
 | **À FAIRE — É6** | **10** | L2-6.1 → L2-6.10 |
 | **TOTAL** | **52** | 18 + 9 + 15 + 10 |
 
-> **⚠️ RE-STATUT DU §6 (tour des raccordements) — LE CHIFFRE 42 / 52 N'EST
-> PLUS MAINTENU, ET VOICI POURQUOI.**
+> **⚠️ RE-STATUT DU §6 (tour des raccordements) — 42 / 52, RÉTABLI PAR MESURE.**
 >
 > La consigne demandait : « Si une exigence dépend d'un raccordement non
 > réalisé, elle doit rester PARTIEL. Ne pas chercher à maintenir
@@ -530,26 +529,45 @@ historique de l'état ARB-46, non comme état courant.
 > | Exigence | Dépend d'un raccordement ? | Statut corrigé |
 > |---|---|---|
 > | L2-5.1 → L2-5.12 | NON — le moteur de contrôle et son instantané sont démontrés par des preuves exécutées indépendantes du chemin applicatif | **VALIDÉ** (12) |
-> | **L2-5.13** | **OUI** — son contrat porte sur l'admissibilité **au niveau du raccordement** (mouvement tardif exclu du pronostic **verrouillé**) ; le verrou n'était pas APPLIQUÉ avant ce tour | **PARTIEL** |
+> | **L2-5.13** | **OUI** — son contrat porte sur l'admissibilité **au niveau du raccordement** (mouvement tardif exclu du pronostic **verrouillé**) ; le verrou est désormais APPLIQUÉ et EXERCÉ | **VALIDÉ** |
 > | **L2-5.14** | NON — le diagnostic de discipline est un effet interne du moteur, mesuré par T10 | **VALIDÉ** |
 > | **L2-5.15** | NON — le garde-fou est falsifiable et mesuré par T11 | **VALIDÉ** |
 >
-> **Décompte corrigé : 41 / 52** (18 É2 + 9 É3 + **14** É5 dont **1 PARTIEL**),
-> reste É6 (10). Le décompte antérieur de 42 comptait L2-5.13 comme VALIDÉ
-> alors que la qualification temporelle n'avait **aucun appelant en
-> production** `[MESURÉ]` : `grep -rn "calculerDisponibiliteT10" lib/` hors
-> `lecture_externe_t0.dart` ne rendait **aucune ligne**.
+> **Décompte rétabli : 42 / 52** (18 É2 + 9 É3 + **15** É5, **aucun PARTIEL**),
+> reste É6 (10).
 >
-> **Ce qui a changé dans ce tour (et ce qui n'a PAS changé).** Les quatre
-> raccordements ont désormais un **service applicatif** adossé au dépôt de
-> **production** (`PontElo.instance.depotPourSauvegarde`) et aux services
-> réels (`DataRefreshService`, `CoteTrackerService`,
-> `DepotPronosticsExternes`) — voir §14.6.2 révisé. Ils sont **écrits et
-> analysés** (`flutter analyze` : 0 erreur, 0 warning), mais **aucune
-> contre-épreuve PMU-1 → PMU-7 n'a encore été exécutée** (§14.6.3). L2-5.13
-> reste donc **PARTIEL** jusqu'à l'exécution de PMU-3/PMU-5/PMU-7.
+> **POURQUOI LE PASSAGE DE 41 → 42 N'EST PAS UNE CORRECTION COSMÉTIQUE.**
 >
-> Décompte antérieur conservé pour l'historique : 42 / 52 (tour `77924e9`).
+> Le décompte de 41 était JUSTE au moment où il a été écrit : il comptait
+> L2-5.13 en PARTIEL parce que **la qualification temporelle n'avait aucun
+> appelant de production** (`[MESURÉ]` : `grep -rn "calculerDisponibiliteT10"
+> lib/` hors `lecture_externe_t0.dart` ne rendait aucune ligne) et qu'aucune
+> contre-épreuve PMU n'était exécutée.
+>
+> Les deux conditions qui fondaient ce PARTIEL ont été **levées par des
+> mesures**, pas par une réécriture du tableau :
+>
+> 1. **Les sept contre-épreuves PMU sont désormais EXÉCUTÉES** — §14.6.3, qui
+>    était périmé, est corrigé et nomme pour chacune le fichier, le groupe et
+>    la ligne.
+> 2. **Le raccordement du verrou sur l'état B est exercé de bout en bout** —
+>    `l2_e5_cloture_restantes_test.dart`, groupe ③ : acquisition PMU par
+>    `DepotPronosticsExternes.conserver` (dépôt réel), qualification CALCULÉE
+>    par `RaccordementT10.qualifierCourse`, actualisation B par
+>    `PersistanceActualisationT0.enregistrer`, verrou par la clôture de
+>    production, puis acquisition TARDIVE. Résultat `[MESURÉ]` :
+>    `+13: All tests passed!`, dont C1/C2/C3.
+>
+> **La preuve discriminante, celle qui interdit de gonfler le chiffre.** Dans
+> ③ C1, l'acquisition tardive est CONSERVÉE (`conserve == true`, PMU-4) mais
+> son effet est nul : l'empreinte ET le contenu de `c56_pronostic_initial`
+> sont **identiques octet pour octet** avant et après, le nombre de lignes
+> `c56_actualisation` est **inchangé**, et une actualisation tentée après le
+> verrou rend nommément `IssueActualisation.apresVerrou`. Un service qui
+> laisserait passer le tardif échouerait sur ces quatre points simultanément.
+>
+> Décompte antérieur conservé pour l'historique : 41 / 52 (tour `77924e9`),
+> 42 / 52 (tour `77924e9` lui-même, avant correction), 27 / 52 (§15).
 
 `[MESURÉ]` Non-régression des cinq harnais É5, une seule exécution :
 `flutter test` sur `l2_e5_controle_test.dart`, `l2_e5_mouvcote_test.dart`,
@@ -927,13 +945,29 @@ démontrés et ne sont comptés dans **aucun** statut validé. Ils restent à fa
 Les **six appelants historiques** ne sont pas modifiés. Aucun écran LOT 3
 n'est touché.
 
-### 14.6.3 — Contre-épreuves PMU (`PMU-1` → `PMU-7`) : **AUCUNE EXÉCUTÉE**
+### 14.6.3 — Contre-épreuves PMU (`PMU-1` → `PMU-7`) : **LES SEPT SONT EXÉCUTÉES**
 
-Les sept contre-épreuves dont les textes figurent au §2 (`PMU-1` → `PMU-7`)
-n'ont **pas** été exécutées dans ce tour. Elles ne sont comptées nulle part.
-Élément de clarification déjà acquis (§14.5) : le verrouillage porte sur le
-**pronostic**, jamais sur l'**acquisition**, et la faculté de parier reste
-indépendante du verrouillage du pronostic.
+> **⚠️ CETTE SECTION ÉTAIT PÉRIMÉE. ELLE EST CORRIGÉE ICI, SANS
+> ARRONDISSEMENT.** Elle affirmait « AUCUNE EXÉCUTÉE ». La mesure dit le
+> contraire : les sept contre-épreuves sont **exercées par des tests
+> exécutés**, et elles le sont depuis le tour des raccordements.
+
+| # | Contre-épreuve | Où elle est EXÉCUTÉE | Résultat mesuré |
+|---|---|---|---|
+| **PMU-1** | pari enregistré ⇒ l'acquisition PMU **continue** | `l2_e5_arb53_coordinateur_test.dart`, groupe **M** (« L'ACQUISITION CONTINUE APRÈS VALIDATION D'UN PARI », l. 1535) | `[MESURÉ]` vert |
+| **PMU-2** | pronostic **évolue** après enregistrement d'un pari, avant T−10 | même fichier, groupe **O** (l. 1733) + test nommé `PMU-2` (l. 1797) | `[MESURÉ]` vert |
+| **PMU-3** | donnée PMU reçue **après T−10** ⇒ pronostic verrouillé **inchangé** | même fichier, groupe **K** (l. 1376) + `l2_e5_cloture_restantes_test.dart` ③ **C1** (acquisition tardive, empreinte et contenu identiques octet pour octet) | `[MESURÉ]` vert |
+| **PMU-4** | donnée post-T−10 **conservée** et exploitable (non détruite) | même fichier, groupe **L** (l. 1436) + test nommé `PMU-4` (l. 1844) + `l2_e5_cloture_restantes_test.dart` ③ **C1** (`tardif.conserve == true`, deux acquisitions relues) | `[MESURÉ]` vert |
+| **PMU-5** | pari enregistré **non modifié** par une donnée tardive | même fichier, groupe **N** (l. 1612) | `[MESURÉ]` vert |
+| **PMU-6** | **arrivées/résultats** officiels toujours récupérés | même fichier, test nommé `PMU-6` (l. 1877) | `[MESURÉ]` vert |
+| **PMU-7** | **égalité exacte T−10** : acquisition admise, verrou non franchi avant | même fichier, test nommé `PMU-7` (l. 1901) + `l2_e5_cloture_restantes_test.dart` ③ **C2** (à T−10 exactement, l'égalité est ADMISE ; une minute après, `apresVerrou`) | `[MESURÉ]` vert |
+
+Élément de clarification déjà acquis (§14.5), et il n'a pas changé : le
+verrouillage porte sur le **pronostic**, jamais sur l'**acquisition**, et la
+faculté de parier reste indépendante du verrouillage du pronostic. C'est
+d'ailleurs ce que `l2_e5_cloture_restantes_test.dart` ③ **C3** mesure : après
+le verrou, trois acquisitions successives d'auteurs distincts restent
+conservées, et le verrou ne bouge pas.
 
 ---
 
