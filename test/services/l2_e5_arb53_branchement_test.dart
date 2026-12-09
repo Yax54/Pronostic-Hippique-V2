@@ -61,28 +61,130 @@ import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
 
 // ─── Identité de la course suivie ──────────────────────────────────────────
 
-String get _dateStr => () {
-      final DateTime n = DateTime.now();
-      return '${n.day.toString().padLeft(2, '0')}'
-          '${n.month.toString().padLeft(2, '0')}'
-          '${n.year}';
-    }();
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ DÉFAUT DE HARNAIS MESURÉ ET CORRIGÉ ICI — UNE SEULE SOURCE TEMPORELLE
+///
+///  La date venait d'un `DateTime.now()`, tandis que le départ des courses de
+///  ce fichier était figé à `'20:00'`. Entre 20:00 et minuit, ce départ est
+///  DÉJÀ PASSÉ, et `RaccordementCycleT0` refuse alors de capturer une référence
+///  (`nonCaptureDepartementNonFutur`) — mesuré à 22:04 sur la suite complète,
+///  vert à 06:18. Ce n'était pas un défaut de production : c'était deux sources
+///  temporelles indépendantes pour une même identité de course.
+///
+///  ✅ Désormais TOUT dérive de [kDepartCourse] : date PMU, date ISO, heure
+///     `HH:mm`, et les frontières T−10 via `ZtCourse.heureDateTime`.
+///  ❌ Aucune assertion, aucun seuil, aucune tolérance, aucun skip modifié.
+/// ═══════════════════════════════════════════════════════════════════════════
+
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ DEUX RÉFÉRENTIELS DISTINCTS, ISSUS D'UNE SEULE LECTURE D'HORLOGE
+///    [MESURÉ] Ce fichier mélange deux natures de date, et les confondre est
+///    précisément ce qui produisait l'échec B1 :
+///
+///    ① IDENTITÉ PMU — la date à laquelle `PmuProvider` interroge et range la
+///       connaissance. Elle vaut `_todayDateStr()` (pmu_provider.dart:76/80),
+///       c'est-à-dire la date du JOUR. Elle n'est pas injectable : le dépôt de
+///       connaissances refuse une donnée annoncée pour une autre date
+///       (`jourIso != dateIso → return`, pmu_provider.dart:593), et la
+///       notification porte cette date-là (l.542/664), JAMAIS celle de la
+///       réunion passée en argument (l.470). Un départ à +24 h porte donc
+///       légitimement J+1 alors que l'identité PMU reste J — les deux sont
+///       vrais en même temps, ce ne sont pas les mêmes objets.
+///
+///    ② RÉFÉRENTIEL DE COURSE — le départ effectivement interprété par
+///       `ZtCourse.heureDateTime` (date PMU `ddmmyyyy` recombinée avec
+///       `HH:mm`). C'est de LUI que se dérivent les frontières T−10, jamais
+///       d'un `DateTime.now()` indépendant.
+///
+///  Une SEULE lecture d'horloge ([kInstantDeReference]) alimente les deux, ce
+///  qui interdit qu'ils divergent — y compris au passage à minuit.
+///
+///  ✅ Aucune assertion, aucun seuil, aucune tolérance, aucun skip modifié.
+/// ═══════════════════════════════════════════════════════════════════════════
+
+/// Instant unique de référence du fichier, ancré sur la minute, lu UNE fois.
+final DateTime kInstantDeReference = () {
+  final DateTime n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, n.hour, n.minute);
+}();
+
+/// ① Date d'IDENTITÉ PMU (`ddmmyyyy`) — celle du jour, comme le provider.
+String get _dateStr =>
+    '${kInstantDeReference.day.toString().padLeft(2, '0')}'
+    '${kInstantDeReference.month.toString().padLeft(2, '0')}'
+    '${kInstantDeReference.year}';
 
 String get _dateIso =>
     '${_dateStr.substring(4, 8)}-${_dateStr.substring(2, 4)}-'
     '${_dateStr.substring(0, 2)}';
 
+/// Décalage du départ de la course suivie, depuis [kInstantDeReference].
+///
+/// ⚠️ +24 h : le départ doit tomber STRICTEMENT dans le futur quel que soit le
+///    moment d'exécution (§`nonCaptureDepartementNonFutur`), et le décalage
+///    d'un jour entier garantit qu'aucune heure de la journée ne le rend passé.
+const Duration kDecalageDepartParDefaut = Duration(hours: 24);
+
+/// ② Instant de départ de la course, dans le référentiel de COURSE.
+final DateTime kDepartCourse = kInstantDeReference.add(kDecalageDepartParDefaut);
+
+/// Identité `ddmmyyyy` du DÉPART — distincte de [_dateStr] (jour d'identité
+/// PMU) dès que le départ franchit minuit.
+String get kDateStrDepart =>
+    '${kDepartCourse.day.toString().padLeft(2, '0')}'
+    '${kDepartCourse.month.toString().padLeft(2, '0')}'
+    '${kDepartCourse.year}';
+
+/// Heure `HH:mm` du départ — dérivée, jamais écrite en dur.
+String get kHeureDepartParDefaut =>
+    '${kDepartCourse.hour.toString().padLeft(2, '0')}:'
+    '${kDepartCourse.minute.toString().padLeft(2, '0')}';
+
+/// Frontière T−10 de la course, calculée DEPUIS `heureDateTime` (point 5 de la
+/// consigne) — donc depuis l'heure réellement interprétée par les modèles.
+DateTime departDeLaCourse({String? heure, String? dateStr}) {
+  final ZtCourse c = ZtCourse(
+    numCourse: kCourse,
+    anchor: 'R${kReunion}C$kCourse',
+    nom: 'PRIX_ARB53_BRANCHEMENT',
+    heure: heure ?? kHeureDepartParDefaut,
+    distance: '2700',
+    prix: '50000',
+    type: 'Trot Attelé',
+    piste: 'Sable',
+    categorie: 'D',
+    isQuinte: true,
+    pronosticZt: const <int>[1, 2, 3],
+    partants: const <ZtPartant>[],
+    dateStr: dateStr ?? kDateStrDepart,
+  );
+  return c.heureDateTime;
+}
+
+DateTime instantEgalT10({String? heure, String? dateStr}) =>
+    departDeLaCourse(heure: heure, dateStr: dateStr)
+        .subtract(const Duration(minutes: 10));
+
+DateTime instantAvantT10({String? heure, String? dateStr}) =>
+    instantEgalT10(heure: heure, dateStr: dateStr)
+        .subtract(const Duration(seconds: 1));
+
+DateTime instantApresT10({String? heure, String? dateStr}) =>
+    instantEgalT10(heure: heure, dateStr: dateStr)
+        .add(const Duration(seconds: 1));
+
 const int kReunion = 2;
 const int kCourse = 3;
 
-/// Timestamp PMU (ms) d'un départ situé [dans] après maintenant.
+/// Timestamp PMU (ms) d'un départ situé [dans] après [kInstantDeReference].
 ///
-/// ⚠️ RELATIF À L'HORLOGE, jamais figé : une date absolue deviendrait un jour
-///    passée, et le contrôle de non-fuite refuserait alors — à juste titre —
-///    une acquisition que le test croit légitime. C'est un fait de calendrier,
-///    pas une régression (défaut déjà mesuré et corrigé ailleurs).
+/// ⚠️ RELATIF À L'INSTANT DE RÉFÉRENCE UNIQUE, jamais un `DateTime.now()`
+///    indépendant : deux lectures d'horloge pour une même course laisseraient
+///    le départ et son identité diverger. Aucune date absolue non plus — elle
+///    deviendrait un jour passé, et le contrôle de non-fuite refuserait alors,
+///    à juste titre, une acquisition que le test croit légitime.
 int _departDans(Duration dans) =>
-    DateTime.now().add(dans).millisecondsSinceEpoch;
+    kInstantDeReference.add(dans).millisecondsSinceEpoch;
 
 /// Course PMU telle que `PmuProvider` la reçoit — l'heure est CONNUE.
 PmuCourse _coursePmu({Duration dans = const Duration(hours: 4)}) => PmuCourse(
@@ -116,7 +218,9 @@ Map<String, Object?> _reponsePronostics({
   String signature = 'DATAHIPPIQUE',
 }) {
   return <String, Object?>{
-    'dateReunion': DateTime.now().millisecondsSinceEpoch,
+    // ★ Même instant de référence : `dateReunion` est la GARDE d'identité
+    //   (pmu_provider.dart:593). Le décaler la ferait refuser à juste titre.
+    'dateReunion': kInstantDeReference.millisecondsSinceEpoch,
     'numeroReunion': numR,
     'numeroCourse': numC,
     'source': 'DATAHIPPIQUE',
@@ -287,7 +391,9 @@ void main() {
       // `selection` vide : `loadEquidiaPronostics` rend `null` sans écrire.
       final EquidiaPronostics? prono = await avecReponsePronostics(
         <String, Object?>{
-          'dateReunion': DateTime.now().millisecondsSinceEpoch,
+          // ★ Même instant de référence : `dateReunion` est la GARDE d'identité
+          //   (pmu_provider.dart:593). Le décaler la ferait refuser à juste titre.
+          'dateReunion': kInstantDeReference.millisecondsSinceEpoch,
           'numeroReunion': kReunion,
           'numeroCourse': kCourse,
           'source': 'DATAHIPPIQUE',
@@ -408,11 +514,13 @@ void main() {
     test('R4-1 — la clôture est ATTEINTE par le service, sans pari ni fiche',
         () async {
       // ── Un T₀ réel, écrit par le cycle transactionnel. ────────────────
+      //    ⚠️ Le départ est dans le référentiel de COURSE ([kDateStrDepart]) :
+      //       c'est cette identité que `ZtCourse.heureDateTime` recombinera.
       final ZtCourse course = ZtCourse(
         numCourse: kCourse,
         anchor: 'R${kReunion}C$kCourse',
         nom: 'PRIX_ARB53_BRANCHEMENT',
-        heure: '20:00',
+        heure: kHeureDepartParDefaut,
         distance: '2700',
         prix: '50000',
         type: 'Trot Attelé',
@@ -447,14 +555,14 @@ void main() {
             gainsDernierAn: (i + 1) * 5000,
           ),
         ),
-        dateStr: _dateStr,
+        dateStr: kDateStrDepart,
       );
 
       final ResultatRaccordementT0 t0 =
           await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         course,
         partantsProduits: IaPronosticEngine.analyserCourse(course),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(t0.issue, IssueRaccordementT0.captureEcrite, reason: '$t0');
 
@@ -472,7 +580,7 @@ void main() {
           code: 'R$kReunion',
           lieu: 'VINCENNES',
           discipline: 'Trot',
-          dateStr: _dateStr,
+          dateStr: kDateStrDepart,
           courses: <ZtCourse>[course],
         ),
       ]);
@@ -508,7 +616,7 @@ void main() {
         numCourse: kCourse,
         anchor: 'R${kReunion}C$kCourse',
         nom: 'PRIX_ARB53_BRANCHEMENT',
-        heure: '20:00',
+        heure: kHeureDepartParDefaut,
         distance: '2700',
         prix: '50000',
         type: 'Trot Attelé',
@@ -517,7 +625,7 @@ void main() {
         isQuinte: true,
         pronosticZt: const <int>[1, 2, 3],
         partants: const <ZtPartant>[],
-        dateStr: _dateStr,
+        dateStr: kDateStrDepart,
       );
 
       DataRefreshService.instance.injecterHorlogeCloturePourTest(
@@ -530,7 +638,7 @@ void main() {
           code: 'R$kReunion',
           lieu: 'VINCENNES',
           discipline: 'Trot',
-          dateStr: _dateStr,
+          dateStr: kDateStrDepart,
           courses: <ZtCourse>[course],
         ),
       ]);

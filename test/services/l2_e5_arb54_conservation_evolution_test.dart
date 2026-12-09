@@ -45,17 +45,50 @@ import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
 //  JEU DE DONNÉES
 // ═══════════════════════════════════════════════════════════════════════════
 
-String get _dateStr => () {
-      final DateTime n = DateTime.now();
-      return '${n.day.toString().padLeft(2, '0')}'
-          '${n.month.toString().padLeft(2, '0')}'
-          '${n.year}';
-    }();
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ DÉFAUT DE HARNAIS MESURÉ — UNE SEULE SOURCE TEMPORELLE
+//
+//  [MESURÉ] `_dateStr` venait d'un `DateTime.now()`, tandis que `_course()`
+//  RECALCULAIT son propre `dateStr` depuis `depart = DateTime.now() + 25 min`.
+//  Entre 23:35 et 23:59, ce départ franchit MINUIT : l'identité de course
+//  (`cleCourseIdentite`) désignait alors J, et la course elle-même J+1. Le
+//  raccordement T₀ ne pouvait plus écrire la référence (`captureEcrite`
+//  observé, cascade d'échecs), alors que rien n'était anormal côté production.
+//
+//  ✅ Désormais TOUT dérive de [kInstantDeReference], lu UNE seule fois :
+//     identité `ddmmyyyy`, identité ISO, heure `HH:mm` du départ, et les
+//     frontières T−10 via `ZtCourse.heureDateTime`.
+//  ❌ Aucune assertion, aucun seuil, aucune tolérance, aucun skip modifié.
+// ═══════════════════════════════════════════════════════════════════════════
 
-String get _dateIso {
-  final String d = _dateStr;
-  return '${d.substring(4, 8)}-${d.substring(2, 4)}-${d.substring(0, 2)}';
-}
+/// Instant unique de référence, ancré sur la minute, lu UNE fois.
+final DateTime kInstantDeReference = () {
+  final DateTime n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, n.hour, n.minute);
+}();
+
+/// Délai entre l'instant de référence et le départ : le départ est donc
+/// STRICTEMENT futur quel que soit le moment d'exécution (§nonCapture…).
+const Duration kDelaiAvantDepart = Duration(minutes: 25);
+
+/// Instant de départ UNIQUE des scénarios — dérivé du même instant.
+final DateTime kDepartCourse = kInstantDeReference.add(kDelaiAvantDepart);
+
+String _ddmmyyyy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
+String _iso(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';
+
+/// Identité `ddmmyyyy` — celle du DÉPART, donc cohérente avec `_course()`.
+String get _dateStr => _ddmmyyyy(kDepartCourse);
+
+/// Identité ISO — même source que [_dateStr].
+String get _dateIso => _iso(kDepartCourse);
 
 const int kReunion = 4;
 const int kCourse = 7;
@@ -213,7 +246,7 @@ void main() {
         await RaccordementCycleT0(depot: depot).capturerSiAbsent(
       course,
       partantsProduits: IaPronosticEngine.analyserCourse(course),
-      instantReference: DateTime.now(),
+      instantReference: kInstantDeReference,
     );
     expect(t0.issue, IssueRaccordementT0.captureEcrite, reason: '$t0');
     final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
@@ -229,7 +262,7 @@ void main() {
   group('ARB-54 §3 — conservation des évolutions (A à G)', () {
     test('A — aucune actualisation antérieure et résultat identique à A : '
         'AUCUNE nouvelle ligne', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
@@ -240,7 +273,7 @@ void main() {
           .enregistrer(
         cleIdentite: cleIdentite,
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       expect(r.issue, IssueActualisation.sansEvolution,
@@ -253,7 +286,7 @@ void main() {
     });
 
     test('B — B différent de A : nouvelle actualisation', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
@@ -269,7 +302,7 @@ void main() {
           .enregistrer(
         cleIdentite: cleIdentite,
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       expect(r.issue, IssueActualisation.ecrite,
@@ -281,7 +314,7 @@ void main() {
 
     test('C — nouveau résultat identique au DERNIER B : AUCUNE nouvelle ligne',
         () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
@@ -294,7 +327,7 @@ void main() {
 
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime ref1 = DateTime.now();
+      final DateTime ref1 = kInstantDeReference;
       final ResultatActualisation b1 = await service.enregistrer(
         cleIdentite: cleIdentite,
         course: course,
@@ -321,13 +354,13 @@ void main() {
 
     test('D — B évolue, puis REVIENT aux valeurs de A : nouvelle actualisation '
         'OBLIGATOIRE', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime ref = DateTime.now();
+      final DateTime ref = kInstantDeReference;
 
       // 1) B évolue : mouvement admissible.
       _injecterMouvement(
@@ -400,13 +433,13 @@ void main() {
 
     test('E — scores modifiés mais classement IDENTIQUE : actualisation '
         'conservée', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime ref = DateTime.now();
+      final DateTime ref = kInstantDeReference;
 
       // Une variation FAIBLE (−15 % → scoreIA 62) sur un partant de rang bas
       // modifie son score normalisé sans bouleverser l'ordre du classement.
@@ -461,13 +494,13 @@ void main() {
 
     test('F — nouvelles informations PMU SANS modification des scores : '
         'aucune nouvelle ligne', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime ref = DateTime.now();
+      final DateTime ref = kInstantDeReference;
 
       _injecterMouvement(
         depart: depart,
@@ -516,13 +549,13 @@ void main() {
 
     test('G — verrou déjà présent : AUCUNE modification, même si le nouveau '
         'résultat diffère', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime ref = DateTime.now();
+      final DateTime ref = kInstantDeReference;
 
       _injecterMouvement(
         depart: depart,
@@ -577,7 +610,7 @@ void main() {
     /// Construit la course et sa cible T−10 EXACTE, depuis l'heure réelle de
     /// la course (`heureDateTime` tronque à la minute).
     Future<({ZtCourse course, DateTime cible})> preparer() async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
       _injecterMouvement(
@@ -640,7 +673,7 @@ void main() {
       // ★ C'EST LE CAS QUE LE §1 EXIGE : une donnée disponible exactement à
       //   T−10 doit pouvoir entrer dans la clôture. L'ordre est donc
       //   « actualisation admissible PUIS verrou », jamais l'inverse.
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 
@@ -690,7 +723,7 @@ void main() {
 
     test('une information POSTÉRIEURE à la limite n\'influence JAMAIS le '
         'pronostic verrouillé', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 25));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
       await capturerA(course);
 

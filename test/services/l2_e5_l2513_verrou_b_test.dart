@@ -56,17 +56,73 @@ import 'package:pronostic_hippique/services/raccordement_t10.dart';
 //  JEU DE DONNÉES
 // ═══════════════════════════════════════════════════════════════════════════
 
-String get _dateStr => () {
-      final DateTime n = DateTime.now();
-      return '${n.day.toString().padLeft(2, '0')}'
-          '${n.month.toString().padLeft(2, '0')}'
-          '${n.year}';
-    }();
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ DÉFAUT DE HARNAIS MESURÉ — UNE SEULE SOURCE TEMPORELLE
+//
+//  [DÉRIVÉ, non déclenché à l'exécution de référence] `_dateStr` venait d'un
+//  `DateTime.now()` (date du JOUR), alors que CHAQUE `_course()` RECALCULAIT son
+//  propre `dateStr` depuis `depart = DateTime.now() + 20 min`. Entre 23:40 et
+//  minuit, ces deux valeurs divergent d'un jour : `cleIdentite` désigne J, la
+//  course désigne J+1, et le raccordement T₀ ne peut plus écrire la référence.
+//  C'est exactement la classe de défaut corrigée et MESURÉE dans
+//  `l2_e5_arb54_conservation_evolution_test.dart` (identique à l'instant près).
+//
+//  ✅ Désormais TOUT dérive de [kInstantDeReference], lu UNE seule fois :
+//     identité `ddmmyyyy`, identité ISO, heure `HH:mm`, frontières T−10 via
+//     `ZtCourse.heureDateTime`. Et l'identité de dépôt est calculée depuis la
+//     COURSE RÉELLEMENT CONSTRUITE ([clePour]), jamais depuis l'horloge : deux
+//     courses de dates différentes ne peuvent plus partager une clé fausse.
+//  ❌ Aucune assertion, aucun seuil, aucune tolérance, aucun skip modifié.
+// ═══════════════════════════════════════════════════════════════════════════
 
-String get _dateIso {
-  final String d = _dateStr;
-  return '${d.substring(4, 8)}-${d.substring(2, 4)}-${d.substring(0, 2)}';
-}
+/// Instant unique de référence, ancré sur la minute, lu UNE fois.
+final DateTime kInstantDeReference = () {
+  final DateTime n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, n.hour, n.minute);
+}();
+
+/// Délai entre l'instant de référence et le départ : le départ est donc
+/// STRICTEMENT futur quel que soit le moment d'exécution (§nonCapture…).
+const Duration kDelaiAvantDepart = Duration(minutes: 20);
+
+/// Décalage entre T₀ (instant de référence) et l'instant des contrôles.
+///
+/// ⚠️ STRICTEMENT positif, et déclaré une fois : ARB-52 exige que
+///    `instant_reference` soit DISTINCT de `instant_t0`. Ancré sur la minute,
+///    l'instant de référence ne porte aucune seconde résiduelle ; c'est donc
+///    cette constante qui produit la distinction, explicitement.
+const Duration kDecalageApresT0 = Duration(seconds: 30);
+
+/// Départ de référence au format natif PMU — jamais une seconde source.
+String get kDateStrDepart => _ddmmyyyy(kDepartCourse);
+
+/// Instant de départ de référence — dérivé du même instant.
+final DateTime kDepartCourse = kInstantDeReference.add(kDelaiAvantDepart);
+
+// Ancre documentaire du format natif PMU : le départ de référence se lit
+// `ddmmyyyy`, tout le reste en dérive par `clePour`/`dateStrDe`.
+String _ddmmyyyy(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}'
+    '${d.month.toString().padLeft(2, '0')}'
+    '${d.year}';
+
+String _isoDeDdmmyyyy(String d) =>
+    '${d.substring(4, 8)}-${d.substring(2, 4)}-${d.substring(0, 2)}';
+
+/// Identité de dépôt d'une course RÉELLEMENT construite.
+///
+/// ⚠️ Jamais `DateTime.now()` : la clé doit décrire la course telle que
+///    `RaccordementCycleT0` la voit, c'est-à-dire `course.dateStr`. C'est la
+///    seule façon d'être certain que la clé et la course parlent du même jour,
+///    y compris quand le départ franchit minuit.
+String clePour(ZtCourse course) => cleCourseIdentite(
+      dateCourse: _isoDeDdmmyyyy(course.dateStr),
+      reunion: kReunion,
+      course: kCourse,
+    );
+
+/// `ddmmyyyy` de la course — pour les `dateStrReunion` qui doivent concorder.
+String dateStrDe(ZtCourse course) => course.dateStr;
 
 const int kReunion = 2;
 const int kCourse = 3;
@@ -189,11 +245,10 @@ void main() {
     expect(d, isNotNull);
     depot = d!;
 
-    cleIdentite = cleCourseIdentite(
-      dateCourse: _dateIso,
-      reunion: kReunion,
-      course: kCourse,
-    );
+    // ★ Identité de référence — dérivée de l'instant UNIQUE, pas de l'horloge
+    //   lue à nouveau. Elle sert aux contrôles négatifs (N1, N4) qui portent
+    //   volontairement sur une course de même identité que [kDepartCourse].
+    cleIdentite = clePour(_course(depart: kDepartCourse));
 
     CoteTrackerService.instance.arreter();
     await CoteTrackerService.instance.viderCachePourResetComplet();
@@ -290,12 +345,16 @@ void main() {
       //  ÉTAPE 1 — CAPTURER LE PRONOSTIC IA INITIAL (état A)
       // ══════════════════════════════════════════════════════════════════
       //
-      // Le départ est placé à 20 minutes de l'horloge, pour que T−10 soit
-      // 10 minutes après elle : on a de la place pour une actualisation
-      // admissible, puis pour le verrou, puis pour un mouvement tardif.
-      final DateTime depart =
-          DateTime.now().add(const Duration(minutes: 20));
+      // Le départ est placé à 20 minutes de l'instant de RÉFÉRENCE (lu une
+      // seule fois, [kDepartCourse]), pour que T−10 soit 10 minutes après lui :
+      // on a de la place pour une actualisation admissible, puis pour le
+      // verrou, puis pour un mouvement tardif. Aucun `DateTime.now()` ici :
+      // l'identité de la course et son départ sortent du MÊME instant.
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
+      // ★ L'identité de dépôt suit la COURSE CONSTRUITE, jamais l'horloge :
+      //   deux courses de dates différentes ne peuvent plus partager une clé.
+      cleIdentite = clePour(course);
 
       // ★ PIÈGE MESURÉ, ET IL VAUT D'ÊTRE NOMMÉ : `ZtCourse.heureDateTime`
       //   reconstruit une heure TRONQUÉE À LA MINUTE. Calculer la cible depuis
@@ -307,13 +366,23 @@ void main() {
       final DateTime cibleT10 =
           departReel.subtract(kFenetreVerrouillageT10);
 
+      // ★ T₀ CAPTURÉ À L'INSTANT DE RÉFÉRENCE, puis toute la suite se déroule
+      //   APRÈS lui. ARB-52 exige trois instants DISTINCTS (T₀, référence,
+      //   cible T−10) : injecter le même instant partout les confondrait et
+      //   ferait tomber — à juste titre — l'assertion de contenuB. Ce n'est
+      //   pas un assouplissement : la ligne du temps devient explicite.
       final ResultatRaccordementT0 t0 =
           await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         course,
         partantsProduits: IaPronosticEngine.analyserCourse(course),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(t0.issue, IssueRaccordementT0.captureEcrite, reason: '$t0');
+
+      // ⚠️ Les secondes ne sont PAS un détail de confort : c'est la seule
+      //    façon d'obtenir « référence STRICTEMENT postérieure à T₀ » quand
+      //    l'instant de référence est ancré sur la minute.
+      final DateTime referenceB = kInstantDeReference.add(kDecalageApresT0);
 
       final Map<String, Object?>? a0 = await t0EnBase();
       expect(a0, isNotNull, reason: '★ A doit exister EN BASE, pas seulement '
@@ -348,7 +417,7 @@ void main() {
         courseKey: _courseKey(depart),
         numero: '1',
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(admissibilite.estAdmissible, isTrue,
           reason: 'le mouvement avant T−10 doit être ADMISSIBLE : '
@@ -363,7 +432,6 @@ void main() {
       //   de déclarer « actualisé » un état B qui serait A recopié.
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
-      final DateTime referenceB = DateTime.now();
 
       // ★ La référence A est RELUE une fois et réutilisée : les deux contrôles
       //   qui suivent doivent porter sur le MÊME instantané, sinon leur écart
@@ -491,7 +559,7 @@ void main() {
         depot: depot,
       ).appliquerCourse(
         course: course,
-        dateStrReunion: _dateStr,
+        dateStrReunion: dateStrDe(course),
         reunion: kReunion,
         instant: cibleT10,
       );
@@ -571,7 +639,7 @@ void main() {
         course,
         (await PersistanceT0(depot).relire(cleIdentite))!,
         mode: ModeControleT0.actualisation,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       for (final String n in <String>['4', '5', '6']) {
@@ -605,7 +673,7 @@ void main() {
       final ResultatActualisation b2 = await service.enregistrer(
         cleIdentite: cleIdentite,
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(b2.issue, IssueActualisation.apresVerrou,
           reason: '★ REFUS STRUCTUREL : ${b2.diagnostic}');
@@ -698,7 +766,7 @@ void main() {
       final ResultatActualisation b3 = await service2.enregistrer(
         cleIdentite: cleIdentite,
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(b3.issue, IssueActualisation.apresVerrou,
           reason: '★ après redémarrage, l\'actualisation tardive est TOUJOURS '
@@ -712,14 +780,17 @@ void main() {
 
     test('N1 — sans référence T₀, aucune actualisation : rien n\'est inventé',
         () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 20));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
+      // ★ L'identité de dépôt suit la COURSE CONSTRUITE, jamais l'horloge :
+      //   deux courses de dates différentes ne peuvent plus partager une clé.
+      cleIdentite = clePour(course);
 
       final ResultatActualisation r = await PersistanceActualisationT0(depot)
           .enregistrer(
         cleIdentite: cleIdentite,
         course: course,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       expect(r.issue, IssueActualisation.sansReferenceT0, reason: '$r');
@@ -729,13 +800,16 @@ void main() {
     });
 
     test('N2 — un instant de référence ANTÉRIEUR à T₀ est refusé', () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 20));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
+      // ★ L'identité de dépôt suit la COURSE CONSTRUITE, jamais l'horloge :
+      //   deux courses de dates différentes ne peuvent plus partager une clé.
+      cleIdentite = clePour(course);
 
       await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         course,
         partantsProduits: IaPronosticEngine.analyserCourse(course),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       final Map<String, Object?>? a = await t0EnBase();
@@ -755,16 +829,19 @@ void main() {
 
     test('N3 — une SECONDE actualisation au MÊME instant est idempotente',
         () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 20));
+      final DateTime depart = kDepartCourse;
       final ZtCourse course = _course(depart: depart);
+      // ★ L'identité de dépôt suit la COURSE CONSTRUITE, jamais l'horloge :
+      //   deux courses de dates différentes ne peuvent plus partager une clé.
+      cleIdentite = clePour(course);
 
       await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         course,
         partantsProduits: IaPronosticEngine.analyserCourse(course),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
-      final DateTime ref = DateTime.now();
+      final DateTime ref = kInstantDeReference;
       final PersistanceActualisationT0 service =
           PersistanceActualisationT0(depot);
 
@@ -807,8 +884,9 @@ void main() {
 
     test('N4 — départ inexploitable : aucune borne, donc aucune écriture',
         () async {
-      final DateTime depart = DateTime.now().add(const Duration(minutes: 20));
+      final DateTime depart = kDepartCourse;
       final ZtCourse courseAvecDepart = _course(depart: depart);
+      cleIdentite = clePour(courseAvecDepart);
 
       // T₀ est écrit AVEC un départ valide (sinon l'identité ne serait pas
       // rattachable), puis la course est présentée avec une date
@@ -816,7 +894,7 @@ void main() {
       await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         courseAvecDepart,
         partantsProduits: IaPronosticEngine.analyserCourse(courseAvecDepart),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       final ZtCourse sentinelle = ZtCourse(
@@ -840,7 +918,7 @@ void main() {
           .enregistrer(
         cleIdentite: cleIdentite,
         course: sentinelle,
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
       expect(r.issue, IssueActualisation.departIndetermine, reason: '$r');
       expect(await compter('c56_actualisation'), 0);
@@ -851,13 +929,16 @@ void main() {
       // Le départ est LOINTAIN : la borne temporelle ne suffirait pas à
       // refuser. C'est donc bien le VERROU qui refuse — et c'est ce que ce
       // contrôle isole.
-      final DateTime depart = DateTime.now().add(const Duration(hours: 3));
+      final DateTime depart = kDepartCourse.add(const Duration(hours: 3));
       final ZtCourse course = _course(depart: depart);
+      // ★ L'identité de dépôt suit la COURSE CONSTRUITE, jamais l'horloge :
+      //   deux courses de dates différentes ne peuvent plus partager une clé.
+      cleIdentite = clePour(course);
 
       await RaccordementCycleT0(depot: depot).capturerSiAbsent(
         course,
         partantsProduits: IaPronosticEngine.analyserCourse(course),
-        instantReference: DateTime.now(),
+        instantReference: kInstantDeReference,
       );
 
       // Verrou posé à T−10 (instant fourni : la décision est datée, pas
@@ -865,7 +946,7 @@ void main() {
       final ResultatCloture v = await ClotureTemporellePronostic(depot: depot)
           .appliquerCourse(
         course: course,
-        dateStrReunion: _dateStr,
+        dateStrReunion: dateStrDe(course),
         reunion: kReunion,
         instant: depart.subtract(kFenetreVerrouillageT10),
       );

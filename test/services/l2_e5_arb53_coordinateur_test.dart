@@ -63,15 +63,86 @@ import 'package:pronostic_hippique/services/raccordement_t10.dart';
 
 // ─── Jeu de données : une course RÉELLE du point de vue des modèles ────────
 
-/// Date de course au format natif PMU (`ddmmyyyy`). Le jour est celui de la
-/// machine de test, mais l'HEURE est choisie tardive : la course est donc
-/// authentiquement à venir, ce dont dépend le garde-fou anti-rétroactif.
-String get _dateStr => () {
-      final DateTime n = DateTime.now();
-      return '${n.day.toString().padLeft(2, '0')}'
-          '${n.month.toString().padLeft(2, '0')}'
-          '${n.year}';
-    }();
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ DÉFAUT DE HARNAIS MESURÉ ET CORRIGÉ ICI — UNE SEULE SOURCE TEMPORELLE
+///
+///  ── CE QUI ÉTAIT FAIT, ET POURQUOI C'ÉTAIT FAUX ───────────────────────────
+///
+///  La date venait d'un `DateTime.now()` (le jour de la machine), tandis que
+///  l'heure du départ était CODÉE EN DUR à `'20:00'`, avec ce commentaire :
+///
+///      « l'HEURE est choisie tardive : la course est donc authentiquement à
+///        venir, ce dont dépend le garde-fou anti-rétroactif »
+///
+///  Cette hypothèse est FAUSSE pendant 4 heures par jour. Entre 20:00 et
+///  minuit, le départ `aujourd'hui 20:00` est DÉJÀ PASSÉ.
+///
+///  ── LA MESURE, SANS AMBIGUÏTÉ `[MESURÉ]` ─────────────────────────────────
+///
+///  Suite complète lancée à 22:04 (fuseau UTC) → 29 échecs dans ce seul
+///  fichier, tous de la même famille :
+///
+///      départ « 2026-12-08T20:00:00.000 » NON POSTÉRIEUR à l'instant de
+///      référence « 2026-12-08T22:04:27 »
+///      → IssueRaccordementT0.nonCaptureDepartementNonFutur
+///      → puis, en cascade, IssueRapprochement.sansReferenceT0
+///
+///  Le MÊME fichier relancé à 06:18 → `+40: All tests passed!`.
+///
+///  Ce n'était donc ni un défaut de production, ni une assertion fausse :
+///  c'était le harnais qui construisait l'identité d'une même course à partir
+///  de DEUX sources indépendantes — la date réelle, l'heure figée.
+///
+///  ── CE QUE LA CORRECTION FAIT, ET CE QU'ELLE NE FAIT PAS ──────────────────
+///
+///  ✅ UN SEUL instant de départ, [kDepartCourse], dont TOUT dérive : la date
+///     PMU (`ddmmyyyy`), la date ISO canonique, l'heure `HH:mm`, et les
+///     frontières T−10 calculées depuis `ZtCourse.heureDateTime` — c'est-à-dire
+///     depuis l'heure EFFECTIVEMENT interprétée par les modèles, pas depuis une
+///     reconstruction parallèle.
+///  ✅ Le départ est placé SUFFISAMMENT loin dans le futur (24 h), donc il
+///     reste futur quel que soit le moment de l'exécution : avant 20:00,
+///     après 20:00, et au passage à minuit.
+///  ❌ Aucune assertion métier n'est touchée ; aucun seuil, aucune tolérance,
+///     aucun skip n'est ajouté. Seule la DONNÉE DE TEST change.
+///  ❌ Aucun code de production n'est modifié, aucune API inventée : les
+///     points d'injection existants (`instantReference:`, `instant:`) sont
+///     utilisés tels quels.
+///
+///  ⚠️ LES HEURES EXPLICITES RESTENT POSSIBLES — et c'est nécessaire : deux
+///     tests éprouvent délibérément une heure fixe dans un contexte contrôlé
+///     (ambiguïté de programme, repli à 18:00). Ils passent `heure:` et
+///     obtiennent la date du MÊME instant, donc leur identité reste cohérente.
+/// ═══════════════════════════════════════════════════════════════════════════
+
+/// HEURE PAR DÉFAUT DU DÉPART, exprimée comme un DÉCALAGE depuis maintenant.
+///
+/// ⚠️ C'est un décalage, PAS une heure de la journée : une heure de la journée
+///    rendrait le départ passé une partie de la journée, ce qui est exactement
+///    le défaut corrigé ci-dessus.
+const Duration kDecalageDepartParDefaut = Duration(hours: 24);
+
+/// Instant de départ UNIQUE du jeu de données, calculé une seule fois.
+///
+/// Il est ancré sur la minute (les heures de course sont stockées à la minute
+/// par le modèle), puis décalé de [kDecalageDepartParDefaut].
+final DateTime kDepartCourse = () {
+  final DateTime n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, n.hour, n.minute)
+      .add(kDecalageDepartParDefaut);
+}();
+
+/// Heure `HH:mm` du départ PAR DÉFAUT — dérivée de [kDepartCourse], jamais
+/// écrite en dur.
+String get kHeureDepartParDefaut =>
+    '${kDepartCourse.hour.toString().padLeft(2, '0')}:'
+    '${kDepartCourse.minute.toString().padLeft(2, '0')}';
+
+/// Date de course au format natif PMU (`ddmmyyyy`), dérivée de [kDepartCourse].
+String get _dateStr =>
+    '${kDepartCourse.day.toString().padLeft(2, '0')}'
+    '${kDepartCourse.month.toString().padLeft(2, '0')}'
+    '${kDepartCourse.year}';
 
 /// Date ISO correspondante — c'est l'identité canonique attendue.
 String get _dateIso {
@@ -107,12 +178,17 @@ ZtPartant _p(int n) => ZtPartant(
       gainsDernierAn: n * 5000,
     );
 
-/// Course de test : 9 partants, départ à 20:00 le jour de la machine.
-ZtCourse _course({String heure = '20:00', int nbPartants = 9}) => ZtCourse(
+/// Course de test : 9 partants, départ à [kHeureDepartParDefaut].
+///
+/// ⚠️ Le défaut de [heure] n'est PLUS une heure de la journée écrite en dur :
+///    c'est l'heure de [kDepartCourse], donc celle d'un départ réellement futur
+///    quelle que soit l'heure d'exécution. Les tests qui éprouvent une heure
+///    FIXE dans un contexte contrôlé continuent de la passer explicitement.
+ZtCourse _course({String? heure, int nbPartants = 9}) => ZtCourse(
       numCourse: kCourse,
       anchor: 'R${kReunion}C$kCourse',
       nom: 'PRIX_ARB53',
-      heure: heure,
+      heure: heure ?? kHeureDepartParDefaut,
       distance: '2700',
       prix: '50000',
       type: 'Trot Attelé',
@@ -125,7 +201,7 @@ ZtCourse _course({String heure = '20:00', int nbPartants = 9}) => ZtCourse(
     );
 
 /// Programme chargé, tel que `DataRefreshService.instance.reunions` le porte.
-List<ZtReunion> _programme({String heure = '20:00', int nbPartants = 9}) =>
+List<ZtReunion> _programme({String? heure, int nbPartants = 9}) =>
     <ZtReunion>[
       ZtReunion(
         code: 'R$kReunion',
@@ -1178,11 +1254,19 @@ void main() {
   //     l'invoque.
   // ═══════════════════════════════════════════════════════════════════════
 
-  /// Départ réel de la course telle que la décrit `_course()` (20:00).
-  DateTime departDeLaCourse({String heure = '20:00'}) => _course(heure: heure)
-      .heureDateTime;
+  /// Départ réel de la course telle que la décrit `_course()`.
+  ///
+  /// ⚠️ LU DEPUIS `ZtCourse.heureDateTime`, c'est-à-dire depuis l'heure
+  ///    EFFECTIVEMENT INTERPRÉTÉE par les modèles (qui recombine `dateStr` et
+  ///    `heure`). Reconstruire une frontière par un calcul parallèle
+  ///    reviendrait à mesurer autre chose que ce que la production lit.
+  DateTime departDeLaCourse({String? heure}) =>
+      _course(heure: heure).heureDateTime;
 
   /// Clôture appliquée au PROGRAMME, avec l'instant fourni.
+  ///
+  /// `instant` est le point d'injection EXISTANT de `appliquerCourse` : aucun
+  /// recours à l'horloge réelle n'est nécessaire, et aucun n'est ajouté.
   Future<ResultatCloture> cloturer({
     required DateTime instant,
     ZtCourse? course,
@@ -1196,17 +1280,17 @@ void main() {
   }
 
   /// Instant situé EXACTEMENT à T−10 du départ de la course.
-  DateTime instantEgalT10({String heure = '20:00'}) =>
+  DateTime instantEgalT10({String? heure}) =>
       departDeLaCourse(heure: heure)
           .subtract(const Duration(minutes: 10));
 
   /// Instant situé 1 minute AVANT T−10 (le pronostic peut encore évoluer).
-  DateTime instantAvantT10({String heure = '20:00'}) => instantEgalT10(
+  DateTime instantAvantT10({String? heure}) => instantEgalT10(
         heure: heure,
       ).subtract(const Duration(minutes: 1));
 
   /// Instant situé 1 minute APRÈS T−10 (le pronostic est figé).
-  DateTime instantApresT10({String heure = '20:00'}) =>
+  DateTime instantApresT10({String? heure}) =>
       instantEgalT10(heure: heure).add(const Duration(minutes: 1));
 
   /// Politique de sélection du pronostic, lue pour mesurer qu'elle ne bouge pas.
