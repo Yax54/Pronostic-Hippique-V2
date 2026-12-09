@@ -233,14 +233,59 @@ class FenetreExplicationAura extends StatelessWidget {
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-                child: explication == null
-                    ? _AucuneTransition(situation: situation)
-                    : _Corps(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (explication == null)
+                      _AucuneTransition(situation: situation)
+                    else
+                      _Corps(
                         explication: explication!,
                         situation: situation,
-                        cleIdentite: cleIdentite,
+                      ),
+
+                    // ═══════════════════════════════════════════════════
+                    //  ★ CHANTIER 56 / LOT 3 / É9 — BRIQUE 3 + §1.2
+                    //
+                    //  LA CONSULTATION DES ARCHIVES EST HORS DU
+                    //  BRANCHEMENT, ET C'EST LA CORRECTION.
+                    //
+                    //  DÉFAUT MESURÉ, AVANT CETTE CORRECTION : la section
+                    //  était placée DANS `_Corps`, qui n'est construit que
+                    //  si `explication != null`. Or `explication` vaut
+                    //  `null` dès qu'un cheval n'a AUCUNE transition
+                    //  conservée — c'est-à-dire, très souvent, un cheval
+                    //  sans aura. Conséquence : pour tous ces chevaux, la
+                    //  consultation des deux pronostics historiques et de
+                    //  la conservation était INACCESSIBLE.
+                    //
+                    //  La consultation des pronostics historiques ne doit
+                    //  donc PAS dépendre de l'existence d'une aura. Elle
+                    //  est désormais rendue ici, une seule fois, quel que
+                    //  soit l'état de l'explication.
+                    //
+                    //  ⚠️ Lecture seule : aucune purge, aucune écriture.
+                    //  ⚠️ Aucune transition n'est reconstruite.
+                    // ═══════════════════════════════════════════════════
+                    if (cleIdentite != null && cleIdentite!.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 14),
+                      Divider(
+                          height: 1, color: theme.colorScheme.outlineVariant),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Conservation et archives',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ConsultationConservation(
+                        cleIdentite: cleIdentite!,
                         titreCourse: titreCourse,
                       ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -361,32 +406,15 @@ class _AucuneTransition extends StatelessWidget {
 }
 
 class _Corps extends StatelessWidget {
-  const _Corps({
-    required this.explication,
-    required this.situation,
-    this.cleIdentite,
-    this.titreCourse,
-  });
+  const _Corps({required this.explication, required this.situation});
 
   final ExplicationCheval explication;
   final SituationComparaison? situation;
-
-  /// ★ É9 / brique 3 — clé d'identité, pour la consultation de conservation.
-  final String? cleIdentite;
-
-  final String? titreCourse;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final MotifAura? courant = explication.motifCourant;
-
-    //   ★ É9 / brique 3 — la clé d'identité, normalisée UNE fois : une clé
-    //     vide vaut absente, et la section de conservation n'est alors pas
-    //     affichée du tout (aucune section vide, aucun message parasite).
-    final String? brut = cleIdentite;
-    final String? cleIdentiteLocal =
-        (brut == null || brut.isEmpty) ? null : brut;
     final Aura auraCourante = courant == MotifAura.ameliorationIndividuelleDemontree
         ? Aura.jaune
         : courant == MotifAura.degradationIndividuelleDemontree
@@ -493,35 +521,6 @@ class _Corps extends StatelessWidget {
           ],
         ),
 
-        const SizedBox(height: 14),
-        // ★ CHANTIER 56 / LOT 3 / É9 — BRIQUE 3 : LA CONSULTATION DES ARCHIVES.
-        //
-        //   Ce panneau montre l'HISTORIQUE des transitions ci-dessus. Il donne
-        //   désormais aussi accès à la qualification de CONSERVATION de la
-        //   course, lue par le service d'É7 `ConservationComparativeT0` — qui
-        //   n'avait, avant ce raccordement, AUCUN consommateur applicatif.
-        //
-        //   ⚠️ Lecture seule : aucune purge, aucune écriture, aucune
-        //      suppression. Le service ne supprime jamais rien, et cette
-        //      fenêtre ne fait que publier son verdict.
-        //   ⚠️ Aucune transition n'est reconstruite : l'historique affiché
-        //      reste celui des états réellement conservés.
-        if (cleIdentiteLocal != null) ...<Widget>[
-          Divider(height: 1, color: theme.colorScheme.outlineVariant),
-          const SizedBox(height: 12),
-          Text(
-            'Conservation et archives',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ConsultationConservation(
-            cleIdentite: cleIdentiteLocal,
-            titreCourse: titreCourse,
-          ),
-          const SizedBox(height: 12),
-        ],
         const SizedBox(height: 10),
         //   §20 : la traçabilité est ANNONCÉE, pas seulement implicite.
         Text(
