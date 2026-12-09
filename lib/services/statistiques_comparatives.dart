@@ -417,6 +417,196 @@ class StatistiquesComparatives {
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  //  1.bis LES DEUX RÉFÉRENCES PMU — RÈGLE TEMPORELLE STRICTE
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Lit une référence PMU conservée dans `c56_reference_externe`.
+  ///
+  /// ── LA RÈGLE, ET POURQUOI ELLE EST STRICTE ────────────────────────────
+  ///
+  ///   Le classement PMU de la référence [pmuT0] est celui qui était
+  ///   DISPONIBLE À T₀, c'est-à-dire acquis AU PLUS TARD à `instant_t0`.
+  ///   Celui de [pmuT10] est celui qui était disponible AU VERROU, c'est-à-dire
+  ///   acquis avant `heure_depart − 10 min`, ce que la colonne
+  ///   `disponible_avant_t10` établit déjà (`true` / `false` / `null`).
+  ///
+  ///   ⚠️ CONSÉQUENCE, ET C'EST LE POINT DÉLICAT :
+  ///      on ne remplace JAMAIS une référence manquante par une référence plus
+  ///      récente. Si la seule acquisition conservée date de T−3, elle ne peut
+  ///      PAS servir de `pmuT0` : à T₀ elle n'existait pas encore. Le service
+  ///      rend alors `null`, et l'indisponibilité est publiée telle quelle.
+  ///
+  ///   ⚠️ On n'exige PAS `acquis_le == instant_t0` : une acquisition antérieure
+  ///      à T₀ était, elle aussi, disponible à T₀. L'exigence porte sur `<=`.
+  ///
+  /// ── CE QUE CETTE LECTURE NE FAIT PAS ──────────────────────────────────
+  ///
+  ///   • aucun recalcul : `classement` est lu tel que conservé (liste de
+  ///     numéros, dans l'ordre publié par la source) ;
+  ///   • aucune sélection par `retenu` : `retenu` dit si la référence a été
+  ///     RETENUE pour le verrou, ce qui est une autre question. Un classement
+  ///     non retenu reste un classement PMU réel, consultable ;
+  ///   • aucune reconstruction : une référence absente reste absente.
+  ///
+  /// ── POURQUOI `auteur` N'EST PAS FILTRÉ ────────────────────────────────
+  ///
+  ///   Filtrer sur un auteur précis supposerait de connaître celui qui fait
+  ///   foi, ce qui n'est établi nulle part dans le schéma. Filtrer au hasard
+  ///   sélectionnerait une source arbitraire. On prend donc la référence la
+  ///   PLUS RÉCENTE qui satisfait la contrainte temporelle, et l'auteur retenu
+  ///   est PUBLIÉ dans l'état (`auteurSource`) pour que le lecteur sache de
+  ///   quelle source il s'agit.
+  Future<EtatPronostic?> lireReferencePmu({
+    required String cleIdentite,
+    required ReferenceTemporelle reference,
+  }) async {
+    if (reference != ReferenceTemporelle.pmuT0 &&
+        reference != ReferenceTemporelle.pmuT10) {
+      throw ArgumentError.value(
+        reference,
+        'reference',
+        'lireReferencePmu ne sert que pmuT0 et pmuT10 ; '
+            'iaInitialeT0 et iaPmuT10 ont leurs propres lectures',
+      );
+    }
+
+    //   L'instant T₀ est nécessaire aux deux règles : pour pmuT0 c'est la
+    //   borne, pour pmuT10 c'est le départ qui détermine le verrou.
+    final List<Map<String, Object?>> entete =
+        await _depot.requeteBruteParametree(
+      'SELECT p.id, p.instant_t0, p.heure_depart '
+      'FROM c56_pronostic_initial p WHERE p.cle_identite = ? LIMIT 1',
+      <Object?>[cleIdentite],
+    );
+    if (entete.isEmpty) return null;
+
+    final String? idInitial = entete.first['id'] as String?;
+    if (idInitial == null || idInitial.isEmpty) return null;
+
+    final DateTime? instantT0 = _dateDepuis(entete.first['instant_t0']);
+    if (instantT0 == null) {
+      //   Sans T₀, la contrainte temporelle n'est pas vérifiable. On ne
+      //   publie donc RIEN : une référence non vérifiée temporellement serait
+      //   exactement la fuite que la consigne interdit.
+      return null;
+    }
+
+    final List<Map<String, Object?>> lignes =
+        await _depot.requeteBruteParametree(
+      'SELECT auteur, classement, acquis_le, disponible_avant_t10 '
+      'FROM c56_reference_externe '
+      'WHERE id_pronostic_initial = ? '
+      'ORDER BY acquis_le DESC',
+      <Object?>[idInitial],
+    );
+
+    for (final Map<String, Object?> l in lignes) {
+      final DateTime? acquisLe = _dateDepuis(l['acquis_le']);
+      if (acquisLe == null) continue;
+
+      if (reference == ReferenceTemporelle.pmuT0) {
+        //   ⚠️ STRICTEMENT `<=` T₀. Une acquisition postérieure à T₀ ne peut
+        //      pas être la référence de T₀ — on passe à la suivante, et s'il
+        //      n'y en a pas, on rend `null`.
+        if (acquisLe.isAfter(instantT0)) continue;
+      } else {
+        //   pmuT10 : la colonne `disponible_avant_t10` fait foi. Elle est
+        //   tri-état ; seul `1` satisfait la contrainte. `null` (information
+        //   absente) n'est PAS traité comme `1`.
+        final Object? dispo = l['disponible_avant_t10'];
+        if (dispo is! int || dispo != 1) continue;
+      }
+
+      final List<ZtPartant> classement =
+          _classementDepuisListeNumeros(l['classement']);
+      if (classement.isEmpty) continue;
+
+      return EtatPronostic(
+        cleIdentite: cleIdentite,
+        reference: reference,
+        classement: classement,
+        instant: acquisLe.toUtc().toIso8601String(),
+      );
+    }
+
+    return null;
+  }
+
+  /// Les deux références PMU d'une course, chacune avec son indisponibilité
+  /// propre.
+  ///
+  /// ⚠️ Les deux sont rendues SÉPARÉMENT : une course peut avoir une référence
+  ///    à T₀ et aucune à T−10, ou l'inverse. Un `null` global masquerait cette
+  ///    distinction.
+  Future<Map<ReferenceTemporelle, EtatPronostic?>> lireReferencesPmu(
+      String cleIdentite) async {
+    return <ReferenceTemporelle, EtatPronostic?>{
+      ReferenceTemporelle.pmuT0: await lireReferencePmu(
+        cleIdentite: cleIdentite,
+        reference: ReferenceTemporelle.pmuT0,
+      ),
+      ReferenceTemporelle.pmuT10: await lireReferencePmu(
+        cleIdentite: cleIdentite,
+        reference: ReferenceTemporelle.pmuT10,
+      ),
+    };
+  }
+
+  /// Les QUATRE références d'une course, chacune avec sa disponibilité.
+  Future<Map<ReferenceTemporelle, EtatPronostic?>> lireQuatreReferences(
+      String cleIdentite) async {
+    final Map<ReferenceTemporelle, EtatPronostic?> pmu =
+        await lireReferencesPmu(cleIdentite);
+    return <ReferenceTemporelle, EtatPronostic?>{
+      ReferenceTemporelle.iaInitialeT0: await lireEtatB(cleIdentite),
+      ReferenceTemporelle.pmuT0: pmu[ReferenceTemporelle.pmuT0],
+      ReferenceTemporelle.iaPmuT10: await lireDernierEtatS(cleIdentite),
+      ReferenceTemporelle.pmuT10: pmu[ReferenceTemporelle.pmuT10],
+    };
+  }
+
+  /// Lit `classement` de `c56_reference_externe`.
+  ///
+  /// ⚠️ FORMAT RÉEL, VÉRIFIÉ À LA SOURCE : ce n'est PAS du JSON. Le producteur
+  ///    écrit `classement.join(',')` (`cleClassement`,
+  ///    `lecture_externe_t0.dart:497`) — donc `"3,7,1"`.
+  ///
+  ///    Un premier jet de ce décodeur supposait une liste JSON. Il aurait rendu
+  ///    un classement VIDE sur toute base réelle, et l'indisponibilité aurait
+  ///    été publiée à tort. Le format est donc décodé pour ce qu'il est.
+  ///
+  /// ⚠️ L'ordre de la chaîne EST l'ordre du classement publié : elle n'est
+  ///    jamais retriée. Aucun rang n'est recalculé, aucun cheval n'est ajouté.
+  List<ZtPartant> _classementDepuisListeNumeros(Object? brut) {
+    if (brut is! String) return const <ZtPartant>[];
+    final String texte = brut.trim();
+    if (texte.isEmpty) return const <ZtPartant>[];
+
+    final List<ZtPartant> out = <ZtPartant>[];
+    for (final String morceau in texte.split(',')) {
+      final String num = morceau.trim();
+      if (num.isEmpty) continue;
+      //   Un numéro doit être un entier strictement positif. Toute autre
+      //   valeur est ignorée plutôt que convertie : on ne fabrique pas un
+      //   partant à partir d'une chaîne illisible.
+      final int? n = int.tryParse(num);
+      if (n == null || n <= 0) continue;
+      out.add(_partant(numero: num));
+    }
+    return out;
+  }
+
+  /// Convertit un horodatage conservé en `DateTime`, ou `null`.
+  ///
+  /// ⚠️ `null` n'est jamais remplacé par « maintenant » : un horodatage
+  ///    illisible rend la contrainte temporelle invérifiable, et
+  ///    l'invérifiable ne doit pas passer pour vérifié.
+  static DateTime? _dateDepuis(Object? brut) {
+    if (brut is! String || brut.isEmpty) return null;
+    return DateTime.tryParse(brut);
+  }
+
   /// Extrait le classement d'un contenu d'actualisation, tel que conservé.
   ///
   /// ⚠️ AUCUN RECALCUL : on lit `numero` et `rang`, rien d'autre. Les scores
