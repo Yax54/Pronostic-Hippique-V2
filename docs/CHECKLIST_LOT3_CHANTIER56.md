@@ -158,6 +158,44 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 > `deplacementMecanique`, `scoreSansEffetSurRang`, `nonDeterminee`) sont **déjà livrés par É7**
 > (§2.3.1). É8 devra les **consommer**, non les redéfinir.
 
+### 3.bis — Réserves `É8-R1` / `É8-R2` / `É8-R3` : levées par la mesure
+
+| Réserve | Ce qui était en cause | Défaut mesuré | Correction | Statut |
+|---|---|---|---|---|
+| **É8-R1** | Une écriture nominative non qualifiée pouvait écraser une identité authentique | `MESURE_R1 nom_attribue=CHEVAL_ETRANGER place_lue=9 verdict=ECRASE` → après correction `verdict=PRESERVE place_lue=1` `[MESURÉ]` | Qualification D-11 réutilisée (`fournisseur` > `composite` > `provisoire`) : `corpus_performances.dart` porte désormais `_EntreeNom{nom, idFournisseur}` ; `zone_turf_service.dart` transmet `idCheval` (déjà publié 471/471 partants, **dans la même réponse**) | **LEVÉE** |
+| **É8-R2** | Aucune preuve de durabilité de la conservation nominative | Deux harnais étaient **faux** (voir 3.ter) | 6 contre-épreuves D1–D6, exécutées sur le **véritable** dépôt SQLite | **LEVÉE** |
+| **É8-R3** | Sauvegarde complète non revérifiée après modification du code | — | Archive `LOT3_E8_R1R2_COMPLET_20261209_190552.tar.gz` : 81 488 087 o, SHA-256 `d1d83d03…b5244a`, 1 651 entrées, `gzip -t` OK, **restauration réelle** (1 567 fichiers, 598 commits, HEAD `abac01a`, 0 modification) `[MESURÉ]` | **LEVÉE** |
+
+### 3.ter — Harnais d'É8 corrigés (défauts de MESURE, pas de production)
+
+Ces trois défauts ne touchaient **aucun** code de production : ils rendaient les preuves invalides. Ils sont consignés parce qu'ils ont été mesurés, pas supposés.
+
+| # | Défaut du harnais | Ce qu'il produisait | Correction |
+|---|---|---|---|
+| H1 | D1 **supprimait la base SQLite** pour « simuler » le reset | Une preuve qui ne correspondait à aucun parcours réel : `reinitialiserComplet()` n'efface que des clés `SharedPreferences` (`_toutesLesCles`, `backup_service.dart:840`, 11 groupes, **aucune table SQLite**) `[MESURÉ]` | D1 exerce le **véritable** `reinitialiserComplet()`, sans jamais supprimer la base |
+| H2 | Le faux `PathProvider` ne fournissait pas `getApplicationSupportPath` | `[PontElo] ⚠️ ouverture impossible (UnimplementedError: getApplicationSupportPath() has not been implemented.) — repli sur SharedPreferences` : D2/D3/D5 « réussissaient » en mesurant **un autre stockage que SQLite** `[MESURÉ]` | `getApplicationSupportPath` ajouté ; **précondition `exigerDepotSqliteReel()`** (fichier de base sur disque + table `observations` interrogeable par SQL + identité d'instance du dépôt) |
+| H3 | D4 assertait `ecrit == true` | Le contrat documenté (`corpus_performances.dart:376-382`) est que `false` = « aucune nouvelle information », et `true` = « écriture demandée et acceptée ». **Aucune des deux valeurs ne décrit l'état persisté** `[MESURÉ]` | Assertion retirée ; la mesure porte sur le **contenu lu par SQL direct** |
+| H4 | D4 croyait observer un état « pendant le vol » | Un `Future` Dart **ne s'exécute pas en parallèle** : ne pas l'attendre ne fait que différer la même instruction. Ce n'était donc pas une interruption `[MESURÉ]` | Une **véritable** interruption avant validation est provoquée : écriture dans une unité de travail, ligne **mesurée visible dedans**, puis unité **abandonnée** |
+
+> **Ce qui n'a pas été fait, et ne doit pas être présenté comme fait** : aucune correction de production n'a été appliquée au titre de `É8-R2`. Le mécanisme nominal (fusion + `UNIQUE(empreinte)` + `ConflictAlgorithm.ignore`) a résisté aux six contre-épreuves **sans** être modifié.
+
+### 3.quater — Les six contre-épreuves de durabilité (résultats mesurés)
+
+| # | Contre-épreuve | Ce qu'elle démontre | Résultat |
+|---|---|---|---|
+| **D1** | Compositions permanentes vs **véritable** `reinitialiserComplet()` | Les compositions survivent au reset (elles sont dans `observations`, `kTablesPermanentes`) ; le reset n'écrit ni ne supprime aucune ligne ; une acquisition ancienne non qualifiée ne dégrade pas une identité ; une acquisition qualifiée **contradictoire** ne substitue pas (Q6) ; une information **complémentaire** est conservée et qualifiée | `[MESURÉ]` vert |
+| **D2** | Export production → perte totale → `restaurerDepuisContenu` | 16 noms + leurs qualifications survivent au cycle complet | `[MESURÉ]` vert |
+| **D3** | Export d'un dépôt → restauration dans un **AUTRE** dépôt (autre appareil simulé) | Conservation effective hors du dépôt d'origine, qualifications comprises ; aucun contrôle manuel par appareil | `[MESURÉ]` vert |
+| **D4** | **Interruption réelle avant validation** | ① état initial intègre (`PRAGMA integrity_check` = `ok`) ; ② écriture non attendue ⇒ jamais d'état partiel ; ③ **écriture mesurée visible dans l'unité de travail, puis unité abandonnée ⇒ AUCUNE trace, état antérieur conservé** ; ④ la même écriture **validée** est réellement conservée ; ⑤ reprise **idempotente** (aucun doublon) ; ⑥ composition finale complète ; ⑦ aucun contenu dupliqué (`COUNT(DISTINCT empreinte)` = `COUNT(*)`) ; ⑧ identités authentiques intactes | `[MESURÉ]` vert |
+| **D5** | Écriture **obsolète** postérieure à une restauration | Ne détruit pas l'état restauré ; une écriture qualifiée d'un **autre** cheval ne substitue pas (D-11) | `[MESURÉ]` vert |
+| **D6** | **Concurrence complémentaire répétée + atomicité** | 30 courses distinctes × 2 acquisitions simultanées complémentaires (numéros impairs qualifiés / pairs non qualifiés) : union **exacte** (comparaison map à map, pas seulement une taille), intégrité SQL et absence de doublon d'empreinte **à chaque itération**, qualification préservée ; puis **6 écrivains simultanés** sur des numéros disjoints, répétés sur **5 courses** : aucune perte, aucune ligne fragmentaire, `PRAGMA integrity_check` = `ok` | `[MESURÉ]` vert |
+
+**Décompte de D6** `[MESURÉ]` : 30 itérations × 2 écrivains + 30 contrôles d'intégrité, puis 5 rotations × 6 écrivains simultanés, soit **35 situations concurrentes distinctes**, toutes sans perte. Aucune correction de production n'a été nécessaire : le défaut de perte **n'a pas été démontré**, et le §3 interdit de modifier le mécanisme sans défaut réel.
+
+**Ce que D4 ne prouve PAS, et qu'il ne faut pas prétendre** `[NON MESURABLE]` : si le **processus** est tué pendant la transaction, la composition en cours n'est pas conservée. Aucune API ne peut promettre le contraire. C'est l'**idempotence** qui rattrape l'interruption à la prochaine acquisition, pas une boucle de reprise.
+
+**Note d'exécution** `[MESURÉ]` : les six contre-épreuves s'exécutent sans **aucune** occurrence de « repli sur SharedPreferences » ni de « ouverture impossible », et produisent 10 ouvertures réelles du dépôt (`[PontElo] ✅ dépôt structuré ouvert : /tmp/l3_e8_durabilite_*/base/pronostic.db`).
+
 ---
 
 ## 4. É9 — Intégration complète (§16 à §20) — `NON ENGAGÉ`
@@ -180,10 +218,13 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 | 5.1 | `flutter analyze` global | `100 issues found` — identique à la référence LOT 2, **0 nouveau** `[MESURÉ]` |
 | 5.2 | `flutter analyze` sur les 2 fichiers É7 | `No issues found!` `[MESURÉ]` |
 | 5.3 | Tests ciblés É7 | `+10 : All tests passed!` `[MESURÉ]` |
-| 5.4 | Suite complète de non-régression (É7) | **`+5756 ~1 : All tests passed!`**, `EXIT=0` `[MESURÉ]` |
-| 5.5 | Tests É8 service | **`+21 : All tests passed!`** `[MESURÉ]` |
+| 5.4 | Suite complète de non-régression (clôture É8) | **`+5822 ~1 : All tests passed!`**, `EXIT=0` `[MESURÉ]` |
+| 5.5 | Tests É8 service (auras) | **`+21 : All tests passed!`** `[MESURÉ]` |
 | 5.6 | Tests É8 widgets | **`+14 : All tests passed!`** `[MESURÉ]` |
-| 5.7 | Tests É8 conservation nominative | **`+14 : All tests passed!`** `[MESURÉ]` |
+| 5.7 | Tests É8 conservation nominative | **`+16 : All tests passed!`** `[MESURÉ]` — 14 d'origine + ⑧quater + ⑧quinquies |
+| 5.7bis | Tests É8 **qualification nominale** (`É8-R1`) | **`+9 : All tests passed!`** `[MESURÉ]` — Q1–Q7bis |
+| 5.7ter | Tests É8 **durabilité nominale** (`É8-R2`) | **`+6 : All tests passed!`** `[MESURÉ]` — D1–D6, sur le **véritable** dépôt SQLite |
+| 5.7quater | Tests É8 absence de dérive | **`+7 : All tests passed!`** `[MESURÉ]` |
 | 5.8 | Restauration 13/11 (débit mesuré) | **8 289 ms** projet / **8 201 ms** É7 `95d9223` `[MESURÉ]` |
 | 5.9 | Vérifications Android réelles | `AUCUNE` `[NON MESURABLE]` en sandbox — à faire sur appareil |
 
@@ -191,11 +232,20 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 
 | Élément | Valeur | Interprétation |
 |---|---|---|
-| Référence LOT 2 | `+5746 ~1` | Base de comparaison `[MESURÉ]` |
-| Résultat LOT 3 (ce tour) | `+5756 ~1` | `[MESURÉ]` |
-| **Delta** | **+10** | **Exactement les 10 tests d'É7** `[DÉRIVÉ]` |
+| Référence (clôture É7) | `+5756 ~1` | Base de comparaison `[MESURÉ]` |
+| É8 livré à la référence 5805 | `+49` | conservation 14 + affichage 14 + auras 21 `[MESURÉ]` |
+| **Référence validée avant `É8-R1`/`É8-R2`** | **`+5805 ~1`** | Base de la consigne `[MESURÉ]` |
+| `l3_e8_qualification_nominale_test.dart` | **+9** | Q1–Q7bis, **fichier neuf** `[MESURÉ]` |
+| `l3_e8_durabilite_nominale_test.dart` | **+6** | D1–D6, **fichier neuf** `[MESURÉ]` |
+| `l3_e8_conservation_nominative_test.dart` | **+2** | ⑧ réécrit + ⑧quater + ⑧quinquies (14 → 16) `[MESURÉ]` |
+| **Résultat mesuré (clôture É8)** | **`+5822 ~1`** | `[MESURÉ]` |
+| **Delta depuis 5805** | **+17** | = 9 + 6 + 2, **exactement** les tests ajoutés `[DÉRIVÉ puis MESURÉ]` |
 | Échecs | `0` | Aucune régression `[MESURÉ]` |
-| `~1` (skip) | `1` | Skip **historique** `a26_coexistence_bareme_test.dart` — **préservé** `[MESURÉ]` |
+| `~1` (skip) | `1` | Skip **historique** dans `a26_coexistence_bareme_test.dart` (A26-COEX-2.2) — **préservé, toujours un seul** `[MESURÉ]` |
+
+> **Vérification du décompte** : `5805 + 9 + 6 + 2 = 5822`. Le résultat mesuré est **exactement** 5822.
+> Aucun test historique supprimé, aucun skip ajouté, aucune assertion affaiblie : le delta est
+> intégralement attribuable aux trois apports ci-dessus `[MESURÉ]`.
 
 ---
 
@@ -211,6 +261,9 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 | R7 | Nom **historique** d'une course jamais acquise avec composition | `NON MESURABLE` — affichage « Nom indisponible », aucune récupération rétroactive |
 | R8 | Conservation nominative **avant** tout `_chargerPartants` (courses déjà en base) | `NON MESURABLE` — aucune reconstruction rétroactive, par décision |
 | R6 | Aucun push GitHub n'a été effectué | §23 — commit local uniquement |
+| É8-R1 | ~~écrasement d'identité authentique~~ | **LEVÉE** — défaut mesuré (`verdict=ECRASE`) puis corrigé (`verdict=PRESERVE`), 9 contre-épreuves |
+| É8-R2 | ~~aucune preuve de durabilité~~ | **LEVÉE** — D1–D6 sur le véritable dépôt SQLite, 3 harnais faux corrigés et consignés |
+| É8-R3 | ~~sauvegarde complète non revérifiée~~ | **LEVÉE** — archive 81 488 087 o, SHA-256 `d1d83d03…b5244a`, restauration réelle vérifiée |
 
 ---
 
