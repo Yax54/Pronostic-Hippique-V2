@@ -49,9 +49,19 @@
 library;
 
 import '../data/connaissances/_adapters/depot_sqlite.dart';
-import '../models/zt_models.dart';
+import '../models/zt_models.dart' show ZtPartant;
 import 'arrivee_officielle_service.dart';
-import 'mesure_m1_m2_m3.dart';
+import 'gain_pmu_types.dart' show EtatGain;
+import 'mesure_m1_m2_m3.dart'
+    show EntreeMesure, IndicateurPerformance, MesureM1M2M3, MesuresM1M2M3;
+import 'moteur_gain_pmu.dart' show VerdictGain;
+import 'resolution_gain_ticket_pmu.dart'
+    show
+        ResultatOfficielCourse,
+        TicketAGainResoudre,
+        resoudreGainTicketDepuisDonnees;
+import 'resultat_officiel_repository.dart'
+    show EntreeResultatOfficiel, ResultatOfficielRepository;
 
 /// Une référence temporelle du contrat (§12).
 ///
@@ -120,6 +130,157 @@ class MesureIndisponible {
 
   @override
   String toString() => 'MesureIndisponible($cause)';
+}
+
+/// Le résultat d'une simulation comparative : soit une valeur, soit une
+/// INDISPONIBILITÉ MOTIVÉE.
+///
+/// ⚠️ Pourquoi une classe plutôt qu'un simple `double?` : « pas de gain »
+///    (`0.0`, un fait établi par le moteur) et « gain non déterminé » (aucune
+///    conclusion possible) sont deux choses différentes. Les confondre
+///    reviendrait à compter un cheval non-partant comme un échec de pronostic.
+class ResultatSimule<T> {
+  const ResultatSimule.disponible(this.valeur) : motifIndisponibilite = null;
+
+  const ResultatSimule.indisponible(String this.motifIndisponibilite)
+      : valeur = null;
+
+  final T? valeur;
+  final String? motifIndisponibilite;
+
+  bool get estDisponible => motifIndisponibilite == null;
+
+  @override
+  String toString() => estDisponible
+      ? 'ResultatSimule.disponible($valeur)'
+      : 'ResultatSimule.indisponible($motifIndisponibilite)';
+}
+
+/// L'issue d'une course pour une sélection donnée, sous une règle de pari
+/// explicitement nommée et une mise identique.
+///
+/// ⚠️ CE N'EST PAS UN GAIN ENCAISSÉ. Aucun ticket de ce type n'a forcément été
+///    joué. C'est le résultat qu'AURAIT produit la sélection si elle avait été
+///    jouée à cette mise, selon les rapports officiels réellement publiés.
+class ResultatSimulationPari {
+  const ResultatSimulationPari({
+    required this.libelleTypePari,
+    required this.numerosJoues,
+    required this.miseParCourse,
+    required this.montantReverse,
+    required this.montantGagne,
+    required this.montantRembourse,
+    required this.etat,
+  });
+
+  /// Libellé EXACT passé au moteur unique (`'Quinté+'`, `'Tiercé'`…).
+  final String libelleTypePari;
+
+  final List<int> numerosJoues;
+
+  /// Mise identique pour toutes les courses comparées — condition de
+  /// comparabilité. Elle est FOURNIE par l'appelant, jamais inventée ici.
+  final double miseParCourse;
+
+  /// Total reversé au joueur (gains + remboursements), tel que le moteur l'a
+  /// établi (`VerdictGain.montantReverse`).
+  final double montantReverse;
+
+  /// Gains seuls, hors remboursements (`VerdictGain.total`).
+  final double montantGagne;
+
+  /// Remboursements seuls (`VerdictGain.remboursement`).
+  final double montantRembourse;
+
+  /// `attribue`, `perdu`, `rembourse` — ou `nonDetermine`.
+  final EtatGain etat;
+
+  /// `true` seulement si une conclusion ferme a été établie.
+  bool get estDetermine => etat != EtatGain.nonDetermine;
+
+  /// `true` si le ticket a produit un gain (hors remboursement).
+  bool get estGagnant => etat == EtatGain.attribue;
+
+  /// Bénéfice net de CETTE course : `reversé − mise`.
+  ///
+  /// ⚠️ Peut être négatif : c'est le sens d'un ROI. Aucune valeur absolue.
+  double get beneficeNet => montantReverse - miseParCourse;
+
+  @override
+  String toString() => 'ResultatSimulationPari($libelleTypePari, '
+      '$numerosJoues, mise=$miseParCourse, reversé=$montantReverse, '
+      'état=${etat.name})';
+}
+
+/// Bilan agrégé d'une simulation sur une COHORTE de courses.
+///
+/// ⚠️ Les effectifs sont publiés AVEC l'indicateur. Un taux calculé sur 3
+///    courses n'a pas la même valeur qu'un taux calculé sur 300, et le lecteur
+///    doit pouvoir le voir sans le deviner.
+class BilanSimulation {
+  const BilanSimulation({
+    required this.libelleTypePari,
+    required this.miseParCourse,
+    required this.nbCoursesExaminees,
+    required this.nbCoursesSimulables,
+    required this.nbCoursesExclues,
+    required this.motifsExclusion,
+    required this.nbGagnantes,
+    required this.nbPerdantes,
+    required this.nbRemboursees,
+    required this.nbNonDeterminees,
+    required this.misesEngagees,
+    required this.montantReverse,
+  });
+
+  final String libelleTypePari;
+  final double miseParCourse;
+
+  /// Courses soumises à la simulation.
+  final int nbCoursesExaminees;
+
+  /// Courses où le moteur a rendu un verdict EXPLOITABLE.
+  final int nbCoursesSimulables;
+
+  final int nbCoursesExclues;
+
+  /// Motif lisible → nombre de courses. Jamais un total muet.
+  final Map<String, int> motifsExclusion;
+
+  final int nbGagnantes;
+  final int nbPerdantes;
+  final int nbRemboursees;
+  final int nbNonDeterminees;
+
+  /// `nbCoursesSimulables × miseParCourse`. Aucune mise inventée.
+  final double misesEngagees;
+
+  /// Somme des `montantReverse` des courses simulables.
+  final double montantReverse;
+
+  /// `true` si au moins une course a pu être simulée.
+  bool get estExploitable => nbCoursesSimulables > 0;
+
+  /// Bénéfice net de la cohorte.
+  double get beneficeNet => montantReverse - misesEngagees;
+
+  /// ROI = bénéfice / mises. `null` si aucune mise : on ne divise pas par 0.
+  double? get roi =>
+      misesEngagees > 0 ? beneficeNet / misesEngagees : null;
+
+  /// Proportion de courses gagnantes parmi les courses SIMULABLES.
+  ///
+  /// ⚠️ Dénominateur = courses simulables, JAMAIS les courses examinées : les
+  ///    exclusions ne sont ni des échecs ni des réussites.
+  double? get tauxReussite => nbCoursesSimulables > 0
+      ? nbGagnantes / nbCoursesSimulables
+      : null;
+
+  @override
+  String toString() => 'BilanSimulation($libelleTypePari, '
+      'simulables=$nbCoursesSimulables/$nbCoursesExaminees, '
+      'gagnantes=$nbGagnantes, mises=$misesEngagees, '
+      'reversé=$montantReverse)';
 }
 
 /// L'amplitude des variations de classement entre deux états.
@@ -534,7 +695,7 @@ class StatistiquesComparatives {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  5. LES INDICATEURS DE MOUVEMENT (sans aucun résultat officiel)
+  //  6. LES INDICATEURS DE MOUVEMENT (sans aucun résultat officiel)
   // ═══════════════════════════════════════════════════════════════════════
 
   /// Amplitude des variations de classement entre B et S.
@@ -618,6 +779,189 @@ class StatistiquesComparatives {
       champIdentique: entrees.isEmpty && sorties.isEmpty,
     );
   }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  5. SIMULATION COMPARATIVE — RAPPORTS OFFICIELS RÉELLEMENT PUBLIÉS
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Les règles de pari simulables, avec le libellé EXACT attendu par le
+  /// référentiel central (`referentiel_paris_pmu.dart`).
+  ///
+  /// ⚠️ Pourquoi ces cinq-là : ce sont les seules dont la taille de
+  ///    combinaison égale une profondeur de classement (1 à 5) ET dont le
+  ///    libellé est répertorié. Chaque libellé a été vérifié présent dans
+  ///    `kLibellesHistoriquesVersTypePmu` — aucun n'est supposé reconnu.
+  ///
+  /// ⚠️ Ce que cette table NE fait PAS : elle ne prétend pas que ces paris ont
+  ///    été conseillés ni joués. C'est un jeu de RÈGLES de simulation.
+  static const Map<int, String> kLibellePariParProfondeur = <int, String>{
+    1: 'Simple Gagnant',
+    2: 'Couplé Gagnant',
+    3: 'Tiercé',
+    4: 'Quarté+',
+    5: 'Quinté+',
+  };
+
+  /// Résout, pour une course, ce qu'aurait produit une sélection jouée selon un
+  /// libellé de pari et une mise donnés — à partir des rapports officiels
+  /// RÉELLEMENT conservés.
+  ///
+  /// Rend :
+  ///   • `ResultatSimule.indisponible` si aucun résultat officiel exploitable
+  ///     n'est conservé, ou si le moteur prononce `nonDetermine` ;
+  ///   • `ResultatSimule.disponible(ResultatSimulationPari)` sinon.
+  ///
+  /// ⚠️ AUCUN montant n'est calculé ici. Tous viennent du `VerdictGain` du
+  ///    moteur unique (`resoudreGainTicketDepuisDonnees`). Ce fichier ne
+  ///    multiplie jamais une mise par un dividende.
+  ///
+  /// ⚠️ `libelleTypePari` est passé TEL QUEL au moteur. Si le libellé n'est pas
+  ///    répertorié, le moteur refuse — il ne substitue aucun type par défaut,
+  ///    et la simulation est alors déclarée indisponible avec le motif du
+  ///    refus. C'est le comportement voulu : aucun type n'est inventé.
+  ResultatSimule<ResultatSimulationPari> simulerPari({
+    required String courseKey,
+    required String libelleTypePari,
+    required List<ZtPartant> selection,
+    required double miseParCourse,
+    EntreeResultatOfficiel? entreeOfficielle,
+  }) {
+    if (selection.isEmpty) {
+      return const ResultatSimule<ResultatSimulationPari>.indisponible(
+        'sélection vide : aucun numéro à jouer',
+      );
+    }
+    if (miseParCourse <= 0) {
+      return const ResultatSimule<ResultatSimulationPari>.indisponible(
+        'mise non fournie ou nulle : aucune simulation de ROI possible',
+      );
+    }
+
+    final EntreeResultatOfficiel? entree =
+        entreeOfficielle ?? ResultatOfficielRepository.instance
+            .entreePourCourseKey(courseKey);
+    if (entree == null) {
+      return const ResultatSimule<ResultatSimulationPari>.indisponible(
+        'aucun résultat officiel conservé pour cette course',
+      );
+    }
+    if (!entree.porteUneArrivee || !entree.porteDesRapports) {
+      return const ResultatSimule<ResultatSimulationPari>.indisponible(
+        'résultat officiel conservé incomplet (arrivée ou rapports manquants)',
+      );
+    }
+
+    final List<int> numeros = <int>[
+      for (final ZtPartant p in selection) int.tryParse(p.numero) ?? -1,
+    ];
+    if (numeros.any((int n) => n <= 0)) {
+      return const ResultatSimule<ResultatSimulationPari>.indisponible(
+        'numéro de partant illisible dans la sélection',
+      );
+    }
+
+    final ResultatOfficielCourse resultat = ResultatOfficielCourse(
+      arriveeGroupes: entree.arriveeGroupes,
+      arriveeDefinitive: entree.arriveeDefinitive,
+      rapports: entree.rapports,
+      statutsPartants: entree.statutsPartants,
+    );
+
+    final VerdictGain verdict = resoudreGainTicketDepuisDonnees(
+      ticket: TicketAGainResoudre.ticketSimple(
+        libelleTypePari: libelleTypePari,
+        numerosJoues: numeros,
+        mise: miseParCourse,
+      ),
+      resultat: resultat,
+    );
+
+    if (verdict.etat == EtatGain.nonDetermine) {
+      //   ⚠️ On remonte le motif du MOTEUR, sans le reformuler : la raison du
+      //      refus appartient au moteur, et la réécrire ici risquerait d'en
+      //      changer le sens.
+      return ResultatSimule<ResultatSimulationPari>.indisponible(
+        verdict.explication,
+      );
+    }
+
+    return ResultatSimule<ResultatSimulationPari>.disponible(
+      ResultatSimulationPari(
+        libelleTypePari: libelleTypePari,
+        numerosJoues: numeros,
+        miseParCourse: miseParCourse,
+        montantReverse: verdict.montantReverse,
+        montantGagne: verdict.total,
+        montantRembourse: verdict.remboursement,
+        etat: verdict.etat,
+      ),
+    );
+  }
+
+  /// Agrège N courses simulées en un bilan de cohorte.
+  ///
+  /// `resultats` associe une clé de course à son résultat de simulation. Les
+  /// indisponibilités sont COMPTÉES ET MOTIVÉES, jamais écartées en silence :
+  /// c'est ce qui permet de distinguer « aucune évolution » de « aucune
+  /// donnée ».
+  ///
+  /// ⚠️ Les taux publiés portent sur `nbCoursesSimulables`, pas sur
+  ///    `nbCoursesExaminees`. Comparer deux bilans dont les effectifs simulables
+  ///    diffèrent est possible, mais les taux ne sont alors PAS comparables
+  ///    directement — voir `comparabiliteAvec`.
+  static BilanSimulation agreger({
+    required String libelleTypePari,
+    required double miseParCourse,
+    required Map<String, ResultatSimule<ResultatSimulationPari>> resultats,
+  }) {
+    int simulables = 0;
+    int gagnantes = 0;
+    int perdantes = 0;
+    int remboursees = 0;
+    int nonDeterminees = 0;
+    double reverse = 0.0;
+    final Map<String, int> motifs = <String, int>{};
+
+    for (final ResultatSimule<ResultatSimulationPari> r in resultats.values) {
+      if (!r.estDisponible) {
+        final String motif = r.motifIndisponibilite!;
+        motifs[motif] = (motifs[motif] ?? 0) + 1;
+        continue;
+      }
+      final ResultatSimulationPari v = r.valeur!;
+      simulables++;
+      reverse += v.montantReverse;
+      switch (v.etat) {
+        case EtatGain.attribue:
+          gagnantes++;
+        case EtatGain.perdu:
+          perdantes++;
+        case EtatGain.rembourse:
+          remboursees++;
+        case EtatGain.nonDetermine:
+          //   Ne devrait pas arriver : `simulerPari` convertit ce cas en
+          //   indisponibilité. Compté tout de même, pour qu'un chemin futur
+          //   qui le laisserait passer soit visible plutôt que silencieux.
+          nonDeterminees++;
+      }
+    }
+
+    return BilanSimulation(
+      libelleTypePari: libelleTypePari,
+      miseParCourse: miseParCourse,
+      nbCoursesExaminees: resultats.length,
+      nbCoursesSimulables: simulables,
+      nbCoursesExclues: resultats.length - simulables,
+      motifsExclusion: Map<String, int>.unmodifiable(motifs),
+      nbGagnantes: gagnantes,
+      nbPerdantes: perdantes,
+      nbRemboursees: remboursees,
+      nbNonDeterminees: nonDeterminees,
+      misesEngagees: simulables * miseParCourse,
+      montantReverse: reverse,
+    );
+  }
+
 
   // ═══════════════════════════════════════════════════════════════════════
   //  6. UTILITAIRES
