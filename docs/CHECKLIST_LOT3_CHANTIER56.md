@@ -198,16 +198,65 @@ Ces trois défauts ne touchaient **aucun** code de production : ils rendaient le
 
 ---
 
-## 4. É9 — Intégration complète (§16 à §20) — `NON ENGAGÉ`
+## 4. É9 — Intégration complète (§16 à §20) — `EN COURS`
+
+### 4.0 Les 13 consommateurs — recensement mesuré
+
+`[MESURÉ]` `grep -rn "partantsParRangIA" lib/` → **90 occurrences**, réparties sur
+**13 fichiers**. Le recensement de la consigne (95) datait d'avant É8 ; É8 a
+retiré les occurrences qu'elle a remplacées par `BlocDoublePronostic`.
+
+| # | Fichier | Occ. | Nature | Statut |
+|---|---|---|---|---|
+| 1 | `screens/home_screen.dart` | 12 | **affichage** (Conseil IA) | `RACCORDÉ` brique 2 |
+| 2 | `screens/races_screen.dart` | 4 | **affichage** (carte course) | `RACCORDÉ` brique 2 |
+| 3 | `screens/programme_screen.dart` | 5 | **affichage** (tuile programme) | `RACCORDÉ` brique 2 |
+| 4 | `screens/best_bet_screen.dart` | 6 | **affichage** (Top Bet + ligne) | `RACCORDÉ` brique 2 |
+| 5 | `screens/conseils_screen.dart` | 17 | **affichage** (Conseil card) | `RACCORDÉ` brique 2 |
+| 6 | `screens/course_detail_screen.dart` | 11 | **affichage** (fiche course) | `RACCORDÉ` **dès É8** via `BlocDoublePronostic(nombreAffiche: 5)` |
+| 7 | `widgets/bet_bottom_sheet.dart` | 11 | **affichage** + sélection | `RACCORDÉ` brique 2 (affichage seul) |
+| 8 | `services/alert_service.dart` | 7 | service interne | `NON MODIFIÉ` — par conception |
+| 9 | `services/recommandation_pari_service.dart` | 6 | service interne | `NON MODIFIÉ` — par conception |
+| 10 | `services/ia_pronostic_engine.dart` | 6 | **PROTÉGÉ** (moteur IA) | `NON MODIFIÉ` — interdit |
+| 11 | `services/widget_service.dart` | 2 | service interne | `NON MODIFIÉ` — par conception |
+| 12 | `models/zt_models.dart` | 2 | modèle (getter) | `NON MODIFIÉ` — lecture seule |
+| 13 | `utils/premium_utils.dart` | 1 | utilitaire | `NON MODIFIÉ` — par conception |
+
+### 4.0.bis Pourquoi les 7 fichiers de service ne sont PAS modifiés
+
+Ce ne sont pas des affichages : ils **exploitent la ligne 1** (trier, prendre le
+top, calculer un score) pour les notifications, le texte de recommandation, le
+widget Android et le getter du modèle. La ligne 1 est la **seule** source de
+l'apprentissage historique : y réinjecter la ligne 2 est **interdit** par les
+protections permanentes. Les raccorder ne consisterait donc pas à « afficher deux
+lignes » mais à changer la sémantique de l'apprentissage — ce que la consigne
+exclut explicitement.
+
+### 4.1 Raccordements réalisés (brique 2)
+
+| # | Écran | Règle de sélection conservée | Forme | Diff | Preuve |
+|---|---|---|---|---|---|
+| 1 | Accueil | TOP3 (règle de l'écran) | `LigneDoubleCompacte` | 41 / 0 | C1+C2, C2bis, C3–C8 (8 verts) |
+| 2 | Courses | TOP3 | idem | 35 / 0 | idem |
+| 3 | Programme | TOP3 | idem | 39 / 0 | idem |
+| 4 | Best Bet | `nbNumerosPourTypePari` (5/4/3/2/1) | idem | 58 / 0 | B1, B1bis, B2 (3 verts) |
+| 5 | Conseils | `nbSelectionAffiche` (5/4/3) | idem | 41 / 0 | B1bis (cas 5) + C2bis (mécanique) |
+| 6 | Fiche course | TOP5 | `BlocDoublePronostic` | **0** (déjà fait en É8) | É8 `l3_e8_affichage_widget_test.dart` |
+| 7 | Sheet de pari | 5/4/3 | `LigneDoubleCompacte` | 40 / 0 | affichage seul ; sélection ligne 1 préservée |
+
+**Aucun plafond à trois chevaux n'est appliqué** : la règle de chaque écran est
+passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
+
+### 4.2 Exigences
 
 | # | Exigence | Statut |
 |---|---|---|
-| 4.1 | Intégration dans l'application (liste non limitative) | `À FAIRE` |
-| 4.2 | Source commune des données | `À FAIRE` |
+| 4.1 | Intégration dans l'application | `FAIT` pour les 7 affichages |
+| 4.2 | Source commune des données | `FAIT` — `SourceProjections` (brique 1) |
 | 4.3 | **Raccordement de `mesure_m1_m2_m3.dart` aux indicateurs P réels** | `À FAIRE` — **obligation du LOT 3** |
 | 4.4 | M1 = P(C) − P(B) ; M2 = P(S) − P(C) ; M3 = P(S) − P(B) ; M3 = M1 + M2 | `À FAIRE` |
 | 4.5 | λ = 0 ⇒ S = C, M2 = 0, M3 = M1, M1 possiblement non nul | `À FAIRE` |
-| 4.6 | Préservation du fonctionnement actuel | `À FAIRE` |
+| 4.6 | Préservation du fonctionnement actuel | `FAIT` — 20/20 + 3/3 verts, analyse 100/0 |
 
 ---
 
