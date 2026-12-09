@@ -1613,12 +1613,29 @@ class ZoneTurfService {
       //     du chargement est identique.
       // ══════════════════════════════════════════════════════════════════
       final Map<String, String> nomsPourComposition = <String, String>{};
+      // ★ QUALIFICATION (réserve R1, §2) — L'IDENTITÉ FOURNISSEUR EST DÉJÀ LÀ.
+      //
+      //   Défaut mesuré : une écriture NON qualifiée (le parcours
+      //   `performances-detaillees`, qui ne publie que `nomCheval`) écrasait un
+      //   nom déjà établi sous identité authentique. Mesure :
+      //   `nom_attribue=CHEVAL_ETRANGER`, `place_lue=9` alors que le vrai
+      //   cheval avait gagné. Un nom erroné fait lire les performances d'un
+      //   AUTRE cheval via `_histosDepuisCorpus`, donc alimente les critères
+      //   avec une identité fausse.
+      //
+      //   `idCheval` (`'<nom>-<mère>-<père>'`) est publié dans CETTE MÊME
+      //   réponse `participants` : le transmettre ne coûte AUCUNE requête
+      //   réseau, aucun schéma, aucun stockage parallèle. C'est le mécanisme de
+      //   qualification D-11 déjà validé, simplement alimenté.
+      final Map<String, String> identitesPourComposition = <String, String>{};
       for (final dynamic brut in participants) {
         if (brut is! Map) continue;
         final Object? numPmu = brut['numPmu'] ?? brut['numero'];
         final String nom = (brut['nom'] as String? ?? '').trim();
         if (numPmu == null || nom.isEmpty) continue;
         nomsPourComposition['$numPmu'] = nom;
+        final String idCheval = (brut['idCheval'] as String? ?? '').trim();
+        if (idCheval.isNotEmpty) identitesPourComposition['$numPmu'] = idCheval;
       }
       if (nomsPourComposition.isNotEmpty) {
         try {
@@ -1627,6 +1644,7 @@ class ZoneTurfService {
             numR: numR,
             numC: numC,
             nomsParNumero: nomsPourComposition,
+            identitesParNumero: identitesPourComposition,
           );
         } catch (e) {
           //  Jamais bloquant : la conservation nominative est une information

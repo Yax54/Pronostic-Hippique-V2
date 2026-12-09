@@ -129,6 +129,15 @@ class CorpusPerformancesService {
     return '$iso|R$numR|C$numC';
   }
 
+  /// Une association observée « numéro PMU → nom publié », avec la référence
+  /// fournisseur quand elle a été publiée dans la MÊME réponse.
+  ///
+  /// ⚠️ Ce n'est PAS une identité de cheval au sens de D-11 : c'est le NOM tel
+  ///    que le PMU l'a publié, rangé sous son numéro de participation. La
+  ///    référence fournisseur ne sert qu'à QUALIFIER l'écriture, jamais à
+  ///    fusionner deux chevaux.
+  /// (Classe déclarée au niveau supérieur : voir `_EntreeNom` en fin de fichier.)
+
   /// Sérialise une composition de façon DÉTERMINISTE.
   ///
   /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI — DEUX COMPOSITIONS ÉQUIVALENTES ÉTAIENT
@@ -150,61 +159,196 @@ class CorpusPerformancesService {
   ///    Tri lexicographique des numéros : `'10'` précède `'2'`. Peu importe
   ///    ici — l'ordre n'a aucune signification pour une correspondance
   ///    numéro → nom ; seul le caractère déterministe compte.
-  static String _serialiserComposition(Map<String, String> nomsParNumero) {
-    final List<String> cles = nomsParNumero.keys.toList()..sort();
-    return jsonEncode(<String, String>{
+  static String _serialiserComposition(Map<String, _EntreeNom> entrees) {
+    final List<String> cles = entrees.keys.toList()..sort();
+    return jsonEncode(<String, Object>{
       for (final String k in cles)
-        if (nomsParNumero[k]!.trim().isNotEmpty) k: nomsParNumero[k]!.trim(),
+        if (entrees[k]!.nom.isNotEmpty)
+          // ⚠️ FORME CHOISIE POUR LA COMPATIBILITÉ (mesurée, pas supposée).
+          //    Une entrée SANS identité fournisseur garde exactement la forme
+          //    historique (`"4":"NOM"`). Le texte produit est donc IDENTIQUE à
+          //    celui d'avant la qualification, empreinte comprise : aucune
+          //    ligne en double n'apparaît dans une base déjà installée pour
+          //    les compositions non qualifiées. Seules les entrées réellement
+          //    qualifiées adoptent la forme objet `{"n":…,"i":…}`.
+          k: entrees[k]!.idFournisseur.isEmpty
+              ? entrees[k]!.nom
+              : <String, String>{
+                  'n': entrees[k]!.nom,
+                  'i': entrees[k]!.idFournisseur,
+                },
     });
   }
 
-  /// Fusionne deux compositions observées, sans jamais perdre un nom connu.
+  /// Fusionne deux compositions observées, sans jamais perdre un nom connu
+  /// **et sans laisser une contradiction non qualifiée écraser une identité
+  /// authentique**.
   ///
-  /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI — UNE COMPOSITION PARTIELLE MASQUAIT UNE
-  ///    COMPOSITION COMPLÈTE PRÉALABLEMENT CONSERVÉE.
+  /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI (réserve R1, §2) — UNE CONTRADICTION NON
+  ///    QUALIFIÉE ÉCRASAIT UNE IDENTITÉ AUTHENTIQUE, ET CONTAMINAIT LES
+  ///    19 CRITÈRES.
   ///
-  ///    `chargerObservation` (depot_sqlite.dart:1434) retient la ligne la plus
-  ///    récente (`ORDER BY horodatage DESC LIMIT 1`) et ne fusionne RIEN.
-  ///    Mesure reproduite : composition de 16 noms enregistrée, puis une
-  ///    réponse PMU partielle de 12 noms pour la MÊME course ; la relecture
-  ///    rendait 12 noms — les 4 autres, authentiques et déjà payés, devenaient
-  ///    inaccessibles sans avoir été effacés.
+  ///    Mesure reproduite sur le code précédent (`verdict=ECRASE`) :
+  ///      • le parcours `participants` publie `numPmu` + `nom` + `idCheval` ;
+  ///      • le parcours `performances-detaillees` publie `numPmu` + `nomCheval`
+  ///        seulement, donc SANS identité fournisseur ;
+  ///      • une seconde écriture du n° 4 sous un autre nom, non qualifiée,
+  ///        remplaçait le nom établi. `nom_attribue=CHEVAL_ETRANGER`,
+  ///        `place_lue=9` alors que le vrai cheval avait gagné (place 1).
   ///
-  ///    RÈGLE APPLIQUÉE : l'union, le plus récent gagnant sur un numéro présent
-  ///    des deux côtés. Une réponse PARTIELLE ne peut donc plus retirer un nom ;
-  ///    une réponse qui nomme un numéro différemment est une RÉVISION
-  ///    (correction officielle, ou cheval différent après déclaration de
-  ///    forfait) et c'est bien la plus récente qui s'applique.
+  ///    La conséquence n'était pas cosmétique : `chargerComposition` alimente
+  ///    `nomsParNumero`, que le repli `_histosDepuisCorpus` interroge par NOM
+  ///    (`CorpusPerformancesService.charger(nomBrut: …)`). Un nom erroné fait
+  ///    donc lire les performances d'un AUTRE cheval, et ce sont ces
+  ///    performances qui alimentent les critères. Le §2 interdit exactement
+  ///    cela : « une contradiction non qualifiée ne doit pas provoquer une
+  ///    attribution erronée du nom du cheval ».
+  ///
+  ///  ── MÉCANISME APPLIQUÉ : LA QUALIFICATION EXISTANTE (D-11), RIEN DE PLUS
+  ///
+  ///    `NiveauIdentite` (`_core/identifiants.dart`) classe déjà les identités :
+  ///    `fournisseur` > `composite` > `provisoire`. Le PMU publie `idCheval`
+  ///    (`'<nom>-<mère>-<père>'`, mesuré 471/471) dans la MÊME réponse que le
+  ///    nom : l'identité authentique est déjà là, sans requête supplémentaire.
+  ///
+  ///    La règle n'invente AUCUNE priorité entre fournisseurs — elle distingue
+  ///    seulement « écriture portant une identité fournisseur » de « écriture
+  ///    n'en portant pas ». Les cinq cas du §2 deviennent alors :
+  ///
+  ///    ┌ Q1 IDENTIQUE ....................................... rien à écrire
+  ///    │ Q2 COMPLÉMENTAIRE ..................... union, aucun numéro perdu
+  ///    │ Q3 PARTIELLE ......................... aucun numéro retiré
+  ///    │ Q4 CORRECTION OFFICIELLE AUTHENTIQUE . MÊME `idCheval` ⇒ nouvelle
+  ///    │                                        graphie acceptée (révision)
+  ///    │ Q5 CONTRADICTION NON QUALIFIÉE ....... sans `idCheval` ⇒ n'écrase
+  ///    │                                        pas une identité établie
+  ///    │ Q6 CONTRADICTION QUALIFIÉE ........... `idCheval` DIFFÉRENT ⇒ D-11
+  ///    │                                        interdit de fusionner : on
+  ///    │                                        ne substitue pas
+  ///    └
+  ///
+  ///    ⚠️ POINT DE DÉCISION MÉTIER (Q6 seulement, exposé sans être tranché).
+  ///       Deux `idCheval` distincts sur le même numéro d'une MÊME course
+  ///       signifient soit un changement de partant après forfait (l'identité
+  ///       EST le nouveau cheval, et il faudrait alors accepter la
+  ///       substitution), soit une incohérence de publication (il ne faut
+  ///       surtout pas la faire). Le dépôt ne permet pas de distinguer les
+  ///       deux cas : on retient donc la solution PRUDENTE — ne pas
+  ///       substituer, ne rien perdre — conformément au §18 (« aucune nouvelle
+  ///       décision métier automatique »). Les deux observations restent dans
+  ///       le journal daté, et la lecture par identité fournisseur
+  ///       ([chargerIdentitesFournisseur]) rend les deux versions visibles.
   ///
   ///    ⚠️ CE QUI N'EST PAS FAIT, VOLONTAIREMENT : aucune fusion entre deux
   ///       COURSES. La clé de rangement (`cleCourse`) est calculée en amont et
-  ///       n'est jamais dérivée d'un nom. Deux courses différentes gardent deux
-  ///       compositions distinctes, même avec des numéros identiques.
-  static Map<String, String> _fusionner(
-    Map<String, String> conservee,
-    Map<String, String> nouvelle,
+  ///       n'est jamais dérivée d'un nom.
+  static Map<String, _EntreeNom> _fusionner(
+    Map<String, _EntreeNom> conservee,
+    Map<String, _EntreeNom> nouvelle,
   ) {
-    final Map<String, String> fusion = <String, String>{...conservee};
-    nouvelle.forEach((String numero, String nom) {
-      final String propre = nom.trim();
-      if (propre.isNotEmpty) fusion[numero] = propre;
+    final Map<String, _EntreeNom> fusion = <String, _EntreeNom>{...conservee};
+    nouvelle.forEach((String numero, _EntreeNom entrante) {
+      if (entrante.nom.isEmpty) return;
+      final _EntreeNom? etablie = fusion[numero];
+      if (etablie == null) {
+        fusion[numero] = entrante;
+        return;
+      }
+      // Q1 — identique, y compris qualification : rien à faire.
+      if (etablie.nom == entrante.nom &&
+          etablie.idFournisseur == entrante.idFournisseur) {
+        return;
+      }
+      // Pas de contradiction : le nom est le même, seule la qualification
+      // s'ajoute (une écriture non qualifiée puis une écriture qualifiée du
+      // même nom). On ENRICHIT, on ne remplace pas.
+      if (etablie.nom == entrante.nom) {
+        fusion[numero] = _EntreeNom(
+          nom: etablie.nom,
+          idFournisseur:
+              entrante.idFournisseur.isEmpty ? etablie.idFournisseur : entrante.idFournisseur,
+        );
+        return;
+      }
+      // À partir d'ici : le NOM diffère — c'est une contradiction.
+      final bool entranteQualifiee = entrante.idFournisseur.isNotEmpty;
+      final bool etablieQualifiee = etablie.idFournisseur.isNotEmpty;
+
+      if (entranteQualifiee && etablieQualifiee) {
+        // Q4 — CORRECTION OFFICIELLE AUTHENTIQUE.
+        //
+        // ⚠️ MESURE QUI CHANGE LA RÈGLE. L'identité fournisseur PMU est
+        //    `'<nom>-<mère>-<père>'` : elle CONTIENT le nom. Une correction de
+        //    graphie du nom (`IDEFIX` → `IDÉFIX`) produit donc une chaîne
+        //    DIFFÉRENTE. L'égalité stricte ne peut pas reconnaître la
+        //    correction officielle, et la classerait à tort en Q6.
+        //
+        //    La comparaison est donc faite sur l'identité NORMALISÉE, avec la
+        //    fonction D-11 déjà validée (`normaliserNom` : casse, accents,
+        //    apostrophes, tirets). Ce n'est pas une règle nouvelle : c'est le
+        //    mécanisme de rapprochement existant, appliqué à une chaîne du
+        //    fournisseur. Mère et père restant identiques, il s'agit du MÊME
+        //    cheval dont la graphie publiée est corrigée ⇒ la correction est
+        //    prise en compte, comme le §2 l'autorise explicitement.
+        if (entrante.idFournisseur == etablie.idFournisseur ||
+            normaliserNom(entrante.idFournisseur) ==
+                normaliserNom(etablie.idFournisseur)) {
+          fusion[numero] = entrante;
+          return;
+        }
+        // Q6 — identités fournisseur réellement DISTINCTES : D-11 interdit de
+        // fusionner. On ne substitue pas (point de décision métier exposé
+        // ci-dessus).
+        return;
+      }
+      if (entranteQualifiee && !etablieQualifiee) {
+        // L'écriture établie ne s'appuyait sur aucune identité ; l'entrante en
+        // apporte une. C'est une AMÉLIORATION de la connaissance, pas une
+        // contradiction non qualifiée : on retient la version qualifiée.
+        fusion[numero] = entrante;
+        return;
+      }
+      // Q5 — l'écriture entrante n'est PAS qualifiée (aucun `idCheval`) et elle
+      // contredit une identité ÉTABLIE. Sa fiabilité n'est pas démontrée : elle
+      // n'écrase rien. C'est la correction même du défaut mesuré.
+      return;
     });
     return fusion;
   }
 
-  /// Décode un contenu JSON en map `numéro → nom`, en ignorant proprement tout
-  /// ce qui n'est pas exploitable. Ne devine jamais une valeur.
-  static Map<String, String> _decoder(String? contenu) {
-    if (contenu == null || contenu.isEmpty) return const <String, String>{};
+  /// Décode un contenu JSON en `numéro → (nom, identité fournisseur)`.
+  ///
+  /// Accepte les DEUX formes, sans migration :
+  ///   • historique : `{"4":"NOM"}` ............... identité vide ;
+  ///   • qualifiée  : `{"4":{"n":"NOM","i":"…"}}` . identité conservée.
+  ///
+  /// Ne devine jamais une valeur : tout ce qui n'est pas exploitable est
+  /// ignoré, jamais complété.
+  static Map<String, _EntreeNom> _decoder(String? contenu) {
+    const Map<String, _EntreeNom> vide = <String, _EntreeNom>{};
+    if (contenu == null || contenu.isEmpty) return vide;
     try {
       final Object? brut = jsonDecode(contenu);
-      if (brut is! Map) return const <String, String>{};
-      return <String, String>{
-        for (final MapEntry<Object?, Object?> e in brut.entries)
-          if ('${e.value}'.trim().isNotEmpty) '${e.key}': '${e.value}'.trim(),
-      };
+      if (brut is! Map) return vide;
+      final Map<String, _EntreeNom> sortie = <String, _EntreeNom>{};
+      brut.forEach((Object? cle, Object? valeur) {
+        final String numero = '$cle';
+        if (valeur is Map) {
+          final String nom = '${valeur['n'] ?? ''}'.trim();
+          if (nom.isEmpty) return;
+          sortie[numero] = _EntreeNom(
+            nom: nom,
+            idFournisseur: '${valeur['i'] ?? ''}'.trim(),
+          );
+          return;
+        }
+        final String nom = '${valeur ?? ''}'.trim();
+        if (nom.isEmpty) return;
+        sortie[numero] = _EntreeNom(nom: nom);
+      });
+      return sortie;
     } catch (_) {
-      return const <String, String>{};
+      return vide;
     }
   }
 
@@ -213,11 +357,20 @@ class CorpusPerformancesService {
   /// [nomsParNumero] associe le numéro PMU au nom brut. Rien d'autre n'est
   /// déduit.
   ///
-  /// ── CE QUE CETTE MÉTHODE GARANTIT DEPUIS LA CORRECTION ────────────────────
+  /// [identitesParNumero] porte la référence fournisseur (`idCheval`) quand la
+  /// MÊME réponse l'a publiée. Elle ne sert qu'à QUALIFIER l'écriture : c'est
+  /// ce qui distingue une correction officielle authentique (Q4) d'une
+  /// contradiction non qualifiée (Q5), et ce qui empêche deux identités
+  /// distinctes d'être fusionnées (Q6, D-11). Une absence d'identité est
+  /// normale : le parcours `performances-detaillees` ne publie que le nom.
+  ///
+  /// ── CE QUE CETTE MÉTHODE GARANTIT ────────────────────────────────────────
   ///
   ///  • **CUMULATIVE** : la composition enregistrée est l'UNION de ce qui est
   ///    déjà conservé et de ce qui vient d'être observé. Une réponse partielle
   ///    ne retire jamais un nom déjà connu (voir [_fusionner]).
+  ///  • **QUALIFIÉE** : une écriture sans identité fournisseur n'écrase jamais
+  ///    un nom déjà établi sous une identité authentique (réserve R1, §2).
   ///  • **DÉTERMINISTE** : deux compositions équivalentes produisent le même
   ///    texte, donc la même empreinte, donc aucune ligne en double.
   ///  • **IDEMPOTENTE** : si la fusion est identique à ce qui est déjà
@@ -232,6 +385,7 @@ class CorpusPerformancesService {
     required int numR,
     required int numC,
     required Map<String, String> nomsParNumero,
+    Map<String, String> identitesParNumero = const <String, String>{},
   }) async {
     final d = _depot;
     if (d == null || nomsParNumero.isEmpty) return false;
@@ -239,15 +393,29 @@ class CorpusPerformancesService {
       final String idCourse =
           cleCourse(dateStr: dateStr, numR: numR, numC: numC);
 
-      // 1. Ce qui est déjà conservé pour CETTE course, et pour elle seule.
-      final Map<String, String> dejaLa = await chargerComposition(
+      // 1. Ce qui est déjà conservé pour CETTE course, et pour elle seule,
+      //    qualification comprise : c'est elle qui protège une identité
+      //    authentique d'une écriture non qualifiée.
+      final Map<String, _EntreeNom> dejaLa = await _chargerEntreesComposition(
         dateStr: dateStr,
         numR: numR,
         numC: numC,
       );
 
-      // 2. Fusion, puis comparaison : on n'écrit que s'il y a du nouveau.
-      final Map<String, String> fusion = _fusionner(dejaLa, nomsParNumero);
+      // 2. L'observation entrante, avec sa qualification réelle.
+      final Map<String, _EntreeNom> entrantes = <String, _EntreeNom>{};
+      nomsParNumero.forEach((String numero, String nom) {
+        final String propre = nom.trim();
+        if (propre.isEmpty) return;
+        entrantes[numero] = _EntreeNom(
+          nom: propre,
+          idFournisseur: (identitesParNumero[numero] ?? '').trim(),
+        );
+      });
+      if (entrantes.isEmpty) return false;
+
+      // 3. Fusion, puis comparaison : on n'écrit que s'il y a du nouveau.
+      final Map<String, _EntreeNom> fusion = _fusionner(dejaLa, entrantes);
       if (fusion.isEmpty) return false;
       final String contenu = _serialiserComposition(fusion);
       if (contenu == _serialiserComposition(dejaLa)) return false;
@@ -264,7 +432,8 @@ class CorpusPerformancesService {
     }
   }
 
-  /// Variante qui ATTEND la fin effective de l'écriture.
+  /// Variante qui ATTEND la fin effective de l'écriture, et qui accepte les
+  /// identités fournisseur publiées dans la même réponse.
   ///
   /// Le service n'ouvre aucune transaction propre : chaque
   /// `enregistrerObservation` est une instruction SQLite atomique, et c'est
@@ -282,15 +451,20 @@ class CorpusPerformancesService {
     required int numR,
     required int numC,
     required Map<String, String> nomsParNumero,
+    Map<String, String> identitesParNumero = const <String, String>{},
   }) =>
       enregistrerComposition(
         dateStr: dateStr,
         numR: numR,
         numC: numC,
         nomsParNumero: nomsParNumero,
+        identitesParNumero: identitesParNumero,
       );
 
-  /// Relit la composition publiée pour une course.
+  /// Relit la composition publiée pour une course — **noms seuls**.
+  ///
+  /// Signature historique conservée à l'identique : aucun appelant existant
+  /// n'est modifié, aucun n'a besoin de connaître la qualification.
   ///
   /// Retourne une map vide si elle n'a jamais été enregistrée. Le résultat est
   /// reconstruit depuis SQLite : il ne dépend d'aucun fichier de cache, donc il
@@ -306,9 +480,9 @@ class CorpusPerformancesService {
   ///  Une lecture MULTI-LIGNES est appliquée en complément, afin que les
   ///  compositions écrites AVANT cette correction — par une version antérieure
   ///  de l'application, dans une base déjà installée — ne perdent pas leurs
-  ///  noms. On ne migre rien : on lit ce qui existe et on fusionne en mémoire,
-  ///  la plus récente gagnante. Coût : une requête sur l'index existant
-  ///  `idx_obs_course`, bornée au nombre de compositions de cette course.
+  ///  noms. On ne migre rien : on lit ce qui existe et on fusionne en mémoire.
+  ///  Coût : une requête sur l'index existant `idx_obs_course`, bornée au
+  ///  nombre de compositions de cette course.
   ///
   ///  ⚠️ Ce chemin supplémentaire n'est PAS une nouvelle architecture : il
   ///     utilise la même table, le même type d'observation et la même colonne
@@ -318,20 +492,66 @@ class CorpusPerformancesService {
     required int numR,
     required int numC,
   }) async {
+    final Map<String, _EntreeNom> entrees = await _chargerEntreesComposition(
+      dateStr: dateStr,
+      numR: numR,
+      numC: numC,
+    );
+    return <String, String>{
+      for (final MapEntry<String, _EntreeNom> e in entrees.entries)
+        e.key: e.value.nom,
+    };
+  }
+
+  /// Relit la composition AVEC la qualification de chaque numéro.
+  ///
+  /// Sert au diagnostic et aux contre-épreuves : c'est la seule façon de
+  /// vérifier qu'une identité authentique n'a pas été écrasée par une écriture
+  /// non qualifiée. Aucune règle métier ne la consulte — elle n'alimente aucun
+  /// score.
+  Future<Map<String, String>> chargerIdentitesFournisseur({
+    required String dateStr,
+    required int numR,
+    required int numC,
+  }) async {
+    final Map<String, _EntreeNom> entrees = await _chargerEntreesComposition(
+      dateStr: dateStr,
+      numR: numR,
+      numC: numC,
+    );
+    return <String, String>{
+      for (final MapEntry<String, _EntreeNom> e in entrees.entries)
+        if (e.value.idFournisseur.isNotEmpty)
+          e.key: e.value.idFournisseur,
+    };
+  }
+
+  /// Lecture commune : rend les associations observées, qualification incluse.
+  ///
+  /// [chargerComposition] et [chargerIdentitesFournisseur] s'appuient toutes
+  /// deux sur ce seul chemin : une seule fusion, une seule lecture, donc une
+  /// seule vérité. Aucun second moteur n'est introduit.
+  Future<Map<String, _EntreeNom>> _chargerEntreesComposition({
+    required String dateStr,
+    required int numR,
+    required int numC,
+  }) async {
     final d = _depot;
-    if (d == null) return const <String, String>{};
+    if (d == null) return const <String, _EntreeNom>{};
     try {
       final String idCourse =
           cleCourse(dateStr: dateStr, numR: numR, numC: numC);
       return await _lireCompositions(d, idCourse);
     } catch (e) {
       if (kDebugMode) debugPrint('[CorpusPerf] composition illisible : $e');
-      return const <String, String>{};
+      return const <String, _EntreeNom>{};
     }
   }
 
   /// Lit les compositions d'une course et les fusionne dans l'ordre
-  /// CHRONOLOGIQUE CROISSANT, pour que la plus récente gagne.
+  /// CHRONOLOGIQUE CROISSANT : la plus récente l'emporte **quand elle est
+  /// qualifiée**, et n'écrase jamais une identité authentique sinon (voir
+  /// [_fusionner], réserve R1).
   ///
   /// Une seule ligne existe dans le cas nominal (l'écriture est cumulative et
   /// déterministe). Plusieurs lignes ne peuvent apparaître que dans deux cas
@@ -341,7 +561,7 @@ class CorpusPerformancesService {
   ///
   /// Aucune ligne n'est supprimée : `observations` est un journal de faits
   /// datés, et la lecture applique la règle de fusion sans rien réécrire.
-  Future<Map<String, String>> _lireCompositions(
+  Future<Map<String, _EntreeNom>> _lireCompositions(
     DepotSqlite depot,
     String idCourse,
   ) async {
@@ -351,7 +571,7 @@ class CorpusPerformancesService {
       'ORDER BY horodatage ASC',
       <Object?>[kTypeObservationComposition, idCourse],
     );
-    Map<String, String> fusion = const <String, String>{};
+    Map<String, _EntreeNom> fusion = const <String, _EntreeNom>{};
     for (final Map<String, Object?> l in lignes) {
       final Object? c = l['contenu'];
       if (c is! String) continue;
@@ -1141,4 +1361,23 @@ class _AssocEntraineur {
 
   /// Jour de la course où l'association a été observée (`AAAA-MM-JJ`).
   final String dateJour;
+}
+
+/// Association observée « numéro PMU → nom publié », avec la référence
+/// fournisseur quand elle a été publiée dans la MÊME réponse.
+///
+/// ⚠️ Ce n'est PAS une identité de cheval au sens de D-11 : c'est le NOM tel
+///    que le PMU l'a publié, rangé sous son numéro de participation. La
+///    référence fournisseur ne sert qu'à QUALIFIER l'écriture — distinguer une
+///    correction officielle authentique d'une contradiction non qualifiée — et
+///    jamais à fusionner deux chevaux.
+///
+/// ⚠️ [idFournisseur] vide signifie « le fournisseur n'a pas publié d'identité
+///    pour ce numéro dans cette réponse ». C'est cette absence qui interdit à
+///    l'écriture d'écraser une identité déjà établie (réserve R1, §2).
+class _EntreeNom {
+  const _EntreeNom({required this.nom, this.idFournisseur = ''});
+
+  final String nom;
+  final String idFournisseur;
 }

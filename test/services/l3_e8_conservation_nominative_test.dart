@@ -229,28 +229,92 @@ void main() {
           'Cheval n° 7 — Nom indisponible');
     });
 
-    test('⑧ un nom CONTRADICTOIRE de la même course est une RÉVISION, pas une '
-        'perte', () async {
+    test('⑧ une CORRECTION OFFICIELLE AUTHENTIQUE de la même course est '
+        'appliquée, une absence n\'efface rien', () async {
+      const String date = '13112026';
+      // Deux écritures QUALIFIÉES par le PMU. La seconde corrige la GRAPHIE
+      // publiée du même cheval (mère et père identiques, nom normalisé
+      // identique : seule l'accentuation change). C'est le cas Q4 du §2, le
+      // seul qu'il autorise à écraser un nom déjà conservé.
+      await svc().enregistrerCompositionConfirmee(
+        dateStr: date,
+        numR: 3,
+        numC: 5,
+        nomsParNumero: <String, String>{'4': 'IDEFIX', '5': 'INTACT'},
+        identitesParNumero: <String, String>{
+          '4': 'IDEFIX-MEREDEX-PEREDEX',
+          '5': 'INTACT-MEREDEX-PEREDEX',
+        },
+      );
+      // Le PMU republie : graphie accentuée pour le n° 4, n° 5 absent.
+      await svc().enregistrerCompositionConfirmee(
+        dateStr: date,
+        numR: 3,
+        numC: 5,
+        nomsParNumero: <String, String>{'4': 'IDÉFIX'},
+        identitesParNumero: <String, String>{'4': 'IDÉFIX-MEREDEX-PEREDEX'},
+      );
+      final Map<String, String> apres =
+          await svc().chargerComposition(dateStr: date, numR: 3, numC: 5);
+      expect(apres['4'], 'IDÉFIX',
+          reason: 'la correction officielle authentique s\'applique (§2)');
+      expect(apres['5'], 'INTACT',
+          reason: '★ une absence ne doit pas effacer une valeur connue');
+    });
+
+    test('⑧quinquies deux identités fournisseur DISTINCTES ne se substituent '
+        'pas (point de décision métier, §2 Q6)', () async {
       const String date = '13112026';
       await svc().enregistrerCompositionConfirmee(
         dateStr: date,
         numR: 3,
         numC: 5,
-        nomsParNumero: <String, String>{'4': 'ANCIEN_NOM', '5': 'INTACT'},
+        nomsParNumero: <String, String>{'4': 'ANCIEN_NOM'},
+        identitesParNumero: <String, String>{'4': 'ANCIEN_NOM-MEREDEX-PEREDEX'},
       );
-      // Le PMU republie : le n° 4 est corrigé, le n° 5 est absent de la réponse.
       await svc().enregistrerCompositionConfirmee(
         dateStr: date,
         numR: 3,
         numC: 5,
         nomsParNumero: <String, String>{'4': 'NOUVEAU_NOM'},
+        identitesParNumero: <String, String>{
+          '4': 'NOUVEAU_NOM-MEREDEX-PEREDEX'
+        },
       );
       final Map<String, String> apres =
           await svc().chargerComposition(dateStr: date, numR: 3, numC: 5);
-      expect(apres['4'], 'NOUVEAU_NOM',
-          reason: 'la correction officielle la plus récente s\'applique');
-      expect(apres['5'], 'INTACT',
-          reason: '★ une absence ne doit pas effacer une valeur connue');
+      // Ce n'est PAS une correction de graphie : ce sont deux noms distincts,
+      // donc deux identités fournisseur distinctes. D-11 interdit de
+      // fusionner. Le dépôt ne peut pas distinguer « changement de partant
+      // après forfait » de « incohérence de publication » : il ne substitue
+      // donc pas, et conserve l'attribution établie.
+      expect(apres['4'], 'ANCIEN_NOM',
+          reason: '★ §18 : aucune décision métier automatique. Ce point est '
+              'exposé au bilan et attend un arbitrage explicite.');
+    });
+
+    test('⑧quater une contradiction NON QUALIFIÉE n\'écrase pas un nom établi '
+        '(réserve R1)', () async {
+      const String date = '13112026';
+      await svc().enregistrerCompositionConfirmee(
+        dateStr: date,
+        numR: 3,
+        numC: 5,
+        nomsParNumero: <String, String>{'4': 'NOM_ETABLI'},
+        identitesParNumero: <String, String>{'4': 'NOM_ETABLI-M-P'},
+      );
+      // Écriture sans aucune identité fournisseur, qui contredit.
+      await svc().enregistrerCompositionConfirmee(
+        dateStr: date,
+        numR: 3,
+        numC: 5,
+        nomsParNumero: <String, String>{'4': 'NOM_DOUTEUX'},
+      );
+      final Map<String, String> apres =
+          await svc().chargerComposition(dateStr: date, numR: 3, numC: 5);
+      expect(apres['4'], 'NOM_ETABLI',
+          reason: '★ §2 : la fiabilité de la seconde écriture n\'est pas '
+              'démontrée, elle ne provoque aucune attribution erronée.');
     });
 
     test('⑥ le nom survit à la FERMETURE et à la RÉOUVERTURE du dépôt',
