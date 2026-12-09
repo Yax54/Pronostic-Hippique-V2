@@ -157,6 +157,29 @@ class SourceProjections {
 
   final Map<String, _Entree> _cache = <String, _Entree>{};
 
+  /// ★ LECTURES EN VOL, PAR COURSE.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI : deux consommateurs montés SIMULTANÉMENT
+  ///    pour la même course (cas réel : l'Accueil et une liste de courses sont
+  ///    construits dans la même frame) déclenchaient DEUX lectures SQLite
+  ///    complètes. Le cache ne pouvait pas les éviter : il ne contient encore
+  ///    rien, puisque la première lecture n'a pas abouti. La consigne exige
+  ///    précisément d'« éviter les lectures SQLite redondantes ».
+  ///
+  ///    Une demande qui trouve une lecture déjà en vol pour la même course
+  ///    ATTEND celle-ci au lieu d'en lancer une seconde. Le résultat mis en
+  ///    cache est ensuite découpé selon la règle de chaque appelant : les deux
+  ///    reçoivent leur propre sélection, extraite du MÊME classement.
+  ///
+  ///    ⚠️ Le partage est indexé par la SEULE clé d'identité, et c'est
+  ///       volontaire : `projeter` renvoie TOUJOURS le classement complet,
+  ///       `nombreAffiche` n'en découpant que la sélection. Deux appelants de
+  ///       profondeurs différentes attendent donc la même lecture, sans jamais
+  ///       qu'un TOP3 soit servi à un TOP5 — c'est `decouper(n)` qui applique
+  ///       la règle de chacun.
+  final Map<String, Future<ProjectionPronostics>> _enVol =
+      <String, Future<ProjectionPronostics>>{};
+
   /// Nombre de lectures réelles effectuées (diagnostic et contre-épreuves).
   ///
   /// ★ C'est cette valeur qui permet de démontrer qu'un second consommateur
@@ -179,18 +202,60 @@ class SourceProjections {
   @visibleForTesting
   set servicePourTest(ProjectionPronosticsService? s) => _serviceForce = s;
 
+  /// Lecture forcée sur un service explicite, pour UN appel.
+  ///
+  /// Distinct de [servicePourTest] : il ne subsiste rien après l'appel, donc
+  /// un consommateur de production ne peut pas hériter d'un service de test.
+  ProjectionPronosticsService? _serviceImpose;
+
+  /// Impose un service pour le prochain [obtenir] seulement.
+  ///
+  /// ★ C'est ce que reçoit `PontDoublePronostic.charger(service: …)` : le
+  ///   paramètre historique des tests est honoré sans exposer un réglage
+  ///   `@visibleForTesting` hors du paquet services, et sans effet de bord
+  ///   persistant sur les autres consommateurs.
+  Future<ResultatSourceProjection> obtenirAvecService({
+    required ZtCourse course,
+    ZtReunion? reunion,
+    required int nombreAffiche,
+    required ProjectionPronosticsService? service,
+  }) async {
+    _serviceImpose = service;
+    try {
+      return await obtenir(
+        course: course,
+        reunion: reunion,
+        nombreAffiche: nombreAffiche,
+      );
+    } finally {
+      _serviceImpose = null;
+    }
+  }
+
   /// Oublie TOUTES les entrées. Appelé par le reset et la restauration.
   ///
   /// ⚠️ N'efface aucune donnée persistée : seuls des objets en mémoire.
   void invaliderTout() {
     _cache.clear();
+    //   ★ Les lectures EN VOL sont oubliées AUSSI : une lecture lancée avant
+    //     l'invalidation ne doit plus pouvoir être attendue après. Sans cela,
+    //     un écran rouvert juste après un reset ou une restauration aurait
+    //     partagé l'attente d'une lecture portant l'état d'AVANT.
+    //     ⚠️ On ne les « annule » pas : une `Future` Dart ne s'annule pas. On
+    //        les DÉTACHE, et le `identical(...)` du `finally` empêche qu'une
+    //        lecture périmée retire l'entrée de la lecture qui l'a remplacée.
+    _enVol.clear();
     if (kDebugMode) {
-      debugPrint('[SourceProjections] cache vidé (reset ou restauration)');
+      debugPrint('[SourceProjections] cache et lectures en vol vidés '
+          '(reset ou restauration)');
     }
   }
 
   /// Oublie UNE course (une nouvelle projection vient d'être publiée).
-  void invalider(String cleIdentite) => _cache.remove(cleIdentite);
+  void invalider(String cleIdentite) {
+    _cache.remove(cleIdentite);
+    _enVol.remove(cleIdentite);
+  }
 
   /// Demande la projection d'une course, découpée à [nombreAffiche] chevaux.
   ///
@@ -233,16 +298,55 @@ class SourceProjections {
       return const ResultatSourceProjection.depotIndisponible();
     }
 
-    // ── 4. La lecture réelle, à la profondeur DEMANDÉE.
-    final ProjectionPronosticsService service =
-        _serviceForce ?? ProjectionPronosticsService(depot: depot);
+    // ── 4. La lecture réelle — MUTUALISÉE si elle est déjà en vol.
+    final ProjectionPronosticsService service = _serviceImpose ??
+        _serviceForce ??
+        ProjectionPronosticsService(depot: depot);
     final int profondeur = nombreAffiche > 0 ? nombreAffiche : 1;
     try {
-      lecturesReelles++;
-      final ProjectionPronostics p = await service.projeter(
-        cleIdentite: cle,
-        nombreAffiche: profondeur,
-      );
+      //   ── 4.a UNE LECTURE DÉJÀ EN VOL POUR CETTE COURSE EST ATTENDUE ─────
+      //
+      //   ★ Deux demandes SIMULTANÉES et COMPATIBLES (même clé d'identité, donc
+      //     même course et même état de données) partagent la lecture en cours.
+      //     Sans cela, l'Accueil et une liste construite dans la même frame
+      //     déclenchaient deux lectures SQLite complètes des mêmes états.
+      //
+      //   ⚠️ Ce qui rend le partage SÛR : `projeter` renvoie TOUJOURS le
+      //      classement COMPLET ; `nombreAffiche` n'en découpe que la sélection.
+      //      Deux appelants de profondeurs différentes (TOP3 et TOP5) peuvent
+      //      donc attendre la même lecture sans jamais qu'un TOP3 soit servi à
+      //      un TOP5 : chacun reçoit `decouper(n)` plus bas.
+      //
+      //   ⚠️ Ce qui l'empêche de confondre deux courses : la table est indexée
+      //      par `cleIdentite`, qui encode date + réunion + course. Deux courses
+      //      distinctes ne peuvent pas partager une entrée.
+      //
+      //   ⚠️ Ce qui empêche la réintroduction d'un état antérieur : toute
+      //      invalidation (`invaliderTout`, reset, restauration) vide AUSSI la
+      //      table des lectures en vol. Une lecture lancée AVANT l'invalidation
+      //      ne peut donc plus être attendue APRÈS.
+      Future<ProjectionPronostics>? enVol = _enVol[cle];
+      if (enVol == null) {
+        lecturesReelles++;
+        enVol = service.projeter(
+          cleIdentite: cle,
+          nombreAffiche: profondeur,
+        );
+        _enVol[cle] = enVol;
+      }
+      final ProjectionPronostics p;
+      try {
+        p = await enVol;
+      } finally {
+        //   ⚠️ LIBÉRATION DANS TOUS LES CAS — succès, échec, ou invalidation
+        //      survenue pendant l'attente. Une entrée retirée ici est la SEULE
+        //      qui corresponde à cette lecture : si une invalidation a déjà vidé
+        //      la table et qu'une nouvelle lecture a pris la place, on ne retire
+        //      pas la nouvelle (d'où le contrôle d'identité ci-dessous).
+        if (identical(_enVol[cle], enVol)) {
+          _enVol.remove(cle);
+        }
+      }
       // On ne mémorise QUE ce qui peut servir : une projection sans classement
       // n'a aucune profondeur et serait resservie à tort.
       //
@@ -271,6 +375,10 @@ class SourceProjections {
     } catch (e) {
       // Une erreur de lecture est PUBLIÉE, jamais absorbée en silence : un
       // écran doit pouvoir distinguer « rien à afficher » d'une panne.
+      //   ⚠️ La libération de la lecture en vol a déjà eu lieu dans le
+      //      `finally` ci-dessus : rien n'est retenu après un échec, donc un
+      //      appel ultérieur RÉESSAIE réellement au lieu d'attendre une lecture
+      //      morte.
       _cache.remove(cle);
       if (kDebugMode) {
         debugPrint('[SourceProjections] lecture impossible sur $cle : $e');

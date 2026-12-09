@@ -27,10 +27,10 @@ library;
 
 import 'package:flutter/foundation.dart';
 
-import '../../data/connaissances/_adapters/pont_elo.dart';
 import '../../models/zt_models.dart';
 import '../../services/adaptateur_identite_t0.dart';
 import '../../services/projection_pronostics_pmu.dart';
+import '../../services/source_projections.dart';
 
 /// L'état de chargement d'une projection pour un écran.
 enum EtatChargementProjection {
@@ -111,77 +111,92 @@ class PontDoublePronostic {
   /// [nombreAffiche] est le nombre attendu par l'ÉCRAN (§7). Il n'est pas
   /// normalisé ici : imposer 5 partout serait précisément l'erreur que §7
   /// interdit.
+  ///
+  ///  ── É9 / BRIQUE 2 : LE PONT PASSE DÉSORMAIS PAR LA SOURCE COMMUNE ──────
+  ///
+  ///  Avant ce tour, cette méthode résolvait elle-même l'identité puis
+  ///  construisait un `ProjectionPronosticsService` NEUF à chaque appel. Deux
+  ///  écrans affichant la même course produisaient donc deux lectures SQLite
+  ///  complètes des mêmes états `c56_*`, et rien ne partageait le classement.
+  ///  C'est exactement ce que §3 interdit. Le pont délègue maintenant à
+  ///  [SourceProjections], qui :
+  ///    · résout l'identité par la MÊME fabrique de production ;
+  ///    · partage le classement complet entre consommateurs ;
+  ///    · vérifie la profondeur réellement chargeable avant de servir ;
+  ///    · publie des états explicites, jamais une projection fabriquée.
+  ///
+  ///  ⚠️ Le pont ne conserve AUCUNE règle propre : il traduit
+  ///     `ResultatSourceProjection` en [EtatProjection], et rien de plus.
   Future<EtatProjection> charger({
     required ZtCourse course,
     ZtReunion? reunion,
     required int nombreAffiche,
     ProjectionPronosticsService? service,
   }) async {
-    // ── 1. L'IDENTITÉ, par la fabrique de production ──────────────────────
-    final ResolutionIdentiteT0 resolution =
-        resoudreIdentiteT0(course: course, reunion: reunion);
-    final IdentiteCourseT0? identite = resolution.identite;
-    if (identite == null) {
-      return EtatProjection(
-        etat: EtatChargementProjection.identiteIndisponible,
-        message: resolution.diagnosticRefus ??
-            'Identité de course indisponible : aucune projection n\'est '
-                'possible sans date et sans ancre authentiques.',
-      );
-    }
+    //   ⚠️ Le service injecté n'est valable que pour CET appel : il est
+    //      transmis à `obtenirAvecService`, qui le libère ensuite. Aucun
+    //      consommateur de production ne peut donc hériter d'un service de
+    //      test, et le réglage `servicePourTest` reste réservé aux tests.
+    final ResultatSourceProjection r =
+        await SourceProjections.instance.obtenirAvecService(
+      course: course,
+      reunion: reunion,
+      nombreAffiche: nombreAffiche,
+      service: service,
+    );
 
-    //   Les trois composantes authentiques sont mémorisées dès qu'elles sont
-    //   connues, y compris pour les états d'échec : ainsi la fenêtre
-    //   explicative peut toujours tenter de rapprocher un nom, sans jamais
-    //   reconstruire l'identité à partir de la clé opaque.
-    final String dateIso = identite.dateIso;
-    final int numReunion = identite.reunion;
-    final int numCourse = identite.course;
-
-    // ── 2. LE DÉPÔT, par le pont de production ────────────────────────────
-    final ProjectionPronosticsService svc;
-    if (service != null) {
-      svc = service;
-    } else {
-      final dynamic depot = PontElo.instance.depotPourSauvegarde;
-      if (depot == null) {
+    switch (r.etat) {
+      case EtatSourceProjection.identiteIndisponible:
         return EtatProjection(
+          etat: EtatChargementProjection.identiteIndisponible,
+          message: r.message ??
+              'Identité de course indisponible : aucune projection n\'est '
+                  'possible sans date et sans ancre authentiques.',
+        );
+
+      case EtatSourceProjection.depotIndisponible:
+        return const EtatProjection(
           etat: EtatChargementProjection.depotIndisponible,
-          cleIdentite: identite.cleIdentite,
           message: 'Le dépôt structuré n\'est pas encore ouvert : aucune '
               'référence T₀ n\'est disponible.',
         );
-      }
-      svc = ProjectionPronosticsService(depot: depot);
-    }
 
-    // ── 3. LA PROJECTION ──────────────────────────────────────────────────
-    try {
-      final ProjectionPronostics p = await svc.projeter(
-        cleIdentite: identite.cleIdentite,
-        nombreAffiche: nombreAffiche,
-      );
-      if (kDebugMode && p.avertissements.isNotEmpty) {
-        debugPrint('[PontDoublePronostic] ${identite.cleIdentite} : '
-            '${p.avertissements.join(' · ')}');
-      }
-      return EtatProjection(
-        etat: EtatChargementProjection.disponible,
-        projection: p,
-        cleIdentite: identite.cleIdentite,
-        dateIso: dateIso,
-        reunion: numReunion,
-        course: numCourse,
-      );
-    } catch (e) {
-      return EtatProjection(
-        etat: EtatChargementProjection.erreur,
-        cleIdentite: identite.cleIdentite,
-        dateIso: dateIso,
-        reunion: numReunion,
-        course: numCourse,
-        message: 'Lecture des pronostics impossible : $e',
-      );
+      case EtatSourceProjection.erreur:
+        return EtatProjection(
+          etat: EtatChargementProjection.erreur,
+          cleIdentite: r.cleIdentite,
+          message: r.message ?? 'Lecture des pronostics impossible.',
+        );
+
+      case EtatSourceProjection.disponible:
+        final ProjectionPronostics? p = r.projection;
+        if (p == null) {
+          // Inatteignable par construction, mais un état incohérent ne doit
+          // jamais être présenté comme une projection valide.
+          return const EtatProjection(
+            etat: EtatChargementProjection.erreur,
+            message: 'Projection indisponible.',
+          );
+        }
+        if (kDebugMode && p.avertissements.isNotEmpty) {
+          debugPrint('[PontDoublePronostic] ${r.cleIdentite} : '
+              '${p.avertissements.join(' · ')}');
+        }
+        // Les trois composantes authentiques sont obtenues de la MÊME
+        // résolution d'identité que celle employée par la source : elles ne
+        // sont ni recalculées ici, ni découpées depuis la clé opaque.
+        final IdentiteCourseT0? identite = resoudreIdentiteT0(
+          course: course,
+          reunion: reunion,
+        ).identite;
+        return EtatProjection(
+          etat: EtatChargementProjection.disponible,
+          projection: p,
+          cleIdentite: r.cleIdentite,
+          dateIso: identite?.dateIso,
+          reunion: identite?.reunion,
+          course: identite?.course,
+        );
     }
   }
 }

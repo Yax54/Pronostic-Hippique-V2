@@ -33,6 +33,9 @@ import '../models/ia_narrative_models.dart';           // ★ v10.68 : IaNarrati
 import 'package:shared_preferences/shared_preferences.dart'; // ★ v10.68 : lecture pseudo
 import '../services/quasi_gros_paris_service.dart'
     show evaluerPariOrdreDesordre; // ★ v10.76 : évaluateur unifié
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact. Raccordé à
+//   la SOURCE COMMUNE validée en brique 1 : aucun recalcul local.
+import '../widgets/ia/ligne_double_compacte.dart';
 
 
 class HomeScreen extends StatefulWidget {
@@ -1657,6 +1660,44 @@ class _HomeScreenState extends State<HomeScreen> {
                         hippodrome: lieu,
                       ),
                     ],
+                    // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS.
+                    //
+                    //   Le Conseil IA du Jour présentait jusqu'ici le SEUL
+                    //   pronostic IA initial (les `top3` ci-dessus). Le second
+                    //   pronostic — IA + PMU, avec ses auras et son verrou
+                    //   T−10 — est désormais présenté au même endroit, dans le
+                    //   format compact, et pour la MÊME course.
+                    //
+                    //   ⚠️ Aucune donnée n'est recalculée ici : le composant
+                    //      lit la source commune (`SourceProjections`), qui
+                    //      partage le classement complet entre tous les écrans.
+                    //   ⚠️ Le TOP3 historique ci-dessus est INCHANGÉ : il reste
+                    //      le pronostic IA initial calculé par le moteur, et
+                    //      §31 exige de le préserver.
+                    const SizedBox(height: 6),
+                    if (reunion != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF7C4DFF)
+                                .withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: const Color(0xFF7C4DFF)
+                                  .withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: LigneDoubleCompacte(
+                            course: course,
+                            reunion: reunion,
+                            // Règle de CET écran : le Conseil IA présente un
+                            // TOP3. La comparaison suit la même règle.
+                            nombreAffiche: 3,
+                          ),
+                        ),
+                      ),
                     // Arrivée réelle PMU
                     Builder(builder: (_) {
                       final isTerminee = course.heureDateTime

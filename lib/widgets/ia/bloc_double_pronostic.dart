@@ -59,6 +59,29 @@ class BlocDoublePronostic extends StatefulWidget {
 class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
   EtatProjection _etat = const EtatProjection.initial();
 
+  /// ★ É9 — NUMÉRO DE LA DEMANDE EN COURS.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ, ET POURQUOI CE COMPTEUR EST NÉCESSAIRE : `_charger()`
+  ///    est asynchrone. Si l'utilisateur change de course (ou appuie sur
+  ///    « Recharger ») pendant qu'une lecture SQLite est en vol, la réponse
+  ///    ANCIENNE revient APRÈS la nouvelle et écrasait l'état affiché : le
+  ///    widget montrait alors la projection d'une AUTRE course, ou un état
+  ///    périmé. Une garde `mounted` ne suffit pas — elle autorise précisément
+  ///    ce cas, puisque le widget est bien monté.
+  ///
+  ///    Chaque chargement reçoit un numéro ; seul le dernier a le droit
+  ///    d'écrire l'état. Un résultat dont le numéro n'est plus courant est
+  ///    ABANDONNÉ, jamais affiché.
+  int _generationDemande = 0;
+
+  @override
+  void dispose() {
+    // Invalide toute réponse encore en vol : après `dispose()`, plus aucune
+    // génération n'est courante, donc aucun `setState` ne sera tenté.
+    _generationDemande++;
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +101,7 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
   }
 
   Future<void> _charger() async {
+    final int generation = ++_generationDemande;
     if (mounted) {
       setState(() => _etat = const EtatProjection(
             etat: EtatChargementProjection.chargement,
@@ -89,7 +113,9 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
       nombreAffiche: widget.nombreAffiche,
       service: widget.service,
     );
-    if (!mounted) return;
+    // ★ Seule la demande la plus récente écrit l'état. Une réponse tardive
+    //   d'une course précédente est ignorée, jamais affichée.
+    if (!mounted || generation != _generationDemande) return;
     setState(() => _etat = e);
   }
 
@@ -100,7 +126,8 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        color:
+            theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
@@ -188,8 +215,9 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
         return _message(
           context,
           'Référence T₀ indisponible pour cette course : son identité ne peut '
-          'pas être établie. Aucune comparaison n\'est donc possible. '
-          '${_etat.message ?? ''}'.trim(),
+                  'pas être établie. Aucune comparaison n\'est donc possible. '
+                  '${_etat.message ?? ''}'
+              .trim(),
         );
 
       case EtatChargementProjection.depotIndisponible:
