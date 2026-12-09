@@ -122,9 +122,71 @@ class MesureIndisponible {
   String toString() => 'MesureIndisponible($cause)';
 }
 
-/// DÉFAUT CONNU ET ASSUMÉ : `MesureM1M2M3` exige C et S comme deux listes.
-/// Sous λ = 0, elles sont identiques. On les passe donc identiques — c'est
-/// l'expression fidèle de l'arbitrage, pas un contournement.
+/// L'amplitude des variations de classement entre deux états.
+///
+/// ⚠️ CE N'EST PAS UN INDICATEUR D'AMÉLIORATION. Il mesure un DÉPLACEMENT.
+///    Un cheval qui descend de 5 places et un cheval qui monte de 5 places
+///    contribuent identiquement à `ecartMoyen` : c'est voulu, et c'est ce qui
+///    empêche de lire une « amélioration » dans un simple mouvement.
+class AmplitudeVariations {
+  const AmplitudeVariations({
+    required this.nbChevauxCommuns,
+    required this.ecartMaximal,
+    required this.ecartMoyen,
+    required this.nbChevauxDeplaces,
+  });
+
+  /// Nombre de chevaux présents dans les DEUX états. C'est la taille de la
+  /// cohorte réellement comparée — jamais le nombre total de partants.
+  final int nbChevauxCommuns;
+
+  final int ecartMaximal;
+  final double ecartMoyen;
+
+  /// Nombre de chevaux dont le rang a EFFECTIVEMENT changé.
+  final int nbChevauxDeplaces;
+
+  @override
+  String toString() => 'AmplitudeVariations($nbChevauxCommuns chevaux, '
+      'max=$ecartMaximal, moy=$ecartMoyen, déplacés=$nbChevauxDeplaces)';
+}
+
+/// Les mouvements entre deux classements.
+class MouvementsClassement {
+  const MouvementsClassement({
+    required this.entrees,
+    required this.sorties,
+    required this.ordreIdentique,
+    required this.champIdentique,
+  });
+
+  /// Numéros présents dans S mais pas dans B (modification du champ).
+  final List<String> entrees;
+
+  /// Numéros présents dans B mais pas dans S.
+  final List<String> sorties;
+
+  /// `true` si les chevaux COMMUNS sont dans le même ordre.
+  final bool ordreIdentique;
+
+  /// `true` si les deux états portent exactement le même ensemble de numéros.
+  final bool champIdentique;
+
+  /// `true` si le pronostic est IDENTIQUE : même champ ET même ordre.
+  ///
+  /// ⚠️ C'est cette conjonction, et elle seule, qui autorise à dire « aucun
+  ///    changement ». Un même champ dans un ordre différent n'est PAS identique.
+  bool get identique => champIdentique && ordreIdentique;
+
+  @override
+  String toString() {
+    final String champ = champIdentique ? 'identique' : 'modifié';
+    final String ordre = ordreIdentique ? 'identique' : 'modifié';
+    return 'MouvementsClassement(champ=$champ, ordre=$ordre, '
+        'entrées=$entrees, sorties=$sorties)';
+  }
+}
+
 class StatistiquesComparatives {
   StatistiquesComparatives({required DepotSqlite depot}) : _depot = depot;
 
@@ -390,7 +452,93 @@ class StatistiquesComparatives {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  4. UTILITAIRES
+  //  4. LES INDICATEURS DE MOUVEMENT (sans aucun résultat officiel)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Amplitude des variations de classement entre B et S.
+  ///
+  /// Rend, pour chaque cheval présent dans les DEUX états, l'écart absolu de
+  /// rang. `null` si aucun cheval n'est commun.
+  ///
+  /// ⚠️ Aucune conclusion d'amélioration n'est tirée d'une amplitude : une
+  ///    amplitude élevée signifie que le classement a bougé, pas qu'il s'est
+  ///    amélioré (§5 de la consigne : « aucune conclusion automatique
+  ///    d'amélioration de notre IA à partir d'une simple variation »).
+  AmplitudeVariations? amplitudeVariations(EtatPronostic b, EtatPronostic s) {
+    final List<int> ecarts = <int>[];
+    for (int i = 0; i < b.classement.length; i++) {
+      final String numero = b.classement[i].numero;
+      final int? rangS = s.rangDe(numero);
+      if (rangS == null) continue;
+      ecarts.add((i + 1 - rangS).abs());
+    }
+    if (ecarts.isEmpty) return null;
+
+    int max = 0;
+    int somme = 0;
+    for (final int e in ecarts) {
+      if (e > max) max = e;
+      somme += e;
+    }
+    return AmplitudeVariations(
+      nbChevauxCommuns: ecarts.length,
+      ecartMaximal: max,
+      ecartMoyen: somme / ecarts.length,
+      nbChevauxDeplaces: ecarts.where((int e) => e > 0).length,
+    );
+  }
+
+  /// Fréquence et nature des changements d'ordre entre B et S.
+  ///
+  /// ⚠️ « Pronostics identiques » et « changement d'ordre » sont deux faits
+  ///    DISTINCTS : deux classements peuvent contenir les mêmes chevaux dans un
+  ///    ordre différent.
+  MouvementsClassement mouvements(EtatPronostic b, EtatPronostic s) {
+    final Set<String> champB = <String>{
+      for (final ZtPartant p in b.classement) p.numero,
+    };
+    final Set<String> champS = <String>{
+      for (final ZtPartant p in s.classement) p.numero,
+    };
+
+    final List<String> entrees = <String>[
+      for (final String n in champS)
+        if (!champB.contains(n)) n,
+    ]..sort();
+    final List<String> sorties = <String>[
+      for (final String n in champB)
+        if (!champS.contains(n)) n,
+    ]..sort();
+
+    final List<String> ordreB = <String>[
+      for (final ZtPartant p in b.classement)
+        if (champS.contains(p.numero)) p.numero,
+    ];
+    final List<String> ordreS = <String>[
+      for (final ZtPartant p in s.classement)
+        if (champB.contains(p.numero)) p.numero,
+    ];
+
+    bool identique = ordreB.length == ordreS.length;
+    if (identique) {
+      for (int i = 0; i < ordreB.length; i++) {
+        if (ordreB[i] != ordreS[i]) {
+          identique = false;
+          break;
+        }
+      }
+    }
+
+    return MouvementsClassement(
+      entrees: entrees,
+      sorties: sorties,
+      ordreIdentique: identique,
+      champIdentique: entrees.isEmpty && sorties.isEmpty,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  5. UTILITAIRES
   // ═══════════════════════════════════════════════════════════════════════
 
   /// Un partant minimal porteur du seul champ dont les indicateurs ont besoin.
