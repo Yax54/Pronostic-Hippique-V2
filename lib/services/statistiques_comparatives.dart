@@ -367,17 +367,25 @@ class StatistiquesComparatives {
       ];
       if (nonVides.isEmpty) return null;
 
-      //   Arrivée partielle : seul le vainqueur est connu. Pour n == 1 on sait
-      //   répondre ; au-delà, non.
+      //   ★ LA GARDE PORTE SUR CE QUI EST EFFECTIVEMENT INTERROGÉ, PAS SUR n.
+      //
+      //   Défaut corrigé, mesuré par D2 et D4 : la garde comparait `n` aux
+      //   places connues, alors que le nombre de chevaux réellement examinés
+      //   vaut `pris = min(n, partants.length)`. Sur un champ de 3 partants,
+      //   un TOP5 n'interroge que 3 chevaux et n'a besoin que de 3 places.
+      //   La garde rendait pourtant `null` : un champ court était déclaré
+      //   non mesurable pour une information qui était, en fait, disponible.
+      //
+      //   On calcule donc `pris` D'ABORD, et la garde porte sur `pris`.
+      final int pris = partants.length < n ? partants.length : n;
       final int placesConnues = nonVides.length;
-      if (n > 1 && placesConnues < n) {
-        //   On ne peut pas prétendre qu'un cheval du TOP n n'est pas arrivé :
+      if (pris > 1 && placesConnues < pris) {
+        //   On ne peut pas prétendre qu'un cheval examiné n'est pas arrivé :
         //   la mesure serait fabriquée.
         return null;
       }
 
       final Set<String> arrives = _arrives(arrivee);
-      final int pris = partants.length < n ? partants.length : n;
       int trouves = 0;
       for (int i = 0; i < pris; i++) {
         if (arrives.contains(partants[i].numero)) trouves++;
@@ -424,6 +432,80 @@ class StatistiquesComparatives {
     };
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  //  4. PERFORMANCES PAR PROFONDEUR DE SÉLECTION
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Profondeurs évaluées : celles des paris PMU réels, et pas d'autres.
+  ///
+  ///   1 → Simple Gagnant / Simple Placé ;
+  ///   2 → Couplé Gagnant / Couplé Placé ;
+  ///   3 → Tiercé ;
+  ///   4 → Quarté+ ;
+  ///   5 → Quinté+.
+  ///
+  /// ⚠️ Ce sont les MÊMES valeurs que `regleNbNumerosPourTypePari`
+  ///    (`recommandation_pari_service.dart`), qui est la définition unique et
+  ///    protégée. Elles sont recopiées ici comme CONSTANTE DE MESURE, pas comme
+  ///    règle métier : `StatistiquesComparatives` ne décide jamais d'un pari.
+  static const List<int> kProfondeursPari = <int>[1, 2, 3, 4, 5];
+
+  /// Performance d'un état, à chaque profondeur de sélection.
+  ///
+  /// Rend une entrée par profondeur de [kProfondeursPari]. Une profondeur dont
+  /// la mesure est INDISPONIBLE (arrivée partielle, état vide) porte `null` —
+  /// elle n'est jamais omise et jamais remplacée par zéro, de sorte que
+  /// l'absence soit visible à la place qu'elle occupe.
+  ///
+  /// ── ⚠️ LIMITE DE COUVERTURE, MESURÉE ET NON CONTOURNABLE ──────────────
+  ///
+  ///   Le TYPE DE PARI DÉCIDÉ n'est conservé NULLE PART :
+  ///     · aucune colonne `type_pari` dans `c56_pronostic_initial`
+  ///       (schémas v5 et v6 vérifiés) ;
+  ///     · aucun champ de pari dans `InstantaneT0.toJson()`, donc rien dans la
+  ///       colonne `contenu`.
+  ///
+  ///   Il est donc IMPOSSIBLE de mesurer « la performance des courses où l'IA
+  ///   avait conseillé un Quinté+ ». Ce qui EST mesurable — et ce que fait
+  ///   cette méthode — c'est la performance du classement conservé lorsqu'on
+  ///   n'en retient que les k premiers. Un taux à k = 5 n'est PAS le taux des
+  ///   Quinté+ conseillés : c'est le taux d'un TOP5 appliqué rétrospectivement.
+  ///   Confondre les deux serait fabriquer une attribution de décision.
+  Map<int, double?> performanceParProfondeur(
+    EtatPronostic etat,
+    List<List<int>> arrivee,
+  ) {
+    final Map<int, double?> resultat = <int, double?>{};
+    for (final int k in kProfondeursPari) {
+      resultat[k] = indicateurTopN(arrivee, k)(etat.classement);
+    }
+    return resultat;
+  }
+
+  /// Comparaison B → S à chaque profondeur de sélection.
+  ///
+  /// Rend une entrée par profondeur de [kProfondeursPari]. La valeur est
+  /// `MesureM1M2M3` complète, ou `null` si l'un des deux états manque pour
+  /// cette profondeur — jamais une mesure partielle.
+  ///
+  /// ⚠️ `P` est ici construit pour chaque profondeur ; l'arbitrage λ = 0 est
+  ///    appliqué par `mesurerPourCourse`, en un seul endroit.
+  Future<Map<int, MesuresM1M2M3?>> mesurerParProfondeur({
+    required String cleIdentite,
+    required String cleCourse,
+    required List<List<int>> arrivee,
+  }) async {
+    final Map<int, MesuresM1M2M3?> resultat = <int, MesuresM1M2M3?>{};
+    for (final int k in kProfondeursPari) {
+      resultat[k] = await mesurerPourCourse(
+        cleIdentite: cleIdentite,
+        cleCourse: cleCourse,
+        P: indicateurTopN(arrivee, k),
+      );
+    }
+    return resultat;
+  }
+
   /// Résultat comparatif complet pour une course, sur l'indicateur demandé.
   ///
   /// Rend `null` si l'un des états est absent : AUCUNE mesure n'est alors
@@ -452,7 +534,7 @@ class StatistiquesComparatives {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  4. LES INDICATEURS DE MOUVEMENT (sans aucun résultat officiel)
+  //  5. LES INDICATEURS DE MOUVEMENT (sans aucun résultat officiel)
   // ═══════════════════════════════════════════════════════════════════════
 
   /// Amplitude des variations de classement entre B et S.
@@ -538,7 +620,7 @@ class StatistiquesComparatives {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  5. UTILITAIRES
+  //  6. UTILITAIRES
   // ═══════════════════════════════════════════════════════════════════════
 
   /// Un partant minimal porteur du seul champ dont les indicateurs ont besoin.
