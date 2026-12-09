@@ -76,6 +76,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'source_projections.dart';
 
 /// Jeton rendu par [CoordinationRestauration.suspendre].
 ///
@@ -899,6 +900,17 @@ class CoordinationRestauration {
       debugPrint('[Coordination] période critique OUVERTE ($motif, '
           'génération $_generationPeriode)');
     }
+    // ★ CHANTIER 56 / LOT 3 / É9 — LA SOURCE COMMUNE EST INVALIDÉE ICI.
+    //
+    //   Une restauration va REMPLACER l'état de données. Toute projection
+    //   gardée en RAM décrit l'état d'AVANT : la réutiliser après la
+    //   restauration afficherait un pronostic qui n'existe plus en base.
+    //
+    //   ⚠️ Même emplacement que les autres invalidations de cache du
+    //      mécanisme de restauration, aucune horloge supplémentaire, aucun
+    //      second état : les entrées sont simplement oubliées, et la
+    //      prochaine demande relira l'état restauré.
+    SourceProjections.instance.invaliderTout();
     return JetonSuspension._(this, _generationPeriode);
   }
 

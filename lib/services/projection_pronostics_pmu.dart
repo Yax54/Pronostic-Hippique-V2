@@ -235,8 +235,7 @@ class PartantPronostic {
   bool get aUneAura => aura != Aura.aucune;
 
   @override
-  String toString() =>
-      'PartantPronostic(#$numero, rang $rang, ${aura.name})';
+  String toString() => 'PartantPronostic(#$numero, rang $rang, ${aura.name})';
 }
 
 /// Une ligne de pronostic complète : le classement ENTIER, plus la sélection.
@@ -374,13 +373,16 @@ class ProjectionPronostics {
   final List<String> avertissements;
 
   /// Tous les chevaux portant une aura, dans l'ordre du classement PMU.
-  List<PartantPronostic> get chevauxAvecAura =>
-      lignePmu.classementComplet
-          .where((PartantPronostic p) => p.aUneAura)
-          .toList(growable: false);
+  List<PartantPronostic> get chevauxAvecAura => lignePmu.classementComplet
+      .where((PartantPronostic p) => p.aUneAura)
+      .toList(growable: false);
 
   /// `true` si la ligne 2 est strictement identique à la ligne 1 (mêmes
   /// chevaux, mêmes rangs). C'est un résultat NORMAL, pas un défaut.
+  ///
+  /// ⚠️ É9 : ce getter n'existe que si les deux classements complets sont de
+  ///    même longueur ; il compare les RANGS, pas les sélections. Il est donc
+  ///    indépendant du découpage par écran.
   bool get identique {
     final List<PartantPronostic> a = ligneInitiale.classementComplet;
     final List<PartantPronostic> b = lignePmu.classementComplet;
@@ -420,7 +422,8 @@ const String kAvertSensContradictoire = 'sens contradictoire';
 ///
 /// ⚠️ AUCUNE ÉCRITURE, AUCUNE FORMULE. Voir l'en-tête du fichier.
 class ProjectionPronosticsService {
-  const ProjectionPronosticsService({required DepotSqlite depot}) : _depot = depot;
+  const ProjectionPronosticsService({required DepotSqlite depot})
+      : _depot = depot;
 
   final DepotSqlite _depot;
 
@@ -447,13 +450,19 @@ class ProjectionPronosticsService {
       avertissements.add(etatA.reference == EtatReferenceInitiale.nonIntegre
           ? kAvertEtatANonIntegre
           : kAvertEtatAIllisible);
+      //   ⚠️ Un état A absent ou illisible n'autorise pas à AFFIRMER que le
+      //      pronostic n'est pas verrouillé : la ligne `c56_verrou` peut
+      //      exister indépendamment de la lisibilité de l'instantané. On la
+      //      relit donc, plutôt que de publier un `false` non vérifié. Aucun
+      //      classement n'est fabriqué pour autant (§3).
+      final bool verrouilleSansA = await _verrouPose(cleIdentite);
       return ProjectionPronostics(
         ligneInitiale: _ligneVide('Pronostic IA'),
         lignePmu: _ligneVide('Pronostic IA + PMU'),
         mouvements: const <MouvementSelection>[],
         situation: null,
         instantReferenceB: null,
-        verrouille: false,
+        verrouille: verrouilleSansA,
         avertissements: avertissements,
         etatReference: etatA.reference,
       );
@@ -475,8 +484,8 @@ class ProjectionPronosticsService {
           scoreBrut: _brutDe(a, s.numero) ?? 0.0,
           differentielPropre: null,
         ),
-    ]..sort((PartantPronostic x, PartantPronostic y) =>
-        x.rang.compareTo(y.rang));
+    ]..sort(
+        (PartantPronostic x, PartantPronostic y) => x.rang.compareTo(y.rang));
 
     final LignePronostic ligneInitiale = LignePronostic(
       entete: 'Pronostic IA',
@@ -495,6 +504,18 @@ class ProjectionPronosticsService {
       //     d'améliorer potentiellement le pronostic initial, et non de
       //     produire artificiellement un pronostic différent. » Aucune
       //     actualisation n'est inventée.
+      //
+      //   ⚠️ DÉFAUT MESURÉ ET CORRIGÉ DANS CE TOUR (É9, brique 1) :
+      //      ce retour publiait `verrouille: false` EN DUR. Conséquence réelle :
+      //      dès qu'aucune actualisation PMU n'était encore disponible — c'est
+      //      l'état courant d'une application ouverte avant l'arrivée des
+      //      données — la projection ANNONÇAIT « non verrouillé » même quand
+      //      T−10 était franchi et que la ligne `c56_verrou` existait. Le
+      //      pronostic redevenait donc présenté comme encore modifiable alors
+      //      qu'il ne l'était plus : c'est exactement ce que §9 interdit.
+      //      Le verrou est désormais RELU, comme dans le chemin nominal — la
+      //      décision reste celle de `_verrouPose`, aucun état n'est inventé.
+      final bool verrouilleSansB = await _verrouPose(cleIdentite);
       avertissements.add(kAvertAucunEtatB);
       return ProjectionPronostics(
         ligneInitiale: ligneInitiale,
@@ -503,12 +524,14 @@ class ProjectionPronosticsService {
           classementComplet: classementA,
           selection: classementA.take(nombreAffiche).toList(growable: false),
           instant: a.instantT0,
-          commentaire: 'En attente des données PMU',
+          commentaire: verrouilleSansB
+              ? 'Pronostic verrouillé à T−10 — en attente des données PMU'
+              : 'En attente des données PMU',
         ),
         mouvements: const <MouvementSelection>[],
         situation: SituationComparaison.sansDonneesPmu,
         instantReferenceB: null,
-        verrouille: false,
+        verrouille: verrouilleSansB,
         avertissements: avertissements,
         etatReference: EtatReferenceInitiale.disponible,
       );
@@ -516,6 +539,9 @@ class ProjectionPronosticsService {
 
     final Map<String, Object?>? contenu = _map(brutB['contenu']);
     if (contenu == null) {
+      //   ⚠️ Même défaut que ci-dessus, corrigé de la même façon : une
+      //      actualisation illisible ne doit pas faire DISPARAÎTRE le verrou.
+      final bool verrouilleContenuIllisible = await _verrouPose(cleIdentite);
       avertissements.add(kAvertEtatBIllisible);
       return ProjectionPronostics(
         ligneInitiale: ligneInitiale,
@@ -529,13 +555,14 @@ class ProjectionPronosticsService {
         mouvements: const <MouvementSelection>[],
         situation: SituationComparaison.actualisationNonRealisee,
         instantReferenceB: null,
-        verrouille: false,
+        verrouille: verrouilleContenuIllisible,
         avertissements: avertissements,
         etatReference: EtatReferenceInitiale.disponible,
       );
     }
 
-    final DateTime? instantB = _parser(brutB['instant_actualisation'] as String?);
+    final DateTime? instantB =
+        _parser(brutB['instant_actualisation'] as String?);
     if (instantB == null) {
       avertissements.add(kAvertEtatBIllisible);
     }
@@ -575,8 +602,8 @@ class ProjectionPronosticsService {
         motif: attribution.motif,
       ));
     }
-    classementB.sort((PartantPronostic x, PartantPronostic y) =>
-        x.rang.compareTo(y.rang));
+    classementB.sort(
+        (PartantPronostic x, PartantPronostic y) => x.rang.compareTo(y.rang));
 
     final List<PartantPronostic> selectionB =
         classementB.take(nombreAffiche).toList(growable: false);
@@ -768,7 +795,8 @@ class ProjectionPronosticsService {
       double? trouveNorm;
       int? trouveRang;
 
-      for (final Object? o in (contenu['scores'] as List?) ?? const <Object?>[]) {
+      for (final Object? o
+          in (contenu['scores'] as List?) ?? const <Object?>[]) {
         final Map<String, Object?>? m = _map(o);
         if (m == null || m['numero'] != numero) continue;
         trouveBrutT0 = _double(m['brut_t0']);
@@ -985,12 +1013,16 @@ class ProjectionPronosticsService {
   }) {
     switch (situation) {
       case SituationComparaison.analyseSansEvolution:
-        final String h = instant == null ? '' : ' — dernière actualisation : '
-            '${_heure(instant)}';
+        final String h = instant == null
+            ? ''
+            : ' — dernière actualisation : '
+                '${_heure(instant)}';
         return 'Aucun changement$h';
       case SituationComparaison.analyseAvecEvolution:
-        final String h = instant == null ? '' : 'Dernière actualisation : '
-            '${_heure(instant)}';
+        final String h = instant == null
+            ? ''
+            : 'Dernière actualisation : '
+                '${_heure(instant)}';
         final String v = verrouille
             ? 'Pronostic verrouillé à T−10.'
             : 'Pronostic susceptible d\'évoluer jusqu\'à T−10.';
@@ -1146,7 +1178,6 @@ class ExplicationCheval {
   final String cleIdentite;
   final String numero;
 
-
   /// Rang initial RÉEL dans le classement complet. `null` si le cheval n'était
   /// pas analysé à T₀ — on ne l'invente pas (§9).
   final int? rangInitial;
@@ -1160,7 +1191,8 @@ class ExplicationCheval {
   int? get rangFinal => transitions.isEmpty ? null : transitions.last.rang;
 
   /// Le motif le PLUS RÉCENT — celui qui détermine l'aura affichée.
-  MotifAura? get motifCourant => transitions.isEmpty ? null : transitions.last.motif;
+  MotifAura? get motifCourant =>
+      transitions.isEmpty ? null : transitions.last.motif;
 
   bool get aUneAuraCourante =>
       motifCourant == MotifAura.ameliorationIndividuelleDemontree ||
@@ -1213,4 +1245,126 @@ class _ScoreB {
   final double scoreNormalise;
   final double brutT;
   final double differentiel;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ CHANTIER 56 / LOT 3 / É9 — DÉCLINAISON D'UNE PROJECTION COMPLÈTE
+//
+//  ── LE PROBLÈME QUE CETTE EXTENSION RÉSOUT ────────────────────────────────
+//
+//  `projeter()` prend `nombreAffiche` en paramètre parce que `LignePronostic`
+//  PORTE la sélection (`selection`) en plus du classement complet. Cette
+//  sélection dépend du nombre de chevaux attendu par l'écran : un TOP3 et un
+//  TOP5 ne peuvent pas sortir de la même projection sans erreur.
+//
+//  §3 de la consigne d'É9 interdit explicitement « un cache de projections
+//  limitées indexé uniquement par course » : un TOP3 ne doit jamais être
+//  retourné à un consommateur demandant un TOP5.
+//
+//  ── LA SOLUTION RETENUE, SANS NOUVELLE ARCHITECTURE ───────────────────────
+//
+//  On SÉPARE ce qui est commun de ce qui est propre à l'écran :
+//
+//    • le CLASSEMENT COMPLET authentique (ligne 1 et ligne 2), les auras, les
+//      mouvements, la situation, le verrou : identiques pour tous les écrans ;
+//    • la SÉLECTION affichée : dérivée par `take(n)`, sans aucun recalcul.
+//
+//  `decouper(n)` reconstruit une `ProjectionPronostics` à partir des MÊMES
+//  objets `PartantPronostic` — par simple sous-liste — et rejoue les mouvements
+//  sur le nouveau découpage. Aucune aura n'est réattribuée : les objets sont
+//  partagés, pas recopiés avec un nouveau calcul.
+//
+//  ⚠️ Le cache de la source commune (voir `source_projections.dart`) ne stocke
+//     donc QUE la projection complète, dont `nombreAffiche` est la valeur la
+//     plus grande demandée. La sélection de chaque écran en est extraite.
+//     Un `n` SUPÉRIEUR à ce qui a été chargé n'est PAS servi tronqué : la
+//     source recharge, ou refuse. C'est cette règle qui interdit le défaut
+//     « TOP3 rendu à un TOP5 ».
+// ═══════════════════════════════════════════════════════════════════════════
+
+extension DecoupageProjection on ProjectionPronostics {
+  /// Le plus grand nombre de chevaux pour lequel cette projection peut servir
+  /// un écran. `0` si aucun classement n'est disponible.
+  int get profondeurDisponible {
+    final int a = ligneInitiale.classementComplet.length;
+    final int b = lignePmu.classementComplet.length;
+    if (a == 0 || b == 0) return 0;
+    return a < b ? a : b;
+  }
+
+  /// `true` si cette projection peut servir une sélection de [n] chevaux.
+  bool peutServir(int n) => n > 0 && profondeurDisponible >= n;
+
+  /// Décline la projection pour un écran demandant [n] chevaux.
+  ///
+  /// ⚠️ Ne recrée AUCUNE règle : la sélection est une sous-liste du classement
+  ///    complet, et les mouvements sont rejoués par comparaison d'ensembles sur
+  ///    les nouvelles sélections (± la fonction du service, à l'identique).
+  ProjectionPronostics decouper(int n) {
+    if (n <= 0) return this;
+    List<PartantPronostic> prendre(List<PartantPronostic> c) =>
+        c.length <= n ? c : c.sublist(0, n);
+
+    final List<PartantPronostic> selectionA =
+        prendre(ligneInitiale.classementComplet);
+    final List<PartantPronostic> selectionB =
+        prendre(lignePmu.classementComplet);
+
+    // Les mouvements sont REJOUÉS sur les nouvelles sélections, avec la même
+    // règle que le service : une entrée = présent en B et absent de A ; une
+    // sortie = présent en A et absent de B. Aucune aura n'est recalculée :
+    // `auraDe` lit celle déjà portée par le classement complet.
+    final Set<String> numerosA =
+        selectionA.map((PartantPronostic p) => p.numero).toSet();
+    final Set<String> numerosB =
+        selectionB.map((PartantPronostic p) => p.numero).toSet();
+    Aura auraDe(String numero) {
+      for (final PartantPronostic p in lignePmu.classementComplet) {
+        if (p.numero == numero) return p.aura;
+      }
+      return Aura.aucune;
+    }
+
+    final List<MouvementSelection> mouvements = <MouvementSelection>[
+      for (final PartantPronostic p in selectionB)
+        if (!numerosA.contains(p.numero))
+          MouvementSelection(
+            numero: p.numero,
+            entre: true,
+            rangClassement: p.rang,
+            aura: p.aura,
+          ),
+      for (final PartantPronostic p in selectionA)
+        if (!numerosB.contains(p.numero))
+          MouvementSelection(
+            numero: p.numero,
+            entre: false,
+            rangClassement: p.rang,
+            aura: auraDe(p.numero),
+          ),
+    ];
+
+    return ProjectionPronostics(
+      ligneInitiale: LignePronostic(
+        entete: ligneInitiale.entete,
+        classementComplet: ligneInitiale.classementComplet,
+        selection: selectionA,
+        instant: ligneInitiale.instant,
+        commentaire: ligneInitiale.commentaire,
+      ),
+      lignePmu: LignePronostic(
+        entete: lignePmu.entete,
+        classementComplet: lignePmu.classementComplet,
+        selection: selectionB,
+        instant: lignePmu.instant,
+        commentaire: lignePmu.commentaire,
+      ),
+      mouvements: mouvements,
+      situation: situation,
+      instantReferenceB: instantReferenceB,
+      verrouille: verrouille,
+      avertissements: avertissements,
+      etatReference: etatReference,
+    );
+  }
 }

@@ -146,6 +146,7 @@ import 'quasi_gros_paris_service.dart'; // ★ v10.72
 import 'ia_badges_service.dart'; // ★ B5c
 import 'ia_user_prefs_service.dart'; // ★ B5c
 import 'data_refresh_service.dart'; // ★ B5c-RDR-01-b
+import 'source_projections.dart';
 import 'zone_turf_service.dart'; // ★ B5c-RDR-01-b
 import 'raccordement_cycle_t0.dart'; // ★ AUD5-A02 — génération de données
 import '../data/connaissances/_adapters/depot_sqlite.dart';
@@ -3788,6 +3789,20 @@ class BackupService {
     //   La purge ZoneTurf, elle, RESTE ICI : ce cache statique n'a pas de
     //   barrière (aucune écriture disque), il n'a donc rien à drainer.
     ZoneTurfService.viderCachePourResetComplet();
+
+    // ★ CHANTIER 56 / LOT 3 / É9 — SOURCE COMMUNE DES PROJECTIONS.
+    //
+    //   Même raisonnement que pour les caches ci-dessus : la source commune
+    //   garde en RAM la projection complète de chaque course. Sans ce vidage,
+    //   un écran rouvrirait APRÈS le reset une projection calculée sur l'état
+    //   d'AVANT — exactement la résurrection que B5c-RDR-01-b a mesurée sur
+    //   `DataRefreshService` et `ZoneTurfService`.
+    //
+    //   ⚠️ Ce vidage n'efface AUCUNE donnée persistée : la source ne détient
+    //      que des objets immuables en mémoire. Les tables `c56_*` et les
+    //      compositions nominatives sont HORS du périmètre du reset, et le
+    //      restent.
+    SourceProjections.instance.invaliderTout();
 
     // ★ R21 tour 4 — EFFACEMENT DU STOCKAGE NATIF DU WIDGET (décision validée).
     //
