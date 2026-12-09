@@ -364,8 +364,22 @@ class _LigneCompacte extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    //   ★ POURQUOI UN `Wrap` ET NON UNE `Row`.
+    //
+    //   La règle de sélection appartient à l'écran hôte, et elle n'est pas
+    //   bornée à trois chevaux : `best_bet_screen` suit
+    //   `nbNumerosPourTypePari`, donc CINQ chevaux pour un Quinté+. Une `Row`
+    //   à espacement fixe déborde alors (bandes jaunes/noires en debug) ou,
+    //   pire, si on la contraignait, rognait les derniers numéros.
+    //
+    //   `Wrap` replie la ligne : AUCUN cheval n'est retiré, AUCUNE pastille
+    //   n'est réduite, AUCUN nom n'est tronqué par manque de place. Les deux
+    //   pronostics conservent donc exactement la sélection que l'écran exige,
+    //   et les auras restent lisibles quelle que soit la largeur de la carte.
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: <Widget>[
         SizedBox(
           width: 46,
@@ -381,8 +395,10 @@ class _LigneCompacte extends StatelessWidget {
           ),
         ),
         ...[
-          for (int i = 0; i < partants.length; i++) ...<Widget>[
-            if (i > 0) const SizedBox(width: 6),
+          for (int i = 0; i < partants.length; i++)
+            //   ⚠️ Plus d'espacement manuel : `Wrap.spacing` s'en charge, et un
+            //      `SizedBox` intercalé deviendrait un élément repliable à part
+            //      entière (interligne fantôme en début de ligne repliée).
             _PastilleTapee(
               partant: partants[i],
               afficherAura: afficherAuras,
@@ -390,7 +406,6 @@ class _LigneCompacte extends StatelessWidget {
               nom: noms[partants[i].numero.trim()],
               onTape: () => onTape(partants[i].numero),
             ),
-          ],
         ],
       ],
     );

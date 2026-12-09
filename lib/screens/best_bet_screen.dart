@@ -26,6 +26,8 @@ import '../utils/date_utils.dart'
     show dateDepuisCourseKey; // ★ A-2 : date réelle de la course
 import '../utils/premium_streak_ui.dart'; // ★ v10.61 : phrase série premium commune
 import '../services/quasi_gros_paris_service.dart'; // ★ v10.72 : Gros paris à surveiller
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact.
+import '../widgets/ia/ligne_double_compacte.dart';
 // ★ CORRECTION BLOC 1 (t6e) — périmètre financier.
 //   AVANT COURSE : `EstimationBestBet` — refuse tout chiffre qui ne serait pas
 //     adossé à une cote Gagnant réellement publiée, et n'utilise cette cote QUE
@@ -2657,6 +2659,47 @@ class _TopBetCard extends StatelessWidget {
                   ],
                 ),
               ),
+              // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS.
+              //
+              //   Cette carte présentait DÉJÀ, juste au-dessus, la sélection IA
+              //   historique — `TypePariBadge` et `ArriveReelleWidget` consomment
+              //   tous deux `partantsParRangIA` (ligne 1). Elle présente
+              //   désormais AUSSI les deux pronostics conservés : l'IA initiale
+              //   et l'IA + PMU, avec leurs auras et le verrou T−10.
+              //
+              //   ── LA RÈGLE DE SÉLECTION EST CELLE DE CET ÉCRAN ──────────────
+              //
+              //   `nbNumerosPourTypePari` (source unique de
+              //   `recommandation_pari_service`) est la règle historique : 5 pour
+              //   un Quinté+, 4 pour un Quarté+, 3 pour un Tiercé, 2 pour un
+              //   Couplé, 1 sinon. Elle est CONSERVÉE TELLE QUELLE, et elle est
+              //   passée au composant sans plafonnement : si le Quinté+ demande
+              //   cinq chevaux, les cinq sont affichés sur les DEUX lignes.
+              //
+              //   ⚠️ Aucun recalcul : le composant lit `SourceProjections`, qui
+              //      partage le classement complet entre tous les écrans de la
+              //      même course (une seule lecture SQLite — contre-épreuve C8).
+              //   ⚠️ Aucune des fonctionnalités de cette carte n'est modifiée :
+              //      le badge, le conseil, la série IA, l'arrivée réelle, la mise
+              //      et les boutons restent strictement inchangés.
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C4DFF).withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+                  ),
+                ),
+                child: LigneDoubleCompacte(
+                  course: opp.course,
+                  reunion: opp.reunion,
+                  nombreAffiche: nbNumerosPourTypePari(opp.typePari),
+                  taillePastille: 26,
+                  afficherNoms: false,
+                ),
+              ),
               const SizedBox(height: 10),
 
               // ── Arrivée réelle PMU ────────────────────────────────────
@@ -2995,6 +3038,21 @@ class _BetRow extends StatelessWidget {
                     const Icon(Icons.chevron_right,
                         color: Colors.white24, size: 16),
                 ],
+              ),
+            ),
+            // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS (liste).
+            //   Même règle de sélection que la carte TOP ci-dessus : celle de
+            //   CET écran (`nbNumerosPourTypePari`), jamais un plafond imposé.
+            //   Une rangée de liste est plus étroite qu'une carte TOP : le
+            //   composant replie ses pastilles (`Wrap`) au lieu d'en retirer.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: LigneDoubleCompacte(
+                course: opp.course,
+                reunion: opp.reunion,
+                nombreAffiche: nbNumerosPourTypePari(opp.typePari),
+                taillePastille: 22,
+                afficherNoms: false,
               ),
             ),
             // Arrivée réelle compacte sous la ligne
