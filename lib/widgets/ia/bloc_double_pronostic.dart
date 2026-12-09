@@ -1,0 +1,236 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  CHANTIER 56 / LOT 3 / É8 — BLOC « DEUX PRONOSTICS » POUR LA FICHE COURSE
+// ═══════════════════════════════════════════════════════════════════════════
+///
+///  C'est le RACCORDEMENT RÉEL exigé par §3 : « Ne pas livrer uniquement des
+///  composants isolés qui ne sont utilisés nulle part dans l'application. »
+///
+///  Ce bloc est monté dans `CourseDetailScreen._buildTabIA()`, entre la carte
+///  « Sélection IA » historique et le classement complet. Il consomme :
+///   • [PontDoublePronostic] pour résoudre l'identité et charger la projection ;
+///   • [DoublePronosticView] pour l'affichage des deux lignes et des auras ;
+///   • [FenetreExplicationAura] pour les explications détaillées.
+///
+///  ⚠️ AUCUN état n'est modifié dans l'écran hôte : ce bloc ne touche ni aux
+///     paris, ni à la navigation, ni au pronostic historique `_pronostic`.
+///     §18 : consulter une aura ne déclenche aucune modification de pari.
+///
+///  ⚠️ Le widget historique `_buildTop5Card()` (qui affiche `_pronostic.top5`)
+///     reste INCHANGÉ : il porte le pronostic IA calculé à la volée par
+///     `IaPronosticEngine.genererPronostic`. Les deux lignes d'É8 sont une
+///     vue ADDITIONNELLE, adossée aux états conservés `c56_*`. Aucune
+///     suppression, aucune substitution : §31 exige de préserver toutes les
+///     fonctionnalités existantes.
+// ═══════════════════════════════════════════════════════════════════════════
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../models/zt_models.dart';
+import '../../services/projection_pronostics_pmu.dart';
+import 'double_pronostic_view.dart';
+import 'fenetre_explication_aura.dart';
+import 'pont_double_pronostic.dart';
+
+class BlocDoublePronostic extends StatefulWidget {
+  const BlocDoublePronostic({
+    super.key,
+    required this.course,
+    required this.reunion,
+    this.nombreAffiche = 5,
+    this.service,
+  });
+
+  final ZtCourse course;
+  final ZtReunion reunion;
+
+  /// Nombre de chevaux attendu par CET écran (§7). La fiche course affiche
+  /// le TOP5 : 5. Ce paramètre n'est pas une règle métier nouvelle, il
+  /// applique celle de l'écran.
+  final int nombreAffiche;
+
+  /// Service injectable pour les tests. `null` ⇒ dépôt de production.
+  final ProjectionPronosticsService? service;
+
+  @override
+  State<BlocDoublePronostic> createState() => _BlocDoublePronosticState();
+}
+
+class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
+  EtatProjection _etat = const EtatProjection.initial();
+
+  @override
+  void initState() {
+    super.initState();
+    _charger();
+  }
+
+  @override
+  void didUpdateWidget(covariant BlocDoublePronostic old) {
+    super.didUpdateWidget(old);
+    //   Un changement de course doit recharger : sans cela, l'écran
+    //   afficherait la projection de la course précédente.
+    if (old.course != widget.course ||
+        old.reunion != widget.reunion ||
+        old.nombreAffiche != widget.nombreAffiche) {
+      _charger();
+    }
+  }
+
+  Future<void> _charger() async {
+    if (mounted) {
+      setState(() => _etat = const EtatProjection(
+            etat: EtatChargementProjection.chargement,
+          ));
+    }
+    final EtatProjection e = await const PontDoublePronostic().charger(
+      course: widget.course,
+      reunion: widget.reunion,
+      nombreAffiche: widget.nombreAffiche,
+      service: widget.service,
+    );
+    if (!mounted) return;
+    setState(() => _etat = e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.compare_arrows,
+                  size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Pronostic IA et pronostic IA + PMU',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _etat.etat == EtatChargementProjection.chargement
+                    ? null
+                    : _charger,
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: 'Recharger',
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _corps(context),
+        ],
+      ),
+    );
+  }
+
+  Widget _corps(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+
+    switch (_etat.etat) {
+      case EtatChargementProjection.initial:
+      case EtatChargementProjection.chargement:
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 18),
+          child: Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
+
+      case EtatChargementProjection.disponible:
+        final ProjectionPronostics? p = _etat.projection;
+        final String? cle = _etat.cleIdentite;
+        if (p == null || cle == null) {
+          return _message(context, 'Projection indisponible.');
+        }
+        return DoublePronosticView(
+          projection: p,
+          cleIdentite: cle,
+          onExpliquer: (BuildContext ctx, String numero) =>
+              FenetreExplicationAura.ouvrir(
+            ctx,
+            cle,
+            numero,
+            service: widget.service,
+            titreCourse: _titreCourse(),
+          ),
+        );
+
+      //   ⚠️ Ne jamais présenter un état technique comme un défaut de
+      //      l'application : une seule référence pour la chaîne T₀ n'existe
+      //      qu'à partir du moment où la course a été capturée. C'est un état
+      //      NORMAL avant la capture, pas une panne.
+      case EtatChargementProjection.identiteIndisponible:
+        return _message(
+          context,
+          'Référence T₀ indisponible pour cette course : son identité ne peut '
+          'pas être établie. Aucune comparaison n\'est donc possible. '
+          '${_etat.message ?? ''}'.trim(),
+        );
+
+      case EtatChargementProjection.depotIndisponible:
+        return _message(
+          context,
+          'Aucune référence T₀ n\'est encore conservée sur cet appareil : la '
+          'comparaison IA / IA + PMU sera disponible dès la première capture.',
+        );
+
+      case EtatChargementProjection.erreur:
+        return _message(
+          context,
+          _etat.message ?? 'Lecture impossible.',
+          couleur: theme.colorScheme.error,
+        );
+    }
+  }
+
+  Widget _message(BuildContext context, String texte, {Color? couleur}) {
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.info_outline,
+              size: 16, color: couleur ?? theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              texte,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: couleur ?? theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _titreCourse() {
+    final String date = widget.reunion.dateStr;
+    final String jj = date.length == 8 ? date.substring(0, 2) : '';
+    final String mm = date.length == 8 ? date.substring(2, 4) : '';
+    final String aaaa = date.length == 8 ? date.substring(4, 8) : '';
+    final String jour = aaaa.isEmpty ? date : '$jj/$mm/$aaaa';
+    return '${widget.reunion.code} C${widget.course.numCourse}'
+        '${jour.isEmpty ? '' : ' — $jour'}';
+  }
+}

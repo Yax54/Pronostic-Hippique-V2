@@ -16,6 +16,10 @@ import '../providers/pmu_provider.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
 import '../widgets/ia/ia_speech_widget.dart'; // ★ v9.85
+// ★ CHANTIER 56 / É8 : les DEUX pronostics (IA initiale / IA + PMU), leurs
+//   auras et leurs explications. Vue ADDITIONNELLE adossée aux états
+//   conservés `c56_*` ; le pronostic historique ci-dessus reste inchangé.
+import '../widgets/ia/bloc_double_pronostic.dart';
 import '../services/cote_tracker_service.dart'; // ★ v9.97
 import '../services/outsider_service.dart';      // ★ v9.92
 // ★ R21 §ELO — indicateur « ELO en progression » (source unique : la liste
@@ -419,6 +423,17 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         const SizedBox(height: 12),
         // Top 5 sélection
         _buildTop5Card(),
+        const SizedBox(height: 12),
+        // ★ CHANTIER 56 / É8 — les deux pronostics indépendants.
+        //   Ligne 1 : IA initiale, authentique et immuable.
+        //   Ligne 2 : IA + PMU, évolutive jusqu'à T−10 puis verrouillée.
+        //   §31 : aucune fonctionnalité existante n'est remplacée ; cette
+        //   carte s'AJOUTE à celles qui précèdent.
+        BlocDoublePronostic(
+          course: widget.course,
+          reunion: widget.reunion,
+          nombreAffiche: 5, // ★ §7 : la fiche course affiche un TOP5
+        ),
         const SizedBox(height: 12),
         // Tous les partants classés par IA
         _buildSectionTitle('🏅 Classement IA complet'),
