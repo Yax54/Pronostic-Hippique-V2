@@ -3764,3 +3764,74 @@ aucune modification du code métier, contre-épreuves CP-4 à CP-7 conservées,
 concurrence représentative maintenue.
 
 **Prochaine étape : É5** (L2-5.1 → L2-5.15), objectif **42 / 52**.
+
+---
+
+# ARB-51 — AURA ROUGE EN REMPLACEMENT DE L'AURA ORANGE (LOT 3 / É8)
+
+**Statut : `[DÉCIDÉ]` — arbitrage utilisateur, consigné avant toute implémentation.**
+**Portée : GRAPHIQUE UNIQUEMENT.** Aucune règle mathématique, aucun poids, aucun seuil,
+aucun critère, aucune formule n'est modifié par cet arbitrage.
+
+## 51.1 — La décision
+
+L'**aura ORANGE** prévue pour signaler une dégradation est **définitivement abandonnée** et
+**remplacée** par une **aura ROUGE**.
+
+Le vocabulaire d'affichage à trois états devient :
+
+| Aura | Signification | Condition |
+|---|---|---|
+| **JAUNE** | **Amélioration** individuelle **DÉMONTRÉE** | La variation défavorable du score au cheval est établie par les données conservées, **et** le classement a suivi. |
+| **ROUGE** | **Dégradation** individuelle **DÉMONTRÉE** | La variation défavorable du score au cheval est établie par les données conservées, **et** le classement a suivi. |
+| **AUCUNE** | **Aucune causalité individuelle démontrée** | Tout le reste : déplacement mécanique, score sans effet sur le rang, causalité non déterminée. |
+
+## 51.2 — Pourquoi aucune variante « orange » ne doit subsister
+
+`[DÉCIDÉ]` Il ne doit **pas** exister deux variantes d'affichage (une orange et une rouge)
+selon l'écran, le mode ou la version. Une seule couleur de dégradation est admise : **le rouge**.
+
+**Conséquence opposable** : toute implémentation d'É8 qui produirait encore une aura orange
+serait **en défaut**, et ce défaut devrait être **nommé**, pas absorbé. Cette formulation suit
+exactement la règle déjà posée par **ARB-20** pour les règles de conservation.
+
+## 51.3 — Ce que cet arbitrage NE fait pas
+
+| Point | Statut |
+|---|---|
+| Modifier les 19 critères | **NON** |
+| Modifier Σ des poids bruts = 1,26 | **NON** |
+| Modifier β = 1 | **NON** |
+| Modifier λ = 0 | **NON** |
+| Modifier la fenêtre R = 30 min | **NON** |
+| Modifier un seuil, une calibration, une normalisation | **NON** |
+| Modifier une règle métier PMU | **NON** |
+| Créer une règle d'attribution nouvelle | **NON** — les règles d'attribution d'É8 restent à écrire, sous §11 de la consigne du LOT 3 |
+| Toucher à l'apprentissage | **NON** — une aura est un affichage, jamais une donnée réinjectée |
+
+## 51.4 — Antériorité technique déjà livrée par É7
+
+`[MESURÉ]` Le vocabulaire nécessaire à cet arbitrage existe déjà dans
+`lib/services/conservation_comparative_t0.dart` (LOT 3 / É7), sous `CauseTransition` :
+
+- `variationIndividuelle` — support de l'aura **JAUNE** ou **ROUGE** selon le **sens** ;
+- `deplacementMecanique` — **aucune** aura ;
+- `scoreSansEffetSurRang` — **aucune** aura ;
+- `nonDeterminee` — **aucune** aura.
+
+É8 devra **consommer** ce vocabulaire, non le redéfinir. La couleur est une **projection
+d'affichage** de `variation` (signe de `rangA − rangB`) croisée avec `cause` : elle n'ajoute
+aucune information qui ne soit déjà mesurée.
+
+## 51.5 — Répercussion documentaire à effectuer
+
+| Document | Action |
+|---|---|
+| `docs/CHECKLIST_LOT3_CHANTIER56.md` | §3.2 à §3.5 — référence à ARB-51 |
+| Documents contractuels d'É8 | À mettre à jour **au moment d'É8**, pas avant |
+| Code | Aucun changement à ce stade : É8 n'est pas engagé |
+
+## 51.6 — Clôture
+
+**Cet arbitrage est enregistré. É8 n'est PAS engagé** — conformément à §25 de la consigne du
+LOT 3, É8 ne commence qu'après validation du bilan de clôture d'É7.
