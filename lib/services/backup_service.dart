@@ -1866,10 +1866,28 @@ class BackupService {
   Future<ImportResult> restaurerDepuisContenu(String contenu) async {
     final coordination = CoordinationRestauration.instance;
 
-    // ── 1. ACQUISITION DE LA PÉRIODE CRITIQUE ──────────────────────────────
-    // `suspendre()` attend que les écritures EN VOL retombent à zéro
-    // (ARB-40 §3 : « la protection doit attendre les écritures déjà en
-    // cours ») et refuse toute nouvelle autorisation de producteur.
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ ARB-55 §3 — FERMER LA PORTE T−10 AVANT TOUTE ÉCRITURE.
+    //
+    //  ── L'ORDRE, ET POURQUOI IL EST CELUI-LÀ ──────────────────────────────
+    //
+    //  Contrairement au reset (qui n'ouvre AUCUNE période critique globale —
+    //  en ouvrir une produit l'interblocage mesuré V27-2/V27-3), la
+    //  restauration OUVRE la sienne par construction : c'est
+    //  `CoordinationRestauration.suspendre()` qui attend les écritures en vol.
+    //
+    //  L'ordre est donc : PÉRIODE CRITIQUE D'ABORD (`suspendre` attend que les
+    //  écritures de producteurs retombent à zéro), PUIS fermeture de la porte
+    //  T−10. L'inverse serait incorrect : une clôture pourrait naître entre la
+    //  fermeture de la porte et l'ouverture de la période, et `suspendre()`
+    //  attendrait alors une écriture dont plus personne ne veut.
+    //
+    //  ⚠️ FERMER LA PORTE NE SUFFIT PAS À PROTÉGER L'ÉCRITURE, et ce n'est pas
+    //     elle qui le prétend : c'est `executerEcriture` de la coordination
+    //     qui refuse — la clôture T−10 y passe déjà. La porte ferme la
+    //     SURVEILLANCE (aucun minuteur ne doit survivre à un remplacement de
+    //     l'état, puis écrire sur le nouveau avec une cible de l'ancien).
+    // ══════════════════════════════════════════════════════════════════════
     final JetonSuspension jeton;
     try {
       jeton = await coordination.suspendre(motif: 'restauration par contenu');
@@ -1877,6 +1895,9 @@ class BackupService {
       // Une période est DÉJÀ ouverte : une autre restauration est en cours.
       // Deux restaurations simultanées ne peuvent pas partager la même
       // mémoire — refuser est le seul comportement non destructif.
+      //
+      // ⚠️ LA PORTE N'A PAS ÉTÉ FERMÉE, donc rien à réarmer : on n'a
+      //    strictement rien touché.
       return ImportResult(
         succes: false,
         erreur: 'restauration impossible : une autre opération est déjà en '
@@ -1886,6 +1907,8 @@ class BackupService {
     } on TimeoutException catch (e) {
       // Des écritures ne se sont pas terminées dans le délai borné. Écrire
       // maintenant reviendrait à écraser un état que ces écritures modifient.
+      //
+      // ⚠️ MÊME REMARQUE : la porte n'a pas été fermée.
       return ImportResult(
         succes: false,
         erreur: 'restauration impossible : des écritures étaient toujours en '
@@ -1893,6 +1916,38 @@ class BackupService {
             'modifiée.',
         protectionMaintenue: coordination.suspenduDurablement,
       );
+    }
+
+    // ── 1 bis. FERMER LA PORTE T−10, MINUTEURS ANNULÉS ────────────────────
+    // La période critique est acquise : plus aucune écriture de producteur ne
+    // peut aboutir. On ferme la surveillance et on attend que les clôtures
+    // ÉNGAGÉES retombent — un `Timer` déjà échu n'est atteignable par aucun
+    // `arreter()`, et c'est précisément lui qui écrirait sur l'ancien état.
+    //
+    // ⚠️ NE LÈVE JAMAIS. Un échec de fermeture n'annule pas la restauration :
+    //    l'écriture reste refusée par la coordination, et le défaut est TRACÉ
+    //    plutôt que masqué.
+    bool porteEtaitOuverte = false;
+    if (_suspendreDeclencheurT10 != null) {
+      try {
+        // `suspendrePourReset` est ici utilisée comme la primitive MÉCANIQUE
+        // qu'elle est devenue : fermer la porte et annuler les minuteurs. Elle
+        // ne décide rien du verdict.
+        final bool degage = await _suspendreDeclencheurT10!();
+        porteEtaitOuverte = true;
+        if (!degage && kDebugMode) {
+          debugPrint('[Backup] ⚠️ restauration : une clôture T−10 était encore '
+              'ENGAGÉE au-delà du délai. Elle sera REFUSÉE par la période '
+              'critique (aucune écriture ne peut aboutir), mais l\'isolation '
+              'n\'est pas parfaite.');
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[Backup] ⚠️ restauration : fermeture de la porte T−10 '
+              'IMPOSSIBLE ($e). Les minuteurs ne sont pas annulés ; les '
+              'écritures restent refusées par la coordination.');
+        }
+      }
     }
 
     ImportResult resultat;
@@ -1934,7 +1989,86 @@ class BackupService {
     }
 
     // ── 3. DÉCISION DE PROTECTION, SUR LE VERDICT ──────────────────────────
-    return _appliquerVerdictIntegrite(resultat);
+    // `_appliquerVerdictIntegrite` reste PUR et INCHANGÉ : c'est la logique
+    // ARB-40 validée, et elle ne doit pas se voir ajouter une responsabilité
+    // de cycle de vie. Le réarmement est donc décidé ICI, sur le verdict
+    // qu'elle vient de rendre.
+    final ImportResult verdict = _appliquerVerdictIntegrite(resultat);
+
+    // ── 4. ★ ARB-55 §3 — RÉARMEMENT SUR LES DONNÉES RESTAURÉES ─────────────
+    // Exclusivement sur un état CONFIRMÉ : refus avant écriture (rien n'a
+    // bougé) ou intégrité saine. Jamais sur une intégrité indéterminée ni sur
+    // un retour arrière ÉCHOUÉ — une suspension durable vient alors d'être
+    // posée, et un réarmement la contournerait.
+    await _rearmerSurDonneesRestaurees(
+      porteEtaitOuverte: porteEtaitOuverte,
+      resultat: verdict,
+    );
+    return verdict;
+  }
+
+  /// ★ ARB-55 §3 — RÉARME LA SURVEILLANCE T−10 **SUR LES DONNÉES RESTAURÉES**.
+  ///
+  /// ── CE QUE CETTE MÉTHODE N'EST PAS, ET POURQUOI C'EST DÉCISIF ─────────────
+  ///
+  ///   Ce n'est PAS un réarmement inconditionnel. Trois garde-fous, et chacun
+  ///   correspond à une situation que le contrat nomme séparément :
+  ///
+  ///   1. **La porte n'était pas fermée par nous** → on ne rouvre rien. Une
+  ///      restauration qui n'a pas pu acquérir la période critique (autre
+  ///      opération en cours) n'a jamais touché à la surveillance : la
+  ///      réarmer reviendrait à revendiquer un acte qui n'a pas eu lieu.
+  ///
+  ///   2. **Aucune donnée n'a été écrite** (`issueRefusAvantEcriture`) → on
+  ///      rouvre SEULEMENT parce que nous l'avions fermée nous-mêmes. L'état
+  ///      est exactement celui d'avant : le laisser fermé transformerait un
+  ///      fichier invalide en arrêt définitif de la surveillance. C'est
+  ///      exactement « une restauration échouée ne doit pas invalider
+  ///      artificiellement des données restées intactes ».
+  ///
+  ///   3. **Intégrité non saine** → on n'appelle MÊME PAS le réarmement. Une
+  ///      suspension durable vient d'être posée par `_appliquerVerdictIntegrite`,
+  ///      et le contrat interdit qu'un réarmement la contourne. Le refus est
+  ///      donc structurel, pas seulement une garde interne.
+  ///
+  /// ⚠️ ET SI LA PORTE ÉTAIT DÉJÀ FERMÉE AVANT LA RESTAURATION — par une
+  ///    suspension durable antérieure, par exemple ? La réactivation reste
+  ///    soumise aux trois refus de `leverLaPorteSiAutorise` : la suspension
+  ///    durable n'est jamais levée par un réarmement, quel qu'il soit.
+  Future<void> _rearmerSurDonneesRestaurees({
+    required bool porteEtaitOuverte,
+    required ImportResult resultat,
+  }) async {
+    final Future<bool> Function()? rearmer = _rearmerDeclencheurT10;
+    if (rearmer == null || !porteEtaitOuverte) return;
+
+    if (!resultat.integriteSaine) {
+      if (kDebugMode) {
+        debugPrint('[Backup] ARB-55 §3 — réarmement T−10 NON demandé : '
+            'l\'intégrité n\'est pas saine (${resultat.issueIntegrite.name}). '
+            'La surveillance reste fermée ; une suspension durable ne se '
+            'contourne pas.');
+      }
+      return;
+    }
+
+    try {
+      final bool rearme = await rearmer();
+      if (kDebugMode) {
+        debugPrint(rearme
+            ? '[Backup] ARB-55 §3 — déclencheur T−10 RÉARMÉ sur les données '
+                'restaurées et validées'
+            : '[Backup] ARB-55 §3 — réarmement T−10 REFUSÉ par le '
+                'déclencheur (suspension durable, écritures encore '
+                'suspendues, ou programme vide). La porte reste fermée.');
+      }
+    } catch (e) {
+      // Un échec de réarmement ne transforme pas une restauration réussie en
+      // échec : la surveillance reste fermée et le défaut est TRACÉ.
+      debugPrint('[Backup] ⚠️ ARB-55 §3 — réarmement T−10 IMPOSSIBLE : $e. '
+          'Les minuteurs ne sont pas réarmés ; aucune écriture de l\'ancienne '
+          'génération ne peut aboutir pour autant.');
+    }
   }
 
   /// ★ ARB-40 §1/§4/§5 — LA PROTECTION EST DÉCIDÉE PAR LE VERDICT, PAS PAR UN
@@ -3218,6 +3352,25 @@ class BackupService {
   /// ⚠️ Elles sont STATIQUES ET INJECTABLES (comme les autres points
   ///    d'injection de ce fichier) afin qu'une contre-épreuve puisse les
   ///    remplacer sans instancier `main.dart`.
+  ///
+  /// ★ ARB-55 §3 — CES DEUX CALLBACKS NE SONT PLUS RÉSERVÉS AU RESET.
+  ///
+  ///   ── LE DÉFAUT MESURÉ QUE CETTE EXTENSION CORRIGE ─────────────────────
+  ///
+  ///   Ils n'étaient sollicités QUE par `reinitialiserComplet()`. Mesuré par
+  ///   contre-épreuve différentielle, MÊME câblage posé :
+  ///
+  ///       restaurerDepuisContenu(...)  →  suspendre = 0,  réarmer = 0
+  ///       reinitialiserComplet()       →  suspendre = 1,  réarmer = 1
+  ///
+  ///   Conséquence mesurée (`/home/user/preuves_tests/diag_rest_w.log`) : un
+  ///   minuteur armé SURVIVAIT à la restauration (`armes APRÈS = 1`),
+  ///   expirait ensuite, et POSAIT UN VERROU à partir d'une cible calculée sur
+  ///   l'ANCIEN état (`c56_verrou` 0 → 1). L'ancienne génération écrivait donc
+  ///   après que la restauration avait remplacé le stockage.
+  ///
+  ///   Le nom `DeclencheurT10` des champs est conservé : il désigne l'objet
+  ///   mécanique (un déclencheur temporel), pas l'opération qui le ferme.
   static Future<bool> Function()? _suspendreDeclencheurT10;
 
   static Future<bool> Function()? _rearmerDeclencheurT10;

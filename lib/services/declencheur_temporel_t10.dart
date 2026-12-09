@@ -228,6 +228,36 @@ class DeclencheurTemporelT10 {
   int get nbDeclenchements => _nbDeclenchements;
   int _nbDeclenchements = 0;
 
+  /// ★ ARB-55 §3 — COMBIEN DE CLÔTURES VIENNENT D'UN MINUTEUR ARMÉ AVANT LA
+  /// DERNIÈRE FERMETURE DE PORTE ? (diagnostic, LECTURE SEULE)
+  ///
+  ///   ── POURQUOI CE COMPTEUR EXISTE ────────────────────────────────────────
+  ///
+  ///   Mesurer « aucun minuteur ne survit à une restauration » ne suffit pas :
+  ///   après un réarmement LÉGITIME, `nbArmes` vaut de nouveau 1. Un test qui
+  ///   ne lirait que `nbArmes` ne pourrait donc pas distinguer
+  ///
+  ///       « un minuteur de l'ANCIENNE génération a survécu et a écrit »
+  ///   de  « la restauration a réarmé un minuteur NEUF sur les données
+  ///         restaurées, et c'est exactement ce qu'on veut ».
+  ///
+  ///   `_generationArmement` est incrémenté à chaque `arreter()`, et chaque
+  ///   minuteur MÉMORISE la génération sous laquelle il a été créé. À
+  ///   l'échéance, on sait donc si la clôture provient d'un minuteur ANTÉRIEUR
+  ///   ou POSTÉRIEUR à la fermeture de porte — sans aucune supposition.
+  ///
+  /// ⚠️ LECTURE SEULE. Ces valeurs ne décident rien, ne pilotent rien, et
+  ///    n'écrivent rien : elles portent le même rôle que `nbArmes` et
+  ///    `nbDeclenchements`, déjà exposés pour la mesure.
+  int get generationArmement => _generationArmement;
+  int _generationArmement = 0;
+
+  /// Clôtures demandées par un minuteur de la génération d'armement donnée.
+  int cloturesDeLaGeneration(int generation) =>
+      _cloturesParGeneration[generation] ?? 0;
+
+  final Map<int, int> _cloturesParGeneration = <int, int>{};
+
   /// Qualité de la DERNIÈRE clôture tentée (diagnostic).
   QualiteCloture? _derniereQualite;
 
@@ -383,6 +413,11 @@ class DeclencheurTemporelT10 {
         // ── T−10 À VENIR : ARMEMENT SUR L'INSTANT EXACT ─────────────────
         _annuler(cle);
         _cibles[cle] = cible;
+        // ★ ARB-55 §3 — LA GÉNÉRATION EST CAPTURÉE À LA CRÉATION, PAS À
+        //   L'ÉCHÉANCE. C'est toute la différence : un minuteur armé AVANT
+        //   une fermeture de porte reste marqué « ancien », même s'il expire
+        //   APRÈS — c'est précisément le cas qu'on doit pouvoir mesurer.
+        final int generationDuMinuteur = _generationArmement;
         _minuteurs[cle] = Timer(delai, () {
           // Le minuteur ne fait QUE demander la clôture ; il n'en décide rien.
           _minuteurs.remove(cle);
@@ -391,6 +426,7 @@ class DeclencheurTemporelT10 {
             course: c,
             reunion: r,
             cible: cible,
+            generationArmement: generationDuMinuteur,
           ));
         });
         detail.add(ArmementCourse(
@@ -433,6 +469,16 @@ class DeclencheurTemporelT10 {
   }
 
   /// Arrête tout : balayage et minuteurs. À appeler au `dispose`.
+  ///
+  /// ★ ARB-55 §3 — CETTE MÉTHODE EST AUSSI LA « GÉNÉRATION D'ARMEMENT ».
+  ///   `_generationArmement` est incrémenté ICI, et seulement ici : tout
+  ///   minuteur créé après cet appel porte une génération STRICTEMENT
+  ///   supérieure à celle des minuteurs annulés. Une clôture peut donc être
+  ///   ATTRIBUÉE à l'armement qui l'a produite au lieu d'être supposée.
+  ///
+  /// ⚠️ L'incrément est INCONDITIONNEL, même s'il n'y avait aucun minuteur :
+  ///    `arreter()` marque une discontinuité de la surveillance, et la
+  ///    génération décrit cette discontinuité, pas le nombre de minuteurs.
   void arreter() {
     _balayage?.cancel();
     _balayage = null;
@@ -440,6 +486,7 @@ class DeclencheurTemporelT10 {
       t.cancel();
     }
     _minuteurs.clear();
+    _generationArmement++;
   }
 
   /// Ré-arme le minuteur d'une course sur le temps RESTANT avant T−10.
@@ -454,6 +501,7 @@ class DeclencheurTemporelT10 {
     if (reste <= Duration.zero) return;
     _minuteurs[cle]?.cancel();
     _cibles[cle] = cible;
+    final int generationDuMinuteur = _generationArmement;
     _minuteurs[cle] = Timer(reste, () {
       _minuteurs.remove(cle);
       unawaited(_cloturerMaintenant(
@@ -461,6 +509,7 @@ class DeclencheurTemporelT10 {
         course: course,
         reunion: reunion,
         cible: cible,
+        generationArmement: generationDuMinuteur,
       ));
     });
   }
@@ -506,11 +555,18 @@ class DeclencheurTemporelT10 {
     required ZtCourse course,
     required ZtReunion reunion,
     required DateTime cible,
+    int? generationArmement,
   }) async {
     // Un seul traitement à la fois : deux clôtures concurrentes sur le même
     // dépôt n'ont aucun intérêt et brouilleraient la mesure du retard.
     if (_enCours) return _derniereQualite;
     _enCours = true;
+    // ★ ARB-55 §3 — LA GÉNÉRATION EST FIGÉE À L'ENTRÉE. Le minuteur la
+    //   transmet ; un appel direct (rattrapage, planification) prend la
+    //   génération COURANTE, qui est alors la bonne par construction.
+    final int generation = generationArmement ?? _generationArmement;
+    _cloturesParGeneration[generation] =
+        (_cloturesParGeneration[generation] ?? 0) + 1;
     final DateTime instantReel = _horloge();
     _nbDeclenchements++;
     try {

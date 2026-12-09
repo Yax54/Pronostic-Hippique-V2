@@ -143,6 +143,27 @@ class RaccordementDeclencheurT10 {
   /// démontrer qu'un reset a réellement fermé la porte, au lieu de le croire.
   bool get suspenduPourReset => _suspenduPourReset;
 
+  /// ★ ARB-55 §3 — LA MÊME PORTE, SOUS SON NOM NEUTRE.
+  ///
+  /// ── POURQUOI CE SECOND NOM EXISTE ────────────────────────────────────────
+  ///
+  ///   Le champ s'appelle `_suspenduPourReset` et l'observable
+  ///   `suspenduPourReset` depuis l'époque où SEUL un reset fermait la porte.
+  ///   Depuis ARB-55 §3, une RESTAURATION la ferme aussi — et « ne pas
+  ///   assimiler une restauration à un reset volontaire » interdit de laisser
+  ///   croire que le même geste a eu lieu.
+  ///
+  ///   Le réservoir et le lecteur sont pourtant BEL ET BIEN les mêmes : c'est
+  ///   ce qui garantit qu'il n'existe pas deux portes concurrentes, donc
+  ///   qu'aucun minuteur ne peut naître par un second chemin pendant que le
+  ///   premier est fermé. Seul le VOCABULAIRE change, et il change
+  ///   lisiblement.
+  ///
+  /// ⚠️ Aucun des deux noms n'est déprécié : `suspenduPourReset` reste
+  ///    l'observable des contre-épreuves R1–R13, `estSuspendu` celui du
+  ///    diagnostic neutre. Les deux rendent la MÊME valeur.
+  bool get estSuspendu => _suspenduPourReset;
+
   /// La planification RÉELLEMENT en cours, pour pouvoir l'ATTENDRE.
   ///
   /// ★ POURQUOI CE CHAMP EXISTE : `planifier()` absorbe une demande arrivée
@@ -260,28 +281,140 @@ class RaccordementDeclencheurT10 {
   /// ⚠️ NE LÈVE JAMAIS : un reset ne doit pas échouer parce que le
   ///    déclencheur est indisponible. L'absence de minuteur n'est pas un
   ///    danger ; c'est un minuteur ARMÉ qui en est un.
+  ///
+  /// ★ ARB-55 §3 — CE CORPS EST DÉSORMAIS UNE DÉLÉGATION À [fermerLaPorte].
+  ///   Le comportement est INCHANGÉ (mêmes trois actes, même ordre, même
+  ///   valeur de retour) ; seule la porte est partagée avec la restauration,
+  ///   pour qu'il n'en existe jamais deux. Un second réservoir aurait autorisé
+  ///   un minuteur à naître par un chemin pendant que l'autre était fermé.
   Future<bool> suspendrePourReset({
     Duration delaiAttente = CoordinationRestauration.delaiAttenteEcritures,
-  }) async {
-    final bool dejaSuspendu = _suspenduPourReset;
+  }) =>
+      fermerLaPorte(
+        delai: delaiAttente,
+        origine: 'reset complet',
+      );
 
-    // 1. Fermer la porte — AUCUN `await` avant cette ligne.
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  ★ ARB-55 §3 — LES DEUX PRIMITIVES NEUTRES, ET POURQUOI ELLES EXISTENT
+  //
+  //  ── LE DÉFAUT MESURÉ QU'ELLES FERMENT ────────────────────────────────────
+  //
+  //  `restaurerDepuisContenu()` n'appelait JAMAIS le cycle de vie T−10 : les
+  //  callbacks n'étaient sollicités que par `reinitialiserComplet()`. Mesuré
+  //  par contre-épreuve différentielle, MÊME câblage posé :
+  //
+  //      restauration  →  suspendre = 0,  réarmer = 0
+  //      reset         →  suspendre = 1,  réarmer = 1
+  //
+  //  Conséquence mesurée (DIAG W, preuve `/home/user/preuves_tests/
+  //  diag_rest_w.log`) : un minuteur armé SURVIVAIT à la restauration
+  //  (`armes APRÈS = 1`), expirait ensuite, et POSAIT UN VERROU
+  //  (`c56_verrou` 0 → 1) à partir d'une cible calculée sur l'ANCIEN état. La
+  //  restauration remplaçait le stockage pendant que l'ancienne génération
+  //  continuait d'écrire.
+  //
+  //  ── POURQUOI DEUX PRIMITIVES, ET NON UN APPEL DIRECT AUX DEUX MÉTHODES ───
+  //
+  //  `suspendrePourReset()` / `rearmerApresReset()` portent, dans leur NOM et
+  //  dans leur diagnostic, l'identité d'une opération. Les appeler depuis une
+  //  restauration rendrait le journal FAUX — et l'exigence est explicite :
+  //  « ne pas assimiler une restauration à un reset volontaire ».
+  //
+  //  Les primitives ci-dessous ne portent AUCUN verdict : elles ferment et
+  //  rouvrent une porte mécanique. Le VERDICT (faut-il réarmer ?) appartient à
+  //  l'appelant, qui seul connaît l'issue RÉELLE de son opération.
+  //
+  //  ⚠️ UN SEUL RÉSERVOIR. Les deux méthodes historiques sont désormais
+  //     exprimées EN TERMES de ces primitives : il n'existe pas deux portes,
+  //     donc aucun minuteur ne peut naître par un second chemin.
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Ferme la porte et annule TOUS les minuteurs et le balayage, puis attend
+  /// que les clôtures ENGAGÉES retombent.
+  ///
+  /// Rend `true` si aucune clôture n'est restée engagée au-delà de [delai].
+  /// Un `false` n'est pas un échec : c'est le signal que l'isolation n'est pas
+  /// parfaite, et que l'appelant doit le SAVOIR avant d'annoncer une réussite.
+  ///
+  /// ⚠️ NE LÈVE JAMAIS. Un minuteur ARMÉ est un danger ; un déclencheur
+  ///    indisponible n'en est pas un.
+  Future<bool> fermerLaPorte({
+    Duration delai = CoordinationRestauration.delaiAttenteEcritures,
+    String origine = 'fermeture de la porte',
+  }) async {
+    final bool deja = _suspenduPourReset;
+
+    // 1. Fermer d'abord — aucun `await` avant cette ligne, sinon une
+    //    notification concurrente réarmerait ce qu'on annule à l'instant 2.
     _suspenduPourReset = true;
 
     // 2. Annuler les minuteurs et le balayage.
     _declencheur.arreter();
 
-    // 3. Attendre les clôtures déjà engagées.
-    final bool degage = await _attendreCloturesEnCours(delaiAttente);
+    // 3. Attendre les clôtures déjà éngagées (`arreter()` n'atteint pas un
+    //    `Timer` déjà échu, qui a retiré sa propre entrée).
+    final bool degage = await _attendreCloturesEnCours(delai);
 
-    _dernierDiagnostic = dejaSuspendu
-        ? 'SUSPENSION POUR RESET (idempotente) : minuteurs déjà annulés ; '
-            'clôtures engagées ${degage ? "retombées" : "ENCORE EN COURS"}.'
-        : 'SUSPENSION POUR RESET : porte fermée, minuteurs annulés ; '
-            'clôtures engagées ${degage ? "retombées" : "ENCORE EN COURS"}.';
+    _dernierDiagnostic = deja
+        ? 'PORTE DÉJÀ FERMÉE ($origine, idempotente) : minuteurs déjà '
+            'annulés ; clôtures engagées '
+            '${degage ? "retombées" : "ENCORE EN COURS"}.'
+        : 'PORTE FERMÉE ($origine) : minuteurs annulés ; clôtures engagées '
+            '${degage ? "retombées" : "ENCORE EN COURS"}.';
     if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
     return degage;
   }
+
+  /// Lève la porte SI, ET SEULEMENT SI, les trois conditions de sûreté sont
+  /// réunies. Ne réarme RIEN par elle-même : la planification est conduite par
+  /// l'appelant, qui décide sur QUELLES données elle doit porter.
+  ///
+  /// ── LES TROIS REFUS, ET POURQUOI ILS SONT EXPLICITES ──────────────────────
+  ///
+  ///   · **Suspension durable** → refus. `CoordinationRestauration` a jugé
+  ///     l'intégrité non garantie. Aucun réarmement — reset, restauration ou
+  ///     retour au premier plan — ne peut contourner ce verdict.
+  ///   · **Écritures encore suspendues** → refus. La période critique est
+  ///     encore ouverte : on n'arme pas sur un état en cours de remplacement.
+  ///   · **Programme vide** → refus. Un programme vide n'est pas un programme :
+  ///     réarmer dessus déclarerait opérationnel un déclencheur qui n'a rien à
+  ///     surveiller.
+  ///
+  /// Rend `true` si la porte a réellement été levée. La porte reste FERMÉE
+  /// sur tout refus.
+  bool leverLaPorteSiAutorise({required String origine}) {
+    if (!_suspenduPourReset) return false;
+
+    if (CoordinationRestauration.instance.suspenduDurablement) {
+      _dernierDiagnostic = 'PORTE NON LEVÉE ($origine) : suspension durable '
+          'posée (${CoordinationRestauration.instance.motifSuspensionDurable ?? "sans motif"}). '
+          'Aucun réarmement ne contourne ce verdict.';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    if (CoordinationRestauration.instance.ecritureRefusee) {
+      _dernierDiagnostic = 'PORTE NON LEVÉE ($origine) : écritures encore '
+          'suspendues (${CoordinationRestauration.instance.etat.name}).';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    final List<ZtReunion> Function()? prog = _programme;
+    final List<ZtReunion> reunions =
+        prog == null ? const <ZtReunion>[] : prog();
+    if (reunions.isEmpty) {
+      _dernierDiagnostic = 'PORTE NON LEVÉE ($origine) : programme vide ou '
+          'absent. Une notification ultérieure ne l\'ouvrira pas non plus.';
+      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+      return false;
+    }
+
+    _suspenduPourReset = false;
+    return true;
+  }
+
 
   /// ★ AUD3-A01 / AUD5-A01 — RÉARME LE DÉCLENCHEUR APRÈS LE RESET.
   ///
@@ -305,45 +438,45 @@ class RaccordementDeclencheurT10 {
   ///     probablement encore ouverte.
   ///
   /// Rend `true` si les minuteurs ont réellement été réarmés.
+  ///
+  /// ★ ARB-55 §3 — CE CORPS EST DÉSORMAIS UNE DÉLÉGATION À
+  ///   [leverLaPorteSiAutorise], SUIVIE DE LA MÊME PLANIFICATION.
+  ///   Les trois refus, leur ORDRE et leurs effets sont INCHANGÉS (R5 et R9
+  ///   les verrouillent). Ce qui change est que la restauration peut elle
+  ///   aussi fermer puis rouvrir la porte, sans se faire passer pour un reset.
   Future<bool> rearmerApresReset() async {
     if (!_suspenduPourReset) return false;
+    return rearmerSurDonneesValidees(origine: 'réarmement après reset');
+  }
 
-    // Refus 1 — suspension durable : jamais contournée.
-    if (CoordinationRestauration.instance.suspenduDurablement) {
-      _dernierDiagnostic = 'NON RÉARMÉ après reset : suspension durable posée '
-          '(${CoordinationRestauration.instance.motifSuspensionDurable ?? "sans motif"}). '
-          'La porte reste fermée.';
-      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
+  /// ★ ARB-55 §3 — RÉARME LA SURVEILLANCE SUR LES DONNÉES **DÉJÀ** VALIDÉES.
+  ///
+  /// C'est le seul chemin de réarmement qui ne présume RIEN de l'opération qui
+  /// a fermé la porte. L'appelant — `BackupService` — ne l'appelle qu'après
+  /// avoir établi le VERDICT de son opération :
+  ///
+  ///   · restauration réussie (`integriteSaine`)      → réarmement ;
+  ///   · retour arrière réussi (état antérieur rétabli) → réarmement ;
+  ///   · refus avant écriture (rien n'a bougé)          → réarmement SI la
+  ///     porte était ouverte avant l'opération (c'est l'appelant qui le sait,
+  ///     et c'est pourquoi il ne l'appelle pas dans le cas contraire) ;
+  ///   · intégrité indéterminée ou retour arrière ÉCHOUÉ → **AUCUN APPEL** :
+  ///     la suspension durable vient d'être posée, et un réarmement la
+  ///     contournerait — ce que le contrat interdit explicitement.
+  ///
+  /// ⚠️ LA PORTE N'EST LEVÉE QUE PAR [leverLaPorteSiAutorise] : les trois
+  ///    refus (suspension durable, écritures encore suspendues, programme
+  ///    vide) s'appliquent ici EXACTEMENT comme après un reset. Ce n'est donc
+  ///    pas un contournement déguisé.
+  ///
+  /// Rend `true` si une planification RÉELLE a eu lieu.
+  Future<bool> rearmerSurDonneesValidees({
+    String origine = 'réarmement sur données validées',
+  }) async {
+    if (_suspenduPourReset && !leverLaPorteSiAutorise(origine: origine)) {
       return false;
     }
-
-    // Refus 2 — période critique encore ouverte.
-    if (CoordinationRestauration.instance.ecritureRefusee) {
-      _dernierDiagnostic = 'NON RÉARMÉ après reset : écritures encore '
-          'suspendues (${CoordinationRestauration.instance.etat.name}). La '
-          'porte reste fermée.';
-      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
-      return false;
-    }
-
-    // Refus 3 — programme vide : la porte reste FERMÉE.
-    final List<ZtReunion> Function()? prog = _programme;
-    final List<ZtReunion> reunions =
-        prog == null ? const <ZtReunion>[] : prog();
-    if (reunions.isEmpty) {
-      _dernierDiagnostic = 'NON RÉARMÉ après reset : programme vide ou absent. '
-          'La porte reste fermée ; une notification ultérieure ne l\'ouvrira '
-          'pas non plus — seul un nouvel appel à `rearmerApresReset()` sur un '
-          'programme non vide le fera.';
-      if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
-      return false;
-    }
-
-    // ── RÉACTIVATION ──────────────────────────────────────────────────────
-    // On lève la porte AVANT `planifier()` : celui-ci la consulte, et la
-    // laisser fermée ferait refuser la planification qu'on vient d'autoriser.
-    _suspenduPourReset = false;
-    await planifier(origine: 'réarmement après reset');
+    await planifier(origine: origine);
     return _dernierMotif == MotifNonPlanifie.planifie;
   }
 
@@ -570,10 +703,12 @@ class RaccordementDeclencheurT10 {
       //    exploitable AVANT d'armer.
       if (_suspenduPourReset) {
         _dernierMotif = MotifNonPlanifie.resetEnCours;
-        _dernierDiagnostic = 'NON PLANIFIÉ ($origine) : déclencheur suspendu '
-            'par un reset. Aucun minuteur n\'est armé ; seul '
-            '`rearmerApresReset()` lèvera cette porte, et uniquement sur un '
-            'programme non vide.';
+        _dernierDiagnostic = 'NON PLANIFIÉ ($origine) : la porte du '
+            'déclencheur est FERMÉE — par une purge ou une restauration, '
+            'elle-même déjà terminée. Aucun minuteur n\'est armé. Seule une '
+            'réactivation EXPLICITE, sur des données DÉJÀ restaurées et sur un '
+            'programme non vide, lèvera cette porte ; une notification du '
+            'programme ne le fera jamais.';
         if (kDebugMode) debugPrint('[T10/raccord] $_dernierDiagnostic');
         return;
       }
