@@ -20,6 +20,8 @@ import '../services/recommandation_pari_service.dart' // ★ BLOC 1 : source uni
 import '../providers/pmu_provider.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact.
+import '../widgets/ia/ligne_double_compacte.dart';
 import 'course_detail_screen.dart';
 import '../utils/discipline_utils.dart'; // ★ v10.53 — normalisation UI discipline
 
@@ -1575,6 +1577,45 @@ class _ConseilCard extends StatelessWidget {
                       ),
                     );
                   }),
+
+                  // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS.
+                  //
+                  //   Cette carte présentait déjà la sélection IA historique
+                  //   (`top3`, le badge `TypePariBadge` et `ArriveReelleWidget`,
+                  //   tous adossés à `partantsParRangIA` — ligne 1). Elle
+                  //   présente désormais AUSSI les deux pronostics conservés,
+                  //   avec leurs auras et le verrou T−10.
+                  //
+                  //   ── LA RÈGLE DE SÉLECTION EST CELLE DE CET ÉCRAN ──────────
+                  //
+                  //   `nbSelectionAffiche` (5 si Quinté+, 4 si Quarté+, 3 sinon)
+                  //   est la règle historique, définie plus haut dans ce même
+                  //   `build`. Elle est passée TELLE QUELLE : un Quinté+ affiche
+                  //   cinq chevaux sur les DEUX lignes, sans plafond d'uniformité.
+                  //
+                  //   ⚠️ Aucun recalcul : la source commune partage le classement
+                  //      complet entre tous les écrans de la même course (une
+                  //      seule lecture SQLite — contre-épreuve C8).
+                  //   ⚠️ `top3`, le badge, le sous-titre, l'explication IA, le
+                  //      bouton Parier et l'arrivée réelle restent INCHANGÉS.
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF7C4DFF).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: LigneDoubleCompacte(
+                      course: course,
+                      reunion: reunion,
+                      nombreAffiche: nbSelectionAffiche,
+                      taillePastille: 24,
+                      afficherNoms: false,
+                    ),
+                  ),
 
                   // Numéros sélection
                   if (top3.length >= 2) ...[
