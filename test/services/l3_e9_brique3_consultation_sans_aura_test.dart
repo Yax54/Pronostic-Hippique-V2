@@ -30,7 +30,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/services/conservation_comparative_t0.dart'
     show SituationComparaison;
-import 'package:pronostic_hippique/services/projection_pronostics_pmu.dart';
 import 'package:pronostic_hippique/widgets/ia/consultation_conservation.dart';
 import 'package:pronostic_hippique/widgets/ia/fenetre_explication_aura.dart';
 
