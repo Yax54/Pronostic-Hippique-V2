@@ -5,6 +5,7 @@ import '../../services/ia_memory_service.dart'; // ★ v10.24 : precisionParHipp
 import '../../utils/format_euros.dart';
 import 'ia_widgets_communs.dart';
 import 'ia_performance_dialogs.dart'; // IaCircleGaugePainter
+import 'statistiques_comparatives_panel.dart'; // ★ É9 — statistiques comparatives
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  IaTabStats — Onglet "Statistiques" de IaPerformanceScreen
@@ -103,6 +104,19 @@ class IaTabStats extends StatelessWidget {
         iaSectionTitle('💰 Vos paris suivis'),
         const SizedBox(height: 10),
         _buildMesParis(),
+        const SizedBox(height: 18),
+
+        // ★ É9 / BRIQUE 4 — STATISTIQUES COMPARATIVES.
+        //
+        //   Ce bloc est ADDITIF : il ne remplace ni ne recalcule aucune des
+        //   sections ci-dessus, qui gardent leurs propres sources
+        //   (`IaStats`, `IaMemoryService`). Il expose séparément les
+        //   indicateurs comparant l'état IA initial (T₀) à l'état IA + PMU
+        //   (T−10), lus depuis les tables c56 conservées.
+        //
+        //   ⚠️ Aucune influence sur l'apprentissage : le panneau est en
+        //      lecture seule et n'écrit ni poids, ni seuil, ni calibration.
+        const StatistiquesComparativesPanel(),
         const SizedBox(height: 18),
 
         Container(
