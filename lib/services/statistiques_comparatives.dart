@@ -272,6 +272,96 @@ class StatistiquesComparatives {
     };
   }
 
+  /// Les numéros réellement arrivés, tous rangs confondus.
+  ///
+  /// ⚠️ Un rang absent (arrivée partielle) n'est PAS compté : il n'y a pas de
+  ///    « non-arrivé » inventé pour compléter la liste.
+  static Set<String> _arrives(List<List<int>> arrivee) {
+    final Set<String> out = <String>{};
+    for (final List<int> groupe in arrivee) {
+      for (final int n in groupe) {
+        out.add('$n');
+      }
+    }
+    return out;
+  }
+
+  /// `P` — réussite du TOP n : proportion des n premiers chevaux du pronostic
+  /// qui figurent dans l'arrivée officielle, dans `[0, 1]`.
+  ///
+  /// ★ C'est une PROPORTION, pas un comptage : elle reste comparable entre un
+  ///   pronostic de 16 chevaux et un pronostic de 5, et `P(B)` et `P(S)`
+  ///   portent sur la même échelle.
+  ///
+  /// ⚠️ Si l'arrivée officielle ne renseigne QUE le vainqueur, la mesure est
+  ///    INDISPONIBLE pour n > 1 : on ne peut pas affirmer qu'un cheval n'est
+  ///    pas arrivé alors qu'on ne connaît qu'une place.
+  IndicateurPerformance indicateurTopN(List<List<int>> arrivee, int n) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty || n <= 0) return null;
+      final List<List<int>> nonVides = <List<int>>[
+        for (final List<int> g in arrivee)
+          if (g.isNotEmpty) g,
+      ];
+      if (nonVides.isEmpty) return null;
+
+      //   Arrivée partielle : seul le vainqueur est connu. Pour n == 1 on sait
+      //   répondre ; au-delà, non.
+      final int placesConnues = nonVides.length;
+      if (n > 1 && placesConnues < n) {
+        //   On ne peut pas prétendre qu'un cheval du TOP n n'est pas arrivé :
+        //   la mesure serait fabriquée.
+        return null;
+      }
+
+      final Set<String> arrives = _arrives(arrivee);
+      final int pris = partants.length < n ? partants.length : n;
+      int trouves = 0;
+      for (int i = 0; i < pris; i++) {
+        if (arrives.contains(partants[i].numero)) trouves++;
+      }
+      return trouves / pris;
+    };
+  }
+
+  /// `P` — rang moyen des n premiers chevaux dans l'arrivée officielle.
+  ///
+  /// ★ PLUS PETIT EST MEILLEUR. Le service `MesureM1M2M3` ne suppose aucun
+  ///   sens de lecture : il calcule `P(C) − P(B)`, donc une valeur NÉGATIVE
+  ///   signifie ici une AMÉLIORATION. C'est pourquoi les statistiques
+  ///   publient aussi le sens de lecture (voir `sensDeLecture`).
+  ///
+  /// ⚠️ Un cheval du TOP n qui n'est PAS dans l'arrivée officielle reçoit un
+  ///    rang de pénalité égal à `nonClasse`, fourni par l'appelant et TOUJOURS
+  ///    supérieur à tout rang réel. On ne le remplace jamais par 0, qui
+  ///    serait lu comme « premier ».
+  IndicateurPerformance indicateurRangMoyen(
+    List<List<int>> arrivee,
+    int n, {
+    required int nonClasse,
+  }) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty || n <= 0) return null;
+      final Set<String> arrives = _arrives(arrivee);
+      if (arrives.isEmpty) return null;
+
+      //   Rangs réels, par numéro.
+      final Map<String, int> rangParNumero = <String, int>{};
+      for (int g = 0; g < arrivee.length; g++) {
+        for (final int numero in arrivee[g]) {
+          rangParNumero['$numero'] = g + 1;
+        }
+      }
+
+      final int pris = partants.length < n ? partants.length : n;
+      int somme = 0;
+      for (int i = 0; i < pris; i++) {
+        somme += rangParNumero[partants[i].numero] ?? nonClasse;
+      }
+      return somme / pris;
+    };
+  }
+
   /// Résultat comparatif complet pour une course, sur l'indicateur demandé.
   ///
   /// Rend `null` si l'un des états est absent : AUCUNE mesure n'est alors
