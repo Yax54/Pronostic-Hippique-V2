@@ -36,6 +36,8 @@ import '../utils/format_euros.dart';
 import 'paris/mise_manuelle_dialog.dart';
 import '../utils/type_pari_utils.dart'; // ★ B2-A : détection Gagnant+Placé
 import 'type_pari_badge.dart'; // ★ v10.32
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact.
+import 'ia/ligne_double_compacte.dart';
 
 // ── Point d'entrée public ────────────────────────────────────────────────────
 
@@ -913,6 +915,44 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       padding: EdgeInsets.fromLTRB(18, 14, 18, extraBottom),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
+        // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS (information).
+        //
+        //   Ce panneau est l'endroit où l'utilisateur ENGAGE de l'argent : il
+        //   doit voir les deux pronostics conservés, avec leurs auras et le
+        //   verrou T−10, au moment exact où il choisit.
+        //
+        //   ── CE QUI N'EST PAS TOUCHÉ, ET POURQUOI ──────────────────────────
+        //
+        //   ⚠️ Le sélecteur de cheval ci-dessous (`_buildChevalSelector`) et
+        //      l'enregistrement d'apprentissage (`enregistrerPronostic`)
+        //      RESTENT adossés à `partantsParRangIA` — la ligne 1, l'IA
+        //      initiale. C'est la SEULE source d'apprentissage historique
+        //      (§ consigne permanente) : la ligne 2 ne doit jamais y entrer.
+        //      Raccorder ce panneau ne change donc AUCUNE règle métier : il
+        //      ajoute un affichage informatif, il ne remplace pas la sélection.
+        //
+        //   ⚠️ La règle de sélection est celle de CETTE course : un Quinté+
+        //      demande cinq chevaux, et les cinq sont affichés — sans plafond.
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF7C4DFF).withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+            ),
+          ),
+          child: LigneDoubleCompacte(
+            course: widget.course,
+            reunion: widget.reunion,
+            nombreAffiche: widget.course.isQuinte
+                ? 5
+                : (widget.course.isQuarte ? 4 : 3),
+            taillePastille: 24,
+            afficherNoms: false,
+          ),
+        ),
         _buildChevalSelector(),
         const SizedBox(height: 14),
         _buildMiseSelector(),
