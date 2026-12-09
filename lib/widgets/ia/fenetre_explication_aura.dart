@@ -70,6 +70,8 @@ import '../../services/conservation_comparative_t0.dart'
     show SituationComparaison;
 import '../../services/projection_pronostics_pmu.dart';
 import 'aura_cheval.dart';
+// ★ CHANTIER 56 / LOT 3 / É9 — BRIQUE 3 : consultation des archives.
+import 'consultation_conservation.dart';
 
 /// Libellé affiché lorsqu'aucune composition authentique n'est conservée pour
 /// la course du cheval. **Littéral imposé** : on n'invente aucun nom, et on ne
@@ -102,7 +104,16 @@ class FenetreExplicationAura extends StatelessWidget {
     this.titreCourse,
     this.situation,
     this.nomCheval,
+    this.cleIdentite,
   });
+
+  /// ★ É9 / BRIQUE 3 — clé d'identité authentique de la course.
+  ///
+  /// Elle permet à la fenêtre de publier la qualification de CONSERVATION
+  /// (`ConservationComparativeT0`) en plus de l'historique des transitions.
+  /// `null` ⇒ la fenêtre n'affiche que ce qu'elle savait déjà afficher : aucune
+  /// section n'est inventée, et aucune n'est cassée.
+  final String? cleIdentite;
 
   /// L'explication complète, ou `null` si aucune transition n'est conservée.
   final ExplicationCheval? explication;
@@ -187,6 +198,7 @@ class FenetreExplicationAura extends StatelessWidget {
         explication: e,
         titreCourse: titreCourse,
         nomCheval: nom,
+        cleIdentite: cleIdentite,
       ),
     );
   }
@@ -226,6 +238,8 @@ class FenetreExplicationAura extends StatelessWidget {
                     : _Corps(
                         explication: explication!,
                         situation: situation,
+                        cleIdentite: cleIdentite,
+                        titreCourse: titreCourse,
                       ),
               ),
             ),
@@ -347,15 +361,32 @@ class _AucuneTransition extends StatelessWidget {
 }
 
 class _Corps extends StatelessWidget {
-  const _Corps({required this.explication, required this.situation});
+  const _Corps({
+    required this.explication,
+    required this.situation,
+    this.cleIdentite,
+    this.titreCourse,
+  });
 
   final ExplicationCheval explication;
   final SituationComparaison? situation;
+
+  /// ★ É9 / brique 3 — clé d'identité, pour la consultation de conservation.
+  final String? cleIdentite;
+
+  final String? titreCourse;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final MotifAura? courant = explication.motifCourant;
+
+    //   ★ É9 / brique 3 — la clé d'identité, normalisée UNE fois : une clé
+    //     vide vaut absente, et la section de conservation n'est alors pas
+    //     affichée du tout (aucune section vide, aucun message parasite).
+    final String? brut = cleIdentite;
+    final String? cleIdentiteLocal =
+        (brut == null || brut.isEmpty) ? null : brut;
     final Aura auraCourante = courant == MotifAura.ameliorationIndividuelleDemontree
         ? Aura.jaune
         : courant == MotifAura.degradationIndividuelleDemontree
@@ -462,6 +493,35 @@ class _Corps extends StatelessWidget {
           ],
         ),
 
+        const SizedBox(height: 14),
+        // ★ CHANTIER 56 / LOT 3 / É9 — BRIQUE 3 : LA CONSULTATION DES ARCHIVES.
+        //
+        //   Ce panneau montre l'HISTORIQUE des transitions ci-dessus. Il donne
+        //   désormais aussi accès à la qualification de CONSERVATION de la
+        //   course, lue par le service d'É7 `ConservationComparativeT0` — qui
+        //   n'avait, avant ce raccordement, AUCUN consommateur applicatif.
+        //
+        //   ⚠️ Lecture seule : aucune purge, aucune écriture, aucune
+        //      suppression. Le service ne supprime jamais rien, et cette
+        //      fenêtre ne fait que publier son verdict.
+        //   ⚠️ Aucune transition n'est reconstruite : l'historique affiché
+        //      reste celui des états réellement conservés.
+        if (cleIdentiteLocal != null) ...<Widget>[
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          const SizedBox(height: 12),
+          Text(
+            'Conservation et archives',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ConsultationConservation(
+            cleIdentite: cleIdentiteLocal,
+            titreCourse: titreCourse,
+          ),
+          const SizedBox(height: 12),
+        ],
         const SizedBox(height: 10),
         //   §20 : la traçabilité est ANNONCÉE, pas seulement implicite.
         Text(
