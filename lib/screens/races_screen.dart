@@ -13,6 +13,9 @@ import '../providers/pmu_provider.dart';
 import '../services/ia_pronostic_engine.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact, raccordés
+//   à la SOURCE COMMUNE validée en brique 1 : aucun recalcul local.
+import '../widgets/ia/ligne_double_compacte.dart';
 
 import 'course_detail_screen.dart';
 
@@ -855,6 +858,38 @@ class _CourseCard extends StatelessWidget {
                 // ★ L2-1 : source officielle complète (ex æquo préservés),
                 // repli automatique sur l'historique IA si L0 ne l'a pas.
                 sourceL0: true,
+              ),
+
+              // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS.
+              //
+              //   Cette carte présentait le TOP3 IA initial (`top3`, plus haut)
+              //   et la ligne « PMU » issue des cotes. Elle présente désormais
+              //   AUSSI les deux pronostics conservés — IA initiale et
+              //   IA + PMU — avec leurs auras et le verrou T−10, dans le format
+              //   compact d'une carte de liste.
+              //
+              //   ⚠️ Aucun recalcul : le composant lit `SourceProjections`, qui
+              //      partage le classement complet entre tous les écrans de la
+              //      même course (une seule lecture SQLite, Cf. contre-épreuve C8).
+              //   ⚠️ `top3` et la ligne PMU ci-dessus sont INCHANGÉS.
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7C4DFF).withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+                  ),
+                ),
+                child: LigneDoubleCompacte(
+                  course: course,
+                  reunion: reunion,
+                  // Règle de CET écran : la carte de course présente un TOP3.
+                  nombreAffiche: 3,
+                  taillePastille: 24,
+                  afficherNoms: false,
+                ),
               ),
 
               // ── Bouton Parier ──

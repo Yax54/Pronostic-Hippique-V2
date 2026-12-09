@@ -13,6 +13,9 @@ import '../services/ia_pronostic_engine.dart';
 import '../services/alert_service.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
+// ★ CHANTIER 56 / LOT 3 / É9 — les deux pronostics, format compact, raccordés
+//   à la SOURCE COMMUNE validée en brique 1 : aucun recalcul local.
+import '../widgets/ia/ligne_double_compacte.dart';
 
 import '../providers/pmu_provider.dart';
 import 'course_detail_screen.dart';
@@ -637,6 +640,42 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
                       .take(5)
                       .map((p) => p.numero)
                       .toList(),
+                ),
+              ),
+            // ★ CHANTIER 56 / LOT 3 / É9 — LES DEUX PRONOSTICS.
+            //
+            //   Le programme présentait le TOP3 IA initial (`topIA`) et la
+            //   ligne de pronostics. Il présente désormais AUSSI les deux
+            //   pronostics conservés — IA initiale et IA + PMU, avec leurs
+            //   auras et le verrou T−10 — dans le format compact.
+            //
+            //   ⚠️ Aucun recalcul : lecture de `SourceProjections`, qui partage
+            //      le classement complet entre les écrans d'une même course.
+            //   ⚠️ `topIA` et `_buildPronosticsRow` sont INCHANGÉS.
+            //
+            //   ⚠️ Une course TERMINÉE n'affiche rien de plus : sa carte est
+            //      déjà dense, et l'arrivée réelle y figure. On n'ajoute la
+            //      comparaison que tant que la course est consultable.
+            if (!vraiTerminee)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7C4DFF).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: LigneDoubleCompacte(
+                    course: course,
+                    reunion: reunion,
+                    // Règle de CET écran : le programme présente un TOP3.
+                    nombreAffiche: 3,
+                    taillePastille: 24,
+                    afficherNoms: false,
+                  ),
                 ),
               ),
             // Badge "Paris fermés" affiché pendant EN COURS (course démarrée)
