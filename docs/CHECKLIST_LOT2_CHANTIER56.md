@@ -623,7 +623,32 @@ historique de l'état ARB-46, non comme état courant.
 >    `B == C` en champ mais `S` divergent — la seule attribution correcte étant
 >    alors `champ`. **Le service n'a pas été modifié.**
 >
-> Aucune assertion métier n'a été assouplie, aucune tolérance élargie.
+Aucune assertion métier n'a été assouplie, aucune tolérance élargie.
+
+#### 6.1.1 — Contrôle de provenance du moteur `ia_pronostic_engine.dart`
+
+> Ce contrôle a été fait **parce qu'un premier contrôle sommaire avait produit
+> une affirmation fausse** (« moteur intact depuis le LOT 1 »), démentie par la
+> mesure. Il est consigné ici pour que la provenance reste traçable.
+>
+> | Mesure `[MESURÉ]` | Commande | Résultat |
+> |---|---|---|
+> | Contrat d'É6 | `git diff --stat d4e4c3f HEAD -- 'lib/**/ia_*'` | **vide** ⇒ É6 n'a touché **aucun** `ia_*` |
+> | Ajout de L2-2.1 | `git show --numstat 306b8cf -- …/ia_pronostic_engine.dart` | **+212 / −0** ⇒ **ajout pur**, `analyserCourse` intact |
+> | Delta moteur depuis le LOT 1 | `git diff --numstat 67a05a8 HEAD -- …` | **+1046 / −32** |
+> | Origine des 32 suppressions | `git show --numstat b659a7c -- …` | **+651 / −32** ⇒ **les 32 suppressions sont exactement celles de `b659a7c` (E5)**, et d'aucun autre commit |
+>
+> **Nature de ces 32 suppressions** : l'extraction du bloc de calcul de
+> `confianceGlobale` dans `_calculerConfiance({required List<double> scoresTries,
+> required double calibration})` (l. 1820). La formule est **réécrite à
+> l'identique** — `qualiteFavori` 0,40, `dominance` /50 ×40, `cohesionTop3`
+> ×0,20, `facteurVariance` `(variance/150).clamp(0.70, 1.05)` — et le seul
+> changement de **contrat** est que la calibration est désormais **passée en
+> paramètre** au lieu d'être lue sur `IaCalibrationRegistry` : la production
+> passe la valeur vivante (comportement inchangé), le contrôle passe la valeur
+> **figée à T₀**. C'est précisément l'objet d'É5, pas d'É6.
+>
+> **Aucune ligne de formule, aucun poids, aucun seuil n'a été modifié.**
 
 `[MESURÉ]` Non-régression des cinq harnais É5, une seule exécution :
 `flutter test` sur `l2_e5_controle_test.dart`, `l2_e5_mouvcote_test.dart`,
