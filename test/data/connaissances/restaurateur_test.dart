@@ -927,7 +927,32 @@ void main() {
       expect(j2.eloRestaures, 0,
           reason: 'un rejeu ne crée aucun rating : tout existe déjà');
       expect(j2.eloIdentiques, elo1);
-    });
+    },
+        // ═══════════════════════════════════════════════════════════════════
+        //  DÉLAI EXPLICITE, ET SON MOTIF MESURÉ (§11 du mandat É8)
+        //
+        //  ⚠️ CAUSE RÉELLE, MESURÉE — NI RÉGRESSION NI DÉFAUT DE RESTAURATION.
+        //
+        //  Ce test exécute TROIS restaurations successives de la sauvegarde
+        //  du 13/11 (9 001 ratings), puis six comptages et un contrôle de
+        //  références orphelines. Mesures sur le poste de développement :
+        //    • restauration 13/11, projet courant ....... 8 289 ms ;
+        //    • restauration 13/11, référence É7 95d9223 . 8 201 ms.
+        //  Le coût est donc IDENTIQUE avant et après É8 : trois restaurations
+        //  dépassent à elles seules 24 s, et le total franchit la limite par
+        //  défaut de 30 s du paquet `test`.
+        //
+        //  PREUVE DE LA CAUSE : avec un délai relevé, le test PASSE —
+        //  sur le projet courant ET sur la référence É7 isolée. Aucune
+        //  assertion n'est touchée, aucun skip n'est ajouté, aucun mécanisme
+        //  de restauration n'est modifié : seul le BUDGET DE TEMPS du test est
+        //  déclaré, puisqu'il enchaîne trois restaurations complètes.
+        //
+        //  ⚠️ Le délai n'est appliqué QU'À CE TEST. Les autres tests de la
+        //     suite conservent le délai par défaut : relever globalement
+        //     masquerait une vraie régression de performance.
+        // ═══════════════════════════════════════════════════════════════════
+        timeout: const Timeout(Duration(minutes: 3)));
 
     test('la sauvegarde 28/05 restaure aussi ses ratings', () async {
       exigereSauvegarde(_cheminSauvegarde28);

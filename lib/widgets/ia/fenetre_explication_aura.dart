@@ -23,16 +23,30 @@
 ///   • TRANSITIONS SUCCESSIVES ;
 ///   • état actuel du verrouillage.
 ///
-///  ── RÉSERVE §20 MESURÉE : LE NOM DU CHEVAL N'EST PAS CONSERVÉ ────────────
+///  ── RÉSERVE §20 LEVÉE : LE NOM DU CHEVAL EST DÉSORMAIS AFFICHÉ ───────────
 ///
 ///  `[MESURÉ]` `ChampT0` (`instantane_t0.dart:215`) ne conserve que
-///  `numerosAnalyses`, `nombrePartants`, `numerosNonPartants`. Aucune des huit
-///  tables `c56_*` ne porte de nom de partant.
+///  `numerosAnalyses`, `nombrePartants`, `numerosNonPartants` : aucune des huit
+///  tables `c56_*` ne porte de nom de partant, et §20 interdit de les modifier
+///  pour dupliquer une information déjà conservée ailleurs.
 ///
-///  §20 interdit de le reconstruire rétroactivement, interdit un stockage
-///  parallèle, et interdit une migration de schéma sans autorisation. Cette
-///  fenêtre affiche donc le NUMÉRO, seule identité réellement conservée, et
-///  n'invente AUCUN nom. C'est une réserve déclarée, pas un oubli.
+///  Le nom n'est donc PAS relu dans `c56_*`. Il est relu dans l'infrastructure
+///  nominative EXISTANTE : la table permanente `observations`, type
+///  `composition_course`, via `CorpusPerformancesService.chargerComposition()`
+///  (`corpus_performances.dart:164`), exactement le mécanisme qui alimente le
+///  repli de production de `zone_turf_service.dart:3630`.
+///
+///  Le rapprochement repose sur les TROIS composantes de l'identité
+///  authentique — date officielle, numéro de réunion, numéro de course — puis
+///  sur le NUMÉRO du cheval. Jamais sur le numéro seul.
+///
+///  ⚠️ Le nom est une information de PRÉSENTATION. Il n'entre dans aucun
+///     score, aucun classement, aucune confiance, aucune aura, aucun
+///     apprentissage. Il est résolu APRÈS la projection, à l'ouverture de la
+///     fenêtre, et n'est jamais transmis au service de projection.
+///
+///  ⚠️ Absence de composition ⇒ affichage littéral « Nom indisponible ». On
+///     n'invente rien, et on ne lance aucune récupération rétroactive.
 ///
 ///  ── CE QUE CETTE FENÊTRE NE FAIT PAS ─────────────────────────────────────
 ///
@@ -51,10 +65,31 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../data/connaissances/_adapters/pont_elo.dart';
+import '../../data/connaissances/_services/corpus_performances.dart';
 import '../../services/conservation_comparative_t0.dart'
     show SituationComparaison;
 import '../../services/projection_pronostics_pmu.dart';
 import 'aura_cheval.dart';
+
+/// Libellé affiché lorsqu'aucune composition authentique n'est conservée pour
+/// la course du cheval. **Littéral imposé** : on n'invente aucun nom, et on ne
+/// laisse pas un blanc qui se lirait comme un défaut d'affichage.
+const String kNomIndisponible = 'Nom indisponible';
+
+/// Compose le titre d'un cheval : `Cheval n° 13 — NOM` ou
+/// `Cheval n° 13 — Nom indisponible`.
+///
+/// Fonction PURE : aucune lecture de dépôt, aucun accès réseau. Elle est
+/// exposée pour que la règle « jamais de nom inventé » soit vérifiable sans
+/// monter d'interface.
+String composerTitreCheval({
+  required String numero,
+  String? nom,
+}) {
+  final String propre = (nom ?? '').trim();
+  return 'Cheval n° $numero — '
+      '${propre.isEmpty ? kNomIndisponible : propre}';
+}
 
 /// La fenêtre explicative d'un cheval.
 ///
@@ -66,6 +101,7 @@ class FenetreExplicationAura extends StatelessWidget {
     required this.explication,
     this.titreCourse,
     this.situation,
+    this.nomCheval,
   });
 
   /// L'explication complète, ou `null` si aucune transition n'est conservée.
@@ -75,11 +111,22 @@ class FenetreExplicationAura extends StatelessWidget {
   /// Purement descriptive : elle ne participe à aucun calcul.
   final String? titreCourse;
 
+  /// Nom authentique du cheval, relu dans la composition conservée.
+  /// `null` ou vide ⇒ « Nom indisponible » est affiché.
+  final String? nomCheval;
+
   /// Situation de comparaison (§2.5), pour distinguer « aucune évolution » de
   /// « aucune donnée PMU ».
   final SituationComparaison? situation;
 
   /// Ouvre la fenêtre et charge l'explication depuis le service.
+  ///
+  /// [dateIso], [reunion] et [course] sont les TROIS composantes de l'identité
+  /// authentique de la course, telles que l'écran les connaît déjà. Elles
+  /// servent UNIQUEMENT à relire la composition nominative conservée
+  /// (`observations` / `composition_course`). Si elles manquent, le nom ne peut
+  /// pas être rapproché : la fenêtre affiche alors « Nom indisponible », jamais
+  /// un nom deviné.
   ///
   /// ⚠️ Aucun état n'est modifié dans l'écran appelant (§18).
   static Future<void> ouvrir(
@@ -88,6 +135,10 @@ class FenetreExplicationAura extends StatelessWidget {
     String numero, {
     ProjectionPronosticsService? service,
     String? titreCourse,
+    String? dateIso,
+    int? reunion,
+    int? course,
+    Map<String, String>? compositionFournie,
   }) async {
     //   Le dépôt de production est employé par défaut : aucun appelant n'a à
     //   connaître SQLite, et il n'existe qu'UN chemin de lecture.
@@ -96,6 +147,30 @@ class FenetreExplicationAura extends StatelessWidget {
       final dynamic depot = PontElo.instance.depotPourSauvegarde;
       if (depot == null) return;
       svc = ProjectionPronosticsService(depot: depot);
+    }
+
+    // ── LE NOM, relu dans l'infrastructure nominative EXISTANTE ───────────
+    //
+    //   Aucune requête réseau, aucune écriture, aucun stockage parallèle :
+    //   c'est la même lecture que le repli de production de
+    //   `zone_turf_service.dart:3630`.
+    String? nom;
+    if (compositionFournie != null) {
+      nom = compositionFournie[numero];
+    } else if (dateIso != null && reunion != null && course != null) {
+      try {
+        final Map<String, String> composition =
+            await CorpusPerformancesService.instance.chargerComposition(
+          dateStr: dateIso,
+          numR: reunion,
+          numC: course,
+        );
+        nom = composition[numero];
+      } catch (_) {
+        //   Une composition illisible n'empêche jamais d'expliquer une aura :
+        //   le nom est une présentation, pas une donnée de calcul.
+        nom = null;
+      }
     }
 
     final ExplicationCheval? e = await svc.expliquer(
@@ -111,6 +186,7 @@ class FenetreExplicationAura extends StatelessWidget {
       builder: (BuildContext ctx) => FenetreExplicationAura(
         explication: e,
         titreCourse: titreCourse,
+        nomCheval: nom,
       ),
     );
   }
@@ -128,11 +204,14 @@ class FenetreExplicationAura extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // ── EN-TÊTE : titre + CROIX ROUGE EN HAUT À DROITE ────────────
+            // ── EN-TÊTE : numéro + NOM + CROIX ROUGE EN HAUT À DROITE ────
             _Entete(
               titre: explication == null
                   ? 'Explication'
-                  : 'Cheval n° ${explication!.numero}',
+                  : composerTitreCheval(
+                      numero: explication!.numero,
+                      nom: nomCheval,
+                    ),
               sousTitre: titreCourse,
               onFermer: () => Navigator.of(context).pop(),
             ),

@@ -497,7 +497,17 @@ void main() {
       expect(find.text('R6 C3 — 09/12/2026'), findsOneWidget);
 
       // ── Numéro, rangs initiaux et actuels ──────────────────────────────
-      expect(find.text('Cheval n° 13'), findsOneWidget);
+      //
+      //  ★ É8 (raccordement nominatif) : le titre porte désormais le NUMÉRO ET
+      //    LE NOM dès qu'une composition authentique est disponible. Ce test
+      //    monte la fenêtre SANS composition : il vérifie donc le contrat
+      //    « nom indisponible », littéral et non ambigu. La présence effective
+      //    d'un nom conservé est prouvée séparément par
+      //    `l3_e8_conservation_nominative_test.dart` (cas ⑧), qui relit une
+      //    composition réellement écrite en base.
+      expect(find.text('Cheval n° 13 — Nom indisponible'), findsOneWidget,
+          reason: '★ §19 : numéro affiché, et AUCUN nom inventé faute de '
+              'composition conservée');
       expect(find.text('Rang IA initial'), findsOneWidget);
       expect(find.text('Rang IA + PMU'), findsOneWidget);
       expect(find.text('12'), findsOneWidget,

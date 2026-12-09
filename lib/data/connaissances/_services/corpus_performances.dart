@@ -129,10 +129,104 @@ class CorpusPerformancesService {
     return '$iso|R$numR|C$numC';
   }
 
+  /// Sérialise une composition de façon DÉTERMINISTE.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI — DEUX COMPOSITIONS ÉQUIVALENTES ÉTAIENT
+  ///    CONSIDÉRÉES DIFFÉRENTES.
+  ///
+  ///    `enregistrerObservation` calcule son empreinte sur le TEXTE du contenu
+  ///    (`empreinteValeur({'type','id_course','id_cheval','contenu'})`). Or
+  ///    `jsonEncode` d'une `Map` conserve l'ORDRE D'INSERTION. Deux réponses
+  ///    PMU publiant les mêmes 16 associations dans un ordre différent
+  ///    produisaient donc deux empreintes distinctes, donc deux lignes
+  ///    d'observation pour un contenu strictement équivalent.
+  ///
+  ///    Le tri des clés rend la représentation CANONIQUE : deux compositions
+  ///    équivalentes ont désormais le même texte, donc la même empreinte, donc
+  ///    la déduplication existante du dépôt les reconnaît comme identiques.
+  ///    Aucun mécanisme générique de déduplication n'est modifié : c'est la
+  ///    REPRÉSENTATION qui est normalisée.
+  ///
+  ///    Tri lexicographique des numéros : `'10'` précède `'2'`. Peu importe
+  ///    ici — l'ordre n'a aucune signification pour une correspondance
+  ///    numéro → nom ; seul le caractère déterministe compte.
+  static String _serialiserComposition(Map<String, String> nomsParNumero) {
+    final List<String> cles = nomsParNumero.keys.toList()..sort();
+    return jsonEncode(<String, String>{
+      for (final String k in cles)
+        if (nomsParNumero[k]!.trim().isNotEmpty) k: nomsParNumero[k]!.trim(),
+    });
+  }
+
+  /// Fusionne deux compositions observées, sans jamais perdre un nom connu.
+  ///
+  /// ⚠️ DÉFAUT MESURÉ ET CORRIGÉ ICI — UNE COMPOSITION PARTIELLE MASQUAIT UNE
+  ///    COMPOSITION COMPLÈTE PRÉALABLEMENT CONSERVÉE.
+  ///
+  ///    `chargerObservation` (depot_sqlite.dart:1434) retient la ligne la plus
+  ///    récente (`ORDER BY horodatage DESC LIMIT 1`) et ne fusionne RIEN.
+  ///    Mesure reproduite : composition de 16 noms enregistrée, puis une
+  ///    réponse PMU partielle de 12 noms pour la MÊME course ; la relecture
+  ///    rendait 12 noms — les 4 autres, authentiques et déjà payés, devenaient
+  ///    inaccessibles sans avoir été effacés.
+  ///
+  ///    RÈGLE APPLIQUÉE : l'union, le plus récent gagnant sur un numéro présent
+  ///    des deux côtés. Une réponse PARTIELLE ne peut donc plus retirer un nom ;
+  ///    une réponse qui nomme un numéro différemment est une RÉVISION
+  ///    (correction officielle, ou cheval différent après déclaration de
+  ///    forfait) et c'est bien la plus récente qui s'applique.
+  ///
+  ///    ⚠️ CE QUI N'EST PAS FAIT, VOLONTAIREMENT : aucune fusion entre deux
+  ///       COURSES. La clé de rangement (`cleCourse`) est calculée en amont et
+  ///       n'est jamais dérivée d'un nom. Deux courses différentes gardent deux
+  ///       compositions distinctes, même avec des numéros identiques.
+  static Map<String, String> _fusionner(
+    Map<String, String> conservee,
+    Map<String, String> nouvelle,
+  ) {
+    final Map<String, String> fusion = <String, String>{...conservee};
+    nouvelle.forEach((String numero, String nom) {
+      final String propre = nom.trim();
+      if (propre.isNotEmpty) fusion[numero] = propre;
+    });
+    return fusion;
+  }
+
+  /// Décode un contenu JSON en map `numéro → nom`, en ignorant proprement tout
+  /// ce qui n'est pas exploitable. Ne devine jamais une valeur.
+  static Map<String, String> _decoder(String? contenu) {
+    if (contenu == null || contenu.isEmpty) return const <String, String>{};
+    try {
+      final Object? brut = jsonDecode(contenu);
+      if (brut is! Map) return const <String, String>{};
+      return <String, String>{
+        for (final MapEntry<Object?, Object?> e in brut.entries)
+          if ('${e.value}'.trim().isNotEmpty) '${e.key}': '${e.value}'.trim(),
+      };
+    } catch (_) {
+      return const <String, String>{};
+    }
+  }
+
   /// Enregistre la composition telle que le PMU l'a publiée.
   ///
   /// [nomsParNumero] associe le numéro PMU au nom brut. Rien d'autre n'est
-  /// déduit. Idempotent : une empreinte identique n'écrit rien de nouveau.
+  /// déduit.
+  ///
+  /// ── CE QUE CETTE MÉTHODE GARANTIT DEPUIS LA CORRECTION ────────────────────
+  ///
+  ///  • **CUMULATIVE** : la composition enregistrée est l'UNION de ce qui est
+  ///    déjà conservé et de ce qui vient d'être observé. Une réponse partielle
+  ///    ne retire jamais un nom déjà connu (voir [_fusionner]).
+  ///  • **DÉTERMINISTE** : deux compositions équivalentes produisent le même
+  ///    texte, donc la même empreinte, donc aucune ligne en double.
+  ///  • **IDEMPOTENTE** : si la fusion est identique à ce qui est déjà
+  ///    conservé, RIEN n'est écrit. `false` distingue alors « aucune
+  ///    nouveauté » d'un échec réel.
+  ///
+  /// ⚠️ `true` signifie « une écriture a été DEMANDÉE et le dépôt l'a
+  ///    acceptée ». Ce n'est pas une promesse de durabilité sur disque au-delà
+  ///    de la confirmation SQLite de l'instruction.
   Future<bool> enregistrerComposition({
     required String dateStr,
     required int numR,
@@ -142,8 +236,22 @@ class CorpusPerformancesService {
     final d = _depot;
     if (d == null || nomsParNumero.isEmpty) return false;
     try {
-      final idCourse = cleCourse(dateStr: dateStr, numR: numR, numC: numC);
-      final contenu = jsonEncode(nomsParNumero);
+      final String idCourse =
+          cleCourse(dateStr: dateStr, numR: numR, numC: numC);
+
+      // 1. Ce qui est déjà conservé pour CETTE course, et pour elle seule.
+      final Map<String, String> dejaLa = await chargerComposition(
+        dateStr: dateStr,
+        numR: numR,
+        numC: numC,
+      );
+
+      // 2. Fusion, puis comparaison : on n'écrit que s'il y a du nouveau.
+      final Map<String, String> fusion = _fusionner(dejaLa, nomsParNumero);
+      if (fusion.isEmpty) return false;
+      final String contenu = _serialiserComposition(fusion);
+      if (contenu == _serialiserComposition(dejaLa)) return false;
+
       return await d.enregistrerObservation(
         type: kTypeObservationComposition,
         idCourse: idCourse,
@@ -156,11 +264,55 @@ class CorpusPerformancesService {
     }
   }
 
+  /// Variante qui ATTEND la fin effective de l'écriture.
+  ///
+  /// Le service n'ouvre aucune transaction propre : chaque
+  /// `enregistrerObservation` est une instruction SQLite atomique, et c'est
+  /// SQLite qui garantit la durabilité au retour de l'instruction. Attendre
+  /// cette instruction, c'est donc attendre la confirmation réelle, sans
+  /// introduire le moindre mécanisme parallèle.
+  ///
+  /// ⚠️ Ce que cela ne garantit PAS : si le processus est tué PENDANT la
+  ///    transaction, la composition en cours n'est pas conservée. Aucune API ne
+  ///    peut promettre le contraire, et il ne faut pas le prétendre. La
+  ///    prochaine acquisition de cette course réécrira la composition — c'est
+  ///    l'idempotence qui rattrape l'interruption, pas une boucle de reprise.
+  Future<bool> enregistrerCompositionConfirmee({
+    required String dateStr,
+    required int numR,
+    required int numC,
+    required Map<String, String> nomsParNumero,
+  }) =>
+      enregistrerComposition(
+        dateStr: dateStr,
+        numR: numR,
+        numC: numC,
+        nomsParNumero: nomsParNumero,
+      );
+
   /// Relit la composition publiée pour une course.
   ///
   /// Retourne une map vide si elle n'a jamais été enregistrée. Le résultat est
   /// reconstruit depuis SQLite : il ne dépend d'aucun fichier de cache, donc il
   /// survit à un nettoyage de `cache/` et à une réinstallation du cache mémoire.
+  ///
+  /// ── LECTURE CUMULATIVE (CORRECTION MESURÉE) ──────────────────────────────
+  ///
+  ///  `chargerObservation` rend la SEULE ligne la plus récente. Depuis que
+  ///  [enregistrerComposition] fusionne avant d'écrire, la composition
+  ///  conservée est déjà l'union de tout ce qui est connu : lire la plus
+  ///  récente suffit donc dans le cas nominal.
+  ///
+  ///  Une lecture MULTI-LIGNES est appliquée en complément, afin que les
+  ///  compositions écrites AVANT cette correction — par une version antérieure
+  ///  de l'application, dans une base déjà installée — ne perdent pas leurs
+  ///  noms. On ne migre rien : on lit ce qui existe et on fusionne en mémoire,
+  ///  la plus récente gagnante. Coût : une requête sur l'index existant
+  ///  `idx_obs_course`, bornée au nombre de compositions de cette course.
+  ///
+  ///  ⚠️ Ce chemin supplémentaire n'est PAS une nouvelle architecture : il
+  ///     utilise la même table, le même type d'observation et la même colonne
+  ///     `id_course`. Il ne sert qu'à ne pas perdre ce qui a déjà été payé.
   Future<Map<String, String>> chargerComposition({
     required String dateStr,
     required int numR,
@@ -169,21 +321,43 @@ class CorpusPerformancesService {
     final d = _depot;
     if (d == null) return const <String, String>{};
     try {
-      final idCourse = cleCourse(dateStr: dateStr, numR: numR, numC: numC);
-      final contenu = await d.chargerObservation(
-        type: kTypeObservationComposition,
-        idCourse: idCourse,
-      );
-      if (contenu == null || contenu.isEmpty) return const <String, String>{};
-      final brut = jsonDecode(contenu);
-      if (brut is! Map) return const <String, String>{};
-      return <String, String>{
-        for (final e in brut.entries) '${e.key}': '${e.value}',
-      };
+      final String idCourse =
+          cleCourse(dateStr: dateStr, numR: numR, numC: numC);
+      return await _lireCompositions(d, idCourse);
     } catch (e) {
       if (kDebugMode) debugPrint('[CorpusPerf] composition illisible : $e');
       return const <String, String>{};
     }
+  }
+
+  /// Lit les compositions d'une course et les fusionne dans l'ordre
+  /// CHRONOLOGIQUE CROISSANT, pour que la plus récente gagne.
+  ///
+  /// Une seule ligne existe dans le cas nominal (l'écriture est cumulative et
+  /// déterministe). Plusieurs lignes ne peuvent apparaître que dans deux cas
+  /// légitimes, tous deux conservés sans perte :
+  ///   • une base écrite par une version antérieure, avant la fusion ;
+  ///   • une révision authentique du PMU (composition republiée autrement).
+  ///
+  /// Aucune ligne n'est supprimée : `observations` est un journal de faits
+  /// datés, et la lecture applique la règle de fusion sans rien réécrire.
+  Future<Map<String, String>> _lireCompositions(
+    DepotSqlite depot,
+    String idCourse,
+  ) async {
+    final List<Map<String, Object?>> lignes = await depot.requeteBruteParametree(
+      'SELECT contenu FROM observations '
+      'WHERE type = ? AND id_course = ? '
+      'ORDER BY horodatage ASC',
+      <Object?>[kTypeObservationComposition, idCourse],
+    );
+    Map<String, String> fusion = const <String, String>{};
+    for (final Map<String, Object?> l in lignes) {
+      final Object? c = l['contenu'];
+      if (c is! String) continue;
+      fusion = _fusionner(fusion, _decoder(c));
+    }
+    return fusion;
   }
 
   // ══════════════════════════════════════════════════════════════════════

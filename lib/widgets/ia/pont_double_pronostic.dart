@@ -66,6 +66,9 @@ class EtatProjection {
     this.projection,
     this.cleIdentite,
     this.message,
+    this.dateIso,
+    this.reunion,
+    this.course,
   });
 
   final EtatChargementProjection etat;
@@ -78,11 +81,25 @@ class EtatProjection {
   /// lorsqu'il est renseigné.
   final String? message;
 
+  /// ★ É8 — les TROIS composantes de l'identité authentique, telles que la
+  /// fabrique de production les a résolues. Elles sont transmises à la fenêtre
+  /// explicative pour relire la composition nominative conservée
+  /// (`observations` / `composition_course`).
+  ///
+  /// ⚠️ Ce sont des valeurs DÉJÀ CALCULÉES par `resoudreIdentiteT0()` : elles
+  ///    ne sont ni recalculées ici, ni déduites de la clé par découpage.
+  final String? dateIso;
+  final int? reunion;
+  final int? course;
+
   const EtatProjection.initial()
       : etat = EtatChargementProjection.initial,
         projection = null,
         cleIdentite = null,
-        message = null;
+        message = null,
+        dateIso = null,
+        reunion = null,
+        course = null;
 }
 
 /// Le pont : résout l'identité, ouvre la projection.
@@ -112,6 +129,14 @@ class PontDoublePronostic {
                 'possible sans date et sans ancre authentiques.',
       );
     }
+
+    //   Les trois composantes authentiques sont mémorisées dès qu'elles sont
+    //   connues, y compris pour les états d'échec : ainsi la fenêtre
+    //   explicative peut toujours tenter de rapprocher un nom, sans jamais
+    //   reconstruire l'identité à partir de la clé opaque.
+    final String dateIso = identite.dateIso;
+    final int numReunion = identite.reunion;
+    final int numCourse = identite.course;
 
     // ── 2. LE DÉPÔT, par le pont de production ────────────────────────────
     final ProjectionPronosticsService svc;
@@ -144,11 +169,17 @@ class PontDoublePronostic {
         etat: EtatChargementProjection.disponible,
         projection: p,
         cleIdentite: identite.cleIdentite,
+        dateIso: dateIso,
+        reunion: numReunion,
+        course: numCourse,
       );
     } catch (e) {
       return EtatProjection(
         etat: EtatChargementProjection.erreur,
         cleIdentite: identite.cleIdentite,
+        dateIso: dateIso,
+        reunion: numReunion,
+        course: numCourse,
         message: 'Lecture des pronostics impossible : $e',
       );
     }

@@ -135,18 +135,24 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 
 ---
 
-## 3. É8 — Affichage deux pronostics + auras (§9 à §15) — `NON ENGAGÉ`
+## 3. É8 — Affichage deux pronostics + auras (§9 à §15) — `VALIDÉ EN LOCAL`
 
 | # | Exigence | Statut |
 |---|---|---|
-| 3.1 | Deux lignes : IA initiale / IA + PMU | `À FAIRE` |
-| 3.2 | **ARBITRAGE : aura ROUGE remplace l'ORANGE** (graphique uniquement) | `CONSIGNÉ` — **ARB-51** ; implémentation `À FAIRE` |
-| 3.3 | Jaune = amélioration individuelle démontrée | `À FAIRE` |
-| 3.4 | Rouge = dégradation individuelle démontrée | `À FAIRE` |
-| 3.5 | Aucune aura si causalité individuelle non démontrée | `À FAIRE` |
-| 3.6 | Règles strictes d'attribution (§11) | `À FAIRE` |
-| 3.7 | Fenêtre explicative au clic avec croix rouge (§13) | `À FAIRE` |
-| 3.8 | Respect absolu du verrouillage T−10 (§14) | `À FAIRE` |
+| 3.1 | Deux lignes : IA initiale / IA + PMU | `FAIT` — `ProjectionPronosticsService` + `DoublePronosticView` ; ligne 1 `afficherAuras: false`, ligne 2 `true` |
+| 3.2 | **ARBITRAGE : aura ROUGE remplace l'ORANGE** (graphique uniquement) | `FAIT` — **ARB-51** ; `Aura` n'a que 3 états, aucun orange (`CO1` testé) |
+| 3.3 | Jaune = amélioration individuelle démontrée | `FAIT` — conjonction : différentiel non nul **et** rang qui bouge **et** même sens |
+| 3.4 | Rouge = dégradation individuelle démontrée | `FAIT` — même conjonction, sens opposé |
+| 3.5 | Aucune aura si causalité individuelle non démontrée | `FAIT` — 6 motifs de refus (`deplacementMecanique`, `scoreSansEffetSurRang`, `sensContradictoire`, `champModifie`, `partantAbsent`, `champModifie`) |
+| 3.6 | Règles strictes d'attribution (§11) | `FAIT` — `_attribuer` en 5 étapes ; 21 contre-épreuves service |
+| 3.7 | Fenêtre explicative au clic avec croix rouge (§13) | `FAIT` — croix `0xFFD32F2F` en haut à droite, défilement vertical, transitions successives |
+| 3.8 | Respect absolu du verrouillage T−10 (§14) | `FAIT` — `ClotureTemporellePronostic` sort AVANT actualisation ; `VE1`/`VE2` |
+| 3.9 | **Nom authentique du cheval** (raccordement nominatif) | `FAIT` — relu dans `observations` / `composition_course` via `CorpusPerformancesService` ; sinon « Nom indisponible » littéral |
+| 3.10 | Conservation nominative **dès l'acquisition** | `FAIT` — `_chargerPartants` (point commun aux 2 parcours), **avant** filtrage `NON_PARTANT` |
+| 3.11 | Écriture nominative **cumulative** (une réponse partielle ne perd rien) | `FAIT` — défaut mesuré (16 → 12 noms) corrigé par fusion ; `②` |
+| 3.12 | Écriture nominative **déterministe** (ordre différent = même empreinte) | `FAIT` — défaut mesuré corrigé par tri canonique ; `③` |
+| 3.13 | Le nom n'influence **aucun** calcul | `FAIT` — information de présentation, résolue APRÈS la projection |
+| 3.14 | Raccordement **réel** à un écran | `FAIT` — `BlocDoublePronostic` monté dans `CourseDetailScreen._buildTabIA()` |
 
 > **Note** : les vocabulaires nécessaires à É8 (`CauseTransition`, `variationIndividuelle`,
 > `deplacementMecanique`, `scoreSansEffetSurRang`, `nonDeterminee`) sont **déjà livrés par É7**
@@ -174,8 +180,12 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 | 5.1 | `flutter analyze` global | `100 issues found` — identique à la référence LOT 2, **0 nouveau** `[MESURÉ]` |
 | 5.2 | `flutter analyze` sur les 2 fichiers É7 | `No issues found!` `[MESURÉ]` |
 | 5.3 | Tests ciblés É7 | `+10 : All tests passed!` `[MESURÉ]` |
-| 5.4 | Suite complète de non-régression | **`+5756 ~1 : All tests passed!`**, `EXIT=0`, **0** « Some tests failed » `[MESURÉ]` |
-| 5.5 | Vérifications Android réelles | `AUCUNE` `[NON MESURABLE]` en sandbox — à faire sur appareil |
+| 5.4 | Suite complète de non-régression (É7) | **`+5756 ~1 : All tests passed!`**, `EXIT=0` `[MESURÉ]` |
+| 5.5 | Tests É8 service | **`+21 : All tests passed!`** `[MESURÉ]` |
+| 5.6 | Tests É8 widgets | **`+14 : All tests passed!`** `[MESURÉ]` |
+| 5.7 | Tests É8 conservation nominative | **`+14 : All tests passed!`** `[MESURÉ]` |
+| 5.8 | Restauration 13/11 (débit mesuré) | **8 289 ms** projet / **8 201 ms** É7 `95d9223` `[MESURÉ]` |
+| 5.9 | Vérifications Android réelles | `AUCUNE` `[NON MESURABLE]` en sandbox — à faire sur appareil |
 
 ### 5.bis — Lecture du décompte de la suite complète
 
@@ -195,16 +205,18 @@ Aucun de ces fichiers n'a été modifié ni dupliqué.
 |---|---|---|
 | R1 | Raccordement des **indicateurs P réels** de production à `mesure_m1_m2_m3.dart` | **Obligation du LOT 3**, É9 §18 |
 | R2 | Aucune vérification sur **appareil Android réel** | É9 ou clôture de lot |
-| R3 | `ConservationComparativeT0` n'est **raccordé à aucun écran** | É8/É9 — É7 est un service de qualification |
-| R4 | L'attribution d'aura (§9-§15) reste entièrement à faire | É8 |
-| R5 | La fenêtre explicative au clic (§13) reste entièrement à faire | É8 |
+| R3 | `ConservationComparativeT0` **n'est raccordé à aucun écran** | É9 — É7 est un service de qualification ; É8 lit `c56_*` directement par `ProjectionPronosticsService` |
+| R4 | ~~attribution d'aura à faire~~ | **LEVÉE** — É8, 21 contre-épreuves |
+| R5 | ~~fenêtre explicative à faire~~ | **LEVÉE** — É8, 14 contre-épreuves |
+| R7 | Nom **historique** d'une course jamais acquise avec composition | `NON MESURABLE` — affichage « Nom indisponible », aucune récupération rétroactive |
+| R8 | Conservation nominative **avant** tout `_chargerPartants` (courses déjà en base) | `NON MESURABLE` — aucune reconstruction rétroactive, par décision |
 | R6 | Aucun push GitHub n'a été effectué | §23 — commit local uniquement |
 
 ---
 
 ## 7. Ce que ce LOT 3 n'a PAS fait, et qui ne doit pas être présenté comme fait
 
-- Aucune **aura** n'est affichée : É8 n'est pas commencé.
+- ~~Aucune aura n'est affichée~~ : **É8 est réalisé et validé en local** (49 contre-épreuves).
 - Aucune **vue** ne consomme `ConservationComparativeT0` : le service qualifie, il n'affiche pas.
 - Les **statistiques comparatives** de §5.5 (taux de réussite, rang moyen, TOP3, TOP5, par type
   de pari, ajustements bénéfiques/défavorables/sans effet, amplitude) ne sont **ni calculées ni

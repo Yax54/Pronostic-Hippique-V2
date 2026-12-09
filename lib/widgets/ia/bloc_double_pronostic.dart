@@ -170,6 +170,13 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
             numero,
             service: widget.service,
             titreCourse: _titreCourse(),
+            // ★ É8 — les TROIS composantes de l'identité authentique de la
+            //   course, résolues par la fabrique de production
+            //   `resoudreIdentiteT0()`. Elles servent uniquement à relire la
+            //   composition nominative conservée (`observations`).
+            dateIso: _etat.dateIso,
+            reunion: _etat.reunion,
+            course: _etat.course,
           ),
         );
 

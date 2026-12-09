@@ -1567,6 +1567,77 @@ class ZoneTurfService {
       final data = jsonDecode(resp.body) as Map<String, dynamic>;
       final participants = (data['participants'] as List<dynamic>? ?? []);
 
+      // ══════════════════════════════════════════════════════════════════
+      //  ★ CHANTIER 56 / LOT 3 / É8 — CONSERVATION NOMINATIVE DES PARTANTS
+      //
+      //  POURQUOI ICI, ET PAS SEULEMENT DANS `_chargerPerformancesDetaillees`.
+      //
+      //  ⚠️ DÉFAUT MESURÉ. Le seul appel à `enregistrerComposition()` en
+      //     production (l. 3603) vit dans `_chargerPerformancesDetaillees`,
+      //     c'est-à-dire dans un chemin qui :
+      //       • exige que le PMU publie `coursesCourues` pour nommer un
+      //         partant (`if (numPmu == null || cc is! List) continue;`) —
+      //         un cheval débutant n'y figure donc JAMAIS ;
+      //       • n'est atteint qu'après une réponse réseau volumineuse ;
+      //       • ne couvre pas `chargerPartantsCourse` (ouverture directe
+      //         d'une fiche course) avant l'appel des performances détaillées.
+      //     Une course dont le pronostic est consulté sans que ces conditions
+      //     soient réunies n'avait donc AUCUNE composition conservée.
+      //
+      //  ⚠️ CE QUI EST FAIT ICI. `_chargerPartants` est le point d'acquisition
+      //     COMMUN aux deux parcours de production :
+      //       • `chargerProgramme` (l. 670)          → programme complet ;
+      //       • `chargerPartantsCourse` (l. 2331)    → fiche course directe.
+      //     La correspondance `numéro PMU → nom publié` y est disponible
+      //     DÉJÀ TÉLÉCHARGÉE (`numPmu`, `nom`), donc sans aucune requête
+      //     réseau supplémentaire.
+      //
+      //  ⚠️ AVANT LE FILTRAGE DES NON-PARTANTS. La boucle ci-dessous écarte
+      //     les `NON_PARTANT` (l. 1576). La composition est donc construite
+      //     depuis `participants` BRUT, pour conserver aussi l'identité
+      //     nominative des forfaits — sans quoi la fenêtre explicative d'un
+      //     cheval déclaré non partant afficherait « Nom indisponible » alors
+      //     que le PMU l'a publié.
+      //
+      //  ⚠️ IDENTITÉ DE COURSE : elle vient des paramètres RÉELS de cette
+      //     acquisition (`dateStr`, `numR`, `numC`), jamais d'un numéro seul ni
+      //     d'une clé reconstruite. `CorpusPerformancesService.cleCourse`
+      //     bâtit la clé de rangement, exactement comme le faisait l'appel
+      //     historique de la l. 3603 : aucun second mécanisme n'est introduit.
+      //
+      //  ⚠️ NON BLOQUANT ET NON BRUYANT. L'écriture est attendue (`await`)
+      //     mais son échec est ABSORBÉ : une indisponibilité du dépôt ou du
+      //     corpus ne doit jamais empêcher l'affichage des partants, le calcul
+      //     du pronostic ni un verrouillage T−10. `false` signifie « rien de
+      //     nouveau » ou « écriture refusée », et dans les deux cas la suite
+      //     du chargement est identique.
+      // ══════════════════════════════════════════════════════════════════
+      final Map<String, String> nomsPourComposition = <String, String>{};
+      for (final dynamic brut in participants) {
+        if (brut is! Map) continue;
+        final Object? numPmu = brut['numPmu'] ?? brut['numero'];
+        final String nom = (brut['nom'] as String? ?? '').trim();
+        if (numPmu == null || nom.isEmpty) continue;
+        nomsPourComposition['$numPmu'] = nom;
+      }
+      if (nomsPourComposition.isNotEmpty) {
+        try {
+          await CorpusPerformancesService.instance.enregistrerCompositionConfirmee(
+            dateStr: dateStr,
+            numR: numR,
+            numC: numC,
+            nomsParNumero: nomsPourComposition,
+          );
+        } catch (e) {
+          //  Jamais bloquant : la conservation nominative est une information
+          //  de PRÉSENTATION. Son échec ne doit pas priver l'utilisateur de
+          //  son pronostic.
+          if (kDebugMode) {
+            debugPrint('PMU composition R${numR}C$numC non conservée : $e');
+          }
+        }
+      }
+
       final partants = <ZtPartant>[];
       // ★ CHANTIER ALIMENTATION — numéro PMU → nom d'entraîneur publié pour
       //   CETTE course. Alimenté dans la boucle, persisté après la boucle.
