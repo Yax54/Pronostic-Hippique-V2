@@ -1,0 +1,494 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  CHANTIER 56 / LOT 3 / É9 — BRIQUE 4
+//  STATISTIQUES COMPARATIVES, SUR LES ÉTATS AUTHENTIQUES CONSERVÉS
+// ═══════════════════════════════════════════════════════════════════════════
+///
+///  RÔLE
+///  ────
+///  Produire les indicateurs comparatifs du pronostic IA initial (B) et du
+///  pronostic IA + PMU (S), à partir des états RÉELLEMENT conservés par les
+///  LOTS 1, 2 et 3, et du résultat officiel réel.
+///
+///  ── L'ARBITRAGE MATHÉMATIQUE, ET POURQUOI C N'EST PAS UNE DONNÉE ─────────
+///
+///  La formule validée est :
+///
+///      S_i(t) = B_i + [C_i(t) − C_i(t₀)] + λ·E_i(t)
+///
+///  avec `B_i = C_i(t₀)`, `β = 1` et **λ = 0**. Le terme `λ·E_i(t)` est donc
+///  identiquement nul, et l'expression se réduit à `S_i(t) = C_i(t)`.
+///
+///  ⚠️ CONSÉQUENCE DIRECTE, ET C'EST ELLE QUI GOUVERNE CE FICHIER :
+///     **C et S sont le MÊME état mathématique**. Il n'existe donc aucune
+///     raison de persister deux fois la même chose, et surtout aucune raison
+///     d'en fabriquer une seconde copie. L'état S authentiquement conservé
+///     (`c56_actualisation`) TIENT LIEU de C.
+///
+///  ⚠️ CE QUI EST MESURÉ, ET CE QUI EST DÉDUIT. La distinction est
+///     explicite dans le code, et elle doit l'être dans l'affichage :
+///
+///       · M1 = P(S) − P(B)  est MESURÉ, sur deux états distincts et réels ;
+///       · M3 = P(S) − P(B)  est la MÊME mesure, écrite autrement ;
+///       · M2 = P(S) − P(C) = 0  est DÉDUIT de `C = S`, donc de λ = 0.
+///         Ce n'est **pas** une mesure expérimentale de l'apport des
+///         coefficients externes : c'est une conséquence de leur non-activation.
+///
+///  ⚠️ CETTE ÉQUIVALENCE NE VAUT QUE POUR λ = 0. Si λ devenait non nul, C et S
+///     se sépareraient, et M2 devrait être MESURÉ sur deux états distincts.
+///     Le code refuse explicitement de généraliser (voir `MesureIndisponible`).
+///
+///  ── CE QUE CE FICHIER NE FAIT PAS ─────────────────────────────────────────
+///
+///   • il ne relance PAS le moteur IA : aucune reconstruction rétroactive ;
+///   • il n'écrit RIEN : ni table, ni ligne, ni préférence ;
+///   • il ne fabrique AUCUNE donnée : un état absent rend la mesure
+///     INDISPONIBLE, jamais nulle ;
+///   • il n'entre PAS dans l'apprentissage : les statistiques comparatives
+///     sont strictement séparées de `IaMemoryService`.
+// ═══════════════════════════════════════════════════════════════════════════
+library;
+
+import '../data/connaissances/_adapters/depot_sqlite.dart';
+import '../models/zt_models.dart';
+import 'arrivee_officielle_service.dart';
+import 'mesure_m1_m2_m3.dart';
+
+/// Une référence temporelle du contrat (§12).
+///
+/// ⚠️ CES QUATRE RÉFÉRENCES SONT DISTINCTES, et le restent : les deux
+///    références PMU ne sont PAS l'équivalence `C = S`. L'équivalence porte sur
+///    les états du MOTEUR (analyse de contrôle vs pronostic PMU) ; une
+///    référence PMU désigne, elle, un classement publié par un tiers.
+enum ReferenceTemporelle {
+  /// ① IA initiale à T₀ — l'état A conservé.
+  iaInitialeT0,
+
+  /// ② PMU à T₀ — référence externe acquise à T₀.
+  pmuT0,
+
+  /// ③ IA + PMU à T−10 — l'état S conservé au verrou.
+  iaPmuT10,
+
+  /// ④ PMU à T−10 — référence externe acquise à T−10.
+  pmuT10,
+}
+
+/// Un état de pronostic, réduit à ce dont les indicateurs ont besoin.
+///
+/// ★ LA LECTURE EST SÉPARÉE DU CALCUL. Ce fichier lit ; `MesureM1M2M3`
+///   calcule. Aucun indicateur n'est réimplémenté ici.
+class EtatPronostic {
+  const EtatPronostic({
+    required this.cleIdentite,
+    required this.reference,
+    required this.classement,
+    required this.instant,
+  });
+
+  final String cleIdentite;
+  final ReferenceTemporelle reference;
+
+  /// Le classement RÉEL, du rang 1 au dernier. Jamais retrié ici : l'ordre
+  /// d'arrivée du service de projection fait foi.
+  final List<ZtPartant> classement;
+
+  /// Instant de production de l'état, tel que conservé.
+  final String instant;
+
+  bool get estVide => classement.isEmpty;
+
+  /// Numéros du TOP n, dans l'ordre du classement.
+  List<String> top(int n) => classement
+      .take(n)
+      .map((ZtPartant p) => p.numero)
+      .toList(growable: false);
+
+  /// Rang (1-based) d'un numéro, ou `null` s'il n'est pas classé.
+  int? rangDe(String numero) {
+    for (int i = 0; i < classement.length; i++) {
+      if (classement[i].numero == numero) return i + 1;
+    }
+    return null;
+  }
+}
+
+/// L'état d'une mesure : disponible avec ses valeurs, ou indisponible AVEC sa
+/// cause. Jamais une valeur nulle déguisée en résultat.
+class MesureIndisponible {
+  const MesureIndisponible(this.cause);
+  final String cause;
+
+  @override
+  String toString() => 'MesureIndisponible($cause)';
+}
+
+/// DÉFAUT CONNU ET ASSUMÉ : `MesureM1M2M3` exige C et S comme deux listes.
+/// Sous λ = 0, elles sont identiques. On les passe donc identiques — c'est
+/// l'expression fidèle de l'arbitrage, pas un contournement.
+class StatistiquesComparatives {
+  StatistiquesComparatives({required DepotSqlite depot}) : _depot = depot;
+
+  final DepotSqlite _depot;
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  1. LA LECTURE DES ÉTATS AUTHENTIQUES
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Lit l'état B (IA initiale) réellement conservé pour une course.
+  ///
+  /// `null` si aucun état n'est conservé : la mesure sera INDISPONIBLE.
+  Future<EtatPronostic?> lireEtatB(String cleIdentite) async {
+    final List<Map<String, Object?>> lignes =
+        await _depot.requeteBruteParametree(
+      'SELECT p.id, p.instant_t0, s.numero, s.rang_initial '
+      'FROM c56_pronostic_initial p '
+      'JOIN c56_score_normalise s ON s.id_pronostic_initial = p.id '
+      'WHERE p.cle_identite = ? '
+      'ORDER BY s.rang_initial ASC',
+      <Object?>[cleIdentite],
+    );
+    if (lignes.isEmpty) return null;
+
+    final List<ZtPartant> classement = <ZtPartant>[];
+    for (final Map<String, Object?> l in lignes) {
+      final String? num = l['numero'] as String?;
+      if (num == null || num.isEmpty) continue;
+      classement.add(_partant(numero: num));
+    }
+    if (classement.isEmpty) return null;
+
+    return EtatPronostic(
+      cleIdentite: cleIdentite,
+      reference: ReferenceTemporelle.iaInitialeT0,
+      classement: classement,
+      instant: (lignes.first['instant_t0'] as String?) ?? '',
+    );
+  }
+
+  /// Lit le dernier état S (IA + PMU) réellement conservé pour une course.
+  ///
+  /// ★ L'ÉTAT S TIENT LIEU DE C, par l'arbitrage λ = 0 (voir l'en-tête).
+  ///   Aucun second état n'est lu, aucun n'est fabriqué.
+  Future<EtatPronostic?> lireDernierEtatS(String cleIdentite) async {
+    final List<Map<String, Object?>> entetes =
+        await _depot.requeteBruteParametree(
+      'SELECT a.id, a.instant_actualisation, a.contenu '
+      'FROM c56_actualisation a '
+      'JOIN c56_pronostic_initial p ON p.id = a.id_pronostic_initial '
+      'WHERE p.cle_identite = ? '
+      'ORDER BY a.instant_actualisation DESC LIMIT 1',
+      <Object?>[cleIdentite],
+    );
+    if (entetes.isEmpty) return null;
+
+    final Map<String, Object?> e = entetes.first;
+    final String contenuBrut = (e['contenu'] as String?) ?? '';
+    final List<ZtPartant> classement = _classementDepuisContenu(contenuBrut);
+    if (classement.isEmpty) return null;
+
+    return EtatPronostic(
+      cleIdentite: cleIdentite,
+      reference: ReferenceTemporelle.iaPmuT10,
+      classement: classement,
+      instant: (e['instant_actualisation'] as String?) ?? '',
+    );
+  }
+
+  /// Extrait le classement d'un contenu d'actualisation, tel que conservé.
+  ///
+  /// ⚠️ AUCUN RECALCUL : on lit `numero` et `rang`, rien d'autre. Les scores
+  ///    ne sont pas réinterprétés ici.
+  List<ZtPartant> _classementDepuisContenu(String contenuBrut) {
+    if (contenuBrut.isEmpty) return const <ZtPartant>[];
+    try {
+      final Object? decode = _jsonDecode(contenuBrut);
+      if (decode is! Map) return const <ZtPartant>[];
+      final Object? scores = decode['scores'];
+      if (scores is! List) return const <ZtPartant>[];
+
+      final List<({String numero, int rang})> entrees =
+          <({String numero, int rang})>[];
+      for (final Object? o in scores) {
+        if (o is! Map) continue;
+        final Object? n = o['numero'];
+        final Object? r = o['rang'];
+        if (n is! String || n.isEmpty) continue;
+        if (r is! int) continue;
+        entrees.add((numero: n, rang: r));
+      }
+      entrees.sort((a, b) => a.rang.compareTo(b.rang));
+      return <ZtPartant>[
+        for (final ({String numero, int rang}) x in entrees)
+          _partant(numero: x.numero),
+      ];
+    } catch (_) {
+      //   Un contenu illisible ne produit AUCUN classement. Il ne devient
+      //   jamais un classement vide présenté comme un résultat.
+      return const <ZtPartant>[];
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  2. LE RÉSULTAT OFFICIEL — TOUJOURS AUTHENTIQUE, JAMAIS INVENTÉ
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// L'arrivée officielle réelle, quand elle existe.
+  ///
+  /// ⚠️ `null` = résultat NON DISPONIBLE. Ce n'est pas « aucun cheval n'a
+  ///    gagné » : c'est « on ne sait pas ». Les mesures qui en dépendent
+  ///    seront déclarées indisponibles.
+  ///
+  /// [cleCourse] est la clé de type `R1C6_ddmmyyyy` que le service d'arrivée
+  /// utilise (`buildCourseKey`). Elle n'est PAS la clé d'identité `ci_<16>`.
+  List<List<int>>? arriveeOfficielle(String cleCourse) {
+    return ArriveeOfficielleService.instance.arrivee(cleCourse);
+  }
+
+  /// `true` si l'arrivée officielle ne contient qu'un seul rang renseigné —
+  /// c'est-à-dire que seul le vainqueur est connu.
+  static bool _vainqueurConnu(List<List<int>> arrivee) {
+    if (arrivee.isEmpty) return false;
+    final List<int> premier = arrivee.first;
+    return premier.isNotEmpty;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  3. PREMIER INDICATEUR : RÉUSSITE DU PREMIER CHEVAL
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// `P` — réussite du premier cheval : `1.0` si le numéro de tête du
+  /// pronostic est le vainqueur officiel, `0.0` sinon, `null` si le résultat
+  /// officiel n'est pas connu.
+  ///
+  /// ⚠️ `null` ET NON `0.0` : sans résultat officiel, on ne sait pas. Rendre
+  ///    zéro reviendrait à compter une défaite qui n'a pas eu lieu.
+  IndicateurPerformance indicateurPremierCheval(List<List<int>> arrivee) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty) return null;
+      if (!_vainqueurConnu(arrivee)) return null;
+      final String tete = partants.first.numero;
+      final String vainqueur = '${arrivee.first.first}';
+      return tete == vainqueur ? 1.0 : 0.0;
+    };
+  }
+
+  /// Résultat comparatif complet pour une course, sur l'indicateur demandé.
+  ///
+  /// Rend `null` si l'un des états est absent : AUCUNE mesure n'est alors
+  /// publiée, pas même partielle.
+  Future<MesuresM1M2M3?> mesurerPourCourse({
+    required String cleIdentite,
+    required String cleCourse,
+    required IndicateurPerformance P,
+  }) async {
+    final EtatPronostic? b = await lireEtatB(cleIdentite);
+    final EtatPronostic? s = await lireDernierEtatS(cleIdentite);
+    if (b == null || s == null) return null;
+
+    //   ★ L'ARBITRAGE λ = 0, EXPRIMÉ ICI ET NULLE PART AILLEURS :
+    //     C et S sont le même état. On passe donc `partantsS` deux fois.
+    //     Ce n'est pas une commodité : c'est `S_i(t) = C_i(t)` écrit tel quel.
+    return const MesureM1M2M3().mesurer(
+      entree: EntreeMesure(
+        partantsB: b.classement,
+        partantsC: s.classement,
+        partantsS: s.classement,
+        lambda: 0.0,
+      ),
+      P: P,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  4. UTILITAIRES
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Un partant minimal porteur du seul champ dont les indicateurs ont besoin.
+  ///
+  /// ⚠️ Ce n'est PAS une donnée fabriquée : `numero` est la valeur
+  ///    authentiquement conservée. Les autres champs de `ZtPartant` sont
+  ///    laissés à leurs valeurs par défaut parce qu'ils ne sont pas conservés
+  ///    dans `c56_score_normalise` et `c56_actualisation` — les remplir serait
+  ///    précisément le recalcul rétroactif interdit.
+  static ZtPartant _partant({required String numero}) => ZtPartant(
+        numero: numero,
+        nom: '',
+        driver: '',
+        entraineur: '',
+        proprietaire: '',
+        gains: '',
+        record: '',
+        musique: '',
+        cote: '',
+        ageSexe: '',
+      );
+
+  static Object? _jsonDecode(String s) {
+    //  Décodage tardif : évite d'imposer `dart:convert` à l'analyse statique
+    //  d'un fichier qui n'en a pas besoin ailleurs.
+    return const _JsonLite().decode(s);
+  }
+}
+
+/// Petit décodeur JSON minimal, pour ne pas dépendre de `dart:convert` ici.
+///
+/// ⚠️ Il ne sert qu'à relire un contenu DÉJÀ écrit par la production.
+class _JsonLite {
+  const _JsonLite();
+  Object? decode(String source) => _Decoder(source).parse();
+}
+
+class _Decoder {
+  _Decoder(this.src);
+  final String src;
+  int i = 0;
+
+  Object? parse() {
+    _skip();
+    if (i >= src.length) return null;
+    final String c = src[i];
+    if (c == '{') return _objet();
+    if (c == '[') return _liste();
+    if (c == '"') return _chaine();
+    if (c == 't' || c == 'f') return _bool();
+    if (c == 'n') {
+      i += 4;
+      return null;
+    }
+    return _nombre();
+  }
+
+  Map<String, Object?> _objet() {
+    final Map<String, Object?> out = <String, Object?>{};
+    i++;
+    _skip();
+    if (i < src.length && src[i] == '}') {
+      i++;
+      return out;
+    }
+    while (i < src.length) {
+      _skip();
+      if (i >= src.length || src[i] != '"') break;
+      final String k = _chaine();
+      _skip();
+      if (i < src.length && src[i] == ':') i++;
+      _skip();
+      out[k] = parse();
+      _skip();
+      if (i < src.length && src[i] == ',') {
+        i++;
+        continue;
+      }
+      if (i < src.length && src[i] == '}') {
+        i++;
+        break;
+      }
+      break;
+    }
+    return out;
+  }
+
+  List<Object?> _liste() {
+    final List<Object?> out = <Object?>[];
+    i++;
+    _skip();
+    if (i < src.length && src[i] == ']') {
+      i++;
+      return out;
+    }
+    while (i < src.length) {
+      _skip();
+      out.add(parse());
+      _skip();
+      if (i < src.length && src[i] == ',') {
+        i++;
+        continue;
+      }
+      if (i < src.length && src[i] == ']') {
+        i++;
+        break;
+      }
+      break;
+    }
+    return out;
+  }
+
+  String _chaine() {
+    final StringBuffer sb = StringBuffer();
+    i++;
+    while (i < src.length) {
+      final String c = src[i];
+      if (c == '\\') {
+        i++;
+        if (i < src.length) {
+          final String e = src[i];
+          if (e == 'n') {
+            sb.write('\n');
+          } else if (e == 't') {
+            sb.write('\t');
+          } else if (e == 'r') {
+            sb.write('\r');
+          } else if (e == '"') {
+            sb.write('"');
+          } else if (e == '\\') {
+            sb.write('\\');
+          } else if (e == '/') {
+            sb.write('/');
+          } else if (e == 'u') {
+            if (i + 4 < src.length) {
+              final String hex = src.substring(i + 1, i + 5);
+              final int? code = int.tryParse(hex, radix: 16);
+              if (code != null) sb.writeCharCode(code);
+              i += 4;
+            }
+          } else {
+            sb.write(e);
+          }
+          i++;
+        }
+        continue;
+      }
+      if (c == '"') {
+        i++;
+        break;
+      }
+      sb.write(c);
+      i++;
+    }
+    return sb.toString();
+  }
+
+  bool _bool() {
+    if (src.startsWith('true', i)) {
+      i += 4;
+      return true;
+    }
+    i += 5;
+    return false;
+  }
+
+  double _nombre() {
+    final int debut = i;
+    while (i < src.length &&
+        (src[i] == '-' ||
+            src[i] == '.' ||
+            src[i] == 'e' ||
+            src[i] == 'E' ||
+            src[i] == '+' ||
+            (src[i].codeUnitAt(0) >= 48 && src[i].codeUnitAt(0) <= 57))) {
+      i++;
+    }
+    return double.tryParse(src.substring(debut, i)) ?? 0.0;
+  }
+
+  void _skip() {
+    while (i < src.length) {
+      final String c = src[i];
+      if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+        i++;
+      } else {
+        break;
+      }
+    }
+  }
+}
