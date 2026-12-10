@@ -36,6 +36,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart' show inMemoryDatabasePath;
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
+//   ★ L'ORACLE. Ce fichier de TEST importe le socle délibérément : la garde
+//     architecturale B0/1 ne scrute que `lib/`, et c'est PRÉCISÉMENT parce que
+//     la production ne peut pas l'importer que la projection locale de
+//     `statistiques_comparatives.dart` doit être confrontée au socle réel.
 import 'package:pronostic_hippique/services/gain_pmu_types.dart' show EtatGain;
 import 'package:pronostic_hippique/services/moteur_gain_pmu.dart'
     show VerdictGain;
@@ -72,6 +76,7 @@ RapportPmu _rapport({
   required String combinaison,
   required double dividende,
   int rang = 1,
+  bool rembourse = false,
 }) =>
     RapportPmu(
       typePari: code,
@@ -81,7 +86,7 @@ RapportPmu _rapport({
       libelleOfficiel: libelle,
       codePariOfficiel: code,
       rangCombinaisonPayable: rang,
-      rembourse: false,
+      rembourse: rembourse,
       miseBaseCentimes: 100,
       dividendeUnite: 'PourUnEuro',
     );
@@ -196,7 +201,7 @@ void main() {
       );
 
       expect(sim.estDisponible, isTrue);
-      expect(sim.valeur!.etat, EtatGain.attribue);
+      expect(sim.valeur!.etat, IssueSimulation.attribue);
       expect(sim.valeur!.montantReverse, direct.montantReverse,
           reason: '★ identité stricte : le service ne recalcule AUCUN montant');
       expect(sim.valeur!.montantGagne, direct.total);
@@ -231,7 +236,7 @@ void main() {
 
       expect(sim.estDisponible, isTrue,
           reason: '★ perdre est une CONCLUSION, pas une absence de donnée');
-      expect(sim.valeur!.etat, EtatGain.perdu);
+      expect(sim.valeur!.etat, IssueSimulation.perdu);
       expect(sim.valeur!.montantReverse, 0.0);
       expect(sim.valeur!.beneficeNet, -1.0,
           reason: '★ un bénéfice net négatif est la traduction honnête d\'une '
@@ -277,7 +282,7 @@ void main() {
                 montantReverse: 5.0,
                 montantGagne: 5.0,
                 montantRembourse: 0.0,
-                etat: EtatGain.attribue,
+                etat: IssueSimulation.attribue,
               ),
             ),
             'B': const ResultatSimule<ResultatSimulationPari>.disponible(
@@ -288,7 +293,7 @@ void main() {
                 montantReverse: 0.0,
                 montantGagne: 0.0,
                 montantRembourse: 0.0,
-                etat: EtatGain.perdu,
+                etat: IssueSimulation.perdu,
               ),
             ),
             'C': const ResultatSimule<ResultatSimulationPari>.indisponible(
@@ -329,7 +334,7 @@ void main() {
             montantReverse: 10.0,
             montantGagne: 10.0,
             montantRembourse: 0.0,
-            etat: EtatGain.attribue,
+            etat: IssueSimulation.attribue,
           ),
         ),
         //   Quatre courses EXCLUES : elles ne doivent NI améliorer NI dégrader
@@ -369,7 +374,7 @@ void main() {
                   montantReverse: i < gagnantes ? 10.0 : 0.0,
                   montantGagne: i < gagnantes ? 10.0 : 0.0,
                   montantRembourse: 0.0,
-                  etat: i < gagnantes ? EtatGain.attribue : EtatGain.perdu,
+                  etat: i < gagnantes ? IssueSimulation.attribue : IssueSimulation.perdu,
                 ),
               ),
           },
@@ -455,6 +460,225 @@ void main() {
       expect(r.estDisponible, isFalse,
           reason: '★ aucun rapport Quinté+ n\'existe : le service ne fabrique '
               'ni dividende ni conclusion');
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  GROUPE R8 — LA PROJECTION LOCALE EST EXACTEMENT CELLE DU SOCLE
+  //
+  //  `statistiques_comparatives.dart` ne peut pas importer `gain_pmu_types.dart`
+  //  (garde architecturale B0/1 : liste FERMÉE de neuf importateurs). L'issue
+  //  y est donc projetée dans une énumération LOCALE, `IssueSimulation`,
+  //  construite à partir des seuls getters publics de `VerdictGain`.
+  //
+  //  Ce groupe est la CONTRE-ÉPREUVE de cette projection. Il prend le socle
+  //  RÉEL, `EtatGain`, comme oracle indépendant — un test peut l'importer, la
+  //  garde ne scrutant que `lib/`. Pour chaque issue produite par le moteur, il
+  //  vérifie que la projection locale porte EXACTEMENT le même état.
+  //
+  //  Sans ce groupe, une erreur d'aiguillage (par exemple tester le
+  //  remboursement avant le gain) resterait verte : les montants seraient
+  //  justes, seul l'état affiché serait faux.
+  // ═══════════════════════════════════════════════════════════════════════════
+  group('R8 — la projection locale est identique au socle', () {
+    /// Oracle : traduit l'état RÉEL du moteur vers le vocabulaire local.
+    /// Écrit ici, dans le test, en regardant le socle — pas dans `lib/`.
+    IssueSimulation attenduDepuisSocle(EtatGain e) {
+      switch (e) {
+        case EtatGain.attribue:
+          return IssueSimulation.attribue;
+        case EtatGain.perdu:
+          return IssueSimulation.perdu;
+        case EtatGain.rembourse:
+          return IssueSimulation.rembourse;
+        case EtatGain.nonDetermine:
+          return IssueSimulation.nonDetermine;
+      }
+    }
+
+    /// Fait passer un jeu de rapports par les DEUX chemins et compare.
+    void verifierIdentite({
+      required String libellePari,
+      required List<int> joues,
+      required List<List<int>> arrivee,
+      required List<RapportPmu> rapports,
+      required EtatGain etatAttendu,
+    }) {
+      const String cle = 'R1C1_01012026';
+
+      final ResultatSimule<ResultatSimulationPari> sim = st.simulerPari(
+        courseKey: cle,
+        libelleTypePari: libellePari,
+        selection: <ZtPartant>[
+          for (final int n in joues) _p('$n'),
+        ],
+        miseParCourse: 1.0,
+        entreeOfficielle: _entree(
+          courseKey: cle,
+          arrivee: arrivee,
+          rapports: rapports,
+        ),
+      );
+
+      //   Chemin B — le moteur à nu, seul juge de l'état.
+      final VerdictGain direct = resoudreGainTicketDepuisDonnees(
+        ticket: TicketAGainResoudre.ticketSimple(
+          libelleTypePari: libellePari,
+          numerosJoues: joues,
+          mise: 1.0,
+        ),
+        resultat: ResultatOfficielCourse(
+          arriveeGroupes: arrivee,
+          arriveeDefinitive: true,
+          rapports: rapports,
+        ),
+      );
+
+      //   Le moteur doit bien produire l'état que ce cas prétend éprouver —
+      //   sinon le test ne mesurerait pas ce qu'il annonce.
+      expect(direct.etat, etatAttendu,
+          reason: '★ le cas de test doit réellement produire '
+              '${etatAttendu.name} — sinon la contre-épreuve est vide');
+
+      final IssueSimulation attendu = attenduDepuisSocle(direct.etat);
+
+      if (direct.etat == EtatGain.nonDetermine) {
+        //   Le service convertit la non-détermination en INDISPONIBILITÉ :
+        //   c'est le contrat de `simulerPari`, pas une perte d'information.
+        expect(sim.estDisponible, isFalse,
+            reason: '★ nonDetermine ⇒ indisponibilité, jamais un zéro');
+        expect(sim.motifIndisponibilite, direct.explication,
+            reason: '★ la raison remontée est celle du MOTEUR, non reformulée');
+        return;
+      }
+
+      expect(sim.estDisponible, isTrue);
+      final ResultatSimulationPari v = sim.valeur!;
+
+      expect(v.etat, attendu,
+          reason: '★ la projection locale doit porter EXACTEMENT l\'état du '
+              'socle (${direct.etat.name}), et non un état voisin');
+      expect(v.montantReverse, direct.montantReverse);
+      expect(v.montantGagne, direct.total);
+      expect(v.montantRembourse, direct.remboursement);
+
+      //   ★ L'INVARIANT MÉTIER : un remboursement n'est ni un gain ni une
+      //     perte. Il est vérifié sur la projection, pas seulement au moteur.
+      if (direct.etat == EtatGain.rembourse) {
+        expect(v.etat, isNot(IssueSimulation.attribue),
+            reason: '★ une mise rendue n\'est PAS un gain');
+        expect(v.etat, isNot(IssueSimulation.perdu),
+            reason: '★ une mise rendue n\'est PAS une perte');
+        expect(v.montantGagne, 0.0,
+            reason: '★ le gain d\'un remboursement reste nul');
+        expect(v.beneficeNet, 0.0,
+            reason: '★ mise rendue sur mise engagée ⇒ bénéfice net nul');
+      }
+      if (direct.etat == EtatGain.perdu) {
+        expect(v.montantRembourse, 0.0,
+            reason: '★ une perte ne restitue aucune mise');
+        expect(v.beneficeNet, -1.0);
+      }
+    }
+
+    test('R8a état `attribue` — projection identique', () {
+      verifierIdentite(
+        libellePari: 'Simple Gagnant',
+        joues: <int>[1],
+        arrivee: <List<int>>[
+          <int>[1],
+          <int>[2],
+          <int>[3],
+        ],
+        rapports: <RapportPmu>[
+          _rapport(
+            code: 'E_SIMPLE_GAGNANT',
+            libelle: 'e-Simple Gagnant',
+            combinaison: '1',
+            dividende: 5.0,
+          ),
+        ],
+        etatAttendu: EtatGain.attribue,
+      );
+    });
+
+    test('R8b état `perdu` — projection identique', () {
+      verifierIdentite(
+        libellePari: 'Simple Gagnant',
+        joues: <int>[9],
+        arrivee: <List<int>>[
+          <int>[1],
+          <int>[2],
+          <int>[3],
+        ],
+        rapports: <RapportPmu>[
+          _rapport(
+            code: 'E_SIMPLE_GAGNANT',
+            libelle: 'e-Simple Gagnant',
+            combinaison: '1',
+            dividende: 5.0,
+          ),
+        ],
+        etatAttendu: EtatGain.perdu,
+      );
+    });
+
+    test('R8c état `rembourse` — projection identique, ni gain ni perte', () {
+      //   ★ MESURÉ avant d'écrire ce cas, puisqu'un cas mal formé rendrait la
+      //     contre-épreuve VIDE (elle passerait en comparant deux
+      //     `nonDetermine`). Deux pièges effectivement rencontrés :
+      //       • une arrivée de 2 rangs rend le Tiercé NON CONCLUANT — le
+      //         moteur refuse, à raison, une comparaison partielle ;
+      //       • une arrivée groupée `[9,4,15]` déclare un EX Æ QUO au rang 1,
+      //         et l'ordre relatif n'existe alors pas.
+      //     Il faut donc un groupe PAR CHEVAL, sur au moins trois rangs.
+      verifierIdentite(
+        libellePari: 'Tiercé',
+        joues: <int>[9, 4, 15],
+        arrivee: <List<int>>[
+          <int>[9],
+          <int>[4],
+          <int>[15],
+          <int>[1],
+          <int>[2],
+          <int>[3],
+        ],
+        rapports: <RapportPmu>[
+          _rapport(
+            code: 'E_TIERCE',
+            libelle: 'e-Tiercé Ordre',
+            combinaison: '9-4-15',
+            dividende: 477.40,
+            rembourse: true,
+          ),
+        ],
+        etatAttendu: EtatGain.rembourse,
+      );
+    });
+
+    test('R8d état `nonDetermine` — projection identique, remontée du motif',
+        () {
+      //   Aucun rapport Quinté+ n'est publié : le moteur ne peut rien établir.
+      verifierIdentite(
+        libellePari: 'Quinté+',
+        joues: <int>[1, 2, 3, 4, 5],
+        arrivee: <List<int>>[
+          <int>[1],
+          <int>[2],
+          <int>[3],
+          <int>[4],
+          <int>[5],
+        ],
+        rapports: <RapportPmu>[
+          _rapport(
+            code: 'E_SIMPLE_GAGNANT',
+            libelle: 'e-Simple Gagnant',
+            combinaison: '1',
+            dividende: 5.0,
+          ),
+        ],
+        etatAttendu: EtatGain.nonDetermine,
+      );
     });
   });
 }

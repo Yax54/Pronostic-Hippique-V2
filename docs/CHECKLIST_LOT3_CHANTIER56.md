@@ -3,6 +3,15 @@
 **Référence de départ** : `dfffc707b00299863e5a2503443b565c0bef7b6a`
 (branche `main`, tree `36e7d35a12809f36cbb2a59879869987e2eacf58`, 594 commits, 1438 fichiers suivis).
 
+> ## ÉTAT : **LOT 3 CLOS EN LOCAL** — `VALIDÉ PAR LA SUITE COMPLÈTE`
+>
+> - Suite complète : **`+5910 ~1 : All tests passed!`**, `EXIT=0`, **1088 s** `[MESURÉ]`
+> - `flutter analyze` : **100** (identique, 0 nouvelle) · `flutter analyze lib/` : **No issues found!**
+> - Journal : `/home/user/journaux/LOT3_SUITE_COMPLETE_20261210_063652.log`
+> - **Aucun push GitHub** · **branche `main` unique** · **arbre propre**
+> - **LOT 4 NON ENGAGÉ**
+> - **Vérifications Android réelles : NON FAITES** — voir §9, à ne pas masquer.
+
 **Étiquetage employé dans ce document**
 
 | Étiquette | Signification |
@@ -19,20 +28,27 @@
 
 ## 0. Protections absolues — vérifiées à chaque étape
 
-| # | Protection | Statut | Preuve |
+**Statut global de ces protections : `INTACTES`** `[MESURÉ]` — re-vérifiées par
+lecture directe de la source à la clôture du LOT 3, et non par simple
+« fichier non modifié ».
+
+| # | Protection | Statut | Preuve (lecture source, clôture LOT 3) |
 |---|---|---|---|
-| 0.1 | Σ des poids bruts = 1,26 | `FAIT` | Aucun fichier `ia_*` touché au LOT 3 `[MESURÉ]` |
-| 0.2 | β = 1 | `FAIT` | Aucun fichier `ia_*` touché `[MESURÉ]` |
-| 0.3 | λ = 0 (`kLambdaT0`) | `FAIT` | `kLambdaT0 = 0.0` ; assertion CE4.a `[MESURÉ]` |
-| 0.4 | 18 coefficients externes NON activés | `FAIT` | Aucun fichier concerné touché `[MESURÉ]` |
-| 0.5 | Fenêtre R = 30 min | `FAIT` | Aucune constante de fenêtre modifiée `[MESURÉ]` |
-| 0.6 | `_maxPronostics = 600` | `FAIT` | `IaMemoryService` non modifié ; CE4.b l'éprouve `[MESURÉ]` |
-| 0.7 | `_maxPronosticsAge = 90` | `FAIT` | Dérivé via `kAgeMinimumJoursPurge` `[MESURÉ]` |
-| 0.8 | `kPurgeE1CActivee = false` | `FAIT` | CE2.a l'éprouve directement `[MESURÉ]` |
-| 0.9 | Aucune modification du schéma SQLite | `FAIT` | `schema_sqlite.dart` / `schema_v6_c56.dart` non modifiés `[MESURÉ]` |
-| 0.10 | Aucune nouvelle purge automatique | `FAIT` | É7 QUALIFIE, n'exécute jamais ; CE2.c le mesure `[MESURÉ]` |
-| 0.11 | LOT 1 et LOT 2 préservés | `FAIT` | Suite complète de non-régression (§4) |
-| 0.12 | Aucun second système d'archivage | `FAIT` | É7 lit les 8 tables `c56_*`, n'en crée aucune `[MESURÉ]` |
+| 0.1 | Σ des poids bruts = 1,26 | `FAIT` | `ia_memory_models.dart:615` — « total brut RÉEL = 1,26 » ; somme des littéraux du constructeur `[MESURÉ]`. **Aucun fichier `ia_*` modifié au LOT 3.** |
+| 0.2 | β = 1 | `FAIT` | `ia_pronostic_engine.dart:762` — « β = 1 définitif → aucun amortissement n'est appliqué » `[MESURÉ]` |
+| 0.3 | λ = 0 (`kLambdaT0`) | `FAIT` | `ia_pronostic_engine.dart:73` — `const double kLambdaT0 = 0.0;` `[MESURÉ]` |
+| 0.4 | 18 coefficients externes **NON activés** | `FAIT` | `ia_pronostic_engine.dart:71` + `:79` ; `kEnergieT0NonCalculee = 0.0` **déclare l'absence de calcul** `[MESURÉ]` |
+| 0.5 | Fenêtre R = 30 min | `FAIT` | `home_screen.dart:137` — `Duration(minutes: 30)` ; aucune constante de fenêtre modifiée `[MESURÉ]` |
+| 0.6 | `_maxPronostics = 600` | `FAIT` | `ia_memory_service.dart:181` — `static const _maxPronostics = 600;` `[MESURÉ]` |
+| 0.7 | `_maxPronosticsAge = 90` | `FAIT` | `ia_memory_service.dart:183` — `static const _maxPronosticsAge = 90;` `[MESURÉ]` |
+| 0.8 | `kPurgeE1CActivee = false` | `FAIT` | `purge_pronostics_sqlite.dart:63` — `const bool kPurgeE1CActivee = false;` `[MESURÉ]` |
+| 0.9 | Aucune modification du schéma SQLite | `FAIT` | `schema_v5_c56.dart` / `schema_v6_c56.dart` : **aucun commit du LOT 3 ne les touche** `[MESURÉ]` |
+| 0.10 | Aucune nouvelle purge automatique | `FAIT` | `kPurgeE1CActivee = false` + É7 **QUALIFIE** sans exécuter `[MESURÉ]` |
+| 0.11 | LOT 1 et LOT 2 préservés | `FAIT` | **`+5910 ~1`, 0 échec** — aucun test historique supprimé ni affaibli `[MESURÉ]` |
+| 0.12 | Aucun second système d'archivage | `FAIT` | É7 lit les 8 tables `c56_*`, n'en crée aucune ; É9 **lit** `c56_*` et n'écrit rien `[MESURÉ]` |
+| 0.13 | 19 critères, formules, poids, descente de gradient, seuils IA, TOP3 learning, ELO, calibration, normalisation | `FAIT` | **Aucun fichier du moteur IA ni de la mémoire IA modifié** au LOT 3 ; `flutter analyze lib/` = `No issues found!` `[MESURÉ]` |
+| 0.14 | Une **seule** APK pour tous les smartphones et tablettes compatibles | `FAIT` (par construction) | Aucune `abiFilters`, aucun `splits` ajouté ; **build APK non réalisé dans ce sandbox** — voir §9.10 `[NON MESURÉ]` |
+| 0.15 | Aucun apprentissage nouveau, aucun stockage parallèle | `FAIT` | É9 n'écrit rien : `P6` le vérifie sur les imports réels `[MESURÉ]` |
 
 ---
 
@@ -81,7 +97,7 @@
 | 2.3.2 | Les 11 informations de §5.3 sont portées ensemble | `FAIT` | `TransitionCheval` : identité course, identité cheval, T₀, instant de référence, rang A/B, score A/B, variation, cause, justification, contexte `[MESURÉ]` |
 | 2.3.3 | Distinction des 6 (+1) situations | `FAIT` | `SituationComparaison` (6 valeurs) + `VerdictVerrouillage` (3 valeurs) `[MESURÉ]` |
 | 2.3.4 | Aucune situation présentée comme une autre | `FAIT` | `_qualifierSituation` ordonne : annulée → sans PMU → actualisation non réalisée → avec/sans évolution `[MESURÉ]` |
-| 2.3.5 | `mesure_m1_m2_m3.dart` raccordé aux indicateurs P réels | `À FAIRE` | **Obligation du LOT 3, reportée à É9 (§18)** |
+| 2.3.5 | `mesure_m1_m2_m3.dart` raccordé aux indicateurs P réels | `FAIT` — **LEVÉE en É9 brique 4** | `statistiques_comparatives.dart:891` `mesurerPourCourse` **et consommation réelle** par le panneau `statistiques_comparatives_panel.dart:363` `[MESURÉ]`. Était `À FAIRE` à la rédaction d'É7 ; ne pas relire cette ligne comme une réserve ouverte. |
 
 ### 2.4 Règles de conservation (§4)
 
@@ -198,29 +214,45 @@ Ces trois défauts ne touchaient **aucun** code de production : ils rendaient le
 
 ---
 
-## 4. É9 — Intégration complète (§16 à §20) — `EN COURS`
+## 4. É9 — Intégration complète (§16 à §20) — `RÉALISÉ EN LOCAL · VALIDÉ PAR LA SUITE COMPLÈTE`
+
+> **État au commit de clôture** : les **quatre briques** d'É9 sont réalisées et
+> éprouvées. La suite complète de non-régression est **verte** :
+> `+5910 ~1 : All tests passed!`, `EXIT=0`, **1088 s** `[MESURÉ]`. Les
+> vérifications **sur appareil Android réel** restent **NON FAITES** (§5.9) et ne
+> doivent pas être présentées comme faites.
 
 ### 4.0 Les 13 consommateurs — recensement mesuré
 
 `[MESURÉ]` `grep -rn "partantsParRangIA" lib/` → **90 occurrences**, réparties sur
-**13 fichiers**. Le recensement de la consigne (95) datait d'avant É8 ; É8 a
-retiré les occurrences qu'elle a remplacées par `BlocDoublePronostic`.
+**13 fichiers** (re-mesuré à la clôture : identique). Le recensement de la
+consigne (95) datait d'avant É8 ; É8 a retiré les occurrences qu'elle a
+remplacées par `BlocDoublePronostic`.
 
-| # | Fichier | Occ. | Nature | Statut |
-|---|---|---|---|---|
-| 1 | `screens/home_screen.dart` | 12 | **affichage** (Conseil IA) | `RACCORDÉ` brique 2 |
-| 2 | `screens/races_screen.dart` | 4 | **affichage** (carte course) | `RACCORDÉ` brique 2 |
-| 3 | `screens/programme_screen.dart` | 5 | **affichage** (tuile programme) | `RACCORDÉ` brique 2 |
-| 4 | `screens/best_bet_screen.dart` | 6 | **affichage** (Top Bet + ligne) | `RACCORDÉ` brique 2 |
-| 5 | `screens/conseils_screen.dart` | 17 | **affichage** (Conseil card) | `RACCORDÉ` brique 2 |
-| 6 | `screens/course_detail_screen.dart` | 11 | **affichage** (fiche course) | `RACCORDÉ` **dès É8** via `BlocDoublePronostic(nombreAffiche: 5)` |
-| 7 | `widgets/bet_bottom_sheet.dart` | 11 | **affichage** + sélection | `RACCORDÉ` brique 2 (affichage seul) |
-| 8 | `services/alert_service.dart` | 7 | service interne | `NON MODIFIÉ` — par conception |
-| 9 | `services/recommandation_pari_service.dart` | 6 | service interne | `NON MODIFIÉ` — par conception |
-| 10 | `services/ia_pronostic_engine.dart` | 6 | **PROTÉGÉ** (moteur IA) | `NON MODIFIÉ` — interdit |
-| 11 | `services/widget_service.dart` | 2 | service interne | `NON MODIFIÉ` — par conception |
-| 12 | `models/zt_models.dart` | 2 | modèle (getter) | `NON MODIFIÉ` — lecture seule |
-| 13 | `utils/premium_utils.dart` | 1 | utilitaire | `NON MODIFIÉ` — par conception |
+| # | Fichier | Occ. | Nature | Statut | Preuve de raccordement |
+|---|---|---|---|---|---|
+| 1 | `screens/home_screen.dart` | 12 | **affichage** (Conseil IA) | `RACCORDÉ` brique 2 | `l3_e9_brique2_accueil_test.dart` — 8 verts |
+| 2 | `screens/races_screen.dart` | 4 | **affichage** (carte course) | `RACCORDÉ` brique 2 | `l3_e9_brique2_accueil_test.dart` (C-series) |
+| 3 | `screens/programme_screen.dart` | 5 | **affichage** (tuile programme) | `RACCORDÉ` brique 2 | idem |
+| 4 | `screens/best_bet_screen.dart` | 6 | **affichage** (Top Bet + ligne) | `RACCORDÉ` brique 2 | `l3_e9_brique2_best_bet_test.dart` — 3 verts (B1/B1bis/B2) |
+| 5 | `screens/conseils_screen.dart` | 17 | **affichage** (Conseil card) | `RACCORDÉ` brique 2 | `l3_e9_brique2_accueil_test.dart` (règle 5/4/3) |
+| 6 | `screens/course_detail_screen.dart` | 11 | **affichage** (fiche course) | `RACCORDÉ` **dès É8** via `BlocDoublePronostic(nombreAffiche: 5)` | `l3_e8_affichage_widget_test.dart` — 14 verts |
+| 7 | `widgets/bet_bottom_sheet.dart` | 11 | **affichage** + sélection | `RACCORDÉ` brique 2 (affichage seul) | `l3_e9_brique2_best_bet_test.dart` ; sélection ligne 1 préservée |
+| 8 | `services/alert_service.dart` | 7 | service interne | `NON MODIFIÉ` — par conception | §4.0.bis |
+| 9 | `services/recommandation_pari_service.dart` | 6 | service interne | `NON MODIFIÉ` — par conception | §4.0.bis |
+| 10 | `services/ia_pronostic_engine.dart` | 6 | **PROTÉGÉ** (moteur IA) | `NON MODIFIÉ` — interdit | §4.0.bis |
+| 11 | `services/widget_service.dart` | 2 | service interne | `NON MODIFIÉ` — par conception | §4.0.bis — **les affichages qu'il alimente sont couverts par 1/2/3/4/5/7** |
+| 12 | `models/zt_models.dart` | 2 | modèle (getter) | `NON MODIFIÉ` — lecture seule | §4.0.bis |
+| 13 | `utils/premium_utils.dart` | 1 | utilitaire | `NON MODIFIÉ` — par conception | §4.0.bis |
+
+**Précision sur `widget_service.dart`** `[MESURÉ]` : ses deux lectures
+(`:87` `course.partantsParRangIA`, `:230` `topCourseIA.course.partantsParRangIA`)
+**alimentent le widget Android** — un affichage hors application. Ce fichier est
+volontairement **non modifié** : il construit un texte de notification à partir
+de la **ligne 1**, seule source de l'apprentissage historique. Le raccorder
+reviendrait à changer la sémantique de l'apprentissage, ce que la consigne
+exclut. Les **affichages dans l'application** qui consomment le même service
+sont, eux, raccordés (lignes 1 à 7 du tableau).
 
 ### 4.0.bis Pourquoi les 7 fichiers de service ne sont PAS modifiés
 
@@ -247,16 +279,129 @@ exclut explicitement.
 **Aucun plafond à trois chevaux n'est appliqué** : la règle de chaque écran est
 passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
 
-### 4.2 Exigences
+### 4.2 BRIQUE 1 — Source commune des projections
 
-| # | Exigence | Statut |
+`lib/services/…` → `SourceProjections` : cache par identité + capacité réelle,
+verrou **T−10 relu dans les trois retours anticipés**. Commit `43e78c7`.
+
+| # | Exigence | Statut | Preuve |
+|---|---|---|---|
+| 4.2.1 | Source commune unique des deux lignes | `FAIT` | `l3_e9_brique1_source_projections_test.dart` — **12 verts** |
+| 4.2.2 | Cache par clé d'identité (pas deux lectures) | `FAIT` | S1–S3 `[MESURÉ]` |
+| 4.2.3 | Capacité réelle distinguée de « zéro cheval » | `FAIT` | S4 / S7 `[MESURÉ]` |
+| 4.2.4 | Verrou T−10 respecté **y compris** en retour anticipé | `FAIT` | S5 / S6 `[MESURÉ]` |
+| 4.2.5 | Dépôt fermé ⇒ `depotIndisponible`, aucune projection | `FAIT` | **S7** `[MESURÉ]` |
+
+### 4.3 BRIQUE 2 — Affichage des deux pronostics dans les 7 écrans
+
+| # | Exigence | Statut | Preuve |
+|---|---|---|---|
+| 4.3.1 | Intégration dans l'application | `FAIT` | §4.1 — 7 affichages, **11 verts** (`brique2_accueil` 8 + `brique2_best_bet` 3) |
+| 4.3.2 | Source commune des données | `FAIT` | brique 1 |
+| 4.3.3 | Règle de sélection de chaque écran conservée | `FAIT` | §4.1, colonne « règle » `[MESURÉ]` |
+| 4.3.4 | Aucun plafond à 3 chevaux (repli sans retrait) | `FAIT` | `Wrap` ; B1 (5 chevaux) `[MESURÉ]` |
+| 4.3.5 | Sélection et apprentissage restent sur la ligne 1 | `FAIT` | `bet_bottom_sheet` : affichage seul `[MESURÉ]` ; §0.11 |
+
+### 4.4 BRIQUE 3 — Consultation des archives SANS aura
+
+**Défaut §1.2 corrigé** (commit `5d780c1`) : la consultation des archives sortait
+du branchement sur l'aura ; elle est désormais accessible **sans aucune aura**.
+Raccordement de `ConservationComparativeT0` (commit `073b6fb`) — **aucun
+consommateur applicatif jusqu'alors**, lecture seule, aucune purge, aucune écriture.
+
+| # | Exigence | Statut | Preuve |
+|---|---|---|---|
+| 4.4.1 | `ConservationComparativeT0` réellement raccordé | `FAIT` | `073b6fb` |
+| 4.4.2 | Les **deux pronostics historiques** sont consultables | `FAIT` | `l3_e9_brique3_consultation_sans_aura_test.dart` — **3 verts** |
+| 4.4.3 | Consultation **indépendante de l'aura** | `FAIT` | **H1** `[MESURÉ]` |
+| 4.4.4 | Section rendue **une seule fois** (pas de duplication) | `FAIT` | **H2** `[MESURÉ]` |
+| 4.4.5 | Sans clé d'identité, section **absente** (jamais vide) | `FAIT` | **H3** `[MESURÉ]` |
+| 4.4.6 | Lecture seule — aucune écriture, aucune purge | `FAIT` | É7 §2.4 + relecture source `[MESURÉ]` |
+
+### 4.5 BRIQUE 4 — Statistiques comparatives
+
+Cinq fichiers de contre-épreuves, **60 tests** `[MESURÉ]` :
+
+| Fichier | Tests | Objet |
 |---|---|---|
-| 4.1 | Intégration dans l'application | `FAIT` pour les 7 affichages |
-| 4.2 | Source commune des données | `FAIT` — `SourceProjections` (brique 1) |
-| 4.3 | **Raccordement de `mesure_m1_m2_m3.dart` aux indicateurs P réels** | `À FAIRE` — **obligation du LOT 3** |
-| 4.4 | M1 = P(C) − P(B) ; M2 = P(S) − P(C) ; M3 = P(S) − P(B) ; M3 = M1 + M2 | `À FAIRE` |
-| 4.5 | λ = 0 ⇒ S = C, M2 = 0, M3 = M1, M1 possiblement non nul | `À FAIRE` |
-| 4.6 | Préservation du fonctionnement actuel | `FAIT` — 20/20 + 3/3 verts, analyse 100/0 |
+| `l3_e9_brique4_premier_indicateur_test.dart` | 4 | premier indicateur P réel ; C=S sous λ=0 |
+| `l3_e9_brique4_indicateurs_test.dart` | 9 | TOP N et rang moyen |
+| `l3_e9_brique4_mouvements_test.dart` | 9 | amplitude, entrées/sorties, ordre vs champ |
+| `l3_e9_brique4_profondeurs_test.dart` | 5 | performances par profondeur 1→5 |
+| `l3_e9_brique4_references_test.dart` | 14 | quatre références temporelles, SQLite réel |
+| `l3_e9_brique4_roi_test.dart` | 15 | simulation, ROI, **projection locale (R8)** |
+| `l3_e9_brique4_panneau_test.dart` | 6 | panneau monté, historique préservé |
+| **Total** | **62** | 4+9+9+5+14+15+6 |
+
+| # | Exigence | Statut | Preuve |
+|---|---|---|---|
+| 4.5.1 | `mesure_m1_m2_m3.dart` **effectivement raccordé** | `FAIT` | `statistiques_comparatives.dart:891` `mesurerPourCourse` ; **consommé** par le panneau `:363` `[MESURÉ]` |
+| 4.5.2 | M1 = P(C) − P(B) ; M2 = P(S) − P(C) ; M3 = P(S) − P(B) ; M3 = M1 + M2 | `FAIT` | brique4_premier_indicateur + `MesureM1M2M3` (pure) `[MESURÉ]` |
+| 4.5.3 | λ = 0 ⇒ S = C, **M2 = 0 DÉDUIT** (jamais mesuré), M3 = M1 | `FAIT` | `kToleranceIdentite = 1e-12` ; en-tête du service `[MESURÉ]`/`[DÉRIVÉ]` |
+| 4.5.4 | **Quatre références temporelles** | `FAIT` | `lireQuatreReferences` ; `pmuT0` exige `acquis_le ≤ instant_t0`, `pmuT10` exige `disponible_avant_t10 = 1` ; **aucune substitution** `[MESURÉ]` |
+| 4.5.5 | Cohortes **réellement appariées** | `FAIT` | `mesurerPourCourse` exige les **deux** états ; sinon `null` `[MESURÉ]` |
+| 4.5.6 | **Neuf situations contractuelles**, réparties sur 3 sources | `FAIT` | §4.5.bis ci-dessous `[MESURÉ]` |
+| 4.5.7 | **Rang moyen** | `FAIT` | `indicateurRangMoyen(arrivee, 3, nonClasse: 99)` ; non classé **jamais 0** `[MESURÉ]` |
+| 4.5.8 | **ROI sur rapports PMU authentiques** | `FAIT` | `EntreeResultatOfficiel.rapports` persistés ; `simulerPari` réutilise le **moteur unique** `resoudreGainTicketDepuisDonnees` ; **R2** prouve l'identité du montant avec le moteur appelé à nu `[MESURÉ]` |
+| 4.5.9 | **Respect du verrouillage T−10** | `FAIT` | `pmuT10` filtré sur `disponible_avant_t10 = 1` ; Q-series `[MESURÉ]` |
+| 4.5.10 | **Aucune influence sur l'apprentissage** | `FAIT` | `P6` (imports réels) ; le fichier n'écrit rien `[MESURÉ]` |
+| 4.5.11 | Premier consommateur applicatif **réel** | `FAIT` | `StatistiquesComparativesPanel` monté dans `IaTabStats` — `P1` `[MESURÉ]` |
+| 4.5.12 | Statistiques **historiques préservées** | `FAIT` | `P4` : les 4 sections d'origine restent appelées `[MESURÉ]` |
+| 4.5.13 | Simulation **jamais présentée comme un gain encaissé** | `FAIT` | `P5` + bandeau « ⚠️ SIMULATION, pas un gain encaissé » `[MESURÉ]` |
+
+#### 4.5.bis — Les neuf situations contractuelles et leurs trois sources
+
+| # | Situation contractuelle | Source réelle | Nature |
+|---|---|---|---|
+| 1 | analyse **avec** évolution | `SituationComparaison.analyseAvecEvolution` | mesurable |
+| 2 | analyse **sans** évolution | `SituationComparaison.analyseSansEvolution` | mesurable |
+| 3 | **aucune** donnée PMU | `SituationComparaison.sansDonneesPmu` | mesurable |
+| 4 | actualisation **non réalisée** | `SituationComparaison.actualisationNonRealisee` | mesurable |
+| 5 | verrouillage **normal** | `SituationComparaison.verrouillageNormal` | mesurable |
+| 6 | course **annulée** | `SituationComparaison.courseAnnulee` | mesurable |
+| 7 | **clôture NORMALE** | `VerdictVerrouillage.poseNormal` | distincte |
+| 8 | **clôture RETARDÉE ou MANQUÉE** | `VerdictVerrouillage.retardeOuManque` | distincte |
+| 9 | résultat officiel **indisponible** | `ConservationCourse.sansResultatOfficiel` | distincte |
+
+**Point de méthode** `[MESURÉ]` : `SituationComparaison` porte **six** valeurs, pas
+neuf. Les trois situations de clôture et d'indisponibilité vivent dans
+`VerdictVerrouillage` (3 valeurs : `poseNormal`, `retardeOuManque`,
+`indetermine`) et dans `ConservationCourse.sansResultatOfficiel`. La modification
+du champ est portée par `c56_actualisation.champ_evolue` (`1`/`0`). **Aucune
+classification parallèle n'a été inventée** : c'est une lecture des types réels.
+
+### 4.6 Correction de la garde architecturale B0/1 — régression corrigée
+
+`[MESURÉ]` La première exécution complète d'É9 a rendu **1 échec** :
+`test/b0_gain_pmu_types_test.dart`, cas « B0/1 — seuls les deux porteurs de
+données importent le socle ».
+
+- **Cause** : `statistiques_comparatives.dart` importait `gain_pmu_types.dart`
+  (commit `fd0a092`), devenant un **10ᵉ importateur** d'une liste **nominative**
+  comparée par **égalité stricte**. La garde a fait exactement son travail.
+- **Classement** : **défaut de production** (import de production fautif) —
+  **ni** erreur de harnais, **ni** anomalie d'environnement.
+- **Correction** : import **supprimé**. L'issue du verdict est désormais projetée
+  dans une énumération **locale** `IssueSimulation`, dérivée des **getters
+  publics** de `VerdictGain` : `estNonDetermine` → `estGagne` →
+  `aUnRemboursement` → sinon perdu. Ordre **mesuré** : `estGagne` est testé
+  **avant** le remboursement, car un verdict `attribue` peut coexister avec un
+  remboursement partiel et doit rester un gain.
+- **Ce qui n'a PAS été fait** : la liste des neuf importateurs n'a pas été
+  allongée ; le test n'a pas été modifié ; l'assertion n'a pas été affaiblie ;
+  aucun ré-export artificiel n'a été introduit.
+- **Contre-épreuve ajoutée** (groupe **R8**, 4 tests) : le test importe le socle
+  **réel** comme oracle indépendant (la garde ne scrute que `lib/`) et vérifie,
+  pour les **quatre** états, que la projection locale porte **exactement** l'état
+  du moteur. Sans ce groupe, une erreur d'aiguillage serait restée verte : les
+  montants seraient justes, seul l'état affiché serait faux.
+
+> **Défaut de harnais constaté et consigné** `[MESURÉ]` : ma première version du
+> cas R8c ne produisait pas `rembourse` mais `nonDetermine` — arrivée à **2
+> rangs** (le Tiercé en exige 3) puis arrivée **groupée** `[9,4,15]` déclarant un
+> **ex æquo** au rang 1. Le test a été corrigé (un groupe **par cheval**, six
+> rangs) ; la garde « le cas doit réellement produire l'état annoncé » est
+> maintenue pour que la contre-épreuve ne puisse jamais devenir vide.
 
 ---
 
@@ -264,10 +409,12 @@ passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
 
 | # | Preuve | Valeur mesurée |
 |---|---|---|
-| 5.1 | `flutter analyze` global | `100 issues found` — identique à la référence LOT 2, **0 nouveau** `[MESURÉ]` |
+| 5.1 | `flutter analyze` global | `100 issues found` — identique à la référence, **0 nouveau** `[MESURÉ]` |
+| 5.1.bis | `flutter analyze lib/` | **`No issues found!`** `[MESURÉ]` |
 | 5.2 | `flutter analyze` sur les 2 fichiers É7 | `No issues found!` `[MESURÉ]` |
 | 5.3 | Tests ciblés É7 | `+10 : All tests passed!` `[MESURÉ]` |
-| 5.4 | Suite complète de non-régression (clôture É8) | **`+5822 ~1 : All tests passed!`**, `EXIT=0` `[MESURÉ]` |
+| 5.4 | **Suite complète de non-régression (clôture LOT 3)** | **`+5910 ~1 : All tests passed!`**, `EXIT=0`, **1088 s** `[MESURÉ]` |
+| 5.4.bis | Journal intégral | `/home/user/journaux/LOT3_SUITE_COMPLETE_20261210_063652.log` |
 | 5.5 | Tests É8 service (auras) | **`+21 : All tests passed!`** `[MESURÉ]` |
 | 5.6 | Tests É8 widgets | **`+14 : All tests passed!`** `[MESURÉ]` |
 | 5.7 | Tests É8 conservation nominative | **`+16 : All tests passed!`** `[MESURÉ]` — 14 d'origine + ⑧quater + ⑧quinquies |
@@ -275,7 +422,16 @@ passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
 | 5.7ter | Tests É8 **durabilité nominale** (`É8-R2`) | **`+6 : All tests passed!`** `[MESURÉ]` — D1–D6, sur le **véritable** dépôt SQLite |
 | 5.7quater | Tests É8 absence de dérive | **`+7 : All tests passed!`** `[MESURÉ]` |
 | 5.8 | Restauration 13/11 (débit mesuré) | **8 289 ms** projet / **8 201 ms** É7 `95d9223` `[MESURÉ]` |
-| 5.9 | Vérifications Android réelles | `AUCUNE` `[NON MESURABLE]` en sandbox — à faire sur appareil |
+| 5.9 | **Vérifications sur appareil Android réel** | **`AUCUNE`** `[NON MESURABLE]` en sandbox — **à effectuer**, voir §7 |
+| 5.10 | Tests ciblés É9 brique 1 | **`+12`** `[MESURÉ]` |
+| 5.11 | Tests ciblés É9 brique 2 | **`+11`** (accueil 8 + best bet 3) `[MESURÉ]` |
+| 5.12 | Tests ciblés É9 brique 3 | **`+3`** (H1/H2/H3) `[MESURÉ]` |
+| 5.13 | Tests ciblés É9 brique 4 | **`+62`** `[MESURÉ]` — 4+9+9+5+14+15+6 |
+| 5.14 | **Total É9** | **`+88`** = 12 (b1) + 11 (b2) + 3 (b3) + 62 (b4) `[MESURÉ]` |
+
+> **Contrôle du décompte** `[MESURÉ]` : `12 + 11 + 3 + 62 = 88`, et le comptage
+> automatique des **11 fichiers** `l3_e9_*` (motif `^\s*(test|testWidgets)\(`)
+> rend **indépendamment 88**. Les deux mesures concordent.
 
 ### 5.bis — Lecture du décompte de la suite complète
 
@@ -289,12 +445,26 @@ passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
 | `l3_e8_conservation_nominative_test.dart` | **+2** | ⑧ réécrit + ⑧quater + ⑧quinquies (14 → 16) `[MESURÉ]` |
 | **Résultat mesuré (clôture É8)** | **`+5822 ~1`** | `[MESURÉ]` |
 | **Delta depuis 5805** | **+17** | = 9 + 6 + 2, **exactement** les tests ajoutés `[DÉRIVÉ puis MESURÉ]` |
+| **É9 ajouté (4 briques)** | **`+88`** | 11 fichiers `l3_e9_*` `[MESURÉ]` |
+| **Résultat mesuré (clôture LOT 3)** | **`+5910 ~1`** | `[MESURÉ]` |
+| **Écart vers la référence É8** | **`+88`** | **exactement** le nombre de tests É9 `[DÉRIVÉ puis MESURÉ]` |
+| **Écart vers la clôture du LOT 2** | **`+154`** | = 66 (É8) + 88 (É9) `[DÉRIVÉ puis MESURÉ]` |
 | Échecs | `0` | Aucune régression `[MESURÉ]` |
-| `~1` (skip) | `1` | Skip **historique** dans `a26_coexistence_bareme_test.dart` (A26-COEX-2.2) — **préservé, toujours un seul** `[MESURÉ]` |
+| `~1` (skip) | `1` | Skip **historique** `a26_coexistence_bareme_test.dart` **A26-COEX-2.1** — **préservé, toujours un seul** `[MESURÉ]` |
 
-> **Vérification du décompte** : `5805 + 9 + 6 + 2 = 5822`. Le résultat mesuré est **exactement** 5822.
-> Aucun test historique supprimé, aucun skip ajouté, aucune assertion affaiblie : le delta est
-> intégralement attribuable aux trois apports ci-dessus `[MESURÉ]`.
+> **Vérification du décompte** : `5822 + 88 = 5910`. Le résultat mesuré est
+> **exactement** 5910. Aucun test historique supprimé, aucun skip ajouté, aucune
+> assertion affaiblie : le delta est **intégralement** attribuable aux 11 fichiers
+> `l3_e9_*`. `[MESURÉ]`
+
+> **Régression transitoire d'É9 — consignée** `[MESURÉ]` : la **première** suite
+> complète d'É9 a rendu `+5905 ~1 -1` (`EXIT=1`, 1118 s). L'unique échec était
+> `B0/1` (garde architecturale du socle), causé par mon import de
+> `gain_pmu_types.dart` dans `statistiques_comparatives.dart`. Défaut de
+> **production**, corrigé conformément au §4.6. Après correction : `+5910`,
+> **0 échec**, `EXIT=0`. Les deux journaux sont conservés :
+> `LOT3_SUITE_COMPLETE_20261210_055202.log` (échec) et
+> `LOT3_SUITE_COMPLETE_20261210_063652.log` (succès).
 
 ---
 
@@ -302,27 +472,110 @@ passée telle quelle, et `Wrap` replie au lieu de retirer (§1 de la consigne).
 
 | # | Réserve | Portée |
 |---|---|---|
-| R1 | Raccordement des **indicateurs P réels** de production à `mesure_m1_m2_m3.dart` | **Obligation du LOT 3**, É9 §18 |
-| R2 | Aucune vérification sur **appareil Android réel** | É9 ou clôture de lot |
-| R3 | `ConservationComparativeT0` **n'est raccordé à aucun écran** | É9 — É7 est un service de qualification ; É8 lit `c56_*` directement par `ProjectionPronosticsService` |
+| R1 | ~~Raccordement des **indicateurs P réels** de production à `mesure_m1_m2_m3.dart`~~ | **LEVÉE** — É9 brique 4 : `mesurerPourCourse` (`statistiques_comparatives.dart:891`) **et consommation réelle** par le panneau (`:363`) `[MESURÉ]` |
+| R2 | Aucune vérification sur **appareil Android réel** | **OUVERTE** — voir §5.9 et §7. **Non mesurable en sandbox** |
+| R3 | ~~`ConservationComparativeT0` **n'est raccordé à aucun écran**~~ | **LEVÉE** — É9 brique 3 : raccordé (`073b6fb`), consultation **sans aura** (H1/H2/H3) `[MESURÉ]` |
 | R4 | ~~attribution d'aura à faire~~ | **LEVÉE** — É8, 21 contre-épreuves |
 | R5 | ~~fenêtre explicative à faire~~ | **LEVÉE** — É8, 14 contre-épreuves |
 | R7 | Nom **historique** d'une course jamais acquise avec composition | `NON MESURABLE` — affichage « Nom indisponible », aucune récupération rétroactive |
 | R8 | Conservation nominative **avant** tout `_chargerPartants` (courses déjà en base) | `NON MESURABLE` — aucune reconstruction rétroactive, par décision |
 | R6 | Aucun push GitHub n'a été effectué | §23 — commit local uniquement |
+| R9 | **Aucun test sur données de production réelles** | Les 88 tests d'É9 utilisent des courses **synthétiques** et un dépôt SQLite **temporaire** `[MESURÉ]` |
+| R10 | Le **widget Android** (`widget_service.dart`) reste sur la **ligne 1** | **DÉCISION**, non un oubli : la ligne 1 est la seule source de l'apprentissage historique |
+| R11 | Aucune **mesure de performance** (temps de calcul, volume) sur cohorte réelle | `[NON MESURABLE]` — aucune base de production dans le sandbox |
 | É8-R1 | ~~écrasement d'identité authentique~~ | **LEVÉE** — défaut mesuré (`verdict=ECRASE`) puis corrigé (`verdict=PRESERVE`), 9 contre-épreuves |
 | É8-R2 | ~~aucune preuve de durabilité~~ | **LEVÉE** — D1–D6 sur le véritable dépôt SQLite, 3 harnais faux corrigés et consignés |
 | É8-R3 | ~~sauvegarde complète non revérifiée~~ | **LEVÉE** — archive 81 488 087 o, SHA-256 `d1d83d03…b5244a`, restauration réelle vérifiée |
 
 ---
 
+## 6.bis Séparation des natures de validation — ce que chaque preuve établit
+
+| Nature | Ce qui est réellement prouvé | Ce qui ne l'est PAS |
+|---|---|---|
+| **Dart / pur** | formules, gardes, projections, refus, invariants (`M2 = 0` **déduit**) | le rendu à l'écran |
+| **SQLite réel** | lecture des 8 tables `c56_*`, `c56_reference_externe`, `champ_evolue`, écritures **absentes** | le comportement sur la base de production |
+| **Widgets** | panneau monté, historique préservé, absence de débordement, libellés | l'ergonomie réelle, la lisibilité sur appareil |
+| **Intégration** | 7 écrans raccordés, source commune, verrou T−10 relu | le parcours utilisateur complet de bout en bout |
+| **Android réel** | **RIEN** — `[NON MESURABLE]` en sandbox | installation, permissions, widget, notifications, performances |
+
+**Aucune preuve ci-dessus ne vaut pour un appareil Android réel.** Les 88 tests
+d'É9 sont des validations **Dart / SQLite / widgets / intégration**, exécutées
+dans le sandbox. Ils ne remplacent **pas** une recette sur appareil.
+
+---
+
 ## 7. Ce que ce LOT 3 n'a PAS fait, et qui ne doit pas être présenté comme fait
 
 - ~~Aucune aura n'est affichée~~ : **É8 est réalisé et validé en local** (49 contre-épreuves).
-- Aucune **vue** ne consomme `ConservationComparativeT0` : le service qualifie, il n'affiche pas.
-- Les **statistiques comparatives** de §5.5 (taux de réussite, rang moyen, TOP3, TOP5, par type
-  de pari, ajustements bénéfiques/défavorables/sans effet, amplitude) ne sont **ni calculées ni
-  exposées** : seules les **situations** qui devront les distinguer sont qualifiées.
-- Le **protocole apparié** de §5.7 n'est pas implémenté.
-- Aucune **mesure de performance réelle** sur données de production : les tests utilisent des
-  courses synthétiques et un dépôt SQLite temporaire.
+- ~~Aucune vue ne consomme `ConservationComparativeT0`~~ : **É9 brique 3 l'a raccordé**, et la
+  consultation fonctionne **sans aucune aura** (H1/H2/H3).
+- ~~Les statistiques comparatives ne sont ni calculées ni exposées~~ : **É9 brique 4 les calcule
+  et les affiche** (taux de réussite, rang moyen, TOP1→TOP5, profondeurs, mouvements, ROI simulé).
+  **Reste hors périmètre** : les « ajustements bénéfiques / défavorables / sans effet » comme
+  catégorie dédiée — la qualification existe (`SituationComparaison`), la **catégorisation
+  d'ajustement** n'est pas produite.
+- ~~Le protocole apparié de §5.7 n'est pas implémenté~~ : `mesurerPourCourse` **apparie réellement**
+  les deux états et rend `null` si l'un manque.
+- **Aucune mesure de performance réelle** sur données de production : les tests utilisent des
+  courses synthétiques et un dépôt SQLite temporaire (R9, R11).
+- **Aucune vérification sur appareil Android réel** (R2) : installation, permissions, widget,
+  notifications et performances **restent à faire**.
+- **Aucun push GitHub** n'a été effectué (R6) : le travail est **local uniquement**, sur `main`.
+- **Le LOT 4 n'est pas engagé.**
+
+---
+
+## 8. Bilan de clôture du LOT 3
+
+| Élément | Valeur mesurée |
+|---|---|
+| Journal de la suite concluante | `/home/user/journaux/LOT3_SUITE_COMPLETE_20261210_063652.log` |
+| Résultat | **`+5910 ~1 : All tests passed!`** `[MESURÉ]` |
+| Échecs | **0** `[MESURÉ]` |
+| Code de sortie | **`EXIT=0`** `[MESURÉ]` |
+| Durée réelle | **1088 s** (18 min 08 s) `[MESURÉ]` |
+| `flutter analyze` global | **100 issues** — **0 nouvelle** `[MESURÉ]` |
+| `flutter analyze lib/` | **No issues found!** `[MESURÉ]` |
+| Nouveaux tests depuis É8 | **+88** `[MESURÉ]` |
+| Nouveaux tests depuis LOT 2 | **+154** (66 É8 + 88 É9) `[DÉRIVÉ puis MESURÉ]` |
+| Skips | **1**, historique, préservé `[MESURÉ]` |
+
+### 8.1 Bilan par étape
+
+| Étape | Apport | Preuves | Statut |
+|---|---|---|---|
+| **É7** | historisation, archivage, conservation ; 8 tables `c56_*` lues, aucune créée | 10 tests + 4 contre-épreuves | `RÉALISÉ` |
+| **É8** | affichage **deux** pronostics + auras ; noms authentiques conservés | **66 tests** | `RÉALISÉ` |
+| **É9** | intégration complète, **4 briques** | **88 tests** | `RÉALISÉ` |
+
+### 8.2 Bilan par brique d'É9
+
+| Brique | Objet | Tests | Commits |
+|---|---|---|---|
+| **1** | source commune des projections (cache par identité, verrou T−10) | **12** | `43e78c7` |
+| **2** | affichage des deux pronostics dans **7 écrans** | **11** | `f6ebd36`, `3d5efab`, `db960e7`, `e5bc7e3`, `323a21b`, `b675c66` |
+| **3** | consultation des archives **sans aura** | **3** | `073b6fb`, `5d780c1` |
+| **4** | statistiques comparatives (indicateurs, profondeurs, ROI, panneau) | **62** | `34fb559`, `d2f0955`, `a95c42a`, `c459afb`, `fd0a092`, `86a3263`, `c790872` |
+| **Total** | | **88** | |
+
+---
+
+## 9. Vérifications Android restant à effectuer — à ne pas masquer
+
+Aucune de ces vérifications n'a été faite. Elles sont **explicitement dues**.
+
+| # | Vérification | Pourquoi elle ne peut pas être faite ici |
+|---|---|---|
+| 9.1 | Installation de l'APK sur un appareil réel | Aucun appareil Android attaché au sandbox |
+| 9.2 | Ouverture de la base SQLite sur le stockage de l'appareil | Le sandbox utilise un dépôt **temporaire** en mémoire/fichier local |
+| 9.3 | Affichage réel des **deux pronostics** sur petit écran | Les tests utilisent une surface de test, pas un écran physique |
+| 9.4 | Absence de débordement (`Wrap`) sur écrans étroits et en police agrandie | Non simulable fidèlement |
+| 9.5 | Rendu du **widget Android** (`widget_service.dart`) | Nécessite un lanceur Android réel |
+| 9.6 | Notifications et alertes | Nécessitent le système Android |
+| 9.7 | Permissions runtime | Nécessitent le système Android |
+| 9.8 | Performances sur cohorte réelle (temps de calcul du panneau) | Aucune base de production, aucun appareil |
+| 9.9 | Comportement du **verrou T−10** avec l'horloge de l'appareil (fuseaux, heure réseau) | Non simulable de façon concluante |
+| 9.10 | Une **seule APK** pour téléphones et tablettes | Le build APK n'est pas produit dans ce sandbox |
+
+---

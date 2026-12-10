@@ -51,7 +51,11 @@ library;
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../models/zt_models.dart' show ZtPartant;
 import 'arrivee_officielle_service.dart';
-import 'gain_pmu_types.dart' show EtatGain;
+//   ★ AUCUN import du socle `gain_pmu_types.dart` — la garde architecturale
+//     B0/1 reste FERMÉE à neuf importateurs. L'issue d'un verdict est
+//     dérivée des getters PUBLICS de `VerdictGain` (`estGagne`,
+//     `estNonDetermine`, `aUnRemboursement`) et des montants que le moteur a
+//     déjà établis. Aucun montant n'est recalculé ici.
 import 'mesure_m1_m2_m3.dart'
     show EntreeMesure, IndicateurPerformance, MesureM1M2M3, MesuresM1M2M3;
 import 'moteur_gain_pmu.dart' show VerdictGain;
@@ -156,6 +160,42 @@ class ResultatSimule<T> {
       : 'ResultatSimule.indisponible($motifIndisponibilite)';
 }
 
+/// Issue d'un verdict, projetée dans un vocabulaire FERMÉ et LOCAL.
+///
+/// ⚠️ Cette énumération n'est PAS une seconde autorité : elle ne décide rien.
+///    Elle nomme, pour l'affichage et l'agrégation, ce que les getters publics
+///    de `VerdictGain` ont DÉJÀ établi. Aucun montant n'en est déduit.
+///
+/// La projection est totale et injective sur les quatre états réels du socle :
+///
+///   • `estNonDetermine`                     → [nonDetermine] ;
+///   • `estGagne`                            → [attribue]    ;
+///   • `aUnRemboursement`                    → [rembourse]   ;
+///   • aucun des trois (perte établie)       → [perdu]       .
+///
+/// MESURÉ avant d'écrire cette projection : les trois sites de construction de
+/// `VerdictGain.rembourse` garantissent `remboursement > 0` (`totalRembourse >
+/// 0` ou `mise`), donc `aUnRemboursement` est vrai pour CHACUN d'eux. Et un
+/// verdict `attribue` peut aussi porter un remboursement (Gagnant+Placé dont le
+/// Placé est rendu) : on teste donc `estGagne` AVANT le remboursement, faute de
+/// quoi un gain réel serait requalifié en remboursement.
+///
+/// Un remboursement n'est ni un gain ni une perte : les trois ne sont jamais
+/// fusionnés, ni en comptage, ni en montant.
+enum IssueSimulation {
+  /// Gain attribué par le moteur — hors remboursement.
+  attribue,
+
+  /// Perte établie.
+  perdu,
+
+  /// Mise rendue par l'opérateur. Ce n'est PAS un gain.
+  rembourse,
+
+  /// Aucun montant démontrable — motif fermé côté moteur.
+  nonDetermine,
+}
+
 /// L'issue d'une course pour une sélection donnée, sous une règle de pari
 /// explicitement nommée et une mise identique.
 ///
@@ -192,14 +232,14 @@ class ResultatSimulationPari {
   /// Remboursements seuls (`VerdictGain.remboursement`).
   final double montantRembourse;
 
-  /// `attribue`, `perdu`, `rembourse` — ou `nonDetermine`.
-  final EtatGain etat;
+  /// Issue projetée depuis `VerdictGain` — voir [IssueSimulation].
+  final IssueSimulation etat;
 
   /// `true` seulement si une conclusion ferme a été établie.
-  bool get estDetermine => etat != EtatGain.nonDetermine;
+  bool get estDetermine => etat != IssueSimulation.nonDetermine;
 
   /// `true` si le ticket a produit un gain (hors remboursement).
-  bool get estGagnant => etat == EtatGain.attribue;
+  bool get estGagnant => etat == IssueSimulation.attribue;
 
   /// Bénéfice net de CETTE course : `reversé − mise`.
   ///
@@ -1066,7 +1106,7 @@ class StatistiquesComparatives {
       resultat: resultat,
     );
 
-    if (verdict.etat == EtatGain.nonDetermine) {
+    if (verdict.estNonDetermine) {
       //   ⚠️ On remonte le motif du MOTEUR, sans le reformuler : la raison du
       //      refus appartient au moteur, et la réécrire ici risquerait d'en
       //      changer le sens.
@@ -1074,6 +1114,8 @@ class StatistiquesComparatives {
         verdict.explication,
       );
     }
+
+    final IssueSimulation issue = _issueDepuisVerdict(verdict);
 
     return ResultatSimule<ResultatSimulationPari>.disponible(
       ResultatSimulationPari(
@@ -1083,9 +1125,30 @@ class StatistiquesComparatives {
         montantReverse: verdict.montantReverse,
         montantGagne: verdict.total,
         montantRembourse: verdict.remboursement,
-        etat: verdict.etat,
+        etat: issue,
       ),
     );
+  }
+
+  /// Projette un [VerdictGain] vers l'issue locale, SANS jamais lire ni
+  /// recalculer un montant.
+  ///
+  /// Les trois getters publics sont consultés dans un ordre qui préserve la
+  /// sémantique du moteur :
+  ///   1. `estNonDetermine` — aucune conclusion ; un remboursement éventuel n'y
+  ///      change rien, le moteur n'a rien établi ;
+  ///   2. `estGagne` — AVANT le remboursement, car un gain peut coexister avec
+  ///      un remboursement partiel et doit rester un GAIN ;
+  ///   3. `aUnRemboursement` — mise rendue, ni gain ni perte ;
+  ///   4. sinon — perte établie.
+  ///
+  /// ⚠️ Un verdict ni non-déterminé, ni gagnant, ni remboursé est une PERTE
+  ///    établie par le moteur, jamais une perte supposée par ce fichier.
+  static IssueSimulation _issueDepuisVerdict(VerdictGain verdict) {
+    if (verdict.estNonDetermine) return IssueSimulation.nonDetermine;
+    if (verdict.estGagne) return IssueSimulation.attribue;
+    if (verdict.aUnRemboursement) return IssueSimulation.rembourse;
+    return IssueSimulation.perdu;
   }
 
   /// Agrège N courses simulées en un bilan de cohorte.
@@ -1122,13 +1185,13 @@ class StatistiquesComparatives {
       simulables++;
       reverse += v.montantReverse;
       switch (v.etat) {
-        case EtatGain.attribue:
+        case IssueSimulation.attribue:
           gagnantes++;
-        case EtatGain.perdu:
+        case IssueSimulation.perdu:
           perdantes++;
-        case EtatGain.rembourse:
+        case IssueSimulation.rembourse:
           remboursees++;
-        case EtatGain.nonDetermine:
+        case IssueSimulation.nonDetermine:
           //   Ne devrait pas arriver : `simulerPari` convertit ce cas en
           //   indisponibilité. Compté tout de même, pour qu'un chemin futur
           //   qui le laisserait passer soit visible plutôt que silencieux.
