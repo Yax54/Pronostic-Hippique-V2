@@ -853,3 +853,148 @@ EXIT=0
 | Brique 6 | **0** (après §10.8) |
 | Brique 7 | **0** |
 | Code de production modifié | **aucun** |
+
+---
+
+## 12. Clôture de sauvegarde et synchronisation GitHub (10 décembre 2026)
+
+`[MESURÉ]` Opérations réalisées **sans aucune modification de code** : aucun
+fichier de `lib/`, `test/`, `android/` ou `docs/` n'a été touché depuis le commit
+`5bd860d`. Cette section est le seul ajout documentaire, postérieur au jalon.
+
+### 12.1 État Git gelé et vérifié
+
+| Élément | Valeur `[MESURÉ]` |
+|---|---|
+| HEAD | `5bd860d222d971a570389bdc1044f1f0132aa678` |
+| Empreinte de l'arbre | `4b644fd4d1cf557251e0f99f44deb7ca835fea61` |
+| Nombre de commits | **619** |
+| Fichiers suivis | **1471** |
+| Branche | `main` (unique, aucune branche secondaire) |
+| `git status` | arbre de travail **propre** |
+| `git fsck --full` | **aucune erreur** (uniquement des objets *dangling* antérieurs, sans incidence) |
+
+### 12.2 Inventaire depuis la clôture du LOT 2
+
+Références : `dfffc707b00299863e5a2503443b565c0bef7b6a` → `5bd860d…`.
+
+| Mesure | Valeur `[MESURÉ]` |
+|---|---|
+| Commits supplémentaires | **25** |
+| Fichiers modifiés (total) | **48** |
+| — ajoutés (A) | **33** |
+| — modifiés (M) | **15** |
+| — supprimés (D) | **0** |
+| — renommés (R) | **0** |
+| Lignes ajoutées | **20 507** |
+| Lignes supprimées | **18** |
+
+Répartition des **33 ajouts** : `lib/services` 4, `lib/widgets/ia` 8,
+`test/services` 20, `docs` 1. Aucun fichier Android, aucun modèle, aucune
+ressource, aucun script ajouté.
+
+Répartition des **15 modifications** : `lib/screens` 6, `lib/services` 3,
+`lib/widgets` 2, `lib/data/connaissances/_services` 1, `test` 1, `docs` 2.
+
+**Aucune suppression à justifier** : le diff ne contient aucun `D`. Corollaire :
+le widget Android natif et les quatre fichiers qui le composent sont **inchangés**
+et toujours présents.
+
+### 12.3 Sauvegardes produites
+
+| Archive | Fichier | Octets | SHA-256 |
+|---|---|---|---|
+| Générale complète (local) | `PRONOSTIC_HIPPIQUE_V2_COMPLET_20261210_145108.tar.gz` | **143 720 718** | `008d96b8c4751ec3b4f216f0f1d3fe555db52c404db6c49fe7fcde36562d0112` |
+| Journaux et preuves (local) | `JOURNAUX_PREUVES_LOT3_20261210_145419.tar.gz` | **5 513 980** | `1cd0c4e6c97d778b85233849238f407d68b1f2efcb3dba0e229db698e525c6a2` |
+| Générale complète (Genspark) | `PRONOSTIC_HIPPIQUE_V2_COMPLET_LOT3_5bd860d` | **83 075 462** | non calculable — voir §12.5 |
+| Journaux et preuves (Genspark) | `JOURNAUX_PREUVES_LOT3_5bd860d` | **4 948 384** | non calculable — voir §12.5 |
+
+Les deux archives locales ont passé `gzip -t`. L'archive générale contient
+**2 228 entrées** dont **1 871 fichiers**, et **473** entrées sous `flutter_app/.git/`.
+
+### 12.4 Restauration réelle — concluante
+
+`[MESURÉ]` Extraction de l'archive générale dans `/tmp/restauration`, **jamais**
+par-dessus le dépôt actif :
+
+| Contrôle | Original | Restauré |
+|---|---|---|
+| HEAD | `5bd860d…` | `5bd860d…` |
+| Arbre Git | `4b644fd4…` | `4b644fd4…` |
+| Commits | 619 | **619** |
+| Fichiers suivis | 1471 | **1471** |
+| `git status` | propre | **propre (0 ligne)** |
+| `git fsck --full` | sans erreur | **sans erreur** |
+| Fichiers suivis manquants | — | **0** |
+| Fichiers comparés par SHA-256 | 1471 | **1471** |
+| Différences d'empreinte | — | **0** |
+
+Documents vérifiés présents dans la copie restaurée : les 35 documents de `docs/`,
+`CHECKLIST_LOT3_CHANTIER56.md` (65 240 o), `FEUILLE_DE_ROUTE_GENERALE.md`
+(339 642 o) avec **6 occurrences** de « chantier 64 », et
+`REGISTRE_ARBITRAGES_CHANTIER56.md` (231 519 o).
+
+### 12.5 Limite déclarée — vérification des liens Genspark
+
+`[MESURÉ]` Depuis ce sandbox, **le domaine `www.genspark.ai` est inaccessible en
+sortie** : sa page racine répond **403** alors que `github.com`, `pub.dev` et
+`example.com` répondent **200**. Les liens `https://www.genspark.ai/api/files/s/…`
+renvoient donc `403 Backend denied access` **quel que soit le lien**, y compris
+sans aucune archive en cause. Je ne peux pas télécharger mes propres archives
+pour en recalculer l'empreinte.
+
+**Conséquence honnête** : les deux liens sont publiés et les tailles d'archive
+sont celles rapportées par le service de sauvegarde (83 075 462 et 4 948 384
+octets), mais **je ne peux pas certifier par calcul** leur SHA-256 ni leur
+téléchargement effectif. Les chiffres locaux vérifiables sont ceux du §12.3.
+Le contenu annoncé à l'upload est exact : `1471` fichiers suivis, `.git` complet,
+aucun secret.
+
+### 12.6 Synchronisation GitHub — vérifiée depuis la source
+
+| Contrôle `[MESURÉ]` | Local | Distant |
+|---|---|---|
+| HEAD | `5bd860d222d971a570389bdc1044f1f0132aa678` | `5bd860d222d971a570389bdc1044f1f0132aa678` |
+| Arbre | `4b644fd4d1cf557251e0f99f44deb7ca835fea61` | `4b644fd4d1cf557251e0f99f44deb7ca835fea61` |
+| Ahead / Behind | — | **0 / 0** |
+
+Trois sources indépendantes concordent : `git ls-remote` sur GitHub, l'API REST
+`/branches/main`, et le push lui-même (`dfffc70..5bd860d main -> main`).
+Aucun force-push, aucune réécriture, aucun commit créé pour pousser.
+
+### 12.7 ZIP GitHub contrôlés
+
+| ZIP | Octets | SHA-256 | Fichiers | Dossiers | CRC |
+|---|---|---|---|---|---|
+| `zipball/5bd860d…` | **13 454 424** | `765e78115a836c4264503dd95709b76c34a4da8f00f64567dc5c63e4bee640fd` | **1471** | 127 | **aucune erreur** |
+| `archive/refs/heads/main.zip` | **13 425 660** | `b0ea4b27874f7bee5f96f849d696310021d99edf5a83077a4e79c4c4e99b5a56` | **1471** | 127 | **aucune erreur** |
+
+`[MESURÉ]` Les deux ZIP ont été extraits et **chaque fichier comparé par
+SHA-256** au commit définitif : **1 471 fichiers, 0 différence**, pour l'un comme
+pour l'autre. Les deux empreintes SHA-256 diffèrent — c'est normal et sans
+signification de contenu : la racine diffère (`Yax54-Pronostic-Hippique-V2-5bd860d/`
+contre `Pronostic-Hippique-V2-main/`) et l'horodatage interne des entrées ZIP
+change. Le **contenu**, lui, est identique octet pour octet.
+
+Le `.git` est **absent** de ces ZIP : c'est le comportement normal de GitHub, et
+la raison pour laquelle la sauvegarde générale (qui le contient) reste
+**complémentaire** et indispensable.
+
+### 12.8 Preuve non disponible — déclarée, non fabriquée
+
+`[MESURÉ]` Le journal de la suite à **+5822** tests (clôture É8) **n'existe plus
+dans cet environnement**. Recherche sur `/home/user` et tous ses
+sous-répertoires (`*.log`) : aucune occurrence de `+5822 ~1: All tests passed`.
+Aucun journal n'a été reconstruit. La référence 5822 reste attestée par le
+décompte arithmétique (5746 + 10 + 66) et par le §5.bis.
+
+Journaux réellement disponibles et inclus : 8, de `+5905 ~1 -1 EXIT=1` à
+`+5937 ~1 EXIT=0`, dont le journal d'échec de CN-1 (incident tracé au §10.7).
+
+### 12.9 État final
+
+`[DÉCLARÉ]` LOT 3 clos et validé. Sauvegardes produites et vérifiées pour celles
+qui sont localement contrôlables. GitHub synchronisé sur le jalon définitif.
+Aucune modification de code, aucune migration, aucune purge, aucun nouveau
+chantier. **LOT 4, É10, É11, É12, BLOC 2 et BLOC 3 non engagés.** Le widget
+Android natif reste intégralement reporté au chantier 64.
