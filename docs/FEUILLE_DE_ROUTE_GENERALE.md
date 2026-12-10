@@ -5160,3 +5160,191 @@ sauvegarde générale, aucune sauvegarde Genspark, aucun push GitHub. Une
 consigne distincte est attendue pour la sauvegarde et la vérification du ZIP.
 
 **Fin §31.**
+
+---
+
+## §32 — LOT 4 / É10 RENFORCÉE — DÉCISION UTILISATEUR DU 10 DÉCEMBRE 2026 (révision R16)
+
+> **Règle §14.3-4 respectée** : aucune ligne antérieure n'est effacée. Le §29,
+> le §30 et le §31 restent **intégralement en vigueur**. Cette révision **ajoute**
+> une décision et **n'en retire aucune**.
+
+### §32.1 — Origine de la décision
+
+`[DÉCIDÉ]` Après l'analyse indépendante du **ZIP GitHub du LOT 3**, l'utilisateur
+a décidé de **renforcer obligatoirement** l'étape **É10** du **LOT 4**.
+
+`[MESURÉ]` Motif : quatre défauts applicatifs (**D1** à **D4**) et un défaut de
+**rapprochement des identités de course** avaient survécu à une clôture
+pourtant déclarée « validée par la suite complète ». Ils n'ont été établis
+qu'**après** cette clôture, par relecture externe.
+
+`[DÉRIVÉ]` La leçon retenue n'est pas que les tests étaient faux, mais qu'ils
+**mesuraient les services sans mesurer leur consommation réelle par l'écran**.
+
+Cette décision est consignée au registre sous la référence **`ARB-56`**
+(`docs/REGISTRE_ARBITRAGES_CHANTIER56.md`, section `ARB-56`).
+
+### §32.2 — Ce que porte désormais É10
+
+`[DÉCIDÉ]` L'étape **É10** est renforcée et porte explicitement :
+
+> « **Vérification approfondie de bout en bout des LOTS 1, 2 et 3 du
+> chantier 56.** »
+
+| # | Condition | Statut |
+|---|---|---|
+| 1 | Réalisée **dès le démarrage du LOT 4** | **EXIGÉ** |
+| 2 | Après correction définitive du LOT 3, validation complète, sauvegarde générale, synchronisation GitHub, vérification indépendante du nouveau ZIP | **EXIGÉ** |
+| 3 | Terminée **avant** tout engagement d'**É11** | **EXIGÉ** |
+| 4 | **Ne constitue pas un nouveau chantier parallèle** — partie **intégrante** d'É10 | **EXIGÉ** |
+| 5 | **Aucune étape ajoutée** à `É0 → É1 → É4 → É2 → É3 → É5 → É6 → É7 → É8 → É9 → É10 → É11 → É12` | **EXIGÉ** |
+
+**Tableau §29.1 — mise à jour du contenu du LOT 4, sans changement de statut :**
+
+| Lot | Contenu | Statut |
+|---|---|---|
+| **LOT 4** | **É10 RENFORCÉE** (vérification approfondie de bout en bout des LOTS 1, 2 et 3) + É11 + É12 | **NON ENGAGÉ** |
+
+### §32.3 — Périmètre obligatoire — LOT 1
+
+`[DÉCIDÉ]` Vérifier notamment : socle SQLite · migrations additives · intégrité
+des données · identités de course · relations entre les tables · conservation ·
+protections de purge · sauvegardes · restaurations · réinitialisations ·
+reprises · protection des connaissances historiques · **raccordements réels aux
+mécanismes de production**.
+
+### §32.4 — Périmètre obligatoire — LOT 2
+
+`[DÉCIDÉ]` Vérifier notamment : capture authentique à **T₀** · conservation des
+paramètres figés · exploitation des données externes · analyse de contrôle ·
+actualisation **IA + PMU** · gestion des identités · **verrouillage T−10** ·
+replanification · reprise après interruption · reset · restauration · mesures
+**M1, M2 et M3** · absence de recalcul rétroactif · protection de
+l'apprentissage historique.
+
+### §32.5 — Périmètre obligatoire — LOT 3
+
+`[DÉCIDÉ]` Vérifier notamment : historisation · archivage · conservation
+nominative · intégrité des identités · source commune des projections ·
+actualisation des écrans · double pronostic · auras jaunes et rouges · fenêtres
+explicatives · consultation sans aura · statistiques comparatives · quatre
+références temporelles · cohortes appariées · résultats officiels · rapports
+PMU · simulations comparatives · ROI · M1, M2 et M3 · dénominateurs
+statistiques · catégorisation des ajustements · qualification des clôtures
+temporelles · **fonctionnement réel des corrections D1 à D4**.
+
+### §32.6 — Nouvelle méthode de validation obligatoire
+
+`[DÉCIDÉ]` **La réussite des tests unitaires ne suffit plus** à déclarer une
+fonctionnalité conforme. Pour chaque exigence, la **chaîne réelle** est vérifiée :
+
+```
+Acquisition → identification → persistance → lecture → calcul
+            → transmission → agrégation → affichage ou action finale
+```
+
+- Un **service interne** est validé jusqu'à son **véritable consommateur de
+  production**.
+- Un **affichage utilisateur** est validé jusqu'aux **valeurs réellement
+  présentées**.
+
+Recherche systématique de : services présents mais jamais utilisés ;
+fonctionnalités déclarées terminées mais non raccordées ; incompatibilités
+d'identifiants ; données perdues entre deux services ; paramètres ignorés ;
+valeurs calculées mais non exploitées ; valeurs affichées incorrectes ;
+dénominateurs incorrects ; **données indisponibles présentées comme des
+résultats nuls** ; références temporelles incohérentes ; harnais ne reproduisant
+pas le comportement réel ; **tests verts ne démontrant pas leur exigence**.
+
+### §32.7 — Pertinence des contre-épreuves et limites
+
+`[DÉCIDÉ]` Réutilisation des preuves existantes lorsqu'elles couvrent l'exigence.
+En cas de pertinence non démontrée : **mutation temporaire ciblée**, puis
+**restauration immédiate**, **aucune mutation conservée**, **aucun mécanisme
+protégé modifié** pour les besoins de la mutation.
+
+`[DÉCIDÉ]` Interdiction de prétendre avoir testé l'intégralité des comportements
+possibles. Les limites des validations **Dart**, **SQLite**, **Flutter**,
+**widgets** et **Android réel** sont **distinguées** et déclarées.
+
+### §32.8 — Séquence d'engagement
+
+`[DÉCIDÉ]`
+
+```
+É10 RENFORCÉE  →  validation  →  É11  →  validation  →  É12
+```
+
+- É10 se termine **avant** tout engagement d'É11.
+- É11 se termine **avant** tout engagement d'É12.
+- Les défauts **réellement démontrés** pendant É10 sont corrigés **avant** de
+  poursuivre, **une correction à la fois**, avec tests ciblés, contre-épreuves
+  pertinentes, suite complète, analyse statique, actualisation documentaire et
+  stabilisation.
+- Les LOTS 1, 2 et 3 ne sont **pas recommencés** arbitrairement ; aucun
+  mécanisme correct n'est modifié **sans défaut démontré**.
+
+### §32.9 — Ce que cette vérification ne remplace pas
+
+`[DÉCIDÉ]` Elle reste **limitée au chantier 56**. Elle **ne remplace pas** :
+
+- l'**audit global** des 100 % de l'application (**BLOC 3**) ;
+- la **campagne de tests sur 10 jours** ;
+- les **validations Android réelles** ;
+- le **contrôle qualité indépendant** du futur agent IA.
+
+### §32.10 — Chantiers préservés — INTÉGRALEMENT
+
+`[DÉCIDÉ]` Cette révision **ne supprime, ni ne déplace, ni ne requalifie** aucun
+chantier. Sont conservés à l'identique, dans leur ordre :
+
+| # | Chantier | Statut |
+|---|---|---|
+| 1 | **LOT 4 — É11** — performances et stockage | `NON ENGAGÉ` |
+| 2 | **LOT 4 — É12** — porte du Niveau 2 | `NON ENGAGÉ` |
+| 3 | **BLOC 2** — analyse, statistiques et outils de contrôle | `NON ENGAGÉ` |
+| 4 | **BLOC 3** — vérification et finalisation générale | `NON ENGAGÉ` |
+| 5 | **Chantier 64** — réparation complète du widget Android natif | `REPORTÉ` (§30.3, inchangé) |
+| 6 | Affichage adaptatif | `NON ENGAGÉ` |
+| 7 | Zoom tactile global | `NON ENGAGÉ` |
+| 8 | Compatibilité universelle Android | `NON ENGAGÉ` |
+| 9 | Audit intégral de l'application | `NON ENGAGÉ` |
+| 10 | Campagne de tests sur 10 jours | `NON ENGAGÉ` |
+| 11 | Futur agent IA indépendant et autonome | `NON ENGAGÉ` |
+| 12 | Contrôle qualité indépendant de cet agent | `NON ENGAGÉ` |
+| 13 | Synchronisation multi-appareils et compte utilisateur | `DERNIER CHANTIER` |
+
+`[DÉCIDÉ]` **Une seule APK** pour tous les smartphones et toutes les tablettes
+Android compatibles — invariant conservé, sans `abiFilters` ni `splits`.
+
+### §32.11 — Protections absolues — reconduites sans exception
+
+`[MESURÉ]` Aucune modification apportée par cette révision :
+
+| Élément | Valeur |
+|---|---|
+| Σ des poids bruts | **1,26** |
+| β | **1** (définitif) |
+| λ | **0** (provisoire) |
+| Coefficients externes activés | **0** sur 18 |
+| R | **30 min** |
+| `_maxPronostics` | **600** |
+| `_maxPronosticsAge` | **90** |
+| `kPurgeE1CActivee` | **false** |
+| Migration SQLite | **aucune** |
+| Branche | **`main`** seule |
+| Push GitHub | **aucun** (en attente de validation utilisateur) |
+
+### §32.12 — Portée de cette révision
+
+`[DÉCLARÉ]` Partie **exclusivement documentaire**. **Aucune ligne de code de
+production n'est modifiée.** Le **LOT 4 n'est pas engagé**, **É10 n'est pas
+commencé**, **É11** et **É12** non plus, **BLOC 2** et **BLOC 3** non plus, le
+**widget Android natif** n'est pas touché.
+
+**Point d'arrêt de la révision R16** : LOT 3 en cours de finalisation
+(suite complète, checklist, commit définitif, sauvegarde et restauration
+vérifiée). **Aucun push GitHub** avant validation utilisateur.
+
+**Fin §32.**

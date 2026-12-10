@@ -1,9 +1,21 @@
 # CHECKLIST LOT 3 — CHANTIER 56
 
-**Référence de départ** : `dfffc707b00299863e5a2503443b565c0bef7b6a`
+> ## ⚠️ AVERTISSEMENT DE LECTURE — RÉVISION R16
+>
+> **Le bloc « ÉTAT » ci-dessous est HISTORIQUE.** Il atteste la clôture du
+> LOT 3 au **premier** jalon, et il est **conservé sans modification** pour la
+> traçabilité. Il **ne décrit plus l'état courant** : des défauts réels ont été
+> découverts **après** cette clôture, par analyse indépendante du ZIP GitHub.
+>
+> **L'état courant du LOT 3 est décrit au `§13 — RÉVISION R16`, en fin de
+> document.** Toute décision prise à partir du bloc ci-dessous serait prise sur
+> un état périmé.
+
+**Référence de départ (premier jalon)** : `dfffc707b00299863e5a2503443b565c0bef7b6a`
 (branche `main`, tree `36e7d35a12809f36cbb2a59879869987e2eacf58`, 594 commits, 1438 fichiers suivis).
 
-> ## ÉTAT : **LOT 3 CLOS EN LOCAL** — `VALIDÉ PAR LA SUITE COMPLÈTE`
+> ## ÉTAT HISTORIQUE — premier jalon : **LOT 3 CLOS EN LOCAL** — `VALIDÉ PAR LA SUITE COMPLÈTE`
+> **⚠️ PÉRIMÉ — ne pas citer comme état courant. Voir §13.**
 >
 > - Suite complète : **`+5910 ~1 : All tests passed!`**, `EXIT=0`, **1088 s** `[MESURÉ]`
 > - `flutter analyze` : **100** (identique, 0 nouvelle) · `flutter analyze lib/` : **No issues found!**
@@ -11,6 +23,12 @@
 > - **Aucun push GitHub** · **branche `main` unique** · **arbre propre**
 > - **LOT 4 NON ENGAGÉ**
 > - **Vérifications Android réelles : NON FAITES** — voir §9, à ne pas masquer.
+>
+> **`[MESURÉ]` Ce que ce premier jalon ne contenait pas.** La suite à `+5910`
+> était **verte**, et pourtant quatre défauts applicatifs (D1 à D4) et un défaut
+> de rapprochement des identités de course subsistaient. Un jalon vert n'est
+> donc pas une preuve de conformité applicative. Cette leçon est à l'origine de
+> l'**É10 renforcée** (ARB-56, feuille de route §32).
 
 **Étiquetage employé dans ce document**
 
@@ -998,3 +1016,400 @@ qui sont localement contrôlables. GitHub synchronisé sur le jalon définitif.
 Aucune modification de code, aucune migration, aucune purge, aucun nouveau
 chantier. **LOT 4, É10, É11, É12, BLOC 2 et BLOC 3 non engagés.** Le widget
 Android natif reste intégralement reporté au chantier 64.
+
+---
+
+# §13 — RÉVISION R16 — CORRECTION DÉFINITIVE DU LOT 3 (10 décembre 2026)
+
+> **Cette section est l'état COURANT du LOT 3.** Le bloc « ÉTAT HISTORIQUE » en
+> tête de document décrit le **premier** jalon et reste conservé pour la
+> traçabilité, marqué périmé.
+
+## 13.1 — Origine : ce que l'analyse indépendante du ZIP a établi
+
+`[MESURÉ]` Le premier jalon du LOT 3 avait été déclaré clos avec une suite
+complète **verte** (`+5910 ~1`, `EXIT=0`, 1088 s, journal
+`LOT3_SUITE_COMPLETE_20261210_063652.log`). L'analyse indépendante du ZIP
+GitHub correspondant a néanmoins mis au jour :
+
+| # | Défaut | Nature | Statut R16 |
+|---|---|---|---|
+| **D1** | Les **deux** simulations du panneau partaient de `b.classement` | applicatif | **CORRIGÉ** |
+| **D2** | Seul le **NOMBRE** de mesures M1/M2/M3 était conservé et affiché | applicatif | **CORRIGÉ** |
+| **D3** | Dénominateur = effectif **GÉNÉRAL** au lieu de l'effectif **par profondeur** | applicatif | **CORRIGÉ** |
+| **D4** | `qualifierAjustementsCourse` / `agregerAjustements` **jamais affichés** | applicatif | **CORRIGÉ** |
+| **D5** | **Rapprochement des identités de course** : le panneau transmettait une clé `co_<16 hex>` là où les services PMU attendent `R{r}C{c}_{ddmmyyyy}` | applicatif **bloquant** | **CORRIGÉ** |
+| **D6** | Décodeur numérique : `_Decoder._nombre()` rendait toujours `double`, donc `"rang": 1` était relu `1.0` et la garde `if (r is! int) continue;` **vidait tout classement** | applicatif | **CORRIGÉ** |
+
+`[DÉRIVÉ]` **Leçon retenue et inscrite comme règle** : les tests du premier jalon
+mesuraient les **services** sans mesurer leur **consommation réelle par
+l'écran**. Un service correct et un affichage incorrect peuvent coexister avec
+une suite entièrement verte. Cette leçon fonde l'**É10 renforcée** du LOT 4
+(`ARB-56`, feuille de route `§32`).
+
+## 13.2 — Le défaut de rapprochement des identités (§2 de la consigne)
+
+### 13.2.1 — Les deux conventions, et la troisième qui n'existe pas
+
+`[MESURÉ]` Le dépôt porte **deux** conventions de clé de course, et **une seule**
+clé de rapprochement :
+
+| Clé | Forme | Construction | Emploi |
+|---|---|---|---|
+| `cle_course` | `co_<16 hex>` | hash `date\|R\|C\|hippodrome` — `cleCourse()`, `identifiants.dart:177` | table `courses`, affichage |
+| clé PMU | `R{nR}C{nC}_{ddmmyyyy}` | `IdentiteCoursePmu.courseKey`, `resultat_officiel_repository.dart:115` | `ArriveeOfficielleService`, `ResultatOfficielRepository`, `simulerPari` |
+| **`cle_identite`** | **`ci_<16 hex>`** | hash `date\|R\|C` **sans** hippodrome — `cleCourseIdentite()`, `identifiants.dart:212` | **rapprochement** |
+
+`[DÉRIVÉ]` `co_` et la clé PMU sont **irréconciliables** : elles ne portent pas
+les mêmes composantes (l'hippodrome entre dans `co_`, pas dans la clé PMU
+normalisée) et aucun calcul ne permet de passer de l'une à l'autre. `ci_` est la
+seule clé commune aux deux mondes, parce qu'elle ne retient que `date|R|C`.
+
+**Aucune troisième convention d'identification n'a été créée.**
+
+### 13.2.2 — Le patron de production existant, réutilisé
+
+`[MESURÉ]` Le patron correct existait déjà dans le dépôt et est employé par
+`PurgePronosticsSqlite` et `ConservationComparativeT0._existeResultatOfficielPour` :
+
+```
+SELECT contenu FROM pronostics
+  → identiteDepuisContenu(contenu)        // chaine_financiere_officielle.dart:785
+  → cleCourseIdentite(dateCourse:, reunion:, course:)
+  → comparaison
+```
+
+`[MESURÉ]` `identiteDepuisContenu()` rend `null` si `dateCourse`, `reunion` ou
+`course` manquent, ou si la date est invalide — notamment pour
+`InstantaneT0.toJson()`, qui **ne contient pas** ces trois composantes (il porte
+`cle_course`, `cle_identite`, `instant_t0`, `heure_depart`, `champ`,
+`parametres`, `bruts`, `normalises`). **Aucune supposition inverse n'a été faite.**
+
+### 13.2.3 — La correction : un index unique, en lecture seule
+
+`[MESURÉ]` `StatistiquesComparatives.construireIndexIdentites()` construit **un
+seul** index, **une seule fois**, et le met en cache (`_cacheIndexIdentites`).
+Il agrège **deux** sources :
+
+1. `SELECT contenu FROM pronostics WHERE contenu IS NOT NULL` →
+   `identiteDepuisContenu()` → `cleCourseIdentite()` ;
+2. `ResultatOfficielRepository.instance.toutesLesEntrees` (`courseKey`).
+
+`[MESURÉ]` **Le repository n'est plus parcouru pour chaque course** : il l'est
+une fois pour l'index. `resoudreIdentitePmu(cle)` ne fait plus qu'un lookup.
+
+### 13.2.4 — Les motifs de non-rapprochement, tous distincts
+
+```dart
+enum MotifRapprochementIdentite {
+  nonTente, cleVide, resolueParContenu, resolueParEntree,
+  introuvable, ambigu, contradictoire, invalide,
+}
+```
+
+`[MESURÉ]` `ResolutionIdentitePmu.resolution` rend **identité ET motif
+cohérents**, et refuse de choisir dans trois cas :
+
+| Situation | `identite` | `motif` |
+|---|---|---|
+| Contenu désigne **deux** courses distinctes | `null` | `contradictoire` |
+| **Deux** identités distinctes pour la même clé | `null` | `ambigu` |
+| Aucune source exploitable | `null` | `invalide` |
+
+`[DÉRIVÉ]` Identité absente, invalide, ambiguë ou contradictoire ⇒ **aucun
+rapprochement approximatif**, **aucune attribution à une autre course**,
+**indisponibilité déclarée explicitement**.
+
+### 13.2.5 — Le second défaut du même endroit : L0 contre L1
+
+`[MESURÉ]` Le résultat officiel est conservé à **deux niveaux** :
+
+| Niveau | Support | Écrit par | Lu par |
+|---|---|---|---|
+| **L0** | `ArriveeOfficielleService` (arrivées seules) | `zone_turf_service.dart:908` (`enregistrerGroupe`) | `arrivee(courseKey)` |
+| **L1** | `ResultatOfficielRepository` (arrivée **et** rapports) | `ChaineFinanciereOfficielle` (l. 398, 1679) | `entreePourCourseKey` / `entreePourIdentite` |
+
+`[MESURÉ]` L'ancien `arriveeOfficielle()` ne lisait que **L0**, et déclarait donc
+« indisponible » une course dont le résultat était conservé en **L1**.
+
+`[MESURÉ]` `arriveeOfficiellePourIdentite()` a été ajoutée : elle interroge
+**L0 d'abord**, puis **L1**, et rend `null` seulement si les deux sont vides.
+Elle prend une `IdentiteCoursePmu`, jamais une clé `co_`.
+
+`[MESURÉ]` `arriveeOfficielle(String cleCourse)` est **conservée à l'identique**
+pour la compatibilité : aucune signature existante n'a été cassée.
+
+### 13.2.6 — Ce que le panneau transmet désormais
+
+`[MESURÉ]` **Six** usages de la clé `co_` ont été corrigés dans
+`lib/widgets/ia/statistiques_comparatives_panel.dart` :
+
+| Usage | Avant | Après |
+|---|---|---|
+| Lecture de l'arrivée | `arriveeOfficielle(c.cleCourse)` | `arriveeOfficiellePourIdentite(identite)` |
+| `mesurerPourCourse` | `cleCourse: c.cleCourse` | `cleCourse: c.cleCoursePmu ?? c.cleCourse` |
+| 4 × `simulerPari` | `courseKey: c.cleCourse` | `courseKey: c.cleCoursePmu!` + garde |
+
+`[MESURÉ]` La garde `if (!c.identiteResolue)` produit un
+`ResultatSimule.indisponible(...)` **motivé**, jamais un montant nul qui se
+lirait comme une perte.
+
+### 13.2.7 — Deux indisponibilités, deux libellés
+
+`[MESURÉ]` Le panneau distingue désormais, et publie séparément :
+
+- `'identité PMU non rapprochable (motif) : aucun rapprochement tenté'`
+  (`Map<String,int> identitesNonResolues`, affichée) ;
+- `'résultat officiel indisponible'` (résultat réellement absent).
+
+`[DÉRIVÉ]` **La consigne §2 est respectée** : une course n'est **pas** exclue des
+statistiques sportives parce que ses rapports financiers manquent. La mesure
+sportive (`mesurerPourCourse`) ne dépend **que** des états B et S.
+
+## 13.3 — D3 : le dénominateur par profondeur
+
+`[MESURÉ]` **Défaut** : `profondeursDenominateur` contenait
+`if (tot == 0) continue;`, ce qui faisait **DISPARAÎTRE** de l'affichage les
+profondeurs non concluables. Une profondeur « examinée mais non concluable »
+était donc indiscernable d'une profondeur « jamais interrogée ».
+
+`[MESURÉ]` **Correction** : toutes les profondeurs sont publiées avec leur
+dénominateur ; `profondeursExaminables` (courses **interrogées**, avant le
+`null`) est **distinct** de `profondeursTotales` (courses **conclues**).
+L'affichage publie `0 / 0  (sur 1 interrogeable(s))`, qui distingue les deux
+situations. Le numérateur n'est plus tautologique.
+
+`[DÉRIVÉ]` `indicateurTopN` rend `null` quand l'arrivée ne publie pas assez de
+places : `pris = min(n, partants.length)`, et la garde porte sur `pris`, jamais
+sur `n`. Une arrivée à 3 places laisse donc TOP4/TOP5 **non concluables** — ce
+n'est ni un échec ni une réussite.
+
+## 13.4 — Le décodeur numérique
+
+`[MESURÉ]` **Défaut** : `_Decoder._nombre()` rendait toujours un `double`.
+`"rang": 1` était donc relu `1.0`, la garde `if (r is! int) continue;` écartait
+toutes les lignes, et **le classement était vide**.
+
+`[MESURÉ]` **Correction** : le type de retour est `num` — `int` pour les
+littéraux entiers, `double` sinon. `[DÉRIVÉ]` Défaut et résolution étant
+**démontrés**, la conservation de cette correction est autorisée par le §4 de la
+consigne.
+
+## 13.5 — Les contre-épreuves : CP-1 à CP-18
+
+`[MESURÉ]` `test/services/l3_e9_d1_d4_panneau_raccordement_test.dart` —
+**fichier entièrement neuf**, **18 déclarations de tests**
+(`grep -cE "^\s*(test|testWidgets)\("` = **18**), **18/18 vertes** :
+
+```
+00:19 +18: (tearDownAll)
+00:19 +18: All tests passed!
+```
+
+### 13.5.1 — Répartition
+
+| Plage | Objet | Nature |
+|---|---|---|
+| **CP-1 → CP-12** | services : ROI distinct, absence de biais, exclusions motivées, gain/perte/remboursement, effectifs par profondeur, M1/M2/M3 numériques, absence d'état S, quatre catégories, rang moyen, verrou ≤ T−10, aucune écriture en consultation, disponibilité indépendante des quatre références | **service** |
+| **CP-13** | **valeurs réellement affichées** par le widget réel, sur base réelle | **applicative** |
+| **CP-14 → CP-18** | **attribution** : aucun résultat ne doit aller à la mauvaise course | **attribution** |
+
+### 13.5.2 — Le cas des sept vérifications du §5 de la consigne
+
+| Vérification exigée | Couverture | Preuve |
+|---|---|---|
+| Même course, deux représentations de clé | **CP-14** | `ci_` et `R..C.._ddmmyyyy`, `motif == resolueParEntree`, `courseKey` PMU exacte |
+| Même R et même C à deux dates | **CP-15** | `resA.identite == null` + `introuvable`, `resB` résolue |
+| Même numéro dans deux réunions | **CP-16** | `resR7.identite == null`, `resR8.courseKey` commence par `R8C23_` |
+| Table `courses` vide | **CP-14** | `compter('courses') == 0` **et** CP-13 |
+| Résultat officiel sans rapport | **CP-14** | `porteUneArrivee == true` **et** `porteDesRapports == false`, **assertionnés** |
+| Identité non résolue | **CP-17** | `introuvable` ; `simulerPari` indisponible, `valeur == null`, `motifIndisponibilite != null` ; clé `'   '` ⇒ `cleVide` |
+| Identité contradictoire | **CP-18** | `identiteDepuisContenu('{"dateCourse":"2026-02-31",...}') == null` ; contenu sans composantes ⇒ `null` ; clé contradictoire ⇒ `introuvable` |
+
+`[MESURÉ]` **Aucun résultat n'est attribué à la mauvaise course** dans les sept
+cas.
+
+### 13.5.3 — CP-13 : les valeurs, et non les libellés
+
+`[MESURÉ]` CP-13 monte le widget réel et lit le texte que l'utilisateur voit
+(`tester.widgetList<Text>`). Les assertions portent sur :
+
+`'IA INITIALE (T₀) — Simple Gagnant'` · `'IA + PMU (T−10) — Simple Gagnant'` ·
+`'0.00 €'` · `'7.40 €'` · `'-100.0 %'` · `'640.0 %'` ·
+`'COMPARAISON (identités appariées)'` · `'740.0 pts'` ·
+`'Mesures M1 / M2 / M3 — valeurs effectivement mesurées'` ·
+`'M1 = P(C) − P(B)'` · `'M2 = P(S) − P(C)'` · `'M3 = P(S) − P(B)'` ·
+`'1.0000'` · `'0.6667'` · `'mesure(s) sur'` · `'TOP 1/4/5 — mesurables'` ·
+`'0 / 0  (sur 1 interrogeable(s))'` · les quatre catégories
+`'   Bénéfique'` / `'   Défavorable'` / `'   Sans effet'` / `'   Non évaluable'` ·
+`'Premier cheval (gagnant)'` · `'1 / 1 (100.0 %)'`
+
+`[MESURÉ]` Et une **négation** : `contains('0 / 1\n   · IA + PMU meilleure')`
+est **fausse** — le panneau ne prétend pas une amélioration qui n'a pas eu lieu.
+
+`[MESURÉ]` S'y ajoutent trois assertions de **chaîne** : `courses` vide, l'index
+contient la course de référence, et l'identité résolue **est exactement**
+`R{r}C{c}_{ddmmyyyy}`.
+
+`[DÉRIVÉ]` La première version de CP-13 vérifiait `contains('IA INITIALE')`. Or
+ce libellé est un **titre statique** : il s'affichait même avec deux bilans
+vides. Il restait donc vert alors que le panneau annonçait « Indisponible :
+aucune course simulable ». **Il ne prouvait rien.** Ce constat est la raison
+directe du renforcement.
+
+## 13.6 — Les quatre mutations : preuve que CP-13 est une véritable contre-épreuve
+
+`[MESURÉ]` La remarque du §6 de la consigne est **confirmée par la mesure** : la
+mutation D1 laisse **CP-1 verte**. CP-1 interroge les **services** ; il ne peut
+pas voir ce que le panneau affiche. **CP-1 n'est pas une preuve de D1 ; CP-13
+l'est.**
+
+| Mutation appliquée | Assertion de CP-13 qui rompt | Journal |
+|---|---|---|
+| **D1** — les deux simulations sur `b.classement` | `contains '7.40 €'` **échoue** (l'IA + PMU perd au lieu de gagner) | `MUT_D1.log` |
+| **D2** — M1/M2/M3 remplacés par un compteur | `contains '1.0000'` **échoue** | `MUT_D2.log` |
+| **D3** — dénominateur = effectif général | `contains '0 / 0  (sur 1 interrogeable(s))'` **échoue** | `MUT_D3.log` |
+| **D4** — raccordement des ajustements supprimé | `contains '   Bénéfique'` **échoue** | `MUT_D4.log` |
+
+`[MESURÉ]` **Aucune mutation conservée.** Après restauration :
+
+- CP-13 : `00:10 +1: All tests passed!`
+- harnais complet : `00:19 +18: All tests passed!`
+- `md5sum` identique à la sauvegarde pré-mutation :
+  `18696a50ab95cd4fc8ea9bf743bb7554`
+- `grep -rn "MUTATION D" lib/` : **aucune occurrence** introduite (les quatre
+  occurrences trouvées sont préexistantes et sans rapport : `elo_service.dart`,
+  `ia_memory_service.dart` ×2, `alert_service.dart`).
+
+## 13.7 — Le décompte exact des tests
+
+`[MESURÉ]` `git ls-tree -r --name-only d0b5859 | grep -c l3_e9_d1_d4_panneau_raccordement_test`
+= **0** ⇒ le fichier est **entièrement nouveau**.
+
+`[MESURÉ]` Déclarations de tests dans ce fichier = **18**.
+
+`[DÉRIVÉ]` Si aucun test historique n'a été supprimé ni remplacé, le total
+attendu est **`5937 + 18 = 5955`**.
+
+`[MESURÉ]` **Ce calcul a corrigé une annonce erronée** : le chiffre **5940**,
+avancé sans preuve dans une version antérieure de ce chantier, était **faux**.
+Il ne correspondait à aucune dérivation. Le décompte réellement obtenu par la
+suite complète est consigné au §13.9.
+
+## 13.8 — La cause réelle des trois timeouts, et sa résolution
+
+`[MESURÉ]` La tentative de suite complète précédente avait échoué sur **trois
+timeouts de chargement** (`widget_test.dart`, `v2_d3_elo_isolate_test.dart`,
+`v3_backup_nonregression_test.dart`). Chacun a ensuite été exécuté
+**individuellement** :
+
+| Fichier | Résultat individuel | Durée |
+|---|---|---|
+| `test/widget_test.dart` | **`+1: All tests passed!`** | **4 s** |
+| `test/v2_d3_elo_isolate_test.dart` | **`+7: All tests passed!`** | **< 1 s** |
+| `test/v3_backup_nonregression_test.dart` | **`+6: All tests passed!`** | **< 1 s** |
+
+`[DÉRIVÉ]` Ce ne sont donc **ni** des défauts de compilation, **ni** des défauts
+de harnais, **ni** des défauts de production.
+
+**Cause mesurée : saturation de l'ESPACE DISQUE, et non de la mémoire.**
+
+| Ressource | Avant | Après nettoyage |
+|---|---|---|
+| `/` (root) | **36 G / 37 G — 900 Mo libres — 98 %** | **32 G / 37 G — 5,1 Go libres — 86 %** |
+| `/tmp` | **3,8 G / 3,9 G — 133 Mo libres — 97 %** | **858 Mo libres** |
+| Mémoire | 7,8 Go totaux, **2,1 Go disponibles** | inchangée |
+
+`[MESURÉ]` La mémoire n'était **pas** saturée (2,1 Go disponibles), ce qui
+**écarte** l'hypothèse d'un OOM. **L'hypothèse « saturation mémoire » est
+RÉFUTÉE pour ce cas**, et elle n'avait été qu'une hypothèse : elle n'est pas
+présentée comme démontrée.
+
+`[MESURÉ]` Ce qui a été supprimé, et **uniquement** cela :
+
+| Élément supprimé | Nature | Justification |
+|---|---|---|
+| `/tmp/flutter_tools.*` (5 répertoires, ~730 Mo) | répertoires temporaires de compilateurs Flutter **dont les processus étaient morts** | inutilité établie : orphelins, aucun processus détenteur |
+| `cb2/build` et `cb3/build` (2,1 Go chacun) | **artefacts de compilation** | `build/` est **explicitement ignoré** par le `.gitignore` du projet (ligne 3 : `/build/`) ; régénérable ; **aucun fichier suivi** concerné |
+
+`[MESURÉ]` **Aucun fichier de production, de test, de document ou de journal n'a
+été supprimé. Aucune sauvegarde n'a été touchée.** Inventaire vérifié après
+l'opération : `/home/user/sauvegardes` intact, `/home/user/backups` intact.
+
+## 13.9 — Résultats définitifs de la suite complète
+
+`[MESURÉ]` Les résultats définitifs sont consignés dans le bloc ci-dessous,
+renseigné **après** exécution réelle, avec journal intégral, durée et code de
+sortie.
+
+<!-- BLOC_RESULTATS_SUITE -->
+
+### 13.9.1 — Résultat mesuré
+
+| Élément | Valeur `[MESURÉ]` |
+|---|---|
+| **Ligne finale** | **`18:50 +5955 ~1: All tests passed!`** |
+| **Tests réussis** | **5 955** |
+| **Tests en échec** | **0** |
+| **Tests ignorés (`skip`)** | **1** — `A26-COEX-2.1`, skip **historique**, inchangé |
+| **Code de sortie** | **`EXIT=0`** |
+| **Durée** | **1 139 s** (18 min 59 s) |
+| **Concurrence** | `--concurrency=2` |
+| **Journal intégral** | `/home/user/journaux/SUITE_DEFINITIVE_LOT3_20261210_192851.log` |
+| **Taille du journal** | **12 991 085 octets** |
+| **SHA-256 du journal** | `50999cd76de90d0e2b7b2cad48deb0f71de7dbbe36bececd38eac6ecb154c7f1` |
+| **Processus résiduels après exécution** | **0** |
+| **`flutter analyze` global** | **100** — référence exacte, **0 nouvelle** |
+| **`flutter analyze lib/`** | **`No issues found!`** |
+
+### 13.9.2 — Confrontation au décompte dérivé
+
+| Élément | Valeur |
+|---|---|
+| Référence historique (LOT 2 → briques 5/6/7) | **5 937** |
+| Tests **nouveaux** du fichier `l3_e9_d1_d4_panneau_raccordement_test.dart` | **+18** |
+| **Total attendu** = `5937 + 18` | **5 955** |
+| **Total réellement mesuré** | **5 955** |
+
+`[MESURÉ]` **Concordance exacte.** Le décompte dérivé du §13.7 est **confirmé par
+l'exécution** : aucun test historique n'a été supprimé, remplacé ni affaibli, et
+aucun `skip` n'a été ajouté. Le chiffre **5940**, avancé sans preuve dans une
+version antérieure, est **définitivement écarté**.
+
+### 13.9.3 — Historique des tentatives — non masqué
+
+| # | Tentative | Résultat | Cause établie |
+|---|---|---|---|
+| 1 | Suite sans nettoyage disque | **ÉCHEC** — 3 timeouts de chargement | `/` à **98 %**, `/tmp` à **97 %** — **espace disque**, mémoire à 2,1 Go libres (§13.8) |
+| 2 | Après nettoyage, `--concurrency=2` | **SUCCÈS** — `+5955 ~1`, `EXIT=0`, 1 139 s | — |
+
+`[MESURÉ]` La tentative 1 n'est **pas** une régression : c'est le même code, sur
+un environnement saturé. Elle est conservée au dossier pour que la distinction
+entre « défaut de production » et « défaut d'environnement » reste **vérifiable**
+et non déclarative.
+
+## 13.10 — Limites résiduelles — déclarées, non masquées
+
+| # | Limite | Étiquette |
+|---|---|---|
+| 13.10.1 | **Les validations Android réelles n'ont pas été faites.** Aucune APK n'a été construite ni installée dans ce sandbox. Tout comportement sur appareil réel (widget natif, permissions, fuseau horaire, dérive d'horloge) reste **non vérifié**. | `[NON MESURABLE]` ici |
+| 13.10.2 | Le fuseau d'exécution est **UTC** dans le sandbox. Les clôtures temporelles T−10 n'ont pas été éprouvées sur un fuseau non entier. | `[NON MESURABLE]` ici |
+| 13.10.3 | Les contre-épreuves d'attribution (CP-14 à CP-18) portent sur **une** configuration chacune, sur **un** dépôt SQLite temporaire. Elles ne prétendent pas couvrir l'infinité des collisions d'identité possibles. | `[NON MESURABLE]` en général |
+| 13.10.4 | `ResultatOfficielRepository` est un **singleton en mémoire** : l'isolation entre tests repose sur `viderPourTest()`. Une exécution en parallèle dans le **même** processus partagerait cet état. | `[MESURÉ]` — `viderPourTest()` est appelé en `setUp` |
+| 13.10.5 | Le journal de clôture à **+5822** tests (É8) **n'existe pas** dans cet environnement. Il n'a **pas** été reconstruit. | `[MESURÉ]` — absence constatée |
+| 13.10.6 | Le **défaut de rapprochement** est corrigé et éprouvé, mais **l'immensité des combinaisons** (hippodrome, discipline, multi-jours) n'est pas couverte exhaustivement. | `[HYPOTHÈSE]` de robustesse |
+
+## 13.11 — État final du LOT 3 — révision R16
+
+`[DÉCLARÉ]` Voir le bloc de résultats du §13.9 pour les valeurs mesurées.
+**Aucune migration SQLite, aucune purge, aucun second moteur, aucune
+architecture parallèle, aucune branche secondaire.** L'IA historique (19
+critères, formules, poids, descente de gradient, seuils, TOP3 learning, ELO,
+calibration, normalisation, apprentissage), le moteur de résolution des gains,
+`VerdictGain`, la garde architecturale B0/1, le déclencheur T−10 et les règles
+de conservation sont **intacts**.
+
+**`[DÉCLARÉ]` LOT 4 non engagé.** É10, É11 et É12 non commencés. BLOC 2 et
+BLOC 3 non engagés. Widget Android natif non touché.
+
+**Fin §13.**

@@ -4121,3 +4121,117 @@ d'horloge d'appareil. Ces points restent inscrits au §9.9 de la checklist et
 relèvent du BLOC 3 (vérification sur appareil réel).
 
 **Fin ARB-55.**
+
+---
+
+## ARB-56 — É10 du LOT 4 RENFORCÉE : vérification approfondie de bout en bout des LOTS 1, 2 et 3
+
+**Statut** : `[DÉCIDÉ]` — décision utilisateur du 10 décembre 2026.
+**Référence de recherche** : `ARB-56` · `É10 RENFORCÉE` · `LOT 4`.
+**Portée** : **documentaire et méthodologique**. Cet arbitrage **ne réalise
+rien** du LOT 4 et **n'engage aucune étape**.
+
+### ARB-56.1 — Le constat qui motive la décision
+
+`[MESURÉ]` L'analyse indépendante du ZIP GitHub du LOT 3 a établi que des
+défauts réels avaient survécu à une clôture pourtant déclarée « validée par la
+suite complète ». Quatre défauts applicatifs (**D1** à **D4**) et un défaut de
+rapprochement des identités de course n'ont été mis au jour qu'**après** la
+clôture, par une relecture externe — pas par les tests du projet.
+
+`[DÉRIVÉ]` La conclusion n'est pas que les tests étaient faux, mais qu'ils
+**mesuraient les services sans mesurer leur consommation réelle**. Un service
+correct et un affichage incorrect peuvent coexister avec une suite entièrement
+verte.
+
+### ARB-56.2 — La décision
+
+`[DÉCIDÉ]` L'étape **É10** du **LOT 4** est **renforcée** et porte désormais
+explicitement :
+
+> « **Vérification approfondie de bout en bout des LOTS 1, 2 et 3 du
+> chantier 56.** »
+
+Cette vérification :
+
+1. est réalisée **dès le démarrage du LOT 4** ;
+2. intervient **après** la correction définitive du LOT 3, sa validation
+   complète, la sauvegarde générale, la synchronisation GitHub et la
+   vérification indépendante du nouveau ZIP ;
+3. est **terminée avant** tout engagement d'**É11** (performances et stockage) ;
+4. **ne constitue pas un nouveau chantier parallèle** : elle **fait partie
+   intégrante d'É10** et n'ajoute aucune étape à la séquence
+   `É0 → É1 → É4 → É2 → É3 → É5 → É6 → É7 → É8 → É9 → É10 → É11 → É12`.
+
+### ARB-56.3 — Nouvelle méthode de validation obligatoire
+
+`[DÉCIDÉ]` **La réussite des tests unitaires ne suffit plus** à déclarer une
+fonctionnalité conforme. Pour chaque exigence concernée, la **chaîne réelle de
+fonctionnement** doit être vérifiée :
+
+```
+Acquisition → identification → persistance → lecture → calcul
+            → transmission → agrégation → affichage ou action finale
+```
+
+La chaîne est adaptée à la nature de la fonctionnalité. Deux corollaires :
+
+- un **service interne** doit être validé jusqu'à son **véritable consommateur
+  de production** ;
+- un **affichage utilisateur** doit être validé jusqu'aux **valeurs réellement
+  présentées**.
+
+Sont explicitement recherchés : services présents mais jamais utilisés ;
+fonctionnalités déclarées terminées mais non raccordées ; incompatibilités
+d'identifiants ; données perdues entre deux services ; paramètres ignorés ;
+valeurs calculées mais non exploitées ; valeurs affichées incorrectes ;
+dénominateurs incorrects ; données indisponibles présentées comme des résultats
+nuls ; références temporelles incohérentes ; harnais ne reproduisant pas le
+comportement réel ; tests verts ne démontrant pas leur exigence.
+
+### ARB-56.4 — Pertinence des contre-épreuves
+
+`[DÉCIDÉ]` Les preuves existantes sont **réutilisées** lorsqu'elles couvrent
+réellement l'exigence ; aucun test n'est multiplié artificiellement. Lorsque la
+pertinence d'une contre-épreuve n'est pas démontrée, une **mutation temporaire
+ciblée** est utilisée pour vérifier qu'elle détecte effectivement le défaut
+qu'elle doit empêcher, puis le code est **immédiatement restauré** et **aucune
+mutation n'est conservée**. Aucun mécanisme protégé n'est modifié dans le seul
+but de réaliser une mutation.
+
+`[DÉCIDÉ]` Il est **interdit de prétendre** avoir testé l'intégralité des
+comportements possibles à partir de quelques scénarios. Les limites des
+validations Dart, SQLite, Flutter, widgets et **Android réel** sont
+**distinguées** et déclarées.
+
+### ARB-56.5 — Correction et stabilisation avant É11
+
+`[DÉCIDÉ]` Les défauts **réellement démontrés** pendant É10 sont corrigés avant
+de poursuivre, **une correction à la fois**, avec tests ciblés,
+contre-épreuves pertinentes, suite complète de non-régression, analyse statique,
+actualisation documentaire et stabilisation. Les LOTS 1, 2 et 3 ne sont **pas
+recommencés arbitrairement** ; aucun mécanisme correct n'est modifié **sans
+défaut démontré**.
+
+`[DÉCIDÉ]` **É11 ne commence qu'après validation d'É10. É12 n'intervient
+qu'après validation d'É11.**
+
+### ARB-56.6 — Ce que cette vérification ne remplace pas
+
+`[DÉCIDÉ]` La vérification approfondie reste **limitée au chantier 56**. Elle
+**ne remplace pas** l'audit global des 100 % de l'application prévu au
+**BLOC 3**, ni la campagne de tests sur 10 jours, ni les validations **Android
+réelles**.
+
+### ARB-56.7 — Protections maintenues
+
+`[DÉCIDÉ]` Cet arbitrage **ne modifie aucune** protection absolue : 19 critères,
+formules, poids (Σ bruts = 1,26), descente de gradient, seuils, TOP3 learning,
+ELO, calibration, normalisation, apprentissage, moteur de résolution des gains,
+`VerdictGain`, garde architecturale B0/1, déclencheur T−10, mécanismes de
+restauration, règles de conservation. **β = 1**, **λ = 0**, **18 coefficients
+externes non activés**, **R = 30 min**, **`_maxPronostics` = 600**,
+**`_maxPronosticsAge` = 90**, **`kPurgeE1CActivee = false`**, **aucune migration
+SQLite**, **aucun second moteur**, **aucune branche secondaire**.
+
+**Fin ARB-56.**
