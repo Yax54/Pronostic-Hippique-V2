@@ -215,7 +215,7 @@ void main() {
     final ResultatCloture r = await cloturer(c, instant: kInstantReference);
     //   Une course encore ouverte ne pose AUCUN verrou : c'est `encoreOuvert`.
     //   On vérifie donc l'inverse de ce que produirait un déclencheur forcé.
-    expect(r.issues['R${kReunion}/C$kCourse'], IssueCloture.encoreOuvert);
+    expect(r.issues['R$kReunion/C$kCourse'], IssueCloture.encoreOuvert);
     expect(await compter('c56_verrou'), 0,
         reason: 'aucun verrou ne doit être posé avant T−10');
 
@@ -239,13 +239,13 @@ void main() {
     final DateTime instantCloture =
         kInstantReference.add(const Duration(minutes: 25));
     final ResultatCloture r = await cloturer(c, instant: instantCloture);
-    expect(r.issues['R${kReunion}/C$kCourse'], IssueCloture.verrouPose,
+    expect(r.issues['R$kReunion/C$kCourse'], IssueCloture.verrouPose,
         reason: 'le verrou doit être réellement posé');
     expect(await compter('c56_verrou'), 1,
         reason: 'le verrou existe : ce n\'est donc PAS un manquement');
 
     //   Le retard est MESURÉ et PUBLIÉ par le service de production.
-    final Duration? retard = r.retards['R${kReunion}/C$kCourse'];
+    final Duration? retard = r.retards['R$kReunion/C$kCourse'];
     expect(retard, isNotNull);
     expect(retard!.inMinutes, 5,
         reason: 'le retard réel doit être publié, jamais absorbé');

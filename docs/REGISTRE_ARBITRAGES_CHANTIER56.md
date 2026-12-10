@@ -4022,3 +4022,102 @@ spécifique** au widget. **Aucune nouvelle investigation.**
 ## 54.4 — Clôture
 
 **Cet arbitrage est enregistré.** Il ne bloque plus la clôture du LOT 3.
+
+---
+
+## ARB-55 — CONTRE-ÉPREUVE DU VERROUILLAGE NORMAL À T−10 (révision R15)
+
+**Date** : 10 décembre 2026.
+**Origine** : réserve §10.5 de `CHECKLIST_LOT3_CHANTIER56.md`, seule réserve
+subsistante du LOT 3.
+**Portée** : **aucune décision nouvelle**. Cet arbitrage **constate** une
+propriété du mécanisme existant et la **fige par un test**. Il ne modifie ni
+règle, ni seuil, ni formulaire.
+
+### ARB-55.1 — Le défaut de couverture, et sa cause exacte
+
+`[DÉRIVÉ]` `VerdictVerrouillage.poseNormale` est défini par
+`!pose.isAfter(cible)` (`conservation_comparative_t0.dart`). Or
+`ClotureTemporellePronostic.appliquer` n'appelle `appliquerVerrou` que si
+`etatVerrouA(...) == EtatVerrouT10.verrouille`, c'est-à-dire si
+`!instant.isBefore(depart − 10 min)` (`raccordement_t10.dart:561`).
+
+Conséquence : le retard mesuré `instant − cible` est **toujours** `>= 0`. Donc
+`poseNormale` n'est atteignable **qu'à l'égalité exacte T−10**. Toute pose
+postérieure à la milliseconde près donne `poseRetardee`.
+
+La brique 6 ne couvrait que `poseRetardee` (CL-2) et l'absence de verrou
+(CL-1, CL-3, CL-4, CL-5). `poseNormale` n'était donc **produite par aucun
+test**.
+
+### ARB-55.2 — La décision retenue
+
+`[DÉCIDÉ]` **Ne rien modifier dans `lib/`**, et produire `poseNormale` par le
+**chemin de production réel**, appelé à `instant == depart − 10 min`.
+
+Justification : aucun défaut de comportement n'est démontré. Le mécanisme fait
+exactement ce que le contrat PMU-7 exige — il verrouille à l'égalité, refuse
+avant, et publie le retard après. Le défaut est un **défaut de couverture de
+test**, pas un défaut de code. Le §3 de la consigne interdit de modifier la
+production dans ce cas.
+
+### ARB-55.3 — Ancrage temporel : pourquoi `HH:30`
+
+`[DÉRIVÉ]` `ZtCourse.heureDateTime` construit un `DateTime` **local** à partir
+de `heure` (`HH:mm`) et `dateStr` (`ddmmyyyy`) ; les instants de verrou sont
+persistés en **UTC**.
+
+Pour que l'égalité T−10 survive à la conversion, le départ doit porter une
+heure ronde : tout décalage de fuseau terrestre est un multiple entier de
+15 min, donc `HH:30 − 10 min = HH:20` reste une minute entière dans les deux
+référentiels, sans seconde parasite.
+
+`[DÉCIDÉ]` Le choix de `HH:30` est un **ancrage de test**, pas une tolérance
+introduite dans la production. Une heure arbitraire (`HH:47`) aurait rendu la
+preuve dépendante du fuseau d'exécution, donc fragile.
+
+### ARB-55.4 — Interdictions respectées
+
+- **Aucun verrou inséré à la main** dans `c56_verrou` ; l'unique écriture
+  provient de `RaccordementT10.appliquerVerrou`.
+- **`kFenetreVerrouillageT10` non modifié, non recopié** : importé depuis
+  `lecture_externe_t0.dart`.
+- **Aucune tolérance temporelle** : l'égalité admise est celle du contrat
+  PMU-7, pas un epsilon.
+- **Aucune heure de départ inventée** : le test vérifie explicitement que
+  `heureDateTime` n'est pas la sentinelle `kAnneeSentinelleDepart`.
+- **Aucun mécanisme protégé touché** : ni déclencheur, ni règles de
+  verrouillage, ni replanification, ni reprise, ni données historiques.
+- **Aucune migration SQLite.**
+- **Aucun code de production modifié.**
+
+### ARB-55.5 — Preuves `[MESURÉ]`
+
+Trace de production observée lors de la contre-épreuve :
+
+```
+[ClotureT10] R6/C3 → verrouPose · verrou T−10 POSÉ à « 2026-12-10T12:20:00.000Z »
+              (cible « 2026-12-10T12:20:00.000Z »)
+[ClotureT10] R6/C3 → verrouDejaPose · verrou DÉJÀ POSÉ le « 2026-12-10T12:20:00.000Z »
+```
+
+Égalité exacte à la milliseconde entre `instant_verrouillage` et `cible_t10`.
+
+Propriétés vérifiées : pose effective (`verrouPose`, `verrousPoses == 1`,
+`retards[...] == Duration.zero`), persistance (`COUNT(c56_verrou) == 1`,
+`etat == 'verrouille'`), concordance relue **en base**, qualification
+`poseNormale` (et `isNot` sur les trois autres valeurs), stabilité
+(`empreinte`, `contenu`, `version_contenu`, `instant_t0` identiques),
+absence de recalcul rétroactif (`COUNT(c56_pronostic_initial)` inchangé,
+`COUNT(c56_actualisation)` inchangé, seconde clôture ⇒ `verrouDejaPose` avec
+conservation de l'instant d'origine).
+
+### ARB-55.6 — Limite reconnue
+
+`[NON MESURABLE]` La contre-épreuve prouve `poseNormale` pour **une** course,
+sur **un** fuseau (UTC dans le sandbox), à **une** exécution. Elle ne démontre
+ni la reproductibilité sur un fuseau non entier, ni la tenue face à une dérive
+d'horloge d'appareil. Ces points restent inscrits au §9.9 de la checklist et
+relèvent du BLOC 3 (vérification sur appareil réel).
+
+**Fin ARB-55.**

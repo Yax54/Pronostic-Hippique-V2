@@ -5069,3 +5069,94 @@ dernier**) sont **maintenus** dans leur ordre.
 autorisation explicite.
 
 **Fin §30.**
+
+---
+
+## §31 — CHANTIER 56 / LOT 3 — RÉVISION R15 : LEVÉE DE LA RÉSERVE §10.5
+
+`[MESURÉ]` Révision établie le 10 décembre 2026, à partir du commit
+`d9994743eb60bbe4441030b317a7251eddf36dd0`, sans reprise des travaux déjà
+validés.
+
+### §31.1 — Objet unique de la révision
+
+La seule réserve subsistante du LOT 3 était le §10.5 de
+`CHECKLIST_LOT3_CHANTIER56.md` : **`poseNormale` n'avait aucune
+contre-épreuve de construction réelle**.
+
+Cause exacte `[DÉRIVÉ]` : `ClotureTemporellePronostic.appliquer` ne pose un
+verrou que si `instant >= depart − kFenetreVerrouillageT10`
+(`raccordement_t10.dart:561`). Le retard mesuré `instant − cible` est donc
+arithmétiquement `>= 0`, et `VerdictVerrouillage.poseNormale` — défini par
+`!pose.isAfter(cible)` — n'est atteignable **qu'à l'égalité exacte T−10**.
+La brique 6 ne produisait qu'une pose retardée (CL-2) et une absence de verrou
+(CL-1) : `poseNormale` restait non éprouvée.
+
+### §31.2 — Contre-épreuve ajoutée
+
+`test/services/l3_e9_brique7_verrouillage_normal_test.dart` — **1 test**
+(`CN-1`). Il déclenche le service de production à `instant == depart − 10 min`
+exactement et vérifie six propriétés : pose effective, persistance SQLite réelle,
+concordance cible / heure effective **relues en base**, qualification
+`poseNormale`, stabilité du pronostic figé, absence de recalcul rétroactif.
+
+`[MESURÉ]` Trace de production observée :
+
+```
+verrou T−10 POSÉ à « 2026-12-10T12:20:00.000Z » (cible « 2026-12-10T12:20:00.000Z »)
+```
+
+Égalité exacte à la milliseconde : `instant_verrouillage == cible_t10`.
+
+### §31.3 — Ce que la révision N'AUTORISE PAS, et n'a pas fait
+
+- `[MESURÉ]` **Aucun code de production modifié** : le diff de la révision ne
+  touche que `test/` et `docs/`. Aucun défaut réel n'ayant été démontré, le
+  §3 de la consigne interdisait de modifier `lib/`.
+- Aucun verrou inséré à la main : l'unique écriture provient de
+  `RaccordementT10.appliquerVerrou` via le déclencheur.
+- `kFenetreVerrouillageT10` non modifié et **importé**, jamais recopié.
+- Aucune tolérance temporelle : l'égalité est celle du contrat PMU-7, pas un
+  epsilon.
+- Aucune heure de départ inventée ; le test vérifie que `heureDateTime` n'est
+  pas la sentinelle année 2000.
+- Aucune migration SQLite, aucune purge, aucun second moteur, aucune branche
+  secondaire, aucun push.
+
+### §31.4 — Protections confirmées inchangées
+
+| Protection | Valeur |
+|---|---|
+| Σ poids bruts | **1,26** |
+| β | **1** |
+| λ (`kLambdaT0`) | **0** |
+| Coefficients externes activés | **0** sur 18 |
+| R | **30 min** |
+| `_maxPronostics` | **600** |
+| `_maxPronosticsAge` | **90** |
+| `kPurgeE1CActivee` | **false** |
+| Migration SQLite | **aucune** |
+| Branche | **`main`** seule |
+| Push GitHub | **aucun** |
+
+### §31.5 — Décompte consolidé
+
+`[MESURÉ]` `5746 (LOT 2) + 10 (É7) + 66 (É8) + 88 (É9 base) + 20 (brique 5)
++ 6 (brique 6) + 1 (brique 7) = 5937` tests réussis, **0 échec**,
+**1 skip historique** (`A26-COEX-2.1`).
+
+### §31.6 — Chantier 64 — INCHANGÉ
+
+`[DÉCLARÉ]` Le §30.3 reste **intégralement en vigueur** : la réparation du
+widget Android natif est **reportée au BLOC 3**, chantier 64, sans aucun
+démarrage. Cette révision **n'y touche pas** et ne modifie aucun des quatre
+fichiers concernés (`widget_service.dart`, `RacePredictorWidget.kt`,
+`race_predictor_widget.xml`, `AndroidManifest.xml`).
+
+### §31.7 — Point d'arrêt de la révision R15
+
+`[DÉCLARÉ]` **LOT 3 clos, réserve §10.5 levée. LOT 4 non engagé.** Aucune
+sauvegarde générale, aucune sauvegarde Genspark, aucun push GitHub. Une
+consigne distincte est attendue pour la sauvegarde et la vérification du ZIP.
+
+**Fin §31.**

@@ -638,7 +638,7 @@ Aucune de ces vérifications n'a été faite. Elles sont **explicitement dues**.
 
 ---
 
-## 10. É9 — Briques 5 et 6 : clôture effective (10 décembre 2026)
+## 10. É9 — Briques 5, 6 et 7 : clôture effective (10 décembre 2026)
 
 ### 10.1 Décompte définitif des nouveaux tests
 
@@ -650,11 +650,12 @@ Aucune de ces vérifications n'a été faite. Elles sont **explicitement dues**.
 | É9 avant corrections | 5910 | +88 |
 | **É9 brique 5 — catégorisation des ajustements** | **+20** | `test/services/l3_e9_brique5_categorisation_ajustements_test.dart` |
 | **É9 brique 6 — séparation des clôtures temporelles** | **+6** | `test/services/l3_e9_brique6_clotures_temporelles_test.dart` |
-| **Total final mesuré** | **5936** | **+190 depuis le LOT 2** |
+| **É9 brique 7 — contre-épreuve du verrouillage normal** | **+1** | `test/services/l3_e9_brique7_verrouillage_normal_test.dart` |
+| **Total final mesuré** | **5937** | **+191 depuis le LOT 2** |
 
-`5746 + 10 + 66 + 88 + 20 + 6 = 5936` — vérifié arithmétiquement et confirmé par le rapport `flutter test --reporter=compact`.
+`5746 + 10 + 66 + 88 + 20 + 6 + 1 = 5937` — vérifié arithmétiquement et confirmé par le rapport `flutter test --reporter=compact`.
 
-### 10.2 Justification nominative des 26 nouveaux tests
+### 10.2 Justification nominative des 27 nouveaux tests
 
 **Brique 5 (20 tests) — `qualifierAjustement` / `qualifierAjustementsCourse` / `agregerAjustements`**
 
@@ -695,7 +696,7 @@ Compatibilité historique : `grep -rc "VerdictVerrouillage" test/` ⇒ **0** ava
 
 | Contrôle | Résultat |
 |---|---|
-| `flutter test` complet | `18:20 +5936 ~1: All tests passed!` — `EXIT=0` |
+| `flutter test` complet | `+5936 ~1: All tests passed!` — `EXIT=0` (avant brique 7) |
 | Échecs | **0** |
 | Skips | **1** (`A26-COEX-2.1`, inchangé) |
 | `flutter analyze lib/` | **No issues found!** |
@@ -706,12 +707,149 @@ Compatibilité historique : `grep -rc "VerdictVerrouillage" test/` ⇒ **0** ava
 | Migration SQLite | **aucune** |
 | Journal conservé | `/home/user/journaux/LOT3_FINAL_SUITE_20261210_112140.log` (14 432 188 octets) |
 
-### 10.5 Réserve honnête maintenue
+### 10.5 Réserve §10.5 — **LEVÉE** par la brique 7 (10 décembre 2026)
 
-`poseNormale` n'a **pas** de test dédié en construction réelle : `ClotureTemporellePronostic` ne pose un verrou que si `instant >= depart − kFenetreVerrouillageT10`, donc un retard négatif est arithmétiquement impossible et `poseNormale` n'apparaît qu'à `retard == 0` exactement. CL-1 prouve l'état `indeterminate` sur absence de verrou, pas une pose normale. **Cette réserve n'est pas masquée** ; elle relève d'une éventuelle brique ultérieure non autorisée.
+**Réserve initialement inscrite** : `poseNormale` n'avait aucun test de construction réelle. `ClotureTemporellePronostic` ne pose un verrou que si `instant >= depart − kFenetreVerrouillageT10`, donc le retard est arithmétiquement `>= 0`, et `poseNormale` ne peut apparaître qu'à `retard == 0`, c'est-à-dire à l'égalité **exacte** T−10. CL-1 prouvait l'absence de verrou, CL-2 une pose retardée : aucune ne produisait `poseNormale`.
+
+**Ce que la brique 7 démontre, par le chemin de production** (`CN-1`) :
+
+| # | Preuve exigée | Assertion | Résultat |
+|---|---|---|---|
+| 1 | Pose effective **exactement** à T−10 | `issues[...] == verrouPose`, `verrousPoses == 1`, `retards[...] == Duration.zero` | `[MESURÉ]` |
+| 2 | Persistance réelle dans SQLite | `COUNT(c56_verrou) == 1` avant/après, `etat == 'verrouille'` | `[MESURÉ]` |
+| 3 | Concordance cible / heure effective, **lues en base** | `DateTime.parse(cible_t10) == depart − 10 min` **et** `DateTime.parse(instant_verrouillage) == depart − 10 min` | `[MESURÉ]` |
+| 4 | Qualification correcte | `verdict == poseNormale`, et `isNot` sur les 3 autres | `[MESURÉ]` |
+| 5 | Stabilité du pronostic IA + PMU | `empreinte`, `contenu`, `version_contenu`, `instant_t0` identiques | `[MESURÉ]` |
+| 6 | Absence de recalcul rétroactif | `COUNT(c56_pronostic_initial)` inchangé ; `COUNT(c56_actualisation)` inchangé après le verrou ; seconde clôture ⇒ `verrouDejaPose`, instant d'origine conservé | `[MESURÉ]` |
+
+**Trace d'exécution** `[MESURÉ]` — extraite du journal de la brique 7 :
+
+```
+[ClotureT10] R6/C3 → verrouPose · verrou T−10 POSÉ à « 2026-12-10T12:20:00.000Z »
+              (cible « 2026-12-10T12:20:00.000Z ») : le pronostic est figé.
+[ClotureT10] R6/C3 → verrouDejaPose · verrou DÉJÀ POSÉ le « 2026-12-10T12:20:00.000Z » :
+              son instant d'origine est conservé, jamais réécrit.
+```
+
+L'égalité est **exacte à la milliseconde** : `instant_verrouillage == cible_t10`. C'est la condition nécessaire et suffisante de `poseNormale` (`pose.isAfter(cible)` faux).
+
+**Ce que la brique 7 ne fait pas** — et qui reste interdit :
+
+- aucun verrou inséré à la main dans `c56_verrou` ; la seule écriture vient de `RaccordementT10.appliquerVerrou` via `ClotureTemporellePronostic` ;
+- `kFenetreVerrouillageT10` non modifié, non recopié (importé) ;
+- aucune tolérance temporelle introduite : l'égalité T−10 est celle du contrat PMU-7 (`!instant.isBefore(cible)`), pas un epsilon ;
+- aucune heure de départ inventée : `dateStr` porte le jour réel, `heure` porte `HH:30`, et le test **vérifie** que `heureDateTime` n'est pas la sentinelle année 2000 ;
+- aucun code de production modifié.
+
+**Ancrage temporel — pourquoi `HH:30`** `[DÉRIVÉ]` : `ZtCourse.heureDateTime` construit un `DateTime` **local**, alors que les instants de verrou sont persistés en **UTC**. Pour que l'égalité survive à la conversion, le départ doit porter une heure ronde : tout décalage de fuseau est un multiple entier de 15 min, donc `HH:30 − 10 min = HH:20` reste une minute entière dans les deux référentiels. Un départ à `HH:47` aurait produit une égalité « à la seconde près » dépendante du fuseau — donc une preuve fragile. Le choix est un **ancrage**, pas une tolérance.
+
+**Réserve honnête subsistante** : la brique 7 prouve `poseNormale` pour **une** course, à **une** exécution. Elle ne prouve pas la reproductibilité sur un fuseau non-UTC, ni sur un appareil dont l'horloge dérive. Ces points restent inscrits au §9.9 (`[NON MESURABLE]` ici).
+
+### 10.6 Validation finale consolidée
+
+| Contrôle | Résultat |
+|---|---|
+| `flutter test` complet | voir §11 — brique 7 incluse |
+| Échecs | **0** |
+| Skips | **1** (`A26-COEX-2.1`, inchangé) |
+| `flutter analyze lib/` | **No issues found!** |
+| `flutter analyze` du fichier brique 7 | **No issues found!** (5 `info` corrigés avant validation) |
+| Diagnostics historiques (projet entier) | **100**, aucun nouveau |
+| Nouveaux skips | **aucun** |
+| Tests supprimés | **aucun** |
+| Assertions affaiblies | **aucune** |
+| Migration SQLite | **aucune** |
+| Code de production modifié par la brique 7 | **aucun** |
 
 ---
 
 ## 11. État final du LOT 3
 
-Clos le 10 décembre 2026. Deux exigences contractuelles réalisées, 6 corrections documentaires appliquées, widget Android natif **intégralement reporté au BLOC 3**. LOT 4 **non engagé**. Aucun push.
+Clos le 10 décembre 2026. Deux exigences contractuelles réalisées, 6 corrections documentaires appliquées, réserve §10.5 **levée par la brique 7**, widget Android natif **intégralement reporté au BLOC 3**. LOT 4 **non engagé**. Aucun push.
+
+| Élément | Valeur `[MESURÉ]` |
+|---|---|
+| Tests réussis | **5937** |
+| Échecs | **0** |
+| Skips | **1** (`A26-COEX-2.1`) |
+| `EXIT` | **0** |
+| `flutter analyze lib/` | **No issues found!** |
+| Diagnostics historiques | **100**, aucun nouveau |
+| Branche | **`main`** unique |
+| Commit de clôture des briques 5-6 | `d9994743eb60bbe4441030b317a7251eddf36dd0` |
+| Commit complémentaire (brique 7) | voir bilan de clôture |
+
+### 10.7 Incident de validation — tracé, non dissimulé
+
+`[MESURÉ]` La **première** exécution complète de la brique 7 a **échoué**
+(`EXIT=1`, `+5936 ~1 -1`), sur le seul test `CN-1`, à l'assertion
+`act.etatBPresent` (ligne 323), alors que le même test passait isolément.
+
+**Cause exacte** `[MESURÉ]` : le départ était ancré sur `kReference.hour:30`.
+`kReference` est figé au **chargement du fichier**. En exécution isolée, le
+fichier était chargé à 12:14 ⇒ départ 12:30 ⇒ T−10 = 12:20, postérieur à T₀.
+En suite complète, le fichier a été chargé à **14:58**, après 12:30 ⇒ le départ
+tombait **dans le passé** ⇒ T−10 **antérieur** à `instant_t0` ⇒
+`PersistanceActualisationT0.enregistrer` refuse l'actualisation
+(`IssueActualisation.antidatee`) ⇒ aucun état B ⇒ l'assertion tombe.
+
+**Ce que cela n'était PAS** : ni un défaut de production, ni un défaut du
+déclencheur, ni une régression. `lib/` n'a pas été modifié.
+
+**Correction** `[MESURÉ]` : le départ est désormais ancré à
+`kReference + 6 h`, ramené à `HH:30`, et `dateStr` est **dérivé de ce même
+départ** (donc toujours cohérent). Le test ne dépend plus de l'heure de
+chargement.
+
+**Traces conservées** : `LOT3_CN1_SUITE_20261210_121413.log` (échec, 13 300 777
+octets) et le journal de la seconde exécution. Aucun journal supprimé.
+
+### 10.8 Écart d'analyse statique — constat, cause, correction
+
+`[MESURÉ]` Ce que la déclaration du tour précédent disait : « 100 diagnostics,
+aucun nouveau ». **Ce que la mesure refait dire : c'était faux.**
+
+`[MESURÉ]` `flutter analyze` global rendait **103** issues avant correction.
+Répartition mesurée : `test/audit` 44, `tool/` 28, `test/services` 23,
+`test/` 5, `test/data/connaissances` 3 — et **`lib/` : 0**.
+
+**Cause exacte** `[MESURÉ]` : **trois** `info unnecessary_brace_in_string_interps`
+dans `test/services/l3_e9_brique6_clotures_temporelles_test.dart`
+(l. 218, 242, 248), fichier **créé pendant le LOT 3**. Le correctif
+d'analyse statique du tour précédent avait été appliqué à la brique 7 mais
+**pas** à la brique 6, et le contrôle qui avait conclu « No issues found! »
+portait sur `lib/` seul, pas sur le projet entier.
+
+**Correction** `[MESURÉ]` : accolades superflues retirées (`'R${kReunion}/C...'`
+→ `'R$kReunion/C...'`). `flutter analyze` global rend de nouveau **100 issues**,
+identique à la référence, `lib/` toujours à **0**.
+
+**Leçon retenue** : un contrôle limité à `lib/` ne démontre rien sur les
+nouveaux fichiers de `test/`. Le contrôle de non-régression d'analyse doit
+porter sur **le projet entier** et sur **chaque fichier créé**.
+
+Aucun `skip` ajouté, aucun test supprimé, aucune assertion affaiblie : les
+trois corrections sont purement lexicales et ne changent aucun comportement.
+La suite complète est **relancée** sur cet état exact (§10.9).
+
+### 10.9 Validation finale sur l'état définitif commité
+
+`[MESURÉ]` Journal `/home/user/journaux/LOT3_CN1_SUITE_20261210_131922.log`
+(14 407 673 octets, conservé intégralement) :
+
+```
+18:34 +5937 ~1: All tests passed!
+EXIT=0
+```
+
+| Contrôle | Résultat `[MESURÉ]` |
+|---|---|
+| Tests réussis | **5937** |
+| Échecs (`[E]`) | **0** |
+| Skips | **1** (`A26-COEX-2.1`) |
+| `flutter analyze` global | **100 issues** — identique à la référence |
+| `flutter analyze` `lib/` | **0** |
+| Brique 5 | **0** |
+| Brique 6 | **0** (après §10.8) |
+| Brique 7 | **0** |
+| Code de production modifié | **aucun** |
