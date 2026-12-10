@@ -388,6 +388,156 @@ class MouvementsClassement {
   }
 }
 
+/// Sens de lecture d'un indicateur de performance.
+///
+/// ★ POURQUOI CE TYPE EXISTE, ET POURQUOI IL EST OBLIGATOIRE.
+///
+///   Les indicateurs n'ont pas tous le même sens. `indicateurTopN` et
+///   `indicateurPremierCheval` rendent une valeur où **plus grand est
+///   meilleur** ; `indicateurRangMoyen` rend un RANG, où **plus petit est
+///   meilleur**. Comparer les deux avec la même règle de signe produirait une
+///   qualification INVERSÉE : un ajustement qui améliore le rang moyen (donc
+///   le fait BAISSER) serait déclaré « défavorable ».
+///
+///   Le sens est donc DÉCLARÉ par l'appelant, en même temps que l'indicateur.
+///   Il n'est jamais deviné, et il n'existe aucun cas par défaut : les deux
+///   valeurs doivent être nommées.
+enum SensPerformance {
+  /// Une valeur SUPÉRIEURE est une meilleure performance.
+  superieurEstMeilleur,
+
+  /// Une valeur INFÉRIEURE est une meilleure performance (`indicateurRangMoyen`).
+  inferieurEstMeilleur,
+}
+
+/// Qualification d'un ajustement, POUR UN INDICATEUR DONNÉ.
+///
+/// ★ EXIGENCE CONTRACTUELLE : §5.5 du plan fonctionnel (l. 806-809) demande le
+///   nombre d'ajustements « bénéfiques », « défavorables » et « sans effet ».
+///   Voir ARB-52.
+///
+/// ⚠️ IL N'Y A AUCUN SCORE GLOBAL, AUCUNE PONDÉRATION, AUCUNE NOTE.
+///    La qualification est PAR INDICATEUR et ne s'agrège jamais en une valeur
+///    unique : un ajustement peut améliorer le TOP3 ET dégrader le TOP1, et les
+///    deux qualifications coexistent sans être réconciliées de force.
+///
+/// ⚠️ AUCUN SEUIL. La règle est celle du SIGNE de `P(S) − P(B)`, après
+///    application du [SensPerformance] déclaré. Pas de `0,01`, pas de
+///    « marge significative », pas de bande morte : ce serait un seuil inventé.
+///
+/// ⚠️ ÉVOLUTION DU CLASSEMENT ≠ AMÉLIORATION DE PERFORMANCE. Un cheval qui
+///    monte de trois places ne rend pas le pronostic meilleur : seule la
+///    variation d'un indicateur rapporté au RÉSULTAT OFFICIEL AUTHENTIQUE
+///    qualifie un ajustement. Les mouvements de classement sont mesurés par
+///    `MouvementsClassement` / `AmplitudeVariations`, qui ne concluent RIEN sur
+///    la performance.
+enum QualificationAjustement {
+  /// La performance mesurée s'est AMÉLIORÉE.
+  benefique,
+
+  /// La performance mesurée s'est DÉGRADÉE.
+  defavorable,
+
+  /// La performance mesurée est STRICTEMENT IDENTIQUE.
+  ///
+  /// ⚠️ Ce n'est PAS une absence d'information : les deux valeurs existent,
+  ///    et elles sont égales. Distinct de [nonEvaluable].
+  sansEffet,
+
+  /// Au moins une des deux valeurs MANQUE : on ne peut pas conclure.
+  ///
+  /// ⚠️ Ce n'est PAS « sans effet ». Rendre `sansEffet` faute de données
+  ///    reviendrait à compter une égalité qui n'a jamais été mesurée.
+  nonEvaluable,
+}
+
+/// Le résultat de la qualification d'UN ajustement, pour UN indicateur.
+///
+/// ★ Les DEUX valeurs mesurées sont publiées avec la qualification : sans
+///   elles, la qualification ne serait pas vérifiable. Un lecteur doit pouvoir
+///   refaire `P(S) − P(B)` lui-même.
+class AjustementQualifie {
+  const AjustementQualifie({
+    required this.libelleIndicateur,
+    required this.sens,
+    required this.valeurB,
+    required this.valeurS,
+    required this.qualification,
+    required this.motif,
+  });
+
+  /// Nom de l'indicateur tel qu'il doit être lu par l'utilisateur.
+  final String libelleIndicateur;
+
+  /// Sens de lecture DÉCLARÉ pour cet indicateur.
+  final SensPerformance sens;
+
+  /// `P(B)` — performance de l'IA initiale. `null` si non mesurable.
+  final double? valeurB;
+
+  /// `P(S)` — performance de l'IA + PMU. `null` si non mesurable.
+  final double? valeurS;
+
+  final QualificationAjustement qualification;
+
+  /// Motif lisible, jamais vide. Pour [QualificationAjustement.nonEvaluable],
+  /// il nomme LAQUELLE des deux valeurs manque.
+  final String motif;
+
+  /// `P(S) − P(B)`, ou `null` si l'une des deux valeurs manque.
+  double? get difference =>
+      (valeurB == null || valeurS == null) ? null : valeurS! - valeurB!;
+
+  @override
+  String toString() => 'AjustementQualifie($libelleIndicateur, '
+      'B=$valeurB, S=$valeurS, ${qualification.name}, ${sens.name})';
+}
+
+/// Décompte des ajustements pour UN indicateur.
+///
+/// ⚠️ Les effectifs sont publiés AVEC les catégories, et `nonEvaluable` n'est
+///    jamais fondu dans `sansEffet`.
+class BilanAjustements {
+  const BilanAjustements({
+    required this.libelleIndicateur,
+    required this.sens,
+    required this.nbBenefiques,
+    required this.nbDefavorables,
+    required this.nbSansEffet,
+    required this.nbNonEvaluables,
+  });
+
+  final String libelleIndicateur;
+  final SensPerformance sens;
+
+  final int nbBenefiques;
+  final int nbDefavorables;
+  final int nbSansEffet;
+  final int nbNonEvaluables;
+
+  /// Courses réellement CONCLUES : les non-évaluables sont exclues.
+  ///
+  /// ⚠️ Dénominateur des taux, jamais le total examiné.
+  int get nbEvalues => nbBenefiques + nbDefavorables + nbSansEffet;
+
+  /// Toutes les courses soumises, évaluables ou non.
+  int get nbExamines => nbEvalues + nbNonEvaluables;
+
+  /// Proportion de bénéfiques parmi les courses ÉVALUÉES. `null` si aucune.
+  double? get tauxBenefiques =>
+      nbEvalues > 0 ? nbBenefiques / nbEvalues : null;
+
+  double? get tauxDefavorables =>
+      nbEvalues > 0 ? nbDefavorables / nbEvalues : null;
+
+  double? get tauxSansEffet => nbEvalues > 0 ? nbSansEffet / nbEvalues : null;
+
+  @override
+  String toString() => 'BilanAjustements($libelleIndicateur, '
+      'bénéfiques=$nbBenefiques, défavorables=$nbDefavorables, '
+      'sansEffet=$nbSansEffet, nonÉvaluables=$nbNonEvaluables)';
+}
+
 class StatistiquesComparatives {
   StatistiquesComparatives({required DepotSqlite depot}) : _depot = depot;
 
@@ -1008,6 +1158,263 @@ class StatistiquesComparatives {
       ordreIdentique: identique,
       champIdentique: entrees.isEmpty && sorties.isEmpty,
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  //  4.bis · CATÉGORISATION DES AJUSTEMENTS — §5.5, ARB-52
+  //
+  //  ★ CE QUE CETTE SECTION FAIT, ET RIEN DE PLUS.
+  //  Elle qualifie, POUR UN INDICATEUR DONNÉ, l'effet d'un ajustement sur la
+  //  PERFORMANCE RÉELLEMENT MESURÉE. Elle ne calcule aucune performance : les
+  //  deux valeurs `P(B)` et `P(S)` lui sont FOURNIES, ou sont obtenues par un
+  //  indicateur déjà existant (`indicateurTopN`, `indicateurPremierCheval`,
+  //  `indicateurRangMoyen`) appliqué aux états réellement conservés.
+  //
+  //  ⚠️ ELLE N'ÉCRIT RIEN, NE MODIFIE AUCUN POIDS, NE TOUCHE À AUCUN SEUIL.
+  //     C'est une statistique d'OBSERVATION. L'apprentissage n'en dépend pas.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Qualifie l'effet d'un ajustement sur UN indicateur, à partir des deux
+  /// valeurs déjà mesurées.
+  ///
+  /// `[DÉCIDÉ]` La règle est celle du **signe** de `P(S) − P(B)`, après
+  /// application du [sens] **déclaré**. **Aucun seuil** n'intervient :
+  /// l'égalité est l'égalité exacte des `double` mesurés, telle que la produit
+  /// l'arithmétique du moteur. On ne qualifie pas « presque égal ».
+  ///
+  /// ⚠️ Le `sens` est un paramètre OBLIGATOIRE, sans valeur par défaut. C'est
+  ///    délibéré : `indicateurRangMoyen` s'améliore quand sa valeur BAISSE, et
+  ///    un sens supposé produirait une qualification inversée, silencieusement.
+  static AjustementQualifie qualifierAjustement({
+    required String libelleIndicateur,
+    required SensPerformance sens,
+    required double? valeurB,
+    required double? valeurS,
+  }) {
+    // ── ① NON ÉVALUABLE : une des deux valeurs manque. ──────────────────
+    //
+    //  ⚠️ On NOMME laquelle. Dire « données insuffisantes » sans dire quoi
+    //     interdirait de savoir si le défaut est côté B ou côté S.
+    if (valeurB == null || valeurS == null) {
+      final String manque;
+      if (valeurB == null && valeurS == null) {
+        manque = 'P(B) et P(S) manquent';
+      } else if (valeurB == null) {
+        manque = 'P(B) manque (IA initiale non mesurable)';
+      } else {
+        manque = 'P(S) manque (IA + PMU non mesurable)';
+      }
+      return AjustementQualifie(
+        libelleIndicateur: libelleIndicateur,
+        sens: sens,
+        valeurB: valeurB,
+        valeurS: valeurS,
+        qualification: QualificationAjustement.nonEvaluable,
+        motif: '$libelleIndicateur : non évaluable — $manque.',
+      );
+    }
+
+    final double difference = valeurS - valeurB;
+
+    // ── ② SANS EFFET : égalité STRICTE. ─────────────────────────────────
+    //
+    //  ⚠️ Aucune tolérance. Une tolérance fixerait un seuil, et un seuil est
+    //     précisément ce que le contrat interdit d'inventer. Si deux valeurs
+    //     sont numériquement égales, elles le sont ; sinon la différence est
+    //     publiée telle qu'elle est mesurée.
+    if (difference == 0.0) {
+      return AjustementQualifie(
+        libelleIndicateur: libelleIndicateur,
+        sens: sens,
+        valeurB: valeurB,
+        valeurS: valeurS,
+        qualification: QualificationAjustement.sansEffet,
+        motif: '$libelleIndicateur : sans effet — P(S) = P(B) = $valeurB.',
+      );
+    }
+
+    // ── ③ BÉNÉFIQUE ou DÉFAVORABLE : le signe, APRÈS application du sens. ──
+    //
+    //  ★ C'EST ICI QUE LE SENS COMPTE, ET NULLE PART AILLEURS.
+    //    · superieurEstMeilleur : une différence POSITIVE améliore.
+    //    · inferieurEstMeilleur : une différence NÉGATIVE améliore (rang).
+    //  Inverser cette lecture déclarerait « défavorable » un ajustement qui
+    //  fait baisser le rang moyen, c'est-à-dire qui l'améliore.
+    final bool ameliore = sens == SensPerformance.superieurEstMeilleur
+        ? difference > 0.0
+        : difference < 0.0;
+
+    return AjustementQualifie(
+      libelleIndicateur: libelleIndicateur,
+      sens: sens,
+      valeurB: valeurB,
+      valeurS: valeurS,
+      qualification: ameliore
+          ? QualificationAjustement.benefique
+          : QualificationAjustement.defavorable,
+      motif: ameliore
+          ? '$libelleIndicateur : bénéfique — P(B)=$valeurB → P(S)=$valeurS '
+              '(sens : ${sens == SensPerformance.superieurEstMeilleur ? "supérieur = meilleur" : "inférieur = meilleur"}).'
+          : '$libelleIndicateur : défavorable — P(B)=$valeurB → P(S)=$valeurS '
+              '(sens : ${sens == SensPerformance.superieurEstMeilleur ? "supérieur = meilleur" : "inférieur = meilleur"}).',
+    );
+  }
+
+  /// Qualifie l'ajustement pour une course et un indicateur, en LISANT les
+  /// états réellement conservés.
+  ///
+  /// Rend un [AjustementQualifie]. Si l'un des états est absent, la
+  /// qualification est [QualificationAjustement.nonEvaluable] et le motif le
+  /// dit — jamais `null`, pour que l'appelant n'ait pas à interpréter une
+  /// absence.
+  ///
+  /// ⚠️ COHORTES APPARIÉES : les deux valeurs portent sur LA MÊME course, avec
+  ///    LE MÊME indicateur et LE MÊME résultat officiel. Sans cette condition,
+  ///    la comparaison n'aurait aucun sens.
+  Future<AjustementQualifie> qualifierAjustementPourCourse({
+    required String libelleIndicateur,
+    required String cleIdentite,
+    required SensPerformance sens,
+    required IndicateurPerformance P,
+  }) async {
+    final EtatPronostic? b = await lireEtatB(cleIdentite);
+    final EtatPronostic? s = await lireDernierEtatS(cleIdentite);
+    if (b == null || s == null) {
+      return AjustementQualifie(
+        libelleIndicateur: libelleIndicateur,
+        sens: sens,
+        valeurB: null,
+        valeurS: null,
+        qualification: QualificationAjustement.nonEvaluable,
+        motif: '$libelleIndicateur : non évaluable — '
+            '${b == null ? "état IA initial (B) absent" : "aucune actualisation conservée (S)"}.',
+      );
+    }
+    return qualifierAjustement(
+      libelleIndicateur: libelleIndicateur,
+      sens: sens,
+      valeurB: P(b.classement),
+      valeurS: P(s.classement),
+    );
+  }
+
+  /// Les indicateurs de performance PUBLIÉS, avec leur sens de lecture.
+  ///
+  /// ★ C'EST LA LISTE DE RÉFÉRENCE de la catégorisation : elle ne contient que
+  ///   des indicateurs DÉJÀ implémentés dans ce fichier, et chacun y est
+  ///   accompagné du sens qui lui revient. Aucun indicateur nouveau n'est
+  ///   inventé pour les besoins de la catégorisation.
+  ///
+  /// ⚠️ `nonClasse` est celui déjà retenu par le panneau (99) : il est
+  ///    SUPÉRIEUR à tout rang réel, donc un cheval non arrivé est
+  ///    correctement pénalisé. Il n'est jamais remplacé par 0.
+  ///
+  /// ⚠️ Méthode d'INSTANCE, et non `static` : les indicateurs sont des méthodes
+  ///    d'instance de cette classe. Les rendre statiques ici exigerait de
+  ///    dupliquer leur corps, ce qui créerait une SECONDE vérité de calcul.
+  ///    Les indicateurs étant purs (ils ne touchent jamais `_depot`), les
+  ///    appeler sur `this` est sans effet de bord.
+  Map<String, (IndicateurPerformance, SensPerformance)> indicateursQualifiables({
+    required List<List<int>> arrivee,
+    int nonClasse = 99,
+  }) {
+    return <String, (IndicateurPerformance, SensPerformance)>{
+      'Premier cheval (gagnant)': (
+        indicateurPremierCheval(arrivee),
+        SensPerformance.superieurEstMeilleur,
+      ),
+      'TOP1': (
+        indicateurTopN(arrivee, 1),
+        SensPerformance.superieurEstMeilleur,
+      ),
+      'TOP3': (
+        indicateurTopN(arrivee, 3),
+        SensPerformance.superieurEstMeilleur,
+      ),
+      'TOP5': (
+        indicateurTopN(arrivee, 5),
+        SensPerformance.superieurEstMeilleur,
+      ),
+      'Rang moyen TOP3': (
+        indicateurRangMoyen(arrivee, 3, nonClasse: nonClasse),
+        // ★ SENS INVERSÉ, ET IL EST DÉCLARÉ ICI, PAS SUPPOSÉ.
+        SensPerformance.inferieurEstMeilleur,
+      ),
+    };
+  }
+
+  /// Qualifie les ajustements d'UNE course sur TOUS les indicateurs publiés.
+  ///
+  /// ★ Rend une entrée PAR INDICATEUR. Aucune agrégation, aucune note globale :
+  ///   un ajustement peut améliorer le TOP3 et dégrader le TOP1, et les deux
+  ///   qualifications sont rendues telles quelles.
+  Future<Map<String, AjustementQualifie>> qualifierAjustementsCourse({
+    required String cleIdentite,
+    required List<List<int>> arrivee,
+    int nonClasse = 99,
+  }) async {
+    final Map<String, (IndicateurPerformance, SensPerformance)> indicateurs =
+        indicateursQualifiables(arrivee: arrivee, nonClasse: nonClasse);
+    final Map<String, AjustementQualifie> resultat =
+        <String, AjustementQualifie>{};
+    for (final MapEntry<String, (IndicateurPerformance, SensPerformance)> e
+        in indicateurs.entries) {
+      resultat[e.key] = await qualifierAjustementPourCourse(
+        libelleIndicateur: e.key,
+        cleIdentite: cleIdentite,
+        sens: e.value.$2,
+        P: e.value.$1,
+      );
+    }
+    return resultat;
+  }
+
+  /// Agrège des qualifications DÉJÀ produites, par indicateur.
+  ///
+  /// ⚠️ AUCUN SCORE GLOBAL N'EST CALCULÉ. Le résultat est une carte
+  ///    indicateur → décompte, et rien d'autre. Sommer des « bénéfiques » de
+  ///    nature différente (une proportion de TOP3 et un rang moyen) produirait
+  ///    un nombre qui ne veut rien dire.
+  static Map<String, BilanAjustements> agregerAjustements(
+    Iterable<Map<String, AjustementQualifie>> parCourse,
+  ) {
+    //  Les libellés et sens sont pris sur les qualifications réellement
+    //  observées : on n'invente aucune entrée pour un indicateur jamais mesuré.
+    final Map<String, BilanAjustements> resultat = <String, BilanAjustements>{};
+    final Map<String, int> benefiques = <String, int>{};
+    final Map<String, int> defavorables = <String, int>{};
+    final Map<String, int> sansEffet = <String, int>{};
+    final Map<String, int> nonEvaluables = <String, int>{};
+    final Map<String, SensPerformance> sens = <String, SensPerformance>{};
+
+    for (final Map<String, AjustementQualifie> course in parCourse) {
+      for (final AjustementQualifie a in course.values) {
+        sens[a.libelleIndicateur] = a.sens;
+        benefiques[a.libelleIndicateur] =
+            (benefiques[a.libelleIndicateur] ?? 0) +
+            (a.qualification == QualificationAjustement.benefique ? 1 : 0);
+        defavorables[a.libelleIndicateur] =
+            (defavorables[a.libelleIndicateur] ?? 0) +
+            (a.qualification == QualificationAjustement.defavorable ? 1 : 0);
+        sansEffet[a.libelleIndicateur] = (sansEffet[a.libelleIndicateur] ?? 0) +
+            (a.qualification == QualificationAjustement.sansEffet ? 1 : 0);
+        nonEvaluables[a.libelleIndicateur] =
+            (nonEvaluables[a.libelleIndicateur] ?? 0) +
+            (a.qualification == QualificationAjustement.nonEvaluable ? 1 : 0);
+      }
+    }
+
+    for (final String libelle in sens.keys) {
+      resultat[libelle] = BilanAjustements(
+        libelleIndicateur: libelle,
+        sens: sens[libelle]!,
+        nbBenefiques: benefiques[libelle] ?? 0,
+        nbDefavorables: defavorables[libelle] ?? 0,
+        nbSansEffet: sansEffet[libelle] ?? 0,
+        nbNonEvaluables: nonEvaluables[libelle] ?? 0,
+      );
+    }
+    return resultat;
   }
 
   // ═══════════════════════════════════════════════════════════════════════

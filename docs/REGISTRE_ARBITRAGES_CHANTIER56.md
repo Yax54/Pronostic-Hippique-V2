@@ -3835,3 +3835,190 @@ aucune information qui ne soit déjà mesurée.
 
 **Cet arbitrage est enregistré. É8 n'est PAS engagé** — conformément à §25 de la consigne du
 LOT 3, É8 ne commence qu'après validation du bilan de clôture d'É7.
+
+---
+
+# ARB-52 — CATÉGORISATION DES AJUSTEMENTS (LOT 3 / É9, révision R14, 10 décembre 2026)
+
+**Statut : `[DÉCIDÉ]`** — autorisation structurelle explicite de l'utilisateur,
+10 décembre 2026, conformément au §29.3 de la feuille de route.
+
+## 52.1 — La décision
+
+L'exigence du **§5.5 du `PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md`**
+(lignes 806-809) est **confirmée** : les statistiques comparatives doivent
+produire le **nombre d'ajustements bénéfiques**, **défavorables** et **sans
+effet**. Elle n'était pas raccordée : c'est chose faite.
+
+**Quatre qualifications, et quatre seulement** :
+
+| Qualification | Condition |
+|---|---|
+| **Bénéfique** | l'ajustement AMÉLIORE la performance mesurée |
+| **Défavorable** | l'ajustement DÉGRADE la performance mesurée |
+| **Sans effet** | la performance mesurée est **strictement identique** |
+| **Non évaluable** | au moins une des deux valeurs manque |
+
+## 52.2 — La règle, et pourquoi elle ne comporte AUCUN seuil
+
+`[DÉCIDÉ]` La qualification est **purement comparative** : elle porte sur le
+**signe** de `P(S) − P(B)` pour **un indicateur donné**, sur **une même course**,
+avec **le même résultat officiel**.
+
+- indicateur où **plus grand est meilleur** (`indicateurTopN`,
+  `indicateurPremierCheval`) : différence `> 0` ⇒ **bénéfique**, `< 0` ⇒
+  **défavorable**, `== 0` ⇒ **sans effet** ;
+- indicateur où **plus petit est meilleur** (`indicateurRangMoyen`) : le sens est
+  **inversé**, et il est **déclaré** par l'appelant (`SensPerformance`), jamais
+  supposé ;
+- valeur `null` d'un côté ou de l'autre ⇒ **non évaluable**.
+
+**Aucun seuil n'est introduit** : ni `0,01`, ni `0,05`, ni « marge
+significative ». La comparaison est celle des nombres réellement mesurés, en
+respectant les conventions numériques déjà validées (tolérance `1e-12` pour
+l'identité arithmétique, jamais pour qualifier un ajustement).
+
+## 52.3 — Ce que cet arbitrage interdit explicitement
+
+`[DÉCIDÉ]`
+
+1. **Aucun score global d'ajustement.** Les qualifications sont **par
+   indicateur** et ne sont **jamais** agrégées en une note unique.
+2. **Aucune pondération supplémentaire.** Les poids de l'IA ne sont pas
+   concernés, et aucun poids n'est créé pour cette catégorisation.
+3. **Aucune qualification globale arbitraire.** Un ajustement peut améliorer le
+   TOP3 **tout en dégradant** le TOP1 : les deux qualifications coexistent et
+   sont publiées séparément.
+4. **Aucune confusion entre évolution du classement et amélioration réelle.**
+   Un déplacement de rang **n'est pas** une amélioration : seule la variation
+   d'un indicateur de performance **rapporté au résultat officiel authentique**
+   qualifie un ajustement. C'est la raison d'être de `MouvementsClassement` et
+   `AmplitudeVariations` côté mouvement, et de `P(B)`/`P(S)` côté performance :
+   **deux objets distincts, jamais confondus.**
+5. **Aucune influence sur l'apprentissage.** Cette catégorisation est une
+   **statistique d'observation**. Elle n'écrit rien, ne modifie aucun poids, et
+   `MesureM1M2M3` n'est pas contourné.
+
+## 52.4 — Cohérence avec λ = 0, et ce que cela implique
+
+`[DÉCIDÉ]` Sous l'arbitrage en vigueur, `B_i = C_i(t₀)`, `β = 1`, `λ = 0`, donc
+`S_i(t) = C_i(t)`. Les qualifications portent donc sur `P(S) − P(B)`, ce qui est
+`M3` lorsque `P` est l'indicateur retenu.
+
+⚠️ **Conséquence à ne pas masquer** : tant que `λ = 0`, `M2 = 0` **par
+déduction**, et un ajustement « sans effet » au sens de `M2` ne peut pas être
+observé. Ce n'est **pas** un défaut de la catégorisation : c'est la conséquence
+arithmétique de l'arbitrage, déjà consignée. Les catégories restent pertinentes
+sur `M3` (effet total B → S).
+
+## 52.5 — Cohortes appariées
+
+`[DÉCIDÉ]` La qualification n'est produite que si **les deux états** (B et S)
+existent pour la course **et** que le **résultat officiel est disponible**. Une
+course sans l'un des trois est **exclue et comptée comme exclusion nommée** —
+jamais comptée comme « sans effet », ce qui serait une qualification fabriquée.
+
+## 52.6 — Clôture
+
+**Cet arbitrage est enregistré et raccordé.** Répercussion documentaire :
+`docs/CHECKLIST_LOT3_CHANTIER56.md` §4.7 ; `docs/FEUILLE_DE_ROUTE_GENERALE.md`
+§30.2.
+
+---
+
+# ARB-53 — SÉPARATION DES CLÔTURES TEMPORELLES (LOT 3 / É9, révision R14, 10 décembre 2026)
+
+**Statut : `[DÉCIDÉ]`** — autorisation structurelle explicite de l'utilisateur,
+10 décembre 2026.
+
+## 53.1 — Le défaut mesuré
+
+`[MESURÉ]` `VerdictVerrouillage` (`conservation_comparative_t0.dart:166`) ne
+portait que **trois** valeurs, et la deuxième **fusionnait deux situations
+distinctes** : `retardeOuManque`, documentée « Le verrou a été posé trop tard,
+**ou n'a jamais été posé** ».
+
+Or les conséquences statistiques diffèrent :
+
+- un verrou **posé en retard** protège un pronostic qui a **évolué** : l'état B
+  existe et est exploitable ;
+- un verrou **manqué** signifie qu'**aucun** état B n'a été figé : la
+  comparaison A/B **n'a pas de second terme**, et la course ne peut pas être
+  comptée dans les cohortes appariées.
+
+Les traiter comme une seule catégorie revient à compter dans les statistiques
+des courses qui n'ont pas de mesure — exactement ce que le §5.5 interdit.
+
+## 53.2 — La décision : quatre qualifications
+
+| Qualification | Condition **sur les données réellement conservées** |
+|---|---|
+| **Normale** (`poseNormale`) | ligne `c56_verrou` présente, `instant_verrouillage` **antérieur ou égal** à `cible_t10` |
+| **Retardée** (`poseRetardee`) | ligne présente, `instant_verrouillage` **strictement postérieur** à `cible_t10` |
+| **Manquée** (`manquee`) | **aucune** ligne `c56_verrou` **ET** le départ est connu **ET** T−10 est **révolu** |
+| **Indéterminée** (`indeterminate`) | tout le reste : ni verrou, ni heure de départ exploitable, ni `cible_t10` lisible, ou information contradictoire |
+
+## 53.3 — Ce que cet arbitrage interdit
+
+`[DÉCIDÉ]`
+
+1. **Ne jamais qualifier « manquée » une course dont T−10 n'est pas encore
+   atteint.** Une attente normale n'est pas un manquement : sans cette règle,
+   toute course future serait comptée comme manquée.
+2. **Ne jamais inventer un instant de verrouillage.** Si `instant_verrouillage`
+   est illisible, la qualification est **indéterminée** — jamais « retardée ».
+3. **Ne jamais reconstruire rétroactivement** un pronostic ou un verrou.
+4. **Ne rien modifier** du déclencheur T−10 (`kFenetreVerrouillageT10` = 10 min),
+   des règles de verrouillage, de la replanification, de la reprise, des
+   protections temporelles ni des données historiques.
+5. **Aucune migration SQLite** : la qualification est **dérivée** des colonnes
+   existantes (`cible_t10`, `instant_verrouillage`, `etat`, `heure_depart`).
+
+## 53.4 — Compatibilité des représentations historiques
+
+`[DÉCIDÉ]` L'ancienne valeur fusionnée `retardeOuManque` **disparaît** de
+l'énumération. Les consommateurs directs recensés sont **deux widgets**
+(`consultation_conservation.dart:282`, `statistiques_comparatives_panel.dart:467`)
+et ils sont adaptés. Aucun test historique n'assertait cette valeur
+(`grep -rc "VerdictVerrouillage" test/` ⇒ **0**), donc **aucune assertion
+historique n'est affaiblie**.
+
+## 53.5 — Clôture
+
+**Cet arbitrage est enregistré et raccordé.** Répercussion documentaire :
+`docs/CHECKLIST_LOT3_CHANTIER56.md` §4.8 ;
+`docs/FEUILLE_DE_ROUTE_GENERALE.md` §30.2.
+
+---
+
+# ARB-54 — WIDGET ANDROID NATIF REPORTÉ AU BLOC 3 (révision R14, 10 décembre 2026)
+
+**Statut : `[DÉCIDÉ]`** — arbitrage utilisateur du 10 décembre 2026.
+
+## 54.1 — La décision
+
+Le widget Android natif d'écran d'accueil **n'est pas modifié** dans le
+périmètre du chantier 56. Son défaut historique (« Impossible d'ajouter le
+widget », aucune donnée, aucune réaction au clic) est **antérieur au chantier
+56** et fait l'objet d'un **chantier obligatoire du BLOC 3** : **chantier 64** —
+« Réparation complète et intégration des deux pronostics dans le widget Android
+natif » (feuille de route, §30.3).
+
+## 54.2 — Pourquoi la justification antérieure est écartée
+
+`[DÉCIDÉ]` L'argument « l'IA initiale est la seule source d'apprentissage, donc
+le widget n'affiche que la ligne 1 » **ne suffit pas** à justifier l'absence du
+second pronostic dans un composant **d'affichage**. Il est donc **retenu comme
+insuffisant** et **remplacé** par un report explicite, motivé et tracé — non par
+un silence.
+
+## 54.3 — Interdictions maintenues
+
+`[DÉCIDÉ]` Ne pas modifier, dans le chantier 56 : `lib/services/widget_service.dart`,
+`RacePredictorWidget.kt`, `race_predictor_widget.xml`, `AndroidManifest.xml` pour
+ce chantier, ni les mécanismes de transmission. **Aucune lecture SQLite
+spécifique** au widget. **Aucune nouvelle investigation.**
+
+## 54.4 — Clôture
+
+**Cet arbitrage est enregistré.** Il ne bloque plus la clôture du LOT 3.

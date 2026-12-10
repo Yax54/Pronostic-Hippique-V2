@@ -275,13 +275,21 @@ class _ConsultationConservationState extends State<ConsultationConservation> {
     }
   }
 
+  /// ★ ARB-53 — QUATRE qualifications distinctes, et non trois.
+  ///
+  /// ⚠️ « Retardée » et « manquée » ne sont PLUS fusionnées : la première
+  ///    signifie qu'un verrou EXISTE (posé après l'échéance), la seconde qu'il
+  ///    n'existe PAS et que l'échéance est passée. Les confondre présentait une
+  ///    attente normale comme un manquement, ou l'inverse.
   static String _libelleVerrouillage(VerdictVerrouillage v) {
     switch (v) {
-      case VerdictVerrouillage.poseNormal:
+      case VerdictVerrouillage.poseNormale:
         return 'posé dans les délais';
-      case VerdictVerrouillage.retardeOuManque:
-        return 'posé en retard, ou absent';
-      case VerdictVerrouillage.indetermine:
+      case VerdictVerrouillage.poseRetardee:
+        return 'posé en retard';
+      case VerdictVerrouillage.manquee:
+        return 'manqué — échéance T−10 révolue sans verrou';
+      case VerdictVerrouillage.indeterminate:
         return 'indéterminé';
     }
   }

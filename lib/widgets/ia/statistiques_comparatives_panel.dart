@@ -455,18 +455,19 @@ class _StatistiquesComparativesPanelState
 
   /// Traduit `VerdictVerrouillage` en libellés contractuels.
   ///
-  /// ⚠️ `VerdictVerrouillage` porte TROIS valeurs, dont une seule couvre deux
-  ///    situations distinctes. La colonne `marge` du verrou permet de les
-  ///    séparer : un verrou posé AVANT la cible est « normal », un verrou posé
-  ///    après est « retardé ». Sans marge exploitable, on publie
-  ///    « indéterminé » plutôt que de deviner.
+  /// ⚠️ ARB-53 — `VerdictVerrouillage` porte désormais QUATRE valeurs, et
+  ///    « retardée » n'est plus fusionnée avec « manquée ». La distinction est
+  ///    statistiquement significative : un verrou posé en retard protège un
+  ///    état B réel, un verrou manqué ne protège rien.
   static String _libelleVerrou(VerdictVerrouillage v) {
     switch (v) {
-      case VerdictVerrouillage.poseNormal:
+      case VerdictVerrouillage.poseNormale:
         return 'Clôture normale';
-      case VerdictVerrouillage.retardeOuManque:
-        return 'Clôture retardée ou manquée';
-      case VerdictVerrouillage.indetermine:
+      case VerdictVerrouillage.poseRetardee:
+        return 'Clôture retardée';
+      case VerdictVerrouillage.manquee:
+        return 'Clôture manquée (T−10 révolu sans verrou)';
+      case VerdictVerrouillage.indeterminate:
         return 'Clôture indéterminée (aucun verrou conservé)';
     }
   }

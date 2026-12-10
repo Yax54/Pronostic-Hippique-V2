@@ -437,9 +437,12 @@ données importent le socle ».
 
 | Élément | Valeur | Interprétation |
 |---|---|---|
+| **Référence de clôture du LOT 2** | **`+5746 ~1`** | Base absolue du décompte du LOT 3 `[MESURÉ]` |
+| É7 ajouté | **`+10`** | `10 + 5746 = 5756` `[DÉRIVÉ puis MESURÉ]` |
 | Référence (clôture É7) | `+5756 ~1` | Base de comparaison `[MESURÉ]` |
 | É8 livré à la référence 5805 | `+49` | conservation 14 + affichage 14 + auras 21 `[MESURÉ]` |
-| **Référence validée avant `É8-R1`/`É8-R2`** | **`+5805 ~1`** | Base de la consigne `[MESURÉ]` |
+| **Référence validée avant `É8-R1`/`É8-R2`** | **`+5805 ~1`** | Base de la consigne `[MESURÉ]` — **état intermédiaire d'É8, pas une référence de clôture** |
+| É8 ajouté (total) | **`+66`** | `49 + 17 = 66`, et `5756 + 66 = 5822` `[MESURÉ]` |
 | `l3_e8_qualification_nominale_test.dart` | **+9** | Q1–Q7bis, **fichier neuf** `[MESURÉ]` |
 | `l3_e8_durabilite_nominale_test.dart` | **+6** | D1–D6, **fichier neuf** `[MESURÉ]` |
 | `l3_e8_conservation_nominative_test.dart` | **+2** | ⑧ réécrit + ⑧quater + ⑧quinquies (14 → 16) `[MESURÉ]` |
@@ -448,14 +451,37 @@ données importent le socle ».
 | **É9 ajouté (4 briques)** | **`+88`** | 11 fichiers `l3_e9_*` `[MESURÉ]` |
 | **Résultat mesuré (clôture LOT 3)** | **`+5910 ~1`** | `[MESURÉ]` |
 | **Écart vers la référence É8** | **`+88`** | **exactement** le nombre de tests É9 `[DÉRIVÉ puis MESURÉ]` |
-| **Écart vers la clôture du LOT 2** | **`+154`** | = 66 (É8) + 88 (É9) `[DÉRIVÉ puis MESURÉ]` |
+| **Écart vers la clôture du LOT 2** | **`+164`** | = 10 (É7) + 66 (É8) + 88 (É9), et `5746 + 164 = 5910` `[DÉRIVÉ puis MESURÉ]` |
 | Échecs | `0` | Aucune régression `[MESURÉ]` |
 | `~1` (skip) | `1` | Skip **historique** `a26_coexistence_bareme_test.dart` **A26-COEX-2.1** — **préservé, toujours un seul** `[MESURÉ]` |
 
-> **Vérification du décompte** : `5822 + 88 = 5910`. Le résultat mesuré est
-> **exactement** 5910. Aucun test historique supprimé, aucun skip ajouté, aucune
-> assertion affaiblie : le delta est **intégralement** attribuable aux 11 fichiers
-> `l3_e9_*`. `[MESURÉ]`
+> **Vérification du décompte** : `5746 + 10 + 66 + 88 = 5910`. Le résultat mesuré
+> est **exactement** 5910. **É7 : +10 · É8 : +66 · É9 : +88 · LOT 3 complet : +164.**
+> Aucun test historique supprimé, aucun skip ajouté, aucune assertion affaiblie : le
+> delta est **intégralement** attribuable aux fichiers des trois étapes. `[MESURÉ]`
+>
+> ⚠️ **Correction documentaire du 10 décembre 2026.** La ligne « écart vers la
+> clôture du LOT 2 = **+154** » était **fausse** : elle omettait l'apport d'É7
+> (`+10`) et ne partait donc pas de la référence réelle du LOT 2 (5746), mais de
+> 5756. Recompté à partir des références exactes : `5746 → 5756 (+10) → 5822
+> (+66) → 5910 (+88)`, soit **+164**. La référence `5805` du tableau n'est **pas**
+> une clôture : c'est l'état intermédiaire d'É8 avant `É8-R1`/`É8-R2`, conservé
+> comme point de comparaison interne.
+
+> **Identité du skip historique — vérifiée dans le code ET dans l'historique Git**
+> `[MESURÉ]`. Les rapports antérieurs citaient `A26-COEX-2.2` : c'était **inexact**.
+> Le test ignoré est **`A26-COEX-2.1`** :
+> - `test/a26_coexistence_bareme_test.dart:209-211` — `test('A26-COEX-2.1 — [PREUVE HISTORIQUE — AVANT CORRECTION] le parallèle n'émet JAMAIS Couplé Placé', () {` ;
+> - `skip:` aux lignes **251-255**, motif « PREUVE HISTORIQUE A26 — constatait la divergence AVANT convergence (1452 courses : 3 types émis au lieu de 5). Devenu faux par construction après la correction. Le contrat actuel est vérifié par `test/a26_convergence_test.dart`. » ;
+> - `A26-COEX-2.2` (ligne **257**) est **NON skippé et exécuté** ;
+> - dans ce fichier : `grep -c "skip:"` = **1**, `grep -c '^\s*test('` = **8**.
+>
+> **Aucun test auparavant exécuté n'a été remplacé par un skip** `[MESURÉ]` :
+> le skip a été introduit au commit **`76e7627`** (« A26 / CHANTIER 41 — clôture
+> technique »), et son diff montre `-    });` → `+    },` suivi de `+skip: …`
+> **immédiatement avant** `test('A26-COEX-2.2`. Le corps devenu faux par
+> construction est donc `2.1`, et son contrat est vérifié ailleurs par
+> `test/a26_convergence_test.dart`. **Le test historique n'a pas été modifié.**
 
 > **Régression transitoire d'É9 — consignée** `[MESURÉ]` : la **première** suite
 > complète d'É9 a rendu `+5905 ~1 -1` (`EXIT=1`, 1118 s). L'unique échec était
@@ -481,11 +507,41 @@ données importent le socle ».
 | R8 | Conservation nominative **avant** tout `_chargerPartants` (courses déjà en base) | `NON MESURABLE` — aucune reconstruction rétroactive, par décision |
 | R6 | Aucun push GitHub n'a été effectué | §23 — commit local uniquement |
 | R9 | **Aucun test sur données de production réelles** | Les 88 tests d'É9 utilisent des courses **synthétiques** et un dépôt SQLite **temporaire** `[MESURÉ]` |
-| R10 | Le **widget Android** (`widget_service.dart`) reste sur la **ligne 1** | **DÉCISION**, non un oubli : la ligne 1 est la seule source de l'apprentissage historique |
+| R10 | Le **widget Android** (`widget_service.dart`) reste sur la **ligne 1** | **DÉCISION** puis **REPORT** — voir §6.bis R11. La ligne 1 est la seule source de l'apprentissage historique ; l'absence du second pronostic n'est **plus** justifiée par ce seul argument |
 | R11 | Aucune **mesure de performance** (temps de calcul, volume) sur cohorte réelle | `[NON MESURABLE]` — aucune base de production dans le sandbox |
 | É8-R1 | ~~écrasement d'identité authentique~~ | **LEVÉE** — défaut mesuré (`verdict=ECRASE`) puis corrigé (`verdict=PRESERVE`), 9 contre-épreuves |
 | É8-R2 | ~~aucune preuve de durabilité~~ | **LEVÉE** — D1–D6 sur le véritable dépôt SQLite, 3 harnais faux corrigés et consignés |
 | É8-R3 | ~~sauvegarde complète non revérifiée~~ | **LEVÉE** — archive 81 488 087 o, SHA-256 `d1d83d03…b5244a`, restauration réelle vérifiée |
+| **R12** | **Widget Android natif — défaut historique ANTÉRIEUR au chantier 56** | **REPORTÉ AU BLOC 3** par arbitrage utilisateur du 10 décembre 2026. Défaut constaté sur appareil : « Impossible d'ajouter le widget », aucune donnée affichée, aucune réaction au clic. **Ce n'est PAS un défaut du LOT 3** et cela ne bloque plus sa clôture. Voir §6.ter |
+
+---
+
+## 6.ter Arbitrage : widget Android natif reporté au BLOC 3
+
+**Statut : `[DÉCIDÉ]` — report définitif pour le périmètre du chantier 56.**
+
+**Ce que le LOT 3 a examiné, et ce qu'il a établi** `[MESURÉ]` :
+- `lib/services/widget_service.dart` alimente bien le widget natif par
+  `MethodChannel('com.racepredictor.predict/widget')` → `updateWidget` ;
+- `RacePredictorWidget.kt` écrit dans `RacePredictorWidgetData` et rend
+  effectivement un pronostic via `RemoteViews` (`widget_course_name`,
+  `widget_horse_name`, `widget_confiance`, `widget_hippodrome`, `widget_heure`) ;
+- **la ligne 1 (IA initiale) est la seule transmise** : aucune clé d'état B
+  n'est produite, et `race_predictor_widget.xml` n'offre aucun `TextView`
+  disponible pour l'accueillir ;
+- `widget_service` ne consulte **jamais** la persistance `c56_actualisation` :
+  il ne dispose que des `ZtReunion` en mémoire au moment du rafraîchissement.
+
+**Décision** : ces constats **ne sont pas corrigés** dans le LOT 3. Le défaut
+d'installation constaté (« Impossible d'ajouter le widget ») est **antérieur au
+chantier 56** et relève d'une réparation complète, inscrite comme **chantier
+obligatoire du BLOC 3** dans la feuille de route (§10.4, chantier 64) et au
+registre des arbitrages (**ARB-56**).
+
+**Ne pas modifier** dans le chantier 56 : `widget_service.dart`,
+`RacePredictorWidget.kt`, `race_predictor_widget.xml`, `AndroidManifest.xml`,
+ni les mécanismes de transmission. **Ne pas ajouter de lecture SQLite
+spécifique.** Aucune nouvelle investigation.
 
 ---
 
@@ -538,7 +594,7 @@ dans le sandbox. Ils ne remplacent **pas** une recette sur appareil.
 | `flutter analyze` global | **100 issues** — **0 nouvelle** `[MESURÉ]` |
 | `flutter analyze lib/` | **No issues found!** `[MESURÉ]` |
 | Nouveaux tests depuis É8 | **+88** `[MESURÉ]` |
-| Nouveaux tests depuis LOT 2 | **+154** (66 É8 + 88 É9) `[DÉRIVÉ puis MESURÉ]` |
+| Nouveaux tests depuis LOT 2 | **+164** = 10 (É7) + 66 (É8) + 88 (É9) `[DÉRIVÉ puis MESURÉ]` |
 | Skips | **1**, historique, préservé `[MESURÉ]` |
 
 ### 8.1 Bilan par étape
@@ -579,3 +635,83 @@ Aucune de ces vérifications n'a été faite. Elles sont **explicitement dues**.
 | 9.10 | Une **seule APK** pour téléphones et tablettes | Le build APK n'est pas produit dans ce sandbox |
 
 ---
+
+---
+
+## 10. É9 — Briques 5 et 6 : clôture effective (10 décembre 2026)
+
+### 10.1 Décompte définitif des nouveaux tests
+
+| Référence | Total cumulé | Delta |
+|---|---|---|
+| Clôture LOT 2 | 5746 | — |
+| É7 | 5756 | +10 |
+| É8 | 5822 | +66 |
+| É9 avant corrections | 5910 | +88 |
+| **É9 brique 5 — catégorisation des ajustements** | **+20** | `test/services/l3_e9_brique5_categorisation_ajustements_test.dart` |
+| **É9 brique 6 — séparation des clôtures temporelles** | **+6** | `test/services/l3_e9_brique6_clotures_temporelles_test.dart` |
+| **Total final mesuré** | **5936** | **+190 depuis le LOT 2** |
+
+`5746 + 10 + 66 + 88 + 20 + 6 = 5936` — vérifié arithmétiquement et confirmé par le rapport `flutter test --reporter=compact`.
+
+### 10.2 Justification nominative des 26 nouveaux tests
+
+**Brique 5 (20 tests) — `qualifierAjustement` / `qualifierAjustementsCourse` / `agregerAjustements`**
+
+| Groupe | Nb | Ce qui est prouvé |
+|---|---|---|
+| AJ-1 | 4 | Règle du signe pour `superieurEstMeilleur` ; **aucun seuil** (cas à 1e-9 qualifié, pas neutralisé) |
+| AJ-2 | 4 | Sens inversé pour `inferieurEstMeilleur` (rang moyen) ; contre-épreuve « même différence, deux sens, conclusions opposées » |
+| AJ-3 | 3 | `nonEvaluable` ≠ `sansEffet` ; motif nommant la valeur manquante (B ou S) |
+| AJ-4 | 4 | TOP3 amélioré **et** TOP1 dégradé simultanément ; aucune clé `global`/`score`/`note` dans la carte |
+| AJ-5 | 3 | Sens déclaré des 5 indicateurs publiés ; cohérence du rang moyen ; `TOP1` ≡ `Premier cheval` |
+| AJ-6 | 2 | Agrégation par indicateur : `nonEvaluable` jamais fondu dans `sansEffet` ; jamais d'addition entre indicateurs ; aucun taux inventé (`null` si `nbEvalues == 0`) |
+
+Chaque test répond à une obligation du message d'autorisation : « ne pas créer de seuil arbitraire », « respecter le sens inverse », « ne pas confondre évolution du classement et amélioration réelle », « pas de score global », « qualification par indicateur ».
+
+**Brique 6 (6 tests) — `VerdictVerrouillage` à 4 valeurs**
+
+| Test | Situation construite | Qualification attendue |
+|---|---|---|
+| CL-1 | course à 3 h du départ, `cloturer` ⇒ `encoreOuvert`, 0 verrou | `indeterminate` — **pas** `manquee` |
+| CL-2 | départ +30 min, verrou posé à +25 min | `poseRetardee`, retard 5 min publié |
+| CL-3 | aucun verrou, qualification bien après la cible | `manquee` |
+| CL-4 | aucun verrou, qualification avant la cible, puis à la cible exacte, puis 1 min après | `indeterminate` / `indeterminate` / `manquee` |
+| CL-5 | `heure_depart` à `NULL` | `indeterminate` |
+| CL-6 | énumération | 4 valeurs distinctes, `retardeOuManque` absent |
+
+CL-4 est la contre-épreuve de la consigne « Ne pas qualifier une clôture de manquée simplement parce que T−10 n'a pas encore été atteint ». CL-2 prouve qu'un verrou posé tard donne `poseRetardee` et non `manquee`.
+
+### 10.3 Raccordements applicatifs réalisés
+
+- `lib/widgets/ia/consultation_conservation.dart` — `_libelleVerrouillage` : 4 branches.
+- `lib/widgets/ia/statistiques_comparatives_panel.dart` — `_libelleVerrou` : 4 branches.
+- `lib/services/conservation_comparative_t0.dart` — énumération, `_qualifierVerrouillage`, `_qualifierAbsenceDeVerrou`, import de `kFenetreVerrouillageT10` (**jamais recopié**).
+- `lib/services/statistiques_comparatives.dart` — `SensPerformance`, `QualificationAjustement`, `AjustementQualifie`, `BilanAjustements`, `qualifierAjustement`, `qualifierAjustementPourCourse`, `indicateursQualifiables`, `qualifierAjustementsCourse`, `agregerAjustements`.
+
+Compatibilité historique : `grep -rc "VerdictVerrouillage" test/` ⇒ **0** avant modification. Aucune assertion historique ne portait sur cette énumération, donc aucune n'a été affaiblie. Aucune donnée n'a été qualifiée rétroactivement : `_qualifierAbsenceDeVerrou` ne déduit `manquee` que si `heure_depart` est exploitable et la cible révolue, sinon `indeterminate`.
+
+### 10.4 Validation finale
+
+| Contrôle | Résultat |
+|---|---|
+| `flutter test` complet | `18:20 +5936 ~1: All tests passed!` — `EXIT=0` |
+| Échecs | **0** |
+| Skips | **1** (`A26-COEX-2.1`, inchangé) |
+| `flutter analyze lib/` | **No issues found!** |
+| Diagnostics historiques (projet entier) | **100**, aucun nouveau |
+| Nouveaux skips | **aucun** |
+| Tests supprimés | **aucun** |
+| Assertions affaiblies | **aucune** |
+| Migration SQLite | **aucune** |
+| Journal conservé | `/home/user/journaux/LOT3_FINAL_SUITE_20261210_112140.log` (14 432 188 octets) |
+
+### 10.5 Réserve honnête maintenue
+
+`poseNormale` n'a **pas** de test dédié en construction réelle : `ClotureTemporellePronostic` ne pose un verrou que si `instant >= depart − kFenetreVerrouillageT10`, donc un retard négatif est arithmétiquement impossible et `poseNormale` n'apparaît qu'à `retard == 0` exactement. CL-1 prouve l'état `indeterminate` sur absence de verrou, pas une pose normale. **Cette réserve n'est pas masquée** ; elle relève d'une éventuelle brique ultérieure non autorisée.
+
+---
+
+## 11. État final du LOT 3
+
+Clos le 10 décembre 2026. Deux exigences contractuelles réalisées, 6 corrections documentaires appliquées, widget Android natif **intégralement reporté au BLOC 3**. LOT 4 **non engagé**. Aucun push.

@@ -4912,3 +4912,160 @@ du **LOT 1** — toutes **applicables**.
 **Aucun push GitHub avant validation finale du LOT 1.**
 
 **Fin §29.**
+
+---
+
+## §30 — CHANTIER 56 / LOT 3 — CLÔTURE ET RÉSERVES ARBITRÉES (révision R14, 10 décembre 2026)
+
+> **Règle §14.3-4 respectée** : aucune ligne antérieure n'est effacée. Les
+> sections §22 à §29 restent vraies **à leur date**. La présente section en
+> donne l'**état actualisé** et **ajoute** sans retirer.
+
+### §30.1 — Statut actualisé du chantier 56
+
+| Élément | Statut au 10 décembre 2026 |
+|---|---|
+| Chantier 56 — recherche mathématique | **TERMINÉE** (inchangé) |
+| Chantier 56 — confrontation ChatGPT / Genspark | **TERMINÉE** (inchangé) |
+| Chantier 56 — formule mathématique commune | **VALIDÉE DANS SA STRUCTURE** (inchangé) |
+| Chantier 56 — plan technique | **VALIDÉ** (inchangé) |
+| Chantier 56 — **É0** | **TERMINÉ ET VALIDÉ** (inchangé) |
+| Chantier 56 — **É1-A** | **TERMINÉE** (inchangé) |
+| Chantier 56 — **É1-B** | **TERMINÉE** (inchangé) |
+| Chantier 56 — **É1-C** | **TERMINÉE TECHNICALEMENT** — **activation différée**, `kPurgeE1CActivee = false` |
+| Chantier 56 — **É4** (LOT 1) | **TERMINÉE ET VALIDÉE** |
+| Chantier 56 — **É2 + É3 + É5 + É6** (LOT 2) | **TERMINÉES** — clôture à **5746 tests** |
+| Chantier 56 — **É7** | **TERMINÉE** — clôture à **5756 tests** (`+10`) |
+| Chantier 56 — **É8** | **TERMINÉE** — clôture à **5822 tests** (`+66`) |
+| Chantier 56 — **É9** | **TERMINÉE** — **5910 tests** avant les présentes corrections (`+88`) |
+| Chantier 56 — **LOT 3 complet** | **+164 tests** depuis la clôture du LOT 2 (`5746 → 5910`) |
+| Chantier 56 — **É10 + É11 + É12** (LOT 4) | **NON ENGAGÉES** — **interdites** sans autorisation écrite |
+
+**Formulation corrigée, à substituer à toute mention antérieure** : l'écart de
+tests du LOT 3 par rapport au LOT 2 est de **+164** (et non +154 : la valeur
+antérieure omettait l'apport d'É7, +10).
+
+### §30.2 — Deux exigences contractuelles réalisées au LOT 3 (autorisation explicite)
+
+`[DÉCIDÉ]` Deux modifications structurelles ont été **explicitement autorisées**
+par l'utilisateur le 10 décembre 2026, conformément au §29.3 (« modification
+structurelle non couverte par les arbitrages existants » exige une autorisation) :
+
+| # | Exigence | Source contractuelle | Nature |
+|---|---|---|---|
+| 1 | **Catégorisation des ajustements** — bénéfique / défavorable / sans effet / non évaluable | `PLAN_FONCTIONNEL_PRONOSTIC_IA_PMU_CHANTIER56.md` **§5.5** (l. 806-809) | qualification **par indicateur**, sans seuil, sans score global |
+| 2 | **Séparation des clôtures temporelles** — normale / retardée / manquée / indéterminée | consigne LOT 3 §4 ; `VerdictVerrouillage` | qualification **seule**, aucun déclencheur modifié |
+
+`[DÉCIDÉ]` **Périmètre strict de l'autorisation** : ces deux points, et **rien
+d'autre**. Ni l'apprentissage, ni les 19 critères, ni les formules, ni les poids,
+ni le gradient, ni les seuils, ni le TOP3, ni ELO, ni la calibration, ni la
+normalisation, ni les coefficients externes ne sont concernés. **Aucune migration
+SQLite** : les deux qualifications sont **dérivées** de données déjà conservées.
+
+### §30.3 — Nouveau chantier obligatoire du BLOC 3 : réparation du widget Android natif
+
+`[DÉCIDÉ]` Le widget Android natif d'écran d'accueil est **reporté
+définitivement**, pour le périmètre du chantier 56, au **BLOC 3 — vérification et
+finalisation générale de l'application**.
+
+| Champ | Contenu |
+|---|---|
+| **Identifiant** | **chantier 64** |
+| **Intitulé** | **Réparation complète et intégration des deux pronostics dans le widget Android natif** |
+| **Dépend de** | #58 (audit total), #57 (affichage adaptatif + zoom) |
+| **Validation Android** | **Oui, obligatoire — sur appareils réels** |
+
+**Défaut historique constaté** `[MESURÉ — constat utilisateur sur appareil]` :
+
+- « **Impossible d'ajouter le widget.** » (message affiché par le lanceur) ;
+- **aucune donnée** n'est affichée ;
+- **aucune action** ne se produit au clic.
+
+Ce défaut est **antérieur au chantier 56** et **n'est pas** une régression d'É9.
+
+**Travaux futurs obligatoires** — liste **intégrale**, à ne pas réduire :
+
+1. Diagnostic de la **cause réelle** de l'échec d'ajout du widget.
+2. Réparation de l'**initialisation** (enregistrement du `AppWidgetProvider`).
+3. Réparation de l'**affichage** (`RemoteViews` / layout effectivement rendu).
+4. Réparation des **interactions** et de l'**ouverture de l'application**.
+5. **Actualisation automatique** (période, déclencheurs, arrière-plan).
+6. **Communications Flutter / Android** (`MethodChannel`, intégrité du transfert).
+7. **Persistance et intégrité** des données transmises.
+8. **Gestion des redémarrages** de l'appareil et de l'application.
+9. **Intégration des deux pronostics** (IA initiale **et** IA + PMU).
+10. **Intégration des auras** jaunes et rouges.
+11. **Respect du verrouillage T−10.**
+12. **Réutilisation de la source commune des projections** (`projection_pronostics_pmu.dart`) — **aucune seconde projection**.
+13. **Adaptation aux dimensions disponibles** et **redimensionnement**.
+14. **Compatibilité smartphones et tablettes Android, toutes marques confondues.**
+15. **Vérifications sur appareils réels.**
+
+**Contraintes de ce futur chantier** — `[DÉCIDÉ]` :
+
+- **Une seule APK** pour tous les appareils compatibles ;
+- **aucun nouveau moteur de pronostic** ;
+- **aucune incidence sur l'apprentissage historique** ;
+- la **source commune des projections** est réutilisée, jamais dupliquée.
+
+### §30.4 — Ce que cette révision n'autorise pas
+
+`[DÉCIDÉ]` Cette révision **ne constitue pas** une autorisation de développement
+du chantier 64. Elle **inscrit** le chantier et son contenu obligatoire.
+
+Restent **interdits** sans décision écrite : engager le **LOT 4** (É10/É11/É12) ;
+migrer le schéma SQLite ; activer `kPurgeE1CActivee` ; implémenter un second
+système d'archivage ou un second moteur IA ; ouvrir un nouvel audit général ;
+créer une branche secondaire ; pousser sur GitHub ; modifier un mécanisme IA
+protégé (§3) ; supprimer une sauvegarde ; toucher au widget Android dans le
+périmètre du chantier 56.
+
+### §30.5 — Ordre des chantiers futurs — INCHANGÉ, et chantier 64 inséré
+
+`[DÉCIDÉ]` L'ordre validé au §24.3 est **conservé**. Le chantier 64 **ne
+supprime aucun chantier** et se place dans le BLOC 3 :
+
+```
+chantier 56  (LOT 1 ✅ · LOT 2 ✅ · LOT 3 ✅ · LOT 4 non engagé)
+  → autres chantiers prévus
+  → audit total de l'application                    (#58)
+  → les trois blocs de vérification (Bloc 1 / Bloc 2 / Bloc 3)
+       dont #64 — réparation et intégration des deux pronostics
+                  dans le widget Android natif        ← NOUVEAU, OBLIGATOIRE
+  → tests sur 10 jours                              (#59)
+  → comparaisons avec le laboratoire IA
+  → adaptations des outils
+  → futur agent IA indépendant                      (#60)
+  → affichage adaptatif et zoom tactile global      (#57)
+  → compatibilité smartphones et tablettes
+  → compte utilisateur et synchronisation multi-appareils  (#61)  ← DERNIER
+```
+
+**Aucun chantier futur n'est supprimé.** L'affichage adaptatif et le zoom tactile
+global (#57), l'audit total (#58), les tests sur 10 jours (#59), le futur agent IA
+indépendant (#60) et la synchronisation multi-appareils (#61, **impérativement le
+dernier**) sont **maintenus** dans leur ordre.
+
+### §30.6 — Protections vérifiées à cette clôture
+
+| Contrôle | Valeur |
+|---|---|
+| Σ poids bruts | **1,26** — inchangé |
+| β | **1** — définitif |
+| λ | **0** — provisoire (`kLambdaT0 = 0.0`) |
+| Coefficients externes non activés | **18** |
+| R (fenêtre) | **30 minutes** |
+| `_maxPronostics` | **600** |
+| `_maxPronosticsAge` | **90** |
+| `kPurgeE1CActivee` | **false** |
+| Migration SQLite | **aucune** |
+| Branche | **`main`** seule |
+| Push GitHub | **aucun** |
+
+### §30.7 — Point d'arrêt de cette révision
+
+`[DÉCLARÉ]` **LOT 3 clos. LOT 4 non engagé.** Le chantier 64 est **inscrit** et
+**non démarré**. Aucun push GitHub. Une **sauvegarde générale** est attendue sur
+autorisation explicite.
+
+**Fin §30.**

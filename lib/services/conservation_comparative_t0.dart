@@ -91,6 +91,11 @@ import 'chaine_financiere_officielle.dart'
     show identiteDepuisContenu;
 import 'ia_pronostic_engine.dart' show kLambdaT0;
 import 'instantane_t0.dart';
+// ★ ARB-53 — LA CONSTANTE DU VERROUILLAGE EST RÉUTILISÉE, JAMAIS RECOPIÉE.
+//   `kFenetreVerrouillageT10` est la SEULE autorité des 10 minutes. Écrire un
+//   second `Duration(minutes: 10)` ici créerait une seconde vérité, qui
+//   divergerait au premier changement de la fenêtre.
+import 'lecture_externe_t0.dart' show kFenetreVerrouillageT10;
 import 'persistance_actualisation_t0.dart';
 import 'persistance_t0.dart' show PersistanceT0;
 import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
@@ -163,19 +168,53 @@ enum SituationComparaison {
 }
 
 /// État du verrouillage T−10, distinct de la situation de comparaison.
+///
+/// ★ ARB-53 — QUATRE QUALIFICATIONS, ET NON TROIS.
+///
+///   Une valeur unique `retardeOuManque` FUSIONNAIT deux situations dont les
+///   conséquences statistiques diffèrent radicalement :
+///
+///     · un verrou POSÉ EN RETARD protège un pronostic qui a évolué : l'état B
+///       existe et la comparaison A/B a un second terme ;
+///     · un verrou MANQUÉ signifie qu'AUCUN état B n'a été figé : la
+///       comparaison n'a pas de second terme, et la course ne peut pas entrer
+///       dans une cohorte appariée.
+///
+///   Les compter ensemble reviendrait à inclure dans les statistiques des
+///   courses qui ne portent aucune mesure — ce que le §5.5 interdit.
+///
+/// ⚠️ AUCUN DÉCLENCHEUR N'EST MODIFIÉ. `kFenetreVerrouillageT10` reste à
+///    10 minutes, et les règles de pose, de replanification et de reprise sont
+///    intactes. Seule la QUALIFICATION de la situation change.
 enum VerdictVerrouillage {
-  /// Le verrou a été posé dans les délais admis.
-  poseNormal,
+  /// Le verrou a été posé **dans les délais admis** : `instant_verrouillage`
+  /// est antérieur ou égal à `cible_t10`.
+  poseNormale,
 
-  /// Le verrou a été posé trop tard, ou n'a jamais été posé.
+  /// Le verrou a été posé, mais **APRÈS** `cible_t10`.
   ///
   /// `[MESURÉ — LOT 2]` : le code ne porte aucun garde-fou de retard, une
   /// course traitée 26 h après T−10 pose un verrou avec `retard = 88200 s`.
   /// Cette valeur EST publiée, jamais absorbée.
-  retardeOuManque,
+  ///
+  /// ⚠️ DISTINCT de [manquee] : le verrou EXISTE, et l'état B a bien été figé
+  ///    avant lui (voir `ConservationCourse.verrouillage` / `ResultatCloture`).
+  poseRetardee,
 
-  /// Aucune information : ni verrou, ni référence fiable.
-  indetermine,
+  /// Aucun verrou n'a été posé, **alors qu'il était attendu**.
+  ///
+  /// ★ CONDITIONS CUMULATIVES, toutes trois nécessaires :
+  ///   ① aucune ligne `c56_verrou` n'existe ;
+  ///   ② l'heure de départ est connue et exploitable ;
+  ///   ③ `cible_t10` est **révolue** par rapport à l'horloge du service.
+  ///
+  /// ⚠️ **NE JAMAIS qualifier « manquée » une course dont T−10 n'est pas encore
+  ///    atteint.** Sans la condition ③, toute course FUTURE serait déclarée
+  ///    manquée, et le taux de manquement ne mesurerait plus rien.
+  manquee,
+
+  /// Aucune information suffisante : ni verrou, ni référence fiable.
+  indeterminate,
 }
 
 /// Nature de la référence IA initiale (ligne 1) disponible pour la comparaison.
@@ -476,7 +515,7 @@ class ConservationComparativeT0 {
         raison: 'instantané T₀ absent — conservation par défaut (§5.6)',
         reference: EtatReferenceInitiale.manquante,
         situation: null,
-        verrouillage: VerdictVerrouillage.indetermine,
+        verrouillage: VerdictVerrouillage.indeterminate,
         resultatOfficielPresent: false,
         ageJours: null,
         decisions: decisions,
@@ -883,6 +922,23 @@ class ConservationComparativeT0 {
         : SituationComparaison.analyseAvecEvolution;
   }
 
+  /// Qualifie le verrouillage T−10 d'une course — ARB-53.
+  ///
+  /// ★ QUATRE ISSUES, DÉRIVÉES DES SEULES DONNÉES CONSERVÉES.
+  ///
+  ///   ① une ligne `c56_verrou` existe :
+  ///        · `instant_verrouillage ≤ cible_t10`  → [VerdictVerrouillage.poseNormale] ;
+  ///        · `instant_verrouillage >  cible_t10`  → [VerdictVerrouillage.poseRetardee] ;
+  ///        · l'un des deux instants est illisible → [VerdictVerrouillage.indeterminate]
+  ///          (on ne devine JAMAIS un instant de verrouillage).
+  ///   ② aucune ligne :
+  ///        · départ connu ET `cible_t10` révolue → [VerdictVerrouillage.manquee] ;
+  ///        · sinon (T−10 pas encore atteint, ou départ inexploitable)
+  ///          → [VerdictVerrouillage.indeterminate].
+  ///
+  /// ⚠️ Ce service ne MODIFIE rien : il lit, il qualifie. Aucun verrou n'est
+  ///    posé, aucun pronostic n'est reconstruit, aucune donnée historique n'est
+  ///    réécrite. Voir ARB-53 §53.3.
   Future<VerdictVerrouillage> _qualifierVerrouillage(String cleIdentite) async {
     final List<Map<String, Object?>> lignes =
         await _depot.requeteBruteParametree(
@@ -892,13 +948,14 @@ class ConservationComparativeT0 {
       'WHERE p.cle_identite = ? LIMIT 1',
       <Object?>[cleIdentite],
     );
-    if (lignes.isEmpty) return VerdictVerrouillage.indetermine;
+
+    // ── ① AUCUN VERROU : « manquée » seulement si T−10 est RÉVOLU. ────────
+    if (lignes.isEmpty) {
+      return _qualifierAbsenceDeVerrou(cleIdentite);
+    }
 
     final Map<String, Object?> l = lignes.first;
     final String? etat = (l['etat'] as String?)?.toLowerCase();
-    if (etat == null || etat.trim().isEmpty) {
-      return VerdictVerrouillage.indetermine;
-    }
 
     //   ⚠️ Le retard N'EST PAS masqué. `[MESURÉ — LOT 2]` : aucune garde-fou
     //      n'existe dans le code, donc `instant_verrouillage` peut être très
@@ -906,15 +963,55 @@ class ConservationComparativeT0 {
     final DateTime? cible = _parser(l['cible_t10'] as String?);
     final DateTime? pose = _parser(l['instant_verrouillage'] as String?);
     if (cible == null || pose == null) {
-      return etat.contains('verrou') || etat.contains('pose')
-          ? VerdictVerrouillage.poseNormal
-          : VerdictVerrouillage.indetermine;
+      //   Aucun instant de verrouillage n'est INVENTÉ. Si le libellé d'état
+      //   atteste d'une pose mais que l'instant manque, la qualification
+      //   reste INDÉTERMINÉE : on ne peut pas dire si la pose était à l'heure.
+      return VerdictVerrouillage.indeterminate;
+    }
+    if (etat == null || etat.trim().isEmpty) {
+      //   Un verrou SANS état lisible n'est pas qualifiable : la qualification
+      //   exige l'état, et une chaîne vide n'est pas un état.
+      return VerdictVerrouillage.indeterminate;
     }
 
-    //   Une pose APRÈS la cible est un retard : publié comme tel.
+    //   Une pose APRÈS la cible est un retard : publié comme tel, et DISTINCT
+    //   d'un verrou manqué.
     return pose.isAfter(cible)
-        ? VerdictVerrouillage.retardeOuManque
-        : VerdictVerrouillage.poseNormal;
+        ? VerdictVerrouillage.poseRetardee
+        : VerdictVerrouillage.poseNormale;
+  }
+
+  /// Aucune ligne `c56_verrou` : distinguer « manquée » d'« indéterminée ».
+  ///
+  /// ★ LA SEULE CHOSE QUI AUTORISE À DIRE « MANQUÉE » EST QUE T−10 SOIT PASSÉ.
+  ///   On lit donc l'heure de départ conservée dans `c56_pronostic_initial`,
+  ///   et on la compare à l'horloge du service. Aucune heure n'est inventée :
+  ///   si `heure_depart` est absente ou inexploitable, la réponse est
+  ///   [VerdictVerrouillage.indeterminate] — jamais [VerdictVerrouillage.manquee].
+  Future<VerdictVerrouillage> _qualifierAbsenceDeVerrou(
+    String cleIdentite,
+  ) async {
+    final List<Map<String, Object?>> lignes =
+        await _depot.requeteBruteParametree(
+      'SELECT heure_depart FROM c56_pronostic_initial '
+      'WHERE cle_identite = ? LIMIT 1',
+      <Object?>[cleIdentite],
+    );
+    if (lignes.isEmpty) return VerdictVerrouillage.indeterminate;
+
+    final DateTime? depart = _parser(lignes.first['heure_depart'] as String?);
+    if (depart == null) return VerdictVerrouillage.indeterminate;
+
+    //   `cible_t10 = depart − kFenetreVerrouillageT10`. La constante est
+    //   RÉUTILISÉE, jamais recopiée : une seconde valeur de 10 minutes
+    //   créerait une seconde vérité du verrouillage.
+    final DateTime cible = depart.subtract(kFenetreVerrouillageT10);
+
+    //   T−10 est révolu ⇒ la clôture ÉTAIT due et n'a pas eu lieu.
+    //   T−10 n'est pas encore atteint ⇒ attente normale, donc INDÉTERMINÉ.
+    return _horloge().isAfter(cible)
+        ? VerdictVerrouillage.manquee
+        : VerdictVerrouillage.indeterminate;
   }
 
   // ═══════════════════════════════════════════════════════════════════════
