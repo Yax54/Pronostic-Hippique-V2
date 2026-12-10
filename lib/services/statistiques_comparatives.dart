@@ -49,8 +49,10 @@
 library;
 
 import '../data/connaissances/_adapters/depot_sqlite.dart';
+import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
 import 'arrivee_officielle_service.dart';
+import 'chaine_financiere_officielle.dart' show identiteDepuisContenu;
 //   ★ AUCUN import du socle `gain_pmu_types.dart` — la garde architecturale
 //     B0/1 reste FERMÉE à neuf importateurs. L'issue d'un verdict est
 //     dérivée des getters PUBLICS de `VerdictGain` (`estGagne`,
@@ -65,7 +67,7 @@ import 'resolution_gain_ticket_pmu.dart'
         TicketAGainResoudre,
         resoudreGainTicketDepuisDonnees;
 import 'resultat_officiel_repository.dart'
-    show EntreeResultatOfficiel, ResultatOfficielRepository;
+    show EntreeResultatOfficiel, IdentiteCoursePmu, ResultatOfficielRepository;
 
 /// Une référence temporelle du contrat (§12).
 ///
@@ -538,6 +540,89 @@ class BilanAjustements {
       'sansEffet=$nbSansEffet, nonÉvaluables=$nbNonEvaluables)';
 }
 
+/// Pourquoi une identité `ci_<16>` a — ou n'a pas — pu être rapprochée d'une
+/// identité PMU authentique.
+///
+/// ⚠️ CE N'EST PAS UN DÉTAIL DE DIAGNOSTIC. « Aucune donnée » et « identité non
+///    rapprochable » sont DEUX INDISPONIBILITÉS DIFFÉRENTES, et les fondre
+///    ferait afficher « pas de résultat » là où le fait est « on ne sait pas à
+///    quelle course PMU cette identité correspond ». La consigne exige que
+///    l'indisponibilité soit DÉCLARÉE, pas maquillée.
+enum MotifRapprochementIdentite {
+  /// Aucune résolution n'a été tentée.
+  nonTente,
+
+  /// La clé d'identité fournie est vide : rien à rapprocher.
+  cleVide,
+
+  /// Identité retrouvée dans les composantes d'un `contenu` de `pronostics`
+  /// (`identiteDepuisContenu` — le chemin DÉJÀ employé par la production).
+  resolueParContenu,
+
+  /// Identité retrouvée dans les entrées officielles conservées
+  /// (`ResultatOfficielRepository`), par `cleCourseIdentite`.
+  resolueParEntree,
+
+  /// Aucune source existante ne porte cette identité. Ce n'est pas « pas de
+  /// résultat » : c'est « course PMU inconnue ».
+  introuvable,
+
+  /// Deux identités PMU DISTINCTES se réclament de la même clé canonique. Une
+  /// telle contradiction ne se tranche pas : on refuse de choisir.
+  ambigu,
+
+  /// La source porte une identité mais ses composantes se contredisent (date
+  /// inexistante, numéros non positifs). Aucun rapprochement n'est tenté.
+  contradictoire,
+
+  /// L'identité lue est syntaxiquement présente mais invalide.
+  invalide,
+}
+
+/// Ce que l'index de rapprochement retient pour UNE clé canonique `ci_<16>`.
+///
+/// ⚠️ `identites` est un `Set` : deux sources décrivant la MÊME course ne
+///    doivent pas la faire passer pour ambiguë. L'égalité d'`IdentiteCoursePmu`
+///    porte sur `(réunion, course, jour)` — c'est exactement la définition de
+///    « la même course » retenue par l'utilisateur.
+class ResolutionIdentitePmu {
+  final Set<IdentiteCoursePmu> identites = <IdentiteCoursePmu>{};
+
+  /// Motif de résolution retenu pour cette clé.
+  MotifRapprochementIdentite motif = MotifRapprochementIdentite.nonTente;
+
+  /// `true` si AU MOINS UNE source porte une identité inexploitable pour cette
+  /// clé. Une telle contradiction interdit le rapprochement : elle n'est ni
+  /// ignorée, ni arbitrée.
+  bool contradictoire = false;
+
+  /// `true` si l'identité provient des entrées officielles conservées.
+  bool parEntree = false;
+
+  /// La résolution publiée pour cette clé : identité ET motif, COHÉRENTS.
+  ///
+  /// ⚠️ Contradiction ⇒ refuse de choisir. Deux identités distinctes pour la
+  ///    même clé canonique ⇒ refuse de choisir. Ensemble vide sans
+  ///    contradiction ⇒ la source ne portait rien d'exploitable. Dans les trois
+  ///    cas l'identité rendue est `null` : aucun rapprochement approximatif.
+  ({IdentiteCoursePmu? identite, MotifRapprochementIdentite motif})
+      get resolution {
+    if (contradictoire) {
+      return (
+        identite: null,
+        motif: MotifRapprochementIdentite.contradictoire,
+      );
+    }
+    if (identites.length > 1) {
+      return (identite: null, motif: MotifRapprochementIdentite.ambigu);
+    }
+    if (identites.isEmpty) {
+      return (identite: null, motif: MotifRapprochementIdentite.invalide);
+    }
+    return (identite: identites.first, motif: motif);
+  }
+}
+
 class StatistiquesComparatives {
   StatistiquesComparatives({required DepotSqlite depot}) : _depot = depot;
 
@@ -832,6 +917,199 @@ class StatistiquesComparatives {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
+  //  1.ter RAPPROCHEMENT DES IDENTITÉS — LE PONT QUI MANQUAIT
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  //  ── LE DÉFAUT MESURÉ QUE CE BLOC CORRIGE ────────────────────────────────
+  //
+  //  `[MESURÉ]` : le panneau transmettait `c56_pronostic_initial.cle_course`
+  //  (`co_d77d1db067ebcbbc` — un CONDENSÉ) à `arriveeOfficielle`, qui attend
+  //  une clé `R{réunion}C{course}_{ddmmyyyy}`. Les deux conventions sont
+  //  IRRECONCILIABLES par simple jointure de texte :
+  //
+  //    • `co_<16 hex>` est calculé sur `date|R|C|hippodrome` ;
+  //    • `R7C14_10122026` est la forme publiée par `TrackedCourse`.
+  //
+  //  Conséquence observée : le panneau annonçait « résultat officiel
+  //  exploitable : 0 » alors qu'un résultat AUTHENTIQUE existait, et D1 à D4
+  //  restaient invisibles à l'écran — non par défaut de calcul, mais par
+  //  impossibilité de LIRE le résultat.
+  //
+  //  ── CE QUE CE BLOC NE FAIT PAS ──────────────────────────────────────────
+  //
+  //    • Il n'invente AUCUNE troisième convention : il n'emploie que
+  //      `cleCourseIdentite` (clé de RAPPROCHEMENT), `identiteDepuisContenu`
+  //      (lecture des composantes déjà employée par la production) et
+  //      `IdentiteCoursePmu.courseKey` (forme exigée par les services PMU).
+  //    • Il ne modifie NI le schéma, NI la capture T₀, NI `upsertCourse`, NI
+  //      le moteur IA, NI le déclencheur T−10, NI la résolution des gains.
+  //    • Il n'écrit RIEN : l'index est construit en mémoire, en lecture seule.
+  //    • Il ne DÉPEND PAS de la table `courses` : les sources authentiques
+  //      existantes suffisent. La correction doit fonctionner `courses` VIDE,
+  //      et c'est explicitement éprouvé par la contre-épreuve CP-14.
+  //    • Il n'effectue AUCUN rapprochement approximatif. Une identité absente,
+  //      invalide, ambiguë ou contradictoire rend `null`, et l'indisponibilité
+  //      est PUBLIÉE telle quelle par [MotifRapprochementIdentite].
+
+  /// Une identité PMU, ou l'AVEU motivé de son absence.
+  ///
+  /// ⚠️ Le motif accompagne TOUJOURS la résolution : un `null` nu serait
+  ///    interprété comme « pas de résultat », ce qui est un autre fait.
+  ({IdentiteCoursePmu? identite, MotifRapprochementIdentite motif})
+      _resoudre(MotifRapprochementIdentite motif, [IdentiteCoursePmu? id]) =>
+          (identite: id, motif: motif);
+
+  /// L'identité PMU authentique d'une course, retrouvée depuis sa clé
+  /// d'identité canonique `ci_<16>`.
+  ///
+  /// Rend `null` ⇒ AUCUNE identité PMU ne peut être établie : l'indisponibilité
+  /// est alors publiée par [dernierMotifRapprochement].
+  ///
+  /// ⚠️ L'INDEX EST CONSTRUIT UNE SEULE FOIS POUR TOUTE LA COHORTE
+  ///    ([construireIndexIdentites]), JAMAIS par course : le coût est linéaire
+  ///    en nombre d'entrées conservées, pas en `courses × entrées`.
+  Future<IdentiteCoursePmu?> identitePmuPour(String cleIdentite) async {
+    final ({IdentiteCoursePmu? identite, MotifRapprochementIdentite motif})
+        r = await resoudreIdentitePmu(cleIdentite);
+    dernierMotifRapprochement = r.motif;
+    return r.identite;
+  }
+
+  /// La résolution COMPLÈTE — identité ET motif, en un seul appel.
+  ///
+  /// Le panneau emploie celle-ci : il a besoin des deux, et deux appels
+  /// séparés pourraient laisser un motif périmé.
+  Future<({IdentiteCoursePmu? identite, MotifRapprochementIdentite motif})>
+      resoudreIdentitePmu(String cleIdentite) async {
+    if (cleIdentite.trim().isEmpty) {
+      return _resoudre(MotifRapprochementIdentite.cleVide);
+    }
+
+    final Map<String, ResolutionIdentitePmu> index =
+        await construireIndexIdentites();
+
+    final ResolutionIdentitePmu? r = index[cleIdentite];
+    if (r == null) {
+      return _resoudre(MotifRapprochementIdentite.introuvable);
+    }
+    //   ★ LA RÈGLE DE DÉCISION EST ÉCRITE UNE SEULE FOIS, dans
+    //     `ResolutionIdentitePmu.resolution`. La réécrire ici créerait deux
+    //     arbitrages susceptibles de diverger — et c'est exactement le genre
+    //     d'écart qui attribuerait un résultat à la mauvaise course.
+    return r.resolution;
+  }
+
+  /// L'INDEX DE RAPPROCHEMENT — `cle_identite` → identités PMU authentiques.
+  ///
+  /// Construit UNE fois, en lecture seule, à partir de DEUX sources déjà
+  /// employées par la production, dans cet ordre :
+  ///
+  ///   ① les `contenu` de la table `pronostics`, lus par
+  ///      [identiteDepuisContenu] — le chemin de `PurgePronosticsSqlite` et de
+  ///      `ConservationComparativeT0._existeResultatOfficielPour` ;
+  ///   ② les entrées officielles conservées dans
+  ///      [ResultatOfficielRepository.toutesLesEntrees] — y compris celles qui
+  ///      ne portent AUCUN rapport financier. Une arrivée officielle existe
+  ///      sans rapport ; exclure une course des statistiques SPORTIVES pour
+  ///      cette raison confondrait deux indisponibilités distinctes.
+  ///
+  /// ⚠️ `SELECT contenu FROM pronostics` est exécuté SANS filtre sur
+  ///    `resultat_officiel` : un pronostic conservé décrit son identité même
+  ///    lorsque son résultat n'a pas encore été enregistré. Le filtre
+  ///    n'écarterait que des courses réellement résolues, ce qui ne sert ici à
+  ///    rien et masquerait des identités.
+  Future<Map<String, ResolutionIdentitePmu>> construireIndexIdentites() async {
+    final Map<String, ResolutionIdentitePmu>? cache = _cacheIndexIdentites;
+    if (cache != null) return cache;
+
+    final Map<String, ResolutionIdentitePmu> index =
+        <String, ResolutionIdentitePmu>{};
+
+    void ajouter(String cle, IdentiteCoursePmu? id, bool invalide) {
+      final ResolutionIdentitePmu r = index.putIfAbsent(
+        cle,
+        () => ResolutionIdentitePmu(),
+      );
+      if (invalide) {
+        r.contradictoire = true;
+        return;
+      }
+      if (id != null && id.estValide) r.identites.add(id);
+    }
+
+    // ── ① Les composantes conservées dans les `contenu` de `pronostics` ────
+    final List<Map<String, Object?>> lignes = await _depot.requeteBruteParametree(
+      'SELECT contenu FROM pronostics WHERE contenu IS NOT NULL',
+      const <Object?>[],
+    );
+    for (final Map<String, Object?> ligne in lignes) {
+      final Object? brut = ligne['contenu'];
+      if (brut is! String || brut.trim().isEmpty) continue;
+      //   Le contenu est lu TEL QUEL, jamais resérialisé : une resérialisation
+      //   peut différer d'un octet et désigner une autre identité.
+      final IdentiteCoursePmu? id = identiteDepuisContenu(brut);
+      if (id == null) continue;
+      final String cle = cleCourseIdentite(
+        dateCourse: _isoDepuisIdentitePmu(id),
+        reunion: id.numReunion,
+        course: id.numCourse,
+      );
+      ajouter(cle, id, !id.estValide);
+    }
+
+    // ── ② Les entrées officielles conservées ───────────────────────────────
+    for (final EntreeResultatOfficiel e
+        in ResultatOfficielRepository.instance.toutesLesEntrees) {
+      final IdentiteCoursePmu id = e.identite;
+      final String cle = cleCourseIdentite(
+        dateCourse: _isoDepuisIdentitePmu(id),
+        reunion: id.numReunion,
+        course: id.numCourse,
+      );
+      ajouter(cle, id, !id.estValide);
+      if (id.estValide) {
+        index[cle]!.motif = MotifRapprochementIdentite.resolueParEntree;
+        index[cle]!.parEntree = true;
+      }
+    }
+
+    //   Le motif `resolueParContenu` est conservé dès qu'une identité a été
+    //   lue dans un `contenu` : c'est la source la plus ancienne, donc la plus
+    //   proche du pronostic lui-même.
+    for (final ResolutionIdentitePmu r in index.values) {
+      if (!r.parEntree && r.identites.isNotEmpty) {
+        r.motif = MotifRapprochementIdentite.resolueParContenu;
+      }
+    }
+
+    _cacheIndexIdentites = index;
+    return index;
+  }
+
+  Map<String, ResolutionIdentitePmu>? _cacheIndexIdentites;
+
+  /// Motif de la DERNIÈRE résolution d'identité tentée.
+  ///
+  /// Publié pour que le panneau distingue « aucune donnée » de « identité non
+  /// rapprochable » : ce sont deux indisponibilités différentes, et les fondre
+  /// serait exactement la confusion que la consigne interdit.
+  MotifRapprochementIdentite dernierMotifRapprochement =
+      MotifRapprochementIdentite.nonTente;
+
+  /// `AAAA-MM-JJ` depuis les composantes entières d'une identité PMU.
+  ///
+  /// ⚠️ Aucune locale, aucun `toString()` de `DateTime` : le format doit être
+  ///    identique, à l'octet près, à celui attendu par `cleCourseIdentite`.
+  static String _isoDepuisIdentitePmu(IdentiteCoursePmu identite) {
+    final int annee = identite.date.year;
+    final int mois = identite.date.month;
+    final int jour = identite.date.day;
+    return '${annee.toString().padLeft(4, '0')}-'
+        '${mois.toString().padLeft(2, '0')}-'
+        '${jour.toString().padLeft(2, '0')}';
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
   //  2. LE RÉSULTAT OFFICIEL — TOUJOURS AUTHENTIQUE, JAMAIS INVENTÉ
   // ═══════════════════════════════════════════════════════════════════════
 
@@ -845,6 +1123,49 @@ class StatistiquesComparatives {
   /// utilise (`buildCourseKey`). Elle n'est PAS la clé d'identité `ci_<16>`.
   List<List<int>>? arriveeOfficielle(String cleCourse) {
     return ArriveeOfficielleService.instance.arrivee(cleCourse);
+  }
+
+  /// L'arrivée officielle d'une course désignée par son IDENTITÉ PMU, lue sur
+  /// les DEUX sources authentiques de l'application.
+  ///
+  /// ═══════════════════════════════════════════════════════════════════════
+  ///  POURQUOI DEUX SOURCES, ET POURQUOI AUCUNE N'EST UNE APPROXIMATION
+  ///
+  ///  `[MESURÉ]` — le panneau n'interrogeait que [ArriveeOfficielleService]
+  ///  (niveau L0, alimenté par `zone_turf_service` à partir du programme PMU).
+  ///  Or le moteur de simulation, lui, lit [ResultatOfficielRepository]
+  ///  (niveau L1, alimenté par `ChaineFinanciereOfficielle`). Une course dont
+  ///  le résultat a été obtenu par la chaîne financière — cas réel d'une course
+  ///  dont le programme n'a pas été rechargé depuis l'appareil — possédait donc
+  ///  une arrivée officielle AUTHENTIQUE en L1 et était néanmoins déclarée
+  ///  « résultat indisponible » par les statistiques.
+  ///
+  ///  La consigne l'interdit explicitement : « Ne pas exclure une course des
+  ///  statistiques sportives simplement parce que ses rapports financiers sont
+  ///  indisponibles. » Le raisonnement vaut aussi dans l'autre sens — une
+  ///  arrivée conservée quelque part ne doit pas être ignorée ailleurs.
+  ///
+  ///  ⚠️ LES DEUX SOURCES SONT LUES PAR LA MÊME IDENTITÉ, jamais par
+  ///     ressemblance de texte. L0 est prioritaire (ordre inchangé pour la
+  ///     production) ; L1 ne sert que de SECONDE source, jamais de
+  ///     remplacement. Aucune arrivée n'est reconstruite ni interpolée.
+  /// ═══════════════════════════════════════════════════════════════════════
+  List<List<int>>? arriveeOfficiellePourIdentite(IdentiteCoursePmu identite) {
+    if (!identite.estValide) return null;
+
+    final List<List<int>>? l0 =
+        ArriveeOfficielleService.instance.arrivee(identite.courseKey);
+    if (l0 != null && l0.isNotEmpty) return l0;
+
+    final EntreeResultatOfficiel? entree =
+        ResultatOfficielRepository.instance.entreePourIdentite(identite);
+    final List<List<int>>? l1 = entree?.arriveeGroupes;
+    if (l1 != null && l1.isNotEmpty) return l1;
+
+    //   ★ AUCUNE arrivée ⇒ `null`, jamais une liste vide présentée comme un
+    //     résultat. « on ne sait pas » et « aucun cheval n'est arrivé » sont
+    //     deux faits distincts.
+    return null;
   }
 
   /// `true` si l'arrivée officielle ne contient qu'un seul rang renseigné —
@@ -1791,7 +2112,23 @@ class _Decoder {
     return false;
   }
 
-  double _nombre() {
+  /// ★ Un littéral JSON SANS point décimal et SANS exposant est un ENTIER.
+  ///
+  /// DÉFAUT MESURÉ, ET IL RENDAIT L'ÉTAT S ILLISIBLE :
+  ///   cette méthode rendait TOUJOURS un `double` (`double.tryParse(...) ?? 0.0`).
+  ///   La production écrit `"rang": 1` — un entier — et le contenu relu portait
+  ///   donc `1.0`. La garde `if (r is! int) continue;` de
+  ///   `_classementDepuisContenu` écartait alors TOUTES les entrées, le
+  ///   classement était VIDE, et `lireDernierEtatS` rendait `null` **alors que
+  ///   la ligne `c56_actualisation` existait réellement en base**.
+  ///
+  ///   Conséquence avant correction : tout état S authentiquement conservé était
+  ///   présenté comme une ABSENCE DE DONNÉES. Ce n'était pas une lacune
+  ///   d'affichage, c'était une perte de lecture.
+  ///
+  /// ⚠️ Le type est celui du LITTÉRAL, jamais celui qu'on suppose : on ne
+  ///    convertit pas `1.5` en entier, et on ne convertit pas `1` en `1.0`.
+  num _nombre() {
     final int debut = i;
     while (i < src.length &&
         (src[i] == '-' ||
@@ -1802,7 +2139,15 @@ class _Decoder {
             (src[i].codeUnitAt(0) >= 48 && src[i].codeUnitAt(0) <= 57))) {
       i++;
     }
-    return double.tryParse(src.substring(debut, i)) ?? 0.0;
+    final String brut = src.substring(debut, i);
+    final bool estEntier = !brut.contains('.') &&
+        !brut.contains('e') &&
+        !brut.contains('E');
+    if (estEntier) {
+      final int? entier = int.tryParse(brut);
+      if (entier != null) return entier;
+    }
+    return double.tryParse(brut) ?? 0.0;
   }
 
   void _skip() {
