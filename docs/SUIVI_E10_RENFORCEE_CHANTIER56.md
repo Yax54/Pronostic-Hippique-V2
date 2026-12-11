@@ -694,7 +694,7 @@ Une suite n'est tenue pour réussie que si son journal porte à la fois la ligne
 `All tests passed!` et le code de sortie. Le journal de référence
 `SUITE_E10_02_20261211_221433.log` porte les deux.
 
-### R-3 — Origine de ces écarts : non établie
+### R-3 — Origine de ces écarts : un second émetteur de commandes, non identifié
 
 | Fait | Étiquette |
 |---|---|
@@ -702,9 +702,12 @@ Une suite n'est tenue pour réussie que si son journal porte à la fois la ligne
 | Le journal `220941` a été renommé à 22:46:09 en `…_EXIT0_NON_SIGNIFICATIF` | `[MESURÉ]` |
 | Un journal `journaux/E10_02_CIBLEES_FINAL_FICHIERS_GELES.log` existe (22:49:53 à 22:51:15, `+271`, `EXIT=0`). **Il n'est cité comme preuve nulle part** et n'est pas retenu | `[MESURÉ]` |
 | Indices sur l'origine : ces opérations utilisent le répertoire de travail de l'intervention (`/tmp/e10_02/`), ses conventions de nommage et le même fichier temporaire `test/services/_ce_e10_02_anomalies_test.dart` ; une copie du journal `_v2` s'y trouve (`/tmp/e10_02/ce_anomalies_v2.log`, 22:47:15) | `[MESURÉ]` |
-| Explication la plus probable : des commandes de **la même intervention**, exécutées puis non reportées dans les documents ni dans le compte rendu. Une exécution concurrente n'est pas exclue. **Aucune trace ne permet de trancher** | `[HYPOTHÈSE]` |
+| **Fait relevé après le commit `9019115`** : le 11/12/2026, entre 23:11 environ et 23:15, un processus `timeout -k 5 300 /bin/bash -l -c cd /home/user/flutter_app && touch -d "2026-12-11 23:05:00" /tmp/ref_obs_2305; obs() { find … -newer … }` était actif, lancé par **le même lanceur** (PID parent 391, même forme `timeout -k 5 <durée> /bin/bash -l -c`) que les commandes de la présente intervention. **Cette commande ne figure pas parmi celles émises par cette intervention.** Sa partie lisible (260 premiers caractères) est une observation en lecture seule ; la suite n'a pas pu être lue. Le fichier `/tmp/ref_obs_2305` (0 o) en est la trace | `[MESURÉ]` |
+| Il existe donc **au moins un second émetteur de commandes** sur cette machine, passant par le même lanceur. Les opérations de 22:46 à 23:01 non reportées (renommage, journaux `_v2` et `CIBLEES`, dixième test, relevés `/tmp/e10_02_inst1.txt` et `inst2.txt`) lui sont **vraisemblablement** imputables. Son identité (session parallèle, reprise d'une session antérieure) **n'est pas établie** | `[DÉRIVÉ]` pour l'existence ; `[HYPOTHÈSE]` pour l'imputation |
+| Entre 23:04 et 23:16, le reflog ne porte que les trois commits de la présente rectification (23:12:09, 23:14:04, 23:14:20) ; avant chaque commit, l'index a été comparé au disque fichier par fichier (empreintes identiques) ; après, HEAD a été comparé au disque | `[MESURÉ]` |
+| **Risque non levé** : tant que ce second émetteur n'est pas identifié et arrêté, un fichier peut être modifié entre un contrôle et un commit. Le contrôle d'empreintes index/disque borne ce risque à l'instant du commit ; il ne l'élimine pas pour les fichiers hors dépôt (`/home/user/journaux/`) | `[DÉRIVÉ]` |
 | Le journal `journaux/preuves_e10_02/CE_E10_02_ANOMALIES_PASSAGE_INITIAL_2119.log` (créé à 23:00:22, `+0 −8`, sans AN-6) est la copie à l'octet de `/tmp/e10_02/ce_anomalies.log` du premier passage (21:19:00). Il n'est pas retenu comme preuve | `[MESURÉ]` |
-| Depuis 23:01:38 : aucun processus `flutter`, `dart` ou `sleep` actif, aucun fichier modifié dans le dépôt ni dans `journaux/` en dehors de ceux de la présente rectification ; trois relevés successifs (23:00:22, 23:01:38, 23:05:53) donnent le même HEAD, un arbre propre et les mêmes empreintes | `[MESURÉ]` |
+| Aux relevés de 23:04:30 et 23:05:53 : aucun processus `flutter`, `dart` ou `sleep` actif ; aucun fichier du dépôt ni de `journaux/` modifié depuis 23:01:38 ; trois relevés (23:00:22, 23:01:38, 23:05:53) donnent le même HEAD, un arbre propre et les mêmes empreintes. *Cette ligne ne vaut que pour ces instants : voir le fait relevé ensuite, ci-dessous* | `[MESURÉ]` |
 | Fichiers de `test/` commités : empreintes identiques à celles relevées avant la suite complète à 6 000 tests. `lib/` : inchangé | `[MESURÉ]` |
 
 **Limite déclarée.** Les fichiers `tool/journaux/e10_02_ce_anomalies_*`
