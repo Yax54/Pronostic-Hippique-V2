@@ -575,6 +575,88 @@ void main() {
           reason: 'É7 QUALIFIE, il ne supprime jamais');
     });
 
+    // ── E10-02 · IDENTITÉS VALIDES ET DISTINCTES CÔTÉ CONSERVATION ─────────
+    //
+    //  CE2.b prouve « son propre résultat protège », CE2.c prouve « aucun
+    //  résultat ⇒ règle des 90 jours ». Aucun des deux ne place dans
+    //  `pronostics` le résultat officiel d'une AUTRE course valide. Or
+    //  `_existeResultatOfficielPour` parcourt TOUTES les lignes portant un
+    //  résultat : c'est là qu'une jonction trop large protégerait à tort.
+    test('CE2.e — E10-02 : le résultat officiel d\'une course VOISINE ne vaut '
+        'pas pour cette course ; le sien, si', () async {
+      final DateTime depart = kInstantDeReference.add(const Duration(hours: 2));
+      final ZtCourse c = _course(depart: depart);
+      final String cle = cleDe(c);
+
+      await capturerT0(c, instantReference: kInstantDeReference);
+      await acquerir(c, heureDepart: depart);
+
+      final DateTime jour = DateTime(depart.year, depart.month, depart.day);
+      final DateTime lendemain = DateTime(jour.year, jour.month, jour.day + 1);
+
+      Future<void> insererAvecResultat(
+              String id, DateTime d, int reunion, int course) =>
+          depot.executerSqlParametre(
+            'INSERT OR REPLACE INTO pronostics '
+            '(id, cle_course, date_course, contenu, empreinte, '
+            'resultat_officiel, archive, cree_le, maj_le) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            <Object?>[
+              id,
+              cleCourse(dateCourse: _iso(d), reunion: reunion, course: course),
+              _iso(d),
+              jsonEncode(<String, Object?>{
+                'marqueur': 'E7-CE2.e',
+                'dateCourse': _iso(d),
+                'reunion': reunion,
+                'course': course,
+              }),
+              'emp_$id',
+              jsonEncode(<String, Object?>{'arrivee': '4-1-6'}),
+              0,
+              kInstantDeReference.toUtc().toIso8601String(),
+              kInstantDeReference.toUtc().toIso8601String(),
+            ],
+          );
+
+      //   Trois courses VALIDES qui partagent chacune deux composantes sur
+      //   trois avec la course étudiée (R3C6 du jour).
+      await insererAvecResultat('p_e7_ce2e_r', jour, kReunion + 1, kCourse);
+      await insererAvecResultat('p_e7_ce2e_c', jour, kReunion, kCourse + 1);
+      await insererAvecResultat('p_e7_ce2e_d', lendemain, kReunion, kCourse);
+
+      final int avant = await compter('c56_pronostic_initial');
+      final int lignesAvant = await compter('pronostics');
+      final ConservationComparativeT0 conservation = ConservationComparativeT0(
+        depot: depot,
+        horloge: () => kInstantDeReference.add(const Duration(days: 100)),
+      );
+
+      final ConservationCourse voisines =
+          await conservation.qualifierConservation(cle);
+      expect(voisines.resultatOfficielPresent, isFalse,
+          reason: '★ autre réunion, autre course, autre date : aucun de ces '
+              'trois résultats n\'est celui de R${kReunion}C$kCourse');
+      expect(voisines.verdict, ConservationVerdict.supprimableSelonRegle,
+          reason: '★ la qualification reste celle de CE2.c : un résultat '
+              'voisin n\'accorde pas la conservation illimitée');
+      expect(voisines.joursConservation, 90);
+
+      //   Le résultat de CETTE course arrive : la protection s'applique.
+      await insererAvecResultat('p_e7_ce2e_soi', jour, kReunion, kCourse);
+      final ConservationCourse soi =
+          await conservation.qualifierConservation(cle);
+      expect(soi.resultatOfficielPresent, isTrue,
+          reason: '★ le résultat de la course elle-même est reconnu');
+      expect(soi.verdict, ConservationVerdict.conserver);
+      expect(soi.illimitee, isTrue,
+          reason: '★ §5.1 : résultat officiel ⇒ conservation illimitée');
+
+      //   ★ Qualifier ne supprime rien, dans un sens comme dans l'autre.
+      expect(await compter('c56_pronostic_initial'), avant);
+      expect(await compter('pronostics'), lignesAvant + 1);
+    });
+
     test('CE2.d — le purgeur de production en SIMULATION ne supprime rien, '
         'même sur une base contenant un pronostic ancien', () async {
       final DateTime depart = kInstantDeReference.add(const Duration(hours: 2));

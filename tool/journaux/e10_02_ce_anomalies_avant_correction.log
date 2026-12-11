@@ -1,0 +1,143 @@
+00:00 +0: loading /home/user/flutter_app/test/services/_ce_e10_02_anomalies_test.dart
+00:00 +0: (setUpAll)
+00:00 +0: AN-1.a — une entrée L1 n'est jamais servie sous une identité qu'elle ne porte pas
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_GCXRHC/base/pronostic.db
+MES|AN-1 restauration : ResultatRestaurationResultats(succes=true, shardsLus=1, illisibles=0, ajoutees=1, doublons=0, conflits=0, moisNonEcrits=0)
+MES|AN-1.a entreePourIdentite(R1C1).identite=R7C14_10122026 arrivee=[[3], [1], [7]]
+00:00 +0 -1: AN-1.a — une entrée L1 n'est jamais servie sous une identité qu'elle ne porte pas [E]
+  Expected: true
+    Actual: <false>
+  ★ DÉFAUT : l'entrée rendue pour R1C1 porte l'identité R7C14_10122026
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 136:5  main.<fn>
+  
+00:00 +0 -1: AN-1.b — l'arrivée officielle de R7C14 n'est pas attribuée à R1C1
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_SUCPOA/base/pronostic.db
+MES|AN-1 restauration : ResultatRestaurationResultats(succes=true, shardsLus=1, illisibles=0, ajoutees=1, doublons=0, conflits=0, moisNonEcrits=0)
+MES|AN-1.b arriveeOfficiellePourIdentite(R1C1)=[[3], [1], [7]]
+00:00 +0 -2: AN-1.b — l'arrivée officielle de R7C14 n'est pas attribuée à R1C1 [E]
+  Expected: null
+    Actual: [[3], [1], [7]]
+  ★ DÉFAUT : R1C1 reçoit [[3], [1], [7]], qui est l'arrivée de R7C14
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 147:5  main.<fn>
+  
+00:00 +0 -2: AN-1.c — le raccordement n'écrit pas le résultat de R7C14 sur le pronostic de R1C1
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_DKCYCD/base/pronostic.db
+MES|AN-1 restauration : ResultatRestaurationResultats(succes=true, shardsLus=1, illisibles=0, ajoutees=1, doublons=0, conflits=0, moisNonEcrits=0)
+MES|AN-1.c raccord(R1C1)=rattache/1 raccord(R7C14)=resultatNonEtabli/0 lignes={p-R7C14: null, p-R1C1: 3-1-7}
+00:00 +0 -3: AN-1.c — le raccordement n'écrit pas le résultat de R7C14 sur le pronostic de R1C1 [E]
+  Expected: null
+    Actual: '3-1-7'
+  ★ DÉFAUT : `pronostics.resultat_officiel` du pronostic R1C1 vaut 3-1-7 — résultat d'une AUTRE course, écrit en base
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 168:5  main.<fn>
+  
+00:00 +0 -3: AN-1.d — même incohérence par CHARGEMENT du stockage local
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_RXPDBW/base/pronostic.db
+MES|AN-1.d derniereErreur=null arriveeOfficiellePourIdentite(R1C1)=[[3], [1], [7]]
+00:01 +0 -4: AN-1.d — même incohérence par CHARGEMENT du stockage local [E]
+  Expected: null
+    Actual: [[3], [1], [7]]
+  ★ DÉFAUT : même attribution après chargement
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 189:5  main.<fn>
+  
+00:01 +0 -4: AN-2 — une réunion 7.5 ou 1e20 lue en L1 ne fabrique aucune identité
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_STYAAM/base/pronostic.db
+MES|AN-2 identités conservées=[R7C14_10122026, R9223372036854775807C15_10122026]
+00:01 +0 -5: AN-2 — une réunion 7.5 ou 1e20 lue en L1 ne fabrique aucune identité [E]
+  Expected: not contains 'R7C14_10122026'
+    Actual: ['R7C14_10122026', 'R9223372036854775807C15_10122026']
+  ★ DÉFAUT : 7.5 est tronqué en 7 et fabrique R7C14
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 205:5  main.<fn>
+  
+00:01 +0 -5: AN-3 — toute entrée listée est relisible par sa propre identité
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_NWKVVF/base/pronostic.db
+MES|AN-3 listees=[R7C14_10122026] index.motif=resolueParEntree arrivee=null
+00:01 +0 -6: AN-3 — toute entrée listée est relisible par sa propre identité [E]
+  Expected: true
+    Actual: <false>
+  ★ DÉFAUT : R7C14_10122026 est listée (donc indexée « resolueParEntree ») mais illisible par identité
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 226:7  main.<fn>
+  
+00:01 +0 -6: AN-4 — un contenu de réunion 7.5 n'est pas servi pour la réunion 7
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_ESVLWA/base/pronostic.db
+MES|AN-4 pourCourse(R7C14) rend 1 ligne(s) : [7.5]
+00:01 +0 -7: AN-4 — un contenu de réunion 7.5 n'est pas servi pour la réunion 7 [E]
+  Expected: empty
+    Actual: [
+              {
+                'version': 1,
+                'auteurRevendique': 'CE',
+                'classement': [3, 1, 7],
+                'reunion': 7.5,
+                'course': 14,
+                'dateCourse': '2026-12-10'
+              }
+            ]
+  ★ DÉFAUT : la ligne de réunion 7.5 est servie comme R7C14
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 244:5  main.<fn>
+  
+00:01 +0 -7: AN-5 — la preuve d'annulation d'une AUTRE course ne supprime pas un pronostic
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_EFWMCW/base/pronostic.db
+MES|AN-5 témoin cohérent : supprimes=0 motifs={absenceDePreuve: 1}
+MES|AN-5 cas contradictoire : supprimes=1 motifs={preuveAbsencePubliee: 1, absenceDePreuve: 1} restantes=[p-coherent]
+00:01 +0 -8: AN-5 — la preuve d'annulation d'une AUTRE course ne supprime pas un pronostic [E]
+  Expected: contains 'p-contradictoire'
+    Actual: ['p-coherent']
+     Which: does not contain 'p-contradictoire'
+  ★ DÉFAUT : le pronostic dont le contenu désigne (d2,R1,C1) est supprimé sur la foi de l'annulation de (d1,R1,C1)
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 282:5  main.<fn>
+  
+00:01 +0 -8: AN-6 — une entrée illisible ne fait pas perdre les AUTRES résultats officiels du même mois
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_BRYIZY/base/pronostic.db
+[ResultatOfficielRepo] shard 2026-12 illisible: Unsupported operation: Infinity or NaN toInt
+MES|AN-6 après chargement : derniereErreur=shard resultat_officiel_pmu_v1_2026-12 indécodable entrees=[]
+MES|AN-6 écriture R5C5=creee ; stockage 291 o → 227 o ; R2C2 stockée=false R5C5 stockée=true
+00:01 +0 -9: AN-6 — une entrée illisible ne fait pas perdre les AUTRES résultats officiels du même mois [E]
+  Expected: true
+    Actual: <false>
+  ★ DÉFAUT : le résultat officiel SAIN de R2C2 a disparu du stockage après l'écriture d'une autre course du même mois
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 319:5  main.<fn>
+  
+00:01 +0 -9: AN-6 — une entrée illisible ne fait pas perdre les résultats officiels voisins à la prochaine écriture du même mois
+[PontElo] ✅ dépôt structuré ouvert : /tmp/e10_02_ce_XXKUVR/base/pronostic.db
+[ResultatOfficielRepo] shard 2026-12 illisible: Unsupported operation: Infinity or NaN toInt
+MES|AN-6 après chargement : derniereErreur=shard resultat_officiel_pmu_v1_2026-12 indécodable entrees=[]
+MES|AN-6 écriture R5C5=creee | stockage avant=291 o après=227 o | R2C2 stockée=false R3C3 stockée=false
+00:01 +0 -10: AN-6 — une entrée illisible ne fait pas perdre les résultats officiels voisins à la prochaine écriture du même mois [E]
+  Expected: true
+    Actual: <false>
+  ★ DÉFAUT : le résultat officiel VALIDE de R2C2 a disparu du stockage après l'écriture de R5C5
+  
+  package:matcher                                     expect
+  package:flutter_test/src/widget_tester.dart 473:18  expect
+  test/services/_ce_e10_02_anomalies_test.dart 361:5  main.<fn>
+  
+00:01 +0 -10: (tearDownAll)
+00:01 +0 -10: Some tests failed.
+EXIT=1

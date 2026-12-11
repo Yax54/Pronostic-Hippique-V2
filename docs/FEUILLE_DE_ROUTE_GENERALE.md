@@ -5461,7 +5461,7 @@ fonction.
 
 | Étape | Résultat |
 |---|---|
-| 23 contre-épreuves de contrat (ID-1 à ID-23) + 4 de bout en bout (ID-24 à ID-27) **avant** correction | **`+14 −12`**, `EXIT=1` |
+| 23 contre-épreuves de contrat (ID-1 à ID-23) + 4 de bout en bout (ID-24 à ID-27) **avant** correction | **`+15 −12`** (`+14 −9` et `+1 −3`), `EXIT=1` — *rectifié le 11/12/2026 : la cellule portait `+14 −12`, erreur d'addition ; journaux inchangés* |
 | Les mêmes **après** correction | **`+27 −0`**, `EXIT=0` |
 | 13 fichiers consommateurs (identification, conservation, purge, chaîne financière, CP-1 à CP-18) | **`+276 −0`**, `EXIT=0`, 39 s |
 | Suite complète | **`18:18 +5982 ~1: All tests passed!`**, `EXIT=0`, **1 107 s** |
@@ -5518,5 +5518,85 @@ fonction.
 **É10 renforcée n'est pas terminée.** Son périmètre obligatoire (§32.3 à §32.5)
 n'est pas couvert. Le tableau `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md` reste le
 lieu où ce périmètre sera instruit, **une investigation à la fois**.
+
+### §33.6 — E10-01-b : saturation numérique (commit `ffa3a5b`)
+
+`[MESURÉ]` La correction de §33.4 (`isFinite` + intégralité) **ne suffisait
+pas**. En Dart, `(1e20).toInt()` ne lève pas : il **sature** à
+`9223372036854775807`. Huit contenus distincts (`1e19`, `1.5e19`, `2e19`,
+`1e20`, `1e30`, `1e308`, `9223372036854775808`, `12345678901234567890`)
+produisaient la même `courseKey` `R9223372036854775807C14_10122026` et la même
+clé canonique `ci_7d2510698071a5ec`.
+
+**Correction** : borne de capacité `-2^63 ≤ v < 2^63` ajoutée aux deux champs,
+dans `identiteDepuisContenu()` uniquement. Aucune limite métier : une réunion
+10 000 reste acceptée, `7.0` reste accepté.
+
+| Étape | Résultat |
+|---|---|
+| Contre-épreuves de capacité **avant** | `+5 −4`, `EXIT=1` |
+| Les mêmes **après** | `+9 −0`, `EXIT=0` |
+| 27 contre-épreuves de §33.4 | `+27 −0` |
+| Mutation (ancien contrôle rétabli) | 7 tests échouent ; restauration à l'identique |
+| Total des contre-épreuves E10-01 / E10-01-b | **39** (23 + 6 + 10) — le rapport écrivait « 40 », erreur |
+| Suite complète | `18:11 +5993 ~1: All tests passed!`, `EXIT=0`, 1 100 s, SHA-256 `eba75f05a1253f92b1ba42c878ccbb4591285c31355629e25008fe5946e66ed3` |
+| Analyses | `lib/` : aucune anomalie ; global : 100 diagnostics |
+
+ID-39, ajouté après le lancement de cette suite, **n'y figurait pas** ; il est
+entré dans la suite de §33.7.
+
+**Réserve ouverte — précision du décodage JSON** `[MESURÉ]` :
+`jsonDecode('7.0000000000000001')` rend `7.0`. La perte précède l'exécution de
+la fonction, qui ne peut rien y faire. Désérialisation **non modifiée**. À
+réexaminer aux frontières d'acquisition, d'importation et de restauration.
+Inscrite au suivi sous **E10-R1**.
+
+### §33.7 — E10-02 : identités valides contradictoires et portée de CP-18
+
+`[MESURÉ]` **Aucun fichier de `lib/` n'a été modifié.**
+
+**CP-18 ne traite pas le cas annoncé.** Ses quatre assertions portent sur une
+date inexistante, un contenu sans composantes et une clé cherchée dans un index
+vide. Il éprouve « identité invalide ou absente », pas « deux identités
+valides désignant deux courses ».
+
+**Index, résolution, raccordement, purge, conservation : conformes.** La clé
+d'index est calculée depuis l'identité qu'elle range : deux identités valides
+distinctes ne peuvent la partager que par collision du condensé. Le refus
+`ambigu` n'est atteint par aucun chemin de production ; la protection est
+structurelle. Six contre-épreuves permanentes ajoutées (IC-1 à IC-5, CE2.e),
+sept mutations de contrôle restaurées. Trois de ces mutations laissaient la
+suite existante verte.
+
+**Anomalie démontrée, non corrigée — E10-08.** `ResultatOfficielRepository`
+sert une entrée par sa **clé de stockage** sans vérifier l'identité qu'elle
+porte. Une entrée rangée sous `R1C1` et portant `R7C14` fait attribuer à R1C1
+l'arrivée de R7C14, **jusqu'à l'écriture de `pronostics.resultat_officiel`**.
+Condition : sauvegarde ou stockage altéré — l'écrivain de production ne produit
+pas cet état. **La correction exige de décider quelle source fait foi : elle
+est soumise à l'utilisateur.**
+
+**Cinq autres anomalies inscrites, non corrigées** : E10-09 (troncature dans
+`EntreeResultatOfficiel.fromJson`), E10-10 (entrée dans le shard d'un autre
+mois), E10-11 (`pourCourse` filtre par `.toInt()`), E10-12 (purge : colonne et
+contenu désaccordés — purge désactivée), E10-13 (un shard mensuel illisible est
+écrasé par l'écriture suivante : un résultat officiel sain disparaît du
+stockage).
+
+| Validation | Résultat |
+|---|---|
+| IC-1 à IC-5 | `+5 −0` |
+| Consommateurs + CP-1 à CP-18 | `+232 −0` |
+| 39 contre-épreuves E10-01 | `+39 −0` |
+| Contre-épreuves des anomalies (hors suite) | `+0 −9`, `EXIT=1` |
+| Suite complète | **`18:43 +6000 ~1: All tests passed!`**, `EXIT=0`, 1 133 s, SHA-256 `f5888276fc67fd2fc6777a26ad60af5c797f3eae7545db12cf8e74d7ecc6772f` |
+| Décompte | 5 993 + 1 (ID-39) + 5 + 1 = 6 000 ; 1 skip `A26-COEX-2.1` |
+| Analyses | `lib/` : aucune anomalie ; global : 100 diagnostics, 0 nouveau |
+
+**Bilan du suivi (87 lignes)** : 64 à vérifier · 6 par lecture · 13 démontrées ·
+**4 avec anomalie démontrée**. 87 n'est pas un plafond.
+
+**Non engagés** : E10-03 à E10-07, correction de E10-08 à E10-13, É11, É12,
+BLOC 2, BLOC 3. Aucun push.
 
 **Fin §33.**

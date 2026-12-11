@@ -1,7 +1,9 @@
 # É10 RENFORCÉE — TABLEAU DE SUIVI ÉVOLUTIF
 
 **Chantier** : 56 — BLOC 1 — LOT 4
-**Document référencé par** : `docs/FEUILLE_DE_ROUTE_GENERALE.md`, §32.13
+**Document référencé par** : `docs/FEUILLE_DE_ROUTE_GENERALE.md`, **§33**
+(rectification du 11/12/2026 : cet en-tête citait « §32.13 », section qui
+n'existe pas — §32 s'arrête à §32.12)
 **Ouverture** : 11 décembre 2026
 **Branche** : `main` (unique)
 **Référence initiale** : HEAD `29fd35e281827781d7668dae8edde7bda9ba9ec1`,
@@ -168,29 +170,86 @@ elles se succèdent, et le tableau ci-dessus porte la succession.
 
 ---
 
-### E10-02 — RÉSERVE 2 : portée réelle de CP-18
+### E10-R1 — RÉSERVE : précision du décodage JSON (à ne pas oublier à la clôture d'É10)
+
+`[MESURÉ]` (ID-35, ID-36, `journaux/E10_02_39_CONTRE_EPREUVES_E10_01.log`).
+Quatre faits à ne pas confondre :
+
+| Fait | Statut |
+|---|---|
+| Conversions numériques effectuées **par** `identiteDepuisContenu()` (fractionnaire, non fini, hors capacité `int`) | **Protégées** — E10-01 et E10-01-b, `CORRECTION VALIDÉE` |
+| Perte de précision **antérieure** à l'exécution de la fonction : `jsonDecode('7.0000000000000001')` et `jsonDecode('6.9999999999999999')` rendent tous deux `7.0` | **Non corrigée** — la fonction reçoit `7.0` et ne peut rien distinguer |
+| Conséquence **démontrée** | Un contenu portant `7.0000000000000001` produit l'identité `R7C14` (ID-35). Seuil mesuré : `7.000000000000001` reste distinct et est refusé |
+| Conséquence sur les **données réelles de production** | `[HYPOTHÈSE]` nulle tant que les producteurs écrivent des `int` (`DepotPronosticsExternes:140`, `DepotSqlite:1570`, lus dans le code) ; `[NON MESURABLE]` sur des données importées ou restaurées, non observées ici |
+
+**Recommandation en vigueur** : ne pas réécrire la désérialisation. **Aucune
+modification de ce mécanisme n'a été faite.** La pertinence de protections
+supplémentaires est à examiner lors des contrôles des **frontières
+d'acquisition, d'importation et de restauration** (E10-L1-15, E10-L1-21), puis
+à soumettre à l'utilisateur. Cette réserve reste **ouverte**.
+
+---
+
+### E10-02 — RÉSERVE 2 : portée réelle de CP-18 et identités valides contradictoires
 
 | # | Champ | Contenu |
 |---|---|---|
 | 1 | Référence | **E10-02** |
-| 2 | Lot | LOT 3 |
-| 3 | Étape historique | R16 — contre-épreuves CP-1 à CP-18 |
-| 4 | Exigence d'origine | « Vérifier si CP-18 démontre effectivement le traitement de deux identités valides mais contradictoires. Ne pas confondre : une identité invalide, une identité non résolue, deux identités valides désignant des courses différentes. » |
-| 5 | Mécanisme de production | `ResolutionIdentitePmu.resolution` (`statistiques_comparatives.dart:611-631`) : `contradictoire` → `null/contradictoire` ; `identites.length > 1` → `null/ambigu` ; vide → `null/invalide` |
-| 6 | Producteurs de données | `construireIndexIdentites` source ① (`contenu` de `pronostics`) et source ② (`ResultatOfficielRepository`) |
-| 7 | Consommateurs | `statistiques_comparatives_panel.dart` — `c.resolution.identite`, `identitesNonResolues` publiée |
-| 8 | Fichiers et lignes | `lib/services/statistiques_comparatives.dart:588-631` ; `test/services/l3_e9_d1_d4_panneau_raccordement_test.dart` (CP-18) |
-| 9 | Raccordements réels | `ajouter(cle, id, invalide)` pose `contradictoire` quand `!id.estValide` ; les identités valides s'accumulent dans un `Set` |
-| 10 | État actuel | `[DÉCLARÉ]` CP-18 existerait et serait verte. **Sa portée exacte n'a pas été revérifiée** : on ignore s'il éprouve « deux identités valides distinctes » ou seulement « une identité invalide ». |
-| 11 | Preuves disponibles | `journaux/CP14_18_2.log` (R16) — à relire pour établir ce que CP-18 asserte réellement |
-| 12 | Contre-épreuves existantes | CP-18 (à qualifier) |
-| 13 | Insuffisances des preuves | Un test vert ne dit pas **ce qu'il** démontre. Le titre de CP-18 ne suffit pas : il faut lire ses assertions. |
-| 14 | Investigation restante | Lire les assertions de CP-18 ; si elles ne construisent pas deux identités **valides et distinctes** sur une même clé canonique, écrire la contre-épreuve manquante (nécessite une collision de clé, cas rare mais réel : voir E10-01, où la collision était fabriquée par troncature). |
-| 15 | Correction nécessaire | À déterminer |
-| 16 | Résultats des tests | Non mesuré dans cette intervention |
-| 17 | Limites résiduelles | La production d'une **vraie** collision de `cleCourseIdentite` (hash tronqué à 16 hex) reste `[NON MESURABLE]` sans démonstration dédiée |
-| 18 | Statut de validation | **`À VÉRIFIER`** |
-| 19 | Étiquettes | `[DÉCLARÉ]` existence de CP-18 ; `[HYPOTHÈSE]` sa portée |
+| 2 | Lot | LOT 3 (statistiques comparatives) — mécanismes du LOT 1 (identités, résultats officiels, purge, conservation) |
+| 3 | Étape historique | R16 — CP-14 à CP-18 ; É1-B (raccordement) ; É1-C (purge) ; É7 (conservation) |
+| 4 | Exigence d'origine | « Vérifier si CP-18 démontre effectivement le traitement de deux identités valides mais contradictoires. Ne pas confondre : une identité invalide, une identité non résolue, deux identités valides désignant des courses différentes. » — « Démontrer qu'une contradiction d'identité ne conduit pas à attribuer silencieusement le résultat officiel d'une autre course. » |
+| 5 | Mécanisme de production | ① `construireIndexIdentites` (`statistiques_comparatives.dart:1021-1087`) : la clé `ci_` est **calculée depuis l'identité rangée sous cette clé** (`:1052`, `:1064`). ② `ResolutionIdentitePmu.resolution` (`:607-622`). ③ Rapprochement exact `identiteLigne != identite` (`chaine_financiere_officielle.dart:1083` et `:1243`). ④ `ResultatOfficielRepository.entreePourIdentite` (`resultat_officiel_repository.dart:669-674`) : lecture **par clé de stockage**. |
+| 6 | Producteurs de données | Source ① `pronostics.contenu` (seul écrivain : `DepotPronosticsExternes.conserver:385`) ; source ② `ResultatOfficielRepository` (`enregistrer:698`, `restaurerDepuisBackup:937`, chargement `:581`) |
+| 7 | Consommateurs | Panneau (`statistiques_comparatives_panel.dart:438-462`, `:672-680`, `:899-910`) ; `arriveeOfficiellePourIdentite` ; `simulerPari` (`:1780`) ; raccordement (`raccorderResultatOfficielCourse`, `raccorderResultatOfficielDejaObtenu`) ; purge (`purge_pronostics_sqlite.dart:1385-1470`, `:1526-1560`) ; conservation (`conservation_comparative_t0.dart:1162-1201`) |
+| 8 | Fichiers et lignes | Ceux des champs 5 à 7 ; CP-18 : `test/services/l3_e9_d1_d4_panneau_raccordement_test.dart:1915-1943` |
+| 9 | Raccordements réels | `[DÉRIVÉ, lecture]` Deux identités valides distinctes ne partagent une clé d'index que par collision du condensé (SHA-256 tronqué à 64 bits). Les branches `ambigu` et `contradictoire` ne sont atteintes par **aucun** chemin de production : `contradictoire` n'est posé que si `!id.estValide`, or les deux sources ne livrent que des identités valides (`construire`/`depuisCourseKey` rendent `null` sinon). La protection effective est **structurelle**. |
+| 10 | État actuel | **CP-18 ne traite pas le cas.** `[MESURÉ, lecture]` ses 4 assertions portent sur une date inexistante, un contenu sans composantes, et une clé cherchée dans un index **vide**. Aucune identité valide n'y est construite ; son commentaire d'en-tête (« une contradiction n'écrase pas une résolution légitime ») **n'est pas éprouvé**. **Index, résolution, raccordement, purge et conservation : conformes** pour deux identités valides distinctes (IC-1 à IC-5, CE2.e). **Stockage L1 lu par clé : NON conforme** — voir E10-08. |
+| 11 | Preuves disponibles | `journaux/E10_02_IC_FINAL.log` ; `E10_02_CONSOMMATEURS.log` ; `E10_02_CONSERVATION_CE2E.log` ; `SUITE_E10_02_20261211_221433.log` ; `journaux/preuves_e10_02/` (sondes, 7 mutations avec diff et journal) ; `tool/journaux/e10_02_ce_anomalies_test.dart.txt` et son journal |
+| 12 | Contre-épreuves existantes | Réutilisées : CP-14, CP-15, CP-16, CP-17 ; `chantier56_e1` cas 11, 13, 19 ; `l2_e2_adaptateur_identite` D8, D9 ; ID-26. Ajoutées : `test/services/e10_02_identites_contradictoires_test.dart` (IC-1 à IC-5) ; `l3_e7_conservation_test.dart` CE2.e |
+| 13 | Insuffisances des preuves | Avant cette intervention : **aucun** test ne citait `ambigu` ni `contradictoire` (`git grep` sur HEAD : 0) ; CP-15/CP-16 ne publient qu'**un** résultat (preuve de non-héritage, pas de non-échange) ; aucun test ne plaçait de pronostics voisins sur le second site de rapprochement (`:1243`). Mutations M1 et M7 : suite existante **verte**. |
+| 14 | Investigation restante | Aucune sur l'index. **Décision utilisateur requise** pour E10-08 (voir ce point). Une collision réelle du condensé reste `[NON MESURABLE]` : 0 collision sur 60 000 identités n'est pas une preuve d'impossibilité. |
+| 15 | Correction nécessaire | **Aucune** sur l'index, la résolution, le raccordement, la purge et la conservation. **Oui, non engagée**, sur le stockage L1 (E10-08) : elle exige de trancher entre deux sources. |
+| 16 | Résultats des tests | IC-1 à IC-5 `+5 −0` ; consommateurs + CP-1 à CP-18 `+232 −0` ; 39 contre-épreuves E10-01 `+39 −0` ; suite complète `18:43 +6000 ~1: All tests passed!`, `EXIT=0`, 1 133 s. Anomalies : `+0 −9`, `EXIT=1`. |
+| 17 | Limites résiduelles | ⓪ **IC-5 (purge) et CE2.e (conservation) n'ont pas été éprouvées par mutation** : la purge et les règles de conservation sont des mécanismes protégés. Leur pouvoir de détection repose sur leur construction (un bras positif et un bras négatif), pas sur une mesure. ① IC-3 exerce la règle sur l'objet de production **hors** du chemin réel (elle y est inatteignable). ② M5 montre ce qu'elle empêcherait si une clé était partagée, mais par mutation, pas par donnée réelle. ③ Le panneau (widget) n'est pas rejoué avec plusieurs courses : la démonstration s'arrête aux services qu'il appelle. |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** — une combinaison de sources du périmètre (clé de stockage L1 / identité portée) attribue silencieusement le résultat d'une autre course. Non corrigée, décision soumise. Les autres combinaisons sont démontrées conformes. |
+| 19 | Étiquettes | `[MESURÉ]` IC-1 à IC-5, CE2.e, mutations, AN-1 ; `[DÉRIVÉ]` inatteignabilité de `ambigu`/`contradictoire` (lecture) ; `[HYPOTHÈSE]` survenue de E10-08 en production |
+
+**Ce que les contre-épreuves établissent** `[MESURÉ]` :
+
+| Cas | Données | Résultat |
+|---|---|---|
+| Témoin positif (IC-1) | R7C14 du 10/12 sous 5 formes : contenu entier, contenu `7.0`/`14.0`, clé PMU, clé `ci_`, entrée officielle | Une seule course candidate, 1 identité, aucune ambiguïté, bonne arrivée |
+| Deux réunions, même jour (IC-2) | R7C14 / R8C14 | Chacune résoluble seule ; ensemble, chacune reçoit **son** arrivée, **son** dividende, **son** `resultat_officiel` |
+| Deux courses, même réunion (IC-2) | R7C14 / R7C15 | idem |
+| Même R et C, deux dates (IC-2) | R7C14 du 10/12 / du 11/12 | idem |
+| Valide + invalide, valide + absente, deux invalides (IC-4) | date 31/02, réunion 0, contenu sans composantes | Index vide sans la source valide ; avec elle, une seule course, **non** rendue « contradictoire » |
+| Deux identités valides sous une même clé (IC-3) | objet `ResolutionIdentitePmu` | `ambigu`, identité `null`, dans les **deux** ordres |
+| Purge (IC-5) | R1C1 annulée, R2C1 avec résultat, R1C2 sans rien | Seule R1C1 supprimée ; ni protection ni suppression par voisinage |
+| Conservation (CE2.e) | résultats de 3 courses voisines, puis le sien | Voisines : pas de conservation illimitée ; le sien : illimitée |
+
+**Mutations de contrôle** `[MESURÉ]` (toutes restaurées, empreintes identiques, 0 résidu).
+M4 et M5 ont modifié temporairement `cleCourseIdentite` (`identifiants.dart`),
+fonction d'identité canonique : fichier restauré à l'octet près (md5
+`61b8ac651b04de3d9285c6adf991e444` avant et après). Diffs et journaux :
+`journaux/preuves_e10_02/MUTATION_M*.{diff,log}`.
+
+| Mutation | Suite existante | Avec les nouvelles contre-épreuves |
+|---|---|---|
+| M1 — refus `ambigu` retiré | **verte** (18 CP) | IC-3 échoue |
+| M4 — réunion retirée de `cleCourseIdentite` | non rejouée | IC-2 échoue ; sonde : `ambigu`, aucune arrivée servie |
+| M5 — M4 + M1 | non rejouée | IC-2, IC-3 échouent ; sonde : R8C14 reçoit l'arrivée de R7C14, **et l'inverse selon l'ordre de publication** |
+| M6 — rapprochement `:1083` réduit au numéro de course | **verte** (`chantier56_e1`) | IC-2 échoue |
+| M7 — idem sur `:1243` | **verte** (51 tests) | IC-2 échoue (après extension au second chemin) |
+| M2, M3 — réunion retirée de la clé d'index seulement | 5 échecs | 3 à 4 échecs — mutations **peu probantes** : elles désaccordent la clé cherchée et la clé rangée, tout devient « introuvable » |
+
+**Historique des statuts d'E10-02 et de E10-L1-09** :
+
+| Date | Ligne | Statut | Motif |
+|---|---|---|---|
+| 11/12/2026 | E10-02 | `À VÉRIFIER` | Portée de CP-18 non relue |
+| 11/12/2026 | E10-L1-09 | `CONFORME ET DÉMONTRÉ` | **Attribution non fondée** : les preuves citées (ID-28 à ID-39) éprouvent `identiteDepuisContenu`, pas `ResolutionIdentitePmu`, qu'aucun test n'exerçait alors |
+| 11/12/2026 (E10-02) | E10-L1-09 | `CONFORME ET DÉMONTRÉ` | Fondé cette fois : IC-3, mutations M1 et M5 |
+| 11/12/2026 (E10-02) | E10-02 | `ANOMALIE DÉMONTRÉE` | E10-08 ; le reste du périmètre est démontré conforme |
 
 ---
 
@@ -324,6 +383,169 @@ elles se succèdent, et le tableau ci-dessus porte la succession.
 
 ---
 
+## ANOMALIES DÉCOUVERTES PENDANT E10-02 — INSCRITES, NON CORRIGÉES
+
+`[MESURÉ]` Six défauts **distincts**, chacun reproduit par une contre-épreuve qui
+échoue sur HEAD `ffa3a5b`. **Aucun n'est corrigé** : une seule correction par
+intervention, et la première exige une décision. Aucun n'a été observé sur des
+données réelles ; les conditions de survenue sont indiquées au champ 17.
+
+### E10-08 — Stockage L1 : clé de stockage et identité portée désignent deux courses
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-08** |
+| 2 | Lot | LOT 1 / LOT 3 |
+| 3 | Étape historique | É1-B, B1 (persistance officielle) |
+| 4 | Exigence d'origine | « Une contradiction d'identité ne doit pas conduire à attribuer silencieusement le résultat officiel d'une autre course. » |
+| 5 | Mécanisme de production | `entreePourIdentite` rend `_shards[mois][courseKey]` **sans vérifier** que l'entrée porte cette identité (`resultat_officiel_repository.dart:669-674`). `fromJson` reconstruit l'identité depuis les **champs**, la clé n'étant qu'un repli (`:311-322`) |
+| 6 | Producteurs de données | `restaurerDepuisBackup` (`:937`) et le chargement du stockage (`:581`) reprennent les clés du shard telles quelles |
+| 7 | Consommateurs | `arriveeOfficiellePourIdentite`, `simulerPari`, `raccorderResultatOfficielCourse` (`:1004`), purge (`:1397`, `:1532`) |
+| 8 | Fichiers et lignes | `resultat_officiel_repository.dart:306-387`, `:612-634`, `:669-674`, `:937-1011` |
+| 9 | Raccordements réels | Une entrée rangée sous `R1C1_10122026` et portant `numReunion 7, numCourse 14` est **listée** comme R7C14 et **servie** comme R1C1 |
+| 10 | État actuel | `[MESURÉ]` Restauration acceptée (`succes=true, illisibles=0, conflits=0`). R1C1 reçoit l'arrivée de R7C14 ; `pronostics.resultat_officiel` du pronostic R1C1 vaut `3-1-7`, **écrit en base** ; R7C14 n'a plus de résultat ; une écriture légitime pour R1C1 est refusée (`conflitDefinitif`). Même constat après simple chargement, `derniereErreur = null` |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; `journaux/preuves_e10_02/SONDE_E10_02_MESURES.log` (S4, S5) |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-1.a à AN-1.d |
+| 13 | Insuffisances des preuves | Aucun test existant ne construit un shard dont la clé diffère de l'identité portée |
+| 14 | Investigation restante | Décision utilisateur : laquelle des deux sources fait foi, ou refus des deux |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE.** Trois voies, chacune une décision : (a) faire foi aux champs et réindexer l'entrée ; (b) écarter toute entrée incohérente ; (c) ne jamais servir une entrée sous une identité qu'elle ne porte pas, sans la déplacer ni la supprimer |
+| 16 | Résultats des tests | AN-1.a, AN-1.b, AN-1.c, AN-1.d : 4 échecs |
+| 17 | Limites résiduelles | `[DÉRIVÉ]` L'écrivain de production (`enregistrer`, `toJson`) range toujours une entrée sous sa propre clé : le défaut exige une sauvegarde ou un stockage **altéré, édité ou produit par un tiers**. `[HYPOTHÈSE]` survenue réelle non observée |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` attribution et écriture en base ; `[DÉRIVÉ]` condition de survenue ; `[HYPOTHÈSE]` occurrence réelle |
+
+---
+
+### E10-09 — Stockage L1 : `fromJson` tronque et sature `numReunion` / `numCourse`
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-09** |
+| 2 | Lot | LOT 1 |
+| 3 | Étape historique | B1 ; même défaut qu'E10-01, autre site |
+| 4 | Exigence d'origine | « Les valeurs fractionnaires doivent être refusées et ne doivent jamais être tronquées ou arrondies pour produire une identité réelle. » |
+| 5 | Mécanisme de production | `(j['numReunion'] as num?)?.toInt()` (`resultat_officiel_repository.dart:313-314`) |
+| 6 | Producteurs de données | Restauration et chargement du stockage L1 |
+| 7 | Consommateurs | Tous les lecteurs de L1 ; `construireIndexIdentites` source ② |
+| 8 | Fichiers et lignes | `resultat_officiel_repository.dart:313-314` |
+| 9 | Raccordements réels | Une entrée `numReunion: 7.5` devient l'entrée officielle de R7C14 ; `1e20` devient `R9223372036854775807` |
+| 10 | État actuel | `[MESURÉ]` identités conservées après restauration : `[R7C14_10122026, R9223372036854775807C15_10122026]` |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; sonde S7 |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-2 |
+| 13 | Insuffisances des preuves | Les 39 contre-épreuves d'E10-01 n'exercent que `identiteDepuisContenu` |
+| 14 | Investigation restante | Aucune : cause identifiée |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE** (une seule correction par intervention) |
+| 16 | Résultats des tests | AN-2 : 1 échec |
+| 17 | Limites résiduelles | `[DÉRIVÉ]` `toJson` écrit des `int` : même condition de survenue qu'E10-08 |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` ; `[DÉRIVÉ]` survenue |
+
+---
+
+### E10-10 — Stockage L1 : entrée rangée dans le shard d'un autre mois
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-10** |
+| 2 | Lot | LOT 1 |
+| 3 | Étape historique | B1 |
+| 4 | Exigence d'origine | Cohérence entre l'index des identités et la lecture du résultat |
+| 5 | Mécanisme de production | `entreePourIdentite` cherche dans `_shards[identite.mois]` ; `toutesLesEntrees` parcourt tous les shards |
+| 6 | Producteurs de données | Restauration, chargement |
+| 7 | Consommateurs | `construireIndexIdentites` source ②, `arriveeOfficiellePourIdentite` |
+| 8 | Fichiers et lignes | `resultat_officiel_repository.dart:529-532`, `:669-674` |
+| 9 | Raccordements réels | L'entrée est listée, donc indexée `resolueParEntree`, mais illisible par identité |
+| 10 | État actuel | `[MESURÉ]` index : `resolueParEntree` ; arrivée : `null`. **Dégradation**, pas d'attribution erronée |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; sonde S6 |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-3 |
+| 13 | Insuffisances des preuves | — |
+| 14 | Investigation restante | Aucune |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE** ; à traiter avec E10-08 |
+| 16 | Résultats des tests | AN-3 : 1 échec |
+| 17 | Limites résiduelles | Même condition de survenue qu'E10-08 |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` |
+
+---
+
+### E10-11 — `DepotPronosticsExternes.pourCourse` filtre par `.toInt()`
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-11** |
+| 2 | Lot | LOT 1 / LOT 2 |
+| 3 | Étape historique | É1 ; même défaut qu'E10-01, autre site |
+| 4 | Exigence d'origine | Idem E10-09 |
+| 5 | Mécanisme de production | `(b['reunion'] as num?)?.toInt() != reunion` (`depot_pronostics_externes.dart:433-434`) |
+| 6 | Producteurs de données | `pronostics.contenu` |
+| 7 | Consommateurs | `raccordement_t10.dart:265` et `:439` (qualification externe à T−10) |
+| 8 | Fichiers et lignes | `depot_pronostics_externes.dart:433-434` |
+| 9 | Raccordements réels | Un contenu de réunion `7.5` est servi comme pronostic externe de R7C14 |
+| 10 | État actuel | `[MESURÉ]` `pourCourse(R7C14)` rend 1 ligne dont `reunion = 7.5` |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-4 |
+| 13 | Insuffisances des preuves | — |
+| 14 | Investigation restante | Mesurer l'effet sur la qualification T−10 (non fait) |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE** |
+| 16 | Résultats des tests | AN-4 : 1 échec |
+| 17 | Limites résiduelles | `[DÉRIVÉ]` le seul écrivain écrit des `int` (`:140`, `:364-366`) |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` ; conséquence aval `[NON MESURÉ]` |
+
+---
+
+### E10-12 — Purge : colonne `date_course` et `dateCourse` du contenu désignent deux jours
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-12** |
+| 2 | Lot | LOT 1 |
+| 3 | Étape historique | É1-C |
+| 4 | Exigence d'origine | « Aucune suppression sans preuve. » |
+| 5 | Mécanisme de production | La décision lit l'âge et le statut d'annulation par la **colonne** (`purge_pronostics_sqlite.dart:1377`, `:1415`) et les résultats S2 / L0 par l'identité du **contenu** (`:1397`, `:1434`) |
+| 6 | Producteurs de données | `pronostics` |
+| 7 | Consommateurs | Purge É1-C |
+| 8 | Fichiers et lignes | `purge_pronostics_sqlite.dart:1371-1470`, `:1526-1560` |
+| 9 | Raccordements réels | La preuve d'annulation de (J1, R1, C1) est appliquée à un pronostic dont le contenu désigne (J2, R1, C1) |
+| 10 | État actuel | `[MESURÉ]` témoin cohérent : conservé (`absenceDePreuve`) ; cas contradictoire : **supprimé** (`preuveAbsencePubliee`) |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-5 |
+| 13 | Insuffisances des preuves | Aucun test ne désaccorde la colonne et le contenu |
+| 14 | Investigation restante | Aucune |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE** |
+| 16 | Résultats des tests | AN-5 : 1 échec |
+| 17 | Limites résiduelles | `[MESURÉ]` `kPurgeE1CActivee = false` : la purge n'est pas exécutée (`main.dart:195`). `[DÉRIVÉ]` le seul écrivain pose la colonne et le contenu depuis la même valeur (`:366`, `:388`). Défaut **doublement latent** |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` ; `[DÉRIVÉ]` latence |
+
+---
+
+### E10-13 — Stockage L1 : un shard mensuel illisible est écrasé par l'écriture suivante
+
+| # | Champ | Contenu |
+|---|---|---|
+| 1 | Référence | **E10-13** |
+| 2 | Lot | LOT 1 |
+| 3 | Étape historique | B1 ; É1-C (P5) |
+| 4 | Exigence d'origine | « Tous les pronostics possédant un résultat officiel doivent être conservés sans limite de durée. » — « Ce repository ne purge RIEN. » |
+| 5 | Mécanisme de production | `_decoderShard` rend `null` si **une** entrée fait lever `fromJson` (`:612-634`) ; le mois reste absent de la mémoire ; `_persisterShard` réécrit ensuite le mois depuis la mémoire (`:884-895`) |
+| 6 | Producteurs de données | Stockage local |
+| 7 | Consommateurs | Tout lecteur de L1 |
+| 8 | Fichiers et lignes | `resultat_officiel_repository.dart:581-610`, `:612-634`, `:865-895` |
+| 9 | Raccordements réels | Une entrée illisible rend tout le mois invisible, puis l'écriture d'une autre course du mois remplace le contenu stocké |
+| 10 | État actuel | `[MESURÉ]` shard de 291 o contenant R2C2 (saine) et R3C3 (`numReunion: 1e400`) : après chargement `derniereErreur = 'shard … indécodable'`, 0 entrée ; après écriture de R5C5 : 227 o, **R2C2 absente du stockage**. Même résultat avec `numReunion: "3"` |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; `journaux/preuves_e10_02/SONDE_E10_02_S9_shard_illisible.log` |
+| 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-6 |
+| 13 | Insuffisances des preuves | P5 (`e1c_purge_sources_reelles`) établit le signal `derniereErreur`, pas le sort du stockage à l'écriture suivante |
+| 14 | Investigation restante | Vérifier le même schéma sur L0 (`ArriveeOfficielleService`) — **non fait** |
+| 15 | Correction nécessaire | **Oui — NON ENGAGÉE** |
+| 16 | Résultats des tests | AN-6 : 1 échec |
+| 17 | Limites résiduelles | `[DÉRIVÉ]` l'écrivain de production ne produit pas d'entrée illisible ; un stockage altéré ou tronqué y suffit. `[HYPOTHÈSE]` survenue réelle non observée |
+| 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
+| 19 | Étiquettes | `[MESURÉ]` perte ; `[HYPOTHÈSE]` occurrence |
+
+---
+
 ## VALIDATION DE LA PREMIÈRE INTERVENTION
 
 ### Contre-épreuves ciblées
@@ -332,7 +554,7 @@ elles se succèdent, et le tableau ci-dessus porte la succession.
 |---|---|---|
 | Contre-épreuves du contrat pur | 23 tests (ID-1 à ID-23) | `[MESURÉ]` |
 | Contre-épreuves de bout en bout | 4 tests (ID-24 à ID-27) | `[MESURÉ]` |
-| Résultat **avant** correction | **`+14 −12`**, `EXIT=1` | `[MESURÉ]` |
+| Résultat **avant** correction | **`+15 −12`** sur 27 tests (`+14 −9` contrat, `+1 −3` bout en bout), `EXIT=1` — *rectifié le 11/12/2026 : cette cellule portait `+14 −12`, soit 26 tests, erreur d'addition ; les journaux n'ont pas été modifiés* | `[MESURÉ]` |
 | Résultat **après** correction | **`+27 −0`**, `EXIT=0` | `[MESURÉ]` |
 | Journal avant (contrat) | 6 558 o, SHA-256 `c92bb6a317497076049366913e9ee9c85c3e03323f9af60715c3160a61650988` | `[MESURÉ]` |
 | Journal avant (bout en bout) | 2 633 o, SHA-256 `7c8f954be086ee65f9b5dece2fc1d319a2df4ac3c6918048e3f77e1a8065341e` | `[MESURÉ]` |
@@ -406,6 +628,21 @@ sur `tool/`). La correction n'en introduit aucun.
 
 ---
 
+## VALIDATION DE L'INTERVENTION E10-02
+
+| Élément | Valeur | Étiquette |
+|---|---|---|
+| Code de production modifié | **aucun** — `git diff --stat -- lib/` vide | `[MESURÉ]` |
+| Contre-épreuves E10-01 / E10-01-b | **39** (23 + 6 + 10), `+39 −0`, `EXIT=0`. Le rapport précédent écrivait « 40 » : erreur ; le journal `E10_40_CONTRE_EPREUVES_FINAL.log` garde son nom et affiche `+39` | `[MESURÉ]` |
+| IC-1 à IC-5 | `+5 −0`, `EXIT=0` — `E10_02_IC_FINAL.log`, 1 220 o, SHA-256 `a2ca82c7cd8f60cbcadeae031a195d43924418c9354bc73513151c10370d2e73` | `[MESURÉ]` |
+| Consommateurs (11 fichiers) + CP-1 à CP-18 | `+232 −0`, `EXIT=0`, 18 CP sur 18 — `E10_02_CONSOMMATEURS.log`, 88 694 o, SHA-256 `4f7cf678a3c9a9c2c608f0dc7fdd08cbee7768482220bcfe1a9cb111adb50286` | `[MESURÉ]` |
+| Suite complète | **`18:43 +6000 ~1: All tests passed!`**, `EXIT=0`, 1 133 s — `SUITE_E10_02_20261211_221433.log`, 13 018 789 o, SHA-256 `f5888276fc67fd2fc6777a26ad60af5c797f3eae7545db12cf8e74d7ecc6772f` | `[MESURÉ]` |
+| Décompte | 5 993 + **1** (ID-39) + **5** (IC-1 à IC-5) + **1** (CE2.e) = **6 000**. 1 skip : `A26-COEX-2.1` | `[MESURÉ]` total ; `[DÉRIVÉ]` ventilation |
+| Inclusion d'ID-39 | Le journal de suite ne porte pas le nom de chaque test : 374 fichiers de test y sont nommés sur 424, et le compteur avance 1 728 fois sans que le nom affiché change (cause non établie). ID-39 n'y est donc **pas lisible par son nom**, pas plus que les 33 autres tests de ses deux fichiers. Preuve directe : invocation sans chemin filtrée sur ID-39 — 424 suites chargées, 1 test exécuté, `success` (`E10_02_ID39_DECOUVERTE_SANS_CHEMIN.json.log`) | `[MESURÉ]` découverte et succès ; `[DÉRIVÉ]` appartenance aux 6 000 |
+| `flutter analyze lib/` | `No issues found!` | `[MESURÉ]` |
+| `flutter analyze` global | 100 diagnostics (90 info, 10 warning ; 0 dans `lib/`, 0 dans les fichiers de cette intervention) | `[MESURÉ]` |
+| Passages de suite interrompus | Deux lancements arrêtés avant leur terme, **sans code de sortie**, 0 échec au moment de l'arrêt (`+4411` et `+1355`). Journaux conservés sous le suffixe `_INTERROMPUE_SANS_CODE_DE_SORTIE`. **Ils ne prouvent rien** | `[MESURÉ]` |
+
 ## PÉRIMÈTRE RESTANT D'É10 RENFORCÉE
 
 **Aucune exigence des LOTS 1, 2 et 3 n'est déclarée conforme à ce stade sur la
@@ -415,21 +652,27 @@ seule base des rapports antérieurs.** L'inventaire exhaustif correspondant aux
 exigence reçoit sa ligne et son statut réel. Ce document est référencé par
 `docs/FEUILLE_DE_ROUTE_GENERALE.md` **§33**, qui en est l'acte d'engagement.
 
-**Sept points inscrits — un corrigé, six à instruire :**
+**Points inscrits au registre** (les sept d'origine, six anomalies, une réserve) :
 
 | Référence | Objet | Statut |
 |---|---|---|
 | E10-01 | Validation numérique `identiteDepuisContenu` | `CORRECTION VALIDÉE` |
-| E10-02 | Portée réelle de CP-18 | `À VÉRIFIER` |
+| E10-02 | Identités valides contradictoires, portée de CP-18 | `ANOMALIE DÉMONTRÉE` (E10-08) — index, résolution, raccordement, purge, conservation démontrés conformes |
 | E10-03 | Repli `0.0` du décodeur | `À VÉRIFIER` |
 | E10-04 | Comparaison PMU seul sans état S | `À VÉRIFIER` |
 | E10-05 | Dernier état S vs verrou T−10 | `À VÉRIFIER` |
 | E10-06 | Contradictions L0 / L1 | `À VÉRIFIER` |
 | E10-07 | Profondeurs non mesurables | `À VÉRIFIER` |
+| E10-08 | L1 : clé de stockage ≠ identité portée | `ANOMALIE DÉMONTRÉE` — décision requise |
+| E10-09 | L1 : troncature et saturation dans `fromJson` | `ANOMALIE DÉMONTRÉE` |
+| E10-10 | L1 : entrée dans le shard d'un autre mois | `ANOMALIE DÉMONTRÉE` |
+| E10-11 | `pourCourse` filtre par `.toInt()` | `ANOMALIE DÉMONTRÉE` |
+| E10-12 | Purge : colonne et contenu désaccordés | `ANOMALIE DÉMONTRÉE` (purge désactivée) |
+| E10-13 | L1 : shard illisible écrasé | `ANOMALIE DÉMONTRÉE` |
+| E10-R1 | Précision du décodage JSON | Réserve **ouverte** |
 
-**É10 renforcée n'est pas terminée.** Les six réserves restantes seront
-examinées **une à une**, après examen du présent rapport par l'utilisateur.
-Elles ne sont **ni** corrigées **ni** closes dans cette intervention.
+**É10 renforcée n'est pas terminée.** E10-03 à E10-07 restent à instruire
+**une à une**. E10-08 à E10-13 ne sont **ni** corrigées **ni** closes.
 
 ---
 
@@ -455,14 +698,14 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L1-05 | Identités techniques historiques (`co_`) | `cleCourse:177` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
 | E10-L1-06 | Identités canoniques (`ci_`) | `cleCourseIdentite:212` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
 | E10-L1-07 | Identités PMU (`R..C.._ddmmyyyy`) | `IdentiteCoursePmu.courseKey:115` | `CONFORME ET DÉMONTRÉ` (ID-1, ID-17) |
-| E10-L1-08 | Mécanismes de rapprochement | `construireIndexIdentites` | `À VÉRIFIER` (**cf. E10-02**) |
-| E10-L1-09 | Protections contre les collisions | `ResolutionIdentitePmu` | `CONFORME ET DÉMONTRÉ` (**état courant**, depuis la correction E10-01-b ; état **historique** R16 : `ANOMALIE DÉMONTRÉE` — cf. E10-01) |
+| E10-L1-08 | Mécanismes de rapprochement | `construireIndexIdentites`, rapprochement exact `:1083` / `:1243` | `CONFORME ET DÉMONTRÉ` (IC-1, IC-2, IC-4 ; mutations M4, M6, M7 — E10-02 ; état antérieur : `À VÉRIFIER`) |
+| E10-L1-09 | Protections contre les collisions | `ResolutionIdentitePmu` | `CONFORME ET DÉMONTRÉ` (IC-3 ; mutations M1, M5 — E10-02. Protection **inatteignable** en production, la garantie effective étant structurelle. Historique : `ANOMALIE DÉMONTRÉE` en R16 ; statut du 11/12 attribué sur des preuves qui ne couvraient pas ce mécanisme — voir E10-02) |
 | E10-L1-10 | Conservation des pronostics | `pronostics.resultat_officiel` | `À VÉRIFIER` |
 | E10-L1-11 | Conservation des observations permanentes | — | `À VÉRIFIER` |
-| E10-L1-12 | Conservation **illimitée** des résultats officiels | `ResultatOfficielRepository` | `À VÉRIFIER` |
-| E10-L1-13 | Protections de purge | `kPurgeE1CActivee = false` | `À VÉRIFIER` |
+| E10-L1-12 | Conservation **illimitée** des résultats officiels | `ResultatOfficielRepository` | `ANOMALIE DÉMONTRÉE` (E10-13 ; état antérieur : `À VÉRIFIER`) |
+| E10-L1-13 | Protections de purge | `kPurgeE1CActivee = false` | `ANOMALIE DÉMONTRÉE` (E10-12, latente : purge désactivée. Non-contamination entre courses voisines démontrée par IC-5 ; état antérieur : `À VÉRIFIER`) |
 | E10-L1-14 | Mécanismes de sauvegarde | — | `À VÉRIFIER` |
-| E10-L1-15 | Restaurations | `e4_b4_arb40_*` | `À VÉRIFIER` |
+| E10-L1-15 | Restaurations | `e4_b4_arb40_*` | `À VÉRIFIER` (**cf. E10-08, E10-09, E10-10** : la restauration L1 admet des entrées incohérentes ; **cf. E10-R1**) |
 | E10-L1-16 | Réinitialisations | `l2_e5_arb55_reset_test.dart` | `À VÉRIFIER` |
 | E10-L1-17 | Interruptions et reprises | `l2_e5_arb55_restauration_test.dart` | `À VÉRIFIER` |
 | E10-L1-18 | Concurrence des écritures | `_executeur` / zones transactionnelles | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
@@ -505,7 +748,7 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L3-01 | Historisation des états | `c56_actualisation` | `À VÉRIFIER` |
 | E10-L3-02 | Archivage | `pronostics.archive` | `À VÉRIFIER` |
 | E10-L3-03 | Conservation nominative | `l3_e8_conservation_nominative_test.dart` | `À VÉRIFIER` |
-| E10-L3-04 | Intégrité des identités de course | E10-01 | `CORRECTION VALIDÉE` |
+| E10-L3-04 | Intégrité des identités de course | E10-01, E10-09, E10-11 | `ANOMALIE DÉMONTRÉE` (E10-09 et E10-11 : la troncature subsiste sur deux autres sites. Historique : `CORRECTION VALIDÉE`, qui reste acquise pour `identiteDepuisContenu`) |
 | E10-L3-05 | Source **commune** des projections | — | `À VÉRIFIER` |
 | E10-L3-06 | Consommateurs réels de cette source | — | `À VÉRIFIER` |
 | E10-L3-07 | Double pronostic | — | `À VÉRIFIER` |
@@ -516,7 +759,7 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L3-12 | Les **quatre références temporelles** | — | `À VÉRIFIER` (**cf. E10-04**) |
 | E10-L3-13 | Cohortes appariées | — | `À VÉRIFIER` (**cf. E10-04**) |
 | E10-L3-14 | Classements initiaux et actualisés | `lireEtatB`, `lireDernierEtatS` | `CONFORME ET DÉMONTRÉ` (CP-14) |
-| E10-L3-15 | Résultats officiels | L0 / L1 | `À VÉRIFIER` (**cf. E10-06**) |
+| E10-L3-15 | Résultats officiels | L0 / L1 | `ANOMALIE DÉMONTRÉE` (E10-08 ; **E10-06 reste à instruire** ; état antérieur : `À VÉRIFIER`) |
 | E10-L3-16 | Rapports PMU | `RapportPmu` | `À VÉRIFIER` |
 | E10-L3-17 | Simulations financières | `simulerPari` | `CONFORME ET DÉMONTRÉ` (CP-1, CP-13) |
 | E10-L3-18 | Gains, pertes, remboursements | `VerdictGain` | `À VÉRIFIER` |
@@ -526,9 +769,9 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L3-22 | Catégories d'ajustements | `qualifierAjustementsCourse` | `CONFORME ET DÉMONTRÉ` (mutation D4) |
 | E10-L3-23 | **Données non évaluables** | `Non évaluable` | `À VÉRIFIER` (**cf. E10-07**) |
 | E10-L3-24 | Clôtures temporelles | — | `À VÉRIFIER` |
-| E10-L3-25 | Raccordements L0/L1 | `arriveeOfficiellePourIdentite:1153` | `À VÉRIFIER` (**cf. E10-06**) |
+| E10-L3-25 | Raccordements L0/L1 | `arriveeOfficiellePourIdentite:1153` | `À VÉRIFIER` (**cf. E10-06, E10-08**) |
 | E10-L3-26 | Corrections D1 à D6 | CP-13 + 4 mutations | `CONFORME ET DÉMONTRÉ` (mutations D1-D4) |
-| E10-L3-27 | Contre-épreuves CP-1 à CP-18 | `l3_e9_d1_d4_panneau_raccordement_test.dart` | `CONFORME ET DÉMONTRÉ` (18/18, `+276` avec consommateurs) |
+| E10-L3-27 | Contre-épreuves CP-1 à CP-18 | `l3_e9_d1_d4_panneau_raccordement_test.dart` | `CONFORME ET DÉMONTRÉ` (18/18 vertes. **Portée de CP-18 qualifiée par E10-02** : identité invalide ou absente seulement ; les identités valides contradictoires sont couvertes par IC-1 à IC-5) |
 | E10-L3-28 | Repli numérique `0.0` | `_Decoder._nombre` | `À VÉRIFIER` (**cf. E10-03**) |
 
 **Note sur D5 et D6** : D5 (clé `co_` transmise aux services PMU) et D6
@@ -569,30 +812,44 @@ registre ci-dessus (extraction des références `E10-L1|L2|L3|NR-nn` et de leur
 cellule de statut). **La somme des statuts égale le nombre de lignes** — ce
 contrôle est explicite, un tableau de bilan antérieur ne totalisait pas.
 
-| Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE` (courante) |
+| Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE DÉMONTRÉE` |
 |---|---|---|---|---|---|---|
-| LOT 1 | 22 | 15 | 4 | 3 | 0 | 0 |
+| LOT 1 | 22 | 12 | 4 | 4 | 0 | 2 |
 | LOT 2 | 22 | 17 | 2 | 3 | 0 | 0 |
-| LOT 3 | 28 | 21 | 0 | 6 | 1 | 0 |
+| LOT 3 | 28 | 20 | 0 | 6 | 0 | 2 |
 | NON-RÉGRESSION | 15 | 15 | 0 | 0 | 0 | 0 |
-| **Total** | **87** | **68** | **6** | **12** | **1** | **0** |
+| **Total** | **87** | **64** | **6** | **13** | **0** | **4** |
 
-**Contrôle de cohérence** `[MESURÉ]` : 68 + 6 + 12 + 1 + 0 = **87**.
-Le total des statuts est **égal** au nombre de lignes de l'inventaire.
+**Contrôle de cohérence** `[MESURÉ]` : 64 + 6 + 13 + 0 + 4 = **87**. Chaque ligne porte
+**un seul** statut courant, pris en tête de sa cellule ; les états antérieurs y
+sont rappelés entre parenthèses.
 
-**Rectification du 11/12/2026 (E10-01-b)** `[MESURÉ]` : la ligne `E10-L1-09` a
-quitté `ANOMALIE DÉMONTRÉE` pour `CONFORME ET DÉMONTRÉ`, la saturation ayant été
-corrigée **et** une contre-épreuve échouant sur l'ancien contrôle (ID-28, ID-30,
-ID-31, ID-34, ID-37, ID-38, ID-39). Le bilan passe donc de 11 démontrées / 1
-anomalie à **12 démontrées / 0 anomalie courante**. L'état `ANOMALIE` de R16 est
-conservé comme **historique** dans la ligne E10-01, dans la ligne E10-L1-09 et
-dans la section « Historique des statuts de la ligne E10-01 ».
+**Mouvements du 11/12/2026 (E10-02)** `[MESURÉ]` :
 
-`[DÉRIVÉ]` **68 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
-par lecture du code, 12 seulement sont réellement démontrées. **Aucune anomalie
-courante ne subsiste dans l'inventaire**, mais cela ne signifie pas qu'il n'y en
-a pas : 68 lignes n'ont **jamais** été éprouvées. **É10 renforcée est loin
-d'être terminée** — et c'est précisément ce que cet inventaire rend visible,
-contre toute tentation de clore sur l'apparence d'une suite verte.
+| n° | Ligne | Avant | Après |
+|---|---|---|---|
+| 1 | E10-L1-08 | `À VÉRIFIER` | `CONFORME ET DÉMONTRÉ` |
+| 2 | E10-L1-12 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
+| 3 | E10-L1-13 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
+| 4 | E10-L3-04 | `CORRECTION VALIDÉE` | `ANOMALIE DÉMONTRÉE` |
+| 5 | E10-L3-15 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
+
+*(La première colonne est un numéro d'ordre : seules les lignes de l'inventaire
+§A à §D commencent par une référence `E10-Lx-nn` / `E10-NR-nn`, ce qui permet de
+recompter les statuts par simple motif.)*
+
+Bilan précédent : 68 / 6 / 12 / 1 / 0. E10-L1-09 conserve son statut, désormais
+fondé sur des preuves qui portent sur son mécanisme.
+
+**Le nombre de 87 n'est pas un plafond.** Toute exigence historique manquante
+découverte ultérieurement doit être ajoutée avec sa source. *Rectification : le
+rapport du 11/12/2026 affirmait que ce document l'énonçait déjà ; ce n'était pas
+le cas.* Aucune ligne n'a été ajoutée dans cette intervention : les six
+anomalies se rattachent à des exigences déjà inscrites.
+
+`[DÉRIVÉ]` **64 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
+par lecture du code, 13 sont démontrées, **4 portent une anomalie démontrée et
+non corrigée**. Une suite verte à 6 000 tests coexiste avec ces quatre lignes :
+aucune des neuf contre-épreuves d'anomalie n'appartenait à la suite.
 
 **Fin de l'inventaire.**
