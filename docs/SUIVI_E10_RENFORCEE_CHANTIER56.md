@@ -376,10 +376,11 @@ sur `tool/`). La correction n'en introduit aucun.
 ## PÉRIMÈTRE RESTANT D'É10 RENFORCÉE
 
 **Aucune exigence des LOTS 1, 2 et 3 n'est déclarée conforme à ce stade sur la
-seule base des rapports antérieurs.** L'inventaire exhaustif (§4.1 à §4.4 de la
-consigne) est établi dans `FEUILLE_DE_ROUTE_GENERALE.md` §32.13, où chaque
-exigence reçoit sa ligne et son statut réel. Le présent registre ne contient que
-les sept points déjà instruits.
+seule base des rapports antérieurs.** L'inventaire exhaustif correspondant aux
+§4.1 à §4.4 de la consigne est établi **ci-dessous**, section
+« INVENTAIRE EXHAUSTIF DU PÉRIMÈTRE D'É10 RENFORCÉE » (§A à §D), où chaque
+exigence reçoit sa ligne et son statut réel. Ce document est référencé par
+`docs/FEUILLE_DE_ROUTE_GENERALE.md` **§33**, qui en est l'acte d'engagement.
 
 **Sept points inscrits — un corrigé, six à instruire :**
 
@@ -396,10 +397,6 @@ les sept points déjà instruits.
 **É10 renforcée n'est pas terminée.** Les six réserves restantes seront
 examinées **une à une**, après examen du présent rapport par l'utilisateur.
 Elles ne sont **ni** corrigées **ni** closes dans cette intervention.
-
----
-
-**Fin du tableau de suivi d'É10 renforcée.**
 
 ---
 
@@ -534,17 +531,26 @@ où 5 937 tests verts coexistaient avec quatre défauts de raccordement.
 
 ### Bilan de l'inventaire
 
+`[MESURÉ]` Décompte obtenu par **comptage programmatique** des 87 lignes du
+registre ci-dessus (extraction des références `E10-L1|L2|L3|NR-nn` et de leur
+cellule de statut). **La somme des statuts égale le nombre de lignes** — ce
+contrôle est explicite, un tableau de bilan antérieur ne totalisait pas.
+
 | Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE` |
 |---|---|---|---|---|---|---|
-| LOT 1 | 22 | 15 | 6 | 2 | 0 | 1 (corrigée) |
-| LOT 2 | 22 | 14 | 3 | 5 | 0 | 0 |
-| LOT 3 | 28 | 19 | 0 | 5 | 1 | 0 |
+| LOT 1 | 22 | 15 | 4 | 2 | 0 | 1 (corrigée) |
+| LOT 2 | 22 | 17 | 2 | 3 | 0 | 0 |
+| LOT 3 | 28 | 21 | 0 | 6 | 1 | 0 |
 | NON-RÉGRESSION | 15 | 15 | 0 | 0 | 0 | 0 |
-| **Total** | **87** | **63** | **9** | **12** | **1** | **1 (corrigée)** |
+| **Total** | **87** | **68** | **6** | **11** | **1** | **1 (corrigée)** |
 
-`[DÉRIVÉ]` **63 exigences sur 87 restent à vérifier**, 9 ne sont conformes que
-par lecture du code, 12 seulement sont réellement démontrées. **É10 renforcée
-est loin d'être terminée** — et c'est précisément ce que cet inventaire rend
+**Contrôle de cohérence** `[MESURÉ]` : 68 + 6 + 11 + 1 + 1 = **87**.
+Le total des statuts est **égal** au nombre de lignes de l'inventaire.
+
+`[DÉRIVÉ]` **68 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
+par lecture du code, 11 seulement sont réellement démontrées. L'unique anomalie
+démontrée (E10-L1-09 / E10-01) est **corrigée et validée**. **É10 renforcée est
+loin d'être terminée** — et c'est précisément ce que cet inventaire rend
 visible, contre toute tentation de clore sur l'apparence d'une suite verte.
 
 **Fin de l'inventaire.**

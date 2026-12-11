@@ -5386,9 +5386,23 @@ dédié**, explicitement référencé ici :
 > **`docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`**
 
 Ce document **n'est pas une feuille de route** et ne crée aucune priorité. Il
-porte les **19 champs obligatoires** et les **huit statuts** définis par la
-consigne. Il est **évolutif** : chaque investigation y ajoute ou y actualise ses
-lignes.
+porte les **19 champs obligatoires**, les **huit statuts** définis par la
+consigne, le **registre des sept points** et l'**inventaire exhaustif du
+périmètre** (§A LOT 1 — 22 exigences, §B LOT 2 — 22, §C LOT 3 — 28, §D
+non-régression — 15, **soit 87 lignes**). Il est **évolutif** : chaque
+investigation y ajoute ou y actualise ses lignes.
+
+**Décompte mesuré de l'inventaire** `[MESURÉ]` (comptage programmatique des 87
+lignes, somme des statuts = 87) :
+
+| Statut | Nombre |
+|---|---|
+| `À VÉRIFIER` | **68** |
+| `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **6** |
+| `CONFORME ET DÉMONTRÉ` | **11** |
+| `CORRECTION VALIDÉE` | **1** |
+| `ANOMALIE DÉMONTRÉE` (corrigée) | **1** |
+| **Total** | **87** |
 
 **Aucune exigence n'y est déclarée conforme sur la seule base d'un rapport
 antérieur.** Le statut par défaut de toute exigence non instruite est
@@ -5450,6 +5464,11 @@ fonction.
 | 23 contre-épreuves de contrat (ID-1 à ID-23) + 4 de bout en bout (ID-24 à ID-27) **avant** correction | **`+14 −12`**, `EXIT=1` |
 | Les mêmes **après** correction | **`+27 −0`**, `EXIT=0` |
 | 13 fichiers consommateurs (identification, conservation, purge, chaîne financière, CP-1 à CP-18) | **`+276 −0`**, `EXIT=0`, 39 s |
+| Suite complète | **`18:18 +5982 ~1: All tests passed!`**, `EXIT=0`, **1 107 s** |
+| Décompte | **5 955 → 5 982 = +27** (23 contrat + 4 bout en bout). Aucun test supprimé, aucune assertion affaiblie, **aucun nouveau skip** |
+| `flutter analyze lib/` | **`No issues found!`** |
+| `flutter analyze` global | **100 diagnostics** — référence R16, **0 nouveau** |
+| Journal de la suite | 13 002 959 o, SHA-256 `377281366012bfcf295ee4aa7a57cfe0a005cc63f8f6adc3382b8871fea0342f` |
 
 **Suite complète de non-régression** `[MESURÉ]` :
 
