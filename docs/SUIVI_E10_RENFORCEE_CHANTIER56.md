@@ -623,8 +623,23 @@ et le nombre de tests exécutés avec succès de 5 955 à 5 982.
 | Référence R16 | 100 diagnostics | `[MESURÉ]` |
 | **Nouveaux diagnostics** | **0** | `[MESURÉ]` |
 
-Les 100 diagnostics sont les mêmes que R16 (tous `info`, catégorie `avoid_print`
-sur `tool/`). La correction n'en introduit aucun.
+Les 100 diagnostics sont au même nombre qu'en R16. La correction n'en introduit
+aucun.
+
+> **Rectification du 11/12/2026 (après le commit `723e95d`).** La phrase
+> ci-dessus portait « tous `info`, catégorie `avoid_print` sur `tool/` ».
+> **C'était faux.** `[MESURÉ]` sur le relevé de l'intervention E10-02 :
+> **90 `info` et 10 `warning`** ; 56 `avoid_print` seulement ; répartition
+> 44 `test/audit`, 28 `tool/` (les 28 sont des `avoid_print`), 20
+> `test/services`, 5 `test/`, 3 `test/data`, 0 `lib/`. Les 10 `warning` sont
+> 6 `unused_import`, 3 `unused_element_parameter`, 1
+> `unnecessary_non_null_assertion`, tous hors de `lib/`.
+> `[DÉRIVÉ]` « 0 nouveau » repose sur deux faits mesurés : le total est égal
+> à la référence R16 (100), et **aucun des 23 fichiers porteurs d'un
+> diagnostic n'a été modifié depuis R16** (`git diff 29fd35e HEAD` vide pour
+> chacun) ; aucun des fichiers modifiés depuis R16 ne porte de diagnostic.
+> Ce n'est pas une comparaison ligne à ligne avec un relevé R16 conservé :
+> ce relevé n'existe pas dans les journaux.
 
 ---
 
