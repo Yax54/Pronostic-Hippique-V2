@@ -209,7 +209,7 @@ d'acquisition, d'importation et de restauration** (E10-L1-15, E10-L1-21), puis
 | 13 | Insuffisances des preuves | Avant cette intervention : **aucun** test ne citait `ambigu` ni `contradictoire` (`git grep` sur HEAD : 0) ; CP-15/CP-16 ne publient qu'**un** résultat (preuve de non-héritage, pas de non-échange) ; aucun test ne plaçait de pronostics voisins sur le second site de rapprochement (`:1243`). Mutations M1 et M7 : suite existante **verte**. |
 | 14 | Investigation restante | Aucune sur l'index. **Décision utilisateur requise** pour E10-08 (voir ce point). Une collision réelle du condensé reste `[NON MESURABLE]` : 0 collision sur 60 000 identités n'est pas une preuve d'impossibilité. |
 | 15 | Correction nécessaire | **Aucune** sur l'index, la résolution, le raccordement, la purge et la conservation. **Oui, non engagée**, sur le stockage L1 (E10-08) : elle exige de trancher entre deux sources. |
-| 16 | Résultats des tests | IC-1 à IC-5 `+5 −0` ; consommateurs + CP-1 à CP-18 `+232 −0` ; 39 contre-épreuves E10-01 `+39 −0` ; suite complète `18:43 +6000 ~1: All tests passed!`, `EXIT=0`, 1 133 s. Anomalies : `+0 −9`, `EXIT=1`. |
+| 16 | Résultats des tests | IC-1 à IC-5 `+5 −0` ; consommateurs + CP-1 à CP-18 `+232 −0` ; 39 contre-épreuves E10-01 `+39 −0` ; suite complète `18:43 +6000 ~1: All tests passed!`, `EXIT=0`, 1 133 s. Anomalies (hors suite) : `+0 −10`, `EXIT=1` (*rectifié : `+0 −9` écrit à tort*). |
 | 17 | Limites résiduelles | ⓪ **IC-5 (purge) et CE2.e (conservation) n'ont pas été éprouvées par mutation** : la purge et les règles de conservation sont des mécanismes protégés. Leur pouvoir de détection repose sur leur construction (un bras positif et un bras négatif), pas sur une mesure. ① IC-3 exerce la règle sur l'objet de production **hors** du chemin réel (elle y est inatteignable). ② M5 montre ce qu'elle empêcherait si une clé était partagée, mais par mutation, pas par donnée réelle. ③ Le panneau (widget) n'est pas rejoué avec plusieurs courses : la démonstration s'arrête aux services qu'il appelle. |
 | 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** — une combinaison de sources du périmètre (clé de stockage L1 / identité portée) attribue silencieusement le résultat d'une autre course. Non corrigée, décision soumise. Les autres combinaisons sont démontrées conformes. |
 | 19 | Étiquettes | `[MESURÉ]` IC-1 à IC-5, CE2.e, mutations, AN-1 ; `[DÉRIVÉ]` inatteignabilité de `ambigu`/`contradictoire` (lecture) ; `[HYPOTHÈSE]` survenue de E10-08 en production |
@@ -404,7 +404,7 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `resultat_officiel_repository.dart:306-387`, `:612-634`, `:669-674`, `:937-1011` |
 | 9 | Raccordements réels | Une entrée rangée sous `R1C1_10122026` et portant `numReunion 7, numCourse 14` est **listée** comme R7C14 et **servie** comme R1C1 |
 | 10 | État actuel | `[MESURÉ]` Restauration acceptée (`succes=true, illisibles=0, conflits=0`). R1C1 reçoit l'arrivée de R7C14 ; `pronostics.resultat_officiel` du pronostic R1C1 vaut `3-1-7`, **écrit en base** ; R7C14 n'a plus de résultat ; une écriture légitime pour R1C1 est refusée (`conflitDefinitif`). Même constat après simple chargement, `derniereErreur = null` |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; `journaux/preuves_e10_02/SONDE_E10_02_MESURES.log` (S4, S5) |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) ; `journaux/preuves_e10_02/SONDE_E10_02_MESURES.log` (S4, S5) |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-1.a à AN-1.d |
 | 13 | Insuffisances des preuves | Aucun test existant ne construit un shard dont la clé diffère de l'identité portée |
 | 14 | Investigation restante | Décision utilisateur : laquelle des deux sources fait foi, ou refus des deux |
@@ -430,7 +430,7 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `resultat_officiel_repository.dart:313-314` |
 | 9 | Raccordements réels | Une entrée `numReunion: 7.5` devient l'entrée officielle de R7C14 ; `1e20` devient `R9223372036854775807` |
 | 10 | État actuel | `[MESURÉ]` identités conservées après restauration : `[R7C14_10122026, R9223372036854775807C15_10122026]` |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; sonde S7 |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) ; sonde S7 |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-2 |
 | 13 | Insuffisances des preuves | Les 39 contre-épreuves d'E10-01 n'exercent que `identiteDepuisContenu` |
 | 14 | Investigation restante | Aucune : cause identifiée |
@@ -456,7 +456,7 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `resultat_officiel_repository.dart:529-532`, `:669-674` |
 | 9 | Raccordements réels | L'entrée est listée, donc indexée `resolueParEntree`, mais illisible par identité |
 | 10 | État actuel | `[MESURÉ]` index : `resolueParEntree` ; arrivée : `null`. **Dégradation**, pas d'attribution erronée |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; sonde S6 |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) ; sonde S6 |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-3 |
 | 13 | Insuffisances des preuves | — |
 | 14 | Investigation restante | Aucune |
@@ -482,7 +482,7 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `depot_pronostics_externes.dart:433-434` |
 | 9 | Raccordements réels | Un contenu de réunion `7.5` est servi comme pronostic externe de R7C14 |
 | 10 | État actuel | `[MESURÉ]` `pourCourse(R7C14)` rend 1 ligne dont `reunion = 7.5` |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-4 |
 | 13 | Insuffisances des preuves | — |
 | 14 | Investigation restante | Mesurer l'effet sur la qualification T−10 (non fait) |
@@ -508,7 +508,7 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `purge_pronostics_sqlite.dart:1371-1470`, `:1526-1560` |
 | 9 | Raccordements réels | La preuve d'annulation de (J1, R1, C1) est appliquée à un pronostic dont le contenu désigne (J2, R1, C1) |
 | 10 | État actuel | `[MESURÉ]` témoin cohérent : conservé (`absenceDePreuve`) ; cas contradictoire : **supprimé** (`preuveAbsencePubliee`) |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-5 |
 | 13 | Insuffisances des preuves | Aucun test ne désaccorde la colonne et le contenu |
 | 14 | Investigation restante | Aucune |
@@ -534,12 +534,12 @@ données réelles ; les conditions de survenue sont indiquées au champ 17.
 | 8 | Fichiers et lignes | `resultat_officiel_repository.dart:581-610`, `:612-634`, `:865-895` |
 | 9 | Raccordements réels | Une entrée illisible rend tout le mois invisible, puis l'écriture d'une autre course du mois remplace le contenu stocké |
 | 10 | État actuel | `[MESURÉ]` shard de 291 o contenant R2C2 (saine) et R3C3 (`numReunion: 1e400`) : après chargement `derniereErreur = 'shard … indécodable'`, 0 entrée ; après écriture de R5C5 : 227 o, **R2C2 absente du stockage**. Même résultat avec `numReunion: "3"` |
-| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −9`, `EXIT=1`) ; `journaux/preuves_e10_02/SONDE_E10_02_S9_shard_illisible.log` |
+| 11 | Preuves disponibles | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` (`+0 −10`, `EXIT=1` — *rectifié : cette cellule portait `+0 −9`, voir « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d »*) ; `journaux/preuves_e10_02/SONDE_E10_02_S9_shard_illisible.log` |
 | 12 | Contre-épreuves existantes | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` — contre-épreuve conservée **hors** de `test/` (elle échoue sur le code actuel) : AN-6 |
 | 13 | Insuffisances des preuves | P5 (`e1c_purge_sources_reelles`) établit le signal `derniereErreur`, pas le sort du stockage à l'écriture suivante |
 | 14 | Investigation restante | Vérifier le même schéma sur L0 (`ArriveeOfficielleService`) — **non fait** |
 | 15 | Correction nécessaire | **Oui — NON ENGAGÉE** |
-| 16 | Résultats des tests | AN-6 : 1 échec |
+| 16 | Résultats des tests | AN-6 : **2 tests, 2 échecs**. Les deux portent la référence AN-6 et mesurent le **même fait** (291 o → 227 o, R2C2 absente) ; le second est redondant. *Rectifié : cette cellule portait « 1 échec »* |
 | 17 | Limites résiduelles | `[DÉRIVÉ]` l'écrivain de production ne produit pas d'entrée illisible ; un stockage altéré ou tronqué y suffit. `[HYPOTHÈSE]` survenue réelle non observée |
 | 18 | Statut de validation | **`ANOMALIE DÉMONTRÉE`** |
 | 19 | Étiquettes | `[MESURÉ]` perte ; `[HYPOTHÈSE]` occurrence |
@@ -641,7 +641,65 @@ sur `tool/`). La correction n'en introduit aucun.
 | Inclusion d'ID-39 | Le journal de suite ne porte pas le nom de chaque test : 374 fichiers de test y sont nommés sur 424, et le compteur avance 1 728 fois sans que le nom affiché change (cause non établie). ID-39 n'y est donc **pas lisible par son nom**, pas plus que les 33 autres tests de ses deux fichiers. Preuve directe : invocation sans chemin filtrée sur ID-39 — 424 suites chargées, 1 test exécuté, `success` (`E10_02_ID39_DECOUVERTE_SANS_CHEMIN.json.log`) | `[MESURÉ]` découverte et succès ; `[DÉRIVÉ]` appartenance aux 6 000 |
 | `flutter analyze lib/` | `No issues found!` | `[MESURÉ]` |
 | `flutter analyze` global | 100 diagnostics (90 info, 10 warning ; 0 dans `lib/`, 0 dans les fichiers de cette intervention) | `[MESURÉ]` |
-| Passages de suite interrompus | Deux lancements arrêtés avant leur terme, **sans code de sortie**, 0 échec au moment de l'arrêt (`+4411` et `+1355`). Journaux conservés sous le suffixe `_INTERROMPUE_SANS_CODE_DE_SORTIE`. **Ils ne prouvent rien** | `[MESURÉ]` |
+| Passages de suite interrompus | Deux lancements arrêtés avant leur terme, 0 `[E]` au moment de l'arrêt, **aucun des deux ne porte `All tests passed`**. (1) `SUITE_E10_02_20261211_214527_INTERROMPUE_SANS_CODE_DE_SORTIE.log` : arrêt à `+4411`, **aucun marqueur `EXIT=`**. (2) `SUITE_E10_02_20261211_220941_INTERROMPUE_EXIT0_NON_SIGNIFICATIF.log` : arrêt à `+1355`, le journal **porte `EXIT=0`, `DUREE_SEC=155`** — code rendu par `flutter test` interrompu par signal (trace `LocalSignals._handleSignal` juste avant), **non significatif**. *Rectifié : cette cellule affirmait « sans code de sortie » pour les deux et un suffixe unique ; c'était faux pour le second.* **Ils ne prouvent rien** | `[MESURÉ]` |
+
+## RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d
+
+Contrôle en lecture seule du commit `723e95d`, fait après coup. **Il a montré
+que ce document et les artefacts commités ne disaient pas la même chose.**
+L'historique n'est pas réécrit : les rectifications sont portées par un commit
+ultérieur, et chaque cellule corrigée garde la trace de sa valeur antérieure.
+
+### R-1 — Contre-épreuves d'anomalies : dix tests commités, « neuf » écrit
+
+| Élément | Valeur | Étiquette |
+|---|---|---|
+| Source commitée | `tool/journaux/e10_02_ce_anomalies_test.dart.txt` : 19 727 o, 365 lignes, **10** `test(`, SHA-256 `fe399bbdda3b08f3…` | `[MESURÉ]` |
+| Journal commité | `tool/journaux/e10_02_ce_anomalies_avant_correction.log` : 8 334 o, **`+0 −10: Some tests failed.`**, `EXIT=1`, SHA-256 `ecb25e448fbea16f…` | `[MESURÉ]` |
+| Ce que ce document affirmait | `+0 −9` (sept occurrences) et « neuf contre-épreuves » | `[MESURÉ]` |
+| Nature de l'écart | Les lignes 1 à 322 de la source commitée, suivies de `}`, redonnent **à l'octet** la version à neuf tests (17 273 o, SHA-256 `2dc098057f3e053d…`). L'écart est donc **un seul bloc ajouté** : un second test référencé AN-6 (lignes 323 à 364, commentaire d'en-tête compris) | `[MESURÉ]` |
+| Portée du test ajouté | Même shard de 291 o, même résultat (227 o après écriture de R5C5, R2C2 absente). **Il ne démontre aucun fait nouveau** : dix tests, neuf faits distincts | `[MESURÉ]` |
+| Reproductibilité | Source commitée rejouée telle quelle le 11/12/2026 à 23:06 : `+0 −10`, `EXIT=1` ; journal **identique au journal commité** hors horodatage et nom du dossier temporaire ; les 16 lignes `MES\|` sont identiques. Journal du rejeu : `tool/journaux/e10_02_ce_anomalies_rejeu_source_commitee.log` | `[MESURÉ]` |
+| Journal de la version à neuf tests | Conservé hors dépôt : `journaux/preuves_e10_02/CE_E10_02_ANOMALIES_AVANT_CORRECTION.log`, 7 334 o, `+0 −9`, SHA-256 `30e084a727e350ee…` | `[MESURÉ]` |
+| Décision | **Les artefacts commités sont conservés tels quels** (aucun journal supprimé ni réécrit). Ce sont les chiffres de ce document qui sont alignés sur eux | `[DÉCLARÉ]` |
+| Effet sur les statuts | **Aucun.** Les six anomalies E10-08 à E10-13 restent démontrées par les mêmes mesures ; le bilan 64 / 6 / 13 / 0 / 4 est inchangé | `[DÉRIVÉ]` |
+
+### R-2 — Passages de suite interrompus
+
+`[MESURÉ]` La cellule « Passages de suite interrompus » affirmait que les deux
+journaux étaient « sans code de sortie ». C'est exact pour le premier
+(`214527`, aucun marqueur `EXIT=`). C'est **faux pour le second** (`220941`) :
+le script d'exécution y a écrit `EXIT=0` et `DUREE_SEC=155` quand
+`flutter test` a été interrompu par signal. Ce `EXIT=0` **n'atteste aucune
+réussite** : le journal s'arrête à `+1355` et ne contient pas
+`All tests passed`. La cellule est rectifiée ci-dessus.
+
+`[DÉRIVÉ]` Conséquence de méthode : **un `EXIT=0` isolé ne vaut pas preuve**.
+Une suite n'est tenue pour réussie que si son journal porte à la fois la ligne
+`All tests passed!` et le code de sortie. Le journal de référence
+`SUITE_E10_02_20261211_221433.log` porte les deux.
+
+### R-3 — Origine de ces écarts : non établie
+
+| Fait | Étiquette |
+|---|---|
+| La source a reçu son dixième test à 22:54:26, a été rejouée (journal `_v2`, 22:54:44) puis copiée dans `tool/journaux/` à 22:54:44. Les documents ont été écrits ensuite (22:57:42 et 22:58:07) avec le chiffre de la version précédente. Commit à 22:58:54 | `[MESURÉ]` dates des fichiers ; `[DÉRIVÉ]` enchaînement |
+| Le journal `220941` a été renommé à 22:46:09 en `…_EXIT0_NON_SIGNIFICATIF` | `[MESURÉ]` |
+| Un journal `journaux/E10_02_CIBLEES_FINAL_FICHIERS_GELES.log` existe (22:49:53 à 22:51:15, `+271`, `EXIT=0`). **Il n'est cité comme preuve nulle part** et n'est pas retenu | `[MESURÉ]` |
+| Indices sur l'origine : ces opérations utilisent le répertoire de travail de l'intervention (`/tmp/e10_02/`), ses conventions de nommage et le même fichier temporaire `test/services/_ce_e10_02_anomalies_test.dart` ; une copie du journal `_v2` s'y trouve (`/tmp/e10_02/ce_anomalies_v2.log`, 22:47:15) | `[MESURÉ]` |
+| Explication la plus probable : des commandes de **la même intervention**, exécutées puis non reportées dans les documents ni dans le compte rendu. Une exécution concurrente n'est pas exclue. **Aucune trace ne permet de trancher** | `[HYPOTHÈSE]` |
+| Le journal `journaux/preuves_e10_02/CE_E10_02_ANOMALIES_PASSAGE_INITIAL_2119.log` (créé à 23:00:22, `+0 −8`, sans AN-6) est la copie à l'octet de `/tmp/e10_02/ce_anomalies.log` du premier passage (21:19:00). Il n'est pas retenu comme preuve | `[MESURÉ]` |
+| Depuis 23:01:38 : aucun processus `flutter`, `dart` ou `sleep` actif, aucun fichier modifié dans le dépôt ni dans `journaux/` en dehors de ceux de la présente rectification ; trois relevés successifs (23:00:22, 23:01:38, 23:05:53) donnent le même HEAD, un arbre propre et les mêmes empreintes | `[MESURÉ]` |
+| Fichiers de `test/` commités : empreintes identiques à celles relevées avant la suite complète à 6 000 tests. `lib/` : inchangé | `[MESURÉ]` |
+
+**Limite déclarée.** Les fichiers `tool/journaux/e10_02_ce_anomalies_*`
+n'étaient pas suivis par git avant le commit : `git status` ne pouvait pas
+signaler que leur contenu avait changé entre leur première écriture et
+`git add`. Le contrôle d'empreintes fait avant le commit portait sur `test/` et
+`lib/`, **pas sur ces deux fichiers**. C'est ce défaut de contrôle qui a laissé
+passer l'écart R-1.
+
+---
 
 ## PÉRIMÈTRE RESTANT D'É10 RENFORCÉE
 
@@ -850,6 +908,7 @@ anomalies se rattachent à des exigences déjà inscrites.
 `[DÉRIVÉ]` **64 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
 par lecture du code, 13 sont démontrées, **4 portent une anomalie démontrée et
 non corrigée**. Une suite verte à 6 000 tests coexiste avec ces quatre lignes :
-aucune des neuf contre-épreuves d'anomalie n'appartenait à la suite.
+aucune des dix contre-épreuves d'anomalie (neuf faits distincts, AN-6 éprouvé
+deux fois) n'appartenait à la suite. *Rectifié : « neuf » écrit à tort.*
 
 **Fin de l'inventaire.**

@@ -5588,7 +5588,7 @@ stockage).
 | IC-1 à IC-5 | `+5 −0` |
 | Consommateurs + CP-1 à CP-18 | `+232 −0` |
 | 39 contre-épreuves E10-01 | `+39 −0` |
-| Contre-épreuves des anomalies (hors suite) | `+0 −9`, `EXIT=1` |
+| Contre-épreuves des anomalies (hors suite) | `+0 −10`, `EXIT=1` (dix tests, neuf faits distincts ; *rectifié : `+0 −9` écrit à tort dans le commit `723e95d`*) |
 | Suite complète | **`18:43 +6000 ~1: All tests passed!`**, `EXIT=0`, 1 133 s, SHA-256 `f5888276fc67fd2fc6777a26ad60af5c797f3eae7545db12cf8e74d7ecc6772f` |
 | Décompte | 5 993 + 1 (ID-39) + 5 + 1 = 6 000 ; 1 skip `A26-COEX-2.1` |
 | Analyses | `lib/` : aucune anomalie ; global : 100 diagnostics, 0 nouveau |
@@ -5598,5 +5598,15 @@ stockage).
 
 **Non engagés** : E10-03 à E10-07, correction de E10-08 à E10-13, É11, É12,
 BLOC 2, BLOC 3. Aucun push.
+
+**Rectification postérieure au commit `723e95d`.** Deux affirmations de ce
+commit étaient inexactes et sont corrigées sans réécriture d'historique :
+(1) les contre-épreuves d'anomalies commitées comptent **dix** tests et non
+neuf (`+0 −10`) — le dixième répète AN-6 et ne démontre aucun fait nouveau ;
+(2) des deux passages de suite interrompus, seul le premier est sans code de
+sortie ; le second porte un `EXIT=0` **non significatif** (arrêt à `+1355`,
+pas de `All tests passed`). Aucun statut ni le bilan ne changent. Détail,
+preuves et limite de contrôle : `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`,
+section « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d ».
 
 **Fin §33.**
