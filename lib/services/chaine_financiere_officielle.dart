@@ -823,20 +823,61 @@ IdentiteCoursePmu? identiteDepuisContenu(String contenu) {
   //      EXACT, comme le déclare le commentaire d'origine), et les plages
   //      (`numReunion > 0`, année 1900-2200) restent celles de `estValide`.
   //      On ne fait que refuser ce que le contrat n'a jamais autorisé.
+  //
+  // ★ E10-01-b — CAPACITÉ DE REPRÉSENTATION D'UN `int`. `[MESURÉ]`
+  //
+  //   `isFinite` et l'intégralité NE SUFFISENT PAS. Un `double` peut être
+  //   fini, entier, et néanmoins hors de l'intervalle représentable par un
+  //   `int` signé 64 bits. En Dart, `toInt()` ne lève alors PAS : il
+  //   **SATURE**. Mesuré : `(1e20).toInt()` rend `9223372036854775807`.
+  //
+  //   Conséquence mesurée sur cette fonction avant correction : les huit
+  //   contenus `1e19`, `1.5e19`, `2e19`, `1e20`, `1e30`, `1e308`,
+  //   `9223372036854775808` et `12345678901234567890` rendaient TOUS la même
+  //   `courseKey` `R9223372036854775807C14_10122026` et la même clé canonique
+  //   `ci_7d2510698071a5ec` (journaux/E10_INV1B_AVANT_CORRECTION.log, ID-28 à
+  //   ID-31). Une conversion acceptée fabriquait donc une identité DIFFÉRENTE
+  //   de la valeur numérique — exactement ce que l'exigence interdit.
+  //
+  //   La borne retenue n'est PAS une limite métier : c'est la capacité du type
+  //   de destination. `2^63` est exclu, `-2^63` est inclus.
+  //
+  //   ⚠️ Ce bornage ne concerne QUE le chemin `double`. Un entier JSON arrive
+  //      en `int` et n'est jamais converti : `2^63-1` écrit `9223372036854775807`
+  //      reste donc accepté et CONSERVÉ (mesuré, ID-32). En revanche le même
+  //      nombre écrit `9223372036854775807.0` est indistinguable de `2^63` en
+  //      `double` (`[MESURÉ]` : `9223372036854775807.0 == 9223372036854775808.0`
+  //      vaut `true`) et doit donc être refusé — on ne peut pas le distinguer,
+  //      donc on ne peut pas le convertir sans risque.
   final int numR;
   final int numC;
   if (reunionBrute is int) {
     numR = reunionBrute;
   } else {
+    //   `2^63` = borne haute EXCLUSIVE des `int` signés 64 bits. En `double`,
+    //   elle est exactement représentable ; `2^63 - 1` ne l'est pas (il
+    //   s'arrondit à `2^63`), ce qui rend la comparaison stricte correcte.
+    const double kLimiteInt = 9223372036854775808.0; // 2^63
     final double v = reunionBrute.toDouble();
-    if (!v.isFinite || v != v.truncateToDouble()) return null;
+    if (!v.isFinite ||
+        v != v.truncateToDouble() ||
+        v < -kLimiteInt ||
+        v >= kLimiteInt) {
+      return null;
+    }
     numR = v.toInt();
   }
   if (courseBrute is int) {
     numC = courseBrute;
   } else {
+    const double kLimiteInt = 9223372036854775808.0; // 2^63
     final double v = courseBrute.toDouble();
-    if (!v.isFinite || v != v.truncateToDouble()) return null;
+    if (!v.isFinite ||
+        v != v.truncateToDouble() ||
+        v < -kLimiteInt ||
+        v >= kLimiteInt) {
+      return null;
+    }
     numC = v.toInt();
   }
   if (dateBrute is! String) return null;

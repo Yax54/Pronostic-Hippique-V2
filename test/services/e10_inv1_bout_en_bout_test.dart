@@ -323,4 +323,65 @@ void main() {
           'n\'existe dans aucun référentiel entre dans les statistiques',
     );
   });
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  ID-37 — MESURE D'INDEX : la saturation crée-t-elle une course candidate ?
+  // ═════════════════════════════════════════════════════════════════════════
+  //
+  //  Même exigence que ID-27, appliquée au défaut de CAPACITÉ (E10-01-b).
+  //  Une réunion `1e20` n'est ni infinie ni fractionnaire : les contrôles de
+  //  E10-01 ne l'arrêtaient pas. `[MESURÉ]` : elle saturait à
+  //  9223372036854775807 et produisait la clé canonique `ci_7d2510698071a5ec`.
+
+  test('ID-37 — une ligne `pronostics` à réunion 1e20 ne doit produire AUCUNE '
+      'course candidate dans l\'index', () async {
+    await insererContenu(
+      depot,
+      id: 'saturee',
+      contenu: '{"dateCourse":"$kDateIso","reunion":1e20,"course":14}',
+    );
+
+    final StatistiquesComparatives st = StatistiquesComparatives(depot: depot);
+    final Map<String, ResolutionIdentitePmu> index =
+        await st.construireIndexIdentites();
+
+    expect(
+      index,
+      isEmpty,
+      reason: '★ DÉFAUT DE SATURATION : la ligne à réunion 1e20 est devenue la '
+          'course candidate ${index.keys.toList()} — une réunion qui n\'existe '
+          'dans aucun référentiel entre dans les statistiques',
+    );
+  });
+
+  test('ID-38 — deux contenus saturés DISTINCTS ne produisent pas UNE SEULE '
+      'course candidate', () async {
+    //   Deux lignes distinctes (réunion 1e20 et 1e30). Si la saturation les
+    //   fond en un même `int`, elles ne forment qu'UNE course candidate — et la
+    //   protection `ambigu` ne peut plus rien voir.
+    await insererContenu(
+      depot,
+      id: 'sat20',
+      contenu: '{"dateCourse":"$kDateIso","reunion":1e20,"course":14}',
+    );
+    await insererContenu(
+      depot,
+      id: 'sat30',
+      contenu: '{"dateCourse":"$kDateIso","reunion":1e30,"course":14}',
+    );
+
+    final StatistiquesComparatives st = StatistiquesComparatives(depot: depot);
+    final Map<String, ResolutionIdentitePmu> index =
+        await st.construireIndexIdentites();
+
+    //   Comportement attendu : aucune des deux n'entre dans l'index. Si l'une
+    //   y entre, les deux y entrent FONDUES — ce qui est le défaut.
+    expect(
+      index,
+      isEmpty,
+      reason: '★ les deux contenus saturés produisent la clé '
+          '${index.keys.toList()} — fusion silencieuse de deux courses '
+          'inexistantes en une seule',
+    );
+  });
 }

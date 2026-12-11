@@ -94,18 +94,18 @@ Chaque ligne du registre porte les 19 champs suivants, dans cet ordre :
 | 4 | Exigence d'origine | « Les valeurs numériques représentant des entiers exacts admissibles doivent rester acceptées. Les valeurs fractionnaires doivent être refusées et ne doivent jamais être tronquées ou arrondies pour produire une identité réelle. » |
 | 5 | Mécanisme de production | `identiteDepuisContenu(String)` — convertit `reunion`/`course` d'un `contenu` conservé en `IdentiteCoursePmu` |
 | 6 | Producteurs de données | `DepotPronosticsExternes` (`:140` `final int reunion`, `:364-366` écriture) ; `DepotSqlite` (`:1570` `'reunion': reunion`, `'course': course` — types `int`) |
-| 7 | Consommateurs | `PurgePronosticsSqlite:1696` ; `ConservationComparativeT0:1185` ; `StatistiquesComparatives.construireIndexIdentites:1039` ; `ChaineFinanciereOfficielle` (l.991, 1152, 1862, 2021) |
-| 8 | Fichiers et lignes | `lib/services/chaine_financiere_officielle.dart:785-873` (R16 : `:797-798`) |
+| 7 | Consommateurs | **7 appels en production, dans 4 fichiers** `[MESURÉ]` (inventaire refait au grep, 11/12/2026) : ① `PurgePronosticsSqlite._identiteDepuisCandidat` → `purge_pronostics_sqlite.dart:1696` ; ② `ChaineFinanciereOfficielle.raccorderResultatOfficielCourse` → `:1075` ; ③ `ChaineFinanciereOfficielle._raccorderAvecTexte` → `:1236` ; ④ `ChaineFinanciereOfficielle.raccordementHistoriqueSurPreuves` → `:1946` ; ⑤ `ChaineFinanciereOfficielle.raccordementHistorique` → `:2105` ; ⑥ `ConservationComparativeT0._existeResultatOfficielPour` → `conservation_comparative_t0.dart:1185` ; ⑦ `StatistiquesComparatives.construireIndexIdentites` → `statistiques_comparatives.dart:1050`. **Correction d'une erreur du rapport antérieur**, qui annonçait 7 appels dans 5 fichiers et n'en énumérait que 4. |
+| 8 | Fichiers et lignes | `lib/services/chaine_financiere_officielle.dart:785-902` (R16 : `:797-798`) ; corps de la fonction : l.785 à l.902 après E10-01-b |
 | 9 | Raccordements réels | `SELECT contenu FROM pronostics` → `identiteDepuisContenu(contenu)` → `cleCourseIdentite` → `ResolutionIdentitePmu` → `arriveeOfficiellePourIdentite` → statistiques et simulations |
-| 10 | État actuel | **CORRIGÉ** le 11/12/2026. La troncature `.toInt()` est remplacée par un contrôle `isFinite` + intégralité. |
-| 11 | Preuves disponibles | `journaux/E10_INV1_AVANT_CORRECTION.log` (6558 o, SHA-256 `c92bb6a3…650988`) ; `journaux/E10_INV1_BOUT_EN_BOUT_AVANT.log` (2633 o, SHA-256 `7c8f954b…65341e`) ; `journaux/E10_INV1_APRES_CORRECTION.log` |
-| 12 | Contre-épreuves existantes | `test/services/e10_inv1_identite_numerique_test.dart` (23 tests, ID-1 à ID-23) ; `test/services/e10_inv1_bout_en_bout_test.dart` (4 tests, ID-24 à ID-27) |
-| 13 | Insuffisances des preuves | Les deux producteurs **déclarés** passent des `int` : le chemin fractionnaire n'est **pas atteint** par eux. La faille est une lacune de robustesse à la frontière de désérialisation (contenu corrompu, base éditée, futur producteur). **Aucun contenu fractionnaire réel n'a été observé en production.** |
-| 14 | Investigation restante | Aucune sur ce point précis. La possibilité qu'un producteur réel écrive un `double` reste `[HYPOTHÈSE]` non tranchée. |
-| 15 | Correction nécessaire | **Oui — RÉALISÉE** |
-| 16 | Résultats des tests | **Avant** : `+14 −12` (ID-3 à ID-6, ID-10, ID-20 à ID-23, ID-24, ID-25, ID-27 en échec). **Après** : `+27 −0`, `EXIT=0`. Consommateurs : `+276 −0`. Suite complète : voir §Validation. |
-| 17 | Limites résiduelles | La correction ne borne **pas** `numReunion` (réunion 10 000 reste « valide » au sens de `estValide`) : borner serait une **nouvelle règle métier**, non autorisée. Documenté par ID-11. La faille restait **latente** avec les producteurs actuels. |
-| 18 | Statut de validation | **`CORRECTION VALIDÉE`** |
+| 10 | État actuel | **CORRIGÉ — DEUX DÉFAUTS DISTINCTS, DEUX CORRECTIONS.** ① **E10-01 (commit `6acb4d3`)** : la troncature `.toInt()` est remplacée par un contrôle `isFinite` + intégralité. ② **E10-01-b (non commité au moment de la rédaction)** : ce premier contrôle **ne suffisait pas** — `[MESURÉ]` `(1e20).toInt()` **SATURE** à `9223372036854775807` au lieu de lever. Ajout d'une borne de capacité `-2^63 ≤ v < 2^63` sur `numReunion` et sur `numCourse`. **Statut courant : `CORRECTION VALIDÉE`** (les deux corrections, mesurées). |
+| 11 | Preuves disponibles | Avant toute correction : `journaux/E10_INV1_AVANT_CORRECTION.log` (6558 o, SHA-256 `c92bb6a3…650988`) ; `journaux/E10_INV1_BOUT_EN_BOUT_AVANT.log` (2633 o, SHA-256 `7c8f954b…65341e`). Contre-épreuves de capacité avant E10-01-b : `journaux/E10_INV1B_AVANT_CORRECTION.log` (3193 o, SHA-256 `0ab1c358837e2ffb8ee633f804d72892dbcd14b80145d3589bacae83a114ecc6`). Après : `E10_INV1B_APRES_CORRECTION.log`, `E10_27_HISTORIQUES_APRES_INV1B.log`, `E10_BOUT_EN_BOUT_APRES_INV1B.log`. Mutation de contrôle : `MUTATION_E10_01_B.log` (**6** tests détectent l'ancien contrôle) et `MUTATION_E10_01_C.log` (**7** tests, avec ID-39). Final : `E10_40_CONTRE_EPREUVES_FINAL.log`, `E10_CONSOMMATEURS_FINAL.log`, `SUITE_E10_INV1B_20261211_185135.log` (13 020 087 o, SHA-256 `eba75f05a1253f92b1ba42c878ccbb4591285c31355629e25008fe5946e66ed3`). |
+| 12 | Contre-épreuves existantes | `test/services/e10_inv1_identite_numerique_test.dart` (**23** tests, ID-1 à ID-23) ; `test/services/e10_inv1_bout_en_bout_test.dart` (**6** tests : ID-24 à ID-27, ID-37, ID-38) ; `test/services/e10_inv1b_capacite_numerique_test.dart` (**10** tests, ID-28 à ID-36 + ID-39). **39 tests permanents** `[MESURÉ]`. |
+| 13 | Insuffisances des preuves | Les deux producteurs **déclarés** passent des `int` : le chemin fractionnaire n'est **pas atteint** par eux. La faille est une lacune de robustesse à la frontière de désérialisation (contenu corrompu, base éditée, futur producteur). **Aucun contenu fractionnaire réel n'a été observé en production.** S'y ajoute une **limite non corrigeable ici** : la perte de précision de `jsonDecode` elle-même (`7.0000000000000001` et `6.9999999999999999` rendent tous deux `7.0`), mesurée par ID-35/ID-36. |
+| 14 | Investigation restante | Aucune sur le périmètre E10-01 : les cinq catégories exigées au §2 sont désormais mesurées séparément (non finie / fractionnaire / entière exactement représentable / finie hors capacité `int` / perte de précision au décodage). La possibilité qu'un producteur réel écrive un `double` reste `[HYPOTHÈSE]` non tranchée — hors périmètre. La perte de précision du décodeur est **soumise à décision utilisateur** (§4 de la consigne l'interdit sans arbitrage). |
+| 15 | Correction nécessaire | **Oui — RÉALISÉE EN DEUX TEMPS** (E10-01 puis E10-01-b) ; aucune troisième correction nécessaire après mesures `[MESURÉ]`. |
+| 16 | Résultats des tests | **Avant E10-01** : `+14 −9` dans `e10_inv1_identite_numerique_test.dart` (ID-3, ID-4, ID-5, ID-6, ID-10, ID-20, ID-21, ID-22, ID-23) et `+1 −3` dans `e10_inv1_bout_en_bout_test.dart` (ID-24, ID-25, ID-27), soit **`+15 −12`** sur les deux journaux ; `+27 −0` après E10-01. **Avant E10-01-b** : `+5 −4` (`E10_INV1B_AVANT_CORRECTION.log`) ; `+9 −0` après. **État final** : 39 contre-épreuves `+39 −0` ; consommateurs + CP-1 à CP-18 `+136 −0` ; **suite complète `18:11 +5993 ~1: All tests passed!`, `EXIT=0`, 1 100 s**. |
+| 17 | Limites résiduelles | ① La correction ne borne **pas** `numReunion` au-delà de la capacité `int` : une réunion 10 000 reste « valide » au sens de `estValide` — borner serait une **nouvelle règle métier**, non autorisée (ID-11, ID-33). ② La borne `v < 2^63` rend `9223372036854775807.0` **indistinguable** de `2^63` (mesuré : les deux valent le même `double`) : sous forme **double** il est refusé, sous forme **entière** il est accepté (ID-32, ID-34, ID-39). Aucune valeur n'est inventée dans un cas comme dans l'autre. ③ La perte de précision du décodeur JSON n'est **pas** corrigée (ID-35, ID-36). |
+| 18 | Statut de validation | **`CORRECTION VALIDÉE`** — statut **courant**, unique et non ambigu. Historique conservé ci-dessous (§« Historique des statuts de la ligne E10-01 »). |
 | 19 | Étiquettes | `[MESURÉ]` reproduction du défaut et de sa conséquence ; `[DÉRIVÉ]` chaîne de conséquence ; `[DÉCLARÉ]` types `int` des producteurs (lus dans le code) |
 
 **Détail de la démonstration (ID-24 / ID-25 / ID-27)** `[MESURÉ]` :
@@ -132,6 +132,39 @@ signaler d'ambiguïté ni de contradiction.
 d'un contenu portant `1e400` rend `Infinity` (débordement, JSON valide), et
 `(1e400).toInt()` **lève** `UnsupportedError`. Un contenu simplement conservé
 **interrompait** donc le parcours appelant au lieu de rendre `null`.
+
+**Troisième défaut, distinct, mesuré — E10-01-b** `[MESURÉ]` : les deux
+contrôles `isFinite` + intégralité **ne démontraient pas** la capacité de `int`
+à représenter la valeur. En Dart, `(1e20).toInt()` **ne lève pas** : il
+**SATURE** à `9223372036854775807`. Huit contenus distincts (`1e19`, `1.5e19`,
+`2e19`, `1e20`, `1e30`, `1e308`, `9223372036854775808`, `12345678901234567890`)
+rendaient donc **la même** `courseKey` `R9223372036854775807C14_10122026` et la
+même clé canonique `ci_7d2510698071a5ec` — exactement la collision que
+l'exigence interdit. Corrigé par une borne de capacité `-2^63 ≤ v < 2^63`
+appliquée aux **deux** champs.
+
+### Historique des statuts de la ligne E10-01
+
+`[MESURÉ]` Le §7 de la consigne exige qu'une exigence ait **un statut courant
+non ambigu** sans perdre l'historique de ses statuts antérieurs. Voici cet
+historique, dans l'ordre chronologique des mesures.
+
+| Date | Statut | Motif de la transition | Référence |
+|---|---|---|---|
+| 10/12/2026 (R16) | `ANOMALIE DÉMONTRÉE` | Troncature `.toInt()` reproduite : un contenu `7.5` produit l'identité de la vraie course | `E10_INV1_BOUT_EN_BOUT_AVANT.log` |
+| 11/12/2026 | `CORRECTION EN COURS` | Contrôle `isFinite` + intégralité en cours d'écriture | — |
+| 11/12/2026 | `CORRECTION VALIDÉE` (provisoire) | `+27 −0` après E10-01 ; **insuffisant** : la capacité `int` n'était pas démontrée | `E10_INV1_APRES_CORRECTION.log` |
+| 11/12/2026 | **`CORRECTION VALIDÉE`** (courant) | E10-01-b : saturation mesurée puis corrigée ; `+9 −0`, 27 historiques `+27 −0`, bout-en-bout `+6 −0`, mutation détectée par 6 puis 7 tests, **suite complète `+5993`** | `SUITE_E10_INV1B_20261211_185135.log` |
+
+**Statut courant unique : `CORRECTION VALIDÉE`.** L'`ANOMALIE` de R16 n'est
+**pas** effacée : elle est l'**état historique** de cette même ligne, et c'est
+elle qui justifie la correction. Les deux catégories ne se contredisent pas —
+elles se succèdent, et le tableau ci-dessus porte la succession.
+
+> **Note de cohérence (§7)** : `E10-L1-09` (protections contre les collisions)
+> portait `ANOMALIE DÉMONTRÉE en R16`. Ce libellé a été précisé ci-dessous de
+> façon à **ne plus pouvoir être lu comme un état courant** : il est désormais
+> libellé comme **état historique**, avec renvoi au statut courant d'E10-01.
 
 ---
 
@@ -423,7 +456,7 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L1-06 | Identités canoniques (`ci_`) | `cleCourseIdentite:212` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
 | E10-L1-07 | Identités PMU (`R..C.._ddmmyyyy`) | `IdentiteCoursePmu.courseKey:115` | `CONFORME ET DÉMONTRÉ` (ID-1, ID-17) |
 | E10-L1-08 | Mécanismes de rapprochement | `construireIndexIdentites` | `À VÉRIFIER` (**cf. E10-02**) |
-| E10-L1-09 | Protections contre les collisions | `ResolutionIdentitePmu` | `ANOMALIE DÉMONTRÉE` en R16 (**cf. E10-01, corrigée**) |
+| E10-L1-09 | Protections contre les collisions | `ResolutionIdentitePmu` | `CONFORME ET DÉMONTRÉ` (**état courant**, depuis la correction E10-01-b ; état **historique** R16 : `ANOMALIE DÉMONTRÉE` — cf. E10-01) |
 | E10-L1-10 | Conservation des pronostics | `pronostics.resultat_officiel` | `À VÉRIFIER` |
 | E10-L1-11 | Conservation des observations permanentes | — | `À VÉRIFIER` |
 | E10-L1-12 | Conservation **illimitée** des résultats officiels | `ResultatOfficielRepository` | `À VÉRIFIER` |
@@ -536,21 +569,30 @@ registre ci-dessus (extraction des références `E10-L1|L2|L3|NR-nn` et de leur
 cellule de statut). **La somme des statuts égale le nombre de lignes** — ce
 contrôle est explicite, un tableau de bilan antérieur ne totalisait pas.
 
-| Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE` |
+| Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE` (courante) |
 |---|---|---|---|---|---|---|
-| LOT 1 | 22 | 15 | 4 | 2 | 0 | 1 (corrigée) |
+| LOT 1 | 22 | 15 | 4 | 3 | 0 | 0 |
 | LOT 2 | 22 | 17 | 2 | 3 | 0 | 0 |
 | LOT 3 | 28 | 21 | 0 | 6 | 1 | 0 |
 | NON-RÉGRESSION | 15 | 15 | 0 | 0 | 0 | 0 |
-| **Total** | **87** | **68** | **6** | **11** | **1** | **1 (corrigée)** |
+| **Total** | **87** | **68** | **6** | **12** | **1** | **0** |
 
-**Contrôle de cohérence** `[MESURÉ]` : 68 + 6 + 11 + 1 + 1 = **87**.
+**Contrôle de cohérence** `[MESURÉ]` : 68 + 6 + 12 + 1 + 0 = **87**.
 Le total des statuts est **égal** au nombre de lignes de l'inventaire.
 
+**Rectification du 11/12/2026 (E10-01-b)** `[MESURÉ]` : la ligne `E10-L1-09` a
+quitté `ANOMALIE DÉMONTRÉE` pour `CONFORME ET DÉMONTRÉ`, la saturation ayant été
+corrigée **et** une contre-épreuve échouant sur l'ancien contrôle (ID-28, ID-30,
+ID-31, ID-34, ID-37, ID-38, ID-39). Le bilan passe donc de 11 démontrées / 1
+anomalie à **12 démontrées / 0 anomalie courante**. L'état `ANOMALIE` de R16 est
+conservé comme **historique** dans la ligne E10-01, dans la ligne E10-L1-09 et
+dans la section « Historique des statuts de la ligne E10-01 ».
+
 `[DÉRIVÉ]` **68 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
-par lecture du code, 11 seulement sont réellement démontrées. L'unique anomalie
-démontrée (E10-L1-09 / E10-01) est **corrigée et validée**. **É10 renforcée est
-loin d'être terminée** — et c'est précisément ce que cet inventaire rend
-visible, contre toute tentation de clore sur l'apparence d'une suite verte.
+par lecture du code, 12 seulement sont réellement démontrées. **Aucune anomalie
+courante ne subsiste dans l'inventaire**, mais cela ne signifie pas qu'il n'y en
+a pas : 68 lignes n'ont **jamais** été éprouvées. **É10 renforcée est loin
+d'être terminée** — et c'est précisément ce que cet inventaire rend visible,
+contre toute tentation de clore sur l'apparence d'une suite verte.
 
 **Fin de l'inventaire.**
