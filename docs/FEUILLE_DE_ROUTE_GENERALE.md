@@ -5204,7 +5204,7 @@ Cette décision est consignée au registre sous la référence **`ARB-56`**
 
 | Lot | Contenu | Statut |
 |---|---|---|
-| **LOT 4** | **É10 RENFORCÉE** (vérification approfondie de bout en bout des LOTS 1, 2 et 3) + É11 + É12 | **NON ENGAGÉ** |
+| **LOT 4** | **É10 RENFORCÉE** (vérification approfondie de bout en bout des LOTS 1, 2 et 3) + É11 + É12 | **ENGAGÉ — É10 en cours** (1 anomalie corrigée sur 7 points inscrits ; É11 et É12 non engagés) |
 
 ### §32.3 — Périmètre obligatoire — LOT 1
 
@@ -5348,3 +5348,156 @@ commencé**, **É11** et **É12** non plus, **BLOC 2** et **BLOC 3** non plus, l
 vérifiée). **Aucun push GitHub** avant validation utilisateur.
 
 **Fin §32.**
+
+---
+
+## §33 — LOT 4 / É10 RENFORCÉE — ENGAGEMENT OFFICIEL ET PREMIÈRE INVESTIGATION
+
+`[DÉCLARÉ]` Section ouverte le **11 décembre 2026**. Elle consigne l'**engagement
+officiel du LOT 4** et le résultat de sa **première investigation corrective**.
+La référence §32 demeure l'acte de décision ; §33 est le compte rendu d'exécution.
+
+**Le LOT 3 R16 reste clôturé.** Il n'est pas rouvert. Toute vérification ou
+correction des mécanismes des LOTS 1, 2 et 3 relève désormais d'É10 renforcée.
+
+### §33.1 — État initial mesuré
+
+| Élément | Valeur | Étiquette |
+|---|---|---|
+| Branche | `main` (unique) | `[MESURÉ]` |
+| HEAD | `29fd35e281827781d7668dae8edde7bda9ba9ec1` | `[MESURÉ]` |
+| TREE | `b981a9f14171789f14f2a08fc8793e8b076a9631` | `[MESURÉ]` |
+| Commits | 622 | `[MESURÉ]` |
+| Fichiers suivis | 1472 | `[MESURÉ]` |
+| `origin/main` | `29fd35e…` — identique à HEAD | `[MESURÉ]` |
+| Ahead / Behind | 0 / 0 | `[MESURÉ]` |
+| Arbre de travail | 1 fichier non suivi (contre-épreuve en cours de rédaction) | `[MESURÉ]` |
+| Disque | `/` 4,9 Go libres (87 %) ; `/tmp` 850 Mo libres (79 %) | `[MESURÉ]` |
+| Mémoire | 2,1 Go disponibles | `[MESURÉ]` |
+| Sauvegarde de référence | `LOT3_R16_DEFINITIF_20261210_195047.tar.gz`, 148 492 104 o | `[MESURÉ]` |
+
+**Concordance avec la référence R16 : établie sur les six premiers points.**
+
+### §33.2 — Tableau de suivi évolutif d'É10
+
+`[DÉCLARÉ]` Le suivi d'É10 renforcée est porté par un **document technique
+dédié**, explicitement référencé ici :
+
+> **`docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`**
+
+Ce document **n'est pas une feuille de route** et ne crée aucune priorité. Il
+porte les **19 champs obligatoires** et les **huit statuts** définis par la
+consigne. Il est **évolutif** : chaque investigation y ajoute ou y actualise ses
+lignes.
+
+**Aucune exigence n'y est déclarée conforme sur la seule base d'un rapport
+antérieur.** Le statut par défaut de toute exigence non instruite est
+`À VÉRIFIER`.
+
+### §33.3 — Les sept points inscrits
+
+| Référence | Objet | Statut au 11/12/2026 |
+|---|---|---|
+| **E10-01** | Validation numérique de `identiteDepuisContenu()` | **`CORRECTION VALIDÉE`** |
+| E10-02 | Réserve 2 — portée réelle de CP-18 | `À VÉRIFIER` |
+| E10-03 | Réserve 3 — repli `0.0` du décodeur | `À VÉRIFIER` |
+| E10-04 | Réserve 4 — PMU seul sans état S | `À VÉRIFIER` |
+| E10-05 | Réserve 5 — dernier état S vs verrou T−10 | `À VÉRIFIER` |
+| E10-06 | Réserve 6 — contradictions L0 / L1 | `À VÉRIFIER` |
+| E10-07 | Réserve 7 — profondeurs non mesurables | `À VÉRIFIER` |
+
+**Six réserves sur sept restent à instruire.** Elles ne sont **ni corrigées, ni
+closes** dans cette intervention.
+
+### §33.4 — Première investigation : `identiteDepuisContenu()`
+
+**Cause exacte** `[MESURÉ]` — R16 (`chaine_financiere_officielle.dart:797-798`)
+convertissait `reunion` et `course` par `(brut as num).toInt()`. Deux défauts
+distincts en résultaient :
+
+1. **Troncature silencieuse.** `7.5` devenait `7`, `14.5` devenait `14`. Le
+   contenu d'une réunion **inexistante** produisait exactement l'identité de la
+   **vraie** course `R7C14` : même `courseKey` (`R7C14_10122026`), même
+   `cleCourseIdentite` (`ci_a2be01ff2eb2d0b5`).
+2. **Exception levée.** `jsonDecode('{"reunion":1e400}')` rend `Infinity`
+   (débordement, JSON **valide**), et `(1e400).toInt()` **lève**
+   `UnsupportedError`. Un contenu simplement conservé **interrompait** le
+   parcours appelant au lieu de rendre `null`.
+
+**Conséquence de production, reproduite** `[MESURÉ]`
+(`journaux/E10_INV1_BOUT_EN_BOUT_AVANT.log`) : avec **une seule** ligne dans la
+table réelle `pronostics` portant `reunion: 7.5`, et **aucune** ligne décrivant
+la réunion 7, `construireIndexIdentites` produisait **une course candidate**
+`ci_a2be01ff2eb2d0b5` — la clé de la vraie R7C14 — et
+`arriveeOfficiellePourIdentite` lui rendait **l'arrivée officielle de la vraie
+course**. Une ligne qui ne désigne **aucune course réelle** était donc
+indiscernable d'une vraie course pour les statistiques et les simulations.
+
+**Protection `ambigu` inopérante** `[DÉRIVÉ]` : les deux identités étant
+**égales**, le `Set` de `ResolutionIdentitePmu` les fusionnait **sans signaler
+ni ambiguïté ni contradiction**.
+
+**Correction appliquée** `[MESURÉ]` : contrôle `isFinite` **puis** intégralité
+(`v != v.truncateToDouble()`), sans troncature ni arrondi. `7.0` reste accepté
+(entier exact). Aucune règle métier ajoutée : les plages restent celles de
+`estValide`. **Aucune migration SQLite.** Un seul fichier modifié, une seule
+fonction.
+
+**Contre-épreuves** `[MESURÉ]` :
+
+| Étape | Résultat |
+|---|---|
+| 23 contre-épreuves de contrat (ID-1 à ID-23) + 4 de bout en bout (ID-24 à ID-27) **avant** correction | **`+14 −12`**, `EXIT=1` |
+| Les mêmes **après** correction | **`+27 −0`**, `EXIT=0` |
+| 13 fichiers consommateurs (identification, conservation, purge, chaîne financière, CP-1 à CP-18) | **`+276 −0`**, `EXIT=0`, 39 s |
+
+**Suite complète de non-régression** `[MESURÉ]` :
+
+| | R16 (référence) | Après É10-01 | Écart |
+|---|---|---|---|
+| Réussis | 5 955 | **5 982** | **+27** |
+| Skip | 1 (`A26-COEX-2.1`) | 1 (`A26-COEX-2.1`) | 0 |
+| Échecs | 0 | **0** | 0 |
+
+`18:18 +5982 ~1: All tests passed!`, `EXIT=0`, durée **1 107 s**, journal
+`journaux/SUITE_E10_INV1_20261211_173346.log` (13 002 959 o, SHA-256
+`37728136…0342f`).
+
+**Justification exacte du décompte** : `+27` = **23** contre-épreuves de contrat
++ **4** de bout en bout. Aucun test supprimé, aucune assertion affaiblie,
+**aucun nouveau skip**. Le total déclaré passe de 5 956 à 5 983.
+
+**Analyses** `[MESURÉ]` : `flutter analyze lib/` = **`No issues found!`** ;
+`flutter analyze` global = **100 diagnostics**, identiques à la référence R16 —
+**0 nouveau diagnostic**.
+
+**Limites résiduelles déclarées** `[DÉCLARÉ]` :
+
+- Les deux producteurs **déclarés** (`DepotPronosticsExternes`,
+  `DepotSqlite`) passent des `int` : le chemin fractionnaire **n'était pas
+  atteint** par eux. La faille était une **lacune de robustesse à la frontière
+  de désérialisation** — contenu corrompu, base éditée, futur producteur.
+  **Aucun contenu fractionnaire réel n'a été observé en production.**
+- `numReunion` **n'est pas borné** : une réunion 10 000 reste « valide » au sens
+  de `estValide`. Borner serait une **nouvelle règle métier**, non autorisée.
+  Documenté, non corrigé.
+
+### §33.5 — Ce que cette intervention ne fait pas
+
+`[DÉCLARÉ]` — **Point d'arrêt impératif respecté** :
+
+- Les **six autres réserves** ne sont **pas** engagées ;
+- **É11** n'est **pas** engagé ;
+- **É12** n'est **pas** engagé ;
+- **BLOC 2** et **BLOC 3** ne sont **pas** engagés ;
+- Le **LOT 3** n'est **pas** rouvert ;
+- **Aucun push GitHub** ;
+- **Aucune branche secondaire**, aucun force-push, aucune réécriture
+  d'historique ;
+- **Aucune sauvegarde ni journal supprimé.**
+
+**É10 renforcée n'est pas terminée.** Son périmètre obligatoire (§32.3 à §32.5)
+n'est pas couvert. Le tableau `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md` reste le
+lieu où ce périmètre sera instruit, **une investigation à la fois**.
+
+**Fin §33.**

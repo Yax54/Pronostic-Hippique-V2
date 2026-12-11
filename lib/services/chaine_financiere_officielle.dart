@@ -789,13 +789,56 @@ IdentiteCoursePmu? identiteDepuisContenu(String contenu) {
   final dateBrute = decode['dateCourse'];
   final reunionBrute = decode['reunion'];
   final courseBrute = decode['course'];
-  if (dateBrute is! String || reunionBrute is! int || courseBrute is! int) {
-    // `reunion`/`course` peuvent arriver en `num` selon le producteur : on
-    // accepte l'entier exact, jamais un arrondi.
-    if (reunionBrute is! num || courseBrute is! num) return null;
+  if (reunionBrute is! num || courseBrute is! num) return null;
+
+  // ★ É10-1 — ENTIER EXACT, JAMAIS DE TRONCATURE. `[MESURÉ]`
+  //
+  //   R16 faisait `(reunionBrute as num).toInt()`. Deux défauts mesurés :
+  //
+  //   ① TRONCATURE SILENCIEUSE. `7.5` devenait `7` et `14.5` devenait `14`.
+  //      Le contenu d'une réunion INEXISTANTE produisait alors EXACTEMENT
+  //      l'identité de la vraie course R7C14 — même `courseKey`
+  //      (`R7C14_10122026`), même `cleCourseIdentite` (`ci_a2be01ff2eb2d0b5`).
+  //      Mesuré en bout de chaîne (`journaux/E10_INV1_BOUT_EN_BOUT_AVANT.log`) :
+  //      la ligne fantôme entrait dans `construireIndexIdentites` comme course
+  //      candidate et obtenait l'arrivée officielle de la vraie course.
+  //
+  //   ② EXCEPTION LEVÉE. `jsonDecode('{"reunion":1e400}')` rend `Infinity`
+  //      (débordement, JSON parfaitement valide), et `(1e400).toInt()` LÈVE
+  //      `UnsupportedError`. Un contenu simplement conservé interrompait donc
+  //      le parcours appelant (`PurgePronosticsSqlite`,
+  //      `ConservationComparativeT0`, index des statistiques) au lieu de
+  //      rendre `null`. Mesuré : `journaux/E10_INV1_AVANT_CORRECTION.log`,
+  //      test ID-10.
+  //
+  //   Le contrôle porte donc sur les DEUX propriétés, dans cet ordre :
+  //     · `isFinite`  — écarte `Infinity` avant toute conversion (① ②) ;
+  //     · intégralité — écarte `7.5`, `7.000000001` (①).
+  //
+  //   ⚠️ `infinity == infinity.truncateToDouble()` vaut `true` : le seul
+  //      contrôle d'intégralité laisserait donc passer l'infini. Les deux
+  //      contrôles sont nécessaires, aucun n'est redondant.
+  //
+  //   ⚠️ AUCUNE règle métier n'est ajoutée : `7.0` reste accepté (entier
+  //      EXACT, comme le déclare le commentaire d'origine), et les plages
+  //      (`numReunion > 0`, année 1900-2200) restent celles de `estValide`.
+  //      On ne fait que refuser ce que le contrat n'a jamais autorisé.
+  final int numR;
+  final int numC;
+  if (reunionBrute is int) {
+    numR = reunionBrute;
+  } else {
+    final double v = reunionBrute.toDouble();
+    if (!v.isFinite || v != v.truncateToDouble()) return null;
+    numR = v.toInt();
   }
-  final numR = (reunionBrute is int) ? reunionBrute : (reunionBrute as num).toInt();
-  final numC = (courseBrute is int) ? courseBrute : (courseBrute as num).toInt();
+  if (courseBrute is int) {
+    numC = courseBrute;
+  } else {
+    final double v = courseBrute.toDouble();
+    if (!v.isFinite || v != v.truncateToDouble()) return null;
+    numC = v.toInt();
+  }
   if (dateBrute is! String) return null;
 
   final morceaux = dateBrute.trim().split('-');
