@@ -5609,4 +5609,11 @@ pas de `All tests passed`). Aucun statut ni le bilan ne changent. Détail,
 preuves et limite de contrôle : `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`,
 section « RECTIFICATIONS POSTÉRIEURES AU COMMIT 723e95d ».
 
+**Portée de « 100 diagnostics, identiques à la référence R16 » (§33.4,
+§33.6, §33.7).** `[MESURÉ]` le **nombre** est égal (100) ; `[DÉRIVÉ]` « 0
+nouveau » vient de ce qu'aucun des 23 fichiers porteurs d'un diagnostic n'a
+été modifié depuis R16. Ce n'est pas une comparaison ligne à ligne : aucun
+relevé R16 n'est conservé. Composition mesurée : 90 `info`, 10 `warning`,
+0 dans `lib/`.
+
 **Fin §33.**
