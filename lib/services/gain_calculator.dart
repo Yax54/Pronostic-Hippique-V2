@@ -16,10 +16,14 @@ import '../utils/format_euros.dart';
 //    • PMU NE PUBLIE PAS de cote avant la course pour les combinés
 //    • Le dividende est calculé APRÈS la course par mutualisation
 //    • Le gain dépend du total parié et du nombre de gagnants
-//    • → On affiche une FOURCHETTE basée sur les statistiques PMU réelles
+//    • → On affiche une FOURCHETTE d'ordre de grandeur.
+//      ⚠️ É10 / NA-19 : AUCUNE source ni mesure n'a été retrouvée pour les
+//      bornes ci-dessous ni pour le « facteur cote ». Elles sont conservées
+//      telles quelles (montants inchangés) mais ne doivent pas être présentées
+//      comme des statistiques PMU : ce sont des ordres de grandeur indicatifs.
 //    • → Après la course, on récupère le vrai dividende PMU via API
 //
-//  FOURCHETTES BASÉES SUR LES STATISTIQUES PMU (pour une mise de 2€)
+//  FOURCHETTES INDICATIVES, SOURCE NON ÉTABLIE (pour une mise de 2€)
 //    Tiercé désordre :  30 € → 500 €     (moyenne ~150 €)
 //    Tiercé ordre    : 150 € → 5 000 €   (moyenne ~800 €)
 //    Quarté+ désordre: 100 € → 3 000 €   (moyenne ~600 €)
@@ -40,14 +44,12 @@ class GainCalculator {
     }
     final retour = mise * coteGagnant;
     final gainNet = retour - mise;
-    final prob = _coteToProbabilite(coteGagnant);
     return GainResult(
       type: TypePariCalc.simpleGagnant,
       mise: mise,
       coteUtilisee: coteGagnant,
       gainNet: gainNet,
       retourTotal: retour,
-      probabiliteEstimee: prob.clamp(1.0, 95.0),
       scenarioPessimiste: -mise,
       estFourchette: false,
       explication:
@@ -66,14 +68,12 @@ class GainCalculator {
     final cotePlace = _cotePlace(coteGagnant, nbPartants);
     final retour = mise * cotePlace;
     final gainNet = retour - mise;
-    final prob = (_coteToProbabilite(coteGagnant) * 2.8).clamp(5.0, 85.0);
     return GainResult(
       type: TypePariCalc.place,
       mise: mise,
       coteUtilisee: cotePlace,
       gainNet: gainNet,
       retourTotal: retour,
-      probabiliteEstimee: prob,
       scenarioPessimiste: -mise,
       estFourchette: false,
       explication:
@@ -94,7 +94,6 @@ class GainCalculator {
     final gainSi1er = retourSi1er - miseReelle;
     final retourSiPlace = mise * cotePlace;
     final gainSiPlace = retourSiPlace - miseReelle;
-    final prob = _coteToProbabilite(coteGagnant);
     return GainResult(
       type: TypePariCalc.gagnantEtPlace,
       mise: miseReelle,
@@ -102,7 +101,6 @@ class GainCalculator {
       gainNet: gainSi1er,
       gainSiPlace: gainSiPlace,
       retourTotal: retourSi1er,
-      probabiliteEstimee: prob.clamp(1.0, 95.0),
       scenarioPessimiste: -miseReelle,
       estFourchette: false,
       explication:
@@ -120,14 +118,12 @@ class GainCalculator {
     }
     final gainBrut = mise * (cote1 - 1) * (cote2 - 1) * 0.75;
     final retour = mise + gainBrut;
-    final prob = (_coteToProbabilite(cote1) * _coteToProbabilite(cote2) / 100 * 6).clamp(1.0, 40.0);
     return GainResult(
       type: TypePariCalc.couple,
       mise: mise,
       coteUtilisee: cote1 * cote2 * 0.75,
       gainNet: gainBrut,
       retourTotal: retour,
-      probabiliteEstimee: prob,
       scenarioPessimiste: -mise,
       estFourchette: false,
       explication:
@@ -162,7 +158,6 @@ class GainCalculator {
     final gainNetDesordre = (150 * facteur * facteurCote) - mise; // valeur centrale
     final gainNetOrdre    = (800 * facteur * facteurCote) - mise; // valeur centrale
 
-    final prob = _probaTierce(cotes3, nbPartants);
     return GainResult(
       type: TypePariCalc.tierce,
       mise: mise,
@@ -170,7 +165,6 @@ class GainCalculator {
       gainNet: gainNetOrdre,
       gainSiDesordre: gainNetDesordre,
       retourTotal: 800 * facteur * facteurCote,
-      probabiliteEstimee: prob,
       scenarioPessimiste: -mise,
       estFourchette: true,
       // Fourchettes
@@ -206,7 +200,6 @@ class GainCalculator {
     final gainNetDesordre = (600   * facteur * facteurCote) - mise;
     final gainNetOrdre    = (8000  * facteur * facteurCote) - mise;
 
-    final prob = (_probaTierce(cotes4.take(3).toList(), nbPartants) * 0.30).clamp(0.1, 20.0);
     return GainResult(
       type: TypePariCalc.quarte,
       mise: mise,
@@ -214,7 +207,6 @@ class GainCalculator {
       gainNet: gainNetOrdre,
       gainSiDesordre: gainNetDesordre,
       retourTotal: 8000 * facteur * facteurCote,
-      probabiliteEstimee: prob,
       scenarioPessimiste: -mise,
       estFourchette: true,
       fourchetteMinDesordre: minDesordre,
@@ -253,7 +245,6 @@ class GainCalculator {
     final gainNetOrdre    = (30000  * facteur * facteurCote) - mise;
     final gainBonus4sur5  = 100     * facteur * facteurCote;
 
-    final prob = (_probaTierce(cotes5.take(3).toList(), nbPartants) * 0.20 * 0.30).clamp(0.05, 5.0);
     return GainResult(
       type: TypePariCalc.quinte,
       mise: mise,
@@ -262,7 +253,6 @@ class GainCalculator {
       gainSiDesordre: gainNetDesordre,
       gainBonus4sur5: gainBonus4sur5,
       retourTotal: 30000 * facteur * facteurCote,
-      probabiliteEstimee: prob,
       scenarioPessimiste: -mise,
       estFourchette: true,
       fourchetteMinDesordre: minDesordre,
@@ -297,10 +287,20 @@ class GainCalculator {
     return _cotePlace(coteGagnant, nbPartants);
   }
 
-  static double _coteToProbabilite(double cote) {
-    if (cote <= 0) return 0;
-    return (1 / cote * 100).clamp(1.0, 95.0);
-  }
+  // ★ É10 renforcée / NA-19 (PC-08) — PLUS AUCUNE « PROBABILITÉ » ICI.
+  //
+  // Ce calculateur rendait un `probabiliteEstimee` affiché « ~x % réussite » :
+  //   • `1/cote` sans retrait du prélèvement (Σ des 1/cote d'une course > 1,
+  //     donc chaque valeur surestimée) ;
+  //   • tiercé = p1 × 0,75·p2 × 0,55·p3 : facteurs sans source et de sens
+  //     INVERSE au modèle de Harville, où ils sont supérieurs à 1 ;
+  //   • placé ×2,8 ; couplé ×6 ; quarté ×0,30 ; quinté ×0,20×0,30 : sans source.
+  // Ces valeurs ne pouvaient pas être corrigées ici : ce calculateur ne reçoit
+  // que la cote d'un cheval, jamais le champ, or la renormalisation exige
+  // toutes les cotes. Le champ `probabiliteEstimee` est donc SUPPRIMÉ.
+  // Les probabilités implicites du marché sont calculées, quand le champ le
+  // permet, par `probabilite_pari_marche.dart` (renormalisation + Harville).
+  // Aucun MONTANT de ce fichier n'a été modifié par cette correction.
 
   // ★ v9.93 POINT 3 : Critère de Kelly — mise optimale
   //
@@ -348,14 +348,6 @@ class GainCalculator {
     return (bankroll * fraction).clamp(1.0, bankroll * 0.25);
   }
 
-  static double _probaTierce(List<double> cotes, int nbPartants) {
-    if (cotes.length < 3) return 0;
-    final p1 = _coteToProbabilite(cotes[0]) / 100;
-    final p2 = _coteToProbabilite(cotes[1]) / 100 * 0.75;
-    final p3 = _coteToProbabilite(cotes[2]) / 100 * 0.55;
-    return (p1 * p2 * p3 * 100).clamp(0.1, 30.0);
-  }
-
   static String formatEuros(double montant) {
     if (montant.abs() >= 1000000) {
       return '${(montant / 1000000).toStringAsFixed(1)}M€';
@@ -400,7 +392,6 @@ class GainResult {
   final double? gainSiDesordre;
   final double? gainBonus4sur5;
   final double retourTotal;
-  final double probabiliteEstimee;
   final double scenarioPessimiste;
   final String explication;
 
@@ -424,7 +415,6 @@ class GainResult {
     this.gainSiDesordre,
     this.gainBonus4sur5,
     required this.retourTotal,
-    required this.probabiliteEstimee,
     required this.scenarioPessimiste,
     required this.explication,
     this.estFourchette = false,
@@ -447,7 +437,6 @@ class GainResult {
       coteUtilisee: 1.0,
       gainNet: 0.0,
       retourTotal: 0.0,
-      probabiliteEstimee: 0.0,
       scenarioPessimiste: -mise,
       explication: 'Données insuffisantes pour calculer le gain.',
     );

@@ -1553,7 +1553,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 16),
-      _buildSectionTitle('💎 Outsiders systématiques'),
+      _buildSectionTitle('💎 Outsiders (sélection par seuils)'),
       const SizedBox(height: 6),
       Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
@@ -1564,9 +1564,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text(
-            'Ces chevaux ont un bon niveau ELO mais une cote élevée. '
-            'Le marché les sous-estime systématiquement — ce sont '
-            'les paris potentiellement les plus rentables.',
+            'Chevaux à cote élevée aujourd\'hui, avec un bon niveau ELO et '
+            'un taux de Top 3 élevé sur leur musique. Sélection par seuils : '
+            'leur rentabilité n\'a pas été mesurée.',
             style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.4),
           ),
           const SizedBox(height: 10),

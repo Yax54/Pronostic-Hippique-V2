@@ -1,20 +1,29 @@
 // ═══════════════════════════════════════════════════════════════════════════
 //  OUTSIDER SERVICE — v9.92
 //
-//  Détecte les "outsiders systématiques" : chevaux que le marché PMU
-//  sous-estime régulièrement malgré un bon palmarès objectif.
+//  Sélectionne, par SEUILS, des chevaux à cote élevée dont le palmarès est
+//  bon : ELO ≥ 1600, cote DU JOUR ≥ 8, taux de Top 3 ≥ 45 % sur la musique
+//  (au moins 5 courses).
 //
-//  Critères de détection :
-//    ELO > 1600 (bon niveau prouvé) +
-//    Cote moyenne > 8 (systématiquement sous-estimé par le marché) +
-//    Taux Top3 > 45% sur les dernières courses
+//  ★ É10 renforcée / NA-19 — CE QUE CE SERVICE NE DÉMONTRE PAS.
+//    • Aucune mesure n'établit que ces chevaux sont rentables : l'ancienne
+//      mention de rentabilité à long terme a été retirée, faute de preuve.
+//    • La cote lue est celle du jour, pas une moyenne : rien ne mesure une
+//      sous-estimation « régulière » par le marché. Le champ `coteMoyenne`
+//      garde son nom historique mais porte la cote du jour.
+//    • Les seuils et le barème de points sont des constantes choisies.
 //
-//  Ces chevaux sont statistiquement les plus rentables à long terme
-//  car leur cote élevée compense largement leur probabilité réelle.
+//  ★ É10 renforcée / NA-19 — DEUX DÉFAUTS MESURÉS ET CORRIGÉS
+//    (test `e10_na19_outsiders_mise_test.dart`, OU-01 et OU-02) :
+//    • un cheval SANS cote était proposé : `coteDecimale` rend la sentinelle
+//      99, qui passait le seuil « cote ≥ 8 » et recevait le maximum de points
+//      de cote. Une cote absente n'est pas une cote de 99 contre 1 ;
+//    • un cheval hors course (non-partant…) était proposé.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import '../models/zt_models.dart';
 import 'elo_service.dart';
+import 'probabilite_pari_marche.dart' show coteExploitable;
 
 class OutsiderScore {
   final String  nomCheval;
@@ -58,12 +67,16 @@ class OutsiderService {
     final results = <OutsiderScore>[];
 
     for (final p in course.partants) {
+      // ★ NA-19 : un cheval qui ne court pas n'est pas une opportunité.
+      if (p.estHorsCourse) continue;
       final elo  = p.eloRating > 0 ? p.eloRating
           : EloService.instance.getRating(p.nom, discipline: course.type);
       if (elo < _seuilElo) continue;
 
-      final cote = p.coteDecimale;
-      if (cote <= 0 || cote < _seuilCote) continue;
+      // ★ NA-19 : cote lue sur le texte de la source ; absente ou illisible
+      //   ⇒ pas de sélection (jamais la sentinelle 99 de `coteDecimale`).
+      final cote = coteExploitable(p);
+      if (cote == null || cote < _seuilCote) continue;
 
       // Calculer le taux Top3 depuis la musique
       final top3 = _tauxTop3DepuisMusique(p.musique);

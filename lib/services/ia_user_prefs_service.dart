@@ -178,7 +178,14 @@ class IaUserPrefsService extends ChangeNotifier {
 
   // ── Conseils personnalisés ────────────────────────────────────────────────
 
-  /// Mise suggérée selon la confiance IA (stratégie adaptative)
+  /// Barème de mise selon le SCORE IA (note sur 100).
+  ///
+  /// ★ É10 renforcée / NA-19 — ce barème est CONVENTIONNEL : paliers 60, 75,
+  /// 88 et multiplicateurs ×0,5 / ×1 / ×1,5 / ×2 sont des constantes choisies.
+  /// Le score n'est pas une probabilité de gain et aucun étalonnage ne relie
+  /// ces paliers à une rentabilité mesurée. Les valeurs sont inchangées ;
+  /// l'unique écran qui les affiche (`profile_progression_tab.dart`) le dit.
+  /// Ce barème n'est lu par aucun calcul de gain ni par aucune mise réelle.
   double miseSuggeree(double scoreIA) {
     final base = _prefs.miseHabituelle > 0 ? _prefs.miseHabituelle : 5.0;
     if (scoreIA >= 88) return (base * 2.0).clamp(2.0, 200.0);

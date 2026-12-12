@@ -21,6 +21,8 @@ import '../services/gain_calculator.dart';
 import '../services/gain_mise_calculator.dart'; // ★ SOUS-LOT B : mises et gains
 import '../services/data_refresh_service.dart'; // ★ Lot 4 : fix écran gris
 import '../services/ia_memory_service.dart';
+import '../services/probabilite_pari_marche.dart'; // ★ NA-19
+import '../utils/probabilites_marche.dart'; // ★ NA-19
 import '../services/ia_pronostic_engine.dart';
 import '../services/recommandation_pari_service.dart'
     show cascadeRecommandation; // ★ BLOC 1 : source unique du type de pari
@@ -565,7 +567,6 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
       }
 
       final score  = sorted.first.scoreIA;
-      final coteG  = _coteGagnant;
       final double? gainNet;
       if (!reco.coteDisponible) {
         // ★ BL1-A11 : sans cote, AUCUN gain chiffré — ni estimé, ni simulé.
@@ -581,9 +582,13 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         'risque': _risquePourType(label),
         'risqueColor': _couleurRisquePourType(label),
         'raison': reco.conseil,
-        'probabilite': reco.coteDisponible
-            ? _probabilitePourType(label, coteG, score)
-            : null,
+        // ★ NA-19 : probabilité IMPLICITE DU MARCHÉ (en %), `null` si le
+        //   champ ne permet pas de la calculer. Ce n'est pas une probabilité
+        //   de l'IA : aucun score n'entre dans ce calcul.
+        'probabilite': _probabiliteMarchePour(label).fraction == null
+            ? null
+            : _probabiliteMarchePour(label).fraction! * 100.0,
+        'probabiliteLibelle': _probabiliteMarchePour(label).libelle,
         'gainEstime': gainNet,
         // ★ Champs de traçabilité : la feuille peut distinguer explicitement
         //   « montant inconnu » d'un montant nul.
@@ -609,6 +614,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         'risqueColor': const Color(0xFF78909C),
         'raison': raison,
         'probabilite': null,
+        'probabiliteLibelle': libelleProbabiliteMarche(null),
         'gainEstime': null,
         'coteDisponible': false,
         'scoreTop': 0.0,
@@ -665,9 +671,8 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
   /// ⚠️ Simple Gagnant / Simple Placé / Gagnant+Placé utilisent la COTE RÉELLE.
   ///    Couplé / Tiercé / Quarté+ / Quinté+ n'ont pas de rapport connu AVANT la
   ///    course et ne doivent pas être calculés par `mise × cote` (BL1-A11).
-  ///    Pour eux on délègue à `GainCalculator`, chaîne PMU existante, qui rend
-  ///    un gain NET THÉORIQUE explicitement étiqueté comme tel par son
-  ///    `probabiliteEstimee` (voir `_probabilitePourType`).
+  ///    Pour eux aucun montant n'est rendu ici ; seule la probabilité implicite
+  ///    du marché est affichée (voir `_probabiliteMarchePour`, NA-19).
   double? _gainEstimePour(String type) {
     switch (type) {
       case 'Simple Gagnant':
@@ -682,8 +687,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         return _mise * _getCouplePlaceEstime() - _mise;
       // ★ BL1-A11 — PAS de `mise × cote` pour les paris combinés officiels :
       //   leur rapport est un DIVIDENDE publié après la course, jamais une cote
-      //   de marché. On ne rend donc AUCUN montant, seulement la probabilité
-      //   théorique du calculateur PMU existant.
+      //   de marché. On ne rend donc AUCUN montant.
       case 'Tiercé':
       case 'Quarté+':
       case 'Quinté+':
@@ -693,34 +697,54 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     }
   }
 
-  double? _probabilitePourType(String type, double coteG, double score) {
-    switch (type) {
-      case 'Simple Gagnant':
-        return _coteToProbaPct(coteG);
-      case 'Simple Placé':
-      case 'Couplé Placé':
-        return (_coteToProbaPct(coteG) * 2.5).clamp(5, 85);
-      case 'Gagnant+Placé':
-        return (_coteToProbaPct(coteG) * 2.8).clamp(5, 85);
-      case 'Couplé Gagnant':
-        return (_coteToProbaPct(coteG) * 1.8).clamp(5.0, 80.0);
-      case 'Tiercé':
-        return GainCalculator.tierce(_mise, _getCotes3(), _nbPartants)
-            .probabiliteEstimee;
-      case 'Quarté+':
-        return GainCalculator.quarte(_mise, _getCotes4(), _nbPartants)
-            .probabiliteEstimee;
-      case 'Quinté+':
-        return GainCalculator.quinte(_mise, _getCotes5(), _nbPartants)
-            .probabiliteEstimee;
-      default:
-        return null;
+  /// ★ É10 renforcée / NA-19 (PC-08) — chevaux sur lesquels porterait un pari
+  /// de [type] dans l'état courant de la feuille : la sélection manuelle si
+  /// elle existe, sinon le cheval choisi complété par les mieux classés de
+  /// l'IA — la règle de `_numerosFinaux`, appliquée au type demandé.
+  ///
+  /// Liste vide ou trop courte ⇒ la probabilité sera « inconnue ».
+  List<String> _numerosPourProbabilite(String type) {
+    final requis = nbChevauxPourProbabilite(type);
+    if (requis == null) return const <String>[];
+    if (_modeManuel && _numerosManuelsSel.isNotEmpty) {
+      final choisis = _numerosManuelsSel.toList()..sort();
+      return choisis.take(requis).map((n) => n.toString()).toList();
     }
+    final out = <String>[];
+    final principal = _chevalSelectionne?.numero ?? '';
+    if (principal.isNotEmpty) out.add(principal);
+    for (final p in widget.course.partantsParRangIA) {
+      if (out.length >= requis) break;
+      if (!out.contains(p.numero)) out.add(p.numero);
+    }
+    return out.length > requis ? out.sublist(0, requis) : out;
   }
 
-  double _coteToProbaPct(double cote) {
-    if (cote <= 1) return 0;
-    return (1 / cote * 100).clamp(1.0, 95.0);
+  /// ★ É10 renforcée / NA-19 (PC-08) — probabilité IMPLICITE DU MARCHÉ.
+  ///
+  /// AVANT : `1/cote` sans retrait du prélèvement, multiplié par des facteurs
+  /// sans source (×2,5 ; ×2,8 ; ×1,8) et affiché « ~x % de réussite ».
+  /// APRÈS : probabilités renormalisées sur le champ complet, paris à
+  /// plusieurs chevaux par le modèle de Harville ; `null` (« inconnue ») dès
+  /// qu'une cote du champ manque. Aucun score IA n'est utilisé.
+  ProbabilitePariMarche _probabiliteMarchePour(String type) =>
+      probabilitePariMarche(
+        course: widget.course,
+        typePari: type,
+        numeros: _numerosPourProbabilite(type),
+      );
+
+  /// Type de pari de la feuille correspondant à une carte du calculateur.
+  String _typeFeuillePour(TypePariCalc t) {
+    switch (t) {
+      case TypePariCalc.simpleGagnant:  return 'Simple Gagnant';
+      case TypePariCalc.place:          return 'Simple Placé';
+      case TypePariCalc.gagnantEtPlace: return 'Gagnant+Placé';
+      case TypePariCalc.couple:         return 'Couplé Gagnant';
+      case TypePariCalc.tierce:         return 'Tiercé';
+      case TypePariCalc.quarte:         return 'Quarté+';
+      case TypePariCalc.quinte:         return 'Quinté+';
+    }
   }
 
   int get _numReunion {
@@ -1245,6 +1269,10 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
     //     • gain `null`         → « montant indéterminé » (aucun chiffre) ;
     //     • `index == -1`       → abstention : aucun bouton « Appliquer ».
     final double? probabilite = (conseil['probabilite'] as num?)?.toDouble();
+    // ★ NA-19 : libellé « marché ≈ x % » ou « probabilité inconnue » ; jamais
+    //   « de réussite », qui présentait une cote comme une prévision.
+    final String probabiliteLibelle =
+        conseil['probabiliteLibelle'] as String? ?? libelleProbabiliteMarche(null);
     final double? gainEstime  = (conseil['gainEstime']  as num?)?.toDouble();
     final bool coteDisponible = conseil['coteDisponible'] as bool? ?? false;
 
@@ -1334,9 +1362,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        probabilite == null
-                            ? 'probabilité inconnue'
-                            : '~${probabilite.toStringAsFixed(0)}% de réussite',
+                        probabiliteLibelle,
                         style: TextStyle(color: probaColor, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -1715,7 +1741,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
               ),
               const SizedBox(height: 4),
               const Text(
-                'Gains estimatifs basés sur les cotes IA. Les gains réels dépendent du dividende PMU final.',
+                'Gains estimatifs calculés sur les cotes PMU lues avant le départ. Les gains réels dépendent du rapport PMU définitif.',
                 style: TextStyle(color: Colors.white38, fontSize: 14),
               ),
             ],
@@ -1766,8 +1792,10 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('ℹ️ ', style: TextStyle(fontSize: 14)),
             const Expanded(child: Text(
-              'Simple Gagnant/Placé : cotes RÉELLES PMU actualisées en direct.\n'
-              'Tiercé/Quarté/Quinté : fourchettes basées sur les statistiques PMU réelles. Le dividende exact est fixé par PMU après la course et récupéré automatiquement.',
+              'Simple Gagnant : cote PMU lue avant le départ (ce n\'est pas le rapport définitif).\n'
+              'Simple Placé : cote estimée à partir de la cote Gagnant.\n'
+              'Tiercé/Quarté/Quinté : fourchettes indicatives (ordre de grandeur). Le dividende exact est fixé par PMU après la course et récupéré automatiquement.\n'
+              '$kMentionProbabilitesMarche',
               style: TextStyle(color: Colors.white54, fontSize: 12),
             )),
           ]),
@@ -1778,11 +1806,18 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
 
   Widget _buildGainResultCard(GainResult r) {
     final isPositif = r.gainNet > 0;
-    final probColor = r.probabiliteEstimee >= 30
-        ? _green
-        : r.probabiliteEstimee >= 10
-            ? const Color(0xFFFFB74D)
-            : const Color(0xFFEF5350);
+    // ★ NA-19 : probabilité implicite du marché pour CE type de pari, sur les
+    //   chevaux qui seraient joués ; `null` si le champ ne le permet pas.
+    final probaMarche = _probabiliteMarchePour(_typeFeuillePour(r.type));
+    final double? probaPct =
+        probaMarche.fraction == null ? null : probaMarche.fraction! * 100.0;
+    final probColor = probaPct == null
+        ? const Color(0xFF78909C)
+        : probaPct >= 30
+            ? _green
+            : probaPct >= 10
+                ? const Color(0xFFFFB74D)
+                : const Color(0xFFEF5350);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1824,7 +1859,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                       color: probColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: Text('~${r.probabiliteEstimee.toStringAsFixed(0)}% réussite',
+                    child: Text(probaMarche.libelle,
                         style: TextStyle(color: probColor, fontSize: 11)),
                   ),
                   const SizedBox(width: 6),

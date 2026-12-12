@@ -267,11 +267,16 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
     final userPrefs = IaUserPrefsService.instance.prefs;
     if (userPrefs.miseHabituelle == 0) return const SizedBox();
 
+    // ★ É10 renforcée / NA-19 — le score IA est une NOTE sur 100, pas un
+    //   pourcentage de confiance ni une probabilité de gain. Les anciens
+    //   libellés (« Confiance ≥ 88% »…) le présentaient comme tel. Les
+    //   paliers et les montants sont inchangés ; seule leur présentation dit
+    //   maintenant ce qu'ils sont : un barème conventionnel.
     final suggestions = [
-      (label: 'Confiance < 60%', score: 50.0),
-      (label: 'Confiance 60–75%', score: 68.0),
-      (label: 'Confiance 75–88%', score: 80.0),
-      (label: 'Confiance ≥ 88%', score: 92.0),
+      (label: 'Score IA < 60', score: 50.0),
+      (label: 'Score IA de 60 à moins de 75', score: 68.0),
+      (label: 'Score IA de 75 à moins de 88', score: 80.0),
+      (label: 'Score IA ≥ 88', score: 92.0),
     ];
 
     return Container(
@@ -288,7 +293,7 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
             children: [
               Text('💡', style: TextStyle(fontSize: 18)),
               SizedBox(width: 8),
-              Text('Mise adaptative IA',
+              Text('Barème de mise selon le score IA',
                   style: TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -299,6 +304,11 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
           Text(
               'Basée sur votre mise habituelle de ${userPrefs.miseHabituelle.toStringAsFixed(0)} €',
               style: const TextStyle(color: Colors.white38, fontSize: 12)),
+          const SizedBox(height: 4),
+          const Text(
+              'Barème conventionnel : le score IA n\'est pas une probabilité de gain '
+              'et ce barème n\'a pas été validé par une mesure de rentabilité.',
+              style: TextStyle(color: Colors.white38, fontSize: 11, height: 1.3)),
           const SizedBox(height: 12),
           ...suggestions.map((s) {
             final mise = IaUserPrefsService.instance.miseSuggeree(s.score);
