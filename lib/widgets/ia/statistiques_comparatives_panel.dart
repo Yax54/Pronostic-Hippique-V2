@@ -679,6 +679,33 @@ class _StatistiquesComparativesPanelState
           identitesNonResolues[motif] = (identitesNonResolues[motif] ?? 0) + 1;
         }
 
+        // ★ É10 renforcée / PC-09 (E10-04) — LA COMPARAISON PMU N'A BESOIN NI
+        //   DE B NI DE S. Elle se trouvait après le filtre qui écarte les
+        //   courses sans B ou sans S : l'indisponibilité de la méthode IA
+        //   faussait la mesure de la méthode PMU. Elle est faite ici, dès que
+        //   l'arrivée officielle est connue.
+        if (arrivee != null && arrivee.isNotEmpty) {
+        final EtatPronostic? pmu0 = quatre[ReferenceTemporelle.pmuT0];
+        final EtatPronostic? pmu10 = quatre[ReferenceTemporelle.pmuT10];
+        if (pmu0 != null && pmu10 != null) {
+          for (final int k in StatistiquesComparatives.kProfondeursPari) {
+            final double? v0 = st.indicateurTopN(arrivee, k)(pmu0.classement);
+            final double? v10 =
+                st.indicateurTopN(arrivee, k)(pmu10.classement);
+            if (v0 == null || v10 == null) continue;
+            nbPmuAppariees[k] = (nbPmuAppariees[k] ?? 0) + 1;
+            sommePmuT0[k] = (sommePmuT0[k] ?? 0.0) + v0;
+            sommePmuT10[k] = (sommePmuT10[k] ?? 0.0) + v10;
+            nbPmuT0Mesurable[k] = (nbPmuT0Mesurable[k] ?? 0) + 1;
+            nbPmuT10Mesurable[k] = (nbPmuT10Mesurable[k] ?? 0) + 1;
+            if (v10 > v0) {
+              nbPmuT10MeilleureQueT0[k] =
+                  (nbPmuT10MeilleureQueT0[k] ?? 0) + 1;
+            }
+          }
+        }
+        }
+
         if (b == null || s == null) {
           final String motif = b == null && s == null
               ? 'état IA initial et actualisé tous deux absents'
@@ -747,12 +774,11 @@ class _StatistiquesComparativesPanelState
 
         // ── 2.g Rang moyen — indicateur IMPLÉMENTÉ et raccordé ici ─────────
         final int nonClasse = 99;
+        // ★ PC-03 (NA-09) : rang moyen sans la pénalité arbitraire de 99.
         final double? rmB =
-            st.indicateurRangMoyen(arrivee, 3, nonClasse: nonClasse)(
-                b.classement);
+            st.indicateurRangMoyenCensure(arrivee, 3)(b.classement);
         final double? rmS =
-            st.indicateurRangMoyen(arrivee, 3, nonClasse: nonClasse)(
-                s.classement);
+            st.indicateurRangMoyenCensure(arrivee, 3)(s.classement);
         if (rmB != null && rmS != null) {
           sommeRangB += rmB;
           sommeRangS += rmS;
@@ -771,25 +797,7 @@ class _StatistiquesComparativesPanelState
         //      récente, ni reconstruite depuis le pronostic. Le service
         //      `lireReferencePmu` applique déjà cette règle ; on ne fait que
         //      constater son `null`.
-        final EtatPronostic? pmu0 = quatre[ReferenceTemporelle.pmuT0];
-        final EtatPronostic? pmu10 = quatre[ReferenceTemporelle.pmuT10];
-        if (pmu0 != null && pmu10 != null) {
-          for (final int k in StatistiquesComparatives.kProfondeursPari) {
-            final double? v0 = st.indicateurTopN(arrivee, k)(pmu0.classement);
-            final double? v10 =
-                st.indicateurTopN(arrivee, k)(pmu10.classement);
-            if (v0 == null || v10 == null) continue;
-            nbPmuAppariees[k] = (nbPmuAppariees[k] ?? 0) + 1;
-            sommePmuT0[k] = (sommePmuT0[k] ?? 0.0) + v0;
-            sommePmuT10[k] = (sommePmuT10[k] ?? 0.0) + v10;
-            nbPmuT0Mesurable[k] = (nbPmuT0Mesurable[k] ?? 0) + 1;
-            nbPmuT10Mesurable[k] = (nbPmuT10Mesurable[k] ?? 0) + 1;
-            if (v10 > v0) {
-              nbPmuT10MeilleureQueT0[k] =
-                  (nbPmuT10MeilleureQueT0[k] ?? 0) + 1;
-            }
-          }
-        }
+        // (comparaison PMU T₀ / T−10 : déplacée AVANT le filtre B/S — E10-04)
 
         // ── 2.h Mesure M1/M2/M3 — la même qui est contractuelle ────────────
         //

@@ -668,18 +668,46 @@ class StatistiquesComparatives {
   /// ★ L'ÉTAT S TIENT LIEU DE C, par l'arbitrage λ = 0 (voir l'en-tête).
   ///   Aucun second état n'est lu, aucun n'est fabriqué.
   Future<EtatPronostic?> lireDernierEtatS(String cleIdentite) async {
+    // ★ É10 renforcée (E10-05) — L'ÉTAT « T−10 » EST BORNÉ PAR LE VERROU.
+    //
+    //   Avant : la dernière actualisation était rendue, quelle que soit sa
+    //   date. Le chemin d'écriture refuse déjà un instant postérieur au
+    //   verrou ; la lecture ne le vérifiait pas. Désormais, quand un verrou
+    //   existe, seule une actualisation antérieure ou égale à sa cible T−10
+    //   peut être rendue. Une actualisation postérieure (donnée importée,
+    //   altérée) n'est jamais substituée à l'état verrouillé : s'il n'en
+    //   reste aucune, l'état est INDISPONIBLE (`null`).
     final List<Map<String, Object?>> entetes =
         await _depot.requeteBruteParametree(
-      'SELECT a.id, a.instant_actualisation, a.contenu '
+      'SELECT a.id, a.instant_actualisation, a.contenu, '
+      '(SELECT v.cible_t10 FROM c56_verrou v '
+      ' WHERE v.id_pronostic_initial = p.id LIMIT 1) AS cible_t10 '
       'FROM c56_actualisation a '
       'JOIN c56_pronostic_initial p ON p.id = a.id_pronostic_initial '
       'WHERE p.cle_identite = ? '
-      'ORDER BY a.instant_actualisation DESC LIMIT 1',
+      'ORDER BY a.instant_actualisation DESC LIMIT 50',
       <Object?>[cleIdentite],
     );
     if (entetes.isEmpty) return null;
 
-    final Map<String, Object?> e = entetes.first;
+    Map<String, Object?>? retenue;
+    for (final Map<String, Object?> ligne in entetes) {
+      final DateTime? cible =
+          DateTime.tryParse((ligne['cible_t10'] as String?) ?? '');
+      if (cible == null) {
+        retenue = ligne; // aucun verrou : comportement antérieur
+        break;
+      }
+      final DateTime? instant = DateTime.tryParse(
+          (ligne['instant_actualisation'] as String?) ?? '');
+      if (instant != null && !instant.isAfter(cible)) {
+        retenue = ligne;
+        break;
+      }
+    }
+    if (retenue == null) return null;
+
+    final Map<String, Object?> e = retenue;
     final String contenuBrut = (e['contenu'] as String?) ?? '';
     final List<ZtPartant> classement = _classementDepuisContenu(contenuBrut);
     if (classement.isEmpty) return null;
@@ -1211,7 +1239,8 @@ class StatistiquesComparatives {
   }
 
   /// `P` — réussite du TOP n : proportion des n premiers chevaux du pronostic
-  /// qui figurent dans l'arrivée officielle, dans `[0, 1]`.
+  /// qui sont arrivés DANS LES n PREMIÈRES PLACES, dans `[0, 1]`. Sans ordre
+  /// à l'intérieur de ces places.
   ///
   /// ★ C'est une PROPORTION, pas un comptage : elle reste comparable entre un
   ///   pronostic de 16 chevaux et un pronostic de 5, et `P(B)` et `P(S)`
@@ -1247,12 +1276,126 @@ class StatistiquesComparatives {
         return null;
       }
 
+      // ★ É10 renforcée / PC-03 (NA-01) — PRÉSENCE PARMI LES n PREMIERS.
+      //
+      //   Avant : un cheval comptait s'il figurait dans l'arrivée publiée À
+      //   N'IMPORTE QUELLE PLACE. Sur une arrivée complète de 10 chevaux, un
+      //   pronostic exact et un pronostic inversé valaient tous deux 1,0 de
+      //   TOP1 à TOP5 (mesuré, sonde S1). L'ancienne définition reste
+      //   disponible sous son vrai nom : [indicateurPresenceArrivee].
+      //
+      //   Désormais : un cheval compte s'il est arrivé dans les `pris`
+      //   premières places. Aucun ordre n'est exigé À L'INTÉRIEUR de ces
+      //   places : c'est une réussite sans ordre.
+      final Set<String> tete = _premieresPlaces(nonVides, pris);
+      int trouves = 0;
+      for (int i = 0; i < pris; i++) {
+        if (tete.contains(partants[i].numero)) trouves++;
+      }
+      return trouves / pris;
+    };
+  }
+
+  /// Numéros arrivés dans les [k] premières places. Un groupe d'ex æquo à
+  /// cheval sur la limite est pris EN ENTIER : deux chevaux classés 3ᵉ ex æquo
+  /// sont tous deux « dans les trois premiers ».
+  static Set<String> _premieresPlaces(List<List<int>> nonVides, int k) {
+    final Set<String> out = <String>{};
+    for (final List<int> groupe in nonVides) {
+      if (out.length >= k) break;
+      for (final int n in groupe) {
+        out.add('$n');
+      }
+    }
+    return out;
+  }
+
+  /// RECOUVREMENT avec l'arrivée publiée — définition historique du « TOP n »
+  /// (avant le 12/12/2026) : proportion des n premiers du pronostic qui
+  /// figurent dans l'arrivée publiée, QUELLE QUE SOIT LEUR PLACE.
+  ///
+  /// ⚠️ Ce n'est pas une réussite à la profondeur n : quand l'arrivée publie
+  ///    tout le champ, la valeur est 1,0 pour tout pronostic. Conservé pour la
+  ///    comparaison avec les mesures antérieures, sous un nom qui dit ce qu'il
+  ///    mesure.
+  IndicateurPerformance indicateurPresenceArrivee(
+      List<List<int>> arrivee, int n) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty || n <= 0) return null;
+      final List<List<int>> nonVides = <List<int>>[
+        for (final List<int> g in arrivee)
+          if (g.isNotEmpty) g,
+      ];
+      if (nonVides.isEmpty) return null;
+      final int pris = partants.length < n ? partants.length : n;
+      if (pris > 1 && nonVides.length < pris) return null;
       final Set<String> arrives = _arrives(arrivee);
       int trouves = 0;
       for (int i = 0; i < pris; i++) {
         if (arrives.contains(partants[i].numero)) trouves++;
       }
       return trouves / pris;
+    };
+  }
+
+  /// CLASSEMENT EXACT DANS L'ORDRE : `1.0` si les n premiers du pronostic sont
+  /// les n premiers arrivés, à la même place ; `0.0` sinon ; `null` si l'on ne
+  /// connaît pas n places. Un ex æquo occupe la même place : l'un ou l'autre
+  /// des chevaux du groupe y est accepté.
+  IndicateurPerformance indicateurOrdreExact(List<List<int>> arrivee, int n) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty || n <= 0) return null;
+      final List<Set<String>> admis = <Set<String>>[];
+      for (final List<int> g in arrivee) {
+        if (g.isEmpty) continue;
+        // Un groupe de k ex æquo occupe k rangs consécutifs.
+        for (int i = 0; i < g.length; i++) {
+          admis.add(<String>{for (final int x in g) '$x'});
+        }
+      }
+      final int pris = partants.length < n ? partants.length : n;
+      if (admis.length < pris) return null;
+      final Set<String> vus = <String>{};
+      for (int i = 0; i < pris; i++) {
+        final String numero = partants[i].numero;
+        if (!admis[i].contains(numero) || !vus.add(numero)) return 0.0;
+      }
+      return 1.0;
+    };
+  }
+
+  /// Rang moyen des n premiers du pronostic, SANS pénalité arbitraire.
+  ///
+  /// ★ É10 renforcée / PC-03 (NA-09). [indicateurRangMoyen] donne 99 à un
+  ///   cheval non classé : un seul non-classé domine la moyenne
+  ///   ((1 + 2 + 99) / 3 = 34). Ici, un non-classé reçoit le rang MOYEN des
+  ///   places que l'arrivée n'attribue pas : avec `c` chevaux classés sur un
+  ///   champ de `N`, c'est `(c + 1 + N) / 2`. C'est l'espérance de son rang
+  ///   si l'on ne sait rien d'autre. PLUS PETIT EST MEILLEUR.
+  IndicateurPerformance indicateurRangMoyenCensure(
+      List<List<int>> arrivee, int n) {
+    return (List<ZtPartant> partants) {
+      if (partants.isEmpty || n <= 0) return null;
+      final Map<String, int> rangParNumero = <String, int>{};
+      int classes = 0;
+      for (final List<int> g in arrivee) {
+        if (g.isEmpty) continue;
+        final int rang = classes + 1;
+        for (final int numero in g) {
+          rangParNumero['$numero'] = rang;
+        }
+        classes += g.length;
+      }
+      if (classes == 0) return null;
+      final int champ = partants.length > classes ? partants.length : classes + 1;
+      final double rangNonClasse = (classes + 1 + champ) / 2;
+      final int pris = partants.length < n ? partants.length : n;
+      double somme = 0;
+      for (int i = 0; i < pris; i++) {
+        final int? r = rangParNumero[partants[i].numero];
+        somme += r == null ? rangNonClasse : r.toDouble();
+      }
+      return somme / pris;
     };
   }
 
@@ -1656,8 +1799,10 @@ class StatistiquesComparatives {
         indicateurTopN(arrivee, 5),
         SensPerformance.superieurEstMeilleur,
       ),
+      // ★ PC-03 (NA-09) : rang moyen sans la pénalité arbitraire de 99.
+      //   `nonClasse` reste accepté pour la compatibilité des appelants.
       'Rang moyen TOP3': (
-        indicateurRangMoyen(arrivee, 3, nonClasse: nonClasse),
+        indicateurRangMoyenCensure(arrivee, 3),
         // ★ SENS INVERSÉ, ET IL EST DÉCLARÉ ICI, PAS SUPPOSÉ.
         SensPerformance.inferieurEstMeilleur,
       ),
