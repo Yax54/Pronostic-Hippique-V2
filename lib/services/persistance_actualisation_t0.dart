@@ -180,6 +180,11 @@ const String kStatutControleEchecCalcul = 'echec_calcul';
 const String kStatutControleEchecPersistance = 'echec_persistance';
 const String kStatutControleReferenceIntrouvable = 'reference_introuvable';
 
+/// Clé, DANS LE CONTENU JSON d'une trace, de l'instant d'un contrôle commencé
+/// et non conclu. Ce n'est pas une clé de préférences : c'est un champ d'un
+/// objet conservé dans `journal_operations.detail`.
+const String kChampTraceEnCours = 'en_cours';
+
 /// Référence comparée quand aucun état B n'existait : l'état initial A.
 const String kReferenceControleEtatA = 'A';
 
@@ -226,7 +231,7 @@ class TraceControleT0 {
 
   /// Instant d'un contrôle COMMENCÉ dont l'issue n'a pas été conservée :
   /// contrôle en cours, ou interrompu. `null` sinon.
-  String? get enCoursDepuis => _j['en_cours'] as String?;
+  String? get enCoursDepuis => _j[kChampTraceEnCours] as String?;
   bool get interrompuOuEnCours => enCoursDepuis != null;
 
   int nb(String statut) {
@@ -243,7 +248,8 @@ class TraceControleT0 {
   Map<String, Object?> toJson() => _j;
 
   TraceControleT0 avecDebut(String? instantIso) =>
-      TraceControleT0._(<String, Object?>{..._j, 'en_cours': instantIso});
+      TraceControleT0._(
+          <String, Object?>{..._j, kChampTraceEnCours: instantIso});
 
   TraceControleT0 avecIssue(
     String statut,
@@ -255,7 +261,7 @@ class TraceControleT0 {
     };
     par[statut] = nb(statut) + 1;
     final Map<String, Object?> j = <String, Object?>{..._j}
-      ..remove('en_cours');
+      ..remove(kChampTraceEnCours);
     j['nb_controles'] = nbControles + 1;
     j['par_statut'] = par;
     j['premier_instant'] = premierInstant ?? instantIso;
