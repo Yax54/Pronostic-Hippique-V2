@@ -254,6 +254,10 @@ class ResultatControleT0 {
   /// Vrai si l'ELO du calcul est celui de T₀ pour tout le champ contrôlé.
   bool get eloFige => motifEloNonFige == null;
 
+  /// ★ PC-21 — texte de la cote de chaque partant contrôlé, tel que ce calcul
+  /// l'a consommé. `null` quand aucun calcul n'a eu lieu.
+  final Map<String, String>? cotesConsommees;
+
   const ResultatControleT0({
     required this.mode,
     required this.scores,
@@ -267,6 +271,7 @@ class ResultatControleT0 {
     this.motif,
     this.mouvCoteAdmissibilite,
     this.motifEloNonFige,
+    this.cotesConsommees,
   });
 
   /// Admissibilité du critère R pour [numero], `null` si non déclarée
@@ -647,6 +652,12 @@ class IaPronosticEngine {
         ),
     ]..sort((a, b) => a.numero.compareTo(b.numero));
 
+    // ★ PC-21 : le TEXTE de la cote de chaque partant, tel que le calcul
+    //   ci-dessous le lit (`_scoreCote(p.cote)`, `p.coteDecimale`).
+    final cotesT0 = <CoteT0>[
+      for (final p in partants) CoteT0(numero: p.numero, texte: p.cote),
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+
     final brutsParNumero = <String, double>{};
     final criteresParNumero = <String, ScoresCriteres>{};
     for (final p in partants) {
@@ -782,6 +793,8 @@ class IaPronosticEngine {
         normalises: sansEmpreinte.normalises,
         // ★ FS-04 : hors empreinte (voir `EloFigeT0`).
         eloT0: eloT0,
+        // ★ PC-21 : hors empreinte (voir `CoteT0`).
+        cotesT0: cotesT0,
       ),
       motifSansCapture: null,
     );
@@ -857,6 +870,27 @@ class IaPronosticEngine {
   //        Si le mouvement est absent ou la fenêtre fermée, la production rend
   //        50.0 (neutre) — et le contrôle rend la même chose, puisqu'il appelle
   //        la même fonction.
+  /// ★ PC-21 — les cotes conservées dans [instantane] sont-elles CELLES QUE
+  /// LE CALCUL A CONSOMMÉES ? Vrai si, pour chaque partant, la note que le
+  /// texte conservé produit est exactement la note du critère cote figée dans
+  /// l'empreinte. `null` si l'instantané ne conserve aucune cote.
+  ///
+  /// La note est calculée par la fonction de production (`_scoreCote`),
+  /// appelée telle quelle : aucune formule n'est recopiée.
+  static bool? cotesT0Coherentes(InstantaneT0 instantane) {
+    final List<CoteT0>? cotes = instantane.cotesT0;
+    if (cotes == null) return null;
+    final Map<String, double> figes = <String, double>{
+      for (final b in instantane.bruts) b.numero: b.criteres.cote,
+    };
+    if (cotes.length != figes.length) return false;
+    for (final CoteT0 c in cotes) {
+      final double? attendu = figes[c.numero];
+      if (attendu == null || _scoreCote(c.texte) != attendu) return false;
+    }
+    return true;
+  }
+
   static ResultatControleT0 controlerCourseT0(
     ZtCourse course,
     InstantaneT0 instantane, {
@@ -1015,6 +1049,14 @@ class IaPronosticEngine {
           rang: 0,
         ),
     ];
+
+    // ★ PC-21 : le texte de la cote de chaque partant RÉELLEMENT passé au
+    //   calcul ci-dessous. Relevé sur les objets mêmes que la fonction de
+    //   production reçoit : la cote conservée ne peut pas différer de la cote
+    //   consommée.
+    final cotesConsommees = <String, String>{
+      for (final p in partantsEnrichis) p.numero: p.cote,
+    };
 
     // ── 4. Bruts C_i(t) et 19 critères, par la fonction de production.
     final brutT = <String, double>{};
@@ -1246,6 +1288,9 @@ class IaPronosticEngine {
       mouvCoteAdmissibilite:
           mode == ModeControleT0.actualisation ? mouvCoteAdmissibilite : null,
       motifEloNonFige: motifEloNonFige,
+      cotesConsommees: <String, String>{
+        for (final n in numeros) n: cotesConsommees[n] ?? '',
+      },
     );
   }
 

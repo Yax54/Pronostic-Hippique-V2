@@ -235,6 +235,51 @@ class EloFigeT0 {
   }
 }
 
+/// ★ PC-21 (12/12/2026) — provenance des cotes conservées : le champ `cote`
+/// du partant, tel que le programme l'a fourni au calcul.
+const String kProvenanceCoteProgramme = 'programme (ZtPartant.cote)';
+
+/// ★ PC-21 — LA COTE AUTHENTIQUEMENT CONSOMMÉE PAR LE CALCUL, PAR PARTANT.
+///
+/// DÉFAUT : la cote n'était conservée nulle part comme donnée. À T₀ elle ne
+/// se retrouvait que par inversion de la note du critère cote, et seulement
+/// sous 20,8 ; à T−10 elle n'était pas retrouvable. Aucune étude « l'IA
+/// apporte-t-elle quelque chose au-delà du marché » n'était donc possible.
+///
+/// CE QUI EST CONSERVÉ : le TEXTE de la cote, exactement tel que le calcul
+/// l'a lu (`p.cote`) — ni converti, ni arrondi, ni complété. Une cote absente
+/// reste la chaîne vide : c'est ce que le calcul a consommé.
+///
+/// ⚠️ HORS EMPREINTE : `calculerEmpreinte` n'est pas modifiée, les empreintes
+///    historiques restent valides. La concordance avec le calcul reste
+///    vérifiable : la note que ce texte produit doit être celle figée dans
+///    `bruts[].criteres.cote`, qui est dans l'empreinte
+///    (`IaPronosticEngine.cotesT0Coherentes`).
+/// ⚠️ INSTANT : celui où le calcul a consommé la cote (T₀). L'heure à
+///    laquelle la source l'a publiée n'est pas portée par le partant ; elle
+///    n'est donc PAS conservée, et elle n'est pas inventée.
+/// ⚠️ Un instantané antérieur n'a pas de cote conservée : rien n'est
+///    reconstitué, pas même par inversion de la note.
+class CoteT0 {
+  final String numero;
+
+  /// Texte de la cote tel que consommé par le calcul.
+  final String texte;
+
+  const CoteT0({required this.numero, required this.texte});
+
+  Map<String, dynamic> toJson() =>
+      <String, dynamic>{'numero': numero, 'cote': texte};
+
+  static CoteT0? lire(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? n = brut['numero'];
+    final Object? c = brut['cote'];
+    if (n is! String || n.isEmpty || c is! String) return null;
+    return CoteT0(numero: n, texte: c);
+  }
+}
+
 class ScoreNormaliseT0 {
   final String numero;
   final double scoreNormalise;
@@ -354,6 +399,10 @@ class InstantaneT0 {
   /// et le calcul de contrôle le déclare (`ResultatControleT0.eloFige`).
   final List<EloFigeT0>? eloT0;
 
+  /// ★ PC-21 — cotes consommées à T₀, par partant. `null` pour un instantané
+  /// antérieur à cette conservation : rien n'est reconstitué.
+  final List<CoteT0>? cotesT0;
+
   const InstantaneT0({
     required this.id,
     required this.cleCourse,
@@ -373,6 +422,7 @@ class InstantaneT0 {
     required this.bruts,
     required this.normalises,
     this.eloT0,
+    this.cotesT0,
   });
 
   // ── Sérialisation ───────────────────────────────────────────────────────
@@ -401,6 +451,14 @@ class InstantaneT0 {
         //   pour qu'un instantané historique se resérialise à l'identique.
         if (eloT0 != null)
           'elo_t0': eloT0!.map((e) => e.toJson()).toList(growable: false),
+        // ★ PC-21 : même règle — clé ABSENTE quand rien n'a été conservé.
+        if (cotesT0 != null)
+          'cotes_t0': <String, dynamic>{
+            'provenance': kProvenanceCoteProgramme,
+            'instant': instantT0.toUtc().toIso8601String(),
+            'valeurs':
+                cotesT0!.map((e) => e.toJson()).toList(growable: false),
+          },
       };
 
   /// Désérialisation symétrique. Aucune valeur n'est inventée ni corrigée.
@@ -438,7 +496,24 @@ class InstantaneT0 {
               ScoreNormaliseT0.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(growable: false),
       eloT0: _lireEloT0(j['elo_t0']),
+      cotesT0: _lireCotesT0(j['cotes_t0']),
     );
+  }
+
+  /// ★ PC-21 — lecture TOUT OU RIEN : une entrée illisible ou un numéro
+  /// répété rend l'ensemble indisponible (`null`).
+  static List<CoteT0>? _lireCotesT0(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? valeurs = brut['valeurs'];
+    if (valeurs is! List) return null;
+    final List<CoteT0> lues = <CoteT0>[];
+    final Set<String> vus = <String>{};
+    for (final Object? e in valeurs) {
+      final CoteT0? v = CoteT0.lire(e);
+      if (v == null || !vus.add(v.numero)) return null;
+      lues.add(v);
+    }
+    return List<CoteT0>.unmodifiable(lues);
   }
 
   /// ★ FS-04 — lecture TOUT OU RIEN : une seule entrée illisible ou un numéro

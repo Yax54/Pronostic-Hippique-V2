@@ -531,6 +531,9 @@ class PersistanceActualisationT0 {
       'nombre_partants': c.nombrePartants,
       'classement': c.classement,
       'elo_fige': c.eloFige,
+      // ★ PC-21 : un contrôle sans évolution a lui aussi consommé des
+      //   cotes ; elles sont gardées avec sa preuve.
+      if (c.cotesConsommees != null) 'cotes': c.cotesConsommees,
     };
   }
 
@@ -1312,6 +1315,15 @@ class PersistanceActualisationT0 {
       //   Hors signature d'évolution (`_signatureDuContenu` ne lit pas ces
       //   clés) : la provenance de l'ELO n'est pas une évolution du pronostic.
       'elo_fige': controle.eloFige,
+      // ★ PC-21 : les cotes que CE calcul a consommées, avec l'instant où
+      //   il les a consommées et leur provenance. Hors signature d'évolution :
+      //   `_signatureDuContenu` ne lit pas cette clé.
+      if (controle.cotesConsommees != null)
+        'cotes': <String, Object?>{
+          'provenance': kProvenanceCoteProgramme,
+          'instant': instantReference.toUtc().toIso8601String(),
+          'valeurs': controle.cotesConsommees,
+        },
       if (controle.motifEloNonFige != null)
         'motif_elo_non_fige': controle.motifEloNonFige,
     };

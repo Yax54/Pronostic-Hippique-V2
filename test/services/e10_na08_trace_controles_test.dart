@@ -25,7 +25,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -44,9 +43,10 @@ import 'package:pronostic_hippique/services/raccordement_cycle_t0.dart';
 import 'package:pronostic_hippique/services/raccordement_t10.dart';
 import 'package:pronostic_hippique/services/statistiques_comparatives.dart';
 
-class _FauxChemins extends Fake
-    with MockPlatformInterfaceMixin
-    implements PathProviderPlatform {
+// Même idiome que `l2_e5_arb55_restauration_test.dart` : les chemins sont
+// IDENTIQUES, comme en production, sinon la restauration rouvre un autre
+// dossier que celui qui vient d'être restauré.
+class _FauxChemins extends PathProviderPlatform {
   _FauxChemins(this.chemin);
   final String chemin;
   @override
