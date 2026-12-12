@@ -115,6 +115,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/date_utils.dart' show dateDepuisCourseKey;
+import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 
 // ─── Constantes de persistance ──────────────────────────────────────────────
@@ -439,6 +440,24 @@ class ArriveeOfficielleService {
   final Map<String, Map<String, String>> _rejetees = {};
   final Map<String, String> _moisProteges = {};
 
+  // ★ PC-01 (contrôle résiduel LR-09, LR-10, LR-18) — file d'attente.
+  //   `_fileIncomprise` : éléments de la file non compris, recopiés tels
+  //                       quels à chaque réécriture.
+  //   `_fileIllisible`  : la file entière est illisible ; elle n'est jamais
+  //                       réécrite ni supprimée. Les mois sont alors écrits
+  //                       sans passer par la file.
+  final List<String> _fileIncomprise = <String>[];
+  bool _fileIllisible = false;
+
+  /// Éléments de la file conservés sans être compris.
+  int get nbElementsFileNonCompris => _fileIncomprise.length;
+
+  /// `true` si la file présente sur le stockage n'a pas pu être lue.
+  bool get fileAttenteIllisible => _fileIllisible;
+
+  static const String _kNoteFileIllisible =
+      'file d\'attente illisible, conservée intacte (non réécrite)';
+
   /// Nombre d'entrées conservées sur le stockage sans être servies.
   int get nbEntreesRejeteesConservees =>
       _rejetees.values.fold(0, (s, m) => s + m.length);
@@ -606,16 +625,25 @@ class ArriveeOfficielleService {
       // Ce filtrage rend le rejeu IDEMPOTENT.
       final fileBrute = prefs.getString(kArriveePendingKey);
       if (fileBrute != null && fileBrute.isNotEmpty) {
-        final decodees = _decoderFile(fileBrute);
+        final incompris = <String>[];
+        final decodees = _decoderFile(fileBrute, incompris: incompris);
         if (decodees == null) {
           // File illisible : elle est CONSERVÉE INTACTE sur le disque, jamais
           // écrasée ni supprimée. On ne devine pas son contenu.
+          _fileIllisible = true;
           derniereErreur = 'file d\'attente illisible, conservée intacte';
           if (kDebugMode) {
             debugPrint('[ArriveeOfficielle] ⚠️ File d\'attente illisible, '
                 'conservée intacte sur le disque ($kArriveePendingKey)');
           }
         } else {
+          _fileIncomprise
+            ..clear()
+            ..addAll(incompris);
+          if (incompris.isNotEmpty) {
+            derniereErreur = 'file d\'attente : ${incompris.length} '
+                'élément(s) non compris, conservés';
+          }
           var reprises = 0;
           for (final e in decodees.values) {
             final mois = e.mois;
@@ -769,8 +797,12 @@ class ArriveeOfficielleService {
       for (final n in g) {
         if (n is int && n > 0) {
           groupe.add(n);
-        } else if (n is num && n > 0 && n == n.toInt()) {
-          groupe.add(n.toInt());
+        } else if (n is double) {
+          // Entier exact uniquement ; un non-fini ne lève plus d'exception
+          // (elle rendait le mois entier illisible).
+          final int? v = entierIdentiteStrict(n);
+          if (v == null || v <= 0) return null;
+          groupe.add(v);
         } else {
           return null;
         }
@@ -927,6 +959,13 @@ class ArriveeOfficielleService {
     Map<String, EntreeArrivee> contenu,
     List<String> erreurs,
   ) async {
+    // ★ PC-01 (LR-09) : une file illisible n'est ni réécrite ni supprimée.
+    if (_fileIllisible) {
+      if (!erreurs.contains(_kNoteFileIllisible)) {
+        erreurs.add(_kNoteFileIllisible);
+      }
+      return true;
+    }
     final prefs = await SharedPreferences.getInstance();
     final String? b64 = _encoderFile(contenu);
     if (b64 == null) {
@@ -937,7 +976,9 @@ class ArriveeOfficielleService {
     try {
       // File vide → on SUPPRIME la clé plutôt que d'écrire « vide » : aucune
       // clé résiduelle ne peut être confondue avec une file en attente.
-      if (contenu.isEmpty) {
+      // ★ PC-01 (LR-10) : elle n'est vide que si elle ne porte plus AUCUN
+      //   élément, compris ou non.
+      if (contenu.isEmpty && _fileIncomprise.isEmpty) {
         if (prefs.getKeys().contains(kArriveePendingKey)) {
           final ok = await prefs.remove(kArriveePendingKey);
           if (!ok) {
@@ -962,6 +1003,11 @@ class ArriveeOfficielleService {
         erreurs.add('file d\'attente : contenu relu différent de l\'écrit');
         return false;
       }
+      if (_fileIncomprise.isNotEmpty) {
+        final note = 'file d\'attente : ${_fileIncomprise.length} '
+            'élément(s) non compris, conservés';
+        if (!erreurs.contains(note)) erreurs.add(note);
+      }
       return true;
     } catch (e) {
       erreurs.add('file d\'attente : $e');
@@ -970,28 +1016,61 @@ class ArriveeOfficielleService {
   }
 
   /// Sérialise la file d'attente (base64+gzip, comme les shards).
+  ///
+  /// Texte identique à `jsonEncode({'v': …, 'arrivees': […]})` quand la file
+  /// ne porte aucun élément non compris ; sinon leurs textes d'origine suivent.
   String? _encoderFile(Map<String, EntreeArrivee> contenu) {
     try {
       final cles = contenu.keys.toList()..sort();
-      final payload = <String, dynamic>{
-        'v': kArriveePendingVersion,
-        'arrivees': [for (final k in cles) contenu[k]!.toJson()],
-      };
-      final bytes = utf8.encode(jsonEncode(payload));
-      return base64Encode(gzip.encode(bytes));
+      final sb = StringBuffer('{"v":$kArriveePendingVersion,"arrivees":[');
+      var premier = true;
+      for (final k in cles) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb.write(jsonEncode(contenu[k]!.toJson()));
+      }
+      for (final t in _fileIncomprise) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb.write(t);
+      }
+      sb.write(']}');
+      return base64Encode(gzip.encode(utf8.encode(sb.toString())));
     } catch (e) {
       derniereErreur = 'encodage file : $e';
       return null;
     }
   }
 
+  /// Défaut visible sur le TEXTE d'une arrivée, avant décodage : un champ
+  /// porté deux fois (le décodeur ne garderait que le dernier) ou un numéro
+  /// d'arrivée altéré (`3.0000000000000001` est arrondi à 3 en silence).
+  static String? _defautTexteArrivee(String texte) {
+    final champs = membresObjetJson(texte);
+    if (champs == null) return null;
+    final vus = <String>{};
+    for (final c in champs) {
+      if (!vus.add(c.cle)) {
+        return 'champ « ${c.cle} » porté plusieurs fois';
+      }
+      if (c.cle == 'rangs' && nombreAltereDansTexte(c.texte)) {
+        return 'rangs : numéro altéré avant décodage';
+      }
+    }
+    return null;
+  }
+
   /// Décode la file d'attente. `null` si illisible.
   ///
   /// COMPATIBILITÉ : accepte la forme LISTE (`{'v':1,'arrivees':[ {...} ]}`) —
-  /// celle écrite par cette version, seule à porter `courseKey`. Une entrée
-  /// sans `courseKey` exploitable est IGNORÉE (elle n'est pas rejouable) mais
-  /// n'empêche pas de décoder les autres.
-  Map<String, EntreeArrivee>? _decoderFile(String b64) {
+  /// celle écrite par cette version, seule à porter `courseKey`.
+  ///
+  /// ★ PC-01 (LR-10) : un élément non compris n'est pas rejouable, mais son
+  ///   texte est rendu dans [incompris] pour être réécrit tel quel. Deux
+  ///   éléments de même course et de contenus différents sont tous deux non
+  ///   compris : aucun n'est choisi.
+  Map<String, EntreeArrivee>? _decoderFile(String b64,
+      {List<String>? incompris}) {
     if (b64.isEmpty) return null;
     try {
       final jsonStr = utf8.decode(gzip.decode(base64Decode(b64)));
@@ -1003,23 +1082,57 @@ class ArriveeOfficielleService {
         return null; // version future : conservée intacte, non interprétée
       }
 
-      final arrivees = j['arrivees'];
-      if (arrivees is! List) return null;
+      if (j['arrivees'] is! List) return null;
+      if (!racineJsonConforme(jsonStr,
+          attendues: const <String>{'v', 'arrivees'},
+          obligatoires: const <String>{'arrivees'})) {
+        return null; // racine non comprise en entier : file conservée intacte
+      }
+      final textes = elementsTableauJson(jsonStr, sousCle: 'arrivees');
+      if (textes == null) return null;
 
       final out = <String, EntreeArrivee>{};
-      for (final item in arrivees) {
-        if (item is! Map) continue;
-        final courseKey = item['courseKey'];
-        if (courseKey is! String) continue;
-        if (moisDepuisCourseKey(courseKey) == null) continue;
-        final rangs = lireOrdreArrivee(item['rangs']);
-        if (rangs == null) continue;
-        final d = item['declares'];
-        out[courseKey] = EntreeArrivee(
-          courseKey: courseKey,
-          rangs: rangs,
-          declares: d is num && d > 0 ? d.toInt() : null,
-        );
+      final texteDe = <String, String>{};
+      final ambigues = <String>{};
+      for (final texte in textes) {
+        EntreeArrivee? e;
+        Object? item;
+        try {
+          item = json.decode(texte);
+        } catch (_) {
+          item = null;
+        }
+        if (item is Map && _defautTexteArrivee(texte) == null) {
+          final courseKey = item['courseKey'];
+          if (courseKey is String && moisDepuisCourseKey(courseKey) != null) {
+            final rangs = lireOrdreArrivee(item['rangs']);
+            if (rangs != null) {
+              final d = item['declares'];
+              e = EntreeArrivee(
+                courseKey: courseKey,
+                rangs: rangs,
+                declares: d is num && d > 0 ? d.toInt() : null,
+              );
+            }
+          }
+        }
+        if (e == null) {
+          incompris?.add(texte);
+          continue;
+        }
+        final String k = e.courseKey;
+        if (ambigues.contains(k)) {
+          incompris?.add(texte);
+        } else if (!out.containsKey(k)) {
+          out[k] = e;
+          texteDe[k] = texte;
+        } else if (texteDe[k] != texte) {
+          // Même course, contenus différents : aucun n'est choisi.
+          incompris?.add(texteDe[k]!);
+          incompris?.add(texte);
+          out.remove(k);
+          ambigues.add(k);
+        }
       }
       return out;
     } catch (e) {
@@ -1059,12 +1172,11 @@ class ArriveeOfficielleService {
     for (final k in entrees.keys) {
       final brut = rejetees.remove(k);
       if (brut == null) continue;
-      var libre = '#isolee:$k';
-      var n = 1;
-      while (rejetees.containsKey(libre)) {
-        libre = '#isolee${++n}:$k';
-      }
-      rejetees[libre] = brut;
+      rejetees[_cleIsoleeLibre(k, rejetees.containsKey)] = enveloppeIsolee(
+          cleOrigine: k,
+          provenance: kProvenanceStockageLocal,
+          motif: 'entrée non servie, clé reprise par une entrée valide',
+          texteBrut: brut);
     }
 
     final String? b64 = _encoderShard(fusion, rejetees);
@@ -1102,6 +1214,15 @@ class ArriveeOfficielleService {
       erreurs.add('$mois : $e');
       return false;
     }
+  }
+
+  static String _cleIsoleeLibre(String cleOrigine, bool Function(String) prise) {
+    var libre = '#isolee:$cleOrigine';
+    var n = 1;
+    while (prise(libre)) {
+      libre = '#isolee${++n}:$cleOrigine';
+    }
+    return libre;
   }
 
   /// Sérialise un shard en base64(gzip(json)). `null` en cas d'échec.
@@ -1153,6 +1274,7 @@ class ArriveeOfficielleService {
     String mois, {
     List<String>? rejets,
     Map<String, String>? brutsRejetes,
+    String provenance = kProvenanceStockageLocal,
   }) {
     if (b64 == null || b64.isEmpty) return null;
     try {
@@ -1168,71 +1290,112 @@ class ArriveeOfficielleService {
       }
 
       if (j['arrivees'] is! Map) return null;
+      // ★ PC-01 (LR-12) : une racine qui porte autre chose que `v` et
+      //   `arrivees`, ou `arrivees` deux fois, n'est pas comprise en entier.
+      //   La réécrire en effacerait une partie : le mois est protégé.
+      if (!racineJsonConforme(jsonStr,
+          attendues: const <String>{'v', 'arrivees'},
+          obligatoires: const <String>{'arrivees'})) {
+        return null;
+      }
       final membres = membresObjetJson(jsonStr, sousCle: 'arrivees');
       if (membres == null) return null;
 
-      // ★ PC-01 : le TEXTE d'une entrée non servie est gardé pour être
-      //   réécrit tel quel. Rien n'est effacé parce qu'incompris.
-      void garder(String cle, String texte) {
-        if (brutsRejetes == null) return;
-        var libre = cle;
-        var n = 1;
-        while (brutsRejetes.containsKey(libre)) {
-          libre = '#isolee${++n}:$cle';
-        }
-        brutsRejetes[libre] = texte;
+      final parCle = <String, List<String>>{};
+      for (final m in membres) {
+        parCle.putIfAbsent(m.cle, () => <String>[]).add(m.texte);
       }
 
-      final dernier = <String, int>{};
-      for (var i = 0; i < membres.length; i++) {
-        dernier[membres[i].cle] = i;
+      // ★ PC-01 : le TEXTE d'une entrée non servie est gardé pour être
+      //   réécrit tel quel. Elle garde sa clé d'origine tant que celle-ci est
+      //   libre ; sinon elle est rangée sous une clé dérivée, dans une
+      //   enveloppe qui conserve sa clé d'origine et sa provenance.
+      void garder(String cle, String texte, String motif,
+          {bool deplacer = false}) {
+        if (brutsRejetes == null) return;
+        if (!deplacer && !brutsRejetes.containsKey(cle)) {
+          brutsRejetes[cle] = texte;
+          return;
+        }
+        final String libre = _cleIsoleeLibre(cle,
+            (k) => brutsRejetes.containsKey(k) || parCle.containsKey(k));
+        brutsRejetes[libre] = enveloppeIsolee(
+            cleOrigine: cle,
+            provenance: provenance,
+            motif: motif,
+            texteBrut: texte);
       }
 
       final out = <String, EntreeArrivee>{};
-      for (var i = 0; i < membres.length; i++) {
-        final courseKey = membres[i].cle;
-        final texte = membres[i].texte;
-        if (dernier[courseKey] != i) {
-          rejets?.add('$mois : clé répétée $courseKey');
-          garder('#doublon:$courseKey', texte);
-          continue;
-        }
-        if (courseKey.startsWith('#')) {
-          // Entrée déjà isolée lors d'une écriture antérieure.
-          rejets?.add('$mois : entrée isolée conservée $courseKey');
-          garder(courseKey, texte);
-          continue;
-        }
+
+      /// Rend le motif du rejet, ou `null` si l'entrée est servie.
+      String? servir(String courseKey, String texte) {
         Object? v;
         try {
           v = json.decode(texte);
         } catch (_) {
           v = null;
         }
-        if (v is! Map) {
-          rejets?.add('$mois : valeur non map pour $courseKey');
-          garder(courseKey, texte);
-          continue;
-        }
-
+        if (v is! Map) return 'valeur non map';
+        final String? defaut = _defautTexteArrivee(texte);
+        if (defaut != null) return defaut;
         final rangs = lireOrdreArrivee(v['rangs']);
-        if (rangs == null) {
-          rejets?.add('$mois : rangs inexploitables pour $courseKey');
-          garder(courseKey, texte);
-          continue; // entrée non servie, non inventée, CONSERVÉE
-        }
-        if (moisDepuisCourseKey(courseKey) != mois) {
-          rejets?.add('$mois : mois incohérent pour $courseKey');
-          garder(courseKey, texte);
-          continue;
-        }
-
+        if (rangs == null) return 'rangs inexploitables';
+        if (moisDepuisCourseKey(courseKey) != mois) return 'mois incohérent';
         final d = v['declares'];
         out[courseKey] = EntreeArrivee(
           courseKey: courseKey,
           rangs: rangs,
           declares: d is num && d > 0 ? d.toInt() : null,
         );
+        return null;
+      }
+
+      for (final e in parCle.entries) {
+        final String courseKey = e.key;
+        final List<String> occ = e.value;
+        if (occ.length == 1) {
+          final String texte = occ.single;
+          if (courseKey.startsWith('#')) {
+            // Entrée déjà isolée lors d'une écriture antérieure.
+            rejets?.add('$mois : entrée isolée conservée $courseKey');
+            brutsRejetes?[courseKey] = texte;
+            continue;
+          }
+          final String? motif = servir(courseKey, texte);
+          if (motif != null) {
+            rejets?.add('$mois : $motif pour $courseKey');
+            garder(courseKey, texte, motif); // non servie, CONSERVÉE
+          }
+          continue;
+        }
+        // Clé répétée. Le décodeur standard ne garderait que la dernière
+        // occurrence : ce serait choisir à la place de la donnée.
+        final bool identiques = !courseKey.startsWith('#') &&
+            occ.every((t) => t == occ.first);
+        if (identiques) {
+          final String? motif = servir(courseKey, occ.last);
+          if (motif != null) {
+            rejets?.add('$mois : $motif pour $courseKey');
+            garder(courseKey, occ.last, motif);
+          }
+          for (var i = 0; i < occ.length - 1; i++) {
+            rejets?.add('$mois : clé répétée $courseKey (contenu identique)');
+            garder(courseKey, occ[i], 'clé répétée, contenu identique',
+                deplacer: true);
+          }
+        } else {
+          for (final t in occ) {
+            rejets?.add('$mois : clé répétée $courseKey, contenus '
+                'différents — aucune occurrence choisie');
+            garder(
+                courseKey,
+                t,
+                'clé répétée, contenus différents : aucune occurrence '
+                'n\'est choisie',
+                deplacer: true);
+          }
+        }
       }
       return out;
     } catch (e) {
@@ -1274,13 +1437,23 @@ class ArriveeOfficielleService {
     // File d'attente : union de la mémoire et du disque. Le disque fait foi
     // pour une ancienne session ; la mémoire pour une écriture en cours.
     final file = <String, EntreeArrivee>{..._enAttente};
+    // ★ PC-01 (LR-18) : ce que la file porte sans être compris suit la
+    //   sauvegarde, texte intact.
+    final nonCompris = <String>[..._fileIncomprise];
+    String? fileIllisible;
     final fileBrute = prefs.getString(kArriveePendingKey);
     if (fileBrute != null && fileBrute.isNotEmpty) {
-      final duDisque = _decoderFile(fileBrute);
+      final incompris = <String>[];
+      final duDisque = _decoderFile(fileBrute, incompris: incompris);
       if (duDisque != null) {
         for (final e in duDisque.values) {
           file.putIfAbsent(e.courseKey, () => e);
         }
+        for (final t in incompris) {
+          if (!nonCompris.contains(t)) nonCompris.add(t);
+        }
+      } else {
+        fileIllisible = fileBrute;
       }
     }
 
@@ -1289,6 +1462,8 @@ class ArriveeOfficielleService {
       'nbClefs': shards.length,
       'shards': shards,
       'enAttente': file.values.map((e) => e.toJson()).toList(),
+      if (nonCompris.isNotEmpty) 'enAttenteNonComprise': nonCompris,
+      if (fileIllisible != null) 'fileIllisible': fileIllisible,
     };
   }
 
@@ -1359,8 +1534,9 @@ class ArriveeOfficielleService {
           continue;
         }
         final brutsSauvegarde = <String, String>{};
-        final shardSauvegarde =
-            _decoderShard(valeur, mois, brutsRejetes: brutsSauvegarde);
+        final shardSauvegarde = _decoderShard(valeur, mois,
+            brutsRejetes: brutsSauvegarde,
+            provenance: kProvenanceSauvegarde);
         if (shardSauvegarde == null) {
           illisibles++;
           // Un mois illisible de la SAUVEGARDE est ignoré, pas inventé : il
@@ -1370,28 +1546,34 @@ class ArriveeOfficielleService {
         }
         lus++;
 
-        // ★ PC-01 : les entrées non servies de la sauvegarde sont conservées
-        //   dans le mois, texte intact, sans toucher aux entrées saines.
-        if (brutsSauvegarde.isNotEmpty && !_moisProteges.containsKey(mois)) {
-          final ok = await _serialiser(() async {
-            final zone = _rejetees.putIfAbsent(mois, () => <String, String>{});
-            var ajout = false;
-            for (final r in brutsSauvegarde.entries) {
-              if (zone.containsValue(r.value)) continue;
-              var libre = r.key;
-              var n = 1;
-              while (zone.containsKey(libre) ||
-                  (_shards[mois]?.containsKey(libre) ?? false)) {
-                libre = '#isolee${++n}:${r.key}';
-              }
-              zone[libre] = r.value;
-              ajout = true;
-            }
-            if (!ajout) return true;
-            return _ecrireMois(
-                mois, const <String, EntreeArrivee>{}, <String>[]);
-          });
-          if (!ok) moisNonEcrits++;
+        // ★ PC-01 : ce que la sauvegarde porte et qui n'est pas servi est
+        //   conservé dans le mois, texte intact, avec sa clé d'origine et sa
+        //   provenance, sans toucher aux entrées saines.
+        final aIsoler = <({String cleOrigine, String texte})>[];
+        for (final r in brutsSauvegarde.entries) {
+          if (_rejetees[mois]?.containsValue(r.value) ?? false) continue;
+          final env = r.key.startsWith('#') ? lireEnveloppeIsolee(r.value) : null;
+          if (env != null) {
+            aIsoler.add((
+              cleOrigine: env.cleOrigine,
+              texte: enveloppeIsolee(
+                  cleOrigine: env.cleOrigine,
+                  provenance: env.provenance.contains(kProvenanceSauvegarde)
+                      ? env.provenance
+                      : '${env.provenance}, via $kProvenanceSauvegarde',
+                  motif: env.motif,
+                  texteBrut: env.texteBrut),
+            ));
+          } else {
+            aIsoler.add((
+              cleOrigine: r.key,
+              texte: enveloppeIsolee(
+                  cleOrigine: r.key,
+                  provenance: kProvenanceSauvegarde,
+                  motif: 'entrée non servie de la sauvegarde',
+                  texteBrut: r.value),
+            ));
+          }
         }
 
         final local = _shards[mois] ?? <String, EntreeArrivee>{};
@@ -1407,10 +1589,30 @@ class ArriveeOfficielleService {
             dejaPresentes++;
           } else {
             // CONFLIT : divergence réelle. On CONSERVE le local et on SIGNALE.
-            // Aucune écriture, aucune fusion, aucune suppression.
+            // Aucune écriture, aucune fusion, aucune suppression (C1-3).
             conflits.add(entree.courseKey);
             dejaPresentes++;
           }
+        }
+
+        if (aIsoler.isNotEmpty && !_moisProteges.containsKey(mois)) {
+          final ok = await _serialiser(() async {
+            final zone = _rejetees.putIfAbsent(mois, () => <String, String>{});
+            var ajout = false;
+            for (final r in aIsoler) {
+              if (zone.containsValue(r.texte)) continue;
+              zone[_cleIsoleeLibre(
+                  r.cleOrigine,
+                  (k) =>
+                      zone.containsKey(k) ||
+                      (_shards[mois]?.containsKey(k) ?? false))] = r.texte;
+              ajout = true;
+            }
+            if (!ajout) return true;
+            return _ecrireMois(
+                mois, const <String, EntreeArrivee>{}, <String>[]);
+          });
+          if (!ok) moisNonEcrits++;
         }
 
         if (aAjouter.isEmpty) continue;
@@ -1457,6 +1659,29 @@ class ArriveeOfficielleService {
             moisNonEcrits++;
           }
         }
+      }
+
+      // ★ PC-01 (LR-18) : éléments de file non compris, repris tels quels.
+      final nonComprise = backup['enAttenteNonComprise'];
+      if (nonComprise is List && nonComprise.isNotEmpty) {
+        final ok = await _serialiser(() async {
+          var ajout = false;
+          for (final t in nonComprise) {
+            if (t is! String || t.isEmpty || _fileIncomprise.contains(t)) {
+              continue;
+            }
+            try {
+              json.decode(t);
+            } catch (_) {
+              continue; // pas un texte JSON : l'écrire corromprait la file
+            }
+            _fileIncomprise.add(t);
+            ajout = true;
+          }
+          if (!ajout) return true;
+          return _persisterFile(_enAttente, <String>[]);
+        });
+        if (!ok) moisNonEcrits++;
       }
 
       return ResultatRestaurationArrivees(
@@ -1508,6 +1733,8 @@ class ArriveeOfficielleService {
     _enAttente.clear();
     _rejetees.clear();
     _moisProteges.clear();
+    _fileIncomprise.clear();
+    _fileIllisible = false;
     _charge = true;
     return effacees;
   }
@@ -1520,6 +1747,8 @@ class ArriveeOfficielleService {
     _enAttente.clear();
     _rejetees.clear();
     _moisProteges.clear();
+    _fileIncomprise.clear();
+    _fileIllisible = false;
     _charge = false;
     _chargementEnCours = null;
     _rejeuFileEffectue = false;

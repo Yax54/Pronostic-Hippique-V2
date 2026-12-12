@@ -341,7 +341,7 @@ void main() {
       expect(await compter(), 1);
     });
 
-    test('P6 — la file d’attente corrompue est un angle mort DÉMONTRÉ',
+    test('P6 — la file d’attente corrompue était un angle mort : elle est désormais SIGNALÉE',
         () async {
       // ── LIMITE RÉSIDUELLE, MESURÉE, NON CORRIGÉE ─────────────────────────
       //
@@ -371,10 +371,17 @@ void main() {
       ResultatOfficielRepository.instance.derniereErreur = null;
       await ResultatOfficielRepository.instance.charger();
 
-      // MESURE DE L'ANGLE MORT : la corruption est AVALÉE, aucun signal.
-      expect(ResultatOfficielRepository.instance.derniereErreur, isNull,
-          reason: 'la file corrompue ne produit AUCUN signal : c’est la '
-              'limite R-2 déclarée dans le rapport');
+      // ★ É10 renforcée / PC-01, contrôle résiduel (12/12/2026) — ASSERTION
+      //   INVERSÉE, limite levée. Ce test constatait jusqu'ici qu'une file
+      //   corrompue ne produisait AUCUN signal (`isNull`) : la limite R-2,
+      //   sans conséquence tant que la file n'était jamais écrite. Elle l'est
+      //   désormais (une écriture de mois échouée y range l'entrée, mesuré
+      //   LR-07 / LR-15). Une file illisible peut donc cacher un résultat
+      //   officiel : elle est signalée, et la purge tient alors S2 pour
+      //   douteuse. Le reste du test est inchangé.
+      expect(ResultatOfficielRepository.instance.derniereErreur,
+          contains('file d\'attente illisible'),
+          reason: 'la file corrompue est désormais SIGNALÉE (limite R-2 levée)');
     });
 
     test('P11 — contradiction S2 présente + COURSE_ANNULEE ⇒ nommée',

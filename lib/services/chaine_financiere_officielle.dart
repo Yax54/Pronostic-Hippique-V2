@@ -858,7 +858,15 @@ IdentiteCoursePmu? identiteDepuisContenu(String contenu) {
   // ★ E10-R1 : un littéral plus précis qu'un double (`7.0000000000000001`)
   //   est arrondi par le décodeur AVANT toute validation. Le contrôle se
   //   fait donc sur le texte.
-  if (identitePrecisionPerdue(contenu)) return null;
+  //   Le même contrôle lit les CLÉS une fois décodées (`r\u0065union` est
+  //   `reunion`) et refuse une identité portée deux fois : le décodeur n'en
+  //   garderait que la dernière, ce serait choisir à la place de la donnée.
+  if (defautIdentiteTexte(contenu,
+          champsEntiers: const <String>{'reunion', 'course'},
+          champsUniques: const <String>{'dateCourse'}) !=
+      null) {
+    return null;
+  }
   if (dateBrute is! String) return null;
 
   final morceaux = dateBrute.trim().split('-');

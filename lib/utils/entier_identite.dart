@@ -9,6 +9,8 @@
 //  Cette fonction est la seule implémentation de la règle démontrée en
 //  E10-01 et E10-01-b. Elle ne s'applique qu'aux champs d'identité.
 
+import 'membres_json.dart';
+
 /// Rend l'entier porté par [brut], ou `null` s'il n'en porte pas un exactement.
 ///
 /// Accepté : un `int` ; un `double` fini, sans partie fractionnaire, dans la
@@ -36,6 +38,123 @@ final RegExp _reLitteralIdentite = RegExp(
 
 final RegExp _reEntierPur = RegExp(r'^-?[0-9]+$');
 
+const Set<String> _kChampsEntiersIdentite = <String>{
+  'reunion',
+  'course',
+  'numReunion',
+  'numCourse',
+};
+
+/// `true` si le littéral numérique [lit] n'est PAS un entier exact alors que
+/// son décodage en double en est un (`7.0000000000000001` devient `7.0`).
+///
+/// Une fraction visible (`7.5`), un non-fini ou un hors-capacité rendent
+/// `false` : ils sont refusés par [entierIdentiteStrict], pas ici.
+bool litteralEntierAltere(String lit) {
+  final double? d = double.tryParse(lit);
+  if (d == null || !d.isFinite || d != d.truncateToDouble()) return false;
+  if (d.abs() >= 9223372036854775808.0) return false;
+  BigInt? exact;
+  try {
+    exact = _entierExact(lit);
+  } catch (_) {
+    return true; // forme non reconnue : jamais tenue pour exacte
+  }
+  if (_reEntierPur.hasMatch(lit) && exact != null && exact.bitLength <= 63) {
+    return false; // littéral entier dans la capacité : décodé en `int`, exact
+  }
+  return exact == null || exact != BigInt.from(d);
+}
+
+/// `true` si un littéral numérique de [texteJson], hors des chaînes, est
+/// altéré au sens de [litteralEntierAltere]. S'applique à une entrée de
+/// résultat officiel : numéros d'arrivée, identité, effectifs.
+bool nombreAltereDansTexte(String texteJson) {
+  final String s = texteJson;
+  final int n = s.length;
+  var i = 0;
+  while (i < n) {
+    final int c = s.codeUnitAt(i);
+    if (c == 0x22) {
+      i++;
+      while (i < n) {
+        final int d = s.codeUnitAt(i);
+        if (d == 0x5C) {
+          i += 2;
+          continue;
+        }
+        if (d == 0x22) break;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (c == 0x2D || (c >= 0x30 && c <= 0x39)) {
+      final int debut = i;
+      var simple = true;
+      i++;
+      while (i < n) {
+        final int d = s.codeUnitAt(i);
+        if (d >= 0x30 && d <= 0x39) {
+          i++;
+        } else if (d == 0x2E || d == 0x65 || d == 0x45 || d == 0x2B ||
+            d == 0x2D) {
+          simple = false;
+          i++;
+        } else {
+          break;
+        }
+      }
+      // Un entier court, sans point ni exposant, ne peut pas être altéré.
+      if (simple && i - debut <= 15) continue;
+      if (litteralEntierAltere(s.substring(debut, i))) return true;
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
+/// Contrôle, sur le TEXTE et avant décodage, les champs d'identité portés à
+/// la racine de [texteJson]. Rend le motif du défaut, ou `null`.
+///
+///   • E10-R1 : un champ de [champsEntiers] dont le littéral est altéré ;
+///   • un champ de [champsEntiers] ou de [champsUniques] porté DEUX fois : le
+///     décodeur ne garde que le dernier, ce serait choisir à la place de la
+///     donnée. L'identité est alors indéterminable.
+///
+/// Les clés sont comparées une fois décodées (`r\u0065union` est `reunion`).
+String? defautIdentiteTexte(
+  String texteJson, {
+  required Set<String> champsEntiers,
+  Set<String> champsUniques = const <String>{},
+}) {
+  if (_precisionPerdueParMotif(texteJson)) {
+    return 'identité : précision perdue avant décodage (E10-R1)';
+  }
+  final membres = membresObjetJson(texteJson);
+  if (membres == null) return null; // pas un objet : refusé par l'appelant
+  final vus = <String>{};
+  for (final m in membres) {
+    final bool entier = champsEntiers.contains(m.cle);
+    if (!entier && !champsUniques.contains(m.cle)) continue;
+    if (!vus.add(m.cle)) {
+      return 'identité ambiguë : champ « ${m.cle} » porté plusieurs fois';
+    }
+    if (entier && litteralEntierAltere(m.texte)) {
+      return 'identité : précision perdue avant décodage (E10-R1)';
+    }
+  }
+  return null;
+}
+
+bool _precisionPerdueParMotif(String texteJson) {
+  for (final m in _reLitteralIdentite.allMatches(texteJson)) {
+    if (litteralEntierAltere(m.group(1)!)) return true;
+  }
+  return false;
+}
+
 /// E10-R1 — `true` si un littéral d'identité de [texteJson] n'est PAS un
 /// entier alors que son décodage en double en est un.
 ///
@@ -46,17 +165,14 @@ final RegExp _reEntierPur = RegExp(r'^-?[0-9]+$');
 /// Il ne refuse que la perte de précision. Une fraction visible (`7.5`), un
 /// non-fini ou un hors-capacité sont refusés par [entierIdentiteStrict].
 bool identitePrecisionPerdue(String texteJson) {
-  for (final m in _reLitteralIdentite.allMatches(texteJson)) {
-    final String lit = m.group(1)!;
-    final double? d = double.tryParse(lit);
-    if (d == null || !d.isFinite || d != d.truncateToDouble()) continue;
-    // Hors capacité : refusé de toute façon par [entierIdentiteStrict].
-    if (d.abs() >= 9223372036854775808.0) continue;
-    final BigInt? exact = _entierExact(lit);
-    if (_reEntierPur.hasMatch(lit) && exact != null && exact.bitLength <= 63) {
-      continue; // littéral entier dans la capacité : décodé en `int`, exact
+  if (_precisionPerdueParMotif(texteJson)) return true;
+  final membres = membresObjetJson(texteJson);
+  if (membres == null) return false;
+  for (final m in membres) {
+    if (_kChampsEntiersIdentite.contains(m.cle) &&
+        litteralEntierAltere(m.texte)) {
+      return true;
     }
-    if (exact == null || exact != BigInt.from(d)) return true;
   }
   return false;
 }

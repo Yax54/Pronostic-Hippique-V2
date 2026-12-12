@@ -433,7 +433,12 @@ class DepotPronosticsExternes {
         }
         // ★ É10 renforcée / PC-01 (E10-11, E10-R1) : comparaison STRICTE.
         //   Avant, `7.5` était tronqué en 7 et la ligne servie pour R7.
-        if (identitePrecisionPerdue(c)) continue;
+        if (defautIdentiteTexte(c,
+                champsEntiers: const <String>{'reunion', 'course'},
+                champsUniques: const <String>{'dateCourse'}) !=
+            null) {
+          continue;
+        }
         if (entierIdentiteStrict(b['reunion']) != reunion) continue;
         if (entierIdentiteStrict(b['course']) != course) continue;
         out.add(<String, Object?>{

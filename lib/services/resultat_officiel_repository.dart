@@ -475,32 +475,15 @@ const String kResultatOfficielStoragePrefix = 'resultat_officiel_pmu_v1_';
 
 /// Clé de la file d'attente des écritures non confirmées.
 ///
-/// ⚠️ R21 §8 — CETTE FILE N'EXISTE PAS. Elle est LUE (au chargement), EXPORTÉE
-///    (dans la sauvegarde), EFFACÉE (par `viderPourTest`) et EXEMPTÉE du reset,
-///    mais **aucun code ne l'écrit**.
+/// ★ É10 renforcée / PC-01 (contrôle résiduel LR-07, LR-08, LR-15). Jusqu'à
+///   R21 cette clé était lue, exportée et exemptée du reset sans jamais être
+///   écrite : une entrée dont l'écriture de mois échouait n'était conservée
+///   qu'en mémoire (mesuré, `journaux/CORR_PC01b_AVANT.log`). Elle est
+///   désormais écrite à chaque échec, relue au chargement et rejouée une fois
+///   par processus ; elle est retirée dès que la file est vide.
 ///
-///    Mesures, reproductibles :
-///      • `git log --all -S "setString(kResultatOfficielPendingKey"` → **vide** :
-///        aucune version du dépôt n'a jamais persisté cette clé.
-///      • `grep -n "_enAttente"` → 7 occurrences : déclaration (479),
-///        `addAll` au chargement (574), 2 lectures (646, 693), export (884),
-///        2 `clear()` de test (986, 995). **Aucune affectation.**
-///      • `restaurerDepuisBackup` ne relit jamais `backup['enAttente']` :
-///        l'export est donc sans destinataire.
-///
-///    CONSÉQUENCE FONCTIONNELLE : une entrée dont l'écriture de shard échoue
-///    est PERDUE. Le motif d'échec l'annonçait faussement comme « mise en
-///    file » ; il est corrigé, pas la file (voir `enregistrer`).
-///
-///    MODÈLE DISPONIBLE ET NON REPRIS : `arrivee_officielle_service.dart`
-///    possède une file durable COMPLÈTE (`kArriveePendingKey`, 11 sites :
-///    écriture, relecture au démarrage, rejeu idempotent, ordre d'écriture
-///    imposé, purge). C'est exactement ce qui manque ici.
-///
-///    POURQUOI CE N'EST PAS AJOUTÉ MAINTENANT : les résultats officiels
-///    relèvent d'une conservation déjà arbitrée (§14), et ajouter un chemin
-///    d'écriture durable neuf n'est pas une correction de défaut démontré —
-///    c'est une évolution. Elle est consignée, chiffrée, au chantier §8.
+///   Forme : objet `clé de course → entrée`. Un membre non compris est
+///   recopié tel quel ; une file entièrement illisible n'est jamais écrasée.
 const String kResultatOfficielPendingKey = 'resultat_officiel_pending_v1';
 
 /// Version du format sérialisé.
@@ -515,20 +498,53 @@ const int kResultatOfficielFormatVersion = 1;
 /// Une entrée conservée sur le stockage mais jamais servie (PC-01).
 class EntreeIsoleeResultat {
   final String mois;
+
+  /// Clé de rangement actuelle sur le stockage.
   final String cle;
+
+  /// Clé sous laquelle l'entrée était rangée à l'origine.
+  final String cleOrigine;
+
+  /// D'où vient l'entrée (stockage local, sauvegarde, récupération).
+  final String provenance;
   final String motif;
 
-  /// Texte d'origine, inchangé. C'est lui qui est réécrit.
+  /// Valeur d'origine, inchangée.
   final String texteBrut;
+
+  /// `true` si l'entrée a dû quitter sa clé d'origine : elle est alors rangée
+  /// dans une enveloppe qui garde cette clé et la provenance.
+  final bool enveloppee;
 
   const EntreeIsoleeResultat({
     required this.mois,
     required this.cle,
     required this.motif,
     required this.texteBrut,
-  });
+    String? cleOrigine,
+    this.provenance = kProvenanceStockageLocal,
+    this.enveloppee = false,
+  }) : cleOrigine = cleOrigine ?? cle;
+
+  /// Texte écrit sur le stockage sous [cle].
+  String get texteStocke => enveloppee
+      ? enveloppeIsolee(
+          cleOrigine: cleOrigine,
+          provenance: provenance,
+          motif: motif,
+          texteBrut: texteBrut)
+      : texteBrut;
 
   String get empreinte => sha256.convert(utf8.encode(texteBrut)).toString();
+}
+
+String _cleIsoleeLibre(String cleOrigine, bool Function(String) prise) {
+  var libre = '#isolee:$cleOrigine';
+  var n = 1;
+  while (prise(libre)) {
+    libre = '#isolee${++n}:$cleOrigine';
+  }
+  return libre;
 }
 
 class _LectureShard {
@@ -538,14 +554,25 @@ class _LectureShard {
   final Map<String, EntreeIsoleeResultat> isolees = {};
   final Set<String> avecPerte = {};
 
-  void isoler(String mois, String cle, String texte, String motif) {
-    var libre = cle;
-    var n = 1;
-    while (isolees.containsKey(libre) || valides.containsKey(libre)) {
-      libre = '#isolee${++n}:$cle';
-    }
-    isolees[libre] = EntreeIsoleeResultat(
-        mois: mois, cle: libre, motif: motif, texteBrut: texte);
+  /// Isole une entrée. Elle garde sa clé d'origine tant que celle-ci est
+  /// libre ; sinon ([deplacer]) elle est rangée sous une clé dérivée, dans une
+  /// enveloppe qui conserve sa clé d'origine.
+  void isoler(String mois, String cleOrigine, String texte, String motif,
+      {bool deplacer = false}) {
+    final bool env = deplacer ||
+        isolees.containsKey(cleOrigine) ||
+        valides.containsKey(cleOrigine);
+    final String cle = env
+        ? _cleIsoleeLibre(cleOrigine,
+            (k) => isolees.containsKey(k) || valides.containsKey(k))
+        : cleOrigine;
+    isolees[cle] = EntreeIsoleeResultat(
+        mois: mois,
+        cle: cle,
+        cleOrigine: cleOrigine,
+        motif: motif,
+        texteBrut: texte,
+        enveloppee: env);
   }
 }
 
@@ -576,6 +603,30 @@ class ResultatOfficielRepository {
   final Map<String, Map<String, EntreeIsoleeResultat>> _isolees = {};
   final Map<String, Set<String>> _avecPerte = {};
   final Map<String, String> _moisProteges = {};
+
+  // ★ PC-01 (contrôle résiduel) — file d'attente durable.
+  //   `_fileOrigine`    : texte d'origine des entrées relues de la file.
+  //   `_fileIncomprise` : membres de la file non compris, recopiés tels quels.
+  //   `_fileIllisible`  : la file entière est illisible ; elle n'est jamais
+  //                       écrasée, et rien n'y est donc ajouté.
+  final Map<String, ({EntreeResultatOfficiel entree, String texte})>
+      _fileOrigine = {};
+  final List<MembreJson> _fileIncomprise = [];
+  bool _fileIllisible = false;
+  bool _rejeuFileEffectue = false;
+
+  /// Entrées de la file dont l'arrivée contredit celle du mois. Elles restent
+  /// en file, non servies : aucun arbitrage n'est fait à leur place.
+  final Set<String> _fileEnConflit = <String>{};
+
+  /// Clés des entrées de file en conflit avec le mois, triées.
+  List<String> get clesFileEnConflit => _fileEnConflit.toList()..sort();
+
+  /// Entrées dont l'écriture n'est pas confirmée, encore servies.
+  int get nbEnAttente => _enAttente.length;
+
+  /// `true` si la file présente sur le stockage n'a pas pu être lue.
+  bool get fileAttenteIllisible => _fileIllisible;
 
   /// Entrées présentes sur le stockage et non servies, avec leur motif.
   List<EntreeIsoleeResultat> get entreesIsolees =>
@@ -681,10 +732,7 @@ class ResultatOfficielRepository {
         _adopter(mois, lecture);
       }
       final fileBrute = prefs.getString(kResultatOfficielPendingKey);
-      if (fileBrute != null && fileBrute.isNotEmpty) {
-        final map = _decoderMapEntrees(fileBrute);
-        if (map != null) _enAttente.addAll(map);
-      }
+      if (fileBrute != null && fileBrute.isNotEmpty) _lireFile(fileBrute);
       _signalerIntegrite();
       _charge = true;
     } catch (e) {
@@ -693,6 +741,7 @@ class ResultatOfficielRepository {
     } finally {
       _chargementEnCours = null;
     }
+    await _rejouerFile();
   }
 
   void _adopter(String mois, _LectureShard lecture) {
@@ -706,9 +755,18 @@ class ResultatOfficielRepository {
   /// isolées ou des mois protégés. La purge s'en sert pour rester prudente.
   void _signalerIntegrite() {
     final int n = nbEntreesIsolees;
-    if (n == 0 && _moisProteges.isEmpty) return;
+    // ★ PC-01 (contrôle résiduel) : la file d'attente est désormais écrite.
+    //   Une file illisible ou partiellement comprise peut donc cacher un
+    //   résultat officiel : elle est signalée, plus avalée en silence (R-2).
+    final bool fileDouteuse = _fileIllisible ||
+        _fileIncomprise.isNotEmpty ||
+        _fileEnConflit.isNotEmpty;
+    if (n == 0 && _moisProteges.isEmpty && !fileDouteuse) return;
     derniereErreur = 'intégrité L1 : $n entrée(s) isolée(s), '
-        '${_moisProteges.length} mois protégé(s)';
+        '${_moisProteges.length} mois protégé(s)'
+        '${_fileIllisible ? ', file d\'attente illisible (conservée intacte)' : ''}'
+        '${_fileIncomprise.isEmpty ? '' : ', ${_fileIncomprise.length} élément(s) de file non compris (conservés)'}'
+        '${_fileEnConflit.isEmpty ? '' : ', ${_fileEnConflit.length} entrée(s) de file en conflit avec le mois (conservées, non arbitrées)'}';
     if (kDebugMode) {
       debugPrint('[ResultatOfficielRepo] $derniereErreur');
       for (final e in entreesIsolees) {
@@ -734,26 +792,75 @@ class ResultatOfficielRepository {
       if (version is num && version > kResultatOfficielFormatVersion) {
         return null;
       }
+      // Une racine qui porte autre chose que `version` et `entrees`, ou
+      // `entrees` deux fois, n'est pas comprise en entier : le mois est
+      // protégé, rien n'y est réécrit.
+      final bool enveloppe = decode['entrees'] is Map;
+      if (enveloppe &&
+          !racineJsonConforme(brut,
+              attendues: const <String>{'version', 'entrees'},
+              obligatoires: const <String>{'entrees'})) {
+        return null;
+      }
       final membres = membresObjetJson(brut,
-          sousCle: decode['entrees'] is Map ? 'entrees' : null,
+          sousCle: enveloppe ? 'entrees' : null,
           ignorer: const <String>{'version'});
       if (membres == null) return null;
 
       final out = _LectureShard();
-      final vues = <String, int>{};
+      final parCle = <String, List<MembreJson>>{};
       for (final m in membres) {
-        vues[m.cle] = (vues[m.cle] ?? 0) + 1;
+        parCle.putIfAbsent(m.cle, () => <MembreJson>[]).add(m);
       }
-      final rang = <String, int>{};
-      for (final m in membres) {
-        final int r = rang[m.cle] = (rang[m.cle] ?? 0) + 1;
-        if (r < vues[m.cle]!) {
-          // Clé répétée : seule la dernière occurrence peut être servie.
-          out.isoler(mois, '#doublon$r:${m.cle}', m.texte, 'clé répétée');
+      // 1. Entrées déjà isolées sous une clé dérivée : relues telles quelles.
+      for (final e in parCle.entries) {
+        if (e.value.length != 1 || !e.key.startsWith('#')) continue;
+        final m = e.value.single;
+        final env = lireEnveloppeIsolee(m.texte);
+        out.isolees[m.cle] = env == null
+            ? EntreeIsoleeResultat(
+                mois: mois,
+                cle: m.cle,
+                motif: 'entrée isolée, forme antérieure',
+                texteBrut: m.texte)
+            : EntreeIsoleeResultat(
+                mois: mois,
+                cle: m.cle,
+                cleOrigine: env.cleOrigine,
+                provenance: env.provenance,
+                motif: env.motif,
+                texteBrut: env.texteBrut,
+                enveloppee: true);
+      }
+      // 2. Les autres.
+      for (final e in parCle.entries) {
+        final occ = e.value;
+        if (occ.length == 1) {
+          if (e.key.startsWith('#')) continue;
+          final String? motif = _motifIsolement(occ.single, mois, out);
+          if (motif != null) out.isoler(mois, e.key, occ.single.texte, motif);
           continue;
         }
-        final String? motif = _motifIsolement(m, mois, out);
-        if (motif != null) out.isoler(mois, m.cle, m.texte, motif);
+        // Clé répétée. Le décodeur standard ne garderait que la dernière
+        // occurrence : ce serait choisir à la place de la donnée.
+        final bool identiques = !e.key.startsWith('#') &&
+            occ.every((m) => m.texte == occ.first.texte);
+        if (identiques) {
+          final String? motif = _motifIsolement(occ.last, mois, out);
+          if (motif != null) out.isoler(mois, e.key, occ.last.texte, motif);
+          for (var i = 0; i < occ.length - 1; i++) {
+            out.isoler(mois, e.key, occ[i].texte,
+                'clé répétée, contenu identique',
+                deplacer: true);
+          }
+        } else {
+          for (final m in occ) {
+            out.isoler(mois, e.key, m.texte,
+                'clé répétée, contenus différents : aucune occurrence '
+                'n\'est choisie',
+                deplacer: true);
+          }
+        }
       }
       return out;
     } catch (e) {
@@ -767,8 +874,25 @@ class ResultatOfficielRepository {
   /// Range l'entrée parmi les valides et rend `null`, ou rend le motif de
   /// son isolement.
   String? _motifIsolement(MembreJson m, String mois, _LectureShard out) {
-    if (identitePrecisionPerdue(m.texte)) {
-      return 'identité : précision perdue avant décodage (E10-R1)';
+    // Contrôles sur le TEXTE, avant décodage : le décodeur arrondit un
+    // littéral trop précis et ne garde que la dernière occurrence d'un champ
+    // répété. Les clés sont comparées une fois décodées.
+    final String? defaut = defautIdentiteTexte(m.texte,
+        champsEntiers: const <String>{'numReunion', 'numCourse'},
+        champsUniques: const <String>{'date'});
+    if (defaut != null) return defaut;
+    final champs = membresObjetJson(m.texte);
+    if (champs != null) {
+      final vus = <String>{};
+      for (final c in champs) {
+        if (!vus.add(c.cle)) {
+          return 'champ « ${c.cle} » porté plusieurs fois : aucune '
+              'occurrence n\'est choisie';
+        }
+        if (c.cle == 'arriveeGroupes' && nombreAltereDansTexte(c.texte)) {
+          return 'arrivée : numéro altéré avant décodage (E10-R1)';
+        }
+      }
     }
     Object? v;
     try {
@@ -803,22 +927,191 @@ class ResultatOfficielRepository {
     return null;
   }
 
-  Map<String, EntreeResultatOfficiel>? _decoderMapEntrees(String brut) {
+  // ── File d'attente durable ──────────────────────────────────────────────
+
+  static const Set<String> _kChampsEntiers = <String>{'numReunion', 'numCourse'};
+  static const Set<String> _kChampsUniques = <String>{'date'};
+
+  /// Relit la file. Un membre non compris est gardé tel quel ; une file
+  /// entièrement illisible est signalée par [fileAttenteIllisible] et n'est
+  /// jamais écrasée.
+  void _lireFile(String brut) {
+    List<MembreJson>? membres;
     try {
-      final decode = jsonDecode(brut);
-      if (decode is! Map) return null;
-      final out = <String, EntreeResultatOfficiel>{};
-      decode.forEach((k, v) {
-        if (v is! Map) return;
-        final e = EntreeResultatOfficiel.fromJson(Map<String, dynamic>.from(v),
-            courseKeyFallback: '$k');
-        // ★ PC-01 : même règle de concordance que pour un mois.
-        if (e != null && e.identite.courseKey == '$k') out['$k'] = e;
-      });
-      return out;
+      if (jsonDecode(brut) is Map) membres = membresObjetJson(brut);
     } catch (_) {
-      return null;
+      membres = null;
     }
+    if (membres == null) {
+      _fileIllisible = true;
+      return;
+    }
+    final nb = <String, int>{};
+    for (final m in membres) {
+      nb[m.cle] = (nb[m.cle] ?? 0) + 1;
+    }
+    for (final m in membres) {
+      EntreeResultatOfficiel? e;
+      if (nb[m.cle] == 1 &&
+          defautIdentiteTexte(m.texte,
+                  champsEntiers: _kChampsEntiers,
+                  champsUniques: _kChampsUniques) ==
+              null) {
+        try {
+          final Object? v = jsonDecode(m.texte);
+          if (v is Map) {
+            e = EntreeResultatOfficiel.fromJson(Map<String, dynamic>.from(v),
+                courseKeyFallback: m.cle);
+          }
+        } catch (_) {
+          e = null;
+        }
+      }
+      // Même règle de concordance que pour un mois.
+      if (e != null && e.identite.courseKey == m.cle) {
+        _enAttente[m.cle] = e;
+        _fileOrigine[m.cle] = (entree: e, texte: m.texte);
+      } else {
+        _fileIncomprise.add(m);
+      }
+    }
+  }
+
+  /// Écrit la file. `false` si elle n'a pas pu l'être.
+  Future<bool> _persisterFile() async {
+    if (_fileIllisible) return false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (_enAttente.isEmpty && _fileIncomprise.isEmpty) {
+        if (!prefs.getKeys().contains(kResultatOfficielPendingKey)) return true;
+        return prefs.remove(kResultatOfficielPendingKey);
+      }
+      final sb = StringBuffer('{');
+      var premier = true;
+      void ajouter(String cle, String texte) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb
+          ..write(jsonEncode(cle))
+          ..write(':')
+          ..write(texte);
+      }
+
+      for (final e in _enAttente.entries) {
+        final o = _fileOrigine[e.key];
+        ajouter(
+            e.key,
+            o != null && identical(o.entree, e.value)
+                ? o.texte
+                : jsonEncode(e.value.toJson()));
+      }
+      for (final m in _fileIncomprise) {
+        ajouter(m.cle, m.texte);
+      }
+      sb.write('}');
+      return prefs.setString(kResultatOfficielPendingKey, sb.toString());
+    } catch (e) {
+      derniereErreur = 'file d\'attente : $e';
+      return false;
+    }
+  }
+
+  Future<bool> _mettreEnFile(String cle, EntreeResultatOfficiel entree) =>
+      _serialiser(() async {
+        _enAttente[cle] = entree;
+        return _persisterFile();
+      });
+
+  /// Écrit une entrée venue de la file. `false` si elle y reste.
+  Future<bool> _rejouerUne(EntreeResultatOfficiel e) async {
+    final mois = e.identite.mois;
+    final cle = e.identite.courseKey;
+    if (mois == null) return false;
+    if (_moisProteges.containsKey(mois)) {
+      _enAttente.putIfAbsent(cle, () => e);
+      return false;
+    }
+    _enAttente.remove(cle);
+    if (_shards[mois]?[cle] != null) {
+      // Une entrée est déjà conservée : les règles d'écriture s'appliquent
+      // (identique, enrichissement, conflit signalé).
+      final r = await enregistrer(entree: e);
+      if (r.statut == StatutEcritureResultat.conflitDefinitif) {
+        // Le mois reste servi. La version en file n'est ni servie ni jetée.
+        _enAttente[cle] = e;
+        _fileEnConflit.add(cle);
+        return false;
+      }
+      if (r.statut == StatutEcritureResultat.echecEcriture) {
+        _enAttente.putIfAbsent(cle, () => e);
+        return false;
+      }
+      _fileOrigine.remove(cle);
+      return true;
+    }
+    // Entrée absente : écrite telle qu'elle a été mise en file.
+    if (await _ecrireDansShard(mois, cle, e)) {
+      _fileOrigine.remove(cle);
+      return true;
+    }
+    _enAttente[cle] = e;
+    return false;
+  }
+
+  /// Une entrée attend en file pour cette course : son écriture est retentée
+  /// avant toute nouvelle écriture, puis elle quitte la file si elle réussit.
+  Future<void> _retenterEnAttente(String mois, String cle) async {
+    final attente = _enAttente[cle];
+    if (attente == null || _moisProteges.containsKey(mois)) return;
+    final enMemoire = _shards[mois]?[cle];
+    // Une autre version occupe le mois : conflit, laissé tel quel.
+    if (enMemoire != null && !identical(enMemoire, attente)) return;
+    if (!await _ecrireDansShard(mois, cle, attente)) return;
+    _enAttente.remove(cle);
+    _fileOrigine.remove(cle);
+    await _serialiser(_persisterFile);
+  }
+
+  /// Rejoue la file une fois par processus.
+  Future<void> _rejouerFile() async {
+    if (_rejeuFileEffectue || _fileIllisible || _enAttente.isEmpty) return;
+    _rejeuFileEffectue = true;
+    try {
+      for (final e in _enAttente.values.toList(growable: false)) {
+        await _rejouerUne(e);
+      }
+      await _serialiser(_persisterFile);
+      _signalerIntegrite();
+    } catch (e) {
+      derniereErreur = 'rejeu de la file : $e';
+    }
+  }
+
+  /// Range parmi les isolées du mois une version non servie. `false` si elle
+  /// y figure déjà.
+  bool _isoler(
+    String mois, {
+    required String cleOrigine,
+    required String texte,
+    required String motif,
+    required String provenance,
+  }) {
+    final zone = _isolees.putIfAbsent(mois, () => {});
+    if (zone.values
+        .any((x) => x.cleOrigine == cleOrigine && x.texteBrut == texte)) {
+      return false;
+    }
+    final String cle = _cleIsoleeLibre(cleOrigine,
+        (k) => zone.containsKey(k) || (_shards[mois]?.containsKey(k) ?? false));
+    zone[cle] = EntreeIsoleeResultat(
+        mois: mois,
+        cle: cle,
+        cleOrigine: cleOrigine,
+        provenance: provenance,
+        motif: motif,
+        texteBrut: texte,
+        enveloppee: true);
+    return true;
   }
 
   // ── Lecture d'une course ────────────────────────────────────────────────
@@ -889,6 +1182,7 @@ class ResultatOfficielRepository {
 
     final mois = identite.mois!;
     final cle = identite.courseKey;
+    await _retenterEnAttente(mois, cle);
     final existante = _shards[mois]?[cle] ?? _enAttente[cle];
 
     late final EntreeResultatOfficiel aEcrire;
@@ -945,27 +1239,19 @@ class ResultatOfficielRepository {
     }
 
     final ok = await _ecrireDansShard(mois, cle, aEcrire);
+    // ★ PC-01 (LR-07, LR-15) : une écriture échouée ne perd plus l'entrée.
+    //   Elle est mise en file durable et rejouée au prochain chargement.
+    final bool enFile = ok ? false : await _mettreEnFile(cle, aEcrire);
     return ResultatEcritureResultat(
       ok ? statut : StatutEcritureResultat.echecEcriture,
       courseKey: cle,
-      // ★ R21 §8 — LE MOTIF DISAIT UNE CHOSE FAUSSE.
-      //
-      //   Il annonçait « entrée mise en file ». Mesuré : la file
-      //   `_enAttente` n'a AUCUN écrivain, dans aucune version de l'historique
-      //   (`git log -S "_enAttente["` ne remonte que des déclarations), et
-      //   aucune écriture de `kResultatOfficielPendingKey` n'a jamais existé
-      //   (`git log -S "setString(kResultatOfficielPendingKey"` : vide).
-      //   Un échec de persistance ne mettait donc RIEN en file : l'entrée
-      //   était perdue, et le motif affirmait le contraire.
-      //
-      //   Le motif est corrigé pour décrire l'état réel. La FILE DURABLE
-      //   elle-même n'est PAS ajoutée ici : ce serait du code neuf, non
-      //   demandé, et la conservation des résultats officiels relève d'une
-      //   décision déjà validée. L'anomalie est consignée au chantier §8.
       motif: ok
           ? null
-          : 'échec de persistance : entrée NON conservée '
-              '(aucune file durable — anomalie §8 documentée)',
+          : enFile
+              ? 'échec de persistance : entrée conservée en file d\'attente '
+                  'durable, rejouée au prochain chargement'
+              : 'échec de persistance : entrée conservée en mémoire '
+                  'seulement (file d\'attente non écrite)',
     );
   }
 
@@ -1075,16 +1361,16 @@ class ResultatOfficielRepository {
   void _ecarterIsoleeHomonyme(String mois, String cle) {
     final isolee = _isolees[mois]?.remove(cle);
     if (isolee == null) return;
-    var libre = '#isolee:$cle';
-    var n = 1;
-    while (_isolees[mois]!.containsKey(libre)) {
-      libre = '#isolee${++n}:$cle';
-    }
-    _isolees[mois]![libre] = EntreeIsoleeResultat(
+    final zone = _isolees[mois]!;
+    final String libre = _cleIsoleeLibre(isolee.cleOrigine, zone.containsKey);
+    zone[libre] = EntreeIsoleeResultat(
         mois: mois,
         cle: libre,
+        cleOrigine: isolee.cleOrigine,
+        provenance: isolee.provenance,
         motif: isolee.motif,
-        texteBrut: isolee.texteBrut);
+        texteBrut: isolee.texteBrut,
+        enveloppee: true);
   }
 
   Future<T> _serialiser<T>(Future<T> Function() action) {
@@ -1125,7 +1411,7 @@ class ResultatOfficielRepository {
                 : jsonEncode(e.value.toJson()));
       }
       for (final i in (_isolees[mois] ?? const {}).values) {
-        ajouter(i.cle, i.texteBrut);
+        ajouter(i.cle, i.texteStocke);
       }
       sb.write('}}');
       final ok = await prefs.setString(cleStockageMois(mois), sb.toString());
@@ -1163,6 +1449,15 @@ class ResultatOfficielRepository {
       'shards': shards,
       'enAttente':
           _enAttente.values.map((e) => e.toJson()).toList(growable: false),
+      // ★ PC-01 (LR-18) : ce que la file porte sans être compris suit la
+      //   sauvegarde, texte intact.
+      if (_fileIncomprise.isNotEmpty)
+        'enAttenteNonComprise': <Map<String, String>>[
+          for (final m in _fileIncomprise)
+            <String, String>{'cle': m.cle, 'texte': m.texte},
+        ],
+      if (_fileIllisible)
+        'fileIllisible': prefs.getString(kResultatOfficielPendingKey),
     };
   }
 
@@ -1247,6 +1542,9 @@ class ResultatOfficielRepository {
               doublons++;
             }
           } else {
+            // Divergence : règle validée — la locale reste, le conflit est
+            // nommé, rien n'est écrit. La version de la sauvegarde demeure
+            // dans le fichier de sauvegarde.
             conflits.add(e.key);
           }
         }
@@ -1254,21 +1552,19 @@ class ResultatOfficielRepository {
         //   ni servie, ni réattribuée, ni perdue. Elle rejoint la zone
         //   isolée du mois, texte intact, sans toucher aux entrées saines.
         for (final iso in lecture.isolees.values) {
-          final zone = _isolees.putIfAbsent(mois, () => {});
-          if (zone.values.any((x) => x.texteBrut == iso.texteBrut)) continue;
-          var libre = iso.cle;
-          var n = 1;
-          while (zone.containsKey(libre) ||
-              _shards[mois]!.containsKey(libre)) {
-            libre = '#isolee${++n}:${iso.cle}';
-          }
-          zone[libre] = EntreeIsoleeResultat(
-              mois: mois,
-              cle: libre,
+          final String provenance = !iso.enveloppee
+              ? kProvenanceSauvegarde
+              : iso.provenance.contains(kProvenanceSauvegarde)
+                  ? iso.provenance
+                  : '${iso.provenance}, via $kProvenanceSauvegarde';
+          if (_isoler(mois,
+              cleOrigine: iso.cleOrigine,
+              texte: iso.texteBrut,
               motif: iso.motif,
-              texteBrut: iso.texteBrut);
-          isolees++;
-          moisTouches.add(mois);
+              provenance: provenance)) {
+            isolees++;
+            moisTouches.add(mois);
+          }
         }
       }
 
@@ -1277,6 +1573,47 @@ class ResultatOfficielRepository {
         if (!await _persisterShard(mois)) nonEcrits++;
       }
       nonEcrits += moisBloques.length;
+
+      // ★ PC-01 (LR-08) : la file d'attente de la sauvegarde est reprise.
+      //   Avant, elle était exportée mais jamais relue.
+      final fileSauvegarde = backup['enAttente'];
+      if (fileSauvegarde is List && fileSauvegarde.isNotEmpty) {
+        for (final item in fileSauvegarde) {
+          if (item is! Map) continue;
+          EntreeResultatOfficiel? e;
+          try {
+            e = EntreeResultatOfficiel.fromJson(
+                Map<String, dynamic>.from(item),
+                courseKeyFallback: '');
+          } catch (_) {
+            e = null;
+          }
+          if (e == null) continue;
+          if (await _rejouerUne(e)) ajoutees++;
+        }
+        await _serialiser(_persisterFile);
+      }
+      final nonComprise = backup['enAttenteNonComprise'];
+      if (nonComprise is List && nonComprise.isNotEmpty) {
+        var ajout = false;
+        for (final item in nonComprise) {
+          if (item is! Map) continue;
+          final cle = item['cle'];
+          final texte = item['texte'];
+          if (cle is! String || texte is! String || texte.isEmpty) continue;
+          try {
+            jsonDecode(texte);
+          } catch (_) {
+            continue; // pas un texte JSON : l'écrire corromprait la file
+          }
+          if (_fileIncomprise.any((m) => m.cle == cle && m.texte == texte)) {
+            continue;
+          }
+          _fileIncomprise.add(MembreJson(cle, texte));
+          ajout = true;
+        }
+        if (ajout && !await _serialiser(_persisterFile)) nonEcrits++;
+      }
       _signalerIntegrite();
 
       return ResultatRestaurationResultats(
@@ -1313,6 +1650,11 @@ class ResultatOfficielRepository {
     _isolees.clear();
     _avecPerte.clear();
     _moisProteges.clear();
+    _fileOrigine.clear();
+    _fileIncomprise.clear();
+    _fileEnConflit.clear();
+    _fileIllisible = false;
+    _rejeuFileEffectue = false;
     _charge = false;
     dernierEcritureConfirmee = true;
     derniereErreur = null;
@@ -1326,6 +1668,11 @@ class ResultatOfficielRepository {
     _isolees.clear();
     _avecPerte.clear();
     _moisProteges.clear();
+    _fileOrigine.clear();
+    _fileIncomprise.clear();
+    _fileEnConflit.clear();
+    _fileIllisible = false;
+    _rejeuFileEffectue = false;
     _charge = false;
   }
 }
