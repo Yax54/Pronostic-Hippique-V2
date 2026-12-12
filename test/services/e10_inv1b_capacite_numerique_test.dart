@@ -259,14 +259,24 @@ void main() {
     expect(jsonDecode('6.9999999999999999'), 7.0,
         reason: '★ idem pour la borne inférieure');
 
-    //   ⚠️ CE N'EST PAS UN DÉFAUT DE `identiteDepuisContenu`. C'est une limite
-    //      de la représentation binaire IEEE-754, antérieure à toute lecture.
-    //      `identiteDepuisContenu` rend donc ici 7, ce qui EST la valeur
-    //      qu'elle a reçue : la fonction ne fabrique rien.
-    final IdentiteCoursePmu? id = _id('7.0000000000000001', '14');
-    expect(id?.numReunion, 7,
-        reason: '★ la fonction rend la valeur qu\'elle a REÇUE (7.0) : elle '
-            'n\'invente pas la différence perdue par le décodeur');
+    //   ★ RECTIFICATION DU 12/12/2026 (É10 renforcée, E10-R1, PC-13).
+    //
+    //   Jusqu'au commit `ca52eba`, cette contre-épreuve FIXAIT la limite :
+    //   elle attendait `numReunion == 7`, parce qu'une validation placée après
+    //   `jsonDecode` ne peut pas voir la précision déjà perdue. Les deux
+    //   constats ci-dessus restent vrais et restent vérifiés.
+    //
+    //   La limite est désormais levée À LA BONNE FRONTIÈRE : le contrôle
+    //   `identitePrecisionPerdue` s'exerce sur le TEXTE du contenu, avant
+    //   décodage. L'ancienne assertion est donc inversée, sur demande
+    //   explicite ; sa preuve d'origine reste dans l'historique git et dans
+    //   `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`.
+    expect(_id('7.0000000000000001', '14'), isNull,
+        reason: '★ le texte ne désigne PAS la réunion 7 : aucune identité');
+    expect(_id('6.9999999999999999', '14'), isNull,
+        reason: '★ idem pour la borne inférieure');
+    expect(_id('7.0', '14')?.numReunion, 7,
+        reason: '★ témoin : un entier exact écrit `7.0` reste accepté');
 
     //   Contre-exemple mesuré qui BORNE la limite : 14.000000000000001 ne
     //   s'arrondit pas à 14, et reste correctement refusé (fractionnaire).
@@ -286,8 +296,10 @@ void main() {
     //   CE QU'ELLE NE PEUT PAS     : retrouver une précision détruite avant
     //                                sa première instruction.
     //
-    //   Résolution possible seulement en modifiant la désérialisation
-    //   (décodage du texte brut) — §4 l'interdit sans décision utilisateur.
+    //   Résolution possible seulement en contrôlant le texte brut — §4
+    //   l'interdisait sans décision utilisateur. Décision rendue le
+    //   12/12/2026 (E10-R1) : le décodeur n'est PAS réécrit ; un contrôle du
+    //   texte des seuls champs d'identité précède le décodage (ID-35).
     expect(jsonDecode('7.0000000000000001') == jsonDecode('7.0'), isTrue,
         reason: '★ MESURÉ : deux contenus distincts rendent une valeur '
             'identique avant toute lecture par la fonction');

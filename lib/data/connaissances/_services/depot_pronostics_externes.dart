@@ -43,6 +43,7 @@ import 'package:flutter/foundation.dart';
 import '../_adapters/pont_elo.dart';
 import '../_core/depot.dart';
 import '../_core/identifiants.dart' as ident;
+import '../../../utils/entier_identite.dart';
 
 /// Une source externe de pronostic. L'énumération est fermée : ajouter une
 /// source est une décision métier, pas un effet de bord technique.
@@ -430,8 +431,11 @@ class DepotPronosticsExternes {
         if ('${b['dateCourse'] ?? ''}' != dateCourse.substring(0, 10)) {
           continue;
         }
-        if ((b['reunion'] as num?)?.toInt() != reunion) continue;
-        if ((b['course'] as num?)?.toInt() != course) continue;
+        // ★ É10 renforcée / PC-01 (E10-11, E10-R1) : comparaison STRICTE.
+        //   Avant, `7.5` était tronqué en 7 et la ligne servie pour R7.
+        if (identitePrecisionPerdue(c)) continue;
+        if (entierIdentiteStrict(b['reunion']) != reunion) continue;
+        if (entierIdentiteStrict(b['course']) != course) continue;
         out.add(<String, Object?>{
           for (final e in b.entries) '${e.key}': e.value,
         });

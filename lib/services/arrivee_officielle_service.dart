@@ -115,6 +115,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/date_utils.dart' show dateDepuisCourseKey;
+import '../utils/membres_json.dart';
 
 // ─── Constantes de persistance ──────────────────────────────────────────────
 
@@ -427,6 +428,25 @@ class ArriveeOfficielleService {
   /// à un redémarrage (correctif 2).
   final Map<String, EntreeArrivee> _enAttente = {};
 
+  // ★ É10 renforcée / PC-01 (NA-05, E10-13) — préservation.
+  //
+  //   `_rejetees`     : entrées présentes sur le stockage mais non servies
+  //                     (rangs inexploitables, mois incohérent…). Leur texte
+  //                     d'origine est conservé et réécrit tel quel.
+  //   `_moisProteges` : mois dont le contenu entier est illisible (format
+  //                     plus récent, corruption). Aucune écriture ne les
+  //                     remplace ; les entrées nouvelles restent en file.
+  final Map<String, Map<String, String>> _rejetees = {};
+  final Map<String, String> _moisProteges = {};
+
+  /// Nombre d'entrées conservées sur le stockage sans être servies.
+  int get nbEntreesRejeteesConservees =>
+      _rejetees.values.fold(0, (s, m) => s + m.length);
+
+  /// Mois illisibles, protégés contre tout écrasement.
+  Map<String, String> get moisProteges =>
+      Map<String, String>.unmodifiable(_moisProteges);
+
   /// État public, en lecture seule, pour l'audit et les écrans de diagnostic.
   String? derniereErreur;
   bool dernierEcritureConfirmee = true;
@@ -478,11 +498,21 @@ class ArriveeOfficielleService {
         illisibles.add(cle);
         continue;
       }
-      final shard = _decoderShard(prefs.getString(cle), mois, rejets: rejets);
+      final bruts = <String, String>{};
+      final shard = _decoderShard(prefs.getString(cle), mois,
+          rejets: rejets, brutsRejetes: bruts);
       if (shard == null) {
         illisibles.add(cle);
+        // ★ PC-01 (NA-05) : illisible ne veut pas dire vide.
+        _moisProteges[mois] = 'contenu indécodable ou de format plus récent';
       } else {
         _shards[mois] = shard;
+        _moisProteges.remove(mois);
+        if (bruts.isEmpty) {
+          _rejetees.remove(mois);
+        } else {
+          _rejetees[mois] = bruts;
+        }
         lues++;
       }
     }
@@ -530,11 +560,21 @@ class ArriveeOfficielleService {
           illisibles.add(cle);
           continue;
         }
-        final shard = _decoderShard(prefs.getString(cle), mois, rejets: rejets);
+        final bruts = <String, String>{};
+        final shard = _decoderShard(prefs.getString(cle), mois,
+            rejets: rejets, brutsRejetes: bruts);
         if (shard == null) {
           illisibles.add(cle);
+          // ★ PC-01 (NA-05) : illisible ne veut pas dire vide.
+          _moisProteges[mois] = 'contenu indécodable ou de format plus récent';
         } else {
           _shards[mois] = shard;
+          _moisProteges.remove(mois);
+          if (bruts.isEmpty) {
+            _rejetees.remove(mois);
+          } else {
+            _rejetees[mois] = bruts;
+          }
           lues++;
         }
       }
@@ -998,14 +1038,36 @@ class ArriveeOfficielleService {
     final prefs = await SharedPreferences.getInstance();
     final cle = cleStockageMois(mois);
 
-    // Le contenu déjà présent sur le disque pour ce mois est conservé : on
-    // n'écrase jamais une arrivée confirmée par une absence.
+    // ★ PC-01 (NA-05) : un mois illisible n'est PAS un mois vide. On refuse
+    //   de le remplacer ; l'appelant garde ses entrées en file d'attente.
+    final String? protege = _moisProteges[mois];
+    if (protege != null) {
+      erreurs.add('$mois : mois protégé ($protege), écriture refusée');
+      return false;
+    }
+
+    // Fusion avec le shard existant : on n'écrase jamais les autres courses
+    // du même mois.
     final fusion = <String, EntreeArrivee>{
       ...?_shards[mois],
       ...entrees,
     };
 
-    final String? b64 = _encoderShard(fusion);
+    // Une entrée rejetée occupe la clé d'une entrée légitime : elle est
+    // conservée sous un nom dérivé, texte intact.
+    final rejetees = <String, String>{...?_rejetees[mois]};
+    for (final k in entrees.keys) {
+      final brut = rejetees.remove(k);
+      if (brut == null) continue;
+      var libre = '#isolee:$k';
+      var n = 1;
+      while (rejetees.containsKey(libre)) {
+        libre = '#isolee${++n}:$k';
+      }
+      rejetees[libre] = brut;
+    }
+
+    final String? b64 = _encoderShard(fusion, rejetees);
     if (b64 == null) {
       erreurs.add('$mois : encodage impossible');
       return false;
@@ -1017,7 +1079,8 @@ class ArriveeOfficielleService {
         erreurs.add('$mois : setString a retourné false');
         return false;
       }
-      // Relecture de contrôle : on ne déclare écrit que ce qui est relisible.
+      // Relecture de contrôle : la confirmation n'est acquise que si le
+      // contenu relu est celui qui a été écrit.
       final relu = prefs.getString(cle);
       if (relu == null || relu.isEmpty) {
         erreurs.add('$mois : écriture non relisible');
@@ -1029,6 +1092,11 @@ class ArriveeOfficielleService {
       }
 
       _shards[mois] = fusion;
+      if (rejetees.isEmpty) {
+        _rejetees.remove(mois);
+      } else {
+        _rejetees[mois] = rejetees;
+      }
       return true;
     } catch (e) {
       erreurs.add('$mois : $e');
@@ -1037,16 +1105,34 @@ class ArriveeOfficielleService {
   }
 
   /// Sérialise un shard en base64(gzip(json)). `null` en cas d'échec.
-  String? _encoderShard(Map<String, EntreeArrivee> entrees) {
+  String? _encoderShard(
+    Map<String, EntreeArrivee> entrees, [
+    Map<String, String> rejetees = const <String, String>{},
+  ]) {
     try {
+      // Texte identique à `jsonEncode({'v': …, 'arrivees': {…}})` quand il
+      // n'y a aucune entrée rejetée ; sinon leurs textes d'origine suivent.
       final cles = entrees.keys.toList()..sort();
-      final payload = <String, dynamic>{
-        'v': kArriveeFormatVersion,
-        'arrivees': {
-          for (final k in cles) k: entrees[k]!._toJsonShard(),
-        },
-      };
-      final bytes = utf8.encode(jsonEncode(payload));
+      final sb = StringBuffer('{"v":$kArriveeFormatVersion,"arrivees":{');
+      var premier = true;
+      for (final k in cles) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb
+          ..write(jsonEncode(k))
+          ..write(':')
+          ..write(jsonEncode(entrees[k]!._toJsonShard()));
+      }
+      for (final r in rejetees.entries) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb
+          ..write(jsonEncode(r.key))
+          ..write(':')
+          ..write(r.value);
+      }
+      sb.write('}}');
+      final bytes = utf8.encode(sb.toString());
       return base64Encode(gzip.encode(bytes));
     } catch (e) {
       derniereErreur = 'encodage : $e';
@@ -1066,6 +1152,7 @@ class ArriveeOfficielleService {
     String? b64,
     String mois, {
     List<String>? rejets,
+    Map<String, String>? brutsRejetes,
   }) {
     if (b64 == null || b64.isEmpty) return null;
     try {
@@ -1073,39 +1160,70 @@ class ArriveeOfficielleService {
       final j = json.decode(jsonStr);
       if (j is! Map) return null;
 
+      // Format plus récent que celui que cette version sait lire : le mois
+      // n'est pas interprété. Il est PROTÉGÉ par l'appelant (PC-01).
       final version = j['v'];
-      if (version is num && version.toInt() > kArriveeFormatVersion) {
-        // Version future : on ne l'interprète pas, on ne la détruit pas.
+      if (version is num && version > kArriveeFormatVersion) {
         return null;
       }
 
-      final arrivees = j['arrivees'];
-      if (arrivees is! Map) return null;
+      if (j['arrivees'] is! Map) return null;
+      final membres = membresObjetJson(jsonStr, sousCle: 'arrivees');
+      if (membres == null) return null;
+
+      // ★ PC-01 : le TEXTE d'une entrée non servie est gardé pour être
+      //   réécrit tel quel. Rien n'est effacé parce qu'incompris.
+      void garder(String cle, String texte) {
+        if (brutsRejetes == null) return;
+        var libre = cle;
+        var n = 1;
+        while (brutsRejetes.containsKey(libre)) {
+          libre = '#isolee${++n}:$cle';
+        }
+        brutsRejetes[libre] = texte;
+      }
+
+      final dernier = <String, int>{};
+      for (var i = 0; i < membres.length; i++) {
+        dernier[membres[i].cle] = i;
+      }
 
       final out = <String, EntreeArrivee>{};
-      for (final e in arrivees.entries) {
-        final courseKey = e.key;
-        if (courseKey is! String) {
-          rejets?.add('$mois : clé non textuelle');
+      for (var i = 0; i < membres.length; i++) {
+        final courseKey = membres[i].cle;
+        final texte = membres[i].texte;
+        if (dernier[courseKey] != i) {
+          rejets?.add('$mois : clé répétée $courseKey');
+          garder('#doublon:$courseKey', texte);
           continue;
         }
-        final v = e.value;
+        if (courseKey.startsWith('#')) {
+          // Entrée déjà isolée lors d'une écriture antérieure.
+          rejets?.add('$mois : entrée isolée conservée $courseKey');
+          garder(courseKey, texte);
+          continue;
+        }
+        Object? v;
+        try {
+          v = json.decode(texte);
+        } catch (_) {
+          v = null;
+        }
         if (v is! Map) {
           rejets?.add('$mois : valeur non map pour $courseKey');
+          garder(courseKey, texte);
           continue;
         }
 
         final rangs = lireOrdreArrivee(v['rangs']);
         if (rangs == null) {
-          // ← LE CAS DU TEST U2 : une entrée à rangs vides (ou invalides)
-          //   était jetée en silence. Elle est désormais COMPTÉE.
           rejets?.add('$mois : rangs inexploitables pour $courseKey');
-          continue; // entrée invalide ignorée, pas inventée
+          garder(courseKey, texte);
+          continue; // entrée non servie, non inventée, CONSERVÉE
         }
-        // Une entrée rangée sous un autre mois que celui de sa clé est
-        // incohérente : elle est ignorée plutôt que déplacée d'office.
         if (moisDepuisCourseKey(courseKey) != mois) {
           rejets?.add('$mois : mois incohérent pour $courseKey');
+          garder(courseKey, texte);
           continue;
         }
 
@@ -1240,12 +1358,41 @@ class ArriveeOfficielleService {
           illisibles++;
           continue;
         }
-        final shardSauvegarde = _decoderShard(valeur, mois);
+        final brutsSauvegarde = <String, String>{};
+        final shardSauvegarde =
+            _decoderShard(valeur, mois, brutsRejetes: brutsSauvegarde);
         if (shardSauvegarde == null) {
           illisibles++;
+          // Un mois illisible de la SAUVEGARDE est ignoré, pas inventé : il
+          // reste dans le fichier de sauvegarde, et l'écrire ici bloquerait
+          // ensuite toute écriture légitime de ce mois (test L0-7c).
           continue;
         }
         lus++;
+
+        // ★ PC-01 : les entrées non servies de la sauvegarde sont conservées
+        //   dans le mois, texte intact, sans toucher aux entrées saines.
+        if (brutsSauvegarde.isNotEmpty && !_moisProteges.containsKey(mois)) {
+          final ok = await _serialiser(() async {
+            final zone = _rejetees.putIfAbsent(mois, () => <String, String>{});
+            var ajout = false;
+            for (final r in brutsSauvegarde.entries) {
+              if (zone.containsValue(r.value)) continue;
+              var libre = r.key;
+              var n = 1;
+              while (zone.containsKey(libre) ||
+                  (_shards[mois]?.containsKey(libre) ?? false)) {
+                libre = '#isolee${++n}:${r.key}';
+              }
+              zone[libre] = r.value;
+              ajout = true;
+            }
+            if (!ajout) return true;
+            return _ecrireMois(
+                mois, const <String, EntreeArrivee>{}, <String>[]);
+          });
+          if (!ok) moisNonEcrits++;
+        }
 
         final local = _shards[mois] ?? <String, EntreeArrivee>{};
         final aAjouter = <EntreeArrivee>[];
@@ -1359,6 +1506,8 @@ class ArriveeOfficielleService {
     }
     _shards.clear();
     _enAttente.clear();
+    _rejetees.clear();
+    _moisProteges.clear();
     _charge = true;
     return effacees;
   }
@@ -1369,6 +1518,8 @@ class ArriveeOfficielleService {
   void viderMemoireSeulement() {
     _shards.clear();
     _enAttente.clear();
+    _rejetees.clear();
+    _moisProteges.clear();
     _charge = false;
     _chargementEnCours = null;
     _rejeuFileEffectue = false;

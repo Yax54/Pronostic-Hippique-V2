@@ -55,6 +55,7 @@ import 'resolution_gain_ticket_pmu.dart'
         TicketAGainResoudre,
         resoudreGainTicketDepuisDonnees;
 import 'resultat_officiel_repository.dart';
+import '../utils/entier_identite.dart';
 import '../data/connaissances/_adapters/pont_elo.dart';
 import '../data/connaissances/_core/depot.dart'
     show DepotConnaissances, PronosticConserve, decoderJsonTolerant;
@@ -849,37 +850,15 @@ IdentiteCoursePmu? identiteDepuisContenu(String contenu) {
   //      `double` (`[MESURÉ]` : `9223372036854775807.0 == 9223372036854775808.0`
   //      vaut `true`) et doit donc être refusé — on ne peut pas le distinguer,
   //      donc on ne peut pas le convertir sans risque.
-  final int numR;
-  final int numC;
-  if (reunionBrute is int) {
-    numR = reunionBrute;
-  } else {
-    //   `2^63` = borne haute EXCLUSIVE des `int` signés 64 bits. En `double`,
-    //   elle est exactement représentable ; `2^63 - 1` ne l'est pas (il
-    //   s'arrondit à `2^63`), ce qui rend la comparaison stricte correcte.
-    const double kLimiteInt = 9223372036854775808.0; // 2^63
-    final double v = reunionBrute.toDouble();
-    if (!v.isFinite ||
-        v != v.truncateToDouble() ||
-        v < -kLimiteInt ||
-        v >= kLimiteInt) {
-      return null;
-    }
-    numR = v.toInt();
-  }
-  if (courseBrute is int) {
-    numC = courseBrute;
-  } else {
-    const double kLimiteInt = 9223372036854775808.0; // 2^63
-    final double v = courseBrute.toDouble();
-    if (!v.isFinite ||
-        v != v.truncateToDouble() ||
-        v < -kLimiteInt ||
-        v >= kLimiteInt) {
-      return null;
-    }
-    numC = v.toInt();
-  }
+  //   La règle est portée par `entierIdentiteStrict` (une seule
+  //   implémentation, partagée avec L1 et le dépôt des pronostics externes).
+  final int? numR = entierIdentiteStrict(reunionBrute);
+  final int? numC = entierIdentiteStrict(courseBrute);
+  if (numR == null || numC == null) return null;
+  // ★ E10-R1 : un littéral plus précis qu'un double (`7.0000000000000001`)
+  //   est arrondi par le décodeur AVANT toute validation. Le contrôle se
+  //   fait donc sur le texte.
+  if (identitePrecisionPerdue(contenu)) return null;
   if (dateBrute is! String) return null;
 
   final morceaux = dateBrute.trim().split('-');

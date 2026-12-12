@@ -191,6 +191,10 @@ enum MotifPurge {
   /// S3 = annulée MAIS L0 présente une arrivée. (R6)
   contradictionS3L0,
 
+  /// La date de la colonne et la date portée par le contenu désignent deux
+  /// journées différentes : aucune preuve ne peut être attribuée (E10-12).
+  dateContradictoire,
+
   // ── Conservations par absence de preuve ────────────────────────────────
   /// S3 sans information de statut. (R9)
   absenceDePreuve,
@@ -1384,6 +1388,18 @@ class PurgePronosticsSqlite {
     // Identité : indispensable pour consulter S2 et S4.
     final identite = _identiteDepuisCandidat(c);
     if (identite == null) return refus(MotifPurge.erreurLectureLigne);
+
+    // ★ É10 renforcée / PC-01 (E10-12) — DATE CONTRADICTOIRE.
+    //
+    //   La preuve d'annulation est cherchée à la date de la COLONNE, puis
+    //   rapprochée par (réunion, course) de l'identité du CONTENU. Si les deux
+    //   dates diffèrent, la preuve trouvée concerne une autre journée : elle
+    //   ne prouve rien pour cette ligne. On conserve et on le dit.
+    if (identite.date.year != date.year ||
+        identite.date.month != date.month ||
+        identite.date.day != date.day) {
+      return refus(MotifPurge.dateContradictoire);
+    }
 
     // S2 — dépôt local des résultats officiels.
     //

@@ -64,10 +64,14 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/date_utils.dart' show dateDepuisCourseKey;
+import '../utils/entier_identite.dart';
+import '../utils/membres_json.dart';
 import 'gain_calculator.dart' show RapportPmu;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -308,18 +312,32 @@ class EntreeResultatOfficiel {
     required String courseKeyFallback,
   }) {
     // Identité : reconstruite depuis les champs, à défaut depuis la clé.
+    // ★ É10 renforcée / PC-01 (E10-08, E10-09) — IDENTITÉ STRICTE.
+    //
+    //   Avant : `(x as num?)?.toInt()` tronquait 7.5 en 7 et saturait 1e20 ;
+    //   une identité invalide était REMPLACÉE par celle de la clé de
+    //   rangement, ce qui servait le contenu d'une course sous l'identité
+    //   d'une autre.
+    //
+    //   Désormais : si le contenu porte une identité, elle doit être
+    //   strictement valide, sinon l'entrée n'est pas lue. La clé ne sert de
+    //   repli que pour une entrée qui ne porte AUCUN champ d'identité.
     IdentiteCoursePmu? identite;
     final d = j['date'];
-    final numR = (j['numReunion'] as num?)?.toInt();
-    final numC = (j['numCourse'] as num?)?.toInt();
-    if (d is String && d.length == 8) {
-      identite = IdentiteCoursePmu.construire(
-        date: IdentiteCoursePmu.depuisCourseKey('R1C1_$d')?.date,
-        numReunion: numR,
-        numCourse: numC,
-      );
+    final bool porteUneIdentite = j.containsKey('numReunion') ||
+        j.containsKey('numCourse') ||
+        j.containsKey('date');
+    if (porteUneIdentite) {
+      if (d is String && d.length == 8) {
+        identite = IdentiteCoursePmu.construire(
+          date: IdentiteCoursePmu.depuisCourseKey('R1C1_$d')?.date,
+          numReunion: entierIdentiteStrict(j['numReunion']),
+          numCourse: entierIdentiteStrict(j['numCourse']),
+        );
+      }
+    } else {
+      identite = IdentiteCoursePmu.depuisCourseKey(courseKeyFallback);
     }
-    identite ??= IdentiteCoursePmu.depuisCourseKey(courseKeyFallback);
     if (identite == null) return null;
 
     List<List<int>>? groupes;
@@ -334,7 +352,7 @@ class EntreeResultatOfficiel {
         }
         final nums = <int>[];
         for (final n in groupe) {
-          final v = n is num ? n.toInt() : int.tryParse('$n');
+          final v = n is num ? entierIdentiteStrict(n) : int.tryParse('$n');
           if (v == null) {
             ok = false;
             break;
@@ -494,6 +512,43 @@ const int kResultatOfficielFormatVersion = 1;
 /// (backtesting, Martingale) et les écrans lisent donc la MÊME donnée
 /// officielle, et une seule récupération réseau sert à tous. C'est la
 /// condition d'unicité du moteur financier (point 8 de l'arbitrage).
+/// Une entrée conservée sur le stockage mais jamais servie (PC-01).
+class EntreeIsoleeResultat {
+  final String mois;
+  final String cle;
+  final String motif;
+
+  /// Texte d'origine, inchangé. C'est lui qui est réécrit.
+  final String texteBrut;
+
+  const EntreeIsoleeResultat({
+    required this.mois,
+    required this.cle,
+    required this.motif,
+    required this.texteBrut,
+  });
+
+  String get empreinte => sha256.convert(utf8.encode(texteBrut)).toString();
+}
+
+class _LectureShard {
+  final Map<String, EntreeResultatOfficiel> valides = {};
+  final Map<String, ({EntreeResultatOfficiel entree, String texte})> origine =
+      {};
+  final Map<String, EntreeIsoleeResultat> isolees = {};
+  final Set<String> avecPerte = {};
+
+  void isoler(String mois, String cle, String texte, String motif) {
+    var libre = cle;
+    var n = 1;
+    while (isolees.containsKey(libre) || valides.containsKey(libre)) {
+      libre = '#isolee${++n}:$cle';
+    }
+    isolees[libre] = EntreeIsoleeResultat(
+        mois: mois, cle: libre, motif: motif, texteBrut: texte);
+  }
+}
+
 class ResultatOfficielRepository {
   ResultatOfficielRepository._();
   static final ResultatOfficielRepository instance =
@@ -504,6 +559,35 @@ class ResultatOfficielRepository {
 
   /// Entrées dont l'écriture n'a pas été confirmée. Jamais abandonnées.
   final Map<String, EntreeResultatOfficiel> _enAttente = {};
+
+  // ★ É10 renforcée / PC-01 — préservation des données d'origine.
+  //
+  //   `_origine`  : texte d'origine de chaque entrée servie, pour la réécrire
+  //                 à l'identique tant qu'elle n'a pas changé.
+  //   `_isolees`  : entrées présentes sur le stockage mais NON servies (clé,
+  //                 identité ou mois contradictoires, contenu illisible). Leur
+  //                 texte est conservé et réécrit tel quel.
+  //   `_avecPerte`: entrées servies dont une partie n'a pas été comprise ;
+  //                 elles ne sont jamais réécrites sous une forme appauvrie.
+  //   `_moisProteges` : mois dont le contenu entier est illisible ; aucune
+  //                 écriture ne les remplace.
+  final Map<String, Map<String, ({EntreeResultatOfficiel entree, String texte})>>
+      _origine = {};
+  final Map<String, Map<String, EntreeIsoleeResultat>> _isolees = {};
+  final Map<String, Set<String>> _avecPerte = {};
+  final Map<String, String> _moisProteges = {};
+
+  /// Entrées présentes sur le stockage et non servies, avec leur motif.
+  List<EntreeIsoleeResultat> get entreesIsolees =>
+      List<EntreeIsoleeResultat>.unmodifiable(
+          _isolees.values.expand((m) => m.values));
+
+  int get nbEntreesIsolees =>
+      _isolees.values.fold(0, (s, m) => s + m.length);
+
+  /// Mois dont le contenu est illisible et que rien ne remplacera.
+  Map<String, String> get moisProteges =>
+      Map<String, String>.unmodifiable(_moisProteges);
 
   bool _charge = false;
   Future<void>? _chargementEnCours;
@@ -587,19 +671,21 @@ class ResultatOfficielRepository {
         if (mois == null) continue;
         final brut = prefs.getString(cle);
         if (brut == null || brut.isEmpty) continue;
-        final shard = _decoderShard(brut, mois);
-        if (shard == null) {
-          derniereErreur = 'shard $cle indécodable';
+        final lecture = _lireShard(brut, mois);
+        if (lecture == null) {
+          // ★ PC-01 (E10-13) : un mois illisible n'est PAS un mois vide. Il
+          //   est protégé : aucune écriture ne le remplacera.
+          _moisProteges[mois] = 'contenu indécodable ou de format plus récent';
           continue;
         }
-        _shards[mois] = shard;
+        _adopter(mois, lecture);
       }
-      // File d'attente : miroir du disque.
       final fileBrute = prefs.getString(kResultatOfficielPendingKey);
       if (fileBrute != null && fileBrute.isNotEmpty) {
         final map = _decoderMapEntrees(fileBrute);
         if (map != null) _enAttente.addAll(map);
       }
+      _signalerIntegrite();
       _charge = true;
     } catch (e) {
       derniereErreur = '$e';
@@ -609,20 +695,66 @@ class ResultatOfficielRepository {
     }
   }
 
-  Map<String, EntreeResultatOfficiel>? _decoderShard(String brut, String mois) {
+  void _adopter(String mois, _LectureShard lecture) {
+    _shards[mois] = lecture.valides;
+    _origine[mois] = lecture.origine;
+    _avecPerte[mois] = lecture.avecPerte;
+    if (lecture.isolees.isNotEmpty) _isolees[mois] = lecture.isolees;
+  }
+
+  /// Renseigne [derniereErreur] quand le stockage contient des entrées
+  /// isolées ou des mois protégés. La purge s'en sert pour rester prudente.
+  void _signalerIntegrite() {
+    final int n = nbEntreesIsolees;
+    if (n == 0 && _moisProteges.isEmpty) return;
+    derniereErreur = 'intégrité L1 : $n entrée(s) isolée(s), '
+        '${_moisProteges.length} mois protégé(s)';
+    if (kDebugMode) {
+      debugPrint('[ResultatOfficielRepo] $derniereErreur');
+      for (final e in entreesIsolees) {
+        debugPrint('[ResultatOfficielRepo]   isolée ${e.mois}/${e.cle} : ${e.motif}');
+      }
+    }
+  }
+
+  /// Lit le texte d'un mois. Rend `null` si le mois entier est illisible.
+  ///
+  /// ★ PC-01 — trois règles :
+  ///   • une entrée n'est SERVIE que si sa clé de rangement, l'identité
+  ///     qu'elle porte et le mois de stockage concordent (E10-08, E10-10) ;
+  ///   • une entrée non servie est ISOLÉE : son texte d'origine est conservé
+  ///     tel quel et réécrit tel quel (E10-13) ;
+  ///   • le contrôle de précision s'exerce sur le texte, avant décodage
+  ///     (E10-R1).
+  _LectureShard? _lireShard(String brut, String mois) {
     try {
       final decode = jsonDecode(brut);
       if (decode is! Map) return null;
-      // Le shard est `{version, entrees: {courseKey: {...}}}`. On déballe
-      // `entrees` S'IL EST PRÉSENT ; sinon on retombe sur une map plate, ce
-      // qui garde lisibles les shards d'un format antérieur.
-      final source = decode['entrees'] is Map ? decode['entrees'] as Map : decode;
-      final out = <String, EntreeResultatOfficiel>{};
-      source.forEach((k, v) {
-        if (v is! Map) return;
-        final e = _entreeDepuisMap(Map<String, dynamic>.from(v), '$k');
-        if (e != null) out['$k'] = e;
-      });
+      final version = decode['version'];
+      if (version is num && version > kResultatOfficielFormatVersion) {
+        return null;
+      }
+      final membres = membresObjetJson(brut,
+          sousCle: decode['entrees'] is Map ? 'entrees' : null,
+          ignorer: const <String>{'version'});
+      if (membres == null) return null;
+
+      final out = _LectureShard();
+      final vues = <String, int>{};
+      for (final m in membres) {
+        vues[m.cle] = (vues[m.cle] ?? 0) + 1;
+      }
+      final rang = <String, int>{};
+      for (final m in membres) {
+        final int r = rang[m.cle] = (rang[m.cle] ?? 0) + 1;
+        if (r < vues[m.cle]!) {
+          // Clé répétée : seule la dernière occurrence peut être servie.
+          out.isoler(mois, '#doublon$r:${m.cle}', m.texte, 'clé répétée');
+          continue;
+        }
+        final String? motif = _motifIsolement(m, mois, out);
+        if (motif != null) out.isoler(mois, m.cle, m.texte, motif);
+      }
       return out;
     } catch (e) {
       if (kDebugMode) {
@@ -632,6 +764,45 @@ class ResultatOfficielRepository {
     }
   }
 
+  /// Range l'entrée parmi les valides et rend `null`, ou rend le motif de
+  /// son isolement.
+  String? _motifIsolement(MembreJson m, String mois, _LectureShard out) {
+    if (identitePrecisionPerdue(m.texte)) {
+      return 'identité : précision perdue avant décodage (E10-R1)';
+    }
+    Object? v;
+    try {
+      v = jsonDecode(m.texte);
+    } catch (_) {
+      return 'valeur indécodable';
+    }
+    if (v is! Map) return 'valeur non objet';
+    EntreeResultatOfficiel? e;
+    try {
+      e = EntreeResultatOfficiel.fromJson(Map<String, dynamic>.from(v),
+          courseKeyFallback: m.cle);
+    } catch (_) {
+      e = null;
+    }
+    if (e == null) return 'identité absente, invalide ou illisible (E10-09)';
+    if (e.identite.courseKey != m.cle) {
+      return 'clé de rangement ≠ identité portée '
+          '${e.identite.courseKey} (E10-08)';
+    }
+    if (e.identite.mois != mois) {
+      return 'mois de stockage ≠ mois de l\'identité (E10-10)';
+    }
+    out.valides[m.cle] = e;
+    out.origine[m.cle] = (entree: e, texte: m.texte);
+    final rj = v['rapports'];
+    final sp = v['statutsPartants'];
+    final bool perte = (rj is List ? rj.length : 0) != e.rapports.length ||
+        (v['arriveeGroupes'] != null && e.arriveeGroupes == null) ||
+        (sp is Map ? sp.length : 0) != (e.statutsPartants?.length ?? 0);
+    if (perte) out.avecPerte.add(m.cle);
+    return null;
+  }
+
   Map<String, EntreeResultatOfficiel>? _decoderMapEntrees(String brut) {
     try {
       final decode = jsonDecode(brut);
@@ -639,18 +810,15 @@ class ResultatOfficielRepository {
       final out = <String, EntreeResultatOfficiel>{};
       decode.forEach((k, v) {
         if (v is! Map) return;
-        final e = _entreeDepuisMap(Map<String, dynamic>.from(v), '$k');
-        if (e != null) out['$k'] = e;
+        final e = EntreeResultatOfficiel.fromJson(Map<String, dynamic>.from(v),
+            courseKeyFallback: '$k');
+        // ★ PC-01 : même règle de concordance que pour un mois.
+        if (e != null && e.identite.courseKey == '$k') out['$k'] = e;
       });
       return out;
     } catch (_) {
       return null;
     }
-  }
-
-  EntreeResultatOfficiel? _entreeDepuisMap(
-      Map<String, dynamic> map, String cle) {
-    return EntreeResultatOfficiel.fromJson(map, courseKeyFallback: cle);
   }
 
   // ── Lecture d'une course ────────────────────────────────────────────────
@@ -670,7 +838,11 @@ class ResultatOfficielRepository {
     final mois = identite.mois;
     if (mois == null) return null;
     final cle = identite.courseKey;
-    return _shards[mois]?[cle] ?? _enAttente[cle];
+    final e = _shards[mois]?[cle] ?? _enAttente[cle];
+    // ★ PC-01 (E10-08) : une donnée officielle n'est jamais servie sous une
+    //   identité différente de celle qu'elle porte.
+    if (e == null || e.identite != identite) return null;
+    return e;
   }
 
   /// `true` si une entrée exploitable est conservée pour cette course.
@@ -869,10 +1041,50 @@ class ResultatOfficielRepository {
     EntreeResultatOfficiel entree,
   ) {
     return _serialiser(() async {
+      // ★ PC-01 (E10-13) — AUCUN FAUX SUCCÈS, AUCUN ÉCRASEMENT.
+      final String? protege = _moisProteges[mois];
+      if (protege != null) {
+        dernierEcritureConfirmee = false;
+        derniereErreur = 'mois $mois protégé ($protege) : écriture refusée, '
+            'contenu d\'origine conservé';
+        return false;
+      }
+      if (entree.identite.courseKey != cle || entree.identite.mois != mois) {
+        dernierEcritureConfirmee = false;
+        derniereErreur = 'écriture refusée : clé $cle ou mois $mois '
+            'incohérent avec ${entree.identite.courseKey}';
+        return false;
+      }
+      if ((_avecPerte[mois]?.contains(cle) ?? false) &&
+          !identical(_origine[mois]?[cle]?.entree, entree)) {
+        dernierEcritureConfirmee = false;
+        derniereErreur = 'écriture refusée : $cle porte des éléments '
+            'illisibles qu\'une réécriture effacerait';
+        return false;
+      }
+      _ecarterIsoleeHomonyme(mois, cle);
       _shards.putIfAbsent(mois, () => <String, EntreeResultatOfficiel>{});
       _shards[mois]![cle] = entree;
       return _persisterShard(mois);
     });
+  }
+
+  /// Une entrée isolée occupe la clé qu'une entrée légitime doit prendre :
+  /// elle est conservée dans le même mois sous un nom dérivé, texte intact.
+  /// La donnée saine n'est ni bloquée ni écrasée par la donnée incohérente.
+  void _ecarterIsoleeHomonyme(String mois, String cle) {
+    final isolee = _isolees[mois]?.remove(cle);
+    if (isolee == null) return;
+    var libre = '#isolee:$cle';
+    var n = 1;
+    while (_isolees[mois]!.containsKey(libre)) {
+      libre = '#isolee${++n}:$cle';
+    }
+    _isolees[mois]![libre] = EntreeIsoleeResultat(
+        mois: mois,
+        cle: libre,
+        motif: isolee.motif,
+        texteBrut: isolee.texteBrut);
   }
 
   Future<T> _serialiser<T>(Future<T> Function() action) {
@@ -883,15 +1095,40 @@ class ResultatOfficielRepository {
 
   Future<bool> _persisterShard(String mois) async {
     try {
+      if (_moisProteges.containsKey(mois)) {
+        dernierEcritureConfirmee = false;
+        derniereErreur = 'mois $mois protégé : écriture refusée';
+        return false;
+      }
       final prefs = await SharedPreferences.getInstance();
-      final contenu = <String, dynamic>{
-        'version': kResultatOfficielFormatVersion,
-        'entrees': {
-          for (final e in _shards[mois]!.entries) e.key: e.value.toJson(),
-        },
-      };
-      final ok =
-          await prefs.setString(cleStockageMois(mois), jsonEncode(contenu));
+      // ★ PC-01 (E10-13) : le texte est composé entrée par entrée. Une entrée
+      //   inchangée depuis sa lecture, ou isolée, est réécrite À L'IDENTIQUE.
+      final sb = StringBuffer(
+          '{"version":$kResultatOfficielFormatVersion,"entrees":{');
+      var premier = true;
+      void ajouter(String cle, String texte) {
+        if (!premier) sb.write(',');
+        premier = false;
+        sb
+          ..write(jsonEncode(cle))
+          ..write(':')
+          ..write(texte);
+      }
+
+      final origine = _origine[mois];
+      for (final e in (_shards[mois] ?? const {}).entries) {
+        final o = origine?[e.key];
+        ajouter(
+            e.key,
+            o != null && identical(o.entree, e.value)
+                ? o.texte
+                : jsonEncode(e.value.toJson()));
+      }
+      for (final i in (_isolees[mois] ?? const {}).values) {
+        ajouter(i.cle, i.texteBrut);
+      }
+      sb.write('}}');
+      final ok = await prefs.setString(cleStockageMois(mois), sb.toString());
       dernierEcritureConfirmee = ok;
       if (!ok) derniereErreur = 'setString($mois) a rendu false';
       return ok;
@@ -947,8 +1184,10 @@ class ResultatOfficielRepository {
       var illisibles = 0;
       var ajoutees = 0;
       var doublons = 0;
+      var isolees = 0;
       final conflits = <String>[];
       final moisTouches = <String>{};
+      final moisBloques = <String>{};
 
       for (final entry in brut.entries) {
         final cle = '${entry.key}';
@@ -962,17 +1201,31 @@ class ResultatOfficielRepository {
           illisibles++;
           continue;
         }
-        final shard = _decoderShard(contenu, mois);
-        if (shard == null) {
+        if (_moisProteges.containsKey(mois)) {
+          // Le mois local est illisible : on n'y écrit rien.
+          moisBloques.add(mois);
+          continue;
+        }
+        final lecture = _lireShard(contenu, mois);
+        if (lecture == null) {
           illisibles++;
+          // Un mois illisible de la SAUVEGARDE est ignoré, pas inventé : il
+          // reste dans le fichier de sauvegarde, et l'écrire ici bloquerait
+          // ensuite toute écriture légitime de ce mois.
           continue;
         }
         lus++;
         _shards.putIfAbsent(mois, () => <String, EntreeResultatOfficiel>{});
-        for (final e in shard.entries) {
+        _origine.putIfAbsent(mois, () => {});
+        for (final e in lecture.valides.entries) {
           final locale = _shards[mois]![e.key];
           if (locale == null) {
+            _ecarterIsoleeHomonyme(mois, e.key);
             _shards[mois]![e.key] = e.value;
+            _origine[mois]![e.key] = lecture.origine[e.key]!;
+            if (lecture.avecPerte.contains(e.key)) {
+              _avecPerte.putIfAbsent(mois, () => <String>{}).add(e.key);
+            }
             ajoutees++;
             moisTouches.add(mois);
             continue;
@@ -983,6 +1236,11 @@ class ResultatOfficielRepository {
           if (memeArrivee) {
             final fusion = _fusionnerRapports(locale, e.value);
             if (fusion.ajouts > 0 || fusion.misesAJour > 0) {
+              if (_avecPerte[mois]?.contains(e.key) ?? false) {
+                // Réécrire appauvrirait l'entrée locale : on la laisse.
+                conflits.add(e.key);
+                continue;
+              }
               _shards[mois]![e.key] = fusion.entree;
               moisTouches.add(mois);
             } else {
@@ -992,12 +1250,34 @@ class ResultatOfficielRepository {
             conflits.add(e.key);
           }
         }
+        // ★ PC-01 (E10-08) : une entrée incohérente de la sauvegarde n'est
+        //   ni servie, ni réattribuée, ni perdue. Elle rejoint la zone
+        //   isolée du mois, texte intact, sans toucher aux entrées saines.
+        for (final iso in lecture.isolees.values) {
+          final zone = _isolees.putIfAbsent(mois, () => {});
+          if (zone.values.any((x) => x.texteBrut == iso.texteBrut)) continue;
+          var libre = iso.cle;
+          var n = 1;
+          while (zone.containsKey(libre) ||
+              _shards[mois]!.containsKey(libre)) {
+            libre = '#isolee${++n}:${iso.cle}';
+          }
+          zone[libre] = EntreeIsoleeResultat(
+              mois: mois,
+              cle: libre,
+              motif: iso.motif,
+              texteBrut: iso.texteBrut);
+          isolees++;
+          moisTouches.add(mois);
+        }
       }
 
       var nonEcrits = 0;
       for (final mois in moisTouches) {
         if (!await _persisterShard(mois)) nonEcrits++;
       }
+      nonEcrits += moisBloques.length;
+      _signalerIntegrite();
 
       return ResultatRestaurationResultats(
         succes: true,
@@ -1007,6 +1287,7 @@ class ResultatOfficielRepository {
         entreesDejaPresentes: doublons,
         conflits: conflits,
         moisNonEcrits: nonEcrits,
+        entreesIsolees: isolees,
       );
     } catch (e) {
       return ResultatRestaurationResultats.echec('$e');
@@ -1028,6 +1309,10 @@ class ResultatOfficielRepository {
     }
     _shards.clear();
     _enAttente.clear();
+    _origine.clear();
+    _isolees.clear();
+    _avecPerte.clear();
+    _moisProteges.clear();
     _charge = false;
     dernierEcritureConfirmee = true;
     derniereErreur = null;
@@ -1037,6 +1322,10 @@ class ResultatOfficielRepository {
   void oublierChargementPourTest() {
     _shards.clear();
     _enAttente.clear();
+    _origine.clear();
+    _isolees.clear();
+    _avecPerte.clear();
+    _moisProteges.clear();
     _charge = false;
   }
 }
@@ -1053,6 +1342,9 @@ class ResultatRestaurationResultats {
   final int entreesDejaPresentes;
   final List<String> conflits;
   final int moisNonEcrits;
+
+  /// Entrées incohérentes de la sauvegarde, conservées sans être servies.
+  final int entreesIsolees;
   final String? erreur;
 
   ResultatRestaurationResultats({
@@ -1063,6 +1355,7 @@ class ResultatRestaurationResultats {
     this.entreesDejaPresentes = 0,
     this.conflits = const [],
     this.moisNonEcrits = 0,
+    this.entreesIsolees = 0,
     this.erreur,
   });
 
@@ -1076,5 +1369,6 @@ class ResultatRestaurationResultats {
       'shardsLus=$shardsLus, illisibles=$shardsIllisibles, '
       'ajoutees=$entreesAjoutees, doublons=$entreesDejaPresentes, '
       'conflits=${conflits.length}, moisNonEcrits=$moisNonEcrits'
+      '${entreesIsolees == 0 ? '' : ', isolees=$entreesIsolees'}'
       '${erreur == null ? '' : ', erreur=$erreur'})';
 }
