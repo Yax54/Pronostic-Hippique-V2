@@ -670,9 +670,20 @@ class _StatistiquesComparativesPanelState
         //      course dont le résultat est conservé en L1 par la chaîne
         //      financière. Voir `arriveeOfficiellePourIdentite`.
         final IdentiteCoursePmu? identite = c.resolution.identite;
-        final List<List<int>>? arrivee = identite == null
+        // ★ E10-06 : les deux sources sont lues et comparées. L'arrivée
+        //   retenue est celle d'avant (L0 d'abord) ; une contradiction ou une
+        //   différence de profondeur est COMPTÉE et affichée.
+        final LectureArriveeOfficielle? lectureArrivee = identite == null
             ? null
-            : st.arriveeOfficiellePourIdentite(identite);
+            : StatistiquesComparatives.lireArriveeOfficielle(identite);
+        final List<List<int>>? arrivee = lectureArrivee?.arrivee;
+        final String? cleConcordance = lectureArrivee == null
+            ? null
+            : StatistiquesComparatives.libelleConcordance(
+                lectureArrivee.concordance);
+        if (cleConcordance != null) {
+          situations[cleConcordance] = (situations[cleConcordance] ?? 0) + 1;
+        }
         if (!c.identiteResolue) {
           final String motif = 'identité PMU non rapprochable '
               '(${c.motifRapprochement.name})';
@@ -1467,7 +1478,8 @@ class _StatistiquesComparativesPanelState
             _ligne(
               'TOP ${e.key} : T₀ ${e.value.perfPmuT0.toStringAsFixed(3)} → '
               'T−10 ${e.value.perfPmuT10.toStringAsFixed(3)} '
-              '(${e.value.nbT10MeilleureQueT0}/${e.value.nbAppariees})',
+              '(${e.value.nbT10MeilleureQueT0}/${e.value.nbAppariees})'
+              ' · IC 95 % ${StatistiquesComparatives.bornesWilson95(e.value.nbT10MeilleureQueT0, e.value.nbAppariees)}',
               '',
             ),
       ],
@@ -1516,17 +1528,30 @@ class _StatistiquesComparativesPanelState
           _ligne(
             '   · IA + PMU meilleure',
             '${a.profondeursAmeliorees[e.key] ?? 0} / ${e.value}'
-            '${e.value > 0 ? " (${((a.profondeursAmeliorees[e.key] ?? 0) / e.value * 100).toStringAsFixed(1)} %)" : ""}',
+            '${e.value > 0 ? " (${((a.profondeursAmeliorees[e.key] ?? 0) / e.value * 100).toStringAsFixed(1)} %)" : ""}'
+            ' · IC 95 % ${StatistiquesComparatives.bornesWilson95(a.profondeursAmeliorees[e.key] ?? 0, e.value)}',
             couleur: Colors.lightGreenAccent,
           ),
           _ligne(
             '   · IA + PMU moins bonne',
-            '${a.profondeursDefavorables[e.key] ?? 0} / ${e.value}',
+            '${a.profondeursDefavorables[e.key] ?? 0} / ${e.value}'
+            ' · IC 95 % ${StatistiquesComparatives.bornesWilson95(a.profondeursDefavorables[e.key] ?? 0, e.value)}',
             couleur: Colors.orangeAccent,
           ),
           _ligne(
             '   · sans différence',
             '${a.profondeursInchangees[e.key] ?? 0} / ${e.value}',
+          ),
+          // ★ E10-07 : zéro mesuré, non évaluable, indisponible et cohorte
+          //   vide sont quatre états distincts, nommés.
+          _ligne(
+            '   · état de la mesure',
+            StatistiquesComparatives.libelleEtatProfondeur(
+              nbCourses: a.nbCoursesConservees,
+              examinables: a.profondeursExaminables[e.key] ?? 0,
+              mesurables: e.value,
+            ),
+            couleur: Colors.white54,
           ),
         ],
       ],
@@ -1638,13 +1663,15 @@ class _StatistiquesComparativesPanelState
           _ligne(
             '   Bénéfique',
             '${e.value.nbBenefiques} / ${e.value.nbEvalues}'
-            '${e.value.tauxBenefiques == null ? "" : " (${(e.value.tauxBenefiques! * 100).toStringAsFixed(1)} %)"}',
+            '${e.value.tauxBenefiques == null ? "" : " (${(e.value.tauxBenefiques! * 100).toStringAsFixed(1)} %)"}'
+            ' · IC 95 % ${StatistiquesComparatives.bornesWilson95(e.value.nbBenefiques, e.value.nbEvalues)}',
             couleur: Colors.lightGreenAccent,
           ),
           _ligne(
             '   Défavorable',
             '${e.value.nbDefavorables} / ${e.value.nbEvalues}'
-            '${e.value.tauxDefavorables == null ? "" : " (${(e.value.tauxDefavorables! * 100).toStringAsFixed(1)} %)"}',
+            '${e.value.tauxDefavorables == null ? "" : " (${(e.value.tauxDefavorables! * 100).toStringAsFixed(1)} %)"}'
+            ' · IC 95 % ${StatistiquesComparatives.bornesWilson95(e.value.nbDefavorables, e.value.nbEvalues)}',
             couleur: Colors.orangeAccent,
           ),
           _ligne(

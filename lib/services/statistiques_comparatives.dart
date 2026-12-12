@@ -63,6 +63,7 @@ import 'persistance_actualisation_t0.dart'
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
+import '../utils/intervalle_wilson.dart';
 import 'arrivee_officielle_service.dart';
 import 'chaine_financiere_officielle.dart' show identiteDepuisContenu;
 //   ★ AUCUN import du socle `gain_pmu_types.dart` — la garde architecturale
@@ -633,6 +634,64 @@ class ResolutionIdentitePmu {
     }
     return (identite: identites.first, motif: motif);
   }
+}
+
+/// ★ E10-06 — ce que disent ENSEMBLE les deux sources d'arrivée officielle.
+enum ConcordanceL0L1 {
+  /// Aucune des deux sources ne porte d'arrivée.
+  aucune,
+
+  /// Une seule source porte une arrivée : rien à comparer.
+  uneSeuleSource,
+
+  /// Les deux sources portent la même arrivée.
+  identiques,
+
+  /// Les deux sources portent des arrivées DIFFÉRENTES sur les places
+  /// qu'elles ont en commun.
+  contradictoires,
+
+  /// Mêmes premières places, mais L1 en connaît davantage que L0.
+  l1PlusComplete,
+
+  /// Mêmes premières places, mais L0 en connaît davantage que L1.
+  l0PlusComplete,
+}
+
+/// ★ E10-06 — lecture d'une arrivée officielle, avec sa provenance et la
+/// concordance des deux sources.
+class LectureArriveeOfficielle {
+  const LectureArriveeOfficielle({
+    required this.arrivee,
+    required this.source,
+    required this.concordance,
+  });
+
+  /// L'arrivée RETENUE (règle inchangée : L0 d'abord, L1 sinon), ou `null`.
+  final List<List<int>>? arrivee;
+
+  /// `'L0'`, `'L1'`, ou `null` si aucune arrivée n'est retenue.
+  final String? source;
+
+  final ConcordanceL0L1 concordance;
+}
+
+/// ★ E10-07 — ce qu'une profondeur (TOP k) permet de dire.
+enum EtatMesureProfondeur {
+  /// La cohorte ne contient aucune course : il n'y a rien à mesurer.
+  cohorteVide,
+
+  /// Des courses existent, mais aucune ne réunit les deux états et un
+  /// résultat officiel : la mesure est INDISPONIBLE faute de données.
+  indisponible,
+
+  /// Des courses ont été interrogées à cette profondeur, mais aucune n'a
+  /// permis de conclure (arrivée officielle trop courte) : NON ÉVALUABLE.
+  nonEvaluable,
+
+  /// Au moins une course a été mesurée. La valeur affichée — même zéro —
+  /// est une MESURE.
+  mesuree,
 }
 
 class StatistiquesComparatives {
@@ -1367,22 +1426,138 @@ class StatistiquesComparatives {
   ///     production) ; L1 ne sert que de SECONDE source, jamais de
   ///     remplacement. Aucune arrivée n'est reconstruite ni interpolée.
   /// ═══════════════════════════════════════════════════════════════════════
-  List<List<int>>? arriveeOfficiellePourIdentite(IdentiteCoursePmu identite) {
-    if (!identite.estValide) return null;
+  List<List<int>>? arriveeOfficiellePourIdentite(IdentiteCoursePmu identite) =>
+      lireArriveeOfficielle(identite).arrivee;
 
-    final List<List<int>>? l0 =
+  /// ★ E10-06 (12/12/2026) — LES DEUX SOURCES SONT LUES, ET COMPARÉES.
+  ///
+  /// Avant : dès que L0 répondait, L1 n'était pas consultée. Une divergence
+  /// entre les deux sources n'était donc ni vue, ni comptée, ni affichée.
+  ///
+  /// ⚠️ LA RÈGLE DE PRIORITÉ N'EST PAS MODIFIÉE : L0 d'abord, L1 sinon.
+  ///    L'arrivée rendue est exactement celle d'avant. Seule s'ajoute la
+  ///    CONSTATATION de la concordance. Choisir autrement en cas de
+  ///    contradiction serait une règle métier nouvelle.
+  ///
+  /// ⚠️ AUCUNE arrivée ⇒ `null`, jamais une liste vide présentée comme un
+  ///    résultat : « on ne sait pas » et « aucun cheval n'est arrivé » sont
+  ///    deux faits distincts.
+  static LectureArriveeOfficielle lireArriveeOfficielle(
+      IdentiteCoursePmu identite) {
+    if (!identite.estValide) {
+      return const LectureArriveeOfficielle(
+          arrivee: null, source: null, concordance: ConcordanceL0L1.aucune);
+    }
+    final List<List<int>>? l0Brut =
         ArriveeOfficielleService.instance.arrivee(identite.courseKey);
-    if (l0 != null && l0.isNotEmpty) return l0;
+    final List<List<int>>? l1Brut = ResultatOfficielRepository.instance
+        .entreePourIdentite(identite)
+        ?.arriveeGroupes;
+    final List<List<int>>? l0 =
+        (l0Brut != null && l0Brut.isNotEmpty) ? l0Brut : null;
+    final List<List<int>>? l1 =
+        (l1Brut != null && l1Brut.isNotEmpty) ? l1Brut : null;
 
-    final EntreeResultatOfficiel? entree =
-        ResultatOfficielRepository.instance.entreePourIdentite(identite);
-    final List<List<int>>? l1 = entree?.arriveeGroupes;
-    if (l1 != null && l1.isNotEmpty) return l1;
+    if (l0 == null && l1 == null) {
+      return const LectureArriveeOfficielle(
+          arrivee: null, source: null, concordance: ConcordanceL0L1.aucune);
+    }
+    if (l0 == null || l1 == null) {
+      return LectureArriveeOfficielle(
+        arrivee: l0 ?? l1,
+        source: l0 != null ? 'L0' : 'L1',
+        concordance: ConcordanceL0L1.uneSeuleSource,
+      );
+    }
+    return LectureArriveeOfficielle(
+      arrivee: l0,
+      source: 'L0',
+      concordance: comparerArrivees(l0, l1),
+    );
+  }
 
-    //   ★ AUCUNE arrivée ⇒ `null`, jamais une liste vide présentée comme un
-    //     résultat. « on ne sait pas » et « aucun cheval n'est arrivé » sont
-    //     deux faits distincts.
-    return null;
+  /// Compare deux arrivées place par place. À l'intérieur d'une même place,
+  /// l'ordre des ex æquo ne compte pas.
+  static ConcordanceL0L1 comparerArrivees(
+      List<List<int>> l0, List<List<int>> l1) {
+    final int communs = l0.length < l1.length ? l0.length : l1.length;
+    for (int i = 0; i < communs; i++) {
+      final List<int> a = List<int>.from(l0[i])..sort();
+      final List<int> b = List<int>.from(l1[i])..sort();
+      if (a.length != b.length) return ConcordanceL0L1.contradictoires;
+      for (int j = 0; j < a.length; j++) {
+        if (a[j] != b[j]) return ConcordanceL0L1.contradictoires;
+      }
+    }
+    if (l0.length == l1.length) return ConcordanceL0L1.identiques;
+    return l1.length > l0.length
+        ? ConcordanceL0L1.l1PlusComplete
+        : ConcordanceL0L1.l0PlusComplete;
+  }
+
+  /// Libellé d'une concordance À SIGNALER, ou `null` s'il n'y a rien à
+  /// signaler (aucune source, une seule, ou deux sources identiques).
+  static String? libelleConcordance(ConcordanceL0L1 c) {
+    switch (c) {
+      case ConcordanceL0L1.contradictoires:
+        return 'Résultat officiel : sources L0 et L1 contradictoires '
+            '(L0 retenue, règle inchangée)';
+      case ConcordanceL0L1.l1PlusComplete:
+        return 'Résultat officiel : L1 plus complète que L0 '
+            '(L0 retenue, règle inchangée)';
+      case ConcordanceL0L1.l0PlusComplete:
+        return 'Résultat officiel : L0 plus complète que L1';
+      case ConcordanceL0L1.aucune:
+      case ConcordanceL0L1.uneSeuleSource:
+      case ConcordanceL0L1.identiques:
+        return null;
+    }
+  }
+
+  /// ★ E10-07 — état d'une profondeur, à partir de trois effectifs :
+  /// courses de la cohorte, courses interrogées à cette profondeur, courses
+  /// réellement mesurées.
+  static EtatMesureProfondeur etatMesureProfondeur({
+    required int nbCourses,
+    required int examinables,
+    required int mesurables,
+  }) {
+    if (mesurables > 0) return EtatMesureProfondeur.mesuree;
+    if (examinables > 0) return EtatMesureProfondeur.nonEvaluable;
+    if (nbCourses > 0) return EtatMesureProfondeur.indisponible;
+    return EtatMesureProfondeur.cohorteVide;
+  }
+
+  static String libelleEtatProfondeur({
+    required int nbCourses,
+    required int examinables,
+    required int mesurables,
+  }) {
+    switch (etatMesureProfondeur(
+        nbCourses: nbCourses,
+        examinables: examinables,
+        mesurables: mesurables)) {
+      case EtatMesureProfondeur.mesuree:
+        return 'mesurée sur $mesurables course(s) — un zéro est une mesure';
+      case EtatMesureProfondeur.nonEvaluable:
+        return 'non évaluable : $examinables course(s) interrogée(s), '
+            'arrivée trop courte pour cette profondeur';
+      case EtatMesureProfondeur.indisponible:
+        return 'indisponible : aucune course avec les deux états et un '
+            'résultat officiel';
+      case EtatMesureProfondeur.cohorteVide:
+        return 'cohorte vide : aucune course';
+    }
+  }
+
+  /// ★ PC-09 — bornes de l'intervalle de Wilson à 95 % de `succes/effectif`,
+  /// en pourcentage. `—` si la proportion n'existe pas (effectif nul) : aucun
+  /// intervalle n'est affiché pour une proportion qui n'a pas été mesurée.
+  static String bornesWilson95(int succes, int effectif) {
+    final IntervalleProportion? ic = intervalleWilson(succes, effectif);
+    if (ic == null) return '—';
+    return '[${(ic.bas * 100).toStringAsFixed(1)} ; '
+        '${(ic.haut * 100).toStringAsFixed(1)}]';
   }
 
   /// `true` si l'arrivée officielle ne contient qu'un seul rang renseigné —
