@@ -115,6 +115,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/date_utils.dart' show dateDepuisCourseKey;
+import '../utils/conservation_divergences.dart';
 import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 
@@ -143,6 +144,12 @@ const int kArriveeFormatVersion = 1;
 ///
 /// ⚠️ Constante de PERSISTANCE : ne jamais la faire varier sans migration.
 const String kArriveePendingKey = 'arrivee_officielle_pending_v1';
+
+/// Conservation SÉPARÉE des arrivées divergentes (arbitrage du 12/12/2026).
+///
+/// Cette clé ne commence pas par [kArriveeStoragePrefix] : ce n'est pas un
+/// mois d'arrivées, elle n'est lue par aucun calcul et n'est jamais servie.
+const String kArriveeDivergencesKey = 'arrivee_officielle_divergences_v1';
 
 /// Version du format de la file d'attente.
 const int kArriveePendingVersion = 1;
@@ -231,6 +238,11 @@ class ResultatEcriture {
   final List<String> moisEchoues;
   final String? erreur;
 
+  /// Courses pour lesquelles une arrivée DIFFÉRENTE était déjà conservée.
+  /// L'arrivée conservée n'a pas été remplacée ; la version reçue est gardée
+  /// à part, jamais servie. Aucun arbitrage n'est fait.
+  final List<String> conflits;
+
   const ResultatEcriture({
     required this.succes,
     this.nbEcrites = 0,
@@ -238,12 +250,15 @@ class ResultatEcriture {
     this.moisEcrits = const [],
     this.moisEchoues = const [],
     this.erreur,
+    this.conflits = const [],
   });
 
   @override
   String toString() => 'ResultatEcriture(succes=$succes, ecrites=$nbEcrites, '
       'enAttente=$nbEnAttente, moisEcrits=${moisEcrits.length}, '
-      'moisEchoues=${moisEchoues.length}${erreur == null ? '' : ', erreur=$erreur'})';
+      'moisEchoues=${moisEchoues.length}'
+      '${conflits.isEmpty ? '' : ', conflits=${conflits.length}'}'
+      '${erreur == null ? '' : ', erreur=$erreur'})';
 }
 
 /// Rapport de réconciliation au chargement.
@@ -458,6 +473,31 @@ class ArriveeOfficielleService {
   static const String _kNoteFileIllisible =
       'file d\'attente illisible, conservée intacte (non réécrite)';
 
+  // ★ PC-01, arbitrage du 12/12/2026 — versions divergentes.
+  //   Une arrivée différente de celle déjà conservée (restauration, nouvelle
+  //   récupération, file d'attente) n'est ni servie ni perdue : elle est
+  //   gardée ici, à part. Aucun lecteur d'arrivée ne consulte ce conteneur.
+  final ConservationDivergences _divergences =
+      ConservationDivergences(kArriveeDivergencesKey);
+
+  /// Versions divergentes conservées. Diagnostic uniquement.
+  List<VersionDivergente> get versionsDivergentes => _divergences.versions;
+  int get nbVersionsDivergentes => _divergences.nb;
+
+  Future<IssueConservation> _conserverDivergence(
+    EntreeArrivee e, {
+    required String provenance,
+    required String motif,
+    String? texteBrut,
+  }) =>
+      _divergences.conserver(
+        cleOrigine: e.courseKey,
+        provenance: provenance,
+        motif: motif,
+        texteBrut: texteBrut ?? jsonEncode(e._toJsonShard()),
+        signature: 'rangs:${jsonEncode(e.rangs)}',
+      );
+
   /// Nombre d'entrées conservées sur le stockage sans être servies.
   int get nbEntreesRejeteesConservees =>
       _rejetees.values.fold(0, (s, m) => s + m.length);
@@ -566,6 +606,7 @@ class ArriveeOfficielleService {
   Future<void> _chargerInterne() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _divergences.charger();
       final cles = await enumererClesSurStockage();
       var lues = 0;
       final illisibles = <String>[];
@@ -648,8 +689,24 @@ class ArriveeOfficielleService {
           for (final e in decodees.values) {
             final mois = e.mois;
             if (mois == null) continue;
-            // Déjà écrite dans un shard confirmé → rien à rejouer.
-            if (_shards[mois]?.containsKey(e.courseKey) ?? false) continue;
+            // Déjà écrite dans un shard confirmé → rien à rejouer. Si la
+            // version en file en diffère, elle est conservée à part au lieu
+            // d'être abandonnée.
+            final dansLeMois = _shards[mois]?[e.courseKey];
+            if (dansLeMois != null) {
+              if (!memeArrivee(dansLeMois.rangs, e.rangs)) {
+                final issue = await _conserverDivergence(e,
+                    provenance: 'file d\'attente',
+                    motif: 'arrivée en file différente de l\'arrivée '
+                        'conservée (conflit non arbitré)');
+                // Conservation impossible : l'entrée reste en file plutôt
+                // que d'être perdue. Elle n'est pas servie (le mois prime).
+                if (issue == IssueConservation.echec) {
+                  _enAttente[e.courseKey] = e;
+                }
+              }
+              continue;
+            }
             _enAttente[e.courseKey] = e;
             reprises++;
           }
@@ -859,6 +916,48 @@ class ArriveeOfficielleService {
       final erreurs = <String>[];
       var ecrites = 0;
 
+      // ★ Arbitrage du 12/12/2026 — UNE ARRIVÉE CONSERVÉE N'EST JAMAIS
+      //   REMPLACÉE PAR UNE AUTRE. Mesuré avant correction : une seconde
+      //   écriture divergente prenait la place de la première, sans trace.
+      //   Désormais l'arrivée conservée reste seule servie, la version reçue
+      //   est gardée à part, et le conflit est nommé. Rien n'est tranché.
+      final conflits = <String>[];
+      var fileAllegee = false;
+      for (final mois in parMois.keys.toList()) {
+        final groupe = parMois[mois]!;
+        for (final k in groupe.keys.toList()) {
+          final existante = _shards[mois]?[k] ?? _enAttente[k];
+          if (existante == null ||
+              memeArrivee(existante.rangs, groupe[k]!.rangs)) {
+            continue;
+          }
+          final refusee = groupe.remove(k)!;
+          conflits.add(k);
+          final issue = await _conserverDivergence(refusee,
+              provenance: 'récupération',
+              motif: 'arrivée différente de l\'arrivée conservée '
+                  '(conflit non arbitré)');
+          if (issue == IssueConservation.echec) {
+            erreurs.add('$k : version divergente NON conservée');
+          } else if (identical(_enAttente[k], refusee)) {
+            // Venue de la file et désormais conservée à part : elle quitte
+            // la file (ni doublon, ni rejeu sans fin).
+            _enAttente.remove(k);
+            fileAllegee = true;
+          }
+        }
+        if (groupe.isEmpty) parMois.remove(mois);
+      }
+      if (parMois.isEmpty) {
+        if (fileAllegee) await _persisterFile(_enAttente, erreurs);
+        return ResultatEcriture(
+          succes: erreurs.isEmpty,
+          nbEnAttente: _enAttente.length,
+          conflits: conflits,
+          erreur: erreurs.isEmpty ? null : erreurs.join(' | '),
+        );
+      }
+
       // ── ÉTAPE 1 : file d'attente AVANT toute écriture de shard ─────────────
       // Si cette étape échoue, on n'écrit AUCUN shard : mieux vaut ne rien
       // écrire que d'écrire sans file de secours. Les entrées restent en
@@ -883,6 +982,7 @@ class ArriveeOfficielleService {
           nbEnAttente: _enAttente.length,
           moisEcrits: const [],
           moisEchoues: parMois.keys.toList(),
+          conflits: conflits,
           erreur: 'file d\'attente non écrite — aucun shard écrit : '
               '${erreurs.join(' | ')}',
         );
@@ -928,6 +1028,7 @@ class ArriveeOfficielleService {
         nbEnAttente: _enAttente.length,
         moisEcrits: moisEcrits,
         moisEchoues: moisEchoues,
+        conflits: conflits,
         erreur: erreurs.isEmpty ? null : erreurs.join(' | '),
       );
     });
@@ -1274,6 +1375,7 @@ class ArriveeOfficielleService {
     String mois, {
     List<String>? rejets,
     Map<String, String>? brutsRejetes,
+    Map<String, String>? textesServis,
     String provenance = kProvenanceStockageLocal,
   }) {
     if (b64 == null || b64.isEmpty) return null;
@@ -1348,6 +1450,7 @@ class ArriveeOfficielleService {
           rangs: rangs,
           declares: d is num && d > 0 ? d.toInt() : null,
         );
+        textesServis?[courseKey] = texte;
         return null;
       }
 
@@ -1464,6 +1567,7 @@ class ArriveeOfficielleService {
       'enAttente': file.values.map((e) => e.toJson()).toList(),
       if (nonCompris.isNotEmpty) 'enAttenteNonComprise': nonCompris,
       if (fileIllisible != null) 'fileIllisible': fileIllisible,
+      if (_divergences.nb > 0) 'divergences': _divergences.exporter(),
     };
   }
 
@@ -1534,8 +1638,10 @@ class ArriveeOfficielleService {
           continue;
         }
         final brutsSauvegarde = <String, String>{};
+        final textesSauvegarde = <String, String>{};
         final shardSauvegarde = _decoderShard(valeur, mois,
             brutsRejetes: brutsSauvegarde,
+            textesServis: textesSauvegarde,
             provenance: kProvenanceSauvegarde);
         if (shardSauvegarde == null) {
           illisibles++;
@@ -1589,9 +1695,17 @@ class ArriveeOfficielleService {
             dejaPresentes++;
           } else {
             // CONFLIT : divergence réelle. On CONSERVE le local et on SIGNALE.
-            // Aucune écriture, aucune fusion, aucune suppression (C1-3).
+            // Le mois n'est ni écrit, ni fusionné, ni amputé (C1-3). La
+            // version de la sauvegarde est gardée À PART, jamais servie
+            // (arbitrage du 12/12/2026).
             conflits.add(entree.courseKey);
             dejaPresentes++;
+            final issue = await _conserverDivergence(entree,
+                provenance: kProvenanceSauvegarde,
+                motif: 'arrivée de la sauvegarde différente de l\'arrivée '
+                    'locale (conflit non arbitré)',
+                texteBrut: textesSauvegarde[entree.courseKey]);
+            if (issue == IssueConservation.echec) moisNonEcrits++;
           }
         }
 
@@ -1660,6 +1774,10 @@ class ArriveeOfficielleService {
           }
         }
       }
+
+      // Versions divergentes déjà conservées dans la sauvegarde : reprises
+      // telles quelles, sans doublon, toujours non servies.
+      await _divergences.restaurer(backup['divergences']);
 
       // ★ PC-01 (LR-18) : éléments de file non compris, repris tels quels.
       final nonComprise = backup['enAttenteNonComprise'];
@@ -1735,6 +1853,7 @@ class ArriveeOfficielleService {
     _moisProteges.clear();
     _fileIncomprise.clear();
     _fileIllisible = false;
+    await _divergences.effacer();
     _charge = true;
     return effacees;
   }
@@ -1749,6 +1868,7 @@ class ArriveeOfficielleService {
     _moisProteges.clear();
     _fileIncomprise.clear();
     _fileIllisible = false;
+    _divergences.oublierMemoire();
     _charge = false;
     _chargementEnCours = null;
     _rejeuFileEffectue = false;

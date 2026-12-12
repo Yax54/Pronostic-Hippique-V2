@@ -70,6 +70,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/date_utils.dart' show dateDepuisCourseKey;
+import '../utils/conservation_divergences.dart';
 import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 import 'gain_calculator.dart' show RapportPmu;
@@ -486,6 +487,13 @@ const String kResultatOfficielStoragePrefix = 'resultat_officiel_pmu_v1_';
 ///   recopié tel quel ; une file entièrement illisible n'est jamais écrasée.
 const String kResultatOfficielPendingKey = 'resultat_officiel_pending_v1';
 
+/// Conservation SÉPARÉE des résultats divergents (arbitrage du 12/12/2026).
+///
+/// Cette clé ne commence pas par [kResultatOfficielStoragePrefix] : ce n'est
+/// pas un mois de résultats, elle n'est lue par aucun calcul, jamais servie.
+const String kResultatOfficielDivergencesKey =
+    'resultat_officiel_divergences_v1';
+
 /// Version du format sérialisé.
 const int kResultatOfficielFormatVersion = 1;
 
@@ -622,6 +630,35 @@ class ResultatOfficielRepository {
   /// Clés des entrées de file en conflit avec le mois, triées.
   List<String> get clesFileEnConflit => _fileEnConflit.toList()..sort();
 
+  // ★ PC-01, arbitrage du 12/12/2026 — versions divergentes.
+  //   Une arrivée officielle différente de celle déjà conservée (restauration
+  //   ou nouvelle récupération) n'est ni servie ni perdue : elle est gardée
+  //   ici, à part. `entreePourIdentite`, `toutesLesEntrees` et les lecteurs
+  //   de mois ne consultent jamais ce conteneur.
+  final ConservationDivergences _divergences =
+      ConservationDivergences(kResultatOfficielDivergencesKey);
+
+  /// Versions divergentes conservées. Diagnostic uniquement.
+  List<VersionDivergente> get versionsDivergentes => _divergences.versions;
+  int get nbVersionsDivergentes => _divergences.nb;
+
+  Future<IssueConservation> _conserverDivergence(
+    EntreeResultatOfficiel e, {
+    required String provenance,
+    required String motif,
+    String? texteBrut,
+  }) =>
+      _divergences.conserver(
+        cleOrigine: e.identite.courseKey,
+        provenance: provenance,
+        motif: motif,
+        texteBrut: texteBrut ?? jsonEncode(e.toJson()),
+        // Même arrivée et même caractère définitif = même version, quelle
+        // que soit l'heure de récupération.
+        signature: 'arrivee:${jsonEncode(e.arriveeGroupes)}'
+            '|definitive:${e.arriveeDefinitive}',
+      );
+
   /// Entrées dont l'écriture n'est pas confirmée, encore servies.
   int get nbEnAttente => _enAttente.length;
 
@@ -716,6 +753,7 @@ class ResultatOfficielRepository {
   Future<void> _chargerInterne() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await _divergences.charger();
       final cles = await enumererClesSurStockage();
       for (final cle in cles) {
         final mois = moisDepuisCleStockage(cle);
@@ -761,6 +799,8 @@ class ResultatOfficielRepository {
     final bool fileDouteuse = _fileIllisible ||
         _fileIncomprise.isNotEmpty ||
         _fileEnConflit.isNotEmpty;
+    // Les versions divergentes conservées à part ne rendent pas la source
+    // douteuse : la donnée servie est intacte. Elles sont seulement comptées.
     if (n == 0 && _moisProteges.isEmpty && !fileDouteuse) return;
     derniereErreur = 'intégrité L1 : $n entrée(s) isolée(s), '
         '${_moisProteges.length} mois protégé(s)'
@@ -1034,10 +1074,32 @@ class ResultatOfficielRepository {
     _enAttente.remove(cle);
     if (_shards[mois]?[cle] != null) {
       // Une entrée est déjà conservée : les règles d'écriture s'appliquent
-      // (identique, enrichissement, conflit signalé).
+      // (identique, enrichissement, conflit signalé). Si l'arrivée diffère,
+      // la version de la file est d'abord conservée à part avec sa vraie
+      // provenance ; `enregistrer` ne la conservera pas une seconde fois.
+      final locale = _shards[mois]![cle]!;
+      if (locale.porteUneArrivee &&
+          e.porteUneArrivee &&
+          !_memesGroupes(locale.arriveeGroupes!, e.arriveeGroupes!)) {
+        await _conserverDivergence(e,
+            provenance: 'file d\'attente',
+            motif: 'arrivée en file différente de l\'arrivée conservée '
+                '(conflit non arbitré)',
+            texteBrut: _fileOrigine[cle]?.texte);
+      }
       final r = await enregistrer(entree: e);
       if (r.statut == StatutEcritureResultat.conflitDefinitif) {
-        // Le mois reste servi. La version en file n'est ni servie ni jetée.
+        // Le mois reste servi. `enregistrer` a rangé la version de la file
+        // dans la conservation séparée : elle quitte alors la file (ni
+        // doublon, ni rejeu sans fin). Si la conservation a échoué, elle
+        // reste en file, non servie, et le conflit est signalé.
+        if (_divergences.pourCle(cle).any((v) =>
+            v.signature ==
+            'arrivee:${jsonEncode(e.arriveeGroupes)}'
+                '|definitive:${e.arriveeDefinitive}')) {
+          _fileOrigine.remove(cle);
+          return true;
+        }
         _enAttente[cle] = e;
         _fileEnConflit.add(cle);
         return false;
@@ -1219,11 +1281,18 @@ class ResultatOfficielRepository {
         aEcrire = fusion.entree;
         await _ecrireDansShard(mois, cle, aEcrire);
       }
+      // ★ Arbitrage du 12/12/2026 : la version refusée est gardée à part,
+      //   jamais servie. L'entrée conservée et son mois ne sont pas touchés.
+      final issue = await _conserverDivergence(entree,
+          provenance: 'récupération',
+          motif: 'arrivée différente de l\'arrivée conservée '
+              '(conflit non arbitré)');
       return ResultatEcritureResultat(
         StatutEcritureResultat.conflitDefinitif,
         courseKey: cle,
         motif: 'arrivées officielles divergentes : '
-            '${existante.arriveeGroupes} vs ${entree.arriveeGroupes}',
+            '${existante.arriveeGroupes} vs ${entree.arriveeGroupes}'
+            '${issue == IssueConservation.echec ? ' — version refusée NON conservée' : ' — version refusée conservée à part'}',
       );
     } else {
       // Même fait de course : fusion des rapports.
@@ -1458,6 +1527,7 @@ class ResultatOfficielRepository {
         ],
       if (_fileIllisible)
         'fileIllisible': prefs.getString(kResultatOfficielPendingKey),
+      if (_divergences.nb > 0) 'divergences': _divergences.exporter(),
     };
   }
 
@@ -1483,6 +1553,7 @@ class ResultatOfficielRepository {
       final conflits = <String>[];
       final moisTouches = <String>{};
       final moisBloques = <String>{};
+      var divergencesNonConservees = 0;
 
       for (final entry in brut.entries) {
         final cle = '${entry.key}';
@@ -1542,10 +1613,16 @@ class ResultatOfficielRepository {
               doublons++;
             }
           } else {
-            // Divergence : règle validée — la locale reste, le conflit est
-            // nommé, rien n'est écrit. La version de la sauvegarde demeure
-            // dans le fichier de sauvegarde.
+            // Divergence : la locale reste seule servie, son mois n'est pas
+            // écrit, le conflit est nommé. La version de la sauvegarde est
+            // gardée À PART, jamais servie (arbitrage du 12/12/2026).
             conflits.add(e.key);
+            final issue = await _conserverDivergence(e.value,
+                provenance: kProvenanceSauvegarde,
+                motif: 'arrivée de la sauvegarde différente de l\'arrivée '
+                    'locale (conflit non arbitré)',
+                texteBrut: lecture.origine[e.key]?.texte);
+            if (issue == IssueConservation.echec) divergencesNonConservees++;
           }
         }
         // ★ PC-01 (E10-08) : une entrée incohérente de la sauvegarde n'est
@@ -1572,7 +1649,10 @@ class ResultatOfficielRepository {
       for (final mois in moisTouches) {
         if (!await _persisterShard(mois)) nonEcrits++;
       }
-      nonEcrits += moisBloques.length;
+      nonEcrits += moisBloques.length + divergencesNonConservees;
+      // Versions divergentes déjà conservées dans la sauvegarde : reprises
+      // telles quelles, sans doublon, toujours non servies.
+      await _divergences.restaurer(backup['divergences']);
 
       // ★ PC-01 (LR-08) : la file d'attente de la sauvegarde est reprise.
       //   Avant, elle était exportée mais jamais relue.
@@ -1644,6 +1724,7 @@ class ResultatOfficielRepository {
     if (prefs.getKeys().contains(kResultatOfficielPendingKey)) {
       await prefs.remove(kResultatOfficielPendingKey);
     }
+    await _divergences.effacer();
     _shards.clear();
     _enAttente.clear();
     _origine.clear();
@@ -1671,6 +1752,7 @@ class ResultatOfficielRepository {
     _fileOrigine.clear();
     _fileIncomprise.clear();
     _fileEnConflit.clear();
+    _divergences.oublierMemoire();
     _fileIllisible = false;
     _rejeuFileEffectue = false;
     _charge = false;

@@ -57,6 +57,19 @@ const Map<String, String> _exemptions = <String, String>{
   'resultat_officiel_pmu_v1_':
       'Shards de résultats officiels : CONSERVÉS (règles validées de '
           'conservation des résultats officiels). Préfixe + shard.',
+  'arrivee_officielle_divergences_v1':
+      'Conservation SÉPARÉE des arrivées divergentes (arbitrage utilisateur '
+          'du 12/12/2026) : conservée au reset comme l\'archive des arrivées '
+          'qu\'elle complète ; effacée seulement par `effacerTout()`. Jamais '
+          'servie, lue par aucun calcul (test CD-14). La clé est écrite par '
+          'variable (`ConservationDivergences.cleStockage`) : le motif de '
+          'détection de ce fichier ne la voit pas, elle est donc déclarée ici '
+          'explicitement.',
+  'resultat_officiel_divergences_v1':
+      'Conservation SÉPARÉE des résultats officiels divergents (même '
+          'arbitrage, mêmes règles) : conservée au reset comme les shards de '
+          'résultats officiels ; jamais servie (test CD-14). Écrite par '
+          'variable, déclarée ici explicitement.',
   'resultat_officiel_pending_v1':
       'File d\'attente des résultats officiels : conservée au reset, comme '
           'les shards (règles validées de conservation des résultats '

@@ -206,10 +206,9 @@ void main() {
 
     test('LR-06 — restauration : entrée valide contredisant la locale',
         () async {
-      // Règle validée (L0 : test C1-3 ; L1 : même règle) : un conflit de
-      // restauration est NOMMÉ, la locale reste servie et RIEN n'est écrit.
-      // La version de la sauvegarde n'est pas perdue : elle demeure dans le
-      // fichier de sauvegarde.
+      // Arbitrage du 12/12/2026 : le conflit est nommé, la locale reste
+      // seule servie, son mois n'est pas écrit ; la version de la sauvegarde
+      // est conservée À PART.
       await chargerL1(<String, Object>{});
       expect((await ecrireL1(1, 1)).estEcrit, isTrue);
       final String avant = await texteL1();
@@ -221,14 +220,15 @@ void main() {
       expect(repo.entreePourIdentite(id(1, 1))!.arriveeGroupes,
           <List<int>>[<int>[7], <int>[8]],
           reason: 'la locale reste servie');
-      expect(await texteL1(), avant, reason: 'stockage inchangé');
+      expect(await texteL1(), avant, reason: 'stockage métier inchangé');
       expect(repo.nbEntreesIsolees, 0);
+      expect(repo.versionsDivergentes.single.texteBrut, a,
+          reason: 'la version de la sauvegarde n\'est pas perdue');
     });
   });
 
   group('L1 — version divergente reçue à l\'écriture', () {
-    test('LR-17 — conflit : signalé, non tranché, stockage inchangé',
-        () async {
+    test('LR-17 — conflit : signalé, non tranché, mois inchangé', () async {
       await chargerL1(<String, Object>{});
       expect((await ecrireL1(1, 1)).estEcrit, isTrue);
       final String avant = await texteL1();
@@ -239,11 +239,12 @@ void main() {
               arriveeDefinitive: true,
               rapports: const <RapportPmu>[]));
       expect(r.statut, StatutEcritureResultat.conflitDefinitif);
-      expect(r.motif, contains('[[9], [8]]'),
-          reason: 'la version refusée est nommée dans le signalement');
+      expect(r.motif, contains('[[9], [8]]'));
       expect(repo.entreePourIdentite(id(1, 1))!.arriveeGroupes,
           <List<int>>[<int>[7], <int>[8]]);
       expect(await texteL1(), avant);
+      expect(repo.versionsDivergentes.single.texteBrut,
+          contains('"arriveeGroupes":[[9],[8]]'));
     });
   });
 
@@ -303,7 +304,7 @@ void main() {
   });
 
   group('L1 — rejeu de la file', () {
-    test('LR-20 — entrée en file contredisant le mois : gardée en file',
+    test('LR-20 — entrée en file contredisant le mois : conservée à part',
         () async {
       final String autre = entreeL1(idL1('1', '1'), arr: '[[9],[8],[7]]');
       await chargerL1(<String, Object>{
@@ -313,10 +314,18 @@ void main() {
       expect(repo.entreePourIdentite(id(1, 1))!.arriveeGroupes,
           <List<int>>[<int>[3], <int>[1], <int>[7]],
           reason: 'le mois reste servi : aucun arbitrage');
+      final v = repo.versionsDivergentes.single;
+      expect(v.texteBrut, autre, reason: 'texte d\'origine de la file');
+      expect(v.provenance, 'file d\'attente');
       final p = await SharedPreferences.getInstance();
-      expect(p.getString(kResultatOfficielPendingKey)?.contains(autre), isTrue,
-          reason: 'la version en file n\'est pas jetée');
-      expect(repo.derniereErreur, contains('conflit'));
+      expect(p.getKeys().contains(kResultatOfficielPendingKey), isFalse,
+          reason: 'conservée à part, elle quitte la file : pas de doublon, '
+              'pas de rejeu sans fin');
+      // Redémarrage : toujours une seule version, toujours non servie.
+      await chargerL1(await etatStockage());
+      expect(repo.nbVersionsDivergentes, 1);
+      expect(repo.entreePourIdentite(id(1, 1))!.arriveeGroupes,
+          <List<int>>[<int>[3], <int>[1], <int>[7]]);
     });
 
     test('LR-21 — une écriture réussie retire l\'entrée de la file',
@@ -346,6 +355,72 @@ void main() {
           reason: 'l\'entrée est réellement écrite dans son mois');
       expect(relu.getKeys().contains(kResultatOfficielPendingKey), isFalse,
           reason: 'plus rien à rejouer');
+    });
+  });
+
+  group('L1 — file durable : ni rejeu multiple, ni doublon, ni faux succès',
+      () {
+    test('LR-22 — rejeu unique et idempotent', () async {
+      final store = _StoreRefus()..refuser = 'resultat_officiel_pmu_v1_';
+      SharedPreferences.resetStatic();
+      SharedPreferencesStorePlatform.instance = store;
+      repo.oublierChargementPourTest();
+      await repo.charger();
+      // Deux échecs pour la MÊME course : une seule entrée en file.
+      await ecrireL1(5, 5);
+      await ecrireL1(5, 5);
+      expect(repo.nbEnAttente, 1);
+      SharedPreferences.resetStatic();
+      expect(
+          occurrences(
+              (await SharedPreferences.getInstance())
+                  .getString(kResultatOfficielPendingKey)!,
+              '"R5C5_10122026"'),
+          1,
+          reason: 'pas de doublon dans la file');
+
+      // Redémarrage, stockage rétabli : un rejeu, une écriture.
+      store.refuser = null;
+      SharedPreferences.resetStatic();
+      repo.oublierChargementPourTest();
+      await repo.charger();
+      await repo.charger(); // second appel : sans effet
+      SharedPreferences.resetStatic();
+      var p = await SharedPreferences.getInstance();
+      expect(occurrences(p.getString(cleL1)!, '"R5C5_10122026"'), 1,
+          reason: 'écrite une fois dans son mois');
+      expect(p.getKeys().contains(kResultatOfficielPendingKey), isFalse);
+      expect(repo.nbEnAttente, 0);
+      final String apresRejeu = p.getString(cleL1)!;
+
+      // Redémarrage suivant : rien à rejouer, rien de réécrit.
+      repo.oublierChargementPourTest();
+      await repo.charger();
+      SharedPreferences.resetStatic();
+      p = await SharedPreferences.getInstance();
+      expect(p.getString(cleL1), apresRejeu);
+      expect(repo.toutesLesEntrees.length, 1);
+      expect(repo.nbVersionsDivergentes, 0);
+    });
+
+    test('LR-23 — mois ET file refusés : échec déclaré, pas de faux succès',
+        () async {
+      final store = _StoreRefus()..refuser = 'resultat_officiel_';
+      SharedPreferences.resetStatic();
+      SharedPreferencesStorePlatform.instance = store;
+      repo.oublierChargementPourTest();
+      await repo.charger();
+      final r = await ecrireL1(5, 5);
+      expect(r.statut, StatutEcritureResultat.echecEcriture);
+      expect(r.estEcrit, isFalse);
+      expect(r.motif, contains('en mémoire seulement'),
+          reason: 'le motif dit que la file n\'a PAS été écrite');
+      expect(repo.dernierEcritureConfirmee, isFalse);
+      SharedPreferences.resetStatic();
+      final p = await SharedPreferences.getInstance();
+      expect(p.getKeys().where((c) => c.startsWith('resultat_officiel_')),
+          isEmpty,
+          reason: 'témoin : rien n\'a réellement été écrit');
     });
   });
 
@@ -456,8 +531,6 @@ void main() {
     });
 
     test('LR-13 — restauration : arrivée contredisant la locale', () async {
-      // Règle validée (test C1-3) : conflit nommé, local servi, AUCUNE
-      // écriture. La version de la sauvegarde demeure dans son fichier.
       await chargerL0(<String, Object>{
         cleL0: gz('{"v":1,"arrivees":{"R2C2_10122026":$r456}}'),
       });
@@ -472,7 +545,9 @@ void main() {
       expect(l0.arrivee('R2C2_10122026'),
           <List<int>>[<int>[4], <int>[5], <int>[6]]);
       expect((await SharedPreferences.getInstance()).getString(cleL0), avant,
-          reason: 'stockage inchangé, octet pour octet');
+          reason: 'stockage métier inchangé, octet pour octet');
+      expect(l0.versionsDivergentes.single.texteBrut, r987,
+          reason: 'la version de la sauvegarde est conservée à part');
     });
 
     test('LR-14 — restauration : entrée illisible, clé et provenance gardées',

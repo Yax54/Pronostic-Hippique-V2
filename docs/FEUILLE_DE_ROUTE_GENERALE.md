@@ -640,7 +640,7 @@ Chaque ligne indique **à quoi** la correction répond. Aucune correction n'est 
 | 17 | `be516e4` | Aucune perte silencieuse : identifiant de dédup non brûlé avant persistance | BLOC 4 / R21 §2 | **TERMINÉ TECHNIQUEMENT** |
 | 18 | `4072f22` | Harnais JVM : **73 assertions sur le composant Kotlin RÉEL** | BLOC 8 (mesures) | **TERMINÉ** (harnais) |
 | 19 | `a084dc8` | Contrat documentaire aligné sur l'architecture en vigueur | BLOC 10 — documentaire | **TERMINÉ** |
-| 20 | `5e173b0` | `resultat_officiel_pending_v1` : mécanisme mort démontré, **motif mensonger corrigé** | BLOC 4bis (statuts PMU) | **TERMINÉ** |
+| 20 | `5e173b0` | `resultat_officiel_pending_v1` : mécanisme mort démontré, **motif mensonger corrigé** *(MAJ 12/12/2026 : ce mécanisme n'est plus mort — É10 renforcée / PC-01 lui a donné un écrivain, un rejeu et un signalement ; voir `docs/RAPPORT_CLOTURE_E1C_CHANTIER56.md` §1.2.)* | BLOC 4bis (statuts PMU) | **TERMINÉ** |
 | 21 | `59faad3` | Inventaire exhaustif des **44 opérations** + anomalie de transaction **MESURÉE** | BLOC 5 (A3) | **TERMINÉ** (mesure) |
 | 22 | `ec52120` | **Correction** du défaut transactionnel de `DepotSqlite` | BLOC 5 (A3) | **TERMINÉ TECHNIQUEMENT** |
 | 23 | `6e58acd` | Ne pas confondre « en mémoire » et « persisté » — fausse vérification retirée | BLOC 7 (journal de reprise) | **TERMINÉ** |
@@ -817,7 +817,7 @@ n'est pas attendue ; le verdict de consommation vit dans la continuation `.then(
 |---|---|
 | **Objectif** | Traiter D11/D12/D13 : statuts de course et de réunion |
 | **Problème initial** | Mesuré : **11** courses non définitives sur 316 (`ARRIVEE_DEFINITIVE_COMPLETE` 298, `FIN_COURSE` 10, `COURSE_ANNULEE` 7, `ARRIVEE_PROVISOIRE_NON_VALIDEE` 1). Les statuts de **réunion** (`TERMINEE` 40, `ANNULEE` 1, `PROGRAMMEE` 1) ne sont **jamais lus** (`PmuReunion.fromJson` l.75-89) |
-| **Travaux réalisés** | R21 a corrigé un point voisin : `5e173b0` — `resultat_officiel_pending_v1` s'est révélé un **mécanisme mort**, et son **motif mensonger a été corrigé** |
+| **Travaux réalisés** | R21 a corrigé un point voisin : `5e173b0` — `resultat_officiel_pending_v1` s'est révélé un **mécanisme mort**, et son **motif mensonger a été corrigé** *(MAJ 12/12/2026 : ce mécanisme n'est plus mort — É10 renforcée / PC-01 lui a donné un écrivain, un rejeu et un signalement ; voir `docs/RAPPORT_CLOTURE_E1C_CHANTIER56.md` §1.2.)* |
 | **Travaux restants** | La lecture des statuts de **réunion**. Non traitée |
 | **Dépendances** | Indépendant. Peut avancer seul |
 | **Tests** | Aucun test dédié aux statuts de réunion |
@@ -996,7 +996,7 @@ DÉCISION UTILISATEUR** · **BLOQUÉ PAR UNE DÉPENDANCE** · **BLOQUÉ PAR UNE 
 | 26 | 3 défauts de lecture native | BLOC 1 | **TERMINÉ TECHNIQUEMENT** |
 | 27 | Surveillance ELO dynamique | BLOC 2 (nouveau) | **TERMINÉ TECHNIQUEMENT** |
 | 28 | Harnais JVM — 73 assertions sur Kotlin réel | BLOC 8 | **TERMINÉ ET VALIDÉ** (harnais) |
-| 29 | `resultat_officiel_pending_v1` — mécanisme mort + motif mensonger | BLOC 4bis | **TERMINÉ ET VALIDÉ** |
+| 29 | `resultat_officiel_pending_v1` — mécanisme mort + motif mensonger *(MAJ 12/12/2026 : ce mécanisme n'est plus mort — É10 renforcée / PC-01 lui a donné un écrivain, un rejeu et un signalement ; voir `docs/RAPPORT_CLOTURE_E1C_CHANTIER56.md` §1.2.)* | BLOC 4bis | **TERMINÉ ET VALIDÉ** |
 | 30 | 8 états par tâche dans le Worker | A31 (partiel) | **PARTIELLEMENT RÉALISÉ** |
 | 31 | Étude d'impact A/B/C + prototype C | BLOC 0 | **PARTIELLEMENT RÉALISÉ** (prototype non intégré) |
 | 32 | Hygiène d'analyse (4 avertissements → 0) | Hygiène | **TERMINÉ ET VALIDÉ** |

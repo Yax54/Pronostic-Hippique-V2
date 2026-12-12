@@ -229,7 +229,7 @@ décoratifs.**
 | # | Limite | Nature |
 |---|---|---|
 | **R-1** | **Aucun volume réel mesuré.** Le nombre de candidats d'une base de production est inconnu. Le plafond de 100 par passage n'a jamais été confronté à un volume réel. | `[NON MESURABLE]` ici |
-| **R-2** | `_decoderMapEntrees` a son propre `catch (_) { return null; }` (`:646`) : une **file d'attente corrompue est silencieusement avalée**, sans signal. | `[MESURÉ]` |
+| **R-2** | `_decoderMapEntrees` a son propre `catch (_) { return null; }` (`:646`) : une **file d'attente corrompue est silencieusement avalée**, sans signal. *(MAJ 12/12/2026 : limite levée par É10 renforcée / PC-01 — la file est désormais écrite, et une file illisible est signalée ; `_decoderMapEntrees` n'existe plus. Voir `docs/RAPPORT_CLOTURE_E1C_CHANTIER56.md` §1.2.)* | `[MESURÉ]` |
 | **R-3** | Une entrée L0 à rang vide **existe en mémoire** (`arrivee()` renvoie `[]`) mais **disparaît au rechargement** : `lireOrdreArrivee` rejette les listes vides (`:666`). | `[MESURÉ]` |
 | **R-4** | **`archive = 1` n'est jamais écrit par le code de production.** La branche de protection par archivage est **inatteignable** en l'état. | `[MESURÉ]` |
 | **R-5** | `oublierChargementPourTest()` ne réinitialise **pas** `derniereErreur` — risque de contamination entre tests (corrigé dans mes deux harnais). | `[MESURÉ]` |

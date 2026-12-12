@@ -258,6 +258,26 @@ void main() {
         reason: 'TÉMOIN : le shard est octet pour octet identique');
     expect(store.nbSetsArrivees, setsAvant,
         reason: 'TÉMOIN : aucun SET supplémentaire — pas de réécriture');
+
+    // ★ É10 renforcée / PC-01 — ÉVOLUTION DU CONTRAT C1-3, autorisée par
+    //   l'arbitrage utilisateur du 12/12/2026, et limitée à ceci : la version
+    //   divergente de la sauvegarde est conservée À PART.
+    //
+    //   Les deux témoins ci-dessus sont INCHANGÉS : le mois d'arrivées est
+    //   octet pour octet identique et n'a reçu aucune écriture. Ce qui suit
+    //   ajoute la preuve que la conservation séparée n'a touché à rien
+    //   d'autre et que la version divergente n'est jamais servie.
+    expect(svc.arrivee('R1C1_16012025'), equals([[1], [2], [3]]),
+        reason: 'la donnée officielle locale reste seule servie');
+    expect(store.clesArrivees,
+        equals(['flutter.arrivee_officielle_complete_v1_2025-01']),
+        reason: 'aucune clé de mois ajoutée : la conservation séparée ne '
+            'porte pas le préfixe des mois');
+    expect(store.nbSetsSur(kArriveeDivergencesKey), 1,
+        reason: 'une seule écriture, dans le conteneur séparé');
+    expect(svc.versionsDivergentes.single.cleOrigine, 'R1C1_16012025');
+    expect(svc.versionsDivergentes.single.texteBrut, '{"rangs":[[9],[8],[7]]}',
+        reason: 'contenu d\'origine de la sauvegarde, inchangé');
   });
 
   test('C1-4 après redémarrage, le local est toujours celui d\'origine',

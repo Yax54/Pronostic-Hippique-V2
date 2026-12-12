@@ -929,7 +929,7 @@ rapport de fin de jalon, pas dans ce document.
 | Réf. | Limite | Statut |
 |---|---|---|
 | **R-1** | Volumes réels (nombre de candidats, durée réelle d'un passage, vitesse de résorption de l'arriéré) **non mesurés** | déclaré |
-| **R-2** | La **file d'attente** de S2 corrompue est **silencieusement ignorée** (`_decoderMapEntrees` a son propre `catch (_)`) : aucun signal, donc aucune protection. Classe **protégée**, non corrigée | démontré par test `P6` |
+| **R-2** | La **file d'attente** de S2 corrompue est **silencieusement ignorée** (`_decoderMapEntrees` a son propre `catch (_)`) : aucun signal, donc aucune protection. Classe **protégée**, non corrigée *(MAJ 12/12/2026 : limite levée par É10 renforcée / PC-01 — la file est désormais écrite, et une file illisible est signalée ; `_decoderMapEntrees` n'existe plus. Voir `docs/RAPPORT_CLOTURE_E1C_CHANTIER56.md` §1.2.)* | démontré par test `P6` |
 | **R-3** | Une entrée L0 **présente mais vide** existe en mémoire mais **n'est pas durable** : `lireOrdreArrivee` la refuse au décodage. L'état testé (`Q7/Q9`) ne survit pas à un redémarrage | démontré par test `Q7/Q9` |
 | **R-4** | `archive = 1` n'est **jamais produit** par la production : la branche est testée, pas observée | déclaré |
 | **R-5** | Z1 (statut annulé écrasable) **borné mais non supprimé** | §17.6 |

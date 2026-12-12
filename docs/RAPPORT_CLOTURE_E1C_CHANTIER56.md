@@ -35,6 +35,16 @@ le pronostic est supprimé.*
 
 ### §1.2 — Résultat : le scénario est **impossible**, pour deux raisons indépendantes
 
+> **MISE À JOUR DU 12/12/2026 — É10 renforcée / PC-01 (commits `c7e8b5d` et suivant). La « Raison 1 » ci-dessous n'est plus vraie.**
+>
+> `[MESURÉ]` La file `kResultatOfficielPendingKey` a désormais un écrivain. Une entrée dont l'écriture de mois échoue y est rangée, relue au chargement, rejouée une fois par processus, exportée et restaurée (tests LR-07, LR-08, LR-15, LR-21, LR-22, LR-23 de `test/services/e10_pc01b_limites_residuelles_test.dart`). Cet ajout a été validé par l'arbitrage utilisateur n° 3 du 12/12/2026, sur la perte de données mesurée par LR-07 et LR-15.
+>
+> `[MESURÉ]` La conséquence prévue au §1.3 (« R-2 redeviendrait atteignable ») est traitée dans le même commit : une file illisible ou partiellement comprise **n'est plus avalée en silence**. Elle renseigne `derniereErreur` (« file d'attente illisible (conservée intacte) »), et la purge tient alors S2 pour douteuse (`purge_pronostics_sqlite.dart:854`). Les tests T3 et P6, qui constataient l'absence de signal, constatent maintenant le signal ; leurs autres assertions (`supprimes == 0`, entrée du shard lue) sont inchangées.
+>
+> Ce qui reste exact : après une écriture officielle **réussie**, aucune clé de file n'existe (test T1, assertion inchangée) ; et la « Raison 2 » ci-dessous.
+>
+> Le texte d'origine est conservé tel quel pour la traçabilité.
+
 **Raison 1 — le conteneur muet n'existe pas.** `[MESURÉ]`
 
 R-2 ne pouvait frapper que la **file d'attente** `kResultatOfficielPendingKey`,
@@ -81,6 +91,8 @@ est lu normalement ⇒ `supprimes == 0`.
 ### §1.3 — Protection minimale nécessaire
 
 **Aucune.** Le code de production n'a pas été modifié.
+
+> **MISE À JOUR DU 12/12/2026.** Cette phrase décrit l'état à la clôture d'É1-C. Depuis, l'écrivain de file annoncé ci-dessous comme hypothèse a été introduit (PC-01, arbitrage n° 3), avec la protection correspondante : voir l'encadré du §1.2.
 
 Les deux raisons ci-dessus sont **structurelles** : la file n'est pas écrite, et
 le décodage par entrée dégrade au lieu de perdre. Ajouter une protection serait
