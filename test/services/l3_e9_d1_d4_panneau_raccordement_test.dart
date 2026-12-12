@@ -46,6 +46,7 @@ import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/data/connaissances/_core/identifiants.dart'
     show cleCourseIdentite;
 import 'package:pronostic_hippique/models/zt_models.dart';
+import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart'
     show RapportPmu; // rapport PMU officiel : donnée TIERCE fournie au dépôt
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
@@ -1940,6 +1941,134 @@ void main() {
     expect(res.identite, isNull,
         reason: '★ aucune attribution pour une identité contradictoire');
     expect(res.motif, MotifRapprochementIdentite.introuvable);
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  //  12/12/2026 — PC-09 / E10-06 / E10-07 / NA-08 : CE QUE LE PANNEAU AFFICHE
+  //
+  //  Les fonctions sous-jacentes sont testées ailleurs
+  //  (`e10_pc09_e1006_e1007_test.dart`, `e10_na08_trace_controles_test.dart`).
+  //  Ici, c'est le TEXTE réellement composé par le widget qui est affirmé,
+  //  sur des données écrites par les services de production.
+  // ══════════════════════════════════════════════════════════════════════
+  Future<String> textePanneau(WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StatistiquesComparativesPanel(),
+          ),
+        ),
+      ),
+    );
+    for (int i = 0; i < 120; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    return tester
+        .widgetList<Text>(find.byType(Text))
+        .map((Text t) => t.data ?? '')
+        .join('\n');
+  }
+
+  testWidgets('AFF-01 — cohorte vide : aucune mesure n\'est affichée',
+      (WidgetTester tester) async {
+    String texte = '';
+    await tester.runAsync(() async {
+      texte = await textePanneau(tester);
+    });
+    expect(texte.contains('IC 95 %'), isFalse,
+        reason: 'aucun intervalle sans mesure');
+    expect(texte.contains('TOP 1 — mesurables'), isFalse);
+    expect(texte.contains(' %)'), isFalse,
+        reason: 'aucun pourcentage sur une cohorte vide');
+    expect(texte, contains('Aucun pronostic conservé sur cet appareil.'),
+        reason: 'la cohorte vide est DITE, elle n\'est pas un zéro');
+  });
+
+  testWidgets(
+      'AFF-02 — contrôle sans évolution PROUVÉ, sources L0/L1 contradictoires, '
+      'profondeurs mesurées et non évaluables, intervalles',
+      (WidgetTester tester) async {
+    String texte = '';
+    await tester.runAsync(() async {
+      final DateTime depart = kRef.add(const Duration(hours: 4));
+      final ZtCourse c = _course(depart: depart, numCourse: 15);
+      final String cle = cleDe(c);
+      await capturerT0(c, instantReference: kRef);
+
+      // Contrôle RÉEL, sans mouvement de cote : aucune actualisation n'est
+      // écrite, la preuve du contrôle sans évolution est conservée.
+      final ResultatActualisation r = await PoseVerrouTest.actualiser(
+        depot: depot,
+        course: c,
+        cleIdentite: cle,
+        instantReference: kRef.add(const Duration(minutes: 5)),
+      );
+      expect(r.issue, IssueActualisation.sansEvolution, reason: '$r');
+      expect(await compter('c56_actualisation'), 0);
+
+      final EtatPronostic b =
+          (await StatistiquesComparatives(depot: depot).lireEtatB(cle))!;
+      final int tete = int.parse(b.classement.first.numero);
+      final int second = int.parse(b.classement[1].numero);
+      final int troisieme = int.parse(b.classement[2].numero);
+
+      // L1 : arrivée officielle à 3 places, vainqueur = tête du pronostic.
+      await publierResultatOfficiel(
+        course: c,
+        arrivee: <List<int>>[
+          <int>[tete],
+          <int>[second],
+          <int>[troisieme],
+        ],
+        rapports: <RapportPmu>[simpleGagnant(gagnant: tete, dividende: 3.2)],
+      );
+      // L0 : MÊME course, arrivée DIFFÉRENTE (les deux premiers inversés).
+      ArriveeOfficielleService.instance.viderMemoireSeulement();
+      await ArriveeOfficielleService.instance.charger();
+      final ecrit = await ArriveeOfficielleService.instance.enregistrer(
+        EntreeArrivee(
+          courseKey: _courseKeyPmu(c),
+          rangs: <List<int>>[
+            <int>[second],
+            <int>[tete],
+            <int>[troisieme],
+          ],
+        ),
+      );
+      expect(ecrit.succes, isTrue, reason: '$ecrit');
+
+      texte = await textePanneau(tester);
+      debugPrint('@@@AFF02_DEBUT\n$texte\n@@@AFF02_FIN');
+    });
+
+    // NA-08 : la course n'est plus exclue ; elle est comptée à part.
+    expect(texte, contains('Contrôle sans évolution (preuve conservée)'));
+    expect(texte.contains('aucune actualisation conservée'), isFalse,
+        reason: 'un contrôle sans évolution prouvé n\'est pas une absence');
+    expect(texte, contains('Pronostics strictement identiques'));
+
+    // E10-06 : la contradiction est AFFICHÉE ; L0 reste la source retenue.
+    expect(
+        texte,
+        contains('Résultat officiel : sources L0 et L1 contradictoires '
+            '(L0 retenue, règle inchangée)'));
+
+    // E10-07 : profondeurs mesurées et non évaluables, nommées.
+    expect(texte, contains('TOP 1 — mesurables'));
+    expect(texte, contains('mesurée sur 1 course(s) — un zéro est une mesure'));
+    expect(
+        texte,
+        contains('non évaluable : 1 course(s) interrogée(s), arrivée trop '
+            'courte pour cette profondeur'),
+        reason: 'TOP 4 et TOP 5 : 3 places connues seulement');
+
+    // PC-09 : effectif et intervalle de Wilson. B et S sont identiques :
+    // 0 amélioration sur 1 course mesurée ⇒ [0 ; 79,3], jamais « 0 % ± 0 ».
+    expect(texte, contains('0 / 1 (0.0 %) · IC 95 % [0.0 ; 79.3]'));
+    // Profondeur non évaluable : aucun intervalle n'est inventé.
+    expect(texte, contains('0 / 0 · IC 95 % —'));
   });
 }
 

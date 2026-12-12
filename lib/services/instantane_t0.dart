@@ -280,6 +280,70 @@ class CoteT0 {
   }
 }
 
+/// ★ FS-04 (suite, 12/12/2026) — STATISTIQUES ENTRAÎNEUR UTILISÉES À T₀.
+///
+/// Les statistiques entraîneur d'un partant ne viennent pas du PMU : elles
+/// sont lues dans le corpus interne de l'application
+/// (`CorpusPerformancesService.statsEntraineurCsv`), qui s'enrichit course
+/// après course. Comme l'ELO, c'est une connaissance INTERNE qui évolue entre
+/// T₀ et t sans qu'aucun fait de la course n'ait changé. Elle est donc
+/// conservée telle que le calcul de T₀ l'a lue, et relue par le contrôle.
+///
+/// Le NOM de l'entraîneur est conservé avec elle : si le PMU annonce un autre
+/// entraîneur à l'instant t, c'est un FAIT de la course qui a changé, et la
+/// valeur de T₀ n'est alors pas réinjectée.
+///
+/// Les statistiques jockey, hippodrome et terrain viennent, elles, des
+/// données PMU du partant : ce sont des faits admissibles, non figés.
+class EntraineurFigeT0 {
+  final String numero;
+  final String entraineur;
+
+  /// Texte `statsEntraineurCsv` tel que le calcul de T₀ l'a lu.
+  final String stats;
+
+  const EntraineurFigeT0({
+    required this.numero,
+    required this.entraineur,
+    required this.stats,
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'numero': numero,
+        'entraineur': entraineur,
+        'stats': stats,
+      };
+
+  static EntraineurFigeT0? lire(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? n = brut['numero'];
+    final Object? e = brut['entraineur'];
+    final Object? st = brut['stats'];
+    if (n is! String || n.isEmpty || e is! String || st is! String) {
+      return null;
+    }
+    return EntraineurFigeT0(numero: n, entraineur: e, stats: st);
+  }
+}
+
+/// ★ Version du scellement des métadonnées ajoutées à l'instantané (ELO,
+/// cotes, statistiques entraîneur de T₀).
+///
+/// POURQUOI UN SCELLEMENT SÉPARÉ : ces métadonnées sont HORS de l'empreinte
+/// historique (`calculerEmpreinte` n'est pas modifiée, les empreintes déjà
+/// conservées restent valides). Sans protection propre, une valeur altérée
+/// mais plausible passerait pour authentique : la concordance avec la note
+/// figée ne distingue pas deux cotes de même note (150 et 200), ni un nombre
+/// de courses ELO modifié.
+///
+/// CE QUE LE SCELLEMENT GARANTIT : le contenu relu est, à l'octet près, celui
+/// qui a été écrit à la capture, et il appartient à CET instantané (il est lié
+/// à son empreinte). CE QU'IL NE GARANTIT PAS : c'est une empreinte sans clé
+/// secrète, comme l'empreinte historique. Elle détecte une altération
+/// accidentelle ou une retouche d'une valeur ; elle ne résiste pas à quelqu'un
+/// qui recalculerait aussi le scellement.
+const String kVersionScellementMetaT0 = 'meta-v1';
+
 class ScoreNormaliseT0 {
   final String numero;
   final double scoreNormalise;
@@ -403,6 +467,14 @@ class InstantaneT0 {
   /// antérieur à cette conservation : rien n'est reconstitué.
   final List<CoteT0>? cotesT0;
 
+  /// ★ FS-04 (suite) — statistiques entraîneur lues à T₀, par partant. `null`
+  /// pour un instantané antérieur : rien n'est reconstitué.
+  final List<EntraineurFigeT0>? entraineursT0;
+
+  /// ★ Scellement (`kVersionScellementMetaT0`) des métadonnées ci-dessus.
+  /// `null` si l'instantané n'en porte aucune, ou s'il n'a pas été scellé.
+  final String? scellementMeta;
+
   const InstantaneT0({
     required this.id,
     required this.cleCourse,
@@ -423,6 +495,8 @@ class InstantaneT0 {
     required this.normalises,
     this.eloT0,
     this.cotesT0,
+    this.entraineursT0,
+    this.scellementMeta,
   });
 
   // ── Sérialisation ───────────────────────────────────────────────────────
@@ -447,19 +521,92 @@ class InstantaneT0 {
         'parametres': parametres.toJson(),
         'bruts': bruts.map((e) => e.toJson()).toList(growable: false),
         'normalises': normalises.map((e) => e.toJson()).toList(growable: false),
-        // ★ FS-04 : clé ABSENTE (et non `null`) quand rien n'a été conservé,
-        //   pour qu'un instantané historique se resérialise à l'identique.
+        // ★ FS-04 / PC-21 : clés ABSENTES (et non `null`) quand rien n'a été
+        //   conservé, pour qu'un instantané historique se resérialise à
+        //   l'identique. Le contenu vient de `_metaJson`, qui sert aussi au
+        //   scellement : ce qui est écrit est exactement ce qui est scellé.
+        ..._metaJson(),
+        if (scellementMeta != null)
+          'scellement_meta': <String, dynamic>{
+            'version': kVersionScellementMetaT0,
+            'empreinte': scellementMeta,
+          },
+      };
+
+  /// Les métadonnées ajoutées à l'instantané, telles qu'écrites et scellées.
+  Map<String, dynamic> _metaJson() => <String, dynamic>{
         if (eloT0 != null)
           'elo_t0': eloT0!.map((e) => e.toJson()).toList(growable: false),
-        // ★ PC-21 : même règle — clé ABSENTE quand rien n'a été conservé.
         if (cotesT0 != null)
           'cotes_t0': <String, dynamic>{
             'provenance': kProvenanceCoteProgramme,
-            'instant': instantT0.toUtc().toIso8601String(),
+            // ★ PC-21 — TROIS INSTANTS DISTINCTS, jamais confondus :
+            //   · calcul : celui où le calcul a consommé la cote (T₀) ;
+            //   · acquisition : celui où l'application a reçu la cote ;
+            //   · publication : celui où la source l'a publiée.
+            //   Les deux derniers ne sont PAS portés par le partant : ils
+            //   valent `null` (« non disponible »), et ne sont pas inventés.
+            'instant_calcul': instantT0.toUtc().toIso8601String(),
+            'instant_acquisition': null,
+            'instant_publication_source': null,
             'valeurs':
                 cotesT0!.map((e) => e.toJson()).toList(growable: false),
           },
+        if (entraineursT0 != null)
+          'entraineurs_t0':
+              entraineursT0!.map((e) => e.toJson()).toList(growable: false),
       };
+
+  /// Vrai si l'instantané porte au moins une métadonnée ajoutée.
+  bool get porteDesMetadonnees =>
+      eloT0 != null || cotesT0 != null || entraineursT0 != null;
+
+  String _scellementAttendu() => empreinteDe(<String, dynamic>{
+        'version': kVersionScellementMetaT0,
+        'empreinte_instantane': empreinte,
+        'meta': _metaJson(),
+      });
+
+  /// ★ Les métadonnées sont-elles celles qui ont été écrites à la capture ?
+  ///   · `null`  : l'instantané n'en porte aucune (instantané historique) —
+  ///               il n'y a rien à vérifier, et rien n'est affirmé ;
+  ///   · `false` : des métadonnées existent mais leur scellement est absent
+  ///               ou ne correspond pas : elles ne sont PAS tenues pour
+  ///               authentiques ;
+  ///   · `true`  : le scellement correspond.
+  bool? get metadonneesIntegres {
+    if (!porteDesMetadonnees) return null;
+    if (scellementMeta == null) return false;
+    return _scellementAttendu() == scellementMeta;
+  }
+
+  /// Rend le même instantané, métadonnées SCELLÉES. À n'appeler qu'à la
+  /// capture : sceller un contenu relu reviendrait à l'authentifier soi-même.
+  InstantaneT0 scelle() => !porteDesMetadonnees
+      ? this
+      : InstantaneT0(
+          id: id,
+          cleCourse: cleCourse,
+          cleIdentite: cleIdentite,
+          empreinte: empreinte,
+          instantT0: instantT0,
+          heureDepart: heureDepart,
+          discipline: discipline,
+          disciplineNormalisee: disciplineNormalisee,
+          champ: champ,
+          arriveeGroupes: arriveeGroupes,
+          arriveeDefinitive: arriveeDefinitive,
+          statutCourse: statutCourse,
+          versionMoteur: versionMoteur,
+          versionSchema: versionSchema,
+          parametres: parametres,
+          bruts: bruts,
+          normalises: normalises,
+          eloT0: eloT0,
+          cotesT0: cotesT0,
+          entraineursT0: entraineursT0,
+          scellementMeta: _scellementAttendu(),
+        );
 
   /// Désérialisation symétrique. Aucune valeur n'est inventée ni corrigée.
   factory InstantaneT0.fromJson(Map<String, dynamic> j) {
@@ -497,7 +644,30 @@ class InstantaneT0 {
           .toList(growable: false),
       eloT0: _lireEloT0(j['elo_t0']),
       cotesT0: _lireCotesT0(j['cotes_t0']),
+      entraineursT0: _lireEntraineursT0(j['entraineurs_t0']),
+      scellementMeta: _lireScellement(j['scellement_meta']),
     );
+  }
+
+  /// Lecture TOUT OU RIEN, comme pour l'ELO et les cotes.
+  static List<EntraineurFigeT0>? _lireEntraineursT0(Object? brut) {
+    if (brut is! List) return null;
+    final List<EntraineurFigeT0> lus = <EntraineurFigeT0>[];
+    final Set<String> vus = <String>{};
+    for (final Object? e in brut) {
+      final EntraineurFigeT0? v = EntraineurFigeT0.lire(e);
+      if (v == null || !vus.add(v.numero)) return null;
+      lus.add(v);
+    }
+    return List<EntraineurFigeT0>.unmodifiable(lus);
+  }
+
+  /// Un scellement d'une version inconnue n'est pas interprété : `null`.
+  static String? _lireScellement(Object? brut) {
+    if (brut is! Map) return null;
+    if (brut['version'] != kVersionScellementMetaT0) return null;
+    final Object? e = brut['empreinte'];
+    return e is String && e.isNotEmpty ? e : null;
   }
 
   /// ★ PC-21 — lecture TOUT OU RIEN : une entrée illisible ou un numéro

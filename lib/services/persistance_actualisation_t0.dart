@@ -272,6 +272,49 @@ class TraceControleT0 {
   }
 }
 
+/// Libellés des statuts de contrôle qui n'établissent aucun état.
+const Map<String, String> kLibellesStatutControle = <String, String>{
+  kStatutControleApresVerrou: 'contrôle postérieur au verrouillage',
+  kStatutControleAntidate: 'contrôle antidaté refusé',
+  kStatutControleDonneesInsuffisantes: 'données insuffisantes au contrôle',
+  kStatutControleEchecCalcul: 'échec de calcul au contrôle',
+  kStatutControleEchecPersistance: 'échec de persistance au contrôle',
+  kStatutControleReferenceIntrouvable: 'référence initiale introuvable',
+};
+
+/// ★ NA-08 — ce que la trace des contrôles ÉTABLIT pour une course sans
+/// actualisation conservée. Source UNIQUE, lue par tous les consommateurs
+/// (statistiques, projection, conservation) : ils ne peuvent pas diverger.
+class LecturePreuveSansEvolution {
+  const LecturePreuveSansEvolution({
+    this.instant,
+    this.classement,
+    this.motif,
+    this.dernierStatut,
+    this.interrompuDepuis,
+  });
+
+  /// Instant du contrôle sans évolution PROUVÉ, ou `null` s'il n'y en a pas.
+  final String? instant;
+
+  /// Classement produit par ce contrôle — identique à celui de l'état initial.
+  final List<String>? classement;
+
+  /// Pourquoi aucune preuve n'est établie. `null` si elle l'est, ou si aucun
+  /// contrôle n'est tracé du tout.
+  final String? motif;
+
+  /// Statut du DERNIER contrôle conclu. Il peut être postérieur à la preuve
+  /// (contrôle refusé après le verrou, contrôle en échec) : la preuve reste
+  /// alors le dernier état authentiquement établi, et ce statut le dit.
+  final String? dernierStatut;
+
+  /// Instant d'un contrôle commencé dont l'issue n'a pas été conservée.
+  final String? interrompuDepuis;
+
+  bool get etablie => instant != null;
+}
+
 /// Porte l'information « la trace de cet appel a déjà été écrite, dans la
 /// transaction » de l'intérieur de [PersistanceActualisationT0._enregistrer]
 /// vers son appelant.
@@ -491,6 +534,107 @@ class PersistanceActualisationT0 {
     return TraceControleT0.lire(l.first['detail']);
   }
 
+  /// ★ NA-08 — la preuve d'un contrôle SANS ÉVOLUTION établit-elle l'état
+  /// IA + PMU de cette course ?
+  ///
+  /// À n'appeler que lorsqu'AUCUNE actualisation n'est conservée. La preuve
+  /// n'est établie que si TOUT ce qui suit l'est par des données conservées :
+  ///   · une trace lisible porte un contrôle sans évolution ;
+  ///   · ce contrôle a comparé à l'état initial A ;
+  ///   · son instant est lisible et, si un verrou existe, antérieur ou égal à
+  ///     la cible T−10 ;
+  ///   · le classement qu'il a produit est EXACTEMENT celui de l'état initial.
+  /// Une absence de trace n'est JAMAIS lue comme une évolution nulle.
+  ///
+  /// ★ LA PREUVE SURVIT AUX CONTRÔLES ULTÉRIEURS QUI N'ÉTABLISSENT RIEN.
+  ///   Un contrôle refusé après le verrou, interrompu ou en échec incrémente
+  ///   les compteurs mais ne remplace pas `dernier_sans_evolution` : le
+  ///   dernier état authentiquement établi reste celui de la preuve, comme le
+  ///   dernier état B durable reste celui que le verrou fige.
+  Future<LecturePreuveSansEvolution> lirePreuveSansEvolution(
+      String cleIdentite) async {
+    final List<Map<String, Object?>> lignes =
+        await depot.requeteBruteParametree(
+      'SELECT p.id AS id_pi, j.detail, '
+      '(SELECT v.cible_t10 FROM c56_verrou v '
+      ' WHERE v.id_pronostic_initial = p.id LIMIT 1) AS cible_t10 '
+      'FROM c56_pronostic_initial p '
+      "JOIN journal_operations j ON j.id = 'c56ctl_' || p.id "
+      'WHERE p.cle_identite = ?',
+      <Object?>[cleIdentite],
+    );
+    if (lignes.isEmpty) return const LecturePreuveSansEvolution();
+    final TraceControleT0? trace =
+        TraceControleT0.lire(lignes.first['detail']);
+    if (trace == null) {
+      return const LecturePreuveSansEvolution(
+          motif: 'trace des contrôles illisible');
+    }
+    LecturePreuveSansEvolution refus(String motif) =>
+        LecturePreuveSansEvolution(
+          motif: motif,
+          dernierStatut: trace.dernierStatut,
+          interrompuDepuis: trace.enCoursDepuis,
+        );
+
+    final Map<String, Object?>? preuve = trace.dernierSansEvolution;
+    if (preuve == null) {
+      if (trace.interrompuOuEnCours) {
+        return refus('contrôle commencé, issue non conservée (interrompu)');
+      }
+      return refus(kLibellesStatutControle[trace.dernierStatut] ??
+          'contrôle tracé sans état exploitable');
+    }
+    if (preuve['reference'] != kReferenceControleEtatA) {
+      return refus(
+          'contrôle sans évolution par rapport à une actualisation absente');
+    }
+    final String instantBrut = (preuve['instant_reference'] as String?) ?? '';
+    final DateTime? instant = DateTime.tryParse(instantBrut);
+    if (instant == null) {
+      return refus('contrôle sans évolution à un instant illisible');
+    }
+    final String? cibleBrute = lignes.first['cible_t10'] as String?;
+    if (cibleBrute != null) {
+      final DateTime? cible = DateTime.tryParse(cibleBrute);
+      if (cible == null || instant.isAfter(cible)) {
+        return refus('contrôle sans évolution postérieur au verrouillage');
+      }
+    }
+    final List<Map<String, Object?>> rangs =
+        await depot.requeteBruteParametree(
+      'SELECT numero FROM c56_score_normalise '
+      'WHERE id_pronostic_initial = ? ORDER BY rang_initial ASC',
+      <Object?>[lignes.first['id_pi']],
+    );
+    final List<String> classementA = <String>[
+      for (final Map<String, Object?> l in rangs)
+        if (l['numero'] is String && (l['numero'] as String).isNotEmpty)
+          l['numero'] as String,
+    ];
+    final Object? classementBrut = preuve['classement'];
+    bool identique = classementBrut is List &&
+        classementA.isNotEmpty &&
+        classementBrut.length == classementA.length;
+    if (identique) {
+      for (int i = 0; i < classementA.length; i++) {
+        if (classementBrut[i] != classementA[i]) {
+          identique = false;
+          break;
+        }
+      }
+    }
+    if (!identique) {
+      return refus('preuve du contrôle incohérente avec l\'état initial');
+    }
+    return LecturePreuveSansEvolution(
+      instant: instantBrut,
+      classement: List<String>.unmodifiable(classementA),
+      dernierStatut: trace.dernierStatut,
+      interrompuDepuis: trace.enCoursDepuis,
+    );
+  }
+
   static String? _statutDe(ResultatActualisation r) {
     switch (r.issue) {
       case IssueActualisation.ecrite:
@@ -540,6 +684,14 @@ class PersistanceActualisationT0 {
       // ★ PC-21 : un contrôle sans évolution a lui aussi consommé des
       //   cotes ; elles sont gardées avec sa preuve.
       if (c.cotesConsommees != null) 'cotes': c.cotesConsommees,
+      // Nombre de partants pour lesquels un mouvement de cote ADMISSIBLE a
+      // été lu par ce contrôle. Zéro signifie que le contrôle n'a disposé
+      // d'aucune donnée de marché exploitable : « rien n'a bougé » n'est alors
+      // pas « des données PMU ont été analysées ».
+      'mouvements_admissibles': (c.mouvCoteAdmissibilite ?? const {})
+          .values
+          .where((m) => m.estAdmissible)
+          .length,
     };
   }
 
@@ -936,7 +1088,7 @@ class PersistanceActualisationT0 {
           ],
         );
 
-        return ResultatActualisation(
+        final ResultatActualisation rEcrite = ResultatActualisation(
           issue: IssueActualisation.ecrite,
           cleIdentite: cleIdentite,
           idActualisation: idActualisation,
@@ -947,6 +1099,10 @@ class PersistanceActualisationT0 {
           controle: controle,
           champEvolue: evolue,
         );
+        // ★ NA-08 — la trace est écrite DANS la transaction de l'INSERT :
+        //   l'actualisation et sa trace sont validées ou annulées ensemble.
+        temoin.faite = await _tracerResultat(rEcrite);
+        return rEcrite;
       },
     ).catchError((Object e) {
       // L'exception annule la transaction : aucune ligne ne survit. On le DIT.
@@ -1321,13 +1477,23 @@ class PersistanceActualisationT0 {
       //   Hors signature d'évolution (`_signatureDuContenu` ne lit pas ces
       //   clés) : la provenance de l'ELO n'est pas une évolution du pronostic.
       'elo_fige': controle.eloFige,
+      // ★ FS-04 (suite) : idem pour les statistiques entraîneur.
+      'entraineur_fige': controle.entraineurFige,
+      if (controle.motifEntraineurNonFige != null)
+        'motif_entraineur_non_fige': controle.motifEntraineurNonFige,
+      if (controle.entraineursChanges.isNotEmpty)
+        'entraineurs_changes': controle.entraineursChanges,
       // ★ PC-21 : les cotes que CE calcul a consommées, avec l'instant où
       //   il les a consommées et leur provenance. Hors signature d'évolution :
       //   `_signatureDuContenu` ne lit pas cette clé.
       if (controle.cotesConsommees != null)
         'cotes': <String, Object?>{
           'provenance': kProvenanceCoteProgramme,
-          'instant': instantReference.toUtc().toIso8601String(),
+          // Trois instants distincts (voir `InstantaneT0._metaJson`) : seul
+          // celui du calcul est connu ; les deux autres ne sont pas inventés.
+          'instant_calcul': instantReference.toUtc().toIso8601String(),
+          'instant_acquisition': null,
+          'instant_publication_source': null,
           'valeurs': controle.cotesConsommees,
         },
       if (controle.motifEloNonFige != null)

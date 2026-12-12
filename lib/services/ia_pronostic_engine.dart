@@ -103,6 +103,15 @@ const String kMotifEloT0Incoherent = 'elo_t0_incoherent';
 /// · ELO conservé pour une partie seulement du champ contrôlé.
 const String kMotifEloT0Partiel = 'elo_t0_partiel';
 
+/// · métadonnées de T₀ présentes mais non scellées, ou scellement invalide :
+///   elles ne sont tenues pour authentiques pour AUCUN partant.
+const String kMotifMetaT0NonScellees = 'meta_t0_non_scellees';
+
+/// ★ FS-04 (suite) — mêmes motifs, pour les statistiques entraîneur de T₀.
+const String kMotifEntraineurT0NonConserve = 'entraineur_t0_non_conserve';
+const String kMotifEntraineurT0Incoherent = 'entraineur_t0_incoherent';
+const String kMotifEntraineurT0Partiel = 'entraineur_t0_partiel';
+
 /// **Garde-fou L2-5.3 FRANCHI.**
 ///
 /// ⚠️ Cette exception n'est pas décorative : elle interrompt le calcul. Un
@@ -254,6 +263,16 @@ class ResultatControleT0 {
   /// Vrai si l'ELO du calcul est celui de T₀ pour tout le champ contrôlé.
   bool get eloFige => motifEloNonFige == null;
 
+  /// ★ FS-04 (suite) — `null` si les statistiques entraîneur du calcul sont
+  /// celles de T₀ ; sinon le motif pour lequel les valeurs courantes ont servi.
+  final String? motifEntraineurNonFige;
+
+  bool get entraineurFige => motifEntraineurNonFige == null;
+
+  /// Numéros dont l'entraîneur annoncé diffère de celui de T₀ : pour eux, la
+  /// valeur courante a servi (fait de la course, non figé).
+  final List<String> entraineursChanges;
+
   /// ★ PC-21 — texte de la cote de chaque partant contrôlé, tel que ce calcul
   /// l'a consommé. `null` quand aucun calcul n'a eu lieu.
   final Map<String, String>? cotesConsommees;
@@ -272,6 +291,8 @@ class ResultatControleT0 {
     this.mouvCoteAdmissibilite,
     this.motifEloNonFige,
     this.cotesConsommees,
+    this.motifEntraineurNonFige,
+    this.entraineursChanges = const <String>[],
   });
 
   /// Admissibilité du critère R pour [numero], `null` si non déclarée
@@ -658,6 +679,17 @@ class IaPronosticEngine {
       for (final p in partants) CoteT0(numero: p.numero, texte: p.cote),
     ]..sort((a, b) => a.numero.compareTo(b.numero));
 
+    // ★ FS-04 (suite) : statistiques entraîneur lues par le calcul
+    //   ci-dessous (`p.scoreEntraineur`), avec le nom de l'entraîneur.
+    final entraineursT0 = <EntraineurFigeT0>[
+      for (final p in partants)
+        EntraineurFigeT0(
+          numero: p.numero,
+          entraineur: p.entraineur,
+          stats: p.statsEntraineurCsv,
+        ),
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+
     final brutsParNumero = <String, double>{};
     final criteresParNumero = <String, ScoresCriteres>{};
     for (final p in partants) {
@@ -795,7 +827,9 @@ class IaPronosticEngine {
         eloT0: eloT0,
         // ★ PC-21 : hors empreinte (voir `CoteT0`).
         cotesT0: cotesT0,
-      ),
+        entraineursT0: entraineursT0,
+        // ★ Scellement des métadonnées, lié à l'empreinte de CET instantané.
+      ).scelle(),
       motifSansCapture: null,
     );
   }
@@ -880,6 +914,10 @@ class IaPronosticEngine {
   static bool? cotesT0Coherentes(InstantaneT0 instantane) {
     final List<CoteT0>? cotes = instantane.cotesT0;
     if (cotes == null) return null;
+    // ★ La concordance des NOTES ne prouve pas l'identité des COTES : 150 et
+    //   200 donnent la même note plancher. Le scellement, lui, établit que le
+    //   texte relu est celui écrit à la capture. Les deux sont exigés.
+    if (instantane.metadonneesIntegres != true) return false;
     final Map<String, double> figes = <String, double>{
       for (final b in instantane.bruts) b.numero: b.criteres.cote,
     };
@@ -1004,8 +1042,14 @@ class IaPronosticEngine {
       for (final e in instantane.eloT0 ?? const <EloFigeT0>[]) e.numero: e,
     };
     String? motifEloNonFige;
+    // ★ Les métadonnées de T₀ sont hors empreinte : elles ne sont admises
+    //   que si leur scellement est valide (voir `kVersionScellementMetaT0`).
+    final bool metaAuthentiques = instantane.metadonneesIntegres == true;
     if (instantane.eloT0 == null) {
       motifEloNonFige = kMotifEloT0NonConserve;
+    } else if (!metaAuthentiques) {
+      motifEloNonFige = kMotifMetaT0NonScellees;
+      eloFigeParNumero = <String, EloFigeT0>{};
     } else {
       for (final p in course.partants) {
         final attendu = criteresFigesPourElo[p.numero];
@@ -1025,10 +1069,66 @@ class IaPronosticEngine {
       if (motifEloNonFige != null) eloFigeParNumero = <String, EloFigeT0>{};
     }
 
+    // ★ FS-04 (suite) — STATISTIQUES ENTRAÎNEUR : CELLES DE T₀.
+    //
+    //   Elles viennent du corpus interne, qui s'enrichit entre T₀ et t. Même
+    //   règle que pour l'ELO : valeur de T₀ réinjectée si elle est scellée,
+    //   complète et cohérente avec le critère figé dans l'empreinte ; sinon
+    //   la valeur courante sert, et le résultat le déclare.
+    //   ⚠️ Si le PMU annonce un AUTRE entraîneur qu'à T₀, c'est un fait de la
+    //      course : la valeur de T₀ n'est pas réinjectée pour ce partant, et
+    //      son numéro est rendu dans `entraineursChanges`.
+    //   ⚠️ Jockey, hippodrome et terrain viennent des données PMU du partant :
+    //      faits admissibles, non figés.
+    final criteresFigesEntraineur = <String, double>{
+      for (final b in instantane.bruts) b.numero: b.criteres.entraineur,
+    };
+    var entraineurFigeParNumero = <String, EntraineurFigeT0>{
+      for (final e in instantane.entraineursT0 ?? const <EntraineurFigeT0>[])
+        e.numero: e,
+    };
+    String? motifEntraineurNonFige;
+    if (instantane.entraineursT0 == null) {
+      motifEntraineurNonFige = kMotifEntraineurT0NonConserve;
+    } else if (!metaAuthentiques) {
+      motifEntraineurNonFige = kMotifMetaT0NonScellees;
+    } else {
+      for (final p in course.partants) {
+        final attendu = criteresFigesEntraineur[p.numero];
+        if (attendu == null) continue; // numéro absent de l'instantané
+        final e = entraineurFigeParNumero[p.numero];
+        if (e == null) {
+          motifEntraineurNonFige = kMotifEntraineurT0Partiel;
+          break;
+        }
+        if (p.copyWith(statsEntraineurCsv: e.stats).scoreEntraineur !=
+            attendu) {
+          motifEntraineurNonFige = kMotifEntraineurT0Incoherent;
+          break;
+        }
+      }
+    }
+    if (motifEntraineurNonFige != null) {
+      entraineurFigeParNumero = <String, EntraineurFigeT0>{};
+    }
+    final statsEntraineurT0 = <String, String>{};
+    final entraineursChanges = <String>[];
+    for (final p in course.partants) {
+      final e = entraineurFigeParNumero[p.numero];
+      if (e == null) continue;
+      if (e.entraineur == p.entraineur) {
+        statsEntraineurT0[p.numero] = e.stats;
+      } else {
+        entraineursChanges.add(p.numero);
+      }
+    }
+
     final partantsEnrichis = <ZtPartant>[
       for (final p in EloService.instance
           .enrichirAvecElo(course.partants, discipline: course.type))
         p.copyWith(
+          // `copyWith(null)` conserve la valeur courante.
+          statsEntraineurCsv: statsEntraineurT0[p.numero],
           // `copyWith(null)` conserve la valeur enrichie : sans ELO de T₀
           // admis, l'ELO de production reste en place, sans valeur inventée.
           eloRating: eloFigeParNumero[p.numero]?.rating,
@@ -1226,10 +1326,30 @@ class IaPronosticEngine {
 
     // ── 11. Rangs : même règle de tri que la production (score décroissant),
     //    puis numéro croissant comme départage déterministe.
+    // ★ NA-16 (12/12/2026) — DÉPARTAGE DES EX ÆQUO : CELUI DE LA PRODUCTION.
+    //
+    //   DÉFAUT MESURÉ (`journaux/E10_NA16_SONDE_EX_AEQUO_DART.log`) : à scores
+    //   STRICTEMENT égaux (n° 2, 6 et 10), la production classait 2-6-10 et ce
+    //   contrôle 10-2-6. Il départageait par `a.compareTo(b)` sur des TEXTES
+    //   (« 10 » avant « 2 »), alors que la production trie la liste des
+    //   partants dans l'ordre du programme et laisse les ex æquo dans cet
+    //   ordre. Conséquence : un rejeu ne reproduisait pas le classement de
+    //   T₀, et la persistance y voyait une « évolution » qui n'existait pas.
+    //
+    //   CORRECTION : à score égal, l'ordre du programme (`course.partants`).
+    //   Aucun seuil d'égalité n'est introduit : seuls des scores EXACTEMENT
+    //   égaux sont départagés. Le tri de production n'est pas touché.
+    //   ⚠️ Limite : `List.sort` de Dart n'est stable que jusqu'à 32 éléments ;
+    //      au-delà, l'ordre de production des ex æquo n'est pas garanti.
+    final ordreProgramme = <String, int>{
+      for (var i = course.partants.length - 1; i >= 0; i--)
+        course.partants[i].numero: i,
+    };
     final ordre = List<String>.from(numeros)
       ..sort((a, b) {
         final c = normalises[b]!.compareTo(normalises[a]!);
-        return c != 0 ? c : a.compareTo(b);
+        if (c != 0) return c;
+        return ordreProgramme[a]!.compareTo(ordreProgramme[b]!);
       });
     final rangs = <String, int>{
       for (var i = 0; i < ordre.length; i++) ordre[i]: i + 1,
@@ -1288,6 +1408,8 @@ class IaPronosticEngine {
       mouvCoteAdmissibilite:
           mode == ModeControleT0.actualisation ? mouvCoteAdmissibilite : null,
       motifEloNonFige: motifEloNonFige,
+      motifEntraineurNonFige: motifEntraineurNonFige,
+      entraineursChanges: List<String>.unmodifiable(entraineursChanges),
       cotesConsommees: <String, String>{
         for (final n in numeros) n: cotesConsommees[n] ?? '',
       },

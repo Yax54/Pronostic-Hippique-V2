@@ -211,8 +211,18 @@ void main() {
     expect(cotes['8'], '150');
     final Map<String, dynamic> j = a.toJson();
     expect((j['cotes_t0'] as Map)['provenance'], kProvenanceCoteProgramme);
-    expect((j['cotes_t0'] as Map)['instant'],
-        a.instantT0.toUtc().toIso8601String());
+    // Trois instants distincts : celui du calcul est connu ; ceux de
+    // l'acquisition et de la publication ne sont pas portés par le partant
+    // et ne sont pas inventés.
+    final Map<dynamic, dynamic> meta = j['cotes_t0'] as Map;
+    expect(meta['instant_calcul'], a.instantT0.toUtc().toIso8601String());
+    expect(meta.containsKey('instant_acquisition'), isTrue);
+    expect(meta['instant_acquisition'], isNull);
+    expect(meta['instant_publication_source'], isNull);
+    expect(meta.containsKey('instant'), isFalse,
+        reason: 'aucun champ « instant » ambigu');
+    expect(a.metadonneesIntegres, isTrue,
+        reason: 'le scellement survit à l\'écriture et à la relecture SQLite');
   });
 
   test('CT-02 — empreinte inchangée ; historique intègre', () async {
@@ -259,6 +269,18 @@ void main() {
     expect(IaPronosticEngine.cotesT0Coherentes(InstantaneT0.fromJson(j2)),
         isFalse);
 
+    // ★ Même NOTE, cotes DIFFÉRENTES (150 → 200, note plancher dans les
+    //   deux cas) : la concordance des notes ne voit rien, le scellement si.
+    final j4 = copie();
+    final Map<dynamic, dynamic> c8 = valeurs(j4)
+        .firstWhere((e) => (e as Map)['numero'] == '8') as Map;
+    expect(c8['cote'], '150');
+    c8['cote'] = '200';
+    final memeNote = InstantaneT0.fromJson(j4);
+    expect(memeNote.integre(), isTrue);
+    expect(memeNote.metadonneesIntegres, isFalse);
+    expect(IaPronosticEngine.cotesT0Coherentes(memeNote), isFalse);
+
     final j3 = copie()..remove('cotes_t0');
     expect(IaPronosticEngine.cotesT0Coherentes(InstantaneT0.fromJson(j3)),
         isNull, reason: 'historique : rien à vérifier, rien d\'affirmé');
@@ -286,8 +308,10 @@ void main() {
     final Map<String, Object?> cotes =
         (contenu['cotes'] as Map).cast<String, Object?>();
     expect(cotes['provenance'], kProvenanceCoteProgramme);
-    expect(cotes['instant'],
+    expect(cotes['instant_calcul'],
         kT0.add(const Duration(minutes: 6)).toUtc().toIso8601String());
+    expect(cotes['instant_acquisition'], isNull);
+    expect(cotes['instant_publication_source'], isNull);
     expect(cotes['valeurs'], <String, Object?>{
       for (final p in cT.partants) p.numero: p.cote,
     });

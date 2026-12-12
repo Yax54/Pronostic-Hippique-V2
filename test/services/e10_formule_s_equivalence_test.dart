@@ -255,10 +255,20 @@ void main() {
         jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
     ((j['elo_t0'] as List).first as Map)['rating'] = 1777.0;
     final altere = InstantaneT0.fromJson(j);
-    // Hors empreinte : l'empreinte ne voit pas l'altération…
+    // Hors empreinte : l'empreinte historique ne voit pas l'altération…
     expect(altere.integre(), isTrue);
-    // … mais le contrôle la voit, par le critère ELO figé dans l'empreinte.
-    final res = _controle(c, altere);
+    // ★ 12/12/2026 — ÉVOLUTION DE L'ATTENDU, liée au scellement des
+    //   métadonnées (`kVersionScellementMetaT0`). Avant, la seule défense
+    //   était la cohérence avec le critère ELO figé, d'où le motif
+    //   « incohérent ». Désormais le scellement est vérifié D'ABORD : une
+    //   valeur retouchée est refusée comme non scellée…
+    final resNonScelle = _controle(c, altere);
+    expect(resNonScelle.eloFige, isFalse);
+    expect(resNonScelle.motifEloNonFige, kMotifMetaT0NonScellees);
+    // … et la défense d'origine reste en place, en SECONDE ligne : même si
+    //   le scellement est recalculé sur le contenu retouché, le critère ELO
+    //   figé dans l'empreinte dément la valeur.
+    final res = _controle(c, altere.scelle());
     expect(res.eloFige, isFalse);
     expect(res.motifEloNonFige, kMotifEloT0Incoherent);
     // Aucun partant n'a reçu la valeur altérée : le calcul est celui d'avant.
@@ -269,7 +279,9 @@ void main() {
     final Map<String, dynamic> k =
         jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
     (k['elo_t0'] as List).removeLast();
-    final partiel = _controle(c, InstantaneT0.fromJson(k));
+    expect(_controle(c, InstantaneT0.fromJson(k)).motifEloNonFige,
+        kMotifMetaT0NonScellees);
+    final partiel = _controle(c, InstantaneT0.fromJson(k).scelle());
     expect(partiel.motifEloNonFige, kMotifEloT0Partiel);
 
     // Entrée ILLISIBLE ou numéro RÉPÉTÉ : l'ensemble est indisponible.
