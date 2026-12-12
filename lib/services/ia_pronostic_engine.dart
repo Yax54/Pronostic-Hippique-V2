@@ -92,6 +92,17 @@ const String kMotifControleAucuneCorrespondance = 'aucune_correspondance';
 const String kMotifControleNormalisationNonEffectuee =
     'normalisation_non_effectuee';
 
+/// ★ FS-04 — motifs pour lesquels le calcul de contrôle n'a PAS pu utiliser
+/// l'ELO de T₀ et a donc lu l'ELO courant.
+/// · instantané antérieur à la conservation de l'ELO (rien n'est reconstitué) ;
+const String kMotifEloT0NonConserve = 'elo_t0_non_conserve';
+
+/// · ELO conservé incohérent avec le critère ELO figé dans l'empreinte ;
+const String kMotifEloT0Incoherent = 'elo_t0_incoherent';
+
+/// · ELO conservé pour une partie seulement du champ contrôlé.
+const String kMotifEloT0Partiel = 'elo_t0_partiel';
+
 /// **Garde-fou L2-5.3 FRANCHI.**
 ///
 /// ⚠️ Cette exception n'est pas décorative : elle interrompt le calcul. Un
@@ -233,6 +244,16 @@ class ResultatControleT0 {
   ///    l'ARB-51 §3 exige (« ne jamais présenter la donnée comme admissible »).
   final Map<String, MouvementAdmissibleR>? mouvCoteAdmissibilite;
 
+  /// ★ FS-04 — `null` si l'ELO du calcul est celui conservé à T₀ pour tout
+  /// le champ contrôlé ; sinon le motif pour lequel l'ELO COURANT a servi
+  /// (`kMotifEloT0NonConserve`, `kMotifEloT0Incoherent`, `kMotifEloT0Partiel`).
+  /// Dans ce second cas, `differentiel` peut contenir un effet de
+  /// l'apprentissage ELO, et pas seulement des faits de la course.
+  final String? motifEloNonFige;
+
+  /// Vrai si l'ELO du calcul est celui de T₀ pour tout le champ contrôlé.
+  bool get eloFige => motifEloNonFige == null;
+
   const ResultatControleT0({
     required this.mode,
     required this.scores,
@@ -245,6 +266,7 @@ class ResultatControleT0 {
     this.libelleRang1,
     this.motif,
     this.mouvCoteAdmissibilite,
+    this.motifEloNonFige,
   });
 
   /// Admissibilité du critère R pour [numero], `null` si non déclarée
@@ -612,6 +634,19 @@ class IaPronosticEngine {
     //    Seuls les champs de SORTIE (scoreIA, labelIA, explicationIA, rang)
     //    sont neutralisés : aucun de ces quatre champs n'est lu par
     //    `_calculerScoreBrutEtCriteres`.
+    // ★ FS-04 : l'ELO porté par chaque partant AU MOMENT du calcul de B.
+    //   C'est la valeur que `_calculerScoreBrutEtCriteres` lit ci-dessous
+    //   (`p.scoreElo`) : elle est relevée, jamais relue dans `EloService`.
+    final eloT0 = <EloFigeT0>[
+      for (final p in partants)
+        EloFigeT0(
+          numero: p.numero,
+          rating: p.eloRating,
+          nbCourses: p.eloNbCourses,
+          variationMois: p.eloVariationMois,
+        ),
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+
     final brutsParNumero = <String, double>{};
     final criteresParNumero = <String, ScoresCriteres>{};
     for (final p in partants) {
@@ -745,6 +780,8 @@ class IaPronosticEngine {
         parametres: sansEmpreinte.parametres,
         bruts: sansEmpreinte.bruts,
         normalises: sansEmpreinte.normalises,
+        // ★ FS-04 : hors empreinte (voir `EloFigeT0`).
+        eloT0: eloT0,
       ),
       motifSansCapture: null,
     );
@@ -905,10 +942,64 @@ class IaPronosticEngine {
       }
     }
 
+    // ★ FS-04 (12/12/2026) — L'ELO DU CONTRÔLE EST CELUI DE T₀.
+    //
+    //   Avant : seul `EloService.enrichirAvecElo` alimentait le calcul, donc
+    //   l'ELO COURANT. Une arrivée enregistrée entre T₀ et t entrait dans
+    //   `C(t) − B` (mesuré : 0,7134) alors qu'aucune donnée PMU n'avait
+    //   changé ; en rejeu, le garde-fou de reproductibilité se déclenchait.
+    //
+    //   Désormais : quand l'instantané conserve l'ELO utilisé à T₀ (`eloT0`),
+    //   c'est lui qui est injecté. `enrichirAvecElo` reste appelé — mécanisme
+    //   de production, inchangé — et sert pour tout numéro sans valeur
+    //   conservée.
+    //
+    //   ⚠️ CONTRÔLE D'INTÉGRITÉ : `eloT0` est hors empreinte. Il n'est admis
+    //      que si le critère ELO qu'il produit est EXACTEMENT celui figé dans
+    //      `bruts[].criteres.elo` (qui est dans l'empreinte). Sinon il est
+    //      écarté EN BLOC et le résultat le déclare (`eloFige == false`).
+    //   ⚠️ INSTANTANÉ HISTORIQUE (sans `eloT0`) : rien n'est reconstitué. Le
+    //      comportement antérieur s'applique et `eloFige == false` le dit.
+    //   ⚠️ `EloService` n'est ni écrit ni gelé : il continue d'apprendre.
+    //   ⚠️ Aucune formule n'est touchée : seule la DONNÉE d'entrée du critère
+    //      ELO change de provenance, de « courante » à « celle de T₀ ».
+    final criteresFigesPourElo = <String, double>{
+      for (final b in instantane.bruts) b.numero: b.criteres.elo,
+    };
+    var eloFigeParNumero = <String, EloFigeT0>{
+      for (final e in instantane.eloT0 ?? const <EloFigeT0>[]) e.numero: e,
+    };
+    String? motifEloNonFige;
+    if (instantane.eloT0 == null) {
+      motifEloNonFige = kMotifEloT0NonConserve;
+    } else {
+      for (final p in course.partants) {
+        final attendu = criteresFigesPourElo[p.numero];
+        if (attendu == null) continue; // numéro absent de l'instantané
+        final e = eloFigeParNumero[p.numero];
+        if (e == null) {
+          motifEloNonFige = kMotifEloT0Partiel;
+          break;
+        }
+        if (p.copyWith(eloRating: e.rating).scoreElo != attendu) {
+          motifEloNonFige = kMotifEloT0Incoherent;
+          break;
+        }
+      }
+      // Tout ou rien : un ELO de T₀ incomplet ou incohérent n'est utilisé
+      // pour AUCUN partant, sinon le champ mêlerait deux états de l'ELO.
+      if (motifEloNonFige != null) eloFigeParNumero = <String, EloFigeT0>{};
+    }
+
     final partantsEnrichis = <ZtPartant>[
       for (final p in EloService.instance
           .enrichirAvecElo(course.partants, discipline: course.type))
         p.copyWith(
+          // `copyWith(null)` conserve la valeur enrichie : sans ELO de T₀
+          // admis, l'ELO de production reste en place, sans valeur inventée.
+          eloRating: eloFigeParNumero[p.numero]?.rating,
+          eloNbCourses: eloFigeParNumero[p.numero]?.nbCourses,
+          eloVariationMois: eloFigeParNumero[p.numero]?.variationMois,
           // En rejeu : la valeur FIGÉE, ou la valeur de production si le
           // numéro n'a pas été capturé (on ne remplace pas une absence par un
           // nombre inventé). En actualisation : le fait admissible.
@@ -1154,6 +1245,7 @@ class IaPronosticEngine {
       // donnée postérieure à t₀ n'a été lue).
       mouvCoteAdmissibilite:
           mode == ModeControleT0.actualisation ? mouvCoteAdmissibilite : null,
+      motifEloNonFige: motifEloNonFige,
     );
   }
 

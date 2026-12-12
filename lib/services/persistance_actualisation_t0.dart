@@ -994,6 +994,12 @@ class PersistanceActualisationT0 {
       'confiance': controle.confiance,
       'libelle_rang1': controle.libelleRang1,
       'empreinte_a': a.empreinte,
+      // ★ FS-04 : l'état B dit lui-même avec quel ELO il a été calculé.
+      //   Hors signature d'évolution (`_signatureDuContenu` ne lit pas ces
+      //   clés) : la provenance de l'ELO n'est pas une évolution du pronostic.
+      'elo_fige': controle.eloFige,
+      if (controle.motifEloNonFige != null)
+        'motif_elo_non_fige': controle.motifEloNonFige,
     };
   }
 

@@ -10,8 +10,10 @@
 //                        transformation, et survit à la sérialisation ;
 //   FS-02  mathématique: recalculé avec les faits de T₀, C(t₀) redonne B ;
 //   FS-03  mathématique: … y compris après un apprentissage (poids figés) ;
-//   FS-04  temporelle  : … SAUF si l'état ELO a changé depuis T₀ — l'ELO
-//                        n'est pas figé dans l'instantané (constat) ;
+//   FS-04  temporelle  : l'ELO utilisé à T₀ est conservé dans l'instantané
+//                        et relu par le contrôle (a, c, e) ; un instantané
+//                        historique reste au comportement antérieur et le
+//                        déclare (b) ; un ELO conservé altéré est écarté (d) ;
 //   FS-05  NA-16       : S = C à l'arrondi flottant près, écart mesuré ;
 //   FS-06  NA-16       : cet écart ne change aucun rang.
 // ignore_for_file: avoid_print
@@ -149,38 +151,173 @@ void main() {
     expect(ecart, lessThanOrEqualTo(kToleranceRejeuT0));
   });
 
-  test('FS-04 — CONSTAT : un ELO modifié après T₀ entre dans C(t) − B',
+  // ════════════════════════════════════════════════════════════════════════
+  //  FS-04 — ISOLATION TEMPORELLE DE L'ELO (corrigé le 12/12/2026)
+  //
+  //  Ce test verrouillait auparavant le DÉFAUT (« l'ELO n'est pas figé :
+  //  écart 0,7134 »). L'arbitrage du 12/12/2026 (§6) autorise la correction
+  //  dans la couche d'instantané. L'ancien constat est CONSERVÉ comme témoin :
+  //  il reste vrai pour un instantané historique, qui ne porte pas l'ELO de
+  //  T₀ et pour lequel rien n'est reconstitué (FS-04b).
+  // ════════════════════════════════════════════════════════════════════════
+  Future<void> autreCourseCourue(ZtCourse c) =>
+      EloService.instance.mettreAJourApresArrivee(
+        arrivee: const <int>[9, 8, 7, 6, 5, 4, 3, 2, 1],
+        partants: c.partants,
+        discipline: c.type,
+        courseKey: 'R4C1_21112026',
+      );
+
+  InstantaneT0 historique(InstantaneT0 inst) {
+    final Map<String, dynamic> j =
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
+    j.remove('elo_t0');
+    return InstantaneT0.fromJson(j);
+  }
+
+  test('FS-04a — un ELO modifié après T₀ n\'entre PLUS dans C(t) − B',
       () async {
     final c = _course();
     final inst = _instantane(c);
-    expect(_ecartMax(_controle(c, inst).scores, (s) => s.differentiel),
-        lessThanOrEqualTo(kToleranceRejeuT0),
-        reason: 'témoin : avant tout changement, le différentiel est nul');
+    expect(inst.eloT0, isNotNull);
+    expect(inst.eloT0!.length, c.partants.length);
 
-    // Entre T₀ et t, une AUTRE course est courue et met à jour l'ELO des
-    // mêmes chevaux. Le programme de la course étudiée, lui, n'a pas changé.
-    await EloService.instance.mettreAJourApresArrivee(
-      arrivee: const <int>[9, 8, 7, 6, 5, 4, 3, 2, 1],
-      partants: c.partants,
-      discipline: c.type,
-      courseKey: 'R4C1_21112026',
-    );
+    final avant = EloService.instance.exporterPourBackup().length;
+    await autreCourseCourue(c);
+    // Témoin : l'ELO général a bien appris — il n'est pas gelé.
+    expect(EloService.instance.exporterPourBackup().length,
+        greaterThan(avant));
+    final courant = EloService.instance
+        .enrichirAvecElo(c.partants, discipline: c.type);
+    expect(courant.any((p) => p.eloRating != inst.eloT0!.first.rating), isTrue,
+        reason: 'témoin : l\'ELO courant diffère de celui de T₀');
+
     final res = _controle(c, inst);
     final double ecart = _ecartMax(res.scores, (s) => s.differentiel);
-    print('FS-04 ecart max |C(t) - B| apres mise a jour ELO = $ecart');
-
-    // Ce que le code fait aujourd'hui, mesuré et verrouillé ici pour qu'un
-    // changement soit visible : l'ELO courant est relu, il n'est pas figé.
-    expect(ecart, greaterThan(kToleranceRejeuT0),
-        reason: 'l\'état ELO n\'est pas figé dans l\'instantané : sa mise à '
-            'jour entre T₀ et t entre dans le différentiel');
-    // B, lui, n'a pas bougé : c'est C(t) qui porte le changement.
+    print('FS-04a ecart max |C(t) - B| apres mise a jour ELO, ELO fige = '
+        '$ecart');
+    expect(res.eloFige, isTrue);
+    expect(res.motifEloNonFige, isNull);
+    expect(ecart, lessThanOrEqualTo(kToleranceRejeuT0),
+        reason: 'aucun fait de la course n\'a changé : le différentiel doit '
+            'être nul, même si l\'ELO général a évolué');
     final brutsFiges = <String, double>{
       for (final b in inst.bruts) b.numero: b.scoreBrut,
     };
     for (final s in res.scores) {
       expect(s.brutT0, brutsFiges[s.numero]);
     }
+  });
+
+  test('FS-04b — TÉMOIN HISTORIQUE : sans ELO conservé, rien n\'est '
+      'reconstitué et le résultat le déclare', () async {
+    final c = _course();
+    final inst = _instantane(c);
+    final ancien = historique(inst);
+    expect(ancien.eloT0, isNull);
+    // L'empreinte ne dépend pas de l'ELO conservé : l'historique reste intègre.
+    expect(ancien.calculerEmpreinte(), inst.calculerEmpreinte());
+    expect(ancien.integre(), isTrue);
+    expect(jsonEncode(ancien.toJson()).contains('elo_t0'), isFalse,
+        reason: 'un instantané historique se resérialise sans clé ajoutée');
+
+    await autreCourseCourue(c);
+    final res = _controle(c, ancien);
+    final double ecart = _ecartMax(res.scores, (s) => s.differentiel);
+    print('FS-04b ecart max |C(t) - B| instantane historique = $ecart');
+    expect(res.eloFige, isFalse);
+    expect(res.motifEloNonFige, kMotifEloT0NonConserve);
+    // L'ancien constat, inchangé : l'ELO courant entre dans le différentiel.
+    expect(ecart, greaterThan(kToleranceRejeuT0));
+  });
+
+  test('FS-04c — REJEU : reproductible après une évolution de l\'ELO', () async {
+    final c = _course();
+    final inst = _instantane(c);
+    await autreCourseCourue(c);
+    final res = IaPronosticEngine.controlerCourseT0(c, inst,
+        mode: ModeControleT0.rejeu);
+    expect(res.eloFige, isTrue);
+    expect(res.ecartRejeuBruts, lessThanOrEqualTo(kToleranceRejeuT0));
+    expect(res.ecartRejeuCriteres, lessThanOrEqualTo(kToleranceRejeuT0));
+    // Témoin : sans ELO conservé, le garde-fou L2-5.3 se déclenche toujours.
+    expect(
+        () => IaPronosticEngine.controlerCourseT0(c, historique(inst),
+            mode: ModeControleT0.rejeu),
+        throwsA(isA<GardeFouT0Declenche>()));
+  });
+
+  test('FS-04d — un ELO conservé ALTÉRÉ est écarté en bloc et déclaré',
+      () async {
+    final c = _course();
+    final inst = _instantane(c);
+    final Map<String, dynamic> j =
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
+    ((j['elo_t0'] as List).first as Map)['rating'] = 1777.0;
+    final altere = InstantaneT0.fromJson(j);
+    // Hors empreinte : l'empreinte ne voit pas l'altération…
+    expect(altere.integre(), isTrue);
+    // … mais le contrôle la voit, par le critère ELO figé dans l'empreinte.
+    final res = _controle(c, altere);
+    expect(res.eloFige, isFalse);
+    expect(res.motifEloNonFige, kMotifEloT0Incoherent);
+    // Aucun partant n'a reçu la valeur altérée : le calcul est celui d'avant.
+    expect(_ecartMax(res.scores, (s) => s.differentiel),
+        lessThanOrEqualTo(kToleranceRejeuT0));
+
+    // ELO conservé PARTIEL : écarté de même.
+    final Map<String, dynamic> k =
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
+    (k['elo_t0'] as List).removeLast();
+    final partiel = _controle(c, InstantaneT0.fromJson(k));
+    expect(partiel.motifEloNonFige, kMotifEloT0Partiel);
+
+    // Entrée ILLISIBLE ou numéro RÉPÉTÉ : l'ensemble est indisponible.
+    final Map<String, dynamic> m =
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
+    ((m['elo_t0'] as List).first as Map)['rating'] = 'x';
+    expect(InstantaneT0.fromJson(m).eloT0, isNull);
+    final Map<String, dynamic> n =
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>;
+    (n['elo_t0'] as List).add((n['elo_t0'] as List).first);
+    expect(InstantaneT0.fromJson(n).eloT0, isNull);
+  });
+
+  test('FS-04e — l\'ELO conservé est celui que B a réellement utilisé',
+      () async {
+    // Un ELO authentique EXISTE avant T₀ : c'est lui qui doit être conservé.
+    final c = _course();
+    await autreCourseCourue(c);
+    final inst = _instantane(c);
+    final attendu = <String, double>{
+      for (final p in EloService.instance
+          .enrichirAvecElo(c.partants, discipline: c.type))
+        p.numero: p.eloRating,
+    };
+    expect(attendu.values.any((r) => r > 0), isTrue,
+        reason: 'témoin : des ELO authentiques existent à T₀');
+    for (final e in inst.eloT0!) {
+      expect(e.rating, attendu[e.numero]);
+    }
+    // Aller-retour par le texte : mêmes valeurs, bit à bit.
+    final relu = InstantaneT0.fromJson(
+        jsonDecode(jsonEncode(inst.toJson())) as Map<String, dynamic>);
+    for (var i = 0; i < inst.eloT0!.length; i++) {
+      expect(relu.eloT0![i].rating, inst.eloT0![i].rating);
+      expect(relu.eloT0![i].nbCourses, inst.eloT0![i].nbCourses);
+      expect(relu.eloT0![i].variationMois, inst.eloT0![i].variationMois);
+    }
+    // Une SECONDE évolution après T₀ ne change rien au contrôle.
+    await EloService.instance.mettreAJourApresArrivee(
+      arrivee: const <int>[1, 2, 3, 4, 5, 6, 7, 8, 9],
+      partants: c.partants,
+      discipline: c.type,
+      courseKey: 'R5C2_22112026',
+    );
+    final res = _controle(c, inst);
+    expect(res.eloFige, isTrue);
+    expect(_ecartMax(res.scores, (s) => s.differentiel),
+        lessThanOrEqualTo(kToleranceRejeuT0));
   });
 
   group('NA-16 — S = B + (C − B) en virgule flottante', () {

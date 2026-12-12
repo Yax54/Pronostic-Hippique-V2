@@ -178,6 +178,63 @@ class ScoreBrutT0 {
 }
 
 /// Score NORMALISÉ et rang initial d'un partant.
+/// ★ FS-04 (12/12/2026) — L'ELO AUTHENTIQUEMENT UTILISÉ À T₀, PAR PARTANT.
+///
+/// CONSTAT MESURÉ (`e10_formule_s_equivalence_test.dart`, FS-04) : le calcul de
+/// contrôle relisait l'ELO COURANT (`EloService.enrichirAvecElo`). Une arrivée
+/// enregistrée entre T₀ et t modifiait donc `C(t)` sans qu'aucune donnée PMU
+/// n'ait changé (écart mesuré : 0,7134) : le différentiel `C(t) − B`
+/// attribuait à l'actualisation un effet de l'apprentissage ELO.
+///
+/// CE QUI EST CONSERVÉ : les trois valeurs portées par le partant AU MOMENT où
+/// `B` a été calculé — celles que `_calculerScoreBrutEtCriteres` a lues. Rien
+/// n'est recalculé, rien n'est déduit d'un score.
+///
+/// ⚠️ HORS EMPREINTE, VOLONTAIREMENT : `calculerEmpreinte` n'est pas modifiée,
+///    les empreintes historiques restent valides. L'intégrité est néanmoins
+///    vérifiable : le critère ELO que ces valeurs produisent doit être celui
+///    figé dans `bruts[].criteres.elo`, qui est dans l'empreinte (voir
+///    `controlerCourseT0`).
+/// ⚠️ L'ELO GÉNÉRAL N'EST PAS GELÉ : `EloService` continue d'apprendre. Seul
+///    le calcul de contrôle d'UNE course relit la valeur qu'il avait à T₀.
+class EloFigeT0 {
+  final String numero;
+  final double rating;
+  final int nbCourses;
+  final double variationMois;
+
+  const EloFigeT0({
+    required this.numero,
+    required this.rating,
+    required this.nbCourses,
+    required this.variationMois,
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'numero': numero,
+        'rating': rating,
+        'nb_courses': nbCourses,
+        'variation_mois': variationMois,
+      };
+
+  /// Rend `null` si l'entrée n'est pas lisible : une valeur ELO illisible
+  /// n'est jamais remplacée par un nombre par défaut.
+  static EloFigeT0? lire(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? n = brut['numero'];
+    final Object? r = brut['rating'];
+    final Object? c = brut['nb_courses'];
+    final Object? v = brut['variation_mois'];
+    if (n is! String || n.isEmpty) return null;
+    if (r is! num || c is! int || v is! num) return null;
+    final double rating = r.toDouble();
+    final double variation = v.toDouble();
+    if (!rating.isFinite || !variation.isFinite) return null;
+    return EloFigeT0(
+        numero: n, rating: rating, nbCourses: c, variationMois: variation);
+  }
+}
+
 class ScoreNormaliseT0 {
   final String numero;
   final double scoreNormalise;
@@ -292,6 +349,11 @@ class InstantaneT0 {
   final List<ScoreBrutT0> bruts;
   final List<ScoreNormaliseT0> normalises;
 
+  /// ★ FS-04 — ELO utilisé à T₀, par partant. `null` pour un instantané
+  /// antérieur à cette conservation : la valeur n'est alors PAS reconstituée,
+  /// et le calcul de contrôle le déclare (`ResultatControleT0.eloFige`).
+  final List<EloFigeT0>? eloT0;
+
   const InstantaneT0({
     required this.id,
     required this.cleCourse,
@@ -310,6 +372,7 @@ class InstantaneT0 {
     required this.parametres,
     required this.bruts,
     required this.normalises,
+    this.eloT0,
   });
 
   // ── Sérialisation ───────────────────────────────────────────────────────
@@ -334,6 +397,10 @@ class InstantaneT0 {
         'parametres': parametres.toJson(),
         'bruts': bruts.map((e) => e.toJson()).toList(growable: false),
         'normalises': normalises.map((e) => e.toJson()).toList(growable: false),
+        // ★ FS-04 : clé ABSENTE (et non `null`) quand rien n'a été conservé,
+        //   pour qu'un instantané historique se resérialise à l'identique.
+        if (eloT0 != null)
+          'elo_t0': eloT0!.map((e) => e.toJson()).toList(growable: false),
       };
 
   /// Désérialisation symétrique. Aucune valeur n'est inventée ni corrigée.
@@ -370,7 +437,23 @@ class InstantaneT0 {
           .map((e) =>
               ScoreNormaliseT0.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(growable: false),
+      eloT0: _lireEloT0(j['elo_t0']),
     );
+  }
+
+  /// ★ FS-04 — lecture TOUT OU RIEN : une seule entrée illisible ou un numéro
+  /// répété rend l'ensemble indisponible (`null`). Un ELO figé partiel ferait
+  /// calculer une partie du champ avec l'ELO de T₀ et l'autre avec le courant.
+  static List<EloFigeT0>? _lireEloT0(Object? brut) {
+    if (brut is! List) return null;
+    final List<EloFigeT0> lus = <EloFigeT0>[];
+    final Set<String> vus = <String>{};
+    for (final Object? e in brut) {
+      final EloFigeT0? v = EloFigeT0.lire(e);
+      if (v == null || !vus.add(v.numero)) return null;
+      lus.add(v);
+    }
+    return List<EloFigeT0>.unmodifiable(lus);
   }
 
   // ── Empreinte et intégrité ──────────────────────────────────────────────
