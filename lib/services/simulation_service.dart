@@ -71,9 +71,20 @@ class SimulationService {
     final p7j  = tous.where((p) => p.datePronostic.isAfter(il7j)).toList();
 
     // 2. Calculer les 6 blocs (avant/après × 3 périodes)
-    final avant    = _calcBloc(tous,  poids, params, simu: false);
-    final avt30j   = _calcBloc(p30j,  poids, params, simu: false);
-    final avt7j    = _calcBloc(p7j,   poids, params, simu: false);
+    // ★ É10 renforcée / PC-11 (NA-14, BL2-A02, BL2-A03) — RÉFÉRENCE NEUTRE.
+    //
+    //   Avant : « avant » triait les scores ENREGISTRÉS (poids de l'époque),
+    //   « après » recalculait avec les poids d'AUJOURD'HUI. L'écart mêlait
+    //   l'effet du curseur à celui de l'apprentissage survenu depuis : à
+    //   multiplicateurs neutres, les deux colonnes différaient déjà.
+    //
+    //   Désormais : « avant » est la MÊME simulation, même code, mêmes poids,
+    //   avec tous les multiplicateurs à 1,00. À réglage neutre, l'écart est
+    //   nul par construction ; sinon il mesure le curseur et rien d'autre.
+    final neutre   = SimulationParams(discipline: params.discipline);
+    final avant    = _calcBloc(tous,  poids, neutre, simu: true);
+    final avt30j   = _calcBloc(p30j,  poids, neutre, simu: true);
+    final avt7j    = _calcBloc(p7j,   poids, neutre, simu: true);
     final apres    = _calcBloc(tous,  poids, params, simu: true);
     final apr30j   = _calcBloc(p30j,  poids, params, simu: true);
     final apr7j    = _calcBloc(p7j,   poids, params, simu: true);
@@ -99,7 +110,9 @@ class SimulationService {
   }) {
     if (pronostics.isEmpty) return const SimBloc();
 
-    int top1Total = 0, top3Total = 0, top5Total = 0;
+    int top1Total = 0;
+    double top3Somme = 0, top5Somme = 0;
+    int top3Mesures = 0, top5Mesures = 0;
     int nbRoi = 0;
     double retourTotal = 0.0;
     int outsiders = 0;
@@ -123,13 +136,28 @@ class SimulationService {
       // Top1 gagnant
       if (favori == top1Real) top1Total++;
 
-      // Top3 : est-ce qu'au moins 1 des 3 premiers simulés est dans le Top3 réel ?
+      // ★ É10 renforcée / PC-03, PC-11 (NA-15).
+      //
+      //   Avant : la course comptait dès qu'UN cheval était commun aux trois
+      //   premiers simulés et aux trois premiers arrivés. Par hasard, c'est
+      //   vrai dans 70,8 % des courses de 10 partants (99,6 % pour cinq) :
+      //   l'indicateur ne séparait presque pas un bon réglage d'un mauvais.
+      //
+      //   Désormais : part des n premiers du classement arrivés dans les n
+      //   premières places — la même définition que le panneau du LOT 3. Par
+      //   hasard, elle vaut n / N. Une arrivée qui ne publie pas n places
+      //   n'entre pas dans la mesure de cette profondeur.
       final sim3 = classement.take(3).toSet();
-      if (sim3.intersection(top3Real).isNotEmpty) top3Total++;
+      if (top3Real.length >= 3 && sim3.length >= 3) {
+        top3Somme += sim3.intersection(top3Real).length / 3;
+        top3Mesures++;
+      }
 
-      // Top5
       final sim5 = classement.take(5).toSet();
-      if (sim5.intersection(top5Real).isNotEmpty) top5Total++;
+      if (top5Real.length >= 5 && sim5.length >= 5) {
+        top5Somme += sim5.intersection(top5Real).length / 5;
+        top5Mesures++;
+      }
 
       // Outsiders : favori simulé a cote > 10 ET est dans Top3 réel
       final cote = _coteFavori(prono, favori);
@@ -158,8 +186,8 @@ class SimulationService {
       nbCourses:    n,
       nbCoursesRoi: nbRoi,
       top1:  n > 0 ? top1Total / n * 100 : 0,
-      top3:  n > 0 ? top3Total / n * 100 : 0,
-      top5:  n > 0 ? top5Total / n * 100 : 0,
+      top3:  top3Mesures > 0 ? top3Somme / top3Mesures * 100 : 0,
+      top5:  top5Mesures > 0 ? top5Somme / top5Mesures * 100 : 0,
       roi:      roi,
       gainNet:  gainNet,
       outsiders: outsiders,

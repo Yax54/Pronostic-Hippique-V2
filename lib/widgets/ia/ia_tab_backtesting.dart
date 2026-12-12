@@ -2818,10 +2818,15 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                         ? const Color(0xFF4CAF7D)
                         : Colors.redAccent;
                     final emoji = stat.gainNet >= 0 ? '✅' : '❌';
-                    final kelly = stat.kellyFraction();
-                    final kellyTxt = kelly > 0
-                        ? '🎯 Kelly : ${(kelly * 100).toStringAsFixed(0)}% bankroll'
-                        : '⛔ Ne pas jouer (Kelly = 0)';
+                    // ★ PC-08 (NA-11) : indicatif, fondé sur la fréquence et
+                    //   les gains OBSERVÉS de ce type, sur l'effectif affiché.
+                    final double? kelly = stat.kellyFraction();
+                    final kellyTxt = kelly == null
+                        ? 'Kelly non calculable (effectif ou gains insuffisants)'
+                        : kelly > 0
+                            ? '🎯 Kelly indicatif : ${(kelly * 100).toStringAsFixed(0)}% '
+                                '(observé sur ${stat.nbTotal} paris)'
+                            : '⛔ Espérance observée négative (Kelly = 0)';
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(12),
@@ -2896,11 +2901,13 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                    kelly > 0
-                                        ? '${(kelly * 100).toStringAsFixed(0)}%'
-                                        : '0%',
+                                    kelly == null
+                                        ? '—'
+                                        : kelly > 0
+                                            ? '${(kelly * 100).toStringAsFixed(0)}%'
+                                            : '0%',
                                     style: TextStyle(
-                                      color: kelly > 0
+                                      color: (kelly ?? 0) > 0
                                           ? const Color(0xFFFFD700)
                                           : Colors.white24,
                                       fontSize: 14,

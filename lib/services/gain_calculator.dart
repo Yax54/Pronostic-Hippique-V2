@@ -315,30 +315,35 @@ class GainCalculator {
   //   Kelly ÷4 → fraction sûre, largement utilisée en pratique.
   //
   // Si kelly < 0 → pari sans espérance positive → ne pas miser (retourne 0).
+  /// ★ É10 renforcée / PC-08 (NA-10) — Kelly n'a de sens qu'avec une
+  /// PROBABILITÉ ÉTALONNÉE (entre 0 et 1, confrontée à des fréquences).
+  ///
+  /// Avant, l'appelant passait un score IA sur 100 : un score de 85 à la cote 4
+  /// donnait un Kelly plein de 0,80 et une mise conseillée de 20 % de la
+  /// bankroll, sans aucun fondement probabiliste. Un score n'est pas une
+  /// probabilité et n'est jamais converti ici. Sans probabilité étalonnée
+  /// (`null`), le résultat est 0 : aucune mise n'est conseillée.
   static double kellyFraction({
-    required double cote,          // Cote décimale PMU (ex: 4.5)
-    required double probabiliteIA, // Probabilité estimée par l'IA (0-100)
-    double diviseur = 4.0,         // Diviseur de sécurité (Kelly fractionnel)
+    required double cote,
+    required double? probabiliteCalibree,
+    double diviseur = 4.0,
   }) {
-    if (cote <= 1.0 || probabiliteIA <= 0) return 0.0;
-    final b = cote - 1.0;          // gain net par unité
-    final p = probabiliteIA / 100; // prob gagner
-    final q = 1.0 - p;             // prob perdre
-    final kelly = (b * p - q) / b;
-    if (kelly <= 0) return 0.0;    // Pas d'espérance positive
-    return (kelly / diviseur).clamp(0.0, 0.25); // max 25% du bankroll
+    final double? p = probabiliteCalibree;
+    if (p == null || !(p > 0 && p < 1) || cote <= 1.0) return 0.0;
+    final b = cote - 1.0;
+    final kelly = (b * p - (1.0 - p)) / b;
+    if (kelly <= 0) return 0.0;
+    return (kelly / diviseur).clamp(0.0, 0.25);
   }
 
-  /// Calcule la mise conseillée par Kelly en euros.
-  /// [bankroll] = capital total disponible (ex: 500€)
-  /// [cote] = cote PMU décimale
-  /// [probabiliteIA] = probabilité estimée par l'IA (0-100)
+  /// Mise conseillée par Kelly en euros ; 0 sans probabilité étalonnée.
   static double miseConseilleeKelly({
     required double bankroll,
     required double cote,
-    required double probabiliteIA,
+    required double? probabiliteCalibree,
   }) {
-    final fraction = kellyFraction(cote: cote, probabiliteIA: probabiliteIA);
+    final fraction =
+        kellyFraction(cote: cote, probabiliteCalibree: probabiliteCalibree);
     if (fraction <= 0) return 0.0;
     return (bankroll * fraction).clamp(1.0, bankroll * 0.25);
   }

@@ -804,7 +804,10 @@ class _BestBetScreenState extends State<BestBetScreen>
                 ? GainCalculator.miseConseilleeKelly(
                     bankroll: _bankroll,
                     cote: opps.first.favori.coteDecimale,
-                    probabiliteIA: opps.first.scoreConfiance,
+                    // ★ PC-08 (NA-10) : aucune probabilité étalonnée n'est
+                    //   disponible ; le score IA n'en est pas une. Tant que
+                    //   c'est le cas, aucune « mise Kelly » n'est affichée.
+                    probabiliteCalibree: null,
                   )
                 : 0.0;
 

@@ -232,19 +232,28 @@ class StatTypePari {
   double? get taux => nbTotal > 0 ? nbGagnes / nbTotal * 100 : null;
   double? get roi => miseTotal > 0 ? (gainNet / miseTotal) * 100 : null;
 
-  /// Kelly fraction = (p*b - q) / b
-  /// p = proba de gain, b = cote nette moyenne, q = 1 - p
-  /// Si taux < 10% → Kelly = 0 (ne pas jouer ce type)
+  // ★ É10 renforcée / PC-08 (NA-11) — cote nette OBSERVÉE, plus 3,5 fixe.
+  double _gainNetGagnants = 0;
+  double _miseGagnants = 0;
+
+  /// Gain net moyen par euro misé sur les paris GAGNÉS de ce type ; `null`
+  /// si aucun pari gagné n'a été mesuré.
+  double? get coteNetteObservee =>
+      _miseGagnants > 0 ? _gainNetGagnants / _miseGagnants : null;
+
+  /// Fraction de Kelly `(p·b − q) / b`, avec `p` = fréquence de réussite
+  /// observée et `b` = [coteNetteObservee]. `null` quand elle n'est pas
+  /// calculable (moins de 5 paris, ou aucun gain mesuré) : inconnu ≠ 0.
   ///
-  /// ★ BLOC 1 : `nbTotal` ne compte QUE les paris déterminés (voir
-  /// `ajouterPari`), donc `p` n'est plus dilué par des indéterminés.
-  double kellyFraction({double coteNetteMoyenne = 3.5}) {
-    if (nbTotal < 5) return 0.0; // pas assez de données
+  /// Avant, `b` valait 3,5 pour tous les types de pari : à p = 0,30 le
+  /// résultat passait de 10 % à 0 % selon cette seule constante.
+  double? kellyFraction() {
+    if (nbTotal < 5) return null;
+    final double? b = coteNetteObservee;
+    if (b == null || b <= 0) return null;
     final p = nbGagnes / nbTotal;
-    final q = 1.0 - p;
-    final b = coteNetteMoyenne;
-    final k = (p * b - q) / b;
-    return k.clamp(0.0, 0.25); // jamais plus de 25% de la bankroll
+    final k = (p * b - (1.0 - p)) / b;
+    return k.clamp(0.0, 0.25);
   }
 
   void ajouterPari(bool gagne, double gain, double mise) {
@@ -253,6 +262,8 @@ class StatTypePari {
     gainNet += gain;
     if (gagne) {
       nbGagnes++;
+      _gainNetGagnants += gain;
+      _miseGagnants += mise;
       _serieCourante = 0;
     } else {
       _serieCourante++;
