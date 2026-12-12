@@ -134,6 +134,145 @@ import 'raccordement_t10.dart' show kAnneeSentinelleDepart;
 ///    décoder avec le décodeur d'instantané. Le format est donc nommé.
 const String kVersionContenuActualisation = 'act-v1';
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ NA-08 (12/12/2026) — TRACE DURABLE DES CONTRÔLES RÉELLEMENT EFFECTUÉS
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  DÉFAUT : un contrôle qui ne constate aucune évolution n'écrit, à raison,
+//  aucune ligne `c56_actualisation`. Mais il ne laissait AUCUNE trace : une
+//  course « contrôlée, inchangée » était indiscernable d'une course « jamais
+//  contrôlée », « contrôlée trop tard » ou « contrôle en échec ». Les
+//  statistiques excluaient donc toutes ces courses, et la moyenne de M1 ne
+//  portait que sur les courses qui avaient changé (biais de sélection).
+//
+//  CE QUI EST AJOUTÉ : UNE ligne par pronostic dans `journal_operations`
+//  (table existante, jamais purgée, comprise dans la restauration SQLite),
+//  mise à jour à chaque contrôle. Elle compte les issues et garde la preuve
+//  du DERNIER contrôle sans évolution (instant, référence comparée, classement
+//  produit). Ce n'est PAS une actualisation : aucun état B n'est fabriqué,
+//  `c56_actualisation` n'est pas touchée.
+//
+//  ⚠️ `meta` n'a pas été retenue : la restauration la laisse intacte, la trace
+//     n'aurait pas suivi la sauvegarde. Une table dédiée aurait imposé un
+//     schéma v7.
+//  ⚠️ UNE LIGNE PAR PRONOSTIC, réécrite : aucun historique ligne à ligne,
+//     donc aucune croissance avec le nombre de contrôles.
+//  ⚠️ Une trace illisible n'est JAMAIS réécrite ni interprétée.
+//  ⚠️ L'échec d'écriture d'une trace n'empêche jamais le contrôle : la trace
+//     manque, et une trace manquante vaut « non prouvé », jamais « inchangé ».
+
+/// Valeur de `journal_operations.operation` pour ces traces.
+const String kOperationTraceControleT0 = 'c56_controle_t0';
+
+/// Version du contenu (`detail`) d'une trace.
+const String kVersionTraceControleT0 = 'ctl-v1';
+
+/// Statuts d'un contrôle. Chaînes stables : elles sont conservées.
+const String kStatutControleEnCours = 'en_cours';
+const String kStatutControleAvecEvolution = 'avec_evolution';
+const String kStatutControleSansEvolution = 'sans_evolution';
+const String kStatutControleDejaPresent = 'deja_present';
+const String kStatutControleDivergence = 'divergence_conservee';
+const String kStatutControleApresVerrou = 'apres_verrou';
+const String kStatutControleAntidate = 'antidate';
+const String kStatutControleDonneesInsuffisantes = 'donnees_insuffisantes';
+const String kStatutControleEchecCalcul = 'echec_calcul';
+const String kStatutControleEchecPersistance = 'echec_persistance';
+const String kStatutControleReferenceIntrouvable = 'reference_introuvable';
+
+/// Référence comparée quand aucun état B n'existait : l'état initial A.
+const String kReferenceControleEtatA = 'A';
+
+/// Identifiant de la ligne de trace d'un pronostic.
+String idTraceControle(String idPronosticInitial) =>
+    'c56ctl_$idPronosticInitial';
+
+/// Cause d'un `echecEcriture`, pour que la trace distingue un échec de
+/// calcul, de données, de référence ou de persistance.
+enum CauseEchecActualisation { reference, calcul, donnees, persistance }
+
+/// Contenu d'une trace de contrôles, tel que conservé.
+class TraceControleT0 {
+  TraceControleT0._(this._j);
+  final Map<String, Object?> _j;
+
+  static TraceControleT0 vide(String idPi, String cleIdentite) =>
+      TraceControleT0._(<String, Object?>{
+        'version': kVersionTraceControleT0,
+        'id_pronostic_initial': idPi,
+        'cle_identite': cleIdentite,
+        'nb_controles': 0,
+        'par_statut': <String, Object?>{},
+      });
+
+  /// `null` si le contenu n'est pas une trace lisible de version connue.
+  static TraceControleT0? lire(Object? brut) {
+    if (brut is! String) return null;
+    try {
+      final Object? d = jsonDecode(brut);
+      if (d is! Map) return null;
+      if (d['version'] != kVersionTraceControleT0) return null;
+      if (d['nb_controles'] is! int || d['par_statut'] is! Map) return null;
+      return TraceControleT0._(d.cast<String, Object?>());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  int get nbControles => _j['nb_controles'] as int;
+  String? get dernierStatut => _j['dernier_statut'] as String?;
+  String? get dernierInstant => _j['dernier_instant'] as String?;
+  String? get premierInstant => _j['premier_instant'] as String?;
+
+  /// Instant d'un contrôle COMMENCÉ dont l'issue n'a pas été conservée :
+  /// contrôle en cours, ou interrompu. `null` sinon.
+  String? get enCoursDepuis => _j['en_cours'] as String?;
+  bool get interrompuOuEnCours => enCoursDepuis != null;
+
+  int nb(String statut) {
+    final Object? v = (_j['par_statut'] as Map)[statut];
+    return v is int ? v : 0;
+  }
+
+  /// Preuve du DERNIER contrôle sans évolution, ou `null`.
+  Map<String, Object?>? get dernierSansEvolution {
+    final Object? v = _j['dernier_sans_evolution'];
+    return v is Map ? v.cast<String, Object?>() : null;
+  }
+
+  Map<String, Object?> toJson() => _j;
+
+  TraceControleT0 avecDebut(String? instantIso) =>
+      TraceControleT0._(<String, Object?>{..._j, 'en_cours': instantIso});
+
+  TraceControleT0 avecIssue(
+    String statut,
+    String? instantIso, {
+    Map<String, Object?>? sansEvolution,
+  }) {
+    final Map<String, Object?> par = <String, Object?>{
+      ...(_j['par_statut'] as Map).cast<String, Object?>(),
+    };
+    par[statut] = nb(statut) + 1;
+    final Map<String, Object?> j = <String, Object?>{..._j}
+      ..remove('en_cours');
+    j['nb_controles'] = nbControles + 1;
+    j['par_statut'] = par;
+    j['premier_instant'] = premierInstant ?? instantIso;
+    j['dernier_instant'] = instantIso;
+    j['dernier_statut'] = statut;
+    if (sansEvolution != null) j['dernier_sans_evolution'] = sansEvolution;
+    return TraceControleT0._(j);
+  }
+}
+
+/// Porte l'information « la trace de cet appel a déjà été écrite, dans la
+/// transaction » de l'intérieur de [PersistanceActualisationT0._enregistrer]
+/// vers son appelant.
+class _TemoinTrace {
+  bool faite = false;
+}
+
 /// Issue d'une tentative de persistance de l'état B.
 enum IssueActualisation {
   /// La ligne a été ÉCRITE par cet appel, puis RELUE et confrontée.
@@ -196,6 +335,7 @@ class ResultatActualisation {
     this.contenuRelu,
     this.champEvolue = false,
     this.diagnostic,
+    this.causeEchec,
   });
 
   final IssueActualisation issue;
@@ -232,6 +372,9 @@ class ResultatActualisation {
 
   /// Diagnostic lisible. Jamais vide sur un refus.
   final String? diagnostic;
+
+  /// ★ NA-08 — cause d'un [IssueActualisation.echecEcriture], `null` sinon.
+  final CauseEchecActualisation? causeEchec;
 
   bool get aEcrit => issue == IssueActualisation.ecrite;
 
@@ -288,6 +431,167 @@ class PersistanceActualisationT0 {
   ///    (`selectionnerMouvementAdmissibleR`). Un mouvement postérieur à T−10
   ///    reste exclu quel que soit l'instant fourni.
   Future<ResultatActualisation> enregistrer({
+    required String cleIdentite,
+    required ZtCourse course,
+    required DateTime instantReference,
+  }) async {
+    // ★ NA-08 — le contrôle est TRACÉ : début, puis issue.
+    final _TemoinTrace temoin = _TemoinTrace();
+    final String? idPi =
+        cleIdentite.isEmpty ? null : await _lireIdPronosticInitial(cleIdentite);
+    if (idPi != null) {
+      await marquerDebutControle(
+        idPronosticInitial: idPi,
+        cleIdentite: cleIdentite,
+        instantReference: instantReference,
+      );
+    }
+    final ResultatActualisation r = await _enregistrer(
+      cleIdentite: cleIdentite,
+      course: course,
+      instantReference: instantReference,
+      temoin: temoin,
+    );
+    if (!temoin.faite) await _tracerResultat(r);
+    return r;
+  }
+
+  /// Marque le DÉBUT d'un contrôle. Si le processus s'arrête avant que
+  /// l'issue soit conservée, la trace garde cet instant : le contrôle est
+  /// alors connu comme commencé et non conclu, et non comme jamais tenté.
+  Future<bool> marquerDebutControle({
+    required String idPronosticInitial,
+    required String cleIdentite,
+    required DateTime instantReference,
+  }) =>
+      _tracer(
+        idPi: idPronosticInitial,
+        cleIdentite: cleIdentite,
+        statut: kStatutControleEnCours,
+        instantReference: instantReference,
+        debut: true,
+      );
+
+  /// Relit la trace des contrôles d'une course. `null` si aucune trace
+  /// n'existe ou si elle est illisible.
+  Future<TraceControleT0?> relireTrace(String cleIdentite) async {
+    final String? idPi = await _lireIdPronosticInitial(cleIdentite);
+    if (idPi == null) return null;
+    final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+      'SELECT detail FROM journal_operations WHERE id = ?',
+      <Object?>[idTraceControle(idPi)],
+    );
+    if (l.isEmpty) return null;
+    return TraceControleT0.lire(l.first['detail']);
+  }
+
+  static String? _statutDe(ResultatActualisation r) {
+    switch (r.issue) {
+      case IssueActualisation.ecrite:
+        return kStatutControleAvecEvolution;
+      case IssueActualisation.dejaPresente:
+        return kStatutControleDejaPresent;
+      case IssueActualisation.divergenceConservee:
+        return kStatutControleDivergence;
+      case IssueActualisation.sansEvolution:
+        return kStatutControleSansEvolution;
+      case IssueActualisation.sansReferenceT0:
+        return null; // aucun pronostic auquel rattacher une trace
+      case IssueActualisation.departIndetermine:
+        return kStatutControleDonneesInsuffisantes;
+      case IssueActualisation.apresVerrou:
+        return kStatutControleApresVerrou;
+      case IssueActualisation.antidatee:
+        return kStatutControleAntidate;
+      case IssueActualisation.echecEcriture:
+        switch (r.causeEchec) {
+          case CauseEchecActualisation.reference:
+            return kStatutControleReferenceIntrouvable;
+          case CauseEchecActualisation.calcul:
+            return kStatutControleEchecCalcul;
+          case CauseEchecActualisation.donnees:
+            return kStatutControleDonneesInsuffisantes;
+          case CauseEchecActualisation.persistance:
+          case null:
+            return kStatutControleEchecPersistance;
+        }
+    }
+  }
+
+  /// Preuve conservée d'un contrôle sans évolution. Tout vient du contrôle
+  /// réellement effectué : rien n'est déduit ni complété.
+  static Map<String, Object?>? _preuveSansEvolution(ResultatActualisation r) {
+    if (r.issue != IssueActualisation.sansEvolution) return null;
+    final ResultatControleT0? c = r.controle;
+    if (c == null || r.instantReference == null) return null;
+    return <String, Object?>{
+      'instant_reference': r.instantReference!.toUtc().toIso8601String(),
+      'reference': r.idActualisation ?? kReferenceControleEtatA,
+      'cible_t10': r.cibleT10?.toUtc().toIso8601String(),
+      'nombre_partants': c.nombrePartants,
+      'classement': c.classement,
+      'elo_fige': c.eloFige,
+    };
+  }
+
+  Future<bool> _tracerResultat(ResultatActualisation r) async {
+    final String? idPi = r.idPronosticInitial;
+    final String? statut = _statutDe(r);
+    if (idPi == null || statut == null) return false;
+    return _tracer(
+      idPi: idPi,
+      cleIdentite: r.cleIdentite,
+      statut: statut,
+      instantReference: r.instantReference,
+      sansEvolution: _preuveSansEvolution(r),
+    );
+  }
+
+  /// Écrit la trace. Rend `false` si elle n'a pas pu l'être : trace existante
+  /// illisible (jamais réécrite) ou échec SQL. Ne lève jamais.
+  Future<bool> _tracer({
+    required String idPi,
+    required String cleIdentite,
+    required String statut,
+    required DateTime? instantReference,
+    Map<String, Object?>? sansEvolution,
+    bool debut = false,
+  }) async {
+    try {
+      final String id = idTraceControle(idPi);
+      final List<Map<String, Object?>> l = await depot.requeteBruteParametree(
+        'SELECT detail FROM journal_operations WHERE id = ?',
+        <Object?>[id],
+      );
+      final TraceControleT0? existante = l.isEmpty
+          ? TraceControleT0.vide(idPi, cleIdentite)
+          : TraceControleT0.lire(l.first['detail']);
+      if (existante == null) return false;
+      final String? iso = instantReference?.toUtc().toIso8601String();
+      final TraceControleT0 nouvelle = debut
+          ? existante.avecDebut(iso)
+          : existante.avecIssue(statut, iso, sansEvolution: sansEvolution);
+      await depot.executerSqlParametre(
+        'INSERT OR REPLACE INTO journal_operations '
+        '(id, operation, etape, statut, detail, horodatage) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        <Object?>[
+          id,
+          kOperationTraceControleT0,
+          idPi,
+          debut ? kStatutControleEnCours : statut,
+          jsonEncode(nouvelle.toJson()),
+          DateTime.now().toUtc().toIso8601String(),
+        ],
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<ResultatActualisation> _enregistrer({
+    required _TemoinTrace temoin,
     required String cleIdentite,
     required ZtCourse course,
     required DateTime instantReference,
@@ -373,6 +677,7 @@ class PersistanceActualisationT0 {
         idPronosticInitial: idPi,
         instantReference: instantReference,
         cibleT10: cible,
+        causeEchec: CauseEchecActualisation.reference,
         diagnostic: 'la référence T₀ « $idPi » est déclarée par '
             '`c56_pronostic_initial` mais INTROUVABLE à la relecture. '
             'Aucune actualisation n\'est produite sur une base incohérente.',
@@ -414,6 +719,7 @@ class PersistanceActualisationT0 {
         instantReference: instantReference,
         instantT0: a.instantT0,
         cibleT10: cible,
+        causeEchec: CauseEchecActualisation.calcul,
         diagnostic: 'le moteur a refusé de produire l\'actualisation : $e',
       );
     }
@@ -427,6 +733,7 @@ class PersistanceActualisationT0 {
         instantT0: a.instantT0,
         cibleT10: cible,
         controle: controle,
+        causeEchec: CauseEchecActualisation.donnees,
         diagnostic: 'contrôle sans aucun score (motif : '
             '« ${controle.motif ?? "non précisé"} ») : rien n\'est écrit. '
             'Un état B vide ne protégerait aucun classement.',
@@ -572,7 +879,7 @@ class PersistanceActualisationT0 {
         //      faire ». Sinon, un refus de protection passerait pour une
         //      absence d'évolution.
         if (!evolue) {
-          return ResultatActualisation(
+          final ResultatActualisation rSans = ResultatActualisation(
             issue: IssueActualisation.sansEvolution,
             cleIdentite: cleIdentite,
             idActualisation: dernierB == null
@@ -592,6 +899,11 @@ class PersistanceActualisationT0 {
                 'serait une actualisation FABRIQUÉE. L\'état de référence est '
                 'conservé tel quel, et c\'est lui que le verrou fige.',
           );
+          // ★ NA-08 — la preuve est écrite DANS la transaction qui vient de
+          //   vérifier qu'aucun verrou n'existe : une trace « sans évolution »
+          //   ne peut donc pas avoir été écrite après le verrou.
+          temoin.faite = await _tracerResultat(rSans);
+          return rSans;
         }
 
         // (c) ÉCRITURE. Un seul INSERT : la ligne est autonome et sa clé
@@ -637,6 +949,7 @@ class PersistanceActualisationT0 {
         instantT0: a.instantT0,
         cibleT10: cible,
         controle: controle,
+        causeEchec: CauseEchecActualisation.persistance,
         diagnostic: 'transaction d\'écriture ANNULÉE : $e. Aucune ligne de '
             '`c56_actualisation` n\'est créée, et la transaction est '
             'intégralement défaite.',
@@ -667,6 +980,7 @@ class PersistanceActualisationT0 {
         instantT0: a.instantT0,
         cibleT10: cible,
         controle: controle,
+        causeEchec: CauseEchecActualisation.persistance,
         diagnostic: 'écriture annoncée mais ligne INTROUVABLE à la relecture '
             'pour « $idActualisation ». La réussite n\'est pas corroborée par '
             'la base : on ne la présente pas comme acquise.',

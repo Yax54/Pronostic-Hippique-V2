@@ -50,6 +50,16 @@ library;
 
 import 'dart:convert';
 
+import 'persistance_actualisation_t0.dart'
+    show
+        TraceControleT0,
+        kReferenceControleEtatA,
+        kStatutControleApresVerrou,
+        kStatutControleAntidate,
+        kStatutControleDonneesInsuffisantes,
+        kStatutControleEchecCalcul,
+        kStatutControleEchecPersistance,
+        kStatutControleReferenceIntrouvable;
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
@@ -639,6 +649,125 @@ class StatistiquesComparatives {
   String? motifEtatSIllisible(String cleIdentite) =>
       _etatsSIllisibles[cleIdentite];
 
+  /// ★ NA-08 — courses dont l'état S est établi par la PREUVE d'un contrôle
+  /// sans évolution (et non par une ligne d'actualisation), avec l'instant de
+  /// ce contrôle. Renseigné par [lireDernierEtatS].
+  final Map<String, String> _etatsSSansEvolution = <String, String>{};
+
+  /// Instant du contrôle sans évolution qui établit l'état S de
+  /// [cleIdentite], ou `null` si l'état S vient d'une actualisation, est
+  /// absent, ou n'a pas encore été lu.
+  String? preuveSansEvolution(String cleIdentite) =>
+      _etatsSSansEvolution[cleIdentite];
+
+  /// ★ NA-08 — pourquoi aucune actualisation ni preuve n'établit l'état S.
+  final Map<String, String> _motifsSansEtatS = <String, String>{};
+
+  /// Ce que la trace des contrôles dit d'une course SANS état S : `null` si
+  /// aucun contrôle n'est tracé (ou si l'état S existe).
+  String? motifControleSansEtatS(String cleIdentite) =>
+      _motifsSansEtatS[cleIdentite];
+
+  static const Map<String, String> _libellesStatutControle = <String, String>{
+    kStatutControleApresVerrou: 'contrôle postérieur au verrouillage',
+    kStatutControleAntidate: 'contrôle antidaté refusé',
+    kStatutControleDonneesInsuffisantes: 'données insuffisantes au contrôle',
+    kStatutControleEchecCalcul: 'échec de calcul au contrôle',
+    kStatutControleEchecPersistance: 'échec de persistance au contrôle',
+    kStatutControleReferenceIntrouvable: 'référence initiale introuvable',
+  };
+
+  /// ★ NA-08 — état S établi par un contrôle SANS ÉVOLUTION, ou `null`.
+  ///
+  /// N'est appelé que lorsqu'AUCUNE actualisation n'est conservée. L'état
+  /// n'est rendu que si TOUT ce qui suit est établi par des données
+  /// conservées :
+  ///   · une trace lisible porte un contrôle sans évolution ;
+  ///   · ce contrôle a comparé à l'état initial A (aucun état B n'existe) ;
+  ///   · son instant est lisible et, si un verrou existe, antérieur ou égal à
+  ///     la cible T−10 ;
+  ///   · le classement qu'il a produit est EXACTEMENT celui de l'état initial.
+  /// Sinon `null`, et le motif est gardé. Une absence de trace n'est JAMAIS
+  /// lue comme une évolution nulle.
+  Future<EtatPronostic?> _lireEtatSSansEvolution(String cleIdentite) async {
+    _etatsSSansEvolution.remove(cleIdentite);
+    _motifsSansEtatS.remove(cleIdentite);
+    final List<Map<String, Object?>> lignes =
+        await _depot.requeteBruteParametree(
+      'SELECT j.detail, '
+      '(SELECT v.cible_t10 FROM c56_verrou v '
+      ' WHERE v.id_pronostic_initial = p.id LIMIT 1) AS cible_t10 '
+      'FROM c56_pronostic_initial p '
+      "JOIN journal_operations j ON j.id = 'c56ctl_' || p.id "
+      'WHERE p.cle_identite = ?',
+      <Object?>[cleIdentite],
+    );
+    if (lignes.isEmpty) return null; // aucun contrôle tracé
+    final TraceControleT0? trace =
+        TraceControleT0.lire(lignes.first['detail']);
+    if (trace == null) {
+      _motifsSansEtatS[cleIdentite] = 'trace des contrôles illisible';
+      return null;
+    }
+    String motifDefaut() {
+      if (trace.interrompuOuEnCours) {
+        return 'contrôle commencé, issue non conservée (interrompu)';
+      }
+      return _libellesStatutControle[trace.dernierStatut] ??
+          'contrôle tracé sans état exploitable';
+    }
+
+    final Map<String, Object?>? preuve = trace.dernierSansEvolution;
+    if (preuve == null) {
+      _motifsSansEtatS[cleIdentite] = motifDefaut();
+      return null;
+    }
+    if (preuve['reference'] != kReferenceControleEtatA) {
+      _motifsSansEtatS[cleIdentite] =
+          'contrôle sans évolution par rapport à une actualisation absente';
+      return null;
+    }
+    final String instantBrut = (preuve['instant_reference'] as String?) ?? '';
+    final DateTime? instant = DateTime.tryParse(instantBrut);
+    if (instant == null) {
+      _motifsSansEtatS[cleIdentite] =
+          'contrôle sans évolution à un instant illisible';
+      return null;
+    }
+    final String? cibleBrute = lignes.first['cible_t10'] as String?;
+    if (cibleBrute != null) {
+      final DateTime? cible = DateTime.tryParse(cibleBrute);
+      if (cible == null || instant.isAfter(cible)) {
+        _motifsSansEtatS[cleIdentite] =
+            'contrôle sans évolution postérieur au verrouillage';
+        return null;
+      }
+    }
+    final EtatPronostic? b = await lireEtatB(cleIdentite);
+    final Object? classementBrut = preuve['classement'];
+    if (b == null ||
+        classementBrut is! List ||
+        classementBrut.length != b.classement.length) {
+      _motifsSansEtatS[cleIdentite] =
+          'preuve du contrôle incohérente avec l\'état initial';
+      return null;
+    }
+    for (int i = 0; i < classementBrut.length; i++) {
+      if (classementBrut[i] != b.classement[i].numero) {
+        _motifsSansEtatS[cleIdentite] =
+            'preuve du contrôle incohérente avec l\'état initial';
+        return null;
+      }
+    }
+    _etatsSSansEvolution[cleIdentite] = instantBrut;
+    return EtatPronostic(
+      cleIdentite: cleIdentite,
+      reference: ReferenceTemporelle.iaPmuT10,
+      classement: b.classement,
+      instant: instantBrut,
+    );
+  }
+
   // ═══════════════════════════════════════════════════════════════════════
   //  1. LA LECTURE DES ÉTATS AUTHENTIQUES
   // ═══════════════════════════════════════════════════════════════════════
@@ -699,7 +828,12 @@ class StatistiquesComparatives {
       'ORDER BY a.instant_actualisation DESC LIMIT 50',
       <Object?>[cleIdentite],
     );
-    if (entetes.isEmpty) return null;
+    // ★ NA-08 — aucune actualisation conservée : l'état S n'existe que si un
+    //   contrôle SANS ÉVOLUTION est PROUVÉ. Avant, la course était exclue
+    //   comme si elle n'avait jamais été contrôlée.
+    if (entetes.isEmpty) return _lireEtatSSansEvolution(cleIdentite);
+    _etatsSSansEvolution.remove(cleIdentite);
+    _motifsSansEtatS.remove(cleIdentite);
 
     Map<String, Object?>? retenue;
     for (final Map<String, Object?> ligne in entetes) {

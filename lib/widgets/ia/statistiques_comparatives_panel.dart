@@ -711,9 +711,15 @@ class _StatistiquesComparativesPanelState
           //   n'est pas une actualisation absente. Le motif le dit.
           final bool sIllisible =
               s == null && st.motifEtatSIllisible(c.cleIdentite) != null;
+          // ★ NA-08 : « jamais contrôlée » n'est pas « contrôlée trop tard »
+          //   ni « contrôle en échec ». La trace des contrôles le dit.
+          final String? motifControle =
+              st.motifControleSansEtatS(c.cleIdentite);
           final String motifS = sIllisible
               ? 'actualisation conservée mais illisible'
-              : 'aucune actualisation conservée';
+              : (motifControle == null
+                  ? 'aucune actualisation conservée'
+                  : 'aucune actualisation conservée — $motifControle');
           final String motif = b == null && s == null
               ? (sIllisible
                   ? 'état IA initial absent ; actualisation illisible'
@@ -723,6 +729,13 @@ class _StatistiquesComparativesPanelState
           continue;
         }
         avecEtatComplet++;
+        // ★ NA-08 : l'état S de cette course vient de la PREUVE d'un contrôle
+        //   sans évolution. Elle entre dans les mesures avec un écart nul, et
+        //   elle est comptée à part pour que l'effectif reste lisible.
+        if (st.preuveSansEvolution(c.cleIdentite) != null) {
+          const String cle = 'Contrôle sans évolution (preuve conservée)';
+          situations[cle] = (situations[cle] ?? 0) + 1;
+        }
 
         // ── 2.d Indicateurs de mouvement — ils ne demandent AUCUN résultat
         //     officiel : les exclure faute de résultat serait une confusion.

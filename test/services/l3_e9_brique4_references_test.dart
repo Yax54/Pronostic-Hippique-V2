@@ -114,6 +114,22 @@ Future<Database> _base() async {
             UNIQUE (id_pronostic_initial)
           )
         ''');
+        // 12/12/2026 — ALIGNEMENT SUR LE SCHÉMA RÉEL (NA-08). `lireDernierEtatS`
+        // consulte désormais la trace des contrôles, conservée dans
+        // `journal_operations` — table créée par TOUTE base de production
+        // (schema_sqlite.dart l.431). Définition recopiée ; la table reste
+        // vide (aucun contrôle tracé) : c'est le cas que ces tests décrivent.
+        // AUCUNE assertion n'est modifiée.
+        await d.execute('''
+          CREATE TABLE journal_operations (
+            id           TEXT PRIMARY KEY,
+            operation    TEXT NOT NULL,
+            etape        TEXT NOT NULL,
+            statut       TEXT NOT NULL,
+            detail       TEXT,
+            horodatage   TEXT NOT NULL
+          )
+        ''');
         await d.execute('''
           CREATE TABLE c56_reference_externe (
             id                   TEXT PRIMARY KEY,
