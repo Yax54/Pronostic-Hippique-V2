@@ -3651,7 +3651,7 @@ class IaMemoryService extends ChangeNotifier {
       //
       //  Heure absente (`''`, `'?'`) ou illisible ⇒ `heureDateTime` vaut
       //  minuit : on retrouve `dateReelle` tel quel. Aucune heure inventée.
-      final heureCourse = course.heureDateTime;
+      final heureCourse = course.heureSurDateProgramme;
       final datePronostic = DateTime(
         dateReelle.year,
         dateReelle.month,
@@ -3799,7 +3799,7 @@ class IaMemoryService extends ChangeNotifier {
       // Conserver la date originale si possible, sinon maintenant
       datePronostic: idx >= 0
           ? _pronostics[idx].datePronostic
-          : course.heureDateTime,
+          : course.heureSurDateProgramme,
       scoresIA: scores,
       scoresCriteres: scoresCriteres,
       varianceScores: variance,
@@ -6892,7 +6892,7 @@ class IaMemoryService extends ChangeNotifier {
       for (final course in reunion.courses) {
         if (course.partants.isEmpty) continue;
 
-        final dep = course.heureDateTime;
+        final dep = course.heureSurDateProgramme;
         final dj = dep.day.toString().padLeft(2, '0');
         final dm = dep.month.toString().padLeft(2, '0');
 

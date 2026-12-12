@@ -1176,6 +1176,14 @@ class ZtCourse {
   /// définitif que la source ne publie pas.
   final bool? arriveeDefinitive;
 
+  /// ★ É10 renforcée / PC-02 (NA-02) — INSTANT RÉEL DU DÉPART.
+  ///
+  /// Millisecondes depuis l'époque, tel que fourni par la source (`heureDepart`
+  /// du programme PMU). C'est un instant absolu : il ne dépend ni de la date
+  /// du programme, ni du fuseau de l'appareil. `null` quand la source ne l'a
+  /// pas fourni ou pour une course lue d'un cache antérieur à cette version.
+  final int? departEpochMs;
+
   ZtCourse({
     required this.numCourse,
     required this.anchor,
@@ -1193,6 +1201,7 @@ class ZtCourse {
     required this.partants,
     this.dateStr = '',
     this.arriveeDefinitive,
+    this.departEpochMs,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1239,6 +1248,7 @@ class ZtCourse {
     String? dateStr,
     bool? arriveeDefinitive,
     bool clearArriveeDefinitive = false,
+    int? departEpochMs,
   }) =>
       ZtCourse(
         numCourse: numCourse ?? this.numCourse,
@@ -1261,6 +1271,15 @@ class ZtCourse {
         arriveeDefinitive: clearArriveeDefinitive
             ? null
             : (arriveeDefinitive ?? this.arriveeDefinitive),
+        // ★ PC-02 : l'instant réel n'est repris que s'il décrit encore la
+        //   course. Si l'appelant change l'heure ou la date sans fournir
+        //   d'instant, l'ancien instant serait CONTRADICTOIRE avec la copie :
+        //   il est abandonné, et la copie retombe sur son heure déclarée.
+        departEpochMs: departEpochMs ??
+            ((heure != null && heure != this.heure) ||
+                    (dateStr != null && dateStr != this.dateStr)
+                ? null
+                : this.departEpochMs),
       );
 
   factory ZtCourse.fromJson(Map<String, dynamic> j) => ZtCourse(
@@ -1301,6 +1320,7 @@ class ZtCourse {
         //      non-définitif que la source n'a pas publié.
         //      `as bool?` protège aussi contre une valeur d'un autre type.
         arriveeDefinitive: j['arrivee_definitive'] as bool?,
+        departEpochMs: j['depart_ms'] is int ? j['depart_ms'] as int : null,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1329,12 +1349,42 @@ class ZtCourse {
         //   pas comme une clé explicite.
         if (arriveeDefinitive != null)
           'arrivee_definitive': arriveeDefinitive,
+        // Écrite seulement si connue : un JSON historique garde sa forme.
+        if (departEpochMs != null) 'depart_ms': departEpochMs,
       };
 
-  // Heure en DateTime — utilise dateStr (ddmmyyyy) si disponible.
-  // ⚠️ Si dateStr est absent, retourne null plutôt qu'aujourd'hui
-  // pour éviter que des courses d'hier soient traitées comme "futures".
+  /// Heure de départ de la course, en heure locale de l'appareil.
+  ///
+  /// ★ É10 renforcée / PC-02 (NA-02).
+  ///
+  ///   Avant : la date du PROGRAMME était recollée sur l'heure locale `HH:mm`.
+  ///   Pour une course du programme du 15/11 partant le 16/11 à 00:00 (heure
+  ///   de l'appareil), le résultat était faux de 24 heures : verrou T−10
+  ///   calculé la veille, fenêtre du critère R jamais ouverte.
+  ///
+  ///   Désormais : quand la source a fourni l'instant réel ([departEpochMs]),
+  ///   c'est LUI qui est rendu. Aucune reconstruction.
+  ///
+  ///   Repli (course sans instant : cache antérieur, source muette) : l'ancien
+  ///   calcul [heureSurDateProgramme], seule information disponible.
   DateTime get heureDateTime {
+    final int? ms = departEpochMs;
+    if (ms != null && ms > 0) {
+      return DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+    return heureSurDateProgramme;
+  }
+
+  /// Date du PROGRAMME + heure locale `HH:mm` — convention historique.
+  ///
+  /// Ce n'est PAS l'instant du départ pour une course qui part après minuit.
+  /// À n'utiliser que là où l'on veut le JOUR DU PROGRAMME (rattachement d'un
+  /// pronostic à sa journée, filtres « journée cible »), jamais pour une
+  /// échéance.
+  ///
+  /// ⚠️ Si dateStr est absent, rend une sentinelle de l'an 2000 plutôt
+  /// qu'aujourd'hui, pour qu'une course d'hier ne soit pas traitée en future.
+  DateTime get heureSurDateProgramme {
     try {
       final parts = heure.split(':');
       final h = int.parse(parts[0]);
@@ -1345,9 +1395,6 @@ class ZtCourse {
         final year = int.parse(dateStr.substring(4, 8));
         return DateTime(year, month, day, h, m);
       }
-      // dateStr absent : on NE suppose PAS que c'est aujourd'hui
-      // → retourner une date dans le passé lointain pour que le filtre
-      //   "course future" ne la rejette jamais
       return DateTime(2000, 1, 1, h, m);
     } catch (_) {
       return DateTime(2000, 1, 1);

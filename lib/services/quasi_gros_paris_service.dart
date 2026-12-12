@@ -874,7 +874,7 @@ class QuasiGrosParisService {
     return GrosPariSurveiller(
       id:                   '${courseKey}_${type.name}',
       courseKey:            courseKey,
-      dateCourse:           course.heureDateTime,
+      dateCourse:           course.heureSurDateProgramme,
       nomCourse:            course.nom,
       hippodrome:           reunion.lieu,
       heure:                course.heure,

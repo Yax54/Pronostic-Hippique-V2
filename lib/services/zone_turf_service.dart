@@ -656,11 +656,15 @@ class ZoneTurfService {
             // ★ É1-B — l'admission a réussi : l'identité est mémorisée avec
             //   sa preuve. `construire` refuse une date non réelle, donc
             //   aucune identité inventée n'entre ici.
-            final idAdmise = IdentiteCoursePmu.construire(
-              date: heureDt,
-              numReunion: numOfficiel,
-              numCourse: numOrdre,
-            );
+            //
+            // ★ É10 renforcée / PC-02 (NA-02) : l'identité officielle d'une
+            //   course porte la date de son PROGRAMME — celle de la clé sous
+            //   laquelle l'arrivée vient d'être rangée. Avant, elle était
+            //   construite avec la date LOCALE du départ (`heureDt`) : pour une
+            //   course partant après minuit, l'identité (`…_16112026`) ne
+            //   retrouvait plus l'arrivée (`…_15112026`) ; et sans heure connue
+            //   (`ts == 0`), `heureDt` valait « maintenant ».
+            final idAdmise = IdentiteCoursePmu.depuisCourseKey(courseKey);
             if (idAdmise != null) coursesAdmises.add(idAdmise);
           }
 
@@ -704,7 +708,9 @@ class ZoneTurfService {
             isClassiqueSansMultiple: isClassiqueSansMultiple, // ★ v9.93
             pronosticZt: const [],
             partants: partants,
-            dateStr: dateStr, // ← date réelle pour heureDateTime correct
+            dateStr: dateStr, // date du PROGRAMME (identité, clés)
+            // ★ PC-02 (NA-02) : instant réel du départ, quand la source le donne.
+            departEpochMs: ts > 0 ? ts : null,
             // ★ CORRECTION BLOC 1 — le drapeau définitif est capturé ICI, sur
             //   l'objet course du JSON, donc là où le PMU le publie. Aucune
             //   requête supplémentaire : `c` EST déjà le JSON de la course.

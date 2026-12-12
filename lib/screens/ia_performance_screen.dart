@@ -409,7 +409,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
 
       for (final course in reunion.courses) {
         if (course.partants.isEmpty) continue;
-        final dep = course.heureDateTime;
+        final dep = course.heureSurDateProgramme;
         final dj = dep.day.toString().padLeft(2, '0');
         final dm = dep.month.toString().padLeft(2, '0');
         if ('$dj$dm${dep.year}' != todayStr) continue;
