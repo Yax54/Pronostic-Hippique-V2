@@ -707,11 +707,18 @@ class _StatistiquesComparativesPanelState
         }
 
         if (b == null || s == null) {
+          // ★ PC-13 (E10-03) : une actualisation conservée mais illisible
+          //   n'est pas une actualisation absente. Le motif le dit.
+          final bool sIllisible =
+              s == null && st.motifEtatSIllisible(c.cleIdentite) != null;
+          final String motifS = sIllisible
+              ? 'actualisation conservée mais illisible'
+              : 'aucune actualisation conservée';
           final String motif = b == null && s == null
-              ? 'état IA initial et actualisé tous deux absents'
-              : (b == null
-                  ? 'état IA initial absent'
-                  : 'aucune actualisation conservée');
+              ? (sIllisible
+                  ? 'état IA initial absent ; actualisation illisible'
+                  : 'état IA initial et actualisé tous deux absents')
+              : (b == null ? 'état IA initial absent' : motifS);
           exclusions[motif] = (exclusions[motif] ?? 0) + 1;
           continue;
         }

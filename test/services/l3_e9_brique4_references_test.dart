@@ -94,6 +94,26 @@ Future<Database> _base() async {
             cree_le                 TEXT NOT NULL
           )
         ''');
+        // 12/12/2026 — ALIGNEMENT DE LA FIXTURE SUR LE SCHÉMA RÉEL (E10-05).
+        // Depuis E10-05, `lireDernierEtatS` lit `c56_verrou.cible_t10` pour ne
+        // retenir que l'état antérieur à T−10. En production, `c56_verrou`
+        // est TOUJOURS créée avec `c56_actualisation` (schema_v5_c56.dart
+        // l.201, schema_v6_c56.dart l.281) ; ce schéma écrit à la main ne la
+        // contenait pas, d'où « no such table: c56_verrou ». Définition
+        // recopiée de la production. AUCUNE assertion de ce fichier n'est
+        // modifiée ; la table reste vide (aucun verrou posé), ce qui est le
+        // cas que ces tests décrivaient déjà.
+        await d.execute('''
+          CREATE TABLE c56_verrou (
+            id                   TEXT PRIMARY KEY,
+            id_pronostic_initial TEXT NOT NULL,
+            cible_t10            TEXT NOT NULL,
+            instant_verrouillage TEXT NOT NULL,
+            etat                 TEXT NOT NULL,
+            cree_le              TEXT NOT NULL,
+            UNIQUE (id_pronostic_initial)
+          )
+        ''');
         await d.execute('''
           CREATE TABLE c56_reference_externe (
             id                   TEXT PRIMARY KEY,

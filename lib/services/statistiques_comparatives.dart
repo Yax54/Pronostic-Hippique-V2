@@ -48,6 +48,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 library;
 
+import 'dart:convert';
+
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
@@ -628,6 +630,15 @@ class StatistiquesComparatives {
 
   final DepotSqlite _depot;
 
+  /// Courses dont la dernière actualisation retenue existe mais n'a pas pu
+  /// être lue, avec le motif. Renseigné par [lireDernierEtatS].
+  final Map<String, String> _etatsSIllisibles = <String, String>{};
+
+  /// Motif pour lequel l'état S de [cleIdentite] est illisible, ou `null` s'il
+  /// est lisible, absent, ou n'a pas encore été lu.
+  String? motifEtatSIllisible(String cleIdentite) =>
+      _etatsSIllisibles[cleIdentite];
+
   // ═══════════════════════════════════════════════════════════════════════
   //  1. LA LECTURE DES ÉTATS AUTHENTIQUES
   // ═══════════════════════════════════════════════════════════════════════
@@ -709,7 +720,18 @@ class StatistiquesComparatives {
 
     final Map<String, Object?> e = retenue;
     final String contenuBrut = (e['contenu'] as String?) ?? '';
-    final List<ZtPartant> classement = _classementDepuisContenu(contenuBrut);
+    final LectureClassement lecture = lireClassementDepuisContenu(contenuBrut);
+    if (lecture.motifIllisible != null) {
+      // ★ PC-13 (E10-03) : l'actualisation EXISTE mais son contenu n'est pas
+      //   lisible. L'état reste indisponible (`null`), et le motif est gardé :
+      //   « illisible » n'est pas « absent ».
+      _etatsSIllisibles[cleIdentite] = lecture.motifIllisible!;
+      return null;
+    }
+    _etatsSIllisibles.remove(cleIdentite);
+    final List<ZtPartant> classement = <ZtPartant>[
+      for (final String n in lecture.numeros) _partant(numero: n),
+    ];
     if (classement.isEmpty) return null;
 
     return EtatPronostic(
@@ -914,34 +936,67 @@ class StatistiquesComparatives {
   ///
   /// ⚠️ AUCUN RECALCUL : on lit `numero` et `rang`, rien d'autre. Les scores
   ///    ne sont pas réinterprétés ici.
-  List<ZtPartant> _classementDepuisContenu(String contenuBrut) {
-    if (contenuBrut.isEmpty) return const <ZtPartant>[];
-    try {
-      final Object? decode = _jsonDecode(contenuBrut);
-      if (decode is! Map) return const <ZtPartant>[];
-      final Object? scores = decode['scores'];
-      if (scores is! List) return const <ZtPartant>[];
-
-      final List<({String numero, int rang})> entrees =
-          <({String numero, int rang})>[];
-      for (final Object? o in scores) {
-        if (o is! Map) continue;
-        final Object? n = o['numero'];
-        final Object? r = o['rang'];
-        if (n is! String || n.isEmpty) continue;
-        if (r is! int) continue;
-        entrees.add((numero: n, rang: r));
-      }
-      entrees.sort((a, b) => a.rang.compareTo(b.rang));
-      return <ZtPartant>[
-        for (final ({String numero, int rang}) x in entrees)
-          _partant(numero: x.numero),
-      ];
-    } catch (_) {
-      //   Un contenu illisible ne produit AUCUN classement. Il ne devient
-      //   jamais un classement vide présenté comme un résultat.
-      return const <ZtPartant>[];
+  ///
+  /// ★ É10 renforcée / PC-13 (NA-17, E10-03) — UN SEUL DÉCODEUR.
+  ///
+  ///   Ce contenu était relu par un décodeur maison, alors que
+  ///   `projection_pronostics_pmu.dart` relit le même contenu avec
+  ///   `jsonDecode`. Mesuré sur 17 contenus
+  ///   (`journaux/E10_PC13_SONDE_DECODEUR_AVANT.log`) : les deux concordent
+  ///   sur tous les contenus VALIDES, et divergent sur 11 contenus altérés,
+  ///   que le décodeur maison acceptait :
+  ///     • un rang illisible (`1-2`, `1e2e3`) devenait `0.0`, et le partant
+  ///       disparaissait du classement SANS SIGNAL ;
+  ///     • un contenu tronqué rendait un classement PARTIEL, présenté comme
+  ///       complet.
+  ///   Le décodeur standard refuse ces contenus : ils sont désormais
+  ///   illisibles, avec un motif, au lieu d'être servis amputés.
+  ///
+  ///   De même, un partant dont le rang ou le numéro n'est pas exploitable
+  ///   n'est plus retiré en silence : le classement entier est illisible.
+  ///   Un classement auquel il manque un cheval n'est pas un classement.
+  static LectureClassement lireClassementDepuisContenu(String contenuBrut) {
+    if (contenuBrut.isEmpty) {
+      return const LectureClassement.illisible('contenu vide');
     }
+    final Object? decode;
+    try {
+      decode = jsonDecode(contenuBrut);
+    } on FormatException catch (e) {
+      return LectureClassement.illisible('contenu non décodable : ${e.message}');
+    }
+    if (decode is! Map) {
+      return const LectureClassement.illisible('contenu non objet');
+    }
+    final Object? scores = decode['scores'];
+    if (scores is! List) {
+      return const LectureClassement.illisible('champ « scores » absent');
+    }
+    final List<({String numero, int rang})> entrees =
+        <({String numero, int rang})>[];
+    final Set<String> numeros = <String>{};
+    for (final Object? o in scores) {
+      if (o is! Map) {
+        return const LectureClassement.illisible('score non objet');
+      }
+      final Object? n = o['numero'];
+      final Object? r = o['rang'];
+      if (n is! String || n.isEmpty) {
+        return const LectureClassement.illisible('numéro de partant illisible');
+      }
+      if (r is! int) {
+        return LectureClassement.illisible(
+            'rang illisible pour le n° $n (${r == null ? 'absent' : r.runtimeType})');
+      }
+      if (!numeros.add(n)) {
+        return LectureClassement.illisible('n° $n présent plusieurs fois');
+      }
+      entrees.add((numero: n, rang: r));
+    }
+    entrees.sort((a, b) => a.rang.compareTo(b.rang));
+    return LectureClassement.lisible(<String>[
+      for (final ({String numero, int rang}) x in entrees) x.numero,
+    ]);
   }
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -1751,7 +1806,7 @@ class StatistiquesComparatives {
         valeurS: null,
         qualification: QualificationAjustement.nonEvaluable,
         motif: '$libelleIndicateur : non évaluable — '
-            '${b == null ? "état IA initial (B) absent" : "aucune actualisation conservée (S)"}.',
+            '${b == null ? "état IA initial (B) absent" : (motifEtatSIllisible(cleIdentite) != null ? "actualisation conservée mais illisible (S) : ${motifEtatSIllisible(cleIdentite)}" : "aucune actualisation conservée (S)")}.',
       );
     }
     return qualifierAjustement(
@@ -2112,197 +2167,18 @@ class StatistiquesComparatives {
         cote: '',
         ageSexe: '',
       );
-
-  static Object? _jsonDecode(String s) {
-    //  Décodage tardif : évite d'imposer `dart:convert` à l'analyse statique
-    //  d'un fichier qui n'en a pas besoin ailleurs.
-    return const _JsonLite().decode(s);
-  }
 }
 
-/// Petit décodeur JSON minimal, pour ne pas dépendre de `dart:convert` ici.
-///
-/// ⚠️ Il ne sert qu'à relire un contenu DÉJÀ écrit par la production.
-class _JsonLite {
-  const _JsonLite();
-  Object? decode(String source) => _Decoder(source).parse();
-}
+/// Lecture du classement d'une actualisation : soit les numéros dans l'ordre
+/// des rangs conservés, soit le motif pour lequel le contenu est illisible.
+class LectureClassement {
+  const LectureClassement.lisible(this.numeros) : motifIllisible = null;
+  const LectureClassement.illisible(String motif)
+      : numeros = const <String>[],
+        motifIllisible = motif;
 
-class _Decoder {
-  _Decoder(this.src);
-  final String src;
-  int i = 0;
+  final List<String> numeros;
 
-  Object? parse() {
-    _skip();
-    if (i >= src.length) return null;
-    final String c = src[i];
-    if (c == '{') return _objet();
-    if (c == '[') return _liste();
-    if (c == '"') return _chaine();
-    if (c == 't' || c == 'f') return _bool();
-    if (c == 'n') {
-      i += 4;
-      return null;
-    }
-    return _nombre();
-  }
-
-  Map<String, Object?> _objet() {
-    final Map<String, Object?> out = <String, Object?>{};
-    i++;
-    _skip();
-    if (i < src.length && src[i] == '}') {
-      i++;
-      return out;
-    }
-    while (i < src.length) {
-      _skip();
-      if (i >= src.length || src[i] != '"') break;
-      final String k = _chaine();
-      _skip();
-      if (i < src.length && src[i] == ':') i++;
-      _skip();
-      out[k] = parse();
-      _skip();
-      if (i < src.length && src[i] == ',') {
-        i++;
-        continue;
-      }
-      if (i < src.length && src[i] == '}') {
-        i++;
-        break;
-      }
-      break;
-    }
-    return out;
-  }
-
-  List<Object?> _liste() {
-    final List<Object?> out = <Object?>[];
-    i++;
-    _skip();
-    if (i < src.length && src[i] == ']') {
-      i++;
-      return out;
-    }
-    while (i < src.length) {
-      _skip();
-      out.add(parse());
-      _skip();
-      if (i < src.length && src[i] == ',') {
-        i++;
-        continue;
-      }
-      if (i < src.length && src[i] == ']') {
-        i++;
-        break;
-      }
-      break;
-    }
-    return out;
-  }
-
-  String _chaine() {
-    final StringBuffer sb = StringBuffer();
-    i++;
-    while (i < src.length) {
-      final String c = src[i];
-      if (c == '\\') {
-        i++;
-        if (i < src.length) {
-          final String e = src[i];
-          if (e == 'n') {
-            sb.write('\n');
-          } else if (e == 't') {
-            sb.write('\t');
-          } else if (e == 'r') {
-            sb.write('\r');
-          } else if (e == '"') {
-            sb.write('"');
-          } else if (e == '\\') {
-            sb.write('\\');
-          } else if (e == '/') {
-            sb.write('/');
-          } else if (e == 'u') {
-            if (i + 4 < src.length) {
-              final String hex = src.substring(i + 1, i + 5);
-              final int? code = int.tryParse(hex, radix: 16);
-              if (code != null) sb.writeCharCode(code);
-              i += 4;
-            }
-          } else {
-            sb.write(e);
-          }
-          i++;
-        }
-        continue;
-      }
-      if (c == '"') {
-        i++;
-        break;
-      }
-      sb.write(c);
-      i++;
-    }
-    return sb.toString();
-  }
-
-  bool _bool() {
-    if (src.startsWith('true', i)) {
-      i += 4;
-      return true;
-    }
-    i += 5;
-    return false;
-  }
-
-  /// ★ Un littéral JSON SANS point décimal et SANS exposant est un ENTIER.
-  ///
-  /// DÉFAUT MESURÉ, ET IL RENDAIT L'ÉTAT S ILLISIBLE :
-  ///   cette méthode rendait TOUJOURS un `double` (`double.tryParse(...) ?? 0.0`).
-  ///   La production écrit `"rang": 1` — un entier — et le contenu relu portait
-  ///   donc `1.0`. La garde `if (r is! int) continue;` de
-  ///   `_classementDepuisContenu` écartait alors TOUTES les entrées, le
-  ///   classement était VIDE, et `lireDernierEtatS` rendait `null` **alors que
-  ///   la ligne `c56_actualisation` existait réellement en base**.
-  ///
-  ///   Conséquence avant correction : tout état S authentiquement conservé était
-  ///   présenté comme une ABSENCE DE DONNÉES. Ce n'était pas une lacune
-  ///   d'affichage, c'était une perte de lecture.
-  ///
-  /// ⚠️ Le type est celui du LITTÉRAL, jamais celui qu'on suppose : on ne
-  ///    convertit pas `1.5` en entier, et on ne convertit pas `1` en `1.0`.
-  num _nombre() {
-    final int debut = i;
-    while (i < src.length &&
-        (src[i] == '-' ||
-            src[i] == '.' ||
-            src[i] == 'e' ||
-            src[i] == 'E' ||
-            src[i] == '+' ||
-            (src[i].codeUnitAt(0) >= 48 && src[i].codeUnitAt(0) <= 57))) {
-      i++;
-    }
-    final String brut = src.substring(debut, i);
-    final bool estEntier = !brut.contains('.') &&
-        !brut.contains('e') &&
-        !brut.contains('E');
-    if (estEntier) {
-      final int? entier = int.tryParse(brut);
-      if (entier != null) return entier;
-    }
-    return double.tryParse(brut) ?? 0.0;
-  }
-
-  void _skip() {
-    while (i < src.length) {
-      final String c = src[i];
-      if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
-        i++;
-      } else {
-        break;
-      }
-    }
-  }
+  /// `null` si le contenu a été lu.
+  final String? motifIllisible;
 }

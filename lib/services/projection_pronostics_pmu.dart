@@ -481,7 +481,8 @@ class ProjectionPronosticsService {
           numero: s.numero,
           rang: s.rangInitial,
           scoreNormalise: s.scoreNormalise,
-          scoreBrut: _brutDe(a, s.numero) ?? 0.0,
+          // Un brut introuvable n'est pas un brut nul (E10-03).
+          scoreBrut: _brutDe(a, s.numero) ?? double.nan,
           differentielPropre: null,
         ),
     ]..sort(
@@ -580,12 +581,16 @@ class ProjectionPronosticsService {
       final _ScoreB s = e.value;
       final int? rangA = _rangDe(classementA, e.key);
 
-      final AttributionAura attribution = _attribuer(
-        rangA: rangA,
-        rangB: s.rang,
-        differentiel: s.differentiel,
-        champEvolue: champEvolue,
-      );
+      final double? differentiel = s.differentiel;
+      final AttributionAura attribution = differentiel == null
+          ? const AttributionAura(
+              aura: Aura.aucune, motif: MotifAura.donneeIllisible)
+          : _attribuer(
+              rangA: rangA,
+              rangB: s.rang,
+              differentiel: differentiel,
+              champEvolue: champEvolue,
+            );
       if (attribution.motif == MotifAura.sensContradictoire) {
         avertissements.add('$kAvertSensContradictoire — n° ${e.key}');
       } else if (attribution.motif == MotifAura.partantAbsent) {
@@ -596,7 +601,10 @@ class ProjectionPronosticsService {
         numero: e.key,
         rang: s.rang,
         scoreNormalise: s.scoreNormalise,
-        scoreBrut: s.brutT,
+        // `scoreBrut` n'a aucun lecteur dans `lib/` (mesuré) : il reste un
+        // nombre pour ne pas changer le contrat de `PartantPronostic`. La
+        // valeur réellement exploitée est `differentielPropre`, nullable.
+        scoreBrut: s.brutT ?? double.nan,
         differentielPropre: s.differentiel,
         aura: attribution.aura,
         motif: attribution.motif,
@@ -974,12 +982,16 @@ class ProjectionPronosticsService {
       final double? norm = _double(m['score_normalise']);
       final int? rang = _int(m['rang']);
       if (norm == null || rang == null) continue;
+      // ★ É10 renforcée / PC-13 (E10-03) : un brut ou un différentiel absent
+      //   n'est plus remplacé par 0,0. Un différentiel de 0,0 est une MESURE
+      //   (« aucun ajustement propre ») ; l'afficher pour une valeur illisible
+      //   attribuait un motif mécanique à une donnée qu'on n'a pas pu lire.
       parNumero[n] = _ScoreB(
         numero: n,
         rang: rang,
         scoreNormalise: norm,
-        brutT: _double(m['brut_t']) ?? 0.0,
-        differentiel: _double(m['differentiel']) ?? 0.0,
+        brutT: _double(m['brut_t']),
+        differentiel: _double(m['differentiel']),
       );
     }
     return _EtatBPronostic(parNumero: parNumero);
@@ -1243,8 +1255,10 @@ class _ScoreB {
   final String numero;
   final int rang;
   final double scoreNormalise;
-  final double brutT;
-  final double differentiel;
+
+  /// `null` si la valeur conservée est absente ou illisible.
+  final double? brutT;
+  final double? differentiel;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
