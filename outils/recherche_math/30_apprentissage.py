@@ -129,11 +129,11 @@ def mesures(Wj, nom, ref=None):
 
 print("\n=== D1. REJEU CHRONOLOGIQUE (2 534 mises à jour, une par résultat) — performance PRÉQUENTIELLE (chaque course est notée avec les poids du matin)")
 fixe = simuler('prod', apprendre=False); ref = mesures(fixe['W'], "V0  poids par défaut, sans apprentissage")
-res = {}
+res = {}; mes = {}
 for mode, nom in (('prod', "V1  règle ACTUELLE (gradient global + par discipline)"), ('sans_absents', "V2  actuelle, absents de l'arrivée exclus (NA-20 large)"),
                   ('denom', "V3  moyennes divisées par la somme des coefficients"), ('centre', "V4  V3 + notes centrées par course"),
                   ('logit', "V5  signal = note du gagnant − note attendue (gradient vrai)")):
-    res[mode] = simuler(mode, trace=(mode in ('prod', 'logit'))); mesures(res[mode]['W'], nom, ref)
+    res[mode] = simuler(mode, trace=(mode in ('prod', 'logit'))); mes[mode] = mesures(res[mode]['W'], nom, ref)
 print("\n=== D2. TRAJECTOIRE DES POIDS sous la règle ACTUELLE (poids globaux projetés ; début → jour 24 → jour 48 → fin)")
 h = res['prod']['hist']; sel = [0, 24, 48, len(h) - 1]
 print("critère      " + "  ".join(f"j{h[i][0]:02d}  " for i in sel) + "  fin(global)  bornes        note moy.  discr. moyenne  attendu NA-06")
@@ -161,6 +161,44 @@ for m in (0.25, 0.5, 1.0, 2.0):
     rr = simuler('logit', lr_mult=m); s = np.einsum('rnk,rk->rn', Xm, rr['W']); t1 = top1_course(s, M, Y); cc = concordance(s, M, Y)
     print(f"  pas × {m:4.2f} : apprentissage 1er {100*t1[g.tr].mean():.2f} % conc {np.nanmean(cc[g.tr]):.4f} | épreuve 1er {100*t1[g.te].mean():.2f} % conc {np.nanmean(cc[g.te]):.4f}")
 np.save(R + "/extraits/poids_fin_prod.npy", res['prod']['w']); json.dump({k: v.tolist() for k, v in res['prod']['wd'].items()}, open(R + "/extraits/poids_disc_fin_prod.json", "w"))
+
+print("\n=== D6. COMPARAISONS APPARIÉES ENTRE RÈGLES (préquentiel, épreuve seule ; IC 95 % par journées)")
+def paire(nom, A, B):
+    for lab, i, sc in (("Δ1er (pts)", 0, 100), ("Δconcordance", 1, 1), ("Δlog-loss", 2, 1)):
+        d = (A[i] - B[i])[g.te]; a, b = ic_jours(d, g.jour[g.te], 1000); print(f"  {nom:52s} {lab:13s} {sc*np.nanmean(d):+.4f} [{sc*a:+.4f} ; {sc*b:+.4f}]")
+paire("V2 (absents exclus) − V1 (actuelle)", mes['sans_absents'], mes['prod'])
+paire("V3 (dénominateurs) − V1 (actuelle)", mes['denom'], mes['prod'])
+paire("V5 (gradient vrai) − V1 (actuelle)", mes['logit'], mes['prod'])
+r5 = simuler('logit', lr_mult=0.1, trace=True); m5 = mesures(r5['W'], "V5 lent : gradient vrai, pas × 0,1", ref); paire("V5 lent − V1 (actuelle)", m5, mes['prod'])
+hh = r5['hist']; v = [np.abs(hh[i + 1][1] - hh[i][1]).sum() * 100 for i in range(len(hh) - 1)]; print("  stabilité V5 lent (global) : variation quotidienne moyenne %.2f points de poids ; 2e moitié %.2f" % (np.mean(v), np.mean(v[len(v)//2:])))
+print("  poids par discipline en fin de rejeu, V5 lent :")
+for dn, wv in r5['wd'].items(): print(f"    {dn:12s} " + " ".join(f"{c}={100*wv[k]:.1f}" for k, c in enumerate(CR) if wv[k] > 0.03))
+# V6 : ré-estimation QUOTIDIENNE par maximum de vraisemblance sur tout le passé (fenêtre croissante), puis projection dans les bornes
+def simuler_lot(projete=True, jmin=10):
+    Wj = np.tile(projeter(DEF.copy()), (nR, 1)); sc = np.einsum('rnk,rk->rn', Xm, Wj); last = None
+    for j in range(jmin, int(g.jour.max()) + 1):
+        past = g.jour < j; th, _ = clogit(Xm[past] / 10, M[past], Y[past], l2=1e-2); cur = g.jour == j
+        if projete:
+            t = np.clip(th, 0, None); wv = projeter(t / t.sum()); Wj[cur] = wv; sc[cur] = np.einsum('rnk,k->rn', Xm[cur], wv); last = wv
+        else: sc[cur] = (Xm[cur] / 10) @ th * 10
+    return Wj, sc, last
+def mes_score(s, nom):
+    t1 = top1_course(s, M, Y); cc = concordance(s, M, Y); b = beta_softmax(s[g.tr], M[g.tr], Y[g.tr]); ll = ll_course(softmax(b * s, M), Y)
+    print(f"{nom:58s} | épreuve 1er {100*t1[g.te].mean():5.2f} % conc {np.nanmean(cc[g.te]):.4f} ll {ll[g.te].mean():.4f}"); return t1, cc, ll
+W6, s6, w6 = simuler_lot(True); m6 = mes_score(s6, "V6  maximum de vraisemblance quotidien, projeté dans les bornes"); paire("V6 − V1 (actuelle)", m6, mes['prod']); paire("V6 − V5", m6, mes['logit'])
+_, s7, _ = simuler_lot(False); m7 = mes_score(s7, "V7  idem SANS bornes ni projection (coefficients libres)"); paire("V7 − V6 (coût des bornes)", m7, m6)
+print("  poids V6 en fin de rejeu : " + " ".join(f"{c}={100*w6[k]:.1f}" for k, c in enumerate(CR)))
+hv = [W6[g.jour == j][0] for j in range(10, int(g.jour.max()) + 1)]; v = [np.abs(hv[i + 1] - hv[i]).sum() * 100 for i in range(len(hv) - 1)]; print("  stabilité V6 : variation quotidienne moyenne %.2f points de poids ; 2e moitié %.2f" % (np.mean(v), np.mean(v[len(v)//2:])))
+print("  INFLUENCE DE DONNÉES INCORRECTES : on inverse l'arrivée de 5 %% des courses (tirage fixe) avant apprentissage")
+rngc = np.random.default_rng(3); bad = rngc.random(nR) < 0.05; rg_sav, Y_sav, PB_s, PM_s, T3_s, T5_s = rg.copy(), Y.copy(), PB.copy(), PM.copy(), T3.copy(), T5.copy()
+for r in np.where(bad)[0]:
+    k = rg[r] > 0; mx = rg[r][k].max(); rg[r][k] = mx + 1 - rg[r][k]
+PB[:] = np.select([rg == 1, rg == 2, rg == 3, (rg > 0) & (rg <= 5)], [1.0, .6, .5, .3], 0.0) * M; PM[:] = np.select([rg == 1, rg == 2, rg == 3, (rg > 0) & (rg <= 5)], [0.0, .4, .5, .7], 1.0) * M
+T3[:] = ((rg >= 1) & (rg <= 3)) & M; T5[:] = ((rg >= 4) & (rg <= 5)) & M; Yb = ((rg == 1) & M).astype(float); Yb /= np.maximum(Yb.sum(1, keepdims=True), 1); Y[:] = Yb
+rb1 = simuler('prod'); rb5 = simuler('logit', lr_mult=0.1)
+Y[:] = Y_sav; rg[:] = rg_sav; PB[:] = PB_s; PM[:] = PM_s; T3[:] = T3_s; T5[:] = T5_s
+mb1 = mesures(rb1['W'], "V1 apprise sur données corrompues à 5 %, notée sur les vraies"); paire("V1 corrompue − V1 saine", mb1, mes['prod'])
+mb5 = mesures(rb5['W'], "V5 lent apprise sur données corrompues à 5 %"); paire("V5 lent corrompue − V5 lent saine", mb5, m5)
 
 print("\n=== D5. ARB-57 — places réellement payées, sur 2 534 courses à dividendes officiels")
 nsp = np.array([len(c['div']['SP']) for c in J]); ins = g.ins

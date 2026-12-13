@@ -451,3 +451,309 @@ Grandeurs de spécification (`f`, `θ`, `t₀`) : ce ne sont pas des coefficient
 
 **Conditions avant toute activation** : seconde période indépendante (autre saison) confirmant les cinq signes ; effet stable par discipline ; date de rupture.
 **Les 18 coefficients restent désactivés et λ = 0** : rien n'est modifié en production.
+
+## 10. PC-07 / section D — apprentissage `[MESURÉ]` `30_apprentissage.log`, `50_seuils_arb57.log`
+
+### 10.1 Méthode
+
+La règle d'apprentissage a été réécrite en Python d'après `ia_memory_service.dart:4371-4712` (global), `4713-4898` (par discipline) et `ia_memory_models.dart:1012-1090` (projection),
+puis rejouée sur les 2 534 courses dans l'ordre des départs, une mise à jour par résultat. Contrôle : `projeter(poids par défaut)` égale les poids effectifs lus dans le moteur à 7·10⁻¹⁸ près.
+Chaque course est notée avec les poids en vigueur le matin de sa journée (mesure préquentielle : aucun poids n'a vu la course qu'il note).
+
+Limites du rejeu : un pronostic par course pour toutes les courses (en production, seules les courses chargées sont mémorisées) ; les règles de base des neuf premiers résultats
+ne sont pas rejouées ; les corrélations servant au gel sont recalculées tous les cinq résultats ; notes de critères indépendantes des poids (vrai par construction du moteur).
+
+### 10.2 Ce que fait la règle actuelle
+
+| Critère | Poids initial | Jour 24 | Fin | Bornes | Note moyenne | Discrimination moyenne |
+|---|---|---|---|---|---|---|
+| cote | 6,76 % | **40,00 %** | **40,00 %** | [5 ; 40] plafond | 25,2 | −0,003 |
+| forme | 21,13 % | 16,42 % | 16,42 % | [5 ; 55] | 36,6 | −0,045 |
+| constance | 7,61 % | 16,49 % | 16,45 % | [3 ; 25] | 41,9 | −0,054 |
+| distSpec | 5,82 % | 12,26 % | 12,24 % | [0,5 ; 18] | 51,1 | −0,084 |
+| gains | 10,99 % | 4,04 % | 4,06 % | [4 ; 40] plancher | 58,9 | −0,109 |
+| record | 8,45 % | 3,03 % | 3,04 % | [3 ; 35] plancher | 51,7 | −0,099 |
+| les 13 autres | 39,2 % | 6,8 % | 6,8 % | tous au plancher | 12 à 68 | −0,011 à −0,129 |
+
+- **Les 19 discriminations moyennes sont négatives** (NA-06 confirmé sur données réelles). Leur corrélation avec la note moyenne du critère est **−0,909** :
+  le signal d'apprentissage mesure d'abord le niveau moyen de la note, pas son lien avec l'arrivée. Sa corrélation avec le pouvoir prédictif réel est 0,704.
+- **En moins de 24 jours les poids sont en butée et n'en bougent plus** : cote au plafond, 15 critères au plancher. Variation quotidienne des poids : 0,48 point en seconde moitié.
+  L'état final est fixé par les bornes de la projection, pas par les données.
+- Gel par corrélation : déclenché 2 470 fois, toujours sur la paire forme/constance (r = 0,876 tous chevaux confondus).
+- Poids par discipline (fenêtre de 20 courses, sans mémoire) : ils restent mobiles et diffèrent d'une discipline à l'autre (plat : forme 6,7 %, gains 17,7 %, cote 38,6 % ; monté : forme 21,0 %, cote 25,7 %).
+
+**Effet sur le pronostic** (épreuve, 847 courses) :
+
+| Règle | 1er = gagnant | Top 3 | Concordance | Log-loss |
+|---|---|---|---|---|
+| V0 poids par défaut, sans apprentissage | 20,43 % | 39,79 % | 0,6584 | 2,3199 |
+| **V1 règle actuelle** | **23,49 %** | 44,86 % | 0,7050 | 2,2208 |
+| V2 actuelle, absents de l'arrivée exclus | 23,49 % | 45,73 % | 0,7084 | 2,2086 |
+| V3 moyennes divisées par la somme des coefficients | 21,25 % | 43,13 % | 0,6918 | 2,2519 |
+| V4 = V3 + notes centrées par course | 21,25 % | 43,13 % | 0,6897 | 2,2558 |
+| V5 gradient vrai (note du gagnant − note attendue), même pas | 25,03 % | 48,09 % | 0,7267 | 2,1560 |
+| V5 lent (pas × 0,1) | 23,97 % | 46,12 % | 0,7171 | 2,1825 |
+| **V6 maximum de vraisemblance quotidien, projeté dans les bornes actuelles** | **26,33 %** | — | **0,7320** | **2,1336** |
+| V7 = V6 sans bornes ni projection | 26,21 % | — | 0,7368 | 2,1189 |
+
+Écarts appariés sur l'épreuve, intervalle à 95 % par journées :
+
+| Comparaison | Δ 1er = gagnant (pts) | Δ concordance | Δ log-loss |
+|---|---|---|---|
+| V1 − V0 | **+3,07 [+0,86 ; +5,11]** | **+0,047 [+0,036 ; +0,056]** | **−0,099 [−0,119 ; −0,078]** |
+| V2 − V1 | 0,00 [−0,92 ; +0,95] | +0,004 [0,000 ; +0,007] | **−0,012 [−0,018 ; −0,007]** |
+| V3 − V1 | **−2,24 [−3,85 ; −0,74]** | **−0,013 [−0,018 ; −0,008]** | **+0,031 [+0,023 ; +0,038]** |
+| V5 − V1 | +1,53 [−0,93 ; +3,94] | **+0,022 [+0,014 ; +0,029]** | **−0,065 [−0,080 ; −0,048]** |
+| V5 lent − V1 | +0,47 [−1,58 ; +2,58] | **+0,012 [+0,005 ; +0,019]** | **−0,038 [−0,053 ; −0,025]** |
+| V6 − V1 | +2,83 [−0,23 ; +5,79] | **+0,027 [+0,017 ; +0,038]** | **−0,087 [−0,111 ; −0,060]** |
+| V6 − V5 | +1,30 [−0,57 ; +3,07] | +0,005 [−0,001 ; +0,011] | **−0,023 [−0,034 ; −0,009]** |
+| V7 − V6 (coût des bornes) | −0,12 [−1,94 ; +1,57] | +0,005 [−0,004 ; +0,012] | −0,015 [−0,032 ; +0,007] |
+
+**Lecture.**
+1. **La règle actuelle améliore le pronostic par rapport aux poids par défaut**, de façon établie (+3,07 points). L'apprentissage existant ne doit donc pas être présenté comme nuisible.
+2. Elle y parvient par un effet de bord : le biais d'échelle favorise les critères de note moyenne basse, et la cote (moyenne 25) est aussi le critère le plus informatif et le plus sous-pondéré au départ.
+   C'est un état de butée heureux, pas un réglage appris : il ne peut plus évoluer et ne dépend plus des résultats.
+3. **Corriger seulement les dénominateurs (V3) dégrade le résultat**, de façon établie (−2,24 points). `[MESURÉ]` La correction rend le signal fidèle au pouvoir prédictif (corrélation 0,954)
+   mais toutes les discriminations deviennent positives, tous les poids montent ensemble et la projection les ramène près de leur point de départ. **Variante écartée** :
+   la correction « évidente » de NA-06 ne doit pas être appliquée isolément.
+4. Un gradient vrai (V5) fait mieux que la règle actuelle sur la log-loss et la concordance, mais au pas actuel il est instable (26 points de poids déplacés par jour).
+5. **La meilleure variante mesurée est V6** : chaque jour, estimer les 19 coefficients par maximum de vraisemblance (logit conditionnel pénalisé) sur tout l'historique antérieur,
+   ramener les coefficients négatifs à zéro, puis appliquer la projection existante. Meilleure que V1 sur la concordance et la log-loss (établi) ; +2,83 points sur le taux du premier (non établi à 95 %).
+   Stable : 1,97 point de poids déplacé par jour en seconde moitié. Les bornes actuelles ne coûtent rien de mesurable (V7 − V6).
+6. Données incorrectes : arrivée inversée dans 5 % des courses avant apprentissage → V1 : −0,24 point [−0,69 ; +0,22] ; V5 lent : +0,35 [−0,12 ; +0,85]. Aucune dégradation établie.
+   Les deux règles sont peu sensibles à 5 % d'erreurs de résultat (V1 parce qu'elle est en butée).
+
+**Formule proposée (V6), non branchée.**
+`θ = argmax Σ_courses [ θ·x_gagnant − ln Σ_j exp(θ·x_j) ] − (ρ/2)·‖θ‖²`, `x` = 19 notes / 10, ρ = 0,01 ; `w = projeter( max(θ, 0) / Σ max(θ, 0) )`.
+- Justification : c'est la fonction de coût dont `softmax(β·C)` est le modèle ; elle est concave (un seul optimum), sans pas d'apprentissage ni momentum à régler, sans dépendance à l'ordre des courses.
+- Limites : exige de conserver les notes et l'arrivée d'un historique suffisant (ici 10 jours au moins, ≈ 350 courses) ; mesurée sur une seule période ; l'écart sur le taux du premier n'est pas établi.
+- Conséquences : remplace `_apprendreParGradient`, le momentum, le gel par corrélation et les règles de base ; laisse la projection, les bornes et les poids par discipline (à ré-estimer par discipline avec repli sur le global).
+- Fichiers : `ia_memory_service.dart` (protégé) ; un estimateur pur dans un nouveau fichier. Tests : concavité (deux départs, même optimum) ; invariance à l'ordre ; projection idempotente ; aucun recalcul rétroactif des pronostics.
+- **Mécanisme protégé : arbitrage ARB-A6.** Rien n'est modifié.
+
+### 10.3 Seuils adaptatifs : la boucle ne peut pas atteindre ses cibles
+
+Le seuil d'un type de pari est comparé au score affiché du favori ; il est relevé quand le taux de réussite est sous la cible, abaissé sinon.
+
+| Score affiché du favori | Courses | Inscrits (moy.) | Gagne | Payé au Placé |
+|---|---|---|---|---|
+| < 75 | 26 | 6,1 | 15,4 % | 53,8 % |
+| [75 ; 80[ | 101 | 8,8 | 27,7 % | 55,4 % |
+| [80 ; 85[ | 503 | 10,1 | 21,7 % | 46,7 % |
+| [85 ; 90[ | 1 055 | 12,0 | 22,6 % | 47,2 % |
+| [90 ; 95[ | 839 | 14,6 | 20,0 % | 45,8 % |
+
+- Pente de la fréquence de victoire par écart-type de score affiché : **−0,12 point [−1,88 ; +1,49]**. Le score affiché du favori ne prédit pas sa réussite. `[MESURÉ]`
+  Cause : §3, il croît avec la taille du champ.
+- Relever le seuil ne relève donc pas le taux : de 65 à 90, le taux de victoire des courses retenues passe de 21,8 % à 20,4 % ; le taux de paiement au Placé de 47,2 % à 46,2 %.
+- Les cibles sont hors d'atteinte dans les bornes : Simple Gagnant, taux possible 20,4 à 25,5 % pour une cible de 30 % ; Simple Placé, 46,7 à 47,2 % pour une cible de 50 %.
+  **Le seuil part donc en butée haute**, quel que soit le résultat des paris. Rejeu simplifié sur 72 jours : Simple Gagnant 80 → 87,5 (butée 92) ; Simple Placé 65 → 67,6.
+- Conséquence pratique : un seuil qui monte ne rend pas le pari plus sûr, il le rend plus rare, puis le fait disparaître au profit du type suivant de la cascade.
+- Avec la probabilité `softmax(β·C)` comme variable de décision, la réponse est monotone : p ≥ 0,15 → gagne 23,5 %, payé 49,8 % ; p ≥ 0,25 → 29,5 %, 57,7 % ; p ≥ 0,40 → 38,5 %, 71,8 %.
+  C'est la condition pour qu'un seuil adaptatif ait un point d'équilibre.
+
+Recommandation : exprimer les seuils en probabilité (§3) avant toute autre retouche de la boucle ; vérifier pour chaque cible qu'elle est atteignable. Seuils protégés : **ARB-A11**, plus **ARB-RM4** (cibles).
+
+### 10.4 Autres mécanismes
+
+- `PoidsIndices` : `poids += 0,01 × (Δ − 0,33)` puis bornes [0,15 ; 0,55] et division par la somme. Après division, seul l'écart de chaque Δ à leur moyenne compte.
+  Tant que l'ordre des trois Δ ne change pas, les poids dérivent dans le même sens jusqu'aux bornes. `[DÉMONTRÉ]` Δ1 (favori dans les 3 premiers) mesuré : 0,483.
+- Règles de base (NA-18) : actives seulement sous 10 résultats ; le poids de la cote y monte dans trois branches et ne baisse dans aucune. Lu, non rejoué.
+- « Score de calibration » : `50 + (performance moyenne des courses à forte variance − celle des courses à faible variance)`. Ce n'est pas une calibration. La variance des scores affichés
+  dépend du coefficient de normalisation, donc de la taille du champ (§3) : la grandeur compare en réalité grands et petits champs. `[DÉRIVÉ]` Une calibration réelle est décrite au §7.
+- Corrélations pour le gel : calculées tous chevaux confondus. Dans la course, forme/constance vaut 0,856 (au-dessus du seuil 0,85 aussi) ; les autres paires passent sous 0,60.
+
+## 11. ARB-57 — places réellement payées : étude mathématique `[MESURÉ]` `30_apprentissage.log` (D5), `50_seuils_arb57.log` (D9)
+
+**Vérité terrain.** 2 534 courses, dividendes officiels du Simple Placé.
+- 4 à 7 inscrits : 214 courses, **2 dividendes publiés dans 214 cas**. 8 inscrits et plus : 2 320 courses, 3 dividendes dans 2 317 cas, 4 dans 3 cas (ex æquo).
+- La règle « 2 places de 4 à 7 inscrits, 3 à partir de 8 » donne le nombre de dividendes dans 2 522 courses sur 2 522 hors ex æquo. Elle porte sur les **inscrits**, pas sur les partants.
+
+**Règles de verdict du favori IA comparées au paiement officiel :**
+
+| Règle | Taux mesuré (vrai : 47,16 %) | Bons à tort | Mauvais à tort | Champs de 4 à 7 inscrits |
+|---|---|---|---|---|
+| R0 actuelle : rang ≤ 3 | 48,34 % | 30 | 0 | 66,4 % au lieu de 52,3 % ; 30 erreurs sur 214 |
+| **R1 réglementaire, sur les inscrits** | **47,16 %** | 0 | 0 | 52,3 % ; 0 erreur |
+| R2 substitut : nombre de partants analysés | 46,96 % | 0 | 5 | 52,3 % ; 0 erreur |
+| R3 abstention si partants ≤ 7 | 46,38 % sur 2 290 courses | 0 | 0 | 244 courses sans verdict (9,6 %) |
+
+**Conséquences mathématiques de l'erreur.**
+- Biais du taux : +1,18 point tous champs confondus ; **+14,0 points** dans les petits champs. Toujours dans le même sens (surestimation) : R0 n'a aucune erreur opposée.
+- Seuil : `Δseuil = (cible − taux) × 0,015`. Le taux surestimé abaisse chaque ajustement de 0,0178 point. Le point d'équilibre théorique se déplace d'autant que le biais :
+  la boucle se croirait à 50 % quand le taux réel de paiement est 48,82 % (36,0 % si la mémoire ne contenait que des petits champs).
+- Indice « réussite » (Δ3) : surestimé de 0,0118, soit +0,000118 par appel sur son poids.
+- Mécanismes associés atteints : `_precisionParType` (taux affichés), `tauxReussiteAuMoment` et `precisionIA` des pronostics suivants, `poidsIndices`, seuils du Simple Placé et du Gagnant+Placé.
+  Non atteints : les 19 poids (leur signal n'utilise pas le verdict), l'ELO.
+- **Ordre de grandeur.** Cette erreur est un biais de second ordre sur une boucle qui, au premier ordre, ne peut pas atteindre sa cible (§10.3).
+  La corriger rend la mesure exacte ; elle ne rend pas la boucle fonctionnelle.
+
+**Traitement des effectifs inconnus.** `IaPronostic` ne conserve pas le nombre d'inscrits ; il conserve les partants analysés (`scoresIA.length`).
+- Les inscrits sont au moins aussi nombreux que les partants analysés. Donc **partants analysés ≥ 8 ⇒ trois places payées, sans ambiguïté**. `[DÉMONTRÉ]` 2 290 courses sur 2 534 (90,4 %).
+- Partants analysés ≤ 7 : 244 courses ; dans 30 d'entre elles (12,3 %) les inscrits étaient 8 ou plus et trois places ont été payées. Le substitut R2 se trompe alors, dans le sens « compté mauvais à tort » (5 favoris).
+- Règle proposée : inscrits connus (L0 `declares` ou dépôt officiel, `inscrits_course.dart`) → R1 ; sinon partants analysés ≥ 8 → rang ≤ 3 ; sinon **aucun verdict** (`null`),
+  retiré du numérateur et du dénominateur. Ne jamais retomber sur « rang ≤ 3 ». C'est le comportement de `estBonConseilPlaceReglementaire` (`variante_bon_conseil_place.dart`), à compléter par la branche « ≥ 8 partants ».
+- Coût maximal : 9,6 % des courses sans verdict si les inscrits ne sont jamais connus ; zéro erreur sur les autres.
+
+**Correction prospective recommandée.** Appliquer la règle ci-dessus aux seuls résultats enregistrés à partir d'une date de rupture écrite ; conserver le nombre d'inscrits dans le pronostic au moment où il est émis
+(champ optionnel, lecture rétro-compatible) ; exclure les non-partants (§12).
+
+**Risques d'une correction rétroactive.**
+1. Donnée manquante : pour les pronostics anciens de 7 partants ou moins, le nombre d'inscrits n'est pas reconstituable sans relire le programme d'origine.
+2. Non-linéarité : chaque ajustement de seuil est borné à ±2 par appel et à des butées ; la projection des poids est non linéaire. L'effet cumulé de l'erreur ne se soustrait pas : il faudrait rejouer toute la suite dans l'ordre.
+3. Historique tronqué : la mémoire est limitée à 600 pronostics et 90 jours ; la suite complète n'existe plus.
+4. Un rejeu serait un second apprentissage sur les mêmes courses, ce que les règles du projet interdisent, et rendrait les statistiques d'avant et d'après non comparables sans le dire.
+Conclusion : **pas de correction rétroactive des seuils ni des poids.** Les taux affichés peuvent, eux, être recalculés à l'affichage avec la règle exacte là où les inscrits sont connus, sans toucher à l'état appris.
+
+**Conditions de reprise d'un apprentissage cohérent.** (1) verdict = places payées, inscrits connus, sinon pas de verdict ; (2) non-partants exclus ; (3) inscrits conservés à l'émission ;
+(4) date de rupture écrite dans la fiche de suivi et dans le journal d'apprentissage ; (5) décision explicite sur les seuils Simple Placé et Gagnant+Placé acquis sous l'ancienne règle :
+les laisser (écart mesuré : de l'ordre d'un point de seuil) ou les remettre à leur valeur par défaut — à arbitrer, aucune remise automatique.
+
+## 12. NA-20 — chevaux absents du classement `[MESURÉ]` `20_variantes_criteres.log`, `30_apprentissage.log`
+
+Deux populations distinctes tombent dans la branche `rangReel == 0` (« mauvais », coefficient 1,0) de `ia_memory_service.dart:4472` :
+
+| Population | Effectif | Nature | Traitement correct |
+|---|---|---|---|
+| Partants ayant couru sans être classés (disqualifiés, arrêtés, tombés) | 5 108 sur 30 378 (16,8 %) ; attelé 24,0 %, monté 31,6 %, plat 1,0 %, haies 20,8 %, steeple 19,1 % | ont réellement perdu | « mauvais » : le traitement actuel est défendable |
+| Non-partants | 813 sur 31 191 inscrits (2,61 %) ; 655 courses sur 2 534 en comptent au moins un | n'ont pas couru | à exclure : ni bon ni mauvais |
+
+- Le producteur écarte déjà les non-partants connus au chargement (`zone_turf_service.dart:1671`). Seuls les non-partants déclarés **après** le pronostic entrent dans l'apprentissage.
+  Fréquence observée sur le témoin du 13/12 : 4 partants sur 746 (0,54 %) entre une lecture faite au moins 20 min avant le départ et l'arrivée.
+- Leurs notes ressemblent à celles des autres chevaux : forme 35,1 (perdants 32,8 ; tous 36,6) ; constance 39,6 (38,0 ; 41,9).
+- **Borne de l'effet sur les poids** : même si tous les non-partants étaient tardifs, ils feraient 4,37 % de la liste « mauvais » et déplaceraient sa moyenne de +0,10 point (forme),
+  soit −0,001 sur une discrimination dont l'ordre de grandeur est −0,05 à −0,13. **Effet négligeable sur les 19 poids.** `[MESURÉ]`
+- L'effet réel est ailleurs : quand le favori de l'IA est un non-partant tardif, `rangFavoriIaDansArrivee` est nul et le pronostic est compté comme un échec dans les taux, les seuils et les indices.
+  C'est une erreur de donnée, indépendante de toute méthode. Fréquence non mesurable ici (il faut des pronostics réels).
+- Variante large mesurée (V2 : tous les absents de l'arrivée exclus des deux listes) : Δ log-loss −0,012 [−0,018 ; −0,007] par rapport à la règle actuelle, taux du premier inchangé.
+  Petit gain établi, mais il retire aussi de vrais perdants ; je ne la recommande pas.
+
+Recommandation : exclure les seuls non-partants (statut officiel du dépôt de résultats, `statutsPartants`), dans l'apprentissage et dans le verdict du pronostic
+(favori non-partant → pronostic sans verdict). Prospectif, sans recalcul. Décidable sans étude complémentaire (confirme l'exception proposée par l'expertise).
+Fichiers : `ia_memory_service.dart:3901` (`enregistrerResultat`) et `:4472` — protégé, ARB-A6. Tests : non-partant tardif absent des deux listes ; favori non-partant → ni réussite ni échec ; disqualifié toujours « mauvais ».
+
+## 13. Section F — validité scientifique du Laboratoire `[MESURÉ]` `40_externes_probabilites_labo.log`
+
+**Ce qui est valide.**
+- La simulation divise par la somme des poids multipliés : à multiplicateurs neutres elle rend le classement du score brut. La référence « avant » (même simulation, multiplicateurs à 1) est donc comparable à « après ».
+- La comparaison est appariée (mêmes courses), ce qui est la bonne structure.
+
+**Ce qui ne l'est pas.**
+
+1. *Indicateur TOP3 non comparable entre champs.* Part des trois premiers de l'IA dans les trois premières places :
+
+| Partants | Courses | IA | Hasard (3/N) | Rapport |
+|---|---|---|---|---|
+| ≤ 6 | 125 | 64,0 % | 54,7 % | 1,17 |
+| 7–9 | 488 | 50,7 % | 37,1 % | 1,37 |
+| 10–12 | 720 | 42,5 % | 27,1 % | 1,57 |
+| 13–15 | 822 | 35,2 % | 21,6 % | 1,63 |
+| ≥ 16 | 379 | 34,7 % | 18,3 % | 1,90 |
+
+   Le chiffre brut baisse quand le champ grandit alors que l'IA y fait mieux par rapport au hasard. Deux fenêtres de composition différente ne sont pas comparables.
+   Remède : rapporter au hasard (rapport ou différence avec k/N), ou stratifier par taille de champ.
+
+2. *Fenêtres trop courtes.* Dispersion du taux « 1er = gagnant » mesuré sur un bloc de courses consécutives : 50 courses ± 10,4 points ; 100 ± 8,0 ; 250 ± 5,3 ; 600 ± 3,2 (intervalle à 95 %).
+   Une fenêtre de 7 jours (≈ 250 courses au plus) ne distingue pas deux réglages séparés de moins de 5 points.
+
+3. *Effectif nécessaire pour comparer deux réglages* (test apparié, 80 % de puissance, 5 % bilatéral, `N ≈ 7,85·d/Δ²`, `d` = part des courses où le premier change) :
+   d = 10 % : 7 850 courses pour 1 point, 1 962 pour 2 points, 313 pour 5 points. Exemple mesuré (forme × 0) : d = 9,6 %, Δ = +1,14 point, erreur type 0,65 point : non établi sur 2 534 courses.
+   La dépendance entre courses d'une même journée gonfle l'erreur type de 6 % seulement : le rééchantillonnage par journées est correct mais change peu.
+
+4. *Surapprentissage par essais répétés.* On tire 20 réglages au hasard, on garde le meilleur sur la fenêtre, on le mesure hors fenêtre (300 répétitions) :
+
+| Fenêtre | Gain apparent du réglage retenu | Gain réel hors fenêtre | Réglages retenus qui dégradent |
+|---|---|---|---|
+| 50 courses | +4,13 points | +0,06 | 47 % |
+| 100 | +3,12 | +0,15 | 34 % |
+| 250 | +2,29 | +0,34 | 23 % |
+| 600 | +1,75 | +0,39 | 20 % |
+
+   Essayer des curseurs jusqu'à voir un gain fabrique ce gain. Sur 50 courses, le « meilleur » réglage n'est pas meilleur une fois sur deux.
+
+5. *Pas de séparation entre apprentissage et expérimentation.* Le Laboratoire évalue sur les pronostics mêmes qui ont servi à régler les poids, et propose d'appliquer le réglage retenu.
+   Toute mesure y est optimiste.
+
+6. *ROI simulé.* Mesurable seulement avec les dividendes officiels (fait par PC-10). Son intervalle est très large : favori IA, 2 534 courses, −11,5 % [−21,3 ; −0,9].
+   Sur quelques dizaines de paris, un ROI ne dit rien.
+
+7. *Cote des courses passées.* Si les notes sont recalculées sur une course terminée, la cote lue est celle d'après le départ (§1). Le Laboratoire doit rejouer les notes **conservées à l'émission**, jamais des notes recalculées.
+
+**Protocole pour qu'une conclusion du Laboratoire soit recevable.**
+1. Deux jeux disjoints dans le temps : réglage sur le plus ancien, verdict sur le plus récent, lu une seule fois.
+2. Comparaison appariée course par course ; indicateurs : taux du premier, concordance, log-loss de `softmax(β·score)` ; TOP3 rapporté au hasard.
+3. Intervalle à 95 % par rééchantillonnage des journées, affiché avec l'effectif ; aucune conclusion si l'intervalle contient zéro.
+4. Effectif minimal affiché d'après `N ≈ 7,85·d/Δ²` ; en dessous, le résultat est marqué « indicatif ».
+5. Nombre de réglages essayés compté et affiché ; seuil de décision corrigé en conséquence (Bonferroni) ou verdict rendu sur le seul jeu d'épreuve.
+6. Graine, liste des courses et version des poids enregistrées avec chaque résultat (reproductibilité).
+7. Le Laboratoire n'écrit jamais dans la mémoire d'apprentissage ; une application en production passe par un arbitrage.
+
+Les scripts `10_`, `20_`, `30_`, `40_`, `50_` appliquent ce protocole et servent de référence pour l'intégration (PC-11, transmise).
+
+## 14. Constats annexes relevés en chemin (non mathématiques, à transmettre)
+
+- **RM-02.** `_estHippodromeFrancais` (`zone_turf_service.dart:2798-2799, 2847`) écarte `CAEN` et `CROISE LAROCHE` par liste noire. Le PMU les donne en France (`pays.code = FRA`) :
+  80 courses sur 2 614 (3,1 %) du corpus ne sont jamais chargées (Le Croisé-Laroche 54, Caen 26). `[MESURÉ]` `06_jeu.log`. Non corrigé (hors périmètre de cette consigne).
+- **RM-03.** Égalités exactes de score brut : 63 courses (§8). Départage déterministe recommandé.
+- **RM-04.** `poidsRel` orienté à l'envers (§2.2) : en galop, concordance 0,440 [0,425 ; 0,457] ; inversé 0,560 [0,543 ; 0,575]. Neutralisé : Δ log-loss −0,0020 [−0,0032 ; −0,0006] ;
+  inversé : −0,0038 [−0,0063 ; −0,0010] (galop, épreuve). À cote donnée il n'apporte rien (z = −0,4) : le poids porté reflète la valeur que le handicapeur prête au cheval, déjà dans la cote. Critère protégé : ARB-RM1.
+
+## 15. Synthèse : démontré, théorique, écarté
+
+**Améliorations démontrées hors échantillon (variantes isolées, rien d'activé).**
+
+| Variante | Mesure établie | Non établi |
+|---|---|---|
+| Probabilité `softmax(β·C)` à la place du score affiché pour décider | calibration 36,3 → 0,7 point ; seule variable monotone avec la réussite | — |
+| Musique V-M3 (suffixes d'obstacle, `0` = 10ᵉ) | log-loss −0,0107 [−0,0194 ; −0,0009] ; obstacle −0,0537 [−0,1144 ; −0,0041] | taux du premier |
+| Poids ré-estimés par vraisemblance (V6) contre règle actuelle | log-loss −0,087 ; concordance +0,027 | taux du premier (+2,83 [−0,23 ; +5,79]) |
+| `E` à cinq champs externes contre λ = 0 | log-loss −0,0250 [−0,0428 ; −0,0068] | taux du premier ; apport au-delà de la cote |
+| `poidsRel` inversé ou neutralisé (galop) | log-loss −0,0038 / −0,0020 | taux du premier |
+| ELO centré sur 1 500 | concordance du critère 0,520 → 0,585 (courses mixtes) | effet sur le pronostic (nul à poids actuels) |
+| Verdict Placé réglementaire R1 | 0 erreur sur 2 534 contre 30 | — |
+
+**Seulement théoriques** : combinaison marché + IA ; β estimé de la formule du chantier 56 ; correction de Harville pour le paiement ; ELO à incertitude ; logarithme pour le mouvement de cote.
+
+**Écartées, avec motif** : V-D1 divergence `ln(p_modèle/p_marché)` (pire que l'existant comme sélection) ; V-G1 discipline par réduction relative (doublon du critère record) ;
+V3/V4 dénominateurs corrigés seuls (dégradent, établi) ; V2 large exclusion des absents (retire de vrais perdants) ; correction d'unité de NA-04 (il n'y a pas d'erreur d'unité).
+
+**Fait général à garder en tête.** Sur 787 courses d'épreuve, aucun pronostic construit ici ne fait mieux que le favori de la cote de T−30 (27,4 %), et aucune sélection de paris n'a un rendement positif établi.
+L'IA actuelle (21,1 % avec les poids par défaut, 23,5 % après apprentissage) fait mieux que le hasard (7,8 %) et moins bien que le marché.
+
+## 16. Arbitrages nécessaires
+
+| Réf. | Objet | Options | Ma recommandation | Protégé |
+|---|---|---|---|---|
+| ARB-A11 | Seuils et taille du champ (§3, §10.3) | garder ; exprimer les seuils en probabilité | probabilité `softmax(β·C)` ; c'est la condition de tout le reste | oui |
+| ARB-RM4 | Cibles des seuils (30 %, 50 %…) | garder ; les recaler sur des valeurs atteignables | à décider après ARB-A11 ; cibles actuelles hors d'atteinte | oui |
+| ARB-A6 | Apprentissage (§10.2) | garder ; V6 ; V5 lent | V6, après confirmation sur une seconde période ; ne pas corriger les dénominateurs seuls | oui |
+| ARB-A6 bis | Non-partants (§12) | garder ; exclure | exclure, prospectif | oui |
+| ARB-57 | Verdict Placé (§11) | A garder ; B règle réglementaire + abstention ; C substitut | B, prospectif, date de rupture ; pas de rétroactif | oui |
+| ARB-A7 | Musique (§6.1) | garder ; V-M1 ; V-M3 | V-M3 | oui |
+| ARB-A8 | ELO (§6.2) | garder ; centrer sur 1 500 | centrer ; effet nul sur le pronostic | oui |
+| ARB-A4 | Divergence (§4) | garder ; neutraliser ; renommer | retirer le libellé « valeur » ; pas de formule de remplacement | oui |
+| ARB-A5 | Discipline (§5) | garder ; neutraliser | indifférent pour le pronostic ; décrire ce qu'il mesure | oui |
+| ARB-RM1 | `poidsRel` (§14) | garder ; neutraliser ; inverser | neutraliser | oui |
+| ARB-RM2 | Critère R en plus de la cote (§6.3) | garder ; neutraliser | à instruire avec des relevés horodatés (PC-21) | oui |
+| ARB-RM3 | `E` à cinq champs (§9) | λ = 0 ; préparer | λ = 0 maintenu ; collecte et seconde période d'abord | oui |
+| ARB-A13 | Référence du mouvement de cote | inchangé | dépend de PC-21 | oui |
+
+## 17. Instructions d'intégration pour la suite (sans refaire la recherche)
+
+1. **Ne rien activer sans arbitrage.** Toutes les variantes sont en Python, hors production ; `lib/` n'a pas été modifié par cette recherche.
+2. Variantes Dart isolées et testées, prêtes à brancher après arbitrage : `lib/services/recherche/variantes_mathematiques.dart` et `test/recherche/variantes_mathematiques_test.dart` (voir §18).
+3. Ordre conseillé si les arbitrages sont favorables : ARB-A11 (probabilité) → ARB-57 et non-partants (verdicts exacts) → ARB-A7 (musique) → ARB-A6 (apprentissage). Chaque étape écrit sa date de rupture.
+4. Pour re-mesurer après une modification : relancer l'extraction (23 min) puis `10_` à `50_`. Comparer aux journaux de `outils/recherche_math/resultats/`. Ne jamais déplacer la frontière apprentissage/épreuve (jour 48).
+5. Pour étendre le corpus : `01_collecte_corpus.py <début> <fin>` puis la chaîne du §0. Une seconde saison est la donnée qui manque le plus.
+6. Données manquantes à collecter en production (PC-21) : cote par cheval horodatée à l'émission et à T−10 ; nombre d'inscrits dans `IaPronostic` ; statut non-partant au résultat.
+
+## 18. Travaux mathématiques non terminés
+
+- β de la formule du chantier 56 : non mesurable sans couples réels (C(t₀), C(t)) ; protocole : conserver les deux scores et la cote aux deux instants (PC-21), puis logit conditionnel sur `[C(t₀), C(t) − C(t₀)]`.
+- Critère R (mouvement de cote) en conditions réelles ; NA-23 : mêmes données manquantes.
+- Correction de Harville pour la probabilité de paiement (facteur de Henery ou de Stern) : à ajuster sur l'apprentissage.
+- Calibration par taille de champ de `softmax(β·C)` dans les champs de 6 partants et moins (125 courses : trop peu).
+- Variante V6 par discipline, et sa confirmation sur une seconde période.
+- ELO à incertitude ; critères jockey, hippodrome, terrain à petits effectifs (lissage bayésien) : non mesurés.
+- Probabilités d'ordre pour Couplé, Tiercé, Quarté+, Quinté+ : non traitées.
+- Poids appris réels de l'application : les mesures utilisent les poids par défaut et un rejeu de l'apprentissage, pas l'état d'un appareil.
