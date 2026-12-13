@@ -4235,3 +4235,135 @@ externes non activés**, **R = 30 min**, **`_maxPronostics` = 600**,
 SQLite**, **aucun second moteur**, **aucune branche secondaire**.
 
 **Fin ARB-56.**
+
+---
+
+## ARB-57 — Places payées : règle de « bon conseil » de la mémoire IA et tickets déjà enregistrés
+
+**Statut : `[EN ATTENTE DE DÉCISION]`. Rien de ce qui suit n'est appliqué.**
+Date d'ouverture : 13/12/2026. Commits de référence : `9006b74` (mesure et
+variante isolée) et le commit suivant (recensement et onglet d'audit).
+
+### ARB-57.1 — Le constat
+
+`[MESURÉ]` `IaMemoryService._estBonConseilParType` (`ia_memory_service.dart`,
+fichier protégé, **non modifié**) compte un « Simple Placé » et un
+« Gagnant+Placé » comme réussis dès que le favori IA est dans les trois
+premiers, quel que soit le nombre de chevaux inscrits.
+
+`[MESURÉ]` Règlement (`/home/user/recherche_pmu/reglement.txt`, l. 1251-1258 et
+1270-1273) : deux places payées de 4 à 7 inscrits, trois à partir de 8.
+
+`[MESURÉ]` Balayage indépendant (Python) des cinq journées capturées
+(15, 16, 17, 18 et 20/11/2026), journal
+`E10_PLACE_MEMOIRE_IA_balayage_captures_python.log` : 299 courses avec rapport
+Simple Placé. La règle du règlement désigne exactement les chevaux payés dans
+299 cas sur 299. La règle « rang ≤ 3 » désigne un cheval non payé dans les
+36 courses de 4 à 7 inscrits (12,0 % des courses), et dans aucune des 263
+autres.
+
+### ARB-57.2 — Les conséquences mesurées
+
+`[MESURÉ]` par le chemin de production `analyseJourneeComplete`, sur trois
+Simple Placé dont le favori finit 3e dans des champs de 7, 7 et 5 inscrits
+(`test/e10_place_memoire_ia_test.dart`, MP-01 à MP-04) :
+
+| Grandeur | Règle actuelle | Si les trois paris étaient comptés perdus |
+|---|---|---|
+| Taux de réussite « Simple Placé » | 100 % (3/3) | 0 % (0/3) ; le PMU n'en paie aucun |
+| Seuil `seuilSimplePlace` après la journée | 65 → 64,25 | 65 → 65,75 |
+| Poids de l'indice « réussite » | 0,25 → 0,251642 | 0,25 → 0,244233 |
+
+Même écart pour le Gagnant+Placé (seuil : −0,975 au lieu d'une hausse).
+Le seuil baisse au lieu de monter : l'IA conseille ce pari plus facilement
+après des paris que le PMU n'a pas payés.
+
+`[DÉRIVÉ]` (lecture du code, appelants de `_estBonConseilParType`) Sont aussi
+alimentés par cette règle : statistiques par type, série en cours, calendrier
+(palier de couleur, étoile), dialogue « Précision IA », profil, diagnostic par
+type, taux de réussite de l'écran ROI.
+
+`[NON MESURABLE]` ici : l'effet cumulé sur les seuils réels de l'utilisateur.
+Il dépend de la part de ses conseils Placé tombés au rang 3 en petit champ ;
+aucune donnée réelle n'est disponible dans le bac à sable. L'onglet
+« Audit IA → 🎫 Paris Placé » la mesure sur l'appareil, en lecture seule.
+
+### ARB-57.3 — Ce qui est prêt, non branché
+
+- `lib/services/variante_bon_conseil_place.dart` : la même décision rendue selon
+  le règlement, par la règle déjà centralisée (`verdict_simple_place.dart`).
+  Elle rend `null` quand le nombre d'inscrits est inconnu. Elle n'est appelée
+  par aucun chemin d'apprentissage ni de statistique (garde MP-07).
+- Source du nombre d'inscrits : `nombreDeclaresPartants` conservé avec l'arrivée
+  officielle (L0), sinon les participants du résultat officiel conservé.
+  `IaPronostic` ne porte pas ce nombre.
+
+### ARB-57.4 — Les options
+
+- **Option A — ne rien changer.** La règle reste « rang ≤ 3 ». Les écrans qui
+  affichent un taux de réussite Placé gardent un chiffre supérieur à ce que le
+  PMU paie en petit champ. Aucun risque sur l'apprentissage acquis.
+- **Option B — affichage seul.** Les statistiques affichées (calendrier, série,
+  profil, ROI) lisent la variante ; l'apprentissage (seuils, poids d'indices)
+  garde la règle historique. Les chiffres affichés deviennent justes ; ils ne
+  correspondent plus exactement à ce que l'apprentissage a utilisé.
+- **Option C — apprentissage à venir.** `_estBonConseilParType` applique le
+  règlement pour les résultats enregistrés après la décision. Les seuils et
+  poids déjà acquis ne sont pas recalculés. Quand le nombre d'inscrits est
+  inconnu, il faut choisir : garder « rang ≤ 3 » (comportement actuel) ou ne pas
+  compter le pari.
+- **Option D — C + recalcul de l'historique.** Écartée d'office : elle
+  contrevient à « aucun recalcul rétroactif » et « ne pas modifier
+  automatiquement les connaissances acquises ».
+
+Les options B et C modifient un mécanisme protégé (statistiques ou
+apprentissage) : elles ne seront pas exécutées sans décision explicite.
+
+### ARB-57.5 — Tickets déjà enregistrés : procédure de régularisation proposée
+
+`[MESURÉ]` Deux défauts corrigés (`0f7a288`, `111a3f4`) ont pu laisser un
+verdict ou un gain erroné sur des tickets Placé enregistrés auparavant ;
+`enregistrerResultatPari` n'écrase jamais un résultat existant. **Aucun ticket
+n'a été recalculé.**
+
+Fait : un recensement en lecture seule (`recensement_tickets_place.dart`,
+onglet « Audit IA → 🎫 Paris Placé », RT-01 à RT-09). Il classe chaque écart
+par niveau de preuve : *établi* (rapport officiel conservé, verdict et montant
+du moteur de gains), *probable* (arrivée et inscrits connus), *à vérifier*
+(inscrits inconnus).
+
+Procédure proposée, **non exécutée**, soumise à validation :
+
+1. L'utilisateur ouvre l'onglet et lit la liste. Rien n'est modifié.
+2. Pour chaque ticket qu'il choisit, et seulement si la preuve est *établie*,
+   l'application propose le verdict et le montant du moteur de gains officiel.
+3. L'utilisateur confirme ticket par ticket. Aucune régularisation groupée,
+   aucune régularisation automatique.
+4. Chaque régularisation conserve l'ancienne valeur (verdict, gain, date) dans
+   un journal horodaté, et reste réversible.
+5. Les tickets *probables* ou *à vérifier* ne sont jamais régularisés par
+   l'application ; ils restent signalés.
+6. Les statistiques déjà calculées et l'apprentissage de l'IA ne sont pas
+   rejoués.
+
+Points à trancher avant tout développement : le principe même d'une
+régularisation ; son effet sur le solde et les statistiques du profil ; le
+sort des notifications de gain déjà émises.
+
+### ARB-57.6 — Constat connexe, non corrigé
+
+`[MESURÉ]` Dans les 36 courses de 4 à 7 inscrits des captures, le PMU ne publie
+ni « Couplé Gagnant » ni « Couplé Placé » : seulement le « Couplé Ordre »
+(36/36). Aucun Tiercé, Quarté+ ni Quinté+ n'y est publié.
+
+`[DÉRIVÉ]` La cascade de recommandation
+(`recommandation_pari_service.dart`) ne lit pas la taille du champ : elle peut
+conseiller un Couplé Placé ou un Couplé Gagnant sur une course où ce pari
+n'est pas offert. Le ROI officiel classe alors le pari « indéterminé »
+(RO-06b) ; la mémoire IA, elle, peut le compter réussi.
+
+`[HYPOTHÈSE]` La fréquence réelle de ce cas chez l'utilisateur n'est pas
+mesurée. La cascade décide de ce que l'IA conseille : toute modification
+relève d'un arbitrage, elle n'a pas été touchée.
+
+**Fin ARB-57 (en attente).**

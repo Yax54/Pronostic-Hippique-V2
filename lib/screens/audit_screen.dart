@@ -6,6 +6,7 @@ import '../widgets/ia/ia_tab_audit.dart';
 import '../widgets/ia/ia_tab_correlations.dart';
 import '../widgets/ia/ia_tab_criteres_morts.dart';
 import '../widgets/ia/ia_tab_discipline.dart';
+import '../widgets/ia/ia_tab_verification_gains.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AuditScreen — Section principale "Audit IA"  ★ v10.32
@@ -14,6 +15,7 @@ import '../widgets/ia/ia_tab_discipline.dart';
 //   • 💀 Morts          (% fallback 50 par critère)
 //   • 🔗 Corrélations   (Pearson entre critères vivants)
 //   • 🏇 Discipline     (audit séparé Plat / Trot / Obstacle)
+//   • 🎫 Paris Placé    (★ É10 : tickets à vérifier, écart mémoire IA — lecture seule)
 //
 // Nouveautés v10.32 :
 //   • Cache léger IaAuditCacheService — bandeau date dernière MAJ
@@ -77,7 +79,7 @@ class _AuditScreenState extends State<AuditScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         backgroundColor: _bg,
         appBar: AppBar(
@@ -153,6 +155,7 @@ class _AuditScreenState extends State<AuditScreen> {
                       Tab(text: '💀 Morts'),
                       Tab(text: '🔗 Corrélations'),
                       Tab(text: '🏇 Discipline'),
+                      Tab(text: '🎫 Paris Placé'),
                     ],
                   ),
                 ),
@@ -168,6 +171,7 @@ class _AuditScreenState extends State<AuditScreen> {
               IaTabCriteresMorts(),
               IaTabCorrelations(),
               IaTabDiscipline(),
+              IaTabVerificationGains(),
             ],
           ),
         ),

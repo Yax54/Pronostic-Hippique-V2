@@ -247,7 +247,8 @@ void main() {
       if (f.path.endsWith('variante_bon_conseil_place.dart')) continue;
       final t = f.readAsStringSync();
       if (!t.contains('variante_bon_conseil_place.dart')) continue;
-      expect(f.path, anyOf(endsWith('roi_value_service.dart')),
+      // Seul lecteur admis : l'onglet d'audit en lecture seule.
+      expect(f.path, endsWith('ia_tab_verification_gains.dart'),
           reason: 'la variante ne peut être lue que par un outil de mesure, '
               'jamais par un chemin d\'apprentissage (${f.path})');
     }

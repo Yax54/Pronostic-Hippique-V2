@@ -35,6 +35,8 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 | NA-19 : tests de widget de la vraie feuille de pari ; débordement de la rangée du badge (régression de NA-19) corrigé | `1820b49` | BS-01…05 |
 | Feuille de pari : mise présélectionnée par le score IA supprimée (arbitrage rendu) ; mise de départ = valeur initiale du champ, identique pour tous les chevaux | `a75181a` | défaut reproduit (score 92 → 20 €, score 35 → 2 €), BS-06 |
 | PC-10, second temps : ROI aux rapports officiels pour tous les types ; effectifs corrigés (ROI/Value et Laboratoire) ; libellés rectifiés | `4fdf3ec` | défaut d'effectif reproduit (3 échecs sur 3), EF-01…04, RO-01…09 ; 23 fichiers, `+406`, EXIT=0 |
+| Mémoire IA, places payées : écart mesuré par `analyseJourneeComplete` ; règle protégée non modifiée ; variante réglementaire isolée, non branchée | `9006b74` | MP-01…07 ; RO-06b |
+| Tickets Placé déjà enregistrés : recensement en lecture seule ; onglet « Audit IA → 🎫 Paris Placé » ; arbitrage ARB-57 ouvert | commit suivant | RT-01…09 ; groupe de 9 fichiers, `+50`, EXIT=0 |
 
 ### Ce que ces lots ne font pas
 
@@ -114,13 +116,15 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 
 ## Reste à faire (ordre de reprise)
 
-1. `ia_memory_service.dart` l. 6256-6261 (protégé) : Simple Placé et
-   Gagnant+Placé « réussis » dès le rang 3 quel que soit le nombre d'inscrits.
-   Écart déjà mesuré côté ROI (RO-06). Reste : mesurer l'effet sur les
-   statistiques et sur l'apprentissage des seuils, variante isolée, arbitrage.
-2. Recensement des tickets réels touchés par les deux défauts du Simple Placé ;
-   procédure de régularisation soumise à validation ; centralisation des
-   autres consommateurs de la règle « placé ».
+1. **ARB-57 (en attente de décision)** : règle de « bon conseil » Placé de la
+   mémoire IA (options A, B, C) ; procédure de régularisation des tickets ;
+   cascade qui peut conseiller un Couplé non offert en petit champ. Mesures,
+   variante et recensement sont faits ; rien n'est appliqué.
+2. Consommateurs de la règle « placé » non centralisés : repli sans rapport de
+   `alert_service.dart` (trois premiers de l'arrivée, aucun gain chiffré),
+   étoile du calendrier (`_estPremiumExactGagnantStrict`, fichier protégé),
+   stats par label (top 3 par définition, hors sujet). Couplé Placé : « deux
+   des trois premières places » quel que soit le champ, conforme au règlement.
 3. Fin de PC-08 : fourchettes Tiercé/Quarté/Quinté et « facteur cote » sans
    source ; outils d'audit des gains.
 4. Clé de signature : archive chiffrée dès réception d'une clé publique.

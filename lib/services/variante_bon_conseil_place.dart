@@ -28,26 +28,13 @@
 import 'arrivee_officielle_service.dart';
 import 'ia_memory_models.dart';
 import 'ia_memory_service.dart';
-import 'resultat_officiel_repository.dart';
+import 'inscrits_course.dart';
 import 'verdict_simple_place.dart';
+
+export 'inscrits_course.dart' show nbInscritsConnus;
 
 /// Types de pari dont la réussite dépend d'une place payée au Simple Placé.
 const Set<String> kTypesPariPlace = <String>{'Simple Placé', 'Gagnant+Placé'};
-
-/// Nombre de chevaux INSCRITS connu pour cette course, ou `null`.
-///
-/// Sources, dans l'ordre : `nombreDeclaresPartants` conservé avec l'arrivée
-/// officielle (L0), puis le nombre de participants du résultat officiel
-/// conservé. Aucune valeur n'est déduite de la longueur de l'arrivée ni du
-/// nombre de chevaux notés par l'IA (les non-partants en sont absents).
-int? nbInscritsConnus(String courseKey) {
-  final l0 = ArriveeOfficielleService.instance.declares(courseKey);
-  if (l0 != null && l0 > 0) return l0;
-  final repo = ResultatOfficielRepository.instance;
-  if (!repo.estCharge) return null;
-  final n = repo.entreePourCourseKey(courseKey)?.statutsPartants?.length;
-  return (n != null && n > 0) ? n : null;
-}
 
 /// Le favori IA est-il classé à une place PAYÉE au Simple Placé ?
 ///

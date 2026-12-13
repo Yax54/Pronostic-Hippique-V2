@@ -18,6 +18,8 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
+import 'package:pronostic_hippique/services/chaine_financiere_officielle.dart'
+    show obtenirResultatOfficiel;
 import 'package:pronostic_hippique/services/ia_archive_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
@@ -137,6 +139,7 @@ Future<void> amorcerMemoireEtDepotVides(List<IaPronostic> pronostics) async {
   });
   SharedPreferences.resetStatic();
   ZoneTurfService.viderCachePourResetComplet();
+  ArriveeOfficielleService.instance.viderMemoireSeulement();
   await IaArchiveService.instance.reinitialiserMemoirePourTest();
   await IaMemoryService.instance.recharger();
   await IaArchiveService.instance.charger();
@@ -266,4 +269,21 @@ Set<int> placesPayeesAuthentiques(String date, int r, int c) {
     }
   }
   return <int>{};
+}
+
+/// Fait conserver par la chaîne officielle les résultats AUTHENTIQUES des
+/// courses données (rapports + arrivée + participants reconstitués).
+Future<void> conserverResultatsOfficiels(
+    String date, List<(int, int)> courses) async {
+  await sousCapturesAuthentiques(() async {
+    for (final (r, c) in courses) {
+      final rec = await obtenirResultatOfficiel(
+        identite: IdentiteCoursePmu.depuisCourseKey('R${r}C${c}_$date')!,
+        autoriserReseau: true,
+      );
+      if (!rec.estDisponible) {
+        throw StateError('résultat officiel non obtenu pour R${r}C$c');
+      }
+    }
+  });
 }
