@@ -36,7 +36,7 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 | Feuille de pari : mise présélectionnée par le score IA supprimée (arbitrage rendu) ; mise de départ = valeur initiale du champ, identique pour tous les chevaux | `a75181a` | défaut reproduit (score 92 → 20 €, score 35 → 2 €), BS-06 |
 | PC-10, second temps : ROI aux rapports officiels pour tous les types ; effectifs corrigés (ROI/Value et Laboratoire) ; libellés rectifiés | `4fdf3ec` | défaut d'effectif reproduit (3 échecs sur 3), EF-01…04, RO-01…09 ; 23 fichiers, `+406`, EXIT=0 |
 | Mémoire IA, places payées : écart mesuré par `analyseJourneeComplete` ; règle protégée non modifiée ; variante réglementaire isolée, non branchée | `9006b74` | MP-01…07 ; RO-06b |
-| Tickets Placé déjà enregistrés : recensement en lecture seule ; onglet « Audit IA → 🎫 Paris Placé » ; arbitrage ARB-57 ouvert | commit suivant | RT-01…09 ; groupe de 9 fichiers, `+50`, EXIT=0 |
+| Tickets Placé déjà enregistrés : recensement en lecture seule ; onglet « Audit IA → 🎫 Paris Placé » ; arbitrage ARB-57 ouvert | `8877d54` | RT-01…09 ; groupe de 9 fichiers, `+50`, EXIT=0 |
 
 ### Ce que ces lots ne font pas
 

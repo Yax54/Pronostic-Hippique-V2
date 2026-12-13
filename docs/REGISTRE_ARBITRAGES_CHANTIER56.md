@@ -4242,7 +4242,7 @@ SQLite**, **aucun second moteur**, **aucune branche secondaire**.
 
 **Statut : `[EN ATTENTE DE DÉCISION]`. Rien de ce qui suit n'est appliqué.**
 Date d'ouverture : 13/12/2026. Commits de référence : `9006b74` (mesure et
-variante isolée) et le commit suivant (recensement et onglet d'audit).
+variante isolée) et `8877d54` (recensement et onglet d'audit).
 
 ### ARB-57.1 — Le constat
 
