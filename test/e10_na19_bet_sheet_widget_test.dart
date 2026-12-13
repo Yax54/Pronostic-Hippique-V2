@@ -28,7 +28,7 @@ import 'package:pronostic_hippique/widgets/bet_bottom_sheet.dart';
 
 const cotes8 = ['2.5', '4.0', '5.0', '8.0', '10.0', '12.5', '20.0', '25.0'];
 
-ZtCourse course({int? sansCote}) => ZtCourse(
+ZtCourse course({int? sansCote, double scoreFavori = 80.0}) => ZtCourse(
       numCourse: 1,
       anchor: '',
       nom: 'PRIX TEST',
@@ -53,7 +53,7 @@ ZtCourse course({int? sansCote}) => ZtCourse(
             musique: '',
             cote: sansCote == i + 1 ? '' : cotes8[i],
             ageSexe: '',
-            scoreIA: 80.0 - i * 5,
+            scoreIA: i == 0 ? scoreFavori : 30.0 - i,
             rang: i + 1,
           ),
       ],
@@ -64,6 +64,9 @@ final reunion = ZtReunion(
 
 /// Débordements de rendu relevés au dernier montage (origine et ampleur).
 List<String> gDebordements = <String>[];
+
+/// Textes de l'onglet « Parier », relevés avant l'ouverture du calculateur.
+List<String> gTextesParier = <String>[];
 
 Future<List<String>> ouvrirCalculateur(WidgetTester tester, ZtCourse c,
     {double largeur = 700}) async {
@@ -120,6 +123,10 @@ Future<List<String>> ouvrirCalculateur(WidgetTester tester, ZtCourse c,
       }
       expect(find.text('📊 Calculateur'), findsOneWidget,
           reason: 'TÉMOIN : la vraie feuille de pari est ouverte');
+      gTextesParier = <String>[
+        for (final w in tester.widgetList<Text>(find.byType(Text)))
+          w.data ?? w.textSpan?.toPlainText() ?? ''
+      ];
       await tester.tap(find.text('📊 Calculateur'));
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));
@@ -212,6 +219,29 @@ void main() {
           .toList();
       expect(fautifs, isEmpty);
     }
+  }, timeout: delai);
+
+  // ★ É10 — MISE PRÉSÉLECTIONNÉE PAR LE SCORE (supprimée sur décision de
+  //   l'utilisateur). Avant : 20 € si le score du cheval ≥ 80, 10 € si ≥ 65,
+  //   5 € si ≥ 50, sinon 2 € — un score traité comme une probabilité de gain,
+  //   sans qu'aucun libellé ne l'annonce. Défaut reproduit ici même avant
+  //   correction (journal E10_MISE_PRESELECTION_AVANT_correction.log).
+  testWidgets('BS-06 — la mise initiale ne dépend pas du score IA',
+      (tester) async {
+    String miseInitiale(List<String> t) => t.firstWhere(
+        (x) => x.startsWith('Mise actuelle : '),
+        orElse: () => 'ABSENT');
+    final hautes = await ouvrirCalculateur(tester, course(scoreFavori: 92));
+    final basses = await ouvrirCalculateur(tester, course(scoreFavori: 35));
+    // ignore: avoid_print
+    print('MESURE mise initiale | score 92 : ${miseInitiale(hautes)} '
+        '| score 35 : ${miseInitiale(basses)}');
+    expect(miseInitiale(hautes), isNot('ABSENT'), reason: 'TÉMOIN');
+    expect(miseInitiale(hautes).split(' — ').first,
+        miseInitiale(basses).split(' — ').first,
+        reason: 'la même mise initiale quel que soit le score');
+    expect(miseInitiale(hautes), startsWith('Mise actuelle : 10 €'),
+        reason: 'valeur initiale déclarée du champ `_mise`, inchangée');
   }, timeout: delai);
 
   testWidgets('BS-03 — la mention des limites est affichée', (tester) async {
