@@ -4177,8 +4177,11 @@ class AlertService extends ChangeNotifier {
       // ── Extraire TOUS les résultats utiles depuis l'API PMU ──────────────
       String? numGagnant;
       double? coteGagnant;
-      double? cotePlace;           // cote Placé réelle PMU
-      final List<int> placesOfficielles = [];  // top 3 placés
+      // ★ É10 — rapport Simple Placé PAR CHEVAL payé (numéro → rapport pour
+      //   1 €). Avant, une seule « cote Placé » était retenue : celle du
+      //   PREMIER cheval du rapport, appliquée à n'importe quel cheval joué.
+      final Map<int, double> dividendesPlace = <int, double>{};
+      final List<int> placesOfficielles = [];  // chevaux payés au Simple Placé
       double? dividendeTierce;         // Tiercé ORDRE
       double? dividendeTierceDesordre; // Tiercé DÉSORDRE
       double? dividendeQuarte;         // Quarté+ ORDRE
@@ -4212,13 +4215,13 @@ class AlertService extends ChangeNotifier {
 
         // ── Simple Placé → places + cote Placé (JAMAIS un classement) ─────
         if (typePari == 'E_SIMPLE_PLACE' && rList.isNotEmpty) {
-          // On garde la cote du 1er cheval placé comme référence
-          cotePlace ??= div(rList.first as Map<String, dynamic>);
           for (final p in rList) {
             final n = int.tryParse((p as Map)['combinaison']?.toString() ?? '');
             if (n != null && !placesOfficielles.contains(n)) {
               placesOfficielles.add(n);
             }
+            final d = div(Map<String, dynamic>.from(p));
+            if (n != null && d != null) dividendesPlace.putIfAbsent(n, () => d);
           }
         }
 
@@ -4434,7 +4437,18 @@ class AlertService extends ChangeNotifier {
         // Placé = dans les placesOfficielles PMU OU dans les 3 premiers de l'arrivée officielle
         final monNumeroInt = int.tryParse(monNumero ?? '');
         final estPlaceViaArrivee = monNumeroInt != null && arriveeRetenue.take(3).contains(monNumeroInt);
-        final estPlace = placesOfficielles.map((n) => n.toString()).contains(monNumero) || estPlaceViaArrivee;
+        // ★ É10 — le rapport `E_SIMPLE_PLACE` publié FAIT FOI : il liste
+        //   exactement les chevaux payés (deux de 4 à 7 inscrits, trois à
+        //   partir de 8, ex æquo compris). Avant, « dans les 3 premiers de
+        //   l'arrivée » suffisait même quand le rapport ne payait que deux
+        //   chevaux. Sans rapport publié, le comportement antérieur est
+        //   conservé tel quel (aucun gain n'est alors chiffré).
+        final estPlace = placesOfficielles.isNotEmpty
+            ? (monNumeroInt != null && placesOfficielles.contains(monNumeroInt))
+            : estPlaceViaArrivee;
+        // Rapport Placé DU cheval joué ; `null` s'il n'est pas publié.
+        final double? cotePlace =
+            monNumeroInt == null ? null : dividendesPlace[monNumeroInt];
 
         if (estGagnant) {
           final cote = coteGagnant ?? tc.cote;
