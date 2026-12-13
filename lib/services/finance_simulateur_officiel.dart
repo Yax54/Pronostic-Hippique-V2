@@ -412,6 +412,118 @@ class FinanceSimulateurOfficiel {
     );
   }
 
+  // ═════════════════════════════════════════════════════════════════════
+  //  ★ É10 renforcée / PC-10 — LECTURE DU SEUL STOCKAGE, SYNCHRONE
+  //
+  //  Même chaîne, même moteur, mêmes conventions de signe que [simulerPari]
+  //  et [simulerGagnantPlace] ; seule différence : aucun réseau, aucun
+  //  `await`. Un pari dont le résultat officiel n'est pas conservé est
+  //  INDÉTERMINÉ — jamais perdu. Le dépôt doit avoir été chargé.
+  // ═════════════════════════════════════════════════════════════════════
+
+  /// Variante synchrone de [simulerPari], servie par le seul stockage.
+  static ResultatFinancierSimule simulerPariConserve({
+    required String courseKey,
+    required String typePari,
+    required List<int> numerosJoues,
+    required double mise,
+  }) {
+    final identite = IdentiteCoursePmu.depuisCourseKey(courseKey);
+    if (identite == null || !identite.estValide) {
+      return ResultatFinancierSimule(
+        courseKey: courseKey,
+        typePari: typePari,
+        numerosJoues: numerosJoues,
+        mise: mise,
+        sort: SortPariSimule.nonDeterminee,
+        motifIndetermination:
+            'identité de course indéterminable depuis « $courseKey »',
+      );
+    }
+    return _depuisResolution(
+      resoudrePariSimuleConserve(
+        identite: identite,
+        libelleTypePari: typePari,
+        numerosJoues: numerosJoues,
+        mise: mise,
+      ),
+      courseKey: courseKey,
+      typePari: typePari,
+      numerosJoues: numerosJoues,
+      mise: mise,
+    );
+  }
+
+  /// Variante synchrone de [simulerGagnantPlace] : deux mises distinctes.
+  static ResultatFinancierSimule simulerGagnantPlaceConserve({
+    required String courseKey,
+    required int numero,
+    required double miseGagnant,
+    required double misePlace,
+  }) {
+    final miseTotale = miseGagnant + misePlace;
+    final identite = IdentiteCoursePmu.depuisCourseKey(courseKey);
+    if (identite == null || !identite.estValide) {
+      return ResultatFinancierSimule(
+        courseKey: courseKey,
+        typePari: 'Gagnant+Placé',
+        numerosJoues: <int>[numero],
+        mise: miseTotale,
+        sort: SortPariSimule.nonDeterminee,
+        motifIndetermination:
+            'identité de course indéterminable depuis « $courseKey »',
+      );
+    }
+    return _depuisResolution(
+      resoudrePariGagnantPlaceConserve(
+        identite: identite,
+        libelleTypePari: 'Gagnant+Placé',
+        numerosJoues: <int>[numero],
+        miseGagnant: miseGagnant,
+        misePlace: misePlace,
+      ),
+      courseKey: courseKey,
+      typePari: 'Gagnant+Placé',
+      numerosJoues: <int>[numero],
+      mise: miseTotale,
+    );
+  }
+
+  /// Transporte une résolution de la chaîne, sans retouche : mêmes champs et
+  /// mêmes conventions que la fin de [simulerPari].
+  static ResultatFinancierSimule _depuisResolution(
+    ResolutionFinanciere resolution, {
+    required String courseKey,
+    required String typePari,
+    required List<int> numerosJoues,
+    required double mise,
+  }) {
+    if (resolution.estNonDeterminee) {
+      return ResultatFinancierSimule(
+        courseKey: courseKey,
+        typePari: typePari,
+        numerosJoues: numerosJoues,
+        mise: mise,
+        sort: SortPariSimule.nonDeterminee,
+        motifIndetermination: resolution.explication,
+        servieDepuisStockage: resolution.servieDepuisStockage,
+      );
+    }
+    final gain = resolution.gain;
+    final remb = resolution.remboursement ?? 0.0;
+    return ResultatFinancierSimule(
+      courseKey: courseKey,
+      typePari: typePari,
+      numerosJoues: numerosJoues,
+      mise: mise,
+      sort: _sortDepuisResolution(resolution),
+      gain: gain,
+      remboursement: remb,
+      resultatNet: (gain ?? 0.0) + remb - mise,
+      servieDepuisStockage: resolution.servieDepuisStockage,
+    );
+  }
+
   /// Nombre de numéros attendus pour un type de pari.
   ///
   /// Aligné sur `tailleCombinaisonAttendue` du moteur : on ne devine pas.

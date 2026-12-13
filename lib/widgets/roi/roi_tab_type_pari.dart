@@ -5,7 +5,9 @@
 
 import 'package:flutter/material.dart';
 import '../../models/roi_value_models.dart';
+import '../../services/finance_simulateur_officiel.dart';
 import '../../services/roi_value_service.dart';
+import 'roi_officiel_widgets.dart';
 
 class RoiTabTypePari extends StatelessWidget {
   final RoiValueFilters filters;
@@ -18,6 +20,11 @@ class RoiTabTypePari extends StatelessWidget {
   Widget build(BuildContext context) {
     final groupes = RoiValueService.instance.roiParTypePari(filters);
     final avecDonnees = groupes.where((g) => g.summary.nbParisRoi > 0).toList();
+    final officiels = <String, BilanFinancierSimule>{
+      for (final o
+          in RoiValueService.instance.bilanOfficielParTypePari(filters))
+        o.label: o.bilan,
+    };
 
     if (avecDonnees.isEmpty) {
       return const Center(
@@ -38,7 +45,7 @@ class RoiTabTypePari extends StatelessWidget {
         // En-tête colonnes
         _headerRow(),
         const SizedBox(height: 8),
-        ...groupes.map((g) => _ligneType(g)),
+        ...groupes.map((g) => _ligneType(g, officiels[g.label]!)),
         const SizedBox(height: 16),
         _note(),
       ],
@@ -57,11 +64,11 @@ class RoiTabTypePari extends StatelessWidget {
     );
   }
 
-  Widget _ligneType(RoiByGroup g) {
+  Widget _ligneType(RoiByGroup g, BilanFinancierSimule b) {
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0
         ? Colors.white24
-        : !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+        : couleurRoiOfficiel(b);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -105,7 +112,7 @@ class RoiTabTypePari extends StatelessWidget {
               child: Text(
                 s.nbParisRoi == 0
                     ? 'N/A'
-                    : libelleRoiEstime(s),
+                    : libelleRoiOfficiel(b),
                 style: TextStyle(
                     color: roiColor, fontSize: 16,
                     fontWeight: FontWeight.bold),
@@ -121,11 +128,20 @@ class RoiTabTypePari extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text(
-                  'Gain net estimé : ${libelleGainNetEstime(s)}',
-                  style: TextStyle(
-                      color: !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
-                      fontSize: 14),
+                  'Officiel : net ${libelleNetOfficiel(b)} · '
+                  '${libelleEffectifOfficiel(b)}',
+                  style: TextStyle(color: couleurRoiOfficiel(b), fontSize: 14),
                 ),
+                if (s.roiChiffrable)
+                  Text(
+                    'Dividende conservé : ROI ${libelleRoiEstime(s)} · '
+                    'net ${libelleGainNetEstime(s)}',
+                    style: TextStyle(
+                        color: s.gainNet >= 0
+                            ? Colors.greenAccent
+                            : Colors.redAccent,
+                        fontSize: 14),
+                  ),
                 if (s.coteMoyenneGagnants > 0)
                   Text(
                     'Cote moy. : ${s.coteMoyenneGagnants.toStringAsFixed(2)}',
@@ -146,8 +162,9 @@ class RoiTabTypePari extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
     ),
     child: const Text(
-      '💡 Mise virtuelle 1 € par pari. '
-      'Seuls les types avec cote PMU disponible sont inclus.\n$kMentionRoiEstime',
+      '💡 Colonne ROI : aux rapports officiels. « Nb » et « Réussite » : '
+      'paris conseillés dont le résultat est connu, selon le critère de bon '
+      'conseil de l\'IA.\n\n$kMentionRoiOfficiel\n\n$kMentionRoiEstime',
       style: TextStyle(color: Colors.white38, fontSize: 14),
     ),
   );

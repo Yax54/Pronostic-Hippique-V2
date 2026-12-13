@@ -1,7 +1,23 @@
 // É10 renforcée — PC-10 : ce que les onglets ROI AFFICHENT réellement.
 //   RW-01  Tiercé seul : « non chiffrable », jamais un pourcentage ni des euros ;
-//   RW-02  Simple Gagnant : ROI et gain estimés affichés, mention d'estimation ;
+//   RW-02  Simple Gagnant : ROI et gain au dividende conservé affichés ;
 //   RW-03  onglet par type : le Tiercé n'a pas de montant, le Simple Gagnant si.
+//
+// ★ ATTENDUS DE LIBELLÉ MIS À JOUR AU SECOND TEMPS DE PC-10 — motif, et ce qui
+//   n'a PAS changé.
+//   Ces trois tests ont été écrits au premier temps (commit 1a4e808) avec les
+//   libellés « ROI estimé sur cote », « Gain net estimé » et la mention
+//   « ESTIMÉS […] cote du cheval lue avant la course ». Cette description était
+//   FAUSSE : la valeur est le dividende Gagnant définitif, relevé après la
+//   course (`analyserRapportsPmu`), et non une cote d'avant course. Les
+//   libellés ont été rectifiés dans le code ; les attendus de LIBELLÉ suivent.
+//   Dans l'onglet par type, la colonne ROI est désormais le ROI aux rapports
+//   officiels ; le chiffre au dividende conservé est sur la ligne du dessous.
+//   INCHANGÉ : les garde-fous de fond. Un Tiercé gagné n'affiche toujours ni
+//   « +240.0% » ni « +2.40 € » ; le Simple Gagnant affiche toujours +70,0 %,
+//   +1,40 €, +240,0 % et +2,40 € — les mêmes valeurs qu'avant.
+//   L'échec initial des trois tests est conservé dans
+//   `/home/user/journaux/CORR_PC10_groupe_ECHEC_INITIAL_3_tests_RW_libelles.log`.
 import 'package:pronostic_hippique/widgets/roi/roi_tab_global.dart';
 import 'package:pronostic_hippique/widgets/roi/roi_tab_type_pari.dart';
 import 'dart:convert';
@@ -177,13 +193,18 @@ void main() {
           gagnant: true),
     ]);
     await _monter(tester, const RoiTabGlobal(filters: RoiValueFilters()));
-    expect(find.text('ROI estimé sur cote'), findsOneWidget);
+    expect(find.text('ROI Simple Gagnant (dividende conservé)'), findsOneWidget);
     expect(find.text('non chiffrable'), findsWidgets);
     expect(find.textContaining('+240.0%'), findsNothing,
         reason: 'ancien affichage : (3,4 − 1)/1 = +240 % pour un Tiercé');
     expect(find.textContaining('+2.40 €'), findsNothing);
-    expect(find.textContaining('ESTIMÉS, sur les Simple Gagnant seulement'),
+    expect(find.textContaining('ROI Simple Gagnant au dividende conservé'),
         findsOneWidget);
+    // Aucun rapport officiel conservé dans ce test : le Tiercé est indéterminé,
+    // il n'est ni gagné ni perdu, et aucun montant n'est affiché.
+    expect(find.text('ROI aux rapports officiels'), findsOneWidget);
+    expect(find.text('indéterminé'), findsWidgets);
+    expect(find.text('0 / 1'), findsOneWidget);
   }, timeout: delai);
 
   testWidgets('RW-02 — Simple Gagnant : estimation affichée', (tester) async {
@@ -203,7 +224,9 @@ void main() {
     await _monter(tester, const RoiTabGlobal(filters: RoiValueFilters()));
     expect(find.text('+70.0%'), findsWidgets);
     expect(find.text('+1.40 €'), findsOneWidget);
-    expect(find.text('Gain net estimé'), findsOneWidget);
+    expect(find.text('Gain net (S. Gagnant)'), findsOneWidget);
+    expect(find.text('Paris évalués'), findsOneWidget);
+    expect(find.text('Paris chiffrés'), findsWidgets);
   }, timeout: delai);
 
   testWidgets('RW-03 — par type : Tiercé sans montant', (tester) async {
@@ -221,11 +244,15 @@ void main() {
           gagnant: true),
     ]);
     await _monter(tester, const RoiTabTypePari(filters: RoiValueFilters()));
-    expect(find.text('+240.0%'), findsOneWidget,
-        reason: 'le Simple Gagnant gagné à 3,4 : (3,4 − 1)/1');
-    expect(find.text('non chiffrable'), findsOneWidget,
-        reason: 'le Tiercé');
-    expect(find.text('Gain net estimé : non chiffrable'), findsOneWidget);
-    expect(find.text('Gain net estimé : +2.40 €'), findsOneWidget);
+    // Le Simple Gagnant gagné à 3,4 : (3,4 − 1)/1 = +240 %, net +2,40 €.
+    expect(find.text('Dividende conservé : ROI +240.0% · net +2.40 €'),
+        findsOneWidget);
+    expect(find.textContaining('+240.0%'), findsOneWidget,
+        reason: 'un seul type porte ce chiffre : le Tiercé n\'en a aucun');
+    expect(find.textContaining('+2.40 €'), findsOneWidget);
+    // Colonne ROI : rapports officiels, absents ici → indéterminé pour les deux.
+    expect(find.text('indéterminé'), findsNWidgets(2));
+    expect(find.text('Officiel : net indéterminé · 0/1 chiffrés'),
+        findsNWidgets(2));
   }, timeout: delai);
 }

@@ -5,7 +5,9 @@
 
 import 'package:flutter/material.dart';
 import '../../models/roi_value_models.dart';
+import '../../services/finance_simulateur_officiel.dart';
 import '../../services/roi_value_service.dart';
+import 'roi_officiel_widgets.dart';
 
 class RoiTabGlobal extends StatelessWidget {
   final RoiValueFilters filters;
@@ -19,6 +21,12 @@ class RoiTabGlobal extends StatelessWidget {
   Widget build(BuildContext context) {
     final summary  = RoiValueService.instance.calculerResume(filters);
     final parDisc  = RoiValueService.instance.roiParDiscipline(filters);
+    final officiel = RoiValueService.instance.bilanOfficiel(filters);
+    final officielParDisc = <String, BilanFinancierSimule>{
+      for (final o in
+          RoiValueService.instance.bilanOfficielParDiscipline(filters))
+        o.label: o.bilan,
+    };
 
     if (summary.nbCourses == 0) {
       return _vide('Aucun pronostic avec résultat\npour les filtres sélectionnés.');
@@ -27,11 +35,13 @@ class RoiTabGlobal extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        CarteRoiOfficiel(bilan: officiel, cardColor: _card),
+        const SizedBox(height: 16),
         _carteRoiGlobal(summary),
         const SizedBox(height: 16),
         _sectionTitle('📊 ROI par discipline'),
         const SizedBox(height: 8),
-        ...parDisc.map((g) => _ligneDisc(g)),
+        ...parDisc.map((g) => _ligneDisc(g, officielParDisc[g.label])),
         const SizedBox(height: 24),
         _noteBasPage(),
       ],
@@ -62,7 +72,7 @@ class RoiTabGlobal extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Expanded(
-                child: Text('ROI estimé sur cote',
+                child: Text('ROI Simple Gagnant (dividende conservé)',
                     style: TextStyle(color: Colors.white70, fontSize: 16))),
               const SizedBox(width: 8),
               Text(
@@ -77,10 +87,13 @@ class RoiTabGlobal extends StatelessWidget {
           const Divider(color: Colors.white12, height: 20),
           // Grille de stats
           _grille([
-            _stat('Paris ROI', '${s.nbParisRoi}', Colors.white),
-            _stat('Gain net estimé',
+            _stat('Paris évalués', '${s.nbParisRoi}', Colors.white),
+            _stat('Paris chiffrés', '${s.nbParisChiffrables}', Colors.white),
+            _stat('Gain net (S. Gagnant)',
                 libelleGainNetEstime(s),
                 gainColor),
+            _stat('Mises chiffrées',
+                '${s.misesChiffrables.toStringAsFixed(2)} €', Colors.white70),
             _stat('Gagnants', '${s.gagnants}', Colors.greenAccent),
             _stat('Perdants', '${s.perdants}', Colors.redAccent),
             _stat('Taux réussite',
@@ -120,7 +133,7 @@ class RoiTabGlobal extends StatelessWidget {
 
   // ─── Ligne discipline ──────────────────────────────────────────────────────
 
-  Widget _ligneDisc(RoiByGroup g) {
+  Widget _ligneDisc(RoiByGroup g, BilanFinancierSimule? b) {
     final s        = g.summary;
     final roiColor = !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
     final emoji    = g.label == 'Plat' ? '🏇'
@@ -150,12 +163,19 @@ class RoiTabGlobal extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text('${s.nbParisRoi} paris',
                 style: const TextStyle(color: Colors.white54, fontSize: 14)),
-            Text(
-              libelleRoiEstime(s),
-              style: TextStyle(
-                  color: roiColor, fontSize: 18,
-                  fontWeight: FontWeight.bold),
-            ),
+            if (b != null)
+              Text(
+                libelleRoiOfficiel(b),
+                style: TextStyle(
+                    color: couleurRoiOfficiel(b), fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+            if (b != null)
+              Text('officiel · ${libelleEffectifOfficiel(b)}',
+                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+            if (s.roiChiffrable)
+              Text('S. Gagnant ${libelleRoiEstime(s)}',
+                  style: TextStyle(color: roiColor, fontSize: 13)),
           ]),
         ],
       ]),
@@ -198,8 +218,9 @@ class RoiTabGlobal extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
     ),
     child: const Text(
-      '💡 ROI calculé sur mise virtuelle de 1 € par pari.\n'
-      'Seuls les pronostics avec cote PMU disponible sont inclus.\n$kMentionRoiEstime',
+      '💡 $kMentionRoiOfficiel\n\n$kMentionRoiEstime\n\n'
+      '« Paris évalués » : paris conseillés dont le résultat est connu, gagnés '
+      'ou perdus ; le taux de réussite porte sur eux.',
       style: TextStyle(color: Colors.white38, fontSize: 14),
     ),
   );

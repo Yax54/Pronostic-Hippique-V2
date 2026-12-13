@@ -24,7 +24,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../models/roi_value_models.dart';
+import '../services/finance_simulateur_officiel.dart';
 import '../services/roi_value_service.dart';
+import '../widgets/roi/roi_officiel_widgets.dart';
 import '../widgets/roi/roi_tab_global.dart';
 import '../widgets/roi/roi_tab_type_pari.dart';
 import '../widgets/roi/roi_tab_value.dart';
@@ -63,18 +65,63 @@ class _RoiValueScreenState extends State<RoiValueScreen>
 
   static const _disciplines = ['Toutes', 'Plat', 'Trot', 'Obstacle'];
   static const _periodes    = ['complet', '30j', '7j'];
-  static const _typesPari   = [
-    'Tous', 'Simple Gagnant', 'Simple Placé',
-    'Couplé Gagnant', 'Couplé Placé',
-    'Tiercé', 'Quarté+', 'Quinté+',
-  ];
+  static const _typesPari   = ['Tous', ...kTypesPariRoi];
 
   bool _exporting = false;
+  bool _recuperation = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    // ★ PC-10 : le ROI officiel lit le dépôt des résultats officiels.
+    RoiValueService.instance.chargerDepotOfficiel().then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// ★ PC-10 — récupération, À LA DEMANDE, des rapports officiels manquants.
+  Future<void> _recupererOfficiels() async {
+    if (_recuperation) return;
+    setState(() => _recuperation = true);
+    CompletementOfficiel? r;
+    try {
+      r = await RoiValueService.instance.completerRapportsOfficiels(_filters);
+    } catch (_) {
+      r = null;
+    }
+    if (!mounted) return;
+    setState(() => _recuperation = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(r == null
+          ? 'Récupération des rapports officiels impossible.'
+          : '${r.obtenues} résultat(s) officiel(s) obtenu(s) sur '
+              '${r.tentees} course(s) interrogée(s)'
+              '${r.restantes > 0 ? ' — ${r.restantes} restante(s)' : ''}.'),
+    ));
+  }
+
+  Widget _buildBarreOfficielle() {
+    final n = RoiValueService.instance
+        .coursesSansRapportOfficiel(_filters)
+        .length;
+    if (n == 0) return const SizedBox.shrink();
+    return Container(
+      color: _card,
+      padding: const EdgeInsets.fromLTRB(12, 0, 4, 4),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+            '$n course(s) sans rapport officiel conservé',
+            style: const TextStyle(color: Colors.white54, fontSize: 13),
+          ),
+        ),
+        TextButton(
+          onPressed: _recuperation ? null : _recupererOfficiels,
+          child: Text(_recuperation ? 'Récupération…' : 'Récupérer'),
+        ),
+      ]),
+    );
   }
 
   @override
@@ -350,6 +397,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
       body: Column(
         children: [
           _buildFiltres(),
+          _buildBarreOfficielle(),
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -488,20 +536,27 @@ class _OffscreenTabContent extends StatelessWidget {
   List<Widget> _itemsGlobal() {
     final summary = RoiValueService.instance.calculerResume(filters);
     final parDisc = RoiValueService.instance.roiParDiscipline(filters);
+    final officiel = RoiValueService.instance.bilanOfficiel(filters);
+    final officielParDisc = <String, BilanFinancierSimule>{
+      for (final o in
+          RoiValueService.instance.bilanOfficielParDiscipline(filters))
+        o.label: o.bilan,
+    };
 
     if (summary.nbCourses == 0) {
       return [_vide('Aucun pronostic avec résultat\npour les filtres sélectionnés.')];
     }
 
     return [
+      CarteRoiOfficiel(bilan: officiel, cardColor: cardColor),
+      const SizedBox(height: 16),
       _carteRoiGlobal(summary),
       const SizedBox(height: 16),
       _sectionTitle('📊 ROI par discipline'),
       const SizedBox(height: 8),
-      ...parDisc.map((g) => _ligneDisc(g)),
+      ...parDisc.map((g) => _ligneDisc(g, officielParDisc[g.label])),
       const SizedBox(height: 24),
-      _noteBasPage('💡 ROI calculé sur mise virtuelle de 1 € par pari.\n'
-          'Seuls les pronostics avec cote PMU disponible sont inclus.\n$kMentionRoiEstime'),
+      _noteBasPage('💡 $kMentionRoiOfficiel\n\n$kMentionRoiEstime'),
     ];
   }
 
@@ -522,8 +577,11 @@ class _OffscreenTabContent extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const Text('ROI estimé sur cote',
-              style: TextStyle(color: Colors.white70, fontSize: 16)),
+          const Expanded(
+            child: Text('ROI Simple Gagnant (dividende conservé)',
+                style: TextStyle(color: Colors.white70, fontSize: 16)),
+          ),
+          const SizedBox(width: 8),
           Text(
             libelleRoiEstime(s),
             style: TextStyle(color: roiColor, fontSize: 26,
@@ -532,10 +590,13 @@ class _OffscreenTabContent extends StatelessWidget {
         ]),
         const Divider(color: Colors.white12, height: 20),
         _grille2col([
-          _stat('Paris ROI',     '${s.nbParisRoi}',          Colors.white),
-          _stat('Gain net estimé',
+          _stat('Paris évalués', '${s.nbParisRoi}',          Colors.white),
+          _stat('Paris chiffrés', '${s.nbParisChiffrables}', Colors.white),
+          _stat('Gain net (S. Gagnant)',
               libelleGainNetEstime(s),
               gainColor),
+          _stat('Mises chiffrées',
+              '${s.misesChiffrables.toStringAsFixed(2)} €', Colors.white70),
           _stat('Gagnants',      '${s.gagnants}',            Colors.greenAccent),
           _stat('Perdants',      '${s.perdants}',            Colors.redAccent),
           _stat('Taux réussite', '${s.tauxReussite.toStringAsFixed(1)}%', Colors.white70),
@@ -567,7 +628,7 @@ class _OffscreenTabContent extends StatelessWidget {
     );
   }
 
-  Widget _ligneDisc(RoiByGroup g) {
+  Widget _ligneDisc(RoiByGroup g, BilanFinancierSimule? b) {
     final s       = g.summary;
     final roiColor = !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
     final emoji   = g.label == 'Plat' ? '🏇'
@@ -595,11 +656,18 @@ class _OffscreenTabContent extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text('${s.nbParisRoi} paris',
                 style: const TextStyle(color: Colors.white54, fontSize: 14)),
-            Text(
-              libelleRoiEstime(s),
-              style: TextStyle(color: roiColor, fontSize: 18,
-                  fontWeight: FontWeight.bold),
-            ),
+            if (b != null)
+              Text(
+                libelleRoiOfficiel(b),
+                style: TextStyle(color: couleurRoiOfficiel(b), fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+            if (b != null)
+              Text('officiel · ${libelleEffectifOfficiel(b)}',
+                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+            if (s.roiChiffrable)
+              Text('S. Gagnant ${libelleRoiEstime(s)}',
+                  style: TextStyle(color: roiColor, fontSize: 13)),
           ]),
       ]),
     );
@@ -609,16 +677,21 @@ class _OffscreenTabContent extends StatelessWidget {
   List<Widget> _itemsTypePari() {
     final groupes = RoiValueService.instance.roiParTypePari(filters);
     final avecDonnees = groupes.where((g) => g.summary.nbParisRoi > 0).toList();
+    final officiels = <String, BilanFinancierSimule>{
+      for (final o
+          in RoiValueService.instance.bilanOfficielParTypePari(filters))
+        o.label: o.bilan,
+    };
     if (avecDonnees.isEmpty) {
       return [_vide('Aucune donnée disponible.\nEnregistrez des résultats pour voir le ROI par type.')];
     }
     return [
       _headerTypePari(),
       const SizedBox(height: 8),
-      ...groupes.map((g) => _ligneType(g)),
+      ...groupes.map((g) => _ligneType(g, officiels[g.label]!)),
       const SizedBox(height: 16),
-      _noteBasPage('💡 Mise virtuelle 1 € par pari. '
-          'Seuls les types avec cote PMU disponible sont inclus.\n$kMentionRoiEstime'),
+      _noteBasPage('💡 Colonne ROI : aux rapports officiels.\n\n'
+          '$kMentionRoiOfficiel\n\n$kMentionRoiEstime'),
     ];
   }
 
@@ -632,10 +705,10 @@ class _OffscreenTabContent extends StatelessWidget {
     ]),
   );
 
-  Widget _ligneType(RoiByGroup g) {
+  Widget _ligneType(RoiByGroup g, BilanFinancierSimule b) {
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0 ? Colors.white24
-        : !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+        : couleurRoiOfficiel(b);
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -665,7 +738,7 @@ class _OffscreenTabContent extends StatelessWidget {
           Expanded(flex: 2,
             child: Text(
               s.nbParisRoi == 0 ? 'N/A'
-                  : libelleRoiEstime(s),
+                  : libelleRoiOfficiel(b),
               style: TextStyle(color: roiColor, fontSize: 16,
                   fontWeight: FontWeight.bold),
               textAlign: TextAlign.right,
@@ -674,14 +747,22 @@ class _OffscreenTabContent extends StatelessWidget {
         ]),
         if (s.nbParisRoi > 0) ...[
           const SizedBox(height: 6),
-          Row(children: [
+          Wrap(spacing: 16, runSpacing: 4, children: [
             Text(
-              'Gain net estimé : ${libelleGainNetEstime(s)}',
-              style: TextStyle(
-                  color: !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
-                  fontSize: 14),
+              'Officiel : net ${libelleNetOfficiel(b)} · '
+              '${libelleEffectifOfficiel(b)}',
+              style: TextStyle(color: couleurRoiOfficiel(b), fontSize: 14),
             ),
-            const SizedBox(width: 16),
+            if (s.roiChiffrable)
+              Text(
+                'Dividende conservé : ROI ${libelleRoiEstime(s)} · '
+                'net ${libelleGainNetEstime(s)}',
+                style: TextStyle(
+                    color: s.gainNet >= 0
+                        ? Colors.greenAccent
+                        : Colors.redAccent,
+                    fontSize: 14),
+              ),
             if (s.coteMoyenneGagnants > 0)
               Text('Cote moy. : ${s.coteMoyenneGagnants.toStringAsFixed(2)}',
                   style: const TextStyle(color: Colors.amber, fontSize: 14)),
@@ -777,7 +858,7 @@ class _OffscreenTabContent extends StatelessWidget {
             _kv('Cote',     v.cote.toStringAsFixed(1),           Colors.white70),
             _kv('Diverg.',  v.divergence.toStringAsFixed(0), purple),
             if (v.gagne)
-              _kv('Retour estimé', v.retour == null ? 'non chiffrable' : '+${v.retour!.toStringAsFixed(2)} €', couleur),
+              _kv('Retour (S. Gagnant)', v.retour == null ? 'non chiffrable' : '+${v.retour!.toStringAsFixed(2)} €', couleur),
           ],
         ),
         const SizedBox(height: 6),

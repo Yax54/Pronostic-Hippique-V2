@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/simulation_models.dart';
+import '../services/finance_simulateur_officiel.dart';
 import '../services/ia_memory_service.dart';
 import '../services/ia_memory_models.dart';
 import '../widgets/ia/ia_tab_audit.dart'; // extension ScoresCriteresMap.toMap()
@@ -15,10 +16,11 @@ import '../widgets/ia/ia_tab_audit.dart'; // extension ScoresCriteresMap.toMap()
 //   ❌ Aucune modification des poids réels
 //   ❌ Aucune sauvegarde de scores virtuels
 //
-//  ROI simulé :
-//   1. coteFavoriPmu du pronostic si disponible (dividende officiel PMU)
-//   2. sinon score cote brut converti approximativement
-//   3. sinon exclu du calcul ROI
+//  ROI simulé (★ PC-10) : 1 € en Simple Gagnant sur le favori simulé.
+//   1. résultat officiel conservé → moteur de gains officiel (lecture seule) ;
+//   2. sinon dividende Gagnant relevé après la course : encaissé si le favori
+//      simulé a gagné, mise perdue sinon ;
+//   3. sinon course exclue du ROI (aucun dividende relevé).
 // ═══════════════════════════════════════════════════════════════════════════
 
 class SimulationService {
@@ -165,16 +167,44 @@ class SimulationService {
         outsiders++;
       }
 
-      // ROI
-      final dividende = _dividendePourNumero(prono, favori, simu: simu);
-      if (dividende != null && dividende > 0) {
-        miseTotal   += 1.0;
+      // ROI — ★ PC-10 (second temps).
+      //
+      //   AVANT : la course n'entrait dans le ROI que si le favori simulé
+      //   avait un « dividende ». Or le dividende conservé est celui du
+      //   VAINQUEUR : seules les courses gagnées par le favori simulé étaient
+      //   comptées, et le ROI ne pouvait pas être négatif (EF-03).
+      //
+      //   APRÈS : (1) résultat officiel conservé → moteur officiel ;
+      //   (2) sinon, dividende Gagnant relevé pour la course → encaissé si le
+      //   favori simulé a gagné, mise perdue sinon ; (3) sinon, exclue.
+      final numFavori = int.tryParse(favori);
+      final officiel = numFavori == null
+          ? null
+          : FinanceSimulateurOfficiel.simulerPariConserve(
+              courseKey: prono.courseKey,
+              typePari: 'Simple Gagnant',
+              numerosJoues: <int>[numFavori],
+              mise: 1.0,
+            );
+      if (officiel != null && officiel.estDetermine) {
+        miseTotal += 1.0;
         nbRoi++;
-        if (top1Real == favori) {
-          // Pari gagnant : on reçoit le dividende pour 1€ misé
-          retourTotal += dividende;
+        retourTotal +=
+            (officiel.gain ?? 0.0) + (officiel.remboursement ?? 0.0);
+      } else if (prono.cotesPmuParNumero.isNotEmpty ||
+          prono.coteFavoriPmu != null) {
+        if (top1Real != favori) {
+          miseTotal += 1.0; // mise perdue
+          nbRoi++;
+        } else {
+          final dividende = _dividendePourNumero(prono, favori, simu: simu);
+          if (dividende != null && dividende > 0) {
+            miseTotal += 1.0;
+            nbRoi++;
+            retourTotal += dividende;
+          }
+          // Gagné sans dividende lisible : montant inconnu, course exclue.
         }
-        // Pari perdu : retourTotal += 0 (on a misé 1€ qu'on perd)
       }
     }
 

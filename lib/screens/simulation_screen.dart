@@ -28,6 +28,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/simulation_models.dart';
 import '../models/simulation_candidate_model.dart';
+import '../services/resultat_officiel_repository.dart';
 import '../services/simulation_service.dart';
 import '../services/simulation_candidate_service.dart';
 import '../widgets/ia/simulation_assistant_panel.dart';
@@ -249,6 +250,8 @@ class _SimulationScreenState extends State<SimulationScreen> {
       discipline:      _params.discipline,
       multiplicateurs: Map.from(_mults),
     );
+    // ★ PC-10 : le ROI du Laboratoire lit les résultats officiels conservés.
+    await ResultatOfficielRepository.instance.charger();
     final res = await Future(() => _svc.simuler(params));
     setState(() {
       _resultat   = res;
@@ -1457,7 +1460,8 @@ class _SimulationScreenState extends State<SimulationScreen> {
         _fiabLigne('>150 courses',   '🟢 Exploitable — résultat fiable'),
         const SizedBox(height: 6),
         Text(
-          'Courses ROI : ${res.apres.nbCoursesRoi} (dividende ou cote disponibles)',
+          'Courses ROI : ${res.apres.nbCoursesRoi} (1 € en Simple Gagnant sur le favori simulé ; '
+          'résultat officiel conservé, sinon dividende Gagnant relevé ; perdues comprises)',
           style: const TextStyle(color: Colors.white38, fontSize: 13),
         ),
       ],

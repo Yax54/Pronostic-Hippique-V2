@@ -32,9 +32,12 @@ class RoiValueFilters {
 
 class RoiSummary {
   final int    nbCourses;           // nb pronostics avec résultat dans le filtre
-  final int    nbParisRoi;          // nb avec cote disponible (base ROI)
+  // ★ PC-10 : paris conseillés dont le résultat est connu, GAGNÉS OU PERDUS.
+  //   (Avant : seulement ceux dont le favori avait un dividende, c.-à-d. ceux
+  //   qu'il avait gagnés.) Base du taux de réussite, PAS du ROI.
+  final int    nbParisRoi;
   final double mises;               // toujours = nbParisRoi × 1 €
-  final double retours;             // somme des cotes gagnantes
+  final double retours;             // somme des dividendes Gagnant encaissés
   final double gainNet;             // retours - mises
   final double roi;                 // gainNet / mises × 100
   final int    gagnants;            // paris validés par _estBonConseilParType
@@ -188,8 +191,23 @@ class OutsiderAnalyse {
 // Les autres types gardent leur décompte gagnés / perdus et leur taux de
 // réussite ; leur montant est déclaré « non chiffrable ».
 //
-// NON FAIT ICI : le branchement sur les rapports officiels
-// (`finance_simulateur_officiel.dart`), qui chiffrerait tous les types.
+// Les autres types sont chiffrés par le bilan aux rapports officiels
+// (`RoiValueService.bilanOfficiel`, via `finance_simulateur_officiel.dart`).
+//
+// ★ RECTIFICATION (PC-10, second temps). La première version de ce bloc
+// présentait la valeur comme une « cote lue avant la course ». C'est faux :
+// `cotesPmuParNumero` est rempli APRÈS la course depuis le rapport
+// E_SIMPLE_GAGNANT (`analyserRapportsPmu`), c'est le DIVIDENDE DÉFINITIF du
+// gagnant. Ce n'est donc pas une estimation ; en revanche il n'existe que pour
+// le vainqueur, d'où la correction d'effectif faite dans le service.
+
+/// Types de pari ventilés par le ROI. « Gagnant+Placé » y figure : l'IA le
+/// conseille, et son absence faisait disparaître ces paris de la ventilation.
+const List<String> kTypesPariRoi = <String>[
+  'Simple Gagnant', 'Simple Placé', 'Gagnant+Placé',
+  'Couplé Gagnant', 'Couplé Placé',
+  'Tiercé', 'Quarté+', 'Quinté+',
+];
 
 /// Vrai si le retour d'un pari de ce type peut être estimé par la cote du
 /// cheval joué.
@@ -204,8 +222,8 @@ String libelleGainNetEstime(RoiSummary s) => s.roiChiffrable
     : 'non chiffrable';
 
 const String kMentionRoiEstime =
-    "ROI et gain net ESTIMÉS, sur les Simple Gagnant seulement : retour = cote "
-    "du cheval lue avant la course, qui n'est pas le rapport définitif. Les "
-    "autres types de pari (Placé, Gagnant+Placé, Couplé, Tiercé, Quarté+, "
-    "Quinté+) ne sont pas chiffrés : leur rapport ne se déduit pas d'une cote. "
-    "Leur taux de réussite reste affiché.";
+    "ROI Simple Gagnant au dividende conservé : 1 € sur le favori IA, retour = "
+    "dividende Gagnant relevé après la course et conservé avec le pronostic ; "
+    "un pari perdu compte pour sa mise. Seules les courses dont ce dividende a "
+    "été relevé sont chiffrées. Les autres types de pari ne sont pas chiffrés "
+    "ici : voir le ROI aux rapports officiels.";

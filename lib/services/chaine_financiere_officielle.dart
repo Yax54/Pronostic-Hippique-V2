@@ -319,10 +319,8 @@ Future<RecuperationOfficielle> obtenirResultatOfficiel({
   //   rapport officiel explicite suffit à établir un gain, tandis qu'une perte
   //   ne peut se déduire que d'une arrivée définitive. La corriger ici
   //   affaiblirait la preuve de perte, ce qui est interdit.
-  final bool localeServiable = locale != null &&
-      locale.estExploitable &&
-      !locale.estProvisoire &&
-      !locale.estDefinitiveInconnue;
+  final bool localeServiable =
+      locale != null && entreeOfficielleServiable(locale);
   if (localeServiable) {
     return RecuperationOfficielle.disponible(
       _versResultatOfficiel(locale),
@@ -331,36 +329,7 @@ Future<RecuperationOfficielle> obtenirResultatOfficiel({
   }
 
   if (!autoriserReseau) {
-    if (locale != null && locale.estProvisoire) {
-      return RecuperationOfficielle.absente(
-        CauseNonDetermination.resultatProvisoire,
-        'arrivée PROVISOIRE conservée pour ${identite.courseKey} : aucun '
-            'résultat financier ne peut être fondé dessus, et la récupération '
-            'réseau est interdite sur cet appel',
-        servieDepuisStockage: true,
-      );
-    }
-    if (locale != null && locale.estDefinitiveInconnue) {
-      return RecuperationOfficielle.absente(
-        CauseNonDetermination.arriveeDefinitiveInconnue,
-        'le caractère DÉFINITIF de l\'arrivée conservée pour '
-            '${identite.courseKey} n\'a jamais pu être établi, et la '
-            'récupération réseau est interdite sur cet appel : aucun résultat '
-            'financier n\'est fondé sur une information jamais obtenue',
-        servieDepuisStockage: true,
-      );
-    }
-    return RecuperationOfficielle.absente(
-      locale == null
-          ? CauseNonDetermination.resultatAbsentSansRecuperation
-          : CauseNonDetermination.rapportsAbsents,
-      locale == null
-          ? 'aucun résultat officiel conservé pour ${identite.courseKey} '
-              'et récupération réseau non autorisée'
-          : 'résultat conservé pour ${identite.courseKey} mais incomplet '
-              '(rapports ou arrivée manquants) et récupération non autorisée',
-      servieDepuisStockage: locale != null,
-    );
+    return _absenceSansReseau(identite, locale);
   }
 
   // ── Une seule tentative réseau ─────────────────────────────────────────
@@ -421,6 +390,84 @@ Future<RecuperationOfficielle> obtenirResultatOfficiel({
     servieDepuisStockage: false,
     statutEcriture: ecriture.statut,
   );
+}
+
+/// ★ É10 renforcée / PC-10 — la règle « servable depuis le stockage », nommée.
+///
+/// C'est EXACTEMENT l'expression qu'utilisait [obtenirResultatOfficiel] :
+/// exploitable, non provisoire, et dont le caractère définitif a été obtenu.
+/// Elle est nommée pour être partagée avec la lecture synchrone
+/// [lireResultatOfficielConserve] : une seule règle, deux lecteurs.
+bool entreeOfficielleServiable(EntreeResultatOfficiel e) =>
+    e.estExploitable && !e.estProvisoire && !e.estDefinitiveInconnue;
+
+/// Cause rendue quand le stockage ne suffit pas et que le réseau n'est pas
+/// sollicité. Corps déplacé tel quel depuis [obtenirResultatOfficiel].
+RecuperationOfficielle _absenceSansReseau(
+  IdentiteCoursePmu identite,
+  EntreeResultatOfficiel? locale,
+) {
+  if (locale != null && locale.estProvisoire) {
+    return RecuperationOfficielle.absente(
+      CauseNonDetermination.resultatProvisoire,
+      'arrivée PROVISOIRE conservée pour ${identite.courseKey} : aucun '
+          'résultat financier ne peut être fondé dessus, et la récupération '
+          'réseau est interdite sur cet appel',
+      servieDepuisStockage: true,
+    );
+  }
+  if (locale != null && locale.estDefinitiveInconnue) {
+    return RecuperationOfficielle.absente(
+      CauseNonDetermination.arriveeDefinitiveInconnue,
+      'le caractère DÉFINITIF de l\'arrivée conservée pour '
+          '${identite.courseKey} n\'a jamais pu être établi, et la '
+          'récupération réseau est interdite sur cet appel : aucun résultat '
+          'financier n\'est fondé sur une information jamais obtenue',
+      servieDepuisStockage: true,
+    );
+  }
+  return RecuperationOfficielle.absente(
+    locale == null
+        ? CauseNonDetermination.resultatAbsentSansRecuperation
+        : CauseNonDetermination.rapportsAbsents,
+    locale == null
+        ? 'aucun résultat officiel conservé pour ${identite.courseKey} '
+            'et récupération réseau non autorisée'
+        : 'résultat conservé pour ${identite.courseKey} mais incomplet '
+            '(rapports ou arrivée manquants) et récupération non autorisée',
+    servieDepuisStockage: locale != null,
+  );
+}
+
+/// ★ É10 renforcée / PC-10 — lecture SYNCHRONE du SEUL stockage.
+///
+/// Aucun réseau, aucune écriture, aucun `await` : utilisable dans un calcul
+/// d'affichage (ROI, Laboratoire). Le dépôt doit avoir été chargé
+/// (`ResultatOfficielRepository.instance.charger()`), sinon la réponse est
+/// « absente » — jamais une perte.
+RecuperationOfficielle lireResultatOfficielConserve(
+    IdentiteCoursePmu identite) {
+  if (!identite.estValide) {
+    return RecuperationOfficielle.absente(
+      CauseNonDetermination.identiteIndeterminable,
+      'identité de course invalide : date, réunion et course sont requises',
+    );
+  }
+  final repo = ResultatOfficielRepository.instance;
+  if (!repo.estCharge) {
+    return RecuperationOfficielle.absente(
+      CauseNonDetermination.resultatAbsentSansRecuperation,
+      'dépôt des résultats officiels non chargé : aucune lecture possible',
+    );
+  }
+  final locale = repo.entreePourIdentite(identite);
+  if (locale != null && entreeOfficielleServiable(locale)) {
+    return RecuperationOfficielle.disponible(
+      _versResultatOfficiel(locale),
+      servieDepuisStockage: true,
+    );
+  }
+  return _absenceSansReseau(identite, locale);
 }
 
 /// Traduit une entrée persistée vers le contrat de la chaîne officielle.
@@ -520,27 +567,54 @@ Future<ResolutionFinanciere> resoudrePariSimule({
     libelleTypePari: libelleTypePari,
     numerosJoues: numerosJoues,
     autoriserReseau: autoriserReseau,
-    construireTicket: () {
-      if (!(mise > 0)) {
-        return ResultatConstructionTicket.refus(
-          'mise nulle ou négative : aucun gain ne peut être fondé dessus',
-        );
-      }
-      if (numerosJoues.isEmpty) {
-        return ResultatConstructionTicket.refus(
-          'aucun numéro joué',
-        );
-      }
-      return ResultatConstructionTicket.ok(
-        TicketAGainResoudre.ticketSimple(
-          libelleTypePari: libelleTypePari,
-          numerosJoues: numerosJoues,
-          mise: mise,
-        ),
-      );
-    },
+    construireTicket: () => _construireTicketSimple(
+      libelleTypePari: libelleTypePari,
+      numerosJoues: numerosJoues,
+      mise: mise,
+    ),
   );
 }
+
+ResultatConstructionTicket _construireTicketSimple({
+  required String libelleTypePari,
+  required List<int> numerosJoues,
+  required double mise,
+}) {
+  if (!(mise > 0)) {
+    return ResultatConstructionTicket.refus(
+      'mise nulle ou négative : aucun gain ne peut être fondé dessus',
+    );
+  }
+  if (numerosJoues.isEmpty) {
+    return ResultatConstructionTicket.refus(
+      'aucun numéro joué',
+    );
+  }
+  return ResultatConstructionTicket.ok(
+    TicketAGainResoudre.ticketSimple(
+      libelleTypePari: libelleTypePari,
+      numerosJoues: numerosJoues,
+      mise: mise,
+    ),
+  );
+}
+
+/// ★ PC-10 — même résolution que [resoudrePariSimule], sur le SEUL stockage,
+/// de façon synchrone. Même ticket, même moteur, aucune règle propre.
+ResolutionFinanciere resoudrePariSimuleConserve({
+  required IdentiteCoursePmu identite,
+  required String libelleTypePari,
+  required List<int> numerosJoues,
+  required double mise,
+}) =>
+    _resoudreConserve(
+      identite: identite,
+      ticket: _construireTicketSimple(
+        libelleTypePari: libelleTypePari,
+        numerosJoues: numerosJoues,
+        mise: mise,
+      ),
+    );
 
 /// Variante Gagnant+Placé : DEUX mises distinctes, jamais une mise agrégée.
 ///
@@ -561,23 +635,66 @@ Future<ResolutionFinanciere> resoudrePariGagnantPlace({
     libelleTypePari: libelleTypePari,
     numerosJoues: numerosJoues,
     autoriserReseau: autoriserReseau,
-    construireTicket: () {
-      if (!(miseGagnant > 0) || !(misePlace > 0)) {
-        return ResultatConstructionTicket.refus(
-          'Gagnant+Placé exige DEUX mises strictement positives : '
-          'une mise agrégée ne permet pas de répartir le gain',
-        );
-      }
-      return ResultatConstructionTicket.ok(
-        TicketAGainResoudre.gagnantPlace(
-          libelleTypePari: libelleTypePari,
-          numerosJoues: numerosJoues,
-          miseGagnant: miseGagnant,
-          misePlace: misePlace,
-        ),
-      );
-    },
+    construireTicket: () => _construireTicketGagnantPlace(
+      libelleTypePari: libelleTypePari,
+      numerosJoues: numerosJoues,
+      miseGagnant: miseGagnant,
+      misePlace: misePlace,
+    ),
   );
+}
+
+ResultatConstructionTicket _construireTicketGagnantPlace({
+  required String libelleTypePari,
+  required List<int> numerosJoues,
+  required double miseGagnant,
+  required double misePlace,
+}) {
+  if (!(miseGagnant > 0) || !(misePlace > 0)) {
+    return ResultatConstructionTicket.refus(
+      'Gagnant+Placé exige DEUX mises strictement positives : '
+      'une mise agrégée ne permet pas de répartir le gain',
+    );
+  }
+  return ResultatConstructionTicket.ok(
+    TicketAGainResoudre.gagnantPlace(
+      libelleTypePari: libelleTypePari,
+      numerosJoues: numerosJoues,
+      miseGagnant: miseGagnant,
+      misePlace: misePlace,
+    ),
+  );
+}
+
+/// ★ PC-10 — variante Gagnant+Placé sur le SEUL stockage, synchrone.
+ResolutionFinanciere resoudrePariGagnantPlaceConserve({
+  required IdentiteCoursePmu identite,
+  required String libelleTypePari,
+  required List<int> numerosJoues,
+  required double miseGagnant,
+  required double misePlace,
+}) =>
+    _resoudreConserve(
+      identite: identite,
+      ticket: _construireTicketGagnantPlace(
+        libelleTypePari: libelleTypePari,
+        numerosJoues: numerosJoues,
+        miseGagnant: miseGagnant,
+        misePlace: misePlace,
+      ),
+    );
+
+ResolutionFinanciere _resoudreConserve({
+  required IdentiteCoursePmu identite,
+  required ResultatConstructionTicket ticket,
+}) {
+  if (!ticket.estExploitable) {
+    return ResolutionFinanciere.nonDeterminee(
+      cause: CauseNonDetermination.ticketNonConstructible,
+      explication: ticket.motif!,
+    );
+  }
+  return _conclure(ticket.ticket!, lireResultatOfficielConserve(identite));
 }
 
 /// Squellette commune : récupérer, puis résoudre. Aucune règle financière.
@@ -600,6 +717,15 @@ Future<ResolutionFinanciere> _resoudre({
     identite: identite,
     autoriserReseau: autoriserReseau,
   );
+  return _conclure(ticket.ticket!, recup);
+}
+
+/// Seconde moitié de [_resoudre], déplacée telle quelle pour être partagée
+/// avec la lecture synchrone : une récupération + un ticket → une résolution.
+ResolutionFinanciere _conclure(
+  TicketAGainResoudre ticketAResoudre,
+  RecuperationOfficielle recup,
+) {
   if (!recup.estDisponible) {
     return ResolutionFinanciere.nonDeterminee(
       cause: recup.cause!,
@@ -614,7 +740,7 @@ Future<ResolutionFinanciere> _resoudre({
   // résolution reste non déterminée, mais la CAUSE est celle du moteur, ce qui
   // est plus précis que la nôtre.
   final verdict = resoudreGainTicketDepuisDonnees(
-    ticket: ticket.ticket!,
+    ticket: ticketAResoudre,
     resultat: resultat,
   );
 
