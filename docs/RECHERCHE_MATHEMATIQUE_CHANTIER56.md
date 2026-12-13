@@ -10,7 +10,7 @@ Document persistant, alimenté au fil des expériences. Rien ici ne modifie la p
 | Scripts (copie versionnée) | `outils/recherche_math/*.py` |
 | Sorties chiffrées (copie versionnée) | `outils/recherche_math/resultats/*.log` |
 | Harnais d'extraction (producteur + moteur réels) | `test/recherche/extraction_corpus_recherche_test.dart` (inactif sans `RECHERCHE_CORPUS`) |
-| Corpus (hors dépôt, ~300 Mo) | `/home/user/recherche_math/corpus/{brut,admissible,rapports,extraits,temoin_avant_course}` |
+| Corpus (hors dépôt, 754 Mo) | `/home/user/recherche_math/corpus/{brut,admissible,rapports,extraits,temoin_avant_course}` |
 | Répertoire de travail d'origine | `/home/user/recherche_math/{scripts,resultats}` |
 
 Reconstitution complète, dans l'ordre : `01_collecte_corpus.py 2026-10-01 2026-12-11` → `02_admissibilite_et_preparation.py`
@@ -463,7 +463,8 @@ La règle d'apprentissage a été réécrite en Python d'après `ia_memory_servi
 puis rejouée sur les 2 534 courses dans l'ordre des départs, une mise à jour par résultat. Contrôle : `projeter(poids par défaut)` égale les poids effectifs lus dans le moteur à 7·10⁻¹⁸ près.
 Chaque course est notée avec les poids en vigueur le matin de sa journée (mesure préquentielle : aucun poids n'a vu la course qu'il note).
 
-Limites du rejeu : un pronostic par course pour toutes les courses (en production, seules les courses chargées sont mémorisées) ; les règles de base des neuf premiers résultats
+Limites du rejeu : la règle des poids est une réécriture d'après lecture du code ; seule la projection a été comparée numériquement au moteur, la mise à jour elle-même ne l'a pas été ;
+un pronostic par course pour toutes les courses (en production, seules les courses chargées sont mémorisées) ; les règles de base des neuf premiers résultats
 ne sont pas rejouées ; les corrélations servant au gel sont recalculées tous les cinq résultats ; notes de critères indépendantes des poids (vrai par construction du moteur).
 
 ### 10.2 Ce que fait la règle actuelle
@@ -781,7 +782,7 @@ Tests : `test/recherche/variantes_mathematiques_test.dart`, VM-01 à VM-18, `+18
 
 ## 20. Empreintes des données dérivées (hors dépôt)
 
-Le corpus n'est ni dans le dépôt ni dans le bundle (≈ 300 Mo). Il se reconstitue par la chaîne du §0 tant que l'API publique sert ces dates.
+Le corpus n'est ni dans le dépôt ni dans le bundle (754 Mo sur disque). Il se reconstitue par la chaîne du §0 tant que l'API publique sert ces dates.
 ```
 e244babb397c6befd3c26703f1351db4c379877ddbc5a94b2d647b81c7f09cb6  /home/user/recherche_math/corpus/extraits/jeu.json
 0225f5845903ef0b2c0514df837b012a885c67890da83f595de664f978dde4d0  /home/user/recherche_math/corpus/extraits/criteres.jsonl

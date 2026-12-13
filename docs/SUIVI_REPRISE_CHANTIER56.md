@@ -37,7 +37,7 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 | PC-10, second temps : ROI aux rapports officiels pour tous les types ; effectifs corrigés (ROI/Value et Laboratoire) ; libellés rectifiés | `4fdf3ec` | défaut d'effectif reproduit (3 échecs sur 3), EF-01…04, RO-01…09 ; 23 fichiers, `+406`, EXIT=0 |
 | Mémoire IA, places payées : écart mesuré par `analyseJourneeComplete` ; règle protégée non modifiée ; variante réglementaire isolée, non branchée | `9006b74` | MP-01…07 ; RO-06b |
 | Tickets Placé déjà enregistrés : recensement en lecture seule ; onglet « Audit IA → 🎫 Paris Placé » ; arbitrage ARB-57 ouvert | `8877d54` | RT-01…09 ; groupe de 9 fichiers, `+50`, EXIT=0 |
-| Recherche mathématique (PC-14, PC-04, PC-05, PC-06, PC-07, PC-20, NA-20, sections A à F) : corpus admissible de 2 534 courses rejoué dans le producteur et le moteur réels ; variantes mesurées hors production ; **aucun mécanisme protégé modifié, rien d'activé** ; document `docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md` | `484735c`, `b3b1d3c`, `2c5ff07` et suivant | journaux `outils/recherche_math/resultats/` ; fidélité au moteur 1,8·10⁻¹³ ; VM-01…18 (`+18`) |
+| Recherche mathématique (PC-14, PC-04, PC-05, PC-06, PC-07, PC-20, NA-20, sections A à F) : corpus admissible de 2 534 courses rejoué dans le producteur et le moteur réels ; variantes mesurées hors production ; **aucun mécanisme protégé modifié, rien d'activé** ; document `docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md` | `484735c`, `b3b1d3c`, `2c5ff07`, `51164e3` | journaux `outils/recherche_math/resultats/` ; fidélité au moteur 1,8·10⁻¹³ ; VM-01…18 (`+18`) |
 
 ### Ce que ces lots ne font pas
 
