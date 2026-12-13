@@ -13,6 +13,7 @@ import '../utils/format_euros.dart';
 import '../models/pmu_models.dart';
 import '../models/zt_models.dart';
 import '../services/alert_service.dart';
+import '../services/verdict_simple_place.dart'; // ★ É10 : places payées
 import '../services/zone_turf_service.dart';
 import '../services/gain_calculator.dart';
 import '../services/pmu_api_service.dart';
@@ -1570,9 +1571,15 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
 
           case 'placé':
           case 'simple placé':
-            final nbPartants = course.numerosJoues.length;
-            final topPlace = nbPartants >= 8 ? 3 : (nbPartants >= 5 ? 3 : 2);
-            gagnant = arrivee.take(topPlace).contains(monNumero);
+            // ★ É10 — places payées selon les INSCRITS de la course
+            //   (règlement : 2 places de 4 à 7 inscrits, 3 à partir de 8),
+            //   et non selon le nombre de chevaux JOUÉS, qui vaut 1 ici.
+            gagnant = estClassePlaceSimplePlace(
+              numero: monNumero,
+              arrivee: arrivee,
+              groupes: groupes,
+              nbInscrits: resultat?.statutsPartants.length ?? 0,
+            );
             final posPlace = arrivee.indexOf(monNumero) + 1;
             msg = gagnant
                 ? '✅ Placé ! N°$monNumero $posPlaceème !'
@@ -1584,7 +1591,13 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
           case 'gagnant + placé':
           case 'gagnant+place':
             final est1er = arrivee.isNotEmpty && arrivee[0] == monNumero;
-            final estPlace = arrivee.take(3).contains(monNumero);
+            // ★ É10 — même règle de places payées que le Simple Placé.
+            final estPlace = estClassePlaceSimplePlace(
+              numero: monNumero,
+              arrivee: arrivee,
+              groupes: groupes,
+              nbInscrits: resultat?.statutsPartants.length ?? 0,
+            );
             final posGP = arrivee.indexOf(monNumero) + 1;
             if (est1er) {
               gagnant = true;
