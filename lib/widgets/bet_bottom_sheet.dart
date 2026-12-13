@@ -1353,7 +1353,8 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                       style: const TextStyle(
                           color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 4),
-                  Row(children: [
+                  // NA-19-RANGEE-BADGE — `Wrap` et non `Row` (même motif).
+                  Wrap(spacing: 8, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     // Badge probabilité — « inconnue » plutôt qu'un chiffre faux.
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -1366,7 +1367,6 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                         style: TextStyle(color: probaColor, fontSize: 11, fontWeight: FontWeight.bold),
                       ),
                     ),
-                    const SizedBox(width: 8),
                     // Gain estimé — « indéterminé » plutôt qu'un montant inventé.
                     Text(
                       gainEstime == null
@@ -1852,7 +1852,10 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(r.typeLabel,
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                Row(children: [
+                // NA-19-RANGEE-BADGE — `Wrap` et non `Row` : le libellé de
+                // probabilité (« marché ≈ 76 % (3 premières places) ») est plus
+                // long que l'ancien ; en `Row` la rangée débordait (mesuré).
+                Wrap(spacing: 6, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                     decoration: BoxDecoration(
@@ -1862,7 +1865,6 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                     child: Text(probaMarche.libelle,
                         style: TextStyle(color: probColor, fontSize: 11)),
                   ),
-                  const SizedBox(width: 6),
                   Text('Mise : ${r.mise.toStringAsFixed(0)}€',
                       style: const TextStyle(color: Colors.white38, fontSize: 11)),
                   if (r.type == TypePariCalc.gagnantEtPlace)
