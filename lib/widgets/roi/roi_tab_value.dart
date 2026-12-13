@@ -130,7 +130,7 @@ class RoiTabValue extends StatelessWidget {
               _kv('Cote', v.cote.toStringAsFixed(1), Colors.white70),
               _kv('Diverg.', v.divergence.toStringAsFixed(0), _purple),
               if (v.gagne)
-                _kv('Retour', '+${v.retour.toStringAsFixed(2)} €', couleur),
+                _kv('Retour estimé', v.retour == null ? 'non chiffrable' : '+${v.retour!.toStringAsFixed(2)} €', couleur),
             ],
           ),
           const SizedBox(height: 6),

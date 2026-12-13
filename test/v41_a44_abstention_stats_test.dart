@@ -443,7 +443,21 @@ void main() {
     expect(res.mises, 1.0);
   });
 
-  test('A4-4-T9 — ROI : formules de rentabilité inchangées', () async {
+  // ★ É10 renforcée / PC-10 — ANCIEN ATTENDU CORRIGÉ (BL2-A19).
+  //
+  //   Ce test s'intitulait « formules de rentabilité inchangées » et exigeait
+  //   qu'un TIERCÉ gagné rapporte 3,4 € pour 1 € : la cote GAGNANT du favori.
+  //   Il verrouillait l'anomalie BL2-A12 comme une règle métier (constat
+  //   BL2-A19 de l'audit du BLOC 2). Un Tiercé paie un dividende mutualisé
+  //   sans rapport avec cette cote : l'attendu était faux, il n'est pas
+  //   « adapté pour passer ».
+  //
+  //   Ce qui est CONSERVÉ à l'identique : décomptes, mises, taux de réussite.
+  //   Ce qui change : plus aucun montant pour un type non chiffrable sur cote.
+  //   La formule elle-même (retour = cote, ROI = gain / mises) est vérifiée,
+  //   inchangée, sur le Simple Gagnant par A4-4-T9b ci-dessous.
+  test('A4-4-T9 — ROI : un Tiercé et un Quinté+ ne sont pas chiffrés sur la '
+      'cote du favori', () async {
     final jour = DateTime.now().subtract(const Duration(days: 3));
     await amorcer(<IaPronostic>[
       // Gagnant : cote 3.4 → retour 3.4
@@ -467,10 +481,69 @@ void main() {
     expect(res.gagnants, 1);
     expect(res.perdants, 1);
     expect(res.mises, 2.0);
+    expect(res.tauxReussite, closeTo(50.0, 0.0001));
+    // Aucun montant : ni retour, ni gain, ni ROI.
+    expect(res.nbParisChiffrables, 0);
+    expect(res.misesChiffrables, 0.0);
+    expect(res.roiChiffrable, isFalse);
+    expect(res.retours, 0.0,
+        reason: 'la cote Gagnant du favori n\'est pas le dividende d\'un Tiercé');
+    expect(libelleRoiEstime(res), 'non chiffrable');
+    expect(libelleGainNetEstime(res), 'non chiffrable');
+  });
+
+  test('A4-4-T9b — ROI : formule inchangée sur le Simple Gagnant', () async {
+    final jour = DateTime.now().subtract(const Duration(days: 3));
+    await amorcer(<IaPronostic>[
+      // Gagnant : cote 3.4 → retour estimé 3.4
+      faireProno(
+          cle: 'R1C1_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Simple Gagnant',
+          gagnant: true),
+      // Perdant : mise perdue
+      faireProno(
+          cle: 'R1C2_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Simple Gagnant',
+          gagnant: false),
+      // Tiercé gagné sur la même période : compté, jamais chiffré.
+      faireProno(
+          cle: 'R1C3_${_ddmmyyyy(jour)}',
+          jour: jour,
+          typePari: 'Tiercé',
+          gagnant: true),
+    ]);
+
+    final res =
+        RoiValueService.instance.calculerResume(const RoiValueFilters());
+
+    expect(res.nbParisRoi, 3);
+    expect(res.gagnants, 2);
+    expect(res.perdants, 1);
+    expect(res.nbParisChiffrables, 2);
+    expect(res.misesChiffrables, 2.0);
     expect(res.retours, closeTo(3.4, 0.0001));
     expect(res.gainNet, closeTo(1.4, 0.0001));
     expect(res.roi, closeTo(70.0, 0.0001)); // (3.4-2)/2*100
-    expect(res.tauxReussite, closeTo(50.0, 0.0001));
+    expect(libelleRoiEstime(res), '+70.0%');
+    expect(libelleGainNetEstime(res), '+1.40 €');
+
+    // Par type : le Tiercé a un taux de réussite, pas de ROI.
+    final parType = {
+      for (final g
+          in RoiValueService.instance.roiParTypePari(const RoiValueFilters()))
+        g.label: g.summary
+    };
+    expect(parType['Tiercé']!.gagnants, 1);
+    expect(parType['Tiercé']!.roiChiffrable, isFalse);
+    expect(parType['Simple Gagnant']!.roi, closeTo(70.0, 0.0001));
+
+    // Value : pas de « retour » en euros hors Simple Gagnant.
+    for (final v
+        in RoiValueService.instance.detecterValue(const RoiValueFilters())) {
+      if (v.typePari != 'Simple Gagnant') expect(v.retour, isNull);
+    }
   });
 
   test('A4-4-T10 — ROI : filtre par type explicite reste fonctionnel',

@@ -150,6 +150,9 @@ class RoiValueService {
     double mises      = 0;
     double retours    = 0;
     double sommeCoteG = 0;
+    // ★ PC-10 (BL2-A12) : base du ROI = paris chiffrables sur cote seulement.
+    int    nbChiffrables    = 0;
+    double misesChiffrables = 0;
 
     // ★ A4-4 : nombre de pronostics retenus PAR LE FILTRE et porteurs d'un
     // pari conseillé. C'est exactement la valeur que `nbCourses` avait avant
@@ -179,11 +182,19 @@ class RoiValueService {
 
       nbParisRoi++;
       mises += 1.0;
+      // ★ PC-10 (BL2-A12) : la cote GAGNANT du favori n'est le retour que d'un
+      //   Simple Gagnant. Pour les autres types, le pari est compté (gagné /
+      //   perdu, taux de réussite) mais AUCUN montant n'est fabriqué.
+      final chiffrable = estTypeChiffrableSurCote(p.typePariConseille);
+      if (chiffrable) {
+        nbChiffrables++;
+        misesChiffrables += 1.0;
+      }
 
       final gagne = _estBon(p);
       if (gagne) {
         gagnants++;
-        retours    += cote;
+        if (chiffrable) retours += cote;
         sommeCoteG += cote;
         if (cote >= 8.0) outsiders++;
       } else {
@@ -191,13 +202,17 @@ class RoiValueService {
       }
     }
 
-    final gainNet = retours - mises;
-    final roi     = mises == 0 ? 0.0 : (gainNet / mises) * 100.0;
+    final gainNet = retours - misesChiffrables;
+    final roi     = misesChiffrables == 0
+        ? 0.0
+        : (gainNet / misesChiffrables) * 100.0;
 
     return RoiSummary(
       nbCourses:            nbCoursesPariees,
       nbParisRoi:           nbParisRoi,
       mises:                mises,
+      nbParisChiffrables:   nbChiffrables,
+      misesChiffrables:     misesChiffrables,
       retours:              retours,
       gainNet:              gainNet,
       roi:                  roi,
@@ -270,7 +285,10 @@ class RoiValueService {
         cote:        cote,
         divergence:  divergence,
         gagne:       gagne,
-        retour:      gagne ? cote : 0.0,
+        // ★ PC-10 : pas de « retour » en euros hors Simple Gagnant.
+        retour:      !estTypeChiffrableSurCote(p.typePariConseille)
+            ? null
+            : (gagne ? cote : 0.0),
         explication: gagne
             ? 'Value détectée et validée (${scoreIa.toStringAsFixed(0)}pts, cote ${cote.toStringAsFixed(1)})'
             : 'Value détectée, non validée (cote ${cote.toStringAsFixed(1)})',

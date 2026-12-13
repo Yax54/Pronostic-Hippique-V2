@@ -41,15 +41,15 @@ class RoiTabGlobal extends StatelessWidget {
   // ─── Carte ROI global ──────────────────────────────────────────────────────
 
   Widget _carteRoiGlobal(RoiSummary s) {
-    final roiColor = s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
-    final gainColor = s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final roiColor = !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final gainColor = !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent;
 
     return Container(
       decoration: BoxDecoration(
         color: _card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: (s.roi >= 0 ? Colors.greenAccent : Colors.redAccent)
+          color: (!s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent)
               .withValues(alpha: 0.35),
         ),
       ),
@@ -62,11 +62,11 @@ class RoiTabGlobal extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Expanded(
-                child: Text('ROI global',
+                child: Text('ROI estimé sur cote',
                     style: TextStyle(color: Colors.white70, fontSize: 16))),
               const SizedBox(width: 8),
               Text(
-                '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+                libelleRoiEstime(s),
                 style: TextStyle(
                     color: roiColor,
                     fontSize: 26,
@@ -78,8 +78,8 @@ class RoiTabGlobal extends StatelessWidget {
           // Grille de stats
           _grille([
             _stat('Paris ROI', '${s.nbParisRoi}', Colors.white),
-            _stat('Gain net',
-                '${s.gainNet >= 0 ? '+' : ''}${s.gainNet.toStringAsFixed(2)} €',
+            _stat('Gain net estimé',
+                libelleGainNetEstime(s),
                 gainColor),
             _stat('Gagnants', '${s.gagnants}', Colors.greenAccent),
             _stat('Perdants', '${s.perdants}', Colors.redAccent),
@@ -122,7 +122,7 @@ class RoiTabGlobal extends StatelessWidget {
 
   Widget _ligneDisc(RoiByGroup g) {
     final s        = g.summary;
-    final roiColor = s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final roiColor = !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
     final emoji    = g.label == 'Plat' ? '🏇'
                    : g.label == 'Trot' ? '🐎'
                    : '🏔️';
@@ -151,7 +151,7 @@ class RoiTabGlobal extends StatelessWidget {
             Text('${s.nbParisRoi} paris',
                 style: const TextStyle(color: Colors.white54, fontSize: 14)),
             Text(
-              '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+              libelleRoiEstime(s),
               style: TextStyle(
                   color: roiColor, fontSize: 18,
                   fontWeight: FontWeight.bold),
@@ -199,7 +199,7 @@ class RoiTabGlobal extends StatelessWidget {
     ),
     child: const Text(
       '💡 ROI calculé sur mise virtuelle de 1 € par pari.\n'
-      'Seuls les pronostics avec cote PMU disponible sont inclus.',
+      'Seuls les pronostics avec cote PMU disponible sont inclus.\n$kMentionRoiEstime',
       style: TextStyle(color: Colors.white38, fontSize: 14),
     ),
   );

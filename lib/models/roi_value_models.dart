@@ -43,6 +43,18 @@ class RoiSummary {
   final int    outsidersGagnants;   // gagnants avec coteFavoriPmu >= 8.0
   final double coteMoyenneGagnants; // moyenne des cotes gagnantes
 
+  /// ★ É10 renforcée / PC-10 (BL2-A12) — paris dont le retour peut être
+  /// ESTIMÉ sur une cote : les Simple Gagnant seulement. [retours], [gainNet]
+  /// et [roi] ne portent QUE sur eux. [mises] garde son sens historique (une
+  /// mise virtuelle de 1 € par pari, tous types) et n'est PAS la base du ROI :
+  /// la base est [misesChiffrables].
+  final int    nbParisChiffrables;
+  final double misesChiffrables;
+
+  /// Faux quand aucun pari du périmètre n'est chiffrable : [roi] et [gainNet]
+  /// valent alors 0 par convention et ne doivent pas être affichés.
+  bool get roiChiffrable => nbParisChiffrables > 0;
+
   const RoiSummary({
     required this.nbCourses,
     required this.nbParisRoi,
@@ -55,6 +67,8 @@ class RoiSummary {
     required this.tauxReussite,
     required this.outsidersGagnants,
     required this.coteMoyenneGagnants,
+    this.nbParisChiffrables = 0,
+    this.misesChiffrables = 0,
   });
 
   static const RoiSummary vide = RoiSummary(
@@ -87,7 +101,7 @@ class ValueOpportunity {
   final double   cote;         // coteFavoriPmu ou cotesPmuParNumero[favoriIa]
   final double   divergence;   // scoresCriteres[favoriIa].divergence (0-100)
   final bool     gagne;        // estBonConseil
-  final double   retour;       // cote si gagné, 0 sinon
+  final double?  retour;       // ★ PC-10 : cote si gagné, 0 sinon ; null si le type n'est pas chiffrable sur cote
   final String   explication;
 
   const ValueOpportunity({
@@ -161,3 +175,37 @@ class OutsiderAnalyse {
     required this.commentaire,
   });
 }
+
+// ─── ★ É10 renforcée / PC-10 (BL2-A12) — ce qui est chiffrable sur une cote ──
+//
+// AVANT : `retours += cote du favori` pour TOUS les types de pari. Un Simple
+// Placé, un Couplé, un Tiercé gagnés étaient crédités de la cote GAGNANT du
+// favori, qui n'a aucun rapport avec leur dividende. Le ROI et le gain net
+// affichés hors Simple Gagnant n'avaient pas de sens financier.
+//
+// APRÈS : seul le Simple Gagnant est chiffré, et il l'est comme une
+// ESTIMATION (la cote lue avant la course n'est pas le rapport définitif).
+// Les autres types gardent leur décompte gagnés / perdus et leur taux de
+// réussite ; leur montant est déclaré « non chiffrable ».
+//
+// NON FAIT ICI : le branchement sur les rapports officiels
+// (`finance_simulateur_officiel.dart`), qui chiffrerait tous les types.
+
+/// Vrai si le retour d'un pari de ce type peut être estimé par la cote du
+/// cheval joué.
+bool estTypeChiffrableSurCote(String? typePari) => typePari == 'Simple Gagnant';
+
+String libelleRoiEstime(RoiSummary s) => s.roiChiffrable
+    ? '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%'
+    : 'non chiffrable';
+
+String libelleGainNetEstime(RoiSummary s) => s.roiChiffrable
+    ? '${s.gainNet >= 0 ? '+' : ''}${s.gainNet.toStringAsFixed(2)} €'
+    : 'non chiffrable';
+
+const String kMentionRoiEstime =
+    "ROI et gain net ESTIMÉS, sur les Simple Gagnant seulement : retour = cote "
+    "du cheval lue avant la course, qui n'est pas le rapport définitif. Les "
+    "autres types de pari (Placé, Gagnant+Placé, Couplé, Tiercé, Quarté+, "
+    "Quinté+) ne sont pas chiffrés : leur rapport ne se déduit pas d'une cote. "
+    "Leur taux de réussite reste affiché.";

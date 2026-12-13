@@ -61,7 +61,7 @@ class RoiTabTypePari extends StatelessWidget {
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0
         ? Colors.white24
-        : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+        : !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -105,7 +105,7 @@ class RoiTabTypePari extends StatelessWidget {
               child: Text(
                 s.nbParisRoi == 0
                     ? 'N/A'
-                    : '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+                    : libelleRoiEstime(s),
                 style: TextStyle(
                     color: roiColor, fontSize: 16,
                     fontWeight: FontWeight.bold),
@@ -121,9 +121,9 @@ class RoiTabTypePari extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text(
-                  'Gain net : ${s.gainNet >= 0 ? '+' : ''}${s.gainNet.toStringAsFixed(2)} €',
+                  'Gain net estimé : ${libelleGainNetEstime(s)}',
                   style: TextStyle(
-                      color: s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
+                      color: !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
                       fontSize: 14),
                 ),
                 if (s.coteMoyenneGagnants > 0)
@@ -147,7 +147,7 @@ class RoiTabTypePari extends StatelessWidget {
     ),
     child: const Text(
       '💡 Mise virtuelle 1 € par pari. '
-      'Seuls les types avec cote PMU disponible sont inclus dans le ROI.',
+      'Seuls les types avec cote PMU disponible sont inclus.\n$kMentionRoiEstime',
       style: TextStyle(color: Colors.white38, fontSize: 14),
     ),
   );

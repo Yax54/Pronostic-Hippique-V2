@@ -501,31 +501,31 @@ class _OffscreenTabContent extends StatelessWidget {
       ...parDisc.map((g) => _ligneDisc(g)),
       const SizedBox(height: 24),
       _noteBasPage('💡 ROI calculé sur mise virtuelle de 1 € par pari.\n'
-          'Seuls les pronostics avec cote PMU disponible sont inclus.'),
+          'Seuls les pronostics avec cote PMU disponible sont inclus.\n$kMentionRoiEstime'),
     ];
   }
 
   Widget _carteRoiGlobal(RoiSummary s) {
     const gold     = Color(0xFFFFD700);
-    final roiColor  = s.roi  >= 0 ? Colors.greenAccent : Colors.redAccent;
-    final gainColor = s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final roiColor  = !s.roiChiffrable ? Colors.white38 : s.roi  >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final gainColor = !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent;
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: (s.roi >= 0 ? Colors.greenAccent : Colors.redAccent)
+          color: (!s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent)
               .withValues(alpha: 0.35),
         ),
       ),
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          const Text('ROI global',
+          const Text('ROI estimé sur cote',
               style: TextStyle(color: Colors.white70, fontSize: 16)),
           Text(
-            '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+            libelleRoiEstime(s),
             style: TextStyle(color: roiColor, fontSize: 26,
                 fontWeight: FontWeight.bold),
           ),
@@ -533,8 +533,8 @@ class _OffscreenTabContent extends StatelessWidget {
         const Divider(color: Colors.white12, height: 20),
         _grille2col([
           _stat('Paris ROI',     '${s.nbParisRoi}',          Colors.white),
-          _stat('Gain net',
-              '${s.gainNet >= 0 ? '+' : ''}${s.gainNet.toStringAsFixed(2)} €',
+          _stat('Gain net estimé',
+              libelleGainNetEstime(s),
               gainColor),
           _stat('Gagnants',      '${s.gagnants}',            Colors.greenAccent),
           _stat('Perdants',      '${s.perdants}',            Colors.redAccent),
@@ -569,7 +569,7 @@ class _OffscreenTabContent extends StatelessWidget {
 
   Widget _ligneDisc(RoiByGroup g) {
     final s       = g.summary;
-    final roiColor = s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+    final roiColor = !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
     final emoji   = g.label == 'Plat' ? '🏇'
                   : g.label == 'Trot' ? '🐎' : '🏔️';
     return Container(
@@ -596,7 +596,7 @@ class _OffscreenTabContent extends StatelessWidget {
             Text('${s.nbParisRoi} paris',
                 style: const TextStyle(color: Colors.white54, fontSize: 14)),
             Text(
-              '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+              libelleRoiEstime(s),
               style: TextStyle(color: roiColor, fontSize: 18,
                   fontWeight: FontWeight.bold),
             ),
@@ -618,7 +618,7 @@ class _OffscreenTabContent extends StatelessWidget {
       ...groupes.map((g) => _ligneType(g)),
       const SizedBox(height: 16),
       _noteBasPage('💡 Mise virtuelle 1 € par pari. '
-          'Seuls les types avec cote PMU disponible sont inclus dans le ROI.'),
+          'Seuls les types avec cote PMU disponible sont inclus.\n$kMentionRoiEstime'),
     ];
   }
 
@@ -635,7 +635,7 @@ class _OffscreenTabContent extends StatelessWidget {
   Widget _ligneType(RoiByGroup g) {
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0 ? Colors.white24
-        : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
+        : !s.roiChiffrable ? Colors.white38 : s.roi >= 0 ? Colors.greenAccent : Colors.redAccent;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -665,7 +665,7 @@ class _OffscreenTabContent extends StatelessWidget {
           Expanded(flex: 2,
             child: Text(
               s.nbParisRoi == 0 ? 'N/A'
-                  : '${s.roi >= 0 ? '+' : ''}${s.roi.toStringAsFixed(1)}%',
+                  : libelleRoiEstime(s),
               style: TextStyle(color: roiColor, fontSize: 16,
                   fontWeight: FontWeight.bold),
               textAlign: TextAlign.right,
@@ -676,9 +676,9 @@ class _OffscreenTabContent extends StatelessWidget {
           const SizedBox(height: 6),
           Row(children: [
             Text(
-              'Gain net : ${s.gainNet >= 0 ? '+' : ''}${s.gainNet.toStringAsFixed(2)} €',
+              'Gain net estimé : ${libelleGainNetEstime(s)}',
               style: TextStyle(
-                  color: s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
+                  color: !s.roiChiffrable ? Colors.white38 : s.gainNet >= 0 ? Colors.greenAccent : Colors.redAccent,
                   fontSize: 14),
             ),
             const SizedBox(width: 16),
@@ -777,7 +777,7 @@ class _OffscreenTabContent extends StatelessWidget {
             _kv('Cote',     v.cote.toStringAsFixed(1),           Colors.white70),
             _kv('Diverg.',  v.divergence.toStringAsFixed(0), purple),
             if (v.gagne)
-              _kv('Retour', '+${v.retour.toStringAsFixed(2)} €', couleur),
+              _kv('Retour estimé', v.retour == null ? 'non chiffrable' : '+${v.retour!.toStringAsFixed(2)} €', couleur),
           ],
         ),
         const SizedBox(height: 6),
