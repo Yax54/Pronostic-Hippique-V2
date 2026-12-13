@@ -20,6 +20,8 @@
 //   RO-05  sélection IA trop courte : indéterminé, jamais complétée ;
 //   RO-06  Simple Placé 3e sur 7 déclarés : « bon conseil » pour l'IA, NON
 //          payé par le PMU (écart mesuré, critère de l'IA non modifié) ;
+//   RO-06b pari conseillé mais NON OFFERT sur la course (Couplé Placé dans un
+//          champ de 7 : seul le Couplé Ordre est publié) : indéterminé ;
 //   RO-07  onglet Vue globale : ce qui est affiché ;
 //   RO-08  onglet Type de pari : ce qui est affiché ;
 //   RO-09  écran complet : bouton « Récupérer », puis ROI officiel affiché.
@@ -256,6 +258,29 @@ void main() {
     expect(s.tauxReussite, closeTo(100.0, 1e-9),
         reason: 'taux de réussite affiché : 100 % ; ROI officiel : −100 %');
     expect(svc.bilanOfficiel(kFiltres).roi, closeTo(-100.0, 1e-9));
+  }, timeout: delai);
+
+  test('RO-06b — pari non offert sur la course : indéterminé, pas perdu',
+      () async {
+    final types = (json.decode(rapportsAuthentiques('15112026', 2, 2)!) as List)
+        .map((b) => (b as Map)['typePari'])
+        .toSet();
+    expect(types.contains('E_COUPLE_PLACE'), isFalse,
+        reason: 'témoin : aucun rapport Couplé Placé publié sur R2C2');
+    expect(types.contains('E_COUPLE_ORDRE'), isTrue, reason: 'témoin');
+    await amorcerMemoireEtDepotVides([
+      // Arrivée 3-1-2 : les deux premiers du classement IA sont 1er et 2e.
+      _p('15112026', 2, 2, 'Couplé Placé', [3, 1, 2, 6, 7, 4]),
+    ]);
+    await sousCapturesAuthentiques(
+        () async => svc.completerRapportsOfficiels(kFiltres));
+    final r = svc.parisOfficiels(kFiltres).single;
+    expect(r.sort, SortPariSimule.nonDeterminee,
+        reason: 'aucun rapport de ce type : ni gain inventé, ni perte');
+    expect(svc.bilanOfficiel(kFiltres).misesEngagees, 0.0);
+    // La mémoire IA, elle, compte ce conseil comme réussi.
+    final p = IaMemoryService.instance.pronostics.single;
+    expect(IaMemoryService.instance.estBonConseil(p, 'Couplé Placé'), isTrue);
   }, timeout: delai);
 
   testWidgets('RO-07 — Vue globale : ROI officiel affiché', (tester) async {

@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
 import 'package:pronostic_hippique/services/ia_archive_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
@@ -231,3 +232,38 @@ List<int> arriveeAuthentique(String date, int r, int c) => <int>[
       for (final g in (courseDuProgramme(date, r, c)!['ordreArrivee'] as List))
         ...(g as List).cast<int>(),
     ];
+
+/// Inscrit dans L0 (arrivées officielles) les arrivées AUTHENTIQUES des courses
+/// données, avec leur `nombreDeclaresPartants`. À appeler après
+/// [amorcerMemoireEtDepotVides].
+Future<void> amorcerArriveesOfficielles(
+    String date, List<(int, int)> courses) async {
+  final l0 = ArriveeOfficielleService.instance;
+  l0.viderMemoireSeulement();
+  await l0.charger();
+  for (final (r, c) in courses) {
+    final co = courseDuProgramme(date, r, c)!;
+    final e = await l0.enregistrer(EntreeArrivee(
+      courseKey: 'R${r}C${c}_$date',
+      rangs: <List<int>>[
+        for (final g in co['ordreArrivee'] as List) (g as List).cast<int>(),
+      ],
+      declares: (co['nombreDeclaresPartants'] as num).toInt(),
+    ));
+    if (!e.succes) throw StateError('L0 : écriture refusée pour R${r}C$c');
+  }
+}
+
+/// Numéros payés au Simple Placé, lus dans la capture authentique.
+Set<int> placesPayeesAuthentiques(String date, int r, int c) {
+  final blocs = json.decode(rapportsAuthentiques(date, r, c)!) as List;
+  for (final b in blocs.cast<Map>()) {
+    if (b['typePari'] == 'E_SIMPLE_PLACE') {
+      return <int>{
+        for (final x in (b['rapports'] as List).cast<Map>())
+          int.parse('${x['combinaison']}'.trim()),
+      };
+    }
+  }
+  return <int>{};
+}
