@@ -32,7 +32,9 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 | Mes Paris : places payées au Simple Placé selon les inscrits (2 de 4 à 7, 3 à partir de 8) ; même règle pour le Placé du Gagnant+Placé ; rang lu sur les groupes en cas de dead-heat | `0f7a288` | défaut reproduit sur l'écran réel (3 échecs sur 7), puis PL-01…07 et VP-01…05 |
 | Alertes de résultat : Simple Placé décidé par le rapport `E_SIMPLE_PLACE` publié et chiffré au rapport du cheval joué | `111a3f4` | défaut reproduit par le point d'entrée public (3 échecs sur 4), puis AS-01…04 |
 | PC-10 (BL2-A12, BL2-A19) : ROI et gain net chiffrés sur les Simple Gagnant seulement, présentés comme estimation ; « non chiffrable » ailleurs | `1a4e808` | A4-4-T9 corrigé, T9b, RW-01…03 |
-| NA-19 : tests de widget de la vraie feuille de pari ; débordement de la rangée du badge (régression de NA-19) corrigé | voir `git log` | BS-01…05 |
+| NA-19 : tests de widget de la vraie feuille de pari ; débordement de la rangée du badge (régression de NA-19) corrigé | `1820b49` | BS-01…05 |
+| Feuille de pari : mise présélectionnée par le score IA supprimée (arbitrage rendu) ; mise de départ = valeur initiale du champ, identique pour tous les chevaux | `a75181a` | défaut reproduit (score 92 → 20 €, score 35 → 2 €), BS-06 |
+| PC-10, second temps : ROI aux rapports officiels pour tous les types ; effectifs corrigés (ROI/Value et Laboratoire) ; libellés rectifiés | `4fdf3ec` | défaut d'effectif reproduit (3 échecs sur 3), EF-01…04, RO-01…09 ; 23 fichiers, `+406`, EXIT=0 |
 
 ### Ce que ces lots ne font pas
 
@@ -48,22 +50,54 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
   (trois premiers de l'arrivée) est conservé tel quel ; aucun gain n'est alors
   chiffré. La composante Placé du Gagnant+Placé de cette voie reste couverte
   par la garde P3 (aucune écriture financière).
-- PC-10 : le branchement sur les rapports officiels
-  (`finance_simulateur_officiel.dart`) n'est **pas** fait. Le ROI du Simple
-  Gagnant reste une estimation sur la cote lue avant la course. Le ROI du
-  Laboratoire (`simulation_service.dart`) n'a pas été touché.
+- PC-10 (`4fdf3ec`) — limites :
+  - le ROI officiel ne lit que les résultats officiels **conservés**. Le dépôt
+    n'est alimenté que par la chaîne financière (simulations du backtesting,
+    gains tardifs) et, désormais, par le bouton « Récupérer » de l'écran ROI
+    (une tentative par course, 40 courses par demande). Sans cela un pari est
+    **indéterminé**, hors mises et hors ROI ;
+  - la sélection chiffrée est la combinaison **unitaire** des premiers du
+    classement IA, dans l'ordre de l'IA, à 1 € (1 € + 1 € en Gagnant+Placé).
+    Ce n'est pas un ticket réellement joué, ni un champ réduit ;
+  - Quinté+ trouvé dans l'ordre quand le rapport publie « Ordre » et « Ordre +
+    Tirelire » : le moteur refuse de choisir, le pari est indéterminé (RO-04) ;
+  - « payé par le PMU » et « bon conseil » de l'IA ne coïncident pas pour les
+    paris à plusieurs chevaux ni pour le Placé en petit champ (RO-06) : le taux
+    de réussite et le ROI officiel ne portent pas sur le même critère ; c'est
+    dit dans la note de l'écran ;
+  - dans les tests, `/participants` est reconstitué à partir de l'arrivée
+    authentique (aucune capture de ce point d'accès pour ces courses) ; rapports
+    et programme sont des captures authentiques servies telles quelles ;
+  - aucune mesure sur les données réelles de l'utilisateur : la part de paris
+    réellement chiffrables sur son appareil n'est pas connue.
+- **Rectification d'une affirmation du lot `1a4e808`.** Ce lot présentait le
+  chiffre du Simple Gagnant comme une « estimation sur la cote lue avant la
+  course ». C'était faux : `cotesPmuParNumero` est rempli après la course depuis
+  le rapport `E_SIMPLE_GAGNANT`, c'est le dividende définitif du gagnant
+  (349 blocs sur 349 des captures n'ont qu'une ligne). Conséquence non vue
+  alors : un favori battu n'avait aucune « cote » et sortait du décompte.
+  Libellés et attendus de libellé (RW-01…03) corrigés dans `4fdf3ec`.
 - Feuille de pari : à 360 px avec la police de test, des débordements
   antérieurs à NA-19 subsistent ailleurs que sur les rangées de badge ; ils
   sont relevés par BS-05, pas corrigés.
 
-### Arbitrage en attente (aucune modification faite)
+### Arbitrages rendus et exécutés
 
-- **Mise présélectionnée par le score** (`bet_bottom_sheet.dart`, `initState`) :
-  20 € si score ≥ 80, 10 € si ≥ 65, 5 € si ≥ 50, sinon 2 €. Paliers différents
-  de ceux de `miseSuggeree` (60 / 75 / 88, multiplicateurs de la mise
-  habituelle). Aucun libellé ne l'annonce à l'écran. Le score n'est pas une
-  probabilité de gain. Remplacer cette valeur par une autre serait inventer une
-  règle de mise : décision de l'utilisateur.
+- Mise présélectionnée par le score : supprimée (`a75181a`), sans nouveau barème.
+- A4-4-T9 : attendu corrigé (`1a4e808`), preuves du défaut initial conservées.
+
+### Sécurité (hors dépôt, rien n'est commité)
+
+- Clé de signature Android : `android/release-key.jks` + `android/key.properties`
+  (non suivis, ignorés, absents de l'historique, droits 600). Copies en clair et
+  huit archives locales qui la contiennent : recensées dans
+  `/home/user/journaux/SECURITE_inventaire_cle_signature_dans_archives_20261213.log`.
+  Rien n'a été supprimé.
+- Sauvegarde chiffrée : script `/home/user/scripts_intervention/sauvegarde_cle_signature.sh`
+  éprouvé avec des clés jetables. **Aucune archive définitive n'existe** : il
+  faut une clé publique de l'utilisateur (OpenPGP ou RSA PEM).
+- Port 5060 : serveur arrêté. Jeton : l'expiration de l'ancien n'est pas
+  constatée ; à vérifier avant toute publication.
 
 ## Limites déclarées des lots commités
 
@@ -80,12 +114,16 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 
 ## Reste à faire (ordre de reprise)
 
-1. PC-10, second temps : branchement du ROI sur le simulateur officiel ; ROI
-   du Laboratoire.
-2. Mise présélectionnée par score : arbitrage ci-dessus.
-3. Fin de PC-08, moteur de résolution des gains, distinction gains théoriques /
-   simulés / réels ; fourchettes Tiercé/Quarté/Quinté sans source.
-4. Recensement des tickets réels touchés par les deux défauts du Simple Placé.
+1. `ia_memory_service.dart` l. 6256-6261 (protégé) : Simple Placé et
+   Gagnant+Placé « réussis » dès le rang 3 quel que soit le nombre d'inscrits.
+   Écart déjà mesuré côté ROI (RO-06). Reste : mesurer l'effet sur les
+   statistiques et sur l'apprentissage des seuils, variante isolée, arbitrage.
+2. Recensement des tickets réels touchés par les deux défauts du Simple Placé ;
+   procédure de régularisation soumise à validation ; centralisation des
+   autres consommateurs de la règle « placé ».
+3. Fin de PC-08 : fourchettes Tiercé/Quarté/Quinté et « facteur cote » sans
+   source ; outils d'audit des gains.
+4. Clé de signature : archive chiffrée dès réception d'une clé publique.
 5. PC-11 (BL2-A05, A07, A20), PC-15, PC-19, trois modes, quatre références.
 6. PC-04, 05, 06, 07, 14, 20 ; NA-20.
 7. PC-16 ; fin d'É10 ; É11 ; É12 ; PC-12.
