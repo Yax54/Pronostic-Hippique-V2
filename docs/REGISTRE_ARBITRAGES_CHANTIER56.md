@@ -4366,4 +4366,39 @@ n'est pas offert. Le ROI officiel classe alors le pari « indéterminé »
 mesurée. La cascade décide de ce que l'IA conseille : toute modification
 relève d'un arbitrage, elle n'a pas été touchée.
 
+### ARB-57.7 — Complément du 13/12/2026 : étude mathématique
+
+`[MESURÉ]` sur 2 534 courses à dividendes officiels (`docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md`, §11 ; journaux `30_apprentissage.log` D5 et `50_seuils_arb57.log` D9).
+
+- La règle « 2 places de 4 à 7 inscrits, 3 à partir de 8 » donne le nombre de dividendes publiés dans 2 522 courses sur 2 522 hors ex æquo.
+- Règle actuelle (rang ≤ 3) : 30 favoris comptés bons à tort, aucun dans l'autre sens ; taux surestimé de 1,18 point tous champs confondus, de 14,0 points dans les champs de 4 à 7 inscrits.
+- Effectifs inconnus : au moins 8 partants analysés ⇒ trois places payées, sans ambiguïté (90,4 % des courses). En dessous, aucun verdict : jamais de repli sur « rang ≤ 3 ».
+- Pas de correction rétroactive des seuils ni des poids (donnée manquante, ajustements bornés donc non soustractibles, mémoire tronquée, second apprentissage interdit).
+- Ordre de grandeur : la boucle des seuils ne peut de toute façon pas atteindre ses cibles avec le score affiché comme variable (§10.3 du même document) ;
+  corriger le verdict rend la mesure exacte, pas la boucle fonctionnelle. Voir ARB-A11.
+
+Recommandation inchangée : option B (règle réglementaire, abstention si l'effectif est indéterminable), prospective, avec date de rupture. **Toujours en attente de décision.**
+
 **Fin ARB-57 (en attente).**
+
+---
+
+## Arbitrages ouverts par la recherche mathématique du 13/12/2026
+
+**Statut : `[EN ATTENTE DE DÉCISION]`. Rien n'est appliqué.** Détail, mesures et options : `docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md`, §16.
+
+| Réf. | Objet | Recommandation |
+|---|---|---|
+| ARB-A11 | Seuils comparés au score affiché, qui croît avec la taille du champ | décider sur la probabilité `softmax(β·C)` |
+| ARB-RM4 | Cibles des seuils (30 %, 50 %…) hors d'atteinte | à recaler après ARB-A11 |
+| ARB-A6 | Règle d'apprentissage des 19 poids | estimation par vraisemblance (V6) après confirmation sur une seconde période ; ne pas corriger les dénominateurs seuls |
+| ARB-A6 bis | Non-partants comptés perdants | les exclure, prospectif |
+| ARB-A7 | Musique : suffixes d'obstacle ignorés, jeton `0` ignoré | variante V-M3 |
+| ARB-A8 | ELO : point neutre à 1 600 pour une valeur initiale de 1 500 | centrer sur 1 500 |
+| ARB-A4 | Divergence présentée comme détecteur de valeur | retirer ce libellé ; aucune formule de remplacement démontrée |
+| ARB-A5 | Critère discipline = « a déjà couru cette distance » | indifférent pour le pronostic |
+| ARB-RM1 | `poidsRel` orienté à l'envers en galop | neutraliser |
+| ARB-RM2 | Mouvement de cote compté en plus de la cote | à instruire avec des relevés horodatés (PC-21) |
+| ARB-RM3 | Cinq champs externes à effet établi à score donné | λ = 0 maintenu ; seconde période d'abord |
+
+**Fin des arbitrages de la recherche mathématique (en attente).**

@@ -37,6 +37,7 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
 | PC-10, second temps : ROI aux rapports officiels pour tous les types ; effectifs corrigés (ROI/Value et Laboratoire) ; libellés rectifiés | `4fdf3ec` | défaut d'effectif reproduit (3 échecs sur 3), EF-01…04, RO-01…09 ; 23 fichiers, `+406`, EXIT=0 |
 | Mémoire IA, places payées : écart mesuré par `analyseJourneeComplete` ; règle protégée non modifiée ; variante réglementaire isolée, non branchée | `9006b74` | MP-01…07 ; RO-06b |
 | Tickets Placé déjà enregistrés : recensement en lecture seule ; onglet « Audit IA → 🎫 Paris Placé » ; arbitrage ARB-57 ouvert | `8877d54` | RT-01…09 ; groupe de 9 fichiers, `+50`, EXIT=0 |
+| Recherche mathématique (PC-14, PC-04, PC-05, PC-06, PC-07, PC-20, NA-20, sections A à F) : corpus admissible de 2 534 courses rejoué dans le producteur et le moteur réels ; variantes mesurées hors production ; **aucun mécanisme protégé modifié, rien d'activé** ; document `docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md` | `484735c`, `b3b1d3c`, `2c5ff07` et suivant | journaux `outils/recherche_math/resultats/` ; fidélité au moteur 1,8·10⁻¹³ ; VM-01…18 (`+18`) |
 
 ### Ce que ces lots ne font pas
 
@@ -129,7 +130,10 @@ complète jouée (copie figée de `b744175`, sans contexte Git) a rendu
    source ; outils d'audit des gains.
 4. Clé de signature : archive chiffrée dès réception d'une clé publique.
 5. PC-11 (BL2-A05, A07, A20), PC-15, PC-19, trois modes, quatre références.
-6. PC-04, 05, 06, 07, 14, 20 ; NA-20.
+6. PC-04, 05, 06, 07, 14, 20 ; NA-20 : **étude faite** (`docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md`). Restent les arbitrages du §16 de ce document
+   (ARB-A11 seuils en probabilité, ARB-RM4 cibles, ARB-A6 apprentissage et non-partants, ARB-57, ARB-A7 musique, ARB-A8 ELO, ARB-A4, ARB-A5, ARB-RM1, RM2, RM3)
+   puis leur intégration. Variantes Dart isolées prêtes : `lib/services/recherche/variantes_mathematiques.dart`. Travaux non terminés : §18 du même document.
+   Constat annexe RM-02 à corriger : `CAEN` et `CROISE LAROCHE` écartés à tort par `_estHippodromeFrancais` (80 courses sur 2 614 jamais chargées).
 7. PC-16 ; fin d'É10 ; É11 ; É12 ; PC-12.
 8. Documentation officielle (FS-04, NA-16, NA-08, PC-21, PC-09, E10-06/07, NA-19).
 9. Validation finale : analyse globale + UNE suite complète dans le vrai dépôt.

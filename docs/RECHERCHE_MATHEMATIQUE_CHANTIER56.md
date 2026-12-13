@@ -44,8 +44,9 @@ Conséquences :
 1. Les critères tirés de la musique, des gains et de l'historique sont admissibles. `[MESURÉ]`
 2. La cote de référence finale est celle d'environ T−30 min. Elle est admissible pour un pronostic émis à T−30 ou après,
    **pas pour un pronostic du matin** : toute mesure ci-dessous qui contient la cote vaut « pronostic à T−30 ». `[MESURÉ]` (L5 : elle bouge jusque-là)
-3. En production, `zone_turf_service.dart:1676-1683` lit d'abord la cote directe, puis la référence. Sur une course passée, la cote directe est
-   postérieure au départ : tout rejeu, backtest ou Laboratoire fait sur des courses terminées contient la cote finale. `[MESURÉ]` par lecture + L2
+3. En production, `zone_turf_service.dart:1676-1683` lit d'abord la cote directe, puis la référence. Avant la course, la cote directe est un relevé en cours
+   (témoin du 13/12 : présente pour 252 partants sur 281, relevé vieux de 4,7 min en médiane) : elle est admissible. Sur une course passée, elle est
+   postérieure au départ : tout rejeu, backtest ou Laboratoire qui **recalcule** les notes d'une course terminée contient la cote finale. `[MESURÉ]` par lecture + L2
 
 **Découpage.** Apprentissage : jours 0 à 47 (01/10 → 17/11, 1 687 courses). Épreuve : jours 48 à 71 (18/11 → 11/12, 847 courses, 787 à cote admissible).
 Fixé avant toute mesure, jamais déplacé. Intervalles à 95 % par rééchantillonnage des **journées** (les courses d'un même jour ne sont pas indépendantes).
@@ -243,6 +244,7 @@ Lecture :
 
 **Rectification de l'expertise (NA-04, C-3).** Dans le chemin réel du producteur, le « record » n'est pas une réduction kilométrique :
 `zone_turf_service.dart:4236-4250` multiplie la meilleure réduction (à distance strictement identique) par la distance de la course et écrit un **temps total**.
+Les valeurs mesurées le confirment dans toutes les disciplines (tableau ci-dessous : 115 à 280 secondes en médiane, jamais 70 à 80).
 `distance / record` est donc bien une vitesse en m/s. **Il n'y a pas d'erreur d'unité.** L'anomalie vient des paliers.
 
 | Discipline | Record médian (s) | Vitesse médiane (m/s) | Record présent | Valeurs de G quand il est présent |
@@ -277,19 +279,20 @@ Les fonctions forme, constance et victoires ont été réécrites en Python ; é
 
 | Constat | Effectif |
 |---|---|
-| Performances ignorées par l'expression actuelle (ni lues ni comptées) | 7 503 (3,2 %) : suffixe `s` 5 909, `c` 955, `h` 466 (codes `T`, `R`), divers 173 |
+| Performances ignorées par l'expression actuelle (ni lues ni comptées) | 7 503 (3,2 %) : place + `s` 4 944 ; place + `c` 812 ; `A` + `s`/`c` 394 ; code `T` 679 ; code `J` 455 ; `0s` 131 ; divers 88 (`21_controles_musique_v3.log`) |
 | … selon la course du jour | steeple 4 030, haies 2 032, cross 1 105, plat 257, trot 79 |
 | **Jetons `0`** (place au-delà de la 9ᵉ), traités comme non-partant et **ignorés** | **26 849 (11,3 %)** |
 
 - NA-07 confirmé : pour un cheval d'obstacle, les courses de steeple et de cross ne comptent pas.
 - **Anomalie nouvelle (RM-01).** `_parserMusique` range `0a`, `0p`… dans le groupe « non-partant » et les ignore. Or `0` signifie « arrivé au-delà de la 9ᵉ place » :
-  contrôle L3, le premier jeton vaut 0 exactement quand la dernière place antérieure est ≥ 10 (25 850 concordances sur 25 965). Une contre-performance
-  est donc effacée de la forme au lieu d'être comptée. 42,7 % des notes de forme en sont modifiées.
+  sur 1 742 musiques commençant par `0`, la dernière course antérieure de l'historique détaillé porte une place ≥ 10 dans 1 636 cas, < 10 dans 8, aucune place chiffrée dans 98
+  (`21_controles_musique_v3.log`). Une contre-performance est donc effacée de la forme au lieu d'être comptée. 42,7 % des notes de forme en sont modifiées.
+- Les codes `J`, `G`, `U`, `C`, `E` (502 performances) restent ignorés par toutes les variantes : leur sens n'a pas été vérifié.
 
 | Variante | Forme, toutes courses | Forme, obstacle (351) | Constance, toutes | Constance, obstacle |
 |---|---|---|---|---|
 | Actuel | 0,609 [0,596 ; 0,620] | 0,623 [0,589 ; 0,657] | 0,612 | 0,605 |
-| V-M1 : suffixes `s c o`, codes `T R` acceptés | 0,612 | **0,647** [0,615 ; 0,678] | 0,615 | 0,628 |
+| V-M1 : suffixes `s c o` acceptés ; codes `T`, `R` comptés comme incidents | 0,612 | **0,647** [0,615 ; 0,678] | 0,615 | 0,628 |
 | V-M2 : `0` = 10ᵉ place | 0,618 [0,607 ; 0,630] | 0,631 | 0,619 | 0,609 |
 | **V-M3 : V-M1 + V-M2** | **0,620** [0,609 ; 0,630] | 0,644 | **0,623** | **0,634** |
 
@@ -473,13 +476,13 @@ ne sont pas rejouées ; les corrélations servant au gel sont recalculées tous 
 | distSpec | 5,82 % | 12,26 % | 12,24 % | [0,5 ; 18] | 51,1 | −0,084 |
 | gains | 10,99 % | 4,04 % | 4,06 % | [4 ; 40] plancher | 58,9 | −0,109 |
 | record | 8,45 % | 3,03 % | 3,04 % | [3 ; 35] plancher | 51,7 | −0,099 |
-| les 13 autres | 39,2 % | 6,8 % | 6,8 % | tous au plancher | 12 à 68 | −0,011 à −0,129 |
+| les 13 autres | 39,2 % | 7,7 % | 7,7 % | tous à 0,02 point de leur plancher | 12 à 68 | −0,011 à −0,129 |
 
 - **Les 19 discriminations moyennes sont négatives** (NA-06 confirmé sur données réelles). Leur corrélation avec la note moyenne du critère est **−0,909** :
   le signal d'apprentissage mesure d'abord le niveau moyen de la note, pas son lien avec l'arrivée. Sa corrélation avec le pouvoir prédictif réel est 0,704.
-- **En moins de 24 jours les poids sont en butée et n'en bougent plus** : cote au plafond, 15 critères au plancher. Variation quotidienne des poids : 0,48 point en seconde moitié.
+- **En moins de 24 jours les poids sont en butée et n'en bougent plus** : cote au plafond, 15 critères à moins de 0,1 point de leur plancher. Variation quotidienne des poids : 0,48 point en seconde moitié.
   L'état final est fixé par les bornes de la projection, pas par les données.
-- Gel par corrélation : déclenché 2 470 fois, toujours sur la paire forme/constance (r = 0,876 tous chevaux confondus).
+- Gel par corrélation : 2 470 gels appliqués ; en fin de rejeu la seule paire au-dessus de 0,85 est forme/constance (r = 0,876 tous chevaux confondus).
 - Poids par discipline (fenêtre de 20 courses, sans mémoire) : ils restent mobiles et diffèrent d'une discipline à l'autre (plat : forme 6,7 %, gains 17,7 %, cote 38,6 % ; monté : forme 21,0 %, cote 25,7 %).
 
 **Effet sur le pronostic** (épreuve, 847 courses) :
@@ -513,8 +516,9 @@ ne sont pas rejouées ; les corrélations servant au gel sont recalculées tous 
 1. **La règle actuelle améliore le pronostic par rapport aux poids par défaut**, de façon établie (+3,07 points). L'apprentissage existant ne doit donc pas être présenté comme nuisible.
 2. Elle y parvient par un effet de bord : le biais d'échelle favorise les critères de note moyenne basse, et la cote (moyenne 25) est aussi le critère le plus informatif et le plus sous-pondéré au départ.
    C'est un état de butée heureux, pas un réglage appris : il ne peut plus évoluer et ne dépend plus des résultats.
-3. **Corriger seulement les dénominateurs (V3) dégrade le résultat**, de façon établie (−2,24 points). `[MESURÉ]` La correction rend le signal fidèle au pouvoir prédictif (corrélation 0,954)
-   mais toutes les discriminations deviennent positives, tous les poids montent ensemble et la projection les ramène près de leur point de départ. **Variante écartée** :
+3. **Corriger seulement les dénominateurs (V3) dégrade le résultat**, de façon établie (−2,24 points). `[MESURÉ]` La correction rend le signal fidèle au pouvoir prédictif (corrélation 0,954) ;
+   17 discriminations sur 19 deviennent positives, les poids montent ensemble et la projection les renormalise. État final (`21_controles_musique_v3.log`) : cote 29,2 % au lieu de 40 % ;
+   record 11,3 %, victoires 8,5 %, divergence 7,6 % ; constance au plancher (3 %) parce que le gel par corrélation la bloque pendant que les autres montent. **Variante écartée** :
    la correction « évidente » de NA-06 ne doit pas être appliquée isolément.
 4. Un gradient vrai (V5) fait mieux que la règle actuelle sur la log-loss et la concordance, mais au pas actuel il est instable (26 points de poids déplacés par jour).
 5. **La meilleure variante mesurée est V6** : chaque jour, estimer les 19 coefficients par maximum de vraisemblance (logit conditionnel pénalisé) sur tout l'historique antérieur,
@@ -671,8 +675,8 @@ Fichiers : `ia_memory_service.dart:3901` (`enregistrerResultat`) et `:4472` — 
 
    Essayer des curseurs jusqu'à voir un gain fabrique ce gain. Sur 50 courses, le « meilleur » réglage n'est pas meilleur une fois sur deux.
 
-5. *Pas de séparation entre apprentissage et expérimentation.* Le Laboratoire évalue sur les pronostics mêmes qui ont servi à régler les poids, et propose d'appliquer le réglage retenu.
-   Toute mesure y est optimiste.
+5. *Pas de séparation entre apprentissage et expérimentation.* Le Laboratoire évalue sur les pronostics de la mémoire, ceux-là mêmes qui ont servi à régler les poids. `[DÉRIVÉ]` par lecture de `simulation_service.dart`.
+   Un réglage choisi et mesuré sur le même jeu est optimiste (point 4).
 
 6. *ROI simulé.* Mesurable seulement avec les dividendes officiels (fait par PC-10). Son intervalle est très large : favori IA, 2 534 courses, −11,5 % [−21,3 ; −0,9].
    Sur quelques dizaines de paris, un ROI ne dit rien.
@@ -741,7 +745,7 @@ L'IA actuelle (21,1 % avec les poids par défaut, 23,5 % après apprentissage) f
 ## 17. Instructions d'intégration pour la suite (sans refaire la recherche)
 
 1. **Ne rien activer sans arbitrage.** Toutes les variantes sont en Python, hors production ; `lib/` n'a pas été modifié par cette recherche.
-2. Variantes Dart isolées et testées, prêtes à brancher après arbitrage : `lib/services/recherche/variantes_mathematiques.dart` et `test/recherche/variantes_mathematiques_test.dart` (voir §18).
+2. Variantes Dart isolées et testées, non branchées : `lib/services/recherche/variantes_mathematiques.dart` et `test/recherche/variantes_mathematiques_test.dart` (§19).
 3. Ordre conseillé si les arbitrages sont favorables : ARB-A11 (probabilité) → ARB-57 et non-partants (verdicts exacts) → ARB-A7 (musique) → ARB-A6 (apprentissage). Chaque étape écrit sa date de rupture.
 4. Pour re-mesurer après une modification : relancer l'extraction (23 min) puis `10_` à `50_`. Comparer aux journaux de `outils/recherche_math/resultats/`. Ne jamais déplacer la frontière apprentissage/épreuve (jour 48).
 5. Pour étendre le corpus : `01_collecte_corpus.py <début> <fin>` puis la chaîne du §0. Une seconde saison est la donnée qui manque le plus.
@@ -757,3 +761,31 @@ L'IA actuelle (21,1 % avec les poids par défaut, 23,5 % après apprentissage) f
 - ELO à incertitude ; critères jockey, hippodrome, terrain à petits effectifs (lissage bayésien) : non mesurés.
 - Probabilités d'ordre pour Couplé, Tiercé, Quarté+, Quinté+ : non traitées.
 - Poids appris réels de l'application : les mesures utilisent les poids par défaut et un rejeu de l'apprentissage, pas l'état d'un appareil.
+
+## 19. Variantes Dart isolées (non branchées)
+
+`lib/services/recherche/variantes_mathematiques.dart` — fonctions pures, sans état, appelées par aucun fichier de production (test VM-18) :
+
+| Fonction | Section | Arbitrage requis avant branchement |
+|---|---|---|
+| `probabilitesVictoire(scoresBruts, beta)` ; `kBetaSoftmaxRecherche20261213 = 0,0620` | §3, §7 | ARB-A11 |
+| `probabilitesPaiementPlace(p, nbPlaces)` (Harville ; trop optimiste pour les favoris) | §7 | — (information) |
+| `positionsMusiqueVariante(musique)` (V-M3) | §6.1 | ARB-A7 |
+| `noteEloCentree(rating)` (V-E1) | §6.2 | ARB-A8 |
+| `verdictPlaceAvecEffectifInconnu(rang, nbInscrits, nbPartantsAnalyses)` | §11 | ARB-57 |
+| `estimerCoefficientsParVraisemblance(notes, gagnants, rho)` ; `poidsPositifsNormalises` (V6) | §10.2 | ARB-A6 |
+| `effectifMinimalComparaison(partDiscordante, delta)` | §13 | — (PC-11) |
+
+Tests : `test/recherche/variantes_mathematiques_test.dart`, VM-01 à VM-18, `+18`, tous réussis. Les valeurs attendues viennent d'un calcul indépendant en Python
+(`outils/recherche_math/60_references_variantes_dart.py`, journal `resultats/60_references_variantes_dart.log`), pas du code Dart.
+
+## 20. Empreintes des données dérivées (hors dépôt)
+
+Le corpus n'est ni dans le dépôt ni dans le bundle (≈ 300 Mo). Il se reconstitue par la chaîne du §0 tant que l'API publique sert ces dates.
+```
+e244babb397c6befd3c26703f1351db4c379877ddbc5a94b2d647b81c7f09cb6  /home/user/recherche_math/corpus/extraits/jeu.json
+0225f5845903ef0b2c0514df837b012a885c67890da83f595de664f978dde4d0  /home/user/recherche_math/corpus/extraits/criteres.jsonl
+ee8f9630b01af0c348c01236560f056dddbee8c01bac76771501a07d4e3c9c86  /home/user/recherche_math/corpus/arrivees.json
+f395ed2f88655452e1d4dd59dc541054e080c226451bb97a2710c05309e30aae  /home/user/recherche_math/corpus/admissible/manifest.json
+brut : 5 336 fichiers, SHA-256 d'ensemble 0b1a49a768bae0e4a771ea50864b2ef8b6b8405a453252f6e8c7502dfc4ff781 ; rapports : 2614 fichiers ; témoin : 58 fichiers
+```

@@ -1,0 +1,174 @@
+// Tests des variantes mathématiques ISOLÉES (non branchées).
+// Les valeurs attendues viennent d'un calcul indépendant en Python/numpy :
+// `outils/recherche_math/60_references_variantes_dart.py` et son journal
+// `outils/recherche_math/resultats/60_references_variantes_dart.log`.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/services/recherche/variantes_mathematiques.dart';
+
+void main() {
+  group('VM — probabilité de victoire', () {
+    final Map<String, double> s = <String, double>{
+      '1': 62.0, '2': 55.5, '3': 48.0, '4': 71.25, '5': 40.0,
+    };
+    test('VM-01 valeurs de référence, somme 1', () {
+      final Map<String, double> p = probabilitesVictoire(s, beta: 0.0620);
+      expect(p['1'], closeTo(0.242824216356, 1e-10));
+      expect(p['2'], closeTo(0.162282361799, 1e-10));
+      expect(p['3'], closeTo(0.101935248399, 1e-10));
+      expect(p['4'], closeTo(0.430883517297, 1e-10));
+      expect(p['5'], closeTo(0.062074656148, 1e-10));
+      expect(p.values.reduce((double a, double b) => a + b), closeTo(1.0, 1e-12));
+    });
+    test('VM-02 classement inchangé, invariance par translation', () {
+      final Map<String, double> p = probabilitesVictoire(s);
+      final List<String> parScore = s.keys.toList()
+        ..sort((String a, String b) => s[b]!.compareTo(s[a]!));
+      final List<String> parProba = p.keys.toList()
+        ..sort((String a, String b) => p[b]!.compareTo(p[a]!));
+      expect(parProba, parScore);
+      final Map<String, double> q = probabilitesVictoire(
+          <String, double>{for (final String k in s.keys) k: s[k]! + 17.0});
+      for (final String k in s.keys) {
+        expect(q[k], closeTo(p[k]!, 1e-12));
+      }
+    });
+    test('VM-03 à scores égaux, la probabilité baisse quand le champ grandit', () {
+      double p1(int n) => probabilitesVictoire(<String, double>{
+            for (int i = 0; i < n; i++) '$i': 60.0,
+          })['0']!;
+      expect(p1(6), closeTo(1 / 6, 1e-12));
+      expect(p1(14), closeTo(1 / 14, 1e-12));
+      expect(probabilitesVictoire(<String, double>{}), isEmpty);
+    });
+  });
+
+  group('VM — probabilité de paiement (Harville)', () {
+    const List<double> p = <double>[0.40, 0.25, 0.15, 0.12, 0.08];
+    test('VM-04 deux places', () {
+      final List<double> q = probabilitesPaiementPlace(p, 2);
+      const List<double> ref = <double>[
+        0.693249631869, 0.516614353251, 0.333498023715, 0.271611253197,
+        0.185026737968,
+      ];
+      for (int i = 0; i < 5; i++) {
+        expect(q[i], closeTo(ref[i], 1e-10));
+      }
+      expect(q.reduce((double a, double b) => a + b), closeTo(2.0, 1e-10));
+    });
+    test('VM-05 trois places', () {
+      final List<double> q = probabilitesPaiementPlace(p, 3);
+      const List<double> ref = <double>[
+        0.879528688183, 0.753570491256, 0.562012754712, 0.472019167355,
+        0.332868898493,
+      ];
+      for (int i = 0; i < 5; i++) {
+        expect(q[i], closeTo(ref[i], 1e-10));
+      }
+      expect(q.reduce((double a, double b) => a + b), closeTo(3.0, 1e-10));
+    });
+    test('VM-06 une place = probabilité de victoire ; deux partants, deux places = 1', () {
+      expect(probabilitesPaiementPlace(p, 1), p);
+      final List<double> q = probabilitesPaiementPlace(<double>[0.7, 0.3], 2);
+      expect(q[0], closeTo(1.0, 1e-12));
+      expect(q[1], closeTo(1.0, 1e-12));
+    });
+  });
+
+  group('VM — musique, variante V-M3', () {
+    test('VM-07 suffixes d\'obstacle lus', () {
+      expect(positionsMusiqueVariante('1s2c3h'), <int>[1, 2, 3]);
+    });
+    test('VM-08 « 0 » = au-delà de la 9e place, compté 10', () {
+      expect(positionsMusiqueVariante('0a3a0p'), <int>[10, 3, 10]);
+    });
+    test('VM-09 incidents, parenthèses d\'année', () {
+      expect(positionsMusiqueVariante('Ts1hAaDm'), <int>[99, 1, 99, 99]);
+      expect(positionsMusiqueVariante('1a(25)2a12a'), <int>[1, 2, 12]);
+      expect(positionsMusiqueVariante(''), isEmpty);
+    });
+    test('VM-10 musique de trot sans « 0 » : lecture inchangée', () {
+      expect(positionsMusiqueVariante('6a6a4a4m1a6a6a(25)3a'),
+          <int>[6, 6, 4, 4, 1, 6, 6, 3]);
+    });
+  });
+
+  group('VM — ELO centré', () {
+    test('VM-11 neutre à 1500, inconnu à 50, pente et bornes', () {
+      expect(noteEloCentree(1500), 50.0);
+      expect(noteEloCentree(0), 50.0);
+      expect(noteEloCentree(1580), 60.0);
+      expect(noteEloCentree(1420), 40.0);
+      expect(noteEloCentree(2500), 100.0);
+      expect(noteEloCentree(800), 0.0);
+    });
+  });
+
+  group('VM — verdict Placé à effectif incertain', () {
+    test('VM-12 inscrits connus : 2 places de 4 à 7, 3 à partir de 8', () {
+      expect(verdictPlaceAvecEffectifInconnu(rang: 3, nbInscrits: 7, nbPartantsAnalyses: 7), isFalse);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 2, nbInscrits: 7, nbPartantsAnalyses: 7), isTrue);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 3, nbInscrits: 8, nbPartantsAnalyses: 7), isTrue);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 4, nbInscrits: 12, nbPartantsAnalyses: 12), isFalse);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 1, nbInscrits: 3, nbPartantsAnalyses: 3), isNull);
+    });
+    test('VM-13 inscrits inconnus : verdict seulement à 8 partants analysés et plus', () {
+      expect(verdictPlaceAvecEffectifInconnu(rang: 3, nbInscrits: null, nbPartantsAnalyses: 8), isTrue);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 3, nbInscrits: null, nbPartantsAnalyses: 7), isNull);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 1, nbInscrits: null, nbPartantsAnalyses: 5), isNull);
+    });
+    test('VM-14 absent de l\'arrivée : perdant', () {
+      expect(verdictPlaceAvecEffectifInconnu(rang: null, nbInscrits: 10, nbPartantsAnalyses: 10), isFalse);
+      expect(verdictPlaceAvecEffectifInconnu(rang: 0, nbInscrits: null, nbPartantsAnalyses: 9), isFalse);
+    });
+  });
+
+  group('VM — estimateur par vraisemblance (V6) et effectif minimal', () {
+    final List<List<List<double>>> x = <List<List<double>>>[
+      <List<double>>[<double>[7, 2, 5], <double>[3, 6, 5], <double>[5, 5, 1], <double>[2, 1, 9]],
+      <List<double>>[<double>[4, 4, 4], <double>[8, 1, 2], <double>[6, 7, 3]],
+      <List<double>>[<double>[1, 9, 2], <double>[5, 5, 5], <double>[9, 2, 6], <double>[3, 3, 3]],
+      <List<double>>[<double>[6, 6, 1], <double>[2, 8, 7], <double>[7, 3, 3]],
+      <List<double>>[<double>[5, 2, 8], <double>[4, 9, 1], <double>[8, 5, 5], <double>[1, 1, 1]],
+      <List<double>>[<double>[3, 7, 4], <double>[6, 2, 6], <double>[2, 5, 9]],
+    ];
+    const List<int> g = <int>[0, 1, 2, 0, 2, 1];
+    test('VM-15 coefficients de référence', () {
+      final List<double> th = estimerCoefficientsParVraisemblance(x, g);
+      expect(th[0], closeTo(7.050632412169, 1e-6));
+      expect(th[1], closeTo(2.008337393408, 1e-6));
+      expect(th[2], closeTo(-1.397660671893, 1e-6));
+      final List<double> w = poidsPositifsNormalises(th);
+      expect(w[0], closeTo(0.778303997418, 1e-7));
+      expect(w[1], closeTo(0.221696002582, 1e-7));
+      expect(w[2], 0.0);
+    });
+    test('VM-16 indépendant de l\'ordre des courses', () {
+      final List<double> a = estimerCoefficientsParVraisemblance(x, g);
+      final List<double> b = estimerCoefficientsParVraisemblance(
+          x.reversed.toList(), g.reversed.toList());
+      for (int i = 0; i < 3; i++) {
+        expect(b[i], closeTo(a[i], 1e-8));
+      }
+    });
+    test('VM-17 effectif minimal', () {
+      expect(effectifMinimalComparaison(partDiscordante: 0.10, delta: 0.02),
+          closeTo(1962.5, 1e-9));
+    });
+  });
+
+  test('VM-18 les variantes ne sont appelées par aucun fichier de production', () {
+    final List<String> appelants = <String>[];
+    for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      if (f.path.endsWith('recherche/variantes_mathematiques.dart')) continue;
+      if (f.readAsStringSync().contains('variantes_mathematiques.dart')) {
+        appelants.add(f.path);
+      }
+    }
+    expect(appelants, isEmpty,
+        reason: 'variante isolée : tout branchement passe par un arbitrage');
+  });
+}
