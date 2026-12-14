@@ -26,6 +26,7 @@ import '../providers/pmu_provider.dart';
 import '../utils/format_euros.dart';
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../services/verdict_place_reglementaire.dart'; // ★ ARB-57
+import '../services/non_partants_perimetre.dart'; // ★ ARB-A6 bis : garde non-partant
 import '../widgets/ia/ia_performance_dialogs.dart';
 import '../widgets/ia/ia_widgets_communs.dart';     // ★ v9.90 découpage
 import '../widgets/ia/ia_tab_stats.dart';           // ★ v9.90 découpage
@@ -4615,6 +4616,25 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
         dateObservation: DateTime.now(),
       );
 
+  /// ★ ARB-A6 bis — SECOND CONSOMMATEUR RÉEL DU MODULE DES NON-PARTANTS.
+  ///
+  /// L'écran de performance comptait un favori non-partant comme un échec
+  /// (son rang est `null`, donc `rang <= 3` est faux). C'est précisément ce
+  /// que la consigne interdit : « ne transformez pas automatiquement un favori
+  /// non-partant en échec prédictif ».
+  ///
+  /// ⚠️ Tant que `kArbA6bisActif` vaut `false` (valeur par défaut), cette
+  ///    méthode rend TOUJOURS `false` : aucun pixel ne change. Le raccordement
+  ///    rend l'activation possible par UNE seule constante.
+  bool _estNonPartantR(CourseDetailRapport c) {
+    if (!kArbA6bisActif) return false;
+    if (!nonPartantEstObservationValide(UsageObservation.verdictPronostic)) {
+      final String s = (c.statutFavoriOfficiel ?? '').trim().toUpperCase();
+      return s == 'NON_PARTANT' || s == 'NONPARTANT' || s == 'RETRAIT';
+    }
+    return false;
+  }
+
   Widget _buildLigneCourse(CourseDetailRapport c) {
     final rang  = c.rangFavoriIa;
     final type  = c.typePariConseille;
@@ -4630,16 +4650,22 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
       case 'Gagnant+Placé':
         gagn = rang == 1;
         // ★ ARB-57 : places RÉELLEMENT payées, plus « top3 » en dur.
-        ok   = (_verdictPlaceR(c) != null)
-            ? verdictEstReussite(_verdictPlaceR(c))
-            : rang != null && rang <= 3; // règle historique (pré-rupture)
+        // ★ ARB-A6 bis : un non-partant n'est PAS un échec — abstention.
+        ok   = _estNonPartantR(c)
+            ? false
+            : ((_verdictPlaceR(c) != null)
+                ? verdictEstReussite(_verdictPlaceR(c))
+                : rang != null && rang <= 3); // règle historique (pré-rupture)
         break;
       case 'Simple Placé':
         gagn = false;
         // ★ ARB-57 : cœur du défaut corrigé.
-        ok   = (_verdictPlaceR(c) != null)
-            ? verdictEstReussite(_verdictPlaceR(c))
-            : rang != null && rang <= 3; // règle historique (pré-rupture)
+        // ★ ARB-A6 bis : un non-partant n'est PAS un échec — abstention.
+        ok   = _estNonPartantR(c)
+            ? false
+            : ((_verdictPlaceR(c) != null)
+                ? verdictEstReussite(_verdictPlaceR(c))
+                : rang != null && rang <= 3); // règle historique (pré-rupture)
         break;
       case 'Couplé Gagnant':
         // ★ v10.76 : évaluateur unifié — arrivée COMPLÈTE, pas take(2)

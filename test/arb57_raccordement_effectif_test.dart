@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/verdict_place_reglementaire.dart';
+import 'package:pronostic_hippique/services/non_partants_perimetre.dart';
 
 void main() {
   const String cheminService = 'lib/services/ia_memory_service.dart';
@@ -383,6 +384,67 @@ void main() {
           isTrue,
           reason: 'quand des courses SONT éligibles, le dénominateur est le '
               'nombre d\'éligibles, pas le total');
+    });
+  });
+
+  group('B7 — ARB-A6 bis est RÉELLEMENT raccordé (plus un module décoratif)',
+      () {
+    const String cheminA6bis = 'lib/services/non_partants_perimetre.dart';
+
+    test('le module a au moins UN consommateur de production', () {
+      // DÉFAUT MESURÉ avant cette intervention : `non_partants_perimetre.dart`
+      // n'était importé par AUCUN fichier de `lib/` hors de lui-même. Un module
+      // développé, testé, jamais appelé ne corrige rien.
+      final src = File(cheminService).readAsStringSync();
+      expect(src.contains("import 'non_partants_perimetre.dart'"), isTrue,
+          reason: 'le service doit importer le module');
+      expect(src.contains('nonPartantEstObservationValide'), isTrue,
+          reason: 'le service doit APPELER la garde, pas seulement l\'importer');
+      expect(src.contains('UsageObservation.verdictPronostic'), isTrue,
+          reason: 'l\'usage doit être nommé explicitement');
+    });
+
+    test('l\'écran de performance consomme aussi la garde', () {
+      final src = File(cheminEcran).readAsStringSync();
+      expect(src.contains('non_partants_perimetre.dart'), isTrue);
+      expect(src.contains('_estNonPartantR'), isTrue,
+          reason: 'l\'écran doit appliquer la garde non-partant');
+    });
+
+    test('la bascule est DÉSACTIVÉE : le raccordement ne change rien', () {
+      final src = File(cheminA6bis).readAsStringSync();
+      expect(src.contains('const bool kArbA6bisActif = false;'), isTrue,
+          reason: 'tant que la bascule est false, aucun dénominateur ne bouge');
+      // Et la garde du service doit être inerte sous cette bascule.
+      final svc = File(cheminService).readAsStringSync();
+      final int i = svc.indexOf('bool estNonPartantDuPronostic');
+      expect(i > 0, isTrue);
+      final String corps = svc.substring(i, i + 200);
+      expect(corps.contains('if (!kArbA6bisActif) return false;'), isTrue,
+          reason: 'la garde doit sortir immédiatement quand la bascule est off');
+    });
+
+    test('un non-partant n\'est jamais un échec prédictif', () {
+      // ⚠️ MON PREMIER JET ÉTAIT FAUX : j'avais écrit que la fonction devait
+      //   rendre `false` pour un PARTANT aussi. Le comportement correct est
+      //   `estEchecPredictif(estNonPartant: false) == true` : un partant PEUT
+      //   porter un échec prédictif, seul le non-partant en est exclu. La
+      //   fonction compare, elle ne neutralise pas : `false == estNonPartant`.
+      //   Attendu déjà figé par `arb_a6bis_non_partants_test.dart` A6bis-2.
+      expect(estEchecPredictif(estNonPartant: true), isFalse,
+          reason: 'un non-partant n\'a pas couru : ce n\'est pas un échec');
+      expect(estEchecPredictif(estNonPartant: false), isTrue,
+          reason: 'un partant reste exposé à l\'échec prédictif');
+    });
+
+    test('le statut officiel est transporté jusqu\'au rapport d\'écran', () {
+      final modele =
+          File('lib/services/ia_memory_models.dart').readAsStringSync();
+      expect(modele.contains('String? statutFavoriOfficiel;'), isTrue);
+      final svc = File(cheminService).readAsStringSync();
+      expect(svc.contains('statutFavoriOfficiel: p.statutFavoriOfficiel'),
+          isTrue,
+          reason: 'sans transport, l\'écran ne pourrait pas évaluer la garde');
     });
   });
 }

@@ -392,6 +392,21 @@ class IaPronostic {
   /// « version 1 » : c'est « version inconnue », et on ne l'invente pas.
   String? versionFormule;
 
+  /// ★ ARB-A6 bis — STATUT OFFICIEL du favori IA, tel que la source l'a donné.
+  ///
+  /// Ajouté pour rendre le module `non_partants_perimetre.dart` ATTEIGNABLE :
+  /// sans cette donnée, aucune garde « non-partant » ne pouvait être évaluée sur
+  /// un pronostic, et le module restait décoratif.
+  ///
+  /// `null` = statut NON ÉTABLI par la source. Ce n'est jamais « partant » :
+  /// l'absence d'un statut ne prouve rien, et un `null` n'est donc jamais
+  /// converti en verdict.
+  ///
+  /// Texte BRUT conservé (pas un enum) : la traduction en `StatutPartant` est
+  /// déjà faite, avec ses refus explicites, par `arbitre_variante_pmu.dart`.
+  /// Dupliquer cette table ici créerait deux sources de vérité divergentes.
+  String? statutFavoriOfficiel;
+
   IaPronostic({
     required this.courseKey,
     required this.nomCourse,
@@ -419,6 +434,7 @@ class IaPronostic {
     this.nbInscrits,
     this.nbPartantsAnalyses,
     this.versionFormule,
+    this.statutFavoriOfficiel,
   });
 
   String? get favoriIA {
@@ -459,6 +475,7 @@ class IaPronostic {
     if (nbInscrits != null) 'nbInscrits': nbInscrits,
     if (nbPartantsAnalyses != null) 'nbPartantsAnalyses': nbPartantsAnalyses,
     if (versionFormule != null) 'vf': versionFormule,
+    if (statutFavoriOfficiel != null) 'sfo': statutFavoriOfficiel,
   };
 
   factory IaPronostic.fromJson(Map<String, dynamic> j) {
@@ -507,6 +524,7 @@ class IaPronostic {
       })(),
       nbInscrits: j['nbInscrits'] as int?,
       versionFormule: j['vf'] as String?,
+      statutFavoriOfficiel: j['sfo'] as String?,
       nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
     );
   }
@@ -1707,6 +1725,11 @@ class CourseDetailRapport {
   //   uniquement, quand l'effectif réglementaire manque.
   final int? nbPartantsAnalyses;
 
+  /// ★ ARB-A6 bis — statut officiel du favori, pour que l'ÉCRAN applique lui
+  /// aussi la garde non-partant au lieu de compter un non-partant comme échec.
+  /// `null` = non établi par la source, jamais « partant ».
+  final String? statutFavoriOfficiel;
+
   const CourseDetailRapport({
     required this.courseKey,
     required this.nomCourse,
@@ -1726,6 +1749,7 @@ class CourseDetailRapport {
     required this.noteCourseFlavour,
     this.nbInscrits,
     this.nbPartantsAnalyses,
+    this.statutFavoriOfficiel,
   });
 
   bool get favoriGagnant  => rangFavoriIa == 1;
@@ -1752,6 +1776,7 @@ class CourseDetailRapport {
     'sp':   scorePerformance,
     'note': noteCourseFlavour,
     if (nbInscrits != null) 'nins': nbInscrits,
+    if (statutFavoriOfficiel != null) 'sfo': statutFavoriOfficiel,
     if (nbPartantsAnalyses != null) 'npa': nbPartantsAnalyses,
   };
 
@@ -1775,6 +1800,7 @@ class CourseDetailRapport {
     scorePerformance:   (j['sp']  as num?)?.toDouble() ?? 0,
     noteCourseFlavour:  j['note'] as String? ?? '',
     nbInscrits:         j['nins'] as int?,
+    statutFavoriOfficiel: j['sfo'] as String?,
     nbPartantsAnalyses: j['npa']  as int?,
   );
 }

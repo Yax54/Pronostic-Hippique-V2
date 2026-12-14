@@ -35,6 +35,9 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'verdict_place_reglementaire.dart'; // ★ ARB-57 : verdict placé PMU
+// ★ ARB-A6 bis — RACCORDEMENT EFFECTIF : le module des non-partants doit être
+//   ATTEIGNABLE depuis le calcul des dénominateurs, sinon il reste décoratif.
+import 'non_partants_perimetre.dart';
 // flutter/material.dart not needed here (foundation.dart suffices)
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
@@ -4066,6 +4069,21 @@ class IaMemoryService extends ChangeNotifier {
     //  état explicitement dégradé. Optionnel : aucun appelant existant n'est
     //  contraint de le fournir.
     int? nbParticipantsDeclares,
+    // ★ ARB-A6 bis — RACCORDEMENT EFFECTIF DU MODULE DES NON-PARTANTS.
+    //
+    //  Le module `non_partants_perimetre.dart` était développé, testé et
+    //  appelé par PERSONNE (mesuré : zéro occurrence hors de son propre
+    //  fichier). Il restait donc un module décoratif, exactement ce que la
+    //  consigne interdit de laisser en l'état.
+    //
+    //  Ce paramètre transporte les STATUTS BRUTS officiels. `null` = source
+    //  muette : on ne devine rien, le comportement reste celui d'avant.
+    //
+    //  ⚠️ Aucun non-partant n'est exclu ici : l'exclusion effective est
+    //  gouvernée par `kArbA6bisActif`, qui reste `false`. Ce raccordement
+    //  rend le module ATTEIGNABLE (donc auditable et activable), il ne change
+    //  pas un seul dénominateur.
+    Map<int, String>? statutsPartantsOfficiels,
   }) async {
     // ═══════════════════════════════════════════════════════════════════════
     //  ★ B5c-RDR-03 — GARDE DE GÉNÉRATION SUR L'ENREGISTREMENT DE RÉSULTAT.
@@ -6179,6 +6197,7 @@ class IaMemoryService extends ChangeNotifier {
         //   l'écran de performance applique le verdict placé correct.
         nbInscrits: p.nbInscrits,
         nbPartantsAnalyses: p.nbPartantsAnalyses,
+        statutFavoriOfficiel: p.statutFavoriOfficiel,
       ));
 
       // ★ v9.6 : Alimenter les stats par type de pari
@@ -6494,8 +6513,25 @@ class IaMemoryService extends ChangeNotifier {
     );
   }
 
-  /// ★ ARB-57 — le pronostic porte-t-il une ABSTENTION réglementaire ?
+  /// ★ ARB-A6 bis — ce pronostic porte-t-il un NON-PARTANT sur son favori ?
   ///
+  /// RACCORDEMENT EFFECTIF du module `non_partants_perimetre.dart`, qui
+  /// n'était appelé par aucun fichier de production.
+  ///
+  /// ⚠️ Tant que `kArbA6bisActif` vaut `false`, cette méthode rend TOUJOURS
+  ///    `false` : la garde est inerte, le comportement historique est
+  ///    strictement conservé. Elle existe pour que le dénominateur ARB-57
+  ///    consulte réellement le module, et pour que l'activation se fasse par
+  ///    une seule constante.
+  bool estNonPartantDuPronostic(IaPronostic p) {
+    if (!kArbA6bisActif) return false;
+    final String? statutFavori = p.statutFavoriOfficiel;
+    if (statutFavori == null) return false;
+    final String s = statutFavori.trim().toUpperCase();
+    return s == 'NON_PARTANT' || s == 'NONPARTANT' || s == 'RETRAIT';
+  }
+
+  /// ★ ARB-57 — le pronostic porte-t-il une ABSTENTION réglementaire ?
   /// Un verdict placé `indetermine` signifie : « l'effectif exact est inconnu
   /// et la borne inférieure ne permet pas de trancher ». Ce n'est NI une
   /// réussite NI un échec. Tant que l'appelant le comptait comme un échec, il
@@ -6512,6 +6548,22 @@ class IaMemoryService extends ChangeNotifier {
   /// comme avant. On n'élargit pas le silence, on nomme un cas précis.
   bool estAbstentionReglementaire(IaPronostic p, String typePari) {
     if (typePari != 'Simple Placé' && typePari != 'Gagnant+Placé') return false;
+
+    // ★ ARB-A6 bis — PREMIER CONSOMMATEUR RÉEL DU MODULE DES NON-PARTANTS.
+    //
+    //  Un favori NON-PARTANT n'a pas couru : son verdict placé n'est ni une
+    //  réussite ni un échec. Il est donc une abstention, et doit sortir des
+    //  dénominateurs — c'est exactement ce que `nonPartantsEstObservationValide`
+    //  déclare pour l'usage `verdictPronostic`.
+    //
+    //  ⚠️ Tant que `kArbA6bisActif` vaut `false`, [estNonPartantDuPronostic]
+    //     rend toujours `false` et cette branche n'a AUCUN effet : le
+    //     comportement historique est strictement conservé.
+    if (estNonPartantDuPronostic(p) &&
+        !nonPartantEstObservationValide(UsageObservation.verdictPronostic)) {
+      return true;
+    }
+
     return _verdictPlaceReglementaire(p) ==
         VerdictPlaceReglementaire.indetermine;
   }
