@@ -397,7 +397,6 @@ class ZtPartant {
   //       · retour arrière immédiat : repasser ce drapeau à `false` restaure
   //         la lecture v9.92 à l'identique, sans toucher aux données.
   static const bool kArbA7MusiqueVM3 = true;
-
   // ── Parseur musique unifié ─────────────────────────────────────────
   // ★ v9.92 : distinguer non-partant (0) des vrais abandons (A/D/B)
   // ★ ARB-A7 : sous `kArbA7MusiqueVM3`, `0` redevient une PERFORMANCE.
@@ -859,9 +858,39 @@ class ZtPartant {
 
   // ★ v8.0 ── Score ELO normalisé ────────────────────────────────────
   // 0 = pas de données ELO → retour neutre 50
+  //
+  // ═══════════════════════════════════════════════════════════════════════
+  //  ★ ARB-A8 — RECENTRAGE SUR LA VALEUR INITIALE (V-E1), APPLIQUÉ.
+  //
+  //  DÉFAUT MESURÉ (`20_variantes_criteres.log`, repris dans
+  //  `ARBITRAGES_MATHEMATIQUES_PRESENTATION_INTEGRALE_20261213.md` §ARB-A8) :
+  //  l'ELO de base vaut 1 500, mais la note était `(rating − 1200) / 8`. Un
+  //  cheval à la valeur INITIALE recevait donc 37,5 au lieu du neutre 50.
+  //  Conséquence mesurée : **99,5 % des chevaux connus étaient notés SOUS la
+  //  note neutre**, et un cheval inconnu (50) était mieux noté qu'un cheval
+  //  dont on savait quelque chose. Le critère PÉNALISAIT l'expérience.
+  //
+  //  CORRECTION : `50 + (rating − 1500) / 8`. Même pente (donc le classement
+  //  des chevaux connus entre eux est INCHANGÉ — la transformation est
+  //  affine), mais le point neutre tombe sur la valeur initiale.
+  //
+  //  ⚠️ AUCUN RECALCUL HISTORIQUE. Les ELO accumulés par `EloService` ne sont
+  //  pas touchés ; seule la TRADUCTION rating → note change. Les pronostics
+  //  passés gardent les notes qu'ils ont enregistrées.
+  //
+  //  ⚠️ EFFET SUR LE PRONOSTIC : mesuré NUL (Δ log-loss −0,0003
+  //  [−0,0011 ; +0,0006]) — le critère pèse 3,6 %. C'est une correction de
+  //  JUSTESSE, pas un gain de performance. La présenter autrement serait faux.
+  //
+  //  Bascule [kArbA8EloCentre] : `false` restaure exactement l'ancienne
+  //  formule, pour que la comparaison soit possible et le retour arrière sûr.
+  // ═══════════════════════════════════════════════════════════════════════
   double get scoreElo {
     if (eloRating <= 0) return 50.0;
-    return ((eloRating - 1200.0) / 8.0).clamp(0.0, 100.0);
+    if (!kArbA8EloCentre) {
+      return ((eloRating - 1200.0) / 8.0).clamp(0.0, 100.0);
+    }
+    return (50.0 + (eloRating - kArbA8EloPointNeutre) / 8.0).clamp(0.0, 100.0);
   }
 
   // ★ v9.0 ── N. Score terrain ────────────────────────────────────────
@@ -1754,3 +1783,22 @@ class PronosticIA {
   bool get estAbstentionPari =>
       typePari == 'À surveiller' || typePari.isEmpty;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ ARB-A8 — ÉLO : point neutre ramené sur la valeur INITIALE.
+//
+//  Déclaré au niveau du fichier (et non dans la classe) pour être lisible par
+//  les tests sans instancier un partant, et pour rendre la bascule unique.
+//
+//  `false` restaure EXACTEMENT l'ancienne formule `(rating − 1200) / 8`, ce qui
+//  permet la comparaison et un retour arrière sûr. `true` applique
+//  `50 + (rating − 1500) / 8`, de même pente : le classement des chevaux
+//  connus entre eux est inchangé, seul le point neutre se déplace.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// ARB-A8 activé ? `false` = ancienne formule `(rating − 1200) / 8`.
+const bool kArbA8EloCentre = true;
+
+/// Valeur ELO de référence : l'ELO de base d'`EloService`. Un cheval à cette
+/// valeur reçoit la note neutre 50.
+const double kArbA8EloPointNeutre = 1500.0;
