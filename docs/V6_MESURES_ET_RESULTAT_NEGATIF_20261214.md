@@ -274,3 +274,59 @@ Tous reproductibles : `python3 outils/NN_*.py` depuis `recherche_math/` avec
 `corpus/extraits/jeu.json`. Méthode de Newton identique à
 `lib/services/recherche/variantes_mathematiques.dart:164`
 (`estimerCoefficientsParVraisemblance`), vérifiée ligne à ligne le 2026-12-14.
+
+---
+
+## 9. Contrôle des 5 108 partants exclus — fait le 14/12/2026
+
+**Question posée** : l'exclusion des partants sans `place` a-t-elle affecté les
+mesures V6 ? **Réponse `[MESURÉ]` : NON — ces scripts ne les excluaient pas.**
+
+**Population mesurée du corpus `jeu.json`** (comptage indépendant) :
+
+| Grandeur | Valeur |
+| --- | --- |
+| Courses | 2 534 |
+| Partants totaux | **30 378** |
+| Partants avec `place` | 25 270 |
+| Partants sans `place` | **5 108** |
+
+Ces chiffres confirment exactement ceux du rapport ARB-A11
+(`outils/71_arb_a11.log`). La troncature à 25 270 était donc bien un défaut
+**du rapport ARB-A11 d'origine**, et de lui seul.
+
+**Preuve que les scripts 73 → 76 n'étaient pas touchés** — ils itèrent la liste
+complète et pénalisent explicitement les perdants :
+
+```python
+# outils/73_v6_maximum_vraisemblance.py:123-143
+ps = c['partants']                    # ← TOUS les partants, aucun filtre
+...
+for pa in ps:                         # ← boucle sur les perdants AUSSI
+    y = 1.0 if pa['num'] == g else 0.0
+    brier += (p[pa['num']] - y) ** 2
+    nch += 1
+...
+return dict(n=n, nch=nch, ll_course=ll / n, ll_cheval=ll / nch, ...)
+```
+
+| Script | Filtre d'exclusion des perdants | Statut |
+| --- | --- | --- |
+| `73_v6_maximum_vraisemblance.py` | **aucun** (`for pa in ps`, l.137) | non affecté |
+| `74_v6_honnete.py` | **aucun** (`nch += 1` sur tout partant, l.153/278) | non affecté |
+| `75_v6_ablation_cote.py` | **aucun** (`nch += 1`, l.234/273) | non affecté |
+| `76_v6_au_dela_du_marche.py` | filtre sur la **cote** (l.63-75), pas sur `place` — et c'est **nécessaire** : sans cote, l'offset `ln(m)` n'est pas défini | non affecté sur la population, périmètre volontairement restreint et documenté |
+
+**Conséquence** : **aucune expérimentation V6 n'a été refaite.** Les conclusions
+des §1 à §7 — ρ inopérant, marché > V6, apport nul au-delà du marché — restent
+valides telles quelles.
+
+**Distinction d'échelle, inscrite pour éviter la faute** : `ll_course` et
+`ll_cheval` sont **deux quantités différentes** produites par le même script.
+`ll_course` divise par le nombre de **courses** ; `ll_cheval` divise par le
+nombre de **partants**. Elles ne sont pas comparables entre elles, et une
+`ll_course` ne peut jamais être comparée à une `ll_cheval` d'un autre rapport.
+Le §2 de `ARB_A11_PROBABILITES_CALIBREES_20261214.md` a été corrigé pour cette
+raison précise (2,1384 était une log-loss **par course**, 0,1906 une log-loss
+**par partant**).
+

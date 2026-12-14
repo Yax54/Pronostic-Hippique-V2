@@ -314,4 +314,75 @@ void main() {
               '${manquants.join(' | ')}');
     });
   });
+
+  group('B6 — la transition est bornée par l\'activation RÉELLE, pas par la '
+      'constante compilée', () {
+    test('les trois clés de transition sont déclarées', () {
+      final src = File(cheminService).readAsStringSync();
+      expect(src.contains("'ia_activation_methodo_v1'"), isTrue,
+          reason: 'l\'instant d\'activation doit être persisté : la constante '
+              'compilée ne dit rien de ce que CET appareil avait calculé');
+      expect(src.contains("'ia_version_methodo_v1'"), isTrue,
+          reason: 'la version méthodologique doit être persistée');
+    });
+
+    test('l\'activation est écrite UNE SEULE FOIS (lecture avant écriture)',
+        () {
+      final src = File(cheminService).readAsStringSync();
+      // L'écriture doit être gardée par un test d'absence de la clé. Sans ce
+      // garde, chaque démarrage réécrirait l'instant d'activation : la borne
+      // dériverait vers l'infini et ne protégerait plus rien.
+      final int iLecture = src.indexOf('prefs.getString(_activationMethodoKey)');
+      final int iEcriture = src.indexOf('prefs.setString(\n              _activationMethodoKey');
+      expect(iLecture > 0, isTrue);
+      expect(iEcriture > 0, isTrue);
+      expect(iLecture < iEcriture, isTrue,
+          reason: 'la lecture doit précéder l\'écriture : c\'est le garde');
+      expect(src.contains('if (activationEnregistree == null)'), isTrue,
+          reason: 'l\'écriture de l\'activation doit être conditionnelle');
+    });
+
+    test('le verdict refuse de requalifier une observation antérieure', () {
+      final src = File(cheminService).readAsStringSync();
+      expect(src.contains('observationAnterieureaActivation(observation)'),
+          isTrue,
+          reason: 'le verdict doit être borné par l\'activation de l\'appareil, '
+              'sinon un appareil installé en 2027 rejugerait 2026');
+    });
+
+    test('en l\'absence d\'activation connue, on refuse de requalifier', () {
+      final src = File(cheminService).readAsStringSync();
+      final int i = src.indexOf('bool observationAnterieureaActivation');
+      expect(i > 0, isTrue);
+      final String corps = src.substring(i, i + 400);
+      expect(corps.contains('if (activation == null) return true'), isTrue,
+          reason: 'activation inconnue ⇒ on ne requalifie pas (choix prudent)');
+    });
+
+    test('le repli de Δ3 est la CIBLE (0,33), jamais zéro', () {
+      final src = File(cheminService).readAsStringSync();
+      // DÉFAUT MESURÉ corrigé : `nbBonReussite / nbTotal` valait 0 quand aucune
+      // course n'était éligible, et `poidsReussite += lr * (0 - 0.33)` fait
+      // alors exactement ce que produirait un échec total. Les abstentions
+      // étaient donc réintroduites par la ligne censée les exclure.
+      //
+      // ⚠️ Le contrôle doit porter sur le CODE, pas sur les commentaires : la
+      //   ligne fautive est citée dans le commentaire de correction
+      //   (`// DÉFAUT MESURÉ : j'avais écrit un repli ...`) et un simple
+      //   `contains` se piégerait lui-même.
+      final List<String> lignesCode = src
+          .split('\n')
+          .where((l) => !l.trimLeft().startsWith('//'))
+          .toList();
+      final String code = lignesCode.join('\n');
+      expect(code.contains('nbBonReussite / nbTotal'), isFalse,
+          reason: 'le repli à zéro n\'est PAS neutre : il vaut -0,0033 de poids');
+      expect(code.contains('const double kCiblePoids = 0.33;'), isTrue,
+          reason: 'le repli neutre doit être la cible elle-même');
+      expect(code.contains('? nbBonReussite / nbEligiblesReussite'),
+          isTrue,
+          reason: 'quand des courses SONT éligibles, le dénominateur est le '
+              'nombre d\'éligibles, pas le total');
+    });
+  });
 }
