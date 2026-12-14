@@ -38,6 +38,8 @@ import 'verdict_place_reglementaire.dart'; // ★ ARB-57 : verdict placé PMU
 // ★ ARB-A6 bis — RACCORDEMENT EFFECTIF : le module des non-partants doit être
 //   ATTEIGNABLE depuis le calcul des dénominateurs, sinon il reste décoratif.
 import 'non_partants_perimetre.dart';
+import 'inscrits_course.dart'; // ★ ARB-A6 bis : effectif inscrit officiel
+import 'resultat_officiel_repository.dart'; // ★ ARB-A6 bis : statuts officiels
 // flutter/material.dart not needed here (foundation.dart suffices)
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
@@ -1989,11 +1991,16 @@ class IaMemoryService extends ChangeNotifier {
           courseKey:          keyAUtiliser,
           arriveeReelle:      arriveeL0Plate,
           cotesPmuParNumero:  cotesParNumero.isNotEmpty ? cotesParNumero : null,
-          // ★ ARB-57 : ici la source L0 ne fournit que l'arrivée, pas les
-          //   statuts. On laisse `null` : la borne inférieure prend le relais,
-          //   état dégradé assumé (erreur mesurée 1,15 % des courses).
-          //   On n'invente PAS un effectif.
-          nbParticipantsDeclares: null,
+          // ★ ARB-57 / ARB-A6 bis — L'EFFECTIF AUTHENTIQUE EST ICI DISPONIBLE.
+          //
+          //  Rectification mesurée : le commentaire précédent affirmait que
+          //  « la source L0 ne fournit que l'arrivée, pas les statuts » et
+          //  laissait donc `null`. C'était faux : L0 conserve justement
+          //  `declares` (`ArriveeOfficielleService.declares`, écrit depuis
+          //  `nombreDeclaresPartants` du programme PMU). Laisser `null`
+          //  rabaissait l'effectif réglementaire au rang de borne inférieure
+          //  et faussait le nombre de places payées.
+          nbParticipantsDeclares: effectifInscritOfficiel(keyAUtiliser),
         );
 
         recuperes++;
@@ -2304,6 +2311,12 @@ class IaMemoryService extends ChangeNotifier {
           await enregistrerResultat(
             courseKey: courseKey,
             arriveeReelle: arrivee,
+            // ★ ARB-57 / ARB-A6 bis — même raccordement que la voie L0 :
+            //   l'effectif réglementaire authentique est disponible (L0 ou
+            //   dépôt officiel) et les statuts officiels sont lus à
+            //   l'enregistrement. Rien n'est inventé : information inconnue
+            //   ⇒ `null` ⇒ borne inférieure.
+            nbParticipantsDeclares: effectifInscritOfficiel(courseKey),
           );
         }
         notifyListeners();
@@ -4184,6 +4197,26 @@ class IaMemoryService extends ChangeNotifier {
       //   une valeur authentique déjà conservée par une valeur plus grossière.
       nbInscrits: nbParticipantsDeclares ?? p.nbInscrits,
       nbPartantsAnalyses: p.nbPartantsAnalyses,
+      // ★ ARB-A6 bis — ALIMENTATION EFFECTIVE DU STATUT OFFICIEL DU FAVORI.
+      //
+      //  DÉFAUT MESURÉ (avant ce raccordement) : `statutFavoriOfficiel` était
+      //  DÉCLARÉ, PERSISTÉ (`sfo`), TRANSPORTÉ… et JAMAIS ÉCRIT. Aucune des
+      //  quatre voies d'enregistrement ne le renseignait ; la garde
+      //  `estNonPartantDuPronostic` ne pouvait donc jamais voir un non-partant,
+      //  même activée. Le champ existait, son alimentation n'existait pas.
+      //
+      //  IDENTITÉ : on lit le statut du cheval désigné par `favoriIA`, et de
+      //  LUI SEUL, dans les statuts officiels de CETTE course (`courseKey`).
+      //  Aucun repli sur un autre cheval, aucune déduction depuis l'arrivée.
+      //
+      //  ⚠️ INFORMATION INCONNUE = INCONNUE. Un statut absent, une course
+      //     inconnue du dépôt, un dépôt non chargé, un favori non identifié :
+      //     tous rendent `statutOfficielDuCheval` → `null`, et le champ garde
+      //     alors sa valeur antérieure (`?? p.statutFavoriOfficiel`). On
+      //     n'écrit JAMAIS « PARTANT » par défaut : ce serait inventer une
+      //     information officielle.
+      statutFavoriOfficiel:
+          statutOfficielDuCheval(courseKey, p.favoriIA) ?? p.statutFavoriOfficiel,
     );
 
     await _save();
@@ -6432,22 +6465,56 @@ class IaMemoryService extends ChangeNotifier {
     );
   }
 
+  /// ★ ARB-A6 bis — STATUT OFFICIEL D'UN CHEVAL, ou `null` si inconnu.
+  ///
+  /// Source UNIQUE, dans cet ordre :
+  ///   1. `ResultatOfficielRepository` — statuts officiels conservés, rattachés
+  ///      à l'IDENTITÉ de la course (`entreePourCourseKey`, qui refuse une clé
+  ///      non conforme au lieu de la deviner) ;
+  ///   2. `ArriveeOfficielleService` (L0) n'est PAS consulté : L0 porte les
+  ///      rangs et l'effectif, pas les statuts individuels.
+  ///
+  /// ⚠️ Ce qui n'est PAS fait, volontairement :
+  ///   · aucune valeur par défaut (« PARTANT ») — une absence de statut ne
+  ///     prouve pas qu'un cheval a couru ;
+  ///   · aucun repli sur un autre cheval du même lot ;
+  ///   · aucune déduction depuis l'arrivée (un cheval absent de l'arrivée est
+  ///     un PERDANT ordinaire, pas un non-partant : les confondre ferait
+  ///     disparaître de vraies défaites de l'apprentissage).
+  ///
+  /// [numeroBrut] est le numéro du cheval tel que le pronostic le désigne
+  /// (`favoriIA`, qui est une **String** : clé de `scoresIA`). La conversion en
+  /// `int` est faite ici, à un seul endroit, et un numéro illisible rend
+  /// l'information INCONNUE (`null`) plutôt qu'un statut deviné.
+  String? statutOfficielDuCheval(String courseKey, String? numeroBrut) {
+    final int? numero = int.tryParse((numeroBrut ?? '').trim());
+    if (numero == null) return null;
+    final repo = ResultatOfficielRepository.instance;
+    if (!repo.estCharge) return null;
+    final statuts = repo.entreePourCourseKey(courseKey)?.statutsPartants;
+    if (statuts == null || statuts.isEmpty) return null;
+    final brut = statuts[numero];
+    if (brut == null) return null;
+    final s = brut.trim();
+    // Une chaîne vide est une absence d'information, pas un statut.
+    return s.isEmpty ? null : s;
+  }
+
+  /// ★ ARB-A6 bis — EFFECTIF INSCRIT OFFICIEL, ou `null` si inconnu.
+  ///
+  /// Réutilise `nbInscritsConnus` (`inscrits_course.dart`), qui lit le
+  /// `nombreDeclaresPartants` du programme PMU via L0 puis, en repli, le
+  /// nombre de statuts officiels conservés. Aucun calcul, aucune invention.
+  int? effectifInscritOfficiel(String courseKey) => nbInscritsConnus(courseKey);
+
   /// ★ ARB-A6 bis — ce pronostic porte-t-il un NON-PARTANT sur son favori ?
   ///
   /// RACCORDEMENT EFFECTIF du module `non_partants_perimetre.dart`, qui
   /// n'était appelé par aucun fichier de production.
-  ///
-  /// ⚠️ Tant que `kArbA6bisActif` vaut `false`, cette méthode rend TOUJOURS
-  ///    `false` : la garde est inerte, le comportement historique est
-  ///    strictement conservé. Elle existe pour que le dénominateur ARB-57
-  ///    consulte réellement le module, et pour que l'activation se fasse par
-  ///    une seule constante.
   bool estNonPartantDuPronostic(IaPronostic p) {
     if (!kArbA6bisActif) return false;
-    final String? statutFavori = p.statutFavoriOfficiel;
-    if (statutFavori == null) return false;
-    final String s = statutFavori.trim().toUpperCase();
-    return s == 'NON_PARTANT' || s == 'NONPARTANT' || s == 'RETRAIT';
+    // Source unique de la lecture du libellé : `estStatutNonPartant`.
+    return estStatutNonPartant(p.statutFavoriOfficiel);
   }
 
   /// ★ ARB-57 — le pronostic porte-t-il une ABSTENTION réglementaire ?
@@ -6466,22 +6533,25 @@ class IaMemoryService extends ChangeNotifier {
   /// pronostic sans résultat, sans rang ou sans type de pari reste traité
   /// comme avant. On n'élargit pas le silence, on nomme un cas précis.
   bool estAbstentionReglementaire(IaPronostic p, String typePari) {
-    if (typePari != 'Simple Placé' && typePari != 'Gagnant+Placé') return false;
-
-    // ★ ARB-A6 bis — PREMIER CONSOMMATEUR RÉEL DU MODULE DES NON-PARTANTS.
+    // ★ ARB-A6 bis — UN FAVORI NON-PARTANT N'EST PAS UN ÉCHEC, POUR TOUS LES
+    //   TYPES DE PARI.
     //
-    //  Un favori NON-PARTANT n'a pas couru : son verdict placé n'est ni une
-    //  réussite ni un échec. Il est donc une abstention, et doit sortir des
-    //  dénominateurs — c'est exactement ce que `nonPartantsEstObservationValide`
-    //  déclare pour l'usage `verdictPronostic`.
+    //  Ce contrôle est placé AVANT le filtre de type, et c'est délibéré :
+    //  l'exigence « ne transformez pas automatiquement un favori non-partant
+    //  en échec prédictif » ne parle pas du seul pari placé. Un Simple Gagnant
+    //  sur un cheval qui n'a pas pris le départ n'est pas davantage un échec :
+    //  il est une absence de verdict, donc une abstention.
     //
-    //  ⚠️ Tant que `kArbA6bisActif` vaut `false`, [estNonPartantDuPronostic]
-    //     rend toujours `false` et cette branche n'a AUCUN effet : le
-    //     comportement historique est strictement conservé.
+    //  ⚠️ `estNonPartantDuPronostic` lit `statutFavoriOfficiel`, qui est
+    //     désormais RÉELLEMENT alimenté à l'enregistrement. Quand l'information
+    //     est inconnue, le champ vaut `null` et cette branche est sans effet :
+    //     un `null` n'est jamais converti en abstention.
     if (estNonPartantDuPronostic(p) &&
         !nonPartantEstObservationValide(UsageObservation.verdictPronostic)) {
       return true;
     }
+
+    if (typePari != 'Simple Placé' && typePari != 'Gagnant+Placé') return false;
 
     return _verdictPlaceReglementaire(p) ==
         VerdictPlaceReglementaire.indetermine;

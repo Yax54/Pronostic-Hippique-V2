@@ -4623,14 +4623,13 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
   /// que la consigne interdit : « ne transformez pas automatiquement un favori
   /// non-partant en échec prédictif ».
   ///
-  /// ⚠️ Tant que `kArbA6bisActif` vaut `false` (valeur par défaut), cette
-  ///    méthode rend TOUJOURS `false` : aucun pixel ne change. Le raccordement
-  ///    rend l'activation possible par UNE seule constante.
+  /// ⚠️ La correction est ACTIVE. La lecture du libellé passe par
+  ///    `estStatutNonPartant`, source unique partagée avec le service : il
+  ///    n'existe plus deux tables de libellés susceptibles de diverger.
   bool _estNonPartantR(CourseDetailRapport c) {
     if (!kArbA6bisActif) return false;
     if (!nonPartantEstObservationValide(UsageObservation.verdictPronostic)) {
-      final String s = (c.statutFavoriOfficiel ?? '').trim().toUpperCase();
-      return s == 'NON_PARTANT' || s == 'NONPARTANT' || s == 'RETRAIT';
+      return estStatutNonPartant(c.statutFavoriOfficiel);
     }
     return false;
   }

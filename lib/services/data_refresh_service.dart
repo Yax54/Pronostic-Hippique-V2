@@ -1758,6 +1758,14 @@ class DataRefreshService extends ChangeNotifier {
             await IaMemoryService.instance.enregistrerResultat(
           courseKey:    p.courseKey,
           arriveeReelle: arrivee,
+          // ★ ARB-57 / ARB-A6 bis — EFFECTIF RÉGLEMENTAIRE AUTHENTIQUE.
+          //
+          //  Le programme PMU de ce service porte `nombreDeclaresPartants` ;
+          //  `nbInscritsConnus` le lit (via L0, puis le dépôt officiel) plutôt
+          //  que de le déduire de la longueur de l'arrivée. `null` si réellement
+          //  inconnu : la borne inférieure reprend alors son rôle de repli.
+          nbParticipantsDeclares:
+              IaMemoryService.instance.effectifInscritOfficiel(p.courseKey),
           // Génération d'`IaMemoryService`, capturée à l'ENGAGEMENT du cycle :
           // la garde d'`enregistrerResultat()` la compare au compteur de CE
           // service. Toute la branche ci-dessus a déjà été validée sur la

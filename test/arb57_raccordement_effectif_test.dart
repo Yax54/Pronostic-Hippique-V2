@@ -415,17 +415,23 @@ void main() {
           reason: 'l\'écran doit appliquer la garde non-partant');
     });
 
-    test('la bascule est DÉSACTIVÉE : le raccordement ne change rien', () {
-      final src = File(cheminA6bis).readAsStringSync();
-      expect(src.contains('const bool kArbA6bisActif = false;'), isTrue,
-          reason: 'tant que la bascule est false, aucun dénominateur ne bouge');
-      // Et la garde du service doit être inerte sous cette bascule.
-      final svc = File(cheminService).readAsStringSync();
+    test('la correction est ACTIVE et c\'est ce qui rend le raccordement utile',
+        () {
+      final src = _sansCommentaires(File(cheminA6bis).readAsStringSync());
+      expect(src.contains('const bool kArbA6bisActif = true;'), isTrue,
+          reason: 'la correction est active DEPUIS que le statut officiel est '
+              'réellement écrit : avant le raccordement, l\'activer n\'aurait '
+              'rien produit');
+      // La constante reste le point de vérité unique consulté par la garde.
+      final svc = _sansCommentaires(File(cheminService).readAsStringSync());
       final int i = svc.indexOf('bool estNonPartantDuPronostic');
       expect(i > 0, isTrue);
-      final String corps = svc.substring(i, i + 200);
+      final String corps = svc.substring(i, i + 300);
       expect(corps.contains('if (!kArbA6bisActif) return false;'), isTrue,
-          reason: 'la garde doit sortir immédiatement quand la bascule est off');
+          reason: 'la garde consulte toujours la constante : elle n\'est pas '
+              'court-circuitée par une valeur en dur');
+      expect(corps.contains('estStatutNonPartant'), isTrue,
+          reason: 'la lecture du libellé passe par la source unique');
     });
 
     test('un non-partant n\'est jamais un échec prédictif', () {

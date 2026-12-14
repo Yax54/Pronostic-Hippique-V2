@@ -21,15 +21,34 @@
 //  la distinction que la consigne exige, rendue explicite et testable plutôt
 //  que dispersée dans six fichiers.
 //
-//  ⚠️ PROSPECTIF : la constante [kArbA6bisActif] est à `false`. Tant qu'elle
-//     l'est, aucun dénominateur n'est modifié. Activer consiste à la passer à
-//     `true` dans un commit dédié, avec sauvegarde — et les effectifs
-//     historiques restent intacts, car les compteurs déjà écrits ne sont
-//     jamais recalculés.
+//  ⚠️ ACTIVÉE LE 2026-12-14, APRÈS RACCORDEMENT EFFECTIF.
+//
+//     L'ORDRE A ÉTÉ RESPECTÉ, ET C'EST LA CONDITION DE VALIDITÉ :
+//       1. le champ `statutFavoriOfficiel` est désormais RÉELLEMENT ÉCRIT à
+//          l'enregistrement d'un résultat, depuis les statuts officiels
+//          conservés et pour le SEUL cheval désigné par le pronostic ;
+//       2. l'effectif réglementaire authentique est transmis par les quatre
+//          voies d'enregistrement ;
+//       3. la garde est ensuite ACTIVÉE.
+//
+//     Activer avant d'alimenter aurait produit une correction sans effet
+//     observable : la garde n'aurait jamais vu de non-partant, et l'activation
+//     n'aurait été qu'une déclaration.
+//
+//     ⚠️ La constante est CONSERVÉE comme point de vérité unique, mais elle
+//        n'est plus une bascule de migration : il n'existe aucun état
+//        historique à requalifier (installation neuve), donc aucune date de
+//        rupture, aucune version méthodologique, aucun rejeu rétroactif.
+//        Un non-partant n'a jamais été compté avant cette activation ; les
+//        compteurs déjà écrits ne sont pas recalculés.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Correction ARB-A6 bis activée ? `false` = aucun dénominateur modifié.
-const bool kArbA6bisActif = false;
+/// Correction ARB-A6 bis appliquée ? `true` depuis le raccordement effectif.
+///
+/// Ce n'est PAS une bascule de migration : aucun historique n'est requalifié,
+/// rien n'est recalculé rétroactivement. C'est le point de vérité unique de la
+/// règle « un non-partant n'est pas une observation ».
+const bool kArbA6bisActif = true;
 
 /// Les quatre familles d'usage, à ne PAS confondre (exigence explicite).
 enum UsageObservation {
@@ -73,17 +92,21 @@ bool nonPartantEstObservationValide(UsageObservation usage) {
 
 /// Ce non-partant doit-il entrer dans le dénominateur d'apprentissage ?
 ///
-/// ⚠️ Tant que [kArbA6bisActif] vaut `false`, la fonction rend `true` : le
-///    comportement historique est STRICTEMENT conservé, y compris son défaut.
-///    C'est une exigence de méthode — une bascule désactivée doit être un
-///    no-op strict, sinon elle prétend ne rien faire en modifiant tout.
+/// Avec [kArbA6bisActif] à `true`, la réponse est celle de
+/// [nonPartantEstObservationValide] : `false` pour une statistique sportive ou
+/// un verdict de pronostic, `true` pour un remboursement ou un résultat
+/// financier.
+///
+/// [actif] reste accepté pour que les témoins puissent démontrer, sur la même
+/// fonction, ce que faisait le comportement d'avant l'activation. Ce n'est pas
+/// une bascule de production : aucun appelant de production ne le passe.
 bool compteDansDenominateurApprentissage({
   required bool estNonPartant,
   required UsageObservation usage,
   bool? actif,
 }) {
   final bool on = actif ?? kArbA6bisActif;
-  if (!on) return true; // comportement historique, défaut compris
+  if (!on) return true; // comportement d'avant l'activation, défaut compris
   if (!estNonPartant) return true; // un partant est toujours une observation
   return nonPartantEstObservationValide(usage);
 }
@@ -100,6 +123,33 @@ bool estEchecPredictif({required bool estNonPartant}) => false == estNonPartant;
 /// Un remboursement rend la mise : l'effet net est NUL, pas négatif. Rendre
 /// `-mise` serait compter une perte qui n'a pas eu lieu.
 double effetFinancierNonPartant({required double mise}) => 0.0;
+
+/// Le statut officiel BRUT désigne-t-il un cheval qui n'a pas pris le départ ?
+///
+/// SOURCE UNIQUE de cette lecture. Elle était dupliquée à l'identique dans le
+/// service de mémoire et dans l'écran de performance : deux tables de libellés
+/// qui pouvaient diverger silencieusement. Elles appellent désormais celle-ci.
+///
+/// ⚠️ `null`, chaîne vide ou statut non reconnu ⇒ `false`. Ce `false` signifie
+///    « rien ne prouve un non-partant », JAMAIS « le cheval a couru » : la
+///    distinction est portée par les appelants, qui ne convertissent un `null`
+///    ni en réussite ni en échec.
+///
+/// ⚠️ Un cheval DISQUALIFIÉ ou ARRÊTÉ n'est PAS un non-partant : il a couru,
+///    son pari n'est pas remboursé du seul fait de la disqualification. Les
+///    confondre inventerait un remboursement.
+bool estStatutNonPartant(String? statutBrut) {
+  final String s = (statutBrut ?? '').trim().toUpperCase();
+  if (s.isEmpty) return false;
+  switch (s) {
+    case 'NON_PARTANT':
+    case 'NONPARTANT':
+    case 'RETRAIT':
+      return true;
+    default:
+      return false;
+  }
+}
 
 /// Description lisible, pour les diagnostics et la documentation.
 String libelleUsage(UsageObservation u) {

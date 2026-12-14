@@ -55,6 +55,15 @@ String? rapportsAuthentiques(String date, int r, int c) {
   return f.existsSync() ? f.readAsStringSync() : null;
 }
 
+/// Numéros que le point d'accès `/participants` sert `NON_PARTANT`.
+///
+/// ⚠️ CAPACITÉ STRICTEMENT DE TEST. Les captures authentiques ne contiennent
+///    pas de non-partant ; sans cette injection, aucun témoin ne pourrait
+///    démontrer l'écriture RÉELLE de `statutFavoriOfficiel`. Vide par défaut,
+///    donc le comportement du harnais est inchangé tant qu'un test ne la
+///    renseigne pas. Un test qui l'utilise DOIT la vider ensuite.
+Set<int> nonPartantsInjectes = <int>{};
+
 String participantsReconstitues(Map<String, dynamic> course) {
   final ordre = (course['ordreArrivee'] as List? ?? const <dynamic>[])
       .map((g) => (g as List).cast<int>())
@@ -71,7 +80,7 @@ String participantsReconstitues(Map<String, dynamic> course) {
       for (var n = 1; n <= nb; n++)
         <String, dynamic>{
           'numPmu': n,
-          'statut': 'PARTANT',
+          'statut': nonPartantsInjectes.contains(n) ? 'NON_PARTANT' : 'PARTANT',
           if (rangs[n] != null) 'ordreArrivee': rangs[n],
         },
     ],

@@ -4826,6 +4826,12 @@ class AlertService extends ChangeNotifier {
         await IaMemoryService.instance.enregistrerResultat(
           courseKey: memKey,
           arriveeReelle: arriveeRetenue,
+          // ★ ARB-57 / ARB-A6 bis — EFFECTIF RÉGLEMENTAIRE AUTHENTIQUE.
+          //   Lu depuis les données officielles conservées (L0 puis dépôt),
+          //   jamais déduit de la longueur de l'arrivée. `null` si la source
+          //   est muette : on n'invente pas un effectif.
+          nbParticipantsDeclares:
+              IaMemoryService.instance.effectifInscritOfficiel(memKey),
         );
         if (kDebugMode) {
           if (kDebugMode) {
