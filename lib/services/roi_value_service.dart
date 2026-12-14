@@ -454,9 +454,25 @@ class RoiValueService {
   }
 
   // ════════════════════════════════════════════════════════════════════════════
-  //  VALUE OPPORTUNITIES
-  //  Critères : scoreIa >= 70 ET cote >= 5.0 ET divergence >= 60
-  //  (divergence > 50 = IA plus optimiste que le marché)
+  //  ★ ARB-A4 — OPPORTUNITÉS « DIVERGENCE », ET NON « VALEUR ».
+  //
+  //  MESURE QUI JUSTIFIE CE RENOMMAGE (option (b) de l'arbitrage ARB-A4,
+  //  `20_variantes_criteres.log`, 787 courses d'épreuve, 1 € Simple Gagnant) :
+  //
+  //  | Sélection                    | Paris | Gagnants | ROI [IC 95 %]           |
+  //  |------------------------------|-------|----------|-------------------------|
+  //  | Tous les partants            | 9 541 | 8,3 %    | −25,0 % [−31,0 ; −19,0] |
+  //  | Divergence ≥ 60 (cette règle)| 5 333 | 11,5 %   | −9,5 %  [−15,8 ; −2,6]  |
+  //  | Divergence ≥ 80              | 4 115 | 12,6 %   | −12,0 % [−19,0 ; −3,9]  |
+  //
+  //  ⚠️ AUCUNE sélection n'est GAGNANTE. Divergence ≥ 60 perd moins que la
+  //  moyenne parce qu'elle ÉVITE les gros outsiders — c'est l'effet de la
+  //  tranche de cotes 2,5–15, pas un signe de valeur. Le critère de divergence
+  //  est mesuré comme une SECONDE note de cote (corrélation 0,683 avec
+  //  −ln(cote)), avec 33,7 % des partants au plafond.
+  //
+  //  Le CALCUL et la SÉLECTION sont INCHANGÉS : seule l'INTERPRÉTATION
+  //  change. « Le nom doit suivre la mesure, pas l'inverse. »
   // ════════════════════════════════════════════════════════════════════════════
 
   List<ValueOpportunity> detecterValue(RoiValueFilters filters) {
@@ -491,9 +507,15 @@ class RoiValueService {
         retour:      !estTypeChiffrableSurCote(p.typePariConseille)
             ? null
             : (gagne ? cote : 0.0),
+        // ★ ARB-A4 : ne plus écrire « Value … validée ». « Validée » laissait
+        //   entendre un avantage démontré, or le ROI de cette règle est
+        //   NÉGATIF (−9,5 %). On nomme ce qui est mesuré : un ÉCART entre l'IA
+        //   et le marché, et son issue observée.
         explication: gagne
-            ? 'Value détectée et validée (${scoreIa.toStringAsFixed(0)}pts, cote ${cote.toStringAsFixed(1)})'
-            : 'Value détectée, non validée (cote ${cote.toStringAsFixed(1)})',
+            ? 'Divergence favorable, confirmée par le résultat '
+                '(${scoreIa.toStringAsFixed(0)} pts, cote ${cote.toStringAsFixed(1)})'
+            : 'Divergence favorable, NON confirmée par le résultat '
+                '(cote ${cote.toStringAsFixed(1)}) — le marché avait raison',
       ));
     }
 

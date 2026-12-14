@@ -1,7 +1,9 @@
 // ══════════════════════════════════════════════════════════════════════════════
-//  roi_tab_value.dart — Onglet Value Opportunities
+//  roi_tab_value.dart — Onglet Divergences IA / marché
 //  ★ v10.46 — Lecture seule
-//  Cas : IA plus optimiste que le marché (score élevé + cote >= 5 + divergence)
+//  ★ ARB-A4 : mesure de DIVERGENCE, et non de « valeur ». Le score de divergence
+//  corrèle 0,683 avec −ln(cote) ; ROI mesuré des divergences ≥ 60 = −9,5 %
+//  [−15,8 ; −2,6], aucune sélection gagnante. Aucun libellé « value » côté UI.
 // ══════════════════════════════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -25,7 +27,7 @@ class RoiTabValue extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(32),
           child: Text(
-            '🔍 Aucune value détectée\n\n'
+            '🔍 Aucune divergence détectée\n\n'
             'Critères : score IA ≥ 70 + cote ≥ 5.0 + divergence ≥ 60\n'
             '(IA significativement plus optimiste que le marché PMU)',
             textAlign: TextAlign.center,
@@ -181,8 +183,9 @@ class RoiTabValue extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
     ),
     child: const Text(
-      '💡 Une "value" est détectée quand l\'IA est fortement optimiste (score ≥ 70) '
-      'sur un cheval que le marché sous-cote (cote ≥ 5, divergence ≥ 60).',
+      '★ Mesure de DIVERGENCE, et non de valeur : corrélation 0,683 avec −ln(cote), '
+      'ROI mesuré à −9,5 % [−15,8 ; −2,6] au-delà de 60. Écart IA / marché, '
+      'pas un pari rentable.',
       style: TextStyle(color: Colors.white38, fontSize: 14),
     ),
   );

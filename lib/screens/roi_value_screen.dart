@@ -776,7 +776,7 @@ class _OffscreenTabContent extends StatelessWidget {
   List<Widget> _itemsValue() {
     final values = RoiValueService.instance.detecterValue(filters);
     if (values.isEmpty) {
-      return [_vide('🔍 Aucune value détectée\n\n'
+      return [_vide('🔍 Aucune divergence détectée\n\n'
           'Critères : score IA ≥ 70 + cote ≥ 5.0 + divergence ≥ 60')];
     }
     final gagnees = values.where((v) => v.gagne).length;
@@ -786,9 +786,10 @@ class _OffscreenTabContent extends StatelessWidget {
       const SizedBox(height: 12),
       ...values.map((v) => _carteValue(v)),
       const SizedBox(height: 16),
-      _noteBasPage('💡 Une "value" est détectée quand l\'IA est fortement optimiste '
-          '(score ≥ 70) sur un cheval que le marché sous-cote '
-          '(cote ≥ 5, divergence ≥ 60).'),
+      _noteBasPage('★ Mesure de DIVERGENCE, et non de valeur : ce score corrèle 0,683 '
+          'avec −ln(cote). Le ROI mesuré des divergences ≥ 60 est de −9,5 % '
+          '[−15,8 ; −2,6] : aucune sélection gagnante. Ces lignes décrivent un écart '
+          'entre l\'IA et le marché, PAS un pari rentable.'),
     ];
   }
 
