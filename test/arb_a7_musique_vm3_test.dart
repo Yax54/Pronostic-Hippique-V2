@@ -34,39 +34,49 @@ ZtPartant _p(String musique) => ZtPartant(
     );
 
 void main() {
-  group('A7-1 — la bascule est DÉSACTIVÉE (état par défaut)', () {
-    test('kArbA7MusiqueVM3 vaut false', () {
-      expect(ZtPartant.kArbA7MusiqueVM3, isFalse,
-          reason: 'l\'intégration est PROSPECTIVE : aucun score historique '
-              'n\'est modifié tant que l\'activation n\'est pas décidée');
+  group('A7-1 — la bascule est ACTIVÉE au 2026-12-14', () {
+    test('kArbA7MusiqueVM3 vaut true', () {
+      expect(ZtPartant.kArbA7MusiqueVM3, isTrue,
+          reason: 'l\'intégration V-M3 est ACTIVÉE le 2026-12-14 : les notes '
+              'calculées DÉSORMAIS lisent le 0 comme une performance. Les '
+              'notes déjà enregistrées gardent leur valeur — rien n\'est '
+              'recalculé rétroactivement');
     });
   });
 
-  group('A7-2 — la lecture historique est INCHANGÉE (no-op strict)', () {
-    test('le jeton 0 reste traité comme non-partant, comme v9.92', () {
-      // Sous la bascule désactivée, `0p` doit produire 99 et être EXCLU de
-      // scoreForme. C'est le comportement historique, défaut compris.
-      expect(ZtPartant.positionsMusiquePourControle('0p'), <int>[99]);
-      // Et il est bien exclu : une musique ne contenant qu'un `0` ne produit
-      // aucune sortie exploitable ⇒ note par défaut 30.
-      expect(_p('0p').scoreForme, 30.0,
-          reason: 'défaut historique CONSERVÉ : le 0 est exclu de la note');
+  group('A7-2 — la lecture historique reste REJOUABLE (no-op vérifiable)', () {
+    test('sous la lecture historique, le 0 reste un non-partant', () {
+      // vm3: false rejoue EXACTEMENT la lecture v9.92. C'est ce qui prouve
+      // qu'aucune donnée passée ne change : on peut toujours reproduire
+      // l'ancienne lecture, à l'identique.
+      expect(ZtPartant.positionsMusiquePourControle('0p', vm3: false),
+          <int>[99]);
+      expect(ZtPartant.positionsMusiquePourControle('1a0a0a', vm3: false),
+          <int>[1, 99, 99]);
     });
 
-    test('les positions des musiques sans 0 sont identiques à v9.92', () {
-      expect(ZtPartant.positionsMusiquePourControle('1a2a3a'), <int>[1, 2, 3]);
-      expect(ZtPartant.positionsMusiquePourControle('6a6a4a4m1a'),
-          <int>[6, 6, 4, 4, 1]);
-      expect(ZtPartant.positionsMusiquePourControle('DaAaBa'),
-          <int>[99, 99, 99]);
-    });
-
-    test('les suffixes d\'obstacle NE SONT PAS lus sous la bascule désactivée',
+    test('les positions des musiques sans 0 sont identiques aux deux lectures',
         () {
-      // Comportement historique : `3s` n'est pas reconnu.
-      expect(ZtPartant.positionsMusiquePourControle('3s2s'), isEmpty);
-      // Mais `3a` l'est.
-      expect(ZtPartant.positionsMusiquePourControle('3a2a'), <int>[3, 2]);
+      for (final m in ['1a2a3a', '6a6a4a4m1a']) {
+        expect(ZtPartant.positionsMusiquePourControle(m, vm3: false),
+            ZtPartant.positionsMusiquePourControle(m, vm3: true),
+            reason: 'sans 0 ni suffixe d\'obstacle, V-M3 ne change rien');
+      }
+      expect(ZtPartant.positionsMusiquePourControle('1a2a3a', vm3: false),
+          <int>[1, 2, 3]);
+      expect(ZtPartant.positionsMusiquePourControle('6a6a4a4m1a', vm3: false),
+          <int>[6, 6, 4, 4, 1]);
+    });
+
+    test('les suffixes d\'obstacle ne sont lus QUE par la lecture V-M3', () {
+      // Lecture historique : `3s` n'est pas reconnu.
+      expect(ZtPartant.positionsMusiquePourControle('3s2s', vm3: false),
+          isEmpty);
+      // Lecture V-M3 (production actuelle) : `3s` est reconnu.
+      expect(ZtPartant.positionsMusiquePourControle('3s2s', vm3: true),
+          <int>[3, 2]);
+      expect(ZtPartant.positionsMusiquePourControle('3a2a', vm3: false),
+          <int>[3, 2]);
     });
   });
 
@@ -89,26 +99,27 @@ void main() {
     });
   });
 
-  group('A7-4 — ce que V-M3 apportera, démontré sans toucher la production', () {
-    test('le défaut historique est bien un défaut : un 0 RÉCOMPENSE', () {
+  group('A7-4 — le défaut est CORRIGÉ en production, l\'historique reste rejouable',
+      () {
+    test('le défaut historique est un défaut : un 0 RÉCOMPENSAIT', () {
       // Musique : 1 victoire puis deux « au-delà de la 9e ».
-      // Lecture historique : les 0 sont EXCLUS -> il ne reste que la victoire,
-      // donc une note très haute (100). Le cheval est récompensé d'avoir mal
-      // couru. C'est le défaut que V-M3 corrige.
-      final double histo = _p('1a0a0a').scoreForme;
-      expect(histo, 100.0,
-          reason: 'seule la victoire survit : la note est maximale alors que '
-              'les deux courses suivantes sont des échecs');
-      // Ce que V-M3 produira : les 0 comptent, la note chute.
-      // Calcul indépendant du contrat de points (1→100, >8→6), pondéré
-      // [1,0 · 0,78 · 0,60] :
+      //
+      // LECTURE HISTORIQUE (vm3: false) : les 0 sont EXCLUS -> il ne reste que
+      // la victoire, donc une note maximale. Le cheval était récompensé
+      // d'avoir mal couru. C'est le défaut, encore reproductible pour preuve.
+      expect(ZtPartant.positionsMusiquePourControle('1a0a0a', vm3: false),
+          <int>[1, 99, 99],
+          reason: 'les 0 sont traduits en non-partants et EXCLUS de la note');
+
+      // LECTURE DE PRODUCTION (V-M3, désormais active) : les 0 comptent.
       //   (100×1,0 + 6×0,78 + 6×0,60) / (1,0 + 0,78 + 0,60)
       //   = (100 + 4,68 + 3,60) / 2,38 = 108,28 / 2,38 = 45,4958…
       const double attenduVM3 =
           (100 * 1.0 + 6 * 0.78 + 6 * 0.60) / (1.0 + 0.78 + 0.60);
-      expect(attenduVM3, closeTo(45.4958, 1e-4),
-          reason: 'la note tombe de 100 à ~45,5 : le critère mesure enfin '
-              'les trois courses');
+      expect(attenduVM3, closeTo(45.4958, 1e-4));
+      expect(_p('1a0a0a').scoreForme, closeTo(attenduVM3, 1e-9),
+          reason: 'la note tombe de 100 à ~45,5 : le critère mesure enfin les '
+              'trois courses. C\'est la correction ARB-A7, ACTIVE.');
     });
 
     test('la position 10 et toute position > 8 donnent le MÊME nombre de points',

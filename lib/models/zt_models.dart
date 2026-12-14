@@ -385,24 +385,33 @@ class ZtPartant {
   //     (`pos > 8 → 6 pts`) est inchangé : la valeur numérique exacte n'a
   //     aucun effet sur la note.
   //
-  //  ⚠️ BASCULE À `false` : AUCUN score historique n'est modifié. Activer
-  //     consiste à passer ce drapeau à `true` dans un commit dédié, avec
-  //     sauvegarde et date dans la documentation. Aucune réécriture
-  //     rétroactive : les notes déjà enregistrées gardent leur valeur.
-  // ══════════════════════════════════════════════════════════════════
-  static const bool kArbA7MusiqueVM3 = false;
+  //  ⚠️ ACTIVATION DU 2026-12-14 : la bascule est PASSÉE À `true`.
+  //
+  //     CE QUI CHANGE, ET CE QUI NE CHANGE PAS :
+  //       · les notes de forme calculées DÉSORMAIS lisent `0` comme une
+  //         performance (au-delà de la 9e place) et reconnaissent les
+  //         suffixes d'obstacle `s`/`c`/`o`, ainsi que `T`/`R` en incidents ;
+  //       · les notes DÉJÀ ENREGISTRÉES gardent leur valeur : rien n'est
+  //         recalculé rétroactivement. La rupture est documentée au
+  //         2026-12-14 dans docs/ARB_A7_MUSIQUE_VM3_20261214.md ;
+  //       · retour arrière immédiat : repasser ce drapeau à `false` restaure
+  //         la lecture v9.92 à l'identique, sans toucher aux données.
+  static const bool kArbA7MusiqueVM3 = true;
 
   // ── Parseur musique unifié ─────────────────────────────────────────
   // ★ v9.92 : distinguer non-partant (0) des vrais abandons (A/D/B)
   // ★ ARB-A7 : sous `kArbA7MusiqueVM3`, `0` redevient une PERFORMANCE.
   static List<({int position, bool estPenalite, bool estNonPartant})>
-      _parserMusique(String musique) {
+      _parserMusique(String musique, {bool? vm3}) {
     if (musique.isEmpty) return [];
-    // ★ ARB-A7 : la classe de suffixe devient `[amhp]` ou `[amhp sco]` selon
-    //   la bascule. `T` et `R` rejoignent les incidents (`A`, `D`, `B`).
-    final String suff = kArbA7MusiqueVM3 ? '[amhpsco]' : '[amhp]';
-    final String incidents =
-        kArbA7MusiqueVM3 ? '([AaTtRr]$suff)|([Dd]$suff)|([Bb]$suff)' : '([Aa]$suff)|([Dd]$suff)|([Bb]$suff)';
+    // ★ ARB-A7 : `vm3` permet de REJOUER la lecture historique à des fins de
+    //   test et de diagnostic, indépendamment de l'état de la bascule. Par
+    //   défaut on suit la bascule (donc la production).
+    final bool v = vm3 ?? kArbA7MusiqueVM3;
+    final String suff = v ? '[amhpsco]' : '[amhp]';
+    final String incidents = v
+        ? '([AaTtRr]$suff)|([Dd]$suff)|([Bb]$suff)'
+        : '([Aa]$suff)|([Dd]$suff)|([Bb]$suff)';
     final tokenRegex = RegExp(
       '(\\()|(\\))|$incidents|(0$suff)|(1\\d$suff|[2-9]\\d$suff|[1-9]$suff)',
       caseSensitive: true,
@@ -425,7 +434,7 @@ class ZtPartant {
         //   L'ancienne lecture l'excluait de `scoreForme` : défaut corrigé.
         //   ⚠️ 10 est une CATÉGORIE (le PMU ne publie pas le rang au-delà de 9),
         //      et `pos > 8 → 6 pts` : la valeur exacte est sans effet.
-        if (kArbA7MusiqueVM3) {
+        if (v) {
           result.add((position: 10, estPenalite: false, estNonPartant: false));
         } else {
           // ⚠️ LECTURE HISTORIQUE CONSERVÉE À L'IDENTIQUE tant que la bascule
@@ -452,8 +461,12 @@ class ZtPartant {
   /// ★ ARB-A7 — positions seules, pour la vérification de conformité avec la
   /// variante isolée de Fable (`positionsMusiqueVariante`, VM-07 à VM-10).
   /// Rend les positions dans l'ordre de lecture ; les incidents valent 99.
-  static List<int> positionsMusiquePourControle(String musique) {
-    return _parserMusique(musique).map((e) => e.position).toList();
+  ///
+  /// [vm3] permet de REJOUER la lecture historique (`false`) indépendamment de
+  /// l'état de la bascule : c'est ce qui rend le no-op vérifiable après
+  /// activation, et ce qui prouve qu'aucune donnée passée ne change.
+  static List<int> positionsMusiquePourControle(String musique, {bool? vm3}) {
+    return _parserMusique(musique, vm3: vm3).map((e) => e.position).toList();
   }
 
   // ── Score forme 0-100 ─────────────────────────────────────────────

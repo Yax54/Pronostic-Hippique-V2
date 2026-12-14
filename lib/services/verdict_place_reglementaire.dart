@@ -62,6 +62,9 @@ enum VerdictPlaceReglementaire {
 /// ⚠️ `final` et non `const` : `DateTime` n'expose pas de constructeur const.
 ///    La valeur reste une constante de compilation logique — elle n'est jamais
 ///    réassignée — et le retour arrière se fait en remettant `null` ici.
+/// La nullabilité est VOLONTAIRE : remettre `null` ici est la procédure de
+/// retour arrière documentée (restaure exactement le comportement antérieur).
+// ignore: unnecessary_nullable_for_final_variable_declarations
 final DateTime? kArb57DateRupture = DateTime(2026, 12, 14);
 
 /// Nombre de places réellement payées au Simple Placé, selon le nombre
