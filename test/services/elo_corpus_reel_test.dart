@@ -19,7 +19,9 @@
 ///      comme évalués** — c'est précisément le défaut corrigé ;
 ///    • ce que vaut le critère M dans chacun de ces cas.
 ///
-///  Aucune formule n'est touchée : `scoreElo` reste `((rating-1200)/8)`.
+///  ★ 14/12/2026 — `scoreElo` applique désormais V-E1 (ARB-A8) :
+///  `clamp(50 + (rating-1500)/8, 0, 100)`. La neutralité tombe SUR la
+///  valeur de base 1500, ce qui rend le repli inoffensif par construction.
 /// ═══════════════════════════════════════════════════════════════════════════
 library;
 
@@ -190,8 +192,19 @@ void main() {
 
     expect(reel.eloRating, 1500.0,
         reason: 'un rating AUTHENTIQUE de 1500 doit être conservé tel quel');
-    expect(reel.scoreElo, 37.5,
-        reason: 'la formule est intacte : 1500 reste 37.5 quand il est réel');
+    // ★ ARB-A8 : V-E1 fait de 1500 la NEUTRALITÉ. Un rating authentique de
+    //   1500 vaut donc 50,0 — et un cheval inconnu aussi. Ce n'est plus une
+    //   confusion : c'est la valeur de base d'EloService, qui ne porte par
+    //   définition aucune information discriminante.
+    expect(reel.scoreElo, 50.0,
+        reason: 'V-E1 : 1500 est le point neutre, donc 50.0');
+    // ⚠️ La distinction informative n'est plus « 1500 vs absent » mais
+    //    « rating mesuré ≠ 1500 vs absent » : un cheval réellement au-dessus
+    //    ou en dessous doit rester nettement séparé de l'inconnu.
+    expect(noteEloDepuisRating(1800.0), greaterThan(reel.scoreElo),
+        reason: 'un cheval mesuré supérieur ne doit pas être confondu');
+    expect(noteEloDepuisRating(1200.0), lessThan(reel.scoreElo),
+        reason: 'un cheval mesuré inférieur ne doit pas être confondu');
     expect(inconnu.eloRating, 0.0,
         reason: 'l\'absence ne doit plus être écrite comme un rating');
     expect(inconnu.scoreElo, 50.0);

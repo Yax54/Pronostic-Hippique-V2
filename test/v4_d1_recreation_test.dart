@@ -336,15 +336,16 @@ void main() {
 
     // ELO : doit refléter les ratings installés, pas la constante 37.5
     final eloAlpha = p.scoresCriteres['1']!.elo;
-    expect(eloAlpha, closeTo(87.5, 0.01),
-        reason: 'ALPHA rating 1900 → (1900-1200)/8 = 87.5');
+    expect(eloAlpha, closeTo(100.0, 0.01),
+        reason: 'ALPHA rating 1900 → V-E1 (ARB-A8) : '
+            '50 + (1900-1500)/8 = 100.0, plafonné à 100');
 
     final elos = p.scoresCriteres.values.map((s) => s.elo).toSet();
     expect(elos.length, greaterThan(1),
         reason: 'DÉFAUT D3/D1 : ELO identique pour tous = critère M mort');
 
-    expect(p.scoresCriteres['6']!.elo, closeTo(0.0, 0.01),
-        reason: 'FOXTROT rating 1200 → 0.0');
+    expect(p.scoresCriteres['6']!.elo, closeTo(12.5, 0.01),
+        reason: 'FOXTROT rating 1200 → V-E1 : 50 + (1200-1500)/8 = 12.5');
   });
 
   // ══════════════════════════════════════════════════════════════════════
@@ -591,7 +592,8 @@ void main() {
           'Aujourd\'hui il conserve l\'ordre périmé ($ordreAffiche) '
           '→ classement recréé ≠ classement affiché, sans critères.',
     );
-    expect(recree.scoresCriteres['1']!.elo, closeTo(87.5, 0.01));
+    expect(recree.scoresCriteres['1']!.elo, closeTo(100.0, 0.01),
+        reason: 'ALPHA rating 1900 → V-E1 : 50 + (1900-1500)/8 = 100.0');
   });
 
   // ══════════════════════════════════════════════════════════════════════
@@ -868,7 +870,8 @@ void main() {
     expect(sur.scoresCriteres.length, 6,
         reason:
             'Les critères doivent être physiquement présents sur le disque');
-    expect(sur.scoresCriteres['1']!.elo, closeTo(87.5, 0.01));
+    expect(sur.scoresCriteres['1']!.elo, closeTo(100.0, 0.01),
+        reason: 'ALPHA rating 1900 → V-E1 : 50 + (1900-1500)/8 = 100.0');
 
     // ── Redémarrage simulé ──────────────────────────────────────────────
     await svc.recharger();

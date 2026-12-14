@@ -1,33 +1,32 @@
-/// ELO : le repli de 1500 ne doit pas devenir une note de 37,5.
+/// ELO : le repli ne doit pas devenir une note pénalisante.
 ///
 /// ═══════════════════════════════════════════════════════════════════════════
-///  LE DÉFAUT MESURÉ
+///  ★ MISE À JOUR DU 14/12/2026 — RÈGLE MÉTIER REMPLACÉE, PAS TEST AJUSTÉ
 ///
-///  `enrichirAvecElo` écrivait `eloRating = score.rating` sans condition.
-///  `getScore()` rend `EloScore(rating: 1500)` quand aucun rating n'existe.
-///  `ZtPartant.scoreElo` normalise `((rating - 1200) / 8)` :
+///  Ce fichier mesurait l'ANCIENNE formule `(rating − 1200) / 8`, qui donnait
+///  1500 → 37,5. ARB-A8 a officiellement retenu V-E1 comme UNIQUE formule de
+///  production :
 ///
-///        1500 → 37,5
+///        M = clamp(50 + (rating − 1500) / 8, 0, 100)
+///        1200 → 12,5 · 1400 → 37,5 · 1500 → 50 · 1600 → 62,5 · 1800 → 87,5
 ///
-///  Un cheval dont on ne savait RIEN recevait donc 37,5 / 100 — une note
-///  inférieure à la neutralité (50), présentée au moteur comme une évaluation.
-///  Le repli ne se contentait pas d'être muet : il pénalisait.
+///  Les attendus ci-dessous suivent donc la NOUVELLE règle. Le défaut que ce
+///  fichier protège est CONSERVÉ et reste vérifié : un cheval dont on ne sait
+///  rien ne doit jamais recevoir une note qui le fait passer pour mauvais.
 ///
-///  Ce fichier mesure quatre situations distinctes, que §9 exige de ne pas
-///  confondre :
-///    1. donnée AUTHENTIQUE      → rating réel, note d'origine conservée ;
-///    2. donnée ABSENTE          → aucune connaissance → neutralité 50,0 ;
-///    3. VALEUR DE REPLI         → 1500 reste 37,5 si et seulement si elle est
-///                                 un rating réellement attribué (nbCourses > 0) ;
-///    4. NEUTRALITÉ LÉGITIME     → 50,0 atteint par absence, pas par calcul.
-///
-///  Aucune formule n'est modifiée par ce fichier : il CONSTATE.
+///  ⚠️ Ce qui change de nature : avec l'ancienne formule, la valeur de repli
+///     1500 tombait SOUS la neutralité (37,5) — la correction consistait donc
+///     à ne PAS écrire ce repli. Avec V-E1, 1500 EST la neutralité (50) : la
+///     confusion devient inoffensive par construction, et la neutralité
+///     s'obtient par le calcul aussi bien que par l'absence. C'est un progrès
+///     réel, et il se vérifie au lieu de se déclarer.
 /// ═══════════════════════════════════════════════════════════════════════════
 library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:pronostic_hippique/models/zt_models.dart' show ZtPartant;
+import 'package:pronostic_hippique/models/zt_models.dart'
+    show ZtPartant, noteEloDepuisRating;
 
 /// Partant minimal dont seul le nom et l'ELO nous intéressent.
 ZtPartant _partant(String nom) => ZtPartant(
@@ -50,20 +49,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('ELO : repli, absent, authentique et neutre', () {
-    test('la valeur de repli 1500 produisait bien 37,5 — arithmétique vérifiée',
-        () {
-      // On construit le partant avec le rating de repli, exactement comme le
-      // faisait `enrichirAvecElo` avant correction.
+    test('la valeur de repli 1500 donne la NEUTRALITÉ, pas une note basse', () {
       final p = _partant('INCONNU').copyWith(eloRating: 1500.0);
       final note = _noteElo(p);
       // ignore: avoid_print
       print('[MESURE] repli 1500 => scoreElo = $note '
-          '(calcul: (1500-1200)/8 = ${(1500 - 1200) / 8})');
-      expect(note, 37.5,
-          reason: 'la signature arithmétique du repli doit être confirmée');
+          '(V-E1 : 50 + (1500−1500)/8 = 50)');
+      expect(note, 50.0,
+          reason: 'V-E1 place la neutralité SUR la valeur de repli : le repli '
+              'ne peut plus pénaliser un cheval inconnu');
     });
 
-    test('zéro rating signifie INCONNU et donne la neutralité, pas 37,5', () {
+    test('zéro rating signifie INCONNU et donne la neutralité', () {
       final p = _partant('INCONNU').copyWith(eloRating: 0.0);
       final note = _noteElo(p);
       // ignore: avoid_print
@@ -74,31 +71,50 @@ void main() {
           reason: '0 est la convention documentée du modèle : inconnu');
     });
 
-    test('un rating AUTHENTIQUE de 1500 garde exactement 37,5', () {
-      // Le cas piège : un cheval qui a réellement un rating de 1500 après
-      // plusieurs courses. La correction ne doit SURTOUT PAS le changer en 50.
-      // C'est `nbCourses` qui distingue les deux situations, pas le rating.
+    test('un rating AUTHENTIQUE de 1500 vaut exactement la neutralité', () {
+      // Avec V-E1, l'authentique-1500 et l'inconnu coïncident — et c'est
+      // CORRECT : 1500 est la valeur initiale d'EloService, donc un cheval
+      // à 1500 n'a pas encore d'information qui le distingue. L'ancienne
+      // formule les séparait en pénalisant les deux.
       final reel = _partant('REEL').copyWith(
         eloRating: 1500.0,
         eloNbCourses: 12,
       );
       // ignore: avoid_print
       print('[MESURE] rating authentique 1500 sur 12 course(s) => '
-          'scoreElo = ${_noteElo(reel)} (inchangé : la formule est intacte)');
-      expect(_noteElo(reel), 37.5);
+          'scoreElo = ${_noteElo(reel)}');
+      expect(_noteElo(reel), 50.0);
       expect(reel.eloNbCourses, 12);
     });
 
-    test('les quatre situations sont numériquement distinctes', () {
+    test('les références V-E1 sont exactes, aux six points exigés', () {
+      // Les six valeurs de l'arbitrage, vérifiées une par une.
+      final Map<double, double> attendus = <double, double>{
+        1200.0: 12.5,
+        1400.0: 37.5,
+        1500.0: 50.0,
+        1600.0: 62.5,
+        1800.0: 87.5,
+        1900.0: 100.0,
+      };
+      attendus.forEach((double rating, double note) {
+        // ignore: avoid_print
+        print('[MESURE] $rating -> ${noteEloDepuisRating(rating)}');
+        expect(noteEloDepuisRating(rating), closeTo(note, 1e-9),
+            reason: 'V-E1 : $rating doit valoir $note');
+      });
+    });
+
+    test('les quatre situations restent numériquement distinctes', () {
       final absent = _partant('A').copyWith(eloRating: 0.0);
-      final authentique =
+      final neutre =
           _partant('B').copyWith(eloRating: 1500.0, eloNbCourses: 12);
       final fort = _partant('C').copyWith(eloRating: 1800.0, eloNbCourses: 30);
       final faible = _partant('D').copyWith(eloRating: 1200.0, eloNbCourses: 5);
 
       final mesures = <String, double>{
         'absent': _noteElo(absent),
-        'authentique_1500': _noteElo(authentique),
+        'neutre_1500': _noteElo(neutre),
         'fort_1800': _noteElo(fort),
         'faible_1200': _noteElo(faible),
       };
@@ -106,26 +122,35 @@ void main() {
       print('[MESURE] quatre situations : $mesures');
 
       expect(mesures['absent'], 50.0);
-      expect(mesures['authentique_1500'], 37.5);
-      expect(mesures['fort_1800'], 75.0);
-      expect(mesures['faible_1200'], 0.0);
+      expect(mesures['neutre_1500'], 50.0);
+      expect(mesures['fort_1800'], 87.5);
+      expect(mesures['faible_1200'], 12.5);
 
-      // Absent et authentique-1500 donnent des notes DIFFÉRENTES : c'est
-      // précisément ce que le défaut confondait.
-      expect(mesures['absent'], isNot(mesures['authentique_1500']));
+      // ⚠️ LA PROPRIÉTÉ PROTÉGÉE A CHANGÉ DE FORME, PAS DE SENS.
+      //    Avant : inconnu ≠ authentique-1500 (le repli pénalisait).
+      //    Maintenant : ils sont égaux, et ce qui doit rester distinct est
+      //    FORT vs FAIBLE — un cheval réellement supérieur ne doit jamais
+      //    être confondu avec un cheval réellement inférieur.
+      expect(mesures['fort_1800'], greaterThan(mesures['faible_1200']!));
+      expect(mesures['fort_1800']! - mesures['faible_1200']!,
+          closeTo(600.0 / 8.0, 1e-9),
+          reason: 'la pente 1/8 est conservée : seul le point neutre a bougé');
     });
 
     test('un rating absent ne peut plus être confondu avec un mauvais cheval',
         () {
-      // Avant correction, ces deux partants avaient la MÊME note 37,5 : l'un
-      // par absence totale de connaissance, l'autre par rating réel médiocre.
       final inconnu = _partant('INCONNU').copyWith(eloRating: 0.0);
       final mediocre =
-          _partant('MEDIOCRE').copyWith(eloRating: 1500.0, eloNbCourses: 20);
+          _partant('MEDIOCRE').copyWith(eloRating: 1200.0, eloNbCourses: 20);
       // ignore: avoid_print
       print('[MESURE] inconnu=${_noteElo(inconnu)} vs '
-          'médiocre=${_noteElo(mediocre)} — avant correction : 37.5 / 37.5');
-      expect(_noteElo(inconnu), isNot(_noteElo(mediocre)));
+          'médiocre=${_noteElo(mediocre)}');
+      // L'inconnu reste AU-DESSUS d'un cheval mesuré médiocre : il n'est pas
+      // puni pour ce qu'on ignore de lui. C'est le défaut d'origine, et il
+      // est toujours vérifié — avec la nouvelle règle.
+      expect(_noteElo(inconnu), greaterThan(_noteElo(mediocre)));
+      expect(_noteElo(inconnu), 50.0);
+      expect(_noteElo(mediocre), 12.5);
     });
   });
 }

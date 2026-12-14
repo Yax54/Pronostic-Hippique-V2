@@ -16,6 +16,8 @@
 //     score complet est nul (Δ log-loss −0,0003). C'est une correction de
 //     justesse, et la présenter autrement serait faux.
 // ═══════════════════════════════════════════════════════════════════════════
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 
@@ -36,11 +38,19 @@ void main() {
       );
 
   group('A8-1 — le point neutre est sur la valeur initiale', () {
-    test('la bascule est ACTIVE et le point neutre vaut 1500', () {
-      expect(kArbA8EloCentre, isTrue,
-          reason: 'ARB-A8 est pré-autorisé et documenté : la correction doit '
-              'être appliquée, pas seulement disponible');
+    test('la formule est UNIQUE et le point neutre vaut 1500', () {
+      // ★ 14/12/2026 — LA BASCULE EST SUPPRIMÉE, PAS SEULEMENT ACTIVE.
+      //   L'installation repart NEUVE : plus rien à migrer, donc plus aucune
+      //   raison de garder un second chemin de calcul susceptible de
+      //   réintroduire l'ancienne formule par erreur.
       expect(kArbA8EloPointNeutre, 1500.0);
+      // La conversion vit dans UNE fonction, et elle porte la formule V-E1.
+      expect(noteEloDepuisRating(1500), 50.0);
+      expect(noteEloDepuisRating(1200), 12.5);
+      expect(noteEloDepuisRating(1400), 37.5);
+      expect(noteEloDepuisRating(1600), 62.5);
+      expect(noteEloDepuisRating(1800), 87.5);
+      expect(noteEloDepuisRating(1900), 100.0);
     });
 
     test('un cheval à l\'ELO de base reçoit la note NEUTRE 50', () {
@@ -103,8 +113,7 @@ void main() {
     });
   });
 
-  group('A8-4 — la bascule désactivée restaure exactement l\'ancienne formule',
-      () {
+  group('A8-4 — l\'ancienne formule est ABSENTE de la production', () {
     test('les deux formules ne coïncident QUE si la pente est nulle', () {
       // Preuve que les deux formules sont bien distinctes : sans quoi la
       // bascule serait décorative.
@@ -123,6 +132,39 @@ void main() {
       expect(partantElo(2500).scoreElo, lessThanOrEqualTo(100.0));
       expect(partantElo(-5).scoreElo, 50.0,
           reason: 'un rating négatif est traité comme inconnu');
+    });
+  });
+
+  group('A8-5 — GARDE STRUCTURELLE : une seule conversion en production', () {
+    test('aucune autre formule rating→note ne subsiste dans lib/', () {
+      // ⚠️ PREUVE PAR LECTURE DU CODE, pas par déclaration. On retire les
+      //    commentaires : citer l'ancienne formule dans une explication est
+      //    légitime, l'EXÉCUTER ne l'est pas.
+      final List<String> coupables = <String>[];
+      for (final FileSystemEntity f
+          in Directory('lib').listSync(recursive: true)) {
+        if (f is! File || !f.path.endsWith('.dart')) continue;
+        // Le module de recherche est le périmètre EXPÉRIMENTAL autorisé.
+        if (f.path.contains('recherche/variantes_mathematiques.dart')) continue;
+        final String code = f
+            .readAsStringSync()
+            .split('\n')
+            .where((String l) {
+              final String t = l.trimLeft();
+              return !t.startsWith('//') && !t.startsWith('///');
+            })
+            .join('\n');
+        if (code.contains('1200.0) / 8') || code.contains('- 1200) / 8')) {
+          coupables.add('${f.path} — ancienne (r−1200)/8');
+        }
+        if (code.contains('(1000) / 1500') ||
+            code.contains('rating - 1000) / 1500')) {
+          coupables.add('${f.path} — troisième échelle (r−1000)/1500');
+        }
+      }
+      expect(coupables, isEmpty,
+          reason: 'ARB-A8 : une SEULE formule de production. Résidus : '
+              '$coupables');
     });
   });
 }

@@ -908,10 +908,19 @@ class _InfosTab extends StatelessWidget {
                   ]),
                   const SizedBox(height: 10),
                   // Barre ELO
+                  //
+                  // ★ ARB-A8 — TROISIÈME ÉCHELLE SUPPRIMÉE.
+                  //
+                  //   Elle valait `((rating − 1000) / 1500)` : une progression
+                  //   0-1 construite sur une AUTRE origine et une AUTRE pente
+                  //   que la note du critère M (1500 → 0,33 ici, 50 là). Deux
+                  //   chevaux pouvaient donc afficher des barres identiques
+                  //   avec des notes de critère différentes. La barre est
+                  //   désormais la note RÉELLE du moteur, divisée par 100.
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: ((elo.rating - 1000) / 1500).clamp(0.0, 1.0),
+                      value: (elo.scoreNormalise / 100).clamp(0.0, 1.0),
                       backgroundColor:
                           Colors.white.withValues(alpha: 0.08),
                       valueColor:

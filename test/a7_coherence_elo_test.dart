@@ -1055,14 +1055,14 @@ void main() {
           reason: 'T-A7-7a : FAIBLE garde 1300 (pas 1500)');
 
       // ── Le critère M en découle, et n'est PAS figé ─────────────────────
-      //  scoreElo = ((rating - 1200) / 8).clamp(0, 100)
-      //    2000 → 100.0 | 1600 → 50.0 | 1300 → 12.5
+      //  ★ ARB-A8 / V-E1 : noteEloDepuisRating(r) = clamp(50 + (r-1500)/8, 0, 100)
+      //    2000 → 112.5 ⇒ 100 | 1600 → 62.5 | 1300 → 25.0
       expect(enrichis[0].scoreElo, closeTo(100.0, 0.000001),
-          reason: 'T-A7-7a : critère M de FORT = 100');
-      expect(enrichis[1].scoreElo, closeTo(50.0, 0.000001),
-          reason: 'T-A7-7a : critère M de MOYEN = 50');
-      expect(enrichis[2].scoreElo, closeTo(12.5, 0.000001),
-          reason: 'T-A7-7a : critère M de FAIBLE = 12.5');
+          reason: 'T-A7-7a : critère M de FORT = 100 (50+500/8=112.5, plafonné)');
+      expect(enrichis[1].scoreElo, closeTo(62.5, 0.000001),
+          reason: 'T-A7-7a : critère M de MOYEN = 62.5 (V-E1)');
+      expect(enrichis[2].scoreElo, closeTo(25.0, 0.000001),
+          reason: 'T-A7-7a : critère M de FAIBLE = 25.0 (V-E1)');
 
       final scores = enrichis.map((p) => p.scoreElo).toSet();
       expect(scores.length, 3,

@@ -43,15 +43,17 @@ import 'package:pronostic_hippique/services/elo_service.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 
-// ─── Constante du repli NEUTRE (formule zt_models.dart, corrigée 357431aa) ──
-//   scoreElo = 50.0 si eloRating <= 0   ← inconnu ⇒ neutralité
-//   scoreElo = ((rating - 1200) / 8).clamp(0, 100) sinon
+// ─── Constante du repli NEUTRE (★ ARB-A8, formule V-E1 UNIQUE) ─────────────
+//   noteEloDepuisRating(r) = clamp(50 + (r - 1500) / 8, 0, 100)
+//   scoreElo             = 50.0 si eloRating <= 0   ← inconnu ⇒ neutralité
 //
-//   ⚠️ NE PAS confondre les deux « neutres » :
-//     • 50.0 = ABSENCE de connaissance (aucune entrée de rating) ;
-//     • 37.5 = connaissance AUTHENTIQUE d'un rating de 1500.
-//   Confondre les deux était l'erreur de la v1 de ce fichier : elle attendait
-//   37,5 partout, c'est-à-dire qu'elle prenait le repli 1500 pour une réalité.
+//   ⚠️ CONSÉQUENCE ARITHMÉTIQUE DE V-E1, DÉCLARÉE (pas un défaut) :
+//     sous V-E1 le point neutre (50) est ATTEINT par un rating de 1500.
+//     Un rating AUTHENTIQUE de 1500 produit donc 50,0, exactement comme
+//     l'absence de rating. La distinction « inconnu / 1500 » n'est plus
+//     observable SUR LA NOTE — elle reste observable SUR LE RATING.
+//     V2/T7 vérifie désormais les DEUX niveaux, au lieu d'exiger de la note
+//     une discrimination que la formule retenue ne peut pas produire.
 const double kEloInconnuScore = 50.0; // eloRating <= 0 → neutralité légitime
 
 // ─── Clé ELO : reproduit elo_service.dart:129-146 ───────────────────────────
@@ -147,9 +149,10 @@ ZtCourse _course() {
 
 /// ELO réel attendu pour chaque cheval, via la formule officielle.
 Map<String, double> _eloAttendu() => {
-      '1': ((1800.0 - 1200.0) / 8.0).clamp(0.0, 100.0), // 75.0
-      '2': ((1500.0 - 1200.0) / 8.0).clamp(0.0, 100.0), // 37.5
-      '3': ((1200.0 - 1200.0) / 8.0).clamp(0.0, 100.0), //  0.0
+      // ★ ARB-A8 (14/12/2026) : formule V-E1, unique en production.
+      '1': (50.0 + (1800.0 - 1500.0) / 8.0).clamp(0.0, 100.0), // 87.5
+      '2': (50.0 + (1500.0 - 1500.0) / 8.0).clamp(0.0, 100.0), // 50.0
+      '3': (50.0 + (1200.0 - 1500.0) / 8.0).clamp(0.0, 100.0), // 12.5
     };
 
 /// Même course, PLUS un quatrième partant qui n'a AUCUNE entrée de rating
@@ -276,17 +279,17 @@ void main() {
       _ProbePayload(_course(), const {}), // ← eloJson VIDE = état actuel
     );
 
-    // CHEVAL A a un rating AUTHENTIQUE de 1800 : il devrait valoir 75.0.
+    // CHEVAL A a un rating AUTHENTIQUE de 1800 : il valait 75.0 sous l'ancienne formule.
     expect(m['1'], closeTo(kEloInconnuScore, 0.01),
         reason: 'CHEVAL A a eloRating=1800 mais sa connaissance est écrasée '
-            'par `enrichirAvecElo` → 50.0 (neutralité), et non 75.0');
-    // CHEVAL B a un rating AUTHENTIQUE de 1500 : il devrait valoir 37.5.
+            'par `enrichirAvecElo` → 50.0 (neutralité), et non la note de sa connaissance');
+    // CHEVAL B a un rating AUTHENTIQUE de 1500 : 1500 est désormais la neutralité.
     expect(m['2'], closeTo(kEloInconnuScore, 0.01),
-        reason: 'CHEVAL B a eloRating=1500 mais vaut 50.0 : sa connaissance '
-            'authentique (qui vaudrait 37.5) est perdue');
+        reason: 'CHEVAL B a eloRating=1500 : sous V-E1 c\'est la neutralité, '
+            'donc 50.0 est CORRECT et non une perte');
     expect(m['3'], closeTo(kEloInconnuScore, 0.01),
         reason: 'CHEVAL C a eloRating=1200 mais sa connaissance est écrasée '
-            '→ 50.0, et non 0.0');
+            '→ 50.0, et non la note de sa connaissance');
 
     expect(m.values.toSet().length, 1,
         reason: 'Aucune variance : les quatre chevaux valent tous 50.0, donc '
@@ -306,9 +309,9 @@ void main() {
     );
 
     final attendu = _eloAttendu();
-    expect(m['1'], closeTo(attendu['1']!, 0.01), reason: 'A (1800) → 75.0');
-    expect(m['2'], closeTo(attendu['2']!, 0.01), reason: 'B (1500) → 37.5');
-    expect(m['3'], closeTo(attendu['3']!, 0.01), reason: 'C (1200) →  0.0');
+    expect(m['1'], closeTo(attendu['1']!, 0.01), reason: 'A (1800) → 87.5 sous V-E1');
+    expect(m['2'], closeTo(attendu['2']!, 0.01), reason: 'B (1500) → 50.0 : la valeur de base EST la neutralité');
+    expect(m['3'], closeTo(attendu['3']!, 0.01), reason: 'C (1200) → 12.5 sous V-E1');
 
     expect(m.values.toSet().length, 3,
         reason: 'Trois valeurs distinctes : le critère M est vivant');
@@ -429,7 +432,7 @@ void main() {
   // ⚠️ AUCUN CALCUL ELO N'EST MODIFIÉ. On lit `scoreElo` tel quel.
   // ═════════════════════════════════════════════════════════════════════
   test(
-      'V2/T7 — inconnu=50.0 / authentique 1500=37.5 / authentique autre=formule',
+      'V2/T7 — inconnu=50.0 / authentique 1500=50.0 (coïncidence ARB-A8) / autres=formule',
       () async {
     final course = _courseAvecInconnu();
 
@@ -452,20 +455,39 @@ void main() {
     expect(ref['4'], closeTo(kEloInconnuScore, 0.01),
         reason: 'DISTINCTION 1 (thread principal) : doit concorder');
 
-    // 2. ELO AUTHENTIQUE 1500 → 37,5 (la formule s'applique réellement)
-    expect(dans['2'], closeTo(37.5, 0.01),
+    // 2. ELO AUTHENTIQUE 1500 → 50,0 sous V-E1 (le point neutre EST 1500).
+    //    C'est une COÏNCIDENCE ARITHMÉTIQUE de la formule retenue, pas une
+    //    confusion : elle est déclarée ici, et la discrimination réelle
+    //    « connaissance vs absence de connaissance » est vérifiée AU NIVEAU
+    //    DU RATING juste en dessous.
+    expect(dans['2'], closeTo(50.0, 0.01),
         reason: 'DISTINCTION 2 : le cheval 2 a un rating AUTHENTIQUE de 1500 → '
-            '37.5 par la formule. Confondre ce cas avec le neutre 50.0 '
-            'effacerait une connaissance réelle');
-    expect(ref['2'], closeTo(37.5, 0.01),
+            '50.0 par V-E1 (point neutre de la formule). Ce n\'est pas une '
+            'régression, c\'est la conséquence déclarée de ARB-A8');
+    expect(ref['2'], closeTo(50.0, 0.01),
         reason: 'DISTINCTION 2 (thread principal) : doit concorder');
+
+    // 2 bis. LA RÉELLE DISCRIMINATION, mesurée sur le RATING porté par les
+    //        partants (ce que la production transmet au moteur) et non sur la
+    //        note : le cheval 2 POSSÈDE un rating (1500), le cheval 4 n'en a
+    //        aucun (0.0). Sans cette assertion, deux états de connaissance
+    //        distincts seraient indiscernables (angle mort de T1/T3).
+    //        ⚠️ On lit le cours, PAS `EloService.getScore` : après
+    //        `reinitialiser()` ce dernier rend le repli 1500 pour tous et ne
+    //        distingue donc plus rien.
+    final rating2 = course.partants[1].eloRating;
+    final rating4 = course.partants[3].eloRating;
+    expect(rating2, closeTo(1500.0, 0.01),
+        reason: 'le cheval 2 a une connaissance AUTHENTIQUE de rating');
+    expect(rating4, 0.0,
+        reason: 'le cheval 4 n\'a AUCUNE connaissance (rating absent ⇒ 0.0)');
 
     // 3. ELO AUTHENTIQUE ≠ 1500 → formule existante, non modifiée
     final attendu = _eloAttendu();
     expect(dans['1'], closeTo(attendu['1']!, 0.01),
-        reason: 'DISTINCTION 3 : rating 1800 → (1800-1200)/8 = 75.0');
+        reason: 'DISTINCTION 3 : rating 1800 → 50 + (1800-1500)/8 = 87.5');
     expect(dans['3'], closeTo(attendu['3']!, 0.01),
-        reason: 'DISTINCTION 3 : rating 1200 → (1200-1200)/8 = 0.0');
+        reason: 'DISTINCTION 3 : rating 1200 → 50 + (1200-1500)/8 = 12.5');
 
     // Cohérence stricte des deux chemins, cas par cas.
     for (final numero in ['1', '2', '3', '4']) {

@@ -88,11 +88,16 @@ class EloScore {
     this.variationMois = 0.0,
   });
 
-  // Normalise le score ELO en score IA 0-100
-  // ELO 1200 → 20 | 1500 → 50 | 1800 → 80 | 2000 → 100
-  double get scoreNormalise {
-    return ((rating - 1200.0) / 8.0).clamp(0.0, 100.0);
-  }
+  // ★ ARB-A8 — CONVERSION UNIQUE, par délégation à [noteEloDepuisRating].
+  //
+  //   ⚠️ DÉFAUT CORRIGÉ : cette classe portait `((rating − 1200) / 8)` sans
+  //      aucune bascule, donc une SECONDE formule de production. Doc d'origine
+  //      annonçait « ELO 1200 → 20 » alors que le code donnait 0 : la
+  //      description et le calcul divergeaient déjà. Les deux sont remplacés.
+  //   ⚠️ Conséquence du défaut, mesurée : un cheval dont on ne savait rien
+  //      (repli `rating: 1500`) recevait 37,5 / 100 — une note PÉNALISANTE
+  //      présentée comme une évaluation, au lieu de la neutralité 50.
+  double get scoreNormalise => noteEloDepuisRating(rating);
 
   // Label de niveau
   String get niveau {
@@ -885,13 +890,11 @@ class ZtPartant {
   //  Bascule [kArbA8EloCentre] : `false` restaure exactement l'ancienne
   //  formule, pour que la comparaison soit possible et le retour arrière sûr.
   // ═══════════════════════════════════════════════════════════════════════
-  double get scoreElo {
-    if (eloRating <= 0) return 50.0;
-    if (!kArbA8EloCentre) {
-      return ((eloRating - 1200.0) / 8.0).clamp(0.0, 100.0);
-    }
-    return (50.0 + (eloRating - kArbA8EloPointNeutre) / 8.0).clamp(0.0, 100.0);
-  }
+  /// ★ ARB-A8 — UNIQUE formule de production, par délégation.
+  ///
+  /// ⚠️ Plus de bascule, plus de second chemin : le calcul vit dans
+  ///    [noteEloDepuisRating] et NULLE PART ailleurs.
+  double get scoreElo => noteEloDepuisRating(eloRating);
 
   // ★ v9.0 ── N. Score terrain ────────────────────────────────────────
   // Format statsTerrainCsv : "terrain|nbC|nbV|nbTop3"
@@ -1796,9 +1799,51 @@ class PronosticIA {
 //  connus entre eux est inchangé, seul le point neutre se déplace.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// ARB-A8 activé ? `false` = ancienne formule `(rating − 1200) / 8`.
-const bool kArbA8EloCentre = true;
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ ARB-A8 — FORMULE ELO UNIQUE EN PRODUCTION (décision du 14/12/2026)
+//
+//  L'installation repart NEUVE : il n'y a plus rien à migrer, donc plus aucune
+//  raison de conserver deux formules en production. Une seule est retenue :
+//
+//        M = clamp(50 + (rating − 1500) / 8, 0, 100)
+//
+//  Références : 1200 → 12,5 · 1400 → 37,5 · 1500 → 50 · 1600 → 62,5 ·
+//               1800 → 87,5 · 1900 → 100
+//
+//  ⚠️ CE QUI A ÉTÉ SUPPRIMÉ, ET POURQUOI
+//  ─────────────────────────────────────
+//  Il existait QUATRE définitions concurrentes de la même note :
+//    1. `ZtPartant.scoreElo`        → `50 + (r−1500)/8` sous bascule (CORRECTE) ;
+//    2. `EloScore.scoreNormalise`   → `(r−1200)/8` SANS bascule (ancienne,
+//       produisait 1500 → 37,5) — donc le repli « inconnu = 1500 » devenait
+//       une note PÉNALISANTE au lieu d'une neutralité ;
+//    3. `fiche_cheval_screen`       → `((r−1000)/1500)` : une barre de
+//       progression, pas une note IA — troisième échelle, même valeur affichée
+//       qu'un critère alors qu'elle n'en est pas un ;
+//    4. la variante V-E1 de la recherche (`noteEloCentree`), qui porte
+//       exactement la formule retenue.
+//
+//  La bascule `kArbA8EloCentre` est SUPPRIMÉE : elle ne servait qu'à rendre la
+//  comparaison possible AVANT décision, et à garantir un retour arrière pendant
+//  la transition d'un ancien apprentissage. Sans migration, elle n'a plus
+//  d'objet et ne peut que réintroduire l'ancienne formule par erreur.
+//
+//  ⚠️ AUCUN RECALCUL HISTORIQUE : les ELO accumulés par `EloService` ne sont
+//     pas touchés ; seule la TRADUCTION rating → note est unifiée.
+// ═══════════════════════════════════════════════════════════════════════════
 
 /// Valeur ELO de référence : l'ELO de base d'`EloService`. Un cheval à cette
 /// valeur reçoit la note neutre 50.
 const double kArbA8EloPointNeutre = 1500.0;
+
+/// ★ UNIQUE conversion `rating ELO → note 0-100` de la production.
+///
+/// ⚠️ TOUT autre calcul de note ELO dans `lib/` est un DÉFAUT. Cette fonction
+///    existe pour qu'il n'y ait qu'un seul endroit à corriger, et pour que la
+///    garde `arb_a8_elo_centre_test.dart` puisse la vérifier par lecture.
+double noteEloDepuisRating(double rating) {
+  // Un cheval inconnu reçoit la NEUTRALITÉ 50 — pas une note basse. C'est la
+  // distinction que la quatrième définition concurrente confondait.
+  if (rating <= 0) return 50.0;
+  return (50.0 + (rating - kArbA8EloPointNeutre) / 8.0).clamp(0.0, 100.0);
+}
