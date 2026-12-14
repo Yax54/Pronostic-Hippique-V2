@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../services/backtesting_service.dart';
+// ★ PC-19 — panneau de la matrice `3 modes × 4 références`.
+import 'panneau_matrice_trois_modes.dart';
 import '../../services/finance_simulateur_officiel.dart';
 import '../../services/ia_memory_service.dart';
 import '../../main.dart' show NavigationNotifier;
@@ -3227,6 +3229,17 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
             ),
           ),
         ],
+        // ★ PC-19 — MATRICE 3 MODES × 4 RÉFÉRENCES, RACCORDÉE ICI.
+        //
+        //   Ce bloc APPORTE la comparaison, il ne remplace aucun chiffre
+        //   financier : ceux-ci restent ceux du moteur officiel. Il est placé
+        //   EN FIN de rapport, après les résultats financiers, pour qu'aucune
+        //   lecture ne prenne la comparaison pour un résultat d'argent.
+        if (r.matriceTroisModes != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: PanneauMatriceTroisModes(cohorte: r.matriceTroisModes!),
+          ),
       ],
     );
   }

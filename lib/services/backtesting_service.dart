@@ -13,8 +13,12 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import 'package:flutter/foundation.dart';
+import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
+import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import 'finance_simulateur_officiel.dart';
 import 'ia_memory_service.dart';
+// ★ PC-19 — la matrice commune `3 modes × 4 références`.
+import 'laboratoire/agenceur_cohorte_pc19.dart';
 
 // ─── Résultat d'une course simulée ───────────────────────────────────────────
 class BacktestCourse {
@@ -133,6 +137,15 @@ class BacktestResult {
   /// chose. Un ROI calculé sur 3 paris établis et 40 inconnus n'est pas un ROI.
   final bool couvertureInsuffisante;
 
+  /// ★ PC-19 — MATRICE `3 modes × 4 références` de la cohorte backtestée.
+  ///
+  /// ⚠️ CHAMP ADDITIF. Aucun calcul financier existant n'est modifié : le
+  ///    backtesting continue de résoudre chaque pari par le moteur officiel.
+  ///    La matrice APPORTE la comparaison que PC-19 exige — elle ne remplace
+  ///    aucun chiffre. `null` quand la base de connaissances n'est pas
+  ///    ouverte : on ne fabrique pas une comparaison sans source.
+  final CohorteTroisModes? matriceTroisModes;
+
   const BacktestResult({
     required this.courses,
     required this.miseTotal,
@@ -159,6 +172,7 @@ class BacktestResult {
     this.remboursements = 0.0, // ★ BLOC 1
     this.couvertureOfficielle = 0.0, // ★ BLOC 1
     this.couvertureInsuffisante = false, // ★ BLOC 1
+    this.matriceTroisModes, // ★ PC-19
   });
 
   bool get estRentable => gainNet > 0;
@@ -580,6 +594,23 @@ class BacktestingService {
           .take(5),
     );
 
+    // ★ PC-19 — RACCORDEMENT EFFECTIF DU CONSOMMATEUR « BACKTESTING ».
+    //
+    //   La matrice est lue sur la MÊME base de connaissances que celle qui a
+    //   servi au backtesting. Elle est AJOUTÉE au résultat : elle n'entre dans
+    //   aucun de ses champs financiers, qui restent calculés par le moteur
+    //   officiel.
+    //
+    //   ⚠️ Échec de lecture ≠ backtesting en échec : si la base n'est pas
+    //      ouvrable, la matrice vaut `null` et les chiffres financiers, eux,
+    //      restent valides. On ne fait pas tomber une mesure financière
+    //      établie à cause d'une lecture de comparaison.
+    CohorteTroisModes? matrice;
+    final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+    if (depot != null) {
+      matrice = await lireCohorteTroisModes(depot: depot, limite: 200);
+    }
+
     debugPrint('[Backtesting] ✅ $nbTotal paris simulés sur $nbJours jours '
         '— déterminés : $nbDetermines ($nbGagnes gagnés / $nbPerdus perdus), '
         'non déterminés : $nbNonDetermines — couverture : '
@@ -614,6 +645,7 @@ class BacktestingService {
       remboursements: remboursementsTotal,
       couvertureOfficielle: couverture,
       couvertureInsuffisante: couvertureInsuffisante,
+      matriceTroisModes: matrice, // ★ PC-19
     );
   }
 
