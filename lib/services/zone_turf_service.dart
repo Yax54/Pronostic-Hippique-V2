@@ -2794,9 +2794,12 @@ class ZoneTurfService {
     ];
     // ★ Fix : filtrage par nom d'hippodrome étranger connu
     // L'API PMU retourne parfois le nom sans le pays → on blackliste directement
+    // ★ RM-02 (13/12/2026) : `CROISE LAROCHE` et `LE CROISE` RETIRÉS de la
+    //   liste noire. Le PMU déclare `pays.code = FRA` (FRANCE) pour les 7
+    //   réunions du Croisé-Laroche mesurées dans le corpus de recherche : cet
+    //   hippodrome du Nord est français. L'écarter supprimait 54 courses
+    //   réellement programmées. Preuve : docs/RECHERCHE_MATHEMATIQUE_CHANTIER56.md §14 (RM-02).
     const foreignTracks = [
-      'CROISE LAROCHE', // Belgique
-      'LE CROISE', // Belgique
       'PALERMO', // Argentine (Buenos Aires)
       'CASABLANCA', // Maroc
       'MEKNES', // Maroc
@@ -2844,7 +2847,8 @@ class ZoneTurfService {
       'GÖTEBORG', // Suède
       'STOCKHOLM', // Suède
       'ESKILSTUNA', // Suède
-      'CAEN', // Déjà France mais au cas où
+      // ★ RM-02 : `CAEN` RETIRÉ — le PMU déclare `pays.code = FRA` pour ses
+      //   3 réunions (26 courses) du corpus. Hippodrome français.
     ];
     if (foreignCountries.any((m) => hippodromeLong.contains(m))) return false;
     if (foreignTracks.any((t) => hippodromeLong.contains(t))) return false;
