@@ -264,6 +264,20 @@ class SelectionWidgetPremiumDuJour {
 
 // ─── Modèle d'un pronostic enregistré ────────────────────────────────────────
 
+/// ★ ARB-A7 — marque de la version de formule COURANTE des critères.
+///
+/// Incrémenter cette valeur à CHAQUE changement qui modifie la valeur d'un des
+/// 19 critères — c'est-à-dire à chaque changement du parseur de musique
+/// (`ZtPartant._parserMusique`), des barèmes ou des poids. Tant que ce champ est
+/// écrit à la création et préservé au rejeu, on peut PROUVER qu'un agrégat ne
+/// mélange pas deux versions.
+///
+/// Historique :
+///   • `vm3-2026-12-14` — ARB-A7 activé : `0a` devient une PERFORMANCE
+///     (position 10) et non plus un non-partant (position 99). Mesure : le
+///     critère `1a0a0a` passe de 100,0 à 45,4958.
+const String kVersionFormuleCriteres = 'vm3-2026-12-14';
+
 class IaPronostic {
   final String courseKey;
   final String nomCourse;
@@ -361,6 +375,23 @@ class IaPronostic {
   /// 1,15 % des courses (mesuré), d'où le caractère explicitement dégradé.
   int? nbPartantsAnalyses;
 
+  /// ★ ARB-A7 — VERSION DE FORMULE des critères ayant produit ce pronostic.
+  ///
+  /// Exigence de la consigne : « garantir qu'on ne mélange pas deux versions
+  /// dans B, C, S ». Ce champ est la marque qui rend ce mélange DÉTECTABLE.
+  ///
+  /// Pourquoi c'est nécessaire, et pourquoi la date ne suffit pas : les
+  /// valeurs des 19 critères sont GELÉES dans [scoresCriteres] au moment de la
+  /// création. Un pronostic créé avant la bascule ARB-A7 conserve donc ses
+  /// valeurs d'origine, intactes. Mais deux pronostics peuvent avoir des
+  /// critères calculés par deux versions différentes du parseur de musique, et
+  /// rien dans le JSON ne permettait de le savoir. On ne pouvait donc pas
+  /// vérifier qu'un agrégat ne mélangeait pas les deux.
+  ///
+  /// `null` = pronostic ANTÉRIEUR à l'introduction de la marque. Ce n'est pas
+  /// « version 1 » : c'est « version inconnue », et on ne l'invente pas.
+  String? versionFormule;
+
   IaPronostic({
     required this.courseKey,
     required this.nomCourse,
@@ -387,6 +418,7 @@ class IaPronostic {
     this.cotesPmuParNumero = const {},
     this.nbInscrits,
     this.nbPartantsAnalyses,
+    this.versionFormule,
   });
 
   String? get favoriIA {
@@ -426,6 +458,7 @@ class IaPronostic {
     'cotesPmuParNumero': cotesPmuParNumero,
     if (nbInscrits != null) 'nbInscrits': nbInscrits,
     if (nbPartantsAnalyses != null) 'nbPartantsAnalyses': nbPartantsAnalyses,
+    if (versionFormule != null) 'vf': versionFormule,
   };
 
   factory IaPronostic.fromJson(Map<String, dynamic> j) {
@@ -473,6 +506,7 @@ class IaPronostic {
         return raw.map((k, v) => MapEntry(k, (v as num).toDouble()));
       })(),
       nbInscrits: j['nbInscrits'] as int?,
+      versionFormule: j['vf'] as String?,
       nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
     );
   }

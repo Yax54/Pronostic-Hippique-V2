@@ -3743,6 +3743,8 @@ class IaMemoryService extends ChangeNotifier {
         //   qu'un repli.
         nbInscrits: course.nombreDeclaresPartants,
         nbPartantsAnalyses: course.partants.isNotEmpty ? course.partants.length : null,
+        // ★ ARB-A7 : marque de la version de formule ayant produit ces critères.
+        versionFormule: kVersionFormuleCriteres,
       ));
       // ★ C1-a / E1 : éviction sécurisée (archive AVANT retrait).
       _evincerAuDelaDeLaLimite();
@@ -5767,6 +5769,10 @@ class IaMemoryService extends ChangeNotifier {
                 //   INVENTÉ ici : on recopie uniquement ce qui est déjà su.
                 nbInscrits: pOld.nbInscrits,
                 nbPartantsAnalyses: pOld.nbPartantsAnalyses,
+                // ★ ARB-A7 : PRESERVER la version d'origine. Un rejeu ne
+                //   recalcule pas les critères (ils sont recopiés tels quels) :
+                //   les requalifier serait une fausse déclaration de version.
+                versionFormule: pOld.versionFormule,
               );
               // ★ v9.95 : tracker CE pronostic comme nouvellement résolu dans cette passe
               nouveauxResolusParPasse.add(_pronostics[idx]);
