@@ -926,6 +926,10 @@ class IaMemoryService extends ChangeNotifier {
     for (final p in source) {
       final type = p.typePariConseille ?? '';
       if (type.isEmpty || type == 'Inconnu' || type == 'À surveiller') continue;
+      // ★ ARB-57 : une ABSTENTION réglementaire sort du dénominateur ET du
+      //   numérateur. Elle n'est pas un échec : la compter comme tel
+      //   sous-estimerait le taux de réussite publié par type.
+      if (estAbstentionReglementaire(p, type)) continue;
       nb[type]     = (nb[type]     ?? 0) + 1;
       if (_estBonConseilParType(p, type)) {
         bons[type] = (bons[type]   ?? 0) + 1;
@@ -1073,8 +1077,13 @@ class IaMemoryService extends ChangeNotifier {
       if (type.isEmpty || type == 'Inconnu' || type == 'À surveiller') continue;
 
       final ag = aggr.putIfAbsent(d.day, () => _AgregJourCal());
-      ag.nbCourses++;
+      // ★ ARB-57 : le pronostic reste VISIBLE dans `pronostics` (le calendrier
+      //   doit pouvoir l'afficher), mais il n'entre ni dans `nbCourses` ni
+      //   dans `nbBons` : une abstention n'est pas une course jugée.
+      //   `taux = nbBons / nbCourses` ne la compte donc plus comme un échec.
       ag.pronostics.add(p);
+      if (estAbstentionReglementaire(p, type)) continue;
+      ag.nbCourses++;
 
       if (_estBonConseilParType(p, type)) {
         ag.nbBons++;
@@ -1367,6 +1376,11 @@ class IaMemoryService extends ChangeNotifier {
     //   - Simple Placé  : le cheval IA doit être dans le top 3
     int serieCourante = 0;
     for (final p in resolus) {
+      // ★ ARB-57 : une ABSTENTION réglementaire ne prolonge pas la série, mais
+      //   ne l'interrompt pas non plus. Avant, elle tombait dans le `else` et
+      //   cassait la série : une incertitude d'effectif était donc publiée
+      //   comme une contre-performance.
+      if (estAbstentionReglementaire(p, typePari)) continue;
       if (_estBonConseilParType(p, typePari)) {
         serieCourante++;
       } else {
@@ -5147,6 +5161,9 @@ class IaMemoryService extends ChangeNotifier {
     for (final p in fenetre) {
       if (!p.resultatsReels) continue;
       final t = p.typePariConseille ?? 'Inconnu';
+      // ★ ARB-57 : une abstention réglementaire n'est pas un échec dans le
+      //   diagnostic journalisé.
+      if (estAbstentionReglementaire(p, t)) continue;
       nbParType[t]  = (nbParType[t]  ?? 0) + 1;
       if (_estBonConseilParType(p, t)) bonParType[t] = (bonParType[t] ?? 0) + 1;
     }
@@ -6345,6 +6362,28 @@ class IaMemoryService extends ChangeNotifier {
     );
   }
 
+  /// ★ ARB-57 — le pronostic porte-t-il une ABSTENTION réglementaire ?
+  ///
+  /// Un verdict placé `indetermine` signifie : « l'effectif exact est inconnu
+  /// et la borne inférieure ne permet pas de trancher ». Ce n'est NI une
+  /// réussite NI un échec. Tant que l'appelant le comptait comme un échec, il
+  /// entrait au DÉNOMINATEUR sans jamais entrer au numérateur : le taux de
+  /// réussite était donc mécaniquement SOUS-ESTIMÉ, et cette sous-estimation
+  /// nourrissait l'apprentissage (`_mettreAJourPrecisionIA`), la calibration,
+  /// les paliers du calendrier et les séries chaudes.
+  ///
+  /// Le prédicat est PUBLIC (et non privé) pour être testable de l'extérieur,
+  /// comme `positionsMusiquePourControle` l'est pour ARB-A7.
+  ///
+  /// ⚠️ N'est abstention QUE ce qui est explicitement indéterminé : un
+  /// pronostic sans résultat, sans rang ou sans type de pari reste traité
+  /// comme avant. On n'élargit pas le silence, on nomme un cas précis.
+  bool estAbstentionReglementaire(IaPronostic p, String typePari) {
+    if (typePari != 'Simple Placé' && typePari != 'Gagnant+Placé') return false;
+    return _verdictPlaceReglementaire(p) ==
+        VerdictPlaceReglementaire.indetermine;
+  }
+
   /// Détermine si le conseil de l'IA était bon pour un type de pari donné.
   /// Basé sur les résultats réels PMU stockés dans IaPronostic.
   bool _estBonConseilParType(IaPronostic p, String typePari) {
@@ -6536,6 +6575,12 @@ class IaMemoryService extends ChangeNotifier {
       parDateType[dateStr] ??= {};
       parDateType[dateStr]![type] ??= _AgregJour();
       final agg = parDateType[dateStr]![type]!;
+      // ★ ARB-57 — POINT LE PLUS CRITIQUE DE LA PROPAGATION.
+      //   `_mettreAJourPrecisionIA` recalcule `_precisionParType`, qui alimente
+      //   ensuite `tauxReussiteAuMoment`, `precisionIA` et donc l'APPRENTISSAGE.
+      //   Compter une abstention ici l'enregistrait durablement comme un échec
+      //   mesuré : la sous-estimation devenait une connaissance persistée.
+      if (estAbstentionReglementaire(p, type)) continue;
       agg.nb++;
       if (_estBonConseilParType(p, type)) {
         agg.bon++;
@@ -6603,6 +6648,10 @@ class IaMemoryService extends ChangeNotifier {
       // ★ fix : ignorer "Inconnu" et "À surveiller" dans les stats de précision
       // (type non déterminé = donnée invalide, ne doit pas polluer les stats)
       if (type == 'Inconnu' || type == 'À surveiller' || type.isEmpty) continue;
+      // ★ ARB-57 : abstention réglementaire ⇒ hors du dénominateur par type.
+      //   Elle n'est ni réussite ni échec, et ce compteur alimente
+      //   `_precisionParType` (donc `tauxReussiteAuMoment` et `precisionIA`).
+      if (estAbstentionReglementaire(p, type)) continue;
       nbParType[type] = (nbParType[type] ?? 0) + 1;
 
       if (_estBonConseilParType(p, type)) {
@@ -6842,6 +6891,12 @@ class IaMemoryService extends ChangeNotifier {
       int nbBonCriteres = 0;
       int nbBonConfiance = 0;
       int nbBonReussite = 0;
+      // ★ ARB-57 : dénominateur propre à Δ3. Une abstention réglementaire n'est
+      //   ni réussite ni échec ; la laisser dans `nbTotal` faisait baisser
+      //   `deltaReussite` puis `_poids.poidsIndices` — donc l'apprentissage.
+      //   Δ1 et Δ2 ne dépendent pas du type de pari : leur dénominateur reste
+      //   `nbTotal`, inchangé.
+      int nbEligiblesReussite = 0;
 
       for (final p in pronosticsAvecResultats) {
         if (!p.resultatsReels) continue;
@@ -6858,12 +6913,19 @@ class IaMemoryService extends ChangeNotifier {
 
         // Δ3 : réussite (conseil type pari correct ?)
         final type = p.typePariConseille ?? 'Inconnu';
+        // ★ ARB-57 : abstention ⇒ hors du dénominateur de Δ3 uniquement.
+        if (estAbstentionReglementaire(p, type)) continue;
+        nbEligiblesReussite++;
         if (_estBonConseilParType(p, type)) nbBonReussite++;
       }
 
       final deltaCriteres  = nbBonCriteres  / nbTotal;
       final deltaConfiance = nbBonConfiance / nbTotal;
-      final deltaReussite  = nbBonReussite  / nbTotal;
+      // ★ ARB-57 : repli sur `nbTotal` si aucune course n'est éligible à Δ3,
+      //   pour ne pas diviser par zéro ni faire disparaître l'indice.
+      final deltaReussite  = nbEligiblesReussite > 0
+          ? nbBonReussite / nbEligiblesReussite
+          : nbBonReussite / nbTotal;
 
       _poids.poidsIndices.mettreAJourDepuisDeltas(
         deltasCriteres:  deltaCriteres,
