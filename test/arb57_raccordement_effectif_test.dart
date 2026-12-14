@@ -266,5 +266,52 @@ void main() {
           reason: 'le rejeu doit propager nbInscrits, sinon l\'effectif '
               'réglementaire est perdu à chaque rejeu');
     });
+
+    test('TOUT littéral IaPronostic du service propage un effectif', () {
+      final src = File(cheminService).readAsStringSync();
+
+      // DÉFAUT RÉEL corrigé ici : la première intégration n'avait traité que
+      // les sites atteints lors de l'enregistrement d'un résultat. Trois sites
+      // de CRÉATION (création unitaire, recalcul, recréation depuis le
+      // programme) construisaient encore un `IaPronostic` SANS effectif : les
+      // pronostics issus de ces chemins retombaient sur la borne inférieure
+      // ou sur `null` pour TOUJOURS, l'effectif exact étant disponible mais
+      // jamais consigné.
+      //
+      // Le contrôle est STRUCTUREL et non nominatif : on découpe le source sur
+      // chaque `IaPronostic(` et on exige que le littéral suivant contienne
+      // une affectation d'effectif avant sa fermeture `);`.
+      final RegExp marqueur = RegExp(r'IaPronostic\(');
+      int nbSites = 0;
+      final List<String> manquants = <String>[];
+      for (final Match m in marqueur.allMatches(src)) {
+        final int debut = m.start;
+        // Écarter la DÉFINITION du constructeur et les commentaires.
+        final int finLigne = src.indexOf('\n', debut);
+        final String finDeLigneSrc =
+            finLigne < 0 ? src.substring(debut) : src.substring(debut, finLigne);
+        if (!finDeLigneSrc.trimRight().endsWith('(')) continue; // définition
+        if (finDeLigneSrc.trimLeft().startsWith('//')) continue;
+
+        final int fin = src.indexOf(');', debut);
+        if (fin < 0) continue;
+        final String corps = src.substring(debut, fin);
+        // Un corps sans `courseKey: ` n'est pas un littéral de construction.
+        if (!corps.contains('courseKey:')) continue;
+        // La définition du constructeur paramétré n'a pas de `courseKey:`.
+        nbSites++;
+        if (!corps.contains('nbInscrits:') &&
+            !corps.contains('nbInscrits :')) {
+          manquants.add('$debut: ${corps.split('\n').first.trim()}');
+        }
+      }
+
+      expect(nbSites >= 7, isTrue,
+          reason: 'le contrôle doit couvrir les sites de construction '
+              '($nbSites trouvés)');
+      expect(manquants, isEmpty,
+          reason: 'ces littéraux IaPronostic ne consignent AUCUN effectif : '
+              '${manquants.join(' | ')}');
+    });
   });
 }

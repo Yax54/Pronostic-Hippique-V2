@@ -3531,6 +3531,12 @@ class IaMemoryService extends ChangeNotifier {
       tauxReussiteAuMoment: tauxR,
       precisionIA: precIA,
       favoriIaNom: favoriNom,
+      // ★ ARB-57 : l'effectif RÉGLEMENTAIRE est connu DÈS LA CRÉATION — le
+      //   programme PMU est en main (`course` est un `ZtCourse`). Ne pas le
+      //   consigner ici obligerait à retomber plus tard sur la borne
+      //   inférieure, alors que la donnée exacte était disponible.
+      nbInscrits: course.nombreDeclaresPartants,
+      nbPartantsAnalyses: partantsClasses.isNotEmpty ? partantsClasses.length : null,
     );
 
     _pronostics.insert(0, pronostic);
@@ -3826,6 +3832,16 @@ class IaMemoryService extends ChangeNotifier {
               .where((p) => p.numero == scores.entries
                   .reduce((a, b) => a.value > b.value ? a : b).key)
               .firstOrNull?.nom,
+      // ★ ARB-57 : ce recalcul RECONSTRUIT le pronostic. S'il n'y avait pas de
+      //   pronostic antérieur, on lit l'effectif réglementaire au programme.
+      //   S'il y en avait un, on PRÉSERVE celui déjà consigné — un recalcul de
+      //   scores ne change pas le nombre de chevaux déclarés.
+      nbInscrits: idx >= 0
+          ? (_pronostics[idx].nbInscrits ?? course.nombreDeclaresPartants)
+          : course.nombreDeclaresPartants,
+      nbPartantsAnalyses: idx >= 0
+          ? _pronostics[idx].nbPartantsAnalyses
+          : (partantsClasses.isNotEmpty ? partantsClasses.length : null),
     );
 
     // ══════════════════════════════════════════════════════════════════════
@@ -7108,6 +7124,12 @@ class IaMemoryService extends ChangeNotifier {
           tauxReussiteAuMoment: tauxRAuMoment,
           precisionIA:          precIA,
           favoriIaNom:          favoriNom,
+          // ★ ARB-57 : recréation d'un pronostic depuis le programme en
+          //   mémoire — l'effectif réglementaire est disponible ici aussi.
+          nbInscrits:           course.nombreDeclaresPartants,
+          nbPartantsAnalyses:   partantsClasses.isNotEmpty
+              ? partantsClasses.length
+              : null,
         ));
         nbCrees++;
       }
