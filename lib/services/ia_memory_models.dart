@@ -327,6 +327,32 @@ class IaPronostic {
   // Permet à la simulation de retrouver la cote de n'importe quel cheval choisi.
   Map<String, double> cotesPmuParNumero;
 
+  // ★ ARB-57 : nombre de PARTANTS analysés au moment du pronostic, quand il
+  // est connu.
+  //
+  //  POURQUOI CE CHAMP EXISTE
+  //  Le règlement PMU n'accorde pas trois places payées au Simple Placé dans
+  //  un champ de 4 à 7 inscrits : il en accorde DEUX. Le code historique
+  //  jugeait un pari placé par `rang <= 3`, en dur, ce qui créditait à tort
+  //  un 3ᵉ sur six partants — et gonflait donc le taux de réussite appris.
+  //
+  //  ⚠️ PARTANTS ≠ INSCRITS. Un non-partant est inscrit sans être partant.
+  //     Ce champ ne prétend donc PAS donner le nombre de places payées : il
+  //     donne une borne INFÉRIEURE du nombre d'inscrits (on ne peut pas
+  //     analyser un cheval qui n'est pas inscrit). C'est cette borne que
+  //     `verdictPlaceAvecBorneInferieure` exploite, sans jamais supposer
+  //     l'effectif le plus favorable.
+  //
+  //  POURQUOI IL EST NULLABLE
+  //  Tout l'historique enregistré avant ARB-57 n'a pas cette donnée. Le
+  //  champ vaut donc `null` pour ces pronostics, et la correction est
+  //  PROSPECTIVE : aucune connaissance passée n'est recalculée. Un `null`
+  //  n'est PAS une absence de partants : c'est une information non conservée.
+  //
+  //  Ce champ n'est jamais lu par la formule S, ni par la descente de
+  //  gradient, ni par les poids : il ne sert qu'au verdict placé.
+  int? nbPartantsAnalyses;
+
   IaPronostic({
     required this.courseKey,
     required this.nomCourse,
@@ -351,6 +377,7 @@ class IaPronostic {
     this.favoriIaNom,
     this.coteFavoriPmu,
     this.cotesPmuParNumero = const {},
+    this.nbPartantsAnalyses,
   });
 
   String? get favoriIA {
@@ -388,6 +415,7 @@ class IaPronostic {
     'favoriIaNom': favoriIaNom,
     'coteFavoriPmu': coteFavoriPmu,
     'cotesPmuParNumero': cotesPmuParNumero,
+    if (nbPartantsAnalyses != null) 'nbPartantsAnalyses': nbPartantsAnalyses,
   };
 
   factory IaPronostic.fromJson(Map<String, dynamic> j) {
@@ -434,6 +462,7 @@ class IaPronostic {
         if (raw == null) return <String, double>{};
         return raw.map((k, v) => MapEntry(k, (v as num).toDouble()));
       })(),
+      nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
     );
   }
 }
@@ -1624,6 +1653,11 @@ class CourseDetailRapport {
   final double scorePerformance;      // score de performance calculé (0-100)
   final String noteCourseFlavour;     // ✅ Excellent / 👍 Bon / ➖ Moyen / ⚠️ Faible
 
+  // ★ ARB-57 : nombre de partants analysés (borne INFÉRIEURE des inscrits).
+  //   `null` pour l'historique antérieur à ARB-57 : information non conservée,
+  //   PAS une absence de partants. Sert au verdict placé réglementaire.
+  final int? nbPartantsAnalyses;
+
   const CourseDetailRapport({
     required this.courseKey,
     required this.nomCourse,
@@ -1641,6 +1675,7 @@ class CourseDetailRapport {
     required this.nbTop5DansArrivee,
     required this.scorePerformance,
     required this.noteCourseFlavour,
+    this.nbPartantsAnalyses,
   });
 
   bool get favoriGagnant  => rangFavoriIa == 1;
@@ -1666,6 +1701,7 @@ class CourseDetailRapport {
     'top5': nbTop5DansArrivee,
     'sp':   scorePerformance,
     'note': noteCourseFlavour,
+    if (nbPartantsAnalyses != null) 'npa': nbPartantsAnalyses,
   };
 
   factory CourseDetailRapport.fromJson(Map<String, dynamic> j) =>
@@ -1687,6 +1723,7 @@ class CourseDetailRapport {
     nbTop5DansArrivee:  j['top5'] as int? ?? 0,
     scorePerformance:   (j['sp']  as num?)?.toDouble() ?? 0,
     noteCourseFlavour:  j['note'] as String? ?? '',
+    nbPartantsAnalyses: j['npa']  as int?,
   );
 }
 

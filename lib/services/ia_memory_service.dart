@@ -34,6 +34,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'verdict_place_reglementaire.dart'; // ★ ARB-57 : verdict placé PMU
 // flutter/material.dart not needed here (foundation.dart suffices)
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/zt_models.dart';
@@ -3711,6 +3712,13 @@ class IaMemoryService extends ChangeNotifier {
         tauxReussiteAuMoment: tauxRB,
         precisionIA: precIAB,
         favoriIaNom: bFavoriNom,
+        // ★ ARB-57 : conserver le nombre de PARTANTS ANALYSÉS, qui est une
+        //   observation AUTHENTIQUE. Ce n'est PAS le nombre d'inscrits : un
+        //   non-partant est inscrit sans être partant. On ne les confond donc
+        //   pas — `nbInscrits` reste `null` (information non conservée par le
+        //   modèle), et le verdict s'appuie sur la borne INFÉRIEURE que les
+        //   partants analysés constituent pour les inscrits.
+        nbPartantsAnalyses: course.partants.isNotEmpty ? course.partants.length : null,
       ));
       // ★ C1-a / E1 : éviction sécurisée (archive AVANT retrait).
       _evincerAuDelaDeLaLimite();
@@ -4070,6 +4078,8 @@ class IaMemoryService extends ChangeNotifier {
           ? (cotesPmuParNumero[p.favoriIA!] ?? p.coteFavoriPmu)
           : p.coteFavoriPmu,
       cotesPmuParNumero: cotesPmuParNumero ?? p.cotesPmuParNumero,
+      // ★ ARB-57 : préserver l'effectif d'inscrits (champ perdu avant ce fix)
+      nbPartantsAnalyses: p.nbPartantsAnalyses,
     );
 
     await _save();
@@ -4209,6 +4219,8 @@ class IaMemoryService extends ChangeNotifier {
           ? (cotesPmuParNumero[p.favoriIA!] ?? p.coteFavoriPmu)
           : p.coteFavoriPmu,
       cotesPmuParNumero: cotesPmuParNumero ?? p.cotesPmuParNumero,
+      // ★ ARB-57 : préserver l'effectif d'inscrits (champ perdu avant ce fix)
+      nbPartantsAnalyses: p.nbPartantsAnalyses,
     );
 
     // ── Écriture ARCHIVE uniquement. L'archive dédoublonne par empreinte et
@@ -5687,6 +5699,8 @@ class IaMemoryService extends ChangeNotifier {
                     ? (cotesJ[pOld.favoriIA!] ?? pOld.coteFavoriPmu)
                     : pOld.coteFavoriPmu,
                 cotesPmuParNumero: cotesJ.isNotEmpty ? cotesJ : pOld.cotesPmuParNumero,
+                // ★ ARB-57 : préserver l'effectif d'inscrits
+                nbPartantsAnalyses: pOld.nbPartantsAnalyses,
               );
               // ★ v9.95 : tracker CE pronostic comme nouvellement résolu dans cette passe
               nouveauxResolusParPasse.add(_pronostics[idx]);
@@ -5984,6 +5998,9 @@ class IaMemoryService extends ChangeNotifier {
         nbTop5DansArrivee: p.nbTop5DansArriveeReelle ?? 0,
         scorePerformance:  score,
         noteCourseFlavour: noteC,
+        // ★ ARB-57 : l'effectif voyage avec le rapport pour que l'écran de
+        //   performance puisse appliquer le verdict réglementaire placé.
+        nbPartantsAnalyses: p.nbPartantsAnalyses,
       ));
 
       // ★ v9.6 : Alimenter les stats par type de pari
@@ -6242,6 +6259,39 @@ class IaMemoryService extends ChangeNotifier {
     if (rang > total - 2)         return '⚠️ Outsider';
     return ''; // 'Dans le lot' → pas de stats (trop générique)
   }
+  /// ── ARB-57 : verdict « placé » RÉGLEMENTAIRE ─────────────────────────────
+  ///
+  /// Le code historique jugeait un pari placé par `rang <= 3`, EN DUR. Le
+  /// règlement PMU n'accorde que DEUX places dans un champ de 4 à 7 inscrits :
+  /// un 3ᵉ sur six partants n'est PAS payé, et le code le comptait pourtant
+  /// comme un succès. Le taux de réussite « placé » était donc surestimé, et
+  /// l'apprentissage apprenait sur un verdict gonflé.
+  ///
+  /// Cette méthode route vers [verdictPlaceAvecBorneInferieure], qui rend :
+  ///   · `paye` / `nonPaye` quand le verdict est certain ;
+  ///   · `indetermine` quand les données manquent — et l'indéterminé n'est NI
+  ///     une réussite NI un échec.
+  ///
+  /// Retourne `null` quand ARB-57 n'est pas activé (`kArb57DateRupture` valant
+  /// `null`) ou quand l'observation précède la date de rupture : l'appelant
+  /// DOIT alors conserver sa règle historique. Aucune connaissance passée
+  /// n'est recalculée.
+  VerdictPlaceReglementaire? _verdictPlaceReglementaire(IaPronostic p) {
+    // Sans pronostic résolu, aucune observation : pas de verdict.
+    if (!p.resultatsReels) return null;
+    final rang = p.rangFavoriIaDansArrivee;
+    if (rang == null) return null;
+    // La date d'observation est celle du RÉSULTAT (dateResultat) : c'est
+    // l'instant où le verdict est prononcé. À défaut, la date du pronostic.
+    final DateTime observation = p.dateResultat ?? p.datePronostic;
+    return verdictPlaceAvecBorneInferieure(
+      rang: rang,
+      nbInscrits: null, // jamais conservé par le modèle : on n'invente rien
+      nbPartantsAnalyses: p.nbPartantsAnalyses ?? 0,
+      dateObservation: observation,
+    );
+  }
+
   /// Détermine si le conseil de l'IA était bon pour un type de pari donné.
   /// Basé sur les résultats réels PMU stockés dans IaPronostic.
   bool _estBonConseilParType(IaPronostic p, String typePari) {
@@ -6254,11 +6304,22 @@ class IaMemoryService extends ChangeNotifier {
         return rang == 1;
 
       case 'Gagnant+Placé':
-        // Gagné si 1er (gagnant) OU dans le top 3 (placé)
-        return rang != null && rang <= 3;
+        // Gagné si 1er (gagnant) OU dans les places RÉELLEMENT payées.
+        // ★ ARB-57 : ne plus créditer un 3ᵉ sur six partants comme « placé ».
+        if (rang == 1) return true;
+        {
+          final v = _verdictPlaceReglementaire(p);
+          if (v != null) return verdictEstReussite(v);
+        }
+        return rang != null && rang <= 3; // règle historique (pré-rupture)
 
       case 'Simple Placé':
-        return rang != null && rang <= 3;
+        // ★ ARB-57 : le cœur du défaut corrigé.
+        {
+          final v = _verdictPlaceReglementaire(p);
+          if (v != null) return verdictEstReussite(v);
+        }
+        return rang != null && rang <= 3; // règle historique (pré-rupture)
 
       case 'Couplé Gagnant':
         // ★ v10.34 fix CRITIQUE : les 2 chevaux IA DOIVENT être dans le top 2 réel
@@ -6337,7 +6398,12 @@ class IaMemoryService extends ChangeNotifier {
         }
 
       default:
-        // Fallback : le favori est dans les 3 premiers
+        // ★ ARB-57 : un type de pari inconnu n'est pas nécessairement un pari
+        //   « placé ». On ne lui applique donc PAS la correction placé, qui
+        //   n'a de sens que pour Simple Placé / Gagnant+Placé (traités plus
+        //   haut). On conserve le critère sportif historique : présence du
+        //   favori dans les 3 premiers — c'est une statistique de classement,
+        //   pas un verdict de paiement.
         return rang != null && rang <= 3;
     }
   }

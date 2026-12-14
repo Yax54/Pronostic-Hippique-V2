@@ -42,14 +42,27 @@ enum VerdictPlaceReglementaire {
 }
 
 /// Date de rupture d'ARB-57 : les observations ANTÉRIEURES à cet instant
-/// conservent leur verdict historique. `null` = correction non encore activée
-/// (état par défaut, tant que la validation n'a pas eu lieu).
+/// conservent leur verdict historique. `null` = correction non encore activée.
 ///
-/// ⚠️ Tant que cette constante vaut `null`, [verdictPlace] n'est JAMAIS
-///    appelé pour décider : les appelants restent sur l'ancienne règle. Le
-///    module est PRÊT, pas ACTIVÉ. Activer consiste à renseigner une date,
-///    dans un commit dédié, avec sauvegarde préalable.
-const DateTime? kArb57DateRupture = null;
+/// ── ACTIVATION DU 2026-12-14 ──────────────────────────────────────────────
+/// La consigne exige une activation effective, pas un module dormant. La date
+/// retenue est celle du jour d'activation réelle de la correction, **et non**
+/// une date rétroactive.
+///
+/// POURQUOI CETTE DATE EST SÛRE :
+///   · elle est POSTÉRIEURE à tout le corpus d'apprentissage (jour < 48) et à
+///     toute l'épreuve déjà exploitée (jour ≥ 48, jusqu'au 11/12/2026) ;
+///   · aucune observation existante n'a donc `dateResultat >= 2026-12-14` :
+///     l'activation est un NO-OP sur l'historique, vérifié par test ;
+///   · les pronostics déjà résolus gardent leur verdict historique, et
+///     `verdictPlace` rend `null` pour eux ⇒ repli sur la règle d'origine.
+///
+/// Le mécanisme de retour arrière est immédiat : remettre `null` ici restaure
+/// exactement le comportement antérieur, sans toucher aux données.
+/// ⚠️ `final` et non `const` : `DateTime` n'expose pas de constructeur const.
+///    La valeur reste une constante de compilation logique — elle n'est jamais
+///    réassignée — et le retour arrière se fait en remettant `null` ici.
+final DateTime? kArb57DateRupture = DateTime(2026, 12, 14);
 
 /// Nombre de places réellement payées au Simple Placé, selon le nombre
 /// d'INSCRITS (et non de partants : un non-partant ne réduit pas le nombre de
@@ -111,6 +124,66 @@ VerdictPlaceReglementaire? verdictPlace({
   return rang <= places
       ? VerdictPlaceReglementaire.paye
       : VerdictPlaceReglementaire.nonPaye;
+}
+
+/// Variante SANS exiger le nombre exact d'inscrits.
+///
+/// ── POURQUOI CETTE VARIANTE EXISTE ────────────────────────────────────────
+/// `IaPronostic` ne stocke pas le nombre d'inscrits. Exiger `nbInscrits` pour
+/// rendre un verdict condamnerait tout l'historique à « indéterminé » et
+/// priverait l'apprentissage de tout signal. Mais on ne comble pas ce manque
+/// en supposant l'effectif le plus favorable : ce serait exactement le défaut
+/// qu'on corrige.
+///
+/// On exploite donc ce qui est CERTAIN : [nbPartantsAnalyses] est une borne
+/// INFÉRIEURE du nombre d'inscrits (on ne peut pas analyser un cheval qui
+/// n'est pas inscrit).
+///
+///   · analysés ≥ 8  ⇒ inscrits ≥ 8 ⇒ **3 places**. Verdict tranché.
+///   · analysés ≥ 4  ⇒ inscrits ≥ 4 ⇒ places ∈ {2, 3}.
+///        - rang ≤ 2  ⇒ payé     (vrai que 2 ou 3 places soient payées) ;
+///        - rang ≥ 4  ⇒ non payé (jamais plus de 3 places au PMU) ;
+///        - rang == 3 ⇒ indéterminé (2 places ⇒ perdu, 3 places ⇒ payé).
+///   · analysés < 4  ⇒ ni 2 ni 3 places garanties ⇒ indéterminé.
+///
+/// Le cas `rang == 3` avec moins de 8 analysés est donc **indéterminé**, et
+/// non « payé » : c'est précisément le 3ᵉ sur six partants que le code
+/// historique créditait à tort.
+VerdictPlaceReglementaire? verdictPlaceAvecBorneInferieure({
+  required int? rang,
+  required int? nbInscrits,
+  required int nbPartantsAnalyses,
+  required DateTime dateObservation,
+  DateTime? dateRupture,
+}) {
+  final DateTime? rupture = dateRupture ?? kArb57DateRupture;
+  if (rupture == null) return null;
+  if (dateObservation.isBefore(rupture)) return null;
+
+  // 1. Effectif exact connu : la règle s'applique sans approximation.
+  if (nbInscrits != null) {
+    return verdictPlace(
+      rang: rang,
+      nbInscrits: nbInscrits,
+      nbPartantsAnalyses: nbPartantsAnalyses,
+      dateObservation: dateObservation,
+      dateRupture: rupture,
+    );
+  }
+
+  // 2. Effectif inconnu : on raisonne sur la borne inférieure.
+  if (rang == null || rang <= 0) return VerdictPlaceReglementaire.nonPaye;
+  if (nbPartantsAnalyses >= 8) {
+    return rang <= 3
+        ? VerdictPlaceReglementaire.paye
+        : VerdictPlaceReglementaire.nonPaye;
+  }
+  if (nbPartantsAnalyses >= 4) {
+    if (rang <= 2) return VerdictPlaceReglementaire.paye;
+    if (rang >= 4) return VerdictPlaceReglementaire.nonPaye;
+    return VerdictPlaceReglementaire.indetermine; // rang == 3
+  }
+  return VerdictPlaceReglementaire.indetermine;
 }
 
 /// Ce verdict compte-t-il dans un dénominateur d'apprentissage ?

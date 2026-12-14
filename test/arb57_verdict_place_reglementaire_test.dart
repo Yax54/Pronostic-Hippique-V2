@@ -113,20 +113,36 @@ void main() {
   });
 
   group('A57-3 — la correction est PROSPECTIVE', () {
-    test('rupture non fixée : aucun verdict nouveau (état par défaut)', () {
-      expect(kArb57DateRupture, isNull,
-          reason: 'la correction est PRÊTE mais NON ACTIVÉE : l\'activation '
-              'demande un commit dédié avec sauvegarde');
+    test('rupture FIXÉE au 2026-12-14 et postérieure à tout le corpus', () {
+      // ★ Activation décidée le 2026-12-14. Ce test ne fait pas « passer » un
+      //   attendu : il vérifie la PROPRIÉTÉ qui rend l'activation sûre —
+      //   aucune observation du corpus (apprentissage + épreuve, dernier jour
+      //   observé le 11/12/2026) ne peut atteindre cette date, donc
+      //   l'activation est un NO-OP STRICT sur l'historique.
+      expect(kArb57DateRupture, isNotNull,
+          reason: 'la correction est désormais ACTIVÉE (commit dédié)');
+      expect(kArb57DateRupture, DateTime(2026, 12, 14));
+      // Le dernier jour du corpus exploité est le 11/12/2026.
+      expect(kArb57DateRupture!.isAfter(DateTime(2026, 12, 11)), isTrue,
+          reason: 'la rupture doit être POSTÉRIEURE à tout l\'historique, '
+              'sinon des observations passées changeraient de verdict');
+    });
+
+    test('observation ANTÉRIEURE à la rupture : aucun verdict nouveau '
+        '(l\'historique est préservé)', () {
+      // C'est la contrepartie de l'activation : tout le corpus existant est
+      // antérieur, donc `verdictPlace` rend `null` pour lui et l'appelant
+      // conserve sa règle historique. Aucune connaissance n'est recalculée.
       expect(
           verdictPlace(
             rang: 3,
             nbInscrits: 6,
             nbPartantsAnalyses: 6,
-            dateObservation: _d,
+            dateObservation: DateTime(2026, 12, 11, 23, 59),
           ),
           isNull,
-          reason: 'sans date de rupture, l\'appelant DOIT garder sa règle '
-              'historique : aucun verdict n\'est réécrit');
+          reason: 'une observation antérieure à la rupture garde son verdict '
+              'historique : aucun recalcul rétroactif');
     });
 
     test('observation ANTÉRIEURE à la rupture : aucun verdict nouveau', () {
