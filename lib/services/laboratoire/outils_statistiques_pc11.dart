@@ -414,26 +414,110 @@ ControleSurapprentissage controlerSurapprentissage({
 //  ④ COMPARAISONS MULTIPLES — CORRECTION DE BONFERRONI
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Modifie-t-on le niveau pour tenir compte du nombre de comparaisons ?
+/// ★ DÉFAUT CORRIGÉ LE 14/12/2026 — UNITÉ DE LA CORRECTION.
 ///
-/// ⚠️ POURQUOI CE N'EST PAS UN DÉTAIL : comparer H réglages produit
-///    H(H−1)/2 comparaisons. À 5 % chacune, sur 10 comparaisons, la
+///  La version précédente s'appelait `niveauCorrigeBonferroni` et rendait
+///  `max(α / m, 0,50)`. ⚠️ Comme `α / m ≤ 0,05 < 0,50` POUR TOUTE entrée
+///  plausible, le plancher mordait toujours : la fonction rendait **0,50**
+///  quelle que soit la valeur, c'est-à-dire **aucune correction du tout**, et
+///  pire, un α de 50 %. Le calcul était faux, pas seulement ambigu.
+///
+///  Deux grandeurs étaient confondues :
+///   · α = SEUIL DE SIGNIFICATIVITÉ (0,05). Il DIMINUE avec la correction :
+///     α_corrigé = α / m. Pour α = 0,05 et m = 3 → 0,0166667.
+///   · 1 − α = NIVEAU DE CONFIANCE (0,95). Il AUGMENTE : 1 − α/m → 0,9833333.
+///
+///  Ce module publie désormais les DEUX, dans un objet qui nomme son unité,
+///  et le plancher porte sur α — jamais sur une grandeur dont il ne partage
+///  pas l'unité.
+const double kAlphaNominalPc11 = 0.05;
+
+/// Plancher sur **α**. En dessous, l'intervalle bootstrap exigerait un niveau
+/// de confiance supérieur à 99,9 %, que 2 000 rééchantillonnages ne peuvent
+/// pas estimer de façon stable : les bornes empiriques deviendraient le
+/// maximum et le minimum de l'échantillon, donc du bruit.
+const double kSeuilSignificativiteMinimalPc11 = 0.001;
+
+/// Motif : le plancher a mordu, la correction publiée est INCOMPLÈTE.
+///
+/// ⚠️ Ce motif existe pour une raison précise : quand `m` est grand (19
+///    réglages ⇒ m = 171), la correction exacte demanderait α = 0,000292,
+///    sous le plancher. Publier 0,001 sans le dire présenterait une
+///    correction partielle comme complète. Le drapeau [plancherApplique] et
+///    le nombre exact [alphaCorrigeExact] le rendent vérifiable.
+const String kMotifCorrectionIncomplete = 'correction_bonferroni_incomplete';
+
+/// Correction de Bonferroni, avec son unité explicite.
+class CorrectionBonferroni {
+  const CorrectionBonferroni({
+    required this.alphaNominal,
+    required this.alphaCorrige,
+    required this.alphaCorrigeExact,
+    required this.nbComparaisons,
+    required this.plancherApplique,
+  });
+
+  /// α de départ (0,05 par convention). C'est un SEUIL, pas une confiance.
+  final double alphaNominal;
+
+  /// α effectivement publié : `max(α / m, plancher)`.
+  final double alphaCorrige;
+
+  /// `α / m` SANS plancher — publié pour que la correction soit vérifiable.
+  final double alphaCorrigeExact;
+
+  final int nbComparaisons;
+
+  /// `true` si le plancher a mordu : la correction est alors INCOMPLÈTE.
+  final bool plancherApplique;
+
+  /// Niveau de CONFIANCE correspondant, `1 − α_corrigé`.
+  ///
+  /// ⚠️ C'est CETTE grandeur qu'un intervalle consomme, jamais α.
+  double get niveauConfianceCorrige => 1.0 - alphaCorrige;
+
+  /// Libellé de réserve, vide si la correction est complète.
+  String get motifIncompletude => plancherApplique ? kMotifCorrectionIncomplete : '';
+
+  bool get estComplete => !plancherApplique;
+
+  @override
+  String toString() => 'CorrectionBonferroni(α=$alphaNominal, m=$nbComparaisons, '
+      'α_corrigé=${alphaCorrige.toStringAsFixed(6)}, '
+      'confiance=${niveauConfianceCorrige.toStringAsFixed(4)}'
+      '${plancherApplique ? ", PLANCHER — incomplète" : ""})';
+}
+
+/// Correction de Bonferroni : `α_corrigé = α / m`, borné par le bas par
+/// [kSeuilSignificativiteMinimalPc11].
+///
+/// ⚠️ POURQUOI CETTE CORRECTION N'EST PAS UN DÉTAIL : comparer H réglages
+///    produit H(H−1)/2 comparaisons. À 5 % chacune, sur 10 comparaisons, la
 ///    probabilité d'AU MOINS une fausse supériorité dépasse 40 %. Sans
 ///    correction, le Laboratoire finirait toujours par « trouver » un
 ///    gagnant — et ce gagnant serait du bruit.
-///
-/// Correction de Bonferroni : on divise le risque par le nombre de
-/// comparaisons. Conservateur, donc adapté à un usage où une fausse
-/// supériorité coûte plus cher qu'un manque de puissance.
-double niveauCorrigeBonferroni({
-  required double niveau,
+CorrectionBonferroni corrigerBonferroni({
   required int nbComparaisons,
+  double alphaNominal = kAlphaNominalPc11,
 }) {
-  if (nbComparaisons <= 0) return niveau;
-  final double corrige = niveau / nbComparaisons;
-  // On ne descend jamais sous 0,50 : en dessous, l'intervalle serait si large
-  // qu'il ne dirait plus rien, et l'affichage laisserait croire à une mesure.
-  return math.max(corrige, 0.50);
+  if (nbComparaisons <= 1) {
+    return CorrectionBonferroni(
+      alphaNominal: alphaNominal,
+      alphaCorrige: alphaNominal,
+      alphaCorrigeExact: alphaNominal,
+      nbComparaisons: nbComparaisons,
+      plancherApplique: false,
+    );
+  }
+  final double exact = alphaNominal / nbComparaisons;
+  final bool plancher = exact < kSeuilSignificativiteMinimalPc11;
+  return CorrectionBonferroni(
+    alphaNominal: alphaNominal,
+    alphaCorrige: plancher ? kSeuilSignificativiteMinimalPc11 : exact,
+    alphaCorrigeExact: exact,
+    nbComparaisons: nbComparaisons,
+    plancherApplique: plancher,
+  );
 }
 
 /// Nombre de comparaisons pour `n` réglages comparés deux à deux.

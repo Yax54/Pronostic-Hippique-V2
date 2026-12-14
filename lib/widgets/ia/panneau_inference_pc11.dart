@@ -202,7 +202,7 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
           if (comparaison.intervalleEcart != null &&
               comparaison.intervalleEcart!.estDisponible)
             _ligne(
-                'IC 95 % de l\'écart',
+                'IC ${(comparaison.intervalleEcart!.niveau * 100).toStringAsFixed(1)} % de l\'écart',
                 '[${comparaison.intervalleEcart!.borneBasse!.toStringAsFixed(3)} ; '
                     '${comparaison.intervalleEcart!.borneHaute!.toStringAsFixed(3)}]'),
           _ligne('IA meilleure / IA+PMU meilleure / égalités',
@@ -246,17 +246,26 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
         ),
         const SizedBox(height: 12),
         _titre('④ Comparaisons multiples'),
-        _ligne('Niveau nominal', '0,050'),
+        // ⚠️ DEUX grandeurs distinctes, et le libellé le dit :
+        //    α (seuil de significativité) DIMINUE avec la correction,
+        //    1 − α (niveau de confiance) AUGMENTE. Les confondre était le
+        //    défaut corrigé le 14/12/2026 : l'ancienne fonction rendait
+        //    0,50 pour toute entrée, donc aucune correction.
+        _ligne('α nominal (seuil)', '0,0500'),
         _ligne('Comparaisons pour 3 réglages',
             '${nbComparaisonsPaireADeux(3)}'),
-        _ligne(
-            'Niveau corrigé (Bonferroni)',
-            niveauCorrigeBonferroni(niveau: 0.05, nbComparaisons: nbComparaisonsPaireADeux(3))
-                .toStringAsFixed(4)),
+        _ligne('α corrigé (Bonferroni)',
+            _bonf(3).alphaCorrige.toStringAsFixed(5)),
+        _ligne('Niveau de confiance correspondant',
+            '${(_bonf(3).niveauConfianceCorrige * 100).toStringAsFixed(2)} %'),
+        if (!_bonf(3).estComplete)
+          _ligne('Réserve', 'plancher : correction INCOMPLÈTE'),
         const SizedBox(height: 4),
         const Text(
-          'Sans correction, comparer plusieurs réglages finit toujours par '
-          'produire un « gagnant » qui n\'est que du bruit.',
+          'α diminue avec la correction, le niveau de confiance augmente : ce '
+          'ne sont pas les mêmes grandeurs. Sans correction, comparer '
+          'plusieurs réglages finit toujours par produire un « gagnant » qui '
+          'n\'est que du bruit.',
           style: TextStyle(color: _gris, fontSize: 10.5),
         ),
         const SizedBox(height: 12),
@@ -270,8 +279,11 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
     );
   }
 
-  Widget _titre(String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
+  /// Correction de Bonferroni pour [nbReglages] réglages comparés deux à deux.
+  CorrectionBonferroni _bonf(int nbReglages) =>
+      corrigerBonferroni(nbComparaisons: nbComparaisonsPaireADeux(nbReglages));
+
+  Widget _titre(String t) => Padding(        padding: const EdgeInsets.only(bottom: 4),
         child: Text(t,
             style: const TextStyle(
                 color: _or, fontSize: 12, fontWeight: FontWeight.w600)),
