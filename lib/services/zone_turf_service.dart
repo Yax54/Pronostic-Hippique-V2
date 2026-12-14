@@ -33,6 +33,8 @@ import 'chaine_financiere_officielle.dart'
         kMaxPronosticsAgeJours,
         StatutRaccordement;
 import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
+// ★ RM-05 (14/12/2026) — Additif : admissibilité temporelle de la cote.
+import 'admissibilite_cote_pmu.dart';
 
 /// Nature de l'issue d'un chargement de programme.
 ///
@@ -672,7 +674,12 @@ class ZoneTurfService {
           _distanceCourante = distanceM;
           final List<ZtPartant> partants =
               await _chargerPartants(dateStr, numOfficiel, numOrdre, heureDt,
-                  discipline: disc);
+                  discipline: disc,
+                  // ★ RM-05b : `ts > 0 ? ts : null` — l'instant RÉEL, jamais
+                  //   le substitut `DateTime.now()` de `heureDt`.
+                  instantDepartReel: ts > 0
+                      ? DateTime.fromMillisecondsSinceEpoch(ts).toUtc()
+                      : null);
 
           courses.add(ZtCourse(
             numCourse: numOrdre,
@@ -1529,7 +1536,13 @@ class ZoneTurfService {
   // ──────────────────────────────────────────────────────────────────
   static Future<List<ZtPartant>> _chargerPartants(
       String dateStr, int numR, int numC, DateTime heureDt,
-      {String discipline = ''}) async {
+      {String discipline = '',
+      // ★ RM-05b (14/12/2026) — instant RÉEL du départ, quand la source le
+      //   publie. `null` = heure de départ INDÉTERMINÉE. ⚠️ Ne pas confondre
+      //   avec `heureDt`, qui vaut `DateTime.now()` dans ce cas : utiliser
+      //   `heureDt` comme départ rendrait toute cote de plus de 10 minutes
+      //   inadmissible, donc écarterait une cote valide par accident.
+      DateTime? instantDepartReel}) async {
     try {
       // ★ ENRICHISSEMENT — HISTORIQUES DÉTAILLÉS (`performances-detaillees`)
       //
@@ -1671,16 +1684,49 @@ class ZoneTurfService {
         if ((pm['statut'] as String? ?? '') == 'NON_PARTANT') continue;
         final numPartant = '${pm['numPmu'] ?? pm['numero'] ?? 0}';
 
-        // Extraire la cote
-        double coteVal = 0.0;
-        final rapportRef = pm['dernierRapportReference'];
-        final rapportDirect = pm['dernierRapportDirect'];
-        if (rapportDirect is Map) {
-          coteVal = (rapportDirect['rapport'] as num?)?.toDouble() ?? 0.0;
-        }
-        if (coteVal <= 0 && rapportRef is Map) {
-          coteVal = (rapportRef['rapport'] as num?)?.toDouble() ?? 0.0;
-        }
+        // ★ RM-05 (14/12/2026) — ADMISSIBILITÉ TEMPORELLE DE LA COTE.
+        //
+        //   DÉFAUT MESURÉ : le rapport `dernierRapportDirect` était lu EN
+        //   PREMIER et AUCUN des deux rapports n'était contrôlé en date. Or
+        //   les deux portent `dateRapport` (epoch ms).
+        //     • corpus témoin (captures authentiquement avant-course) :
+        //       `dernierRapportDirect` présent chez 689 / 741 partants,
+        //       0 / 689 postérieur au départ (médiane −244,4 min) ;
+        //     • corpus brut (captures d'après-course) : direct postérieur au
+        //       départ chez 31 389 / 31 453 (99,80 %), médiane +1,3 min.
+        //   ⇒ Le direct n'est PAS une donnée d'après-course par nature. Le
+        //     défaut est l'ABSENCE DE CONTRÔLE, pas la provenance.
+        //
+        //   CONSÉQUENCE MESURÉE : sur le témoin, la préférence directe
+        //   s'écarte de la référence chez 615 / 676 couples comparables
+        //   (91,0 %), avec un délai médian de 15,5 min. Les recherches
+        //   (Fable 5.2) n'ont travaillé que sur `dernierRapportReference`
+        //   (`06_jeu_analyse.py:31`, `coteRef`) : la production ne
+        //   consommait donc pas la même cote qu'eux.
+        //
+        //   ⚠️ CE QUI N'EST PAS TOUCHÉ : acquisition réseau, `PmuParticipant`
+        //      (`coteDirect`, `coteAffichee` → affichage temps réel et suivi
+        //      toutes les trois minutes), `CoteTrackerService`, instantanés
+        //      T0, formule S, β = 1, λ = 0, 18 coefficients, les 19 critères
+        //      et leurs poids.
+        //
+        //   ⚠️ AUCUNE COTE DE SUBSTITUTION : si aucune des deux n'est
+        //      admissible, `coteVal` reste 0 et la cote est écrite VIDE —
+        //      l'état « donnée indisponible » que `_scoreCote` traite déjà
+        //      par sa neutralité documentée (50,0).
+        final CoteRetenue coteRetenue = selectionnerCoteAdmissible(
+          rapportDirect: pm['dernierRapportDirect'],
+          rapportReference: pm['dernierRapportReference'],
+          // ⚠️ RM-05b : `instantDepartReel`, JAMAIS `heureDt`. `heureDt`
+          //   vaut `DateTime.now()` quand la source ne publie pas l'heure
+          //   de départ ; l'utiliser comme départ ferait passer une cote
+          //   valide pour postérieure au verrou T−10. `null` rend
+          //   `indetermine` : aucune conclusion n'est tirée.
+          numeroAttendu: numPartant,
+          heureDepart: instantDepartReel,
+          instantDecision: DateTime.now(),
+        );
+        final double coteVal = coteRetenue.cote ?? 0.0;
 
         // Extraire le nom du driver/jockey
         String driverNom = '';
@@ -2424,7 +2470,14 @@ class ZoneTurfService {
     final dateStr = course.dateStr.isNotEmpty ? course.dateStr : _todayStr();
     final partants =
         await _chargerPartants(dateStr, numR, numC, course.heureDateTime,
-            discipline: course.type);
+            discipline: course.type,
+            // ★ RM-05b : l'instant publié par la source, ou `null` s'il
+            //   n'est pas connu. `departEpochMs` est la MÊME valeur que
+            //   celle écrite par `chargerProgramme` (l. 715).
+            instantDepartReel: course.departEpochMs != null
+                ? DateTime.fromMillisecondsSinceEpoch(course.departEpochMs!)
+                    .toUtc()
+                : null);
     // Appliquer les scores IA
     if (partants.isNotEmpty) {
       // ★ CHANTIER 63 — RECONSTRUCTION REMPLACÉE PAR `copyWith`.

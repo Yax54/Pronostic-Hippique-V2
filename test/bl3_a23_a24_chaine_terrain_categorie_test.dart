@@ -110,7 +110,15 @@ Map<String, dynamic> _participantsJson() => <String, dynamic>{
           'nom': 'IDEAL DU MOULIN',
           'statut': 'DECLARE_PARTANT',
           'musique': '1a2a3a1a5a',
-          'dernierRapportDirect': <String, dynamic>{'rapport': 5.0},
+          // ★ RM-05 — forme RÉELLE d'un rapport PMU. Valeur de cote inchangée.
+          'dernierRapportDirect': <String, dynamic>{
+            'typePari': 'E_SIMPLE_GAGNANT',
+            'typeRapport': 'DIRECT',
+            'rapport': 5.0,
+            'numPmu1': 7,
+            'dateRapport':
+                DateTime.now().millisecondsSinceEpoch - 1800000,
+          },
           // Record PERSONNEL, format API réel : `recordAbsolu.temps` en
           // SECONDES (le producteur convertit en "M'SS"). 141,0 s sur 2700 m
           // donne 19,1 m/s, très au-dessus du seuil 12,0 du barème de

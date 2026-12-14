@@ -76,6 +76,9 @@ String _programme({int numOfficiel = 1, String lieu = 'VINCENNES'}) {
 String _participants(List<double> cotes) {
   final liste = <Map<String, dynamic>>[];
   for (var i = 0; i < cotes.length; i++) {
+      // ★ RM-05 — horodatage des rapports, ancré sur le départ.
+      final DateTime departFixtureMs =
+          DateTime.now().add(const Duration(minutes: 5));
     final num = i + 1;
     liste.add({
       'numPmu': num,
@@ -87,8 +90,26 @@ String _participants(List<double> cotes) {
       'sexe': 'H',
       'handicapPoids': 580,
       'gainsParticipant': {'gainsCarriere': 123400},
-      'dernierRapportDirect': {'rapport': cotes[i]},
-      'dernierRapportReference': {'rapport': cotes[i]},
+      // ★ RM-05 — forme RÉELLE d'un rapport PMU (typePari, typeRapport,
+      //   dateRapport). Les VALEURS de cote sont inchangées.
+      'dernierRapportDirect': <String, dynamic>{
+        'typePari': 'E_SIMPLE_GAGNANT',
+        'typeRapport': 'DIRECT',
+        'rapport': cotes[i],
+        'numPmu1': num,
+        'dateRapport': departFixtureMs
+            .subtract(const Duration(minutes: 15))
+            .millisecondsSinceEpoch,
+      },
+      'dernierRapportReference': <String, dynamic>{
+        'typePari': 'E_SIMPLE_GAGNANT',
+        'typeRapport': 'REFERENCE',
+        'rapport': cotes[i],
+        'numPmu1': num,
+        'dateRapport': departFixtureMs
+            .subtract(const Duration(minutes: 30))
+            .millisecondsSinceEpoch,
+      },
     });
   }
   return jsonEncode({'participants': liste});

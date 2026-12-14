@@ -96,7 +96,15 @@ Map<String, dynamic> _participantsJsonZoneTurf(double cote) =>
           'nom': kNomCheval,
           'statut': 'DECLARE_PARTANT',
           'musique': '1a2a3a1a5a',
-          'dernierRapportDirect': <String, dynamic>{'rapport': cote},
+          // ★ RM-05 — forme RÉELLE d'un rapport PMU. Valeur de cote inchangée.
+          'dernierRapportDirect': <String, dynamic>{
+            'typePari': 'E_SIMPLE_GAGNANT',
+            'typeRapport': 'DIRECT',
+            'rapport': cote,
+            'numPmu1': int.parse(kNumeroCheval),
+            'dateRapport':
+                DateTime.now().millisecondsSinceEpoch - 1800000,
+          },
         },
       ],
     };

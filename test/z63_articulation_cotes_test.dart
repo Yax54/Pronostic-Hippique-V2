@@ -111,7 +111,11 @@ String _programme({int minutes = 3, int numOfficiel = 1}) {
 /// Participants PMU. Les cotes passent par `rapports` (voie `SIMPLE_GAGNANT`
 /// lue par le TRACKER) ET par `dernierRapportDirect` (voie lue par le
 /// PARSEUR DE PROGRAMME). Les deux sont donc alimentées de façon cohérente.
-String _participants(List<double> cotes) {
+String _participants(List<double> cotes,
+    {DateTime? depart}) {
+  // ★ RM-05 — horodatage des rapports, ancré sur le départ RÉEL de la fixture.
+  final DateTime departFixtureMs =
+      depart ?? DateTime.now().add(const Duration(minutes: 3));
   final liste = <Map<String, dynamic>>[];
   for (var i = 0; i < cotes.length; i++) {
     final num = i + 1;
@@ -125,8 +129,26 @@ String _participants(List<double> cotes) {
       'sexe': 'H',
       'handicapPoids': 580,
       'gainsParticipant': {'gainsCarriere': 123400},
-      'dernierRapportDirect': {'rapport': cotes[i]},
-      'dernierRapportReference': {'rapport': cotes[i]},
+      // ★ RM-05 — forme RÉELLE d'un rapport PMU : `typePari`, `typeRapport`
+      //   et `dateRapport` (epoch ms) sont publiés dans 100 % des cas mesurés.
+      //   Les fixtures en étaient dépourvues ; l'ancienne lecture, qui ignorait
+      //   toute date, le tolérait. Les VALEURS de cote sont inchangées.
+      'dernierRapportDirect': <String, dynamic>{
+        'typePari': 'E_SIMPLE_GAGNANT',
+        'typeRapport': 'DIRECT',
+        'rapport': cotes[i],
+        'numPmu1': num,
+        'dateRapport': departFixtureMs.subtract(const Duration(minutes: 15))
+            .millisecondsSinceEpoch,
+      },
+      'dernierRapportReference': <String, dynamic>{
+        'typePari': 'E_SIMPLE_GAGNANT',
+        'typeRapport': 'REFERENCE',
+        'rapport': cotes[i],
+        'numPmu1': num,
+        'dateRapport': departFixtureMs.subtract(const Duration(minutes: 30))
+            .millisecondsSinceEpoch,
+      },
       'rapports': [
         {'typePari': 'SIMPLE_GAGNANT', 'rapport': cotes[i]},
       ],
