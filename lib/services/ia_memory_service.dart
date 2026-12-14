@@ -3551,6 +3551,7 @@ class IaMemoryService extends ChangeNotifier {
       //   inférieure, alors que la donnée exacte était disponible.
       nbInscrits: course.nombreDeclaresPartants,
       nbPartantsAnalyses: partantsClasses.isNotEmpty ? partantsClasses.length : null,
+      versionFormule: kVersionFormuleCriteres,
     );
 
     _pronostics.insert(0, pronostic);
@@ -3858,6 +3859,9 @@ class IaMemoryService extends ChangeNotifier {
       nbPartantsAnalyses: idx >= 0
           ? _pronostics[idx].nbPartantsAnalyses
           : (partantsClasses.isNotEmpty ? partantsClasses.length : null),
+      // ★ ARB-A7 : ici les criteres sont REELLEMENT recalcules avec le code
+      //   courant : la marque doit donc etre celle d'AUJOURD'HUI, pas l'ancienne.
+      versionFormule: kVersionFormuleCriteres,
     );
 
     // ══════════════════════════════════════════════════════════════════════
@@ -7198,6 +7202,7 @@ class IaMemoryService extends ChangeNotifier {
           nbPartantsAnalyses:   partantsClasses.isNotEmpty
               ? partantsClasses.length
               : null,
+          versionFormule:       kVersionFormuleCriteres,
         ));
         nbCrees++;
       }

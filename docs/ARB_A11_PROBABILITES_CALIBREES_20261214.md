@@ -35,7 +35,7 @@ Le défaut structurel : le score affiché est **lu comme une probabilité** (sco
 >
 > Les chiffres **14,82 %** et **23,02 %** qui figuraient ici étaient **deux
 > grandeurs distinctes**, présentées comme comparables. Leur écart annoncé
-> (« sous le point ») était donc **arith-métiquement sans fondement**. Ce
+> (« sous le point ») était donc **arithmétiquement sans fondement**. Ce
 > paragraphe est remplacé par la mesure `outils/71_arb_a11_calibration.py`
 > (journal : `outils/71_arb_a11.log`).
 >
