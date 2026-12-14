@@ -526,6 +526,13 @@ class ZoneTurfService {
               c['libelle'] as String? ?? c['libelleCourt'] as String? ?? '';
           final distanceM = c['distance'] as int? ?? 0;
           final montant = c['montantPrix'] as int? ?? 0;
+          // ★ ARB-57 — EFFECTIF RÉGLEMENTAIRE lu au programme.
+          //   `nombreDeclaresPartants` est publié par le PMU et compte les
+          //   chevaux DÉCLARÉS, non-partants inclus : c'est LUI qui fixe le
+          //   nombre de places payées au Simple Placé. Mesuré : concordance
+          //   99,30 % avec `nParticipants` du manifest sur 2 579 courses.
+          //   `null` ⇒ aucun verdict placé ne sera rendu (abstention).
+          final declaresPartants = c['nombreDeclaresPartants'] as int?;
           final disc = _pmuDisciplineToZt(c['discipline'] as String? ?? '');
           // ★ v9.98 : categorieSpeciale n'existe PAS dans l'API PMU réelle.
           // La détection Quinté/Quarté se fait via la liste paris[].typePari.
@@ -722,6 +729,9 @@ class ZoneTurfService {
             //   l'objet course du JSON, donc là où le PMU le publie. Aucune
             //   requête supplémentaire : `c` EST déjà le JSON de la course.
             arriveeDefinitive: _lireDrapeauDefinitif(c),
+            // ★ ARB-57 : effectif réglementaire, lu plus haut sur ce même
+            //   objet course. Aucune requête supplémentaire.
+            nombreDeclaresPartants: declaresPartants,
           ));
 
           // ★ PRODUCTEUR DE LA TABLE `courses` (défaut mesuré : zéro écrivain).

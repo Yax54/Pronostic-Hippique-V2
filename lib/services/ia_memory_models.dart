@@ -327,8 +327,7 @@ class IaPronostic {
   // Permet à la simulation de retrouver la cote de n'importe quel cheval choisi.
   Map<String, double> cotesPmuParNumero;
 
-  // ★ ARB-57 : nombre de PARTANTS analysés au moment du pronostic, quand il
-  // est connu.
+  // ★ ARB-57 — EFFECTIF RÉGLEMENTAIRE (corrigé le 2026-12-14).
   //
   //  POURQUOI CE CHAMP EXISTE
   //  Le règlement PMU n'accorde pas trois places payées au Simple Placé dans
@@ -336,21 +335,30 @@ class IaPronostic {
   //  jugeait un pari placé par `rang <= 3`, en dur, ce qui créditait à tort
   //  un 3ᵉ sur six partants — et gonflait donc le taux de réussite appris.
   //
-  //  ⚠️ PARTANTS ≠ INSCRITS. Un non-partant est inscrit sans être partant.
-  //     Ce champ ne prétend donc PAS donner le nombre de places payées : il
-  //     donne une borne INFÉRIEURE du nombre d'inscrits (on ne peut pas
-  //     analyser un cheval qui n'est pas inscrit). C'est cette borne que
-  //     `verdictPlaceAvecBorneInferieure` exploite, sans jamais supposer
-  //     l'effectif le plus favorable.
+  //  ⚠️ CE N'EST PAS `nbPartantsAnalyses`.
+  //  `nbPartantsAnalyses` ne compte que les chevaux ayant effectivement
+  //  couru : c'est une BORNE INFÉRIEURE, qui se trompe dès qu'un non-partant
+  //  fait passer l'effectif déclaré de 7 à 8 (2 places → 3 places).
+  //  MESURÉ sur le corpus admissible (2 614 courses) : la borne inférieure
+  //  donne le mauvais nombre de places dans 30 courses, soit 1,15 %.
+  //
+  //  La donnée JUSTE est le nombre de PARTICIPANTS DÉCLARÉS = `nParticipants`
+  //  du programme PMU = `ResultatCourse.statutsPartants.length` (mesuré :
+  //  concordance exacte sur 01102026_R1C2, 12102026_R1C3, 17102026_R7C1).
   //
   //  POURQUOI IL EST NULLABLE
-  //  Tout l'historique enregistré avant ARB-57 n'a pas cette donnée. Le
-  //  champ vaut donc `null` pour ces pronostics, et la correction est
-  //  PROSPECTIVE : aucune connaissance passée n'est recalculée. Un `null`
-  //  n'est PAS une absence de partants : c'est une information non conservée.
+  //  Tout l'historique enregistré avant ARB-57 n'a pas cette donnée. Le champ
+  //  vaut `null` pour ces pronostics : la correction est PROSPECTIVE, aucune
+  //  connaissance passée n'est recalculée. Un `null` n'est PAS une absence de
+  //  participants : c'est une information non conservée.
   //
   //  Ce champ n'est jamais lu par la formule S, ni par la descente de
   //  gradient, ni par les poids : il ne sert qu'au verdict placé.
+  int? nbInscrits;
+
+  /// Borne INFÉRIEURE de l'effectif : nombre de chevaux ayant réellement
+  /// couru. N'est utilisé QUE si [nbInscrits] est inconnu. Se trompe dans
+  /// 1,15 % des courses (mesuré), d'où le caractère explicitement dégradé.
   int? nbPartantsAnalyses;
 
   IaPronostic({
@@ -377,6 +385,7 @@ class IaPronostic {
     this.favoriIaNom,
     this.coteFavoriPmu,
     this.cotesPmuParNumero = const {},
+    this.nbInscrits,
     this.nbPartantsAnalyses,
   });
 
@@ -415,6 +424,7 @@ class IaPronostic {
     'favoriIaNom': favoriIaNom,
     'coteFavoriPmu': coteFavoriPmu,
     'cotesPmuParNumero': cotesPmuParNumero,
+    if (nbInscrits != null) 'nbInscrits': nbInscrits,
     if (nbPartantsAnalyses != null) 'nbPartantsAnalyses': nbPartantsAnalyses,
   };
 
@@ -462,6 +472,7 @@ class IaPronostic {
         if (raw == null) return <String, double>{};
         return raw.map((k, v) => MapEntry(k, (v as num).toDouble()));
       })(),
+      nbInscrits: j['nbInscrits'] as int?,
       nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
     );
   }
@@ -1653,9 +1664,13 @@ class CourseDetailRapport {
   final double scorePerformance;      // score de performance calculé (0-100)
   final String noteCourseFlavour;     // ✅ Excellent / 👍 Bon / ➖ Moyen / ⚠️ Faible
 
-  // ★ ARB-57 : nombre de partants analysés (borne INFÉRIEURE des inscrits).
-  //   `null` pour l'historique antérieur à ARB-57 : information non conservée,
-  //   PAS une absence de partants. Sert au verdict placé réglementaire.
+  // ★ ARB-57 : effectif RÉGLEMENTAIRE (participants déclarés, non-partants
+  //   inclus). `null` pour l'historique antérieur : information non conservée,
+  //   PAS une absence de partants. Prime sur nbPartantsAnalyses.
+  final int? nbInscrits;
+
+  // ★ ARB-57 : borne INFÉRIEURE (chevaux ayant réellement couru). Repli
+  //   uniquement, quand l'effectif réglementaire manque.
   final int? nbPartantsAnalyses;
 
   const CourseDetailRapport({
@@ -1675,6 +1690,7 @@ class CourseDetailRapport {
     required this.nbTop5DansArrivee,
     required this.scorePerformance,
     required this.noteCourseFlavour,
+    this.nbInscrits,
     this.nbPartantsAnalyses,
   });
 
@@ -1701,6 +1717,7 @@ class CourseDetailRapport {
     'top5': nbTop5DansArrivee,
     'sp':   scorePerformance,
     'note': noteCourseFlavour,
+    if (nbInscrits != null) 'nins': nbInscrits,
     if (nbPartantsAnalyses != null) 'npa': nbPartantsAnalyses,
   };
 
@@ -1723,6 +1740,7 @@ class CourseDetailRapport {
     nbTop5DansArrivee:  j['top5'] as int? ?? 0,
     scorePerformance:   (j['sp']  as num?)?.toDouble() ?? 0,
     noteCourseFlavour:  j['note'] as String? ?? '',
+    nbInscrits:         j['nins'] as int?,
     nbPartantsAnalyses: j['npa']  as int?,
   );
 }

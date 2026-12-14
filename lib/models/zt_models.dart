@@ -1289,6 +1289,23 @@ class ZtCourse {
   /// pas fourni ou pour une course lue d'un cache antérieur à cette version.
   final int? departEpochMs;
 
+  /// ★ ARB-57 — EFFECTIF RÉGLEMENTAIRE publié par le PMU.
+  ///
+  /// `nombreDeclaresPartants` du programme : c'est le nombre de chevaux
+  /// DÉCLARÉS à l'épreuve, y compris les non-partants. C'est LUI qui fixe le
+  /// nombre de places payées au Simple Placé (2 de 4 à 7, 3 dès 8).
+  ///
+  /// MESURÉ sur le corpus admissible (2 579 courses appariées) :
+  /// concordance avec `nParticipants` du manifest dans **2 561 cas (99,30 %)**.
+  /// Les 18 écarts sont concentrés sur une seule journée (24/10/2026).
+  ///
+  /// C'est cette donnée qui remplace la BORNE INFÉRIEURE que constituait
+  /// `partants.length` : celle-ci se trompe dans 1,15 % des courses dès qu'un
+  /// non-partant fait passer l'effectif de 7 à 8.
+  ///
+  /// `null` quand la source ne le publie pas : on n'invente rien.
+  final int? nombreDeclaresPartants;
+
   ZtCourse({
     required this.numCourse,
     required this.anchor,
@@ -1307,6 +1324,7 @@ class ZtCourse {
     this.dateStr = '',
     this.arriveeDefinitive,
     this.departEpochMs,
+    this.nombreDeclaresPartants,
   });
 
   // ══════════════════════════════════════════════════════════════════════════

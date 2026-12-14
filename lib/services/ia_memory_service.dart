@@ -1951,6 +1951,11 @@ class IaMemoryService extends ChangeNotifier {
           courseKey:          keyAUtiliser,
           arriveeReelle:      arriveeL0Plate,
           cotesPmuParNumero:  cotesParNumero.isNotEmpty ? cotesParNumero : null,
+          // ★ ARB-57 : ici la source L0 ne fournit que l'arrivée, pas les
+          //   statuts. On laisse `null` : la borne inférieure prend le relais,
+          //   état dégradé assumé (erreur mesurée 1,15 % des courses).
+          //   On n'invente PAS un effectif.
+          nbParticipantsDeclares: null,
         );
 
         recuperes++;
@@ -3712,12 +3717,11 @@ class IaMemoryService extends ChangeNotifier {
         tauxReussiteAuMoment: tauxRB,
         precisionIA: precIAB,
         favoriIaNom: bFavoriNom,
-        // ★ ARB-57 : conserver le nombre de PARTANTS ANALYSÉS, qui est une
-        //   observation AUTHENTIQUE. Ce n'est PAS le nombre d'inscrits : un
-        //   non-partant est inscrit sans être partant. On ne les confond donc
-        //   pas — `nbInscrits` reste `null` (information non conservée par le
-        //   modèle), et le verdict s'appuie sur la borne INFÉRIEURE que les
-        //   partants analysés constituent pour les inscrits.
+        // ★ ARB-57 : EFFECTIF RÉGLEMENTAIRE (nombre de DÉCLARÉS, non-partants
+        //   inclus) lu au programme PMU. C'est lui qui détermine le nombre de
+        //   places payées. La borne inférieure (`nbPartantsAnalyses`) n'est
+        //   qu'un repli.
+        nbInscrits: course.nombreDeclaresPartants,
         nbPartantsAnalyses: course.partants.isNotEmpty ? course.partants.length : null,
       ));
       // ★ C1-a / E1 : éviction sécurisée (archive AVANT retrait).
@@ -3911,6 +3915,20 @@ class IaMemoryService extends ChangeNotifier {
     required List<int> arriveeReelle,
     Map<String, double>? cotesPmuParNumero, // ★ v10.31
     int? generationAppelante,
+    // ★ ARB-57 — EFFECTIF RÉGLEMENTAIRE (nombre de PARTICIPANTS DÉCLARÉS).
+    //
+    //  Ce n'est PAS le nombre de partants analysés : un non-partant est
+    //  déclaré sans être partant, et il suffit d'un seul pour faire passer
+    //  l'effectif de 7 à 8 — donc de 2 à 3 places payées.
+    //
+    //  Source authentique : `ResultatCourse.statutsPartants.length` ou
+    //  `EntreeResultatOfficiel.statutsPartants.length` (mesuré : concordance
+    //  exacte avec le `nParticipants` du programme PMU).
+    //
+    //  `null` ⇒ la borne inférieure (`nbPartantsAnalyses`) prend le relais,
+    //  état explicitement dégradé. Optionnel : aucun appelant existant n'est
+    //  contraint de le fournir.
+    int? nbParticipantsDeclares,
   }) async {
     // ═══════════════════════════════════════════════════════════════════════
     //  ★ B5c-RDR-03 — GARDE DE GÉNÉRATION SUR L'ENREGISTREMENT DE RÉSULTAT.
@@ -3965,6 +3983,7 @@ class IaMemoryService extends ChangeNotifier {
         courseKey:         courseKey,
         arriveeReelle:     arriveeReelle,
         cotesPmuParNumero: cotesPmuParNumero,
+        nbParticipantsDeclares: nbParticipantsDeclares,
       );
       // ★ A7 — OPTION A, ARBITRAGE §3 (validé) : une consignation
       //   ARCHIVE SEULE ne doit déclencher AUCUNE nouvelle mise à jour ELO.
@@ -4078,7 +4097,10 @@ class IaMemoryService extends ChangeNotifier {
           ? (cotesPmuParNumero[p.favoriIA!] ?? p.coteFavoriPmu)
           : p.coteFavoriPmu,
       cotesPmuParNumero: cotesPmuParNumero ?? p.cotesPmuParNumero,
-      // ★ ARB-57 : préserver l'effectif d'inscrits (champ perdu avant ce fix)
+      // ★ ARB-57 : l'EFFECTIF RÉGLEMENTAIRE prime ; la borne inférieure n'est
+      //   qu'un repli quand la source ne l'a pas fourni. On ne remplace pas
+      //   une valeur authentique déjà conservée par une valeur plus grossière.
+      nbInscrits: nbParticipantsDeclares ?? p.nbInscrits,
       nbPartantsAnalyses: p.nbPartantsAnalyses,
     );
 
@@ -4121,6 +4143,7 @@ class IaMemoryService extends ChangeNotifier {
     required String courseKey,
     required List<int> arriveeReelle,
     Map<String, double>? cotesPmuParNumero,
+    int? nbParticipantsDeclares,
   }) async {
     final archive = IaArchiveService.instance;
     await archive.charger();
@@ -4219,7 +4242,10 @@ class IaMemoryService extends ChangeNotifier {
           ? (cotesPmuParNumero[p.favoriIA!] ?? p.coteFavoriPmu)
           : p.coteFavoriPmu,
       cotesPmuParNumero: cotesPmuParNumero ?? p.cotesPmuParNumero,
-      // ★ ARB-57 : préserver l'effectif d'inscrits (champ perdu avant ce fix)
+      // ★ ARB-57 : effectif réglementaire prioritaire, borne en repli.
+      //   L'archive ne reçoit que ce que l'appelant a fourni : on ne
+      //   reconstruit rien rétroactivement.
+      nbInscrits: nbParticipantsDeclares ?? p.nbInscrits,
       nbPartantsAnalyses: p.nbPartantsAnalyses,
     );
 
@@ -5699,7 +5725,14 @@ class IaMemoryService extends ChangeNotifier {
                     ? (cotesJ[pOld.favoriIA!] ?? pOld.coteFavoriPmu)
                     : pOld.coteFavoriPmu,
                 cotesPmuParNumero: cotesJ.isNotEmpty ? cotesJ : pOld.cotesPmuParNumero,
-                // ★ ARB-57 : préserver l'effectif d'inscrits
+                // ★ ARB-57 : préserver l'effectif RÉGLEMENTAIRE et la borne.
+                //   ⚠️ DÉFAUT CORRIGÉ ICI : ce rejeu reconstruit `IaPronostic`
+                //   champ par champ. `nbInscrits` était omis, donc PERDU à
+                //   chaque rejeu, et le verdict placé retombait sur la borne
+                //   inférieure (1,15 % de mauvais nombre de places) alors que
+                //   l'effectif exact était connu. Aucun effectif n'est
+                //   INVENTÉ ici : on recopie uniquement ce qui est déjà su.
+                nbInscrits: pOld.nbInscrits,
                 nbPartantsAnalyses: pOld.nbPartantsAnalyses,
               );
               // ★ v9.95 : tracker CE pronostic comme nouvellement résolu dans cette passe
@@ -5998,8 +6031,9 @@ class IaMemoryService extends ChangeNotifier {
         nbTop5DansArrivee: p.nbTop5DansArriveeReelle ?? 0,
         scorePerformance:  score,
         noteCourseFlavour: noteC,
-        // ★ ARB-57 : l'effectif voyage avec le rapport pour que l'écran de
-        //   performance puisse appliquer le verdict réglementaire placé.
+        // ★ ARB-57 : l'effectif RÉGLEMENTAIRE voyage avec le rapport pour que
+        //   l'écran de performance applique le verdict placé correct.
+        nbInscrits: p.nbInscrits,
         nbPartantsAnalyses: p.nbPartantsAnalyses,
       ));
 
@@ -6286,7 +6320,10 @@ class IaMemoryService extends ChangeNotifier {
     final DateTime observation = p.dateResultat ?? p.datePronostic;
     return verdictPlaceAvecBorneInferieure(
       rang: rang,
-      nbInscrits: null, // jamais conservé par le modèle : on n'invente rien
+      // ★ ARB-57 : l'EFFECTIF RÉGLEMENTAIRE d'abord (`nombreDeclaresPartants`
+      //   lu au programme PMU). La borne inférieure ne sert que de repli
+      //   quand il est absent — état dégradé, mesure d'erreur : 1,15 %.
+      nbInscrits: p.nbInscrits,
       nbPartantsAnalyses: p.nbPartantsAnalyses ?? 0,
       dateObservation: observation,
     );

@@ -4609,7 +4609,8 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
   VerdictPlaceReglementaire? _verdictPlaceR(CourseDetailRapport c) =>
       verdictPlaceAvecBorneInferieure(
         rang: c.rangFavoriIa,
-        nbInscrits: null, // jamais conservé : on n'invente rien
+        // ★ ARB-57 : effectif réglementaire d'abord, borne en repli.
+        nbInscrits: c.nbInscrits,
         nbPartantsAnalyses: c.nbPartantsAnalyses ?? 0,
         dateObservation: DateTime.now(),
       );

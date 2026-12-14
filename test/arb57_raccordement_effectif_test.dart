@@ -221,21 +221,50 @@ void main() {
 
     test('PARTANTS n\'est pas INSCRITS : le code ne les confond pas', () {
       final src = File(cheminService).readAsStringSync();
-      // L'erreur à interdire est d'AFFECTER un nombre de partants à un champ
-      // d'inscrits. Les appels `nbInscrits: null` sont au contraire corrects :
-      // ils déclarent explicitement qu'on ne connaît pas l'effectif exact.
-      // ⚠️ `(?!\s*null)` et non `(?!null)` : après `:` le `\s*` peut reculer à
-      //    zéro caractère, et un `(?!null)` s'évaluerait alors sur l'espace,
-      //    pas sur le mot. Le lookahead doit englober les espaces.
+      // ⚠️ FORMULATION CORRIGÉE (2ᵉ fois).
+      //
+      // La version précédente interdisait TOUTE affectation non nulle
+      // (`nbInscrits\s*:(?!\s*null)`). Elle est devenue fausse dès que le
+      // véritables effectif réglementaire a été trouvé : `nbInscrits` EST
+      // désormais légitimement renseigné, depuis `nombreDeclaresPartants` du
+      // programme PMU. C'est justement ce que la consigne demandait.
+      //
+      // L'interdiction réelle, elle, n'a pas changé et ne changera pas :
+      // `nbInscrits` ne doit JAMAIS être dérivé du nombre de partants
+      // analysés, qui est une borne INFÉRIEURE (un non-partant est déclaré
+      // sans être partant, et un seul suffit à faire passer 7 → 8 déclarés,
+      // donc 2 → 3 places payées).
       expect(
-          RegExp(r'nbInscrits\s*:(?!\s*null)').hasMatch(src),
+          RegExp(r'nbInscrits\s*:\s*[^,;\n]*\bpartants\b').hasMatch(src),
           isFalse,
-          reason: 'aucun site ne doit prétendre connaître le nombre d\'inscrits '
-              'depuis les partants');
-      // Et la seule valeur légitime est null (information non conservée).
-      expect(src.contains('nbInscrits: null'), isTrue,
-          reason: 'le code doit déclarer explicitement l\'absence d\'effectif '
-              'exact, et non le laisser implicite');
+          reason: 'nbInscrits doit venir de nombreDeclaresPartants, jamais du '
+              'nombre de partants analysés (borne inférieure)');
+      expect(
+          RegExp(r'nbInscrits\s*:\s*[^,;\n]*\.length\b').hasMatch(src),
+          isFalse,
+          reason: 'nbInscrits ne doit pas être déduit d\'une longueur de '
+              'collection de partants');
+      // Le repli doit exister, et porter un nom qui dit ce qu'il est.
+      expect(src.contains('nbPartantsAnalyses:'), isTrue,
+          reason: 'la borne inférieure doit rester disponible comme repli');
+    });
+
+    test('le site de rejeu (5680-5740) propage l\'effectif réglementaire', () {
+      final src = File(cheminService).readAsStringSync();
+      // Le rejeu reconstruit `IaPronostic` champ par champ : tout champ omis
+      // est PERDU. `nbInscrits` doit donc y figurer explicitement, sinon un
+      // pronostic rejoué retombe sur la borne inférieure — voire sur `null`,
+      // ce qui rendrait le verdict placé indéterminé pour une course dont
+      // l'effectif était pourtant connu.
+      final int iRejeu = src.indexOf('nbPartantsAnalyses: pOld.nbPartantsAnalyses,');
+      expect(iRejeu >= 0, isTrue, reason: 'le site de rejeu doit exister');
+      // La fenêtre est prise AVANT : `nbInscrits` est inséré juste au-dessus
+      // de la ligne de la borne inférieure, dans le même littéral d'objet.
+      final int debut = (iRejeu - 400).clamp(0, src.length);
+      final String fenetre = src.substring(debut, iRejeu);
+      expect(fenetre.contains('nbInscrits: pOld.nbInscrits'), isTrue,
+          reason: 'le rejeu doit propager nbInscrits, sinon l\'effectif '
+              'réglementaire est perdu à chaque rejeu');
     });
   });
 }
