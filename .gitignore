@@ -26,6 +26,14 @@ Thumbs.db
 # Journaux de PREUVE du chantier R21 (references par docs/FEUILLE_DE_ROUTE_GENERALE.md)
 # 17 fichiers, 648 K : releves de mesures cites comme preuves d'exigences.
 !tool/journaux/**/*.log
+# JOURNAUX DE PREUVE V6 / ARB-A11 (references par
+# docs/V6_MESURES_ET_RESULTAT_NEGATIF_20261214.md §8 et par
+# docs/ARB_A11_PROBABILITES_CALIBREES_20261214.md).
+# 5 fichiers, 28 K : sorties brutes des scripts 71 et 73→76, citees comme
+# PREUVES des mesures. Sans eux, les chiffres du rapport ne sont plus
+# reproductibles depuis le depot. Contenu verifie : 0 secret, 0 donnee
+# personnelle (agregats de courses publiques).
+!outils/*.log
 
 # Temporary files
 *.tmp
