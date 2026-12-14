@@ -38,6 +38,7 @@ import '../widgets/ia/panneau_diagnostic_probabilites.dart';
 import '../services/laboratoire/agenceur_cohorte_pc19.dart';
 import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
+import '../widgets/ia/panneau_inference_pc11.dart';
 import '../widgets/ia/panneau_matrice_trois_modes.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -670,6 +671,19 @@ class _SimulationScreenState extends State<SimulationScreen> {
             //   meilleures. La matrice n'entre dans AUCUNE simulation : elle
             //   est publiée à côté.
             _buildMatricePc19(),
+
+            // ★ PC-11 — INFÉRENCE STATISTIQUE, RACCORDÉE.
+            //
+            //   Là où la matrice PC-19 publie des CHIFFRES, ce panneau publie
+            //   leur INCERTITUDE : intervalle de confiance par bootstrap à
+            //   graine fixe, comparaison appariée (mêmes courses), contrôle de
+            //   surapprentissage, correction de Bonferroni.
+            //
+            //   Hors du `RepaintBoundary` d'export, comme le diagnostic
+            //   ARB-A11 : un intervalle lu hors de son corpus ferait croire à
+            //   une mesure absolue. Aucun seuil, aucun multiplicateur (1,00
+            //   reste neutre), aucun poids, aucun apprentissage touché.
+            const PanneauInferencePc11(),
           ],
         ),
       ),
