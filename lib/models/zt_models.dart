@@ -13,6 +13,13 @@
 //   • IaCalibrationRegistry inchangé (compatibilité)
 // ═══════════════════════════════════════════════════════════════════
 
+// ★ RM-05-a1 (14/12/2026) — Import ADDITIF : les verdicts de cote.
+//   Ce fichier n'importait rien. Le module d'admissibilité n'importe que
+//   `dart:core` : aucune dépendance nouvelle n'entre dans la chaîne de
+//   `ZtPartant` (les modèles ne tirent donc pas le service par ricochet).
+import '../services/admissibilite_cote_pmu.dart'
+    show AdmissibiliteCote, ProvenanceCote;
+
 // dart:math non utilisé directement dans ce fichier
 
 // ─── Registre de calibration IA ─────────────────────────────────────────────
@@ -125,6 +132,21 @@ class ZtPartant {
   final String record;
   final String musique;
   final String cote;
+  // ★ RM-05-a1 (14/12/2026) — IDENTIFICATION DE L'ÉTAT DE LA COTE.
+  //
+  //   DÉFAUT MESURÉ : `cote == ''` signifie indifféremment « le PMU n'a rien
+  //   publié », « la donnée n'avait pas d'horodatage exploitable », « la
+  //   donnée était temporellement inadmissible » ou « le champ était
+  //   réellement vide ». `_scoreCote` rend 50,0 dans tous ces cas, ce qui est
+  //   le contrat historique et N'EST PAS modifié. Mais un diagnostic ou une
+  //   expérimentation ne pouvait pas distinguer une absence d'une exclusion :
+  //   il aurait compté « cote manquante » là où la cote existait et avait été
+  //   écartée par une borne temporelle.
+  //
+  //   Ces deux champs sont ADDITIFS : aucun consommateur existant ne les lit,
+  //   aucune formule ne les utilise. `cote` garde exactement son rôle.
+  final AdmissibiliteCote? coteAdmissibilite;
+  final ProvenanceCote? coteProvenance;
   final String ageSexe;
 
   // Champs enrichissement IA
@@ -202,6 +224,8 @@ class ZtPartant {
     required this.record,
     required this.musique,
     required this.cote,
+    this.coteAdmissibilite, // ★ RM-05-a1 : état observable de la cote
+    this.coteProvenance,    // ★ RM-05-a1 : directe ou référence
     required this.ageSexe,
     this.musiqueDistanceSpecifique = '',
     this.poids = 0.0,
@@ -513,6 +537,14 @@ class ZtPartant {
       numero: numero, nom: nom, driver: driver, entraineur: entraineur,
       proprietaire: proprietaire, gains: gains, record: record,
       musique: musique, cote: cote, ageSexe: ageSexe, poids: poids,
+      // ★ RM-05-a1 — L'ÉTAT DE LA COTE DOIT SURVIVRE À LA COPIE, comme
+      //   `idFournisseur` a dû y survivre (chantier 63). Ce `copyWith` est
+      //   celui qu'utilise `IaPronosticEngine.analyserCourse` pour produire
+      //   les partants enrichis : sans cette ligne, l'état serait perdu dès
+      //   la première analyse et le diagnostic ne verrait plus jamais qu'une
+      //   cote a été écartée.
+      coteAdmissibilite: coteAdmissibilite,
+      coteProvenance: coteProvenance,
       placeDepartInt: placeDepartInt,
       idFournisseur: idFournisseur ?? this.idFournisseur, // ★ CHANTIER 63
       niveauIdentite: niveauIdentite ?? this.niveauIdentite, // ★ CHANTIER 63

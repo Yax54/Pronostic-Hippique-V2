@@ -1534,6 +1534,29 @@ class ZoneTurfService {
   // ──────────────────────────────────────────────────────────────────
   // CHARGER LES PARTANTS D'UNE COURSE via API PMU
   // ──────────────────────────────────────────────────────────────────
+  /// Verdict le plus défavorable entre les deux rapports d'un partant.
+  ///
+  /// ★ RM-05-a1 — Un partant sans cote retenue porte DEUX verdicts. Exposer
+  ///   « exclu » quand les deux le sont, « indéterminé » dès qu'un seul l'est
+  ///   et que l'autre est exclu, et « indéterminé » quand aucun n'a pu être
+  ///   jugé : c'est la lecture la plus prudente, et elle ne confond jamais
+  ///   « la source n'a rien publié » avec « la donnée a été écartée ».
+  static AdmissibiliteCote _pireAdmissibilite(CoteRetenue r) {
+    final List<AdmissibiliteCote?> v = <AdmissibiliteCote?>[
+      r.verdictDirect?.admissibilite,
+      r.verdictReference?.admissibilite,
+    ];
+    final List<AdmissibiliteCote> connus =
+        v.whereType<AdmissibiliteCote>().toList();
+    // Aucun verdict : les deux rapports étaient absents.
+    if (connus.isEmpty) return AdmissibiliteCote.indetermine;
+    if (connus.contains(AdmissibiliteCote.indetermine)) {
+      return AdmissibiliteCote.indetermine;
+    }
+    // Tout est exclu : c'est la seule configuration restante.
+    return AdmissibiliteCote.exclu;
+  }
+
   static Future<List<ZtPartant>> _chargerPartants(
       String dateStr, int numR, int numC, DateTime heureDt,
       {String discipline = '',
@@ -1727,6 +1750,20 @@ class ZoneTurfService {
           instantDecision: DateTime.now(),
         );
         final double coteVal = coteRetenue.cote ?? 0.0;
+        // ★ RM-05-a1 : l'ÉTAT de la cote reste OBSERVABLE jusqu'au modèle.
+        //   `_scoreCote` continue de rendre 50,0 pour une cote vide (contrat
+        //   historique inchangé) ; mais un diagnostic peut désormais
+        //   distinguer « absente » de « indéterminée » et de « exclue ».
+        final AdmissibiliteCote coteAdm = coteRetenue.source ==
+                SourceCoteRetenue.aucune
+            ? _pireAdmissibilite(coteRetenue)
+            : AdmissibiliteCote.admissible;
+        final ProvenanceCote? coteProv = coteRetenue.source ==
+                SourceCoteRetenue.directe
+            ? ProvenanceCote.directe
+            : (coteRetenue.source == SourceCoteRetenue.reference
+                ? ProvenanceCote.reference
+                : null);
 
         // Extraire le nom du driver/jockey
         String driverNom = '';
@@ -2373,6 +2410,10 @@ class ZoneTurfService {
           record: recordStr,
           musique: musiqueGlobale,
           cote: coteVal > 0 ? coteVal.toStringAsFixed(1) : '',
+          // ★ RM-05-a1 : état observable (aucun consommateur existant ne
+          //   le lit ; la formule et `_scoreCote` sont inchangés).
+          coteAdmissibilite: coteAdm,
+          coteProvenance: coteProv,
           ageSexe: '$sexe$age',
           poids: poidsKg,
           placeDepartInt: placeDepart,
