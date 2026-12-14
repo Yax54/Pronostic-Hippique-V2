@@ -9,6 +9,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../services/ia_memory_service.dart';
 import '../../services/ia_memory_models.dart';
 import '../../services/ia_audit_cache_service.dart';
+// ★ PC-19 — matrice `3 modes × 4 références` (consommateur 3/8).
+import 'panneau_matrice_autonome.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Onglet Audit Critères IA — lecture seule
@@ -262,6 +264,15 @@ class _IaTabAuditState extends State<IaTabAudit> {
 
     return Column(
       children: [
+        // ★ PC-19 — MATRICE 3 × 4, au-dessus du détail d'audit.
+        //
+        //   L'audit juge des pronostics ; la matrice lui donne la référence
+        //   de comparaison qui manquait. Elle est placée en TÊTE pour être
+        //   lue comme un CADRE, et non comme un résultat d'audit.
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: PanneauMatriceAutonome(),
+        ),
         // ── Bouton export ────────────────────────────────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

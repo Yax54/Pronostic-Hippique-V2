@@ -6,6 +6,8 @@ import '../../utils/format_euros.dart';
 import 'ia_widgets_communs.dart';
 import 'ia_performance_dialogs.dart'; // IaCircleGaugePainter
 import 'statistiques_comparatives_panel.dart'; // ★ É9 — statistiques comparatives
+// ★ PC-19 — matrice `3 modes × 4 références` (consommateur 5/8).
+import 'panneau_matrice_autonome.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  IaTabStats — Onglet "Statistiques" de IaPerformanceScreen
@@ -85,6 +87,16 @@ class IaTabStats extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // ★ PC-19 — MATRICE 3 × 4 EN TÊTE DE L'ONGLET STATISTIQUES.
+        //
+        //   Les statistiques de précision décrivent UNE source ; la matrice
+        //   les situe face aux quatre références. Elle est placée avant, pour
+        //   servir de cadre, et elle n'entre dans aucun calcul de précision.
+        iaSectionTitle('🔀 Trois modes × quatre références (PC-19)'),
+        const SizedBox(height: 10),
+        const PanneauMatriceAutonome(),
+        const SizedBox(height: 18),
+
         iaSectionTitle('📈 Précision du favori IA — TOP 1 / TOP 3 / TOP 5'),
         const SizedBox(height: 10),
         _buildTypesPariStats(stats),

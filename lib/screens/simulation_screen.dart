@@ -34,6 +34,11 @@ import '../services/simulation_candidate_service.dart';
 import '../widgets/ia/simulation_assistant_panel.dart';
 // ★ ARB-A11 — consommateur RÉEL du diagnostic de probabilités.
 import '../widgets/ia/panneau_diagnostic_probabilites.dart';
+// ★ PC-19 — matrice `3 modes × 4 références` dans le Laboratoire.
+import '../services/laboratoire/agenceur_cohorte_pc19.dart';
+import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
+import '../widgets/ia/panneau_matrice_trois_modes.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Presets discipline-aware ★ v10.32
@@ -657,6 +662,14 @@ class _SimulationScreenState extends State<SimulationScreen> {
             //   bascule est fermée, il n'affiche aucun chiffre et explique
             //   pourquoi. Aucun seuil, aucune mise, aucun apprentissage.
             const PanneauDiagnosticProbabilites(),
+
+            // ★ PC-19 — MATRICE 3 MODES × 4 RÉFÉRENCES (consommateur 2/8).
+            //
+            //   Le Laboratoire est l'outil où la comparaison a le plus de
+            //   sens : c'est là qu'on décide quelles solutions sont les
+            //   meilleures. La matrice n'entre dans AUCUNE simulation : elle
+            //   est publiée à côté.
+            _buildMatricePc19(),
           ],
         ),
       ),
@@ -1175,6 +1188,72 @@ class _SimulationScreenState extends State<SimulationScreen> {
       ),
     ),
   );
+
+  // ── ★ PC-19 — matrice `3 modes × 4 références` ───────────────────────────
+  //
+  //   Lecture déclenchée UNE fois au premier affichage, puis conservée. On ne
+  //   relit pas la cohorte à chaque `setState` (chaque mouvement de slider
+  //   relancerait la lecture).
+  CohorteTroisModes? _cohortePc19;
+  bool _chargementPc19 = false;
+  String? _motifPc19;
+
+  Future<void> _chargerMatricePc19() async {
+    if (_chargementPc19 || _cohortePc19 != null) return;
+    final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) {
+      if (!mounted) return;
+      setState(() => _motifPc19 = kMotifAgenceurDepotIndisponible);
+      return;
+    }
+    setState(() => _chargementPc19 = true);
+    final CohorteTroisModes c =
+        await lireCohorteTroisModes(depot: depot, limite: 200);
+    if (!mounted) return;
+    setState(() {
+      _chargementPc19 = false;
+      _cohortePc19 = c;
+      _motifPc19 = c.motifIndisponibilite;
+    });
+  }
+
+  Widget _buildMatricePc19() {
+    if (_cohortePc19 == null) {
+      // Premier passage : on déclenche SANS bloquer la construction.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _chargerMatricePc19());
+      return Container(
+        margin: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: const Text('🔀 Chargement de la matrice 3 × 4…',
+            style: TextStyle(color: Colors.white54, fontSize: 12)),
+      );
+    }
+    if (_cohortePc19!.estDisponible) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: PanneauMatriceTroisModes(cohorte: _cohortePc19!),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Text(
+        '🔀 Matrice 3 × 4 indisponible (${_motifPc19 ?? "—"}). '
+        'Aucune comparaison n\'est inventée.',
+        style: const TextStyle(color: Colors.white54, fontSize: 12),
+      ),
+    );
+  }
 
   Widget _buildChargement() => const Padding(
     padding: EdgeInsets.symmetric(vertical: 28),

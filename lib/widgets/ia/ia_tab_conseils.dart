@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'ia_widgets_communs.dart';
 import 'ia_performance_dialogs.dart'; // IaBulletPoint
+// ★ PC-19 — matrice `3 modes × 4 références` (consommateur 8/8).
+import 'panneau_matrice_autonome.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  IaTabConseils — Onglet "Conseils" de IaPerformanceScreen
@@ -20,6 +22,16 @@ class IaTabConseils extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // ★ PC-19 — CADRE COMPARATIF DES CONSEILS (8/8).
+        //
+        //   Les stratégies ci-dessous reposent sur des taux de réussite
+        //   PROPRES À L'IA. La matrice rappelle à côté quelles références
+        //   existent (dont deux PMU) : un conseil ne se lit pas sans elles.
+        //
+        //   ⚠️ Aucun taux affiché ci-dessous n'est recalculé à partir de la
+        //      matrice, et aucun conseil n'est modifié.
+        const PanneauMatriceAutonome(),
+        const SizedBox(height: 18),
         iaSectionTitle('💡 Stratégies recommandées'),
         const SizedBox(height: 10),
         _buildConseilCard('🎯 Simple Gagnant — Stratégie sûre', 'Misez sur le favori IA (score > 75pts) en Simple Gagnant. Taux de réussite ~33%. Ideal pour des mises de 5 à 20€.', _green, 'DÉBUTANT'),

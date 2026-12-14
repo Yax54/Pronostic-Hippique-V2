@@ -26,6 +26,8 @@ import 'package:share_plus/share_plus.dart';
 import '../models/roi_value_models.dart';
 import '../services/finance_simulateur_officiel.dart';
 import '../services/roi_value_service.dart';
+// ★ PC-19 — matrice `3 modes × 4 références` (consommateur 4/8).
+import '../widgets/ia/panneau_matrice_autonome.dart';
 import '../widgets/roi/roi_officiel_widgets.dart';
 import '../widgets/roi/roi_tab_global.dart';
 import '../widgets/roi/roi_tab_type_pari.dart';
@@ -534,6 +536,16 @@ class _OffscreenTabContent extends StatelessWidget {
 
   // ─── Onglet 0 : Vue globale ───────────────────────────────────────────────
   List<Widget> _itemsGlobal() {
+    // ★ PC-19 — la rentabilité globale est lue À CÔTÉ de la matrice 3 × 4.
+    //   ⚠️ La matrice n'entre dans AUCUN calcul de ROI : elle fournit le
+    //      cadre comparatif, jamais un montant.
+    return <Widget>[
+      const PanneauMatriceAutonome(),
+      ..._itemsGlobalCorps(),
+    ];
+  }
+
+  List<Widget> _itemsGlobalCorps() {
     final summary = RoiValueService.instance.calculerResume(filters);
     final parDisc = RoiValueService.instance.roiParDiscipline(filters);
     final officiel = RoiValueService.instance.bilanOfficiel(filters);
@@ -872,6 +884,16 @@ class _OffscreenTabContent extends StatelessWidget {
 
   // ─── Onglet 3 : Outsiders ─────────────────────────────────────────────────
   List<Widget> _itemsOutsiders() {
+    // ★ PC-19 — matrice 3 × 4 à côté de l'analyse des outsiders (6/8).
+    //   ⚠️ Aucune sélection d'outsider n'est modifiée : la matrice informe
+    //      le lecteur, elle ne choisit aucun cheval.
+    return <Widget>[
+      const PanneauMatriceAutonome(),
+      ..._itemsOutsidersCorps(),
+    ];
+  }
+
+  List<Widget> _itemsOutsidersCorps() {
     final outsiders = RoiValueService.instance.analyserOutsiders(filters);
     if (outsiders.isEmpty) {
       return [_vide('🎰 Aucun outsider rentable détecté\n\n'

@@ -9,6 +9,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../services/ia_memory_service.dart';
 import '../../services/ia_audit_cache_service.dart';
+// ★ PC-19 — matrice `3 modes × 4 références` (consommateur 7/8 :
+//   contrôles de l'apprentissage).
+import 'panneau_matrice_autonome.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Onglet Corrélations IA — lecture seule, pas de modification de poids
@@ -289,6 +292,14 @@ class _IaTabCorrelationsState extends State<IaTabCorrelations> {
   // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    // ★ PC-19 — CONTRÔLES DE L'APPRENTISSAGE.
+    //
+    //   Les corrélations contrôlent la COHÉRENCE interne des critères ; la
+    //   matrice fournit la référence EXTERNE (quatre références, dont deux
+    //   PMU) qui manquait pour interpréter ces corrélations.
+    //
+    //   ⚠️ Aucune corrélation n'est recalculée à partir de la matrice, et
+    //      aucun poids n'est modifié : la matrice est un CADRE de lecture.
     if (!_calcule) {
       return const Center(child: CircularProgressIndicator(color: Color(0xFFFFD700)));
     }
@@ -322,6 +333,8 @@ class _IaTabCorrelationsState extends State<IaTabCorrelations> {
 
     return Column(
       children: [
+        // ★ PC-19 — MATRICE 3 × 4 en tête des contrôles de l'apprentissage.
+        const PanneauMatriceAutonome(),
         // ── Header stats ──────────────────────────────────────────────────
         _buildHeader(),
         // ── Légende ───────────────────────────────────────────────────────
