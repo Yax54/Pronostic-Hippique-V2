@@ -159,7 +159,26 @@ void main() {
     });
   });
 
-  test('VM-18 les variantes ne sont appelées par aucun fichier de production', () {
+  // ─────────────────────────────────────────────────────────────────────
+  //  VM-18 — GARDE DE BRANCHEMENT
+  //
+  //  ⚠️ MISE À JOUR DU 14/12/2026, APRÈS ARBITRAGE — PAS UN AFFAIBLISSEMENT.
+  //
+  //  L'assertion d'origine était « aucun fichier de production ne nomme ce
+  //  module ». Elle est devenue FAUSSE par décision : ARB-A11 a été autorisé
+  //  en LECTURE SEULE le 14/12/2026, et
+  //  `lib/services/diagnostic_probabilites_ia.dart` consomme désormais
+  //  `probabilitesVictoire`. C'est exactement le branchement qu'un arbitrage
+  //  devait autoriser.
+  //
+  //  La garde est donc resserrée, et non supprimée : le SEUL consommateur
+  //  autorisé est nommé, tout autre est refusé, et ce consommateur est
+  //  lui-même contrôlé (il ne doit pas être importé par un service de
+  //  décision — cf. `arb_a11_diagnostic_probabilites_test.dart` A11-1).
+  // ─────────────────────────────────────────────────────────────────────
+  test('VM-18 les variantes n\'ont qu\'un consommateur, NOMMÉ et autorisé', () {
+    const String consommateurAutorise =
+        'lib/services/diagnostic_probabilites_ia.dart';
     final List<String> appelants = <String>[];
     for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
@@ -168,7 +187,46 @@ void main() {
         appelants.add(f.path);
       }
     }
-    expect(appelants, isEmpty,
-        reason: 'variante isolée : tout branchement passe par un arbitrage');
+    expect(appelants, <String>[consommateurAutorise],
+        reason: 'ARB-A11 (14/12/2026) autorise UN SEUL consommateur, en '
+            'LECTURE SEULE. Tout autre branchement exige un arbitrage '
+            'supplémentaire. Consommateurs constatés : $appelants');
+  });
+
+  test('VM-19 le consommateur autorisé ne touche aucun mécanisme protégé', () {
+    final String brut =
+        File('lib/services/diagnostic_probabilites_ia.dart').readAsStringSync();
+    // ⚠️ On contrôle le CODE, pas la prose : le module CITE ces noms dans ses
+    //    commentaires pour dire qu'il ne les atteint pas. Retirer les
+    //    commentaires évite de confondre « mentionné » et « utilisé ».
+    final String code = brut
+        .split('\n')
+        .where((String l) {
+          final String t = l.trimLeft();
+          return !t.startsWith('//') && !t.startsWith('///') && !t.startsWith('*');
+        })
+        .join('\n');
+    for (final String interdit in <String>[
+      'seuilSimpleGagnant',
+      'seuilTierce',
+      'cascadeRecommandation',
+      'DateTime.now',
+      'SharedPreferences',
+      'Hive',
+      'IaMemoryService',
+      'setState',
+      'Future<',
+      'await ',
+      'void main',
+    ]) {
+      expect(code.contains(interdit), isFalse,
+          reason: 'le module de diagnostic est en LECTURE SEULE : '
+              '« $interdit » ne doit pas apparaître dans son CODE '
+              '(les commentaires qui le citent sont exclus du contrôle)');
+    }
+    // Et il ne doit RIEN écrire : aucun `=` sur une propriété mutable, aucun
+    // appel réseau. Le module est purement fonctionnel.
+    expect(code.contains('http.'), isFalse);
+    expect(code.contains('File('), isFalse);
   });
 }

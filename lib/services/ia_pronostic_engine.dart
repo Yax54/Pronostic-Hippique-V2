@@ -26,6 +26,10 @@ import 'cote_tracker_service.dart'; // ★ v9.92
 // ★ CHANTIER 56 / LOT 2 / É2 — modèle pur de l'instantané T₀. Import sans
 //   cycle : `instantane_t0.dart` n'importe NI ce moteur, NI `ia_memory_service`.
 import 'instantane_t0.dart';
+// ★ ARB-A11 (14/12/2026) — Diagnostic de probabilités, LECTURE SEULE.
+//   Aucun chemin de décision ne le lit : cascade, seuils, mise et apprentissage
+//   sont intacts. Consommé par le Laboratoire (PC-11) et les écrans experts.
+import 'diagnostic_probabilites_ia.dart';
 import 'adaptateur_identite_t0.dart';
 import 'admissibilite_temporelle_r.dart';
 import 'recommandation_pari_service.dart'
@@ -712,6 +716,26 @@ class IaPronosticEngine {
     // 5) Paramètres de normalisation, DÉRIVÉS DES SEULS BRUTS. La
     //    normalisation elle-même reste celle de `_normaliserScores` : elle
     //    n'est ni reproduite, ni modifiée, ni appelée une seconde fois ici.
+    // ★ ARB-A11 — DIAGNOSTIC DE PROBABILITÉS, LECTURE SEULE.
+    //
+    //   Calculé à partir des BRUTS, et non des affichés : le score affiché a
+    //   déjà subi la normalisation de champ `r·normé + (1−r)·brut`. Le passer
+    //   dans un softmax empilerait deux normalisations et rendrait β dépendant
+    //   de la taille du peloton — β perdrait tout sens unique.
+    //
+    //   ⚠️ Ce diagnostic N'EST LU par aucun chemin de décision. Il est posé à
+    //      côté du score historique, qui reste `p.scoreIA`.
+    final DiagnosticProbabilites diagnosticProba = diagnostiquerProbabilites(
+      bruts: brutsParNumero,
+      beta: kArbA11Beta,
+    );
+    final DiagnosticProbabilites diagnosticLectureHistorique =
+        diagnostiquerLectureHistorique(
+      scoresAffiches: <String, double>{
+        for (final p in partants) p.numero: p.scoreIA,
+      },
+    );
+
     final parametres = deriverParametresDepuisBruts(
       bruts: brutsParNumero,
       poidsEffectifs: poidsEffectifs,
@@ -805,6 +829,10 @@ class IaPronosticEngine {
 
     return CaptureT0(
       partants: partants,
+      // ★ ARB-A11 — diagnostic de probabilités, hors empreinte (comme `eloT0`
+      //   et `cotesT0`). Dérivé des bruts déjà figés.
+      diagnosticProbabilites: diagnosticProba,
+      diagnosticLectureHistorique: diagnosticLectureHistorique,
       instantane: InstantaneT0(
         id: idDepuisEmpreinte(empreinte),
         cleCourse: sansEmpreinte.cleCourse,

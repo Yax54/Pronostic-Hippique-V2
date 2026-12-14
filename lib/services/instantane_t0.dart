@@ -35,6 +35,9 @@
 
 import 'dart:convert';
 
+// ★ ARB-A11 — Diagnostic de probabilités (lecture seule, hors empreinte).
+import 'diagnostic_probabilites_ia.dart';
+
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
@@ -912,11 +915,31 @@ class CaptureT0 {
   /// `null` quand la capture a eu lieu.
   final String? diagnosticSansCapture;
 
+  /// ★ ARB-A11 (14/12/2026) — DIAGNOSTIC DE PROBABILITÉS, LECTURE SEULE.
+  ///
+  /// Calculé à la CAPTURE, à partir des bruts déjà figés, et jamais lu par une
+  /// décision. `null` quand la capture n'a pas eu lieu, ou pour une capture
+  /// antérieure à cette version : on ne fabrique pas un diagnostic rétroactif.
+  ///
+  /// ⚠️ HORS EMPREINTE, comme `eloT0` et `cotesT0` : il est ENTIÈREMENT dérivé
+  ///    de `bruts`, qui est dans l'empreinte. Le recalculer à la lecture
+  ///    redonnerait le même nombre ; le figer serait un second chemin.
+  final DiagnosticProbabilites? diagnosticProbabilites;
+
+  /// ★ ARB-A11 — contre-épreuve : la lecture HISTORIQUE `scoreAffiche / 100`.
+  ///
+  /// ⚠️ Ce n'est PAS une probabilité (somme mesurée 5,42 par course). Ce champ
+  ///    existe pour que l'erreur de calibration reste MESURABLE dans le
+  ///    Laboratoire, au lieu d'être corrigée en silence et de disparaître.
+  final DiagnosticProbabilites? diagnosticLectureHistorique;
+
   const CaptureT0({
     required this.partants,
     required this.instantane,
     required this.motifSansCapture,
     this.diagnosticSansCapture,
+    this.diagnosticProbabilites,
+    this.diagnosticLectureHistorique,
   });
 
   bool get capturee => instantane != null;
