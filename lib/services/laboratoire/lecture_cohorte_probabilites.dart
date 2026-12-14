@@ -1,0 +1,186 @@
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ARB-A11 — LECTURE DE LA COHORTE CONSERVÉE (`c56_*`)
+///  Laboratoire IA — LECTURE SEULE
+/// ═══════════════════════════════════════════════════════════════════════════
+///
+///  RÔLE
+///  ────
+///  Le seul endroit où le diagnostic de probabilités touche la base. Il LIT
+///  `c56_pronostic_initial`, `c56_score_brut` et `c56_score_normalise`, puis
+///  délègue TOUT le calcul à `diagnostic_probabilites_cohorte.dart`
+///  (`construireMesureCourse` / `agregerDiagnostic`), qui est pur et testable
+///  sans SQLite.
+///
+///  ── POURQUOI LA LECTURE EST ISOLÉE ───────────────────────────────────────
+///  Une fonction qui lit ET calcule n'est vérifiable qu'avec une base réelle :
+///  ses erreurs de calcul se confondent avec ses erreurs de requête. En
+///  séparant, la logique de mesure est prouvée par des tests purs, et seule
+///  la correspondance colonne→champ reste à vérifier sur base réelle.
+///
+///  ── CE QUE CE FICHIER NE LIT PAS, ET POURQUOI ────────────────────────────
+///  · AUCUNE COTE. Les tables `c56_*` n'en portent pas : `cotesT0` existe dans
+///    `InstantaneT0` mais n'est pas persisté. La probabilité de BÉNÉFICE NET
+///    est donc rendue INDISPONIBLE avec son motif — jamais zéro.
+///  · AUCUN ÉTAT S (`c56_actualisation`). Le diagnostic ARB-A11 porte sur le
+///    pronostic INITIAL à T₀ (les bruts de référence). Mesurer l'état S est
+///    un autre travail, qui exige de distinguer λ = 0 ; il n'est pas fait ici.
+///  · AUCUNE ÉCRITURE, AUCUNE PRÉFÉRENCE, AUCUN SEUIL.
+library;
+
+import 'dart:developer' as developer;
+
+import 'package:flutter/foundation.dart' show kDebugMode;
+
+import '../../data/connaissances/_adapters/depot_sqlite.dart';
+import 'diagnostic_probabilites_cohorte.dart';
+
+/// Résultat d'une lecture : la cohorte, ou le MOTIF de son absence.
+class LectureCohorte {
+  const LectureCohorte.disponible(DiagnosticCohorte c)
+      : cohorte = c,
+        motifIndisponibilite = null;
+
+  const LectureCohorte.indisponible(String motif)
+      : cohorte = null,
+        motifIndisponibilite = motif;
+
+  final DiagnosticCohorte? cohorte;
+  final String? motifIndisponibilite;
+
+  bool get estDisponible => cohorte != null;
+}
+
+/// Motif : la requête de lecture a échoué (base corrompue, table absente…).
+const String kMotifLectureEchouee = 'lecture_c56_echouee';
+
+/// Motif : aucun pronostic conservé. Ce n'est PAS une erreur : un appareil
+/// neuf n'a simplement aucune course passée.
+const String kMotifAucuneCourseConservee = 'aucune_course_conservee';
+
+/// Lit la cohorte conservée et rend le diagnostic agrégé.
+///
+/// [limite] borne le nombre de courses lues, de la plus récente à la plus
+/// ancienne. ⚠️ Pourquoi une borne plutôt qu'une lecture intégrale : le
+/// Laboratoire est ouvert sur un appareil mobile ; charger 2 500 courses
+/// pour afficher un agrégat bloquerait l'interface. La borne est EXPLICITE
+/// et PUBLIÉE dans l'affichage (`nbCoursesLues`), jamais silencieuse.
+///
+/// [versionFormule] est fournie par l'appelant après lecture des préférences.
+/// ⚠️ Elle n'est pas déduite de la version du code : un appareil peut exécuter
+///    un code récent sur des mesures anciennes.
+Future<LectureCohorte> lireCohorteProbabilites({
+  required DepotSqlite depot,
+  int limite = 400,
+  String? versionFormule,
+}) async {
+  try {
+    // ── 1. Les courses conservées, de la plus récente à la plus ancienne ────
+    final List<Map<String, Object?>> courses =
+        await depot.requeteBruteParametree(
+      'SELECT p.id, p.cle_identite, p.nombre_partants, p.arrivee_groupes '
+      'FROM c56_pronostic_initial p '
+      'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
+      'ORDER BY p.instant_t0 DESC '
+      'LIMIT ?',
+      <Object?>[limite],
+    );
+
+    if (courses.isEmpty) {
+      return const LectureCohorte.indisponible(kMotifAucuneCourseConservee);
+    }
+
+    // ── 2. LES DEUX TABLES DE SCORES, LUES EN UNE SEULE REQUÊTE CHACUNE ─────
+    //
+    //   ⚠️ Une requête par course donnerait `2 × N` allers-retours SQLite :
+    //      sur 400 courses, 800 requêtes pour un affichage. On lit donc chaque
+    //      table UNE fois, puis on regroupe en mémoire. C'est le même souci
+    //      que l'index d'identités de `statistiques_comparatives_panel.dart`.
+    final List<Map<String, Object?>> lignesBrut =
+        await depot.requeteBruteParametree(
+      'SELECT b.id_pronostic_initial, b.numero, b.score_brut '
+      'FROM c56_score_brut b',
+      const <Object?>[],
+    );
+    final List<Map<String, Object?>> lignesNorm =
+        await depot.requeteBruteParametree(
+      'SELECT n.id_pronostic_initial, n.numero, n.score_normalise '
+      'FROM c56_score_normalise n',
+      const <Object?>[],
+    );
+
+    final Map<String, Map<String, double>> brutsParPronostic =
+        _regrouper(lignesBrut, 'score_brut');
+    final Map<String, Map<String, double>> normParPronostic =
+        _regrouper(lignesNorm, 'score_normalise');
+
+    // ── 3. Construction des mesures ────────────────────────────────────────
+    final List<MesureCourseProbabilites> mesures =
+        <MesureCourseProbabilites>[];
+    for (final Map<String, Object?> c in courses) {
+      final Object? id = c['id'];
+      final Object? ci = c['cle_identite'];
+      if (id is! String || id.isEmpty) continue;
+
+      final Map<String, double> bruts =
+          brutsParPronostic[id] ?? const <String, double>{};
+      if (bruts.isEmpty) {
+        // Course conservée sans brut : EXCLUE, avec son motif, comptée.
+        continue;
+      }
+      final Map<String, double> norm =
+          normParPronostic[id] ?? const <String, double>{};
+
+      final Object? np = c['nombre_partants'];
+      final int effectif = np is int ? np : bruts.length;
+
+      mesures.add(construireMesureCourse(
+        cleIdentite: ci is String ? ci : '',
+        idPronostic: id,
+        bruts: bruts,
+        normalises: norm,
+        effectifConserve: effectif,
+        arriveeGroupes: c['arrivee_groupes'] as String?,
+      ));
+    }
+
+    return LectureCohorte.disponible(agregerDiagnostic(
+      cours: mesures,
+      nbCoursesLues: courses.length,
+      versionFormule: versionFormule,
+    ));
+  } catch (e, st) {
+    // ⚠️ L'échec est PUBLIÉ, jamais avalé : un diagnostic vide qui prétendrait
+    //    « aucune course » alors que la base est illisible serait un mensonge.
+    if (kDebugMode) {
+      developer.log('Lecture cohorte probabilités : $e',
+          name: 'ARB-A11', error: e, stackTrace: st);
+    }
+    return const LectureCohorte.indisponible(kMotifLectureEchouee);
+  }
+}
+
+/// Regroupe `id_pronostic_initial → (numero → valeur)`.
+///
+/// ⚠️ Les lignes dont le numéro ou la valeur ne sont pas exploitables sont
+///    IGNORÉES, pas remplacées par zéro : un score brut nul n'est pas
+///    « un partant à score zéro », c'est une donnée absente.
+Map<String, Map<String, double>> _regrouper(
+  List<Map<String, Object?>> lignes,
+  String colonneValeur,
+) {
+  final Map<String, Map<String, double>> out =
+      <String, Map<String, double>>{};
+  for (final Map<String, Object?> l in lignes) {
+    final Object? id = l['id_pronostic_initial'];
+    // ⚠️ Nommé `numeroLu` et non `num` : `num` est un TYPE de Dart, et une
+    //    variable locale de ce nom MASQUE le type — `v is! num` ne compilait
+    //    alors plus. Défaut réel, détecté par `dart analyze`.
+    final Object? numeroLu = l['numero'];
+    final Object? v = l[colonneValeur];
+    if (id is! String || id.isEmpty) continue;
+    if (numeroLu is! String || numeroLu.isEmpty) continue;
+    if (v is! num) continue;
+    (out[id] ??= <String, double>{})[numeroLu] = v.toDouble();
+  }
+  return out;
+}

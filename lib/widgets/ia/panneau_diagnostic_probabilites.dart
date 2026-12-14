@@ -1,0 +1,353 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  ARB-A11 — PANNEAU DU DIAGNOSTIC DE PROBABILITÉS (Laboratoire IA)
+//
+//  ★ RACCORDEMENT EFFECTIF : ce panneau est le CONSOMMATEUR qui manquait.
+//    Avant lui, le diagnostic était calculé dans deux services et affiché
+//    nulle part (`kArbA11BasculeAffichage` n'était lu par personne).
+//
+//  CE QU'IL MONTRE, ET DANS QUEL ORDRE
+//  ────────────────────────────────────
+//  Les quatre grandeurs d'ARB-A11, SÉPARÉES, dans l'ordre où l'arbitrage les
+//  distingue — jamais fusionnées en un « taux de réussite » :
+//    ① le SCORE (note relative, pas une probabilité) ;
+//    ② la probabilité de VICTOIRE (softmax, somme à 1) ;
+//    ③ la probabilité de PAIEMENT (Harville, avec sa réserve mesurée) ;
+//    ④ la probabilité de BÉNÉFICE NET (indisponible sans cote — motif publié).
+//
+//  CE QU'IL NE FAIT PAS
+//  ────────────────────
+//   · il ne modifie AUCUN seuil, aucune mise, aucun apprentissage ;
+//   · il ne relance PAS le moteur ;
+//   · il n'affiche RIEN par défaut : `kArbA11BasculeAffichage = false` est
+//     respecté, et l'écran le dit au lieu de faire croire à une absence.
+//   · il ne présente JAMAIS la log-loss par partant comme meilleure que la
+//     log-loss par course : le libellé explique qu'elles ne se comparent pas.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import 'package:flutter/material.dart';
+
+import '../../data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import '../../services/diagnostic_probabilites_ia.dart'
+    show kArbA11BasculeAffichage;
+import '../../services/laboratoire/diagnostic_probabilites_cohorte.dart';
+import '../../services/laboratoire/lecture_cohorte_probabilites.dart';
+
+/// Panneau du diagnostic de probabilités ARB-A11.
+///
+/// [afficherParDefaut] permet à un écran expert de forcer la vue sans
+/// changer la constante globale. ⚠️ Par défaut, on suit la constante : c'est
+/// elle qui porte l'autorisation du 14/12/2026.
+class PanneauDiagnosticProbabilites extends StatefulWidget {
+  const PanneauDiagnosticProbabilites({
+    super.key,
+    this.afficherParDefaut,
+    this.limite = 400,
+  });
+
+  final bool? afficherParDefaut;
+  final int limite;
+
+  @override
+  State<PanneauDiagnosticProbabilites> createState() =>
+      _PanneauDiagnosticProbabilitesState();
+}
+
+class _PanneauDiagnosticProbabilitesState
+    extends State<PanneauDiagnosticProbabilites> {
+  static const Color _card = Color(0xFF111F30);
+  static const Color _or = Color(0xFFFFD700);
+  static const Color _gris = Colors.white54;
+
+  bool _ouvert = false;
+  bool _chargement = false;
+  LectureCohorte? _lecture;
+
+  bool get _affiche => widget.afficherParDefaut ?? kArbA11BasculeAffichage;
+
+  Future<void> _charger() async {
+    final depot = PontElo.instance.depotPourSauvegarde;
+    if (depot == null) {
+      setState(() {
+        _chargement = false;
+        _lecture = const LectureCohorte.indisponible(kMotifDepotIndisponible);
+      });
+      return;
+    }
+    setState(() => _chargement = true);
+    final LectureCohorte l = await lireCohorteProbabilites(
+      depot: depot,
+      limite: widget.limite,
+    );
+    if (!mounted) return;
+    setState(() {
+      _chargement = false;
+      _lecture = l;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // ⚠️ Quand la bascule est fermée, on ne calcule RIEN et on ne prétend
+    //    rien : l'encart explique l'état au lieu d'afficher un vide ambigu.
+    if (!_affiche) {
+      return Container(
+        margin: const EdgeInsets.only(top: 16),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const <Widget>[
+            Text('🎯 Diagnostic de probabilités (ARB-A11)',
+                style: TextStyle(
+                    color: _or, fontSize: 15, fontWeight: FontWeight.w600)),
+            SizedBox(height: 6),
+            Text(
+              'Calculé, non affiché : la bascule d\'affichage est fermée '
+              '(autorisation « lecture seule » du 14/12/2026). '
+              'Aucun seuil, aucune mise et aucun apprentissage n\'en dépendent.',
+              style: TextStyle(color: _gris, fontSize: 12),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _or.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Expanded(
+                child: Text('🎯 Diagnostic de probabilités (ARB-A11)',
+                    style: TextStyle(
+                        color: _or,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
+              ),
+              if (!_ouvert)
+                TextButton(
+                  onPressed: () {
+                    setState(() => _ouvert = true);
+                    _charger();
+                  },
+                  child: const Text('Mesurer'),
+                )
+              else
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 18, color: _gris),
+                  onPressed: _charger,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Lecture seule sur la cohorte conservée. '
+            'Ces nombres ne modifient ni les sept seuils, ni la mise, '
+            'ni l\'apprentissage.',
+            style: TextStyle(color: _gris, fontSize: 11),
+          ),
+          if (_chargement)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                  child: SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))),
+            )
+          else if (_lecture != null)
+            _corps(_lecture!),
+        ],
+      ),
+    );
+  }
+
+  Widget _corps(LectureCohorte l) {
+    if (!l.estDisponible) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Text(
+          _libelleIndisponibilite(l.motifIndisponibilite),
+          style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+        ),
+      );
+    }
+    final DiagnosticCohorte c = l.cohorte!;
+    if (c.estVide) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text('Aucune course mesurable dans la cohorte lue.',
+                style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+            const SizedBox(height: 6),
+            Text('Courses lues : ${c.nbCoursesLues}',
+                style: const TextStyle(color: _gris, fontSize: 11)),
+            ..._exclusions(c),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        const SizedBox(height: 8),
+        _titre('① Score — une NOTE, pas une probabilité'),
+        _ligne('Score brut du gagnant (moyenne)',
+            _moy(c.lignes.map((MesureCourseProbabilites m) => m.scoreBrutGagnant))),
+        const SizedBox(height: 10),
+        _titre('② Probabilité de VICTOIRE — softmax(β·C), somme à 1'),
+        _ligne('Log-loss par COURSE, softmax',
+            _fmt(c.logLossParCourseSoftmax)),
+        _ligne('Log-loss par COURSE, lecture historique score/100',
+            _fmt(c.logLossParCourseHistorique)),
+        const SizedBox(height: 6),
+        const Text(
+          'La lecture « score/100 » n\'est pas une probabilité : sa somme par '
+          'course vaut environ 5,4. Elle est affichée pour que l\'écart reste '
+          'visible.',
+          style: TextStyle(color: _gris, fontSize: 11),
+        ),
+        _ligne('Brier par PARTANT, softmax (≠ ci-dessus)',
+            _fmt(c.brierParPartantSoftmax)),
+        const SizedBox(height: 10),
+        _titre('③ Probabilité de PAIEMENT (Harville) — avec réserve'),
+        _ligne('Courses évaluables', '${c.top3Evaluables}'),
+        _ligne('TOP 3 contenant 3 payés',
+            _freq(c.top3PayesSoftmax, 3, c.top3Evaluables)),
+        _ligne('TOP 3 contenant 2 payés ou plus',
+            '${_auMoins(c.top3PayesSoftmax, 2)} / ${c.top3Evaluables}'),
+        const SizedBox(height: 6),
+        const Text(
+          '⚠️ Mesuré trop optimiste par la recherche (80,7 % prévus contre '
+          '64,3 % payés sur les favoris) : cette grandeur décrit un modèle, '
+          'pas un taux de réussite observé.',
+          style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+        ),
+        const SizedBox(height: 10),
+        _titre('④ Probabilité de BÉNÉFICE NET'),
+        const Text(
+          'Indisponible : les tables c56_* ne conservent aucune cote. '
+          'Aucune valeur n\'est affichée plutôt qu\'un zéro trompeur.',
+          style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+        ),
+        const SizedBox(height: 12),
+        Divider(color: Colors.white12),
+        Text(
+          'Cohorte : ${c.nbCoursesLues} courses lues, '
+          '${c.nbCoursesMesurables} mesurables, '
+          '${c.nbCoursesAvecPlacesPayees} avec places payées · '
+          'effectif cumulé ${c.effectifCumule}',
+          style: const TextStyle(color: _gris, fontSize: 11),
+        ),
+        if (c.versionFormule != null)
+          Text('Version méthodologique : ${c.versionFormule}',
+              style: const TextStyle(color: _gris, fontSize: 11)),
+        ..._exclusions(c),
+      ],
+    );
+  }
+
+  List<Widget> _exclusions(DiagnosticCohorte c) {
+    if (c.exclusions.isEmpty) return const <Widget>[];
+    return <Widget>[
+      const SizedBox(height: 8),
+      const Text('Exclusions, par motif (jamais un total muet) :',
+          style: TextStyle(color: _gris, fontSize: 11)),
+      for (final MapEntry<String, int> e in c.exclusions.entries)
+        Text('· ${_libelleMotif(e.key)} : ${e.value}',
+            style: const TextStyle(color: _gris, fontSize: 11)),
+    ];
+  }
+
+  Widget _titre(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(t,
+            style: const TextStyle(
+                color: _or, fontSize: 12.5, fontWeight: FontWeight.w600)),
+      );
+
+  Widget _ligne(String label, String valeur) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+                child: Text(label,
+                    style: const TextStyle(color: _gris, fontSize: 12))),
+            Text(valeur,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontFeatures: <FontFeature>[FontFeature.tabularFigures()])),
+          ],
+        ),
+      );
+
+  static String _fmt(double? v) => v == null ? '—' : v.toStringAsFixed(4);
+
+  static String _moy(Iterable<double?> xs) {
+    double s = 0.0;
+    int n = 0;
+    for (final double? x in xs) {
+      if (x == null) continue;
+      s += x;
+      n++;
+    }
+    return n == 0 ? '—' : (s / n).toStringAsFixed(2);
+  }
+
+  static String _freq(Map<int, int> m, int k, int total) {
+    if (total == 0) return '—';
+    final int n = m[k] ?? 0;
+    return '$n / $total (${(n / total * 100).toStringAsFixed(1)} %)';
+  }
+
+  static String _auMoins(Map<int, int> m, int k) {
+    int n = 0;
+    m.forEach((int key, int v) {
+      if (key >= k) n += v;
+    });
+    return '$n';
+  }
+
+  static String _libelleIndisponibilite(String? motif) {
+    switch (motif) {
+      case kMotifDepotIndisponible:
+        return 'Base de connaissances non ouverte sur cet appareil.';
+      case kMotifAucuneCourseConservee:
+        return 'Aucun pronostic conservé : rien à mesurer.';
+      case kMotifLectureEchouee:
+        return 'Lecture de la cohorte impossible. Aucun chiffre n\'est affiché '
+            'plutôt qu\'un chiffre faux.';
+      default:
+        return 'Indisponible${motif == null ? '' : ' ($motif)'}.';
+    }
+  }
+
+  static String _libelleMotif(String motif) {
+    switch (motif) {
+      case kMotifSansArrivee:
+        return 'arrivée absente ou illisible';
+      case kMotifSansBruts:
+        return 'aucun score brut conservé';
+      case kMotifGagnantHorsDistribution:
+        return 'gagnant hors distribution';
+      default:
+        return motif;
+    }
+  }
+}

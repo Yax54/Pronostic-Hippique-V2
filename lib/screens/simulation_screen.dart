@@ -32,6 +32,8 @@ import '../services/resultat_officiel_repository.dart';
 import '../services/simulation_service.dart';
 import '../services/simulation_candidate_service.dart';
 import '../widgets/ia/simulation_assistant_panel.dart';
+// ★ ARB-A11 — consommateur RÉEL du diagnostic de probabilités.
+import '../widgets/ia/panneau_diagnostic_probabilites.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Presets discipline-aware ★ v10.32
@@ -644,6 +646,17 @@ class _SimulationScreenState extends State<SimulationScreen> {
             else
               // Panneau assistant visible même sans simulation
               _buildAssistantSection(),
+
+            // ── ★ ARB-A11 — DIAGNOSTIC DE PROBABILITÉS, RACCORDÉ ─────────
+            //
+            //   Placé HORS du `RepaintBoundary` d'export : il ne doit pas
+            //   apparaître dans les images exportées par l'utilisateur, où il
+            //   serait lu hors de son contexte de lecture seule.
+            //
+            //   Le panneau respecte `kArbA11BasculeAffichage` : tant que la
+            //   bascule est fermée, il n'affiche aucun chiffre et explique
+            //   pourquoi. Aucun seuil, aucune mise, aucun apprentissage.
+            const PanneauDiagnosticProbabilites(),
           ],
         ),
       ),

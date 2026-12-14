@@ -35,7 +35,10 @@
 import 'dart:math' as math;
 
 import 'recherche/variantes_mathematiques.dart'
-    show kBetaSoftmaxRecherche20261213, probabilitesVictoire;
+    show
+        kBetaSoftmaxRecherche20261213,
+        probabilitesVictoire,
+        probabilitesPaiementPlace;
 
 /// ★ ARB-A11 — β expérimental, DATÉ et NON démontré optimal.
 ///
@@ -232,4 +235,40 @@ double? ecartDeLecture({
   final double? b = historique.probabilites[numero];
   if (a == null || b == null) return null;
   return b - a;
+}
+
+/// ★ ARB-A11 — ③ PROBABILITÉ DE PAIEMENT, SOUS LA MÊME GARDE QUE ②.
+///
+/// ⚠️ POURQUOI CETTE FONCTION EST ICI ET NON DANS LE MODULE DU LABORATOIRE :
+///    `variantes_mathematiques_test.dart` VM-18 n'autorise QU'UN SEUL
+///    consommateur de `variantes_mathematiques.dart`, nommément ce fichier.
+///    Faire importer `probabilitesPaiementPlace` par un second fichier
+///    aurait soit cassé la garde, soit exigé de l'affaiblir. La garde est
+///    respectée : c'est le consommateur AUTORISÉ qui expose la fonction, et
+///    le Laboratoire la consomme indirectement.
+///
+/// Rend, pour chaque numéro et dans l'ordre fourni, la probabilité d'être
+/// dans les [nbPlaces] premiers (modèle de Harville).
+///
+/// ⚠️ RÉSERVE MESURÉE, À AFFICHER AVEC LE RÉSULTAT : modèle trop optimiste
+///    pour les favoris (80,7 % prévus contre 64,3 % payés, §7 de la
+///    recherche). Ce n'est PAS un taux de réussite observé.
+///
+/// [numeros] et [probabilitesVictoire] sont appariés par index : l'appelant
+/// garantit le même ordre. Rend une table vide si les longueurs diffèrent —
+/// on ne devine pas un appariement.
+Map<String, double> probabilitesPaiementDepuisVictoire({
+  required List<String> numeros,
+  required List<double> probabilitesVictoire,
+  required int nbPlaces,
+}) {
+  if (numeros.isEmpty) return const <String, double>{};
+  if (numeros.length != probabilitesVictoire.length) {
+    return const <String, double>{};
+  }
+  final List<double> q =
+      probabilitesPaiementPlace(probabilitesVictoire, nbPlaces);
+  return <String, double>{
+    for (int i = 0; i < numeros.length; i++) numeros[i]: q[i],
+  };
 }
