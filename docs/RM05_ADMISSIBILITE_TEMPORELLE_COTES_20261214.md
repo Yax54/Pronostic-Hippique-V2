@@ -138,6 +138,33 @@ cote de plus de 10 minutes postérieure au « départ ». Un paramètre nominal
 | 19 critères et leurs poids | inchangés |
 | Pronostics historiques, apprentissage | aucun recalcul rétroactif |
 
+### Frontière du contrôle : acquisition et relecture
+
+Trois sites construisent un `ZtPartant` :
+
+| Site | Rôle | Contrôle requis |
+|---|---|---|
+| `zone_turf_service.dart:2366` | **acquisition** (réponse PMU) | **oui — corrigé** |
+| `zt_models.dart:235` `fromJson` | **relecture** d'un état persisté | **non** |
+| `bet_bottom_sheet.dart:3192` | repli d'affichage, `cote: ''` | **non** (aucune cote) |
+
+Le contrôle s'applique au moment où une donnée est **acquise**, pas quand une
+valeur déjà calculée est **relue**. Une cote conservée dans un instantané T0 ou
+dans un pronostic enregistré est un fait historique : la revalider serait
+exactement le recalcul rétroactif que l'arbitrage interdit (« une cote valide
+pour une actualisation ultérieure ne doit jamais remplacer rétroactivement la
+cote authentique utilisée à T0 »).
+
+### Chaîne T0 / actualisation / T−10 — vérifiée
+
+`ia_pronostic_engine.dart:678` construit `cotesT0` depuis **`p.cote`**, c'est-à-dire
+la cote **réellement consommée** par le calcul, donc désormais la cote admise.
+Aucun second chemin ne réinjecte une cote écartée : `_scoreCote`
+(`ia_pronostic_engine.dart:1848`) ne reçoit que `p.cote`, et
+`ZtPartant.coteDecimale` (`zt_models.dart:438`) ne lit que le même champ.
+Le pronostic T0, les actualisations (mêmes objets `ZtPartant`) et le verrou
+T−10 partagent donc une seule source de cote, contrôlée en amont.
+
 ## 6. Tests
 
 ### Ciblés — `test/admissibilite_cote_pmu_test.dart` — **18 / 18**
