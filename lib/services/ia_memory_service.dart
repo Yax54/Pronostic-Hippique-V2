@@ -150,33 +150,27 @@ class IaMemoryService extends ChangeNotifier {
   /// N'INFLUENCE AUCUN CALCUL : ce n'est ni un poids, ni un seuil, ni un
   /// critère. C'est un drapeau de traçabilité, comme `_poidsDeserialisesAvecAnomalies`.
   static const _santeApprentissageKey = 'ia_apprentissage_sante_v1';
-  /// ★ ARB-57 — INSTANT D'ACTIVATION RÉELLE SUR CET APPAREIL.
+  /// ★ RECTIFICATION DU 14/12/2026 — MÉCANISMES DE MIGRATION SUPPRIMÉS.
   ///
-  /// POURQUOI LA DATE DE RUPTURE NE SUFFIT PAS. `kArb57DateRupture` est une
-  /// constante COMPILÉE : elle compare la date d'observation à une date fixe.
-  /// Un appareil qui installe l'APK en janvier 2027 appliquerait donc la
-  /// correction à des observations de décembre 2026 — antérieures à son propre
-  /// code. La constante ne dit RIEN de ce que l'appareil avait réellement
-  /// calculé avant de la recevoir.
+  /// L'installation repart NEUVE : aucun historique personnel n'est importé.
+  /// Deux clés persistées n'existaient que pour cette migration impossible et
+  /// ont donc été retirées :
   ///
-  /// CE QUE CETTE CLÉ ÉTABLIT : l'instant où CETTE installation a, pour la
-  /// première fois, exécuté du code portant ARB-57. Il est écrit une seule
-  /// fois, au premier `_load()`, et jamais réécrit. C'est une date
-  /// d'INSTALLATION, pas une date de build.
+  ///   · `ia_activation_methodo_v1` — instant où l'appareil avait exécuté pour
+  ///     la première fois du code ARB-57. Sa seule fonction était de REFUSER
+  ///     la requalification d'observations antérieures à l'installation. Sans
+  ///     historique importé, il n'existe aucune observation antérieure : la
+  ///     borne protégeait un corpus qui ne sera jamais là, et retardait la
+  ///     règle corrigée sur la seule installation qui existera.
   ///
-  /// USAGE PRÉVU (et seule prétention) : borner la requalification. Une
-  /// observation antérieure à cet instant appartient à un état d'apprentissage
-  /// produit SANS la correction ; elle ne doit jamais être rejugée ni
-  /// réinjectée. Voir [versionMethodologique] pour la même borne côté formule.
-  static const _activationMethodoKey = 'ia_activation_methodo_v1';
-  /// ★ ARB-57 — VERSION MÉTHODOLOGIQUE PERSISTÉE sur cet appareil.
+  ///   · `ia_version_methodo_v1` — copie persistée de `kVersionFormuleCriteres`.
+  ///     N'était lue par aucun calcul ; sa conservation n'était justifiée que
+  ///     comme contrepartie de la borne ci-dessus.
   ///
-  /// Distincte de l'instant d'activation : deux appareils peuvent avoir la
-  /// même version mais des instants différents (installation tardive), et un
-  /// appareil peut changer de version sans réinstallation. C'est cette chaîne
-  /// qui répond à « quelle méthode a produit cette observation ? » sans
-  /// dépendre d'une constante compilée qui pourrait avoir changé depuis.
-  static const _versionMethodoKey = 'ia_version_methodo_v1';
+  /// CE QUI RESTE, ET QUI SUFFIT : la constante `kVersionFormuleCriteres` est
+  /// estampillée sur chaque pronostic produit (`versionFormule`) et lue par le
+  /// Laboratoire. C'est cela, la traçabilité fonctionnelle exigée : elle dit
+  /// quelle formule a produit CETTE observation, sans dépendre d'une date.
   static const _journalKey      = 'ia_journal_v2';
   static const _rapportsKey     = 'ia_rapports_v1';    // ★ Rapports journaliers
   static const _statsTypesKey   = 'ia_stats_types_v1'; // ★ Stats cumulatives par type de pari
@@ -420,39 +414,6 @@ class IaMemoryService extends ChangeNotifier {
   // ══════════════════════════════════════════════════════════════════════════
   bool _resetEnCours = false;
   int _generationCache = 0;
-
-  /// ★ ARB-57 — instant où CETTE installation a exécuté pour la première fois
-  /// du code portant le verdict placé réglementaire. `null` = pas encore lu.
-  ///
-  /// Écrit UNE SEULE FOIS, au premier `_load()`, puis immuable : c'est une
-  /// observation historique, pas une valeur recalculable.
-  DateTime? _activationMethodologique;
-
-  /// ★ ARB-57 — version méthodologique de cette installation.
-  String? _versionMethodologique;
-
-  /// Instant d'activation réel sur cet appareil, ou `null` s'il n'a pas encore
-  /// été établi. `null` signifie « inconnu », jamais « pas d'activation ».
-  DateTime? get activationMethodologique => _activationMethodologique;
-
-  /// Version méthodologique persistée de cette installation.
-  String? get versionMethodologique => _versionMethodologique;
-
-  /// ★ ARB-57 — une observation est-elle ANTÉRIEURE à l'activation réelle de
-  /// la correction sur CET appareil ?
-  ///
-  /// Le critère est strictement `isBefore` : une observation faite à l'instant
-  /// exact de l'activation est postérieure, donc requalifiable.
-  ///
-  /// Si l'instant d'activation est inconnu, la réponse est `true` (on refuse de
-  /// requalifier). C'est le choix PRUDENT : requalifier à tort réécrirait une
-  /// connaissance produite par un autre code, ce qui est précisément interdit.
-  bool observationAnterieureaActivation(DateTime observation) {
-    final DateTime? activation = _activationMethodologique;
-    if (activation == null) return true;
-    return observation.isBefore(activation);
-  }
-
 
   /// ★ B5c-RDR-02 — Génération courante, LECTURE SEULE.
   ///
@@ -2618,46 +2579,12 @@ class IaMemoryService extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // ═══════════════════════════════════════════════════════════════════════
-      //  ★ ARB-57 — ÉTABLISSEMENT DE L'IDENTITÉ MÉTHODOLOGIQUE DE L'APPAREIL.
-      //
-      //  Placé ICI, en PREMIER, avant toute lecture de données : si le
-      //  chargement échoue ensuite, la trace d'activation existe déjà et ne
-      //  sera jamais réécrite. C'est volontaire — un appareil qui a exécuté le
-      //  nouveau code l'a exécuté, même si la suite du chargement a échoué.
-      //
-      //  ÉCRITURE UNIQUE : la valeur n'est posée que si la clé est ABSENTE.
-      //  Un appareil ayant déjà une trace la conserve, même si la constante
-      //  `kVersionFormuleCriteres` a changé depuis : le passé ne se requalifie
-      //  pas. Le changement de version est un ÉVÉNEMENT à part, et son
-      //  traitement (transition) est volontairement distinct de la trace.
-      //
-      //  Ce bloc n'influence AUCUN calcul d'apprentissage : il ne fait
-      //  qu'observer et consigner. Aucun poids, aucun seuil, aucun critère.
-      // ═══════════════════════════════════════════════════════════════════════
-      final String? activationEnregistree =
-          prefs.getString(_activationMethodoKey);
-      if (activationEnregistree == null) {
-        final DateTime maintenant = DateTime.now();
-        _activationMethodologique = maintenant;
-        _versionMethodologique = kVersionFormuleCriteres;
-        try {
-          await prefs.setString(
-              _activationMethodoKey, maintenant.toIso8601String());
-          await prefs.setString(_versionMethodoKey, kVersionFormuleCriteres);
-        } catch (e) {
-          // L'échec d'écriture ne doit pas empêcher l'application de démarrer.
-          // La valeur reste connue en RAM pour la session ; au prochain
-          // démarrage, elle sera réobservée. On ne prétend donc pas l'avoir
-          // persistée.
-          if (kDebugMode) {
-            debugPrint('[IaMem] ARB-57 : activation non persistée ($e)');
-          }
-        }
-      } else {
-        _activationMethodologique = DateTime.tryParse(activationEnregistree);
-        _versionMethodologique = prefs.getString(_versionMethodoKey);
-      }
+      // ★ RECTIFICATION DU 14/12/2026 — plus aucune écriture d'activation
+      //   méthodologique. Les clés `ia_activation_methodo_v1` et
+      //   `ia_version_methodo_v1` ne sont plus ni lues ni écrites : elles
+      //   n'existaient que pour borner une requalification d'historique, sans
+      //   objet sur une installation neuve. Le premier `_load()` d'une
+      //   installation neuve n'écrit donc plus AUCUNE clé de méthode.
 
       // ★★ D-3 (27/11/2026) — LA TRACE DES ANOMALIES DE RESTAURATION EST
       //   REMISE À ZÉRO À CHAQUE CHARGEMENT.
@@ -6469,10 +6396,21 @@ class IaMemoryService extends ChangeNotifier {
   ///   · `indetermine` quand les données manquent — et l'indéterminé n'est NI
   ///     une réussite NI un échec.
   ///
-  /// Retourne `null` quand ARB-57 n'est pas activé (`kArb57DateRupture` valant
-  /// `null`) ou quand l'observation précède la date de rupture : l'appelant
-  /// DOIT alors conserver sa règle historique. Aucune connaissance passée
-  /// n'est recalculée.
+  /// ★ RECTIFICATION DU 14/12/2026 — L'INSTALLATION REPART NEUVE.
+  ///
+  /// La règle corrigée s'applique donc DÈS LE PREMIER PRONOSTIC. Aucune
+  /// paire de bornes n'a plus d'objet :
+  ///   · `kArb57DateRupture` (date fixe) : supprimée du module de verdict ;
+  ///   · `_activationMethodologique` (instant d'installation persisté) : le
+  ///     mécanisme est supprimé, il n'existait que pour refuser de requalifier
+  ///     un historique personnel qui ne sera pas importé.
+  ///
+  /// CE QUI EST PRÉSERVÉ, ET POURQUOI :
+  ///   · les TROIS états (`paye` / `nonPaye` / `indetermine`) et l'exclusion de
+  ///     l'indéterminé des dénominateurs — c'est la correction ARB-57 elle-même ;
+  ///   · le retour `null` quand le pronostic n'est PAS résolu, ou quand le rang
+  ///     du favori est absent : sans observation, il n'y a rien à juger. Ce
+  ///     `null` ne dit pas « pas de correction », il dit « pas d'observation ».
   VerdictPlaceReglementaire? _verdictPlaceReglementaire(IaPronostic p) {
     // Sans pronostic résolu, aucune observation : pas de verdict.
     if (!p.resultatsReels) return null;
@@ -6480,27 +6418,8 @@ class IaMemoryService extends ChangeNotifier {
     if (rang == null) return null;
     // La date d'observation est celle du RÉSULTAT (dateResultat) : c'est
     // l'instant où le verdict est prononcé. À défaut, la date du pronostic.
+    // Elle est transmise pour la traçabilité, et ne conditionne plus le verdict.
     final DateTime observation = p.dateResultat ?? p.datePronostic;
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //  ★ ARB-57 — PROTECTION DES OBSERVATIONS ANTÉRIEURES À CET APPAREIL.
-    //
-    //  La constante `kArb57DateRupture` ne suffit pas : un appareil qui
-    //  installe l'APK après le 14/12/2026 recevrait la correction alors que
-    //  toutes ses observations ont été produites par l'ancien code. La borne
-    //  décisive est donc l'instant d'activation RÉEL de cette installation
-    //  (`_activationMethodologique`, persisté au premier `_load()`).
-    //
-    //  Si l'instant est INCONNU (`null`), on refuse de requalifier : c'est le
-    //  choix prudent. Requalifier à tort réécrirait une connaissance produite
-    //  par un autre code — exactement ce qui est interdit.
-    //
-    //  `null` en retour ⇒ l'appelant applique sa règle historique intacte.
-    //  Aucune réussite ni échec n'est inventé : on RESTITUE le comportement
-    //  d'avant la correction, qui est le seul état connu pour cette
-    //  observation.
-    // ═══════════════════════════════════════════════════════════════════════
-    if (observationAnterieureaActivation(observation)) return null;
 
     return verdictPlaceAvecBorneInferieure(
       rang: rang,

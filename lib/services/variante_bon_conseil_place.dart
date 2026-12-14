@@ -1,33 +1,35 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  VARIANTE ISOLÉE — « bon conseil » d'un pari Placé selon le règlement
-//  É10 renforcée. NON BRANCHÉE SUR L'APPRENTISSAGE.
+//  RÉFÉRENCE EXPÉRIMENTALE HISTORIQUE — « bon conseil » d'un pari Placé
+//  É10 renforcée. ISOLÉE DU CHEMIN DE PRODUCTION.
 //
-//  CONSTAT (mesuré, `test/e10_place_memoire_ia_test.dart`)
-//  `IaMemoryService._estBonConseilParType` (fichier protégé, NON modifié)
-//  compte un « Simple Placé » et un « Gagnant+Placé » comme réussis dès que le
-//  favori IA est dans les TROIS premiers, quel que soit le nombre d'inscrits.
-//  Le règlement ne paie que DEUX places de 4 à 7 inscrits. Un favori 3e dans un
-//  champ de 5 à 7 chevaux est donc compté réussi alors que le PMU ne le paie
-//  pas.
+//  ── ÉTAT APRÈS ARB-57 (14/12/2026) ───────────────────────────────────────
+//  La PRODUCTION applique désormais, et uniquement, le verdict RÉGLEMENTAIRE :
+//  `IaMemoryService._estBonConseilParType` route vers
+//  `verdictPlaceAvecBorneInferieure`. Il n'existe donc plus qu'UNE règle en
+//  production, appliquée dès le premier pronostic d'une installation neuve.
 //
-//  CE QUE CONTIENT CE FICHIER
-//    • la même décision, rendue selon le règlement, par la règle déjà
-//      centralisée dans `verdict_simple_place.dart` ;
-//    • une MESURE en lecture seule de l'écart entre les deux règles.
+//  CE FICHIER CONSERVE LA RÈGLE HISTORIQUE, FIGÉE, COMME RÉFÉRENCE
+//  SCIENTIFIQUE. Décision explicite de l'utilisateur (option B) : cela permet
+//  de continuer à mesurer l'écart que la correction a supprimé, sans jamais
+//  réintroduire un second chemin de calcul en production.
+//
+//  ⚠️ LA RÈGLE HISTORIQUE EST DÉSORMAIS DÉFINIE ICI, EN DUR (`rang <= 3`).
+//     Elle n'est PLUS obtenue en appelant `IaMemoryService.estBonConseil` :
+//     cette méthode applique maintenant la règle réglementaire, et l'appeler
+//     pour représenter « l'ancienne méthode » aurait comparé la règle à
+//     elle-même — un écart nul par construction, donc une mesure vidée de son
+//     sens. La référence est donc figée localement, explicitement, et n'a
+//     aucun effet sur les verdicts, les recommandations ni l'apprentissage.
 //
 //  CE QUE CE FICHIER NE FAIT PAS
 //    • il n'est appelé par aucun chemin d'apprentissage, de statistique, de
-//      calendrier ni de verdict ;
+//      calendrier ni de verdict de production ;
 //    • il n'écrit rien, ne recalcule aucun pronostic, ne touche à aucun seuil ;
 //    • il ne décide pas des remboursements (moteur officiel).
-//  Le brancher à la place de la règle historique changerait les statistiques
-//  par type, la série, le calendrier, l'ajustement des seuils et le Δ3 des
-//  poids d'indices : c'est une décision de l'utilisateur (voir ARB-57).
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'arrivee_officielle_service.dart';
 import 'ia_memory_models.dart';
-import 'ia_memory_service.dart';
 import 'inscrits_course.dart';
 import 'verdict_simple_place.dart';
 
@@ -86,7 +88,26 @@ class EcartPlaceMemoireIa {
   });
 }
 
-/// Mesure, en LECTURE SEULE, l'écart entre les deux règles sur [pronostics].
+/// ★ RÉFÉRENCE HISTORIQUE FIGÉE — règle `rang <= 3`, EN DUR.
+///
+/// C'est la règle qui était en production AVANT ARB-57. Elle est reproduite
+/// ici à l'identique et **délibérément**, pour que la mesure d'écart reste
+/// possible maintenant que la production applique le règlement.
+///
+/// ⚠️ Cette fonction n'est appelée par AUCUN chemin de production. Elle
+///    n'existe que pour [mesurerEcartPlaceMemoireIa].
+///
+/// `null` quand le type n'est pas un pari « placé » ou quand le résultat
+/// manque : la référence historique n'a rien à dire dans ces cas.
+bool? bonConseilPlaceReferenceHistorique(IaPronostic p, String typePari) {
+  if (!kTypesPariPlace.contains(typePari)) return null;
+  if (!p.resultatsReels) return null;
+  final rang = p.rangFavoriIaDansArrivee;
+  return rang != null && rang <= 3;
+}
+
+/// Mesure, en LECTURE SEULE, l'écart entre la RÉFÉRENCE HISTORIQUE figée
+/// (`rang <= 3`, ci-dessus) et le verdict RÉGLEMENTAIRE.
 EcartPlaceMemoireIa mesurerEcartPlaceMemoireIa(
     Iterable<IaPronostic> pronostics) {
   var examines = 0, bonsHist = 0, bonsRegl = 0, inconnus = 0;
@@ -95,7 +116,10 @@ EcartPlaceMemoireIa mesurerEcartPlaceMemoireIa(
     final type = p.typePariConseille ?? '';
     if (!p.resultatsReels || !kTypesPariPlace.contains(type)) continue;
     examines++;
-    final hist = IaMemoryService.instance.estBonConseil(p, type);
+    // ★ Référence HISTORIQUE FIGÉE, pas `IaMemoryService.estBonConseil` :
+    //   la production appliquant désormais le règlement, l'appeler ici
+    //   comparerait la règle à elle-même (écart nul par construction).
+    final hist = bonConseilPlaceReferenceHistorique(p, type) ?? false;
     if (hist) bonsHist++;
     final regl = estBonConseilPlaceReglementaire(
       p,

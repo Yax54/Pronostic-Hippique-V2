@@ -202,14 +202,41 @@ ScoresCriteres criteresUniformes(double v) => ScoresCriteres(
 
 /// Même pronostic que [pronosticSur], SANS résultat, avec des critères
 /// uniformes alignés sur le classement IA.
+///
+/// ★ RECTIFICATION 14/12/2026 — CAUSE MESURÉE D'EF-02 ET DE MP-01.
+///
+/// Ce helper alimentait `ordreIA` mais laissait `nbInscrits` ET
+/// `nbPartantsAnalyses` à `null`. Or ARB-57 s'applique désormais dès le
+/// premier pronostic (date de rupture et borne d'activation supprimées,
+/// l'installation repartant neuve) : sans effectif, le verdict rend
+/// `indetermine`, l'indéterminé est — à juste titre — exclu du dénominateur,
+/// et la course disparaissait purement et simplement des statistiques.
+///
+/// La production, elle, renseigne toujours l'effectif (`nombreDeclaresPartants`
+/// lu au programme PMU : `ia_memory_service` l.3583, 3776, 7309) et
+/// `nbPartantsAnalyses`. Le harnais fait désormais de même, avec les valeurs
+/// AUTHENTIQUES lues dans le programme quand la course y figure — jamais
+/// inventées. Si la course est absente du programme, on retombe sur la taille
+/// de l'ordre IA, qui est une borne inférieure honnête du nombre de partants.
 IaPronostic pronosticEnAttente(
   String courseKey, {
   required String typePari,
   required List<int> ordreIA,
   DateTime? jour,
   String discipline = 'Steeple-chase',
+  int? nbInscrits,
+  int? nbPartantsAnalyses,
 }) {
   final d = jour ?? DateTime.now().subtract(const Duration(days: 3));
+  // Effectif AUTHENTIQUE du programme PMU, quand la course y est présente.
+  // courseKey a la forme 'R{r}C{c}_{jjmmAAAA}'.
+  final m = RegExp(r'^R(\d+)C(\d+)_(\d{8})$').firstMatch(courseKey);
+  int? effectifProgramme;
+  if (m != null) {
+    final co = courseDuProgramme(
+        m.group(3)!, int.parse(m.group(1)!), int.parse(m.group(2)!));
+    effectifProgramme = co?['nombreDeclaresPartants'] as int?;
+  }
   return IaPronostic(
     courseKey: courseKey,
     nomCourse: 'Course $courseKey',
@@ -227,6 +254,8 @@ IaPronostic pronosticEnAttente(
     confiancePredite: 70.0,
     varianceScores: 12.5,
     favoriIaNom: 'Cheval ${ordreIA.first}',
+    nbInscrits: nbInscrits ?? effectifProgramme,
+    nbPartantsAnalyses: nbPartantsAnalyses ?? effectifProgramme ?? ordreIA.length,
   );
 }
 

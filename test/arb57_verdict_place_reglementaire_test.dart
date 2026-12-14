@@ -3,13 +3,16 @@
 //
 //  Ce fichier vérifie trois propriétés, et une seule fois chacune :
 //    · la RÈGLE est celle du PMU (2 places de 4 à 7 inscrits, 3 au-delà) ;
-//    · la correction est PROSPECTIVE (aucun verdict nouveau avant la rupture) ;
+//    · la correction s'APPLIQUE DÈS LE PREMIER PRONOSTIC (installation neuve,
+//      aucune date de rupture — mécanisme de migration supprimé le 14/12/2026) ;
 //    · l'INDÉTERMINÉ n'est ni une réussite ni un échec, et ne compte pas.
 //
 //  Les valeurs de référence (2 places de 4 à 7, 3 à partir de 8) viennent du
 //  règlement PMU du Simple Placé, repris par Fable 5.2 §11 et déjà encodées
 //  dans `verdictPlaceAvecEffectifInconnu` (variante isolée, VM-12 à VM-14).
 // ═══════════════════════════════════════════════════════════════════════════
+
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -51,13 +54,12 @@ void main() {
             nbInscrits: inscrits,
             nbPartantsAnalyses: inscrits,
           );
-          final VerdictPlaceReglementaire? mien = verdictPlace(
+          final VerdictPlaceReglementaire mien = verdictPlace(
             rang: rang == 0 ? null : rang,
             nbInscrits: inscrits,
             nbPartantsAnalyses: inscrits,
             dateObservation: _d,
-            dateRupture: _d.subtract(const Duration(days: 1)),
-          );
+              );
           if (attenduFable == null) {
             expect(mien, VerdictPlaceReglementaire.indetermine,
                 reason: 'inscrits=$inscrits rang=$rang : '
@@ -81,8 +83,7 @@ void main() {
         nbInscrits: 6,
         nbPartantsAnalyses: 6,
         dateObservation: _d,
-        dateRupture: _d.subtract(const Duration(days: 1)),
-      )!;
+      );
       expect(v, VerdictPlaceReglementaire.nonPaye);
       // La règle historique aurait accordé un succès : c'est exactement la
       // surestimation que la recherche a mesurée (§11).
@@ -95,8 +96,7 @@ void main() {
         nbInscrits: 8,
         nbPartantsAnalyses: 8,
         dateObservation: _d,
-        dateRupture: _d.subtract(const Duration(days: 1)),
-      )!;
+      );
       expect(v, VerdictPlaceReglementaire.paye);
     });
 
@@ -106,81 +106,53 @@ void main() {
         nbInscrits: 12,
         nbPartantsAnalyses: 12,
         dateObservation: _d,
-        dateRupture: _d.subtract(const Duration(days: 1)),
-      )!;
+      );
       expect(v, VerdictPlaceReglementaire.nonPaye);
     });
   });
 
-  group('A57-3 — la correction est PROSPECTIVE', () {
-    test('rupture FIXÉE au 2026-12-14 et postérieure à tout le corpus', () {
-      // ★ Activation décidée le 2026-12-14. Ce test ne fait pas « passer » un
-      //   attendu : il vérifie la PROPRIÉTÉ qui rend l'activation sûre —
-      //   aucune observation du corpus (apprentissage + épreuve, dernier jour
-      //   observé le 11/12/2026) ne peut atteindre cette date, donc
-      //   l'activation est un NO-OP STRICT sur l'historique.
-      expect(kArb57DateRupture, isNotNull,
-          reason: 'la correction est désormais ACTIVÉE (commit dédié)');
-      expect(kArb57DateRupture, DateTime(2026, 12, 14));
-      // Le dernier jour du corpus exploité est le 11/12/2026.
-      expect(kArb57DateRupture!.isAfter(DateTime(2026, 12, 11)), isTrue,
-          reason: 'la rupture doit être POSTÉRIEURE à tout l\'historique, '
-              'sinon des observations passées changeraient de verdict');
+  group('A57-3 — la correction s\'APPLIQUE DÈS LE PREMIER PRONOSTIC', () {
+    test('aucune date de rupture : le verdict est rendu immédiatement', () {
+      // ★ Rectification du 14/12/2026 : `kArb57DateRupture` a été SUPPRIMÉE.
+      //   L'installation repart neuve ; il n'existe aucun historique antérieur
+      //   à préserver, donc aucune date de bascule n'a d'objet. Une ancienne
+      //   date de rupture ne doit pas non plus être remplacée par une autre.
+      //   Ce test vérifie que le verdict est rendu SANS condition de date.
+      final v = verdictPlace(
+        rang: 3,
+        nbInscrits: 6,
+        nbPartantsAnalyses: 6,
+        dateObservation: DateTime(2026, 12, 11, 23, 59, 59),
+      );
+      expect(v, VerdictPlaceReglementaire.nonPaye,
+          reason: '3ᵉ sur 6 inscrits : 2 places payées ⇒ non payé, '
+              'quel que soit le jour de l\'observation');
+
+      // Et une observation très ancienne est jugée de la même façon : plus
+      // aucune borne temporelle ne retarde la règle corrigée.
+      final ancien = verdictPlace(
+        rang: 3,
+        nbInscrits: 6,
+        nbPartantsAnalyses: 6,
+        dateObservation: DateTime(2020, 1, 1),
+      );
+      expect(ancien, VerdictPlaceReglementaire.nonPaye);
     });
 
-    test('observation ANTÉRIEURE à la rupture : aucun verdict nouveau '
-        '(l\'historique est préservé)', () {
-      // C'est la contrepartie de l'activation : tout le corpus existant est
-      // antérieur, donc `verdictPlace` rend `null` pour lui et l'appelant
-      // conserve sa règle historique. Aucune connaissance n'est recalculée.
-      expect(
-          verdictPlace(
-            rang: 3,
-            nbInscrits: 6,
-            nbPartantsAnalyses: 6,
-            dateObservation: DateTime(2026, 12, 11, 23, 59),
-          ),
-          isNull,
-          reason: 'une observation antérieure à la rupture garde son verdict '
-              'historique : aucun recalcul rétroactif');
-    });
-
-    test('observation ANTÉRIEURE à la rupture : aucun verdict nouveau', () {
-      final DateTime rupture = _d;
-      expect(
-          verdictPlace(
-            rang: 3,
-            nbInscrits: 6,
-            nbPartantsAnalyses: 6,
-            dateObservation: rupture.subtract(const Duration(seconds: 1)),
-            dateRupture: rupture,
-          ),
-          isNull,
-          reason: 'la connaissance acquise avant la rupture n\'est jamais '
-              'recalculée');
-    });
-
-    test('observation À la rupture ou après : verdict rendu', () {
-      final DateTime rupture = _d;
-      expect(
-          verdictPlace(
-            rang: 3,
-            nbInscrits: 6,
-            nbPartantsAnalyses: 6,
-            dateObservation: rupture,
-            dateRupture: rupture,
-          ),
-          VerdictPlaceReglementaire.nonPaye,
-          reason: 'l\'égalité est admise, comme pour T−10 (ARB-51)');
-      expect(
-          verdictPlace(
-            rang: 3,
-            nbInscrits: 6,
-            nbPartantsAnalyses: 6,
-            dateObservation: rupture.add(const Duration(days: 1)),
-            dateRupture: rupture,
-          ),
-          VerdictPlaceReglementaire.nonPaye);
+    test('le module reste PUR : aucune horloge, aucune écriture', () {
+      // ★ La garde porte sur le CODE, jamais sur les commentaires : le fichier
+      //   contient des commentaires de rectification qui NOMMENT ce qui a été
+      //   supprimé. Une garde textuelle brute confondrait le commentaire et le
+      //   symbole, donc on retire les commentaires `//` avant d'inspecter.
+      final src = _sansCommentaires(
+        File('lib/services/verdict_place_reglementaire.dart').readAsStringSync(),
+      );
+      expect(src.contains('DateTime.now'), isFalse,
+          reason: 'le module ne lit pas l\'horloge');
+      expect(src.contains('kArb57DateRupture'), isFalse,
+          reason: 'la date de rupture a été définitivement supprimée');
+      expect(src.contains('dateRupture'), isFalse,
+          reason: 'aucun paramètre de bascule temporelle ne subsiste');
     });
   });
 
@@ -191,8 +163,7 @@ void main() {
         nbInscrits: null,
         nbPartantsAnalyses: 7,
         dateObservation: _d,
-        dateRupture: _d.subtract(const Duration(days: 1)),
-      )!;
+      );
       expect(v, VerdictPlaceReglementaire.indetermine);
       expect(verdictComptabilisable(v), isFalse,
           reason: 'un indéterminé ne doit compter NI en réussite NI en échec');
@@ -209,8 +180,7 @@ void main() {
             nbInscrits: null,
             nbPartantsAnalyses: 8,
             dateObservation: _d,
-            dateRupture: _d.subtract(const Duration(days: 1)),
-          ),
+              ),
           VerdictPlaceReglementaire.paye);
       // Mais on ne suppose JAMAIS l'effectif le plus favorable : à 7 partants
       // analysés, il pourrait n'y avoir que 7 inscrits, donc 2 places.
@@ -220,8 +190,7 @@ void main() {
             nbInscrits: null,
             nbPartantsAnalyses: 7,
             dateObservation: _d,
-            dateRupture: _d.subtract(const Duration(days: 1)),
-          ),
+              ),
           VerdictPlaceReglementaire.indetermine);
     });
 
@@ -232,8 +201,7 @@ void main() {
             nbInscrits: 10,
             nbPartantsAnalyses: 10,
             dateObservation: _d,
-            dateRupture: _d.subtract(const Duration(days: 1)),
-          ),
+              ),
           VerdictPlaceReglementaire.nonPaye);
       expect(
           verdictPlace(
@@ -241,8 +209,7 @@ void main() {
             nbInscrits: 10,
             nbPartantsAnalyses: 10,
             dateObservation: _d,
-            dateRupture: _d.subtract(const Duration(days: 1)),
-          ),
+              ),
           VerdictPlaceReglementaire.nonPaye);
     });
 
@@ -259,3 +226,13 @@ void main() {
     });
   });
 }
+
+/// Retire les commentaires `//` d'un source Dart, pour que les gardes
+/// structurelles portent sur le CODE et non sur les commentaires explicatifs.
+String _sansCommentaires(String src) => src
+    .split('\n')
+    .map((l) {
+      final i = l.indexOf('//');
+      return i >= 0 ? l.substring(0, i) : l;
+    })
+    .join('\n');

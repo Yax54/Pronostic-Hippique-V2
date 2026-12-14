@@ -115,7 +115,12 @@ void main() {
           VerdictPlaceReglementaire.nonPaye);
     });
 
-    test('avant la rupture ⇒ null, l\'appelant garde sa règle historique', () {
+    test('effectif insuffisant ⇒ INDÉTERMINÉ, jamais un échec', () {
+      // ★ Rectification du 14/12/2026 : il n'y a plus de « avant la rupture ».
+      //   Le cas qui reste — et qui compte — est celui où l'effectif manque :
+      //   rang 3 avec 6 partants analysés (< 8) ne permet pas de savoir si
+      //   2 ou 3 places sont payées. Le verdict est INDÉTERMINÉ : ni réussite,
+      //   ni échec, et exclu des dénominateurs d'apprentissage.
       expect(
           verdictPlaceAvecBorneInferieure(
             rang: 3,
@@ -123,7 +128,7 @@ void main() {
             nbPartantsAnalyses: 6,
             dateObservation: DateTime(2026, 12, 13),
           ),
-          isNull);
+          VerdictPlaceReglementaire.indetermine);
     });
   });
 
@@ -180,16 +185,23 @@ void main() {
     });
   });
 
-  group('B4 — l\'activation est un NO-OP STRICT sur l\'historique', () {
-    test('la rupture est postérieure au dernier jour du corpus (11/12/2026)',
-        () {
-      expect(kArb57DateRupture, DateTime(2026, 12, 14));
-      expect(kArb57DateRupture!.isAfter(DateTime(2026, 12, 11)), isTrue);
+  group('B4 — la correction s\'applique dès le PREMIER pronostic', () {
+    test('aucune date de rupture ne subsiste dans le module de verdict', () {
+      // ★ Rectification du 14/12/2026 : `kArb57DateRupture` est SUPPRIMÉE.
+      //   L'installation repart neuve : aucun historique n'est à préserver, et
+      //   une date de bascule n'aurait d'autre effet que de RETARDER la règle
+      //   corrigée. On ne la remplace pas par une autre date.
+      final src = _sansCommentaires(
+        File('lib/services/verdict_place_reglementaire.dart').readAsStringSync(),
+      );
+      expect(src.contains('kArb57DateRupture'), isFalse,
+          reason: 'plus aucune date de rupture dans le module');
+      expect(src.contains('dateRupture'), isFalse,
+          reason: 'plus aucun paramètre de bascule simulable');
     });
 
-    test('tout le dernier jour du corpus est antérieur ⇒ aucun verdict réécrit',
-        () {
-      // 11/12/2026 23:59 — la dernière observation possible du corpus.
+    test('un 3ᵉ sur 6 inscrits est NON PAYÉ, quel que soit le jour', () {
+      // 11/12/2026 23:59 — une date ancienne n'exempte plus du verdict.
       expect(
           verdictPlace(
             rang: 3,
@@ -197,7 +209,7 @@ void main() {
             nbPartantsAnalyses: 6,
             dateObservation: DateTime(2026, 12, 11, 23, 59, 59),
           ),
-          isNull);
+          VerdictPlaceReglementaire.nonPaye);
     });
   });
 
@@ -318,46 +330,38 @@ void main() {
 
   group('B6 — la transition est bornée par l\'activation RÉELLE, pas par la '
       'constante compilée', () {
-    test('les trois clés de transition sont déclarées', () {
+    test('les clés de transition ont été SUPPRIMÉES (plus aucune migration)', () {
+      // ★ Rectification du 14/12/2026 — LES MÉCANISMES DE MIGRATION ONT ÉTÉ
+      //   RETIRÉS. `ia_activation_methodo_v1` et `ia_version_methodo_v1`
+      //   n'existaient que pour borner une requalification d'historique : sans
+      //   historique importé, ils n'ont plus d'objet et ne sont plus ni lus ni
+      //   écrits. Ce test vérifie leur ABSENCE, pour qu'une régression ne les
+      //   réintroduise pas silencieusement.
+      //   ⚠️ Contrôle sur le CODE, pas sur les commentaires : les noms sont
+      //      cités dans le commentaire de rectification du service.
       final src = File(cheminService).readAsStringSync();
-      expect(src.contains("'ia_activation_methodo_v1'"), isTrue,
-          reason: 'l\'instant d\'activation doit être persisté : la constante '
-              'compilée ne dit rien de ce que CET appareil avait calculé');
-      expect(src.contains("'ia_version_methodo_v1'"), isTrue,
-          reason: 'la version méthodologique doit être persistée');
+      final code = _sansCommentaires(src);
+      expect(code.contains('ia_activation_methodo_v1'), isFalse,
+          reason: 'la clé d\'activation méthodologique est supprimée');
+      expect(code.contains('ia_version_methodo_v1'), isFalse,
+          reason: 'la clé de version méthodologique est supprimée');
     });
 
-    test('l\'activation est écrite UNE SEULE FOIS (lecture avant écriture)',
-        () {
-      final src = File(cheminService).readAsStringSync();
-      // L'écriture doit être gardée par un test d'absence de la clé. Sans ce
-      // garde, chaque démarrage réécrirait l'instant d'activation : la borne
-      // dériverait vers l'infini et ne protégerait plus rien.
-      final int iLecture = src.indexOf('prefs.getString(_activationMethodoKey)');
-      final int iEcriture = src.indexOf('prefs.setString(\n              _activationMethodoKey');
-      expect(iLecture > 0, isTrue);
-      expect(iEcriture > 0, isTrue);
-      expect(iLecture < iEcriture, isTrue,
-          reason: 'la lecture doit précéder l\'écriture : c\'est le garde');
-      expect(src.contains('if (activationEnregistree == null)'), isTrue,
-          reason: 'l\'écriture de l\'activation doit être conditionnelle');
-    });
-
-    test('le verdict refuse de requalifier une observation antérieure', () {
-      final src = File(cheminService).readAsStringSync();
-      expect(src.contains('observationAnterieureaActivation(observation)'),
-          isTrue,
-          reason: 'le verdict doit être borné par l\'activation de l\'appareil, '
-              'sinon un appareil installé en 2027 rejugerait 2026');
-    });
-
-    test('en l\'absence d\'activation connue, on refuse de requalifier', () {
-      final src = File(cheminService).readAsStringSync();
-      final int i = src.indexOf('bool observationAnterieureaActivation');
-      expect(i > 0, isTrue);
-      final String corps = src.substring(i, i + 400);
-      expect(corps.contains('if (activation == null) return true'), isTrue,
-          reason: 'activation inconnue ⇒ on ne requalifie pas (choix prudent)');
+    test('aucune borne d\'activation ne subsiste dans le service', () {
+      // ★ Contrôle sur le CODE : le commentaire de rectification du service
+      //   cite nommément les symboles retirés, il ne doit pas faire échouer la
+      //   garde. On inspecte donc le service PRIVÉ de ses commentaires `//`.
+      final code = _sansCommentaires(File(cheminService).readAsStringSync());
+      expect(code.contains('observationAnterieureaActivation'), isFalse,
+          reason: 'plus aucune borne temporelle sur la requalification');
+      expect(code.contains('_activationMethodologique'), isFalse,
+          reason: 'plus aucun champ d\'activation en RAM');
+      expect(code.contains('_versionMethodologique'), isFalse,
+          reason: 'plus aucune version méthodologique en RAM');
+      // La FONCTIONNALITÉ de versionnement reste : elle est estampillée sur
+      // chaque pronostic et lue par le Laboratoire.
+      expect(code.contains('kVersionFormuleCriteres'), isTrue,
+          reason: 'la traçabilité fonctionnelle de version est conservée');
     });
 
     test('le repli de Δ3 est la CIBLE (0,33), jamais zéro', () {
@@ -448,3 +452,13 @@ void main() {
     });
   });
 }
+
+/// Retire les commentaires `//` d'un source Dart, pour que les gardes
+/// structurelles portent sur le CODE et non sur les commentaires explicatifs.
+String _sansCommentaires(String src) => src
+    .split('\n')
+    .map((l) {
+      final i = l.indexOf('//');
+      return i >= 0 ? l.substring(0, i) : l;
+    })
+    .join('\n');

@@ -127,14 +127,18 @@ void main() {
       expect(enTrot[1].eloNbCourses, equals(0));
     });
 
-    test('E4 — scoreElo : barème réel mesuré (neutre sous 1200)', () {
-      // Barème lu dans zt_models : ((elo - 1200) / 8).clamp(0,100)
+    test('E4 — scoreElo : barème V-E1 (ARB-A8), neutre à 1500', () {
+      // ★ ARB-A8 — barème lu dans zt_models : noteEloDepuisRating(r) =
+      //   clamp(50 + (r - 1500) / 8, 0, 100). Le point NEUTRE est 1500, plus
+      //   1200 : un rating de 1500 vaut 50, et non 37,5.
       final p1700 = _p('1', 'ALPHA').copyWith(eloRating: 1700.0);
       final p1500 = _p('2', 'BRAVO').copyWith(eloRating: 1500.0);
       final p0 = _p('3', 'CHARLIE').copyWith(eloRating: 0.0);
 
-      expect(p1700.scoreElo, closeTo(62.5, 1e-9));
-      expect(p1500.scoreElo, closeTo(37.5, 1e-9));
+      expect(p1700.scoreElo, closeTo(75.0, 1e-9),
+          reason: '1700 → 50 + 200/8 = 75.0');
+      expect(p1500.scoreElo, closeTo(50.0, 1e-9),
+          reason: '1500 → point neutre de la formule');
       expect(p0.scoreElo, equals(50.0), reason: 'eloRating <= 0 → neutre 50');
     });
 

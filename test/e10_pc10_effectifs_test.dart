@@ -32,17 +32,33 @@ import 'package:pronostic_hippique/services/simulation_service.dart';
 import 'support/harnais_pmu_officiel.dart';
 
 /// Enregistre le résultat comme le fait la production : arrivée officielle +
-/// cotes extraites des rapports par `analyserRapportsPmu`.
+/// cotes extraites des rapports par `analyserRapportsPmu`, **et l'effectif
+/// réglementaire officiel**.
+///
+/// ★ RECTIFICATION 14/12/2026 — CAUSE MESURÉE D'EF-02.
+///   Ce helper n'alimentait ni `nbParticipantsDeclares` ni l'effectif analysé.
+///   Or ARB-57 s'applique désormais dès le premier pronostic (la date de
+///   rupture et la borne d'activation ont été supprimées, l'installation
+///   repartant neuve). Sans effectif, `verdictPlaceAvecBorneInferieure` rend
+///   `indetermine`, et l'indéterminé est — à juste titre — exclu du
+///   dénominateur : le pari n'était donc plus compté du tout.
+///
+///   Ce n'était PAS une régression de la règle, c'était un défaut du témoin :
+///   la production transmet `nombreDeclaresPartants` (`ia_memory_service`
+///   l.3583, 3776, 7309). Le helper fait désormais de même, avec la valeur
+///   authentique lue au programme PMU.
 Future<void> enregistrerCommeEnProduction(String date, int r, int c) async {
   final rapports =
       json.decode(rapportsAuthentiques(date, r, c)!) as List<dynamic>;
   final cotes = analyserRapportsPmu(rapports).cotes;
   expect(cotes.length, 1,
       reason: 'témoin : les rapports ne publient que le dividende du gagnant');
+  final effectif = courseDuProgramme(date, r, c)!['nombreDeclaresPartants'] as int;
   final ok = await IaMemoryService.instance.enregistrerResultat(
     courseKey: 'R${r}C${c}_$date',
     arriveeReelle: arriveeAuthentique(date, r, c),
     cotesPmuParNumero: cotes,
+    nbParticipantsDeclares: effectif,
   );
   expect(ok, isTrue, reason: 'témoin : résultat enregistré');
 }

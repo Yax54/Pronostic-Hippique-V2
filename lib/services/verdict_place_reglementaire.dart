@@ -21,12 +21,24 @@
 //  C'est la doctrine ARB-51 §3 appliquée au verdict : on ne déclare pas
 //  admissible ce qu'on ne peut pas établir.
 //
-//  ── PROSPECTIF, JAMAIS RÉTROACTIF ────────────────────────────────────────
-//  La date de rupture est portée par la constante [kArb57DateRupture]. Toute
-//  observation antérieure garde son verdict historique : aucune connaissance
-//  n'est recalculée. Le module est PUR : il ne lit aucune horloge, ne décide
-//  d'aucune date, n'écrit rien. C'est l'appelant qui dit à quelle date
-//  l'observation se rattache.
+//  ── APPLIQUÉE DÈS LE PREMIER PRONOSTIC, SANS DATE DE RUPTURE ─────────────
+//  ★ Rectification du 14/12/2026 : l'installation repart NEUVE. Il n'existe
+//  donc aucun historique antérieur à préserver, et AUCUNE date de rupture
+//  n'a d'objet. La règle corrigée s'applique dès le premier verdict rendu.
+//
+//  Ce qui a été supprimé, et pourquoi :
+//    · `kArb57DateRupture` — une date fixe comparée à la date d'observation.
+//      Elle n'était sûre que parce qu'elle tombait après tout le corpus
+//      existant : sa seule fonction était de rendre la correction inerte sur
+//      un historique qu'une installation neuve ne possédera jamais. C'était
+//      une date de rupture ARTIFICIELLE, exactement ce que la consigne
+//      interdit de conserver.
+//    · le paramètre `dateRupture` qui permettait à un appelant — et à un test —
+//      de simuler une date de bascule.
+//
+//  Ce qui est PRÉSERVÉ : le module reste PUR. Il ne lit aucune horloge, ne
+//  décide d'aucune date, n'écrit rien. `dateObservation` est conservée comme
+//  paramètre documentaire de l'appelant mais ne conditionne plus le verdict.
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Verdict d'un pari placé. Trois états, jamais deux.
@@ -41,31 +53,6 @@ enum VerdictPlaceReglementaire {
   indetermine,
 }
 
-/// Date de rupture d'ARB-57 : les observations ANTÉRIEURES à cet instant
-/// conservent leur verdict historique. `null` = correction non encore activée.
-///
-/// ── ACTIVATION DU 2026-12-14 ──────────────────────────────────────────────
-/// La consigne exige une activation effective, pas un module dormant. La date
-/// retenue est celle du jour d'activation réelle de la correction, **et non**
-/// une date rétroactive.
-///
-/// POURQUOI CETTE DATE EST SÛRE :
-///   · elle est POSTÉRIEURE à tout le corpus d'apprentissage (jour < 48) et à
-///     toute l'épreuve déjà exploitée (jour ≥ 48, jusqu'au 11/12/2026) ;
-///   · aucune observation existante n'a donc `dateResultat >= 2026-12-14` :
-///     l'activation est un NO-OP sur l'historique, vérifié par test ;
-///   · les pronostics déjà résolus gardent leur verdict historique, et
-///     `verdictPlace` rend `null` pour eux ⇒ repli sur la règle d'origine.
-///
-/// Le mécanisme de retour arrière est immédiat : remettre `null` ici restaure
-/// exactement le comportement antérieur, sans toucher aux données.
-/// ⚠️ `final` et non `const` : `DateTime` n'expose pas de constructeur const.
-///    La valeur reste une constante de compilation logique — elle n'est jamais
-///    réassignée — et le retour arrière se fait en remettant `null` ici.
-/// La nullabilité est VOLONTAIRE : remettre `null` ici est la procédure de
-/// retour arrière documentée (restaure exactement le comportement antérieur).
-// ignore: unnecessary_nullable_for_final_variable_declarations
-final DateTime? kArb57DateRupture = DateTime(2026, 12, 14);
 
 /// Nombre de places réellement payées au Simple Placé, selon le nombre
 /// d'INSCRITS (et non de partants : un non-partant ne réduit pas le nombre de
@@ -93,23 +80,16 @@ int? placesPayeesSimplePlace(int? nbInscrits) {
 /// suffit à garantir 3 places (≥ 8), le verdict est rendu ; sinon il est
 /// indéterminé. On ne suppose jamais l'effectif le plus favorable.
 ///
-/// [dateObservation] et [dateRupture] : la correction est PROSPECTIVE. Si
-/// l'observation précède la rupture, ou si la rupture n'est pas fixée, la
-/// fonction rend `null` et l'appelant DOIT garder sa règle historique.
-VerdictPlaceReglementaire? verdictPlace({
+/// [dateObservation] : conservée pour la traçabilité de l'appelant. Elle ne
+/// conditionne PLUS le verdict : la règle corrigée s'applique dès le premier
+/// pronostic d'une installation neuve (plus aucune date de rupture).
+VerdictPlaceReglementaire verdictPlace({
   required int? rang,
   required int? nbInscrits,
   required int nbPartantsAnalyses,
   required DateTime dateObservation,
-  DateTime? dateRupture,
 }) {
-  final DateTime? rupture = dateRupture ?? kArb57DateRupture;
-  // ── 1. Correction non activée, ou observation antérieure : AUCUN verdict
-  //    nouveau. On ne réécrit pas le passé.
-  if (rupture == null) return null;
-  if (dateObservation.isBefore(rupture)) return null;
-
-  // ── 2. Nombre de places payées.
+  // ── 1. Nombre de places payées.
   int? places = placesPayeesSimplePlace(nbInscrits);
   if (places == null && nbInscrits == null && nbPartantsAnalyses >= 8) {
     // Les inscrits sont au moins aussi nombreux que les partants analysés :
@@ -118,11 +98,11 @@ VerdictPlaceReglementaire? verdictPlace({
     places = 3;
   }
 
-  // ── 3. Sans nombre de places, aucun verdict — et surtout pas un repli sur
+  // ── 2. Sans nombre de places, aucun verdict — et surtout pas un repli sur
   //    « rang ≤ 3 », qui serait exactement le défaut qu'on corrige.
   if (places == null) return VerdictPlaceReglementaire.indetermine;
 
-  // ── 4. Le cheval est-il dans les places ?
+  // ── 3. Le cheval est-il dans les places ?
   if (rang == null || rang <= 0) return VerdictPlaceReglementaire.nonPaye;
   return rang <= places
       ? VerdictPlaceReglementaire.paye
@@ -152,17 +132,12 @@ VerdictPlaceReglementaire? verdictPlace({
 /// Le cas `rang == 3` avec moins de 8 analysés est donc **indéterminé**, et
 /// non « payé » : c'est précisément le 3ᵉ sur six partants que le code
 /// historique créditait à tort.
-VerdictPlaceReglementaire? verdictPlaceAvecBorneInferieure({
+VerdictPlaceReglementaire verdictPlaceAvecBorneInferieure({
   required int? rang,
   required int? nbInscrits,
   required int nbPartantsAnalyses,
   required DateTime dateObservation,
-  DateTime? dateRupture,
 }) {
-  final DateTime? rupture = dateRupture ?? kArb57DateRupture;
-  if (rupture == null) return null;
-  if (dateObservation.isBefore(rupture)) return null;
-
   // 1. Effectif exact connu : la règle s'applique sans approximation.
   if (nbInscrits != null) {
     return verdictPlace(
@@ -170,7 +145,6 @@ VerdictPlaceReglementaire? verdictPlaceAvecBorneInferieure({
       nbInscrits: nbInscrits,
       nbPartantsAnalyses: nbPartantsAnalyses,
       dateObservation: dateObservation,
-      dateRupture: rupture,
     );
   }
 
