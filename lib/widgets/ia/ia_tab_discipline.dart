@@ -11,6 +11,8 @@ import '../../services/ia_memory_service.dart';
 import '../../services/ia_audit_cache_service.dart';
 import '../../services/ia_memory_models.dart';
 import 'ia_tab_audit.dart'; // ← extension ScoresCriteresMap.toMap()
+// ★ PC-15 / BL2-A17 — règle diagnostique commune d'utilité d'un critère.
+import 'ia_widgets_communs.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  IaTabDiscipline — Audit IA par discipline (lecture seule)
@@ -807,19 +809,14 @@ class _CritereDisc {
   );
 
   String get diagnostic {
-    if (delta >= 8.0)  return 'Très utile';
-    if (delta >= 4.0)  return 'Utile';
-    if (delta >= 1.5)  return 'Léger signal';
-    if (delta > -1.5)  return 'Neutre';
-    return 'Trompeur ?';
+    // ★ PC-15 / BL2-A17 — règle COMMUNE (ia_widgets_communs.dart).
+    // Les 5 paliers et leurs libellés sont inchangés — seule la comparaison
+    // est unifiée avec l'onglet Audit (convention `>=`, la plus permissive).
+    return iaDiagnosticUtiliteCritere(delta);
   }
 
   Color get couleur {
-    if (delta >= 8.0)  return const Color(0xFF00E676);
-    if (delta >= 4.0)  return const Color(0xFF2196F3);
-    if (delta >= 1.5)  return const Color(0xFFFF6D00);
-    if (delta > -1.5)  return Colors.white38;
-    return const Color(0xFFEF5350);
+    return iaCouleurDiagnosticUtiliteCritere(delta);
   }
 }
 
