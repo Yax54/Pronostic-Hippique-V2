@@ -14,6 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:io';
 
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
@@ -455,6 +456,28 @@ void main() {
           .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
       expect(p.resultatsReels, isTrue);
       expect(p.motifResultatNonExploite, isNull);
+    });
+    test('④ la garde précède TOUTE mutation, pas seulement la sauvegarde',
+        () async {
+      // ★ ARB-57 §4 — VÉRIFICATION DEMANDÉE, ET ELLE EST STRUCTURELLE.
+      //
+      //  Il ne suffit pas que la garde précède `_save()` : si une seule
+      //  affectation de `_pronostics[idx]` se produisait AVANT elle, l'état
+      //  serait déjà muté, et l'apprentissage pourrait ensuite lire cette
+      //  mutation. On mesure donc l'ORDRE dans le source de production.
+      final src = await File('lib/services/ia_memory_service.dart')
+          .readAsString();
+      final int iGarde = src.indexOf('await consignerResultatNonExploite(');
+      final int iMutation = src.indexOf('_pronostics[idx] = IaPronostic(');
+      final int iGradient = src.indexOf('await _apprendreParGradient();');
+
+      expect(iGarde, greaterThan(0), reason: 'la garde doit exister');
+      expect(iMutation, greaterThan(0));
+      expect(iGradient, greaterThan(0));
+      expect(iGarde, lessThan(iMutation),
+          reason: 'la garde doit précéder la PREMIÈRE mutation de _pronostics');
+      expect(iGarde, lessThan(iGradient),
+          reason: 'la garde doit précéder tout apprentissage');
     });
   });
 }
