@@ -34,17 +34,33 @@ class IaTabConseils extends StatelessWidget {
         const SizedBox(height: 18),
         iaSectionTitle('💡 Stratégies recommandées'),
         const SizedBox(height: 10),
-        _buildConseilCard('🎯 Simple Gagnant — Stratégie sûre', 'Misez sur le favori IA (score > 75pts) en Simple Gagnant. Taux de réussite ~33%. Ideal pour des mises de 5 à 20€.', _green, 'DÉBUTANT'),
-        _buildConseilCard('💰 Couplé désordre — Bon compromis', 'Prenez le top 2 IA en couplé désordre. Taux de réussite ~38%. Bon équilibre risque/rendement. Mises 2-10€.', const Color(0xFFFFB74D), 'INTERMÉDIAIRE'),
-        _buildConseilCard('📋 Simple Placé — Paris sécurisé', 'Le favori IA finit dans le top 3 dans 71% des cas. Paris Placé idéal pour sécuriser des gains réguliers.', const Color(0xFF42A5F5), 'SÉCURITÉ'),
-        _buildConseilCard('🌟 Quinté+ — Approche combinée', 'Sur les courses Quinté, prenez le top 5 IA. Dans 84% des cas, le gagnant est dans votre sélection.', const Color(0xFFCE93D8), 'QUINTÉ'),
+        // ★ PC-15 / BL2-A13 — AUCUN TAUX SANS MESURE.
+        //
+        //   Les quatre cartes ci-dessous affirmaient « ~33 % », « ~38 % »,
+        //   « 71% des cas », « 84% des cas ». Ces nombres étaient CODÉS EN DUR,
+        //   sans source, sans effectif, sans période : aucune de ces quatre
+        //   valeurs n'a jamais été mesurée. Elles présentaient en outre un pari
+        //   comme « sécurisé » sur la foi d'un chiffre fabriqué.
+        //
+        //   Politique appliquée : une affirmation chiffrée sans preuve est
+        //   RETIRÉE, pas remplacée par une autre estimation. Un conseil
+        //   méthodologique peut subsister — un taux de réussite, non. Aucune
+        //   probabilité n'est inventée ici.
+        _buildConseilCard('🎯 Simple Gagnant — Principe de base', 'Miser sur le favori IA (score élevé) en Simple Gagnant. Stratégie de base : la sélection est visible dans l\'onglet Best Bet, vérifiez le score avant de miser.', _green, 'DÉBUTANT'),
+        _buildConseilCard('💰 Couplé désordre — Principe de base', 'Prendre le top 2 IA en couplé désordre. Le désordre accepte les deux ordres d\'arrivée.', const Color(0xFFFFB74D), 'INTERMÉDIAIRE'),
+        _buildConseilCard('📋 Simple Placé — Principe de base', 'Le Simple Placé est payé si le cheval finit dans les places payées de la course — leur nombre dépend du règlement de cette course, il n\'est pas constant.', const Color(0xFF42A5F5), 'SÉCURITÉ'),
+        _buildConseilCard('🌟 Quinté+ — Principe de base', 'Sur les courses Quinté, la sélection retenue est celle de l\'onglet Best Bet ; vérifiez-la plutôt que de la supposer.', const Color(0xFFCE93D8), 'QUINTÉ'),
         const SizedBox(height: 18),
 
         iaSectionTitle('⚠️ Signes d\'alerte — Quand être prudent'),
         const SizedBox(height: 10),
         _buildAlertCard('Score IA compressé', 'Si les 5 premiers chevaux ont des scores proches (ex: 78-72-70-68-65), la course est difficile à pronostiquer. Réduisez la mise.'),
         _buildAlertCard('Grande course avec nombreux partants', 'Plus de 16 partants = imprévisibilité accrue. Préférez le Placé au Gagnant.'),
-        _buildAlertCard('Cheval sans données (score IA 50)', 'Un cheval avec score neutre manque d\'historique. Évitez de miser sur un outsider sans données.'),
+        // ★ PC-15 / BL2-A11 + A13 — un score de 50,0 n'est PAS la preuve d'une
+        //   absence de données (cf. BL2-A11 : 50,0 est aussi un score authentique
+        //   que la formule ELO V-E1 peut produire). On ne conclut donc plus
+        //   « cheval sans données » à partir du seul score.
+        _buildAlertCard('Score IA neutre (50)', 'Un score exactement égal à 50 est neutre : sa provenance est indéterminée (repli faute de données, OU score authentique de 50). Cela ne permet pas de conclure que le cheval manque d\'historique.'),
         _buildAlertCard('Course d\'obstacle', 'Les courses d\'obstacle ont une part de hasard plus importante (chutes). L\'IA est moins précise. Réduisez les mises.'),
 
         const SizedBox(height: 18),

@@ -215,14 +215,14 @@ class _IaTabMethodologieState extends State<IaTabMethodologie> {
 
   // â v10.36 : Diagnostic de convergence â repond Ã  "l'IA apprend-elle vraiment ?"
   Widget _buildDiagnosticConvergence(IaPoidsAdaptatifs poids) {
-    const Map<String, double> defauts = {
-      'forme': 0.25, 'gains': 0.13, 'record': 0.10, 'cote': 0.08,
-      'constance': 0.09, 'victoires': 0.04, 'discipline': 0.02,
-      'distSpec': 0.08, 'jockey': 0.07, 'repos': 0.03, 'hippo': 0.04,
-      'entraineur': 0.04, 'elo': 0.05, 'terrain': 0.05,
-      'divergence': 0.04, 'poidsRel': 0.03, 'progression': 0.03,
-      'mouvCote': 0.06, 'placeDepart': 0.03,
-    };
+    // ★ PC-15 / BL2-A13 — RÉFÉRENTIEL CANONIQUE, PLUS DE COPIE LOCALE.
+    //
+    //   Ce tableau recopiait les 19 poids par défaut. Toute évolution du
+    //   référentiel canonique l'aurait laissé mentir en silence (BL1-A06 :
+    //   trois référentiels coexistaient dans le dépôt). On lit désormais
+    //   directement `IaPoidsAdaptatifs.defauts` (ia_memory_models.dart), seule
+    //   source — aucun poids de production n'est modifié.
+    const Map<String, double> defauts = IaPoidsAdaptatifs.defauts;
     const Map<String, String> noms = {
       'forme': 'Forme récente', 'gains': 'Gains', 'record': 'Record/Temps',
       'cote': 'Cote marché', 'constance': 'Régularité', 'victoires': 'Victoires',
