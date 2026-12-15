@@ -1,0 +1,315 @@
+VERSION PUBLIEE SUR GITHUB (depot PUBLIC) — les identifiants d'URL sont masques.
+La version complete, avec les 73 liens et leurs empreintes, est deposee sur
+l'espace prive Genspark et communiquee directement a l'utilisateur.
+----------------------------------------------------------------------------------------------------
+
+====================================================================================================
+INVENTAIRE GENERAL DE LA SAUVEGARDE INTEGRALE — PRONOSTIC-HIPPIQUE-V2
+Date de constitution : 2026-12-15 (UTC)   Dernier jalon GitHub : f6824f4
+====================================================================================================
+
+OBJET : conservation de tous les travaux scientifiques finances (corpus, recherches
+mathematiques, parametres, resultats, journaux, preuves, expertises Fable 5.2,
+errata, registres, feuilles de route, sauvegardes anterieures).
+
+MODE DE RECUPERATION : chaque archive est deposee sur l'espace Genspark de
+l'utilisateur. L'acces a une URL sans jeton renvoie HTTP 403 (verifie).
+Le telechargement exige un jeton signe temporaire, delivre par la commande
+  gsk download <url>
+Les jetons expires (duree de vie ~2 h) ; il suffit de relancer la commande
+pour en obtenir un nouveau. Aucun serveur public, aucun port ouvert.
+
+VERIFICATION DES LIENS (echantillon reellement teste le 15/12/2026) :
+  https://www.genspark.ai/api/files/s/<identifiant-masque>  sans jeton -> HTTP 403
+  https://www.genspark.ai/api/files/s/<identifiant-masque>  DELETE    -> HTTP 403
+  https://www.genspark.ai/api/files/s/<identifiant-masque>?token=<signe> -> HTTP 200
+
+----------------------------------------------------------------------------------------------------
+PARTIE 1 — ARCHIVES PRINCIPALES (contenu scientifique)
+----------------------------------------------------------------------------------------------------
+
+>>> [A] RECHERCHES MATHEMATIQUES + CORPUS COMPLETS  <<< [PRIORITE 1]
+    Fichier : A_RECHERCHE_MATH_complet.tar.gz
+    URL     : https://www.genspark.ai/api/files/s/<identifiant-masque>
+    Taille  : 141 680 709 octets (135,1 Mo)
+    SHA256  : 55213be0303c54269c502dcc0c5a6454f4d8dc0459e6e197b817a6274aa3e403
+    Contenu : 37 873 entrees — integralite de /home/user/recherche_math :
+              - corpus/       (13 504 entrees) corpus d'origine O, 01/10 -> 11/12/2026
+              - corpus_x0/    (10 369 entrees) X0 aout/septembre, 2 044 courses
+                 y compris corpus_x0/admissible (4 151 entrees)
+              - corpus_x1/    (13 925 entrees) X1 octobre -> 14/12/2026, 2 746 courses
+                 y compris corpus_x1/admissible (5 569 entrees)
+              - scripts/      (22 entrees) bibliotheques et scripts scientifiques
+              - resultats/    (51 entrees) resultats bruts et consolides
+              - EMPREINTES_PAR_FICHIER_X0_X1.txt (1,6 Mo)
+    Verification : empreinte retelechargee identique ; extraction testee ;
+                   corpus_x0/extraits/jeu.json et corpus_x1/extraits/jeu.json presents.
+    Secrets : AUCUN (0 fichier de cle, 0 occurrence de mot de passe).
+
+>>> [B] EXPERTISES FABLE 5.2 + ERRATA + JOURNAUX + PREUVES + AUDITS  <<< [PRIORITE 2]
+    Fichier : B_JOURNAUX_PREUVES_AUDITS.tar.gz
+    URL     : https://www.genspark.ai/api/files/s/<identifiant-masque>
+    Taille  : 351 914 534 octets (335,6 Mo)
+    SHA256  : 0cd553b316b4052b14d1f03660427eea87ee481cb8d580e88597f2ebfa6133af
+    Contenu :
+              - expertise_globale_20261212/  RAPPORT_EXPERTISE_GLOBALE.md,
+                  RAPPORT_EXPERTISE_GLOBALE_COMPLET.md,
+                  ERRATA_ET_COMPLEMENTS_b0b92f6c.md + preuves/ (sondes)
+              - journaux/ (172 journaux d'execution, 190 Mo)
+              - preuves_lot3/, preuves_tests/, preuves_pack/, preuves/
+              - audit_bloc1, audit_bloc2, audit_bloc3, audit_kt, audit_ia
+              - securite_bloc1/, patches_E1-E3/, scripts_intervention/
+              - recherche_pmu/ (365 fichiers, dont reglement PMU)
+              - .verrou_intervention_corrective_20261212/ (titulaire + signalements)
+              - sauvegarde_integrale_20261213/, sauvegarde_jalon_24bb118_20261213/
+    Verification : empreinte retelechargee identique.
+    Secrets : AUCUN.
+
+>>> [C] ETATS ET ARBRES DE TRAVAIL ANTERIEURS (restauration historique)  <<< [PRIORITE 3]
+    Fichier : C_ARBRES_DE_TRAVAIL_ANTERIEURS_SANS_SECRETS.tar.gz
+    URL     : https://www.genspark.ai/api/files/s/<identifiant-masque>
+    Taille  : 615 778 103 octets (587,3 Mo)
+    SHA256  : 63f486df820de9d632986af2b946e35aa93d1da00c658170559d49830d9a3a3b
+    Contenu : 30 548 entrees
+              - restauration_controle_20261213/, restauration_controle_A1b_20261213/
+              - restauration_depuis_bundle_20261213/, validation_b744175/
+              - jalon/, cb2/, cb3/, exp/, exp_avant/, exp_ref_avant/
+              - archive_chatgpt/, partage/, livraison/, export/, exports/
+    Verification : empreinte calculee sur la source ; 0 secret ; 30 548 entrees.
+    Secrets : 6 fichiers retires (3 x release-key.jks + 3 x key.properties).
+              Controle : 0 nom suspect, 0 occurrence de mot de passe.
+
+----------------------------------------------------------------------------------------------------
+PARTIE 2 — SAUVEGARDES ANTERIEURES (deposees integres, telles quelles)
+----------------------------------------------------------------------------------------------------
+
+Fichier                                                                         Taille  SHA256 (16)        URL
+PRONOSTIC_V2_2c9cc4b_20261214.bundle                                          15149278  5f341d695044d45a   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_c1af0f8_20261214.bundle                                          15157537  b082e7470a4cadc3   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2-21-11-2026.zip                                           5075778  2d2b0d7c679c25f5   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_E1-E3.bundle                                             3898806  d152d1dc0d8689a7   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_E1-E3_patches.tar.gz                                      131404  3561c692148e2b67   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_d36652e.zip                                             10512246  10652096484b2fde   https://www.genspark.ai/api/files/s/<identifiant-masque>
+RECUP_PRIVEE_hors_GitHub_9ddf741.tar.gz                                      422792736  40bab1e9d7c31b72   https://www.genspark.ai/api/files/s/<identifiant-masque>
+RacePredictor_B1T12_LOT2C_4ab446d.zip                                          5997557  15e232bc173b8eda   https://www.genspark.ai/api/files/s/<identifiant-masque>
+pronostic_hippique_sauvegarde_complete.zip                                    10840738  54c3e6136b1c1abd   https://www.genspark.ai/api/files/s/<identifiant-masque>
+CORPUS_X0_X1_ET_RESULTATS_finalisation_20261215.tar.gz                        74680348  1ac9ca4191ab3d20   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_5d07ee2_integral.zip                                    10778786  98fb354a103a8cbe   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_5d07ee2_integral.zip.sha256                                  109  bdb54c3dddfbe834   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_5d07ee2_repo_avec_historique.tar.gz                    276818923  56cfd9bb300426c7   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_5d07ee2_repo_avec_historique.tar.gz.sha256                   124  30e75a67df16ce00   https://www.genspark.ai/api/files/s/<identifiant-masque>
+flutter_app_COMPLET_20261120_214216.tar.gz                                   696045081  ec4f75d21bed5ff7   https://www.genspark.ai/api/files/s/<identifiant-masque>
+flutter_app_pre-gains_20261120_213935.tar.gz                                   4827339  4b6fd1180a30ea28   https://www.genspark.ai/api/files/s/<identifiant-masque>
+main_f529df9_20261121_044109.tar.gz                                            4674351  ba137d68b8c78182   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_d36652e.zip                                             10512246  10652096484b2fde   https://www.genspark.ai/api/files/s/<identifiant-masque>
+tests_diagnostic_z1_z4_a305841.tar.gz                                            20791  05eee72522254d67   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_67a05a8.zip                                             12591575  78ceb470f8a83c66   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_67a05a8_avec_git.tar.gz                                382472921  bf2e25f2b5c3b102   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_e9af34a.zip                                             11316638  575270665de4f3cd   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_e9af34a_avec_git.tar.gz                                282480407  8756e68f1b53af30   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2-X6-ca397568.zip                                          4874083  5c3a8a6261d4b2c4   https://www.genspark.ai/api/files/s/<identifiant-masque>
+RacePredictor_B1T12_LOT2C_4ab446d.zip                                          5997557  15e232bc173b8eda   https://www.genspark.ai/api/files/s/<identifiant-masque>
+avant_intervention_corrective_ca52eba_20261212.bundle                         13923199  4d8ee53c4d334888   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_0e0d33d_20261212.bundle                          13933057  317610c66c601b92   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_0f6cada_20261212.bundle                          14032664  d1f9a96d2233da73   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_1662c1c_20261212.bundle                          13984267  5d1b30c218fd8ce2   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_1820b49_20261213.bundle                          14095202  f978355fb0b4a380   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_20be56c_20261212.bundle                          13970923  12a5f08fca59f67d   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_5079c4f_20261213.bundle                          14147155  726c34797f44d4b4   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_65e721a_20261212.bundle                          14061152  c9810b9f3c17de0e   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_99bc7df_20261212.bundle                          14018745  e3477a7dfca1029b   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_9ac4d93_20261213.bundle                          14161078  a1c7425cacf9eafe   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_b744175_20261212.bundle                          14026602  5d71bba762aa6447   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_intervention_corrective_c7e8b5d_20261212.bundle                          13955713  10f761fe78e87e94   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_recherche_mathematique_20f0797_20261213.bundle                           14239526  ac94775cc2c2f233   https://www.genspark.ai/api/files/s/<identifiant-masque>
+etat_recherche_mathematique_51164e3_20261213.bundle                           14232012  50c0b232ed2c9493   https://www.genspark.ai/api/files/s/<identifiant-masque>
+JOURNAUX_PREUVES_LOT3_20261210_145419.tar.gz                                   5513980  1cd0c4e6c97d778b   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT2_cloture_20261209_094959.tar.gz                                           87327645  b04f4652030732ca   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT2_cloture_COMPLET_20261209_095234.tar.gz                                   87381115  7a737dbb94b973da   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E7_cloture_20261209_115042.tar.gz                                        83485476  48c34c087675ed65   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_CLOTURE_DEFINITIVE_20261209_195132.tar.gz                             81241439  5aee379bc8ada260   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_CLOTURE_DEFINITIVE_20261209_195132.tar.gz.sha256                           116  66115799acfa4faf   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_EN_COURS_20261209_125426.tar.gz                                          55642  131a9769aeec8e14   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_EN_COURS_20261209_125426.tar.gz.sha256                                     129  c9da53c38ddd8cd2   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_R1R2_COMPLET_20261209_190552.tar.gz                                   81488087  d1d83d0392f3809e   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_cloture_20261209_183836.tar.gz                                          162556  9b4a2f14427120d1   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_E8_cloture_20261209_183836.tar.gz.sha256                                      128  d0db0cd222713aad   https://www.genspark.ai/api/files/s/<identifiant-masque>
+LOT3_R16_DEFINITIF_20261210_195047.tar.gz                                    148492104  8c5de59955376e54   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_HIPPIQUE_V2_COMPLET_20261210_145108.tar.gz                         143720718  008d96b8c4751ec3   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_626163b_20261214.bundle                                          15076663  c1da83371a5cdd4b   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_arb57_a7_a11_0fd4d36_20261214.bundle                             15109028  790413bf454b5c89   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_arb57_a7_a11_f87765a_20261214.bundle                             15024181  2ca62f134a139c0b   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_arb57_a7_ec23dd6_20261214.bundle                                 15043769  c85a4377805868cf   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_eff71a6_20261214.bundle                                          15082924  54fdd5892419973c   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_ffb142b_20261214.bundle                                          15122383  3200ff6ec68bde64   https://www.genspark.ai/api/files/s/<identifiant-masque>
+PRONOSTIC_V2_v6_a9ebfe7_20261214.bundle                                       15032988  f3a52716007a8967   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_6fb0e2c.zip                                              5260172  09282af1f7bec195   https://www.genspark.ai/api/files/s/<identifiant-masque>
+Pronostic-Hippique-V2_c2a6729_20261123-1008.zip                                6035039  f5f1e3edb6cfccc5   https://www.genspark.ai/api/files/s/<identifiant-masque>
+pronostic_hippique_COMPLET_arbre_de_travail_0e754ef.tar.gz                   293207703  52ef93f95b661619   https://www.genspark.ai/api/files/s/<identifiant-masque>
+pronostic_hippique_GIT_0e754ef.zip                                            13071858  5d346a3a2d390256   https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+TOTAL : 63 fichiers, 3.4 Go
+
+----------------------------------------------------------------------------------------------------
+PARTIE 3 — ARCHIVES RECONSTRUITES SANS SECRETS (remplacement des 8 contaminees)
+----------------------------------------------------------------------------------------------------
+
+Motif : ces sauvegardes anterieures contenaient release-key.jks et key.properties
+        dans leurs arbres de travail. Le contenu scientifique est identique ;
+        seuls ces 2 fichiers ont ete retires de chaque archive.
+
+NOM COMPLET / TAILLE / SHA256 / URL
+
+EXPOSEE_CORRIGEE_Pronostic-Hippique-V2_67a05a8_avec_git_sans_secrets.tar.gz
+   taille 382482289 o
+   sha256 0fd762c185e8a68b5a4c493948786e9da0a95cee76815368b62fb7ec034518a4
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_LOT2_cloture_20261209_094959_sans_secrets.tar.gz
+   taille 87326549 o
+   sha256 86101a11d03735f85a23f4637b84d0c6275c70e3b0a8ae03b902fc8669febedb
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_LOT2_cloture_COMPLET_20261209_095234_sans_secrets.tar.gz
+   taille 87382048 o
+   sha256 1dc2b1a3beb21dd0d8d45a1b1f2c6d26b2bdbcd0600467f6e548b1d803f52257
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_LOT3_E7_cloture_20261209_115042_sans_secrets.tar.gz
+   taille 83486174 o
+   sha256 4b9f1ca8f960c1885eb3f4b99340b390c778905df735132f4c88c54c0272545d
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_LOT3_R16_DEFINITIF_20261210_195047_sans_secrets.tar.gz
+   taille 148485293 o
+   sha256 1c8ea412de9d22131398ed9eecb41fe3294fd03a86c2db4f3e09a6c1c1859f10
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_PRONOSTIC_HIPPIQUE_V2_COMPLET_20261210_145108_sans_secrets.tar.gz
+   taille 143714835 o
+   sha256 490ac0ff53108e73b77618638cd89634fe528272da9857197ff490d4b8196fe1
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_Pronostic-Hippique-V2_c2a6729_20261123-1008_sans_secrets.tar.gz
+   taille 5406668 o
+   sha256 5df2d8f5d78b3b289991cfc0573dae671c5e3443732ec769cd2d6bea7e4230be
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+
+EXPOSEE_CORRIGEE_pronostic_hippique_COMPLET_arbre_de_travail_0e754ef_sans_secrets.tar.gz
+   taille 293206257 o
+   sha256 4fa520eea239943fe89d3ed5fa2f3b51867ba5f3103cbb332c7fceb6a1184957
+   url    https://www.genspark.ai/api/files/s/<identifiant-masque>
+TOTAL : 8 archives, 1.1 Go
+
+Chaque reconstruction a ete verifiee : 0 nom suspect, 0 occurrence du mot de
+passe du keystore, 2 fichiers secrets retires.
+
+----------------------------------------------------------------------------------------------------
+PARTIE 4 — SUR GITHUB (branche main, depot public Yax54/Pronostic-Hippique-V2)
+----------------------------------------------------------------------------------------------------
+
+HEAD = f6824f4  (synchronise avec origin/main)
+
+Commits de cette sauvegarde :
+  e0cfc56  ARB-A5 : application du patch de libelle du critere discipline
+  f6824f4  Sauvegarde 20261215 : resultats scientifiques, scripts, expertise Fable et errata
+
+Contenu ajoute au depot (5,2 Mo) :
+  docs/recherche_math_resultats/   50 fichiers de resultats + EMPREINTES_PAR_FICHIER
+  docs/recherche_math_scripts/     scripts scientifiques 00 -> 76 + rm_lib.py
+  docs/expertise_fable_20261212/   RAPPORT_EXPERTISE_GLOBALE(.COMPLET).md + ERRATA
+  docs/scripts_intervention/       scripts d'intervention et de controle
+  docs/SAUVEGARDE_20261215_LISEZ_MOI.md
+
+Deja presents et verifies sur main :
+  docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md
+  docs/REGISTRE_CORRECTIONS_ETAT_REEL_20261214.md
+  docs/V6_MESURES_ET_RESULTAT_NEGATIF_20261214.md  (+ 88 autres documents)
+  outils/finalisation_fable_20261215/resultats/g_parametres_finaux.json  (parametres V6)
+  outils/arb_a5_patch_20261215/ARB_A5_libelle_discipline.patch
+  outils/71_...76_*.py  et  outils/recherche_math/  (14 fichiers)
+
+NON publie sur GitHub (volontairement) :
+  - les corpus bruts (plusieurs Go, depassent les limites GitHub de 100 Mo/fichier)
+  - les archives privees (404 Mo et 587 Mo)
+  - toute cle, tout mot de passe, tout jeton
+
+----------------------------------------------------------------------------------------------------
+PARTIE 5 — CLE ANDROID : SAUVEGARDE CHIFFREE DISTINCTE
+----------------------------------------------------------------------------------------------------
+
+Fichier : CLE_ANDROID_chiffree_AES256.tar.gz.gpg
+Taille  : 3 048 octets
+SHA256  : 04dd9c57b30d1ac0ce490b709bf6c80763026501b37e113388afe30e15fe5403
+Chiffrement : GPG symetrique AES-256, S2K mode 3, digest SHA-512,
+              65011712 iterations.
+Contenu : release-key.jks (2 794 o) + key.properties (111 o)
+URL     : NON PUBLIEE (depot separe, communiquee directement
+          a l'utilisateur dans la reponse de la session, avec sa phrase secrete).
+
+La phrase secrete de 24 caracteres est fournie separement dans la reponse
+(elle n'est ecrite dans aucun fichier depose).
+
+Verification effectuee : dechiffrement reussi, empreintes identiques a l'original
+  release-key.jks  a71af0ced6262ab41d65153727870029400e306c9795030bb0728be45a614a89
+  key.properties   a3ad11e6e74c6083d32447c9f2dc97b6b35667175e610e5694839f33e1c4e750
+
+----------------------------------------------------------------------------------------------------
+PARTIE 6 — RESERVES ET POINTS DE VIGILANCE
+----------------------------------------------------------------------------------------------------
+
+1. LIENS CONTAMINES — 9 archives deposees contiennent des copies de la cle Android
+   (l'archive C initiale et 8 sauvegardes anterieures). L'API de depot n'expose
+   AUCUNE suppression (DELETE -> HTTP 403). Ces liens ne sont pas publics
+   (acces sans jeton -> HTTP 403) mais ils restent emis. NE PAS LES UTILISER.
+   Leurs remplacants propres figurent en Partie 3. La liste des liens a ne pas
+   utiliser est donnee en Partie 7.
+
+2. L'archive 9ddf741 signalee par l'audit initial est un FAUX POSITIF :
+   le seul fichier detecte est pip/_vendor/certifi/cacert.pem, un certificat
+   racine public. Elle ne contient ni cle ni mot de passe.
+
+3. Le depot GitHub est PUBLIC. N'y sont publies que code, documents et resultats
+   agreges — jamais les corpus bruts ni les secrets.
+
+4. La restauration a ete verifiee reellement sur 3 archives (C reconstruite,
+   A corpus, B journaux) : empreintes retelechargees identiques aux sources.
+
+----------------------------------------------------------------------------------------------------
+PARTIE 7 — LIENS A NE PAS UTILISER (contamines)
+----------------------------------------------------------------------------------------------------
+
+  RECUP_PRIVEE_hors_GitHub_9ddf741.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    FAUX POSITIF (cacert.pem public) — UTILISABLE
+  Pronostic-Hippique-V2_67a05a8_avec_git.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par zSITqpWB
+  LOT2_cloture_20261209_094959.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par 4lIvhHt9
+  LOT2_cloture_COMPLET_20261209_095234.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par WuOogN6O
+  LOT3_E7_cloture_20261209_115042.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par AXw2CVYH
+  LOT3_R16_DEFINITIF_20261210_195047.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par 4a9QJzKW
+  PRONOSTIC_HIPPIQUE_V2_COMPLET_20261210_145108.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par PTaRPLXp
+  Pronostic-Hippique-V2_c2a6729_20261123-1008.zip
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par LwDRQcjn
+  pronostic_hippique_COMPLET_arbre_de_travail_0e754ef.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par FCmCzIWG
+  C_ARBRES_DE_TRAVAIL_ANTERIEURS.tar.gz
+    https://www.genspark.ai/api/files/s/<identifiant-masque>
+    CONTAMINE -> remplacer par cnFfUygG
+
+====================================================================================================
+FIN DE L'INVENTAIRE
+====================================================================================================
