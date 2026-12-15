@@ -620,6 +620,72 @@ class Ticket {
       'lib/providers/pmu_provider.dart|PmuProvider|_fusionnerMontantOfficiel|remboursementPmu|argumentCopyWith',
 
       // ═══════════════════════════════════════════════════════════════════════
+      //  ★ ARB-57.2 / RACCORDEMENT — CANAL DE RÉGULARISATION FINANCIÈRE.
+      //
+      //  RÔLE : écriture EXPLICITE, demandée par l'utilisateur, sur UN ticket
+      //  qu'il a désigné, après confirmation nommée. Le nouvel état N'EST PAS
+      //  calculé ici : il vient du verdict du moteur B-3 (via
+      //  `ServiceRegularisationTicket`), et la méthode ne fait que le
+      //  persister par le MÊME chemin que la voie sûre (génération partagée →
+      //  `copyWith` à deux champs → `_savePredictions()` → preuve par
+      //  relecture du disque).
+      //
+      //  POURQUOI DEUX CHAMPS SEULEMENT : `montantGainManuel`,
+      //  `decisionGainPmu` et `montantGainManuelAvantDecision` ne sont PAS
+      //  passés à `copyWith`, donc la saisie manuelle, la décision et sa trace
+      //  restent intactes. Une régularisation corrige un montant officiel
+      //  faux ; elle ne prend aucune décision et n'efface aucune saisie.
+      //
+      //  POURQUOI CE SITE EST SÛR ET N'EST PAS UN SECOND MOTEUR : il ne
+      //  contient aucun calcul — aucune multiplication, aucun `total`, aucun
+      //  arbitrage de rapport. (Si un calcul apparaissait ici, la garde ne le
+      //  verrait pas : c'est pourquoi cette justification est écrite, et non
+      //  sous-entendue.)
+      // ═══════════════════════════════════════════════════════════════════════
+      'lib/providers/pmu_provider.dart|PmuProvider|appliquerRegularisationFinanciere|montantOfficielPmu|argumentCopyWith',
+      'lib/providers/pmu_provider.dart|PmuProvider|appliquerRegularisationFinanciere|remboursementPmu|argumentCopyWith',
+
+      // ═══════════════════════════════════════════════════════════════════════
+      //  ★ ARB-57.2 / RACCORDEMENT — CONSTAT D'ÉTAT D'UN TICKET (LECTURE).
+      //
+      //  `EtatFinancierTicket.depuis` ne calcule RIEN et n'écrit RIEN : il
+      //  RECOPIE quatre champs d'un `UserPrediction` dans une valeur de
+      //  comparaison. La garde C3 le voit parce que ces champs sont passés en
+      //  arguments nommés à un constructeur — c'est la nature SYNTAXIQUE du
+      //  site, pas sa nature métier.
+      //
+      //  POURQUOI C'EST SANS DANGER, ET DÉMONTRABLE : la valeur produite n'est
+      //  jamais réinjectée dans un ticket par cette voie. Le seul chemin de
+      //  réécriture est `appliquerRegularisationFinanciere` (déclaré
+      //  ci-dessus), qui n'écrit que deux champs et passe par la preuve disque.
+      // ═══════════════════════════════════════════════════════════════════════
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.depuis>|montantOfficielPmu|argumentNomme',
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.depuis>|remboursementPmu|argumentNomme',
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.depuis>|decisionGainPmu|argumentNomme',
+      // `montantGainManuelAvantDecision` n'est PAS dans `kChampsFinanciers` :
+      // il n'a donc pas à figurer ici. (Une ligne en trop ferait échouer T3.2,
+      // ce qui est exactement le comportement attendu d'une liste FERMÉE.)
+      //
+      // Désérialisation du journal persisté : restitution de champs déjà
+      // enregistrés, jamais un calcul. Sans ces déclarations, la restauration
+      // après redémarrage serait impossible — c'est-à-dire la fonctionnalité
+      // même qui manquait.
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.fromJson>|montantOfficielPmu|argumentNomme',
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.fromJson>|remboursementPmu|argumentNomme',
+      'lib/services/regularisation_ticket.dart|EtatFinancierTicket|<constructeur.fromJson>|decisionGainPmu|argumentNomme',
+
+      // Projection d'un état vers un nouvel état : les DEUX champs de montant
+      // sont projetés par le projectionniste officiel (`montant` vient de
+      // `montantOfficielDepuisVerdict`), et `decisionGainPmu` est RECOPIÉE À
+      // L'IDENTIQUE (`base.decisionGainPmu`). Ce n'est pas un changement de
+      // décision, c'est la garantie qu'une régularisation de gain n'en prend
+      // AUCUNE. Le retirer de cette projection serait une faute : l'absence de
+      // décision redeviendrait indistinguable d'une décision.
+      'lib/services/service_regularisation_ticket.dart|<top-level>|etatFinancierDepuisVerdict|montantOfficielPmu|argumentNomme',
+      'lib/services/service_regularisation_ticket.dart|<top-level>|etatFinancierDepuisVerdict|remboursementPmu|argumentNomme',
+      'lib/services/service_regularisation_ticket.dart|<top-level>|etatFinancierDepuisVerdict|decisionGainPmu|argumentNomme',
+
+      // ═══════════════════════════════════════════════════════════════════════
       //  lib/services/alert_service.dart — construction / recopie de
       //  `TrackedCourse`. Ce sont des TRANSFERTS de valeur déjà calculée.
       // ═══════════════════════════════════════════════════════════════════════

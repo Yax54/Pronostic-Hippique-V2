@@ -18,6 +18,7 @@ import '../services/zone_turf_service.dart';
 import '../services/gain_calculator.dart';
 import '../services/pmu_api_service.dart';
 import '../widgets/share_card_generator.dart';
+import '../widgets/regularisation_ticket_dialog.dart';
 import '../widgets/paris/paris_common_widgets.dart';
 import '../widgets/paris/alert_widgets.dart';
 import '../widgets/paris/resultat_dialog.dart';
@@ -2489,6 +2490,50 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
 
             // ── Dividendes PMU officiels après course ─────────────────────
             if (isTerminee) ...[ 
+              const SizedBox(height: 10),
+
+              // ★ ARB-57.2 — RÉGULARISATION MANUELLE D'UN VERDICT FINANCIER.
+              //
+              //  ⚠️ POURQUOI L'ACCÈS EST ICI, ET PAS AILLEURS : la
+              //     régularisation porte sur un TICKET DÉJÀ ENREGISTRÉ qui
+              //     porte un verdict financier FAUX. C'est donc une action de
+              //     la carte du ticket, et elle n'a de sens qu'une fois la
+              //     course terminée — avant, il n'y a pas de verdict à
+              //     corriger.
+              //
+              //  ⚠️ ELLE N'EST PROPOSÉE QUE SI L'ÉCRAN EST EN MESURE DE LA
+              //     TRAITER. Sans `predictionLiee`, il n'y a pas de ticket
+              //     durable à régulariser : proposer l'action enverrait
+              //     l'utilisateur vers un dialogue qui refuserait, ce qui est
+              //     une promesse non tenue.
+              if (widget.predictionLiee != null)
+                GestureDetector(
+                  onTap: () => ouvrirDialogueRegularisation(
+                    context,
+                    idTicket: widget.predictionLiee!.id,
+                    nomCourse: widget.course.nomCourse,
+                  ),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1A1A2F),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: const Color(0xFF9575CD).withValues(alpha: 0.4)),
+                    ),
+                    child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.fact_check_outlined,
+                              color: Color(0xFFB39DDB), size: 16),
+                          SizedBox(width: 6),
+                          Text('Régulariser le verdict financier',
+                              style: TextStyle(
+                                  color: Color(0xFFB39DDB), fontSize: 13)),
+                        ]),
+                  ),
+                ),
               const SizedBox(height: 10),
               if (_chargementRapports)
                 Container(

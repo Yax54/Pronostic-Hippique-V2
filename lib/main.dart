@@ -553,6 +553,31 @@ Future<void> _initialiserConsommateurs() async {
   await ArriveeOfficielleService.instance.charger();
   await EloService.init();
   // ══════════════════════════════════════════════════════════════════════
+  // ★ ARB-57.2 — RESTAURATION DU JOURNAL DE RÉGULARISATIONS AU DÉMARRAGE.
+  //
+  //  POURQUOI ICI, ET CE QUE CELA CHANGE RÉELLEMENT : le service est créé par
+  //  `PmuProvider` (il ne peut pas exister avant), mais le journal doit être
+  //  lu AVANT que l'utilisateur puisse ouvrir un dialogue de régularisation.
+  //  `restaurerAuDemarrage()` est IDEMPOTENTE : l'appel du provider devient un
+  //  no-op, exactement comme `charger()` pour L0.
+  //
+  //  ⚠️ ELLE NE RÉAPPLIQUE JAMAIS UNE RÉGULARISATION TERMINÉE. Elle lit le
+  //     journal, puis examine les SEULES opérations interrompues (statut non
+  //     terminal) en comparant le ticket à `avant` et `apres` — deux valeurs
+  //     journalisées AVANT l'écriture. Une opération terminée n'est pas
+  //     touchée : la réappliquer écraserait une modification intervenue depuis.
+  //
+  //  ⚠️ AUCUN APPRENTISSAGE. `service_regularisation_ticket.dart` n'importe ni
+  //     `ia_memory_service`, ni `elo_service`, ni calibration : la séparation
+  //     est tenue par ABSENCE D'IMPORT. Cet appel ne peut donc ni ajuster un
+  //     poids, ni un seuil, ni un ELO.
+  //
+  //  ⚠️ IL ABSORBE SES ERREURS : une lecture défaillante ne bloque pas le
+  //     démarrage — mais elle est SIGNALÉE (`derniereRestaurationEchouee`), et
+  //     le service refuse alors toute nouvelle opération plutôt que d'écraser
+  //     un historique illisible.
+  await PmuProvider.restaurerJournalRegularisations();
+  // ══════════════════════════════════════════════════════════════════════
   // ★ R21 §ELO — AMORÇAGE DE LA SURVEILLANCE AU DÉMARRAGE.
   //
   //  DEUX OPÉRATIONS, DANS CET ORDRE, ET LA RAISON DE CHACUNE :

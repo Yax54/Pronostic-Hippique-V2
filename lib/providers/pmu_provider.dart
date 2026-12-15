@@ -33,6 +33,13 @@ import '../services/enregistreur_verdict_gain_pmu.dart'
 // dans le moteur, qui n'est PAS le socle fermé surveillé par B-0 — importer le
 // moteur ne change donc pas la liste des neuf.
 import '../services/moteur_gain_pmu.dart' show VerdictGain;
+// ★ ARB-57.2 / RACCORDEMENT — canal de régularisation financière manuelle.
+//   Import ADDITIF : le provider ne fait que FOURNIR ses accès au service.
+//   Le service, lui, n'importe AUCUN service d'apprentissage (voir son
+//   en-tête) : le canal ne peut donc rien déclencher dans le gradient.
+import '../services/service_regularisation_ticket.dart'
+    show ServiceRegularisationTicket, AccesRegularisation;
+import '../services/regularisation_ticket.dart' show EtatFinancierTicket;
 import '../services/ia_memory_service.dart';
 import '../utils/type_pari_utils.dart'
     show estEtatSansPariRecommande, estTypeGagnantPlace;
@@ -1258,6 +1265,169 @@ class PmuProvider extends ChangeNotifier {
     }
     _etatFinancierDivergent.remove(id);
     return IssueEcritureGain.echec; // échec d'écriture, alignement PROUVÉ
+  }
+
+  /// ★ ARB-57.2 / RACCORDEMENT — APPLIQUER UNE RÉGULARISATION FINANCIÈRE.
+  ///
+  /// ── CE QUE CETTE MÉTHODE EST, ET CE QU'ELLE N'EST PAS ────────────────────
+  ///   Elle n'est PAS un second moteur, et elle n'est PAS une nouvelle règle
+  ///   financière. Le nouvel état lui est FOURNI, déjà calculé par
+  ///   `ServiceRegularisationTicket` à partir du verdict du moteur officiel
+  ///   B-3. Elle ne calcule RIEN.
+  ///
+  ///   Elle est le SEUL point d'écriture du canal « régularisation » — le même
+  ///   chemin que celui du verdict officiel : génération partagée, `copyWith`
+  ///   limité aux DEUX champs de montant, `_savePredictions()`, puis PREUVE par
+  ///   relecture du disque.
+  ///
+  /// ── POURQUOI ELLE N'ÉCRIT QUE DEUX CHAMPS ────────────────────────────────
+  ///   Uniquement `montantOfficielPmu` et `remboursementPmu`. Elle ne touche
+  ///   NI `montantGainManuel` (la saisie de l'utilisateur reste intacte),
+  ///   NI `decisionGainPmu` (une régularisation ne prend aucune décision),
+  ///   NI `montantGainManuelAvantDecision` (la trace reste),
+  ///   NI les sept champs B-1 (le verdict officiel n'est pas réécrit).
+  ///
+  ///   ⚠️ B1-T12 EST PRÉSERVÉ : ce canal ne contourne pas la règle du verdict
+  ///      officiel. Il est EXPLICITEMENT demandé par l'utilisateur, sur un
+  ///      ticket qu'il a désigné, après confirmation nommée — ce n'est pas un
+  ///      écrasement silencieux par un calcul automatique.
+  ///
+  /// Rend `true` UNIQUEMENT si le disque porte l'état demandé, lu après
+  /// `prefs.reload()`. Aucun `true` sans preuve.
+  Future<bool> appliquerRegularisationFinanciere(
+    String id,
+    double? montantOfficiel,
+    double? remboursement,
+  ) async {
+    // ⚠️ GARDE BLOQUANTE, identique aux autres canaux d'écriture financière.
+    if (_etatFinancierDivergent.contains(id)) return false;
+
+    invaliderPourDecisionFinanciere(id);
+    final maGeneration = _incrementerGenerationGainManuel(id);
+
+    final idx = _predictions.indexWhere((p) => p.id == id);
+    if (idx == -1) return false;
+
+    final avant = _predictions[idx];
+
+    // ══ PARTIE 1 — SYNCHRONE. AUCUN `await` DE LA LECTURE À L'AFFECTATION ══
+    final ecrit = avant.copyWith(
+      montantOfficielPmu: montantOfficiel,
+      remboursementPmu: remboursement,
+    );
+    _predictions[idx] = ecrit;
+    _versionMemoire++;
+    notifyListeners();
+    // ══ FIN DE LA PARTIE SYNCHRONE ═════════════════════════════════════════
+
+    final bool sauve = await _savePredictions();
+    if (!sauve) return false;
+
+    final issue = await _issueDepuisDisqueVerdict(id, maGeneration, ecrit);
+    return issue == IssueEcritureGain.confirme;
+  }
+
+  /// ★ ARB-57.2 / RACCORDEMENT — RELECTURE DE PREUVE d'un ticket.
+  ///
+  /// Lit `montantOfficielPmu` et `remboursementPmu` sur le DISQUE, après
+  /// `prefs.reload()` (sans quoi `SharedPreferences` répondrait depuis son
+  /// cache, qui peut porter une valeur que le support n'a pas).
+  ///
+  /// Rend `null` si le ticket est introuvable : l'absence n'est jamais
+  /// interprétée comme `0 €`.
+  Future<({double? montant, double? remboursement})?> relireFinancesTicket(
+      String id) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final raw = prefs.getStringList(_prefsKey) ?? [];
+      for (final s in raw) {
+        final map = jsonDecode(s) as Map<String, dynamic>;
+        if (map['id'] != id) continue;
+        return (
+          montant: (map['montantOfficielPmu'] as num?)?.toDouble(),
+          remboursement: (map['remboursementPmu'] as num?)?.toDouble(),
+        );
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lecture seule des prédictions, pour le canal de régularisation.
+  ///
+  /// Rend une liste NON MODIFIABLE : un consommateur extérieur ne peut pas
+  /// altérer l'état du provider par cette voie.
+  List<UserPrediction> get predictionsLectureSeule =>
+      List<UserPrediction>.unmodifiable(_predictions);
+
+  /// ★ ARB-57.2 / RACCORDEMENT — RÉFÉRENCE AU SERVICE DE RÉGULARISATION.
+  ///
+  /// Construit UNE fois, avec des accès qui pointent sur CE provider : c'est
+  /// ce qui garantit qu'il n'existe qu'un seul canal d'écriture, et qu'aucun
+  /// second chemin ne peut apparaître.
+  /// ★ ARB-57.2 — RESTAURATION DU JOURNAL AU DÉMARRAGE, SANS INSTANCE.
+  ///
+  /// Le service réel est porté par une instance de `PmuProvider` (il a besoin
+  /// de ses prédictions pour constater l'état des tickets). Or `main()` ne
+  /// connaît pas encore l'instance au moment où il initialise les services.
+  ///
+  /// ⚠️ CETTE MÉTHODE NE CRÉE AUCUN ÉTAT PARTAGÉ, ET ELLE N'ÉCRIT RIEN SUR LES
+  ///    TICKETS : elle lit le journal, puis examine les seules opérations
+  ///    interrompues. Elle utilise un `AccesRegularisation` en LECTURE SEULE,
+  ///    et un `ecrire` qui REFUSE toujours : une réparation ne réécrit jamais
+  ///    un ticket (elle CONSTATE). Si un ticket manque (parce que le provider
+  ///    n'a pas encore chargé ses prédictions), l'entrée sera vue comme
+  ///    ambiguë et laissée intacte — elle sera réexaminée à la prochaine
+  ///    ouverture d'un dialogue, où le provider, lui, est chargé.
+  ///
+  /// Rend `true` si le journal est lisible.
+  static Future<bool> restaurerJournalRegularisations() async {
+    try {
+      final diagnostic = ServiceRegularisationTicket(
+        acces: const AccesRegularisation(
+          // Aucune prédiction accessible ici : le constat sera repris plus
+          // tard, par l'instance qui, elle, les a. On ne fabrique donc RIEN.
+          predictions: _aucunePrediction,
+          ecrire: _regularisationSansEcriture,
+        ),
+      );
+      return await diagnostic.restaurerAuDemarrage();
+    } catch (_) {
+      // Une panne de stockage ne doit pas bloquer le démarrage.
+      return false;
+    }
+  }
+
+  static List<UserPrediction> _aucunePrediction() => const <UserPrediction>[];
+
+  /// Écriture REFUSÉE : une réparation CONSTATE, elle ne réécrit pas.
+  static Future<bool> _regularisationSansEcriture(
+          String id, EtatFinancierTicket nouveau) async =>
+      false;
+
+  ServiceRegularisationTicket? _serviceRegularisation;
+
+  ServiceRegularisationTicket get serviceRegularisation {
+    final existant = _serviceRegularisation;
+    if (existant != null) return existant;
+    final construit = ServiceRegularisationTicket(
+      acces: AccesRegularisation(
+        predictions: () => predictionsLectureSeule,
+        ecrire: (id, nouveau) => appliquerRegularisationFinanciere(
+          id,
+          nouveau.montantOfficielPmu,
+          nouveau.remboursementPmu,
+        ),
+        // ⚠️ AUCUNE relecture n'est fournie ici, et c'est volontaire : la
+        //    preuve est DÉJÀ faite par `appliquerRegularisationFinanciere`, qui
+        //    relit le disque après `reload()` et ne rend `true` que si l'état
+        //    demandé y est. Doubler cette preuve créerait deux vérités.
+      ),
+    );
+    _serviceRegularisation = construit;
+    return construit;
   }
 
   /// Vérifie que le ticket [id] porte réellement [montant] sur le DISQUE.
