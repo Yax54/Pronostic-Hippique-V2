@@ -513,6 +513,7 @@ MesureCourseProbabilites construireMesureCourse({
   required int effectifConserve,
   required String? arriveeGroupes,
   Map<String, double>? cotes,
+  Set<String>? cotesIllisibles,
   double beta = kArbA11Beta,
 }) {
   final DiagnosticProbabilites soft = diagnostiquerProbabilites(
@@ -567,6 +568,15 @@ MesureCourseProbabilites construireMesureCourse({
   //     numéro », « cote illisible », « cote non admissible », « probabilité
   //     absente ». Aucun de ces cas n'est un zéro, et aucun n'est confondu avec
   //     un autre.
+  //
+  //  ★★ PC-21 / §3.3 (15/12/2026) — ORDRE DES TESTS CORRIGÉ.
+  //     Avant : `cotes == null` → « aucune cote conservée » ; puis `cotes[n]`
+  //     manquant → « absente ». Une cote CONSERVÉE MAIS ILLISIBLE avait été
+  //     retirée de la table en amont, donc elle tombait dans « absente ».
+  //     Maintenant [cotesIllisibles] est consulté AVANT l'absence : une cause
+  //     de corruption n'est plus publiée comme une cause de non-collecte.
+  //     Les cinq états restent distincts et aucun n'est fusionné.
+  final Set<String> illisibles = cotesIllisibles ?? const <String>{};
   final Map<String, BeneficeNet> benef;
   if (cotes == null) {
     benef = <String, BeneficeNet>{
@@ -579,6 +589,10 @@ MesureCourseProbabilites construireMesureCourse({
         n: () {
           final double? cote = cotes[n];
           if (cote == null) {
+            // Le numéro est-il coté mais illisible, ou pas coté du tout ?
+            if (illisibles.contains(n)) {
+              return const BeneficeNet.indisponible(kMotifBeneficeCoteIllisible);
+            }
             return const BeneficeNet.indisponible(kMotifBeneficeCoteAbsente);
           }
           //   Un multiplicateur brut est nécessairement >= 1 : la mise est

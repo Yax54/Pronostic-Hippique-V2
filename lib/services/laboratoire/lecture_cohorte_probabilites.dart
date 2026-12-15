@@ -151,7 +151,7 @@ Future<LectureCohorte> lireCohorteProbabilites({
       //     cote absente pour un numéro précis : le premier rend toutes les
       //     espérances du motif « non conservée », le second ne concerne que
       //     le numéro.
-      final Map<String, double>? cotesT0 = _cotesT0DuContenu(c['contenu']);
+      final LectureCotesT0? cotesT0 = _cotesT0DuContenu(c['contenu']);
 
       mesures.add(construireMesureCourse(
         cleIdentite: ci is String ? ci : '',
@@ -160,7 +160,8 @@ Future<LectureCohorte> lireCohorteProbabilites({
         normalises: norm,
         effectifConserve: effectif,
         arriveeGroupes: c['arrivee_groupes'] as String?,
-        cotes: cotesT0,
+        cotes: cotesT0?.exploitables,
+        cotesIllisibles: cotesT0?.illisibles,
       ));
     }
 
@@ -190,9 +191,28 @@ Future<LectureCohorte> lireCohorteProbabilites({
 ///    faite que par [CoteT0.valeur], et une cote illisible est OMISE — elle
 ///    n'est jamais remplacée par une valeur de repli.
 ///
+/// ★★ PC-21 / §3.3 (15/12/2026) — FIN DE L'ASSIMILATION ILLISIBLE → ABSENTE.
+///
+///    Défaut mesuré : `cotes_t0` CONTIENT bien l'entrée du numéro, mais son
+///    texte n'est pas convertible. L'ancien code faisait `continue`, donc la
+///    clé disparaissait de la table rendue, et le consommateur
+///    (`construireMesureCourse`) produisait `cote_absente_pour_ce_numero`.
+///    Une donnée CORROMPUE était ainsi publiée comme une donnée JAMAIS
+///    COLLECTÉE — deux diagnostics opposés pour deux causes opposées.
+///
+///    Désormais la distinction est portée par [LectureCotesT0] :
+///      · `null`               → aucune cote conservée pour la course ;
+///      · `exploitables[num]`  → multiplicateur utilisable ;
+///      · `illisibles`         → le numéro EST coté, mais le texte ne se lit
+///                               pas ; il ne sera donc jamais rangé dans
+///                               « absente » par le consommateur.
+///
+///    Aucune valeur de repli n'est fabriquée, aucune cote n'est inventée : on
+///    cesse seulement de confondre deux causes d'indisponibilité.
+///
 /// ⚠️ Les DIVIDENDES officiels d'après-course (`cotesPmuParNumero`) ne sont
 ///    jamais lus ici : ce sont deux natures de données différentes.
-Map<String, double>? _cotesT0DuContenu(Object? contenu) {
+LectureCotesT0? _cotesT0DuContenu(Object? contenu) {
   if (contenu is! String || contenu.trim().isEmpty) return null;
   final Object? brut;
   try {
@@ -206,14 +226,59 @@ Map<String, double>? _cotesT0DuContenu(Object? contenu) {
   }
   final List<CoteT0>? cotes = InstantaneT0.lireCotesT0(brut);
   if (cotes == null) return null;
-  final Map<String, double> out = <String, double>{};
+  final Map<String, double> exploitables = <String, double>{};
+  final Set<String> illisibles = <String>{};
   for (final CoteT0 c in cotes) {
-    if (c.texte.isEmpty) continue;
-    final double? v = double.tryParse(c.texte.replaceAll(',', '.'));
-    if (v == null || v <= 0.0 || v > 999.0) continue;
-    out[c.numero] = v;
+    if (c.texte.trim().isEmpty) {
+      // ★★ §3.3 — TEXTE VIDE ≠ TEXTE ILLISIBLE.
+      //
+      //   `IaPronosticEngine` écrit une entrée `CoteT0` pour CHAQUE partant,
+      //   avec `texte: p.cote`. Un texte vide signifie donc que le PMU n'a
+      //   fourni AUCUNE cote pour ce numéro à T₀ : c'est une cote ABSENTE,
+      //   et le consommateur doit publier `cote_absente_pour_ce_numero`.
+      //   La classer « illisible » reviendrait à inventer une corruption.
+      continue;
+    }
+    final double? v = double.tryParse(
+      c.texte.trim().replaceAll(',', '.').replaceAll(' ', ''),
+    );
+    if (v == null || v.isNaN || v.isInfinite || v <= 0.0 || v > 999.0) {
+      // Le PMU a bien publié un texte, mais il n'est pas un multiplicateur
+      // exploitable (lettres, valeur nulle, hors bornes). LA cote existe :
+      // elle est ILLISIBLE. Ce n'est pas la même cause que l'absence.
+      illisibles.add(c.numero);
+      continue;
+    }
+    exploitables[c.numero] = v;
   }
-  return out;
+  return LectureCotesT0(exploitables: exploitables, illisibles: illisibles);
+}
+
+/// ★★ PC-21 / §3.3 — Résultat du décodage des cotes d'une course.
+///
+/// Trois états, et seulement trois :
+///   · [LectureCotesT0] absent (`null`)      → aucune cote conservée ;
+///   · numéro dans [illisibles]             → cote conservée mais illisible ;
+///   · numéro dans [exploitables]           → cote exploitable.
+/// Un numéro absent des deux ensembles n'est jamais coté : il relève du motif
+/// « absente pour ce numéro ».
+class LectureCotesT0 {
+  const LectureCotesT0({
+    required this.exploitables,
+    required this.illisibles,
+  });
+
+  /// Numéro → multiplicateur brut effectivement lisible.
+  final Map<String, double> exploitables;
+
+  /// Numéros dont une cote est CONSERVÉE mais illisible.
+  final Set<String> illisibles;
+
+  /// Vrai si le numéro est coté mais que son texte ne se lit pas.
+  bool estIllisible(String numero) => illisibles.contains(numero);
+
+  /// Vrai si la course ne porte aucune cote exploitable ET aucune illisible.
+  bool get estVide => exploitables.isEmpty && illisibles.isEmpty;
 }
 
 /// Regroupe `id_pronostic_initial → (numero → valeur)`.

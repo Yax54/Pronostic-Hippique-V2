@@ -231,15 +231,39 @@ void main() {
       expect(b.motif, kMotifBeneficeCoteAbsente, reason: 'n° $n');
       expect(b.valeur, isNull, reason: 'jamais un zéro');
     }
-    // Le n° 3 a une cote conservée mais VIDE : il n'est pas « absent » de la
-    // conservation, il est absent en tant que valeur.
+    //   ★★ PC-21 / §3.3 — LE N° 3 A UNE COTE À T₀ MAIS SON TEXTE EST VIDE.
+    //
+    //   ⚠️ `IaPronosticEngine` écrit une entrée `CoteT0` pour CHAQUE partant,
+    //      avec `texte: p.cote`. Un texte vide signifie donc que le PMU n'a
+    //      fourni AUCUNE cote à T₀ : c'est une ABSENCE, pas une corruption.
+    //      Le confondre avec « illisible » inventerait un défaut de lecture.
     expect(m.beneficeNet['3']!.estDisponible, isFalse);
+    expect(
+      m.beneficeNet['3']!.motif,
+      kMotifBeneficeCoteAbsente,
+      reason: 'texte vide à T₀ = cote non fournie par le PMU, donc ABSENTE',
+    );
+    expect(m.beneficeNet['3']!.valeur, isNull,
+        reason: 'aucune valeur de repli n\'est inventée');
 
     // ── 4. L'agrégat COMPTE en chevaux ──────────────────────────────────────
     expect(d.nbEsperancesExploitables, 2);
     expect(d.nbEsperancesNonExploitables, 6,
         reason: '8 partants − 2 exploitables');
-    expect(d.motifsEsperanceExclusion[kMotifBeneficeCoteAbsente], 6);
+    expect(d.motifsEsperanceExclusion[kMotifBeneficeCoteAbsente], 6,
+        reason: 'numéros 1, 3, 4, 5, 6, 7 : aucun texte de cote à T₀');
+    expect(
+      d.motifsEsperanceExclusion.containsKey(kMotifBeneficeCoteIllisible),
+      isFalse,
+      reason: 'aucune cote CORROMPUE dans ce jeu : le motif illisible ne doit '
+          'pas apparaître (preuve de non-assimilation dans l\'autre sens)',
+    );
+    expect(
+      d.motifsEsperanceExclusion[kMotifBeneficeCoteNonConservee] ?? 0,
+      0,
+      reason: 'la course PORTE une structure de cotes : '
+          'aucun motif global ne doit apparaître',
+    );
 
     // ── 5. La mesure SPORTIVE reste valide : l'exclusion d'une cote ne
     //      supprime ni la distribution de victoire, ni la course elle-même.
@@ -295,6 +319,94 @@ void main() {
     //   Et la cote n\'est PAS inventée depuis le score : le n° 2 avait une cote
     //   à T₀, elle n\'est plus lisible, elle n\'est donc pas restituée.
     expect(d.lignes.single.beneficeNet['2']!.estDisponible, isFalse);
+  });
+
+  test('PC21-R4 — une cote CONSERVÉE mais ILLISIBLE n\'est jamais « absente »',
+      () async {
+    //   ★★ PC-21 / §3.3 — CONTRE-ÉPREUVE OBLIGATOIRE.
+    //
+    //   Sans ce test, un lecteur qui ne produirait JAMAIS
+    //   `cote_conservee_illisible` passerait toute la suite : R1 ne vérifie que
+    //   l'absence, R2 que le motif global. On écrit donc ici une cote dont le
+    //   TEXTE EXISTE mais n'est pas convertible.
+    //
+    //   ⚠️ La valeur est écrite DANS `cotes_t0` après capture, sans passer par
+    //      `ZtPartant` : on simule ainsi une cote réellement collectée auprès
+    //      du PMU dont le texte s'est révélé inexploitable. C'est la seule
+    //      façon de distinguer « le PMU n'a rien envoyé » (texte vide) de
+    //      « le PMU a envoyé quelque chose d'illisible » (texte non numérique).
+    final ZtCourse c = _course(const <int, String>{2: '7,5', 4: '150'});
+    final String idPi = await capturerA(c);
+
+    final List<Map<String, Object?>> lu = await depot()
+        .requeteBruteParametree(
+            'SELECT contenu FROM c56_pronostic_initial WHERE id IN (?)',
+            <Object?>[idPi]);
+    final Map<String, Object?> contenu =
+        (jsonDecode(lu.first['contenu'] as String) as Map)
+            .cast<String, Object?>();
+    final Object? cotesBrutes = contenu['cotes_t0'];
+    expect(cotesBrutes, isA<Map>(), reason: 'témoin : la structure existe');
+    final Map<String, Object?> cotesT0 =
+        (cotesBrutes! as Map).cast<String, Object?>();
+    final List<Object?> valeurs =
+        (cotesT0['valeurs']! as List<Object?>).toList();
+    //   On remplace le texte du n° 4 par une chaîne NON NUMÉRIQUE : la cote a
+    //   bien été collectée (elle est présente), mais elle est illisible.
+    bool remplace = false;
+    for (int i = 0; i < valeurs.length; i++) {
+      final Map<String, Object?> e =
+          (valeurs[i]! as Map).cast<String, Object?>();
+      if (e['numero'] == '4') {
+        e['cote'] = 'NON_LISIBLE';
+        valeurs[i] = e;
+        remplace = true;
+      }
+    }
+    expect(remplace, isTrue, reason: 'témoin : le n° 4 est bien dans cotes_t0');
+    cotesT0['valeurs'] = valeurs;
+    contenu['cotes_t0'] = cotesT0;
+    await depot().requeteBruteParametree(
+      'UPDATE c56_pronostic_initial SET contenu = ? WHERE id = ?',
+      <Object?>[jsonEncode(contenu), idPi],
+    );
+
+    final LectureCohorte lecture =
+        await lireCohorteProbabilites(depot: depot());
+    expect(lecture.estDisponible, isTrue,
+        reason: 'motif: ${lecture.motifIndisponibilite}');
+    final DiagnosticCohorte d = lecture.cohorte!;
+    final MesureCourseProbabilites m = d.lignes.single;
+
+    //   ① La cote exploitable reste exploitable.
+    expect(m.beneficeNet['2']!.estDisponible, isTrue,
+        reason: '${m.beneficeNet['2']!.motif}');
+
+    //   ② La cote corrompue est déclarée ILLISIBLE, jamais absente.
+    final BeneficeNet b4 = m.beneficeNet['4']!;
+    expect(b4.estDisponible, isFalse,
+        reason: 'une cote illisible n\'est pas exploitable');
+    expect(b4.motif, kMotifBeneficeCoteIllisible,
+        reason: 'la cote EXISTE et son texte est inexploitable : '
+            'c\'est le motif illisible, pas le motif absent');
+    expect(b4.motif, isNot(kMotifBeneficeCoteAbsente),
+        reason: 'l\'assimilation illisible → absente est ce qui est corrigé');
+    expect(b4.valeur, isNull, reason: 'aucune valeur inventée');
+
+    //   ③ Les numéros réellement non fournis restent ABSENTS.
+    for (final String n in <String>['1', '3', '5', '6', '7', '8']) {
+      expect(m.beneficeNet[n]!.motif, kMotifBeneficeCoteAbsente,
+          reason: 'n° $n : aucun texte de cote à T₀');
+    }
+
+    //   ④ L'agrégat compte les deux causes SÉPARÉMENT, et le total reste
+    //      cohérent : 8 partants, 1 exploitable, 1 illisible, 6 absents.
+    expect(d.nbEsperancesExploitables, 1);
+    expect(d.nbEsperancesNonExploitables, 7);
+    expect(d.motifsEsperanceExclusion[kMotifBeneficeCoteIllisible], 1,
+        reason: 'le n° 4, et lui seul');
+    expect(d.motifsEsperanceExclusion[kMotifBeneficeCoteAbsente], 6,
+        reason: 'les 6 numéros sans aucun texte');
   });
 
   test('PC21-R3 — le lecteur ne lit JAMAIS les dividendes officiels', () async {
