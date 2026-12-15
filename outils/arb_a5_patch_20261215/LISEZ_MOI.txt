@@ -1,0 +1,16 @@
+ARB-A5 — critère « discipline » : libellé et description corrigés. AUCUNE formule modifiée.
+
+État : NON APPLIQUÉ sur main. Conservé ici à part de la mission mathématique du 15/12/2026, comme demandé.
+
+Contenu du patch (2 fichiers) :
+  lib/widgets/ia/ia_tab_methodologie.dart   carte J : « Vitesse/Discipline » -> « Record sur la distance » + description exacte ;
+                                            libellé du diagnostic : 'Discipline' -> 'Record/dist.'
+  lib/services/ia_pronostic_engine.dart     27 lignes de COMMENTAIRE avant _scoreDisciplineCompatibilite ; aucune ligne de code.
+
+Contrôles faits le 15/12/2026 :
+  dart analyze sur les 2 fichiers : No issues found
+  flutter test test/audit/e8_absence_de_derive_test.dart (seul test qui importe ia_tab_methodologie.dart) : +7, All tests passed
+  aucune suite globale Flutter n'a été lancée (interdite dans cette mission)
+
+Appliquer :  git apply outils/arb_a5_patch_20261215/ARB_A5_libelle_discipline.patch
+Reste à corriger, hors de ce patch : lib/screens/ia_perf_secondary_widgets.dart l. 34 ('discipline': 'Compatibilité').
