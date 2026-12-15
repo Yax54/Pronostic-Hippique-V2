@@ -637,18 +637,35 @@ class IaPersonalityService extends ChangeNotifier {
   }
 
   /// Message bulle contextuelle (affiché dans l'overlay)
+  ///
+  /// ★ PC-15 / BL2-A21 — CHAÎNE D'ATTEINTE RÉTABLIE POUR `messageMatin`.
+  ///   Chemin complet, vérifié : `HomeScreen.initState` →
+  ///   `_declencherBulleMatinale()` (minuteur 2 s) → `_afficherBulleMatinale()`
+  ///   → `messageBulle(...)` → `IaBubbleOverlayState.afficher()`, dont
+  ///   l'overlay est monté à la racine (`main.dart` : `home: IaBubbleOverlay(
+  ///   child: const MainNavigation())`). Le chemin était donc EFFECTIF, mais
+  ///   `messageMatin` n'y était atteint que pour `heure < 10` **strictement**.
+  ///   Entre 10 h et 14 h, la branche intermédiaire exigeait en plus
+  ///   `courseDuJour != null` : sans conseil du jour, l'appel tombait dans la
+  ///   branche générique et AUCUN message du matin n'était produit (plage
+  ///   muette de 4 h sur 24, ≈ 46 % de la plage 7 h→20 h où l'utilisateur
+  ///   ouvre l'application). La fenêtre du matin s'arrête désormais à
+  ///   `heure < 14` — borne déjà présente dans le code, aucune valeur
+  ///   nouvelle n'est introduite ; la branche « course qui se profile » ne
+  ///   s'applique plus qu'aux journées où un conseil existe.
   String messageBulle({
     String nomUtilisateur = '',
     int nbCourses = 0,
     String? courseDuJour,
   }) {
     final heure = DateTime.now().hour;
-    if (heure < 10) {
+    if (heure < 14) {
+      // Le matin et le début d'après-midi : bonjour personnalisé.
       return messageMatin(nomUtilisateur, nbCourses);
-    } else if (heure < 14 && courseDuJour != null) {
-      return '🏇 $courseDuJour se profile — c\'est là que je sens quelque chose de bon.';
     } else if (heure >= 20) {
       return '📊 La journée touche à sa fin. Pense à lancer l\'analyse pour que j\'apprenne de ces courses.';
+    } else if (courseDuJour != null) {
+      return '🏇 $courseDuJour se profile — c\'est là que je sens quelque chose de bon.';
     } else {
       return '💡 Consultez mes pronostics avant de miser — quelques courses intéressantes aujourd\'hui.';
     }

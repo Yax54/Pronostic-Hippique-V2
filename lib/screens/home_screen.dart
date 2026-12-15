@@ -771,9 +771,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final messageConseil = await AlertService.instance.verifierCoursesConseilIA(reunions);
 
     // Message bulle principal de l'IA
+    // ★ PC-15 / BL2-A21 — RACCORDEMENT MANQUANT COMBLÉ.
+    //   `messageMatin()` accepte un prénom d'utilisateur, mais `messageBulle()`
+    //   n'était appelé qu'avec `nbCourses` et `courseDuJour` : son paramètre
+    //   `nomUtilisateur` gardait sa valeur par défaut `''`, et `messageMatin`
+    //   retombait donc TOUJOURS sur `prenom = 'toi'`. Le message du matin
+    //   n'était donc jamais personnalisé alors que le prénom est déjà
+    //   disponible ici (`svc.prenom`, alimenté par `ia_prenom`, défaut
+    //   'Aria'). Aucun nouveau système de messages : on transmet le prénom
+    //   existant. Le type reste `info` (donc soumis au cooldown 30 min déjà
+    //   en place dans `IaBubbleOverlayState._afficher`).
     final message = svc.messageBulle(
-      nbCourses:    nbCourses,
-      courseDuJour: conseil.course?.nom,
+      nomUtilisateur: svc.prenom,
+      nbCourses:       nbCourses,
+      courseDuJour:    conseil.course?.nom,
     );
     IaBubbleOverlayState.afficher(message);
 
