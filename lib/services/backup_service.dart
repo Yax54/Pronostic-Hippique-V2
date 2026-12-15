@@ -749,6 +749,22 @@ class BackupService {
   // OBLIGATOIRE : non recalculable (données saisies manuellement par l'utilisateur)
   static const _keysLaboIA = [
     'simulation_candidates_v1', // Pistes Labo IA (SimulationCandidateService)
+    // ★ PC-15 / BL2-A05 — ÉTAT DU LABORATOIRE (`SimulationScreen._kEtatLabo`,
+    //   `simulation_screen.dart:142`). Il était sauvegardé nulle part : les
+    //   réglages expérimentaux du Laboratoire (multiplicateurs, critères
+    //   actifs, discipline, période) disparaissaient à chaque restauration,
+    //   alors que les PISTES enregistrées, elles, revenaient — incohérence
+    //   visible par l'utilisateur.
+    //
+    //   PÉRIMÈTRE : ce sont les paramètres EXPÉRIMENTAUX du Laboratoire, pas
+    //   les paramètres de production. Aucun poids, aucun seuil, aucun
+    //   coefficient d'apprentissage n'est concerné. La neutralité à 1,00 et
+    //   les scénarios 1,40 / 1,30 / 0,00 restent inchangés.
+    //
+    //   OBLIGATOIRE comme les pistes : non recalculable (saisie manuelle).
+    //   Rétrocompatibilité : absent d'un ancien backup → la clé reste absente,
+    //   le Laboratoire repart de son état par défaut, sans crash.
+    'labo_ia_etat_v1', // État du Laboratoire IA (SimulationScreen)
   ];
 
   // 📊 Cache Audit — résultats pré-calculés des 4 onglets Audit

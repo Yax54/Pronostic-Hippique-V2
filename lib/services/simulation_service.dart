@@ -51,6 +51,68 @@ class SimulationService {
     }).toList();
   }
 
+  /// ★ PC-15 / BL2-A07 — DIAGNOSTIC MESURÉ DE L'INACTIVITÉ D'UN CRITÈRE.
+  ///
+  /// AVANT : `simulation_screen.dart` portait un tableau `_critersInactifs`
+  /// CODÉ EN DUR, avec des motifs arbitraires — dont deux FAUX
+  /// (`pd` « non alimenté » et `rp` « fallback 50 » alors que ces critères
+  /// sont bel et bien alimentés). Un critère constant n'est pas pour autant
+  /// un critère non alimenté : la cause doit être MESURÉE, pas supposée.
+  ///
+  /// Ici, la cause est établie sur les observations réelles, dans cet ordre :
+  ///   1. EFFECTIF INSUFFISANT — moins de 10 observations : rien ne permet de
+  ///      se prononcer (on ne dit PAS « non alimenté »).
+  ///   2. NON ALIMENTÉ — aucune observation portant ce critère n'existe.
+  ///   3. CONSTANT — le critère est alimenté mais sa dispersion est nulle
+  ///      (σ = 0) : il ne discrimine aucun cheval.
+  ///   4. DISPERSION FAIBLE — alimenté, dispersé, mais σ < 2.0 : sous le
+  ///      seuil de sélection des critères exploitables.
+  ///
+  /// Aucune formule de production n'est touchée : on ne fait que LIRE.
+  /// Retourne `{ clé courte : motif mesuré }` pour tous les critères qui ne
+  /// sont pas retenus comme exploitables.
+  Map<String, String> diagnosticCriteresNonRetenus() {
+    final pronostics = IaMemoryService.instance.pronostics;
+    final Map<String, List<double>> vect = {
+      for (final k in kCleCourtVersLong.keys) k: <double>[],
+    };
+    int nbPronosticsPorteurs = 0;
+    for (final p in pronostics) {
+      bool porteur = false;
+      for (final sc in p.scoresCriteres.values) {
+        porteur = true;
+        final m = sc.toMap();
+        for (final k in kCleCourtVersLong.keys) {
+          final v = m[k];
+          if (v != null) vect[k]!.add(v);
+        }
+      }
+      if (porteur) nbPronosticsPorteurs++;
+    }
+
+    final Map<String, String> motifs = <String, String>{};
+    for (final k in kCleCourtVersLong.keys) {
+      final vals = vect[k]!;
+      final String? motif;
+      if (vals.isEmpty) {
+        motif = nbPronosticsPorteurs == 0
+            ? 'Aucun pronostic avec scores : cause non mesurable'
+            : 'Non alimenté : aucune valeur mesurée';
+      } else if (vals.length < 10) {
+        motif = 'Effectif insuffisant : ${vals.length} valeur(s) mesurée(s)';
+      } else if (_sigma(vals) == 0.0) {
+        motif = 'Constant : ${vals.length} valeur(s), dispersion nulle';
+      } else if (_sigma(vals) < _seuilSigma) {
+        motif = 'Dispersion faible : σ = ${_sigma(vals).toStringAsFixed(2)} '
+            'sur ${vals.length} valeur(s)';
+      } else {
+        motif = null; // exploitable
+      }
+      if (motif != null) motifs[k] = motif;
+    }
+    return motifs;
+  }
+
   // ── Simuler ───────────────────────────────────────────────────────────────
   /// Lance une simulation complète et retourne le résultat.
   /// NE MODIFIE RIEN dans IaMemoryService.
@@ -62,7 +124,28 @@ class SimulationService {
     final il7j       = maintenant.subtract(const Duration(days: 7));
 
     // 1. Filtrer pronostics avec résultats réels + discipline
-    final tous = svc.pronostics
+    //
+    //  ★ PC-15 / BL2-A06 — PROFONDEUR RÉELLE, PAS LA SEULE FENÊTRE VIVE.
+    //
+    //    Avant : `svc.pronostics` ne contient que la fenêtre vive (600 fiches
+    //    au plus, `_maxPronostics = 600`). Le Laboratoire annonçait donc une
+    //    profondeur qui n'était pas la sienne : au-delà de la 600ᵉ course,
+    //    « 30 jours » et « 7 jours » portaient sur une tranche glissante, alors
+    //    que les pronostics à résultat officiel sont CONSERVÉS SANS LIMITE
+    //    (règle de purge : 90 jours seulement pour ceux SANS résultat).
+    //
+    //    Après : `historiqueCompletAvecResultat` — même contrat que les quatre
+    //    autres consommateurs déjà raccordés (ROI/Value, calendrier, profil,
+    //    gains). Il est construit par la MÊME règle : fenêtre vive prioritaire,
+    //    archive retenue seulement si sa `courseKey` est absente de la fenêtre
+    //    vive (dédoublonnage strict), seules les entrées AVEC résultat officiel.
+    //    Aucune date, aucun score, aucun poids n'est recalculé.
+    //
+    //    ⚠️ Ce getter n'est lu par AUCUN mécanisme d'apprentissage : le gradient,
+    //    les seuils et la calibration continuent de lire `pronosticsAvecResultat`.
+    //    Le Laboratoire ne modifie rien (isolation inchangée) ; les trois modes
+    //    d'analyse et les filtres temporels (30 j / 7 j) sont inchangés.
+    final tous = svc.historiqueCompletAvecResultat
         .where((p) => p.resultatsReels &&
                       p.arriveeReelle != null &&
                       p.arriveeReelle!.isNotEmpty &&

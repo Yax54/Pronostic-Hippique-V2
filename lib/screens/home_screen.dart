@@ -386,8 +386,20 @@ class _HomeScreenState extends State<HomeScreen> {
         final diff = today.difference(DateTime(r.date.year, r.date.month, r.date.day)).inDays;
         return diff >= 8 && diff <= 14 && r.nbAvecResultat > 0;
       }).toList();
-      if (r7.isNotEmpty) taux7j = r7.fold(0.0, (s, r) => s + r.tauxGagnant) / r7.length / 100;
-      if (rP.isNotEmpty) taux7jPrecedent = rP.fold(0.0, (s, r) => s + r.tauxGagnant) / rP.length / 100;
+      // ★ PC-15 / BL2-A14 — TAUX GLOBAL, PAS MOYENNE DES TAUX JOURNALIERS.
+      //   L'ancien calcul `fold(tauxGagnant) / n / 100` faisait la moyenne NON
+      //   PONDÉRÉE des taux journalistiers : une journée à 1 course pèse autant
+      //   qu'une journée à 10 courses. Le taux affiché est celui du critère
+      //   « favori IA classé 1er » (tauxGagnant du RapportJournalier), donc son
+      //   numérateur et son dénominateur authentiques s'agrègent :
+      //   Σ favoriGagnant / Σ nbAvecResultat. Aucune autre définition de réussite
+      //   n'est mélangée ici (ni TOP3, ni TOP5, ni pari conseillé).
+      final int nb7 = r7.fold(0, (s, r) => s + r.nbAvecResultat);
+      final int g7 = r7.fold(0, (s, r) => s + r.favoriGagnant);
+      if (nb7 > 0) taux7j = g7 / nb7;
+      final int nbP = rP.fold(0, (s, r) => s + r.nbAvecResultat);
+      final int gP = rP.fold(0, (s, r) => s + r.favoriGagnant);
+      if (nbP > 0) taux7jPrecedent = gP / nbP;
     } catch (_) {}
 
     // ── Discipline forte 14j ──────────────────────────────────────────────
@@ -398,21 +410,33 @@ class _HomeScreenState extends State<HomeScreen> {
             && r.parDiscipline.isNotEmpty;
       }).toList();
       if (r14.isNotEmpty) {
-        final tauxDisc = <String, List<double>>{};
+        // ★ PC-15 / BL2-A14 — MÊME DÉFAUT corrigé ici : la discipline « forte »
+        //   était désignée par la moyenne NON PONDÉRÉE des taux journaliers de
+        //   la discipline (une journée à 1 course pesait comme une journée à 10).
+        //   On agrège désormais les observations authentiques de la discipline :
+        //   Σ favoriGagnant / Σ nbCourses, sur les seules journées de la fenêtre.
+        final numDisc = <String, int>{};
+        final denDisc = <String, int>{};
         for (final r in r14) {
           for (final d in r.parDiscipline) {
             if (d.discipline.isNotEmpty && d.nbCourses > 0) {
-              tauxDisc.putIfAbsent(d.discipline, () => []).add(d.tauxGagnant);
+              numDisc[d.discipline] = (numDisc[d.discipline] ?? 0) + d.favoriGagnant;
+              denDisc[d.discipline] = (denDisc[d.discipline] ?? 0) + d.nbCourses;
             }
           }
         }
-        if (tauxDisc.isNotEmpty) {
-          meilleureDiscipline = tauxDisc.entries
-              .reduce((a, b) {
-                final mA = a.value.reduce((x, y) => x + y) / a.value.length;
-                final mB = b.value.reduce((x, y) => x + y) / b.value.length;
-                return mA > mB ? a : b;
-              }).key;
+        if (denDisc.isNotEmpty) {
+          String? meilleure;
+          double meilleurTaux = -1.0;
+          for (final e in denDisc.entries) {
+            if (e.value <= 0) continue;
+            final t = (numDisc[e.key] ?? 0) / e.value;
+            if (t > meilleurTaux) {
+              meilleurTaux = t;
+              meilleure = e.key;
+            }
+          }
+          if (meilleure != null) meilleureDiscipline = meilleure;
         }
       }
     } catch (_) {}
@@ -425,22 +449,33 @@ class _HomeScreenState extends State<HomeScreen> {
             && r.parTypePari.isNotEmpty;
       }).toList();
       if (r14.isNotEmpty) {
-        final tauxType = <String, List<double>>{};
+        // ★ PC-15 / BL2-A14 — MÊME DÉFAUT corrigé : le type de pari était
+        //   classé par moyenne NON PONDÉRÉE des taux journaliers. On agrège
+        //   les observations authentiques : Σ nbFavoriGagnant / Σ nbPronostiques.
+        final numType = <String, int>{};
+        final denType = <String, int>{};
         for (final r in r14) {
           for (final tp in r.parTypePari) {
             if (tp.typePari.isNotEmpty && tp.nbPronostiques > 0) {
-              tauxType.putIfAbsent(tp.typePari, () => []).add(tp.tauxGagnant);
+              numType[tp.typePari] =
+                  (numType[tp.typePari] ?? 0) + tp.nbFavoriGagnant;
+              denType[tp.typePari] =
+                  (denType[tp.typePari] ?? 0) + tp.nbPronostiques;
             }
           }
         }
-        if (tauxType.isNotEmpty) {
-          final sorted = tauxType.entries.toList()
-            ..sort((a, b) {
-              final mA = a.value.reduce((x, y) => x + y) / a.value.length;
-              final mB = b.value.reduce((x, y) => x + y) / b.value.length;
-              return mB.compareTo(mA);
-            });
-          typePariStable = sorted.first.key;
+        if (denType.isNotEmpty) {
+          String? meilleur;
+          double meilleurTaux = -1.0;
+          for (final e in denType.entries) {
+            if (e.value <= 0) continue;
+            final t = (numType[e.key] ?? 0) / e.value;
+            if (t > meilleurTaux) {
+              meilleurTaux = t;
+              meilleur = e.key;
+            }
+          }
+          typePariStable = meilleur;
         }
       }
     } catch (_) {}

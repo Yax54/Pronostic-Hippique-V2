@@ -74,14 +74,17 @@ const _presets = [
       {'f': 1.40, 'hp': 1.30, 'g': 0.60, 'dv': 0.70}),
 ];
 
-// Critères inactifs connus avec leurs raisons
-const _critersInactifs = <String, String>{
-  'tr':  'Terrain : données insuffisantes',
-  'rp':  'Repos : fallback 50',
-  'mc':  'Mouvement cote : historique absent',
-  'pd':  'Place départ : non alimenté',
-  'r':   'Record : non exploitable',
-};
+// ★ PC-15 / BL2-A07 — PLUS DE MOTIFS CODÉS EN DUR.
+//
+//   Ce tableau portait cinq motifs ARBITRAIRES, dont deux FAUX :
+//   `pd` était déclaré « non alimenté » et `rp` « fallback 50 » alors que
+//   ces deux critères sont bel et bien alimentés. Un critère constant n'est
+//   pas pour autant un critère non alimenté.
+//
+//   La cause de non-sélection est désormais MESURÉE sur les observations
+//   réelles par `SimulationService.instance.diagnosticCriteresNonRetenus()`
+//   (effectif insuffisant / non alimenté / constant / dispersion faible).
+//   Aucune formule de production n'est modifiée.
 
 // ══════════════════════════════════════════════════════════════════════════
 //  SimulationScreen
@@ -1129,11 +1132,13 @@ class _SimulationScreenState extends State<SimulationScreen> {
 
   // ── Critères inactifs (repliable) ★ v10.32 ────────────────────────────────
   Widget _buildCriteresInactifs() {
-    final inactifs = _critersInactifs.entries
+    // ★ PC-15 / BL2-A07 — motifs MESURÉS, plus codés en dur.
+    final Map<String, String> mesure =
+        SimulationService.instance.diagnosticCriteresNonRetenus();
+    final inactifs = mesure.entries
         .where((e) => !_tousLesCriters.contains(e.key))
         .toList();
 
-    // Ajoute aussi les critères vivants non proposés dans l'interface (trop rares)
     if (inactifs.isEmpty) return const SizedBox.shrink();
 
     return Column(
