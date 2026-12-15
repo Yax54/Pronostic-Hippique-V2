@@ -1,7 +1,7 @@
 # REGISTRE DE SUIVI DES CORRECTIONS — ÉTAT RÉEL
 
-**Dernière mise à jour** : 14 décembre 2026
-**Commit courant** : `9a97ac7` (RM-05)
+**Dernière mise à jour** : 15 décembre 2026
+**Commit courant** : `9ddf741` (`main` == `origin/main`, vérifié)
 **Branche** : `main` (unique)
 **Suite globale de référence** : `50cff50` — `EXIT=0`, `+6254 ~1`, **0 échec**,
 journal 14 035 640 octets, 142 196 lignes, SHA-256
@@ -11,6 +11,94 @@ Légende : ✅ terminé et vérifié · 🔄 en cours · ⬜ préparé/autorisé
 · ⛔ bloqué (raison indiquée)
 
 ---
+
+## A bis. SÉCURISATION — ÉTAT AU 15/12/2026, `9ddf741`
+
+### A bis.1 Ce qui est sauvegardé SUR GITHUB
+
+`Yax54/Pronostic-Hippique-V2`, branche `main`, HEAD `9ddf7410b3be3a590b67806b8663b78cfae348cf`.
+`git rev-parse HEAD` == `git rev-parse origin/main` : **égalité vérifiée**.
+
+| Élément | Sur GitHub ? |
+|---|---|
+| Code source (**1 662 fichiers suivis**) | **oui** |
+| Historique complet (**47 commits** depuis `20f0797`) | **oui** |
+| Documentation et rapports du dépôt (`docs/`) | **oui** |
+| Formules et variantes mathématiques (`lib/services/recherche/`) | **oui** |
+| Modules du Laboratoire (`lib/services/laboratoire/`) | **oui** |
+| Témoins et gardes (`test/`) | **oui** |
+| Journaux de preuve V6/ARB-A11 entrés au dépôt (`c1af0f8`) | **oui** |
+
+### A bis.2 Ce qui n'est PAS sur GitHub — et n'a pas à y être
+
+| Élément | Volume | Nature |
+|---|---|---|
+| `/home/user/recherche_math/corpus/brut` | 5 520 fichiers, 346 Mo | corpus brut PMU, **irremplaçable** (collecte datée) |
+| `/home/user/recherche_math/corpus/admissible` | 5 301 fichiers, 343 Mo | corpus préparé |
+| `/home/user/recherche_math/corpus/rapports` | 2 614 fichiers, 18 Mo | rapports PMU |
+| `/home/user/recherche_math/corpus/temoin_avant_course` | 58 fichiers, 7,7 Mo | **seule preuve avant-course disponible** |
+| `/home/user/recherche_math/corpus/extraits` | 4 fichiers, 53 Mo | extraits |
+| `/home/user/recherche_math/resultats` | 22 journaux | résultats expérimentaux |
+| `/home/user/recherche_math/scripts` | 23 scripts | scripts Fable 5.2 |
+| `/home/user/expertise_globale_20261212` | 13 fichiers | rapports d'expertise et errata |
+| `/home/user/archive_chatgpt` | 5 298 fichiers, 255 Mo | recherches Fable 5.2 |
+
+### A bis.3 Ce qui dispose d'une VRAIE sauvegarde indépendante
+
+**Une seule chose, et elle est créée ce jour** : `RECUP_PRIVEE_hors_GitHub_9ddf741.tar.gz`
+(404 Mo, 17 523 entrées) contenant `recherche_math`, `expertise_globale_20261212`,
+`archive_chatgpt`, `sauvegarde_integrale_20261213`.
+
+SHA-256 : `40bab1e9d7c31b72e51caa1a62f6c2ed0f6f485cc57922670268a1206ad2da60`
+
+⚠️ **EFFET DE BORD À CONNAÎTRE** : cette archive est, à cet instant, un fichier
+**unique** sur le même disque que son contenu. Ce n'est donc PAS encore une
+sauvegarde indépendante au sens strict — c'est un **paquet prêt au transfert**.
+Elle ne le devient qu'une fois **téléchargée hors de cet environnement** par
+l'utilisateur. Tant que ce transfert n'a pas eu lieu, la seule copie de
+`recherche_math` reste celle du disque de travail.
+
+### A bis.4 Vérifications d'intégrité exécutées ce jour
+
+| Inventaire | Fichiers | Résultat |
+|---|---|---|
+| `INVENTAIRE_RECHERCHE_MATH.sha256` | 13 343 | `sha256sum -c` → **EXIT=0, aucun écart** |
+| `INVENTAIRE_EXPERTISE.sha256` | 13 | **EXIT=0** |
+| `INVENTAIRE_SCRIPTS_INTERVENTION.sha256` | 26 | **EXIT=0** |
+| `INVENTAIRE_VERROU.sha256` | 3 | **EXIT=0** |
+| `INVENTAIRE_BUNDLES.sha256` | 14 | **EXIT=0** |
+| `INVENTAIRE_DEPOT.sha256` (sauvegarde du 13/12) | 1 538 | **dépassé** — le dépôt compte 1 662 fichiers |
+
+### A bis.5 Actualisation (et non reprise) de l'inventaire du dépôt
+
+`INVENTAIRE_DEPOT_ACTUEL_9ddf741.sha256` — **1 662 entrées**.
+SHA-256 du fichier : `ab1ff7344bc19d6289f0973762c96848ab2b09b3603437b79c3ff4d8cc6aa1b8`
+
+### A bis.6 Delta de `recherche_math` depuis l'inventaire du 13/12
+
+**200 fichiers ajoutés, 0 disparu.** Ils portent précisément le travail Fable 5.2
+non encore inventorié, et ils sont désormais couverts :
+
+| Répertoire | Ajoutés | Contenu |
+|---|---|---|
+| `corpus/brut` | 184 | collecte du 12/12 |
+| `resultats` | 8 | `70_admissibilite_cote` … `76_v6_au_dela_du_marche`, `collecte_periode2` |
+| `scripts` | 7 | `70`→`76` (V6, ARB-A11, ablation cote, au-delà du marché) |
+| `scripts/__pycache__` | 1 | artefact de compilation, exclu de l'archive |
+
+`INVENTAIRE_RECHERCHE_MATH_DELTA_200.sha256` — **200 entrées, `EXIT=0`**.
+
+⚠️ **Le delta n'est PAS un oubli de la sauvegarde du 13/12** : ces 200 fichiers
+sont **postérieurs** à l'inventaire. C'est exactement la classe d'éléments que
+la consigne demande de ne pas perdre — « recherches restant à exploiter
+ultérieurement ». Ils sont donc inventoriés et inclus dans l'archive privée.
+
+### A bis.7 Aucun secret dans le paquet
+
+Contrôle par `find` et `grep` sur le contenu archivé : **aucun** `.jks`,
+`.keystore`, `key.properties`, `*adminsdk*`, `google-services.json`, `.p12`,
+`.pem`, `.key`, **aucune** clé privée PEM, **aucun** mot de passe en clair.
+La clé Android de signature **n'est ni copiée, ni publiée, ni déplacée**.
 
 ## A. Corrections livrées et vérifiées
 
@@ -86,6 +174,37 @@ c'est la matrice complète.
 **Reste résiduel PC-19 : aucun raccordement identifié.** Clôture proposée sous
 réserve de la validation globale finale.
 
+### ✅ PC-19 — CLOS le 15/12/2026 — pourquoi le huitième ne reçoit RIEN
+
+La fiche annonçait « 8 consommateurs », mais le huitième n'existe pas comme
+consommateur possible, et ce n'est pas une commodité :
+
+1. **Les 8 consommateurs du plan initial** étaient les huit **onglets de
+   `IaPerformanceScreen`** : `stats`, `audit`, `conseils`, `correlations`,
+   `backtesting`, `criteres_morts`, `discipline`, `methodologie`. Sept reçoivent
+   la matrice. Le huitième du plan initial était `verification_gains` — qui
+   **n'est pas un huitième onglet de ce groupe** : il appartient à l'écran de
+   vérification des paris Placé (É10).
+2. **`ia_tab_verification_gains` n'est pas un outil statistique.** Il LISTE des
+   tickets et confronte un verdict Placé au gain officiel. Sa question est « ce
+   ticket a-t-il été payé ? », pas « quelle est la performance comparée de trois
+   modes sur quatre références ? ». Y monter la matrice n'y répondrait pas.
+3. **Le monter aurait un coût mesurable et aucun bénéfice** : `PanneauMatriceAutonome`
+   ouvre le dépôt SQLite et construit une cohorte de 200 courses **à chaque
+   montage** (`lireCohorteTroisModes`). Le monter dans un onglet qui ne lit pas
+   ses chiffres ajouterait ce coût pour zéro information.
+4. **Ce n'est pas un renoncement mais une décision** : la consigne exige
+   l'exploitation « dans tous les outils **pertinents** ». Les quatre onglets non
+   équipés (`criteres_morts`, `discipline`, `methodologie`,
+   `verification_gains`) sont hors du périmètre de la question PC-19, et le
+   rester est **vérifiable** : aucun de leurs indicateurs n'est calculable depuis
+   une matrice `3 × 4`.
+
+**Aucune obligation résiduelle. PC-19 est clos** : les trois modes et les quatre
+références sont effectivement exploités, les preuves existent (`34/34` pour la
+règle temporelle, 12 cases exposées, 7 consommateurs alimentés). Aucun
+développement, aucun test nouveau.
+
 ### ⬜ PC-11 — Laboratoire IA
 
 Manquent : protocole §13, **intervalles de confiance**, mesure du
@@ -129,6 +248,73 @@ exige deux séries distinctes et n'était jamais appelé. Créé
 5.2, elles exigent des données ou une expertise supérieure) : supériorité
 éventuelle de V6 sur l'ancien apprentissage, et révision des seuils de
 l'étape E. **Aucune activation de V6 ni de nouveau seuil n'est faite ici.**
+
+### ✅ PC-11 — CLOS le 15/12/2026, avec une réserve nommée
+
+**Ce que `cff9fdd` permet effectivement, mesuré et non déclaré :**
+
+| Fonction de variante | Consommateur réel | Exploitable ? |
+|---|---|---|
+| `probabilitesVictoire` (β = 0,0620) | `diagnostic_probabilites_ia.dart` (ARB-A11, lecture seule) | **oui** |
+| `probabilitesPaiementPlace` | 3 appelants | **oui** |
+| `effectifMinimalComparaison` (V6) | `panneau_v6_experimental.dart` — **ajouté par `cff9fdd`** | **oui**, réglable par l'utilisateur |
+| `noteEloCentree` | documenté dans `zt_models.dart` (V-E1) | oui, via la formule ELO |
+| `estimerCoefficientsParVraisemblance` (V6) | **aucun** | **non** |
+| `poidsPositifsNormalises` | **aucun** | **non** |
+| `positionsMusiqueVariante` | **témoins seulement** | **non** |
+| `verdictPlaceAvecEffectifInconnu` | **témoins seulement** | **non** |
+
+**⚠️ RÉSERVE NOMMÉE, ET ELLE EST IMPORTANTE.** Les quatre dernières lignes ne
+sont pas un oubli : leur absence de consommateur est **imposée par la garde
+VM-18**, qui n'autorise que **deux** fichiers — `diagnostic_probabilites_ia.dart`
+et `panneau_v6_experimental.dart`. Raccorder `estimerCoefficientsParVraisemblance`
+ou `poidsPositifsNormalises` exigerait soit d'étendre encore la liste fermée,
+soit de créer un consommateur qui n'existe pas dans le Laboratoire.
+
+**La conséquence doit être dite sans détour** : `cff9fdd` rend le Laboratoire
+capable de **dimensionner** une comparaison V6 (combien de courses faudrait-il
+pour que l'écart observé soit démontrable). Il ne rend PAS le Laboratoire
+capable d'**exécuter** V6 sur le corpus, faute de consommateur autorisé.
+
+**PC-11 est donc clos au sens où l'entend la consigne** — les obligations
+résiduelles identifiées sont traitées (intervalles, appariement, Bonferroni,
+surapprentissage `8ccbc3e`) — mais **la clôture ne vaut pas validation de V6**.
+L'exécution complète de V6 reste du ressort de la prochaine intervention avec
+Fable 5.2, et elle nécessitera une décision explicite sur l'étendue de VM-18.
+
+### ⚠️ AVERTISSEMENT MÉTHODOLOGIQUE — le découpage du Laboratoire N'EST PAS une confirmation indépendante
+
+Le découpage chronologique ajouté le 15/12/2026 (`decoupage_selection_pc11.dart`)
+est **honnête dans son mécanisme** : rupture par médiane des journées distinctes,
+sélection strictement antérieure, refus motivé quand il ne peut pas conclure.
+
+**Il ne produit pourtant AUCUNE confirmation scientifique indépendante, et il
+ne doit jamais être présenté comme telle.** Raison, et elle est dirimante :
+
+> **Les données utilisées pour le contrôle de surapprentissage sont les MÊMES
+> que celles qui ont servi à SÉLECTIONNER les variantes.** Le corpus a déjà été
+> consommé par Fable 5.2 pour choisir les formules, les pondérations et les
+> variantes. Un découpage chronologique de ce corpus mesure donc la stabilité
+> des choix dans le temps — il ne les valide pas. Pour valider, il faudrait des
+> données **postérieures au gel des variantes** et jamais consultées.
+
+Conséquences pratiques, à respecter à l'affichage comme dans les rapports :
+- le contrôle affiché dit « ce corpus ne permet pas de démontrer un
+  surapprentissage », ou « il en démontre un » ; il ne dit **jamais** « la
+  variante est validée » ;
+- un `surapprentissageEtabli == false` **ne prouve pas** l'absence de
+  surapprentissage — c'est écrit dans le code (`outils_statistiques_pc11.dart:337`)
+  et cela doit rester écrit dans tout rapport ;
+- la confirmation réelle exige un **essai prospectif**, qui n'existe pas encore.
+
+Cette limite est consignée ici pour qu'elle ne soit pas perdue : elle est la
+première chose à rappeler lors de la prochaine intervention avec Fable 5.2.
+
+**Protections vérifiées intactes après ces raccordements** : trois modes
+préservés (`ModePronostic`), quatre références préservées
+(`ReferenceTemporelle`), neutralité **1,00** (`kMultiplicateurNeutrePc11`),
+scénarios **1,40 / 1,30 / 0,00** (`kScenariosHistoriquesPc11`) — aucune de ces
+constantes n'a été modifiée. `β = 1` et `λ = 0` intacts.
 
 ### ⬜ Plan mathématique A→F
 
