@@ -1939,6 +1939,25 @@ class IaMemoryService extends ChangeNotifier {
               '⚠️ $nomCourt ($jour/$mois) : ex æquo dans l\'arrivée L0 '
               '($groupes) — enregistrement REFUSÉ pour ne pas aplatir '
               'silencieusement l\'ordre officiel ; L0 non modifié');
+          // ★ ARB-57 — ON NOMME LA CAUSE, SANS RIEN RÉSOUDRE.
+          //
+          //  Le refus est CORRECT : aplatir un ex æquo inventerait un ordre
+          //  officiel. Mais sans cette consignation, la course restait
+          //  indistingable d'une course dont le résultat n'est pas encore
+          //  publié — donc éternellement « en attente », sans explication.
+          //
+          //  Aucun verdict, aucun rang, aucun gain, aucun apprentissage :
+          //  seule la CAUSE de l'attente est écrite.
+          {
+            final aj = d.day.toString().padLeft(2, '0');
+            final am = d.month.toString().padLeft(2, '0');
+            final memKeyEx = '${courseKey}_$aj$am${d.year}';
+            final idxEx = _pronostics.indexWhere((x) => x.courseKey == courseKey);
+            await consignerResultatNonExploite(
+              courseKey: idxEx >= 0 ? courseKey : memKeyEx,
+              motif: 'exAequo',
+            );
+          }
           continue;
         }
 
@@ -4217,6 +4236,12 @@ class IaMemoryService extends ChangeNotifier {
       //     information officielle.
       statutFavoriOfficiel:
           statutOfficielDuCheval(courseKey, p.favoriIA) ?? p.statutFavoriOfficiel,
+      // ★ ARB-57 — le motif éventuel d'une attente précédente est LEVÉ : la
+      //   course vient d'être résolue, elle n'est plus « non exploitable ».
+      //   Conserver un motif périmé ferait afficher une anomalie qui n'existe
+      //   plus.
+      motifResultatNonExploite: null,
+      versionFormule: p.versionFormule,
     );
 
     await _save();
@@ -6465,6 +6490,64 @@ class IaMemoryService extends ChangeNotifier {
     );
   }
 
+  /// ★ ARB-57 — NOMME la cause d'un résultat officiel présent mais non exploité.
+  ///
+  /// DÉFAUT MESURÉ : un pronostic dont l'arrivée officielle est groupée
+  /// (ex æquo) était refusé — correctement, car on n'aplatit pas un ordre
+  /// officiel — mais restait ensuite INDISTINGUABLE d'un pronostic dont le
+  /// résultat n'est pas encore publié. Conséquences : re-sélection à chaque
+  /// cycle, et aucune explication possible à l'écran.
+  ///
+  /// ⚠️ Cette méthode NE RÉSOUT RIEN : elle n'écrit ni `resultatsReels`, ni
+  ///    `arriveeReelle`, ni un rang, ni un gain. Elle consigne une cause, pour
+  ///    que l'attente soit explicable et qu'une anomalie réelle (résultat
+  ///    présent mais inutilisable) ne se confonde pas avec une attente normale.
+  ///    Aucun apprentissage n'est déclenché : les mécanismes de gradient, de
+  ///    poids, de seuils, de calibration et d'ELO ne sont pas atteints.
+  Future<void> consignerResultatNonExploite({
+    required String courseKey,
+    required String motif,
+  }) async {
+    await _load();
+    final int idx = _pronostics.indexWhere((p) => p.courseKey == courseKey);
+    if (idx < 0) return;
+    final p = _pronostics[idx];
+    // Un résultat DÉJÀ résolu ne peut pas devenir « non exploité ».
+    if (p.resultatsReels) return;
+    if (p.motifResultatNonExploite == motif) return; // idempotent
+    _pronostics[idx] = IaPronostic(
+      courseKey: p.courseKey,
+      nomCourse: p.nomCourse,
+      hippodrome: p.hippodrome,
+      discipline: p.discipline,
+      datePronostic: p.datePronostic,
+      scoresIA: p.scoresIA,
+      scoresCriteres: p.scoresCriteres,
+      varianceScores: p.varianceScores,
+      arriveeReelle: p.arriveeReelle,
+      dateResultat: p.dateResultat,
+      resultatsReels: p.resultatsReels,
+      rangFavoriIaDansArrivee: p.rangFavoriIaDansArrivee,
+      nbTop3DansArriveeReelle: p.nbTop3DansArriveeReelle,
+      nbTop5DansArriveeReelle: p.nbTop5DansArriveeReelle,
+      scorePerformance: p.scorePerformance,
+      confiancePredite: p.confiancePredite,
+      typePariConseille: p.typePariConseille,
+      tauxReussiteAuMoment: p.tauxReussiteAuMoment,
+      precisionIA: p.precisionIA,
+      favoriIaNom: p.favoriIaNom,
+      diagnosticApprentissage: p.diagnosticApprentissage,
+      coteFavoriPmu: p.coteFavoriPmu,
+      cotesPmuParNumero: p.cotesPmuParNumero,
+      nbInscrits: p.nbInscrits,
+      nbPartantsAnalyses: p.nbPartantsAnalyses,
+      versionFormule: p.versionFormule,
+      statutFavoriOfficiel: p.statutFavoriOfficiel,
+      motifResultatNonExploite: motif,
+    );
+    await _save();
+  }
+
   /// ★ ARB-A6 bis — STATUT OFFICIEL D'UN CHEVAL, ou `null` si inconnu.
   ///
   /// Source UNIQUE, dans cet ordre :
@@ -6533,20 +6616,21 @@ class IaMemoryService extends ChangeNotifier {
   /// pronostic sans résultat, sans rang ou sans type de pari reste traité
   /// comme avant. On n'élargit pas le silence, on nomme un cas précis.
   bool estAbstentionReglementaire(IaPronostic p, String typePari) {
-    // ★ ARB-A6 bis — UN FAVORI NON-PARTANT N'EST PAS UN ÉCHEC, POUR TOUS LES
-    //   TYPES DE PARI.
+    // ★ ARB-A6 bis — UN FAVORI NON-PARTANT N'EST PAS UN ÉCHEC.
     //
-    //  Ce contrôle est placé AVANT le filtre de type, et c'est délibéré :
-    //  l'exigence « ne transformez pas automatiquement un favori non-partant
-    //  en échec prédictif » ne parle pas du seul pari placé. Un Simple Gagnant
-    //  sur un cheval qui n'a pas pris le départ n'est pas davantage un échec :
-    //  il est une absence de verdict, donc une abstention.
+    //  ⚠️ PÉRIMÈTRE EXACT, ET C'EST ICI QUE JE M'ÉTAIS TROMPÉ : l'abstention ne
+    //     vaut que pour un pari portant UN SEUL cheval. Ma version précédente
+    //     l'appliquait à tous les types ; elle effaçait donc du dénominateur un
+    //     Quinté+ gagnant dont le favori était non-partant, alors que les quatre
+    //     autres chevaux du ticket avaient couru et que le verdict existait.
+    //     C'est exactement ce que la consigne interdit : « l'abstention liée au
+    //     non-partant favori ne doit pas annuler artificiellement le verdict
+    //     financier d'un ticket portant sur d'autres chevaux ».
     //
-    //  ⚠️ `estNonPartantDuPronostic` lit `statutFavoriOfficiel`, qui est
-    //     désormais RÉELLEMENT alimenté à l'enregistrement. Quand l'information
-    //     est inconnue, le champ vaut `null` et cette branche est sans effet :
-    //     un `null` n'est jamais converti en abstention.
-    if (estNonPartantDuPronostic(p) &&
+    //  Le prédicat `typePariPorteUnSeulCheval` est la table fermée des trois
+    //  paris à un cheval ; tout autre type conserve son verdict propre.
+    if (typePariPorteUnSeulCheval(typePari) &&
+        estNonPartantDuPronostic(p) &&
         !nonPartantEstObservationValide(UsageObservation.verdictPronostic)) {
       return true;
     }

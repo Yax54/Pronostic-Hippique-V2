@@ -18,6 +18,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/non_partants_perimetre.dart'
+    show typePariPorteUnSeulCheval;
 import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';
 
 import 'support/harnais_pmu_officiel.dart';
@@ -130,9 +132,38 @@ void main() {
               'qui a un effet observable');
       expect(svc.estAbstentionReglementaire(p, 'Simple Placé'), isTrue,
           reason: 'un non-partant n\'est ni une réussite ni un échec');
-      // Et il n'entre pas au dénominateur de l'apprentissage.
       expect(svc.estAbstentionReglementaire(p, 'Simple Gagnant'), isTrue,
-          reason: 'l\'exigence ne se limite pas au pari placé');
+          reason: 'le Simple Gagnant ne porte qu\'un cheval : lui aussi '
+              'perd son objet');
+    });
+
+    test('un ticket à PLUSIEURS chevaux garde son verdict propre', () async {
+      // ★ C'est ici que je m'étais trompé : une abstention étendue à tous les
+      //   types effaçait du dénominateur un Quinté+ dont le favori était
+      //   non-partant, alors que les quatre autres chevaux avaient couru.
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Quinté+', ordreIA: arrivee),
+      ]);
+      await _conserverStatuts(<int, String>{
+        for (var n = 1; n <= 7; n++) n: 'PARTANT',
+        5: 'NON_PARTANT',
+      });
+
+      final svc = IaMemoryService.instance;
+      await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+      final p = svc.pronostics.firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      expect(p.statutFavoriOfficiel, 'NON_PARTANT');
+      expect(svc.estNonPartantDuPronostic(p), isTrue,
+          reason: 'le statut est bien lu, même sur un pari multiple');
+      expect(svc.estAbstentionReglementaire(p, 'Quinté+'), isFalse,
+          reason: 'le ticket porte QUATRE autres chevaux qui ont couru : son '
+              'verdict ne doit pas être annulé par l\'abstention du favori');
     });
 
     test('PERSISTANCE : le statut survit à un rechargement depuis le disque',
@@ -189,6 +220,112 @@ void main() {
       expect(svc.estNonPartantDuPronostic(p), isFalse);
       expect(svc.estAbstentionReglementaire(p, 'Simple Gagnant'), isFalse,
           reason: 'un inconnu n\'est pas converti en abstention');
+    });
+
+    test('la table des paris à UN cheval est fermée et conservatrice', () {      expect(typePariPorteUnSeulCheval('Simple Gagnant'), isTrue);
+      expect(typePariPorteUnSeulCheval('Simple Placé'), isTrue);
+      expect(typePariPorteUnSeulCheval('Gagnant+Placé'), isTrue);
+      // Les paris à plusieurs chevaux gardent leur verdict propre.
+      expect(typePariPorteUnSeulCheval('Couplé Gagnant'), isFalse);
+      expect(typePariPorteUnSeulCheval('Couplé Placé'), isFalse);
+      expect(typePariPorteUnSeulCheval('Tiercé'), isFalse);
+      expect(typePariPorteUnSeulCheval('Quarté+'), isFalse);
+      expect(typePariPorteUnSeulCheval('Quinté+'), isFalse);
+      // Un type inconnu n'efface pas un verdict par défaut.
+      expect(typePariPorteUnSeulCheval('Type Inventé'), isFalse);
+      expect(typePariPorteUnSeulCheval(''), isFalse);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────
+  //  A6bis-7 / ARB-57 — UN RÉSULTAT PRÉSENT MAIS INEXPLOITABLE EST NOMMÉ.
+  //
+  //  Refuser d'aplatir un ex æquo est CORRECT : aplatir inventerait un ordre
+  //  officiel. Mais sans nommer la cause, la course restait indistingable d'une
+  //  course dont le résultat n'est pas encore publié — donc éternellement « en
+  //  attente », sans explication, et re-sélectionnée à chaque cycle.
+  // ───────────────────────────────────────────────────────────────────────
+  group('ARB-57 — le motif d\'un résultat non exploité est consigné', () {
+    test('la cause est écrite SANS résoudre ni apprendre', () async {
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      final svc = IaMemoryService.instance;
+      final avant = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+
+      await svc.consignerResultatNonExploite(
+          courseKey: 'R${_r}C${_c}_$_date', motif: 'exAequo');
+
+      final apres = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      expect(apres.motifResultatNonExploite, 'exAequo');
+      // ⚠️ RIEN N'EST RÉSOLU : consigner une cause n'est pas juger.
+      expect(apres.resultatsReels, isFalse,
+          reason: 'un ex æquo non représentable ne devient pas un résultat');
+      expect(apres.arriveeReelle, avant.arriveeReelle);
+      expect(apres.rangFavoriIaDansArrivee, isNull,
+          reason: 'inventer un rang aplatirait l\'ordre officiel');
+      expect(apres.scorePerformance, avant.scorePerformance,
+          reason: 'aucun apprentissage n\'est déclenché');
+      // La traçabilité de formule survit.
+      expect(apres.versionFormule, avant.versionFormule);
+    });
+
+    test('le motif survit à un rechargement et se lève à la résolution',
+        () async {
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      final svc = IaMemoryService.instance;
+      await svc.consignerResultatNonExploite(
+          courseKey: 'R${_r}C${_c}_$_date', motif: 'exAequo');
+
+      // Persistance.
+      await svc.recharger();
+      expect(
+          svc.pronostics
+              .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date')
+              .motifResultatNonExploite,
+          'exAequo',
+          reason: 'la clé `mne` doit être écrite ET relue');
+
+      // Résolution ultérieure : le motif périmé est LEVÉ.
+      await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+      final p = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      expect(p.resultatsReels, isTrue);
+      expect(p.motifResultatNonExploite, isNull,
+          reason: 'afficher une anomalie qui n\'existe plus serait faux');
+    });
+
+    test('un résultat déjà résolu ne redevient pas « non exploité »', () async {
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      final svc = IaMemoryService.instance;
+      await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+      await svc.consignerResultatNonExploite(
+          courseKey: 'R${_r}C${_c}_$_date', motif: 'exAequo');
+      final p = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      expect(p.resultatsReels, isTrue);
+      expect(p.motifResultatNonExploite, isNull,
+          reason: 'un fait établi ne se dégrade pas en incertitude');
     });
   });
 }

@@ -124,6 +124,33 @@ bool estEchecPredictif({required bool estNonPartant}) => false == estNonPartant;
 /// `-mise` serait compter une perte qui n'a pas eu lieu.
 double effetFinancierNonPartant({required double mise}) => 0.0;
 
+/// Ce type de pari ne porte-t-il qu'UN SEUL cheval ?
+///
+/// ⚠️ QUESTION DÉCISIVE POUR L'ABSTENTION. Pour un pari à UN cheval (Simple
+///    Gagnant, Simple Placé, Gagnant+Placé), si ce cheval est non-partant, le
+///    pari tout entier n'a pas d'objet : il n'y a pas de verdict à rendre.
+///    Pour un pari à PLUSIEURS chevaux (Couplé, Tiercé, Quarté+, Quinté+…),
+///    les autres chevaux ont couru : **le pari conserve un verdict propre**, et
+///    l'abstention du favori ne doit PAS annuler ce verdict.
+///
+///     Confondre les deux ferait disparaître de vraies réussites et de vraies
+///     pertes du dénominateur d'apprentissage : un quinté gagnant avec un
+///     favori non-partant serait effacé de la mesure.
+///
+/// Table FERMÉE, alignée sur `tailleCombinaisonAttendue` du moteur B-0 (les
+/// trois types à 1 cheval). Un type inconnu rend `false` : on n'efface pas un
+/// verdict par défaut — c'est le choix conservateur.
+bool typePariPorteUnSeulCheval(String typePari) {
+  switch (typePari.trim()) {
+    case 'Simple Gagnant':
+    case 'Simple Placé':
+    case 'Gagnant+Placé':
+      return true;
+    default:
+      return false;
+  }
+}
+
 /// Le statut officiel BRUT désigne-t-il un cheval qui n'a pas pris le départ ?
 ///
 /// SOURCE UNIQUE de cette lecture. Elle était dupliquée à l'identique dans le

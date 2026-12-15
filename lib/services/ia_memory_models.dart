@@ -407,6 +407,27 @@ class IaPronostic {
   /// Dupliquer cette table ici créerait deux sources de vérité divergentes.
   String? statutFavoriOfficiel;
 
+  /// ★ ARB-57 — MOTIF pour lequel le résultat officiel N'A PAS pu être
+  /// exploité, alors qu'il EXISTE.
+  ///
+  /// DÉFAUT MESURÉ : quand L0 publiait une arrivée avec EX ÆQUO, le code
+  /// refusait — à juste titre — d'aplatir l'ordre officiel, mais la course
+  /// restait ensuite indistinguable d'une course « dont le résultat n'est pas
+  /// encore publié ». Elle était donc re-sélectionnée à chaque cycle, et
+  /// l'interface ne pouvait pas expliquer pourquoi elle restait en attente.
+  ///
+  /// Ce champ NOMME la cause. Il ne résout rien et ne modifie aucun verdict :
+  /// `resultatsReels` reste `false`, l'apprentissage reste inchangé.
+  ///
+  ///   · `'exAequo'`            — arrivée officielle groupée, non représentable
+  ///                              en liste plate sans inventer un ordre ;
+  ///   · `'arriveeProvisoire'`  — l'API a explicitement dit « provisoire » ;
+  ///   · `'nonExploitable'`     — résultat présent mais inutilisable.
+  ///
+  /// `null` = aucun motif : soit le résultat est résolu, soit il n'est pas
+  /// encore publié (ce qui n'est pas une anomalie).
+  String? motifResultatNonExploite;
+
   IaPronostic({
     required this.courseKey,
     required this.nomCourse,
@@ -435,6 +456,7 @@ class IaPronostic {
     this.nbPartantsAnalyses,
     this.versionFormule,
     this.statutFavoriOfficiel,
+    this.motifResultatNonExploite,
   });
 
   String? get favoriIA {
@@ -476,6 +498,7 @@ class IaPronostic {
     if (nbPartantsAnalyses != null) 'nbPartantsAnalyses': nbPartantsAnalyses,
     if (versionFormule != null) 'vf': versionFormule,
     if (statutFavoriOfficiel != null) 'sfo': statutFavoriOfficiel,
+    if (motifResultatNonExploite != null) 'mne': motifResultatNonExploite,
   };
 
   factory IaPronostic.fromJson(Map<String, dynamic> j) {
@@ -525,6 +548,7 @@ class IaPronostic {
       nbInscrits: j['nbInscrits'] as int?,
       versionFormule: j['vf'] as String?,
       statutFavoriOfficiel: j['sfo'] as String?,
+      motifResultatNonExploite: j['mne'] as String?,
       nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
     );
   }
