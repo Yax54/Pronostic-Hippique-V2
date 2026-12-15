@@ -51,12 +51,84 @@ Autorisation complète obtenue. Mesuré : **1 seul consommateur** raccordé
 (`StatistiquesComparativesPanel` → `IaTabStats` → `ia_performance_screen.dart:1012`) ;
 les 8 autres lisent leurs propres sources. Service complet et prouvé (34/34).
 
+**[MISE À JOUR 15/12/2026 — `d1e809b`] CETTE LIGNE ÉTAIT FAUSSE, MESURE À
+L'APPUI.** Le raccordement est bien plus avancé que ce qui était écrit :
+
+| Consommateur | Reçoit la cohorte `3 × 4` ? | Preuve |
+|---|---|---|
+| `simulation_screen.dart` | oui — panneau matrice monté | `_buildMatricePc19()` l. 674, `PanneauMatriceTroisModes` l. 1260 |
+| `ia_tab_backtesting.dart` | oui — via `BacktestingResult.matriceTroisModes` | `backtesting_service.dart:608-648`, montage l. 3241 |
+| `ia_tab_audit.dart` | oui | `PanneauMatriceAutonome()` l. 274 |
+| `ia_tab_conseils.dart` | oui | l. 33 |
+| `ia_tab_correlations.dart` | oui | l. 337 |
+| `ia_tab_stats.dart` | oui | l. 97 |
+| `roi_value_screen.dart` | oui (2 emplacements) | l. 543 et l. 891 |
+| `panneau_inference_pc11.dart` | oui | `lireCohorteTroisModes` l. 68 |
+
+Soit **7 consommateurs sur 8** recevant déjà la source unique, et non 1.
+`[MESURÉ]` par `grep -rn "PanneauMatriceAutonome\|CohorteTroisModes" lib`.
+
+Les quatre onglets qui ne la montent pas (`ia_tab_criteres_morts`,
+`ia_tab_discipline`, `ia_tab_methodologie`, `ia_tab_verification_gains`) ne sont
+pas des outils statistiques : le premier mesure des critères, le deuxième une
+discipline, le troisième documente les poids, le quatrième liste des paris
+Placé. Y monter la matrice ne servirait aucune de leurs questions — la consigne
+demande une exploitation « dans tous les outils **pertinents** », pas dans tous
+les écrans.
+
+**Preuve que les 3 modes ET les 4 références sont effectivement exploités** :
+`panneau_matrice_trois_modes.dart` itère `ModePronostic.values` (l. 81, 122-137)
+× `ReferenceTemporelle.values` (l. 111, 137) et rend **12 cases**, chacune avec
+sa valeur ou son MOTIF (`kMotifModeNonApplicable`, `kMotifResultatRequis`,
+« pas de donnée ≠ 0 payé » l. 150-171). Ce n'est pas une agrégation partielle :
+c'est la matrice complète.
+
+**Reste résiduel PC-19 : aucun raccordement identifié.** Clôture proposée sous
+réserve de la validation globale finale.
+
 ### ⬜ PC-11 — Laboratoire IA
 
 Manquent : protocole §13, **intervalles de confiance**, mesure du
 **surapprentissage**, comparaisons multiples, évaluations hors périodes de
 sélection, comparaison ancien apprentissage vs V6. Aucune occurrence de
 « intervalle » / « bootstrap » / « surapprentissage » dans le code.
+
+**[MISE À JOUR 15/12/2026 — commits `cff9fdd` + `8ccbc3e`] CETTE LIGNE ÉTAIT
+PÉRIMÉE.** Inventaire mesuré de ce qui existe réellement :
+
+| Obligation PC-11 | Fichier | Raccordée à l'écran ? |
+|---|---|---|
+| Intervalles de confiance (bootstrap, graine fixe 20261214, 2 000 rééchantillonnages) | `outils_statistiques_pc11.dart:80-193` | **oui** — `panneau_inference_pc11.dart` §① |
+| Comparaisons appariées (mêmes courses) | `:195-296` | **oui** — §② |
+| Contrôle de surapprentissage | `:303-411` | **non avant `8ccbc3e`**, **oui depuis** — §③ |
+| Comparaisons multiples / Bonferroni (α corrigé, unité vérifiée) | `:433-524` | **oui** — §④ |
+| Multiplicateurs neutres 1,00 ; scénarios 1,40 / 1,30 / 0,00 | `:544-551` | préservés, affichés §pied |
+| Trois modes × quatre références | `matrice_trois_modes_quatre_references.dart` | oui (voir PC-19) |
+| V6 expérimental (maximum de vraisemblance) | `panneau_v6_experimental.dart` (211 l., `cff9fdd`) | **oui** — `simulation_screen.dart:693` |
+
+**Le seul raccordement réellement manquant était le ③**, et sa cause n'était
+pas un calcul absent mais un DÉCOUPAGE absent : `controlerSurapprentissage`
+exige deux séries distinctes et n'était jamais appelé. Créé
+`decoupage_selection_pc11.dart` (pur, déterministe) :
+
+- la rupture est la **médiane des JOURNÉES distinctes**, pas des lignes — une
+  journée très fournie ne peut pas déplacer la frontière ;
+- la sélection ne contient **que** des dates strictement antérieures : aucune
+  observation du jour de rupture n'y entre (pas de fuite) ;
+- un découpage impossible est **refusé avec son motif** (`une_seule_date`,
+  `effectif_insuffisant`, `date_illisible`, `aucune_observation`) — aucun
+  découpage de secours n'est tenté ;
+- `dateDepuisCleIdentite` lit la date dans **tout** segment de la clé
+  (`R1C1_15032026`, `R2C3_01012026_1735000`, `R1C1_15032026_ia`) et refuse les
+  dates calendaires inexistantes (31/02, 29/02 non bissextile).
+
+`[MESURÉ]` `test/pc11_decoupage_selection_test.dart` → **5/5** ;
+`pc11_inference_raccordee + pc19_matrice + arb573 + c3_garde` → **+62, 0 échec**.
+
+**Confirmations scientifiques restant hors de portée** (à conserver pour Fable
+5.2, elles exigent des données ou une expertise supérieure) : supériorité
+éventuelle de V6 sur l'ancien apprentissage, et révision des seuils de
+l'étape E. **Aucune activation de V6 ni de nouveau seuil n'est faite ici.**
 
 ### ⬜ Plan mathématique A→F
 

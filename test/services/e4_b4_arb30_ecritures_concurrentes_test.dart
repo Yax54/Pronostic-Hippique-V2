@@ -31,6 +31,19 @@ import 'package:pronostic_hippique/services/ia_badges_service.dart';
 import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 
 /// Faux TrackedCourse minimal pour `analyserDepuisParis` (duck-typing).
+///
+/// ⚠️ NE PAS RETIRER `hippodrome`, `miseEngagee`, `heureDepart` — et le
+///    warning `unused_element_parameter` qui les vise est un FAUX POSITIF.
+///
+///    Prouvé le 15/12/2026 : les retirer fait ÉCHOUER le témoin
+///    « E7 — UserPrefs : après la restauration, le recalcul aboutit et il est
+///    persisté » (`Expected: {'Quinté+': 2}`, `Actual: {}`). La raison est que
+///    l'objet est consommé DYNAMIQUEMENT — `analyserDepuisParis(<dynamic>[
+///    _FauxPari()])` — et un accès dynamique est INVISIBLE pour l'analyseur
+///    statique. Le champ est donc réellement lu par le service, mais l'outil
+///    ne peut pas le voir.
+///    Ces trois paramètres sont restaurés et documentés : c'est un cas où
+///    faire taire l'analyseur casse le code.
 class _FauxPari {
   _FauxPari({this.typePari = 'Simple Gagnant', this.hippodrome = 'Vincennes',
       this.miseEngagee = 5.0, this.heureDepart});
