@@ -1,0 +1,40 @@
+=== A. POIDS = θ+ NORMALISÉS SANS BORNES (ni plafonds par critère, ni plafond de 40 % de la part enrichie)
+  [X1 → X0] poids sans bornes (%) : forme=1.2 gains=1.2 record=1.8 cote=25.9 constance=1.3 victoires=3.1 jockey=0.5 repos=2.8 elo=19.6 terrain=0.9 divergence=10.3 progression=18.7 placeDepart=12.6
+  projeté (bornes de production)                 n=2044 | TOP1 26.37 % TOP3 61.59 % TOP5 79.65 % | conc 0.7487 | log-loss 2.0241 Brier 0.07839 ECE 1.06 pt | ROI SG  -20.7 % SP   -7.5 %
+  θ+ normalisés sans bornes                      n=2044 | TOP1 27.64 % TOP3 62.23 % TOP5 80.09 % | conc 0.7539 | log-loss 2.0034 Brier 0.07814 ECE 0.91 pt | ROI SG  -15.3 % SP   -7.0 %
+  libre (θ signés)                               n=2044 | TOP1 27.84 % TOP3 62.33 % TOP5 80.19 % | conc 0.7539 | log-loss 2.0032 Brier 0.07813 ECE 0.89 pt | ROI SG  -14.3 % SP   -7.1 %
+   Δ sans bornes − projeté                      | TOP1 +1.272 [+0.184;+2.319]* | TOP3 +0.636 [-0.756;+1.986]  | TOP5 +0.440 [-0.692;+1.495]  | log-loss -0.021 [-0.030;-0.011]* | Brier -0.259 [-0.560;+0.067]  | ROI SG +5.450 [+0.566;+9.996]*
+   Δ libre − sans bornes                        | TOP1 +0.196 [-0.143;+0.527]  | TOP3 +0.098 [-0.188;+0.373]  | TOP5 +0.098 [-0.245;+0.451]  | log-loss -0.000 [-0.001;+0.001]  | Brier -0.008 [-0.058;+0.040]  | ROI SG +1.027 [-0.186;+2.353] 
+  [X0 → X1] poids sans bornes (%) : forme=1.2 gains=1.5 record=4.0 cote=33.0 victoires=4.9 jockey=3.0 repos=0.8 elo=24.1 divergence=14.6 progression=9.8 placeDepart=2.9
+  projeté (bornes de production)                 n=2746 | TOP1 28.15 % TOP3 58.34 % TOP5 76.80 % | conc 0.7434 | log-loss 2.0960 Brier 0.07443 ECE 0.78 pt | ROI SG   -8.5 % SP   -6.6 %
+  θ+ normalisés sans bornes                      n=2746 | TOP1 27.42 % TOP3 59.32 % TOP5 77.13 % | conc 0.7467 | log-loss 2.0823 Brier 0.07425 ECE 0.56 pt | ROI SG  -12.5 % SP   -6.0 %
+  libre (θ signés)                               n=2746 | TOP1 27.28 % TOP3 59.21 % TOP5 77.06 % | conc 0.7463 | log-loss 2.0824 Brier 0.07426 ECE 0.51 pt | ROI SG  -12.7 % SP   -5.6 %
+   Δ sans bornes − projeté                      | TOP1 -0.728 [-1.642;+0.222]  | TOP3 +0.983 [-0.036;+2.032]  | TOP5 +0.328 [-0.583;+1.243]  | log-loss -0.014 [-0.023;-0.004]* | Brier -0.185 [-0.447;+0.072]  | ROI SG -4.060 [-8.396;+0.797] 
+   Δ libre − sans bornes                        | TOP1 -0.146 [-0.474;+0.149]  | TOP3 -0.109 [-0.463;+0.248]  | TOP5 -0.073 [-0.301;+0.145]  | log-loss +0.000 [-0.001;+0.001]  | Brier +0.016 [-0.022;+0.057]  | ROI SG -0.120 [-1.550;+1.282] 
+
+=== B. MISE À JOUR SÉQUENTIELLE HEBDOMADAIRE sur X0, a priori = (θ, information) de X1 ; β figé 0.0871
+  poids livrés FIGÉS                             n=2044 | TOP1 26.37 % TOP3 61.59 % TOP5 79.65 % | conc 0.7487 | log-loss 2.0241 Brier 0.07839 ECE 1.07 pt | ROI SG  -20.7 % SP   -7.5 %
+  hebdomadaire CUMULATIVE (tout le passé relu)   n=2044 | TOP1 26.57 % TOP3 61.55 % TOP5 79.79 % | conc 0.7497 | log-loss 2.0227 Brier 0.07838 ECE 1.06 pt | ROI SG  -20.2 % SP   -7.3 %
+  hebdomadaire SÉQUENTIELLE (semaine seule + a priori) n=2044 | TOP1 26.61 % TOP3 61.55 % TOP5 79.79 % | conc 0.7497 | log-loss 2.0227 Brier 0.07838 ECE 1.06 pt | ROI SG  -19.9 % SP   -7.3 %
+   Δ séquentielle − cumulative                  | TOP1 +0.049 [+0.000;+0.153]  | TOP3 +0.000 [+0.000;+0.000]  | TOP5 +0.000 [+0.000;+0.000]  | log-loss -0.000 [-0.000;+0.000]  | Brier -0.000 [-0.000;+0.000]  | ROI SG +0.269 [+0.000;+0.839] 
+   Δ séquentielle − figés                       | TOP1 +0.245 [-0.099;+0.579]  | TOP3 -0.049 [-0.610;+0.497]  | TOP5 +0.147 [-0.102;+0.434]  | log-loss -0.001 [-0.002;-0.001]* | Brier -0.014 [-0.044;+0.016]  | ROI SG +0.837 [-0.689;+2.592] 
+  écart maximal entre poids séquentiels et cumulatifs en fin de période : 0.000 point
+
+=== C. RÈGLE « P_B recalée ≥ cible de réussite de B » — paramètres de recalage estimés sur X1 hors échantillon, appliqués figés à X0
+  Simple Gagnant  cible 30 % ; recalage a=-0.2673 b=0.7851 ; la règle équivaut à « probabilité de Harville brute ≥ 0.323 »
+      P ≥ cible          X1 : 34.7 % des courses, réussite 37.3 % | X0 : 37.2 % des courses (n=761), réussite 34.7 % [31.6 ; 37.6], prévue 37.9 % ; ROI officiel -20.4 % [-28.3 ; -12.3] (n=761)
+      P ≥ cible − 5 pts  X1 : 57.4 % des courses, réussite 33.7 % | X0 : 60.8 % des courses (n=1243), réussite 32.3 % [29.5 ; 34.8], prévue 33.8 % ; ROI officiel -16.0 % [-24.3 ;  -8.1] (n=1243)
+      P ≥ cible + 5 pts  X1 : 19.2 % des courses, réussite 41.1 % | X0 : 21.2 % des courses (n=433), réussite 43.6 % [38.8 ; 48.4], prévue 42.2 % ; ROI officiel  -9.4 % [-20.3 ;  +0.9] (n=433)
+  Simple Placé    cible 50 % ; recalage a=-0.2214 b=0.5898 ; la règle équivaut à « probabilité de Harville brute ≥ 0.593 »
+      P ≥ cible          X1 : 66.2 % des courses, réussite 61.4 % | X0 : 69.7 % des courses (n=1424), réussite 61.3 % [59.2 ; 63.5], prévue 61.7 % ; ROI officiel  -7.5 % [-11.5 ;  -3.7] (n=1424)
+      P ≥ cible − 5 pts  X1 : 84.6 % des courses, réussite 58.9 % | X0 : 87.4 % des courses (n=1787), réussite 59.1 % [57.1 ; 61.3], prévue 58.9 % ; ROI officiel  -6.6 % [-10.5 ;  -2.7] (n=1787)
+      P ≥ cible + 5 pts  X1 : 47.6 % des courses, réussite 65.9 % | X0 : 51.1 % des courses (n=1044), réussite 64.6 % [62.1 ; 66.9], prévue 65.1 % ; ROI officiel  -6.4 % [-10.6 ;  -2.6] (n=1044)
+  Couplé Gagnant  cible 35 % ; recalage a=-0.5130 b=0.8600 ; la règle équivaut à « probabilité de Harville brute ≥ 0.469 »
+      P ≥ cible          X1 :  0.6 % des courses, réussite 25.0 % | X0 :  1.3 % des courses (n=26), réussite 46.2 % [28.6 ; 65.2], prévue 42.7 % ; ROI officiel +17.5 % [-51.2 ; +78.8] (n=8)
+      P ≥ cible − 5 pts  X1 :  1.9 % des courses, réussite 35.3 % | X0 :  2.8 % des courses (n=58), réussite 37.9 % [26.2 ; 50.9], prévue 37.0 % ; ROI officiel +26.5 % [-27.4 ; +75.3] (n=20)
+      P ≥ cible + 5 pts  X1 :  0.3 % des courses | X0 : 15 courses (trop peu)
+  Couplé Placé    cible 45 % ; recalage a=-0.6801 b=0.6508 ; la règle équivaut à « probabilité de Harville brute ≥ 0.676 »
+      P ≥ cible          X1 :  3.9 % des courses, réussite 48.6 % | X0 :  5.5 % des courses (n=113), réussite 63.7 % [53.8 ; 72.5], prévue 54.1 % ; ROI officiel  -2.1 % [-34.1 ; +29.0] (n=38)
+      P ≥ cible − 5 pts  X1 :  7.4 % des courses, réussite 43.6 % | X0 :  9.1 % des courses (n=186), réussite 59.7 % [51.5 ; 67.6], prévue 49.3 % ; ROI officiel +22.1 % [ -4.1 ; +46.0] (n=85)
+      P ≥ cible + 5 pts  X1 :  1.7 % des courses, réussite 56.2 % | X0 :  2.8 % des courses (n=57), réussite 61.4 % [49.0 ; 71.4], prévue 60.5 % ; ROI officiel  -5.6 % [-37.8 ; +31.6] (n=18)
+EXIT=0

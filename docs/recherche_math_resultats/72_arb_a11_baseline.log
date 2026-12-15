@@ -1,0 +1,48 @@
+═══ APPRENTISSAGE — même population, deux lectures ═══
+courses 1685 · chevaux 20039
+                                      score/100  softmax 0,062
+log-loss (tous partants)                 0.0525         0.1892
+score de Brier                          0.24675        0.07332
+ECE (erreur de calibration)              0.3691         0.0012
+p moyenne du GAGNANT                     0.5964         0.1303
+p moyenne du 1er SÉLECTIONNÉ             0.8755         0.2248
+fréq. de victoire du 1er                 0.2243         0.2243
+écart p(1er) − fréq(1er)                +0.6511        +0.0005
+
+  Fiabilité du score/100 (score lu comme probabilité) :
+  tranche     | chevaux | p prédite | fréq. obs. | écart
+  [0.0;0.1[  |     956 |    0.0805 |     0.0188 |  +0.0617
+  [0.1;0.2[  |    2643 |    0.1511 |     0.0341 |  +0.1170
+  [0.2;0.3[  |    2656 |    0.2500 |     0.0425 |  +0.2074
+  [0.3;0.4[  |    2830 |    0.3504 |     0.0569 |  +0.2935
+  [0.4;0.5[  |    2844 |    0.4494 |     0.0795 |  +0.3699
+  [0.5;0.6[  |    2440 |    0.5487 |     0.0926 |  +0.4561
+  [0.6;0.7[  |    1889 |    0.6473 |     0.0995 |  +0.5478
+  [0.7;0.8[  |    1455 |    0.7482 |     0.1285 |  +0.6196
+  [0.8;0.9[  |    1736 |    0.8531 |     0.2056 |  +0.6475
+  [0.9;1.0[  |     590 |    0.9167 |     0.2017 |  +0.7150
+
+═══ ÉPREUVE — même population, deux lectures ═══
+courses 846 · chevaux 10300
+                                      score/100  softmax 0,062
+log-loss (tous partants)                 0.0556         0.1906
+score de Brier                          0.24376        0.07261
+ECE (erreur de calibration)              0.3632         0.0058
+p moyenne du GAGNANT                     0.5719         0.1224
+p moyenne du 1er SÉLECTIONNÉ             0.8766         0.2223
+fréq. de victoire du 1er                 0.2045         0.2045
+écart p(1er) − fréq(1er)                +0.6721        +0.0178
+
+  Fiabilité du score/100 (score lu comme probabilité) :
+  tranche     | chevaux | p prédite | fréq. obs. | écart
+  [0.0;0.1[  |     539 |    0.0804 |     0.0241 |  +0.0563
+  [0.1;0.2[  |    1371 |    0.1498 |     0.0328 |  +0.1170
+  [0.2;0.3[  |    1443 |    0.2508 |     0.0520 |  +0.1988
+  [0.3;0.4[  |    1484 |    0.3495 |     0.0627 |  +0.2868
+  [0.4;0.5[  |    1407 |    0.4495 |     0.0796 |  +0.3699
+  [0.5;0.6[  |    1229 |    0.5491 |     0.0928 |  +0.4563
+  [0.6;0.7[  |     994 |    0.6462 |     0.1036 |  +0.5426
+  [0.7;0.8[  |     701 |    0.7469 |     0.1198 |  +0.6270
+  [0.8;0.9[  |     848 |    0.8548 |     0.1733 |  +0.6814
+  [0.9;1.0[  |     284 |    0.9149 |     0.2113 |  +0.7036
+

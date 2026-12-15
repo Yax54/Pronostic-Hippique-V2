@@ -1,0 +1,10 @@
+corpus O : 2534 courses, 30378 partants ; apprentissage 1687 ; épreuve 847 ; épreuve à cote admissible 787
+fidélité de la projection : écart max projeter(défauts) − poids lus dans le moteur = 6.94e-18
+ATTENDU (30_apprentissage.log) : V0 20.43 % / 0.6584 / 2.3199 ; V1 23.49 % / 0.7050 / 2.2208 ; V6 26.33 % / 0.7320 / 2.1336
+  V0 défauts, sans apprentissage               épreuve TOP1 20.43 %  conc 0.6584  ll 2.3199  (β = 0.0620)
+  V1 règle actuelle (rejeu fidèle)             épreuve TOP1 23.49 %  conc 0.7050  ll 2.2208  (β = 0.0527)
+     poids V1 de fin enregistrés par Fable − recalculés : écart max 0.00e+00
+  V6 ρ=1e-4 sur notes/100 (= 1e-2 sur notes/10) épreuve TOP1 26.33 %  conc 0.7320  ll 2.1336  (β = 0.0807)
+ATTENDU (40_externes… ) : marché (1/cote)^γ, γ=1.029, épreuve admissible 787 : ll 2.0872
+  marché T−30 : γ = 1.029 ; n = 787 ; ll 2.0872 ; TOP1 27.45 %
+durée 83 s

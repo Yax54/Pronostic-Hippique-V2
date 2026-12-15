@@ -1,0 +1,122 @@
+X1 : 2746 courses ; X0 : 2044 courses | bibliothèque g_lib (copie figée de f_lib, sha 900eca36)
+
+=== A. SENS INVERSE — tout paramètre estimé sur X0, appliqué FIGÉ à X1 (2 746 courses). Rétrospectif : X0 précède X1 dans le temps,
+    mais X1 a servi à choisir la méthode ; ce test n'est donc PAS une confirmation prospective, seulement une seconde épreuve indépendante des paramètres.
+R0 défauts (β de X0)                           n=2746 | TOP1 22.32 % TOP3 47.20 % TOP5 67.37 % | conc 0.6727 | log-loss 2.2777 Brier 0.07778 ECE 0.41 pt | ROI SG  -12.3 % SP  -14.1 %
+R1 apprentissage actuel sur X1 (β de X0)       n=2746 | TOP1 24.51 % TOP3 52.40 % TOP5 71.63 % | conc 0.7057 | log-loss 2.2062 Brier 0.07643 ECE 0.67 pt | ROI SG  -12.9 % SP  -10.2 %
+R3 poids V6 PROJETÉS de X0, figés              n=2746 | TOP1 28.15 % TOP3 58.34 % TOP5 76.80 % | conc 0.7434 | log-loss 2.0960 Brier 0.07443 ECE 0.78 pt | ROI SG   -8.5 % SP   -6.6 %
+R3' coefficients V6 LIBRES de X0, figés        n=2746 | TOP1 27.28 % TOP3 59.21 % TOP5 77.06 % | conc 0.7463 | log-loss 2.0824 Brier 0.07426 ECE 0.51 pt | ROI SG  -12.7 % SP   -5.6 %
+   Δ V6 projeté(X0) − apprentissage actuel      | TOP1 +3.642 [+2.202;+5.122]* | TOP3 +5.936 [+4.495;+7.374]* | TOP5 +5.171 [+3.973;+6.529]* | log-loss -0.110 [-0.128;-0.093]* | Brier -1.999 [-2.492;-1.482]* | ROI SG +4.450 [-2.735;+11.418] 
+   Δ V6 projeté(X0) − défauts                   | TOP1 +5.827 [+4.280;+7.245]* | TOP3 +11.143 [+9.363;+12.929]* | TOP5 +9.432 [+7.647;+11.313]* | log-loss -0.182 [-0.203;-0.160]* | Brier -3.354 [-3.977;-2.708]* | ROI SG +3.795 [-4.637;+11.715] 
+   Δ LIBRE − PROJETÉ (sens inverse)             | TOP1 -0.874 [-1.781;+0.040]  | TOP3 +0.874 [-0.221;+2.023]  | TOP5 +0.255 [-0.685;+1.175]  | log-loss -0.014 [-0.023;-0.004]* | Brier -0.169 [-0.433;+0.090]  | ROI SG -4.181 [-8.526;+0.636] 
+   Δ libre(X0) − apprentissage actuel           | TOP1 +2.768 [+1.101;+4.437]* | TOP3 +6.810 [+4.926;+8.691]* | TOP5 +5.426 [+3.701;+7.191]* | log-loss -0.124 [-0.148;-0.099]* | Brier -2.167 [-2.764;-1.552]* | ROI SG +0.269 [-8.007;+8.444] 
+  marché T−30 (γ de X0 = 1.075), courses à cote admissible :
+marché seul                                    n=2585 | TOP1 27.85 % TOP3 59.57 % TOP5 76.98 % | conc 0.7480 | log-loss 2.0788 Brier 0.07441 ECE 0.51 pt | ROI SG  -11.5 % SP   -7.7 %
+R3 poids V6 PROJETÉS de X0, figés              n=2585 | TOP1 28.32 % TOP3 58.30 % TOP5 77.02 % | conc 0.7434 | log-loss 2.0955 Brier 0.07457 ECE 0.79 pt | ROI SG   -7.7 % SP   -6.8 %
+R3' coefficients V6 LIBRES de X0, figés        n=2585 | TOP1 27.31 % TOP3 59.34 % TOP5 77.29 % | conc 0.7467 | log-loss 2.0808 Brier 0.07440 ECE 0.52 pt | ROI SG  -12.3 % SP   -6.2 %
+   Δ V6 projeté(X0) − marché                    | TOP1 +0.464 [-0.715;+1.613]  | TOP3 -1.277 [-2.532;-0.038]* | TOP5 +0.039 [-0.866;+0.978]  | log-loss +0.017 [+0.003;+0.030]* | Brier +0.157 [-0.264;+0.580]  | ROI SG +3.849 [-1.807;+9.365] 
+   Δ V6 libre(X0) − marché                      | TOP1 -0.542 [-1.563;+0.479]  | TOP3 -0.232 [-1.184;+0.769]  | TOP5 +0.309 [-0.454;+1.127]  | log-loss +0.002 [-0.008;+0.012]  | Brier -0.006 [-0.408;+0.414]  | ROI SG -0.824 [-5.295;+3.615] 
+   Δ apprentissage actuel − marché              | TOP1 -3.366 [-5.053;-1.708]* | TOP3 -7.311 [-9.247;-5.310]* | TOP5 -5.493 [-7.160;-3.858]* | log-loss +0.129 [+0.102;+0.155]* | Brier +2.174 [+1.405;+2.929]* | ROI SG -1.188 [-9.047;+7.057] 
+  poids V6 projetés estimés sur X0 (%) : forme=5.52 gains=4.42 record=4.37 cote=36.49 constance=3.31 victoires=5.40 discipline=1.10 distSpec=0.69 jockey=4.19 repos=1.05 hippo=0.69 entraineur=0.69 elo=10.00 terrain=0.69 divergence=8.00 poidsRel=0.69 progression=8.00 mouvCote=0.69 placeDepart=3.98
+  écart absolu moyen entre poids projetés X1 et X0 : 0.85 point ; maximal : 3.65 point (jockey)
+
+=== B. CALIBRATION DE LA PROBABILITÉ DE VICTOIRE DU FAVORI IA
+  β (poids projetés, X1 hors échantillon) = 0.0871 ; facteur κ du modèle libre hors échantillon = 0.987 (1 = aucune correction nécessaire)
+  PROJETÉ  X1 hors échantillon : favori prévu 29.8 % observé 28.0 % (écart +1.8 pts [+0.3 ; +3.2]*)
+  PROJETÉ  X0 figé             : favori prévu 30.8 % observé 26.4 % (écart +4.5 pts [+2.8 ; +6.0]*)
+  PROJETÉ  X1, sens inverse    : favori prévu 30.5 % observé 28.2 % (écart +2.3 pts [+0.8 ; +3.8]*)
+  LIBRE    X1 hors échantillon : favori prévu 29.4 % observé 27.5 % (écart +2.0 pts [+0.4 ; +3.5]*)
+  LIBRE    X0 figé (κ·θ)       : favori prévu 30.3 % observé 27.8 % (écart +2.5 pts [+1.0 ; +4.1]*)
+  LIBRE    X1, sens inverse    : favori prévu 30.2 % observé 27.3 % (écart +2.9 pts [+1.4 ; +4.5]*)
+  MARCHÉ   X0 (γ de X1)        : favori prévu 30.1 % observé 28.4 % (écart +1.7 pts [+0.1 ; +3.2]*)
+  MARCHÉ   X1 (γ de X0)        : favori prévu 30.9 % observé 27.9 % (écart +3.1 pts [+1.6 ; +4.5]*)
+  DÉFAUTS  X0 (β de X1)        : favori prévu 22.9 % observé 22.2 % (écart +0.7 pts [-1.1 ; +2.4])
+  taux de victoire du favori du MARCHÉ : X1 27.9 % ; X0 28.4 % | nombre moyen de partants : X1 12.10 ; X0 11.33
+
+=== C. RÉGULARISATION ρ — estimation sur X1, application figée à X0 (notes/10)
+  ρ = 0.0001  ‖θ‖ = 0.530 | projeté : log-loss 2.0241 TOP1 26.37 % | libre : log-loss 2.0032 TOP1 27.84 % | écart max. de poids projeté avec ρ=0,01 : 0.00 pt
+  ρ = 0.01    ‖θ‖ = 0.530 | projeté : log-loss 2.0241 TOP1 26.37 % | libre : log-loss 2.0032 TOP1 27.84 % | écart max. de poids projeté avec ρ=0,01 : 0.00 pt
+  ρ = 1       ‖θ‖ = 0.529 | projeté : log-loss 2.0241 TOP1 26.37 % | libre : log-loss 2.0031 TOP1 27.84 % | écart max. de poids projeté avec ρ=0,01 : 0.02 pt
+  ρ = 10      ‖θ‖ = 0.519 | projeté : log-loss 2.0235 TOP1 26.47 % | libre : log-loss 2.0030 TOP1 27.84 % | écart max. de poids projeté avec ρ=0,01 : 0.24 pt
+  ρ = 100     ‖θ‖ = 0.454 | projeté : log-loss 2.0205 TOP1 27.01 % | libre : log-loss 2.0024 TOP1 27.69 % | écart max. de poids projeté avec ρ=0,01 : 1.74 pt
+  ρ = 1000    ‖θ‖ = 0.348 | projeté : log-loss 2.0175 TOP1 27.45 % | libre : log-loss 2.0058 TOP1 27.89 % | écart max. de poids projeté avec ρ=0,01 : 5.44 pt
+  plus petite valeur propre de l'information de X1 (critères non constants) : 149.57 ; ρ = 0,01 est donc négligeable devant les données (il ne sert qu'à rendre le système inversible pour les 2 critères constants)
+
+=== D. FRÉQUENCE DE MISE À JOUR ET CONVERGENCE (X0, β figé de X1 = 0.0871)
+  avec a priori X1 (θ0 = θ de X1, P0 = information de X1) :
+    mise à jour quotidienne   (60 ré-estimations) : log-loss 2.0225 TOP1 26.66 % | − poids figés : Δlog-loss -0.0016 [-0.0025 ; -0.0007]* ΔTOP1 +0.29 [-0.05 ; +0.65]
+    mise à jour hebdomadaire  ( 9 ré-estimations) : log-loss 2.0227 TOP1 26.66 % | − poids figés : Δlog-loss -0.0014 [-0.0023 ; -0.0006]* ΔTOP1 +0.29 [+0.00 ; +0.62]
+    mise à jour mensuelle     ( 2 ré-estimations) : log-loss 2.0231 TOP1 26.42 % | − poids figés : Δlog-loss -0.0011 [-0.0017 ; -0.0005]* ΔTOP1 +0.05 [-0.16 ; +0.28]
+  DÉMARRAGE SANS A PRIORI (installation neuve sans paramètres livrés) — log-loss par tranche de journées de X0 :
+    courses déjà connues au début de la tranche      j0-4 :    0 | j5-9 :  164 | j10-19 :  347 | j20-29 :  677 | j30-40 : 1013 | j41-60 : 1357
+    défauts figés                                    2.1268 | 2.1997 | 2.1452 | 2.2661 | 2.1813 | 2.2469 | tout X0 2.2087 TOP1 22.16 %
+    apprentissage actuel                             2.0928 | 2.1514 | 2.0829 | 2.2148 | 2.0863 | 2.1690 | tout X0 2.1410 TOP1 23.87 %
+    V6 depuis zéro, 1re estimation au jour 10        2.1402 | 2.2329 | 1.9810 | 2.1038 | 1.9682 | 2.0694 | tout X0 2.0641 TOP1 25.88 %
+    V6 depuis zéro, 1re estimation au jour 3         2.0514 | 2.0513 | 1.9810 | 2.1038 | 1.9682 | 2.0694 | tout X0 2.0407 TOP1 26.27 %
+    V6 depuis zéro, jour 1, ρ=1 autour des défauts   2.1148 | 2.0528 | 1.9628 | 2.0501 | 1.9707 | 2.0530 | tout X0 2.0290 TOP1 27.64 %
+    poids V6 de X1 figés (paramètres livrés)         1.9476 | 2.0184 | 1.9625 | 2.0776 | 1.9745 | 2.0723 | tout X0 2.0241 TOP1 26.37 %
+   Δ V6 ρ=1 autour des défauts (libre, dès j1) − apprentissage actuel | TOP1 +3.767 [+2.257;+5.320]* | TOP3 +6.409 [+4.661;+8.220]* | TOP5 +6.018 [+3.948;+7.972]* | log-loss -0.112 [-0.139;-0.083]* | Brier -1.626 [-2.291;-0.931]* | ROI SG +4.408 [-4.786;+13.147] 
+   Δ V6 ρ=1 autour des défauts − V6 depuis zéro (j10) | TOP1 +1.761 [+0.670;+2.949]* | TOP3 +1.272 [-0.437;+2.963]  | TOP5 +1.517 [-0.198;+3.023]  | log-loss -0.035 [-0.057;-0.014]* | Brier -0.421 [-1.021;+0.146]  | ROI SG +5.920 [+1.377;+10.899]*
+   Δ poids V6 livrés figés − V6 ρ=1 autour des défauts | TOP1 -1.272 [-2.406;-0.197]* | TOP3 +0.196 [-1.421;+1.898]  | TOP5 +0.245 [-1.103;+1.724]  | log-loss -0.005 [-0.028;+0.015]  | Brier -0.661 [-1.266;-0.127]* | ROI SG -7.373 [-12.868;-2.162]*
+
+=== E. MOUVEMENT DE COTE CONNU À T−30 — champ nombreIndicateurTendance de dernierRapportReference (variation en %% depuis le relevé précédent)
+  X1 : champ présent pour 99.7 % des partants ; non nul 84.7 % ; baisse (<0) 33.2 % ; hausse (>0) 51.6 % ; écart-type 0.122 | corrélation avec le mouvement ULTÉRIEUR ln(cote finale/cote T−30) : -0.004 (n=26812)
+  X0 : champ présent pour 99.9 % des partants ; non nul 85.1 % ; baisse (<0) 33.4 % ; hausse (>0) 51.7 % ; écart-type 0.115 | corrélation avec le mouvement ULTÉRIEUR ln(cote finale/cote T−30) : -0.026 (n=19291)
+  à COTE T−30 donnée         X1 : tendance +0.182 (z +1.0) ; drapeau favoris -0.173 (z -2.8) ; grossePrise +0.000 (z +0.0) | X0 : tendance +0.463 (z +2.2) ; drapeau favoris -0.301 (z -4.2) ; grossePrise +0.000 (z +0.0)
+  à score V6 donné           X1 : tendance +0.230 (z +1.2) ; drapeau favoris -0.033 (z -0.5) ; grossePrise +0.000 (z +0.0) | X0 : tendance +0.442 (z +2.0) ; drapeau favoris -0.120 (z -1.8) ; grossePrise +0.000 (z +0.0)
+  à score PAR DÉFAUT donné   X1 : tendance +0.247 (z +1.3) ; drapeau favoris +0.907 (z +18.1) ; grossePrise +0.000 (z +0.0) | X0 : tendance +0.363 (z +1.7) ; drapeau favoris +0.830 (z +14.5) ; grossePrise +0.000 (z +0.0)
+  X0, à COTE T−30 donnée : + tendance
+   sans                                           n=1999 | TOP1 28.41 % TOP3 62.43 % TOP5 80.24 % | conc 0.7549 | log-loss 1.9995 Brier 0.07824 ECE 1.11 pt | ROI SG  -12.7 % SP   -5.3 %
+   avec                                           n=1999 | TOP1 28.51 % TOP3 62.53 % TOP5 80.04 % | conc 0.7548 | log-loss 1.9988 Brier 0.07821 ECE 1.12 pt | ROI SG  -12.1 % SP   -5.4 %
+   Δ avec − sans                                | TOP1 +0.100 [-0.097;+0.303]  | TOP3 +0.100 [-0.157;+0.385]  | TOP5 -0.200 [-0.708;+0.261]  | log-loss -0.001 [-0.001;+0.000]  | Brier -0.025 [-0.059;+0.013]  | ROI SG +0.625 [-0.187;+1.775] 
+  X0, à score V6 donné : + tendance
+   sans                                           n=1999 | TOP1 26.36 % TOP3 61.63 % TOP5 79.49 % | conc 0.7483 | log-loss 2.0230 Brier 0.07851 ECE 1.06 pt | ROI SG  -20.4 % SP   -7.3 %
+   avec                                           n=1999 | TOP1 26.61 % TOP3 61.43 % TOP5 79.34 % | conc 0.7480 | log-loss 2.0222 Brier 0.07848 ECE 0.97 pt | ROI SG  -20.0 % SP   -7.3 %
+   Δ avec − sans                                | TOP1 +0.250 [-0.144;+0.647]  | TOP3 -0.200 [-0.652;+0.245]  | TOP5 -0.150 [-0.427;+0.101]  | log-loss -0.001 [-0.002;+0.000]  | Brier -0.028 [-0.070;+0.019]  | ROI SG +0.455 [-1.191;+2.058] 
+  X0, à score PAR DÉFAUT donné : + tendance
+   sans                                           n=1999 | TOP1 22.36 % TOP3 51.63 % TOP5 68.78 % | conc 0.6740 | log-loss 2.2064 Brier 0.08201 ECE 0.30 pt | ROI SG  -15.9 % SP  -12.0 %
+   avec                                           n=1999 | TOP1 22.61 % TOP3 51.43 % TOP5 68.63 % | conc 0.6739 | log-loss 2.2057 Brier 0.08199 ECE 0.36 pt | ROI SG  -15.6 % SP  -11.5 %
+   Δ avec − sans                                | TOP1 +0.250 [-0.102;+0.626]  | TOP3 -0.200 [-0.661;+0.238]  | TOP5 -0.150 [-0.672;+0.356]  | log-loss -0.001 [-0.002;+0.001]  | Brier -0.015 [-0.059;+0.030]  | ROI SG +0.310 [-1.224;+1.878] 
+  BORNE de l'information arrivée APRÈS T−30 (cote finale = postérieure au départ, INADMISSIBLE pour décider ; sert seulement de plafond) :
+    X1 (n=2585) : marché T−30 log-loss 2.0788 TOP1 27.85 % | cote finale log-loss 1.9603 TOP1 31.33 % | Δ -0.1185 [-0.1370 ; -0.0997]
+    X0 (n=1999) : marché T−30 log-loss 1.9995 TOP1 28.41 % | cote finale log-loss 1.9013 TOP1 31.17 % | Δ -0.0982 [-0.1181 ; -0.0797]
+
+=== F. LES 19 CRITÈRES — concordance gagnant/perdant (0,5 = hasard), saturation, coefficients du logit conditionnel (par 10 points), poids
+  critère      conc.X1  conc.X0 | part à la valeur modale (X1) | θ X1 (z)        θ X0 (z)       | seul : X1 (z) ; X0 (z)        | défaut → V6(X1) / V6(X0) projetés
+  forme        0.617    0.612   |  11.8 % à   0.0               | +0.0160 ( +0.8)  +0.0126 ( +0.6) | +0.199 (+21.9) ; +0.192 (+18.4) | 21.13 →  6.66 /  5.52 %
+  gains        0.594    0.592   |   8.3 % à 100.0               | +0.0156 ( +1.8)  +0.0153 ( +1.5) | +0.107 (+15.0) ; +0.108 (+13.0) | 10.99 →  5.33 /  4.42 %
+  record       0.535    0.545   |  67.6 % à  50.0               | +0.0233 ( +2.5)  +0.0413 ( +3.7) | +0.074 ( +8.2) ; +0.090 ( +8.6) |  8.45 →  4.00 /  4.37 %
+  cote         0.741    0.750   |  38.8 % à  10.0               | +0.3336 (+26.8)  +0.3444 (+23.0) | +0.419 (+43.3) ; +0.431 (+37.5) |  6.76 → 34.56 / 36.49 %
+  constance    0.610    0.603   |   9.8 % à   0.0               | +0.0161 ( +1.1)  -0.0015 ( -0.1) | +0.162 (+19.5) ; +0.156 (+16.1) |  7.61 →  4.00 /  3.31 %
+  victoires    0.587    0.596   |  60.0 % à   0.0               | +0.0397 ( +2.9)  +0.0510 ( +3.1) | +0.204 (+19.2) ; +0.225 (+18.5) |  3.38 →  4.12 /  5.40 %
+  discipline   0.515    0.516   |  66.4 % à  50.0               | -0.0089 ( -0.6)  -0.0060 ( -0.3) | +0.050 ( +3.6) ; +0.055 ( +3.3) |  1.69 →  1.33 /  1.10 %
+  distSpec     0.604    0.604   |  11.6 % à  23.0               | -0.0060 ( -0.5)  +0.0004 ( +0.0) | +0.162 (+18.3) ; +0.169 (+16.3) |  5.82 →  0.52 /  0.69 %
+  jockey       0.542    0.553   |  77.1 % à  50.0               | +0.0066 ( +0.5)  +0.0315 ( +1.9) | +0.137 (+10.9) ; +0.169 (+12.1) |  5.09 →  0.54 /  4.19 %
+  repos        0.544    0.534   |   5.5 % à  92.6               | +0.0357 ( +3.9)  +0.0079 ( +0.8) | +0.072 ( +8.4) ; +0.051 ( +5.3) |  2.18 →  2.89 /  1.05 %
+  hippo        0.511    0.509   |  65.2 % à  50.0               | -0.0103 ( -0.4)  +0.0027 ( +0.1) | +0.117 ( +4.8) ; +0.140 ( +3.9) |  2.91 →  0.52 /  0.69 %
+  entraineur   0.500    0.500   | 100.0 % à  50.0               | -0.0000 ( +0.0)  -0.0000 ( +0.0) | —                             |  2.91 →  0.52 /  0.69 %
+  elo          0.572    0.563   |  62.2 % à  50.0               | +0.2518 ( +3.1)  +0.2518 ( +2.5) | +1.254 (+17.1) ; +1.284 (+14.0) |  3.64 → 10.00 / 10.00 %
+  terrain      0.518    0.521   |  73.6 % à  50.0               | +0.0121 ( +0.8)  -0.0033 ( -0.2) | +0.083 ( +6.0) ; +0.080 ( +5.4) |  3.64 →  0.98 /  0.69 %
+  divergence   0.634    0.641   |  36.4 % à  90.0               | +0.1322 ( +9.7)  +0.1523 ( +9.2) | +0.295 (+24.2) ; +0.317 (+21.3) |  2.91 →  8.00 /  8.00 %
+  poidsRel     0.471    0.473   |  75.4 % à  50.0               | -0.0118 ( -0.5)  -0.0270 ( -1.0) | -0.163 ( -7.7) ; -0.159 ( -6.3) |  2.18 →  0.52 /  0.69 %
+  progression  0.541    0.535   |  18.2 % à  58.0               | +0.2406 ( +4.0)  +0.1019 ( +1.4) | +0.427 ( +8.1) ; +0.381 ( +6.2) |  2.18 →  8.00 /  8.00 %
+  mouvCote     0.500    0.500   | 100.0 % à  50.0               | -0.0000 ( +0.0)  -0.0000 ( +0.0) | —                             |  4.36 →  0.52 /  0.69 %
+  placeDepart  0.519    0.510   |  79.3 % à  50.0               | +0.1626 ( +3.0)  +0.0299 ( +0.5) | +0.371 ( +7.5) ; +0.205 ( +3.6) |  2.18 →  7.00 /  3.98 %
+  REDONDANCES — corrélations intra-course les plus fortes (X1) : constance↔forme +0.79 ; distSpec↔forme +0.62 ; divergence↔cote +0.55 ; distSpec↔constance +0.53 ; victoires↔forme +0.48 ; cote↔forme +0.39 ; distSpec↔victoires +0.39 ; jockey↔victoires +0.39 ; victoires↔constance +0.39 ; constance↔cote +0.36 ; elo↔forme +0.33 ; distSpec↔cote +0.33
+  logit à deux critères [divergence, cote] — X1 : divergence +0.116 (z +9.0), cote +0.390 (z +37.6) | X0 : divergence +0.135 (z +8.6), cote +0.400 (z +32.6)
+  logit à deux critères [elo, forme] — X1 : elo +0.753 (z +9.6), forme +0.165 (z +16.9) | X0 : elo +0.803 (z +8.3), forme +0.163 (z +14.7)
+  logit à deux critères [progression, forme] — X1 : progression +0.140 (z +2.6), forme +0.193 (z +20.5) | X0 : progression +0.087 (z +1.4), forme +0.188 (z +17.3)
+  RETRAIT d'un groupe de critères du modèle V6 libre (θ ré-estimé sur X1 sans eux, appliqué figé à X0) :
+    sans cote                                     log-loss 2.1230 (Δ +0.1198 [+0.0967 ; +0.1404]*) TOP1 21.62 % (Δ -6.21 [-8.22 ; -4.01]*)
+    sans divergence                               log-loss 2.0243 (Δ +0.0211 [+0.0129 ; +0.0288]*) TOP1 27.89 % (Δ +0.05 [-0.73 ; +0.81] )
+    sans cote + divergence (IA sans le marché)    log-loss 2.2355 (Δ +0.2323 [+0.2026 ; +0.2598]*) TOP1 20.16 % (Δ -7.68 [-9.54 ; -5.85]*)
+    sans elo                                      log-loss 2.0047 (Δ +0.0015 [-0.0009 ; +0.0038] ) TOP1 27.64 % (Δ -0.20 [-0.82 ; +0.39] )
+    sans progression                              log-loss 2.0029 (Δ -0.0003 [-0.0035 ; +0.0031] ) TOP1 27.98 % (Δ +0.15 [-0.47 ; +0.75] )
+    sans placeDepart                              log-loss 2.0020 (Δ -0.0012 [-0.0037 ; +0.0014] ) TOP1 27.45 % (Δ -0.39 [-0.83 ; +0.05] )
+    sans forme                                    log-loss 2.0031 (Δ -0.0000 [-0.0008 ; +0.0008] ) TOP1 27.79 % (Δ -0.05 [-0.36 ; +0.25] )
+    sans les 8 critères |z| < 2 dans X1 ET X0 (co log-loss 2.0038 (Δ +0.0007 [-0.0017 ; +0.0030] ) TOP1 27.64 % (Δ -0.20 [-0.69 ; +0.35] )
+
+=== G. CONTRÔLE INDÉPENDANT de deux chiffres de f40 (poids porté, galop)
+  X1 : concordance de la note poidsRel, galop où elle varie (n=1200) : 0.434 | coefficient à score V6 donné, galop : -0.0137 (z -0.6)
+  X0 : concordance de la note poidsRel, galop où elle varie (n=853) : 0.434 | coefficient à score V6 donné, galop : -0.0261 (z -1.0)
+EXIT=0

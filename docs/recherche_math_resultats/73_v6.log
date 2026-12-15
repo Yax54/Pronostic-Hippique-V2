@@ -1,0 +1,75 @@
+═══ POIDS ACTUEL (descente de gradient) ═══
+  forme        0.211268
+  gains        0.109859
+  record       0.084507
+  cote         0.067606
+  constance    0.076056
+  victoires    0.033803
+  discipline   0.016901
+  distSpec     0.058182
+  jockey       0.050909
+  repos        0.021818
+  hippo        0.029091
+  entraineur   0.029091
+  elo          0.036364
+  terrain      0.036364
+  divergence   0.029091
+  poidsRel     0.021818
+  progression  0.021818
+  mouvCote     0.043636
+  placeDepart  0.021818
+  Σ = 1.000000
+
+courses d'apprentissage exploitables : 1685
+
+═══ BALAYAGE DE ρ — décidé SUR L'APPRENTISSAGE SEUL ═══
+  ρ = 0.001  | log-loss/cheval (APP) 0.17871 | itérations   5 | Σw⁺ = 1.0000
+  ρ = 0.01   | log-loss/cheval (APP) 0.17871 | itérations   5 | Σw⁺ = 1.0000
+  ρ = 0.05   | log-loss/cheval (APP) 0.17871 | itérations   5 | Σw⁺ = 1.0000
+  ρ = 0.1    | log-loss/cheval (APP) 0.17871 | itérations   5 | Σw⁺ = 1.0000
+  ρ = 0.5    | log-loss/cheval (APP) 0.17871 | itérations   5 | Σw⁺ = 1.0000
+  ⇒ ρ retenu = 0.5 (meilleur sur l'APPRENTISSAGE)
+
+═══ COEFFICIENTS V6 (ρ = 0.500) ═══
+  forme        θ =    -0.0017   poids⁺ = 0.000000
+  gains        θ =    +0.0022   poids⁺ = 0.018776
+  record       θ =    +0.0030   poids⁺ = 0.026032
+  cote         θ =    +0.0340   poids⁺ = 0.293970
+  constance    θ =    +0.0040   poids⁺ = 0.034778
+  victoires    θ =    +0.0060   poids⁺ = 0.051989
+  discipline   θ =    -0.0020   poids⁺ = 0.000000
+  distSpec     θ =    +0.0012   poids⁺ = 0.010756
+  jockey       θ =    +0.0010   poids⁺ = 0.008627
+  repos        θ =    +0.0045   poids⁺ = 0.039250
+  hippo        θ =    -0.0035   poids⁺ = 0.000000
+  entraineur   θ =    +0.0000   poids⁺ = 0.000000
+  elo          θ =    -0.0019   poids⁺ = 0.000000
+  terrain      θ =    +0.0008   poids⁺ = 0.006772
+  divergence   θ =    +0.0110   poids⁺ = 0.094833
+  poidsRel     θ =    +0.0016   poids⁺ = 0.013587
+  progression  θ =    +0.0327   poids⁺ = 0.283145
+  mouvCote     θ =    +0.0000   poids⁺ = 0.000000
+  placeDepart  θ =    +0.0136   poids⁺ = 0.117484
+  Σ poids⁺ = 1.000000
+  convergence : 5 itérations, dernier pas = 6.22e-11
+
+═══ COMPARAISONS (A / C) — mêmes critères, méthodes différentes ═══
+A. poids actuel    | APP ll/chev 0.18923 top1 0.2243 | ÉPREUVE ll/chev 0.19055 Brier 0.07261 top1 0.2045 top3 0.4492 top5 0.6572
+C. V6              | APP ll/chev 0.17871 top1 0.2849 | ÉPREUVE ll/chev 0.17885 Brier 0.07020 top1 0.2577 top3 0.5816 top5 0.7541
+
+═══ STABILITÉ — deux moitiés disjointes de l'APPRENTISSAGE ═══
+  écarts les plus instables (poids⁺) :
+    placeDepart  moitié1 0.1608  moitié2 0.0352  écart 0.1256
+    cote         moitié1 0.2492  moitié2 0.3183  écart 0.0691
+    divergence   moitié1 0.0680  moitié2 0.1185  écart 0.0504
+    poidsRel     moitié1 0.0000  moitié2 0.0485  écart 0.0485
+    elo          moitié1 0.0000  moitié2 0.0390  écart 0.0390
+    hippo        moitié1 0.0231  moitié2 0.0000  écart 0.0231
+  écart moyen sur les 19 poids : 0.0251
+
+═══ MISE EN BUTÉE ═══
+  θ négatifs ou nuls : 4 / 19
+  poids⁺ nuls (critère neutralisé) : 4 / 19
+  ⇒ un coefficient nul signifie que V6 JUGE ce critère inutile,
+    pas qu'il est mauvais : c'est une information à confronter
+    à la contribution mesurée par la recherche (§2.4).

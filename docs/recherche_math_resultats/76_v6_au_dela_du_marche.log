@@ -1,0 +1,66 @@
+app avec cote complète 1685 | épreuve avec cote complète 846
+(sur 1687 app / 847 épreuve : les courses où un partant
+ n'a pas de cote valide sont EXCLUES, l'offset exige ln m défini)
+
+═══ θ CONDITIONNEL AU MARCHÉ (19 critères, ρ=10) ═══
+   4 itérations, dernier pas 3.47e-11
+  critère           θ|marché     |θ| rang
+  repos            +0.34925      1
+  progression      +0.28144      2
+  victoires        +0.22062      3
+  cote             +0.21236      4
+  hippo            -0.15051      5
+  discipline       -0.14773      6
+  record           +0.14173      7
+  poidsRel         +0.13338      8
+  forme            -0.12894      9
+  placeDepart      +0.12006      10
+  elo              -0.10647      11
+  distSpec         -0.08857      12
+  jockey           +0.06509      13
+  divergence       +0.06134      14
+  terrain          +0.04288      15
+  constance        -0.03346      16
+  gains            +0.01162      17
+  entraineur       +0.00000      18
+  mouvCote         +0.00000      19
+
+═══ NOS CRITÈRES APPORTENT-ILS AU-DELÀ DU MARCHÉ ? ═══
+  marché seul          ll/course 1.96141  top1 0.2967  top3 0.6442
+  marché + 19 critères ll/course 1.96243  top1 0.2967  top3 0.6383
+  Δll/course +0.00103  IC 95 % [-0.00566 ; +0.00772]  NON significatif
+  ⇒ Aucune preuve que nos critères ajoutent au marché.
+
+═══ APPORT INDIVIDUEL AU-DELÀ DU MARCHÉ (retrait un par un) ═══
+  (plus Δ est GRAND, plus le critère est indispensable)
+  sans distSpec       ll 1.96319   Δ +0.00076
+  sans divergence     ll 1.96283   Δ +0.00040
+  sans progression    ll 1.96277   Δ +0.00034
+  sans cote           ll 1.96269   Δ +0.00026
+  sans terrain        ll 1.96259   Δ +0.00016
+  sans constance      ll 1.96255   Δ +0.00012
+  sans discipline     ll 1.96254   Δ +0.00011
+  sans entraineur     ll 1.96243   Δ +0.00000
+  sans mouvCote       ll 1.96243   Δ +0.00000
+  sans gains          ll 1.96243   Δ -0.00000
+  sans placeDepart    ll 1.96236   Δ -0.00007
+  sans elo            ll 1.96229   Δ -0.00014
+  sans jockey         ll 1.96223   Δ -0.00020
+  sans victoires      ll 1.96218   Δ -0.00025
+  sans forme          ll 1.96208   Δ -0.00036
+  sans poidsRel       ll 1.96203   Δ -0.00040
+  sans hippo          ll 1.96200   Δ -0.00043
+  sans record         ll 1.96179   Δ -0.00064
+  sans repos          ll 1.96106   Δ -0.00137
+
+═══ REDONDANCE divergence ↔ cote (ARB-A4) ═══
+  corrélation globale divergence ↔ probabilité marché : r = +0.4111
+  corrélation intra-course (moyenne) :
+    r intra-course moyen = +0.4397  (n=1670 courses)
+  ⇒ Si |r| élevé, le critère divergence MESURE LARGEMENT LA COTE :
+    c'est la redondance que ARB-A4 demande d'instruire AVANT réintégration.
+
+═══ ROI DE RÉFÉRENCE — miser 1 sur le favori du MARCHÉ (épreuve) ═══
+  n=846  gagnés=251 (0.297)  net=-375.00  ROI=-44.33 %
+  ⇒ Aucun de nos modèles ne dépasse cette référence si son ROI est
+    supérieur (moins négatif). La rentabilité n'est PAS démontrée.

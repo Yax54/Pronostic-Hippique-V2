@@ -1,0 +1,12 @@
+— le 1er GAGNE
+  apprentissage actuel, SCORE AFFICHÉ du 1er           100 % → 23.9 % (n=2044) ;  75 % → 25.6 % (n=1398) ;  50 % → 27.4 % (n= 871) ;  25 % → 32.1 % (n= 442) ;  10 % → 31.6 % (n= 177) | corrélation de rang +0.080
+  apprentissage actuel, PROBABILITÉ du 1er (β=0.0515)  100 % → 23.9 % (n=2044) ;  75 % → 26.0 % (n=1605) ;  50 % → 29.6 % (n=1130) ;  25 % → 36.5 % (n= 581) ;  10 % → 40.4 % (n= 245) | corrélation de rang +0.187
+  poids V6, SCORE AFFICHÉ du 1er                       100 % → 26.4 % (n=2044) ;  75 % → 27.7 % (n=1402) ;  50 % → 23.9 % (n= 800) ;  25 % → 27.6 % (n= 387) ;  10 % → 34.5 % (n= 148) | corrélation de rang +0.019
+  poids V6, PROBABILITÉ du 1er (β=0.0871)              100 % → 26.4 % (n=2044) ;  75 % → 29.6 % (n=1603) ;  50 % → 33.0 % (n=1082) ;  25 % → 39.9 % (n= 549) ;  10 % → 49.8 % (n= 241) | corrélation de rang +0.214
+— le 1er est PAYÉ au Simple Placé
+  apprentissage actuel, SCORE AFFICHÉ du 1er           100 % → 52.7 % (n=2044) ;  75 % → 53.7 % (n=1398) ;  50 % → 55.5 % (n= 871) ;  25 % → 58.8 % (n= 442) ;  10 % → 59.3 % (n= 177) | corrélation de rang +0.048
+  apprentissage actuel, PROBABILITÉ du 1er (β=0.0515)  100 % → 52.7 % (n=2044) ;  75 % → 56.5 % (n=1605) ;  50 % → 60.7 % (n=1130) ;  25 % → 66.4 % (n= 581) ;  10 % → 66.5 % (n= 245) | corrélation de rang +0.203
+  poids V6, SCORE AFFICHÉ du 1er                       100 % → 56.5 % (n=2044) ;  75 % → 57.2 % (n=1402) ;  50 % → 51.7 % (n= 800) ;  25 % → 59.2 % (n= 387) ;  10 % → 61.5 % (n= 148) | corrélation de rang -0.004
+  poids V6, PROBABILITÉ du 1er (β=0.0871)              100 % → 56.5 % (n=2044) ;  75 % → 60.3 % (n=1603) ;  50 % → 63.6 % (n=1082) ;  25 % → 68.1 % (n= 549) ;  10 % → 73.9 % (n= 241) | corrélation de rang +0.197
+score affiché du 1er sous les poids V6 (X0) : médiane 85.8 ; 10e-90e centiles 81.5 à 90.3 ; part ≥ 80 : 95.1 % ; part ≥ 50 : 100.0 %
+EXIT=0

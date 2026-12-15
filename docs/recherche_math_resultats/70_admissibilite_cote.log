@@ -1,0 +1,13 @@
+=== TEMOIN avant-course (58 fichiers) ===
+  partants (denominateur) : 741
+  source retenue : {'directe': 689, 'aucune': 52}
+  cote VIDE avant / apres : 52 (7.02%) / 52 (7.02%)
+  cote CHANGEANTE : 0 / 741 (0.00%)
+  motifs d'exclusion : {'D:absent': 52, 'R:absent': 49, 'R:montant': 3}
+=== BRUT (captures apres course, evaluees au depart) ===
+  partants (denominateur) : 31682
+  source retenue : {'reference': 29812, 'aucune': 1870}
+  cote VIDE avant / apres : 2 (0.01%) / 1870 (5.90%)
+  cote CHANGEANTE : 30751 / 31682 (97.06%)
+  ratio ancien/nouveau : min 0.000 med 1.100 max 13.000
+  motifs d'exclusion : {'D:posterieure_decision': 1868, 'R:absent': 80, 'R:montant': 22, 'R:posterieure_verrou': 975, 'R:posterieure_decision': 793, 'D:absent': 2}

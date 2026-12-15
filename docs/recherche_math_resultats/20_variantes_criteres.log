@@ -1,0 +1,99 @@
+=== PC-06a. MUSIQUE
+  fidélité de la réécriture Python de « forme » contre le moteur : écart max 0.00e+00 ; écarts > 1e-6 : 0 / 30378
+  fidélité de la réécriture Python de « constance » contre le moteur : écart max 0.00e+00 ; écarts > 1e-6 : 0 / 30378
+  fidélité de la réécriture Python de « victoires » contre le moteur : écart max 0.00e+00 ; écarts > 1e-6 : 0 / 30378
+  performances lues dans les musiques : 236903
+  par suffixe : {'a': 130557, 'p': 71625, 'm': 17027, 'h': 10818, 's': 5909, 'c': 955, 'f': 4, 'r': 4, 'o': 4}
+  par code   : {'place 1-9': 175348, 'D': 31364, '0 (non placé, 10e et au-delà)': 26849, 'A': 2148, 'T': 683, 'J': 455, 'G': 39, 'R': 5, 'U': 4, 'C': 4, 'E': 4}
+  performances IGNORÉES par l'expression actuelle (ni lues ni comptées) : 7503 (3.2 %)
+    par discipline de la course du jour : {'ATTELE': 66, 'CROSS': 1105, 'HAIE': 2032, 'MONTE': 13, 'PLAT': 257, 'STEEPLECHASE': 4030}
+    par suffixe : {'a': 64, 'c': 955, 'f': 4, 'h': 466, 'm': 15, 'o': 4, 'p': 82, 'r': 4, 's': 5909}
+  jetons « 0 » : 26849 (11.3 % des performances) — traités comme NON-PARTANT (ignorés) par _parserMusique
+  concordance gagnant/perdant, par critère : toutes courses | courses d'obstacle (351)
+    actuel                                       forme 0.609 [0.596 ; 0.620] | 0.623 [0.589 ; 0.657] ; constance 0.612 [0.600 ; 0.622] | 0.605 [0.570 ; 0.636]
+    V-M1 suffixes s,c,o et codes T,R acceptés    forme 0.612 [0.600 ; 0.623] | 0.647 [0.615 ; 0.678] ; constance 0.615 [0.604 ; 0.624] | 0.628 [0.599 ; 0.659] ; notes modifiées : forme 5.8 %
+    V-M2 « 0 » = place 10 (au lieu d'ignoré)     forme 0.618 [0.607 ; 0.630] | 0.631 [0.599 ; 0.664] ; constance 0.619 [0.607 ; 0.631] | 0.609 [0.576 ; 0.639] ; notes modifiées : forme 42.7 %
+    V-M3 = V-M1 + V-M2                           forme 0.620 [0.609 ; 0.630] | 0.644 [0.613 ; 0.675] ; constance 0.623 [0.611 ; 0.634] | 0.634 [0.603 ; 0.663] ; notes modifiées : forme 47.3 %
+  effet sur le SCORE IA complet (mêmes poids), épreuve (847 courses) :
+    V-M1 suffixes s,c,o et codes T,R acceptés                  Δlog-loss -0.0080 [-0.0159 ; +0.0004]  Δ1er=gagnant +0.71 pts [-0.14 ; +1.50]
+    V-M2 « 0 » = place 10 (au lieu d'ignoré)                   Δlog-loss -0.0041 [-0.0097 ; +0.0019]  Δ1er=gagnant +0.24 pts [-0.69 ; +1.24]
+    V-M3 = V-M1 + V-M2                                         Δlog-loss -0.0107 [-0.0194 ; -0.0009]  Δ1er=gagnant +0.71 pts [-0.61 ; +1.91]
+  idem, courses d'obstacle de l'épreuve (137) :
+    V-M1 suffixes s,c,o et codes T,R acceptés                  Δlog-loss -0.0537 [-0.1144 ; -0.0041]  Δ1er=gagnant +5.11 pts [-0.02 ; +10.26]
+    V-M2 « 0 » = place 10 (au lieu d'ignoré)                   Δlog-loss -0.0096 [-0.0179 ; -0.0018]  Δ1er=gagnant +1.46 pts [+0.00 ; +3.62]
+    V-M3 = V-M1 + V-M2                                         Δlog-loss -0.0548 [-0.1142 ; -0.0072]  Δ1er=gagnant +5.11 pts [-0.02 ; +10.26]
+
+=== PC-06b. ELO (note = (rating − 1200)/8 ; inconnu = 50)
+  partants avec note ELO : 13152 / 30378 ; rating min/médiane/max : 1354 / 1500 / 1640
+  note moyenne du critère : connus 37.9 ; inconnus 50.0 ; part des connus dont la note est < 50 : 99.5 %
+  chevaux connus qui GAGNENT : note moyenne 39.5 ; part sous 50 : 98.6 %
+  concordance, courses MIXTES connus/inconnus à partir du jour 24 (1607) : actuel 0.520 [0.504 ; 0.536] ; V-E1 neutre à 1500 0.585 [0.571 ; 0.601]
+  concordance, courses où TOUS sont connus (101) : actuel 0.618 [0.562 ; 0.684] ; V-E1 0.618 [0.562 ; 0.684] (identiques par construction : transformation affine)
+  dans les courses mixtes : fréquence de victoire des connus 8.9 % (n=11068) ; des inconnus 7.2 % (n=8591)
+  effet sur le score IA complet, épreuve :
+    V-E1 ELO neutre à 1500 (50 + (rating − 1500)/8)            Δlog-loss -0.0003 [-0.0011 ; +0.0006]  Δ1er=gagnant +0.00 pts [+0.00 ; +0.00]
+  apport de l'ELO à forme donnée (apprentissage) : forme +0.174 (z +14.4), eloV +0.836 (z +6.9)
+
+=== PC-06c. COTES : référence T−30 contre cote finale (la cote finale est POSTÉRIEURE au départ : non admissible, borne d'information)
+  Δ = ln(cote réf.) − ln(cote finale) : écart-type 0.534 ; quantiles 5/50/95 % : [-1.022 -0.116  0.71 ]
+  logit [ln p_réf, Δ] : a = 1.064 (z 31.3), d = 1.050 (z 17.7) ; rapport d/a = 0.99 (1 = le mouvement n'apporte rien de plus que le niveau final)
+  asymétrie de la variation RELATIVE (formule actuelle du critère R) : 4,0 → 2,0 donne −50 %% ; 2,0 → 4,0 donne +100 %% ; en ln : −0,693 et +0,693
+  concordance du mouvement seul : −variation relative 0.656 [0.642 ; 0.670] ; Δln 0.656 [0.642 ; 0.669]
+  logit [ln p_finale, Δ] : niveau final 1.064 (z 31.3), mouvement à niveau final donné -0.014 (z -0.2)
+
+=== PC-04. DIVERGENCE forme/cote
+  répartition des notes : {25.0: 2455, 38.0: 2100, 50.0: 6244, 58.0: 2679, 68.0: 3779, 80.0: 2881, 90.0: 10240}
+  note moyenne de divergence par tranche de cote (réf.) : [1;2.5[ 50.0 ; [2.5;4.4[ 90.0 ; [4.4;8[ 86.8 ; [8;15[ 77.8 ; [15;30[ 63.6 ; [30;999[ 42.7
+  corrélation intra-course divergence ~ cote(note) : +0,573 (10_criteres) ; divergence ~ −ln(cote) tous partants : 0.683
+  marché seul : ln p_marché +1.029 (z +31.8)
+  marché + divergence ACTUELLE : ln p_marché +1.004 (z +28.7), divergence/10 +0.034 (z +1.9) | Δlog-loss épreuve -0.0022 [-0.0048 ; +0.0004]
+  marché + forme : ln p_marché +1.007 (z +28.8), forme/10 +0.022 (z +1.7) | Δlog-loss épreuve -0.0007 [-0.0041 ; +0.0029]
+  marché + V-D1 (modèle = 16 critères hors cote, ajusté sur l'apprentissage) : ln p_marché +1.238 (z +25.8), V-D1 ln(p_modèle/p_marché) +0.311 (z +6.0) | Δlog-loss épreuve +0.0031 [-0.0084 ; +0.0131]
+  « Paris de valeur » — 1 € Simple Gagnant, dividendes officiels, épreuve à cote admissible (787 courses) :
+    tous les partants (référence : prélèvement du PMU)             n =  9541  gagnants   8.3 %  ROI  -25.0 % [ -31.0 ;  -19.0]
+    divergence ACTUELLE ≥ 60 (règle de roi_value_service.dart:257) n =  5333  gagnants  11.5 %  ROI   -9.5 % [ -15.8 ;   -2.6]
+    divergence ACTUELLE ≥ 80                                       n =  4115  gagnants  12.6 %  ROI  -12.0 % [ -19.0 ;   -3.9]
+    divergence ACTUELLE ≤ 38 (« faux favori »)                     n =  1395  gagnants   1.4 %  ROI  -45.9 % [ -70.5 ;  -20.8]
+    V-D1 ln(p_modèle/p_marché) ≥ 0.2                               n =  4889  gagnants   4.2 %  ROI  -36.4 % [ -47.3 ;  -24.6]
+    V-D1 ln(p_modèle/p_marché) ≥ 0.5                               n =  3475  gagnants   3.1 %  ROI  -47.0 % [ -58.0 ;  -34.5]
+    V-D1 ln(p_modèle/p_marché) ≥ 0.8                               n =  2306  gagnants   2.2 %  ROI  -53.1 % [ -66.4 ;  -38.3]
+    V-D1 ≤ −0,5                                                    n =  1689  gagnants  17.7 %  ROI  -11.5 % [ -23.4 ;   +1.0]
+
+=== PC-05. DISCIPLINE (G) et DISTANCE (H)
+  « record » lu par le moteur (meilleure réduction kilométrique à distance identique), secondes : min 54.6 ; médiane 175.1 ; max 446.8
+  « vitesse » calculée par le critère (distance / record) : min 9.4 ; médiane 13.9 ; max 28.5 ; paliers du code : 9 / 10,5 / 12 → part ≥ 12 : 99.40 %
+  ATTELE        record (s) médiane  205.2 [146.4 ; 269.4] ; distance/record médiane  13.3 ; record présent  25.2 % ; G | record présent : {55.0: 1, 61.6: 1, 70.0: 32, 74.8: 81, 85.0: 3612} ; G | absent : [50.0]
+  MONTE         record (s) médiane  206.6 [103.9 ; 291.8] ; distance/record médiane  13.3 ; record présent  31.7 % ; G | record présent : {55.0: 1, 70.0: 7, 85.0: 778} ; G | absent : [50.0]
+  PLAT          record (s) médiane  115.2 [54.6 ; 275.2] ; distance/record médiane  16.0 ; record présent  48.8 % ; G | record présent : {74.8: 371, 78.2: 3101, 85.0: 118, 90.1: 1176} ; G | absent : [50.0]
+  HAIE          record (s) médiane  259.2 [145.0 ; 360.8] ; distance/record médiane  13.8 ; record présent  32.4 % ; G | record présent : {74.2: 1, 74.8: 62, 78.2: 259, 90.1: 377} ; G | absent : [50.0]
+  STEEPLECHASE  record (s) médiane  279.7 [235.5 ; 446.8] ; distance/record médiane  13.2 ; record présent  36.2 % ; G | record présent : {64.4: 6, 74.2: 7, 74.8: 26, 78.2: 88, 90.1: 238} ; G | absent : [50.0]
+  CROSS         record (s) médiane  364.9 [292.4 ; 439.3] ; distance/record médiane  12.8 ; record présent  31.8 % ; G | record présent : {55.0: 1, 74.2: 5, 90.1: 42} ; G | absent : [50.0]
+  concordance : G actuel 0.514 [0.506 ; 0.521] ; indicatrice « un record existe » 0.513 [0.506 ; 0.520]
+  H (distSpec) ~ forme, tous partants : r = 0.507
+  part des partants selon la branche : record présent 34.2 % ; absent 65.8 %
+  apport de H à forme et constance données : forme +0.079 (z +3.3), constance +0.064 (z +3.0), distSpec +0.104 (z +7.5)
+  apport de G à forme donnée : forme +0.194 (z +16.6), discipline +0.026 (z +1.4)
+  V-G1 = médiane du champ − ma réduction (s/km, 0 si record absent) : concordance 0.536 [0.529 ; 0.546] ; courses avec ≥ 3 records : 1544
+  critère C (record, min-max du champ) pour comparaison : concordance 0.535 [0.526 ; 0.546]
+  C et V-G1 ensemble : record C/10 +0.060 (z +3.9), V-G1 (s/km) +0.022 (z +1.5)
+  effet sur le score IA complet, épreuve :
+    G neutralisé (50 partout)                                  Δlog-loss -0.0001 [-0.0009 ; +0.0007]  Δ1er=gagnant -0.12 pts [-0.37 ; +0.00]
+    V-G1 : G = 50 + 5 × (médiane − ma réduction), borné [0;100] Δlog-loss +0.0001 [-0.0008 ; +0.0010]  Δ1er=gagnant -0.12 pts [-0.37 ; +0.00]
+    H neutralisé (50 partout)                                  Δlog-loss -0.0016 [-0.0058 ; +0.0028]  Δ1er=gagnant -0.12 pts [-0.99 ; +0.84]
+
+=== A-bis. POIDS PORTÉ (poidsRel) : sens du critère
+  concordance en galop (1242 courses) : actuel 0.440 [0.425 ; 0.457] ; inversé (100 − note) 0.560 [0.543 ; 0.575]
+  à cote donnée, galop : ln p_marché +0.976 (z +18.7), poidsRel/10 -0.010 (z -0.4) | Δlog-loss épreuve -0.0031 [-0.0063 ; +0.0001]
+  effet sur le score IA complet, épreuve galop (400) :
+    poidsRel neutralisé (50)                                   Δlog-loss -0.0020 [-0.0032 ; -0.0006]  Δ1er=gagnant -0.50 pts [-1.28 ; +0.00]
+    poidsRel inversé (100 − note)                              Δlog-loss -0.0038 [-0.0063 ; -0.0010]  Δ1er=gagnant +0.00 pts [-1.14 ; +1.34]
+
+=== NA-20. ABSENTS DU CLASSEMENT
+  inscrits 31191 ; non-partants déclarés 813 (2.61 %) ; courses avec ≥ 1 non-partant : 655 / 2534
+  partants ayant couru SANS place à l'arrivée (disqualifiés, arrêtés, tombés…) : 5108 / 30378 (16.8 %) ; par discipline : {'ATTELE': '24.0 %', 'MONTE': '31.6 %', 'PLAT': '1.0 %', 'HAIE': '20.8 %', 'STEEPLECHASE': '19.1 %'}
+  note moyenne — forme : non-partants 35.1 (n=813) ; classés 6e et au-delà ou non classés 32.8 ; tous partants 36.6
+  note moyenne — constance : non-partants 39.6 ; « mauvais » 38.0 ; tous 41.9
+  part maximale des non-partants dans la liste « mauvais » (si tous étaient déclarés après le pronostic) : 4.37 %
+  déplacement maximal de la moyenne des « mauvais » pour forme     : +0.104 point → discrimination -0.00104
+  déplacement maximal de la moyenne des « mauvais » pour constance : +0.072 point → discrimination -0.00072
+  témoin du 13/12 : 4 partants sur 746 déclarés non-partants entre la lecture du matin et l'arrivée (0,54 %)

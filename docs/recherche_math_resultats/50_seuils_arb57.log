@@ -1,0 +1,43 @@
+=== D7. LE SEUIL AGIT-IL DANS LE BON SENS ? favori IA, selon son score affiché (variable comparée aux seuils)
+  score affiché   courses  inscrits moy.  gagne   payé au Placé   « bon » règle actuelle (rang ≤ 3)
+  [  0; 75[         26       6.1       15.4 %    53.8 %         69.2 %
+  [ 75; 80[        101       8.8       27.7 %    55.4 %         60.4 %
+  [ 80; 85[        503      10.1       21.7 %    46.7 %         48.5 %
+  [ 85; 90[       1055      12.0       22.6 %    47.2 %         48.3 %
+  [ 90; 95[        839      14.6       20.0 %    45.8 %         45.8 %
+  [ 95;101[         10      13.4       50.0 %    80.0 %         80.0 %
+  pente de la fréquence « gagne » par écart-type de score affiché : -0.12 pts [-1.88 ; +1.49]
+  pente de la fréquence « payé au Simple Placé » par écart-type de score affiché : -1.07 pts [-2.38 ; +0.40]
+  pente de la fréquence « « bon » règle actuelle » par écart-type de score affiché : -2.70 pts [-4.14 ; -1.22]
+  taux obtenu en ne retenant que les courses dont le score atteint le seuil :
+    seuil 65 : 2532 courses retenues ( 99.9 %) ; gagne  21.8 % ; payé au Placé  47.2 % ; « bon » actuel  48.3 %
+    seuil 70 : 2528 courses retenues ( 99.8 %) ; gagne  21.8 % ; payé au Placé  47.2 % ; « bon » actuel  48.3 %
+    seuil 75 : 2508 courses retenues ( 99.0 %) ; gagne  21.9 % ; payé au Placé  47.1 % ; « bon » actuel  48.1 %
+    seuil 80 : 2407 courses retenues ( 95.0 %) ; gagne  21.6 % ; payé au Placé  46.7 % ; « bon » actuel  47.6 %
+    seuil 85 : 1904 courses retenues ( 75.1 %) ; gagne  21.6 % ; payé au Placé  46.7 % ; « bon » actuel  47.4 %
+    seuil 90 :  849 courses retenues ( 33.5 %) ; gagne  20.4 % ; payé au Placé  46.2 % ; « bon » actuel  46.2 %
+    seuil 92 :  298 courses retenues ( 11.8 %) ; gagne  25.5 % ; payé au Placé  53.0 % ; « bon » actuel  53.0 %
+  même lecture avec la probabilité softmax du favori (β = 0,0620) à la place du score affiché :
+    p ≥ 0.10 : 2518 courses ( 99.4 %) ; gagne  21.8 % ; payé au Placé  47.1 %
+    p ≥ 0.15 : 2030 courses ( 80.1 %) ; gagne  23.5 % ; payé au Placé  49.8 %
+    p ≥ 0.20 : 1316 courses ( 51.9 %) ; gagne  26.9 % ; payé au Placé  54.5 %
+    p ≥ 0.25 :  776 courses ( 30.6 %) ; gagne  29.5 % ; payé au Placé  57.7 %
+    p ≥ 0.30 :  435 courses ( 17.2 %) ; gagne  33.1 % ; payé au Placé  61.8 %
+    p ≥ 0.40 :  117 courses (  4.6 %) ; gagne  38.5 % ; payé au Placé  71.8 %
+
+=== D8. BOUCLE FERMÉE du seuil (modèle simplifié : un type de pari, sélection = score ≥ seuil, taux cumulé, un ajustement par jour ; règle de mise à jour du code)
+  Simple Placé, règle ACTUELLE (rang ≤ 3)              seuil 65 → j24 65.34 → j48 65.66 → fin 66.32 (bornes [50;80]) ; taux cumulé final 48.3 % pour une cible de 50 %
+  Simple Placé, places réellement payées               seuil 65 → j24 65.65 → j48 66.48 → fin 67.62 (bornes [50;80]) ; taux cumulé final 47.2 % pour une cible de 50 %
+  Simple Gagnant (rang = 1)                            seuil 80 → j24 81.99 → j48 84.54 → fin 87.53 (bornes [65;92]) ; taux cumulé final 21.9 % pour une cible de 30 %
+  équilibre possible ? taux maximal atteignable en faisant varier le seuil dans ses bornes :
+    Simple Placé (payé)            taux entre 46.7 % et 47.2 % sur [50;80] ; cible 50 % HORS D ATTEINTE : le seuil ira en butée
+    Simple Placé (règle actuelle)  taux entre 47.6 % et 48.3 % sur [50;80] ; cible 50 % HORS D ATTEINTE : le seuil ira en butée
+    Simple Gagnant                 taux entre 20.4 % et 25.5 % sur [65;92] ; cible 30 % HORS D ATTEINTE : le seuil ira en butée
+
+=== D9. ARB-57 — règles de verdict « Placé » du favori IA comparées au paiement officiel (2 534 courses)
+  R0 actuelle : rang ≤ 3               taux 48.34 % (vrai : 47.16 %) ; comptés bons à tort  30 ; mauvais à tort   0 ; dans les champs de 4 à 7 inscrits : taux 66.4 % (vrai 52.3 %), erreurs 30/214
+  R1 réglementaire sur les INSCRITS    taux 47.16 % (vrai : 47.16 %) ; comptés bons à tort   0 ; mauvais à tort   0 ; dans les champs de 4 à 7 inscrits : taux 52.3 % (vrai 52.3 %), erreurs 0/214
+  R2 substitut : partants analysés     taux 46.96 % (vrai : 47.16 %) ; comptés bons à tort   0 ; mauvais à tort   5 ; dans les champs de 4 à 7 inscrits : taux 52.3 % (vrai 52.3 %), erreurs 0/214
+  R3 abstention si le champ peut être petit (partants ≤ 7) : 244 courses sans verdict (9.6 %) ; sur les autres : taux 46.38 % (vrai 46.38 %), erreurs 0
+  écarts résiduels de R1 : 0 courses (ex æquo : places supplémentaires payées)
+  effet sur l'indice « réussite » (Δ3) si tous les conseils étaient des Simple Placé : Δ3 actuel 0.4834 ; réglementaire 0.4716 ; écart +0.0118 → écart de mise à jour du poids par appel +0.000118 (pas 0,01)

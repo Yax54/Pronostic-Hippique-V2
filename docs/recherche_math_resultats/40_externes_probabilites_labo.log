@@ -1,0 +1,89 @@
+=== C. CHAMPS EXTERNES (admissibles : témoin L5, 0 différence avant/après course sauf driverChange 4/746)
+  constants dans le corpus (non mesurables) : supplement (0 partout), engagement (False partout), jumentPleine (False partout)
+  non présents dans les données lues : DATAHIPPIQUE, enjeux/masses, combinaisons PMU d'avant course
+  champ                         fréq.  gagne si présent   sinon | seul: coef (z)   | à score IA donné: coef (z) | à cote donnée: coef (z)
+  déferré des 4 (trot)          21.4%             9.0 %    5.7% | +0.795 ( +5.9) | +0.673 ( +4.9)          | +0.382 ( +2.6)
+  déferré antérieurs (trot)      2.2%             6.1 %    7.3% | +0.230 ( +0.9) | +0.213 ( +0.8)          | +0.135 ( +0.5)
+  déferré postérieurs (trot)     7.9%             8.8 %    6.9% | +0.761 ( +5.0) | +0.672 ( +4.3)          | +0.295 ( +1.8)
+  protégé seul (trot)            8.2%             7.3 %    7.4% | +0.159 ( +1.1) | +0.186 ( +1.3)          | -0.054 ( -0.4)
+  œillères australiennes         6.7%             7.4 %    9.5% | -0.368 ( -3.2) | -0.321 ( -2.7)          | -0.238 ( -2.0)
+  œillères classiques            3.6%             8.3 %    8.9% | -0.047 ( -0.3) | -0.022 ( -0.2)          | -0.030 ( -0.2)
+  cheval inédit                  3.8%             7.6 %    9.3% | -0.110 ( -0.6) | +0.646 ( +3.5)          | +0.187 ( +1.0)
+  changement de driver           1.2%            11.5 %    8.0% | +0.327 ( +1.4) | +0.432 ( +1.8)          | +0.444 ( +1.8)
+  avis entraîneur POSITIF        5.4%            17.6 %    5.9% | +1.082 (+11.5) | +0.732 ( +7.5)          | +0.182 ( +1.7)
+  avis entraîneur NEGATIF        3.3%             1.0 %    7.9% | -1.751 ( -4.2) | -1.513 ( -3.6)          | -0.341 ( -0.8)
+  changement de poids            1.8%             9.2 %    9.2% | -0.047 ( -0.2) | -0.105 ( -0.4)          | -0.043 ( -0.2)
+  corde, plat ((n−1)/(N−1))     29.3%             nan %    nan% | -0.099 ( -0.8) | -0.088 ( -0.7)          | -0.001 ( -0.0)
+  recul au départ (trot)         7.0%             9.4 %    5.4% | +0.768 ( +5.3) | +0.188 ( +1.2)          | +0.241 ( +1.5)
+  seuil de Bonferroni pour 13 champs à 5 %% : |z| ≥ 2,89
+  FORMULE S = C + λ·E, E = Σ aₖ·xₖ (aₖ estimés sur l'apprentissage, à score IA donné) — épreuve, toutes courses (847) :
+    S = C (λ = 0, production)                            1er 20.43 %  log-loss 2.3199
+    S = C + λE, λ et aₖ ajustés (13 champs)              1er 21.25 %  log-loss 2.2917  | Δlog-loss -0.0282 [-0.0479 ; -0.0081]  Δ1er +0.83 pts [-1.26 ; +2.97]
+    idem, champs |z| ≥ 2,89 seulement : déferré des 4, déferré postérieurs, cheval inédit, avis entraîneur POSITIF, avis entraîneur NEGATIF 1er 21.37 %  log-loss 2.2949  | Δlog-loss -0.0250 [-0.0428 ; -0.0068]  Δ1er +0.94 pts [-0.92 ; +2.61]
+  même question À COTE DONNÉE — épreuve à cote admissible (787) :
+    marché seul                                          1er 27.45 %  log-loss 2.0872
+    marché + 13 champs externes                          1er 27.06 %  log-loss 2.0879  | Δlog-loss +0.0006 [-0.0063 ; +0.0074]  Δ1er -0.38 pts [-1.82 ; +1.18]
+  ordre de grandeur : coefficient a en unités de logit ; l'équivalent en points de score IA est a / β = a / 0.0620 (ex. a = 0,30 ↔ 4.8 points)
+
+=== E. PROBABILITÉS
+  somme des 1/cote de référence par course : médiane 1.154 (quantiles 5–95 % : 1.143 – 1.169) → 1/cote n'est PAS une probabilité ; retour théorique moyen 1/Σ = 86.7 %
+  Fiabilité sur l'ÉPREUVE à cote admissible (paramètres ajustés sur l'apprentissage) :
+  score affiché / 100 (lecture naïve)      ECE 36.33 pts  Brier 0.24396  log-loss/course 0.6754
+      prévu→observé (%) : [3;6[  5.6→ 0.0 (n=20) ; [6;10[  8.2→ 2.6 (n=469) ; [10;15[ 12.6→ 2.7 (n=640) ; [15;20[ 17.5→ 4.0 (n=629) ; [20;30[ 25.1→ 5.2 (n=1345) ; [30;45[ 37.4→ 6.7 (n=2025) ; [45;101[ 66.4→12.0 (n=4413)
+  IA : softmax(β·score brut)               ECE 0.73 pts  Brier 0.07287  log-loss/course 2.3144
+      prévu→observé (%) : [0;3[  2.5→ 2.1 (n=958) ; [3;6[  4.5→ 4.8 (n=3421) ; [6;10[  7.7→ 8.6 (n=2745) ; [10;15[ 12.1→12.0 (n=1370) ; [15;20[ 17.1→14.6 (n=540) ; [20;30[ 23.8→20.3 (n=360) ; [30;45[ 35.2→33.1 (n=130) ; [45;101[ 50.9→47.1 (n=17)
+  marché : (1/cote) normalisé              ECE 0.61 pts  Brier 0.06929  log-loss/course 2.0873
+      prévu→observé (%) : [0;3[  1.7→ 1.5 (n=2589) ; [3;6[  4.4→ 4.3 (n=2359) ; [6;10[  7.9→ 8.1 (n=2065) ; [10;15[ 12.2→11.7 (n=1174) ; [15;20[ 17.2→21.4 (n=589) ; [20;30[ 24.3→23.5 (n=469) ; [30;45[ 36.0→35.5 (n=220) ; [45;101[ 52.5→40.8 (n=76)
+  marché : (1/cote)^γ normalisé, γ=1.029   ECE 0.58 pts  Brier 0.06932  log-loss/course 2.0872
+      prévu→observé (%) : [0;3[  1.7→ 1.5 (n=2687) ; [3;6[  4.4→ 4.3 (n=2294) ; [6;10[  7.8→ 8.2 (n=2040) ; [10;15[ 12.2→12.0 (n=1145) ; [15;20[ 17.2→20.5 (n=590) ; [20;30[ 24.2→22.4 (n=464) ; [30;45[ 36.2→36.6 (n=243) ; [45;101[ 53.6→39.7 (n=78)
+  marché + score IA                        ECE 0.37 pts  Brier 0.06929  log-loss/course 2.0885
+      prévu→observé (%) : [0;3[  1.7→ 1.6 (n=2702) ; [3;6[  4.4→ 4.4 (n=2367) ; [6;10[  7.9→ 7.9 (n=1964) ; [10;15[ 12.2→13.1 (n=1125) ; [15;20[ 17.2→17.5 (n=589) ; [20;30[ 24.2→24.9 (n=469) ; [30;45[ 36.1→32.4 (n=244) ; [45;101[ 54.0→46.9 (n=81)
+  Biais favori/outsider et rendement réel (1 € Simple Gagnant, dividendes officiels, toutes courses à cote admissible) :
+    cote [  1;  2[ n=  253  p marché  52.9 %  gagne  45.1 %  ROI  -12.4 % [ -24.4 ;   -1.5]
+    cote [  2;  3[ n=  735  p marché  35.4 %  gagne  36.6 %  ROI   +1.9 % [  -9.1 ;  +12.0]
+    cote [  3;  5[ n= 2085  p marché  22.2 %  gagne  22.0 %  ROI  -14.2 % [ -20.0 ;   -8.2]
+    cote [  5;  8[ n= 3666  p marché  13.8 %  gagne  15.4 %  ROI  -12.1 % [ -18.9 ;   -5.6]
+    cote [  8; 12[ n= 4471  p marché   9.1 %  gagne   9.2 %  ROI  -17.4 % [ -26.9 ;   -8.1]
+    cote [ 12; 20[ n= 5938  p marché   5.9 %  gagne   5.7 %  ROI  -10.8 % [ -20.9 ;   +0.3]
+    cote [ 20; 40[ n= 6184  p marché   3.3 %  gagne   2.9 %  ROI  -27.4 % [ -36.8 ;  -16.8]
+    cote [ 40;999[ n= 5255  p marché   1.3 %  gagne   1.1 %  ROI  -40.8 % [ -59.1 ;  -21.2]
+  Probabilité de PAIEMENT au Simple Placé (2 places de 4 à 7 inscrits, 3 à partir de 8), modèle de Harville, épreuve à cote admissible :
+    depuis le marché (1/cote)^γ    ECE 2.11 pts ; prévu→payé (%) : [0;10[  5.7→ 7.1 (n=2458) ; [10;20[ 14.8→16.9 (n=2503) ; [20;35[ 26.8→27.5 (n=2408) ; [35;50[ 41.7→40.0 (n=1144) ; [50;70[ 58.3→54.8 (n=675) ; [70;101[ 80.7→64.3 (n=353)
+    depuis l'IA softmax            ECE 2.30 pts ; prévu→payé (%) : [0;10[  8.2→ 8.2 (n=958) ; [10;20[ 14.9→16.6 (n=3697) ; [20;35[ 26.3→27.8 (n=3133) ; [35;50[ 41.3→37.5 (n=1122) ; [50;70[ 58.2→48.1 (n=493) ; [70;101[ 78.0→65.9 (n=138)
+  PAIEMENT ≠ BÉNÉFICE — favori de l'IA, 1 € par pari, dividendes officiels, toutes courses (2534) :
+    Simple Gagnant                         payé  21.8 %  bénéfice net > 0 :  21.8 %  retour moyen  88.5 %  ROI  -11.5 % [ -21.3 ;   -0.9]
+    Simple Placé                           payé  47.2 %  bénéfice net > 0 :  47.2 %  retour moyen  85.1 %  ROI  -14.9 % [ -19.9 ;   -9.6]
+    Gagnant+Placé (1 € + 1 €)              payé  47.2 %  bénéfice net > 0 :  28.5 %  retour moyen  86.8 %  ROI  -13.2 % [ -19.7 ;   -5.9]
+    dividendes Simple Placé du favori IA quand il est payé : médiane 1.60 ; ≤ 1,10 : 6.6 % ; ≤ 1,50 : 46.8 % ; placé SANS gagner en Gagnant+Placé → retour < mise dans 68.6 % des cas
+  ESPÉRANCE : dividende final / cote de référence du gagnant (favori IA gagnant, n=520) : médiane 0.905 ; quantiles 10–90 % : 0.59 – 1.27 → la cote lue à T−30 n'est pas le prix payé
+    paris à espérance estimée p·cote − 1 > 0.00 (p = marché + IA) : n=410  ROI réel -34.8 % [-56.1 ; -10.4]
+    paris à espérance estimée p·cote − 1 > 0.10 (p = marché + IA) : n=32  ROI réel -43.4 % [-100.0 ; +73.7]
+    paris à espérance estimée > 0.25 : n=1 (trop peu)
+
+=== F. VALIDITÉ STATISTIQUE DU LABORATOIRE
+  « TOP3 » (part des 3 premiers de l'IA dans les 3 premières places) selon la taille du champ — IA | hasard (3/N) :
+    ≤6     n= 125  IA  64.0 %  hasard  54.7 %  rapport 1.17  | 1er=gagnant IA  28.8 %  hasard  18.2 %
+    7–9    n= 488  IA  50.7 %  hasard  37.1 %  rapport 1.37  | 1er=gagnant IA  25.8 %  hasard  12.4 %
+    10–12  n= 720  IA  42.5 %  hasard  27.1 %  rapport 1.57  | 1er=gagnant IA  24.0 %  hasard   9.0 %
+    13–15  n= 822  IA  35.2 %  hasard  21.6 %  rapport 1.63  | 1er=gagnant IA  18.1 %  hasard   7.2 %
+    ≥16    n= 379  IA  34.7 %  hasard  18.3 %  rapport 1.90  | 1er=gagnant IA  17.9 %  hasard   6.1 %
+  Dispersion d'une mesure du taux « 1er = gagnant » selon la fenêtre (blocs consécutifs tirés dans le corpus) :
+    fenêtre de  50 courses : écart-type 5.33 pts ; intervalle à 95 % ± 10.4 pts
+    fenêtre de 100 courses : écart-type 4.06 pts ; intervalle à 95 % ± 8.0 pts
+    fenêtre de 250 courses : écart-type 2.69 pts ; intervalle à 95 % ± 5.3 pts
+    fenêtre de 600 courses : écart-type 1.65 pts ; intervalle à 95 % ± 3.2 pts
+  Comparaison APPARIÉE de deux réglages : part des courses où le 1er change (d) et effectif nécessaire pour établir un écart Δ (80 % de puissance, 5 % bilatéral, N ≈ 7,85·d/Δ²) :
+    d = 5 % : Δ = 1 pt →   3925 courses ; Δ = 2 pt →    981 courses ; Δ = 5 pt →    156 courses
+    d = 10 % : Δ = 1 pt →   7850 courses ; Δ = 2 pt →   1962 courses ; Δ = 5 pt →    313 courses
+    d = 25 % : Δ = 1 pt →  19624 courses ; Δ = 2 pt →   4906 courses ; Δ = 5 pt →    784 courses
+    exemple mesuré (forme × 0) : d = 9.6 % ; Δ = +1.14 pt ; erreur type indépendante 0.61 pt ; par journées 0.65 pt (facteur 1.06)
+  SURAPPRENTISSAGE : on tire 20 réglages au hasard (19 multiplicateurs dans [0,5 ; 1,5]), on garde le meilleur sur la fenêtre, on le mesure sur l'épreuve (300 répétitions) :
+    fenêtre  50 courses : gain APPARENT du réglage retenu +4.13 pts ; gain RÉEL hors fenêtre +0.06 pts ; réglages retenus qui dégradent hors fenêtre : 47 %
+    fenêtre 100 courses : gain APPARENT du réglage retenu +3.12 pts ; gain RÉEL hors fenêtre +0.15 pts ; réglages retenus qui dégradent hors fenêtre : 34 %
+    fenêtre 250 courses : gain APPARENT du réglage retenu +2.29 pts ; gain RÉEL hors fenêtre +0.34 pts ; réglages retenus qui dégradent hors fenêtre : 23 %
+    fenêtre 600 courses : gain APPARENT du réglage retenu +1.75 pts ; gain RÉEL hors fenêtre +0.39 pts ; réglages retenus qui dégradent hors fenêtre : 20 %
+
+=== B. FORMULE S = B + (C − B) + λE : égalités exactes de C et arrondis
+  courses avec au moins deux partants de score brut C STRICTEMENT égal : 63 / 2534 (174 partants concernés)
+  groupes d'ex æquo dont S = B + (C − B) n'est plus égal après arrondi (B tirés entre 20 et 90) : 4 ; l'ordre entre eux dépend alors de l'erreur d'arrondi (~1e-14) et non d'une règle
+  plus petit écart NON NUL entre deux rangs consécutifs, toutes courses : 6.062e-05 (à comparer à 1,4e-14 : aucun classement d'écart non nul ne peut être inversé par l'arrondi)

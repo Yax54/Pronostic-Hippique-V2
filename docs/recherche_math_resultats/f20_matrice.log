@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/user/flutter_app/outils/finalisation_fable_20261215/f20_matrice.py", line 13, in <module>
+    clesO = set(O.cle); Xc = sous_jeu(X1, np.array([k in clesO for k in X1.cle]))
+                ^^^^^
+AttributeError: 'Jeu' object has no attribute 'cle'

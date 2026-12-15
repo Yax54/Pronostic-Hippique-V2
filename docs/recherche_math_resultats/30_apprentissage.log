@@ -1,0 +1,132 @@
+FIDÉLITÉ de la projection réécrite : écart max entre projeter(défauts) et les poids effectifs lus dans le moteur = 6.94e-18
+  somme brute des défauts = 1.26 ; part enrichie brute 0.4365 → ramenée à 0,40 ; base 0,71 → 0,60
+
+=== D1. REJEU CHRONOLOGIQUE (2 534 mises à jour, une par résultat) — performance PRÉQUENTIELLE (chaque course est notée avec les poids du matin)
+V0  poids par défaut, sans apprentissage                   | app. 1er 22.47 % top3 42.52 % conc 0.6788 ll 2.2506 | épreuve 1er 20.43 % top3 39.79 % conc 0.6584 ll 2.3199
+V1  règle ACTUELLE (gradient global + par discipline)      | app. 1er 25.55 % top3 44.89 % conc 0.7068 ll 2.1825 | épreuve 1er 23.49 % top3 44.86 % conc 0.7050 ll 2.2208
+      Δ1er (pts)     toutes courses +3.0781 [+1.8295 ; +4.3294]   épreuve seule +3.0697 [+0.8599 ; +5.1137]
+      Δconcordance   toutes courses +0.0342 [+0.0271 ; +0.0407]   épreuve seule +0.0466 [+0.0356 ; +0.0561]
+      Δlog-loss      toutes courses -0.0784 [-0.0906 ; -0.0650]   épreuve seule -0.0990 [-0.1190 ; -0.0781]
+V2  actuelle, absents de l'arrivée exclus (NA-20 large)    | app. 1er 26.20 % top3 45.37 % conc 0.7104 ll 2.1703 | épreuve 1er 23.49 % top3 45.73 % conc 0.7084 ll 2.2086
+      Δ1er (pts)     toutes courses +3.5122 [+2.3027 ; +4.6721]   épreuve seule +3.0697 [+0.9929 ; +5.0827]
+      Δconcordance   toutes courses +0.0378 [+0.0308 ; +0.0443]   épreuve seule +0.0500 [+0.0392 ; +0.0594]
+      Δlog-loss      toutes courses -0.0907 [-0.1038 ; -0.0769]   épreuve seule -0.1113 [-0.1335 ; -0.0880]
+V3  moyennes divisées par la somme des coefficients        | app. 1er 25.37 % top3 45.01 % conc 0.7057 ll 2.1841 | épreuve 1er 21.25 % top3 43.13 % conc 0.6918 ll 2.2519
+      Δ1er (pts)     toutes courses +2.2099 [+1.1309 ; +3.3340]   épreuve seule +0.8264 [-0.9819 ; +2.7654]
+      Δconcordance   toutes courses +0.0290 [+0.0239 ; +0.0337]   épreuve seule +0.0334 [+0.0249 ; +0.0416]
+      Δlog-loss      toutes courses -0.0669 [-0.0757 ; -0.0573]   épreuve seule -0.0680 [-0.0857 ; -0.0511]
+V4  V3 + notes centrées par course                         | app. 1er 25.37 % top3 45.11 % conc 0.7047 ll 2.1868 | épreuve 1er 21.25 % top3 43.13 % conc 0.6897 ll 2.2558
+      Δ1er (pts)     toutes courses +2.2099 [+1.1755 ; +3.2960]   épreuve seule +0.8264 [-0.7942 ; +2.5487]
+      Δconcordance   toutes courses +0.0278 [+0.0229 ; +0.0324]   épreuve seule +0.0313 [+0.0229 ; +0.0386]
+      Δlog-loss      toutes courses -0.0639 [-0.0723 ; -0.0546]   épreuve seule -0.0641 [-0.0814 ; -0.0477]
+V5  signal = note du gagnant − note attendue (gradient vrai) | app. 1er 27.09 % top3 46.75 % conc 0.7316 ll 2.1081 | épreuve 1er 25.03 % top3 48.09 % conc 0.7267 ll 2.1560
+      Δ1er (pts)     toutes courses +4.6172 [+3.3524 ; +5.8979]   épreuve seule +4.6045 [+2.3407 ; +7.1728]
+      Δconcordance   toutes courses +0.0580 [+0.0495 ; +0.0657]   épreuve seule +0.0683 [+0.0559 ; +0.0793]
+      Δlog-loss      toutes courses -0.1496 [-0.1680 ; -0.1320]   épreuve seule -0.1639 [-0.1943 ; -0.1311]
+
+=== D2. TRAJECTOIRE DES POIDS sous la règle ACTUELLE (poids globaux projetés ; début → jour 24 → jour 48 → fin)
+critère      j00    j24    j48    j71    fin(global)  bornes        note moy.  discr. moyenne  attendu NA-06
+forme        21.13  16.42  16.66  16.30    16.42    [ 5.0;55.0]           36.6     -0.0447
+gains        10.99   4.04   4.06   4.06     4.06    [ 4.0;40.0]           58.9     -0.1089
+record        8.45   3.03   3.04   3.04     3.04    [ 3.0;35.0]           51.7     -0.0993
+cote          6.76  40.00  40.00  40.00    40.00    [ 5.0;40.0] PLAFOND   25.2     -0.0031
+constance     7.61  16.49  16.21  16.58    16.45    [ 3.0;25.0]           41.9     -0.0542
+victoires     3.38   1.01   1.01   1.01     1.01    [ 1.0;15.0]           12.0     -0.0112
+discipline    1.69   1.01   1.01   1.01     1.01    [ 1.0;10.0]           61.3     -0.1239
+distSpec      5.82  12.26  12.30  12.26    12.24    [ 0.5;18.0]           51.1     -0.0840
+jockey        5.09   0.52   0.52   0.52     0.52    [ 0.5;15.0]           51.5     -0.1005
+repos         2.18   0.52   0.52   0.52     0.52    [ 0.5; 8.0]           67.7     -0.1288
+hippo         2.91   0.52   0.52   0.52     0.52    [ 0.5;10.0]           50.1     -0.1032
+entraineur    2.91   0.52   0.52   0.52     0.52    [ 0.5; 8.0]           50.0     -0.1053
+elo           3.64   0.52   0.52   0.52     0.52    [ 0.5;10.0]           44.8     -0.0945
+terrain       3.64   0.52   0.52   0.52     0.52    [ 0.5;10.0]           47.3     -0.0961
+divergence    2.91   0.52   0.52   0.52     0.52    [ 0.5; 8.0]           66.4     -0.1003
+poidsRel      2.18   0.52   0.52   0.52     0.52    [ 0.5; 7.0]           49.3     -0.1086
+progression   2.18   0.52   0.52   0.52     0.52    [ 0.5; 8.0]           54.5     -0.1125
+mouvCote      4.36   0.52   0.52   0.52     0.52    [ 0.5;12.0]           50.0     -0.1053
+placeDepart   2.18   0.52   0.52   0.52     0.52    [ 0.5; 7.0]           49.8     -0.1031
+  discriminations moyennes TOUTES NÉGATIVES : 19 / 19 ; corrélation entre discrimination moyenne et note moyenne du critère : r = -0.909
+  corrélation entre discrimination moyenne et pouvoir prédictif réel (concordance) : r = 0.704
+  variante denom  : discriminations négatives 2/19 ; corrélation avec la note moyenne r = -0.250 ; avec le pouvoir prédictif r = +0.954
+  variante centre : discriminations négatives 2/19 ; corrélation avec la note moyenne r = -0.216 ; avec le pouvoir prédictif r = +0.957
+  variante logit  : discriminations négatives 10/19 ; corrélation avec la note moyenne r = -0.110 ; avec le pouvoir prédictif r = +0.669
+  gels par corrélation appliqués (règle actuelle) : 2470 ; paires ≥ 0,85 tous chevaux confondus en fin de rejeu : [('forme', 'constance', 0.876)]
+  poids PAR DISCIPLINE en fin de rejeu (règle actuelle) — critères au plancher/plafond :
+    plat         forme=6.7 gains=17.7 record=3.0 cote=38.6 constance=12.9 victoires=2.1 repos=0.5 divergence=7.7 | au plancher :  | au plafond : 
+    obstacle     forme=16.1 gains=17.7 record=3.0 cote=24.6 constance=14.6 victoires=5.0 repos=0.5 divergence=5.8 | au plancher : record,discipline | au plafond : 
+    trot_attele  forme=16.6 gains=4.0 record=3.0 cote=33.7 constance=14.5 victoires=9.3 repos=0.5 divergence=7.7 | au plancher : gains,record,discipline,jockey,repos,hippo,entraineur,elo,terrain,poidsRel,progression,mouvCote,placeDepart | au plafond : 
+    trot_monte   forme=21.0 gains=7.4 record=3.0 cote=25.7 constance=13.3 victoires=10.6 repos=0.5 divergence=2.7 | au plancher : record,discipline,jockey,repos,hippo,entraineur,elo,terrain,poidsRel,progression,mouvCote,placeDepart | au plafond : 
+  idem, variante V5 (gradient vrai) :
+    plat         forme=5.0 gains=4.0 record=7.3 cote=38.4 constance=3.0 victoires=4.2 repos=7.7 divergence=7.7 | au plancher :  | au plafond : 
+    obstacle     forme=7.3 gains=7.0 record=3.4 cote=37.3 constance=7.2 victoires=2.6 repos=0.8 divergence=7.6 | au plancher :  | au plafond : 
+    trot_attele  forme=5.6 gains=6.7 record=8.0 cote=39.2 constance=3.3 victoires=6.4 repos=0.5 divergence=7.8 | au plancher :  | au plafond : 
+    trot_monte   forme=7.1 gains=5.1 record=5.1 cote=37.3 constance=3.4 victoires=6.9 repos=0.6 divergence=7.9 | au plancher :  | au plafond : 
+
+=== D3. STABILITÉ : variation moyenne des poids d'un jour au suivant (somme des |Δ|, en points de poids)
+  prod   global : moyenne 2.58 ; 2e moitié 0.48 ; maximum 72.76
+  logit  global : moyenne 26.56 ; 2e moitié 26.48 ; maximum 66.69
+
+=== D4. SENSIBILITÉ AU PAS (V5), choisi sur l'apprentissage seulement
+  pas × 0.25 : apprentissage 1er 27.15 % conc 0.7242 | épreuve 1er 25.38 % conc 0.7256
+  pas × 0.50 : apprentissage 1er 27.09 % conc 0.7288 | épreuve 1er 25.74 % conc 0.7266
+  pas × 1.00 : apprentissage 1er 27.09 % conc 0.7316 | épreuve 1er 25.03 % conc 0.7267
+  pas × 2.00 : apprentissage 1er 26.91 % conc 0.7305 | épreuve 1er 24.56 % conc 0.7241
+
+=== D6. COMPARAISONS APPARIÉES ENTRE RÈGLES (préquentiel, épreuve seule ; IC 95 % par journées)
+  V2 (absents exclus) − V1 (actuelle)                  Δ1er (pts)    +0.0000 [-0.9249 ; +0.9514]
+  V2 (absents exclus) − V1 (actuelle)                  Δconcordance  +0.0035 [-0.0003 ; +0.0074]
+  V2 (absents exclus) − V1 (actuelle)                  Δlog-loss     -0.0123 [-0.0175 ; -0.0068]
+  V3 (dénominateurs) − V1 (actuelle)                   Δ1er (pts)    -2.2432 [-3.8476 ; -0.7416]
+  V3 (dénominateurs) − V1 (actuelle)                   Δconcordance  -0.0132 [-0.0176 ; -0.0080]
+  V3 (dénominateurs) − V1 (actuelle)                   Δlog-loss     +0.0311 [+0.0228 ; +0.0377]
+  V5 (gradient vrai) − V1 (actuelle)                   Δ1er (pts)    +1.5348 [-0.9341 ; +3.9374]
+  V5 (gradient vrai) − V1 (actuelle)                   Δconcordance  +0.0218 [+0.0144 ; +0.0290]
+  V5 (gradient vrai) − V1 (actuelle)                   Δlog-loss     -0.0648 [-0.0803 ; -0.0483]
+V5 lent : gradient vrai, pas × 0,1                         | app. 1er 26.08 % top3 45.11 % conc 0.7115 ll 2.1763 | épreuve 1er 23.97 % top3 46.12 % conc 0.7171 ll 2.1825
+      Δ1er (pts)     toutes courses +3.5912 [+2.5892 ; +4.5728]   épreuve seule +3.5419 [+1.6398 ; +5.4492]
+      Δconcordance   toutes courses +0.0414 [+0.0348 ; +0.0477]   épreuve seule +0.0587 [+0.0485 ; +0.0673]
+      Δlog-loss      toutes courses -0.0954 [-0.1094 ; -0.0817]   épreuve seule -0.1374 [-0.1599 ; -0.1139]
+  V5 lent − V1 (actuelle)                              Δ1er (pts)    +0.4723 [-1.5800 ; +2.5769]
+  V5 lent − V1 (actuelle)                              Δconcordance  +0.0122 [+0.0045 ; +0.0193]
+  V5 lent − V1 (actuelle)                              Δlog-loss     -0.0384 [-0.0530 ; -0.0246]
+  stabilité V5 lent (global) : variation quotidienne moyenne 5.49 points de poids ; 2e moitié 4.89
+  poids par discipline en fin de rejeu, V5 lent :
+    plat         forme=18.5 gains=4.0 record=5.0 cote=27.7 constance=3.0 jockey=4.7 repos=3.8 elo=3.1 divergence=8.0 mouvCote=4.3
+    obstacle     forme=20.3 gains=9.1 record=4.9 cote=16.0 constance=3.1 victoires=3.8 discipline=3.2 distSpec=3.8 jockey=5.1 elo=3.5 terrain=3.0 divergence=5.7 mouvCote=4.0
+    trot_attele  forme=7.3 gains=8.6 record=5.7 cote=36.1 constance=3.0 victoires=6.6 distSpec=3.7 repos=3.4 divergence=8.0
+    trot_monte   forme=16.7 gains=11.0 record=7.7 cote=15.9 constance=3.0 victoires=4.9 distSpec=6.0 jockey=4.0 elo=3.5 terrain=3.4 divergence=5.1 mouvCote=4.0
+V6  maximum de vraisemblance quotidien, projeté dans les bornes | épreuve 1er 26.33 % conc 0.7320 ll 2.1336
+  V6 − V1 (actuelle)                                   Δ1er (pts)    +2.8335 [-0.2333 ; +5.7910]
+  V6 − V1 (actuelle)                                   Δconcordance  +0.0271 [+0.0167 ; +0.0377]
+  V6 − V1 (actuelle)                                   Δlog-loss     -0.0873 [-0.1114 ; -0.0600]
+  V6 − V5                                              Δ1er (pts)    +1.2987 [-0.5679 ; +3.0705]
+  V6 − V5                                              Δconcordance  +0.0053 [-0.0006 ; +0.0111]
+  V6 − V5                                              Δlog-loss     -0.0225 [-0.0336 ; -0.0085]
+V7  idem SANS bornes ni projection (coefficients libres)   | épreuve 1er 26.21 % conc 0.7368 ll 2.1189
+  V7 − V6 (coût des bornes)                            Δ1er (pts)    -0.1181 [-1.9373 ; +1.5677]
+  V7 − V6 (coût des bornes)                            Δconcordance  +0.0048 [-0.0035 ; +0.0124]
+  V7 − V6 (coût des bornes)                            Δlog-loss     -0.0147 [-0.0324 ; +0.0070]
+  poids V6 en fin de rejeu : forme=5.9 gains=4.7 record=3.5 cote=37.1 constance=3.5 victoires=5.2 discipline=1.2 distSpec=1.1 jockey=0.8 repos=5.4 hippo=0.8 entraineur=0.8 elo=3.6 terrain=1.9 divergence=8.0 poidsRel=0.8 progression=8.0 mouvCote=0.8 placeDepart=7.0
+  stabilité V6 : variation quotidienne moyenne 2.88 points de poids ; 2e moitié 1.97
+  INFLUENCE DE DONNÉES INCORRECTES : on inverse l'arrivée de 5 %% des courses (tirage fixe) avant apprentissage
+V1 apprise sur données corrompues à 5 %, notée sur les vraies | app. 1er 25.25 % top3 44.79 % conc 0.7064 ll 2.1834 | épreuve 1er 23.26 % top3 45.22 % conc 0.7055 ll 2.2181
+  V1 corrompue − V1 saine                              Δ1er (pts)    -0.2361 [-0.6891 ; +0.2234]
+  V1 corrompue − V1 saine                              Δconcordance  +0.0006 [-0.0009 ; +0.0021]
+  V1 corrompue − V1 saine                              Δlog-loss     -0.0028 [-0.0052 ; -0.0008]
+V5 lent apprise sur données corrompues à 5 %               | app. 1er 25.96 % top3 44.89 % conc 0.7103 ll 2.1775 | épreuve 1er 24.32 % top3 45.89 % conc 0.7173 ll 2.1844
+  V5 lent corrompue − V5 lent saine                    Δ1er (pts)    +0.3542 [-0.1233 ; +0.8466]
+  V5 lent corrompue − V5 lent saine                    Δconcordance  +0.0002 [-0.0015 ; +0.0016]
+  V5 lent corrompue − V5 lent saine                    Δlog-loss     +0.0019 [+0.0003 ; +0.0037]
+
+=== D5. ARB-57 — places réellement payées, sur 2 534 courses à dividendes officiels
+  inscrits 2–3 : 0 courses ; dividendes Simple Placé publiés : 
+  inscrits 4–7 : 214 courses ; dividendes Simple Placé publiés : 2 → 214
+  inscrits 8–99 : 2320 courses ; dividendes Simple Placé publiés : 3 → 2317, 4 → 3
+  règle « 2 places de 4 à 7 inscrits, 3 à partir de 8 » = nombre de dividendes publiés : 2522 / 2522 hors ex æquo dans les 3 premiers (12 courses avec ex æquo)
+  SUBSTITUT « nombre de partants analysés » (seule donnée conservée par IaPronostic) : en désaccord avec la règle sur les inscrits dans 30 courses (1.18 %) ; parmi les courses de 4 à 7 PARTANTS : 30 / 244
+  favori IA — compté « bon » par la règle actuelle (rang ≤ 3) : 48.34 % ; réellement payé au Simple Placé : 47.16 % ; écart 1.18 pt
+    dont champs de 4 à 7 inscrits (214 courses, 8.4 %) : compté bon 66.4 % ; payé 52.3 % ; écart 14.0 pts
+    champs de 8 inscrits et plus : compté bon 46.68 % ; payé 46.68 % (écart résiduel : ex æquo, favori non classé payé, etc.)
+  conséquence sur le seuil du Simple Placé : Δseuil par appel = (cible − taux) × 0,015 ; un taux surestimé de 1.18 pt déplace chaque ajustement de -0.0178 point de seuil ; sur 100 appels : -1.78
+  point d'équilibre du mécanisme : le seuil cesse de bouger quand taux mesuré = cible (50 %). Avec la règle actuelle, il s'arrête quand le taux RÉEL de paiement vaut 50 − 1.18 = 48.82 %
+  si la mémoire ne contenait que des petits champs : équilibre à un taux réel de 36.0 % au lieu de 50 %

@@ -1,0 +1,79 @@
+00:00 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:01 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:02 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:03 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:04 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:05 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:06 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:07 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:08 +0: loading /home/user/flutter_app/test/recherche/extraction_corpus_recherche_test.dart                                                                                                          00:08 +0: extraction chronologique des 19 critères sur le corpus de recherche                                                                                                                          00:08 +0: extraction chronologique des 19 critères sur le corpus de recherche                                                                                                                          
+[PontElo] ⚠️ ouverture impossible (MissingPluginException(No implementation found for method getApplicationSupportDirectory on channel plugins.flutter.io/path_provider)) — repli sur SharedPreferences, aucune donnée perdue
+[EloService] bascule : anomalieStockage — 0 ligne(s) SQLite, 0 ligne(s) prefs
+[EloService] ✅ 0 ratings chargés (prefs)
+[ZoneTurf] 🧹 Cache statique vidé (reset complet)
+PMU API: chargement programme 01102026...
+PMU API: 3 réunions françaises chargées pour 01102026 (280 partants, complet)
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[CoordRapprochement] T₀ non confirmé (depotIndisponible) : rapprochement non tenté.
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 7 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 9 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 14 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 13 ELO mis à jour (discipline: Haies) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 13 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 7 ELO mis à jour (discipline: Steeple Chase) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 10 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 7 ELO mis à jour (discipline: Haies) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 12 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 9 ELO mis à jour (discipline: Steeple Chase) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 11 ELO mis à jour (discipline: Plat) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 11 ELO mis à jour (discipline: Haies) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 10 ELO mis à jour (discipline: Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 7 ELO mis à jour (discipline: Haies) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 9 ELO mis à jour (discipline: Monté) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 7 ELO mis à jour (discipline: Steeple Chase) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 5 ELO mis à jour (discipline: Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 11 ELO mis à jour (discipline: Haies) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 12 ELO mis à jour (discipline: Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 8 ELO mis à jour (discipline: Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 12 ELO mis à jour (discipline: Monté) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 13 ELO mis à jour (discipline: Attelé) — persistance: persistee
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ 9 ELO mis à jour (discipline: Monté) — persistance: persistee
+JOUR 01102026 : cumul courses=23 partants=280 elo={persistee: 23}
+FIN jours=1 courses=23 partants=280 elo={persistee: 23}
+00:09 +1: extraction chronologique des 19 critères sur le corpus de recherche                                                                                                                          00:09 +1: All tests passed!                                                                                                                                                                            

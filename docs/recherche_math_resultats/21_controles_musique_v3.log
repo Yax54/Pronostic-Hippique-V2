@@ -1,0 +1,23 @@
+(a) performances ignorées, par (code, suffixe), sur 236903 : [(('place', 's'), 4944), (('place', 'c'), 812), (('A', 's'), 360), (('T', 'h'), 314), (('T', 's'), 274), (('J', 's'), 184), (('J', 'h'), 151), (('0', 's'), 131), (('J', 'c'), 66), (('J', 'p'), 54), (('T', 'a'), 36), (('A', 'c'), 34), (('T', 'c'), 31), (('G', 'a'), 28), (('T', 'p'), 24), (('D', 's'), 16)]
+(b) musiques commençant par « 0 » (1 200 premières courses) : 1742 ; dernière place antérieure ≥ 10 : 1636 ; < 10 : 8 ; sans place chiffrée : 98
+(c) poids globaux en fin de rejeu (%)  V0 défaut | V1 actuelle | V3 dénominateurs
+    forme        21.13 | 16.42 | 17.66   discr. moyenne V3 +0.0820
+    gains        10.99 |  4.06 |  6.04   discr. moyenne V3 +0.0424
+    record        8.45 |  3.04 | 11.25   discr. moyenne V3 +0.0254
+    cote          6.76 | 40.00 | 29.18   discr. moyenne V3 +0.1276
+    constance     7.61 | 16.45 |  3.00   discr. moyenne V3 +0.0871
+    victoires     3.38 |  1.01 |  8.50   discr. moyenne V3 +0.0364
+    discipline    1.69 |  1.01 |  2.78   discr. moyenne V3 +0.0131
+    distSpec      5.82 | 12.24 |  6.66   discr. moyenne V3 +0.0614
+    jockey        5.09 |  0.52 |  2.58   discr. moyenne V3 +0.0208
+    repos         2.18 |  0.52 |  0.50   discr. moyenne V3 +0.0358
+    hippo         2.91 |  0.52 |  0.60   discr. moyenne V3 +0.0062
+    entraineur    2.91 |  0.52 |  0.50   discr. moyenne V3 +0.0000
+    elo           3.64 |  0.52 |  0.50   discr. moyenne V3 -0.0002
+    terrain       3.64 |  0.52 |  0.50   discr. moyenne V3 +0.0094
+    divergence    2.91 |  0.52 |  7.57   discr. moyenne V3 +0.1007
+    poidsRel      2.18 |  0.52 |  0.50   discr. moyenne V3 -0.0125
+    progression   2.18 |  0.52 |  0.50   discr. moyenne V3 +0.0055
+    mouvCote      4.36 |  0.52 |  0.50   discr. moyenne V3 +0.0000
+    placeDepart   2.18 |  0.52 |  0.66   discr. moyenne V3 +0.0046
+    V3 : critères au plafond : [] ; au plancher : ['constance', 'repos', 'entraineur', 'elo', 'terrain', 'poidsRel', 'mouvCote']
