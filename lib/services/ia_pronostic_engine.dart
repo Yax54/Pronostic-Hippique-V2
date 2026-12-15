@@ -1722,6 +1722,33 @@ class IaPronosticEngine {
   // remplacé par p.scoreFormeLong dans le partant)
   // ══════════════════════════════════════════════════════════════════
 
+  // ★ ARB-A5 — CE QUE MESURE RÉELLEMENT LE CRITÈRE « discipline ».
+  //
+  //  Il NE mesure PAS une aptitude à la discipline : il ne lit ni la
+  //  discipline d'origine du cheval, ni ses résultats dans cette discipline.
+  //  Il lit `p.recordEnSecondes` (temps TOTAL, cf. `zone_turf_service.dart`
+  //  qui multiplie la réduction kilométrique par la distance) et le divise
+  //  par la distance du jour : c'est une VITESSE en m/s, seuillée à
+  //  9 / 10,5 / 12 puis modulée par la catégorie de course.
+  //
+  //  MESURÉ (arbitrage ARB-A5, `20_variantes_criteres.log`) :
+  //   · vitesse minimale observée 9,4 m/s ; 99,4 % des records dépassent 12
+  //     ⇒ le palier maximal (85) est presque TOUJOURS atteint ;
+  //   · le modulateur de catégorie est COMMUN À TOUTE LA COURSE ⇒ dans une
+  //     course, ce critère vaut une CONSTANTE si le cheval a un record,
+  //     50 sinon ;
+  //   · concordance 0,514 [0,506 ; 0,521] — identique à celle de
+  //     l'indicatrice « un record existe » (0,513). **Le critère EST cette
+  //     indicatrice.**
+  //
+  //  ⚠️ NE PAS « CORRIGER » EN AJOUTANT DES PALIERS : ce serait recréer le
+  //     critère C (record), déjà présent et plus lourd (12 %). L'arbitrage
+  //     retient l'option (a) : garder en le décrivant correctement.
+  //     Neutraliser redistribuerait 1,7 % de poids sans gain démontré
+  //     (Δ log-loss −0,0001 [−0,0009 ; +0,0007]).
+  //  ⚠️ Le critère jumeau H (`_scoreDistanceSpecialite`) n'est PAS une copie
+  //     de la forme dans le chemin réel : à forme et constance données,
+  //     z = +7,5. Il n'est pas modifié.
   static double _scoreDisciplineCompatibilite(ZtPartant p, ZtCourse course) {
     final recSecondes = p.recordEnSecondes;
     if (recSecondes >= 9999) return 50.0;
