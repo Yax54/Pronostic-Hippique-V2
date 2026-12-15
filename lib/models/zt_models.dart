@@ -1323,6 +1323,53 @@ class ZtCourse {
   /// `null` quand la source ne le publie pas : on n'invente rien.
   final int? nombreDeclaresPartants;
 
+  /// ★ ARB-57.3 — OFFRE RÉELLE DE PARIS publiée par le PMU pour CETTE course.
+  ///
+  /// Liste FERMÉE des codes API réellement ouverts à la vente sur cette course
+  /// (`paris[].typePari` du programme, ex. `E_SIMPLE_GAGNANT`, `E_COUPLE_PLACE`,
+  /// `E_TRIO`…). C'est la seule information qui dise quels paris EXISTENT sur
+  /// cette course : aucun autre champ ne le dit.
+  ///
+  /// ⚠️ TROIS ÉTATS, JAMAIS DEUX — c'est le point critique de ARB-57.3 :
+  ///    • `null`  — la source n'a pas publié d'offre (programme partiel, cache
+  ///                antérieur à cette version). L'offre est INCONNUE.
+  ///    • vide    — la source a publié une liste VIDE. L'offre est connue et
+  ///                elle est nulle : aucun pari ouvert sur cette course.
+  ///    • non vide — l'offre est connue et voici ses paris.
+  ///
+  ///  Confondre `null` et vide ferait conclure « aucun pari disponible » là où
+  ///  l'on ne sait simplement rien — et une recommandation serait supprimée pour
+  ///  une raison inventée. `offreConnue` porte cette distinction.
+  ///
+  /// ⚠️ NE JAMAIS DÉDUIRE CETTE OFFRE DU NOMBRE DE CHEVAUX. `isQuinte`,
+  ///    `isQuarte` et `isClassiqueSansMultiple` étaient jusqu'ici les seuls
+  ///    témoins de l'offre, et ils ne couvrent que 3 paris sur 13. Une course à
+  ///    14 partants n'a pas forcément de Quarté+ ; une course à 6 partants a
+  ///    toujours un Couplé. Le nombre de chevaux ne fonde aucun droit de pari.
+  ///
+  /// Le champ est ADDITIF : constructeur inchangé pour les appelants existants
+  /// (facultatif), `copyWith` préserve l'existant si non renseigné, et la
+  /// sérialisation écrit la clé `offre_paris_pmu`. Aucune formule historique,
+  /// aucun poids, aucun seuil n'en dépend.
+  final List<String>? offreParisPmu;
+
+  /// `true` si la source a réellement publié une offre (même vide).
+  bool get offreConnue => offreParisPmu != null;
+
+  /// Le PMU ouvre-t-il RÉELLEMENT ce pari sur cette course ?
+  ///
+  /// Rend `null` si l'offre est INCONNUE : on ne répond ni oui ni non, et
+  /// l'appelant conserve son comportement antérieur. Rend `true`/`false`
+  /// seulement sur une offre publiée.
+  ///
+  /// [code] est le code API exact (`E_COUPLE_PLACE`, …). Un code inconnu n'est
+  /// jamais assimilé à un autre pari.
+  bool? pariOuvert(String code) {
+    final offre = offreParisPmu;
+    if (offre == null) return null;
+    return offre.contains(code);
+  }
+
   ZtCourse({
     required this.numCourse,
     required this.anchor,
@@ -1342,6 +1389,7 @@ class ZtCourse {
     this.arriveeDefinitive,
     this.departEpochMs,
     this.nombreDeclaresPartants,
+    this.offreParisPmu,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1389,6 +1437,11 @@ class ZtCourse {
     bool? arriveeDefinitive,
     bool clearArriveeDefinitive = false,
     int? departEpochMs,
+    /// ★ ARB-57.3 — offre réelle. `null` (omis) CONSERVE l'existante ; pour
+    ///   l'effacer explicitement, passer [clearOffreParisPmu]. `null` et « liste
+    ///   vide » sont deux états distincts et ne sont jamais confondus.
+    List<String>? offreParisPmu,
+    bool clearOffreParisPmu = false,
   }) =>
       ZtCourse(
         numCourse: numCourse ?? this.numCourse,
@@ -1420,6 +1473,12 @@ class ZtCourse {
                     (dateStr != null && dateStr != this.dateStr)
                 ? null
                 : this.departEpochMs),
+        // ★ ARB-57.3 — clear=true ⇒ null ; valeur fournie ⇒ cette valeur ;
+        //   sinon CONSERVE. Une liste VIDE fournie reste une liste vide : c'est
+        //   un état distinct de `null` (offre connue et nulle).
+        offreParisPmu: clearOffreParisPmu
+            ? null
+            : (offreParisPmu ?? this.offreParisPmu),
       );
 
   factory ZtCourse.fromJson(Map<String, dynamic> j) => ZtCourse(
@@ -1434,6 +1493,15 @@ class ZtCourse {
         categorie: j['categorie'] as String? ?? '',
         isQuinte: j['is_quinte'] as bool? ?? false,
         isQuarte: j['is_quarte'] as bool? ?? false,
+        // ★ ARB-57.3 — l'offre réelle traverse la sérialisation. Une clé
+        //   ABSENTE (cache antérieur) rend `null` = offre INCONNUE ; une clé
+        //   présente rend la liste, éventuellement vide. Aucune valeur n'est
+        //   inventée dans un cas ni dans l'autre.
+        offreParisPmu: j['offre_paris_pmu'] is List
+            ? (j['offre_paris_pmu'] as List)
+                .map((e) => e.toString())
+                .toList(growable: false)
+            : null,
         isClassiqueSansMultiple:
             j['is_classique_sans_multiple'] as bool? ?? false, // ★ v9.93
         pronosticZt: (j['pronostic_zt'] as List<dynamic>? ?? [])
@@ -1491,6 +1559,10 @@ class ZtCourse {
           'arrivee_definitive': arriveeDefinitive,
         // Écrite seulement si connue : un JSON historique garde sa forme.
         if (departEpochMs != null) 'depart_ms': departEpochMs,
+        // ★ ARB-57.3 — Écrite seulement si CONNUE : une offre inconnue
+        //   (`null`) laisse le JSON historique strictement inchangé. Une offre
+        //   connue et VIDE écrit une liste vide, distincte de l'absence.
+        if (offreParisPmu != null) 'offre_paris_pmu': offreParisPmu,
       };
 
   /// Heure de départ de la course, en heure locale de l'appareil.

@@ -532,14 +532,36 @@ class ZoneTurfService {
           //   nombre de places payées au Simple Placé. Mesuré : concordance
           //   99,30 % avec `nParticipants` du manifest sur 2 579 courses.
           //   `null` ⇒ aucun verdict placé ne sera rendu (abstention).
-          final declaresPartants = c['nombreDeclaresPartants'] as int?;
-          final disc = _pmuDisciplineToZt(c['discipline'] as String? ?? '');
-          // ★ v9.98 : categorieSpeciale n'existe PAS dans l'API PMU réelle.
-          // La détection Quinté/Quarté se fait via la liste paris[].typePari.
-          final pariTypes = (c['paris'] as List<dynamic>? ?? [])
-              .map((p) =>
-                  (p as Map<String, dynamic>)['typePari'] as String? ?? '')
-              .toList();
+            final declaresPartants = c['nombreDeclaresPartants'] as int?;
+            final disc = _pmuDisciplineToZt(c['discipline'] as String? ?? '');
+            // ★ v9.98 : categorieSpeciale n'existe PAS dans l'API PMU réelle.
+            // La détection Quinté/Quarté se fait via la liste paris[].typePari.
+            //
+            // ★ ARB-57.3 — L'OFFRE RÉELLE EST CONSERVÉE TELLE QUELLE.
+            //   Avant : cette liste était lue, puis immédiatement RÉDUITE à
+            //   deux booléens (`isQuinte`, `isQuarte`) et JETÉE. Les 11 autres
+            //   paris réellement ouverts (Couplé, Trio, Tiercé, 2sur4…) étaient
+            //   donc indiscernables d'un pari inexistant : une recommandation
+            //   pouvait proposer un pari que le PMU n'ouvrait pas, ou taire un
+            //   pari qu'il ouvrait. La liste est désormais transmise INTÉGRALE
+            //   et NON INTERPRÉTÉE (`offreParisPmu`).
+            //
+            //   ⚠️ Aucun tri, aucune déduplication, aucun filtre : la source est
+            //      recopiée à l'identique. Une liste ABSENTE du JSON rend `null`
+            //      (offre INCONNUE) et non une liste vide — les deux états sont
+            //      distincts et le restent.
+            final List<String>? offreParisPmu = (c['paris'] is List)
+                ? <String>[
+                    for (final p in c['paris'] as List)
+                      if (p is Map<String, dynamic> &&
+                          (p['typePari'] as String? ?? '').isNotEmpty)
+                        (p['typePari'] as String).trim(),
+                  ]
+                : null;
+            final pariTypes = (c['paris'] as List<dynamic>? ?? [])
+                .map((p) =>
+                    (p as Map<String, dynamic>)['typePari'] as String? ?? '')
+                .toList();
           final isQuinte = pariTypes.contains('E_QUINTE_PLUS');
           final isQuarte = pariTypes.contains('E_QUARTE_PLUS') && !isQuinte;
 
@@ -732,6 +754,9 @@ class ZoneTurfService {
             // ★ ARB-57 : effectif réglementaire, lu plus haut sur ce même
             //   objet course. Aucune requête supplémentaire.
             nombreDeclaresPartants: declaresPartants,
+            // ★ ARB-57.3 : offre RÉELLE de paris, recopiée sans interprétation.
+            //   `null` = inconnue ; vide = connue et nulle.
+            offreParisPmu: offreParisPmu,
           ));
 
           // ★ PRODUCTEUR DE LA TABLE `courses` (défaut mesuré : zéro écrivain).

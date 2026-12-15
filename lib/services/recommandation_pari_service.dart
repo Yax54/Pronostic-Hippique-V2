@@ -168,7 +168,6 @@ int regleNbNumerosPourTypePari(String typePari) {
 }
 
 /// **CASCADE UNIQUE DE RECOMMANDATION**
-///
 /// Tous les composants qui répondent à la question « quel pari conseiller pour
 /// cette course » doivent passer par ici. Un composant qui a un objectif métier
 /// réellement différent (par exemple un filtre de liste) doit le documenter
@@ -189,6 +188,29 @@ int regleNbNumerosPourTypePari(String typePari) {
 ///       l'on obtient « Gagnant+Placé », qui ne dépend pas de la cote.
 ///       Aucune valeur numérique n'est changée ; seule la confusion
 ///       « absent = 0 » est levée, conformément au mandat.
+///
+/// ★ ARB-57.3 — ÉTAT RÉEL DU RACCORDEMENT (à lire avant toute modification).
+///
+/// Ce qui est FAIT et mesuré : l'offre réelle du PMU est désormais LUE à la
+/// source (`zone_turf_service.dart`) et CONSERVÉE sans interprétation sur
+/// `ZtCourse.offreParisPmu`, avec ses trois états distincts (`null` = inconnue,
+/// vide = connue et nulle, non vide = paris ouverts), sa persistance
+/// (`offre_paris_pmu`) et un accesseur à réponse ternaire `pariOuvert(code)`.
+///
+/// Ce qui N'EST PAS ENCORE FAIT : la confrontation de CETTE cascade à cette
+/// offre. La cascade ci-dessous n'appelle pas `pariOuvert` et rend donc
+/// exactement les mêmes décisions qu'avant. Cette doc ne doit pas être lue
+/// comme l'annonce d'un filtrage déjà actif.
+///
+/// Pourquoi ce n'est pas fait ici : le repli « pari fermé → autre pari ouvert »
+/// exige une table de substitution fermée, et une cascade qui changerait de
+/// nature de pari sans que les scores changent pourrait transformer un Tiercé
+/// en Couplé sans aucune justification métier. C'est une décision qui vous
+/// appartient ; je ne l'ai donc pas prise à votre place.
+///
+/// ⚠️ CE QUI RESTE INTERDIT EN TOUS CAS : déduire l'offre du NOMBRE DE
+///    CHEVAUX. `isQuinte` / `isQuarte` restent les témoins de ces deux paris
+///    officiels ; une offre ABSENTE ne fondera jamais une interdiction.
 ///
 /// Le retour ne comporte jamais de montant financier : la cascade décide d'un
 /// TYPE, elle ne calcule pas un gain.
