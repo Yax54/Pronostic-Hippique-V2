@@ -2310,6 +2310,15 @@ class IaMemoryService extends ChangeNotifier {
           debugPrint('[IaMemory] ⚠️ Arrivée directe $courseKey : '
               '${decision.motif}');
         }
+        // ★ ARB-57 — MÊME RÈGLE QUE LA VOIE L0 : on NOMME la cause, on ne
+        //   résout rien. Sans cette ligne, une course dont l'arrivée est un ex
+        //   æquo restait confondue avec une course dont le résultat n'est pas
+        //   encore publié. Aucun verdict, aucun rang, aucun gain, aucun
+        //   apprentissage : seule l'attente est expliquée.
+        await consignerResultatNonExploite(
+          courseKey: courseKey,
+          motif: 'exAequo',
+        );
         notifyListeners();
         _arriveeEnCours.remove(courseKey);
         return <int>[];
@@ -5782,6 +5791,12 @@ class IaMemoryService extends ChangeNotifier {
               coursesAnalysees.add('${p.nomCourse} ⚠️ [ex æquo L0 '
                   '$groupesAffiches — enregistrement différé, ordre '
                   'officiel préservé]');
+              // ★ ARB-57 — même cause, même traitement qu'aux deux autres
+              //   voies : on nomme, on ne résout rien.
+              await consignerResultatNonExploite(
+                courseKey: courseKey,
+                motif: 'exAequo',
+              );
               nbCoursesAnalysees++;
               continue;
             }
