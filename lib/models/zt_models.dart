@@ -1395,6 +1395,28 @@ class ZtCourse {
   /// pour toute conclusion sur l'ouverture passée.
   final bool? observationAvantDepart;
 
+  /// ★ §5.2 — LES TYPES DE PARIS DONT L'OUVERTURE N'A **PAS** ÉTÉ RENSEIGNÉE.
+  ///
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  POURQUOI CE CHAMP EXISTE
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  [parisEnVente] ne peut pas, à lui seul, distinguer trois situations que
+  ///  le §5.2 exige de ne JAMAIS confondre :
+  ///    • le type est OUVERT                       → il figure dans [parisEnVente] ;
+  ///    • le type est EXPLICITEMENT FERMÉ           → il est absent de la liste,
+  ///                                                  et son ouverture a été lue ;
+  ///    • le type est PRÉSENT DANS L'OFFRE MAIS son  → il est absent de la liste
+  ///      champ `enVente` est ABSENT ou MAL TYPÉ       **pour une autre raison**.
+  ///  Sans ce troisième ensemble, un champ absent était traité comme une
+  ///  fermeture prouvée : l'information PARTIELLE devenait une fermeture
+  ///  GÉNÉRALE, ce que la consigne interdit nommément.
+  ///
+  ///  ⚠️ `null` (ou liste vide) = « je n'ai aucune information sur les champs
+  ///     manquants », et non « aucun champ ne manque ». Aucune valeur n'est
+  ///     inventée dans un cas ni dans l'autre : c'est le PARSEUR qui décide,
+  ///     sur la foi de ce qu'il a réellement lu.
+  final List<String>? parisNonRenseignes;
+
   /// `true` si l'ouverture à la vente a été observée ET est temporellement
   /// admissible.
   bool get venteConnue => parisEnVente != null && observationAvantDepart == true;
@@ -1406,13 +1428,25 @@ class ZtCourse {
   ///   • l'observation est tardive ou d'instant inconnu
   ///     (`observationAvantDepart != true`) : une valeur relevée après le
   ///     départ ne détermine pas rétroactivement la disponibilité ;
+  ///   • le type est présent dans l'offre mais son champ `enVente` n'a pas été
+  ///     renseigné ([parisNonRenseignes]) : une information partielle ne prouve
+  ///     pas une fermeture ;
   ///   • le code est inconnu du référentiel.
   ///
-  /// Rend `true`/`false` UNIQUEMENT sur une observation admissible.
+  /// Rend `true`/`false` UNIQUEMENT sur une observation admissible ET, pour un
+  /// `false`, sur un champ réellement lu.
   bool? pariEnVente(String code) {
     if (!venteConnue) return null;
     final liste = parisEnVente!;
-    return liste.contains(code) || liste.contains(code.toLowerCase());
+    if (liste.contains(code) || liste.contains(code.toLowerCase())) return true;
+    // ★ §5.2 — absent de la liste ne suffit pas : encore faut-il que le champ
+    //   ait été LU. Sinon l'ouverture est INCONNUE, pas « fermée ».
+    final manquants = parisNonRenseignes;
+    if (manquants != null &&
+        (manquants.contains(code) || manquants.contains(code.toLowerCase()))) {
+      return null;
+    }
+    return false;
   }
 
   /// Le PMU ouvre-t-il RÉELLEMENT ce pari sur cette course ?
@@ -1451,6 +1485,7 @@ class ZtCourse {
     this.offreParisPmu,
     this.parisEnVente,
     this.observationAvantDepart,
+    this.parisNonRenseignes,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1504,6 +1539,7 @@ class ZtCourse {
     List<String>? offreParisPmu,
     List<String>? parisEnVente,
     bool? observationAvantDepart,
+    List<String>? parisNonRenseignes,
     bool clearParisEnVente = false,
     bool clearOffreParisPmu = false,
   }) =>
@@ -1546,6 +1582,14 @@ class ZtCourse {
         parisEnVente: clearParisEnVente
             ? null
             : (parisEnVente ?? this.parisEnVente),
+        // ★ §5.2 — `parisNonRenseignes` suit EXACTEMENT le sort de
+        //   `parisEnVente` : les deux décrivent la MÊME observation. Si la
+        //   liste d'ouverture est effacée, les types non renseignés de cette
+        //   même observation le sont aussi ; les laisser survivre produirait
+        //   une observation composite que personne n'a faite.
+        parisNonRenseignes: clearParisEnVente
+            ? null
+            : (parisNonRenseignes ?? this.parisNonRenseignes),
         observationAvantDepart:
             observationAvantDepart ?? this.observationAvantDepart,
       );
@@ -1572,6 +1616,12 @@ class ZtCourse {
             : null,
         observationAvantDepart: j['vente_avant_depart'] is bool
             ? j['vente_avant_depart'] as bool
+            : null,
+        // ★ §5.2 — une clé ABSENTE (cache antérieur) rend `null` : « je ne sais
+        //   pas quels champs manquaient », et non « aucun ne manquait ».
+        parisNonRenseignes: j['paris_non_renseignes'] is List
+            ? List<String>.from(
+                (j['paris_non_renseignes'] as List).map((e) => '$e'))
             : null,
         offreParisPmu: j['offre_paris_pmu'] is List
             ? (j['offre_paris_pmu'] as List)
@@ -1640,6 +1690,8 @@ class ZtCourse {
         //   connue et VIDE écrit une liste vide, distincte de l'absence.
         if (offreParisPmu != null) 'offre_paris_pmu': offreParisPmu,
         if (parisEnVente != null) 'paris_en_vente': parisEnVente,
+        if (parisNonRenseignes != null)
+          'paris_non_renseignes': parisNonRenseignes,
         if (observationAvantDepart != null)
           'vente_avant_depart': observationAvantDepart,
       };

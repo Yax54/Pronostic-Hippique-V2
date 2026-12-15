@@ -205,9 +205,10 @@ références sont effectivement exploités, les preuves existent (`34/34` pour l
 règle temporelle, 12 cases exposées, 7 consommateurs alimentés). Aucun
 développement, aucun test nouveau.
 
-### ⬜ PC-11 — Laboratoire IA
+### ✅ PC-11 — Laboratoire IA : état MESURÉ, puis CLOS (voir plus bas)
 
-Manquent : protocole §13, **intervalles de confiance**, mesure du
+**État INITIAL déclaré (périmé, conservé pour l'historique des corrections) :**
+manquaient protocole §13, **intervalles de confiance**, mesure du
 **surapprentissage**, comparaisons multiples, évaluations hors périodes de
 sélection, comparaison ancien apprentissage vs V6. Aucune occurrence de
 « intervalle » / « bootstrap » / « surapprentissage » dans le code.
@@ -282,8 +283,56 @@ surapprentissage `8ccbc3e`) — mais **la clôture ne vaut pas validation de V6*
 L'exécution complète de V6 reste du ressort de la prochaine intervention avec
 Fable 5.2, et elle nécessitera une décision explicite sur l'étendue de VM-18.
 
-### ⚠️ AVERTISSEMENT MÉTHODOLOGIQUE — le découpage du Laboratoire N'EST PAS une confirmation indépendante
+### ✅ §5 — DÉFAUT `enVente` CORRIGÉ (horodatage authentique + inconnu ≠ fermé)
 
+**Défaut constaté par la vérification indépendante du ZIP `36b8a67`** (lignes
+743-760 de `zone_turf_service.dart`) : `DateTime.now()` pris **au parsing**
+comme instant d'observation, et liste vide construite quand `paris` est absent
+ou quand aucun `enVente == true` n'existe.
+
+**§5.1 — HORODATAGE.** `final int instantAcquisition =
+DateTime.now().millisecondsSinceEpoch;` est capturé **une seule fois, juste
+après le contrôle `statusCode != 200`**, donc à la **réception de la réponse
+HTTP**, puis propagé au parsing. Ce n'est plus l'instant de parsing. Aucun
+horodatage n'est fabriqué : si la provenance n'est pas réseau, rien n'est
+capturé et l'état reste inconnu.
+
+**§5.2 — INCONNU ≠ FERMÉ, ET PARTIEL ≠ FERMÉ.** Deux niveaux :
+
+1. **Niveau parseur** — `_decoderEnVente` rend un **couple** :
+   `$1` = types explicitement ouverts (`enVente == true`) ;
+   `$2` = types **présents dans l'offre dont `enVente` est absent ou mal typé**.
+   Les deux valent `null` ensemble si aucune observation admissible n'a eu lieu
+   (départ inconnu, acquisition postérieure au départ, `paris` non publié ou
+   vide, aucun `enVente` booléen lisible). `parisEnVenteDepuisParisJson` reste
+   le contrat prouvé des témoins ① à ⑦ et délègue à `_decoderEnVente`.
+2. **Niveau modèle** — nouveau champ `ZtCourse.parisNonRenseignes`
+   (`List<String>?`), sérialisé en `paris_non_renseignes`. `pariEnVente(code)`
+   rend désormais **`null`** pour un type de `parisNonRenseignes`, au lieu de
+   `false`. Les trois états sont donc distinguables **deux à deux** :
+   ouvert (`true`), **lu** fermé (`false`), non renseigné (`null`).
+   `copyWith(clearParisEnVente: true)` efface l'observation **entière** — les
+   deux champs viennent de la même lecture, en effacer un seul fabriquerait une
+   observation composite que personne n'a faite.
+
+**Conséquence vérifiée sur le consommateur** : un type dont le champ est absent
+produit désormais `ouvertureNonConfirmee` (recommandation **conservée** et
+réserve **dite**), et non plus `venteFermee` (recommandation supprimée sur une
+information absente).
+
+`[MESURÉ]` `test/arb573_envente_parseur_test.dart` → **9/9** (dont ⑧ bis
+« parseur → modèle → éligibilité ») ;
+`arb573_envente_parseur + arb573_alimentation_envente +
+arb573_eligibilite_offre` → **29/29** ;
+`v31_b5c_rdr01_cache_reunions + z63_fraicheur_cache + v31b_vrai_chemin +
+v3_backup_nonregression + v5_backup_restore` → **51/51** ;
+`dart analyze lib` → `No issues found!` ; `dart analyze lib test` → **0 erreur,
+3 warnings** (les faux positifs prouvés sur `_FauxPari`).
+
+**Aucun changement** de cascade, de score, de poids, de seuil, d'apprentissage,
+ni de mécanisme de substitution entre paris.
+
+### ⚠️ AVERTISSEMENT MÉTHODOLOGIQUE — le découpage du Laboratoire N'EST PAS une confirmation indépendante
 Le découpage chronologique ajouté le 15/12/2026 (`decoupage_selection_pc11.dart`)
 est **honnête dans son mécanisme** : rupture par médiane des journées distinctes,
 sélection strictement antérieure, refus motivé quand il ne peut pas conclure.

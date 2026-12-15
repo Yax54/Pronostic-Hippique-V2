@@ -101,5 +101,96 @@ void main() {
       expect(absent.observationAvantDepart, isNull);
       expect(absent.pariEnVente('E_SIMPLE_GAGNANT'), isNull);
     });
+
+    test('⑦ CACHE SANS HORODATAGE EXPLOITABLE : relecture ⇒ inconnu', () {
+      // ⚠️ Cas explicitement exigé au §5.3 : une course relue d'un cache
+      //    produit AVANT l'introduction des champs d'ouverture. Son JSON ne
+      //    porte ni `paris_en_vente` ni `vente_avant_depart`. La relecture doit
+      //    rendre un état INCONNU — jamais « fermé », jamais un horodatage
+      //    fabriqué.
+      final Map<String, dynamic> cache = <String, dynamic>{
+        'num': 3,
+        'anchor': 'R1C3',
+        'nom': 'PRIX_CACHE_ANCIEN',
+        'heure': '23:59',
+        'offre_paris_pmu': <String>['E_SIMPLE_GAGNANT'],
+      };
+      final relue = ZtCourse.fromJson(cache);
+      expect(relue.parisEnVente, isNull);
+      expect(relue.observationAvantDepart, isNull,
+          reason: 'aucun horodatage n\'est INVENTÉ à la relecture');
+      expect(relue.parisNonRenseignes, isNull,
+          reason: '« je ne sais pas quels champs manquaient » ≠ « aucun »');
+      expect(relue.venteConnue, isFalse);
+      expect(relue.pariEnVente('E_SIMPLE_GAGNANT'), isNull,
+          reason: 'relecture sans date ⇒ aucune conclusion sur l\'ouverture');
+      // Et l'offre, elle, reste parfaitement connue : les deux informations
+      // sont indépendantes et le restent après relecture.
+      expect(relue.offreConnue, isTrue);
+      expect(relue.pariOuvert('E_SIMPLE_GAGNANT'), isTrue);
+    });
+
+    test('⑧ information PARTIELLE : « champ absent » n\'est pas « fermé »', () {
+      // §5.2 — les trois états, distingués DEUX À DEUX au niveau du modèle.
+      final c = ZtCourse(
+        numCourse: 1,
+        anchor: 'R1C1',
+        nom: 'PRIX_PARTIEL',
+        heure: '23:59',
+        distance: '2400m',
+        prix: '50000',
+        type: 'Plat',
+        piste: 'bon',
+        categorie: 'C',
+        isQuinte: false,
+        pronosticZt: const <int>[],
+        partants: const <ZtPartant>[],
+        dateStr: '15112026',
+        offreParisPmu: const <String>['E_TIERCE', 'E_COUPLE_PLACE'],
+        parisEnVente: const <String>['E_TIERCE'],
+        observationAvantDepart: true,
+        parisNonRenseignes: const <String>['E_COUPLE_PLACE'],
+      );
+      expect(c.pariEnVente('E_TIERCE'), isTrue, reason: 'ouvert : lu');
+      expect(c.pariEnVente('E_COUPLE_PLACE'), isNull,
+          reason: 'non renseigné : aucune conclusion, surtout pas « fermé »');
+      // Un type ABSENT des deux ensembles est réellement fermé.
+      expect(c.pariEnVente('E_SIMPLE_GAGNANT'), isFalse,
+          reason: 'ni ouvert ni non renseigné ⇒ lu fermé');
+    });
+
+    test('⑨ `clearParisEnVente` efface l\'observation ENTIÈRE, pas la moitié',
+        () {
+      // ⚠️ Une observation est un tout : `parisEnVente` et
+      //    `parisNonRenseignes` viennent de la MÊME lecture. En effacer un seul
+      //    fabriquerait une observation composite que personne n'a faite.
+      final c = ZtCourse(
+        numCourse: 1,
+        anchor: 'R1C1',
+        nom: 'PRIX_CLEAR',
+        heure: '23:59',
+        distance: '2400m',
+        prix: '50000',
+        type: 'Plat',
+        piste: 'bon',
+        categorie: 'C',
+        isQuinte: false,
+        pronosticZt: const <int>[],
+        partants: const <ZtPartant>[],
+        dateStr: '15112026',
+        parisEnVente: const <String>['E_TIERCE'],
+        observationAvantDepart: true,
+        parisNonRenseignes: const <String>['E_COUPLE_PLACE'],
+      );
+      final effacee = c.copyWith(clearParisEnVente: true);
+      expect(effacee.parisEnVente, isNull);
+      expect(effacee.parisNonRenseignes, isNull,
+          reason: 'les deux champs décrivent la même observation');
+      expect(effacee.venteConnue, isFalse);
+      // Et la copie SANS clear conserve les deux.
+      final conservee = c.copyWith(heure: '23:58');
+      expect(conservee.parisEnVente, <String>['E_TIERCE']);
+      expect(conservee.parisNonRenseignes, <String>['E_COUPLE_PLACE']);
+    });
   });
 }

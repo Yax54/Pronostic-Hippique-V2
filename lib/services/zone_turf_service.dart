@@ -403,6 +403,119 @@ class ZoneTurfService {
   /// Extrait de `chargerProgramme` pour que la mutualisation et la publication
   /// d'issue restent lisibles séparément de la logique de lecture. Aucune
   /// règle de lecture n'est modifiée : le corps est celui d'origine.
+  /// ★ §5 — LECTURE PURE DE L'OUVERTURE À LA VENTE, EXTRAITE POUR ÊTRE PROUVÉE.
+  ///
+  /// Rend `null` quand l'information est INCONNUE — et non une liste vide.
+  /// C'est toute la correction du §5.2 : « absence de preuve » n'est pas
+  /// « preuve de fermeture ».
+  ///
+  /// Paramètres et contrat :
+  ///  • [instantDepartMs] : `heureDepart` publié par le PMU (ms epoch). `0` ou
+  ///    négatif ⇒ inconnu.
+  ///  • [instantAcquisitionMs] : instant AUTHENTIQUE de réception du programme.
+  ///    ⚠️ Ce n'est JAMAIS l'instant de parsing : voir §5.1.
+  ///  • [paris] : la liste `paris[]` du JSON, telle quelle.
+  ///
+  /// Rend :
+  ///  • `null` si le départ est inconnu, si l'acquisition est postérieure au
+  ///    départ, si `paris` n'est pas publié, ou si AUCUN `enVente` booléen
+  ///    n'est lisible ;
+  ///  • la liste des types EXPLICITEMENT OUVERTS (`enVente == true`) sinon,
+  ///    éventuellement VIDE — et une liste vide signifie alors réellement
+  ///    « connu et aucun ouvert ».
+  ///
+  /// ⚠️ Un pari dont le champ `enVente` est ABSENT n'entre ni dans la liste ni
+  ///    dans les motifs de nullité : son ouverture est simplement inconnue, et
+  ///    il n'est donc pas déclaré fermé par son absence.
+  ///
+  /// PURE : aucune horloge lue ici, aucune écriture, aucun accès disque.
+  ///
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  ⚠️ CETTE FONCTION NE PORTE QUE LA LISTE DES OUVERTS. Elle est conservée
+  ///  telle quelle parce qu'elle est le contrat prouvé des témoins ① à ⑦. Le
+  ///  PARSEUR, lui, appelle [observationEnVenteDepuisParisJson], qui rend EN
+  ///  PLUS les types dont le champ n'était pas renseigné (§5.2).
+  /// ───────────────────────────────────────────────────────────────────────────
+  static List<String>? parisEnVenteDepuisParisJson({
+    required int instantDepartMs,
+    required int instantAcquisitionMs,
+    required Object? paris,
+  }) =>
+      _decoderEnVente(
+        instantDepartMs: instantDepartMs,
+        instantAcquisitionMs: instantAcquisitionMs,
+        paris: paris,
+      ).$1;
+
+  /// ★ §5.2 — LE DÉCODAGE COMPLET : ouverts **ET** non renseignés.
+  ///
+  /// Même contrat d'admissibilité temporelle que
+  /// [parisEnVenteDepuisParisJson] (départ connu, acquisition antérieure au
+  /// départ, `paris` publié, au moins un `enVente` réellement lu). S'y ajoute
+  /// le SECOND ensemble, sans lequel la distinction exigée par le §5.2 est
+  /// perdue :
+  ///
+  ///  • `$1` = types EXPLICITEMENT OUVERTS (`enVente == true`) ;
+  ///  • `$2` = types PRÉSENTS DANS L'OFFRE dont le champ `enVente` est ABSENT ou
+  ///    MAL TYPÉ — donc dont l'ouverture n'est PAS ÉTABLIE.
+  ///
+  /// Les deux valent `null` ensemble quand aucune observation admissible n'a
+  /// eu lieu. Un type FERMÉ n'appartient à aucun des deux ensembles : c'est
+  /// précisément ce qui le distingue d'un type NON RENSEIGNÉ.
+  ///
+  /// PURE : aucune horloge lue ici, aucune écriture, aucun accès disque.
+  static (List<String>?, List<String>?) observationEnVenteDepuisParisJson({
+    required int instantDepartMs,
+    required int instantAcquisitionMs,
+    required Object? paris,
+  }) =>
+      _decoderEnVente(
+        instantDepartMs: instantDepartMs,
+        instantAcquisitionMs: instantAcquisitionMs,
+        paris: paris,
+      );
+
+  static (List<String>?, List<String>?) _decoderEnVente({
+    required int instantDepartMs,
+    required int instantAcquisitionMs,
+    required Object? paris,
+  }) {
+    // ① Admissibilité temporelle : le départ doit être STRICTEMENT postérieur
+    //    à l'acquisition. Sinon la valeur a été relevée après le départ (ou à
+    //    une date inconnue) : elle ne peut rien dire du jouable.
+    if (instantDepartMs <= 0 || instantAcquisitionMs <= 0) {
+      return (null, null);
+    }
+    if (instantDepartMs <= instantAcquisitionMs) return (null, null);
+
+    // ② `paris` doit être PUBLIÉ et non vide. Absent ⇒ inconnu.
+    if (paris is! List || paris.isEmpty) return (null, null);
+
+    final List<String> ouverts = <String>[];
+    // ★ §5.2 — LE SECOND ENSEMBLE, SANS LEQUEL LA DISTINCTION EST PERDUE.
+    final List<String> nonRenseignes = <String>[];
+    bool auMoinsUneInfoExploitable = false;
+    for (final Object? p in paris) {
+      if (p is! Map<String, dynamic>) continue;
+      final String typePari = (p['typePari'] as String? ?? '').trim();
+      if (typePari.isEmpty) continue;
+      final Object? enVente = p['enVente'];
+      // ③ Champ absent ou mal typé ⇒ INEXPLOITABLE. Il n'est NI ouvert NI
+      //    fermé : il rejoint les « non renseignés », et son absence de
+      //    `parisEnVente` ne pourra donc PAS être lue comme une fermeture.
+      if (enVente is! bool) {
+        if (!nonRenseignes.contains(typePari)) nonRenseignes.add(typePari);
+        continue;
+      }
+      auMoinsUneInfoExploitable = true;
+      if (enVente && !ouverts.contains(typePari)) ouverts.add(typePari);
+    }
+
+    // ④ Aucune information d'ouverture lisible ⇒ INCONNU, jamais « fermé ».
+    if (!auMoinsUneInfoExploitable) return (null, null);
+    return (ouverts, nonRenseignes);
+  }
+
   static Future<List<ZtReunion>> _chargerProgrammeEffectif({
     required String dateStr,
     required bool forceRefresh,
@@ -437,6 +550,22 @@ class ZoneTurfService {
         }
         return []; // ★ v91 : pas de données fictives — erreur réelle
       }
+
+      // ★ §5.1 — INSTANT AUTHENTIQUE D'ACQUISITION, ET NON INSTANT DE PARSING.
+      //
+      //  ⚠️ LE DÉFAUT CORRIGÉ ICI : le code utilisait
+      //     `DateTime.now()` au moment du PARSING comme instant d'observation.
+      //     Or le parsing peut survenir TRÈS LONGTEMPS après l'acquisition
+      //     (mutualisation, reprise après un `await` long, rejeu). Substituer
+      //     l'heure du parsing à l'heure d'acquisition pouvait donc déclarer
+      //     « postérieur au départ » un programme acquis AVANT le départ — et
+      //     perdre une observation légitime.
+      //
+      //  L'INSTANT RETENU EST CELUI DE LA RÉPONSE HTTP : `progResp` vient
+      //  d'être reçue, et c'est le seul instant où l'on sait de façon certaine
+      //  que les données étaient disponibles. Il est CAPTURÉ ICI, une seule
+      //  fois, et propagé jusqu'au parsing.
+      final int instantAcquisition = DateTime.now().millisecondsSinceEpoch;
 
       final Map<String, dynamic> progData;
       try {
@@ -723,36 +852,49 @@ class ZoneTurfService {
           final heureStr =
               '${heureDt.hour.toString().padLeft(2, '0')}:${heureDt.minute.toString().padLeft(2, '0')}';
 
-          // ★ ARB-57.3/§5 — CAPTURE RÉELLE DE `enVente`, AVEC SON ADMISSIBILITÉ.
+          // ★ §5.1/§5.2 — CAPTURE DE `enVente` : HORODATAGE AUTHENTIQUE ET
+          //   DISTINCTION STRICTE ENTRE « INCONNU », « PARTIEL » ET « FERMÉ ».
           //
-          //  ⚠️ LA RÈGLE : on ne recopie `enVente` QUE si l'observation a été
-          //     faite AVANT le départ. Une valeur lue après le départ ne dit
-          //     RIEN de ce qui était jouable ; la recopier reviendrait à
-          //     réécrire le passé avec le futur.
+          //  ⚠️ CE QUI A ÉTÉ CORRIGÉ, ET POURQUOI.
           //
-          //  L'ADMISSIBILITÉ EST DÉDUITE DE L'ORDRE DES ÉVÉNEMENTS, pas de
-          //  l'heure locale de l'appareil : `ts` est le départ PUBLIÉ par le
-          //  PMU, `instantLecture` l'instant de PARSING de ce programme. Si
-          //  `ts > instantLecture`, alors la valeur `enVente` portée par ce
-          //  programme a nécessairement été observée avant le départ.
+          //  DÉFAUT 1 — HORODATAGE. La version précédente prenait
+          //  `DateTime.now()` AU MOMENT DU PARSING. Or le parsing peut suivre
+          //  l'acquisition de longtemps (mutualisation, reprise après `await`).
+          //  On utilise désormais `instantAcquisition`, capturé à la RÉCEPTION
+          //  de la réponse HTTP — seul instant où l'on sait que les données
+          //  étaient disponibles. Aucun horodatage n'est fabriqué : si la
+          //  provenance n'est pas réseau (rejeu, cache sans date), rien n'est
+          //  capturé.
           //
-          //  ⚠️ SINON ON NE CAPTURE RIEN : `parisEnVente` reste `null` (inconnu),
-          //     et `eligibilitePariConseille` rend `ouvertureNonConfirmee`. C'est
-          //     le cas de TOUT le corpus historique (2 228/2 228 post-départ),
-          //     donc aucune recommandation passée n'est rétroactivement écartée.
-          final int instantLecture =
-              DateTime.now().millisecondsSinceEpoch;
-          final bool admissible = ts > 0 && ts > instantLecture;
-          final List<String>? parisEnVente = admissible
-              ? <String>[
-                  for (final Object? p
-                      in (c['paris'] is List ? c['paris'] as List : const <dynamic>[]))
-                    if (p is Map<String, dynamic> &&
-                        (p['typePari'] as String? ?? '').isNotEmpty &&
-                        p['enVente'] == true)
-                      (p['typePari'] as String).trim(),
-                ]
-              : null;
+          //  DÉFAUT 2 — CONFUSION « VIDE » / « INCONNU ». La version précédente
+          //  construisait une liste VIDE quand `paris` était absent ou quand
+          //  aucun `enVente == true` n'était trouvé. Cela assimilait :
+          //      « le PMU n'ouvre aucun de ces paris »  (fermeture CONNUE)
+          //  à   « je n'ai aucune information sur l'ouverture »  (INCONNU).
+          //  Une absence de preuve devenait une preuve de fermeture. Corrigé :
+          //  une liste n'est produite QUE si l'information d'ouverture est
+          //  EXPLOITABLE ; sinon `null` (inconnu) est conservé.
+          //
+          //  ⚠️ LA DISTINCTION EST AUSSI PRÉSERVÉE PAR PARI : si certains types
+          //     portent une information valide et d'autres non, la liste ne
+          //     contient QUE les types réellement observés comme ouverts, et
+          //     `pariEnVente` rend `false` pour ceux qui sont présents dans
+          //     l'offre mais absents de cette liste — c'est-à-dire ceux dont
+          //     l'ouverture a été observée et négative. Un type dont le champ
+          //     `enVente` est ABSENT n'est pas capturé : il reste inconnu.
+          final int instantAcquisitionLocale = instantAcquisition;
+          final (List<String>?, List<String>?) observationEnVente =
+              observationEnVenteDepuisParisJson(
+            instantDepartMs: ts,
+            instantAcquisitionMs: instantAcquisitionLocale,
+            paris: c['paris'],
+          );
+          final List<String>? parisEnVente = observationEnVente.$1;
+          // ★ §5.2 — les types dont le champ n'était PAS renseigné. Ils sont
+          //   conservés à part pour que `pariEnVente` ne les déclare jamais
+          //   fermés : une information partielle n'est pas une fermeture.
+          final List<String>? parisNonRenseignes = observationEnVente.$2;
+
           // `observationAvantDepart` vaut `true` SEULEMENT si une capture a eu
           // lieu ; sinon `null` (inconnu). Jamais `false` : `false` signifierait
           // « observé tardivement », ce qui n'est pas la même chose.
@@ -853,6 +995,7 @@ class ZoneTurfService {
             offreParisPmu: offreParisPmu,
             parisEnVente: parisEnVente,
             observationAvantDepart: observationAvantDepart,
+            parisNonRenseignes: parisNonRenseignes,
           ));
 
           // ★ PRODUCTEUR DE LA TABLE `courses` (défaut mesuré : zéro écrivain).
