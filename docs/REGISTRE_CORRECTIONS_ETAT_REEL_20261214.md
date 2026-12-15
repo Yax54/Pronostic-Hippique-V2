@@ -332,6 +332,79 @@ v3_backup_nonregression + v5_backup_restore` → **51/51** ;
 **Aucun changement** de cascade, de score, de poids, de seuil, d'apprentissage,
 ni de mécanisme de substitution entre paris.
 
+### ✅ PC-08 — CLOS : fourchettes ARBITRAIRES remplacées par des bandes MESURÉES
+
+**Les trois obligations ouvertes de PC-08** étaient : fourchettes
+Tiercé/Quarté/Quinté sans source, « facteur cote » sans source, outils d'audit
+des gains. Traitement de chacune :
+
+**1. Fourchettes → bandes empiriques MESURÉES.** `[MESURÉ]`
+Source : `recherche_math/corpus/rapports/` — **2 614 fichiers** de
+`rapports-definitifs` officiels, **72 courses** du **01/10/2026 au 31/10/2026**
+(72 journées distinctes), dividendes **pour 1 € de mise**. Quantiles p10 /
+médiane / p90, par **type de pari ET par libellé de rapport** (ordre et
+désordre sont des jeux distincts, de deux ordres de grandeur différents) :
+
+| Rapport | n | courses | p10 | médiane | p90 |
+|---|---|---|---|---|---|
+| Tiercé Désordre | 72 | 72 | 11,60 € | 62,15 € | 352,28 € |
+| Tiercé Ordre | 72 | 72 | 73,80 € | 395,30 € | 2 044,75 € |
+| Quarté+ Désordre | 73 | 72 | 33,84 € | 172,50 € | 1 292,04 € |
+| Quarté+ Ordre | 58 | 57 | 397,61 € | 1 885,65 € | 6 276,87 € |
+| Quinté+ Désordre | 73 | 72 | 31,96 € | 237,60 € | 5 169,32 € |
+| Quinté+ Ordre | 57 | 55 | 2 644,40 € | 15 940,60 € | 89 424,64 € |
+| Quinté+ Bonus 4/5 | 364 | 72 | 2,80 € | 7,40 € | 39,20 € |
+
+⚠️ **Biais structurel déclaré** : les rapports « Ordre » ont un effectif plus
+faible (58 et 57 contre 72-73) parce qu'un ordre **sans gagnant ne publie pas
+de rapport**. La bande « Ordre » est donc structurellement **biaisée vers le
+haut**, et cela est écrit dans le code.
+
+⚠️ **Ce que ces bandes NE SONT PAS** (inscrit dans `gain_calculator.dart` et
+affiché à l'écran) : ni une prévision du gain de la prochaine course, ni un
+intervalle de confiance. Ce sont des **quantiles historiques observés**. 72
+courses sont une première base empirique, **pas** une validation scientifique :
+les déciles extrêmes reposent sur ~7 observations.
+
+**2. « Facteur cote » SUPPRIMÉ, avec sa mesure.** `[MESURÉ]`
+L'ancien code multipliait toutes les bornes par `(coteMoy / 10).clamp(0.5, 5.0)`
+— linéaire, borné arbitrairement, sans source. Mesure sur **71 courses**
+appariables aux cotes réelles : corrélation
+`ln(cote moyenne des 3 premiers)` ↔ `ln(dividende Tiercé désordre)` =
+**+0,362**, soit **R² = 0,131** — le facteur n'explique que **13 %** de la
+variance, avec une élasticité estimée ≈ **3,1**, très loin du coefficient 1/10
+linéaire employé. Le facteur n'était donc pas seulement sans source : il était
+**mal spécifié**. Il est **supprimé, non remplacé** : un R² de 13 % ne permet
+pas une estimation individuelle fiable, et une régression quantile documentée
+est **consignée pour Fable 5.2** plutôt que improvisée ici.
+
+**3. Outils d'audit des gains.** L'onglet `IaTabVerificationGains`
+(`audit_screen.dart:174`) recense déjà les tickets Placé incohérents et l'écart
+mémoire IA ↔ places payées, en **lecture seule**. Il n'utilise **pas** les
+bandes empiriques — ce qui est correct : auditer un gain **officiel** ne doit
+jamais passer par une estimation. Vérifié par témoin.
+
+**Preuves** `[MESURÉ]`
+| Suite | Résultat |
+|---|---|
+| `test/pc08_bandes_empiriques_test.dart` (7 témoins) | **7/7** |
+| `b0_gain + b3_moteur + b4_1_resolution + gp_affichage` | **223/223** |
+| `dart analyze lib` | `No issues found!` |
+
+**Un témoin a d'abord été FAUX, et la correction est documentée** : la première
+version du témoin ⑦ interdisait toute occurrence de `gain_calculator` dans les
+moteurs officiels. Elle échouait — à raison. Mesure :
+`resolution_gain_ticket_pmu.dart:52` et `chaine_financiere_officielle.dart:50`
+importent ce fichier en **`show RapportPmu`**, c'est-à-dire le **modèle** de
+dividende officiel, pas les estimations. Interdire cet import aurait obligé à
+déplacer `RapportPmu`, donc à **toucher la chaîne officielle** — ce que PC-08
+interdit. L'invariant réel, désormais vérifié sur le code **sans commentaires**,
+est : aucun moteur officiel n'**appelle** `tierce`/`quarte`/`quinte`/
+`miseConseilleeKelly` ni ne lit les constantes de bandes.
+
+**Aucune modification** du moteur B-3, des mises réelles, des scores, des poids,
+des seuils, de l'apprentissage, ni de la formule S.
+
 ### ⚠️ AVERTISSEMENT MÉTHODOLOGIQUE — le découpage du Laboratoire N'EST PAS une confirmation indépendante
 Le découpage chronologique ajouté le 15/12/2026 (`decoupage_selection_pc11.dart`)
 est **honnête dans son mécanisme** : rupture par médiane des journées distinctes,

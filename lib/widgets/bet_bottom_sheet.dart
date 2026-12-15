@@ -1786,7 +1786,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
             const Expanded(child: Text(
               'Simple Gagnant : cote PMU lue avant le départ (ce n\'est pas le rapport définitif).\n'
               'Simple Placé : cote estimée à partir de la cote Gagnant.\n'
-              'Tiercé/Quarté/Quinté : fourchettes indicatives (ordre de grandeur). Le dividende exact est fixé par PMU après la course et récupéré automatiquement.\n'
+              'Tiercé/Quarté/Quinté : bandes empiriques observées sur des dividendes officiels du 01/10 au 31/10/2026 (72 courses). Ce sont des quantiles historiques p10–p90, PAS une prévision du gain de la prochaine course, NI un intervalle de confiance. Le dividende exact est fixé par PMU après la course et récupéré automatiquement.\n'
               '$kMentionProbabilitesMarche',
               style: TextStyle(color: Colors.white54, fontSize: 12),
             )),
@@ -1865,14 +1865,16 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                 ]),
               ]),
             ),
-            // Gain principal (fourchette pour combinés, gain exact pour simples)
+            // Gain principal (bande empirique pour combinés, gain exact pour simples)
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (r.estFourchette) ...[
                 Text(
                   r.labelFourchetteDesordre,
                   style: const TextStyle(color: Color(0xFFFFB74D), fontWeight: FontWeight.bold, fontSize: 13),
                 ),
-                const Text('fourchette', style: TextStyle(color: Colors.white30, fontSize: 10)),
+                // ★ PC-08 — « fourchette » laissait croire à des bornes garanties.
+                //   Ce sont des quantiles OBSERVÉS : on le dit sur l'étiquette.
+                const Text('observé (p10→p90)', style: TextStyle(color: Colors.white30, fontSize: 10)),
               ] else ...[
                 Text(
                   GainCalculator.formatGain(r.gainNet),
@@ -1944,6 +1946,10 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
                 const SizedBox(height: 2),
                 _cardScenarioRow('❌ Perdu', GainCalculator.formatGain(r.scenarioPessimiste), const Color(0xFFEF5350)),
                 const SizedBox(height: 4),
+                // ★ PC-08 — la mention dit exactement ce que ces montants sont.
+                const Text(GainCalculator.kMentionBandeEmpirique,
+                    style: TextStyle(color: Colors.white38, fontSize: 10)),
+                const SizedBox(height: 2),
                 const Text('Récupération automatique du vrai dividende PMU après l\'arrivée.',
                     style: TextStyle(color: Colors.white24, fontSize: 10)),
               ]),

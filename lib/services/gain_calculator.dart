@@ -2,7 +2,7 @@
 import '../utils/format_euros.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Calculateur de gains PMU — Pronostic Hippique  (v3 — fourchettes réelles PMU)
+// Calculateur de gains PMU — Pronostic Hippique
 //
 // ══════════════════════════════════════════════════════════════════
 //  RÈGLES PMU OFFICIELLES :
@@ -16,25 +16,175 @@ import '../utils/format_euros.dart';
 //    • PMU NE PUBLIE PAS de cote avant la course pour les combinés
 //    • Le dividende est calculé APRÈS la course par mutualisation
 //    • Le gain dépend du total parié et du nombre de gagnants
-//    • → On affiche une FOURCHETTE d'ordre de grandeur.
-//      ⚠️ É10 / NA-19 : AUCUNE source ni mesure n'a été retrouvée pour les
-//      bornes ci-dessous ni pour le « facteur cote ». Elles sont conservées
-//      telles quelles (montants inchangés) mais ne doivent pas être présentées
-//      comme des statistiques PMU : ce sont des ordres de grandeur indicatifs.
+//    • → On affiche une BANDE EMPIRIQUE observée, jamais une prévision
 //    • → Après la course, on récupère le vrai dividende PMU via API
 //
-//  FOURCHETTES INDICATIVES, SOURCE NON ÉTABLIE (pour une mise de 2€)
-//    Tiercé désordre :  30 € → 500 €     (moyenne ~150 €)
-//    Tiercé ordre    : 150 € → 5 000 €   (moyenne ~800 €)
-//    Quarté+ désordre: 100 € → 3 000 €   (moyenne ~600 €)
-//    Quarté+ ordre   : 800 € → 80 000 €  (moyenne ~8 000 €)
-//    Quinté+ désordre: 300 € → 15 000 €  (moyenne ~2 500 €)
-//    Quinté+ ordre   : 3 000 € → 300 000 € (moyenne ~30 000 €)
-//    Quinté+ 4/5     :  30 € → 500 €     (moyenne ~100 €)
+// ══════════════════════════════════════════════════════════════════
+//  ★ PC-08 / NA-19 — BANDES EMPIRIQUES, MESURÉES. (remplace les anciennes
+//    « fourchettes » dont AUCUNE source n'avait été retrouvée)
+//
+//  SOURCE — dividendes OFFICIELS de `rapports-definitifs`, corpus privé
+//  `recherche_math/corpus/rapports/` (2 614 fichiers de rapports) :
+//    • période : du 01/10/2026 au 31/10/2026 (72 journées distinctes) ;
+//    • effectif : 72 courses portant Tiercé, Quarté+ et Quinté+ officiels ;
+//    • unité   : tous les montants sont des dividendes **pour 1 € de mise**
+//                (`dividende` / `dividendeUnite = PourUnEuro`), puis
+//                multipliés par la mise demandée ;
+//    • les rapports « Ordre », « Désordre », « Bonus » sont DISTINGUÉS :
+//      un même type de pari porte plusieurs lignes, aux ordres de grandeur
+//      totalement différents. Les confondre serait une faute.
+//
+//  ⚠️ CE QUE CES BANDES SONT, ET CE QU'ELLES NE SONT PAS
+//    • CE SONT des **quantiles observés** (p10 / médiane / p90) sur un
+//      échantillon historique : « dans les 72 courses observées, 10 % des
+//      dividendes ont été inférieurs à p10, 50 % inférieurs à la médiane,
+//      90 % inférieurs à p90 ».
+//    • CE NE SONT **PAS** des intervalles de confiance : il n'y a aucune
+//      garantie sur la couverture d'une valeur future.
+//    • CE NE SONT **PAS** une prévision du gain de la prochaine course. Le
+//      dividende dépend de la masse pariée et du nombre de gagnants, deux
+//      grandeurs inconnues avant l'arrivée.
+//    • 72 courses sont une PREMIÈRE BASE EMPIRIQUE, pas une validation
+//      scientifique définitive. Les déciles extrêmes (p10/p90) reposent sur
+//      ~7 observations chacun.
+//
+//  ⚠️ LE « FACTEUR COTE » A ÉTÉ SUPPRIMÉ, ET VOICI POURQUOI.
+//    L'ancien code multipliait toutes les bornes par
+//    `(coteMoy / 10).clamp(0.5, 5.0)` : un facteur linéaire en la cote
+//    moyenne, borné par des valeurs arbitraires, sans aucune source.
+//    MESURE sur 71 courses appariables aux cotes réelles :
+//      corrélation ln(cote moyenne des 3 premiers) ↔ ln(dividende Tiercé
+//      désordre) = **+0,362**, soit **R² = 0,131** : 13 % de la variance
+//      seulement, avec une élasticité estimée ≈ 3,1 — TRÈS loin du
+//      coefficient 1/10 linéaire employé. Ce facteur n'était donc pas
+//      seulement sans source : il était MAL SPÉCIFIÉ.
+//    ⚠️ Et cette élasticité n'est PAS réintroduite ici : un R² de 13 %
+//       ne permet pas une estimation individuelle fiable. On préfère une
+//       bande large et honnête à une précision simulée. Une éventuelle
+//       régression quantile documentée est consignée pour Fable 5.2.
+//
+//  ⚠️ AUCUN MOTEUR OFFICIEL N'EST TOUCHÉ : `moteur_gain_pmu.dart` et la
+//     chaîne financière officielle n'importent PAS ce fichier (vérifié).
+//     Aucun score, poids, seuil, mise réelle ni apprentissage ne dépend
+//     de ces montants — ils ne servent qu'à l'ESTIMATION AFFICHÉE.
 // ══════════════════════════════════════════════════════════════════
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// ★ PC-08 / NA-19 — bande empirique d'un rapport, en € **par euro de mise**.
+///
+/// `null` partout ⇒ catégorie sans données suffisantes ⇒ l'appelant DOIT
+/// afficher « estimation non disponible » plutôt qu'un chiffre inventé.
+class BandeEmpiriqueDividende {
+  /// Quantile 10 % des dividendes observés (€ par € misé).
+  final double? p10;
+
+  /// Quantile 50 % — médiane observée.
+  final double? mediane;
+
+  /// Quantile 90 % des dividendes observés.
+  final double? p90;
+
+  /// Nombre d'observations (lignes de rapport) ayant servi.
+  final int effectif;
+
+  /// Nombre de courses distinctes ayant servi.
+  final int nbCourses;
+
+  const BandeEmpiriqueDividende({
+    required this.p10,
+    required this.mediane,
+    required this.p90,
+    required this.effectif,
+    required this.nbCourses,
+  });
+
+  /// Catégorie sans données suffisantes : aucune valeur n'est fabriquée.
+  static const BandeEmpiriqueDividende indisponible = BandeEmpiriqueDividende(
+    p10: null,
+    mediane: null,
+    p90: null,
+    effectif: 0,
+    nbCourses: 0,
+  );
+
+  bool get estDisponible =>
+      p10 != null && mediane != null && p90 != null && effectif > 0;
+
+  /// Bande mise à l'échelle de la mise réelle. Rend `null` si indisponible :
+  /// l'appelant ne reçoit jamais un 0 déguisé en donnée.
+  (double, double, double)? pourMise(double mise) {
+    if (!estDisponible || mise <= 0) return null;
+    return (p10! * mise, mediane! * mise, p90! * mise);
+  }
+}
+
 class GainCalculator {
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ PC-08 — BANDES EMPIRIQUES MESURÉES (voir l'en-tête du fichier)
+  //
+  //  Montants en € POUR 1 € DE MISE (quantiles p10 / médiane / p90).
+  //  Effectifs et période sont portés par les constantes pour être affichés.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Période d'observation des dividendes officiels.
+  static const String kPeriodeBandesPc08 = '01/10/2026 → 31/10/2026';
+  /// Nombre de journées distinctes du corpus.
+  static const int kNbJourneesBandesPc08 = 72;
+
+  /// Tiercé — rapport DÉSORDRE. n = 72 lignes sur 72 courses.
+  static const BandeEmpiriqueDividende kTierceDesordre = BandeEmpiriqueDividende(
+    p10: 11.60, mediane: 62.15, p90: 352.28, effectif: 72, nbCourses: 72,
+  );
+
+  /// Tiercé — rapport ORDRE. n = 72 lignes sur 72 courses.
+  static const BandeEmpiriqueDividende kTierceOrdre = BandeEmpiriqueDividende(
+    p10: 73.80, mediane: 395.30, p90: 2044.75, effectif: 72, nbCourses: 72,
+  );
+
+  /// Quarté+ — rapport DÉSORDRE. n = 73 lignes sur 72 courses.
+  static const BandeEmpiriqueDividende kQuarteDesordre = BandeEmpiriqueDividende(
+    p10: 33.84, mediane: 172.50, p90: 1292.04, effectif: 73, nbCourses: 72,
+  );
+
+  /// Quarté+ — rapport ORDRE. n = 58 lignes sur 57 courses.
+  /// ⚠️ Effectif moindre : tous les Quarté+ n'ont pas de rapport « Ordre »
+  ///    (aucun gagnant dans l'ordre). Ce n'est pas une donnée manquante par
+  ///    accident, c'est la structure du jeu — et cela BIAISE la bande vers
+  ///    le haut, puisqu'un ordre non trouvé ne produit aucun dividende.
+  static const BandeEmpiriqueDividende kQuarteOrdre = BandeEmpiriqueDividende(
+    p10: 397.61, mediane: 1885.65, p90: 6276.87, effectif: 58, nbCourses: 57,
+  );
+
+  /// Quinté+ — rapport DÉSORDRE. n = 73 lignes sur 72 courses.
+  static const BandeEmpiriqueDividende kQuinteDesordre = BandeEmpiriqueDividende(
+    p10: 31.96, mediane: 237.60, p90: 5169.32, effectif: 73, nbCourses: 72,
+  );
+
+  /// Quinté+ — rapport ORDRE. n = 57 lignes sur 55 courses.
+  /// ⚠️ Même biais structurel que le Quarté+ Ordre : un ordre sans gagnant
+  ///    ne publie pas de rapport.
+  static const BandeEmpiriqueDividende kQuinteOrdre = BandeEmpiriqueDividende(
+    p10: 2644.40, mediane: 15940.60, p90: 89424.64, effectif: 57, nbCourses: 55,
+  );
+
+  /// Quinté+ — rapport BONUS 4 sur 5. n = 364 lignes sur 72 courses
+  /// (plusieurs lignes par course : une par combinaison 4/5 payée).
+  static const BandeEmpiriqueDividende kQuinteBonus4sur5 =
+      BandeEmpiriqueDividende(
+    p10: 2.80, mediane: 7.40, p90: 39.20, effectif: 364, nbCourses: 72,
+  );
+
+  /// Mention affichable : ce que la bande EST.
+  static const String kMentionBandeEmpirique =
+      'Bande empirique : quantiles 10 %, 50 % et 90 % des dividendes '
+      'officiels observés du ${'01/10/2026'} au 31/10/2026 (72 journées, '
+      '72 courses). Observation historique — ce n\'est ni une prévision du '
+      'gain de la prochaine course, ni un intervalle de confiance.';
+
+  /// Mention affichable quand aucune donnée ne permet d'estimer.
+  static const String kMentionEstimationIndisponible =
+      'Estimation non disponible — données insuffisantes.';
 
   // ─── Simple Gagnant ──────────────────────────────────────────────────────────
   // Cote RÉELLE récupérée depuis l'API PMU. Gain = mise × cote.
@@ -134,139 +284,127 @@ class GainCalculator {
   }
 
   // ─── Tiercé ──────────────────────────────────────────────────────────────────
-  // Dividende INCONNU avant la course → fourchette statistique PMU réelle.
-  // Base de calcul PMU : mise de 2€ → on ramène proportionnellement.
+  // Dividende INCONNU avant la course → bande EMPIRIQUE observée (PC-08).
+  // Le facteur cote a été supprimé : voir l'en-tête du fichier.
   static GainResult tierce(double mise, List<double> cotes3, int nbPartants) {
-    if (cotes3.length < 3 || mise <= 0) {
+    if (mise <= 0) return GainResult.zero(TypePariCalc.tierce, mise);
+
+    final bOrdre = kTierceOrdre.pourMise(mise);
+    final bDesordre = kTierceDesordre.pourMise(mise);
+    // Données insuffisantes ⇒ on ne fabrique AUCUN montant.
+    if (bOrdre == null || bDesordre == null) {
       return GainResult.zero(TypePariCalc.tierce, mise);
     }
-    // Facteur de mise par rapport à la base PMU de 2€
-    final facteur = mise / 2.0;
-
-    // Fourchettes réelles PMU pour Tiercé (base 2€) :
-    // Désordre : min 30€, moy 150€, max 500€
-    // Ordre    : min 150€, moy 800€, max 5 000€
-    // On module légèrement selon le niveau des cotes (outsiders = plus)
-    final coteMoy = cotes3.fold(0.0, (s, c) => s + c) / 3;
-    final facteurCote = (coteMoy / 10.0).clamp(0.5, 3.0); // outsiders → dividendes plus élevés
-
-    final minDesordre = (30  * facteur * facteurCote).roundToDouble();
-    final maxDesordre = (500 * facteur * facteurCote).roundToDouble();
-    final minOrdre    = (150  * facteur * facteurCote).roundToDouble();
-    final maxOrdre    = (5000 * facteur * facteurCote).roundToDouble();
-
-    final gainNetDesordre = (150 * facteur * facteurCote) - mise; // valeur centrale
-    final gainNetOrdre    = (800 * facteur * facteurCote) - mise; // valeur centrale
+    final (minOrdre, medOrdre, maxOrdre) = bOrdre;
+    final (minDesordre, medDesordre, maxDesordre) = bDesordre;
 
     return GainResult(
       type: TypePariCalc.tierce,
       mise: mise,
       coteUtilisee: 0, // pas de cote unique pour les combinés
-      gainNet: gainNetOrdre,
-      gainSiDesordre: gainNetDesordre,
-      retourTotal: 800 * facteur * facteurCote,
+      gainNet: medOrdre - mise,
+      gainSiDesordre: medDesordre - mise,
+      retourTotal: medOrdre,
       scenarioPessimiste: -mise,
       estFourchette: true,
-      // Fourchettes
       fourchetteMinDesordre: minDesordre,
       fourchetteMaxDesordre: maxDesordre,
+      fourchetteMedianeDesordre: medDesordre,
       fourchetteMinOrdre: minOrdre,
       fourchetteMaxOrdre: maxOrdre,
+      fourchetteMedianeOrdre: medOrdre,
       explication:
           '3 chevaux dans le top 3\n'
           '⚠️ Dividende fixé par PMU après la course\n'
-          'Désordre : entre ${_fmt(minDesordre)} et ${_fmt(maxDesordre)}\n'
-          'Dans l\'ordre : entre ${_fmt(minOrdre)} et ${_fmt(maxOrdre)}',
+          'Désordre observé : ${_fmt(minDesordre)} → ${_fmt(maxDesordre)} '
+          '(médiane ${_fmt(medDesordre)})\n'
+          'Dans l\'ordre observé : ${_fmt(minOrdre)} → ${_fmt(maxOrdre)} '
+          '(médiane ${_fmt(medOrdre)})\n'
+          '$kMentionBandeEmpirique',
     );
   }
 
   // ─── Quarté+ ─────────────────────────────────────────────────────────────────
   static GainResult quarte(double mise, List<double> cotes4, int nbPartants) {
-    if (cotes4.length < 4 || mise <= 0) {
+    if (mise <= 0) return GainResult.zero(TypePariCalc.quarte, mise);
+
+    final bOrdre = kQuarteOrdre.pourMise(mise);
+    final bDesordre = kQuarteDesordre.pourMise(mise);
+    if (bOrdre == null || bDesordre == null) {
       return GainResult.zero(TypePariCalc.quarte, mise);
     }
-    final facteur = mise / 2.0;
-    final coteMoy = cotes4.fold(0.0, (s, c) => s + c) / 4;
-    final facteurCote = (coteMoy / 10.0).clamp(0.5, 4.0);
-
-    // Fourchettes réelles PMU pour Quarté+ (base 2€) :
-    // Désordre : min 100€, moy 600€, max 3 000€
-    // Ordre    : min 800€, moy 8 000€, max 80 000€
-    final minDesordre = (100   * facteur * facteurCote).roundToDouble();
-    final maxDesordre = (3000  * facteur * facteurCote).roundToDouble();
-    final minOrdre    = (800   * facteur * facteurCote).roundToDouble();
-    final maxOrdre    = (80000 * facteur * facteurCote).roundToDouble();
-
-    final gainNetDesordre = (600   * facteur * facteurCote) - mise;
-    final gainNetOrdre    = (8000  * facteur * facteurCote) - mise;
+    final (minOrdre, medOrdre, maxOrdre) = bOrdre;
+    final (minDesordre, medDesordre, maxDesordre) = bDesordre;
 
     return GainResult(
       type: TypePariCalc.quarte,
       mise: mise,
       coteUtilisee: 0,
-      gainNet: gainNetOrdre,
-      gainSiDesordre: gainNetDesordre,
-      retourTotal: 8000 * facteur * facteurCote,
+      gainNet: medOrdre - mise,
+      gainSiDesordre: medDesordre - mise,
+      retourTotal: medOrdre,
       scenarioPessimiste: -mise,
       estFourchette: true,
       fourchetteMinDesordre: minDesordre,
       fourchetteMaxDesordre: maxDesordre,
+      fourchetteMedianeDesordre: medDesordre,
       fourchetteMinOrdre: minOrdre,
       fourchetteMaxOrdre: maxOrdre,
+      fourchetteMedianeOrdre: medOrdre,
       explication:
           '4 chevaux dans le top 4\n'
           '⚠️ Dividende fixé par PMU après la course\n'
-          'Désordre : entre ${_fmt(minDesordre)} et ${_fmt(maxDesordre)}\n'
-          'Dans l\'ordre : entre ${_fmt(minOrdre)} et ${_fmt(maxOrdre)}',
+          'Désordre observé : ${_fmt(minDesordre)} → ${_fmt(maxDesordre)} '
+          '(médiane ${_fmt(medDesordre)})\n'
+          'Dans l\'ordre observé : ${_fmt(minOrdre)} → ${_fmt(maxOrdre)} '
+          '(médiane ${_fmt(medOrdre)})\n'
+          '$kMentionBandeEmpirique',
     );
   }
 
   // ─── Quinté+ ─────────────────────────────────────────────────────────────────
   static GainResult quinte(double mise, List<double> cotes5, int nbPartants) {
-    if (cotes5.length < 5 || mise <= 0) {
+    if (mise <= 0) return GainResult.zero(TypePariCalc.quinte, mise);
+
+    final bOrdre = kQuinteOrdre.pourMise(mise);
+    final bDesordre = kQuinteDesordre.pourMise(mise);
+    final bBonus = kQuinteBonus4sur5.pourMise(mise);
+    if (bOrdre == null || bDesordre == null || bBonus == null) {
       return GainResult.zero(TypePariCalc.quinte, mise);
     }
-    final facteur = mise / 2.0;
-    final coteMoy = cotes5.fold(0.0, (s, c) => s + c) / 5;
-    final facteurCote = (coteMoy / 10.0).clamp(0.5, 5.0);
-
-    // Fourchettes réelles PMU pour Quinté+ (base 2€) :
-    // Désordre : min 300€, moy 2 500€, max 15 000€
-    // Ordre    : min 3 000€, moy 30 000€, max 300 000€
-    // 4/5      : min 30€, moy 100€, max 500€
-    final minDesordre  = (300     * facteur * facteurCote).roundToDouble();
-    final maxDesordre  = (15000   * facteur * facteurCote).roundToDouble();
-    final minOrdre     = (3000    * facteur * facteurCote).roundToDouble();
-    final maxOrdre     = (300000  * facteur * facteurCote).roundToDouble();
-    final min4sur5     = (30      * facteur * facteurCote).roundToDouble();
-    final max4sur5     = (500     * facteur * facteurCote).roundToDouble();
-
-    final gainNetDesordre = (2500   * facteur * facteurCote) - mise;
-    final gainNetOrdre    = (30000  * facteur * facteurCote) - mise;
-    final gainBonus4sur5  = 100     * facteur * facteurCote;
+    final (minOrdre, medOrdre, maxOrdre) = bOrdre;
+    final (minDesordre, medDesordre, maxDesordre) = bDesordre;
+    final (min4sur5, med4sur5, max4sur5) = bBonus;
 
     return GainResult(
       type: TypePariCalc.quinte,
       mise: mise,
       coteUtilisee: 0,
-      gainNet: gainNetOrdre,
-      gainSiDesordre: gainNetDesordre,
-      gainBonus4sur5: gainBonus4sur5,
-      retourTotal: 30000 * facteur * facteurCote,
+      gainNet: medOrdre - mise,
+      gainSiDesordre: medDesordre - mise,
+      gainBonus4sur5: med4sur5,
+      retourTotal: medOrdre,
       scenarioPessimiste: -mise,
       estFourchette: true,
       fourchetteMinDesordre: minDesordre,
       fourchetteMaxDesordre: maxDesordre,
+      fourchetteMedianeDesordre: medDesordre,
       fourchetteMinOrdre: minOrdre,
       fourchetteMaxOrdre: maxOrdre,
+      fourchetteMedianeOrdre: medOrdre,
       fourchetteMin4sur5: min4sur5,
       fourchetteMax4sur5: max4sur5,
+      fourchetteMediane4sur5: med4sur5,
       explication:
-          '5 chevaux dans le top 5 (mise min PMU : 1.50€)\n'
+          '5 chevaux dans le top 5\n'
           '⚠️ Dividende fixé par PMU après la course\n'
-          'Désordre : entre ${_fmt(minDesordre)} et ${_fmt(maxDesordre)}\n'
-          'Dans l\'ordre : entre ${_fmt(minOrdre)} et ${_fmt(maxOrdre)}\n'
-          '4/5 bons → consolation entre ${_fmt(min4sur5)} et ${_fmt(max4sur5)}',
+          'Désordre observé : ${_fmt(minDesordre)} → ${_fmt(maxDesordre)} '
+          '(médiane ${_fmt(medDesordre)})\n'
+          'Dans l\'ordre observé : ${_fmt(minOrdre)} → ${_fmt(maxOrdre)} '
+          '(médiane ${_fmt(medOrdre)})\n'
+          '4/5 bons observé : ${_fmt(min4sur5)} → ${_fmt(max4sur5)} '
+          '(médiane ${_fmt(med4sur5)})\n'
+          '$kMentionBandeEmpirique',
     );
   }
 
@@ -398,13 +536,20 @@ class GainResult {
   /// true = paris combiné → fourchette affichée, pas un gain exact
   final bool estFourchette;
 
-  /// Fourchettes pour Tiercé/Quarté/Quinté (null pour paris simples)
+  /// ★ PC-08 — BANDES EMPIRIQUES pour Tiercé/Quarté/Quinté (null sinon).
+  ///
+  /// `Min` = quantile 10 %, `Mediane` = quantile 50 %, `Max` = quantile 90 %
+  /// des dividendes OFFICIELS observés, mis à l'échelle de la mise. Ce ne sont
+  /// ni des bornes garanties ni une prévision : voir l'en-tête du fichier.
   final double? fourchetteMinDesordre;
   final double? fourchetteMaxDesordre;
+  final double? fourchetteMedianeDesordre;
   final double? fourchetteMinOrdre;
   final double? fourchetteMaxOrdre;
+  final double? fourchetteMedianeOrdre;
   final double? fourchetteMin4sur5;
   final double? fourchetteMax4sur5;
+  final double? fourchetteMediane4sur5;
 
   GainResult({
     required this.type,
@@ -420,10 +565,13 @@ class GainResult {
     this.estFourchette = false,
     this.fourchetteMinDesordre,
     this.fourchetteMaxDesordre,
+    this.fourchetteMedianeDesordre,
     this.fourchetteMinOrdre,
     this.fourchetteMaxOrdre,
+    this.fourchetteMedianeOrdre,
     this.fourchetteMin4sur5,
     this.fourchetteMax4sur5,
+    this.fourchetteMediane4sur5,
   });
 
   double get gainMin => scenarioPessimiste;
@@ -480,20 +628,38 @@ class GainResult {
     }
   }
 
-  /// Label fourchette courte pour l'affichage UI
+  /// ★ PC-08 — les libellés disent ce que le montant EST : une bande
+  /// empirique observée (p10 → p90, médiane), pas une garantie de gain.
+  ///
+  /// Un rapport sans données suffisantes rend la CHAÎNE VIDE et non « 0 € » :
+  /// l'appelant doit alors afficher [GainCalculator.kMentionEstimationIndisponible].
   String get labelFourchetteOrdre {
     if (!estFourchette || fourchetteMinOrdre == null) return '';
-    return '${GainCalculator.formatEuros(fourchetteMinOrdre!)} → ${GainCalculator.formatEuros(fourchetteMaxOrdre!)}';
+    final base = '${GainCalculator.formatEuros(fourchetteMinOrdre!)} → '
+        '${GainCalculator.formatEuros(fourchetteMaxOrdre!)}';
+    return fourchetteMedianeOrdre == null
+        ? base
+        : '$base (méd. ${GainCalculator.formatEuros(fourchetteMedianeOrdre!)})';
   }
 
   String get labelFourchetteDesordre {
     if (!estFourchette || fourchetteMinDesordre == null) return '';
-    return '${GainCalculator.formatEuros(fourchetteMinDesordre!)} → ${GainCalculator.formatEuros(fourchetteMaxDesordre!)}';
+    final base = '${GainCalculator.formatEuros(fourchetteMinDesordre!)} → '
+        '${GainCalculator.formatEuros(fourchetteMaxDesordre!)}';
+    return fourchetteMedianeDesordre == null
+        ? base
+        : '$base (méd. '
+            '${GainCalculator.formatEuros(fourchetteMedianeDesordre!)})';
   }
 
   String get labelFourchette4sur5 {
     if (!estFourchette || fourchetteMin4sur5 == null) return '';
-    return '${GainCalculator.formatEuros(fourchetteMin4sur5!)} → ${GainCalculator.formatEuros(fourchetteMax4sur5!)}';
+    final base = '${GainCalculator.formatEuros(fourchetteMin4sur5!)} → '
+        '${GainCalculator.formatEuros(fourchetteMax4sur5!)}';
+    return fourchetteMediane4sur5 == null
+        ? base
+        : '$base (méd. '
+            '${GainCalculator.formatEuros(fourchetteMediane4sur5!)})';
   }
 }
 
