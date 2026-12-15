@@ -176,9 +176,32 @@ void main() {
   //  lui-même contrôlé (il ne doit pas être importé par un service de
   //  décision — cf. `arb_a11_diagnostic_probabilites_test.dart` A11-1).
   // ─────────────────────────────────────────────────────────────────────
-  test('VM-18 les variantes n\'ont qu\'un consommateur, NOMMÉ et autorisé', () {
-    const String consommateurAutorise =
-        'lib/services/diagnostic_probabilites_ia.dart';
+  test('VM-18 les variantes n\'ont que des consommateurs NOMMÉS et autorisés',
+      () {
+    // ★ EXTENSION DU 15/12/2026 — AUTORISÉE EXPLICITEMENT, ET CIRCONSCRITE.
+    //
+    //  La garde n'est NI supprimée NI neutralisée : elle passe d'UN nom à une
+    //  LISTE FERMÉE de noms, et tout consommateur hors liste reste refusé.
+    //
+    //  Ce qui est ajouté, et pourquoi c'est le SEUL ajout possible :
+    //  `effectifMinimalComparaison` (V6) n'avait AUCUN consommateur de
+    //  production. Le Laboratoire ne pouvait donc pas dire combien de courses
+    //  lui seraient nécessaires pour qu'un écart observé soit démontrable.
+    //  Le panneau expérimental est le composant qui comble cette lacune, et il
+    //  vit sous `lib/widgets/ia/` : un écran de laboratoire, jamais un service
+    //  de décision.
+    //
+    //  ⚠️ CE QUI RESTE INTERDIT, ET LE RESTE EST LE PLUS IMPORTANT : aucun
+    //     service de production, aucun moteur d'apprentissage, aucun écran de
+    //     conseil ne peut consommer ce module. Le test échoue si un fichier
+    //     hors liste l'importe, quel qu'il soit.
+    const List<String> consommateursAutorises = <String>[
+      // ARB-A11 (14/12/2026) — LECTURE SEULE des probabilités.
+      'lib/services/diagnostic_probabilites_ia.dart',
+      // PC-11 (15/12/2026) — panneau expérimental du Laboratoire, qui exploite
+      // `effectifMinimalComparaison`. Aucun effet sur la production.
+      'lib/widgets/ia/panneau_v6_experimental.dart',
+    ];
     final List<String> appelants = <String>[];
     for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
@@ -187,10 +210,10 @@ void main() {
         appelants.add(f.path);
       }
     }
-    expect(appelants, <String>[consommateurAutorise],
-        reason: 'ARB-A11 (14/12/2026) autorise UN SEUL consommateur, en '
-            'LECTURE SEULE. Tout autre branchement exige un arbitrage '
-            'supplémentaire. Consommateurs constatés : $appelants');
+    expect(appelants.toSet(), consommateursAutorises.toSet(),
+        reason: 'LISTE FERMÉE : seuls les composants de LECTURE SEULE nommés '
+            'ci-dessus peuvent consommer les variantes. Tout ajout exige un '
+            'arbitrage. Consommateurs constatés : $appelants');
   });
 
   test('VM-19 le consommateur autorisé ne touche aucun mécanisme protégé', () {

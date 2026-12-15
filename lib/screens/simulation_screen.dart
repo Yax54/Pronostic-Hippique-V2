@@ -39,6 +39,7 @@ import '../services/laboratoire/agenceur_cohorte_pc19.dart';
 import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../widgets/ia/panneau_inference_pc11.dart';
+import '../widgets/ia/panneau_v6_experimental.dart';
 import '../widgets/ia/panneau_matrice_trois_modes.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -684,6 +685,12 @@ class _SimulationScreenState extends State<SimulationScreen> {
             //   une mesure absolue. Aucun seuil, aucun multiplicateur (1,00
             //   reste neutre), aucun poids, aucun apprentissage touché.
             const PanneauInferencePc11(),
+            // ★ PC-11 — MÉCANISME EXPÉRIMENTAL V6. Le Laboratoire pouvait
+            //   comparer deux réglages mais pas dire COMBIEN de courses il lui
+            //   faudrait pour que l'écart observé soit démontrable. Ce panneau
+            //   exploite `effectifMinimalComparaison`, qui n'avait jusqu'ici
+            //   aucun consommateur de production.
+            const PanneauV6Experimental(),
           ],
         ),
       ),
