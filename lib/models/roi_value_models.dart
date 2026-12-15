@@ -8,24 +8,51 @@
 
 class RoiValueFilters {
   final String discipline; // 'Toutes' | 'Plat' | 'Trot' | 'Obstacle'
-  final String periode;    // 'complet' | '30j' | '7j'
+
+  /// ★ PC-15 / BL2-A22 — PÉRIODES ADMISES, alignées sur le mécanisme commun
+  ///   (`lib/utils/date_utils.dart` + `ia_calendrier_tab.dart`) :
+  ///     • 'aujourdhui' : la journée en cours, EN TEMPS RÉEL ;
+  ///     • '7j'   : les 6 jours précédents ET aujourd'hui (7 jours inclus) ;
+  ///     • '30j'  : les 29 jours précédents ET aujourd'hui (30 jours inclus) ;
+  ///     • 'perso' : période personnalisée INCLUSIVE (bornes [debut, fin]) ;
+  ///     • 'complet': totalité des données admissibles disponibles.
+  ///   AVANT : seuls 'complet', '30j' et '7j' existaient, la borne étant
+  ///   `DateTime.now().subtract(Duration(days: 7|30))` — une fenêtre GLISSANTE
+  ///   À L'HEURE près, qui excluait le début du 7ᵉ jour et pouvait faire
+  ///   disparaître des pronostics selon l'heure de consultation. Aucune
+  ///   période « aujourd'hui » ni personnalisée n'était offerte.
+  final String periode;
   final String typePari;   // 'Tous' | 'Simple Gagnant' | etc.
+
+  /// Bornes de la période personnalisée, normalisées au jour par l'écran.
+  /// Ignorées hors 'perso'.
+  final DateTime? debutPerso;
+  final DateTime? finPerso;
 
   const RoiValueFilters({
     this.discipline = 'Toutes',
     this.periode    = 'complet',
     this.typePari   = 'Tous',
+    this.debutPerso,
+    this.finPerso,
   });
 
   RoiValueFilters copyWith({
     String? discipline,
     String? periode,
     String? typePari,
+    DateTime? debutPerso,
+    DateTime? finPerso,
   }) => RoiValueFilters(
     discipline: discipline ?? this.discipline,
     periode:    periode    ?? this.periode,
     typePari:   typePari   ?? this.typePari,
+    debutPerso: debutPerso ?? this.debutPerso,
+    finPerso:   finPerso   ?? this.finPerso,
   );
+
+  /// Vrai si les deux bornes de la période personnalisée sont connues.
+  bool get persoComplete => debutPerso != null && finPerso != null;
 }
 
 // ─── Résumé ROI global ou par groupe ─────────────────────────────────────────

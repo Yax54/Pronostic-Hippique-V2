@@ -5,6 +5,10 @@
 //  ★ v10.48 — Export PNG complet (offscreen rendering — contenu intégral)
 //
 //  ⚠️ Aucune écriture dans IaMemoryService, poids ou SharedPreferences.
+//      (★ PC-15 / BL2-A22 — EXCEPTION DOCUMENTÉE : les seules écritures sont
+//      les 5 clés de PRÉFÉRENCE D'AFFICHAGE du filtre, exactement comme le
+//      précédent `ia_stats_filtre_actif_v1` de la Précision IA. Elles ne
+//      touchent NI l'apprentissage, NI les poids, NI les pronostics.)
 //  Ce module est un radar ROI, pas un pilote automatique.
 //
 //  5 onglets :
@@ -19,6 +23,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -26,6 +31,8 @@ import 'package:share_plus/share_plus.dart';
 import '../models/roi_value_models.dart';
 import '../services/finance_simulateur_officiel.dart';
 import '../services/roi_value_service.dart';
+// ★ PC-15 / BL2-A22 — normalisation des bornes de la période personnalisée.
+import '../utils/date_utils.dart' show debutJour, finJour;
 // ★ PC-19 — matrice `3 modes × 4 références` (consommateur 4/8).
 import '../widgets/ia/panneau_matrice_autonome.dart';
 import '../widgets/roi/roi_officiel_widgets.dart';
@@ -66,8 +73,31 @@ class _RoiValueScreenState extends State<RoiValueScreen>
   ];
 
   static const _disciplines = ['Toutes', 'Plat', 'Trot', 'Obstacle'];
-  static const _periodes    = ['complet', '30j', '7j'];
+
+  // ★ PC-15 / BL2-A22 — périodes alignées sur le mécanisme commun.
+  //   Libellés affichés ≠ clés techniques ; la clé 'aujourdhui' n'existait
+  //   pas, '7j'/'30j' étaient des fenêtres glissantes à l'heure près et
+  //   'perso' est nouvelle. 'complet' reste la valeur par défaut.
+  static const _periodes       = ['aujourdhui', '7j', '30j', 'perso', 'complet'];
+  static const Map<String, String> _periodesLibelles = {
+    'aujourdhui': 'Aujourd\'hui',
+    '7j':         '7 jours',
+    '30j':        '30 jours',
+    'perso':      'Personnalisé',
+    'complet':    'Complet',
+  };
   static const _typesPari   = ['Tous', ...kTypesPariRoi];
+
+  // ★ PC-15 / BL2-A22 — PRÉFÉRENCES D'AFFICHAGE DU FILTRE (5 clés).
+  //   Précédent identique dans la Précision IA : `ia_stats_filtre_actif_v1`,
+  //   `ia_stats_date_debut_v1`, `ia_stats_date_fin_v1` (backup_service l. 607).
+  //   Écriture STRICTEMENT limitée à ces clés : aucun apprentissage, aucun
+  //   poids, aucun pronostic n'est touché.
+  static const _kFiltreDiscipline = 'roi_filtre_discipline_v1';
+  static const _kFiltrePeriode    = 'roi_filtre_periode_v1';
+  static const _kFiltreTypePari   = 'roi_filtre_type_pari_v1';
+  static const _kFiltreDebutPerso = 'roi_filtre_debut_perso_v1';
+  static const _kFiltreFinPerso   = 'roi_filtre_fin_perso_v1';
 
   bool _exporting = false;
   bool _recuperation = false;
@@ -76,10 +106,66 @@ class _RoiValueScreenState extends State<RoiValueScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
+    // ★ PC-15 / BL2-A22 — restauration des préférences d'affichage du filtre.
+    //   Lecture seule, silencieuse, jamais bloquante. Valeurs invalides
+    //   (période inconnue, date illisible) → repli sur la valeur par défaut,
+    //   sans jamais inventer de borne.
+    _restaurerFiltre();
     // ★ PC-10 : le ROI officiel lit le dépôt des résultats officiels.
     RoiValueService.instance.chargerDepotOfficiel().then((_) {
       if (mounted) setState(() {});
     });
+  }
+
+  /// ★ PC-15 / BL2-A22 — restaure le filtre depuis les 5 clés de préférence.
+  Future<void> _restaurerFiltre() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final disc   = prefs.getString(_kFiltreDiscipline) ?? 'Toutes';
+      final per    = prefs.getString(_kFiltrePeriode)    ?? 'complet';
+      final tp     = prefs.getString(_kFiltreTypePari)   ?? 'Tous';
+      final debutS = prefs.getString(_kFiltreDebutPerso);
+      final finS   = prefs.getString(_kFiltreFinPerso);
+      final debut  = debutS == null ? null : DateTime.tryParse(debutS);
+      final fin    = finS   == null ? null : DateTime.tryParse(finS);
+      if (!mounted) return;
+      setState(() {
+        _filters = RoiValueFilters(
+          discipline: _disciplines.contains(disc) ? disc : 'Toutes',
+          // Une période inconnue (ancienne valeur, clé corrompue) retombe sur
+          // 'complet' : on n'applique pas un filtre qu'on ne sait pas lire.
+          periode:    _periodes.contains(per) ? per : 'complet',
+          typePari:   _typesPari.contains(tp) ? tp : 'Tous',
+          debutPerso: debut == null ? null : debutJour(debut),
+          finPerso:   fin == null ? null : finJour(fin),
+        );
+      });
+    } catch (_) {
+      // Silencieux — un filtre par défaut n'empêche jamais l'affichage.
+    }
+  }
+
+  /// ★ PC-15 / BL2-A22 — persiste les 5 clés de préférence (affichage seul).
+  Future<void> _persisterFiltre(RoiValueFilters f) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kFiltreDiscipline, f.discipline);
+      await prefs.setString(_kFiltrePeriode,    f.periode);
+      await prefs.setString(_kFiltreTypePari,   f.typePari);
+      if (f.debutPerso != null) {
+        await prefs.setString(
+            _kFiltreDebutPerso, f.debutPerso!.toIso8601String());
+      } else {
+        await prefs.remove(_kFiltreDebutPerso);
+      }
+      if (f.finPerso != null) {
+        await prefs.setString(_kFiltreFinPerso, f.finPerso!.toIso8601String());
+      } else {
+        await prefs.remove(_kFiltreFinPerso);
+      }
+    } catch (_) {
+      // Silencieux — la préférence d'affichage n'est pas un mécanisme critique.
+    }
   }
 
   /// ★ PC-10 — récupération, À LA DEMANDE, des rapports officiels manquants.
@@ -419,6 +505,35 @@ class _RoiValueScreenState extends State<RoiValueScreen>
 
   // ─── Barre de filtres ──────────────────────────────────────────────────────
 
+  /// ★ PC-15 / BL2-A22 — sélecteur de période personnalisée INCLUSIVE.
+  ///   Les bornes sont normalisées au jour (debutJour / finJour) avant d'être
+  ///   stockées : une borne à 15 h 30 ne doit pas exclure les pronostics du
+  ///   matin du même jour. Si l'utilisateur annule, le filtre reste inchangé.
+  Future<void> _choisirPeriodePerso() async {
+    final now = DateTime.now();
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: finJour(now),
+      initialDateRange: (_filters.debutPerso != null && _filters.finPerso != null)
+          ? DateTimeRange(
+              start: debutJour(_filters.debutPerso!),
+              end:   debutJour(_filters.finPerso!),
+            )
+          : null,
+    );
+    if (range == null) return;
+    if (!mounted) return;
+    setState(() {
+      _filters = _filters.copyWith(
+        periode:    'perso',
+        debutPerso: debutJour(range.start),
+        finPerso:   finJour(range.end),
+      );
+    });
+    _persisterFiltre(_filters);
+  }
+
   Widget _buildFiltres() {
     return Container(
       color: _card,
@@ -428,9 +543,17 @@ class _RoiValueScreenState extends State<RoiValueScreen>
           value: _filters.periode,
           items: _periodes,
           label: '📅',
-          onChanged: (v) => setState(() {
-            _filters = _filters.copyWith(periode: v);
-          }),
+          libelles: _periodesLibelles,
+          onChanged: (v) {
+            if (v == 'perso') {
+              _choisirPeriodePerso();
+            } else if (v != null) {
+              setState(() {
+                _filters = _filters.copyWith(periode: v);
+              });
+              _persisterFiltre(_filters);
+            }
+          },
         )),
         const SizedBox(width: 8),
         Expanded(child: _dropdownFiltre(
@@ -439,6 +562,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
           label: '🏇',
           onChanged: (v) => setState(() {
             _filters = _filters.copyWith(discipline: v);
+            _persisterFiltre(_filters);
           }),
         )),
         const SizedBox(width: 8),
@@ -448,6 +572,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
           label: '🎯',
           onChanged: (v) => setState(() {
             _filters = _filters.copyWith(typePari: v);
+            _persisterFiltre(_filters);
           }),
         )),
       ]),
@@ -459,6 +584,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
     required List<String> items,
     required String label,
     required void Function(String?) onChanged,
+    Map<String, String>? libelles,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -477,7 +603,7 @@ class _RoiValueScreenState extends State<RoiValueScreen>
               color: Colors.white38, size: 18),
           items: items.map((it) => DropdownMenuItem(
             value: it,
-            child: Text(it,
+            child: Text(libelles?[it] ?? it,
                 style: const TextStyle(fontSize: 14),
                 overflow: TextOverflow.ellipsis),
           )).toList(),

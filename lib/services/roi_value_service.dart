@@ -20,6 +20,9 @@
 // ══════════════════════════════════════════════════════════════════════════════
 
 import '../models/roi_value_models.dart';
+// ★ PC-15 / BL2-A22 — mécanisme commun de filtrage temporel (comparaisons au
+//   jour près, bornes incluses). Aucune comparaison de dates locale ici.
+import '../utils/date_utils.dart' show dateDansPeriodeStable, debutJour, finJour;
 import 'chaine_financiere_officielle.dart'
     show entreeOfficielleServiable, obtenirResultatOfficiel;
 import 'finance_simulateur_officiel.dart';
@@ -139,10 +142,57 @@ class RoiValueService {
       }
 
       // ── Période ───────────────────────────────────────────────────────────
+      // ★ PC-15 / BL2-A22 — MÉCANISME COMMUN DE FILTRAGE TEMPOREL.
+      //   AVANT : `DateTime.now().subtract(Duration(days: 7|30))` — fenêtre
+      //   GLISSANTE À L'HEURE près. Un pronostic daté du 1er jour de la
+      //   fenêtre mais d'une heure antérieure à l'heure de consultation était
+      //   EXCLU, alors qu'il appartient bien aux « 7 derniers jours » au sens
+      //   calendaire. Le résultat changeait donc avec l'HEURE d'ouverture de
+      //   l'écran. On passe par `dateDansPeriodeStable` (`lib/utils/date_utils.dart`),
+      //   qui compare AU JOUR près, bornes incluses, comme le calendrier et
+      //   l'IA Stats. Règles validées appliquées :
+      //     • 'aujourdhui' → [debutJour(now), finJour(now)] (temps réel) ;
+      //     • '7j'         → aujourd'hui + les 6 jours précédents ;
+      //     • '30j'        → aujourd'hui + les 29 jours précédents ;
+      //     • 'perso'      → bornes fournies, INCLUSES ;
+      //     • 'complet'    → aucune restriction (totalité des données admissibles).
+      //   Si la période personnalisée est incomplète (borne manquante), on
+      //   n'applique AUCUNE restriction plutôt que d'inventer une borne.
       if (f.periode != 'complet') {
-        final days = f.periode == '7j' ? 7 : 30;
-        final limite = DateTime.now().subtract(Duration(days: days));
-        if (p.datePronostic.isBefore(limite)) return false;
+        final now = DateTime.now();
+        DateTime? debut;
+        DateTime? fin;
+        switch (f.periode) {
+          case 'aujourdhui':
+            debut = debutJour(now);
+            fin   = finJour(now);
+            break;
+          case '7j':
+            debut = debutJour(now).subtract(const Duration(days: 6));
+            fin   = finJour(now);
+            break;
+          case '30j':
+            debut = debutJour(now).subtract(const Duration(days: 29));
+            fin   = finJour(now);
+            break;
+          case 'perso':
+            if (f.persoComplete) {
+              debut = f.debutPerso;
+              fin   = f.finPerso;
+            }
+            break;
+          default:
+            break;
+        }
+        if (debut != null && fin != null) {
+          if (!dateDansPeriodeStable(
+                date:  p.datePronostic,
+                debut: debut,
+                fin:   fin,
+              )) {
+            return false;
+          }
+        }
       }
 
       return true;

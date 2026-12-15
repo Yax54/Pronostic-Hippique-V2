@@ -607,6 +607,15 @@ class BackupService {
     'ia_stats_filtre_actif_v1', // Filtre actif : '60j', 'all', '7j', 'today', 'custom'
     'ia_stats_date_debut_v1', // Date début période personnalisée (ISO 8601)
     'ia_stats_date_fin_v1', // Date fin période personnalisée (ISO 8601)
+    // ★ PC-15 / BL2-A22 : Préférences d'affichage du filtre ROI / Value.
+    // Même statut que les trois clés ci-dessus : affichage seul, aucune
+    // incidence sur l'apprentissage, les poids ou les pronostics. Absentes
+    // d'un ancien backup → filtre par défaut 'complet'. Jamais bloquant.
+    'roi_filtre_discipline_v1', // 'Toutes' | 'Plat' | 'Trot' | 'Obstacle'
+    'roi_filtre_periode_v1', // 'aujourdhui' | '7j' | '30j' | 'perso' | 'complet'
+    'roi_filtre_type_pari_v1', // 'Tous' | type de pari
+    'roi_filtre_debut_perso_v1', // Date début période perso (ISO 8601)
+    'roi_filtre_fin_perso_v1', // Date fin période perso (ISO 8601)
   ];
 
   // 📋 Paris utilisateur — historique complet
