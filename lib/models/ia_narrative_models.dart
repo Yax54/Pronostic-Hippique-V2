@@ -18,8 +18,16 @@ class IaNarrativeContext {
   final int nbCoursesHier;
   final int nbBonnesCoursesHier;
 
-  final double roiJour;
-  final double roiHier;
+  // ★ PC-15 / BL2-A15 — NULLABLE, CAR LA DONNÉE N'EXISTE PAS DANS CE CONTEXTE.
+  //   Aucune source authentique de ROI n'alimente ce contexte narratif :
+  //   `RapportJournalier` ne porte AUCUN champ de retour sur mise. Les deux
+  //   champs recevaient donc la constante `0`, ce qui affirmait « ROI nul »
+  //   alors qu'il s'agissait de « non mesuré ». `null` = information
+  //   INDISPONBLE ; `0.0` = zéro RÉELLEMENT constaté (une journée peut finir
+  //   exactement à l'équilibre). Aucun calcul financier n'a été créé pour les
+  //   remplir : les deux champs n'ont aucun consommateur.
+  final double? roiJour;
+  final double? roiHier;
 
   // ── Streaks premium ───────────────────────────────────────────────────────
   final int streakPlusSur;
@@ -42,6 +50,13 @@ class IaNarrativeContext {
 
   /// Widget premium le plus stable (ex : 'Conseil du Jour', 'Meilleur Pari').
   /// Vide si non disponible.
+  ///
+  /// ★ PC-15 / BL2-A15 — désormais alimenté par les séries réelles de
+  /// `IaMemoryService.calculerStreakPremium(sourceWidget: …)` (les 5 widgets).
+  /// Le widget n'est désigné que si AU MOINS UN streak est ≥ 2 jours (seuil
+  /// d'affichage existant `PremiumStreak.actif`) ET si le maximum est UNIQUE :
+  /// deux widgets à égalité ne permettent pas de désigner « le plus stable »,
+  /// l'état reste alors indisponible (chaîne vide).
   final String widgetPremiumLePlusStable;
 
   // ── ★ v10.66 : Type de pari & signal expert ───────────────────────────────
@@ -51,7 +66,26 @@ class IaNarrativeContext {
 
   /// Type de pari le moins stable sur 14 jours (ex : 'Quinté+').
   /// Null si données insuffisantes.
+  ///
+  /// ★ PC-15 / BL2-A15 — ÉTAT INCONNU ASSUMÉ. Ce champ n'a AUCUN
+  /// consommateur (`[MESURÉ]` : 2 seuls sites, le modèle et le constructeur
+  /// de `home_screen.dart`). Aucun indicateur statistique n'a été inventé
+  /// pour l'alimenter. Limite documentée : le classement « le plus stable »
+  /// (taux MAXIMAL, Σ nbFavoriGagnant / Σ nbPronostiques sur 14 jours) est
+  /// calculé ; son symétrique « le plus instable » (taux MINIMAL) exigerait
+  /// un critère de significativité supplémentaire pour ne pas désigner un
+  /// type de pari simplement peu joué. Il reste donc `null`.
   final String? typePariLePlusInstable;
+
+  // ── ★ PC-15 / BL2-A15 : disponibilité des états ───────────────────────────
+
+  /// Faux si le ROI du jour est INDISPONIBLE (aucune source de ROI dans ce
+  /// contexte). Ne pas confondre avec « ROI de 0,0 % ». À utiliser avant
+  /// d'afficher un ROI : `if (ctx.aRoiJour) …`.
+  bool get aRoiJour => roiJour != null;
+
+  /// Faux si le ROI d'hier est INDISPONIBLE. Idem `aRoiJour`.
+  bool get aRoiHier => roiHier != null;
 
   /// Vrai si au moins un signal expert est calculable (discipline ou typePari disponible).
   final bool signalExpertDisponible;
@@ -62,8 +96,9 @@ class IaNarrativeContext {
     required this.nbBonnesCoursesJour,
     required this.nbCoursesHier,
     required this.nbBonnesCoursesHier,
-    required this.roiJour,
-    required this.roiHier,
+    // ★ PC-15 / BL2-A15 — non requis : `null` = INDISPONIBLE (défaut réel).
+    this.roiJour,
+    this.roiHier,
     required this.streakPlusSur,
     required this.streakMeilleurPari,
     required this.streakTopEquilibre,
@@ -77,6 +112,14 @@ class IaNarrativeContext {
     this.typePariLePlusInstable,
     this.signalExpertDisponible = false,
   });
+
+  /// Vrai si un widget premium « le plus stable » est désignable.
+  /// ★ PC-15 / BL2-A15 — remplace le test implicite `isNotEmpty`.
+  bool get aWidgetStable => widgetPremiumLePlusStable.isNotEmpty;
+
+  // Les champs `roiJour`/`roiHier` étant désormais nullables, aucun getter
+  // comparatif existant ne s'y réfère (aucun ne l'utilisait avant PC-15) :
+  // la disponibilité se teste par `aRoiJour` / `aRoiHier`.
 
   // ── Taux calculés ─────────────────────────────────────────────────────────
 

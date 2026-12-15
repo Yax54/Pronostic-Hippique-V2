@@ -487,6 +487,39 @@ class _HomeScreenState extends State<HomeScreen> {
     final streakSur       = svc.calculerStreakPremium(sourceWidget: 'plusSur',       dateReference: today);
     final streakRentable  = svc.calculerStreakPremium(sourceWidget: 'plusRentable',  dateReference: today);
 
+    // ── ★ PC-15 / BL2-A15 — WIDGET PREMIUM LE PLUS STABLE ────────────────────
+    //   Le champ recevait `''` en dur alors que les cinq séries sont déjà
+    //   calculées juste au-dessus (`calculerStreakPremium`). On désigne le
+    //   widget au streak MAXIMAL, et seulement si :
+    //     • le maximum est ≥ 2 jours — seuil d'affichage existant
+    //       (`PremiumStreak.actif`), sous lequel aucune série n'est
+    //       présentable (aucun chiffre nouveau n'est introduit) ;
+    //     • le maximum est UNIQUE — deux widgets à égalité ne permettent pas
+    //       de désigner « le plus stable » ; on laisse alors l'état
+    //       INDISPONIBLE plutôt que de trancher arbitrairement.
+    //   Sinon `''` : « indisponible », jamais « aucun ».
+    String widgetPremiumLePlusStable = '';
+    {
+      final Map<String, int> streaks = {
+        'conseilJour':   streakConseil.jours,
+        'meilleurPari':  streakMeilleur.jours,
+        'topEquilibre':  streakEquilibre.jours,
+        'plusSur':       streakSur.jours,
+        'plusRentable':  streakRentable.jours,
+      };
+      int maxStreak = 0;
+      for (final j in streaks.values) {
+        if (j > maxStreak) maxStreak = j;
+      }
+      if (maxStreak >= 2) {
+        final exAequo = streaks.entries
+            .where((e) => e.value == maxStreak)
+            .map((e) => e.key)
+            .toList();
+        if (exAequo.length == 1) widgetPremiumLePlusStable = exAequo.first;
+      }
+    }
+
     final signalExpert = meilleureDiscipline.isNotEmpty || typePariStable != null;
 
     return IaNarrativeContext(
@@ -497,8 +530,14 @@ class _HomeScreenState extends State<HomeScreen> {
       nbCoursesHier:             rapportHier?.nbAvecResultat ?? 0,
       nbBonnesCoursesHier:       rapportHier != null
           ? ((rapportHier.tauxGagnant / 100) * rapportHier.nbAvecResultat).round() : 0,
-      roiJour:                   0,
-      roiHier:                   0,
+      // ★ PC-15 / BL2-A15 — `null` et non `0` : AUCUNE source authentique de
+      //   ROI n'existe dans ce contexte (`RapportJournalier` ne porte aucun
+      //   champ de retour sur mise). Écrire `0` affirmait « ROI nul » alors
+      //   qu'il s'agit de « non mesuré ». Un ROI réellement nul se lirait
+      //   `0.0` et serait distingué par `ctx.aRoiJour`. Aucun calcul
+      //   financier n'a été créé : ces deux champs n'ont aucun consommateur.
+      roiJour:                   null,
+      roiHier:                   null,
       streakPlusSur:             streakSur.jours,
       streakMeilleurPari:        streakMeilleur.jours,
       streakTopEquilibre:        streakEquilibre.jours,
@@ -507,8 +546,13 @@ class _HomeScreenState extends State<HomeScreen> {
       taux7j:                    taux7j,
       taux7jPrecedent:           taux7jPrecedent,
       meilleureDiscipline:       meilleureDiscipline,
-      widgetPremiumLePlusStable: '',
+      widgetPremiumLePlusStable: widgetPremiumLePlusStable,
       typePariLePlusStable:      typePariStable,
+      // ★ PC-15 / BL2-A15 — `null` ASSUMÉ ET DOCUMENTÉ. Aucun indicateur
+      //   statistique n'a été inventé pour alimenter un champ qui n'a aucun
+      //   consommateur. Le symétrique du « plus stable » (taux MINIMAL)
+      //   demanderait un critère de significativité pour ne pas confondre
+      //   « instable » et « peu joué ». Limite consignée au registre PC-15.
       typePariLePlusInstable:    null,
       signalExpertDisponible:    signalExpert,
     );
