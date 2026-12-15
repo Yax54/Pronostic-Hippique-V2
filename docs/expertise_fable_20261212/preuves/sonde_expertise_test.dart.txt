@@ -1,0 +1,61 @@
+// SONDE D'EXPERTISE — exécutée UNIQUEMENT dans une copie isolée du projet.
+// Lecture seule : aucune écriture en base, aucun service de production muté.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show inMemoryDatabasePath;
+import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
+import 'package:pronostic_hippique/models/zt_models.dart';
+import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';
+import 'package:pronostic_hippique/services/statistiques_comparatives.dart';
+
+ZtPartant _p(String n) => ZtPartant(
+      numero: n, nom: 'C$n', driver: '', entraineur: '', proprietaire: '',
+      gains: '', record: '', musique: '', cote: '', ageSexe: '');
+List<ZtPartant> _champ(List<String> l) => [for (final n in l) _p(n)];
+
+void main() {
+  final st = StatistiquesComparatives(
+      depot: DepotSqlite(chemin: inMemoryDatabasePath));
+
+  test('S1 — TOP n sur une arrivée publiée EN ENTIER (10 partants)', () {
+    final arrivee = <List<int>>[for (var i = 1; i <= 10; i++) <int>[i]];
+    final bon = _champ(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    final inverse = _champ(['10', '9', '8', '7', '6', '5', '4', '3', '2', '1']);
+    final favori2e = _champ(['2', '1', '3', '4', '5', '6', '7', '8', '9', '10']);
+    for (final k in StatistiquesComparatives.kProfondeursPari) {
+      final pBon = st.indicateurTopN(arrivee, k)(bon);
+      final pInv = st.indicateurTopN(arrivee, k)(inverse);
+      // ignore: avoid_print
+      print('MES|S1|k=$k|pronostic exact=$pBon|pronostic inverse=$pInv');
+    }
+    // ignore: avoid_print
+    print('MES|S1|favori arrive 2e|TOP1=${st.indicateurTopN(arrivee, 1)(favori2e)}'
+        '|premierCheval=${st.indicateurPremierCheval(arrivee)(favori2e)}');
+    final partielle = <List<int>>[for (var i = 1; i <= 5; i++) <int>[i]];
+    // ignore: avoid_print
+    print('MES|S1|arrivee limitee a 5 places|TOP3 inverse='
+        '${st.indicateurTopN(partielle, 3)(inverse)}'
+        '|TOP3 exact=${st.indicateurTopN(partielle, 3)(bon)}');
+  });
+
+  test('S2 — course du programme du 15/11 partant le 16/11 a 00:00 Paris', () {
+    // Instant reel de R9C6 (fixture prog_15112026.json) : 2026-11-15T23:00:00Z.
+    final ts = DateTime.utc(2026, 11, 15, 23).millisecondsSinceEpoch;
+    final heureDt = DateTime.fromMillisecondsSinceEpoch(ts).toLocal();
+    final heureStr = '${heureDt.hour.toString().padLeft(2, '0')}:'
+        '${heureDt.minute.toString().padLeft(2, '0')}';
+    final course = ZtCourse(
+      numCourse: 6, anchor: 'R9C6', nom: 'sonde', heure: heureStr,
+      distance: '1200m', prix: '0', type: 'Plat', piste: '', categorie: '',
+      isQuinte: false, pronosticZt: const [], partants: const [],
+      dateStr: '15112026');
+    final reconstruit = course.heureDateTime;
+    final id = IdentiteCoursePmu.construire(
+        date: heureDt, numReunion: 9, numCourse: 6);
+    // ignore: avoid_print
+    print('MES|S2|fuseau=${DateTime.now().timeZoneName}'
+        '|depart reel (local)=$heureDt|heure=$heureStr'
+        '|heureDateTime=$reconstruit'
+        '|ecart (h)=${heureDt.difference(reconstruit).inHours}'
+        '|cle programme=R9C6_15112026|cle identite=${id?.courseKey}');
+  });
+}

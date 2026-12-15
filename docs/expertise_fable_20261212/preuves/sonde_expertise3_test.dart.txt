@@ -1,0 +1,61 @@
+// SONDE D'EXPERTISE n°3 — copie isolée uniquement. Stockage simulé en mémoire.
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pronostic_hippique/services/arrivee_officielle_service.dart';
+
+String enc(Map<String, dynamic> p) =>
+    base64Encode(gzip.encode(utf8.encode(jsonEncode(p))));
+List<String> cles(String? b64) {
+  if (b64 == null) return const ['<absent>'];
+  try {
+    final j = jsonDecode(utf8.decode(gzip.decode(base64Decode(b64)))) as Map;
+    return ['v=${j['v']}', ...(j['arrivees'] as Map).keys.map((e) => '$e')];
+  } catch (e) {
+    return ['<indecodable>'];
+  }
+}
+
+Future<void> scenario(String nom, Map<String, dynamic> shardInitial) async {
+  final cle = cleStockageMois('2026-12');
+  final initial = enc(shardInitial);
+  SharedPreferences.setMockInitialValues(<String, Object>{cle: initial});
+  final svc = ArriveeOfficielleService.instance;
+  svc.viderMemoireSeulement();
+  await svc.charger();
+  final lueAvant = svc.arrivee('R2C2_10122026');
+  final r = await svc.enregistrerGroupe(<EntreeArrivee>[
+    EntreeArrivee(courseKey: 'R5C5_11122026', rangs: const [[1], [2], [3]], declares: 9),
+  ]);
+  final prefs = await SharedPreferences.getInstance();
+  final apres = prefs.getString(cle);
+  // ignore: avoid_print
+  print('MES|$nom|disque AVANT=${cles(initial)}|R2C2 lisible apres chargement=$lueAvant'
+      '|ecriture succes=${r.succes}|disque APRES=${cles(apres)}'
+      '|octets ${initial.length}->${apres?.length}');
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('S5 — L0 : mois sain (temoin)', () => scenario('S5 temoin', {
+        'v': 1,
+        'arrivees': {
+          'R2C2_10122026': {'rangs': [[4], [5], [6]], 'declares': 8},
+        }
+      }));
+  test('S6 — L0 : mois ecrit par un format PLUS RECENT (v=2)', () => scenario('S6 format v2', {
+        'v': 2,
+        'arrivees': {
+          'R2C2_10122026': {'rangs': [[4], [5], [6]], 'declares': 8},
+          'R3C3_10122026': {'rangs': [[7], [8], [9]], 'declares': 8},
+        }
+      }));
+  test('S7 — L0 : une entree illisible parmi des saines', () => scenario('S7 entree illisible', {
+        'v': 1,
+        'arrivees': {
+          'R2C2_10122026': {'rangs': [[4], [5], [6]], 'declares': 8},
+          'R3C3_10122026': {'rangs': 'illisible'},
+        }
+      }));
+}

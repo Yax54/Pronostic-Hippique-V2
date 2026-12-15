@@ -1,0 +1,10 @@
+import 'dart:convert';
+void main() {
+  for (final v in <double>[double.nan, double.infinity]) {
+    try { print('jsonEncode($v) -> ${jsonEncode({'x': v})}'); }
+    catch (e) { print('jsonEncode($v) LEVE ${e.runtimeType}'); }
+  }
+  final a = jsonDecode('{"r":7.0}')['r']; final b = jsonDecode('{"r":7}')['r'];
+  final c = jsonDecode('{"r":7.0000000000000001}')['r'];
+  print('7.0 -> ${a.runtimeType} ; 7 -> ${b.runtimeType} ; 7.0000000000000001 -> ${c.runtimeType} ($c)');
+}

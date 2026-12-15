@@ -1,0 +1,56 @@
+// SONDE D'EXPERTISE n°2 — copie isolée uniquement. Lecture seule.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/models/zt_models.dart';
+import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
+
+ZtPartant p(String n, {String musique = '', String cote = '', String record = ''}) =>
+    ZtPartant(numero: n, nom: 'C$n', driver: '', entraineur: '', proprietaire: '',
+        gains: '', record: record, musique: musique, cote: cote, ageSexe: '');
+
+void main() {
+  test('S3 — sens du critère divergence forme/cote', () {
+    final cas = <String, ZtPartant>{
+      'forme FORTE, cote LONGUE 30 (annonce : sous-cote => bonus)':
+          p('1', musique: '1a1a2a1a1a1a', cote: '30'),
+      'forme FORTE, cote COURTE 3':
+          p('2', musique: '1a1a2a1a1a1a', cote: '3'),
+      'forme FAIBLE, cote COURTE 3 (annonce : faux favori => malus)':
+          p('3', musique: '9a8a9a0a9a8a9a', cote: '3'),
+      'forme FAIBLE, cote LONGUE 30':
+          p('4', musique: '9a8a9a0a9a8a9a', cote: '30'),
+    };
+    cas.forEach((k, v) {
+      // ignore: avoid_print
+      print('MES|S3|$k|scoreFormeLong=${v.scoreFormeLong.toStringAsFixed(1)}'
+          '|divergence=${v.scoreDivergenceFormeCote}');
+    });
+  });
+
+  test('S4 — critères discipline et distSpec selon le record (trot)', () {
+    try {
+      final course = ZtCourse(
+        numCourse: 1, anchor: 'R1C1', nom: 'sonde', heure: '15:00',
+        distance: '2700m', prix: '0', type: 'Attelé', piste: '', categorie: '',
+        isQuinte: false, pronosticZt: const [], dateStr: '15112026',
+        partants: [
+          p('1', musique: '1a2a3a', record: "1'12"),
+          p('2', musique: '1a2a3a', record: "1'20"),
+          p('3', musique: '1a2a3a', record: "1'30"),
+          p('4', musique: '1a2a3a', record: ''),
+        ]);
+      final (_, sc) = IaPronosticEngine.analyserCourseAvecCriteres(course,
+          poidsOverride: IaPoidsAdaptatifs.effectif());
+      for (final n in ['1', '2', '3', '4']) {
+        final rec = course.partants.firstWhere((x) => x.numero == n);
+        // ignore: avoid_print
+        print('MES|S4|record="${rec.record}"|recordEnSecondes=${rec.recordEnSecondes}'
+            '|discipline=${sc[n]!.discipline}|distSpec=${sc[n]!.distSpec.toStringAsFixed(2)}'
+            '|forme(5)=${rec.scoreForme.toStringAsFixed(2)}|record=${sc[n]!.record.toStringAsFixed(1)}');
+      }
+    } catch (e) {
+      // ignore: avoid_print
+      print('MES|S4|ECHEC DE LA SONDE (aucune conclusion) : $e');
+    }
+  });
+}
