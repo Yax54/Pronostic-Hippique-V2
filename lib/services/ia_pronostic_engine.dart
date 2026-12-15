@@ -1907,10 +1907,40 @@ class IaPronosticEngine {
     return (95.0 - 28.0 * math.log(c.clamp(1.0, 999.0))).clamp(10.0, 95.0);
   }
 
+  /// Constance / régularité sur les 6 dernières sorties.
+  ///
+  /// ★★ §3.2 (15/12/2026) — RACCORDEMENT AU DÉCODEUR V-M3.
+  ///
+  ///   DÉFAUT MESURÉ. Cette fonction lisait la musique par le RegExp local de
+  ///   `_extrairePositions`, c'est-à-dire la lecture v9.92 que V-M3 a corrigée
+  ///   et que la production n'utilise PLUS depuis ARB-A7 (14/12/2026) :
+  ///     · seuls les suffixes `a` `m` `h` `p` étaient vus → une performance
+  ///       d'obstacle (`3s`, `2c`, `4o`) ne produisait AUCUN jeton ;
+  ///     · le jeton `0` (« arrivé au-delà de la 9ᵉ place ») était IGNORÉ, donc
+  ///       une course réellement courue et perdue disparaissait du calcul ;
+  ///     · seuls `A` `D` `B` étaient des incidents — `T` (tombé) et `R`
+  ///       (rétrogradé) passaient inaperçus.
+  ///   Conséquence chiffrée sur les corpus réels (`derives_v6/02_constance_vm3.log`) :
+  ///     31,11 % des 56 381 notes de constance changent, écart moyen −12,35 pt,
+  ///     avec 13 441 hausses et 14 572 baisses. Ce n'était donc pas un détail.
+  ///
+  ///   CORRECTION. La lecture est déléguée à `ZtPartant.positionsMusiquePourControle`,
+  ///   qui est la SEULE implémentation de V-M3 en production. Aucun second
+  ///   décodeur n'est écrit ici : un seul chemin de lecture subsiste.
+  ///
+  ///   ⚠️ LA FORMULE N'EST PAS MODIFIÉE. Seuls les jetons lus changent. Le
+  ///      contrat `top5 × 60 + top3 × 40 − pénalité × 30`, borné à [0 ; 100],
+  ///      reste identique au caractère près.
+  ///   ⚠️ Le jeton `0` arrive désormais en position 10 : il ne compte ni dans
+  ///      `top5` ni dans `top3`, et n'est pas une pénalité. C'est exactement ce
+  ///      que fait `scoreFormeLong`, donc les deux notes cessent de diverger
+  ///      sur la lecture.
+  ///   ⚠️ Un incident (99) reste une pénalité, comme avant. `T` et `R` en
+  ///      ajoutent deux causes, ce qui est la correction voulue.
   static double _scoreConstance(String musique) {
     if (musique.isEmpty) return 25.0;
-    // Réutilise _extrairePositions interne
-    final positions = _extrairePositions(musique);
+    // ★ §3.2 — lecture V-M3, source unique (`zt_models.dart`).
+    final positions = ZtPartant.positionsMusiquePourControle(musique);
     if (positions.isEmpty) return 25.0;
     final recent = positions.take(6).toList();
     int top5Count = 0; int top3Count = 0; int abandonCount = 0;
@@ -1924,26 +1954,6 @@ class IaPronosticEngine {
     final ratioAbandon = abandonCount / recent.length;
     return ((ratioTop5 * 60.0 + ratioTop3 * 40.0) - ratioAbandon * 30.0)
         .clamp(0.0, 100.0);
-  }
-
-  static List<int> _extrairePositions(String musique) {
-    if (musique.isEmpty) return [];
-    final tokenRegex = RegExp(
-      r'(?:\(|\))|([Aa][amhp])|([Dd][abmhp])|([Bb][amhp])|(0[amhp])|(1\d[amhp]|[2-9]\d[amhp]|[1-9][amhp])',
-    );
-    final result = <int>[];
-    for (final m in tokenRegex.allMatches(musique)) {
-      if (m.group(4) != null) {
-        // ★ v9.92 : non-partant (0x) → ignoré silencieusement (pas de pénalité)
-        continue;
-      } else if (m.group(1) != null || m.group(2) != null || m.group(3) != null) {
-        result.add(99); // arrêté/disq/tombé → pénalité
-      } else if (m.group(5) != null) {
-        final raw = m.group(5)!;
-        result.add(int.tryParse(raw.substring(0, raw.length - 1)) ?? 99);
-      }
-    }
-    return result;
   }
 
   // ══════════════════════════════════════════════════════════════════
