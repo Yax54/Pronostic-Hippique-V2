@@ -734,11 +734,11 @@ exigence reçoit sa ligne et son statut réel. Ce document est référencé par
 |---|---|---|
 | E10-01 | Validation numérique `identiteDepuisContenu` | `CORRECTION VALIDÉE` |
 | E10-02 | Identités valides contradictoires, portée de CP-18 | `ANOMALIE DÉMONTRÉE` (E10-08) — index, résolution, raccordement, purge, conservation démontrés conformes |
-| E10-03 | Repli `0.0` du décodeur | `À VÉRIFIER` |
+| E10-03 | Repli `0.0` du décodeur | `CORRIGÉ ET MESURÉ` — `1662c1c` : `_Decoder`, `_JsonLite` et `?? 0.0` **supprimés** ; `LectureClassement.illisible(motif)` (motif nommé). Témoins DU-01…04 verts |
 | E10-04 | Comparaison PMU seul sans état S | `À VÉRIFIER` |
 | E10-05 | Dernier état S vs verrou T−10 | `À VÉRIFIER` |
-| E10-06 | Contradictions L0 / L1 | `À VÉRIFIER` |
-| E10-07 | Profondeurs non mesurables | `À VÉRIFIER` |
+| E10-06 | Contradictions L0 / L1 | `CONFORME ET MESURÉ` — `cc25735` ; `estBonConseil` prouvé sur sources contradictoires (AFF-02, 20/20) |
+| E10-07 | Profondeurs non mesurables | `CONFORME ET MESURÉ` — `cc25735` ; les **quatre états** d'une profondeur sont NOMMÉS (`EtatMesureProfondeur`) et affichés ; `bornesWilson95` rend `—` sur effectif nul (AFF-01) |
 | E10-08 | L1 : clé de stockage ≠ identité portée | `ANOMALIE DÉMONTRÉE` — décision requise |
 | E10-09 | L1 : troncature et saturation dans `fromJson` | `ANOMALIE DÉMONTRÉE` |
 | E10-10 | L1 : entrée dans le shard d'un autre mois | `ANOMALIE DÉMONTRÉE` |
@@ -747,8 +747,10 @@ exigence reçoit sa ligne et son statut réel. Ce document est référencé par
 | E10-13 | L1 : shard illisible écrasé | `ANOMALIE DÉMONTRÉE` |
 | E10-R1 | Précision du décodage JSON | Réserve **ouverte** |
 
-**É10 renforcée n'est pas terminée.** E10-03 à E10-07 restent à instruire
-**une à une**. E10-08 à E10-13 ne sont **ni** corrigées **ni** closes.
+**É10 renforcée n'est pas terminée.** `E10-03`, `E10-06` et `E10-07` sont
+instruits et **mesurés** (statuts ci-dessus, alignés sur le registre du
+15/12/2026). Restent à instruire **une à une** : `E10-04` et `E10-05`.
+`E10-08` à `E10-13` ne sont **ni** corrigées **ni** closes.
 
 ---
 
@@ -835,7 +837,7 @@ le simple fait qu'un test portant un nom voisin existe.
 | E10-L3-12 | Les **quatre références temporelles** | — | `À VÉRIFIER` (**cf. E10-04**) |
 | E10-L3-13 | Cohortes appariées | — | `À VÉRIFIER` (**cf. E10-04**) |
 | E10-L3-14 | Classements initiaux et actualisés | `lireEtatB`, `lireDernierEtatS` | `CONFORME ET DÉMONTRÉ` (CP-14) |
-| E10-L3-15 | Résultats officiels | L0 / L1 | `ANOMALIE DÉMONTRÉE` (E10-08 ; **E10-06 reste à instruire** ; état antérieur : `À VÉRIFIER`) |
+| E10-L3-15 | Résultats officiels | L0 / L1 | `ANOMALIE DÉMONTRÉE` (E10-08, ouverte) ; **E10-06 instruit** : `CONFORME ET MESURÉ` (`cc25735`, AFF-02) |
 | E10-L3-16 | Rapports PMU | `RapportPmu` | `À VÉRIFIER` |
 | E10-L3-17 | Simulations financières | `simulerPari` | `CONFORME ET DÉMONTRÉ` (CP-1, CP-13) |
 | E10-L3-18 | Gains, pertes, remboursements | `VerdictGain` | `À VÉRIFIER` |

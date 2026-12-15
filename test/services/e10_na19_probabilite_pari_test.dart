@@ -257,16 +257,32 @@ void main() {
     expect(gp.gainSiPlace, closeTo(-2.5, 1e-12));
     // Couplé : 10 × 3 × 4 × 0,75 = 90.
     expect(GainCalculator.couple(10, 4.0, 5.0).gainNet, closeTo(90.0, 1e-12));
-    // Tiercé, 2 €, cotes moyennes 10 → facteur 1 : fourchettes de base.
+    // ★ PC-08 (autorisé explicitement) : les fourchettes ARBITRAIRES d'origine
+    //   (30 / 500 / 150 / 5 000 pour 2 €) et le « facteur cote » `coteMoy/10`
+    //   ont été SUPPRIMÉS : ils n'avaient aucune source et le facteur cote était
+    //   mal spécifié (élasticité mesurée ≈ 3,1 contre un coefficient linéaire
+    //   1/10). Ce témoin vérifie donc désormais les bandes EMPIRIQUES mesurées
+    //   sur 72 courses (01/10→31/10/2026), mises à l'échelle linéaire.
+    //   Tiercé Désordre p10 11,60 / méd. 62,15 / p90 352,28
+    //   Tiercé Ordre    p10 73,80 / méd. 395,30 / p90 2 044,75
     final t = GainCalculator.tierce(2, [10, 10, 10], 12);
-    expect(t.fourchetteMinDesordre, 30.0);
-    expect(t.fourchetteMaxDesordre, 500.0);
-    expect(t.fourchetteMinOrdre, 150.0);
-    expect(t.fourchetteMaxOrdre, 5000.0);
-    expect(t.gainNet, 798.0);
-    expect(t.gainSiDesordre, 148.0);
+    expect(t.fourchetteMinDesordre, closeTo(23.20, 1e-9)); // 11,60 × 2
+    expect(t.fourchetteMedianeDesordre, closeTo(124.30, 1e-9)); // 62,15 × 2
+    expect(t.fourchetteMaxDesordre, closeTo(704.56, 1e-9)); // 352,28 × 2
+    expect(t.fourchetteMinOrdre, closeTo(147.60, 1e-9)); // 73,80 × 2
+    expect(t.fourchetteMaxOrdre, closeTo(4089.50, 1e-9)); // 2 044,75 × 2
+    expect(t.gainNet, closeTo(788.60, 1e-9)); // 395,30 × 2 − 2
+    expect(t.gainSiDesordre, closeTo(122.30, 1e-9)); // 62,15 × 2 − 2
+    // ★ PC-08 : les cotes ne sont PLUS un paramètre du calcul (facteur supprimé).
+    //   Le résultat doit être identique quelles que soient les cotes fournies.
+    final tSansCotes = GainCalculator.tierce(2, const <double>[], 12);
+    expect(tSansCotes.gainNet, t.gainNet);
+    expect(tSansCotes.fourchetteMaxOrdre, t.fourchetteMaxOrdre);
+    // La mise reste linéaire (mise de référence respectée).
+    expect(GainCalculator.tierce(4, [10, 10, 10], 12).fourchetteMinDesordre,
+        closeTo(46.40, 1e-9)); // 11,60 × 4
     // Entrées invalides : résultat nul, comme avant.
     expect(GainCalculator.simpleGagnant(0, 4.0).gainNet, 0.0);
-    expect(GainCalculator.tierce(2, [10, 10], 12).gainNet, 0.0);
+    expect(GainCalculator.tierce(0, [10, 10], 12).gainNet, 0.0);
   });
 }

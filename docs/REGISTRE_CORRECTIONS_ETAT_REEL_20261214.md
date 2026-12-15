@@ -374,6 +374,88 @@ seulement que la mémoire se trompait.
 test sont intacts. Vérifié : mes commits `7996cae` et `b287809` ne touchent
 aucun de ces fichiers.
 
+### ✅ PC-13 — CLOS : formule S, décodeur unique, valeurs indisponibles
+
+**État mesuré, non déclaré.** Les trois suites de `1662c1c` ont été
+**exécutées** ce jour :
+
+`[MESURÉ]`
+| Suite | Résultat |
+|---|---|
+| `test/services/e10_formule_s_equivalence_test.dart` (FS-01…07, NA-16) | vert |
+| `test/services/e10_pc13_decodeur_unique_test.dart` (DU-01…04) | vert |
+| `test/services/l3_e9_brique4_references_test.dart` (Q1…Q8) | vert |
+| **Total** | **29 réussis, 0 échec, EXIT=0** |
+
+- **FS-01** : `B` est le brut de production, exact, et survit au stockage.
+- **FS-02/FS-03** : avec les faits de T₀, `C(t₀)` recalculé redonne **`B`**,
+  y compris **après apprentissage** (poids figés).
+- **FS-04a→04e** : un ELO modifié après T₀ n'entre **plus** dans `C(t) − B` ;
+  un ELO conservé **altéré** est écarté **en bloc** et **déclaré** ; l'ELO
+  conservé est bien celui que `B` a réellement utilisé.
+- **FS-04b** : témoin **historique** — sans ELO conservé, **rien n'est
+  reconstitué** et le résultat **le déclare**. Aucune reconstitution
+  rétroactive n'est inventée.
+- **NA-16 / FS-05 / FS-07** : `S = B + (C − B)` en virgule flottante ; écart
+  `|S − C|` **mesuré** et borné par la tolérance de rejeu, borne établie sur
+  **100 000 tirages** d'arithmétique pure.
+- **NA-16 / FS-06** : le classement par `S` **est** celui par `C`.
+- **E10-03 (repli `0.0`)** : `_nombre`, `class _Decoder`, `_JsonLite` et
+  `double.tryParse(brut) ?? 0.0` **n'existent plus** `[MESURÉ]`
+  (`grep` : aucune occurrence). `lireClassementDepuisContenu` rend
+  `LectureClassement.illisible(motif)` — le motif est **nommé**, plus de
+  classement partiel ni de rang replié sur zéro.
+- **Q1→Q8** : les **quatre références comparatives séparées** sont
+  préservées (`pmuT0` sous contrainte `acquis_le <= instant_t0`, `pmuT10`
+  sous `disponible_avant_t10 = 1`, chaque référence rendue **avec sa propre
+  disponibilité**) ; `null` (indéterminé) n'est **jamais** traité comme
+  disponible ; **aucune substitution**, **aucune reconstruction** ; service
+  en **lecture seule** (n'écrit rien).
+
+Aucun mécanisme protégé touché : poids, seuils, apprentissage, β = 1, λ = 0
+intacts.
+
+### ✅ PC-12 — CLOS : documentation officielle consolidée
+
+**Obligation réelle** (pas inventée) : `docs/SUIVI_REPRISE_CHANTIER56.md`
+§ ordre de reprise, **étape 8** — « Documentation officielle (FS-04, NA-16,
+NA-08, PC-21, PC-09, E10-06/07, NA-19) ». Chaque point est **consolidé
+ci-dessous** avec son commit, son témoin **existant** et son état **mesuré**.
+
+`[MESURÉ]` Les huit commits cités existent dans l'historique :
+
+| Point | Commit | Date | Témoin existant | État |
+|---|---|---|---|---|
+| **FS-04** — ELO de T₀ conservé hors empreinte | `fca9374` | 12/12 | `e10_formule_s_equivalence_test.dart` (FS-04a→e, FS-04b historique) | **vert** |
+| **NA-16** — départage des ex æquo, rejeu reproductible, aucun seuil | `0f6cada` | 12/12 | `e10_residuels_scellement_exaequo_test.dart` (EX-02→04) | **vert** |
+| **NA-08** — trace durable des contrôles | `2137262` | 12/12 | `e10_na08_trace_controles_test.dart` (TC-01…12) | **vert** |
+| **PC-21** — cotes authentiquement consommées à T₀ | `b744175` | 12/12 | `e10_pc21_cotes_consommees_test.dart` (CT-01…09) | **vert** |
+| **PC-09 / E10-06 / E10-07** — W, P, C | `cc25735` | 12/12 | `e10_pc09_e1006_e1007_test.dart` | **vert** (voir section dédiée) |
+| **NA-19** — probabilités implicites du marché | `65e721a` + `1820b49` | 12→13/12 | `e10_na19_probabilite_pari_test.dart`, `e10_na19_outsiders_mise_test.dart` | **vert** |
+
+**Exécution groupée des cinq suites de l'étape 8** `[MESURÉ]` :
+`+48 -1` au **premier** passage, puis `+49 / 0 échec` après correction du
+témoin périmé ci-dessous.
+
+**⚠️ Témoin PÉRIMÉ trouvé et corrigé — `PP-09`.** `PP-09` affirmait
+« les montants du calculateur sont **inchangés** » en exigeant le Tiercé
+`30 / 500 / 150 / 5 000` pour 2 € : c'étaient **exactement** les fourchettes
+**arbitraires sans source** que PC-08 avait mandat de **supprimer**. Échec
+mesuré : `Expected: <30.0> / Actual: <23.2>` — `23,20 = 11,60 × 2 €`, soit le
+**p10 mesuré** de la bande Tiercé Désordre. Le témoin décrivait donc comme
+durable un état que la consigne PC-08 a explicitement remplacé.
+`PP-09` a été **réécrit plus exigeant**, pas abaissé : il vérifie désormais
+(1) les trois quantiles mesurés des deux libellés, (2) `gainNet` complet,
+(3) l'**indépendance aux cotes** (résultat identique avec `cotes3` vide,
+preuve que le facteur cote n'agit plus), (4) la **linéarité de la mise**.
+`9/9` vert. **Aucun code de production touché.**
+
+**Incohérence documentaire corrigée.** `docs/SUIVI_E10_RENFORCEE_CHANTIER56.md`
+portait encore `E10-03`, `E10-06` et `E10-07` en `À VÉRIFIER` et la phrase
+« E10-03 à E10-07 restent à instruire », alors que `1662c1c` (E10-03) et
+`cc25735` (E10-06/07) les ont instruits. Les statuts et la phrase de synthèse
+sont alignés sur l'état mesuré — **statuts seuls**, aucune exigence retirée.
+
 ### ✅ PC-09 / E10-06 / E10-07 — CLOS : contrôles W, P, C raccordés
 
 **Obligation ouverte déclarée** : « raccordements complémentaires non faits ».
