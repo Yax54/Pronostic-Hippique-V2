@@ -156,47 +156,74 @@ class RoiValueService {
       //     • '30j'        → aujourd'hui + les 29 jours précédents ;
       //     • 'perso'      → bornes fournies, INCLUSES ;
       //     • 'complet'    → aucune restriction (totalité des données admissibles).
-      //   Si la période personnalisée est incomplète (borne manquante), on
-      //   n'applique AUCUNE restriction plutôt que d'inventer une borne.
-      if (f.periode != 'complet') {
-        final now = DateTime.now();
-        DateTime? debut;
-        DateTime? fin;
-        switch (f.periode) {
-          case 'aujourdhui':
-            debut = debutJour(now);
-            fin   = finJour(now);
-            break;
-          case '7j':
-            debut = debutJour(now).subtract(const Duration(days: 6));
-            fin   = finJour(now);
-            break;
-          case '30j':
-            debut = debutJour(now).subtract(const Duration(days: 29));
-            fin   = finJour(now);
-            break;
-          case 'perso':
-            if (f.persoComplete) {
-              debut = f.debutPerso;
-              fin   = f.finPerso;
-            }
-            break;
-          default:
-            break;
-        }
-        if (debut != null && fin != null) {
-          if (!dateDansPeriodeStable(
-                date:  p.datePronostic,
-                debut: debut,
-                fin:   fin,
-              )) {
-            return false;
-          }
-        }
-      }
+      //   ★ CORRECTION PC-15 (2ᵉ passe) — PÉRIODE PERSONNALISÉE INCOMPLÈTE.
+      //   La 1ʳᵉ passe laissait `debut`/`fin` à `null` quand une borne
+      //   manquait, donc n'appliquait AUCUNE restriction : l'utilisateur qui
+      //   choisissait « Personnalisé » sans avoir encore ses deux dates voyait
+      //   silencieusement des statistiques portant sur TOUT l'historique,
+      //   présentées comme étant SA période. C'est un résultat faux sous une
+      //   étiquette juste. Désormais : une période personnalisée incomplète ne
+      //   retient AUCUNE donnée (ensemble vide), et l'écran l'annonce
+      //   explicitement au lieu d'afficher des chiffres trompeurs.
+      if (!roiPeriodeRetient(f, p.datePronostic)) return false;
 
       return true;
     }).toList();
+  }
+
+  /// ★ PC-15 / BL2-A22 — FILTRE DE PÉRIODE, FONCTION PURE (testable sans état).
+  ///
+  /// Règles validées, bornes **incluses**, comparaison AU JOUR près (via
+  /// [dateDansPeriodeStable]) :
+  ///   • `complet`    → tout est retenu (aucune restriction) ;
+  ///   • `aujourdhui` → la seule journée en cours (temps réel) ;
+  ///   • `7j`         → aujourd'hui + les 6 jours précédents ;
+  ///   • `30j`        → aujourd'hui + les 29 jours précédents ;
+  ///   • `perso`      → [debutPerso, finPerso] incluses — et si une borne
+  ///                    manque, **rien** n'est retenu (ensemble vide) plutôt
+  ///                    que de retomber sur tout l'historique ;
+  ///   • période inconnue → rien n'est retenu (on n'applique pas un filtre
+  ///                    qu'on ne sait pas lire).
+  ///
+  /// [maintenant] est injectable pour rendre les tests déterministes.
+  static bool roiPeriodeRetient(
+    RoiValueFilters f,
+    DateTime date, {
+    DateTime? maintenant,
+  }) {
+    final now = maintenant ?? DateTime.now();
+
+    switch (f.periode) {
+      case 'complet':
+        return true;
+      case 'aujourdhui':
+        return dateDansPeriodeStable(
+          date:  date,
+          debut: debutJour(now),
+          fin:   finJour(now),
+        );
+      case '7j':
+        return dateDansPeriodeStable(
+          date:  date,
+          debut: debutJour(now).subtract(const Duration(days: 6)),
+          fin:   finJour(now),
+        );
+      case '30j':
+        return dateDansPeriodeStable(
+          date:  date,
+          debut: debutJour(now).subtract(const Duration(days: 29)),
+          fin:   finJour(now),
+        );
+      case 'perso':
+        if (!f.persoComplete) return false; // incomplète → aucune donnée
+        return dateDansPeriodeStable(
+          date:  date,
+          debut: debutJour(f.debutPerso!),
+          fin:   finJour(f.finPerso!),
+        );
+      default:
+        return false; // période inconnue → aucune donnée
+    }
   }
 
   // ════════════════════════════════════════════════════════════════════════════

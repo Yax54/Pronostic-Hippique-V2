@@ -485,6 +485,20 @@ class _RoiValueScreenState extends State<RoiValueScreen>
       body: Column(
         children: [
           _buildFiltres(),
+          // ★ PC-15 / BL2-A22 (2ᵉ passe) — sélection de période INCOMPLÈTE :
+          //   on l'annonce au lieu d'afficher des chiffres portant sur tout
+          //   l'historique sous l'étiquette « Personnalisé ».
+          if (_filters.periode == 'perso' && !_filters.persoComplete)
+            Container(
+              width: double.infinity,
+              color: const Color(0xFF5A3A00),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: const Text(
+                'Sélection de période incomplète : aucune donnée n\'est comptée. '
+                'Choisissez une date de début et une date de fin.',
+                style: TextStyle(color: Color(0xFFFFD54F), fontSize: 12.5),
+              ),
+            ),
           _buildBarreOfficielle(),
           Expanded(
             child: TabBarView(
