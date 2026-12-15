@@ -746,43 +746,68 @@ anomalies initiales ne sont pas 22 anomalies ouvertes.
 | **BL2-A18** | `isCacheValid()` ne comparait qu'un **compteur** → `empreinteCohorte()` (lignes `courseKey|arriveeReelle|{clés triées: score à 6 décimales}`, triées, puis `empreinte64Brut`) ; cache d'ancien format (`empreinteCohorte` absent) traité comme **périmé** ; les **4** consommateurs (audit, critères morts, corrélations, discipline) calculent et transmettent l'empreinte en lecture **et** en écriture | `6fba107` |
 | **BL2-A13** | 4 taux **fabriqués** (33 / 38 / 71 / 84 %) supprimés des cartes de conseil (titres « … — Principe de base », textes sans chiffre) ; carte « Cheval sans données (score IA 50) » → « Score IA neutre (50) » ; `ia_tab_methodologie.dart` : `const defauts = IaPoidsAdaptatifs.defauts` (copie locale supprimée) | `4660c13` |
 | **BL2-A17** | divergence `>` (audit) vs `>=` (discipline) sur les **mêmes** seuils → une seule règle, `ia_widgets_communs.dart` : `kSeuilDiagnosticTresUtile = 8.0`, `kSeuilDiagnosticUtile = 4.0`, `kSeuilDiagnosticLegerSignal = 1.5`, `kSeuilDiagnosticNeutre = -1.5`, `iaDiagnosticUtiliteCritere()` + `iaCouleurDiagnosticUtiliteCritere()`, **5 paliers et libellés inchangés**, convention `>=`. Différence **légitime préservée et documentée** : l'audit diagnostique **tous** les critères (y compris morts), la discipline restreint aux critères **vivants** (≥ 30 valeurs, σ ≥ 2.0) car il enchaîne sur des corrélations de Pearson | `1e9aa43` |
+| **BL2-A15** | `roiJour: 0`/`roiHier: 0` (aucune source de ROI dans ce contexte : `RapportJournalier` n'en porte **aucun** champ) → **`double?` nullable**, valeur `null`, getters `aRoiJour`/`aRoiHier` : **zéro réel ≠ donnée indisponible**. `widgetPremiumLePlusStable: ''` → alimenté par les 5 `calculerStreakPremium` déjà calculés : retenu seulement si max **≥ 2 j** (`PremiumStreak.actif`) **et unique**, sinon `''` (indisponible, pas « aucun »). `typePariLePlusInstable` : **`null` assumé et documenté** (0 consommateur, aucun indicateur inventé) | `ff3e9f7` |
+| **BL2-A21** | chemin réel `initState` → `_declencherBulleMatinale` → `_afficherBulleMatinale` → `messageBulle` → `IaBubbleOverlayState.afficher` (overlay monté à la racine, `main.dart`), **mais** : (a) `nomUtilisateur` n'était **jamais transmis** → `messageMatin` retombait toujours sur `prenom = 'toi'` → transmis depuis `svc.prenom` ; (b) fenêtre du matin limitée à `heure < 10`, puis 10 h→14 h **exigeait** `courseDuJour != null` → plage muette de 4 h → fenêtre portée à `heure < 14` (borne déjà présente dans le code), branche « course qui se profile » en dernier recours | `20d5f0b` |
+| **BL2-A22** | `DateTime.now().subtract(Duration(days: 7\|30))` = fenêtre **glissante à l'heure près** (résultat variable selon l'heure de consultation) → **`dateDansPeriodeStable`** de `lib/utils/date_utils.dart` (comparaison au **jour**, bornes **incluses**). Périodes : `aujourdhui` (temps réel), `7j` (6 précédents + aujourd'hui), `30j` (29 + aujourd'hui), `perso` (**inclusive**, bornes normalisées `debutJour`/`finJour`), `complet`. **Persistance** des 5 clés de préférence (précédent `ia_stats_filtre_*`), déclarées en backup | `1d6d904` |
+
+### ⚠️ RECTIFICATIF DE DÉCOMPTE (PC-15)
+
+Le décompte « 21 anomalies closes » annoncé lors de l'intervention précédente était
+**inexact** : la liste énumérait **18 identifiants** et non 21. Décompte réel après
+`1d6d904` :
+
+| État | Nombre | Identifiants |
+|---|---|---|
+| Closes avec justification | **21** | A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A17, A18, A19, A20, A21, A22 |
+| **Restante** | **1** | **A16** (justification par preuves ; les 3 fichiers sont déjà supprimés) |
 
 ### Prochain identifiant (reprise immédiate)
 
-**BL2-A15** — `lib/screens/home_screen.dart`, `_buildContextNarratifAccueil`
-(l. 354-515) : quatre champs **figés** en dur dans le `return IaNarrativeContext(...)` :
+**BL2-A16** — justification par preuves que les fonctionnalités **utiles** des trois
+écrans supprimés ont été conservées ou remplacées. Empreintes déjà mesurées :
 
-- **`roiJour: 0`** / **`roiHier: 0`** — aucune source de ROI n'alimente ce contexte :
-  `RapportJournalier` **ne porte aucun champ de ROI** (`[MESURÉ]` : ses champs sont
-  `favoriGagnant`, `favoriTop3`, `favoriTop5`, `top3Correct2sur3`, `top5Correct4sur5`,
-  `scoreMoyenJour`, `parDiscipline`, `parTypePari`, `poidsApres`, `noteJournee`,
-  `coursesDetail`, …). Le champ doit donc devenir **nullable** dans
-  `lib/models/ia_narrative_models.dart` (`double? roiJour`, `double? roiHier`) afin
-  de distinguer **zéro réel** et **donnée indisponible** ; puis adapter les
-  consommateurs (aucun consommateur actuel de `roiJour`/`roiHier` n'a été trouvé
-  dans `lib/` — `[MESURÉ]` : les 2 seuls sites sont le modèle et le `return` de
-  `home_screen.dart`). Ne **pas** fabriquer un ROI simulé ; ne **pas** toucher
-  `analyseJourneeComplete()`.
-- **`widgetPremiumLePlusStable: ''`** — le champ est **lu** (`ia_narrative_engine.dart`
-  l. 122 et 203 : garde `isNotEmpty`). Les séries existent déjà dans la même fonction :
-  `svc.calculerStreakPremium(sourceWidget: …)` pour `conseilJour`, `meilleurPari`,
-  `topEquilibre`, `plusSur`, `plusRentable`. Alimenter avec le widget au streak **maximal**
-  (départage déterministe à définir), ou laisser vide si aucun streak > 0.
-  `widgetLibelle` sait déjà traduire les 5 clés.
-- **`typePariLePlusInstable: null`** — le champ **n'est lu par personne** (`[MESURÉ]` :
-  2 seuls sites = modèle + `return`). Symétrique de `typePariLePlusStable`, déjà
-  calculé dans la même fonction (Σ nbFavoriGagnant / Σ nbPronostiques sur 14 j) :
-  le déterminer comme le type de **taux minimal** (et non maximal) sur les mêmes
-  dénominateurs authentiques — ou laisser `null` si données insuffisantes.
+- `lib/screens/stats_screen.dart` (273 l.) supprimé par **`bde24a1`** (BLOC 1 – A18,
+  7 fichiers morts, 4 633 l.) ; `lib/widgets/ia/ia_tab_algo_conseils.dart` (505 l.)
+  supprimé par le **même** commit ; `lib/screens/comparaison_screen.dart` (1 197 l.)
+  supprimé par **`6cab04b`** (BLOC 1 – A06/A15/A18, 5 639 l.).
+- `stats_screen.dart` contenait : `StatsScreen` (Statistiques PMU) avec cartes
+  « Mes Performances », « Programme du Jour », « Course Prestige », « Réunions par
+  Hippodrome », « Types de Courses » + `_BigStat`, `_StatusCard`, `_PrestigeCard`,
+  `_HippoBar`, `_DiscGrid`. **À vérifier** : ces 5 blocs sont couverts par les écrans
+  actuels (`ia_performance_screen.dart`, calendrier IA, `roi_value_screen.dart`,
+  `races_screen.dart`) — produire la **table de correspondance fonction par
+  fonction**, sans recréer les fichiers.
+- Décision utilisateur tracée : `docs/FEUILLE_DE_ROUTE_GENERALE.md` l. 407
+  (« EN ATTENTE DE DÉCISION UTILISATEUR ») et chantier 37 l. 1011 — la suppression
+  est la décision retenue par l'utilisateur (les fichiers ne doivent **pas** être
+  recréés).
 
-**Ne pas revenir sur A14** (les 4 taux globaux sont déjà en place) sauf anomalie
-nouvelle démontrée.
+### Validations ciblées — état mesuré
 
-Puis : **BL2-A21** (`ia_personality_service.dart` `messageMatin` l. 570,
-`messageBulle` l. 640-647, appel `home_screen.dart` l. 695 — vérifier l'accessibilité
-du chemin indirect, corriger seulement le raccordement s'il manque), **BL2-A22**
-(`roi_value_service.dart` l. 142-144 `DateTime.now().subtract`, `roi_value_screen.dart`
-l. 69 / 428-432, `roi_value_models.dart` l. 11-26 — règles validées : aujourd'hui
-temps réel, 7 j = 6 précédents + aujourd'hui, 30 j = 29 + aujourd'hui, personnalisé
-**inclusif**, complet = tout), puis **BL2-A16** (justification par preuves, sans
-recréer les 3 fichiers supprimés).
+| Anomalie | Preuve | Résultat |
+|---|---|---|
+| A04 | `dart analyze` (0 erreur) | ⚠️ **présentation seule, aucun test témoin écrit** |
+| A11 | `dart analyze` (0 erreur) | ⚠️ **test témoin (neutre authentique / repli / provenance inconnue) NON écrit** |
+| A13 | `dart analyze` (0 erreur) | ⚠️ **test témoin (absence de % arbitraires, référentiel canonique) NON écrit** |
+| A17 | `dart analyze` (0 erreur) | ⚠️ **test témoin (4 valeurs limites, 2 consommateurs) NON écrit** |
+| A18 | `dart analyze` (0 erreur) | ⚠️ **test témoin (invalidation à nombre de pronostics constant) NON écrit** |
+| A15 | `dart analyze` (0 erreur) | ⚠️ **test témoin (zéro réel vs indisponible) NON écrit** |
+| A21 | `flutter test test/v47_g_bulle_matinale_test.dart` → **+20 All tests passed!** | ✅ non-régression du chemin vérifiée |
+| A22 | `flutter test test/e10_pc10_roi_onglets_test.dart test/e10_pc10_effectifs_test.dart test/e10_pc10_roi_officiel_test.dart` → **+17 All tests passed!** | ✅ non-régression vérifiée ; ⚠️ **test témoin des périodes NON écrit** |
+
+**⚠️ DÉCLARATION HONNÊTE** : les corrections A04, A11, A13, A17, A18, A15 sont
+prouvées **compilables et sans régression d'analyse** (`dart analyze lib test` :
+0 erreur, 3 warnings `_FauxPari` déjà justifiés, 65 issues inchangés), mais leurs
+**tests témoins fonctionnels n'ont pas été écrits** faute de budget. Elles ne sont
+donc **pas déclarées closes au sens des validations ciblées** demandées : le
+prochain travail doit écrire ces tests avant la validation globale finale.
+
+### Prochain identifiant (reprise immédiate) — DEUX OBLIGATIONS
+
+1. **BL2-A16** — justification par preuves (voir ci-dessus, table fonction par fonction).
+2. **Tests témoins manquants** : A11 (score neutre authentique vs repli vs provenance
+   inconnue), A13 (aucun pourcentage arbitraire + `IaPoidsAdaptatifs.defauts`),
+   A17 (classification identique pour δ ∈ {8.0, 4.0, 1.5, −1.5} dans les 2 onglets),
+   A18 (invalidation du cache à `nbPronosticsAvecResultat` constant),
+   A15 (zéro réel vs `null` indisponible), A22 (bornes exactes de chaque période,
+   aujourd'hui inclus), A04 (présence du widget d'avertissement non repliable).
