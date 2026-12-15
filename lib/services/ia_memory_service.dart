@@ -54,6 +54,10 @@ import '../utils/date_utils.dart'
 
 // ─── Modèles de données extraits dans ia_memory_models.dart ──────────────────
 import 'ia_memory_models.dart';
+// ★ §4 — V6 : estimateur de production (logit conditionnel pénalisé).
+//   Remplace le gradient heuristique et l'apprentissage par discipline.
+import 'recherche/v6_estimateur.dart'
+    show ResultatV6, estimerV6, poidsPositifsNormalises;
 import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
     show cascadeRecommandation;
 // ★ C1-a / E1 : archive permanente des pronostics évincés (ÉCRITURE SEULE).
@@ -1352,11 +1356,8 @@ class IaMemoryService extends ChangeNotifier {
         p.datePronostic.isBefore(dateFin)).toList();
 
     if (pronosticsJour.isNotEmpty) {
-      await _apprendreParGradient(facteurAtypique: 1.0);
-      final discVus = pronosticsJour.map((p) => p.discipline).toSet();
-      for (final disc in discVus) {
-        if (disc.isNotEmpty) await _apprendreParDiscipline(disc, facteurAtypique: 1.0);
-      }
+      // ★ §4 : V6 remplace le gradient et le par-discipline.
+      await _apprendreV6(facteurAtypique: 1.0);
     }
 
     // Journaliser l'annulation
@@ -4324,8 +4325,9 @@ class IaMemoryService extends ChangeNotifier {
     );
 
     await _save();
-    await _apprendreParGradient();
-    await _apprendreParDiscipline(p.discipline);
+    // ★ §4 : V6 remplace le gradient global ET le par-discipline. Un seul
+    //   mécanisme de production, pas deux : la coexistence est interdite.
+    await _apprendreV6();
     await _mettreAJourCalibration();
     // ★ v9.95 : suppression de l'appel _mettreAJourPrecisionIA ici.
     // analyseJourneeComplete() est la source UNIQUE de mise à jour de
@@ -4623,6 +4625,269 @@ class IaMemoryService extends ChangeNotifier {
     ));
 
     return 0.3; // Gradient fortement réduit mais pas annulé
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ §4 — APPRENTISSAGE V6 : LOGIT CONDITIONNEL PÉNALISÉ
+  //
+  //  REMPLACE `_apprendreParGradient` (gradient heuristique) et
+  //  `_apprendreParDiscipline` (poids par discipline). Les deux méthodes
+  //  anciennes restent dans le fichier, NON APPELÉES, pour que la lecture du
+  //  code historique reste possible sans ambiguïté : ce qui précède n'est plus
+  //  la production.
+  //
+  //  MODÈLE
+  //    θ̂ = argmax Σ_ courses [θ·x_g − ln Σ_j exp(θ·x_j)] − ½(θ−θ₀)ᵀ(P₀+ρI)(θ−θ₀)
+  //    x = notes/10 ; ρ = 1e-2 ; θ₀ = a priori d'initialisation (voir
+  //    `kThetaInitialV6`), P₀ = 0 sur une installation neuve.
+  //
+  //  DOUBLE COMPTAGE INTERDIT (§3.4). La vraisemblance porte sur la fenêtre
+  //  courante ; l'a priori porte θ₀ et P₀, qui ne contiennent AUCUNE
+  //  observation du corpus. La fenêtre est de `_maxPronostics` courses (600),
+  //  déjà protégée. Un état séquentiel de type Laplace serait l'autre option
+  //  valide ; la mesure a tranché pour le cumulatif sur fenêtre (§3.4).
+  //
+  //  CE QUI EST PRÉSERVÉ, ET NE DOIT PAS ÊTRE TOUCHÉ ICI :
+  //    • TOP3 learning — mécanisme distinct, non modifié ;
+  //    • mise à jour ELO — service distinct, non modifié ;
+  //    • historiques, calendrier IA, tickets Mes Paris — non modifiés ;
+  //    • moteurs financiers officiels — non modifiés.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Ordre canonique des 19 critères pour V6. Il est l'IDENTITÉ du vecteur
+  /// `x` : le changer invalide θ et P₀ persistés. `kClesOrdonnees` (modèles)
+  /// porte le même ordre ; on le réutilise pour qu'il n'existe pas deux listes.
+  static List<String> get criteresV6 =>
+      List<String>.from(IaPoidsAdaptatifs.kClesOrdonnees);
+
+  /// Résultat de la dernière estimation V6, pour la traçabilité (Laboratoire,
+  /// Statistiques IA, Diagnostics). `null` tant qu'aucune estimation n'a eu
+  /// lieu depuis le démarrage.
+  ResultatV6? _derniereEstimationV6;
+  ResultatV6? get derniereEstimationV6 => _derniereEstimationV6;
+
+  /// Coefficients V6 persistés (19 valeurs, ordre [criteresV6]).
+  /// `null` = installation neuve : le premier apprentissage les produira.
+  List<double>? _thetaV6;
+  List<double>? get thetaV6 => _thetaV6 == null ? null : List<double>.from(_thetaV6!);
+
+  /// Écart-types V6 persistés (19 valeurs ; `null` pour un critère constant).
+  List<double?>? _ecartTypeV6;
+  List<double?>? get ecartTypeV6 =>
+      _ecartTypeV6 == null ? null : List<double>.from(_ecartTypeV6!);
+
+  /// A priori d'initialisation V6 — θ₀ de `derives_v6/03_v6_theta.json`,
+  /// estimé sur le corpus X1 admissible avec les notes `constance` corrigées
+  /// V-M3 (17 538 notes corrigées sur 56 381, écart moyen −12,3461 pt).
+  ///
+  /// ⚠️ Ces valeurs sont sur l'ÉCHELLE DES NOTES/10, pas sur celle des poids.
+  /// La conversion vers les poids passe OBLIGATOIREMENT par
+  /// `poidsPositifsNormalises` puis `IaPoidsAdaptatifs.projeter` : appliquer
+  /// θ comme des poids donnerait une somme de 0,516 et 19 bornes violées.
+  static const Map<String, double> kThetaInitialV6 = <String, double>{
+    'forme': 0.004651, 'gains': 0.013618, 'record': 0.022173,
+    'cote': 0.336812, 'constance': 0.022957, 'victoires': 0.040977,
+    'discipline': -0.012816, 'distSpec': -0.003694, 'jockey': 0.008623,
+    'repos': 0.034547, 'hippo': -0.011593,
+    'entraineur': 0.0,   // constant à 50 sur 100 % : non estimable
+    'elo': 0.226791, 'terrain': 0.009232, 'divergence': 0.131703,
+    'poidsRel': -0.005533, 'progression': 0.224784,
+    'mouvCote': 0.0,     // constant à 50 sur 100 % : non estimable
+    'placeDepart': 0.170670,
+  };
+
+  /// Critères dont la note est constante sur les deux corpus mesurés
+  /// (23 165 + 33 216 partants) : variance infinie, coefficient non estimable.
+  /// Ils reçoivent leur plancher par projection, jamais une valeur inventée.
+  static const List<String> kCriteresConstantesV6 = <String>[
+    'entraineur',
+    'mouvCote',
+  ];
+
+  /// Apprentissage V6. Remplace l'appel au gradient et au par-discipline.
+  ///
+  /// [facteurAtypique] : conservé pour compatibilité d'appel. V6 n'a pas besoin
+  /// d'amortir un pas d'apprentissage — la pénalisation ρ et la concavité
+  /// stricte garantissent un optimum unique, et une journée aberrante tire θ
+  /// proportionnellement à son poids dans la vraisemblance. Le facteur n'est
+  /// donc PLUS appliqué au calcul ; il est seulement journalisé quand il vaut
+  /// autre chose que 1,0, pour que l'information ne soit pas perdue.
+  Future<void> _apprendreV6({double facteurAtypique = 1.0}) async {
+    final List<IaPronostic> avecResultat =
+        pronosticsAvecResultat.where((IaPronostic p) => p.scoresCriteres.isNotEmpty).toList();
+
+    // Fenêtre de travail : `_maxPronostics` courses maximum (600), les plus
+    // récentes. C'est la MÊME borne que la mémoire de travail protégée : V6 ne
+    // l'élargit pas et ne la réduit pas.
+    final DateTime maintenant = DateTime.now();
+    final List<IaPronostic> recents = avecResultat.where((IaPronostic p) {
+      final int age = maintenant.difference(p.datePronostic).inDays;
+      return age <= _maxPronosticsAge;
+    }).toList()
+      ..sort((IaPronostic a, IaPronostic b) => b.datePronostic.compareTo(a.datePronostic));
+    final List<IaPronostic> fenetre =
+        recents.length > _maxPronostics ? recents.sublist(0, _maxPronostics) : recents;
+
+    if (fenetre.length < 3) {
+      // Signal insuffisant : aucune estimation. On ne fabrique pas de θ.
+      if (kDebugMode) {
+        debugPrint('[V6] Poids inchangés — ${fenetre.length} courses '
+            'exploitables (< 3) dans la fenêtre $_maxPronosticsAge jours.');
+      }
+      return;
+    }
+
+    // ── construction du corpus V6 ────────────────────────────────────────────
+    final List<String> criteres = criteresV6;
+    final List<List<List<double>>> notes = <List<List<double>>>[];
+    final List<int> gagnants = <int>[];
+    for (final IaPronostic p in fenetre) {
+      final List<int> arrivee = p.arriveeReelle ?? const <int>[];
+      if (arrivee.isEmpty) continue;
+      final List<String> numeros = p.scoresCriteres.keys.toList()..sort();
+      if (numeros.length < 2) continue;
+      // le gagnant doit figurer parmi les partants analysés
+      final int idxGagnant = numeros.indexOf(arrivee.first.toString());
+      if (idxGagnant < 0) continue;
+      final List<List<double>> course = <List<double>>[];
+      for (final String num in numeros) {
+        final ScoresCriteres sc = p.scoresCriteres[num]!;
+        course.add(<double>[
+          for (final String c in criteres) sc.valeurPourCritere(c),
+        ]);
+      }
+      notes.add(course);
+      gagnants.add(idxGagnant);
+    }
+
+    if (notes.length < 3) {
+      if (kDebugMode) {
+        debugPrint('[V6] Poids inchangés — ${notes.length} courses avec '
+            'gagnant identifié (< 3). Aucun θ fabriqué.');
+      }
+      return;
+    }
+
+    // ── a priori : θ₀ initial, P₀ = 0 (aucune observation dans l'a priori) ──
+    final List<double> theta0 = <double>[
+      for (final String c in criteres) kThetaInitialV6[c] ?? 0.0,
+    ];
+    // Sur une installation déjà apprise, on repart du θ persisté : c'est un
+    // point de départ, PAS un a priori informatif — P₀ reste nul, donc aucune
+    // observation passée n'est comptée deux fois.
+    final List<double> depart = _thetaV6 != null && _thetaV6!.length == criteres.length
+        ? List<double>.from(_thetaV6!)
+        : theta0;
+
+    final Map<String, double> poidsAvant = <String, double>{
+      for (final String c in criteres) c: _poids.getPoids(c),
+    };
+
+    final ResultatV6 res;
+    try {
+      res = estimerV6(notes, gagnants, theta0: depart, rho: 1e-2, echelle: 10.0);
+    } catch (e) {
+      // Une entrée incohérente ne doit JAMAIS laisser des poids à moitié mis à
+      // jour. On ne touche à rien et on trace.
+      debugPrint('[V6] ⚠️ Estimation refusée : $e — poids inchangés.');
+      return;
+    }
+
+    // ── conversion θ → poids de production ──────────────────────────────────
+    // 1) parties positives, somme 1 (échelle notes/10 → échelle poids)
+    // 2) projection : bornes individuelles + budget base/enrichie
+    final List<double> positifs = poidsPositifsNormalises(res.theta);
+    final Map<String, double> brut = <String, double>{
+      for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
+    };
+    final Map<String, double> projetes = IaPoidsAdaptatifs.projeter(brut);
+
+    // Vérification de la somme AVANT écriture : une somme ≠ 1 signale un bug
+    // de projection, pas une variation d'apprentissage.
+    final double somme =
+        projetes.values.fold<double>(0.0, (double a, double b) => a + b);
+    if ((somme - 1.0).abs() > 1e-9) {
+      debugPrint('[V6] ⚠️ Projection incohérente (Σ = $somme) — poids inchangés.');
+      return;
+    }
+
+    _ecrirePoidsDepuisMap(projetes);
+    _thetaV6 = List<double>.from(res.theta);
+    _ecartTypeV6 = <double?>[
+      for (final double e in res.ecartType) e.isFinite ? e : null,
+    ];
+    _derniereEstimationV6 = res;
+    _poids.nbMisesAJour++;
+
+    // ── journalisation (traçabilité, jamais silencieuse) ─────────────────────
+    final Map<String, double> poidsApres = <String, double>{
+      for (final String c in criteres) c: _poids.getPoids(c),
+    };
+    final List<String> lignes = <String>[
+      'V6 — logit conditionnel pénalisé (ρ = ${res.penalisation})',
+      'courses ${res.nbCourses} / partants ${res.nbPartants} / '
+          'itérations ${res.iterations} / convergence ${res.converge}',
+      'θ : ${<String>[
+        for (int i = 0; i < criteres.length; i++)
+          '${criteres[i]} ${res.theta[i].toStringAsFixed(6)}'
+              '${res.z[i] == null ? ' (z n.d.)' : ' (z ${res.z[i]!.toStringAsFixed(2)})'}',
+      ].join(', ')}',
+      if (res.criteresConstantes.isNotEmpty)
+        'critères non estimables (constante sur 100 % des partants) : '
+            '${res.criteresConstantes.map((int i) => criteres[i]).join(', ')}',
+      'poids projetés : ${<String>[
+        for (final String c in criteres) '$c ${(poidsApres[c]! * 100).toStringAsFixed(2)} %',
+      ].join(', ')}',
+      'Σ poids = ${somme.toStringAsFixed(12)}',
+      if (facteurAtypique != 1.0)
+        'facteur journée atypique $facteurAtypique journalisé mais NON appliqué : '
+            'V6 n\'amortit pas de pas (optimum unique, pénalisation ρ)',
+    ];
+    _journal.insert(0, JournalEntree(
+      date: maintenant,
+      nomCourse: fenetre.first.nomCourse,
+      discipline: '',
+      nbCoursesAnalysees: res.nbCourses,
+      diagnostic: lignes.join('\n'),
+      avant: poidsAvant,
+      apres: poidsApres,
+      scorePerf: fenetre
+              .map((IaPronostic p) => p.scorePerformance ?? 0)
+              .fold<double>(0.0, (double a, double b) => a + b) /
+          fenetre.length,
+      methode: 'v6',
+    ));
+    if (_journal.length > _maxJournal) _journal.removeLast();
+
+    await _save();
+    if (kDebugMode) {
+      debugPrint('[V6] #${_poids.nbMisesAJour} — ${res.nbCourses} courses, '
+          'convergence ${res.converge}, Σθ = '
+          '${res.theta.fold<double>(0.0, (double a, double b) => a + b).toStringAsFixed(4)}');
+    }
+  }
+
+  /// Écrit les 19 poids depuis une map déjà projetée, sans re-projeter.
+  void _ecrirePoidsDepuisMap(Map<String, double> m) {
+    _poids.forme = m['forme']!;
+    _poids.gains = m['gains']!;
+    _poids.record = m['record']!;
+    _poids.cote = m['cote']!;
+    _poids.constance = m['constance']!;
+    _poids.victoires = m['victoires']!;
+    _poids.discipline = m['discipline']!;
+    _poids.distSpec = m['distSpec']!;
+    _poids.jockey = m['jockey']!;
+    _poids.repos = m['repos']!;
+    _poids.hippo = m['hippo']!;
+    _poids.entraineur = m['entraineur']!;
+    _poids.elo = m['elo']!;
+    _poids.terrain = m['terrain']!;
+    _poids.divergence = m['divergence']!;
+    _poids.poidsRel = m['poidsRel']!;
+    _poids.progression = m['progression']!;
+    _poids.mouvCote = m['mouvCote']!;
+    _poids.placeDepart = m['placeDepart']!;
   }
 
   Future<void> _apprendreParGradient({double facteurAtypique = 1.0}) async {
@@ -6009,16 +6274,9 @@ class IaMemoryService extends ChangeNotifier {
         final facteurGradient = _calculerFacteurJourneeAtypique(
             pronosticsJour, now);
 
-        // Apprentissage avec facteur atypique (1.0 = normal, 0.3 = réduit)
-        await _apprendreParGradient(facteurAtypique: facteurGradient);
-
-        // Apprendre pour chaque discipline des pronostics du jour
-        final discVus = pronosticsJour.map((p) => p.discipline).toSet();
-        for (final disc in discVus) {
-          if (disc.isNotEmpty) {
-            await _apprendreParDiscipline(disc, facteurAtypique: facteurGradient);
-          }
-        }
+        // ★ §4 : V6 remplace le gradient et le par-discipline. Le facteur
+        //   atypique est journalisé mais non appliqué (optimum unique).
+        await _apprendreV6(facteurAtypique: facteurGradient);
       } else {
         if (kDebugMode) {
           debugPrint('[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats '
