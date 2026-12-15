@@ -47,7 +47,6 @@ import 'package:pronostic_hippique/services/backup_service.dart';
 import 'package:pronostic_hippique/services/detection_gains_tardifs.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
 import 'package:pronostic_hippique/services/gains_tardifs_notifies_store.dart';
-import 'package:pronostic_hippique/services/gains_tardifs_regles.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/resolution_gain_ticket_pmu.dart'
     show ResultatOfficielCourse;

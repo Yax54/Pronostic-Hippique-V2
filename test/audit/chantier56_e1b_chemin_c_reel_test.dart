@@ -32,7 +32,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_core/depot.dart';
-import 'package:pronostic_hippique/services/chaine_financiere_officielle.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
 import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';
 import 'package:pronostic_hippique/services/zone_turf_service.dart';

@@ -31,7 +31,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
-import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/format_sauvegarde.dart';
 import 'package:pronostic_hippique/data/connaissances/_sauvegarde/restaurateur.dart';
 import 'package:pronostic_hippique/data/connaissances/_services/purge_pronostics_sqlite.dart';

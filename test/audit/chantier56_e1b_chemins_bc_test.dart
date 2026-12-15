@@ -301,7 +301,7 @@ void main() {
       final contenu = await contenuEnBase(depot, 'p-f1');
       expect(contenu, isNotNull);
       expect(contenu!.contains('"reunion":1'), isTrue);
-      expect(contenu!.contains('"course":1'), isTrue);
+      expect(contenu.contains('"course":1'), isTrue);
     });
 
     test('F2. deux courses du même programme sont raccordées séparément, '

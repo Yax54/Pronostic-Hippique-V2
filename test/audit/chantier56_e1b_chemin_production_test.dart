@@ -27,9 +27,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/data/connaissances/_adapters/depot_sqlite.dart';
 import 'package:pronostic_hippique/data/connaissances/_core/depot.dart';
 import 'package:pronostic_hippique/services/chaine_financiere_officielle.dart';
-import 'package:pronostic_hippique/services/detection_gains_tardifs.dart';
 import 'package:pronostic_hippique/services/gain_calculator.dart' show RapportPmu;
-import 'package:pronostic_hippique/services/gains_tardifs_notifies_store.dart';
 import 'package:pronostic_hippique/services/resolution_gain_ticket_pmu.dart'
     show ResultatOfficielCourse;
 import 'package:pronostic_hippique/services/resultat_officiel_repository.dart';
