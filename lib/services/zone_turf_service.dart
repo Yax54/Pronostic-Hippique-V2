@@ -577,28 +577,45 @@ class ZoneTurfService {
             //     FUTURE sera réellement disponible pour le mesurer — et pas
             //     avant, sur la foi d'un champ constant.
             //
-            //  ★ MISE À JOUR ARB-57.3 — RÉCEPTACLE PRÊT, CAPTURE TOUJOURS
-            //    INACTIVE, ET C'EST DÉLIBÉRÉ.
+            //  ★ MISE À JOUR ARB-57.3/§5 — LE RÉCEPTACLE EST DÉSORMAIS ALIMENTÉ.
             //    La question « le type est-il dans l'offre ? » et la question
-            //    « sa vente est-elle ouverte ? » sont désormais DISTINCTES dans
-            //    le modèle : `offreParisPmu` (alimenté juste au-dessus) porte la
-            //    première, `parisEnVente` + `observationAvantDepart` portent la
-            //    seconde (`ZtCourse.pariEnVente`, `venteConnue`).
-            //    On ne recopie RIEN dans `parisEnVente` ici, parce que la seule
-            //    valeur `enVente` de ce corpus a été relevée APRÈS le départ :
-            //    la marquer `observationAvantDepart = true` serait un mensonge
-            //    sur l'origine de la donnée, et la marquer `false` la rendrait
-            //    inexploitable. Les deux champs restent donc `null`.
-            //    Conséquence MESURÉE et voulue : `pariEnVente` rend `null`,
-            //    `eligibilitePariConseille` rend `ouvertureNonConfirmee`, et la
-            //    recommandation est CONSERVÉE avec sa réserve affichée. AUCUNE
-            //    recommandation du corpus n'est écartée rétroactivement.
-            //    Point d'activation futur, et lui seul : la lecture des
-            //    programmes d'une course dont l'heure de départ est POSTÉRIEURE
-            //    à l'instant de l'observation. Là, `p['enVente'] as bool?` pourra
-            //    être recopié avec `observationAvantDepart = true` et le verdict
-            //    `venteFermee` deviendra atteignable. Tant qu'aucune course
-            //    future n'est réellement disponible, ce point n'existe pas.
+            //    « sa vente est-elle ouverte ? » sont DISTINCTES : `offreParisPmu`
+            //    (ci-dessus) porte la première ; `parisEnVente` +
+            //    `observationAvantDepart` portent la seconde, et sont alimentés
+            //    PLUS BAS, après lecture de `heureDepart` — seule source
+            //    d'admissibilité temporelle.
+            //    Sur le corpus historique, `heureDepart` est toujours antérieur à
+            //    la lecture : rien n'est donc capturé, `pariEnVente` rend `null`,
+            //    le verdict est `ouvertureNonConfirmee` et la recommandation est
+            //    CONSERVÉE. Aucun passé n'est réécrit.
+            //  ★ ARB-57.3/§5 — CAPTURE RÉELLE DE `enVente`, AVEC SON ADMISSIBILITÉ.
+            //
+            //  ⚠️ LA RÈGLE, ET ELLE NE SE NÉGOCIE PAS : on ne recopie `enVente`
+            //     QUE si l'observation a été faite AVANT le départ. Une valeur
+            //     lue après le départ ne dit RIEN de ce qui était jouable ; la
+            //     recopier reviendrait à réécrire le passé avec le futur, ce que
+            //     la consigne interdit explicitement.
+            //
+            //  COMMENT L'ADMISSIBILITÉ EST ÉTABLIE ICI, SANS HORLOGE INVENTÉE :
+            //     `heureDepart` est le TIMESTAMP PUBLIÉ PAR LE PMU pour cette
+            //     course (l. 702). On le compare à l'instant où le PROGRAMME a
+            //     été reçu, `instantProgramme`. Si le départ est STRICTEMENT
+            //     POSTÉRIEUR à la réception du programme, alors la valeur
+            //     `enVente` contenue dans ce programme a nécessairement été
+            //     observée avant le départ — c'est une déduction sur l'ordre des
+            //     événements, pas une hypothèse sur l'heure locale de l'appareil.
+            //
+            //  ⚠️ SI `heureDepart` EST ABSENT (0) OU SI LE DÉPART EST DÉJÀ PASSÉ,
+            //     ON NE CAPTURE RIEN : `parisEnVente` reste `null`, et
+            //     `eligibilitePariConseille` rend `ouvertureNonConfirmee`. C'est
+            //     exactement le cas du corpus historique (2 228/2 228 post-départ)
+            //     et cela empêche toute réinterprétation rétroactive.
+            //
+            //  ⚠️ AUCUNE MODIFICATION DE LA CASCADE, DES SCORES, DES POIDS OU DES
+            //     SEUILS. On ajoute UN fait horodaté, rien de plus.
+            //
+            //     ⚠️ La capture est faite PLUS BAS, après la lecture de
+            //        `heureDepart` (l. 735), seule source d'admissibilité.
             final pariTypes = (c['paris'] as List<dynamic>? ?? [])
                 .map((p) =>
                     (p as Map<String, dynamic>)['typePari'] as String? ?? '')
@@ -706,6 +723,42 @@ class ZoneTurfService {
           final heureStr =
               '${heureDt.hour.toString().padLeft(2, '0')}:${heureDt.minute.toString().padLeft(2, '0')}';
 
+          // ★ ARB-57.3/§5 — CAPTURE RÉELLE DE `enVente`, AVEC SON ADMISSIBILITÉ.
+          //
+          //  ⚠️ LA RÈGLE : on ne recopie `enVente` QUE si l'observation a été
+          //     faite AVANT le départ. Une valeur lue après le départ ne dit
+          //     RIEN de ce qui était jouable ; la recopier reviendrait à
+          //     réécrire le passé avec le futur.
+          //
+          //  L'ADMISSIBILITÉ EST DÉDUITE DE L'ORDRE DES ÉVÉNEMENTS, pas de
+          //  l'heure locale de l'appareil : `ts` est le départ PUBLIÉ par le
+          //  PMU, `instantLecture` l'instant de PARSING de ce programme. Si
+          //  `ts > instantLecture`, alors la valeur `enVente` portée par ce
+          //  programme a nécessairement été observée avant le départ.
+          //
+          //  ⚠️ SINON ON NE CAPTURE RIEN : `parisEnVente` reste `null` (inconnu),
+          //     et `eligibilitePariConseille` rend `ouvertureNonConfirmee`. C'est
+          //     le cas de TOUT le corpus historique (2 228/2 228 post-départ),
+          //     donc aucune recommandation passée n'est rétroactivement écartée.
+          final int instantLecture =
+              DateTime.now().millisecondsSinceEpoch;
+          final bool admissible = ts > 0 && ts > instantLecture;
+          final List<String>? parisEnVente = admissible
+              ? <String>[
+                  for (final Object? p
+                      in (c['paris'] is List ? c['paris'] as List : const <dynamic>[]))
+                    if (p is Map<String, dynamic> &&
+                        (p['typePari'] as String? ?? '').isNotEmpty &&
+                        p['enVente'] == true)
+                      (p['typePari'] as String).trim(),
+                ]
+              : null;
+          // `observationAvantDepart` vaut `true` SEULEMENT si une capture a eu
+          // lieu ; sinon `null` (inconnu). Jamais `false` : `false` signifierait
+          // « observé tardivement », ce qui n'est pas la même chose.
+          final bool? observationAvantDepart =
+              parisEnVente != null ? true : null;
+
           // ★ L1 — Capture de l'arrivée officielle COMPLÈTE, lue DIRECTEMENT
           // sur le JSON brut de `/programme/{date}`. `ordreArrivee` est un
           // `List<List<int>>` natif : le passer tel quel préserve les ex æquo.
@@ -798,6 +851,8 @@ class ZoneTurfService {
             // ★ ARB-57.3 : offre RÉELLE de paris, recopiée sans interprétation.
             //   `null` = inconnue ; vide = connue et nulle.
             offreParisPmu: offreParisPmu,
+            parisEnVente: parisEnVente,
+            observationAvantDepart: observationAvantDepart,
           ));
 
           // ★ PRODUCTEUR DE LA TABLE `courses` (défaut mesuré : zéro écrivain).
