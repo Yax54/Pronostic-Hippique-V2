@@ -708,3 +708,54 @@ Les 13 fiches (9 éléments chacune) sont rédigées dans
 - ❌ Aucun push intermédiaire systématique.
 - ❌ Aucun `dart format` sur les fichiers du projet.
 - ❌ Aucune modification d'un attendu de test pour le faire passer.
+
+---
+
+## PC-15 — BLOC 2 : état réel des 22 anomalies (mise à jour 16/12/2026)
+
+**Méthode** : table de correspondance fournie par la vérification indépendante
+(ChatGPT) sur le ZIP `36b8a67`, emplacements dans `audit/RAPPORT_BLOC2.md`
+§11.1 (l. 1078-1099). **Le rapport historique n'est PAS l'état actuel** : les 22
+anomalies initiales ne sont pas 22 anomalies ouvertes.
+
+### Déjà corrigées (référence confirmée)
+
+| Anomalie | Référence |
+|---|---|
+| BL2-A01 | `simulation_screen.dart` : boutons ± bornés `clamp(0.50, 2.00)` |
+| BL2-A02 | `0e0d33d` |
+| BL2-A03 | `0e0d33d` — simulation neutre (`simulation_service.dart`) |
+| BL2-A09 | `289d82b` |
+| BL2-A10 | table supprimée dans `ia_performance_screen.dart` |
+| BL2-A12 | `1a4e808`, `4fdf3ec` (PC-10) |
+| BL2-A19 | `1a4e808` |
+| BL2-A16 | 3 fichiers **absents** du ZIP (supprimés) |
+
+### Corrigées pendant PC-15
+
+| Anomalie | Correction | Commit |
+|---|---|---|
+| **BL2-A14** | 3 moyennes **non pondérées** des taux journaliers (`taux7j`, `taux7jPrecedent`, `meilleureDiscipline`, `typePariStable`) → taux **globaux** sur dénominateurs authentiques (Σ favoriGagnant / Σ nbAvecResultat ; Σ nbFavoriGagnant / Σ nbPronostiques) | `f3beb1d` |
+| **BL2-A06** | `SimulationService.simuler` lisait `svc.pronostics` (fenêtre vive) → `historiqueCompletAvecResultat` (archives) | `f3beb1d` |
+| **BL2-A05** | `labo_ia_etat_v1` ajoutée à `_keysLaboIA` (backup + restauration + reset via `_toutesLesCles`) | `f3beb1d` |
+| **BL2-A07** | tableau `_critersInactifs` à motifs **codés en dur et faux** supprimé → `SimulationService.diagnosticCriteresNonRetenus()` : cause **MESURÉE** (effectif insuffisant / non alimenté / constant / dispersion faible) | `f3beb1d` |
+| **BL2-A08** | deux `_scoreConfiance` divergents (malus 7j/30j de −15 d'un seul côté) → **une** fonction pure `scoreConfianceSimulation()`, documentée comme **heuristique** | `4d806f9` |
+| **BL2-A20** | `_reset()` passait par `_mults.clear()` → passe par `SimulationParams.reset()` | `4d806f9` |
+
+### Prochain identifiant (reprise immédiate)
+
+**BL2-A04** (réserve méthodologique) :
+`lib/widgets/ia/panneau_inference_pc11.dart` — vérifier que les simulations à
+poids déjà appris sont présentées comme **rétrospectives** ; un découpage
+chronologique fait **après** sélection des variantes n'est **pas** une
+confirmation indépendante. Aucune autre modification.
+
+Puis, sous-lot 2 : **BL2-A11** (`ia_tab_criteres_morts.dart`, `if (val == 50.0)`
+— score de repli ≠ score neutre authentique), **BL2-A13** (`ia_tab_conseils.dart`
+33/38/71/84 %, `ia_tab_methodologie.dart` `defauts`), **BL2-A17**
+(`ia_tab_audit.dart` vs `ia_tab_discipline.dart`, `>` vs `>=`), **BL2-A18**
+(`ia_audit_cache_service.dart` `isCacheValid()` = compteur seul).
+
+Puis sous-lot 3 : **BL2-A15** (`_buildContextNarratifAccueil`, 4 champs figés),
+**BL2-A21** (`messageMatin`/`messageBulle`, chemin indirect depuis l'accueil à
+vérifier), **BL2-A22** (`roi_value_service.dart` `DateTime.now().subtract`).
