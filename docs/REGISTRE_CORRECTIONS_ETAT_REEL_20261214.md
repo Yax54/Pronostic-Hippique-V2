@@ -332,6 +332,33 @@ v3_backup_nonregression + v5_backup_restore` → **51/51** ;
 **Aucun changement** de cascade, de score, de poids, de seuil, d'apprentissage,
 ni de mécanisme de substitution entre paris.
 
+### ✅ PC-09 / E10-06 / E10-07 — CLOS : contrôles W, P, C raccordés
+
+**Obligation ouverte déclarée** : « raccordements complémentaires non faits ».
+**Vérification ciblée, sans refaire le travail** : le raccordement existe
+depuis `cc25735` et il est **effectivement affiché**, pas seulement défini.
+
+| Contrôle | Fonction | Affiché ? |
+|---|---|---|
+| Intervalle de Wilson 95 % (proportions seulement, avec effectif) | `intervalle_wilson.dart` → `StatistiquesComparatives.bornesWilson95` | **oui, 5 sites** dans `statistiques_comparatives_panel.dart` (l. 1482, 1532, 1538, 1667, 1674) |
+| `W` — réussite du 1ᵉʳ cheval / profondeurs améliorées / défavorables | `statistiques_comparatives.dart` | oui, avec `IC 95 %` et effectif sur la même ligne |
+| `P` — concordance L0/L1 lue et comptée | idem | oui, `nbBenefiques` / `nbEvalues` |
+| `C` — quatre états d'une profondeur NOMMÉS (mesurée, non évaluable, indisponible, cohorte vide) | `EtatMesureProfondeur` | oui, motif affiché par cas |
+
+⚠️ **Aucune proportion n'est affichée sans son effectif** : `bornesWilson95`
+rend `—` quand la proportion n'existe pas (effectif nul). Un intervalle n'est
+jamais calculé sur zéro observation.
+
+`[MESURÉ]`
+| Suite | Résultat |
+|---|---|
+| `test/services/e10_pc09_e1006_e1007_test.dart` | **12/12** |
+| `test/services/l3_e9_d1_d4_panneau_raccordement_test.dart` (AFF-01, AFF-02) | **20/20** |
+
+AFF-01 : cohorte vide ⇒ aucune mesure affichée. AFF-02 : contrôle sans
+évolution **prouvé** sur sources L0/L1 contradictoires. Aucune règle de
+priorité n'a été changée.
+
 ### ✅ PC-08 — CLOS : fourchettes ARBITRAIRES remplacées par des bandes MESURÉES
 
 **Les trois obligations ouvertes de PC-08** étaient : fourchettes
