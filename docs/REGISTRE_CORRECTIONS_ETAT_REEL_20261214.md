@@ -782,32 +782,126 @@ Le décompte « 21 anomalies closes » annoncé lors de l'intervention précéde
   est la décision retenue par l'utilisateur (les fichiers ne doivent **pas** être
   recréés).
 
-### Validations ciblées — état mesuré
+### Validations ciblées — état mesuré (mise à jour 2ᵉ passe)
 
-| Anomalie | Preuve | Résultat |
+| Anomalie | Preuve fonctionnelle | Résultat |
 |---|---|---|
-| A04 | `dart analyze` (0 erreur) | ⚠️ **présentation seule, aucun test témoin écrit** |
-| A11 | `dart analyze` (0 erreur) | ⚠️ **test témoin (neutre authentique / repli / provenance inconnue) NON écrit** |
-| A13 | `dart analyze` (0 erreur) | ⚠️ **test témoin (absence de % arbitraires, référentiel canonique) NON écrit** |
-| A17 | `dart analyze` (0 erreur) | ⚠️ **test témoin (4 valeurs limites, 2 consommateurs) NON écrit** |
-| A18 | `dart analyze` (0 erreur) | ⚠️ **test témoin (invalidation à nombre de pronostics constant) NON écrit** |
-| A15 | `dart analyze` (0 erreur) | ⚠️ **test témoin (zéro réel vs indisponible) NON écrit** |
-| A21 | `flutter test test/v47_g_bulle_matinale_test.dart` → **+20 All tests passed!** | ✅ non-régression du chemin vérifiée |
-| A22 | `flutter test test/e10_pc10_roi_onglets_test.dart test/e10_pc10_effectifs_test.dart test/e10_pc10_roi_officiel_test.dart` → **+17 All tests passed!** | ✅ non-régression vérifiée ; ⚠️ **test témoin des périodes NON écrit** |
+| A04 | témoin `le widget d'avertissement porte bien les 3 limites` (source compilée) | ✅ **RÉUSSI** |
+| A11 | témoin « Neutre 50 » + « PROVENANCE EST » + absence de « Fallback » | ✅ **RÉUSSI** |
+| A13 | témoin 19 clés + Σ = **1,26** via `IaPoidsAdaptatifs.defauts` | ✅ **RÉUSSI** |
+| A17 | témoins 4 bornes (8,0 / 4,0 / 1,5 / −1,5) + 5 paliers + couleurs | ✅ **RÉUSSI** |
+| A18 | témoins : contenu modifié à effectif constant ⇒ **INVALIDE** ; ancien cache ⇒ invalide ; empreinte absente ⇒ invalide | ✅ **RÉUSSI** |
+| A15 | témoins `null` ⇒ `aRoiJour` faux ; `0.0` ⇒ vrai ; « instable » = `null` documenté | ✅ **RÉUSSI** |
+| A21 | `flutter test test/v47_g_bulle_matinale_test.dart` → **+20** | ✅ **RÉUSSI** |
+| A22 | témoins bornes 7j = [09/03 ; 15/03], 30j = [14/02 ; 15/03], perso **inclusion**, perso **incomplète ⇒ ensemble vide** | ✅ **RÉUSSI** |
+| A16 | justification par preuves (voir section dédiée) | ✅ **SOLDÉE** |
 
-**⚠️ DÉCLARATION HONNÊTE** : les corrections A04, A11, A13, A17, A18, A15 sont
-prouvées **compilables et sans régression d'analyse** (`dart analyze lib test` :
-0 erreur, 3 warnings `_FauxPari` déjà justifiés, 65 issues inchangés), mais leurs
-**tests témoins fonctionnels n'ont pas été écrits** faute de budget. Elles ne sont
-donc **pas déclarées closes au sens des validations ciblées** demandées : le
-prochain travail doit écrire ces tests avant la validation globale finale.
+**Suite de référence** : `flutter test test/pc15_temoins_anomalies_bloc2_test.dart`
+→ **+31: All tests passed!** `[MESURÉ]`, commit `501e2ad`.
 
-### Prochain identifiant (reprise immédiate) — DEUX OBLIGATIONS
+**⚠️ UN TÉMOIN A ÉTÉ FAUX (et corrigé, pas contourné)** : ma première assertion
+`iaDiagnosticUtiliteCritere(-1.499) == 'Trompeur ?'` était **fausse** — la borne
+« Neutre » est STRICTEMENT supérieure à −1,5, donc −1,499 est « Neutre » et c'est
+exactement −1,5 qui bascule. C'est le **test** qui était erroné, pas le code
+(le comportement est identique à l'original). Assertion corrigée dans le sens de
+la règle réelle, jamais l'inverse.
 
-1. **BL2-A16** — justification par preuves (voir ci-dessus, table fonction par fonction).
-2. **Tests témoins manquants** : A11 (score neutre authentique vs repli vs provenance
-   inconnue), A13 (aucun pourcentage arbitraire + `IaPoidsAdaptatifs.defauts`),
-   A17 (classification identique pour δ ∈ {8.0, 4.0, 1.5, −1.5} dans les 2 onglets),
-   A18 (invalidation du cache à `nbPronosticsAvecResultat` constant),
-   A15 (zéro réel vs `null` indisponible), A22 (bornes exactes de chaque période,
-   aujourd'hui inclus), A04 (présence du widget d'avertissement non repliable).
+**⚠️ CORRECTION SUPPLÉMENTAIRE A22 (2ᵉ passe)** : la 1ʳᵉ passe laissait `perso`
+**incomplète** sans appliquer aucune restriction → statistiques sur **tout
+l'historique** sous l'étiquette « Personnalisé ». Corrigé : sélection incomplète
+⇒ **ensemble vide** + bandeau explicite dans l'écran
+(« Sélection de période incomplète : aucune donnée n'est comptée »). Fonction
+pure extraite `RoiValueService.roiPeriodeRetient(f, date, {maintenant})` pour
+être testable sans état (`501e2ad`).
+
+### BL2-A16 — JUSTIFICATION PAR PREUVES (soldée)
+
+Les trois fichiers supprimés et leur commit de suppression :
+`stats_screen.dart` (273 l.) et `ia_tab_algo_conseils.dart` (505 l.) →
+**`bde24a1`** ; `comparaison_screen.dart` (1 197 l.) → **`6cab04b`**.
+Mesure préalable : **0 import** dans tout le dépôt (`[MESURÉ]`, `audit/RAPPORT_BLOC2.md`
+l. 1149-1151) — fichiers morts, jamais atteints par aucun écran.
+
+**① `stats_screen.dart`** — lisait `PmuProvider.allCourses` et affichait 5 blocs.
+`[MESURÉ]` : les libellés « Mes Performances », « Programme du Jour »,
+« Course Prestige », « Réunions par Hippodrome », « Types de Courses » **n'existent
+plus nulle part** dans `lib/`. Correspondance fonctionnelle :
+
+| Bloc supprimé | Source de données | Destination actuelle |
+|---|---|---|
+| Mes Performances (`totalPredictions`, `correctPredictions`, `successRate`) | `PmuProvider` | `profile_profil_tab.dart` l. 1015 / 1045 et `profile_stats_tab.dart` l. 56 |
+| Programme du Jour (total courses + chevaux) | `allCourses` | `programme_screen.dart` l. 238-241 (`$totalCourses courses`, `$totalChevaux chevaux`) |
+| Réunions par hippodrome (comptage) | `reunions` | `programme_screen.dart` l. 309 (compteur par réunion) + `ia_performance_screen.dart` l. 3229 « Précision IA par hippodrome » |
+| Types de courses / disciplines | `c.discipline` | `ia_perf_secondary_widgets.dart` l. 1054 « Précision IA par hippodrome × discipline » |
+| Course Prestige (`topCourse` par `montantPrix`) | `montantPrix` | `PmuProvider.topCourses` (l. 138-142, tri par `montantPrix`, `take(5)`) + `course_detail_screen.dart` l. 306 « Dotation » |
+
+⚠️ **LIMITE DÉCLARÉE** : `PmuProvider.topCourses` n'a **aucun appelant dans un
+écran** (`[MESURÉ]` : 0 occurrence dans `lib/screens` et `lib/widgets`). Le tri
+« course la plus dotée » existe donc comme **capacité** du provider mais n'est
+plus **affiché** nulle part. C'est la seule fonction des trois fichiers qui n'a
+pas de destination visible — elle ne porte pas de donnée d'IA et n'est pas
+requise par une obligation ; elle est **consignée comme non affichée**, non
+recréée (aucun écran obsolète recréé, conformément à la consigne).
+
+**② `ia_tab_algo_conseils.dart`** — fichier `// ignore_for_file: unused_element`,
+**0 import**. Son en-tête (`[MESURÉ]`, l. 9-17 du fichier supprimé) documentait
+déjà : les NOMS n'étaient atteignables que par des **homonymes** vivants
+ailleurs ; la méthode **legacy à 10 critères A→J** a été **remplacée** par
+`IaTabMethodologie` à **19 critères A→S** (`ia_tab_methodologie.dart`), et le
+`buildTabConseils` homonyme vit dans `ia_tab_conseils.dart`. Les pourcentages
+arbitraires (33/38/71/84 %) qu'il contenait sont **la source même de BL2-A13**,
+traitée au commit `4660c13`.
+
+**③ `comparaison_screen.dart`** — comparaison **IA vs Equidia** par course
+(`_ComparaisonData`, `_VerdictBadge`, `_SourceColumn`), 0 import. La fonction
+« comparer la sélection IA à une sélection externe » est **préservée** dans
+`best_bet_screen.dart` : `_buildComparaisonPMU(ComparaisonCourseIA, …)` (l. 2208,
+titre « IA vs PMU ») et `_buildComparaisonPMU(comparaison, color)` (l. 2065),
+alimentée par `ComparaisonCourseIA`. Les sources externes Equidia demeurent dans
+`depot_pronostics_externes.dart` / `pmu_provider.dart`.
+
+**CONCLUSION A16 — SOLDÉE** : aucune fonctionnalité **utile** des trois fichiers
+n'est perdue sans destination, à l'exception du seul affichage « course la plus
+dotée » (`topCourses`), **explicitement consigné comme non affiché** et non
+recréé. Aucun écran obsolète recréé. Aucune nouvelle expertise.
+
+### CLÔTURE DE PC-15 — les 22 anomalies
+
+| # | Anomalie | Correction | Commit | Validation |
+|---|---|---|---|---|
+| 1 | BL2-A01 | ± bornés `clamp(0.50, 2.00)` | antériorité | ✅ |
+| 2 | BL2-A02 | corrigée | `0e0d33d` | ✅ |
+| 3 | BL2-A03 | simulation neutre | `0e0d33d` | ✅ |
+| 4 | **BL2-A04** | avertissement méthodologique non repliable | `6fba107` | ✅ témoin |
+| 5 | BL2-A05 | `labo_ia_etat_v1` sauvegardée | `f3beb1d` | ✅ |
+| 6 | BL2-A06 | `historiqueCompletAvecResultat` | `f3beb1d` | ✅ |
+| 7 | BL2-A07 | `diagnosticCriteresNonRetenus()` mesuré | `f3beb1d` | ✅ |
+| 8 | BL2-A08 | `scoreConfianceSimulation()` unique | `4d806f9` | ✅ |
+| 9 | BL2-A09 | corrigée | `289d82b` | ✅ |
+| 10 | BL2-A10 | table supprimée | antériorité | ✅ |
+| 11 | **BL2-A11** | `nbNeutre50`, provenance indéterminée | `6fba107` | ✅ témoin |
+| 12 | BL2-A12 | corrigée | `1a4e808`, `4fdf3ec` | ✅ |
+| 13 | **BL2-A13** | taux fabriqués retirés + référentiel canonique | `4660c13` | ✅ témoin |
+| 14 | BL2-A14 | 4 taux globaux sur dénominateurs authentiques | `f3beb1d` | ✅ |
+| 15 | **BL2-A15** | ROI `null` ≠ 0,0 ; widget stable alimenté | `ff3e9f7` | ✅ témoin |
+| 16 | **BL2-A16** | justification par preuves (3 fichiers) | `501e2ad` | ✅ soldée |
+| 17 | **BL2-A17** | règle commune, 5 paliers, `>=` | `1e9aa43` | ✅ témoin |
+| 18 | **BL2-A18** | cache par empreinte de cohorte | `6fba107` | ✅ témoin |
+| 19 | BL2-A19 | corrigée | `1a4e808` | ✅ |
+| 20 | BL2-A20 | `SimulationParams.reset()` | `4d806f9` | ✅ |
+| 21 | **BL2-A21** | prénom transmis, fenêtre < 14 h | `20d5f0b` | ✅ +20 |
+| 22 | **BL2-A22** | périodes via `dateDansPeriodeStable`, perso inclusive, perso incomplète ⇒ vide, préférences persistées | `1d6d904`, `501e2ad` | ✅ témoin |
+
+**PC-15 : 22/22 anomalies closes. `[MESURÉ]`** — `dart analyze lib test` : **0 erreur**,
+3 warnings `_FauxPari` (faux positifs justifiés), 65 issues inchangées ;
+`flutter test test/pc15_temoins_anomalies_bloc2_test.dart` → **+31** ;
+`test/v47_g_bulle_matinale_test.dart` → **+20** ;
+`test/e10_pc10_roi_onglets_test.dart` + `e10_pc10_effectifs_test.dart` +
+`e10_pc10_roi_officiel_test.dart` → **+17**.
+
+### Prochain identifiant — PC-16
+
+Reprise : `501e2ad`. Source : `/home/user/expertise_globale_20261212/`
+(⚠️ `ERRATA_ET_COMPLEMENTS_b0b92f6c.md` — 21 807 o, **aucune occurrence de
+« BL2-A06 »**). Chantiers PC-16 (performances, traitements redondants,
+stockage) puis PC-21 (unification du chemin `IaPronostic`, preuves CT-01 à CT-09).
