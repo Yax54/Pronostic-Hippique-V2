@@ -281,6 +281,23 @@ class _SimulationScreenState extends State<SimulationScreen> {
     _textCtrls.clear();
     _textErrors.clear();
     setState(() {
+      // ★ PC-15 / BL2-A20 — RÉINITIALISATION CANONIQUE, PAS UNE COPIE.
+      //
+      //   Avant : `_mults.clear()` vidait la table « en place ». Or `_mults`
+      //   porte DEUX choses à la fois : les curseurs (multiplicateurs) ET
+      //   l'appartenance à la sélection qui détermine `params.multiplicateurs`
+      //   (cf. le `where` de `_lancer`) et la liste « non sélectionnés » de
+      //   l'interface. Un simple `clear()` puisait donc dans les DEUX listes
+      //   avec la même opération, sans passer par le modèle.
+      //
+      //   Désormais la remise à zéro vient de `SimulationParams.reset()`, seule
+      //   définition de « neutre » (tous les multiplicateurs à 1.0, discipline
+      //   conservée). Les deux vues de l'écran en sont DÉRIVÉES : on ne peut
+      //   plus les désaccorder.
+      //
+      //   Préservé : neutralité à 1,00, scénarios 1,40 / 1,30 / 0,00 (ce sont
+      //   des PRESETS, appliqués par `_appliquerPreset`, non touchés).
+      _params     = _params.reset();
       _mults.clear();
       _critersActifs.clear();
       _showResult = false;
@@ -431,28 +448,15 @@ class _SimulationScreenState extends State<SimulationScreen> {
     final nom = await _demanderNom();
     if (nom == null || nom.trim().isEmpty) return;
 
-    // Calcul score confiance (même logique que l'assistant)
-    final n = _resultat!.avant.nbCourses;
-    int score;
-    if (n < 30) {
-      score = 10;
-    } else if (n < 50) {
-      score = 35;
-    }
-    else if (n < 150) {
-      score = 65;
-    }
-    else {
-      score = 85;
-    }
-    final dTop3 = _resultat!.apres.top3 - _resultat!.avant.top3;
-    final dRoi  = _resultat!.apres.roi  - _resultat!.avant.roi;
-    if (dTop3 > 0) score += 10;
-    if (dRoi  > 0) score += 10;
-    final nbMod = _mults.values.where((v) => (v - 1.0).abs() > 0.01).length;
-    if (nbMod > 3) score -= 15;
-    if (_mults.values.any((v) => v > 1.70)) score -= 20;
-    score = score.clamp(0, 100);
+    // ★ PC-15 / BL2-A08 — CALCUL UNIQUE.
+    //   Ce bloc recopiait le calcul de l'assistant SANS son malus d'incohérence
+    //   7 j / 30 j de −15 : un même résultat pouvait afficher deux scores
+    //   différents (écart jusqu'à 15 points). Il délègue désormais à la
+    //   fonction partagée `scoreConfianceSimulation` (simulation_models.dart),
+    //   seule source de cet indicateur HEURISTIQUE (ce n'est pas une
+    //   probabilité calibrée).
+    final int score =
+        scoreConfianceSimulation(_resultat!, mults: _mults);
 
     final candidate = SimulationCandidate(
       id:             SimulationCandidateService.generateId(),

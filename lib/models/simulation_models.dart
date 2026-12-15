@@ -238,3 +238,76 @@ class SimulationCandidat {
     'resultat': resultat.toJson(),
   };
 }
+
+// ══════════════════════════════════════════════════════════════════════════
+//  ★ PC-15 / BL2-A08 — UNE SEULE APPRÉCIATION DE CONFIANCE POUR LE LABORATOIRE
+//
+//  AVANT : deux calculs coexistaient et DIVERGEAIENT —
+//    • `SimulationAssistantPanel._scoreConfiance` (assistant) appliquait un
+//      malus d'incohérence 7 j / 30 j de −15 ;
+//    • `SimulationScreen._enregistrerPiste` recalculait le même indicateur
+//      SANS ce malus.
+//  Un même résultat pouvait donc afficher deux scores différents selon
+//  l'endroit, avec un écart atteignant 15 points.
+//
+//  Désormais : un seul calcul, ici, appelé par les deux consommateurs.
+//
+//  ⚠️ CE QUE CET INDICATEUR EST — ET N'EST PAS
+//  ───────────────────────────────────────────
+//  C'est une APPRÉCIATION HEURISTIQUE de la solidité d'une simulation :
+//  elle combine la taille de l'effectif, l'amélioration observée et des
+//  garde-fous de sur-apprentissage. Ce N'EST PAS une probabilité, ce n'est
+//  PAS un intervalle de confiance, ce n'est PAS une mesure calibrée : aucun
+//  de ces nombres n'a été obtenu par un modèle statistique validé.
+//  Les véritables outils statistiques du Laboratoire sont ceux de PC-11
+//  (maximum de vraisemblance pénalisé, poids normalisés) — ils sont intacts.
+//
+//  Aucun poids, aucun seuil, aucun coefficient d'apprentissage de production
+//  n'est concerné : le Laboratoire n'écrit rien.
+// ══════════════════════════════════════════════════════════════════════════
+
+/// Appréciation HEURISTIQUE (0–100) de la solidité d'une simulation.
+///
+/// Fonction PURE : ne lit aucune donnée, ne modifie rien, ne dépend que de
+/// ses arguments — donc reproductible et vérifiable.
+int scoreConfianceSimulation(
+  SimulationResultat resultat, {
+  required Map<String, double> mults,
+}) {
+  final int n = resultat.avant.nbCourses;
+
+  // Base : fiabilité selon le nombre de courses observées.
+  int score;
+  if (n < 30) {
+    score = 10;
+  } else if (n < 50) {
+    score = 35;
+  } else if (n < 150) {
+    score = 65;
+  } else {
+    score = 85;
+  }
+
+  // Effet mesuré du réglage.
+  if (resultat.apres.top3 - resultat.avant.top3 > 0) score += 10;
+  if (resultat.apres.roi - resultat.avant.roi > 0) score += 10;
+
+  // Garde-fou : incohérence entre la fenêtre 7 j et la fenêtre 30 j.
+  if (resultat.avant30j.nbCourses >= 10 && resultat.avant7j.nbCourses >= 5) {
+    final double dRoi7 =
+        resultat.apres7j.roi - resultat.avant7j.roi;
+    final double dRoi30 =
+        resultat.apres30j.roi - resultat.avant30j.roi;
+    if ((dRoi7 > 5 && dRoi30 < -2) || (dRoi7 < -5 && dRoi30 > 2)) {
+      score -= 15;
+    }
+  }
+
+  // Garde-fou : nombre de curseurs déplacés.
+  final int nbModifies =
+      mults.values.where((v) => (v - 1.0).abs() > 0.01).length;
+  if (nbModifies > 3) score -= 15;
+  if (mults.values.any((v) => v > 1.70)) score -= 20;
+
+  return score.clamp(0, 100);
+}

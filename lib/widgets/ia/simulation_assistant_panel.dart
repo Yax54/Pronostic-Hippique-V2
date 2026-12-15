@@ -87,44 +87,13 @@ class SimulationAssistantPanel extends StatelessWidget {
 
   // ── Score de confiance global (0–100) ★ v10.32 ────────────────────────────
   int _scoreConfiance() {
+    // ★ PC-15 / BL2-A08 — CALCUL UNIQUE. Délègue à la fonction partagée
+    //   `scoreConfianceSimulation` (simulation_models.dart), également
+    //   appelée par `SimulationScreen._enregistrerPiste`.
+    //   Avant, deux calculs divergeaient (le malus 7 j / 30 j de −15 ici,
+    //   absent de l'enregistrement d'une piste).
     if (resultat == null) return 0;
-    final n = resultat!.avant.nbCourses;
-
-    // Base fiabilité selon nb courses
-    int score;
-    if (n < 30) {
-      score = 10;
-    } else if (n < 50) {
-      score = 35;
-    }
-    else if (n < 150) {
-      score = 65;
-    }
-    else {
-      score = 85;
-    }
-
-    // Bonus/malus résultat
-    final dTop3 = resultat!.apres.top3 - resultat!.avant.top3;
-    final dRoi  = resultat!.apres.roi  - resultat!.avant.roi;
-    if (dTop3 > 0) score += 10;
-    if (dRoi  > 0) score += 10;
-
-    // Malus incohérence 7j vs 30j
-    if (resultat!.avant30j.nbCourses >= 10 && resultat!.avant7j.nbCourses >= 5) {
-      final dRoi7  = resultat!.apres7j.roi  - resultat!.avant7j.roi;
-      final dRoi30 = resultat!.apres30j.roi - resultat!.avant30j.roi;
-      if ((dRoi7 > 5 && dRoi30 < -2) || (dRoi7 < -5 && dRoi30 > 2)) {
-        score -= 15;
-      }
-    }
-
-    // Malus sur-apprentissage
-    final nbModifies = mults.values.where((v) => (v - 1.0).abs() > 0.01).length;
-    if (nbModifies > 3) score -= 15;
-    if (mults.values.any((v) => v > 1.70)) score -= 20;
-
-    return score.clamp(0, 100);
+    return scoreConfianceSimulation(resultat!, mults: mults);
   }
 
   // ── Alerte incohérence 7j/30j ★ v10.32 ───────────────────────────────────
