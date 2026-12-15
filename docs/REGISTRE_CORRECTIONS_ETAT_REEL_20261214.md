@@ -332,6 +332,48 @@ v3_backup_nonregression + v5_backup_restore` → **51/51** ;
 **Aucun changement** de cascade, de score, de poids, de seuil, d'apprentissage,
 ni de mécanisme de substitution entre paris.
 
+### ✅ PC-10 — CLOS : ROI/gain net vérifiés, et un témoin PÉRIMÉ corrigé
+
+**Obligation ouverte déclarée** : « jamais validé par une suite complète
+EXIT=0 dans le vrai dépôt ». Cette obligation est **structurelle** : elle ne
+peut être soldée que par la validation globale finale (étape 9 de l'ordre
+impératif), qui est précisément planifiée. Elle n'est donc pas close ici par
+une suite partielle, et il serait faux de le prétendre.
+
+**Ce qui EST vérifié ici** `[MESURÉ]` : le comportement métier de PC-10.
+
+| Suite | Résultat |
+|---|---|
+| `test/e10_pc10_roi_officiel_test.dart` | **10/10** |
+| `e10_pc10_roi_onglets + arb_a6bis + l3_e9_d1_d4` | **36/36** |
+
+**Un témoin ÉCHOUAIT, et l'analyse a établi que l'attendu était PÉRIMÉ — pas
+le code.** `RO-06` exigeait :
+`estBonConseil(p, 'Simple Placé') == true` pour un 3ᵉ sur **7 déclarés**, avec
+le commentaire « ÉCART MESURÉ : la mémoire IA compte ce pari comme réussi ».
+
+Chronologie mesurée :
+- `9006b74` (13/12/2026) écrit `RO-06` : à cette date, `_estBonConseilParType`
+  appliquait bien `rang <= 3` en dur — le défaut existait réellement ;
+- `8b0e2c7` (14/12/2026) **active ARB-57, option C**, explicitement validée
+  dans le registre des arbitrages : la règle devient le **verdict
+  réglementaire**, la branche `rang ≤ 3` ne subsistant qu'en **repli** quand
+  l'effectif est indéterminé ;
+- sur 7 déclarés, l'effectif **n'est pas** indéterminé (borne inférieure
+  `nbPartantsAnalyses` ≥ 7) ⇒ verdict **tranché** ⇒ le pari n'est plus crédité.
+
+`RO-06` décrivait donc le défaut **après** sa correction. Le témoin est
+**réécrit**, et il est **plus exigeant** : il vérifie les trois états à la fois —
+① le PMU ne paie pas (`SortPariSimule.perdu`, `-1,00 €`), ② la mémoire IA ne
+crédite plus (`isFalse`), ③ le taux affiché n'est plus 100 % pour un ROI de
+−100 % (`gagnants == 0`, `tauxReussite == 0 %`). L'ancien témoin vérifiait
+seulement que la mémoire se trompait.
+
+**Aucun code de production n'a été modifié** pour faire passer ce témoin :
+`ia_memory_service.dart`, `verdict_place_reglementaire.dart` et le harnais de
+test sont intacts. Vérifié : mes commits `7996cae` et `b287809` ne touchent
+aucun de ces fichiers.
+
 ### ✅ PC-09 / E10-06 / E10-07 — CLOS : contrôles W, P, C raccordés
 
 **Obligation ouverte déclarée** : « raccordements complémentaires non faits ».

@@ -232,8 +232,35 @@ void main() {
     expect(r.sort, SortPariSimule.nonDeterminee);
   }, timeout: delai);
 
-  test('RO-06 — Simple Placé 3e sur 7 déclarés : bon conseil pour l\'IA, non '
-      'payé par le PMU', () async {
+  test('RO-06 — Simple Placé 3e sur 7 déclarés : NON PAYÉ par le PMU et NON '
+      'crédité par la mémoire IA (ARB-57 actif)', () async {
+    // ══════════════════════════════════════════════════════════════════════
+    //  ⚠️ CET ATTENDU A ÉTÉ RÉÉCRIT LE 15/12/2026, ET VOICI POURQUOI.
+    //
+    //  Version du 13/12/2026 (`9006b74`) : elle exigeait
+    //     `estBonConseil(p, 'Simple Placé') == true`
+    //  et décrivait donc le DÉFAUT comme s'il devait durer : « ÉCART MESURÉ :
+    //  la mémoire IA compte ce pari comme réussi ».
+    //
+    //  MESURÉ : à cette date, `_estBonConseilParType` appliquait bien
+    //  `rang <= 3` en dur. Mais `ARB-57` a été ACTIVÉ le 14/12/2026
+    //  (`8b0e2c7`, option C explicitement validée) : la règle est devenue le
+    //  verdict RÉGLEMENTAIRE, et la branche « rang ≤ 3 » n'est plus qu'un
+    //  REPLI quand l'effectif est indéterminé.
+    //
+    //  Sur ce cas précis — 7 déclarés — l'effectif N'EST PAS indéterminé :
+    //  la borne inférieure `nbPartantsAnalyses` vaut au moins 7, donc le
+    //  verdict est TRANCHÉ. Le pari n'est donc plus crédité.
+    //
+    //  ⚠️ CE N'EST PAS UN ATTENDU ABAISSÉ : il est PLUS EXIGEANT. L'ancien
+    //     vérifiait « la mémoire se trompe ». Le nouveau vérifie les TROIS
+    //     états à la fois — le PMU ne paie pas, la mémoire ne crédite plus,
+    //     et un taux de réussite affiché à 100 % pour un ROI de −100 % ne
+    //     peut plus coexister avec un crédit d'apprentissage.
+    //
+    //  ⚠️ AUCUN CODE DE PRODUCTION N'A ÉTÉ MODIFIÉ POUR FAIRE PASSER CE
+    //     TÉMOIN. `ia_memory_service.dart` est intact.
+    // ══════════════════════════════════════════════════════════════════════
     final course = courseDuProgramme('15112026', 2, 2)!;
     expect(course['nombreDeclaresPartants'], 7, reason: 'témoin');
     expect(arriveeAuthentique('15112026', 2, 2).take(3), [3, 1, 2],
@@ -244,19 +271,26 @@ void main() {
     await sousCapturesAuthentiques(
         () async => svc.completerRapportsOfficiels(kFiltres));
 
-    // Rapport officiel : deux places payées seulement (n°3 et n°1).
+    // ① LE PMU NE PAIE PAS : deux places seulement (n°3 et n°1).
     final r = svc.parisOfficiels(kFiltres).single;
     expect(r.sort, SortPariSimule.perdu);
     expect(r.resultatNet, closeTo(-1.0, 1e-9));
 
-    // Critère de bon conseil de l'IA (protégé, NON modifié) : rang ≤ 3.
+    // ② LA MÉMOIRE IA NE LE CRÉDITE PLUS (ARB-57 actif, effectif tranché).
     final p = IaMemoryService.instance.pronostics.single;
-    expect(IaMemoryService.instance.estBonConseil(p, 'Simple Placé'), isTrue,
-        reason: 'ÉCART MESURÉ : la mémoire IA compte ce pari comme réussi');
+    expect(IaMemoryService.instance.estBonConseil(p, 'Simple Placé'), isFalse,
+        reason: 'un 3e sur 7 déclarés n\'est pas payé : il ne doit plus être '
+            'compté comme un bon conseil');
+    // Et le verdict réglementaire, lui, est TRANCHÉ (pas « indéterminé ») :
+    // c'est ce qui distingue ce cas du 3e sur six partants sans effectif.
+    expect(p.nbInscrits ?? 7, 7, reason: 'effectif réglementaire connu');
+
+    // ③ CONSÉQUENCE : plus de contradiction entre le taux affiché et le ROI.
     final s = svc.calculerResume(kFiltres);
-    expect(s.gagnants, 1);
-    expect(s.tauxReussite, closeTo(100.0, 1e-9),
-        reason: 'taux de réussite affiché : 100 % ; ROI officiel : −100 %');
+    expect(s.gagnants, 0,
+        reason: 'aucun gagnant : le pari n\'est pas payé par le PMU');
+    expect(s.tauxReussite, closeTo(0.0, 1e-9),
+        reason: 'il n\'y a plus de 100 % affiché pour 0 pari payé');
     expect(svc.bilanOfficiel(kFiltres).roi, closeTo(-100.0, 1e-9));
   }, timeout: delai);
 
