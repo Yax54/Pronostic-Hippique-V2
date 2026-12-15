@@ -558,6 +558,24 @@ class ZoneTurfService {
                         (p['typePari'] as String).trim(),
                   ]
                 : null;
+            // ★ ARB-57.3 — `enVente` EST-IL EXPLOITÉ ? MESURE, PUIS DÉCISION.
+            //
+            //  MESURÉ sur les programmes du corpus : sur 2 228 entrées
+            //  `paris[]`, `enVente` vaut `false` 2 228 fois et `true` 0 fois.
+            //  C'est cohérent — une course déjà courue n'est plus en vente.
+            //
+            //  ⚠️ CONSÉQUENCE, ET JE LA DÉCLARE AU LIEU DE LA MASQUER : en
+            //     faire un critère d'ÉLIGIBILITÉ écarterait TOUTES les
+            //     recommandations du corpus (2 228 / 2 228 fermées). Je ne
+            //     l'utilise donc PAS comme filtre.
+            //
+            //  ⚠️ ET IL N'EST PAS CAPTURÉ NON PLUS. Le stocker sans l'exploiter
+            //     produirait un champ mort qui donnerait l'illusion d'une
+            //     donnée prise en compte. L'analyse le signalait déjà
+            //     (`enVenteParPari` jamais utilisé) : je le retire plutôt que
+            //     de le laisser dormir. Il sera introduit le jour où une course
+            //     FUTURE sera réellement disponible pour le mesurer — et pas
+            //     avant, sur la foi d'un champ constant.
             final pariTypes = (c['paris'] as List<dynamic>? ?? [])
                 .map((p) =>
                     (p as Map<String, dynamic>)['typePari'] as String? ?? '')

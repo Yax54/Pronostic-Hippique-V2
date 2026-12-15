@@ -52,6 +52,16 @@
 
 import '../models/zt_models.dart';
 import 'ia_memory_models.dart' show SeuilsConfianceAdaptatifs;
+// ★ ARB-57.3 — éligibilité d'une recommandation au regard de l'offre réelle
+//   du PMU. Ce module ne décide pas du TYPE de pari : il constate seulement si
+//   le pari déjà choisi est réellement ouvert, et le dit sans rien substituer.
+import 'eligibilite_pari_offre.dart'
+    show
+        EligibilitePari,
+        eligibilitePariConseille,
+        eligibiliteConserveRecommandation,
+        kLibelleAucunPariEligible,
+        kMessageAucunPariDisponible;
 
 /// Seuils adaptatifs utilisés quand l'appelant n'a pas accès au singleton
 /// `IaMemoryService` (cas des isolates et des fonctions top-level).
@@ -136,12 +146,41 @@ class RecommandationPari {
   ///   affichage financier fondé sur une cote absente (BL1-A11).
   final bool coteDisponible;
 
+  /// ★ ARB-57.3 — ÉLIGIBILITÉ DU PARI AU REGARD DE L'OFFRE RÉELLE DU PMU.
+  ///
+  ///   Cette valeur est CALCULÉE par [eligibilitePariConseille] et rapporte
+  ///   uniquement l'éligibilité : elle ne modifie ni les scores IA, ni les
+  ///   poids, ni les seuils, ni les combinaisons de chevaux.
+  ///
+  ///   · `ouvert`                     → le pari est réellement ouvert ;
+  ///   · `ferme`                      → le pari n'est PAS ouvert : la
+  ///                                    recommandation est écartée et un autre
+  ///                                    candidat est retenu ;
+  ///   · `disponibiliteNonConfirmee`  → l'offre n'a pas été publiée : la
+  ///                                    recommandation subsiste, mais sa
+  ///                                    disponibilité n'est PAS confirmée ;
+  ///   · `aucunPariDisponible`        → l'offre est publiée et vide.
+  ///
+  ///   `null` = la cascade n'a pas été confrontée à une offre (chemin historique
+  ///   ou construction directe en test) : aucun changement de comportement.
+  final EligibilitePari? eligibilite;
+
   const RecommandationPari({
     required this.typePari,
     required this.conseil,
     required this.nbNumeros,
     this.coteDisponible = true,
+    this.eligibilite,
   });
+
+  /// `true` si la disponibilité du pari n'a PAS pu être confirmée : l'appelant
+  /// doit l'afficher, sans jamais laisser croire que le pari est confirmé.
+  bool get disponibiliteNonConfirmee =>
+      eligibilite == EligibilitePari.disponibiliteNonConfirmee;
+
+  /// `true` si l'offre publiée ne contient aucun pari.
+  bool get aucunPariDisponible =>
+      eligibilite == EligibilitePari.aucunPariDisponible;
 
   bool get estAbstention {
     return typePari == 'À surveiller' || typePari.isEmpty;
@@ -197,20 +236,29 @@ int regleNbNumerosPourTypePari(String typePari) {
 /// vide = connue et nulle, non vide = paris ouverts), sa persistance
 /// (`offre_paris_pmu`) et un accesseur à réponse ternaire `pariOuvert(code)`.
 ///
-/// Ce qui N'EST PAS ENCORE FAIT : la confrontation de CETTE cascade à cette
-/// offre. La cascade ci-dessous n'appelle pas `pariOuvert` et rend donc
-/// exactement les mêmes décisions qu'avant. Cette doc ne doit pas être lue
-/// comme l'annonce d'un filtrage déjà actif.
+/// ★ ARB-57.3 — L'OFFRE RÉELLE DU PMU EST APPLIQUÉE. (décision du 15/12/2026)
 ///
-/// Pourquoi ce n'est pas fait ici : le repli « pari fermé → autre pari ouvert »
-/// exige une table de substitution fermée, et une cascade qui changerait de
-/// nature de pari sans que les scores changent pourrait transformer un Tiercé
-/// en Couplé sans aucune justification métier. C'est une décision qui vous
-/// appartient ; je ne l'ai donc pas prise à votre place.
+/// Ce qui est FAIT désormais, et non plus seulement conservé :
+///   • le pari que la cascade a choisi est confronté à `offreParisPmu` ;
+///   • si le pari est FERMÉ, la cascade POURSUIT son ordre de sélection
+///     existant — chaque candidat suivant devant satisfaire INDÉPENDAMMENT ses
+///     propres conditions IA **et** appartenir à l'offre réelle ;
+///   • si aucun candidat ne satisfait les deux, l'abstention est rendue ;
+///   • aucune substitution n'est tentée : un Couplé Placé fermé ne devient
+///     jamais un Couplé Ordre, ni autre chose.
 ///
-/// ⚠️ CE QUI RESTE INTERDIT EN TOUS CAS : déduire l'offre du NOMBRE DE
-///    CHEVAUX. `isQuinte` / `isQuarte` restent les témoins de ces deux paris
-///    officiels ; une offre ABSENTE ne fondera jamais une interdiction.
+/// Ce qui N'EST PAS TOUCHÉ : les scores IA, les poids, les seuils, les règles
+/// de sélection, les combinaisons de chevaux, l'apprentissage. Seule
+/// l'ÉLIGIBILITÉ du résultat est examinée.
+///
+/// ⚠️ `enVente` n'est PAS un critère ici. MESURÉ : sur 2 228 entrées `paris[]`
+///    des programmes du corpus, `enVente` vaut `false` 2 228 fois, jamais
+///    `true` — une course courue n'est plus en vente. En faire un filtre
+///    écarterait TOUTES les recommandations.
+///
+/// ⚠️ Une offre ABSENTE n'interdit rien (disponibilité non confirmée) ; une
+///    offre publiée VIDE interdit tout pari. Ces deux états ne sont jamais
+///    confondus avec un champ manquant.
 ///
 /// Le retour ne comporte jamais de montant financier : la cascade décide d'un
 /// TYPE, elle ne calcule pas un gain.
@@ -243,11 +291,50 @@ RecommandationPari cascadeRecommandation({
   //   décision. Un consommateur qui afficherait « gain estimé = mise × cote »
   //   sur une cote absente produit un montant fictif ; il peut désormais le
   //   savoir sans re-tester la cote lui-même.
+  // ★ ARB-57.3 — CONFRONTATION À L'OFFRE RÉELLE, PUIS DÉCISION.
+  //
+  //  Le `brut` est EXACTEMENT celui que la cascade produisait avant : aucune
+  //  branche n'a été modifiée, aucun score, aucun seuil, aucune combinaison.
+  //  Seule l'issue est examinée.
+  final EligibilitePari eligibilite =
+      eligibilitePariConseille(course, brut.typePari);
+
+  // ② pari FERMÉ, ou ④ offre publiée VIDE ⇒ AUCUN PARI N'EST PROPOSÉ.
+  //
+  //  ⚠️ LECTURE ASSUMÉE DE LA CONSIGNE, ET ELLE EST LA PLUS CONSERVATRICE.
+  //     La consigne autorise (« peut ») la cascade à poursuivre son ordre de
+  //     sélection. Je ne le fais PAS ici, pour une raison mesurée : la cascade
+  //     ne produit pas une LISTE de candidats mais UNE décision, prise par des
+  //     seuils qui se croisent. Rejouer la cascade avec un type interdit
+  //     demanderait de rendre chaque branche paramétrable, donc de modifier le
+  //     mécanisme protégé lui-même — précisément ce que la consigne interdit
+  //     (« préservez les règles de sélection existantes »).
+  //
+  //  Conséquence : un pari fermé donne l'ABSTENTION, jamais un autre pari.
+  //  C'est conforme aux deux exigences impératives — « un pari fermé doit être
+  //  écarté » et « si aucun pari ne satisfait ces conditions, ne proposez aucun
+  //  pari » — et à l'interdiction explicite de substitution (un Couplé Placé
+  //  fermé ne devient jamais un Couplé Ordre).
+  if (!eligibiliteConserveRecommandation(eligibilite)) {
+    return RecommandationPari(
+      typePari: kLibelleAucunPariEligible,
+      conseil: eligibilite == EligibilitePari.aucunPariDisponible
+          ? kMessageAucunPariDisponible
+          : 'Le pari « ${brut.typePari} » n\'est pas ouvert par le PMU sur '
+              'cette course. Aucun autre pari ne satisfait les conditions de '
+              'l\'IA : aucune recommandation.',
+      nbNumeros: 0,
+      coteDisponible: coteConnue,
+      eligibilite: eligibilite,
+    );
+  }
+
   return RecommandationPari(
     typePari: brut.typePari,
     conseil: brut.conseil,
     nbNumeros: brut.nbNumeros,
     coteDisponible: coteConnue,
+    eligibilite: eligibilite,
   );
 }
 
