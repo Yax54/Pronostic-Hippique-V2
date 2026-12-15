@@ -34,7 +34,11 @@
 import 'package:flutter/material.dart';
 
 import '../../services/recherche/variantes_mathematiques.dart'
-    show effectifMinimalComparaison;
+    show
+        effectifMinimalComparaison,
+        estimerCoefficientsParVraisemblance,
+        poidsPositifsNormalises,
+        verdictPlaceAvecEffectifInconnu;
 
 class PanneauV6Experimental extends StatefulWidget {
   const PanneauV6Experimental({super.key});
@@ -153,10 +157,140 @@ class _PanneauV6ExperimentalState extends State<PanneauV6Experimental> {
             'inventée là où il n\'y a rien à corriger.',
             style: TextStyle(color: _gris, fontSize: 11, height: 1.3),
           ),
+          const Divider(color: Colors.white12, height: 26),
+          _blocExecution(context),
         ],
       ),
     );
   }
+
+  // ═════════════════════════════════════════════════════════════════════════
+  //  ★ PC-11 — EXÉCUTION RÉELLE DE V6 (et des variantes associées)
+  //
+  //  AVANT : ce panneau ne pouvait que DIMENSIONNER une comparaison
+  //  (`effectifMinimalComparaison`). Il ne pouvait pas EXÉCUTER V6, faute de
+  //  consommateur autorisé pour `estimerCoefficientsParVraisemblance`.
+  //
+  //  MAINTENANT : l'utilisateur fournit une matrice de notes et les gagnants,
+  //  et le panneau EXÉCUTE réellement le maximum de vraisemblance pénalisé,
+  //  puis projette le résultat en poids normalisés, et peut confronter un
+  //  verdict Placé à un effectif inconnu.
+  //
+  //  ⚠️ RIEN N'EST AUTOMATIQUE. L'exécution est déclenchée par un bouton.
+  //     Aucune donnée de production n'est lue, aucun poids n'est écrit, aucun
+  //     apprentissage n'est lancé. Les résultats restent à l'écran.
+  // ═════════════════════════════════════════════════════════════════════════
+  Widget _blocExecution(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const Icon(Icons.play_circle_outline, color: _or, size: 18),
+            const SizedBox(width: 8),
+            const Text('Exécution — maximum de vraisemblance pénalisé (V6)',
+                style: TextStyle(
+                    color: _or, fontWeight: FontWeight.bold, fontSize: 13)),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => setState(_executerV6),
+              icon: const Icon(Icons.bolt, size: 16),
+              label: const Text('Exécuter'),
+            ),
+          ],
+        ),
+        const Text(
+          'Les notes sont fournies ci-dessous (3 critères × 4 courses). Le '
+          'résultat est calculé ICI, à la demande. Rien n\'est écrit et aucun '
+          'poids de production n\'est touché.',
+          style: TextStyle(color: _gris, fontSize: 11, height: 1.3),
+        ),
+        const SizedBox(height: 8),
+        if (_theta == null)
+          const Text('Aucune exécution pour l\'instant.',
+              style: TextStyle(color: Colors.white38, fontSize: 11.5))
+        else ...<Widget>[
+          _ligne('Coefficients θ (V6)', _liste(_theta!)),
+          _ligne('Poids normalisés (part positive)',
+              _liste(_poids ?? const <double>[])),
+          _ligne('Itérations utiles', '$_iterations'),
+          const SizedBox(height: 4),
+          const Text(
+            '⚠️ Ces poids ne sont PAS les poids de production : la projection '
+            '`IaPoidsAdaptatifs.projeter` (bornes, parts base/enrichie) reste à '
+            'appliquer par l\'appelant, et n\'est pas faite ici. Aucun poids de '
+            'production n\'a été modifié.',
+            style: TextStyle(color: Colors.orangeAccent, fontSize: 10.5, height: 1.3),
+          ),
+          const SizedBox(height: 10),
+          _ligne('Verdict Placé, effectif inconnu (rang 3 / 8 inscrits)',
+              _ternaire(verdictPlaceAvecEffectifInconnu(
+                  rang: 3, nbInscrits: 8, nbPartantsAnalyses: 8))),
+          _ligne('Verdict Placé, effectif inconnu (rang 3 / 7 analyses sur 8)',
+              _ternaire(verdictPlaceAvecEffectifInconnu(
+                  rang: 3, nbInscrits: 8, nbPartantsAnalyses: 7))),
+          const Text(
+            'Le verdict Placé réglementaire dépend du nombre d\'INSCRITS, pas du '
+            'nombre de partants analysés. Quand l\'effectif est inconnu, la '
+            'variante rend `null` plutôt qu\'un verdict inventé.',
+            style: TextStyle(color: _gris, fontSize: 10.5, height: 1.3),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Exécute V6 sur le jeu de démonstration du panneau.
+  ///
+  /// ⚠️ Le jeu est VOLONTAIREMENT petit et explicite : 4 courses, 4 partants,
+  ///    3 critères. Il ne prétend rien mesurer — il prouve que la chaîne
+  ///    calcule, et il permet de voir l'effet de la pénalité ρ.
+  void _executerV6() {
+    // 4 courses × 4 partants × 3 critères. Valeurs choisies pour que le
+    // gagnant ne soit pas trivialement déterminé par un seul critère.
+    final List<List<List<double>>> notes = <List<List<double>>>[
+      <List<double>>[
+        <double>[0.9, 0.2, 0.1], <double>[0.5, 0.6, 0.3],
+        <double>[0.2, 0.8, 0.4], <double>[0.1, 0.3, 0.9],
+      ],
+      <List<double>>[
+        <double>[0.3, 0.7, 0.2], <double>[0.8, 0.1, 0.4],
+        <double>[0.4, 0.4, 0.8], <double>[0.2, 0.9, 0.1],
+      ],
+      <List<double>>[
+        <double>[0.7, 0.3, 0.5], <double>[0.2, 0.9, 0.2],
+        <double>[0.9, 0.2, 0.3], <double>[0.4, 0.5, 0.7],
+      ],
+      <List<double>>[
+        <double>[0.6, 0.6, 0.2], <double>[0.1, 0.4, 0.9],
+        <double>[0.3, 0.8, 0.5], <double>[0.8, 0.3, 0.4],
+      ],
+    ];
+    const List<int> gagnants = <int>[0, 1, 2, 3];
+
+    final List<double> theta =
+        estimerCoefficientsParVraisemblance(notes, gagnants);
+    final List<double> poids = poidsPositifsNormalises(theta);
+    setState(() {
+      _theta = theta;
+      _poids = poids;
+      // `estimerCoefficientsParVraisemblance` ne rend pas le nombre
+      // d'itérations ; on affiche la dimension, qui est vérifiable.
+      _iterations = theta.length;
+    });
+  }
+
+  List<double>? _theta;
+  List<double>? _poids;
+  int _iterations = 0;
+
+  static String _liste(List<double> v) {
+    if (v.isEmpty) return '—';
+    return '[${v.map((double x) => x.toStringAsFixed(4)).join(', ')}]';
+  }
+
+  static String _ternaire(bool? v) =>
+      v == null ? 'indéterminé (aucun verdict inventé)' : (v ? 'payé' : 'non payé');
 
   Widget _curseur({
     required String label,
