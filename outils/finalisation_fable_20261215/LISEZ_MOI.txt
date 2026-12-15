@@ -1,0 +1,21 @@
+MISSION UNIQUE DE FINALISATION MATHÉMATIQUE — 15/12/2026
+Document principal : docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md
+
+Ce dossier contient les scripts, les journaux et les paramètres cités par le document principal.
+Rien ici n'est branché sur l'application. Rien n'est activé.
+
+Provenance : deux exécutions ont écrit dans ce dossier (voir COORDINATION_b1c2bd0e1108.txt et le §0.2 du document principal).
+  - g40 à g44, g50, g_lib.py, INVENTAIRE_CORPUS_X0_X1.txt, resultats/g*.log, resultats/g_parametres_finaux.json :
+    exécution b1c2bd0e1108.
+  - f40, compléments de f20 et f30, resultats/parametres_recommandes.json, parametres_poids_v6.json,
+    references_plackett_luce.json : autre exécution.
+  - f_lib.py, f10, f30 et le début de f20 : attribution non établie.
+
+Référence des paramètres : resultats/g_parametres_finaux.json.
+
+OBSOLÈTES, à ne pas relancer : f10_fidelite.py, f20_matrice.py (ils appellent une interface de f_lib.py qui n'existe plus).
+
+Journaux f20 / f30 : resultats/f20_confirmation_independante.log et f30_calibration_seuils.log sont des copies partielles
+(15:04) ; les versions complètes sont les fichiers *_complet_1505.log.
+
+Les corpus ne sont pas dans le dépôt : voir INVENTAIRE_CORPUS_X0_X1.txt (empreintes, archive privée).

@@ -597,7 +597,7 @@ constantes n'a été modifiée. `β = 1` et `λ = 0` intacts.
 | A | Fiabilisation données/verdicts : cotes inadmissibles ✅ (RM-05), places payées, non-partants, résultats indéterminés, rangs inexistants, données manquantes, paris indisponibles | 🔄 A partiel |
 | B | Amélioration des 19 critères (V-M3, ELO centré, divergence, vitesse/discipline, record, poids porté, mouvement de cote, moyennes pondérées, normalisation, saturation, redondances) | ⬜ |
 | C | ARB-A11 probabilités calibrées (softmax **β = 0,0620**, distinct du **β = 1** du chantier 56) préparé en isolation | ⬜ |
-| D | V6 par maximum de vraisemblance — **ne pas conclure à sa supériorité sur la seule log-loss** | ⬜ |
+| D | V6 par maximum de vraisemblance — **ne pas conclure à sa supériorité sur la seule log-loss** | 🔎 instruit le 15/12 (fiche D1 de `docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md`) — **non activé, décision de l'utilisateur attendue** |
 | E | Révision des seuils (objectifs atteignables, pas de compensation artificielle) | ⬜ |
 | F | Préservation des connaissances : date de rupture, sauvegarde, version identifiable du modèle, procédure de retour, **un seul moteur d'apprentissage en production** | ⬜ |
 
@@ -653,12 +653,12 @@ reste préservée (2 794 o, droits 600, ignorée par Git, absente de l'historiqu
 
 | # | Objet | État |
 |---|---|---|
-| ARB-A11 | Softmax **β = 0,0620** — préparé, non branché. **Ne jamais confondre avec β = 1 du chantier 56.** | ⬜ |
-| ARB-RM4 | — | ⬜ |
+| ARB-A11 | Softmax **β = 0,0620** — préparé, non branché. **Ne jamais confondre avec β = 1 du chantier 56.** | 🔎 instruit le 15/12 (fiches D2, D3) : β = 0,0620 ne vaut que pour les poids par défaut ; 0,0871 avec les poids V6 — **non activé** |
+| ARB-RM4 | Sept seuils : variable de décision probabiliste, seuil = cible (fiche D4) | 🔎 instruit le 15/12 — **non activé, décision attendue** |
 | ARB-A6 / A6 bis | — | ⬜ |
 | ARB-A7 / A8 | — | ⬜ |
-| ARB-A4 / A5 | — | ⬜ |
-| ARB-RM1 / RM2 / RM3 | — | ⬜ |
+| ARB-A4 / A5 | A5 : libellé et description corrigés, formule inchangée — **conservé en patch, non appliqué sur main** (`outils/arb_a5_patch_20261215/`) ; A4 : `divergence` non redondante (fiche D5, §2) | 🔄 A5 prêt, non appliqué · 🔎 A4 instruit |
+| ARB-RM1 / RM2 / RM3 | RM1 : formule conservée, inversion et règle par discipline rejetées (fiche D5) ; variantes à programmer dans le Laboratoire | 🔎 RM1 instruit le 15/12 · ⬜ RM2, RM3 |
 | ARB-A13 | — | ⬜ |
 
 Les 13 fiches (9 éléments chacune) sont rédigées dans

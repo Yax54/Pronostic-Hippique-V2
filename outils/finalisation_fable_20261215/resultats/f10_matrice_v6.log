@@ -1,0 +1,102 @@
+POPULATION : 2534 courses communes, 30378 partants ; apprentissage 1687 (jours 0-47) ; épreuve 847 (jours 48-71) ; épreuve à cote de référence admissible 787
+  critères dont la note diffère entre O et X1 : forme 47.3 %, victoires 2.3 %, distSpec 28.2 %, elo 44.1 %, divergence 16.2 %, progression 18.7 %
+
+=== 0. FIDÉLITÉ de la reprise du rejeu (référence : 30_apprentissage.log — V0 20.43 % / 2.3199 ; V1 23.49 % / 0.7050 / 2.2208 ; V6 26.33 % / 0.7320 / 2.1336)
+  V0 défauts             épreuve 1er 20.43 % conc 0.6584 log-loss 2.3199
+  V1 actuelle            épreuve 1er 23.49 % conc 0.7050 log-loss 2.2208
+  V6 quotidien projeté   épreuve 1er 26.33 % conc 0.7320 log-loss 2.1336
+
+=== 1. MATRICE — épreuve (847 courses), préquentiel
+A0 défauts, sans apprentissage × historiques   n= 847 | TOP1 20.43 % TOP3 44.98 % TOP5 65.76 % | conc 0.6584 | log-loss 2.3199 Brier 0.07777 ECE 0.69 pt | ROI SG  -21.3 % SP  -18.2 %  β=0.0620
+A  APPRENTISSAGE ACTUEL × critères historiques n= 847 | TOP1 23.49 % TOP3 51.83 % TOP5 71.90 % | conc 0.7050 | log-loss 2.2208 Brier 0.07619 ECE 1.19 pt | ROI SG  -12.7 % SP  -13.6 %  β=0.0527
+B0 défauts, sans apprentissage × corrigés      n= 847 | TOP1 21.13 % TOP3 45.69 % TOP5 66.59 % | conc 0.6621 | log-loss 2.3094 Brier 0.07733 ECE 0.71 pt | ROI SG  -20.5 % SP  -16.0 %  β=0.0624
+B  APPRENTISSAGE ACTUEL × critères corrigés    n= 847 | TOP1 23.73 % TOP3 51.71 % TOP5 72.61 % | conc 0.7038 | log-loss 2.2204 Brier 0.07590 ECE 1.05 pt | ROI SG  -12.1 % SP  -12.1 %  β=0.0521
+C  V6 quotidien projeté × historiques          n= 847 | TOP1 26.33 % TOP3 56.43 % TOP5 75.44 % | conc 0.7320 | log-loss 2.1336 Brier 0.07451 ECE 0.94 pt | ROI SG   -8.9 % SP   -7.7 %  β=0.0807
+D  V6 quotidien projeté × corrigés             n= 847 | TOP1 27.27 % TOP3 57.26 % TOP5 75.91 % | conc 0.7346 | log-loss 2.1289 Brier 0.07430 ECE 0.90 pt | ROI SG   -8.1 % SP   -8.3 %  β=0.0835
+C' V6 coefficients libres × historiques        n= 847 | TOP1 26.21 % TOP3 57.02 % TOP5 75.56 % | conc 0.7368 | log-loss 2.1189 Brier 0.07408 ECE 0.66 pt | ROI SG  -13.0 % SP   -8.3 %  β=0.0871
+D' V6 coefficients libres × corrigés           n= 847 | TOP1 25.62 % TOP3 57.02 % TOP5 74.73 % | conc 0.7357 | log-loss 2.1148 Brier 0.07403 ECE 0.66 pt | ROI SG  -17.1 % SP   -9.8 %  β=0.0861
+C" V6 fenêtre 600 courses × historiques        n= 847 | TOP1 26.33 % TOP3 56.55 % TOP5 75.56 % | conc 0.7293 | log-loss 2.1374 Brier 0.07453 ECE 0.78 pt | ROI SG  -11.1 % SP   -7.9 %  β=0.0806
+D" V6 fenêtre 600 courses × corrigés           n= 847 | TOP1 27.27 % TOP3 56.55 % TOP5 75.44 % | conc 0.7337 | log-loss 2.1369 Brier 0.07454 ECE 0.90 pt | ROI SG   -8.4 % SP   -8.3 %  β=0.0836
+  (TOP3/TOP5 = le GAGNANT est dans les 3/5 premiers du classement ; Brier = moyenne par course de l'erreur quadratique par partant ;
+   ROI = 1 € sur le premier du classement, dividendes officiels Simple Gagnant / Simple Placé ; * = IC 95 % par journées excluant zéro)
+
+  ÉCARTS APPARIÉS (mêmes courses) :
+   Δ critères corrigés, sans apprentissage      | TOP1 +0.708 [-0.520;+1.893]  | TOP3 +0.708 [-0.921;+2.228]  | TOP5 +0.826 [-0.962;+2.644]  | log-loss -0.010 [-0.019;-0.001]* | Brier -0.440 [-0.862;-0.053]* | ROI SG +0.732 [-6.629;+7.420] 
+   Δ critères corrigés, sous l'apprentissage actuel | TOP1 +0.236 [-1.088;+1.693]  | TOP3 -0.118 [-1.418;+1.084]  | TOP5 +0.708 [-0.478;+1.921]  | log-loss -0.000 [-0.007;+0.006]  | Brier -0.293 [-0.672;+0.029]  | ROI SG +0.567 [-4.584;+6.295] 
+   Δ critères corrigés, sous V6                 | TOP1 +0.945 [-0.239;+1.902]  | TOP3 +0.826 [-0.123;+1.885]  | TOP5 +0.472 [-0.274;+1.432]  | log-loss -0.005 [-0.011;+0.001]  | Brier -0.211 [-0.465;+0.018]  | ROI SG +0.826 [-3.449;+4.518] 
+   Δ apprentissage actuel (hist.)               | TOP1 +3.070 [+0.947;+5.142]* | TOP3 +6.848 [+3.377;+10.490]* | TOP5 +6.139 [+3.526;+8.809]* | log-loss -0.099 [-0.119;-0.079]* | Brier -1.572 [-2.060;-1.060]* | ROI SG +8.571 [-4.613;+21.141] 
+   Δ apprentissage actuel (corr.)               | TOP1 +2.597 [+0.331;+4.952]* | TOP3 +6.021 [+3.007;+8.979]* | TOP5 +6.021 [+2.784;+9.256]* | log-loss -0.089 [-0.107;-0.071]* | Brier -1.424 [-1.904;-0.942]* | ROI SG +8.406 [-4.865;+21.852] 
+   Δ V6 − actuel, critères historiques          | TOP1 +2.834 [-0.254;+5.780]  | TOP3 +4.604 [+1.891;+7.242]* | TOP5 +3.542 [+1.297;+5.746]* | log-loss -0.087 [-0.112;-0.061]* | Brier -1.679 [-2.665;-0.597]* | ROI SG +3.754 [-11.888;+17.155] 
+   Δ V6 − actuel, critères corrigés             | TOP1 +3.542 [+0.654;+6.224]* | TOP3 +5.549 [+3.171;+7.886]* | TOP5 +3.306 [+1.196;+5.337]* | log-loss -0.092 [-0.115;-0.067]* | Brier -1.598 [-2.457;-0.725]* | ROI SG +4.014 [-10.641;+17.006] 
+   Δ V6+corrigés − actuel+historiques (total)   | TOP1 +3.778 [+0.583;+6.836]* | TOP3 +5.431 [+2.815;+8.294]* | TOP5 +4.014 [+1.943;+6.064]* | log-loss -0.092 [-0.115;-0.068]* | Brier -1.890 [-2.800;-0.922]* | ROI SG +4.581 [-10.936;+18.107] 
+   Δ coût des bornes de production (corr.)      | TOP1 -1.653 [-3.271;-0.113]* | TOP3 -0.236 [-2.151;+1.489]  | TOP5 -1.181 [-3.071;+0.447]  | log-loss -0.014 [-0.031;+0.005]  | Brier -0.271 [-0.740;+0.294]  | ROI SG -8.996 [-16.341;-1.413]*
+   Δ fenêtre 600 − cumul complet (corr.)        | TOP1 +0.000 [-0.709;+0.779]  | TOP3 -0.708 [-1.683;+0.470]  | TOP5 -0.472 [-1.253;+0.260]  | log-loss +0.008 [+0.002;+0.016]* | Brier +0.240 [+0.070;+0.433]* | ROI SG -0.295 [-3.876;+3.599] 
+   Δ V6 fenêtre 600 − actuel (corr.)            | TOP1 +3.542 [+0.767;+5.994]* | TOP3 +4.841 [+2.357;+7.254]* | TOP5 +2.834 [+0.745;+4.834]* | log-loss -0.084 [-0.106;-0.059]* | Brier -1.358 [-2.185;-0.531]* | ROI SG +3.719 [-10.426;+15.753] 
+
+=== 2. CALIBRATION (« V6 calibré ») — épreuve ; paramètres estimés sur l'apprentissage seul
+  B  APPRENTISSAGE ACTUEL × critères corrigés
+     softmax(β·S), 1 paramètre              log-loss 2.2204 Brier 0.07590 ECE 1.05 pt | 1er du classement : ≤7 n=60 prévu 36.8 % observé 21.7 % ; 8-12 n=374 prévu 29.2 % observé 24.6 % ; ≥13 n=413 prévu 21.3 % observé 23.2 % | β=0.0521
+     β par tranche de champ, 3 paramètres   log-loss 2.2200 Brier 0.07589 ECE 0.97 pt | 1er du classement : ≤7 n=60 prévu 37.1 % observé 21.7 % ; 8-12 n=374 prévu 28.1 % observé 24.6 % ; ≥13 n=413 prévu 22.1 % observé 23.2 % | β=0.0529/0.0498/0.0542
+     β(N)=b0+b1·ln(N/12), 2 paramètres      log-loss 2.2182 Brier 0.07579 ECE 0.86 pt | 1er du classement : ≤7 n=60 prévu 34.4 % observé 21.7 % ; 8-12 n=374 prévu 28.6 % observé 24.6 % ; ≥13 n=413 prévu 22.2 % observé 23.2 % | b0=0.0525 b1=+0.0094
+        Δlog-loss 3 paramètres − 1 paramètre   -0.0004 [-0.0021 ; +0.0013]
+        Δlog-loss 2 paramètres − 1 paramètre   -0.0022 [-0.0044 ; -0.0001]*
+  D  V6 quotidien projeté × corrigés
+     softmax(β·S), 1 paramètre              log-loss 2.1289 Brier 0.07430 ECE 0.90 pt | 1er du classement : ≤7 n=60 prévu 38.8 % observé 26.7 % ; 8-12 n=374 prévu 31.7 % observé 29.1 % ; ≥13 n=413 prévu 24.6 % observé 25.7 % | β=0.0835
+     β par tranche de champ, 3 paramètres   log-loss 2.1286 Brier 0.07429 ECE 0.87 pt | 1er du classement : ≤7 n=60 prévu 39.2 % observé 26.7 % ; 8-12 n=374 prévu 30.2 % observé 29.1 % ; ≥13 n=413 prévu 25.9 % observé 25.7 % | β=0.0849/0.0784/0.0880
+     β(N)=b0+b1·ln(N/12), 2 paramètres      log-loss 2.1259 Brier 0.07417 ECE 0.77 pt | 1er du classement : ≤7 n=60 prévu 35.5 % observé 26.7 % ; 8-12 n=374 prévu 31.0 % observé 29.1 % ; ≥13 n=413 prévu 25.9 % observé 25.7 % | b0=0.0842 b1=+0.0192
+        Δlog-loss 3 paramètres − 1 paramètre   -0.0003 [-0.0026 ; +0.0021]
+        Δlog-loss 2 paramètres − 1 paramètre   -0.0030 [-0.0060 ; -0.0003]*
+  D' V6 coefficients libres × corrigés
+     softmax(β·S), 1 paramètre              log-loss 2.1148 Brier 0.07403 ECE 0.66 pt | 1er du classement : ≤7 n=60 prévu 34.9 % observé 21.7 % ; 8-12 n=374 prévu 28.4 % observé 28.1 % ; ≥13 n=413 prévu 23.1 % observé 24.0 % | β=0.0861
+     β par tranche de champ, 3 paramètres   log-loss 2.1182 Brier 0.07417 ECE 0.71 pt | 1er du classement : ≤7 n=60 prévu 38.5 % observé 21.7 % ; 8-12 n=374 prévu 27.3 % observé 28.1 % ; ≥13 n=413 prévu 23.5 % observé 24.0 % | β=0.1021/0.0816/0.0875
+     β(N)=b0+b1·ln(N/12), 2 paramètres      log-loss 2.1138 Brier 0.07401 ECE 0.57 pt | 1er du classement : ≤7 n=60 prévu 33.7 % observé 21.7 % ; 8-12 n=374 prévu 28.1 % observé 28.1 % ; ≥13 n=413 prévu 23.6 % observé 24.0 % | b0=0.0862 b1=+0.0082
+        Δlog-loss 3 paramètres − 1 paramètre   +0.0033 [+0.0002 ; +0.0069]*
+        Δlog-loss 2 paramètres − 1 paramètre   -0.0010 [-0.0020 ; -0.0000]*
+
+=== 3. MARCHÉ PMU (cote de référence T−30, admissible) et apport de l'IA AU-DELÀ du marché — épreuve à cote admissible
+F  MARCHÉ seul : (1/cote réf.)^γ, γ=1.029      n= 787 | TOP1 27.45 % TOP3 57.94 % TOP5 77.13 % | conc 0.7462 | log-loss 2.0872 Brier 0.07411 ECE 0.58 pt | ROI SG   -9.7 % SP   -8.8 %
+A  APPRENTISSAGE ACTUEL × critères historiques n= 787 | TOP1 24.14 % TOP3 51.72 % TOP5 72.05 % | conc 0.7055 | log-loss 2.2141 Brier 0.07629 ECE 1.17 pt | ROI SG   -9.5 % SP  -12.1 %
+B  APPRENTISSAGE ACTUEL × critères corrigés    n= 787 | TOP1 24.27 % TOP3 51.72 % TOP5 72.55 % | conc 0.7039 | log-loss 2.2132 Brier 0.07596 ECE 1.01 pt | ROI SG   -9.3 % SP  -10.7 %
+C  V6 quotidien projeté × historiques          n= 787 | TOP1 26.81 % TOP3 56.80 % TOP5 75.73 % | conc 0.7337 | log-loss 2.1277 Brier 0.07472 ECE 0.99 pt | ROI SG   -6.4 % SP   -6.5 %
+D  V6 quotidien projeté × corrigés             n= 787 | TOP1 27.70 % TOP3 57.43 % TOP5 76.37 % | conc 0.7365 | log-loss 2.1231 Brier 0.07449 ECE 0.92 pt | ROI SG   -6.0 % SP   -7.4 %
+D' V6 coefficients libres × corrigés           n= 787 | TOP1 25.67 % TOP3 57.05 % TOP5 75.22 % | conc 0.7363 | log-loss 2.1099 Brier 0.07429 ECE 0.62 pt | ROI SG  -16.6 % SP   -9.2 %
+  ÉCARTS APPARIÉS au marché :
+   Δ A − marché                                 | TOP1 -3.304 [-7.134;+0.504]  | TOP3 -6.226 [-10.430;-1.950]* | TOP5 -5.083 [-7.422;-2.557]* | log-loss +0.127 [+0.089;+0.163]* | Brier +2.183 [+0.810;+3.460]* | ROI SG +0.140 [-17.985;+19.041] 
+   Δ B − marché                                 | TOP1 -3.177 [-7.098;+0.864]  | TOP3 -6.226 [-9.799;-2.616]* | TOP5 -4.574 [-6.952;-2.008]* | log-loss +0.126 [+0.087;+0.162]* | Brier +1.851 [+0.536;+3.107]* | ROI SG +0.368 [-18.489;+19.328] 
+   Δ D − marché                                 | TOP1 +0.254 [-2.564;+2.920]  | TOP3 -0.508 [-2.655;+1.766]  | TOP5 -0.762 [-2.107;+0.682]  | log-loss +0.036 [+0.015;+0.055]* | Brier +0.379 [-0.376;+1.176]  | ROI SG +3.698 [-8.698;+15.751] 
+   Δ D7 − marché                                | TOP1 -1.779 [-3.979;+0.370]  | TOP3 -0.889 [-2.925;+1.045]  | TOP5 -1.906 [-3.477;-0.368]* | log-loss +0.023 [+0.008;+0.038]* | Brier +0.178 [-0.330;+0.704]  | ROI SG -6.874 [-17.102;+3.215] 
+G1 marché + score de l'apprentissage actuel (hist.) n= 787 | TOP1 27.45 % TOP3 58.32 % TOP5 76.37 % | conc 0.7458 | log-loss 2.0876 Brier 0.07408 ECE 0.41 pt | ROI SG   -8.2 % SP   -7.2 %
+   Δ …  − marché seul                           | TOP1 +0.000 [-1.160;+1.107]  | TOP3 +0.381 [-0.745;+1.533]  | TOP5 -0.762 [-1.704;+0.125]  | log-loss +0.000 [-0.005;+0.005]  | Brier -0.033 [-0.202;+0.134]  | ROI SG +1.512 [-3.523;+6.482] 
+G2 marché + score de l'apprentissage actuel (corr.) n= 787 | TOP1 27.19 % TOP3 57.81 % TOP5 76.49 % | conc 0.7449 | log-loss 2.0872 Brier 0.07404 ECE 0.37 pt | ROI SG   -9.5 % SP   -8.2 %
+   Δ …  − marché seul                           | TOP1 -0.254 [-1.389;+0.846]  | TOP3 -0.127 [-1.261;+0.932]  | TOP5 -0.635 [-1.432;+0.229]  | log-loss -0.000 [-0.006;+0.005]  | Brier -0.068 [-0.266;+0.121]  | ROI SG +0.216 [-5.039;+5.579] 
+G3 marché + score V6 (corr.)                   n= 787 | TOP1 27.45 % TOP3 57.94 % TOP5 76.37 % | conc 0.7438 | log-loss 2.0870 Brier 0.07407 ECE 0.57 pt | ROI SG   -7.2 % SP   -7.4 %
+   Δ …  − marché seul                           | TOP1 +0.000 [-1.299;+1.200]  | TOP3 +0.000 [-0.889;+0.787]  | TOP5 -0.762 [-1.644;+0.137]  | log-loss -0.000 [-0.006;+0.005]  | Brier -0.045 [-0.238;+0.148]  | ROI SG +2.478 [-3.732;+8.555] 
+G4 marché + 15 critères corrigés hors cote, libres n= 787 | TOP1 26.30 % TOP3 56.42 % TOP5 75.35 % | conc 0.7406 | log-loss 2.0962 Brier 0.07454 ECE 0.77 pt | ROI SG  -13.4 % SP   -7.0 %
+   Δ …  − marché seul                           | TOP1 -1.144 [-3.262;+1.056]  | TOP3 -1.525 [-3.685;+0.615]  | TOP5 -1.779 [-3.347;-0.228]* | log-loss +0.009 [-0.006;+0.024]  | Brier +0.432 [-0.097;+0.991]  | ROI SG -3.685 [-13.893;+7.011] 
+     coefficients G4 (par 10 points de note) : forme -0.033 gains +0.016 record +0.032 constance +0.023 victoires +0.043 discipline -0.020 distSpec +0.005 jockey +0.008 repos +0.042 hippo -0.042 elo +0.246 terrain +0.011 poidsRel +0.013 progression +0.267 placeDepart +0.134
+G5 marché + 15 critères historiques hors cote, libres n= 787 | TOP1 27.06 % TOP3 57.94 % TOP5 75.60 % | conc 0.7429 | log-loss 2.0950 Brier 0.07449 ECE 0.51 pt | ROI SG   -9.1 % SP   -5.7 %
+   Δ …  − marché seul                           | TOP1 -0.381 [-2.413;+1.663]  | TOP3 +0.000 [-1.823;+1.877]  | TOP5 -1.525 [-2.983;+0.000]  | log-loss +0.008 [-0.005;+0.021]  | Brier +0.374 [-0.050;+0.886]  | ROI SG +0.610 [-9.115;+10.653] 
+
+=== 4. COEFFICIENTS V6 (critères corrigés) estimés sur les 2 534 courses, notes/10, ρ=0,01 — et poids projetés de production
+  critère       θ (par 10 pts)   z      poids V6 projeté   poids par défaut projeté   fin de rejeu actuel (corr.)
+  forme          +0.0262     +1.3        6.41 %             21.13 %                  29.81 %
+  gains          +0.0151     +1.6        5.12 %             10.99 %                   4.06 %
+  record         +0.0217     +2.2        3.84 %              8.45 %                   3.05 %
+  cote           +0.3354    +25.7       35.37 %              6.76 %                  40.00 %
+  constance      +0.0143     +0.9        3.84 %              7.61 %                   3.05 %
+  victoires      +0.0392     +2.7        4.13 %              3.38 %                   1.02 %
+  discipline     -0.0123     -0.7        1.28 %              1.69 %                   1.02 %
+  distSpec       -0.0075     -0.6        0.52 %              5.82 %                  12.28 %
+  jockey         +0.0018     +0.1        0.52 %              5.09 %                   0.52 %
+  repos          +0.0339     +3.6        2.92 %              2.18 %                   0.52 %
+  hippo          -0.0143     -0.6        0.52 %              2.91 %                   0.52 %
+  entraineur     -0.0000     -0.0        0.52 %              2.91 %                   0.52 %
+  elo            +0.2298     +2.6       10.00 %              3.64 %                   0.52 %
+  terrain        +0.0110     +0.7        0.95 %              3.64 %                   0.52 %
+  divergence     +0.1314     +9.2        8.00 %              2.91 %                   0.52 %
+  poidsRel       -0.0089     -0.4        0.52 %              2.18 %                   0.52 %
+  progression    +0.2336     +3.7        8.00 %              2.18 %                   0.52 %
+  mouvCote       -0.0000     -0.0        0.52 %              4.36 %                   0.52 %
+  placeDepart    +0.1217     +2.1        7.00 %              2.18 %                   0.52 %
+  critères constants (non estimables) : entraineur, mouvCote
+EXIT=0

@@ -1,0 +1,10 @@
+DEBUT 13:51:15 disque: 1467 Mo libres
+X1 admissible : fichiers IDENTIQUES au corpus d'origine (liés) : 5300 ; DIFFÉRENTS : 0
+X1 PRET 13:52:18 disque: 1361 Mo libres
+X1 FUMEE EXIT=0 13:52:29 lignes=23
+X0 PRET 13:55:38
+X1 EXTRACTION EXIT=0 14:19:14 lignes=2746
+X1 JEU EXIT=0
+{'courses': 2746, 'partants': 33216, 'refAdmissible': 2585}
+courses du manifeste non rendues par le producteur : 0 []
+jours : 75 01102026 -> 14122026

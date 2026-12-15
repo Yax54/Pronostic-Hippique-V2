@@ -1,0 +1,7 @@
+COORDINATION — exécution b1c2bd0e1108 (15/12/2026 15:10 UTC)
+Constat : une AUTRE exécution écrit encore dans ce dossier (f_lib.py modifié à 14:54:42, f20/f30 relancés à 14:54 et 15:04).
+Cette exécution-ci (b1c2bd0e1108) :
+  - ne modifie NI ne relance f_lib.py, f10, f20, f30, f40 ; ne tue aucun processus qu'elle n'a pas lancé ;
+  - travaille uniquement sur g_lib.py (copie figée sha 900eca36…) et des fichiers g4x_* ;
+  - journaux : /home/user/recherche_math/resultats/g4x_*.log.
+Pour éviter deux « documents principaux » : avant d'écrire un rapport dans docs/, vérifier s'il en existe déjà un daté 20261215.

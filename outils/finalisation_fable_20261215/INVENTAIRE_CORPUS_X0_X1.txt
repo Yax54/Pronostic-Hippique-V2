@@ -1,0 +1,35 @@
+INVENTAIRE DES CORPUS — mission de finalisation mathématique — 2026-12-15T15:24:44Z
+Les données elles-mêmes ne sont PAS dans le dépôt. Elles sont dans l'archive privée indiquée en fin de fichier.
+Empreinte d'un dossier = sha256 de la liste triée « sha256  chemin » de ses fichiers (liens suivis).
+
+== corpus_x0
+brut : 4167 fichiers ; 245101261 octets ; empreinte edc568db364e79d93d36afa9a9c7488e82871cf4bc6bf1010dbdae0353626558
+admissible : 4150 fichiers ; 254901722 octets ; empreinte ae427966443180ab1f44e194275a48a4e9b3d486dc2ad5e97cf5f11223ef8220
+rapports : 2044 fichiers ; 8356225 octets ; empreinte bda222ca73bdbcdc08198c5f425733b8841bee61e6b9370ab696e05301aaf6d7
+extraits : 2 fichiers ; 42484203 octets ; empreinte 657fdd93879c1a94f37568b6f9bbfabf4090752bf6a10e9e1702f60716cbefcd
+arrivees.json : e788509e313eb93af8326bc9094222a362526a792136b6ab839f9a3b9435d910
+extraits/jeu.json : 99ed12ae9b4bcf2bdae811bfcbaec28c62d7a1b5329db0e69ca62663114dcd50
+extraits/criteres.jsonl : dc004fbf0d1d98706e468c211553ffa0e0a3e1348a1796a93e9800e540fe3e39 ; 2044 lignes
+jeu.json : 2044 courses ; 23165 partants ; 61 journées ; du 20260801 au 20260930 ; cote de référence admissible : 1999 courses ; cote de référence présente : 23137 partants ; cote finale présente : 23165 partants
+disciplines : ATTELE 966 ; CROSS 6 ; HAIE 96 ; MONTE 168 ; PLAT 753 ; STEEPLECHASE 55
+dividendes officiels : Simple Gagnant présent pour 2044 courses ; Simple Placé pour 2042 courses
+
+== corpus_x1
+brut : 5603 fichiers ; 356534529 octets ; empreinte d7b0707a6276c0d3cb6b28dd66393ae17fc08fdad199140bf1d3948321ca2f75
+admissible : 5568 fichiers ; 367739314 octets ; empreinte 5ff99d3e33f4c8fab40a12796f701326b3696f90888699944ea81e4537539b90
+rapports : 2746 fichiers ; 12377776 octets ; empreinte 99ad7afb3d97f99078fd3df1ba0c8327068c5e736fe34c8e2d6210af8513628a
+extraits : 2 fichiers ; 60769833 octets ; empreinte 0015c548c5474b2c3500c67f1873da0ce113ee3b3133782dd1a8e509839d06a7
+arrivees.json : c92fe347c13a7c88f3423d0bcecbcbd834976b52c46a10cf776b26df8ebfa798
+extraits/jeu.json : ec719cbff54a2ace53022e48df5bf3acce4c1b32059da5e2ec8c107b87de3cef
+extraits/criteres.jsonl : 0c2ff274f405fc8aedc4afcbae488ab64aa4485c10c8c9a8ff06220702e8e191 ; 2746 lignes
+jeu.json : 2746 courses ; 33216 partants ; 75 journées ; du 20261001 au 20261214 ; cote de référence admissible : 2585 courses ; cote de référence présente : 33111 partants ; cote finale présente : 33216 partants
+disciplines : ATTELE 1241 ; CROSS 22 ; HAIE 211 ; MONTE 223 ; PLAT 923 ; STEEPLECHASE 126
+dividendes officiels : Simple Gagnant présent pour 2746 courses ; Simple Placé pour 2746 courses
+
+== ARCHIVE PRIVÉE (hors dépôt, hors GitHub)
+chemin : /home/user/PRIVE_9ddf741/CORPUS_X0_X1_ET_RESULTATS_finalisation_20261215.tar.gz
+taille : 74680348 octets ; sha256 : 1ac9ca4191ab3d20332f73125aa8a95359f73d1aedfc9eb8d10702f7de523eab
+contenu : corpus_x0/{brut,rapports,arrivees.json,extraits} ; corpus_x1/{brut,rapports,arrivees.json,extraits} (liens résolus) ; resultats/ (journaux, .npy) ; EMPREINTES_PAR_FICHIER_X0_X1.txt
+non inclus (régénérable par les scripts 02 et 03 depuis brut) : corpus_x0/admissible, corpus_x1/admissible
+archive scientifique antérieure, inchangée : RECUP_PRIVEE_hors_GitHub_9ddf741.tar.gz ; sha256 40bab1e9d7c31b72e51caa1a62f6c2ed0f6f485cc57922670268a1206ad2da60
+espace disque libre après archivage : 699M

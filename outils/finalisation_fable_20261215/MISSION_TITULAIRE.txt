@@ -1,0 +1,5 @@
+TITULAIRE UNIQUE de la « MISSION UNIQUE DE FINALISATION MATHÉMATIQUE » (consigne utilisateur du 15/12/2026).
+Marqueur posé le 15/12/2026 14:50:22 UTC par l'exécution d'identifiant b1c2bd0e1108.
+Toute AUTRE exécution doit cesser d'écrire dans ce dossier, dans docs/ et dans /home/user/recherche_math/resultats.
+Les fichiers f_lib.py, f10_matrice_v6.py, f20_confirmation_independante.py, f30_calibration_seuils.py et leurs
+journaux sont PRÉSERVÉS tels quels. Le titulaire travaille sur une copie figée (g_lib.py) et des fichiers g4x_*.

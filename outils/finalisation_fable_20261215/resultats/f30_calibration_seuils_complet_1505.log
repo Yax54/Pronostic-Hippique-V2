@@ -1,0 +1,169 @@
+=== 1. TEMPÉRATURE β de la probabilité de victoire p = softmax(β·S), S = score aux poids V6 projetés
+  β estimé DANS l'échantillon (X1, poids estimés sur les mêmes courses) : 0.0871   ← optimiste par construction
+  β estimé HORS échantillon (X1, validation croisée 5 blocs de journées) : 0.0871   ← valeur à retenir
+  β qui aurait été optimal sur X0 (connu après coup, NON utilisé)          : 0.0881
+  X0, β dans l'échantillon 0.0871              log-loss 2.0241 ECE 1.06 pt | 1er : prévu 30.8 % observé 26.4 % | par champ prévu→observé : ≤7 41.1→33.9 ; 8-12 32.0→28.2 ; ≥13 25.8→21.3
+  X0, β hors échantillon 0.0871                log-loss 2.0241 ECE 1.07 pt | 1er : prévu 30.8 % observé 26.4 % | par champ prévu→observé : ≤7 41.1→33.9 ; 8-12 32.0→28.2 ; ≥13 25.8→21.3
+  X0, β optimal a posteriori 0.0881            log-loss 2.0241 ECE 1.07 pt | 1er : prévu 31.1 % observé 26.4 % | par champ prévu→observé : ≤7 41.4→33.9 ; 8-12 32.3→28.2 ; ≥13 26.1→21.3
+  Δlog-loss sur X0 (β hors échantillon − β dans l'échantillon) : +0.0000 [-0.0000 ; +0.0000]
+
+=== 2. LE MODÈLE DE PLACKETT-LUCE (Harville) EST-IL JUSTIFIÉ ? — probabilité simulée contre fréquence observée
+  recalage logit(P) = a + b·logit(P_PL) estimé sur X1 hors échantillon ; (a, b) = (0, 1) signifierait un modèle exact
+  Simple Gagnant : le 1er IA gagne                                               a=-0.276 b=0.778 | X0 : observé 26.3 % ; PL brut prévu 30.8 % (ECE 4.50 pt) ; recalé prévu 28.7 % (ECE 3.24 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 18.9→13.7 ; 23.3→21.0 ; 27.1→27.9 ; 32.0→26.4 ; 42.5→42.6
+  Simple Placé / Gagnant+Placé : le 1er IA est PAYÉ au Placé (dividende officiel a=-0.221 b=0.590 | X0 : observé 56.5 % ; PL brut prévu 67.9 % (ECE 11.41 pt) ; recalé prévu 56.7 % (ECE 1.96 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 43.4→41.1 ; 49.9→51.8 ; 55.4→55.4 ; 61.7→61.8 ; 73.3→72.5
+  Couplé Gagnant : les 2 premiers IA aux 2 premières places                      a=-0.547 b=0.840 | X0 : observé 13.6 % ; PL brut prévu 15.7 % (ECE 3.26 pt) ; recalé prévu 12.3 % (ECE 2.63 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 5.4→6.1 ; 8.1→8.6 ; 10.7→13.0 ; 14.1→13.4 ; 23.1→27.0
+  Couplé Placé : les 2 premiers IA dans les 3 premiers                           a=-0.683 b=0.652 | X0 : observé 27.5 % ; PL brut prévu 35.4 % (ECE 7.91 pt) ; recalé prévu 25.8 % (ECE 3.20 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 14.7→13.2 ; 19.6→21.0 ; 23.8→24.9 ; 29.1→29.3 ; 42.0→49.3
+  Tiercé, critère de l'application : ≥ 2 des 3 premiers IA dans les 3 premiers   a=-0.318 b=0.766 | X0 : observé 52.0 % ; PL brut prévu 58.4 % (ECE 7.00 pt) ; recalé prévu 49.9 % (ECE 3.82 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 30.8→27.9 ; 39.9→43.0 ; 47.7→53.3 ; 56.8→57.9 ; 74.2→77.9
+  Trio/Tiercé désordre RÉEL : les 3 premiers IA dans les 3 premiers              a=-0.922 b=0.764 | X0 : observé 7.4 % ; PL brut prévu 10.8 % (ECE 3.40 pt) ; recalé prévu 7.2 % (ECE 1.67 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 2.6→1.5 ; 4.1→4.2 ; 5.7→5.4 ; 8.2→6.8 ; 15.7→19.4
+  Quarté+, critère de l'application : ≥ 3 des 4 premiers IA dans les 4 premiers  a=-0.574 b=0.766 | X0 : observé 41.2 % ; PL brut prévu 50.4 % (ECE 9.21 pt) ; recalé prévu 38.6 % (ECE 4.84 pt)
+        X0 par quintile de P recalée, prévu→observé (%) : 18.8→16.1 ; 26.8→31.6 ; 34.0→38.0 ; 44.6→45.6 ; 69.0→74.8
+
+=== 3. SEUILS : règle ACTUELLE (score affiché du 1er, seuils par défaut) contre règle PROPOSÉE (P_B recalée ≥ τ_B), à COUVERTURE IDENTIQUE
+  τ_B est fixé sur X1 de sorte que la règle proposée retienne LA MÊME PART de courses que la règle actuelle sur X1 ; il est appliqué FIGÉ à X0.
+  actuel = apprentissage actuel (préquentiel) + score affiché ; proposé = poids V6 (figés de X1 sur X0) + probabilité recalée. Réussite = critère de l'application.
+  Simple Gagnant  cible actuelle 30 % | règle actuelle (score ≥ 80 et cote ≤ 8)
+      X1 : actuelle  81.2 % des courses, réussite  27.3 % | proposée τ=0.204 :  81.2 % des courses, réussite  30.6 %
+      X0 : actuelle  80.3 % des courses, réussite  26.0 %, ROI officiel  -16.1 % (n=1641) | proposée  84.7 % des courses, réussite  28.8 %, ROI officiel  -17.6 % (n=1732) | Δréussite +2.8 pts [+1.2 ; +4.3]*
+  Gagnant+Placé   cible actuelle 35 % | règle actuelle (score ≥ 50, cote connue)
+      X1 : actuelle  99.9 % des courses, réussite  51.9 % | proposée τ=0.330 :  99.9 % des courses, réussite  55.8 %
+      X0 : actuelle 100.0 % des courses, réussite  52.7 %, ROI officiel  -14.0 % (n=2041) | proposée  99.8 % des courses, réussite  56.6 %, ROI officiel  -14.0 % (n=2040) | Δréussite +3.9 pts [+2.1 ; +5.7]*
+  Simple Placé    cible actuelle 50 % | règle actuelle (score ≥ 65)
+      X1 : actuelle 100.0 % des courses, réussite  51.8 % | proposée τ=0.321 : 100.0 % des courses, réussite  55.8 %
+      X0 : actuelle 100.0 % des courses, réussite  52.7 %, ROI officiel  -10.2 % (n=2042) | proposée  99.9 % des courses, réussite  56.5 %, ROI officiel   -7.4 % (n=2041) | Δréussite +3.9 pts [+2.1 ; +5.7]*
+  Couplé Gagnant  cible actuelle 35 % | règle actuelle (équilibre et score ≥ 75)
+      X1 : actuelle  53.6 % des courses, réussite   8.9 % | proposée τ=0.093 :  53.6 % des courses, réussite  15.5 %
+      X0 : actuelle  54.6 % des courses, réussite   9.7 %, ROI officiel  -20.5 % (n=1027) | proposée  59.8 % des courses, réussite  17.8 %, ROI officiel  -10.2 % (n=1016) | Δréussite +8.2 pts [+6.1 ; +10.2]*
+  Couplé Placé    cible actuelle 45 % | règle actuelle (équilibre et score ≥ 60)
+      X1 : actuelle  54.1 % des courses, réussite  20.1 % | proposée τ=0.214 :  54.1 % des courses, réussite  30.8 %
+      X0 : actuelle  55.8 % des courses, réussite  21.6 %, ROI officiel  -21.8 % (n=1033) | proposée  61.0 % des courses, réussite  34.3 %, ROI officiel  -10.4 % (n=1038) | Δréussite +12.7 pts [+9.8 ; +15.6]*
+  Tiercé          cible actuelle 40 % | règle actuelle (score ≥ 35)
+      X1 : actuelle 100.0 % des courses, réussite  42.1 % | proposée τ=0.000 : 100.0 % des courses, réussite  47.1 %
+      X0 : actuelle 100.0 % des courses, réussite  44.6 %, ROI officiel  -35.5 % (n=1773) | proposée 100.0 % des courses, réussite  52.0 %, ROI officiel  -42.6 % (n=1773) | Δréussite +7.4 pts [+5.6 ; +9.4]*
+
+=== 4. OBJECTIFS DE RÉUSSITE RÉALISTES — règle proposée, seuil τ fixé sur X1 pour retenir c % des courses, appliqué figé à X0
+  lecture : « c % → taux de réussite observé sur X0 [dividende officiel moyen quand payé ; ROI officiel] »
+  Simple Gagnant  100 % → 26.3 % [3.01 ; -21 %] |  75 % → 29.6 % [2.77 ; -18 %] |  50 % → 33.0 % [2.53 ; -16 %] |  25 % → 39.3 % [2.20 ; -14 %] |  10 % → 49.0 % [1.86 ; -9 %]
+      cible actuelle 30 % : ATTEIGNABLE : τ=0.192 retient 87.4 % des courses de X1 ; sur X0 : 89.7 % des courses, réussite 28.0 %
+  Gagnant+Placé   100 % → 56.5 % [1.52 ; -14 %] |  75 % → 60.7 % [1.44 ; -12 %] |  50 % → 64.0 % [1.40 ; -10 %] |  25 % → 69.2 % [1.27 ; -12 %] |  10 % → 76.1 % [1.22 ; -7 %]
+      cible actuelle 35 % : ATTEIGNABLE : τ=0.321 retient 100.0 % des courses de X1 ; sur X0 : 99.9 % des courses, réussite 56.5 %
+  Simple Placé    100 % → 56.5 % [1.64 ; -7 %] |  75 % → 60.7 % [1.54 ; -7 %] |  50 % → 64.0 % [1.45 ; -7 %] |  25 % → 69.2 % [1.35 ; -7 %] |  10 % → 76.1 % [1.27 ; -4 %]
+      cible actuelle 50 % : ATTEIGNABLE : τ=0.321 retient 100.0 % des courses de X1 ; sur X0 : 99.9 % des courses, réussite 56.5 %
+  Couplé Gagnant  100 % → 13.6 % [7.05 ; -13 %] |  75 % → 15.5 % [6.37 ; -9 %] |  50 % → 18.4 % [5.34 ; -9 %] |  25 % → 22.4 % [3.94 ; -16 %] |  10 % → 29.1 % [3.39 ; +1 %]
+      cible actuelle 35 % : HORS D'ATTEINTE sur X1 (aucun seuil retenant ≥ 100 courses n'atteint 35 %) ; maximum observé avec ≥ 100 courses : 28.2 %
+  Couplé Placé    100 % → 27.5 % [3.67 ; -9 %] |  75 % → 31.0 % [3.32 ; -7 %] |  50 % → 35.3 % [2.88 ; -9 %] |  25 % → 41.8 % [2.38 ; -11 %] |  10 % → 54.9 % [2.12 ; +8 %]
+      cible actuelle 45 % : ATTEIGNABLE : τ=0.419 retient 6.0 % des courses de X1 ; sur X0 : 7.0 % des courses, réussite 58.3 %
+  Tiercé          100 % → 52.0 % [9.60 ; -43 %] |  75 % → 57.6 % [9.03 ; -35 %] |  50 % → 62.9 % [7.94 ; -32 %] |  25 % → 72.2 % [5.68 ; -30 %] |  10 % → 81.4 % [4.02 ; -30 %]
+      cible actuelle 40 % : ATTEIGNABLE : τ=0.161 retient 100.0 % des courses de X1 ; sur X0 : 100.0 % des courses, réussite 52.0 %
+  Quarté+         100 % → 41.2 % |  75 % → 46.5 % |  50 % → 52.8 % |  25 % → 66.3 % |  10 % → 84.7 %
+      cible actuelle 35 % : ATTEIGNABLE : τ=0.084 retient 100.0 % des courses de X1 ; sur X0 : 99.8 % des courses, réussite 41.2 %
+
+=== 5. PARAMÈTRES NUMÉRIQUES À REPRENDRE (tous estimés sur X1 hors échantillon)
+  β = 0.0871 (probabilité de victoire) ; domaine de validité : poids V6 projetés, notes 0-100, champs de 4 à 20 partants
+  recalage SG   a = -0.2761  b = 0.7779
+  recalage SP   a = -0.2214  b = 0.5903
+  recalage CG   a = -0.5472  b = 0.8403
+  recalage CP   a = -0.6825  b = 0.6521
+  recalage T3   a = -0.3182  b = 0.7657
+  recalage T3x  a = -0.9219  b = 0.7639
+  recalage Q4   a = -0.5743  b = 0.7663
+  Simple Gagnant  seuil τ = 0.204 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 30.6 % ; part de courses retenues = 81.2 %
+  Gagnant+Placé   seuil τ = 0.330 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 55.8 % ; part de courses retenues = 99.9 %
+  Simple Placé    seuil τ = 0.321 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 55.8 % ; part de courses retenues = 100.0 %
+  Couplé Gagnant  seuil τ = 0.093 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 15.5 % ; part de courses retenues = 53.6 %
+  Couplé Placé    seuil τ = 0.214 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 30.8 % ; part de courses retenues = 54.1 %
+  Tiercé          seuil τ = 0.000 (probabilité recalée minimale) ; taux de réussite attendu à ce seuil (X1) = 47.1 % ; part de courses retenues = 100.0 %
+
+=== 6. RENDEMENT OFFICIEL DES SÉLECTIONS LES PLUS STRICTES sur X0 — IC 95 % par journées (un ROI ponctuel positif sans intervalle ne prouve rien)
+  Simple Gagnant  50 % : n=1078 ROI  -16.4 % [ -24.0 ;   -8.9] | 25 % : n= 560 ROI  -13.6 % [ -23.2 ;   -3.8] | 10 % : n= 243 ROI   -9.0 % [ -20.8 ;   +2.9]
+  Gagnant+Placé   50 % : n=1088 ROI  -10.5 % [ -15.0 ;   -6.0] | 25 % : n= 559 ROI  -12.2 % [ -18.8 ;   -5.4] | 10 % : n= 247 ROI   -6.8 % [ -15.2 ;   +1.6]
+  Simple Placé    50 % : n=1088 ROI   -6.9 % [ -10.6 ;   -3.5] | 25 % : n= 559 ROI   -6.9 % [ -12.8 ;   -1.3] | 10 % : n= 247 ROI   -3.6 % [  -9.6 ;   +2.8]
+  Couplé Gagnant  50 % : n= 933 ROI   -9.0 % [ -23.4 ;   +7.0] | 25 % : n= 435 ROI  -15.8 % [ -32.3 ;   +1.3] | 10 % : n= 134 ROI   +1.3 % [ -25.7 ;  +28.6]
+  Couplé Placé    50 % : n= 955 ROI   -8.7 % [ -18.5 ;   +1.1] | 25 % : n= 436 ROI  -11.4 % [ -23.8 ;   +0.6] | 10 % : n= 129 ROI   +8.3 % [ -11.9 ;  +28.0]
+  Tiercé          50 % : n= 986 ROI  -31.5 % [ -48.2 ;   -9.8] | 25 % : n= 427 ROI  -29.5 % [ -48.0 ;   -9.2] | 10 % : n= 115 ROI  -30.1 % [ -55.6 ;   -4.3]
+
+=== 7. LA VARIABLE DE DÉCISION, ISOLÉE DU CHANGEMENT DE POIDS — seuil fixé sur X1 pour retenir c % des courses, appliqué FIGÉ à X0
+  une variable de décision utile doit faire MONTER le taux de réussite quand on devient plus sélectif
+  — le 1er GAGNE
+    PRODUCTION : apprentissage actuel, score AFFICHÉ du 1er    100 % → 23.9 % (n=2044) ;  75 % → 25.6 % (n=1398) ;  50 % → 27.4 % (n= 871) ;  25 % → 32.1 % (n= 442) ;  10 % → 31.6 % (n= 177) | corrélation de rang variable/réussite +0.080
+    apprentissage actuel, PROBABILITÉ du 1er (β=0.0515)        100 % → 23.9 % (n=2044) ;  75 % → 26.0 % (n=1605) ;  50 % → 29.6 % (n=1130) ;  25 % → 36.5 % (n= 581) ;  10 % → 40.4 % (n= 245) | corrélation de rang variable/réussite +0.187
+    poids V6, score AFFICHÉ du 1er                             100 % → 26.3 % (n=2044) ;  75 % → 27.7 % (n=1402) ;  50 % → 23.9 % (n= 800) ;  25 % → 27.6 % (n= 387) ;  10 % → 34.5 % (n= 148) | corrélation de rang variable/réussite +0.020
+    PROPOSÉ : poids V6, PROBABILITÉ du 1er (β=0.0871)          100 % → 26.3 % (n=2044) ;  75 % → 29.6 % (n=1603) ;  50 % → 32.9 % (n=1082) ;  25 % → 39.9 % (n= 549) ;  10 % → 49.8 % (n= 241) | corrélation de rang variable/réussite +0.214
+  — le 1er est PAYÉ au Simple Placé
+    PRODUCTION : apprentissage actuel, score AFFICHÉ du 1er    100 % → 52.7 % (n=2044) ;  75 % → 53.7 % (n=1398) ;  50 % → 55.5 % (n= 871) ;  25 % → 58.8 % (n= 442) ;  10 % → 59.3 % (n= 177) | corrélation de rang variable/réussite +0.048
+    apprentissage actuel, PROBABILITÉ du 1er (β=0.0515)        100 % → 52.7 % (n=2044) ;  75 % → 56.5 % (n=1605) ;  50 % → 60.7 % (n=1130) ;  25 % → 66.4 % (n= 581) ;  10 % → 66.5 % (n= 245) | corrélation de rang variable/réussite +0.203
+    poids V6, score AFFICHÉ du 1er                             100 % → 56.5 % (n=2044) ;  75 % → 57.2 % (n=1402) ;  50 % → 51.7 % (n= 800) ;  25 % → 59.2 % (n= 387) ;  10 % → 61.5 % (n= 148) | corrélation de rang variable/réussite -0.004
+    PROPOSÉ : poids V6, PROBABILITÉ du 1er (β=0.0871)          100 % → 56.5 % (n=2044) ;  75 % → 60.3 % (n=1603) ;  50 % → 63.6 % (n=1082) ;  25 % → 68.1 % (n= 549) ;  10 % → 73.9 % (n= 241) | corrélation de rang variable/réussite +0.197
+
+=== 8. CONTRÔLES
+  β dans l'échantillon 0.087143 ; hors échantillon 0.087072 ; écart maximal d'un poids projeté entre les 5 blocs et l'estimation complète : 1.652 point (la projection dans les bornes rend les poids presque insensibles au bloc retiré)
+  critères au PLAFOND de leur borne après projection : elo (10 %), divergence (8 %), progression (8 %), placeDepart (7 %) | au PLANCHER : 
+  part de base / part enrichie après projection : 60.0 % / 40.0 % (borne de la part enrichie : [18 ; 40] %)
+
+=== 9. LA CASCADE RÉELLE (un seul pari conseillé par course) — X0, dividendes officiels
+  reprise de `_cascadeBrut` (recommandation_pari_service.dart) : branches Quinté+/Quarté+ officielles, puis cascade ordinaire. La branche « classique sans
+  multiple » (Groupes de plat ≥ 80 000 €) n'est pas reprise : ces courses passent par la cascade ordinaire. Tiercé : dividende du Trio (même événement).
+  PRODUCTION ACTUELLE : apprentissage actuel + score affiché + seuils par défaut (80 / 50 / 65 / 75 / 60 / 35)
+    Simple Gagnant   790 courses (38.6 %) ; réussite (critère de l'application)  30.3 % pour une cible de 30 % ; PAYÉ  30.3 % ; ROI officiel  -16.5 % [ -27.6 ;   -5.2] (n=790)
+    Gagnant+Placé     49 courses ( 2.4 %) ; réussite (critère de l'application)  34.7 % pour une cible de 35 % ; PAYÉ  34.7 % ; ROI officiel  -12.3 % [ -55.9 ;  +45.7] (n=49)
+    Simple Placé      42 courses ( 2.1 %) ; réussite (critère de l'application)  54.8 % pour une cible de 50 % ; PAYÉ  56.1 % ; ROI officiel   +3.2 % [ -23.5 ;  +35.9] (n=41)
+    Couplé Gagnant  1079 courses (52.8 %) ; réussite (critère de l'application)   9.9 % pour une cible de 35 % ; PAYÉ   9.7 % ; ROI officiel  -18.4 % [ -38.3 ;   +3.7] (n=989)
+    Couplé Placé      23 courses ( 1.1 %) ; réussite (critère de l'application)  30.4 % pour une cible de 45 %
+    Tiercé             3 courses ( 0.1 %) ; réussite (critère de l'application)  33.3 % pour une cible de 40 %
+    Quarté+            4 courses ( 0.2 %) ; réussite (critère de l'application)  50.0 % pour une cible de 35 %
+    Quinté+           54 courses ( 2.6 %) ; réussite (critère de l'application)  11.1 % pour une cible de 40 %
+    → un pari est conseillé dans 100.0 % des courses (abstention 0.0 %) ; réussite d'ensemble 19.7 %
+  POIDS V6 SEULS : poids V6 figés + score affiché + mêmes seuils (la variable de décision n'est pas changée)
+    Simple Gagnant   835 courses (40.9 %) ; réussite (critère de l'application)  31.5 % pour une cible de 30 % ; PAYÉ  31.5 % ; ROI officiel  -19.1 % [ -28.1 ;   -9.8] (n=835)
+    Gagnant+Placé      1 courses ( 0.0 %) ; réussite (critère de l'application)   0.0 % pour une cible de 35 %
+    Simple Placé      23 courses ( 1.1 %) ; réussite (critère de l'application)  69.6 % pour une cible de 50 %
+    Couplé Gagnant  1109 courses (54.3 %) ; réussite (critère de l'application)  13.1 % pour une cible de 35 % ; PAYÉ  12.4 % ; ROI officiel   -8.9 % [ -24.3 ;   +7.7] (n=1005)
+    Couplé Placé      15 courses ( 0.7 %) ; réussite (critère de l'application)  53.3 % pour une cible de 45 %
+    Tiercé          jamais conseillé
+    Quarté+           14 courses ( 0.7 %) ; réussite (critère de l'application)  28.6 % pour une cible de 35 %
+    Quinté+           47 courses ( 2.3 %) ; réussite (critère de l'application)  14.9 % pour une cible de 40 %
+    → un pari est conseillé dans 100.0 % des courses (abstention 0.0 %) ; réussite d'ensemble 21.7 %
+  PROPOSÉ : poids V6 figés + probabilité recalée + seuils à fréquence égale (0.204 / 0.330 / 0.321 / 0.093 / 0.214 / 0.000)
+    Simple Gagnant  1023 courses (50.0 %) ; réussite (critère de l'application)  29.8 % pour une cible de 30 % ; PAYÉ  29.8 % ; ROI officiel  -19.5 % [ -28.5 ;   -9.8] (n=1023)
+    Gagnant+Placé      2 courses ( 0.1 %) ; réussite (critère de l'application)   0.0 % pour une cible de 35 %
+    Simple Placé     289 courses (14.1 %) ; réussite (critère de l'application)  40.8 % pour une cible de 50 % ; PAYÉ  40.8 % ; ROI officiel   -9.8 % [ -24.5 ;   +3.9] (n=289)
+    Couplé Gagnant   632 courses (30.9 %) ; réussite (critère de l'application)  17.2 % pour une cible de 35 % ; PAYÉ  17.1 % ; ROI officiel   -4.8 % [ -22.0 ;  +13.2] (n=516)
+    Couplé Placé      36 courses ( 1.8 %) ; réussite (critère de l'application)  19.4 % pour une cible de 45 % ; PAYÉ  20.0 % ; ROI officiel  -26.3 % [ -75.5 ;  +27.7] (n=35)
+    Tiercé             1 courses ( 0.0 %) ; réussite (critère de l'application)   0.0 % pour une cible de 40 %
+    Quarté+           14 courses ( 0.7 %) ; réussite (critère de l'application)  28.6 % pour une cible de 35 %
+    Quinté+           47 courses ( 2.3 %) ; réussite (critère de l'application)  14.9 % pour une cible de 40 %
+    → un pari est conseillé dans 100.0 % des courses (abstention 0.0 %) ; réussite d'ensemble 26.9 %
+
+=== 10. ESPÉRANCE DE RENDEMENT p·cote − 1 (cote de référence d'avant course) CONTRE RENDEMENT OFFICIEL — X0, courses à cote admissible
+  la question : un pari dont l'espérance CALCULÉE est positive rapporte-t-il ? (Simple Gagnant, 1 € par cheval, dividende officiel)
+  p = softmax(β·score), poids PAR DÉFAUT (ce que calcule aujourd'hui le diagnostic PC-21)
+    espérance calculée [-1.0 ; -0.5[ : n= 3081 ; p moyenne  7.6 % ; gagne 18.3 % ; cote moyenne   6.6 ; RENDEMENT OFFICIEL   -9.3 % [ -16.9 ;   -1.8]
+    espérance calculée [-0.5 ; -0.2[ : n= 4702 ; p moyenne  9.0 % ; gagne 12.1 % ; cote moyenne  10.9 ; RENDEMENT OFFICIEL   -9.8 % [ -18.8 ;   -0.5]
+    espérance calculée [-0.2 ; +0.0[ : n= 2997 ; p moyenne  9.3 % ; gagne  9.1 % ; cote moyenne  14.5 ; RENDEMENT OFFICIEL  -27.9 % [ -38.4 ;  -16.6]
+    espérance calculée [+0.0 ; +0.2[ : n= 2325 ; p moyenne  9.7 % ; gagne  9.3 % ; cote moyenne  17.1 ; RENDEMENT OFFICIEL   -6.6 % [ -20.0 ;   +9.0]
+    espérance calculée [+0.2 ; +0.5[ : n= 2658 ; p moyenne  9.6 % ; gagne  6.2 % ; cote moyenne  21.3 ; RENDEMENT OFFICIEL  -21.6 % [ -37.5 ;   -4.5]
+    espérance calculée [+0.5 ; +9.9[ : n= 6862 ; p moyenne  8.5 % ; gagne  3.1 % ; cote moyenne  50.0 ; RENDEMENT OFFICIEL  -37.5 % [ -49.6 ;  -24.4]
+  p = softmax(β·score), poids V6
+    espérance calculée [-1.0 ; -0.5[ : n=  755 ; p moyenne  4.9 % ; gagne  8.3 % ; cote moyenne  14.0 ; RENDEMENT OFFICIEL  -21.7 % [ -45.1 ;   +3.6]
+    espérance calculée [-0.5 ; -0.2[ : n= 8513 ; p moyenne  7.4 % ; gagne  8.7 % ; cote moyenne  14.8 ; RENDEMENT OFFICIEL  -18.9 % [ -25.9 ;  -12.1]
+    espérance calculée [-0.2 ; +0.0[ : n= 6123 ; p moyenne 10.4 % ; gagne 10.4 % ; cote moyenne  16.4 ; RENDEMENT OFFICIEL  -16.6 % [ -25.8 ;   -7.4]
+    espérance calculée [+0.0 ; +0.2[ : n= 3402 ; p moyenne 11.8 % ; gagne 10.5 % ; cote moyenne  20.9 ; RENDEMENT OFFICIEL  -20.8 % [ -34.9 ;   -6.6]
+    espérance calculée [+0.2 ; +0.5[ : n= 1926 ; p moyenne 10.7 % ; gagne  8.9 % ; cote moyenne  33.5 ; RENDEMENT OFFICIEL  -18.2 % [ -38.5 ;   +3.7]
+    espérance calculée [+0.5 ; +9.9[ : n= 1906 ; p moyenne  4.6 % ; gagne  1.7 % ; cote moyenne  95.4 ; RENDEMENT OFFICIEL  -54.4 % [ -76.8 ;  -28.0]
+  p = marché normalisé (1/cote)^γ : témoin, espérance ≤ 0 par construction
+    espérance calculée [-1.0 ; -0.5[ : n=0 (trop peu)
+    espérance calculée [-0.5 ; -0.2[ : n=   51 ; p moyenne  0.6 % ; gagne  0.0 % ; cote moyenne 202.8 ; RENDEMENT OFFICIEL -100.0 % [-100.0 ; -100.0]
+    espérance calculée [-0.2 ; +0.0[ : n=22503 ; p moyenne  8.8 % ; gagne  8.9 % ; cote moyenne  24.1 ; RENDEMENT OFFICIEL  -21.4 % [ -25.3 ;  -17.0]
+    espérance calculée [+0.0 ; +0.2[ : n=16 (trop peu)
+    espérance calculée [+0.2 ; +0.5[ : n=6 (trop peu)
+    espérance calculée [+0.5 ; +9.9[ : n=   49 ; p moyenne 11.5 % ; gagne 12.2 % ; cote moyenne  40.6 ; RENDEMENT OFFICIEL   +3.5 % [ -56.0 ;  +89.4]
+
+=== 11. CONTRÔLE DE LA SIMULATION par ÉNUMÉRATION EXACTE du modèle de Plackett-Luce, et valeurs de référence pour les tests Dart
+  200 courses de X0 : écart |simulation (3 000 tirages) − énumération exacte|, en points — SG moyen 0.65 max 2.67 ; SP moyen 0.61 max 3.04 ; CG moyen 0.49 max 2.55 ; CP moyen 0.70 max 2.81 ; T3 moyen 0.62 max 2.48 ; T3x moyen 0.41 max 1.72
+  (écart-type théorique d'une fréquence sur 3 000 tirages : ≤ 0,91 point ; un écart moyen de cet ordre valide la simulation)
+EXIT=0
