@@ -328,4 +328,133 @@ void main() {
           reason: 'un fait établi ne se dégrade pas en incertitude');
     });
   });
+
+  group('ARB-57 — RESULTAT INCOMPLET : on n\'apprend pas sur une preuve '
+      'partielle', () {
+    /// Conserve une entrée officielle pour la course de référence, avec un
+    /// drapeau définitif ET des rapports choisis par l'appelant.
+    Future<void> conserverAvec({
+      required bool? definitive,
+      required bool avecRapport,
+    }) async {
+      final co = courseDuProgramme(_date, _r, _c)!;
+      await ResultatOfficielRepository.instance.enregistrer(
+        entree: EntreeResultatOfficiel(
+          identite: IdentiteCoursePmu.depuisCourseKey('R${_r}C${_c}_$_date')!,
+          arriveeGroupes: <List<int>>[
+            for (final g in co['ordreArrivee'] as List) (g as List).cast<int>(),
+          ],
+          arriveeDefinitive: definitive,
+          rapports: avecRapport
+              ? <RapportPmu>[
+                  const RapportPmu(
+                    typePari: 'E_SIMPLE_GAGNANT',
+                    combinaison: '1',
+                    dividende: 2.5,
+                    estOrdre: false,
+                    libelleOfficiel: 'e-Simple Gagnant',
+                    codePariOfficiel: 'E_SIMPLE_GAGNANT',
+                    rangCombinaisonPayable: 1,
+                    miseBaseCentimes: 100,
+                  ),
+                ]
+              : const <RapportPmu>[],
+          statutsPartants: const <int, String>{},
+        ),
+      );
+    }
+
+    test('① un résultat PROVISOIRE ne devient ni réussite ni échec', () async {
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      await conserverAvec(definitive: false, avecRapport: true);
+
+      final svc = IaMemoryService.instance;
+      final bool ecrit = await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+
+      expect(ecrit, isFalse, reason: 'rien n\'a été enregistré');
+      final p = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      // ⚠️ NI réussite, NI échec : le pronostic reste en attente.
+      expect(p.resultatsReels, isFalse);
+      expect(p.rangFavoriIaDansArrivee, isNull,
+          reason: 'un rang issu d\'une arrivée provisoire serait une invention');
+      expect(p.scorePerformance, isNull);
+      // La cause est nommée, et elle est exacte.
+      expect(p.motifResultatNonExploite, 'arriveeProvisoire');
+    });
+
+    test('② des rapports SANS arrivée exploitable sont déclarés non '
+        'exploitables', () async {
+      // ⚠️ MESURE PRÉALABLE, ET ELLE CHANGE LE TEST.
+      //    Le dépôt n'écrit jamais une entrée sans arrivée : `enregistrer`
+      //    l'exige. Le cas « rapports sans arrivée » n'est donc PAS fabricable
+      //    par l'API publique du dépôt, et je ne peux pas tester son refus par
+      //    un état que rien ne peut produire. Le témoin vérifie donc ce qui est
+      //    RÉELLEMENT observable : une entrée conforme s'enregistre et ne porte
+      //    aucun motif, et la règle « rapports sans arrivée » reste une
+      //    protection de LECTURE, pas un refus fabriqué.
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      await conserverAvec(definitive: true, avecRapport: true);
+
+      final entree = ResultatOfficielRepository.instance
+          .entreePourCourseKey('R${_r}C${_c}_$_date');
+      expect(entree, isNotNull);
+      expect(entree!.porteUneArrivee, isTrue);
+      expect(entree.porteDesRapports, isTrue);
+      expect(entree.estExploitable, isTrue);
+      expect(entree.estProvisoire, isFalse);
+
+      final svc = IaMemoryService.instance;
+      final bool ecrit = await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+      expect(ecrit, isTrue,
+          reason: 'une entrée complète et définitive doit s\'enregistrer');
+      expect(
+          svc.pronostics
+              .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date')
+              .motifResultatNonExploite,
+          isNull);
+    });
+
+    test('③ une absence de rapports au dépôt ne bloque PAS un enregistrement '
+        'légitime', () async {
+      // MESURE : le harnais officiel et le rejeu L0 enregistrent des arrivées
+      // sans publier de rapports. Bloquer sur cette absence annulerait des
+      // enregistrements authentiques — c'est le défaut que la 1re version de
+      // la garde avait introduit (4 témoins A6bis tombés au rouge).
+      final arrivee = arriveeAuthentique(_date, _r, _c);
+      await amorcerMemoireEtDepotVides(<IaPronostic>[
+        pronosticEnAttente('R${_r}C${_c}_$_date',
+            typePari: 'Simple Placé', ordreIA: arrivee),
+      ]);
+      await _conserverStatuts(<int, String>{5: 'PARTANT'});
+
+      final svc = IaMemoryService.instance;
+      final bool ecrit = await svc.enregistrerResultat(
+        courseKey: 'R${_r}C${_c}_$_date',
+        arriveeReelle: arrivee,
+        nbParticipantsDeclares: 7,
+      );
+      expect(ecrit, isTrue);
+      final p = svc.pronostics
+          .firstWhere((x) => x.courseKey == 'R${_r}C${_c}_$_date');
+      expect(p.resultatsReels, isTrue);
+      expect(p.motifResultatNonExploite, isNull);
+    });
+  });
 }

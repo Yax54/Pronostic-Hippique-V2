@@ -4118,6 +4118,76 @@ class IaMemoryService extends ChangeNotifier {
     final p = _pronostics[idx];
     if (p.resultatsReels) return false; // ★ A7 : résultat DÉJÀ connu
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // ★ ARB-57 — RÉSULTAT INCOMPLET : ON N'APPREND PAS SUR UNE PREUVE PARTIELLE.
+    //
+    //  POURQUOI ICI, ET NULLE PART AILLEURS. Ce point est le SEUL endroit où un
+    //  résultat exploitable devient un apprentissage : `_save()` puis
+    //  `_apprendreParGradient` / `_apprendreParDiscipline` /
+    //  `_mettreAJourCalibration` sont appelés plus bas, dans cette méthode.
+    //  Garder ici, c'est garder TOUTES les voies à la fois (L0, arrivée
+    //  directe, rafraîchissement, alertes) sans dupliquer la règle quatre fois.
+    //
+    //  CE QUI EST TESTÉ, ET RIEN DE PLUS. Deux situations, et deux seulement :
+    //
+    //    ① `estProvisoire` — le drapeau `arriveeDefinitive` vaut explicitement
+    //       `false`. On SAIT quelque chose, et ce que l'on sait peut encore
+    //       changer : un résultat officiellement provisoire ne peut pas fonder
+    //       un apprentissage définitif. Motif `'arriveeProvisoire'`.
+    //
+    //    ② `porteDesRapports && !porteUneArrivee` — le dépôt officiel possède
+    //       des rapports pour cette course mais AUCUNE arrivée exploitable.
+    //       L'arrivée transmise par l'appelant n'est donc corroborée par aucune
+    //       preuve conservée. Motif `'nonExploitable'`.
+    //
+    //  ⚠️ CE QUI N'EST DÉLIBÉRÉMENT PAS TESTÉ, ET POURQUOI.
+    //
+    //     • `!estExploitable` au sens général (donc l'ABSENCE de rapports) : le
+    //       harnais officiel et le rejeu L0 enregistrent des arrivées sans
+    //       publier de rapports, et l'apprentissage n'utilise aucun rapport
+    //       (`enregistrerResultat` n'a aucun paramètre de la sorte). Bloquer
+    //       sur cette absence annulerait des enregistrements LÉGITIMES — mesuré
+    //       : 4 témoins ARB-A6 bis sont tombés au rouge sur cette version.
+    //     • `estDefinitiveInconnue` seul (drapeau `null`) : c'est une ABSENCE
+    //       D'INFORMATION, pas une preuve d'incomplétude. Le comportement
+    //       historique — enregistrer — a été validé et ne doit pas changer sans
+    //       décision explicite. On n'ajoute donc pas de refus non demandé.
+    //
+    //  ⚠️ AUCUNE INVERSION EN RÉUSSITE NI EN ÉCHEC. On n'écrit ni
+    //     `resultatsReels`, ni rang, ni score, ni gain, ni `_save()`. On nomme
+    //     la cause par `consignerResultatNonExploite` — exactement le mécanisme
+    //     déjà utilisé pour les ex æquo — puis on rend `false` : « rien n'a été
+    //     enregistré », ce que les appelants savent déjà interpréter.
+    //
+    //  ⚠️ SI LE DÉPÔT NE CONNAÎT PAS LA COURSE, RIEN N'EST BLOQUÉ. Une absence
+    //     au dépôt n'est pas une preuve d'incomplétude : c'est une information
+    //     qui manque, et elle ne doit pas inventer un refus. Le chemin existant
+    //     est alors suivi à l'identique.
+    // ═══════════════════════════════════════════════════════════════════════
+    {
+      final depot = ResultatOfficielRepository.instance;
+      final EntreeResultatOfficiel? entree =
+          depot.estCharge ? depot.entreePourCourseKey(courseKey) : null;
+      if (entree != null) {
+        final String? motifIncomplet = entree.estProvisoire
+            ? 'arriveeProvisoire'
+            : (entree.porteDesRapports && !entree.porteUneArrivee)
+                ? 'nonExploitable'
+                : null;
+        if (motifIncomplet != null) {
+          if (kDebugMode) {
+            debugPrint('[IaMem] ⏸️ enregistrerResultat $courseKey REFUSÉ : '
+                'résultat incomplet ($motifIncomplet) — aucun apprentissage');
+          }
+          await consignerResultatNonExploite(
+            courseKey: courseKey,
+            motif: motifIncomplet,
+          );
+          return false;
+        }
+      }
+    }
+
     final topIA      = p.topNIA;
     final arriveeStr = arriveeReelle.map((n) => n.toString()).toList();
 
