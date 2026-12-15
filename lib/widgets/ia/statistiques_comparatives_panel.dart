@@ -838,17 +838,21 @@ class _StatistiquesComparativesPanelState
         //   propres M1, M2, M3. Mélanger les profondeurs dans une moyenne unique
         //   comparerait des grandeurs de nature différente.
         for (final int k in StatistiquesComparatives.kProfondeursPari) {
+          // ★ PC-16 (OPT-1) — `b` et `s` sont DÉJÀ lus une fois pour cette course,
+          //   plus haut dans cette même boucle (`lireQuatreReferences` appelle
+          //   `lireEtatB` et `lireDernierEtatS`, soit EXACTEMENT les deux
+          //   lectures que le service referait ici). On les lui passe donc en
+          //   `bDejaLu` / `sDejaLu` : le corps du service est inchangé, le
+          //   calcul est identique bit à bit, et 5 profondeurs ne relisent plus
+          //   la base. ~22 requêtes SQL par course → 2.
+          //   ⚠️ Sans ces paramètres, le service relit : le comportement d'un
+          //      appelant qui ne fournit rien reste celui d'avant.
           final MesuresM1M2M3? mesure = await st.mesurerPourCourse(
             cleIdentite: c.cleIdentite,
-            //   ⚠️ `mesurerPourCourse` ne consulte PAS `cleCourse` : il lui
-            //      suffit de `cleIdentite` pour relire B et S. On lui transmet
-            //      néanmoins la forme résolue quand elle existe, pour que
-            //      l'appel reste homogène avec les autres services PMU. Une
-            //      identité non résolue ne bloque PAS la mesure : elle ne dépend
-            //      d'aucun résultat officiel, et l'exclure des statistiques
-            //      SPORTIVES serait une confusion de plus.
             cleCourse: c.cleCoursePmu ?? c.cleCourse,
             P: st.indicateurTopN(arrivee, k),
+            bDejaLu: b,
+            sDejaLu: s,
           );
           if (mesure == null) {
             nbMesuresIndisponibles[k] = (nbMesuresIndisponibles[k] ?? 0) + 1;
@@ -899,11 +903,18 @@ class _StatistiquesComparativesPanelState
         //   applique déjà `qualifierAjustement`, avec le sens déclaré de chaque
         //   indicateur (rang moyen = inférieur meilleur). Aucune seconde
         //   classification n'est créée.
+        // ★ PC-16 (OPT-1) — mêmes états B/S DÉJÀ lus, donc aucune relecture
+        //   supplémentaire : la qualification est identique. La boucle interne
+        //   de `qualifierAjustementsCourse` appelait `qualifierAjustementPourCourse`
+        //   N fois, qui relisait B et S N fois ; désormais les deux états
+        //   descendent tels quels par `bDejaLu` / `sDejaLu`.
         ajustementsParCourse.add(
           await st.qualifierAjustementsCourse(
             cleIdentite: c.cleIdentite,
             arrivee: arrivee,
             nonClasse: nonClasse,
+            bDejaLu: b,
+            sDejaLu: s,
           ),
         );
 

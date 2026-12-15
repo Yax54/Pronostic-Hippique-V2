@@ -1811,13 +1811,24 @@ class StatistiquesComparatives {
   ///
   /// Rend `null` si l'un des états est absent : AUCUNE mesure n'est alors
   /// publiée, pas même partielle.
+  /// ★ PC-16 (OPT-1) — ÉTATS B/S DÉJÀ LUS (paramètres optionnels).
+  ///
+  /// Le panneau lit déjà `b` et `s` UNE FOIS par course pour ses autres
+  /// sections. Les rappeler par profondeur (5 fois) et par indicateur (5 fois
+  /// de plus) produisait ~22 requêtes SQL par course là où 2 suffisent.
+  ///
+  /// ⚠️ AUCUNE SECONDE DÉFINITION DU CALCUL : le corps est inchangé, seule la
+  ///    LECTURE est partagée quand l'appelant fournit déjà les états. Sans
+  ///    paramètres, le comportement est exactement celui d'avant (relecture).
   Future<MesuresM1M2M3?> mesurerPourCourse({
     required String cleIdentite,
     required String cleCourse,
     required IndicateurPerformance P,
+    EtatPronostic? bDejaLu,
+    EtatPronostic? sDejaLu,
   }) async {
-    final EtatPronostic? b = await lireEtatB(cleIdentite);
-    final EtatPronostic? s = await lireDernierEtatS(cleIdentite);
+    final EtatPronostic? b = bDejaLu ?? await lireEtatB(cleIdentite);
+    final EtatPronostic? s = sDejaLu ?? await lireDernierEtatS(cleIdentite);
     if (b == null || s == null) return null;
 
     //   ★ L'ARBITRAGE λ = 0, EXPRIMÉ ICI ET NULLE PART AILLEURS :
@@ -2031,14 +2042,19 @@ class StatistiquesComparatives {
   /// ⚠️ COHORTES APPARIÉES : les deux valeurs portent sur LA MÊME course, avec
   ///    LE MÊME indicateur et LE MÊME résultat officiel. Sans cette condition,
   ///    la comparaison n'aurait aucun sens.
+  /// ★ PC-16 (OPT-1) — `bDejaLu`/`sDejaLu` : mêmes états que ceux déjà lus
+  /// par l'appelant. `cleIdentite` reste nécessaire au seul MOTIF
+  /// d'indisponibilité (il lit les traces). Corps inchangé.
   Future<AjustementQualifie> qualifierAjustementPourCourse({
     required String libelleIndicateur,
     required String cleIdentite,
     required SensPerformance sens,
     required IndicateurPerformance P,
+    EtatPronostic? bDejaLu,
+    EtatPronostic? sDejaLu,
   }) async {
-    final EtatPronostic? b = await lireEtatB(cleIdentite);
-    final EtatPronostic? s = await lireDernierEtatS(cleIdentite);
+    final EtatPronostic? b = bDejaLu ?? await lireEtatB(cleIdentite);
+    final EtatPronostic? s = sDejaLu ?? await lireDernierEtatS(cleIdentite);
     if (b == null || s == null) {
       return AjustementQualifie(
         libelleIndicateur: libelleIndicateur,
@@ -2110,10 +2126,16 @@ class StatistiquesComparatives {
   /// ★ Rend une entrée PAR INDICATEUR. Aucune agrégation, aucune note globale :
   ///   un ajustement peut améliorer le TOP3 et dégrader le TOP1, et les deux
   ///   qualifications sont rendues telles quelles.
+  /// ★ PC-16 (OPT-1) — `bDejaLu`/`sDejaLu` : la boucle appelait
+  /// `qualifierAjustementPourCourse` N fois, donc relisait B et S N fois.
+  /// Ici les deux états sont lus UNE fois par l'appelant et passés tels
+  /// quels. Corps inchangé, aucune valeur nouvelle.
   Future<Map<String, AjustementQualifie>> qualifierAjustementsCourse({
     required String cleIdentite,
     required List<List<int>> arrivee,
     int nonClasse = 99,
+    EtatPronostic? bDejaLu,
+    EtatPronostic? sDejaLu,
   }) async {
     final Map<String, (IndicateurPerformance, SensPerformance)> indicateurs =
         indicateursQualifiables(arrivee: arrivee, nonClasse: nonClasse);
@@ -2126,6 +2148,8 @@ class StatistiquesComparatives {
         cleIdentite: cleIdentite,
         sens: e.value.$2,
         P: e.value.$1,
+        bDejaLu: bDejaLu,
+        sDejaLu: sDejaLu,
       );
     }
     return resultat;
