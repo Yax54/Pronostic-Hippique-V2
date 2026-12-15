@@ -24,6 +24,7 @@ import 'package:flutter/material.dart';
 import '../../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../../services/laboratoire/agenceur_cohorte_pc19.dart';
+import '../../services/laboratoire/decoupage_selection_pc11.dart';
 import '../../services/laboratoire/matrice_trois_modes_quatre_references.dart';
 import '../../services/laboratoire/outils_statistiques_pc11.dart';
 import '../../services/statistiques_comparatives.dart'
@@ -238,12 +239,17 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
           ),
         const SizedBox(height: 12),
         _titre('③ Contrôle de surapprentissage'),
-        const Text(
-          'Nécessite une période de SÉLECTION et une période INDÉPENDANTE '
-          'distinctes. Sans découpage déclaré, aucun contrôle n\'est affiché '
-          'plutôt qu\'un contrôle sur les mêmes données.',
-          style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
-        ),
+        // ★ PC-11 ③ — LE CONTRÔLE EST MAINTENANT CALCULÉ, ET NON PLUS DÉCRIT.
+        //
+        //   Avant : un texte statique expliquant qu'il faudrait deux périodes.
+        //   Le CALCUL existait déjà (`controlerSurapprentissage`) mais n'était
+        //   jamais appelé, faute de découpage. Le découpage est désormais
+        //   construit par `decouperParDateDeRupture` (chronologique, par médiane
+        //   des journées distinctes), et le calcul est enfin exécuté.
+        //
+        //   S'il n'y a pas de découpage honnête, on ne fabrique RIEN : le motif
+        //   du refus est affiché tel quel.
+        _blocSurapprentissage(c),
         const SizedBox(height: 12),
         _titre('④ Comparaisons multiples'),
         // ⚠️ DEUX grandeurs distinctes, et le libellé le dit :
@@ -277,6 +283,125 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
         ),
       ],
     );
+  }
+
+  /// PC-11 ③ — contrôle de surapprentissage, réellement calculé.
+  ///
+  /// La mesure transportée est la MÊME que celle des sections ① et ② : les
+  /// payés du TOP 3 par course, pour le mode ① « IA initiale » sur la
+  /// référence `iaInitialeT0`. Aucune grandeur nouvelle n'est inventée, et
+  /// aucune performance n'est recalculée : on réutilise `payesDansTop3` déjà
+  /// produit par la matrice.
+  Widget _blocSurapprentissage(CohorteTroisModes c) {
+    final List<ObservationDatee> datees = <ObservationDatee>[];
+    for (final CourseMatrice cc in c.courses) {
+      final CaseMatrice? cs =
+          cc.matrice.caseDe(ModePronostic.iaInitiale, ReferenceTemporelle.iaInitialeT0);
+      final int? p = cs?.payesDansTop3;
+      if (p == null) continue;
+      datees.add(ObservationDatee(
+        date: dateDepuisCleIdentite(cc.cleIdentite),
+        valeur: p.toDouble(),
+      ));
+    }
+
+    final DecoupageTemporal d = decouperParDateDeRupture(datees);
+    if (!d.estDisponible) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Non calculable : ${_motifDecoupage(d.motifIndisponibilite!)}. '
+            'Aucun découpage de secours n\'est tenté : un contrôle de '
+            'surapprentissage calculé sur un découpage douteux serait pire que '
+            'pas de contrôle.',
+            style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+          ),
+          if (d.nbDatesDistinctes > 0)
+            Text('Journées distinctes disponibles : ${d.nbDatesDistinctes}',
+                style: const TextStyle(color: _gris, fontSize: 10.5)),
+        ],
+      );
+    }
+
+    final ControleSurapprentissage ctrl = controlerSurapprentissage(
+      performanceSelection: d.selection,
+      performanceIndependante: d.independante,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        _ligne('Date de rupture', _dateCourte(d.dateRupture!)),
+        _ligne('Période de sélection (avant)', '${d.nbSelection} courses'),
+        _ligne('Période indépendante (à partir de)', '${d.nbIndependante} courses'),
+        if (ctrl.estDisponible) ...<Widget>[
+          _ligne('Performance sélection', ctrl.performanceSelection!.toStringAsFixed(3)),
+          _ligne('Performance indépendante', ctrl.performanceIndependante!.toStringAsFixed(3)),
+          _ligne('Écart (sélection − indépendante)', ctrl.ecart!.toStringAsFixed(3)),
+          if (ctrl.intervalleEcart != null && ctrl.intervalleEcart!.estDisponible)
+            _ligne(
+                'IC 95 % de l\'écart',
+                '[${ctrl.intervalleEcart!.borneBasse!.toStringAsFixed(3)} ; '
+                    '${ctrl.intervalleEcart!.borneHaute!.toStringAsFixed(3)}]'),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: ctrl.surapprentissageEtabli
+                  ? const Color(0xFF3A2A1B)
+                  : Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              ctrl.surapprentissageEtabli
+                  ? 'Surapprentissage ÉTABLI : l\'intervalle de l\'écart exclut '
+                      'zéro par le bas, la période de sélection est '
+                      'significativement plus favorable.'
+                  : 'Surapprentissage NON établi : l\'intervalle de l\'écart '
+                      'contient zéro. Cela ne prouve PAS son absence — cela dit '
+                      'que ce corpus ne permet pas de le démontrer.',
+              style: TextStyle(
+                color: ctrl.surapprentissageEtabli
+                    ? const Color(0xFFFFB300)
+                    : Colors.orangeAccent,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ] else
+          Text(
+            'Découpage obtenu mais contrôle indisponible : '
+            '${_motif(ctrl.motifIndisponibilite!)}.',
+            style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+          ),
+        const SizedBox(height: 4),
+        const Text(
+          'Le découpage est CHRONOLOGIQUE : la rupture est la médiane des '
+          'journées distinctes, donc aucune journée n\'est coupée en deux et '
+          'aucune course du jour de rupture n\'entre dans la sélection.',
+          style: TextStyle(color: _gris, fontSize: 10.5),
+        ),
+      ],
+    );
+  }
+
+  static String _dateCourte(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  static String _motifDecoupage(String m) {
+    switch (m) {
+      case kMotifDecoupageDateIllisible:
+        return 'une clé d\'identité ne porte pas de date valide';
+      case kMotifDecoupageUneSeuleDate:
+        return 'toutes les courses tombent le même jour';
+      case kMotifDecoupageEffectifInsuffisant:
+        return 'une des deux périodes est trop petite (minimum $kEffectifMinimalPc11)';
+      case kMotifDecoupageAucuneObservation:
+        return 'aucune course évaluable';
+      default:
+        return m;
+    }
   }
 
   /// Correction de Bonferroni pour [nbReglages] réglages comparés deux à deux.
