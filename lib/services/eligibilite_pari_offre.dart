@@ -28,13 +28,31 @@
 //     une liste qui existe déjà — et l'on s'arrête dès qu'aucun candidat ne
 //     satisfait les deux conditions à la fois.
 //
-//  ⚠️ `enVente` N'EST PAS UN CRITÈRE ICI, ET C'EST UNE MESURE, PAS UN OUBLI.
-//     Sur les 2 228 entrées `paris[]` des programmes du corpus, `enVente` vaut
-//     `false` 2 228 fois et `true` 0 fois : une course déjà courue n'est plus
-//     en vente. En faire un critère d'éligibilité écarterait toutes les
-//     recommandations du corpus. Le champ est donc CAPTURÉ et interrogeable
-//     (`offreEnVenteConnue`, `pariEnVente`), mais il ne filtre rien tant que
-//     rien ne démontre qu'il distingue une course d'une autre.
+//  ⚠️ `enVente` : DEUX QUESTIONS DISTINCTES, ET IL A FALLU LES SÉPARER.
+//
+//     MESURE, INCHANGÉE DEPUIS L'ORIGINE : sur les 2 228 entrées `paris[]` des
+//     programmes du corpus, `enVente` vaut `false` 2 228 fois et `true` 0 fois.
+//     Ces courses sont DÉJÀ COURUES ; une course courue n'est plus en vente. La
+//     valeur a donc été relevée APRÈS le départ, et elle ne peut RIEN dire de
+//     ce qui était ouvert AVANT. S'en servir comme filtre écarterait toutes les
+//     recommandations du corpus : c'est précisément ce qu'interdit la consigne
+//     « ne pas réinterpréter rétroactivement les données historiques à partir
+//     d'informations relevées après le départ ».
+//
+//     CE QUI A CHANGÉ, ET SEULEMENT CELA : la question « le type de pari
+//     existe-t-il dans l'offre ? » et la question « sa vente est-elle ouverte ? »
+//     étaient confondues. Elles sont maintenant posées séparément, et la
+//     seconde n'est tranchée QUE sur une observation temporellement admissible
+//     (`observationAvantDepart == true`). Aucune cascade, aucun poids, aucun
+//     seuil n'est touché : la seule chose ajoutée est un verdict en plus, rendu
+//     sur la même donnée, avec sa condition d'admissibilité explicite.
+//
+//     Conséquence vérifiable sur le corpus : `observationAvantDepart` y vaut
+//     `null` (inconnue) ⇒ `pariEnVente` rend `null` ⇒ verdict
+//     `ouvertureNonConfirmee` ⇒ recommandation CONSERVÉE. Le corpus n'est donc
+//     pas filtré davantage qu'avant. Une course réelle en temps réel, observée
+//     avant le départ, peut désormais rendre `venteFermee` et écarter un pari
+//     réellement non jouable — ce que l'ancien code ne savait pas faire.
 //
 //  ⚠️ UN CHAMP ABSENT N'EST JAMAIS « VENTE FERMÉE » NI « OFFRE VIDE ».
 //     Une offre absente rend `null` = INCONNUE, et non une liste vide. C'est
@@ -50,8 +68,34 @@ enum EligibilitePari {
   /// Le pari est réellement ouvert : la recommandation est conservée.
   ouvert,
 
-  /// Le pari n'est pas ouvert : la recommandation est ÉCARTÉE.
+  /// Le TYPE DE PARI n'appartient pas à l'offre publiée (ou l'offre est
+  /// publiée sans ce type) : la recommandation est ÉCARTÉE.
+  ///
+  /// ⚠️ Ne pas confondre avec [venteFermee] : ici le PMU ne propose pas ce
+  ///    type sur cette course ; là, il le propose mais n'en ouvre pas la vente.
   ferme,
+
+  /// Le TYPE EXISTE dans l'offre, mais une observation ADMISSIBLE (relevée
+  /// AVANT le départ) établit que la vente est FERMÉE.
+  ///
+  /// La recommandation est ÉCARTÉE : proposer un pari dont la vente est
+  /// fermée serait une promesse que l'utilisateur ne peut pas honorer.
+  ///
+  /// Ce verdict ne peut être rendu que sur une observation temporellement
+  /// admissible (`observationAvantDepart == true`). Une valeur relevée après
+  /// le départ ne produit JAMAIS ce verdict — elle produit
+  /// [ouvertureNonConfirmee].
+  venteFermee,
+
+  /// Le TYPE EXISTE dans l'offre, mais l'OUVERTURE EFFECTIVE À LA VENTE n'est
+  /// pas établie : aucune observation, ou observation TARDIVE (relevée après
+  /// le départ, donc inadmissible pour conclure sur ce qui était jouable).
+  ///
+  /// La recommandation est CONSERVÉE, mais l'écran doit dire que l'ouverture
+  /// n'est pas confirmée. C'est le seul verdict honnête : ni affirmer
+  /// « jouable » sur une information absente, ni supprimer la recommandation
+  /// sur cette même absence.
+  ouvertureNonConfirmee,
 
   /// L'offre n'a pas été publiée : la recommandation est conservée, mais sa
   /// disponibilité N'EST PAS CONFIRMÉE. L'appelant doit le dire.
@@ -121,18 +165,52 @@ EligibilitePari eligibilitePariConseille(ZtCourse course, String? libelle) {
   // abstention) : on ne peut ni confirmer ni infirmer.
   if (code == null) return EligibilitePari.disponibiliteNonConfirmee;
 
-  // ① / ② Ouvert ou fermé, selon l'offre publiée.
-  return offre.contains(code) || offre.contains(code.toLowerCase())
-      ? EligibilitePari.ouvert
-      : EligibilitePari.ferme;
+  // ① EXISTENCE — le type figure-t-il dans l'offre publiée ?
+  final existe =
+      offre.contains(code) || offre.contains(code.toLowerCase());
+  if (!existe) return EligibilitePari.ferme;
+
+  // ① bis OUVERTURE EFFECTIVE À LA VENTE — QUESTION DISTINCTE, ET ELLE DOIT
+  //      ÊTRE POSÉE AVANT DE DIRE « JOUABLE ».
+  //
+  //      ⚠️ ON NE CONCLUT QUE SUR UNE OBSERVATION ADMISSIBLE.
+  //         `pariEnVente` rend `null` si aucune observation n'a eu lieu, ou si
+  //         elle est TARDIVE (`observationAvantDepart != true`). Dans ce cas on
+  //         ne peut RIEN affirmer sur l'ouverture : le pari EXISTE (donc la
+  //         recommandation survit), mais l'écran doit dire que l'ouverture à la
+  //         vente n'a pas été confirmée — et surtout, on n'invalide JAMAIS une
+  //         recommandation historique avec une valeur relevée après le départ.
+  final ouverture = course.pariEnVente(code);
+  if (ouverture == false) {
+    // Observation ADMISSIBLE et négative : le pari est EXPLICITEMENT fermé.
+    // Il ne doit jamais être présenté comme jouable.
+    return EligibilitePari.venteFermee;
+  }
+  if (ouverture == null) {
+    // Le type EXISTE, mais l'ouverture n'est pas établie. On conserve la
+    // recommandation en le DISANT, plutôt que de la supprimer sur une
+    // information absente (ce qui serait une perte de service inventée) ou de
+    // l'annoncer jouable (ce qui serait un mensonge).
+    return EligibilitePari.ouvertureNonConfirmee;
+  }
+
+  return EligibilitePari.ouvert;
 }
 
 /// Ce verdict d'éligibilité laisse-t-il la recommandation SURVIVRE ?
 ///
-/// `ouvert` et `disponibiliteNonConfirmee` ⇒ oui ; `ferme` et
-/// `aucunPariDisponible` ⇒ non.
+/// `ouvert`, `ouvertureNonConfirmee` et `disponibiliteNonConfirmee` ⇒ oui ;
+/// `ferme`, `venteFermee` et `aucunPariDisponible` ⇒ non.
+///
+/// ⚠️ LA DISTINCTION EST EXACTEMENT CELLE DEMANDÉE :
+///    • `ferme`           → le TYPE n'est pas dans l'offre : rien à proposer ;
+///    • `venteFermee`     → le type existe mais la vente est FERMÉE : proposer
+///                          serait une promesse non tenue ;
+///    • `ouvertureNonConfirmee` → le type existe, l'ouverture est inconnue :
+///                          on propose en le disant.
 bool eligibiliteConserveRecommandation(EligibilitePari e) =>
     e == EligibilitePari.ouvert ||
+    e == EligibilitePari.ouvertureNonConfirmee ||
     e == EligibilitePari.disponibiliteNonConfirmee;
 
 /// Libellé de repli quand un pari est écarté faute d'être ouvert.
@@ -157,6 +235,34 @@ const String kMessageDisponibiliteNonConfirmee =
 const String kMessageAucunPariDisponible =
     'Aucun pari n\'est ouvert sur cette course : le PMU n\'a publié aucune '
     'offre.';
+
+/// Message exact quand le TYPE de pari n'appartient pas à l'offre publiée.
+///
+/// ⚠️ Formulation volontairement différente de [kMessageVenteFermee] : ici le
+///    PMU ne PROPOSE PAS ce type sur cette course, il n'y a donc rien à ouvrir.
+const String kMessageTypePariFerme =
+    'Le PMU ne propose ce type de pari sur cette course. Aucun pari du même '
+    'type n\'est disponible.';
+
+/// Message exact quand le type existe mais que la VENTE est explicitement
+/// fermée sur une observation admissible.
+///
+/// ⚠️ Ne jamais dire « le PMU ne propose pas ce pari » : il le propose, mais
+///    n'en ouvre pas la vente. La distinction est exigée par la consigne.
+const String kMessageVenteFermee =
+    'Le pari est explicitement fermé à la vente : le PMU le propose sur cette '
+    'course, mais les jeux sont clos. Il ne peut pas être joué.';
+
+/// Message exact quand le type existe mais que l'ouverture à la vente n'a pas
+/// pu être établie (aucune observation, ou observation tardive donc
+/// inadmissible).
+///
+/// ⚠️ Ne jamais présenter ce cas comme « fermé » : rien n'a été observé
+///    d'exploitable. Ne jamais le présenter comme « ouvert » non plus.
+const String kMessageOuvertureNonConfirmee =
+    'Ouverture à la vente non confirmée : le PMU propose ce type de pari sur '
+    'cette course, mais aucune observation faite avant le départ n\'établit '
+    'que la vente était ouverte. Le pari est proposé sous cette réserve.';
 
 /// Parcourt, dans l'ORDRE EXISTANT de la cascade, des candidats déjà calculés,
 /// et rend le PREMIER qui satisfait à la fois ses propres conditions IA et

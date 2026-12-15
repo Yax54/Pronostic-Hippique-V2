@@ -1356,6 +1356,65 @@ class ZtCourse {
   /// `true` si la source a réellement publié une offre (même vide).
   bool get offreConnue => offreParisPmu != null;
 
+  /// ★ ARB-57.3 — LES PARIS EXPLICITEMENT OUVERTS À LA VENTE, ou `null`.
+  ///
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  POURQUOI CE CHAMP EXISTE, ET POURQUOI IL EST SÉPARÉ DE [offreParisPmu]
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  DEUX QUESTIONS DIFFÉRENTES, ET LES CONFONDRE EST UNE FAUTE :
+  ///    ① « Le type de pari EXISTE-t-il dans l'offre PMU de cette course ? »
+  ///       → [offreParisPmu]. C'est une propriété de la COURSE, valable pour
+  ///       toute la journée, indépendante de l'heure.
+  ///    ② « Ce pari est-il OUVERT À LA VENTE à l'instant de l'observation ? »
+  ///       → ce champ. C'est une propriété de l'INSTANT, qui change au fil de
+  ///       la journée et se ferme au départ.
+  ///  Un pari peut EXISTER (①) et être FERMÉ (②). L'annoncer comme « jouable »
+  ///  sur la seule foi de ① serait faux.
+  ///
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  ⚠️ ADMISSIBILITÉ TEMPORELLE — LA RÈGLE CENTRALE
+  /// ───────────────────────────────────────────────────────────────────────────
+  ///  MESURE : `enVente` vaut `false` sur 2 228 des 2 228 entrées `paris[]` du
+  ///  corpus. Ce corpus est constitué de courses DÉJÀ COURUES : une valeur
+  ///  relevée APRÈS le départ vaut `false` par construction, et ne dit RIEN sur
+  ///  ce qui était ouvert AVANT.
+  ///
+  ///  Cette valeur n'est donc admissible QUE si elle a été observée AVANT le
+  ///  départ. [observationAvantDepart] porte ce fait, et [pariEnVente] refuse
+  ///  de répondre quand il est faux. Une observation tardive n'invalide JAMAIS
+  ///  rétroactivement une recommandation historique : elle ne permet
+  ///  simplement aucune conclusion.
+  ///
+  ///  `null` = non observé (ou observé hors délai). Trois états, comme
+  ///  [offreParisPmu] : inconnu / vide / non vide.
+  final List<String>? parisEnVente;
+
+  /// L'observation de [parisEnVente] a-t-elle été faite AVANT le départ ?
+  ///
+  /// `null` = on ne sait pas. `false` = elle est tardive, donc INADMISSIBLE
+  /// pour toute conclusion sur l'ouverture passée.
+  final bool? observationAvantDepart;
+
+  /// `true` si l'ouverture à la vente a été observée ET est temporellement
+  /// admissible.
+  bool get venteConnue => parisEnVente != null && observationAvantDepart == true;
+
+  /// Ce pari est-il OUVERT À LA VENTE, au sens strict ?
+  ///
+  /// Rend `null` — « je ne peux pas conclure » — dans TOUS ces cas :
+  ///   • aucune observation n'a été faite (`parisEnVente == null`) ;
+  ///   • l'observation est tardive ou d'instant inconnu
+  ///     (`observationAvantDepart != true`) : une valeur relevée après le
+  ///     départ ne détermine pas rétroactivement la disponibilité ;
+  ///   • le code est inconnu du référentiel.
+  ///
+  /// Rend `true`/`false` UNIQUEMENT sur une observation admissible.
+  bool? pariEnVente(String code) {
+    if (!venteConnue) return null;
+    final liste = parisEnVente!;
+    return liste.contains(code) || liste.contains(code.toLowerCase());
+  }
+
   /// Le PMU ouvre-t-il RÉELLEMENT ce pari sur cette course ?
   ///
   /// Rend `null` si l'offre est INCONNUE : on ne répond ni oui ni non, et
@@ -1390,6 +1449,8 @@ class ZtCourse {
     this.departEpochMs,
     this.nombreDeclaresPartants,
     this.offreParisPmu,
+    this.parisEnVente,
+    this.observationAvantDepart,
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -1441,6 +1502,9 @@ class ZtCourse {
     ///   l'effacer explicitement, passer [clearOffreParisPmu]. `null` et « liste
     ///   vide » sont deux états distincts et ne sont jamais confondus.
     List<String>? offreParisPmu,
+    List<String>? parisEnVente,
+    bool? observationAvantDepart,
+    bool clearParisEnVente = false,
     bool clearOffreParisPmu = false,
   }) =>
       ZtCourse(
@@ -1479,6 +1543,11 @@ class ZtCourse {
         offreParisPmu: clearOffreParisPmu
             ? null
             : (offreParisPmu ?? this.offreParisPmu),
+        parisEnVente: clearParisEnVente
+            ? null
+            : (parisEnVente ?? this.parisEnVente),
+        observationAvantDepart:
+            observationAvantDepart ?? this.observationAvantDepart,
       );
 
   factory ZtCourse.fromJson(Map<String, dynamic> j) => ZtCourse(
@@ -1497,6 +1566,13 @@ class ZtCourse {
         //   ABSENTE (cache antérieur) rend `null` = offre INCONNUE ; une clé
         //   présente rend la liste, éventuellement vide. Aucune valeur n'est
         //   inventée dans un cas ni dans l'autre.
+        parisEnVente: j['paris_en_vente'] is List
+            ? List<String>.from(
+                (j['paris_en_vente'] as List).map((e) => '$e'))
+            : null,
+        observationAvantDepart: j['vente_avant_depart'] is bool
+            ? j['vente_avant_depart'] as bool
+            : null,
         offreParisPmu: j['offre_paris_pmu'] is List
             ? (j['offre_paris_pmu'] as List)
                 .map((e) => e.toString())
@@ -1563,6 +1639,9 @@ class ZtCourse {
         //   (`null`) laisse le JSON historique strictement inchangé. Une offre
         //   connue et VIDE écrit une liste vide, distincte de l'absence.
         if (offreParisPmu != null) 'offre_paris_pmu': offreParisPmu,
+        if (parisEnVente != null) 'paris_en_vente': parisEnVente,
+        if (observationAvantDepart != null)
+          'vente_avant_depart': observationAvantDepart,
       };
 
   /// Heure de départ de la course, en heure locale de l'appareil.

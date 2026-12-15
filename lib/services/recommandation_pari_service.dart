@@ -61,7 +61,11 @@ import 'eligibilite_pari_offre.dart'
         eligibilitePariConseille,
         eligibiliteConserveRecommandation,
         kLibelleAucunPariEligible,
-        kMessageAucunPariDisponible;
+        kMessageAucunPariDisponible,
+        kMessageDisponibiliteNonConfirmee,
+        kMessageOuvertureNonConfirmee,
+        kMessageTypePariFerme,
+        kMessageVenteFermee;
 
 /// Seuils adaptatifs utilisés quand l'appelant n'a pas accès au singleton
 /// `IaMemoryService` (cas des isolates et des fonctions top-level).
@@ -153,12 +157,18 @@ class RecommandationPari {
   ///   poids, ni les seuils, ni les combinaisons de chevaux.
   ///
   ///   · `ouvert`                     → le pari est réellement ouvert ;
-  ///   · `ferme`                      → le pari n'est PAS ouvert : la
-  ///                                    recommandation est écartée et un autre
-  ///                                    candidat est retenu ;
+  ///   · `ouvertureNonConfirmee`      → le TYPE existe, mais l'ouverture à la
+  ///                                    vente n'est pas établie : la
+  ///                                    recommandation est CONSERVÉE et la
+  ///                                    réserve est portée par [conseil] ;
+  ///   · `ferme`                      → le TYPE n'est PAS dans l'offre : la
+  ///                                    recommandation est écartée ;
+  ///   · `venteFermee`                → le TYPE existe mais la vente est
+  ///                                    FERMÉE sur observation admissible : la
+  ///                                    recommandation est écartée ;
   ///   · `disponibiliteNonConfirmee`  → l'offre n'a pas été publiée : la
-  ///                                    recommandation subsiste, mais sa
-  ///                                    disponibilité n'est PAS confirmée ;
+  ///                                    recommandation subsiste, réserve
+  ///                                    portée par [conseil] ;
   ///   · `aucunPariDisponible`        → l'offre est publiée et vide.
   ///
   ///   `null` = la cascade n'a pas été confrontée à une offre (chemin historique
@@ -316,13 +326,32 @@ RecommandationPari cascadeRecommandation({
   //  pari » — et à l'interdiction explicite de substitution (un Couplé Placé
   //  fermé ne devient jamais un Couplé Ordre).
   if (!eligibiliteConserveRecommandation(eligibilite)) {
+    // ★ MESSAGE SÉPARÉ PAR MOTIF — la consigne exige de distinguer « le type
+    //   n'existe pas » de « le type existe mais la vente est fermée ». Un
+    //   message unique confondrait les deux et affirmerait au sujet du second
+    //   une chose fausse (que le PMU ne propose pas le pari).
+    final String message;
+    switch (eligibilite) {
+      case EligibilitePari.aucunPariDisponible:
+        message = kMessageAucunPariDisponible;
+      case EligibilitePari.venteFermee:
+        message = kMessageVenteFermee;
+      case EligibilitePari.ferme:
+        message = kMessageTypePariFerme;
+      // Les trois verdicts suivants sont CONSERVÉS et ne peuvent pas arriver
+      // ici ; on les nomme quand même pour que l'exhaustivité soit VÉRIFIÉE
+      // par le compilateur, et non supposée. `ouvertureNonConfirmee` fait
+      // désormais partie des verdicts conservés : il n'entre jamais dans ce
+      // branchement.
+      case EligibilitePari.ouvert:
+      case EligibilitePari.ouvertureNonConfirmee:
+      case EligibilitePari.disponibiliteNonConfirmee:
+        message = 'Le pari « ${brut.typePari} » n\'est pas disponible sur '
+            'cette course. Aucune recommandation.';
+    }
     return RecommandationPari(
       typePari: kLibelleAucunPariEligible,
-      conseil: eligibilite == EligibilitePari.aucunPariDisponible
-          ? kMessageAucunPariDisponible
-          : 'Le pari « ${brut.typePari} » n\'est pas ouvert par le PMU sur '
-              'cette course. Aucun autre pari ne satisfait les conditions de '
-              'l\'IA : aucune recommandation.',
+      conseil: message,
       nbNumeros: 0,
       coteDisponible: coteConnue,
       eligibilite: eligibilite,
@@ -331,7 +360,19 @@ RecommandationPari cascadeRecommandation({
 
   return RecommandationPari(
     typePari: brut.typePari,
-    conseil: brut.conseil,
+    // ★ LA RÉSERVE VOYAGE AVEC LE CONSEIL, ET C'EST LE SEUL CANAL QUI EXISTE.
+    //   Mesuré : le conseil est le seul champ que les écrans affichent
+    //   (`bet_bottom_sheet.dart:576 'raison': reco.conseil`,
+    //   `course_detail_screen.dart:528`). Une réserve calculée mais jamais
+    //   affichée serait un mensonge par omission : l'utilisateur lirait un pari
+    //   présenté comme disponible alors que sa disponibilité n'est pas établie.
+    //   On préfixe donc le conseil existant — son TEXTE métier est conservé
+    //   intégralement, aucune décision n'est modifiée.
+    conseil: eligibilite == EligibilitePari.ouvertureNonConfirmee
+        ? '$kMessageOuvertureNonConfirmee\n\n${brut.conseil}'
+        : eligibilite == EligibilitePari.disponibiliteNonConfirmee
+            ? '$kMessageDisponibiliteNonConfirmee\n\n${brut.conseil}'
+            : brut.conseil,
     nbNumeros: brut.nbNumeros,
     coteDisponible: coteConnue,
     eligibilite: eligibilite,

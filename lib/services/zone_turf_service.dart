@@ -576,6 +576,29 @@ class ZoneTurfService {
             //     de le laisser dormir. Il sera introduit le jour où une course
             //     FUTURE sera réellement disponible pour le mesurer — et pas
             //     avant, sur la foi d'un champ constant.
+            //
+            //  ★ MISE À JOUR ARB-57.3 — RÉCEPTACLE PRÊT, CAPTURE TOUJOURS
+            //    INACTIVE, ET C'EST DÉLIBÉRÉ.
+            //    La question « le type est-il dans l'offre ? » et la question
+            //    « sa vente est-elle ouverte ? » sont désormais DISTINCTES dans
+            //    le modèle : `offreParisPmu` (alimenté juste au-dessus) porte la
+            //    première, `parisEnVente` + `observationAvantDepart` portent la
+            //    seconde (`ZtCourse.pariEnVente`, `venteConnue`).
+            //    On ne recopie RIEN dans `parisEnVente` ici, parce que la seule
+            //    valeur `enVente` de ce corpus a été relevée APRÈS le départ :
+            //    la marquer `observationAvantDepart = true` serait un mensonge
+            //    sur l'origine de la donnée, et la marquer `false` la rendrait
+            //    inexploitable. Les deux champs restent donc `null`.
+            //    Conséquence MESURÉE et voulue : `pariEnVente` rend `null`,
+            //    `eligibilitePariConseille` rend `ouvertureNonConfirmee`, et la
+            //    recommandation est CONSERVÉE avec sa réserve affichée. AUCUNE
+            //    recommandation du corpus n'est écartée rétroactivement.
+            //    Point d'activation futur, et lui seul : la lecture des
+            //    programmes d'une course dont l'heure de départ est POSTÉRIEURE
+            //    à l'instant de l'observation. Là, `p['enVente'] as bool?` pourra
+            //    être recopié avec `observationAvantDepart = true` et le verdict
+            //    `venteFermee` deviendra atteignable. Tant qu'aucune course
+            //    future n'est réellement disponible, ce point n'existe pas.
             final pariTypes = (c['paris'] as List<dynamic>? ?? [])
                 .map((p) =>
                     (p as Map<String, dynamic>)['typePari'] as String? ?? '')

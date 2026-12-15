@@ -27,6 +27,8 @@ ZtCourse _course({
   required List<String>? offre,
   bool? quinte,
   int declares = 8,
+  List<String>? parisEnVente,
+  bool? avantDepart,
 }) =>
     ZtCourse(
       numCourse: 1,
@@ -44,15 +46,67 @@ ZtCourse _course({
       dateStr: '15112026',
       nombreDeclaresPartants: declares,
       offreParisPmu: offre,
+      parisEnVente: parisEnVente,
+      observationAvantDepart: avantDepart,
     );
 
 void main() {
   group('ARB-57.3 — les quatre règles d\'éligibilité', () {
     test('① pari OUVERT : la recommandation est conservée', () {
-      final c = _course(offre: <String>['E_SIMPLE_GAGNANT', 'E_COUPLE_PLACE']);
+      // ★ EXISTENCE **ET** OUVERTURE PROUVÉE. Depuis la séparation des deux
+      //   questions, « le type est dans l'offre » ne suffit plus à dire
+      //   `ouvert` : il faut une observation ADMISSIBLE (avant départ) qui
+      //   établisse la vente ouverte. C'est plus exigeant qu'avant, pas moins.
+      final c = _course(
+          offre: <String>['E_SIMPLE_GAGNANT', 'E_COUPLE_PLACE'],
+          parisEnVente: <String>['E_SIMPLE_GAGNANT', 'E_COUPLE_PLACE'],
+          avantDepart: true);
       expect(eligibilitePariConseille(c, 'Simple Gagnant'), EligibilitePari.ouvert);
       expect(eligibilitePariConseille(c, 'Couplé Placé'), EligibilitePari.ouvert);
       expect(eligibiliteConserveRecommandation(EligibilitePari.ouvert), isTrue);
+    });
+
+    test('① bis le type EXISTE mais l\'ouverture n\'est PAS établie : conservée, '
+        'réserve affichée', () {
+      // Aucune observation ⇒ `pariEnVente` rend null ⇒ on ne peut RIEN affirmer
+      // sur l'ouverture. On CONSERVE (une information absente ne supprime pas
+      // une recommandation) mais on ne prétend pas que c'est jouable.
+      final sansObservation = _course(offre: <String>['E_SIMPLE_GAGNANT']);
+      expect(eligibilitePariConseille(sansObservation, 'Simple Gagnant'),
+          EligibilitePari.ouvertureNonConfirmee);
+      expect(
+          eligibiliteConserveRecommandation(
+              EligibilitePari.ouvertureNonConfirmee),
+          isTrue,
+          reason: 'absence d\'observation ≠ vente fermée');
+
+      // Observation TARDIVE (après le départ) ⇒ INADMISSIBLE pour conclure :
+      // c'est exactement le cas du corpus (2 228/2 228 `enVente = false`), et
+      // c'est ce que la consigne interdit de réinterpréter rétroactivement.
+      final tardive = _course(
+          offre: <String>['E_SIMPLE_GAGNANT'],
+          parisEnVente: <String>[],
+          avantDepart: false);
+      expect(eligibilitePariConseille(tardive, 'Simple Gagnant'),
+          EligibilitePari.ouvertureNonConfirmee,
+          reason: 'une valeur relevée après le départ ne ferme rien '
+              'rétroactivement');
+    });
+
+    test('① ter le type EXISTE et la vente est FERMÉE (observation admissible) : '
+        'écartée avec son propre message', () {
+      final c = _course(
+          offre: <String>['E_SIMPLE_GAGNANT'],
+          parisEnVente: <String>[],
+          avantDepart: true);
+      expect(eligibilitePariConseille(c, 'Simple Gagnant'),
+          EligibilitePari.venteFermee);
+      expect(eligibiliteConserveRecommandation(EligibilitePari.venteFermee),
+          isFalse);
+      // Le message ne doit PAS dire que le PMU ne propose pas le pari : il le
+      // propose, mais la vente est close. Deux messages distincts.
+      expect(kMessageVenteFermee, contains('fermé à la vente'));
+      expect(kMessageVenteFermee, isNot(equals(kMessageTypePariFerme)));
     });
 
     test('② pari FERMÉ : la recommandation est ÉCARTÉE', () {
@@ -96,13 +150,27 @@ void main() {
       expect(c.offreParisPmu!.contains('E_COUPLE_PLACE'), isFalse);
     });
 
-    test('⑥ `enVente` n\'est PAS un critère d\'éligibilité', () {
-      // MESURÉ : `enVente` = false sur 2 228 / 2 228 entrées du corpus. S'il
-      // filtrait, tout serait écarté. Ce témoin verrouille l'absence du champ
-      // dans le modèle : la seule information d'offre est la liste des codes.
-      final c = _course(offre: <String>['E_SIMPLE_GAGNANT']);
-      expect(eligibilitePariConseille(c, 'Simple Gagnant'), EligibilitePari.ouvert,
-          reason: 'aucune notion de vente ne doit pouvoir fermer un pari');
+    test('⑥ `enVente` relevé APRÈS le départ ne ferme AUCUN pari', () {
+      // MESURÉ : `enVente` = false sur 2 228 / 2 228 entrées du corpus, toutes
+      // courses déjà courues. Traiter cette valeur comme un critère écarterait
+      // TOUT le corpus. Ce témoin verrouille la règle : une observation tardive
+      // est INADMISSIBLE et ne produit jamais `venteFermee`.
+      final c = _course(
+          offre: <String>['E_SIMPLE_GAGNANT'],
+          parisEnVente: <String>[],
+          avantDepart: false);
+      expect(eligibilitePariConseille(c, 'Simple Gagnant'),
+          EligibilitePari.ouvertureNonConfirmee,
+          reason: 'une observation du corpus (post-départ) ne ferme rien');
+      // Et le même pari, avec une observation ADMISSIBLE négative, ferme bien.
+      final c2 = _course(
+          offre: <String>['E_SIMPLE_GAGNANT'],
+          parisEnVente: <String>[],
+          avantDepart: true);
+      expect(eligibilitePariConseille(c2, 'Simple Gagnant'),
+          EligibilitePari.venteFermee,
+          reason: 'le champ n\'est pas inerte : il agit sur une observation '
+              'admissible');
     });
 
     test('⑦ l\'offre n\'est JAMAIS déduite du nombre de chevaux', () {
@@ -117,7 +185,11 @@ void main() {
 
       final petit4 = _course(
           offre: <String>['E_QUARTE_PLUS', 'E_QUINTE_PLUS'], declares: 4);
-      expect(eligibilitePariConseille(petit4, 'Quinté+'), EligibilitePari.ouvert,
+      // L'existence seule est établie ici (aucune observation d'ouverture) :
+      // le verdict est `ouvertureNonConfirmee`, jamais `ouvert` — c'est plus
+      // exigeant qu'avant.
+      expect(eligibilitePariConseille(petit4, 'Quinté+'),
+          EligibilitePari.ouvertureNonConfirmee,
           reason: 'c\'est l\'offre publiée qui fait foi, pas l\'effectif');
     });
   });
