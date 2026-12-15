@@ -72,40 +72,79 @@ import '../verdict_place_reglementaire.dart';
 //  1. LES QUATRE GRANDEURS D'UNE COURSE
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// Probabilité de bénéfice net, ou son motif d'indisponibilité.
+/// ★ PC-21 — ESPÉRANCE DE RENDEMENT NET PAR EURO MISÉ, ou son motif
+/// d'indisponibilité.
+///
+/// ⚠️ RECTIFICATION DE TERMINOLOGIE (PC-21). Ce que cette classe porte n'est
+///    PAS une « probabilité de bénéfice net » : une probabilité est bornée à
+///    [0, 1], et `p · cote − 1` ne l'est pas. C'est une ESPÉRANCE de rendement
+///    net, exprimée en euros gagnés par euro misé. La valeur 0,0 signifie
+///    « équilibre théorique », jamais « équilibre parfait constaté ».
+///
+/// ⚠️ RECTIFICATION DE COHÉRENCE (PC-21). Le calcul était
+///    `p_paiement · cote − 1`, où `p_paiement` est une probabilité de PAIEMENT en
+///    Simple Placé (Harville) et la cote une cote Simple Gagnant : deux
+///    grandeurs de natures différentes, donc un produit dépourvu de sens.
+///    La seule combinaison homogène est celle d'une probabilité de VICTOIRE et
+///    d'un multiplicateur brut du MÊME pari :
+///
+///        espérance nette par euro misé = p_victoire · multiplicateur_brut − 1
+///
+///    où le multiplicateur inclut la mise (convention établie et vérifiée :
+///    `gain_calculator.dart` calcule `retour = mise * coteGagnant`).
+///
+/// ⚠️ Une cote Simple Gagnant n'est JAMAIS combinée à `paiementSoftmax`.
+///    Aucun rapport Placé n'est fabriqué : le multiplicateur correspondant
+///    n'est pas conservé, donc l'espérance Placée reste INDISPONIBLE.
 ///
 /// ⚠️ Pourquoi une classe et non un `double?` : « espérance nulle » (`0.0`,
 ///    un fait calculé) et « non calculable faute de cote » sont deux choses
 ///    différentes. Les confondre ferait passer une absence de donnée pour un
 ///    équilibre parfait.
+/// ⚠️ Ce n'est pas un ROI officiel, ni une preuve de rentabilité établie sur
+///    des rapports réellement payés : c'est une espérance théorique.
 class BeneficeNet {
-  const BeneficeNet.disponible(this.valeur)
-      : motif = null,
-        cote = null;
+  const BeneficeNet.disponible(this.valeur, {this.cote})
+      : motif = null;
 
   const BeneficeNet.indisponible(String this.motif)
       : valeur = null,
         cote = null;
 
-  /// `p_paiement · cote − 1`. `null` si indisponible.
+  /// `p_victoire · multiplicateur_brut − 1`. `null` si indisponible.
   final double? valeur;
 
   /// Motif d'indisponibilité. `null` si calculé.
   final String? motif;
 
-  /// Cote effectivement utilisée. `null` si indisponible.
+  /// Multiplicateur effectivement utilisé. `null` si indisponible.
   final double? cote;
 
   bool get estDisponible => valeur != null;
 }
 
-/// Motif : la cote n'est pas conservée dans les tables `c56_*`.
+/// Motif : aucune cote n'est conservée pour cette course.
 ///
-/// ⚠️ C'est un FAIT de schéma, vérifié : `c56_pronostic_initial`,
-///    `c56_score_brut`, `c56_score_normalise` et `c56_parametre_fige` ne
-///    portent aucune colonne de cote. La cote vit dans `InstantaneT0.cotesT0`,
-///    qui n'est pas persisté par `persistance_t0.dart`.
+/// ⚠️ RECTIFICATION (PC-21). Ce commentaire affirmait que la cote n'était
+///    « pas persistée par `persistance_t0.dart` ». C'était vrai avant le
+///    chantier PC-21, plus depuis : `c56_pronostic_initial.contenu` porte
+///    désormais `cotes_t0` (et `c56_actualisation.contenu` porte `cotes`).
+///    Ce motif ne doit donc plus être produit que lorsque le CONTENU ne porte
+///    réellement aucune cote — pas par défaut.
 const String kMotifBeneficeCoteNonConservee = 'cote_non_conservee_dans_c56';
+
+/// Motif : aucune cote conservée ne correspond à CE numéro.
+const String kMotifBeneficeCoteAbsente = 'cote_absente_pour_ce_numero';
+
+/// Motif : la cote conservée existe mais son texte n'est pas exploitable.
+const String kMotifBeneficeCoteIllisible = 'cote_conservee_illisible';
+
+/// Motif : la cote conservée n'est pas admissible pour ce calcul
+/// (multiplicateur brut < 1, ou provenance non établie).
+const String kMotifBeneficeCoteNonAdmissible = 'cote_non_admissible_pour_le_calcul';
+
+/// Motif : la probabilité de victoire du numéro est absente de la distribution.
+const String kMotifBeneficeProbabiliteAbsente = 'probabilite_victoire_absente';
 
 /// Motif : aucune arrivée exploitable, donc aucune cible d'apprentissage.
 const String kMotifSansArrivee = 'arrivee_absente_ou_illisible';
@@ -173,7 +212,11 @@ class MesureCourseProbabilites {
   ///    trop optimiste pour les favoris (80,7 % prévus / 64,3 % payés).
   final Map<String, double> paiementSoftmax;
 
-  /// ④ Probabilité de bénéfice net, par numéro. Indisponible sans cote.
+  /// ④ ESPÉRANCE de rendement net par euro misé, par numéro.
+  ///
+  /// ⚠️ PC-21 — le nom du CHAMP est conservé (`beneficeNet`) pour ne pas
+  ///    casser ses consommateurs, mais ce qu'il porte n'est PAS une probabilité :
+  ///    voir [BeneficeNet]. Indisponible sans cote conservée.
   final Map<String, BeneficeNet> beneficeNet;
 
   /// Numéro du gagnant selon l'arrivée conservée. `null` si aucune arrivée.
@@ -256,6 +299,9 @@ class DiagnosticCohorte {
     required this.top3PayesSoftmax,
     required this.top3PayesHistorique,
     required this.top3Evaluables,
+    required this.nbEsperancesExploitables,
+    required this.nbEsperancesNonExploitables,
+    required this.motifsEsperanceExclusion,
     required this.lignes,
     required this.versionFormule,
   });
@@ -294,6 +340,22 @@ class DiagnosticCohorte {
   /// Nombre de courses où le paiement du TOP 3 est évaluable.
   final int top3Evaluables;
 
+  /// ★ PC-21 — UNITÉ DE COMPTAGE : LE CHEVAL (une observation = un
+  /// partant d'une course). Ce n'est ni un nombre de courses, ni un nombre de
+  /// paris : chaque partant porteur d'une cote conservée compte pour un.
+  ///
+  /// Nombre de partants dont l'espérance de rendement net est CALCULÉE.
+  final int nbEsperancesExploitables;
+
+  /// Nombre de partants dont l'espérance n'est PAS calculable, tous motifs
+  /// confondus. ⚠️ Ce n'est jamais un zéro : ces partants sont EXCLUS du
+  /// calcul, pas valorisés à 0.
+  final int nbEsperancesNonExploitables;
+
+  /// Motifs de non-calcul, par libellé stable. Même forme que [exclusions]
+  /// (jamais un total muet). Un motif distinct par cause distincte.
+  final Map<String, int> motifsEsperanceExclusion;
+
   final List<MesureCourseProbabilites> lignes;
 
   /// Version méthodologique LUE dans les préférences par l'appelant, ou
@@ -324,6 +386,15 @@ DiagnosticCohorte agregerDiagnostic({
   int nbAvecPlaces = 0;
   int effectifCumule = 0;
   int top3Eval = 0;
+
+  // ★ PC-21 — ESPÉRANCES DE RENDEMENT NET : comptées en CHEVAUX.
+  //   Aucune n'est un zéro : une espérance non calculable est EXCLUE et
+  //   COMPTÉE avec son motif. Un partant sans cote conservée n'empêche
+  //   JAMAIS les autres mesures sportives de la course d'être valides :
+  //   ce comptage est indépendant de la log-loss et du Brier.
+  int nbEspExploitables = 0;
+  int nbEspNonExploitables = 0;
+  final Map<String, int> motifsEsp = <String, int>{};
 
   double sommeLLSoftmax = 0.0;
   double sommeLLHist = 0.0;
@@ -374,6 +445,21 @@ DiagnosticCohorte agregerDiagnostic({
     }
   }
 
+  // ★ PC-21 — agrégation des espérances, sur TOUTES les courses lues, y
+  //   compris celles exclues de la log-loss : l'indisponibilité d'une cote est
+  //   un fait qui se mesure même sur une course sans arrivée exploitable.
+  for (final MesureCourseProbabilites c in cours) {
+    c.beneficeNet.forEach((String numero, BeneficeNet b) {
+      if (b.estDisponible) {
+        nbEspExploitables++;
+      } else {
+        nbEspNonExploitables++;
+        final String m = b.motif ?? 'motif_non_fourni';
+        motifsEsp[m] = (motifsEsp[m] ?? 0) + 1;
+      }
+    });
+  }
+
   return DiagnosticCohorte(
     nbCoursesLues: nbCoursesLues,
     nbCoursesMesurables: nbMesurables,
@@ -391,6 +477,9 @@ DiagnosticCohorte agregerDiagnostic({
     top3PayesSoftmax: top3Soft,
     top3PayesHistorique: top3Hist,
     top3Evaluables: top3Eval,
+    nbEsperancesExploitables: nbEspExploitables,
+    nbEsperancesNonExploitables: nbEspNonExploitables,
+    motifsEsperanceExclusion: motifsEsp,
     lignes: cours,
     versionFormule: versionFormule,
   );
@@ -408,7 +497,14 @@ double _ln(double x) => x <= 0.0 ? double.negativeInfinity : math.log(x);
 /// [normalises] : `numero → score_normalise`.
 /// [arriveeGroupes] : chaîne conservée, format `"3,7,1"` (vérifié à la source
 /// dans `lecture_externe_t0.dart:497` — ce n'est PAS du JSON).
-/// [cotes] : optionnel. Absent ⇒ ④ est déclarée INDISPONIBLE avec son motif.
+/// [cotes] : multiplicateurs BRUTS du Simple Gagnant, par numéro, tels que
+/// CONSERVÉS (`cotes_t0` de l'instantané). Absent ⇒ ④ est déclarée
+/// INDISPONIBLE avec son motif.
+///
+/// ⚠️ PC-21 — ces multiplicateurs sont ceux du SIMPLE GAGNANT, et ils sont
+///    combinés à la probabilité de VICTOIRE, jamais à `paiementSoftmax`
+///    (probabilité de paiement en Simple Placé). Mélanger les deux était le
+///    défaut de cohérence corrigé ici.
 MesureCourseProbabilites construireMesureCourse({
   required String cleIdentite,
   required String idPronostic,
@@ -450,6 +546,27 @@ MesureCourseProbabilites construireMesureCourse({
     ));
   }
 
+  // ── ④ ESPÉRANCE DE RENDEMENT NET — p_victoire · cote − 1 ─────────────────
+  //
+  //  ⚠️ PC-21 — LE CALCUL ÉTAIT INCOHÉRENT : il combinait `paiement[n]`, une
+  //     probabilité de PAIEMENT en Simple Placé (Harville), avec une cote
+  //     SIMPLE GAGNANT. Deux grandeurs de natures différentes : leur produit
+  //     n'a pas de sens économique.
+  //
+  //     La seule combinaison homogène est p_victoire · multiplicateur_brut − 1,
+  //     le multiplicateur étant celui du MÊME pari que la probabilité, et
+  //     incluant la mise (convention vérifiée : `gain_calculator.dart` calcule
+  //     `retour = mise * coteGagnant`).
+  //
+  //  ⚠️ `paiementSoftmax` n'entre PAS dans ce calcul. Il reste publié tel quel
+  //     comme grandeur ③ d'ARB-A11, avec sa réserve mesurée (80,7 % prévus /
+  //     64,3 % payés) : on ne le supprime pas, on cesse de s'en servir là où il
+  //     n'a rien à faire.
+  //
+  //  ⚠️ Séparée des motifs : « aucune cote conservée », « cote absente pour ce
+  //     numéro », « cote illisible », « cote non admissible », « probabilité
+  //     absente ». Aucun de ces cas n'est un zéro, et aucun n'est confondu avec
+  //     un autre.
   final Map<String, BeneficeNet> benef;
   if (cotes == null) {
     benef = <String, BeneficeNet>{
@@ -461,11 +578,20 @@ MesureCourseProbabilites construireMesureCourse({
       for (final String n in numeros)
         n: () {
           final double? cote = cotes[n];
-          final double? q = paiement[n];
-          if (cote == null || q == null || cote < 1.0) {
-            return const BeneficeNet.indisponible(kMotifBeneficeCoteNonConservee);
+          if (cote == null) {
+            return const BeneficeNet.indisponible(kMotifBeneficeCoteAbsente);
           }
-          return BeneficeNet.disponible(q * cote - 1.0);
+          //   Un multiplicateur brut est nécessairement >= 1 : la mise est
+          //   comprise dans le retour. Une valeur < 1 n'est pas un
+          //   multiplicateur de Gain, elle est refusée et non interprétée.
+          if (cote < 1.0) {
+            return const BeneficeNet.indisponible(kMotifBeneficeCoteNonAdmissible);
+          }
+          final double? p = soft.probabilites[n];
+          if (p == null) {
+            return const BeneficeNet.indisponible(kMotifBeneficeProbabiliteAbsente);
+          }
+          return BeneficeNet.disponible(p * cote - 1.0, cote: cote);
         }(),
     };
   }

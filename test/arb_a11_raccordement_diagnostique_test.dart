@@ -143,7 +143,7 @@ void main() {
       expect(b.valeur, isNot(0.0));
     });
 
-    test('C2 — avec cote, le bénéfice net vaut q·cote − 1', () {
+    test('C2 — avec cote, l\'espérance vaut p_victoire·cote − 1', () {
       final MesureCourseProbabilites m = construireMesureCourse(
         cleIdentite: 'k',
         idPronostic: 'p',
@@ -153,10 +153,20 @@ void main() {
         arriveeGroupes: '1,2,3',
         cotes: const <String, double>{'1': 2.0, '2': 5.0, '3': 10.0, '4': 20.0},
       );
-      final double q = m.paiementSoftmax['1']!;
+      // ★ PC-21 — L'ATTENDU A ÉTÉ CORRIGÉ DANS LE SENS MATHÉMATIQUE, PAS
+      //   ABAISSÉ. L'ancienne assertion exigeait `paiementSoftmax['1'] * 2.0 − 1`,
+      //   c'est-à-dire une probabilité de PAIEMENT en Simple Placé multipliée
+      //   par une cote SIMPLE GAGNANT : deux grandeurs de natures différentes.
+      //   La seule combinaison homogène est p_victoire · multiplicateur brut − 1,
+      //   le multiplicateur étant celui du MÊME pari que la probabilité.
+      final double p = m.victoireSoftmax.probabilites['1']!;
       final BeneficeNet b = m.beneficeNet['1']!;
       expect(b.estDisponible, isTrue);
-      expect(b.valeur, closeTo(q * 2.0 - 1.0, 1e-12));
+      expect(b.valeur, closeTo(p * 2.0 - 1.0, 1e-12));
+      expect(b.cote, 2.0, reason: 'le multiplicateur utilisé est publié');
+      // ⚠️ Contre-épreuve : la valeur obtenue n'est PAS celle de l'ancienne
+      //    formule incohérente — la correction est donc réellement effective.
+      expect(b.valeur, isNot(closeTo(m.paiementSoftmax['1']! * 2.0 - 1.0, 1e-9)));
     });
 
     test('C3 — une cote < 1 est refusée, pas interprétée', () {
@@ -171,6 +181,146 @@ void main() {
       );
       expect(m.beneficeNet['1']!.estDisponible, isFalse);
       expect(m.beneficeNet['2']!.estDisponible, isTrue);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  ★ PC-21 — COHÉRENCE DE L'ESPÉRANCE ET COMPTAGE EN CHEVAUX
+  // ═══════════════════════════════════════════════════════════════════════════
+  group('Cbis. PC-21 — espérance cohérente et motifs DISTINCTS', () {
+    test('Cbis-1 — cote absente pour un numéro : motif dédié, pas « non conservée »',
+        () {
+      final MesureCourseProbabilites m = construireMesureCourse(
+        cleIdentite: 'k',
+        idPronostic: 'p',
+        bruts: bruts,
+        normalises: normalises,
+        effectifConserve: 4,
+        arriveeGroupes: '1,2,3',
+        // Le n° 2 n'a PAS de cote ; les autres en ont une.
+        cotes: const <String, double>{'1': 2.0, '3': 10.0, '4': 20.0},
+      );
+      final BeneficeNet b2 = m.beneficeNet['2']!;
+      expect(b2.estDisponible, isFalse);
+      expect(b2.valeur, isNull, reason: 'jamais un zéro');
+      expect(b2.motif, kMotifBeneficeCoteAbsente,
+          reason: 'la course A des cotes conservées : le motif global '
+              '« non conservée » serait faux ici');
+      // Les autres numéros restent calculés : une absence n'éteint pas le reste.
+      expect(m.beneficeNet['1']!.estDisponible, isTrue);
+      expect(m.beneficeNet['3']!.estDisponible, isTrue);
+    });
+
+    test('Cbis-2 — aucun cote du tout : motif « non conservée », jamais zéro',
+        () {
+      final MesureCourseProbabilites m = construireMesureCourse(
+        cleIdentite: 'k',
+        idPronostic: 'p',
+        bruts: bruts,
+        normalises: normalises,
+        effectifConserve: 4,
+        arriveeGroupes: '1,2,3',
+      );
+      for (final String n in bruts.keys) {
+        final BeneficeNet b = m.beneficeNet[n]!;
+        expect(b.estDisponible, isFalse);
+        expect(b.valeur, isNull);
+        expect(b.motif, kMotifBeneficeCoteNonConservee);
+      }
+    });
+
+    test('Cbis-3 — cote < 1 : motif « non admissible », distinct de « absente »',
+        () {
+      final MesureCourseProbabilites m = construireMesureCourse(
+        cleIdentite: 'k',
+        idPronostic: 'p',
+        bruts: bruts,
+        normalises: normalises,
+        effectifConserve: 4,
+        arriveeGroupes: '1,2,3',
+        cotes: const <String, double>{'1': 0.5, '2': 5.0, '3': 10.0, '4': 20.0},
+      );
+      expect(m.beneficeNet['1']!.motif, kMotifBeneficeCoteNonAdmissible);
+      expect(m.beneficeNet['1']!.estDisponible, isFalse);
+    });
+
+    test('Cbis-4 — esperance jamais calculee sur p_paiement (Simple Place)',
+        () {
+      //   Contre-epreuve numerique : avec une cote de 2,0 sur les quatre
+      //   partants, si le calcul utilisait encore `paiementSoftmax`, la valeur
+      //   du n° 1 vaudrait paiement*2−1. On vérifie qu'elle vaut
+      //   p_victoire*2-1 ET qu'elle differe de l'ancienne.
+      final MesureCourseProbabilites m = construireMesureCourse(
+        cleIdentite: 'k',
+        idPronostic: 'p',
+        bruts: bruts,
+        normalises: normalises,
+        effectifConserve: 4,
+        arriveeGroupes: '1,2,3',
+        cotes: const <String, double>{'1': 2.0, '2': 2.0, '3': 2.0, '4': 2.0},
+      );
+      final double p = m.victoireSoftmax.probabilites['1']!;
+      final double q = m.paiementSoftmax['1']!;
+      expect(m.beneficeNet['1']!.valeur, closeTo(p * 2.0 - 1.0, 1e-12));
+      expect((p - q).abs() > 1e-9, isTrue,
+          reason: 'les deux probabilites different : le choix est mesurable');
+    });
+
+    test('Cbis-5 — agregat compte les CHEVAUX, exploitables et non exploitables',
+        () {
+      final List<MesureCourseProbabilites> cours = <MesureCourseProbabilites>[
+        construireMesureCourse(
+          cleIdentite: 'a',
+          idPronostic: 'a',
+          bruts: bruts,
+          normalises: normalises,
+          effectifConserve: 4,
+          arriveeGroupes: '1,2,3',
+          // 2 cotes exploitables, 2 absentes.
+          cotes: const <String, double>{'1': 2.0, '3': 10.0},
+        ),
+        construireMesureCourse(
+          cleIdentite: 'b',
+          idPronostic: 'b',
+          bruts: const <String, double>{'1': 40.0, '2': 70.0},
+          normalises: const <String, double>{'1': 44.0, '2': 78.0},
+          effectifConserve: 2,
+          arriveeGroupes: '2,1',
+          // Aucune cote conservée : 2 non exploitables, motif global.
+          cotes: null,
+        ),
+      ];
+      final DiagnosticCohorte c =
+          agregerDiagnostic(cours: cours, nbCoursesLues: 2);
+      expect(c.nbEsperancesExploitables, 2);
+      expect(c.nbEsperancesNonExploitables, 4);
+      //   Le motif par numéro est publié, jamais un total muet.
+      expect(c.motifsEsperanceExclusion[kMotifBeneficeCoteAbsente], 2);
+      expect(c.motifsEsperanceExclusion[kMotifBeneficeCoteNonConservee]! >= 2,
+          isTrue);
+      //   ⚠️ L'absence de cote n'éteint PAS les mesures sportives.
+      expect(c.nbCoursesMesurables, 2);
+      expect(c.logLossParCourseSoftmax, isNotNull);
+    });
+
+    test('Cbis-6 — courir sans cote ne supprime pas la log-loss de la course', () {
+      final MesureCourseProbabilites m = construireMesureCourse(
+        cleIdentite: 'k',
+        idPronostic: 'p',
+        bruts: bruts,
+        normalises: normalises,
+        effectifConserve: 4,
+        arriveeGroupes: '1,2,3',
+      );
+      expect(m.compteDansLogLoss, isTrue,
+          reason: 'exclusion esperance INDEPENDANTE de la log-loss');
+      final DiagnosticCohorte c = agregerDiagnostic(
+        cours: <MesureCourseProbabilites>[m],
+        nbCoursesLues: 1,
+      );
+      expect(c.nbCoursesMesurables, 1);
+      expect(c.nbEsperancesExploitables, 0);
+      expect(c.nbEsperancesNonExploitables, 4);
     });
   });
 

@@ -12,7 +12,8 @@
 //    ① le SCORE (note relative, pas une probabilité) ;
 //    ② la probabilité de VICTOIRE (softmax, somme à 1) ;
 //    ③ la probabilité de PAIEMENT (Harville, avec sa réserve mesurée) ;
-//    ④ la probabilité de BÉNÉFICE NET (indisponible sans cote — motif publié).
+//    ④ l'ESPÉRANCE DE RENDEMENT NET (p(victoire) × multiplicateur − 1), avec
+//       le décompte, par CHEVAL, des calculs faits et des exclusions motivées.
 //
 //  CE QU'IL NE FAIT PAS
 //  ────────────────────
@@ -239,11 +240,26 @@ class _PanneauDiagnosticProbabilitesState
           style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
         ),
         const SizedBox(height: 10),
-        _titre('④ Probabilité de BÉNÉFICE NET'),
+        _titre('④ Espérance de RENDEMENT NET (≠ probabilité)'),
         const Text(
-          'Indisponible : les tables c56_* ne conservent aucune cote. '
-          'Aucune valeur n\'est affichée plutôt qu\'un zéro trompeur.',
-          style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+          'Espérance de rendement net : p(victoire) × multiplicateur brut − 1, '
+          'où le multiplicateur (cote Simple Gagnant, mise incluse) est la '
+          'cote conservée à T₀. Ce n\'est PAS une probabilité de bénéfice, '
+          'et PAS un ROI officiel : c\'est une espérance, jamais une preuve '
+          'de rentabilité.',
+          style: TextStyle(color: _gris, fontSize: 11),
+        ),
+        const SizedBox(height: 6),
+        _ligne('Chevaux avec espérance calculée', '${c.nbEsperancesExploitables}'),
+        _ligne('Chevaux exclus du calcul', '${c.nbEsperancesNonExploitables}'),
+        ..._motifsEsperance(c),
+        const SizedBox(height: 6),
+        const Text(
+          'Unité de comptage : le CHEVAL (un partant d\'une course). Une cote '
+          'absente, illisible ou non admissible EXCLUT le cheval du calcul ; '
+          'elle n\'est jamais remplacée par zéro et ne supprime aucune autre '
+          'mesure sportive.',
+          style: TextStyle(color: _gris, fontSize: 11),
         ),
         const SizedBox(height: 12),
         Divider(color: Colors.white12),
@@ -346,6 +362,39 @@ class _PanneauDiagnosticProbabilitesState
         return 'aucun score brut conservé';
       case kMotifGagnantHorsDistribution:
         return 'gagnant hors distribution';
+      default:
+        return motif;
+    }
+  }
+
+  /// ★ PC-21 — les motifs de non-calcul de l'espérance, par libellé STABLE.
+  ///
+  /// ⚠️ Jamais un total muet : chaque cause distincte est nommée, et aucune
+  ///    n'est confondue avec une autre (« non conservée » ≠ « absente pour ce
+  ///    numéro » ≠ « illisible » ≠ « non admissible »).
+  List<Widget> _motifsEsperance(DiagnosticCohorte c) {
+    if (c.motifsEsperanceExclusion.isEmpty) return const <Widget>[];
+    return <Widget>[
+      const SizedBox(height: 4),
+      for (final MapEntry<String, int> e
+          in c.motifsEsperanceExclusion.entries)
+        Text('· ${_libelleMotifEsperance(e.key)} : ${e.value}',
+            style: const TextStyle(color: _gris, fontSize: 11)),
+    ];
+  }
+
+  static String _libelleMotifEsperance(String motif) {
+    switch (motif) {
+      case kMotifBeneficeCoteNonConservee:
+        return 'aucune cote conservée pour la course';
+      case kMotifBeneficeCoteAbsente:
+        return 'cote absente pour ce numéro';
+      case kMotifBeneficeCoteIllisible:
+        return 'cote conservée illisible';
+      case kMotifBeneficeCoteNonAdmissible:
+        return 'cote non admissible (multiplicateur < 1)';
+      case kMotifBeneficeProbabiliteAbsente:
+        return 'probabilité de victoire absente';
       default:
         return motif;
     }

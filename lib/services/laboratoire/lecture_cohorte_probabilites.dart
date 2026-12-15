@@ -27,11 +27,13 @@
 ///  · AUCUNE ÉCRITURE, AUCUNE PRÉFÉRENCE, AUCUN SEUIL.
 library;
 
+import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 import '../../data/connaissances/_adapters/depot_sqlite.dart';
+import '../instantane_t0.dart';
 import 'diagnostic_probabilites_cohorte.dart';
 
 /// Résultat d'une lecture : la cohorte, ou le MOTIF de son absence.
@@ -77,7 +79,12 @@ Future<LectureCohorte> lireCohorteProbabilites({
     // ── 1. Les courses conservées, de la plus récente à la plus ancienne ────
     final List<Map<String, Object?>> courses =
         await depot.requeteBruteParametree(
-      'SELECT p.id, p.cle_identite, p.nombre_partants, p.arrivee_groupes '
+      //   ★ PC-21 — `p.contenu` est lu DANS LA MÊME REQUÊTE : les cotes
+      //     consommées à T₀ y vivent déjà (`cotes_t0`), il n'y a donc AUCUNE
+      //     requête SQLite supplémentaire par course. Une seconde lecture
+      //     aurait coûté `N` allers-retours pour une donnée déjà présente.
+      'SELECT p.id, p.cle_identite, p.nombre_partants, p.arrivee_groupes, '
+      'p.contenu '
       'FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
       'ORDER BY p.instant_t0 DESC '
@@ -133,6 +140,19 @@ Future<LectureCohorte> lireCohorteProbabilites({
       final Object? np = c['nombre_partants'];
       final int effectif = np is int ? np : bruts.length;
 
+      // ── ★ PC-21 — LES COTES AUTHENTIQUEMENT CONSOMMÉES ────────────────
+      //
+      //  Source UNIQUE : `c56_pronostic_initial.contenu` → `cotes_t0`, déjà
+      //  lu par la requête ci-dessus. Aucune collection concurrente n'est
+      //  créée, aucune cote n'est reconstituée.
+      //
+      //  ⚠️ `null` signifie « aucune cote conservée pour cette course » (instantané
+      //     historique, ou contenu illisible). Ce n'est PAS la même chose qu'une
+      //     cote absente pour un numéro précis : le premier rend toutes les
+      //     espérances du motif « non conservée », le second ne concerne que
+      //     le numéro.
+      final Map<String, double>? cotesT0 = _cotesT0DuContenu(c['contenu']);
+
       mesures.add(construireMesureCourse(
         cleIdentite: ci is String ? ci : '',
         idPronostic: id,
@@ -140,6 +160,7 @@ Future<LectureCohorte> lireCohorteProbabilites({
         normalises: norm,
         effectifConserve: effectif,
         arriveeGroupes: c['arrivee_groupes'] as String?,
+        cotes: cotesT0,
       ));
     }
 
@@ -157,6 +178,42 @@ Future<LectureCohorte> lireCohorteProbabilites({
     }
     return const LectureCohorte.indisponible(kMotifLectureEchouee);
   }
+}
+
+/// ★ PC-21 — LES COTES T₀ D'UN CONTENU D'INSTANTANÉ, ou `null`.
+///
+/// Le décodage est délégué à `InstantaneT0.lireCotesT0`, qui applique déjà la
+/// règle « TOUT OU RIEN » (CT-08 : un numéro répété ou une entrée illisible rend
+/// l'ensemble indisponible). Aucun second décodeur n'est écrit ici.
+///
+/// ⚠️ Le TEXTE est conservé intact ; la conversion en multiplicateur n'est
+///    faite que par [CoteT0.valeur], et une cote illisible est OMISE — elle
+///    n'est jamais remplacée par une valeur de repli.
+///
+/// ⚠️ Les DIVIDENDES officiels d'après-course (`cotesPmuParNumero`) ne sont
+///    jamais lus ici : ce sont deux natures de données différentes.
+Map<String, double>? _cotesT0DuContenu(Object? contenu) {
+  if (contenu is! String || contenu.trim().isEmpty) return null;
+  final Object? brut;
+  try {
+    final Object? decode = jsonDecode(contenu);
+    if (decode is! Map) return null;
+    brut = decode['cotes_t0'];
+  } catch (_) {
+    //   Un contenu illisible n'est pas une absence de cote : il est déclaré
+    //   tel quel en rendant `null` (indisponible), sans exception propagée.
+    return null;
+  }
+  final List<CoteT0>? cotes = InstantaneT0.lireCotesT0(brut);
+  if (cotes == null) return null;
+  final Map<String, double> out = <String, double>{};
+  for (final CoteT0 c in cotes) {
+    if (c.texte.isEmpty) continue;
+    final double? v = double.tryParse(c.texte.replaceAll(',', '.'));
+    if (v == null || v <= 0.0 || v > 999.0) continue;
+    out[c.numero] = v;
+  }
+  return out;
 }
 
 /// Regroupe `id_pronostic_initial → (numero → valeur)`.

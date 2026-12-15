@@ -105,7 +105,8 @@ La clé Android de signature **n'est ni copiée, ni publiée, ni déplacée**.
 | # | Objet | Commit | Preuve |
 |---|---|---|---|
 | ✅ RM-02 | Filtre hippodromes : `CROISE LAROCHE`, `LE CROISE`, `CAEN` retirés de la liste noire (80 courses récupérées) | `d9a0c24` | 4/4 tests par chemin de production ; 2 échecs sur code ancien |
-| ✅ PC-21 | Conservation des cotes T0 (`CoteT0` + `instantT0`) | — | CT-01…CT-09 : 9/9 |
+| ✅ PC-21 | Conservation des cotes T0 (`CoteT0` + `instantT0`) | `b744175` | CT-01…CT-09 : 9/9 |
+| ✅ PC-21 (raccordement) | Lecteur de cohorte alimenté par `c56_pronostic_initial.contenu['cotes_t0']` ; espérance `p_victoire × multiplicateur − 1` | voir §PC-21 ci-dessous | Cbis-1…6 + PC21-R1…R3 |
 | ✅ PC-19 (mesure) | Règle temporelle stricte Q2/Q2bis/Q3/Q4/Q6/Q7 | — | 34/34 tests |
 | ✅ PC-11 (mesure) | Multiplicateurs neutres 1,0 ; scénarios 1,40/1,30/0,00 ; TOP3 corrigé | — | vérifié |
 | ✅ **RM-05** | **Admissibilité temporelle des cotes PMU** | **`9a97ac7`** | **18/18 ciblés + 5/5 non-régression 56 + 408 non-régression étendue** |
@@ -905,3 +906,156 @@ Reprise : `501e2ad`. Source : `/home/user/expertise_globale_20261212/`
 (⚠️ `ERRATA_ET_COMPLEMENTS_b0b92f6c.md` — 21 807 o, **aucune occurrence de
 « BL2-A06 »**). Chantiers PC-16 (performances, traitements redondants,
 stockage) puis PC-21 (unification du chemin `IaPronostic`, preuves CT-01 à CT-09).
+
+---
+
+## PC-16 / OPT-1 — traitements redondants dans le panneau comparatif (MISE À JOUR)
+
+**Objet du défaut.** `mesurerPourCourse`, `qualifierAjustementPourCourse` et
+`qualifierAjustementsCourse` (`statistiques_comparatives.dart`) relisaient
+`lireEtatB(cleIdentite)` et `lireDernierEtatS(cleIdentite)` à **chaque** appel,
+profondeur par profondeur, alors que l'appelant venait de lire ces deux états.
+
+**Correction livrée** — commit `e56f69a`.
+Trois paramètres **optionnels** `bDejaLu` / `sDejaLu` sur les trois méthodes :
+
+```dart
+final EtatPronostic? b = bDejaLu ?? await lireEtatB(cleIdentite);
+final EtatPronostic? s = sDejaLu ?? await lireDernierEtatS(cleIdentite);
+```
+
+Le corps des méthodes est **inchangé** : sans paramètre, elles se comportent
+exactement comme avant. Le panneau (`statistiques_comparatives_panel.dart`)
+passe désormais `bDejaLu: b, sDejaLu: s`, avec `b` et `s` lus **une seule fois**
+depuis le retour de `lireQuatreReferences`.
+
+**Preuve d'identité des états `[DÉMONTRÉ]`.**
+`lireQuatreReferences` (`statistiques_comparatives.dart:1007-1017`) appelle
+**exactement** `lireEtatB` (l. 1012) et `lireDernierEtatS` (l. 1014). Les états
+réutilisés sont donc, par construction, ceux que les méthodes auraient relus :
+le résultat est identique.
+
+**Validation ciblée.**
+- `dart analyze` sur les 2 fichiers → `No issues found!` `[MESURÉ]`
+- `flutter test test/services/l3_e9_d1_d4_panneau_raccordement_test.dart`
+  → **`+20: All tests passed!` EXIT=0** `[MESURÉ]`, **sans qu'une ligne du test
+  ait été modifiée** — l'attendu n'a pas été abaissé.
+- Historique de l'échec précédent : 3 erreurs de compilation
+  (`mesurerAvecEtats` / `qualifierAjustementsAvecEtats` inexistants). Elles
+  avaient été éliminées en rétablissant les **noms d'origine** + paramètres
+  optionnels (et non en créant de nouvelles méthodes).
+
+**Ce qui reste OUVERT (É11).**
+- La réduction « ~22 → 2 requêtes SQL par course » est une **estimation
+  `[DÉRIVÉ]`** issue du rapport Fable 5.2 (l. 780). Elle **n'est pas
+  mesurée** : `[NON MESURABLE]` ici, faute de chronométrage. La mesure de durée
+  est reportée en **É11**.
+- **À vérifier en É11** : le cas où `lireEtatB` / `lireDernierEtatS` rendent
+  `null` (état absent) ne doit **pas** provoquer de nouvelle lecture redondante.
+  Les paramètres optionnels sont `EtatPronostic?` : un `null` réellement lu est
+  indistinguable de « non fourni » — c'est un point à instrumenter, pas un
+  choix arbitraire.
+
+---
+
+## PC-21 — CLÔTURE (raccordement du lecteur de cohorte)
+
+**Deux décisions d'architecture appliquées.**
+
+1. **Source canonique unique.** Les cotes de T₀ sont lues dans
+   `c56_pronostic_initial.contenu['cotes_t0']`. **Aucun second stockage** n'a
+   été créé dans `IaPronostic` ; aucun instantané ni aucune empreinte n'a été
+   modifié ; aucune duplication.
+2. **T0 raccordé, T−10 NON raccordé artificiellement.** Le diagnostic porte sur
+   T₀. T−10 reste une référence distincte, accessible par les actualisations
+   authentiques pour les consommateurs qui en ont besoin.
+
+**Incohérence mathématique corrigée.**
+L'ancien calcul `p_paiement × cote − 1` mélangeait la probabilité de
+**paiement** (Simple Placé, Harville) et la cote Simple **Gagnant** : produit
+dénué de sens. La seule combinaison homogène est
+
+```
+espérance de rendement net = p_victoire × multiplicateur_brut − 1
+```
+
+Convention du multiplicateur `[DÉMONTRÉ]` : `gain_calculator.dart:195` —
+`final retour = mise * coteGagnant;` ⇒ la cote est un **multiplicateur brut
+incluant la mise** ; type admis `kTypePariCoteAdmise = 'E_SIMPLE_GAGNANT'`
+(`admissibilite_cote_pmu.dart:117`).
+
+⚠️ C'est une **espérance de rendement**, pas une probabilité de bénéfice net,
+et **pas un ROI officiel** ni une preuve de rentabilité. La terminologie
+(« Probabilité de BÉNÉFICE NET » → « Espérance de RENDEMENT NET ») a été
+corrigée dans le panneau du Laboratoire.
+
+**`paiementSoftmax` n'entre plus dans ce calcul.** Il reste publié comme
+grandeur ③ d'ARB-A11 avec sa réserve mesurée (80,7 % prévus / 64,3 % payés).
+Aucun rapport Placé fictif n'est créé.
+
+**Motifs d'exclusion — cinq causes DISTINCTES, jamais confondues, jamais 0.**
+
+| Constante | Libellé affiché |
+|---|---|
+| `kMotifBeneficeCoteNonConservee` | aucune cote conservée pour la course |
+| `kMotifBeneficeCoteAbsente` | cote absente pour ce numéro |
+| `kMotifBeneficeCoteIllisible` | cote conservée illisible |
+| `kMotifBeneficeCoteNonAdmissible` | cote non admissible (multiplicateur < 1) |
+| `kMotifBeneficeProbabiliteAbsente` | probabilité de victoire absente |
+
+Une cote absente / illisible / inadmissible est **exclue** du calcul concerné,
+**jamais transformée en zéro**, et **l'exclusion ne supprime aucune autre mesure
+sportive valide** (la distribution de victoire et la course subsistent).
+
+**Agrégat — UNITÉ DE COMPTAGE : LE CHEVAL** (une observation = un partant d'une
+course). Champs ajoutés à `DiagnosticCohorte` :
+`nbEsperancesExploitables`, `nbEsperancesNonExploitables`,
+`motifsEsperanceExclusion` (par libellé stable, jamais un total muet).
+L'agrégation parcourt **toutes** les courses lues, y compris celles exclues de
+la log-loss : l'indisponibilité d'une cote se mesure même sans arrivée.
+
+**Raccordement effectif — `[DÉMONTRÉ]`.**
+`lecture_cohorte_probabilites.dart` :
+
+```sql
+SELECT p.id, p.cle_identite, p.nombre_partants, p.arrivee_groupes, p.contenu
+FROM c56_pronostic_initial p ...
+```
+
+`p.contenu` est lu **dans la même requête** : **aucune requête SQLite
+supplémentaire par course**. Le décodage est délégué à
+`InstantaneT0.lireCotesT0` (public depuis PC-21, règle « tout ou rien » de
+CT-08) via le helper local `_cotesT0DuContenu`.
+
+**Témoins** (tous `[MESURÉ]`).
+
+| Témoin | Objet | Résultat |
+|---|---|---|
+| C2 (réécrit) | `b.valeur == p_victoire·cote − 1` + contre-épreuve ≠ `p_paiement·cote − 1` | vert |
+| Cbis-1…Cbis-6 | motifs distincts, cote < 1 refusée, agrégat en chevaux, log-loss indépendante | **6/6** |
+| PC21-R1 | cote écrite à T₀ → lue par `lireCohorteProbabilites` → espérance non nulle (`cote 7,5` relue, `cote 150` relue, n° non cotés au motif `absente`) | **vert** |
+| PC21-R2 | contre-épreuve : `cotes_t0` retiré du `contenu` ⇒ motif GLOBAL `non_conservee`, 8 non exploitables, **aucune** valeur de repli | **vert** |
+| PC21-R3 | garde statique : le lecteur ne contient ni `cotesPmuParNumero` ni `coteFavoriPmu` (les DIVIDENDES officiels d'après-course ne sont jamais une source de cote avant-course) | **vert** |
+
+Résultats d'exécution :
+
+```
+flutter test test/arb_a11_raccordement_diagnostique_test.dart   → +28 : All tests passed!
+flutter test test/services/e10_pc21_cotes_consommees_test.dart  → +9  : All tests passed!
+flutter test test/services/arb_a11_pc21_raccordement_effectif_test.dart → +3 : All tests passed!
+flutter test l3_e9_d1_d4_panneau + ARB-A11 + raccordement       → +51 : All tests passed!
+dart analyze lib/                                               → No issues found!
+```
+
+**Un seul site de construction de `DiagnosticCohorte`** a été vérifié
+(`grep "DiagnosticCohorte(" lib/ test/` → 2 occurrences, dont la déclaration) :
+l'ajout des trois champs requis ne casse aucun appelant.
+
+⚠️ **Note d'honnêteté sur PC21-R1.** La course de ce témoin n'a **pas encore
+couru** : `nbCoursesMesurables` vaut **0** par construction (motif d'exclusion
+`arrivee_absente_ou_illisible`), et ce zéro ne dit rien de la performance du
+modèle. Ce que PC21-R1 démontre est strictement : la cote écrite à T₀ atteint
+le calcul, et son absence n'est **pas** un motif d'exclusion de la log-loss
+(`exclusions.containsKey(kMotifBeneficeCoteAbsente) == false`).
+
+**PC-21 est CLOS sur le plan du raccordement.**

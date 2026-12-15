@@ -673,6 +673,16 @@ class InstantaneT0 {
     return e is String && e.isNotEmpty ? e : null;
   }
 
+  /// ★ PC-21 — LECTEUR PUBLIC DE LA SOURCE CANONIQUE DES COTES.
+  ///
+  /// Rend les cotes conservées d'un instantané T₀, telles quelles, ou `null`
+  /// si l'entrée est illisible. C'est LE chemin par lequel tout consommateur
+  /// qui a besoin des cotes avant-course doit passer : aucune seconde
+  /// collection n'est créée, aucune valeur n'est reconstituée.
+  ///
+  /// [brut] est la valeur de la clé `cotes_t0` d'un `contenu` d'instantané.
+  static List<CoteT0>? lireCotesT0(Object? brut) => _lireCotesT0(brut);
+
   /// ★ PC-21 — lecture TOUT OU RIEN : une entrée illisible ou un numéro
   /// répété rend l'ensemble indisponible (`null`).
   static List<CoteT0>? _lireCotesT0(Object? brut) {
