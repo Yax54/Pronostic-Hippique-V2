@@ -741,21 +741,48 @@ anomalies initiales ne sont pas 22 anomalies ouvertes.
 | **BL2-A07** | tableau `_critersInactifs` à motifs **codés en dur et faux** supprimé → `SimulationService.diagnosticCriteresNonRetenus()` : cause **MESURÉE** (effectif insuffisant / non alimenté / constant / dispersion faible) | `f3beb1d` |
 | **BL2-A08** | deux `_scoreConfiance` divergents (malus 7j/30j de −15 d'un seul côté) → **une** fonction pure `scoreConfianceSimulation()`, documentée comme **heuristique** | `4d806f9` |
 | **BL2-A20** | `_reset()` passait par `_mults.clear()` → passe par `SimulationParams.reset()` | `4d806f9` |
+| **BL2-A04** | aucune limite méthodologique affichée → widget **non repliable** `_AvertissementMethodologiquePc11` inséré avant `_blocSurapprentissage` (poids déjà appris ⇒ mesures **rétrospectives** ; découpage chronologique postérieur à la sélection ⇒ **pas** une confirmation indépendante ; « surapprentissage NON établi » ≠ absence de surapprentissage) | `6fba107` |
+| **BL2-A11** | `if (val == 50.0)` assimilait le score 50 à un repli → renommage `nbFallback` → **`nbNeutre50`** (en-tête « Neutre 50 »), légende : provenance **indéterminée** (repli **OU** score authentique de 50, ex. ELO V-E1). Clé JSON `'nbFallback'` **conservée** pour relire les anciens caches | `6fba107` |
+| **BL2-A18** | `isCacheValid()` ne comparait qu'un **compteur** → `empreinteCohorte()` (lignes `courseKey|arriveeReelle|{clés triées: score à 6 décimales}`, triées, puis `empreinte64Brut`) ; cache d'ancien format (`empreinteCohorte` absent) traité comme **périmé** ; les **4** consommateurs (audit, critères morts, corrélations, discipline) calculent et transmettent l'empreinte en lecture **et** en écriture | `6fba107` |
+| **BL2-A13** | 4 taux **fabriqués** (33 / 38 / 71 / 84 %) supprimés des cartes de conseil (titres « … — Principe de base », textes sans chiffre) ; carte « Cheval sans données (score IA 50) » → « Score IA neutre (50) » ; `ia_tab_methodologie.dart` : `const defauts = IaPoidsAdaptatifs.defauts` (copie locale supprimée) | `4660c13` |
+| **BL2-A17** | divergence `>` (audit) vs `>=` (discipline) sur les **mêmes** seuils → une seule règle, `ia_widgets_communs.dart` : `kSeuilDiagnosticTresUtile = 8.0`, `kSeuilDiagnosticUtile = 4.0`, `kSeuilDiagnosticLegerSignal = 1.5`, `kSeuilDiagnosticNeutre = -1.5`, `iaDiagnosticUtiliteCritere()` + `iaCouleurDiagnosticUtiliteCritere()`, **5 paliers et libellés inchangés**, convention `>=`. Différence **légitime préservée et documentée** : l'audit diagnostique **tous** les critères (y compris morts), la discipline restreint aux critères **vivants** (≥ 30 valeurs, σ ≥ 2.0) car il enchaîne sur des corrélations de Pearson | `1e9aa43` |
 
 ### Prochain identifiant (reprise immédiate)
 
-**BL2-A04** (réserve méthodologique) :
-`lib/widgets/ia/panneau_inference_pc11.dart` — vérifier que les simulations à
-poids déjà appris sont présentées comme **rétrospectives** ; un découpage
-chronologique fait **après** sélection des variantes n'est **pas** une
-confirmation indépendante. Aucune autre modification.
+**BL2-A15** — `lib/screens/home_screen.dart`, `_buildContextNarratifAccueil`
+(l. 354-515) : quatre champs **figés** en dur dans le `return IaNarrativeContext(...)` :
 
-Puis, sous-lot 2 : **BL2-A11** (`ia_tab_criteres_morts.dart`, `if (val == 50.0)`
-— score de repli ≠ score neutre authentique), **BL2-A13** (`ia_tab_conseils.dart`
-33/38/71/84 %, `ia_tab_methodologie.dart` `defauts`), **BL2-A17**
-(`ia_tab_audit.dart` vs `ia_tab_discipline.dart`, `>` vs `>=`), **BL2-A18**
-(`ia_audit_cache_service.dart` `isCacheValid()` = compteur seul).
+- **`roiJour: 0`** / **`roiHier: 0`** — aucune source de ROI n'alimente ce contexte :
+  `RapportJournalier` **ne porte aucun champ de ROI** (`[MESURÉ]` : ses champs sont
+  `favoriGagnant`, `favoriTop3`, `favoriTop5`, `top3Correct2sur3`, `top5Correct4sur5`,
+  `scoreMoyenJour`, `parDiscipline`, `parTypePari`, `poidsApres`, `noteJournee`,
+  `coursesDetail`, …). Le champ doit donc devenir **nullable** dans
+  `lib/models/ia_narrative_models.dart` (`double? roiJour`, `double? roiHier`) afin
+  de distinguer **zéro réel** et **donnée indisponible** ; puis adapter les
+  consommateurs (aucun consommateur actuel de `roiJour`/`roiHier` n'a été trouvé
+  dans `lib/` — `[MESURÉ]` : les 2 seuls sites sont le modèle et le `return` de
+  `home_screen.dart`). Ne **pas** fabriquer un ROI simulé ; ne **pas** toucher
+  `analyseJourneeComplete()`.
+- **`widgetPremiumLePlusStable: ''`** — le champ est **lu** (`ia_narrative_engine.dart`
+  l. 122 et 203 : garde `isNotEmpty`). Les séries existent déjà dans la même fonction :
+  `svc.calculerStreakPremium(sourceWidget: …)` pour `conseilJour`, `meilleurPari`,
+  `topEquilibre`, `plusSur`, `plusRentable`. Alimenter avec le widget au streak **maximal**
+  (départage déterministe à définir), ou laisser vide si aucun streak > 0.
+  `widgetLibelle` sait déjà traduire les 5 clés.
+- **`typePariLePlusInstable: null`** — le champ **n'est lu par personne** (`[MESURÉ]` :
+  2 seuls sites = modèle + `return`). Symétrique de `typePariLePlusStable`, déjà
+  calculé dans la même fonction (Σ nbFavoriGagnant / Σ nbPronostiques sur 14 j) :
+  le déterminer comme le type de **taux minimal** (et non maximal) sur les mêmes
+  dénominateurs authentiques — ou laisser `null` si données insuffisantes.
 
-Puis sous-lot 3 : **BL2-A15** (`_buildContextNarratifAccueil`, 4 champs figés),
-**BL2-A21** (`messageMatin`/`messageBulle`, chemin indirect depuis l'accueil à
-vérifier), **BL2-A22** (`roi_value_service.dart` `DateTime.now().subtract`).
+**Ne pas revenir sur A14** (les 4 taux globaux sont déjà en place) sauf anomalie
+nouvelle démontrée.
+
+Puis : **BL2-A21** (`ia_personality_service.dart` `messageMatin` l. 570,
+`messageBulle` l. 640-647, appel `home_screen.dart` l. 695 — vérifier l'accessibilité
+du chemin indirect, corriger seulement le raccordement s'il manque), **BL2-A22**
+(`roi_value_service.dart` l. 142-144 `DateTime.now().subtract`, `roi_value_screen.dart`
+l. 69 / 428-432, `roi_value_models.dart` l. 11-26 — règles validées : aujourd'hui
+temps réel, 7 j = 6 précédents + aujourd'hui, 30 j = 29 + aujourd'hui, personnalisé
+**inclusif**, complet = tout), puis **BL2-A16** (justification par preuves, sans
+recréer les 3 fichiers supprimés).
