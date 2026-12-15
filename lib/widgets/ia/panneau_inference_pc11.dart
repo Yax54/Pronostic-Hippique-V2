@@ -249,6 +249,17 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
         //
         //   S'il n'y a pas de découpage honnête, on ne fabrique RIEN : le motif
         //   du refus est affiché tel quel.
+        // ★ PC-15 / BL2-A04 — LIMITE MÉTHODOLOGIQUE DITE À L'ÉCRAN.
+        //
+        //   Le contrôle existe et il est calculé (③). Ce qui manquait était sa
+        //   LIMITE : il est calculé sur des poids qui ont DÉJÀ appris sur ce
+        //   corpus. Un découpage chronologique appliqué APRÈS que les variantes
+        //   ont été choisies ne constitue donc PAS une confirmation scientifique
+        //   indépendante — il mesure la stabilité d'un réglage, rien de plus.
+        //   Sans cette phrase, « surapprentissage NON établi » se lit à tort
+        //   comme une preuve d'absence de surapprentissage.
+        const _AvertissementMethodologiquePc11(),
+        const SizedBox(height: 8),
         _blocSurapprentissage(c),
         const SizedBox(height: 12),
         _titre('④ Comparaisons multiples'),
@@ -438,5 +449,37 @@ class _PanneauInferencePc11State extends State<PanneauInferencePc11> {
       default:
         return m;
     }
+  }
+}
+
+/// ★ PC-15 / BL2-A04 — AVERTISSEMENT MÉTHODOLOGIQUE PERMANENT DU PANNEAU.
+///
+/// Texte VOLONTAIREMENT visible, non repliable : il conditionne la lecture de
+/// tout ce qui suit. Il ne modifie aucun calcul, aucun seuil, aucun poids.
+class _AvertissementMethodologiquePc11 extends StatelessWidget {
+  const _AvertissementMethodologiquePc11();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1F2E),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: const Text(
+        'LIMITE À LIRE AVANT TOUT CHIFFRE — les poids de production ont DÉJÀ '
+        'appris sur ce corpus. Les mesures de ce panneau sont donc '
+        'RÉTROSPECTIVES : elles décrivent le passé, elles ne prédisent rien. '
+        'Un découpage chronologique effectué APRÈS que les variantes ont été '
+        'choisies ne constitue PAS une confirmation scientifique indépendante : '
+        'il mesure la STABILITÉ d\'un réglage, il ne le valide pas. '
+        '« Surapprentissage NON établi » signifie seulement que ce corpus ne '
+        'permet pas de le démontrer — jamais que son absence est prouvée.',
+        style: TextStyle(color: Colors.white60, fontSize: 10.5, height: 1.35),
+      ),
+    );
   }
 }

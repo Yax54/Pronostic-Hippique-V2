@@ -68,7 +68,16 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
         .length;
 
     // Tentative lecture cache
-    final valide = await _cache.isCacheValid(nbAvecResultat);
+    // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
+    final String empreinte = IaAuditCacheService.empreinteCohorte(
+        svc.pronostics
+            .where((p) =>
+                p.resultatsReels &&
+                p.arriveeReelle != null &&
+                p.arriveeReelle!.isNotEmpty)
+            .toList());
+    final valide =
+        await _cache.isCacheValid(nbAvecResultat, empreinteCohorte: empreinte);
     if (valide) {
       final cached = await _cache.readCache();
       final raw = cached?['auditCriteresVivants'];
@@ -108,9 +117,23 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
       return;
     }
 
-    // Compter : réel vs fallback 50
-    final Map<String, int> nbReel     = {};
-    final Map<String, int> nbFallback = {};
+    // ★ PC-15 / BL2-A11 — « 50 » N'EST PAS UNE PREUVE DE REPLI.
+    //
+    //   AVANT : `val == 50.0` était compté comme un FALLBACK (« données
+    //   absentes »), et tout le reste comme « réel ». C'est FAUX : 50.0 est
+    //   aussi la valeur NEUTRE par défaut des critères (`ScoresCriteres`
+    //   constructeur) ET une valeur AUTHENTIQUE que le calcul peut produire —
+    //   la formule ELO V-E1 peut rendre exactement 50,0 sur un cheval réel.
+    //
+    //   Or `ScoresCriteres` ne porte AUCUN champ de provenance : impossible de
+    //   distinguer après coup « repli » de « score neutre authentique ». On ne
+    //   fabrique donc aucune provenance. Ce qui EST mesurable est ceci :
+    //     • score ≠ 50  → valeur non neutre, donc calculée sur des données ;
+    //     • score == 50 → valeur NEUTRE, provenance INDÉTERMINÉE (repli du
+    //       constructeur, absence de donnée, ou score authentique de 50).
+    //   Le libellé affiché le dit désormais explicitement.
+    final Map<String, int> nbReel      = {};
+    final Map<String, int> nbNeutre50  = {};
     int total = 0;
     // Couverture Repos : nbChevaux avec joursRepos > 0 dans les prono
     int nbAvecRepos    = 0;
@@ -125,13 +148,15 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
           if (val == null) continue;
           // Fallback = exactement 50.0
           if (val == 50.0) {
-            nbFallback[crit] = (nbFallback[crit] ?? 0) + 1;
+            // neutre — provenance indéterminée (cf. commentaire ci-dessus)
+            nbNeutre50[crit] = (nbNeutre50[crit] ?? 0) + 1;
           } else {
             nbReel[crit] = (nbReel[crit] ?? 0) + 1;
           }
         }
         // Couverture Repos/Fraîcheur :
-        // repos != 50.0 = score calculé = donnée disponible
+        // repos != 50.0 = score non neutre = donnée disponible
+        // (repos == 50.0 reste PROVENANCE INDÉTERMINÉE, cf. BL2-A11)
         final reposScore = map['rp'];
         nbTotalChevaux++;
         if (reposScore != null && reposScore != 50.0) nbAvecRepos++;
@@ -141,9 +166,9 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
 
     final resultats = <_CritereVitalite>[];
     for (final crit in _labels.keys) {
-      final reel      = nbReel[crit]    ?? 0;
-      final fallback  = nbFallback[crit] ?? 0;
-      final totalCrit = reel + fallback;
+      final reel      = nbReel[crit]     ?? 0;
+      final neutre50  = nbNeutre50[crit] ?? 0;
+      final totalCrit = reel + neutre50;
       if (totalCrit == 0) continue;
       final pctReel = reel / totalCrit * 100;
       resultats.add(_CritereVitalite(
@@ -151,7 +176,7 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
         label:      _labels[crit]!,
         pctReel:    pctReel,
         nbReel:     reel,
-        nbFallback: fallback,
+        nbNeutre50: neutre50,
       ));
     }
 
@@ -169,6 +194,14 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
     final cacheActuel = await _cache.readCache();
     await _cache.writeCache(
       nbPronosticsAvecResultat: nbAvecResultat,
+      empreinteCohorte: IaAuditCacheService.empreinteCohorte(
+        IaMemoryService.instance.pronostics
+            .where((p) =>
+                p.resultatsReels &&
+                p.arriveeReelle != null &&
+                p.arriveeReelle!.isNotEmpty)
+            .toList(),
+      ),
       auditUtiliteGlobal:   cacheActuel?['auditUtiliteGlobal'],
       auditCriteresVivants: {
         'resultats':          resultats.map((r) => r.toJson()).toList(),
@@ -331,7 +364,12 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
                         ),
                         child: const Text(
                           '🔍 Lecture seule — aucun poids modifié.\n'
-                          'Réel = score calculé ≠ 50 • Fallback = retour à 50 (données absentes).\n'
+                          'Réel = score NON neutre (≠ 50), donc calculé sur des données.\n'
+                          'Neutre 50 = valeur exactement égale à 50 : sa PROVENANCE EST '
+                          'INDÉTERMINÉE — ce peut être un repli du constructeur, une '
+                          'donnée absente, OU un score authentique de 50 (la formule '
+                          'ELO V-E1 peut en produire). Aucune provenance n\'est '
+                          'reconstituée.\n'
                           'Un critère "Mort" (<10% réel) ne contribue pas à l\'IA.',
                           style: TextStyle(color: Colors.white38, fontSize: 14, height: 1.5),
                         ),
@@ -374,7 +412,7 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
           SizedBox(width: 6),
           _ColH('Réel'),
           SizedBox(width: 6),
-          _ColH('F.50'),
+          _ColH('Neutre 50'),
           SizedBox(width: 6),
           Expanded(flex: 3, child: Text('Statut', style: TextStyle(color: Color(0xFFFFD700), fontSize: 15, fontWeight: FontWeight.bold), textAlign: TextAlign.center)),
         ],
@@ -424,7 +462,7 @@ class _IaTabCriteresMortsState extends State<IaTabCriteresMorts> {
           const SizedBox(width: 6),
           _ValC('${r.nbReel}', Colors.white70),
           const SizedBox(width: 6),
-          _ValC('${r.nbFallback}', Colors.white38),
+          _ValC('${r.nbNeutre50}', Colors.white38),
           const SizedBox(width: 6),
           Expanded(
             flex: 3,
@@ -469,23 +507,28 @@ class _CritereVitalite {
   final String label;
   final double pctReel;
   final int    nbReel;
-  final int    nbFallback;
+  /// Valeurs exactement égales à 50,0 — NEUTRES, provenance INDÉTERMINÉE.
+  /// Ce n'est PAS « fallback » : BL2-A11.
+  final int    nbNeutre50;
 
   const _CritereVitalite({
     required this.cle,
     required this.label,
     required this.pctReel,
     required this.nbReel,
-    required this.nbFallback,
+    required this.nbNeutre50,
   });
 
   // ★ v10.35 : sérialisation pour le cache SharedPreferences
+  //   ★ PC-15 / BL2-A11 : la clé écrite reste 'nbFallback' pour qu'un cache
+  //   EXISTANT reste lisible (rétrocompatibilité de forme — la valeur, elle,
+  //   signifie désormais « neutre 50, provenance indéterminée »).
   Map<String, dynamic> toJson() => {
     'cle':        cle,
     'label':      label,
     'pctReel':    pctReel,
     'nbReel':     nbReel,
-    'nbFallback': nbFallback,
+    'nbFallback': nbNeutre50,
   };
 
   factory _CritereVitalite.fromJson(Map<String, dynamic> j) => _CritereVitalite(
@@ -493,7 +536,7 @@ class _CritereVitalite {
     label:      j['label']      as String,
     pctReel:    (j['pctReel']   as num).toDouble(),
     nbReel:     j['nbReel']     as int,
-    nbFallback: j['nbFallback'] as int,
+    nbNeutre50: j['nbFallback'] as int,
   );
 
   String get statut {

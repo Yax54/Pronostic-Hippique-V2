@@ -5,6 +5,8 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/elo_empreinte.dart' show empreinte64Brut;
+
 class IaAuditCacheService {
   static const String _key = 'ia_audit_cache_v1';
 
@@ -13,6 +15,8 @@ class IaAuditCacheService {
   static Map<String, dynamic> _empty() => {
     'updatedAt': null,
     'nbPronosticsAvecResultat': 0,
+    // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
+    'empreinteCohorte': null,
     'auditUtiliteGlobal': null,
     'auditCriteresVivants': null,
     'auditCorrelations': null,
@@ -32,18 +36,71 @@ class IaAuditCacheService {
     }
   }
 
-  /// Retourne true si le cache est valide pour [nbPronosticsAvecResultat].
-  Future<bool> isCacheValid(int nbPronosticsAvecResultat) async {
+  /// ★ PC-15 / BL2-A18 — LA VALIDITÉ EXIGE L'EMPREINTE DU CONTENU.
+  ///
+  /// AVANT : `cached == nbPronosticsAvecResultat`. Un même NOMBRE de
+  /// pronostics ne garantit pas les mêmes DONNÉES : un résultat officiel
+  /// corrigé, un score recalculé, une référence modifiée laissaient le cache
+  /// « valide » et l'utilisateur voyait des statistiques périmées.
+  ///
+  /// Désormais : le nombre reste vérifié (test rapide et peu coûteux), MAIS
+  /// l'empreinte du CONTENU de la cohorte est exigée aussi. Un cache écrit
+  /// avant cette correction ne porte pas d'empreinte : il est traité comme
+  /// INVALIDE et recalculé — jamais réutilisé sous une nouvelle identité.
+  ///
+  /// Le calcul de l'empreinte est délégué à [empreinteCohorte], qui réutilise
+  /// `empreinte64Brut` (déterministe, sans `hashCode`).
+  Future<bool> isCacheValid(
+    int nbPronosticsAvecResultat, {
+    String? empreinteCohorte,
+  }) async {
     final cache = await readCache();
     if (cache == null) return false;
     final cached = cache['nbPronosticsAvecResultat'] as int? ?? 0;
-    return cached == nbPronosticsAvecResultat;
+    if (cached != nbPronosticsAvecResultat) return false;
+    final cachedEmpreinte = cache['empreinteCohorte'] as String?;
+    // Un cache SANS empreinte est périmé par construction (format ancien).
+    if (cachedEmpreinte == null) return false;
+    if (empreinteCohorte == null) return false;
+    return cachedEmpreinte == empreinteCohorte;
+  }
+
+  /// ★ PC-15 / BL2-A18 — EMPREINTE DÉTERMINISTE D'UNE COHORTE.
+  ///
+  /// Construite sur les SEULS éléments qui peuvent changer le résultat d'un
+  /// audit : l'identité de la course, le résultat officiel conservé et les
+  /// scores de critères (sous forme canonique, clés triées). Toute
+  /// modification pertinente — résultat, score, référence — change
+  /// l'empreinte, même à nombre de pronostics constant.
+  ///
+  /// ⚠️ Fonction PURE : aucune lecture d'état, aucune écriture, aucun
+  ///    apprentissage. Ne peut pas lever.
+  static String empreinteCohorte(List<dynamic> pronostics) {
+    final List<String> lignes = <String>[];
+    for (final dynamic p in pronostics) {
+      final String cle = (p.courseKey as String?) ?? '';
+      final String arrivee = (p.arriveeReelle as List?)?.join(',') ?? '';
+      final Map<String, dynamic> scores = <String, dynamic>{};
+      final dynamic sc = p.scoresCriteres;
+      if (sc is Map) {
+        final List<String> cles = sc.keys.map((k) => k.toString()).toList()
+          ..sort();
+        for (final String k in cles) {
+          final dynamic v = sc[k];
+          scores[k] = v is num ? v.toStringAsFixed(6) : v.toString();
+        }
+      }
+      lignes.add('$cle|$arrivee|$scores');
+    }
+    lignes.sort();
+    return empreinte64Brut(lignes.join('\n'));
   }
 
   // ── Écriture ──────────────────────────────────────────────────────────────
 
   Future<void> writeCache({
     required int nbPronosticsAvecResultat,
+    String? empreinteCohorte,
     required dynamic auditUtiliteGlobal,
     required dynamic auditCriteresVivants,
     required dynamic auditCorrelations,
@@ -53,6 +110,7 @@ class IaAuditCacheService {
     final data = _empty();
     data['updatedAt'] = DateTime.now().toIso8601String();
     data['nbPronosticsAvecResultat'] = nbPronosticsAvecResultat;
+    data['empreinteCohorte'] = empreinteCohorte;
     data['auditUtiliteGlobal'] = auditUtiliteGlobal;
     data['auditCriteresVivants'] = auditCriteresVivants;
     data['auditCorrelations'] = auditCorrelations;

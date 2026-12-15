@@ -71,7 +71,16 @@ class _IaTabAuditState extends State<IaTabAudit> {
         .length;
 
     // Tentative lecture cache
-    final valide = await _cache.isCacheValid(nbAvecResultat);
+    // ★ PC-15 / BL2-A18 — empreinte du CONTENU de la cohorte.
+    final String empreinte =
+        IaAuditCacheService.empreinteCohorte(svc.pronostics
+            .where((p) =>
+                p.resultatsReels &&
+                p.arriveeReelle != null &&
+                p.arriveeReelle!.isNotEmpty)
+            .toList());
+    final valide =
+        await _cache.isCacheValid(nbAvecResultat, empreinteCohorte: empreinte);
     if (valide) {
       final cached = await _cache.readCache();
       final raw = cached?['auditUtiliteGlobal'];
@@ -173,6 +182,14 @@ class _IaTabAuditState extends State<IaTabAudit> {
     final cacheActuel = await _cache.readCache();
     await _cache.writeCache(
       nbPronosticsAvecResultat: pronostics.length,
+      empreinteCohorte: IaAuditCacheService.empreinteCohorte(
+        IaMemoryService.instance.pronostics
+            .where((p) =>
+                p.resultatsReels &&
+                p.arriveeReelle != null &&
+                p.arriveeReelle!.isNotEmpty)
+            .toList(),
+      ),
       auditUtiliteGlobal: {
         'criteres':    resultats.map((r) => r.toJson()).toList(),
         'nbPartants':  nbPartantsTotal,
