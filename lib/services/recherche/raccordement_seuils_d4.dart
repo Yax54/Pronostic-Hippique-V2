@@ -1,0 +1,448 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  §10 — RACCORDEMENT EFFECTIF : DE LA CALIBRATION §8.4 AUX SEPT SEUILS D4
+//
+//  ── POURQUOI CE FICHIER EXISTE ────────────────────────────────────────────
+//
+//  `seuils_decisionnels_d4.dart` sait TRADUIRE une probabilité en décision. Il
+//  ne sait pas d'où vient cette probabilité : c'est voulu, il ne lit rien.
+//  `recalibration_dynamique_store.dart` sait, lui, RESTAURER un objet de
+//  calibration daté — mais aucun module ne faisait jusqu'ici la jointure.
+//
+//  Ce fichier fait exactement cette jointure, et rien de plus :
+//
+//    ZtCourse ──► distribution de victoire ──► probabilités N1–N6 (① §9)
+//                                                      │
+//                     recalage Platt de l'événement ───┤  (table §8.4)
+//                                                      ▼
+//                                        probabilités CALIBRÉES
+//                                                      │
+//                                        verdicts des sept seuils D4
+//
+//  ── LES TROIS GARANTIES QUE LE §10 EXIGE ICI ─────────────────────────────
+//
+//  ① « Remplacer le score affiché comme grandeur décisionnelle probabiliste
+//     par les probabilités correctement calibrées. » → aucune fonction de ce
+//     fichier ne compare un score à un seuil. Les seules grandeurs comparées
+//     sont des probabilités issues du recalage Platt de la table.
+//
+//  ② « Raccorder effectivement la calibration initiale ET le mécanisme de
+//     recalibration dynamique du §8.4 aux consommateurs prévus. » →
+//     [FournisseurCalibrationDecisionnelle] sert la table : celle restaurée
+//     par le magasin si elle est valide et cohérente, celle LIVRÉE de Fable
+//     sinon. Aucune troisième provenance n'existe.
+//
+//  ③ « Vérifier la conservation du dernier état valide en cas d'échec ou
+//     d'effectif insuffisant. » → un contenu illisible ne fait JAMAIS perdre
+//     l'état livré (qui est le dernier état valide quand rien n'a été appris),
+//     et un effectif insuffisant rend une ABSTENTION motivée, jamais une
+//     probabilité inventée sur un champ incomplet.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import '../../models/zt_models.dart';
+import '../recalibration_dynamique_store.dart';
+import 'calibration_probabilites.dart';
+import 'pont_probabilites_pari.dart';
+import 'probabilites_pari_ia.dart';
+import 'recalibration_dynamique.dart';
+import 'seuils_decisionnels_d4.dart';
+
+/// Nombre minimal de partants pour qu'une probabilité de pari soit calculable.
+///
+/// ⚠️ Ce n'est PAS un seuil D4 et ce n'est PAS une valeur nouvelle : c'est le
+///    plus grand nombre de places nécessaires parmi les paris couverts ici
+///    (Quinté+ : 5 places). En dessous, le pari n'existe pas au PMU et le
+///    calcul n'aurait aucun sens. Aucune décision ne dépend d'un chiffre
+///    inventé : la valeur est la profondeur de l'événement le plus exigeant.
+const int kEffectifMinimalDecisionnel = 5;
+
+/// Pourquoi une probabilité décisionnelle n'a pas pu être produite.
+enum MotifIndisponibiliteDecision {
+  /// La course n'a aucun partant admissible.
+  champVide,
+
+  /// Le champ compte moins de [kEffectifMinimalDecisionnel] partants.
+  effectifInsuffisant,
+
+  /// Aucune cote exploitable : D4 interdit le Simple Gagnant dans ce cas, et
+  /// la table de décision doit pouvoir le DIRE au lieu de rendre un chiffre.
+  coteInconnue,
+
+  /// Le pari demandé ne figure pas parmi les sept seuils de D4.
+  horsPerimetreD4,
+}
+
+/// Les probabilités décisionnelles d'une course, telles que les sept seuils
+/// D4 les consomment.
+///
+/// ⚠️ CHAQUE CHAMP EST UNE PROBABILITÉ (0–1) DÉJÀ RECALIBRÉE, jamais un score,
+///    jamais un pourcentage. L'affichage convertit ; le calcul non.
+class ProbabilitesDecisionnelles {
+  const ProbabilitesDecisionnelles({
+    required this.probabiliteSimpleGagnant,
+    required this.probabiliteSimplePlace,
+    required this.probabiliteCoupleGagnant,
+    required this.probabiliteCouplePlace,
+    required this.probabiliteTierce,
+    required this.table,
+    required this.numeroGagnant,
+    required this.numeroPlace,
+    required this.coupleGagnant,
+    required this.couplePlace,
+    required this.tierce,
+    this.motifIndisponibilite,
+    this.coteGagnant,
+  });
+
+  /// Toutes les probabilités et les sélections sont ABSENTES : le champ était
+  /// vide ou trop court. Ce n'est pas une erreur, c'est un refus motivé.
+  factory ProbabilitesDecisionnelles.indisponible({
+    required TableCalibrationDecisionnelle table,
+    required MotifIndisponibiliteDecision motif,
+  }) =>
+      ProbabilitesDecisionnelles(
+        probabiliteSimpleGagnant: null,
+        probabiliteSimplePlace: null,
+        probabiliteCoupleGagnant: null,
+        probabiliteCouplePlace: null,
+        probabiliteTierce: null,
+        table: table,
+        numeroGagnant: null,
+        numeroPlace: null,
+        coupleGagnant: const <String>[],
+        couplePlace: const <String>[],
+        tierce: const <String>[],
+        motifIndisponibilite: motif,
+      );
+
+  /// `P_SG` recalibré : probabilité que le 1er du classement IA gagne.
+  final double? probabiliteSimpleGagnant;
+
+  /// `P_SP` recalibré : probabilité que le 1er du classement IA soit placé.
+  final double? probabiliteSimplePlace;
+
+  /// `P_CG` recalibré : probabilité que le couplé IA des deux premiers gagne.
+  final double? probabiliteCoupleGagnant;
+
+  /// `P_CP` recalibré : probabilité que le couplé IA soit dans les trois.
+  final double? probabiliteCouplePlace;
+
+  /// `P_T3` recalibré : convention de l'application pour le Tiercé
+  /// (« au moins 2 des 3 premiers »), événement `tierce_critere`.
+  final double? probabiliteTierce;
+
+  /// La table qui a PRODUIT ces valeurs. Elle voyage avec elles : une
+  /// probabilité dont on ignore la provenance n'est pas décisionnelle.
+  final TableCalibrationDecisionnelle table;
+
+  final String? numeroGagnant;
+  final String? numeroPlace;
+  final List<String> coupleGagnant;
+  final List<String> couplePlace;
+  final List<String> tierce;
+
+  /// La cote du gagnant IA, quand elle est exploitable. `null` interdit le
+  /// Simple Gagnant (D4 ne tranche pas sans cote).
+  final double? coteGagnant;
+
+  final MotifIndisponibiliteDecision? motifIndisponibilite;
+
+  bool get disponible => motifIndisponibilite == null;
+}
+
+/// Applique le recalage Platt de l'événement `evenement` à la probabilité
+/// brute [h].
+///
+/// ⚠️ Si l'événement n'a pas de recalage dans [table], on rend `null` — on
+///    n'applique pas un recalage d'un autre événement, et on ne rend pas `h`
+///    tel quel comme si rien n'avait été recalibré.
+double? appliquerRecalage(
+  TableCalibrationDecisionnelle table,
+  String evenement,
+  double? h,
+) {
+  if (h == null || !h.isFinite || h <= 0.0 || h >= 1.0) return null;
+  final Platt? p = table.parametres.platt[evenement];
+  if (p == null || !p.estValide) return null;
+  final double r = p.appliquer(h);
+  if (!r.isFinite || r <= 0.0 || r >= 1.0) return null;
+  return r;
+}
+
+/// Cote exploitable d'un partant, au sens du dépôt (`estimation_best_bet`) :
+/// présente, finie, strictement positive, et différente de la sentinelle 99,0
+/// qui signifie « absente ».
+///
+/// ⚠️ Rend `null` plutôt qu'un nombre : D4 interdit explicitement de décider
+///    un Simple Gagnant quand la cote nécessaire est inconnue.
+double? coteDecisionnelle(ZtPartant p) {
+  final double? c = double.tryParse(p.cote.replaceAll(',', '.').trim());
+  if (c == null || !c.isFinite || c <= 0.0 || c >= 99.0) return null;
+  return c;
+}
+
+/// Calcule les cinq probabilités décisionnelles d'une course avec la [table]
+/// fournie.
+///
+/// [beta] : température du Softmax. Par défaut [kBetaMesure20261216], la β
+/// MESURÉE sur l'échelle AFFICHÉE (`scoreIA`), qui est celle de ce pont. Le β
+/// de la formule S n'a rien à voir ici et n'est jamais utilisé.
+ProbabilitesDecisionnelles probabilitesDecisionnelles({
+  required ZtCourse course,
+  required TableCalibrationDecisionnelle table,
+  double beta = kBetaMesure20261216,
+}) {
+  final List<ZtPartant> champ = course.partants
+      .where((ZtPartant p) => !p.estHorsCourse)
+      .toList();
+  if (champ.isEmpty) {
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.champVide,
+    );
+  }
+  if (champ.length < kEffectifMinimalDecisionnel) {
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.effectifInsuffisant,
+    );
+  }
+
+  final Map<String, double> distribution =
+      distributionVictoireDepuisScores(course, beta: beta);
+  if (distribution.isEmpty) {
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.champVide,
+    );
+  }
+
+  final int nbPartants = distribution.length;
+  final List<String> top1 = selectionIA(course, 1);
+  final List<String> top2 = selectionIA(course, 2);
+  final List<String> top3 = selectionIA(course, 3);
+  if (top3.length < 3) {
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.effectifInsuffisant,
+    );
+  }
+
+  // ── Les cinq événements, chacun avec SA convention (① du §9) ─────────────
+  //
+  // ⚠️ On réutilise `probabilitesPourPari` : la convention de réussite n'est
+  //    pas réécrite ici. Une seconde écriture de la même convention finirait
+  //    par diverger de la première.
+  final ProbabilitesPariIa sg = probabilitesPourPari(
+    typePari: 'Simple Gagnant',
+    numeros: top1,
+    probabilitesVictoireBrutes: distribution,
+    nbPartants: nbPartants,
+  );
+  final ProbabilitesPariIa sp = probabilitesPourPari(
+    typePari: 'Simple Placé',
+    numeros: top1,
+    probabilitesVictoireBrutes: distribution,
+    nbPartants: nbPartants,
+  );
+  final ProbabilitesPariIa cg = probabilitesPourPari(
+    typePari: 'Couplé Gagnant',
+    numeros: top2,
+    probabilitesVictoireBrutes: distribution,
+    nbPartants: nbPartants,
+  );
+  final ProbabilitesPariIa cp = probabilitesPourPari(
+    typePari: 'Couplé Placé',
+    numeros: top2,
+    probabilitesVictoireBrutes: distribution,
+    nbPartants: nbPartants,
+  );
+  final ProbabilitesPariIa t3 = probabilitesPourPari(
+    typePari: 'Tiercé',
+    numeros: top3,
+    probabilitesVictoireBrutes: distribution,
+    nbPartants: nbPartants,
+  );
+
+  // ── Recalage par ÉVÉNEMENT (§8.4) ────────────────────────────────────────
+  // L'événement est celui sur lequel le recalage a été AJUSTÉ : appliquer
+  // celui du Gagnant à un Tiercé serait une faute d'échelle silencieuse.
+  final double? pSg =
+      appliquerRecalage(table, 'simple_gagnant', sg.probabiliteReussitePronostic);
+  final double? pSp = appliquerRecalage(
+      table, 'simple_place_gp', sp.probabiliteReussitePronostic);
+  final double? pCg = appliquerRecalage(
+      table, 'couple_gagnant', cg.probabiliteReussitePronostic);
+  final double? pCp = appliquerRecalage(
+      table, 'couple_place', cp.probabiliteReussitePronostic);
+  final double? pT3 = appliquerRecalage(
+      table, 'tierce_critere', t3.probabiliteReussitePronostic);
+
+  final List<ZtPartant> parRang = course.partantsParRangIA
+      .where((ZtPartant p) => !p.estHorsCourse)
+      .toList();
+  final ZtPartant? gagnant = parRang.isEmpty ? null : parRang.first;
+
+  return ProbabilitesDecisionnelles(
+    probabiliteSimpleGagnant: pSg,
+    probabiliteSimplePlace: pSp,
+    probabiliteCoupleGagnant: pCg,
+    probabiliteCouplePlace: pCp,
+    probabiliteTierce: pT3,
+    table: table,
+    numeroGagnant: top1.isEmpty ? null : top1.first,
+    numeroPlace: top1.isEmpty ? null : top1.first,
+    coupleGagnant: top2,
+    couplePlace: top2,
+    tierce: top3,
+    coteGagnant: gagnant == null ? null : coteDecisionnelle(gagnant),
+  );
+}
+
+/// Le verdict D4 d'un TYPE DE PARI, à partir des probabilités calculées.
+///
+/// Rend `null` quand le type n'a pas de seuil D4 — au premier rang desquels le
+/// Quarté+, que D4 laisse « sans effet décisionnel validé ». `null` signifie
+/// « aucune règle », et non « règle non satisfaite ».
+VerdictSeuilD4? verdictD4PourType({
+  required String typePari,
+  required ProbabilitesDecisionnelles p,
+}) {
+  if (!p.disponible) return null;
+  switch (typePari) {
+    case 'Simple Gagnant':
+      final double? pg = p.probabiliteSimpleGagnant;
+      if (pg == null) return null;
+      return verdictSimpleGagnantD4(probabiliteGagnant: pg, cote: p.coteGagnant);
+    case 'Simple Placé':
+      final double? pp = p.probabiliteSimplePlace;
+      if (pp == null) return null;
+      return verdictSimplePlaceD4(probabilitePlace: pp);
+    case 'Gagnant+Placé':
+      final double? pg = p.probabiliteSimpleGagnant;
+      final double? pp = p.probabiliteSimplePlace;
+      if (pg == null || pp == null) return null;
+      return verdictGagnantPlaceD4(
+        probabiliteGagnant: pg,
+        probabilitePlace: pp,
+        cote: p.coteGagnant,
+      );
+    case 'Couplé Gagnant':
+      final double? cg = p.probabiliteCoupleGagnant;
+      if (cg == null) return null;
+      return verdictCoupleGagnantD4(probabiliteCouple: cg);
+    case 'Couplé Placé':
+      final double? cp = p.probabiliteCouplePlace;
+      if (cp == null) return null;
+      return verdictCouplePlaceD4(probabiliteCouplePlace: cp);
+    case 'Tiercé':
+    case 'Tiercé Ordre':
+    case 'Tiercé Désordre':
+      final double? t = p.probabiliteTierce;
+      if (t == null) return null;
+      return verdictTierceD4(probabiliteTierce: t, table: p.table);
+    case 'Quarté+':
+    case 'Quinté+':
+      return verdictQuarteD4();
+    default:
+      return null;
+  }
+}
+
+/// La table de calibration servie à la décision, et la TRACE de ce qui s'est
+/// passé à la restauration.
+///
+/// ⚠️ CONSERVATION DU DERNIER ÉTAT VALIDE : cette classe ne rend JAMAIS une
+///    table vide ni un objet partiel. Si le magasin ne restitue rien
+///    d'exploitable, elle rend la table LIVRÉE — qui est alors, factuellement,
+///    le dernier état valide puisque aucun autre n'a jamais été accepté.
+class TableServie {
+  const TableServie({
+    required this.table,
+    required this.etatRestauration,
+    this.motif,
+  });
+
+  final TableCalibrationDecisionnelle table;
+  final EtatRestaurationCalibration? etatRestauration;
+  final String? motif;
+
+  /// Vrai si la table vient d'une RÉESTIMATION effectivement relue.
+  bool get vientDUneReestimation =>
+      etatRestauration == EtatRestaurationCalibration.restaure &&
+      table.estReestimee;
+
+  @override
+  String toString() => 'TableServie(${table.origine}, '
+      'etat=${etatRestauration?.name ?? "aucun magasin"}'
+      '${motif == null ? "" : ", $motif"})';
+}
+
+/// Sert la table de calibration utilisée par les seuils D4.
+///
+/// [magasin] est facultatif : sans magasin (tests, ou avant toute
+/// initialisation du stockage), la table livrée est servie et c'est DIT.
+///
+/// ⚠️ Une réestimation est servie SEULEMENT si elle est cohérente, si son
+///    schéma est connu et si ses pondérations correspondent encore aux
+///    pondérations courantes ([ponderationsCourantes]). Une calibration
+///    PÉRIMÉE n'est pas appliquée : elle décrirait une autre formule.
+TableServie servirTableDecisionnelle({
+  MagasinCalibration? magasin,
+  Map<String, double>? ponderationsCourantes,
+}) {
+  final TableCalibrationDecisionnelle livree =
+      TableCalibrationDecisionnelle.livree();
+  if (magasin == null) {
+    return TableServie(
+      table: livree,
+      etatRestauration: null,
+      motif: 'aucun magasin : table livrée de Fable',
+    );
+  }
+  final RestaurationCalibration r = magasin.restaurer();
+  switch (r.etat) {
+    case EtatRestaurationCalibration.absent:
+      return TableServie(
+        table: livree,
+        etatRestauration: r.etat,
+        motif: 'aucune calibration persistée : table livrée de Fable',
+      );
+    case EtatRestaurationCalibration.illisible:
+      // ★ LE DERNIER ÉTAT VALIDE EST CONSERVÉ : on ne sert pas un objet
+      //   illisible, et on n'efface rien — le contenu reste sur le disque
+      //   pour un diagnostic ultérieur.
+      return TableServie(
+        table: livree,
+        etatRestauration: r.etat,
+        motif: 'calibration illisible (${r.motif}) : table livrée conservée',
+      );
+    case EtatRestaurationCalibration.restaure:
+      final ObjetCalibrationDate? objet = r.objet;
+      if (objet == null) {
+        return TableServie(
+          table: livree,
+          etatRestauration: r.etat,
+          motif: 'restauration sans objet : table livrée conservée',
+        );
+      }
+      if (ponderationsCourantes != null &&
+          objet.estPerimeePour(ponderationsCourantes)) {
+        return TableServie(
+          table: livree,
+          etatRestauration: r.etat,
+          motif: 'calibration PÉRIMÉE (pondérations changées) : '
+              'table livrée conservée',
+        );
+      }
+      final TableCalibrationDecisionnelle? t =
+          TableCalibrationDecisionnelle.depuisObjet(objet);
+      if (t == null) {
+        return TableServie(
+          table: livree,
+          etatRestauration: r.etat,
+          motif: 'objet incohérent : table livrée conservée',
+        );
+      }
+      return TableServie(table: t, etatRestauration: r.etat);
+  }
+}
