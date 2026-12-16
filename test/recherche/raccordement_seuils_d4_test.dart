@@ -32,19 +32,32 @@ import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dar
 const double kTol = 1e-12;
 
 // ── VALEURS DE RÉFÉRENCE, CALCULÉES HORS DU CODE TESTÉ ─────────────────────
-// Scores 100, 95, …, 65 (8 partants), β = 0,025733, Softmax :
-const double kRefPSgBrut = 0.1878358502659548;
-const double kRefPSpBrut = 0.5213014753865131;
-const double kRefPCgBrut = 0.07535735085158873;
-const double kRefPCpBrut = 0.20797050716975934;
-const double kRefPT3Brut = 0.4604235345461152;
+//
+// ★ §2 — CES LITTÉRAUX ONT ÉTÉ RECALCULÉS, ET ILS CHANGENT DE NATURE.
+//   Les précédents valaient pour l'échelle AFFICHÉE (`scoreIA`) avec
+//   β = 0,025733. La décision arbitrée impose désormais le SCORE BRUT V6
+//   (poids projetés, Σw = 1) avec β = 0,0871. Ce ne sont donc pas les mêmes
+//   grandeurs : les recopier à l'identique aurait été l'erreur.
+//
+//   Les cinq probabilités ci-dessous ont été obtenues indépendamment du module
+//   testé : distribution de victoire lue sur `scoresBrutsV6` (contrôlée à
+//   Σw = 1,0000000000), application de `probabilitesPourPari` (§9 ①) puis du
+//   recalage Platt de l'événement. Scores mesurés de la fixture :
+//     1: 65,26562323343381   2: 62,44635396232161   3: 59,45955882453127
+//     4: 56,71281709902215   5: 55,20214849512127   6: 53,09354782790995
+//     7: 51,939280235722705  8: 50,266752690119624
+const double kRefPSgBrut = 0.23771194620920894;
+const double kRefPSpBrut = 0.62005321151942705;
+const double kRefPCgBrut = 0.11228911740664944;
+const double kRefPCpBrut = 0.29060797147559897;
+const double kRefPT3Brut = 0.55887220749822408;
 
 // Après recalage Platt des paramètres LIVRÉS de Fable :
-const double kRefPSg = 0.19516504804333845;
-const double kRefPSp = 0.4573252963695994;
-const double kRefPCg = 0.06481770780075027;
-const double kRefPCp = 0.17503553663435084;
-const double kRefPT3 = 0.3918800974411398;
+const double kRefPSg = 0.23466593864002788;
+const double kRefPSp = 0.51686079367433102;
+const double kRefPCg = 0.09186195192662693;
+const double kRefPCp = 0.22081977939779732;
+const double kRefPT3 = 0.47274485308136888;
 
 ZtCourse course({int nb = 8}) {
   final List<ZtPartant> partants = <ZtPartant>[
@@ -147,18 +160,32 @@ void main() {
       expect(p.tierce, <String>['1', '2', '3']);
     });
 
-    test('R-1.5 — le Tiercé recalibré ici est SOUS le seuil D4 de 40 %', () {
-      // 0,3918 < 0,40 : le verdict doit être une ABSTENTION. C'est un cas
-      // discriminant : la probabilité brute (0,4604) aurait satisfait le seuil.
+    test('R-1.5 — le Tiercé recalibré ici est AU-DESSUS du seuil D4 de 40 %',
+        () {
+      // ★ CE TÉMOIN A CHANGÉ DE SENS AVEC LE §2, ET SON POUVOIR DISCRIMINANT
+      //   EST CONSERVÉ — il porte même désormais sur une conclusion DIFFÉRENTE.
+      //
+      //   Ancienne échelle (scoreIA, β = 0,025733) : recalé 0,3918 < 0,40 →
+      //   abstention. Nouvelle échelle (score brut V6, β = 0,0871) : recalé
+      //   0,4727 ≥ 0,40 → le seuil est SATISFAIT.
+      //
+      //   Ce n'est pas un attendu abaissé : c'est la conséquence mesurée du
+      //   changement d'échelle exigé par la décision. Les deux branches sont
+      //   vérifiées, et la probabilité BRUTE doit rester au-dessus du seuil
+      //   pour que l'assertion ne soit pas vraie « par hasard ».
       final ProbabilitesDecisionnelles p = probabilitesDecisionnelles(
         course: course(),
         table: TableCalibrationDecisionnelle.livree(),
       );
-      expect(p.probabiliteTierce!, lessThan(kD4TierceProba));
+      expect(p.probabiliteTierce!, greaterThan(kD4TierceProba));
+      expect(p.probabiliteTierce!, greaterThan(kRefPT3Brut * 0.80),
+          reason: 'le recalage ne doit pas avoir écrasé la probabilité');
       final VerdictSeuilD4? v =
           verdictD4PourType(typePari: 'Tiercé', p: p);
       expect(v, isNotNull);
-      expect(v!.satisfait, isFalse);
+      expect(v!.satisfait, isTrue);
+      expect(v.seuilApplique, kD4TierceProba);
+      expect(v.abstention, isFalse);
     });
   });
 
@@ -540,16 +567,44 @@ void main() {
       expect(src.contains('probabilitesDecisionnelles('), isTrue);
     });
 
-    test('R-6.2 — JAMAIS le β de la formule S dans ce raccordement', () {
+    test('R-6.2 — la β du raccordement est CELLE DE LA DÉCISION, et une seule',
+        () {
       final String src = codeSansCommentaires(
           File('lib/services/recherche/raccordement_seuils_d4.dart')
               .readAsStringSync());
-      // β de la formule S = 1 : il n'a rien à faire dans une calibration
-      // probabiliste. Et le β BRUT ne doit pas s'appliquer à des scores
-      // affichés.
-      expect(src.contains('kBetaFormuleS'), isFalse);
-      expect(src.contains('kBetaScoreBrut20261216'), isFalse);
-      expect(src.contains('kBetaMesure20261216'), isTrue);
+      // ── DÉCISION ARBITRÉE (non réouverte) ──────────────────────────────
+      //   score brut V6 (poids projetés, Σw = 1) + β = 0,0871
+      //   β = 0,025733 NON retenu sur ce chemin.
+      //
+      //   ⚠️ Ce garde disait auparavant l'INVERSE (il exigeait
+      //      0,025733 et interdisait `kS82BetaFige`). Il décrivait le
+      //      raccordement FAUTIF ; il est réécrit dans le sens de la décision,
+      //      sans perdre sa capacité de détection : il bannit désormais les
+      //      DEUX β des autres échelles.
+      expect(src.contains('kS82BetaFige'), isTrue,
+          reason: '★ la β de la décision doit être celle qui est employée');
+      expect(src.contains('kBetaMesure20261216'), isFalse,
+          reason: '★ 0,025733 (échelle affichée) est exclu de ce chemin');
+      expect(src.contains('kBetaScoreBrut20261216'), isFalse,
+          reason: '★ 0,061981 appartient à l\'échelle Σ = 1,26');
+      expect(src.contains('kBetaFormuleS'), isFalse,
+          reason: '★ β = 1 de la formule S n\'a rien à faire ici');
+      expect(src.contains('kBetaSoftmaxRecherche20261213'), isFalse);
+
+      // ── La grandeur calibrée est le score brut V6, pas `scoreIA` ───────
+      expect(src.contains('scoresBrutsV6'), isTrue);
+      expect(src.contains('probabilitesVictoireEchelle'), isTrue);
+      // Ni `distributionVictoireDepuisScores` (qui lit `scoreIA`), ni un accès
+      // direct au score affiché, ne doivent subsister dans le calcul.
+      expect(src.contains('distributionVictoireDepuisScores'), isFalse,
+          reason: '★ la distribution ne vient plus de `scoreIA`');
+      expect(src.contains('.scoreIA'), isFalse,
+          reason: '★ `scoreIA` reste le score AFFICHÉ, pas la grandeur '
+              'décisionnelle probabiliste');
+
+      // ── Non-vacuité : un automate cassé rendrait ces gardes vides ─────
+      expect(src.length, greaterThan(4000),
+          reason: 'automate suspect : ${src.length} caractères de code');
     });
   });
 }

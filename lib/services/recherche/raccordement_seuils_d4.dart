@@ -44,6 +44,7 @@ import 'calibration_probabilites.dart';
 import 'pont_probabilites_pari.dart';
 import 'probabilites_pari_ia.dart';
 import 'recalibration_dynamique.dart';
+import 'score_brut_v6.dart';
 import 'seuils_decisionnels_d4.dart';
 
 /// Nombre minimal de partants pour qu'une probabilité de pari soit calculable.
@@ -69,6 +70,13 @@ enum MotifIndisponibiliteDecision {
 
   /// Le pari demandé ne figure pas parmi les sept seuils de D4.
   horsPerimetreD4,
+
+  /// §2 : aucune distribution de victoire n'a pu être construite sur le score
+  /// brut V6 — échelle de poids non conforme à la configuration (Σw ≠ 1),
+  /// notes indisponibles, ou Softmax vide. Distinct de [motifIndisponibilite]
+  /// de champ, pour qu'aucun consommateur ne puisse confondre « champ
+  /// incomplet » et « grandeur non calculable ».
+  distributionIndisponible,
 }
 
 /// Les probabilités décisionnelles d'une course, telles que les sept seuils
@@ -183,13 +191,38 @@ double? coteDecisionnelle(ZtPartant p) {
 /// Calcule les cinq probabilités décisionnelles d'une course avec la [table]
 /// fournie.
 ///
-/// [beta] : température du Softmax. Par défaut [kBetaMesure20261216], la β
-/// MESURÉE sur l'échelle AFFICHÉE (`scoreIA`), qui est celle de ce pont. Le β
-/// de la formule S n'a rien à voir ici et n'est jamais utilisé.
+/// ── §2 : QUELLE GRANDEUR EST CALIBRÉE ICI, ET POURQUOI CE N'EST PLUS `scoreIA`
+///
+/// La décision est ARBITRÉE : « β initial de 0,0871 appliqué au score brut
+/// V6 », avec les poids V6 APRÈS PROJECTION (Σw = 1). Ce n'est pas l'échelle
+/// que ce fichier employait auparavant.
+///
+/// Avant : `distributionVictoireDepuisScores(course)` lisait `p.scoreIA` avec
+/// `kBetaMesure20261216` (0,025733). Or aucune équivalence n'a été démontrée
+/// entre cette échelle et la grandeur V6 de Fable ; et le β qui accompagne
+/// l'échelle des poids effectifs du moteur (Σ = 1,26) est 0,061981, un
+/// TROISIÈME nombre encore. Trois échelles, trois β, aucun raccordement
+/// démontré : c'était précisément le défaut.
+///
+/// Maintenant : la distribution vient de [scoresBrutsV6], c'est-à-dire
+/// `Σ wᵢ·noteᵢ` avec les poids projetés, et la température est
+/// [kS82BetaFige] = 0,0871 — la β de la décision, sur SA grandeur.
+///
+/// ── CE QUI N'EST PAS CHANGÉ ───────────────────────────────────────────────
+///
+///   · la SÉLECTION reste celle du classement de l'application
+///     (`selectionIA`, donc `partantsParRangIA`) : on mesure la probabilité du
+///     pari RÉELLEMENT proposé, pas celui d'un autre classement ;
+///   · la convention de réussite reste celle de `probabilitesPourPari` (§9 ①) ;
+///   · le recalage reste celui de l'ÉVÉNEMENT de la table §8.4 ;
+///   · `scoreIA` reste le score AFFICHÉ, intact, et n'est plus la grandeur
+///     décisionnelle probabiliste.
+///
+/// [beta] n'est pas exposé : il n'existe qu'une β sur ce chemin, et la rendre
+/// paramétrable rouvrirait la porte au croisement d'échelles que le §2 ferme.
 ProbabilitesDecisionnelles probabilitesDecisionnelles({
   required ZtCourse course,
   required TableCalibrationDecisionnelle table,
-  double beta = kBetaMesure20261216,
 }) {
   final List<ZtPartant> champ = course.partants
       .where((ZtPartant p) => !p.estHorsCourse)
@@ -207,12 +240,23 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     );
   }
 
+  // ── §2 — LA GRANDEUR DÉCISIONNELLE : score brut V6, β = 0,0871 ───────────
+  final ScoresBrutsV6 bruts = scoresBrutsV6(course);
+  if (!bruts.estDisponible || !bruts.echelleCoherente) {
+    // Une échelle de poids qui ne vaut pas 1 n'est pas la configuration V6 :
+    // on s'abstient plutôt que d'appliquer 0,0871 à une grandeur 26 % trop
+    // grande. Le motif est nommé, jamais silencieux.
+    return ProbabilitesDecisionnelles.indisponible(
+      table: table,
+      motif: MotifIndisponibiliteDecision.distributionIndisponible,
+    );
+  }
   final Map<String, double> distribution =
-      distributionVictoireDepuisScores(course, beta: beta);
+      probabilitesVictoireEchelle(bruts.scores, beta: kS82BetaFige);
   if (distribution.isEmpty) {
     return ProbabilitesDecisionnelles.indisponible(
       table: table,
-      motif: MotifIndisponibiliteDecision.champVide,
+      motif: MotifIndisponibiliteDecision.distributionIndisponible,
     );
   }
 
