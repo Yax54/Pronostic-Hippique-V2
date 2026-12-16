@@ -181,6 +181,25 @@ class IaMemoryService extends ChangeNotifier {
   /// ⚠️ N'INFLUENCE AUCUN CALCUL : ni poids, ni seuil, ni θ. C'est un fait de
   ///    traçabilité, comme `ia_apprentissage_sante_v1`.
   static const _marqueurArchiveV6Key = 'ia_v6_archive_alimentee_v1';
+  /// ★ §6.3 (16/12/2026) — DATE DE LA DERNIÈRE RÉESTIMATION V6 **RÉUSSIE**.
+  ///
+  /// ── POURQUOI ─────────────────────────────────────────────────────────────
+  /// `_apprendreV6` disposait de TROIS points d'entrée (`enregistrerResultat`,
+  /// `analyseJourneeComplete`, `annulerJourneeAtypique`) et pouvait donc être
+  /// appelée à chaque course, plusieurs fois par jour. La cadence validée par
+  /// l'utilisateur (§5) est HEBDOMADAIRE : la réestimation ordinaire des
+  /// pondérations V6 ne doit pas se produire plus d'une fois par semaine.
+  ///
+  /// Écrite UNIQUEMENT après une estimation menée à son terme (θ écrit,
+  /// journal écrit, `_save()` réussi). Un échec ne l'écrit pas : après une
+  /// interruption, la réestimation est donc simplement rejouée au démarrage
+  /// suivant — c'est la « reprise après interruption ou redémarrage ».
+  ///
+  /// ⚠️ N'INFLUENCE AUCUN CALCUL. C'est une horloge de cadence, rien de plus.
+  static const _derniereReestimationV6Key = 'ia_v6_derniere_reestimation_v1';
+
+  /// Intervalle de la cadence hebdomadaire (7 jours).
+  static const Duration kCadenceReestimationV6 = Duration(days: 7);
   /// ★ RECTIFICATION DU 14/12/2026 — MÉCANISMES DE MIGRATION SUPPRIMÉS.
   ///
   /// L'installation repart NEUVE : aucun historique personnel n'est importé.
@@ -2967,6 +2986,12 @@ class IaMemoryService extends ChangeNotifier {
       //   arrêt/relance (sans cette relecture, une archive devenue illisible
       //   repasserait pour une installation neuve).
       _archiveDejaAlimentee = prefs.getBool(_marqueurArchiveV6Key) ?? false;
+      // ★ §6.3 — la cadence survit au redémarrage : sans cette relecture, une
+      //   application relancée croirait n'avoir jamais réestimé et relancerait
+      //   une estimation à chaque démarrage.
+      final String? drV6 = prefs.getString(_derniereReestimationV6Key);
+      _derniereReestimationV6 =
+          (drV6 == null || drV6.isEmpty) ? null : DateTime.tryParse(drV6);
       // ★ R21 §3 (D18) — CALCUL DE L'ÉTAT D'INTÉGRITÉ.
       //
       //   Fait après la lecture de TOUTES les clés concernées (poids l.~2428,
@@ -4746,6 +4771,48 @@ class IaMemoryService extends ChangeNotifier {
   bool _archiveDejaAlimentee = false;
   bool get archiveDejaAlimentee => _archiveDejaAlimentee;
 
+  /// ★ §6.3 — une estimation V6 est-elle en cours ? Interdit les exécutions
+  /// concurrentes (deux points d'entrée rapprochés, un même θ).
+  bool _v6EnCours = false;
+
+  /// ★ §6.3 — date de la dernière réestimation V6 RÉUSSIE, ou `null` si aucune
+  /// n'a encore abouti. Base de la cadence hebdomadaire.
+  DateTime? _derniereReestimationV6;
+  DateTime? get derniereReestimationV6 => _derniereReestimationV6;
+
+  /// ★ §6.3 — la cadence autorise-t-elle une réestimation maintenant ?
+  /// Exposé en lecture pour le diagnostic et les tests. N'écrit rien.
+  bool get reestimationV6Due =>
+      _derniereReestimationV6 == null ||
+      DateTime.now().difference(_derniereReestimationV6!) >=
+          kCadenceReestimationV6;
+
+  /// ★ §6.3 — ÉCRIT la date de dernière réestimation réussie (mémoire + disque).
+  ///
+  /// Appelée UNIQUEMENT après une estimation menée à son terme. Un échec ne
+  /// l'écrit pas : la réestimation sera rejouée à la prochaine occasion.
+  Future<void> _poserDerniereReestimationV6(DateTime quand) async {
+    _derniereReestimationV6 = quand;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+          _derniereReestimationV6Key, quand.toIso8601String());
+    } catch (e) {
+      // Un échec d'écriture ne doit rien bloquer : au pire, la cadence sera
+      // rejouée une fois de plus au prochain démarrage. Elle n'est jamais
+      // avancée à tort.
+      if (kDebugMode) {
+        debugPrint('[V6] date de réestimation non persistée : $e');
+      }
+    }
+  }
+
+  /// ★ §6.3 — force la cadence (tests UNIQUEMENT) : rend la réestimation due.
+  @visibleForTesting
+  void forcerCadenceV6PourTest() {
+    _derniereReestimationV6 = null;
+  }
+
   /// Pose le marqueur (idempotent, sans effet si déjà posé).
   Future<void> _marquerArchiveAlimentee() async {
     if (_archiveDejaAlimentee) return;
@@ -4867,6 +4934,14 @@ class IaMemoryService extends ChangeNotifier {
     _thetaV6 = null;
     _ecartTypeV6 = null;
     _derniereEstimationV6 = null;
+    // ★ §6.3 : la date de réestimation et le marqueur d'archive sont des états
+    //   de PERSISTANCE (relus au chargement). `resetPourTest` simule un
+    //   redémarrage : on les remet donc à zéro ici, exactement comme ils le
+    //   seraient dans une instance neuve qui n'a pas encore chargé.
+    _derniereReestimationV6 = null;
+    _archiveDejaAlimentee = false;
+    _derniereLectureArchiveV6 = null;
+    _v6EnCours = false;
   }
 
   /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
@@ -4884,6 +4959,66 @@ class IaMemoryService extends ChangeNotifier {
   /// donc PLUS appliqué au calcul ; il est seulement journalisé quand il vaut
   /// autre chose que 1,0, pour que l'information ne soit pas perdue.
   Future<void> _apprendreV6({double facteurAtypique = 1.0}) async {
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ §6.3 (16/12/2026) — PORTE DE CADENCE HEBDOMADAIRE.
+    //
+    //  ── LE DÉFAUT ─────────────────────────────────────────────────────────
+    //  `_apprendreV6` a TROIS points d'entrée (enregistrerResultat,
+    //  analyseJourneeComplete, annulerJourneeAtypique) et pouvait donc être
+    //  appelée à chaque course — plusieurs fois par jour. La cadence validée
+    //  (§5) est HEBDOMADAIRE. Une réestimation à chaque course n'est pas une
+    //  cadence : c'est une absence de cadence.
+    //
+    //  ── LA GARDE, ET SON PÉRIMÈTRE EXACT ───────────────────────────────────
+    //  La porte est placée ICI, en tête de méthode, donc elle couvre les TROIS
+    //  points d'entrée à la fois. Elle ne porte QUE sur la réestimation
+    //  ordinaire des pondérations : l'acquisition des résultats, la mise à jour
+    //  des pronostics, les statistiques, l'ELO et les gains ne passent pas par
+    //  cette méthode et ne sont JAMAIS retardés (exigence explicite §6.3).
+    //
+    //  ── CONCURRENCE ────────────────────────────────────────────────────────
+    //  Un appel pendant qu'une estimation est en cours est IGNORÉ (`_v6EnCours`).
+    //  Sans cela, deux points d'entrée rapprochés (une journée à plusieurs
+    //  courses) lanceraient deux Newton concurrents sur le même `_thetaV6`.
+    //
+    //  ── REPRISE APRÈS INTERRUPTION ────────────────────────────────────────
+    //  La date n'est écrite qu'APRÈS une estimation menée à son terme. Si
+    //  l'application est tuée en pleine estimation, la date reste celle de la
+    //  dernière réussite : la réestimation est simplement rejouée.
+    // ═══════════════════════════════════════════════════════════════════════
+    if (_v6EnCours) {
+      if (kDebugMode) {
+        debugPrint('[V6] ⏭️ réestimation ignorée : une estimation est déjà en cours.');
+      }
+      return;
+    }
+    final DateTime maintenant = DateTime.now();
+    final DateTime? derniere = _derniereReestimationV6;
+    if (derniere != null && maintenant.difference(derniere) < kCadenceReestimationV6) {
+      if (kDebugMode) {
+        final int reste = kCadenceReestimationV6.inHours -
+            maintenant.difference(derniere).inHours;
+        debugPrint('[V6] ⏭️ cadence hebdomadaire : dernière réestimation '
+            '${derniere.toIso8601String()} — prochaine dans ~$reste h.');
+      }
+      return;
+    }
+
+    // Le verrou est posé AVANT toute suspension : deux points d'entrée
+    // rapprochés ne peuvent pas lancer deux Newton concurrents sur le même θ.
+    // `finally` garantit qu'il est TOUJOURS rendu, même sur exception.
+    _v6EnCours = true;
+    try {
+      await _apprendreV6Corps(facteurAtypique: facteurAtypique);
+    } finally {
+      _v6EnCours = false;
+    }
+  }
+
+  /// Corps de l'apprentissage V6 — appelé UNIQUEMENT par [_apprendreV6], sous
+  /// le verrou `_v6EnCours` et après la porte de cadence. Ne pas appeler
+  /// directement : la cadence et la non-concurrence seraient contournées.
+  Future<void> _apprendreV6Corps({double facteurAtypique = 1.0}) async {
     final List<IaPronostic> avecResultat =
         pronosticsAvecResultat.where((IaPronostic p) => p.scoresCriteres.isNotEmpty).toList();
 
@@ -5256,6 +5391,10 @@ class IaMemoryService extends ChangeNotifier {
     if (_journal.length > _maxJournal) _journal.removeLast();
 
     await _save();
+    // ★ §6.3 — LA CADENCE N'EST ARMÉE QU'ICI : après θ écrit, journal écrit et
+    //   `_save()` réussi. Une interruption avant cette ligne laisse la date
+    //   inchangée → la réestimation est rejouée. C'est la reprise.
+    await _poserDerniereReestimationV6(maintenant);
     if (kDebugMode) {
       debugPrint('[V6] #${_poids.nbMisesAJour} — ${res.nbCourses} courses, '
           'convergence ${res.converge}, Σθ = '

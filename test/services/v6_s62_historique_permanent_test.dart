@@ -348,6 +348,11 @@ void main() {
     expect(IaMemoryService.instance.archiveDejaAlimentee, isTrue,
         reason: 'TÉMOIN : le marqueur persistant est relu après redémarrage');
 
+    // ★ §6.3 : la cadence hebdomadaire est désormais en amont. Pour éprouver
+    //   le chemin « historique compromis », on rend explicitement la
+    //   réestimation DUE (la cadence est testée pour elle-même ailleurs).
+    IaMemoryService.instance.forcerCadenceV6PourTest();
+
     // Nouvelle course → tentative de réestimation, qui doit être REFUSÉE.
     await enregistrerCourseResolue(IaMemoryService.instance, index: 5);
 
