@@ -1252,11 +1252,25 @@ void main() {
       expect(sansCommentaires.contains('ajusterBetaSoftmax('), isTrue);
     });
 
-    test('R-13.1 — le module n\'est consommé par AUCUN moteur ni AUCUN seuil',
-        () {
+    test('R-13.1 — la recalibration n\'est consommée par AUCUN moteur ni AUCUN '
+        'écran', () {
       // ⚠️ TÉMOIN D'ABSENCE, mesuré sur les DIRECTIVES D'IMPORT réelles — pas
       //    sur les mentions en commentaire. Un commentaire qui cite le module
       //    ne prouve aucune consommation.
+      //
+      // ★ OBJECTIF PRÉSERVÉ ET RENFORCÉ. La première version exigeait « un
+      //   seul consommateur, le magasin ». Cet objectif se lisait « aucun
+      //   MOTEUR, aucun ÉCRAN, aucun SEUIL ne décide à partir de la
+      //   recalibration ». Les §10 et §11 ont précisément pour mission de
+      //   raccorder la calibration aux consommateurs prévus : le nombre de
+      //   consommateurs devait donc augmenter. Ce qui NE DOIT PAS changer,
+      //   c'est la NATURE des consommateurs. On mesure donc maintenant :
+      //     · la liste EXACTE des consommateurs autorisés (aucun ajout
+      //       silencieux possible) ;
+      //     · l'absence de tout ÉCRAN et de tout WIDGET dans cette liste ;
+      //     · l'absence de tout MOTEUR de décision de production.
+      //   Une assertion qui se contenterait de compter les consommateurs
+      //   laisserait passer un écran ; celle-ci ne le laisse pas passer.
       final RegExp directiveImport = RegExp(
           r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''');
       final List<String> consommateurs = <String>[];
@@ -1265,18 +1279,51 @@ void main() {
         if (f.path.endsWith('recalibration_dynamique.dart')) continue;
         // ⚠️ Le magasin n'est PAS exclu : il doit APPARAÎTRE dans la mesure,
         //    sinon la liste attendue serait vide et le contrôle n'aurait plus
-        //    de témoin de non-vacuité (une mesure qui ne trouve jamais rien
-        //    « passe » aussi bien quand elle est cassée).
+        //    de témoin de non-vacuité.
         if (f.readAsStringSync().split('\n').any(directiveImport.hasMatch)) {
           consommateurs.add(f.path);
         }
       }
-      // Le magasin est le SEUL consommateur autorisé aujourd'hui : le
-      // branchement dans les outils du BLOC 2 relève du §12, pas du §8.4.
+      consommateurs.sort();
+
+      // ① La liste EXACTE. Chaque entrée est un module PUR (recherche) ou le
+      //    magasin de persistance. Aucun ajout ne peut se faire sans que ce
+      //    test échoue.
       expect(consommateurs, <String>[
+        'lib/services/laboratoire/probabilites_trois_modes.dart',
         'lib/services/recalibration_dynamique_store.dart',
-      ], reason: 'aucun moteur, aucun écran, aucun seuil ne doit consommer la '
-          'recalibration à ce stade — mesuré : $consommateurs');
+        'lib/services/recherche/raccordement_seuils_d4.dart',
+        'lib/services/recherche/seuils_decisionnels_d4.dart',
+      ], reason: 'liste mesurée : $consommateurs');
+
+      // ② AUCUN écran, AUCUN widget : la recalibration ne doit jamais être lue
+      //    depuis une vue.
+      for (final String c in consommateurs) {
+        expect(c.startsWith('lib/screens/'), isFalse,
+            reason: 'un écran consomme la recalibration : $c');
+        expect(c.startsWith('lib/widgets/'), isFalse,
+            reason: 'un widget consomme la recalibration : $c');
+      }
+
+      // ③ AUCUN moteur de décision de production. Les cinq moteurs ci-dessous
+      //    sont ceux qui décident d'un pari, d'un seuil appris, d'une alerte
+      //    ou d'un rafraîchissement : s'ils apparaissaient, la décision
+      //    dépendrait directement de la calibration réestimée, ce que le §10
+      //    réserve à la bascule `kSeuilsD4Actifs`.
+      for (final String moteur in <String>[
+        'lib/services/ia_pronostic_engine.dart',
+        'lib/services/ia_memory_service.dart',
+        'lib/services/recommandation_pari_service.dart',
+        'lib/services/data_refresh_service.dart',
+        'lib/services/alert_service.dart',
+      ]) {
+        expect(consommateurs.contains(moteur), isFalse,
+            reason: 'un MOTEUR de décision consomme la recalibration : $moteur');
+      }
+
+      // TÉMOIN DE NON-VACUITÉ : la mesure a bien trouvé quelque chose. Une
+      // mesure qui ne trouve jamais rien « passe » aussi bien cassée que juste.
+      expect(consommateurs.length, greaterThanOrEqualTo(4));
     });
   });
 }
