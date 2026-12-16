@@ -1,0 +1,5 @@
+Python 3 + NumPy + SciPy. Lancer depuis ce dossier :
+OPENBLAS_NUM_THREADS=1 python test_disciplines.py /chemin/A_RECHERCHE_MATH_complet.tar.gz
+Ajouter --sans-cotes pour neutraliser les trois critères liés aux cotes à 50 avant estimation et évaluation.
+Ordre métriques : TOP1, TOP3, TOP5 (fractions), log-loss, Brier moyen par partant.
+Comparaison rétrospective, apprentissage sur X0, évaluation X1 figée puis cumulative hebdomadaire. Pénalité hybride et calibration choisies sur deux blocs internes à X0. Projection des poids reprise de f_lib.py de Fable (ZIP 860c55b). Bootstrap par journées 5000 tirages, IC marginaux. Les estimations sans cotes ne sont pas un rejeu authentique à T0.
