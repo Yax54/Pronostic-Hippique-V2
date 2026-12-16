@@ -1404,6 +1404,29 @@ class _SimulationScreenState extends State<SimulationScreen> {
           const SizedBox(height: 8),
           Text(phrase,
             style: TextStyle(color: color.withValues(alpha: 0.85), fontSize: 16)),
+          // ★ §7 — LE CARACTÈRE RÉTROSPECTIF EST ANNONCÉ, PAS TAI.
+          //
+          //   Un « verdict » sur une simulation rejouée avec les poids
+          //   d'aujourd'hui ne doit jamais se lire comme une prévision. Le
+          //   texte vient du modèle (`avertissementRetrospectif`) : il porte
+          //   sur des dates et un effectif MESURÉS, pas sur une formule.
+          if (res.avertissementRetrospectif != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.history, size: 15, color: Colors.white54),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    res.avertissementRetrospectif!,
+                    style: const TextStyle(
+                        color: Colors.white54, fontSize: 12, height: 1.35),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

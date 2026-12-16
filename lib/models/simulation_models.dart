@@ -168,6 +168,38 @@ class SimulationResultat {
 
   final DateTime calculeLe;
 
+  /// ★ §7 — MARQUAGE RÉTROSPECTIF (17/12/2026).
+  ///
+  /// ── CE QUE CETTE SIMULATION EST, EN TOUTE HONNÊTETÉ ──────────────────────
+  ///
+  /// Le Laboratoire rejoue des courses **DÉJÀ COURUES** en les notant avec les
+  /// **POIDS D'AUJOURD'HUI** (`IaMemoryService.instance.poids`, lus en lecture
+  /// seule). Les poids actuels ont été appris — entre autres — SUR ces mêmes
+  /// courses. Il en résulte une mesure **RÉTROSPECTIVE**, pas une validation
+  /// prospective : le classement « simulé » bénéficie d'une information que
+  /// l'IA ne possédait pas au moment de la course.
+  ///
+  /// Ce n'est PAS un défaut à corriger : c'est la nature même d'un laboratoire
+  /// d'optimisation, et la consigne exige de la PRÉSERVER. Ce qui serait
+  /// fautif, ce serait de la présenter comme une prévision. Ce champ existe
+  /// pour que l'écran puisse le dire.
+  ///
+  /// ⚠️ Sur ce point précis, « avant » et « après » NE SONT PAS comparables à
+  ///    une performance réelle : les deux colonnes sont rétrospectives. La
+  ///    neutralité de « avant » (multiplicateurs à 1,00, PC-11/É10) rend
+  ///    seulement l'ÉCART attribuable au curseur — elle ne rend pas la mesure
+  ///    prospective.
+  static const bool estRetrospective = true;
+
+  /// Date de la course la plus ANCIENNE de la cohorte simulée, et la plus
+  /// récente. `null` si la cohorte est vide. Permet à l'écran d'annoncer la
+  /// profondeur réelle du rejeu (« courses du … au … »).
+  final DateTime? cohorteDu;
+  final DateTime? cohorteAu;
+
+  /// Nombre de courses de la cohorte complète (avant les filtres de période).
+  final int nbCoursesCohorte;
+
   const SimulationResultat({
     required this.params,
     required this.avant,
@@ -177,7 +209,27 @@ class SimulationResultat {
     required this.apres30j,
     required this.apres7j,
     required this.calculeLe,
+    this.cohorteDu,
+    this.cohorteAu,
+    this.nbCoursesCohorte = 0,
   });
+
+  /// ★ §7 — Phrase d'avertissement, prête à afficher.
+  ///
+  /// Rend `null` si la cohorte est vide (il n'y a alors rien à avertir).
+  String? get avertissementRetrospectif {
+    if (nbCoursesCohorte == 0) return null;
+    final String periode = (cohorteDu != null && cohorteAu != null)
+        ? ' du ${_jjmmaaaa(cohorteDu!)} au ${_jjmmaaaa(cohorteAu!)}'
+        : '';
+    return 'Simulation RÉTROSPECTIVE : $nbCoursesCohorte course(s)$periode '
+        'rejouée(s) avec les POIDS ACTUELS. Ces poids ont appris sur ces '
+        'mêmes courses — ce n\'est pas une validation prospective.';
+  }
+
+  static String _jjmmaaaa(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}'
+      '/${d.year}';
 
   /// Verdict automatique basé sur historique complet
   String get verdict {

@@ -29,6 +29,33 @@ class SimulationService {
 
   static const double _seuilSigma = 2.0; // σ min pour critère vivant
 
+  /// ★ §7 — VALEUR NEUTRE EXPLICITE D'UNE SIMULATION EXPÉRIMENTALE.
+  ///
+  /// Elle n'est employée QUE lorsqu'aucun critère n'a de poids (`totalPoids`
+  /// nul) : il n'y a alors rien à moyenner, et cette note ne remplace aucune
+  /// observation — elle empêche seulement que deux chevaux sans poids soient
+  /// départagés arbitrairement. Elle est COMPTÉE (`normalisationsNeutres`)
+  /// pour être distinguée d'une note mesurée.
+  ///
+  /// ⚠️ Ce n'est PAS la même chose qu'une donnée manquante. Le `?? 50.0` qui
+  ///    fabriquait une observation pour un critère absent a été SUPPRIMÉ.
+  static const double kNoteNeutreSimulation = 50.0;
+
+  /// ★ §7 — compteurs de la dernière simulation, pour que l'écran puisse
+  /// distinguer une note observée d'une note neutre.
+  ///
+  /// ⚠️ Ils sont CUMULÉS sur les six blocs d'une même simulation
+  ///    (avant/après × 3 périodes), et remis à zéro à chaque appel de
+  ///    [simuler]. Ce sont des compteurs d'INCIDENCE, pas un effectif unique
+  ///    de courses : une même course peut être comptée dans plusieurs blocs.
+  ///
+  /// `criteresAbsents` : critères absents de la fiche (aujourd'hui 0, car les
+  /// 19 champs sont non nullables — le compteur reste comme témoin).
+  /// `normalisationsNeutres` : chevaux pour lesquels aucun critère n'avait de
+  /// poids et qui ont reçu [kNoteNeutreSimulation].
+  int criteresAbsents = 0;
+  int normalisationsNeutres = 0;
+
   // ── Critères vivants détectés sur l'historique ────────────────────────────
   /// Retourne les clés courtes ('f','g'...) des critères vivants (σ > seuil)
   List<String> critersVivants() {
@@ -120,6 +147,9 @@ class SimulationService {
     final svc        = IaMemoryService.instance;
     final poids      = svc.poids; // lecture seule
     final maintenant = DateTime.now();
+    // ★ §7 — les compteurs valent pour CETTE simulation seulement.
+    criteresAbsents = 0;
+    normalisationsNeutres = 0;
     final il30j      = maintenant.subtract(const Duration(days: 30));
     final il7j       = maintenant.subtract(const Duration(days: 7));
 
@@ -183,6 +213,17 @@ class SimulationService {
       apres30j:  apr30j,
       apres7j:   apr7j,
       calculeLe: maintenant,
+      // ★ §7 — profondeur RÉELLE de la cohorte rejouée, pour que l'écran
+      //   annonce le caractère rétrospectif sur des dates mesurées.
+      cohorteDu: tous.isEmpty
+          ? null
+          : tous.map((p) => p.datePronostic).reduce(
+              (a, b) => a.isBefore(b) ? a : b),
+      cohorteAu: tous.isEmpty
+          ? null
+          : tous.map((p) => p.datePronostic).reduce(
+              (a, b) => a.isAfter(b) ? a : b),
+      nbCoursesCohorte: tous.length,
     );
   }
 
@@ -336,7 +377,28 @@ class SimulationService {
       double totalPoids   = 0.0;
 
       for (final cleCourtCritere in kCleCourtVersLong.keys) {
-        final valScore = scMap[cleCourtCritere] ?? 50.0;
+        // ★ §7 — DONNÉE MANQUANTE ≠ VALEUR NEUTRE.
+        //
+        //   AVANT : `final valScore = scMap[cleCourtCritere] ?? 50.0;`
+        //   Un critère ABSENT de la fiche devenait la note 50 — présentée
+        //   ensuite comme une observation. Pire, son poids entrait quand
+        //   même dans `totalPoids` : le dénominateur était gonflé, ce qui
+        //   DILUAIT uniformément le score de tous les chevaux de la course.
+        //
+        //   APRÈS : un critère absent n'est pas noté. On ne l'invente pas,
+        //   on l'ignore — ni sa note, ni son poids n'entrent dans la somme.
+        //
+        //   ⚠️ COMPORTEMENT INCHANGÉ, et c'est mesuré : `ScoresCriteres` a
+        //      19 champs NON NULLABLES et `toMap()` produit toujours les 19
+        //      clés, exactement celles de `kCleCourtVersLong` (19 = 19,
+        //      aucune manquante, aucune en trop). Cette branche était donc
+        //      INATTEIGNABLE ; la rendre honnête ne modifie aucun résultat.
+        final double? valScore = scMap[cleCourtCritere];
+        if (valScore == null) {
+          criteresAbsents++;
+          continue;
+        }
+
         final nomLong  = kCleCourtVersLong[cleCourtCritere]!;
         final poidsCritere = poidsMap[nomLong] ?? IaPoidsAdaptatifs.defauts[nomLong] ?? 0.0;
         final mult         = params.mult(cleCourtCritere);
@@ -346,9 +408,21 @@ class SimulationService {
       }
 
       // Normaliser 0-100
-      scores[numero] = totalPoids > 0
-          ? (scoreVirtuel / totalPoids).clamp(0.0, 100.0)
-          : 50.0;
+      //
+      // ★ §7 — LE 50 ICI EST D'UNE AUTRE NATURE, ET IL EST ASSUMÉ.
+      //   Il ne remplace AUCUNE observation : il n'y a rien à moyenner
+      //   (`totalPoids == 0`, tous les poids nuls). C'est une valeur NEUTRE
+      //   explicitement choisie par une simulation EXPÉRIMENTALE, pour que
+      //   deux chevaux sans aucun poids ne soient pas départagés au hasard.
+      //   Elle est comptée à part pour ne jamais être confondue avec une
+      //   note mesurée. Ce n'est pas la même chose que le `?? 50.0`
+      //   supprimé plus haut, qui, lui, fabriquait une observation.
+      if (totalPoids > 0) {
+        scores[numero] = (scoreVirtuel / totalPoids).clamp(0.0, 100.0);
+      } else {
+        scores[numero] = kNoteNeutreSimulation;
+        normalisationsNeutres++;
+      }
     }
 
     final sorted = scores.entries.toList()

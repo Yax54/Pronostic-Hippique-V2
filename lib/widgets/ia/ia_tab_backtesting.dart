@@ -450,7 +450,19 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
         if (_btHippodrome != null && p.hippodrome != _btHippodrome) {
           return false;
         }
-        if (_btConfianceMin > 0 && (p.confiancePredite ?? 0) < _btConfianceMin) {
+        // ★ §7 — RÈGLE COMMUNE, PLUS DE SUBSTITUTION LOCALE.
+        //
+        //   AVANT : `if (_btConfianceMin > 0 &&
+        //               (p.confiancePredite ?? 0) < _btConfianceMin) return false;`
+        //   Une confiance ABSENTE devenait 0 → écartée. Le service de
+        //   backtesting, lui, la faisait devenir 50 → conservée. Deux
+        //   échantillons différents pour la même donnée.
+        //
+        //   Désormais les deux passent par `passeFiltreConfiance`, qui exclut
+        //   la course SANS confiance dès qu'un filtre est actif — jamais 0,
+        //   jamais 50.
+        if (!passeFiltreConfiance(p.confiancePredite,
+            seuil: _btConfianceMin)) {
           return false;
         }
         return true;

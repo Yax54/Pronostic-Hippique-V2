@@ -27,7 +27,12 @@ class BacktestCourse {
   final String hippodrome;
   final String discipline;
   final DateTime date;
-  final double confianceIA;
+
+  /// ★ §7 — LA CONFIANCE PRÉDITE, OU `null` SI ELLE N'A JAMAIS ÉTÉ OBSERVÉE.
+  ///
+  /// Était `double` et valait `confiancePredite ?? 50.0` : une course sans
+  /// confiance affichait 50. `null` dit la vérité ; `50` était une invention.
+  final double? confianceIA;
   final String typePariConseille;
 
   // Résultat réel
@@ -137,14 +142,34 @@ class BacktestResult {
   /// chose. Un ROI calculé sur 3 paris établis et 40 inconnus n'est pas un ROI.
   final bool couvertureInsuffisante;
 
-  /// ★ PC-19 — MATRICE `3 modes × 4 références` de la cohorte backtestée.
-  ///
+  /// ★ PC-19 — MATRICE `3 modes × 4 références` de la cohorte backtestée.  ///
   /// ⚠️ CHAMP ADDITIF. Aucun calcul financier existant n'est modifié : le
   ///    backtesting continue de résoudre chaque pari par le moteur officiel.
   ///    La matrice APPORTE la comparaison que PC-19 exige — elle ne remplace
   ///    aucun chiffre. `null` quand la base de connaissances n'est pas
   ///    ouverte : on ne fabrique pas une comparaison sans source.
   final CohorteTroisModes? matriceTroisModes;
+
+  /// ★ §7 — CE BACKTEST EST PROSPECTIF, PAS RÉTROSPECTIF.
+  ///
+  /// Il lit les `scoresIA` ENREGISTRÉS avant la course (voir l'en-tête du
+  /// fichier) : aucun poids actuel n'entre dans la sélection des numéros.
+  /// C'est l'opposé du Laboratoire, qui recalcule avec les poids du jour.
+  /// À lire avec [SimulationResultat.estRetrospective].
+  static const bool estRetrospective = false;
+
+  /// ★ §7 — profondeur RÉELLE de la cohorte backtestée. `null` si vide.
+  final DateTime? cohorteDu;
+  final DateTime? cohorteAu;
+
+  /// ★ §7 — courses ÉCARTÉES parce que leur confiance prédite est ABSENTE
+  /// alors qu'un filtre de confiance était actif. Donnée manquante, jamais
+  /// remplacée par 0 ni par 50. Compteur distinct de [nbExclusSousSeuil].
+  final int nbExclusConfianceAbsente;
+
+  /// ★ §7 — courses ÉCARTÉES parce que leur confiance OBSERVÉE est
+  /// strictement sous le seuil. C'est un choix du filtre, pas une lacune.
+  final int nbExclusSousSeuil;
 
   const BacktestResult({
     required this.courses,
@@ -173,6 +198,10 @@ class BacktestResult {
     this.couvertureOfficielle = 0.0, // ★ BLOC 1
     this.couvertureInsuffisante = false, // ★ BLOC 1
     this.matriceTroisModes, // ★ PC-19
+    this.nbExclusConfianceAbsente = 0, // ★ §7
+    this.nbExclusSousSeuil = 0, // ★ §7
+    this.cohorteDu, // ★ §7
+    this.cohorteAu, // ★ §7
   });
 
   bool get estRentable => gainNet > 0;
@@ -194,7 +223,16 @@ class BacktestResult {
     final alerte = couvertureInsuffisante
         ? ' ⚠️ Couverture insuffisante : ce ROI n\'est pas représentatif.'
         : '';
-    return '$base — $couv$inde$alerte';
+    // ★ §7 — LES EXCLUSIONS DU FILTRE SONT ANNONCÉES, PAS MASQUÉES.
+    //   Sans cette ligne, l'utilisateur lirait un échantillon réduit sans
+    //   savoir pourquoi — et croirait que ces courses n'existaient pas.
+    final exclus = (nbExclusConfianceAbsente + nbExclusSousSeuil) == 0
+        ? ''
+        : ' — ${nbExclusConfianceAbsente + nbExclusSousSeuil} course(s) '
+            'hors filtre de confiance '
+            '($nbExclusConfianceAbsente sans confiance mesurée, '
+            '$nbExclusSousSeuil sous le seuil)';
+    return '$base — $couv$inde$alerte$exclus';
   }
 }
 
@@ -303,6 +341,113 @@ class StatTypePari {
   }
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  §7 — CE BACKTESTING N'EST PAS UNE SIMULATION RÉTROSPECTIVE (17/12/2026)
+//
+//  La distinction est établie ICI, une fois, pour qu'elle ne soit jamais
+//  confondue avec celle du Laboratoire :
+//
+//    • LABORATOIRE (`SimulationService`) → RÉTROSPECTIF.
+//      Il RECALCULE le classement avec les POIDS D'AUJOURD'HUI sur des
+//      courses anciennes. Ces poids ont appris sur ces courses.
+//      `SimulationResultat.estRetrospective == true`.
+//
+//    • BACKTESTING (`BacktestingService`, ce fichier) → PROSPECTIF.
+//      Il ne recalcule RIEN : il lit les `scoresIA` ENREGISTRÉS au moment du
+//      pronostic, donc ce que l'IA savait AVANT la course. Le seul autre
+//      élément lu est `typePariConseille`, enregistré aussi. Aucun poids
+//      actuel n'entre dans la sélection des numéros.
+//
+//  ⚠️ Conséquence à ne pas oublier : le backtesting mesure la performance de
+//     l'IA TELLE QU'ELLE ÉTAIT, ce qui est la bonne question pour un
+//     backtest. Le Laboratoire mesure l'effet d'un CURSEUR sur des courses
+//     passées, ce qui est la bonne question pour une optimisation. Les deux
+//     chiffres n'ont pas la même nature et ne se comparent pas.
+//
+//  ★ Ce marquage ne change AUCUN calcul : il rend seulement explicite ce que
+//    le code faisait déjà.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  §7 — FILTRE DE CONFIANCE : RÈGLE COMMUNE ET UNIQUE (17/12/2026)
+//
+//  ⚠️ AVANT : deux règles coexistaient et ne retenaient pas le même échantillon.
+//
+//    • `BacktestingService.lancer()` ............ `p.confiancePredite ?? 50.0`
+//        une confiance ABSENTE devenait 50 → elle SURVIVAIT à tout seuil ≤ 50
+//        et entrait dans l'échantillon comme si elle avait été observée ;
+//    • `ia_tab_backtesting.dart` (martingale) ... `(p.confiancePredite ?? 0)`
+//        la même confiance absente devenait 0 → elle était ÉCARTÉE dès que le
+//        seuil dépassait 0.
+//
+//  Deux écrans, deux échantillons, deux résultats — à partir de la même
+//  donnée. C'est exactement le défaut que le §7 demande de corriger.
+//
+//  ── LA RÈGLE ──────────────────────────────────────────────────────────────
+//
+//  Une confiance ABSENTE n'est ni 0 ni 50 : c'est une DONNÉE MANQUANTE. On ne
+//  l'invente pas, on constate qu'elle manque.
+//
+//    1. Aucun filtre (seuil ≤ 0) → la course RESTE. La confiance n'est pas
+//       connue, cela ne disqualifie pas la course : le filtre n'est pas actif.
+//       La confiance affichée reste `null` — jamais un nombre inventé.
+//    2. Filtre actif (seuil > 0) ET confiance absente → la course est ÉCARTÉE
+//       et comptée à part. Sans confiance observée, on ne peut pas affirmer
+//       qu'elle satisfait le seuil.
+//    3. Filtre actif ET confiance observée → retenue si ≥ seuil, écartée sinon.
+//
+//  Ce comportement est celui que `roi_value_service.dart` applique DÉJÀ pour
+//  les faux favoris (`confiance == null → continue`) : on ne fait que le
+//  généraliser, on ne l'invente pas.
+//
+//  ★ Aucune capacité n'est retirée : le filtre de confiance reste utilisable,
+//    l'échantillon non filtré reste entier quand le seuil vaut 0, et les
+//    compteurs rendent visibles les exclusions au lieu de les masquer.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Ce que le filtre de confiance décide pour UNE course.
+///
+/// Trois issues distinctes, jamais confondues : la course peut être retenue,
+/// écartée parce que sa confiance observée est sous le seuil, ou écartée parce
+/// que sa confiance est ABSENTE (donnée manquante — motif différent).
+enum DecisionFiltreConfiance {
+  /// Retenue dans l'échantillon.
+  retenue,
+
+  /// Confiance observée, mais strictement inférieure au seuil.
+  sousSeuil,
+
+  /// Confiance absente alors qu'un filtre est actif : exclue, et comptée.
+  confianceAbsente,
+}
+
+/// Règle UNIQUE du filtre de confiance, partagée par le service et l'interface.
+///
+/// Fonction PURE : ne lit rien, ne modifie rien, ne dépend que de ses
+/// arguments — donc reproductible et vérifiable.
+///
+/// [confiance] : la confiance prédite, ou `null` si elle n'a jamais été
+///               enregistrée. **Jamais remplacée par une valeur par défaut.**
+/// [seuil]     : seuil minimal ; `<= 0` signifie « aucun filtre ».
+DecisionFiltreConfiance deciderFiltreConfiance(
+  double? confiance, {
+  required double seuil,
+}) {
+  if (seuil <= 0.0) return DecisionFiltreConfiance.retenue;
+  if (confiance == null) return DecisionFiltreConfiance.confianceAbsente;
+  if (confiance < seuil) return DecisionFiltreConfiance.sousSeuil;
+  return DecisionFiltreConfiance.retenue;
+}
+
+/// Raccourci : la course passe-t-elle le filtre de confiance ?
+///
+/// ⚠️ C'est la SEULE question que doit poser un appelant. Écrire
+///    `(p.confiancePredite ?? 50) >= seuil` ou `(p.confiancePredite ?? 0) >= seuil`
+///    fabrique une observation : les deux formes sont interdites.
+bool passeFiltreConfiance(double? confiance, {required double seuil}) =>
+    deciderFiltreConfiance(confiance, seuil: seuil) ==
+    DecisionFiltreConfiance.retenue;
+
 // ─── Service de backtesting ───────────────────────────────────────────────────
 class BacktestingService {
   static final BacktestingService _instance = BacktestingService._();
@@ -385,6 +530,13 @@ class BacktestingService {
     int maxSeriePerdante = 0;
     int nbGagnes = 0;
     int nbPerdus = 0;
+    // ★ §7 — EXCLUSIONS DU FILTRE DE CONFIANCE, tenues À PART.
+    //   Deux motifs distincts : confiance ABSENTE (donnée manquante) et
+    //   confiance OBSERVÉE mais sous le seuil (choix du filtre). Les fondre
+    //   effacerait la différence entre « on ne sait pas » et « on sait que
+    //   c'est trop bas ».
+    int nbExclusConfianceAbsente = 0;
+    int nbExclusSousSeuil = 0;
     // ★ BLOC 1 (validation financière) : paris REMBOURSÉS — mise rendue,
     //   ni gain ni perte. Compteur propre, jamais fondu dans `nbPerdus`.
     int nbRembourses = 0;
@@ -396,8 +548,30 @@ class BacktestingService {
     double gainsBrutsTotal = 0.0;
 
     for (final p in avecResultats) {
-      final confiance = p.confiancePredite ?? 50.0;
-      if (confiance < confianceMin) continue;
+      // ★ §7 — PLUS AUCUNE VALEUR INVENTÉE.
+      //
+      //   AVANT : `final confiance = p.confiancePredite ?? 50.0;` puis
+      //           `if (confiance < confianceMin) continue;`
+      //   Une confiance ABSENTE devenait 50. Conséquence mesurable : avec le
+      //   seuil par défaut (0), et pour tout seuil ≤ 50, une course dont la
+      //   confiance n'a jamais été observée ENTRait dans l'échantillon du
+      //   backtesting comme si sa confiance valait 50 — et l'utilisateur
+      //   lisait « Confiance ≥ 30 pts » sur des courses qui n'en avaient pas.
+      //
+      //   APRÈS : la règle commune `deciderFiltreConfiance` tranche. Une
+      //   confiance absente est EXCLUE quand un filtre est actif, et comptée
+      //   dans `nbExclusConfianceAbsente`. Aucun 0, aucun 50 n'est fabriqué.
+      final double? confiance = p.confiancePredite;
+      final DecisionFiltreConfiance decision =
+          deciderFiltreConfiance(confiance, seuil: confianceMin);
+      if (decision == DecisionFiltreConfiance.confianceAbsente) {
+        nbExclusConfianceAbsente++;
+        continue;
+      }
+      if (decision == DecisionFiltreConfiance.sousSeuil) {
+        nbExclusSousSeuil++;
+        continue;
+      }
 
       final arrivee = p.arriveeReelle!;
 
@@ -646,6 +820,12 @@ class BacktestingService {
       couvertureOfficielle: couverture,
       couvertureInsuffisante: couvertureInsuffisante,
       matriceTroisModes: matrice, // ★ PC-19
+      // ★ §7 — exclusions du filtre de confiance, comptées séparément.
+      nbExclusConfianceAbsente: nbExclusConfianceAbsente,
+      nbExclusSousSeuil: nbExclusSousSeuil,
+      // ★ §7 — profondeur réelle de la cohorte (`avecResultats` est déjà trié).
+      cohorteDu: avecResultats.first.datePronostic,
+      cohorteAu: avecResultats.last.datePronostic,
     );
   }
 
