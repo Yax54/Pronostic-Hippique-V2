@@ -52,6 +52,7 @@ import 'package:pronostic_hippique/data/connaissances/_adapters/pont_elo.dart';
 import 'package:pronostic_hippique/models/pmu_models.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/providers/pmu_provider.dart';
+import 'package:pronostic_hippique/utils/fuseau_paris.dart';
 import 'package:pronostic_hippique/services/cloture_temporelle_pronostic.dart';
 import 'package:pronostic_hippique/services/cote_tracker_service.dart';
 import 'package:pronostic_hippique/services/data_refresh_service.dart';
@@ -117,6 +118,62 @@ String get _dateStr =>
 String get _dateIso =>
     '${_dateStr.substring(4, 8)}-${_dateStr.substring(2, 4)}-'
     '${_dateStr.substring(0, 2)}';
+
+/// ═══════════════════════════════════════════════════════════════════════════
+///  ★ `dateReunion` DE LA SOURCE — DÉFAUT DE FIXTURE MESURÉ ET CORRIGÉ ICI
+///
+///  ── LA CHAÎNE RÉELLE, MESURÉE DE BOUT EN BOUT ────────────────────────────
+///
+///  La date attendue par le contrôle d'identité N'EST PAS choisie par ce
+///  fichier : `PmuProvider.loadEquidiaPronostics` la transmet lui-même depuis
+///  `_dateStr`, c'est-à-dire `_todayDateStr()` (pmu_provider.dart:76/80/472)
+///  — le jour **UTC** de la machine. Le `dateStr: …` d'un `PmuReunion` passé
+///  en argument n'y change RIEN : il n'alimente que l'affichage.
+///  [MESURÉ] : la toute première correction tentée avait modifié ce
+///  `PmuReunion` ; le message d'échec est resté IDENTIQUE au caractère près.
+///
+///  La date ANNONCÉE, elle, vient de `EquidiaPronostics.fromJson`, qui
+///  interprète `dateReunion` comme un instant **UTC**
+///  (`DateTime.fromMillisecondsSinceEpoch(…, isUtc: true)`) puis en extrait
+///  le jour CALENDAIRE DE PARIS via `jourParis()` (règle DST européenne
+///  réelle) — pmu_models.dart:668-680.
+///
+///  ── POURQUOI LA FIXTURE ÉTAIT FAUSSE ─────────────────────────────────────
+///
+///  Elle publiait `kInstantDeReference.millisecondsSinceEpoch`, soit
+///  l'instant « maintenant ». Or Paris est en avance sur UTC : dès que
+///  l'heure UTC dépasse 22:00 ou 23:00 selon la saison, le jour parisien est
+///  déjà J+1 alors que le jour UTC — donc `_dateStr` — est encore J.
+///  [MESURÉ] le 16/12/2026 à 23:24 UTC : annoncée `2026-12-17`, attendue
+///  `2026-12-16`, refus, zéro écriture, zéro notification. À 06:18 le même
+///  fichier passait. Deux lectures d'horloge indépendantes pour une même
+///  identité : exactement la classe de défaut déjà corrigée plus haut.
+///
+///  ── CORRECTION : UNE FIXTURE DÉTERMINISTE, PAS UN CONTRÔLE ASSOUPLI ──────
+///
+///  On publie le MIDI SOLAIRE UTC du jour d'identité. Paris vaut UTC+1 ou
+///  UTC+2 : midi UTC y tombe entre 13:00 et 14:00, donc TOUJOURS le même jour
+///  calendaire. La coïncidence `jourParis(dateReunion) == _dateIso` est vraie
+///  à toute heure, toute saison, tout fuseau de machine — elle ne dépend plus
+///  d'aucune lecture d'horloge.
+///
+///  ⚠️ Le jour d'identité est celui des CHAMPS CALENDAIRES de
+///     [kInstantDeReference] — exactement ceux que `_todayDateStr()` lit sur
+///     `DateTime.now()`. [MESURÉ] : partir de `jourParis(kInstantDeReference)`
+///     rendait le jour PARISIEN (17), donc publiait encore J+1 ; c'est le jour
+///     d'identité qu'il faut publier, pas le jour parisien.
+///  ❌ Le contrôle d'identité de production n'est ni retiré, ni désactivé, ni
+///     contourné : B4 prouve toujours qu'une réponse d'une AUTRE course est
+///     refusée. Seule la donnée servie devient cohérente avec sa propre
+///     affirmation.
+///  ❌ La date du système n'est pas touchée.
+/// ═══════════════════════════════════════════════════════════════════════════
+int get _dateReunionSourceMs => DateTime.utc(
+      kInstantDeReference.year,
+      kInstantDeReference.month,
+      kInstantDeReference.day,
+      12,
+    ).millisecondsSinceEpoch;
 
 /// Décalage du départ de la course suivie, depuis [kInstantDeReference].
 ///
@@ -218,9 +275,10 @@ Map<String, Object?> _reponsePronostics({
   String signature = 'DATAHIPPIQUE',
 }) {
   return <String, Object?>{
-    // ★ Même instant de référence : `dateReunion` est la GARDE d'identité
-    //   (pmu_provider.dart:593). Le décaler la ferait refuser à juste titre.
-    'dateReunion': kInstantDeReference.millisecondsSinceEpoch,
+    // ★ MIDI SOLAIRE UTC du jour d'identité : voir [_dateReunionSourceMs].
+    //   L'ancienne valeur (`kInstantDeReference`, soit « maintenant ») pouvait
+    //   basculer en J+1 côté Paris alors que `_dateStr` restait en J côté UTC.
+    'dateReunion': _dateReunionSourceMs,
     'numeroReunion': numR,
     'numeroCourse': numC,
     'source': 'DATAHIPPIQUE',
@@ -341,6 +399,21 @@ void main() {
       expect(await compterAcquisitions(), 0,
           reason: '★ aucune acquisition avant l\'appel');
 
+      // ── La FIXTURE se prouve elle-même cohérente AVANT d'être servie. ──
+      //    Sans cette mesure, une dérive de la fixture ne se manifesterait que
+      //    par un refus du contrôle d'identité — donc serait indistinguable
+      //    d'un défaut de production. On rejoue ici EXACTEMENT le parsing de
+      //    `EquidiaPronostics.fromJson` (instant UTC → jour de Paris) sur la
+      //    valeur réellement publiée.
+      expect(
+        jourParis(DateTime.fromMillisecondsSinceEpoch(
+          _dateReunionSourceMs,
+          isUtc: true,
+        )).toIso8601String().substring(0, 10),
+        _dateIso,
+        reason: '★ la source annonce le jour que le provider interroge',
+      );
+
       // ── LE CHEMIN PUBLIC, avec le VRAI client HTTP simulé. ───────────
       final EquidiaPronostics? prono = await avecReponsePronostics(
         _reponsePronostics(),
@@ -391,9 +464,8 @@ void main() {
       // `selection` vide : `loadEquidiaPronostics` rend `null` sans écrire.
       final EquidiaPronostics? prono = await avecReponsePronostics(
         <String, Object?>{
-          // ★ Même instant de référence : `dateReunion` est la GARDE d'identité
-          //   (pmu_provider.dart:593). Le décaler la ferait refuser à juste titre.
-          'dateReunion': kInstantDeReference.millisecondsSinceEpoch,
+          // ★ MIDI SOLAIRE UTC du jour d'identité : voir [_dateReunionSourceMs].
+          'dateReunion': _dateReunionSourceMs,
           'numeroReunion': kReunion,
           'numeroCourse': kCourse,
           'source': 'DATAHIPPIQUE',
