@@ -414,6 +414,13 @@ class BackupService {
     //   complète, sinon l'apprentissage V6 survivrait à un reset et la
     //   « réinitialisation complète » serait fausse.
     'ia_v6_theta_v1',
+    // ★ §8.4 — OBJET DE CALIBRATION DATÉ et JOURNAL des décisions de
+    //   recalibration. Tous deux décrivent l'état de la CALIBRATION : les
+    //   laisser survivre à une réinitialisation complète reviendrait à servir
+    //   les paramètres d'un modèle qui n'existe plus. Ils doivent donc être
+    //   effacés avec le reste du périmètre IA.
+    'ia_calibration_v1',
+    'ia_calibration_journal_v1',
     'ia_journal_v2', // Journal gradient (150 entrées) + journées atypiques
     'ia_rapports_v1', // 365 rapports journaliers glissants (★ v9.91 : monté de 60→365)
     'ia_bilans_semaine_v1', // ★ v9.91 : Bilans de semaine archivés

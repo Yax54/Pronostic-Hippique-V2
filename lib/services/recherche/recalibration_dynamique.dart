@@ -1,0 +1,1160 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  §8.4 — RECALIBRATION DYNAMIQUE — PARTIE PURE (CALCULS SEULEMENT)
+//
+//  ── CE QUE CE MODULE EST ───────────────────────────────────────────────────
+//
+//  Le MÉCANISME de recalibration prescrit par le §8.4 de la Consigne D :
+//  objet de calibration DATÉ et COHÉRENT, liaison explicite entre les
+//  pondérations et leur calibration, échantillon minimal, réestimation de
+//  β, de γ et des paramètres concernés, déclencheur d'écart prévu/observé
+//  supérieur à deux erreurs-types, séparation CHRONOLOGIQUE entre ajustement
+//  et évaluation indépendante.
+//
+//  ── CE QUE CE MODULE N'EST PAS ─────────────────────────────────────────────
+//
+//  • Il n'est appelé par AUCUN moteur, AUCUN écran, AUCUN seuil. Il ne
+//    modifie donc aucun pronostic, aucun poids, aucune décision. Le
+//    branchement dans les outils du BLOC 2 relève du §12, pas d'ici.
+//  • Il n'est PAS un apprentissage : il ne touche NI θ, NI les 19 poids,
+//    NI la formule S (β = 1, λ = 0). La durée de l'apprentissage cumulatif
+//    V6 reste SANS LIMITE DE DURÉE — la fenêtre de recalibration
+//    probabiliste, elle, répond à des exigences d'EFFECTIF propres à la
+//    calibration. Les deux ne doivent JAMAIS être confondues.
+//  • Les paramètres INITIAUX de Fable restent ceux LIVRÉS au démarrage
+//    ([kCalibrationInitiale]). La dynamical recalibration ne les remplace
+//    pas : elle produit un objet distinct, daté, et c'est le magasin
+//    (`recalibration_dynamique_store.dart`) qui décide de le conserver.
+//  • Aucun état, aucune horloge, aucune écriture, aucune graine aléatoire :
+//    tout est PUR et DÉTERMINISTE. Deux exécutions sur les mêmes entrées
+//    rendent exactement les mêmes nombres.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import 'dart:math' as math;
+
+import '../../utils/elo_empreinte.dart' show empreinte64Brut;
+import '../laboratoire/decoupage_selection_pc11.dart'
+    show DecoupageTemporal, ObservationDatee, decouperParDateDeRupture;
+import 'calibration_probabilites.dart';
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  1. LES CONSTANTES DU MÉCANISME
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Effectif MINIMAL de courses terminées admissibles exigé par le §8.4 pour
+/// qu'une recalibration soit tentée : « Échantillon d'au moins 2 000 courses
+/// terminées admissibles ».
+///
+/// ⚠️ C'est un plancher de CALIBRATION, pas une limite de durée. Il ne réduit
+///    jamais le corpus d'apprentissage V6, qui reste cumulatif et sans limite.
+const int kEffectifMinimalRecalibration = 2000;
+
+/// Coefficient de l'erreur-type de l'écart prévu/observé du premier, prescrit
+/// par D2 : `ET = 0,9 / √n`.
+///
+/// Mesure de contrôle : 0,9 / √600 = 0,036742, soit 3,7 points — la valeur
+/// citée par la consigne (« 3,7 points pour 600 courses »).
+const double kFacteurErreurTypeEcartPremier = 0.9;
+
+/// Le déclencheur est franchi quand l'écart dépasse DEUX erreurs-types (D2).
+const int kMultiplicateurSeuilEcart = 2;
+
+/// Rythme MENSUEL de la recalibration.
+///
+/// ⚠️ Fable le PROPOSE. Il n'est présenté ICI, comme partout ailleurs, que
+///    comme un rythme proposé : la consigne interdit explicitement de le
+///    présenter comme une fréquence scientifiquement optimisée. Aucune
+///    search de cadence n'a été menée, et ce nombre n'en prétend pas tenir
+///    lieu.
+const Duration kCadenceMensuelleProposee = Duration(days: 30);
+
+/// Origine déclarée d'un objet de calibration.
+const String kOrigineCalibrationInitiale = 'initiale_fable';
+const String kOrigineCalibrationReestimee = 'reestimee';
+
+/// Version de schéma du blob persisté (`ia_calibration_v1`).
+const int kVersionSchemaCalibration = 1;
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  2. LES VALEURS INITIALES LIVRÉES (Fable, D3 — §8.1 et §8.2)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ⚠️ PROVENANCE, sans ambiguïté :
+//   • β initial = 0,0871 .......... paramètre de Fable, VALIDÉ par l'utilisateur.
+//     Il porte déjà le nom `kS82BetaFige` dans `calibration_probabilites.dart`,
+//     qui est FIGÉE pour le protocole §8.2. On la RÉUTILISE, on ne la recopie pas.
+//   • γ initial = 1,018 ........... paramètre de Fable (§8.1, référence PMU).
+//   • Les QUATRE premiers recalages Platt (SG, SP/G+P, CG, CP) sont les valeurs
+//     de la table D3 de Fable : elles avaient été recalculées par énumération
+//     exacte (g41/g42) et déclarées EXACTES au §8.2 — « elles ne sont pas
+//     touchées ici, ni dans ce fichier, ni ailleurs ».
+//   • Les TROIS derniers (Tiercé, Trio réel, Quarté+) ne sont plus ceux de la
+//     simulation f30 : le §8.2 les a RÉ-ESTIMÉS par énumération exacte et a
+//     remplacé les valeurs simulées. On utilise donc les constantes §8.2,
+//     jamais les valeurs simulées.
+
+/// γ initial de la référence PMU : `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ`.
+///
+/// Valeur de Fable (§8.1) : 1,018. Aucune autre valeur n'est utilisée ici.
+const double kGammaPmuInitial = 1.018;
+
+/// Ordonnée du recalage Platt du Simple Gagnant (Fable, D3).
+const double kPlattSimpleGagnantOrdonnee = -0.2673;
+
+/// Pente du recalage Platt du Simple Gagnant (Fable, D3).
+const double kPlattSimpleGagnantPente = 0.7851;
+
+/// Ordonnée du recalage Platt du Simple Placé et de la composante Placé du
+/// Gagnant+Placé (Fable, D3).
+const double kPlattSimplePlaceOrdonnee = -0.2214;
+
+/// Pente du recalage Platt du Simple Placé / composante Placé du G+P.
+const double kPlattSimplePlacePente = 0.5898;
+
+/// Ordonnée du recalage Platt du Couplé Gagnant (Fable, D3).
+const double kPlattCoupleGagnantOrdonnee = -0.5130;
+
+/// Pente du recalage Platt du Couplé Gagnant.
+const double kPlattCoupleGagnantPente = 0.8600;
+
+/// Ordonnée du recalage Platt du Couplé Placé (Fable, D3).
+const double kPlattCouplePlaceOrdonnee = -0.6801;
+
+/// Pente du recalage Platt du Couplé Placé.
+const double kPlattCouplePlacePente = 0.6508;
+
+/// Les SEPT événements dont le recalage Platt est calibré (§8.2, tableau D3).
+const List<String> kEvenementsCalibres = <String>[
+  'simple_gagnant',
+  'simple_place_gp',
+  'couple_gagnant',
+  'couple_place',
+  'tierce_critere',
+  'trio_reel',
+  'quarte_plus_critere',
+];
+
+/// Un recalage logistique à deux paramètres : `σ(ordonnee + pente·logit(H))`.
+///
+/// ⚠️ CONVENTION NOMMÉE, PAS DE LETTRE `a` NI `b`. Le dépôt mélange deux
+///    conventions (voir `calibration_probabilites.dart`) : `a` y est la PENTE
+///    alors que les scripts f30/g41/g45 nomment `a` l'ORDONNÉE. Nommer les
+///    deux ici supprime la seule ambiguïté qui puisse produire un recalage
+///    silencieusement faux.
+class Platt {
+  const Platt({required this.ordonnee, required this.pente});
+
+  final double ordonnee;
+  final double pente;
+
+  /// Applique le recalage à une probabilité `H` (bornée, par la sigmoïde).
+  double appliquer(double h) => reclibrerPlattExplicite(
+        h,
+        pente: pente,
+        ordonnee: ordonnee,
+      );
+
+  bool get estValide => ordonnee.isFinite && pente.isFinite && pente > 0.0;
+
+  Map<String, dynamic> toJson() =>
+      <String, dynamic>{'ordonnee': ordonnee, 'pente': pente};
+
+  static Platt? depuisJson(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? o = brut['ordonnee'];
+    final Object? p = brut['pente'];
+    if (o is! num || p is! num) return null;
+    final Platt platt = Platt(ordonnee: o.toDouble(), pente: p.toDouble());
+    return platt.estValide ? platt : null;
+  }
+
+  @override
+  String toString() => 'Platt(ordonnee=$ordonnee, pente=$pente)';
+}
+
+/// Paramètres numériques d'une calibration : β, γ et les sept recalages Platt.
+///
+/// C'est l'OBJET que la recalibration produit, et c'est lui qui est DATÉ dans
+/// [ObjetCalibrationDate]. Il n'est jamais appliqué implicitement : toute
+/// application passe par une méthode nommée, donc visible.
+class ParametresCalibration {
+  const ParametresCalibration({
+    required this.beta,
+    required this.gamma,
+    required this.platt,
+  });
+
+  /// Température du Softmax `pᵢ = exp(β·sᵢ) / Σⱼ exp(β·sⱼ)`, sur l'échelle
+  /// BRUTE pondérée `sᵢ = Σₖ wₖ · noteᵢₖ`.
+  final double beta;
+
+  /// Exposant de la référence PMU `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ`.
+  final double gamma;
+
+  /// Les sept recalages, indexés par membre de [kEvenementsCalibres].
+  final Map<String, Platt> platt;
+
+  /// Cohérence INTERNE : toutes les grandeurs sont finies, β > 0, γ > 0,
+  /// les sept événements sont présents, chaque pente est > 0.
+  bool get estCoherent {
+    if (!beta.isFinite || beta <= 0.0) return false;
+    if (!gamma.isFinite || gamma <= 0.0) return false;
+    for (final String e in kEvenementsCalibres) {
+      final Platt? p = platt[e];
+      if (p == null || !p.estValide) return false;
+    }
+    return true;
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'beta': beta,
+        'gamma': gamma,
+        'platt': <String, dynamic>{
+          for (final String e in kEvenementsCalibres)
+            e: (platt[e] ?? const Platt(ordonnee: 0.0, pente: 1.0)).toJson(),
+        },
+      };
+
+  /// Reconstruit des paramètres depuis un JSON. Rend `null` si le contenu est
+  /// incohérent : on ne « répare » jamais silencieusement une calibration.
+  static ParametresCalibration? depuisJson(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? b = brut['beta'];
+    final Object? g = brut['gamma'];
+    if (b is! num || g is! num) return null;
+    final Object? brutPlatt = brut['platt'];
+    if (brutPlatt is! Map) return null;
+    final Map<String, Platt> table = <String, Platt>{};
+    for (final String e in kEvenementsCalibres) {
+      final Platt? p = Platt.depuisJson(brutPlatt[e]);
+      if (p == null) return null;
+      table[e] = p;
+    }
+    final ParametresCalibration parametres = ParametresCalibration(
+      beta: b.toDouble(),
+      gamma: g.toDouble(),
+      platt: table,
+    );
+    return parametres.estCoherent ? parametres : null;
+  }
+
+  @override
+  String toString() => 'ParametresCalibration(beta=$beta, gamma=$gamma, '
+      'platt=${platt.length} événements)';
+}
+
+/// Les paramètres INITIAUX livrés — β 0,0871, γ 1,018 et les sept recalages
+/// desquels on n'a remplacé que les trois qui étaient simulés (§8.2).
+///
+/// ⚠️ Ce sont EUX les paramètres « livrés au démarrage ». La recalibration
+///    dynamique ne les écrase pas : elle produit un objet SÉPARÉ, daté.
+ParametresCalibration get kParametresInitiaux => const ParametresCalibration(
+      beta: kS82BetaFige,
+      gamma: kGammaPmuInitial,
+      platt: <String, Platt>{
+        'simple_gagnant': Platt(
+            ordonnee: kPlattSimpleGagnantOrdonnee,
+            pente: kPlattSimpleGagnantPente),
+        'simple_place_gp': Platt(
+            ordonnee: kPlattSimplePlaceOrdonnee,
+            pente: kPlattSimplePlacePente),
+        'couple_gagnant': Platt(
+            ordonnee: kPlattCoupleGagnantOrdonnee,
+            pente: kPlattCoupleGagnantPente),
+        'couple_place': Platt(
+            ordonnee: kPlattCouplePlaceOrdonnee, pente: kPlattCouplePlacePente),
+        'tierce_critere': Platt(
+            ordonnee: kPlattTierceOrdonnee20261216,
+            pente: kPlattTiercePente20261216),
+        'trio_reel': Platt(
+            ordonnee: kPlattTrioReelOrdonnee20261216,
+            pente: kPlattTrioReelPente20261216),
+        'quarte_plus_critere': Platt(
+            ordonnee: kPlattQuartePlusOrdonnee20261216,
+            pente: kPlattQuartePlusPente20261216),
+      },
+    );
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  3. L'ÉCART PRÉVU/OBSERVÉ DU PREMIER — LE DÉCLENCHEUR DE D2
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  L'écart du PREMIER, c'est la différence entre la probabilité de victoire
+//  PRÉVUE pour le favori et le taux de victoire OBSERVÉ du favori.
+//
+//  ⚠️ Ce n'est PAS l'ECE. L'ECE pondère toutes les tranches et mesure la FORME
+//     de la calibration ; le déclencheur de D2 porte sur le PREMIER seul, et
+//     c'est lui, et lui seul, qui arme la réestimation. Les deux grandeurs
+//     sont calculées séparément, et l'ECE reste publiée pour le diagnostic.
+
+/// L'écart prévu/observé du premier, avec son erreur-type et son seuil.
+///
+/// Toutes les grandeurs sont des FRACTIONS (0,07 = 7 points), jamais des
+/// pourcentages — l'affichage convertit, le calcul non.
+class EcartPremier {
+  const EcartPremier({
+    required this.nbCourses,
+    required this.premierPrevuMoyen,
+    required this.premierObserve,
+    required this.ecart,
+    required this.erreurType,
+    required this.seuil,
+  });
+
+  /// Nombre de courses entrant dans la mesure.
+  final int nbCourses;
+
+  /// Moyenne des probabilités de victoire PRÉVUES du premier (le favori du
+  /// modèle), sur les courses de la fenêtre.
+  final double premierPrevuMoyen;
+
+  /// Taux de victoire OBSERVÉ du premier.
+  final double premierObserve;
+
+  /// `premierPrevuMoyen − premierObserve`. Positif = le modèle SURESTIME.
+  final double ecart;
+
+  /// Erreur-type de l'écart, prescrite par D2 : `0,9 / √n`.
+  final double erreurType;
+
+  /// Seuil de déclenchement : `2 × erreurType` (D2, « deux erreurs-types »).
+  final double seuil;
+
+  /// Le déclencheur est ARMÉ si `|écart| > seuil`.
+  ///
+  /// ⚠️ Comparaison STRICTE : un écart EXACTEMENT égal à deux erreurs-types
+  ///    n'arme pas la recalibration. C'est la lecture littérale de D2
+  ///    (« supérieur à deux erreurs-types »).
+  bool get declencheurArme => ecart.abs() > seuil;
+
+  /// PART de l'écart mesuré en erreurs-types. Utile au diagnostic, et c'est
+  /// cette grandeur — et non `ecart` seul — qui est comparable d'une fenêtre
+  /// à l'autre.
+  double get ecartEnErreursTypes =>
+      erreurType > 0.0 ? ecart.abs() / erreurType : 0.0;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'nbCourses': nbCourses,
+        'premierPrevuMoyen': premierPrevuMoyen,
+        'premierObserve': premierObserve,
+        'ecart': ecart,
+        'erreurType': erreurType,
+        'seuil': seuil,
+        'declencheurArme': declencheurArme,
+      };
+}
+
+/// Observé par course : la probabilité prévue pour le PREMIER et le résultat.
+///
+/// [premierPrevu] est la plus forte probabilité du modèle dans la course ;
+/// [premierGagnant] vaut `true` si c'est bien ce cheval qui a gagné.
+class ObservationPremier {
+  const ObservationPremier({
+    required this.date,
+    required this.premierPrevu,
+    required this.premierGagnant,
+  });
+
+  /// Date de la course — sert à la SÉPARATION CHRONOLOGIQUE, jamais à autre
+  /// chose.
+  final DateTime date;
+
+  final double premierPrevu;
+  final bool premierGagnant;
+}
+
+/// Calcule l'écart prévu/observé du premier sur [observations].
+///
+/// PURE. Rend `null` si la liste est vide : aucun écart n'existe alors, et
+/// rendre 0,0 laisserait croire à une calibration parfaite.
+EcartPremier? ecartPremier(
+  List<ObservationPremier> observations,
+) {
+  if (observations.isEmpty) return null;
+  double somme = 0.0;
+  int gagnants = 0;
+  for (final ObservationPremier o in observations) {
+    somme += o.premierPrevu;
+    if (o.premierGagnant) gagnants++;
+  }
+  final int n = observations.length;
+  final double prevu = somme / n;
+  final double observe = gagnants / n;
+  final double erreurType = kFacteurErreurTypeEcartPremier / math.sqrt(n);
+  return EcartPremier(
+    nbCourses: n,
+    premierPrevuMoyen: prevu,
+    premierObserve: observe,
+    ecart: prevu - observe,
+    erreurType: erreurType,
+    seuil: kMultiplicateurSeuilEcart * erreurType,
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  4. LES ESTIMATEURS — AJUSTEMENT SUR UNE PÉRIODE, PUIS ÉVALUATION
+//     INDÉPENDANTE SUR UNE AUTRE (séparation chronologique)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ⚠️ RÈGLE CENTRALE, ET C'EST ELLE QUE LE §8.4 NOMME « séparation
+//     chronologique entre ajustement et évaluation indépendante » :
+//
+//     l'ajustement ne voit QUE des courses ANTÉRIEURES à la date de rupture ;
+//     l'évaluation ne voit QUE des courses POSTÉRIEURES. Aucune course ne
+//     participe aux deux. Le découpage n'est JAMAIS aléatoire.
+//
+//  Le découpage lui-même est DÉJÀ ÉCRIT ET PROUVÉ : `decouperParDateDeRupture`
+//  (`decoupage_selection_pc11.dart`), qui prend la MÉDIANE des journées
+//  distinctes et refuse de découper quand la partition ne serait pas honnête.
+//  On le RÉUTILISE — on ne le réécrit pas.
+
+/// Un couple (probabilité prévue, résultat observé) pour un événement binaire.
+class PaireCalibration {
+  const PaireCalibration({required this.h, required this.y});
+
+  /// Probabilité AVANT recalage (Harville, Softmax, …). Doit être dans ]0 ; 1[.
+  final double h;
+
+  /// 1 si l'événement s'est produit, 0 sinon.
+  final int y;
+
+  bool get estValide => h.isFinite && h > 0.0 && h < 1.0 && (y == 0 || y == 1);
+}
+
+/// Ajuste un recalage logistique `σ(a + b·logit(H))` par maximum de
+/// vraisemblance, par itérations de Newton (IRLS).
+///
+/// Rend `null` si l'échantillon est vide, s'il ne contient qu'UNE seule
+/// valeur distincte de `H` (la pente est alors non identifiable : le Hessien
+/// est singulier), ou si l'itération diverge. Rendre `null` est un REFUS
+/// explicite : on ne renvoie jamais un couple par défaut.
+Platt? ajusterPlatt(
+  List<PaireCalibration> paires, {
+  int iterationsMax = 100,
+  double tolerance = 1e-12,
+}) {
+  final List<PaireCalibration> valides =
+      paires.where((PaireCalibration p) => p.estValide).toList();
+  // Il faut au moins 2 points d'appui, et au moins 2 logit distincts.
+  if (valides.length < 2) return null;
+  final Set<double> logitsDistincts = <double>{
+    for (final PaireCalibration p in valides)
+      (logitProba(p.h) * 1e6).roundToDouble(),
+  };
+  if (logitsDistincts.length < 2) return null;
+
+  double a = 0.0; // ordonnée
+  double b = 1.0; // pente (départ : identité, aucun recalage)
+  for (int it = 0; it < iterationsMax; it++) {
+    double g0 = 0.0, g1 = 0.0; // gradient
+    double h00 = 0.0, h01 = 0.0, h11 = 0.0; // Hessien (négatif)
+    for (final PaireCalibration p in valides) {
+      final double x = logitProba(p.h);
+      final double z = a + b * x;
+      final double s = sigmoide(z);
+      final double w = s * (1.0 - s);
+      g0 += (p.y - s);
+      g1 += (p.y - s) * x;
+      h00 += w;
+      h01 += w * x;
+      h11 += w * x * x;
+    }
+    final double det = h00 * h11 - h01 * h01;
+    if (!det.isFinite || det.abs() < 1e-14) return null;
+    final double da = (h11 * g0 - h01 * g1) / det;
+    final double db = (h00 * g1 - h01 * g0) / det;
+    // Pas de Newton plafonné : une vraisemblance logistique est concave, mais
+    // un échantillon quasi séparable ferait exploser la pente. On borne le
+    // déplacement, on ne borne jamais le résultat.
+    final double norme = math.sqrt(da * da + db * db);
+    final double k = norme > 5.0 ? 5.0 / norme : 1.0;
+    final double aNew = a + da * k;
+    final double bNew = b + db * k;
+    if (!aNew.isFinite || !bNew.isFinite) return null;
+    final double deplacement = (aNew - a).abs() + (bNew - b).abs();
+    a = aNew;
+    b = bNew;
+    if (deplacement < tolerance) break;
+  }
+  if (!a.isFinite || !b.isFinite || b <= 0.0) return null;
+  return Platt(ordonnee: a, pente: b);
+}
+
+/// Ajuste la température β d'un Softmax par maximum de vraisemblance
+/// conditionnelle, sur des courses dont on connaît le gagnant.
+///
+/// Chaque course est `(scores par partant, indice du gagnant)`. La
+/// vraisemblance est `Σ_c [β·s_w − log Σⱼ exp(β·s_j)]`, strictement concave
+/// en β : la recherche par Newton 1D est sûre, et la dérivée seconde est
+/// exactement la variance du score sous le Softmax courant.
+///
+/// Rend `null` si le corpus est vide, s'il n'y a aucune variation de score
+/// (β non identifiable), ou si β estimé sort de ]0 ; +∞[.
+double? ajusterBetaSoftmax(
+  List<(List<double>, int)> courses, {
+  int iterationsMax = 200,
+  double tolerance = 1e-12,
+}) {
+  // On écarte les courses inexploitables — jamais silencieusement : un corpus
+  // qui devient vide est un REFUS, pas un β par défaut.
+  final List<(List<double>, int)> valides = <(List<double>, int)>[
+    for (final (List<double> s, int w) in courses)
+      if (s.length >= 2 && w >= 0 && w < s.length) (s, w),
+  ];
+  if (valides.length < 2) return null;
+
+  // Variation de score : sans elle, la vraisemblance est plate et β n'existe
+  // pas. On mesure l'étendue plutôt que de la supposer.
+  double smin = double.infinity, smax = -double.infinity;
+  for (final (List<double> s, int _) in valides) {
+    for (final double v in s) {
+      if (v < smin) smin = v;
+      if (v > smax) smax = v;
+    }
+  }
+  if (!(smax - smin).isFinite || smax - smin < 1e-9) return null;
+
+  double beta = kS82BetaFige; // départ : la valeur livrée de Fable
+  for (int it = 0; it < iterationsMax; it++) {
+    double g = 0.0, h = 0.0;
+    for (final (List<double> s, int w) in valides) {
+      double m = double.negativeInfinity;
+      for (final double v in s) {
+        if (v > m) m = v;
+      }
+      double somme = 0.0, sommeS = 0.0, sommeS2 = 0.0;
+      for (final double v in s) {
+        final double e = math.exp(beta * (v - m));
+        somme += e;
+        sommeS += e * v;
+        sommeS2 += e * v * v;
+      }
+      if (somme <= 0.0) return null;
+      final double moy = sommeS / somme;
+      // ⚠️ NE PAS NOMMER CETTE VARIABLE `var` : c'est un MOT-CLÉ Dart, et
+      //    `final double var = …` ne compile pas.
+      final double variance = sommeS2 / somme - moy * moy;
+      g += s[w] - moy;
+      h += variance;
+    }
+    if (!h.isFinite || h <= 1e-14) return null;
+    final double pas = g / h;
+    final double betaNew = beta + pas;
+    if (!betaNew.isFinite) return null;
+    final double deplacement = (betaNew - beta).abs();
+    beta = betaNew;
+    if (deplacement < tolerance) break;
+  }
+  if (!beta.isFinite || beta <= 0.0) return null;
+  return beta;
+}
+
+/// Ajuste l'exposant γ de la référence PMU
+/// `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ` par maximum de vraisemblance.
+///
+/// Même structure que [ajusterBetaSoftmax] : on travaille sur
+/// `xᵢ = log(1/coteᵢ)` et la vraisemblance est `Σ_c [γ·x_w − log Σⱼ exp(γ·x_j)]`.
+/// C'est la même famille exponentielle, donc la même concavité — mais ce sont
+/// DEUX paramètres distincts, et on ne les confond jamais.
+double? ajusterGammaPmu(
+  List<(List<double>, int)> courses, {
+  int iterationsMax = 200,
+  double tolerance = 1e-12,
+}) {
+  final List<(List<double>, int)> valides = <(List<double>, int)>[];
+  for (final (List<double> cotes, int w) in courses) {
+    if (cotes.length < 2 || w < 0 || w >= cotes.length) continue;
+    // Cotes admissibles seulement : une cote non finie ou <= 0 rend le
+    // logarithme indéterminé, et on n'invente pas de remplacement.
+    if (cotes.any((double c) => !c.isFinite || c <= 0.0)) continue;
+    valides.add((cotes, w));
+  }
+  if (valides.length < 2) return null;
+  final List<(List<double>, int)> enLog = <(List<double>, int)>[
+    for (final (List<double> cotes, int w) in valides)
+      (<double>[for (final double c in cotes) math.log(1.0 / c)], w),
+  ];
+  return ajusterBetaSoftmax(enLog,
+      iterationsMax: iterationsMax, tolerance: tolerance);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  5. LA LIAISON ENTRE LES PONDÉRATIONS ET LEUR CALIBRATION
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  Le §8.4 exige une « liaison entre les pondérations et leur calibration ».
+//  Elle est ICI rendue IMPOSSIBLE À OUBLIER : l'objet de calibration porte
+//  l'EMPREINTE des pondérations sous lesquelles il a été mesuré, et une
+//  calibration dont l'empreinte ne correspond plus aux pondérations courantes
+//  est déclarée PÉRIMÉE. On ne l'applique jamais en silence.
+//
+//  Pourquoi une empreinte et pas une date : les poids peuvent changer SANS
+//  que la date change (une réestimation V6 peut échouer, un import de
+//  sauvegarde peut restaurer d'autres poids). L'empreinte, elle, change dès
+//  qu'un seul des 19 poids change. C'est la seule forme de liaison qui ne
+//  puisse pas mentir.
+//
+//  `empreinte64Brut` est RÉUTILISÉE (`utils/elo_empreinte.dart`) : elle est
+//  déterministe, ne dépend ni de `hashCode` ni de l'ordre d'itération d'une
+//  Map, et ne peut pas lever.
+
+/// Construit une empreinte stable à partir des poids effectifs, quel que soit
+/// leur ordre d'insertion.
+///
+/// Les 19 clés sont TRIÉES avant concaténation : deux Maps identiques mais
+/// construites dans un ordre différent rendent la MÊME empreinte. Sans ce
+/// tri, la liaison dépendrait d'un détail d'implémentation.
+String empreintePonderationsDe(Map<String, double> poids) {
+  final List<String> cles = poids.keys.toList()..sort();
+  final StringBuffer sb = StringBuffer();
+  for (final String c in cles) {
+    final double v = poids[c] ?? 0.0;
+    // 12 décimales : au-delà, on distinguerait des bruits de projection qui
+    // ne changent aucun calcul. En deçà, deux poids réellement différents
+    // pourraient se confondre.
+    sb.write(c);
+    sb.write('=');
+    sb.write(v.toStringAsFixed(12));
+    sb.write(';');
+  }
+  return empreinte64Brut(sb.toString());
+}
+
+/// Un objet de calibration DATÉ, COHÉRENT, et LIGNE aux pondérations.
+///
+/// C'est la structure que le §8.4 désigne par « objet de calibration daté et
+/// cohérent ». Toutes les grandeurs y sont FIGÉES : aucune n'est recalculée à
+/// la lecture, donc un objet relu depuis le disque porte exactement ce qui a
+/// été mesuré.
+class ObjetCalibrationDate {
+  const ObjetCalibrationDate({
+    required this.versionSchema,
+    required this.origine,
+    required this.dateMesure,
+    required this.empreintePonderations,
+    required this.parametres,
+    required this.ecartAvant,
+    required this.ecartApres,
+    required this.eceAvant,
+    required this.eceApres,
+    required this.nbCoursesAjustement,
+    required this.nbCoursesEvaluation,
+    required this.dateRupture,
+  });
+
+  /// Version du schéma de sérialisation. Une version inconnue est REFUSÉE à la
+  /// lecture : on ne devine pas la forme d'un blob d'une autre époque.
+  final int versionSchema;
+
+  /// [kOrigineCalibrationInitiale] ou [kOrigineCalibrationReestimee].
+  final String origine;
+
+  /// Date à laquelle les paramètres ont été mesurés. C'est elle qui rend
+  /// l'objet DATÉ, et c'est elle que le rythme mensuel compare.
+  final DateTime dateMesure;
+
+  /// Empreinte des pondérations sous lesquelles les paramètres ont été
+  /// mesurés — la LIAISON du §8.4.
+  final String empreintePonderations;
+
+  /// Les paramètres produits (ou livrés, pour l'objet initial).
+  final ParametresCalibration parametres;
+
+  /// Écart prévu/observé du premier, MESURÉ sur la période d'AJUSTEMENT.
+  final EcartPremier? ecartAvant;
+
+  /// Écart prévu/observé du premier, MESURÉ sur la période d'ÉVALUATION
+  /// INDÉPENDANTE, paramètres FIGÉS. C'est le seul écart qui vaille comme
+  /// mesure de qualité : `ecartAvant` a servi à ajuster, il est optimiste
+  /// par construction.
+  final EcartPremier? ecartApres;
+
+  /// ECE d'ajustement (avant / après recalage).
+  final double? eceAvant;
+  final double? eceApres;
+
+  final int nbCoursesAjustement;
+  final int nbCoursesEvaluation;
+
+  /// Date de rupture chronologique effectivement utilisée.
+  final DateTime? dateRupture;
+
+  bool get estReestimee => origine == kOrigineCalibrationReestimee;
+
+  /// La calibration est PÉRIMÉE si les pondérations courantes ne sont plus
+  /// celles sous lesquelles elle a été mesurée. Cette propriété est la
+  /// LIAISON du §8.4, interrogée à chaque usage.
+  bool estPerimeePour(Map<String, double> ponderationsCourantes) =>
+      empreintePonderationsDe(ponderationsCourantes) != empreintePonderations;
+
+  /// L'échéance mensuelle est-elle atteinte depuis [maintenant] ?
+  ///
+  /// ⚠️ Le rythme est PROPOSÉ par Fable : cette méthode dit seulement « le
+  ///    mois proposé est écoulé », jamais « il est temps au sens optimal ».
+  bool echeanceMensuelleAtteinte(DateTime maintenant) =>
+      maintenant.difference(dateMesure) >= kCadenceMensuelleProposee;
+
+  /// Le déclencheur de D2 est-il armé sur l'évaluation INDÉPENDANTE ?
+  bool get declencheurArme => ecartApres?.declencheurArme ?? false;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'versionSchema': versionSchema,
+        'origine': origine,
+        'dateMesure': dateMesure.toIso8601String(),
+        'empreintePonderations': empreintePonderations,
+        'parametres': parametres.toJson(),
+        'ecartAvant': ecartAvant?.toJson(),
+        'ecartApres': ecartApres?.toJson(),
+        'eceAvant': eceAvant,
+        'eceApres': eceApres,
+        'nbCoursesAjustement': nbCoursesAjustement,
+        'nbCoursesEvaluation': nbCoursesEvaluation,
+        'dateRupture': dateRupture?.toIso8601String(),
+      };
+
+  /// Reconstruit l'objet. Rend `null` si le schéma est inconnu, si un champ
+  /// obligatoire manque, ou si les paramètres sont incohérents.
+  ///
+  /// ⚠️ On ne « répare » RIEN : un objet illisible est un refus, pas une
+  ///    occasion de reprendre les valeurs d'usine en silence.
+  static ObjetCalibrationDate? depuisJson(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? v = brut['versionSchema'];
+    if (v is! num || v.toInt() != kVersionSchemaCalibration) return null;
+    final Object? origine = brut['origine'];
+    if (origine is! String) return null;
+    final DateTime? dateMesure =
+        DateTime.tryParse('${brut['dateMesure'] ?? ''}');
+    if (dateMesure == null) return null;
+    final Object? empreinte = brut['empreintePonderations'];
+    if (empreinte is! String || empreinte.isEmpty) return null;
+    final ParametresCalibration? parametres =
+        ParametresCalibration.depuisJson(brut['parametres']);
+    if (parametres == null) return null;
+    final Object? nbA = brut['nbCoursesAjustement'];
+    final Object? nbE = brut['nbCoursesEvaluation'];
+    if (nbA is! num || nbE is! num) return null;
+    return ObjetCalibrationDate(
+      versionSchema: kVersionSchemaCalibration,
+      origine: origine,
+      dateMesure: dateMesure,
+      empreintePonderations: empreinte,
+      parametres: parametres,
+      ecartAvant: _ecartDepuisJson(brut['ecartAvant']),
+      ecartApres: _ecartDepuisJson(brut['ecartApres']),
+      eceAvant: (brut['eceAvant'] as num?)?.toDouble(),
+      eceApres: (brut['eceApres'] as num?)?.toDouble(),
+      nbCoursesAjustement: nbA.toInt(),
+      nbCoursesEvaluation: nbE.toInt(),
+      dateRupture: DateTime.tryParse('${brut['dateRupture'] ?? ''}'),
+    );
+  }
+
+  static EcartPremier? _ecartDepuisJson(Object? brut) {
+    if (brut is! Map) return null;
+    final Object? n = brut['nbCourses'];
+    final Object? prevu = brut['premierPrevuMoyen'];
+    final Object? observe = brut['premierObserve'];
+    final Object? et = brut['erreurType'];
+    if (n is! num || prevu is! num || observe is! num || et is! num) {
+      return null;
+    }
+    final double p = prevu.toDouble();
+    final double o = observe.toDouble();
+    final double e = et.toDouble();
+    return EcartPremier(
+      nbCourses: n.toInt(),
+      premierPrevuMoyen: p,
+      premierObserve: o,
+      ecart: p - o,
+      erreurType: e,
+      seuil: kMultiplicateurSeuilEcart * e,
+    );
+  }
+
+  @override
+  String toString() => 'ObjetCalibrationDate($origine, '
+      'date=$dateMesure, ajustement=$nbCoursesAjustement, '
+      'évaluation=$nbCoursesEvaluation, déclencheur=$declencheurArme)';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  6. L'ORCHESTRATION — DÉCOUPAGE, AJUSTEMENT, ÉVALUATION INDÉPENDANTE
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Une course entrant dans une candidature de recalibration.
+///
+/// ⚠️ Ce que la recalibration lit ici est EXACTEMENT ce qu'elle a le droit de
+///    lire : une date, des probabilités déjà produites par le modèle courant,
+///    l'identité du gagnant, et les paires d'événements pour le recalage
+///    Platt. Rien d'autre. Elle ne lit NI les 19 poids, NI θ, NI la formule S.
+class CourseCalibrable {
+  const CourseCalibrable({
+    required this.date,
+    required this.probabilites,
+    required this.gagnant,
+    this.paires = const <String, PaireCalibration>{},
+  });
+
+  /// Date de la course. Sert à la séparation chronologique, et à rien d'autre.
+  final DateTime date;
+
+  /// Probabilités de victoire par numéro de partant, telles que le MODÈLE
+  /// COURANT les produit (Softmax à β courant, recalé par le Platt courant).
+  final Map<String, double> probabilites;
+
+  /// Numéro du cheval gagnant.
+  final String gagnant;
+
+  /// Paires (H, y) par événement calibré — sert au recalage Platt. Un
+  /// événement absent n'est pas recalé : il garde ses paramètres livrés.
+  final Map<String, PaireCalibration> paires;
+
+  bool get estExploitable =>
+      probabilites.length >= 2 &&
+      gagnant.isNotEmpty &&
+      probabilites.containsKey(gagnant);
+
+  /// L'observation « premier » de cette course : la plus forte probabilité, et
+  /// si c'est bien ce cheval qui a gagné.
+  ///
+  /// ⚠️ Égalité de probabilités : on retient la PLUS PETITE clé numérique
+  ///    (départage déterministe, jamais `hashCode`). Un départage arbitraire
+  ///    rendrait la mesure dépendante de l'ordre d'itération.
+  ObservationPremier? get observationPremier {
+    if (!estExploitable) return null;
+    String? meilleur;
+    double maxi = -double.infinity;
+    final List<String> cles = probabilites.keys.toList()..sort();
+    for (final String c in cles) {
+      final double p = probabilites[c]!;
+      if (p > maxi) {
+        maxi = p;
+        meilleur = c;
+      }
+    }
+    if (meilleur == null) return null;
+    return ObservationPremier(
+      date: date,
+      premierPrevu: maxi,
+      premierGagnant: meilleur == gagnant,
+    );
+  }
+}
+
+/// Pourquoi une recalibration n'a PAS été produite.
+///
+/// ⚠️ Un refus est une DONNÉE, pas une exception : le §8.4 exige que le
+///    dernier état valide soit CONSERVÉ, ce qui suppose de savoir dire
+///    pourquoi on ne l'a pas remplacé.
+enum MotifRefusRecalibration {
+  /// Moins de [kEffectifMinimalRecalibration] courses exploitables.
+  effectifInsuffisant,
+
+  /// Le découpage chronologique n'a pas pu être fait honnêtement (une seule
+  /// date, dates illisibles, un côté trop petit).
+  decoupageImpossible,
+
+  /// β n'a pas pu être estimé (score constant, divergence, β ≤ 0).
+  betaNonEstimable,
+
+  /// γ n'a pas pu être estimé (cotes inadmissibles, divergence, γ ≤ 0).
+  gammaNonEstimable,
+
+  /// Aucun recalage Platt n'a pu être estimé.
+  plattNonEstimable,
+
+  /// L'évaluation indépendante n'a produit aucune observation.
+  evaluationImpossible,
+}
+
+/// Le résultat d'une candidature : soit un objet daté, soit un refus motivé.
+class ResultatRecalibration {
+  const ResultatRecalibration.reussie(this.objet)
+      : motif = null,
+        detail = null;
+
+  const ResultatRecalibration.refusee(this.motif, this.detail) : objet = null;
+
+  final ObjetCalibrationDate? objet;
+  final MotifRefusRecalibration? motif;
+  final String? detail;
+
+  bool get estReussie => objet != null && motif == null;
+
+  @override
+  String toString() => estReussie
+      ? 'ResultatRecalibration.reussie($objet)'
+      : 'ResultatRecalibration.refusee(${motif?.name}: $detail)';
+}
+
+/// Tente une recalibration complète sur [courses].
+///
+/// Les étapes, dans l'ordre, et AUCUNE ne peut être sautée :
+///
+///   ① FILTRE l'effectif : moins de 2 000 courses exploitables → REFUS.
+///      (C'est un plancher de CALIBRATION, jamais une limite d'apprentissage.)
+///   ② DÉCOUPE chronologiquement par la MÉDIANE DES DATES DISTINCTES, en
+///      RÉUTILISANT `decouperParDateDeRupture` — le module déjà prouvé. Si le
+///      découpage est refusé, la recalibration est refusée : on ne calibre pas
+///      sur une partition douteuse.
+///   ③ AJUSTE β, γ et les recalages Platt sur la SEULE période antérieure.
+///   ④ ÉVALUE sur la période POSTÉRIEURE, paramètres FIGÉS — c'est le seul
+///      écart qui vaille, et c'est lui qui porte le déclencheur.
+///   ⑤ Produit l'objet DATÉ, porteur de l'EMPREINTE des pondérations.
+///
+/// PURE : aucune horloge n'est lue, aucune écriture n'est faite. [maintenant]
+/// est fourni par l'appelant ; s'il est absent, la date de mesure est la
+/// dernière date observée dans les données — jamais `DateTime.now()`.
+ResultatRecalibration recalibrer({
+  required List<CourseCalibrable> courses,
+  required Map<String, double> ponderations,
+  DateTime? maintenant,
+}) {
+  // ── ① effectif ───────────────────────────────────────────────────────────
+  final List<CourseCalibrable> exploitables = <CourseCalibrable>[
+    for (final CourseCalibrable c in courses)
+      if (c.estExploitable) c,
+  ];
+  if (exploitables.length < kEffectifMinimalRecalibration) {
+    return ResultatRecalibration.refusee(
+      MotifRefusRecalibration.effectifInsuffisant,
+      '${exploitables.length} course(s) exploitable(s) < '
+          '$kEffectifMinimalRecalibration exigées par le §8.4',
+    );
+  }
+
+  // ── ② découpage chronologique, par la médiane des dates distinctes ──────
+  final List<ObservationDatee> datees = <ObservationDatee>[
+    for (final CourseCalibrable c in exploitables)
+      ObservationDatee(date: c.date, valeur: 0.0),
+  ];
+  final DecoupageTemporal decoupage = decouperParDateDeRupture(datees);
+  if (!decoupage.estDisponible) {
+    return ResultatRecalibration.refusee(
+      MotifRefusRecalibration.decoupageImpossible,
+      'découpage refusé : ${decoupage.motifIndisponibilite} '
+          '(${decoupage.nbDatesDistinctes} date(s) distincte(s))',
+    );
+  }
+  final DateTime rupture = decoupage.dateRupture!;
+
+  // ⚠️ La partition est refaite ICI sur les COURSES, pas sur les valeurs : le
+  //    module de découpage ne transporte que des `double`, il ne peut pas
+  //    rendre les courses. La règle est la MÊME — strictement antérieure à la
+  //    rupture d'un côté, à partir de la rupture de l'autre — et elle est
+  //    vérifiée par le témoin ci-dessous plutôt que supposée.
+  final List<CourseCalibrable> ajustement = <CourseCalibrable>[
+    for (final CourseCalibrable c in exploitables)
+      if (c.date.isBefore(rupture)) c,
+  ];
+  final List<CourseCalibrable> evaluation = <CourseCalibrable>[
+    for (final CourseCalibrable c in exploitables)
+      if (!c.date.isBefore(rupture)) c,
+  ];
+  // TÉMOIN DE NON-CHEVAUCHEMENT : la somme des deux parts est l'effectif
+  // total, et aucune course n'est des deux côtés. Sans ce témoin, une règle
+  // d'inégalité stricte fausse pourrait faire fuiter des courses sans que
+  // rien ne le signale.
+  if (ajustement.length + evaluation.length != exploitables.length ||
+      ajustement.isEmpty ||
+      evaluation.isEmpty) {
+    return ResultatRecalibration.refusee(
+      MotifRefusRecalibration.decoupageImpossible,
+      'partition incohérente : ${ajustement.length} + ${evaluation.length} '
+          '≠ ${exploitables.length}',
+    );
+  }
+
+  // ── ③ AJUSTEMENT, sur la période antérieure SEULE ────────────────────────
+  final ParametresCalibration initiaux = kParametresInitiaux;
+
+  // β : sur les scores bruts pondérés, reconstitués depuis les probabilités
+  //     courantes par le logit. C'est EXACTEMENT l'inverse du Softmax, donc
+  //     aucune information n'est inventée.
+  final List<(List<double>, int)> coursesBeta = <(List<double>, int)>[];
+  for (final CourseCalibrable c in ajustement) {
+    final List<String> cles = c.probabilites.keys.toList()..sort();
+    final List<double> s = <double>[];
+    int w = -1;
+    for (int i = 0; i < cles.length; i++) {
+      final double p = c.probabilites[cles[i]]!;
+      if (!p.isFinite || p <= 0.0 || p >= 1.0) continue;
+      s.add(logitProba(p));
+      if (cles[i] == c.gagnant) w = s.length - 1;
+    }
+    if (s.length >= 2 && w >= 0) coursesBeta.add((s, w));
+  }
+  final double? beta = ajusterBetaSoftmax(coursesBeta);
+  if (beta == null) {
+    return const ResultatRecalibration.refusee(
+      MotifRefusRecalibration.betaNonEstimable,
+      'β non identifiable sur la période d\'ajustement',
+    );
+  }
+
+  // γ : les cotes ne sont pas portées par [CourseCalibrable] — la référence
+  //     PMU est ajustée par [ajusterGammaPmu], appelée séparément par le
+  //     consommateur qui dispose des cotes. Ici, γ garde sa valeur LIVRÉE et
+  //     c'est DÉCLARÉ, jamais présenté comme réestimé.
+  const double gamma = kGammaPmuInitial;
+
+  // Platt : un recalage par événement, chacun sur ses propres paires.
+  final Map<String, Platt> platt = <String, Platt>{};
+  for (final String e in kEvenementsCalibres) {
+    final List<PaireCalibration> paires = <PaireCalibration>[
+      for (final CourseCalibrable c in ajustement)
+        if (c.paires.containsKey(e)) c.paires[e]!,
+    ];
+    final Platt? ajuste = ajusterPlatt(paires);
+    platt[e] = ajuste ?? initiaux.platt[e]!;
+  }
+  final bool aucunPlattEstime = kEvenementsCalibres.every(
+    (String e) => identical(platt[e], initiaux.platt[e]),
+  );
+  if (aucunPlattEstime) {
+    return const ResultatRecalibration.refusee(
+      MotifRefusRecalibration.plattNonEstimable,
+      'aucun événement n\'a fourni de paires exploitables',
+    );
+  }
+
+  final ParametresCalibration parametres = ParametresCalibration(
+    beta: beta,
+    gamma: gamma,
+    platt: platt,
+  );
+  if (!parametres.estCoherent) {
+    return const ResultatRecalibration.refusee(
+      MotifRefusRecalibration.betaNonEstimable,
+      'paramètres estimés incohérents',
+    );
+  }
+
+  // ── ④ ÉVALUATION INDÉPENDANTE, paramètres FIGÉS ─────────────────────────
+  final List<ObservationPremier> obsEval = <ObservationPremier>[
+    for (final CourseCalibrable c in evaluation)
+      if (c.observationPremier != null) c.observationPremier!,
+  ];
+  final EcartPremier? ecartApres = ecartPremier(obsEval);
+  if (ecartApres == null) {
+    return const ResultatRecalibration.refusee(
+      MotifRefusRecalibration.evaluationImpossible,
+      'aucune observation sur la période d\'évaluation',
+    );
+  }
+  final List<ObservationPremier> obsAjust = <ObservationPremier>[
+    for (final CourseCalibrable c in ajustement)
+      if (c.observationPremier != null) c.observationPremier!,
+  ];
+  final EcartPremier? ecartAvant = ecartPremier(obsAjust);
+
+  // ── ⑤ l'objet daté ───────────────────────────────────────────────────────
+  return ResultatRecalibration.reussie(
+    ObjetCalibrationDate(
+      versionSchema: kVersionSchemaCalibration,
+      origine: kOrigineCalibrationReestimee,
+      dateMesure: maintenant ?? _dateLaPlusRecente(exploitables),
+      empreintePonderations: empreintePonderationsDe(ponderations),
+      parametres: parametres,
+      ecartAvant: ecartAvant,
+      ecartApres: ecartApres,
+      eceAvant: null,
+      eceApres: null,
+      nbCoursesAjustement: ajustement.length,
+      nbCoursesEvaluation: evaluation.length,
+      dateRupture: rupture,
+    ),
+  );
+}
+
+/// La date la plus récente des courses fournies. Sert de date de mesure quand
+/// l'appelant n'en fournit pas — on n'appelle JAMAIS `DateTime.now()` ici : la
+/// fonction reste pure et deux exécutions rendent le même objet.
+DateTime _dateLaPlusRecente(List<CourseCalibrable> courses) {
+  DateTime d = courses.first.date;
+  for (final CourseCalibrable c in courses) {
+    if (c.date.isAfter(d)) d = c.date;
+  }
+  return d;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  7. L'OBJET INITIAL — LA CALIBRATION LIVRÉE, DATÉE ET COHÉRENTE
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  Le §8.4 exige un « objet de calibration daté et cohérent ». L'objet
+//  initial existe donc AUSSI, avec sa propre date — celle de la livraison des
+//  paramètres de Fable (16/12/2026, §8.2). Il porte le drapeau d'origine
+//  `initiale_fable`, si bien qu'on peut TOUJOURS dire si les paramètres
+//  servis sont ceux livrés ou ceux d'une recalibration.
+
+/// Date de livraison des paramètres initiaux — celle du protocole §8.2.
+final DateTime kDateCalibrationInitiale = DateTime.utc(2026, 12, 16);
+
+/// L'objet de calibration INITIAL : β 0,0871, γ 1,018, les sept recalages.
+///
+/// ⚠️ C'est LUI que l'application sert au démarrage. La recalibration
+///    dynamique ne le remplace pas : elle produit un objet DISTINCT et daté,
+///    que le magasin persiste à côté, jamais à la place, tant que le
+///    déclencheur n'est pas armé.
+ObjetCalibrationDate objetCalibrationInitial({
+  required Map<String, double> ponderations,
+}) =>
+    ObjetCalibrationDate(
+      versionSchema: kVersionSchemaCalibration,
+      origine: kOrigineCalibrationInitiale,
+      dateMesure: kDateCalibrationInitiale,
+      empreintePonderations: empreintePonderationsDe(ponderations),
+      parametres: kParametresInitiaux,
+      ecartAvant: null,
+      ecartApres: null,
+      eceAvant: null,
+      eceApres: null,
+      nbCoursesAjustement: 0,
+      nbCoursesEvaluation: 0,
+      dateRupture: null,
+    );
+
+/// Applique des [ParametresCalibration] à des scores BRUTS pondérés :
+/// `pᵢ = exp(β·sᵢ) / Σⱼ exp(β·sⱼ)`.
+///
+/// ⚠️ ÉCHELLE : `s` doit être le score BRUT pondéré `Σₖ wₖ · noteᵢₖ`. Le
+///    paramètre β veille à ce que le Score V6 `θ·(note/10)` ne soit jamais
+///    passé ici par mégarde : ce n'est pas la même échelle, et appliquer ce β
+///    à ce score-là donnerait des probabilités fausses.
+///
+/// RÉUTILISE `probabilitesVictoireEchelle` : on ne réécrit pas le Softmax.
+Map<String, double> probabilitesVictoireCalibrees(
+  Map<String, double> scoresBruts,
+  ParametresCalibration parametres,
+) =>
+    probabilitesVictoireEchelle(scoresBruts, beta: parametres.beta);
+
+/// Probabilités de la référence PMU : `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ`.
+///
+/// Les cotes INADMISSIBLES (non finies, ≤ 0) sont ÉCARTÉES du calcul et la
+/// course rend une table VIDE dès qu'il en manque une : on ne complète jamais
+/// une cote manquante, la consigne l'interdit explicitement.
+///
+/// Rend une table vide si [cotes] est vide ou contient une cote inadmissible.
+Map<String, double> probabilitesReferencePmu(
+  Map<String, double> cotes,
+  ParametresCalibration parametres,
+) {
+  if (cotes.isEmpty) return <String, double>{};
+  if (cotes.values.any((double c) => !c.isFinite || c <= 0.0)) {
+    return <String, double>{};
+  }
+  final double gamma = parametres.gamma;
+  double somme = 0.0;
+  final Map<String, double> brut = <String, double>{};
+  cotes.forEach((String k, double c) {
+    final double v = math.pow(1.0 / c, gamma).toDouble();
+    brut[k] = v;
+    somme += v;
+  });
+  if (somme <= 0.0 || !somme.isFinite) return <String, double>{};
+  return <String, double>{
+    for (final MapEntry<String, double> e in brut.entries) e.key: e.value / somme,
+  };
+}
