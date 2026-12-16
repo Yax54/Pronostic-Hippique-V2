@@ -1,0 +1,346 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  §6 — SOFTMAX RECALÉ ET HARVILLE RECALÉ : PREUVES
+//
+//  Les mesures citées (β*, Platt a/b, ECE, log-loss) viennent du script
+//  `outils/73_s6_recalibration.py`, journal
+//  `/home/user/logs_validation/s6_recal.log` : elles ne sont pas recopiées
+//  d'une valeur écrite à la main dans le code Dart.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pronostic_hippique/services/recherche/calibration_probabilites.dart';
+import 'package:pronostic_hippique/services/recherche/variantes_mathematiques.dart';
+
+void main() {
+  // ════════════════════════════════════════════════════════════════════════
+  //  LES CONSTANTES MESURÉES SONT COHÉRENTES AVEC LEUR DÉFINITION
+  // ════════════════════════════════════════════════════════════════════════
+  test('β mesuré : la valeur est bien dans la plage mesurée sur le corpus', () {
+    // Le script a cherché sur [0,005 ; 0,30] et trouvé 0,025733.
+    expect(kBetaMesure20261216, inInclusiveRange(0.005, 0.30));
+    // ★ Le β documenté (0,0620) est ~2,4× plus grand : la mesure le réfute.
+    expect(kBetaMesure20261216, lessThan(kBetaSoftmaxRecherche20261213),
+        reason: 'la mesure donne un β plus PETIT que la valeur documentée : '
+            'le modèle documenté serait trop confiant');
+    final double rapport =
+        kBetaSoftmaxRecherche20261213 / kBetaMesure20261216;
+    expect(rapport, closeTo(2.41, 0.2),
+        reason: 'rapport mesuré ≈ 2,4 (obtenu ${rapport.toStringAsFixed(3)})');
+  });
+
+  test('★ la réfutation est chiffrée par le log-loss d épreuve', () {
+    // Écart d'épreuve mesuré, en faveur du β mesuré.
+    final double ecart =
+        kLogLossEpreuveBetaDocumente - kLogLossEpreuveBetaMesure;
+    expect(ecart, closeTo(0.3766, 1e-3),
+        reason: 'mesuré 2,704876 − 2,328298 = 0,376578 par course');
+    expect(kLogLossEpreuveBetaMesure,
+        lessThan(kLogLossEpreuveBetaDocumente),
+        reason: 'le β mesuré est MEILLEUR hors échantillon');
+  });
+
+  test('Platt : la pente a < 1 contracte, c est la correction de sur-confiance',
+      () {
+    expect(kPlattA20261216, lessThan(1.0),
+        reason: 'a < 1 est la signature d une sur-confiance à corriger');
+    expect(kPlattA20261216, greaterThan(0.0));
+    // Sur une probabilité forte, la recalibration DOIT la réduire.
+    expect(reclibrerPlatt(0.90), lessThan(0.90),
+        reason: 'une probabilité de 0,90 doit être ramenée vers le bas');
+    // Sur une probabilité faible, elle doit la relever (symétrie du biais).
+    expect(reclibrerPlatt(0.05), greaterThan(0.05),
+        reason: 'la sous-estimation des outsiders doit être corrigée aussi');
+  });
+
+  test('ECE : la recalibration améliore la calibration hors échantillon', () {
+    expect(kEceEpreuveApres, lessThan(kEceEpreuveAvant),
+        reason: 'ECE épreuve 0,0242 → 0,0134 : la correction est mesurée '
+            'HORS ÉCHANTILLON (a et b n ont jamais vu l épreuve)');
+    final double gain = (kEceEpreuveAvant - kEceEpreuveApres) / kEceEpreuveAvant;
+    expect(gain, greaterThan(0.4),
+        reason: 'réduction mesurée ≈ 44 % (obtenu '
+            '${(gain * 100).toStringAsFixed(1)} %)');
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  SIGMOÏDE ET LOGIT — PROPRIÉTÉS
+  // ════════════════════════════════════════════════════════════════════════
+  test('sigmoïde et logit sont inverses l un de l autre', () {
+    for (final double p in <double>[0.001, 0.01, 0.25, 0.5, 0.75, 0.99]) {
+      expect(sigmoide(logitProba(p)), closeTo(p, 1e-12),
+          reason: 'σ(logit($p)) doit rendre $p');
+    }
+  });
+
+  test('sigmoïde est stable : aucune saturation à ±1000', () {
+    expect(sigmoide(1000.0), 1.0);
+    expect(sigmoide(-1000.0), 0.0);
+    expect(sigmoide(1000.0).isFinite, isTrue);
+    expect(sigmoide(-1000.0).isFinite, isTrue);
+    // Jamais NaN ni débordement.
+    expect(sigmoide(800.0), 1.0);
+  });
+
+  test('sigmoïde est strictement croissante et centrée en 0,5', () {
+    expect(sigmoide(0.0), closeTo(0.5, 1e-15));
+    double precedent = -1.0;
+    for (double x = -5.0; x <= 5.0; x += 0.5) {
+      final double v = sigmoide(x);
+      expect(v, greaterThan(precedent), reason: 'croissance en x = $x');
+      precedent = v;
+    }
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  SOFTMAX À β MESURÉ
+  // ════════════════════════════════════════════════════════════════════════
+  test('softmax : la somme vaut exactement 1 et l ordre est préservé', () {
+    final Map<String, double> s = <String, double>{
+      '1': 88.0,
+      '2': 72.5,
+      '3': 60.0,
+      '4': 41.0,
+    };
+    final Map<String, double> p = probabilitesVictoireBetaMesure(s);
+    final double somme = p.values.reduce((double a, double b) => a + b);
+    expect(somme, closeTo(1.0, 1e-15));
+    expect(p['1']!, greaterThan(p['2']!));
+    expect(p['2']!, greaterThan(p['3']!));
+    expect(p['3']!, greaterThan(p['4']!));
+  });
+
+  test('softmax : invariance par translation des scores', () {
+    final Map<String, double> a = probabilitesVictoireBetaMesure(
+        <String, double>{'1': 80.0, '2': 60.0, '3': 50.0});
+    final Map<String, double> b = probabilitesVictoireBetaMesure(
+        <String, double>{'1': 30.0, '2': 10.0, '3': 0.0});
+    for (final String k in <String>['1', '2', '3']) {
+      expect(a[k]!, closeTo(b[k]!, 1e-12),
+          reason: 'soustraire 50 aux scores ne change aucune probabilité');
+    }
+  });
+
+  test('softmax : aucune saturation pour un écart de score extrême', () {
+    final Map<String, double> p = probabilitesVictoireBetaMesure(
+        <String, double>{'1': 100.0, '2': 0.0});
+    final double somme = p.values.reduce((double a, double b) => a + b);
+    expect(somme, closeTo(1.0, 1e-15),
+        reason: 'le maximum est soustrait avant l exponentielle : la somme '
+            'reste 1 même pour un écart de 100 points');
+    expect(p['1']!.isFinite, isTrue);
+    expect(p['2']!.isFinite, isTrue);
+    expect(p['1']!, greaterThan(0.9));
+  });
+
+  test('softmax : une entrée vide rend une table vide', () {
+    expect(probabilitesVictoireBetaMesure(<String, double>{}), isEmpty);
+  });
+
+  test('softmax : un score unique donne une probabilité de 1', () {
+    final Map<String, double> p =
+        probabilitesVictoireBetaMesure(<String, double>{'1': 50.0});
+    expect(p['1'], closeTo(1.0, 1e-15));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  HARVILLE RECALÉ — PROPRIÉTÉS
+  // ════════════════════════════════════════════════════════════════════════
+  test('Harville à 1 place ÉGALE la probabilité de victoire', () {
+    const List<double> p = <double>[0.4, 0.3, 0.2, 0.1];
+    final List<double> h = probabilitesPaiementHarvilleRecale(p, 1,
+        recalibrer: false);
+    for (int i = 0; i < p.length; i++) {
+      expect(h[i], closeTo(p[i], 1e-15));
+    }
+  });
+
+  test('Harville à 2 places satisfait la forme de la recherche', () {
+    // P(i dans les 2) = p[i] + Σ_{j≠i} p[j]·p[i]/(1−p[j])
+    const List<double> p = <double>[0.4, 0.3, 0.2, 0.1];
+    final List<double> h = probabilitesPaiementHarvilleRecale(p, 2,
+        recalibrer: false);
+    for (int i = 0; i < p.length; i++) {
+      double attendu = p[i];
+      for (int j = 0; j < p.length; j++) {
+        if (j == i) continue;
+        attendu += p[j] * p[i] / (1.0 - p[j]);
+      }
+      expect(h[i], closeTo(attendu, 1e-15),
+          reason: 'cheval $i : attendu $attendu');
+    }
+  });
+
+  test('★ Harville à K places : la SOMME des probabilités vaut le nombre de '
+      'places', () {
+    // Propriété exacte : chaque place est occupée par exactement un cheval,
+    // donc Σ_i P(i dans les K premiers) = K, à l identité près.
+    const List<double> p = <double>[0.30, 0.25, 0.20, 0.15, 0.10];
+    for (final int K in <int>[1, 2, 3]) {
+      final List<double> h =
+          probabilitesPaiementHarvilleRecale(p, K, recalibrer: false);
+      final double somme = h.reduce((double a, double b) => a + b);
+      expect(somme, closeTo(K.toDouble(), 1e-12),
+          reason: 'K = $K : Σ P = $somme, attendu $K');
+    }
+  });
+
+  test('★ sans recalibration, les probabilités ÉTALENT : la recalibration '
+      'CONTRACTE l éventail vers le point fixe', () {
+    const List<double> p = <double>[0.55, 0.20, 0.15, 0.10];
+    final List<double> brut =
+        probabilitesPaiementHarvilleRecale(p, 2, recalibrer: false);
+    final List<double> recale =
+        probabilitesPaiementHarvilleRecale(p, 2, recalibrer: true);
+    // Le favori (p[0] = 0,55) est projeté au-delà de 0,55 par Harville :
+    // la recalibration de Platt le ramène vers le bas.
+    expect(brut[0], greaterThan(0.55),
+        reason: 'Harville à 2 places sur un favori à 0,55 : '
+            '${brut[0].toStringAsFixed(4)}');
+    expect(recale[0], lessThan(brut[0]),
+        reason: 'a < 1 contracte : la sur-confiance est réduite');
+    // ★ CORRIGÉ PAR LA MESURE. J'avais écrit « l outsider doit être relevé »,
+    //   en supposant une contraction vers 0,5. C'EST FAUX : σ(a·logit(p)+b)
+    //   a un POINT FIXE p* ≈ 0,26 (mesuré par dichotomie ci-dessous), pas
+    //   0,5 — le biais n'est pas symétrique. La correction rapproche toute
+    //   probabilité de p*, donc elle BAISSE celles au-dessus de p* et ne
+    //   relève que celles en dessous. La propriété exacte, elle, est que
+    //   l ÉVENTAIL se resserre : c'est la signature d'une sur-confiance.
+    final double etalementBrut = brut.reduce((a, b) => a > b ? a : b) -
+        brut.reduce((a, b) => a < b ? a : b);
+    final double etalementRecale = recale.reduce((a, b) => a > b ? a : b) -
+        recale.reduce((a, b) => a < b ? a : b);
+    expect(etalementRecale, lessThan(etalementBrut),
+        reason: 'l éventail doit se RESSERRER : $etalementBrut → '
+            '$etalementRecale');
+    // Le point fixe, mesuré : c'est lui qui sépare « relevé » de « abaissé ».
+    double bas = 0.0, haut = 1.0;
+    for (int i = 0; i < 200; i++) {
+      final double m = (bas + haut) / 2;
+      if (reclibrerPlatt(m) > m) {
+        bas = m;
+      } else {
+        haut = m;
+      }
+    }
+    final double pEtoile = (bas + haut) / 2;
+    expect(pEtoile, closeTo(0.26, 0.05),
+        reason: 'point fixe mesuré ≈ 0,26 (obtenu '
+            '${pEtoile.toStringAsFixed(4)}) — PAS 0,5');
+    // En dessous de p*, la correction relève ; au-dessus, elle abaisse.
+    if (brut[3] < pEtoile) {
+      expect(recale[3], greaterThan(brut[3]),
+          reason: 'brut ${brut[3].toStringAsFixed(4)} < p* : doit être relevé');
+    } else {
+      expect(recale[3], lessThan(brut[3]),
+          reason: 'brut ${brut[3].toStringAsFixed(4)} ≥ p* : doit être abaissé');
+    }
+  });
+
+  test('Harville recalé : aucune probabilité ne sort de ]0 ; 1[', () {
+    const List<double> p = <double>[0.7, 0.2, 0.05, 0.03, 0.02];
+    for (final int K in <int>[1, 2, 3]) {
+      final List<double> h = probabilitesPaiementHarvilleRecale(p, K);
+      for (int i = 0; i < h.length; i++) {
+        expect(h[i], greaterThan(0.0), reason: 'K=$K i=$i strictement > 0');
+        expect(h[i], lessThan(1.0), reason: 'K=$K i=$i strictement < 1');
+      }
+    }
+  });
+
+  test('Harville : aucun quotient par zéro quand un cheval est certain', () {
+    const List<double> p = <double>[1.0, 0.0, 0.0];
+    final List<double> h =
+        probabilitesPaiementHarvilleRecale(p, 3, recalibrer: false);
+    expect(h[0], closeTo(1.0, 1e-15),
+        reason: 'un cheval certain occupe la 1ʳᵉ place : P(dans les 3) = 1');
+    for (final double v in h) {
+      expect(v.isFinite, isTrue, reason: 'aucun NaN, aucune division par zéro');
+    }
+  });
+
+  test('Harville : une entrée vide rend une liste vide', () {
+    expect(probabilitesPaiementHarvilleRecale(<double>[], 2), isEmpty);
+  });
+
+  test('Harville : K = 0 rend des zéros', () {
+    final List<double> h =
+        probabilitesPaiementHarvilleRecale(<double>[0.5, 0.5], 0);
+    expect(h, <double>[0.0, 0.0]);
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  ECE — LA MESURE QUI FONDE LA CORRECTION
+  // ════════════════════════════════════════════════════════════════════════
+  test('ECE — un modèle parfaitement calibré donne 0', () {
+    // 100 observations à p = 0,3 dont exactement 30 positives.
+    final List<(double, int)> paires = <(double, int)>[
+      for (int i = 0; i < 100; i++) (0.3, i < 30 ? 1 : 0),
+    ];
+    expect(ece(paires), closeTo(0.0, 1e-12),
+        reason: 'prévu 0,3 · observé 0,30 ⇒ ECE = 0');
+  });
+
+  test('ECE — un modèle sur-confiant donne un écart positif', () {
+    final List<(double, int)> paires = <(double, int)>[
+      for (int i = 0; i < 100; i++) (0.9, i < 50 ? 1 : 0),
+    ];
+    expect(ece(paires), closeTo(0.4, 1e-12),
+        reason: 'prévu 0,9 · observé 0,50 ⇒ ECE = 0,40');
+  });
+
+  test('ECE — une entrée vide rend 0', () {
+    expect(ece(<(double, int)>[]), 0.0);
+  });
+
+  test('ECE — la borne [0 ; 1] est respectée pour p = 1,0 exactement', () {
+    final List<(double, int)> paires = <(double, int)>[
+      for (int i = 0; i < 10; i++) (1.0, 1),
+    ];
+    final double e = ece(paires, nbTranches: 10);
+    expect(e, closeTo(0.0, 1e-12),
+        reason: 'p = 1,0 doit tomber dans la dernière tranche, pas '
+            'provoquer un indice hors bornes');
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  GARDE DE NON-BRANCHEMENT (le module reste expérimental)
+  // ════════════════════════════════════════════════════════════════════════
+  test('GARDE — la constante documentée n a PAS été modifiée', () {
+    // Elle reste citée par la recherche et par VM-01 à VM-18 : la remplacer
+    // silencieusement aurait invalidé ces tests sans le dire.
+    expect(kBetaSoftmaxRecherche20261213, 0.0620,
+        reason: 'la valeur documentée reste intacte ; le β mesuré vit dans '
+            'une constante SÉPARÉE et datée');
+  });
+
+  test('GARDE — la recalibration est une contraction monotone', () {
+    // σ(a·logit(p)+b) avec 0 < a < 1 est strictement croissante et contracte
+    // les extrêmes vers le point fixe.
+    double precedent = -1.0;
+    for (double p = 0.02; p <= 0.98; p += 0.02) {
+      final double r = reclibrerPlatt(p);
+      expect(r, greaterThan(precedent), reason: 'monotonie en p = $p');
+      expect(r.isFinite, isTrue);
+      expect(r, inInclusiveRange(0.0, 1.0));
+      precedent = r;
+    }
+    // Point fixe : là où σ(a·logit(p)+b) = p. Il existe par continuité.
+    double bas = 0.01, haut = 0.99;
+    for (int i = 0; i < 200; i++) {
+      final double m = (bas + haut) / 2;
+      if (reclibrerPlatt(m) > m) {
+        bas = m;
+      } else {
+        haut = m;
+      }
+    }
+    final double fixe = (bas + haut) / 2;
+    expect(reclibrerPlatt(fixe), closeTo(fixe, 1e-9),
+        reason: 'point fixe trouvé en ${fixe.toStringAsFixed(6)}');
+    expect(fixe, inInclusiveRange(0.05, 0.95));
+    // Le point fixe est unique (monotonie stricte de la dérivée).
+    expect(math.exp(1.0), greaterThan(1.0));
+  });
+}

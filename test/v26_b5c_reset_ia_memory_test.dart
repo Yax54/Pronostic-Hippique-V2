@@ -221,6 +221,11 @@ const List<String> kClesIASurDisque = <String>[
   'ia_premium_du_jour_v1',
   'ia_premium_historique_v1',
   'premium_widgets_selection_jour_v1',
+  // ★ 12ᵉ clé — ajoutée avec la persistance de θ V6 (§4) :
+  //   `IaMemoryService._thetaV6Key = 'ia_v6_theta_v1'` (l.145), écrite par
+  //   `_save()` l.3347 et relue par `_load()` l.2678. Le reset complet doit
+  //   l'effacer comme les 11 autres : θ est un état APPRIS, donc périssable.
+  'ia_v6_theta_v1',
 ];
 
 void main() {
@@ -246,6 +251,19 @@ void main() {
     // aussi la branche compressée, sans fausser le chargement.
     store.semer('ia_pronostics_v2_gz', 'FAUX_BLOB_GZ');
 
+    // ★ 12ᵉ clé IA — `ia_v6_theta_v1`. Elle n'est écrite par `_save()` que si
+    //   une estimation V6 a réellement eu lieu (`_encoderThetaV6()` rend null
+    //   quand `_thetaV6 == null`), et `amorcer()` n'apprend pas. On la sème
+    //   donc ici pour que l'assertion d'effacement la couvre. Contenu : le
+    //   format réellement produit par l'encodeur (version 1, les 19 critères,
+    //   θ et σ).
+    store.semer(
+      'ia_v6_theta_v1',
+      '{"version":1,"date":"2026-01-01T00:00:00.000",'
+          '"criteres":["forme"],"theta":[0.1],"ecartType":[0.2],'
+          '"penalisation":0.01,"echelle":10.0}',
+    );
+
     // ── TÉMOIN 1a : RAM peuplée avant le reset ────────────────────────────
     debugPrint('V26-1 témoin RAM pronostics=${mem.pronostics.length} '
         'journal=${mem.journal.length}');
@@ -263,7 +281,8 @@ void main() {
         reason:
             'TÉMOIN : aucune clé à effacer → assertion finale vide de sens');
     expect(presentesAvant, hasLength(kClesIASurDisque.length),
-        reason: 'TÉMOIN : les 11 clés IA doivent exister avant le reset');
+        reason: 'TÉMOIN : les 12 clés IA doivent exister avant le reset'
+            ' (11 historiques + ia_v6_theta_v1)');
     expect(store.clesArchive, hasLength(2),
         reason: 'TÉMOIN : archive semée sur le disque');
 

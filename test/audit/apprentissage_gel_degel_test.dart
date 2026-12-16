@@ -263,10 +263,25 @@ void main() {
           },
           numero,
         );
-    // ── Corpus B : pente IDENTIQUE partout ⇒ aucune direction distinguable ─
+    // ── Corpus B : VRAIMENT sans information ────────────────────────────────
+    //
+    //  ★ PRÉMISSE CORRIGÉE PAR LA MESURE. Ma version précédente donnait à tous
+    //  les critères la MÊME pente (6,0) et j'appelais cela « sans
+    //  information ». C'ÉTAIT FAUX : 19 colonnes identiques forment une
+    //  matrice de rang 1, et cette unique direction PRÉDIT l'arrivée (la note
+    //  décroît avec le numéro de partant). Le corpus porte donc une
+    //  information réelle, et θ n'a aucune raison d'être nul — mesuré
+    //  |θ|max = 7,144e-1. C'est exactement la même erreur que ma garde C2.
+    //
+    //  Le seul corpus réellement SANS information est celui où la note ne
+    //  varie pas d'un partant à l'autre : pente NULLE sur les 19 critères.
+    //  Alors, pour chaque course, tous les x_j sont égaux à x et
+    //        θ·x_g − ln Σ_j exp(θ·x_j) = θ·x − (θ·x + ln n) = −ln n
+    //  indépendamment de θ. Le terme de vraisemblance est CONSTANT : seul
+    //  reste le ridge −½ρ‖θ‖², dont l'unique maximum est θ = 0.
     ScoresCriteres sansInformation(int numero) => notesAvecPente(
           {for (final k in kCles) k: 90.0},
-          {for (final k in kCles) k: 6.0},
+          {for (final k in kCles) k: 0.0},
           numero,
         );
 
@@ -282,16 +297,26 @@ void main() {
         await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
       }
       // On remplace le corpus par le montage voulu, puis on estime.
+      //
+      // ★ CAUSE RÉELLE DE L'ÉCHEC — MESURÉE. La version précédente forçait
+      //   `resolu: true` sur TOUS les pronostics, y compris la cible K0040.
+      //   Or K0040 n'avait jamais été résolue (elle n'a jamais servi de cible
+      //   à `cycleAvec`) : la réécriture la marquait donc résolue AVANT le
+      //   cycle mesuré. `enregistrerResultat` sur une course déjà résolue ne
+      //   réapprend rien et rend une issue `legitime` — absence légitime, et
+      //   non défaut de raccordement. On préserve donc l'état de résolution,
+      //   exactement comme le fait `cycleAvec` : c'est la DONNÉE (les notes)
+      //   qu'on remplace, pas le statut.
       final mem = IaMemoryService.instance;
       await IaStockageReecriture.reecrire(<IaPronostic>[
         for (final p in mem.pronostics)
           pronostic(
             courseKey: p.courseKey,
             date: p.datePronostic,
-            resolu: true,
+            resolu: p.resultatsReels,
             discipline: p.discipline,
             variance: p.varianceScores ?? 12.0,
-            arrivee: p.arriveeReelle ?? const <int>[1, 2, 3, 4, 5],
+            arrivee: p.arriveeReelle,
             scoresCriteres: <String, ScoresCriteres>{
               for (var n = 1; n <= 5; n++) '$n': notes(n),
             },
@@ -321,7 +346,7 @@ void main() {
     print('[E2] |θ| max — corpus INFORMATIF (pentes distinctes) = '
         '${avecInfo.toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[E2] |θ| max — corpus SANS information (pentes identiques) = '
+    print('[E2] |θ| max — corpus SANS information (pentes nulles) = '
         '${sansInfo.toStringAsExponential(6)}');
     // ignore: avoid_print
     print('[E2] rapport = ${(avecInfo / sansInfo).toStringAsExponential(3)}');
@@ -332,9 +357,10 @@ void main() {
             'porter une information mesurable. Obtenu : $avecInfo');
     // ── GARDE 2 : sans information, le ridge écrase θ ─────────────────────
     expect(sansInfo, lessThan(1e-6),
-        reason: 'quand toutes les colonnes sont identiques, aucune direction '
-            'n est distinguable : le corpus ne porte AUCUNE information, et la '
-            'pénalisation doit ramener θ vers 0. Obtenu : $sansInfo');
+        reason: 'quand la note ne varie pas d un partant à l autre, la '
+            'vraisemblance conditionnelle est CONSTANTE (−ln n par course) : '
+            'seul demeure le ridge −½ρ‖θ‖², dont l unique maximum est θ = 0. '
+            'Obtenu : $sansInfo');
     // ── GARDE 3 : le rapport est écrasant ────────────────────────────────
     expect(avecInfo / sansInfo, greaterThan(1e3),
         reason: 'l information réelle doit dominer le bruit numérique de '
