@@ -408,6 +408,12 @@ class BackupService {
     'ia_pronostics_v2', // 600 pronostics (non compressé — rétrocompatibilité)
     'ia_pronostics_v2_gz', // ★ Lot 4 : pronostics compressés gzip+base64
     'ia_poids_v3', // Poids adaptatifs (19 critères v10.x : +mouvCote, +placeDepart)
+    // ★ §4 — θ V6 (coefficients du logit conditionnel pénalisé + écarts-types).
+    //   Clé distincte de `ia_poids_v3` : θ et les poids sont deux objets sur
+    //   deux échelles. Elle doit être effacée par une réinitialisation
+    //   complète, sinon l'apprentissage V6 survivrait à un reset et la
+    //   « réinitialisation complète » serait fausse.
+    'ia_v6_theta_v1',
     'ia_journal_v2', // Journal gradient (150 entrées) + journées atypiques
     'ia_rapports_v1', // 365 rapports journaliers glissants (★ v9.91 : monté de 60→365)
     'ia_bilans_semaine_v1', // ★ v9.91 : Bilans de semaine archivés

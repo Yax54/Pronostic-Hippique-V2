@@ -135,6 +135,13 @@ class IaMemoryService extends ChangeNotifier {
 
   static const _pronosticsKey   = 'ia_pronostics_v2';
   static const _poidsKey        = 'ia_poids_v3';
+  /// ★ §4 — θ V6 persisté (19 coefficients + 19 écarts-types + horodatage).
+  ///   Clé DISTINCTE de `_poidsKey` : les poids de production et les
+  ///   coefficients du modèle sont deux objets différents, sur deux échelles
+  ///   différentes. Les confondre rendrait toute reprise impossible à auditer.
+  ///   Aucune migration depuis une installation antérieure : une installation
+  ///   neuve n'a pas de θ, et le premier apprentissage le produira.
+  static const _thetaV6Key      = 'ia_v6_theta_v1';
   /// ★ R21 §3 (D18) — clé de PRÉSERVATION du dernier blob de poids illisible.
   ///
   /// Reçoit une COPIE EXACTE du texte qui n'a pas pu être désérialisé, au
@@ -2599,6 +2606,12 @@ class IaMemoryService extends ChangeNotifier {
     // `fromJson`, qui ne projette pas : les poids historiques sont restitués
     // tels quels. Ce repli ne sert donc QUE lorsqu'aucune table n'existe.
     _poids = IaPoidsAdaptatifs.effectif();
+    // ★ §4 — `_load()` relit θ V6 persisté juste après ; on remet d'abord à
+    //   zéro pour qu'une restauration sans θ ne laisse pas traîner celui de la
+    //   session précédente. Un θ absent est une information exacte.
+    _thetaV6 = null;
+    _ecartTypeV6 = null;
+    _derniereEstimationV6 = null;
     await _load();
     notifyListeners();
   }
@@ -2654,6 +2667,10 @@ class IaMemoryService extends ChangeNotifier {
       _blobPoidsFautif = null;
       _blobSeuilsFautif = null;
       final poidsStr = prefs.getString(_poidsKey);
+      // ★ §4 — lecture de θ V6 persisté. Fait AVANT toute estimation : sans
+      //   cela, un redémarrage repartirait de l'a priori d'initialisation et
+      //   l'apprentissage accumulé serait perdu à chaque lancement.
+      _decoderThetaV6(prefs.getString(_thetaV6Key));
       // ★ R21 §23 (D18) — la variable locale a été remplacée par le CHAMP
       //   `_blobPoidsFautif` (déclaré au niveau du service) : une locale
       //   serait perdue à la sortie de `_load()`, donc inutilisable par
@@ -3319,6 +3336,11 @@ class IaMemoryService extends ChangeNotifier {
           }
         }
         await prefs.setString(_poidsKey, json.encode(_poids.toJson()));
+        // ★ §4 — persistance de θ V6 (clé distincte, jamais mélangée aux poids)
+        final String? thetaBlob = _encoderThetaV6();
+        if (thetaBlob != null) {
+          await prefs.setString(_thetaV6Key, thetaBlob);
+        }
         // ★ Lot 4 : Compression des pronostics si activée
         // ★ C1-a / E1 : protéger la tranche excédentaire AVANT l'écriture
         //   tronquée (elle serait sinon détruite sur le disque sans archive).
@@ -4704,6 +4726,82 @@ class IaMemoryService extends ChangeNotifier {
     'mouvCote',
   ];
 
+  /// Sérialise θ V6. Rend `null` s'il n'y a rien à écrire — on n'écrit jamais
+  /// un θ nul pour « faire propre » : un blob absent est une information
+  /// exacte (« aucune estimation »), un blob vide serait un mensonge.
+  String? _encoderThetaV6() {
+    if (_thetaV6 == null || _thetaV6!.length != criteresV6.length) return null;
+    return json.encode(<String, dynamic>{
+      'version': 1,
+      'date': DateTime.now().toIso8601String(),
+      'criteres': criteresV6,
+      'theta': _thetaV6,
+      'ecartType': _ecartTypeV6,
+      'penalisation': 1e-2,
+      'echelle': 10.0,
+    });
+  }
+
+  /// Relit θ V6 persisté. Toute anomalie rend `null` : on ne reconstitue pas un
+  /// θ partiel, on repart de l'a priori d'initialisation.
+  void _decoderThetaV6(String? blob) {
+    if (blob == null || blob.isEmpty) return;
+    try {
+      final dynamic j = json.decode(blob);
+      if (j is! Map<String, dynamic>) return;
+      final List<String> criteres =
+          (j['criteres'] as List<dynamic>? ?? const <dynamic>[])
+              .map((dynamic e) => '$e')
+              .toList();
+      // L'ordre des critères est l'IDENTITÉ du vecteur : s'il a changé, θ est
+      // inutilisable. On refuse plutôt que de permuter des coefficients.
+      final List<String> attendus = criteresV6;
+      if (criteres.length != attendus.length) return;
+      for (int i = 0; i < attendus.length; i++) {
+        if (criteres[i] != attendus[i]) return;
+      }
+      final List<dynamic> th = j['theta'] as List<dynamic>? ?? const <dynamic>[];
+      if (th.length != attendus.length) return;
+      _thetaV6 = <double>[for (final dynamic v in th) (v as num).toDouble()];
+      final List<dynamic> et =
+          j['ecartType'] as List<dynamic>? ?? const <dynamic>[];
+      if (et.length == attendus.length) {
+        _ecartTypeV6 = <double?>[
+          for (final dynamic v in et) v == null ? null : (v as num).toDouble(),
+        ];
+      }
+    } catch (e) {
+      debugPrint('[V6] θ persisté illisible ($e) — retour à l\'a priori.');
+      _thetaV6 = null;
+      _ecartTypeV6 = null;
+    }
+  }
+
+  /// Limites de conservation, exposées EN LECTURE SEULE pour que les tests
+  /// puissent vérifier le contrat sans dupliquer les constantes. Aucune
+  /// écriture, aucun effet de bord.
+  static int get maxPronosticsPourTest => _maxPronostics;
+  static int get maxPronosticsAgePourTest => _maxPronosticsAge;
+
+  /// Remet l'instance à zéro pour simuler un redémarrage (tests uniquement).
+  /// N'écrit RIEN sur le disque : seul l'état RAM de la session est rendu
+  /// indisponible, ce qui est exactement ce que fait un arrêt de l'application.
+  void resetPourTest() {
+    _loaded = false;
+    _loadCompleter = null;
+    _pronostics.clear();
+    _journal.clear();
+    _thetaV6 = null;
+    _ecartTypeV6 = null;
+    _derniereEstimationV6 = null;
+  }
+
+  /// Clé d'identité d'une observation V6. Deux pronostics de même course ET
+  /// même date sont la MÊME observation : la clé sert à interdire tout
+  /// double comptage entre la fenêtre mémoire et l'archive permanente.
+  static String _cleObservationV6(IaPronostic p) =>
+      '${p.courseKey}|${p.datePronostic.toIso8601String().substring(0, 10)}';
+
   /// Apprentissage V6. Remplace l'appel au gradient et au par-discipline.
   ///
   /// [facteurAtypique] : conservé pour compatibilité d'appel. V6 n'a pas besoin
@@ -4728,20 +4826,67 @@ class IaMemoryService extends ChangeNotifier {
     final List<IaPronostic> fenetre =
         recents.length > _maxPronostics ? recents.sublist(0, _maxPronostics) : recents;
 
-    if (fenetre.length < 3) {
+    // ★ §3.7 — HISTORIQUE PERMANENT POUR LA RÉESTIMATION CUMULATIVE.
+    //
+    //  Les 3 040 octets de θ/P₀ ne remplacent PAS les observations : une
+    //  réestimation cumulative exige les notes ET les arrivées. La mémoire de
+    //  travail est bornée à `_maxPronostics` (600) et les entrées sans
+    //  résultat sont purgées à `_maxPronosticsAge` (90 j) — mais RIEN n'est
+    //  perdu : chaque éviction/troncature est sécurisée dans l'archive
+    //  (`IaArchiveService.enregistrerEviction`), qui conserve `scoresCriteres`
+    //  et `arriveeReelle`. On relit donc cet historique pour que la
+    //  vraisemblance ne porte pas seulement sur les 600 dernières courses.
+    //
+    //  GARDE-FOUS DU RACHAT :
+    //   • une course déjà présente dans la fenêtre n'est JAMAIS réinjectée :
+    //     la clé (`courseKey` + `datePronostic`) est mémorisée dans un Set, ce
+    //     qui rend le double comptage structurellement impossible ;
+    //   • l'archive n'est qu'une SOURCE D'OBSERVATIONS, jamais un a priori :
+    //     P₀ reste nul, donc aucune observation n'entre deux fois ;
+    //   • un échec de lecture d'archive ne bloque pas l'apprentissage : la
+    //     fenêtre seule est utilisée, et ce repli est journalisé.
+    final List<IaPronostic> historique = <IaPronostic>[...fenetre];
+    final Set<String> dejaVues = <String>{
+      for (final IaPronostic p in fenetre) _cleObservationV6(p),
+    };
+    int archiveAjoutees = 0;
+    String? archiveErreur;
+    try {
+      final List<IaPronostic> archivees =
+          await IaArchiveService.instance.versionsArchiveesAvecResultat();
+      for (final IaPronostic p in archivees) {
+        if (p.scoresCriteres.isEmpty) continue;
+        if ((p.arriveeReelle ?? const <int>[]).isEmpty) continue;
+        final String cle = _cleObservationV6(p);
+        if (dejaVues.contains(cle)) continue; // JAMAIS deux fois
+        dejaVues.add(cle);
+        historique.add(p);
+        archiveAjoutees++;
+      }
+    } catch (e) {
+      archiveErreur = '$e';
+    }
+
+    if (historique.length < 3) {
       // Signal insuffisant : aucune estimation. On ne fabrique pas de θ.
       if (kDebugMode) {
-        debugPrint('[V6] Poids inchangés — ${fenetre.length} courses '
-            'exploitables (< 3) dans la fenêtre $_maxPronosticsAge jours.');
+        debugPrint('[V6] Poids inchangés — ${historique.length} courses '
+            'exploitables (< 3).'
+            '${archiveErreur == null ? '' : ' Archive illisible : $archiveErreur'}');
       }
       return;
+    }
+    if (kDebugMode) {
+      debugPrint('[V6] corpus = ${fenetre.length} en mémoire '
+          '+ $archiveAjoutees de l\'archive = ${historique.length} courses'
+          '${archiveErreur == null ? '' : ' (archive en échec : $archiveErreur)'}');
     }
 
     // ── construction du corpus V6 ────────────────────────────────────────────
     final List<String> criteres = criteresV6;
     final List<List<List<double>>> notes = <List<List<double>>>[];
     final List<int> gagnants = <int>[];
-    for (final IaPronostic p in fenetre) {
+    for (final IaPronostic p in historique) {
       final List<int> arrivee = p.arriveeReelle ?? const <int>[];
       if (arrivee.isEmpty) continue;
       final List<String> numeros = p.scoresCriteres.keys.toList()..sort();
@@ -4890,525 +5035,32 @@ class IaMemoryService extends ChangeNotifier {
     _poids.placeDepart = m['placeDepart']!;
   }
 
-  Future<void> _apprendreParGradient({double facteurAtypique = 1.0}) async {
-    final avecResultat = pronosticsAvecResultat;
-    final avecScores = avecResultat
-        .where((p) => p.scoresCriteres.isNotEmpty)
-        .toList();
-
-    // ★ v9.1 : Seuil minimum de courses pour éviter le surapprentissage sur bruit
-    // < 10 courses → poids figés, apprentissage par règles de base seulement
-    // 10-30 courses → taux d'apprentissage réduit (×0.3)
-    // > 30 courses  → taux d'apprentissage normal
-    final nbAvecResultat = avecResultat.length;
-
-    if (avecScores.length < 3 || nbAvecResultat < 10) {
-      if (kDebugMode) {
-        debugPrint(
-        '[IA Gradient] Poids figés — données insuffisantes ($nbAvecResultat/10 courses). '
-        'Apprentissage par règles de base uniquement.');
-      }
-      await _apprendreReglesBase(avecResultat.take(50).toList());
-      return;
-    }
-
-    // ★ v9.92 POINT 1 : Fenêtre glissante 45 jours max
-    // Les pronostics > 45j ont un poids dégressif puis nul — les courses
-    // récentes sont bien plus représentatives des conditions actuelles.
-    final maintenant = DateTime.now();
-    final avecScoresRecents = avecScores.where((p) {
-      final age = maintenant.difference(p.datePronostic).inDays;
-      return age <= 45;
-    }).toList();
-    // Si pas assez dans 45j, élargir jusqu'à 90j avec poids réduit
-    final fenetreBrute = avecScoresRecents.isNotEmpty
-        ? avecScoresRecents
-        : avecScores.where((p) =>
-            maintenant.difference(p.datePronostic).inDays <= 90).toList();
-    final fenetre = fenetreBrute.take(50).toList();
-    final nb = fenetre.length;
-
-    // ★ v9.1 : Facteur de stabilisation selon le nombre de courses disponibles
-    // < 10  → bloqué ci-dessus
-    // 10-30 → lr × 0.3 (apprentissage prudent, signal insuffisant)
-    // > 30  → lr × 1.0 (apprentissage normal)
-    final double stabilisationFactor;
-    if (nbAvecResultat < 30) {
-      stabilisationFactor = 0.3;
-      if (kDebugMode) {
-        debugPrint(
-        '[IA Gradient] Mode prudent ($nbAvecResultat courses) — lr × 0.3');
-      }
-    } else {
-      stabilisationFactor = 1.0;
-    }
-
-    final Map<String, List<double>> scoresBons    = {};
-    final Map<String, List<double>> scoresMauvais = {};
-
-    const criteres = ['forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline', 'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo', 'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart']; // ★ v9.93 : 19 critères complets
-    for (final c in criteres) {
-      scoresBons[c]    = [];
-      scoresMauvais[c] = [];
-    }
-
-    // ── Pondération par récence : les courses récentes comptent plus ──────────
-    // Course la plus récente (index 0) → poids max, la plus ancienne → poids min
-    // Formule : poids(i) = exp(-decay * i/nb) pour un decroissement exponentiel doux
-    const decay = 1.2; // plus élevé = oubli plus rapide des vieilles courses
-
-    for (int i = 0; i < fenetre.length; i++) {
-      final pronostic = fenetre[i];
-      final arrivee = pronostic.arriveeReelle ?? [];
-      if (arrivee.isEmpty) continue;
-
-      // Poids de récence : 1.0 pour la plus récente, ≈0.30 pour la 30ème
-      final recenceWeight = math.exp(-decay * i / math.max(1, nb));
-
-      // ★ v9.93 POINT 1 : Pondération par taille du champ
-      // Une course à 16 partants est plus discriminante qu'une à 5.
-      // Le pronostic IA y est plus méritoire (ou l'erreur plus significative).
-      // Formule : log(nbPartants) / log(10)
-      //   5 partants  → 0.70 (moins de signal, apprentissage réduit)
-      //   8 partants  → 0.90
-      //  10 partants  → 1.00 (référence neutre)
-      //  16 partants  → 1.20 (grand champ, signal fort)
-      //  20 partants  → 1.30
-      // Clampé à [0.50, 1.40] pour éviter les extrêmes
-      final nbP = pronostic.scoresIA.length; // nb partants analysés
-      final champFactor = nbP >= 2
-          ? (math.log(nbP) / math.log(10)).clamp(0.50, 1.40)
-          : 1.0;
-      final poids = recenceWeight * champFactor;
-
-      // ★ v9.92 POINT 2 : Signal gradué selon rang réel du favori IA
-      // Avant : binaire (bon/mauvais). Maintenant : continu selon rang.
-      // Favori IA 1er  → signal fort positif (poids 1.0 dans bons)
-      // Favori IA 2ème → signal faible positif (poids 0.6 bons, 0.4 mauvais)
-      // Favori IA 3ème → signal neutre (poids 0.5/0.5)
-      // Favori IA 4-5  → signal faible négatif (poids 0.3 bons, 0.7 mauvais)
-      // Favori IA 6+   → signal fort négatif (poids 0.0 bons, 1.0 mauvais)
-      final arriveeStr = arrivee.map((n) => n.toString()).toList();
-
-      pronostic.scoresCriteres.forEach((numero, sc) {
-        final rangReel = arriveeStr.indexOf(numero) + 1; // 0 si absent → non classé
-        double poidsBon, poidsMauvais;
-
-        if (rangReel == 1) {
-          poidsBon = 1.0; poidsMauvais = 0.0;  // Gagnant : signal fort positif
-        } else if (rangReel == 2) {
-          poidsBon = 0.6; poidsMauvais = 0.4;  // 2ème : presque bon
-        } else if (rangReel == 3) {
-          poidsBon = 0.5; poidsMauvais = 0.5;  // 3ème : neutre
-        } else if (rangReel <= 5 && rangReel > 0) {
-          poidsBon = 0.3; poidsMauvais = 0.7;  // 4-5ème : faiblement mauvais
-        } else {
-          poidsBon = 0.0; poidsMauvais = 1.0;  // 6ème+ ou non classé : mauvais
-        }
-
-        for (final c in criteres) {
-          final val = sc.valeurPourCritere(c) * poids; // ★ v9.93 : poids = récence × champ
-          if (poidsBon > 0)     scoresBons[c]!.add(val * poidsBon);
-          if (poidsMauvais > 0) scoresMauvais[c]!.add(val * poidsMauvais);
-        }
-      });
-    }
-
-    final totalBons = scoresBons['forme']?.length ?? 0;
-    final totalMauvais = scoresMauvais['forme']?.length ?? 0;
-
-    if (totalBons < 5 || totalMauvais < 5) {
-      await _apprendreReglesBase(fenetre);
-      return;
-    }
-
-    // Moyenne des valeurs pondérées
-    double moyPond(List<double> list) {
-      if (list.isEmpty) return 50.0;
-      return (list.reduce((a, b) => a + b) / list.length).clamp(0.0, 100.0);
-    }
-
-    final Map<String, double> discriminations = {};
-    for (final c in criteres) {
-      final moyBon    = moyPond(scoresBons[c]!);
-      final moyMauvais = moyPond(scoresMauvais[c]!);
-      discriminations[c] = (moyBon - moyMauvais) / 100.0;
-    }
-
-    final poidsAvant = {
-      'forme': _poids.forme, 'gains': _poids.gains, 'record': _poids.record,
-      'cote': _poids.cote, 'constance': _poids.constance,
-      'victoires': _poids.victoires, 'discipline': _poids.discipline,
-      'distSpec': _poids.distSpec, 'jockey': _poids.jockey, 'repos': _poids.repos,
-      'hippo': _poids.hippo,
-      'entraineur': _poids.entraineur, // ★ v8.0
-      'elo': _poids.elo,               // ★ v8.0
-      'terrain':    _poids.terrain,    // ★ v9.0
-      'divergence': _poids.divergence, // ★ v9.0
-      'poidsRel':   _poids.poidsRel,   // ★ v9.0
-      'progression':_poids.progression,// ★ v9.0
-      'mouvCote':   _poids.mouvCote,   // ★ v9.93
-      'placeDepart':_poids.placeDepart,// ★ v9.93
-    };
-
-    // Taux d'apprentissage adaptatif + momentum
-    // Le momentum amortit les oscillations en mémorisant la tendance précédente
-    // ★ v9.1 : multiplié par stabilisationFactor (0.3 si < 30 courses, 1.0 sinon)
-    // ★ v9.93 : multiplié par facteurAtypique (0.3 si journée aberrante, 1.0 sinon)
-    final lrBase = 0.08;
-    final lrFactor = math.min(1.0, nb / 20.0);
-    final lr = lrBase * lrFactor * stabilisationFactor * facteurAtypique;
-    const momentumFactor = 0.3; // 30% de la mise à jour précédente
-
-    // Récupérer le momentum (gradient précédent) stocké dans les poids
-    final momentum = _poids.dernierGradient;
-
-    // ★ v9.93 POINT 3 : Gel gradient sur critères corrélés
-    // Si deux critères corrèlent r > 0.85 avec >= 50 courses dans la fenêtre,
-    // le critère avec le POIDS LE PLUS FAIBLE est temporairement gelé.
-    // Il ne reçoit pas de mise à jour gradient — seul l'autre apprend.
-    // GARDE-FOU : seulement si fenêtre >= 50 courses (signal fiable).
-    //
-    // ★ CORRECTION DOCUMENTAIRE (27/11/2026) — le commentaire précédent
-    // annonçait « le gel se lève automatiquement quand r passe sous 0.70 ».
-    // AUCUN seuil 0,70 n'existe dans ce fichier : il n'apparaissait que dans
-    // ce commentaire. Le comportement RÉEL est le suivant, et il n'y a
-    // AUCUNE hystérésis :
-    //   • `criteresGeles` est une variable LOCALE reconstruite à chaque appel
-    //     (juste en dessous) : aucun gel n'est jamais « retenu » d'un cycle
-    //     sur l'autre ;
-    //   • le gel est donc RÉÉVALUÉ à chaque cycle contre les corrélations
-    //     mémorisées par le cycle PRÉCÉDENT (`_poids.correlations`, écrite
-    //     par `_detecterCorrelationsCriteres`, appelée elle aussi après
-    //     `_apprendreParGradient`) ;
-    //   • un critère est gelé si et seulement si, À CE cycle, il appartient à
-    //     une paire mémorisée avec r >= 0.85 ET qu'il est le plus léger de la
-    //     paire. Dès qu'une de ces deux conditions cesse, il n'est plus gelé :
-    //     le « dégel » est donc simplement l'absence de re-sélection, et il
-    //     se produit au premier cycle où r < 0.85 ou où il cesse d'être le
-    //     plus léger. Un seuil de dégel distinct n'a jamais été implémenté.
-    //   • Le seul seuil est donc 0,85, et il gouverne sélection ET dégel.
-    //
-    // Aucune logique n'a été modifiée : ce commentaire décrit le code tel
-    // qu'il est. Le gel n'est par ailleurs PAS journalisé de façon durable
-    // (seul un `debugPrint` en mode debug, l.4130) : l'historique des gels
-    // d'une installation n'est pas reconstituable depuis une sauvegarde.
-    final criteresGeles = <String>{};
-    if (nb >= 50 && _poids.correlations.isNotEmpty) {
-      for (final entry in _poids.correlations.entries) {
-        final r = entry.value;
-        if (r < 0.85) continue; // Seuil strict — corrélation très forte seulement
-        final parts = entry.key.split('|');
-        if (parts.length < 2) continue;
-        final c1 = parts[0], c2 = parts[1];
-        // Geler le critère avec le poids le plus faible (moins d'information unique)
-        final p1 = _poids.getPoids(c1);
-        final p2 = _poids.getPoids(c2);
-        final aGeler = p1 <= p2 ? c1 : c2;
-        criteresGeles.add(aGeler);
-        if (kDebugMode) {
-          debugPrint(
-            '[Gel gradient] $aGeler gelé (corrélé avec ${p1 <= p2 ? c2 : c1} à r=${r.toStringAsFixed(2)})');
-        }
-      }
-    }
-
-    for (final c in criteres) {
-      // ★ v9.93 : critère gelé → pas de mise à jour gradient
-      if (criteresGeles.contains(c)) {
-        momentum[c] = 0.0; // reset momentum pour éviter accumulation
-        continue;
-      }
-      final grad = lr * discriminations[c]!;
-      final gradAvecMomentum = grad + momentumFactor * (momentum[c] ?? 0.0);
-      momentum[c] = gradAvecMomentum; // mémoriser pour la prochaine fois
-      // Mise à jour des 19 critères adaptatifs :
-      // — 7 critères de base : forme, gains, record, cote, constance, victoires, discipline
-      // — 3 critères enrichis (v4.2) : distSpec (×0.5 doux), jockey (×0.5), repos (×0.3 très doux)
-      // ★ v9.93 : mouvCote (×0.5) et placeDepart (×0.3) désormais adaptatifs
-      switch (c) {
-        case 'forme':       _poids.forme       += gradAvecMomentum; break;
-        case 'gains':       _poids.gains       += gradAvecMomentum; break;
-        case 'record':      _poids.record      += gradAvecMomentum; break;
-        case 'cote':        _poids.cote        += gradAvecMomentum; break;
-        case 'constance':   _poids.constance   += gradAvecMomentum; break;
-        case 'victoires':   _poids.victoires   += gradAvecMomentum; break;
-        case 'discipline':  _poids.discipline  += gradAvecMomentum; break;
-        // ★ v4.2 : Critères enrichis désormais ADAPTATIFS (correction asymétrie gradient)
-        case 'distSpec':    _poids.distSpec    += gradAvecMomentum * 0.5; break; // facteur 0.5 = ajustement doux
-        case 'jockey':      _poids.jockey      += gradAvecMomentum * 0.5; break;
-        case 'repos':       _poids.repos       += gradAvecMomentum * 0.3; break; // poids mineur, ajustement très doux
-        case 'hippo':       _poids.hippo       += gradAvecMomentum * 0.4; break;
-        // ★ v8.0 Lot 4 : nouveaux critères adaptatifs
-        case 'entraineur':  _poids.entraineur  += gradAvecMomentum * 0.4; break; // entraîneur, ajustement modéré
-        case 'elo':         _poids.elo         += gradAvecMomentum * 0.5; break; // ELO, ajustement normal
-        // ★ v9.0 : 4 nouveaux critères
-        case 'terrain':     _poids.terrain     += gradAvecMomentum * 0.5; break; // terrain, ajustement normal
-        case 'divergence':  _poids.divergence  += gradAvecMomentum * 0.4; break; // coup préparé, prudent
-        case 'poidsRel':    _poids.poidsRel    += gradAvecMomentum * 0.3; break; // poids, ajustement doux
-        case 'progression': _poids.progression += gradAvecMomentum * 0.4; break; // progression, modéré
-        // ★ v9.93 : 2 derniers critères enfin adaptatifs
-        case 'mouvCote':    _poids.mouvCote    += gradAvecMomentum * 0.5; break; // signal argent informé, ajustement normal
-        case 'placeDepart': _poids.placeDepart += gradAvecMomentum * 0.3; break; // place corde, ajustement doux
-      }
-    }
-    _poids.dernierGradient = momentum;
-
-    _poids.clamp();
-    // ★★ BL1-A24 (27/11/2026) — §3 : une anomalie de projection n'est JAMAIS
-    //    muette. Si le gradient a produit un NaN, un infini ou un négatif, la
-    //    projection les a ramenés à leur plancher (ce qui est nécessaire pour
-    //    que les scores restent calculables) — mais on le TRACE, sinon un
-    //    dérèglement du mécanisme d'apprentissage passerait inaperçu.
-    if (IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie >
-        _dernierNumeroProjectionVu) {
-      _dernierNumeroProjectionVu =
-          IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
-      final anomalies =
-          List<String>.from(IaPoidsAdaptatifs.dernieresAnomaliesProjection);
-      _anomaliesProjection.addAll(anomalies);
-      if (_anomaliesProjection.length > 200) {
-        _anomaliesProjection.removeRange(0, _anomaliesProjection.length - 200);
-      }
-      debugPrint('[IaMemory] ⚠️ APPRENTISSAGE — ${anomalies.length} valeur(s) '
-          'de poids invalide(s) écartée(s) par la projection : '
-          '${anomalies.join(' | ')}');
-    }
-    _poids.nbMisesAJour++;
-
-    final scoreMoyFenetre = fenetre
-        .map((p) => p.scorePerformance ?? 0)
-        .reduce((a, b) => a + b) / fenetre.length;
-
-    // ★ v9.1 : Inclure l'info de stabilisation dans le diagnostic
-    final phaseStabilisation = nbAvecResultat < 30
-        ? ' [Mode prudent : $nbAvecResultat courses, lr × 0.3]'
-        : ' [Mode normal : $nbAvecResultat courses]';
-    final diagLines = _genererDiagnosticGlobal(nb, totalBons, totalMauvais, discriminations, poidsAvant,
-        suffixe: phaseStabilisation);
-
-    final poidsApres = {
-      'forme': _poids.forme, 'gains': _poids.gains, 'record': _poids.record,
-      'cote': _poids.cote, 'constance': _poids.constance,
-      'victoires': _poids.victoires, 'discipline': _poids.discipline,
-      'distSpec': _poids.distSpec, 'jockey': _poids.jockey, 'repos': _poids.repos,
-      'hippo': _poids.hippo,
-      'entraineur': _poids.entraineur, // ★ v8.0
-      'elo': _poids.elo,               // ★ v8.0
-      'terrain':    _poids.terrain,    // ★ v9.0
-      'divergence': _poids.divergence, // ★ v9.0
-      'poidsRel':   _poids.poidsRel,   // ★ v9.0
-      'progression':_poids.progression,// ★ v9.0
-      'mouvCote':   _poids.mouvCote,   // ★ v9.93
-      'placeDepart':_poids.placeDepart,// ★ v9.93
-    };
-
-    _journal.insert(0, JournalEntree(
-      date: DateTime.now(),
-      nomCourse: fenetre.first.nomCourse,
-      discipline: '',
-      nbCoursesAnalysees: nb,
-      diagnostic: diagLines.join('\n'),
-      avant: poidsAvant,
-      apres: poidsApres,
-      scorePerf: scoreMoyFenetre,
-      methode: 'gradient',
-    ));
-    if (_journal.length > _maxJournal) _journal.removeLast();
-
-    await _save();
-
-    if (kDebugMode) {
-      debugPrint('IA Gradient v3 Global: #${_poids.nbMisesAJour}\n${_poids.resume}');
-    }
-  }
-
   // ══════════════════════════════════════════════════════════════════════════
-  //  MOTEUR D'APPRENTISSAGE PAR DISCIPLINE (v3 - NOUVEAU)
+  //  ★ §4 — MÉCANISMES RETIRÉS : GRADIENT HEURISTIQUE ET PAR-DISCIPLINE
   //
-  //  Même principe que le gradient global, mais on apprend des poids
-  //  spécifiques à chaque discipline (Trot Attelé, Plat, Obstacle, etc.)
+  //  `_apprendreParGradient` et `_apprendreParDiscipline` ont été SUPPRIMÉS
+  //  après validation de V6 (8/8 tests de production). Ils ne sont plus
+  //  appelés : les trois points d'entrée passent par `_apprendreV6`.
   //
-  //  Minimum requis : 3 courses de la même discipline avec scores de critères
+  //  CE QUI A DISPARU, ET POURQUOI :
+  //    • le gradient heuristique `Δpoids = lr × (score_bon − score_mauvais)/100`
+  //      n'est pas un estimateur : il ne maximise aucune vraisemblance, dépend
+  //      d'une fenêtre de 50 courses (sous-échantillon arbitraire) et de trois
+  //      facteurs d'amortissement empilés (récence, stabilisation, atypique)
+  //      plus un momentum — quatre réglages sans justification statistique ;
+  //    • les poids par discipline multipliaient le nombre de paramètres par le
+  //      nombre de disciplines, sur des effectifs de quelques dizaines de
+  //      courses : sur-apprentissage structurel ;
+  //    • le gel de coefficients à r ≥ 0,85 était une protection heuristique
+  //      contre la colinéarité. V6 n'en a pas besoin : ρ = 1e-2 rend la
+  //      Hessienne strictement définie positive, donc l'optimum unique même
+  //      quand deux critères sont parfaitement corrélés.
+  //
+  //  CONSERVÉ INTACT : `_detecterCorrelationsCriteres` (diagnostic lisible par
+  //  le Laboratoire), `_apprendreReglesBase`, `_mettreAJourCalibration`,
+  //  TOP3 learning, ELO, historiques, calendrier IA, tickets Mes Paris,
+  //  moteurs financiers officiels.
   // ══════════════════════════════════════════════════════════════════════════
-
-  Future<void> _apprendreParDiscipline(String disciplineCible,
-      {double facteurAtypique = 1.0}) async {
-    final discNorm = IaPoidsAdaptatifs.normaliseDiscipline(disciplineCible);
-
-    // Filtrer les pronostics de cette discipline
-    final parDisc = pronosticsAvecResultat
-        .where((p) => IaPoidsAdaptatifs.normaliseDiscipline(p.discipline) == discNorm)
-        .where((p) => p.scoresCriteres.isNotEmpty)
-        .take(20)
-        .toList();
-
-    // ★ v9.1 : Seuil minimum par discipline
-    // < 5  courses discipline → pas d'apprentissage du tout
-    // 5-15 courses            → lr réduit (×0.3)
-    // > 15 courses            → lr normal par phase
-    final nbDisc = parDisc.length;
-
-    if (nbDisc < 5) {
-      if (kDebugMode) {
-        debugPrint(
-        '[IA Discipline] Poids figés $discNorm — données insuffisantes ($nbDisc/5 courses)');
-      }
-      return;
-    }
-
-    // Facteur de stabilisation discipline (analogue au gradient global)
-    final double stabilisationFactorDisc = nbDisc < 15 ? 0.3 : 1.0;
-    if (nbDisc < 15 && kDebugMode) {
-      debugPrint(
-      '[IA Discipline] Mode prudent $discNorm ($nbDisc courses) — lr × 0.3');
-    }
-
-    // ★ v5.0 : 10 critères complets pour l'apprentissage par discipline
-    const criteres = ['forme', 'gains', 'record', 'cote', 'constance', 'victoires', 'discipline', 'distSpec', 'jockey', 'repos', 'hippo', 'entraineur', 'elo', 'terrain', 'divergence', 'poidsRel', 'progression', 'mouvCote', 'placeDepart']; // ★ v9.93 : 19 critères complets
-    final Map<String, List<double>> scoresBons    = {};
-    final Map<String, List<double>> scoresMauvais = {};
-
-    for (final c in criteres) {
-      scoresBons[c]    = [];
-      scoresMauvais[c] = [];
-    }
-
-    for (int i = 0; i < parDisc.length; i++) {
-      final pronostic = parDisc[i];
-      final arrivee = pronostic.arriveeReelle ?? [];
-      if (arrivee.isEmpty) continue;
-      // Pondération par récence pour la discipline aussi
-      final rw = math.exp(-1.2 * i / math.max(1, parDisc.length));
-      final top3Reel = arrivee.take(3).map((n) => n.toString()).toSet();
-      final top5Reel = arrivee.take(5).map((n) => n.toString()).toSet();
-
-      pronostic.scoresCriteres.forEach((numero, sc) {
-        final estTop3 = top3Reel.contains(numero);
-        final estTop5 = top5Reel.contains(numero);
-        if (estTop3) {
-          for (final c in criteres) { scoresBons[c]!.add(sc.valeurPourCritere(c) * rw); }
-        } else if (estTop5) {
-          for (final c in criteres) {
-            scoresBons[c]!.add(sc.valeurPourCritere(c) * rw * 0.5);
-            scoresMauvais[c]!.add(sc.valeurPourCritere(c) * rw * 0.5);
-          }
-        } else {
-          for (final c in criteres) { scoresMauvais[c]!.add(sc.valeurPourCritere(c) * rw); }
-        }
-      });
-    }
-
-    final totalBons = scoresBons['forme']?.length ?? 0;
-    final totalMauvais = scoresMauvais['forme']?.length ?? 0;
-
-    if (totalBons < 3 || totalMauvais < 3) return;
-
-    double moy(List<double> list) =>
-        list.isEmpty ? 50.0 : list.reduce((a, b) => a + b) / list.length;
-
-    // Récupérer ou créer les poids pour cette discipline — 19 critères complets A→S
-    // ★ v9.95 audit : init complétée à 19 critères (était 11, manquaient entraineur→placeDepart)
-    final poidsDisc = _poids.poidsParDiscipline[discNorm] ?? {
-      'forme':       _poids.forme,
-      'gains':       _poids.gains,
-      'record':      _poids.record,
-      'cote':        _poids.cote,
-      'constance':   _poids.constance,
-      'victoires':   _poids.victoires,
-      'discipline':  _poids.discipline,
-      'distSpec':    _poids.distSpec,
-      'jockey':      _poids.jockey,
-      'repos':       _poids.repos,
-      'hippo':       _poids.hippo,
-      'entraineur':  _poids.entraineur, // ★ v8.0
-      'elo':         _poids.elo,        // ★ v8.0
-      'terrain':     _poids.terrain,    // ★ v9.0
-      'divergence':  _poids.divergence, // ★ v9.0
-      'poidsRel':    _poids.poidsRel,   // ★ v9.0
-      'progression': _poids.progression,// ★ v9.0
-      'mouvCote':    _poids.mouvCote,   // ★ v9.92
-      'placeDepart': _poids.placeDepart,// ★ v9.93
-    };
-
-    final nb = nbDisc;
-
-    // ★ v6.0 : lr adaptatif par discipline selon son historique propre
-    // Phase 1 (3-7 courses)  : lr élevé → l'IA explore rapidement les spécificités
-    // Phase 2 (8-15 courses) : lr moyen → ajustements progressifs
-    // Phase 3 (16-30 courses): lr réduit → convergence fine, évite les oscillations
-    // Phase 4 (>30 courses)  : lr minimal → micro-ajustements de précision
-    final double lrDisc;
-    if (nb < 8) {
-      lrDisc = 0.09; // Phase 1 : exploration rapide
-    } else if (nb < 16) {
-      lrDisc = 0.07; // Phase 2 : ajustement progressif
-    } else if (nb < 30) {
-      lrDisc = 0.045; // Phase 3 : convergence fine
-    } else {
-      lrDisc = 0.025; // Phase 4 : micro-ajustements
-    }
-
-    // Facteur de confiance : plus de données = plus de confiance dans le signal
-    // ★ v9.1 : multiplié par stabilisationFactorDisc
-    // ★ v9.93 : multiplié par facteurAtypique (journée aberrante = ×0.3)
-    final confianceFactor = math.min(1.0, nb / 12.0);
-    final lr = lrDisc * confianceFactor * stabilisationFactorDisc * facteurAtypique;
-
-    final poidsAvant = Map<String, double>.from(poidsDisc);
-
-    for (final c in criteres) {
-      final discrim = (moy(scoresBons[c]!) - moy(scoresMauvais[c]!)) / 100.0;
-      // Facteur d'ajustement doux pour les critères enrichis (évite les oscillations)
-      // ★ v9.93 : mouvCote (×0.5) et placeDepart (×0.3) désormais adaptatifs par discipline
-      final facteur = (c == 'distSpec' || c == 'jockey' || c == 'elo' || c == 'terrain' || c == 'mouvCote') ? 0.5
-                    : (c == 'repos' || c == 'poidsRel' || c == 'placeDepart') ? 0.3
-                    : (c == 'hippo' || c == 'entraineur' || c == 'divergence' || c == 'progression') ? 0.4
-                    : 1.0;
-      poidsDisc[c] = (poidsDisc[c] ?? IaPoidsAdaptatifs.defauts[c] ?? 0.1) + lr * discrim * facteur;
-    }
-
-    IaPoidsAdaptatifs.clampDiscipline(poidsDisc);
-    _poids.poidsParDiscipline[discNorm] = poidsDisc;
-
-    // Générer diagnostic discipline
-    final nomDisc = _nomLisibleDiscipline(discNorm);
-    final critPrincipal = criteres.reduce((a, b) =>
-        (poidsDisc[a] ?? 0) > (poidsDisc[b] ?? 0) ? a : b);
-    // ★ v6.0 : phase d'apprentissage affichée dans le diagnostic
-    final phaseDisc = nb < 8 ? '1-Exploration' : nb < 16 ? '2-Ajustement' : nb < 30 ? '3-Convergence' : '4-Précision';
-    final diagDisc = [
-      '[$nomDisc] Apprentissage sur ${parDisc.length} courses — Phase $phaseDisc (lr=${(lr * 100).toStringAsFixed(1)}%)',
-      'Critère dominant : ${_labelCritere(critPrincipal)} (${((poidsDisc[critPrincipal] ?? 0) * 100).toStringAsFixed(0)}%)',
-      ...criteres.where((c) {
-        final avant = poidsAvant[c] ?? 0;
-        final apres = poidsDisc[c] ?? 0;
-        return (apres - avant).abs() > 0.005;
-      }).map((c) {
-        final avant = poidsAvant[c] ?? 0;
-        final apres = poidsDisc[c] ?? 0;
-        final diff = apres - avant;
-        final sign = diff > 0 ? '+' : '';
-        return '  ${_labelCritere(c)} : $sign${(diff * 100).toStringAsFixed(1)}%';
-      }),
-    ];
-
-    _journal.insert(0, JournalEntree(
-      date: DateTime.now(),
-      nomCourse: parDisc.first.nomCourse,
-      discipline: nomDisc,
-      nbCoursesAnalysees: nb,
-      diagnostic: diagDisc.join('\n'),
-      avant: poidsAvant,
-      apres: Map<String, double>.from(poidsDisc),
-      scorePerf: parDisc.map((p) => p.scorePerformance ?? 0).reduce((a, b) => a + b) / nb,
-      methode: 'discipline_gradient',
-    ));
-    if (_journal.length > _maxJournal) _journal.removeLast();
-
-    await _save();
-    if (kDebugMode) debugPrint('IA Discipline v3 [$nomDisc]: Mise à jour sur $nb courses');
-  }
 
   // ══════════════════════════════════════════════════════════════════════════
   //  CALIBRATION DE CONFIANCE (v3 - NOUVEAU)
@@ -7956,6 +7608,12 @@ class IaMemoryService extends ChangeNotifier {
     await _load();
     // Table EFFECTIVE d'usine (Σ = 1,00), projection existante réutilisée.
     _poids = IaPoidsAdaptatifs.effectif();
+    // ★ §4 — θ V6 revient à l'a priori d'initialisation. Sans cela, le
+    //   prochain apprentissage repartirait du θ appris alors que les poids
+    //   affichés sont ceux d'usine : deux états incohérents.
+    _thetaV6 = null;
+    _ecartTypeV6 = null;
+    _derniereEstimationV6 = null;
     // Raccordement du registre statique : sans lui, la confiance affichée
     // resterait pondérée par l'ancienne calibration (BL1-A05).
     IaCalibrationRegistry.update(_poids.calibrationScore);

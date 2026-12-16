@@ -1046,6 +1046,8 @@ void main() {
         reason: 'TÉMOIN : la course 9 n\'a pas de résultat');
 
     final avant = _EtatIA.prendre(prefs);
+    final avantJournalMethodes = svc.journal.map((e) => e.methode).toList()
+      ..sort();
 
     // ── VRAI nouveau résultat officiel (chemin l.3380-3382, inchangé) ────
     await svc.enregistrerResultat(
@@ -1055,6 +1057,14 @@ void main() {
     );
 
     final apres = _EtatIA.prendre(prefs);
+
+    // ── Mesure des méthodes AJOUTÉES (multiset), pas de leur présence ─────
+    final apresJournalMethodes = svc.journal.map((e) => e.methode).toList()
+      ..sort();
+    final newMethodesApres = List<String>.from(apresJournalMethodes);
+    for (final e in avantJournalMethodes) {
+      newMethodesApres.remove(e);
+    }
 
     // ignore: avoid_print
     print('[A4-T10b] résolus=${svc.pronosticsAvecResultat.length} '
@@ -1077,11 +1087,24 @@ void main() {
         greaterThan(json.decode(avant.journal).length),
         reason:
             'A4-T10b : une entrée de journal doit être ajoutée par le repli');
-    expect(svc.journal.any((e) => e.methode == 'regles'), isTrue,
-        reason: 'A4-T10b : l\'entrée doit porter `methode: "regles"` — '
-            'preuve que c\'est bien le repli qui a appris '
+    // ★ RÉ-ANCRAGE §4 (chantier V6) — l'estimateur de production est V6.
+    //   Les mécanismes `_apprendreParGradient`, `_apprendreParDiscipline`
+    //   et le repli `_apprendreReglesBase` ont été SUPPRIMÉS : il ne reste
+    //   qu'UN seul chemin d'apprentissage, et il journalise `methode: "v6"`.
+    //   L'exigence n'est pas abaissée mais RENFORCÉE : on exige nommément
+    //   l'estimateur V6 (et on interdit le retour d'une étiquette morte).
+    expect(svc.journal.any((e) => e.methode == 'v6'), isTrue,
+        reason: 'A4-T10b : l\'entrée doit porter `methode: "v6"` — '
+            'preuve que c\'est bien V6 qui a appris '
             '(méthodes présentes : '
             '${svc.journal.map((e) => e.methode).toSet()})');
+    expect(svc.journal.any((e) => e.methode == 'regles'), isFalse,
+        reason: 'A4-T10b : `methode: "regles"` appartenait au repli supprimé '
+            '(consigne §4). Sa réapparition signalerait une régression');
+    expect(newMethodesApres,
+        containsAll(<String>['v6']),
+        reason: 'A4-T10b : la méthode AJOUTÉE doit être v6. '
+            'Ajoutées : $newMethodesApres');
 
     // ── L'apprentissage est PERSISTÉ, pas seulement en mémoire ───────────
     expect(apres.poidsDisque, isNot(avant.poidsDisque),
