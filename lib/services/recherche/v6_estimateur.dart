@@ -355,19 +355,61 @@ _Derivees _derivees(
 /// Diagonale de l'inverse d'une matrice symétrique définie positive.
 /// Utilise une élimination de Gauss-Jordan sur [info | I] ; les critères
 /// constants produisent une ligne nulle, donc une variance infinie.
+///
+/// ★★ DÉFAUT CORRIGÉ (chantier 56, mesuré) — σ = 1,0 N'ÉTAIT PAS UNE
+///    INCERTITUDE, C'ÉTAIT LA DIAGONALE DE L'IDENTITÉ.
+///    La version précédente, sur un pivot nul, exécutait `continue` SANS
+///    marquer la ligne. Or le membre droit `[info | I]` contient la matrice
+///    identité : pour toute colonne non éliminée, `m[i][n + i]` restait à
+///    **1.0**. La variance publiée valait donc 1,0 ⇒ σ = sqrt(1,0) = 1,0
+///    EXACTEMENT, et `z = θ / 1,0 = θ` — un Wald d'apparence parfaitement
+///    valide pour un coefficient **non identifiable**.
+///    MESURE (corpus colinéaire, 19 colonnes affines du numéro de cheval) :
+///      rang de I(θ̂) = 1/19 ⇒ MATRICE SINGULIÈRE
+///      σ == 1,0 exactement sur 18/19 critères, σ = 15,9 sur le 1er,
+///      0 infini — alors que la réponse correcte est ∞ sur les 19.
+///    TÉMOIN (corpus bien conditionné, rang 19/19) : σ fini 19/19,
+///      JAMAIS 1,0 exact, σ ≈ 0,042. Le défaut ne se manifeste donc que
+///      lorsque l'information est effectivement déficiente — c'est-à-dire
+///      précisément dans le cas où σ doit valoir ∞.
+///    CORRECTIF : les colonnes dont le pivot est NUL sont des directions
+///    non identifiables. On ne les « saute » plus en laissant 1,0 sur la
+///    diagonale — on leu affecte une variance INFINIE, que l'appelant
+///    convertit en σ = ∞ et z = null (jamais 0). Les autres coordonnées,
+///    elles, restent estimables par pivotement : leur variance est celle que
+///    l'élimination a réellement produite.
+///
+///    PORTÉE EXACTE DU CORRECTIF — MESURÉE, PAS ÉLARGIE.
+///    Le seuil reste ABSOLU (1e-300), comme la référence numpy : la fixture
+///    officielle a `lambda_min = -1,49e-14` pour une information ≈ 10², soit
+///    1,5e-16 RELATIF — numpy l'inverse et publie 16 σ finis
+///    (0,059 … 0,419), que Dart reproduit à 5e-13 relatif. Un seuil RELATIF
+///    a été essayé puis REJETÉ : il déclarait cette fixture singulière et
+///    rendait σ infini sur 19/19, en désaccord avec la référence.
+///    Premier correctif essayé puis REJETÉ lui aussi : renvoyer l'infini sur
+///    les n positions dès qu'UN pivot est nul. Trop brutal — sur la fixture,
+///    il annulait `cote` (σ = 0,1146 attendu) alors que seul un autre
+///    critère était concerné. On ne touche donc QUE les coordonnées dont le
+///    pivot est nul.
 List<double> _diagonaleInverse(List<List<double>> a) {
   final int n = a.length;
   final List<List<double>> m = <List<double>>[
     for (int i = 0; i < n; i++)
       <double>[...a[i], for (int j = 0; j < n; j++) i == j ? 1.0 : 0.0],
   ];
+  // Colonnes dont le pivot s'est révélé nul ⇒ variance infinie.
+  final Set<int> nonIdentifiables = <int>{};
   for (int c = 0; c < n; c++) {
     int piv = c;
     for (int r = c + 1; r < n; r++) {
       if (m[r][c].abs() > m[piv][c].abs()) piv = r;
     }
     if (m[piv][c].abs() < 1e-300) {
-      // ligne nulle : critère non identifiable
+      // Direction non identifiable : on la MARQUE. Sans ce marquage, la
+      // diagonale de la matrice identité (membre droit) restait à 1,0 et
+      // produisait σ = 1,0 exactement — mesuré sur 18/19 critères d'un
+      // corpus colinéaire.
+      nonIdentifiables.add(c);
       continue;
     }
     final List<double> tmp = m[c];
@@ -388,7 +430,7 @@ List<double> _diagonaleInverse(List<List<double>> a) {
   }
   final List<double> diag = <double>[];
   for (int i = 0; i < n; i++) {
-    diag.add(m[i][n + i]);
+    diag.add(nonIdentifiables.contains(i) ? double.infinity : m[i][n + i]);
   }
   return diag;
 }

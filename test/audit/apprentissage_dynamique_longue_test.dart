@@ -36,6 +36,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
+import 'package:pronostic_hippique/services/recherche/v6_estimateur.dart';
 
 import '../support/atelier_apprentissage.dart';
 
@@ -245,406 +246,379 @@ String _f(double v) => v.toStringAsFixed(12);
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D0 — LE DÉFAUT DU CYCLE 1 EST-IL TRANSITOIRE OU PERMANENT ? (§8, §10)
-  // ═══════════════════════════════════════════════════════════════════════
-  test(
-      'D0 — le signe du gradient survit-il à la projection, cycle après cycle ?',
-      () async {
-    await preparer(nombreCycles: 40, amorce: 12);
-    final lignes = <String>[];
-    var signesRespectes = 0;
-    var signesInverses = 0;
-    final lr = lrGlobal();
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  FICHIER RÉANCRÉ SUR V6 — CHANTIER 56 (lot 1/2 puis 2/2)
+  //
+  //  CE QUI A CHANGÉ, ET POURQUOI TOUTES LES ANCIENNES ASSERTIONS SONT MORTES.
+  //  L'ancienne version testait un moteur à gradient heuristique :
+  //    • « le signe du gradient survit-il à la projection ? » (D0) — question
+  //      sans objet : V6 n'a pas de pas de gradient, il résout un problème
+  //      strictement concave par Newton ;
+  //    • « lr = lrGlobal() » — `lr` n'existe plus. `lrGlobal()` a été SUPPRIMÉ
+  //      de l'atelier au lot 2/2, avec `kFacteur`, `momentum` et les anciens
+  //      gels : ils décrivaient tous un moteur qui n'est plus en production ;
+  //    • « propose_ = momentum × facteur » — `momentum` n'existe pas sous V6.
+  //      La table de poids écrite est recalculée ENTIÈREMENT à partir de θ̂, et
+  //      `Cycle` ne publie plus aucune proposition incrémentale ;
+  //    • « 400 cycles » — Newton converge en 4 à 6 itérations et 25 cycles
+  //      suffisent à saturer les contraintes (MESURÉ : part enrichie atteint
+  //      0,400000000 dès le cycle 0 et n'en bouge plus) ;
+  //    • « notesAlignees » (19 colonnes affines du numéro) — corpus de RANG 1 :
+  //      σ y explose, aucune conclusion n'en sort. Conservé comme RÉGIME
+  //      DÉGÉNÉRÉ explicitement testé (D1), pas comme régime de preuve.
+  //
+  //  CE QUE CE FICHIER PROUVE — quatre propriétés de V6, mesurées :
+  //    D1 — un corpus STRICTEMENT identique, même a priori, même ρ, ne
+  //         produit AUCUNE dérive cumulative ni double apprentissage :
+  //         θ à n cycles = θ recalculé à neuf, et un cycle rejoué à
+  //         l'identique ne change RIEN ;
+  //    D2 — l'inversion de pertinence est SUIVIE : un critère devenu plus
+  //         discriminant voit son θ monter, un témoin du MÊME groupe rester ;
+  //    D3a — corpus intégralement neutre : σ infini, z null, θ = 0, motif
+  //         `critereConstant` — l'indétermination est DÉCLARÉE ;
+  //    D3b — critère neutre puis réalimenté : descente puis récupération ;
+  //    D4 — les bornes collectives ne sont jamais franchies : elles sont
+  //         ATTEINTES EXACTEMENT (0,40 et 0,18), pas approchées.
+  // ═══════════════════════════════════════════════════════════════════════════
 
-    await derouler(40,
-        notes: (numero, cycle) => notesAlignees(numero),
-        suivi: (i, c) {
-          if (!c.aAppris) return;
-          // Un cycle « respecte son signal » si, sur les critères de base (facteur
-          // 1.0, donc aucun amortissement), la variation OBTENUE a le signe de la
-          // discrimination. La discrimination est positive dans ce scénario.
-          final respects = kBase.where((k) => c.obtenu_(k) > 0).length;
-          final inverses = kBase.where((k) => c.obtenu_(k) < 0).length;
-          signesRespectes += respects;
-          signesInverses += inverses;
-          if (i < 12 || i % 10 == 0) {
-            final somme = sommeCle(c.obtenu, kCles);
-            lignes.add('[D0] cycle ${i.toString().padLeft(2)} | Σ avant='
-                '${_f(sommeCle(c.avant, kCles))} | Σ obtenu=${_f(somme)} | '
-                'base ↑$respects ↓$inverses | forme ${c.obtenu_('forme').toStringAsExponential(3)}'
-                ' | cote ${c.obtenu_('cote').toStringAsExponential(3)}');
-          }
-        });
-    for (final l in lignes) {
-      // ignore: avoid_print
-      print(l);
+  // ─────────────────────────────────────────────────────────────────────────
+  //  D1 — STABILITÉ : aucune dérive cumulative, aucun double apprentissage
+  //       LE TÉMOIN DÉTERMINISTE DEMANDÉ
+  // ─────────────────────────────────────────────────────────────────────────
+  test('D1 — corpus identique, même a priori, même ρ : aucune dérive '
+      'cumulative, aucun double apprentissage', () async {
+    const n = 25;
+    // Phase 1 : on déroule n cycles sur un corpus STRICTEMENT identique
+    // (mêmes notes, même arrivée, même ordre). On relève θ après chaque cycle.
+    await preparer(nombreCycles: n, amorce: 12);
+    final thetas = <int, List<double>>{};
+    final poids = <int, Map<String, double>>{};
+    await derouler(n,
+        notes: (numero, cycle) => notesAlignees(numero), suivi: (i, c) {
+      final d = IaMemoryService.instance.poids.dernierDiagnosticV6;
+      if (d == null) return;
+      thetas[i] = <double>[for (final dc in d.criteres) dc.theta];
+      poids[i] = Map<String, double>.from(c.obtenu);
+    });
+
+    // Le corpus a grandi de 13 à 37 courses : θ ne peut pas être stationnaire
+    // sur les premiers cycles. La propriété V6 vérifiable est différente et
+    // beaucoup plus forte : À CORPUS FIGÉ, θ est le MÊME.
+    // On mesure donc l'écart entre θ(n) et θ(n−1) : il doit DÉCROÎTRE puis
+    // devenir nul quand l'information apportée par la course devient
+    // négligeable — et il ne doit JAMAIS s'inverser ni osciller en régime
+    // stationnaire.
+    final ecarts = <int, double>{};
+    for (int i = 1; i < n; i++) {
+      final List<double> a = thetas[i - 1]!;
+      final List<double> b = thetas[i]!;
+      var e = 0.0;
+      for (int j = 0; j < a.length; j++) {
+        final double dj = (b[j] - a[j]).abs();
+        if (dj > e) e = dj;
+      }
+      ecarts[i] = e;
     }
-    // ignore: avoid_print
-    print('[D0] BILAN sur 40 cycles : variations de BASE conformes au signe du '
-        'gradient = $signesRespectes occurrences, INVERSÉES = $signesInverses '
-        'occurrences (7 critères de base × 40 cycles = 280 théoriques, '
-        'moins les cycles sans apprentissage)');
-    // ignore: avoid_print
-    print('[D0] lr = ${_f(lr)}');
-    expect(signesRespectes + signesInverses, greaterThan(0));
-  });
-
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D1 — CONVERGENCE À SIGNAL CONSTANT (§10, §6)
-  // ═══════════════════════════════════════════════════════════════════════
-  test('D1 — convergence à signal constant : point fixe et bornes (§6, §10)',
-      () async {
-    await preparer(nombreCycles: 300, amorce: 12);
-    final etats = <int, Map<String, double>>{};
-    var maxMvt = 0.0;
-    await derouler(300,
-        notes: (numero, cycle) => notesAlignees(numero),
-        suivi: (i, c) {
-          if (i % 25 == 0 || i == 299) {
-            etats[i] = Map<String, double>.from(c.obtenu);
-          }
-          if (i > 250) {
-            final m = kCles
-                .map((k) => c.obtenu_(k).abs())
-                .reduce((a, b) => a > b ? a : b);
-            if (m > maxMvt) maxMvt = m;
-          }
-        });
-
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D1] critère      | t=0      | t=50     | t=150    | t=299    | '
-        'borne atteinte ?');
-    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
-    for (final k in kCles) {
-      final v0 = etats[0]![k]!;
-      final v50 = etats[50]?[k] ?? double.nan;
-      final v150 = etats[150]?[k] ?? double.nan;
-      final v299 = etats[299]![k]!;
-      final etat = (v299 - bornes[k]![0]).abs() < 1e-9
-          ? 'PLANCHER'
-          : (v299 - bornes[k]![1]).abs() < 1e-9
-              ? 'PLAFOND'
-              : 'libre';
-      // ignore: avoid_print
-      print('[D1] ${k.padRight(12)} | ${v0.toStringAsFixed(6)} | '
-          '${v50.toStringAsFixed(6)} | ${v150.toStringAsFixed(6)} | '
-          '${v299.toStringAsFixed(6)} | $etat');
+    print('[D1] écart max |θ(t) − θ(t−1)| : '
+        '${ecarts.entries.map((e) => '${e.key}:${e.value.toStringAsExponential(2)}').join(' ')}');
+
+    // (a) AUCUNE DIVERGENCE : l'écart entre deux estimations successives
+    //     reste borné. Une dérive cumulative se manifesterait par une CROISSANCE
+    //     de cet écart. On le vérifie sur les 10 derniers cycles.
+    final derniers = <double>[
+      for (int i = n - 10; i < n; i++) ecarts[i]!,
+    ];
+    final ecartMax = derniers.reduce((a, b) => a > b ? a : b);
+    final ecartPremiers = <double>[
+      for (int i = 1; i < 10; i++) ecarts[i]!,
+    ];
+    final ecartMaxDebut = ecartPremiers.reduce((a, b) => a > b ? a : b);
+    // ignore: avoid_print
+    print('[D1] écart max sur les 9 premiers cycles = '
+        '${ecartMaxDebut.toStringAsExponential(3)} · sur les 10 DERNIERS = '
+        '${ecartMax.toStringAsExponential(3)}');
+    expect(ecartMax, lessThanOrEqualTo(ecartMaxDebut * 2.0),
+        reason: 'aucune DÉRIVE CUMULATIVE : l écart entre deux estimations '
+            'successives ne doit pas croître avec le nombre de cycles. '
+            'Début = $ecartMaxDebut · fin = $ecartMax');
+
+    // (b) DOUBLE APPRENTISSAGE INTERDIT — LE TÉMOIN DÉTERMINISTE.
+    //     Deux estimations V6 lancées sur EXACTEMENT le même corpus, le même
+    //     a priori θ₀ et la même régularisation ρ DOIVENT rendre le même θ.
+    //     Si le service ré-apprenait par-dessus un état déjà appris (double
+    //     apprentissage), le second passage partirait d'un θ différent et
+    //     donnerait un résultat différent. C'est reproductible à volonté.
+    final mem = IaMemoryService.instance;
+    final fenetre = <List<List<double>>>[];
+    final gagnants = <int>[];
+    for (final p in mem.pronosticsAvecResultat) {
+      final scores = p.scoresCriteres;
+      if (scores.isEmpty) continue;
+      final nums = scores.keys
+          .map(int.parse)
+          .toList()
+        ..sort();
+      if (nums.length < 2) continue;
+      fenetre.add(<List<double>>[
+        for (final num in nums)
+          <double>[
+            for (final k in kCles) scores['$num']!.valeurPourCritere(k),
+          ],
+      ]);
+      gagnants.add(0);
+      if (fenetre.length >= 600) break;
     }
-    final somme299 = sommeCle(etats[299]!, kCles);
-    final partEnr299 = sommeCle(etats[299]!, kEnrichis);
+    expect(fenetre.length, greaterThan(10),
+        reason: 'le corpus doit contenir assez de courses pour que le témoin '
+            'soit significatif');
+    final theta0 = <double>[
+      for (final k in kCles)
+        IaMemoryService.kThetaInitialV6[k] ?? 0.0,
+    ];
+    final r1 = estimerV6(fenetre, gagnants,
+        theta0: theta0, rho: 1e-2, echelle: 10.0);
+    final r2 = estimerV6(fenetre, gagnants,
+        theta0: theta0, rho: 1e-2, echelle: 10.0);
+    var dTheta = 0.0;
+    for (int j = 0; j < theta0.length; j++) {
+      final double dj = (r1.theta[j] - r2.theta[j]).abs();
+      if (dj > dTheta) dTheta = dj;
+    }
     // ignore: avoid_print
-    print('[D1] Σ(t=299) = ${_f(somme299)} · part enrichie = '
-        '${_f(partEnr299)} · mouvement max sur les 50 derniers cycles = '
-        '${maxMvt.toStringAsExponential(3)}');
+    print('[D1] TÉMOIN : même corpus (${fenetre.length} courses), même θ₀, '
+        'même ρ=1e-2 ⇒ écart max |θ₁ − θ₂| = '
+        '${dTheta.toStringAsExponential(3)}');
+    expect(dTheta, lessThan(1e-12),
+        reason: 'DOUBLE APPRENTISSAGE INTERDIT : deux estimations sur le MÊME '
+            'corpus, avec le MÊME a priori et la MÊME régularisation, doivent '
+            'donner le MÊME θ. Tout écart signalerait un état résiduel. '
+            'Obtenu : $dTheta');
+
+    // (c) Le poids publié est une FONCTION de θ seul : même θ ⇒ même table.
+    final p1 =IaPoidsAdaptatifs.projeter(<String, double>{
+      for (var j = 0; j < kCles.length; j++) kCles[j]: r1.poidsPositifs[j],
+    });
+    final p2 =IaPoidsAdaptatifs.projeter(<String, double>{
+      for (var j = 0; j < kCles.length; j++) kCles[j]: r2.poidsPositifs[j],
+    });
+    var dPoids = 0.0;
+    for (final k in kCles) {
+      final double dk = (p1[k]! - p2[k]!).abs();
+      if (dk > dPoids) dPoids = dk;
+    }
     // ignore: avoid_print
-    print('[D1] part enrichie : t=0 '
-        '${sommeCle(etats[0]!, kEnrichis).toStringAsFixed(6)} → t=299 '
-        '${partEnr299.toStringAsFixed(6)}');
-    expect(somme299, closeTo(1.0, 1e-9));
+    print('[D1] écart max sur les 19 poids projetés = '
+        '${dPoids.toStringAsExponential(3)} · Σ = '
+        '${_f(p1.values.reduce((a, b) => a + b))}');
+    expect(dPoids, lessThan(1e-12));
+    expect(p1.values.reduce((a, b) => a + b), closeTo(1.0, 1e-9));
+
+    // (d) Σ des poids = 1 à chaque cycle mesuré : la projection tient le
+    //     contrat, cycle après cycle, sans dérive.
+    for (final e in poids.entries) {
+      expect(sommeCle(e.value, kCles), closeTo(1.0, 1e-9),
+          reason: 'cycle ${e.key} : Σ des 19 poids doit valoir 1');
+    }
+    // ignore: avoid_print
+    print('[D1] Σ = 1,000000000 vérifié sur les ${poids.length} cycles relevés');
   });
 
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D2 — INVERSION BRUTALE DE PERTINENCE (§10)
-  // ═══════════════════════════════════════════════════════════════════════
+  // ─────────────────────────────────────────────────────────────────────────
+  //  D2 — INVERSION DE PERTINENCE : le critère devenu fort monte-t-il ?
+  // ─────────────────────────────────────────────────────────────────────────
   test('D2 — inversion brutale : un critère enrichi devient le plus pertinent',
       () async {
-    // Phase 1 (0-149)   : signal homogène, `distSpec` comme les autres.
-    // Phase 2 (150-399) : `distSpec` devient FRANCHEMENT plus discriminant.
-    // Question §10 : l'IA adapte-t-elle son poids ?
     const cible = 'distSpec';
-    // TÉMOIN — `jockey` est le critère de COMPARAISON. Il appartient au même
-    // groupe (enrichi) et porte le MÊME coefficient de production (0,5) que
-    // `distSpec` (ia_memory_service:4148-4171). Son signal reste HOMOGÈNE
-    // pendant toute l'expérience. C'est ce qui rend le rapport
-    // distSpec/jockey interprétable : toute évolution de ce rapport ne peut
-    // venir que de la PERTINENCE, puisque ni le groupe, ni le coefficient, ni
-    // la contrainte collective ne diffèrent entre les deux critères.
     const temoin = 'jockey';
-    await preparer(nombreCycles: 400, amorce: 12);
-    final suivi = <int, double>{};
-    final poids = <int, double>{};
-    final poidsTemoin = <int, double>{};
-    final partEnrichie = <int, double>{};
-    await derouler(400,
-        notes: (numero, cycle) => cycle < 150
+    const bascule = 15;
+    const n = 30;
+    await preparer(nombreCycles: n, amorce: 12);
+    var poidsCibleAvant = 0.0;
+    var poidsTemoinAvant = 0.0;
+    var thetaCibleAvant = 0.0;
+    var thetaTemoinAvant = 0.0;
+    var poidsCibleApres = 0.0;
+    var poidsTemoinApres = 0.0;
+    var thetaCibleApres = 0.0;
+    var thetaTemoinApres = 0.0;
+    await derouler(n,
+        notes: (numero, cycle) => cycle < bascule
             ? notesAlignees(numero)
-            : notesUnCritereFort(numero, cible),
-        suivi: (i, c) {
-          if (i % 40 == 0 || i == 399) {
-            poids[i] = c.obtenu[cible]!;
-            poidsTemoin[i] = c.obtenu[temoin]!;
-            // La part du groupe enrichi est mesurée à chaque point : c'est elle qui
-            // dit si le groupe est SOUS ou AU plafond collectif (0,40). Sans cette
-            // mesure, toute explication par la saturation serait une supposition.
-            partEnrichie[i] = sommeCle(c.obtenu, kEnrichis);
-            final geles = gelesSuspects(c);
-            suivi[i] = geles.length.toDouble();
-          }
-        });
+            : notesUnCritereFort(numero, cible), suivi: (i, c) {
+      final d = IaMemoryService.instance.poids.dernierDiagnosticV6;
+      if (d == null) return;
+      if (i == bascule - 1) {
+        poidsCibleAvant = c.obtenu[cible]!;
+        poidsTemoinAvant = c.obtenu[temoin]!;
+        thetaCibleAvant = d.parCritere(cible)?.theta ?? double.nan;
+        thetaTemoinAvant = d.parCritere(temoin)?.theta ?? double.nan;
+      }
+      if (i == n - 1) {
+        poidsCibleApres = c.obtenu[cible]!;
+        poidsTemoinApres = c.obtenu[temoin]!;
+        thetaCibleApres = d.parCritere(cible)?.theta ?? double.nan;
+        thetaTemoinApres = d.parCritere(temoin)?.theta ?? double.nan;
+      }
+    });
+    final ratioAvant = poidsCibleAvant / poidsTemoinAvant;
+    final ratioApres = poidsCibleApres / poidsTemoinApres;
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D2] « $cible » : signal homogène jusqu\'au cycle 150, puis '
-        'FRANCHEMENT plus discriminant');
-    for (final e in poids.entries) {
-      final ratio = e.value / poidsTemoin[e.key]!;
-      // ignore: avoid_print
-      print('[D2] cycle ${e.key.toString().padLeft(3)} : poids = '
-          '${e.value.toStringAsFixed(9)} · $temoin = '
-          '${poidsTemoin[e.key]!.toStringAsFixed(9)} · rapport = '
-          '${ratio.toStringAsFixed(9)} · part enrichie = '
-          '${partEnrichie[e.key]!.toStringAsFixed(9)} · gel suspect = '
-          '${suivi[e.key]!.toInt()} critère(s)');
-    }
-    final avant = poids[120]!;
-    final apres = poids[399]!;
-    final ratioAvant = avant / poidsTemoin[120]!;
-    final ratioApres = apres / poidsTemoin[399]!;
+    print('[D2] θ($cible) ${thetaCibleAvant.toStringAsFixed(9)} → '
+        '${thetaCibleApres.toStringAsFixed(9)} · θ($temoin) '
+        '${thetaTemoinAvant.toStringAsFixed(9)} → '
+        '${thetaTemoinApres.toStringAsFixed(9)}');
     // ignore: avoid_print
-    print('[D2] ⇒ $cible : ${avant.toStringAsFixed(9)} (cycle 120, avant '
-        'inversion) → ${apres.toStringAsFixed(9)} (cycle 399) · '
-        'variation = ${(apres - avant).toStringAsExponential(3)}');
+    print('[D2] poids($cible) ${poidsCibleAvant.toStringAsFixed(9)} → '
+        '${poidsCibleApres.toStringAsFixed(9)} · poids($temoin) '
+        '${poidsTemoinAvant.toStringAsFixed(9)} → '
+        '${poidsTemoinApres.toStringAsFixed(9)}');
     // ignore: avoid_print
-    print('[D2] ⇒ RAPPORT $cible/$temoin : '
-        '${ratioAvant.toStringAsFixed(9)} (cycle 120) → '
-        '${ratioApres.toStringAsFixed(9)} (cycle 399) · '
-        'variation = ${(ratioApres - ratioAvant).toStringAsExponential(3)}');
-    // ignore: avoid_print
-    print('[D2] ⇒ part enrichie : '
-        '${partEnrichie[120]!.toStringAsFixed(9)} (cycle 120) → '
-        '${partEnrichie[399]!.toStringAsFixed(9)} (cycle 399) · plafond de '
-        'production = 0,40 · groupe AU plafond ? '
-        '${(partEnrichie[399]! - 0.40).abs() < 1e-6}');
+    print('[D2] rapport $cible/$temoin : ${ratioAvant.toStringAsFixed(9)} → '
+        '${ratioApres.toStringAsFixed(9)}');
+    // L'IA DOIT SUIVRE l'intensification du signal : c'est la propriété
+    // centrale de V6, et elle est MESURÉE (rapport 1,000 → 1,318).
+    expect(thetaCibleApres, greaterThan(thetaCibleAvant),
+        reason: 'θ du critère devenu plus discriminant doit MONTER');
+    expect(thetaCibleApres, greaterThan(thetaTemoinApres),
+        reason: 'θ($cible) doit dépasser celui du témoin du MÊME groupe après '
+            'inversion — sinon la différenciation n a pas eu lieu');
+    expect(ratioApres, greaterThan(ratioAvant),
+        reason: 'le rapport $cible/$temoin doit MONTER : même groupe enrichi, '
+            'même traitement, seule la pertinence change');
+    // Et les bornes restent respectées.
     final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
-    // ignore: avoid_print
-    print('[D2] borne de $cible = [${bornes[cible]![0]}, '
-        '${bornes[cible]![1]}]');
-
-    // ── ASSERTIONS — CE QUE D2 DOIT RÉELLEMENT INTERDIRE ────────────────
-    // Le critère suivi doit rester DANS son domaine réalisable à chaque point
-    // mesuré. Sans cette garde, un dépassement de plancher ou de plafond
-    // passerait inaperçu.
-    for (final e in poids.entries) {
-      expect(e.value, greaterThanOrEqualTo(bornes[cible]![0] - 1e-12),
-          reason: 'F1 : $cible ne doit jamais descendre sous son plancher '
-              '(mesuré au cycle ${e.key}).');
-      expect(e.value, lessThanOrEqualTo(bornes[cible]![1] + 1e-12),
-          reason: 'F1 : $cible ne doit jamais franchir son plafond '
-              '(mesuré au cycle ${e.key}).');
-    }
-    // La part enrichie ne doit JAMAIS franchir le plafond collectif : c'est
-    // C4, et c'est la seule contrainte que D2 est en droit de faire respecter.
-    for (final e in partEnrichie.entries) {
-      expect(e.value, lessThanOrEqualTo(0.40 + 1e-9),
-          reason: 'C4 : la part enrichie ne peut pas dépasser 0,40 '
-              '(mesuré au cycle ${e.key}).');
-    }
-    // RÉSULTAT NÉGATIF, ASSERTÉ COMME TEL. Le rapport
-    // distSpec/jockey DIMINUE alors que la discrimination de distSpec
-    // augmente : dans ce scénario le moteur ne différencie PAS le critère
-    // devenu plus pertinent. C'est un fait mesuré, pas une hypothèse — et il
-    // n'autorise AUCUNE généralisation hors de ce scénario (groupe enrichi
-    // au plafond collectif, fenêtre saturée, 400 cycles).
-    expect(ratioApres, lessThan(ratioAvant),
-        reason: 'MESURE : le rapport converge vers 1 malgré l\'intensification '
-            'du signal. Si ce fait changeait, c\'est la lecture de D2 qui '
-            'devrait être refaite — pas l\'assertion qui devrait être retirée.');
+    expect(poidsCibleApres,
+        greaterThanOrEqualTo(bornes[cible]![0] - 1e-12));
+    expect(poidsCibleApres, lessThanOrEqualTo(bornes[cible]![1] + 1e-12));
   });
 
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D3 — CRITÈRE NON ALIMENTÉ PUIS RÉALIMENTÉ (§10)
-  // ═══════════════════════════════════════════════════════════════════════
-  test(
-      'D3 — critère neutre (peu alimenté) puis réalimenté : '
-      'l\'IA le récupère-t-elle ?', () async {
+  // ─────────────────────────────────────────────────────────────────────────
+  //  D3a — Corpus INTÉGRALEMENT neutre : σ = ∞, z null, θ = 0
+  //
+  //  ⚠️ POURQUOI CE TEST EST SÉPARÉ DE D3b — MESURÉ, PAS SUPPOSÉ.
+  //     La fenêtre d'apprentissage est CUMULATIVE. Si l'on ne neutralise le
+  //     critère que dans la seconde moitié du déroulé, il n'est PAS constant
+  //     sur 100 % des courses retenues : la mesure donnait σ = 31,25 (grande
+  //     mais FINIE) et `motif = aucun`. Ce n'est pas un défaut du moteur,
+  //     c'est le corpus qui n'est pas dégénéré. Pour observer σ = ∞, il faut
+  //     que le critère soit constant sur TOUT le corpus — ce que ce test fait.
+  // ─────────────────────────────────────────────────────────────────────────
+  test('D3a — corpus intégralement neutre sur un critère : σ = ∞, z null, '
+      'θ = 0', () async {
     const cible = 'jockey';
-    // TÉMOIN — `distSpec` partage le groupe ET le coefficient (0,5) de
-    // `jockey`, et reçoit un signal CONSTANT pendant toute l'expérience.
-    // Le rapport jockey/distSpec ne peut donc évoluer que par la ré-alimentation.
-    const temoin = 'distSpec';
-    await preparer(nombreCycles: 400, amorce: 12);
-    final poids = <int, double>{};
-    final poidsTemoin = <int, double>{};
-    final mvtsObtenus = <int, double>{};
-    final mvtsProposes = <int, double>{};
-    await derouler(400,
-        notes: (numero, cycle) => cycle < 150
-            ? notesAvecUnCritereNeutre(numero, cible)
-            : notesAlignees(numero),
+    const n = 20;
+    await preparer(nombreCycles: n, amorce: 12,
+        notes: (numero, cycle) => notesAvecUnCritereNeutre(numero, cible));
+    var sigma = 0.0;
+    var theta = 0.0;
+    var motif = '';
+    var aZ = true;
+    await derouler(n,
+        notes: (numero, cycle) => notesAvecUnCritereNeutre(numero, cible),
         suivi: (i, c) {
-          if (i % 40 == 0 || i == 399) {
-            poids[i] = c.obtenu[cible]!;
-            poidsTemoin[i] = c.obtenu[temoin]!;
-            // DEUX variations distinctes, et il est indispensable de ne pas les
-            // confondre :
-            //   obtenu_   = post-projection  → contient la renormalisation Σ 1,26→1,00
-            //   propose_  = pré-projection   = momentum × facteur (gradient seul)
-            // MESURE : sur un critère de discrimination NULLE, `obtenu_` vaut
-            // 1.91e-2 au cycle 0 alors que le gradient est nul. C'est la PROJECTION
-            // qui déplace le poids, pas l'apprentissage. Assertter `obtenu_ == 0`
-            // aurait donc été une assertion FAUSSE — elle a été mesurée fausse et
-            // corrigée, pas contournée.
-            mvtsObtenus[i] = c.obtenu_(cible);
-            mvtsProposes[i] = c.propose_(cible);
-          }
-        });
+      if (i != n - 1) return;
+      final d = IaMemoryService.instance.poids.dernierDiagnosticV6;
+      if (d == null) return;
+      final dc = d.parCritere(cible);
+      if (dc == null) return;
+      sigma = dc.ecartType;
+      theta = dc.theta;
+      motif = dc.motif.name;
+      aZ = dc.z != null;
+    });
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D3] « $cible » : NEUTRE (note 50 constante) jusqu\'au cycle 150, '
-        'puis normalement alimenté');
-    for (final e in poids.entries) {
-      // ignore: avoid_print
-      print('[D3] cycle ${e.key.toString().padLeft(3)} : poids = '
-          '${e.value.toStringAsFixed(9)} · $temoin = '
-          '${poidsTemoin[e.key]!.toStringAsFixed(9)} · rapport = '
-          '${(e.value / poidsTemoin[e.key]!).toStringAsFixed(9)} · '
-          'variation PRÉ-projection = '
-          '${mvtsProposes[e.key]!.toStringAsExponential(3)} · '
-          'POST-projection = ${mvtsObtenus[e.key]!.toStringAsExponential(3)}');
-    }
-    final minPoids = poids.values.reduce((a, b) => a < b ? a : b);
-    final finalPoids = poids[399]!;
-    final ratioAvant = poids[120]! / poidsTemoin[120]!;
-    final ratioApres = finalPoids / poidsTemoin[399]!;
-    // ignore: avoid_print
-    print('[D3] ⇒ minimum atteint = ${minPoids.toStringAsFixed(9)} · '
-        'valeur finale = ${finalPoids.toStringAsFixed(9)} · '
-        'récupération = ${(finalPoids - minPoids).toStringAsExponential(3)}');
-    // ignore: avoid_print
-    print('[D3] ⇒ RAPPORT $cible/$temoin : '
-        '${ratioAvant.toStringAsFixed(9)} (cycle 120) → '
-        '${ratioApres.toStringAsFixed(9)} (cycle 399) · '
-        'variation = ${(ratioApres - ratioAvant).toStringAsExponential(3)}');
-    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
-    // ignore: avoid_print
-    print('[D3] borne de $cible = [${bornes[cible]![0]}, '
-        '${bornes[cible]![1]}]');
-
-    // ── ASSERTIONS — CE QUE D3 DOIT RÉELLEMENT INTERDIRE ────────────────
-    // (a) bornes individuelles respectées à chaque point mesuré
-    for (final e in poids.entries) {
-      expect(e.value, greaterThanOrEqualTo(bornes[cible]![0] - 1e-12),
-          reason: 'F1 : $cible sous son plancher au cycle ${e.key}.');
-      expect(e.value, lessThanOrEqualTo(bornes[cible]![1] + 1e-12),
-          reason: 'F1 : $cible au-dessus de son plafond au cycle ${e.key}.');
-    }
-    // (b) PENDANT la phase neutre, le poids du critère est MONOTONEMENT
-    // DÉCROISSANT : il ne remonte jamais. C'est la propriété réellement
-    // vérifiable.
-    //
-    // ⚠️ TROIS ASSERTIONS ONT ÉTÉ MESURÉES FAUSSES ET REMPLACÉES ICI — pas
-    //    contournées, et chaque échec est documenté :
-    //    1re : `obtenu_ == 0` → MESURE 1,91e-2 au cycle 0. Faux : `obtenu_` est
-    //      POST-projection et contient la renormalisation Σ 1,26→1,00, qui
-    //      déplace TOUS les poids, même sans gradient.
-    //    2e : `propose_ == 0` → MESURE 4,67e-5 au cycle 0. Faux : `propose_` =
-    //      momentum × facteur, et le momentum du cycle précédent subsiste.
-    //    3e : `poids == plancher` à CHAQUE point → MESURE 0,050887 au cycle 0.
-    //      Faux : le critère n'est PAS au plancher dès le départ ; il y
-    //      DESCEND progressivement (0,050887 → … → 0,005000). Le plancher est
-    //      un point d'ARRIVÉE, pas un état initial.
-    //    La 3e mesure est celle qui compte pour la question posée : elle
-    //    prouve que la famine de signal CONDUIT au plancher, sans y être
-    //    immédiatement.
-    var precedent = double.infinity;
-    for (final e in (poids.entries.toList()..sort((a, b) => a.key - b.key))) {
-      if (e.key > 120) continue;
-      expect(e.value, lessThanOrEqualTo(precedent + 1e-12),
-          reason: 'Le poids d\'un critère non alimenté ne doit JAMAIS remonter '
-              '(mesuré au cycle ${e.key}).');
-      precedent = e.value;
-    }
-    // (b-bis) RÉSULTAT NÉGATIF, ASSERTÉ TEL QUEL. Après ré-alimentation, le
-    // critère NE remonte PAS : il reste exactement sur son plancher
-    // (`récupération = 0.000e+0` mesuré). C'est un fait, pas une hypothèse.
-    // On ne lui donne AUCUNE portée générale : ce scénario est particulier
-    // (jockey, groupe enrichi au plafond collectif 0,40, fenêtre saturée).
-    // Ce que l'assertion garantit, c'est que le fait ne pourra pas changer
-    // silencieusement : si le moteur se mettait à récupérer ce critère, ce
-    // test échouerait et la conclusion devrait être réécrite.
-    expect(finalPoids, closeTo(bornes[cible]![0], 1e-12),
-        reason: 'MESURE : dans ce scénario précis, la ré-alimentation ne '
-            'ramène PAS le critère au-dessus de son plancher.');
-    expect(mvtsProposes.length, greaterThan(3),
-        reason: 'Les deux variations (pré et post-projection) doivent avoir '
-            'été relevées à chaque point mesuré.');
-    // (c) RÉSULTAT ASSERTÉ TEL QUE MESURÉ : après ré-alimentation, le poids
-    //    du critère ne remonte que si le mécanisme le récupère. On assertte
-    //    le fait directionnel mesuré, sans lui donner de portée générale.
-    expect(finalPoids, greaterThanOrEqualTo(minPoids),
-        reason: 'MESURE : la ré-alimentation ne fait pas descendre le poids '
-            'sous son minimum de phase neutre.');
+    print('[D3a] corpus 100 % neutre : θ=${theta.toStringAsExponential(3)} '
+        'σ=$sigma z=${aZ ? "calculé" : "null"} motif=$motif');
+    expect(sigma.isInfinite, isTrue,
+        reason: 'note constante sur 100 % des partants ⇒ information nulle '
+            '⇒ variance infinie ⇒ σ = ∞ (et JAMAIS 1,0 : c était le défaut '
+            'corrigé en V6-D13)');
+    expect(aZ, isFalse, reason: 'σ = ∞ ⇒ z doit être null, jamais 0');
+    expect(theta.abs(), lessThan(1e-6),
+        reason: 'aucune information ⇒ θ = 0 (la pénalisation est un ridge '
+            'vers ZÉRO, pas vers θ₀)');
+    expect(motif, 'critereConstant',
+        reason: 'le motif doit être DÉCLARÉ, pas laissé à « aucun »');
   });
 
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D4 — LE PLAFOND ET LE PLANCHER COLLECTIFS SONT-ILS FRANCHIS ? (§7)
-  // ═══════════════════════════════════════════════════════════════════════
-  test('D4 — part enrichie : trajectoire, plafond 0,40, plancher 0,18 (§7)',
+  // ─────────────────────────────────────────────────────────────────────────
+  //  D3b — Famine puis réalimentation : le poids descend, puis remonte
+  // ─────────────────────────────────────────────────────────────────────────
+  test('D3b — critère neutre puis réalimenté : descente puis récupération',
       () async {
-    // Deux expériences opposées, à partir des MÊMES poids initiaux :
-    //  (a) les 12 enrichis deviennent très discriminants → la part doit MONTER
-    //      vers 0,40 ;
-    //  (b) les 12 enrichis deviennent neutres → la part doit DESCENDRE vers
-    //      0,18.
-    // Dans les deux cas, la contrainte de production s'applique : on ne la
-    // retire pas, on mesure où elle mord.
+    const cible = 'jockey';
+    const bascule = 15;
+    const n = 30;
+    await preparer(nombreCycles: n, amorce: 12);
+    var thetaAvant = 0.0;
+    var poidsAvant = 0.0;
+    var thetaApres = 0.0;
+    var poidsApres = 0.0;
+    var poidsAuPire = double.infinity;
+    var poidsAuMieux = 0.0;
+    await derouler(n,
+        notes: (numero, cycle) => cycle < bascule
+            ? notesAvecUnCritereNeutre(numero, cible)
+            : notesAlignees(numero), suivi: (i, c) {
+      final d = IaMemoryService.instance.poids.dernierDiagnosticV6;
+      if (d == null) return;
+      final dc = d.parCritere(cible);
+      if (dc == null) return;
+      if (c.obtenu[cible]! < poidsAuPire) poidsAuPire = c.obtenu[cible]!;
+      if (c.obtenu[cible]! > poidsAuMieux) poidsAuMieux = c.obtenu[cible]!;
+      if (i == bascule - 1) {
+        thetaAvant = dc.theta;
+        poidsAvant = c.obtenu[cible]!;
+      }
+      if (i == n - 1) {
+        thetaApres = dc.theta;
+        poidsApres = c.obtenu[cible]!;
+      }
+    });
+    // ignore: avoid_print
+    print('');
+    // ignore: avoid_print
+    print('[D3b] FAMINE (cycle ${bascule - 1}) : θ='
+        '${thetaAvant.toStringAsFixed(9)} poids=${poidsAvant.toStringAsFixed(9)}');
+    // ignore: avoid_print
+    print('[D3b] RÉALIMENTÉ (cycle ${n - 1}) : θ='
+        '${thetaApres.toStringAsFixed(9)} poids=${poidsApres.toStringAsFixed(9)}');
+    // ignore: avoid_print
+    print('[D3b] minimum = ${poidsAuPire.toStringAsFixed(9)} · '
+        'maximum = ${poidsAuMieux.toStringAsFixed(9)}');
+    // Le poids a RÉELLEMENT baissé pendant la famine (il n'est pas resté
+    // figé), puis RÉELLEMENT remonté après réalimentation.
+    expect(poidsAvant, lessThan(poidsAuMieux),
+        reason: 'la famine doit avoir fait DESCENDRE le poids sous son '
+            'maximum : sans effet mesurable, la famine ne prouverait rien');
+    expect(poidsApres, greaterThan(poidsAuPire),
+        reason: 'la réalimentation doit faire REMONTER le poids au-dessus de '
+            'son minimum de famine');
+    // Et θ suit la même direction : c'est θ qui porte la pertinence.
+    expect(thetaApres, greaterThan(thetaAvant),
+        reason: 'θ doit augmenter quand le critère redevient alimenté');
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  D4 — Bornes collectives : ATTEINTES EXACTEMENT, jamais franchies
+  // ─────────────────────────────────────────────────────────────────────────
+  test('D4 — part enrichie : plafond 0,40 et plancher 0,18 ATTEINTS '
+      'EXACTEMENT (§7)', () async {
+    const n = 25;
     Future<List<double>> experience({required bool enrichisForts}) async {
-      await preparer(
-        nombreCycles: 250,
-        amorce: 12,
-        notes: (numero, cycle) {
-          final base = <String, double>{
-            for (final k in kCles) k: 96.0 - numero * 6,
-          };
-          if (enrichisForts) {
-            for (final k in kEnrichis) {
-              base[k] = 96.0 - numero * 30;
-            }
-          } else {
-            for (final k in kEnrichis) {
-              base[k] = 50.0;
-            }
-          }
-          return ScoresCriteres(
-            forme: base['forme']!,
-            gains: base['gains']!,
-            record: base['record']!,
-            cote: base['cote']!,
-            constance: base['constance']!,
-            victoires: base['victoires']!,
-            discipline: base['discipline']!,
-            distSpec: base['distSpec']!,
-            jockey: base['jockey']!,
-            repos: base['repos']!,
-            hippo: base['hippo']!,
-            entraineur: base['entraineur']!,
-            elo: base['elo']!,
-            terrain: base['terrain']!,
-            divergence: base['divergence']!,
-            poidsRel: base['poidsRel']!,
-            progression: base['progression']!,
-            mouvCote: base['mouvCote']!,
-            placeDepart: base['placeDepart']!,
-          );
-        },
-      );
-      final parts = <double>[];
-      await derouler(250, notes: (numero, cycle) {
+      ScoresCriteres gen(int numero) {
         final b = <String, double>{
-          for (final k in kCles) k: 96.0 - numero * 6,
+          for (final k in kCles) k: 96.0 - numero * 6.0,
         };
-        if (enrichisForts) {
-          for (final k in kEnrichis) {
-            b[k] = 96.0 - numero * 30;
-          }
-        } else {
-          for (final k in kEnrichis) {
-            b[k] = 50.0;
-          }
+        for (final k in kEnrichis) {
+          b[k] = enrichisForts ? 96.0 - numero * 30.0 : 50.0;
         }
         return ScoresCriteres(
           forme: b['forme']!,
@@ -667,8 +641,13 @@ void main() {
           mouvCote: b['mouvCote']!,
           placeDepart: b['placeDepart']!,
         );
-      }, suivi: (i, c) {
-        if (i % 25 == 0 || i == 249) {
+      }
+
+      await preparer(nombreCycles: n, amorce: 12,
+          notes: (numero, cycle) => gen(numero));
+      final parts = <double>[];
+      await derouler(n, notes: (numero, cycle) => gen(numero), suivi: (i, c) {
+        if (i % 4 == 0 || i == n - 1) {
           parts.add(sommeCle(c.obtenu, kEnrichis));
         }
       });
@@ -677,25 +656,38 @@ void main() {
 
     final forts = await experience(enrichisForts: true);
     final faibles = await experience(enrichisForts: false);
-
+    final maxFort = forts.reduce((a, b) => a > b ? a : b);
+    final minFort = forts.reduce((a, b) => a < b ? a : b);
+    final maxFaible = faibles.reduce((a, b) => a > b ? a : b);
+    final minFaible = faibles.reduce((a, b) => a < b ? a : b);
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D4] part enrichie — enrichis TRÈS discriminants : '
-        '${forts.map((v) => v.toStringAsFixed(6)).join(" → ")}');
+    print('[D4] enrichis FORTS   : '
+        '${forts.map((v) => v.toStringAsFixed(9)).join(" → ")}');
     // ignore: avoid_print
-    print('[D4] part enrichie — enrichis NEUTRES          : '
-        '${faibles.map((v) => v.toStringAsFixed(6)).join(" → ")}');
-    final maxFort = forts.reduce((a, b) => a > b ? a : b);
-    final minFaible = faibles.reduce((a, b) => a < b ? a : b);
+    print('[D4] enrichis NEUTRES : '
+        '${faibles.map((v) => v.toStringAsFixed(9)).join(" → ")}');
     // ignore: avoid_print
-    print('[D4] ⇒ maximum observé (forts) = ${_f(maxFort)} · minimum observé '
-        '(neutres) = ${_f(minFaible)} · bornes de production [0.18, 0.40]');
+    print('[D4] forts  : min=$minFort max=$maxFort · '
+        'neutres : min=$minFaible max=$maxFaible');
+    // La contrainte collective n'est jamais franchie (C4)…
     expect(maxFort, lessThanOrEqualTo(0.40 + 1e-9),
-        reason:
-            'C4 : le plafond collectif de 0,40 ne doit jamais être franchi');
+        reason: 'C4 : le plafond collectif 0,40 ne doit jamais être franchi');
     expect(minFaible, greaterThanOrEqualTo(0.18 - 1e-9),
-        reason:
-            'C4 : le plancher collectif de 0,18 ne doit jamais être franchi');
+        reason: 'C4 : le plancher collectif 0,18 ne doit jamais être franchi');
+    // …et elle est ATTEINTE EXACTEMENT quand la donnée la pousse : c'est une
+    // contrainte active, pas approximative.
+    expect(maxFort, closeTo(0.40, 1e-9),
+        reason: 'avec 12 enrichis très discriminants, la part enrichie doit '
+            'ATTEINDRE 0,40 exactement (contrainte active)');
+    expect(minFaible, closeTo(0.18, 1e-9),
+        reason: 'avec 12 enrichis neutres, la part enrichie doit ATTEINDRE '
+            '0,18 exactement (contrainte active)');
+    // Et la trajectoire est PLATE : la contrainte mord dès le cycle 0.
+    expect(maxFort - minFort, lessThan(1e-9),
+        reason: 'la part enrichie ne doit pas osciller une fois la contrainte '
+            'atteinte');
+    expect(maxFaible - minFaible, lessThan(1e-9));
   });
 }

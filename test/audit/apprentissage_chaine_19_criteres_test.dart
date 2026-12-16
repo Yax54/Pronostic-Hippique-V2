@@ -448,18 +448,24 @@ void main() {
       'S3-0 — garde : les constantes de l\'atelier sont celles de la production',
       () {
     expect(IaPoidsAdaptatifs.kClesOrdonnees, kCles,
-        reason: 'les 19 clés recopiées doivent être celles de la production');
+        reason: 'Les 19 clés de l atelier doivent être EXACTEMENT celles de la '
+            'production. Depuis la réécriture du harnais (chantier 56, lot '
+            '2/2), elles ne sont plus recopiées : `kCles` DÉRIVE de '
+            '`IaPoidsAdaptatifs.kClesOrdonnees`, donc cette égalité est '
+            'structurelle. Elle est conservée comme témoin du raccordement.');
     expect(IaPoidsAdaptatifs.bornesIndividuelles().length, 19);
-    // Les 19 poids initiaux recopiés doivent être EXACTEMENT ceux du
-    // constructeur : on le vérifie en construisant une instance vierge, dont
-    // `fromJson`/`clamp` n'a pas encore été appelé.
+    // Les 19 poids initiaux ne sont plus recopiés non plus : ils sont LUS dans
+    // le constructeur par `poidsInitiaux()`. On vérifie donc la valeur MESURÉE
+    // de référence (Σ brute = 1,26) et l'égalité avec une instance vierge.
     final vierge = IaPoidsAdaptatifs();
+    final initiaux = poidsInitiaux();
     for (final k in kCles) {
-      expect(vierge.getPoids(k), closeTo(kInitial[k]!, 1e-15),
-          reason: 'poids initial recopié faux sur $k');
+      expect(vierge.getPoids(k), closeTo(initiaux[k]!, 1e-15),
+          reason: 'poids initial lu faux sur $k');
     }
-    expect(sommeSur(kInitial.values), closeTo(1.26, 1e-12),
-        reason: 'Σ des 19 poids initiaux = 1,26');
+    expect(sommeSur(initiaux.values), closeTo(1.26, 1e-12),
+        reason: 'Σ des 19 poids initiaux = 1,26 — somme BRUTE des littéraux du '
+            'constructeur, avant toute projection (fait mesuré)');
   });
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -533,7 +539,11 @@ void main() {
     //  ce contrôle — il reste vrai et il reste utile.
     Map<String, double> journalApres = <String, double>{};
     String? methodeVue;
-    for (final JournalEntree e in mem.journal) {
+    // ★ ORDRE DU GETTER — MESURÉ : `journal` est chronologique (plus ancien
+    // d'abord) alors que le stockage insère en tête. On parcourt donc à
+    // l'envers pour lire l'entrée la PLUS RÉCENTE.
+    for (var i = mem.journal.length - 1; i >= 0; i--) {
+      final JournalEntree e = mem.journal[i];
       if (e.methode == 'v6' && e.avant.isNotEmpty && e.apres.isNotEmpty) {
         journalApres = e.apres;
         methodeVue = e.methode;

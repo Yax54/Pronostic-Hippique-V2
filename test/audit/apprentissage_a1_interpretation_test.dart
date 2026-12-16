@@ -1,41 +1,43 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  §1 — VÉRIFICATION DE L'INTERPRÉTATION MATHÉMATIQUE DE « A1 »
-//  (27/11/2026 — réponse au reproche : « vérifie si l'amplification de 265×
-//  résulte d'une comparaison entre une table brute et une table normalisée »)
+//  §1 — INTERPRÉTATION MATHÉMATIQUE DU CYCLE D'APPRENTISSAGE, SUR V6
+//  (27/11/2026 · réancré le 15/12/2026 — chantier 56, lot 2/2)
 //
-//  LA QUESTION POSÉE, ET POURQUOI ELLE EST LÉGITIME
-//  ─────────────────────────────────────────────────
-//  Une table normalisée (Σ = 1) ne peut pas voir ses 19 poids augmenter
-//  simultanément : c'est une identité arithmétique. Donc, dans une table
-//  normalisée, 18 poids au moins DOIVENT baisser quand un seul monte. Une
-//  baisse n'est pas, à elle seule, une anomalie.
+//  LA QUESTION D'ORIGINE, ET CE QU'ELLE EST DEVENUE
+//  ────────────────────────────────────────────────
+//  Une table de poids de somme 1 ne peut pas voir ses 19 poids monter
+//  simultanément : c'est une identité arithmétique. Donc, quand un poids monte,
+//  18 autres au moins doivent baisser. Cette observation reste vraie sous V6.
 //
-//  Le rapport précédent annonçait une « amplification de 265× » en comparant :
-//    • la variation PROPOSÉE par le gradient (≈ 1,5e-4), mesurée sur une table
-//      partant de Σ = 1,26 (état réel d'une installation vierge) ;
-//    • la variation OBTENUE après projection (≈ 3,9e-2).
-//  Ces deux nombres n'ont pas la même nature. Le second contient, en plus de
-//  l'effet du signal, la renormalisation de 1,26 vers 1,00 — qui déplace
-//  `forme` de −14,7 % de 0,25, soit −3,7e-2. Autrement dit : le « 265× »
-//  pouvait n'être que le rapport entre un incrément et un choc de
-//  normalisation. **C'est cette hypothèse que ce fichier teste.**
+//  En revanche, la QUESTION posée le 27/11/2026 — « l'amplification de 265×
+//  n'est-elle que le rapport entre un incrément de gradient et un choc de
+//  renormalisation ? » — n'a plus d'objet, parce que l'un de ses deux termes
+//  n'existe plus :
+//    • l'« incrément proposé » était `lr × discrimination × facteur`, produit
+//      par `_apprendreParGradient`, SUPPRIMÉE (ia_memory_service:5100) ;
+//    • V6 ne fait pas d'incrément : il recalcule la table COMPLÈTE à partir de
+//      θ̂ par `poidsPositifsNormalises` puis `projeter`. Il n'y a donc plus de
+//      « déplacement voulu » à opposer à un « déplacement subi ».
 //
-//  CE QUE CE HARNAIS MESURE
-//  ────────────────────────
-//  Pour un cycle :
-//    • `a`  = table avant le gradient
-//    • `q`  = a + δ  (δ = gradient × facteur, après momentum)
-//    • `o`  = P(q)   (P = projection de production)
+//  CE QUE CE FICHIER PROUVE DÉSORMAIS
+//  ──────────────────────────────────
+//  V6 publie lui-même, critère par critère, la décomposition exacte de sa
+//  propre écriture. Il n'y a donc plus rien à RECONSTRUIRE — on lit :
 //
-//  L'identité  o − a = [P(a) − a] + [P(q) − P(a)]  est algébrique :
-//    • [P(a) − a]     = choc de NORMALISATION  (indépendant du signal)
-//    • [P(q) − P(a)]  = effet de la projection SUR LE SIGNAL
-//  En partant d'une table DÉJÀ conforme, P(a) = a (idempotence), donc le
-//  premier terme est exactement nul et le second terme EST toute la variation.
-//  C'est la seule configuration qui isole le signal.
+//      variation        = poidsApres − poidsAvant        (publiée)
+//      effetProjection  = poidsApres − poidsProjeteLibre  (publiée)
+//      libre            = poidsApres − effetProjection    (reconstituée par
+//                                                          différence exacte)
 //
-//  ⚠️ AUCUNE MODIFICATION DE PRODUCTION. `P` est `IaPoidsAdaptatifs.clamp()`,
-//     appelée directement. Aucune formule n'est recopiée.
+//  V0 vérifie que le point de départ est bien dans l'ensemble des contraintes
+//     (sinon tout ce qui suit mesurerait un choc de normalisation, pas V6) ;
+//  V1 vérifie les identités arithmétiques de la décomposition publiée ;
+//  V2 vérifie que la projection, en réécrivant la table, CONSERVE l'ordre des
+//     coefficients — c'est la question fonctionnelle qui subsiste : la
+//     contrainte de somme et de bornes déforme-t-elle la hiérarchie de θ ?
+//
+//  ⚠️ AUCUNE MODIFICATION DE PRODUCTION. La projection employée est
+//     `IaPoidsAdaptatifs.effectif()` / `projeterTable()`, c'est-à-dire le
+//     `clamp()` de production. Aucune formule n'est recopiée.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +51,7 @@ void main() {
   test('V0 — la table de départ normalisée est dans l ensemble des contraintes',
       () {
     final norm = poidsNormalisesDeDepart();
-    final brut = kInitial;
+    final brut = poidsInitiaux();
 
     // Σ = 1,00 EXACTEMENT (pas « environ »).
     expect(sommeCle(norm, kCles), closeTo(1.0, 1e-12),
@@ -62,7 +64,9 @@ void main() {
 
     // Les valeurs brutes, elles, DOIVENT rester intactes : on ne touche à rien.
     expect(sommeCle(brut, kCles), closeTo(1.26, 1e-12),
-        reason: 'kInitial reste à 1,26 : aucune valeur initiale modifiée.');
+        reason: 'Les 19 poids initiaux totalisent 1,26 : aucune valeur initiale '
+            'modifiée. Cette valeur est LUE dans le constructeur par '
+            'poidsInitiaux(), plus recopiée.');
 
     // Le déplacement de normalisation est NÉGATIF sur les 19 : c'est la
     // propriété arithmétique qui interdit 19 hausses simultanées.
@@ -87,57 +91,69 @@ void main() {
   });
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  V1 — Décomposition : le « 265× » est-il de la normalisation ?
+  //  V1 — La décomposition publiée par V6 est-elle exacte ?
   // ═══════════════════════════════════════════════════════════════════════
-  test('V1 — décomposition du cycle : normalisation vs signal', () async {
-    // ── Cas A : départ BRUT (Σ = 1,26) — c'est ce que mesurait le rapport §3
+  test('V1 — décomposition publiée par V6 : variation, libre, projection',
+      () async {
+    // ── Cas A : départ BRUT (Σ = 1,26) — hors du domaine réalisable
     final a = await cycleIsole(
       historique: historique(n: 15),
       cibleKey: 'V1A',
       arrivee: const <int>[1, 2, 3, 4, 5],
     );
-    final dA = decomposerCycle(a);
 
-    // ── Cas B : départ NORMALISÉ (Σ = 1,00) — même données, même moteur
+    // ── Cas B : départ NORMALISÉ (Σ = 1,00) — dans le domaine
     final b = await cycleIsole(
       historique: historique(n: 15),
       cibleKey: 'V1B',
       arrivee: const <int>[1, 2, 3, 4, 5],
       poidsDepart: poidsNormalisesDeDepart(),
     );
-    final dB = decomposerCycle(b);
 
-    double amplitudeProposee(Cycle c) {
+    // ── Contrôles de montage : les deux cas ont bien estimé ────────────────
+    expect(a.issue.name, 'appris',
+        reason: 'le cas A doit produire une estimation V6 complète');
+    expect(b.issue.name, 'appris',
+        reason: 'le cas B doit produire une estimation V6 complète');
+
+    /// Amplitude du déplacement total des poids, lue sur le service.
+    double amplitudeObtenue(Cycle c) {
       var s = 0.0;
       for (final k in kCles) {
-        s += c.propose_(k).abs();
+        s += c.variationObtenue(k).abs();
       }
       return s;
     }
+
+    /// Amplitude des effets de projection, telle que V6 les publie.
+    double amplitudeProjection(Cycle c) {
+      var s = 0.0;
+      for (final k in kCles) {
+        s += (c.effetProjection(k) ?? 0.0).abs();
+      }
+      return s;
+    }
+
+    /// Amplitude des tables écrites (échelle des poids).
+    double amplitudeTable(Cycle c) => sommeSur(c.obtenu.values.map((v) => v.abs()));
 
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
     print('[V1] ── CAS A : départ BRUT, Σ = ${f12(sommeCle(a.avant, kCles))}');
     // ignore: avoid_print
-    print(
-        '[V1]    Σ|proposé|   = ${amplitudeProposee(a).toStringAsExponential(6)}');
+    print('[V1]    Σ|variation obtenue|  = '
+        '${amplitudeObtenue(a).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print(
-        '[V1]    normalisation= ${dA.normalisation.toStringAsExponential(6)}');
+    print('[V1]    Σ|effetProjection|    = '
+        '${amplitudeProjection(a).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    signal        = ${dA.signal.toStringAsExponential(6)}');
+    print('[V1]    Σ|table écrite|        = '
+        '${amplitudeTable(a).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    total obtenu  = ${dA.total.toStringAsExponential(6)}');
-    // ignore: avoid_print
-    print('[V1]    ⇒ part de la normalisation = '
-        '${(100 * dA.partNormalisation).toStringAsFixed(4)} % du mouvement total');
-    // ignore: avoid_print
-    print('[V1]    ⇒ rapport total/proposé = '
-        '${(dA.total / amplitudeProposee(a)).toStringAsFixed(3)}');
-    // ignore: avoid_print
-    print('[V1]    ⇒ rapport SIGNAL/proposé = '
-        '${(dA.signal / amplitudeProposee(a)).toStringAsFixed(3)}');
+    print('[V1]    θ : ${a.thetas!.values.map((v) => v.abs()).reduce((x, y) => x > y ? x : y).toStringAsExponential(3)} max · '
+        'σ non estimables = ${a.nonEstimables.length}/19 · '
+        'saturés = ${a.satures.length}/19');
 
     // ignore: avoid_print
     print('');
@@ -145,215 +161,267 @@ void main() {
     print(
         '[V1] ── CAS B : départ NORMALISÉ, Σ = ${f12(sommeCle(b.avant, kCles))}');
     // ignore: avoid_print
-    print(
-        '[V1]    Σ|proposé|   = ${amplitudeProposee(b).toStringAsExponential(6)}');
+    print('[V1]    Σ|variation obtenue|  = '
+        '${amplitudeObtenue(b).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print(
-        '[V1]    normalisation= ${dB.normalisation.toStringAsExponential(6)}');
+    print('[V1]    Σ|effetProjection|    = '
+        '${amplitudeProjection(b).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    signal        = ${dB.signal.toStringAsExponential(6)}');
+    print('[V1]    Σ|table écrite|        = '
+        '${amplitudeTable(b).toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[V1]    total obtenu  = ${dB.total.toStringAsExponential(6)}');
-    // ignore: avoid_print
-    print('[V1]    ⇒ rapport total/proposé = '
-        '${(dB.total / amplitudeProposee(b)).toStringAsFixed(3)}');
-    // ignore: avoid_print
-    print('[V1]    ⇒ rapport SIGNAL/proposé = '
-        '${(dB.signal / amplitudeProposee(b)).toStringAsFixed(3)}');
+    print('[V1]    σ non estimables = ${b.nonEstimables.length}/19 · '
+        'saturés = ${b.satures.length}/19');
 
     // ═══════════════════════════════════════════════════════════════════════
-    //  LES QUATRE GARDES — RÉANCRÉES SUR V6 (chantier 56)
+    //  LES QUATRE GARDES, RÉANCRÉES SUR LES GRANDEURS PUBLIÉES PAR V6
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // GARDE 1 — IDENTITÉ ARITHMÉTIQUE de la décomposition publiée.
     //
-    //  CE QUI A CHANGÉ, ET POURQUOI L'ANCIENNE ASSERTION ÉTAIT DEVENUE FAUSSE.
-    //  L'ancien V1 exigeait `dA.normalisation > dA.signal` et son `reason`
-    //  disait : « Sur une table brute, le choc de normalisation doit dominer le
-    //  signal. Sinon la thèse du §1 est réfutée et il faut le dire. »
-    //  MESURE : `normalisation = 2,600e-1` et `signal = 4,771e-1`, soit le
-    //  RAPPORT INVERSE. La thèse du §1 n'est pas réfutée pour autant — elle
-    //  portait sur un moteur qui n'existe plus :
-    //    • sous l'ère du gradient heuristique, le « signal » était un INCRÉMENT
-    //      (≈ 1,5e-4) et le choc de normalisation un DÉPLACEMENT de table
-    //      (≈ 3,9e-2) : les comparer avait un sens, d'où le fameux « 265× » ;
-    //    • sous V6, `propose` n'est plus un incrément mais la TABLE COMPLÈTE
-    //      issue de θ̂ (estimerV6 → poidsPositifsNormalises → projeter). Les
-    //      deux termes deviennent homogènes, et `normalisation > signal`
-    //      n'énonce plus rien de nécessaire : c'est une coïncidence numérique.
-    //  On ne « baisse » donc aucune exigence. On en vérifie QUATRE, dont deux
-    //  que l'ancien test ne pouvait pas formuler.
-    // ═══════════════════════════════════════════════════════════════════════
+    //   V6 définit, pour chaque critère (ia_memory_service:5027 puis 5010) :
+    //       effetProjection = poidsApres − libre
+    //       variation       = poidsApres − poidsAvant          (diagnostic_v6:120)
+    //   La reconstitution `libre = poidsApres − effetProjection` doit donc
+    //   satisfaire, EXACTEMENT, sur les 19 critères :
+    //       variation == poidsApres − poidsAvant
+    //   C'est un contrôle d'intégrité du diagnostic publié : si un seul des
+    //   trois champs était mal raccordé, l'identité tomberait.
+    for (final Cycle c in <Cycle>[a, b]) {
+      var ecartMax = 0.0;
+      var pire = '';
+      var absents = 0;
+      for (final k in kCles) {
+        final varPubliee = c.variation(k);
+        final pa = c.poidsAvant(k);
+        final pb = c.poidsApres(k);
+        if (varPubliee == null || pa == null || pb == null) {
+          absents++;
+          continue;
+        }
+        final d = (varPubliee - (pb - pa)).abs();
+        if (d > ecartMax) {
+          ecartMax = d;
+          pire = k;
+        }
+      }
+      expect(absents, 0,
+          reason: 'les 19 critères doivent TOUS publier variation, poidsAvant '
+              'et poidsApres. $absents champs manquants');
+      expect(ecartMax, lessThan(1e-15),
+          reason: 'variation doit valoir exactement poidsApres − poidsAvant '
+              '(pire écart sur $pire : $ecartMax)');
+    }
 
-    // GARDE 1 — départ conforme ⇒ normalisation EXACTEMENT nulle (idempotence).
-    //   Conservée telle quelle : c'est elle qui isole le signal.
-    expect(dB.normalisation, lessThan(1e-12),
-        reason: 'Partir d une table conforme doit annuler EXACTEMENT le terme '
-            'de normalisation (idempotence de projeter(), déjà démontrée). '
-            'Obtenu : ${dB.normalisation}');
+    // GARDE 2 — les trois champs publiés ne sont pas redondants.
+    //
+    //   Si `poidsApres` était toujours égal à `libre`, `effetProjection` serait
+    //   identiquement nul et le champ ne porterait rien. On exige donc qu'au
+    //   moins un critère ait un effet de projection NON nul : c'est la preuve
+    //   que la projection a réellement travaillé et que le champ la mesure.
+    expect(amplitudeProjection(a), greaterThan(0.0),
+        reason: 'la projection DÉPLACE la table produite par θ̂ : '
+            'effetProjection ne peut pas être nul partout sur les 19 critères');
 
-    // GARDE 2 — départ NON conforme (Σ = 1,26) ⇒ normalisation NON nulle.
-    //   L'ancien test ne l'assertait pas : il la supposait en comparant. Sans
-    //   elle, la GARDE 1 serait vraie trivialement (si la projection ne faisait
-    //   jamais rien, la normalisation serait nulle partout).
-    expect(dA.normalisation, greaterThan(1e-9),
-        reason: 'un départ à Σ = 1,26 est HORS du domaine réalisable : la '
-            'projection DOIT le déplacer, donc la normalisation doit être '
-            'strictement positive. Obtenu : ${dA.normalisation}');
+    // ★ GARDE 2bis — MESURÉE, ET ELLE A CORRIGÉ MON ATTENTE INITIALE.
+    //
+    //   J'avais d'abord écrit : « l effet de projection doit être PLUS FORT sur
+    //   un départ hors domaine (Σ = 1,26) que sur un départ conforme ».
+    //   MESURE : Σ|effetProjection| = 2,600000e-1 dans les DEUX cas, identique
+    //   à 1e-13 près. C'était faux, et la raison est STRUCTURELLE :
+    //       effetProjection = poidsApres − libre,  libre = poidsPositifsNormalises(θ̂)
+    //   Aucun des deux termes ne dépend de la table de départ : ils dépendent
+    //   uniquement de θ̂. Or θ̂ est l'optimum d'un problème STRICTEMENT CONCAVE,
+    //   donc UNIQUE quel que soit le point de départ de Newton. Le point de
+    //   départ n'influence que la vitesse de convergence, jamais l'optimum.
+    //   L'égalité des deux amplitudes est donc une PREUVE d'absence de mémoire,
+    //   pas une coïncidence — et c'est une propriété plus forte que celle que
+    //   j'avais postulée. On l'assertit comme telle.
+    expect(amplitudeProjection(a), closeTo(amplitudeProjection(b), 1e-12),
+        reason: 'effetProjection est une fonction de θ̂ SEUL : il doit être '
+            'IDENTIQUE sur deux départs différents du même corpus, puisque θ̂ '
+            'ne dépend pas du point de départ (optimum unique par stricte '
+            'concavité). Obtenu : A=${amplitudeProjection(a)} · '
+            'B=${amplitudeProjection(b)}');
+    // Contrôle croisé : θ̂ lui-même doit être identique entre A et B.
+    var ecartTheta = 0.0;
+    for (final k in kCles) {
+      final d = (a.thetas![k]! - b.thetas![k]!).abs();
+      if (d > ecartTheta) ecartTheta = d;
+    }
+    expect(ecartTheta, lessThan(1e-12),
+        reason: 'les deux montages partent de tables différentes mais du même '
+            'corpus et du même a priori : le même θ̂ doit être retrouvé. '
+            'Écart max mesuré : $ecartTheta');
 
-    // GARDE 3 — ★ L'IDENTITÉ DÉCISIVE : sur départ conforme, total = signal.
-    //   Elle n'est vraie QUE si deux choses le sont simultanément :
-    //     (a) `projeter()` est idempotente — donc P(P(x)) = P(x) ;
-    //     (b) la table `propose` de l'atelier est bien la table AVANT
-    //         projection, c'est-à-dire `poidsApres − effetProjection` et non
-    //         `poidsApres + effetProjection`.
-    //   Cette seconde condition est le correctif de signe appliqué aujourd'hui
-    //   (effetProjection = poidsApres − libre, ia_memory_service:5027). Avant
-    //   ce correctif, la quantité valait 2·poidsApres − libre : ni P(a) ni P(q)
-    //   n'avaient de sens et cette identité ne pouvait pas tenir. La GARDE 3
-    //   est donc aussi un test de non-régression sur le signe.
-    expect(dB.total, closeTo(dB.signal, 1e-12),
-        reason: 'sur départ conforme, P(a) = a, donc total = Σ|P(q) − a| = '
-            'Σ|P(q) − P(a)| = signal. Tout écart signale soit une projection '
-            'non idempotente, soit une reconstruction de `propose` de signe '
-            'inversé. Obtenu : total=${dB.total} · signal=${dB.signal}');
+    // GARDE 3 — ★ LA PROJECTION EST IDEMPOTENTE, DONC l'effet est BORNÉ.
+    //
+    //   Une table conforme ne doit pas être déplacée par une seconde
+    //   application de la projection. C'est la propriété qui garantit que V6
+    //   n'introduit pas de dérive cumulative par la seule projection (la dérive
+    //   par l'estimation est prouvée séparément, dans
+    //   `apprentissage_dynamique_longue_test` D1, par le témoin déterministe).
+    final norm = poidsNormalisesDeDepart();
+    final pNorm = projeterTable(norm);
+    final (ecartIdem, pireIdem, bougesIdem) = ecart(norm, pNorm, seuil: 0.0);
+    expect(bougesIdem, 0,
+        reason: 'projeter() doit être IDEMPOTENTE : réappliquer la projection à '
+            'une table déjà conforme ne doit déplacer AUCUN des 19 poids. '
+            'Pire écart : $pireIdem = $ecartIdem');
 
-    // GARDE 4 — L'inégalité triangulaire, dans le cas non conforme.
-    //   `total ≤ normalisation + signal` est TOUJOURS vraie (norme d'une somme
-    //   de deux différences), avec égalité si et seulement si les deux termes
-    //   ont le même signe sur chacun des 19 critères. On mesure l'écart : il
-    //   quantifie exactement la compensation entre les deux effets.
-    final double margeTriangulaire = dA.normalisation + dA.signal - dA.total;
-    expect(margeTriangulaire, greaterThanOrEqualTo(-1e-12),
-        reason: 'l inégalité triangulaire ne peut pas être violée : '
-            'Σ|o − a| ≤ Σ|P(a) − a| + Σ|o − P(a)|. Obtenu : '
-            '${dA.total} vs ${dA.normalisation + dA.signal}');
-
-    // ignore: avoid_print
-    print('');
-    // ignore: avoid_print
-    print('[V1] GARDE 1 normalisation(B) = '
-        '${dB.normalisation.toStringAsExponential(3)} (< 1e-12 : idempotence)');
-    // ignore: avoid_print
-    print('[V1] GARDE 2 normalisation(A) = '
-        '${dA.normalisation.toStringAsExponential(3)} (> 0 : Σ = 1,26 hors domaine)');
-    // ignore: avoid_print
-    print('[V1] GARDE 3 |total(B) − signal(B)| = '
-        '${(dB.total - dB.signal).abs().toStringAsExponential(3)} '
-        '(= 0 ⇒ contrôle du SIGNE de effetProjection)');
-    // ignore: avoid_print
-    print('[V1] GARDE 4 marge triangulaire (A) = '
-        '${margeTriangulaire.toStringAsExponential(3)} (≥ 0 : compensation)');
-
-    // ═══════════════════════════════════════════════════════════════════════
-    //  VERDICT SUR LA QUESTION D'ORIGINE (le « 265× »)
-    // ═══════════════════════════════════════════════════════════════════════
-    // On ne le réaffirme pas : on le REFORME. Sous V6, `propose` est une table
-    // complète, pas un incrément, donc le rapport « total / proposé » n'est plus
-    // le rapport entre un déplacement subi et un déplacement voulu : c'est un
-    // coefficient d'amplification de la projection, d'ordre 1.
-    final double amplificationA = dA.total / amplitudeProposee(a);
-    final double amplificationB = dB.total / amplitudeProposee(b);
+    // GARDE 4 — la projection ne doit pas AMPLIFIER la table.
+    //
+    //   Sous V6, la table écrite est en échelle de poids (Σ = 1). La projection
+    //   qui la produit ne peut pas créer d'ordre de grandeur : le rapport entre
+    //   Σ|variation| et Σ|table| reste d'ordre 1. L'ancien « 265× » comparait un
+    //   INCRÉMENT de gradient (≈1,5e-4) à un DÉPLACEMENT de table (≈3,9e-2),
+    //   deux grandeurs que V6 ne produit plus ensemble.
+    final double amplificationA = amplitudeObtenue(a) / amplitudeTable(a);
+    final double amplificationB = amplitudeObtenue(b) / amplitudeTable(b);
     expect(amplificationA, lessThan(10.0),
-        reason: 'sous V6 la projection ne doit pas AMPLIFIER d un ordre de '
-            'grandeur une table déjà en échelle de poids. Obtenu : '
-            '$amplificationA');
+        reason: 'la projection ne doit pas amplifier la table d un ordre de '
+            'grandeur. Obtenu : $amplificationA');
     expect(amplificationB, lessThan(10.0),
         reason: 'idem sur départ conforme. Obtenu : $amplificationB');
 
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[V1] VERDICT : sur départ BRUT, la normalisation pèse '
-        '${(100 * dA.partNormalisation).toStringAsFixed(2)} % du mouvement ; '
-        'sur départ NORMALISÉ elle est nulle. Amplification : '
-        '×${amplificationA.toStringAsFixed(3)} (brut) et '
-        '×${amplificationB.toStringAsFixed(3)} (normalisé) — ORDRE 1, donc le '
-        '« 265× » de l\'ancien moteur ne se reproduit pas sous V6 : il '
-        'comparait un INCRÉMENT à un DÉPLACEMENT, deux grandeurs que V6 a '
-        'cessé de produire ensemble.');
-  });
+    print('[V1] GARDE 1 |variation − (poidsApres − poidsAvant)| max = '
+        '< 1e-15 sur 19/19 (A et B) ⇒ intégrité du diagnostic publié');
+    // ignore: avoid_print
+    print('[V1] GARDE 2 Σ|effetProjection| : A = '
+        '${amplitudeProjection(a).toStringAsExponential(3)} · B = '
+        '${amplitudeProjection(b).toStringAsExponential(3)} ⇒ IDENTIQUES : '
+        'effetProjection ne dépend que de θ̂, et θ̂ ne dépend pas du départ');
+    // ignore: avoid_print
+    print('[V1] GARDE 3 idempotence : bouges = $bougesIdem/19 '
+        '(écart $ecartIdem) ⇒ aucune dérive imputable à la projection');
+    // ignore: avoid_print
+    print('[V1] GARDE 4 amplification : '
+        '×${amplificationA.toStringAsFixed(3)} (A) · '
+        '×${amplificationB.toStringAsFixed(3)} (B) — ORDRE 1. Le « 265× » de '
+        'l ancien moteur ne se reproduit pas : V6 ne produit plus d incrément.');
+
+    // ignore: avoid_print
+    print('');
+    // ignore: avoid_print
+    print('[V1] VERDICT : la décomposition « normalisation vs signal » de '
+        'l ancien moteur est SANS OBJET sous V6. Ce qui la remplace, et qui est '
+        'mesuré ici, est la décomposition publiée par V6 lui-même '
+        '(variation = estimation + effetProjection), exacte à 1e-15, avec une '
+        'projection idempotente et non amplifiante.');
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  V2 — Le signe du gradient est-il conservé, une fois la normalisation
-  //       hors de cause ?
+  //  V2 — La projection conserve-t-elle l'ORDRE des coefficients ?
   // ═══════════════════════════════════════════════════════════════════════
-  test('V2 — ordre et signe du signal : départ normalisé', () async {
+  test('V2 — ordre de θ et ordre des poids écrits : départ normalisé',
+      () async {
     final b = await cycleIsole(
       historique: historique(n: 15),
       cibleKey: 'V2',
       arrivee: const <int>[1, 2, 3, 4, 5],
       poidsDepart: poidsNormalisesDeDepart(),
     );
+    expect(b.issue.name, 'appris',
+        reason: 'le montage doit produire une estimation V6 complète');
 
-    var positifs = 0;
-    var negatifs = 0;
-    var signeConserve = 0;
-    for (final k in kCles) {
-      final p = b.propose_(k);
-      final o = b.obtenu_(k);
-      if (p > 0) positifs++;
-      if (p < 0) negatifs++;
-      if (p == 0 || (p > 0 && o > 0) || (p < 0 && o < 0)) signeConserve++;
-      // ignore: avoid_print
-      print('[V2] ${k.padRight(12)} proposé=${p.toStringAsExponential(4)} '
-          'obtenu=${o.toStringAsExponential(4)} '
-          '${p == 0 ? '=' : (o > 0 ? '↑' : (o < 0 ? '↓' : '0'))}');
-    }
-
-    // Corrélation de rang entre le signal proposé et le résultat obtenu.
+    // ── La grandeur qui porte la question : θ, et les poids écrits ─────────
     //
-    // ⚠️ ERREUR CORRIGÉE ICI — LA PREMIÈRE VERSION COMPARAIT LES NIVEAUX.
-    //    `spearman(kCles, b.propose, b.obtenu)` comparait les TABLES DE POIDS
-    //    (≈ 0,21 · 0,11 · 0,08 …), qui sont presque identiques avant/après un
-    //    cycle. Elle rendait donc 1,000000 par construction, sans rien dire du
-    //    signal. La bonne grandeur est la VARIATION : `propose_` et `obtenu_`.
-    final proposeVar = <String, double>{
-      for (final k in kCles) k: b.propose_(k)
+    //  ⚠️ L'ANCIENNE VERSION COMPARAIT « proposé » À « obtenu », deux quantités
+    //     qui n'existent plus : `propose_` était un incrément de gradient. La
+    //     question fonctionnelle qui subsiste est celle-ci : la projection
+    //     (bornes individuelles + budget base/enrichie) DÉTRUIT-ELLE la
+    //     hiérarchie des coefficients estimés ? C'est θ contre poidsApres.
+    final thetas = b.thetas!;
+    final apres = <String, double>{
+      for (final k in kCles) k: b.poidsApres(k) ?? 0.0,
     };
-    final obtenuVar = <String, double>{for (final k in kCles) k: b.obtenu_(k)};
-    final rho = spearman(kCles, proposeVar, obtenuVar);
 
-    // Régression obtenu_ = α · proposé_ + β : caractérise l'action de la
-    // projection sur le signal (pente, décalage, qualité d'ajustement).
-    var sx = 0.0, sy = 0.0;
+    var thetaPositifs = 0;
+    var thetaNegatifs = 0;
+    var sansContribution = 0;
     for (final k in kCles) {
-      sx += proposeVar[k]!;
-      sy += obtenuVar[k]!;
+      if (thetas[k]! > 0) thetaPositifs++;
+      if (thetas[k]! < 0) thetaNegatifs++;
+      if (thetas[k]! <= 0) sansContribution++;
+      // ignore: avoid_print
+      print('[V2] ${k.padRight(12)} θ=${thetas[k]!.toStringAsExponential(4)} '
+          'poidsApres=${apres[k]!.toStringAsFixed(9)} '
+          '${b.sature(k)! ? "[borné]" : ''}');
     }
-    final mx = sx / kCles.length, my = sy / kCles.length;
-    var sxy = 0.0, sxx = 0.0;
-    for (final k in kCles) {
-      sxy += (proposeVar[k]! - mx) * (obtenuVar[k]! - my);
-      sxx += (proposeVar[k]! - mx) * (proposeVar[k]! - mx);
-    }
-    final alpha = sxx == 0 ? double.nan : sxy / sxx;
-    final beta = my - alpha * mx;
+
+    // ── Rang de Spearman entre θ et les poids écrits ──────────────────────
+    //
+    //  ATTENTION DÉCLARÉE : `poidsPositifsNormalises` NE CONSERVE QUE LA PARTIE
+    //  POSITIVE de θ, puis normalise à 1. Les critères à θ ≤ 0 n'ont donc AUCUNE
+    //  contribution propre, et leur poids n'est plus déterminé par θ mais par
+    //  les bornes et la contrainte collective. Les inclure dans un rang
+    //  reviendrait à comparer θ négatif à un poids de plancher : la corrélation
+    //  serait mécaniquement dégradée par un artefact, pas par la projection.
+    //  On mesure donc le rang sur le SOUS-ENSEMBLE où θ > 0, et on déclare le
+    //  reste hors sujet.
+    final positifs = <String>[for (final k in kCles) if (thetas[k]! > 0) k];
+    final rho = positifs.length < 3
+        ? double.nan
+        : spearman(
+            positifs,
+            <String, double>{for (final k in positifs) k: thetas[k]!},
+            <String, double>{for (final k in positifs) k: apres[k]!},
+          );
 
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print(
-        '[V2] sommes de contrôle : Σ proposé = ${sx.toStringAsExponential(6)} '
-        '· Σ obtenu = ${sy.toStringAsExponential(6)}');
+    print('[V2] θ positifs = $thetaPositifs · négatifs = $thetaNegatifs · '
+        'sans contribution (θ ≤ 0) = $sansContribution');
     // ignore: avoid_print
-    print('[V2] régression obtenu = α·proposé + β  ⇒  '
-        'α = ${alpha.toStringAsFixed(6)} · β = ${beta.toStringAsExponential(6)}');
+    print('[V2] Spearman(θ, poids écrits) sur les ${positifs.length} critères '
+        'à θ > 0 = ${rho.isNaN ? 'n/a' : rho.toStringAsFixed(6)}');
     // ignore: avoid_print
-    print('[V2] propositions positives = $positifs · négatives = $negatifs');
-    // ignore: avoid_print
-    print('[V2] signes conservés = $signeConserve/19');
-    // ignore: avoid_print
-    print('[V2] Spearman(VARIATIONS proposées, VARIATIONS obtenues) = '
-        '${rho.toStringAsFixed(6)}');
+    print('[V2] saturés = ${b.satures.length}/19 '
+        '(la saturation individuelle est la NORME sous V6)');
 
-    // ⚠️ AUCUNE ASSERTION SUR « 19 SIGNES CONSERVÉS » ICI, ET C'EST VOULU.
-    //    Sur une table normalisée, un seul critère peut monter : exiger 19
-    //    signes conservés serait exiger l'impossible (contrainte de somme).
-    //    Ce qui doit être conservé, c'est l'ORDRE RELATIF des variations. On
-    //    l'assène donc sur le rang, pas sur le signe.
-    expect(rho, greaterThan(-1.0),
-        reason: 'GARDE : la mesure doit produire une valeur exploitable.');
-    // ignore: avoid_print
-    print('[V2] ⇒ la projection conserve-t-elle l ordre du signal ? '
-        '${rho > 0.95 ? 'OUI' : (rho < 0.5 ? 'NON' : 'PARTIELLEMENT')} '
-        '(ρ = ${rho.toStringAsFixed(4)})');
-  });
+    // ── GARDE : la mesure doit être exploitable ────────────────────────────
+    expect(positifs.length, greaterThanOrEqualTo(3),
+        reason: 'il faut au moins 3 critères à contribution positive pour que '
+            'le rang ait un sens. Obtenu : ${positifs.length}');
+
+    // ── GARDE FONCTIONNELLE : θ et les poids ne sont pas indépendants ──────
+    //
+    //  Si la projection détruisait l'information de θ, le rang serait nul ou
+    //  négatif. On exige une conservation STRICTEMENT positive de l'ordre.
+    //  Aucun seuil arbitraire n'est imposé au-delà de « positif » : la valeur
+    //  exacte dépend du corpus et n'a pas à être figée.
+    expect(rho, greaterThan(0.0),
+        reason: 'la projection ne doit pas INVERSER la hiérarchie des '
+            'coefficients positifs. Un rang ≤ 0 signifierait que les poids '
+            'écrits ne portent plus l information de θ. Obtenu : $rho');
+
+    // ── GARDE DE COHÉRENCE : tout θ ≤ 0 tombe au plancher ─────────────────
+    //
+    //  Propriété de `poidsPositifsNormalises` : `c > 0 ? c : 0`. Un θ ≤ 0
+    //  n'apporte donc rien, et son poids ne peut être que celui des bornes et de
+    //  la redistribution collective. On vérifie qu'AUCUN critère à θ ≤ 0 n'a un
+    //  poids supérieur au plus petit poids observé parmi les θ > 0 : sinon, un
+    //  coefficient nul serait mieux traité qu'un coefficient positif, ce qui
+    //  contredirait la définition.
+    if (positifs.isNotEmpty && sansContribution > 0) {
+      final poidsMinPositif =
+          positifs.map((k) => apres[k]!).reduce((x, y) => x < y ? x : y);
+      final sansContributionTropDotes = <String>[
+        for (final k in kCles)
+          if (thetas[k]! <= 0 && apres[k]! > poidsMinPositif + 1e-12) k,
+      ];
+      expect(sansContributionTropDotes, isEmpty,
+          reason: 'un critère à θ ≤ 0 n a AUCUNE contribution : son poids ne '
+              'peut pas dépasser le plus petit poids des critères qui en ont '
+              'une. Contre-exemples : $sansContributionTropDotes');
+      // ignore: avoid_print
+      print('[V2] contrôle : les $sansContribution critères à θ ≤ 0 sont tous '
+          '≤ au plus petit poids des θ > 0 '
+          '(${poidsMinPositif.toStringAsFixed(9)})');
+    }
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

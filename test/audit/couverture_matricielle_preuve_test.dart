@@ -348,10 +348,14 @@ void main() {
           reason: 'garde : le cycle doit avoir réellement écrit une entrée de '
               'journal, sinon il n y a rien à observer');
 
+      // ★ ORDRE DU GETTER — MESURÉ : `IaMemoryService.journal` rend
+      // `_journal.reversed`, donc du PLUS ANCIEN au plus récent, tandis que le
+      // stockage interne insère en tête. L'entrée écrite PENDANT ce cycle est
+      // donc la DERNIÈRE de la liste : `take(n)` relisait les plus anciennes.
       JournalEntree? entree;
-      for (final e in mem.journal.take(mem.journal.length - j0)) {
-        if (e.methode == 'v6') {
-          entree = e;
+      for (var i = mem.journal.length - 1; i >= j0 && i >= 0; i--) {
+        if (mem.journal[i].methode == 'v6') {
+          entree = mem.journal[i];
           break;
         }
       }

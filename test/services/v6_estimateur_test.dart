@@ -430,6 +430,62 @@ void main() {
       expect(zeros, isEmpty,
           reason: 'aucun critère estimé ne doit publier z = 0');
     });
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  V6-D13 — σ = 1,0 EXACTEMENT ÉTAIT LA DIAGONALE DE L'IDENTITÉ
+    //
+    //  CE QUE CE TEST VERROUILLE, ET POURQUOI IL EXISTE.
+    //  Le code d'inversion publiait σ = 1,0 EXACTEMENT sur un corpus
+    //  colinéaire, et z = θ/1,0 = θ — un Wald d'apparence valide pour des
+    //  coefficients non identifiables. Cause MESURÉE : sur pivot nul,
+    //  l'élimination faisait `continue` SANS marquer la ligne, et le membre
+    //  droit `[info | I]` laissait 1,0 sur la diagonale de l'identité.
+    //  MESURE avant correctif : σ == 1,0 sur 18/19, σ = 15,9 sur le 1er,
+    //  0 infini. Après : 0/19 à 1,0, 18/19 en ∞, z null 18/19.
+    //  Le 19ᵉ est la SEULE direction identifiable (la somme des colonnes
+    //  colinéaires) : σ = 15,9 y est la réponse CORRECTE, pas un défaut.
+    // ═══════════════════════════════════════════════════════════════════════
+    test('V6-D13 — σ = 1,0 exact ne doit JAMAIS être publié pour un critère '
+        'non identifiable', () {
+      // Corpus STRICTEMENT colinéaire : les 19 colonnes sont affines du
+      // numéro de cheval. Rang de I(θ̂) mesuré = 1/19.
+      final List<List<List<double>>> notes = <List<List<double>>>[
+        for (int c = 0; c < 20; c++)
+          <List<double>>[
+            for (int n = 1; n <= 5; n++)
+              <double>[for (int a = 0; a < 19; a++) 96.0 - n * 6.0],
+          ],
+      ];
+      final ResultatV6 r = estimerV6(
+        notes,
+        List<int>.filled(20, 0),
+        theta0: List<double>.filled(19, 0.0),
+      );
+      final int exactementUn = r.ecartType.where((double e) => e == 1.0).length;
+      final int infinis = r.ecartType.where((double e) => e.isInfinite).length;
+      final int zNull = r.z.where((double? e) => e == null).length;
+      // ignore: avoid_print
+      print('[V6-D13] corpus colinéaire : σ == 1,0 exact = $exactementUn/19 · '
+          'σ infini = $infinis/19 · z null = $zNull/19');
+      expect(exactementUn, 0,
+          reason: 'σ = 1,0 exactement n'
+              'est JAMAIS une incertitude : c'
+              'est la diagonale de l'
+              'identité laissée intacte par l'
+              'élimination. Aucun critère ne doit publier cette valeur.');
+      // Au moins 15 des 19 directions sont non identifiables sur ce corpus
+      // (rang mesuré 1) : elles DOIVENT toutes être déclarées infinies.
+      expect(infinis, greaterThanOrEqualTo(15),
+          reason: 'un corpus de rang 1 laisse au moins 18 directions non '
+              'identifiables ; σ doit valoir ∞, pas une valeur finie inventée');
+      // Et tout σ infini s'accompagne d'un z null, jamais d'un z = 0.
+      for (int a = 0; a < 19; a++) {
+        if (r.ecartType[a].isInfinite) {
+          expect(r.z[a], isNull,
+              reason: 'critère $a : σ = ∞ ⇒ z doit être null, jamais 0');
+        }
+      }
+    });
   });
 }
 

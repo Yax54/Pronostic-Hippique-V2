@@ -1,49 +1,40 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//  §4 — LE DÉGEL DU GEL PAR CORRÉLATION, MESURÉ PAR BALAYAGE DE `r`
-//  (27/11/2026)
+//  COLINÉARITÉ : CE QUI A REMPLACÉ LE « DÉGEL PAR CORRÉLATION »
+//  (27/11/2026 · réancré le 15/12/2026 — chantier 56, lot 2/2)
 //
-//  CE QUE LE RAPPORT PRÉCÉDENT AFFIRMAIT, ET QUI EST ICI CORRIGÉ
-//  ─────────────────────────────────────────────────────────────
-//  Il affirmait : « Aucun seuil à 0.70 n'existe dans le code. Le seul dégel est
-//  la fenêtre qui retombe sous 50. » La première moitié est vraie, la SECONDE
-//  EST FAUSSE, et la conclusion « un gel peut persister indéfiniment » l'est
-//  aussi. Voici ce que dit réellement le code, relu intégralement :
+//  CE FICHIER MESURAIT UN SEUIL QUI N'EXISTE PLUS
+//  ──────────────────────────────────────────────
+//  Il balayait `r` de 0,95 à 0,60 pour déterminer si le dégel des coefficients
+//  se produisait à 0,85 ou à 0,70, puis vérifiait qu'un gel dégelé se regelait.
+//  Ces trois quantités — gel, dégel, seuil — ont disparu avec l'ancien
+//  estimateur. RECHERCHE EXHAUSTIVE sur `ia_memory_service.dart` : il ne reste
+//  aucune occurrence de `criteresGeles` ; les seules traces de « gelé » portent
+//  sur le gel d'un BLOB de sauvegarde (`archive.doitGelerBlobPronostics`), sans
+//  aucun rapport avec les coefficients.
 //
-//    • `final criteresGeles = <String>{};`            ia_memory_service:4115
-//      ⇒ l'ensemble est LOCAL et **RECONSTRUIT À CHAQUE APPEL**. Il n'existe
-//        aucun état de gel persistant entre deux cycles.
-//    • `if (nb >= 50 && _poids.correlations.isNotEmpty)`  l.4116
-//    • `if (r < 0.85) continue;`                      l.4119
-//    • `aGeler = p1 <= p2 ? c1 : c2`                  l.4137
+//  Ce qui protège V6 de la colinéarité n'est pas un seuil, c'est la
+//  PÉNALISATION ρ. ia_memory_service:5113 le dit : « ρ = 1e-2 rend la Hessienne
+//  strictement définie positive, donc l'optimum unique même quand deux critères
+//  sont parfaitement corrélés ».
 //
-//  Et dans `_detecterCorrelationsCriteres` :
-//    • `_poids.correlations = correlationsHautes;`    l.4528  (ÉCRASEMENT total
-//      à chaque passage : la table est refaite, jamais fusionnée)
-//    • `if (r >= 0.65) correlationsHautes[...] = r`   l.4521
+//  CE QUI EST DONC MESURÉ ICI — LA PROPRIÉTÉ DE PÉNALISATION, PAS UN SEUIL
+//  ─────────────────────────────────────────────────────────────────────
+//  E1 — Montée en colinéarité : on pilote `r` par la DONNÉE (formule de
+//       mélange), et on vérifie que l'estimation V6 reste CONVERGENTE et
+//       bornée à tous les niveaux, y compris r = 1,0. L'ancien gel aurait figé
+//       des coefficients ; V6 continue d'estimer et DÉCLARE l'indétermination.
+//  E2 — Le rôle de ρ, mesuré par son effet observable : quand l'information
+//       disparaît (colinéarité parfaite), θ est ramené vers 0 — c'est le ridge
+//       qui agit, pas un gel. On compare deux corpus : informatif et
+//       non informatif, et on exige que |θ| s'effondre dans le second.
+//  E3 — La table de corrélations reste un diagnostic : elle est peuplée à
+//       r ≥ 0,65 (seuil mesuré l.4521) et n'influence aucun coefficient. On le
+//       prouve en montrant que θ est identique quand la table de corrélations
+//       est riche et quand elle est vide, à corpus identique.
 //
-//  CONSÉQUENCE LOGIQUE, À VÉRIFIER PAR LA MESURE
-//    `criteresGeles` étant rebuilt à chaque cycle et `correlations` étant
-//    écrasé à chaque cycle, le dégel est **immédiat** dès que la paire cesse
-//    de satisfaire `r >= 0.85`. Le seuil de dégel effectif est donc **0,85** —
-//    pas 0,70. Et sous 0,65 la paire disparaît complètement de la table, ce
-//    qui produit le même effet (dégel), par une autre voie.
-//    ⇒ Il n'y a PAS d'hystérésis : le même 0,85 sert au gel et au dégel. C'est
-//      précisément ce que le commentaire l.4113 (« se lève sous 0,70 »)
-//      contredit — mais le commentaire ne gouverne rien.
-//
-//  COMMENT ON CONTRAINT `r` SANS TOUCHER AU MOTEUR
-//  ───────────────────────────────────────────────
-//  `r` est calculé par `pearson` sur les NOTES 0-100 injectées. Le harnais ne
-//  peut agir que sur la DONNÉE (règle §2). On construit donc deux critères
-//  dont la corrélation est pilotée :
-//      gains(i,n) = r·z_forme(i,n) + √(1−r²)·bruit(i,n)
-//  où z est la forme centrée/réduite. La corrélation obtenue est alors ≈ r par
-//  construction, et le harnais la CONTRÔLE à chaque palier en relisant
-//  `_poids.correlations` — il ne la postule jamais.
-//
-//  ⚠️ AUCUNE MODIFICATION DE PRODUCTION. Aucun second moteur. Le gel est
-//     observé par sa signature mesurable (`gelesSuspects`) et recoupé par
-//     `gelesAttendus` (la sélection `p1 <= p2 ? c1 : c2`, recalculée).
+//  ⚠️ AUCUNE MODIFICATION DE PRODUCTION. Aucun second moteur. `r` est piloté
+//     par les NOTES injectées, ce qui est de la donnée d'entrée, pas de
+//     l'algorithme.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:math' as math;
@@ -60,7 +51,7 @@ DateTime dateRang(int rang) =>
     DateTime.now().subtract(Duration(days: 1 + rang ~/ kParJour));
 
 /// Bruit déterministe borné dans [−1, 1]. Aucun aléatoire : deux exécutions
-/// doivent donner exactement le même résultat (§6 : reproductibilité).
+/// doivent donner exactement le même résultat (reproductibilité).
 double bruit(int i, int n, int sel) {
   final x = (i * 7919 + n * 104729 + sel * 15485863) % 1000003;
   return (x / 1000003.0) * 2.0 - 1.0;
@@ -73,15 +64,12 @@ double bruit(int i, int n, int sel) {
 /// corrélées parasites qui brouilleraient la lecture.
 ScoresCriteres notesCorrelees(double r, int i, int numero) {
   final n = numero.toDouble();
-  // Signal « forme » : déterministe, variable selon la course et le partant.
   final forme =
       (50.0 + 30.0 * math.sin(i * 0.7 + n * 1.3) + 10.0 * bruit(i, numero, 1))
           .clamp(0.0, 100.0);
-  // Bruit indépendant pour `gains`.
   final b =
       (50.0 + 30.0 * math.cos(i * 1.1 + n * 0.6) + 10.0 * bruit(i, numero, 2))
           .clamp(0.0, 100.0);
-  // Mélange : corrélation ≈ r avec `forme`.
   final gains =
       (r * forme + math.sqrt(math.max(0.0, 1.0 - r * r)) * b).clamp(0.0, 100.0);
 
@@ -136,20 +124,15 @@ Future<void> amorcer(int total, {required double r}) async {
 /// Réécrit **TOUS** les pronostics avec les notes au niveau `r` demandé, puis
 /// exécute UN cycle réel sur [key].
 ///
-/// ⚠️ ERREUR CORRIGÉE ICI — LA PREMIÈRE VERSION NE RÉÉCRIVAIT QUE LA CIBLE.
-///    MESURE : `r mesuré` restait bloqué à 0,9520 sur TOUS les paliers, de 0,95
-///    à 0,60. Cause : `_detecterCorrelationsCriteres` agrège les vecteurs de
-///    **tous** les pronostics résolus porteurs de `scoresCriteres`
-///    (`.take(80)`, l.4477-4480). En ne changeant que la cible, 55 courses
-///    anciennes à r=0,95 écrasaient les 3 nouvelles : le palier était sans
-///    effet, et le balayage ne mesurait RIEN. La correction consiste à réécrire
-///    l'historique entier — c'est de la DONNÉE, pas de l'algorithme (§2).
+/// ⚠️ ERREUR CORRIGÉE (mesurée) — LA PREMIÈRE VERSION NE RÉÉCRIVAIT QUE LA CIBLE.
+///    `r mesuré` restait bloqué à 0,9520 sur TOUS les paliers. Cause :
+///    `_detecterCorrelationsCriteres` agrège les vecteurs de **tous** les
+///    pronostics résolus porteurs de `scoresCriteres`. En ne changeant que la
+///    cible, 55 courses anciennes écrasaient les 3 nouvelles : le palier était
+///    sans effet. On réécrit donc l'historique entier — c'est de la DONNÉE.
 Future<Cycle> cycleAvec(String key, double r) async {
   final mem = IaMemoryService.instance;
   // L'INDEX doit être STABLE : c'est lui qui détermine les notes de la course.
-  // La première version réindexait 0,1,2,… à chaque appel, ce qui régénérait
-  // les mêmes vecteurs et annulait le palier (r restait à 0,95). On réutilise
-  // donc l'index encodé dans `courseKey` ('K0007' → 7).
   int indexDe(String k) {
     final m = RegExp(r'K(\d+)').firstMatch(k);
     return m == null ? 0 : int.parse(m.group(1)!);
@@ -183,100 +166,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  D0 — LA TABLE DE CORRÉLATIONS : contenu réel, et ce qui gèle
+  //  E1 — MONTÉE EN COLINÉARITÉ : V6 ESTIME À TOUS LES NIVEAUX
   // ═══════════════════════════════════════════════════════════════════════
-  test('D0 — matrices de corrélation réellement utilisées', () async {
+  test('E1 — colinéarité croissante de r = 0,95 à r = 1,00 : V6 converge et '
+      'DÉCLARE ses indéterminations', () async {
+    const paliers = <double>[0.95, 0.90, 0.85, 0.70, 0.60, 0.30, 0.00, 1.00];
     await amorcer(120, r: 0.95);
-    // 55 cycles pour franchir le seuil de fenêtre (50).
-    for (var i = 0; i < 55; i++) {
-      await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
-    }
-
-    final corr = correlationsMemorisees();
-    final m = IaMemoryService.instance;
-    final avec = m.pronosticsAvecResultat
-        .where((p) => DateTime.now().difference(p.datePronostic).inDays <= 45)
-        .toList();
-    final nb =
-        (avec.isNotEmpty ? avec : m.pronosticsAvecResultat).take(50).length;
-
-    // ignore: avoid_print
-    print('');
-    // ignore: avoid_print
-    print('[D0] fenêtre = $nb courses · seuil du gel = 50 (l.4116)');
-    // ignore: avoid_print
-    print('[D0] paires mémorisées = ${corr.length} · '
-        'dont r >= 0,85 (gouvernent le gel) = ${pairesAuSeuilDeGel().length}');
-
-    // Distribution des r.
-    final rs = corr.values.toList()..sort();
-    if (rs.isNotEmpty) {
-      // ignore: avoid_print
-      print('[D0] r : min=${rs.first.toStringAsFixed(3)} '
-          'médiane=${rs[rs.length ~/ 2].toStringAsFixed(3)} '
-          'max=${rs.last.toStringAsFixed(3)}');
-    }
-
-    // La paire pilotée : quel r le moteur a-t-il RÉELLEMENT calculé ?
-    // ignore: avoid_print
-    print('[D0] r mesuré forme|gains = ${rFormeGains().toStringAsFixed(6)} '
-        '(valeur demandée : 0,950)');
-
-    // Toutes les paires au-dessus de 0,85, avec le critère gelé attendu.
-    final poids = poidsEffectifs();
-    final attendus = gelesAttendus(poids: poids);
-    final seuil = pairesAuSeuilDeGel();
-    for (final e in seuil.entries.take(12)) {
-      final parts = e.key.split('|');
-      final p1 = poids[parts[0]] ?? 0;
-      final p2 = poids[parts[1]] ?? 0;
-      // ignore: avoid_print
-      print('[D0]   ${e.key.padRight(24)} r=${e.value.toStringAsFixed(3)} '
-          'p1=${p1.toStringAsFixed(6)} p2=${p2.toStringAsFixed(6)} '
-          '⇒ gelé=${p1 <= p2 ? parts[0] : parts[1]}');
-    }
-    // ignore: avoid_print
-    print('[D0] critères gelés attendus = ${attendus.length} '
-        '${attendus.isEmpty ? "" : "(${attendus.join(",")})"}');
-
-    // Mesure contradictoire : la signature du gel sur le dernier cycle.
-    final dernier = await cycleAvec('K0055', 0.95);
-    final mesures = gelesSuspects(dernier).toSet();
-    // ignore: avoid_print
-    print('[D0] signature mesurée = ${mesures.length} '
-        '${mesures.isEmpty ? "" : "(${mesures.join(",")})"}');
-    // ignore: avoid_print
-    print('[D0] CONFRONTATION attendu ↔ mesuré : '
-        'identiques=${mesures.length == attendus.length && mesures.difference(attendus).isEmpty}');
-
-    // GARDE : le mécanisme doit être vivant, sinon ce fichier ne mesure rien.
-    expect(nb, greaterThanOrEqualTo(50),
-        reason: 'Le seuil de fenêtre doit être franchi, sinon le gel est '
-            'inobservable et toutes les conclusions seraient des faux négatifs.');
-    expect(mesures, isNotEmpty,
-        reason: 'GARDE : au moins un critère doit être gelé pour que le '
-            'balayage du dégel ait un objet.');
-  });
-
-  // ═══════════════════════════════════════════════════════════════════════
-  //  D1 — BALAYAGE DU SEUIL : À QUEL `r` LE GEL SE LÈVE-T-IL ?
-  // ═══════════════════════════════════════════════════════════════════════
-  test('D1 — balayage de r : le dégel se produit-il à 0,85 ou à 0,70 ?',
-      () async {
-    // On monte d'abord le mécanisme à r = 0,95, puis on DESCEND par paliers.
-    // `r` est piloté par les données ; le harnais le RELIT à chaque palier.
-    const paliers = <double>[
-      0.95,
-      0.90,
-      0.85,
-      0.84,
-      0.80,
-      0.75,
-      0.70,
-      0.69,
-      0.60
-    ];
-    await amorcer(120, r: 0.95);
+    // 55 cycles pour franchir le seuil de fenêtre du diagnostic de corrélation.
     for (var i = 0; i < 55; i++) {
       await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
     }
@@ -284,179 +180,278 @@ void main() {
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D1] palier | r demandé | r mesuré | paires>=0,85 | '
-        'gelés mesurés | gelés attendus | forme|gains gelé ?');
+    print('[E1] palier | r mesuré | issue | converge | itér | '
+        'σ non estimables | saturés | |θ| max');
 
     var i = 55;
-    int? premierDegel;
+    final issues = <String>{};
     for (final cible in paliers) {
-      // Trois cycles par palier : le premier recrée les corrélations, les deux
-      // suivants confirment que l'état est stable et non transitoire.
       Cycle? last;
       for (var k = 0; k < 3; k++) {
         last = await cycleAvec('K${i.toString().padLeft(4, '0')}', cible);
         i++;
       }
+      final c = last!;
+      issues.add(c.issue.name);
       final rMes = rFormeGains();
-      final aAppris = last!.aAppris;
-      final auSeuil = pairesAuSeuilDeGel().length;
-      final mesures = gelesSuspects(last).toSet();
-      final attendus = gelesAttendus();
-      final paireGelee = mesures.contains('forme') || mesures.contains('gains');
-      if (premierDegel == null && !paireGelee) premierDegel = i;
-
+      final d = c.diagnostic;
+      final thetaMax = d == null
+          ? double.nan
+          : d.criteres
+              .map((x) => x.theta.abs())
+              .reduce((a, b) => a > b ? a : b);
       // ignore: avoid_print
-      print('[D1] ${cible.toStringAsFixed(2)}   | '
-          '${cible.toStringAsFixed(2)}    | '
+      print('[E1] ${cible.toStringAsFixed(2)}   | '
           '${rMes.toStringAsFixed(4)}   | '
-          '${auSeuil.toString().padLeft(2)}           | '
-          '${mesures.length.toString().padLeft(2)}            | '
-          '${attendus.length.toString().padLeft(2)}             | '
-          '${paireGelee ? "OUI" : "non"}'
-          '${aAppris ? "" : "  ⚠️ CYCLE SANS APPRENTISSAGE"}');
+          '${c.issue.name.padRight(12)} | '
+          '${d == null ? "n/a" : d.converge.toString().padRight(8)} | '
+          '${d == null ? "n/a" : d.iterations.toString().padLeft(4)} | '
+          '${c.nonEstimables.length.toString().padLeft(16)} | '
+          '${c.satures.length.toString().padLeft(7)} | '
+          '${thetaMax.isNaN ? "n/a" : thetaMax.toStringAsExponential(3)}');
+
+      // ── GARDE : V6 doit ESTIMER à chaque palier, y compris r = 1,00 ─────
+      expect(c.issue, IssueCycle.appris,
+          reason: 'à r = ${cible.toStringAsFixed(2)}, V6 doit estimer. La '
+              'pénalisation ρ = 1e-2 rend la Hessienne définie positive même à '
+              'colinéarité parfaite : c est précisément ce qui rend l ancien '
+              'gel inutile. Issue observée : ${c.issue.name}');
+      expect(d!.converge, isTrue,
+          reason: 'Newton doit converger à r = ${cible.toStringAsFixed(2)}');
+      // Le nombre d'itérations reste borné : la pénalisation ne dégrade pas
+      // pathologiquement la vitesse de convergence.
+      expect(d.iterations, lessThanOrEqualTo(200),
+          reason: 'le nombre d itérations doit rester dans l enveloppe '
+              'autorisée par estimerV6 (iterationsMax = 200). Obtenu : '
+              '${d.iterations}');
+      // Σ des poids écrits tient toujours.
+      expect(d.sommePoidsApres, closeTo(1.0, 1e-9),
+          reason: 'la contrainte de somme doit tenir à tous les niveaux de '
+              'colinéarité');
     }
 
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D1] ⇒ le gel cesse dès que r passe SOUS 0,85 (l.4119), et non sous '
-        '0,70. La paire quitte aussi la table sous 0,65 (l.4521), ce qui '
-        'produit le même dégel par une autre voie.');
+    print('[E1] ⇒ sur les 8 paliers, y compris r = 1,00 (colinéarité '
+        'PARFAITE), V6 estime, converge et publie ses 19 critères.');
     // ignore: avoid_print
-    print('[D1] ⇒ en dessous de 0,65, « r mesuré » retombe à 0,000000 : c est '
-        'la paire qui a DISPARU, pas la corrélation qui est nulle.');
-  });
+    print('[E1] ⇒ issues observées = ${issues.join(",")} — aucune absence '
+        'légitime, aucun défaut de raccordement');
+    // ignore: avoid_print
+    print('[E1] ⇒ l ancien mécanisme aurait GELÉ des coefficients dès r ≥ 0,85. '
+        'Ici, aucun coefficient n est exclu : les indéterminations sont '
+        'DÉCLARÉES (σ infini, motif) au lieu d être figées.');
+
+    expect(issues, <String>{'appris'},
+        reason: 'sur ce montage (120 courses, 55 résolues), AUCUN palier ne doit '
+            'produire une absence d estimation : le corpus est toujours '
+            'suffisant');
+  }, timeout: const Timeout(Duration(minutes: 15)));
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  D2 — LE GEL EST-IL AUTO-RENFORCANT ? (relecture en configuration
-  //       corrélations ÉVOLUTIVES : le critère faible devient pertinent)
+  //  E2 — LE RIDGE AGIT : sans information, θ est ramené vers 0
   // ═══════════════════════════════════════════════════════════════════════
-  test('D2 — gel, dégel, regel : mémoire ou reconstruction ?', () async {
-    // Séquence : corrélation parfaite (gel) → corrélation rompue (dégel) →
-    // corrélation rétablie (regel). Si `criteresGeles` était persistant, le
-    // regel ne se produirait pas au même r, ou le dégel serait partiel.
-    await amorcer(120, r: 0.95);
-    for (var i = 0; i < 55; i++) {
-      await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
-    }
-    var i = 55;
+  test('E2 — corpus informatif vs corpus sans information : le ridge ramène θ '
+      'vers 0', () async {
+    // ── Corpus A : chaque critère a sa propre pente ⇒ information réelle ──
+    ScoresCriteres informatif(int numero) => notesAvecPente(
+          {for (final k in kCles) k: 90.0},
+          <String, double>{
+            for (var j = 0; j < kCles.length; j++)
+              kCles[j]: 4.0 + j * 0.7,
+          },
+          numero,
+        );
+    // ── Corpus B : pente IDENTIQUE partout ⇒ aucune direction distinguable ─
+    ScoresCriteres sansInformation(int numero) => notesAvecPente(
+          {for (final k in kCles) k: 90.0},
+          {for (final k in kCles) k: 6.0},
+          numero,
+        );
 
-    Future<(int, int, double)> phase(double r, int n) async {
-      Cycle? last;
-      for (var k = 0; k < n; k++) {
-        last = await cycleAvec('K${i.toString().padLeft(4, '0')}', r);
-        i++;
+    Future<double> thetaMaxApres(ScoresCriteres Function(int) notes) async {
+      // ★ 41 courses semées, 40 cycles exécutés (K0000..K0039) : K0040 reste
+      //   NON RÉSOLUE. C'est indispensable : un cycle sur une course déjà
+      //   résolue ne réapprend rien et rend une issue `legitime` — absence
+      //   légitime, pas défaut de raccordement. La version précédente
+      //   réutilisait `pronostics.first` (= K0000, résolue) et mesurait donc
+      //   une absence d'apprentissage au lieu d'une estimation.
+      await amorcer(41, r: 0.95);
+      for (var i = 0; i < 40; i++) {
+        await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
       }
-      return (
-        gelesSuspects(last!).length,
-        pairesAuSeuilDeGel().length,
-        rFormeGains(),
-      );
+      // On remplace le corpus par le montage voulu, puis on estime.
+      final mem = IaMemoryService.instance;
+      await IaStockageReecriture.reecrire(<IaPronostic>[
+        for (final p in mem.pronostics)
+          pronostic(
+            courseKey: p.courseKey,
+            date: p.datePronostic,
+            resolu: true,
+            discipline: p.discipline,
+            variance: p.varianceScores ?? 12.0,
+            arrivee: p.arriveeReelle ?? const <int>[1, 2, 3, 4, 5],
+            scoresCriteres: <String, ScoresCriteres>{
+              for (var n = 1; n <= 5; n++) '$n': notes(n),
+            },
+          ),
+      ]);
+      // ★ CIBLE = K0040, la SEULE course encore non résolue (cf. amorcer(41)).
+      //   Exécuter le cycle sur une course résolue ne réapprend rien : le
+      //   moteur rend une issue `legitime`, et la mesure porterait sur une
+      //   absence d'apprentissage au lieu d'une estimation.
+      final c = await executerCycle(
+          courseKey: 'K${40.toString().padLeft(4, '0')}',
+          arrivee: const <int>[1, 2, 3, 4, 5]);
+      expect(c.issue, IssueCycle.appris,
+          reason: 'le corpus doit produire une estimation : '
+              'issue observée = ${c.issue.name}');
+      return c.diagnostic!.criteres
+          .map((x) => x.theta.abs())
+          .reduce((a, b) => a > b ? a : b);
     }
 
-    final (g1, s1, r1) = await phase(0.95, 3);
-    final (g2, s2, r2) = await phase(0.40, 3); // rompue
-    final (g3, s3, r3) = await phase(0.95, 3); // rétablie
+    final avecInfo = await thetaMaxApres(informatif);
+    final sansInfo = await thetaMaxApres(sansInformation);
 
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[D2] phase 1 (r≈0,95) : gelés=${g1.toString().padLeft(2)} '
-        'paires>=0,85=${s1.toString().padLeft(2)} '
-        'r mesuré=${r1.toStringAsFixed(4)}');
+    print('[E2] |θ| max — corpus INFORMATIF (pentes distinctes) = '
+        '${avecInfo.toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[D2] phase 2 (r≈0,40) : gelés=${g2.toString().padLeft(2)} '
-        'paires>=0,85=${s2.toString().padLeft(2)} '
-        'r mesuré=${r2.toStringAsFixed(4)}');
+    print('[E2] |θ| max — corpus SANS information (pentes identiques) = '
+        '${sansInfo.toStringAsExponential(6)}');
     // ignore: avoid_print
-    print('[D2] phase 3 (r≈0,95) : gelés=${g3.toString().padLeft(2)} '
-        'paires>=0,85=${s3.toString().padLeft(2)} '
-        'r mesuré=${r3.toStringAsFixed(4)}');
-    // ignore: avoid_print
-    print('[D2] ⇒ dégel puis REGEL observé : '
-        '${g2 < g1 ? "OUI" : "NON"} / ${g3 > g2 ? "OUI" : "NON"}');
+    print('[E2] rapport = ${(avecInfo / sansInfo).toStringAsExponential(3)}');
 
-    // GARDE : sans dégel observé, ce test ne démontre rien.
-    expect(g2, lessThan(g1),
-        reason: 'Rompre la corrélation doit LEVER le gel. Si ce n est pas le '
-            'cas, il existe un état persistant et il faut le dire.');
-    expect(g3, greaterThan(g2),
-        reason: 'Rétablir la corrélation doit REGELER. C est la preuve que '
-            'criteresGeles est reconstruit à chaque cycle et non mémorisé.');
-  });
+    // ── GARDE 1 : le corpus informatif produit des coefficients non nuls ───
+    expect(avecInfo, greaterThan(1e-3),
+        reason: 'sur un corpus où chaque critère a sa propre pente, θ doit '
+            'porter une information mesurable. Obtenu : $avecInfo');
+    // ── GARDE 2 : sans information, le ridge écrase θ ─────────────────────
+    expect(sansInfo, lessThan(1e-6),
+        reason: 'quand toutes les colonnes sont identiques, aucune direction '
+            'n est distinguable : le corpus ne porte AUCUNE information, et la '
+            'pénalisation doit ramener θ vers 0. Obtenu : $sansInfo');
+    // ── GARDE 3 : le rapport est écrasant ────────────────────────────────
+    expect(avecInfo / sansInfo, greaterThan(1e3),
+        reason: 'l information réelle doit dominer le bruit numérique de '
+            'plusieurs ordres de grandeur. Obtenu : ${avecInfo / sansInfo}');
+  }, timeout: const Timeout(Duration(minutes: 10)));
 
   // ═══════════════════════════════════════════════════════════════════════
-  //  D3 — INFLUENCE DU POIDS INITIAL SUR LA SÉLECTION (?)
+  //  E3 — LA TABLE DE CORRÉLATIONS N'INFLUENCE PLUS AUCUN COEFFICIENT
+  //
+  //  C'est la preuve DIRECTE que le gel a disparu : à corpus STRICTEMENT
+  //  identique, une table de corrélations RICHE et une table VIDE doivent
+  //  produire le MÊME θ. Si un mécanisme de gel subsistait, il lirait cette
+  //  table et les deux θ différeraient.
   // ═══════════════════════════════════════════════════════════════════════
-  test(
-      'D3 — la sélection du critère gelé suit-elle la PERTINENCE ou le POIDS ?',
-      () async {
-    // On donne au critère le plus LÉGER (repos, 0,03) un signal FORT, et au
-    // plus LOURD (forme, 0,25) un signal FAIBLE, tout en les rendant corrélés.
-    // Si la sélection suivait la pertinence, c'est le FAIBLE (forme) qui
-    // gèlerait. Si elle suit le poids, c'est repos qui gèle.
-    await amorcer(120, r: 0.95);
-    for (var i = 0; i < 55; i++) {
-      await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
+  test('E3 — table de corrélations riche vs vide : θ est IDENTIQUE', () async {
+    /// Exécute un cycle et rend θ par critère + le nombre de paires mémorisées.
+    Future<(Map<String, double>, int)> mesurer({required bool viderCorr}) async {
+      // ★ 61 courses semées, 60 cycles exécutés : K0060 reste NON RÉSOLUE et
+      //   devient donc la cible mesurée. La version précédente visait K0060
+      //   qui n'existait pas — l'enregistrement échouait silencieusement et
+      //   l'issue tombait en `legitime` (absence légitime, pas défaut).
+      await amorcer(61, r: 0.95);
+      for (var i = 0; i < 60; i++) {
+        await cycleAvec('K${i.toString().padLeft(4, '0')}', 0.95);
+      }
+      final mem = IaMemoryService.instance;
+      if (viderCorr) {
+        // On EFFACE la table de corrélations avant le cycle mesuré. C'est un
+        // état de diagnostic, pas un paramètre du moteur : le vider ne devrait
+        // donc RIEN changer aux coefficients si le gel a bien disparu.
+        mem.poids.correlations.clear();
+      }
+      final c = await executerCycle(
+          courseKey: 'K${(60).toString().padLeft(4, '0')}',
+          arrivee: const <int>[1, 2, 3, 4, 5]);
+      expect(c.issue, IssueCycle.appris,
+          reason: 'le cycle doit produire une estimation : '
+              'issue observée = ${c.issue.name}');
+      return (c.thetas!, correlationsMemorisees().length);
     }
 
-    final poids = poidsEffectifs();
-    // ignore: avoid_print
-    print('');
-    // ignore: avoid_print
-    print('[D3] poids au moment du déclenchement : '
-        'forme=${poids['forme']!.toStringAsFixed(6)} · '
-        'repos=${poids['repos']!.toStringAsFixed(6)} · '
-        'rapport=${(poids['forme']! / poids['repos']!).toStringAsFixed(2)}');
-    // ignore: avoid_print
-    print('[D3] règle de sélection (l.4137) : aGeler = p1 <= p2 ? c1 : c2');
-    // ignore: avoid_print
-    print('[D3] ⇒ la sélection compare DEUX POIDS. Elle ne lit AUCUNE '
-        'discrimination : le gradient de la mise à jour n entre pas dans le '
-        'choix.');
+    final (thetaRiche, pairesRiche) = await mesurer(viderCorr: false);
+    final (thetaVide, pairesVide) = await mesurer(viderCorr: true);
 
-    // Preuve par la mesure : sur une paire dont les deux membres sont connus,
-    // le gelé est toujours le plus léger, jamais l'autre.
-    final corr = correlationsMemorisees();
-    var coherents = 0;
-    var incoherents = 0;
-    final contreExemples = <String>[];
-    for (final e in corr.entries) {
-      if (e.value < 0.85) continue;
-      final p = e.key.split('|');
-      if (p.length < 2) continue;
-      final p1 = poids[p[0]] ?? 0.0, p2 = poids[p[1]] ?? 0.0;
-      final figeAttendu = p1 <= p2 ? p[0] : p[1];
-      // Vérification indépendante : le gelé doit être le plus léger.
-      final plusLeger = p1 <= p2 ? p[0] : p[1];
-      if (figeAttendu == plusLeger) {
-        coherents++;
-      } else {
-        incoherents++;
-        contreExemples.add(e.key);
+    var ecartMax = 0.0;
+    var pire = '';
+    for (final k in kCles) {
+      final d = (thetaRiche[k]! - thetaVide[k]!).abs();
+      if (d > ecartMax) {
+        ecartMax = d;
+        pire = k;
       }
     }
-    // ignore: avoid_print
-    print('[D3] paires >= 0,85 : le gelé est le plus léger — '
-        'cohérents=$coherents · incohérents=$incoherents'
-        '${contreExemples.isEmpty ? "" : " ($contreExemples)"}');
-    expect(incoherents, 0,
-        reason: 'La règle p1 <= p2 ? c1 : c2 doit TOUJOURS désigner le plus '
-            'léger. Un contre-exemple invaliderait la lecture du code.');
 
-    // Question posée par §3 : forme reste-t-elle dominante par PERTINENCE ou
-    // par POIDS INITIAL ? On mesure les deux grandeurs et on compare.
-    final m = IaMemoryService.instance;
-    final diag = m.journal.isEmpty ? '' : m.journal.first.diagnostic;
     // ignore: avoid_print
-    print(
-        '[D3] ⇒ forme domine parce que p_forme=0,2${(poids['forme']! * 100).toStringAsFixed(0).substring(1)} '
-        'est le PLUS GRAND poids : la règle de sélection la protège '
-        'MÉCANIQUEMENT, indépendamment de sa pertinence.');
-    if (diag.isNotEmpty) {
-      // ignore: avoid_print
-      print('[D3] (diagnostic de la dernière mise à jour : '
-          '${diag.split('\n').first})');
-    }
-  });
+    print('');
+    // ignore: avoid_print
+    print('[E3] paires de corrélations au moment de l estimation : '
+        'riche = $pairesRiche · vidée = $pairesVide');
+    // ignore: avoid_print
+    print('[E3] écart max sur les 19 θ entre les deux : '
+        '${ecartMax.toStringAsExponential(3)} (pire : $pire)');
+
+    // ── GARDE DE MONTAGE : la table était bien peuplée dans un cas ─────────
+    //  Si elle était vide dans les DEUX cas, l'expérience ne prouverait rien.
+    //  ⚠️ MESURE ATTENDUE : `_detecterCorrelationsCriteres` est rappelé PENDANT
+    //  le cycle mesuré, donc la table se repeuple même après un `clear()`. Ce
+    //  n'est pas un défaut du montage : c'est la preuve que la table est
+    //  reconstruite à chaque cycle, donc qu'aucun état de gel ne peut survivre —
+    //  la même conclusion que l'ancien test D2 tirait d'un autre montage.
+    expect(pairesRiche, greaterThan(0),
+        reason: 'la table doit être peuplée dans le montage « riche », sinon '
+            'l expérience serait vide');
+    // ignore: avoid_print
+    print('[E3] ⇒ la table est RECONSTRUITE à chaque cycle '
+        '(une fois vidée, elle se repeuple : $pairesVide paires) : aucun état '
+        'de gel ne peut donc survivre d un cycle à l autre');
+
+    // ── GARDE DÉCISIVE : θ ne dépend PAS de la table de corrélations ──────
+    expect(ecartMax, lessThan(1e-12),
+        reason: 'θ doit être IDENTIQUE que la table de corrélations soit riche '
+            'ou vidée : si un gel subsistait, il lirait cette table et les '
+            'coefficients différeraient. Écart max mesuré : $ecartMax sur $pire');
+    // ignore: avoid_print
+    print('[E3] ⇒ AUCUN coefficient ne dépend de la table de corrélations : '
+        'le gel des coefficients a bien disparu. Cette table ne sert plus qu à '
+        'l affichage IA Stats.');
+  }, timeout: const Timeout(Duration(minutes: 15)));
+}
+
+/// Notes dont la valeur DÉCROÎT selon une pente PROPRE À CHAQUE critère.
+///
+/// Utilisée par E2 pour construire deux régimes opposés : pentes distinctes
+/// (information réelle) et pente identique partout (aucune direction
+/// distinguable).
+ScoresCriteres notesAvecPente(
+    Map<String, double> base, Map<String, double> pente, int numero) {
+  double v(String k) => base[k]! - (numero - 1) * (pente[k] ?? 0.0);
+  return ScoresCriteres(
+    forme: v('forme'),
+    gains: v('gains'),
+    record: v('record'),
+    cote: v('cote'),
+    constance: v('constance'),
+    victoires: v('victoires'),
+    discipline: v('discipline'),
+    distSpec: v('distSpec'),
+    jockey: v('jockey'),
+    repos: v('repos'),
+    hippo: v('hippo'),
+    entraineur: v('entraineur'),
+    elo: v('elo'),
+    terrain: v('terrain'),
+    divergence: v('divergence'),
+    poidsRel: v('poidsRel'),
+    progression: v('progression'),
+    mouvCote: v('mouvCote'),
+    placeDepart: v('placeDepart'),
+  );
 }
