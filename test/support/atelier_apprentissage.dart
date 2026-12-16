@@ -652,9 +652,14 @@ Future<Cycle> executerCycle({
 
   final aAppris = mem.journal.length > j0 && ecrit;
   final obtenu = poidsEffectifs();
-  final momentum = <String, double>{
-    for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
-  };
+  // ★ BLOC 1 — `momentum` N'EXISTE PLUS : V6 n'a pas de momentum (Newton sur
+  //   objectif strictement concave). La table est conservée VIDE, avec un
+  //   commentaire explicite, pour que le harnais compile et que toute tentative
+  //   de s'en servir échoue visiblement plutôt que de lire des zéros inventés.
+  expect(mem.poids.dernierDiagnosticV6, isNotNull,
+      reason: 'le cycle doit publier un diagnostic V6 : sans lui, aucune '
+          'grandeur réelle (θ, σ, poids) n est mesurable');
+  final momentum = <String, double>{};
 
   // ── La variation PROPOSÉE ne se lit PAS dans le journal (mesuré) ──────────
   // `JournalEntree.apres` est construit APRÈS `_poids.clamp()` : il publie les
@@ -662,7 +667,7 @@ Future<Cycle> executerCycle({
   // cette affirmation, mais on ne s'en sert JAMAIS comme variation proposée.
   Map<String, double> journalApres = avant;
   for (final e in mem.journal.take(mem.journal.length - j0)) {
-    if (e.methode == 'gradient' && e.avant.isNotEmpty && e.apres.isNotEmpty) {
+    if (e.methode == 'v6' && e.avant.isNotEmpty && e.apres.isNotEmpty) {
       journalApres = e.apres;
       break;
     }
@@ -673,9 +678,15 @@ Future<Cycle> executerCycle({
   // (ia_memory_service:4149-4171). On la reconstitue par PRODUIT, sans
   // reproduire l'algorithme (aucun gradient, aucun momentum, aucune
   // discrimination n'est recalculée ici).
+  // ★ V6 : la « proposition » d'avant projection est désormais publiée
+  //   directement par le diagnostic structuré de production : c'est
+  //   `poidsApres + effetProjection` (la valeur écrite, défaite de ce que la
+  //   projection y a ajouté). On ne reconstitue plus rien par produit.
+  final dv6 = mem.poids.dernierDiagnosticV6;
   final propose = <String, double>{
     for (final k in kCles)
-      k: (avant[k] ?? 0.0) + (momentum[k] ?? 0.0) * kFacteur[k]!,
+      k: (dv6?.parCritere(k)?.poidsApres ?? avant[k] ?? 0.0) +
+          (dv6?.parCritere(k)?.effetProjection ?? 0.0),
   };
 
   return Cycle(

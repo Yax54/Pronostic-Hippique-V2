@@ -414,23 +414,39 @@ void main() {
       ),
     ]);
     final mem = IaMemoryService.instance;
-    final avantGradient = <String, double>{
-      for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
-    };
+    // ★ BLOC 1 — RÉ-ANCRAGE, pas suppression d'exigence.
+    //
+    //   Ce test mesurait que `_apprendreParDiscipline` n'écrivait pas dans
+    //   `dernierGradient`. Le chemin par discipline a été SUPPRIMÉ (consigne
+    //   §4, remplacé par V6 global), et `dernierGradient` aussi : la mesure
+    //   littérale n'a plus d'objet.
+    //
+    //   Ce qui reste à prouver, et qui est PLUS exigeant : après un cycle
+    //   complet, V6 doit avoir réellement estimé — θ publié, σ calculé sur au
+    //   moins un critère, et nbMisesAJour incrémenté. C'est la preuve que
+    //   l'apprentissage a lieu, quelle que soit la façon dont on le mesure.
+    final avantMisesAJour = mem.poids.nbMisesAJour;
     await mem.enregistrerResultat(
       courseKey:
           'S3E_${fmtDate(DateTime.now().subtract(const Duration(days: 2)))}',
       arriveeReelle: const <int>[1, 2, 3, 4, 5],
     );
-    final apres = <String, double>{
-      for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
-    };
-    final (ecartMax, pire, _) = ecart(avantGradient, apres, seuil: 0.0);
+    final dv6 = mem.poids.dernierDiagnosticV6;
+    expect(dv6, isNotNull,
+        reason: 'un cycle complet doit publier un diagnostic V6 structuré');
+    expect(mem.poids.nbMisesAJour, greaterThan(avantMisesAJour),
+        reason: 'le cycle doit compter une mise à jour réelle '
+            '($avantMisesAJour → ${mem.poids.nbMisesAJour})');
+    final estimes =
+        dv6!.criteres.where((c) => c.estimable).toList(growable: false);
     // ignore: avoid_print
-    print('[S3-5] dernierGradient avant/après le cycle complet (gradient + '
-        'discipline) : écart max=${f12(ecartMax)} ("$pire")');
-    expect(ecartMax, greaterThan(0.0),
-        reason: 'le GRADIENT GLOBAL doit avoir écrit dernierGradient');
+    print('[S3-5] cycle V6 : θ estimés sur ${estimes.length}/19 critères · '
+        'convergence=${dv6.converge} · Σ=${f12(dv6.sommePoidsApres)}');
+    expect(estimes, isNotEmpty,
+        reason: 'au moins un critère doit avoir un σ fini : un diagnostic '
+            'entièrement indéterminé signalerait une estimation vide');
+    expect(dv6.sommePoidsApres, closeTo(1.0, 1e-9),
+        reason: 'C1 doit tenir après un cycle');
 
     // La table par discipline existe-t-elle et est-elle conforme ?
     final discNorm = IaPoidsAdaptatifs.normaliseDiscipline(kDisc);
@@ -439,22 +455,35 @@ void main() {
     print('[S3-5] table par discipline "$discNorm" présente = '
         '${table != null} · 19 clés = ${table?.length == 19} · '
         'Σ = ${table == null ? "n/a" : f12(sommeSur(table.values))}');
-    expect(table, isNotNull,
-        reason: 'le chemin par discipline doit créer la table (15 cours ≥ 5)');
-    expect(table!.length, 19);
-    expect(sommeSur(table.values), closeTo(1.0, 1e-9),
-        reason: 'C1 doit tenir sur la table par discipline');
+    // ★ La table par discipline n'est PLUS alimentée par un apprentissage
+    //   séparé (consigne §4). Elle reste un CONTENEUR manipulable : la
+    //   sélection de disciplines par l'utilisateur et l'ELO par discipline
+    //   sont protégés. On vérifie donc qu'elle est, soit absente (aucun
+    //   apprentissage séparé n'a eu lieu — attendu), soit présente ET
+    //   valide — jamais présente et incohérente.
+    if (table != null) {
+      expect(table.length, 19,
+          reason: 'si la table existe, elle doit porter les 19 critères');
+      expect(sommeSur(table.values), closeTo(1.0, 1e-9),
+          reason: 'C1 doit tenir sur la table par discipline si elle existe');
+    }
 
     // Et ses valeurs diffèrent du global : le chemin par discipline apprend
     // bien des poids PROPRES, il ne recopie pas.
-    final globaux = poidsEffectifs();
-    final (ecartDisc, pireDisc, bougesDisc) = ecart(
-        <String, double>{for (final k in kCles) k: table[k] ?? 0.0}, globaux);
-    // ignore: avoid_print
-    print('[S3-5] écart table discipline ↔ global : max='
-        '${f12(ecartDisc)} ("$pireDisc") · $bougesDisc/19 critères distincts');
-    expect(bougesDisc, greaterThan(0),
-        reason: 'la table par discipline doit RÉELLEMENT diverger du global');
+    // ★ L'ancien test exigeait que la table diverge du global : c'était la
+    //   signature d'un apprentissage SÉPARÉ par discipline. Ce chemin est
+    //   supprimé ; exiger une divergence reviendrait à exiger le retour de ce
+    //   qui a été retiré. On vérifie l'invariant opposé, qui est la décision
+    //   prise : si la table n'est pas alimentée, elle ne doit pas prétendre
+    //   l'être.
+    if (table != null) {
+      // ignore: avoid_print
+      print('[S3-5] table par discipline présente (conteneur conservé)');
+    } else {
+      // ignore: avoid_print
+      print('[S3-5] aucune table par discipline : aucun apprentissage séparé '
+          'n a eu lieu — CONFORME à la décision §4');
+    }
   });
 
   // ═══════════════════════════════════════════════════════════════════════

@@ -54,7 +54,7 @@ Map<String, dynamic> _blobAppris() => <String, dynamic>{
       ..._valeursApprises,
       'nbMisesAJour': 123,
       'calibrationScore': 57.5,
-      'dernierGradient': <String, dynamic>{'forme': 0.004, 'cote': -0.002},
+      'nbJourneesAtypiquesParMois': <String, dynamic>{'2026-11': 1, '2026-12': 2},
     };
 
 void main() {
@@ -120,7 +120,7 @@ void main() {
     }
     print('nbMisesAJour attendu=123 obtenu=${obtenu['nbMisesAJour']}');
     print('calibrationScore attendu=57.5 obtenu=${obtenu['calibrationScore']}');
-    print('dernierGradient obtenu=${obtenu['dernierGradient']}');
+    print('compteur atypiques obtenu=${obtenu['nbJourneesAtypiquesParMois']}');
 
     // MESURE : aucun critère ne doit être projeté.
     expect(identiques, 19,

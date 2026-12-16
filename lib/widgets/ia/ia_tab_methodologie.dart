@@ -126,23 +126,38 @@ class _IaTabMethodologieState extends State<IaTabMethodologie> {
                 Text('Améliorations v3.1 de l\'algorithme', style: TextStyle(color: Colors.lightBlueAccent, fontWeight: FontWeight.bold, fontSize: 15)),
               ]),
               const SizedBox(height: 8),
-              _buildBulletPt('Pondération par récence : les courses récentes ont 3–4× plus d\'impact que les anciennes.'),
-              _buildBulletPt('Gradient avec momentum : l\'IA mémorise la tendance pour éviter les oscillations de poids.'),
-              _buildBulletPt('Signal top-5 étendu : les chevaux 4e-5e contribuent partiellement à l\'apprentissage.'),
-              _buildBulletPt('Poids par discipline : Trot, Plat et Obstacle ont chacun leurs poids specialises.'),
+              _buildBulletPt('Estimateur V6 : logit conditionnel pénalisé, optimisé par Newton. La pénalisation ρ rend l\'objectif strictement concave : l\'optimum est UNIQUE quel que soit le point de départ — plus de pas d\'apprentissage, plus de momentum, plus d\'amortissement.'),
+              _buildBulletPt('Conversion en deux étages : notes 0–100 → coefficients θ par maximum de vraisemblance pénalisé → poids positifs normalisés puis projetés (Σ = 1).'),
+              _buildBulletPt('Écarts-types publiés : σ = √(diagonale de l\'inverse de l\'information observée). Un critère constant sur tout le corpus a une variance INFINIE : son z n\'est pas nul, il est INDÉTERMINÉ.'),
+              _buildBulletPt('Apprentissage cumulatif hebdomadaire sur l\'historique permanent, sans double comptage : l\'a priori reste θ₀ fixe et chaque observation n\'entre qu\'une seule fois.'),
               _buildBulletPt('Calibration de confiance : l\'IA mesure si son niveau de certitude est fiable.'),
             ],
           ),
         ),
         const SizedBox(height: 12),
 
-        // Momentum actuel
+        // ★ BLOC 1 — DIAGNOSTIC V6 RÉEL (remplace « Gradient actuel (momentum) »).
+        //   L'ancien encart affichait `poids.dernierGradient` = `lr × discrimination`,
+        //   un momentum qui n'existe plus. Afficher 0,00 % partout aurait été une
+        //   valeur inventée. On affiche la grandeur réelle : θ, et z = θ/σ quand il
+        //   est calculable. Un z indéterminé est affiché « n.d. » avec son motif.
         Builder(builder: (ctx) {
-          final grad = poids.dernierGradient;
-          if (grad.isEmpty) return const SizedBox();
-          final entries = grad.entries.where((e) => e.value.abs() > 0.001).toList()
-            ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
-          const labels = {'forme': 'Forme', 'gains': 'Gains', 'record': 'Record', 'cote': 'Cote', 'constance': 'Régularité', 'victoires': 'Victoires', 'discipline': 'Discipline'};
+          final diag = poids.dernierDiagnosticV6;
+          if (diag == null) return const SizedBox();
+          final entries = diag.criteres
+              .where((c) => c.theta.abs() > 1e-9 || !c.estimable)
+              .toList()
+            ..sort((a, b) => b.theta.abs().compareTo(a.theta.abs()));
+          final labels = {
+            'forme': 'Forme', 'gains': 'Gains', 'record': 'Record',
+            'cote': 'Cote', 'constance': 'Régularité', 'victoires': 'Victoires',
+            'discipline': 'Discipline', 'distSpec': 'Dist. spéc.',
+            'jockey': 'Jockey', 'repos': 'Repos', 'hippo': 'Hippodrome',
+            'entraineur': 'Entraîneur', 'elo': 'ELO', 'terrain': 'Terrain',
+            'divergence': 'Coup préparé', 'poidsRel': 'Poids porté',
+            'progression': 'Progression', 'mouvCote': 'Mouv. cote',
+            'placeDepart': 'Place départ',
+          };
           return Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -154,27 +169,37 @@ class _IaTabMethodologieState extends State<IaTabMethodologie> {
               const Row(children: [
                 Icon(Icons.trending_up, color: _gold, size: 16),
                 SizedBox(width: 6),
-                Text('Gradient actuel (momentum)', style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16)),
+                Text('Coefficients V6 estimés (θ, z)', style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16)),
               ]),
               const SizedBox(height: 8),
-              ...entries.map((e) {
-                final isPos = e.value > 0;
-                final pct = (e.value * 100).abs();
+              ...entries.map((c) {
+                // ⚠️ Indéterminé ≠ nul : on l'annonce avec son motif.
+                final String zTxt = c.z == null
+                    ? 'z n.d. (${c.motif.name})'
+                    : 'z ${c.z!.toStringAsFixed(2)}';
+                final Color col = c.z == null
+                    ? Colors.white38
+                    : (c.significatif5 ? _green : Colors.white54);
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(children: [
-                    Text(labels[e.key] ?? e.key, style: const TextStyle(color: Colors.white54, fontSize: 15)),
+                    Text(labels[c.critere] ?? c.critere,
+                        style: const TextStyle(color: Colors.white54, fontSize: 15)),
+                    const SizedBox(width: 6),
+                    if (c.sature)
+                      const Icon(Icons.vertical_align_top,
+                          size: 12, color: Colors.orangeAccent),
                     const Spacer(),
+                    Text('θ ${c.theta.toStringAsFixed(4)}',
+                        style: TextStyle(color: col, fontSize: 14, fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: (isPos ? _green : Colors.red).withValues(alpha: 0.15),
+                        color: col.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: Text(
-                        '${isPos ? '+' : 'â'}${pct.toStringAsFixed(2)}%',
-                        style: TextStyle(color: isPos ? _green : Colors.redAccent, fontSize: 15, fontWeight: FontWeight.bold),
-                      ),
+                      child: Text(zTxt, style: TextStyle(color: col, fontSize: 13)),
                     ),
                   ]),
                 );

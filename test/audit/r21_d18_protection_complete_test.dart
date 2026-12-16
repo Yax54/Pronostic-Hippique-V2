@@ -502,7 +502,7 @@ void main() {
           '"entraineur":0.04,"elo":0.05,"terrain":0.05,"divergence":0.04,'
           '"poidsRel":0.03,"progression":0.03,"mouvCote":0.06,'
           '"placeDepart":0.03,"nbMisesAJour":12,"calibrationScore":58.5,'
-          '"poidsParDiscipline":{},"dernierGradient":{},"correlations":{},'
+          '"poidsParDiscipline":{},"nbJourneesAtypiquesParMois":{},"correlations":{},'
           '"poidsIndices":{}}';
       SharedPreferences.setMockInitialValues(
           <String, Object>{kPoids: poidsValide});

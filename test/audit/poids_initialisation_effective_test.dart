@@ -168,7 +168,7 @@ Map<String, dynamic> tableHistorique09() {
     for (final k in kCles) k: kReference[k]! * facteur,
     'nbMisesAJour': 137,
     'calibrationScore': 68.3125,
-    'dernierGradient': <String, double>{'forme': 0.0125, 'elo': -0.0075},
+    'nbJourneesAtypiquesParMois': <String, int>{'2026-11': 1, '2026-12': 2},
     'correlations': <String, double>{'forme|cote': 0.4125},
   };
 }
@@ -270,14 +270,14 @@ void main() {
     // ignore: avoid_print
     print('[E-4] nbMisesAJour=${p.nbMisesAJour} '
         'calibrationScore=${p.calibrationScore} '
-        'dernierGradient=${p.dernierGradient.length} '
+        'moisAtypiques=${p.nbJourneesAtypiquesParMois.length} '
         'correlations=${p.correlations.length} '
         'poidsParDiscipline=${p.poidsParDiscipline.length}');
 
     expect(p.nbMisesAJour, 0,
         reason: 'une nouvelle table n\'a subi aucune mise à jour');
     expect(p.calibrationScore, 50.0, reason: 'calibration neutre d\'usine');
-    expect(p.dernierGradient, isEmpty,
+    expect(p.nbJourneesAtypiquesParMois, isEmpty,
         reason: 'le momentum initial doit rester VIDE (aucune mise à jour)');
     expect(p.correlations, isEmpty,
         reason: 'aucune corrélation apprise sur une table neuve');

@@ -188,7 +188,7 @@ Map<String, dynamic> _poidsPersonnalise() {
   p.forme = 0.2711;
   p.gains = 0.1409;
   p.mouvCote = 0.0655;
-  p.dernierGradient = {'forme': 0.0125, 'elo': -0.0075};
+  p.nbJourneesAtypiquesParMois = {'2026-11': 1, '2026-12': 2};
   p.poidsIndices = PoidsIndices(
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = {'forme|cote': 0.4125, 'elo|gains': -0.1875};
@@ -361,7 +361,7 @@ Map<String, Object?> _snapshotMemoire() {
     'pronostics': svc.pronostics.length,
     'avecResultat': svc.pronosticsAvecResultat.length,
     'nbMisesAJour': svc.poids.nbMisesAJour,
-    'dernierGradient': json.encode(svc.poids.dernierGradient),
+    'nbJourneesAtypiquesParMois': json.encode(svc.poids.nbJourneesAtypiquesParMois),
     'calibration': svc.poids.calibrationScore,
     'correlations': json.encode(svc.poids.correlations),
   };
@@ -652,7 +652,7 @@ void main() {
         reason: 'les poids adaptatifs doivent être identiques au bit près');
     expect(svc.poids.nbMisesAJour, 137);
     expect(svc.poids.calibrationScore, 68.3125);
-    expect(svc.poids.dernierGradient, {'forme': 0.0125, 'elo': -0.0075});
+    expect(svc.poids.nbJourneesAtypiquesParMois, {'2026-11': 1, '2026-12': 2});
     expect(
         svc.poids.correlations, {'forme|cote': 0.4125, 'elo|gains': -0.1875});
     expect(svc.poids.poidsIndices.poidsCriteres, 0.4321);
@@ -1156,9 +1156,10 @@ void main() {
         reason: 'aucune mise à jour de poids ne doit être comptée');
     expect(apres['calibration'], 68.3125,
         reason: 'aucune recalibration ne doit avoir lieu');
-    expect(apres['dernierGradient'],
-        json.encode({'forme': 0.0125, 'elo': -0.0075}),
-        reason: 'aucun gradient ne doit avoir été calculé');
+    expect(apres['nbJourneesAtypiquesParMois'],
+        json.encode({'2026-11': 1, '2026-12': 2}),
+        reason: 'aucun compteur de journées atypiques ne doit avoir été '
+            'modifié par une opération de lecture seule');
     expect(apres['correlations'],
         json.encode({'forme|cote': 0.4125, 'elo|gains': -0.1875}),
         reason: 'aucune corrélation ne doit avoir été recalculée');

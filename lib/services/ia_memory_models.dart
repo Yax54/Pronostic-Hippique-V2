@@ -1,4 +1,5 @@
 // imports unused supprimés (dart:convert, dart:math, foundation, zt_models)
+import 'diagnostic_v6.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  ia_memory_models.dart — Classes de données de IaMemoryService
@@ -672,8 +673,32 @@ class IaPoidsAdaptatifs {
   // ★ v3 : Indice de calibration (mesure si les prédictions de confiance sont fiables)
   double calibrationScore; // 0-100, 50 = neutre, >50 = bien calibré
 
-  // ★ v3.1 : Momentum du gradient (mémorise la tendance pour éviter les oscillations)
-  Map<String, double> dernierGradient;
+  // ★ BLOC 1 — SUPPRESSION DE `dernierGradient`.
+  //
+  //   Ce champ portait deux choses sans rapport :
+  //     1. le momentum du gradient (`lr × discrimination` par critère) — mort
+  //        avec `_apprendreParGradient`, et V6 n'a AUCUN momentum : Newton sur
+  //        un objectif strictement concave converge sans inertie ;
+  //     2. un COMPTEUR MENSUEL DE JOURNÉES ATYPIQUES, rangé sous les clés
+  //        `atypiques_AAAA-MM`. Ce compteur est VIVANT (garde-fou 3 : maximum
+  //        deux journées atypiques par mois) et n'a rien à voir avec un
+  //        gradient : il n'était là que par réutilisation d'une Map.
+  //
+  //   ⇒ Le compteur est extrait dans son propre champ persistant
+  //     [nbJourneesAtypiquesParMois] ; le momentum disparaît.
+  //   ⚠️ INTERDIT : republier θ sous le nom de gradient. θ n'est pas un
+  //     gradient — c'est l'argmax d'une log-vraisemblance pénalisée.
+  Map<String, int> nbJourneesAtypiquesParMois;
+
+  /// ★ BLOC 1 — dernier diagnostic V6 STRUCTURÉ (non persisté).
+  ///
+  /// Volontairement NON sérialisé : la persistance scientifique du
+  /// diagnostic vit dans `JournalEntree.diagnosticV6`, qui est sauvegardé,
+  /// restauré et audité. Ce champ n'est qu'un raccourci d'affichage pour
+  /// l'onglet Méthodologie, alimenté à chaque estimation. Le dupliquer sur
+  /// disque créerait deux sources de vérité (arbitrage : pas de stockage
+  /// redondant).
+  DiagnosticV6? dernierDiagnosticV6;
 
   // ★ v9.92 POINT 8 : Corrélations détectées entre critères (paire 'c1|c2' → r)
   // Stockées pour affichage dans IA Stats — pas de modification des poids
@@ -737,13 +762,23 @@ class IaPoidsAdaptatifs {
     Map<String, Map<String, double>>? poidsParDiscipline,
     this.nbMisesAJour = 0,
     this.calibrationScore = 50.0,
-    Map<String, double>? dernierGradient,
+    Map<String, int>? nbJourneesAtypiquesParMois,
     PoidsIndices? poidsIndices,
     Map<String, double>? correlations,
   }) : poidsParDiscipline = poidsParDiscipline ?? {},
-       dernierGradient = dernierGradient ?? {},
+       nbJourneesAtypiquesParMois = nbJourneesAtypiquesParMois ?? {},
        poidsIndices = poidsIndices ?? PoidsIndices(),
        correlations = correlations ?? {};
+
+  /// Copie des 19 poids EFFECTIFS dans l'ordre de [kClesOrdonnees].
+  ///
+  /// Sert exclusivement à renseigner `JournalEntree.avant` / `.apres` pour
+  /// les entrées qui ne correspondent pas à une estimation (annulation d'une
+  /// journée atypique, par exemple). Auparavant ces deux champs recevaient
+  /// une copie de `dernierGradient` — c'était un contresens : on publiait un
+  /// momentum à la place de poids. Ce helper publie de vrais poids.
+  Map<String, double> snapshotPoids() =>
+      <String, double>{for (final String k in kClesOrdonnees) k: getPoids(k)};
 
   /// Récupère les poids adaptés à une discipline donnée.
   /// Si < 3 courses pour cette discipline, retourne les poids globaux.
@@ -1322,7 +1357,7 @@ class IaPoidsAdaptatifs {
     'nbMisesAJour': nbMisesAJour,
     'calibrationScore': calibrationScore,
     'poidsParDiscipline': poidsParDiscipline,
-    'dernierGradient': dernierGradient,
+    'nbJourneesAtypiquesParMois': nbJourneesAtypiquesParMois,
     'poidsIndices': poidsIndices.toJson(),
     'correlations': correlations,  // ★ v9.92
   };
@@ -1471,6 +1506,54 @@ class IaPoidsAdaptatifs {
     return out;
   }
 
+  /// Lit les compteurs mensuels de journées atypiques, en MIGRANT l'ancien
+  /// emplacement.
+  ///
+  /// POURQUOI UNE MIGRATION ICI : avant le chantier V6, ces compteurs étaient
+  /// rangés dans `dernierGradient`, sous les clés `atypiques_AAAA-MM`. Ce
+  /// champ a été supprimé (c'était un détour : il ne portait aucun gradient).
+  /// Si l'on ne relisait pas l'ancien emplacement, un utilisateur ayant déjà
+  /// deux journées atypiques en cours de mois verrait son quota réinitialisé
+  /// à zéro après mise à jour, et le garde-fou 3 (maximum 2 par mois) serait
+  /// contourné par simple mise à jour. On relit donc l'ancien format une
+  /// dernière fois, et on ne l'écrit plus jamais.
+  static Map<String, int> _lireCompteursAtypiques(
+    Map<String, dynamic> j,
+    String cle,
+    List<String> anomalies,
+  ) {
+    final out = <String, int>{};
+    void absorber(Object? raw, String source) {
+      if (raw == null) return;
+      if (raw is! Map) {
+        anomalies.add('$source: type ${raw.runtimeType} ignoré');
+        return;
+      }
+      for (final e in raw.entries) {
+        final String k = e.key.toString();
+        // Nouveau format : clés « AAAA-MM » seules. Ancien format : préfixe.
+        const String prefixe = 'atypiques_';
+        final String mois = k.startsWith(prefixe) ? k.substring(prefixe.length) : k;
+        final Object? v = e.value;
+        if (v is num) {
+          final double d = v.toDouble();
+          if (d.isFinite && d >= 0) {
+            out[mois] = d.toInt();
+            continue;
+          }
+        }
+        anomalies.add('$source[$k]: valeur « $v » ignorée');
+      }
+    }
+
+    absorber(j[cle], cle);
+    // Migration : l'ancien emplacement n'est lu QUE si la nouvelle clé manque.
+    if (!j.containsKey(cle)) {
+      absorber(j['dernierGradient'], 'dernierGradient (ancien emplacement)');
+    }
+    return out;
+  }
+
   factory IaPoidsAdaptatifs.fromJson(Map<String, dynamic> j) {
     final anomalies = <String>[];
 
@@ -1603,7 +1686,8 @@ class IaPoidsAdaptatifs {
       nbMisesAJour: _lireEntier(j, 'nbMisesAJour', anomalies),
       calibrationScore: _lireDoubleBrut(j, 'calibrationScore', 50.0, anomalies),
       poidsParDiscipline: ppd,
-      dernierGradient: _lireMapDoubles(j, 'dernierGradient', anomalies),
+      nbJourneesAtypiquesParMois:
+          _lireCompteursAtypiques(j, 'nbJourneesAtypiquesParMois', anomalies),
       poidsIndices: indices,
       correlations: _lireMapDoubles(j, 'correlations', anomalies), // ★ v9.92
     );
@@ -1888,7 +1972,23 @@ class JournalEntree {
   final Map<String, double> avant;  // poids avant l'ajustement
   final Map<String, double> apres;  // poids après l'ajustement
   final double scorePerf;           // performance moyenne sur la fenêtre
-  final String? methode;            // 'gradient', 'regles', 'discipline_gradient'
+  final String? methode;            // 'v6' (seul estimateur en production)
+
+  /// ★ BLOC 1 — diagnostic STRUCTURÉ de l'estimation V6.
+  ///
+  /// Une entrée par critère : θ, σ (et sa définition), z s'il est calculable,
+  /// poids avant / après, variation, saturation des bornes, effet de la
+  /// projection, motif d'indétermination.
+  ///
+  /// POURQUOI ICI ET PAS AILLEURS : le journal est déjà persisté, sauvegardé
+  /// et restauré. Porter le diagnostic dedans évite un stockage redondant
+  /// (arbitrage validé) tout en donnant aux tests et aux outils du BLOC 2 des
+  /// données structurées plutôt qu'une chaîne à découper par expression
+  /// régulière.
+  ///
+  /// `null` pour les entrées NON-V6 (annulation de journée atypique, journée
+  /// atypique détectée) : ces événements ne produisent pas d'estimation.
+  final DiagnosticV6? diagnosticV6;
 
   const JournalEntree({
     required this.date,
@@ -1900,6 +2000,7 @@ class JournalEntree {
     required this.apres,
     required this.scorePerf,
     this.methode,
+    this.diagnosticV6,
   });
 
   // Delta lisible pour chaque critère
@@ -1953,6 +2054,8 @@ class JournalEntree {
     'apres': apres,
     'scorePerf': scorePerf,
     'methode': methode,
+    // ★ BLOC 1 : diagnostic V6 structuré (absent pour les entrées non-V6).
+    if (diagnosticV6 != null) 'dv6': diagnosticV6!.toJson(),
   };
 
   factory JournalEntree.fromJson(Map<String, dynamic> j) => JournalEntree(
@@ -1969,6 +2072,11 @@ class JournalEntree {
     ),
     scorePerf: (j['scorePerf'] as num?)?.toDouble() ?? 0.0,
     methode: j['methode'] as String?,
+    // Absence ⇒ null, JAMAIS un diagnostic vide : un diagnostic vide se
+    // lirait comme « estimation faite, rien à dire », ce qui serait faux.
+    diagnosticV6: j['dv6'] == null
+        ? null
+        : DiagnosticV6.fromJson(j['dv6'] as Map<String, dynamic>),
   );
 }
 

@@ -202,7 +202,7 @@ Map<String, dynamic> _poidsNonTriviaux() {
   p.gains = 0.1409;
   p.mouvCote = 0.0655;
   p.placeDepart = 0.0311;
-  p.dernierGradient = <String, double>{'forme': 0.0125, 'elo': -0.0075};
+  p.nbJourneesAtypiquesParMois = <String, int>{'2026-11': 1, '2026-12': 2};
   p.poidsIndices = PoidsIndices(
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875};

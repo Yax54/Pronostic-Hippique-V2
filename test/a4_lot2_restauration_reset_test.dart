@@ -425,7 +425,7 @@ Map<String, dynamic> _poidsBackup() {
   p.cote = 0.0743;
   p.mouvCote = 0.0827;
   p.placeDepart = 0.0257;
-  p.dernierGradient = {'forme': 0.0083, 'elo': -0.0041, 'terrain': 0.0019};
+  p.nbJourneesAtypiquesParMois = {'2026-10': 2};
   p.poidsIndices = PoidsIndices(
       poidsCriteres: 0.3157, poidsConfiance: 0.4021, poidsReussite: 0.2822);
   p.correlations = {'forme|cote': 0.3719, 'elo|distSpec': -0.2283};
@@ -461,7 +461,7 @@ Map<String, dynamic> _poidsAppareil() {
   p.forme = 0.5123;
   p.gains = 0.2109;
   p.elo = 0.0111;
-  p.dernierGradient = {'constance': -0.0217};
+  p.nbJourneesAtypiquesParMois = {'2026-11': 1};
   p.poidsIndices = PoidsIndices(
       poidsCriteres: 0.5231, poidsConfiance: 0.2103, poidsReussite: 0.2666);
   p.correlations = {'record|hippo': 0.6125};

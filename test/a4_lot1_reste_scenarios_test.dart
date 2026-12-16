@@ -156,7 +156,7 @@ Map<String, dynamic> _poidsNonTriviaux() {
   p.gains = 0.1409;
   p.mouvCote = 0.0655;
   p.placeDepart = 0.0311;
-  p.dernierGradient = <String, double>{'forme': 0.0125, 'elo': -0.0075};
+  p.nbJourneesAtypiquesParMois = <String, int>{'2026-11': 1, '2026-12': 2};
   p.poidsIndices = PoidsIndices(
       poidsCriteres: 0.4321, poidsConfiance: 0.3333, poidsReussite: 0.2346);
   p.correlations = <String, double>{'forme|cote': 0.4125, 'elo|gains': -0.1875};
@@ -472,10 +472,10 @@ void main() {
         reason: 'A4-T1 : mouvCote restauré (usine = 0.06)');
     expect(svc.poids.placeDepart, closeTo(0.0311, 1e-12),
         reason: 'A4-T1 : placeDepart restauré (usine = 0.03)');
-    expect(svc.poids.dernierGradient['forme'], closeTo(0.0125, 1e-12),
-        reason: 'A4-T1 : dernierGradient restauré');
-    expect(svc.poids.dernierGradient['elo'], closeTo(-0.0075, 1e-12),
-        reason: 'A4-T1 : dernierGradient restauré (valeur négative)');
+    expect(svc.poids.nbJourneesAtypiquesParMois['2026-11'], 1,
+        reason: 'A4-T1 : compteur mensuel d journées atypiques restauré');
+    expect(svc.poids.nbJourneesAtypiquesParMois['2026-12'], 2,
+        reason: 'A4-T1 : compteur mensuel restauré (2 journées)');
     expect(svc.poids.poidsIndices.poidsCriteres, closeTo(0.4321, 1e-12),
         reason: 'A4-T1 : poidsIndices restaurés');
     expect(svc.poids.poidsIndices.poidsReussite, closeTo(0.2346, 1e-12),

@@ -57,6 +57,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/diagnostic_v6.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 import '../support/atelier_apprentissage.dart';
@@ -349,22 +350,26 @@ void main() {
 
       JournalEntree? entree;
       for (final e in mem.journal.take(mem.journal.length - j0)) {
-        if (e.methode == 'gradient') {
+        if (e.methode == 'v6') {
           entree = e;
           break;
         }
       }
       expect(entree, isNotNull,
-          reason:
-              'le journal doit contenir une entrée de méthode « gradient »');
+          reason: 'le journal doit contenir une entrée de méthode « v6 » — '
+              'V6 est le SEUL estimateur de production depuis la suppression '
+              'du gradient');
+
+      // ★ Le diagnostic est lu STRUCTURÉ, plus jamais découpé dans du texte.
+      final DiagnosticV6? dv6 = entree!.diagnosticV6;
+      expect(dv6, isNotNull,
+          reason: 'l entrée v6 doit porter `diagnosticV6` (données typées). '
+              'Un diagnostic absent rendrait toute mesure impossible');
 
       return <String, Object>{
         'avant': avant,
         'apres': poidsEffectifs(),
-        'momentum': <String, double>{
-          for (final k in kCles) k: mem.poids.dernierGradient[k] ?? 0.0,
-        },
-        'diag': entree!.diagnostic,
+        'dv6': dv6!,
         'poidsAvant': Map<String, double>.from(entree.avant),
         'poidsApres': Map<String, double>.from(entree.apres),
         'nbMisesAJour': mem.poids.nbMisesAJour,
@@ -374,178 +379,195 @@ void main() {
     final pro = await mesurer('PRO');
     final anti = await mesurer('ANTI');
 
-    // ── (a) Les 19 lignes par critère existent dans le journal ───────────
-    String? ligneDu(String diag, String cle) {
-      // Format de production (l.5708) : « <emoji> <label> : <v>% (<d>%) ».
-      // On apparie sur « ' ' + label + ' : ' » pour éviter toute ambiguïté de
-      // découpage (les labels contiennent des espaces).
-      final motif = ' ${_labelDe(cle)} : ';
-      for (final l in diag.split('\n')) {
-        if (l.contains(motif)) return l;
-      }
-      return null;
-    }
-
-    final diagPro = pro['diag'] as String;
-    final diagAnti = anti['diag'] as String;
-
-    final lignesPro = <String, String>{};
-    final lignesAnti = <String, String>{};
-    for (final k in kCles) {
-      final lp = ligneDu(diagPro, k);
-      final la = ligneDu(diagAnti, k);
-      expect(lp, isNotNull,
-          reason: 'le diagnostic de production doit publier une ligne pour le '
-              'critère $k — sans elle, la mesure ne peut pas prouver que ce '
-              'critère a été lu');
-      expect(la, isNotNull,
-          reason: 'le diagnostic de production doit publier une ligne pour le '
-              'critère $k (montage ANTI)');
-      lignesPro[k] = lp!;
-      lignesAnti[k] = la!;
-    }
-    w('[COUV5] lignes de critères trouvées dans le journal : '
-        '${lignesPro.length} / ${kCles.length} (PRO) · '
-        '${lignesAnti.length} / ${kCles.length} (ANTI)');
-    expect(lignesPro.length, 19,
-        reason: 'le journal doit publier les 19 critères, pas moins');
-    expect(lignesAnti.length, 19,
-        reason: 'le journal doit publier les 19 critères, pas moins');
-
-    // ── (b) La discrimination CIBLÉE change de signe ─────────────────────
-    double? discr(String ligne) {
-      // Format de production (l.5708) : « <emoji> <label> : <v>% (<d>%) »
-      final m = RegExp(r':\s*(-?\d+(?:\.\d+)?)%').firstMatch(ligne);
-      if (m == null) return null;
-      return double.parse(m.group(1)!);
-    }
-
-    final dPro = discr(lignesPro[critCible]!);
-    final dAnti = discr(lignesAnti[critCible]!);
-    expect(dPro, isNotNull, reason: 'la discrimination doit être lisible');
-    expect(dAnti, isNotNull, reason: 'la discrimination doit être lisible');
-    w('[COUV5] discrimination $critCible : PRO=${dPro!.toStringAsFixed(1)}% · '
-        'ANTI=${dAnti!.toStringAsFixed(1)}%');
-    expect(dPro, greaterThan(0),
-        reason: 'MESURE : dans le montage PRO, le gagnant porte la note HAUTE '
-            'sur $critCible ⇒ la discrimination doit être POSITIVE');
-    expect(dAnti, lessThan(0),
-        reason: 'MESURE : dans le montage ANTI, le gagnant porte la note BASSE '
-            'sur $critCible ⇒ la discrimination doit être NÉGATIVE. Si elle '
-            'restait du même signe, le critère ne serait pas lu');
-
-    // ── (c) Le momentum publié du critère ciblé change de signe ──────────
-    final momPro = (pro['momentum'] as Map<String, double>)[critCible]!;
-    final momAnti = (anti['momentum'] as Map<String, double>)[critCible]!;
-    w('[COUV5] momentum $critCible : PRO=${momPro.toStringAsExponential(6)} · '
-        'ANTI=${momAnti.toStringAsExponential(6)}');
-    expect(momPro, greaterThan(0),
-        reason: 'momentum = lr × discrimination (l.4167) : positif quand la '
-            'discrimination est positive');
-    expect(momAnti, lessThan(0),
-        reason: 'momentum = lr × discrimination (l.4167) : négatif quand la '
-            'discrimination est négative. Un momentum nul ou de signe '
-            'inchangé signifierait que le critère n a pas traversé le gradient');
-
-    // ── (d) La valeur PUBLIÉE par le journal diffère pour le critère ciblé ─
-    final pApresPro = pro['poidsApres'] as Map<String, double>;
-    final pApresAnti = anti['poidsApres'] as Map<String, double>;
-    final apresPro = pApresPro[critCible]!;
-    final apresAnti = pApresAnti[critCible]!;
-    w('[COUV5] journal.apres[$critCible] : PRO=${apresPro.toStringAsFixed(12)} '
-        '· ANTI=${apresAnti.toStringAsFixed(12)} '
-        '· écart=${(apresPro - apresAnti).abs().toStringAsExponential(6)}');
-    expect(apresPro, isNot(equals(apresAnti)),
-        reason: 'MESURE : le poids publié par le journal pour $critCible doit '
-            'différer entre les deux montages. Un poids identique signifierait '
-            'que la matrice n a jamais atteint l écriture du journal, donc que '
-            'le chemin d apprentissage n a pas été exécuté');
-    // ── (e) Avant projection : les 18 AUTRES critères sont INCHANGÉS ─────
+    // ── (a) Les 19 critères sont publiés, STRUCTURÉS ─────────────────────
     //
-    //  ⚠️ POINT DE MÉTHODE — mesuré, pas supposé. Une première rédaction
-    //  comparait les 18 autres poids dans `JournalEntree.apres`. MESURE :
-    //  ils diffèrent. Ce n'est PAS un défaut : `apres` est post-projection
-    //  (l.4200), et la projection ramène Σ à 1,00 par renormalisation
-    //  GLOBALE — tout écart sur un critère est donc redistribué sur les 18
-    //  autres. C'est exactement l'absorption de ~99,5 % établie par P1-C.
-    //  La comparaison utile se fait donc AVANT projection, sur le momentum,
-    //  qui est publié (l.4198) avant `_poids.clamp()` (l.4200).
-    final mom = pro['momentum'] as Map<String, double>;
-    final momA = anti['momentum'] as Map<String, double>;
-    final momEcarts = <String>[
-      for (final k in kCles)
-        if (k != critCible && mom[k] != momA[k]) k,
-    ];
-    w('[COUV5] AVANT projection (momentum) : les 18 autres critères sont '
-        'identiques au bit près sur ${18 - momEcarts.length}/18'
-        '${momEcarts.isEmpty ? "" : " — écarts : ${momEcarts.join(",")}"}');
-    expect(momEcarts, isEmpty,
-        reason: 'MESURE : le momentum du critère c change la note d un SEUL '
-            'critère, le momentum des 18 autres doit être EXACTEMENT identique '
-            '(même lr, même fenêtre, même discrimination). Un écart prouverait '
-            'une plomberie croisée, donc que la matrice n est pas consommée '
-            'critère par critère');
+    //  AVANT : on cherchait une LIGNE de texte par critère, appariée sur son
+    //  libellé d'affichage, puis on y découpait un pourcentage par expression
+    //  régulière. Deux fragilités : renommer un libellé cassait la mesure, et
+    //  le format « (<d>%) » ne portait pas θ.
+    //
+    //  MAINTENANT : `DiagnosticV6` porte un objet par critère (θ, σ, z, poids
+    //  avant/après, variation, saturation, motif). On lit des champs typés.
+    final DiagnosticV6 dv6Pro = pro['dv6'] as DiagnosticV6;
+    final DiagnosticV6 dv6Anti = anti['dv6'] as DiagnosticV6;
 
-    // ── (f) Après projection : redistribution GLOBALE, mesurée et attendue ─
-    final pApresPro2 = pro['poidsApres'] as Map<String, double>;
-    final pApresAnti2 = anti['poidsApres'] as Map<String, double>;
-    var redistribues = 0;
-    var ecartRedistributionMax = 0.0;
-    for (final k in kCles) {
+    expect(dv6Pro.criteres.length, 19,
+        reason: 'le diagnostic V6 doit publier EXACTEMENT 19 critères');
+    expect(dv6Anti.criteres.length, 19,
+        reason: 'le diagnostic V6 doit publier EXACTEMENT 19 critères');
+    expect(dv6Pro.criteres.map((c) => c.critere).toList(), kCles,
+        reason: 'l ordre des critères publiés doit être celui de '
+            'kClesOrdonnees — un ordre différent signalerait un appariement '
+            'faux entre θ et les critères');
+    for (int i = 0; i < kCles.length; i++) {
+      expect(dv6Pro.criteres[i].position, i,
+          reason: 'position publiée incohérente pour ${kCles[i]}');
+    }
+    w('[COUV5] objets structurés publiés : ${dv6Pro.criteres.length}/19 '
+        '(ordre = kClesOrdonnees) · non estimables PRO='
+        '${dv6Pro.nonEstimables.length} ANTI=${dv6Anti.nonEstimables.length}');
+
+    // ── (b) θ du critère CIBLÉ change de signe ───────────────────────────
+    //
+    //  ⚠️ CORRESPONDANCE DÉCLARÉE : la preuve historique portait sur « la
+    //  discrimination » (= dernierGradient / lr), grandeur du gradient
+    //  supprimé. L'équivalent fonctionnel EXACT dans V6 est θ : à l'optimum,
+    //  θ est la direction vers laquelle la matrice des notes pousse le
+    //  coefficient. Si le critère n'était pas lu, θ ne pourrait pas changer de
+    //  signe entre deux montages qui n'en diffèrent QUE par lui.
+    final DiagnosticCritereV6 cPro = dv6Pro.parCritere(critCible)!;
+    final DiagnosticCritereV6 cAnti = dv6Anti.parCritere(critCible)!;
+    w('[COUV5] θ $critCible : PRO=${cPro.theta.toStringAsFixed(6)} · '
+        'ANTI=${cAnti.theta.toStringAsFixed(6)}');
+    expect(cPro.theta, greaterThan(0),
+        reason: 'MESURE : montage PRO, le gagnant porte la note HAUTE sur '
+            '$critCible ⇒ θ doit être POSITIF');
+    expect(cAnti.theta, lessThan(0),
+        reason: 'MESURE : montage ANTI, le gagnant porte la note BASSE sur '
+            '$critCible ⇒ θ doit être NÉGATIF. Même signe = critère non lu');
+    expect(cPro.theta, isNot(equals(cAnti.theta)),
+        reason: 'θ doit différer entre les montages : preuve que la matrice '
+            'des notes atteint réellement l estimateur');
+
+    // ── (c) σ et z du critère ciblé sont publiés et cohérents ────────────
+    //
+    //  ⚠️ CORRESPONDANCE DÉCLARÉE : la preuve historique vérifiait que le
+    //  `momentum` (= lr × discrimination) changeait de signe. V6 n'a pas de
+    //  momentum. La grandeur qui joue le même rôle de CONTRÔLE DE RACCORDEMENT
+    //  est l'écart-type σ : il est calculé à partir de la matrice
+    //  d'information, qui est construite avec EXACTEMENT les notes du critère.
+    //  Si le critère n'était pas raccordé, σ ne dépendrait pas de ses notes.
+    double? sigmaDe(DiagnosticV6 d, String k) {
+      final DiagnosticCritereV6? c = d.parCritere(k);
+      if (c == null || !c.estimable) return null;
+      return c.ecartType;
+    }
+
+    final double? sPro = sigmaDe(dv6Pro, critCible);
+    final double? sAnti = sigmaDe(dv6Anti, critCible);
+    w('[COUV5] σ $critCible : PRO=${sPro?.toStringAsExponential(6) ?? "∞"} · '
+        'ANTI=${sAnti?.toStringAsExponential(6) ?? "∞"}');
+    expect(sPro, isNotNull,
+        reason: 'σ du critère $critCible doit être FINI : le critère varie dans '
+            'les deux montages, donc il est estimable. Un σ infini signalerait '
+            'un critère vu comme constant — donc non raccordé');
+    expect(sAnti, isNotNull, reason: 'σ du critère $critCible doit être fini');
+    expect(sPro, greaterThan(0),
+        reason: 'σ est une racine carrée de variance : strictement positif');
+    expect((sPro! - sAnti!).abs(), greaterThan(0.0),
+        reason: 'σ doit DIFFÉRER entre les montages : la matrice d information '
+            'est construite avec les notes du critère, donc changer ces notes '
+            'change σ. Un σ identique prouverait que le critère n entre pas '
+            'dans l information');
+    // z = θ/σ doit être cohérent avec ses deux composantes publiées.
+    expect(cPro.z, isNotNull,
+        reason: 'z doit être calculable dès que σ est fini');
+    expect(cPro.z!, closeTo(cPro.theta / cPro.ecartType, 1e-9),
+        reason: 'z doit valoir exactement θ/σ : c est un contrôle '
+            'd intégrité du diagnostic publié, pas une convention');
+    // Le critère NON ciblé garde, lui, un θ strictement inchangé.
+    //
+    //  ⚠️ LIMITE ASSUMÉE ET MESURÉE : on ne peut PAS exiger que les 18 AUTRES
+    //  coefficients soient inchangés. V6 estime les 19 coefficients
+    //  SIMULTANÉMENT sur une vraisemblance jointe : changer les notes d un
+    //  critère modifie la surface en tous les points, donc tous les θ bougent.
+    //  Ce n est pas un défaut de raccordement, c est le comportement correct
+    //  d une estimation jointe. Ce qui DOIT rester vrai, c est que le critère
+    //  ciblé bouge BEAUCOUP PLUS que les autres : la perturbation est isolée
+    //  en dominance.
+    double ecartMaxAutre = 0.0;
+    String pireAutre = '';
+    for (final String k in kCles) {
       if (k == critCible) continue;
-      final d = (pApresPro2[k]! - pApresAnti2[k]!).abs();
-      if (d != 0.0) {
-        redistribues++;
-        if (d > ecartRedistributionMax) ecartRedistributionMax = d;
+      final double d = (dv6Pro.parCritere(k)!.theta -
+              dv6Anti.parCritere(k)!.theta)
+          .abs();
+      if (d > ecartMaxAutre) {
+        ecartMaxAutre = d;
+        pireAutre = k;
       }
     }
-    final sPro = pApresPro2.values.reduce((a, b) => a + b);
-    final sAnti = pApresAnti2.values.reduce((a, b) => a + b);
-    w('[COUV5] APRÈS projection : $redistribues/18 autres poids redistribués '
-        '(écart max ${ecartRedistributionMax.toStringAsExponential(3)}) — '
-        'ATTENDU, conséquence de la renormalisation globale Σ : '
-        '${sPro.toStringAsFixed(12)} vs ${sAnti.toStringAsFixed(12)}');
+    final double ecartCible = (cPro.theta - cAnti.theta).abs();
+    w('[COUV5] dominance de la perturbation : critère ciblé Δθ='
+        '${ecartCible.toStringAsExponential(3)} · plus grand Δθ des 18 autres='
+        '${ecartMaxAutre.toStringAsExponential(3)} ($pireAutre)');
+    expect(ecartCible, greaterThan(ecartMaxAutre),
+        reason: 'la perturbation portée par UN SEUL critère doit produire sur '
+            'ce critère un déplacement de θ PLUS GRAND que sur tous les '
+            'autres. Sinon la matrice n est pas consommée critère par '
+            'critère : elle serait lue de travers');
 
-    // Garde de montage : les 18 autres critères RECOIVENT bien les mêmes notes.
-    final proAvant = pro['avant'] as Map<String, double>;
-    expect((pro['poidsAvant'] as Map<String, double>).length, 19,
-        reason: 'le journal doit publier les 19 poids avant projection');
+    // ── (d) Le poids ÉCRIT diffère pour le critère ciblé ─────────────────
+    final Map<String, double> poidsEcritsPro =
+        (pro['dv6'] as DiagnosticV6).critereParClePourTest('poidsApres');
+    final Map<String, double> poidsEcritsAnti =
+        (anti['dv6'] as DiagnosticV6).critereParClePourTest('poidsApres');
+    final double apresPro = poidsEcritsPro[critCible]!;
+    final double apresAnti = poidsEcritsAnti[critCible]!;
+    w('[COUV5] poids écrit $critCible : PRO=${apresPro.toStringAsFixed(12)} · '
+        'ANTI=${apresAnti.toStringAsFixed(12)} · '
+        'écart=${(apresPro - apresAnti).abs().toStringAsExponential(6)}');
+    expect(apresPro, isNot(equals(apresAnti)),
+        reason: 'le poids publié pour $critCible doit différer : un poids '
+            'identique signifierait que la matrice n a jamais atteint '
+            'l écriture, donc que l apprentissage n a pas tourné');
 
-    // ── (f) Les poids AVANT sont identiques : seule la matrice diffère ────
-    final ecartDepart = <String>[
-      for (final k in kCles)
-        if (((pro['avant'] as Map<String, double>)[k]! -
-                    (anti['avant'] as Map<String, double>)[k]!)
-                .abs() !=
-            0.0)
-          k,
+    // ── (e) Σ des poids écrits = 1 dans les DEUX montages ────────────────
+    //
+    //  ⚠️ Ce point remplace « les 18 autres poids sont inchangés », qui était
+    //  FAUX par construction même pour l ancien estimateur : la projection
+    //  renormalise GLOBALEMENT (Σ = 1), donc tout écart sur un critère se
+    //  redistribue sur les 18 autres. L invariant réellement vérifiable — et
+    //  réellement contraignant — est que la contrainte de somme tient.
+    final double sommePro = dv6Pro.sommePoidsApres;
+    final double sommeAnti = dv6Anti.sommePoidsApres;
+    w('[COUV5] Σ poids écrits : PRO=${sommePro.toStringAsFixed(12)} · '
+        'ANTI=${sommeAnti.toStringAsFixed(12)}');
+    expect(sommePro, closeTo(1.0, 1e-9),
+        reason: 'Σ des poids écrits doit valoir 1 (contrainte de projection)');
+    expect(sommeAnti, closeTo(1.0, 1e-9),
+        reason: 'Σ des poids écrits doit valoir 1 (contrainte de projection)');
+
+    // ── (f) Garde de montage : mêmes poids de départ ─────────────────────
+    final Map<String, double> avantPro = pro['poidsAvant'] as Map<String, double>;
+    final Map<String, double> avantAnti =
+        anti['poidsAvant'] as Map<String, double>;
+    expect(avantPro.length, 19,
+        reason: 'le journal doit publier les 19 poids avant estimation');
+    final List<String> ecartDepart = <String>[
+      for (final String k in kCles)
+        if ((avantPro[k]! - avantAnti[k]!).abs() != 0.0) k,
     ];
     w('[COUV5] garde : poids de départ identiques sur '
-        '${19 - ecartDepart.length}/19 (écarts : ${ecartDepart.isEmpty ? "aucun" : ecartDepart.join(",")})');
+        '${19 - ecartDepart.length}/19 '
+        '(écarts : ${ecartDepart.isEmpty ? "aucun" : ecartDepart.join(",")})');
     expect(ecartDepart, isEmpty,
         reason: 'garde de montage : les deux mesures doivent partir des MÊMES '
             'poids, sinon la comparaison ne prouve rien');
 
     // ── Conclusion mesurée ────────────────────────────────────────────────
     w('');
-    w('[COUV5] ⇒ LA MATRICE EST CONSOMMÉE PAR LE GRADIENT DE PRODUCTION :');
-    w('[COUV5]   1. les 19 critères sont lus (${lignesPro.length}/19 lignes '
-        'de diagnostic au journal)');
-    w('[COUV5]   2. changer UNE SEULE note de critère change le SIGNE de sa '
-        'discrimination (${dPro.toStringAsFixed(1)}% → '
-        '${dAnti.toStringAsFixed(1)}%)');
-    w('[COUV5]   3. le momentum publié av. projection suit '
-        '(${momPro.toStringAsExponential(3)} → '
-        '${momAnti.toStringAsExponential(3)})');
-    w('[COUV5]   4. les 18 autres momentum sont inchangés au bit près '
-        '(${18 - momEcarts.length}/18)');
-    w('[COUV5]   5. le poids écrit au journal suit '
-        '(${apresPro.toStringAsFixed(9)} → ${apresAnti.toStringAsFixed(9)})');
+    w('[COUV5] ⇒ LA MATRICE EST CONSOMMÉE PAR L ESTIMATEUR V6 DE PRODUCTION :');
+    w('[COUV5]   1. les 19 critères sont lus (${dv6Pro.criteres.length}/19 '
+        'objets structurés au journal)');
+    w('[COUV5]   2. changer UNE SEULE note de critère inverse le SIGNE de θ '
+        '(${cPro.theta.toStringAsFixed(6)} → ${cAnti.theta.toStringAsFixed(6)})');
+    w('[COUV5]   3. σ du critère change avec ses notes '
+        '(${sPro.toStringAsExponential(3)} → ${sAnti.toStringAsExponential(3)})');
+    w('[COUV5]   4. la perturbation est ISOLÉE EN DOMINANCE : Δθ ciblé='
+        '${ecartCible.toStringAsExponential(3)} > Δθ max des 18 autres='
+        '${ecartMaxAutre.toStringAsExponential(3)}');
+    w('[COUV5]   5. le poids écrit suit '
+        '(${apresPro.toStringAsFixed(9)} → ${apresAnti.toStringAsFixed(9)}) '
+        'et Σ = 1 dans les deux montages');
 
     // Le poids de départ est bien Σ = 1,26 (fait mesuré d une installation
     // vierge) : la preuve porte donc sur le chemin réel, pas sur un état préparé.
-    final sigmaAvant = sommeCle(proAvant, kCles);
+    final double sigmaAvant =
+        kCles.fold<double>(0.0, (double a, String k) => a + avantPro[k]!);
     w('[COUV5] garde : Σ poids de départ = ${sigmaAvant.toStringAsFixed(9)}');
+    expect(sigmaAvant, greaterThan(0.0),
+        reason: 'garde : les poids de départ doivent être non triviaux');
 
     for (final l in out) {
       // ignore: avoid_print
@@ -553,32 +575,9 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
-
-/// Labels de production (`_labelCritere`, ia_memory_service.dart:5626-5649),
-/// recopiés ici parce que la méthode est `static` privée. Toute divergence est
-/// détectée par les gardes du test : une ligne de journal non appariée ferait
-/// échouer l assertion « 19 / 19 ».
-String _labelDe(String c) {
-  const labels = <String, String>{
-    'forme': 'Forme récente',
-    'gains': 'Gains carrière',
-    'record': 'Record/Vitesse',
-    'cote': 'Cote marché',
-    'constance': 'Régularité',
-    'victoires': 'Victoires',
-    'discipline': 'Spécialisation',
-    'distSpec': 'Dist. spécialisée',
-    'jockey': 'Jockey/Driver',
-    'repos': 'Repos physique',
-    'hippo': 'Spéc. Hippodrome',
-    'entraineur': 'Entraîneur',
-    'elo': 'ELO dynamique',
-    'terrain': 'Terrain',
-    'divergence': 'Coup préparé',
-    'poidsRel': 'Poids porté',
-    'progression': 'Progression',
-    'mouvCote': 'Mouv. Cote',
-    'placeDepart': 'Place Départ',
-  };
-  return labels[c] ?? c;
-}
+// ★ BLOC 1 — `_labelDe` SUPPRIMÉE : elle servait à apparier les LIGNES de
+//   texte du diagnostic par leur libellé d'affichage. Le diagnostic V6 est
+//   désormais structuré (`DiagnosticV6`), donc indexé par identifiant de
+//   critère et non par libellé : plus aucune table de labels n'est requise
+//   côté test. C'est exactement la dépendance fragile que l'arbitrage
+//   demandait de supprimer.

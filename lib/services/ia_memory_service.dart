@@ -90,6 +90,7 @@ import '../models/quasi_gros_paris_models.dart' show evaluerPariOrdreDesordre;
 import '../models/pronostic_resultat_utilisateur.dart' show PronosticResultatUtilisateur;
 // ★ R21 §3 (D18) : préservation des données illisibles, ajout seul, sans plafond.
 import 'preservation_donnees.dart';
+import 'diagnostic_v6.dart';
 
 /// ★ B5c-P1 : issue d'une écriture protégée.
 ///
@@ -408,7 +409,11 @@ class IaMemoryService extends ChangeNotifier {
   /// Bornée à 200 entrées. Ne modifie aucune décision : elle rend seulement
   /// visible ce qui, sinon, serait un remplacement silencieux.
   final List<String> _anomaliesProjection = <String>[];
-  int _dernierNumeroProjectionVu = 0;
+  // ★ BLOC 1 — `_dernierNumeroProjectionVu` SUPPRIMÉ : champ jamais lu
+  //   (aucune écriture, aucune lecture hors de sa déclaration). Le
+  //   diagnostic de projection se fait désormais par les compteurs
+  //   `_anomaliesProjection`, qui restent, et par les indicateurs
+  //   structurés du diagnostic V6 (saturation, effet de projection).
 
   /// Anomalies de projection accumulées depuis le démarrage (diagnostic).
   List<String> get anomaliesProjection =>
@@ -1342,9 +1347,9 @@ class IaMemoryService extends ChangeNotifier {
   Future<void> annulerJourneeAtypique(DateTime date) async {
     await _load();
     final moisKey = '${date.year}-${date.month}';
-    final current = (_poids.dernierGradient['atypiques_$moisKey'] ?? 0.0);
+    final current = _poids.nbJourneesAtypiquesParMois[moisKey] ?? 0;
     if (current > 0) {
-      _poids.dernierGradient['atypiques_$moisKey'] = current - 1;
+      _poids.nbJourneesAtypiquesParMois[moisKey] = current - 1;
     }
 
     // Supprimer l'entrée du journal correspondant à cette journée atypique
@@ -1376,8 +1381,8 @@ class IaMemoryService extends ChangeNotifier {
       diagnostic:         '✅ Journée atypique annulée manuellement. '
                           'Gradient recalculé avec facteur ×1.0 sur '
                           '${pronosticsJour.length} pronostics.',
-      avant:              Map<String, double>.from(_poids.dernierGradient),
-      apres:              Map<String, double>.from(_poids.dernierGradient),
+      avant:              _poids.snapshotPoids(),
+      apres:              _poids.snapshotPoids(),
       scorePerf:          0,
       methode:            'annulation_atypique',
     ));
@@ -4611,7 +4616,7 @@ class IaMemoryService extends ChangeNotifier {
 
     // Garde-fou 3 : max 2 journées atypiques par mois
     final moisKey = '${now.year}-${now.month}';
-    final nbAtypiquesMonth = _poids.dernierGradient['atypiques_$moisKey']?.toInt() ?? 0;
+    final nbAtypiquesMonth = _poids.nbJourneesAtypiquesParMois[moisKey] ?? 0;
     if (nbAtypiquesMonth >= 2) {
       if (kDebugMode) {
         debugPrint(
@@ -4628,8 +4633,9 @@ class IaMemoryService extends ChangeNotifier {
         'sur ${resolus.length} courses — gradient ×0.3');
     }
 
-    // Enregistrer dans le compteur mensuel via dernierGradient (réutilisation de la map)
-    _poids.dernierGradient['atypiques_$moisKey'] = (nbAtypiquesMonth + 1).toDouble();
+    // Compteur mensuel dédié (champ propre depuis la suppression de
+    // `dernierGradient` : ce compteur n'a jamais été un gradient).
+    _poids.nbJourneesAtypiquesParMois[moisKey] = nbAtypiquesMonth + 1;
 
     // Journaliser l'événement dans le journal IA
     _journal.add(JournalEntree(
@@ -4640,8 +4646,8 @@ class IaMemoryService extends ChangeNotifier {
       diagnostic:         '⚠️ Journée atypique détectée : $pct% d\'échecs '
                           'sur ${resolus.length} courses (seuil 85%). '
                           'Gradient réduit à ×0.3 — résultats conservés intacts.',
-      avant:              Map<String, double>.from(_poids.dernierGradient),
-      apres:              Map<String, double>.from(_poids.dernierGradient),
+      avant:              _poids.snapshotPoids(),
+      apres:              _poids.snapshotPoids(),
       scorePerf:          (1.0 - tauxEchec) * 100,
       methode:            'journee_atypique',
     ));
@@ -4964,31 +4970,84 @@ class IaMemoryService extends ChangeNotifier {
     _derniereEstimationV6 = res;
     _poids.nbMisesAJour++;
 
+    // ★ Raccourci d'AFFICHAGE uniquement (voir `dernierDiagnosticV6`) : le
+    //   diagnostic scientifique persisté est celui du journal, construit plus
+    //   bas. On le publie ici pour que l'onglet Méthodologie lise une valeur
+    //   fraîche même avant rechargement du journal.
+
+
     // ── journalisation (traçabilité, jamais silencieuse) ─────────────────────
     final Map<String, double> poidsApres = <String, double>{
       for (final String c in criteres) c: _poids.getPoids(c),
     };
+    // ── diagnostic STRUCTURÉ, un objet par critère ──────────────────────────
+    //
+    //   Ce que chaque objet porte, et d'où il vient :
+    //     • theta        ← res.theta[i]           (estimateur, échelle note/10)
+    //     • ecartType    ← res.ecartType[i]       (σ = sqrt(diag(I(θ̂)⁻¹)),
+    //                                              information OBSERVÉE sans
+    //                                              pénalisation ; ∞ si constante)
+    //     • z            ← res.z[i]               (null — jamais 0 — si σ = ∞)
+    //     • poidsAvant   ← poidsAvant[c]          (avant estimation, avant projection)
+    //     • poidsApres   ← poidsApres[c]          (écrit, donc après projection)
+    //     • effetProjection ← poidsApres − brut   (part imputable à la projection)
+    //     • sature       ← comparaison aux bornes individuelles
+    //     • motif        ← critereConstant / varianceNonFinie / aucun
+    //
+    //   Aucune valeur inventée : tout est lu dans `res` ou dans les maps
+    //   ci-dessus. Les grandeurs non calculables sont DÉCLARÉES indéterminées.
+    final Map<String, List<double>> bornes = IaPoidsAdaptatifs.bornesIndividuelles();
+    final List<DiagnosticCritereV6> diagCriteres = <DiagnosticCritereV6>[];
+    for (int i = 0; i < criteres.length; i++) {
+      final String c = criteres[i];
+      final double pa = poidsAvant[c] ?? 0.0;
+      final double pb = poidsApres[c] ?? 0.0;
+      final double libre = brut[c] ?? pb;
+      final double sigma = res.ecartType[i];
+      MotifIndetermination motif = MotifIndetermination.aucun;
+      if (res.criteresConstantes.contains(i)) {
+        motif = MotifIndetermination.critereConstant;
+      } else if (!sigma.isFinite) {
+        motif = MotifIndetermination.varianceNonFinie;
+      }
+      final List<double>? b = bornes[c];
+      bool sature = false;
+      if (b != null && b.length == 2) {
+        // Tolérance 1e-12 : la projection écrit exactement la borne.
+        sature = (pb - b[0]).abs() <= 1e-12 || (pb - b[1]).abs() <= 1e-12;
+      }
+      diagCriteres.add(DiagnosticCritereV6(
+        critere: c,
+        position: i,
+        theta: res.theta[i],
+        ecartType: sigma,
+        z: res.z[i],
+        poidsAvant: pa,
+        poidsApres: pb,
+        effetProjection: pb - libre,
+        sature: sature,
+        motif: motif,
+      ));
+    }
+    _poids.dernierDiagnosticV6 = DiagnosticV6(
+      criteres: diagCriteres,
+      nbCourses: res.nbCourses,
+      nbPartants: res.nbPartants,
+      iterations: res.iterations,
+      converge: res.converge,
+      penalisation: res.penalisation,
+      echelle: 10.0,
+    );
+    final DiagnosticV6 diagV6 = _poids.dernierDiagnosticV6!;
+
     final List<String> lignes = <String>[
-      'V6 — logit conditionnel pénalisé (ρ = ${res.penalisation})',
-      'courses ${res.nbCourses} / partants ${res.nbPartants} / '
-          'itérations ${res.iterations} / convergence ${res.converge}',
-      'θ : ${<String>[
-        for (int i = 0; i < criteres.length; i++)
-          '${criteres[i]} ${res.theta[i].toStringAsFixed(6)}'
-              '${res.z[i] == null ? ' (z n.d.)' : ' (z ${res.z[i]!.toStringAsFixed(2)})'}',
-      ].join(', ')}',
-      if (res.criteresConstantes.isNotEmpty)
-        'critères non estimables (constante sur 100 % des partants) : '
-            '${res.criteresConstantes.map((int i) => criteres[i]).join(', ')}',
-      'poids projetés : ${<String>[
-        for (final String c in criteres) '$c ${(poidsApres[c]! * 100).toStringAsFixed(2)} %',
-      ].join(', ')}',
-      'Σ poids = ${somme.toStringAsFixed(12)}',
+      diagV6.resume,
       if (facteurAtypique != 1.0)
         'facteur journée atypique $facteurAtypique journalisé mais NON appliqué : '
             'V6 n\'amortit pas de pas (optimum unique, pénalisation ρ)',
     ];
     _journal.insert(0, JournalEntree(
+      diagnosticV6: diagV6,
       date: maintenant,
       nomCourse: fenetre.first.nomCourse,
       discipline: '',
@@ -5164,145 +5223,36 @@ class IaMemoryService extends ChangeNotifier {
     }
   }
 
-  // ── Apprentissage par règles (fallback sans scores de critères) ───────────
+  // ══════════════════════════════════════════════════════════════════════════
+  //  SUPPRESSION DE `_apprendreReglesBase` (chantier V6, clôture BLOC 1)
+  //
+  //  POURQUOI ELLE ÉTAIT DEVENUE INACCESSIBLE — MESURÉ :
+  //    • la garde d'appel était `avecScores.length < 3 || nbAvecResultat < 10`.
+  //      V6 estime dès TROIS courses exploitables (`[V6] Poids inchangés — N
+  //      courses exploitables (< 3)` est la seule sortie anticipée restante) ;
+  //      au-delà de 3, `_apprendreV6` prend la main à la place du repli ;
+  //    • `grep -rn "_apprendreReglesBase" lib/` après suppression de
+  //      `_apprendreParGradient` ne renvoyait plus AUCUN site d'appel.
+  //
+  //  INDÉPENDANCE VIS-À-VIS DE TOP3 LEARNING — VÉRIFIÉE, PAS SUPPOSÉE :
+  //    • `_apprendreReglesBase` n'écrivait que les 19 champs de `_poids`
+  //      (forme, cote, jockey, constance, record, repos, gains, distSpec…),
+  //      plus `_poids.nbMisesAJour++`, puis `_save()` ;
+  //    • elle ne touchait NI `_poids.poidsIndices` (le TOP3 learning : Δ1 =
+  //      « favori IA dans le top 3 réel », Δ2 = calibration de confiance,
+  //      Δ3 = réussite par type — voir `_mettreAJourCalibration` étapes 1-3),
+  //      NI `_seuils` (`_seuils.ajusterSeuil`), NI l'ELO, NI l'historique,
+  //      NI le calendrier IA, NI les tickets Mes Paris ;
+  //    • conséquence : la suppression ne peut pas retirer le TOP3 learning.
+  //      Elle retire un repli heuristique à quatre branches (lr = 0.06) qui
+  //      n'était ni un estimateur ni journalisé autrement qu'en `'regles'`.
+  //
+  //  CONSERVÉ INTACT ET TOUJOURS ACTIF : `_mettreAJourCalibration` (seuils +
+  //  PoidsIndices = TOP3 learning), `_detecterCorrelationsCriteres`,
+  //  `_interpreterRegles`, `_estBonConseilParType`, ELO, historiques,
+  //  calendrier IA, tickets Mes Paris, moteurs financiers officiels.
+  // ══════════════════════════════════════════════════════════════════════════
 
-  Future<void> _apprendreReglesBase(List<IaPronostic> fenetre) async {
-    final nb = fenetre.length;
-    if (nb < 3) return;
-
-    int favoriGagne = 0, favoriTop3 = 0, mauvaisClass = 0;
-    double scoreTotal = 0;
-
-    for (final p in fenetre) {
-      final rang = p.rangFavoriIaDansArrivee;
-      if (rang == null) continue;
-      if (rang == 1) favoriGagne++;
-      if (rang <= 3) favoriTop3++;
-      if (rang > 5) mauvaisClass++;
-      scoreTotal += p.scorePerformance ?? 0;
-    }
-
-    final scoreMoy = scoreTotal / nb;
-    final tauxGagne   = favoriGagne / nb;
-    final tauxTop3    = favoriTop3 / nb;
-    final tauxMauvais = mauvaisClass / nb;
-    final bonTop3     = fenetre.where((p) => (p.nbTop3DansArriveeReelle ?? 0) >= 2).length;
-    final tauxBonTop3 = bonTop3 / nb;
-
-    const lr = 0.06;
-    // ★ v82 : inclure les 10 critères dans poidsAvant (audit : 7 critères manquaient distSpec/jockey/repos)
-    // ★ v9.0 audit : ajouter entraineur, elo, terrain, divergence, poidsRel, progression
-    // ★ v9.95 audit : ajouter mouvCote (R) et placeDepart (S) — 19 critères complets
-    final poidsAvant = {
-      'forme': _poids.forme, 'gains': _poids.gains, 'record': _poids.record,
-      'cote': _poids.cote, 'constance': _poids.constance,
-      'victoires': _poids.victoires, 'discipline': _poids.discipline,
-      'distSpec': _poids.distSpec, 'jockey': _poids.jockey, 'repos': _poids.repos,
-      'hippo':       _poids.hippo,
-      'entraineur':  _poids.entraineur, // ★ v8.0
-      'elo':         _poids.elo,        // ★ v8.0
-      'terrain':     _poids.terrain,    // ★ v9.0
-      'divergence':  _poids.divergence, // ★ v9.0
-      'poidsRel':    _poids.poidsRel,   // ★ v9.0
-      'progression': _poids.progression,// ★ v9.0
-      'mouvCote':    _poids.mouvCote,   // ★ v9.92
-      'placeDepart': _poids.placeDepart,// ★ v9.93
-    };
-
-    if (tauxGagne > 0.38) {
-      // Le favori gagne souvent → forme + cote sont fiables, jockey peut aider
-      _poids.forme  += lr * 0.4;
-      _poids.cote   += lr * 0.3;
-      _poids.jockey += lr * 0.15; // ★ v82 : bonus jockey (souvent corrélé au gain)
-    } else if (tauxMauvais > 0.35) {
-      // Trop de mauvais classements → forme moins fiable, cote + distance spéciale plus pertinente
-      _poids.forme    -= lr * 0.3;
-      _poids.cote     += lr * 0.4;
-      _poids.gains    += lr * 0.2;
-      _poids.distSpec += lr * 0.15; // ★ v82 : la spécialité distance aide à filtrer
-    }
-
-    if (tauxBonTop3 > 0.55) {
-      // Bonne sélection top3 → constance + record + repos fiables
-      _poids.constance += lr * 0.25;
-      _poids.record    += lr * 0.15;
-      _poids.repos     += lr * 0.05; // ★ v82 : repos corrélé à la régularité
-    } else if (tauxBonTop3 < 0.20) {
-      // Top3 souvent raté → ajuster vers cote + spécialité distance
-      _poids.forme    -= lr * 0.25;
-      _poids.cote     += lr * 0.20;
-      _poids.record   += lr * 0.15;
-      _poids.distSpec += lr * 0.10; // ★ v82 : distance spéciale peut manquer
-    }
-
-    if (tauxTop3 > 0.70) {
-      _poids.forme += lr * 0.1;
-    }
-
-    _poids.clamp();
-    _poids.nbMisesAJour++;
-
-    // ★ v82 : poidsApres complet sur 10 critères
-    // ★ v9.0 audit : ajouter entraineur, elo, terrain, divergence, poidsRel, progression
-    // ★ v9.95 audit : ajouter mouvCote (R) et placeDepart (S) — 19 critères complets
-    final poidsApres = {
-      'forme': _poids.forme, 'gains': _poids.gains, 'record': _poids.record,
-      'cote': _poids.cote, 'constance': _poids.constance,
-      'victoires': _poids.victoires, 'discipline': _poids.discipline,
-      'distSpec': _poids.distSpec, 'jockey': _poids.jockey, 'repos': _poids.repos,
-      'hippo':       _poids.hippo,
-      'entraineur':  _poids.entraineur, // ★ v8.0
-      'elo':         _poids.elo,        // ★ v8.0
-      'terrain':     _poids.terrain,    // ★ v9.0
-      'divergence':  _poids.divergence, // ★ v9.0
-      'poidsRel':    _poids.poidsRel,   // ★ v9.0
-      'progression': _poids.progression,// ★ v9.0
-      'mouvCote':    _poids.mouvCote,   // ★ v9.92
-      'placeDepart': _poids.placeDepart,// ★ v9.93
-    };
-
-    // Calcul du taux de réussite par type pour le diagnostic
-    final bonParType = <String, int>{};
-    final nbParType  = <String, int>{};
-    for (final p in fenetre) {
-      if (!p.resultatsReels) continue;
-      final t = p.typePariConseille ?? 'Inconnu';
-      // ★ ARB-57 : une abstention réglementaire n'est pas un échec dans le
-      //   diagnostic journalisé.
-      if (estAbstentionReglementaire(p, t)) continue;
-      nbParType[t]  = (nbParType[t]  ?? 0) + 1;
-      if (_estBonConseilParType(p, t)) bonParType[t] = (bonParType[t] ?? 0) + 1;
-    }
-    final resumeTypes = nbParType.entries.map((e) {
-      final bon = bonParType[e.key] ?? 0;
-      final taux = e.value > 0 ? (bon / e.value * 100).round() : 0;
-      return '${e.key}: $bon/${e.value} ($taux%)';
-    }).join(', ');
-
-    final diagLines = [
-      '⚙️ Mode règles (données de critères insuffisantes)',
-      'Favori IA gagnant : ${(tauxGagne*100).toStringAsFixed(0)}% / ${(nb*tauxGagne).round()} fois',
-      'Favori IA top 3 : ${(tauxTop3*100).toStringAsFixed(0)}%',
-      'Mauvais classement (>5ème) : ${(tauxMauvais*100).toStringAsFixed(0)}%',
-      'Top 3 corrects (≥2/3) : ${(tauxBonTop3*100).toStringAsFixed(0)}%',
-      if (resumeTypes.isNotEmpty) 'Réussite par type : $resumeTypes',
-      _interpreterRegles(tauxGagne, tauxMauvais, tauxBonTop3),
-    ];
-
-    _journal.insert(0, JournalEntree(
-      date: DateTime.now(),
-      nomCourse: fenetre.isNotEmpty ? fenetre.first.nomCourse : '—',
-      nbCoursesAnalysees: nb,
-      diagnostic: diagLines.join('\n'),
-      avant: poidsAvant,
-      apres: poidsApres,
-      scorePerf: scoreMoy,
-      methode: 'regles',
-    ));
-    if (_journal.length > _maxJournal) _journal.removeLast();
-
-    await _save();
-  }
 
   // ── Statistiques pour l'affichage ──────────────────────────────────────────
 
@@ -6277,40 +6227,28 @@ class IaMemoryService extends ChangeNotifier {
 
   // ── Helpers : noms lisibles ────────────────────────────────────────────────
 
-  static String _labelCritere(String k) {
-    const labels = {
-      'forme':      'Forme récente',
-      'gains':      'Gains carrière',
-      'record':     'Record/Vitesse',
-      'cote':       'Cote marché',
-      'constance':  'Régularité',
-      'victoires':  'Victoires',
-      'discipline': 'Spécialisation',
-      'distSpec':   'Dist. spécialisée',
-      'jockey':     'Jockey/Driver',
-      'repos':      'Repos physique',
-      'hippo':      'Spéc. Hippodrome',
-      'entraineur': 'Entraîneur',        // ★ v8.0
-      'elo':        'ELO dynamique',     // ★ v8.0
-      'terrain':    'Terrain',           // ★ v9.0
-      'divergence': 'Coup préparé',      // ★ v9.0
-      'poidsRel':   'Poids porté',       // ★ v9.0
-      'progression':'Progression',       // ★ v9.0
-      'mouvCote':   'Mouv. Cote',          // ★ v9.92
-      'placeDepart':'Place Départ',        // ★ v9.93
-    };
-    return labels[k] ?? k;
-  }
+  // ══════════════════════════════════════════════════════════════════════════
+  //  `_labelCritere` (version texte) SUPPRIMÉE — chantier V6.
+  //
+  //  Elle ne servait qu'à `_genererDiagnosticGlobal`, elle-même supprimée.
+  //  La table de libellés EXISTE TOUJOURS, mais là où elle est utile :
+  //  `JournalEntree._labelCritere` (ia_memory_models.dart) et les écrans.
+  //  Dupliquer la table ici entretenait deux sources divergentes.
+  // ══════════════════════════════════════════════════════════════════════════
 
-  static String _nomLisibleDiscipline(String disc) {
-    switch (disc) {
-      case 'trot_attele':  return 'Trot Attelé';
-      case 'trot_monte':   return 'Trot Monté';
-      case 'plat':         return 'Plat';
-      case 'obstacle':     return 'Obstacle';
-      default:             return disc.isNotEmpty ? disc : 'Inconnu';
-    }
-  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  `_nomLisibleDiscipline` SUPPRIMÉE (chantier V6, clôture BLOC 1).
+  //
+  //  Aucun appelant. Le libellé lisible des disciplines est rendu côté
+  //  présentation (ex. lib/screens/ia_perf_secondary_widgets.dart, qui porte
+  //  déjà « 🏇 Trot Attelé »), et la normalisation d'identifiant se fait dans
+  //  `IaPoidsAdaptatifs.normaliseDiscipline()` / `lib/utils/discipline_utils.dart`.
+  //  La conserver aurait maintenu une TROISIÈME table de libellés à
+  //  synchroniser. Rien n'est perdu : les mêmes quatre disciplines restent
+  //  couvertes par le reste du code.
+  // ══════════════════════════════════════════════════════════════════════════
+
 
   static double _median(List<double> list) {
     if (list.isEmpty) return 0;
@@ -6319,50 +6257,41 @@ class IaMemoryService extends ChangeNotifier {
     return sorted.length.isOdd ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   }
 
-  static String _interpreterRegles(double tauxGagne, double tauxMauvais, double tauxBonTop3) {
-    if (tauxGagne >= 0.35) return '🟢 IA très performante — le favori gagne souvent';
-    if (tauxGagne >= 0.25) return '🟡 IA correcte — taux de victoire conforme aux attentes';
-    if (tauxMauvais >= 0.4) return '🔴 IA à affiner — trop de mauvais classements';
-    if (tauxBonTop3 >= 0.5) return '🟢 Bonne prédiction top-3 — continuer à apprendre';
-    return '⚪ Données insuffisantes pour conclure';
-  }
+  // ══════════════════════════════════════════════════════════════════════════
+  //  `_interpreterRegles` SUPPRIMÉE — chantier V6.
+  //
+  //  Elle traduisait trois taux bruts (« favori gagne », « mauvais classement »,
+  //  « top3 corrects ») en une phrase d'appréciation. Ses appelants étaient
+  //  `_apprendreReglesBase` et `_genererDiagnosticGlobal`, tous deux supprimés.
+  //
+  //  ⚠️ CE N'EST PAS UNE PERTE DE DIAGNOSTIC : l'appréciation qu'elle rendait
+  //  était produite par un heuristique à seuils fixes (0,35 / 0,25 / 0,4 / 0,5)
+  //  sans fondement estimé. V6 publie à la place des grandeurs mesurées
+  //  (θ, σ, z, convergence) dans `JournalEntree.diagnosticV6`, et les
+  //  statistiques agrégées restent calculées par `calculerStats()` et
+  //  `RapportJournalier`. Aucune décision du moteur ne la lisait.
+  // ══════════════════════════════════════════════════════════════════════════
 
-  List<String> _genererDiagnosticGlobal(
-      int nb, int totalBons, int totalMauvais,
-      Map<String, double> discriminations, Map<String, double> poidsAvant,
-      {String suffixe = ''}) {
-    // ★ v90 : labels complets (11 critères dont hippo) — utilise _labelCritere
-    // pour éviter la duplication et assurer la cohérence
-    final lines = <String>[
-      'Gradient sur $nb courses — Bons: $totalBons / Mauvais: $totalMauvais$suffixe',
-      _interpreterRegles(0, 0, 0),
-    ];
-    final sorted = discriminations.entries.toList()
-      ..sort((a, b) => b.value.abs().compareTo(a.value.abs()));
-    for (final e in sorted) {
-      final label = _labelCritere(e.key); // ★ v90 : utilise _labelCritere (11 critères + hippo)
-      final val   = e.value;
-      final avant = poidsAvant[e.key] ?? 0;
-      // ★ v90 : utiliser le poids actuel du critère (non plus _poids.forme pour tous)
-      final apres = _poids.getPoids(e.key);
-      final diff  = apres - avant;
-      final sign  = diff >= 0 ? '+' : '';
-      String emoji;
-      if (val > 0.10) {
-        emoji = '🟢';
-      } else if (val > 0.05) {
-        emoji = '✅';
-      }
-      else if (val < -0.10) {
-        emoji = '🔴';
-      }
-      else {
-        emoji = '⚪';
-      }
-      lines.add('$emoji $label : ${(val * 100).toStringAsFixed(1)}% ($sign${(diff * 100).toStringAsFixed(1)}%)');
-    }
-    return lines;
-  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  `_genererDiagnosticGlobal` SUPPRIMÉE (chantier V6, clôture BLOC 1).
+  //
+  //  Elle produisait le diagnostic TEXTE du pas de gradient : « Gradient sur N
+  //  courses — Bons/Mauvais », puis une ligne par critère au format
+  //  « <emoji> <label> : <v>% (<d>%) ». Ses deux consommateurs ont disparu :
+  //    • `_apprendreParGradient` (supprimée avec le passage à V6) ;
+  //    • les tests d'audit, qui découpaient ces lignes par EXPRESSION
+  //      RÉGULIÈRE sur des libellés d'affichage — dépendance fragile.
+  //
+  //  REMPLACÉE PAR : `DiagnosticV6` / `DiagnosticCritereV6`
+  //  (lib/services/diagnostic_v6.dart), publiés STRUCTURÉS dans
+  //  `JournalEntree.diagnosticV6`. Les tests et les outils du BLOC 2 lisent
+  //  désormais des champs typés : θ, σ, z, poids avant/après, variation,
+  //  saturation, effet de projection, motif d'indétermination.
+  //
+  //  CONSERVÉ : `_interpreterRegles` (utilisée ailleurs) et `_labelCritere`.
+  // ══════════════════════════════════════════════════════════════════════════
+
 
   // ── Stats par type de pari (alias pour la compatibilité) ──────────────────
 

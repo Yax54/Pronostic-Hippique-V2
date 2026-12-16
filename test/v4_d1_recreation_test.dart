@@ -774,7 +774,7 @@ void main() {
     final bilansAvant = svc.bilansSemaine.length;
     final nbMAJAvant = svc.poids.nbMisesAJour;
     final calibAvant = svc.poids.calibrationScore;
-    final gradAvant = jsonEncode(svc.poids.dernierGradient);
+    final gradAvant = jsonEncode(svc.poids.nbJourneesAtypiquesParMois);
     final corrAvant = jsonEncode(svc.poids.correlations);
 
     expect(nbMAJAvant, 0, reason: 'Référence : aucun apprentissage au départ');
@@ -792,7 +792,7 @@ void main() {
         reason: 'Le compteur d\'apprentissage ne doit pas s\'incrémenter');
     expect(svc.poids.calibrationScore, closeTo(calibAvant, 1e-12),
         reason: 'La calibration ne doit pas être recalculée');
-    expect(jsonEncode(svc.poids.dernierGradient), gradAvant,
+    expect(jsonEncode(svc.poids.nbJourneesAtypiquesParMois), gradAvant,
         reason: 'Aucun gradient ne doit être calculé');
     expect(jsonEncode(svc.poids.correlations), corrAvant,
         reason: 'Aucune corrélation ne doit être recalculée');
