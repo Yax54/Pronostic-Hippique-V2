@@ -5,6 +5,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/recherche/variantes_mathematiques.dart';
 
@@ -202,18 +203,57 @@ void main() {
       // `effectifMinimalComparaison`. Aucun effet sur la production.
       'lib/widgets/ia/panneau_v6_experimental.dart',
     ];
+    // ★ MESURE RESSERRÉE (16/12/2026) — ON MESURE L'IMPORT, PAS LA MENTION.
+    //
+    //  La version précédente déclarait « consommateur » tout fichier dont le
+    //  TEXTE contenait `variantes_mathematiques.dart` — y compris une simple
+    //  CITATION dans un commentaire. Deux fichiers ont ainsi été comptés à
+    //  tort : `calibration_probabilites.dart` (l.138) et
+    //  `probabilites_paris_complexes.dart` (l.16) ne font que NOMMER le module
+    //  dans leur prose pour dire qu'ils ne l'appellent pas — et le premier
+    //  l'affirme explicitement (« restent inchangées et toujours non appelées
+    //  par la production »).
+    //
+    //  Les déclarer consommateurs aurait été l'inverse d'un verrou : cela
+    //  aurait AUTORISÉ un branchement qui n'existe pas. On ne les ajoute donc
+    //  PAS à la liste ; on corrige la MESURE.
+    //
+    //  La nouvelle mesure est PLUS EXIGEANTE que l'ancienne sur deux plans :
+    //   (1) elle ne retient que les directives `import`/`export` RÉELLES
+    //       (ligne commençant par `import ` ou `export `, ce qui exclut par
+    //       construction tout commentaire `//` ou `///`) ;
+    //   (2) elle conserve la liste FERMÉE : tout nouvel importateur échoue.
+    final RegExp directiveImport = RegExp(
+        r'''^\s*(?:import|export)\s+['"][^'"]*variantes_mathematiques\.dart['"]''');
     final List<String> appelants = <String>[];
+    final List<String> mentionsNonImport = <String>[];
     for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
       if (f.path.endsWith('recherche/variantes_mathematiques.dart')) continue;
-      if (f.readAsStringSync().contains('variantes_mathematiques.dart')) {
+      final String src = f.readAsStringSync();
+      if (!src.contains('variantes_mathematiques.dart')) continue;
+      final bool importe = src
+          .split('\n')
+          .any((String l) => directiveImport.hasMatch(l));
+      if (importe) {
         appelants.add(f.path);
+      } else {
+        mentionsNonImport.add(f.path);
       }
     }
+    debugPrint('[VM-18] importateurs réels : $appelants');
+    debugPrint('[VM-18] simples mentions (commentaires, aucun import) : '
+        '$mentionsNonImport');
     expect(appelants.toSet(), consommateursAutorises.toSet(),
         reason: 'LISTE FERMÉE : seuls les composants de LECTURE SEULE nommés '
-            'ci-dessus peuvent consommer les variantes. Tout ajout exige un '
-            'arbitrage. Consommateurs constatés : $appelants');
+            'ci-dessus peuvent IMPORTER les variantes. Tout ajout exige un '
+            'arbitrage. Importateurs constatés : $appelants');
+    // CONTRÔLE DE SENSIBILITÉ : la mesure par import doit encore trouver les
+    // deux consommateurs autorisés — sinon le motif de détection serait faux
+    // et le verrou ne verrouillerait plus rien.
+    expect(appelants.length, consommateursAutorises.length,
+        reason: 'la détection par directive doit trouver EXACTEMENT les '
+            'consommateurs autorisés');
   });
 
   test('VM-19 le consommateur autorisé ne touche aucun mécanisme protégé', () {

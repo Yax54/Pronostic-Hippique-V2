@@ -300,25 +300,64 @@ void main() {
       final appelsConstructeurs = appels
           .where((n) => !fonctions.containsKey(n) && n[0] == n[0].toUpperCase())
           .toList();
-      final appelsInconnus = appels
+      final appelsHorsFichier = appels
           .where((n) => !fonctions.containsKey(n) && n[0] != n[0].toUpperCase())
+          .toList();
+
+      // 2 bis) ★ RÉ-ANCRAGE ARB-57.3 (16/12/2026) — LES DÉPENDANCES IMPORTÉES
+      //       NE SONT PLUS DES « INCONNUES » : ELLES SONT NOMMÉES, LOCALISÉES
+      //       ET VÉRIFIÉES.
+      //
+      //  Ce test exigeait que TOUT appel du corps soit une fonction déclarée
+      //  DANS CE FICHIER. Or `cascadeRecommandation` appelle désormais
+      //  `eligibilitePariConseille` et `eligibiliteConserveRecommandation`,
+      //  qui vivent dans `lib/services/eligibilite_pari_offre.dart` (import
+      //  `show` explicite, lignes 58-62 de la source). L'assertion tombait
+      //  donc NON PAS sur une impureté, mais sur le fait que la mesure ne
+      //  savait lire que les fonctions locales.
+      //
+      //  ⚠️ CE QUI CHANGERAIT L'OBJECTIF ET QUE JE NE FAIS PAS : accepter les
+      //     identifiants inconnus, ou élargir une liste blanche de noms.
+      //  ✅ CE QUE JE FAIS : je LIS les directives `import`/`export` du fichier,
+      //     je résous chaque bibliothèque importée sur le disque, j'y recense
+      //     les fonctions DÉCLARÉES, et j'exige que chaque identifiant non
+      //     local soit déclaré dans une bibliothèque RÉELLEMENT importée. Puis
+      //     je soumets son corps au MÊME contrôle de pureté, dans SON fichier.
+      //     Un identifiant qui n'est ni local, ni constructeur, ni déclaré dans
+      //     une bibliothèque importée reste REFUSÉ. Aucune liste blanche.
+      final Map<String, String> fonctionsImportees = <String, String>{};
+      for (final String chemin in _bibliothequesImportees(_cheminSource)) {
+        final File biblio = File(chemin);
+        if (!biblio.existsSync()) continue;
+        final String srcBiblio = _sansCommentaires(biblio.readAsStringSync());
+        for (final Match m in declaration.allMatches(srcBiblio)) {
+          fonctionsImportees.putIfAbsent(m.group(1)!, () => chemin);
+        }
+      }
+      final appelsImportes = appelsHorsFichier
+          .where((n) => fonctionsImportees.containsKey(n))
+          .toList();
+      final appelsInconnus = appelsHorsFichier
+          .where((n) => !fonctionsImportees.containsKey(n))
           .toList();
 
       debugPrint('[Z63-Q.3] appels de fonctions internes : $appelsFonctions');
       debugPrint('[Z63-Q.3] constructeurs (exclus du calcul) : '
           '$appelsConstructeurs');
+      debugPrint('[Z63-Q.3] appels de fonctions IMPORTÉES : $appelsImportes');
       debugPrint('[Z63-Q.3] identifiants inconnus : $appelsInconnus');
 
       expect(appelsInconnus, isEmpty,
           reason: 'DÉPENDANCE MESURÉE : tout appel du corps doit être soit une '
-              'fonction déclarée dans ce fichier, soit un constructeur. Un '
-              'identifiant hors de ces deux familles serait une dépendance '
-              'externe non qualifiée');
+              'fonction déclarée dans ce fichier, soit un constructeur, soit '
+              'une fonction déclarée dans une bibliothèque RÉELLEMENT '
+              'importée. Un identifiant hors de ces trois familles serait une '
+              'dépendance externe non qualifiée');
       expect(appelsFonctions, isNotEmpty,
           reason: 'CONTRÔLE DE SENSIBILITÉ : le corps appelle bien au moins '
               'une fonction interne — sinon ce verrou ne testerait rien');
 
-      // 3) Chaque fonction interne appelée doit être PURE.
+      // 3) Chaque fonction appelée — interne OU importée — doit être PURE.
       final motifsInterdits =
           RegExp(r'DateTime\.now|\.instance\b|\bRandom\b|\bSharedPreferences\b|'
               r'\bFirestore\b|\.get\(|\bFile\(');
@@ -334,6 +373,38 @@ void main() {
                 'pas lire d\'état évolutif (trouvé: « ${faute?.group(0)} »). '
                 'Sinon la cascade hériterait de cette impureté');
       }
+      // 3 bis) LE CONTRÔLE S'ÉTEND AUX DÉPENDANCES IMPORTÉES — c'est ce qui
+      //        empêche le ré-ancrage d'être un relâchement : sans cette boucle,
+      //        déplacer une fonction impure dans un fichier importé suffirait à
+      //        faire passer la cascade pour pure.
+      for (final nom in appelsImportes) {
+        final String chemin = fonctionsImportees[nom]!;
+        final String srcBiblio =
+            _sansCommentaires(File(chemin).readAsStringSync());
+        final bloc = _blocDeFonction(srcBiblio, nom);
+        expect(bloc, isNotNull,
+            reason: 'DÉPENDANCE IMPORTÉE : le corps de `$nom` ($chemin) doit '
+                'être extractible');
+        final faute = motifsInterdits.firstMatch(bloc!);
+        debugPrint('[Z63-Q.3] $nom ($chemin) → impureté : '
+            '${faute?.group(0) ?? "aucune"}');
+        expect(faute, isNull,
+            reason: 'DÉPENDANCE IMPORTÉE PURE : `$nom`, appelée par la '
+                'cascade depuis $chemin, ne doit pas lire d\'état évolutif '
+                '(trouvé: « ${faute?.group(0)} »). Sinon la cascade hériterait '
+                'de cette impureté par transitivité');
+      }
+      // CONTRÔLE DE SENSIBILITÉ du ré-ancrage : les deux dépendances ARB-57.3
+      // doivent bien être trouvées ET qualifiées comme importées. Si la
+      // résolution des imports se cassait, ce test deviendrait vert par
+      // vacuité — ce témoin l'interdit.
+      expect(appelsImportes, containsAll(<String>[
+        'eligibilitePariConseille',
+        'eligibiliteConserveRecommandation',
+      ]),
+          reason: 'ARB-57.3 : les deux fonctions d\'éligibilité de l\'offre PMU '
+              'doivent être qualifiées comme IMPORTÉES et vérifiées pures '
+              '(trouvé : $appelsImportes)');
     });
 
     test(
@@ -455,6 +526,35 @@ void main() {
           reason: 'PURETÉ : les drapeaux de la course sont intacts');
     });
   });
+}
+
+/// Résout les bibliothèques RÉELLEMENT importées par [cheminSource], sur le
+/// disque, en chemins relatifs au répertoire courant.
+///
+/// On ne lit QUE les directives `import '…'` / `export '…'` : une simple
+/// citation du nom d'un fichier dans un commentaire n'est pas une dépendance.
+/// Les `dart:` et les paquets `package:` sont ignorés : ils ne peuvent pas
+/// déclarer une fonction du corps de la cascade.
+List<String> _bibliothequesImportees(String cheminSource) {
+  final File f = File(cheminSource);
+  if (!f.existsSync()) return <String>[];
+  final RegExp directive =
+      RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''');
+  final String dossier = f.parent.path;
+  final List<String> out = <String>[];
+  for (final String ligne in f.readAsStringSync().split('\n')) {
+    final Match? m = directive.firstMatch(ligne);
+    if (m == null) continue;
+    final String cible = m.group(1)!;
+    if (cible.startsWith('dart:') || cible.startsWith('package:')) continue;
+    // Normalisation du chemin relatif (le dossier de la source + la cible),
+    // puis résolution des `..` par le système de fichiers.
+    final String brut = cible.startsWith('/')
+        ? cible
+        : '$dossier${Platform.pathSeparator}$cible';
+    out.add(File(brut).absolute.path.replaceAll('\\', '/'));
+  }
+  return out;
 }
 
 /// Extrait le bloc `{ … }` d'une fonction nommée du fichier, par équilibrage.

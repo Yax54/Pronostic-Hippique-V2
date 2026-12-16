@@ -567,11 +567,34 @@ class Cycle {
 ///
 /// C'est `enregistrerResultat()` — méthode de PRODUCTION — qui déclenche
 /// `_apprendreV6()`. L'atelier n'appelle aucun mécanisme interne.
+///
+/// ★ §6.3 (16/12/2026) — CADENCE HEBDOMADAIRE NEUTRALISÉE DANS L'ATELIER.
+///
+/// `_apprendreV6` est désormais soumis à une porte de cadence hebdomadaire
+/// (`kCadenceReestimationV6`, 7 jours). Or cet atelier a pour OBJET d'étudier
+/// l'ESTIMATEUR V6 : il enchaîne 20, 40, 80 cycles pour observer la
+/// convergence, la pénalisation, la colinéarité, les bornes. Avec la porte
+/// fermée, tous les cycles 2..n rendent `IssueCycle.legitime` — non pas une
+/// panne, mais une absence d'estimation VOULUE par la cadence — et l'atelier
+/// ne mesurerait plus rien (mesuré : `θ` reste identique, `nbMisesAJour`
+/// reste à 1).
+///
+/// On demande donc explicitement que la cadence soit DUE avant chaque cycle.
+/// C'est la seule entorse, elle est NOMMÉE (`forcerCadenceV6PourTest`), elle
+/// est documentée, et elle ne peut pas atteindre la production : la méthode
+/// est `@visibleForTesting`. La garde de cadence elle-même n'est pas
+/// modifiée d'un caractère — `v6_s63_cadence_hebdomadaire_test.dart` ne passe
+/// PAS par cet atelier et continue de la vérifier sur le service réel.
+///
+/// ⚠️ NE JAMAIS appeler cet atelier pour PROUVER une cadence. Il la contourne
+///    par construction.
 Future<Cycle> executerCycle({
   required String courseKey,
   required List<int> arrivee,
 }) async {
   final mem = IaMemoryService.instance;
+  // §6.3 — la cadence doit être due pour que ce cycle puisse estimer.
+  mem.forcerCadenceV6PourTest();
   final avant = poidsEffectifs();
   final j0 = mem.journal.length;
   final nb0 = mem.poids.nbMisesAJour;

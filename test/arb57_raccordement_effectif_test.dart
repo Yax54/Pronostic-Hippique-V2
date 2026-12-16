@@ -165,12 +165,61 @@ void main() {
       final src = File(cheminService).readAsStringSync();
       // Ces sites comptent le favori IA dans le top 3 de l'arrivée : c'est une
       // statistique sportive, pas un paiement. Ils doivent rester intacts.
-      expect(src.contains('favoriTop3++'), isTrue,
-          reason: 'la statistique « favori dans le top 3 » ne doit pas '
-              'disparaître');
+      //
+      // ★ RÉ-ANCRAGE V6 (16/12/2026) — CE QUI A CHANGÉ, ET RIEN D'AUTRE.
+      //   Ce test exigeait la chaîne `favoriTop3++`. Elle n'existait que dans
+      //   `_apprendreReglesBase`, l'heuristique de repli SUPPRIMÉE au chantier
+      //   V6 (clôture BLOC 1 : V6 est l'unique estimateur). L'exiger revenait
+      //   à réclamer la réintroduction d'un mécanisme retiré sur décision
+      //   validée. L'OBJECTIF du test — « les sites de statistique sportive
+      //   n'ont pas été convertis en verdict réglementaire » — n'est pas
+      //   changé : il est désormais mesuré là où la statistique VIVANTE se
+      //   trouve, sur les QUATRE compteurs `ft3` du service.
+      //
+      //   1) le compteur existe toujours (contrôle inchangé) ;
       expect(src.contains('ft3++'), isTrue,
           reason: 'le compteur top3 par discipline reste un indicateur '
               'sportif');
+      expect('ft3++'.allMatches(src).length >= 4, isTrue,
+          reason: 'les 4 sites de comptage top3 (IaStats, stats par type de '
+              'pari, _TypePariStats, _DiscStats) doivent subsister — trouvé '
+              '${'ft3++'.allMatches(src).length}');
+      //   2) NOUVEAU VERROU, PLUS EXIGEANT QUE L'ANCIEN : chaque site qui
+      //      incrémente `ft3` sur `rang <= 3` est bien un compteur SPORTIF et
+      //      non un paiement — `verdictEstReussite` ne doit apparaître nulle
+      //      part dans son voisinage (le verdict placé ne vit qu'aux DEUX
+      //      sites de type de pari, mesurés en B2).
+      final List<String> lignes = src.split('\n');
+      final RegExp regleRang3 = RegExp(r'rang\s*(!= null &&\s*)?<=\s*3');
+      int sitesSportifsContamines = 0;
+      int sitesSportifsVerifies = 0;
+      for (int i = 0; i < lignes.length; i++) {
+        final String l = lignes[i];
+        if (!l.contains('ft3++')) continue;
+        sitesSportifsVerifies++;
+        final int debut = i - 6 < 0 ? 0 : i - 6;
+        final int fin = i + 6 >= lignes.length ? lignes.length - 1 : i + 6;
+        for (int j = debut; j <= fin; j++) {
+          if (lignes[j].contains('verdictEstReussite') ||
+              lignes[j].contains('_verdictPlaceReglementaire')) {
+            sitesSportifsContamines++;
+            break;
+          }
+        }
+      }
+      expect(sitesSportifsVerifies, greaterThanOrEqualTo(4),
+          reason: 'CONTRÔLE DE SENSIBILITÉ : la boucle doit rencontrer les '
+              'quatre compteurs, sinon elle ne prouve rien');
+      expect(sitesSportifsContamines, 0,
+          reason: 'ARB-57 : un compteur top3 sportif ne doit JAMAIS être '
+              'converti en verdict de paiement placé — le raccordement '
+              'réglementaire est circonscrit aux types de pari');
+      //   3) et le critère lui-même reste un critère de CLASSEMENT : il porte
+      //      bien sur `rang <= 3` (donc `rangFavoriIaDansArrivee`), jamais
+      //      sur un gain. On exige au moins un site qui teste encore `rang <= 3`.
+      expect(lignes.any((String l) => regleRang3.hasMatch(l)), isTrue,
+          reason: 'le critère « favori dans les 3 premiers » doit rester un '
+              'test de RANG (rang <= 3), pas un test de gain');
     });
 
     test('le fallback d\'un type de pari INCONNU garde le critère sportif', () {

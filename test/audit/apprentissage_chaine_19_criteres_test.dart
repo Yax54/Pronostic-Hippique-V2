@@ -948,6 +948,18 @@ void main() {
     // ── Trois cycles RÉELS, chacun sur une cible distincte ───────────────
     for (int c = 0; c < 3; c++) {
       final int avant = mem.poids.nbMisesAJour;
+      // ★ §6.3 (16/12/2026) — CADENCE HEBDOMADAIRE DUE, SANS TOUCHER LA GARDE.
+      //   `_apprendreV6` refuse une réestimation si moins de 7 jours se sont
+      //   écoulés depuis la précédente (`kCadenceReestimationV6`). Ce test
+      //   enchaîne TROIS estimations dans la même seconde pour comparer, après
+      //   chaque cycle, le θ accumulé au θ recalculé à neuf. Sans cela les
+      //   cycles 1 et 2 ne rendraient AUCUNE estimation, et `nbMisesAJour`
+      //   resterait à 1 : ce n'est pas une régression, c'est la cadence voulue.
+      //   La garde elle-même n'est PAS modifiée : on déclare seulement l'échéance
+      //   comme due, via la méthode `@visibleForTesting` prévue à cet effet.
+      //   `test/services/v6_s63_cadence_hebdomadaire_test.dart` continue de
+      //   vérifier la cadence réelle sur le service, sans ce contournement.
+      mem.forcerCadenceV6PourTest();
       await mem.enregistrerResultat(
         courseKey: 'S3D_C$c',
         arriveeReelle: <int>[for (int n = 1; n <= kCorpusPartants; n++) n],

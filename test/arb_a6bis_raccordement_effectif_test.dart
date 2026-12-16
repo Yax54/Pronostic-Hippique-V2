@@ -469,15 +469,119 @@ void main() {
           .readAsString();
       final int iGarde = src.indexOf('await consignerResultatNonExploite(');
       final int iMutation = src.indexOf('_pronostics[idx] = IaPronostic(');
-      final int iGradient = src.indexOf('await _apprendreParGradient();');
+      // ★ RÉ-ANCRAGE V6 (16/12/2026) — L'APPRENTISSAGE DE PRODUCTION EST V6.
+      //   Ce test cherchait `await _apprendreParGradient();`. Cette méthode est
+      //   SUPPRIMÉE (§4 : V6 est l'unique estimateur), donc `indexOf` rendait
+      //   −1 et l'assertion `greaterThan(0)` tombait — non pas parce que
+      //   l'ordre garde ⇄ mutation avait régressé, mais parce que le repère
+      //   avait disparu avec le mécanisme retiré.
+      //   L'OBJECTIF du test est inchangé et reste vérifié : la garde précède
+      //   TOUTE mutation et TOUT apprentissage. On mesure donc désormais
+      //   `_apprendreV6`, l'appel RÉEL de production, et on ajoute le contrôle
+      //   qui découle de §4 : le gradient supprimé ne revient pas.
+      final int iApprentissage = src.indexOf('_apprendreV6(', iMutation);
 
       expect(iGarde, greaterThan(0), reason: 'la garde doit exister');
       expect(iMutation, greaterThan(0));
-      expect(iGradient, greaterThan(0));
+      expect(iApprentissage, greaterThan(0),
+          reason: 'l\'apprentissage V6 doit exister APRÈS la mutation : '
+              'c\'est lui, l\'unique estimateur de production');
       expect(iGarde, lessThan(iMutation),
           reason: 'la garde doit précéder la PREMIÈRE mutation de _pronostics');
-      expect(iGarde, lessThan(iGradient),
+      expect(iGarde, lessThan(iApprentissage),
           reason: 'la garde doit précéder tout apprentissage');
+      expect(iMutation, lessThan(iApprentissage),
+          reason: 'l\'apprentissage doit lire un état DÉJÀ résolu — l\'ordre '
+              'mutation puis V6 est celui du chemin de production');
+
+      // §4 — le mécanisme supprimé ne doit pas réapparaître dans le service :
+      // s'il revenait, le repère ci-dessus pourrait être contourné par un
+      // second chemin d'apprentissage concurrent de V6.
+      //
+      // ⚠️ ON MESURE LE CODE, PAS LA PROSE : le service CITE ces deux noms
+      //    dans ses commentaires précisément pour dire qu'ils sont supprimés
+      //    (16 occurrences recensées). Un `contains` brut sur le fichier
+      //    entier serait donc vert à tort ou rouge à tort selon la rédaction.
+      final String codeSeul = _sansCommentaires(src);
+      expect(codeSeul.contains('_apprendreParGradient'), isFalse,
+          reason: '§4 : la descente de gradient heuristique est SUPPRIMÉE — '
+              'V6 est l\'unique estimateur de production');
+      expect(codeSeul.contains('_apprendreParDiscipline'), isFalse,
+          reason: '§4 : l\'apprentissage spécialisé par discipline est '
+              'SUPPRIMÉ');
+      // CONTRÔLE DE SENSIBILITÉ : sur ce même code dépouillé, `_apprendreV6`
+      // doit, lui, être présent — sinon le dépouillement serait trop large et
+      // les deux assertions ci-dessus seraient vertes par vacuité.
+      expect(codeSeul.contains('_apprendreV6'), isTrue,
+          reason: 'CONTRÔLE DE SENSIBILITÉ : `_apprendreV6` doit survivre au '
+              'dépouillement des commentaires');
+
+      // Aucun appel d'apprentissage ne doit précéder la garde dans la section
+      // mesurée : on vérifie qu'entre le début du fichier et la garde, il n'y a
+      // AUCUN appel à `_apprendreV6(`. (Le service en contient d'autres, plus
+      // haut, pour d'autres chemins ; on borne donc la mesure à la fenêtre du
+      // chemin `enregistrerResultat`, en partant de la signature de la méthode.)
+      final int iFonction = src.indexOf('Future<bool> enregistrerResultat(');
+      if (iFonction >= 0 && iFonction < iGarde) {
+        final String fenetreAvantGarde = src.substring(iFonction, iGarde);
+        expect(fenetreAvantGarde.contains('_apprendreV6('), isFalse,
+            reason: 'aucun apprentissage ne doit être déclenché AVANT la garde '
+                'dans le chemin enregistrerResultat');
+      }
     });
   });
+}
+
+/// Dépouille [src] de ses commentaires, en préservant les littéraux de chaîne.
+///
+/// Nécessaire parce que le service CITE les noms des mécanismes supprimés dans
+/// sa prose (« `_apprendreParGradient` a été SUPPRIMÉE »). Mesurer le fichier
+/// brut confondrait « mentionné » et « utilisé ».
+String _sansCommentaires(String src) {
+  final StringBuffer out = StringBuffer();
+  int i = 0;
+  final int n = src.length;
+  while (i < n) {
+    final String c = src[i];
+    if (c == '/' && i + 1 < n && src[i + 1] == '/') {
+      while (i < n && src[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) {
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (c == '"' || c == "'") {
+      final String q = c;
+      final bool triple = i + 2 < n && src[i + 1] == q && src[i + 2] == q;
+      final String ferme = triple ? '$q$q$q' : q;
+      out.write(ferme);
+      i += ferme.length;
+      while (i < n) {
+        if (!triple && src[i] == '\\' && i + 1 < n) {
+          out.write(src[i]);
+          out.write(src[i + 1]);
+          i += 2;
+          continue;
+        }
+        if (src.startsWith(ferme, i)) {
+          out.write(ferme);
+          i += ferme.length;
+          break;
+        }
+        out.write(src[i]);
+        i++;
+      }
+      continue;
+    }
+    out.write(c);
+    i++;
+  }
+  return out.toString();
 }
