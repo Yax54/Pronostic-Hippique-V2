@@ -555,12 +555,153 @@ List<double> probabilitesPaiementHarvilleRecale(
   return out;
 }
 
+/// Les bornes des tranches ECE prescrites par Fable, en POURCENTAGE.
+///
+/// ⚠️ RECOPIÉES DE LA CONSIGNE (§12 / 5.4), sans arrondi ni regroupement :
+///    `0 / 3 / 6 / 10 / 15 / 20 / 30 / 45 / 100 %`.
+///
+///    Neuf bornes ⇒ HUIT tranches : [0,3[ [3,6[ [6,10[ [10,15[ [15,20[
+///    [20,30[ [30,45[ [45,100]. La dernière est FERMÉE à droite pour que
+///    p = 1,0 soit comptée : une probabilité de 100 % existe légitimement.
+///
+///    Ces tranches ne sont PAS égales, et c'est le point : l'erreur de
+///    calibration se concentre aux faibles probabilités, où les paris
+///    complexes vivent. Des tranches uniformes diluent cette zone et
+///    sous-estiment l'écart réel.
+const List<double> kBornesTranchesEceFable = <double>[
+  0.0,
+  3.0,
+  6.0,
+  10.0,
+  15.0,
+  20.0,
+  30.0,
+  45.0,
+  100.0,
+];
+
+/// Nombre de tranches dérivé des bornes : toujours `bornes.length - 1`.
+int get kNombreTranchesEceFable => kBornesTranchesEceFable.length - 1;
+
+/// Indice de la tranche de Fable contenant la probabilité [p] ∈ [0 ; 1].
+///
+/// Rend un indice TOUJOURS valide : `0 ≤ i < 8`. Une probabilité hors [0 ; 1]
+/// est ramenée dans la première ou la dernière tranche plutôt que de lever —
+/// un ECE ne doit pas planter un écran d'analyse.
+int trancheEceFable(double p) {
+  final double cent = p * 100.0;
+  if (!cent.isFinite) return kNombreTranchesEceFable - 1;
+  if (cent <= kBornesTranchesEceFable.first) return 0;
+  if (cent >= kBornesTranchesEceFable.last) return kNombreTranchesEceFable - 1;
+  for (int i = 0; i < kNombreTranchesEceFable; i++) {
+    final double basse = kBornesTranchesEceFable[i];
+    final double haute = kBornesTranchesEceFable[i + 1];
+    if (cent >= basse && cent < haute) return i;
+  }
+  return kNombreTranchesEceFable - 1;
+}
+
+/// Une tranche ECE de Fable, avec ses effectifs et son écart.
+///
+/// ⚠️ Une tranche VIDE est CONSERVÉE et déclarée vide : la supprimer ferait
+///    disparaître une zone où l'on n'a simplement rien observé, et donnerait
+///    l'illusion d'une calibration mesurée sur toute l'échelle.
+class TrancheEce {
+  const TrancheEce({
+    required this.borneBassePourCent,
+    required this.borneHautePourCent,
+    required this.effectif,
+    required this.sommePrevu,
+    required this.sommeObserve,
+  });
+
+  final double borneBassePourCent;
+  final double borneHautePourCent;
+  final int effectif;
+
+  /// Somme des probabilités prévues (fractions, pas pourcentages).
+  final double sommePrevu;
+
+  /// Somme des issues observées (0 ou 1).
+  final double sommeObserve;
+
+  bool get estVide => effectif == 0;
+
+  /// Probabilité moyenne prévue, ou `null` si la tranche est vide — jamais 0.
+  double? get prevuMoyen => effectif == 0 ? null : sommePrevu / effectif;
+
+  /// Fréquence observée moyenne, ou `null` si la tranche est vide.
+  double? get observeMoyen => effectif == 0 ? null : sommeObserve / effectif;
+
+  /// Écart de calibration de la tranche, ou `null` si elle est vide.
+  double? get ecart {
+    final double? a = prevuMoyen;
+    final double? b = observeMoyen;
+    if (a == null || b == null) return null;
+    return (a - b).abs();
+  }
+
+  @override
+  String toString() => 'TrancheEce([${borneBassePourCent.toStringAsFixed(0)} ; '
+      '${borneHautePourCent.toStringAsFixed(0)}[, n=$effectif'
+      '${estVide ? ", vide" : ", ecart=${ecart!.toStringAsFixed(4)}"})';
+}
+
+/// ECE avec les tranches de Fable, accompagné du DÉTAIL par tranche.
+///
+/// Le détail n'est pas décoratif : un ECE global de 0,02 peut cacher une
+/// tranche à 0,15 et une autre à 0,00. Publier les deux empêche de présenter
+/// un chiffre agrégé favorable comme une preuve de bonne calibration.
+///
+/// Rend `(ece, tranches)`. Un échantillon vide rend `0.0` et huit tranches
+/// vides — c'est la convention de [ece], conservée.
+(double, List<TrancheEce>) eceTranchesFable(List<(double, int)> paires) {
+  final int n = kNombreTranchesEceFable;
+  final List<double> somme = List<double>.filled(n, 0.0);
+  final List<double> obs = List<double>.filled(n, 0.0);
+  final List<int> cnt = List<int>.filled(n, 0);
+  for (final (double p, int y) in paires) {
+    final int k = trancheEceFable(p);
+    somme[k] += p;
+    obs[k] += y;
+    cnt[k] += 1;
+  }
+  final List<TrancheEce> tranches = <TrancheEce>[
+    for (int k = 0; k < n; k++)
+      TrancheEce(
+        borneBassePourCent: kBornesTranchesEceFable[k],
+        borneHautePourCent: kBornesTranchesEceFable[k + 1],
+        effectif: cnt[k],
+        sommePrevu: somme[k],
+        sommeObserve: obs[k],
+      ),
+  ];
+  if (paires.isEmpty) return (0.0, tranches);
+  double e = 0.0;
+  final int total = paires.length;
+  for (int k = 0; k < n; k++) {
+    if (cnt[k] == 0) continue;
+    e += cnt[k] / total * ((somme[k] / cnt[k]) - (obs[k] / cnt[k])).abs();
+  }
+  return (e, tranches);
+}
+
+/// ECE seul, avec les tranches de Fable.
+double eceFable(List<(double, int)> paires) => eceTranchesFable(paires).$1;
+
+/// Écart entre l'ECE uniforme (10 tranches égales) et l'ECE de Fable.
+///
+/// Cet écart est une MESURE, pas un choix : il quantifie ce que le découpage
+/// change. Le publier permet de vérifier qu'un chiffre historique n'a pas été
+/// silencieusement remplacé par un autre découpage.
+double ecartEceUniformeVsFable(List<(double, int)> paires) =>
+    (ece(paires) - eceFable(paires)).abs();
+
 /// ECE (Expected Calibration Error) à [nbTranches] tranches égales.
 ///
 /// Σ (n_t / N) · |prévu_t − observé_t|. C'est la grandeur qui a servi à
 /// mesurer 0,0242 → 0,0134.
-double ece(List<(double, int)> paires, {int nbTranches = 10}) {
-  if (paires.isEmpty) return 0.0;
+double ece(List<(double, int)> paires, {int nbTranches = 10}) {  if (paires.isEmpty) return 0.0;
   final List<double> somme = List<double>.filled(nbTranches, 0.0);
   final List<int> obs = List<int>.filled(nbTranches, 0);
   final List<int> cnt = List<int>.filled(nbTranches, 0);
