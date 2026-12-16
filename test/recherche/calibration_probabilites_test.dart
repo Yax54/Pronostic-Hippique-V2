@@ -15,30 +15,102 @@ import 'package:pronostic_hippique/services/recherche/variantes_mathematiques.da
 
 void main() {
   // ════════════════════════════════════════════════════════════════════════
-  //  LES CONSTANTES MESURÉES SONT COHÉRENTES AVEC LEUR DÉFINITION
+  //  RÉSOLUTION DU DÉSACCORD β 0,0871 / 0,086796 / 0,025733
+  //  (= CHANGEMENT D ÉCHELLE, PAS CONTRADICTION)
   // ════════════════════════════════════════════════════════════════════════
   test('β mesuré : la valeur est bien dans la plage mesurée sur le corpus', () {
     // Le script a cherché sur [0,005 ; 0,30] et trouvé 0,025733.
     expect(kBetaMesure20261216, inInclusiveRange(0.005, 0.30));
-    // ★ Le β documenté (0,0620) est ~2,4× plus grand : la mesure le réfute.
-    expect(kBetaMesure20261216, lessThan(kBetaSoftmaxRecherche20261213),
-        reason: 'la mesure donne un β plus PETIT que la valeur documentée : '
-            'le modèle documenté serait trop confiant');
-    final double rapport =
-        kBetaSoftmaxRecherche20261213 / kBetaMesure20261216;
-    expect(rapport, closeTo(2.41, 0.2),
-        reason: 'rapport mesuré ≈ 2,4 (obtenu ${rapport.toStringAsFixed(3)})');
+    // ★★ CE TEST PORTAIT UNE CONCLUSION ANNULÉE. Il affirmait que la mesure
+    //    « réfutait » le β documenté 0,0620. C EST FAUX : les deux coefficients
+    //    portent sur DEUX ÉCHELLES DE SCORE DIFFÉRENTES. Ce qui est vérifié
+    //    ici est le fait d échelle lui-même, pas une prétendue supériorité.
+    expect(kBetaScoreBrut20261216,
+        closeTo(kBetaSoftmaxRecherche20261213, 0.0005),
+        reason: 'le β mesuré sur le score BRUT vaut 0,061981, soit 0,0620 à '
+            '5·10⁻⁴ près : la constante documentée était sur l échelle brute');
+    // Le facteur d échelle entre score brut et score affiché est le rapport des
+    // deux β. Il est > 1 : le score affiché a une dispersion PLUS GRANDE, donc
+    // β plus PETIT sur cette échelle.
+    final double facteur = kBetaScoreBrut20261216 / kBetaMesure20261216;
+    expect(facteur, closeTo(2.4092, 0.01),
+        reason: 'rapport des deux échelles (obtenu '
+            '${facteur.toStringAsFixed(4)})');
+    // Contrôle de cohérence : la dispersion mesurée croît dans le même sens.
+    expect(kDispersionAffiche20261216, greaterThan(kDispersionBrut20261216),
+        reason: 'le score affiché est PLUS dispersé que le score brut');
+    final double rapportDispersion =
+        kDispersionAffiche20261216 / kDispersionBrut20261216;
+    expect(rapportDispersion, greaterThan(2.0),
+        reason: 'même ordre de grandeur que le rapport des β : '
+            '${rapportDispersion.toStringAsFixed(2)}');
   });
 
-  test('★ la réfutation est chiffrée par le log-loss d épreuve', () {
-    // Écart d'épreuve mesuré, en faveur du β mesuré.
+  test('★ le désaccord n est PAS une contradiction : c est une erreur d échelle',
+      () {
+    // 1. À échelle égale, le β documenté sur le score BRUT est le meilleur.
+    expect(kLogLossEpreuveBrutBetaDocumente,
+        lessThan(kLogLossEpreuveBetaMesure),
+        reason: '0,0620 appliqué au score brut : 2,319432 d épreuve, soit MIEUX '
+            'que 2,328298 (β affiché sur l échelle affichée). Le β documenté '
+            'n est donc pas réfuté : il est légèrement meilleur');
+    // 2. Appliqué à la MAUVAISE échelle (affichée), il devient nettement pire.
+    //    2,704876 est le chiffre d une ERREUR D ÉCHELLE, et non une réfutation.
+    expect(kLogLossEpreuveBetaDocumente,
+        greaterThan(kLogLossEpreuveBrutBetaDocumente),
+        reason: '2,704876 (mauvaise échelle) contre 2,319432 (bonne échelle) : '
+            'l écart 0,385444 est entièrement attribuable à l échelle');
     final double ecart =
-        kLogLossEpreuveBetaDocumente - kLogLossEpreuveBetaMesure;
-    expect(ecart, closeTo(0.3766, 1e-3),
-        reason: 'mesuré 2,704876 − 2,328298 = 0,376578 par course');
-    expect(kLogLossEpreuveBetaMesure,
-        lessThan(kLogLossEpreuveBetaDocumente),
-        reason: 'le β mesuré est MEILLEUR hors échantillon');
+        kLogLossEpreuveBetaDocumente - kLogLossEpreuveBrutBetaDocumente;
+    expect(ecart, closeTo(0.385444, 1e-3),
+        reason: 'mesuré 2,704876 − 2,319432 = 0,385444 par course');
+  });
+
+  test('★ aucun β de calibration ne vaut 1 : β = 1 est le β structurel de V6',
+      () {
+    // 1,000002 est une IDENTITÉ, pas une estimation : le score V6 θ·(note/10)
+    // est déjà un logit. Un test qui exigerait de « calibrer » ce 1 confondrait
+    // β de calibration et β = 1 de la formule S.
+    expect(kBetaScoreV620261216, closeTo(1.0, 0.001),
+        reason: 'mesuré 1,000002 : identité, pas calibration');
+    expect(kBetaScoreV620261216, isNot(kBetaMesure20261216));
+    expect(kBetaScoreV620261216, isNot(kBetaScoreBrut20261216));
+    // Les deux β de CALIBRATION sont, eux, très loin de 1.
+    expect(kBetaMesure20261216, lessThan(0.1));
+    expect(kBetaScoreBrut20261216, lessThan(0.1));
+    expect(kBetaScoreBrutG41Reproduit20261216, lessThan(0.1));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
+  //  ★★ 0,0871 EST REPRODUIT — L AFFIRMATION « AUCUNE CONFIGURATION » EST
+  //     CORRIGÉE. Deux contre-expertises indépendantes (CE1, CE2) l ont établi :
+  //     la valeur était inatteignable seulement sur le corpus FILTRÉ admissible
+  //     avec constance V-M3 ; elle est reproduite sur le corpus X1 NON FILTRÉ
+  //     avec la constance STOCKÉE.
+  // ════════════════════════════════════════════════════════════════════════
+  test('★★ 0,0871 est reproduit : la configuration g41 donne 0,087072', () {
+    // 0,087072198 ≈ 0,0871 publié par Fable dans g41.
+    expect(kBetaScoreBrutG41Reproduit20261216, closeTo(0.0871, 0.0005),
+        reason: 'la reproduction donne 0,087072198 : elle est à 3·10⁻⁵ de la '
+            'valeur publiée 0,0871. L affirmation « reproduit par aucune '
+            'configuration » est FAUSSE et ne doit plus être écrite');
+    // Ce n'est PAS la même échelle ni la même pondération que le β du module :
+    // c'est un β de score BRUT sur pondérations V6 apprises (corpus non filtré).
+    expect(kBetaScoreBrutG41Reproduit20261216,
+        greaterThan(kBetaScoreBrut20261216),
+        reason: '0,087072 (V6 appris, non filtré) > 0,061981 (défauts, filtré)');
+    expect(kBetaScoreBrutG41Reproduit20261216, isNot(kBetaMesure20261216),
+        reason: '0,087072 est un β de score BRUT, pas un β de score affiché');
+  });
+
+  test('la dispersion 6,4155 reste non atteinte SUR LE CORPUS FILTRÉ', () {
+    // Ce qui reste vrai après l annulation : sur le corpus FILTRÉ admissible de
+    // ce module, aucune des 10 configurations testées ne produit 6,4155.
+    expect(kDispersionCibleBetaChatGpt, isNot(kDispersionBrut20261216));
+    expect(kDispersionCibleBetaChatGpt, isNot(kDispersionAffiche20261216));
+    expect(kDispersionCibleBetaChatGpt, inInclusiveRange(5.0, 9.0),
+        reason: 'elle tombe ENTRE brut 8,9841 et uniforme 5,5739, sans '
+            'coïncider avec aucun candidat de CE corpus-ci');
   });
 
   test('Platt : la pente a < 1 contracte, c est la correction de sur-confiance',
