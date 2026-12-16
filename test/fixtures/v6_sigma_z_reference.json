@@ -1,0 +1,276 @@
+{
+ "description": "Reference independante (Python) de sigma=sqrt(diag(I(theta)^-1)) et z=theta/sigma pour V6, calculee SANS penalisation dans l information. Sert a prouver que le Dart de production publie la MEME grandeur, et que sigma n est AUCUNE dispersion des observations.",
+ "rho": 0.01,
+ "echelle": 10.0,
+ "nb_courses": 60,
+ "nb_partants": 687,
+ "criteres": [
+  "forme",
+  "gains",
+  "record",
+  "cote",
+  "constance",
+  "victoires",
+  "discipline",
+  "distSpec",
+  "jockey",
+  "repos",
+  "hippo",
+  "entraineur",
+  "elo",
+  "terrain",
+  "divergence",
+  "poidsRel",
+  "progression",
+  "mouvCote",
+  "placeDepart"
+ ],
+ "controles": {
+  "residu_gradient_sans_penalisation_inf": 1.856956428902823e-14,
+  "asymetrie_information": 1.0302869668521453e-13,
+  "lambda_min_information": -1.4920488257725908e-14,
+  "iterations_newton": 6,
+  "dernier_pas": 9.224843111610426e-13
+ },
+ "criteres_detail": [
+  {
+   "critere": "forme",
+   "position": 0,
+   "theta": -0.20705858375605346,
+   "sigma": 0.15914467574552152,
+   "sigma_infini": false,
+   "z": -1.3010713854301235,
+   "dispersion_observations_non_ponderee": 2.514344688736586,
+   "dispersion_observations_ponderee_softmax": 2.6723738178808194,
+   "dispersion_statistique_suffisante": 1.7483856548824002
+  },
+  {
+   "critere": "gains",
+   "position": 1,
+   "theta": 0.03805723947715183,
+   "sigma": 0.061827674843102226,
+   "sigma_infini": false,
+   "z": 0.6155372909255971,
+   "dispersion_observations_non_ponderee": 3.3056412026031445,
+   "dispersion_observations_ponderee_softmax": 3.20072700975864,
+   "dispersion_statistique_suffisante": 2.2957609355641093
+  },
+  {
+   "critere": "record",
+   "position": 2,
+   "theta": -0.03449280410524055,
+   "sigma": 0.0610051889155628,
+   "sigma_infini": false,
+   "z": -0.5654077090554049,
+   "dispersion_observations_non_ponderee": 2.3962387212789875,
+   "dispersion_observations_ponderee_softmax": 2.49598211443887,
+   "dispersion_statistique_suffisante": 2.182664186159266
+  },
+  {
+   "critere": "cote",
+   "position": 3,
+   "theta": 0.5609564641885603,
+   "sigma": 0.11458321591572372,
+   "sigma_infini": false,
+   "z": 4.8956250678209745,
+   "dispersion_observations_non_ponderee": 1.7020885781431943,
+   "dispersion_observations_ponderee_softmax": 1.9477962378102214,
+   "dispersion_statistique_suffisante": 1.743969304746744
+  },
+  {
+   "critere": "constance",
+   "position": 4,
+   "theta": 0.11663142045950099,
+   "sigma": 0.13265028180921942,
+   "sigma_infini": false,
+   "z": 0.8792398995973706,
+   "dispersion_observations_non_ponderee": 2.711170146980566,
+   "dispersion_observations_ponderee_softmax": 2.778989730102374,
+   "dispersion_statistique_suffisante": 1.9391595167762177
+  },
+  {
+   "critere": "victoires",
+   "position": 5,
+   "theta": 0.19922701725327113,
+   "sigma": 0.08844279943689035,
+   "sigma_infini": false,
+   "z": 2.2526086750050522,
+   "dispersion_observations_non_ponderee": 1.9135090597282813,
+   "dispersion_observations_ponderee_softmax": 2.4025064205542424,
+   "dispersion_statistique_suffisante": 1.8661332898701268
+  },
+  {
+   "critere": "discipline",
+   "position": 6,
+   "theta": -0.036855100876393924,
+   "sigma": 0.10625488065040463,
+   "sigma_infini": false,
+   "z": -0.34685560466302756,
+   "dispersion_observations_non_ponderee": 1.6489626962927966,
+   "dispersion_observations_ponderee_softmax": 1.62717748353578,
+   "dispersion_statistique_suffisante": 1.282716148394294
+  },
+  {
+   "critere": "distSpec",
+   "position": 7,
+   "theta": -0.010304658950641778,
+   "sigma": 0.10055531117154566,
+   "sigma_infini": false,
+   "z": -0.10247752038738366,
+   "dispersion_observations_non_ponderee": 2.4045156746879606,
+   "dispersion_observations_ponderee_softmax": 2.40191027505781,
+   "dispersion_statistique_suffisante": 1.8066965248985343
+  },
+  {
+   "critere": "jockey",
+   "position": 8,
+   "theta": 0.08172494747876446,
+   "sigma": 0.09104880104417057,
+   "sigma_infini": false,
+   "z": 0.8975949879792177,
+   "dispersion_observations_non_ponderee": 1.4687717513745975,
+   "dispersion_observations_ponderee_softmax": 1.8439768235248275,
+   "dispersion_statistique_suffisante": 1.4944945726553345
+  },
+  {
+   "critere": "repos",
+   "position": 9,
+   "theta": -0.007728563487629218,
+   "sigma": 0.06029270146135347,
+   "sigma_infini": false,
+   "z": -0.12818406374746846,
+   "dispersion_observations_non_ponderee": 2.6132160574886303,
+   "dispersion_observations_ponderee_softmax": 2.5795595732780234,
+   "dispersion_statistique_suffisante": 2.0964840566754455
+  },
+  {
+   "critere": "hippo",
+   "position": 10,
+   "theta": -0.18789920904534757,
+   "sigma": 0.14847192137625095,
+   "sigma_infini": false,
+   "z": -1.265553832021758,
+   "dispersion_observations_non_ponderee": 1.0077350423863822,
+   "dispersion_observations_ponderee_softmax": 1.0246314261503298,
+   "dispersion_statistique_suffisante": 0.9717733598471434
+  },
+  {
+   "critere": "entraineur",
+   "position": 11,
+   "theta": -4.4408920986606753e-13,
+   "sigma": null,
+   "sigma_infini": true,
+   "z": null,
+   "dispersion_observations_non_ponderee": 0.0,
+   "dispersion_observations_ponderee_softmax": 0.0,
+   "dispersion_statistique_suffisante": 7.268546474150452e-16
+  },
+  {
+   "critere": "elo",
+   "position": 12,
+   "theta": -4.4408920986606753e-13,
+   "sigma": null,
+   "sigma_infini": true,
+   "z": null,
+   "dispersion_observations_non_ponderee": 0.0,
+   "dispersion_observations_ponderee_softmax": 0.0,
+   "dispersion_statistique_suffisante": 7.268546474150452e-16
+  },
+  {
+   "critere": "terrain",
+   "position": 13,
+   "theta": -0.024332630866466528,
+   "sigma": 0.07901103081772046,
+   "sigma_infini": false,
+   "z": -0.30796498431468694,
+   "dispersion_observations_non_ponderee": 1.9190753794661348,
+   "dispersion_observations_ponderee_softmax": 2.070607009458438,
+   "dispersion_statistique_suffisante": 1.6889477311735193
+  },
+  {
+   "critere": "divergence",
+   "position": 14,
+   "theta": -0.10152387156939302,
+   "sigma": 0.10580959872380957,
+   "sigma_infini": false,
+   "z": -0.959495856650932,
+   "dispersion_observations_non_ponderee": 2.1041014349543454,
+   "dispersion_observations_ponderee_softmax": 1.7991210639627275,
+   "dispersion_statistique_suffisante": 1.5556373363662623
+  },
+  {
+   "critere": "poidsRel",
+   "position": 15,
+   "theta": 0.2942822721861937,
+   "sigma": 0.14247969770233887,
+   "sigma_infini": false,
+   "z": 2.0654330191027834,
+   "dispersion_observations_non_ponderee": 0.9524199555059795,
+   "dispersion_observations_ponderee_softmax": 1.0752918953674107,
+   "dispersion_statistique_suffisante": 1.0634491880259056
+  },
+  {
+   "critere": "progression",
+   "position": 16,
+   "theta": 0.28140475168656326,
+   "sigma": 0.4191990607805923,
+   "sigma_infini": false,
+   "z": 0.6712914651157813,
+   "dispersion_observations_non_ponderee": 0.6613311212686865,
+   "dispersion_observations_ponderee_softmax": 0.6249456773729777,
+   "dispersion_statistique_suffisante": 0.3479514760853442
+  },
+  {
+   "critere": "mouvCote",
+   "position": 17,
+   "theta": -4.4408920986606743e-13,
+   "sigma": null,
+   "sigma_infini": true,
+   "z": null,
+   "dispersion_observations_non_ponderee": 0.0,
+   "dispersion_observations_ponderee_softmax": 0.0,
+   "dispersion_statistique_suffisante": 7.268546474150452e-16
+  },
+  {
+   "critere": "placeDepart",
+   "position": 18,
+   "theta": 0.4770336622418657,
+   "sigma": 0.37258217447572645,
+   "sigma_infini": false,
+   "z": 1.2803448337621537,
+   "dispersion_observations_non_ponderee": 0.4578224936452041,
+   "dispersion_observations_ponderee_softmax": 0.4285126871023058,
+   "dispersion_statistique_suffisante": 0.3472609331461991
+  }
+ ],
+ "preuve1_ecart_relatif_minimal_sigma_vs_dispersions": 0.06796149430701498,
+ "preuve2_serie_n": [
+  {
+   "n_courses": 15,
+   "critere_suivi": "forme",
+   "sigma": 0.37820098471158664,
+   "sigma_fois_sqrt_n": 1.464766115307221,
+   "dispersion_obs": 2.2564119545946
+  },
+  {
+   "n_courses": 30,
+   "critere_suivi": "forme",
+   "sigma": 0.22332837888209,
+   "sigma_fois_sqrt_n": 1.2232199084478108,
+   "dispersion_obs": 2.4754790865811653
+  },
+  {
+   "n_courses": 60,
+   "critere_suivi": "forme",
+   "sigma": 0.15914467574552152,
+   "sigma_fois_sqrt_n": 1.2327293575999685,
+   "dispersion_obs": 2.514344688736586
+  }
+ ],
+ "preuve3_z_null": [
+  "entraineur",
+  "elo",
+  "mouvCote"
+ ],
+ "preuve3_z_zero": []
+}

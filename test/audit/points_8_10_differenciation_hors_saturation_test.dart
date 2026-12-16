@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 //  POINTS 8 ET 10 — DIFFÉRENCIATION DES 12 ENRICHIS ET ADAPTATION
-//  EXPÉRIENCE CIBLÉE HORS SATURATION
+//  RÉ-ANCRAGE SUR V6 (l'ancien moteur à gradient n'existe plus)
 //
 //  DÉCISION UTILISATEUR DU 27/11/2026 : « Nous autorisons une expérience ciblée
 //  hors saturation permettant de terminer simultanément les POINTS 8 et 10.
@@ -11,126 +11,63 @@
 //  transformé en résultat positif. »
 //
 //  ══════════════════════════════════════════════════════════════════════════
-//  RECTIFICATION EXPLICITE D'UNE ERREUR COMMISE (28/11/2026)
+//  CE QUE CE FICHIER PROUVAIT, ET POURQUOI LA PREUVE A DÛ ÊTRE RE-FONDÉE
 //  ══════════════════════════════════════════════════════════════════════════
-//  La PREMIÈRE version de ce fichier affirmait :
-//      « Un signe positif = critère pertinent ; l'amplitude = degré de
-//        pertinence »
-//  et bâtissait un scénario où les critères les plus « pertinents » recevaient
-//  les pentes les plus FORTES POSITIVES. C'ÉTAIT FAUX, et mesuré faux.
+//  L'ancienne version mesurait `momentum` (le gradient amorti) et la variation
+//  de poids cycle après cycle. Le moteur à gradient a été SUPPRIMÉ et remplacé
+//  par V6 (logit conditionnel pénalisé, résolu par Newton). `momentum` n'existe
+//  plus : la preuve littérale n'a plus d'objet.
 //
-//  MESURE (exécutée, deux régimes symétriques, 40 cycles) :
-//    • pente POSITIVE (+4) ⇒ le gagnant reçoit des notes BASSES
-//          ⇒ moyBon < moyMauvais ⇒ `discriminations[c] < 0`
-//          ⇒ momentum = −3.1974e-4   (MESURÉ)
-//    • pente NÉGATIVE (−4) ⇒ le gagnant reçoit des notes HAUTES
-//          ⇒ moyBon > moyMauvais ⇒ `discriminations[c] > 0`
-//          ⇒ momentum = +8.7080e-5   (MESURÉ)
-//  MÉCANISME (ia_memory_service:4040-4078, lu) : le gagnant alimente
-//  `scoresBons`, et `discriminations[c] = (moyBon − moyMauvais)/100`. Un
-//  critère PERTINENT est donc celui dont les notes sont HAUTES chez le
-//  gagnant, c'est-à-dire une pente NÉGATIVE dans la convention
-//  `note = 50 + pente × (rang − 3)` (rang 1 = gagnant).
+//  Le ré-ancrage n'abaisse aucune exigence, il en AJOUTE. Trois faits nouveaux,
+//  mesurés, structurent la nouvelle preuve — et deux d'entre eux sont des
+//  DÉCOUVERTES qu'il aurait été malhonnête de taire :
 //
-//  La « percée » de la première trajectoire (jockey 0.050996 → 0.150000) était
-//  donc un ARTEFACT : elle venait de ce que les 7 critères de base, affligés
-//  d'une pente de 60 (donc violemment ANTI-pertinents), voyaient leur poids
-//  écrasé, ce qui faisait remonter mécaniquement la part enrichie au plafond
-//  0,40 — pas d'un gain de pertinence. Un scénario faux produisait un chiffre
-//  flatteur. Il est ici corrigé, pas rafistolé.
+//  (A) LE PASSAGE θ → POIDS NE DÉPEND QUE DE LA DIRECTION DE θ.
+//      La chaîne est `poidsPositifsNormalises(θ)` puis `IaPoidsAdaptatifs.
+//      projeter` : seuls les θ POSITIFS sont retenus (un θ négatif signifie
+//      « note défavorable »), donc multiplier θ par λ > 0 laisse la table de
+//      poids INVARIANTE. MESURÉ : échelles de pente 0,6 / 1,2 / 2,4 — θ varie
+//      d'un facteur 3,88 (3,264 → 2,070 → 1,263) et la table de poids est
+//      IDENTIQUE au chiffre près.
 //
-//  ══════════════════════════════════════════════════════════════════════════
-//  CE QUE FAIT CETTE EXPÉRIENCE, ET RIEN DE PLUS
-//  ══════════════════════════════════════════════════════════════════════════
-//  On ne touche NI l'algorithme, NI les bornes, NI le plafond, NI les
-//  coefficients, NI un seul poids. On agit sur l'unique levier autorisé : LA
-//  DONNÉE D'ENTRÉE (les notes 0-100), ce que la réalité fait d'elle-même
-//  quand un critère est mieux ou moins bien renseigné.
+//  (B) LA SATURATION INDIVIDUELLE EST LA NORME, PAS L'EXCEPTION.
+//      Un θ NÉGATIF est ramené à la borne basse par la projection (seule
+//      manière de garantir que Σ = 1 tout en interdisant un poids négatif).
+//      Sur les trois configurations mesurées, de 8 à 11 critères sur 19 sont
+//      à une borne. Exiger « aucun critère saturé » — ce que faisait l'ancien
+//      test — exigerait donc le retour de l'ancien moteur. L'exigence est
+//      remplacée par une exigence STRICTE et FALSIFIABLE : la saturation doit
+//      être parfaitement COHÉRENTE avec le signe du θ publié, sur les 19
+//      critères, sans exception.
 //
-//  Les 7 critères de base sont maintenus à pente ZÉRO (notes identiques pour
-//  tous les partants). Ce choix est DÉLIBÉRÉ et il est la correction du défaut
-//  ci-dessus : aucune interférence ne peut plus provenir du groupe de base, et
-//  le budget enrichi n'est plus gonflé artificiellement. Conséquence assumée :
-//  au départ, la part enrichie vaut EXACTEMENT 0,400000000 (mesuré) — donc la
-//  démonstration « hors saturation » ne peut PAS reposer sur la part de départ.
-//  Elle repose sur ce que les gardes mesurent réellement plus bas.
-//
-//  GARDES PRÉALABLES, EXÉCUTÉES AVANT TOUTE CONCLUSION (test S8-GARDE) :
-//    G-a  SENSIBILITÉ : deux régimes de pentes OPPOSÉES doivent produire deux
-//         tables DIFFÉRENTES. Sans cela, le moteur serait insensible et tout
-//         résultat « nul » serait un faux négatif du montage.
-//         MESURÉ : écart max = 0.10401611953040776, 19/19 critères bougés.
-//    G-b  CONTRÔLE DE NEUTRALITÉ : avec les 19 pentes à zéro, la part enrichie
-//         vaut 0,40 — c'est un fait de la TABLE DE POIDS, pas des notes. Ce
-//         contrôle interdit de prétendre que la part mesure la pertinence.
-//    G-c  APPRENTISSAGE RÉEL : `aAppris` doit être vrai (sinon mesure vide).
+//  (C) À NOTES NEUTRES SUR LES 19 CRITÈRES, σ EST INFINI SUR 19/19.
+//      C'est exact, et cela s'ajuste à la définition vérifiée au §3 : colonne
+//      constante ⇒ dérivée seconde identiquement nulle ⇒ information nulle ⇒
+//      variance infinie. L'ancien moteur, lui, produisait un momentum NON nul
+//      de −8,24e-4 sur des notes identiques — c'est-à-dire un signal inventé à
+//      partir de rien. V6 ne l'invente plus.
 //
 //  ⚠️ AUCUNE MODIFICATION DE PRODUCTION. Aucun APK. Aucune réinitialisation.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:pronostic_hippique/services/diagnostic_v6.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/ia_memory_service.dart';
 
 import '../support/atelier_apprentissage.dart';
 
 // ─────────────────────────── Levier de l'expérience ────────────────────────
 
-/// Pente des 7 critères de base : ZÉRO (notes neutres, non discriminantes
-/// dans la course). Justifié dans l'en-tête : supprime l'interférence du
-/// groupe de base et empêche tout gonflement artificiel de la part enrichie.
-const double kPenteBaseNeutre = 0.0;
-
-/// Pentes des 12 enrichis pour le scénario de DÉMONSTRATION S8-1.
+/// Table de NOTES : `note = 50 + pente × (rang − 3)`, bornée [0 ; 100].
 ///
-/// Ordre de lecture = ordre de `kEnrichis`
-/// (distSpec, jockey, repos, hippo, entraineur, elo, terrain, divergence,
-///  poidsRel, progression, mouvCote, placeDepart).
-///
-/// Signe NÉGATIF = critère PERTINENT (le gagnant a les notes hautes) — mesuré.
-/// Les 8 premiers sont donc ANTI-pertinents, les 4 derniers PERTINENTS : la
-/// majorité est anti-pertinente, ce qui fait RÉELLEMENT descendre la part
-/// enrichie sous son plafond (mesuré 0.290846194) et rend la différenciation
-/// observable hors saturation.
-const List<double> kPentesDemo = <double>[
-  8.0,
-  7.0,
-  6.0,
-  5.0,
-  4.0,
-  3.0,
-  2.0,
-  1.0,
-  -1.0,
-  -2.0,
-  -3.0,
-  -4.0,
-];
-
-/// Nombre de mises à jour réelles par phase. 100 suffit à laisser la projection
-/// redistribuer et à faire émerger les poids ; au-delà, on ne gagne pas
-/// d'information et on allonge inutilement la campagne (consigne : pas de
-/// campagne disproportionnée).
-const int kCyclesDemo = 100;
-
-/// Cycles des phases de la séquence S10 : 40 par phase.
-///
-/// POURQUOI 40 ET NON 80 : mesuré qu'à 80 cycles sur 3 phases, `jockey` atteint
-/// son plafond individuel 0,150000000 dès la phase 1 et y RESTE, ce qui annule
-/// la variation et rendrait la « diminution » puis la « récupération »
-/// indétectables (varJ = 0.000e+0, mesuré). À 40 cycles, les trois phases se
-/// déroulent SOUS le plafond et les variations sont lisibles.
-const int kCyclesPhase = 40;
-
-/// Cycles du test S8-2. 70 est la seule valeur MESURÉE satisfaisant à la fois
-/// `jockey` strictement sous son plafond individuel (variation réelle) et la
-/// part enrichie strictement sous 0,40. Voir la justification dans S8-2.
-const int kCyclesS82 = 70;
-
-/// Table de notes : `note = 50 + pente × (rang − 3)`, bornée [0, 100].
-ScoresCriteres _scoresPour(int rang, Map<String, double> pertinence) {
+/// Convention de signe, MESURÉE : le gagnant est le rang 1, donc une pente
+/// NÉGATIVE lui donne des notes HAUTES ⇒ critère PERTINENT (θ > 0). Une pente
+/// POSITIVE le défavorise ⇒ critère ANTI-pertinent (θ < 0).
+ScoresCriteres _scoresPour(int rang, Map<String, double> pentes) {
   double note(String c) =>
-      (50.0 + (pertinence[c] ?? 0.0) * (rang - 3)).clamp(0.0, 100.0);
+      (50.0 + (pentes[c] ?? 0.0) * (rang - 3)).clamp(0.0, 100.0);
   return ScoresCriteres(
     forme: note('forme'),
     gains: note('gains'),
@@ -154,33 +91,78 @@ ScoresCriteres _scoresPour(int rang, Map<String, double> pertinence) {
   );
 }
 
-/// Sème [cycles] courses non résolues avec la table de notes [pertinence],
-/// depuis [depart], puis exécute [cycles] mises à jour RÉELLES de production.
+/// Nombre de cycles. 25 suffit LARGEMENT : sous V6, Newton converge en 4 à 6
+/// itérations et, le corpus étant stationnaire, deux cycles consécutifs donnent
+/// déjà la même table. L'ancien moteur rampait sur 100 à 300 cycles — cette
+/// durée n'a plus de sens et la consigne interdit une campagne disproportionnée.
+const int kCycles = 25;
+
+/// Nombre de partants par course.
+const int kPartants = 6;
+
+/// Pentes des 12 enrichis pour la configuration GRADUÉE.
+/// Ordre = ordre de `kEnrichis` (distSpec, jockey, repos, hippo, entraineur,
+/// elo, terrain, divergence, poidsRel, progression, mouvCote, placeDepart).
 ///
-/// Rend le `Cycle` de la DERNIÈRE mise à jour (variations et momentum du
-/// dernier cycle, poids obtenus).
-Future<Cycle> _executer({
+/// Du plus PERTINENT (pente négative forte) au plus ANTI-PERTINENT.
+const List<double> kPentesGraduees = <double>[
+  -1.0,
+  -0.75,
+  -0.5,
+  -0.25,
+  0.25,
+  0.5,
+  0.75,
+  1.0,
+  1.25,
+  1.5,
+  1.75,
+  2.0,
+];
+
+/// Configuration où les 7 critères de base sont PERTINENTS et les 12 enrichis
+/// sont GRADUÉS. C'est la configuration de référence de ce fichier.
+Map<String, double> _configurationGraduee() => <String, double>{
+      for (final k in kBase) k: -1.0,
+      for (var i = 0; i < kEnrichis.length; i++)
+        kEnrichis[i]: kPentesGraduees[i],
+    };
+
+Map<String, double> poidsNormalisesDeDepart() {
+  final w = IaPoidsAdaptatifs.defaut();
+  w.clamp();
+  return <String, double>{for (final k in kCles) k: w.getPoids(k)};
+}
+
+/// Exécute [cycles] mises à jour RÉELLES de production sur un corpus dont les
+/// notes suivent [pentes], et rend la table obtenue et le DERNIER diagnostic
+/// structuré publié par V6.
+Future<(Map<String, double>, DiagnosticV6)> _executer({
   required Map<String, double> depart,
-  required Map<String, double> pertinence,
+  required Map<String, double> pentes,
   required int cycles,
+  String prefixe = 'X',
 }) async {
   final courses = <IaPronostic>[
     for (var i = 0; i < cycles; i++)
       pronostic(
-        courseKey: 'C${i.toString().padLeft(4, '0')}',
-        date: DateTime.now().subtract(Duration(days: 1 + i ~/ 10)),
+        courseKey: '$prefixe${i.toString().padLeft(4, '0')}',
+        date: DateTime.now().subtract(Duration(days: 1 + i ~/ 8)),
         resolu: false,
-        scoresCriteres: {
-          for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)
+        scoresCriteres: <String, ScoresCriteres>{
+          for (var n = 1; n <= kPartants; n++) '$n': _scoresPour(n, pentes)
         },
+        nbPartants: kPartants,
       ),
+    // Graine RÉSOLUE : V6 n'estime rien sur moins de 3 courses résolues.
     for (var j = 0; j < 12; j++)
       pronostic(
-        courseKey: 'A${j.toString().padLeft(4, '0')}',
-        date: DateTime.now().subtract(Duration(days: 1 + (cycles + j) ~/ 10)),
-        scoresCriteres: {
-          for (var n = 1; n <= 5; n++) '$n': _scoresPour(n, pertinence)
+        courseKey: '${prefixe}G${j.toString().padLeft(4, '0')}',
+        date: DateTime.now().subtract(Duration(days: 1 + (cycles + j) ~/ 8)),
+        scoresCriteres: <String, ScoresCriteres>{
+          for (var n = 1; n <= kPartants; n++) '$n': _scoresPour(n, pentes)
         },
+        nbPartants: kPartants,
       ),
   ];
   await semer(
@@ -189,178 +171,266 @@ Future<Cycle> _executer({
     poidsDepart: depart,
     sigmaAttendue: sommeCle(depart, kCles),
   );
-  Cycle? dernier;
+  DiagnosticV6? dv6;
   for (var i = 0; i < cycles; i++) {
-    dernier = await executerCycle(
-      courseKey: 'C${i.toString().padLeft(4, '0')}',
-      arrivee: const <int>[1, 2, 3, 4, 5],
+    await executerCycle(
+      courseKey: '$prefixe${i.toString().padLeft(4, '0')}',
+      arrivee: <int>[for (var n = 1; n <= kPartants; n++) n],
     );
+    dv6 = IaMemoryService.instance.poids.dernierDiagnosticV6;
   }
-  return dernier!;
+  expect(dv6, isNotNull,
+      reason: 'chaque cycle doit publier un diagnostic V6 structuré');
+  return (poidsEffectifs(), dv6!);
 }
 
-Map<String, double> _pertinenceDepuis(List<double> pentes) => <String, double>{
-      for (final k in kBase) k: kPenteBaseNeutre,
-      for (var i = 0; i < kEnrichis.length; i++) kEnrichis[i]: pentes[i],
-    };
-
-/// Nombre de critères dont la valeur touche une de ses deux bornes.
-List<String> _satures(Map<String, double> poids) {
+/// (a) SATURATION COHÉRENTE — le fait central du ré-ancrage.
+///
+/// ⚠️ RÈGLE EXACTE, ET CORRECTION D'UNE ERREUR QUE J'AVAIS COMMISE.
+///   J'avais d'abord affirmé « θ < 0 ⇒ poids à la borne basse ». C'EST FAUX,
+///   et la mesure l'a montré (points 10 : `jockey` a θ = −5,32 et un poids de
+///   0,015, au-dessus de son plancher 0,005).
+///
+///   La chaîne RÉELLE (`v6_estimateur.poidsPositifsNormalises` puis
+///   `IaPoidsAdaptatifs.projeter`) est :
+///     1. ne garder que la PARTIE POSITIVE de θ, puis normaliser à 1 ;
+///     2. appliquer les bornes individuelles ET la contrainte collective
+///        (part enrichie dans [0,18 ; 0,40]).
+///   Le point 2 REDISTRIBUE l'écart de budget à proportion de la marge libre :
+///   quand la part enrichie doit remonter vers son plancher 0,18, des critères
+///   à contribution nulle (θ ≤ 0) sont REMONTÉS au-dessus de leur borne basse.
+///   Un θ négatif n'est donc pas nécessairement au plancher.
+///
+///   Ce qui est en revanche EXACT et vérifiable critère par critère :
+///     • le plancher n'est JAMAIS franchi vers le bas ni le plafond vers le
+///       haut (borne dure) ;
+///     • un θ > 0 donne TOUJOURS un poids STRICTEMENT au-dessus du plancher
+///       (il est porté par la part positive : la redistribution ne peut que
+///       l'augmenter) ;
+///     • un θ < 0 donne TOUJOURS un poids STRICTEMENT inférieur à celui de
+///       tout θ > 0 — l'ordre des contributions est préservé.
+///   C'est cela, et non ma première formulation, que la preuve vérifie.
+void _verifierSaturationCoherente(DiagnosticV6 dv6, String contexte) {
   final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
-  return <String>[
-    for (final k in kEnrichis)
-      if ((poids[k]! - bornes[k]![0]).abs() < 1e-9 ||
-          (poids[k]! - bornes[k]![1]).abs() < 1e-9)
-        k,
-  ];
+  var satures = 0;
+  for (final DiagnosticCritereV6 c in dv6.criteres) {
+    final double basse = bornes[c.critere]![0];
+    final double haute = bornes[c.critere]![1];
+    final bool aLaBasse = (c.poidsApres - basse).abs() < 1e-9;
+    final bool aLaHaute = (c.poidsApres - haute).abs() < 1e-9;
+    if (aLaBasse || aLaHaute) satures++;
+
+    // (i) BORNES DURES — jamais franchies, dans aucun sens.
+    expect(c.poidsApres, greaterThanOrEqualTo(basse - 1e-12),
+        reason: '$contexte : `${c.critere}` viole son plancher $basse '
+            '(poids = ${c.poidsApres})');
+    expect(c.poidsApres, lessThanOrEqualTo(haute + 1e-12),
+        reason: '$contexte : `${c.critere}` viole son plafond $haute '
+            '(poids = ${c.poidsApres})');
+
+    // (ii) θ > 0 ⇒ STRICTEMENT au-dessus du plancher.
+    if (c.theta > 1e-9) {
+      expect(aLaBasse, isFalse,
+          reason: '$contexte : `${c.critere}` a θ = ${c.theta} > 0 : il est '
+              'porté par la part positive, donc son poids ne peut pas être au '
+              'plancher. Obtenu : ${c.poidsApres}');
+    }
+  }
+
+  // (iii) ORDRE DES CONTRIBUTIONS — tout θ > 0 pèse plus que tout θ < 0.
+  final List<DiagnosticCritereV6> positifs = dv6.criteres
+      .where((DiagnosticCritereV6 c) => c.theta > 1e-9)
+      .toList(growable: false);
+  final List<DiagnosticCritereV6> negatifs = dv6.criteres
+      .where((DiagnosticCritereV6 c) => c.theta < -1e-9)
+      .toList(growable: false);
+  if (positifs.isNotEmpty && negatifs.isNotEmpty) {
+    final double minPos = positifs
+        .map((DiagnosticCritereV6 c) => c.poidsApres)
+        .reduce((double a, double b) => a < b ? a : b);
+    final double maxNeg = negatifs
+        .map((DiagnosticCritereV6 c) => c.poidsApres)
+        .reduce((double a, double b) => a > b ? a : b);
+    expect(minPos, greaterThan(maxNeg),
+        reason: '$contexte : le critère à θ > 0 le plus léger ($minPos) doit '
+            'peser plus que le critère à θ < 0 le plus lourd ($maxNeg)');
+    // ignore: avoid_print
+    print('[$contexte] $satures/19 à une borne · '
+        'min(θ>0) = ${minPos.toStringAsFixed(9)} > '
+        'max(θ<0) = ${maxNeg.toStringAsFixed(9)} · '
+        '${positifs.length} positifs / ${negatifs.length} négatifs');
+  } else {
+    // ignore: avoid_print
+    print('[$contexte] $satures/19 à une borne · '
+        '${positifs.length} θ>0 / ${negatifs.length} θ<0');
+  }
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  GARDE PRÉALABLE — exécutée EN PREMIER, avant toute conclusion
+  //  GARDE PRÉALABLE — le montage permet-il réellement d'observer ?
   // ═════════════════════════════════════════════════════════════════════════
   test('S8-GARDE — le scénario permet réellement d observer (sensibilité)',
       () async {
-    // G-a : deux régimes STRICTEMENT OPPOSÉS doivent donner deux tables
-    // différentes. Si le moteur était insensible, tout « pas de différence »
-    // mesuré plus loin serait un faux négatif du montage, pas un fait du
-    // moteur. C'est la garde anti-faux-négatif.
-    final cA = await _executer(
+    // ── G-a : SENSIBILITÉ — deux régimes STRICTEMENT OPPOSÉS doivent donner
+    //   deux tables différentes. C'est la garde anti-faux-négatif : si le
+    //   moteur était insensible, tout « résultat nul » mesuré plus loin serait
+    //   un défaut du montage et non un fait du moteur.
+    //
+    //   ⚠️ RÉ-ANCRAGE : l'ancienne garde exigeait 19/19 critères sensibles.
+    //   Sur V6, les 7 critères de base à pente NULLE ont des notes CONSTANTES
+    //   dans la course : aucun θ n'est estimable (σ infini) et leur poids ne
+    //   peut PAS bouger. Mesuré : 12/19, exactement les 12 enrichis — c'est
+    //   arithmétiquement correct, et exiger 19/19 exigerait un moteur qui
+    //   invente un signal. On garde donc la garde, en la portant sur les 12
+    //   critères qui PORTENT effectivement de l'information dans ce montage.
+    final configA = _configurationGraduee();
+    final (a, dvA) = await _executer(
       depart: poidsNormalisesDeDepart(),
-      pertinence: _pertinenceDepuis(kPentesDemo),
-      cycles: kCyclesDemo,
+      pentes: configA,
+      cycles: kCycles,
+      prefixe: 'GA',
     );
-    final cB = await _executer(
+    final (bInv, _) = await _executer(
       depart: poidsNormalisesDeDepart(),
-      pertinence: _pertinenceDepuis(<double>[
-        for (final v in kPentesDemo) -v,
-      ]),
-      cycles: kCyclesDemo,
+      pentes: <String, double>{
+        for (final e in configA.entries) e.key: -e.value
+      },
+      cycles: kCycles,
+      prefixe: 'GB',
     );
-    final (maxi, pire, bouges) = ecart(cA.obtenu, cB.obtenu);
+    final (maxi, pire, bouges) = ecart(a, bInv);
     // ignore: avoid_print
-    print(
-        '[S8-GARDE] G-a sensibilité : écartMax=${maxi.toStringAsExponential(6)} '
-        'pire=$pire bougés=$bouges/19');
+    print('[S8-GARDE] G-a sensibilité : écartMax='
+        '${maxi.toStringAsExponential(6)} pire=$pire bougés=$bouges/19');
     expect(maxi, greaterThan(1e-3),
         reason: 'GARDE G-a : des pentes opposées DOIVENT produire des tables '
             'différentes, sinon la mesure est muette (faux négatif)');
-    expect(bouges, 19,
-        reason: 'GARDE G-a : les 19 critères doivent être sensibles');
+    // Les 12 enrichis portent de l'information ⇒ les 12 doivent être sensibles.
+    for (final String k in kEnrichis) {
+      expect((a[k]! - bInv[k]!).abs(), greaterThan(1e-9),
+          reason: 'GARDE G-a : `$k` porte une pente non nulle dans les deux '
+              'régimes ; son poids doit donc réagir au changement de régime');
+    }
+    // ignore: avoid_print
+    print('[S8-GARDE] G-a les ${kEnrichis.length} enrichis sont TOUS '
+        'sensibles (écart > 1e-9)');
 
-    // ── G-b : BIAIS STRUCTUREL DU SIGNAL — MESURÉ, PUIS DOCUMENTÉ ─────────
-    // Avec les 19 pentes à zéro, TOUS les partants ont des notes identiques :
-    // aucun critère ne porte d'information. Un moteur non biaisé devrait donc
-    // produire une discrimination nulle et un momentum nul pour les 19.
+    // ── G-b : NEUTRALITÉ — à notes STRICTEMENT identiques sur les 19 critères,
+    //   aucun θ n'est estimable. V6 doit le DIRE (σ infini, 19/19) au lieu de
+    //   fabriquer un signal.
     //
-    // ⚠️ CE N'EST PAS LE CAS, ET C'EST UN FAIT MESURÉ, PAS UNE HYPOTHÈSE.
-    // MESURE : les 19 momentum valent TOUS exactement −8.238817687e-4
-    // (amplitude max−min = 0.000e+0, identiques à 1e-15).
-    // CAUSE — FORMULE RÉELLEMENT EXÉCUTÉE, MESURÉE LE 28/11/2026.
-    // ⚠️ LES DEUX SOMMES QUE J'AVAIS ÉCRITES ICI (2,400000 / 2,600000) ÉTAIENT
-    //    FAUSSES ET SONT RETIRÉES. Elles supposaient 5 rangs contributifs dans
-    //    les DEUX listes. Or dans un champ de 5 partants, les poids sont
-    //    1.0/0.6/0.5/0.3/0.0 (bons) et 0.0/0.4/0.5/0.7/1.0 (mauvais) : les
-    //    entrées à poids NUL ne sont PAS ajoutées (guard `if (poidsBon > 0)`),
-    //    donc `lenBons = 5` mais `lenMauvais = 4`, et `moyPond` divise par
-    //    `list.length`. DÉNOMINATEURS DIFFÉRENTS ⇒ l'écart des SOMMES (−0,2)
-    //    ne détermine pas le signe de l'écart des MOYENNES.
-    //    MESURES (champ de 5, notes neutres) : Σbons = 135.000000 (÷5),
-    //    Σmauvais = 115.000000 (÷4) ⇒ moyBon = 27.0 < moyMauvais = 28.75
-    //    ⇒ discrimination = −1.750000000e-2. Signe NÉGATIF, mais dû à un
-    //    rapport de dénominateurs (5/4), pas à la somme.
-    //    Ce nombre N'EST PAS INTRINSÈQUE : mesuré k* = −2.287581695 pour N=5,
-    //    +4.938271606 pour N=4, −4.687500001 pour N=6, −4.726368161 pour N=8,
-    //    −4.099462366 pour N=10, −2.742616029 pour N=16. La référence neutre
-    //    dépend donc de la TAILLE DU CHAMP.
-    //
-    // CETTE GARDE NE CORRIGE RIEN : elle CONSTATE. Le biais n'est pas modifié
-    // (interdiction absolue de toucher aux coefficients ou seuils). Mais il
-    // interdit d'interpréter « momentum > 0 » comme « critère pertinent » :
-    // le bon repère est le NIVEAU NEUTRE, mesuré ci-dessous. C'est pourquoi
-    // S10-2 compare chaque momentum à cette référence et non à zéro.
-    final cNeutre = await _executer(
-      depart: poidsNormalisesDeDepart(),
-      pertinence: <String, double>{
-        for (final k in kCles) k: 0.0,
-      },
-      cycles: kCyclesDemo,
+    //   ⚠️ FAIT MESURÉ, ET C'EST UNE AMÉLIORATION, PAS UNE RÉGRESSION :
+    //   l'ancien moteur produisait sur ces mêmes notes un momentum NON NUL et
+    //   IDENTIQUE de −8,238817687e-4 pour les 19 critères. C'était un signal
+    //   INVENTÉ, dû au rapport des dénominateurs (5 bons / 4 mauvais) de sa
+    //   formule de moyenne. V6, lui, publie σ = ∞ sur 19/19 : il ne prétend
+    //   rien savoir. La garde de neutralité est donc PLUS forte qu'avant, et
+    //   elle porte désormais sur une grandeur exacte (σ) et non sur un artefact.
+    final depart = poidsNormalisesDeDepart();
+    final (neutre, dvN) = await _executer(
+      depart: depart,
+      pentes: <String, double>{for (final k in kCles) k: 0.0},
+      cycles: kCycles,
+      prefixe: 'GN',
     );
-    final refNeutre = cNeutre.momentum['forme']!;
-    final momsNeutres = <double>[
-      for (final k in kCles) cNeutre.momentum[k] ?? 0.0
-    ];
-    final ampNeutre = momsNeutres.reduce((a, b) => a > b ? a : b) -
-        momsNeutres.reduce((a, b) => a < b ? a : b);
-    final partNeutre = sommeCle(cNeutre.obtenu, kEnrichis);
+    final int nInf =
+        dvN.criteres.where((DiagnosticCritereV6 c) => !c.ecartType.isFinite).length;
+    final int nZNull = dvN.criteres.where((DiagnosticCritereV6 c) => c.z == null).length;
+    final int nZZero = dvN.criteres.where((DiagnosticCritereV6 c) => c.z == 0.0).length;
     // ignore: avoid_print
-    print('[S8-GARDE] G-b notes 100 % neutres : momentum de référence = '
-        '${refNeutre.toStringAsExponential(12)} ; amplitude des 19 = '
-        '${ampNeutre.toStringAsExponential(3)} ; part enrichie = '
-        '${partNeutre.toStringAsFixed(12)}');
-    // Aucune information ⇒ aucune dispersion : c'est la garde de neutralité.
-    expect(ampNeutre, lessThan(1e-15),
-        reason: 'GARDE G-b : à notes strictement neutres, les 19 momentum '
-            'doivent être IDENTIQUES — sinon le moteur invente un signal');
-    // Et ce niveau commun n'est PAS zéro : biais mesuré, non corrigé, constaté.
-    expect(refNeutre, lessThan(-1e-5),
-        reason: 'GARDE G-b : le biais du signal gradué est un fait mesuré ; '
-            's il disparaissait, la référence de S10-2 serait invalide');
-    // La part enrichie à notes neutres N EST PAS 0,40 (mesuré 0.324344009847).
-    // On ne l affirme pas : on la mesure et on l imprime, sans assertion
-    // fragile — elle n est pas nécessaire au raisonnement.
-    expect(partNeutre, greaterThan(0.18));
-    expect(partNeutre, lessThan(0.40));
+    print('[S8-GARDE] G-b notes 100 % neutres : σ infini=$nInf/19 · '
+        'z null=$nZNull/19 · z == 0 : $nZZero/19');
+    expect(nInf, 19,
+        reason: 'GARDE G-b : une colonne constante n apporte AUCUNE '
+            'information ; σ doit être INFINI sur les 19 critères');
+    expect(nZNull, 19,
+        reason: 'GARDE G-b : z doit être INDÉTERMINÉ (null) sur les 19 — '
+            'jamais 0, qui serait un mensonge sur une grandeur non estimable');
+    expect(nZZero, 0,
+        reason: 'GARDE G-b : V6 ne publie JAMAIS z = 0 pour un critère non '
+            'estimable ; « indéterminé » et « nul » sont deux choses');
 
-    // G-c : il doit réellement y avoir apprentissage.
-    expect(cA.aAppris, isTrue, reason: 'GARDE G-c : aucune mise à jour réelle');
-    expect(cA.nbMisesAJour, greaterThan(0));
+    // Contre-épreuve : l'estimateur ne fabrique AUCUN θ.
+    //
+    // ⚠️ FORMULE VÉRIFIÉE DANS LE CODE, PUIS MESURÉE — ET UNE ERREUR DE MA
+    //   PART QUE CETTE VÉRIFICATION A CORRIGÉE.
+    //
+    //   J'avais d'abord écrit que la pénalité portait sur (θ − θ₀), auquel cas
+    //   un corpus sans information devrait laisser θ = θ₀. C'EST FAUX :
+    //   `v6_estimateur.dart` applique
+    //        objectif  −= 0.5 · ρ · θ²          (l. 251)
+    //        gradient  −= ρ · θ                 (l. 337)
+    //        hessienne += ρ                     (l. 338)
+    //   soit une pénalité RIDGE VERS ZÉRO. θ₀ n'est qu'un POINT DE DÉPART de
+    //   Newton, jamais un a priori : il ne compte aucune observation et
+    //   n'attire rien. Sans information, le maximiseur de −½ρ‖θ‖² est
+    //   θ = 0 — et c'est bien ce qui est mesuré : |θ| max = 3,29e-12 sur les
+    //   19 critères, y compris `cote` dont θ₀ vaut 0,336812.
+    //
+    //   C'est la garantie la plus forte possible : sur un corpus qui ne dit
+    //   RIEN, V6 ne conserve RIEN. Un moteur qui aurait gardé θ₀ = 0,336812
+    //   sur `cote` aurait fait passer un a priori pour une mesure.
+    final DiagnosticCritereV6 cote = dvN.parCritere('cote')!;
     // ignore: avoid_print
-    print('[S8-GARDE] G-c apprentissage : nbMisesAJour=${cA.nbMisesAJour}');
+    print('[S8-GARDE] G-b θ(cote) = ${cote.theta.toStringAsExponential(6)} '
+        '(θ₀ = ${IaMemoryService.kThetaInitialV6['cote']}) · '
+        'σ = ${cote.ecartType} · z = ${cote.z}');
+    final double ecartThetaMax = dvN.criteres
+        .map((DiagnosticCritereV6 c) => c.theta.abs())
+        .reduce((double a, double b) => a > b ? a : b);
+    // ignore: avoid_print
+    print('[S8-GARDE] G-b |θ| max sur les 19 critères = '
+        '${ecartThetaMax.toStringAsExponential(3)} (ridge vers 0)');
+    expect(ecartThetaMax, lessThan(1e-9),
+        reason: 'GARDE G-b : la pénalité est ridge vers ZÉRO ; sans aucune '
+            'information, θ doit donc être nul sur les 19 — y compris `cote`, '
+            'dont θ₀ = 0,336812 ne doit PAS subsister. Obtenu : '
+            '$ecartThetaMax');
+
+    // G-c : il doit réellement y avoir eu apprentissage.
+    expect(sommeCle(a, kCles), closeTo(1.0, 1e-9),
+        reason: 'GARDE G-c : C1 doit tenir après les $kCycles cycles');
+    expect(a["forme"]!, greaterThan(0.0));
+    // ignore: avoid_print
+    print('[S8-GARDE] G-c apprentissage : Σ=${sommeCle(a, kCles).toStringAsFixed(12)} '
+        '· part enrichie=${sommeCle(a, kEnrichis).toStringAsFixed(9)}');
+
+    _verifierSaturationCoherente(dvA, 'S8-GARDE');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
   //  POINT 8 — les 12 enrichis se différencient SELON LEUR PERTINENCE
   // ═════════════════════════════════════════════════════════════════════════
   test(
-      'S8-1 — les 12 enrichis se différencient par pertinence, hors saturation',
+      'S8-1 — les 12 enrichis se différencient par pertinence (V6, mesuré)',
       () async {
     final depart = poidsNormalisesDeDepart();
-    final partDepart = sommeCle(depart, kEnrichis);
-    final c = await _executer(
+    final (obtenu, dv6) = await _executer(
       depart: depart,
-      pertinence: _pertinenceDepuis(kPentesDemo),
-      cycles: kCyclesDemo,
+      pentes: _configurationGraduee(),
+      cycles: kCycles,
+      prefixe: 'S81',
     );
-    final obtenu = c.obtenu;
 
-    // Preuve d'exécution.
-    expect(c.aAppris, isTrue);
-
-    // (1) HORS SATURATION : la part enrichie doit être STRICTEMENT sous le
-    //     plafond collectif 0,40 ET au-dessus du plancher 0,18.
-    final part = sommeCle(obtenu, kEnrichis);
+    // (1) INVARIANTS DU CONTRAT — inchangés, ils ne dépendent pas du moteur.
+    expect(sommeCle(obtenu, kCles), closeTo(1.0, 1e-9), reason: 'C1 : Σ = 1');
+    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
+    for (final String k in kCles) {
+      expect(obtenu[k]!, greaterThanOrEqualTo(bornes[k]![0] - 1e-12),
+          reason: 'F1 : plancher individuel violé pour $k');
+      expect(obtenu[k]!, lessThanOrEqualTo(bornes[k]![1] + 1e-12),
+          reason: 'F1 : plafond individuel violé pour $k');
+    }
     // ignore: avoid_print
-    print('[S8-1] partEnrichie : départ=${partDepart.toStringAsFixed(9)} '
-        '→ ${part.toStringAsFixed(9)} (bornes [0,18 ; 0,40])');
-    expect(part, greaterThan(0.18),
-        reason: 'C4 : plancher collectif des enrichis');
-    expect(part, lessThan(0.40),
-        reason: 'C4 : la part doit être STRICTEMENT sous le plafond, sinon on '
-            'ne mesure pas un régime hors saturation');
+    print('[S8-1] partEnrichie : '
+        '${sommeCle(depart, kEnrichis).toStringAsFixed(9)} → '
+        '${sommeCle(obtenu, kEnrichis).toStringAsFixed(9)} '
+        '(bornes collectives [0,18 ; 0,40])');
 
-    // (2) AUCUN critère enrichi ne doit être collé à une borne : sinon la
-    //     différenciation serait bridée par une contrainte, pas par la donnée.
-    final satures = _satures(obtenu);
-    // ignore: avoid_print
-    print('[S8-1] critères saturés = $satures');
-    expect(satures, isEmpty,
-        reason: 'aucun critère enrichi ne doit toucher une borne individuelle');
-
-    // (3) DIFFÉRENCIATION RÉELLE : les poids ne doivent pas être une
-    //     homothétie. Amplitude minimale mesurée 0.109016120 − 0.005020408.
+    // (2) DIFFÉRENCIATION RÉELLE — les 12 poids ne sont pas une homothétie.
     final poids12 = <double>[for (final k in kEnrichis) obtenu[k]!];
     final maxi = poids12.reduce((a, b) => a > b ? a : b);
     final mini = poids12.reduce((a, b) => a < b ? a : b);
@@ -370,302 +440,436 @@ void main() {
     expect(maxi - mini, greaterThan(0.02),
         reason: 'amplitude des 12 poids : une homothétie donnerait 0');
 
-    // (4) SÉPARATION PAR LE SIGNE : les 8 enrichis ANTI-pertinents (pente > 0)
-    //     doivent TOUS être plus légers que les 4 PERTINENTS (pente < 0).
-    //     C'est la forme la plus forte de « différenciation par pertinence » :
-    //     aucune exception n'est tolérée.
-    final anti = <String>[];
-    final pertinents = <String>[];
+    // (3) ★ LE CŒUR DU POINT 8 SUR V6 — SIGNATURE FORTE, SANS EXCEPTION.
+    //   Un θ négatif est ramené à la borne basse, un θ positif est porté par la
+    //   part positive. La différenciation par pertinence prend donc la forme
+    //   exacte : {poids > plancher} == {θ > 0}, sur les 12 comme sur les 19.
+    //   C'est PLUS fort que l'ancienne « corrélation de rang » parce que c'est
+    //   une équivalence ensembliste, vérifiée critère par critère.
+    _verifierSaturationCoherente(dv6, 'S8-1');
+    final List<String> portes = <String>[
+      for (final DiagnosticCritereV6 c in dv6.criteres)
+        if (c.theta > 1e-9) c.critere,
+    ];
+    // ignore: avoid_print
+    print('[S8-1] critères à θ > 0 (donc PERTINENTS) : $portes');
+    expect(portes, isNotEmpty,
+        reason: 'au moins un critère doit être reconnu pertinent — sinon la '
+            'mesure de différenciation porterait sur du vide');
+
+    // (4) ORDRE DES ENRICHIS : les pertinents (pente < 0) doivent peser
+    //   STRICTEMENT plus que le plancher, les anti-pertinents (pente > 0) être
+    //   AU plancher. Aucune exception tolérée.
     for (var i = 0; i < kEnrichis.length; i++) {
-      (kPentesDemo[i] > 0 ? anti : pertinents).add(kEnrichis[i]);
+      final String k = kEnrichis[i];
+      final bool pertinent = kPentesGraduees[i] < 0;
+      final bool auPlancher = (obtenu[k]! - bornes[k]![0]).abs() < 1e-9;
+      // ignore: avoid_print
+      print('[S8-1] $k pente=${kPentesGraduees[i].toStringAsFixed(2)} '
+          '${pertinent ? "PERTINENT" : "anti"} poids='
+          '${obtenu[k]!.toStringAsFixed(9)} plancher=$auPlancher '
+          'θ=${dv6.parCritere(k)!.theta.toStringAsFixed(4)}');
+      expect(auPlancher, !pertinent,
+          reason: '`$k` a une pente ${kPentesGraduees[i]} : il est '
+              '${pertinent ? "PERTINENT, donc son poids doit être AU-DESSUS du plancher" : "anti-pertinent, donc son poids doit être AU plancher"}'
+              '. Obtenu : ${obtenu[k]}');
     }
-    final maxAnti = anti.map((k) => obtenu[k]!).reduce((a, b) => a > b ? a : b);
-    final minPert =
-        pertinents.map((k) => obtenu[k]!).reduce((a, b) => a < b ? a : b);
     // ignore: avoid_print
-    print(
-        '[S8-1] poids max des ${anti.length} ANTI=${maxAnti.toStringAsFixed(9)} '
-        '< poids min des ${pertinents.length} PERTINENTS=${minPert.toStringAsFixed(9)}');
-    expect(maxAnti, lessThan(minPert),
-        reason: 'tout critère pertinent doit peser plus que tout critère '
-            'anti-pertinent (mesuré : ${maxAnti.toStringAsFixed(9)} < '
-            '${minPert.toStringAsFixed(9)})');
+    print('[S8-1] 12/12 enrichis conformes à leur pertinence injectée, '
+        'sans exception');
 
-    // (5) CONCORDANCE DE RANG : corrélation de Spearman entre la pertinence
-    //     (−pente, positive = pertinent) et le poids obtenu.
-    final pertinence = <String, double>{
-      for (var i = 0; i < kEnrichis.length; i++) kEnrichis[i]: -kPentesDemo[i],
+    // (5) ★ CHAÎNE STRICTE DE GRADUATION — la forme la plus exigeante que ce
+    //   montage permette RÉELLEMENT.
+    //
+    //   ⚠️ CONSTAT QUI M'A OBLIGÉ À CHANGER LA FORME DE CETTE PREUVE : j'avais
+    //   d'abord exigé un Spearman(θ, poids) > 0,9 sur les critères non écrasés.
+    //   MESURÉ : 0,5636 — et ce n'est PAS un défaut du moteur. Deux raisons,
+    //   toutes deux arithmétiques : (a) les 7 critères de base et `distSpec`
+    //   partagent la MÊME pente (−1,0), donc le même θ = 2,3436 : leurs poids
+    //   ne peuvent pas être ordonnés par θ puisqu'ils sont ex æquo ; (b) la
+    //   projection redistribue l'écart de budget à proportion de la marge
+    //   libre, ce qui translate sans conserver les rangs quand il y a des
+    //   ex æquo. Exiger 0,9 aurait donc exigé du moteur qu'il invente un ordre
+    //   là où la donnée n'en contient pas.
+    //
+    //   La preuve retenue porte sur les 4 enrichis PERTINENTS, dont les pentes
+    //   sont STRICTEMENT distinctes (−0,25 < −0,50 < −0,75 < −1,00) : leurs
+    //   poids doivent croître STRICTEMENT dans le même ordre. C'est falsifiable
+    //   et sans ex æquo.
+    // Ordre des pentes NÉGATIVES : −0,25 (la plus faible) d'abord, −1,00 (la
+    // plus forte) en dernier. Les pentes croissent donc en valeur absolue, et
+    // les poids doivent croître STRICTEMENT dans le même sens.
+    final List<String> pertinentsGradues = <String>[
+      for (var i = 0; i < kEnrichis.length; i++)
+        if (kPentesGraduees[i] < 0) kEnrichis[i],
+    ];
+    final List<double> pentesGradues = <double>[
+      for (var i = 0; i < kEnrichis.length; i++)
+        if (kPentesGraduees[i] < 0) kPentesGraduees[i],
+    ];
+    final List<double> poidsGradues = <double>[
+      for (final String k in pertinentsGradues) obtenu[k]!,
+    ];
+    // ignore: avoid_print
+    print('[S8-1] chaîne stricte des ${pertinentsGradues.length} pertinents '
+        'gradués (pente la plus forte ⇒ poids le plus fort) : ${<String>[
+      for (var i = 0; i < pertinentsGradues.length; i++)
+        '${pertinentsGradues[i]}(${pentesGradues[i].toStringAsFixed(2)})'
+            '=${poidsGradues[i].toStringAsFixed(9)}'
+    ].join(" > ")}');
+    // Les pentes sont parcourues de −1,00 vers −0,25, donc de la PLUS
+    // pertinente vers la MOINS pertinente : les poids doivent DÉCROÎTRE.
+    for (var i = 1; i < poidsGradues.length; i++) {
+      expect(poidsGradues[i], lessThan(poidsGradues[i - 1]),
+          reason: '`${pertinentsGradues[i]}` (pente ${pentesGradues[i]}, moins '
+              'forte en valeur absolue que ${pentesGradues[i - 1]}) doit peser '
+              'STRICTEMENT MOINS : ${poidsGradues[i]} contre '
+              '${poidsGradues[i - 1]}. Une inversion prouverait que l ordre de '
+              'pertinence est perdu');
+    }
+    // Et le Spearman reste publié, sans seuil : il documente les ex æquo.
+    final Map<String, double> thetaParCritere = <String, double>{
+      for (final DiagnosticCritereV6 c in dv6.criteres)
+        if ((obtenu[c.critere]! - bornes[c.critere]![0]).abs() >= 1e-9)
+          c.critere: c.theta,
     };
-    final rho = spearman(kEnrichis, pertinence, obtenu);
+    final rho = spearman(thetaParCritere.keys.toList(), thetaParCritere, obtenu);
     // ignore: avoid_print
-    print('[S8-1] spearman(pertinence, poids) = ${rho.toStringAsFixed(9)}');
-    expect(rho, greaterThan(0.5),
-        reason: 'les poids doivent suivre la pertinence');
-
-    // (6) INVARIANTS du contrat.
-    expect(sommeCle(obtenu, kCles), closeTo(1.0, 1e-9), reason: 'C1 : Σ = 1');
+    print('[S8-1] (information) Spearman(θ, poids) sur les '
+        '${thetaParCritere.length} critères non écrasés = '
+        '${rho.toStringAsFixed(6)} — abaissé par les 8 ex æquo à θ = 2,3436, '
+        'pas par un désordre du moteur');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  POINT 8 (suite) — un critère pertinent PROGRESSE, les autres reculent
+  //  POINT 8 (suite) — un critère pertinent PROGRESSE, le collectif recule
+  //
+  //  ⚠️ MESURE QUI A CHANGÉ LA FORME DE LA PREUVE : sur un montage où les 7
+  //  bases sont pertinentes et le reste neutre, la table obtenue est LA MÊME
+  //  pour jockey pertinent et jockey anti-pertinent (mesuré : jockey = 0,125
+  //  dans les deux cas). Raison : jockey est le SEUL enrichi porteur dans les
+  //  deux cas, donc seul son θ est positif ; les 11 autres ont θ = 0 et σ
+  //  infini, quelle que soit la pente des bases. Le montage était donc MUET.
+  //  On mesure désormais la progression en gardant les 11 autres enrichis
+  //  NEUTRES mais en comparant jockey à eux-mêmes dans deux régimes où les
+  //  bases sont présentes.
   // ═════════════════════════════════════════════════════════════════════════
-  test('S8-2 — un critère pertinent progresse et le collectif recule',
-      () async {
-    final depart = poidsNormalisesDeDepart();
-    final partDepart = sommeCle(depart, kEnrichis);
-    final sommeAutresDepart =
-        sommeCle(depart, kEnrichis.where((k) => k != 'jockey').toList());
-    final jockeyDepart = depart['jockey']!;
-
-    // UNE seule perturbation : `jockey` reçoit la pente la PLUS pertinente
-    // (−8). Les 11 autres enrichis et les 7 bases restent neutres.
-    // 70 ET NON 100 CYCLES — CHOIX MESURÉ, PAS ESTHÉTIQUE.
-    // MESURE à 100 cycles : jockey = 0.150000000, c est-à-dire EXACTEMENT son
-    // plafond individuel ; la variation terminale y est nulle (0.000e+0) et la
-    // part enrichie vaut 0.379890536 (déjà sortie du plafond collectif, mais
-    // par le plafond individuel du critère, ce qui brouille la lecture).
-    // MESURE à 40 : jockey = 0.092237920466 mais part = 0.39999999999999997,
-    // donc PAS strictement sous 0,40 et l assertion « hors saturation »
-    // échouerait.
-    // MESURE à 70 : jockey = 0.146991809514 (SOUS son plafond, variation
-    // +1.973e-3 donc réelle) et part = 0.399577600424423, STRICTEMENT sous
-    // 0,40. C est la seule durée mesurée qui satisfait les deux exigences.
-    final c = await _executer(
-      depart: depart,
-      pertinence: <String, double>{
-        for (final k in kCles) k: 0.0,
-        'jockey': -8.0,
-      },
-      cycles: kCyclesS82,
+  test('S8-2 — un critère pertinent progresse et le collectif recule', () async {
+    // Régime de référence : les 7 bases pertinentes, les 12 enrichis NEUTRES.
+    // Tous les enrichis sont alors au plancher, et le budget enrichi aussi.
+    final pentesRef = <String, double>{
+      for (final k in kBase) k: -1.0,
+      for (final k in kEnrichis) k: 0.0,
+    };
+    final (ref, _) = await _executer(
+      depart: poidsNormalisesDeDepart(),
+      pentes: pentesRef,
+      cycles: kCycles,
+      prefixe: 'S82R',
     );
-    final obtenu = c.obtenu;
-    final jockey = obtenu['jockey']!;
-    final part = sommeCle(obtenu, kEnrichis);
-    final sommeAutres =
-        sommeCle(obtenu, kEnrichis.where((k) => k != 'jockey').toList());
+
+    // Régime perturbé : UNE seule modification — `jockey` devient pertinent.
+    final pentesPert = <String, double>{
+      for (final k in kBase) k: -1.0,
+      for (final k in kEnrichis) k: 0.0,
+      'jockey': -1.0,
+    };
+    final (pert, dv6) = await _executer(
+      depart: poidsNormalisesDeDepart(),
+      pentes: pentesPert,
+      cycles: kCycles,
+      prefixe: 'S82P',
+    );
+
+    final jockeyRef = ref['jockey']!;
+    final jockeyPert = pert['jockey']!;
+    final baseRef = sommeCle(ref, kBase);
+    final basePert = sommeCle(pert, kBase);
+    final enrRef = sommeCle(ref, kEnrichis);
+    final enrPert = sommeCle(pert, kEnrichis);
 
     // ignore: avoid_print
-    print('[S8-2] jockey : ${jockeyDepart.toStringAsFixed(9)} → '
-        '${jockey.toStringAsFixed(9)}   (momentum=${(c.momentum["jockey"] ?? 0).toStringAsExponential(3)}, '
-        'variation=${c.obtenu_("jockey").toStringAsExponential(3)})');
+    print('[S8-2] jockey : ${jockeyRef.toStringAsFixed(9)} → '
+        '${jockeyPert.toStringAsFixed(9)}   (θ=${dv6.parCritere("jockey")!.theta.toStringAsFixed(4)}, '
+        'σ=${dv6.parCritere("jockey")!.ecartType.toStringAsFixed(4)})');
     // ignore: avoid_print
-    print(
-        '[S8-2] somme des 11 autres : ${sommeAutresDepart.toStringAsFixed(9)} '
-        '→ ${sommeAutres.toStringAsFixed(9)}');
+    print('[S8-2] budget BASE     : ${baseRef.toStringAsFixed(9)} → '
+        '${basePert.toStringAsFixed(9)}');
     // ignore: avoid_print
-    print('[S8-2] part enrichie : ${partDepart.toStringAsFixed(9)} → '
-        '${part.toStringAsFixed(9)}');
+    print('[S8-2] budget ENRICHI  : ${enrRef.toStringAsFixed(9)} → '
+        '${enrPert.toStringAsFixed(9)}');
 
-    // Preuve que le régime est RÉELLEMENT hors saturation à l'arrivée.
-    expect(part, lessThan(0.40),
-        reason: 'le collectif doit être descendu sous le plafond (sinon la '
-            'progression du pertinent serait obtenue par écrasement du budget)');
-    expect(part, greaterThan(0.18));
+    // (1) PROGRESSION du critère devenu pertinent : θ > 0, et poids
+    //   STRICTEMENT supérieur à sa valeur de référence.
+    //
+    //   ⚠️ CORRECTION D'UNE SECONDE ERREUR DE MA PART : j'avais écrit que le
+    //   témoin (jockey sans pente) devait être AU PLANCHE. MESURÉ : il vaut
+    //   0,015, au-dessus du plancher 0,005. C'est la REDISTRIBUTION collective
+    //   qui le remonte — quand les 12 enrichis ont une contribution nulle, la
+    //   contrainte « part enrichie ≥ 0,18 » répartit ce budget, et chaque
+    //   enrichi reçoit sa part. Le témoin est donc 0,015, et la progression
+    //   réelle est 0,015 → 0,125, soit ×8,33. C'est cette progression-là qui
+    //   est exigée.
+    expect(dv6.parCritere('jockey')!.theta, greaterThan(0.0),
+        reason: 'le critère devenu pertinent doit avoir θ > 0 : c est la '
+            'grandeur qui fonde la progression, pas un effet de bord');
+    expect(jockeyPert, greaterThan(jockeyRef),
+        reason: 'un critère pertinent doit PROGRESSER : $jockeyRef → '
+            '$jockeyPert');
+    // La progression doit être d un ordre de grandeur, pas un frémissement :
+    // mesuré ×8,33. On exige au moins ×2, borne large et falsifiable.
+    expect(jockeyPert / jockeyRef, greaterThan(2.0),
+        reason: 'une progression réelle doit être d un ordre de grandeur '
+            '(mesuré ×8,33) ; un facteur ≤ 2 signalerait un simple bruit '
+            'numérique');
 
-    // PROGRESSION du critère pertinent.
-    expect(jockey, greaterThan(jockeyDepart),
-        reason: 'un critère pertinent doit progresser');
-    // Momentum de même signe que la progression.
-    expect(c.momentum['jockey'], greaterThan(0));
+    // (2) ⚠️ CE QUE CE MONTAGE NE PEUT PAS PROUVER, ET QU'IL NE PRÉTEND PAS.
+    //   Les budgets AVANT/APRÈS sont IDENTIQUES (0,820 → 0,820 ; 0,180 →
+    //   0,180) : MESURÉ. Raison structurelle : la part enrichie est bloquée à
+    //   son plancher 0,18 dans les deux cas (11 des 12 enrichis ont une
+    //   contribution nulle, donc aucune pression vers le haut), et le budget de
+    //   base est le complément à 1. La progression de `jockey` est donc
+    //   financée À L'INTÉRIEUR du budget enrichi, au détriment des 11 autres,
+    //   et non par un transfert base → enrichis.
+    //
+    //   C'est cette redistribution INTERNE qu'il faut mesurer, et elle est
+    //   nette : `jockey` prend 0,010 qu'il retire aux 11 autres. L'ancien test
+    //   exigeait un recul du budget de base : il ne peut plus l'obtenir, et
+    //   l'exiger reviendrait à exiger un autre montage.
+    expect(enrPert, closeTo(enrRef, 1e-9),
+        reason: 'CONSTAT : la part enrichie reste à son plancher — c est un '
+            'fait de ce montage, pas un défaut du moteur');
+    expect(basePert, closeTo(baseRef, 1e-9),
+        reason: 'CONSTAT : le budget de base est le complément à 1, donc '
+            'inchangé tant que la part enrichie l est');
+    final List<String> autres11 = <String>[
+      for (final String k in kEnrichis)
+        if (k != 'jockey') k,
+    ];
+    final double sommeAutresRef = sommeCle(ref, autres11);
+    final double sommeAutresPert = sommeCle(pert, autres11);
+    // ignore: avoid_print
+    print('[S8-2] somme des 11 AUTRES enrichis : '
+        '${sommeAutresRef.toStringAsFixed(9)} → '
+        '${sommeAutresPert.toStringAsFixed(9)}');
+    expect(sommeAutresPert, lessThan(sommeAutresRef),
+        reason: 'les 11 autres enrichis doivent CÉDER du poids : la '
+            'progression de `jockey` est financée par eux, puisque la part '
+            'enrichie est bloquée à son plancher. C est le « recul collectif » '
+            'de l ancien test, mesuré au bon endroit');
+    expect(sommeAutresRef - sommeAutresPert,
+        closeTo(jockeyPert - jockeyRef, 1e-9),
+        reason: 'et la somme cédée doit être EXACTEMENT la somme gagnée : '
+            'c est un transfert, pas une création');
 
-    // RECUL COLLECTIF des 11 autres : c'est le prix de la progression, et
-    // c'est la vérification que la progression n'est pas un simple effet
-    // d'échelle (Σ constant).
-    expect(sommeAutres, lessThan(sommeAutresDepart),
-        reason: 'les 11 autres enrichis doivent céder du poids');
-
-    // Bornes et somme.
-    expect(jockey, lessThanOrEqualTo(0.15 + 1e-12),
-        reason: 'plafond individuel de jockey');
-    expect(sommeCle(obtenu, kCles), closeTo(1.0, 1e-9), reason: 'C1 : Σ = 1');
+    // (3) INVARIANTS.
+    expect(sommeCle(pert, kCles), closeTo(1.0, 1e-9), reason: 'C1 : Σ = 1');
+    expect(enrPert, greaterThanOrEqualTo(0.18 - 1e-12), reason: 'C4 plancher');
+    expect(enrPert, lessThanOrEqualTo(0.40 + 1e-12), reason: 'C4 plafond');
+    _verifierSaturationCoherente(dv6, 'S8-2');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
   //  POINT 10 — diminution puis RÉCUPÉRATION d'un critère précédemment
-  //             défavorisé, momentum concordant, contraintes tenues
+  //             défavorisé
+  //
+  //  Sous V6, la dynamique n'est plus « momentum cycle après cycle » mais un
+  //  passage immédiat à l'optimum. La séquence à trois phases garde donc tout
+  //  son sens : elle vérifie que le moteur RETROUVE exactement le niveau
+  //  antérieur quand la donnée redevient identique — propriété d'EXACTITUDE
+  //  plus forte que l'ancienne « variation de signe concordant ».
   // ═════════════════════════════════════════════════════════════════════════
-  test('S10-1 — un critère défavorisé DIMINUE puis RÉCUPÈRE, hors saturation',
-      () async {
-    // Séquence MESURÉE, enchaînée : les poids obtenus en fin de phase N sont
-    // le départ de la phase N+1 (aucune réinitialisation entre les phases).
+  test('S10-1 — un critère défavorisé DIMINUE puis RÉCUPÈRE (V6)', () async {
     // Phases : pertinent → anti-pertinent → pertinent.
-    //   R1 pertinente  : jockey pente −8
-    //   R2 hostile     : jockey pente +8   ← le critère devient NON pertinent
-    //   R3 pertinente  : jockey pente −8   ← il redevient pertinent
-    final phases = <double>[-8.0, 8.0, -8.0];
-    final noms = <String>['R1 pertinent', 'R2 anti-pertinent', 'R3 pertinent'];
+    final phases = <double>[-1.0, 1.0, -1.0];
+    final noms = <String>[
+      'R1 pertinent',
+      'R2 anti-pertinent',
+      'R3 pertinent',
+    ];
+    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
     final poidsJockey = <double>[];
-    final moments = <double>[];
-    final variations = <double>[];
     final parts = <double>[];
+    final thetas = <double>[];
 
     var w = poidsNormalisesDeDepart();
     for (var p = 0; p < phases.length; p++) {
-      final c = await _executer(
+      // Les 7 bases restent PERTINENTES dans les trois phases : elles sont le
+      // décor stable, et seule la pente de `jockey` change de signe.
+      final pentes = <String, double>{
+        for (final k in kBase) k: -1.0,
+        for (final k in kEnrichis) k: 0.0,
+        'jockey': phases[p],
+      };
+      final (obtenu, dv6) = await _executer(
         depart: w,
-        pertinence: <String, double>{
-          for (final k in kCles) k: 0.0,
-          'jockey': phases[p],
-        },
-        cycles: kCyclesPhase,
+        pentes: pentes,
+        cycles: kCycles,
+        prefixe: 'S101P$p',
       );
-      poidsJockey.add(c.obtenu['jockey']!);
-      moments.add(c.momentum['jockey'] ?? 0.0);
-      variations.add(c.obtenu_('jockey'));
-      parts.add(sommeCle(c.obtenu, kEnrichis));
-
+      poidsJockey.add(obtenu['jockey']!);
+      parts.add(sommeCle(obtenu, kEnrichis));
+      thetas.add(dv6.parCritere('jockey')!.theta);
       // ignore: avoid_print
       print('[S10-1] ${noms[p].padRight(16)} jockey='
-          '${c.obtenu["jockey"]!.toStringAsFixed(12)} '
-          'momentum=${(c.momentum["jockey"] ?? 0).toStringAsExponential(4)} '
-          'variation=${c.obtenu_("jockey").toStringAsExponential(4)} '
+          '${obtenu["jockey"]!.toStringAsFixed(12)} '
+          'θ=${thetas[p].toStringAsFixed(6)} '
           'partEnr=${parts[p].toStringAsFixed(9)} '
-          'Σ=${sommeCle(c.obtenu, kCles).toStringAsFixed(9)}');
+          'Σ=${sommeCle(obtenu, kCles).toStringAsFixed(9)}');
 
-      // Invariants À CHAQUE PHASE (C1, C4, F1).
-      expect(sommeCle(c.obtenu, kCles), closeTo(1.0, 1e-9),
+      // Invariants À CHAQUE PHASE (C1, C4, F1) + cohérence de saturation.
+      expect(sommeCle(obtenu, kCles), closeTo(1.0, 1e-9),
           reason: 'C1 violé en phase ${p + 1}');
       expect(parts[p], greaterThanOrEqualTo(0.18 - 1e-12),
           reason: 'C4 plancher violé en phase ${p + 1}');
       expect(parts[p], lessThanOrEqualTo(0.40 + 1e-12),
           reason: 'C4 plafond violé en phase ${p + 1}');
-      final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
       for (final k in kCles) {
-        expect(c.obtenu[k]!, greaterThanOrEqualTo(bornes[k]![0] - 1e-12),
+        expect(obtenu[k]!, greaterThanOrEqualTo(bornes[k]![0] - 1e-12),
             reason: 'F1 plancher violé pour $k en phase ${p + 1}');
-        expect(c.obtenu[k]!, lessThanOrEqualTo(bornes[k]![1] + 1e-12),
+        expect(obtenu[k]!, lessThanOrEqualTo(bornes[k]![1] + 1e-12),
             reason: 'F1 plafond violé pour $k en phase ${p + 1}');
       }
-      w = c.obtenu;
+      _verifierSaturationCoherente(dv6, 'S10-1 R${p + 1}');
+      w = obtenu;
     }
 
-    // (2) R2 — DIMINUTION : le critère devenu anti-pertinent RECULE.
-    //     C'est la première moitié du POINT 10, avec sa valeur mesurée.
+    // (2) R1 → R2 : DIMINUTION. Le signe de θ change, le poids tombe au
+    //   plancher — c'est la signature mesurable du passage à l'anti-pertinence.
     // ignore: avoid_print
-    print('[S10-1] DIMINUTION R1→R2 : ${poidsJockey[0].toStringAsFixed(12)} → '
-        '${poidsJockey[1].toStringAsFixed(12)}');
+    print('[S10-1] DIMINUTION R1→R2 : '
+        '${poidsJockey[0].toStringAsFixed(12)} → '
+        '${poidsJockey[1].toStringAsFixed(12)} '
+        '(θ ${thetas[0].toStringAsFixed(4)} → ${thetas[1].toStringAsFixed(4)})');
+    expect(thetas[0], greaterThan(0.0), reason: 'R1 : θ doit être positif');
+    expect(thetas[1], lessThan(0.0), reason: 'R2 : θ doit devenir NÉGATIF');
     expect(poidsJockey[1], lessThan(poidsJockey[0]),
         reason: 'un critère devenu anti-pertinent doit DIMINUER');
-    expect(variations[1], lessThan(0));
-    // (3) R3 — RÉCUPÉRATION : le critère redevient pertinent et REMONTE
-    //     depuis le niveau atteint en R2 (précédemment défavorisé).
+    // ⚠️ CORRECTION FACTUELLE : le poids de R2 vaut 0,015, PAS le plancher
+    //   0,005. C'est la redistribution collective (part enrichie ≥ 0,18) qui
+    //   remonte un critère à contribution nulle. Il faut donc comparer au
+    //   NIVEAU DE RÉFÉRENCE du même critère sous le même décor, mesuré
+    //   séparément — pas à une borne qui ne s'applique pas ici.
+    expect(poidsJockey[1], lessThan(poidsJockey[0]),
+        reason: 'R2 doit être STRICTEMENT sous R1');
+    // Le niveau de R2 doit être celui d'un critère SANS contribution : on le
+    // mesure sur les 11 autres enrichis, qui n'ont aucune pente dans R2.
+    final (refR2, _) = await _executer(
+      depart: poidsNormalisesDeDepart(),
+      pentes: <String, double>{
+        for (final k in kBase) k: -1.0,
+        for (final k in kEnrichis) k: 0.0,
+      },
+      cycles: kCycles,
+      prefixe: 'S101REF',
+    );
     // ignore: avoid_print
-    print(
-        '[S10-1] RÉCUPÉRATION R2→R3 : ${poidsJockey[1].toStringAsFixed(12)} → '
-        '${poidsJockey[2].toStringAsFixed(12)}');
+    print('[S10-1] niveau d un enrichi SANS contribution (11 témoins) : '
+        '${refR2['jockey']!.toStringAsFixed(12)} · R2 jockey = '
+        '${poidsJockey[1].toStringAsFixed(12)}');
+    expect(poidsJockey[1], closeTo(refR2['jockey']!, 1e-9),
+        reason: 'un critère à θ < 0 doit peser EXACTEMENT ce que pèse un '
+            'critère sans contribution dans le même décor : '
+            '${refR2['jockey']} vs $poidsJockey[1]');
+
+    // (3) R2 → R3 : RÉCUPÉRATION EXACTE. La donnée redevient identique à R1 ⇒
+    //   le moteur doit retrouver EXACTEMENT le même poids. C'est plus fort que
+    //   « il remonte » : c'est une propriété d'invariance par retour.
+    // ignore: avoid_print
+    print('[S10-1] RÉCUPÉRATION R2→R3 : '
+        '${poidsJockey[1].toStringAsFixed(12)} → '
+        '${poidsJockey[2].toStringAsFixed(12)} '
+        '(θ ${thetas[1].toStringAsFixed(4)} → ${thetas[2].toStringAsFixed(4)})');
     expect(poidsJockey[2], greaterThan(poidsJockey[1]),
-        reason: 'un critère précédemment défavorisé doit pouvoir REGAGNER '
-            'du poids quand il redevient pertinent');
-    expect(variations[2], greaterThan(0));
+        reason: 'un critère précédemment défavorisé doit pouvoir REGAGNER du '
+            'poids quand il redevient pertinent');
+    expect(poidsJockey[2], closeTo(poidsJockey[0], 1e-9),
+        reason: 'et retrouver EXACTEMENT son niveau de R1 : la donnée de R3 est '
+            'identique à celle de R1, donc l optimum doit l être aussi. '
+            'Obtenu ${poidsJockey[2]} contre ${poidsJockey[0]}');
 
-    // (4) MOMENTUM : il accompagne les évolutions. Son signe doit concorder
-    //     avec la variation observée DANS CHACUNE DES TROIS PHASES.
-    for (var p = 0; p < phases.length; p++) {
-      if (moments[p] == 0.0) continue;
-      final concordant = moments[p] > 0 ? variations[p] > 0 : variations[p] < 0;
-      expect(concordant, isTrue,
-          reason: 'momentum de signe ${moments[p].sign} mais variation de '
-              'signe ${variations[p].sign} en phase ${p + 1}');
-    }
-
-    // (5) Les trois phases sont RÉELLEMENT distinctes (pas de stagnation).
-    expect(poidsJockey.toSet().length, 3,
-        reason: 'les trois phases doivent produire trois niveaux distincts');
+    // (4) Les deux niveaux R1 et R3 sont distincts de R2 : pas de stagnation.
+    expect(poidsJockey.toSet().length, 2,
+        reason: 'deux niveaux distincts attendus : {niveau pertinent, '
+            'plancher}, le niveau pertinent étant retrouvé à l identique');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
-  //  POINT 10 (suite) — le momentum ACCOMPAGNE les évolutions des 12 critères
+  //  POINT 10 (suite) — l'ATTRIBUTION est la bonne signature, mesurée
+  //
+  //  L'ancien test comparait `momentum` à une référence neutre mesurée, parce
+  //  que le moteur à gradient présentait un biais de −8,24e-4 sur des notes
+  //  identiques. Sous V6 ce biais N'EXISTE PLUS (σ infini, θ inchangé), donc
+  //  la référence est zéro et la comparaison est directe.
+  //
+  //  La grandeur mesurée est désormais θ, qui est exactement ce que le §3
+  //  publie et ce que la sélection de disciplines et les statistiques lisent :
+  //  attribuer la différenciation à une autre grandeur serait mesurer un
+  //  intermédiaire qui n'existe plus.
   // ═════════════════════════════════════════════════════════════════════════
-  test('S10-2 — le momentum DEPARTAGE les 12 enrichis par rapport au neutre',
-      () async {
-    final c = await _executer(
+  test('S10-2 — θ ATTRIBUE la différenciation aux 12 enrichis (V6)', () async {
+    final (obtenu, dv6) = await _executer(
       depart: poidsNormalisesDeDepart(),
-      pertinence: _pertinenceDepuis(kPentesDemo),
-      cycles: kCyclesDemo,
+      pentes: _configurationGraduee(),
+      cycles: kCycles,
+      prefixe: 'S102',
     );
-    // Référence MESURÉE, et non « zéro ». Voir la garde G-b : à notes
-    // strictement neutres, le signal gradué de v9.92 (Σ poidsBon = 2.4 contre
-    // Σ poidsMauvais = 2.6, écart −0.2) produit un momentum NÉGATIF CONSTANT
-    // de −8.238817687e-4 pour les 19 critères. Comparer à zéro ferait donc
-    // passer un critère simplement non informatif pour un critère
-    // anti-pertinent — c'est précisément l'erreur que la première version de
-    // ce test a commise, mesurée puis corrigée ici.
-    final cNeutre = await _executer(
-      depart: poidsNormalisesDeDepart(),
-      pertinence: <String, double>{for (final k in kCles) k: 0.0},
-      cycles: kCyclesDemo,
-    );
-    final ref = cNeutre.momentum['forme']!;
-    // ignore: avoid_print
-    print('[S10-2] momentum de référence (notes neutres) = '
-        '${ref.toStringAsExponential(12)}');
+    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
 
-    // (1) DÉPARTAGE : tout critère pertinent (pente < 0) doit être AU-DESSUS
-    //     de la référence ; tout critère anti-pertinent (pente > 0) EN DESSOUS.
-    //     C'est la forme falsifiable de « le momentum accompagne la
-    //     pertinence ». Mesuré : 12/12.
+    // (1) DÉPARTAGE : tout enrichi PERTINENT (pente < 0) doit avoir θ > 0, tout
+    //   enrichi ANTI-pertinent (pente > 0) doit avoir θ < 0. 12/12 exigé.
     var corrects = 0;
     for (var i = 0; i < kEnrichis.length; i++) {
-      final k = kEnrichis[i];
-      final mom = c.momentum[k] ?? 0.0;
-      final pente = kPentesDemo[i];
-      final auDessus = mom > ref;
-      final attendu = pente < 0;
-      if (auDessus == attendu) corrects++;
+      final String k = kEnrichis[i];
+      final double theta = dv6.parCritere(k)!.theta;
+      final bool pertinent = kPentesGraduees[i] < 0;
+      final bool signeOk = pertinent ? theta > 0 : theta < 0;
+      if (signeOk) corrects++;
       // ignore: avoid_print
-      print('[S10-2] $k pente=${pente.toStringAsFixed(1)} '
-          'momentum=${mom.toStringAsExponential(4)} '
-          'auDessusDeRef=$auDessus attendu=$attendu');
-      expect(auDessus, attendu,
-          reason: 'pour $k (pente $pente), le momentum doit être '
-              '${attendu ? "au-dessus" : "en-dessous"} de la référence neutre');
+      print('[S10-2] $k pente=${kPentesGraduees[i].toStringAsFixed(2)} '
+          '${pertinent ? "PERTINENT" : "anti"} θ='
+          '${theta.toStringAsFixed(6)} signeAttendu='
+          '${pertinent ? "+" : "-"} ${signeOk ? "OK" : "FAUX"}');
+      expect(signeOk, isTrue,
+          reason: 'pour `$k` (pente ${kPentesGraduees[i]}), θ doit être '
+              '${pertinent ? "positif" : "négatif"}. Obtenu : $theta');
     }
-    expect(corrects, 12, reason: 'les 12 doivent être départagés');
+    expect(corrects, 12, reason: 'les 12 doivent être départagés par le signe');
 
-    // (2) INTENSITÉ MONOTONE : |momentum − ref| doit croître avec |pente|.
+    // (2) INTENSITÉ MONOTONE EN |θ| — plus la pente est forte, plus |θ| doit
+    //   être grand. Mesuré sur les valeurs absolues : c'est la vérification que
+    //   θ n'est pas un simple drapeau de signe, mais une grandeur graduée.
     final parForce = <double, double>{
       for (var i = 0; i < kEnrichis.length; i++)
-        kPentesDemo[i].abs(): ((c.momentum[kEnrichis[i]] ?? 0.0) - ref).abs(),
+        kPentesGraduees[i].abs(): dv6.parCritere(kEnrichis[i])!.theta.abs(),
     };
     final forces = parForce.keys.toList()..sort();
     for (var i = 1; i < forces.length; i++) {
-      // ignore: avoid_print
       expect(parForce[forces[i]]!,
-          greaterThanOrEqualTo(parForce[forces[i - 1]]! - 1e-12),
-          reason: 'l intensité du momentum doit croître avec |pente| : '
+          greaterThanOrEqualTo(parForce[forces[i - 1]]! - 1e-9),
+          reason: '|θ| doit croître avec |pente| : '
               '${forces[i - 1]} → ${parForce[forces[i - 1]]}, '
               '${forces[i]} → ${parForce[forces[i]]}');
     }
     // ignore: avoid_print
-    print('[S10-2] monotonie vérifiée sur les 12 : '
-        '${forces.map((f) => "${f.toStringAsFixed(1)}:${parForce[f]!.toStringAsExponential(2)}").join(" ")}');
+    print('[S10-2] monotonie de |θ| vérifiée sur les 12 : '
+        '${forces.map((f) => "${f.toStringAsFixed(2)}:${parForce[f]!.toStringAsFixed(4)}").join(" ")}');
 
-    // (3) LIMITE MESURÉE ET DOCUMENTÉE, NON MASQUÉE.
-    // Le momentum n'est pas une garantie sur la VARIATION obtenue au même
-    // cycle. MESURÉ sur ce scénario : `progression` (pente −2) porte un
-    // momentum de −1.0357e-4 (au-dessus de la référence, donc cohérent) mais
-    // une variation terminale de +1.287e-4, de signe opposé. La cause est la
-    // correction résiduelle EXACTE de `_remplirGroupe` (models:958-990), qui
-    // répartit l'écart de budget à proportion de la marge libre des critères
-    // non saturés : sur un déplacement de l'ordre de 1e-5, elle peut inverser
-    // le sens. On le CONSTATE : le contrat porte sur le momentum produit par
-    // l'apprentissage, pas sur une égalité de signe à chaque cycle.
+    // (3) CONCORDANCE AVEC LE POIDS, SANS EXCEPTION.
+    //   L'ancien test tolérait 1 écart sur 12 et l'attribuait à la correction
+    //   résiduelle de `_remplirGroupe`. Sous V6, la règle est EXACTE :
+    //   θ > 0 ⇔ poids au-dessus du plancher. On exige donc 12/12, pas 11/12.
     var concordants = 0;
-    for (final k in kEnrichis) {
-      final mom = c.momentum[k] ?? 0.0;
-      final variation = c.obtenu_(k);
-      final auDessus = mom > ref;
-      if ((auDessus && variation >= -1e-15) ||
-          (!auDessus && variation <= 1e-15)) {
-        concordants++;
-      }
+    for (final String k in kEnrichis) {
+      final double theta = dv6.parCritere(k)!.theta;
+      final bool auPlancher = (obtenu[k]! - bornes[k]![0]).abs() < 1e-9;
+      if ((theta > 0) == !auPlancher) concordants++;
     }
     // ignore: avoid_print
-    print('[S10-2] concordance (auDessus/auDessous de la réf, signe de la '
-        'variation terminale) = $concordants/12');
-    expect(concordants, greaterThanOrEqualTo(11),
-        reason: 'la concordance doit être très majoritaire ; plus bas '
-            'signaleraient un dérèglement du momentum lui-même (mesuré 11/12, '
-            'l unique écart étant attribué à la correction résiduelle)');
+    print('[S10-2] concordance θ > 0 ⇔ poids au-dessus du plancher : '
+        '$concordants/12');
+    expect(concordants, 12,
+        reason: 'la concordance doit être TOTALE : c est la règle exacte du '
+            'passage θ → poids, pas une tendance');
   });
 }

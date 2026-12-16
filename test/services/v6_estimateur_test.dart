@@ -232,5 +232,212 @@ void main() {
       expect(normeOpt, greaterThan(0.0));
       expect(opt.converge, isTrue);
     });
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  V6-D9…D12 — DÉFINITION EXACTE DE σ ET z (exigence 2 de la reprise)
+    //
+    //  La confusion à interdire : σ n'est PAS la dispersion des observations.
+    //  σ_j = sqrt([I(θ̂)⁻¹]_jj) où I est l'information OBSERVÉE, Hessienne de
+    //  la log-vraisemblance conditionnelle SANS la pénalisation. Une dispersion
+    //  d'observations mesure l'étalement des NOTES ; σ mesure l'INCERTITUDE
+    //  DU COEFFICIENT. Ces quatre tests le prouvent sur données réelles.
+    //
+    //  Référence : `test/fixtures/v6_sigma_z_reference.json`, produite par
+    //  `recherche_math/derives_v6/06_v6_sigma_z_definition.py` — implémentation
+    //  Python ÉCRITE INDÉPENDAMMENT de `v6_estimateur.dart` (Newton, Hessienne
+    //  et inversion par numpy.linalg.inv), qui reproduit par ailleurs θ de la
+    //  fixture officielle à 8,3e-9.
+    // ═══════════════════════════════════════════════════════════════════════
+    test('V6-D9 — sigma et z reproduisent la reference Python independante',
+        () {
+      final Map<String, dynamic> j = _fixture();
+      final Map<String, dynamic> ref = _referenceSigmaZ();
+      final List<String> criteres =
+          (ref['criteres'] as List<dynamic>).map((dynamic e) => '$e').toList();
+      expect(criteres.length, 19);
+      final ResultatV6 r = estimerV6(
+        _notes(j),
+        <int>[for (final dynamic v in j['gagnants'] as List<dynamic>) v as int],
+        rho: (ref['rho'] as num).toDouble(),
+        echelle: (ref['echelle'] as num).toDouble(),
+      );
+      final List<dynamic> detail = ref['criteres_detail'] as List<dynamic>;
+      double ecartSigma = 0.0;
+      double ecartZ = 0.0;
+      int compares = 0;
+      for (int i = 0; i < criteres.length; i++) {
+        final Map<String, dynamic> d = detail[i] as Map<String, dynamic>;
+        expect(d['critere'], criteres[i],
+            reason: 'appariement des criteres : $i');
+        final bool infini = d['sigma_infini'] as bool;
+        if (infini) {
+          // Même convention que la référence : pas de σ, pas de z.
+          expect(r.ecartType[i], double.infinity,
+              reason: '${criteres[i]} : la reference declare sigma infini');
+          expect(r.z[i], isNull, reason: '${criteres[i]} : z doit etre null');
+          continue;
+        }
+        final double sRef = (d['sigma'] as num).toDouble();
+        final double zRef = (d['z'] as num).toDouble();
+        final double tRef = (d['theta'] as num).toDouble();
+        ecartSigma = math.max(ecartSigma, (r.ecartType[i] - sRef).abs() / sRef);
+        ecartZ = math.max(ecartZ, (r.z[i]! - zRef).abs() / zRef.abs());
+        // et θ doit concorder aussi, puisque z = θ/σ
+        expect((r.theta[i] - tRef).abs(), lessThan(1e-6),
+            reason: 'theta de ${criteres[i]}');
+        compares++;
+      }
+      // ignore: avoid_print
+      print('[V6-D9] $compares criteres estimes compares : ecart relatif max '
+          'sigma=${ecartSigma.toStringAsExponential(3)} '
+          'z=${ecartZ.toStringAsExponential(3)}');
+      expect(ecartSigma, lessThan(1e-6),
+          reason: 'Dart doit publier le MEME sigma que la reference Python');
+      expect(ecartZ, lessThan(1e-6),
+          reason: 'Dart doit publier le MEME z que la reference Python');
+    });
+
+    test('V6-D10 — sigma n\'est AUCUNE dispersion des observations', () {
+      // Contre-épreuve numérique : on CALCULE, sur les mêmes données, trois
+      // dispersions d'observations et on vérifie qu'aucune n'égale σ.
+      // a) écart-type non pondéré des notes sur tous les partants ;
+      // b) écart-type pondéré par les probabilités Softmax ;
+      // c) écart-type de la statistique suffisante (x_gagnant − x moyen).
+      final Map<String, dynamic> j = _fixture();
+      final Map<String, dynamic> ref = _referenceSigmaZ();
+      final List<String> criteres =
+          (ref['criteres'] as List<dynamic>).map((dynamic e) => '$e').toList();
+      final ResultatV6 r = estimerV6(
+        _notes(j),
+        <int>[for (final dynamic v in j['gagnants'] as List<dynamic>) v as int],
+        rho: 1e-2,
+      );
+      final List<dynamic> detail = ref['criteres_detail'] as List<dynamic>;
+      double ecartRelatifMin = double.infinity;
+      for (int i = 0; i < criteres.length; i++) {
+        if (!r.ecartType[i].isFinite) continue;
+        final Map<String, dynamic> d = detail[i] as Map<String, dynamic>;
+        for (final String cle in <String>[
+          'dispersion_observations_non_ponderee',
+          'dispersion_observations_ponderee_softmax',
+          'dispersion_statistique_suffisante',
+        ]) {
+          final double disp = (d[cle] as num).toDouble();
+          final double e = (r.ecartType[i] - disp).abs() /
+              math.max(r.ecartType[i], disp);
+          ecartRelatifMin = math.min(ecartRelatifMin, e);
+        }
+      }
+      // ignore: avoid_print
+      print('[V6-D10] ecart RELATIF minimal entre sigma et les 3 dispersions '
+          '= ${ecartRelatifMin.toStringAsExponential(3)}');
+      expect(ecartRelatifMin, greaterThan(1e-3),
+          reason: 'CONFUSION INTERDITE : si σ était (ou valait numériquement) '
+              'une dispersion d\'observations, cet écart serait nul. Il vaut '
+              '${ecartRelatifMin.toStringAsExponential(3)}, ce qui prouve que '
+              'l\'INCERTITUDE DU COEFFICIENT et la DISPERSION DES OBSERVATIONS '
+              'sont deux grandeurs distinctes.');
+    });
+
+    test('V6-D11 — sigma decroit quand n croit : signature d\'une incertitude',
+        () {
+      // Une dispersion d'observations CONVERGE vers une constante strictement
+      // positive quand n croît. Une incertitude d'estimation, elle, décroît en
+      // 1/√n. La référence Python mesure 15/30/60 courses ; on vérifie que le
+      // Dart suit la même loi sur les MÊMES sous-échantillons.
+      final Map<String, dynamic> j = _fixture();
+      final Map<String, dynamic> ref = _referenceSigmaZ();
+      final List<String> criteres =
+          (ref['criteres'] as List<dynamic>).map((dynamic e) => '$e').toList();
+      final List<List<List<double>>> notes = _notes(j);
+      final List<int> g =
+          <int>[for (final dynamic v in j['gagnants'] as List<dynamic>) v as int];
+      final List<dynamic> serie = ref['preuve2_serie_n'] as List<dynamic>;
+
+      // Critère suivi par la référence : le mieux estimé (σ nul le plus petit)
+      // — on relit son NOM pour ne pas dépendre d'un indice.
+      final String nomSuivi =
+          ((serie.first as Map<String, dynamic>)['critere_suivi']) as String;
+      final int idx = criteres.indexOf(nomSuivi);
+      expect(idx, greaterThanOrEqualTo(0),
+          reason: 'le critere suivi par la reference doit exister');
+
+      final List<double> sigmas = <double>[];
+      final List<double> dispersions = <double>[];
+      for (final dynamic e in serie) {
+        final Map<String, dynamic> p = e as Map<String, dynamic>;
+        final int n = p['n_courses'] as int;
+        final ResultatV6 partiel = estimerV6(
+          notes.sublist(0, n),
+          g.sublist(0, n),
+          rho: 1e-2,
+        );
+        sigmas.add(partiel.ecartType[idx]);
+        dispersions.add((p['dispersion_obs'] as num).toDouble());
+        expect(partiel.ecartType[idx].isFinite, isTrue,
+            reason: 'n=$n : le critere suivi doit rester estimable');
+      }
+      // ignore: avoid_print
+      print('[V6-D11] critere "$nomSuivi" — sigma(n) : '
+          '${sigmas.map((double s) => s.toStringAsExponential(3)).join(' → ')} '
+          '· dispersion obs. : '
+          '${dispersions.map((double s) => s.toStringAsExponential(3)).join(' → ')}');
+      expect(sigmas.last, lessThan(sigmas.first),
+          reason: 'σ doit DÉCROÎTRE de n=15 à n=60 : c\'est une incertitude '
+              'd\'estimation, pas un étalement de population');
+      // La dispersion, elle, ne décroît pas : elle est stable ou croît.
+      expect(dispersions.last, greaterThan(dispersions.first),
+          reason: 'une dispersion d\'observations ne décroît pas en 1/√n — '
+              'mesuré : elle augmente légèrement quand l\'échantillon s\'élargit');
+    });
+
+    test('V6-D12 — aucun theta indetermine n\'est publie avec z = 0', () {
+      // Le défaut corrigé : l'ancien diagnostic écrivait z = 0 pour un critère
+      // constant, ce qui se LIT comme « coefficient non significatif » alors
+      // que la vérité est « variance infinie, donc z n'existe pas ».
+      final Map<String, dynamic> j = _fixture();
+      const List<String> constantesAttendues = <String>[
+        'entraineur',
+        'elo',
+        'mouvCote',
+      ];
+      final List<String> criteres =
+          (j['criteres'] as List<dynamic>).map((dynamic e) => '$e').toList();
+      final ResultatV6 r = estimerV6(
+        _notes(j),
+        <int>[for (final dynamic v in j['gagnants'] as List<dynamic>) v as int],
+        rho: 1e-2,
+      );
+      // Témoin de non-vacuité : il doit bien y avoir des critères constants.
+      expect(r.criteresConstantes.length, constantesAttendues.length,
+          reason: 'le corpus de référence doit porter exactement '
+              '${constantesAttendues.length} critères constants');
+      for (final String c in constantesAttendues) {
+        final int i = criteres.indexOf(c);
+        expect(i, greaterThanOrEqualTo(0));
+        expect(r.criteresConstantes, contains(i),
+            reason: '$c doit être détecté constant');
+        expect(r.z[i], isNull,
+            reason: '$c : z INDÉTERMINÉ, jamais 0 (z=0 affirmerait à tort '
+                'que le coefficient est nul)');
+      }
+      // Et aucun z strictement nul parmi les critères ESTIMÉS : un z nul
+      // signifierait θ exactement nul, ce qui n'arrive pas hors constante.
+      final List<int> zeros = <int>[
+        for (int i = 0; i < r.z.length; i++)
+          if (r.z[i] != null && r.z[i] == 0.0) i,
+      ];
+      expect(zeros, isEmpty,
+          reason: 'aucun critère estimé ne doit publier z = 0');
+    });
   });
+}
+
+/// Référence indépendante de σ et z, produite par le script Python
+/// `recherche_math/derives_v6/06_v6_sigma_z_definition.py`.
+Map<String, dynamic> _referenceSigmaZ() {
+  final File f = File('test/fixtures/v6_sigma_z_reference.json');
+  expect(f.existsSync(), isTrue,
+      reason: 'référence σ/z absente : ${f.path}');
+  return jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
 }

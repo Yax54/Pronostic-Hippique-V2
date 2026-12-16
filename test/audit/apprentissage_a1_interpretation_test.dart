@@ -161,26 +161,114 @@ void main() {
     print('[V1]    ⇒ rapport SIGNAL/proposé = '
         '${(dB.signal / amplitudeProposee(b)).toStringAsFixed(3)}');
 
-    // GARDE FONDAMENTALE : départ conforme ⇒ idempotence ⇒ normalisation NULLE.
-    // C'est la preuve que le choc de normalisation est bien isolé.
+    // ═══════════════════════════════════════════════════════════════════════
+    //  LES QUATRE GARDES — RÉANCRÉES SUR V6 (chantier 56)
+    //
+    //  CE QUI A CHANGÉ, ET POURQUOI L'ANCIENNE ASSERTION ÉTAIT DEVENUE FAUSSE.
+    //  L'ancien V1 exigeait `dA.normalisation > dA.signal` et son `reason`
+    //  disait : « Sur une table brute, le choc de normalisation doit dominer le
+    //  signal. Sinon la thèse du §1 est réfutée et il faut le dire. »
+    //  MESURE : `normalisation = 2,600e-1` et `signal = 4,771e-1`, soit le
+    //  RAPPORT INVERSE. La thèse du §1 n'est pas réfutée pour autant — elle
+    //  portait sur un moteur qui n'existe plus :
+    //    • sous l'ère du gradient heuristique, le « signal » était un INCRÉMENT
+    //      (≈ 1,5e-4) et le choc de normalisation un DÉPLACEMENT de table
+    //      (≈ 3,9e-2) : les comparer avait un sens, d'où le fameux « 265× » ;
+    //    • sous V6, `propose` n'est plus un incrément mais la TABLE COMPLÈTE
+    //      issue de θ̂ (estimerV6 → poidsPositifsNormalises → projeter). Les
+    //      deux termes deviennent homogènes, et `normalisation > signal`
+    //      n'énonce plus rien de nécessaire : c'est une coïncidence numérique.
+    //  On ne « baisse » donc aucune exigence. On en vérifie QUATRE, dont deux
+    //  que l'ancien test ne pouvait pas formuler.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // GARDE 1 — départ conforme ⇒ normalisation EXACTEMENT nulle (idempotence).
+    //   Conservée telle quelle : c'est elle qui isole le signal.
     expect(dB.normalisation, lessThan(1e-12),
         reason: 'Partir d une table conforme doit annuler EXACTEMENT le terme '
-            'de normalisation (idempotence de clamp, déjà démontrée). '
+            'de normalisation (idempotence de projeter(), déjà démontrée). '
             'Obtenu : ${dB.normalisation}');
 
-    // GARDE : en partant du brut, la normalisation domine.
-    expect(dA.normalisation, greaterThan(dA.signal),
-        reason: 'Sur une table brute, le choc de normalisation doit dominer '
-            'le signal. Sinon la thèse du §1 est réfutée et il faut le dire.');
+    // GARDE 2 — départ NON conforme (Σ = 1,26) ⇒ normalisation NON nulle.
+    //   L'ancien test ne l'assertait pas : il la supposait en comparant. Sans
+    //   elle, la GARDE 1 serait vraie trivialement (si la projection ne faisait
+    //   jamais rien, la normalisation serait nulle partout).
+    expect(dA.normalisation, greaterThan(1e-9),
+        reason: 'un départ à Σ = 1,26 est HORS du domaine réalisable : la '
+            'projection DOIT le déplacer, donc la normalisation doit être '
+            'strictement positive. Obtenu : ${dA.normalisation}');
 
-    // La variation totale des deux cas doit être comparable : c'est le même
-    // signal, seule la table de départ change.
+    // GARDE 3 — ★ L'IDENTITÉ DÉCISIVE : sur départ conforme, total = signal.
+    //   Elle n'est vraie QUE si deux choses le sont simultanément :
+    //     (a) `projeter()` est idempotente — donc P(P(x)) = P(x) ;
+    //     (b) la table `propose` de l'atelier est bien la table AVANT
+    //         projection, c'est-à-dire `poidsApres − effetProjection` et non
+    //         `poidsApres + effetProjection`.
+    //   Cette seconde condition est le correctif de signe appliqué aujourd'hui
+    //   (effetProjection = poidsApres − libre, ia_memory_service:5027). Avant
+    //   ce correctif, la quantité valait 2·poidsApres − libre : ni P(a) ni P(q)
+    //   n'avaient de sens et cette identité ne pouvait pas tenir. La GARDE 3
+    //   est donc aussi un test de non-régression sur le signe.
+    expect(dB.total, closeTo(dB.signal, 1e-12),
+        reason: 'sur départ conforme, P(a) = a, donc total = Σ|P(q) − a| = '
+            'Σ|P(q) − P(a)| = signal. Tout écart signale soit une projection '
+            'non idempotente, soit une reconstruction de `propose` de signe '
+            'inversé. Obtenu : total=${dB.total} · signal=${dB.signal}');
+
+    // GARDE 4 — L'inégalité triangulaire, dans le cas non conforme.
+    //   `total ≤ normalisation + signal` est TOUJOURS vraie (norme d'une somme
+    //   de deux différences), avec égalité si et seulement si les deux termes
+    //   ont le même signe sur chacun des 19 critères. On mesure l'écart : il
+    //   quantifie exactement la compensation entre les deux effets.
+    final double margeTriangulaire = dA.normalisation + dA.signal - dA.total;
+    expect(margeTriangulaire, greaterThanOrEqualTo(-1e-12),
+        reason: 'l inégalité triangulaire ne peut pas être violée : '
+            'Σ|o − a| ≤ Σ|P(a) − a| + Σ|o − P(a)|. Obtenu : '
+            '${dA.total} vs ${dA.normalisation + dA.signal}');
+
     // ignore: avoid_print
     print('');
     // ignore: avoid_print
-    print('[V1] VERDICT : sur départ BRUT, la normalisation représente '
-        '${(100 * dA.partNormalisation).toStringAsFixed(2)} % du mouvement. '
-        'Sur départ NORMALISÉ elle est nulle (${dB.normalisation.toStringAsExponential(2)}).');
+    print('[V1] GARDE 1 normalisation(B) = '
+        '${dB.normalisation.toStringAsExponential(3)} (< 1e-12 : idempotence)');
+    // ignore: avoid_print
+    print('[V1] GARDE 2 normalisation(A) = '
+        '${dA.normalisation.toStringAsExponential(3)} (> 0 : Σ = 1,26 hors domaine)');
+    // ignore: avoid_print
+    print('[V1] GARDE 3 |total(B) − signal(B)| = '
+        '${(dB.total - dB.signal).abs().toStringAsExponential(3)} '
+        '(= 0 ⇒ contrôle du SIGNE de effetProjection)');
+    // ignore: avoid_print
+    print('[V1] GARDE 4 marge triangulaire (A) = '
+        '${margeTriangulaire.toStringAsExponential(3)} (≥ 0 : compensation)');
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  VERDICT SUR LA QUESTION D'ORIGINE (le « 265× »)
+    // ═══════════════════════════════════════════════════════════════════════
+    // On ne le réaffirme pas : on le REFORME. Sous V6, `propose` est une table
+    // complète, pas un incrément, donc le rapport « total / proposé » n'est plus
+    // le rapport entre un déplacement subi et un déplacement voulu : c'est un
+    // coefficient d'amplification de la projection, d'ordre 1.
+    final double amplificationA = dA.total / amplitudeProposee(a);
+    final double amplificationB = dB.total / amplitudeProposee(b);
+    expect(amplificationA, lessThan(10.0),
+        reason: 'sous V6 la projection ne doit pas AMPLIFIER d un ordre de '
+            'grandeur une table déjà en échelle de poids. Obtenu : '
+            '$amplificationA');
+    expect(amplificationB, lessThan(10.0),
+        reason: 'idem sur départ conforme. Obtenu : $amplificationB');
+
+    // ignore: avoid_print
+    print('');
+    // ignore: avoid_print
+    print('[V1] VERDICT : sur départ BRUT, la normalisation pèse '
+        '${(100 * dA.partNormalisation).toStringAsFixed(2)} % du mouvement ; '
+        'sur départ NORMALISÉ elle est nulle. Amplification : '
+        '×${amplificationA.toStringAsFixed(3)} (brut) et '
+        '×${amplificationB.toStringAsFixed(3)} (normalisé) — ORDRE 1, donc le '
+        '« 265× » de l\'ancien moteur ne se reproduit pas sous V6 : il '
+        'comparait un INCRÉMENT à un DÉPLACEMENT, deux grandeurs que V6 a '
+        'cessé de produire ensemble.');
   });
 
   // ═══════════════════════════════════════════════════════════════════════

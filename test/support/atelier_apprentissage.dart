@@ -680,12 +680,25 @@ Future<Cycle> executerCycle({
   // discrimination n'est recalculée ici).
   // ★ V6 : la « proposition » d'avant projection est désormais publiée
   //   directement par le diagnostic structuré de production : c'est
-  //   `poidsApres + effetProjection` (la valeur écrite, défaite de ce que la
+  //   `poidsApres − effetProjection` (la valeur écrite, DÉFAITE de ce que la
   //   projection y a ajouté). On ne reconstitue plus rien par produit.
+  //
+  //   ⚠️ ERREUR DE SIGNE CORRIGÉE ICI (chantier 56) — MESURÉE, PAS SUPPOSÉE.
+  //      La version précédente écrivait `poidsApres + effetProjection`. Or la
+  //      production définit, ia_memory_service.dart:5027,
+  //          effetProjection = poidsApres − libre
+  //      donc `poidsApres + effetProjection = 2·poidsApres − libre` : une
+  //      quantité qui ne représente RIEN, et qui fausse toute décomposition
+  //      bâtie dessus. La reconstruction correcte de `libre` (la table avant
+  //      projection) est l'opération inverse : `poidsApres − effetProjection`.
+  //      Contrôle de cohérence disponible sans code de production :
+  //      pour un critère NON saturé, `effetProjection` doit être ≈ 0 (la
+  //      projection n'a rien eu à corriger) ; pour un critère SATURÉ, il doit
+  //      ramener `libre` hors de la borne — ce que V1 vérifie désormais.
   final dv6 = mem.poids.dernierDiagnosticV6;
   final propose = <String, double>{
     for (final k in kCles)
-      k: (dv6?.parCritere(k)?.poidsApres ?? avant[k] ?? 0.0) +
+      k: (dv6?.parCritere(k)?.poidsApres ?? avant[k] ?? 0.0) -
           (dv6?.parCritere(k)?.effetProjection ?? 0.0),
   };
 

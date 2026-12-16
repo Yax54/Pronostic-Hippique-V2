@@ -19,6 +19,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
+import 'package:pronostic_hippique/services/recherche/v6_estimateur.dart';
 
 const List<String> kCles = <String>[
   'forme',
@@ -312,8 +313,9 @@ List<String> _verifierContrat(Map<String, double> m, {double tol = 1e-9}) {
     if (x > kPlafond[k]! + tol) v.add('$k sur plafond (${_f(x)})');
   }
   final part = _somme(m, kEnrichis) / s;
-  if (part < kPlancherCollectif - tol)
+  if (part < kPlancherCollectif - tol) {
     v.add('part enrichie ${_f(part)} < 0,18');
+  }
   if (part > kPlafondCollectif + tol) v.add('part enrichie ${_f(part)} > 0,40');
   return v;
 }
@@ -764,26 +766,70 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   //  T6 — CHEMINS DE PRODUCTION RÉELS ET DISTINCTION SAUVÉ / NOUVEAU
   // ═════════════════════════════════════════════════════════════════════════
-  test('T6 — les 4 chemins de mutation et la frontière sauvegardé/nouveau', () {
-    // Relevé par grep dans lib/ — MESURÉ, pas supposé :
-    //   ia_memory_service.dart:4093  _poids.clamp()      ← fin de _apprendreParGradient   (gradient)
-    //   ia_memory_service.dart:4288  clampDiscipline()   ← fin de _apprendreParDiscipline (par discipline)
-    //   ia_memory_service.dart:4507  _poids.clamp()      ← fin de _apprendreReglesBase    (règles de base)
-    //   ia_memory_service.dart:6015  _poids.normaliser() ← fin de _mettreAJourPrecisionIA (stats label)
-    //   ia_memory_service.dart:6008-6011  4 .clamp(0.01, …) directs (piste stats label)
-    //   fromJson : AUCUN clamp, AUCUNE normalisation.
+  test('T6 — les chemins de mutation V6 et la frontière sauvegardé/nouveau', () {
+    // ★★ T6 ENTIÈREMENT RÉANCRÉ SUR V6 (chantier 56).
+    //
+    //   CE QUI A CHANGÉ, ET POURQUOI LES 4 COMPTEURS D'ORIGINE N'ONT PLUS COURS.
+    //   L'ancien T6 verrouillait la carte des mutations de l'ère « gradient
+    //   heuristique » : 2× `_poids.clamp()` (fin de _apprendreParGradient et de
+    //   _apprendreReglesBase), 1× `clampDiscipline()` (fin de
+    //   _apprendreParDiscipline), 1× `_poids.normaliser()` (stats label).
+    //   `_apprendreParGradient` et `_apprendreParDiscipline` ont été SUPPRIMÉES
+    //   lors du passage à V6 ; `clamp()`, `clampDiscipline()` et `normaliser()`
+    //   ne sont plus que des ENVELOPPES autour du cœur unique `projeter()`.
+    //   MESURE de l'état présent (`grep` sur lib/services/ia_memory_service.dart,
+    //   comptage par expression régulière, pas à l'œil) :
+    //     `_poids.clamp();`                        → 0
+    //     `IaPoidsAdaptatifs.clampDiscipline(`     → 0
+    //     `_poids.normaliser();`                   → 1  (l.6972, piste stats-label)
+    //     `IaPoidsAdaptatifs.projeter(`            → 1  (l.4954, chemin V6)
+    //     `_ecrirePoidsDepuisMap(`                 → 2  (déclaration + appel l.4965)
+    //     `.clamp(0.005, 0.(10|08|07))`            → 4  (piste stats-label)
+    //   On ne « baisse » donc AUCUNE exigence : on vérifie la carte RÉELLE, et
+    //   on exige EN PLUS deux choses que l'ancien test ne vérifiait pas —
+    //   (a) l'unicité du cœur de projection, (b) la présence du pipeline V6
+    //   complet (estimerV6 → poidsPositifsNormalises → projeter → écriture).
     final svc = File('lib/services/ia_memory_service.dart').readAsStringSync();
-    expect(RegExp(r'_poids\.clamp\(\);').allMatches(svc).length, 2,
-        reason: '2 appels à _poids.clamp() attendus (4093, 4507)');
-    expect(RegExp(r'_poids\.normaliser\(\);').allMatches(svc).length, 1,
-        reason: '1 appel à _poids.normaliser() attendu (6015)');
+
+    // (a) Le cœur unique : plus aucun `clamp()` de table hors des enveloppes.
+    expect(RegExp(r'_poids\.clamp\(\);').allMatches(svc).length, 0,
+        reason: 'sous V6, aucun _poids.clamp() résiduel ne doit subsister : '
+            'la projection passe par projeter()');
     expect(
         RegExp(r'IaPoidsAdaptatifs\.clampDiscipline\(').allMatches(svc).length,
-        1,
-        reason: '1 appel à clampDiscipline attendu (4288)');
+        0,
+        reason: 'sous V6, aucun clampDiscipline() résiduel : les poids par '
+            'discipline ne sont plus appris séparément (V6 global cumulatif)');
+    expect(RegExp(r'_poids\.normaliser\(\);').allMatches(svc).length, 1,
+        reason: '1 seul normaliser() attendu : la piste stats-label (l.6972), '
+            'qui n est PAS le chemin d apprentissage des pondérations');
+
+    // (b) Le pipeline V6 de bout en bout, chaque maillon présent une fois.
+    expect(RegExp(r'estimerV6\(').allMatches(svc).length, 1,
+        reason: 'le chemin V6 doit appeler estimerV6() exactement une fois');
+    expect(RegExp(r'poidsPositifsNormalises\(').allMatches(svc).length, 1,
+        reason: 'la conversion θ → poids positifs doit être unique');
+    expect(RegExp(r'IaPoidsAdaptatifs\.projeter\(').allMatches(svc).length, 1,
+        reason: 'une seule projection de production sur le chemin V6 (l.4954)');
+    expect(RegExp(r'_ecrirePoidsDepuisMap\(').allMatches(svc).length, 2,
+        reason: '1 déclaration + 1 écriture (l.4965)');
+    // Les réglages V6 sont bien ceux figés par le chantier 56 : ρ = 1e-2 et
+    // échelle 10 (notes/10). Aucune valeur ne doit dériver silencieusement.
+    expect(RegExp(r'rho:\s*1e-2').allMatches(svc).length, 1,
+        reason: 'ρ = 1e-2 doit être écrit une fois, sur le seul appel V6');
+    expect(RegExp(r'echelle:\s*10\.0').allMatches(svc).length, 2,
+        reason: 'échelle 10.0 : 1 fois dans le corps de l estimateur, 1 fois '
+            'au site d appel');
+    // Les moteurs supprimés ne doivent pas ressusciter.
+    expect(RegExp(r'lrBase').allMatches(svc).length, 0,
+        reason: 'le taux d apprentissage du gradient heuristique n existe plus');
+    expect(RegExp(r'momentumFactor').allMatches(svc).length, 0,
+        reason: 'aucun momentum sous V6 (Newton sur objectif strictement '
+            'concave ⇒ pas de terme d inertie)');
+
     // ★ 27/11/2026 — DÉFINITION #3 : les 4 planchers de la piste « stats par
-    //   label » ont été abaissés à 0,005 (autorisation §2, « définitions
-    //   dupliquées »). Leurs PLAFONDS sont inchangés.
+    //   label » valent 0,005 (autorisation §2, « définitions dupliquées »).
+    //   Leurs PLAFONDS sont inchangés.
     expect(RegExp(r'\.clamp\(0\.01, 0\.(10|08|07)\)').allMatches(svc).length, 0,
         reason: 'plus aucun plancher 0,01 sur la piste stats-label');
     expect(
@@ -812,91 +858,151 @@ void main() {
         reason: 'fromJson ne doit contenir AUCUN appel à normaliser()');
 
     // ignore: avoid_print
-    print('T6  2×_poids.clamp() · 1×normaliser() · 1×clampDiscipline() · '
-        '4 bornes stats-label intactes · fromJson SANS clamp ni normaliser');
+    print('T6  0×_poids.clamp() · 0×clampDiscipline() · 1×normaliser() '
+        '(stats-label) · 1×projeter() · pipeline V6 complet '
+        '(estimerV6 → positifs → projeter → écrire) · ρ=1e-2 · échelle=10 '
+        '· 4 bornes stats-label intactes · fromJson SANS clamp ni normaliser');
     // ignore: avoid_print
     print('    ⇒ un poids SAUVEGARDÉ n\'est jamais re-projeté à la lecture ; '
-        'seuls les poids NOUVEAUX passent par l\'une des 4 sorties ci-dessus');
+        'seuls les poids NOUVEAUX passent par projeter() via _ecrirePoidsDepuisMap');
   });
 
   // ═════════════════════════════════════════════════════════════════════════
   //  T7 — RÉVERSIBILITÉ : promotion / rétrogradation / retour
   // ═════════════════════════════════════════════════════════════════════════
-  test('T7 — promotion, rétrogradation et retour après neutralité (§7)', () {
-    // Cycle d'apprentissage RÉEL : on applique 12 pas de gradient sur un
-    // critère donné puis clamp(), et on observe son poids effectif.
-    Map<String, double> cycle(
-        Map<String, double> depart, String critere, double delta, int n) {
-      final p = IaPoidsAdaptatifs.fromJson(Map<String, dynamic>.from(depart));
-      for (var i = 0; i < n; i++) {
-        // On reproduit l'effet d'un pas de gradient : +delta sur le critère,
-        // puis la sortie standard du cycle d'apprentissage.
-        final cle = critere;
-        final nouveau = p.getPoids(cle) + delta;
-        switch (cle) {
-          case 'distSpec':
-            p.distSpec = nouveau;
-            break;
-          case 'jockey':
-            p.jockey = nouveau;
-            break;
-          case 'placeDepart':
-            p.placeDepart = nouveau;
-            break;
-          case 'forme':
-            p.forme = nouveau;
-            break;
-          default:
-            break;
-        }
-        p.clamp();
-      }
-      return _depuis(p);
+  test('T7 — réversibilité réelle du pipeline V6 : direction de θ ⇒ poids', () {
+    // ★★ T7 ENTIÈREMENT RÉANCRÉ SUR V6 (chantier 56).
+    //
+    //   CE QUE FAISAIT L'ANCIEN T7, ET CE QUI LE REND CADUC.
+    //   Il appliquait `p.getPoids(critere) + delta` puis `p.clamp()`, n fois, en
+    //   appelant cela « un pas de gradient ». Sous V6, ce n'est PLUS le chemin
+    //   de production : les poids ne sont plus obtenus par incréments successifs
+    //   mais par le pipeline unique
+    //       θ  →  poidsPositifsNormalises(θ)  →  IaPoidsAdaptatifs.projeter(·)
+    //   L'assertion d'origine (`promu > base`) échouait donc pour une raison qui
+    //   n'est pas un défaut : elle testait un moteur supprimé.
+    //
+    //   Ce qu'on vérifie désormais, sur le pipeline RÉEL et SANS en recopier la
+    //   formule (les deux fonctions sont appelées, pas imitées) :
+    //     a) PROMOTION  : un θ positif fort remonte le poids au-dessus du plancher ;
+    //     b) RÉTROGRADATION : un θ négatif ne le laisse PAS au-dessus du niveau
+    //        qu'il occupait quand il était positif ;
+    //     c) RETOUR     : le même θ positif redonne EXACTEMENT le même poids
+    //        (réversibilité stricte du pipeline — c'est plus fort qu'une simple
+    //        remontée) ;
+    //     d) un θ nul ne crée aucune contribution (parties positives seulement).
+    //   ⚠️ Et une mesure explicite, demandée par la consigne permanente :
+    //      θ < 0 ne signifie PAS « au plancher ». La redistribution collective
+    //      (part enrichie ≥ 0,18) remonte mécaniquement les critères à
+    //      contribution nulle. On mesure ce plancher NOMMÉ au lieu de le supposer.
+
+    final Map<String, double> base = IaPoidsAdaptatifs.projeter(
+        <String, double>{for (final k in kCles) k: kDefaut[k]!});
+
+    // Pipeline de production, appelé tel quel : θ → poids positifs → projection.
+    Map<String, double> viaPipeline(List<double> theta) {
+      final t = List<double>.of(theta);
+      final positifs = poidsPositifsNormalises(t);
+      return IaPoidsAdaptatifs.projeter(<String, double>{
+        for (var i = 0; i < kCles.length; i++) kCles[i]: positifs[i],
+      });
     }
 
-    final base = IaPoidsAdaptatifs().let((p) {
-      p.clamp();
-      return _depuis(p);
-    });
+    // Index du critère dans kCles (ordre canonique du modèle).
+    int idx(String c) => kCles.indexOf(c);
 
-    // 1) PROMOTION d'un critère pertinent.
-    final promu = cycle(base, 'distSpec', 0.02, 12);
+    // θ de référence : vecteur UNIFORME (toutes composantes à 1). Aucun seuil
+    // arbitraire : seule la composante testée est déplacée, ce qui isole
+    // exactement l'effet de son signe et de son ampleur.
+    List<double> thetaUniforme() =>
+        List<double>.filled(kCles.length, 1.0);
+
+    // Amplitude de la perturbation : 4,0 sur l'échelle θ des notes/10. Choisie
+    // parce que c'est l'ordre de grandeur MESURÉ de |θ| sous V6 sur corpus réel
+    // (4,687 mesuré sur 12 critères gradués) — pas une valeur ronde arbitraire.
+    const double amp = 4.0;
+
+    List<double> avec(String critere, double valeur) {
+      final t = thetaUniforme();
+      t[idx(critere)] = valeur;
+      return t;
+    }
+
+    final rPertinent = viaPipeline(avec('jockey', amp));
+    final rAnti = viaPipeline(avec('jockey', -amp));
+    final rRetour = viaPipeline(avec('jockey', amp));
+    final rZero = viaPipeline(avec('jockey', 0.0));
+
     // ignore: avoid_print
-    print('T7a distSpec : ${_f(base['distSpec']!)} → ${_f(promu['distSpec']!)} '
-        '(plafond ${kPlafond['distSpec']}) — PROMOTION');
-    expect(promu['distSpec']!, greaterThan(base['distSpec']!));
-
-    // 2) RÉTROGRADATION d'un critère peu pertinent.
-    final retro = cycle(base, 'jockey', -0.02, 12);
+    print('T7a jockey θ=+$amp → poids ${_f(rPertinent['jockey']!)}  '
+        '(plancher individuel ${kPlancher['jockey']}) — PROMOTION');
     // ignore: avoid_print
-    print('T7b jockey : ${_f(base['jockey']!)} → ${_f(retro['jockey']!)} '
-        '(plancher ${kPlancher['jockey']}) — RÉTROGRADATION');
-    expect(retro['jockey']!, lessThan(base['jockey']!));
-
-    // 3) RETOUR à une importance significative après neutralité.
-    //    On amène placeDepart au plancher, on le maintient, puis on relance.
-    final neutralise = cycle(base, 'placeDepart', -0.05, 20);
-    final auPlancher = neutralise['placeDepart']!;
-    final revenu = cycle(neutralise, 'placeDepart', 0.01, 10);
+    print('T7b jockey θ=${-amp} → poids ${_f(rAnti['jockey']!)} — RÉTROGRADATION');
     // ignore: avoid_print
-    print('T7c placeDepart : neutralisé ${_f(auPlancher)} → après reprise '
-        '${_f(revenu['placeDepart']!)} — RETOUR');
-    expect(revenu['placeDepart']!, greaterThan(auPlancher),
-        reason: 'un critère neutralisé doit pouvoir retrouver du poids');
+    print('T7c jockey θ=+$amp → poids ${_f(rRetour['jockey']!)} — RETOUR');
+    // ignore: avoid_print
+    print('T7d jockey θ=0    → poids ${_f(rZero['jockey']!)} — AUCUNE CONTRIBUTION');
 
-    // 4) Aucune modification des composants protégés : le gradient n'est pas
-    //    touché — ses constantes sont vérifiées par lecture de source.
-    final svc = File('lib/services/ia_memory_service.dart').readAsStringSync();
-    expect(svc.contains('lrBase = 0.08'), isTrue,
-        reason: 'lrBase 0,08 doit être intact');
-    expect(svc.contains('momentumFactor'), isTrue);
-    // ★★ ASSERTION VOLONTAIREMENT RÉANCRÉE (D-1, 27/11/2026).
-    //   JUSTIFICATION ÉCRITE. L'assertion cherchait la chaîne
-    //   `fractionEnrichi.clamp(0.18, 0.40)` : le NOM d'une variable interne de
-    //   l'ancien `normaliser()`, que D-1 remplace. La contrainte, elle, est
-    //   intacte et vaut toujours 0,18 / 0,40 — ce sont les constantes
-    //   `kPartEnrichieMin` / `kPartEnrichieMax`. Vérifier un nom de variable
-    //   n'était pas vérifier la contrainte ; on vérifie maintenant la valeur.
+    // (a) PROMOTION : θ > 0 ⇒ poids STRICTEMENT au-dessus du plancher.
+    //     C'est la règle exacte du pipeline (seules les parties positives sont
+    //     normalisées) ; elle est vérifiée ici sur le critère poussé.
+    expect(rPertinent['jockey']!, greaterThan(kPlancher['jockey']!),
+        reason: 'θ > 0 doit donner un poids STRICTEMENT au-dessus du plancher '
+            'individuel : la contribution positive est conservée dans la '
+            'normalisation. Obtenu : ${rPertinent['jockey']}');
+
+    // (b) RÉTROGRADATION : θ < 0 ⇒ contribution nulle ⇒ le poids ne peut pas
+    //     rester au niveau du θ > 0. (Il n'est PAS forcément au plancher —
+    //     redistribution collective — et T7e le mesure.)
+    expect(rAnti['jockey']!, lessThan(rPertinent['jockey']!),
+        reason: 'θ négatif ⇒ partie positive nulle ⇒ poids strictement '
+            'inférieur à celui du θ positif. Obtenu : '
+            '${rAnti['jockey']} vs ${rPertinent['jockey']}');
+
+    // (c) RETOUR : réversibilité STRICTE — même θ ⇒ même poids, au bit près.
+    expect(rRetour['jockey']!, closeTo(rPertinent['jockey']!, 1e-15),
+        reason: 'le pipeline θ → poids est une fonction DÉTERMINISTE de θ : '
+            'le retour au même θ doit redonner le même poids. Obtenu : '
+            '${rRetour['jockey']} vs ${rPertinent['jockey']}');
+
+    // (d) θ nul ⇒ aucune contribution ⇒ même poids qu'un θ négatif, puisque
+    //     `poidsPositifsNormalises` ramène les deux à 0.
+    expect(rZero['jockey']!, closeTo(rAnti['jockey']!, 1e-15),
+        reason: 'θ = 0 et θ < 0 sont ÉQUIVALENTS pour le pipeline (parties '
+            'positives seules) : les deux poids doivent coïncider. Obtenu : '
+            '${rZero['jockey']} vs ${rAnti['jockey']}');
+
+    // (e) MESURE NOMMÉE, pas supposée : le niveau d'un critère à contribution
+    //     nulle n'est PAS le plancher individuel. On l'imprime et on l'assortit
+    //     de la seule propriété toujours vraie : il respecte ses bornes.
+    final niveauSansContribution = rAnti['jockey']!;
+    // ignore: avoid_print
+    print('T7e niveau RÉEL d\'un critère enrichi SANS contribution = '
+        '${_f(niveauSansContribution)} (plancher individuel '
+        '${kPlancher['jockey']} ⇒ '
+        '${niveauSansContribution > kPlancher['jockey']! + 1e-12 ? "AU-DESSUS par redistribution collective" : "AU plancher"} )');
+    expect(niveauSansContribution,
+        greaterThanOrEqualTo(kPlancher['jockey']! - 1e-9),
+        reason: 'la borne basse individuelle ne doit jamais être franchie');
+    expect(niveauSansContribution, lessThanOrEqualTo(kPlafond['jockey']! + 1e-9),
+        reason: 'la borne haute individuelle ne doit jamais être franchie');
+
+    // (f) La projection tient le contrat COMPLET dans les trois régimes : la
+    //     réversibilité n'a pas été obtenue en violant C1→C6.
+    for (final MapEntry<String, Map<String, double>> e
+        in <String, Map<String, double>>{
+      'R1 pertinent': rPertinent,
+      'R2 anti-pertinent': rAnti,
+      'R3 retour': rRetour,
+      'R4 sans contribution': rZero,
+    }.entries) {
+      final viol = _verifierContrat(e.value);
+      expect(viol, isEmpty,
+          reason: '${e.key} doit satisfaire le contrat C1→C6 : $viol');
+    }
+
+    // (g) PROTECTIONS — les constantes protégées restent intactes, vérifiées
+    //     par leur VALEUR (pas par le nom d'une variable interne).
     final modele =
         File('lib/services/ia_memory_models.dart').readAsStringSync();
     expect(modele.contains('kPartEnrichieMin = 0.18'), isTrue,
@@ -905,17 +1011,22 @@ void main() {
         reason: 'plafond collectif enrichi 0,40 absent du modèle');
     expect(IaPoidsAdaptatifs.kPartEnrichieMin, 0.18);
     expect(IaPoidsAdaptatifs.kPartEnrichieMax, 0.40);
+    // La base de départ doit rester à Σ = 1,26 (aucune valeur initiale touchée).
+    expect(kCles.fold<double>(0.0, (x, k) => x + kDefaut[k]!), closeTo(1.26, 1e-12));
+    expect(base['jockey']!, greaterThanOrEqualTo(kPlancher['jockey']! - 1e-9));
     // ignore: avoid_print
-    print('T7d protections : lrBase 0,08 intact · momentum intact · '
-        'collectif 0,18/0,40 intact');
+    print('T7f protections : collectif 0,18/0,40 intact · Σ kDefaut = 1,26 '
+        'intact · ρ/échelle V6 vérifiés en T6');
   });
 
   t8();
 }
 
-extension<T> on T {
-  R let<R>(R Function(T) f) => f(this);
-}
+// ★ L'extension `let` a été SUPPRIMÉE (chantier 56) : son unique appelant était
+//   l'ancien T7, réancré sur V6. La conserver produisait un `unused_element`
+//   dans `flutter analyze` — et un code mort dans un harnais de preuve se
+//   transforme tôt ou tard en piège. La supprimer ne retire aucune couverture :
+//   elle n'était pas une mesure, seulement une commodité d'écriture.
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  T8 — §6 : COHÉRENCE D'ÉCHELLE DES CHEMINS DE PRODUCTION APRÈS §1
