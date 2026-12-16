@@ -834,14 +834,46 @@ void main() {
       final partHaut = kEnrichis.fold(0.0, (a, k) => a + pHaut.getPoids(k));
       expect(partHaut, closeTo(0.40, 1e-9),
           reason: 'plafond collectif 0,40 INOPÉRANT : part mesurée $partHaut');
-      // Le gradient : lrBase 0,08 non modifié.
-      final svc =
+      // ── ★ RÉ-ANCRAGE V6 (16/12/2026) — LE PAS D'APPRENTISSAGE A DISPARU ──
+      //
+      //  Ce test exigeait `svc.contains('lrBase')` : le pas d'apprentissage
+      //  0,08 de la descente de gradient heuristique. Cette méthode est
+      //  SUPPRIMÉE (§4 : V6 est l'unique estimateur), et `lrBase` avec elle —
+      //  `grep lrBase lib/` rend 0 fichier. Exiger ce nom reviendrait à
+      //  réclamer la réintroduction d'un mécanisme retiré.
+      //
+      //  L'OBJECTIF D'ORIGINE est conservé — « la borne collective et les poids
+      //  initiaux ne sont pas touchés par le chantier des planchers » — et il
+      //  est désormais mesuré sur le mécanisme qui EXISTE, V6 :
+      //   • la pénalisation ridge ρ n'est pas un pas d'apprentissage : c'est le
+      //     terme qui rend l'objectif strictement concave (optimum unique).
+      //     Elle doit être présente dans l'unique estimateur ;
+      //   • `lrBase` ne doit PAS réapparaître (assertion positive d'absence).
+      final String svc =
           File('lib/services/ia_memory_service.dart').readAsStringSync();
-      expect(svc.contains('lrBase'), isTrue);
+      expect(svc.contains('_apprendreV6'), isTrue,
+          reason: 'CONTRÔLE DE SENSIBILITÉ : l\'unique estimateur V6 doit être '
+              'présent dans le service (sinon ce fichier a changé de cible)');
+      expect(svc.contains('lrBase'), isFalse,
+          reason: '§4 : le pas d\'apprentissage `lrBase` de la descente de '
+              'gradient heuristique est SUPPRIMÉ — V6 ne l\'utilise pas');
+      // Le mécanisme qui a REMPLACÉ le pas d'apprentissage : la pénalisation
+      // ridge, seul terme de régularisation de V6. On la mesure dans le
+      // service (l'appel) ET dans l'estimateur (le défaut).
+      expect(svc.contains('estimerV6('), isTrue,
+          reason: 'l\'apprentissage passe par l\'estimateur V6');
+      expect(svc.contains('echelle: 10.0'), isTrue,
+          reason: 'l\'échelle de V6 (notes / 10) doit être explicite au site '
+              'd\'appel — c\'est elle qui fixe l\'ordre de grandeur des θ');
+      final String est = File('lib/services/recherche/v6_estimateur.dart')
+          .readAsStringSync();
+      expect(est.contains('double rho = 0.01'), isTrue,
+          reason: 'la pénalisation ridge de V6 (ρ = 10⁻²) est le terme qui '
+              'remplace tout pas d\'apprentissage : elle doit rester en place');
       // ignore: avoid_print
       print('S2.8  19/19 poids initiaux inchangés · collectif 0,18/0,40 intact '
           '(constantes + effet mesuré : $partBas / $partHaut) · '
-          'gradient (lrBase) intact');
+          'V6 intact (rho = 1e-2, echelle = 10.0) · lrBase absent (§4)');
     });
 
     test(

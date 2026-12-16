@@ -446,6 +446,20 @@ void main() {
       final avant = _Compteurs.lire();
       debugPrint('[A-2] AVANT  $avant');
 
+      // ★ §6.3 (16/12/2026) — CADENCE HEBDOMADAIRE DUE, SANS TOUCHER LA GARDE.
+      //
+      //  `_apprendreV6` refuse une réestimation si moins de 7 jours séparent
+      //  deux estimations (`kCadenceReestimationV6`). Ce test mesure un
+      //  CONTRÔLE POSITIF : il doit prouver que le montage SAIT apprendre,
+      //  donc qu'un apprentissage réellement consommé consigne une entrée de
+      //  journal. Sans déclarer la cadence due, `deltaJournal` resterait à 0 —
+      //  non pas parce que le montage n'apprend pas, mais parce que la cadence
+      //  l'interdit, et A-1 ne prouverait plus rien par contraste.
+      //  La garde n'est PAS modifiée : on déclare seulement l'échéance due via
+      //  la méthode `@visibleForTesting` prévue à cet effet, et uniquement ici
+      //  (contournement nommé, local, documenté).
+      IaMemoryService.instance.forcerCadenceV6PourTest();
+
       // L'enregistrement d'un résultat NOUVEAU est exactement ce que le
       // chemin A fait à la ligne 1766 après une récupération réussie.
       final ecrit = await IaMemoryService.instance.enregistrerResultat(
@@ -465,6 +479,11 @@ void main() {
       expect(apres.deltaJournal(avant), greaterThan(0),
           reason: 'CONTRÔLE POSITIF : un apprentissage doit réellement être '
               'consigné. Si ce test échouait, A-1 ne prouverait rien');
+      // §4 — l'apprentissage consigné est celui de V6, l'unique estimateur.
+      expect(apres.nouvellesMethodes(avant).contains('v6'), isTrue,
+          reason: '§4 : l\'apprentissage de production est V6 — la méthode '
+              'consignée doit être "v6" (mesuré : '
+              '${apres.nouvellesMethodes(avant)})');
 
       // Un SECOND enregistrement de la même arrivée ne doit rien réapprendre.
       final avant2 = _Compteurs.lire();
@@ -630,17 +649,37 @@ void main() {
               '`analyseJourneeComplete` doit réellement consigner');
       final methodes = apres.nouvellesMethodes(avant);
       expect(methodes, isNotEmpty);
-      // ★ MESURE DÉCISIVE : le GRADIENT, pas seulement les règles de base.
-      //   Présence de `scoresCriteres` sur l'historique ⇒ `avecScores >= 3`
-      //   ⇒ le gradient s'exécute au lieu de déléguer (l.3864-3871).
-      expect(methodes.contains('gradient'), isTrue,
+      // ★ RÉ-ANCRAGE V6 (16/12/2026) — LE LIBELLÉ DE MÉTHODE EST « v6 ».
+      //
+      //  Ce test exigeait `methodes.contains('gradient')`. La descente de
+      //  gradient heuristique est SUPPRIMÉE (§4 : V6 est l'unique estimateur)
+      //  et V6 consigne `methode: 'v6'` (ia_memory_service.dart:5430). Le
+      //  libellé « gradient » n'existe donc plus, et l'exiger reviendrait à
+      //  réclamer la réintroduction du mécanisme retiré.
+      //
+      //  L'OBJECTIF D'ORIGINE est conservé intégralement — et même renforcé :
+      //  il ne s'agissait pas de vérifier un mot, mais de PROUVER que la
+      //  branche a exécuté la VRAIE estimation (et non un repli), et qu'elle
+      //  l'a fait EXACTEMENT UNE FOIS. On mesure donc :
+      //   1. la méthode consignée est « v6 » ;
+      //   2. aucun libellé d'apprentissage supprimé n'apparaît ;
+      //   3. une seule estimation par exécution ;
+      //   4. l'estimation est réelle : le diagnostic V6 est publié et
+      //      nbMisesAJour a bougé (contrôlé au point 3 ci-dessous).
+      expect(methodes.contains('v6'), isTrue,
           reason: 'MESURÉ : méthodes consignées = $methodes. La présence de '
-              '"gradient" prouve que la branche a exécuté le VRAI gradient '
-              '— "regles" seul signifierait que le seuil `avecScores >= 3` '
-              'n\'était pas atteint et n\'établirait rien sur le gradient');
-      expect(methodes.where((m) => m == 'gradient').length, 1,
-          reason: 'EXACTEMENT UN apprentissage par gradient par exécution : '
-              'un second déclenchement serait un double apprentissage');
+              '"v6" prouve que la branche a exécuté la VRAIE estimation V6 — '
+              'sans elle, aucune estimation n\'aurait été consignée');
+      expect(methodes.where((m) => m == 'v6').length, 1,
+          reason: 'EXACTEMENT UNE estimation V6 par exécution : un second '
+              'déclenchement serait un double apprentissage');
+      // §4 — assertion positive d'absence : aucun libellé des mécanismes
+      // supprimés ne doit réapparaître dans le journal.
+      for (final String nom in <String>['gradient', 'discipline']) {
+        expect(methodes.contains(nom), isFalse,
+            reason: '§4 : le mécanisme « $nom » est SUPPRIMÉ — aucun libellé '
+                'de méthode ne doit le mentionner (mesuré : $methodes)');
+      }
 
       // ── 3. ÉVOLUTION DES COMPTEURS DE PRODUCTION ──────────────────────
       expect(apres.deltaMisesAJour(avant), greaterThan(0),

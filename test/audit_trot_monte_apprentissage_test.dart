@@ -175,8 +175,8 @@ void main() {
               'Si la clé apparaît ici, le seuil a bougé.');
     });
 
-    test('H1-b — AU seuil : la clé trot_monte est créée, valeurs MESURÉES',
-        () async {
+    test('H1-b — AU seuil : la spécificité du trot monté est SERVIE, sans table '
+        'apprise (V6)', () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -193,30 +193,63 @@ void main() {
       final ppd = svc.poids.poidsParDiscipline;
       // ignore: avoid_print
       print('[H1-b] appris=$appris keys=${ppd.keys.toList()}');
-      if (ppd.containsKey('trot_monte')) {
-        final m = ppd['trot_monte']!;
-        // ignore: avoid_print
-        print('[H1-b] trot_monte somme=${m.values.fold(0.0, (a, b) => a + b)}'
-            ' forme=${m['forme']}');
-      }
       // ignore: avoid_print
       print('[H1-b] disciplinesApprises=${svc.disciplinesApprises}');
 
       expect(appris, isTrue);
-      expect(ppd.containsKey('trot_monte'), isTrue,
-          reason: 'H1-b MESURÉ : 9 >= 5 et les scores « mauvais » existent '
-              '(partants 6-8 hors top5) ⇒ la clé est écrite.');
-      expect(svc.disciplinesApprises, contains('trot_monte'));
 
-      // La sortie de `clampDiscipline` est normalisée : somme = 1,0.
-      final m = ppd['trot_monte']!;
-      expect(m.values.fold(0.0, (a, b) => a + b), closeTo(1.0, 1e-9),
-          reason: 'H1-b : clampDiscipline normalise en sortie.');
-      expect(m.length, equals(19),
-          reason: 'H1-b : les 19 critères sont présents (compléteur).');
+      // ★ RÉ-ANCRAGE V6 (16/12/2026) — L'APPRENTISSAGE PAR DISCIPLINE EST
+      //   SUPPRIMÉ (§4 : V6 est l'unique estimateur). Aucune table de
+      //   discipline n'est donc créée, à AUCUN seuil : le seuil `nbDisc < 5`
+      //   appartenait à `_apprendreParDiscipline`, méthode retirée.
+      //
+      //   L'OBJECTIF D'ORIGINE de H1-b était : « la spécificité du trot monté
+      //   est RÉELLEMENT SERVIE (et non simplement déclarée) ». Il est
+      //   conservé — et il est désormais mesuré sur le mécanisme qui sert la
+      //   spécificité : la RÉSOLUTION DE DISCIPLINE du chemin consommateur.
+      //   1) §4 : aucune table n'est apprise, même au-delà de l'ancien seuil ;
+      expect(ppd, isEmpty,
+          reason: '§4 : `_apprendreParDiscipline` est SUPPRIMÉ — aucune clé '
+              'de discipline ne doit apparaître, quel que soit l\'effectif');
+      expect(svc.disciplinesApprises, isEmpty,
+          reason: '§4 : `disciplinesApprises` doit rester vide');
+      //   2) la spécificité « Monté » est bien résolue vers `trot_monte` :
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Monté'), 'trot_monte',
+          reason: 'la résolution de discipline du chemin consommateur doit '
+              'reconnaître « Monté » comme trot monté');
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Trot Monté'), 'trot_monte',
+          reason: '« Trot Monté » doit aussi être résolu en trot monté');
+      //   3) le chemin consommateur rend 19 poids UTILISABLES pour le monté —
+      //      c'est le contrat de service, et il doit sommer à 1.
+      final servi = svc.poidsEffectifsPour('Monté');
+      // ignore: avoid_print
+      print('[H1-b] poidsEffectifsPour("Monté") : ${servi.length} clés · Σ = '
+          '${servi.values.fold(0.0, (a, b) => a + b)}');
+      expect(servi.length, equals(19),
+          reason: 'les 19 critères doivent être servis pour le trot monté');
+      expect(servi.values.fold(0.0, (double a, double b) => a + b),
+          closeTo(1.0, 1e-9),
+          reason: 'le tableau servi doit sommer à 1 (contrat C1)');
+      for (final String k in servi.keys) {
+        expect(servi[k]!.isFinite, isTrue, reason: '$k doit être fini');
+        expect(servi[k]!, greaterThanOrEqualTo(0.0),
+            reason: '$k doit être positif ou nul (C5)');
+      }
+      //   4) et l'historique MONTÉ a réellement nourri l'estimation V6 : le
+      //      diagnostic doit exister et le compteur avoir bougé — sans cela
+      //      l'enregistrement n'aurait rien appris du tout.
+      expect(svc.poids.dernierDiagnosticV6, isNotNull,
+          reason: 'V6 doit publier son diagnostic après une estimation');
+      final dv6 = svc.poids.dernierDiagnosticV6!;
+      expect(dv6.nbCourses, greaterThan(0),
+          reason: 'le corpus d\'estimation V6 doit être non vide');
+      expect(dv6.criteres.length, equals(19),
+          reason: 'le diagnostic V6 doit porter sur les 19 critères');
+      expect(dv6.sommePoidsApres, closeTo(1.0, 1e-9),
+          reason: 'les poids projetés doivent sommer à 1');
     });
 
-    test('H1-c — apprentissage du monté ne crée PAS trot_attele', () async {
+    test('H1-c — le monté ne produit PAS de table trot_attele (V6)', () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
         historique: List<IaPronostic>.generate(
@@ -230,11 +263,22 @@ void main() {
         arriveeReelle: const <int>[1, 2, 3],
       );
 
+      // ★ RÉ-ANCRAGE V6 — l'OBJECTIF est conservé : « la spécificité du monté
+      //   ne DÉBORDE pas sur l'attelé ». Ce qui change est le lieu de la
+      //   mesure : il n'y a plus de table apprise (§4), donc on mesure la
+      //   RÉSOLUTION de discipline du chemin consommateur, qui est ce qui
+      //   sépare réellement les deux.
       final ppd = svc.poids.poidsParDiscipline;
-      expect(ppd.containsKey('trot_monte'), isTrue);
+      expect(ppd, isEmpty,
+          reason: '§4 : aucune table de discipline ne doit être apprise');
       expect(ppd.containsKey('trot_attele'), isFalse,
-          reason: 'H1-c MESURÉ : l\'attelé n\'est jamais cité par ces '
-              'pronostics, donc aucune clé n\'est créée pour lui.');
+          reason: 'H1-c : aucune clé `trot_attele` ne doit exister');
+      // La résolution SÉPARE les deux disciplines : c'est le verrou.
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Monté'), 'trot_monte');
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Attelé'), 'trot_attele');
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Monté'),
+          isNot(IaPoidsAdaptatifs.normaliseDiscipline('Attelé')),
+          reason: 'les deux disciplines doivent être RÉSOLUES distinctement');
 
       // Et « Attelé » continue de recevoir les champs d'instance.
       final serviAttele = svc.poidsEffectifsPour('Attelé');
@@ -243,11 +287,14 @@ void main() {
     });
 
     test(
-        'H1-d — le trot monté est DISTINCT du trot attelé : deux apprentissages coexistent',
-        () async {
-      // Deux historiques séparés, deux disciplines : on vérifie que les deux
-      // clés coexistent sans s'écraser — c'est la propriété qui rend le
-      // « trot monté » réellement spécifique.
+        'H1-d — le trot monté est DISTINCT du trot attelé : la résolution ne '
+        'confond pas les deux', () async {
+      // ★ RÉ-ANCRAGE V6 — l'OBJECTIF d'origine était : « les deux disciplines
+      //   ne S'ÉCRASENT pas ». Avec la suppression de `_apprendreParDiscipline`
+      //   (§4), il n'y a plus deux tables à comparer : le lieu où la
+      //   distinction opère est la RÉSOLUTION de discipline. On le mesure
+      //   donc là, sur un historique MIXTE (8 monté + 8 attelé), et on ajoute
+      //   l'absence de table comme verrou positif.
       final jour = DateTime(2026, 11, 20);
 
       // Historique MIXTE : 8 monté + 8 attelé. La cible est en Monté.
@@ -262,23 +309,44 @@ void main() {
       ));
 
       final svc = await _serviceIsole();
-      await svc.enregistrerResultat(
+      final appris = await svc.enregistrerResultat(
         courseKey: _courseKey(9, jour),
         arriveeReelle: const <int>[1, 2, 3],
       );
 
       final ppd = svc.poids.poidsParDiscipline;
       // ignore: avoid_print
-      print('[H1-d] keys=${ppd.keys.toList()}');
-      expect(ppd.containsKey('trot_monte'), isTrue,
-          reason:
-              'H1-d : le monté est appris (appel ciblé sur sa discipline).');
-      // L'attelé n'est appris que si `_apprendreParDiscipline` est appelé avec
-      // SA discipline. Ici l'appel porte sur « Monté » : l'attelé ne doit donc
-      // PAS être écrit par cet appel.
-      expect(ppd.containsKey('trot_attele'), isFalse,
-          reason: 'H1-d MESURÉ : un appel par discipline n\'écrit QUE la '
-              'discipline appelée — pas de contamination.');
+      print('[H1-d] appris=$appris keys=${ppd.keys.toList()}');
+      expect(appris, isTrue,
+          reason: 'le résultat doit être accepté sur un historique mixte');
+
+      // 1) §4 — aucune table apprise, donc aucune confusion possible :
+      expect(ppd, isEmpty,
+          reason: '§4 : `_apprendreParDiscipline` est SUPPRIMÉ — avec un '
+              'historique MIXTE de 17 courses, aucune clé ne doit apparaître');
+
+      // 2) la distinction opère à la RÉSOLUTION — c'est désormais le seul
+      //    endroit où le « trot monté » est spécifique :
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Monté'), 'trot_monte');
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Attelé'), 'trot_attele');
+      expect(IaPoidsAdaptatifs.normaliseDiscipline('Trot Monté'),
+          isNot(IaPoidsAdaptatifs.normaliseDiscipline('Trot Attelé')),
+          reason: 'H1-d : la résolution ne doit JAMAIS confondre les deux');
+
+      // 3) l'estimation V6 a bien eu lieu sur le corpus MIXTE, et les poids
+      //    servis restent valides pour chacun des deux consommateurs :
+      final dv6 = svc.poids.dernierDiagnosticV6;
+      expect(dv6, isNotNull, reason: 'V6 doit publier son diagnostic');
+      expect(dv6!.nbCourses, greaterThanOrEqualTo(12),
+          reason: 'le corpus MIXTE doit être réellement consommé par V6');
+      for (final String disc in <String>['Monté', 'Attelé']) {
+        final servi = svc.poidsEffectifsPour(disc);
+        expect(servi.length, equals(19),
+            reason: 'les 19 critères doivent être servis pour « $disc »');
+        expect(servi.values.fold(0.0, (double a, double b) => a + b),
+            closeTo(1.0, 1e-9),
+            reason: 'le tableau servi pour « $disc » doit sommer à 1');
+      }
     });
   });
 
@@ -488,7 +556,8 @@ void main() {
     });
 
     test(
-        'X4 — l\'apprentissage par discipline produit une entrée de journal TRAÇABLE',
+        'X4 — l\'apprentissage produit une entrée de journal TRAÇABLE, '
+        'méthode « v6 » (le libellé « discipline_gradient » est supprimé)',
         () async {
       final jour = DateTime(2026, 11, 20);
       SharedPreferences.setMockInitialValues(_prefs(
@@ -510,17 +579,45 @@ void main() {
             'nb=${e.nbCoursesAnalysees} avant=${e.avant.length} apres=${e.apres.length}');
       }
 
-      final discEntrees =
-          entrees.where((e) => e.methode == 'discipline_gradient').toList();
-      expect(discEntrees, isNotEmpty,
-          reason: 'X4 MESURÉ : une entrée « discipline_gradient » est produite '
-              'quand les seuils sont franchis.');
-      final e = discEntrees.first;
-      expect(e.discipline, isNotEmpty);
+      // ★ RÉ-ANCRAGE V6 (16/12/2026) — L'OBJECTIF EST CONSERVÉ : « une entrée
+      //   de journal TRAÇABLE, avec les poids avant/après sur les 19 critères ».
+      //   Ce qui change est le LIBELLÉ : `_apprendreParDiscipline` est SUPPRIMÉ
+      //   (§4), le libellé `'discipline_gradient'` n'existe plus, et
+      //   l'unique estimation de production consigne `methode: 'v6'`
+      //   (ia_memory_service.dart:5430). Exiger l'ancien libellé reviendrait à
+      //   réclamer la réintroduction du mécanisme retiré.
+      //
+      //   ⚠️ Le champ `discipline` de l'entrée V6 est vide par construction
+      //      (l'estimation est GLOBALE) : c'est le fait à constater, pas une
+      //      régression. On ne l'assert donc plus non vide — on assert qu'il
+      //      est VIDE, ce qui est le contrat §4.
+      final v6Entrees = entrees.where((e) => e.methode == 'v6').toList();
+      expect(v6Entrees, isNotEmpty,
+          reason: 'X4 MESURÉ : une entrée « v6 » est produite par '
+              'l\'estimation de production');
+      final e = v6Entrees.first;
+      expect(e.discipline, isEmpty,
+          reason: '§4 : l\'estimation V6 est GLOBALE — le champ discipline '
+              'd\'une entrée « v6 » doit être vide');
       expect(e.avant, isNotEmpty, reason: 'les poids AVANT sont tracés');
       expect(e.apres, isNotEmpty, reason: 'les poids APRÈS sont tracés');
       expect(e.avant.length, equals(19));
       expect(e.apres.length, equals(19));
+      // Un diagnostic V6 structuré doit accompagner l'entrée : c'est ce qui
+      // remplace la trace du gradient supprimé.
+      expect(e.diagnosticV6, isNotNull,
+          reason: 'l\'entrée V6 doit porter un diagnostic structuré, sinon la '
+              'traçabilité perdue avec le gradient ne serait pas remplacée');
+      expect(e.diagnosticV6!.criteres.length, equals(19),
+          reason: 'le diagnostic doit couvrir les 19 critères');
+      expect(e.diagnosticV6!.sommePoidsApres, closeTo(1.0, 1e-9),
+          reason: 'les poids APRÈS doivent sommer à 1');
+      // §4 — assertion positive d'absence : l'ancien libellé ne doit pas
+      // réapparaître dans le journal.
+      expect(entrees.where((x) => x.methode == 'discipline_gradient'),
+          isEmpty,
+          reason: '§4 : le libellé « discipline_gradient » est SUPPRIMÉ avec '
+              '`_apprendreParDiscipline` — il ne doit plus être consigné');
     });
 
     test(
