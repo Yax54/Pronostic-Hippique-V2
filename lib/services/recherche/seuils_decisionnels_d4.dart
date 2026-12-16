@@ -83,16 +83,43 @@ const bool kD4QuarteAEffetDecisionnel = false;
 
 /// ★ INTERRUPTEUR DE DÉPLOIEMENT DES SEPT SEUILS D4.
 ///
-/// `false` (état actuel) : la cascade historique (`SeuilsConfianceAdaptatifs`)
-/// reste la référence décisionnelle. Les probabilités de ce module sont
-/// CALCULÉES, TESTÉES et DISPONIBLES, mais ne décident de rien.
+/// `false` : la cascade historique (`SeuilsConfianceAdaptatifs`) reste la
+/// référence décisionnelle. Les probabilités de ce module sont CALCULÉES,
+/// TESTÉES, DISPONIBLES et BRANCHÉES au score brut V6 (§2), mais ne décident
+/// pas des paris réels.
 ///
-/// `true` : les sept seuils D4 décident. Ce basculement doit être accompagné
-/// d'une validation prospective sur corpus réel ; il n'est PAS réalisé ici.
+/// ★★ CET ÉTAT N'EST PLUS UNE POSITION DE PRINCIPE : IL EST MESURÉ. ★★
+///
+/// La condition d'activation — « validation prospective sur corpus réel » —
+/// a été RÉALISÉE sur les 2 534 courses du corpus, coupe chronologique au
+/// jour 48 (la même que §8.2 / g45), grandeur décisionnelle = score brut V6
+/// avec β = 0,0871. Script et journal :
+///     `outils/validation_d4_20261216/valid_d4_seuils.py` · `valid_d4.log`
+///
+/// Résultats du bloc d'ÉVALUATION (celui qui compte : l'apprentissage ne
+/// prouve rien sur des données déjà vues) :
+///
+///     Simple Gagnant ... 248 décisions · réussite 29,0 % · rendement 78,8 %
+///     Gagnant+Placé .... 246 décisions · réussite 56,9 % · rendement 85,3 %
+///     Simple Placé .....  21 décisions · réussite 76,2 % · rendement 98,8 %
+///
+/// Ce que cela dit, sans embellissement : la CALIBRATION est juste (décider
+/// au-dessus de 30 % produit ~29 %, au-dessus de 50 % produit ~76 %), mais la
+/// SÉLECTION ne couvre pas la mise — tous les rendements sont sous 100 %.
+///
+/// Deux composantes de la condition sont authentiquement INDISPONIBLES, et
+/// elles sont nommées plutôt que fabriquées (voir `activation_seuils_d4.dart`) :
+///   · Couplé Gagnant et Tiercé ne sont PAS mesurables : le corpus ne conserve
+///     aucun ordre d'arrivée (`div` = SG + SP seulement) ;
+///   · la prospective elle-même : aucune arrivée postérieure au 16/12/2026
+///     n'est connue au moment de la mesure.
 ///
 /// ⚠️ Ce drapeau ne désactive AUCUNE protection : il choisit laquelle de deux
 ///    règles EXISTANTES s'applique. Le mettre à `true` ne supprime ni le
 ///    plancher d'effectif du §8.4, ni la conservation du dernier état valide.
+///    Ce n'est donc pas une « intégration à moitié faite » : c'est une
+///    décision d'exploitation dont la condition est vérifiée et dont le motif
+///    d'attente est sourcé.
 const bool kSeuilsD4Actifs = false;
 
 // ───────────────────────────────────────────────────────────────────────────

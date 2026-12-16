@@ -1,0 +1,57 @@
+{
+  "_lisez_moi": "§4 — validation chronologique des seuils D4 sur corpus réel. Coupe jour 48 (réutilisée de §8.2/g45). Grandeur = score brut V6 (Σw=1), β=0,0871. Le rendement moyen est un rapport brut officiel SG/SP. Couplé Gagnant et Tiercé NON mesurables : aucun ordre d arrivée dans le corpus.",
+  "corpus": "/home/user/recherche_math/corpus/extraits/jeu.json",
+  "nb_courses": 2534,
+  "jours": "0..71",
+  "coupe_chronologique": 48,
+  "beta": 0.0871,
+  "non_mesurable": [
+    "Couplé Gagnant",
+    "Tiercé"
+  ],
+  "motif_non_mesurable": "div ne contient que SG et SP ; aucun ordre d arrivée complet",
+  "mesures": [
+    {
+      "bloc": "apprentissage",
+      "type": "Simple Gagnant",
+      "decisions": 497,
+      "reussite_pct": 30.8,
+      "rendement_pct": 86.7
+    },
+    {
+      "bloc": "apprentissage",
+      "type": "Gagnant+Place",
+      "decisions": 491,
+      "reussite_pct": 55.0,
+      "rendement_pct": 84.4
+    },
+    {
+      "bloc": "apprentissage",
+      "type": "Simple Place",
+      "decisions": 51,
+      "reussite_pct": 68.6,
+      "rendement_pct": 85.1
+    },
+    {
+      "bloc": "evaluation",
+      "type": "Simple Gagnant",
+      "decisions": 248,
+      "reussite_pct": 29.0,
+      "rendement_pct": 78.8
+    },
+    {
+      "bloc": "evaluation",
+      "type": "Gagnant+Place",
+      "decisions": 246,
+      "reussite_pct": 56.9,
+      "rendement_pct": 85.3
+    },
+    {
+      "bloc": "evaluation",
+      "type": "Simple Place",
+      "decisions": 21,
+      "reussite_pct": 76.2,
+      "rendement_pct": 98.8
+    }
+  ]
+}
