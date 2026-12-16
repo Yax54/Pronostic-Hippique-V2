@@ -32,25 +32,30 @@ import 'package:pronostic_hippique/services/ia_user_prefs_service.dart';
 
 /// Faux TrackedCourse minimal pour `analyserDepuisParis` (duck-typing).
 ///
-/// ⚠️ NE PAS RETIRER `hippodrome`, `miseEngagee`, `heureDepart` — et le
-///    warning `unused_element_parameter` qui les vise est un FAUX POSITIF.
+/// ⚠️ NE PAS RETIRER `hippodrome`, `miseEngagee`, `heureDepart` — prouvé le
+///    15/12/2026 : les retirer fait ÉCHOUER le témoin « E7 — UserPrefs : après
+///    la restauration, le recalcul aboutit et il est persisté »
+///    (`Expected: {'Quinté+': 2}`, `Actual: {}`). L'objet est consommé
+///    DYNAMIQUEMENT — `analyserDepuisParis(<dynamic>[_FauxPari()])` — et un
+///    accès dynamique est INVISIBLE pour l'analyseur statique : le champ est
+///    réellement lu par le service, l'outil ne peut pas le voir.
 ///
-///    Prouvé le 15/12/2026 : les retirer fait ÉCHOUER le témoin
-///    « E7 — UserPrefs : après la restauration, le recalcul aboutit et il est
-///    persisté » (`Expected: {'Quinté+': 2}`, `Actual: {}`). La raison est que
-///    l'objet est consommé DYNAMIQUEMENT — `analyserDepuisParis(<dynamic>[
-///    _FauxPari()])` — et un accès dynamique est INVISIBLE pour l'analyseur
-///    statique. Le champ est donc réellement lu par le service, mais l'outil
-///    ne peut pas le voir.
-///    Ces trois paramètres sont restaurés et documentés : c'est un cas où
-///    faire taire l'analyseur casse le code.
+/// ★ RÉSOLUTION DES 3 AVERTISSEMENTS `unused_element_parameter` (16/12/2026)
+///   Les trois avertissements visaient ces TROIS CHAMPS en tant que
+///   PARAMÈTRES optionnels jamais renseignés — pas les champs eux-mêmes.
+///   Ils sont donc résolus SANS toucher aux champs : les valeurs par défaut
+///   passent du constructeur à l'initialiseur de champ. Les trois champs
+///   `hippodrome`, `miseEngagee`, `heureDepart` EXISTENT toujours et portent
+///   toujours leur valeur ; seul le canal par lequel elle est fournie change
+///   (plus de paramètre, donc plus d'avertissement légitime).
+///   ⚠️ `typePari` reste un PARAMÈTRE : il est, lui, réellement renseigné aux
+///   trois sites d'appel (`typePari: 'Quinté+'`).
 class _FauxPari {
-  _FauxPari({this.typePari = 'Simple Gagnant', this.hippodrome = 'Vincennes',
-      this.miseEngagee = 5.0, this.heureDepart});
+  _FauxPari({this.typePari = 'Simple Gagnant'});
   final String? typePari;
-  final String? hippodrome;
-  final double? miseEngagee;
-  final DateTime? heureDepart;
+  final String? hippodrome = 'Vincennes';
+  final double? miseEngagee = 5.0;
+  final DateTime? heureDepart = null;
 }
 
 void main() {

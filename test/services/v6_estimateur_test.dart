@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pronostic_hippique/services/recherche/v6_estimateur.dart';
 
@@ -214,8 +215,18 @@ void main() {
       final List<int> g = <int>[
         for (final dynamic v in j['gagnants'] as List<dynamic>) v as int,
       ];
-      // On verifie par le comportement : un theta au hasard doit donner un
-      // objectif STRICTEMENT inferieur a l'optimum trouve.
+      // ── RENFORCEMENT (16/12/2026) ─────────────────────────────────────────
+      // Ce test ANNONÇAIT « l'objectif croît à chaque itération » mais ne
+      // mesurait QUE `‖θ‖² > 0` et `converge`. Il déclarait par ailleurs une
+      // variable `normeLoin` calculée puis JAMAIS lue — d'où l'avertissement
+      // d'analyse statique `unused_local_variable` (v6_estimateur_test:227).
+      // Le remède ne consiste pas à supprimer la variable : il consiste à
+      // faire ce que le titre promet. On calcule donc la VRAIE valeur de
+      // l'objectif pénalisé en chaque point, avec une implémentation écrite
+      // ICI, INDÉPENDANTE de `_objectif` (privée dans la bibliothèque) — même
+      // définition que la vraisemblance conditionnelle Softmax moins la
+      // pénalisation ridge :  Σ_courses [ u_gagnant − log Σ_i exp(u_i) ]
+      // − ½ ρ ‖θ‖², avec u_i = θ·x_i / échelle.
       final ResultatV6 opt = estimerV6(n, g, rho: 1e-2);
       final ResultatV6 loin = estimerV6(
         n,
@@ -223,13 +234,82 @@ void main() {
         rho: 1e-2,
         iterationsMax: 1, // un seul pas depuis zero : objectif plus bas
       );
+
+      double objectif(List<double> theta) {
+        const double rho = 1e-2;
+        const double echelle = 10.0;
+        final int k = theta.length;
+        double v = 0.0;
+        for (int r = 0; r < n.length; r++) {
+          final List<List<double>> x = n[r];
+          final List<double> u = List<double>.filled(x.length, 0.0);
+          double mx = double.negativeInfinity;
+          for (int i = 0; i < x.length; i++) {
+            double s = 0.0;
+            for (int a = 0; a < k; a++) {
+              s += theta[a] * x[i][a] / echelle;
+            }
+            u[i] = s;
+            if (s > mx) mx = s;
+          }
+          double se = 0.0;
+          for (int i = 0; i < x.length; i++) {
+            se += math.exp(u[i] - mx);
+          }
+          v += u[g[r]] - (mx + math.log(se));
+        }
+        for (int a = 0; a < k; a++) {
+          v -= 0.5 * rho * theta[a] * theta[a];
+        }
+        return v;
+      }
+
+      final double objOpt = objectif(opt.theta);
+      final double objLoin = objectif(loin.theta);
+      debugPrint('[V6-D8] objectif optimum = $objOpt · 1 itération = $objLoin '
+          '· écart = ${objOpt - objLoin}');
+
+      // 1) L'optimum est un MAXIMUM STRICT — c'est la stricte concavité
+      //    (ρ > 0) qui le garantit, et c'est ce que le titre du test exige.
+      expect(objOpt, greaterThan(objLoin),
+          reason: 'CONCAVITÉ STRICTE : l\'objectif pénalisé en θ̂ doit être '
+              'STRICTEMENT supérieur à sa valeur après une seule itération');
+      // 2) Mesure CHIFFRÉE de l'écart, pour que le test échoue si la
+      //    progression devenait négligeable (ce qui signalerait une Newton
+      //    dégénérée) — un simple `greaterThan` ne le verrait pas.
+      expect(objOpt - objLoin, greaterThan(1e-6),
+          reason: 'la progression de l\'objectif doit être MESURABLE, pas '
+              'seulement positive');
+      // 3) Normes — MESURÉES, et l'inégalité attendue est celle de Newton
+      //    amorti AVEC ridge, pas une intuition.
       double normeOpt = 0.0;
       double normeLoin = 0.0;
       for (int a = 0; a < opt.theta.length; a++) {
         normeOpt += opt.theta[a] * opt.theta[a];
         normeLoin += loin.theta[a] * loin.theta[a];
       }
+      debugPrint('[V6-D8] ‖θ̂‖² = $normeOpt · ‖θ(1 pas)‖² = $normeLoin');
       expect(normeOpt, greaterThan(0.0));
+      // ⚠️ SENS DE L'INÉGALITÉ — CORRIGÉ APRÈS MESURE, PAS SUPPOSÉ.
+      //    J'avais d'abord écrit l'inverse (« le point d'arrivée est plus loin
+      //    de l'origine que le premier pas ») et le test est tombé :
+      //    ‖θ̂‖² = 0,8612380847550947 contre ‖θ(1 pas)‖² = 1,0987712662001723.
+      //    La raison est structurelle : depuis θ = 0, le premier pas de Newton
+      //    est GRAND (il place 0,789 sur un critère), puis les pas suivants,
+      //    sous l'effet de la pénalisation ridge, RAMÈNENT vers l'optimum
+      //    pénalisé (0,561 sur ce critère). L'optimum pénalisé d'un objectif
+      //    strictement concave existe et est unique — ce n'est pas le point le
+      //    plus éloigné du départ, c'est celui qui maximise l'objectif.
+      //    ⇒ Le premier pas DÉPASSE, l'optimum est plus court. C'est cette
+      //    inégalité-là qui est le contrat, et elle détecte une régression :
+      //    si la ridge disparaissait, l'optimum cesserait d'être plus court.
+      expect(normeLoin, greaterThan(normeOpt),
+          reason: 'Newton amorti depuis θ = 0 DÉPASSE l\'optimum pénalisé (la '
+              'ridge ramène ensuite θ vers ce dernier) : ‖θ(1 pas)‖² doit '
+              'donc être strictement supérieur à ‖θ̂‖²');
+      // Témoin croisé : la conclusion est cohérente avec l'objectif, qui est
+      // le critère qui décide réellement.
+      expect(objOpt, greaterThan(objLoin));
       expect(opt.converge, isTrue);
     });
 

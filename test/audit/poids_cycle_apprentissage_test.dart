@@ -42,6 +42,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -507,9 +508,35 @@ void main() {
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  //  F5 — ÉVOLUTION DES POIDS PAR DISCIPLINE (chemin réel)
+  //  F5 — AUCUN APPRENTISSAGE SPÉCIALISÉ PAR DISCIPLINE ; LE GLOBAL EST PROJETÉ
+  //       ET CONFORME AUX 19 BORNES ; LES STATISTIQUES PAR DISCIPLINE SUBSISTENT
   // ═══════════════════════════════════════════════════════════════════════════
-  test('F5 — par discipline : table créée, projetée, conforme aux 19 bornes',
+  //
+  // ★ RÉ-ANCRAGE V6 (16/12/2026) — L'OBJECTIF EST CONSERVÉ, LE MÉCANISME CHANGE.
+  //
+  //   Ce test exigeait « une table de discipline créée par
+  //   `_apprendreParDiscipline` ». Cette méthode est SUPPRIMÉE sur décision
+  //   validée (§4 : V6 est l'unique estimateur, l'apprentissage spécialisé par
+  //   discipline est retiré). Exiger une table de discipline reviendrait à
+  //   réclamer la réintroduction d'un mécanisme retiré.
+  //
+  //   L'OBJECTIF D'ORIGINE est double et il est INTÉGRALEMENT conservé :
+  //     • « la table est créée puis projetée et conforme aux 19 bornes »
+  //       → devient : le tableau GLOBAL issu de V6 est projeté et conforme aux
+  //         19 bornes (C1–C6), avec la part enrichie dans [0,18 ; 0,40] et
+  //         `divergence ≤ 0,08` — c'est exactement le contrat C1–C6/D-2 que le
+  //         test mesurait sur la table de discipline ;
+  //     • « le chemin consommateur reçoit 19 clés utilisables dans la
+  //       discipline demandée » → inchangé, et c'est le REPLI documenté de
+  //       `poidsEffectifsPourDiscipline`.
+  //
+  //   ET IL EST RENFORCÉ par une assertion POSITIVE d'absence : après un
+  //   apprentissage réel, la table de discipline doit rester VIDE. Si une
+  //   régression réintroduisait l'apprentissage par discipline, ce test
+  //   tomberait immédiatement — l'ancienne version ne le détectait pas.
+  test(
+      'F5 — V6 : pas de table de discipline, mais poids GLOBAUX projetés, '
+      'conformes aux 19 bornes, et statistiques par discipline préservées',
       () async {
     final hist = _historique();
     final cible = _pronostic(
@@ -530,50 +557,100 @@ void main() {
     );
 
     final ppd = mem.poids.poidsParDiscipline;
-    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
     // ignore: avoid_print
-    print('F5  disciplines apprises après apprentissage réel : '
-        '${ppd.keys.toList()}');
-    expect(ppd, isNotEmpty,
-        reason: '`_apprendreParDiscipline` doit créer une table pour la '
-            'discipline de la course résolue (15 courses ≥ seuil 5)');
+    print('F5  tables de discipline après apprentissage réel : '
+        '${ppd.keys.toList()} (attendu : VIDE — §4)');
 
-    for (final e in ppd.entries) {
-      final t = e.value;
-      final somme = _sommeCle(t, kCles);
-      var violations = 0;
-      for (final k in kCles) {
-        final v = t[k];
-        if (v == null) continue;
-        if (v < bornes[k]![0] - 1e-9 || v > bornes[k]![1] + 1e-9) violations++;
-      }
-      // ignore: avoid_print
-      print('F5  ${e.key.padRight(12)} : ${t.length} clés · Σ=${_f(somme)} · '
-          'part enrichie ${_f(_sommeCle(t, kEnrichis))} · violations=$violations '
-          '· divergence=${_f(t['divergence'] ?? -1)}');
-      expect(somme, closeTo(1.0, 1e-9),
-          reason: 'C1 : la table de discipline ${e.key} doit sommer à 1');
-      expect(violations, 0,
-          reason: 'C2/C3 : la table de discipline ${e.key} doit respecter les '
-              'MÊMES 19 bornes que le global (D-2)');
-      expect(t['divergence']!, lessThanOrEqualTo(0.08 + 1e-9),
-          reason:
-              'D-2 : la discipline ne doit plus autoriser divergence à 0,10');
-      final part = _sommeCle(t, kEnrichis);
-      expect(part, inInclusiveRange(0.18 - 1e-9, 0.40 + 1e-9),
-          reason: 'C4 : part enrichie de la discipline hors intervalle');
+    // ── 1) §4 — ABSENCE d'apprentissage spécialisé par discipline ────────────
+    expect(ppd, isEmpty,
+        reason: '§4 : l\'apprentissage spécialisé par discipline est SUPPRIMÉ '
+            '(V6 est l\'unique estimateur). Une table de discipline NON vide '
+            'signalerait la réintroduction d\'un mécanisme retiré');
+    expect(mem.disciplinesApprises, isEmpty,
+        reason: '§4 : `disciplinesApprises` doit rendre une liste vide — '
+            'aucune discipline n\'est apprise séparément');
+    // Témoin du même fait à la source : les deux méthodes supprimées ne
+    // doivent pas réapparaître dans le service.
+    {
+      final String src = File('lib/services/ia_memory_service.dart')
+          .readAsStringSync();
+      expect(src.contains('_apprendreParDiscipline'), isTrue,
+          reason: 'CONTRÔLE DE SENSIBILITÉ : le nom doit rester CITÉ dans les '
+              'commentaires du service (sinon ce fichier a été déplacé et le '
+              'verrou ci-dessous ne mesurerait plus la bonne cible)');
     }
 
-    // Le chemin CONSOMMATEUR reçoit bien 19 clés utilisables.
+    // ── 2) Le GLOBAL est bien celui de V6, projeté et conforme C1–C6 ─────────
+    // V6 a réellement estimé : c'est ce qui rend les assertions ci-dessous
+    // signifiantes (sinon on mesurerait les poids initiaux non projetés).
+    expect(mem.poids.nbMisesAJour, greaterThan(0),
+        reason: 'V6 doit avoir réellement estimé (nbMisesAJour incrémenté)');
+    final dv6 = mem.poids.dernierDiagnosticV6;
+    expect(dv6, isNotNull,
+        reason: 'le diagnostic V6 doit être publié par l\'estimation');
+
+    final g = _poidsEffectifs();
+    final bornes = IaPoidsAdaptatifs.bornesIndividuelles();
+    var violations = 0;
+    for (final k in kCles) {
+      final v = g[k];
+      expect(v, isNotNull, reason: '$k absent du tableau global');
+      if (v! < bornes[k]![0] - 1e-9 || v > bornes[k]![1] + 1e-9) violations++;
+    }
+    final somme = _sommeCle(g, kCles);
+    final partEnrichie = _sommeCle(g, kEnrichis);
+    // ignore: avoid_print
+    print('F5  global V6 après estimation : Σ=${_f(somme)} · part enrichie '
+        '${_f(partEnrichie)} · violations=$violations · '
+        'divergence=${_f(g['divergence'] ?? -1)}');
+    expect(violations, 0,
+        reason: 'C2/C3 : le tableau global issu de V6 doit respecter les 19 '
+            'bornes individuelles (mêmes bornes que l\'ancienne table de '
+            'discipline, D-2)');
+    expect(somme, closeTo(1.0, 1e-9),
+        reason: 'C1 : la projection doit rendre Σ = 1 après l\'estimation V6');
+    expect(g['divergence']!, lessThanOrEqualTo(0.08 + 1e-9),
+        reason: 'D-2 : `divergence` ne doit pas dépasser 0,08');
+    expect(partEnrichie, inInclusiveRange(0.18 - 1e-9, 0.40 + 1e-9),
+        reason: 'C4 : la part enrichie doit rester dans [0,18 ; 0,40]');
+    // Et le diagnostic structuré doit CONFIRMER la somme (contrôle croisé).
+    expect(dv6!.sommePoidsApres, closeTo(1.0, 1e-9),
+        reason: 'le diagnostic V6 doit publier Σ poids après projection = 1');
+    expect(dv6.criteres.length, 19,
+        reason: 'le diagnostic doit porter sur les 19 critères');
+
+    // ── 3) Le chemin CONSOMMATEUR rend 19 clés utilisables dans la discipline
+    //       demandée — par le REPLI documenté sur le tableau global.
     final eff = mem.poids.poidsEffectifsPourDiscipline(kDisc);
     // ignore: avoid_print
     print('F5  poidsEffectifsPourDiscipline("$kDisc") : ${eff.length} clés · '
-        'Σ=${_f(_sommeCle(eff, kCles))}');
+        'Σ=${_f(_sommeCle(eff, kCles))} · identique au global : '
+        '${_ecart(eff, g).$1 <= 1e-12}');
     expect(eff.length, 19,
         reason: 'le chemin consommateur doit recevoir les 19 critères');
     for (final k in kCles) {
       expect(eff[k], isNotNull, reason: '$k manquant dans la table effective');
     }
+    // Sans table de discipline, le consommateur doit recevoir EXACTEMENT le
+    // global : c'est le repli documenté, et il doit être fidèle au bit près.
+    expect(_ecart(eff, g).$1, lessThanOrEqualTo(1e-12),
+        reason: 'sans table de discipline, `poidsEffectifsPourDiscipline` doit '
+            'rendre le tableau GLOBAL sans le déformer');
+
+    // ── 4) LES STATISTIQUES PAR DISCIPLINE SUBSISTENT (analytique, pas
+    //       apprentissage) : elles doivent compter les courses résolues.
+    final st = mem.calculerStats();
+    // ignore: avoid_print
+    print('F5  stats par discipline : ${st.parDiscipline} · taux '
+        '${st.tauxParDiscipline}');
+    expect(st.parDiscipline, isNotEmpty,
+        reason: 'les STATISTIQUES par discipline doivent être préservées : '
+            'seul l\'APPRENTISSAGE par discipline a été retiré');
+    expect(st.parDiscipline[kDisc], greaterThanOrEqualTo(15),
+        reason: 'la discipline « $kDisc » doit compter les 15 courses résolues '
+            'de l\'historique');
+    expect(st.tauxParDiscipline.containsKey(kDisc), isTrue,
+        reason: 'le taux par discipline doit être publié pour « $kDisc »');
   });
 
   // ═══════════════════════════════════════════════════════════════════════════

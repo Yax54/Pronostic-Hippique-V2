@@ -445,15 +445,50 @@ class IaMemoryService extends ChangeNotifier {
   /// Bornée à 200 entrées. Ne modifie aucune décision : elle rend seulement
   /// visible ce qui, sinon, serait un remplacement silencieux.
   final List<String> _anomaliesProjection = <String>[];
-  // ★ BLOC 1 — `_dernierNumeroProjectionVu` SUPPRIMÉ : champ jamais lu
-  //   (aucune écriture, aucune lecture hors de sa déclaration). Le
-  //   diagnostic de projection se fait désormais par les compteurs
-  //   `_anomaliesProjection`, qui restent, et par les indicateurs
-  //   structurés du diagnostic V6 (saturation, effet de projection).
+
+  /// Numéro de la dernière projection avec anomalie DÉJÀ relayée.
+  ///
+  /// ★ §3 — RESTAURÉ LE 16/12/2026. Ce champ avait été supprimé au motif qu'il
+  ///   n'était « jamais lu » : c'était vrai APRÈS la suppression de
+  ///   `_apprendreParGradient`, qui portait le relais. Mais la conséquence
+  ///   n'était pas neutre : plus AUCUN chemin d'apprentissage ne relisait la
+  ///   trace de `IaPoidsAdaptatifs`, donc une valeur invalide écartée par la
+  ///   projection restait MUETTE côté service — exactement le défaut que §3
+  ///   interdit. Le relais est rétabli sur le chemin V6 (unique estimateur),
+  ///   ce qui rend le champ lu à nouveau. Aucun mécanisme d'apprentissage n'est
+  ///   réintroduit : seule la TRACE l'est.
+  int _dernierNumeroProjectionVu = 0;
 
   /// Anomalies de projection accumulées depuis le démarrage (diagnostic).
   List<String> get anomaliesProjection =>
       List<String>.unmodifiable(_anomaliesProjection);
+
+  /// §3 — relais de la trace de projection vers le service.
+  ///
+  /// À appeler après toute projection issue de l'apprentissage. Ne fait rien
+  /// tant qu'aucune anomalie nouvelle n'est apparue côté `IaPoidsAdaptatifs` ;
+  /// sinon recopie les anomalies nommées, borne la liste à 200 entrées et
+  /// l'écrit en debug. Ne modifie AUCUNE décision : c'est un diagnostic.
+  void _relayerAnomaliesProjection() {
+    if (IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie <=
+        _dernierNumeroProjectionVu) {
+      return;
+    }
+    _dernierNumeroProjectionVu =
+        IaPoidsAdaptatifs.dernierNumeroProjectionAvecAnomalie;
+    final List<String> anomalies =
+        List<String>.from(IaPoidsAdaptatifs.dernieresAnomaliesProjection);
+    if (anomalies.isEmpty) return;
+    _anomaliesProjection.addAll(anomalies);
+    if (_anomaliesProjection.length > 200) {
+      _anomaliesProjection.removeRange(0, _anomaliesProjection.length - 200);
+    }
+    if (kDebugMode) {
+      debugPrint('[IaMemory] ⚠️ APPRENTISSAGE — ${anomalies.length} valeur(s) '
+          'de poids invalide(s) écartée(s) par la projection : '
+          '${anomalies.join(' | ')}');
+    }
+  }
   bool _loaded = false;
   Completer<void>? _loadCompleter; // ★ v9.90 : évite le double chargement concurrent
 
@@ -5279,6 +5314,12 @@ class IaMemoryService extends ChangeNotifier {
       for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
     };
     final Map<String, double> projetes = IaPoidsAdaptatifs.projeter(brut);
+    // ★ §3 — RELAIS DE LA TRACE DE PROJECTION, rétabli sur le chemin V6.
+    //   La projection ramène au plancher toute valeur NaN / infinie / négative
+    //   (nécessaire pour que les scores restent calculables). Sans ce relais,
+    //   ce remplacement serait SILENCIEUX côté service. Le relais ne modifie
+    //   aucune décision : il recopie seulement les anomalies nommées.
+    _relayerAnomaliesProjection();
 
     // Vérification de la somme AVANT écriture : une somme ≠ 1 signale un bug
     // de projection, pas une variation d'apprentissage.
