@@ -165,9 +165,51 @@ double probabiliteInclusion(
 /// `nbPremieres` premières places sont occupées par des chevaux de [joues].
 ///
 /// C'est la grandeur du Bonus 4 sur 5 (au moins 4 des 5 premiers) et du
-/// Bonus 3 (au moins 3 des 4 premiers). Calcul par complément : on somme les
-/// N3 pour exactement r chevaux de [joues] classés, r de [minimumRequis] à
-/// min([joues].length, [nbPremieres]).
+/// Bonus 3 (au moins 3 des 4 premiers) — et, pour §8.2, du critère Tiercé de
+/// l'application (au moins 2 des 3 premiers) et du critère Quarté+ (au moins
+/// 3 des 4 premiers).
+///
+/// ★★ §8.2 (17/12/2026) — DÉFAUT DE FORMULE CORRIGÉ, MESURÉ ★★
+///
+/// La version précédente calculait
+///
+///     Σ_r  N3(r) × P(les k−r places restantes hors de [joues])
+///
+/// c'est-à-dire le produit de deux probabilités de Harville **traitées comme
+/// indépendantes**. ELLES NE LE SONT PAS : sous Harville, la probabilité des
+/// places suivantes est CONDITIONNELLE aux chevaux déjà classés (le
+/// dénominateur est la masse encore disponible `1 − Σ p[déjà classés]`).
+///
+/// MESURE de l'écart (`/home/user/s82/verif_n4b.py`, énumération exhaustive
+/// de tous les k-uplets ordonnés, comparée à la formule) :
+///
+///     p = [0,40 ; 0,25 ; 0,18 ; 0,10 ; 0,07], joués = {0,1,2}, k = 3, m = 2
+///        formule précédente : 0,46445136622042915
+///        énumération exacte : 0,9339404601068537
+///     p = [0,50 ; 0,30 ; 0,20], joués = {0}, k = 2, m = 1
+///        formule précédente : 0,25
+///        énumération exacte : 0,8392857142857143
+///
+/// Écart relatif ≈ 2× : la grandeur était fausse, pas imprécise.
+///
+/// ── LA FORMULE EXACTE, MAINTENANT EMPLOYÉE ───────────────────────────────
+///
+/// L'événement « au moins m des k premières places sont occupées par des
+/// chevaux de [joues] » est l'union DISJOINTE, sur r de m à min(|joues|, k),
+/// sur R ⊆ [joues] de taille r et sur O ⊆ hors-joués de taille k − r, des
+/// événements « l'ENSEMBLE R ∪ O occupe les k premières places ». Chacun de
+/// ces événements est un N2 (`probabiliteDesordre`), qui somme déjà les k!
+/// ordres exacts — donc AUCUNE hypothèse d'indépendance n'est faite.
+///
+/// Aucune restriction à 24 permutations : le nombre de termes est
+/// Σ_r C(|joues|, r) · C(|hors|, k − r), et CHAQUE terme somme les k!
+/// permutations de son ensemble. Pour k = 4 et 4 chevaux joués sur 18
+/// partants : 57 ensembles × 24 permutations = 1 368 ordres exacts, ce qui
+/// inclut bien les chevaux EXTÉRIEURS à la sélection (c'est le cas dès que
+/// r < k, et c'est précisément ce que le critère partiel autorise).
+///
+/// Vérifié contre l'énumération exhaustive de TOUS les k-uplets ordonnés sur
+/// 7 configurations : écart maximal 6,7·10⁻¹⁶ (erreur d'arrondi seule).
 double probabilitePartielle(
   List<double> p,
   List<int> joues, {
@@ -182,11 +224,25 @@ double probabilitePartielle(
   for (final int h in uniques) {
     if (h < 0 || h >= p.length) return 0.0;
   }
+  final Set<int> dansJoues = uniques.toSet();
+  final List<int> hors = <int>[
+    for (int i = 0; i < p.length; i++)
+      if (!dansJoues.contains(i)) i,
+  ];
   final int plafond = math.min(m, nbPremieres);
   double total = 0.0;
   for (int r = minimumRequis; r <= plafond; r++) {
-    total += probabiliteInclusion(p, uniques, nbPremieres: r) *
-        _probaResteHorsJoues(p, uniques, nbPremieres - r);
+    final int reste = nbPremieres - r;
+    if (reste > hors.length) continue; // aucun ensemble admissible
+    for (final List<int> dans in _sousEnsembles(uniques, r)) {
+      if (reste == 0) {
+        total += probabiliteDesordre(p, dans);
+        continue;
+      }
+      for (final List<int> dehors in _sousEnsembles(hors, reste)) {
+        total += probabiliteDesordre(p, <int>[...dans, ...dehors]);
+      }
+    }
   }
   return total.clamp(0.0, 1.0);
 }
@@ -263,22 +319,10 @@ double ecartNormalisationDesordre(List<double> p, int k) {
 
 // ── Utilitaires ──────────────────────────────────────────────────────────────
 
-/// Probabilité que les `reste` places suivantes soient occupées par des
-/// chevaux HORS de [joues], conditionnée aux chevaux de [joues] déjà classés.
-double _probaResteHorsJoues(List<double> p, List<int> joues, int reste) {
-  if (reste <= 0) return 1.0;
-  final Set<int> dansJoues = joues.toSet();
-  final List<int> hors = <int>[
-    for (int i = 0; i < p.length; i++)
-      if (!dansJoues.contains(i)) i,
-  ];
-  if (hors.length < reste) return 0.0;
-  double total = 0.0;
-  for (final List<int> sous in _sousEnsembles(hors, reste)) {
-    total += probabiliteDesordre(p, sous);
-  }
-  return total.clamp(0.0, 1.0);
-}
+// ⚠️ §8.2 (17/12/2026) — `_probaResteHorsJoues` A ÉTÉ SUPPRIMÉE. Elle ne
+//    servait qu'à la formule PAR PRODUIT de N4, laquelle était fausse (voir
+//    l'en-tête de `probabilitePartielle`). La conserver aurait laissé une
+//    fonction privée sans appelant, et surtout une formule fausse à portée.
 
 /// Sous-ensembles de taille [k] d'une liste triée, en ordre lexicographique.
 List<List<int>> _sousEnsembles(List<int> source, int k) {

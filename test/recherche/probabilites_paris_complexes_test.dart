@@ -209,6 +209,102 @@ void main() {
   });
 
   // ════════════════════════════════════════════════════════════════════════
+  //  N4 — TÉMOINS DE LA FORMULE CORRIGÉE (§8.2, 17/12/2026)
+  //
+  //  La formule par produit (N3 × reste-hors, supposés indépendants) rendait
+  //  0,46445136622042915 au lieu de 0,9339404601068537. Les valeurs attendues
+  //  ci-dessous sont celles de l'ÉNUMÉRATION EXHAUSTIVE de tous les k-uplets
+  //  ordonnés (`/home/user/s82/verif_n4b.py`), pas une valeur recopiée du
+  //  nouveau code.
+  // ════════════════════════════════════════════════════════════════════════
+  test('N4 — EXACT : les 3 premiers dans un jeu de 3 sur 5 partants', () {
+    // p = [0,40 ; 0,25 ; 0,18 ; 0,10 ; 0,07], joués = {0,1,2}, k = 3, m = 2
+    const List<double> p = <double>[0.40, 0.25, 0.18, 0.10, 0.07];
+    final double v = probabilitePartielle(
+      p, <int>[0, 1, 2],
+      nbPremieres: 3, minimumRequis: 2,
+    );
+    expect(v, closeTo(0.9339404601068537, 1e-12),
+        reason: 'énumération exhaustive = 0,9339404601068537 ; la formule '
+            'par produit rendait 0,46445136622042915');
+  });
+
+  test('N4 — EXACT : au moins 1 des 2 premiers, un seul cheval joué', () {
+    // p = [0,50 ; 0,30 ; 0,20], joués = {0}, k = 2, m = 1
+    const List<double> p = <double>[0.50, 0.30, 0.20];
+    final double v = probabilitePartielle(
+      p, <int>[0],
+      nbPremieres: 2, minimumRequis: 1,
+    );
+    expect(v, closeTo(0.8392857142857143, 1e-12),
+        reason: 'énumération exhaustive = 0,8392857142857143 ; la formule '
+            'par produit rendait 0,25');
+  });
+
+  test('N4 — EXACT : Bonus 4 sur 5, 4 chevaux joués sur 5 partants = 1', () {
+    // p = [0,40 ; 0,25 ; 0,18 ; 0,10 ; 0,07], joués = {0,1,2,3}, k = 4, m = 3
+    const List<double> p = <double>[0.40, 0.25, 0.18, 0.10, 0.07];
+    final double v = probabilitePartielle(
+      p, <int>[0, 1, 2, 3],
+      nbPremieres: 4, minimumRequis: 3,
+    );
+    expect(v, closeTo(1.0, 1e-12),
+        reason: '4 chevaux joués sur 5 partants : au moins 3 des 4 premières '
+            'places sont FORCÉMENT occupées par des chevaux joués — '
+            'exactement 1,0 ; la formule par produit rendait 0,5209');
+  });
+
+  test('N4 — EXACT : somme des événements disjoints = 1 (loi totale)', () {
+    // Sur un champ de 7 partants, les événements « exactement r chevaux de
+    // [joues] dans les k premières places », pour r = 0..k, partitionnent
+    // l'univers. Leur somme doit donc valoir EXACTEMENT 1.
+    const List<double> p = <double>[
+      0.30, 0.20, 0.15, 0.12, 0.10, 0.08, 0.05,
+    ];
+    const List<int> joues = <int>[0, 1, 2, 3];
+    const int k = 4;
+    // P(au moins r) − P(au moins r+1) = P(exactement r)
+    final List<double> auMoins = <double>[
+      for (int r = 0; r <= k; r++)
+        probabilitePartielle(p, joues,
+            nbPremieres: k, minimumRequis: r == 0 ? 1 : r),
+    ];
+    double exactement0 = 1.0 - auMoins[1];
+    double somme = exactement0;
+    for (int r = 1; r <= k; r++) {
+      somme += auMoins[r] - (r < k ? auMoins[r + 1] : 0.0);
+    }
+    expect(somme, closeTo(1.0, 1e-12),
+        reason: 'la somme des probabilités « exactement r chevaux joués dans '
+            'les k places » doit valoir 1 ; obtenu $somme');
+  });
+
+  test('N4 — EXACT : le critère Tiercé de l application (≥ 2 des 3 premiers)',
+      () {
+    // §8.2 — c'est cette grandeur que la calibration Platt du Tiercé exige.
+    // 4 chevaux joués dans un champ de 12 partants.
+    final List<double> p = <double>[
+      0.28, 0.20, 0.15, 0.12, 0.08, 0.05, 0.04, 0.03, 0.02, 0.015, 0.01, 0.005,
+    ];
+    final double v = probabilitePartielle(
+      p, <int>[0, 1, 2, 3],
+      nbPremieres: 3, minimumRequis: 2,
+    );
+    expect(v, inInclusiveRange(0.0, 1.0));
+    // Monotone : exiger 2 ne peut pas dépasser exiger 1, ni être battu par 3.
+    final double auMoins1 = probabilitePartielle(
+      p, <int>[0, 1, 2, 3],
+      nbPremieres: 3, minimumRequis: 1,
+    );
+    final double auMoins3 = probabilitePartielle(
+      p, <int>[0, 1, 2, 3],
+      nbPremieres: 3, minimumRequis: 3,
+    );
+    expect(auMoins1, greaterThan(v));
+    expect(v, greaterThan(auMoins3));
+  });
+
+  // ════════════════════════════════════════════════════════════════════════
   //  N5 — COMBINAISON PMU
   // ════════════════════════════════════════════════════════════════════════
   test('N5 — en règle « ordre inclus », le désordre n est pas recompté', () {

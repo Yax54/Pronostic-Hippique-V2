@@ -224,6 +224,154 @@ const double kPlattB20261216 = -0.175974;
 /// Log-loss d'épreuve mesuré pour [kBetaMesure20261216] (score affiché).
 const double kLogLossEpreuveBetaMesure = 2.328298;
 
+// ═══════════════════════════════════════════════════════════════════════════
+//  §8.2 — LES TROIS CALIBRATIONS PLATT RÉ-ESTIMÉES PAR ÉNUMÉRATION EXACTE
+//         (Tiercé · Trio réel · Quarté+), le 16/12/2026
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ── CE QUI A ÉTÉ REMPLACÉ, ET POURQUOI ────────────────────────────────────
+//
+//  La table de paramètres de Fable (dossier de décision D3) portait SEPT
+//  lignes de recalage. Les quatre premières — SG, SP/G+P, CG, CP — avaient été
+//  recalculées par énumération exacte (g41/g42) et sont EXACTES : elles ne sont
+//  pas touchées ici, ni dans ce fichier, ni ailleurs.
+//
+//  Les TROIS dernières venaient d'une SIMULATION de Plackett-Luce à 3 000
+//  tirages par course (`f30_calibration_seuils.py`, fonction `evenements`,
+//  `rng.gumbel(size=(D, len(lp)))`, D = 3000) et n'avaient JAMAIS été
+//  ré-estimées. Le dossier de décision les marquait explicitement
+//  « f30, simulation, non recalculé » (rubrique 5) et prescrivait
+//  « à ré-estimer par énumération exacte avant intégration » (rubrique 10).
+//
+//  Valeurs SIMULÉES (f30, 3 000 tirages) — conservées comme témoins :
+//      Tiercé      a = −0,3182   b = 0,7657
+//      Trio réel   a = −0,9219   b = 0,7639
+//      Quarté+     a = −0,5743   b = 0,7663
+//
+//  ── PROTOCOLE : TROIS BLOCS CHRONOLOGIQUES DISJOINTS ──────────────────────
+//
+//  Script : `/home/user/s82/g45_platt_enumeration_exacte.py`,
+//  journal `/home/user/s82/g45.log`, résultat `/home/user/s82/g45_platt_exact.json`.
+//  Incertitudes : `/home/user/s82/g46_incertitude_platt.py`, journal `g46.log`.
+//
+//  Le protocole inverse (calibrer sur X1 puis appliquer à X0) aurait reproduit
+//  exactement le défaut de temporalité remis en cause. Il est donc ÉCARTÉ.
+//  Les 4 790 courses sont partitionnées en trois blocs, dans cet ordre :
+//
+//      A  jours globaux   0..60   →  2 044 courses (X0 entier)
+//         usage : ESTIMATION DES POIDS V6 (θ, puis w = θ⁺ projeté)
+//      B  jours globaux  61..101  →  1 439 courses (X1, 41 journées)
+//         usage : AJUSTEMENT DU RECALAGE PLATT (a, b)
+//      C  jours globaux 102..135  →  1 307 courses (X1, 34 journées)
+//         usage : ÉVALUATION INDÉPENDANTE, paramètres FIGÉS
+//
+//  Aucune donnée de B ni de C n'entre dans θ — ni de C dans (a, b).
+//  β = 0,0871 est FIGÉ (paramètre de Fable validé par l'utilisateur) : il n'est
+//  estimé nulle part par g45, qui le déclare en constante.
+//
+//  ── ÉNUMÉRATION EXACTE, SANS LIMITE ARBITRAIRE DE PERMUTATIONS ────────────
+//
+//  L'événement « au moins m des k premières places appartiennent au jeu J »
+//  est l'union DISJOINTE, sur r de m à min(|J|, k), sur R ⊆ J de taille r et
+//  sur O ⊆ (hors J) de taille k − r, des événements « l'ensemble R ∪ O occupe
+//  les k premières places ». Chacun est un N2 (somme des k! ordres exacts).
+//  Les chevaux EXTÉRIEURS à la sélection IA entrent donc dans la somme : c'est
+//  ce que le critère partiel autorise. Aucun plafond à 24 permutations.
+//
+//  Le miroir Python ↔ Dart de N4 est vérifié : `/home/user/s82/verif_miroir.py`,
+//  journal `verif_miroir.log` — N4 Python = N4 Dart à 0e0 / 1,1e-16, et les deux
+//  coïncident avec une énumération exhaustive indépendante sur tous les ordres
+//  (5! = 120) à 4,4e-16. Coût mesuré : 4,0 s pour 1 439 courses (bloc B) et
+//  3,7 s pour 1 307 courses (bloc C).
+//
+//  ── LES TROIS VALEURS RETENUES (ajustées sur B seule) ─────────────────────
+//
+//      Tiercé (≥ 2 des 3 premiers IA dans les 3 premiers)  a = −0,3068  b = 0,8357
+//      Trio réel (les 3 premiers IA dans les 3 premiers)   a = −1,1422  b = 0,6894
+//      Quarté+ (≥ 3 des 4 premiers IA dans les 4 premiers) a = −0,6003  b = 0,7444
+//
+//  ── ÉVALUATION INDÉPENDANTE SUR C (paramètres figés, jamais vus) ──────────
+//
+//      Tiercé      observé 45,98 % | Harville 55,58 % | recalé 48,03 %
+//                  ECE 5 tranches  9,59 → 3,37 pt   log-loss 0,6832 → 0,6578
+//      Trio réel   observé  6,73 % | Harville  9,39 % | recalé  6,03 %
+//                  ECE 5 tranches  2,98 → 1,64 pt   log-loss 0,2372 → 0,2319
+//      Quarté+     observé 33,59 % | Harville 45,84 % | recalé 34,26 %
+//                  ECE 5 tranches 12,25 → 1,94 pt   log-loss 0,6151 → 0,5745
+//
+//  La surestimation d'Harville est donc CORRIGÉE dans les trois cas, hors
+//  échantillon, sans qu'aucune valeur ait été choisie sur C.
+//
+//  ── INCERTITUDE (g46) ─────────────────────────────────────────────────────
+//
+//      Tiercé      a = −0,3068 ± 0,0595   b = 0,8357 ± 0,0720   (b−1)/SE = −2,3
+//      Trio réel   a = −1,1422 ± 0,2631   b = 0,6894 ± 0,1187   (b−1)/SE = −2,6
+//      Quarté+     a = −0,6003 ± 0,0594   b = 0,7444 ± 0,0619   (b−1)/SE = −4,1
+//
+//  Écart à b = 1 (pas de recalage) : significatif au seuil de 2 erreurs-types
+//  pour les trois événements. Contrôles de stabilité (bornes du bloc B
+//  déplacées) : b ∈ [0,79 ; 0,91] pour Tiercé, [0,69 ; 0,82] pour Trio réel,
+//  [0,74 ; 0,80] pour Quarté+ — l'ordre de grandeur ne dépend pas des bornes.
+//
+//  ⚠️ Ces trois calibrations sont RÉTROSPECTIVES au sens du §7 : (a, b) est
+//     estimé sur un bloc antérieur et évalué sur un bloc postérieur, ce qui est
+//     la seule direction admissible, mais le corpus entier est déjà écoulé.
+//     Elles ne constituent pas une validation prospective au sens strict.
+
+/// ⚠️ CONVENTION DE NOMMAGE — ELLE DIFFÈRE DE CELLE DU RESTE DU FICHIER.
+///
+/// f30, g41, g42 et g45 écrivent `logit(P) = a + b·logit(H)` : dans CES
+/// scripts, **a est l'ordonnée** et **b la pente**. Dans ce module Dart, les
+/// constantes historiques [kPlattA20261216] et [kPlattB20261216] nomment
+/// `a` la PENTE et `b` l'ordonnée (`sigmoide(a·logit(p) + b)`).
+///
+/// Pour qu'aucune confusion ne soit possible, les trois constantes §8.2 sont
+/// nommées `Ordonnee` / `Pente`, sans lettre. Les valeurs reportées ci-dessous
+/// sont celles des scripts, dans leur convention.
+///
+/// Remplace la valeur SIMULÉE de f30 (a = −0,3182, b = 0,7657,
+/// 3 000 tirages) : ordonnée = −0,3068, pente = 0,8357.
+const double kPlattTierceOrdonnee20261216 = -0.3068431172;
+
+/// Pente du recalage Platt du **Tiercé, critère de l'application**
+/// (≥ 2 des 3 premiers IA dans les 3 premiers), estimée sur le bloc B.
+/// Remplace la valeur SIMULÉE 0,7657.
+const double kPlattTiercePente20261216 = 0.8356968202;
+
+/// Ordonnée du recalage Platt du **Trio réel** (les 3 premiers IA dans les
+/// 3 premiers), estimée sur le bloc B le 16/12/2026 par énumération exacte.
+/// Remplace la valeur SIMULÉE de f30 (a = −0,9219).
+const double kPlattTrioReelOrdonnee20261216 = -1.1422141426;
+
+/// Pente du recalage Platt du **Trio réel**.
+/// Remplace la valeur SIMULÉE 0,7639.
+const double kPlattTrioReelPente20261216 = 0.6893536588;
+
+/// Ordonnée du recalage Platt du **Quarté+, critère de l'application**
+/// (≥ 3 des 4 premiers IA dans les 4 premiers), estimée sur le bloc B.
+/// Remplace la valeur SIMULÉE de f30 (a = −0,5743).
+const double kPlattQuartePlusOrdonnee20261216 = -0.6003149324;
+
+/// Pente du recalage Platt du **Quarté+**.
+/// Remplace la valeur SIMULÉE 0,7663.
+const double kPlattQuartePlusPente20261216 = 0.7444428507;
+
+/// Bloc A du protocole §8.2 : nombre de courses ayant servi à estimer les poids
+/// V6 (jours globaux 0..60, X0 entier). Aucune course de B ni de C n'y entre.
+const int kS82BlocA20261216 = 2044;
+
+/// Bloc B : nombre de courses ayant servi à ajuster les trois recalages Platt
+/// (jours globaux 61..101).
+const int kS82BlocB20261216 = 1439;
+
+/// Bloc C : nombre de courses de l'évaluation indépendante (jours 102..135),
+/// paramètres figés.
+const int kS82BlocC20261216 = 1307;
+
+/// Température β **figée** du protocole §8.2 — paramètre de Fable validé par
+/// l'utilisateur. Elle n'est estimée dans aucun des scripts g45/g46.
+const double kS82BetaFige = 0.0871;
+
 /// ECE d'épreuve avant recalibration.
 const double kEceEpreuveAvant = 0.0242;
 
@@ -255,6 +403,41 @@ double reclibrerPlatt(
   double b = kPlattB20261216,
 }) =>
     sigmoide(a * logitProba(p) + b);
+
+/// Recalibration de Platt pilotée par deux paramètres EXPLICITES :
+/// `σ(pente · logit(p) + ordonnee)`.
+///
+/// ★ Existe pour que les calibrations §8.2 — dont l'ordonnée et la pente sont
+///   nommées sans ambiguïté — ne puissent pas être injectées dans
+///   [reclibrerPlatt], dont la convention de nommage est l'inverse.
+double reclibrerPlattExplicite(
+  double p, {
+  required double pente,
+  required double ordonnee,
+}) =>
+    sigmoide(pente * logitProba(p) + ordonnee);
+
+/// Recalage Platt du **Tiercé, critère de l'application**, mesuré par
+/// énumération exacte (§8.2). Voir [kPlattTierceOrdonnee20261216].
+double recalageTierce20261216(double hHarville) => reclibrerPlattExplicite(
+      hHarville,
+      pente: kPlattTiercePente20261216,
+      ordonnee: kPlattTierceOrdonnee20261216,
+    );
+
+/// Recalage Platt du **Trio réel**, mesuré par énumération exacte (§8.2).
+double recalageTrioReel20261216(double hHarville) => reclibrerPlattExplicite(
+      hHarville,
+      pente: kPlattTrioReelPente20261216,
+      ordonnee: kPlattTrioReelOrdonnee20261216,
+    );
+
+/// Recalage Platt du **Quarté+**, mesuré par énumération exacte (§8.2).
+double recalageQuartePlus20261216(double hHarville) => reclibrerPlattExplicite(
+      hHarville,
+      pente: kPlattQuartePlusPente20261216,
+      ordonnee: kPlattQuartePlusOrdonnee20261216,
+    );
 
 /// Applique [reclibrerPlatt] à une table de probabilités par cheval.
 Map<String, double> reclibrerTable(Map<String, double> p) => <String, double>{

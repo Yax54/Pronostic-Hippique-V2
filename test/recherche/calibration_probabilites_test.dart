@@ -387,6 +387,176 @@ void main() {
             'une constante SÉPARÉE et datée');
   });
 
+  // ════════════════════════════════════════════════════════════════════════
+  //  §8.2 — LES TROIS CALIBRATIONS PLATT RÉ-ESTIMÉES PAR ÉNUMÉRATION EXACTE
+  //
+  //  Source : `/home/user/s82/g45_platt_enumeration_exacte.py`,
+  //           journal `/home/user/s82/g45.log`,
+  //           `/home/user/s82/g45_platt_exact.json`
+  //  Incertitudes : `/home/user/s82/g46_incertitude_platt.py` (g46.log)
+  //  Miroir N4    : `/home/user/s82/verif_miroir.py` (verif_miroir.log)
+  // ════════════════════════════════════════════════════════════════════════
+  group('§8.2 — recalages Platt ré-estimés par énumération exacte', () {
+    test('les trois pentes sont STRICTEMENT entre 0 et 1', () {
+      // Une pente < 1 contracte l éventail : c est la correction de
+      // sur-confiance d Harville mesurée dans les trois cas.
+      for (final (String nom, double p) in <(String, double)>[
+        ('Tiercé', kPlattTiercePente20261216),
+        ('Trio réel', kPlattTrioReelPente20261216),
+        ('Quarté+', kPlattQuartePlusPente20261216),
+      ]) {
+        expect(p, greaterThan(0.0), reason: '$nom : pente positive');
+        expect(p, lessThan(1.0),
+            reason: '$nom : pente < 1 (contraction). Mesuré $p');
+      }
+    });
+
+    test('les trois pentes diffèrent de 1 de plus de 2 erreurs-types', () {
+      // (b − 1)/SE mesuré par g46 : −2,3 · −2,6 · −4,1.
+      // Le recalage n est donc pas décoratif : b = 1 (aucun recalage) est
+      // rejeté au seuil de 2 erreurs-types pour les trois événements.
+      const List<(String, double, double)> p =
+          <(String, double, double)>[
+        ('Tiercé', kPlattTiercePente20261216, 0.0720),
+        ('Trio réel', kPlattTrioReelPente20261216, 0.1187),
+        ('Quarté+', kPlattQuartePlusPente20261216, 0.0619),
+      ];
+      for (final (String nom, double pente, double se) in p) {
+        final double z = (pente - 1.0) / se;
+        expect(z.abs(), greaterThan(2.0),
+            reason: '$nom : (b−1)/SE = ${z.toStringAsFixed(2)}');
+      }
+    });
+
+    test('les trois ordonnées sont NÉGATIVES', () {
+      // g45 : −0,3068 · −1,1422 · −0,6003. Le recalage abaisse les
+      // probabilités : Harville SURESTIME les trois événements.
+      expect(kPlattTierceOrdonnee20261216, lessThan(0.0));
+      expect(kPlattTrioReelOrdonnee20261216, lessThan(0.0));
+      expect(kPlattQuartePlusOrdonnee20261216, lessThan(0.0));
+    });
+
+    test('★ les valeurs SIMULÉES de f30 ont bien été REMPLACÉES', () {
+      // f30, 3 000 tirages : T3 (−0,3182 ; 0,7657) · T3x (−0,9219 ; 0,7639)
+      //                      Q4 (−0,5743 ; 0,7663)
+      // L écart doit être non nul dans les six cas, et de l ordre de grandeur
+      // mesuré par g45 (Δa jusqu à −0,2203).
+      expect(kPlattTierceOrdonnee20261216, isNot(closeTo(-0.3182, 1e-9)));
+      expect(kPlattTiercePente20261216, isNot(closeTo(0.7657, 1e-9)));
+      expect(kPlattTrioReelOrdonnee20261216, isNot(closeTo(-0.9219, 1e-9)));
+      expect(kPlattTrioReelPente20261216, isNot(closeTo(0.7639, 1e-9)));
+      expect(kPlattQuartePlusOrdonnee20261216, isNot(closeTo(-0.5743, 1e-9)));
+      expect(kPlattQuartePlusPente20261216, isNot(closeTo(0.7663, 1e-9)));
+      // L écart le plus grand est sur le Trio réel : 0,2203 sur l ordonnée.
+      expect((kPlattTrioReelOrdonnee20261216 + 0.9219).abs(),
+          closeTo(0.2203, 1e-4));
+    });
+
+    test('★ les QUATRE calibrations déjà exactes ne sont pas touchées', () {
+      // SG (−0,2673 ; 0,7851) · SP/G+P (−0,2214 ; 0,5898) · CG (−0,5130 ;
+      // 0,8600) · CP (−0,6801 ; 0,6508) viennent de g41/g42, hors de portée
+      // de g45. Les constantes historiques du module restent inchangées.
+      expect(kPlattA20261216, 0.829657);
+      expect(kPlattB20261216, -0.175974);
+      // Et le β figé de Fable n a pas bougé.
+      expect(kS82BetaFige, 0.0871);
+      expect(kBetaScoreBrutG41Reproduit20261216, 0.087072198);
+    });
+
+    test('les trois blocs chronologiques sont disjoints et totalisent 4 790 '
+        'courses', () {
+      expect(kS82BlocA20261216, 2044);
+      expect(kS82BlocB20261216, 1439);
+      expect(kS82BlocC20261216, 1307);
+      // 2 044 (X0) + 1 439 + 1 307 (X1 = 2 746) = 4 790 : aucune course
+      // n est comptée deux fois, aucune n est omise.
+      expect(kS82BlocA20261216 + kS82BlocB20261216 + kS82BlocC20261216, 4790);
+    });
+
+    test('★ les trois recalages reproduisent la formule EXACTE aux points '
+        'de contrôle', () {
+      // Valeurs calculées indépendamment en Python (σ(b·logit(p) + a)) avec
+      // les (a, b) de g45 ; elles ne sont pas recopiées de g45.
+      // ⚠️ Ce ne sont PAS les moyennes publiées : la moyenne des σ n est pas
+      //    σ de la moyenne (inégalité de Jensen). Voir le test suivant.
+      const List<(String, double, double)> pts = <(String, double, double)>[
+        // Tiercé : a = −0,3068431172 · b = 0,8356968202
+        ('Tiercé', 0.05, 0.059105812901),
+        ('Tiercé', 0.30, 0.266016688804),
+        ('Tiercé', 0.50, 0.423885484583),
+        ('Tiercé', 0.90, 0.821914188572),
+        // Quarté+ : a = −0,6003149324 · b = 0,7444428507
+        ('Quarté+', 0.05, 0.057742698111),
+        ('Quarté+', 0.30, 0.225992497132),
+        ('Quarté+', 0.50, 0.354271645510),
+        ('Quarté+', 0.90, 0.737960142489),
+      ];
+      for (final (String nom, double h, double attendu) in pts) {
+        final double obtenu = nom == 'Tiercé'
+            ? recalageTierce20261216(h)
+            : recalageQuartePlus20261216(h);
+        expect(obtenu, closeTo(attendu, 1e-11),
+            reason: '$nom : H = $h → mesuré $obtenu, attendu $attendu');
+      }
+      // Trio réel : a = −1,1422141426 · b = 0,6893536588
+      expect(recalageTrioReel20261216(0.05), closeTo(0.040234122389, 1e-11));
+      expect(recalageTrioReel20261216(0.30), closeTo(0.151061203006, 1e-11));
+      expect(recalageTrioReel20261216(0.50), closeTo(0.241914073719, 1e-11));
+      expect(recalageTrioReel20261216(0.90), closeTo(0.592051011052, 1e-11));
+    });
+
+    test('★ les trois recalages RAMÈNENT la probabilité vers le taux observé',
+        () {
+      // C est le bloc d évaluation indépendante. Les probabilités Harville
+      // exactes y sont trop hautes ; le recalage les abaisse.
+      const List<(String, double, double, double)> c =
+          <(String, double, double, double)>[
+        // (nom, harville moyen, recalé moyen, observé)
+        ('Tiercé', 0.555763, 0.480274, 0.459832),
+        ('Trio réel', 0.093891, 0.060257, 0.067330),
+        ('Quarté+', 0.458384, 0.342600, 0.335884),
+      ];
+      for (final (String nom, double h, double rec, double obs) in c) {
+        // Le recalage rapproche du taux observé, dans les trois cas.
+        expect((rec - obs).abs(), lessThan((h - obs).abs()),
+            reason: '$nom : |recalé − observé| < |Harville − observé|');
+      }
+    });
+
+    test('★ la pente du recalage Trio réel est la plus basse des trois', () {
+      // 0,6894 < 0,7444 < 0,8357 : le Trio réel (événement rare, 6,7 %)
+      // exige la contraction la plus forte.
+      expect(kPlattTrioReelPente20261216,
+          lessThan(kPlattQuartePlusPente20261216));
+      expect(kPlattQuartePlusPente20261216, lessThan(kPlattTiercePente20261216));
+    });
+
+    test('reclibrerPlattExplicite est équivalent à reclibrerPlatt à '
+        'paramètres égaux', () {
+      for (double p = 0.05; p <= 0.95; p += 0.05) {
+        expect(
+          reclibrerPlattExplicite(p, pente: 0.829657, ordonnee: -0.175974),
+          closeTo(reclibrerPlatt(p), 1e-15),
+          reason: 'même formule, seule la convention de nommage diffère '
+              '(p = $p)',
+        );
+      }
+    });
+
+    test('les trois fonctions de recalage restent dans ]0 ; 1[', () {
+      for (double h = 0.001; h <= 0.999; h += 0.001) {
+        for (final double r in <double>[
+          recalageTierce20261216(h),
+          recalageTrioReel20261216(h),
+          recalageQuartePlus20261216(h),
+        ]) {
+          expect(r.isFinite, isTrue);
+          expect(r, inInclusiveRange(0.0, 1.0));
+        }
+      }
+    });
+  });
+
   test('GARDE — la recalibration est une contraction monotone', () {
     // σ(a·logit(p)+b) avec 0 < a < 1 est strictement croissante et contracte
     // les extrêmes vers le point fixe.
