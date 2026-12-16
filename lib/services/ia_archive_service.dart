@@ -181,6 +181,77 @@ class VerificationArchive {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  ★ §6.2 — LECTURE D'ARCHIVE AVEC ÉTAT CONSTATÉ
+//
+//  Objet rendu par `IaArchiveService.lireArchiveesAvecResultat()`. Il existe
+//  pour une seule raison : rendre IMPOSSIBLE le repli silencieux.
+//
+//  ── LES TROIS SITUATIONS QUE LA LISTE SEULE CONFOND ─────────────────────→
+//    · `absent`       → installation neuve : moins de 600 courses est NORMAL.
+//    · `inaccessible` → archive existante et illisible : on a PERDU l'accès.
+//    · `corrompu`     → archive lue, contenu invalide : on a lu, et c'est faux.
+//
+//  La consigne §6.2 l'exige nommément : « Ne confondez pas une application
+//  neuve disposant naturellement de moins de 600 courses avec une application
+//  ayant perdu l'accès à une partie de son historique. » Ces deux cas sont
+//  exactement `absent` d'un côté, `inaccessible`/`corrompu` de l'autre.
+//
+//  ⚠️ CET OBJET NE MODIFIE RIEN. Il décrit. La décision (préserver le dernier
+//     état valide, journaliser l'anomalie) est prise par l'appelant.
+// ═══════════════════════════════════════════════════════════════════════════
+class LectureArchiveAvecResultat {
+  const LectureArchiveAvecResultat({
+    required this.etat,
+    required this.pronostics,
+    required this.entreesPresentes,
+    required this.entreesIllisibles,
+    this.details,
+  });
+
+  /// État constaté de la consultation (`lisible`, `absent`, `inaccessible`,
+  /// `corrompu`). Seul `lisible` autorise à lire un vide comme un FAIT.
+  final EtatLectureArchive etat;
+
+  /// Observations réellement décodées. Vide pour `absent`/`inaccessible`/
+  /// `corrompu` — mais [etat] interdit alors de lire ce vide comme une absence
+  /// de connaissance.
+  final List<IaPronostic> pronostics;
+
+  /// Entrées que l'archive DÉCLARE porter (avant décodage).
+  final int entreesPresentes;
+
+  /// Entrées présentes mais non décodables : « lecture incomplète », l'autre
+  /// risque nommé par la consigne §6.2. Zéro = tout ce qui était là a été lu.
+  final int entreesIllisibles;
+
+  final String? details;
+
+  /// La lecture a-t-elle abouti ? Seul cas où le corpus lu fait foi.
+  bool get aboutie => etat == EtatLectureArchive.lisible;
+
+  /// Une installation neuve — ce n'est PAS une anomalie.
+  bool get installationNeuve => etat == EtatLectureArchive.absent;
+
+  /// Une partie de l'historique est-elle potentiellement perdue ?
+  /// Vrai pour `inaccessible` et `corrompu` : le dossier existe, on n'a pas pu
+  /// (ou pas su) le lire. C'est cela, et seulement cela, qu'il faut tracer.
+  bool get historiqueCompromis =>
+      etat == EtatLectureArchive.inaccessible ||
+      etat == EtatLectureArchive.corrompu;
+
+  /// Y a-t-il eu une lecture INCOMPLÈTE (des entrées présentes, non lues) ?
+  /// Distinct de `historiqueCompromis` : ici la consultation a abouti, mais
+  /// une partie du contenu n'a pas pu être décodée.
+  bool get lectureIncomplete =>
+      etat == EtatLectureArchive.lisible && entreesIllisibles > 0;
+
+  @override
+  String toString() => 'LectureArchive(etat=${etat.name}, '
+      'lues=${pronostics.length}/$entreesPresentes, '
+      'illisibles=$entreesIllisibles)';
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  SERVICE
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1378,6 +1449,44 @@ class IaArchiveService extends ChangeNotifier {
     _derniereConsultationArchive = consultation;
     _nbConsultationsArchive++;
     return _decoderEntrees(consultation.entrees);
+  }
+
+  /// ★ §6.2 (16/12/2026) — MÊME lecture que [versionsArchiveesAvecResultat],
+  /// mais l'ÉTAT CONSTATÉ est rendu AVEC les observations.
+  ///
+  /// ── POURQUOI CELLE-CI EXISTE ─────────────────────────────────────────────
+  /// `versionsArchiveesAvecResultat` rend une `List` nue. Pour un appelant qui
+  /// ne fait que compter (bilans, agrégats), cela suffit. Pour l'APPRENTISSAGE,
+  /// c'est un mensonge par omission : la liste est VIDE dans trois cas
+  /// distincts que la liste seule ne distingue pas —
+  ///
+  ///   · `absent`       : installation neuve, aucune archive écrite (FAIT) ;
+  ///   · `inaccessible` : archive existante, illisible (PANNE) ;
+  ///   · `corrompu`     : archive lue, contenu invalide (PANNE).
+  ///
+  /// Sans cette distinction, `_apprendreV6` ne pouvait pas savoir qu'il venait
+  /// de tomber en repli sur la seule mémoire de travail (600 courses) — c'est
+  /// exactement le « repli silencieux sur la mémoire de travail » que la
+  /// consigne §6.2 exige de supprimer. Dégrader la vraisemblance de 2 746
+  /// courses à 600 coûte +0,014443 de log-loss (IC [+0,010311 ; +0,018581]) :
+  /// cela ne doit pas arriver en silence.
+  ///
+  /// [entreesIllisibles] compte les entrées PRÉSENTES dans l'archive mais non
+  /// décodables : c'est une « lecture incomplète » (autre risque nommé par la
+  /// consigne), distincte d'une archive vide.
+  Future<LectureArchiveAvecResultat> lireArchiveesAvecResultat() async {
+    final consultation =
+        await ArchivesSegmenteess.instance.consulterAvecResultatOfficiel();
+    _derniereConsultationArchive = consultation;
+    _nbConsultationsArchive++;
+    final List<IaPronostic> decodees = _decoderEntrees(consultation.entrees);
+    return LectureArchiveAvecResultat(
+      etat: consultation.etat,
+      pronostics: decodees,
+      entreesPresentes: consultation.entrees.length,
+      entreesIllisibles: consultation.entrees.length - decodees.length,
+      details: consultation.details,
+    );
   }
 
   /// Bilan MESURÉ de l'archive : segments, entrées, octets, état de l'index.

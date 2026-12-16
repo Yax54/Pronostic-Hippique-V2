@@ -62,7 +62,8 @@ import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type 
     show cascadeRecommandation;
 // ★ C1-a / E1 : archive permanente des pronostics évincés (ÉCRITURE SEULE).
 //   Ce service n'est lu par AUCUNE fonction d'apprentissage.
-import 'ia_archive_service.dart' show IaArchiveService, ArchiveReason;
+import 'ia_archive_service.dart'
+    show IaArchiveService, ArchiveReason, LectureArchiveAvecResultat;
 // ★ A6 n° 2-b-1 : LECTURE NON INTRUSIVE de L0 depuis P3, à seule fin de
 //   MESURER la disponibilité des arrivées officielles. `arrivee()` est une
 //   lecture PURE (copie défensive, arrivee_officielle_service.dart:593-599) :
@@ -164,6 +165,22 @@ class IaMemoryService extends ChangeNotifier {
   /// N'INFLUENCE AUCUN CALCUL : ce n'est ni un poids, ni un seuil, ni un
   /// critère. C'est un drapeau de traçabilité, comme `_poidsDeserialisesAvecAnomalies`.
   static const _santeApprentissageKey = 'ia_apprentissage_sante_v1';
+  /// ★ §6.2 (16/12/2026) — preuve QU'UN HISTORIQUE A DÉJÀ ÉTÉ ARCHIVÉ.
+  ///
+  /// Posé à `true` au premier archivage effectif (éviction, troncature ou
+  /// restauration), jamais effacé. Sa seule fonction est de rendre DÉCIDABLE
+  /// la distinction que la consigne §6.2 exige : « une application neuve
+  /// disposant naturellement de moins de 600 courses » (marqueur absent) n'est
+  /// PAS « une application ayant perdu l'accès à une partie de son
+  /// historique » (marqueur présent + lecture impossible).
+  ///
+  /// Sans lui, une archive illisible sur une application neuve déclencherait
+  /// un refus d'apprendre sans objet — mesuré : c'est exactement ce qui
+  /// arrivait dans les tests, où `path_provider` n'est pas enregistré.
+  ///
+  /// ⚠️ N'INFLUENCE AUCUN CALCUL : ni poids, ni seuil, ni θ. C'est un fait de
+  ///    traçabilité, comme `ia_apprentissage_sante_v1`.
+  static const _marqueurArchiveV6Key = 'ia_v6_archive_alimentee_v1';
   /// ★ RECTIFICATION DU 14/12/2026 — MÉCANISMES DE MIGRATION SUPPRIMÉS.
   ///
   /// L'installation repart NEUVE : aucun historique personnel n'est importé.
@@ -2945,6 +2962,11 @@ class IaMemoryService extends ChangeNotifier {
       }
 
       _loaded = true;
+      // ★ §6.2 — le marqueur d'archive survit au redémarrage : il est relu ici
+      //   pour que la garde « historique compromis » reste active après un
+      //   arrêt/relance (sans cette relecture, une archive devenue illisible
+      //   repasserait pour une installation neuve).
+      _archiveDejaAlimentee = prefs.getBool(_marqueurArchiveV6Key) ?? false;
       // ★ R21 §3 (D18) — CALCUL DE L'ÉTAT D'INTÉGRITÉ.
       //
       //   Fait après la lecture de TOUTES les clés concernées (poids l.~2428,
@@ -3162,6 +3184,10 @@ class IaMemoryService extends ChangeNotifier {
     IaArchiveService.instance.enregistrerEviction(evince, motif: motif);
     // 2. Retrait — forme identique à l'origine.
     _pronostics.removeLast();
+    // ★ §6.2 : un historique vient d'être archivé → marqueur (au premier fois).
+    //   Volontairement APRÈS le retrait : le marqueur atteste d'une archive
+    //   réellement alimentée, pas d'une intention.
+    unawaited(_marquerArchiveAlimentee());
   }
 
   /// Archive l'excédent au-delà de 600 AVANT que _save() n'écrive le blob
@@ -3175,6 +3201,8 @@ class IaMemoryService extends ChangeNotifier {
       IaArchiveService.instance
           .enregistrerEviction(p, motif: ArchiveReason.troncature);
     }
+    // ★ §6.2 : idem — un excédent vient d'être confié à l'archive.
+    if (excedent.isNotEmpty) unawaited(_marquerArchiveAlimentee());
     return excedent.length;
   }
 
@@ -4694,6 +4722,45 @@ class IaMemoryService extends ChangeNotifier {
   ResultatV6? _derniereEstimationV6;
   ResultatV6? get derniereEstimationV6 => _derniereEstimationV6;
 
+  /// ★ §6.2 — ÉTAT DE LA DERNIÈRE LECTURE D'ARCHIVE faite pour V6.
+  ///
+  /// `null` = aucune lecture d'archive n'a encore eu lieu dans cette session.
+  /// Sinon, il porte l'état CONSTATÉ (`lisible` / `absent` / `inaccessible` /
+  /// `corrompu`) et le compte des entrées illisibles.
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE ────────────────────────────────────────────
+  /// Le repli sur les 600 courses de la mémoire de travail n'est légitime que
+  /// sur un état qui le justifie. Encore faut-il pouvoir le VÉRIFIER. Sans ce
+  /// champ, « θ a été estimé sur 600 courses » ne dit pas s'il s'agit d'une
+  /// application neuve (normal) ou d'une archive devenue illisible (panne).
+  /// C'est cette confusion que la consigne §6.2 interdit nommément.
+  ///
+  /// ⚠️ N'INFLUENCE AUCUN CALCUL : c'est un état de diagnostic, en lecture.
+  LectureArchiveAvecResultat? _derniereLectureArchiveV6;
+  LectureArchiveAvecResultat? get derniereLectureArchiveV6 =>
+      _derniereLectureArchiveV6;
+
+  /// ★ §6.2 — un historique a-t-il DÉJÀ été archivé sur cette installation ?
+  /// Voir `_marqueurArchiveV6Key`. `false` = application neuve : une archive
+  /// illisible n'y est pas une perte, c'est une absence.
+  bool _archiveDejaAlimentee = false;
+  bool get archiveDejaAlimentee => _archiveDejaAlimentee;
+
+  /// Pose le marqueur (idempotent, sans effet si déjà posé).
+  Future<void> _marquerArchiveAlimentee() async {
+    if (_archiveDejaAlimentee) return;
+    _archiveDejaAlimentee = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_marqueurArchiveV6Key, true);
+    } catch (e) {
+      // Un échec d'écriture du marqueur ne doit rien bloquer : le pire cas est
+      // de ne pas pouvoir distinguer une perte d'une absence au prochain
+      // démarrage, jamais de fausser un calcul.
+      if (kDebugMode) debugPrint('[V6] marqueur d\'archive non persisté : $e');
+    }
+  }
+
   /// Coefficients V6 persistés (19 valeurs, ordre [criteresV6]).
   /// `null` = installation neuve : le premier apprentissage les produira.
   List<double>? _thetaV6;
@@ -4823,11 +4890,27 @@ class IaMemoryService extends ChangeNotifier {
     // Fenêtre de travail : `_maxPronostics` courses maximum (600), les plus
     // récentes. C'est la MÊME borne que la mémoire de travail protégée : V6 ne
     // l'élargit pas et ne la réduit pas.
+    //
+    // ★ §6.2 (16/12/2026) — DÉFAUT CORRIGÉ : plus de filtre d'ÂGE ici.
+    //
+    //   Le code appliquait `age <= _maxPronosticsAge` (90 j) à des pronostics
+    //   RÉSOLUS. Or `_maxPronosticsAge` gouverne la purge des pronostics SANS
+    //   RÉSULTAT (`_purgerVieuxPronostics` : `if (p.resultatsReels) return
+    //   false;`) : un pronostic résolu n'est JAMAIS purgé par l'âge, il ne sort
+    //   de la mémoire que par la borne de 600 (`_evincerAuDelaDeLaLimite`).
+    //   Appliquer ici la borne de 90 j créait donc une SECONDE limite de durée,
+    //   invisible et silencieuse, sur le corpus d'apprentissage.
+    //
+    //   La consigne §6.2 exige l'inverse, nommément : « Assurez-vous que
+    //   l'apprentissage cumule effectivement toutes les observations
+    //   historiques admissibles, SANS LIMITE DE DURÉE. »
+    //
+    //   Après correction, la fenêtre est exactement : les observations résolues
+    //   de la mémoire de travail, triées par date décroissante, bornées à 600.
+    //   La seule borne de durée qui subsiste est celle, légitime, de la
+    //   mémoire de travail elle-même — et l'archive prend le relais au-delà.
     final DateTime maintenant = DateTime.now();
-    final List<IaPronostic> recents = avecResultat.where((IaPronostic p) {
-      final int age = maintenant.difference(p.datePronostic).inDays;
-      return age <= _maxPronosticsAge;
-    }).toList()
+    final List<IaPronostic> recents = <IaPronostic>[...avecResultat]
       ..sort((IaPronostic a, IaPronostic b) => b.datePronostic.compareTo(a.datePronostic));
     final List<IaPronostic> fenetre =
         recents.length > _maxPronostics ? recents.sublist(0, _maxPronostics) : recents;
@@ -4849,18 +4932,30 @@ class IaMemoryService extends ChangeNotifier {
     //     qui rend le double comptage structurellement impossible ;
     //   • l'archive n'est qu'une SOURCE D'OBSERVATIONS, jamais un a priori :
     //     P₀ reste nul, donc aucune observation n'entre deux fois ;
-    //   • un échec de lecture d'archive ne bloque pas l'apprentissage : la
-    //     fenêtre seule est utilisée, et ce repli est journalisé.
+    //   • ★ §6.2 : un échec de lecture d'archive ne bloque pas l'apprentissage,
+    //     MAIS IL N'EST PLUS SILENCIEUX — voir `_derniereLectureArchiveV6`.
     final List<IaPronostic> historique = <IaPronostic>[...fenetre];
     final Set<String> dejaVues = <String>{
       for (final IaPronostic p in fenetre) _cleObservationV6(p),
     };
     int archiveAjoutees = 0;
     String? archiveErreur;
+    LectureArchiveAvecResultat? lectureArchive;
+
+    // ★ §6.2 — ON LIT L'ÉTAT, PAS SEULEMENT LA LISTE.
+    //
+    //   Avant : `versionsArchiveesAvecResultat()` rendait une `List` nue, vide
+    //   aussi bien pour une installation neuve que pour une archive illisible.
+    //   L'apprentissage retombait alors sur les 600 courses de la mémoire de
+    //   travail SANS QUE RIEN NE LE SIGNALE — dégradation mesurée à +0,014443
+    //   de log-loss (IC [+0,010311 ; +0,018581]).
+    //
+    //   Maintenant : l'état constaté est conservé dans `_derniereLectureArchiveV6`
+    //   (lisible par le diagnostic et l'écran Méthodologie) et le repli
+    //   devient une DÉCISION EXPLICITE, prise ci-dessous.
     try {
-      final List<IaPronostic> archivees =
-          await IaArchiveService.instance.versionsArchiveesAvecResultat();
-      for (final IaPronostic p in archivees) {
+      lectureArchive = await IaArchiveService.instance.lireArchiveesAvecResultat();
+      for (final IaPronostic p in lectureArchive.pronostics) {
         if (p.scoresCriteres.isEmpty) continue;
         if ((p.arriveeReelle ?? const <int>[]).isEmpty) continue;
         final String cle = _cleObservationV6(p);
@@ -4871,6 +4966,101 @@ class IaMemoryService extends ChangeNotifier {
       }
     } catch (e) {
       archiveErreur = '$e';
+    }
+    _derniereLectureArchiveV6 = lectureArchive;
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ §6.2 — PRÉSERVER LE DERNIER ÉTAT VALIDE.
+    //
+    //  TROIS SITUATIONS, ET TROIS DÉCISIONS DIFFÉRENTES — c'est tout l'objet de
+    //  la consigne : « Ne confondez pas une application neuve disposant
+    //  naturellement de moins de 600 courses avec une application ayant perdu
+    //  l'accès à une partie de son historique. »
+    //
+    //   1. INSTALLATION NEUVE (`absent`) — moins de courses, c'est NORMAL.
+    //      Aucune anomalie. On apprend ce qu'on peut : c'est le chemin ordinaire
+    //      d'une application qui démarre. Rien n'est tracé comme panne.
+    //
+    //   2. HISTORIQUE COMPROMIS (`inaccessible` / `corrompu`) — le dossier
+    //      existe et on n'a pas pu (ou pas su) le lire. Le corpus que l'on
+    //      croit « complet » ne l'est PAS. On refuse donc d'écrire un θ calculé
+    //      sur un corpus tronqué : `_thetaV6` et les poids RESTENT au dernier
+    //      état valide, et l'anomalie est tracée dans le journal V6.
+    //      C'est « l'écrasement d'un état V6 valide par un apprentissage
+    //      incomplet » que la consigne interdit.
+    //
+    //   3. LECTURE INCOMPLÈTE (`lisible` mais `entreesIllisibles > 0`) — la
+    //      consultation a abouti, mais une partie du contenu n'a pas pu être
+    //      décodée. On N'ARRÊTE PAS l'apprentissage (le corpus lu est valide),
+    //      mais l'incomplétude est tracée : le diagnostic ne doit pas annoncer
+    //      un corpus complet.
+    //
+    //  ⚠️ Limite assumée : ce refus d'apprendre ne concerne QUE la réestimation
+    //     ordinaire des pondérations. L'acquisition des résultats, la mise à
+    //     jour des statistiques et l'ELO ne passent pas par ici et ne sont
+    //     jamais retardés par cette garde.
+    // ═══════════════════════════════════════════════════════════════════════
+    // ⚠️ LA GARDE N'EST PAS « archive illisible » — CE SERAIT TROP GROS.
+    //
+    //  MESURÉ (16/12/2026, `flutter test test/services/v6_production_test.dart`) :
+    //  dans un environnement où `path_provider` n'est pas enregistré (tests
+    //  unitaires, tout premier démarrage sur une plateforme non initialisée),
+    //  `_dossierArchives()` lève et la consultation rend `inaccessible`. Une
+    //  garde fondée sur le seul état aurait alors bloqué TOUT apprentissage,
+    //  y compris sur une application qui n'a JAMAIS archivé quoi que ce soit —
+    //  c'est-à-dire une application neuve.
+    //
+    //  Le critère juste est donc : « une archive a-t-elle déjà existé ? ».
+    //  Elle est prouvée par un marqueur PERSISTANT posé au premier archivage
+    //  effectif (`_marqueurArchiveV6Key`). Trois cas, et trois décisions :
+    //
+    //    · marqueur ABSENT  → rien n'a jamais été archivé. Qu'une archive soit
+    //      `absent` OU `inaccessible` ne change rien : il n'y a rien à perdre.
+    //      On apprend. Aucune anomalie.
+    //    · marqueur PRÉSENT + lecture compromise → un historique EXISTAIT et on
+    //      ne le lit plus. Le corpus serait tronqué sans le dire : on REFUSE la
+    //      réestimation et on conserve le dernier état valide.
+    //    · marqueur PRÉSENT + lecture aboutie → chemin normal.
+    final bool historiqueCompromis =
+        (lectureArchive?.historiqueCompromis ?? false) && _archiveDejaAlimentee;
+    if (historiqueCompromis) {
+      final String motif = 'archive ${lectureArchive!.etat.name}'
+          '${lectureArchive.details == null ? '' : ' (${lectureArchive.details})'}';
+      debugPrint('[V6] ⚠️ §6.2 — réestimation REFUSÉE : historique compromis '
+          '— $motif. Dernier état V6 valide CONSERVÉ '
+          '(${_thetaV6 == null ? 'aucun θ appris' : 'θ ${_thetaV6!.length} coeff.'}).');
+      // Tracé dans le journal : la trace survit au redémarrage, contrairement
+      // à un simple `debugPrint`.
+      _journal.insert(
+        0,
+        JournalEntree(
+          date: maintenant,
+          nomCourse: 'Réestimation V6 refusée',
+          discipline: '',
+          nbCoursesAnalysees: fenetre.length,
+          diagnostic: '⚠️ Apprentissage V6 NON exécuté — historique compromis : '
+              '$motif. Le corpus lu (${fenetre.length} courses en mémoire, '
+              '$archiveAjoutees de l\'archive) est INCOMPLET. '
+              'Dernier état valide conservé : '
+              '${_thetaV6 == null ? 'aucun θ appris (a priori)' : 'θ appris conservé'}.',
+          avant: <String, double>{
+            for (final String c in criteresV6) c: _poids.getPoids(c),
+          },
+          apres: <String, double>{
+            for (final String c in criteresV6) c: _poids.getPoids(c),
+          },
+          scorePerf: fenetre.isEmpty
+              ? 0.0
+              : fenetre
+                      .map((IaPronostic p) => p.scorePerformance ?? 0)
+                      .fold<double>(0.0, (double a, double b) => a + b) /
+                  fenetre.length,
+          methode: 'v6_refus_historique',
+        ),
+      );
+      if (_journal.length > _maxJournal) _journal.removeLast();
+      await _save();
+      return;
     }
 
     if (historique.length < 3) {
@@ -4885,7 +5075,9 @@ class IaMemoryService extends ChangeNotifier {
     if (kDebugMode) {
       debugPrint('[V6] corpus = ${fenetre.length} en mémoire '
           '+ $archiveAjoutees de l\'archive = ${historique.length} courses'
-          '${archiveErreur == null ? '' : ' (archive en échec : $archiveErreur)'}');
+          '${archiveErreur == null ? '' : ' (archive en échec : $archiveErreur)'}'
+          '${lectureArchive == null ? '' : ' [archive: ${lectureArchive.etat.name}'
+              '${lectureArchive.lectureIncomplete ? ', ${lectureArchive.entreesIllisibles} entrées illisibles' : ''}]'}');
     }
 
     // ── construction du corpus V6 ────────────────────────────────────────────
