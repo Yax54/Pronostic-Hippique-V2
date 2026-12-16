@@ -75,12 +75,39 @@ String _cleCourse(DateTime d, String suffixe) =>
 // ═══════════════════════════════════════════════════════════════════════════
 
 /// Pronostic RÉSOLU et BON pour `Gagnant+Placé` : `_estBonConseilParType`
-/// (`ia_memory_service.dart:5558-5561`) exige `rang != null && rang <= 3`.
+/// (`ia_memory_service.dart:6570+`) juge désormais par le VERDICT RÉGLEMENTAIRE
+/// ARB-57, qui exige de connaître l'EFFECTIF.
+///
+/// ── ★ CORRECTION DU HARNAIS (16/12/2026) — §18 DE LA CONSIGNE ───────────────
+/// Cette fixture ne portait NI `nbInscrits` NI `nbPartantsAnalyses`. Or
+/// `verdictPlaceAvecBorneInferieure` (`verdict_place_reglementaire.dart:135`)
+/// rend `indetermine` quand l'effectif est inconnu ET que la borne inférieure
+/// est < 4 (`nbPartantsAnalyses ?? 0` = 0). `estAbstentionReglementaire`
+/// (`ia_memory_service.dart:6542`) classe alors le pronostic en ABSTENTION et
+/// `precisionAujourdhuiDepuisPronostics` (`:974`) le sort du dénominateur :
+/// nb = 0 au lieu de 2.
+///
+///   1. Ce n'était PAS un défaut de production : la fixture décrivait un objet
+///      IMPOSSIBLE en production. Un pronostic créé par le service porte
+///      l'effectif déclaré du programme PMU (`nbInscrits: course
+///      .nombreDeclaresPartants`, `ia_memory_service.dart:3652`), et la
+///      résolution le complète (`nbInscrits: nbParticipantsDeclares ??
+///      p.nbInscrits`, `:4324`). L'installation repart NEUVE (rectification du
+///      14/12/2026) : aucun pronostic antérieur à ARB-57 n'existe.
+///   2. Ce n'était PAS un test à rabaisser : AUCUNE attente n'est modifiée ici.
+///      Les `expect` restent `nb == 2`, `d6Present == true`, `d7Present ==
+///      false`. Seule la fixture devient FIDÈLE.
+///   3. `nbPartantsAnalyses` reste `null` VOLONTAIREMENT : `arriveeReelle` de
+///      cette fixture est tronquée à 3 chevaux, la déclarer « 16 partants
+///      analysés » inventerait une observation. L'effectif EXACT est ce que le
+///      verdict réglementaire lit EN PREMIER (`if (nbInscrits != null)`), donc
+///      16 suffit — et c'est la donnée authentique.
 IaPronostic _pronostic({
   required DateTime datePronostic,
   required String suffixe,
   int rang = 2,
   String? typePari = kTypePari,
+  int? nbInscrits = 16,
 }) =>
     IaPronostic(
       courseKey: _cleCourse(datePronostic, suffixe),
@@ -106,6 +133,10 @@ IaPronostic _pronostic({
       favoriIaNom: 'SIM CARD',
       coteFavoriPmu: 18.0,
       cotesPmuParNumero: const <String, double>{'16': 18.0},
+      // ★ Voir la note de `_pronostic` : l'EFFECTIF est la donnée que le verdict
+      //   réglementaire ARB-57 lit en premier. `nbPartantsAnalyses` reste `null`
+      //   (l'arrivée semée est tronquée à 3 chevaux — l'inventer serait pire).
+      nbInscrits: nbInscrits,
     );
 
 /// `StatsPrecisionParType` dont `historiqueComplet` contient EXACTEMENT les
@@ -549,5 +580,64 @@ void main() {
         reason: 'CONTRÔLE : les deux bornes doivent être inclusives '
             '(`d.isBefore(debut) || d.isAfter(fin)` → exclusion hors bornes '
             'seulement).');
+  });
+
+  // ───────────────────────────────────────────────────────────────────────
+  //  Z3-F — TÉMOIN DE NON-RÉGRESSION DE LA CORRECTION DE FIXTURE (§18)
+  //
+  //  La fixture `_pronostic` porte désormais l'EFFECTIF (`nbInscrits: 16`).
+  //  Ce test VERROUILLE la règle ARB-57 que cette correction a rendue
+  //  visible, pour qu'un retour en arrière ne passe pas inaperçu :
+  //  un pronostic SANS effectif exploitable est une ABSTENTION, donc exclu
+  //  du dénominateur — ce n'est ni une réussite ni un échec.
+  // ───────────────────────────────────────────────────────────────────────
+  test('Z3-F — sans effectif exploitable, le verdict placé est ABSTENTION (exclu du dénominateur)',
+      () async {
+    final DateTime now = DateTime.now();
+    final DateTime debutJour = DateTime(now.year, now.month, now.day);
+
+    // Trois pronostics du jour, même rang, MÊME type. Seul l'effectif change.
+    await _semer(
+      stats: null,
+      pronostics: <IaPronostic>[
+        // effectif exact connu (16 inscrits ⇒ 3 places) ⇒ rang 2 = PAYÉ, compté
+        _pronostic(
+            datePronostic: debutJour.add(const Duration(hours: 11)),
+            suffixe: 'E16',
+            rang: 2,
+            nbInscrits: 16),
+        // effectif INCONNU ⇒ indéterminé ⇒ ABSTENTION, sorti du dénominateur
+        _pronostic(
+            datePronostic: debutJour.add(const Duration(hours: 12)),
+            suffixe: 'ENUL',
+            rang: 2,
+            nbInscrits: null),
+      ],
+    );
+
+    final Map<String, Map<String, int>> res =
+        IaMemoryService.instance.precisionAujourdhuiDepuisPronostics;
+    final Map<String, int> auj = res[kTypePari] ??
+        <String, int>{'nb': 0, 'bons': 0, 'ordre': 0, 'desordre': 0};
+
+    // ignore: avoid_print
+    print('─── MESURE Z3-F (abstention ARB-57 sans effectif) ──────────');
+    // ignore: avoid_print
+    print('  2 pronostics semés : effectif 16 (payé) + effectif null (indéterminé)');
+    // ignore: avoid_print
+    print('  total retenu pour « Aujourd\'hui » : nb=${auj['nb']} bons=${auj['bons']}');
+    // ignore: avoid_print
+    print('  attendu nb=1 bons=1  (l\'indéterminé est EXCLU, pas compté en échec)');
+    // ignore: avoid_print
+    print('─────────────────────────────────────────────────────────────');
+
+    expect(auj['nb'], 1,
+        reason: 'ARB-57 : le pronostic sans effectif exploitable rend un verdict '
+            'INDÉTERMINÉ ; `estAbstentionReglementaire` le sort du dénominateur. '
+            'S\'il était compté en échec, le taux de réussite serait '
+            'mécaniquement sous-estimé.');
+    expect(auj['bons'], 1,
+        reason: 'le pronostic à effectif connu (16 inscrits, rang 2) reste un '
+            'succès : la correction de fixture ne rabaisse aucune observation');
   });
 }
