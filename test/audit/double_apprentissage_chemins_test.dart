@@ -104,6 +104,7 @@ IaPronostic _pronostic({
   required DateTime date,
   bool avecResultat = false,
   List<int>? arrivee,
+  Map<String, ScoresCriteres>? scoresCriteres,
 }) =>
     IaPronostic(
       courseKey: courseKey,
@@ -118,7 +119,11 @@ IaPronostic _pronostic({
         '4': 76.0,
         '5': 68.0,
       },
-      scoresCriteres: const <String, ScoresCriteres>{},
+      // ★ CAUSE EFFECTIVE D'A-2 (16/12/2026) — voir le commentaire de
+      // `_historiqueResolu()` : un pronostic sans `scoresCriteres` est ÉCARTÉ
+      // du corpus V6 (`_apprendreV6Corps`, l.5058). Le paramètre permet de
+      // fournir des scores RÉELS aux fixtures qui doivent être admissibles.
+      scoresCriteres: scoresCriteres ?? const <String, ScoresCriteres>{},
       varianceScores: 12.0,
       confiancePredite: 70.0,
       typePariConseille: 'Simple Gagnant',
@@ -160,7 +165,31 @@ Future<void> _semer(List<IaPronostic> pronostics) async {
 }
 
 /// 12 courses RÉSOLUES réparties sur les mois précédents : elles constituent
-/// l'historique minimal permettant au gradient de s'exécuter (seuil 10).
+/// l'historique minimal ADMISSIBLE par le corpus V6.
+///
+/// ★ CAUSE EFFECTIVE MESURÉE (16/12/2026) — POURQUOI `scoresCriteres` EST ICI.
+///
+///   Ce harnais produisait 12 pronostics résolus à `scoresCriteres` VIDE
+///   (`const <String, ScoresCriteres>{}`, ligne 121). Or `_apprendreV6Corps`
+///   filtre à sa première ligne (ia_memory_service.dart:5058) :
+///
+///       pronosticsAvecResultat.where((p) => p.scoresCriteres.isNotEmpty)
+///
+///   Un pronostic sans scores de critères est donc ÉCARTÉ du corpus, par
+///   construction : il ne porte aucune information exploitable par
+///   l'estimateur. Le corpus restait VIDE, `historique.length < 3` (l.5237)
+///   déclenchait le retour anticipé, et AUCUNE estimation n'était tentée —
+///   donc aucune entrée de journal, et A-2 (« contrôle positif ») échouait.
+///
+///   Ce n'était NI la cadence (déjà neutralisée par `forcerCadenceV6PourTest`),
+///   NI l'archive, NI une limite de taille de corpus : c'était un défaut de
+///   FIXTURE du harnais. Le groupe B ne le rencontrait pas parce qu'il passe
+///   par `IaPronosticEngine.analyserCourseAvecCriteres` (l.337), qui renseigne
+///   les scores par le MOTEUR.
+///
+///   On fournit donc ici des scores DISCRIMINANTS (favori haut, dernier bas),
+///   exactement comme `historiqueGradient()`. Aucune formule, aucun poids,
+///   aucun seuil n'est touché : on fournit seulement des DONNÉES d'entrée.
 List<IaPronostic> _historiqueResolu() {
   final base = DateTime.now().subtract(const Duration(days: 200));
   return [
@@ -171,6 +200,8 @@ List<IaPronostic> _historiqueResolu() {
         date: base.add(Duration(days: i)),
         avecResultat: true,
         arrivee: const [1, 2, 3, 4, 5],
+        // ★ Scores RENSEIGNÉS : condition d'admission dans le corpus V6.
+        scoresCriteres: _scoresParNumero(),
       ),
   ];
 }
@@ -440,7 +471,14 @@ void main() {
       final cle = 'R2C2_${_fmt(recent)}';
       await _semer([
         ..._historiqueResolu(),
-        _pronostic(courseKey: cle, date: recent),
+        // ★ La course soumise à `enregistrerResultat` doit elle aussi être
+        // ADMISSIBLE dans le corpus V6 (scores de critères renseignés) : c'est
+        // la seule observation nouvelle que ce contrôle positif apporte.
+        _pronostic(
+          courseKey: cle,
+          date: recent,
+          scoresCriteres: _scoresParNumero(),
+        ),
       ]);
 
       final avant = _Compteurs.lire();

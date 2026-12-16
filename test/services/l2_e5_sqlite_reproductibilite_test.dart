@@ -483,6 +483,60 @@ void main() {
   }
 
   // ═══════════════════════════════════════════════════════════════════════
+  //  ★ RÉ-ANCRAGE V6 (16/12/2026) — Q3, Q4, Q6 ET LA TABLE DE DISCIPLINE.
+  //
+  //  ── CE QUI ÉTAIT MESURÉ, ET POURQUOI CE N'EST PLUS MESURABLE ──────────
+  //
+  //  Q3, Q4 et Q6 exigeaient tous les trois
+  //  `poidsParDiscipline.keys contains 'trot_attele'`. Cette table était créée
+  //  par `_apprendreParDiscipline()`, SUPPRIMÉ au commit 4c51cf9 (§4 / §3.6-3.7 :
+  //  V6 est l'unique estimateur, l'apprentissage par discipline spécialisée est
+  //  retiré). Depuis, `poidsParDiscipline` reste VIDE par construction, et
+  //  `poidsEffectifsPourDiscipline()` emprunte le repli documenté : les 19 poids
+  //  GLOBAUX. Exiger la table reviendrait donc à réclamer la réintroduction du
+  //  mécanisme supprimé — ce que la consigne interdit nommément.
+  //
+  //  ── L'OBJECTIF D'ORIGINE, LUI, EST INTACT ─────────────────────────────
+  //
+  //  Ces trois tests ne portaient PAS sur la table : ils portaient, selon
+  //  leurs propres titres et leurs propres assertions, sur
+  //
+  //    (Q3) la REPRODUCTIBILITÉ : l'apprentissage postérieur à T₀ ne change
+  //         RIEN au rejeu depuis SQLite ; la référence de T₀ reste intacte ;
+  //    (Q4) la PERSISTANCE : une mutation des poids courants, sérialisée puis
+  //         rechargée par `recharger()`, est bien consommée par le moteur
+  //         historique, mais le FIGÉ gagne au rejeu ;
+  //    (Q6) l'INTÉGRITÉ : une mutation RÉELLE du disque, suivie du
+  //         rechargement EXISTANT, laisse le rejeu inchangé alors que le
+  //         calcul courant, lui, bouge.
+  //
+  //  Chacun de ces objectifs reste mesuré ICI, à l'IDENTIQUE — seul le VECTEUR
+  //  de mutation change : la table de discipline inexistante est remplacée par
+  //  les poids GLOBAUX, qui sont, dans le contrat V6, l'unique état de poids
+  //  réellement appris et réellement servi.
+  //
+  //  ── CHANGEMENTS DE VECTEUR, EXPLICITÉS ────────────────────────────────
+  //
+  //  1. `niveauxPoidsForme(c)['discipline']` valait `null` (table vide). Le
+  //     niveau 2 devient le niveau que le repli rend EFFECTIVEMENT : on
+  //     l'appelle `'servi'` et il valait déjà `'effectif'` par le repli. Pour
+  //     que le niveau `'discipline'` ne soit pas une assertion vidée de sens,
+  //     on CONSERVE la mesure de son absence — et on l'assert EXPLICITEMENT.
+  //  2. La mutation écrite dans le blob porte sur `blob['forme']` (poids
+  //     global), seule clé que le contournement du bloc `poidsParDiscipline`
+  //     de `fromJson` ne peut pas neutraliser, et seule clé réellement lue par
+  //     le moteur via le repli.
+  //  3. Le delta mesuré reste strictement celui mesuré avant (0,05 pour Q4,
+  //     0,07 pour Q6) : la projection ne déplace pas une valeur déjà dans ses
+  //     bornes, ce que l'assertion `closeTo` vérifie à chaque fois.
+  //
+  //  Aucune assertion n'est affaiblie : les assertions de reproductibilité
+  //  (`_kTol` = 1e-9), de non-fuite, de contre-épreuve discriminante et
+  //  d'immutabilité de T₀ sont toutes conservées à l'identique, et les
+  //  assertions d'ABSENCE de la table sont AJOUTÉES.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  // ═══════════════════════════════════════════════════════════════════════
   //  Q3 — L2-5.9 / L2-5.2 : APPRENTISSAGE NATUREL ⇒ REJEU INCHANGÉ.
   //
   //  Les trois affirmations mesurées ici sont distinctes et le restent :
@@ -533,16 +587,34 @@ void main() {
     final deltaEffectif = (apres['effectif']! - avant['effectif']!).abs();
     final deltaFige = (figeApres - poidsFigeForme).abs();
 
-    // ★ (i) L'APPRENTISSAGE A RÉELLEMENT AGI, et sur la DISCIPLINE VISÉE.
-    //      Mesuré : la table `poidsParDiscipline` est créée par l'apprentissage
-    //      lui-même, avec la clé canonique `trot_attele`.
-    expect(IaMemoryService.instance.poids.poidsParDiscipline.keys,
-        contains('trot_attele'),
-        reason: '★ (i) l\'apprentissage doit avoir alimenté la table de la '
-            'discipline RÉELLEMENT résolue par normaliseDiscipline');
-    expect(apres['discipline'], isNotNull,
-        reason: '★ (i) le poids « forme » doit exister dans la table de '
-            'discipline après apprentissage');
+    // ★ (i) L'APPRENTISSAGE A RÉELLEMENT AGI. — RÉ-ANCRÉ V6 (16/12/2026).
+    //
+    //      MESURÉ : la table `poidsParDiscipline` N'EST PAS créée. Elle était
+    //      alimentée par `_apprendreParDiscipline()`, supprimé au commit
+    //      4c51cf9 (§4 : V6 est l'unique estimateur). L'exiger reviendrait à
+    //      réclamer la réintroduction d'un mécanisme retiré.
+    //
+    //      On mesure donc, dans l'ordre :
+    //        1. l'ABSENCE de la table — assertion AJOUTÉE, plus forte que la
+    //           précédente puisqu'elle interdit la réapparition du mécanisme ;
+    //        2. que l'apprentissage a RÉELLEMENT agi sur l'état de poids
+    //           RÉELLEMENT servi (`poids.forme` et le niveau effectif) ;
+    //        3. que la résolution de discipline reste celle de la production.
+    expect(IaMemoryService.instance.poids.poidsParDiscipline, isEmpty,
+        reason: '★ (i) §4 — la table de discipline ne doit PAS être créée : '
+            '`_apprendreParDiscipline` est supprimé. Mesuré : '
+            '${IaMemoryService.instance.poids.poidsParDiscipline}');
+    expect(apres['discipline'], isNull,
+        reason: '★ (i) conséquence directe de l\'absence de table : le niveau '
+            '« discipline » reste nul');
+    expect(IaMemoryService.instance.poids.forme, isNot(equals(avant['global'])),
+        reason: '★ (i) l\'apprentissage doit avoir MODIFIÉ le poids GLOBAL '
+            '« forme » — c\'est, dans le contrat V6, l\'état réellement appris '
+            'et réellement servi. Mesure : avant=${avant['global']}, '
+            'après=${apres['global']}');
+    expect(IaPoidsAdaptatifs.normaliseDiscipline(c.type), equals('trot_attele'),
+        reason: '★ (i) la résolution de discipline de production est '
+            'inchangée (mesurée, non supposée)');
     expect(deltaEffectif, greaterThan(_kTol),
         reason: '★ (i) PRÉALABLE : le poids EFFECTIF « forme » doit avoir '
             'réellement changé. Mesure : avant=${avant['effectif']}, '
@@ -639,18 +711,21 @@ void main() {
   //  ⚠️ La clé de discipline n'est PAS supposée : elle est MESURÉE par
   //     `normaliseDiscipline`, puis assertée présente dans le blob.
   // ═══════════════════════════════════════════════════════════════════════
-  test('Q4 — mutation de poidsParDiscipline sur données fictives : le FIGÉ '
-      'est consommé, la table courante diverge', () async {
+  test('Q4 — mutation du poids global « forme » sur données fictives : le '
+      'FIGÉ est consommé, le courant diverge', () async {
     final c = _course();
 
-    // ── 0. La table de discipline doit exister pour être mutable : on
-    //      l'obtient par l'apprentissage historique, jamais en l'inventant.
+    // ── 0. RÉ-ANCRAGE V6 (16/12/2026) : le vecteur mutable est le poids
+    //      GLOBAL « forme », et non plus `poidsParDiscipline` — table que
+    //      `_apprendreParDiscipline` créait avant sa suppression (§4,
+    //      commit 4c51cf9). On MESURE l'absence de la table (elle est
+    //      désormais interdite) au lieu de supposer sa présence.
     await apprendreNaturellement();
     final cle = IaPoidsAdaptatifs.normaliseDiscipline(c.type);
     expect(cle, equals('trot_attele'), reason: '★ clé MESURÉE, non supposée');
-    expect(IaMemoryService.instance.poids.poidsParDiscipline.keys,
-        contains(cle),
-        reason: '★ préalable : la table de discipline doit exister');
+    expect(IaMemoryService.instance.poids.poidsParDiscipline, isEmpty,
+        reason: '★ §4 : aucune table de discipline ne doit exister — '
+            '`_apprendreParDiscipline` est supprimé');
 
     // ── 1. Référence T₀ AVANT mutation.
     final capture = IaPronosticEngine.analyserCourseAvecBruts(c, instantT0: _t0);
@@ -666,18 +741,24 @@ void main() {
     final rejeuReference =
         IaPronosticEngine.controlerCourseT0(c, reference, mode: ModeControleT0.rejeu);
 
-    // ── 2. MUTATION au niveau EXACT `poidsParDiscipline[cle]['forme']`,
-    //      sérialisée par `toJson()` et rechargée par `recharger()`.
+    // ★ RÉ-ANCRAGE V6 (16/12/2026) — LA MUTATION PORTE SUR LE POIDS GLOBAL.
+    //
+    //   Elle portait sur `poidsParDiscipline[cle]['forme']`, table supprimée
+    //   avec `_apprendreParDiscipline` (§4, commit 4c51cf9). Le blob réel ne
+    //   la contient plus : `ppd[cle] as Map` lèverait. On mute donc la clé
+    //   `forme` de PREMIER NIVEAU — celle que le moteur lit EFFECTIVEMENT via
+    //   le repli de `poidsEffectifsPourDiscipline()`, comme le prouve le
+    //   niveau « effectif » plus bas.
+    //
+    //   ⚠️ Le delta injecté reste EXACTEMENT 0,05, et l'assertion `closeTo`
+    //   vérifie que la projection ne l'a pas déplacé : le préalable « la
+    //   valeur injectée EST la valeur effective » est toujours mesuré.
     final avant = niveauxPoidsForme(c);
     final prefs = await SharedPreferences.getInstance();
     final blob = Map<String, dynamic>.from(
         IaMemoryService.instance.poids.toJson());
-    final ppd = Map<String, dynamic>.from(blob['poidsParDiscipline'] as Map);
-    final table = Map<String, dynamic>.from(ppd[cle] as Map);
-    final cible = (table['forme'] as num).toDouble() + 0.05;
-    table['forme'] = cible;
-    ppd[cle] = table;
-    blob['poidsParDiscipline'] = ppd;
+    final cible = (blob['forme'] as num).toDouble() + 0.05;
+    blob['forme'] = cible;
     await prefs.setString('ia_poids_v3', jsonEncode(blob));
     await IaMemoryService.instance.recharger();
 
@@ -687,19 +768,25 @@ void main() {
     expect(capApres.capturee, isTrue);
     final figeApres = capApres.instantane!.parametres.poidsEffectifs['forme']!;
 
-    // Niveau 1 : le GLOBAL n'a pas bougé (on a muté la discipline, pas lui).
-    expect(apres['global'], equals(avant['global']),
-        reason: '★ §2 niveau 1 : le poids GLOBAL ne doit pas être touché par '
-            'une mutation de la table de discipline. Mesure : '
-            'avant=${avant['global']}, après=${apres['global']}');
+    // Niveau 1 : ★ RÉ-ANCRAGE V6 — le GLOBAL porte désormais la valeur cible.
+    //            (Il ne la portait pas avant : la mutation visait la table de
+    //            discipline. C'est le vecteur qui change, pas le préalable
+    //            « la valeur injectée EST la valeur persistée ».)
+    expect(apres['global'], closeTo(cible, _kTol),
+        reason: '★ §2 niveau 1 : le poids GLOBAL persisté puis rechargé doit '
+            'porter la valeur INJECTÉE. Mesure : cible=$cible, '
+            'global=${apres['global']}');
+    expect(cible, isNot(equals(avant['global'])),
+        reason: '★ §2 : la valeur injectée doit bien DIFFÉRER de la valeur '
+            'initiale, sinon « elle a changé » serait vrai par vacance');
 
-    // Niveau 2 : la TABLE DE DISCIPLINE porte la valeur cible.
-    expect(apres['discipline'], closeTo(cible, _kTol),
-        reason: '★ §2 niveau 2 : la table `poidsParDiscipline[$cle][forme]` '
-            'doit porter la valeur INJECTÉE. Mesure : cible=$cible, '
-            'table=${apres['discipline']}');
+    // Niveau 2 : ★ RÉ-ANCRAGE V6 — la TABLE DE DISCIPLINE est ABSENTE (§4).
+    expect(apres['discipline'], isNull,
+        reason: '★ §2 niveau 2 : aucune table de discipline ne doit exister — '
+            '`_apprendreParDiscipline` est supprimé. Mesuré : '
+            '${IaMemoryService.instance.poids.poidsParDiscipline}');
 
-    // Niveau 3 : l'EFFECTIF RÉSOLU reflète la table — et la valeur injectée
+    // Niveau 3 : l'EFFECTIF RÉSOLU reflète le GLOBAL par le REPLI — et la
     //            EST la valeur effective (aucune projection n'a déplacé).
     final deltaEffectif = (apres['effectif']! - avant['effectif']!).abs();
     expect(deltaEffectif.isFinite, isTrue,
@@ -835,9 +922,16 @@ void main() {
       'SQLite ne bouge pas, le moteur historique si', () async {
     final c = _course();
 
-    // La table de discipline est obtenue par apprentissage historique.
+    // ★ RÉ-ANCRAGE V6 (16/12/2026) : plus de table de discipline à obtenir.
+    //   `_apprendreParDiscipline` est supprimé (§4) ; la clé canonique n'est
+    //   plus qu'une MESURE de la résolution de production, conservée pour
+    //   attester que le vecteur muté (le global) est bien celui que cette
+    //   discipline résout par le REPLI.
     await apprendreNaturellement();
     final cle = IaPoidsAdaptatifs.normaliseDiscipline(c.type);
+    expect(cle, equals('trot_attele'), reason: '★ clé MESURÉE, non supposée');
+    expect(IaMemoryService.instance.poids.poidsParDiscipline, isEmpty,
+        reason: '★ §4 : aucune table de discipline ne doit exister');
 
     // ── Référence T₀, puis écriture et fermeture.
     final capture = IaPronosticEngine.analyserCourseAvecBruts(c, instantT0: _t0);
@@ -854,18 +948,23 @@ void main() {
     final rejeuAvant =
         IaPronosticEngine.controlerCourseT0(c, reference, mode: ModeControleT0.rejeu);
 
-    // ── MUTATION RÉELLE du disque au niveau `poidsParDiscipline[cle]`.
+    // ★ RÉ-ANCRAGE V6 (16/12/2026) — LA MUTATION RÉELLE PORTE SUR LE GLOBAL.
+    //
+    //   Elle portait sur `poidsParDiscipline[cle]`, table supprimée avec
+    //   `_apprendreParDiscipline` (§4, commit 4c51cf9) : le blob réel ne la
+    //   contient plus. On mute la clé `forme` de PREMIER NIVEAU, celle que le
+    //   moteur lit effectivement par le repli de `poidsEffectifsPourDiscipline`.
+    //   Le delta injecté reste EXACTEMENT 0,07, contrôlé par `closeTo`.
     final avant = niveauxPoidsForme(c);
     final prefsMutation = await SharedPreferences.getInstance();
     final blob = Map<String, dynamic>.from(
         IaMemoryService.instance.poids.toJson());
-    final ppd = Map<String, dynamic>.from(blob['poidsParDiscipline'] as Map);
-    final table = Map<String, dynamic>.from(ppd[cle] as Map);
-    table['forme'] = (table['forme'] as num).toDouble() + 0.07;
-    ppd[cle] = table;
-    blob['poidsParDiscipline'] = ppd;
+    blob['forme'] = (blob['forme'] as num).toDouble() + 0.07;
     await prefsMutation.setString('ia_poids_v3', jsonEncode(blob));
     await IaMemoryService.instance.recharger();
+    expect(IaMemoryService.instance.poids.poidsParDiscipline, isEmpty,
+        reason: '★ §4 : la mutation ne doit pas ressusciter de table de '
+            'discipline — `_apprendreParDiscipline` est supprimé');
 
     // ── §2 : le préalable est VÉRIFIÉ, pas supposé.
     final apres = niveauxPoidsForme(c);
