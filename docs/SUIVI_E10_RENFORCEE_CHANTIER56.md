@@ -901,8 +901,8 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L2-05 | Analyse de contrôle `C(t)` | `l2_e5_l2513_verrou_b_test.dart` (6) ; `l2_e5_cloture_restantes_test.dart` (13) ; `l2_e5_arb54_conservation_evolution_test.dart` (12) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-06 | Calcul du score actualisé `S(t)` | `e10_formule_s_equivalence_test.dart` (11 tests) : `Sᵢ(t) = Bᵢ + [Cᵢ(t) − Cᵢ(t₀)] + λEᵢ(t)` avec **β = 1**, **λ = 0** ; équivalence mesurée | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-07 | Réutilisation du moteur historique | `l2_e3_externe_test.dart` (43) exerce la lecture externe, mais **aucune contre-épreuve n'établit que le moteur d'actualisation appelle bien le MOTEUR HISTORIQUE** plutôt qu'un chemin parallèle | `CONFORME ET DÉMONTRÉ` | **CLOSE (G.28)** — `e10_l2_07_identite_moteur_test.dart` (4 tests, 3 exécutions vertes) : Y.1 identité `analyserCourse` ↔ `controlerCourseT0(actualisation)` à 1e-12 partant par partant + classement ; Y.2 contre-épreuve anti-tautologie avec apprentissage RÉEL (divergence 33,26882) ; Y.3 cœurs uniques (1 seule formule de normalisation dans `lib/`) ; Y.4 différentiel nul et S = B + (C−B) = C |
-| E10-L2-08 | **Absence de deuxième moteur IA** | vérifié par lecture : aucun second moteur ; `l2_e5_arb55_reset_test.dart` prouve qu'**une seule génération** de minuteurs/propriétaire existe (R13 « propriétaire DÉTRUIT : le reset ne le touche pas, ne lève pas »), mais c'est indirect | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle nommée, sur le modèle des `R-13.1` et `CD-14` déjà écrites |
-| E10-L2-09 | **Absence de double apprentissage** | aucune contre-épreuve ne compte les écritures d'apprentissage sur un cycle complet | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — compter les écritures d'apprentissage d'un cycle et exiger l'unicité |
+| E10-L2-08 | **Absence de deuxième moteur IA** | `test/e10_l2_08_moteur_unique_test.dart` (4 tests Z.1–Z.4, verts ×3, commit `b85e141`) : garde structurelle NOMMÉE sur le modèle des `R-13.1` et `CD-14` | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.29) |
+| E10-L2-09 | **Absence de double apprentissage** | bloc « ajustement gradient basé sur les stats labels » SUPPRIMÉ (l.7407-7442) ; `test/e10_l2_09_unicite_apprentissage_test.dart` W.1–W.6 (6 tests, verts, commit `5040957`) : UN SEUL écrivain des 19 poids (`_ecrirePoidsDepuisMap`, atteint 1 fois), écart mesuré **0.0** contre contre-factuel **0.0386** | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.30) |
 | E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | aucune contre-épreuve ne compte les `IaPronostic` persistés pour une même course | `À VÉRIFIER` | **OUVERTE** — compter les `IaPronostic` d'une course après analyse + actualisation |
 | E10-L2-11 | Déclencheurs d'actualisation | `l2_e5_arb55_reset_test.dart` R1 « le reset ANNULE les minuteurs armés », R4 « après le reset, le déclencheur refuse TOUTE planification », R5 « le réarmement n'a lieu QUE sur un programme non vide » ; `l2_e5_cloture_restantes_test.dart` (13) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-12 | Fenêtre `R = 30 min` | **preuve rectifiée (voir C-1).** `cote_tracker_service.dart:353-356` : `diff >= 0 && diff <= 30` ; `l2_e5_arb51_test.dart` **H2** « la règle recopiée coïncide avec `estDansFenetre` à l'instant réel », **H3** « la fenêtre de 30 min n'a pas été déplacée » (borne inclusive) ; `rm05a4_bornes_distinctes_test.dart` **A4** « la constante vaut bien la fenêtre historique », **C1** « la fenêtre d'activation de R est évaluée à l'instant fourni » | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -2051,3 +2051,79 @@ garde structurelle nommée, sur le modèle des `R-13.1` et `CD-14` déjà écrit
 puis n° 5, 6, 7, 9, 10, 13, 14, 15, 17 ; puis la **vérification ciblée des trois
 débordements** de `home_screen.dart` (§3) ; puis **BLOC 2** ; puis **§15** ; puis
 **É11** ; puis **É12** ; puis **§8**.
+
+
+---
+
+## G.29 — E10-L2-08 « Absence de deuxième moteur IA » : garde structurelle nommée
+
+`[MESURÉ]` `test/e10_l2_08_moteur_unique_test.dart`, 4 tests (Z.1–Z.4), verts
+sur 3 exécutions identiques, commit `b85e141` (poussé dans `5040957`).
+
+`[DÉCLARÉ]` Aucun critère, aucun poids, aucune formule, aucun seuil n'a été
+modifié ; aucun test existant n'a été affaibli ni désactivé.
+
+`[MESURÉ]` **Obligation §E n° 4 — E10-L2-08 : CLOSE.**
+
+---
+
+## G.30 — E10-L2-09 « Absence de double apprentissage » : unicité de l'écrivain des 19 poids
+
+### Cause (mesurée)
+
+`[MESURÉ]` `_mettreAJourPrecisionIA` écrivait les 19 pondérations à DEUX
+endroits : le pipeline V6 (`_ecrirePoidsDepuisMap`, appelé depuis
+`_apprendreV6Corps` l.5440) **et** un bloc « ajustement gradient basé sur les
+statistiques de labels » (anciennes l.7407-7442) qui écrivait directement
+`_poids.divergence`, `_poids.terrain`, `_poids.progression`, `_poids.poidsRel`
+puis appelait `_poids.normaliser()` — c'est-à-dire une **deuxième source
+d'estimation**, incompatible avec V6 comme estimateur unique et avec la cadence
+hebdomadaire.
+
+`[MESURÉ]` Sondage de l'atteignabilité : `StatsParLabel.criterePourLabel`
+(models l.2295-2298) teste `label.contains('progression')` en **minuscule**
+alors que le label de production est « 📈 Progression » (majuscule). La branche
+`progression` du bloc supprimé était donc **inatteignable** ; le bloc n'écrivait,
+dans les faits, que **deux** critères : `divergence` et `terrain`.
+
+### Correction
+
+`[MESURÉ]` Bloc supprimé et remplacé par un commentaire documenté (l.7407+ de
+`lib/services/ia_memory_service.dart`). Après suppression :
+`flutter analyze` → **No issues found!** ; `_ecrirePoidsDepuisMap(` = **2**
+(1 déclaration + 1 appel V6) ; affectations directes `_poids.<critère> =` =
+**19** (celles du seul corps `_ecrirePoidsDepuisMap`) ;
+`.clamp(0.005, 0.(10|08|07))` = **0** ; `_poids.normaliser();` = **0**.
+Carte de mutation T6 de `test/audit/poids_plafonds_contrat_test.dart` resserrée
+en conséquence (`1→0` et `4→0`) : `00:12 +9: All tests passed!`.
+
+`[DÉCLARÉ]` Protections impériales intactes : estimateur V6 + formules,
+19 critères et contraintes, cadence hebdomadaire, TOP3 Learning + `poidsIndices`,
+`mettreAJourDepuisDeltas`, `_statsLabels`, compteurs de précision, seuils,
+normalisation/projection utilisée par V6, comportement de
+`analyseJourneeComplete()` (non modifiée). Aucun autre traitement de
+`_mettreAJourPrecisionIA` supprimé ; aucun poids réinitialisé.
+
+### Preuves (6 tests, groupe W)
+
+`[MESURÉ]` `test/e10_l2_09_unicite_apprentissage_test.dart` — montage repris du
+**réseau simulé `MockClient` du chemin B** de
+`test/audit/double_apprentissage_chemins_test.dart`
+(`http.runWithClient` + `MockClient` servant `E_SIMPLE_GAGNANT` +
+`E_QUINTE_ORDRE`), sans nouveau point d'injection en production.
+`00:08 +6: All tests passed!`
+
+| Test | Ce qui est démontré | Mesure |
+|---|---|---|
+| W.1 | un seul site d'écriture des 19 poids | `_ecrirePoidsDepuisMap(` = 2 ; affectations directes = 19 ; 0 `clamp` gradient ; 0 `_poids.normaliser();` |
+| W.2 | les stats de labels ne modifient plus les 19 poids | cadence fermée ⇒ `nouveaux=3`, `pronosResolus=15`, `labels=8`, **écart maximal des 19 poids = 0.0** ; contre-factuel du bloc supprimé = **0.0386** (non-vacuité) |
+| W.3 | la cadence hebdomadaire n'est plus contournable | passe 1 (due) : `nouveaux=8`, `estimationsV6=1`, `nbMisesAJour=1` ; passe 2 (fermée) : `nouveaux=4`, `estimationsV6=1`, **écart=0.0**, labels 224→336 (statistiques toujours alimentées) |
+| W.4 | TOP3 Learning intact | 1 site `poidsIndices.mettreAJourDepuisDeltas(` ; mouvements mesurés `pc=0.001314`, `pco=0.000328`, `pr=0.001642` ; somme = 0.9999999999999999 ; bornes [0.15;0.55] |
+| W.5 | statistiques de précision actualisées | Simple Gagnant `nbTotal=3 nbBons=3`, `historiqueComplet=[{d:2026-12-16,nb:3,bon:3}]`, seuil 80.0 → **78.95**, labels persistés |
+| W.6 | contraintes et projection respectées | Σ des 19 poids effectifs = 1.0000000000000002 (`nbMisesAJour=1`), table brute Σ = 1.26 |
+
+`[DÉMONTRÉ]` **Obligation §E n° 5 — E10-L2-09 : CLOSE.** Restent **8**
+obligations du §E : n° 6, 7, 9, 10, 13, 14, 15, 17.
+
+`[DÉCLARÉ]` **Premier travail restant à la reprise** : **obligation §E n° 6 —
+E10-L2-10 « Comptage des `IaPronostic` »**.
