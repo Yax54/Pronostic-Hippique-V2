@@ -1,0 +1,106 @@
+
+00:00 +0: loading /home/user/flutter_app/test/a4_lot1_analyse_nonregression_test.dart                                                                                                                  
+00:01 +0: loading /home/user/flutter_app/test/a4_lot1_analyse_nonregression_test.dart                                                                                                                  
+00:02 +0: loading /home/user/flutter_app/test/a4_lot1_analyse_nonregression_test.dart                                                                                                                  
+00:03 +0: loading /home/user/flutter_app/test/a4_lot1_analyse_nonregression_test.dart                                                                                                                  
+00:04 +0: loading /home/user/flutter_app/test/a4_lot1_analyse_nonregression_test.dart                                                                                                                  
+00:04 +0: A4-T3 ... sans nouveau résultat : aucune modification des 19 poids, poids par discipline, calibration, corrélations, indices, dernier gradient, nbMisesAJour, 8 seuils, ELO, journal         
+00:04 +0: A4-T3 — analyseJourneeComplete sans nouveau résultat : aucune modification des 19 poids, poids par discipline, calibration, corrélations, indices, dernier gradient, nbMisesAJour, 8 seuils, ELO, journal
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[A4-T3] succes=true nbNouveauxResultats=0 nbCoursesAnalysees=13 nbSansResultat=0 erreurs=[]
+[A4-T3] différences=0
+
+00:05 +1: A4-T3 ... sans nouveau résultat : aucune modification des 19 poids, poids par discipline, calibration, corrélations, indices, dernier gradient, nbMisesAJour, 8 seuils, ELO, journal         
+00:05 +1: A4-T3-bis — analyseJourneeComplete AVEC un nouveau résultat : l'apprentissage reste opérationnel                                                                                             
+00:05 +1: A4-T3-bis — analyseJourneeComplete AVEC un nouveau résultat : l'apprentissage reste opérationnel                                                                                             
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=1, déjàTraités=12)
+[A4-T3-bis] succes=true nbNouveauxResultats=0 erreurs=[]
+[A4-T3-bis] nbMisesAJour 137 -> 137
+[A4-T3-bis] journal 1 -> 1
+[V6] corpus = 13 en mémoire + 0 de l'archive = 13 courses [archive: inaccessible]
+[V6] #138 — 13 courses, convergence true, Σθ = -41.1136
+IA Calibration: score=52.5 (Haut=87.5, Bas=85.0)
+[A4-T3-bis] après enregistrementResultat : nbMisesAJour 137 -> 138
+[A4-T3-bis] après enregistrementResultat : journal 1 -> 2
+
+00:05 +2: A4-T3-bis — analyseJourneeComplete AVEC un nouveau résultat : l'apprentissage reste opérationnel                                                                                             
+00:05 +2: A4-T4 — deux analyses successives de la même journée : aucun apprentissage lors de la répétition                                                                                             
+00:05 +2: A4-T4 — deux analyses successives de la même journée : aucun apprentissage lors de la répétition                                                                                             
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[A4-T4] r1 nouveaux=0 r2 nouveaux=0
+[A4-T4] e0 → e1 : 0 différence(s)
+[A4-T4] e1 → e2 : 0 différence(s)
+
+00:07 +3: A4-T4 — deux analyses successives de la même journée : aucun apprentissage lors de la répétition                                                                                             
+00:07 +3: A4-T4b — réinjection historique à zéro nouveau résultat : statistiques alimentées, aucune mutation IA, aucun double comptage                                                                 
+00:07 +3: A4-T4b — réinjection historique à zéro nouveau résultat : statistiques alimentées, aucune mutation IA, aucun double comptage                                                                 
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[A4-T4b] nouveaux=0 historique={"Simple Gagnant":[{"d":"2026-12-16","nb":13,"bon":13,"ord":0,"des":0}]}
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[A4-T4b] 2e passage nouveaux=0 historique={"Simple Gagnant":[{"d":"2026-12-16","nb":13,"bon":13,"ord":0,"des":0}]}
+
+00:08 +4: A4-T4b — réinjection historique à zéro nouveau résultat : statistiques alimentées, aucune mutation IA, aucun double comptage                                                                 
+00:08 +4: E10-NR-09 — compteurs historiques NR-09.a N courses ⇒ les compteurs valent EXACTEMENT N                                                                                                      
+00:08 +4: E10-NR-09 — compteurs historiques NR-09.a N courses ⇒ les compteurs valent EXACTEMENT N                                                                                                      
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[NR-09.a] nbTotalAll=13 nbBonsAll=13 nbTotal=13 nbBons=13 historiqueComplet=[{d: 2026-12-16, nb: 13, bon: 13, ord: 0, des: 0}]
+
+00:09 +5: E10-NR-09 — compteurs historiques NR-09.a N courses ⇒ les compteurs valent EXACTEMENT N                                                                                                      
+00:09 +5: E10-NR-09 — compteurs historiques NR-09.b deux passes d'analyseJourneeComplete : compteurs INCHANGÉS                                                                                         
+00:09 +5: E10-NR-09 — compteurs historiques NR-09.b deux passes d'analyseJourneeComplete : compteurs INCHANGÉS                                                                                         
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+[NR-09.b] passe1 nba=13 nbn=13 nb=13 hc=1 | passe2 nba=13 nbn=13 nb=13 hc=1
+
+00:10 +6: E10-NR-09 — compteurs historiques NR-09.b deux passes d'analyseJourneeComplete : compteurs INCHANGÉS                                                                                         
+00:10 +6: E10-NR-09 — compteurs historiques NR-09.c toJson → fromJson : les compteurs sont préservés                                                                                                   
+00:10 +6: E10-NR-09 — compteurs historiques NR-09.c toJson → fromJson : les compteurs sont préservés                                                                                                   
+[EloService] ⚠️ réplique SQLite EN RETARD : le marqueur de bascule sera rejoué au prochain démarrage (aucune écriture confirmée n'est perdue)
+[EloService] ✅ Import backup : 3 ratings restaurés — persistance: persistee
+[EloService] ⚠️ Registre NON ÉCRIT (registreAbsent) — registre existant PRÉSERVÉ, aucune réparation automatique
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-16 | type=Simple Gagnant | nb=13
+[SeuilsIA] Simple Gagnant : taux=100.0% cible=30% Δseuil=-1.05
+[PrécisionIA] Journée 13 courses analysées par type : Simple Gagnant=13/13
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)
+
+00:10 +7: E10-NR-09 — compteurs historiques NR-09.c toJson → fromJson : les compteurs sont préservés                                                                                                   
+00:10 +7: E10-NR-09 — compteurs historiques NR-09.d au-delà de 60 jours : historiqueComplet garde TOUT, historique (fenêtre) est borné à 60                                                            
+00:10 +7: E10-NR-09 — compteurs historiques NR-09.d au-delà de 60 jours : historiqueComplet garde TOUT, historique (fenêtre) est borné à 60                                                            
+[NR-09.d] historiqueComplet=90 historique=60 nbTotalAll=90 nbTotal=60
+
+00:10 +8: E10-NR-09 — compteurs historiques NR-09.d au-delà de 60 jours : historiqueComplet garde TOUT, historique (fenêtre) est borné à 60                                                            
+00:10 +8: All tests passed!                                                                                                                                                                            

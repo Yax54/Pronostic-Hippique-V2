@@ -353,8 +353,9 @@ class _EtatIA {
   /// Rapport multi-lignes destiné au `reason` d'une assertion.
   static String rapport(String titre, _EtatIA avant, _EtatIA apres) {
     final d = differences(avant, apres);
-    if (d.isEmpty)
+    if (d.isEmpty) {
       return '$titre : AUCUNE différence sur le périmètre protégé.';
+    }
     return '$titre : ${d.length} MODIFICATION(S) RÉELLE(S) à zéro nouveau '
         'résultat —\n  ${d.join('\n  ')}';
   }
@@ -747,5 +748,253 @@ void main() {
           reason: 'A4-T4b : type "${entry.key}" doit avoir EXACTEMENT une '
               'entrée journalière, pas ${jours.length}');
     }
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  E10 — OBLIGATION §E n° 14 / E10-NR-09 « COMPTEURS HISTORIQUES »
+  //
+  //  Énoncé du registre : « aucune contre-épreuve ne compte les compteurs
+  //  historiques » → `À VÉRIFIER`. Obligation résiduelle : « démontrer le
+  //  comptage correct des observations et de l'historique permanent, sans
+  //  double comptage ».
+  //
+  //  Quatre témoins, sur le harnais DÉJÀ EN PLACE (aucun second montage) :
+  //   NR-09.a  comptage EXACT sur N courses ;
+  //   NR-09.b  aucun double comptage après DEUX passes d'analyseJourneeComplete ;
+  //   NR-09.c  les compteurs survivent à la sérialisation `toJson`/`fromJson` ;
+  //   NR-09.d  l'historique PERMANENT (`historiqueComplet`) n'est jamais
+  //            tronqué au-delà de 60 entrées, alors que la FENÊTRE
+  //            (`historique`) l'est — les deux sont distincts.
+  //
+  //  ⚠️ AUCUN code de production n'est modifié. Les quatre témoins lisent
+  //     `precisionParType` (getter public) et appellent `ajouterJournee`
+  //     (méthode publique de `StatsPrecisionParType`), rien d'autre.
+  // ═══════════════════════════════════════════════════════════════════════════
+  group('E10-NR-09 — compteurs historiques', () {
+    /// La seule entrée de `precisionParType` pour un type donné, ou `null`.
+    StatsPrecisionParType? statDe(String type) {
+      for (final t in IaMemoryService.instance.precisionParType) {
+        if (t.typePari == type) return t;
+      }
+      return null;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  NR-09.a — COMPTAGE EXACT SUR N COURSES.
+    // ─────────────────────────────────────────────────────────────────────
+    test('NR-09.a N courses ⇒ les compteurs valent EXACTEMENT N', () async {
+      const int n = 13;
+      final jour = DateTime.now().subtract(const Duration(days: 1));
+      final jourCourse = DateTime(jour.year, jour.month, jour.day, 14, 30);
+      final pronostics = <IaPronostic>[
+        for (var i = 1; i <= n; i++) _pronosticResolu(i, jourCourse),
+      ];
+      await _monter(pronostics, jourCourse);
+
+      expect(_historiqueComplet(), '{}',
+          reason: 'TÉMOIN : aucun compteur avant l\'analyse');
+
+      await IaMemoryService.instance.analyseJourneeComplete(date: jour);
+
+      final stat = statDe('Simple Gagnant');
+      expect(stat, isNotNull,
+          reason: 'le type conseillé doit exister après analyse. '
+              'Mesuré : ${_historiqueComplet()}');
+
+      // ignore: avoid_print
+      print('[NR-09.a] nbTotalAll=${stat!.nbTotalAll} nbBonsAll=${stat.nbBonsAll} '
+          'nbTotal=${stat.nbTotal} nbBons=${stat.nbBons} '
+          'historiqueComplet=${stat.historiqueComplet}');
+
+      // ── Compteurs PERMANENTS : exactement N ────────────────────────────
+      expect(stat.nbTotalAll, equals(n),
+          reason: 'les $n courses du jour doivent être comptées UNE fois '
+              'chacune dans le compteur permanent');
+      // `_pronosticResolu` porte `rangFavoriIaDansArrivee = 1` et
+      // typePariConseille = 'Simple Gagnant' ⇒ `_estBonConseilParType` rend
+      // vrai : les N sont donc de BONS conseils.
+      expect(stat.nbBonsAll, equals(n),
+          reason: 'les $n courses portent `rangFavoriIaDansArrivee = 1` ⇒ '
+              'autant de bons conseils');
+
+      // ── Cohérence interne : le permanent == somme de l'historique ───────
+      int sommeNb = 0;
+      int sommeBon = 0;
+      for (final e in stat.historiqueComplet) {
+        sommeNb += e['nb'] as int? ?? 0;
+        sommeBon += e['bon'] as int? ?? 0;
+      }
+      expect(sommeNb, equals(stat.nbTotalAll),
+          reason: 'le compteur permanent doit être EXACTEMENT la somme des '
+              'entrées de l\'historique complet');
+      expect(sommeBon, equals(stat.nbBonsAll));
+
+      // ── UNE seule entrée journalière, portant les N courses ─────────────
+      expect(stat.historiqueComplet.length, equals(1),
+          reason: 'toutes les courses du jour partagent la même date ⇒ une '
+              'seule entrée journalière');
+      expect(stat.historiqueComplet.first['nb'], equals(n));
+      expect(stat.historiqueComplet.first['bon'], equals(n));
+
+      // ── La fenêtre 60 j voit la même chose (le jour est récent) ─────────
+      expect(stat.nbTotal, equals(n),
+          reason: 'la fenêtre glissante 60 j doit voir le jour analysé');
+      expect(stat.nbBons, equals(n));
+    });
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  NR-09.b — AUCUN DOUBLE COMPTAGE APRÈS DEUX PASSES.
+    // ─────────────────────────────────────────────────────────────────────
+    test('NR-09.b deux passes d\'analyseJourneeComplete : compteurs INCHANGÉS',
+        () async {
+      const int n = 13;
+      final jour = DateTime.now().subtract(const Duration(days: 1));
+      final jourCourse = DateTime(jour.year, jour.month, jour.day, 14, 30);
+      await _monter(<IaPronostic>[
+        for (var i = 1; i <= n; i++) _pronosticResolu(i, jourCourse),
+      ], jourCourse);
+
+      final svc = IaMemoryService.instance;
+      await svc.analyseJourneeComplete(date: jour);
+      final stat = statDe('Simple Gagnant')!;
+      final int t1 = stat.nbTotalAll;
+      final int b1 = stat.nbBonsAll;
+      final int w1 = stat.nbTotal;
+      final int h1 = stat.historiqueComplet.length;
+
+      // 2e passe : plus rien de nouveau à résoudre.
+      await svc.analyseJourneeComplete(date: jour);
+      final stat2 = statDe('Simple Gagnant')!;
+
+      // ignore: avoid_print
+      print('[NR-09.b] passe1 nba=$t1 nbn=$b1 nb=$w1 hc=$h1 | '
+          'passe2 nba=${stat2.nbTotalAll} nbn=${stat2.nbBonsAll} '
+          'nb=${stat2.nbTotal} hc=${stat2.historiqueComplet.length}');
+
+      expect(stat2.nbTotalAll, equals(t1),
+          reason: 'CONTRE-ÉPREUVE : le compteur permanent ne doit PAS être '
+              'incrémenté une seconde fois par la 2e passe '
+              '($t1 → ${stat2.nbTotalAll})');
+      expect(stat2.nbBonsAll, equals(b1));
+      expect(stat2.nbTotal, equals(w1),
+          reason: 'la fenêtre 60 j ne doit pas doubler non plus');
+      expect(stat2.historiqueComplet.length, equals(h1),
+          reason: 'aucune entrée journalière supplémentaire');
+
+      // Et la valeur reste exactement N, pas 2N.
+      expect(stat2.nbTotalAll, equals(n),
+          reason: 'après deux passes, le permanent vaut toujours $n, jamais '
+              '${2 * n}');
+    });
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  NR-09.c — LES COMPTEURS SURVIVENT À LA SÉRIALISATION.
+    // ─────────────────────────────────────────────────────────────────────
+    test('NR-09.c toJson → fromJson : les compteurs sont préservés',
+        () async {
+      final jour = DateTime.now().subtract(const Duration(days: 1));
+      final jourCourse = DateTime(jour.year, jour.month, jour.day, 14, 30);
+      await _monter(<IaPronostic>[
+        for (var i = 1; i <= 13; i++) _pronosticResolu(i, jourCourse),
+      ], jourCourse);
+      await IaMemoryService.instance.analyseJourneeComplete(date: jour);
+
+      final stat = statDe('Simple Gagnant')!;
+      final Map<String, dynamic> j = stat.toJson();
+
+      // Témoin : les clés de sérialisation attendues sont bien là.
+      for (final k in <String>['tp', 'nb', 'bn', 'ord', 'des', 'nba', 'bna',
+        'orda', 'desa', 'h', 'hc']) {
+        expect(j.containsKey(k), isTrue,
+            reason: 'clé de sérialisation `$k` manquante');
+      }
+
+      final relu = StatsPrecisionParType.fromJson(j);
+
+      // Les quatre compteurs permanents et les quatre de fenêtre.
+      expect(relu.nbTotalAll, equals(stat.nbTotalAll));
+      expect(relu.nbBonsAll, equals(stat.nbBonsAll));
+      expect(relu.nbOrdreAll, equals(stat.nbOrdreAll));
+      expect(relu.nbDesordreAll, equals(stat.nbDesordreAll));
+      expect(relu.nbTotal, equals(stat.nbTotal));
+      expect(relu.nbBons, equals(stat.nbBons));
+      expect(relu.nbOrdre, equals(stat.nbOrdre));
+      expect(relu.nbDesordre, equals(stat.nbDesordre));
+
+      // L'historique complet survit intégralement, entrée par entrée.
+      expect(json.encode(relu.historiqueComplet),
+          equals(json.encode(stat.historiqueComplet)),
+          reason: '`historiqueComplet` doit traverser la sérialisation sans '
+              'perte');
+
+      // Témoin de non-vacuité : les valeurs relues ne sont pas toutes nulles.
+      expect(relu.nbTotalAll, greaterThan(0),
+          reason: 'TÉMOIN : sans course comptée, l\'égalité ci-dessus ne '
+              'prouverait rien');
+    });
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  NR-09.d — L'HISTORIQUE PERMANENT N'EST JAMAIS TRONQUÉ À 60.
+    // ─────────────────────────────────────────────────────────────────────
+    test('NR-09.d au-delà de 60 jours : historiqueComplet garde TOUT, '
+        'historique (fenêtre) est borné à 60', () {
+      final stat = StatsPrecisionParType(typePari: 'Simple Gagnant');
+
+      // 90 journées consécutives, 1 course chacune.
+      const int jours = 90;
+      final base = DateTime(2026, 1, 1);
+      for (int i = 0; i < jours; i++) {
+        stat.ajouterJournee(base.add(Duration(days: i)), 1, 1);
+      }
+
+      // ignore: avoid_print
+      print('[NR-09.d] historiqueComplet=${stat.historiqueComplet.length} '
+          'historique=${stat.historique.length} '
+          'nbTotalAll=${stat.nbTotalAll} nbTotal=${stat.nbTotal}');
+
+      // ── L'historique PERMANENT garde les 90 journées ────────────────────
+      expect(stat.historiqueComplet.length, equals(jours),
+          reason: 'l\'historique permanent ne doit JAMAIS être tronqué — '
+              '${stat.historiqueComplet.length} entrées au lieu de $jours');
+      expect(stat.nbTotalAll, equals(jours),
+          reason: 'le compteur permanent compte les $jours journées');
+      expect(stat.nbBonsAll, equals(jours));
+
+      // ── La FENÊTRE est bornée à 60 entrées ─────────────────────────────
+      expect(stat.historique.length, equals(60),
+          reason: 'la fenêtre glissante est bornée à 60 entrées — '
+              '${stat.historique.length} observé(s)');
+      expect(stat.nbTotal, equals(60),
+          reason: 'le compteur de fenêtre ne compte que les 60 entrées '
+              'retenues');
+      expect(stat.nbBons, equals(60));
+
+      // ── Distincts : les deux listes ne portent pas le même contenu ─────
+      expect(stat.historiqueComplet.length,
+          greaterThan(stat.historique.length),
+          reason: 'l\'historique permanent et la fenêtre sont DEUX chose '
+              'distinctes : le premier dépasse la seconde');
+
+      // ── Ce que la fenêtre a gardé, ce sont les 60 PLUS RÉCENTES ─────────
+      final List<String> datesFenetre =
+          <String>[for (final e in stat.historique) e['d'] as String];
+      final String plusRecente = datesFenetre.reduce((a, b) => a.compareTo(b) > 0 ? a : b);
+      final String plusAncienne = datesFenetre.reduce((a, b) => a.compareTo(b) < 0 ? a : b);
+      expect(plusRecente, equals('2026-03-31'),
+          reason: 'la fenêtre doit contenir la journée la plus récente '
+              '(2026-01-01 + 89 j)');
+      // 60 entrées de fenêtre, la plus récente au 2026-03-31 ⇒ la plus
+      // ancienne est 59 jours plus tôt, soit 2026-01-31.
+      expect(plusAncienne, equals('2026-01-31'),
+          reason: 'la fenêtre doit couvrir exactement 60 journées, de '
+              '2026-01-31 à 2026-03-31');
+      // Les 30 plus anciennes (2026-01-01 → 2026-01-30) sont hors fenêtre
+      // mais toujours dans l'historique permanent.
+      expect(
+          stat.historiqueComplet.any((e) => e['d'] == '2026-01-01'), isTrue,
+          reason: 'la 1re journée, hors fenêtre, reste dans le permanent');
+      expect(datesFenetre.contains('2026-01-01'), isFalse,
+          reason: '... et elle n\'est PLUS dans la fenêtre');
+    });
   });
 }

@@ -962,7 +962,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-NR-06 | Descente de gradient | `test/audit/apprentissage_*` existe mais **n'a pas été exécuté dans cette réconciliation** et aucune assertion de convergence n'est citée | `À VÉRIFIER` | **OUVERTE** — exécuter et citer le témoin de descente de gradient |
 | E10-NR-07 | Apprentissage | `e10_nr_07_effet_apprentissage_poids_test.dart` **NR-07.a → NR-07.f** : un cycle V6 **réel** déplace les 19 poids, deux montages identiques rendent les mêmes poids à 1e-12, **C1→C7** tiennent après apprentissage, le déplacement est borné par la **seule** borne individuelle existante (aucune borne arbitraire), un corpus à pertinence inversée change les poids, et l'invariance au décalage uniforme est mesurée | `CONFORME ET DÉMONTRÉ` | aucune (voir G.36) |
 | E10-NR-08 | Seuils IA | `raccordement_consommateurs_d4_test.dart` **E.1→E.7** (sept seuils) ; `diagnostic_decisionnel_d4_test.dart` **G.1** « sept seuils publiés égaux aux constantes du moteur » ; `seuils_decisionnels_d4.dart:46-75` | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-NR-09 | Compteurs | aucune contre-épreuve ne compte les compteurs historiques | `À VÉRIFIER` | **OUVERTE** |
+| E10-NR-09 | Compteurs | `a4_lot1_analyse_nonregression_test.dart` **NR-09.a → NR-09.d** : 13 courses ⇒ compteur permanent **exactement 13** et cohérent avec la somme de `historiqueComplet` ; **deux passes** de `analyseJourneeComplete()` laissent le compteur à 13 (pas 26) ; `toJson`/`fromJson` restituent les 8 compteurs et l'historique complet à l'identique ; **90 jours** ⇒ `historiqueComplet` = 90 et `nbTotalAll` = 90 alors que la **fenêtre** `historique` = 60 et `nbTotal` = 60 | `CONFORME ET DÉMONTRÉ` | aucune (voir G.37) |
 | E10-NR-10 | TOP3 learning | aucune contre-épreuve n'exerce le TOP3 learning | `À VÉRIFIER` | **OUVERTE** |
 | E10-NR-11 | ELO | `v2_d3_elo_isolate_test.dart` **existe mais n'a pas été exécuté dans cette réconciliation** ; `grep` ne permet pas de conclure sans exécution | `À VÉRIFIER` | **OUVERTE** — exécuter et citer |
 | E10-NR-12 | Calibration | `recalibration_dynamique_test.dart` (**40 tests verts**, R-13.1 préservée) ; `raccordement_consommateurs_d4_test.dart` **A.2** « la table traverse intégralement la sérialisation » (β = 0,0871, γ = 1,018, Platt, date de rupture) | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -1038,7 +1038,7 @@ closes sur preuve exécutée.
 | 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
 | 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — NR-07.a → NR-07.f verts, `00:04 +6` (G.36) |
-| 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve à écrire |
+| 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — NR-09.a → NR-09.d verts, `00:10 +8` (G.37) |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve à écrire |
 | 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | exécution à faire |
 | 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | garde à écrire |
@@ -1679,7 +1679,7 @@ au §F, la 11ᵉ est close en G.19) :
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — 5 témoins + sceau SHA-256, `00:04 +26` (G.35) |
 | 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — 6 témoins dont C1→C7 + témoin de non-vacuité (G.36) |
-| 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve |
+| 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — comptage exact, sans double comptage, sérialisé, permanent > 60 (G.37) |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve |
 | 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **exécution** |
 | 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **garde** |
@@ -2521,3 +2521,85 @@ déjà documenté dans son en-tête) : ce fichier **ne prétend rien** sur la ca
 
 `[MESURÉ]` **Obligation §E n° 13 — E10-NR-07 : CLOSE.** Restent **3**
 obligations du §E : n° 14 (E10-NR-09), 15 (E10-NR-10), 17 (E10-NR-15).
+
+---
+
+## G.37 — E10-NR-09 « Compteurs historiques » : comptage exact, sans double comptage, sérialisé, permanent au-delà de 60
+
+`[MESURÉ]` **Obligation §E n° 14 — E10-NR-09.** Ligne du registre avant
+intervention : « aucune contre-épreuve ne compte les compteurs historiques »
+→ `À VÉRIFIER` / `OUVERTE`.
+
+### A. Montage — réutilisation du harnais, aucun second montage
+
+`[DÉCLARÉ]` Les quatre témoins sont **ajoutés dans le fichier existant**
+`test/a4_lot1_analyse_nonregression_test.dart` (751 → 1 000 lignes), dans un
+`group('E10-NR-09 — compteurs historiques', …)` placé **après** les tests
+antérieurs. Ce choix est celui que la consigne imposait (« Réutiliser
+directement le harnais existant ») : le `group` partage `_prefs()`, `_monter()`,
+`_pronosticResolu()` et `_historiqueComplet()` déjà éprouvés, et **aucun second
+moteur de harnais n'a été créé**. Aucun code de production n'a été modifié
+(voir §D : aucun défaut n'a été démontré).
+
+Le seul helper ajouté est `statDe(String type)` — 7 lignes qui parcourent le
+getter **public** `IaMemoryService.instance.precisionParType` et rendent
+l'entrée du type demandé. Aucune nouvelle surface n'est ouverte.
+
+### B. Les quatre témoins
+
+| Témoin | Ce qui est mesuré | Résultat |
+|---|---|---|
+| **NR-09.a** | sur **N = 13** courses résolues du même jour, `analyseJourneeComplete()` porte le compteur permanent à **exactement 13** (`nbTotalAll = 13`, `nbBonsAll = 13`, `nbTotal = 13`, `nbBons = 13`), la somme des entrées de `historiqueComplet` **égale** le permanent, et il existe **une seule** entrée de jour (`nb: 13, bon: 13`). Témoin de non-vacuité : `_historiqueComplet()` vaut `'{}'` **avant** l'analyse | vert |
+| **NR-09.b** | **deux passes** consécutives de `analyseJourneeComplete()` sur le même jour : le compteur reste **13** et non 26 (`nba=13 nbn=13 nb=13 hc=1` aux deux passes), le journal de production porte `Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=13)` | vert |
+| **NR-09.c** | `toJson()` publie les **11 clés** attendues (`tp, nb, bn, ord, des, nba, bna, orda, desa, h, hc`) ; `fromJson()` restitue **les 8 compteurs** et `historiqueComplet` à l'identique ; témoin : `relu.nbTotalAll > 0` | vert |
+| **NR-09.d** | **90 jours** consécutifs ajoutés par `ajouterJournee()` : `historiqueComplet.length = 90` et `nbTotalAll = 90`, alors que la **fenêtre** `historique.length = 60` et `nbTotal = 60`. Le plus récent de la fenêtre est `2026-03-31`, le plus ancien `2026-01-31` ; le `2026-01-01` est **encore dans le permanent** et **plus dans la fenêtre** | vert |
+
+`[DÉMONTRÉ]` Les compteurs historiques **comptent exactement**, ne **double
+comptent pas** sur deux passes, **survivent** à la sérialisation, et l'historique
+**permanent** reste intégral au-delà de 60 entrées **distinctement** de la
+fenêtre bornée — les quatre points de l'énoncé sont satisfaits.
+
+### C. Deux corrections, dont une préexistante
+
+1. `[MESURÉ]` **Lint préexistant corrigé** : `curly_braces_in_flow_control_structures`
+   à `test/a4_lot1_analyse_nonregression_test.dart:357:7` (le `return` de
+   `_EtatIA.rapport` n'était pas entouré d'accolades). Vérifié **préexistant**
+   par `git stash` avant correction — il ne vient pas de cette intervention, mais
+   É12 exige zéro avertissement : corrigé aux accolades.
+2. `[MESURÉ]` **Erreur de mon propre calcul** au premier passage de NR-09.d :
+   l'attendu `'2026-02-01'` était faux, la mesure est **`'2026-01-31'`** — 60
+   entrées se terminant le 2026-03-31 commencent le 2026-01-31. Attendu corrigé
+   (et **expliqué dans la chaîne `reason`**), pas le mécanisme. Ce n'est **pas**
+   un défaut du produit.
+
+### D. Exécution
+
+`[MESURÉ]` `flutter analyze test/a4_lot1_analyse_nonregression_test.dart`
+→ `No issues found!` ; `flutter test` → **`00:10 +8: All tests passed!`**
+(4 tests antérieurs + 4 témoins NR-09). Journal conservé :
+`journaux/preuves_e10_nr_09_compteurs_execution1.txt` (12 305 octets).
+
+Valeurs mesurées brutes, telles qu'imprimées par les témoins :
+`[NR-09.a] nbTotalAll=13 nbBonsAll=13 nbTotal=13 nbBons=13
+historiqueComplet=[{d: 2026-12-16, nb: 13, bon: 13, ord: 0, des: 0}]` ;
+`[NR-09.b] passe1 nba=13 nbn=13 nb=13 hc=1 | passe2 nba=13 nbn=13 nb=13 hc=1` ;
+`[NR-09.d] historiqueComplet=90 historique=60 nbTotalAll=90 nbTotal=60`.
+
+### E. Protections
+
+`[DÉCLARÉ]` **Aucun code de production modifié** — la consigne l'imposait (« Ne
+pas modifier le code de production si aucun défaut n'est démontré ») et aucun
+défaut n'a été démontré. Sont restés intacts : les 19 critères et leurs
+formules, les poids, les seuils, TOP3 Learning, l'ELO historique, VerdictGain,
+B0/B1, B1-T12, les mises Gagnant+Placé, « Gain gagné », `reduce(MAX)`, les
+périodes AI Stats, `analyseJourneeComplete()`, β = 1, λ = 0, Σ = 1,26,
+`_maxPronostics = 600`, `_maxPronosticsAge = 90`, `kPurgeE1CActivee = false`,
+T0, T−10, le moteur B-3, le calendrier IA, les tickets « Mes Paris », les
+moteurs financiers officiels, les 3 modes, les 6 références, la neutralité du
+Laboratoire à 1,00, les scénarios 1,40/1,30/0,00, Softmax/Harville/Platt, les
+7 seuils D4, la temporalité prospective, l'apprentissage cumulatif V6 sans
+limite de durée, la cadence hebdomadaire, l'unicité de l'apprentissage des
+19 poids, l'indépendance du TOP3 Learning.
+
+`[MESURÉ]` **Obligation §E n° 14 — E10-NR-09 : CLOSE.** Restent **2**
+obligations du §E : n° 15 (E10-NR-10), n° 17 (E10-NR-15).
