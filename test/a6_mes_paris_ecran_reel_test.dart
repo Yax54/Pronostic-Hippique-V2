@@ -192,7 +192,31 @@ const List<List<int>> _gTroisExAequo = <List<int>>[
 ];
 
 /// Clé L0 lue par l'écran : `TrackedCourse.key` = `R{nRéunion}C{nCourse}_date`.
-String _cleCourse(int numCourse) => 'R1C${numCourse}_${_fmt(DateTime.now())}';
+///
+/// ★ DÉFAUT DE HARNAIS CORRIGÉ — LA CLÉ ÉTAIT CALCULÉE SUR LA MAUVAISE DATE.
+///
+///   MESURÉ (17/12/2026, 00:50) : 5 tests A6 échouaient, `BadgeExAequo`
+///   introuvable (0 au lieu de 2), alors qu'aucun widget n'avait changé.
+///
+///   CAUSE EXACTE. `_suivi()` date la course suivie avec `dep`, c'est-à-dire
+///   `DateTime.now() - 60 min` (la course est PARTIE il y a une heure). Mais
+///   cette fonction-ci calculait la clé L0 avec `DateTime.now()`. Entre 00:00
+///   et 01:00, `now - 60 min` appartient à la VEILLE : les deux dates
+///   différaient d'un jour, donc
+///       · l'arrivée était semée sous  `R1C2_16122026`
+///       · l'écran la cherchait sous  `R1C2_17122026`
+///   et ne trouvait rien.
+///
+///   ⚠️ CE N'ÉTAIT PAS UN DÉFAUT DE PRODUCTION : l'écran lit correctement la
+///      clé de la course suivie. C'est le HARNAIS qui semait sous une autre
+///      clé que celle qu'il construisait lui-même. La correction ne touche
+///      donc aucune assertion : elle fait porter la clé sur la MÊME date que
+///      `_suivi()`, ce qui est la seule définition cohérente.
+///
+///   Le défaut était latent depuis toujours et ne se manifestait que dans
+///   l'heure suivant minuit — c'est pourquoi il n'avait jamais été vu.
+String _cleCourse(int numCourse, {DateTime? depart}) =>
+    'R1C${numCourse}_${_fmt(depart ?? DateTime.now())}';
 
 /// Une seule écriture pour tout le fichier, exécutée par le premier test.
 bool _arriveesSemees = false;
@@ -202,7 +226,10 @@ bool _arriveesSemees = false;
 /// Chaque scénario utilise un NUMÉRO DE COURSE différent (`numCourse: 1/2/3`)
 /// pour que sa course suivie pointe sur sa propre clé L0 : c'est la clé que
 /// l'écran lit (`_groupesExAequoAffiches` → `widget.course.key`).
-Future<void> _semerToutesLesArrivees() async {
+///
+/// [depart] est LA date des courses suivies semées (voir [_cleCourse] : la clé
+/// doit porter la date de la COURSE, pas celle du jour courant).
+Future<void> _semerToutesLesArrivees(DateTime depart) async {
   if (_arriveesSemees) return;
 
   final groupes = <List<List<int>>>[
@@ -213,7 +240,7 @@ Future<void> _semerToutesLesArrivees() async {
   final aEcrire = <EntreeArrivee>[];
 
   for (var i = 0; i < groupes.length; i++) {
-    final cle = _cleCourse(i + 1);
+    final cle = _cleCourse(i + 1, depart: depart);
     final e = ArriveeOfficielleService.depuisJsonCourse(
       <String, dynamic>{
         'statut': kStatutArriveeDefinitiveComplete,
@@ -234,7 +261,7 @@ Future<void> _semerToutesLesArrivees() async {
       reason: 'TÉMOIN : écriture L0 groupée confirmée (erreur=${res.erreur})');
 
   for (var i = 0; i < groupes.length; i++) {
-    final cle = _cleCourse(i + 1);
+    final cle = _cleCourse(i + 1, depart: depart);
     expect(ArriveeOfficielleService.instance.arrivee(cle), equals(groupes[i]),
         reason: 'TÉMOIN : L0 $cle rend exactement ce qui a été écrit');
   }
@@ -309,7 +336,7 @@ Future<DateTime> _preparer(WidgetTester tester, {int numCourse = 1}) async {
     ArriveeOfficielleService.instance.viderMemoireSeulement();
   }
   await IaMemoryService.instance.recharger();
-  await _semerToutesLesArrivees();
+  await _semerToutesLesArrivees(dep);
 
   // Données du scénario : une seule course suivie, déjà résolue.
   SharedPreferences.setMockInitialValues(
