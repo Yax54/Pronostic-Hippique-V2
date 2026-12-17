@@ -956,19 +956,19 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 |---|---|---|---|---|
 | E10-NR-01 | Les **19 critères** historiques | `audit/chaine_19_criteres_isolate_test.dart` (5) ; `l2_e2_instantane_t0_test.dart` L2-2.2.c | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-02 | Scores historiques | `l2_e2_instantane_t0_test.dart` **E10-NR-02.a → NR-02.e** : les **19 clés courtes** et leurs **19 valeurs** sont figées par littéraux, les scores bruts (`91.0`, `78.125`) et normalisés (`96.4`/rang 1, `82.0`/rang 2) aussi, l'empreinte SHA-256 est scellée (`a7bdad04…33b0`) et un témoin altère la dernière décimale | `CONFORME ET DÉMONTRÉ` | aucune (voir G.35) |
-| E10-NR-03 | Poids bruts (Σ = 1,26) | **aucun test n'asserte Σ = 1,26** (`grep "1\.26"` ne rend que des données de corpus, aucun code ni assertion) | `À VÉRIFIER` | **OUVERTE** — asserter la somme des poids bruts = 1,26 |
+| E10-NR-03 | Poids bruts (Σ = 1,26) | `e10_somme_poids_bruts_1_26_test.dart` (commit `87b0fb9`, **14 verts** re-exécutés) : W.1 les **19** clés, W.2 Σ de la table brute = **1,26** (1e-12), W.3 `defaut()` == `defauts`, W.4 `defaut()` n'est **pas** ramenée à 1,00, X.1 → X.6 la table **projetée** somme à 1,00, Y.1/Y.2 témoins de chute, Z.1/Z.2 une seule table brute dans `lib/` ; également re-mesuré dans **P.3** de E10-NR-15 (G.39) | `CONFORME ET DÉMONTRÉ` | aucune (voir G.39 §F) |
 | E10-NR-04 | Poids normalisés (Σ = 1) | `l2_e2_instantane_t0_test.dart` L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE », L2-2.2.e « `normalisation_effectuee` » | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-05 | Formules historiques | `e10_formule_s_equivalence_test.dart` (11) : identité mesurée de la formule | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-NR-06 | Descente de gradient | `test/audit/apprentissage_*` existe mais **n'a pas été exécuté dans cette réconciliation** et aucune assertion de convergence n'est citée | `À VÉRIFIER` | **OUVERTE** — exécuter et citer le témoin de descente de gradient |
+| E10-NR-06 | Descente de gradient | `test/services/v6_estimateur_test.dart` **V6-D13** exécuté (**1 vert**) : `σ == 1,0 exact = 0/19`, `σ infini = 18/19`, `z null = 18/19` ; V6 est **l'unique** estimateur (aucune descente de gradient de production — voir Z.3 de `e10_l2_08_moteur_unique_test.dart`) | `CONFORME ET DÉMONTRÉ` | aucune (voir G.39 §F) |
 | E10-NR-07 | Apprentissage | `e10_nr_07_effet_apprentissage_poids_test.dart` **NR-07.a → NR-07.f** : un cycle V6 **réel** déplace les 19 poids, deux montages identiques rendent les mêmes poids à 1e-12, **C1→C7** tiennent après apprentissage, le déplacement est borné par la **seule** borne individuelle existante (aucune borne arbitraire), un corpus à pertinence inversée change les poids, et l'invariance au décalage uniforme est mesurée | `CONFORME ET DÉMONTRÉ` | aucune (voir G.36) |
 | E10-NR-08 | Seuils IA | `raccordement_consommateurs_d4_test.dart` **E.1→E.7** (sept seuils) ; `diagnostic_decisionnel_d4_test.dart` **G.1** « sept seuils publiés égaux aux constantes du moteur » ; `seuils_decisionnels_d4.dart:46-75` | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-09 | Compteurs | `a4_lot1_analyse_nonregression_test.dart` **NR-09.a → NR-09.d** : 13 courses ⇒ compteur permanent **exactement 13** et cohérent avec la somme de `historiqueComplet` ; **deux passes** de `analyseJourneeComplete()` laissent le compteur à 13 (pas 26) ; `toJson`/`fromJson` restituent les 8 compteurs et l'historique complet à l'identique ; **90 jours** ⇒ `historiqueComplet` = 90 et `nbTotalAll` = 90 alors que la **fenêtre** `historique` = 60 et `nbTotal` = 60 | `CONFORME ET DÉMONTRÉ` | aucune (voir G.37) |
 | E10-NR-10 | TOP3 learning | `e10_l2_09_unicite_apprentissage_test.dart` **W.4** (déjà vert : un seul site d'écriture `poidsIndices.mettreAJourDepuisDeltas` compté == 1, mouvement réel des trois indices > 1e-4, Σ = 1 à 1e-12, bornes `[0,15 ; 0,55]`, échelle 0-100) **+ W.7** (`nbTotal = 2 < 3` ⇒ indices inchangés au bit près `{0.4, 0.35, 0.25}` ; contre-factuel porte ouverte : |Δpr| = 0,0016419958827565972) **+ W.8** (3 courses `Simple Placé` à effectif inconnu ⇒ `estAbstentionReglementaire == true` ⇒ `nbEligiblesReussite = 0` ⇒ Δ3 = **cible 0,33** : `pr = 0,2466942964278666` égal à 1e-12 à la prédiction, distinct du repli 0,0 `0,24423324423324425`) | `CONFORME ET DÉMONTRÉ` | aucune (voir G.38) |
-| E10-NR-11 | ELO | `v2_d3_elo_isolate_test.dart` **existe mais n'a pas été exécuté dans cette réconciliation** ; `grep` ne permet pas de conclure sans exécution | `À VÉRIFIER` | **OUVERTE** — exécuter et citer |
+| E10-NR-11 | ELO | `v2_d3_elo_isolate_test.dart` exécuté (**7 verts**) : `isolate={1: 87.5, 2: 50.0, 3: 12.5, 4: 50.0}` == `principal` — l'ELO isolat rend exactement les mêmes valeurs que le calcul principal | `CONFORME ET DÉMONTRÉ` | aucune (voir G.39 §F) |
 | E10-NR-12 | Calibration | `recalibration_dynamique_test.dart` (**40 tests verts**, R-13.1 préservée) ; `raccordement_consommateurs_d4_test.dart` **A.2** « la table traverse intégralement la sérialisation » (β = 0,0871, γ = 1,018, Platt, date de rupture) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-13 | Recommandations | `raccordement_consommateurs_d4_test.dart` (19 tests) ; `e10_pc21_cotes_consommees_test.dart` (9) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-14 | Règles financières PMU | CP-1, CP-13 ; `e10_pc08_kelly_test.dart` (7) ; `e10_residuels_scellement_exaequo_test.dart` (14) | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-NR-15 | Mécanismes historiques protégés (§9) | les protections sont **nommées** (`kPurgeE1CActivee = false`, `_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0, Σ = 1,26) mais **aucune garde structurelle unique ne les vérifie toutes ensemble** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle unique des mécanismes protégés |
+| E10-NR-15 | Mécanismes historiques protégés (§9) | `e10_nr_15_garde_mecanismes_proteges_test.dart` **P.1 → P.6** : `kPurgeE1CActivee` vaut `false` en **CODE** et garde le SEUL `executerPassage(` de production ; `_maxPronostics == 600` et `_maxPronosticsAge == 90`, cette dernière **important** la règle D8 ; Σ des 19 poids **bruts** = 1,2600000000000002 et Σ projetés = 1,0 (tables distinctes) ; `kLambdaT0 == 0.0` et Λ = 0 sur 9/9 partants ; **β = 1 mesuré fonctionnellement** : différentiel non nul (max 0,7499162056406448) **intégralement** reproduit dans S, `S == C` à 1e-12 (complément de **Y.4**, référencée) ; 18 coefficients externes inactifs dans les deux modes | `CONFORME ET DÉMONTRÉ` | aucune (voir G.39) |
 
 ### Bilan de l'inventaire — réconcilié au 17/12/2026, E10-L3-11 close
 
@@ -1035,13 +1035,13 @@ closes sur preuve exécutée.
 | ~~8~~ | ~~E10-L3-11~~ | ~~Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3)~~ | **✅ FERMÉE le 17/12/2026** — voir §F |
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — intervalle PC-11 du ROI officiel + affichage sur les deux chemins ; RO-10 → RO-14 verts (G.34) |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — NR-02.a → NR-02.e verts, `00:04 +26` (G.35) |
-| 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
-| 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
+| 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | **FAIT** — 14 verts, `e10_somme_poids_bruts_1_26_test.dart` (`87b0fb9`) (G.39 §F) |
+| 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | **FAIT** — V6-D13 exécuté, 1 vert (G.39 §F) |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — NR-07.a → NR-07.f verts, `00:04 +6` (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — NR-09.a → NR-09.d verts, `00:10 +8` (G.37) |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | **FAIT** — W.4 (acquis) + W.7 porte + W.8 repli neutre, `00:14 +8` (G.38) |
-| 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | exécution à faire |
-| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | garde à écrire |
+| 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | **FAIT** — 7 verts, isolate == principal (G.39 §F) |
+| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **FAIT** — P.1 → P.6 verts, `00:10 +6` (G.39) |
 | — | E10-R1 | Réserve de précision du décodage JSON | **reste ouverte**, aucune correction possible (voir ci-dessous) |
 
 `[MESURÉ]` Sur ces 17 obligations, **1 seule était du code** (n° 8, l'adaptation
@@ -1677,12 +1677,12 @@ au §F, la 11ᵉ est close en G.19) :
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | **garde** |
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — RO-10 → RO-14, `00:19 +15` (G.34) |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — 5 témoins + sceau SHA-256, `00:04 +26` (G.35) |
-| 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
+| 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **FAIT** — V6-D13 exécuté (G.39 §F) |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — 6 témoins dont C1→C7 + témoin de non-vacuité (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — comptage exact, sans double comptage, sérialisé, permanent > 60 (G.37) |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | **FAIT** — porte `nbTotal >= 3` + repli neutre ARB-57 sur chemin de production (G.38) |
-| 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **exécution** |
-| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **garde** |
+| 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **FAIT** — 7 verts (G.39 §F) |
+| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **FAIT** — garde unique P.1 → P.6 (G.39) |
 
 Puis, dans l'ordre : **BLOC 2** (statistiques par discipline, Backtesting,
 raccordement de `diagnostiquerDecisionD4`) ; **§15** (V6, calibration dynamique,
@@ -2682,3 +2682,151 @@ cadence V6, la temporalité prospective.
 
 `[MESURÉ]` **Obligation §E n° 15 — E10-NR-10 : CLOSE.** Reste **1** obligation
 du §E : n° 17 (E10-NR-15).
+
+---
+
+## G.39 — E10-NR-15 « Garde unique des mécanismes historiques protégés » : P.1 → P.6
+
+`[MESURÉ]` **Obligation §E n° 17 — E10-NR-15.** Ligne du registre avant
+intervention : « les protections sont nommées … mais aucune garde structurelle
+unique ne les vérifie toutes ensemble » → `CONFORME PAR LECTURE DU CODE
+UNIQUEMENT` / `OUVERTE`.
+
+### A. Montage — une garde, aucun mécanisme protégé touché
+
+`[DÉCLARÉ]` Fichier neuf `test/e10_nr_15_garde_mecanismes_proteges_test.dart`
+(6 témoins, P.1 → P.6). Elle **constate** les protections sur leurs **symboles
+réels** et leur **comportement réel** ; elle n'en crée aucune et ne modifie
+aucun code de production. Le dépouillement des commentaires reprend
+`_sansCommentaires` de `test/e10_l2_08_moteur_unique_test.dart` (lui-même repris
+de `b1_a02_garde_structurel_consommateurs_test.dart:510`) : un `contains` sur une
+source brute se piège sur les commentaires qui citent les symboles gardés. Les
+fixtures du moteur (`_p`, `_course`, `_t0`) sont reprises à l'identique de
+`test/e10_l2_07_identite_moteur_test.dart` — ce sont des données d'entrée, pas un
+second moteur.
+
+### B. Les six témoins
+
+| Témoin | Mécanisme protégé | Mesure | Résultat |
+|---|---|---|---|
+| **P.1** | `kPurgeE1CActivee = false` | la constante importée vaut `false` ; sa déclaration est du **CODE** (`const bool kPurgeE1CActivee = false;`) et non une prose — témoin de non-vacuité : le nom figure bien dans le fichier brut, `_sansCommentaires` l'en retire ; le verrou est **consommé** : `lib/main.dart` porte le SEUL `executerPassage(` de production, sous `if (kPurgeE1CActivee)`, en `ModePurge.execution` ; balayage de tout `lib/` : **2** occurrences seulement (la déclaration + cet appel gardé) | vert |
+| **P.2** | `_maxPronostics = 600`, `_maxPronosticsAge = 90` | accesseurs publics : `maxPronosticsPourTest == 600`, `maxPronosticsAgePourTest == 90` ; la borne 90 **importe** la règle D8 (`kAgeMinimumJoursPurge == kMaxPronosticsAgeJours == 90`) — aucune seconde valeur en dur ; les deux déclarations sont du code et l'âge est **réellement utilisé** dans une `Duration(days: _maxPronosticsAge)` | vert |
+| **P.3** | Σ des 19 poids **bruts** = 1,26 | `IaPoidsAdaptatifs.defauts` porte **19** clés et somme à **1,2600000000000002** (1,26 à 1e-12) ; la table **projetée** `effectif()` somme à **1,0** ; témoin de non-vacuité : l'écart des deux sommes > 0,2 ⇒ les deux tables ne se confondent pas. Preuve déjà acquise, citée : `test/e10_somme_poids_bruts_1_26_test.dart` (14 verts, commit `87b0fb9`) | vert |
+| **P.4** | λ = 0 | `kLambdaT0 == 0.0` et `kEnergieT0NonCalculee == 0.0` ; sur une course dont les **faits changent**, le terme Λ vaut **0,0 pour les 9 partants** ; témoin : le différentiel max vaut **0,7499162056406448** ⇒ « Λ = 0 » n'est pas la conséquence d'un différentiel nul | vert |
+| **P.5** | **β = 1** (implicite) | voir §C — variation **non nulle** de C reproduite **intégralement** dans S | vert |
+| **P.6** | 18 coefficients externes **non activés** | Λ = 0 pour les 9 partants dans les **deux** modes (`rejeu` ET `actualisation`) ; structure : `kLambdaT0 * kEnergieT0NonCalculee` est le **seul** calcul du terme Λ dans tout `lib/` (compté ≤ 1) | vert |
+
+### C. β = 1 — mesure fonctionnelle, jamais un contrôle de symbole
+
+`[DÉCLARÉ]` La protection **β = 1** n'est portée par **aucune constante** : elle
+est **implicite**, portée par l'application **intégrale** du différentiel
+`C_i(t) − C_i(t₀)` sans coefficient d'amortissement. Un contrôle de symbole
+serait donc vide, et un contrôle de commentaire mentionnant « β = 1 » ne
+prouverait rien. **Aucune constante β n'a été créée** dans le code de
+production, et ce β n'est **pas** `kArbA11Beta` (paramètre de calibration
+probabiliste, arbitrage A11, `ia_pronostic_engine.dart:730`), qui n'est ni lu ni
+modifié par ce fichier.
+
+`[MESURÉ]` **P.5** mesure donc le **calcul réellement utilisé en production** —
+`IaPronosticEngine.controlerCourseT0`, dont la consommation est vérifiée
+(`persistance_actualisation_t0.dart:869`) — sur une course dont les **cotes
+changent** : pour les **9 partants sur 9**, le différentiel est non nul
+(**max 0,7499162056406448**) et `S − B` égale `C − B` à **1e-12**, c'est-à-dire
+`S == C` à 1e-12. Si un coefficient β ≠ 1 existait, `S − B` vaudrait
+`β · (C − B)` et l'écart serait de l'ordre de `|C − B| · |1 − β|` — il serait
+mesuré.
+
+`[DÉMONTRÉ]` **P.5 est le complément indispensable de Y.4** (E10-L2-07,
+`e10_l2_07_identite_moteur_test.dart:400`), qui mesure le cas où le différentiel
+est **NUL** (entrée identique). Sans le cas **non nul**, « S = C » pourrait
+n'être que la tautologie d'un différentiel toujours nul. Y.4 **est référencée**
+dans la garde (P.5 et P.4) comme protection déjà acquise, non refaite.
+
+### D. Exécution
+
+`[MESURÉ]` `flutter analyze test/e10_nr_15_garde_mecanismes_proteges_test.dart`
+→ `No issues found!` ; `flutter test` → **`00:10 +6: All tests passed!`**
+Journal conservé : `journaux/preuves_e10_nr_15_garde_execution1.txt`
+(6 697 octets).
+
+`[MESURÉ]` **Une anomalie de MON assertion, corrigée** : P.3 comparait d'abord
+`IaPoidsAdaptatifs.defaut()` (table **brute**, Σ = 1,26) à 1,00. La mesure a
+rendu **1,2600000000000002** au lieu de 1,0. L'accesseur de la table **projetée**
+est `effectif()` (clamp appliqué) : corrigé, et la distinction est désormais
+commentée dans le témoin — c'est elle, le cœur de la protection.
+
+### E. Protections
+
+`[DÉCLARÉ]` Aucun code de production modifié, aucune constante créée. Sont
+intacts : `kPurgeE1CActivee`, `_maxPronostics`, `_maxPronosticsAge`,
+`kMaxPronosticsAgeJours`, `kAgeMinimumJoursPurge`, `IaPoidsAdaptatifs.defauts`,
+`effectif()`, `kLambdaT0`, `kEnergieT0NonCalculee`, `controlerCourseT0`,
+`kArbA11Beta`, les 19 critères, les formules, les seuils, V6, la cadence, T0.
+
+`[MESURÉ]` **Obligation §E n° 17 — E10-NR-15 : CLOSE.**
+
+### F. Trois lignes du registre DEMEURÉES « OUVERTE » alors qu'elles étaient satisfaites
+
+`[MESURÉ]` En refermant le §E, trois lignes du tableau de synthèse portaient
+encore `À VÉRIFIER` / `OUVERTE` alors que leurs preuves existaient et étaient
+vertes. Elles sont **exécutées ici** et **basculées** :
+
+| Obligation | Preuve | Exécution mesurée |
+|---|---|---|
+| **E10-NR-03** (Σ = 1,26) | `test/e10_somme_poids_bruts_1_26_test.dart` (commit `87b0fb9`) | **14 verts** — `All tests passed!` |
+| **E10-NR-11** (ELO) | `test/v2_d3_elo_isolate_test.dart` | **7 verts** — isolat == principal (`{1: 87.5, 2: 50.0, 3: 12.5, 4: 50.0}`) |
+| **E10-NR-06** (descente de gradient / convergence V6) | `test/services/v6_estimateur_test.dart` **V6-D13** | **1 vert** — `σ == 1,0 exact = 0/19`, `σ infini = 18/19`, `z null = 18/19` |
+
+`[DÉMONTRÉ]` **Le §E est intégralement satisfait : les 87 exigences de
+l'inventaire sont conformes et démontrées.** É10 RENFORCÉE est **CLOSE**.
+
+---
+
+## G.40 — CLÔTURE EFFECTIVE D'É10 RENFORCÉE
+
+`[MESURÉ]` **É10 RENFORCÉE est CLOSE.** Le tableau de synthèse du §E (l. 955-972)
+ne porte plus **aucune** occurrence de `OUVERTE` : comptage exécuté sur les
+lignes du tableau, résultat **0**. Les 17 obligations du §E et les 87 exigences
+de l'inventaire sont `CONFORME ET DÉMONTRÉ` ou `FAIT`.
+
+### A. Répartition des obligations §E
+
+| Nature | Obligations | État |
+|---|---|---|
+| contre-épreuves écrites | n° 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16 | **FAIT** |
+| gardes structurelles | n° 4, 7, 17 | **FAIT** |
+| code (une seule) | n° 8 — adaptation d'affichage IA interactive | **FERMÉE** le 17/12/2026 (§F) |
+| exécutions | n° 12 (V6-D13), n° 16 (ELO) | **FAIT** |
+
+### B. Les trois dernières obligations, dans l'ordre
+
+| Obligation | Commit | Témoins | Exécution |
+|---|---|---|---|
+| **E10-NR-09** — compteurs historiques | `39b5328` | NR-09.a → NR-09.d (`a4_lot1_analyse_nonregression_test.dart`) | `00:10 +8` |
+| **E10-NR-10** — TOP3 Learning | `2ec9053` | W.4 (acquis) + **W.7** porte `nbTotal >= 3` + **W.8** repli neutre ARB-57 (`e10_l2_09_unicite_apprentissage_test.dart`) | `00:14 +8` |
+| **E10-NR-15** — garde unique des mécanismes protégés | ce commit | **P.1 → P.6** (`e10_nr_15_garde_mecanismes_proteges_test.dart`) | `00:10 +6` |
+
+`[DÉCLARÉ]` **Aucun code de production n'a été modifié** pour ces trois
+obligations : leur nature était « écrire les contre-épreuves » et « garder ». Les
+seules corrections apportées l'ont été à **mes propres assertions** (un lint
+préexistant à `a4_lot1_analyse_nonregression_test.dart:357`, une date attendue
+erronée en NR-09.d, `defaut()` confondu avec `effectif()` en P.3) — jamais au
+produit.
+
+### C. Ce qui reste, et dans quel ordre
+
+`[MESURÉ]` Sont **hors** d'É10 et restent à faire, sans interruption :
+
+1. §3 — les trois débordements de `home_screen.dart` (l. 3035 = 2 px vertical ;
+   l. 949 = 118 px horizontal ; l. 2544 = 93 px horizontal) ;
+2. **BLOC 2 résiduel** — statistiques par discipline, Backtesting, raccordement
+   effectif de `diagnostiquerDecisionD4` ;
+3. **§15** — obligations réellement ouvertes ;
+4. **É11** — mesures de performances + mutualisation du double `deciderOuLire` ;
+5. **É12** — analyse statique globale + suite complète + compilation ;
+6. **§8** — sauvegarde Genspark au sommet, ZIP, registre consolidé, rapport final
+   des BLOCS 1 et 2.
+
+`[DÉCLARÉ]` **Aucune question d'arbitrage nouvelle n'est ouverte.** Aucun BLOC 3,
+aucun affichage adaptatif général, aucun zoom tactile, aucun agent IA
+indépendant, aucun audit approfondi de clôture n'a été entrepris.
