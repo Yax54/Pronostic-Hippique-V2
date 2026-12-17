@@ -1465,3 +1465,62 @@ du point 3 (35 tests verts).
    réinitialisation, reprise après redémarrage, journalisation, notifications).
 5. **É11** (dont **mutualisation du double `deciderOuLire`**) ; **É12** ; sauvegarde
    Genspark (encore à **`d06dc3e`**) ; ZIP final ; rapport consolidé BLOCS 1 et 2.
+
+### G.10→G.14 — Reprise `89f4dae` : contre-épreuves fonctionnelles du §5 (24 tests verts)
+
+`[MESURÉ]` **Sauvegarde Genspark actualisée** : `https://www.genspark.ai/api/files/s/dcYD0Amq`
+(104 541 557 octets, commit `89f4dae`, 2026-12-12T12:38:31Z) — elle remplace celle de
+`d06dc3e`.
+
+`[MESURÉ]` `HEAD == origin/main == 89f4dae`, arbre propre (0 fichier).
+
+`[MESURÉ]` **Les deux raccordements dont la confirmation était demandée sont ACQUIS** :
+`ia_calendrier_tab.dart:3334` rend `LigneReussitePariIaDepuisCapture`, et
+`ligne_reussite_pari_ia.dart:875-880` lit `decision.pronostic?.captureProbabilites`
+dans `_resoudre()`. **Non refaits** (consigne §2).
+
+**4 fichiers de preuves créés, 24 tests, tous verts :**
+
+| Commit | Fichier | Tests | Ce qui est prouvé, par EXÉCUTION |
+|---|---|---|---|
+| `b8d54d3` | `test/e10_capture_chemins_reels_test.dart` | **5** | **CHEMIN ISOLATE** via `executerBatchIsolatePourMesure` (vrai `compute()`) : la fiche porte `cp`, la capture nomme le type décidé par le lot, l'anti-doublon tient. **CHEMIN FALLBACK** : le lot SANS `thetaV6Json`/`tableCalibrationJson` aboutit quand même à une capture conforme (elle lit l'état courant) ; `cp` est sur le disque. |
+| `a0b7d28` | `test/e10_capture_backup_restauration_test.dart` | **4** | **CYCLE RÉEL** `exporterDonneesStructurees()` → `prefs.clear()` → `restaurerDepuisContenuPourTest()` : capture dans le conteneur `.ptg`, rétablie **à l'identique** après effacement TOTAL, conteneur altéré refusé, et **N.4** prouve qu'aucun recalcul n'a lieu (une capture FORGÉE survit : 0.123456789 relu tel quel). |
+| `500d170` | `test/e10_capture_archivage_test.dart` | **3** | **ARCHIVAGE** : `securiser()` → relecture `versionsArchiveesPourCourse()` avec capture intacte ; survit à `reinitialiserMemoirePourTest()` (donc relue du STOCKAGE) ; shard `base64(gzip(json))` décompressé porte bien `cp` avec `vc` et `ec`. |
+| (ci-contre) | `test/e10_raccordement_effectif_test.dart` | **12** | **RACCORDEMENT EFFECTIF** : exactement **8** instanciations de porteur dans `lib/` ; les 7 fichiers recensés en portent au moins une ; `best_bet_screen` en porte **2** ; **aucun** emplacement ne recrée un composant concurrent (0 appel à `reussiteCompleteDuPari(` / `probabilitesParCheval(`) ; les 2 porteurs **rendent** le composant ; Q.4 mesure la position (ligne de réussite AVANT la ligne IA+PMU) ; les 3 consommateurs autonomes rendent le composant avec la sélection du TICKET. |
+
+`[MESURÉ]` Aucun test existant n'a été affaibli, désactivé ni supprimé. Aucun fichier de
+production n'a été modifié dans ce lot : **uniquement** des fichiers de test neufs.
+
+**Anomalies rencontrées et corrigées immédiatement** (consigne §9) :
+- 3 imports manquants (`flutter_test`, `IaPronostic`/`ScoresCriteres`, `IaPronosticEngine`) ;
+- 3 imports inutiles (warnings `unused_import`, `unused_shown_name`) ;
+- `json.encode` **double-échappe** les guillemets : chercher `"cp"` dans le JSON encodé est
+  faux (il faut décoder la fiche) — c'était un défaut de MES tests N.1/O.3 ;
+- clés de capture erronées dans mon test N.4 (`'pp'`/`'ppc'` au lieu de `'rc'`/`'ppc'`) ;
+- `_LigneCompacte(` capturait la DÉCLARATION de classe au lieu de la ligne 2 (Q.4) ;
+- `Directory('lib').listSync()` rend des `FileSystemEntity` non typés pour `readAsStringSync`.
+
+### G.15 — Obligations restantes à jour (remplace G.9)
+
+`[MESURÉ]` **Clos depuis `89f4dae`** : chemins isolate + fallback, archivage, cycle réel
+sauvegarde/restauration, raccordement effectif des 8 emplacements + des 3 consommateurs.
+
+`[MESURÉ]` **Restent ouverts** (premier au dernier, aucune limite matérielle n'est
+intervenue : il reste du budget) :
+1. **Tests du §5 encore non faits** : unité `pts` dans le **rendu** de Best Bet (texte
+   réellement affiché, pas la présence du helper) ; préservation de **`reduce(MAX)`** et des
+   **textes financiers** dans Mes Paris ; **tickets joués** conservant LEUR type + LEUR
+   sélection après **disparition de la course du programme courant** (aujourd'hui
+   `_blocReussiteTicket` rend vide si `_retrouverCourseZt()` rend `null` — c'est
+   précisément le cas visé, à vérifier/corriger).
+2. **É10** : les **16 obligations du §E** ; la **garde permanente Σ 19 poids bruts = 1,26**
+   distincte de Σ poids projetés = 1.
+3. **BLOC 2** : statistiques par discipline, Backtesting, raccordement de
+   `diagnostiquerDecisionD4`.
+4. **§15** : V6, calibration dynamique, historique permanent, sauvegarde/restauration,
+   réinitialisation, reprise après redémarrage, journalisation, notifications.
+5. **É11** : mesures CPU/mémoire/SQLite/stockage/concurrence + **mutualisation du double
+   `deciderOuLire`**.
+6. **É12** : analyse statique globale + suite complète, journaux + SHA.
+7. **Sauvegarde Genspark** : elle est à **`89f4dae`**, pas au dernier commit — à réactualiser
+   au prochain jalon.
