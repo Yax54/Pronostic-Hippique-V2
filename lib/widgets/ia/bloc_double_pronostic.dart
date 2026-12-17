@@ -27,9 +27,11 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../models/zt_models.dart';
+import '../../services/decision_persistee_course.dart' show deciderOuLire;
 import '../../services/projection_pronostics_pmu.dart';
 import 'double_pronostic_view.dart';
 import 'fenetre_explication_aura.dart';
+import 'ligne_reussite_pari_ia.dart';
 import 'pont_double_pronostic.dart';
 
 class BlocDoublePronostic extends StatefulWidget {
@@ -74,6 +76,10 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
   ///    ABANDONNÉ, jamais affiché.
   int _generationDemande = 0;
 
+  /// ★ Le type de pari du ticket affiché, résolu UNE fois par course depuis la
+  ///   DÉCISION COMMUNE (`deciderOuLire`), jamais dans `build` (§18).
+  String _typePari = '';
+
   @override
   void dispose() {
     // Invalide toute réponse encore en vol : après `dispose()`, plus aucune
@@ -116,8 +122,20 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
     // ★ Seule la demande la plus récente écrit l'état. Une réponse tardive
     //   d'une course précédente est ignorée, jamais affichée.
     if (!mounted || generation != _generationDemande) return;
-    setState(() => _etat = e);
+    setState(() {
+      _etat = e;
+      _typePari = _resoudreTypePari();
+    });
   }
+
+  /// Le type de pari du ticket affiché, lu sur la décision commune.
+  ///
+  /// ⚠️ `deciderOuLire` est le point d'entrée décisionnel UNIQUE du BLOC 1 :
+  ///    le type ne peut donc pas être un littéral local, ni un plafond
+  ///    d'affichage. Une abstention rend son libellé tel quel, et le composant
+  ///    publiera « Non disponible » avec son motif.
+  String _resoudreTypePari() =>
+      deciderOuLire(course: widget.course).recommandation.typePari;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +208,15 @@ class _BlocDoublePronosticState extends State<BlocDoublePronostic> {
         return DoublePronosticView(
           projection: p,
           cleIdentite: cle,
+          //   ★ §4 : « Réussite du pari » + « Détails IA ⌄ » SOUS la ligne 1,
+          //     et un seul panneau pour tout le ticket (§9). Le composant est
+          //     COMMUN : mêmes libellés, mêmes couleurs, mêmes valeurs que
+          //     partout ailleurs dans l'application.
+          sousLigneInitiale: LigneReussitePariIaDepuisCourse(
+            course: widget.course,
+            typePari: _typePari,
+            couleurTexte: theme.colorScheme.onSurface,
+          ),
           onExpliquer: (BuildContext ctx, String numero) =>
               FenetreExplicationAura.ouvrir(
             ctx,

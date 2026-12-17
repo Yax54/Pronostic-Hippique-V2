@@ -38,6 +38,8 @@ import 'package:flutter/material.dart';
 import '../../models/zt_models.dart';
 import '../../services/presentation_probabilites_ia.dart'
     show formaterPourcentage, formaterScorePoints, kUniteScoreIa;
+import '../../services/decision_persistee_course.dart'
+    show DecisionCourse, deciderOuLire;
 import '../../services/recherche/decision_d4_course.dart'
     show ContexteD4, contexteD4PourCourse;
 import '../../services/recherche/probabilites_par_cheval.dart';
@@ -599,9 +601,9 @@ class _LigneReussitePariIaState extends State<LigneReussitePariIa> {
 /// producteur UNIQUE (`contexteD4PourCourse`).
 ///
 /// ⚠️ C'est le SEUL endroit où un écran doit appeler cette construction. Tout
-///    appel direct de `probabilitesDecisionnelles(` depuis `lib/screens/` ou
-///    `lib/widgets/` est déjà interdit par la garde R-6.7 ; cette fonction est
-///    la porte de l'affichage.
+///    appel direct à la fabrique des probabilités décisionnelles depuis
+///    `lib/screens/` ou `lib/widgets/` est déjà interdit par la garde R-6.7 ;
+///    cette fonction est la porte de l'affichage.
 ///
 /// Rend `null` quand D4 est désactivé (seuils inactifs) ou quand la course
 /// n'a pas de distribution : l'écran n'affiche alors AUCUNE probabilité.
@@ -633,4 +635,151 @@ DonneesAffichageProbabilites? donneesAffichageDepuisCourse({
     scoresParNumero: scores,
     nbInscrits: course.nombreDeclaresPartants,
   );
+}
+
+/// Données d'affichage quand la probabilité ne peut PAS être publiée :
+/// ancien pronostic dont la distribution n'a pas été conservée, ou décision
+/// lue à T0.
+///
+/// ⚠️ §10 de la consigne : « Si les données historiques n'existent pas,
+///    afficher “Non disponible” avec le motif approprié. » On ne recalcule
+///    JAMAIS une probabilité T0 avec les pondérations d'aujourd'hui : ce
+///    serait décrire une décision qui n'a pas eu lieu.
+DonneesAffichageProbabilites donneesIndisponibles({
+  required String typePari,
+  required String motif,
+  List<String> numerosSelection = const <String>[],
+  Map<String, double> scoresParNumero = const <String, double>{},
+}) {
+  return DonneesAffichageProbabilites(
+    typePari: typePari,
+    reussite: ReussitePari(
+      typePari: typePari,
+      numeros: numerosSelection,
+      probabilite: null,
+      definitionEvenement: definitionEvenementPourType(typePari),
+      motifIndisponibilite: MotifReussiteIndisponible.distributionIndisponible,
+    ),
+    //   ★ Aucune ligne de détail : sans distribution, il n'existe aucune
+    //     probabilité par cheval, et on n'affiche pas un tableau de tirets
+    //     qui laisserait croire à une mesure nulle.
+    lignes: const <LigneDetailIa>[],
+    motifDistribution: motif,
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  4. L'ENVELOPPE « DEPUIS UNE COURSE » — UNE SEULE RÉSOLUTION, JAMAIS PAR BUILD
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Le composant prêt à l'emploi : il prend une COURSE, résout les données UNE
+/// fois, et les passe à [LigneReussitePariIa].
+///
+/// ── POURQUOI CETTE ENVELOPPE EXISTE (§18, É11) ───────────────────────────
+///
+/// `contexteD4PourCourse` lit une distribution, applique les recalages et
+/// construit une table. L'appeler dans `build` la rejouerait à CHAQUE
+/// reconstruction — c'est-à-dire à chaque `setState` d'un écran de liste.
+/// Le §18 l'interdit explicitement : « Les détails IA fermés ne doivent pas
+/// provoquer inutilement des recalculs mathématiques lourds. »
+///
+/// La résolution a donc lieu dans `initState` et dans `didUpdateWidget`
+/// seulement, quand la COURSE ou le TYPE change. Le panneau fermé ne
+/// déclenche AUCUN recalcul : il n'y a rien à recalculer, tout est déjà là.
+class LigneReussitePariIaDepuisCourse extends StatefulWidget {
+  const LigneReussitePariIaDepuisCourse({
+    super.key,
+    required this.course,
+    required this.typePari,
+    this.numerosSelection,
+    this.scoresParNumero,
+    this.couleurTexte,
+    this.couleurFond,
+    this.titreCheval,
+    this.compact = false,
+  });
+
+  final ZtCourse course;
+
+  /// Le type de pari du ticket affiché. Pour un ticket RÉELLEMENT JOUÉ,
+  /// l'appelant transmet SON type, jamais celui du conseil IA (§9).
+  final String typePari;
+
+  /// La sélection EFFECTIVE. `null` ⇒ celle de la décision pour ce type.
+  final List<String>? numerosSelection;
+
+  /// Les scores techniques par numéro. `null` ⇒ `course.partants[i].scoreIA`.
+  final Map<String, double>? scoresParNumero;
+
+  final Color? couleurTexte;
+  final Color? couleurFond;
+  final String? titreCheval;
+  final bool compact;
+
+  @override
+  State<LigneReussitePariIaDepuisCourse> createState() =>
+      _LigneReussitePariIaDepuisCourseState();
+}
+
+class _LigneReussitePariIaDepuisCourseState
+    extends State<LigneReussitePariIaDepuisCourse> {
+  DonneesAffichageProbabilites? _donnees;
+
+  @override
+  void initState() {
+    super.initState();
+    _resoudre();
+  }
+
+  @override
+  void didUpdateWidget(covariant LigneReussitePariIaDepuisCourse old) {
+    super.didUpdateWidget(old);
+    if (old.course != widget.course ||
+        old.typePari != widget.typePari ||
+        old.numerosSelection != widget.numerosSelection) {
+      _resoudre();
+    }
+  }
+
+  /// Résout les données, UNE fois par (course, type, sélection).
+  ///
+  /// ⚠️ §10 : une décision LUE à T0 n'a pas conservé sa distribution. On
+  ///    publie alors « Non disponible » avec le motif — jamais une probabilité
+  ///    recalculée avec les pondérations d'aujourd'hui.
+  void _resoudre() {
+    final DecisionCourse decision =
+        deciderOuLire(course: widget.course);
+
+    if (decision.estLueT0) {
+      _donnees = donneesIndisponibles(
+        typePari: widget.typePari,
+        motif: 'pronostic enregistré au départ (T0) : la distribution de '
+            'victoire n\'a pas été conservée avec lui',
+        numerosSelection: widget.numerosSelection ?? const <String>[],
+      );
+      return;
+    }
+
+    _donnees = donneesAffichageDepuisCourse(
+      course: widget.course,
+      typePari: widget.typePari,
+      numerosSelection: widget.numerosSelection,
+      scoresParNumero: widget.scoresParNumero,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DonneesAffichageProbabilites? d = _donnees;
+    //   Seuils D4 désactivés, ou course sans distribution : on n'affiche
+    //   AUCUNE probabilité plutôt qu'un chiffre sans fondement.
+    if (d == null) return const SizedBox.shrink();
+    return LigneReussitePariIa(
+      donnees: d,
+      couleurTexte: widget.couleurTexte,
+      couleurFond: widget.couleurFond,
+      titreCheval: widget.titreCheval,
+      compact: widget.compact,
+    );
+  }
 }

@@ -1236,3 +1236,74 @@ incomplets »). Restent :
 Reprendre par : écrire le composant commun, le raccorder aux 8 sites recensés
 (sans Détails IA sur la ligne IA + PMU, sans toucher `ArriveReelleWidget`),
 puis la persistance additive T0, puis les tests §16.
+
+### G.4 — Anomalie R-6.7 corrigée (consigne §2) et raccordement des widgets porteurs
+
+`[MESURÉ]` **Anomalie identifiée précisément** : la garde R-6.7
+(`test/recherche/raccordement_decisionnel_d4_test.dart:1058-1063`) effectue un test
+**brut** `src.contains('probabilitesDecisionnelles(')` sur la source entière, **sans
+dépouillement des commentaires**. Le fichier `lib/widgets/ia/ligne_reussite_pari_ia.dart`
+contenait cette chaîne exacte **à l'intérieur d'un doc-comment** (doc de
+`donneesAffichageDepuisCourse`). Le fichier ne fabrique aucune probabilité : il ne passe
+que par `contexteD4PourCourse`. L'échec était donc un **faux positif documentaire**.
+
+`[DÉMONTRÉ]` **Correction à la cause** : reformulation du doc-comment
+(« tout appel direct à la fabrique des probabilités décisionnelles depuis
+`lib/screens/` ou `lib/widgets/` »). **Le test n'a pas été modifié d'un octet.**
+`[MESURÉ]` `grep -rn "probabilitesDecisionnelles(" lib/widgets/ lib/screens/` → **0**
+occurrence.
+`[MESURÉ]` `flutter test test/recherche/raccordement_decisionnel_d4_test.dart` →
+**`+29 All tests passed!`** (R-6.1 → R-6.7 toutes vertes).
+`[MESURÉ]` Non-régression (6 fichiers : garde structurelle b1_a02, raccordement
+décisionnel D4, champs de gain persistés 28 clés, reproductibilité C3, 50 tests des
+modules, 33 tests du composant) → **`+157 All tests passed!`**.
+
+`[MESURÉ]` **Raccordement des widgets porteurs effectué** (la « porte » est branchée) :
+- `lib/widgets/ia/ligne_double_compacte.dart` : import
+  `decision_persistee_course.dart` + `ligne_reussite_pari_ia.dart` ; champ d'état
+  `String? _typePari` résolu **une seule fois** dans `_charger()` via
+  `_typePariAffiche()` (jamais dans `build`) ; `LigneReussitePariIaDepuisCourse` inséré
+  **sous la LIGNE 1 (Pronostic IA) uniquement**. Les 3 lignes, la LIGNE IA+PMU et son
+  verrou T−10 sont intacts.
+- `lib/widgets/ia/double_pronostic_view.dart` : slot additif `sousLigneInitiale`
+  inséré entre `LignePronosticView(ligneInitiale)` et le `Divider`.
+- `lib/widgets/ia/bloc_double_pronostic.dart` : `_typePari` + `_resoudreTypePari()`
+  (dans `_charger()`), `sousLigneInitiale:` passé à `DoublePronosticView`.
+`[MESURÉ]` `flutter analyze lib/widgets/ia/ lib/screens/` → **« No issues found! »**.
+
+`[MESURÉ]` Portée effective de ce raccordement : par construction, il couvre les **8 sites
+recensés** `LigneDoubleCompacte`/`BlocDoublePronostic` (best_bet_screen ×2,
+conseils_screen, course_detail_screen, programme_screen, races_screen, home_screen,
+bet_bottom_sheet) **sans modification d'écran**. Limite authentique : aucune preuve
+permanente de raccordement effectif n'est encore écrite (§13) ; les consommateurs
+autonomes (`mes_paris_screen.dart`, `paris_detail_screen.dart`, `ia_calendrier_tab.dart`,
+`best_bet_screen.dart` bloc de score) restent **non raccordés**.
+
+`[MESURÉ]` **Point de vigilance É11/§18** : `_typePariAffiche()` (hôte) et
+`LigneReussitePariIaDepuisCourse._resoudre()` appellent tous deux `deciderOuLire` ⇒
+la décision est résolue **deux fois par course**. À traiter en É11 (mutualisation),
+non bloquant.
+
+### G.5 — Obligations restantes à jour (remplace G.2)
+
+`[MESURÉ]` Sont désormais **faits** : modules §5/§7 + `distributionVictoire` (G.1) ;
+50 tests des modules ; composant commun ; fenêtre de notion `FenetreNotionProbabilite`
+dans `fenetre_explication_aura.dart` ; 33 tests du composant ; **raccordement des 8 sites
+via les widgets porteurs** ; `R-6.7` corrigée.
+
+`[MESURÉ]` Restent **ouverts** :
+1. `best_bet_screen.dart:2573` : `_metric('Score', '${score.round()}', …)` **sans unité
+   `pts`** — anomalie ordonnée par la consigne §9, **non corrigée**.
+2. Consommateurs autonomes à raccorder : `mes_paris_screen.dart` (tickets joués : LEUR
+   type + LEUR sélection effective), `paris_detail_screen.dart`, `ia_calendrier_tab.dart`.
+3. **Tests permanents de raccordement effectif** (§13 : prouver ce qui s'affiche, pas
+   l'import).
+4. **Persistance additive T0** (§11) : `IaPronostic`, `toJson`/`fromJson` conditionnels
+   (verrous 26/28 clés), `enregistrerPronostic`, `enregistrerPronosticsBatch`.
+5. **16 obligations du §E** ; **garde Σ 19 poids bruts = 1,26** (distincte des poids
+   projetés = 1).
+6. **BLOC 2 restant** : stats par discipline, Backtesting, raccordement de
+   `diagnostiquerDecisionD4`.
+7. **§15** (V6, calibration, historique, sauvegarde/restauration, réinitialisation,
+   redémarrage, journalisation, notifications).
+8. **É11** mesures (local vs Galaxy S24 Ultra) ; **É12** ; ZIP final.

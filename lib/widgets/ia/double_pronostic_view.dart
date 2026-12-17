@@ -197,6 +197,7 @@ class DoublePronosticView extends StatelessWidget {
     required this.cleIdentite,
     this.taillePastille = 34,
     this.onExpliquer,
+    this.sousLigneInitiale,
   });
 
   final ProjectionPronostics projection;
@@ -210,6 +211,18 @@ class DoublePronosticView extends StatelessWidget {
   /// Ouvre la fenêtre explicative d'un cheval. Par défaut :
   /// [FenetreExplicationAura.ouvrir].
   final Future<void> Function(BuildContext context, String numero)? onExpliquer;
+
+  /// ★ AFFICHAGE UNIFIÉ DES PROBABILITÉS — §4, §6, §9.
+  ///
+  /// Rend un contenu SOUS LA LIGNE 1 (le pronostic IA initial), et AU-DESSUS
+  /// de la ligne 2. C'est exactement la place que la maquette validée assigne
+  /// à « Réussite du pari » et à « Détails IA ⌄ ».
+  ///
+  /// ⚠️ `null` ⇒ rien n'est rendu : ce composant reste utilisable tel quel
+  ///    par un appelant qui ne fournit pas de course.
+  /// ⚠️ Le contenu est fourni par l'appelant, qui seul connaît la COURSE :
+  ///    `DoublePronosticView` ne fabrique aucune probabilité.
+  final Widget? sousLigneInitiale;
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +243,14 @@ class DoublePronosticView extends StatelessWidget {
           taillePastille: taillePastille,
           onChevalTape: (PartantPronostic p) => ouvrir(context, p.numero),
         ),
+
+        //   ★ §4 : la ligne « Réussite du pari » et le bouton « Détails IA ⌄ »
+        //     viennent SOUS la ligne 1 et AVANT la ligne 2. Un seul panneau
+        //     pour tout le ticket (§9).
+        if (sousLigneInitiale != null) ...<Widget>[
+          const SizedBox(height: 6),
+          sousLigneInitiale!,
+        ],
 
         const SizedBox(height: 14),
         Divider(color: theme.colorScheme.outlineVariant, height: 1),

@@ -35,9 +35,12 @@ import 'package:flutter/material.dart';
 import '../../models/zt_models.dart';
 import '../../services/conservation_comparative_t0.dart'
     show EtatReferenceInitiale;
+import '../../services/decision_persistee_course.dart'
+    show DecisionCourse, deciderOuLire;
 import '../../services/projection_pronostics_pmu.dart';
 import 'aura_cheval.dart';
 import 'fenetre_explication_aura.dart';
+import 'ligne_reussite_pari_ia.dart';
 import 'pont_double_pronostic.dart';
 
 /// Les deux pronostics, en une seule rangée compacte.
@@ -83,6 +86,11 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
   ///   Même mécanisme que [BlocDoublePronostic], pour la même raison mesurée.
   int _generationDemande = 0;
 
+  /// ★ Le type de pari du ticket affiché, résolu UNE fois par (course,
+  ///   réunion) et non à chaque `build` (§18 : le panneau fermé ne doit pas
+  ///   provoquer de recalcul). `null` ⇒ pas encore résolu.
+  String? _typePari;
+
   @override
   void initState() {
     super.initState();
@@ -111,6 +119,11 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
       setState(() => _etat =
           const EtatProjection(etat: EtatChargementProjection.chargement));
     }
+    //   ★ Le type de pari vient de la DÉCISION COMMUNE (`deciderOuLire`), et
+    //     il est résolu ICI, une fois, avec le chargement de la projection.
+    //     Le résoudre dans `build` rejouerait la décision à chaque
+    //     reconstruction de l'écran hôte (§18).
+    final String type = _typePariAffiche();
     final EtatProjection e = await const PontDoublePronostic().charger(
       course: widget.course,
       reunion: widget.reunion,
@@ -118,7 +131,10 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
       service: widget.service,
     );
     if (!mounted || generation != _generationDemande) return;
-    setState(() => _etat = e);
+    setState(() {
+      _etat = e;
+      _typePari = type;
+    });
   }
 
   @override
@@ -260,6 +276,30 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
           noms: noms,
           onTape: (String numero) => _expliquer(context, cle, numero),
         ),
+
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ AFFICHAGE UNIFIÉ DES PROBABILITÉS — §4, §5, §6, §7, §8
+        //
+        //  LA LIGNE « Réussite du pari : XX,X % » ET LE BOUTON « Détails IA »
+        //  SONT ICI, SOUS LA LIGNE 1 UNIQUEMENT.
+        //
+        //  ⚠️ §9 : la ligne IA + PMU ne porte NI le bouton, NI les
+        //     informations individuelles. Elles ne sont donc rendues qu'UNE
+        //     fois, ici, avant la ligne 2.
+        //  ⚠️ §10 : l'Arrivée réelle n'est pas touchée — ce bloc s'arrête
+        //     avant elle.
+        //  ⚠️ Un composant COMMUN, résolu UNE fois par (course, type) : le
+        //     panneau fermé ne rejoue aucun calcul (§18).
+        // ══════════════════════════════════════════════════════════════════
+        const SizedBox(height: 2),
+        LigneReussitePariIaDepuisCourse(
+          course: widget.course,
+          //   Le type de pari du ticket affiché : il vient de la DÉCISION
+          //   commune, jamais d'un littéral local.
+          typePari: _typePari ?? '',
+          couleurTexte: theme.colorScheme.onSurface,
+          compact: true,
+        ),
         const SizedBox(height: 6),
         // ── LIGNE 2 — IA + PMU. Porte SEULE les auras. ────────────────────
         _LigneCompacte(
@@ -296,6 +336,21 @@ class _LigneDoubleCompacteState extends State<LigneDoubleCompacte> {
         ),
       ],
     );
+  }
+
+  /// Le type de pari du ticket affiché, lu sur la DÉCISION COMMUNE.
+  ///
+  /// ⚠️ La consigne (§5) exige que la probabilité affichée soit celle du pari
+  ///    RÉELLEMENT concerné. Le type ne peut donc pas être un littéral local
+  ///    ni un plafond d'affichage : il vient de `deciderOuLire`, le point
+  ///    d'entrée décisionnel unique — exactement comme les dix consommateurs
+  ///    du BLOC 1.
+  /// ⚠️ Une abstention (« À surveiller », `nbNumeros == 0`) n'a pas de pari :
+  ///    on rend le libellé tel quel, et le composant publiera « Non
+  ///    disponible » avec son motif plutôt qu'un pourcentage sans objet.
+  String _typePariAffiche() {
+    final DecisionCourse decision = deciderOuLire(course: widget.course);
+    return decision.recommandation.typePari;
   }
 
   Future<void> _expliquer(
