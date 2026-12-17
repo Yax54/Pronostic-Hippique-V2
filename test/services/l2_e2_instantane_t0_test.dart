@@ -228,6 +228,15 @@ InstantaneT0 _instantane({
   );
 }
 
+/// ★ E10-NR-02 — SCEAU FIGÉ du contenu de référence (`_instantane()`).
+///
+/// Littéral MESURÉ une fois sur le contenu de référence et écrit en dur. Toute
+/// modification des scores — fût-ce un chiffre après la virgule — change cette
+/// empreinte : le témoin NR-02.d échoue alors, ce qui est le but.
+//  a7bdad046137d71b352a188a60d61e609abdd35013584c3e72d6082f69b933b0
+const String empreinteReferenceNr02 =
+    'a7bdad046137d71b352a188a60d61e609abdd35013584c3e72d6082f69b933b0';
+
 void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('L2-2.2 — modèle et sérialisation symétriques', () {
@@ -609,6 +618,169 @@ void main() {
       final a = ResoudrePourTest.resoudre(_course());
       final b = ResoudrePourTest.resoudre(_course());
       expect(a, equals(b));
+    });
+  });
+
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  E10-NR-02 — RÉFÉRENCE DE SCORES FIGÉE
+  //
+  //  L'obligation : « aucun témoin ne compare les VALEURS des scores
+  //  historiques à une référence figée ». L2-2.2.c compare l'instantané à
+  //  LUI-MÊME (src contre dst après aller-retour) : il prouve la symétrie,
+  //  jamais que les VALEURS sont celles qui doivent être. Un modèle qui
+  //  arrondirait, décalerait ou écrêterait uniformément passerait L2-2.2.c.
+  //
+  //  Ici les valeurs attendues sont ÉCRITES EN DUR, lues sur le sérialisé —
+  //  pas recalculées depuis l'objet. La référence est donc indépendante du
+  //  code testé : si `ScoresCriteres.toJson`, `fromJson` ou la table des
+  //  clés courtes change, ce groupe échoue.
+  // ─────────────────────────────────────────────────────────────────────────
+  group('E10-NR-02 — référence de scores figée', () {
+    /// Les 19 critères de la référence, dans l'ordre de `ScoresCriteres`,
+    /// avec la CLÉ COURTE sérialisée en regard. Écrit ici à la main.
+    const Map<String, double> reference = <String, double>{
+      'f': 61.0, // forme
+      'g': 42.5, // gains
+      'r': 55.25, // record
+      'c': 70.0, // cote
+      'k': 50.0, // constance
+      'v': 33.0, // victoires
+      'd': 48.0, // discipline
+      'ds': 52.0, // distSpec
+      'j': 44.0, // jockey
+      'rp': 60.0, // repos
+      'hp': 35.0, // hippo
+      'en': 47.0, // entraineur
+      'el': 58.0, // elo
+      'tr': 51.0, // terrain
+      'dv': 49.0, // divergence
+      'pr': 63.0, // poidsRel
+      'pg': 56.0, // progression
+      'mc': 50.0, // mouvCote
+      'pd': 53.0, // placeDepart
+    };
+
+    test('NR-02.a — les 19 VALEURS sérialisées sont celles de la référence', () {
+      final j = _instantane().toJson();
+      final bruts = (j['bruts'] as List).cast<Map<String, dynamic>>();
+      final criteres = Map<String, dynamic>.from(bruts.first['criteres'] as Map);
+
+      // ① La table des clés est EXACTEMENT celle de la référence : ni clé en
+      //    plus (un critère ajouté sans mise à jour de la référence), ni en
+      //    moins (un critère perdu à la sérialisation).
+      expect(criteres.keys.toSet(), reference.keys.toSet(),
+          reason: 'les clés courtes sérialisées doivent être exactement les '
+              '19 de la référence');
+
+      // ② Chaque valeur, clé par clé, contre le littéral figé.
+      for (final e in reference.entries) {
+        expect(criteres[e.key], equals(e.value),
+            reason: 'critère « ${e.key} » : la valeur sérialisée doit être '
+                'celle de la référence, sans arrondi ni écrêtage');
+      }
+      expect(criteres.length, equals(19));
+    });
+
+    test('NR-02.b — les scores bruts et normalisés sont figés eux aussi', () {
+      final j = _instantane().toJson();
+      final bruts = (j['bruts'] as List).cast<Map<String, dynamic>>();
+      expect(bruts.length, equals(2));
+      expect(bruts[0]['numero'], equals('1'));
+      expect(bruts[0]['score_brut'], equals(91.0));
+      expect(bruts[1]['numero'], equals('2'));
+      expect(bruts[1]['score_brut'], equals(78.125));
+      // Second partant : `ScoresCriteres.neutre()` — toutes les valeurs à 50.0.
+      final c2 = Map<String, dynamic>.from(bruts[1]['criteres'] as Map);
+      for (final e in reference.entries) {
+        expect(c2[e.key], equals(50.0), reason: 'neutre ${e.key}');
+      }
+
+      final norm = (j['normalises'] as List).cast<Map<String, dynamic>>();
+      expect(norm.length, equals(2));
+      expect(norm[0], equals(<String, dynamic>{
+        'numero': '1', 'score_normalise': 96.4, 'rang_initial': 1,
+      }));
+      expect(norm[1], equals(<String, dynamic>{
+        'numero': '2', 'score_normalise': 82.0, 'rang_initial': 2,
+      }));
+    });
+
+    test('NR-02.c — la référence survit à la relecture, valeur pour valeur', () {
+      final a = _instantane();
+      final b = InstantaneT0.fromJson(a.toJson());
+      final criteres = b.bruts.first.criteres;
+      // Lecture par les CHAMPS Dart (et non par le JSON) : la référence est
+      // atteinte par la voie qu'emprunte le code de production.
+      expect(<double>[
+        criteres.forme, criteres.gains, criteres.record, criteres.cote,
+        criteres.constance, criteres.victoires, criteres.discipline,
+        criteres.distSpec, criteres.jockey, criteres.repos, criteres.hippo,
+        criteres.entraineur, criteres.elo, criteres.terrain,
+        criteres.divergence, criteres.poidsRel, criteres.progression,
+        criteres.mouvCote, criteres.placeDepart,
+      ], equals(<double>[
+        reference['f']!, reference['g']!, reference['r']!, reference['c']!,
+        reference['k']!, reference['v']!, reference['d']!, reference['ds']!,
+        reference['j']!, reference['rp']!, reference['hp']!, reference['en']!,
+        reference['el']!, reference['tr']!, reference['dv']!, reference['pr']!,
+        reference['pg']!, reference['mc']!, reference['pd']!,
+      ]));
+      expect(b.bruts.first.scoreBrut, equals(91.0));
+      expect(b.bruts[1].scoreBrut, equals(78.125));
+      expect(b.normalises.first.scoreNormalise, equals(96.4));
+      expect(b.normalises.first.rangInitial, equals(1));
+      expect(b.integre(), isTrue,
+          reason: 'la référence relue porte une empreinte cohérente');
+    });
+
+    test('NR-02.d — l\'empreinte est un sceau FIGÉ du contenu de référence', () {
+      final a = _instantane();
+      // ⚠️ Littéral mesuré sur le contenu de référence, écrit en dur : toute
+      //    modification des scores — fût-ce un chiffre après la virgule —
+      //    change cette empreinte et fait échouer le témoin.
+      expect(a.empreinte, equals(empreinteReferenceNr02));
+      expect(a.empreinte.length, equals(64));
+      expect(RegExp(r'^[0-9a-f]{64}$').hasMatch(a.empreinte), isTrue);
+    });
+
+    test('NR-02.e — TEMOIN : un seul chiffre changé change le sceau', () {
+      // Sans ce témoin, un `empreinte` constant (ou une constante figée
+      // recopiée) passerait NR-02.d sans rien sceller.
+      final ref = _instantane();
+      final altere = _instantane(score1: 91.0000001);
+      expect(altere.empreinte, isNot(equals(ref.empreinte)),
+          reason: 'une variation de score doit changer l\'empreinte');
+
+      // Et une valeur de critère modifiée d\'un epsilon la change aussi.
+      final a = _instantane();
+      final j = a.toJson();
+      final criteres = Map<String, dynamic>.from(
+          ((j['bruts'] as List).first as Map)['criteres'] as Map);
+      criteres['f'] = 61.0000001;
+      final copie = <String, dynamic>{
+        'cle_course': a.cleCourse,
+        'cle_identite': a.cleIdentite,
+        'instant_t0': a.instantT0.toUtc().toIso8601String(),
+        'heure_depart': a.heureDepart?.toUtc().toIso8601String(),
+        'discipline_normalisee': a.disciplineNormalisee,
+        'champ': <String, dynamic>{
+          'numeros_analyses': List<String>.from(a.champ.numerosAnalyses)..sort(),
+          'numeros_non_partants':
+              List<String>.from(a.champ.numerosNonPartants)..sort(),
+        },
+        'version_moteur': a.versionMoteur,
+        'parametres': a.parametres.toJson(),
+        'bruts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'numero': '1',
+            'score_brut': 91.0,
+            'criteres': criteres,
+          },
+        ],
+      };
+      expect(empreinteDe(copie), isNot(equals(a.empreinte)),
+          reason: 'un critère modifié d\'un epsilon doit changer le sceau');
     });
   });
 

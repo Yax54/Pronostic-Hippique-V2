@@ -955,7 +955,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | Réf. | Exigence | Preuve probante (témoin nommé) | Statut | Obligation résiduelle |
 |---|---|---|---|---|
 | E10-NR-01 | Les **19 critères** historiques | `audit/chaine_19_criteres_isolate_test.dart` (5) ; `l2_e2_instantane_t0_test.dart` L2-2.2.c | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-NR-02 | Scores historiques | les scores sont conservés dans l'instantané (L2-2.2.c) mais **aucun témoin ne compare les VALEURS des scores historiques à une référence figée** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — figer une référence de scores et l'asserter |
+| E10-NR-02 | Scores historiques | `l2_e2_instantane_t0_test.dart` **E10-NR-02.a → NR-02.e** : les **19 clés courtes** et leurs **19 valeurs** sont figées par littéraux, les scores bruts (`91.0`, `78.125`) et normalisés (`96.4`/rang 1, `82.0`/rang 2) aussi, l'empreinte SHA-256 est scellée (`a7bdad04…33b0`) et un témoin altère la dernière décimale | `CONFORME ET DÉMONTRÉ` | aucune (voir G.35) |
 | E10-NR-03 | Poids bruts (Σ = 1,26) | **aucun test n'asserte Σ = 1,26** (`grep "1\.26"` ne rend que des données de corpus, aucun code ni assertion) | `À VÉRIFIER` | **OUVERTE** — asserter la somme des poids bruts = 1,26 |
 | E10-NR-04 | Poids normalisés (Σ = 1) | `l2_e2_instantane_t0_test.dart` L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE », L2-2.2.e « `normalisation_effectuee` » | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-05 | Formules historiques | `e10_formule_s_equivalence_test.dart` (11) : identité mesurée de la formule | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -1034,7 +1034,7 @@ closes sur preuve exécutée.
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | garde à écrire |
 | ~~8~~ | ~~E10-L3-11~~ | ~~Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3)~~ | **✅ FERMÉE le 17/12/2026** — voir §F |
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — intervalle PC-11 du ROI officiel + affichage sur les deux chemins ; RO-10 → RO-14 verts (G.34) |
-| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve à écrire |
+| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — NR-02.a → NR-02.e verts, `00:04 +26` (G.35) |
 | 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
 | 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve à écrire |
@@ -1676,7 +1676,7 @@ au §F, la 11ᵉ est close en G.19) :
 | 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve |
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | **garde** |
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — RO-10 → RO-14, `00:19 +15` (G.34) |
-| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve |
+| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — 5 témoins + sceau SHA-256, `00:04 +26` (G.35) |
 | 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve |
 | 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve |
@@ -2357,3 +2357,98 @@ inchangés et verts.
 `[MESURÉ]` **Obligation §E n° 9 — E10-L3-19 : CLOSE.** Restent **5**
 obligations du §E : n° 10 (E10-NR-02), 13 (E10-NR-07), 14 (E10-NR-09),
 15 (E10-NR-10), 17 (E10-NR-15).
+
+---
+
+## G.35 — E10-NR-02 « Scores historiques » : référence de scores figée et sceau d'empreinte
+
+`[MESURÉ]` **Obligation §E n° 10 — E10-NR-02.** Ligne du registre avant
+intervention : « les scores sont conservés dans l'instantané (L2-2.2.c) mais
+**aucun témoin ne compare les VALEURS des scores historiques à une référence
+figée** » → `CONFORME PAR LECTURE DU CODE UNIQUEMENT` / `OUVERTE`.
+
+### A. Ce que le code garantissait déjà, et ce qui manquait
+
+`[DÉCLARÉ]` `L2-2.2.c` assertait que les 19 critères **survivent** à l'aller-retour
+de sérialisation : il comparait la valeur d'avant à la valeur d'après, donc une
+valeur fausse mais stable passait le témoin. Aucun littéral n'était écrit en dur,
+donc **aucune référence externe** n'ancrait les valeurs.
+
+`[MESURÉ]` Corpus de la référence (`_instantane()` du harnais
+`test/services/l2_e2_instantane_t0_test.dart`) — les **19 clés courtes** de
+`ScoresCriteres.toJson()` :
+
+| clé | critère | valeur figée | clé | critère | valeur figée |
+|---|---|---|---|---|---|
+| `f` | forme | 61.0 | `rp` | repos | 60.0 |
+| `g` | gains | 42.5 | `hp` | hippodrome | 35.0 |
+| `r` | record | 55.25 | `en` | entraîneur | 47.0 |
+| `c` | cote | 70.0 | `el` | elo | 58.0 |
+| `k` | constance | 50.0 | `tr` | terrain | 51.0 |
+| `v` | victoires | 33.0 | `dv` | divergence | 49.0 |
+| `d` | discipline | 48.0 | `pr` | poids relatif | 63.0 |
+| `ds` | distance spécifique | 52.0 | `pg` | progression | 56.0 |
+| `j` | jockey | 44.0 | `mc` | mouvement de cote | 50.0 |
+|  |  |  | `pd` | place de départ | 53.0 |
+
+`[MESURÉ]` Scores de la référence : `bruts[0] = {numero:'1', score_brut: 91.0}`,
+`bruts[1] = {numero:'2', score_brut: 78.125}` (critères `ScoresCriteres.neutre()`
+tous à 50.0) ; `normalises[0] = {numero:'1', score_normalise: 96.4, rang_initial: 1}`,
+`normalises[1] = {numero:'2', score_normalise: 82.0, rang_initial: 2}`.
+
+`[MESURÉ]` **Sceau d'empreinte** du contenu de référence, obtenu par
+`InstantaneT0.empreinte` (`calculerEmpreinte()` l.725-742 → `_canoniser` l.770 →
+SHA-256 hexadécimal) :
+
+```
+a7bdad046137d71b352a188a60d61e609abdd35013584c3e72d6082f69b933b0
+```
+
+Littéral **mesuré une fois puis écrit en dur** dans la constante
+`empreinteReferenceNr02` du fichier de test (commentaire au-dessus :
+« ★ E10-NR-02 — SCEAU FIGÉ du contenu de référence »).
+
+### B. Les cinq témoins ajoutés
+
+Groupe `E10-NR-02 — référence de scores figée` inséré dans
+`test/services/l2_e2_instantane_t0_test.dart` **avant** l'ancre
+`group('Intégrité du modèle — propriétés structurelles', …)`. Aucun test
+existant n'a été modifié, affaibli ni supprimé.
+
+| Témoin | Ce qu'il asserte | Contre-épreuve |
+|---|---|---|
+| **NR-02.a** | l'ensemble des 19 clés sérialisées **est** l'ensemble des 19 clés de la référence, et chaque valeur égale son littéral | une clé renommée, ajoutée ou retirée fait échouer ; une valeur déplacée d'un chiffre après la virgule fait échouer |
+| **NR-02.b** | les **scores bruts** (`91.0`, `78.125`) et les **scores normalisés** (`96.4`/rang 1, `82.0`/rang 2) sont figés eux aussi | une normalisation modifiée (range, ratio) déplace 96.4/82.0 et fait échouer |
+| **NR-02.c** | après `InstantaneT0.fromJson(a.toJson())`, les **19 champs Dart** (`criteres.forme … criteres.placeDepart`) égalent les littéraux, lus par la voie du code de production — et non par le JSON — ; `integre()` est vrai | un champ Dart dissocié de sa clé JSON (faute de mapping) fait échouer |
+| **NR-02.d** | `a.empreinte == empreinteReferenceNr02`, longueur 64, forme `^[0-9a-f]{64}$` | **toute** modification des scores, des poids, du champ, des paramètres ou de la version moteur change le sceau |
+| **NR-02.e** *(témoin de non-vacuité)* | un score `91.0000001` au lieu de `91.0` change l'empreinte ; un critère `f` à `61.0000001` au lieu de `61.0` change `empreinteDe(...)` | **sans ce témoin**, une empreinte constante ou recopiée passerait NR-02.d sans rien sceller |
+
+`[DÉMONTRÉ]` Le contenu de référence historique est **figé par littéraux** sur
+quatre plans — critères sérialisés, scores bruts, scores normalisés, empreinte
+SHA-256 — et la non-vacuité du sceau est elle-même démontrée par un témoin qui
+altère la dernière décimale.
+
+### C. Exécution
+
+`[MESURÉ]` `flutter analyze test/services/l2_e2_instantane_t0_test.dart` →
+`No issues found!` (après renommage de la constante en `empreinteReferenceNr02`
+pour la règle `constant_identifier_names` et retrait d'une expression sans effet
+dans NR-02.e).
+
+`[MESURÉ]` `flutter test test/services/l2_e2_instantane_t0_test.dart` →
+**`00:04 +26: All tests passed!`** — les 21 témoins antérieurs (`L2-2.2.a` →
+`L2-2.2.g`, `L2-2.17`, `L2-2.18`, identité de course, intégrité du modèle)
+restent verts, les 5 nouveaux le sont aussi. Journal complet :
+`journaux/preuves_e10_nr_02_scores_execution1.txt` (12 073 octets).
+
+### D. Protections
+
+`[DÉCLARÉ]` **Aucune** modification de code de production : les 19 critères,
+les formules, les poids, les seuils, la normalisation, l'empreinte, le schéma de
+sérialisation sont **inchangés**. Travail **strictement** dans le fichier de
+test et dans ce registre. Aucun test existant n'a été édité,
+affaibli, désactivé ni supprimé.
+
+`[MESURÉ]` **Obligation §E n° 10 — E10-NR-02 : CLOSE.** Restent **4**
+obligations du §E : n° 13 (E10-NR-07), 14 (E10-NR-09), 15 (E10-NR-10),
+17 (E10-NR-15).
