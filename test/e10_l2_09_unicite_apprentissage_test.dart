@@ -981,5 +981,194 @@ void main() {
       expect(sommeDefaut, closeTo(1.26, 1e-9),
           reason: 'protection : la somme des 19 poids BRUTS reste 1,26');
     });
+
+    // ═════════════════════════════════════════════════════════════════════
+    //  E10-NR-10 « TOP3 LEARNING » — LES DEUX PREUVES MANQUANTES.
+    //
+    //  W.4 (ci-dessus) établit déjà : unicité du site d'écriture
+    //  (`poidsIndices.mettreAJourDepuisDeltas`, compté == 1), mouvement réel
+    //  des trois indices sur un cycle de production, Σ = 1, bornes
+    //  [0,15 ; 0,55], échelle 0-100 de `calculerPrecision`.
+    //
+    //  Il reste DEUX choses à démontrer, et rien d'autre :
+    //    W.7  la PORTE `if (apprendre && nbTotal >= 3)` : sous 3 courses,
+    //         le bloc n'écrit PAS ;
+    //    W.8  le REPLI NEUTRE ARB-57 : quand `nbEligiblesReussite == 0`,
+    //         Δ3 vaut la CIBLE 0,33 — jamais 0,0, qui n'est pas neutre.
+    //
+    //  Les deux passent par le CHEMIN DE PRODUCTION (`analyseJourneeComplete`
+    //  → `_mettreAJourPrecisionIA` avec `apprendre: true`), harnais PMU simulé
+    //  de W.4, sans aucun point d'injection nouveau.
+    // ═════════════════════════════════════════════════════════════════════
+
+    /// Pronostic du jour qui, une fois résolu, est une ABSTENTION
+    /// RÉGLEMENTAIRE : `Simple Placé`, effectif INCONNU (`nbInscrits: null`)
+    /// et moins de 4 partants analysés ⇒ `verdictPlaceAvecBorneInferieure`
+    /// rend `indetermine` ⇒ `estAbstentionReglementaire` rend `true`.
+    IaPronostic pronosticJourAbstention(int numC, DateTime depart) =>
+        IaPronostic(
+          courseKey: _cleCourse(numC, depart),
+          nomCourse: 'PRIX ABSTENTION $numC',
+          hippodrome: 'VINCENNES',
+          discipline: 'Trot Attelé',
+          datePronostic: depart,
+          scoresIA: <String, double>{
+            for (int n = 1; n <= 12; n++) '$n': 100.0 - 3.0 * n,
+          },
+          scoresCriteres: <String, ScoresCriteres>{
+            for (int n = 1; n <= 12; n++) '$n': _scoresJour(n),
+          },
+          varianceScores: 30.0 + numC,
+          resultatsReels: false,
+          confiancePredite: 70.0,
+          typePariConseille: 'Simple Placé',
+          tauxReussiteAuMoment: 50.0,
+          precisionIA: 60.0,
+          favoriIaNom: 'CHEVAL 1',
+          nbInscrits: null, // ← effectif INCONNU : la borne inférieure décide
+          nbPartantsAnalyses: 3, // ← moins de 4 ⇒ indéterminé ⇒ abstention
+        );
+
+    /// Les indices semés par `_poidsSeed()`, remis à l'état d'usine.
+    PoidsIndices indicesUsine() => PoidsIndices(
+        poidsCriteres: 0.40, poidsConfiance: 0.35, poidsReussite: 0.25);
+
+    test('W.7 E10-NR-10 : la porte `nbTotal >= 3` referme le TOP3 Learning',
+        () async {
+      final DateTime j1 = DateTime.now().subtract(const Duration(days: 1));
+      final DateTime depart = DateTime(j1.year, j1.month, j1.day, 14, 15);
+      final IaMemoryService mem = IaMemoryService.instance;
+
+      // DEUX courses seulement ⇒ nbTotal = 2, SOUS le seuil de 3.
+      await _semer(
+        <IaPronostic>[
+          _pronosticJour(5, depart),
+          _pronosticJour(10, depart),
+        ],
+        derniereReestimationV6: DateTime.now(), // isole le TOP3 Learning
+      );
+
+      final Map<String, dynamic> avant =
+          Map<String, dynamic>.from(mem.poidsIndices.toJson());
+      expect((avant['pc']! as num).toDouble(), closeTo(0.40, 1e-12),
+          reason: 'TÉMOIN : les indices semés sont ceux d\'usine');
+
+      final AnalyseJourneeResultat res = await _avecPmuSimule(
+          () => mem.analyseJourneeComplete(date: depart));
+
+      // ignore: avoid_print
+      print('[W.7] nbNouveauxResultats=${res.nbNouveauxResultats} '
+          'avant=$avant apres=${mem.poidsIndices.toJson()}');
+
+      expect(res.nbNouveauxResultats, 2,
+          reason: 'TÉMOIN DÉCISIF : 2 courses résolues dans cette passe ⇒ '
+              '`_mettreAJourPrecisionIA` est appelée avec 2 pronostics ⇒ '
+              '`nbTotal = 2 < 3` ⇒ la porte (l.7539) est FERMÉE');
+
+      final Map<String, dynamic> apres =
+          Map<String, dynamic>.from(mem.poidsIndices.toJson());
+      expect(json.encode(apres), equals(json.encode(avant)),
+          reason: 'CONTRE-ÉPREUVE : sous 3 courses, `poidsIndices` n\'est PAS '
+              'écrit (aucun des trois indices ne bouge)');
+
+      // ── Témoin de non-vacuité : porte OUVERTE, les mêmes données
+      //    déplacent réellement les indices. On rejoue, sur la classe de
+      //    PRODUCTION `PoidsIndices`, les deltas que le bloc aurait calculés
+      //    (2 favoris 1ers sur 2, confiance 70 ≥ 65, Simple Gagnant gagnant
+      //    ⇒ Δ1 = Δ2 = Δ3 = 1,0).
+      final PoidsIndices ouvert = indicesUsine()
+        ..mettreAJourDepuisDeltas(
+            deltasCriteres: 1.0, deltasConfiance: 1.0, deltasReussite: 1.0);
+      final double dOuv = (ouvert.poidsReussite - 0.25).abs();
+      // ignore: avoid_print
+      print('[W.7] contre-factuel porte ouverte = ${ouvert.toJson()} '
+          '(|Δpr| = $dOuv)');
+      expect(dOuv, greaterThan(1e-4),
+          reason: 'CONTRE-FACTUEL : porte ouverte, `poidsReussite` bougerait de '
+              '$dOuv — la garde mesurée est donc bien la PORTE, pas l\'absence '
+              'de signal à apprendre');
+    });
+
+    test('W.8 E10-NR-10 : abstention réglementaire ⇒ Δ3 = CIBLE 0,33 '
+        '(repli neutre ARB-57)', () async {
+      final DateTime j1 = DateTime.now().subtract(const Duration(days: 1));
+      final DateTime depart = DateTime(j1.year, j1.month, j1.day, 14, 15);
+      final IaMemoryService mem = IaMemoryService.instance;
+
+      // TROIS courses, toutes abstinentes ⇒ nbTotal = 3 (porte OUVERTE)
+      // mais nbEligiblesReussite = 0.
+      await _semer(
+        <IaPronostic>[
+          pronosticJourAbstention(5, depart),
+          pronosticJourAbstention(10, depart),
+          pronosticJourAbstention(15, depart),
+        ],
+        derniereReestimationV6: DateTime.now(),
+      );
+
+      final AnalyseJourneeResultat res = await _avecPmuSimule(
+          () => mem.analyseJourneeComplete(date: depart));
+
+      // ignore: avoid_print
+      print('[W.8] nbNouveauxResultats=${res.nbNouveauxResultats} '
+          'poidsIndices=${mem.poidsIndices.toJson()}');
+
+      expect(res.nbNouveauxResultats, 3,
+          reason: 'TÉMOIN DÉCISIF : 3 courses résolues ⇒ `nbTotal = 3 ≥ 3` ⇒ la '
+              'porte est OUVERTE, le bloc TOP3 Learning est réellement exécuté');
+
+      // ── Les trois courses sont bien des ABSTENTIONS réglementaires :
+      //    c'est ce qui vide le dénominateur de Δ3.
+      final List<IaPronostic> resolues = mem.pronostics
+          .where((IaPronostic p) => p.resultatsReels && p.favoriIaNom == 'CHEVAL 1')
+          .toList();
+      expect(resolues.length, 3,
+          reason: 'TÉMOIN : les 3 courses sont résolues');
+      for (final IaPronostic p in resolues) {
+        expect(mem.estAbstentionReglementaire(p, 'Simple Placé'), isTrue,
+            reason: 'TÉMOIN : `Simple Placé`, effectif inconnu, 3 partants '
+                'analysés ⇒ verdict `indetermine` ⇒ abstention');
+      }
+
+      // ── Les deux prédictions, calculées par la classe de PRODUCTION ──────
+      final PoidsIndices attendu33 = indicesUsine()
+        ..mettreAJourDepuisDeltas(
+            deltasCriteres: 1.0,
+            deltasConfiance: 1.0,
+            deltasReussite: 0.33); // ← la CIBLE (repli neutre)
+      final PoidsIndices attendu0 = indicesUsine()
+        ..mettreAJourDepuisDeltas(
+            deltasCriteres: 1.0,
+            deltasConfiance: 1.0,
+            deltasReussite: 0.0); // ← l'ANCIEN repli fautif
+
+      // ignore: avoid_print
+      print('[W.8] attendu(cible 0.33)=${attendu33.toJson()} '
+          'attendu(repli 0.0)=${attendu0.toJson()}');
+
+      expect(mem.poidsIndices.poidsReussite,
+          closeTo(attendu33.poidsReussite, 1e-12),
+          reason: 'CONTRE-ÉPREUVE : avec 0 course éligible à Δ3, le repli est la '
+              'CIBLE 0,33 ⇒ `poidsReussite` vaut exactement la valeur prédite '
+              'par Δ3 = 0,33');
+      expect(
+          (attendu33.poidsReussite - attendu0.poidsReussite).abs(),
+          greaterThan(1e-4),
+          reason: 'TÉMOIN DE NON-VACUITÉ : le repli 0,0 donne une valeur '
+              'DIFFÉRENTE — les deux hypothèses sont distinguables');
+      expect((mem.poidsIndices.poidsReussite - attendu0.poidsReussite).abs(),
+          greaterThan(1e-4),
+          reason: 'CONTRE-ÉPREUVE NÉGATIVE : la valeur mesurée n\'est PAS celle '
+              'du repli à zéro (le défaut corrigé)');
+
+      // ── Contrat : la somme des trois indices reste 1 ─────────────────────
+      final double somme = mem.poidsIndices.poidsCriteres +
+          mem.poidsIndices.poidsConfiance +
+          mem.poidsIndices.poidsReussite;
+      // ignore: avoid_print
+      print('[W.8] somme des 3 indices = $somme');
+      expect(somme, closeTo(1.0, 1e-12),
+          reason: 'la somme des trois indices reste 1,0 après le repli neutre');
+    });
   });
 }

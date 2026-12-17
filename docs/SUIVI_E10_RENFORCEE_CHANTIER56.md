@@ -963,7 +963,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-NR-07 | Apprentissage | `e10_nr_07_effet_apprentissage_poids_test.dart` **NR-07.a → NR-07.f** : un cycle V6 **réel** déplace les 19 poids, deux montages identiques rendent les mêmes poids à 1e-12, **C1→C7** tiennent après apprentissage, le déplacement est borné par la **seule** borne individuelle existante (aucune borne arbitraire), un corpus à pertinence inversée change les poids, et l'invariance au décalage uniforme est mesurée | `CONFORME ET DÉMONTRÉ` | aucune (voir G.36) |
 | E10-NR-08 | Seuils IA | `raccordement_consommateurs_d4_test.dart` **E.1→E.7** (sept seuils) ; `diagnostic_decisionnel_d4_test.dart` **G.1** « sept seuils publiés égaux aux constantes du moteur » ; `seuils_decisionnels_d4.dart:46-75` | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-09 | Compteurs | `a4_lot1_analyse_nonregression_test.dart` **NR-09.a → NR-09.d** : 13 courses ⇒ compteur permanent **exactement 13** et cohérent avec la somme de `historiqueComplet` ; **deux passes** de `analyseJourneeComplete()` laissent le compteur à 13 (pas 26) ; `toJson`/`fromJson` restituent les 8 compteurs et l'historique complet à l'identique ; **90 jours** ⇒ `historiqueComplet` = 90 et `nbTotalAll` = 90 alors que la **fenêtre** `historique` = 60 et `nbTotal` = 60 | `CONFORME ET DÉMONTRÉ` | aucune (voir G.37) |
-| E10-NR-10 | TOP3 learning | aucune contre-épreuve n'exerce le TOP3 learning | `À VÉRIFIER` | **OUVERTE** |
+| E10-NR-10 | TOP3 learning | `e10_l2_09_unicite_apprentissage_test.dart` **W.4** (déjà vert : un seul site d'écriture `poidsIndices.mettreAJourDepuisDeltas` compté == 1, mouvement réel des trois indices > 1e-4, Σ = 1 à 1e-12, bornes `[0,15 ; 0,55]`, échelle 0-100) **+ W.7** (`nbTotal = 2 < 3` ⇒ indices inchangés au bit près `{0.4, 0.35, 0.25}` ; contre-factuel porte ouverte : |Δpr| = 0,0016419958827565972) **+ W.8** (3 courses `Simple Placé` à effectif inconnu ⇒ `estAbstentionReglementaire == true` ⇒ `nbEligiblesReussite = 0` ⇒ Δ3 = **cible 0,33** : `pr = 0,2466942964278666` égal à 1e-12 à la prédiction, distinct du repli 0,0 `0,24423324423324425`) | `CONFORME ET DÉMONTRÉ` | aucune (voir G.38) |
 | E10-NR-11 | ELO | `v2_d3_elo_isolate_test.dart` **existe mais n'a pas été exécuté dans cette réconciliation** ; `grep` ne permet pas de conclure sans exécution | `À VÉRIFIER` | **OUVERTE** — exécuter et citer |
 | E10-NR-12 | Calibration | `recalibration_dynamique_test.dart` (**40 tests verts**, R-13.1 préservée) ; `raccordement_consommateurs_d4_test.dart` **A.2** « la table traverse intégralement la sérialisation » (β = 0,0871, γ = 1,018, Platt, date de rupture) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-13 | Recommandations | `raccordement_consommateurs_d4_test.dart` (19 tests) ; `e10_pc21_cotes_consommees_test.dart` (9) | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -1039,7 +1039,7 @@ closes sur preuve exécutée.
 | 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — NR-07.a → NR-07.f verts, `00:04 +6` (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — NR-09.a → NR-09.d verts, `00:10 +8` (G.37) |
-| 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve à écrire |
+| 15 | E10-NR-10 | Exercer le TOP3 learning | **FAIT** — W.4 (acquis) + W.7 porte + W.8 repli neutre, `00:14 +8` (G.38) |
 | 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | exécution à faire |
 | 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | garde à écrire |
 | — | E10-R1 | Réserve de précision du décodage JSON | **reste ouverte**, aucune correction possible (voir ci-dessous) |
@@ -1680,7 +1680,7 @@ au §F, la 11ᵉ est close en G.19) :
 | 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — 6 témoins dont C1→C7 + témoin de non-vacuité (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | **FAIT** — comptage exact, sans double comptage, sérialisé, permanent > 60 (G.37) |
-| 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve |
+| 15 | E10-NR-10 | Exercer le TOP3 learning | **FAIT** — porte `nbTotal >= 3` + repli neutre ARB-57 sur chemin de production (G.38) |
 | 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **exécution** |
 | 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **garde** |
 
@@ -2603,3 +2603,82 @@ limite de durée, la cadence hebdomadaire, l'unicité de l'apprentissage des
 
 `[MESURÉ]` **Obligation §E n° 14 — E10-NR-09 : CLOSE.** Restent **2**
 obligations du §E : n° 15 (E10-NR-10), n° 17 (E10-NR-15).
+
+---
+
+## G.38 — E10-NR-10 « TOP3 Learning » : la porte `nbTotal >= 3` et le repli neutre ARB-57
+
+`[MESURÉ]` **Obligation §E n° 15 — E10-NR-10.** Ligne du registre avant
+intervention : « aucune contre-épreuve n'exerce le TOP3 learning »
+→ `À VÉRIFIER` / `OUVERTE`.
+
+### A. Ce qui était DÉJÀ prouvé — et qui n'a donc pas été refait
+
+`[DÉCLARÉ]` La consigne impose de **réutiliser** les preuves déjà validées et de
+**n'écrire que ce qui manque**. Le témoin **W.4** de
+`test/e10_l2_09_unicite_apprentissage_test.dart` établit déjà, sur un cycle de
+**production** (`analyseJourneeComplete` → `_mettreAJourPrecisionIA` avec
+`apprendre: true`, PMU simulé par `MockClient`) :
+
+| Acquis de W.4 | Mesure |
+|---|---|
+| un **seul** site d'écriture de `poidsIndices` | `poidsIndices.mettreAJourDepuisDeltas(` compté **== 1** |
+| les trois indices **bougent** réellement | `dCriteres`, `dConfiance`, `dReussite` > 1e-4 |
+| Σ des trois indices | `closeTo(1.0, 1e-12)` |
+| bornes | chaque indice dans `[0,15 ; 0,55]` |
+| échelle de la précision | `calculerPrecision(80,70,40)` ∈ [0, 100] |
+
+`[DÉCLARÉ]` Ces cinq points **ne sont pas réécrits** : ils restent acquis. Deux
+preuves manquaient **réellement** — la **porte** et le **repli neutre**.
+
+### B. Les harnais ciblés — consultation et verdict de montage
+
+`[MESURÉ]` Les deux harnais désignés par la consigne ont été lus :
+
+| Harnais | Ce qu'il contient | Atteint-il le bloc TOP3 Learning ? |
+|---|---|---|
+| `test/arb57_raccordement_effectif_test.dart` | B1 (borne inférieure), B2 (import/appel), B3 (stats sportives), B4, B5 (champs), **B6** (« le repli de Δ3 est la CIBLE (0,33), jamais zéro », l.416), B7 (ARB-A6 bis) | **NON** — B6 contrôle le **CODE** (`contains('const double kCiblePoids = 0.33;')`), jamais un cycle |
+| `test/arb57_verdict_place_reglementaire_test.dart` | A57-1 → A57-4 : fonctions **pures** de `verdict_place_reglementaire.dart` | **NON** — aucune mémoire, aucun `analyseJourneeComplete` |
+
+`[DÉMONTRÉ]` Aucun des deux ne traverse `analyseJourneeComplete` : **ils ne
+peuvent pas** démontrer le comportement effectif du chemin de production. Le
+seul montage qui le fait déjà est celui de **W.4**, dans
+`test/e10_l2_09_unicite_apprentissage_test.dart`. Les deux témoins y ont donc été
+**greffés** (le fichier passe de 985 à ~1 130 lignes), en réutilisant `_semer`,
+`_avecPmuSimule`, `_pronosticJour`, `_cleCourse`, `_scoresJour` : **aucun point
+d'injection nouveau, aucun mécanisme de production créé, aucune formule
+modifiée.**
+
+### C. Les deux témoins manquants
+
+| Témoin | Ce qui est mesuré | Résultat |
+|---|---|---|
+| **W.7** — la **porte** `if (apprendre && nbTotal >= 3)` | **2** courses résolues dans la passe ⇒ `nbTotal = 2 < 3`. Les indices semés sont ceux d'usine (`0.40 / 0.35 / 0.25`) ; après le cycle ils sont **inchangés au bit près** (`{pc: 0.4, pco: 0.35, pr: 0.25}` **avant** et **après**). **Contre-factuel de non-vacuité** : sur la classe de **production** `PoidsIndices`, les deltas que le bloc aurait calculés (Δ1 = Δ2 = Δ3 = 1,0) déplacent `poidsReussite` de **0,0016419958827565972** — la garde mesurée est donc bien la **porte**, pas une absence de signal | vert |
+| **W.8** — le **repli neutre ARB-57** (`nbEligiblesReussite == 0`) | **3** courses `Simple Placé` à effectif **inconnu** (`nbInscrits: null`) et **3 partants analysés** ⇒ `verdictPlaceAvecBorneInferieure` rend `indetermine` ⇒ `estAbstentionReglementaire` rend `true` (vérifié sur chacune des 3 courses). `nbTotal = 3` ⇒ porte **OUVERTE**, `nbEligiblesReussite = 0` ⇒ repli. Mesuré : `{pc: 0.4013222814288534, pco: 0.35198342214328004, pr: 0.2466942964278666}` — **égal à 1e-12** à la prédiction Δ3 = **0,33**, et **différent** de la prédiction Δ3 = 0,0 (`pr: 0.24423324423324425`, écart 0,00246 > 1e-4). Σ des trois indices = **1,0** | vert |
+
+`[DÉMONTRÉ]` Le repli **est** la cible 0,33 (jamais 0,0, qui n'est pas neutre
+puisque `poidsReussite += lr · (delta − 0,33)` vaut alors −0,0033, exactement ce
+que produirait un échec total), et la **porte** `nbTotal >= 3` referme réellement
+le bloc sous trois courses. Les deux témoins portent sur le **comportement
+effectif** du chemin de production, pas sur la présence d'un message
+`debugPrint` — `debugPrint` n'est utilisé que comme trace, l'assertion porte sur
+les **valeurs** de `poidsIndices`.
+
+### D. Exécution
+
+`[MESURÉ]` `flutter analyze test/e10_l2_09_unicite_apprentissage_test.dart`
+→ `No issues found!` ; `flutter test` → **`00:14 +8: All tests passed!`**
+(6 témoins antérieurs W.1 → W.6 + W.7 + W.8). Journal conservé :
+`journaux/preuves_e10_nr_10_top3_execution1.txt` (17 100 octets).
+
+### E. Protections
+
+`[DÉCLARÉ]` Aucun code de production modifié. Sont intacts : l'indépendance du
+TOP3 Learning vis-à-vis des 19 poids, son unique site d'écriture
+(`mettreAJourDepuisDeltas`), ses bornes `[0,15 ; 0,55]`, sa cible 0,33, sa porte
+`nbTotal >= 3`, `estAbstentionReglementaire`, `_verdictPlaceReglementaire`,
+`verdictPlaceAvecBorneInferieure`, les 19 critères, les poids, les seuils, la
+cadence V6, la temporalité prospective.
+
+`[MESURÉ]` **Obligation §E n° 15 — E10-NR-10 : CLOSE.** Reste **1** obligation
+du §E : n° 17 (E10-NR-15).
