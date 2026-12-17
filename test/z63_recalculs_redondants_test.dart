@@ -30,6 +30,8 @@ import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 import 'package:pronostic_hippique/services/recommandation_pari_service.dart';
+import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart'
+    show contexteD4PourCourse;
 
 ZtPartant _p(String num, double score, {String cote = '5.0'}) => ZtPartant(
       numero: num,
@@ -209,6 +211,11 @@ void main() {
       // mêmes arguments — donc qu'il n'y a ni transformation ni second calcul.
       final c = _course([88, 72, 61, 55, 49]);
       final sorted = c.partantsParRangIA;
+      // ★ §2 DE L'ARBITRAGE — la référence est le chemin de PRODUCTION, qui
+      //   transmet le contexte D4 à la cascade. Comparer `decisionUnique` à la
+      //   cascade NUE comparerait deux chemins devenus différents.
+      //   ⚠️ La reconstruction reste indépendante du corps de `decisionUnique` :
+      //      si celui-ci cessait de transmettre le contexte, ce test échouerait.
       final attendu = cascadeRecommandation(
         course: c,
         seuils: IaMemoryService.instance.seuilsConfiance,
@@ -217,6 +224,7 @@ void main() {
         score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
         score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
         coteTop: sorted.first.coteDecimale,
+        contexteD4: contexteD4PourCourse(c),
       );
       final obtenu = IaPronosticEngine.decisionUnique(c);
       expect(obtenu, isNotNull);

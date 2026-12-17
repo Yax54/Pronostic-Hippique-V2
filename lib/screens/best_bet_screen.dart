@@ -19,9 +19,9 @@ import '../services/gain_calculator.dart'; // ★ v9.93 : Kelly Criterion
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
 import '../utils/premium_utils.dart' show nbNumerosPourTypePari; // ★ v10.55
-import '../services/recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show
-        cascadeRecommandation;
+// ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
+//   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
+import '../services/decision_persistee_course.dart' show deciderOuLire;
 import '../utils/date_utils.dart'
     show dateDepuisCourseKey; // ★ A-2 : date réelle de la course
 import '../utils/premium_streak_ui.dart'; // ★ v10.61 : phrase série premium commune
@@ -572,7 +572,6 @@ class _BestBetScreenState extends State<BestBetScreen>
   // ── Calcul des opportunités ───────────────────────────────────────
   List<_BetOpp> _calculerOpportunites() {
     final opps = <_BetOpp>[];
-    final seuils = IaMemoryService.instance.seuilsConfiance;
     final ia = IaMemoryService.instance;
 
     // ★ v9.92 : Seuil de données minimum
@@ -624,15 +623,7 @@ class _BestBetScreenState extends State<BestBetScreen>
         //   décision. Avant, il était possible d'afficher « Couplé Gagnant »
         //   avec un conseil rédigé pour une autre branche après toute
         //   évolution de l'un sans l'autre.
-        final reco = cascadeRecommandation(
-          course: course,
-          seuils: seuils,
-          scoreConf: scoreConf,
-          score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-          score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-          score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-          coteTop: cote,
-        );
+        final reco = deciderOuLire(course: course).recommandation;
         final String typePari = reco.typePari;
         final String conseil = reco.conseil;
 

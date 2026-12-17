@@ -36,8 +36,10 @@ import 'alert_service.dart';
 import 'surveillance_elo_coordination.dart';
 import 'cloture_temporelle_pronostic.dart'; // ★ Raccordement 4 : clôture T−10
 import 'cote_tracker_service.dart';   // ★ v9.92 : critère R mouvement de cote
-import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show cascadeRecommandation;
+// ★ §2 DE L'ARBITRAGE — chemin décisionnel UNIQUE, y compris dans l'isolate.
+import 'recherche/decision_d4_course.dart'
+    show deciderPari, deciderPariEnIsolate;
+import 'recherche/raccordement_seuils_d4.dart' show servirTableDecisionnelle;
 import '../widgets/ia/ia_bubble_widget.dart'; // ★ v9.93 : bulle non-partant
 import 'widget_service.dart'; // ★ Lot 4
 import '../models/zt_models.dart';
@@ -65,12 +67,38 @@ class _BatchPayload {
   /// réappliqué dans l'isolate, aucune valeur n'est figée.
   final Map<String, dynamic> mouvementsCotesJson;
 
+  /// ★ §2 DE L'ARBITRAGE — θ V6 TRANSPORTÉ VERS L'ISOLATE.
+  ///
+  /// Même motif que les mouvements de cotes et l'ELO : un isolate a sa PROPRE
+  /// mémoire, donc `IaMemoryService.instance.thetaV6` y vaut `null` et
+  /// `scoresBrutsV6` retomberait SILENCIEUSEMENT sur l'a priori
+  /// d'initialisation. L'arbitrage D4 se ferait alors sur un θ périmé — une
+  /// décision fondée sur un état qui n'est pas celui de l'instant.
+  ///
+  /// On transporte donc le θ COURANT, capturé par le processus principal juste
+  /// avant `compute()`. Aucune valeur de substitution n'est créée : si le
+  /// processus principal n'a pas de θ, le champ est `null` et l'isolate emploie
+  /// l'a priori — mais le motif est alors le même des deux côtés.
+  final List<double>? thetaV6Json;
+
+  /// ★ §2 DE L'ARBITRAGE — TABLE DE CALIBRATION §8.4 TRANSPORTÉE.
+  ///
+  /// Le magasin de calibration est un `SharedPreferences` : illisible dans un
+  /// isolate sans réouverture, et rouvrir donnerait de toute façon un état
+  /// potentiellement différent de celui du processus principal. On transporte
+  /// donc la table DÉJÀ RÉSOLUE par le processus principal, avec sa date et son
+  /// origine (`TableCalibrationDecisionnelle.versJson()`). L'isolate ne
+  /// restaure rien : il emploie la table de SON instant de décision.
+  final Map<String, dynamic>? tableCalibrationJson;
+
   _BatchPayload({
     required this.reunionsJson,
     required this.poidsJson,
     required this.eloJson,
     required this.seuilsJson,
     this.mouvementsCotesJson = const <String, dynamic>{},
+    this.thetaV6Json,
+    this.tableCalibrationJson,
   });
 }
 
@@ -166,7 +194,12 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
       //   explicitement (`seuils`, reconstruits depuis `payload.seuilsJson`),
       //   ce qui garantit que l'isolate applique exactement les seuils appris
       //   par `IaMemoryService` et non une copie par défaut.
-      final typePariAuto = cascadeRecommandation(
+      // ★ §2 — la décision de l'ISOLATE emprunte le MÊME chemin que celle du
+      //   processus principal (`deciderPariEnIsolate` → `deciderPari` →
+      //   `cascadeRecommandation`), avec les paramètres de l'instant
+      //   TRANSPORTÉS : θ V6 et table §8.4. Aucun deuxième moteur, aucune
+      //   valeur de substitution.
+      final typePariAuto = deciderPariEnIsolate(
         course: course,
         seuils: seuils,
         scoreConf: scoreConf,
@@ -176,6 +209,8 @@ _BatchResult _calculerPronosticsBatch(_BatchPayload payload) {
         score3: partantsClasses.length >= 3 ? partantsClasses[2].scoreIA : null,
         score4: partantsClasses.length >= 4 ? partantsClasses[3].scoreIA : null,
         coteTop: coteTop,
+        tableJson: payload.tableCalibrationJson,
+        theta: payload.thetaV6Json,
       ).typePari;
 
       // Sérialiser les scores critères
@@ -1529,6 +1564,21 @@ class DataRefreshService extends ChangeNotifier {
     final mouvementsJsonAvantCalcul =
         CoteTrackerService.instance.exporterMouvementsPourIsolate();
 
+    // ★ §2 DE L'ARBITRAGE — CAPTURE DU θ V6 ET DE LA TABLE §8.4, MÊME INSTANT.
+    //
+    //  Ces deux lectures sont dans la MÊME section SYNCHRONE que les quatre
+    //  précédentes : aucun `await` ne les sépare, ni entre elles, ni de
+    //  l'entrée de la méthode. L'isolate reçoit donc l'état de décision
+    //  EXACT du processus principal, et non un état voisin.
+    //
+    //  Le θ est celui que `IaMemoryService` détient réellement (`thetaV6`) ;
+    //  `null` reste `null` (aucune estimation apprise → a priori, des deux
+    //  côtés). La table est celle que `servirTableDecisionnelle` sert au
+    //  processus principal au même instant, avec sa date et son origine : elle
+    //  est sérialisée, pas recalculée.
+    final List<double>? thetaV6AvantCalcul = IaMemoryService.instance.thetaV6;
+    final Map<String, dynamic> tableAvantCalcul = servirTableDecisionnelle().table.versJson();
+
     try {
       // ★ Préparer le payload pour l'isolate
       final payload = _BatchPayload(
@@ -1539,6 +1589,8 @@ class DataRefreshService extends ChangeNotifier {
         eloJson:     eloJsonAvantCalcul,
         seuilsJson:  seuilsJsonAvantCalcul,
         mouvementsCotesJson: mouvementsJsonAvantCalcul,
+        thetaV6Json: thetaV6AvantCalcul,
+        tableCalibrationJson: tableAvantCalcul,
       );
 
       // ★ Lancer dans un isolate Flutter (ne bloque pas l'UI)
@@ -1648,7 +1700,7 @@ class DataRefreshService extends ChangeNotifier {
         //   Backtesting et le ROI/Value. La délégation à la cascade unique
         //   supprime la cause : la branche Quarté+ ne peut plus être oubliée
         //   dans une copie.
-        final typePari = cascadeRecommandation(
+        final typePari = deciderPari(
           course: course,
           seuils: seuils,
           scoreConf: scoreConf,

@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'file_notifs_native.dart'; // ★ R21 §3 — propriétaire natif de la file
 import 'ia_memory_service.dart';
-import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show cascadeRecommandation;
+// ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
+//   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
+import 'decision_persistee_course.dart' show deciderOuLire;
 // ★ A6 : décision d'arrivée partagée (L0 prioritaire + contrôle d'appartenance).
 // `arrivee_pmu_ordonnee.dart` n'est plus importé ici : la décision P5 ne
 // consulte plus directement `analyserRapportsPmu` (mesuré : 0 occurrence).
@@ -3542,15 +3543,10 @@ class AlertService extends ChangeNotifier {
   String _getTypePariPourCourse(ZtCourse course) {
     final sorted = course.partantsParRangIA;
     if (sorted.isEmpty) return 'À surveiller';
-    return cascadeRecommandation(
-      course: course,
-      seuils: IaMemoryService.instance.seuilsConfiance,
-      scoreConf: sorted.first.scoreIA,
-      score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-      score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-      score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-      coteTop: sorted.first.coteDecimale,
-    ).typePari;
+    // ★ §3 DE L'ARBITRAGE — une alerte ne décide pas : elle LIT la décision
+    //   prise à T0. Recalculer ici produirait une décision que ni l'écran, ni
+    //   la fiche persistée ne connaissent.
+    return deciderOuLire(course: course).recommandation.typePari;
   }
 
   // ★ R21 §1 — `_coteChuteNotifies` SUPPRIMÉ (ensemble anti-doublon de la

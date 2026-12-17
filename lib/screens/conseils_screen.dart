@@ -14,9 +14,9 @@ import '../models/zt_models.dart';
 import '../services/zone_turf_service.dart';
 import '../services/data_refresh_service.dart';
 import '../services/alert_service.dart';
-import '../services/ia_memory_service.dart' show IaMemoryService; // ★ BLOC 1 : seuils adaptatifs
-import '../services/recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show cascadeRecommandation;
+// ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
+//   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
+import '../services/decision_persistee_course.dart' show deciderOuLire;
 import '../providers/pmu_provider.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
@@ -302,15 +302,10 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
   String _getTypePariPourCourse(ZtCourse course) {
     final sorted = course.partantsParRangIA;
     if (sorted.isEmpty) return 'À surveiller';
-    return cascadeRecommandation(
-      course: course,
-      seuils: IaMemoryService.instance.seuilsConfiance,
-      scoreConf: sorted.first.scoreIA,
-      score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-      score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-      score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-      coteTop: sorted.first.coteDecimale,
-    ).typePari;
+    // ★ §3 DE L'ARBITRAGE — on LIT la décision persistée à T0 ; on ne la
+    //   reconstruit pas avec les seuils d'aujourd'hui. Repli sur une décision
+    //   d'INSTANT seulement s'il n'existe aucune fiche pour cette course.
+    return deciderOuLire(course: course).recommandation.typePari;
   }
 
   // ── Définition statique des types de pari ─────────────────────────

@@ -18,9 +18,13 @@ import 'package:flutter/material.dart';
 import '../models/zt_models.dart';
 import '../services/ia_memory_service.dart';
 import '../services/ia_memory_models.dart' show PremiumPronosticDuJour, IaPronostic;
+// ★ §2/§3 — les consommateurs passent par le point d'entrée UNIQUE : lecture
+//   de la décision persistée à T0, ou décision d'instant seulement s'il n'y en
+//   a aucune. Aucun site ne choisit plus ses paramètres de décision.
+import '../services/decision_persistee_course.dart' show deciderOuLire;
 import '../services/recommandation_pari_service.dart'
     as source
-    show cascadeRecommandation, regleNbNumerosPourTypePari;
+    show regleNbNumerosPourTypePari;
 
 // ─── 1. Calcul typePari + numéros depuis une course réelle ───────────────────
 
@@ -50,16 +54,7 @@ import '../services/recommandation_pari_service.dart'
   final sorted = course.partantsParRangIA;
   if (sorted.isEmpty) return (tp: '', nums: []);
 
-  final seuils = IaMemoryService.instance.seuilsConfiance;
-  final reco = source.cascadeRecommandation(
-    course: course,
-    seuils: seuils,
-    scoreConf: sorted.first.scoreIA,
-    score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-    score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-    score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-    coteTop: sorted.first.coteDecimale,
-  );
+  final reco = deciderOuLire(course: course).recommandation;
 
   final nums = sorted.take(reco.nbNumeros).map((p) => p.numero).toList();
   return (tp: reco.typePari, nums: nums);

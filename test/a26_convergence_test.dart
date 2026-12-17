@@ -27,6 +27,8 @@ import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_pronostic_engine.dart';
 import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/recommandation_pari_service.dart';
+import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart'
+    show contexteD4PourCourse;
 
 // ── Fabriques (mêmes conventions que le harnais de coexistence) ────────────
 
@@ -83,6 +85,16 @@ ZtCourse _course({
 
 /// Cascade alimentée par les scores **du champ `partants`** de la course.
 /// C'est ce que fait la porte publique `determinerTypePariPublic`.
+///
+/// ★ §2 DE L'ARBITRAGE — LA RÉFÉRENCE EST LE CHEMIN DE PRODUCTION, PAS LA
+///   CASCADE NUE. Depuis le raccordement, la production passe par le contexte
+///   D4 (`contexteD4PourCourse`) avant d'appeler la cascade. Comparer la porte
+///   publique à la cascade NUE comparerait donc deux chemins qui ne sont plus
+///   les mêmes — et l'écart observé ne dirait rien de la convergence.
+///
+///   ⚠️ Cette reconstruction reste INDÉPENDANTE du corps de la porte publique :
+///      si celle-ci oubliait un jour de transmettre le contexte, ce test
+///      échouerait. Elle n'est donc pas tautologique.
 RecommandationPari _cascade(ZtCourse c) {
   final sorted = c.partantsParRangIA;
   if (sorted.isEmpty) {
@@ -94,6 +106,7 @@ RecommandationPari _cascade(ZtCourse c) {
       score3: null,
       score4: null,
       coteTop: 0.0,
+      contexteD4: contexteD4PourCourse(c),
     );
   }
   return cascadeRecommandation(
@@ -104,6 +117,7 @@ RecommandationPari _cascade(ZtCourse c) {
     score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
     score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
     coteTop: sorted.first.coteDecimale,
+    contexteD4: contexteD4PourCourse(c),
   );
 }
 
@@ -135,6 +149,7 @@ RecommandationPari _cascadeSurScoresCalcules(ZtCourse c) {
     score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
     score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
     coteTop: sorted.first.coteDecimale,
+    contexteD4: contexteD4PourCourse(c),
   );
 }
 

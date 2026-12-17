@@ -24,8 +24,9 @@ import '../services/ia_memory_service.dart';
 import '../services/probabilite_pari_marche.dart'; // ★ NA-19
 import '../utils/probabilites_marche.dart'; // ★ NA-19
 import '../services/ia_pronostic_engine.dart';
-import '../services/recommandation_pari_service.dart'
-    show cascadeRecommandation; // ★ BLOC 1 : source unique du type de pari
+// ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
+//   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
+import '../services/decision_persistee_course.dart' show deciderOuLire;
 // ★ ÉTAPE 4-F (2/5) : référentiel canonique en LECTURE SEULE, uniquement pour
 //   traduire un libellé de pari en code API PMU. Ce fichier n'a aucun import :
 //   il est pur, et l'importer n'introduit aucun effet de bord.
@@ -539,15 +540,7 @@ class _BetSheetState extends State<_BetSheet> with SingleTickerProviderStateMixi
         return _conseilIndisponible('Aucun partant classé par l\'IA.');
       }
 
-      final reco = cascadeRecommandation(
-        course: widget.course,
-        seuils: IaMemoryService.instance.seuilsConfiance,
-        scoreConf: sorted.first.scoreIA,
-        score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-        score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-        score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-        coteTop: sorted.first.coteDecimale,
-      );
+      final reco = deciderOuLire(course: widget.course).recommandation;
 
       final String label = reco.typePari;
       final int index = _typesPari.indexOf(label);

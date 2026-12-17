@@ -58,8 +58,9 @@ import 'ia_memory_models.dart';
 //   Remplace le gradient heuristique et l'apprentissage par discipline.
 import 'recherche/v6_estimateur.dart'
     show ResultatV6, estimerV6, poidsPositifsNormalises;
-import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show cascadeRecommandation;
+// ★ §2 — `recreerPronosticsManquants` est un PRODUCTEUR de fiche T0 : il passe
+//   par le chemin de décision d'INSTANT (`deciderPari`), pas par la lecture.
+import 'recherche/decision_d4_course.dart' show deciderPari;
 // ★ C1-a / E1 : archive permanente des pronostics évincés (ÉCRITURE SEULE).
 //   Ce service n'est lu par AUCUNE fonction d'apprentissage.
 import 'ia_archive_service.dart'
@@ -7694,7 +7695,12 @@ class IaMemoryService extends ChangeNotifier {
         //   `score4` absente). Elle délègue désormais à la cascade unique, ce
         //   qui garantit qu'un pronostic CRÉÉ et un pronostic RECRÉÉ par
         //   `recreerPronosticsManquants` reçoivent le même type de pari.
-        final typePari = cascadeRecommandation(
+        // ★ §2 — `recreerPronosticsManquants` est un PRODUCTEUR : il crée la
+        //   fiche T0 qui manquait. Il n'y a donc rien à lire, et c'est le
+        //   chemin de décision d'INSTANT qui s'applique, avec les scores qu'il
+        //   vient de calculer (`scoreConf`, `coteTop`) — pas un recalcul du
+        //   classement, qui pourrait diverger.
+        final typePari = deciderPari(
           course: course,
           seuils: _seuils,
           scoreConf: scoreConf,

@@ -18,13 +18,13 @@ import 'package:flutter/services.dart';
 //   fichier (il lisait le mauvais). La source de vérité du widget est
 //   `RacePredictorWidgetData`, accessible uniquement via le MethodChannel.
 import '../models/zt_models.dart';
-import 'ia_memory_service.dart';
 import 'ia_personality_service.dart'; // ★ v9.86
 import 'ia_badges_service.dart';      // ★ v9.86
 import 'elo_service.dart';
 import 'alert_service.dart';          // ★ v10.24 : coursesConseilIA + tendanceForme
-import 'recommandation_pari_service.dart' // ★ BLOC 1 : source unique du type de pari
-    show cascadeRecommandation;
+// ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
+//   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
+import 'decision_persistee_course.dart' show deciderOuLire;
 
 class WidgetService {
   // ── Singleton ─────────────────────────────────────────────────────
@@ -113,15 +113,7 @@ class WidgetService {
         //
         //   APRÈS : délégation à la cascade unique. Le widget affiche le même
         //   type de pari que l'application. Aucune valeur numérique nouvelle.
-        final typePari = cascadeRecommandation(
-          course: course,
-          seuils: IaMemoryService.instance.seuilsConfiance,
-          scoreConf: top.scoreIA,
-          score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-          score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-          score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-          coteTop: cote,
-        ).typePari;
+        final typePari = deciderOuLire(course: course).recommandation.typePari;
 
         // ★ v9.92 : ELO par discipline
         final elo = EloService.instance.getScore(top.nom,

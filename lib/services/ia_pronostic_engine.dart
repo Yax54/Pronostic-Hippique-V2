@@ -32,8 +32,8 @@ import 'instantane_t0.dart';
 import 'diagnostic_probabilites_ia.dart';
 import 'adaptateur_identite_t0.dart';
 import 'admissibilite_temporelle_r.dart';
-import 'recommandation_pari_service.dart'
-    show cascadeRecommandation, RecommandationPari;
+import 'decision_persistee_course.dart' show deciderOuLire;
+import 'recommandation_pari_service.dart' show RecommandationPari;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  CHANTIER 56 / LOT 2 / É5 — CONTRÔLE À PARAMÈTRES FIGÉS
@@ -2406,15 +2406,11 @@ class IaPronosticEngine {
     ZtCourse course,
     List<ZtPartant> sorted,
   ) {
-    return cascadeRecommandation(
-      course: course,
-      seuils: IaMemoryService.instance.seuilsConfiance,
-      scoreConf: sorted.first.scoreIA,
-      score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
-      score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
-      score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
-      coteTop: sorted.first.coteDecimale,
-    );
+    // ★ §2/§3 — chemin décisionnel UNIQUE. `sorted` est déjà le classement
+    //   officiel : `deciderOuLire` lit la décision persistée à T0 quand elle
+    //   existe, et ne décide à l'instant (avec les paramètres de l'instant,
+    //   donc par le contexte D4 réel) que dans le cas contraire.
+    return deciderOuLire(course: course).recommandation;
   }
 
   static String _genererAnalyseTextuelle(
