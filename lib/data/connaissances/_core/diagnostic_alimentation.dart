@@ -88,6 +88,7 @@ class DiagnosticDiscipline {
     required this.disciplineNormalisee,
     required this.repliGlobal,
     required this.famillePoidsUtilisee,
+    this.tableDisciplineHistoriquePresente = false,
   });
 
   /// Discipline telle que fournie par la course (`course.type`).
@@ -102,16 +103,53 @@ class DiagnosticDiscipline {
   /// Famille de poids réellement employée pour le calcul.
   final String famillePoidsUtilisee;
 
+  /// Vrai si une table de pondérations de discipline HISTORIQUE est présente
+  /// alors qu'elle n'est plus servie au calcul.
+  ///
+  /// ★ BLOC 1 §3 (17/12/2026) — ajout. Le diagnostic doit publier la
+  ///   provenance RÉELLE : une table héritée peut exister sans influencer le
+  ///   pronostic. Le taire laisserait croire à une pondération par discipline
+  ///   qui n'a plus cours ; l'annoncer comme « apprise » serait faux.
+  final bool tableDisciplineHistoriquePresente;
+
   /// Message destiné aux diagnostics. Il ne modifie rien : il informe.
+  ///
+  /// ★ CORRIGÉ (§3, 17/12/2026) — le message affirmait « Poids réellement
+  ///   appris » dès que la discipline était reconnue. FAUX depuis l'arbitrage
+  ///   « V6 est l'unique mécanisme d'apprentissage des 19 poids » : les poids
+  ///   servis sont les GLOBAUX effectifs, quelle que soit la discipline. Le
+  ///   message publie désormais la provenance exacte, et signale séparément
+  ///   la simple PRÉSENCE d'une table héritée non servie.
   String get message {
-    if (!repliGlobal) {
-      return 'Discipline « $disciplineSource » reconnue → famille '
-          '« $disciplineNormalisee ». Poids réellement appris.';
+    final StringBuffer b = StringBuffer();
+    b.write('Discipline « $disciplineSource » → famille de pondérations '
+        '« $famillePoidsUtilisee »');
+    if (repliGlobal) {
+      b.write(' (discipline NON reconnue, normalisée en « global »)');
+    } else {
+      b.write(' (discipline reconnue : « $disciplineNormalisee »)');
     }
-    return 'Discipline « $disciplineSource » NON reconnue → repli sur la '
-        'famille « global ». Les poids de cette famille ont été mesurés '
-        'inertes (variation 5.55e-17 sur 169 jours) : le calcul fonctionne, '
-        'mais il n\'apprend pas. Famille conservée (D-27).';
+    b.write('. ');
+    if (famillePoidsUtilisee == 'poids_globaux_v6_appris') {
+      b.write('Pondérations GLOBALES effectives, RÉESTIMÉES par V6 : V6 est '
+          'l\'unique mécanisme d\'apprentissage des 19 poids, la discipline '
+          'étant un critère d\'analyse et non une famille de pondérations.');
+    } else if (famillePoidsUtilisee == 'poids_globaux_v6_initiaux_projetes') {
+      b.write('Pondérations GLOBALES effectives INITIALES PROJETÉES (Σ = 1,00) : '
+          'aucun apprentissage V6 n\'a encore eu lieu, conformément aux règles '
+          'validées.');
+    } else if (famillePoidsUtilisee == 'defauts_constructeur') {
+      b.write('Pondérations des 19 coefficients BRUTS (Σ = 1,26), avant '
+          'projection : aucun apprentissage V6 et aucune table globale.');
+    } else {
+      b.write('Pondérations effectives de provenance « $famillePoidsUtilisee ».');
+    }
+    if (tableDisciplineHistoriquePresente) {
+      b.write(' ⚠️ Une table de pondérations PAR DISCIPLINE est présente dans '
+          'la sauvegarde ; elle reste lisible et restaurable (compatibilité) '
+          'mais elle N\'INFLUENCE PLUS les nouveaux pronostics (§3).');
+    }
+    return b.toString();
   }
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -119,6 +157,7 @@ class DiagnosticDiscipline {
         'discipline_normalisee': disciplineNormalisee,
         'repli_global': repliGlobal,
         'famille_poids': famillePoidsUtilisee,
+        'table_discipline_historique_presente': tableDisciplineHistoriquePresente,
         'message': message,
       };
 }
@@ -127,20 +166,63 @@ class DiagnosticDiscipline {
 ///
 /// [normalise] est la fonction **existante** du projet, passée en paramètre
 /// pour que ce fichier ne duplique ni ne remplace la logique de normalisation.
+///
+/// ★ §3 (17/12/2026) — `famillePoidsUtilisee` publie désormais la provenance
+///   RÉELLE. Avant correction elle rendait `defauts_constructeur` dès que la
+///   discipline tombait sur `global` ET que la clé `global` était absente —
+///   alors que le repli sert en réalité les 19 CHAMPS GLOBAUX de l'instance,
+///   pas les défauts du constructeur. La provenance annoncée contredisait donc
+///   la provenance employée.
+///
+///   Deux provenances seulement sont désormais publiées :
+///     • `poids_globaux_v6`        — les 19 poids globaux effectifs (V6, ou
+///                                   pondérations initiales projetées) ;
+///     • `defauts_constructeur`    — aucune table globale persistée ET aucun
+///                                   apprentissage : l'instance porte encore
+///                                   les 19 coefficients bruts (Σ = 1,26).
+///   La distinction est portée par l'appelant, qui seul sait ce que contient
+///   l'instance. [tableDisciplineHistoriquePresente] est publié À PART : c'est
+///   une information de compatibilité, jamais une provenance de calcul.
 DiagnosticDiscipline diagnostiquerDiscipline({
   required String disciplineSource,
   required String Function(String) normalise,
   required bool familleGlobalDisponible,
+  bool tableDisciplineHistoriquePresente = false,
+  bool ponderationV6Apprise = true,
+  double? sommePoidsServis,
 }) {
   final norm = normalise(disciplineSource);
   final repli = norm == 'global';
+  // ★★ PROVENANCE MESURÉE, PAS DEVINÉE (§3, après contre-épreuve G.43.7).
+  //
+  //   Une première version déduisait la provenance de la seule présence de
+  //   la clé `global` : une installation neuve — qui détient pourtant les
+  //   pondérations initiales PROJETÉES (Σ = 1,00) — était alors étiquetée
+  //   `defauts_constructeur`, ce qui est FAUX : `defauts_constructeur`
+  //   désigne les 19 coefficients BRUTS (Σ = 1,26). Le libellé contredisait
+  //   la provenance employée, exactement le défaut que §2 de l'arbitrage
+  //   demande de corriger.
+  //
+  //   La provenance est désormais tranchée par une GRANDEUR MESURÉE : la
+  //   somme des poids réellement servis. 1,00 ⇒ table projected/effective ;
+  //   1,26 ⇒ coefficients bruts. Le seuil est à mi-chemin, très loin des deux
+  //   valeurs (écart 0,26), donc aucune ambiguïté d'arrondi.
+  final double? somme = sommePoidsServis;
+  final bool bruts = somme != null && (somme - 1.26).abs() < (somme - 1.0).abs();
+  final String provenance;
+  if (bruts && !familleGlobalDisponible && !ponderationV6Apprise) {
+    provenance = 'defauts_constructeur';
+  } else if (ponderationV6Apprise) {
+    provenance = 'poids_globaux_v6_appris';
+  } else {
+    provenance = 'poids_globaux_v6_initiaux_projetes';
+  }
   return DiagnosticDiscipline(
     disciplineSource: disciplineSource,
     disciplineNormalisee: norm,
     repliGlobal: repli,
-    famillePoidsUtilisee: repli && !familleGlobalDisponible
-        ? 'defauts_constructeur'
-        : norm,
+    famillePoidsUtilisee: provenance,
+    tableDisciplineHistoriquePresente: tableDisciplineHistoriquePresente,
   );
 }
 

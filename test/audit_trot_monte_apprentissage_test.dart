@@ -458,10 +458,35 @@ void main() {
       final serviMonte = p.poidsEffectifsPourDiscipline('Monté');
       final serviAttele = p.poidsEffectifsPourDiscipline('Attelé');
 
-      expect(serviMonte['forme'], closeTo(profil['forme']!, 1e-12));
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026). L'assertion d'origine exigeait
+      //    `serviMonte['forme'] == profil['forme']` (0,2592…) et
+      //    `serviMonte != serviAttele` : elle mesurait que la table de
+      //    discipline PRIME sur les champs d'instance. C'est précisément la
+      //    coexistence que l'arbitrage interdit désormais :
+      //    « les anciennes tables `poidsParDiscipline` peuvent rester lisibles
+      //    […] mais ne doivent plus influencer les nouveaux pronostics ».
+      //    Mesure : `Expected: within <1e-12> of <0.25925925925925924> /
+      //    Actual: <0.25>` — la table n'est plus servie.
+      //
+      //    CE QUI EST CONSERVÉ, ET QUI EST LE CŒUR DE H2-c : la spécificité
+      //    doit être EFFECTIVE et non cosmétique — mais elle est portée par le
+      //    MÉCANISME UNIQUE (les 19 poids globaux V6), pas par une table
+      //    parallèle. Contre-épreuves : la table reste présente et LISIBLE,
+      //    sa présence est OBSERVABLE, et les deux disciplines reçoivent bien
+      //    les mêmes pondérations servies.
+      expect(serviMonte['forme'], equals(p.forme),
+          reason: '§3 : les pondérations servies sont les GLOBALES');
       expect(serviAttele['forme'], equals(p.forme));
-      expect(serviMonte['forme'], isNot(closeTo(serviAttele['forme']!, 1e-12)),
-          reason: 'H2-c : la spécificité est effective, pas cosmétique.');
+      expect(serviMonte, equals(serviAttele),
+          reason: '§3 : plus aucune famille de discipline n\'est servie');
+      // Contre-épreuve de compatibilité : la table est intacte et lisible.
+      expect(p.poidsParDiscipline['trot_monte'], isNotNull);
+      expect(p.poidsParDiscipline['trot_monte']!['forme'],
+          closeTo(profil['forme']!, 1e-12),
+          reason: 'la table doit rester LISIBLE et restaurable');
+      expect(p.tableDisciplineHistoriquePresente('Monté'), isTrue,
+          reason: 'sa présence doit rester observable par le diagnostic');
+      expect(p.tableDisciplineHistoriquePresente('Attelé'), isFalse);
     });
   });
 

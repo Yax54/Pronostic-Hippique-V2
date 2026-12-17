@@ -355,12 +355,40 @@ class IaPronosticEngine {
       _dernierDiagnosticDiscipline;
 
   /// Construit et mémorise le diagnostic de discipline d'une course.
-  static void _majDiagnosticDiscipline(ZtCourse course) {
+  ///
+  /// ★ §3 (17/12/2026) — la provenance publiée est désormais celle des
+  ///   pondérations RÉELLEMENT servies : les 19 poids GLOBAUX effectifs, quelle
+  ///   que soit la discipline (V6 est l'unique mécanisme d'apprentissage). Une
+  ///   table `poidsParDiscipline` héritée peut exister : elle est SIGNALÉE,
+  ///   jamais comptée comme provenance de calcul.
+  ///
+  /// ★★ CORRIGÉ APRÈS CONTRE-ÉPREUVE (G.43.7) — la première version de cette
+  ///   correction lisait TOUJOURS `IaMemoryService.instance.poids`, en ignorant
+  ///   `poidsOverride`. Elle décrivait donc les poids du service alors que le
+  ///   calcul venait de s'exécuter avec une AUTRE instance : le diagnostic
+  ///   publiait une provenance qui n'était pas celle employée. [poidsEmployes]
+  ///   est désormais l'instance EFFECTIVEMENT utilisée par l'appelant.
+  static void _majDiagnosticDiscipline(
+    ZtCourse course, {
+    IaPoidsAdaptatifs? poidsEmployes,
+  }) {
+    final IaPoidsAdaptatifs p =
+        poidsEmployes ?? IaMemoryService.instance.poids;
     _dernierDiagnosticDiscipline = diagnostiquerDiscipline(
       disciplineSource: course.type,
       normalise: IaPoidsAdaptatifs.normaliseDiscipline,
-      familleGlobalDisponible:
-          IaMemoryService.instance.poids.poidsParDiscipline.containsKey('global'),
+      familleGlobalDisponible: p.poidsParDiscipline.containsKey('global'),
+      tableDisciplineHistoriquePresente:
+          p.tableDisciplineHistoriquePresente(course.type),
+      // Une pondération V6 est « apprise » dès que la table globale a été
+      // réestimée. Sinon l'instance porte les pondérations initiales
+      // projetées — ce qui reste un état VALIDE (arbitrage §1).
+      ponderationV6Apprise: p.nbMisesAJour > 0,
+      // §3 : provenance MESURÉE sur les poids réellement servis, jamais
+      // déduite d'une présence de clé (contre-épreuve G.43.7).
+      sommePoidsServis: p.poidsEffectifsPourDiscipline(course.type)
+          .values
+          .fold<double>(0.0, (double a, double b) => a + b),
     );
   }
 
@@ -375,7 +403,8 @@ class IaPronosticEngine {
     final poidsGlobaux   = poidsOverride ?? IaMemoryService.instance.poids;
     final poidsEffectifs = poidsGlobaux.poidsEffectifsPourDiscipline(course.type);
     // D-27 : rendre le repli `global` observable sans toucher au calcul.
-    _majDiagnosticDiscipline(course);
+    // §3 : le diagnostic décrit l'instance EFFECTIVEMENT employée.
+    _majDiagnosticDiscipline(course, poidsEmployes: poidsGlobaux);
 
     // ★ v9.92 : enrichir avec ELO par discipline
     final partantsEnrichis = EloService.instance.enrichirAvecElo(partants,
@@ -455,7 +484,8 @@ class IaPronosticEngine {
     // D-27 : c'est CE chemin que les producteurs persistés utilisent
     // (`data_refresh_service`, `ia_memory_service`), donc c'est ici que le
     // repli doit être observable pour être utile.
-    _majDiagnosticDiscipline(course);
+    // §3 : le diagnostic décrit l'instance EFFECTIVEMENT employée.
+    _majDiagnosticDiscipline(course, poidsEmployes: poidsGlobaux);
 
     // ★ v9.92 : enrichir avec ELO par discipline
     final partantsE = EloService.instance.enrichirAvecElo(partants,

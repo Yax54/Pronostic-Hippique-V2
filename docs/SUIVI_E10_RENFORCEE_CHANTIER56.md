@@ -2984,3 +2984,92 @@ l'import n'était référencé par aucune assertion, et aucun autre fichier ne r
 affaiblie, aucun test désactivé, aucune constante protégée touchée, aucun moteur créé, aucune
 source de données concurrente. Le chantier d'affichage déjà clôturé n'est pas rouvert ; le
 BLOC 3 n'est pas commencé.
+
+---
+
+## G.43 — V6 EST L'UNIQUE MÉCANISME D'APPRENTISSAGE DES 19 POIDS : LA TABLE DE DISCIPLINE N'EST PLUS SERVIE (BLOC 1, §3)
+
+`[DÉMONTRÉ]` **L'anomalie n'était pas théorique, et elle n'était pas là où le contrôle
+indépendant la cherchait.** Les trois anciens apprenants (`_apprendreParGradient`,
+`_apprendreParDiscipline`, `_apprendreReglesBase`) ont **0 occurrence non commentée** dans
+`lib/` — mesure : `grep -rn "_apprendreParGradient\|_apprendreParDiscipline\|_apprendreReglesBase"
+lib/ --include=*.dart` rend **29 lignes, toutes en commentaire** (filtre sur la position
+`//` : **0 ligne de code**). Le canal de coexistence était ailleurs.
+
+`[MESURÉ]` **Le canal réel.** `poidsParDiscipline` n'est **plus jamais écrit** en production :
+`grep -rn "poidsParDiscipline\[" lib/` ne rend que des **LECTURES** (`ia_memory_models.dart:821`,
+`ia_perf_secondary_widgets.dart:298`) et le lecteur de désérialisation (`fromJson`
+l.1634/1659/1664). MAIS `fromJson` la **relit** depuis un ancien `ia_poids_v3` ou une
+restauration, et `poidsEffectifsPourDiscipline()` la servait alors **PRIORITAIREMENT** au moteur
+(`final ppd = poidsParDiscipline[normaliseDiscipline(disc)]; if (ppd == null || ppd.isEmpty)` →
+repli seulement sinon). Une table `trot_attele` héritée d'une sauvegarde remplaçait donc
+**intégralement** les 19 poids V6 pour cette discipline, **sans aucun apprentissage**.
+
+`[MESURÉ]` **Le second défaut, trouvé par la contre-épreuve et non par lecture.** Le diagnostic
+D-27 publiait `famillePoidsUtilisee: repli && !familleGlobalDisponible ? 'defauts_constructeur'
+: norm` — c'est-à-dire, dans le cas nominal, **le nom de la discipline** comme « provenance des
+poids ». Il affirmait ainsi que la course était prédite avec des poids « réellement appris » pour
+sa discipline. **Faux** : le repli sert les 19 champs globaux. Et la première tentative de
+correction, qui déduisait la provenance de la seule présence de la clé `global`, étiquetait une
+**installation neuve** — qui détient pourtant les pondérations initiales **projetées** (Σ = 1,00) —
+`defauts_constructeur`, libellé réservé aux coefficients **bruts** (Σ = 1,26). La contre-épreuve
+**G.43.7 a fait échouer cette version** (`Expected: 'poids_globaux_v6' / Actual:
+'defauts_constructeur'`) ; le libellé est donc désormais tranché par une **grandeur mesurée**, la
+somme des poids réellement servis, et non par une présence de clé.
+
+### Ce qui a été corrigé, et rien de plus
+
+| Fichier | Correction | Ce qui est préservé |
+|---|---|---|
+| `lib/services/ia_memory_models.dart` | `poidsEffectifsPourDiscipline(disc)` rend **toujours** les 19 poids GLOBAUX effectifs (`{for k in kClesOrdonnees: getPoids(k)}`). Ajout de `tableDisciplineHistoriquePresente(disc)` (observabilité seule) et des constantes de provenance. | La table reste **dans le modèle**, sérialisée par `toJson`, relue **et réparée** par `fromJson` (politique BL1-A23 intacte), restaurée par `backup_service`, affichée. **Aucune clé retirée, aucune valeur transformée, aucun aliasing** (copie neuve à chaque appel). |
+| `lib/data/connaissances/_core/diagnostic_alimentation.dart` | `famillePoidsUtilisee` publie la provenance **RÉELLE et MESURÉE** : `poids_globaux_v6_appris`, `poids_globaux_v6_initiaux_projetes`, `defauts_constructeur`. Ajout de `tableDisciplineHistoriquePresente` (information de compatibilité, **jamais** une provenance de calcul). | `repliGlobal`, `disciplineNormalisee`, `toJson`, `DiagnosticCourse` : inchangés. D-27 conservé : le repli reste **observable**, la famille `global` n'est pas supprimée. |
+| `lib/services/ia_pronostic_engine.dart` | `_majDiagnosticDiscipline` reçoit `poidsEmployes` : il décrit l'instance **effectivement utilisée** (et non plus toujours le service, ce qui mentait sous `poidsOverride`), et lui transmet la **somme mesurée**. | Aucun calcul de score, aucun tri, aucune normalisation, aucun chemin de production modifié. Les deux appelants (`analyserCourse`, `analyserCourseAvecCriteres`) passent `poidsGlobaux` déjà calculé. |
+
+`[DÉMONTRÉ]` **Ce qui n'est PAS touché** : ni β (0,0871), ni λ, ni les 19 coefficients bruts
+(Σ = **1,26**, mesuré `1.2600000000000002`), ni la projection à **1,00**, ni les bornes, ni
+l'ordre d'estimation V6, ni `clamp()`/`clampDiscipline()`, ni le TOP3 Learning. Aucun instantané
+T0 n'est recalculé : `ParametresFigesT0.poidsEffectifs` conserve la table **figée à T0** et
+`controlerCourseT0()` continue de rejouer avec elle (L2-5.10 T6/T11bis verts).
+
+### Ré-ancrages — classés, jamais affaiblis
+
+Sept assertions mesuraient l'**ancien comportement** ; elles sont ré-ancrées sur le contrat V6,
+**avec leur objet d'origine conservé** et une contre-épreuve qui échouerait sur du code creux :
+
+| Test | Mesure avant | Ré-ancrage |
+|---|---|---|
+| `l2_e2_identite_numerique_test` **I4** | `Expected: <0.22>` (valeur de la table de discipline) | Identité des deux chemins **conservée** ; `pe['forme'] == poids.forme` **et** `!= 0.22` ; table **lisible** et **observable**. |
+| `audit_poids_disciplines_test` **M12.2b** | `Expected: greater than <0.0218…>` / `Actual: <0.0218…>` | Écart **NUL** des 19 poids servis (`bouges2 == 0`), table **présente** et **lisible**. |
+| `audit_poids_disciplines_test` **M12.3** | l'écart de score « diffère selon la discipline » | Écart **identique** dans les deux disciplines, **non nul** (le critère `placeDepart` discrimine encore) : sans ce second point, le test ne mesurerait rien. |
+| `l2_e2_normalisation_et_diagnostic_test` **L2-2.10.a** | `famillePoidsUtilisee` **différent** entre deux disciplines | Provenance **identique** (une seule famille servie) ; le champ **suit** bien la dernière analyse (sources et messages distincts). |
+| `d13_d16_d27_test` **D-27 « inertes »** | message contient « inertes » | Contient la provenance réelle + le rappel du mécanisme unique (exigence : une **mesure**, pas une opinion). |
+| `d13_d16_d27_test` **D-27 « conservée »** | « conservée » + « D-27 » | Repli **signalé**, provenance **nommée**, et présence d'une table héritée **publiée** + « N'INFLUENCE PLUS ». |
+| `audit_trot_monte_apprentissage_test` **H2-c** | `Expected: within <1e-12> of <0.2592…>` / `Actual: <0.25>` | Les deux disciplines reçoivent les **mêmes** pondérations servies ; table **lisible**, **observable**, discriminante. |
+
+`[MESURÉ]` **Contre-épreuves nouvelles** — `test/e10_g43_v6_unique_mecanisme_poids_test.dart`,
+**8 tests**, `+8: All tests passed!` : **G.43.1** installation neuve (19 clés, Σ = 1,00, identité
+inter-disciplines, ≠ 1,26) · **G.43.2** 1,26 brut et 1,00 projeté (protection mathématique) ·
+**G.43.3** table franchement différente **sans effet** + 4 contre-épreuves de non-vacuité
+(présente, observable, sérialisée, restaurée) · **G.43.4** restauration d'un `ia_poids_v3`
+ancestral : table relue, **non servie**, compteur 174 et calibration 61,0 **intacts** ·
+**G.43.5** un apprentissage V6 **modifie** les poids servis (`bouges > 0`) · **G.43.6** deux
+tables globales ⇒ deux classements (`different == true`), table de discipline ⇒ **aucun** écart
+(`closeTo 1e-12`, rang par rang) · **G.43.7** diagnostic : provenance exacte, table signalée
+sans changer la provenance, `toJson` complet · **G.43.8** TOP3 Learning : 19 clés exactement,
+aucune contamination, échelle distincte.
+
+`[MESURÉ]` **Suites exécutées, toutes vertes** : 13 fichiers, **`+255` tests**, `All tests passed!`,
+`EXIT=0` — `e10_g43_v6_unique_mecanisme_poids` (+8) · `audit_poids_disciplines` ·
+`l2_e2_identite_numerique` · `l2_e5_controle` · `l2_e2_normalisation_et_diagnostic` ·
+`d13_d16_d27` · `audit_trot_monte_apprentissage` · `l2_e5_sqlite_reproductibilite` ·
+`l2_e5_arb51` · `audit/poids_echelle_consommateurs` · `audit_poids_familles` ·
+`e10_somme_poids_bruts_1_26` · `audit/poids_cycle_apprentissage` · `recalibration_dynamique` ·
+`v5_backup_restore` · `a4_poids_seuils_nonregression` · `a4_lot1_analyse_nonregression` ·
+`a4_lot1_reste_scenarios` · `a4_lot2_restauration_reset`. Journaux : `journaux/preuves_G43_*.log`.
+
+`[DÉCLARÉ]` **§3 est clos.** Aucun test supprimé, aucune assertion affaiblie : les sept
+ré-ancrages **ajoutent** des contre-épreuves. Aucun `dart format`. Aucune mathématique de V6
+modifiée. Aucun pronostic ni instantané T0 recalculé rétroactivement. Aucun moteur créé, aucune
+source concurrente. La discipline reste un **critère** d'analyse (`discipline`, `distSpec`) —
+c'est l'ancien système de pondérations propres qui cesse d'être servi, et non le critère.
+Le BLOC 3 n'est pas commencé.

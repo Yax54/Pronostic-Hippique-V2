@@ -309,9 +309,32 @@ void main() {
       expect(apresPlat!.disciplineSource, equals('Plat'));
       expect(apresPlat.disciplineNormalisee, equals('plat'));
       expect(apresTrot.disciplineNormalisee, equals('trot_attele'));
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026). L'assertion d'origine comparait les
+      //    deux `famillePoidsUtilisee` et exigeait qu'ils DIFFÈRENT : la
+      //    provenance valait alors le nom de la discipline normalisée
+      //    (`trot_attele` vs `plat`). Depuis l'arbitrage « V6 est l'unique
+      //    mécanisme d'apprentissage des 19 poids », les pondérations servies
+      //    sont les GLOBALES effectives pour TOUTE discipline : la provenance
+      //    est donc IDENTIQUE, et c'est ce qu'il faut mesurer — l'assertion
+      //    d'origine appartenait à l'ancien comportement, désormais interdit.
+      //    CE QUI EST CONSERVÉ, ET QUI EST LE CŒUR DU TEST : le champ est bien
+      //    RÉÉCRIT à chaque analyse (sources et normalisations distinctes),
+      //    et la provenance publiée est la provenance RÉELLE.
       expect(apresPlat.famillePoidsUtilisee,
-          isNot(equals(apresTrot.famillePoidsUtilisee)),
-          reason: '★ si les deux diagnostics étaient identiques, le champ ne '
+          equals(apresTrot.famillePoidsUtilisee),
+          reason: '§3 : la provenance est la même pour toute discipline — les '
+              '19 poids globaux effectifs');
+      expect(apresPlat.famillePoidsUtilisee,
+          anyOf(equals('poids_globaux_v6_appris'),
+              equals('poids_globaux_v6_initiaux_projetes'),
+              equals('defauts_constructeur')),
+          reason: 'la provenance doit nommer une provenance RÉELLE');
+      // Preuve que le champ SUIT bien la dernière analyse : les composantes
+      // qui dépendent réellement de la discipline, elles, diffèrent.
+      expect(apresPlat.disciplineSource,
+          isNot(equals(apresTrot.disciplineSource)));
+      expect(apresPlat.message, isNot(equals(apresTrot.message)),
+          reason: '★ si les deux messages étaient identiques, le champ ne '
               'suivrait pas la dernière analyse');
     });
 

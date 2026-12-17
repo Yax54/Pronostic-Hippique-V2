@@ -213,8 +213,23 @@ void main() {
       expect(capture.instantane!.disciplineNormalisee, equals('trot_monte'));
     });
 
-    test('I4 — POIDS EFFECTIFS DIFFÉRENTS (table par discipline renseignée)',
-        () {
+    test('I4 — POIDS EFFECTIFS GLOBAUX : la table de discipline héritée '
+        'n\'est plus servie (§3, ré-ancre du 17/12/2026)', () {
+      // ── ANCRAGE D'ORIGINE, ET CE QU'IL MESURAIT ──────────────────────────
+      //  I4 vérifiait que les deux chemins (`analyserCourse` et
+      //  `analyserCourseAvecBruts`) emploient les MÊMES poids, et il
+      //  l'établissait en exigeant `pe['forme'] == 0.22`, valeur posée
+      //  UNIQUEMENT dans la table `poidsParDiscipline` de la fixture.
+      //
+      //  ARBITRAGE §3 (17/12/2026) — « les pondérations globales effectives
+      //  issues de V6 sont utilisées par le moteur de production, quelle que
+      //  soit la discipline ; les anciennes tables `poidsParDiscipline`
+      //  peuvent rester lisibles […] mais ne doivent plus influencer les
+      //  nouveaux pronostics ». La valeur 0,22 appartient donc à l'ANCIEN
+      //  comportement, désormais interdit : elle est RÉ-ANCRÉE.
+      //
+      //  CE QUI EST CONSERVÉ, ET QUI EST LE CŒUR DE I4 : l'identité des deux
+      //  chemins de calcul, comparaison partant par partant à 1e-9.
       final c = _course();
       final poids = _poidsPersonnalises(c.type);
       final attendu =
@@ -223,11 +238,25 @@ void main() {
           c, poidsOverride: poids);
       _comparerPartants(capture.partants, attendu, 'I4');
 
-      // Les poids réellement employés doivent être CEUX-LÀ, pas les défauts.
+      // Les poids réellement employés sont publiés dans l'instantané : ils
+      // doivent coïncider avec ce que `poidsEffectifsPourDiscipline` rend.
       final pe = poids.poidsEffectifsPourDiscipline(c.type);
       expect(capture.instantane!.parametres.poidsEffectifs['forme'],
           closeTo(pe['forme']!, 1e-12));
-      expect(pe['forme'], equals(0.22));
+
+      // ★ CONTRAT V6 : ce sont les 19 poids GLOBAUX effectifs, et non la
+      //   valeur 0,22 héritée de la table de discipline.
+      expect(pe['forme'], equals(poids.forme),
+          reason: 'les pondérations servies doivent être les globales');
+      expect(pe['forme'], isNot(equals(0.22)),
+          reason: 'la table de discipline héritée ne doit plus être servie');
+      // Contre-épreuve : la table reste LISIBLE (compatibilité de sauvegarde).
+      expect(poids.poidsParDiscipline[
+              IaPoidsAdaptatifs.normaliseDiscipline(c.type)]?['forme'],
+          equals(0.22),
+          reason: 'la table héritée doit rester lisible, sans être servie');
+      expect(poids.tableDisciplineHistoriquePresente(c.type), isTrue,
+          reason: 'sa présence doit rester observable par le diagnostic');
     });
 
     test('I5 — les 19 critères : comparaison à un chemin INDÉPENDANT', () {

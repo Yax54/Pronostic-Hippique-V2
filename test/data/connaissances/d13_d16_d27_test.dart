@@ -139,9 +139,21 @@ void main() {
       expect(d2.repliGlobal, isTrue);
       expect(d2.disciplineNormalisee, 'global');
       expect(d2.message, contains('NON reconnue'));
-      expect(d2.message, contains('inertes'),
-          reason:
-              'le message doit porter la mesure d\'inertie, pas une opinion');
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026). L'assertion d'origine exigeait que le
+      //    message porte « inertes » — la mesure d'inertie de la famille
+      //    `global` (delta max 5,55e-17 sur 169 jours). Cette inertie était
+      //    CLLE de l'ancien système de pondérations par famille : depuis
+      //    l'arbitrage « V6 est l'unique mécanisme d'apprentissage des 19
+      //    poids », aucune famille de discipline n'est plus servie, donc
+      //    l'affirmation d'inertie n'a plus d'objet et serait trompeuse.
+      //    CE QUI EST CONSERVÉ : l'exigence de fond — le message doit porter
+      //    une MESURE, pas une opinion. Il publie désormais la provenance
+      //    réelle et rappelle le mécanisme unique.
+      expect(d2.message, contains('poids_globaux_v6'),
+          reason: 'le message doit publier la provenance RÉELLE des poids');
+      expect(d2.message,
+          anyOf(contains('unique mécanisme'), contains('uniquement')),
+          reason: 'le message doit rappeler que V6 est l\'unique mécanisme');
     });
 
     test('le message rappelle que la famille est conservée', () {
@@ -150,8 +162,34 @@ void main() {
         normalise: IaPoidsAdaptatifs.normaliseDiscipline,
         familleGlobalDisponible: true,
       );
-      expect(d.message, contains('conservée'));
-      expect(d.message, contains('D-27'));
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026). L'assertion d'origine exigeait les
+      //    mots « conservée » et « D-27 » : le message affirmait alors que la
+      //    famille `global` était conservée en tant que FAMILLE DE POIDS.
+      //    Depuis l'arbitrage, aucune famille de discipline n'est servie : le
+      //    message ne peut plus l'affirmer sans mentir. CE QUI EST CONSERVÉ,
+      //    ET QUI EST L'EXIGENCE D-27 : la discipline inconnue est bien
+      //    SIGNALÉE (repli observable) et la provenance est nommée. La
+      //    préservation de la table héritée, elle, est désormais publiée
+      //    SÉPARÉMENT — c'est un fait de compatibilité, pas de calcul.
+      expect(d.repliGlobal, isTrue);
+      expect(d.message, contains('NON reconnue'));
+      expect(d.famillePoidsUtilisee,
+          anyOf(equals('poids_globaux_v6_appris'),
+              equals('poids_globaux_v6_initiaux_projetes'),
+              equals('defauts_constructeur')),
+          reason: 'la provenance doit nommer une provenance RÉELLE');
+      // La table héritée reste lisible ET signalée, sans être servie.
+      final avecTable = diagnostiquerDiscipline(
+        disciplineSource: 'Inconnue',
+        normalise: IaPoidsAdaptatifs.normaliseDiscipline,
+        familleGlobalDisponible: true,
+        tableDisciplineHistoriquePresente: true,
+      );
+      expect(avecTable.tableDisciplineHistoriquePresente, isTrue);
+      expect(avecTable.message, contains('PAR DISCIPLINE'),
+          reason: 'la présence d\'une table héritée doit être PUBLIÉE');
+      expect(avecTable.message, contains('N\'INFLUENCE PLUS'),
+          reason: 'et il doit être dit qu\'elle n\'influence plus le calcul');
     });
 
     test('la famille global existe toujours et n\'est pas supprimée', () {

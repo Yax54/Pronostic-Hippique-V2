@@ -404,23 +404,45 @@ void main() {
               'était un artefact du montage, pas un comportement du moteur.');
       expect(sommeTrot, closeTo(1.00, 1e-9));
 
-      // Et le seul critère réellement modifié est bien `placeDepart` : la
-      // discrimination nulle des 18 autres ne les déplace pas, mais la
-      // projection peut les redistribuer — on mesure au lieu de le postuler.
-      var bouges = 0;
-      var maxEcart = 0.0;
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026) — CE QUI ÉTAIT ASSERTÉ ICI APPARTENAIT
+      //    À L'ANCIEN COMPORTEMENT, DÉSORMAIS INTERDIT.
+      //
+      //    L'assertion d'origine exigeait
+      //    `trot['placeDepart'] > autre['placeDepart']`, c'est-à-dire que la
+      //    table de discipline AMORCÉE CI-DESSUS soit réellement SERVIE au
+      //    moteur pour la course de trot. Mesure du 17/12/2026 :
+      //    `Expected: a value greater than <0.02181818181818182> / Actual:
+      //    <0.02181818181818182>` — les deux sommets sont IDENTIQUES, donc la
+      //    table n'est plus servie. C'est exactement l'arbitrage :
+      //    « les anciennes tables `poidsParDiscipline` peuvent rester lisibles
+      //    […] mais ne doivent plus influencer les nouveaux pronostics ».
+      //
+      //    CE QUI EST CONSERVÉ, ET QUI EST LA VRAIE MESURE : la table héritée
+      //    reste PRÉSENTE et LISIBLE (compatibilité de sauvegarde), elle a une
+      //    somme conforme (C1), et elle n'a plus AUCUN effet sur les poids
+      //    servis — la contre-épreuve est donc un ÉCART NUL, pas un écart
+      //    positif. La discrimination inter-disciplines ne provient plus que
+      //    du CRITÈRE (`discipline`, `distSpec`), jamais d'une famille de
+      //    pondérations, conformément à l'arbitrage.
+      expect(trot['placeDepart'], equals(autre['placeDepart']),
+          reason: '§3 : la table de discipline héritée ne doit plus être '
+              'servie — les 19 poids effectifs sont les GLOBAUX V6, quelle '
+              'que soit la discipline');
+      expect(p.poidsParDiscipline['trot_attele']?['placeDepart'],
+          isNotNull,
+          reason: 'contre-épreuve : la table héritée doit rester LISIBLE');
+      expect(p.tableDisciplineHistoriquePresente('Trot Attelé'), isTrue,
+          reason: 'contre-épreuve : sa présence doit rester observable');
+      var bouges2 = 0;
       for (final k in kCles) {
-        final d = (trot[k]! - autre[k]!).abs();
-        if (d > 1e-12) bouges++;
-        if (d > maxEcart) maxEcart = d;
+        if ((trot[k]! - autre[k]!).abs() > 1e-15) bouges2++;
       }
       // ignore: avoid_print
-      print('M12.2b · critères déplacés par la seule discrimination de '
-          'placeDepart = $bouges / 19 · écart max = '
-          '${maxEcart.toStringAsExponential(3)}');
-      expect(trot['placeDepart'], greaterThan(autre['placeDepart']!),
-          reason: 'Le critère réellement stimulé doit monter par rapport au '
-              'repli, sinon l\'apprentissage par discipline est inerte.');
+      print('M12.2b · critères déplacés par la table de discipline héritée = '
+          '$bouges2 / 19 (attendu 0 : §3, la table n\'est plus servie)');
+      expect(bouges2, 0,
+          reason: '§3 : aucune des 19 pondérations servies ne doit dépendre '
+              'd\'une table de discipline');
     });
 
     test('M12.3 — Effet de la discipline sur le classement réel', () {
@@ -441,19 +463,39 @@ void main() {
         return {'A': a, 'B': b};
       }
 
+      final ecarts = <String, double>{};
       for (final d in ['Trot Attelé', 'Plat']) {
         final w = p.poidsEffectifsPourDiscipline(d);
         final sc = _composites(duel(), w);
         final ecart = (sc['A']! - sc['B']!).abs();
+        ecarts[d] = ecart;
         // ignore: avoid_print
         print('discipline "$d" → score A=${sc["A"]!.toStringAsFixed(4)}, '
             'B=${sc["B"]!.toStringAsFixed(4)}, écart=${ecart.toStringAsFixed(6)}');
       }
+      // ★★ RÉ-ANCRAGE §3 (17/12/2026). L'ancienne conclusion imprimée disait
+      //    « la pondération par discipline a un effet réel, mais uniquement
+      //    APRÈS apprentissage de cette discipline ». Elle est désormais
+      //    FAUSSE : la table de discipline n'est plus servie, donc l'écart de
+      //    score dû au critère `placeDepart` est LE MÊME dans les deux
+      //    disciplines. Ce qui reste vrai, et qui est la mesure utile : le
+      //    critère `placeDepart` DISCRIMINE réellement (écart non nul), et il
+      //    le fait avec les MÊMES 19 poids — la discipline est un critère
+      //    d'analyse, pas une famille de pondérations.
       // ignore: avoid_print
-      print(
-          '→ l\'écart de score dû à placeDepart diffère selon la discipline : '
-          'la pondération par discipline a un effet réel, mais uniquement '
-          'APRÈS apprentissage de cette discipline.');
+      print('→ §3 : écart de score dû au critère `placeDepart` identique dans '
+          'les deux disciplines (table de discipline NON servie) : '
+          '${ecarts['Trot Attelé']!.toStringAsFixed(12)} vs '
+          '${ecarts['Plat']!.toStringAsFixed(12)}');
+      expect(ecarts['Trot Attelé'], equals(ecarts['Plat']),
+          reason: '§3 : les pondérations servies ne dépendent plus de la '
+              'discipline ; seule la valeur du critère la distingue');
+      expect(ecarts['Plat']!, greaterThan(0.0),
+          reason: 'contre-épreuve : si l\'écart était nul, le critère '
+              '`placeDepart` serait inerte et ce test ne mesurerait rien');
+      // Contre-épreuve de lisibilité : la table héritée reste dans le modèle.
+      expect(p.poidsParDiscipline['trot_attele'], isNotNull);
+      expect(p.tableDisciplineHistoriquePresente('Trot Attelé'), isTrue);
       expect(_somme(poidsDisc.values), closeTo(1.0, 1e-9));
     });
   });

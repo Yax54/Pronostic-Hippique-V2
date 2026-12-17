@@ -815,44 +815,97 @@ class IaPoidsAdaptatifs {
   Map<String, double> snapshotPoids() =>
       <String, double>{for (final String k in kClesOrdonnees) k: getPoids(k)};
 
-  /// Récupère les poids adaptés à une discipline donnée.
-  /// Si < 3 courses pour cette discipline, retourne les poids globaux.
-  Map<String, double> poidsEffectifsPourDiscipline(String disc) {
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★★ CHANTIER 56 / BLOC 1 §3 (17/12/2026) — V6 EST L'UNIQUE MÉCANISME
+  //     D'APPRENTISSAGE DES 19 POIDS : LA TABLE DE DISCIPLINE N'EST PLUS SERVIE.
+  //
+  //  ANOMALIE MESURÉE AVANT CORRECTION (elle n'était pas théorique) :
+  //    • les TROIS anciens apprenants (`_apprendreParGradient`,
+  //      `_apprendreParDiscipline`, `_apprendreReglesBase`) ont 0 occurrence
+  //      non commentée dans `lib/` : plus rien n'écrit `poidsParDiscipline`
+  //      en production (`grep "poidsParDiscipline\[" lib/` ne rend que des
+  //      LECTURES + `fromJson`) ;
+  //    • MAIS `fromJson` la RELIT depuis un ancien `ia_poids_v3` ou depuis une
+  //      restauration, et cette méthode la servait alors **PRIORITAIREMENT**
+  //      au moteur. Une table `trot_attele` héritée d'une sauvegarde
+  //      remplaçait donc intégralement les 19 poids V6 pour cette discipline,
+  //      sans aucun apprentissage. C'est la COEXISTENCE que §3 interdit.
+  //
+  //  ARBITRAGE APPLIQUÉ (définitif, 17/12/2026) :
+  //    • « Les pondérations globales effectives issues de V6 sont utilisées par
+  //      le moteur de production, QUELLE QUE SOIT LA DISCIPLINE. »
+  //    • « Les anciennes tables `poidsParDiscipline` peuvent rester LISIBLES
+  //      pour assurer la compatibilité des sauvegardes, mais ne doivent plus
+  //      influencer les nouveaux pronostics. »
+  //    • « Avant le premier apprentissage V6, utiliser les pondérations
+  //      initiales projetées conformément aux règles validées. »
+  //
+  //  CE QUI CHANGE ICI, ET RIEN DE PLUS : la lecture. La table reste dans le
+  //  modèle, reste sérialisée par `toJson`, reste relue et réparée par
+  //  `fromJson`, reste restaurable par `backup_service`, reste affichable :
+  //  c'est l'exigence de compatibilité. Elle n'est plus CONSOMMÉE par le
+  //  calcul des nouveaux pronostics.
+  //
+  //  ⚠️ AUCUNE mathématique de V6 n'est touchée : β, λ, les 19 coefficients
+  //     bruts (Σ = 1,26), la projection à Σ = 1,00, les bornes, la
+  //     réestimation, l'ordre d'estimation et le TOP3 Learning sont intacts.
+  //  ⚠️ AUCUN pronostic ni instantané T0 déjà enregistré n'est recalculé :
+  //     `ParametresFigesT0.poidsEffectifs` conserve la table FIGÉE à T0, et
+  //     `controlerCourseT0()` continue de rejouer avec ELLE.
+  // ══════════════════════════════════════════════════════════════════════════
+
+  /// Provenance des pondérations effectivement employées pour une discipline.
+  ///
+  /// VALEURS POSSIBLES — et elles sont EXCLUSIVES :
+  ///   • [kProvenancePoidsGlobauxV6] : les 19 poids GLOBAUX effectifs (V6, ou
+  ///     les pondérations initiales projetées avant le premier apprentissage).
+  ///     C'est désormais le SEUL cas servi au moteur ;
+  ///   • [kProvenanceTableDisciplineHistorique] : une table de discipline
+  ///     héritée existe, mais elle n'est PLUS servie au calcul (elle reste
+  ///     lisible). Cette valeur n'est donc jamais rendue par
+  ///     [poidsEffectifsPourDiscipline] ; elle sert à NOMMER ce que le
+  ///     diagnostic constate, pour que l'utilisateur sache qu'une table
+  ///     héritée est présente sans qu'elle influence le pronostic.
+  static const String kProvenancePoidsGlobauxV6 = 'poids_globaux_v6';
+
+  /// Table de discipline historique présente mais NON servie (voir ci-dessus).
+  static const String kProvenanceTableDisciplineHistorique =
+      'table_discipline_historique_non_servie';
+
+  /// Vrai si une table de discipline HÉRITÉE est présente dans le modèle.
+  ///
+  /// Utilisé UNIQUEMENT par le diagnostic et par l'affichage de traçabilité.
+  /// N'influence jamais le calcul.
+  bool tableDisciplineHistoriquePresente(String disc) {
     final ppd = poidsParDiscipline[normaliseDiscipline(disc)];
-    if (ppd == null || ppd.isEmpty) {
-      // ★ v5.0 : fallback complet avec les 10 critères
-      return {
-        'forme': forme, 'gains': gains, 'record': record,
-        'cote': cote, 'constance': constance,
-        'victoires': victoires, 'discipline': discipline,
-        'distSpec': distSpec, 'jockey': jockey, 'repos': repos,
-        'hippo': hippo,
-        'entraineur': entraineur, // ★ v8.0
-        'elo': elo,               // ★ v8.0
-        'terrain': terrain,       // ★ v9.0
-        'divergence': divergence, // ★ v9.0
-        'poidsRel': poidsRel,     // ★ v9.0
-        'progression': progression, // ★ v9.0
-    'mouvCote':    mouvCote,    // ★ v9.92
-    'placeDepart': placeDepart, // ★ v9.93
-      };
-    }
-    // Si la map discipline n'a pas toutes les clés (ancien format), compléter avec les globaux
-    // ★ v9.95 audit : mouvCote (R) et placeDepart (S) ajoutés — 12 critères complétés
-    final result = Map<String, double>.from(ppd);
-    result['distSpec']   ??= distSpec;
-    result['jockey']     ??= jockey;
-    result['repos']      ??= repos;
-    result['hippo']      ??= hippo;
-    result['entraineur'] ??= entraineur; // ★ v8.0
-    result['elo']        ??= elo;        // ★ v8.0
-    result['terrain']    ??= terrain;    // ★ v9.0
-    result['divergence'] ??= divergence; // ★ v9.0
-    result['poidsRel']   ??= poidsRel;   // ★ v9.0
-    result['progression']??= progression;// ★ v9.0
-    result['mouvCote']   ??= mouvCote;   // ★ v9.92
-    result['placeDepart']??= placeDepart;// ★ v9.93
-    return result;
+    return ppd != null && ppd.isNotEmpty;
+  }
+
+  /// Poids des 19 critères réellement employés pour une discipline.
+  ///
+  /// CONTRAT (arbitrage §3, 17/12/2026) : cette méthode rend TOUJOURS les
+  /// 19 poids GLOBAUX effectifs de l'instance, quelle que soit la discipline.
+  ///
+  ///   • Une installation neuve détient `IaPoidsAdaptatifs.effectif()`
+  ///     (Σ = 1,00, projection des 19 coefficients bruts Σ = 1,26) : ce sont
+  ///     les « pondérations initiales projetées » de l'arbitrage ;
+  ///   • après apprentissage, ce sont les poids réestimés par V6 ;
+  ///   • une table `poidsParDiscipline` héritée d'une sauvegarde N'EST PLUS
+  ///     LUE. Elle reste présente et restaurable — compatibilité — mais elle
+  ///     ne peut plus remplacer les pondérations globales.
+  ///
+  /// L'argument [disc] est conservé pour ne pas modifier la signature des
+  /// appelants (moteur, simulation, service, outils de contrôle) ; il ne
+  /// sélectionne plus de famille de pondérations. La DISCIPLINE reste un
+  /// critère d'analyse (`discipline`, `distSpec`) : c'est le critère, et non
+  /// l'ancien système de pondérations propres, que l'arbitrage préserve.
+  Map<String, double> poidsEffectifsPourDiscipline(String disc) {
+    // Les 19 clés sont garanties, dans l'ordre canonique, sans filtrage :
+    // aucune clé n'est retirée, aucune valeur n'est transformée. Une copie
+    // neuve est rendue à chaque appel (aucun aliasing avec l'instance).
+    return <String, double>{
+      for (final String k in kClesOrdonnees) k: getPoids(k),
+    };
   }
 
   static String normaliseDiscipline(String d) {
