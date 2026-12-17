@@ -960,7 +960,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-NR-04 | Poids normalisés (Σ = 1) | `l2_e2_instantane_t0_test.dart` L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE », L2-2.2.e « `normalisation_effectuee` » | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-05 | Formules historiques | `e10_formule_s_equivalence_test.dart` (11) : identité mesurée de la formule | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-06 | Descente de gradient | `test/audit/apprentissage_*` existe mais **n'a pas été exécuté dans cette réconciliation** et aucune assertion de convergence n'est citée | `À VÉRIFIER` | **OUVERTE** — exécuter et citer le témoin de descente de gradient |
-| E10-NR-07 | Apprentissage | aucune contre-épreuve ne mesure l'effet d'un apprentissage sur les poids | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** |
+| E10-NR-07 | Apprentissage | `e10_nr_07_effet_apprentissage_poids_test.dart` **NR-07.a → NR-07.f** : un cycle V6 **réel** déplace les 19 poids, deux montages identiques rendent les mêmes poids à 1e-12, **C1→C7** tiennent après apprentissage, le déplacement est borné par la **seule** borne individuelle existante (aucune borne arbitraire), un corpus à pertinence inversée change les poids, et l'invariance au décalage uniforme est mesurée | `CONFORME ET DÉMONTRÉ` | aucune (voir G.36) |
 | E10-NR-08 | Seuils IA | `raccordement_consommateurs_d4_test.dart` **E.1→E.7** (sept seuils) ; `diagnostic_decisionnel_d4_test.dart` **G.1** « sept seuils publiés égaux aux constantes du moteur » ; `seuils_decisionnels_d4.dart:46-75` | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-09 | Compteurs | aucune contre-épreuve ne compte les compteurs historiques | `À VÉRIFIER` | **OUVERTE** |
 | E10-NR-10 | TOP3 learning | aucune contre-épreuve n'exerce le TOP3 learning | `À VÉRIFIER` | **OUVERTE** |
@@ -1037,7 +1037,7 @@ closes sur preuve exécutée.
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — NR-02.a → NR-02.e verts, `00:04 +26` (G.35) |
 | 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
 | 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
-| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve à écrire |
+| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — NR-07.a → NR-07.f verts, `00:04 +6` (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve à écrire |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve à écrire |
 | 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | exécution à faire |
@@ -1678,7 +1678,7 @@ au §F, la 11ᵉ est close en G.19) :
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — RO-10 → RO-14, `00:19 +15` (G.34) |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | **FAIT** — 5 témoins + sceau SHA-256, `00:04 +26` (G.35) |
 | 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
-| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve |
+| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | **FAIT** — 6 témoins dont C1→C7 + témoin de non-vacuité (G.36) |
 | 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve |
 | 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve |
 | 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **exécution** |
@@ -2452,3 +2452,72 @@ affaibli, désactivé ni supprimé.
 `[MESURÉ]` **Obligation §E n° 10 — E10-NR-02 : CLOSE.** Restent **4**
 obligations du §E : n° 13 (E10-NR-07), 14 (E10-NR-09), 15 (E10-NR-10),
 17 (E10-NR-15).
+
+---
+
+## G.36 — E10-NR-07 « Apprentissage » : effet mesuré d'un apprentissage V6 sur les 19 poids
+
+`[MESURÉ]` **Obligation §E n° 13 — E10-NR-07.** Ligne du registre avant
+intervention : « aucune contre-épreuve ne mesure l'effet d'un apprentissage sur
+les poids » → `CONFORME PAR LECTURE DU CODE UNIQUEMENT` / `OUVERTE`.
+
+### A. Montage — réutilisation, aucun second moteur
+
+`[DÉCLARÉ]` Le fichier neuf `test/e10_nr_07_effet_apprentissage_poids_test.dart`
+(6 témoins) **réutilise l'atelier existant** `test/support/atelier_apprentissage.dart`
+(746 lignes, réécrit le 15/12/2026 pour V6) : `semer()` écrit l'état téléphone et
+le relit par `recharger()` → `_load()` → `fromJson` ; `executerCycle()` /
+`cycleIsole()` appellent la méthode de **production** `enregistrerResultat()`,
+qui déclenche `_apprendreV6()` ; les grandeurs lues (`poidsAvant`, `poidsApres`,
+`sature`, `theta`, `effetProjection`) sont celles que V6 **publie**. Réécrire ce
+montage aurait créé un second moteur de harnais — interdit. Aucun code de
+production modifié ; aucun test existant édité.
+
+`[MESURÉ]` Déroulé observé sur le corpus de 16 courses : `[V6] corpus = 16 en
+mémoire + 0 de l'archive = 16 courses [archive: inaccessible]` puis
+`[V6] #1 — 16 courses, convergence true, Σθ = 6.0995` (et `Σθ = 3.4702` sur le
+corpus à pertinence inversée). `nbMisesAJour` passe de 0 à 1.
+
+### B. Les six témoins
+
+| Témoin | Ce qui est mesuré | Résultat |
+|---|---|---|
+| **NR-07.a** | un cycle V6 réel **déplace** les 19 poids (`issue == appris`, `aAppris`, `nbMisesAJour > 0`, écart max > 1e-9) et la table écrite porte les **19** clés | vert |
+| **NR-07.b** | deux montages **identiques** rejoués depuis les mêmes poids initiaux rendent des poids finaux identiques à **1e-12** — l'effet est une fonction de la donnée, pas du hasard ; témoin : Σ = 1 (donc on compare bien l'après-apprentissage, pas la table brute à 1,26) | vert |
+| **NR-07.c** | après apprentissage, **C1** (Σ = 1, tolérance 1e-9), **C2/C3** (les 19 bornes individuelles), **C4** (part enrichie ∈ [0,18 ; 0,40]), **C5** (aucune valeur < 0), **C6** (aucun NaN/infini), **C7** (idempotence de `projeter` à 1e-12) tiennent ; **témoin** : la table brute de départ (Σ = 1,26) viole bien C1, donc le contrôle n'est pas vide ; **protection** : `IaPoidsAdaptatifs.defaut()` garde Σ = **1,26** | vert |
+| **NR-07.d** | **aucune borne de déplacement n'est inventée** : chaque déplacement est majoré par la largeur de **sa propre** borne lue dans `bornesIndividuelles()` (source unique) ; un critère publié `sature` l'est **exactement** sur la borne (1e-12) ; la liste publiée `satures` coïncide avec l'ensemble des critères réellement sur une borne | vert |
+| **NR-07.e** | **témoin de non-vacuité** : inverser la **pertinence** du seul critère `forme` (pente +1 → −1) change les poids appris (écart > 1e-9) **et** c'est `forme` qui bouge le plus ; les deux tables restent conformes | vert |
+| **NR-07.f** | **invariance mesurée, documentée** : ajouter +70 points à **toutes** les notes de chaque partant ne déplace les poids que de l'ordre de 1e-13 (< 1e-6) et > 0 — V6 est un logit conditionnel **sans intercept**, le softmax annule la constante, seule la pénalisation ½ρ‖θ‖² laisse une trace | vert |
+
+`[DÉMONTRÉ]` L'apprentissage V6 **a** un effet mesurable sur les 19 poids, cet
+effet est **déterministe**, il **respecte** toutes les contraintes déjà validées
+(C1→C7), il est **borné par les seules bornes existantes** (aucune borne de
+déplacement arbitraire n'a été introduite), et il **répond à la donnée** (témoin
+NR-07.e) — donc il n'est ni vide ni aléatoire.
+
+### C. Anomalie de montage rencontrée, et corrigée
+
+`[MESURÉ]` Le **premier** levier de NR-07.e (décalage uniforme de +7 sur les 19
+notes) a échoué : écart mesuré **3,843869667008448e-13** sur `cote`. `[DÉRIVÉ]`
+Ce n'est **pas** un défaut du moteur : sans intercept, ajouter une constante à
+tous les `x_j` ajoute la même constante à tous les logits, que le softmax annule.
+Le levier a donc été remplacé par une **inversion de pertinence** (pente du seul
+critère `forme`), et l'invariance elle-même est devenue un témoin (**NR-07.f**).
+
+### D. Exécution
+
+`[MESURÉ]` `flutter analyze test/e10_nr_07_effet_apprentissage_poids_test.dart`
+→ `No issues found!` ; `flutter test` → **`00:04 +6: All tests passed!`** ;
+journal conservé : `journaux/preuves_e10_nr_07_poids_execution1.txt`
+(6 139 octets).
+
+### E. Protections
+
+`[DÉCLARÉ]` Aucune modification : des 19 critères, des formules, des poids
+initiaux, des 19 bornes individuelles, des budgets collectifs, de ρ = 1e-2, de la
+pénalisation, de la cadence, du gel T0, des mécanismes financiers. L'atelier
+neutralise la cadence par `forcerCadenceV6PourTest()` (`@visibleForTesting`,
+déjà documenté dans son en-tête) : ce fichier **ne prétend rien** sur la cadence.
+
+`[MESURÉ]` **Obligation §E n° 13 — E10-NR-07 : CLOSE.** Restent **3**
+obligations du §E : n° 14 (E10-NR-09), 15 (E10-NR-10), 17 (E10-NR-15).

@@ -1,0 +1,49 @@
+
+00:00 +0: loading /home/user/flutter_app/test/e10_nr_07_effet_apprentissage_poids_test.dart                                                                                                            
+00:01 +0: loading /home/user/flutter_app/test/e10_nr_07_effet_apprentissage_poids_test.dart                                                                                                            
+00:02 +0: loading /home/user/flutter_app/test/e10_nr_07_effet_apprentissage_poids_test.dart                                                                                                            
+00:03 +0: loading /home/user/flutter_app/test/e10_nr_07_effet_apprentissage_poids_test.dart                                                                                                            
+00:04 +0: loading /home/user/flutter_app/test/e10_nr_07_effet_apprentissage_poids_test.dart                                                                                                            
+00:04 +0: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.a un cycle V6 réel DÉPLACE les poids (effet mesuré)                                                                           
+00:04 +0: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.a un cycle V6 réel DÉPLACE les poids (effet mesuré)                                                                           
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+
+00:04 +1: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.a un cycle V6 réel DÉPLACE les poids (effet mesuré)                                                                           
+00:04 +1: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.b deux montages IDENTIQUES donnent des poids IDENTIQUES (l'effet est une fonction de la donnée, pas du hasard)                
+00:04 +1: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.b deux montages IDENTIQUES donnent des poids IDENTIQUES (l'effet est une fonction de la donnée, pas du hasard)                
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+
+00:04 +2: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.b deux montages IDENTIQUES donnent des poids IDENTIQUES (l'effet est une fonction de la donnée, pas du hasard)                
+00:04 +2: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.c après apprentissage : C1→C7 tiennent sur les 19 poids                                                                       
+00:04 +2: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.c après apprentissage : C1→C7 tiennent sur les 19 poids                                                                       
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+
+00:04 +3: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.c après apprentissage : C1→C7 tiennent sur les 19 poids                                                                       
+00:04 +3: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.d le déplacement est borné par la SEULE borne individuelle existante — aucune borne arbitraire                                
+00:04 +3: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.d le déplacement est borné par la SEULE borne individuelle existante — aucune borne arbitraire                                
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+
+00:04 +4: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.d le déplacement est borné par la SEULE borne individuelle existante — aucune borne arbitraire                                
+00:04 +4: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.e TEMOIN : un corpus DIFFÉRENT produit des poids DIFFÉRENTS                                                                   
+00:04 +4: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.e TEMOIN : un corpus DIFFÉRENT produit des poids DIFFÉRENTS                                                                   
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 3.4702
+
+00:04 +5: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.e TEMOIN : un corpus DIFFÉRENT produit des poids DIFFÉRENTS                                                                   
+00:04 +5: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.f une constante ajoutée à TOUTES les notes ne change quasi rien (logit conditionnel sans intercept)                           
+00:04 +5: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.f une constante ajoutée à TOUTES les notes ne change quasi rien (logit conditionnel sans intercept)                           
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+[V6] corpus = 16 en mémoire + 0 de l'archive = 16 courses [archive: inaccessible]
+[V6] #1 — 16 courses, convergence true, Σθ = 6.0995
+
+00:04 +6: E10-NR-07 — effet d'un apprentissage V6 sur les 19 poids NR-07.f une constante ajoutée à TOUTES les notes ne change quasi rien (logit conditionnel sans intercept)                           
+00:04 +6: All tests passed!                                                                                                                                                                            
