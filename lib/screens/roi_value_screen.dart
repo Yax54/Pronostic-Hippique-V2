@@ -829,10 +829,10 @@ class _OffscreenTabContent extends StatelessWidget {
   List<Widget> _itemsTypePari() {
     final groupes = RoiValueService.instance.roiParTypePari(filters);
     final avecDonnees = groupes.where((g) => g.summary.nbParisRoi > 0).toList();
-    final officiels = <String, BilanFinancierSimule>{
+    final officiels = <String, RoiOfficielParGroupe>{
       for (final o
           in RoiValueService.instance.bilanOfficielParTypePari(filters))
-        o.label: o.bilan,
+        o.label: o,
     };
     if (avecDonnees.isEmpty) {
       return [_vide('Aucune donnée disponible.\nEnregistrez des résultats pour voir le ROI par type.')];
@@ -857,7 +857,8 @@ class _OffscreenTabContent extends StatelessWidget {
     ]),
   );
 
-  Widget _ligneType(RoiByGroup g, BilanFinancierSimule b) {
+  Widget _ligneType(RoiByGroup g, RoiOfficielParGroupe groupe) {
+    final b        = groupe.bilan;
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0 ? Colors.white24
         : couleurRoiOfficiel(b);
@@ -919,6 +920,9 @@ class _OffscreenTabContent extends StatelessWidget {
               Text('Cote moy. : ${s.coteMoyenneGagnants.toStringAsFixed(2)}',
                   style: const TextStyle(color: Colors.amber, fontSize: 14)),
           ]),
+          // ★ É10 / E10-L3-19 — intervalle de confiance du ROI officiel.
+          //   Même présentation commune que l'onglet : aucun calcul ici.
+          LigneIntervalleRoiOfficiel(intervalle: groupe.intervalleRoi),
         ],
       ]),
     );

@@ -72,6 +72,12 @@ const String kMotifSeriesNonAppariables = 'series_non_appariables';
 /// Motif : aucune observation exploitable.
 const String kMotifAucuneObservation = 'aucune_observation';
 
+/// Motif : le dénominateur cumulé est nul, donc le rapport n'existe pas.
+///
+/// Un rapport dont le dénominateur vaut zéro n'est pas « zéro » : il n'existe
+/// pas. On le refuse au lieu d'inventer une valeur.
+const String kMotifDenominateurNul = 'denominateur_nul';
+
 // ═══════════════════════════════════════════════════════════════════════════
 //  ① INTERVALLE DE CONFIANCE PAR BOOTSTRAP
 // ═══════════════════════════════════════════════════════════════════════════
@@ -181,6 +187,116 @@ IntervalleConfiance intervalleConfianceMoyenne({
     moyenne: moyenne,
     borneBasse: moyennesReech[iBas],
     borneHaute: moyennesReech[iHaut],
+    effectif: n,
+    niveau: niveau,
+    graine: graine,
+  );
+}
+
+/// Intervalle de confiance bootstrap d'un RAPPORT DE SOMMES.
+///
+/// ── POURQUOI CE SECOND POINT D'ENTRÉE, ET PAS UNE MOYENNE ────────────────
+/// Le ROI officiel n'est pas une moyenne d'observations : c'est
+///   Σ résultat net / Σ mises × 100.
+/// Quand toutes les mises sont égales (1 € par pari, ou 2 € pour un
+/// Gagnant+Placé), ce rapport se ramène à une moyenne : la mise commune se
+/// factorise et disparaît. Dès que les mises DIFFÈRENT — ce qui est le cas
+/// d'un panier mêlant un Gagnant+Placé à 2 € et des paris à 1 € — la moyenne
+/// des rendements individuels N'EST PLUS le ROI : elle donne le même poids à
+/// un pari de 1 € et à un pari de 2 €. Substituer l'une à l'autre serait donc
+/// une erreur de définition, pas une approximation.
+///
+/// ── CE QUE FAIT CETTE FONCTION ───────────────────────────────────────────
+/// Elle rééchantillonne CONJOINTEMENT chaque numérateur et son dénominateur
+/// (le même tirage sert les deux : le couple reste apparié), puis recalcule
+/// le rapport des sommes sur l'échantillon. C'est exactement le bootstrap du
+/// ROI, obtenu avec le MÊME moteur que [intervalleConfianceMoyenne] : même
+/// graine fixe, même nombre de rééchantillonnages, même refus sous l'effectif
+/// minimal, mêmes quantiles empiriques.
+///
+/// [numerateurs] : les résultats nets, un par pari chiffré.
+/// [denominateurs] : les mises engagées correspondantes, dans le MÊME ordre.
+/// Le rapport observé n'est pas multiplié par 100 ici : c'est un rapport.
+IntervalleConfiance intervalleConfianceRapportDeSommes({
+  required List<double> numerateurs,
+  required List<double> denominateurs,
+  double niveau = 0.95,
+  int graine = kGraineBootstrapPc11,
+  int reechantillonnages = kReechantillonnagesPc11,
+}) {
+  if (numerateurs.isEmpty || denominateurs.isEmpty) {
+    return const IntervalleConfiance.indisponible(
+      motifIndisponibilite: kMotifAucuneObservation,
+      effectif: 0,
+    );
+  }
+  if (numerateurs.length != denominateurs.length) {
+    return IntervalleConfiance.indisponible(
+      motifIndisponibilite: kMotifSeriesNonAppariables,
+      effectif: numerateurs.length,
+    );
+  }
+  if (numerateurs.length < kEffectifMinimalPc11) {
+    return IntervalleConfiance.indisponible(
+      motifIndisponibilite: kMotifEffectifInsuffisant,
+      effectif: numerateurs.length,
+    );
+  }
+  if (niveau <= 0.0 || niveau >= 1.0) {
+    return IntervalleConfiance.indisponible(
+      motifIndisponibilite: 'niveau_hors_bornes',
+      effectif: numerateurs.length,
+    );
+  }
+
+  double sommeNum = 0.0;
+  double sommeDen = 0.0;
+  for (int i = 0; i < numerateurs.length; i++) {
+    sommeNum += numerateurs[i];
+    sommeDen += denominateurs[i];
+  }
+  if (sommeDen <= 0.0) {
+    return IntervalleConfiance.indisponible(
+      motifIndisponibilite: kMotifDenominateurNul,
+      effectif: numerateurs.length,
+    );
+  }
+  final double rapport = sommeNum / sommeDen;
+
+  final math.Random rng = math.Random(graine);
+  final List<double> rapportsReech = <double>[];
+  final int n = numerateurs.length;
+  for (int r = 0; r < reechantillonnages; r++) {
+    double sNum = 0.0;
+    double sDen = 0.0;
+    for (int i = 0; i < n; i++) {
+      final int j = rng.nextInt(n); // un seul tirage : le couple reste apparié
+      sNum += numerateurs[j];
+      sDen += denominateurs[j];
+    }
+    // Un rééchantillonnage dont le dénominateur cumulé est nul n'a pas de
+    // rapport : il est écarté, jamais remplacé par zéro.
+    if (sDen <= 0.0) continue;
+    rapportsReech.add(sNum / sDen);
+  }
+  if (rapportsReech.isEmpty) {
+    return IntervalleConfiance.indisponible(
+      motifIndisponibilite: kMotifDenominateurNul,
+      effectif: numerateurs.length,
+    );
+  }
+  rapportsReech.sort();
+
+  final double alpha = (1.0 - niveau) / 2.0;
+  final int iBas = (alpha * (rapportsReech.length - 1)).floor();
+  final int iHaut = ((1.0 - alpha) * (rapportsReech.length - 1))
+      .ceil()
+      .clamp(0, rapportsReech.length - 1);
+
+  return IntervalleConfiance.disponible(
+    moyenne: rapport,
+    borneBasse: rapportsReech[iBas],
+    borneHaute: rapportsReech[iHaut],
     effectif: n,
     niveau: niveau,
     graine: graine,

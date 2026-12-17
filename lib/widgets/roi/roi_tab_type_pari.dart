@@ -5,7 +5,6 @@
 
 import 'package:flutter/material.dart';
 import '../../models/roi_value_models.dart';
-import '../../services/finance_simulateur_officiel.dart';
 import '../../services/roi_value_service.dart';
 import 'roi_officiel_widgets.dart';
 
@@ -20,10 +19,10 @@ class RoiTabTypePari extends StatelessWidget {
   Widget build(BuildContext context) {
     final groupes = RoiValueService.instance.roiParTypePari(filters);
     final avecDonnees = groupes.where((g) => g.summary.nbParisRoi > 0).toList();
-    final officiels = <String, BilanFinancierSimule>{
+    final officiels = <String, RoiOfficielParGroupe>{
       for (final o
           in RoiValueService.instance.bilanOfficielParTypePari(filters))
-        o.label: o.bilan,
+        o.label: o,
     };
 
     if (avecDonnees.isEmpty) {
@@ -64,7 +63,8 @@ class RoiTabTypePari extends StatelessWidget {
     );
   }
 
-  Widget _ligneType(RoiByGroup g, BilanFinancierSimule b) {
+  Widget _ligneType(RoiByGroup g, RoiOfficielParGroupe groupe) {
+    final b        = groupe.bilan;
     final s        = g.summary;
     final roiColor = s.nbParisRoi == 0
         ? Colors.white24
@@ -149,6 +149,9 @@ class RoiTabTypePari extends StatelessWidget {
                   ),
               ],
             ),
+            // ★ É10 / E10-L3-19 — intervalle de confiance du ROI officiel.
+            //   Aucun calcul ici : bornes et effectif viennent du service.
+            LigneIntervalleRoiOfficiel(intervalle: groupe.intervalleRoi),
           ],
         ],
       ),

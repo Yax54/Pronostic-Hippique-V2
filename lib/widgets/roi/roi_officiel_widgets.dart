@@ -13,6 +13,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/finance_simulateur_officiel.dart';
+import '../../services/laboratoire/outils_statistiques_pc11.dart'
+    show IntervalleConfiance;
 import '../../services/roi_value_service.dart';
 
 Color couleurRoiOfficiel(BilanFinancierSimule b) {
@@ -120,4 +122,35 @@ class CarteRoiOfficiel extends StatelessWidget {
                   fontWeight: FontWeight.bold)),
         ],
       );
+}
+
+/// ★ É10 / E10-L3-19 — ligne d'intervalle de confiance du ROI officiel.
+///
+/// PRÉSENTATION COMMUNE aux deux chemins d'affichage du ROI par type de pari
+/// (`roi_tab_type_pari.dart` et `_itemsTypePari()` de l'écran). Elle ne
+/// calcule RIEN : bornes, niveau, effectif et motif viennent du
+/// `IntervalleConfiance` produit par le service (PC-11, graine fixe).
+///
+/// Un intervalle indisponible est AFFICHÉ avec son motif : laisser la ligne
+/// vide se lirait comme « aucune incertitude », ce qui est l'inverse du sens.
+class LigneIntervalleRoiOfficiel extends StatelessWidget {
+  final IntervalleConfiance? intervalle;
+
+  const LigneIntervalleRoiOfficiel({super.key, required this.intervalle});
+
+  @override
+  Widget build(BuildContext context) {
+    final ic = intervalle;
+    if (ic == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Text(
+        libelleIntervalleRoiOfficiel(ic),
+        style: TextStyle(
+          color: ic.estDisponible ? Colors.white54 : Colors.white38,
+          fontSize: 13,
+        ),
+      ),
+    );
+  }
 }

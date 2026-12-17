@@ -939,7 +939,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L3-16 | Rapports PMU | `e10_pc09_e1006_e1007_test.dart` (12) ; `e10_residuels_scellement_exaequo_test.dart` (14) ; `e10_pc01b` LR-17 « version divergente reçue à l'écriture : signalé, non tranché » | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-17 | Simulations financières | CP-1, CP-13 ; `e10_pc08_kelly_test.dart` (7) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-18 | Gains, pertes, remboursements | `e10_verdict_simple_place_test.dart` (5) ; `e10_residuels_scellement_exaequo_test.dart` (14) ; `e10_na19_outsiders_mise_test.dart` (5) | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-L3-19 | Calculs de ROI | `lib/screens/roi_value_screen.dart`, `lib/widgets/roi/roi_tab_global.dart`, `roi_tab_type_pari.dart` existent et consomment le service. **Aucune contre-épreuve n'éprouve le ROI officiel par type avec intervalle**, et le §4 exige de retirer toute estimation fondée sur la cote | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — preuve du ROI officiel par type + intervalle, et absence de ROI fondé sur la cote |
+| E10-L3-19 | Calculs de ROI | Intervalle de confiance du ROI officiel **implémenté et affiché** : `intervalleConfianceRapportDeSommes` (PC-11, graine 20261214, 2000 rééchantillonnages, plancher 30, tirage conjoint net/mise), consommé par `RoiValueService.intervalleRoiOfficiel*`, rendu par `LigneIntervalleRoiOfficiel` sur les **deux** chemins (`roi_tab_type_pari.dart` + `_itemsTypePari()`). Preuves `test/e10_pc10_roi_officiel_test.dart` **RO-10 → RO-14** (15 tests verts) : présence + cohérence avec le ROI officiel + déterminisme + par type + mises égales/différentes + indisponibilité sous 30 + **cotes sans influence** (falsification) + affichage effectif | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.34) |
 | E10-L3-20 | Mesures M1/M2/M3 affichées | CP-13, mutation D2 ; `e10_pc03_indicateurs_test.dart` (6) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-21 | **Effectifs réellement mesurables** | E10-07 `cc25735` AFF-01 : `bornesWilson95` rend `—` sur effectif nul ; `e10_pc03_indicateurs_test.dart` (6) ; les quatre états d'une profondeur sont nommés (`EtatMesureProfondeur`) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-22 | Catégories d'ajustements | mutation D4 ; `e10_pc11_laboratoire_test.dart` (6) ; `diagnostic_decisionnel_d4_test.dart` (7, `4268fd6`) | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -1033,7 +1033,7 @@ closes sur preuve exécutée.
 | 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve à écrire |
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | garde à écrire |
 | ~~8~~ | ~~E10-L3-11~~ | ~~Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3)~~ | **✅ FERMÉE le 17/12/2026** — voir §F |
-| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | contre-épreuve à écrire |
+| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — intervalle PC-11 du ROI officiel + affichage sur les deux chemins ; RO-10 → RO-14 verts (G.34) |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve à écrire |
 | 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
 | 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
@@ -1675,7 +1675,7 @@ au §F, la 11ᵉ est close en G.19) :
 | 5 | E10-L2-09 | Compter les écritures d'apprentissage d'un cycle, exiger l'unicité | contre-épreuve |
 | 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve |
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | **garde** |
-| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | contre-épreuve |
+| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | **FAIT** — RO-10 → RO-14, `00:19 +15` (G.34) |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve |
 | 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
 | 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve |
@@ -2290,3 +2290,70 @@ reset/restauration).
 
 `[MESURÉ]` **Obligation §E n° 7 — E10-L3-05 : CLOSE.** Restent **6**
 obligations du §E : n° 9, 10, 13, 14, 15, 17.
+
+---
+
+## G.34 — E10-L3-19 « Calculs de ROI » : intervalle de confiance du ROI officiel (bootstrap PC-11)
+
+`[MESURÉ]` `test/e10_pc10_roi_officiel_test.dart`, **15 tests** (RO-01 → RO-14,
+dont RO-06b), `00:19 +15: All tests passed!` — journal conservé :
+`journaux/preuves_e10_l3_19_ro_execution1.txt`.
+`[MESURÉ]` Tests voisins, aucune régression : `pc11_inference_raccordee_test.dart`,
+`pc11_decoupage_selection_test.dart`, `e10_pc10_roi_onglets_test.dart`,
+`e10_pc10_effectifs_test.dart` → `00:07 +26: All tests passed!`
+
+### A. La lacune mesurée, et ce qui a été ajouté
+
+`[MESURÉ]` Avant ce chantier, **aucun** intervalle de confiance n'existait dans
+le chemin de production du ROI officiel : `grep -rn "intervalle|IC 95|borne|bootstrap"`
+sur `lib/services/roi_value_service.dart`, `lib/widgets/roi/` et
+`lib/screens/roi_value_screen.dart` rendait **0**. `intervalleConfianceMoyenne`
+n'avait que **4** appelants dans `lib/` (le Laboratoire, `panneau_inference_pc11.dart`,
+et deux appels internes du module) — aucun sur un montant.
+
+`[MESURÉ]` Ce qui a été ajouté, en trois endroits et trois seulement :
+
+| Fichier | Ajout | Nature |
+|---|---|---|
+| `lib/services/laboratoire/outils_statistiques_pc11.dart` | `intervalleConfianceRapportDeSommes({numerateurs, denominateurs, niveau, graine, reechantillonnages})` + constante `kMotifDenominateurNul` | **fonction pure**. Même graine `kGraineBootstrapPc11 = 20261214`, même `kReechantillonnagesPc11 = 2000`, même plancher `kEffectifMinimalPc11 = 30`, mêmes quantiles empiriques (`alpha=(1-niveau)/2`, `iBas=floor(alpha*(L-1))`, `iHaut=ceil((1-alpha)*(L-1))`). **Un seul tirage par rééchantillonnage** sert le net ET sa mise : le couple reste apparié. Aucun second moteur bootstrap. |
+| `lib/services/roi_value_service.dart` | `RoiOfficielParGroupe.intervalleRoi`, `intervalleRoiOfficielDepuis(paris)`, `intervalleRoiOfficiel(filters)`, `_groupeAvecIntervalleRoi`, `libelleIntervalleRoiOfficiel(ic)`, `_libelleRapportRoi` ; `bilanOfficielParTypePari` passe par `_groupeAvecIntervalleRoi` | lit les **mêmes** paris que `BilanFinancierSimule.depuis` — une seule liste, donc aucune divergence possible entre le ROI affiché et la grandeur dont on donne les bornes |
+| `lib/widgets/roi/roi_officiel_widgets.dart` | `LigneIntervalleRoiOfficiel` (widget commun) | **ne calcule rien** : lit bornes, niveau, effectif, motif |
+| `lib/widgets/roi/roi_tab_type_pari.dart` + `lib/screens/roi_value_screen.dart` | `officiels` devient `<String, RoiOfficielParGroupe>`, `_ligneType` prend le groupe, rend `LigneIntervalleRoiOfficiel(intervalle: groupe.intervalleRoi)` | les **deux** chemins effectivement utilisés, **même** présentation ⇒ zéro duplication |
+
+`[DÉCLARÉ]` **Ni Wilson ni moyenne de rendements.** `intervalleWilson` reste
+réservé aux proportions (son en-tête le dit) ; une moyenne de rendements
+individuels donnerait le même poids à un pari de 1 € et à un pari de 2 €, donc
+un autre chiffre — RO-11 le mesure.
+
+### B. Les contre-épreuves
+
+| Test | Ce qui est démontré | Mesure `[MESURÉ]` |
+|---|---|---|
+| RO-10 | **Présence** de l'intervalle dans le résultat du service ; **cohérence** avec le ROI officiel ; **déterminisme** ; présence **par type** | corpus réel de **42** courses du 15/11 (favori IA gagnant 1 fois sur 3), `nbDetermines ≥ 30` ; `ic.moyenne × 100 == bilan.roi` à 1e-6 ; `borneBasse ≤ moyenne ≤ borneHaute` ; `ic.effectif == bilan.nbDetermines` ; `graine == 20261214`, `niveau == 0.95` ; 2 appels ⇒ bornes **identiques** ; 8 groupes de `kTypesPariRoi` portent tous un `intervalleRoi` non nul ; `Couplé Gagnant` (0 pari chiffré) ⇒ `estDisponible == false`, bornes **nulles** |
+| RO-11 | **Mises identiques** ⇒ `intervalleConfianceRapportDeSommes` coïncide avec `intervalleConfianceMoyenne` (3 égalités à **1e-15**) ; **mises différentes** ⇒ il s'en écarte | dénominateurs tous à 1,0 : moyenne, borne basse et borne haute **égales** à 1e-15 ⇒ le moteur PC-11 est bien réutilisé tel quel ; dénominateurs 1,0/2,0 : `ic.moyenne == Σnet/Σmise` (1e-15) et `!=` moyenne des rendements individuels (écart > 1e-9, témoin) ; **au niveau du service**, corpus mêlant Gagnant+Placé (2 €) et Simple Gagnant (1 €) : `mises.length > 1`, `ic.moyenne × 100 == bilan.roi`, `ic.moyenne == Σnet/Σmise` à 1e-12 |
+| RO-12 | **Sous 30 observations** : indisponible, avec le motif | jeu de 7 paris (6 chiffrés) : `estDisponible == false`, `motif == 'effectif_insuffisant'`, `effectif == 6`, bornes **nulles** ; libellé `IC indisponible — effectif insuffisant (6 pari(s) chiffré(s))` ; borne du module : **29 refusé**, **30 accepté** |
+| RO-13 | **Aucune influence des cotes prévisionnelles** | cotes de **tous** les pronostics falsifiées (`coteFavoriPmu = 999.0`, `cotesPmuParNumero = {favori: 999.0, '1': 999.0}`) ⇒ `resultatNet`, `misesEngagees`, `gainsBruts`, `roi` **identiques** et bornes de l'intervalle **identiques** ; **témoin de non-vacuité** : `calculerResume().roi` change, donc la falsification atteint bien le chemin fondé sur la cote ; **garde structurelle** : la tranche `_simulerOfficiel(` → `calculerResume` du service, commentaires retirés, ne contient **aucune** occurrence de « cote » (mesuré : 0 sur 4 277 caractères) |
+| RO-14 | **Raccordement effectif de l'information à l'affichage** | onglet Type de pari, petit jeu ⇒ `find.textContaining('IC indisponible — effectif insuffisant')` trouve des widgets ; corpus de 36 courses ⇒ `find.textContaining('IC 95 % : [')` trouve des widgets ; **garde des deux chemins** : `roi_tab_type_pari.dart` et `roi_value_screen.dart` contiennent tous deux `LigneIntervalleRoiOfficiel(`, `groupe.intervalleRoi`, `<String, RoiOfficielParGroupe>{`, et **aucun** des six termes de calcul (`Random(`, `intervalleConfiance`, `resultatNet`, `misesEngagees`, `borneBasse`, `borneHaute`) — mesuré 0 dans les deux |
+
+`[DÉMONTRÉ]` Le ROI officiel par type de pari **a** un intervalle de confiance,
+il est calculé par le moteur PC-11 avec ses paramètres intacts, il encadre le
+ROI officiel existant, il est reproductible à l'identique, il refuse de
+conclure sous 30 paris chiffrés en publiant son motif, il est affiché sur les
+deux chemins d'usage par une présentation commune, et **il ne dépend pas des
+cotes** — la falsification des cotes laisse le ROI officiel et son intervalle
+inchangés tout en déplaçant le résumé fondé sur la cote.
+
+### C. Protections
+
+`[DÉCLARÉ]` **Aucune** modification : du calcul du ROI officiel
+(`BilanFinancierSimule.roi`), des mises (`1.0`, `2.0` pour Gagnant+Placé), des
+gains, de la résolution financière (`FinanceSimulateurOfficiel`), des seuils,
+des poids, des critères. Les observations de l'intervalle sont **les mêmes**
+`ResultatFinancierSimule` que ceux dont `BilanFinancierSimule.depuis` fait la
+somme, et seuls les paris **déterminés** y entrent (un indéterminé est hors
+mises, donc hors ROI). Aucun test affaibli : les 9 tests RO-01 → RO-09 restent
+inchangés et verts.
+
+`[MESURÉ]` **Obligation §E n° 9 — E10-L3-19 : CLOSE.** Restent **5**
+obligations du §E : n° 10 (E10-NR-02), 13 (E10-NR-07), 14 (E10-NR-09),
+15 (E10-NR-10), 17 (E10-NR-15).

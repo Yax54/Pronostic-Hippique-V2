@@ -26,6 +26,11 @@ import '../utils/date_utils.dart' show dateDansPeriodeStable, debutJour, finJour
 import 'chaine_financiere_officielle.dart'
     show entreeOfficielleServiable, obtenirResultatOfficiel;
 import 'finance_simulateur_officiel.dart';
+// ★ É10 / E10-L3-19 — INTERVALLE DE CONFIANCE DU ROI OFFICIEL (PC-11).
+//   Le module est PUR (aucune lecture, aucune écriture, aucune horloge) et
+//   porte DÉJÀ la graine fixe, le nombre de rééchantillonnages et le refus
+//   sous l'effectif minimal. On ne réécrit ni le tirage, ni les quantiles.
+import 'laboratoire/outils_statistiques_pc11.dart';
 import 'ia_memory_service.dart';
 import 'ia_memory_models.dart';
 import 'resultat_officiel_repository.dart';
@@ -34,7 +39,20 @@ import 'resultat_officiel_repository.dart';
 class RoiOfficielParGroupe {
   final String label;
   final BilanFinancierSimule bilan;
-  const RoiOfficielParGroupe({required this.label, required this.bilan});
+
+  /// ★ É10 / E10-L3-19 — intervalle de confiance bootstrap du ROI officiel du
+  /// groupe, calculé par le module PC-11.
+  ///
+  /// `null` quand le groupe n'a pas été bâti avec intervalle (ventilation par
+  /// discipline) — jamais un intervalle inventé. Quand il est présent et
+  /// indisponible, il porte son MOTIF et son effectif : le widget l'affiche.
+  final IntervalleConfiance? intervalleRoi;
+
+  const RoiOfficielParGroupe({
+    required this.label,
+    required this.bilan,
+    this.intervalleRoi,
+  });
 }
 
 /// Compte rendu d'une récupération de rapports officiels demandée par
@@ -68,6 +86,35 @@ String libelleRoiOfficiel(BilanFinancierSimule b) {
 String libelleNetOfficiel(BilanFinancierSimule b) => b.nbDetermines == 0
     ? 'indéterminé'
     : '${b.resultatNet >= 0 ? '+' : ''}${b.resultatNet.toStringAsFixed(2)} €';
+
+/// Mise en forme d'un RAPPORT (0,90 = +90 %) — virgule signée, 1 décimale.
+///
+/// ⚠️ Ce n'est pas un calcul statistique : les bornes sont DÉJÀ calculées par
+///    PC-11. Ici on ne fait que multiplier par 100 pour l'affichage et choisir
+///    le signe, exactement comme [libelleRoiOfficiel] le fait pour le ROI.
+String _libelleRapportRoi(double rapport) {
+  final p = rapport * 100.0;
+  return '${p >= 0 ? '+' : ''}${p.toStringAsFixed(1)}%';
+}
+
+/// ★ É10 / E10-L3-19 — libellé de l'intervalle de confiance du ROI officiel.
+///
+/// Le widget ne calcule RIEN : bornes, niveau, effectif et motif sont lus dans
+/// l'`IntervalleConfiance` rendu par le service.
+///
+/// Une indisponibilité est DITE (motif + effectif) : un intervalle absent ne
+/// doit jamais être laissé vide, où il se lirait comme « pas d'incertitude ».
+String libelleIntervalleRoiOfficiel(IntervalleConfiance ic) {
+  if (!ic.estDisponible) {
+    final String motif = ic.motifIndisponibilite == kMotifEffectifInsuffisant
+        ? 'effectif insuffisant'
+        : ic.motifIndisponibilite ?? kMotifAucuneObservation;
+    return 'IC indisponible — $motif (${ic.effectif} pari(s) chiffré(s))';
+  }
+  final String niveau = (ic.niveau * 100).round().toStringAsFixed(0);
+  return 'IC $niveau % : [${_libelleRapportRoi(ic.borneBasse!)} ; '
+      '${_libelleRapportRoi(ic.borneHaute!)}] · ${ic.effectif} paris';
+}
 
 const String kMentionRoiOfficiel =
     "ROI aux rapports officiels : pour chaque pari conseillé, 1 € (1 € + 1 € "
@@ -338,6 +385,61 @@ class RoiValueService {
   BilanFinancierSimule bilanOfficiel(RoiValueFilters filters) =>
       BilanFinancierSimule.depuis(parisOfficiels(filters));
 
+  // ════════════════════════════════════════════════════════════════════════════
+  //  ★ É10 / E10-L3-19 — INTERVALLE DE CONFIANCE DU ROI OFFICIEL
+  //
+  //  ── CE QUI EST INTERVALLÉ, AU SENS STRICT ────────────────────────────────
+  //  Le ROI officiel est un RAPPORT DE SOMMES :
+  //      ROI = Σ résultat net / Σ mises engagées × 100
+  //  (`BilanFinancierSimule.roi`). L'intervalle est donc le bootstrap de CE
+  //  rapport : on rééchantillonne conjointement chaque `resultatNet` et SA
+  //  mise, puis on recalcule le rapport des sommes. Substituer une moyenne de
+  //  rendements individuels changerait la définition dès que les mises
+  //  diffèrent (un Gagnant+Placé mise 2 €, les autres 1 €).
+  //
+  //  ── CE QUI N'EST PAS CHANGÉ ─────────────────────────────────────────────
+  //  Aucun montant, aucune mise, aucun gain, aucune résolution financière : les
+  //  observations sont lues dans `parisOfficiels`, exactement celles dont
+  //  `BilanFinancierSimule.depuis` fait la somme. Seuls les paris DÉTERMINÉS
+  //  entrent (un indéterminé n'est ni gagné ni perdu : il est hors mises).
+  //
+  //  ── POURQUOI PAS WILSON ─────────────────────────────────────────────────
+  //  `intervalleWilson` porte sur une PROPORTION (succès / effectif) et son
+  //  en-tête dit explicitement qu'il ne s'applique pas à un ROI. Le ROI n'est
+  //  pas une proportion : c'est un rapport de montants, possiblement très
+  //  asymétrique (beaucoup de −1 €, quelques gros dividendes). D'où le
+  //  bootstrap par quantiles empiriques, déjà retenu par PC-11.
+  // ════════════════════════════════════════════════════════════════════════════
+
+  /// Intervalle de confiance bootstrap du ROI officiel d'un ensemble de paris.
+  ///
+  /// `numerateurs[i]` = `resultatNet` du pari i, `denominateurs[i]` = SA mise.
+  /// L'appariement est structurel : les deux listes sont construites dans la
+  /// même boucle, dans le même ordre.
+  ///
+  /// La `moyenne` de l'intervalle rendu est le RAPPORT (0,90 = +90 %), pas un
+  /// pourcentage : le facteur 100 reste l'affichage.
+  IntervalleConfiance intervalleRoiOfficielDepuis(
+      List<ResultatFinancierSimule> paris) {
+    final numerateurs = <double>[];
+    final denominateurs = <double>[];
+    for (final p in paris) {
+      if (!p.estDetermine) continue; // hors mises, hors ROI
+      final net = p.resultatNet;
+      if (net == null || p.mise <= 0.0) continue;
+      numerateurs.add(net);
+      denominateurs.add(p.mise);
+    }
+    return intervalleConfianceRapportDeSommes(
+      numerateurs: numerateurs,
+      denominateurs: denominateurs,
+    );
+  }
+
+  /// Intervalle de confiance bootstrap du ROI officiel du périmètre filtré.
+  IntervalleConfiance intervalleRoiOfficiel(RoiValueFilters filters) =>
+      intervalleRoiOfficielDepuis(parisOfficiels(filters));
+
   List<RoiOfficielParGroupe> bilanOfficielParDiscipline(RoiValueFilters base) =>
       [
         for (final d in const ['Plat', 'Trot', 'Obstacle'])
@@ -347,14 +449,26 @@ class RoiValueService {
           ),
       ];
 
+  /// Bilan officiel PAR TYPE DE PARI, avec l'intervalle de confiance du ROI.
+  ///
+  /// Le bilan est construit sur les MÊMES paris que l'intervalle : une seule
+  /// liste, donc aucune divergence possible entre le ROI affiché et la
+  /// grandeur dont on donne les bornes.
   List<RoiOfficielParGroupe> bilanOfficielParTypePari(RoiValueFilters base) => [
         for (final t in kTypesPariRoi)
-          RoiOfficielParGroupe(
-            label: t,
-            bilan: bilanOfficiel(
-                base.copyWith(typePari: t, discipline: 'Toutes')),
-          ),
+          _groupeAvecIntervalleRoi(
+              t, base.copyWith(typePari: t, discipline: 'Toutes')),
       ];
+
+  RoiOfficielParGroupe _groupeAvecIntervalleRoi(
+      String label, RoiValueFilters filters) {
+    final paris = parisOfficiels(filters);
+    return RoiOfficielParGroupe(
+      label: label,
+      bilan: BilanFinancierSimule.depuis(paris),
+      intervalleRoi: intervalleRoiOfficielDepuis(paris),
+    );
+  }
 
   /// Clés des courses du périmètre sans résultat officiel servable.
   List<String> coursesSansRapportOfficiel(RoiValueFilters filters) {
