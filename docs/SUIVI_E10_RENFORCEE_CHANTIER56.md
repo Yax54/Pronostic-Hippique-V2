@@ -2127,3 +2127,87 @@ obligations du §E : n° 6, 7, 9, 10, 13, 14, 15, 17.
 
 `[DÉCLARÉ]` **Premier travail restant à la reprise** : **obligation §E n° 6 —
 E10-L2-10 « Comptage des `IaPronostic` »**.
+
+
+---
+
+## G.31 — E10-L2-09 : clôture de la procédure 3× et vérification des DEUX observations
+
+### A. Répétition 3× de W.1 à W.6 — COMPLÈTE
+
+`[MESURÉ]` Trois exécutions consécutives de
+`flutter test test/e10_l2_09_unicite_apprentissage_test.dart` :
+
+| Exécution | Verdict | Journal de preuve conservé |
+|---|---|---|
+| 1 (`15:56`) | `00:08 +6: All tests passed!` | `journaux/preuves_e10_l2_09_w_execution1.txt` |
+| 2 (`16:01`) | `00:08 +6: All tests passed!` | `journaux/preuves_e10_l2_09_w_execution2.txt` |
+| 3 (`16:01`) | `00:08 +6: All tests passed!` | `journaux/preuves_e10_l2_09_w_execution3.txt` |
+
+`[MESURÉ]` Les mesures sont **identiques au chiffre près** d'une exécution à
+l'autre : `W.2 ecart maximal des 19 poids = 0.0`,
+`contrefactuel = 0.03859671692264338`, `W.4 mouvements criteres=0.001313596706205289
+confiance=0.00032839917655136386 reussite=0.0016419958827565972`,
+`W.4 somme des 3 indices = 0.9999999999999999`. Aucune variabilité.
+
+`[MESURÉ]` Le journal des **851 tests d'audit** est conservé dans le dispositif
+de preuves : `journaux/preuves_e10_l2_09_audit_851_resultats.txt`
+(2 327 934 octets, verdict `03:01 +851: All tests passed!`). Les 4 journaux sont
+des pièces de chantier, pas des journaux applicatifs ; 0 secret, 0 donnée
+personnelle.
+
+### B. Observation 1 — la casse de `criterePourLabel` : AUCUN consommateur actif
+
+`[MESURÉ]` `grep -rn "criterePourLabel" lib/` → **2 occurrences**, toutes deux
+non exécutables par un consommateur :
+- `lib/services/ia_memory_models.dart:2295` — la **définition** ;
+- `lib/services/ia_memory_service.dart:7414` — un **commentaire** (bloc retiré).
+
+`[MESURÉ]` `grep -rn "scorePerformanceLabel" lib/` → même résultat :
+définition l.2216 + commentaire l.7415. **Zéro appel** dans `lib/`.
+
+`[DÉMONTRÉ]` L'anomalie de casse (`'progression'` en minuscule contre le label
+`'📈 Progression'` capitalisé) n'a **aucun effet hors du bloc gradient
+supprimé** : son unique consommateur était ce bloc. **Aucune correction
+introduite** — une correction serait un code mort supplémentaire, et la
+suppression des deux méthodes n'est pas autorisée.
+
+### C. Observation 2 — le seuil 80,0 → 78,95 de W.5 n'est PAS un seuil D4
+
+`[MESURÉ]` Le seuil observé est `SeuilsConfianceAdaptatifs.seuilSimpleGagnant`
+(`lib/services/ia_memory_models.dart:2515`, défaut 80, bornes
+`clamp(65.0, 92.0)` l.2578), déplacé par
+`_seuils.ajusterSeuil(type, delta)` — **un seul site d'appel dans `lib/`** :
+`lib/services/ia_memory_service.dart:7508`. Δ = −1,05 pour un taux 100 % contre
+une cible 30 % (`lr 0,015`), donc 80,0 → 78,95 : arithmétique du mécanisme
+**inchangé** depuis l'origine.
+
+`[MESURÉ]` **Les sept seuils probabilistes D4 sont des `const double`**
+(`lib/services/recherche/seuils_decisionnels_d4.dart` :
+`kD4SimpleGagnantProba = 0.30`, `kD4CoteSimpleGagnantMax = 8.0`,
+`kD4GagnantPlaceProbaGagnant = 0.30`, `kD4GagnantPlaceProbaPlace = 0.35`,
+`kD4SimplePlaceProba = 0.50`, `kD4CoupleGagnantProba = 0.35`,
+`kD4CouplePlaceProba = 0.45`, `kD4TierceProba = 0.40`, `kD4QuarteProba = null`).
+Une constante de compilation **ne peut pas** être déplacée par un apprentissage.
+
+`[MESURÉ]` Le module D4 déclare lui-même (l.17-19) « il ne modifie NI
+`SeuilsConfianceAdaptatifs`, NI `cascadeRecommandation`, NI aucun seuil
+existant ». Vérifié par comptage : `grep -c "SeuilsConfianceAdaptatifs"`
+dans ce fichier → **1 occurrence**, qui est **une ligne de commentaire**
+(l.17). Zéro référence exécutable.
+
+`[DÉMONTRÉ]` Les deux échelles sont **disjointes** : 80,0 → 78,95 est un score
+affiché 0-100 ; D4 décide sur des probabilités 0-1 (`P_SG ≥ 0.30`). La
+variation observée en W.5 ne touche donc **aucun seuil D4**.
+
+`[MESURÉ]` Elle ne réintroduit pas davantage un « ajustement adaptatif
+supprimé » : c'est le mécanisme adaptatif **légitime** de
+`SeuilsConfianceAdaptatifs` (cible + `lr = 0.015`), présent dans le code et
+visé par l'arbitrage du `DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md`
+§5 (durci par `kSeuilsD4Actifs = true`, l.129), qui porte sur le **remplacement
+de la variable de décision** par la probabilité recalée et sur le **retrait du
+±2 quand le seuil devient la cible**. Le seuil adaptatif n'a pas été supprimé
+par un arbitrage antérieur ; **aucun seuil validé n'a été modifié**.
+
+`[DÉCLARÉ]` Conclusion : **aucune anomalie réelle** dans les deux observations ;
+aucune ligne de production touchée. E10-L2-09 reste **CLOSE**.
