@@ -99,6 +99,7 @@ class ProbabilitesDecisionnelles {
     required this.tierce,
     this.motifIndisponibilite,
     this.coteGagnant,
+    this.distributionVictoire = const <String, double>{},
   });
 
   /// Toutes les probabilités et les sélections sont ABSENTES : le champ était
@@ -151,6 +152,29 @@ class ProbabilitesDecisionnelles {
   /// La cote du gagnant IA, quand elle est exploitable. `null` interdit le
   /// Simple Gagnant (D4 ne tranche pas sans cote).
   final double? coteGagnant;
+
+  /// ★ AFFICHAGE UNIFIÉ DES PROBABILITÉS (§5 de la consigne) — la distribution
+  ///   de victoire QUI A PRODUIT ces probabilités, telle que
+  ///   `probabilitesVictoireEchelle` l'a rendue (somme 1).
+  ///
+  /// ⚠️ CHAMP ADDITIF, avec valeur par défaut VIDE : aucun appelant existant
+  ///    n'a besoin de le renseigner, et un objet construit sans lui garde
+  ///    exactement le comportement d'avant. Le producteur
+  ///    `probabilitesDecisionnelles` le renseigne désormais.
+  ///
+  /// ── POURQUOI IL EST PUBLIÉ ICI, ET PAS RECALCULÉ AILLEURS ────────────────
+  ///
+  /// La probabilité de réussite COMPLÈTE d'un pari (Couplé, Tiercé, Quarté+…)
+  /// exige la distribution ENTIÈRE, pas seulement les cinq probabilités déjà
+  /// recalées. Sans ce champ, chaque écran aurait dû RECONSTRUIRE la
+  /// distribution — donc choisir une échelle de score et un β, exactement ce
+  /// que le §2 ferme (trois échelles, trois β dans le dépôt).
+  ///
+  /// En la publiant ici, la distribution voyage avec les probabilités qu'elle
+  /// a produites : « une probabilité dont on ignore la provenance n'est pas
+  /// décisionnelle ». Un consommateur d'affichage la LIT, il ne la fabrique
+  /// jamais.
+  final Map<String, double> distributionVictoire;
 
   final MotifIndisponibiliteDecision? motifIndisponibilite;
 
@@ -352,6 +376,10 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     couplePlace: top2,
     tierce: top3,
     coteGagnant: gagnant == null ? null : coteDecisionnelle(gagnant),
+    // ★ §5 : la distribution QUI A PRODUIT ces valeurs voyage avec elles. Elle
+    //   n'est pas recalculée par le consommateur — elle est publiée ici, une
+    //   seule fois, par le producteur unique.
+    distributionVictoire: distribution,
   );
 }
 

@@ -1171,3 +1171,68 @@ Le bilan consolidé passe donc de `64 / 10 / 7 / 6 / 0` à :
 `[MESURÉ]` Contrôle : 65 + 9 + 7 + 6 + 0 = **87**. ✓
 
 **Fin du §F.**
+
+---
+
+## §G — JALON PARTIEL « AFFICHAGE UNIFIÉ DES PROBABILITÉS » (consigne 23 §3-§16)
+
+### G.1 — Ce qui est FAIT et prouvé dans ce jalon
+
+`[MESURÉ]` Deux modules purs créés, `flutter analyze lib/services/recherche/` →
+« No issues found! ».
+
+| Fichier | Rôle | Statut |
+|---|---|---|
+| `lib/services/recherche/reussite_pari_complet.dart` | §5 — probabilité de réussite **complète** par type (`ReussitePari`, `reussiteCompleteDuPari`, `profondeurSelectionPourType`, `definitionEvenementPourType`) | CRÉÉ, analyse propre |
+| `lib/services/recherche/probabilites_par_cheval.dart` | §7 — `Victoire` / `Placement` calibrés par cheval (`DistributionParCheval`, `probabilitesParCheval`) | CRÉÉ, analyse propre |
+| `lib/services/recherche/raccordement_seuils_d4.dart` | champ **additif** `distributionVictoire` (défaut `const {}`) sur `ProbabilitesDecisionnelles`, publié par le producteur unique | MODIFIÉ, additif |
+
+`[DÉMONTRÉ]` Aucun écran ne reconstruit la distribution de victoire : elle est
+publiée par `probabilitesDecisionnelles(...)`, donc aucune échelle ni β n'est
+rechoisi par un consommateur (§2 fermé).
+
+`[MESURÉ]` Garde R-13.1 respectée par construction : les deux nouveaux modules
+n'importent **ni** `recalibration_dynamique.dart` **ni**
+`calibration_probabilites.dart` (seuls `probabilites_pari_ia.dart`,
+`probabilites_par_cheval` → `probabilites_pari_ia` +
+`raccordement_seuils_d4`, `probabilites_paris_complexes`).
+
+`[MESURÉ]` §11 cohérence placement ≥ victoire vérifiée **avant** d'écrire le
+module, sur 49 750 cas + 2 000 champs aléatoires + références 8 partants /
+5 partants : **0 violation**. Aucune correction numérique n'a été nécessaire.
+
+### G.2 — Ce qui N'EST PAS fait (obligations restantes, inchangées)
+
+`[MESURÉ]` Le présent jalon est **incomplet** au sens du §22 (« ne jamais
+déclarer une étape terminée si ses preuves ou raccordements restent
+incomplets »). Restent :
+
+1. **Composant d'affichage commun** (ligne `Réussite du pari : XX,X %` +
+   bouton `Détails IA ⌄` + panneau 4 colonnes
+   `Cheval | Score IA (pts, neutre) | Victoire (% vert) | Placement (% bleu)`) — **NON ÉCRIT**.
+2. **Raccordement des consommateurs réels** (§3) — **AUCUN raccordement effectué**.
+   Surface recensée : 8 sites `LigneDoubleCompacte`/`BlocDoublePronostic`
+   (`best_bet_screen.dart:2689/3044`, `conseils_screen.dart:1741`,
+   `course_detail_screen.dart:432`, `programme_screen.dart:671`,
+   `races_screen.dart:885`, `home_screen.dart:1782`,
+   `bet_bottom_sheet.dart:955`) + `mes_paris_screen.dart`,
+   `paris_detail_screen.dart`, `ia_calendrier_tab.dart`.
+3. **Fenêtres dynamiques §8** (`Victoire` / `Placement` cliquables, réutilisation
+   de `FenetreExplicationAura` / `_Entete` croix rouge) — **NON ÉCRIT**.
+4. **Persistance additive T0** (§13-§14) : `IaPronostic` + `toJson`/`fromJson`
+   conditionnels + `enregistrerPronostic` + `enregistrerPronosticsBatch` — **NON ÉCRIT**.
+   Verrous 26/28 clés à respecter (motif conditionnel `if (x != null)`).
+5. **Tests permanents §16** — **NON ÉCRITS** pour les deux nouveaux modules.
+6. **16 obligations du §E** — **INCHANGÉES**.
+7. **Garde Σ 19 poids bruts = 1,26** — **NON ÉCRITE**.
+8. **BLOC 2 restant** (stats par discipline, Backtesting, raccordement
+   `diagnostiquerDecisionD4`) — **INCHANGÉ**.
+9. **É11 / É12 / sauvegardes finales** — **NON FAITS**.
+10. `best_bet_screen.dart:2573` affiche encore `_metric('Score', '${score.round()}', …)`
+    **sans l'unité `pts`** — anomalie connue, **non corrigée**.
+
+### G.3 — Point de reprise exact
+
+Reprendre par : écrire le composant commun, le raccorder aux 8 sites recensés
+(sans Détails IA sur la ligne IA + PMU, sans toucher `ArriveReelleWidget`),
+puis la persistance additive T0, puis les tests §16.
