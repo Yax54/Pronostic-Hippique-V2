@@ -20,6 +20,11 @@ import '../widgets/ia/ia_speech_widget.dart'; // ★ v9.85
 //   auras et leurs explications. Vue ADDITIONNELLE adossée aux états
 //   conservés `c56_*` ; le pronostic historique ci-dessus reste inchangé.
 import '../widgets/ia/bloc_double_pronostic.dart';
+// ★ BLOC 2 / §5.3 — CONSOMMATEUR DE PRODUCTION du diagnostic décisionnel D4.
+//   Avant lui, `diagnostiquerDecisionD4()` n'était atteint que par son propre
+//   test : mesuré, 1 occurrence dans `test/`, 0 dans `lib/`. Un diagnostic que
+//   personne ne lit ne documente aucune décision.
+import '../widgets/ia/panneau_diagnostic_decisionnel_d4.dart';
 import '../services/cote_tracker_service.dart'; // ★ v9.97
 import '../services/outsider_service.dart';      // ★ v9.92
 // ★ R21 §ELO — indicateur « ELO en progression » (source unique : la liste
@@ -433,6 +438,22 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           course: widget.course,
           reunion: widget.reunion,
           nombreAffiche: 5, // ★ §7 : la fiche course affiche un TOP5
+        ),
+        const SizedBox(height: 12),
+        // ★ BLOC 2 / §5.3 — DIAGNOSTIC DÉCISIONNEL D4, RACCORDÉ.
+        //
+        //   Le classement transmis est CELUI DE LA CASCADE pour cette fiche :
+        //   `_pronostic.top5` provient de `IaPronosticEngine.genererPronostic`
+        //   → `analyserCourse`, donc du score brut V6 de l'instant. Publier le
+        //   diagnostic sur `course.partantsParRangIA` décrirait une décision
+        //   qui n'a pas eu lieu.
+        //
+        //   ⚠️ Ce panneau ne décide rien et n'écrit rien : il RAPporte ce que
+        //      D4 a vu, comparé et retenu, avec la provenance de la table qui
+        //      a produit les probabilités.
+        PanneauDiagnosticDecisionnelD4(
+          course: widget.course,
+          scoresClasses: _pronostic.top5,
         ),
         const SizedBox(height: 12),
         // Tous les partants classés par IA

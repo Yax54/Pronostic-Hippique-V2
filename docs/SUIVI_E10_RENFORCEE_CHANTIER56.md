@@ -3137,3 +3137,91 @@ widgets publics inexistants a été supprimé (`test/e10_g44_home_screen_deborde
 La contre-épreuve retenue est celle du **harnais existant de bout en bout**, qui mesure les deux
 surfaces réelles : elle est plus faible sur l'isolement des widgets, mais elle est **honnête** et
 elle passe par le point d'entrée de production.
+
+---
+
+## G.45 — LE DIAGNOSTIC DÉCISIONNEL D4 A UN CONSOMMATEUR DE PRODUCTION (BLOC 2, §5.3)
+
+`[MESURÉ]` **Défaut constaté, avant toute écriture.** `diagnostiquerDecisionD4()` était défini dans
+`lib/services/diagnostic_decisionnel_d4.dart` (l.197) et n'était atteint que par son propre test.
+Comptage par expression régulière sur `lib/` et `test/` : **1 occurrence hors définition, dans
+`test/diagnostic_decisionnel_d4_test.dart` ; 0 dans `lib/`**. Un diagnostic que personne ne lit ne
+documente aucune décision : c'était un module sans consommateur réel, exactement ce que la règle
+« aucun module sans consommateur réel » interdit de laisser subsister.
+
+### Ce qui a été écrit
+
+| Fichier | Nature | Contenu |
+|---|---|---|
+| `lib/widgets/ia/panneau_diagnostic_decisionnel_d4.dart` | **créé**, 13 801 o | `PanneauDiagnosticDecisionnelD4({required course, scoresClasses, seuils, ouvertParDefaut = false})`. Le consommateur de production |
+| `lib/screens/course_detail_screen.dart` | **modifié**, 2 éditions | import du panneau + montage dans `_buildTabIA()`, juste après `BlocDoublePronostic`, avec `scoresClasses: _pronostic.top5` |
+| `test/e10_g45_diagnostic_d4_raccordement_test.dart` | **créé**, 23 624 o | **13 contre-épreuves** A.1→E.5 |
+
+`[DÉMONTRÉ]` **Le panneau RAPPORTE, il ne décide pas.** Son en-tête de 33 lignes énumère ce qu'il
+publie (①décision ②origine ③motif ④grandeurs comparées ⑤état de distribution ⑥provenance) et ce
+qu'il ne fait pas : il n'appelle pas `cascadeRecommandation(`, n'importe ni `recalibration_dynamique.dart`
+ni `calibration_probabilites.dart`, ne lit aucune horloge dans son corps de calcul, n'écrit rien.
+Il ne recalcule aucune probabilité : il lit ce que `diagnostiquerDecisionD4()` a produit.
+
+`[DÉMONTRÉ]` **Un seul calcul, à la construction.** `_diag` est affecté en `initState` par
+`_calculer()`. Recalculer à chaque `build` reproduirait le coût que le §11 demande de mesurer sans
+rien apporter : les paramètres de l'instant ne changent pas entre deux reconstructions de la même
+fiche.
+
+`[DÉMONTRÉ]` **Le classement transmis est celui de la cascade, pas un classement reconstruit.**
+`scoresClasses: _pronostic.top5` — `_pronostic` provient de `IaPronosticEngine.genererPronostic`
+→ `analyserCourse`, donc du score brut V6 de l'instant. Publier le diagnostic sur
+`course.partantsParRangIA` aurait décrit une décision qui n'a pas eu lieu. Le paramètre reste
+optionnel (`scoresClasses ?? widget.course.partantsParRangIA`) pour les appelants de test.
+
+`[DÉMONTRÉ]` **Les trois origines sont publiées avec trois libellés distincts**, jamais confondus :
+`D4 a statué : décision CONFIRMÉE` / `D4 a statué : ABSTENTION motivée` / `D4 INDISPONIBLE —
+décision historique conservée` / `hors périmètre D4 — décision historique conservée`. Le motif est
+toujours affiché. Les sept états de `EtatDistributionD4` ont chacun un libellé propre, y compris
+`hors PÉRIMÈTRE D4 — Quarté+ / Quinté+` et `DÉSACTIVÉE — seuils D4 inactifs`. La provenance publie
+`origine` de la table §8.4, `motifProvenance`, **β** et **γ** tels quels, et l'état des seuils.
+
+### Deux erreurs de compilation, une seule cause racine
+
+| Erreur exacte | Cause réelle | Correction |
+|---|---|---|
+| `error • Target of URI doesn't exist: '../../services/arbitrage_decisionnel_d4.dart' • panneau_diagnostic_decisionnel_d4.dart:44:8 • uri_does_not_exist` | `arbitrage_decisionnel_d4.dart` est sous `lib/services/recherche/`, pas `lib/services/` | import → `recherche/arbitrage_decisionnel_d4.dart` |
+| `error • The final variable 'libelle' can't be read because it's potentially unassigned at this point • panneau_diagnostic_decisionnel_d4.dart:216:32 • read_potentially_unassigned_final` | `final String libelle;` affecté dans un `switch` sans `default` : l'analyseur ne prouve pas l'affectation | `final String libelle;` → `String libelle;` |
+| `Error when reading 'lib/services/arbitrage_decisionnel_d4.dart': No such file or directory` + 3 × `Undefined name 'OrigineArbitrageD4'` (test l.277/363/408) | **même cause racine** : mauvais chemin d'import dans le harnais | import du test → `package:pronostic_hippique/services/recherche/arbitrage_decisionnel_d4.dart` |
+
+`[MESURÉ]` `flutter analyze lib/widgets/ia/panneau_diagnostic_decisionnel_d4.dart lib/screens/course_detail_screen.dart`
+→ **`No issues found!`** après correction. Aucune erreur n'a été laissée, aucune neutralisée.
+
+### Les 13 contre-épreuves et leurs sorties réelles
+
+| # | Ce qui est démontré | Sortie mesurée |
+|---|---|---|
+| **A.1** | Un appelant de production existe dans `lib/` (comptage `appels − déclarations`) | `appelants de production : [lib/widgets/ia/panneau_diagnostic_decisionnel_d4.dart ×1]` — **avant : 0** |
+| **A.2** | La fiche course importe et monte le panneau, et lui transmet `_pronostic.top5` | source de `course_detail_screen.dart` vérifiée |
+| **A.3** | Le panneau est **réellement construit** dans l'arbre, pas seulement importé | `25 textes rendus`, titre `⚖️ Diagnostic décisionnel D4` atteint |
+| **B.1** | La probabilité et le seuil affichés sont **ceux du moteur** | `P=18.61 % seuil=35.00 %` — identiques à `d.probabiliteComparee` / `d.seuilApplique` |
+| **B.2** | CONFIRMATION et ABSTENTION ne produisent pas le même libellé | `confirmée → (D4 a statué : décision CONFIRMÉE)` \| `abstention → (D4 a statué : ABSTENTION motivée)` |
+| **C.1** | D4 indisponible : nommé, état nommé, **jamais** le mot « ABSTENTION » | `(D4 INDISPONIBLE — décision historique conservée)` + `effectif INSUFFISANT` |
+| **C.2** | Quarté+ correctement classé hors périmètre | `historique=Quarté+ origine=horsPerimetreD4` |
+| **D.1** | Provenance rendue mot pour mot | `origine=initiale_fable β=0.0871 γ=1.018 motif=aucun magasin : table livrée de Fable` |
+| **E.1** | Aucun fichier `lib/screens/` ou `lib/widgets/` n'appelle `probabilitesDecisionnelles(` | **R-6.7 tenue** |
+| **E.2** | La liste R-13.1 des importateurs de `recalibration_dynamique.dart` est inchangée (4 fichiers exactement) | **R-13.1 tenue** |
+| **E.3** | Aucun écran n'appelle `cascadeRecommandation(` nue | **R-6.6 tenue** |
+| **E.4** | Le panneau n'importe ni recalibration ni calibration brute — avec témoin `src.length > 2000` pour que l'assertion ne soit pas vide | tenue |
+| **E.5** | Ni horloge, ni écriture financière dans le panneau | tenue |
+
+`[MESURÉ]` **Suites exécutées :**
+- `flutter test test/e10_g45_diagnostic_d4_raccordement_test.dart` → **`+13: All tests passed!`**, `EXIT=0`.
+- `flutter test test/diagnostic_decisionnel_d4_test.dart test/recherche/raccordement_decisionnel_d4_test.dart test/r1_lecture_seule_test.dart test/l2_2_detail_l0_test.dart test/a6_exaequo_affichage_test.dart` → **`+70: All tests passed!`**, `EXIT=0`. Aucune régression sur les 5 gardes touchées par le montage.
+
+`[DÉMONTRÉ]` **Aucune garde structurelle n'a été cassée par le raccordement** : les cinq
+contre-épreuves E.1→E.5 le mesurent dans le harnais lui-même, et les cinq suites de non-régression
+le confirment de l'extérieur. Le harnais `_pomper` pompe 6 × 20 ms et **n'utilise jamais
+`pumpAndSettle`** (le `Timer.periodic(30 s)` de l'écran ne se stabilise jamais). Le helper
+`_sansCommentaires` préserve les littéraux de chaîne : les assertions de pureté ne peuvent pas être
+satisfaites par un commentaire.
+
+`[DÉCLARÉ]` **§5.3 est clos.** Aucune décision, aucun seuil, aucun poids, aucune formule, aucun
+mécanisme protégé n'a été modifié. Le panneau n'ajoute aucun point d'injection en production : il
+prend ses paramètres en lecture. Aucun test affaibli, aucune assertion retirée, aucun `dart format`.
+Le BLOC 3 n'est pas commencé.
