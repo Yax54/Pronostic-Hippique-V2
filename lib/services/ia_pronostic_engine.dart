@@ -2406,11 +2406,12 @@ class IaPronosticEngine {
     ZtCourse course,
     List<ZtPartant> sorted,
   ) {
-    // ★ §2/§3 — chemin décisionnel UNIQUE. `sorted` est déjà le classement
-    //   officiel : `deciderOuLire` lit la décision persistée à T0 quand elle
-    //   existe, et ne décide à l'instant (avec les paramètres de l'instant,
-    //   donc par le contexte D4 réel) que dans le cas contraire.
-    return deciderOuLire(course: course).recommandation;
+    // ★ §2/§3 — chemin décisionnel UNIQUE. `sorted` est le classement que le
+    //   producteur VIENT de calculer : il est transmis explicitement pour que
+    //   la décision porte sur les mêmes scores que le reste du pronostic.
+    //   `deciderOuLire` lit la fiche T0 si elle existe, et ne décide à
+    //   l'instant (contexte D4 réel) que dans le cas contraire.
+    return deciderOuLire(course: course, scores: sorted).recommandation;
   }
 
   static String _genererAnalyseTextuelle(

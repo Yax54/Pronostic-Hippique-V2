@@ -126,21 +126,33 @@ void main() {
   // ───────────────────────────────────────────────────────────────────────
   // G1 — délégation réelle
   // ───────────────────────────────────────────────────────────────────────
-  test('G1 — les neuf sites délèguent réellement à cascadeRecommandation()',
-      () {
+  test('G1 — les dix sites passent par un POINT D\'ENTRÉE DÉCISIONNEL réel '
+      '(et non par la cascade nue)', () {
     final manquants = <String>[];
+    final contournements = <String>[];
     final mesures = <String>[];
 
     for (final chemin in kSites.keys) {
       final f = File(chemin);
       expect(f.existsSync(), isTrue, reason: 'fichier introuvable : $chemin');
-      final appels = _appels(_sansCommentaires(f.readAsStringSync()));
-      mesures.add('${appels.length}  $chemin');
-      if (appels.isEmpty) manquants.add(chemin);
+      final src = _sansCommentaires(f.readAsStringSync());
+
+      final emploie = _emploiePointEntree(src);
+      // ⚠️ CONTOURNEMENT : appeler la cascade NUE depuis un consommateur
+      //    reviendrait à décider SANS le contexte D4 de l'instant — donc à
+      //    court-circuiter le §2 de l'arbitrage, tout en « appelant la
+      //    cascade ». C'est exactement ce qu'une garde nominale laisserait
+      //    passer : on mesure donc les DEUX propriétés.
+      final nues = _compte(src, 'cascadeRecommandation(');
+
+      mesures.add('${emploie ? "OK    " : "MANQUE"} '
+          '${nues == 0 ? "sans-cascade-nue" : "CASCADE-NUE×$nues"}  $chemin');
+      if (!emploie) manquants.add(chemin);
+      if (nues > 0) contournements.add('$chemin (×$nues)');
     }
 
     // ignore: avoid_print
-    print('─── MESURE G1 (appels RÉELS, commentaires exclus) ──────────');
+    print('─── MESURE G1 (points d\'entrée décisionnels réels) ────────');
     for (final m in mesures) {
       // ignore: avoid_print
       print('  $m');
@@ -149,17 +161,32 @@ void main() {
     print('─────────────────────────────────────────────────────────────');
 
     expect(manquants, isEmpty,
-        reason: 'Chaque consommateur doit déléguer : une copie locale est ce '
-            'qui a produit les barèmes concurrents (BL1-A02/A08/A14).');
+        reason: 'Chaque consommateur doit passer par le chemin décisionnel : '
+            'une décision autonome locale est ce qui a produit les barèmes '
+            'concurrents (BL1-A02/A08/A14), et désormais aussi ce qui '
+            'ignorerait le contexte D4 (§2).');
+    expect(contournements, isEmpty,
+        reason: 'Ces sites appellent ENCORE la cascade nue : ils décideraient '
+            'sans le contexte de l\'instant — $contournements');
 
-    // `data_refresh_service` porte DEUX sites réels : l'ISOLATE et le REPLI.
-    // BL1-A03 est précisément l'oubli de la branche Quarté+ dans le repli :
-    // un seul appel signifierait que l'un des deux chemins a été recollé.
-    final dr = _appels(_sansCommentaires(
-        File('lib/services/data_refresh_service.dart').readAsStringSync()));
-    expect(dr.length, 2,
-        reason: 'data_refresh_service doit déléguer dans l\'ISOLATE et dans le '
-            'REPLI (BL1-A03).');
+    // `data_refresh_service` porte DEUX producteurs réels : l'ISOLATE et le
+    // REPLI. BL1-A03 est précisément l'oubli de la branche Quarté+ dans le
+    // repli : un seul appel signifierait que l'un des deux chemins a été
+    // recollé.
+    final drSrc =
+        _sansCommentaires(File('lib/services/data_refresh_service.dart')
+            .readAsStringSync());
+    final enIsolate = _compte(drSrc, 'deciderPariEnIsolate(');
+    final repli = _compte(drSrc, 'deciderPari(');
+    // ignore: avoid_print
+    print('  data_refresh_service : deciderPariEnIsolate×$enIsolate '
+        '(isolate) · deciderPari×$repli (repli, dont 1 dans la variante)');
+    expect(enIsolate, 1,
+        reason: 'le chemin ISOLATE doit employer la variante qui transporte θ '
+            'et la table §8.4 — sans quoi la décision de l\'isolate reposerait '
+            'sur l\'a priori');
+    expect(repli, greaterThanOrEqualTo(1),
+        reason: 'le chemin de REPLI doit décider aussi (BL1-A03)');
   });
 
   // ───────────────────────────────────────────────────────────────────────
@@ -172,7 +199,13 @@ void main() {
 
     for (final chemin in kSites.keys) {
       final src = _sansCommentaires(File(chemin).readAsStringSync());
-      final appels = _appels(src);
+      // ★ Les appels du CHEMIN RÉEL : un par point d'entrée employé.
+      final appels = <_Appel>[
+        for (final String point in kPointsEntreeDecision)
+          for (final int i in _occ(src, '$point('))
+            if (_regionAppel(src, i).isNotEmpty)
+              _Appel(_regionAppel(src, i), i),
+      ];
       expect(appels, isNotEmpty,
           reason: 'aucun appel réel dans $chemin — la mesure serait aveugle');
 
@@ -181,32 +214,53 @@ void main() {
         final ou = '$chemin:${_ligneDe(src, a.index)}';
         final locale = <String>[];
 
+        // `course` est TOUJOURS transmis : c'est l'identité de la course dont
+        // dépendent la sélection, l'éligibilité et la clé de persistance.
         if (args['course'] == null) locale.add('course absent');
-        if (args['seuils'] == null) locale.add('seuils absent');
 
-        final sc = _normaliser(args['scoreConf'] ?? '');
-        if (!kScoreConfAdmis.contains(sc)) {
-          locale.add('scoreConf = « ${args['scoreConf']} »');
+        // `seuils` n'existe que sur les PRODUCTEURS (`deciderPari*`). Un
+        // consommateur de LECTURE n'en transmet pas : c'est normal, et c'est
+        // même la preuve qu'il ne décide pas — la lecture T0 ne dépend
+        // d'aucun seuil. On ne l'exige donc que là où il a un sens.
+        final bool estProducteur = a.code.contains('scoreConf');
+        if (estProducteur) {
+          if (args['seuils'] == null) locale.add('seuils absent');
+
+          final sc = _normaliser(args['scoreConf'] ?? '');
+          if (!kScoreConfAdmis.contains(sc)) {
+            locale.add('scoreConf = « ${args['scoreConf']} »');
+          }
+
+          for (final attendu in <(String, int, int)>[
+            ('score2nd', 2, 1),
+            ('score3', 3, 2),
+            ('score4', 4, 3),
+          ]) {
+            final brut = args[attendu.$1];
+            if (brut == null) {
+              locale.add('${attendu.$1} absent');
+              continue;
+            }
+            if (!_estScoreRang(brut, seuil: attendu.$2, index: attendu.$3)) {
+              locale.add('${attendu.$1} = « $brut »');
+            }
+          }
+
+          final ct = _normaliser(args['coteTop'] ?? '');
+          if (!kCoteTopAdmis.contains(ct)) {
+            locale.add('coteTop = « $ct »');
+          }
         }
 
-        for (final attendu in <(String, int, int)>[
-          ('score2nd', 2, 1),
-          ('score3', 3, 2),
-          ('score4', 4, 3),
-        ]) {
-          final brut = args[attendu.$1];
-          if (brut == null) {
-            locale.add('${attendu.$1} absent');
-            continue;
+        // `scores` : un producteur qui vient de calculer SON classement doit le
+        // transmettre. Absent, le repli emploierait `partantsParRangIA` — un
+        // AUTRE classement, donc une autre branche. C'était la régression
+        // MESURÉE du premier raccordement (Couplé Placé contre Gagnant+Placé).
+        if (a.code.contains('deciderOuLire') && args['scores'] != null) {
+          final sl = _normaliser(args['scores']!);
+          if (!sl.contains('sorted') && !sl.contains('partantsClasses')) {
+            locale.add('scores = « ${args['scores']} » (classement non reconnu)');
           }
-          if (!_estScoreRang(brut, seuil: attendu.$2, index: attendu.$3)) {
-            locale.add('${attendu.$1} = « $brut »');
-          }
-        }
-
-        final ct = _normaliser(args['coteTop'] ?? '');
-        if (!kCoteTopAdmis.contains(ct)) {
-          locale.add('coteTop = « ${args['coteTop']} »');
         }
 
         mesures.add('${locale.isEmpty ? "OK     " : "ÉCART  "} $ou'
@@ -362,16 +416,23 @@ void main() {
     print('  comparaisons de score dans _conseilIA : '
         '${comparaisons.isEmpty ? "AUCUNE" : comparaisons}');
     // ignore: avoid_print
-    print('  délégation présente : '
-        '${region.contains("cascadeRecommandation(") ? "OUI" : "NON"}');
+    print('  délégation présente (point d\'entrée) : '
+        '${_emploiePointEntree(region) ? "OUI" : "NON"}');
     // ignore: avoid_print
     print('  longueur de la région mesurée : ${region.length} caractères');
     // ignore: avoid_print
     print('─────────────────────────────────────────────────────────────');
 
-    expect(region, contains('cascadeRecommandation('),
+    // ★ Le getter doit passer par le CHEMIN DÉCISIONNEL RÉEL : la cascade
+    //   NUE ne conviendrait plus, puisqu'elle déciderait sans le contexte D4
+    //   de l'instant (et sans lire la décision persistée à T0).
+    expect(_emploiePointEntree(region), isTrue,
         reason: 'BL3-A26 : ce getter ÉCRIT `typePariConseille` dans '
-            'l\'apprentissage — il doit recevoir la décision commune.');
+            'l\'apprentissage — il doit recevoir la décision commune, par le '
+            'point d\'entrée unique.');
+    expect(region.contains('cascadeRecommandation('), isFalse,
+        reason: 'la cascade NUE doit avoir disparu du getter : elle '
+            'contournerait le contexte décisionnel.');
     expect(comparaisons, isEmpty,
         reason: 'Aucune comparaison de score ne doit subsister : les littéraux '
             '80/75/65/50/35/15 étaient le barème FIGÉ.');
@@ -524,6 +585,33 @@ List<_Appel> _appels(String src) {
   }
   return out;
 }
+
+/// ★ CHEMIN DÉCISIONNEL RÉEL — les points d'entrée que les consommateurs
+/// emploient DEPUIS le raccordement D4 (§2 de l'arbitrage).
+///
+/// Un consommateur ne doit PLUS appeler la cascade nue : il doit passer par
+/// l'un de ces deux points, qui produisent le contexte de l'instant (ou lisent
+/// la décision persistée à T0) avant de décider :
+///
+///   • `deciderOuLire`        → consommateurs d'affichage (lecture T0 d'abord) ;
+///   • `deciderPari`          → producteurs du processus principal ;
+///   • `deciderPariEnIsolate`  → producteurs en isolate (θ + table transportés).
+///
+/// ⚠️ `cascadeRecommandation` reste AUTORISÉE dans un seul fichier :
+///    `decision_d4_course.dart`, qui EST le point d'entrée. Ailleurs, ce serait
+///    un contournement du contexte décisionnel.
+const List<String> kPointsEntreeDecision = <String>[
+  'deciderOuLire',
+  'deciderPari',
+  'deciderPariEnIsolate',
+];
+
+/// Vrai si [src] emploie AU MOINS UN point d'entrée décisionnel réel.
+bool _emploiePointEntree(String src) =>
+    kPointsEntreeDecision.any(src.contains);
+
+/// Compte les occurrences d'un motif donné.
+int _compte(String src, String motif) => _occ(src, motif).length;
 
 /// Indices de toutes les occurrences d'un motif.
 List<int> _occ(String src, String motif) {

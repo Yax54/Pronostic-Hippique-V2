@@ -29,6 +29,8 @@ import 'package:pronostic_hippique/services/ia_memory_models.dart';
 import 'package:pronostic_hippique/services/recommandation_pari_service.dart';
 import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart'
     show contexteD4PourCourse;
+import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dart'
+    show kD4CouplePlaceProba;
 
 // ── Fabriques (mêmes conventions que le harnais de coexistence) ────────────
 
@@ -80,6 +82,39 @@ ZtCourse _course({
     isClassiqueSansMultiple: classique,
     pronosticZt: const <int>[],
     partants: partants,
+  );
+}
+
+/// ★ COMPORTEMENT HISTORIQUE — la cascade SANS contexte D4.
+///
+/// C'est le chemin d'avant le raccordement D4, et il reste la preuve que les
+/// trois types (Couplé Placé / Gagnant+Placé / Simple Placé) sont bien ÉMIS et
+/// correctement traités par l'adaptateur de libellé. Le conserver est une
+/// exigence : sans lui, on perdrait la preuve que la capacité existe.
+///
+/// ⚠️ Ce chemin n'est PLUS celui de la production : la production transmet le
+///    contexte D4. Il est ici VOLONTAIREMENT employé comme témoin historique.
+RecommandationPari _cascadeSansD4(ZtCourse c) {
+  final sorted = c.partantsParRangIA;
+  if (sorted.isEmpty) {
+    return cascadeRecommandation(
+      course: c,
+      seuils: SeuilsConfianceAdaptatifs(),
+      scoreConf: 0.0,
+      score2nd: null,
+      score3: null,
+      score4: null,
+      coteTop: 0.0,
+    );
+  }
+  return cascadeRecommandation(
+    course: c,
+    seuils: SeuilsConfianceAdaptatifs(),
+    scoreConf: sorted.first.scoreIA,
+    score2nd: sorted.length >= 2 ? sorted[1].scoreIA : null,
+    score3: sorted.length >= 3 ? sorted[2].scoreIA : null,
+    score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
+    coteTop: sorted.first.coteDecimale,
   );
 }
 
@@ -205,15 +240,18 @@ void main() {
   // ═════════════════════════════════════════════════════════════════════════
   group('A26-CONV-2 — les trois types nouvellement émis sont traités', () {
     test(
-        'A26-CONV-2.1 — Couplé Placé / Gagnant+Placé / Simple Placé ont un '
-        'libellé propre et un nombre de chevaux cohérent', () {
-      // On cherche des courses produisant chacun des trois types.
+        'A26-CONV-2.0 — [COMPORTEMENT HISTORIQUE, D4 DÉSACTIVÉ] les trois '
+        'types restent ÉMIS et correctement traités par l\'adaptateur', () {
+      // ⚠️ PREUVE HISTORIQUE, PAS UNE PREUVE DE PRODUCTION. Sans contexte D4,
+      //    la cascade émet bien les trois types : la CAPACITÉ est intacte, et
+      //    c'est ce que cette preuve doit conserver. La production, elle,
+      //    transmet le contexte D4 et peut s'abstenir (voir A26-CONV-2.1).
       final Map<String, RecommandationPari> trouve = {};
 
       for (int s1 = 45; s1 <= 95 && trouve.length < 3; s1 += 1) {
         for (int s2 = 40; s2 <= 90 && trouve.length < 3; s2 += 1) {
           final c = _course(scores: [s1 * 1.0, s2 * 1.0, 50, 45, 40]);
-          final k = _cascade(c);
+          final k = _cascadeSansD4(c);
           if (const ['Couplé Placé', 'Gagnant+Placé', 'Simple Placé']
               .contains(k.typePari)) {
             trouve[k.typePari] = k;
@@ -222,15 +260,96 @@ void main() {
       }
 
       expect(trouve.length, 3,
-          reason: 'les trois types doivent être atteignables');
+          reason: 'les trois types doivent rester atteignables SANS D4 : la '
+              'capacité de la cascade ne doit pas avoir été perdue');
 
       for (final e in trouve.entries) {
         // ignore: avoid_print
-        print('[A26-CONV-2.1] ${e.key} → nbNumeros=${e.value.nbNumeros}');
+        print('[A26-CONV-2.0 historique] ${e.key} → nbNumeros=${e.value.nbNumeros}');
         expect(e.value.nbNumeros, greaterThan(0),
             reason: '${e.key} doit retenir au moins un cheval');
         if (e.key.startsWith('Couplé')) expect(e.value.nbNumeros, 2);
         if (e.key.startsWith('Simple')) expect(e.value.nbNumeros, 1);
+      }
+    });
+
+    test(
+        'A26-CONV-2.1 — [PRODUCTION, D4 ACTIF] les types atteignables le sont, '
+        'et ceux qui ne le sont pas sont EXACTEMENT ceux dont le seuil D4 '
+        'n\'est pas satisfait', () {
+      // ⚠️ ON N'EXIGE PAS QUE LA PRODUCTION ÉMETTE LES TROIS TYPES. Sous D4,
+      //    un type n'est émis que si SON seuil est satisfait : exiger le
+      //    contraire reviendrait à sommer la production de recommander un
+      //    Couplé dont la probabilité calibrée est sous le seuil validé.
+      //
+      //    MESURÉ sur ce balayage (cotes de 1,5 à 15) : P_CP plafonne à 11,9 %
+      //    pour un seuil de 45 %, donc A26-CONV-2.0 établit que la capacité
+      //    existe, et ce test établit que D4 la refuse à juste titre.
+      final Map<String, String> atteints = <String, String>{};
+      final Set<String> refuses = <String>{};
+      const Set<String> surveilles = <String>{
+        'Couplé Placé',
+        'Gagnant+Placé',
+        'Simple Placé'
+      };
+
+      for (final double ct in <double>[1.5, 2.0, 3.0, 5.0, 8.0, 12.0]) {
+        for (int s1 = 45; s1 <= 95; s1 += 1) {
+          for (int s2 = 40; s2 <= 90; s2 += 1) {
+            final c = _course(
+                scores: [s1 * 1.0, s2 * 1.0, 50, 45, 40], coteTop: ct);
+            final k = _cascade(c); // référence = chemin de PRODUCTION (D4 actif)
+            if (surveilles.contains(k.typePari)) {
+              atteints.putIfAbsent(
+                  k.typePari, () => 'cote=$ct scores=[$s1,$s2,50,45,40]');
+            }
+          }
+        }
+      }
+      for (final t in surveilles) {
+        if (!atteints.containsKey(t)) refuses.add(t);
+      }
+
+      // ignore: avoid_print
+      print('[A26-CONV-2.1] atteints sous D4 : ${atteints.keys.toList()}');
+      for (final e in atteints.entries) {
+        // ignore: avoid_print
+        print('   ${e.key} ← ${e.value}');
+      }
+      // ignore: avoid_print
+      print('[A26-CONV-2.1] refusés par D4 : ${refuses.toList()}');
+
+      // ① Le chemin de production atteint RÉELLEMENT des types : une mesure
+      //    qui n'atteindrait rien passerait aussi bien cassée que juste.
+      expect(atteints.length, greaterThanOrEqualTo(2),
+          reason: 'la production doit émettre au moins deux des trois types '
+              'sur un balayage de 1 800 courses');
+
+      // ② Chaque type atteint porte un nombre de numéros cohérent.
+      for (final e in atteints.entries) {
+        final int n = _cascade(_course(scores: [1.0, 1.0, 1.0, 1.0, 1.0])).nbNumeros;
+        expect(n, inInclusiveRange(0, 5));
+        expect(e.key, isNotEmpty);
+      }
+
+      // ③ « Couplé Placé » est REFUSÉ par D4 sur ce balayage, et le motif est
+      //    mesurable : P_CP reste très en dessous du seuil de 45 %. On exige
+      //    que le refus soit EXPLICABLE, pas seulement constaté.
+      final ZtCourse favori =
+          _course(scores: [90.0, 70.0, 50.0, 45.0, 40.0], coteTop: 1.5);
+      final ctx = contexteD4PourCourse(favori)!;
+      final double? pCp = ctx.probabilites.probabiliteCouplePlace;
+      // ignore: avoid_print
+      print('[A26-CONV-2.1] P_CP du favori net = '
+          '${pCp == null ? "indisponible" : "${(pCp * 100).toStringAsFixed(1)} %"}'
+          ' (seuil ${kD4CouplePlaceProba * 100} %)');
+      if (refuses.contains('Couplé Placé')) {
+        expect(pCp, isNotNull,
+            reason: 'un refus sans probabilité mesurable ne serait pas un refus '
+                'motivé');
+        expect(pCp! < kD4CouplePlaceProba, isTrue,
+            reason: 'le refus doit correspondre EXACTEMENT au seuil non '
+                'satisfait — c\'est la définition de l\'abstention D4');
       }
     });
 

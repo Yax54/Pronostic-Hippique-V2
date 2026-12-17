@@ -1013,8 +1013,25 @@ void main() {
           absents.add('$chemin (fichier absent)');
           continue;
         }
-        if (!f.readAsStringSync().contains('cascadeRecommandation')) {
-          absents.add('$chemin (n\'appelle plus la cascade)');
+        // ★ Le chemin décisionnel RÉEL depuis le raccordement : les
+        //   consommateurs passent par `deciderOuLire` / `deciderPari*`, qui
+        //   produisent le contexte de l'instant. Exiger le nom
+        //   `cascadeRecommandation` ne prouverait plus rien : un site pourrait
+        //   l'appeler NUE et contourner D4.
+        // ⚠️ On dépouille les COMMENTAIRES : les doc-commentaires citent
+        //    `cascadeRecommandation()` pour expliquer l'histoire du défaut.
+        //    Une mention en commentaire ne prouve AUCUN comportement — c'est
+        //    leçon déjà mesurée par la garde G1 du BLOC 1.
+        final String src = _sansCommentaires(f.readAsStringSync());
+        final bool parPointEntree = src.contains('deciderOuLire') ||
+            src.contains('deciderPariEnIsolate') ||
+            src.contains('deciderPari(');
+        if (!parPointEntree) {
+          absents.add('$chemin (ne passe plus par le chemin d\u00e9cisionnel)');
+        }
+        // Et la cascade NUE doit avoir disparu (hors du point d'entrée).
+        if (src.contains('cascadeRecommandation(')) {
+          absents.add('$chemin (appelle ENCORE la cascade nue)');
         }
       }
       expect(absents, isEmpty,
@@ -1056,4 +1073,57 @@ class RecomandationAvant {
   RecomandationAvant(this.reco);
 
   final RecommandationPari reco;
+}
+
+
+/// Dépouille les commentaires d'un source Dart, en préservant les littéraux de
+/// chaîne (un `//` dans une chaîne n'est pas un commentaire).
+String _sansCommentaires(String src) {
+  final StringBuffer out = StringBuffer();
+  int i = 0;
+  final int n = src.length;
+  while (i < n) {
+    final String c = src[i];
+    if (c == "'" || c == '"') {
+      final bool triple = i + 2 < n && src[i + 1] == c && src[i + 2] == c;
+      final String q = triple ? c * 3 : c;
+      out.write(q);
+      i += q.length;
+      while (i < n && !src.startsWith(q, i)) {
+        if (src[i] == r'\\') {
+          out.write(src[i]);
+          i++;
+          if (i < n) {
+            out.write(src[i]);
+            i++;
+          }
+          continue;
+        }
+        out.write(src[i]);
+        i++;
+      }
+      if (i < n) {
+        out.write(q);
+        i += q.length;
+      }
+      continue;
+    }
+    if (i + 1 < n && src[i] == '/' && src[i + 1] == '/') {
+      while (i < n && src[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (i + 1 < n && src[i] == '/' && src[i + 1] == '*') {
+      i += 2;
+      while (i + 1 < n && !(src[i] == '*' && src[i + 1] == '/')) {
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    out.write(c);
+    i++;
+  }
+  return out.toString();
 }

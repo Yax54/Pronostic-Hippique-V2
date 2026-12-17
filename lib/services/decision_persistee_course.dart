@@ -138,8 +138,23 @@ DecisionCourse? lireDecisionPersistee(ZtCourse course) {
 ///
 /// [table] / [magasin] / [theta] ne servent QU'AU repli ②. Ils sont ignorés au
 /// point 1, et c'est voulu : la décision lue ne dépend d'aucun paramètre actuel.
+///
+/// ── `scores` : POURQUOI CE PARAMÈTRE EXISTE, ET CE QU'IL ÉVITE ─────────────
+///
+/// Un PRODUCTEUR qui vient de calculer ses propres scores (`genererPronostic`
+/// via `analyserCourse`, un isolate, etc.) doit décider avec CEUX-LÀ.
+/// Les remplacer par `course.partantsParRangIA` changerait le classement
+/// employé : deux classements différents produisent deux branches différentes,
+/// donc deux décisions différentes pour la même course. C'était la régression
+/// mesurée du premier raccordement (Couplé Placé contre Gagnant+Placé sur une
+/// même course).
+///
+/// ⚠️ `scores` est FACULTATIF et ne concerne que le repli ②. Absent, le
+///    classement officiel de la course (`partantsParRangIA`) est employé — ce
+///    que fait tout consommateur d'affichage, qui n'a pas de scores propres.
 DecisionCourse deciderOuLire({
   required ZtCourse course,
+  List<ZtPartant>? scores,
   TableCalibrationDecisionnelle? table,
   MagasinCalibration? magasin,
   List<double>? theta,
@@ -148,7 +163,7 @@ DecisionCourse deciderOuLire({
   final DecisionCourse? lue = lireDecisionPersistee(course);
   if (lue != null) return lue;
 
-  final List<ZtPartant> sorted = course.partantsParRangIA;
+  final List<ZtPartant> sorted = scores ?? course.partantsParRangIA;
   // ⚠️ Un classement VIDE n'est pas un cas de décision : c'est une course
   //    dont aucun partant n'est classable. On rend l'abstention explicite de
   //    la cascade (`_abstention`), sans jamais toucher `sorted.first`.
