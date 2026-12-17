@@ -18,6 +18,21 @@ import '../services/alert_service.dart';
 //   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
 import '../services/decision_persistee_course.dart'
     show DecisionCourse, deciderOuLire;
+// ★ É10-L3-11 / §4 — vocabulaire D3 : `p` et `P_B` en POURCENTAGE, score en
+//   POINTS. Aucun calcul : ce module ne fait que formater des grandeurs
+//   produites ailleurs, et n'importe aucun module de recalage (R-13.1).
+import '../services/presentation_probabilites_ia.dart'
+    show
+        GrandeurAffichee,
+        PresentationProbabilites,
+        presenterProbabilites,
+        presenterSansDistributionConservee,
+        kUniteScoreIa;
+// ★ É10-L3-11 — la distribution de l'INSTANT, par le producteur EXISTANT.
+//   `contexteD4PourCourse` est le seul endroit qui décide quelles données
+//   servent à l'arbitrage ; on ne choisit pas de probabilités ici.
+import '../services/recherche/decision_d4_course.dart'
+    show ContexteD4, contexteD4PourCourse;
 import '../providers/pmu_provider.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
@@ -1284,6 +1299,56 @@ class _ConseilCard extends StatelessWidget {
     // ══════════════════════════════════════════════════════════════════════
     final DecisionCourse decision = deciderOuLire(course: course);
     final String typePari = decision.recommandation.typePari;
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ É10-L3-11 / §4 DU DOSSIER FABLE — ADAPTATION D'AFFICHAGE
+    //
+    //  PRESCRIPTION (dossier Fable, §4, ligne « IA interactive ») :
+    //    « afficher `p` et `P_B` en pourcentage, jamais le score comme une
+    //      probabilité ; employer le vocabulaire du tableau de D3. »
+    //
+    //  CE QUI EST FAIT ICI, ET RIEN DE PLUS
+    //  ───────────────────────────────────
+    //  ① `p` (probabilité de VICTOIRE) et `P_B` (probabilité de PAIEMENT du
+    //     pari) sont affichés EN POURCENTAGE, par
+    //     `presentation_probabilites_ia.dart`, qui est le seul endroit du
+    //     dépôt où une probabilité devient un pourcentage.
+    //  ② le score du favori est désormais affiché en POINTS, et non plus
+    //     « 88 % » : c'était la confusion exacte que le §4 interdit.
+    //  ③ le motif d'abstention ou d'indisponibilité est affiché quand il
+    //     existe, avec SON libellé — jamais un vide muet.
+    //
+    //  TEMPORALITÉ — §3 DE L'ARBITRAGE
+    //  ───────────────────────────────
+    //  Une décision LUE à T0 (`decision.estLueT0`) n'a PAS conservé sa
+    //  distribution : `IaPronostic` porte `scoresIA` et `typePariConseille`,
+    //  jamais la table de calibration du jour-là. On affiche donc
+    //  l'INDISPONIBILITÉ MOTIVÉE — jamais `p` et `P_B` recalculées avec les
+    //  paramètres d'aujourd'hui, ce qui décrirait une décision qui n'a pas eu
+    //  lieu. Une décision d'INSTANT, elle, s'appuie sur la distribution
+    //  réellement produite à cet instant.
+    //
+    //  Aucun seuil, aucune mise, aucun apprentissage, aucune formule n'est
+    //  touché. `probabilitesDecisionnelles` reste le SEUL producteur ;
+    //  `presentation_probabilites_ia.dart` ne calcule rien et n'importe aucun
+    //  module de recalage (R-13.1 intacte).
+    // ══════════════════════════════════════════════════════════════════════
+    final PresentationProbabilites presentation = decision.estLueT0
+        ? presenterSansDistributionConservee(scorePoints: score)
+        : () {
+            final ContexteD4? ctx = contexteD4PourCourse(course);
+            if (ctx == null) {
+              // Seuils D4 désactivés : D4 ne participe pas, et aucune
+              // distribution n'est alors produite pour l'affichage.
+              return presenterSansDistributionConservee(scorePoints: score);
+            }
+            return presenterProbabilites(
+              probabilites: ctx.probabilites,
+              typePari: typePari,
+              scorePoints: score,
+            );
+          }();
+
     final String iconPari = switch (typePari) {
       'Quinté+' => '⭐',
       'Quarté+' => '4️⃣',
@@ -1378,7 +1443,12 @@ class _ConseilCard extends StatelessWidget {
                             style: TextStyle(color: confianceColor, fontSize: 10, fontWeight: FontWeight.bold)),
                       ),
                       const SizedBox(height: 2),
-                      Text('${score.round()}%',
+                      // ★ É10-L3-11 — le score est une NOTE, en POINTS.
+                      //   Il s'affichait « 88 % », c'est-à-dire comme une
+                      //   probabilité : exactement la confusion que le §4 du
+                      //   dossier Fable interdit. L'unité vient désormais de
+                      //   `presentation_probabilites_ia.dart`.
+                      Text('${score.round()} $kUniteScoreIa',
                           style: TextStyle(color: confianceColor, fontSize: 14, fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -1510,6 +1580,67 @@ class _ConseilCard extends StatelessWidget {
                       ],
                     ),
                   ),
+
+                  // ★ É10-L3-11 — LES DEUX PROBABILITÉS DU §4, EN POURCENTAGE.
+                  //
+                  //   `p` = probabilité de VICTOIRE, `P_B` = probabilité de
+                  //   PAIEMENT du pari. Deux grandeurs DISTINCTES, affichées
+                  //   séparément : les fondre en un « taux de réussite »
+                  //   reproduirait l'erreur de vocabulaire soldée par ARB-A11.
+                  //
+                  //   Quand elles ne sont pas disponibles, le MOTIF est affiché
+                  //   à leur place : une abstention motivée ne doit jamais
+                  //   ressembler à une panne, ni à un « 0 % ».
+                  if (presentation.aQuelqueChose) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (presentation.probabiliteVictoire != null)
+                            _ligneProbabilite(
+                              presentation.probabiliteVictoire!,
+                              const Color(0xFF4CAF7D),
+                            ),
+                          if (presentation.probabilitePaiement != null) ...[
+                            const SizedBox(height: 4),
+                            _ligneProbabilite(
+                              presentation.probabilitePaiement!,
+                              confianceColor,
+                            ),
+                          ],
+                          if (presentation.motifIndisponibilite != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'ⓘ ${presentation.motifIndisponibilite!}',
+                              style: const TextStyle(
+                                  color: Colors.orangeAccent,
+                                  fontSize: 10.5,
+                                  height: 1.3),
+                            ),
+                          ],
+                          const SizedBox(height: 3),
+                          Text(
+                            presentation.vocabulaireComplet
+                                ? 'Probabilités calibrées : elles ne modifient '
+                                    'ni le score, ni les seuils, ni la mise.'
+                                : 'Score IA en points ; probabilités en '
+                                    'pourcentage — deux grandeurs distinctes.',
+                            style: const TextStyle(
+                                color: Colors.white38, fontSize: 9.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   // Explication IA
                   if (top1.explicationIA.isNotEmpty) ...[
@@ -1651,6 +1782,32 @@ class _ConseilCard extends StatelessWidget {
       ),
     );
   }
+
+  // ★ É10-L3-11 / §4 — une grandeur D3, rendue avec SON libellé et SON unité.
+  //
+  //   Le libellé et l'unité viennent de `presentation_probabilites_ia.dart` :
+  //   ils ne sont pas recopiés ici. Conséquence mesurable : si le vocabulaire
+  //   D3 changeait, un seul fichier serait à modifier, et aucune vue ne
+  //   pourrait afficher un libellé concurrent.
+  static Widget _ligneProbabilite(GrandeurAffichee g, Color couleur) => Row(
+        children: [
+          Expanded(
+            child: Text(g.libelle,
+                style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          ),
+          Text(
+            g.texte,
+            style: TextStyle(
+              color: couleur,
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+              fontFeatures: const <FontFeature>[
+                FontFeature.tabularFigures()
+              ],
+            ),
+          ),
+        ],
+      );
 
   // ★ v10.24 : Badge de tendance de forme récente (📈/📉/➡️)
   static Widget _buildFormeBadge(TendanceForme forme) {

@@ -931,7 +931,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L3-08 | Auras jaunes et rouges | `l3_e8_projection_auras_test.dart` (21 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-09 | Fenêtres explicatives | `l3_e8_projection_auras_test.dart` (21) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-10 | Consultations avec et sans aura | `l3_e8_projection_auras_test.dart` (21) | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-L3-11 | Écrans et panneaux concernés | `statistiques_comparatives_panel.dart` consomme `BilanSimulation`/`BilanAjustements`/`AmplitudeVariations` (lecture). **L'adaptation d'affichage prescrite au §4 du dossier Fable pour l'IA interactive (afficher `p` et `P_B` en pourcentages, jamais le score comme probabilité, vocabulaire D3) n'est pas faite** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — c'est l'un des raccordements BLOC 2 encore manquants |
+| E10-L3-11 | Écrans et panneaux concernés | **✅ CLOSE au 17/12/2026.** `lib/services/presentation_probabilites_ia.dart` (module pur de formatage) + raccordement dans `conseils_screen.dart` (`_ConseilCard`). Témoin nommé : `test/e10_l3_11_affichage_ia_interactive_test.dart`, **20/20 vertes**, groupes A (p en %), B (score en pts, jamais en %), C (P_B lue dans le champ du pari, 5 types distincts), D (motif nommé, jamais 0 %), E (aucune reconstruction T0), F (vocabulaire D3 littéral), G (R-13.1 + pureté). Contexte D4 produit par `contexteD4PourCourse`, unique producteur (garde R-6.6 verte) | `CONFORME ET DÉMONTRÉ` | **AUCUNE** |
 | E10-L3-12 | Les **quatre références temporelles** | `l3_e9_brique4_references_test.dart` (14 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-13 | Cohortes appariées | `l3_e9_brique4_references_test.dart` (14) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-14 | Classements initiaux et actualisés | CP-14 ; `l2_e2_instantane_t0_test.dart` ; `l2_e5_arb54_conservation_evolution_test.dart` | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -970,7 +970,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-NR-14 | Règles financières PMU | CP-1, CP-13 ; `e10_pc08_kelly_test.dart` (7) ; `e10_residuels_scellement_exaequo_test.dart` (14) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-NR-15 | Mécanismes historiques protégés (§9) | les protections sont **nommées** (`kPurgeE1CActivee = false`, `_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0, Σ = 1,26) mais **aucune garde structurelle unique ne les vérifie toutes ensemble** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle unique des mécanismes protégés |
 
-### Bilan de l'inventaire — réconcilié au 17/12/2026
+### Bilan de l'inventaire — réconcilié au 17/12/2026, E10-L3-11 close
 
 `[MESURÉ]` Décompte obtenu par comptage des 87 lignes ci-dessus. **La somme des
 statuts égale le nombre de lignes** ; ce contrôle est explicite.
@@ -979,11 +979,17 @@ statuts égale le nombre de lignes** ; ce contrôle est explicite.
 |---|---|---|---|---|---|---|
 | LOT 1 | 22 | 17 | 1 | 1 | 3 | 0 |
 | LOT 2 | 22 | 18 | 3 | 1 | 0 | 0 |
-| LOT 3 | 28 | 22 | 3 | 0 | 3 | 0 |
+| LOT 3 | 28 | **23** | **2** | 0 | 3 | 0 |
 | NON-RÉGRESSION | 15 | 7 | 3 | 5 | 0 | 0 |
-| **Total** | **87** | **64** | **10** | **7** | **6** | **0** |
+| **Total** | **87** | **65** | **9** | **7** | **6** | **0** |
 
-**Contrôle de cohérence** `[MESURÉ]` : 64 + 10 + 7 + 6 + 0 = **87**. ✓
+**Contrôle de cohérence** `[MESURÉ]` : 65 + 9 + 7 + 6 + 0 = **87**. ✓
+
+⚠️ **Ce tableau a été recompté par script le 17/12/2026, APRÈS la clôture de
+E10-L3-11** (mouvement `CONFORME PAR LECTURE` → `CONFORME ET DÉMONTRÉ` sur le
+LOT 3, seule ligne déplacée). Le tableau du §F.5 donne l'état AVANT/APRÈS ; les
+deux sont vérifiés par le même comptage programmatique, et le mouvement total
+reste de 66 lignes depuis le bilan du 11/12/2026.
 
 ### Mouvements de statut par rapport au bilan du 11/12/2026
 
@@ -1026,7 +1032,7 @@ closes sur preuve exécutée.
 | 5 | E10-L2-09 | Compter les écritures d'apprentissage d'un cycle, exiger l'unicité | contre-épreuve à écrire |
 | 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve à écrire |
 | 7 | E10-L3-05 | Garde structurelle : une seule source de projections | garde à écrire |
-| 8 | E10-L3-11 | Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3) | **code à écrire** (raccordement BLOC 2) |
+| ~~8~~ | ~~E10-L3-11~~ | ~~Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3)~~ | **✅ FERMÉE le 17/12/2026** — voir §F |
 | 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | contre-épreuve à écrire |
 | 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve à écrire |
 | 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
@@ -1038,11 +1044,16 @@ closes sur preuve exécutée.
 | 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | garde à écrire |
 | — | E10-R1 | Réserve de précision du décodage JSON | **reste ouverte**, aucune correction possible (voir ci-dessous) |
 
-`[MESURÉ]` Sur ces 17 obligations, **1 seule est du code** (n° 8, l'adaptation
-d'affichage de l'IA interactive). **2 sont des exécutions** (n° 12 et 16).
-**3 sont des gardes structurelles** (n° 4, 7, 17). Les **11 restantes sont des
-contre-épreuves à écrire** — aucune ne demande de modifier un mécanisme de
-production, et aucune ne rouvre une correction déjà faite.
+`[MESURÉ]` Sur ces 17 obligations, **1 seule était du code** (n° 8, l'adaptation
+d'affichage de l'IA interactive) — **elle est FERMÉE au 17/12/2026**. Restent
+**16 obligations** : **2 sont des exécutions** (n° 12 et 16), **3 sont des gardes
+structurelles** (n° 4, 7, 17) et **11 sont des contre-épreuves à écrire** — aucune
+ne demande de modifier un mécanisme de production, et aucune ne rouvre une
+correction déjà faite.
+
+⚠️ Ce tableau conserve sa numérotation d'origine (1 à 17) : la ligne 8 est barrée
+mais NON supprimée, afin que la clôture reste lisible et que la reprise ne
+redécouvre pas un numéro manquant.
 
 ### Réconciliation des six anomalies E10-08 à E10-13
 
@@ -1084,3 +1095,79 @@ inscrites, et les corrections C-1 à C-4 portent sur des cellules, pas sur des
 lignes.
 
 **Fin de l'inventaire.**
+
+---
+
+## §F — CLÔTURE DE L'OBLIGATION N° 8 (E10-L3-11), 17/12/2026
+
+### F.1 — Ce qui a été livré
+
+`[MESURÉ]` Deux fichiers, et aucun autre :
+
+| Fichier | Nature | Lignes | Rôle |
+|---|---|---|---|
+| `lib/services/presentation_probabilites_ia.dart` | **module PUR**, créé | 380 | formate `p` et `P_B` en pourcentage, le score en points, et nomme les motifs |
+| `lib/screens/conseils_screen.dart` | écran existant, **modifié** | +96 | affiche les deux grandeurs dans `_ConseilCard`, et corrige l'unité du score |
+| `test/e10_l3_11_affichage_ia_interactive_test.dart` | **contre-épreuve**, créée | 391 | 20 tests, groupes A à G |
+
+### F.2 — Ce que la contre-épreuve mesure, et qui ÉCHOUE si c'est cassé
+
+`[MESURÉ]` `20/20 All tests passed!` — chaque groupe mesure une propriété qui
+échouerait sur un code faux, jamais une simple présence de chaîne :
+
+| Groupe | Propriété mesurée | Témoin qui échouerait |
+|---|---|---|
+| **A** | `p` est un POURCENTAGE | 0,237 → `« 23,7 % »`, et l'assertion interdit explicitement `« 0,237 »` |
+| **B** | le SCORE n'est jamais un % | 88 → `« 88 pts »` ; le cas 100 est mesuré car c'est la seule valeur où point et % coïncident |
+| **C** | `P_B` est lue dans le champ du PARI | 5 types → 5 valeurs **deux à deux distinctes** ; toute substitution créerait un doublon |
+| **D** | un indisponible produit un MOTIF | 5 motifs, 5 libellés distincts ; `null` n'est jamais rendu `« 0 % »` |
+| **E** | aucune reconstruction à T0 | les deux fabriques sont comptées (exactement 2) : instant, et sans distribution |
+| **F** | vocabulaire D3 littéral | les constantes valent exactement les libellés du tableau D3 |
+| **G** | R-13.1 et pureté | **un seul import** mesuré ; aucun `Platt`, `sigmoide`, `logit`, `DateTime.now(`, `await ` |
+
+### F.3 — Les trois décisions de méthode, et leur justification
+
+1. **Le calcul est dans un module pur, pas dans le widget.** `[DÉRIVÉ]` Un
+   formateur dans un `StatelessWidget` ne serait testable qu'indirectement, par
+   `testWidgets` ; les cas limites (hors `[0,1]`, NaN, infini) y seraient
+   inaccessibles. Le module sépare le formatage (prouvé par 20 tests) du rendu.
+2. **`P_B` est lue dans `ProbabilitesDecisionnelles`, jamais recalculée.**
+   `[MESURÉ]` `contexteD4PourCourse` est le SEUL producteur de contexte
+   (`raccordement_decisionnel_d4_test.dart`, garde « aucun écran ne fabrique ses
+   probabilités », verte). Le nouveau module n'importe **ni**
+   `recalibration_dynamique.dart`, **ni** `calibration_probabilites.dart` : R-13.1
+   est respectée **par construction**, et G.1 le mesure.
+3. **Une décision lue à T0 n'affiche AUCUNE probabilité.** `[MESURÉ]`
+   `IaPronostic` porte `scoresIA` et `typePariConseille` — **pas** la table de
+   calibration du jour-là. Recalculer `p` aujourd'hui décrirait une décision qui
+   n'a pas eu lieu (§3 de l'arbitrage). Le motif
+   `kMotifProbabilitesNonConserveesT0` est publié à la place.
+
+### F.4 — Ce que la clôture NE change PAS
+
+`[MESURÉ]` Aucun des mécanismes protégés n'est touché : les 19 critères, les
+poids, β = 1 (formule S), λ = 0, Σ poids bruts = 1,26, les sept seuils D4, la
+cascade, `kPurgeE1CActivee = false`, `_maxPronostics = 600`,
+`_maxPronosticsAge = 90`, les 18 coefficients externes désactivés, le TOP3
+learning, l'ELO historique, VerdictGain. Le score affiché conserve sa **valeur** ;
+seule son **unité** passe de `%` à `pts`, ce qui est précisément la correction
+prescrite.
+
+### F.5 — Effet sur le bilan
+
+`[MESURÉ]` Le mouvement est de **1 ligne** :
+`CONFORME PAR LECTURE DU CODE UNIQUEMENT` → `CONFORME ET DÉMONTRÉ`.
+Le bilan consolidé passe donc de `64 / 10 / 7 / 6 / 0` à :
+
+| Statut | Avant | Après |
+|---|---|---|
+| `CONFORME ET DÉMONTRÉ` | 64 | **65** |
+| `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | 10 | **9** |
+| `À VÉRIFIER` | 7 | 7 |
+| `CORRECTION VALIDÉE` | 6 | 6 |
+| `ANOMALIE DÉMONTRÉE` | 0 | 0 |
+| **Total** | **87** | **87** ✓ |
+
+`[MESURÉ]` Contrôle : 65 + 9 + 7 + 6 + 0 = **87**. ✓
+
+**Fin du §F.**
