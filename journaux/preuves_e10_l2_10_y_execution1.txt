@@ -1,0 +1,23 @@
+00:00 +0: loading /home/user/flutter_app/test/e10_l2_10_unicite_identite_test.dart                                                                                                                     00:01 +0: loading /home/user/flutter_app/test/e10_l2_10_unicite_identite_test.dart                                                                                                                     00:02 +0: loading /home/user/flutter_app/test/e10_l2_10_unicite_identite_test.dart                                                                                                                     00:03 +0: loading /home/user/flutter_app/test/e10_l2_10_unicite_identite_test.dart                                                                                                                     00:04 +0: loading /home/user/flutter_app/test/e10_l2_10_unicite_identite_test.dart                                                                                                                     00:04 +0: L2-10 — E10-L2-10 : une seule observation par identité de course Y.1 les trois insertions sont dans `_load()` (après `clear()`), et les trois gardes `any(courseKey)` sont présentes         00:04 +0: L2-10 — E10-L2-10 : une seule observation par identité de course Y.1 les trois insertions sont dans `_load()` (après `clear()`), et les trois gardes `any(courseKey)` sont présentes         
+Y.1 _pronostics.add( = 3 aux lignes [2872, 2883, 2893]
+Y.1 insertions SANS `_pronostics.clear()` proche = 0
+Y.1 gardes `_pronostics.any(courseKey)` = 3
+Y.1 mises à jour EN PLACE `indexWhere(courseKey)` = 5
+00:04 +1: L2-10 — E10-L2-10 : une seule observation par identité de course Y.1 les trois insertions sont dans `_load()` (après `clear()`), et les trois gardes `any(courseKey)` sont présentes         00:04 +1: L2-10 — E10-L2-10 : une seule observation par identité de course Y.2 une même course — analysée, actualisée, réinjectée, résolue deux fois — ne produit qu'UNE observation                   00:04 +1: L2-10 — E10-L2-10 : une seule observation par identité de course Y.2 une même course — analysée, actualisée, réinjectée, résolue deux fois — ne produit qu'UNE observation                   
+Y.2 (a) après analyse : n=1 vues=[R1C5_17122026|resolu=false|date=2026-12-17|nbPartants=12]
+Y.2 (b) après 3 actualisations : n=1 total=1
+Y.2 (c) après réinjection batch de la même clé : n=1 total=1
+[V6] Poids inchangés — 1 courses exploitables (< 3).
+Y.2 (d1) après résolution : n=1 vues=[R1C5_17122026|resolu=true|date=2026-12-17|nbPartants=12]
+Y.2 (d2) après 3 résolutions de la même clé : n=1 total=1
+Y.2 observations d'APPRENTISSAGE pour cette course = 1
+00:04 +2: L2-10 — E10-L2-10 : une seule observation par identité de course Y.2 une même course — analysée, actualisée, réinjectée, résolue deux fois — ne produit qu'UNE observation                   00:04 +2: L2-10 — E10-L2-10 : une seule observation par identité de course Y.3 TÉMOIN : la protection anti-doublon ne rejette pas une AUTRE course                                                     00:04 +2: L2-10 — E10-L2-10 : une seule observation par identité de course Y.3 TÉMOIN : la protection anti-doublon ne rejette pas une AUTRE course                                                     
+Y.3 après A (2 soumissions) : nA=1 total=1
+Y.3 après B : nA=1 nB=1 total=2 cles=[R1C10_17122026, R1C5_17122026]
+00:04 +3: L2-10 — E10-L2-10 : une seule observation par identité de course Y.3 TÉMOIN : la protection anti-doublon ne rejette pas une AUTRE course                                                     00:04 +3: L2-10 — E10-L2-10 : une seule observation par identité de course Y.4 l'analyse de journée — qui réinjecte — ne crée pas de 2ᵉ observation pour une course déjà présente                      00:04 +3: L2-10 — E10-L2-10 : une seule observation par identité de course Y.4 l'analyse de journée — qui réinjecte — ne crée pas de 2ᵉ observation pour une course déjà présente                      
+[V6] Poids inchangés — 1 courses exploitables (< 3).
+[PRECISION_PATCH] Réinjection historiqueComplet : date=2026-12-17 | type=Simple Gagnant | nb=1
+[PrécisionIA] Journée 1 courses analysées par type : Simple Gagnant=1/1
+[AnalyseJournée] Apprentissage ignoré : 0 nouveaux résultats (nbFutures=0, nbAttente=0, déjàTraités=1)
+Y.4 requetes=0 succes=true nouveaux=0 n=1 total=1
+00:05 +4: L2-10 — E10-L2-10 : une seule observation par identité de course Y.4 l'analyse de journée — qui réinjecte — ne crée pas de 2ᵉ observation pour une course déjà présente                      00:05 +4: All tests passed!                                                                                                                                                                            

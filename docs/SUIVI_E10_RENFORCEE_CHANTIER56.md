@@ -903,7 +903,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L2-07 | Réutilisation du moteur historique | `l2_e3_externe_test.dart` (43) exerce la lecture externe, mais **aucune contre-épreuve n'établit que le moteur d'actualisation appelle bien le MOTEUR HISTORIQUE** plutôt qu'un chemin parallèle | `CONFORME ET DÉMONTRÉ` | **CLOSE (G.28)** — `e10_l2_07_identite_moteur_test.dart` (4 tests, 3 exécutions vertes) : Y.1 identité `analyserCourse` ↔ `controlerCourseT0(actualisation)` à 1e-12 partant par partant + classement ; Y.2 contre-épreuve anti-tautologie avec apprentissage RÉEL (divergence 33,26882) ; Y.3 cœurs uniques (1 seule formule de normalisation dans `lib/`) ; Y.4 différentiel nul et S = B + (C−B) = C |
 | E10-L2-08 | **Absence de deuxième moteur IA** | `test/e10_l2_08_moteur_unique_test.dart` (4 tests Z.1–Z.4, verts ×3, commit `b85e141`) : garde structurelle NOMMÉE sur le modèle des `R-13.1` et `CD-14` | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.29) |
 | E10-L2-09 | **Absence de double apprentissage** | bloc « ajustement gradient basé sur les stats labels » SUPPRIMÉ (l.7407-7442) ; `test/e10_l2_09_unicite_apprentissage_test.dart` W.1–W.6 (6 tests, verts, commit `5040957`) : UN SEUL écrivain des 19 poids (`_ecrirePoidsDepuisMap`, atteint 1 fois), écart mesuré **0.0** contre contre-factuel **0.0386** | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.30) |
-| E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | aucune contre-épreuve ne compte les `IaPronostic` persistés pour une même course | `À VÉRIFIER` | **OUVERTE** — compter les `IaPronostic` d'une course après analyse + actualisation |
+| E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | `test/e10_l2_10_unicite_identite_test.dart` Y.1–Y.4 (4 tests verts) : 3 insertions, toutes dans `_load()` après `_pronostics.clear()` ; 3 gardes `_pronostics.any(courseKey)` ; une course = **1** observation après analyse + 3 actualisations + réinjection batch + 3 résolutions + passe de journée ; témoin : 2 identités ⇒ 2 observations | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.32) |
 | E10-L2-11 | Déclencheurs d'actualisation | `l2_e5_arb55_reset_test.dart` R1 « le reset ANNULE les minuteurs armés », R4 « après le reset, le déclencheur refuse TOUTE planification », R5 « le réarmement n'a lieu QUE sur un programme non vide » ; `l2_e5_cloture_restantes_test.dart` (13) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-12 | Fenêtre `R = 30 min` | **preuve rectifiée (voir C-1).** `cote_tracker_service.dart:353-356` : `diff >= 0 && diff <= 30` ; `l2_e5_arb51_test.dart` **H2** « la règle recopiée coïncide avec `estDansFenetre` à l'instant réel », **H3** « la fenêtre de 30 min n'a pas été déplacée » (borne inclusive) ; `rm05a4_bornes_distinctes_test.dart` **A4** « la constante vaut bien la fenêtre historique », **C1** « la fenêtre d'activation de R est évaluée à l'instant fourni » | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-13 | Replanification | `l2_e5_arb55_reset_test.dart` R5 ; `l2_e5_aud4a01_replanification_coalescence_test.dart` ; `declencheur_temporel_t10.dart:288` `replanifier` compare la cible et RÉ-ARME si elle a bougé | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -2211,3 +2211,54 @@ par un arbitrage antérieur ; **aucun seuil validé n'a été modifié**.
 
 `[DÉCLARÉ]` Conclusion : **aucune anomalie réelle** dans les deux observations ;
 aucune ligne de production touchée. E10-L2-09 reste **CLOSE**.
+
+
+---
+
+## G.32 — E10-L2-10 « Absence de 2ᵉ `IaPronostic` historique » : comptage de l'identité
+
+`[MESURÉ]` `test/e10_l2_10_unicite_identite_test.dart`, 4 tests Y.1–Y.4,
+`00:05 +4: All tests passed!` — journal conservé :
+`journaux/preuves_e10_l2_10_y_execution1.txt`.
+
+### Mesures structurelles (Y.1)
+
+| Grandeur | Mesure |
+|---|---|
+| `_pronostics.add(` | **3**, aux lignes 2872 / 2883 / 2893 — les trois dans `_load()` |
+| insertions sans `_pronostics.clear()` proche | **0** ⇒ aucune insertion hors rechargement |
+| gardes `_pronostics.any((p) => p.courseKey == courseKey)` | **3** (l.3678, 3913, 7750) |
+| mises à jour EN PLACE `indexWhere(courseKey)` | **5** |
+
+### Contre-épreuve fonctionnelle (Y.2) — une seule course, un seul objet
+
+| Étape | `n` pour `R1C5_17122026` |
+|---|---|
+| (a) analyse initiale | **1** (`resolu=false`) |
+| (b) 3 actualisations (même clé) | **1** |
+| (c) réinjection par `enregistrerPronosticsBatch` | **1** |
+| (d1) résolution | **1** (`resolu=true`) |
+| (d2) 3 résolutions supplémentaires | **1** |
+| observations d'apprentissage (`pronosticsAvecResultat`) | **1** |
+
+`[DÉMONTRÉ]` Aucune observation d'apprentissage surnuméraire n'est créée pour
+une même identité, sur les quatre chemins : analyse, actualisation, réinjection
+(batch + passe de journée, Y.4), résolution répétée.
+
+### Témoin anti-sur-rejet (Y.3)
+
+`[MESURÉ]` Après 2 soumissions de A puis 1 soumission de B :
+`nA=1 nB=1 total=2`, clés `[R1C10_…, R1C5_…]`. La garde filtre par `courseKey`
+et n'empêche pas une observation nouvelle d'une AUTRE course.
+
+### Passe de journée (Y.4)
+
+`[MESURÉ]` `analyseJourneeComplete(date:)` sur une course déjà présente et
+résolue : `requetes=0 succes=true nouveaux=0 n=1 total=1` — le chemin de
+réinjection ne duplique pas la fiche et la fiche reste résolue.
+
+`[DÉCLARÉ]` Aucun code de production modifié : aucun défaut démontré.
+`analyseJourneeComplete()` non modifiée. Aucun test affaibli.
+
+`[MESURÉ]` **Obligation §E n° 6 — E10-L2-10 : CLOSE.** Restent **7**
+obligations du §E : n° 7, 9, 10, 13, 14, 15, 17.
