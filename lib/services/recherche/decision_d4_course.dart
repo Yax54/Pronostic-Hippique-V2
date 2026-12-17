@@ -63,7 +63,10 @@
 library;
 
 import '../../models/zt_models.dart';
+import '../ia_memory_models.dart' show SeuilsConfianceAdaptatifs;
 import '../recalibration_dynamique_store.dart' show MagasinCalibration;
+import '../recommandation_pari_service.dart'
+    show RecommandationPari, cascadeRecommandation;
 import 'raccordement_seuils_d4.dart'
     show
         ProbabilitesDecisionnelles,
@@ -123,6 +126,7 @@ ContexteD4? contexteD4PourCourse(
   ZtCourse course, {
   TableCalibrationDecisionnelle? table,
   MagasinCalibration? magasin,
+  List<double>? theta,
   bool seuilsActifs = kSeuilsD4Actifs,
 }) {
   if (!seuilsActifs) return null;
@@ -144,6 +148,7 @@ ContexteD4? contexteD4PourCourse(
   final ProbabilitesDecisionnelles p = probabilitesDecisionnelles(
     course: course,
     table: tableEmployee,
+    theta: theta,
   );
   return ContexteD4(
     probabilites: p,
@@ -152,5 +157,91 @@ ContexteD4? contexteD4PourCourse(
         ? motifTable
         : '$motifTable ; distribution indisponible '
             '(${p.motifIndisponibilite?.name})',
+  );
+}
+
+/// ★ LE SEUL POINT D'ENTRÉE QUE LES CONSOMMATEURS DOIVENT APPELER.
+///
+/// §2 de l'arbitrage : « Les widgets, alertes et autres consommateurs doivent
+/// exploiter la décision ou son contexte temporel correspondant, et non
+/// produire chacun une nouvelle décision autonome. »
+///
+/// Cette fonction ne décide RIEN elle-même : elle produit le contexte de
+/// l'instant, puis le passe à la cascade canonique. Un consommateur qui
+/// l'appelle obtient donc la décision ARBITRÉE, sans avoir eu à choisir de
+/// probabilité, de table, ni de seuil. Il n'existe pas de second chemin.
+///
+/// ⚠️ Elle rend un `RecommandationPari` — le même type que la cascade : les
+///    consommateurs n'ont AUCUNE adaptation à faire sur ce qu'ils reçoivent.
+///    Seule l'entrée change, et elle devient unique.
+RecommandationPari deciderPari({
+  required ZtCourse course,
+  required SeuilsConfianceAdaptatifs seuils,
+  required double scoreConf,
+  double? score2nd,
+  double? score3,
+  double? score4,
+  required double coteTop,
+  TableCalibrationDecisionnelle? table,
+  MagasinCalibration? magasin,
+  List<double>? theta,
+  bool seuilsActifs = kSeuilsD4Actifs,
+}) {
+  return cascadeRecommandation(
+    course: course,
+    seuils: seuils,
+    scoreConf: scoreConf,
+    score2nd: score2nd,
+    score3: score3,
+    score4: score4,
+    coteTop: coteTop,
+    contexteD4: contexteD4PourCourse(
+      course,
+      table: table,
+      magasin: magasin,
+      theta: theta,
+      seuilsActifs: seuilsActifs,
+    ),
+  );
+}
+
+/// ★ VARIANTE ISOLATE — même décision, même instant, aucun accès au singleton.
+///
+/// Un isolate a sa PROPRE mémoire : `IaMemoryService.instance` y est une
+/// instance neuve dont `thetaV6` vaut `null` et dont le magasin de calibration
+/// est vide. Appeler [contexteD4PourCourse] là-bas emploierait donc
+/// silencieusement l'a priori d'initialisation et la table livrée — c'est-à-dire
+/// une décision fondée sur un état qui n'est PAS celui de l'instant.
+///
+/// Cette variante exige donc que l'appelant TRANSPORTE ce qu'il a capturé
+/// (`theta` du processus principal, et la table sérialisée par
+/// `TableCalibrationDecisionnelle.versJson()`). Elle ne lit aucun singleton.
+///
+/// ⚠️ Si [tableJson] ne se reconstitue pas intégralement, on ne devine pas :
+///    [contexteD4PourCourse] retombe alors sur son mécanisme habituel, et le
+///    motif de provenance le DIT. Aucune calibration partielle n'est employée.
+RecommandationPari deciderPariEnIsolate({
+  required ZtCourse course,
+  required SeuilsConfianceAdaptatifs seuils,
+  required double scoreConf,
+  double? score2nd,
+  double? score3,
+  double? score4,
+  required double coteTop,
+  Object? tableJson,
+  List<double>? theta,
+  bool seuilsActifs = kSeuilsD4Actifs,
+}) {
+  return deciderPari(
+    course: course,
+    seuils: seuils,
+    scoreConf: scoreConf,
+    score2nd: score2nd,
+    score3: score3,
+    score4: score4,
+    coteTop: coteTop,
+    table: TableCalibrationDecisionnelle.depuisJsonComplet(tableJson),
+    theta: theta,
+    seuilsActifs: seuilsActifs,
   );
 }

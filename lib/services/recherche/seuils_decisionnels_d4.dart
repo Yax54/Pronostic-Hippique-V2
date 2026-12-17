@@ -172,6 +172,59 @@ class TableCalibrationDecisionnelle {
   static TableCalibrationDecisionnelle livree() =>
       TableCalibrationDecisionnelle(parametres: kParametresInitiaux);
 
+  /// Sérialise la table ENTIÈRE : ses paramètres §8.4 et sa provenance.
+  ///
+  /// ★ §2 de l'arbitrage — « Le calcul doit rester pur et utiliser
+  ///   exclusivement les données, pondérations et paramètres de calibration
+  ///   correspondant à l'instant de décision. »
+  ///
+  /// Un consommateur qui décide dans un ISOLATE (c'est le cas de
+  /// `data_refresh_service`, où `IaMemoryService.instance` est une instance
+  /// neuve) ne peut pas lire la table depuis le magasin : l'état y serait
+  /// absent. Il doit donc la TRANSPORTER. Ce couple
+  /// [versJson] / [depuisJsonComplet] est le seul moyen de le faire SANS
+  /// déplacer la décision hors de l'instant de décision : c'est la table
+  /// capturée par le processus principal, à SON instant, qui traverse.
+  ///
+  /// ⚠️ Aucune valeur n'est créée : `dateMesure` et `dateRupture` absentes
+  ///    restent `null`, et `nbCoursesAjustement` absent reste `null`.
+  Map<String, dynamic> versJson() => <String, dynamic>{
+        'parametres': parametres.toJson(),
+        'origine': origine,
+        'dateMesure': dateMesure?.toIso8601String(),
+        'dateRupture': dateRupture?.toIso8601String(),
+        'nbCoursesAjustement': nbCoursesAjustement,
+        'declencheurArme': declencheurArme,
+      };
+
+  /// Reconstitue une table depuis [json]. Rend `null` si le contenu ne permet
+  /// pas de la reconstruire INTÉGRALEMENT.
+  ///
+  /// ⚠️ On ne reconstitue JAMAIS une calibration partielle : une table dont
+  ///    l'origine ou les paramètres manquent déciderait avec des valeurs qui
+  ///    ne sont pas les siennes. Dans ce cas l'appelant retombe sur le
+  ///    mécanisme existant (table livrée, ou table restaurée du magasin) —
+  ///    il n'invente rien.
+  static TableCalibrationDecisionnelle? depuisJsonComplet(Object? json) {
+    if (json is! Map) return null;
+    final ParametresCalibration? p = ParametresCalibration.depuisJson(json['parametres']);
+    if (p == null || !p.estCoherent) return null;
+    final Object? o = json['origine'];
+    if (o is! String || o.isEmpty) return null;
+    return TableCalibrationDecisionnelle(
+      parametres: p,
+      origine: o,
+      dateMesure: _dateDepuisJson(json['dateMesure']),
+      dateRupture: _dateDepuisJson(json['dateRupture']),
+      nbCoursesAjustement:
+          json['nbCoursesAjustement'] is int ? json['nbCoursesAjustement'] as int : null,
+      declencheurArme: json['declencheurArme'] == true,
+    );
+  }
+
+  static DateTime? _dateDepuisJson(Object? v) =>
+      v is String ? DateTime.tryParse(v) : null;
+
   /// Construit une table depuis un objet daté du §8.4.
   ///
   /// ⚠️ Un objet dont les paramètres ne sont PAS cohérents est REFUSÉ : on ne

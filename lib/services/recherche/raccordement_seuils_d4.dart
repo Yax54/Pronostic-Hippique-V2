@@ -218,11 +218,24 @@ double? coteDecisionnelle(ZtPartant p) {
 ///   · `scoreIA` reste le score AFFICHÉ, intact, et n'est plus la grandeur
 ///     décisionnelle probabiliste.
 ///
+/// [theta] transporte un θ V6 EXPLICITE, exactement comme [scoresBrutsV6] le
+/// permet déjà. Il n'est employé que par les chemins qui n'ont PAS accès au
+/// singleton : l'isolate de `data_refresh_service` (un isolate a sa propre
+/// mémoire, `IaMemoryService.instance.thetaV6` y serait `null` et le calcul
+/// retomberait silencieusement sur l'a priori d'initialisation — donc sur un
+/// θ périmé). Laissé `null`, le θ courant du service est employé : c'est le
+/// chemin de tous les consommateurs qui vivent dans le processus principal.
+///
+/// ⚠️ Ce paramètre ne change AUCUNE grandeur : β reste [kS82BetaFige] = 0,0871
+///    et les poids restent projetés par la chaîne de production. Il ne
+///    transporte que l'état θ que l'appelant a capturé à SON instant.
+///
 /// [beta] n'est pas exposé : il n'existe qu'une β sur ce chemin, et la rendre
 /// paramétrable rouvrirait la porte au croisement d'échelles que le §2 ferme.
 ProbabilitesDecisionnelles probabilitesDecisionnelles({
   required ZtCourse course,
   required TableCalibrationDecisionnelle table,
+  List<double>? theta,
 }) {
   final List<ZtPartant> champ = course.partants
       .where((ZtPartant p) => !p.estHorsCourse)
@@ -241,7 +254,7 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
   }
 
   // ── §2 — LA GRANDEUR DÉCISIONNELLE : score brut V6, β = 0,0871 ───────────
-  final ScoresBrutsV6 bruts = scoresBrutsV6(course);
+  final ScoresBrutsV6 bruts = scoresBrutsV6(course, theta: theta);
   if (!bruts.estDisponible || !bruts.echelleCoherente) {
     // Une échelle de poids qui ne vaut pas 1 n'est pas la configuration V6 :
     // on s'abstient plutôt que d'appliquer 0,0871 à une grandeur 26 % trop
