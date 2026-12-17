@@ -925,7 +925,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L3-02 | Archivage | `l3_e8_conservation_nominative_test.dart` (16), `l3_e8_durabilite_nominale_test.dart` (6) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-03 | Conservation nominative | `l3_e8_conservation_nominative_test.dart` (16 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-04 | Intégrité des identités de course | **E10-09 et E10-11 corrigées (voir C-2).** AN-2 « une réunion 7.5 ou 1e20 lue en L1 ne fabrique aucune identité », AN-4 « un contenu de réunion 7.5 n'est pas servi pour la réunion 7 » ; `e10_pc01b` LR-01 « une clé échappée n'échappe pas au contrôle de précision », LR-02 « un champ d'identité répété rend l'identité ambiguë », LR-16 « un numéro d'arrivée altéré n'est pas arrondi en silence » ; `e10_inv1_identite_numerique_test.dart` (23), `e10_inv1b_capacite_numerique_test.dart` (10), `e10_pc13_decodeur_unique_test.dart` (4) | `CORRECTION VALIDÉE` | aucune — `entierIdentiteStrict` en place aux deux sites |
-| E10-L3-05 | Source **commune** des projections | les projections sont exercées (`l3_e8_projection_auras_test.dart`, 21), mais **aucune contre-épreuve n'établit qu'elles lisent toutes la MÊME source** et non des copies divergentes | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle nommant la source unique et interdisant une seconde |
+| E10-L3-05 | Source **commune** des projections | garde STRUCTURELLE `test/e10_l3_05_source_unique_projections_test.dart` X.1–X.4 (4 tests verts) : 1 classe + 1 singleton `SourceProjections.instance`, 1 seule table de projections dans `lib/` (dans la source), 1 seul calcul d'aura (`_auraDe` unique, `Aura.jaune`/`Aura.rouge` décidées 1 fois, 0 `AttributionAura` hors projection, `decouper` relit le classement complet), 1 seule fabrique de service hors exception qualifiée (`expliquer()`, 0 `projeter(`). Preuve fonctionnelle : 11 tests S1–S11 de `l3_e9_brique1_source_projections_test.dart` | `CONFORME ET DÉMONTRÉ` | aucune — **CLOSE** (voir G.33) |
 | E10-L3-06 | Consommateurs réels de cette source | `b1_a02_garde_structurel_consommateurs_test.dart` (6 tests) ; `raccordement_consommateurs_d4_test.dart` (19 tests) ; `e10_pc01c` **CD-14** « garde structurelle : aucun consommateur dans `lib/` » (la conservation séparée n'alimente ni apprentissage, ni statistiques, ni pronostics, ni gains) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-07 | Double pronostic | `raccordement_consommateurs_d4_test.dart` **C.3** « une fiche existante est LUE (`persisteeT0`, `Tiercé`, `nbNumeros=3`) » et **D.1** ; `raccordement_consommateurs_d4_test.dart` **C.1** : la décision à l'instant n'est **JAMAIS** enregistrée comme T0 authentique (`getPronostic(cle)` reste `null`) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L3-08 | Auras jaunes et rouges | `l3_e8_projection_auras_test.dart` (21 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
@@ -2262,3 +2262,31 @@ réinjection ne duplique pas la fiche et la fiche reste résolue.
 
 `[MESURÉ]` **Obligation §E n° 6 — E10-L2-10 : CLOSE.** Restent **7**
 obligations du §E : n° 7, 9, 10, 13, 14, 15, 17.
+
+
+---
+
+## G.33 — E10-L3-05 « Source commune des projections » : garde structurelle de la source unique
+
+`[MESURÉ]` `test/e10_l3_05_source_unique_projections_test.dart`, 4 tests
+X.1–X.4, `00:05 +4: All tests passed!` — journal conservé :
+`journaux/preuves_e10_l3_05_x_execution1.txt`.
+
+| Garde | Ce qui est démontré | Mesure |
+|---|---|---|
+| X.1 | la source unique est **NOMMÉE** | `class SourceProjections` : **1** définition dans `lib/` ; `static final SourceProjections instance` : **1** singleton |
+| X.2 | **aucune seconde source** en mémoire | tables `Map<String, (Future<)ProjectionPronostics>` : **1**, dans `lib/services/source_projections.dart` ; usages hors source : 3, tous soit `invaliderTout()` (reset, restauration) soit `obtenir()` (le pont) |
+| X.3 | **un seul calcul** de projection/aura | `static Aura _auraDe(` : **1** ; `Aura.jaune` : **1**, `Aura.rouge` : **1** (bloc d'attribution unique) ; fichiers de calcul décidant une aura : **1** (`projection_pronostics_pmu.dart`) ; `AttributionAura(` hors projection : **0** ; `return p.aura;` : 2 dont 1 dans `_auraDe` ; `decouper` ne rappelle jamais `_auraDe` |
+| X.4 | **un seul service depuis un dépôt** | instanciations hors définition : **2**, la fabrique de la source **et** `fenetre_explication_aura.dart`, **exception qualifiée** par mesure : elle appelle `expliquer()`, **0** appel à `projeter(` ⇒ elle ne produit AUCUNE projection ; fichiers non admis : **0** |
+
+`[DÉMONTRÉ]` Une seule source de projections existe, elle est nommée, et aucune
+seconde n'est possible sans faire échouer une des quatre gardes. Preuve
+fonctionnelle complémentaire, déjà acquise et non refaite : les 11 tests S1–S11
+de `test/services/l3_e9_brique1_source_projections_test.dart` (partage de la
+lecture, profondeur servie en entier, découpage sans recalcul, invalidation par
+reset/restauration).
+
+`[DÉCLARÉ]` Aucune ligne de production modifiée. Aucun test affaibli.
+
+`[MESURÉ]` **Obligation §E n° 7 — E10-L3-05 : CLOSE.** Restent **6**
+obligations du §E : n° 9, 10, 13, 14, 15, 17.
