@@ -1,0 +1,23 @@
+══════════════════════════════════════════════════════════════════════════
+VALIDATION CHRONOLOGIQUE DES SEUILS D4 — corpus réel
+══════════════════════════════════════════════════════════════════════════
+corpus          : 2534 courses
+jours           : 0..71 (72 dates)
+coupe chrono    : jour 48 (même frontière que §8.2 / g45)
+grandeur        : score brut V6 = Σ w·note, Σw = 1
+β               : 0.0871
+NON MESURABLE   : Couplé Gagnant, Tiercé — le corpus ne conserve
+                  AUCUN ordre d'arrivée (div = SG + SP seulement)
+
+── bloc apprentissage (poids non conformes exclus : 0) ──
+   Simple Gagnant   décisions= 497  réussite= 30.8%  rendement=  86.7%
+   Gagnant+Place    décisions= 491  réussite= 55.0%  rendement=  84.4%
+   Simple Place     décisions=  51  réussite= 68.6%  rendement=  85.1%
+   Couple Place     décisions=   1  réussite=100.0%  rendement=non mesurable
+
+── bloc evaluation (poids non conformes exclus : 0) ──
+   Simple Gagnant   décisions= 248  réussite= 29.0%  rendement=  78.8%
+   Gagnant+Place    décisions= 246  réussite= 56.9%  rendement=  85.3%
+   Simple Place     décisions=  21  réussite= 76.2%  rendement=  98.8%
+   Couple Place     aucune décision  (n=845)
+

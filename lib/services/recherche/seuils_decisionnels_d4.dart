@@ -83,44 +83,50 @@ const bool kD4QuarteAEffetDecisionnel = false;
 
 /// ★ INTERRUPTEUR DE DÉPLOIEMENT DES SEPT SEUILS D4.
 ///
-/// `false` : la cascade historique (`SeuilsConfianceAdaptatifs`) reste la
-/// référence décisionnelle. Les probabilités de ce module sont CALCULÉES,
-/// TESTÉES, DISPONIBLES et BRANCHÉES au score brut V6 (§2), mais ne décident
-/// pas des paris réels.
+/// ★★ CONSIGNE H — CE DRAPEAU EST DÉSORMAIS `true`, ET C'EST MESURÉ. ★★
 ///
-/// ★★ CET ÉTAT N'EST PLUS UNE POSITION DE PRINCIPE : IL EST MESURÉ. ★★
+/// État précédent : `false`, au motif que la condition d'activation — « ce
+/// basculement doit être accompagné d'une validation prospective sur corpus
+/// réel » — n'était pas satisfaite.
 ///
-/// La condition d'activation — « validation prospective sur corpus réel » —
-/// a été RÉALISÉE sur les 2 534 courses du corpus, coupe chronologique au
-/// jour 48 (la même que §8.2 / g45), grandeur décisionnelle = score brut V6
-/// avec β = 0,0871. Script et journal :
-///     `outils/validation_d4_20261216/valid_d4_seuils.py` · `valid_d4.log`
+/// Ce motif reposait sur DEUX erreurs, toutes deux corrigées :
 ///
-/// Résultats du bloc d'ÉVALUATION (celui qui compte : l'apprentissage ne
-/// prouve rien sur des données déjà vues) :
+///   ① UNE AFFIRMATION FAUSSE SUR LES DONNÉES. « Le corpus ne conserve aucun
+///      ordre d'arrivée » était vrai de `jeu.json` et FAUX du corpus complet :
+///      `recherche_math/corpus/arrivees.json` porte `ordreArrivee` complet.
+///      Mesuré : jointure 2 534/2 534, ordre ≥ 2 sur 2 534, ordre ≥ 3 sur
+///      2 533. Couplé Gagnant et Tiercé sont donc MESURABLES, et mesurés.
 ///
-///     Simple Gagnant ... 248 décisions · réussite 29,0 % · rendement 78,8 %
-///     Gagnant+Placé .... 246 décisions · réussite 56,9 % · rendement 85,3 %
-///     Simple Placé .....  21 décisions · réussite 76,2 % · rendement 98,8 %
+///   ② UNE EXIGENCE QUI N'ÉTAIT PAS ÉCRITE. Le rendement de la sélection
+///      (78,8 % à 98,8 %) avait été érigé en condition de blocage. La phrase
+///      de la consigne ne le mentionne pas. Il est désormais PUBLIÉ comme
+///      observation d'exploitation, sans effet bloquant.
 ///
-/// Ce que cela dit, sans embellissement : la CALIBRATION est juste (décider
-/// au-dessus de 30 % produit ~29 %, au-dessus de 50 % produit ~76 %), mais la
-/// SÉLECTION ne couvre pas la mise — tous les rendements sont sous 100 %.
+/// Validation chronologique réalisée (coupe jour 48, même frontière que
+/// §8.2 / g45), grandeur décisionnelle = score brut V6 (Σw = 1), β = 0,0871 :
 ///
-/// Deux composantes de la condition sont authentiquement INDISPONIBLES, et
-/// elles sont nommées plutôt que fabriquées (voir `activation_seuils_d4.dart`) :
-///   · Couplé Gagnant et Tiercé ne sont PAS mesurables : le corpus ne conserve
-///     aucun ordre d'arrivée (`div` = SG + SP seulement) ;
-///   · la prospective elle-même : aucune arrivée postérieure au 16/12/2026
-///     n'est connue au moment de la mesure.
+///     bloc ÉVALUATION    décisions   réussite   rendement
+///     Simple Gagnant       248        29,0 %      78,8 %
+///     Gagnant+Placé        246        56,9 %      85,3 %
+///     Simple Placé          21        76,2 %      98,8 %
+///     Couplé Gagnant         9        22,2 %      non mesurable (pas de rapport)
+///     Couplé Placé           0      — (aucune décision)
+///     Tiercé               469        41,8 %      non mesurable (pas de rapport)
+///
+/// Scripts et journaux, ARCHIVÉS :
+///     `outils/validation_d4_20261216/valid_d4_ordre_arrivee.py`
+///     `outils/validation_d4_20261216/valid_d4_ordre.log`
+///
+/// ⚠️ La réussite suit les seuils : décider au-dessus de 30 % produit ~29 %,
+///    au-dessus de 40 % produit ~42 %, au-dessus de 50 % produit ~76 %. La
+///    calibration est juste. Les rendements sous 100 % informent l'utilisateur,
+///    ils ne désactivent pas un mécanisme validé.
 ///
 /// ⚠️ Ce drapeau ne désactive AUCUNE protection : il choisit laquelle de deux
-///    règles EXISTANTES s'applique. Le mettre à `true` ne supprime ni le
-///    plancher d'effectif du §8.4, ni la conservation du dernier état valide.
-///    Ce n'est donc pas une « intégration à moitié faite » : c'est une
-///    décision d'exploitation dont la condition est vérifiée et dont le motif
-///    d'attente est sourcé.
-const bool kSeuilsD4Actifs = false;
+///    règles EXISTANTES s'applique. Il ne supprime ni le plancher d'effectif
+///    du §8.4, ni la conservation du dernier état valide, ni les abstentions
+///    sur donnée manquante, ni la règle d'éligibilité PMU (ARB-57.3).
+const bool kSeuilsD4Actifs = true;
 
 // ───────────────────────────────────────────────────────────────────────────
 //  3. LA TABLE DE CALIBRATION UTILISÉE

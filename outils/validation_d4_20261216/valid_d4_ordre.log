@@ -1,0 +1,28 @@
+==========================================================================
+CONSIGNE H / §3 — VALIDATION CHRONOLOGIQUE COMPLETE DES SEPT SEUILS D4
+==========================================================================
+corpus              : 2534 courses
+jointure arrivees   : 2534 / 2534
+profondeur min/max  : 2 / 18
+ordre >= 2 (CG)     : 2534
+ordre >= 3 (Tierce) : 2533
+coupe chrono        : jour 48
+grandeur            : score brut V6 = Somme w.note, Somme w = 1
+beta                : 0.0871
+
+-- bloc apprentissage (poids non conformes exclus : 0 ; CG sans ordre >= 2 : 0) --
+   Simple Gagnant   decisions= 497  reussite= 30.8%  rendement=  86.7%
+   Gagnant+Place    decisions= 491  reussite= 55.0%  rendement=  84.4%
+   Simple Place     decisions=  51  reussite= 68.6%  rendement=  85.1%
+   Couple Gagnant   decisions=  23  reussite= 34.8%  rendement=non mesurable (aucun rapport dans corpus/arrivees.json)
+   Couple Place     decisions=   1  reussite=100.0%  rendement=non mesurable (aucun rapport dans corpus/arrivees.json)
+   Tierce           decisions= 975  reussite= 48.1%  rendement=non mesurable (aucun rapport dans corpus/arrivees.json)
+
+-- bloc evaluation (poids non conformes exclus : 0 ; CG sans ordre >= 2 : 0) --
+   Simple Gagnant   decisions= 248  reussite= 29.0%  rendement=  78.8%
+   Gagnant+Place    decisions= 246  reussite= 56.9%  rendement=  85.3%
+   Simple Place     decisions=  21  reussite= 76.2%  rendement=  98.8%
+   Couple Gagnant   decisions=   9  reussite= 22.2%  rendement=non mesurable (aucun rapport dans corpus/arrivees.json)
+   Couple Place     aucune decision  (n=845)
+   Tierce           decisions= 469  reussite= 41.8%  rendement=non mesurable (aucun rapport dans corpus/arrivees.json)
+

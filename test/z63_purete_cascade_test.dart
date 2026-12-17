@@ -204,6 +204,68 @@ void main() {
     });
 
     test(
+        'Q.1bis — la liste COMPLÈTE des paramètres (requis ET optionnels) est '
+        'exactement celle attendue : aucun paramètre ne peut échapper au '
+        'contrôle en étant déclaré optionnel', () {
+      // ⚠️ BRÈCHE MESURÉE, ET ELLE ÉTAIT RÉELLE.
+      //
+      //   Q.1 filtre sur le mot-clé `required` : un paramètre NOMMÉ OPTIONNEL
+      //   (`Type? nom,`) échappait donc intégralement à la mesure, sans
+      //   qu'aucune assertion ne s'en aperçoive. Le raisonnement de Q.1 —
+      //   « aucun paramètre optionnel avec valeur par défaut ne pourrait
+      //   masquer une entrée implicite » — ne tenait que pour les paramètres
+      //   portant une VALEUR PAR DÉFAUT (contrôlée par le second expect). Un
+      //   optionnel SANS défaut (`ContexteD4? contexteD4`) passe les deux.
+      //
+      //   C'est cette brèche qui a été franchie par le §2 de la CONSIGNE H :
+      //   `cascadeRecommandation` reçoit aujourd'hui un huitième paramètre,
+      //   `ContexteD4? contexteD4`, qui porte le contexte décisionnel D4.
+      //
+      //   ✅ CE QUE CE VERROU AJOUTE : il mesure la liste SANS filtre, et
+      //      exige qu'elle soit exactement celle du contrat. Ajouter un
+      //      paramètre — requis ou non — fait donc échouer un test, ce qui
+      //      force une évolution EXPLICITE du contrat au lieu d'un passage
+      //      silencieux.
+      //
+      //   ⚠️ CE N'EST PAS UN AFFAIBLISSEMENT DE Q.1, C'EST SON COMPLÉMENT :
+      //      Q.1 continue d'exiger que les sept entrées de calcul soient
+      //      `required`, et ce test-ci exige que RIEN d'autre n'existe.
+      final List<String> tous = RegExp(r'([\w<>?]+)\s+(\w+)\s*(?=,|\}|$)')
+          .allMatches(params.replaceAll(RegExp(r'\s+'), ' '))
+          .map((m) => '${m.group(2)}:${m.group(1)}')
+          .toList();
+
+      debugPrint('[Z63-Q.1bis] liste complète mesurée = $tous');
+
+      expect(tous, <String>[
+        'course:ZtCourse',
+        'seuils:SeuilsConfianceAdaptatifs',
+        'scoreConf:double',
+        'score2nd:double?',
+        'score3:double?',
+        'score4:double?',
+        'coteTop:double',
+        'contexteD4:ContexteD4?',
+      ],
+          reason: 'CONTRAT COMPLET : sept entrées de calcul REQUISES, plus le '
+              'contexte décisionnel D4 OPTIONNEL ajouté par la CONSIGNE H §2. '
+              'Toute autre entrée — y compris optionnelle — doit être '
+              'explicitement inscrite ici, avec sa justification, avant de '
+              'pouvoir exister');
+
+      // TÉMOIN DE NON-VACUITÉ : la mesure a bien lu plus que les `required`.
+      // Sans ce témoin, une regex cassée rendrait une liste vide et le test
+      // « passerait » en n'ayant rien mesuré.
+      expect(tous.length, 8,
+          reason: 'TÉMOIN : 8 paramètres mesurés, dont 1 optionnel. Une mesure '
+              'qui ne rendrait que les 7 requis signalerait une regex '
+              'inopérante sur les optionnels');
+      expect(tous.contains('contexteD4:ContexteD4?'), isTrue,
+          reason: 'TÉMOIN : le paramètre optionnel est EFFECTIVEMENT lu par '
+              'la mesure — c\'est précisément ce que Q.1 ne savait pas faire');
+    });
+
+    test(
         'Q.2 — son corps ne lit AUCUN état évolutif : ni horloge, ni '
         'singleton de service, ni aléa, ni disque, ni réseau', () {
       // Motifs d'impureté, chacun avec la raison de son interdiction.

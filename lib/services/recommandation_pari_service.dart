@@ -66,6 +66,19 @@ import 'eligibilite_pari_offre.dart'
         kMessageOuvertureNonConfirmee,
         kMessageTypePariFerme,
         kMessageVenteFermee;
+// ★ CONSIGNE H / §2 — ARBITRAGE PAR LES SEPT SEUILS D4.
+//
+//   La chaîne complète, désormais effective :
+//       score brut V6 → probabilités calibrées → seuils D4 → CETTE cascade.
+//
+//   ⚠️ L'import est délibérément limité à ce qui sert : le module d'arbitrage,
+//      le contexte décisionnel déjà scellé, et la table de calibration. Aucun
+//      second moteur, et `probabilitesDecisionnelles` n'est PAS importé ici :
+//      il est appelé une seule fois, par `contexteD4PourCourse`, pour que
+//      l'instant de décision soit celui du contexte et pas celui de l'appel.
+import 'recherche/arbitrage_decisionnel_d4.dart'
+    show ArbitrageD4, OrigineArbitrageD4, arbitrerParD4, kLibelleAbstentionD4;
+import 'recherche/decision_d4_course.dart' show ContexteD4;
 
 /// Seuils adaptatifs utilisés quand l'appelant n'a pas accès au singleton
 /// `IaMemoryService` (cas des isolates et des fonctions top-level).
@@ -272,6 +285,36 @@ int regleNbNumerosPourTypePari(String typePari) {
 ///
 /// Le retour ne comporte jamais de montant financier : la cascade décide d'un
 /// TYPE, elle ne calcule pas un gain.
+///
+/// ★ CONSIGNE H / §2 — ARBITRAGE D4 EFFECTIF, ET IL EST OPTIONNEL PAR DÉFAUT.
+///
+///   [contexteD4] est le SEUL point d'injection : quand il est fourni, la
+///   décision de la cascade est arbitrée par les sept seuils D4, sur les
+///   probabilités issues du score brut V6 authentique. Quand il est `null`,
+///   le comportement est EXACTEMENT celui d'avant — ce qui permet à un
+///   appelant de calculer la cascade sans payer la construction des
+///   probabilités (et à 6 000 tests existants de continuer à passer sans
+///   réécriture).
+///
+///   ⚠️ POURQUOI UN CONTEXTE ET NON UN CALCUL INTERNE — ET C'EST MESURÉ.
+///
+///      `probabilitesDecisionnelles` lit `IaMemoryService.instance.thetaV6`
+///      (via `scoresBrutsV6`). L'appeler DANS ce corps rendrait la cascade
+///      IMPURE, ce que `test/z63_purete_cascade_test.dart` interdit
+///      explicitement (Q.2 : aucune lecture de `.instance` ; Q.3 : toute
+///      dépendance appelée doit être pure). Or cette pureté n'est pas
+///      décorative : c'est elle qui rend valides les comparatifs
+///      cache ↔ recalcul sur la décision, et donc les garanties de
+///      reproductibilité du dépôt.
+///
+///      La cascade reçoit donc le contexte DÉJÀ SCELLÉ ([ContexteD4], produit
+///      une seule fois par `contexteD4PourCourse` à l'instant de décision) :
+///      elle demeure PURE, et deux appels avec le même contexte rendent le
+///      même verdict — l'instant employé est celui du contexte, jamais celui
+///      de l'appel.
+///
+///   ⚠️ `kSeuilsD4Actifs` reste le SEUL interrupteur, lu par `arbitrerParD4`
+///      et par `contexteD4PourCourse`. Aucun second drapeau n'est créé.
 RecommandationPari cascadeRecommandation({
   required ZtCourse course,
   required SeuilsConfianceAdaptatifs seuils,
@@ -280,6 +323,7 @@ RecommandationPari cascadeRecommandation({
   required double? score3,
   required double? score4,
   required double coteTop,
+  ContexteD4? contexteD4,
 }) {
   final double s2 = score2nd ?? 0.0;
   final double s3 = score3 ?? 0.0;
@@ -297,17 +341,75 @@ RecommandationPari cascadeRecommandation({
     coteConnue: coteConnue,
   );
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ CONSIGNE H / §2 — L'ARBITRAGE D4, ICI ET NULLE PART AILLEURS
+  //
+  //  Position : APRÈS la cascade brute, AVANT le contrôle d'éligibilité —
+  //  exactement l'emplacement autorisé par l'arbitrage d'architecture.
+  //
+  //  ⚠️ CE QUE L'ARBITRAGE PEUT FAIRE, ET RIEN DE PLUS :
+  //     · CONFIRMER la décision de la cascade (seuil D4 satisfait) → le type
+  //       rendu est INCHANGÉ, au caractère près ;
+  //     · rendre une ABSTENTION motivée (seuil D4 non satisfait) ;
+  //     · ne rien faire (distribution indisponible, ou type hors périmètre
+  //       D4 comme Quarté+/Quinté+) → décision historique CONSERVÉE.
+  //
+  //     Il ne peut donc JAMAIS substituer un autre pari. Substituer, par
+  //     exemple, un Couplé Placé à un Couplé Gagnant refusé serait inventer
+  //     une décision que ni la cascade ni D4 n'ont prise — et ce serait
+  //     exactement la « substitution » que l'ARB-57.3 interdit.
+  // ══════════════════════════════════════════════════════════════════════════
+  final ArbitrageD4? arbitrage = contexteD4 == null
+      ? null
+      : arbitrerParD4(
+          typePariHistorique: brut.typePari,
+          probabilites: contexteD4.probabilites,
+        );
+
+  //  L'abstention D4 est traitée AVANT l'examen d'éligibilité, et c'est
+  //  volontaire : l'éligibilité juge un PARI au regard de l'offre PMU réelle.
+  //  Une abstention ne propose aucun pari — il n'y a donc rien à confronter à
+  //  l'offre, et lui accoler un verdict d'ouverture (« disponibilité non
+  //  confirmée ») affirmerait quelque chose sur un pari qui n'est pas proposé.
+  if (arbitrage != null &&
+      arbitrage.origine == OrigineArbitrageD4.d4AStatue &&
+      arbitrage.typePari == kLibelleAbstentionD4 &&
+      !brut.estAbstention) {
+    return RecommandationPari(
+      typePari: kLibelleAbstentionD4,
+      //  Le motif D4 est CONSERVÉ intégralement : il nomme le seuil, la
+      //  probabilité comparée et la valeur du seuil. Une abstention sans
+      //  justification serait indistinguable d'une panne.
+      conseil: arbitrage.motif,
+      nbNumeros: 0,
+      coteDisponible: coteConnue,
+    );
+  }
+
+  //  Hors abstention D4, le type retenu est celui de la cascade : soit D4 a
+  //  confirmé (`d4AStatue` + seuil satisfait), soit D4 n'a pas statué
+  //  (`d4Indisponible`, `horsPerimetreD4`), soit D4 est désactivé.
+  //  Dans les trois derniers cas, la valeur est IDENTIQUE à `brut.typePari`.
+  final String typeRetenu = arbitrage?.typePari ?? brut.typePari;
+
   // ★ CORRECTION BLOC 1 — la disponibilité de la cote accompagne TOUJOURS la
   //   décision. Un consommateur qui afficherait « gain estimé = mise × cote »
   //   sur une cote absente produit un montant fictif ; il peut désormais le
   //   savoir sans re-tester la cote lui-même.
   // ★ ARB-57.3 — CONFRONTATION À L'OFFRE RÉELLE, PUIS DÉCISION.
   //
-  //  Le `brut` est EXACTEMENT celui que la cascade produisait avant : aucune
-  //  branche n'a été modifiée, aucun score, aucun seuil, aucune combinaison.
-  //  Seule l'issue est examinée.
+  //  La cascade est EXACTEMENT celle d'avant : aucune branche modifiée, aucun
+  //  score, aucun seuil, aucune combinaison. Seules deux choses changent ici :
+  //  le TYPE examiné peut avoir été ramené à une abstention par D4 (et une
+  //  abstention n'est pas un pari à confronter à l'offre), et le type retenu
+  //  est celui qui sort de la cascade quand D4 n'a rien basculé.
+  //
+  //  ⚠️ L'ÉLIGIBILITÉ RESTE SEULE JUGE, ET ELLE EST INCONTOURNABLE : quelle
+  //     que soit la décision de D4, un pari FERMÉ ou dont la vente est FERMÉE
+  //     ne devient jamais une recommandation. L'arbitrage D4 est ANTÉRIEUR à
+  //     ce contrôle et ne peut donc pas le contourner.
   final EligibilitePari eligibilite =
-      eligibilitePariConseille(course, brut.typePari);
+      eligibilitePariConseille(course, typeRetenu);
 
   // ② pari FERMÉ, ou ④ offre publiée VIDE ⇒ AUCUN PARI N'EST PROPOSÉ.
   //
@@ -346,7 +448,7 @@ RecommandationPari cascadeRecommandation({
       case EligibilitePari.ouvert:
       case EligibilitePari.ouvertureNonConfirmee:
       case EligibilitePari.disponibiliteNonConfirmee:
-        message = 'Le pari « ${brut.typePari} » n\'est pas disponible sur '
+        message = 'Le pari « $typeRetenu » n\'est pas disponible sur '
             'cette course. Aucune recommandation.';
     }
     return RecommandationPari(
@@ -359,7 +461,7 @@ RecommandationPari cascadeRecommandation({
   }
 
   return RecommandationPari(
-    typePari: brut.typePari,
+    typePari: typeRetenu,
     // ★ LA RÉSERVE VOYAGE AVEC LE CONSEIL, ET C'EST LE SEUL CANAL QUI EXISTE.
     //   Mesuré : le conseil est le seul champ que les écrans affichent
     //   (`bet_bottom_sheet.dart:576 'raison': reco.conseil`,

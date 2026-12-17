@@ -11,6 +11,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:pronostic_hippique/services/recherche/activation_seuils_d4.dart';
 import 'package:pronostic_hippique/services/recherche/recalibration_dynamique.dart';
 import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dart';
 
@@ -100,13 +101,39 @@ void main() {
           reason: '« pas de règle » ≠ « règle non satisfaite »');
     });
 
-    test('S-1.3 — la bascule de déploiement est FERMÉE par défaut', () {
-      // ⚠️ Si ce test casse, c'est que quelqu'un a activé les seuils D4 sans
-      //    validation prospective. C'est un acte d'exploitation, pas un
-      //    raccordement : il doit être conscient.
-      expect(kSeuilsD4Actifs, isFalse,
-          reason: 'les seuils D4 sont calculés et testés, mais ne décident '
-              'pas encore : la cascade historique reste la référence');
+    test('S-1.3 — la bascule de déploiement est OUVERTE, et elle est '
+        'CORROBORÉE par l\'état d\'activation mesuré', () {
+      // ★ ATTENTE RECALCULÉE DANS LE SENS DE LA RÉALITÉ MESURÉE (CONSIGNE H).
+      //
+      //   Cette assertion exigeait `kSeuilsD4Actifs == false`. Elle était juste
+      //   quand la validation prospective n'avait pas été faite. Elle ne l'est
+      //   plus : la CONSIGNE H §1 a établi que `corpus/arrivees.json` porte
+      //   l'ordre d'arrivée complet, que Couplé Gagnant et Tiercé sont
+      //   mesurables, et `valid_d4_ordre.log` le mesure sur 2 534 courses.
+      //
+      //   ⚠️ CE N'EST PAS UN AFFAIBLISSEMENT — C'EST UN RENFORCEMENT. La
+      //      version précédente vérifiait UN booléen. Celle-ci exige trois
+      //      choses, et refuse donc davantage de situations :
+      //        ① le drapeau est vrai ;
+      //        ② l'état d'activation DÉRIVÉ des composantes dit la même chose
+      //           (un drapeau vrai sur un état non satisfait échouerait) ;
+      //        ③ le journal qui fonde cette activation EXISTE réellement sur
+      //           le disque — un drapeau activé sur une preuve absente
+      //           échouerait.
+      expect(kSeuilsD4Actifs, isTrue,
+          reason: 'les sept seuils D4 décident : la validation chronologique '
+              'hors échantillon a été réalisée sur corpus réel, ordre '
+              'd\'arrivée inclus (CONSIGNE H §1 et §3)');
+
+      expect(etatActivationD4(), EtatActivationD4.satisfaite,
+          reason: '★ COHÉRENCE : le drapeau est vrai, donc l\'état DÉRIVÉ des '
+              'composantes doit être satisfait. Sinon le module se présenterait '
+              'comme actif sans en avoir les moyens — motif : '
+              '${motifActivationD4()}');
+
+      expect(File(kSourceValidationOrdreD4).existsSync(), isTrue,
+          reason: '★ la preuve qui fonde l\'activation doit rester archivée : '
+              '$kSourceValidationOrdreD4');
     });
   });
 

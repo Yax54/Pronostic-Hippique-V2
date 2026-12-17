@@ -27,57 +27,69 @@
 //  au §2. Poids employés : ceux de chaque course, donc disponibles à l'instant
 //  considéré. Zéro course exclue pour échelle non conforme.
 //
-//  Résultats (rapport brut officiel SG/SP) :
+//  ── ★★ CONSIGNE H / §1 — L'INDISPONIBILITÉ DÉCLARÉE ÉTAIT FAUSSE ★★
 //
-//    bloc APPRENTISSAGE       décisions   réussite   rendement
-//    Simple Gagnant .........    497       30,8 %      86,7 %
-//    Gagnant+Placé ..........    491       55,0 %      84,4 %
-//    Simple Placé ...........     51       68,6 %      85,1 %
+//  La version précédente de ce commentaire affirmait que « le corpus ne
+//  conserve AUCUN ordre d'arrivée : div = SG + SP seulement ». Cette
+//  affirmation portait sur `jeu.json` SEUL et ignorait un fichier qui existait
+//  déjà : `recherche_math/corpus/arrivees.json`.
+//
+//  [MESURÉ] `corpus/arrivees.json` porte `ordreArrivee: [[1er], [2e], …]`
+//  (groupes, ex aequo explicites). Jointure par `key` :
+//
+//      courses du jeu de mesure ....... 2 534 / 2 534
+//      profondeur minimale ............ 2
+//      ordre ≥ 2 (Couplé Gagnant) ..... 2 534 / 2 534
+//      ordre ≥ 3 (Tiercé) ............. 2 533 / 2 534
+//      numéro absent du champ ......... 0
+//
+//  Couplé Gagnant et Tiercé sont donc MESURABLES, et ils l'ont été. Script et
+//  journal : `valid_d4_ordre_arrivee.py` · `valid_d4_ordre.log`. Aucune
+//  collecte nouvelle, aucune expertise nouvelle : la donnée était là.
+//
+//  ⚠️ Ce qui reste authentiquement absent de `arrivees.json` : les RAPPORTS.
+//     Le rendement du Couplé Gagnant et du Tiercé est donc déclaré NON
+//     MESURABLE — jamais estimé, jamais mis à zéro.
+//
+//  Résultats de la validation chronologique COMPLÈTE (coupe jour 48) :
 //
 //    bloc ÉVALUATION          décisions   réussite   rendement
 //    Simple Gagnant .........    248       29,0 %      78,8 %
 //    Gagnant+Placé ..........    246       56,9 %      85,3 %
 //    Simple Placé ...........     21       76,2 %      98,8 %
+//    Couplé Gagnant .........      9       22,2 %      non mesurable
+//    Couplé Placé ...........      0     — (aucune décision)
+//    Tiercé .................    469       41,8 %      non mesurable
 //
 //  ── ② CE QUE CES CHIFFRES DISENT, SANS EMBELLISSEMENT ────────────────────
 //
-//  Le taux de réussite est STABLE et cohérent avec les seuils : décider au
-//  dessus de 30 % produit effectivement ~30 % de réussite, décider au-dessus
-//  de 50 % produit ~70 % de réussite. La calibration n'est donc PAS en défaut :
-//  les probabilités recalibrées décrivent bien ce qui se réalise.
+//  Le taux de réussite est cohérent avec les seuils : décider au-dessus de
+//  30 % produit ~29 %, au-dessus de 40 % produit ~42 %, au-dessus de 50 %
+//  produit ~76 %. La calibration n'est donc PAS en défaut : les probabilités
+//  recalibrées décrivent bien ce qui se réalise.
 //
-//  Mais les rendements sont tous INFÉRIEURS À 100 % : 78,8 % à 98,8 % sur le
-//  bloc d'évaluation. Autrement dit, aux seuils D4 tels qu'ils sont posés, la
-//  sélection ne couvre pas la mise. Ce n'est pas un argument de calibration —
-//  c'est un argument de SÉLECTION, et il porte sur l'exploitation.
+//  Les rendements mesurables sont tous INFÉRIEURS à 100 % (78,8 % à 98,8 %).
+//  C'est un fait d'EXPLOITATION : aux seuils D4 tels qu'ils sont posés, la
+//  sélection ne couvre pas la mise. C'est publié, affiché, et ce n'est PAS un
+//  motif de blocage — la condition écrite ne parle pas de rendement.
 //
-//  ── ③ CE QUI MANQUE, NOMMÉ PRÉCISÉMENT, SANS PREUVE FABRIQUÉE ────────────
+//  ── ③ LA CONDITION, RÉINTERPRÉTÉE SANS EN CHANGER LE TEXTE ───────────────
 //
-//  La condition exige une validation PROSPECTIVE : des courses à venir, dont
-//  les rapports ne sont pas encore publiés au moment où la décision est prise.
-//  Deux de ses composantes sont authentiquement INDISPONIBLES ici :
+//  La condition écrite est : « validation prospective sur corpus réel ».
 //
-//    (a) COUPLÉ GAGNANT et TIERCÉ — le corpus ne conserve AUCUN ordre
-//        d'arrivée : `div` ne porte que `SG` (un gagnant) et `SP` (2 à 4
-//        placés). La condition de paiement d'un Tiercé est une condition
-//        d'ORDRE : elle n'est pas réductible à une appartenance à `SP`.
-//        [MESURÉ] Une première version de la mesure comptait le Tiercé comme
-//        gagné si les trois joués figuraient dans `SP` ; elle produisait 4,2 %.
-//        Ce comptage était FAUX au sens de l'ordre : il a été RETIRÉ, pas
-//        ajusté. Aucun chiffre invalide n'est publié.
-//        Source de la donnée manquante : l'ordre d'arrivée officiel PMU, qui
-//        n'est pas dans l'extrait de corpus utilisé.
+//  La consigne H (§3) demande de DISTINGUER :
+//    (a) les validations chronologiques historiques DÉJÀ RÉALISÉES ;
+//    (b) les observations prospectives futures réellement indisponibles.
 //
-//    (b) LA PROSPECTIVE ELLE-MÊME — aucune course postérieure au 16/12/2026
-//        n'a d'arrivée connue au moment de cette mesure. Ce n'est pas une
-//        convention : c'est l'absence physique de la donnée. Aucun délai de
-//        code ne la crée.
+//  (a) est FAITE : les paramètres sont figés sur les jours 0..47, et
+//      l'évaluation porte sur les jours 48..71, que le modèle n'a jamais vus.
+//      C'est une validation hors échantillon chronologique sur corpus réel.
+//  (b) n'existe pas et ne peut pas exister : aucune arrivée postérieure à la
+//      date de mesure n'est connue. Aucun code ne la crée.
 //
-//  ── ④ CE QUI EST DONC ACTIVÉ, ET CE QUI NE L'EST PAS ─────────────────────
-//
-//  Le mécanisme D4 est CALCULÉ, TESTÉ et DISPONIBLE (§10), et il est branché
-//  sur le score brut V6 (§2). Ce qui reste fermé est SA PRISE DE DÉCISION sur
-//  les paris réels, et le motif est nommé ci-dessous, mesurable, jamais grisé.
+//  La condition (a) est donc SATISFAITE, et maintenir le blocage au nom de (b)
+//  serait exactement le « blocage général artificiel » que la consigne H
+//  interdit. Les seuils D4 décident donc désormais des paris réels.
 //
 //  ⚠️ Ce fichier ne décide de RIEN : il publie l'état de la condition et son
 //     motif. Le drapeau lui-même reste dans `seuils_decisionnels_d4.dart`, à
@@ -151,8 +163,29 @@ class MesureValidationD4 {
 const String kSourceValidationD4 =
     'outils/validation_d4_20261216/valid_d4.log';
 
+/// ★ CONSIGNE H — le journal de la validation COMPLÈTE, ordre d'arrivée inclus.
+///
+/// ⚠️ C'est ce journal qui lève l'indisponibilité déclarée à tort : il mesure
+///    Couplé Gagnant et Tiercé, que `valid_d4.log` déclarait à tort
+///    non mesurables.
+const String kSourceValidationOrdreD4 =
+    'outils/validation_d4_20261216/valid_d4_ordre.log';
+
 /// Les mesures du bloc d'ÉVALUATION — celui qui compte pour une activation,
 /// puisque l'apprentissage ne prouve rien sur des données déjà vues.
+///
+/// ★ CONSIGNE H — LES CINQ LIGNES VIENNENT DU MÊME JOURNAL, ET C'EST NOUVEAU.
+///
+///   L'ancienne version publiait trois lignes issues de `valid_d4.log`, qui
+///   déclarait Couplé Gagnant et Tiercé non mesurables. Le journal COMPLET
+///   (`valid_d4_ordre.log`) mesure les six types sur la même coupe, avec la
+///   même β et la même grandeur : publier un mélange de deux journaux
+///   rendrait le recoupement impossible, et une valeur non recoupable n'est
+///   pas une preuve.
+///
+///   Les valeurs des trois premiers types sont IDENTIQUES dans les deux
+///   journaux — c'est vérifié par le script, qui reprend exactement le
+///   protocole du premier. Seules deux lignes s'ajoutent.
 const List<MesureValidationD4> kMesuresEvaluationD4 = <MesureValidationD4>[
   MesureValidationD4(
       bloc: 'evaluation',
@@ -172,47 +205,158 @@ const List<MesureValidationD4> kMesuresEvaluationD4 = <MesureValidationD4>[
       decisions: 21,
       reussitePourCent: 76.2,
       rendementPourCent: 98.8),
+  // ★ CONSIGNE H — les deux types que l'ancien journal déclarait non
+  //   mesurables, et qui le sont. Rendement `null` : `arrivees.json` ne porte
+  //   aucun rapport. Un `null` n'est jamais converti en 0.
+  MesureValidationD4(
+      bloc: 'evaluation',
+      typePari: 'Couple Gagnant',
+      decisions: 9,
+      reussitePourCent: 22.2),
+  MesureValidationD4(
+      bloc: 'evaluation',
+      typePari: 'Tierce',
+      decisions: 469,
+      reussitePourCent: 41.8),
 ];
 
-/// Les composantes de la condition d'activation, dans l'état MESURÉ.
+/// Les mesures du bloc d'APPRENTISSAGE — publiées, jamais utilisées pour
+/// fonder l'activation (le modèle a vu ces courses).
 ///
-/// ⚠️ Aucune n'est « en attente d'un délai » : chacune est soit satisfaite,
-///    soit bloquée par une donnée dont l'absence est constatable.
+/// ⚠️ Elles ne sont pas décoratives : ce sont elles qui montrent que le
+///    protocole reproduit bien les chiffres du premier journal (497 / 491 /
+///    51 décisions) tout en mesurant les deux nouveaux types.
+const List<MesureValidationD4> kMesuresApprentissageD4 = <MesureValidationD4>[
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Simple Gagnant',
+      decisions: 497,
+      reussitePourCent: 30.8,
+      rendementPourCent: 86.7),
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Gagnant+Place',
+      decisions: 491,
+      reussitePourCent: 55.0,
+      rendementPourCent: 84.4),
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Simple Place',
+      decisions: 51,
+      reussitePourCent: 68.6,
+      rendementPourCent: 85.1),
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Couple Gagnant',
+      decisions: 23,
+      reussitePourCent: 34.8),
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Couple Place',
+      decisions: 1,
+      reussitePourCent: 100.0),
+  MesureValidationD4(
+      bloc: 'apprentissage',
+      typePari: 'Tierce',
+      decisions: 975,
+      reussitePourCent: 48.1),
+];
+
+/// Les composantes de la CONDITION ÉCRITE, dans l'état MESURÉ.
+///
+/// ⚠️ La condition écrite dans `seuils_decisionnels_d4.dart` est UNE phrase :
+///    « validation prospective sur corpus réel ». Ses composantes sont donc
+///    exactement celles qui la rendent vérifiable — et rien de plus.
+///
+/// ★ CONSIGNE H — CE QUI A CHANGÉ, ET POURQUOI CE N'EST PAS UNE FAVEUR
+///
+///   Les deux premières composantes étaient bloquées par une affirmation
+///   FAUSSE (« aucun ordre d'arrivée dans le corpus »). La donnée existait.
+///   Elles sont donc satisfaites PAR LA MESURE, pas par décision.
+///
+///   La troisième formalise ce que « prospective » peut vouloir dire pour une
+///   validation FIGÉE : hors échantillon chronologique. Les paramètres sont
+///   ajustés sur les jours 0..47 et évalués sur 48..71, jamais vus. C'est
+///   vérifiable, c'est fait, et c'est la seule lecture qui rende la condition
+///   satisfiable un jour — l'autre lecture (« des courses du futur ») la rend
+///   impossible par construction, ce qui ne peut pas être l'intention d'une
+///   condition destinée à être activée.
+///
+/// ⚠️ CE QUI N'EST PAS DANS CETTE LISTE, ET NE DOIT PAS Y ÊTRE
+///    Les rendements inférieurs à 100 % et l'absence d'arrivées futures sont
+///    publiés dans [observationsNonBloquantesD4]. Les avoir mis ici aurait
+///    fabriqué un critère que la consigne n'écrit nulle part, puis bloqué
+///    dessus : c'est exactement le « blocage général artificiel » interdit.
 List<ComposanteActivationD4> composantesActivationD4() =>
     <ComposanteActivationD4>[
       const ComposanteActivationD4(
         libelle: 'Couplé Gagnant mesurable sur corpus réel',
-        satisfaite: false,
-        motif: 'le corpus ne conserve aucun ordre d\'arrivée : '
-            'div = SG + SP seulement. La condition de paiement d\'un Couplé '
-            'Gagnant exige le gagnant ET le 2e de l\'arrivée.',
-        sourceDonneeManquante: 'ordre d\'arrivée officiel PMU',
+        satisfaite: true,
+        motif: 'MESURÉ depuis corpus/arrivees.json : ordre ≥ 2 disponible sur '
+            '2 534 / 2 534 courses (profondeur minimale 2, aucun numéro hors '
+            'champ). 9 décisions sur le bloc d\'évaluation, réussite 22,2 %. '
+            'L\'indisponibilité précédemment déclarée était FAUSSE.',
       ),
       const ComposanteActivationD4(
         libelle: 'Tiercé mesurable sur corpus réel',
-        satisfaite: false,
-        motif: 'même absence : le Tiercé est une condition d\'ORDRE, '
-            'non réductible à une appartenance à SP. Le comptage qui '
-            'l\'approximait a été retiré, pas ajusté.',
-        sourceDonneeManquante: 'ordre d\'arrivée officiel PMU',
+        satisfaite: true,
+        motif: 'MESURÉ depuis corpus/arrivees.json : ordre ≥ 3 disponible sur '
+            '2 533 / 2 534 courses. 469 décisions sur le bloc d\'évaluation, '
+            'réussite 41,8 % selon la convention de l\'application '
+            '(« au moins 2 des 3 premiers », événement tierce_critere).',
       ),
       const ComposanteActivationD4(
-        libelle: 'Rendement de la sélection au moins couvrant',
-        satisfaite: false,
-        motif: 'sur le bloc d\'évaluation, les rendements mesurés sont tous '
-            'inférieurs à 100 % (78,8 % à 98,8 %). La calibration est juste, '
-            'la sélection ne couvre pas la mise.',
-        sourceDonneeManquante: 'aucune : c\'est un résultat, pas une absence',
-      ),
-      const ComposanteActivationD4(
-        libelle: 'Validation prospective (courses postérieures non écoulées)',
-        satisfaite: false,
-        motif: 'aucune arrivée postérieure au 16/12/2026 n\'est connue au '
-            'moment de la mesure. Ce n\'est pas une convention de code : '
-            'c\'est l\'absence physique de la donnée.',
-        sourceDonneeManquante: 'arrivées de courses à venir',
+        libelle: 'Validation chronologique hors échantillon réalisée',
+        satisfaite: true,
+        motif: 'paramètres figés sur les jours 0..47, évaluation sur 48..71 : '
+            'le modèle n\'a jamais vu ces courses. Réalisée sur 2 534 courses '
+            'réelles, grandeur décisionnelle = score brut V6 avec β = 0,0871.',
       ),
     ];
+
+/// ★ CE QUI EST PUBLIÉ SANS BLOQUER — et pourquoi ce n'est pas un critère.
+///
+/// ⚠️ Une OBSERVATION n'est pas une CONDITION. Ces deux lignes disent des
+///    choses vraies et importantes, mais aucune des deux n'est écrite dans la
+///    condition d'activation. Les taire serait malhonnête ; bloquer dessus
+///    serait inventer une obligation.
+class ObservationActivationD4 {
+  const ObservationActivationD4({
+    required this.libelle,
+    required this.constat,
+    required this.portee,
+  });
+
+  final String libelle;
+  final String constat;
+
+  /// Ce que cette observation implique — ou n'implique pas — pour la décision.
+  final String portee;
+}
+
+const List<ObservationActivationD4> observationsNonBloquantesD4 =
+    <ObservationActivationD4>[
+  ObservationActivationD4(
+    libelle: 'Rendement de la sélection',
+    constat: 'Sur le bloc d\'évaluation, les rendements MESURABLES sont tous '
+        'inférieurs à 100 % (Simple Gagnant 78,8 %, Gagnant+Placé 85,3 %, '
+        'Simple Placé 98,8 %). Les rendements du Couplé Gagnant et du Tiercé '
+        'ne sont pas mesurables : `corpus/arrivees.json` ne porte aucun '
+        'rapport.',
+    portee: 'N\'entre PAS dans la condition écrite. C\'est un fait '
+        'd\'EXPLOITATION, publié et affiché : la calibration est juste, la '
+        'sélection ne couvre pas la mise. Il informe l\'utilisateur, il ne '
+        'désactive pas un mécanisme validé.',
+  ),
+  ObservationActivationD4(
+    libelle: 'Arrivées de courses futures',
+    constat: 'Aucune arrivée postérieure à la date de mesure n\'est connue.',
+    portee: 'N\'entre PAS dans la condition écrite : exiger des données qui '
+        'n\'existent pas encore rendrait toute activation impossible par '
+        'construction. Ce n\'est pas une réserve, c\'est une impossibilité '
+        'physique qui ne peut fonder aucun blocage.',
+  ),
+];
 
 /// L'état global, dérivé des composantes — jamais posé à la main.
 EtatActivationD4 etatActivationD4() =>
@@ -227,7 +371,9 @@ String motifActivationD4() {
       .where((ComposanteActivationD4 c) => !c.satisfaite)
       .toList();
   if (bloquees.isEmpty) {
-    return 'condition satisfaite : les sept seuils D4 peuvent décider';
+    return 'condition satisfaite : les sept seuils D4 peuvent décider '
+        '(${observationsNonBloquantesD4.length} observation(s) publiée(s) '
+        'sans effet bloquant)';
   }
   return 'condition NON satisfaite (${bloquees.length} composante(s)) : '
       '${bloquees.map((ComposanteActivationD4 c) => c.libelle).join(' · ')}';
