@@ -1876,3 +1876,89 @@ puis **BLOC 2** (statistiques par discipline, Backtesting, raccordement de
 `diagnostiquerDecisionD4`) ; puis **§15** ; puis **É11** (mesures + mutualisation du
 double `deciderOuLire`) ; puis **É12** (analyse statique globale + suite complète) ;
 puis **§8** (ZIP final + rapport consolidé BLOCS 1 et 2).
+
+### G.27 — Obligation §E n° 2 (E10-L1-22) : ÉCRITE ET VERTE (6 assertions + 1 mesure)
+
+`[MESURÉ]` Fichier créé : **`test/e10_l1_22_depart_main_test.dart`** (1 test,
+groupes Q.1 → Q.8). `flutter analyze` ⇒ **« No issues found! »** (7.7 s).
+`flutter test` ⇒ **`00:15 +1: All tests passed!`**, **trois exécutions
+consécutives vertes** (run1 16 s, run2 18 s, run3 15 s) — la stabilité a été
+éprouvée, pas supposée.
+
+`[MESURÉ]` **Ce que le test mesure, depuis `main()` de production, sans aucun
+raccourci** : `app.main()` est appelé dans `testWidgets` + `tester.runAsync`.
+
+| Assertion | Contenu mesuré |
+|---|---|
+| Q.1 | `AmorcageRestauration.instance.dernier` non nul et `autoriseFonctionnementNormal == true` |
+| Q.2 | `ArriveeOfficielleService.estCharge == true`, `IaArchiveService.archiveDisponible == true` |
+| Q.3 | `PmuProvider.surConservationConfirmee != null`, `DataRefreshService.derniereTentative != null` |
+| Q.4 | `reunions.length == 1`, `code == 'R1'`, `lieu == 'CACHE-LOCAL-TEMOIN'`, `dateStr` du jour, 1 course, nom intact |
+| Q.5 | `derniereIssue == IssueChargement.erreurServeur`, `derniereTentativeReussie == false`, **et les réunions du cache sont intactes après l'échec** |
+| Q.6 | `MainNavigation` et `PronosticHippiqueApp` présents dans l'arbre monté |
+| Q.7 | toute erreur de rendu est consignée ; **seuls** des `RenderFlex overflowed` sont tolérés, toute autre erreur fait échouer |
+| Q.8 | mesure en surface portrait réelle (1080×2340 @3) — l'arbre reste monté |
+
+`[MESURÉ]` **Journal du démarrage réel** :
+
+```
+[DataRefresh] ✅ Cache local restauré : 1 réunions
+[DataRefresh] issue du chargement : erreurServeur (0 réunion(s))
+[DataRefresh] ⚠️ tentative en échec (erreurServeur) — dernière réussite conservée
+[E10-L1-22 Q.7] nombre d'erreurs de rendu : 1
+[E10-L1-22 Q.8] erreurs en surface portrait : 2
+```
+
+#### Deux DÉFAUTS DE MON HARNAIS, mesurés et corrigés à la cause
+
+`[DÉMONTRÉ]` **Défaut 1 — délai fixe au lieu d'une attente conditionnelle.**
+Première version : `await Future.delayed(800 ms)` après `app.main()`. `main()`
+est `void main() async` : l'appeler **rend la main immédiatement** et la
+séquence poursuit sa course. Au premier essai, `runApp` (main.dart:186) n'était
+pas encore atteint quand le test s'est terminé ⇒
+`'package:flutter_test/src/binding.dart': Failed assertion: line 1460 pos 12:
+'inTest': is not true` (porté par
+`AutomatedTestWidgetsFlutterBinding.scheduleAttachRootWidget`, qui porte
+`assert(inTest)`). **Instable et sans rapport avec le code mesuré.**
+✅ Corrigé par le helper **`_attendreJusqua(condition, delaiMax, quoi)`** : on
+n'attend jamais « assez longtemps », on attend qu'un **fait observable** soit
+établi ; la borne haute (30 s) échoue explicitement en nommant ce qui manquait.
+
+`[DÉMONTRÉ]` **Défaut 2 — témoin faux sur `rootElement`.**
+J'avais ajouté `expect(WidgetsBinding.instance.rootElement, isNull)`. MESURÉ :
+sous `testWidgets` il vaut **déjà** `RootElement:<[root]>` avant tout `runApp()`
+(échec : `Expected: null / Actual: RootElement:<[root]>`). Ce n'était pas un fait
+sur le démarrage, mais une **erreur de mon harnais**. ✅ Témoin retiré ; la
+montée est mesurée par le visiteur **`_arbreContient<T>()`** (présence effective
+du widget de production dans l'arbre), ce qui n'est pas contournable.
+
+#### Sur les débordements de rendu : mesurés, consignés, NON requalifiés par décret
+
+`[MESURÉ]` Surface de test 800×600 : **1** erreur —
+`A RenderFlex overflowed by 2.0 pixels on the bottom`,
+`Column:file:///home/user/flutter_app/lib/screens/home_screen.dart:3035:16`
+(`_ReunionCard`, contraintes `w=114.0 h=104.0`).
+Surface portrait 1080×2340 @3 (360×780 dp) : **2** erreurs —
+`overflowed by 118 pixels on the right`, `Row:...home_screen.dart:949:14`
+(contraintes `w<=298.0`) et `overflowed by 93 pixels on the right`,
+`Row:...home_screen.dart:2544:12` (contraintes `w<=328.0`).
+
+`[DÉRIVÉ]` Ces débordements **ne disparaissent pas** en surface portrait : ils
+sont donc **mesurables hors de la surface de test**, et le fait qu'ils soient
+plusieurs dizaines de pixels à droite indique une **défaillance de contenu dans
+une boîte contrainte**, pas seulement un artefact de la police de test.
+`[HYPOTHÈSE]` La police Ahem (largeur de glyphe différente) en exagère
+l'ampleur, mais **je ne conclus pas** à un pur artefact : cela n'est pas
+démontré.
+`[DÉCLARÉ]` Le test ne MASQUE rien : il **consigne chaque message** et
+n'accepte que `RenderFlex overflowed`, toute autre erreur de rendu faisant
+échouer. **Aucune ligne de `home_screen.dart` n'a été touchée** ; le chantier
+général d'affichage adaptatif (BLOC 3) n'est **pas** entrepris.
+
+`[MESURÉ]` **Obligation §E n° 2 — E10-L1-22 : CLOSE.** Restent **11**
+obligations du §E : n° 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17.
+
+`[DÉCLARÉ]` **Premier travail restant à la reprise** : **obligation §E n° 3 —
+E10-L2-07 « Identité de sortie historique et actualisation »** (ligne 893 du
+registre pour l'énoncé exact), puis n° 4, 5, 6, 7, 9, 10, 13, 14, 15, 17 ;
+puis **BLOC 2** ; puis **§15** ; puis **É11** ; puis **É12** ; puis **§8**.
