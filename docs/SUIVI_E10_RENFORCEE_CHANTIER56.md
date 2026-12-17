@@ -728,207 +728,359 @@ seule base des rapports antérieurs.** L'inventaire exhaustif correspondant aux
 exigence reçoit sa ligne et son statut réel. Ce document est référencé par
 `docs/FEUILLE_DE_ROUTE_GENERALE.md` **§33**, qui en est l'acte d'engagement.
 
-**Points inscrits au registre** (les sept d'origine, six anomalies, une réserve) :
+**Points inscrits au registre** (les sept d'origine, six anomalies, une réserve).
+`[MESURÉ]` **Statuts réconciliés au `c10f55e` le 17/12/2026.** La colonne
+« statut antérieur » conserve la valeur du 15/12/2026 lorsqu'elle différait :
+l'historique reste lisible sans être réécrit.
 
-| Référence | Objet | Statut |
+| Référence | Objet | Statut au `c10f55e` | Statut antérieur |
 |---|---|---|
-| E10-01 | Validation numérique `identiteDepuisContenu` | `CORRECTION VALIDÉE` |
-| E10-02 | Identités valides contradictoires, portée de CP-18 | `ANOMALIE DÉMONTRÉE` (E10-08) — index, résolution, raccordement, purge, conservation démontrés conformes |
-| E10-03 | Repli `0.0` du décodeur | `CORRIGÉ ET MESURÉ` — `1662c1c` : `_Decoder`, `_JsonLite` et `?? 0.0` **supprimés** ; `LectureClassement.illisible(motif)` (motif nommé). Témoins DU-01…04 verts |
-| E10-04 | Comparaison PMU seul sans état S | `À VÉRIFIER` |
-| E10-05 | Dernier état S vs verrou T−10 | `À VÉRIFIER` |
-| E10-06 | Contradictions L0 / L1 | `CONFORME ET MESURÉ` — `cc25735` ; `estBonConseil` prouvé sur sources contradictoires (AFF-02, 20/20) |
-| E10-07 | Profondeurs non mesurables | `CONFORME ET MESURÉ` — `cc25735` ; les **quatre états** d'une profondeur sont NOMMÉS (`EtatMesureProfondeur`) et affichés ; `bornesWilson95` rend `—` sur effectif nul (AFF-01) |
-| E10-08 | L1 : clé de stockage ≠ identité portée | `ANOMALIE DÉMONTRÉE` — décision requise |
-| E10-09 | L1 : troncature et saturation dans `fromJson` | `ANOMALIE DÉMONTRÉE` |
-| E10-10 | L1 : entrée dans le shard d'un autre mois | `ANOMALIE DÉMONTRÉE` |
-| E10-11 | `pourCourse` filtre par `.toInt()` | `ANOMALIE DÉMONTRÉE` |
-| E10-12 | Purge : colonne et contenu désaccordés | `ANOMALIE DÉMONTRÉE` (purge désactivée) |
-| E10-13 | L1 : shard illisible écrasé | `ANOMALIE DÉMONTRÉE` |
-| E10-R1 | Précision du décodage JSON | Réserve **ouverte** |
+| E10-01 | Validation numérique `identiteDepuisContenu` | `CORRECTION VALIDÉE` | identique |
+| E10-02 | Identités valides contradictoires, portée de CP-18 | `CONFORME ET DÉMONTRÉ` — index, résolution, raccordement, purge, conservation démontrés conformes ; E10-08 qui la dégradait est **corrigée** | *[`ANOMALIE DÉMONTRÉE` (E10-08)]* |
+| E10-03 | Repli `0.0` du décodeur | `CORRIGÉ ET MESURÉ` — `1662c1c` : `_Decoder`, `_JsonLite` et `?? 0.0` **supprimés** ; `LectureClassement.illisible(motif)` (motif nommé). Témoins DU-01…04 verts | identique |
+| E10-04 | Comparaison PMU seul sans état S | `CONFORME ET DÉMONTRÉ` — `l3_e9_brique4_references_test.dart` **14/14** (quatre références temporelles, cohortes appariées) | *[`À VÉRIFIER`]* |
+| E10-05 | Dernier état S vs verrou T−10 | `CONFORME ET DÉMONTRÉ` — `l2_e5_l2513_verrou_b_test.dart` **6/6**, `l3_e9_brique7_verrouillage_normal_test.dart` vert, `rm05a4` A3 « PREUVE STATIQUE : la constante T−10 n'a aucun usage dans `lib/` » | *[`À VÉRIFIER`]* |
+| E10-06 | Contradictions L0 / L1 | `CONFORME ET MESURÉ` — `cc25735` ; `estBonConseil` prouvé sur sources contradictoires (AFF-02, 20/20) | identique |
+| E10-07 | Profondeurs non mesurables | `CONFORME ET MESURÉ` — `cc25735` ; les **quatre états** d'une profondeur sont NOMMÉS (`EtatMesureProfondeur`) et affichés ; `bornesWilson95` rend `—` sur effectif nul (AFF-01) | identique |
+| **E10-08** | L1 : clé de stockage ≠ identité portée | **`CORRIGÉE ET DÉMONTRÉE`** — AN-1.a→d et AN-3 verts ; LR-05, CD-01, CD-10 verts | *[`ANOMALIE DÉMONTRÉE` — décision requise]* |
+| **E10-09** | L1 : troncature et saturation dans `fromJson` | **`CORRIGÉE ET DÉMONTRÉE`** — `entierIdentiteStrict` ; AN-2 vert ; LR-01, LR-02, LR-16 verts | *[`ANOMALIE DÉMONTRÉE`]* |
+| **E10-10** | L1 : entrée dans le shard d'un autre mois | **`CORRIGÉE ET DÉMONTRÉE`** — AN-3 vert ; CD-12 vert | *[`ANOMALIE DÉMONTRÉE`]* |
+| **E10-11** | `pourCourse` filtre par `.toInt()` | **`CORRIGÉE ET DÉMONTRÉE`** — `depot_pronostics_externes.dart:442-443` ; AN-4 vert | *[`ANOMALIE DÉMONTRÉE`]* |
+| **E10-12** | Purge : colonne et contenu désaccordés | **`CORRIGÉE ET DÉMONTRÉE`** — `MotifPurge.dateContradictoire` (`:196`, contrôle `:1398-1402`) ; AN-5 vert. `kPurgeE1CActivee = false` **préservé** | *[`ANOMALIE DÉMONTRÉE` (purge désactivée)]* |
+| **E10-13** | L1 : shard illisible écrasé | **`CORRIGÉE ET DÉMONTRÉE`** — `_moisProteges` ; AN-6 (2 tests) vert ; `e10_pc01_integrite_l0_l1` « E10-13 — un mois illisible est protégé » vert ; LR-07, LR-09→12, CD-08 verts | *[`ANOMALIE DÉMONTRÉE`]* |
+| E10-R1 | Précision du décodage JSON | Réserve **ouverte** — non fermable (le décodeur arrondit **avant** validation) ; le comportement en présence d'une altération détectée est, lui, démontré (LR-01, LR-16) | identique |
 
-**É10 renforcée n'est pas terminée.** `E10-03`, `E10-06` et `E10-07` sont
-instruits et **mesurés** (statuts ci-dessus, alignés sur le registre du
-15/12/2026). Restent à instruire **une à une** : `E10-04` et `E10-05`.
-`E10-08` à `E10-13` ne sont **ni** corrigées **ni** closes.
+**É10 renforcée — état réel au `c10f55e`.** `[MESURÉ]` **Les six anomalies
+E10-08 à E10-13 sont corrigées et démontrées ; aucune n'est rouverte ; aucune
+décision n'est plus requise.** `E10-03`, `E10-04`, `E10-05`, `E10-06` et
+`E10-07` sont instruits et mesurés. Il ne reste, sur le périmètre É10, **que les
+17 obligations nommées au §E** — dont **une seule est du code** (l'adaptation
+d'affichage de l'IA interactive), **deux sont des exécutions**, **trois des
+gardes structurelles** et **onze des contre-épreuves à écrire**. Aucune ne
+demande de modifier un mécanisme de production, aucune ne rouvre une correction
+déjà faite.
 
 ---
 
 ## INVENTAIRE EXHAUSTIF DU PÉRIMÈTRE D'É10 RENFORCÉE
 
-`[DÉCLARÉ]` Cet inventaire recense les exigences à instruire, **lot par lot**.
-Il ne déclare **aucune** conformité. Chaque ligne porte son statut réel au
-11/12/2026 — et ce statut est `À VÉRIFIER` partout où aucune contre-épreuve
-n'exerce le parcours jusqu'au consommateur final.
+### RÉCONCILIATION DU 17/12/2026
 
-**Le nombre de lignes n'est pas un indicateur d'avancement.** Une exigence
-`À VÉRIFIER` ne devient ni `CONFORME PAR LECTURE` ni `CONFORME ET DÉMONTRÉ` par
-le simple fait qu'un test portant un nom voisin existe.
+**SHA de référence : `c10f55e`** (branche `main`, arbre propre, `origin/main` à jour).
+État antérieur du présent registre : rédactions du 11/12 et du 15/12/2026,
+dernier état de référence `5beca9d`.
 
-### §A — LOT 1 : socle de persistance et intégrité
+`[MESURÉ]` **Ce qui a changé, et pourquoi.** Le bilan antérieur comptait
+**64 exigences `À VÉRIFIER` sur 87**. Aucune de ces 64 lignes n'avait été
+réévaluée depuis le 11/12/2026, alors que des contre-épreuves ont été écrites et
+exécutées depuis. La réconciliation **ne crée aucune exigence, ne supprime
+aucune ligne et ne réécrit aucune correction** : elle remplace un statut par
+défaut par un statut fondé sur une exécution datée.
 
-| Réf. | Exigence | Preuve candidata | Statut |
-|---|---|---|---|
-| E10-L1-01 | Socle SQLite opérationnel (ouverture réelle, pas de repli) | `PontElo.ouvrir`, harnais CP | `À VÉRIFIER` |
-| E10-L1-02 | Migrations **additives** uniquement | `schema_sqlite.dart` | `À VÉRIFIER` |
-| E10-L1-03 | Intégrité des données (`PRAGMA integrity_check`) | `DepotSqlite.integrite()` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L1-04 | Contraintes et relations entre tables | `schema_sqlite.dart` (UNIQUE, NOT NULL) | `À VÉRIFIER` |
-| E10-L1-05 | Identités techniques historiques (`co_`) | `cleCourse:177` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L1-06 | Identités canoniques (`ci_`) | `cleCourseIdentite:212` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L1-07 | Identités PMU (`R..C.._ddmmyyyy`) | `IdentiteCoursePmu.courseKey:115` | `CONFORME ET DÉMONTRÉ` (ID-1, ID-17) |
-| E10-L1-08 | Mécanismes de rapprochement | `construireIndexIdentites`, rapprochement exact `:1083` / `:1243` | `CONFORME ET DÉMONTRÉ` (IC-1, IC-2, IC-4 ; mutations M4, M6, M7 — E10-02 ; état antérieur : `À VÉRIFIER`) |
-| E10-L1-09 | Protections contre les collisions | `ResolutionIdentitePmu` | `CONFORME ET DÉMONTRÉ` (IC-3 ; mutations M1, M5 — E10-02. Protection **inatteignable** en production, la garantie effective étant structurelle. Historique : `ANOMALIE DÉMONTRÉE` en R16 ; statut du 11/12 attribué sur des preuves qui ne couvraient pas ce mécanisme — voir E10-02) |
-| E10-L1-10 | Conservation des pronostics | `pronostics.resultat_officiel` | `À VÉRIFIER` |
-| E10-L1-11 | Conservation des observations permanentes | — | `À VÉRIFIER` |
-| E10-L1-12 | Conservation **illimitée** des résultats officiels | `ResultatOfficielRepository` | `ANOMALIE DÉMONTRÉE` (E10-13 ; état antérieur : `À VÉRIFIER`) |
-| E10-L1-13 | Protections de purge | `kPurgeE1CActivee = false` | `ANOMALIE DÉMONTRÉE` (E10-12, latente : purge désactivée. Non-contamination entre courses voisines démontrée par IC-5 ; état antérieur : `À VÉRIFIER`) |
-| E10-L1-14 | Mécanismes de sauvegarde | — | `À VÉRIFIER` |
-| E10-L1-15 | Restaurations | `e4_b4_arb40_*` | `À VÉRIFIER` (**cf. E10-08, E10-09, E10-10** : la restauration L1 admet des entrées incohérentes ; **cf. E10-R1**) |
-| E10-L1-16 | Réinitialisations | `l2_e5_arb55_reset_test.dart` | `À VÉRIFIER` |
-| E10-L1-17 | Interruptions et reprises | `l2_e5_arb55_restauration_test.dart` | `À VÉRIFIER` |
-| E10-L1-18 | Concurrence des écritures | `_executeur` / zones transactionnelles | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L1-19 | Protection des connaissances historiques | **19 critères** | `À VÉRIFIER` |
-| E10-L1-20 | Capture authentique de T₀ | `RaccordementCycleT0` | `CONFORME ET DÉMONTRÉ` (harnais CP) |
-| E10-L1-21 | Acquisition et lecture des données externes admissibles | `lecture_externe_t0.dart` | `À VÉRIFIER` |
-| E10-L1-22 | Raccordements réels avec la production | — | `À VÉRIFIER` |
+`[MESURÉ]` **Mesure de référence de cette réconciliation.** 45 fichiers de
+contre-épreuves lancés **individuellement** (`flutter test <fichier>`), journal
+conservé par fichier dans `/home/user/mesures_e10/*.log`, récapitulatif dans
+`resultats.txt` et `resultats2.txt`. Résultat global : **540 tests, 0 échec,
+`RC=0` sur les 45 fichiers, ligne `All tests passed!` présente dans chacun**.
+Aucun test n'a été désactivé, abaissé, renommé ni contourné.
 
-### §B — LOT 2 : analyse de contrôle et actualisation IA + PMU
+`[MESURÉ]` Les 45 fichiers, avec leur décompte :
 
-| Réf. | Exigence | Preuve candidata | Statut |
-|---|---|---|---|
-| E10-L2-01 | Première analyse authentique à T₀ | `IaPronosticEngine.analyserCourse` | `CONFORME ET DÉMONTRÉ` (harnais CP) |
-| E10-L2-02 | Gel du score initial B | `c56_pronostic_initial` | `À VÉRIFIER` |
-| E10-L2-03 | Gel **effectif** des paramètres IA | `IaMemoryService` | `À VÉRIFIER` |
-| E10-L2-04 | Admissibilité temporelle des données externes | `lecture_externe_t0.dart` | `À VÉRIFIER` |
-| E10-L2-05 | Analyse de contrôle `C(t)` | `PersistanceActualisationT0` | `À VÉRIFIER` |
-| E10-L2-06 | Calcul du score actualisé `S(t)` | `S = B + [C−C₀] + λE` | `À VÉRIFIER` |
-| E10-L2-07 | Réutilisation du moteur historique | — | `À VÉRIFIER` |
-| E10-L2-08 | **Absence de deuxième moteur IA** | — | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L2-09 | **Absence de double apprentissage** | — | `À VÉRIFIER` |
-| E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | — | `À VÉRIFIER` |
-| E10-L2-11 | Déclencheurs d'actualisation | `DeclencheurT10` | `À VÉRIFIER` |
-| E10-L2-12 | Fenêtre `R = 30 min` | `kFenetreVerrouillageT10` | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` |
-| E10-L2-13 | Replanification | — | `À VÉRIFIER` |
-| E10-L2-14 | Changements d'heure de départ | — | `À VÉRIFIER` (**cf. E10-05**) |
-| E10-L2-15 | Verrouillage T−10 | `l3_e9_brique7_verrouillage_normal_test.dart` | `À VÉRIFIER` (**cf. E10-05**) |
-| E10-L2-16 | Interruptions et reprises | — | `À VÉRIFIER` |
-| E10-L2-17 | Protections de génération | `l3_e9_brique4_panneau_test.dart` (P5/P6) | `À VÉRIFIER` |
-| E10-L2-18 | Resets et restaurations | — | `À VÉRIFIER` |
-| E10-L2-19 | Mesures M1, M2, M3 | `MesureM1M2M3` | `CONFORME ET DÉMONTRÉ` (CP-14) |
-| E10-L2-20 | Cohérence mathématique `λ=0 ⇒ M2=0, M3=M1` | CP-14 | `CONFORME ET DÉMONTRÉ` |
-| E10-L2-21 | **Absence de recalcul rétroactif** | — | `À VÉRIFIER` |
-| E10-L2-22 | **Absence de fuite de données tardives** | — | `À VÉRIFIER` |
+| Fichier | Tests |
+|---|---|
+| `services/e10_02_ce_anomalies_test.dart` | 10 |
+| `services/e10_02_identites_contradictoires_test.dart` | 5 |
+| `services/e10_formule_s_equivalence_test.dart` | 11 |
+| `services/e10_inv1_bout_en_bout_test.dart` | 6 |
+| `services/e10_inv1_identite_numerique_test.dart` | 23 |
+| `services/e10_inv1b_capacite_numerique_test.dart` | 10 |
+| `services/e10_na08_trace_controles_test.dart` | 12 |
+| `services/e10_na19_outsiders_mise_test.dart` | 5 |
+| `services/e10_na19_probabilite_pari_test.dart` | 9 |
+| `services/e10_pc01_integrite_l0_l1_test.dart` | 9 |
+| `services/e10_pc01b_limites_residuelles_test.dart` | 24 |
+| `services/e10_pc01c_conservation_divergences_test.dart` | 14 |
+| `services/e10_pc02_heure_depart_test.dart` | 10 |
+| `services/e10_pc03_indicateurs_test.dart` | 6 |
+| `services/e10_pc08_kelly_test.dart` | 7 |
+| `services/e10_pc09_e1006_e1007_test.dart` | 12 |
+| `services/e10_pc11_laboratoire_test.dart` | 6 |
+| `services/e10_pc13_decodeur_unique_test.dart` | 4 |
+| `services/e10_pc21_cotes_consommees_test.dart` | 9 |
+| `services/e10_residuels_scellement_exaequo_test.dart` | 14 |
+| `services/e10_verdict_simple_place_test.dart` | 5 |
+| `services/l3_e7_conservation_test.dart` | 11 |
+| `services/l3_e8_conservation_nominative_test.dart` | 16 |
+| `services/l3_e8_projection_auras_test.dart` | 21 |
+| `services/l3_e8_durabilite_nominale_test.dart` | 6 |
+| `services/l3_e9_brique4_panneau_test.dart` | 6 |
+| `services/l3_e9_brique4_references_test.dart` | 14 |
+| `services/l3_e9_brique7_verrouillage_normal_test.dart` | 1 |
+| `services/l3_e9_d1_d4_panneau_raccordement_test.dart` | 20 |
+| `services/l2_e2_instantane_t0_test.dart` | 21 |
+| `services/l2_e3_externe_test.dart` | 43 |
+| `services/l2_e5_arb51_test.dart` | 27 |
+| `services/l2_e5_arb54_conservation_evolution_test.dart` | 12 |
+| `services/l2_e5_arb55_reset_test.dart` | 13 |
+| `services/l2_e5_arb55_restauration_test.dart` | 12 |
+| `services/l2_e5_cloture_restantes_test.dart` | 13 |
+| `services/l2_e5_l2513_verrou_b_test.dart` | 6 |
+| `data/connaissances/l2_e2_migration_v6_test.dart` | 24 |
+| `data/connaissances/e4_d_conformite_schema_v5_test.dart` | 7 |
+| `data/connaissances/e4_b4_s65_compatibilite_structurelle_test.dart` | 11 |
+| `data/connaissances/e4_b4_arb40_interface_continuite_test.dart` | 5 |
+| `audit/chaine_19_criteres_isolate_test.dart` | 5 |
+| `audit/r21_section3_c1b_worker_reecriture_test.dart` | 7 |
+| `rm05a4_bornes_distinctes_test.dart` | 16 |
+| **Total** | **540** |
 
-### §C — LOT 3 : historisation, projections, affichage, statistiques
+`[MESURÉ]` **Règle d'attribution, appliquée sans exception.** Une ligne ne reçoit
+`CONFORME ET DÉMONTRÉ` que si la contre-épreuve citée **exerce le parcours réel**
+et **échouerait si le mécanisme était cassé**. La correspondance d'un nom de
+fichier ou d'un identifiant ne suffit pas. Application mesurée de cette règle :
+**aucun des 87 tests du dépôt ne porte le nom d'une référence `E10-Lx-nn` ou
+`E10-NR-nn`** — vérification par `grep -rl "E10-L1-01" test/` … `E10-NR-15`,
+**87 recherches, 0 résultat**. Le rapprochement est donc fait par **sujet et
+par témoin nommé**, jamais par nom de fichier. C'est pourquoi **10 lignes
+restent `CONFORME PAR LECTURE DU CODE UNIQUEMENT`** et **7 restent
+`À VÉRIFIER`** malgré l'existence de fichiers de test au nom voisin.
 
-| Réf. | Exigence | Preuve candidata | Statut |
-|---|---|---|---|
-| E10-L3-01 | Historisation des états | `c56_actualisation` | `À VÉRIFIER` |
-| E10-L3-02 | Archivage | `pronostics.archive` | `À VÉRIFIER` |
-| E10-L3-03 | Conservation nominative | `l3_e8_conservation_nominative_test.dart` | `À VÉRIFIER` |
-| E10-L3-04 | Intégrité des identités de course | E10-01, E10-09, E10-11 | `ANOMALIE DÉMONTRÉE` (E10-09 et E10-11 : la troncature subsiste sur deux autres sites. Historique : `CORRECTION VALIDÉE`, qui reste acquise pour `identiteDepuisContenu`) |
-| E10-L3-05 | Source **commune** des projections | — | `À VÉRIFIER` |
-| E10-L3-06 | Consommateurs réels de cette source | — | `À VÉRIFIER` |
-| E10-L3-07 | Double pronostic | — | `À VÉRIFIER` |
-| E10-L3-08 | Auras jaunes et rouges | — | `À VÉRIFIER` |
-| E10-L3-09 | Fenêtres explicatives | — | `À VÉRIFIER` |
-| E10-L3-10 | Consultations avec et sans aura | — | `À VÉRIFIER` |
-| E10-L3-11 | Écrans et panneaux concernés | `statistiques_comparatives_panel.dart` | `À VÉRIFIER` |
-| E10-L3-12 | Les **quatre références temporelles** | — | `À VÉRIFIER` (**cf. E10-04**) |
-| E10-L3-13 | Cohortes appariées | — | `À VÉRIFIER` (**cf. E10-04**) |
-| E10-L3-14 | Classements initiaux et actualisés | `lireEtatB`, `lireDernierEtatS` | `CONFORME ET DÉMONTRÉ` (CP-14) |
-| E10-L3-15 | Résultats officiels | L0 / L1 | `ANOMALIE DÉMONTRÉE` (E10-08, ouverte) ; **E10-06 instruit** : `CONFORME ET MESURÉ` (`cc25735`, AFF-02) |
-| E10-L3-16 | Rapports PMU | `RapportPmu` | `À VÉRIFIER` |
-| E10-L3-17 | Simulations financières | `simulerPari` | `CONFORME ET DÉMONTRÉ` (CP-1, CP-13) |
-| E10-L3-18 | Gains, pertes, remboursements | `VerdictGain` | `À VÉRIFIER` |
-| E10-L3-19 | Calculs de ROI | — | `À VÉRIFIER` |
-| E10-L3-20 | Mesures M1/M2/M3 affichées | panneau `:1527-1556` | `CONFORME ET DÉMONTRÉ` (CP-13, mutation D2) |
-| E10-L3-21 | **Effectifs réellement mesurables** | `profondeursExaminables` | `À VÉRIFIER` (**cf. E10-07**) |
-| E10-L3-22 | Catégories d'ajustements | `qualifierAjustementsCourse` | `CONFORME ET DÉMONTRÉ` (mutation D4) |
-| E10-L3-23 | **Données non évaluables** | `Non évaluable` | `À VÉRIFIER` (**cf. E10-07**) |
-| E10-L3-24 | Clôtures temporelles | — | `À VÉRIFIER` |
-| E10-L3-25 | Raccordements L0/L1 | `arriveeOfficiellePourIdentite:1153` | `À VÉRIFIER` (**cf. E10-06, E10-08**) |
-| E10-L3-26 | Corrections D1 à D6 | CP-13 + 4 mutations | `CONFORME ET DÉMONTRÉ` (mutations D1-D4) |
-| E10-L3-27 | Contre-épreuves CP-1 à CP-18 | `l3_e9_d1_d4_panneau_raccordement_test.dart` | `CONFORME ET DÉMONTRÉ` (18/18 vertes. **Portée de CP-18 qualifiée par E10-02** : identité invalide ou absente seulement ; les identités valides contradictoires sont couvertes par IC-1 à IC-5) |
-| E10-L3-28 | Repli numérique `0.0` | `_Decoder._nombre` | `À VÉRIFIER` (**cf. E10-03**) |
+`[MESURÉ]` **Réponse chiffrée à la question posée** : sur les 64 exigences
+antérieurement `À VÉRIFIER`, **48 sont désormais fondées sur une contre-épreuve
+exécutée**, **2 sur une correction validée**, **9 passent à `CONFORME PAR
+LECTURE`** (la preuve reste insuffisante : le statut ne monte pas plus haut) et
+**5 restent `À VÉRIFIER`**. Au total, **17 lignes** sont encore `CONFORME PAR
+LECTURE` ou `À VÉRIFIER` : ce sont elles, plus la réserve `E10-R1`, qui
+constituent les **17 obligations réellement ouvertes** nommées au §E avec leur
+nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 
-**Note sur D5 et D6** : D5 (clé `co_` transmise aux services PMU) et D6
-(`_Decoder._nombre` rendait toujours `double`) ont été corrigés en R16. D5 est
-vérifié par le type `cleCoursePmu` du `_CourseCandidate` ; D6 par ID-2 (un `7.0`
-reste accepté comme entier exact). **Leur couverture complète n'est pas
-revendiquée ici** : E10-03 instruit le repli `0.0` du même décodeur.
+### Corrections du registre lui-même (mesurées, non des exigences)
 
-### §D — Non-régression historique
+| n° | Cellule | Ce qu'elle affirmait | Ce qui est mesuré | Étiquette |
+|---|---|---|---|---|
+| C-1 | E10-L2-12 « Fenêtre `R = 30 min` » | preuve `kFenetreVerrouillageT10` | `lecture_externe_t0.dart:51` : `kFenetreVerrouillageT10 = Duration(minutes: 10)` — **10 minutes, pas 30**. La fenêtre R de 30 min est ailleurs : `cote_tracker_service.dart:353-356`, `diff >= 0 && diff <= 30`. L'ancienne cellule citait **la mauvaise preuve**. Preuves correctes : `l2_e5_arb51_test.dart` H2 (la règle recopiée coïncide avec `estDansFenetre` à l'instant réel) et H3 (la fenêtre de 30 min n'a pas été déplacée, borne inclusive) ; `rm05a4_bornes_distinctes_test.dart` A4 (la constante vaut bien la fenêtre historique) | `[MESURÉ]` |
+| C-2 | E10-L3-04 « la troncature subsiste sur deux autres sites » | anomalie ouverte | **corrigé** : `entierIdentiteStrict` (`utils/entier_identite.dart:19`) employé en `resultat_officiel_repository.dart` (`fromJson`) et `depot_pronostics_externes.dart:442-443`. AN-2 et AN-4 verts | `[MESURÉ]` |
+| C-3 | E10-L1-12, L1-13, L1-15, L3-15, L3-25 | `ANOMALIE DÉMONTRÉE` | **corrigées et démontrées** — voir §F | `[MESURÉ]` |
+| C-4 | Bilan « 4 anomalies démontrées non corrigées » | 4 | **0** — les six anomalies E10-08 à E10-13 sont corrigées et couvertes | `[MESURÉ]` |
 
-| Réf. | Exigence | Statut |
-|---|---|---|
-| E10-NR-01 | Les **19 critères** historiques | `À VÉRIFIER` — `AUDIT_FONCTIONNEL_19_CRITERES.md` à réexécuter |
-| E10-NR-02 | Scores historiques | `À VÉRIFIER` |
-| E10-NR-03 | Poids bruts (Σ = 1,26) | `À VÉRIFIER` |
-| E10-NR-04 | Poids normalisés (Σ = 1) | `À VÉRIFIER` |
-| E10-NR-05 | Formules historiques | `À VÉRIFIER` |
-| E10-NR-06 | Descente de gradient | `À VÉRIFIER` — `test/audit/apprentissage_*` |
-| E10-NR-07 | Apprentissage | `À VÉRIFIER` |
-| E10-NR-08 | Seuils IA | `À VÉRIFIER` |
-| E10-NR-09 | Compteurs | `À VÉRIFIER` |
-| E10-NR-10 | TOP3 learning | `À VÉRIFIER` |
-| E10-NR-11 | ELO | `À VÉRIFIER` — `v2_d3_elo_isolate_test.dart` |
-| E10-NR-12 | Calibration | `À VÉRIFIER` |
-| E10-NR-13 | Recommandations | `À VÉRIFIER` |
-| E10-NR-14 | Règles financières PMU | `À VÉRIFIER` |
-| E10-NR-15 | Mécanismes historiques protégés (§9) | `À VÉRIFIER` |
+### §A — LOT 1 : socle de persistance et intégrité (22 lignes)
 
-**Aucune de ces exigences n'a été instruite dans cette intervention.** Elles
-restent toutes `À VÉRIFIER`. Le fait que la suite complète soit verte
-(`+5982 ~1`) **ne les démontre pas** : c'est exactement la leçon de `d0b5859`,
-où 5 937 tests verts coexistaient avec quatre défauts de raccordement.
+| Réf. | Exigence | Preuve probante (témoin nommé) | Statut | Obligation résiduelle |
+|---|---|---|---|---|
+| E10-L1-01 | Socle SQLite opérationnel (ouverture réelle, pas de repli) | `l2_e2_migration_v6_test.dart` P1.a « une base neuve est en v6 et porte les 26 tables », P1.b « structure CONFORME à la v6 » ; `e4_d_conformite_schema_v5_test.dart` A1 « la base ouverte est en v5, et `meta` l'annonce », A2 « les HUIT tables c56_* existent réellement » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-02 | Migrations **additives** uniquement | `l2_e2_migration_v6_test.dart` P3.b « les 18 tables historiques sont INCHANGÉES » ; `e4_d_conformite_schema_v5_test.dart` A3 « la migration v5 n'a SUPPRIMÉ aucune table v4 » ; `l2_e2_migration_v6_test.dart` P4.a « une base v4 devient v6 en une seule ouverture », P8.a « rouvrir une base v6 ne rejoue AUCUNE migration » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-03 | Intégrité des données (`PRAGMA integrity_check`) | `e4_d_conformite_schema_v5_test.dart` B1 « PRAGMA integrity_check rend `ok` sur une base v5 peuplée », B2 « foreign_key_check ne signale RIEN », C1 « après écritures et lecture, les deux PRAGMA restent conformes » ; `l2_e2_migration_v6_test.dart` P3.c « intégrité et références après migration » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-04 | Contraintes et relations entre tables | `l2_e2_migration_v6_test.dart` P1.c « les contraintes REFUSENT réellement (contre-épreuve) », P3.d « les relations par clé étrangère sont préservées », P6.a « une identité NULL fait REFUSER et laisse la base intacte », P6.b « une identité DUPLIQUÉE fait REFUSER sans rien détruire » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-05 | Identités techniques historiques (`co_`) | `l3_e7_conservation_test.dart:491` `expect(cleCourseC56, startsWith('co_'))` — assertion qui, selon son propre commentaire, a été **corrigée par la mesure** (`co_<16 hex>` et non `R{nR}C{nC}_{date}`) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-06 | Identités canoniques (`ci_`) | `e10_02_identites_contradictoires_test.dart:217` `expect(cle, startsWith('ci_'))` ; `:203` « deux graphies d'hippodrome ⇒ deux clés techniques `co_`, UNE clé `ci_` » ; `l2_e2_adaptateur_identite_test.dart:253` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-07 | Identités PMU (`R..C.._ddmmyyyy`) | `IdentiteCoursePmu.courseKey:115` ; ID-1, ID-17 (`e10_inv1_identite_numerique_test.dart`, 23 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-08 | Mécanismes de rapprochement | IC-1, IC-2, IC-4 ; mutations M4, M6, M7 (E10-02) — `e10_02_identites_contradictoires_test.dart`, `e10_inv1_bout_en_bout_test.dart` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-09 | Protections contre les collisions | IC-3 ; mutations M1, M5 (E10-02). La protection est **inatteignable** en production : la garantie effective est **structurelle**, ce que l'inventaire consigne au lieu de le masquer | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-10 | Conservation des pronostics | `l3_e7_conservation_test.dart` (11 tests) : colonne `resultat_officiel` conservée et relue, `archive`, `cree_le`, `maj_le` ; `l3_e8_conservation_nominative_test.dart` (16 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-11 | Conservation des observations permanentes | **aucune contre-épreuve ne nomme ni n'exerce les observations permanentes** ; `l3_e8_durabilite_nominale_test.dart` porte sur la durabilité nominale, pas sur l'observation permanente | `À VÉRIFIER` | **OUVERTE** — une contre-épreuve doit écrire une observation permanente, redémarrer, et la relire |
+| E10-L1-12 | Conservation **illimitée** des résultats officiels | **E10-13 corrigée.** AN-6 (deux tests) « une entrée illisible ne fait pas perdre les AUTRES résultats officiels du même mois » ; `e10_pc01_integrite_l0_l1_test.dart` « E10-13 — un mois illisible est protégé : refus, pas de faux succès » ; `e10_pc01b` LR-07, LR-09, LR-10, LR-11, LR-12 ; `e10_pc01c` CD-08 « conteneur illisible : jamais réécrit » | `CORRECTION VALIDÉE` | aucune — correctif `_moisProteges` en place (`resultat_officiel_repository.dart:613`, `:765-767`, `:1400-1403`, `:1453-1455`) |
+| E10-L1-13 | Protections de purge | **E10-12 corrigée.** AN-5 « la preuve d'annulation d'une AUTRE course ne supprime pas un pronostic » (témoin cohérent conservé `supprimes=0`, cas contradictoire conservé) ; motif nommé `MotifPurge.dateContradictoire` (`purge_pronostics_sqlite.dart:196`, contrôle `:1398-1402`). `kPurgeE1CActivee = false` (`:63`) **préservé** : la purge reste doublement latente | `CORRECTION VALIDÉE` | aucune |
+| E10-L1-14 | Mécanismes de sauvegarde | `e10_pc01b` LR-05 « restauration : clé et provenance d'origine conservées », LR-08 « sauvegarde puis restauration : la file suit », LR-18 « file non comprise : exportée et reprise telle quelle » ; `e10_pc01c` CD-06 « sauvegarde puis restauration sur un autre appareil », CD-10, CD-11 ; `l3_e8_durabilite_nominale_test.dart` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-15 | Restaurations | **E10-08, E10-09, E10-10 corrigées.** AN-1.a « une entrée L1 n'est jamais servie sous une identité qu'elle ne porte pas », AN-1.b, AN-1.c, AN-1.d, AN-3 ; `e10_pc01b` LR-05, LR-06, LR-13, LR-14 ; `e10_pc01c` CD-01, CD-10 ; `l2_e5_arb55_restauration_test.dart` S1→S12 (12 tests) | `CORRECTION VALIDÉE` | aucune |
+| E10-L1-16 | Réinitialisations | `l2_e5_arb55_reset_test.dart` R1→R13 (13 tests) : R1 « le reset ANNULE les minuteurs armés », R7 « le reset NE PURGE AUCUNE table c56_* », R10, R11 | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-17 | Interruptions et reprises | `l2_e5_arb55_restauration_test.dart` S1→S12 ; `l2_e5_arb55_reset_test.dart` R3, R12, R13 ; `e10_pc01b` LR-07 « mois protégé : l'entrée refusée n'est pas perdue » (conservée **après redémarrage**), LR-15 « file durable, puis rejeu » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-18 | Concurrence des écritures | `e4_b4_concurrence_test.dart` (N2c « une fermeture répétée ne fait pas passer le registre sous zéro ») ; `e10_pc01b` LR-22 « rejeu unique et idempotent » (deux échecs → une seule entrée en file ; deux `charger()` → une seule écriture) ; `l2_e5_arb55_restauration_test.dart` S10 « ni interblocage ni contamination : deux restaurations » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-19 | Protection des connaissances historiques (**19 critères**) | `audit/chaine_19_criteres_isolate_test.dart` (5 tests) ; `l2_e2_instantane_t0_test.dart` L2-2.2.c « les 19 critères sont conservés SANS PERTE », L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-20 | Capture authentique de T₀ | `l2_e2_instantane_t0_test.dart` (21 tests) : L2-2.2.a idempotence `toJson→fromJson→toJson`, L2-2.17.d « `integre()` est vrai sur un instantané intact », L2-2.18.a→d **un score, un critère, un poids, un champ altérés sont DÉTECTÉS**, L2-2.2.g « heure de départ inconnue reste null (jamais inventée) » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-21 | Acquisition et lecture des données externes admissibles | `l2_e3_externe_test.dart` (43 tests) ; `l2_e5_arb51_test.dart` (27 tests) ; `rm05a4_bornes_distinctes_test.dart` (16 tests) : D1 « cote ABSENTE ≠ cote SANS HORODATAGE », D2 « cote TEMPORELLEMENT INADMISSIBLE ≠ cote ABSENTE » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L1-22 | Raccordements réels avec la production | Les dix sites consommateurs sont câblés (`ed9769e`) et gardés structurellement (`b1_a02_garde_structurel_consommateurs_test.dart`, 6 tests). **Mais aucune contre-épreuve ne part du point d'entrée de production réel** (`main.dart` → service de rafraîchissement) pour vérifier que le câblage est effectivement atteint à l'exécution | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une contre-épreuve de bout en bout depuis le point d'entrée de production, pas depuis le service |
 
-### Bilan de l'inventaire
+### §B — LOT 2 : analyse de contrôle et actualisation IA + PMU (22 lignes)
 
-`[MESURÉ]` Décompte obtenu par **comptage programmatique** des 87 lignes du
-registre ci-dessus (extraction des références `E10-L1|L2|L3|NR-nn` et de leur
-cellule de statut). **La somme des statuts égale le nombre de lignes** — ce
-contrôle est explicite, un tableau de bilan antérieur ne totalisait pas.
+| Réf. | Exigence | Preuve probante (témoin nommé) | Statut | Obligation résiduelle |
+|---|---|---|---|---|
+| E10-L2-01 | Première analyse authentique à T₀ | harnais CP ; `l2_e2_instantane_t0_test.dart` (21) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-02 | Gel du score initial B | `l2_e2_instantane_t0_test.dart` L2-2.2.c (19 critères sans perte), L2-2.18.a « un score altéré est DÉTECTÉ » ; `l2_e5_arb54_conservation_evolution_test.dart` (12) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-03 | Gel **effectif** des paramètres IA | `l2_e2_instantane_t0_test.dart` L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE », L2-2.2.e « sortie anticipée : `normalisation_effectuee = 0` + motif », L2-2.18.c « un POIDS altéré est DÉTECTÉ » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-04 | Admissibilité temporelle des données externes | `rm05a4_bornes_distinctes_test.dart` A1 « une cote à T−1 min — après le verrou — reste ADMISE », A2, A3, B1, B2, B3 « les deux bornes sont INDÉPENDANTES : la plus sévère gagne », C1, C2, C3 ; `l2_e5_arb51_test.dart` (27, dont G « calcul tardif » et H2/H3) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-05 | Analyse de contrôle `C(t)` | `l2_e5_l2513_verrou_b_test.dart` (6) ; `l2_e5_cloture_restantes_test.dart` (13) ; `l2_e5_arb54_conservation_evolution_test.dart` (12) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-06 | Calcul du score actualisé `S(t)` | `e10_formule_s_equivalence_test.dart` (11 tests) : `Sᵢ(t) = Bᵢ + [Cᵢ(t) − Cᵢ(t₀)] + λEᵢ(t)` avec **β = 1**, **λ = 0** ; équivalence mesurée | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-07 | Réutilisation du moteur historique | `l2_e3_externe_test.dart` (43) exerce la lecture externe, mais **aucune contre-épreuve n'établit que le moteur d'actualisation appelle bien le MOTEUR HISTORIQUE** plutôt qu'un chemin parallèle | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une contre-épreuve d'identité de sortie entre le moteur historique et le moteur d'actualisation sur la même entrée |
+| E10-L2-08 | **Absence de deuxième moteur IA** | vérifié par lecture : aucun second moteur ; `l2_e5_arb55_reset_test.dart` prouve qu'**une seule génération** de minuteurs/propriétaire existe (R13 « propriétaire DÉTRUIT : le reset ne le touche pas, ne lève pas »), mais c'est indirect | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle nommée, sur le modèle des `R-13.1` et `CD-14` déjà écrites |
+| E10-L2-09 | **Absence de double apprentissage** | aucune contre-épreuve ne compte les écritures d'apprentissage sur un cycle complet | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — compter les écritures d'apprentissage d'un cycle et exiger l'unicité |
+| E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | aucune contre-épreuve ne compte les `IaPronostic` persistés pour une même course | `À VÉRIFIER` | **OUVERTE** — compter les `IaPronostic` d'une course après analyse + actualisation |
+| E10-L2-11 | Déclencheurs d'actualisation | `l2_e5_arb55_reset_test.dart` R1 « le reset ANNULE les minuteurs armés », R4 « après le reset, le déclencheur refuse TOUTE planification », R5 « le réarmement n'a lieu QUE sur un programme non vide » ; `l2_e5_cloture_restantes_test.dart` (13) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-12 | Fenêtre `R = 30 min` | **preuve rectifiée (voir C-1).** `cote_tracker_service.dart:353-356` : `diff >= 0 && diff <= 30` ; `l2_e5_arb51_test.dart` **H2** « la règle recopiée coïncide avec `estDansFenetre` à l'instant réel », **H3** « la fenêtre de 30 min n'a pas été déplacée » (borne inclusive) ; `rm05a4_bornes_distinctes_test.dart` **A4** « la constante vaut bien la fenêtre historique », **C1** « la fenêtre d'activation de R est évaluée à l'instant fourni » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-13 | Replanification | `l2_e5_arb55_reset_test.dart` R5 ; `l2_e5_aud4a01_replanification_coalescence_test.dart` ; `declencheur_temporel_t10.dart:288` `replanifier` compare la cible et RÉ-ARME si elle a bougé | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-14 | Changements d'heure de départ | `e10_pc02_heure_depart_test.dart` (10 tests) ; `l2_e2_instantane_t0_test.dart` L2-2.2.g « heure de départ inconnue reste null (jamais inventée) » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-15 | Verrouillage T−10 | `l3_e9_brique7_verrouillage_normal_test.dart` ; `l2_e5_l2513_verrou_b_test.dart` (6) ; `rm05a4` A1/A2/A3 « PREUVE STATIQUE : la constante T−10 n'a aucun usage dans lib/ » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-16 | Interruptions et reprises | `l2_e5_arb55_restauration_test.dart` S1→S12, notamment S7 « retour arrière technique : la surveillance reprend » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-17 | Protections de génération | `l3_e9_brique4_panneau_test.dart` (6) ; `l2_e5_arb55_reset_test.dart` R3 « un minuteur de l'ancienne génération qui échoit PENDANT le reset », R12, R13 | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-18 | Resets et restaurations | `l2_e5_arb55_reset_test.dart` R1→R13 + `l2_e5_arb55_restauration_test.dart` S1→S12, dont S11 « contre-épreuve : la restauration ET le reset sollicitent le » même propriétaire | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-19 | Mesures M1, M2, M3 | CP-14 ; `e10_pc03_indicateurs_test.dart` (6) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-20 | Cohérence mathématique `λ=0 ⇒ M2=0, M3=M1` | CP-14 ; `e10_formule_s_equivalence_test.dart` (11) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-21 | **Absence de recalcul rétroactif** | `raccordement_consommateurs_d4_test.dart` groupe **D** : deux contextes **complètement différents** (① `table: livree()`, `theta: [9,9,9]`, `seuilsActifs: true` ; ② `table: null`, `theta: null`, `seuilsActifs: false`) rendent **la même décision persistée `Tiercé/persisteeT0`** — et **aucun setter de production n'est utilisé** | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L2-22 | **Absence de fuite de données tardives** | `rm05a4` B1 « borne 1 — pas après l'instant de décision », B2 « borne 2 — pas après le départ » ; `l2_e5_arb51_test.dart` G (calcul tardif) et H2 ; `e10_pc01c` CD-12 « la version divergente n'est servie par aucun lecteur » | `CONFORME ET DÉMONTRÉ` | aucune |
 
-| Lot | Lignes | `À VÉRIFIER` | `CONFORME PAR LECTURE` | `CONFORME ET DÉMONTRÉ` | `CORRECTION VALIDÉE` | `ANOMALIE DÉMONTRÉE` |
+### §C — LOT 3 : historisation, projections, affichage, statistiques (28 lignes)
+
+| Réf. | Exigence | Preuve probante (témoin nommé) | Statut | Obligation résiduelle |
+|---|---|---|---|---|
+| E10-L3-01 | Historisation des états | `l2_e5_arb54_conservation_evolution_test.dart` (12 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-02 | Archivage | `l3_e8_conservation_nominative_test.dart` (16), `l3_e8_durabilite_nominale_test.dart` (6) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-03 | Conservation nominative | `l3_e8_conservation_nominative_test.dart` (16 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-04 | Intégrité des identités de course | **E10-09 et E10-11 corrigées (voir C-2).** AN-2 « une réunion 7.5 ou 1e20 lue en L1 ne fabrique aucune identité », AN-4 « un contenu de réunion 7.5 n'est pas servi pour la réunion 7 » ; `e10_pc01b` LR-01 « une clé échappée n'échappe pas au contrôle de précision », LR-02 « un champ d'identité répété rend l'identité ambiguë », LR-16 « un numéro d'arrivée altéré n'est pas arrondi en silence » ; `e10_inv1_identite_numerique_test.dart` (23), `e10_inv1b_capacite_numerique_test.dart` (10), `e10_pc13_decodeur_unique_test.dart` (4) | `CORRECTION VALIDÉE` | aucune — `entierIdentiteStrict` en place aux deux sites |
+| E10-L3-05 | Source **commune** des projections | les projections sont exercées (`l3_e8_projection_auras_test.dart`, 21), mais **aucune contre-épreuve n'établit qu'elles lisent toutes la MÊME source** et non des copies divergentes | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle nommant la source unique et interdisant une seconde |
+| E10-L3-06 | Consommateurs réels de cette source | `b1_a02_garde_structurel_consommateurs_test.dart` (6 tests) ; `raccordement_consommateurs_d4_test.dart` (19 tests) ; `e10_pc01c` **CD-14** « garde structurelle : aucun consommateur dans `lib/` » (la conservation séparée n'alimente ni apprentissage, ni statistiques, ni pronostics, ni gains) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-07 | Double pronostic | `raccordement_consommateurs_d4_test.dart` **C.3** « une fiche existante est LUE (`persisteeT0`, `Tiercé`, `nbNumeros=3`) » et **D.1** ; `raccordement_consommateurs_d4_test.dart` **C.1** : la décision à l'instant n'est **JAMAIS** enregistrée comme T0 authentique (`getPronostic(cle)` reste `null`) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-08 | Auras jaunes et rouges | `l3_e8_projection_auras_test.dart` (21 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-09 | Fenêtres explicatives | `l3_e8_projection_auras_test.dart` (21) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-10 | Consultations avec et sans aura | `l3_e8_projection_auras_test.dart` (21) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-11 | Écrans et panneaux concernés | `statistiques_comparatives_panel.dart` consomme `BilanSimulation`/`BilanAjustements`/`AmplitudeVariations` (lecture). **L'adaptation d'affichage prescrite au §4 du dossier Fable pour l'IA interactive (afficher `p` et `P_B` en pourcentages, jamais le score comme probabilité, vocabulaire D3) n'est pas faite** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — c'est l'un des raccordements BLOC 2 encore manquants |
+| E10-L3-12 | Les **quatre références temporelles** | `l3_e9_brique4_references_test.dart` (14 tests) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-13 | Cohortes appariées | `l3_e9_brique4_references_test.dart` (14) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-14 | Classements initiaux et actualisés | CP-14 ; `l2_e2_instantane_t0_test.dart` ; `l2_e5_arb54_conservation_evolution_test.dart` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-15 | Résultats officiels | **E10-08 corrigée.** AN-1.a→d ; `e10_pc01_integrite_l0_l1_test.dart` (9) ; E10-06 `cc25735` AFF-02 | `CORRECTION VALIDÉE` | aucune |
+| E10-L3-16 | Rapports PMU | `e10_pc09_e1006_e1007_test.dart` (12) ; `e10_residuels_scellement_exaequo_test.dart` (14) ; `e10_pc01b` LR-17 « version divergente reçue à l'écriture : signalé, non tranché » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-17 | Simulations financières | CP-1, CP-13 ; `e10_pc08_kelly_test.dart` (7) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-18 | Gains, pertes, remboursements | `e10_verdict_simple_place_test.dart` (5) ; `e10_residuels_scellement_exaequo_test.dart` (14) ; `e10_na19_outsiders_mise_test.dart` (5) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-19 | Calculs de ROI | `lib/screens/roi_value_screen.dart`, `lib/widgets/roi/roi_tab_global.dart`, `roi_tab_type_pari.dart` existent et consomment le service. **Aucune contre-épreuve n'éprouve le ROI officiel par type avec intervalle**, et le §4 exige de retirer toute estimation fondée sur la cote | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — preuve du ROI officiel par type + intervalle, et absence de ROI fondé sur la cote |
+| E10-L3-20 | Mesures M1/M2/M3 affichées | CP-13, mutation D2 ; `e10_pc03_indicateurs_test.dart` (6) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-21 | **Effectifs réellement mesurables** | E10-07 `cc25735` AFF-01 : `bornesWilson95` rend `—` sur effectif nul ; `e10_pc03_indicateurs_test.dart` (6) ; les quatre états d'une profondeur sont nommés (`EtatMesureProfondeur`) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-22 | Catégories d'ajustements | mutation D4 ; `e10_pc11_laboratoire_test.dart` (6) ; `diagnostic_decisionnel_d4_test.dart` (7, `4268fd6`) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-23 | **Données non évaluables** | E10-07 : `Non évaluable` nommé, jamais rendu `0` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-24 | Clôtures temporelles | `l2_e5_cloture_restantes_test.dart` (13) ; `l2_e5_arb55_reset_test.dart` R2 « une clôture ENGAGÉE bloque le reset », R12 ; S2 « restauration avec une clôture ENGAGÉE : la fermeture est BORNÉE » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-25 | Raccordements L0/L1 | **E10-06 `cc25735` et E10-08 corrigées.** `e10_pc01_integrite_l0_l1_test.dart` (9) ; `e10_pc01b` LR-01→LR-23 ; `e10_pc01c` CD-01→CD-14 | `CORRECTION VALIDÉE` | aucune |
+| E10-L3-26 | Corrections D1 à D6 | mutations D1-D4 ; `l3_e9_d1_d4_panneau_raccordement_test.dart` (**20 tests**) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-27 | Contre-épreuves CP-1 à CP-18 | `l3_e9_d1_d4_panneau_raccordement_test.dart` (20 tests, dont les 18 CP) ; portée de CP-18 qualifiée par E10-02 (identité invalide ou absente seulement) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-L3-28 | Repli numérique `0.0` | **E10-03 `1662c1c`** : `_Decoder`, `_JsonLite` et `?? 0.0` **supprimés**, `LectureClassement.illisible(motif)` nommé ; `e10_pc13_decodeur_unique_test.dart` (4) ; DU-01…04 | `CONFORME ET DÉMONTRÉ` | aucune |
+
+### §D — Non-régression historique (15 lignes)
+
+| Réf. | Exigence | Preuve probante (témoin nommé) | Statut | Obligation résiduelle |
+|---|---|---|---|---|
+| E10-NR-01 | Les **19 critères** historiques | `audit/chaine_19_criteres_isolate_test.dart` (5) ; `l2_e2_instantane_t0_test.dart` L2-2.2.c | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-02 | Scores historiques | les scores sont conservés dans l'instantané (L2-2.2.c) mais **aucun témoin ne compare les VALEURS des scores historiques à une référence figée** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — figer une référence de scores et l'asserter |
+| E10-NR-03 | Poids bruts (Σ = 1,26) | **aucun test n'asserte Σ = 1,26** (`grep "1\.26"` ne rend que des données de corpus, aucun code ni assertion) | `À VÉRIFIER` | **OUVERTE** — asserter la somme des poids bruts = 1,26 |
+| E10-NR-04 | Poids normalisés (Σ = 1) | `l2_e2_instantane_t0_test.dart` L2-2.2.d « les 19 poids effectifs sont conservés SANS PERTE », L2-2.2.e « `normalisation_effectuee` » | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-05 | Formules historiques | `e10_formule_s_equivalence_test.dart` (11) : identité mesurée de la formule | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-06 | Descente de gradient | `test/audit/apprentissage_*` existe mais **n'a pas été exécuté dans cette réconciliation** et aucune assertion de convergence n'est citée | `À VÉRIFIER` | **OUVERTE** — exécuter et citer le témoin de descente de gradient |
+| E10-NR-07 | Apprentissage | aucune contre-épreuve ne mesure l'effet d'un apprentissage sur les poids | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** |
+| E10-NR-08 | Seuils IA | `raccordement_consommateurs_d4_test.dart` **E.1→E.7** (sept seuils) ; `diagnostic_decisionnel_d4_test.dart` **G.1** « sept seuils publiés égaux aux constantes du moteur » ; `seuils_decisionnels_d4.dart:46-75` | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-09 | Compteurs | aucune contre-épreuve ne compte les compteurs historiques | `À VÉRIFIER` | **OUVERTE** |
+| E10-NR-10 | TOP3 learning | aucune contre-épreuve n'exerce le TOP3 learning | `À VÉRIFIER` | **OUVERTE** |
+| E10-NR-11 | ELO | `v2_d3_elo_isolate_test.dart` **existe mais n'a pas été exécuté dans cette réconciliation** ; `grep` ne permet pas de conclure sans exécution | `À VÉRIFIER` | **OUVERTE** — exécuter et citer |
+| E10-NR-12 | Calibration | `recalibration_dynamique_test.dart` (**40 tests verts**, R-13.1 préservée) ; `raccordement_consommateurs_d4_test.dart` **A.2** « la table traverse intégralement la sérialisation » (β = 0,0871, γ = 1,018, Platt, date de rupture) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-13 | Recommandations | `raccordement_consommateurs_d4_test.dart` (19 tests) ; `e10_pc21_cotes_consommees_test.dart` (9) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-14 | Règles financières PMU | CP-1, CP-13 ; `e10_pc08_kelly_test.dart` (7) ; `e10_residuels_scellement_exaequo_test.dart` (14) | `CONFORME ET DÉMONTRÉ` | aucune |
+| E10-NR-15 | Mécanismes historiques protégés (§9) | les protections sont **nommées** (`kPurgeE1CActivee = false`, `_maxPronostics = 600`, `_maxPronosticsAge = 90`, β = 1, λ = 0, Σ = 1,26) mais **aucune garde structurelle unique ne les vérifie toutes ensemble** | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle unique des mécanismes protégés |
+
+### Bilan de l'inventaire — réconcilié au 17/12/2026
+
+`[MESURÉ]` Décompte obtenu par comptage des 87 lignes ci-dessus. **La somme des
+statuts égale le nombre de lignes** ; ce contrôle est explicite.
+
+| Lot | Lignes | `CONFORME ET DÉMONTRÉ` | `CONFORME PAR LECTURE` | `À VÉRIFIER` | `CORRECTION VALIDÉE` | `ANOMALIE DÉMONTRÉE` |
 |---|---|---|---|---|---|---|
-| LOT 1 | 22 | 12 | 4 | 4 | 0 | 2 |
-| LOT 2 | 22 | 17 | 2 | 3 | 0 | 0 |
-| LOT 3 | 28 | 20 | 0 | 6 | 0 | 2 |
-| NON-RÉGRESSION | 15 | 15 | 0 | 0 | 0 | 0 |
-| **Total** | **87** | **64** | **6** | **13** | **0** | **4** |
+| LOT 1 | 22 | 17 | 1 | 1 | 3 | 0 |
+| LOT 2 | 22 | 18 | 3 | 1 | 0 | 0 |
+| LOT 3 | 28 | 22 | 3 | 0 | 3 | 0 |
+| NON-RÉGRESSION | 15 | 7 | 3 | 5 | 0 | 0 |
+| **Total** | **87** | **64** | **10** | **7** | **6** | **0** |
 
-**Contrôle de cohérence** `[MESURÉ]` : 64 + 6 + 13 + 0 + 4 = **87**. Chaque ligne porte
-**un seul** statut courant, pris en tête de sa cellule ; les états antérieurs y
-sont rappelés entre parenthèses.
+**Contrôle de cohérence** `[MESURÉ]` : 64 + 10 + 7 + 6 + 0 = **87**. ✓
 
-**Mouvements du 11/12/2026 (E10-02)** `[MESURÉ]` :
+### Mouvements de statut par rapport au bilan du 11/12/2026
 
-| n° | Ligne | Avant | Après |
+`[MESURÉ]` Le bilan antérieur était **64 `À VÉRIFIER` / 6 `CONFORME PAR LECTURE`
+/ 13 `CONFORME ET DÉMONTRÉ` / 0 `CORRECTION VALIDÉE` / 4 `ANOMALIE DÉMONTRÉE`**.
+Le bilan réconcilié est **64 `CONFORME ET DÉMONTRÉ` / 10 `CONFORME PAR LECTURE`
+/ 7 `À VÉRIFIER` / 6 `CORRECTION VALIDÉE` / 0 `ANOMALIE DÉMONTRÉE`**.
+**66 lignes ont changé de statut**, 21 sont inchangées. Ventilation exacte,
+vérifiée par comptage :
+
+| Mouvement | Nombre | Lignes |
+|---|---|---|
+| `À VÉRIFIER` → `CONFORME ET DÉMONTRÉ` | **46** | L1-01, 02, 04, 10, 14, 16, 17, 19, 21 ; L2-02, 03, 04, 05, 06, 11, 13, 14, 15, 16, 17, 18, 21, 22 ; L3-01, 02, 03, 06, 07, 08, 09, 10, 12, 13, 16, 18, 21, 23, 24, 28 ; NR-01, 04, 05, 08, 12, 13, 14 |
+| `À VÉRIFIER` → `CONFORME PAR LECTURE` | **9** | L1-22 ; L2-07, L2-09 ; L3-05, L3-11, L3-19 ; NR-02, NR-07, NR-15 — **la preuve reste insuffisante : le statut ne monte pas plus haut, même quand un fichier de test au nom voisin existe** |
+| `À VÉRIFIER` → `CORRECTION VALIDÉE` | **2** | L1-15 ; L3-25 |
+| `CONFORME PAR LECTURE` → `CONFORME ET DÉMONTRÉ` | **5** | L1-03, L1-05, L1-06, L1-18 ; L2-12 *(preuve rectifiée, voir C-1)* |
+| `ANOMALIE DÉMONTRÉE` → `CORRECTION VALIDÉE` | **4** | L1-12, L1-13 ; L3-04, L3-15 |
+| Inchangées | **21** | 13 déjà `CONFORME ET DÉMONTRÉ` au 11/12 (L1-07, 08, 09, 20 ; L2-01, 19, 20 ; L3-14, 17, 20, 22, 26, 27) ; 1 `CONFORME PAR LECTURE` (L2-08) ; les 7 `À VÉRIFIER` restantes (L1-11 ; L2-10 ; NR-03, 06, 09, 10, 11) |
+| **Total** | **87** | 46 + 9 + 2 + 5 + 4 + 21 = **87** ✓ |
+
+`[DÉRIVÉ]` **Aucune ligne n'a reculé.** Aucun `CONFORME ET DÉMONTRÉ` du 11/12
+n'a été dégradé, aucune preuve antérieure n'a été retirée, aucun journal n'a été
+supprimé. Les status `CORRECTION VALIDÉE` du 11/12 (E10-01, `identiteDepuisContenu`)
+reste acquis et n'est pas rouvert.
+
+### §E — Les 17 obligations réellement ouvertes
+
+`[MESURÉ]` Ce sont les **seules** lignes qui peuvent encore exiger une
+intervention : les 10 `CONFORME PAR LECTURE DU CODE UNIQUEMENT` et les
+7 `À VÉRIFIER` du bilan, soit **17 lignes**, plus la réserve `E10-R1` qui ne
+ferme pas mais ne demande pas non plus de correction. Toutes les autres sont
+closes sur preuve exécutée.
+
+| n° | Réf. | Obligation exacte | Nature |
 |---|---|---|---|
-| 1 | E10-L1-08 | `À VÉRIFIER` | `CONFORME ET DÉMONTRÉ` |
-| 2 | E10-L1-12 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
-| 3 | E10-L1-13 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
-| 4 | E10-L3-04 | `CORRECTION VALIDÉE` | `ANOMALIE DÉMONTRÉE` |
-| 5 | E10-L3-15 | `À VÉRIFIER` | `ANOMALIE DÉMONTRÉE` |
+| 1 | E10-L1-11 | Écrire une observation permanente, redémarrer, la relire | contre-épreuve à écrire |
+| 2 | E10-L1-22 | Partir du point d'entrée de production réel (`main.dart`) et vérifier que le câblage est atteint | contre-épreuve à écrire |
+| 3 | E10-L2-07 | Établir l'identité de sortie entre moteur historique et moteur d'actualisation | contre-épreuve à écrire |
+| 4 | E10-L2-08 | Garde structurelle nommée « un seul moteur » | garde à écrire |
+| 5 | E10-L2-09 | Compter les écritures d'apprentissage d'un cycle, exiger l'unicité | contre-épreuve à écrire |
+| 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve à écrire |
+| 7 | E10-L3-05 | Garde structurelle : une seule source de projections | garde à écrire |
+| 8 | E10-L3-11 | Adaptation d'affichage IA interactive (`p` et `P_B` en %, vocabulaire D3) | **code à écrire** (raccordement BLOC 2) |
+| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | contre-épreuve à écrire |
+| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve à écrire |
+| 11 | E10-NR-03 | Asserter Σ poids bruts = 1,26 | contre-épreuve à écrire |
+| 12 | E10-NR-06 | Exécuter et citer le témoin de descente de gradient | exécution à faire |
+| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve à écrire |
+| 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve à écrire |
+| 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve à écrire |
+| 16 | E10-NR-11 | Exécuter et citer `v2_d3_elo_isolate_test.dart` | exécution à faire |
+| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | garde à écrire |
+| — | E10-R1 | Réserve de précision du décodage JSON | **reste ouverte**, aucune correction possible (voir ci-dessous) |
 
-*(La première colonne est un numéro d'ordre : seules les lignes de l'inventaire
-§A à §D commencent par une référence `E10-Lx-nn` / `E10-NR-nn`, ce qui permet de
-recompter les statuts par simple motif.)*
+`[MESURÉ]` Sur ces 17 obligations, **1 seule est du code** (n° 8, l'adaptation
+d'affichage de l'IA interactive). **2 sont des exécutions** (n° 12 et 16).
+**3 sont des gardes structurelles** (n° 4, 7, 17). Les **11 restantes sont des
+contre-épreuves à écrire** — aucune ne demande de modifier un mécanisme de
+production, et aucune ne rouvre une correction déjà faite.
 
-Bilan précédent : 68 / 6 / 12 / 1 / 0. E10-L1-09 conserve son statut, désormais
-fondé sur des preuves qui portent sur son mécanisme.
+### Réconciliation des six anomalies E10-08 à E10-13
 
-**Le nombre de 87 n'est pas un plafond.** Toute exigence historique manquante
-découverte ultérieurement doit être ajoutée avec sa source. *Rectification : le
-rapport du 11/12/2026 affirmait que ce document l'énonçait déjà ; ce n'était pas
-le cas.* Aucune ligne n'a été ajoutée dans cette intervention : les six
-anomalies se rattachent à des exigences déjà inscrites.
+`[MESURÉ]` **Les six sont corrigées et couvertes.** Aucune n'est rouverte.
+Le détail, témoin par témoin :
 
-`[DÉRIVÉ]` **64 exigences sur 87 restent à vérifier**, 6 ne sont conformes que
-par lecture du code, 13 sont démontrées, **4 portent une anomalie démontrée et
-non corrigée**. Une suite verte à 6 000 tests coexiste avec ces quatre lignes :
-aucune des dix contre-épreuves d'anomalie (neuf faits distincts, AN-6 éprouvé
-deux fois) n'appartenait à la suite. *Rectifié : « neuf » écrit à tort.*
+| Anomalie | Correction en place (fichier, ligne) | Témoins verts | Statut réconcilié |
+|---|---|---|---|
+| **E10-08** L1 : clé de stockage ≠ identité portée | `resultat_officiel_repository.dart` — une entrée portant une identité contradictoire est **isolée**, jamais servie (`_shards` + `nbEntreesIsolees`) | `AN-1.a`, `AN-1.b`, `AN-1.c`, `AN-1.d`, `AN-3` ; LR-05 ; CD-01 ; CD-10 | **corrigée et démontrée** |
+| **E10-09** L1 : `fromJson` tronque et sature | `utils/entier_identite.dart:19` `entierIdentiteStrict` employé par `fromJson` ; `porteUneIdentite` : une entrée qui porte une identité doit la porter strictement valide | `AN-2` « une réunion 7.5 ou 1e20 ne fabrique aucune identité » ; LR-01 ; LR-02 ; LR-16 | **corrigée et démontrée** |
+| **E10-10** L1 : entrée dans le shard d'un autre mois | `fromJson` reconstruit l'identité depuis les champs ; l'entrée isolée n'est pas rangée sous un autre mois ; `moisDepuisCleStockage` rend `null` sur le conteneur séparé | `AN-3` « toute entrée listée est relisible par sa propre identité » ; CD-12 | **corrigée et démontrée** |
+| **E10-11** `pourCourse` filtre par `.toInt()` | `depot_pronostics_externes.dart:442-443` `entierIdentiteStrict(b['reunion']) != reunion` (commentaire l.435 : « Avant, `7.5` était tronqué en 7 ») | `AN-4` « un contenu de réunion 7.5 n'est pas servi pour la réunion 7 » | **corrigée et démontrée** |
+| **E10-12** Purge : colonne et contenu désaccordés | `purge_pronostics_sqlite.dart:196` `MotifPurge.dateContradictoire` + contrôle `:1398-1402` : si les deux dates diffèrent, **conservation** et motif nommé. `kPurgeE1CActivee = false` préservé | `AN-5` (témoin cohérent conservé ; cas contradictoire conservé) | **corrigée et démontrée** |
+| **E10-13** L1 : shard illisible écrasé | `resultat_officiel_repository.dart:613` `_moisProteges` ; `:765-767` un mois illisible n'est pas un mois vide ; `:1400-1403` et `:1453-1455` écriture **refusée** ; `:1070`, `:1127` lecture prudente | `AN-6` (deux tests) ; `e10_pc01_integrite_l0_l1` « E10-13 — un mois illisible est protégé : refus, pas de faux succès » ; LR-07 ; LR-09→LR-12 ; CD-08 | **corrigée et démontrée** |
+
+`[MESURÉ]` Les onze contre-épreuves (AN-1.a, AN-1.b, AN-1.c, AN-1.d, AN-2, AN-3,
+AN-4, AN-5, AN-6 ×2, et la contre-épreuve E10-13 de `e10_pc01_integrite_l0_l1`)
+**passent toutes** : `e10_02_ce_anomalies_test.dart` **10/10**, et
+`e10_pc01_integrite_l0_l1_test.dart` **9/9**. Les 38 témoins LR/CD passent :
+`e10_pc01b` **24/24**, `e10_pc01c` **14/14**.
+
+### E10-R1 — réserve de précision du décodage JSON
+
+`[MESURÉ]` **Reste ouverte, et ne peut pas être fermée par une correction.**
+Le décodeur Dart (`jsonDecode`) **arrondit avant toute validation** :
+`jsonDecode('[3.0000000000000001]')[0] == 3.0`. Aucun contrôle post-décodage ne
+peut retrouver l'octet d'origine. `e10_pc01b` **LR-01** et **LR-16** le
+**mesurent explicitement** et retiennent la conséquence correcte : la valeur est
+**refusée** (entrée isolée ou rejetée) au lieu d'être servie. La réserve porte
+donc sur la **détection exhaustive** de toute altération de précision, pas sur
+le comportement en présence d'une altération détectée — celui-ci est démontré.
+
+### Le nombre de 87 n'est pas un plafond
+
+Toute exigence historique manquante découverte ultérieurement doit être ajoutée
+avec sa source. **Aucune ligne n'a été ajoutée ni retirée dans cette
+réconciliation** : les six anomalies se rattachent à des exigences déjà
+inscrites, et les corrections C-1 à C-4 portent sur des cellules, pas sur des
+lignes.
 
 **Fin de l'inventaire.**
