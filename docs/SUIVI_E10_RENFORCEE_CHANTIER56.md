@@ -1307,3 +1307,76 @@ via les widgets porteurs** ; `R-6.7` corrigée.
 7. **§15** (V6, calibration, historique, sauvegarde/restauration, réinitialisation,
    redémarrage, journalisation, notifications).
 8. **É11** mesures (local vs Galaxy S24 Ultra) ; **É12** ; ZIP final.
+
+### G.6 — Reprise `bab5ca4` : §9 ordonné, 3 consommateurs autonomes, persistance additive
+
+`[MESURÉ]` **Unité `pts` corrigée (§9, ordre explicite)** —
+`lib/screens/best_bet_screen.dart:2573` : `_metric('Score', '${score.round()}', …)` affichait
+un score NU, à côté de `'Confiance ${…}%'` — confusion points/pourcentage
+structurellement possible. Correctif : helper `_scorePoints(double)` qui passe par
+`formaterScorePoints` + `kUniteScoreIa` (source unique
+`presentation_probabilites_ia.dart`) ; hors [0,100] ou non fini ⇒ `'—'` (aucune valeur
+inventée). `[MESURÉ]` `flutter analyze lib/screens/best_bet_screen.dart` → « No issues found! ».
+
+`[MESURÉ]` **Deux consommateurs autonomes raccordés** (via le composant commun unique) :
+- `lib/screens/mes_paris_screen.dart` — nouveau bloc `_blocReussiteTicket()` +
+  `_retrouverCourseZt()`, inséré dans la carte `_TrackedCourseCard`
+  (`LigneReussitePariIaDepuisCourse`). **`typePari: widget.course.typePari`** et
+  **`numerosSelection:` = `course.numerosJoues`** ⇒ le TYPE et la SÉLECTION du TICKET,
+  jamais ceux du conseil IA (§9). Course absente du programme ⇒ **rien** n'est affiché.
+- `lib/screens/paris_detail_screen.dart` — même composant dans `_buildPariResume`
+  (`tc.typePari`, `tc.numerosJoues`), gardé par `_course != null && tc.numerosJoues.isNotEmpty`.
+`[MESURÉ]` `flutter analyze` des deux fichiers → « No issues found! ».
+
+`[MESURÉ]` **Persistance additive — module créé et RACCORDÉ** :
+- `lib/services/recherche/capture_probabilites_t0.dart` [CRÉÉ] —
+  `kVersionCaptureProbabilites = 'cap-prob-1'`, `ProbabiliteChevalT0` (n/v/p/s),
+  `CaptureProbabilitesT0` (versionCapture, typePari, selection, definitionEvenement,
+  evenementCalibre, origineCalibration, dateMesureCalibration, declencheurArme,
+  probabilitesParCheval, placesPayees, probabiliteReussiteComplete,
+  libelleGrandeurPartielle, probabilitePartielle, motifIndisponibilite), `versJson()`
+  minimal (clés conditionnelles), `depuisJson()` **tolérant** (rend `null` si
+  inexploitable), `capturerProbabilitesT0({course, typePari, numerosSelection, table,
+  seuilsActifs})`. Il **ne calcule rien** : il lit `contexteD4PourCourse` puis
+  `probabilitesParCheval` et `reussiteCompleteDuPari`. Aucun import de
+  `recalibration_dynamique.dart` ni `calibration_probabilites.dart` (R-13.1).
+- `lib/services/ia_memory_models.dart` — `IaPronostic.captureProbabilites`
+  (`CaptureProbabilitesT0?`), **additif** ; `toJson` écrit la clé unique **`'cp'`
+  UNIQUEMENT si non nulle** ; `fromJson` la relit via `CaptureProbabilitesT0.depuisJson`.
+  ⇒ une fiche sans capture garde **exactement** ses clés d'avant ; les verrous 26/28 clés
+  portent sur `UserPrediction`/`TrackedCourse` et ne sont pas touchés.
+- `lib/services/ia_memory_service.dart` — `_capturerProbabilitesT0({course, typePari,
+  partantsClasses})` : sélection = les `regleNbNumerosPourTypePari(typePari)` premiers
+  du CLASSEMENT IA réellement employé ; appelée dans `enregistrerPronostic` à la
+  construction de la fiche ⇒ **capture à T0, sans nouvelle cadence ni nouveau stockage**.
+  `[MESURÉ]` une erreur de compilation a été détectée par l'analyse
+  (`undefined_method regleNbNumerosPourTypePari`) et **corrigée immédiatement** (import
+  de `recommandation_pari_service.dart`) ; ré-analyse → « No issues found! ».
+
+`[HYPOTHÈSE]` non encore vérifiée : la conservation après enregistrement / redémarrage /
+archivage / sauvegarde / restauration **n'est pas encore prouvée par un test** — c'est le
+premier travail restant.
+
+### G.7 — Obligations restantes à jour (remplace G.5)
+
+`[MESURÉ]` **Faits depuis `bab5ca4`** : unité `pts` de `best_bet_screen` ;
+`mes_paris_screen` et `paris_detail_screen` raccordés ; module de capture T0 créé et
+raccordé dans `enregistrerPronostic`.
+`[MESURÉ]` **Restent ouverts** (premier au dernier) :
+1. **`enregistrerPronosticsBatch` n'est PAS encore raccordé à la capture** — c'est le
+   chemin de production principal (`DataRefreshService`, isolate ET fallback). Tant
+   qu'il ne l'est pas, les fiches créées par lot n'ont pas de `cp`.
+2. `ia_calendrier_tab.dart` : **non raccordé** (consomme des `IaPronostic` persistés ;
+   suppose `captureProbabilites` lu — dépend du point 1).
+3. **Tests permanents** : capture T0 (valeurs, sérialisation, relecture, `null` si D4
+   inactif, fiche sans `cp`), conservation après redémarrage / sauvegarde / restauration,
+   raccordement **effectif** des 8 sites widgets + 3 consommateurs, unité `pts` de
+   `best_bet_screen`, `reduce(MAX)` et textes financiers intacts dans Mes Paris.
+4. Suppression de la dépendance au T0 dans `LigneReussitePariIaDepuisCourse` : aujourd'hui
+   `decision.estLueT0` force « Non disponible ». **Une fois `cp` persisté, l'affichage doit
+   lire `pronostic.captureProbabilites`** au lieu de déclarer l'indisponibilité.
+5. 16 obligations du §E ; garde Σ 19 poids bruts = 1,26.
+6. BLOC 2 : stats par discipline, Backtesting, raccordement de `diagnostiquerDecisionD4`.
+7. §15 (V6, calibration, historique, sauvegarde/restauration, réinitialisation,
+   redémarrage, journalisation, notifications).
+8. É11 (dont mutualisation du double `deciderOuLire`) ; É12 ; ZIP final.

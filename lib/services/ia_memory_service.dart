@@ -61,6 +61,16 @@ import 'recherche/v6_estimateur.dart'
 // ★ §2 — `recreerPronosticsManquants` est un PRODUCTEUR de fiche T0 : il passe
 //   par le chemin de décision d'INSTANT (`deciderPari`), pas par la lecture.
 import 'recherche/decision_d4_course.dart' show deciderPari;
+// ★ É10/§11 — CAPTURE DES PROBABILITÉS À T0.
+//   Le module lit le contexte D4 de l'INSTANT (producteur unique) et rend une
+//   forme sérialisable, refermée dans `IaPronostic.captureProbabilites`.
+//   ⚠️ Il n'importe NI `recalibration_dynamique.dart` NI
+//      `calibration_probabilites.dart` (garde R-13.1 intacte).
+import 'recherche/capture_probabilites_t0.dart'
+    show CaptureProbabilitesT0, capturerProbabilitesT0;
+// ★ É10/§11 — la règle OFFICIELLE du nombre de numéros par type de pari.
+//   Aucune valeur locale : c'est la même règle que la cascade et la lecture T0.
+import 'recommandation_pari_service.dart' show regleNbNumerosPourTypePari;
 // ★ C1-a / E1 : archive permanente des pronostics évincés (ÉCRITURE SEULE).
 //   Ce service n'est lu par AUCUNE fonction d'apprentissage.
 import 'ia_archive_service.dart'
@@ -3741,6 +3751,20 @@ class IaMemoryService extends ChangeNotifier {
       nbInscrits: course.nombreDeclaresPartants,
       nbPartantsAnalyses: partantsClasses.isNotEmpty ? partantsClasses.length : null,
       versionFormule: kVersionFormuleCriteres,
+      // ★ É10/§11 — LES PROBABILITÉS SONT CONSERVÉES DÈS LA CRÉATION DE LA
+      //   FICHE, c'est-à-dire à l'INSTANT T0 de la décision.
+      //
+      //   • Aucun nouveau mécanisme de sauvegarde : la fiche est déjà écrite
+      //     par `_save()`, la capture voyage avec elle.
+      //   • Aucune nouvelle cadence : la capture n'a lieu QUE là où le
+      //     pronostic est créé, comme aujourd'hui.
+      //   • `null` si D4 ne participe pas (seuils inactifs) : il n'existe alors
+      //     aucune probabilité à conserver, et on n'en fabrique pas.
+      captureProbabilites: _capturerProbabilitesT0(
+        course: course,
+        typePari: typePariConseille,
+        partantsClasses: partantsClasses,
+      ),
     );
 
     _pronostics.insert(0, pronostic);
@@ -3748,6 +3772,42 @@ class IaMemoryService extends ChangeNotifier {
     _evincerAuDelaDeLaLimite();
     await _save();
     notifyListeners();
+  }
+
+  /// ★ É10/§11 — CAPTURE les probabilités publiées À L'INSTANT de la création
+  /// de la fiche.
+  ///
+  /// ⚠️ Ce n'est PAS un calcul : la distribution, les probabilités par cheval
+  ///    et la réussite complète viennent des modules déjà validés
+  ///    (`probabilitesParCheval`, `reussiteCompleteDuPari`) alimentés par le
+  ///    producteur unique `contexteD4PourCourse`. Ce helper ne fait que
+  ///    choisir la SÉLECTION et transmettre.
+  ///
+  /// Rend `null` quand D4 ne participe pas : aucune probabilité n'existe alors,
+  /// et l'on n'en fabrique pas.
+  CaptureProbabilitesT0? _capturerProbabilitesT0({
+    required ZtCourse course,
+    required String? typePari,
+    required List<ZtPartant> partantsClasses,
+  }) {
+    //   Sans type de pari, il n'y a pas d'événement à mesurer : on ne capture
+    //   pas une réussite « pour rien ».
+    if (typePari == null || typePari.isEmpty) return null;
+
+    //   La sélection effective est celle du CLASSEMENT IA réellement employé au
+    //   moment de la création de la fiche — jamais un autre classement.
+    final List<String> selection = <String>[
+      for (final ZtPartant p in partantsClasses.take(
+        regleNbNumerosPourTypePari(typePari),
+      ))
+        p.numero,
+    ];
+
+    return capturerProbabilitesT0(
+      course: course,
+      typePari: typePari,
+      numerosSelection: selection,
+    );
   }
 
   // ── Enregistrement batch de pronostics (sans save intermédiaire) ─────────

@@ -30,6 +30,8 @@ import '../services/decisions_en_attente_course.dart'; // ★ CHANTIER 2/3 — d
 import '../widgets/bloc_decision_gain_tardif.dart';    // ★ CHANTIER 2/3 — bloc Accepter/Refuser
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/share_card_generator.dart';
+// ★ É10/§9 — le composant COMMUN d'affichage des probabilités.
+import '../widgets/ia/ligne_reussite_pari_ia.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -839,6 +841,29 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                 ),
               ],
             ),
+          ),
+        ],
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ É10/§9 — RÉUSSITE DU PARI + DÉTAILS IA DU TICKET RÉELLEMENT JOUÉ
+        //
+        //  §9 : « Pour chaque ticket réellement joué, utiliser SON type de pari
+        //  et SA sélection effective. »
+        //  ⇒ `typePari: tc.typePari` et `numerosSelection:` = `tc.numerosJoues`.
+        //  Jamais le type ni la sélection du conseil IA.
+        //
+        //  `_course` est la ZtCourse réellement chargée pour ce ticket ; si elle
+        //  est absente, le composant n'est pas construit ⇒ aucune probabilité
+        //  n'est inventée.
+        // ══════════════════════════════════════════════════════════════════
+        if (_course != null && tc.numerosJoues.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          LigneReussitePariIaDepuisCourse(
+            course: _course!,
+            typePari: tc.typePari,
+            numerosSelection:
+                tc.numerosJoues.map((int n) => n.toString()).toList(),
+            couleurTexte: const Color(0xFFE3F2FD),
+            compact: true,
           ),
         ],
         // Cote uniquement pour paris simples

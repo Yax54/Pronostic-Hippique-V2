@@ -1,5 +1,9 @@
 // imports unused supprimés (dart:convert, dart:math, foundation, zt_models)
 import 'diagnostic_v6.dart';
+// ★ É10/§11 — PERSISTANCE ADDITIVE DES PROBABILITÉS À T0.
+//   Le modèle de capture vit dans le module de recherche ; le modèle de
+//   mémoire le référence, il ne le recalcule jamais.
+import 'recherche/capture_probabilites_t0.dart' show CaptureProbabilitesT0;
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  ia_memory_models.dart — Classes de données de IaMemoryService
@@ -429,6 +433,29 @@ class IaPronostic {
   /// encore publié (ce qui n'est pas une anomalie).
   String? motifResultatNonExploite;
 
+  /// ★ É10/§11 — LES PROBABILITÉS TELLES QU'ELLES ONT ÉTÉ PUBLIÉES À T0.
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE ────────────────────────────────────────────
+  ///  Le §10 exige de conserver la probabilité de victoire et de placement de
+  ///  chaque cheval, la réussite complète du pari, le type exact, la sélection
+  ///  effective, la définition de l'événement, la provenance et la version de
+  ///  calibration, et l'instant de référence. Rien de tout cela n'était
+  ///  persisté : un écran qui voulait l'afficher sur un pronostic ancien
+  ///  devait RECALCULER avec les paramètres du jour — ce que le §10 interdit.
+  ///
+  /// ── POURQUOI IL EST NULLABLE ────────────────────────────────────────────
+  ///  `null` = « probabilités non conservées pour cette fiche ». Ce n'est PAS
+  ///  « probabilités nulles » ni « probabilités absentes » : c'est
+  ///  l'information qui n'a pas été enregistrée. L'affichage en tire
+  ///  « Non disponible » AVEC son motif, jamais un pourcentage inventé.
+  ///
+  /// ── ADDITIF, DONC SANS EFFET SUR LES FORMATS EXISTANTS ──────────────────
+  ///  Serialisé sous une clé UNIQUE (`cp`) et UNIQUEMENT quand il est non nul :
+  ///  une fiche sans capture garde EXACTEMENT ses clés d'avant. Les verrous
+  ///  de sérialisation 26 / 28 clés portent sur `UserPrediction` et
+  ///  `TrackedCourse` ; ce champ ne les touche pas.
+  CaptureProbabilitesT0? captureProbabilites;
+
   IaPronostic({
     required this.courseKey,
     required this.nomCourse,
@@ -458,6 +485,7 @@ class IaPronostic {
     this.versionFormule,
     this.statutFavoriOfficiel,
     this.motifResultatNonExploite,
+    this.captureProbabilites,
   });
 
   String? get favoriIA {
@@ -500,6 +528,10 @@ class IaPronostic {
     if (versionFormule != null) 'vf': versionFormule,
     if (statutFavoriOfficiel != null) 'sfo': statutFavoriOfficiel,
     if (motifResultatNonExploite != null) 'mne': motifResultatNonExploite,
+    // ★ É10/§11 — clé UNIQUE et CONDITIONNELLE : une fiche sans capture garde
+    //   exactement ses clés d'avant. Aucune réécriture rétroactive.
+    if (captureProbabilites != null)
+      'cp': captureProbabilites!.versJson(),
   };
 
   factory IaPronostic.fromJson(Map<String, dynamic> j) {
@@ -551,6 +583,9 @@ class IaPronostic {
       statutFavoriOfficiel: j['sfo'] as String?,
       motifResultatNonExploite: j['mne'] as String?,
       nbPartantsAnalyses: j['nbPartantsAnalyses'] as int?,
+      // ★ É10/§11 — relecture TOLÉRANTE : une fiche ancienne sans `cp` rend
+      //   `null`, ce qui veut dire « non conservées », et non « nulles ».
+      captureProbabilites: CaptureProbabilitesT0.depuisJson(j['cp']),
     );
   }
 }

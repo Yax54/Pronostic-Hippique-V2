@@ -22,6 +22,10 @@ import '../utils/premium_utils.dart' show nbNumerosPourTypePari; // ★ v10.55
 // ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
 //   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
 import '../services/decision_persistee_course.dart' show deciderOuLire;
+// ★ CORRECTION É10/§9 — source UNIQUE du formatage : score en POINTS (`pts`)
+//   et probabilités en POURCENTAGE (`%`). Aucune unité n'est réécrite ici.
+import '../services/presentation_probabilites_ia.dart'
+    show formaterScorePoints, kUniteScoreIa;
 import '../utils/date_utils.dart'
     show dateDepuisCourseKey; // ★ A-2 : date réelle de la course
 import '../utils/premium_streak_ui.dart'; // ★ v10.61 : phrase série premium commune
@@ -2570,7 +2574,14 @@ class _TopBetCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  _metric('Score', '${score.round()}', confianceColor),
+                  // ★ CORRECTION É10/§9 — L'UNITÉ EST OBLIGATOIRE.
+                  //   Le score IA de l'application est une note technique en
+                  //   POINTS, jamais un pourcentage (tableau de vocabulaire D3).
+                  //   L'ancien `'${score.round()}'` affichait « 73 » à côté de
+                  //   « Confiance 73 % » : la confusion points/pourcentage était
+                  //   structurellement possible. Le formatage passe désormais par
+                  //   `formaterScorePoints` + `kUniteScoreIa` (source unique).
+                  _metric('Score', _scorePoints(score), confianceColor),
                   _metric('Confiance', '${opp.scoreConfiance.round()}%',
                       confianceColor),
                   _metric('Cote', coteLabelStr, Colors.white60),
@@ -2800,6 +2811,18 @@ class _TopBetCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Formate un SCORE IA en POINTS avec son unité (`pts`).
+  ///
+  /// ⚠️ Correction É10/§9 : le score ne doit JAMAIS être affiché nu, sous peine
+  ///    d'être lu comme un pourcentage. Le formatage et l'unité proviennent tous
+  ///    deux de la source unique `presentation_probabilites_ia.dart`.
+  ///    Un score hors de [0, 100] ou non fini est refusé par `formaterScorePoints`
+  ///    et rend `'—'` : on n'invente aucune valeur.
+  String _scorePoints(double score) {
+    final String? v = formaterScorePoints(score);
+    return v == null ? '—' : '$v $kUniteScoreIa';
   }
 
   Widget _metric(String label, String value, Color color) => Container(

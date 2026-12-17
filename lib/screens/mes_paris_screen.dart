@@ -38,6 +38,9 @@ import '../services/gain_durable_vue.dart'; // ★ B1-T12 lot 2-C — vue durabl
 import '../services/resultat_ecriture_gain.dart'; // ★ B1-T12 lot 2-C — issue d'écriture
 import '../services/gains_tardifs_en_attente.dart'; // ★ CHANTIER 2/3 — décisions en attente
 import '../widgets/bloc_decision_gain_tardif.dart'; // ★ CHANTIER 2/3 — Accepter/Refuser
+// ★ É10/§9 — le composant COMMUN d'affichage des probabilités (réussite du
+//   pari + Détails IA). Un seul composant pour toute l'application.
+import '../widgets/ia/ligne_reussite_pari_ia.dart';
 
 // ★ v9.85 : deepLinkCourseKeyNotifier retiré de main.dart — notifier local
 final deepLinkCourseKeyNotifier = ValueNotifier<String?>(null);
@@ -2180,6 +2183,24 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
                       );
                     }),
                   ],
+                  // ══════════════════════════════════════════════════════
+                  //  ★ É10/§9 — RÉUSSITE DU PARI + DÉTAILS IA SUR LE TICKET
+                  //    RÉELLEMENT JOUÉ.
+                  //
+                  //  §9 : « Pour chaque ticket réellement joué, utiliser SON
+                  //  type de pari et SA sélection effective. Ne jamais afficher
+                  //  la probabilité du pari conseillé par l'IA à la place de
+                  //  celle du pari réellement joué. »
+                  //
+                  //  ⇒ `typePari: course.typePari` (le type du TICKET) et
+                  //    `numerosSelection:` = `course.numerosJoues` (la
+                  //    SÉLECTION DU TICKET), jamais la décision IA.
+                  //
+                  //  Le composant résout la distribution UNE fois (initState) ;
+                  //  panneau fermé par défaut, aucun recalcul au build.
+                  //  Absent de la course dans le programme ⇒ rien n'est affiché :
+                  //  aucune probabilité n'est inventée.
+                  ..._blocReussiteTicket(context),
                 ]),
               ),
 
@@ -3392,6 +3413,51 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
         ],
       ),
     );
+  }
+
+  /// É10/§9 — le bloc « Réussite du pari + Détails IA » du TICKET RÉELLEMENT
+  /// JOUÉ.
+  ///
+  /// Trois règles non négociables :
+  ///  1. **Type du ticket**, pas du conseil : `widget.course.typePari`.
+  ///  2. **Sélection du ticket**, pas de l'IA : `widget.course.numerosJoues`.
+  ///     Un Trio joué 5-3-9 n'affiche JAMAIS la réussite du Trio conseillé.
+  ///  3. **Aucune invention** : si la course n'est pas retrouvée dans le
+  ///     programme chargé, ou si D4 est inactif, on ne rend RIEN plutôt qu'un
+  ///     pourcentage sans fondement.
+  List<Widget> _blocReussiteTicket(BuildContext context) {
+    final ZtCourse? zt = _retrouverCourseZt();
+    if (zt == null) return const <Widget>[];
+
+    return <Widget>[
+      const SizedBox(height: 8),
+      LigneReussitePariIaDepuisCourse(
+        course: zt,
+        typePari: widget.course.typePari,
+        numerosSelection: widget.course.numerosJoues
+            .map((int n) => n.toString())
+            .toList(),
+        couleurTexte: const Color(0xFFE3F2FD),
+        compact: true,
+      ),
+    ];
+  }
+
+  /// Retrouve la `ZtCourse` du programme chargé correspondant au ticket.
+  ///
+  /// Rend `null` si le programme n'est pas (ou plus) chargé : l'appelant
+  /// n'affiche alors aucune probabilité. Aucune donnée n'est fabriquée.
+  ZtCourse? _retrouverCourseZt() {
+    final svc = DataRefreshService.instance;
+    for (final reunion in svc.reunions) {
+      if (reunion.code == 'R${widget.course.numReunion}') {
+        for (final c in reunion.courses) {
+          if (c.numCourse == widget.course.numCourse) return c;
+        }
+        return null;
+      }
+    }
+    return null;
   }
 
   /// Pronostic PMU : numéros favoris par cote, récupérés depuis DataRefreshService
