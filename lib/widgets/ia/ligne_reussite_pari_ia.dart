@@ -1,0 +1,636 @@
+// ═══════════════════════════════════════════════════════════════════════════
+//  AFFICHAGE UNIFIÉ DES PROBABILITÉS — LE COMPOSANT COMMUN (§4 à §8)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ── RÔLE ───────────────────────────────────────────────────────────────────
+//
+//  C'est LE composant unique qui porte, sous la ligne « Pronostic IA » de
+//  TOUS les écrans de l'application :
+//
+//      Réussite du pari : XX,X %
+//      Détails IA                              ⌄
+//
+//  … et, quand on déplie, le panneau à QUATRE COLONNES :
+//
+//      Cheval | Score IA (pts, neutre) | Victoire (% vert) | Placement (% bleu)
+//
+//  ── POURQUOI UN SEUL COMPOSANT, ET PAS UN PAR ÉCRAN ───────────────────────
+//
+//  Le §4 l'exige : « Réutiliser un composant d'affichage commun lorsque cela
+//  permet de garantir la cohérence des libellés, des couleurs et des
+//  valeurs ». Les couleurs, les unités et les libellés sont donc écrits ICI,
+//  une seule fois. Aucun écran ne les recompose.
+//
+//  ── CE QU'IL NE FAIT JAMAIS ───────────────────────────────────────────────
+//
+//  ⚠️ Il ne calcule AUCUNE probabilité : elles viennent de
+//     `reussiteCompleteDuPari` (§5) et de `probabilitesParCheval` (§7), qui
+//     reçoivent la distribution publiée par le producteur UNIQUE.
+//  ⚠️ Il ne remplace JAMAIS une probabilité complète par une partielle : la
+//     partielle est affichée SOUS SON NOM, sur sa propre ligne.
+//  ⚠️ Il ne touche ni à la ligne IA + PMU (§9), ni à l'Arrivée réelle (§10).
+//  ⚠️ Il ne lit aucune horloge : l'instant de référence est fourni.
+// ═══════════════════════════════════════════════════════════════════════════
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../models/zt_models.dart';
+import '../../services/presentation_probabilites_ia.dart'
+    show formaterPourcentage, formaterScorePoints, kUniteScoreIa;
+import '../../services/recherche/decision_d4_course.dart'
+    show ContexteD4, contexteD4PourCourse;
+import '../../services/recherche/probabilites_par_cheval.dart';
+import '../../services/recherche/raccordement_seuils_d4.dart'
+    show ProbabilitesDecisionnelles;
+import '../../services/recherche/reussite_pari_complet.dart';
+import 'fenetre_explication_aura.dart';
+
+// ── LES COULEURS, ÉCRITES UNE SEULE FOIS (§7) ───────────────────────────────
+//
+// ★ Le §7 est catégorique : « Victoire : VERT, Placement : BLEU. Ne pas
+//   inverser ces couleurs. » Elles sont donc publiées ici, et aucun écran ne
+//   les redéfinit.
+const Color kCouleurProbabiliteVictoire = Color(0xFF4CAF7D);
+const Color kCouleurProbabilitePlacement = Color(0xFF64B5F6);
+const Color kCouleurScoreIaNeutre = Color(0xFFB0BEC5);
+
+/// Le libellé EXACT de la ligne de réussite (§5).
+const String kLibelleReussitePari = 'Réussite du pari';
+
+/// Le libellé EXACT du bouton dépliable (§6).
+const String kLibelleDetailsIa = 'Détails IA';
+
+/// Les quatre en-têtes du panneau, dans l'ordre imposé par le §7.
+const String kEnTeteCheval = 'Cheval';
+const String kEnTeteScoreIa = 'Score IA';
+const String kEnTeteVictoire = 'Victoire';
+const String kEnTetePlacement = 'Placement';
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  1. LA DONNÉE PRÉPARÉE — PURE, TESTABLE SANS INTERFACE
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Une ligne du panneau : un cheval et ses TROIS grandeurs distinctes.
+class LigneDetailIa {
+  const LigneDetailIa({
+    required this.numero,
+    required this.scorePoints,
+    required this.probabiliteVictoire,
+    required this.probabilitePlacement,
+  });
+
+  final String numero;
+
+  /// Le score technique, en POINTS. `null` s'il n'est pas connu.
+  final double? scorePoints;
+
+  /// La probabilité calibrée de victoire, en FRACTION ]0,1[.
+  final double? probabiliteVictoire;
+
+  /// La probabilité calibrée de placement, en FRACTION ]0,1[.
+  final double? probabilitePlacement;
+
+  /// Le score formaté, unité comprise — `'88 pts'`, ou `'—'`.
+  ///
+  /// ⚠️ Le score n'est JAMAIS formaté en pourcentage : un score de 88 points
+  ///    ne signifie pas 88 % (§7, littéral).
+  String get texteScore {
+    final String? v = formaterScorePoints(scorePoints);
+    return v == null ? '—' : '$v $kUniteScoreIa';
+  }
+
+  /// La victoire formatée — `'32,0 %'`, ou `'—'`.
+  String get texteVictoire => _pourcent(probabiliteVictoire);
+
+  /// Le placement formaté — `'61,0 %'`, ou `'—'`.
+  String get textePlacement => _pourcent(probabilitePlacement);
+
+  static String _pourcent(double? v) {
+    final String? s = formaterPourcentage(v);
+    return s == null ? '—' : '$s %';
+  }
+}
+
+/// Tout ce que le composant doit afficher, préparé UNE fois.
+///
+/// ⚠️ Préparer cet objet ne déclenche AUCUN recalcul lourd quand le panneau
+///    est fermé : il ne fait que lire des grandeurs déjà produites.
+class DonneesAffichageProbabilites {
+  const DonneesAffichageProbabilites({
+    required this.typePari,
+    required this.reussite,
+    required this.lignes,
+    this.placesPayees,
+    this.motifDistribution,
+  });
+
+  final String typePari;
+  final ReussitePari reussite;
+
+  /// Les chevaux de la SÉLECTION EFFECTIVE, dans l'ordre de la sélection.
+  final List<LigneDetailIa> lignes;
+
+  /// Nombre de places rémunérées de la course, quand il est connu.
+  final int? placesPayees;
+
+  /// Motif de refus du producteur, quand la distribution manque.
+  final String? motifDistribution;
+
+  /// Le texte exact de la ligne « Réussite du pari : … ».
+  ///
+  /// Rend « 18,5 % » quand la réussite complète est publiée, et
+  /// « Non disponible » sinon — jamais un chiffre de remplacement.
+  String get texteReussite {
+    if (!reussite.disponible) return kReussiteNonDisponible;
+    final String? v = formaterPourcentage(reussite.probabilite);
+    return v == null ? kReussiteNonDisponible : '$v %';
+  }
+
+  /// La ligne complète, telle qu'elle doit être lue.
+  String get ligneReussite => '$kLibelleReussitePari : $texteReussite';
+
+  /// Le motif d'indisponibilité, en clair, ou `null`.
+  String? get motifIndisponibilite {
+    if (reussite.disponible) return null;
+    final MotifReussiteIndisponible? m = reussite.motifIndisponibilite;
+    if (m != null) return libelleMotifReussiteIndisponible(m);
+    return motifDistribution;
+  }
+
+  /// Vrai s'il existe une grandeur partielle à nommer sous la ligne.
+  bool get aUneGrandeurPartielle =>
+      !reussite.disponible && reussite.aUneGrandeurPartielle;
+
+  /// Le texte de la grandeur partielle, sous SON NOM EXACT.
+  String? get texteGrandeurPartielle {
+    if (!aUneGrandeurPartielle) return null;
+    final String? v = formaterPourcentage(reussite.probabilitePartielle);
+    if (v == null) return null;
+    final String nom = reussite.libelleGrandeurPartielle ?? 'grandeur partielle';
+    return '$nom : $v %';
+  }
+}
+
+/// Prépare l'affichage depuis des probabilités DÉJÀ produites.
+///
+/// Fonction PURE : c'est elle que les tests éprouvent sans monter d'interface.
+DonneesAffichageProbabilites preparerAffichageProbabilites({
+  required String typePari,
+  required ProbabilitesDecisionnelles probabilites,
+  required List<String> numerosSelection,
+  required Map<String, double> scoresParNumero,
+  int? nbInscrits,
+}) {
+  final int? nb = nbInscrits ?? (scoresParNumero.isEmpty
+      ? null
+      : scoresParNumero.length);
+
+  final ReussitePari reussite = reussiteCompleteDuPari(
+    typePari: typePari,
+    probabilites: probabilites,
+    numeros: numerosSelection.isEmpty ? null : numerosSelection,
+  );
+
+  final DistributionParCheval distribution =
+      probabilitesParCheval(probabilites: probabilites, nbInscrits: nb);
+
+  //   ⚠️ LES CHEVAUX DU PANNEAU SONT CEUX DE LA SÉLECTION EFFECTIVE, dans
+  //      l'ordre où elle est jouée — jamais « les trois premiers » par
+  //      défaut, jamais un nombre imposé (§6).
+  //
+  //   ★ Si l'appelant n'a fourni AUCUNE sélection, on reprend celle que le
+  //     module §5 a EFFECTIVEMENT évaluée (`reussite.numeros`) : c'est la
+  //     sélection de la décision, celle que D4 a examinée. On n'affiche donc
+  //     jamais un panneau vide alors qu'une probabilité a été publiée, et on
+  //     n'invente aucune liste.
+  final List<String> aDetallier = numerosSelection.isNotEmpty
+      ? numerosSelection
+      : reussite.numeros;
+
+  final List<LigneDetailIa> lignes = <LigneDetailIa>[
+    for (final String numero in aDetallier)
+      LigneDetailIa(
+        numero: numero,
+        scorePoints: scoresParNumero[numero],
+        probabiliteVictoire: distribution.victoireDe(numero),
+        probabilitePlacement: distribution.placementDe(numero),
+      ),
+  ];
+
+  return DonneesAffichageProbabilites(
+    typePari: typePari,
+    reussite: reussite,
+    lignes: lignes,
+    placesPayees: distribution.placesPayees > 0 ? distribution.placesPayees : null,
+    motifDistribution: libelleMotifDistribution(
+      probabilites.motifIndisponibilite,
+    ),
+  );
+}
+
+/// Les chevaux de la sélection EFFECTIVE pour un type de pari, lus sur la
+/// course telle que l'écran la connaît.
+///
+/// ⚠️ Pour un ticket RÉELLEMENT JOUÉ, l'appelant fournit SA sélection : c'est
+///    la règle du §9 (« ne jamais afficher la probabilité du pari conseillé à
+///    la place de celle du pari réellement joué »). Cette fonction n'est que
+///    le repli du pronostic conseillé.
+List<String> selectionEffectiveDepuisCourse({
+  required String typePari,
+  required List<ZtPartant> partantsParRangIA,
+}) {
+  final int? profondeur = profondeurSelectionPourType(typePari);
+  if (profondeur == null) return const <String>[];
+  if (partantsParRangIA.length < profondeur) {
+    return <String>[for (final ZtPartant p in partantsParRangIA) p.numero];
+  }
+  return <String>[
+    for (int i = 0; i < profondeur; i++) partantsParRangIA[i].numero
+  ];
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  2. LE COMPOSANT
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Le composant commun d'affichage des probabilités d'un pari.
+///
+/// [donnees] est DÉJÀ préparé par l'appelant : ce widget ne calcule rien.
+/// [couleurFond] / [couleurTexte] permettent de l'insérer dans un encart
+/// sombre (les cartes de Conseils IA) ou clair sans reconstruire l'interface.
+class LigneReussitePariIa extends StatefulWidget {
+  const LigneReussitePariIa({
+    super.key,
+    required this.donnees,
+    this.couleurTexte,
+    this.couleurFond,
+    this.titreCheval,
+    this.compact = false,
+  });
+
+  final DonneesAffichageProbabilites donnees;
+
+  /// Couleur du texte. `null` ⇒ `onSurface` du thème.
+  final Color? couleurTexte;
+
+  /// Couleur de fond du panneau déplié. `null` ⇒ transparente.
+  final Color? couleurFond;
+
+  /// `Cheval n° 7 — NOM` quand l'appelant peut le fournir, pour que la
+  /// fenêtre de notion nomme le cheval sans le deviner.
+  final String? titreCheval;
+
+  /// Rendu plus serré, pour les tuiles et les listes denses.
+  final bool compact;
+
+  @override
+  State<LigneReussitePariIa> createState() => _LigneReussitePariIaState();
+}
+
+class _LigneReussitePariIaState extends State<LigneReussitePariIa> {
+  /// ★ FERMÉ PAR DÉFAUT (§6, littéral : « Être fermé par défaut »).
+  bool _ouvert = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Color texte = widget.couleurTexte ?? theme.colorScheme.onSurface;
+    final DonneesAffichageProbabilites d = widget.donnees;
+    final double taille = widget.compact ? 10.5 : 11.5;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        // ── LA LIGNE « Réussite du pari : XX,X % » ────────────────────────
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                d.ligneReussite,
+                style: TextStyle(
+                  color: texte.withValues(alpha: 0.85),
+                  fontSize: taille,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        // ── LE MOTIF, quand la réussite complète est indisponible ─────────
+        //
+        //   ⚠️ Un motif est TOUJOURS affiché : « Non disponible » sans motif
+        //      serait indiscernable d'une panne d'affichage.
+        if (!d.reussite.disponible && d.motifIndisponibilite != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              'ⓘ ${d.motifIndisponibilite}',
+              style: TextStyle(
+                color: texte.withValues(alpha: 0.55),
+                fontSize: taille - 1.0,
+                height: 1.25,
+              ),
+            ),
+          ),
+
+        // ── LA GRANDEUR PARTIELLE, SOUS SON NOM EXACT ────────────────────
+        //
+        //   Le §5 interdit de la présenter comme la réussite du ticket. Elle
+        //   n'apparaît donc QUE quand la complète est indisponible, sur sa
+        //   propre ligne, avec son nom complet.
+        if (d.texteGrandeurPartielle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              d.texteGrandeurPartielle!,
+              style: TextStyle(
+                color: texte.withValues(alpha: 0.55),
+                fontSize: taille - 1.0,
+                height: 1.25,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+
+        // ── LE BOUTON « Détails IA ⌄ » ────────────────────────────────────
+        Semantics(
+          button: true,
+          label: '$kLibelleDetailsIa, ${_ouvert ? 'ouvert' : 'fermé'}',
+          child: InkWell(
+            onTap: () => setState(() => _ouvert = !_ouvert),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    kLibelleDetailsIa,
+                    style: TextStyle(
+                      color: kCouleurProbabilitePlacement,
+                      fontSize: taille,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    //   ★ Le chevron S'INVERSE quand le panneau est ouvert.
+                    _ouvert ? Icons.expand_less : Icons.expand_more,
+                    size: 16,
+                    color: kCouleurProbabilitePlacement,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        // ── LE PANNEAU, UNIQUEMENT QUAND IL EST OUVERT ────────────────────
+        if (_ouvert) _panneau(context, theme, texte, taille),
+      ],
+    );
+  }
+
+  Widget _panneau(BuildContext context, ThemeData theme, Color texte, double taille) {
+    final DonneesAffichageProbabilites d = widget.donnees;
+
+    if (d.lignes.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          'Aucun cheval sélectionné à détailler pour ce pari.',
+          style: TextStyle(
+            color: texte.withValues(alpha: 0.55),
+            fontSize: taille - 1.0,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: widget.couleurFond ?? Colors.transparent,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // ── L'EN-TÊTE : 4 colonnes ──────────────────────────────────────
+          Row(
+            children: <Widget>[
+              const SizedBox(width: 30, child: Text(kEnTeteCheval, style: _styleEnTete)),
+              const SizedBox(width: 4),
+              const Expanded(
+                flex: 3,
+                child: Text(kEnTeteScoreIa, style: _styleEnTete, textAlign: TextAlign.right),
+              ),
+              const SizedBox(width: 4),
+              //   ★ « Victoire » est CLIQUABLE (§8) : petite icône d'info.
+              Expanded(
+                flex: 3,
+                child: _titreCliquable(
+                  context,
+                  kEnTeteVictoire,
+                  NotionProbabilite.victoire,
+                  texte,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                flex: 3,
+                child: _titreCliquable(
+                  context,
+                  kEnTetePlacement,
+                  NotionProbabilite.placement,
+                  texte,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Divider(
+            height: 1,
+            color: texte.withValues(alpha: 0.15),
+          ),
+          // ── LES LIGNES ──────────────────────────────────────────────────
+          for (final LigneDetailIa l in d.lignes)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Row(
+                children: <Widget>[
+                  SizedBox(
+                    width: 30,
+                    child: Text(
+                      l.numero,
+                      style: TextStyle(
+                        color: texte,
+                        fontSize: taille,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  //   ★ Score : unité « pts », couleur NEUTRE.
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      l.texteScore,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: kCouleurScoreIaNeutre,
+                        fontSize: taille,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  //   ★ Victoire : VERT.
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      l.texteVictoire,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: kCouleurProbabiliteVictoire,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  //   ★ Placement : BLEU.
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      l.textePlacement,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        color: kCouleurProbabilitePlacement,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (d.placesPayees != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                'Placement : ${d.placesPayees} places rémunérées pour cette course.',
+                style: TextStyle(
+                  color: texte.withValues(alpha: 0.5),
+                  fontSize: taille - 1.5,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static const TextStyle _styleEnTete = TextStyle(
+    color: Colors.white70,
+    fontSize: 10.0,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// Un titre de colonne CLIQUABLE, avec sa petite icône d'information (§8).
+  ///
+  /// Le clic ouvre [FenetreNotionProbabilite] — le MÊME système de fenêtres
+  /// que la fenêtre des numéros de la ligne IA + PMU.
+  Widget _titreCliquable(
+    BuildContext context,
+    String titre,
+    NotionProbabilite notion,
+    Color texte,
+  ) {
+    final Color couleur = notion == NotionProbabilite.victoire
+        ? kCouleurProbabiliteVictoire
+        : kCouleurProbabilitePlacement;
+
+    return Semantics(
+      button: true,
+      label: 'Expliquer $titre',
+      child: InkWell(
+        onTap: () => FenetreNotionProbabilite.ouvrir(
+          context,
+          notion: notion,
+          titreCheval: widget.titreCheval,
+          placesRemunerees: widget.donnees.placesPayees,
+        ),
+        borderRadius: BorderRadius.circular(4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                titre,
+                textAlign: TextAlign.right,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: couleur,
+                  fontSize: 10.0,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 1),
+            Icon(Icons.info_outline_rounded, size: 11, color: couleur),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  3. LE POINT D'ENTRÉE DE PRODUCTION — « une seule porte »
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Construit les données d'affichage depuis une COURSE, en passant par le
+/// producteur UNIQUE (`contexteD4PourCourse`).
+///
+/// ⚠️ C'est le SEUL endroit où un écran doit appeler cette construction. Tout
+///    appel direct de `probabilitesDecisionnelles(` depuis `lib/screens/` ou
+///    `lib/widgets/` est déjà interdit par la garde R-6.7 ; cette fonction est
+///    la porte de l'affichage.
+///
+/// Rend `null` quand D4 est désactivé (seuils inactifs) ou quand la course
+/// n'a pas de distribution : l'écran n'affiche alors AUCUNE probabilité.
+DonneesAffichageProbabilites? donneesAffichageDepuisCourse({
+  required ZtCourse course,
+  required String typePari,
+  List<String>? numerosSelection,
+  Map<String, double>? scoresParNumero,
+}) {
+  final ContexteD4? ctx = contexteD4PourCourse(course);
+  if (ctx == null) return null;
+
+  final List<ZtPartant> selectionnes = course.partantsParRangIA;
+  final List<String> selection = numerosSelection ??
+      selectionEffectiveDepuisCourse(
+        typePari: typePari,
+        partantsParRangIA: selectionnes,
+      );
+
+  final Map<String, double> scores = scoresParNumero ??
+      <String, double>{
+        for (final ZtPartant p in course.partants) p.numero: p.scoreIA,
+      };
+
+  return preparerAffichageProbabilites(
+    typePari: typePari,
+    probabilites: ctx.probabilites,
+    numerosSelection: selection,
+    scoresParNumero: scores,
+    nbInscrits: course.nombreDeclaresPartants,
+  );
+}

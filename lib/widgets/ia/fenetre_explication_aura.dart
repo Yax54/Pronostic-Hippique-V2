@@ -786,3 +786,167 @@ String _formaterNombre(double? v) {
   if (v == null) return '—';
   return v.toStringAsFixed(4);
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  §8 — LA FENÊTRE DE NOTION « Victoire » / « Placement »
+//
+//  ── POURQUOI ELLE EST ICI, DANS CE FICHIER ────────────────────────────────
+//
+//  La consigne est littérale : « Réutiliser le système de fenêtre dynamique
+//  actuellement employé pour les numéros de chevaux de la ligne IA + PMU. Ne
+//  pas créer un deuxième système de fenêtres concurrent. »
+//
+//  Elle est donc construite sur le MÊME `Dialog`, le MÊME `_Entete` (croix
+//  ROUGE en haut à droite), les MÊMES `insetPadding`, `maxWidth: 520`,
+//  `maxHeight: 640`, le MÊME défilement vertical et la MÊME fermeture
+//  (`Navigator.of(context).pop()`). Il n'existe qu'UN système de fenêtres.
+//
+//  ── CE QU'ELLE MONTRE, ET RIEN DE PLUS ──────────────────────────────────
+//
+//  Deux notions seulement, avec leur définition EXACTE (littéraux de la
+//  consigne) :
+//
+//    Victoire  → « Probabilité que le cheval termine premier. »
+//    Placement → « Probabilité que le cheval termine dans les places
+//                 rémunérées. »
+//
+//  Le NOMBRE de places rémunérées est celui de la COURSE (règle de
+//  l'opérateur : 3 places à partir de 8 partants, 2 en dessous), et il est
+//  affiché pour que « les places rémunérées » ne reste pas une abstraction.
+//
+//  ⚠️ Elle ne calcule RIEN, ne lit aucun dépôt, ne modifie aucun état.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Les deux notions explicables du panneau Détails IA (§8).
+enum NotionProbabilite { victoire, placement }
+
+/// Le libellé EXACT du titre de la fenêtre.
+String titreNotionProbabilite(NotionProbabilite notion) {
+  switch (notion) {
+    case NotionProbabilite.victoire:
+      return 'Victoire';
+    case NotionProbabilite.placement:
+      return 'Placement';
+  }
+}
+
+/// La définition EXACTE, littérale de la consigne (§8).
+///
+/// ⚠️ Ce sont les deux seules phrases autorisées. Aucun écran ne doit en
+///    proposer une variante : elles sont écrites UNE SEULE FOIS, ici.
+String definitionNotionProbabilite(NotionProbabilite notion) {
+  switch (notion) {
+    case NotionProbabilite.victoire:
+      return 'Probabilité que le cheval termine premier.';
+    case NotionProbabilite.placement:
+      return 'Probabilité que le cheval termine dans les places rémunérées.';
+  }
+}
+
+/// Complément factuel : le nombre de places rémunérées de CETTE course.
+///
+/// `null` ⇒ la course n'a pas de nombre d'inscrits exploitable : on n'écrit
+/// alors aucune précision chiffrée plutôt que d'en inventer une.
+String? precisionPlacesRemunerees(int? places) {
+  if (places == null || places < 2) return null;
+  return 'Pour cette course, $places places sont rémunérées.';
+}
+
+/// La fenêtre d'explication d'une NOTION du panneau Détails IA.
+///
+/// Elle vit dans le fichier de [FenetreExplicationAura] pour qu'il n'existe
+/// qu'UN système de fenêtres dans le dossier `widgets/ia/`.
+class FenetreNotionProbabilite extends StatelessWidget {
+  const FenetreNotionProbabilite({
+    super.key,
+    required this.notion,
+    this.titreCheval,
+    this.placesRemunerees,
+  });
+
+  final NotionProbabilite notion;
+
+  /// `Cheval n° 7 — NOM`, ou `null` si la notion est expliquée sans cheval.
+  final String? titreCheval;
+
+  /// Nombre de places rémunérées de la course, quand il est connu.
+  final int? placesRemunerees;
+
+  /// Ouvre la fenêtre de notion, avec le MÊME mécanisme que [ouvrir].
+  static Future<void> ouvrir(
+    BuildContext context, {
+    required NotionProbabilite notion,
+    String? titreCheval,
+    int? placesRemunerees,
+  }) {
+    return showDialog<void>(
+      context: context,
+      builder: (BuildContext ctx) => FenetreNotionProbabilite(
+        notion: notion,
+        titreCheval: titreCheval,
+        placesRemunerees: placesRemunerees,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String? precision = notion == NotionProbabilite.placement
+        ? precisionPlacesRemunerees(placesRemunerees)
+        : null;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _Entete(
+              titre: titreNotionProbabilite(notion),
+              sousTitre: titreCheval,
+              onFermer: () => Navigator.of(context).pop(),
+            ),
+            Divider(height: 1, color: theme.colorScheme.outlineVariant),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      definitionNotionProbabilite(notion),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        height: 1.45,
+                      ),
+                    ),
+                    if (precision != null) ...<Widget>[
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Icon(Icons.info_outline,
+                              size: 16, color: theme.colorScheme.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              precision,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
