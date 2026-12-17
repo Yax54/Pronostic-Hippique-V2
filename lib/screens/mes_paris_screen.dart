@@ -41,6 +41,13 @@ import '../widgets/bloc_decision_gain_tardif.dart'; // ★ CHANTIER 2/3 — Acce
 // ★ É10/§9 — le composant COMMUN d'affichage des probabilités (réussite du
 //   pari + Détails IA). Un seul composant pour toute l'application.
 import '../widgets/ia/ligne_reussite_pari_ia.dart';
+// ★ É10/G.16 — la fiche T0 persistée (et son archive) : la source de l'info
+//   probabiliste d'un ticket dont la course a quitté le programme courant.
+import '../services/ia_memory_service.dart';
+import '../services/ia_archive_service.dart';
+import '../services/ia_memory_models.dart' show IaPronostic;
+import '../services/recherche/capture_probabilites_t0.dart'
+    show CaptureProbabilitesT0;
 
 // ★ v9.85 : deepLinkCourseKeyNotifier retiré de main.dart — notifier local
 final deepLinkCourseKeyNotifier = ValueNotifier<String?>(null);
@@ -3422,10 +3429,44 @@ class _TrackedCourseCardState extends State<_TrackedCourseCard> {
   ///  1. **Type du ticket**, pas du conseil : `widget.course.typePari`.
   ///  2. **Sélection du ticket**, pas de l'IA : `widget.course.numerosJoues`.
   ///     Un Trio joué 5-3-9 n'affiche JAMAIS la réussite du Trio conseillé.
-  ///  3. **Aucune invention** : si la course n'est pas retrouvée dans le
-  ///     programme chargé, ou si D4 est inactif, on ne rend RIEN plutôt qu'un
-  ///     pourcentage sans fondement.
+  ///  3. **Aucune invention** : si ni la course chargée NI la fiche persistée
+  ///     ne sont disponibles, on ne rend RIEN plutôt qu'un pourcentage sans
+  ///     fondement.
+  ///  4. **Persistance d'abord** (correctif G.16) : une course qui a QUITTÉ le
+  ///     programme courant ne doit pas faire disparaître l'information. La
+  ///     fiche T0 enregistrée au départ porte la capture ; elle est relue par
+  ///     la clé mémorisée du ticket (`iaMemKey`, à défaut `key`). Aucun
+  ///     recalcul, aucun stockage nouveau : on relit ce qui est déjà là.
   List<Widget> _blocReussiteTicket(BuildContext context) {
+    // ── 1. LA VOIE PERSISTÉE (fiche T0 + son archive) ────────────────────
+    //
+    //  ⚠️ L'ORDRE EST DÉLIBÉRÉ : la fiche ENREGISTRÉE au départ prime sur la
+    //     course rechargée. Elle porte la capture T0 — les probabilités
+    //     telles qu'elles étaient à l'instant de la décision — alors qu'une
+    //     course rechargée ne pourrait que les RECALCULER, ce que le §10
+    //     interdit.
+    final String cle = widget.course.iaMemKey ?? widget.course.key;
+    final IaPronostic? fiche = IaMemoryService.instance.getPronostic(cle) ??
+        IaArchiveService.instance.versionRetenue(cle);
+    final CaptureProbabilitesT0? capture = fiche?.captureProbabilites;
+    if (capture != null) {
+      return <Widget>[
+        const SizedBox(height: 8),
+        LigneReussitePariIaDepuisCapture(
+          capture: capture,
+          //   Le type et la sélection du TICKET, jamais ceux du conseil IA.
+          typePari: widget.course.typePari,
+          numerosSelection: widget.course.numerosJoues
+              .map((int n) => n.toString())
+              .toList(),
+          scoresParNumero: fiche!.scoresIA,
+          couleurTexte: const Color(0xFFE3F2FD),
+          compact: true,
+        ),
+      ];
+    }
+
+    // ── 2. Repli : la course du programme chargé, quand elle y est encore ──
     final ZtCourse? zt = _retrouverCourseZt();
     if (zt == null) return const <Widget>[];
 
