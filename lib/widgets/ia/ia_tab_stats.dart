@@ -8,6 +8,9 @@ import 'ia_performance_dialogs.dart'; // IaCircleGaugePainter
 import 'statistiques_comparatives_panel.dart'; // ★ É9 — statistiques comparatives
 // ★ PC-19 — matrice `3 modes × 4 références` (consommateur 5/8).
 import 'panneau_matrice_autonome.dart';
+// ★ §11 / §12 — probabilités calibrées et leur erreur (ECE de Fable).
+import 'panneau_probabilites_autonome.dart';
+import 'panneau_ece_calibration_autonome.dart';
 
 // ══════════════════════════════════════════════════════════════════════════════
 //  IaTabStats — Onglet "Statistiques" de IaPerformanceScreen
@@ -95,6 +98,22 @@ class IaTabStats extends StatelessWidget {
         iaSectionTitle('🔀 Trois modes × quatre références (PC-19)'),
         const SizedBox(height: 10),
         const PanneauMatriceAutonome(),
+        const SizedBox(height: 18),
+
+        // ★ §11 — PROBABILITÉS CALIBRÉES, PUIS LEUR ERREUR DE CALIBRATION.
+        //
+        //   La matrice ci-dessus décrit des classements ; ce panneau publie la
+        //   probabilité CALIBRÉE de chaque case. En dessous, l'ECE par
+        //   tranches de Fable mesure l'écart entre le prévu et l'observé :
+        //   une probabilité publiée sans son erreur se lirait comme exacte.
+        iaSectionTitle('🎯 Probabilités calibrées par case (3 × 4)'),
+        const SizedBox(height: 10),
+        const PanneauProbabilitesAutonome(),
+        const SizedBox(height: 18),
+
+        iaSectionTitle('📐 Erreur de calibration (ECE, tranches de Fable)'),
+        const SizedBox(height: 10),
+        const PanneauEceCalibrationAutonome(),
         const SizedBox(height: 18),
 
         iaSectionTitle('📈 Précision du favori IA — TOP 1 / TOP 3 / TOP 5'),

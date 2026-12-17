@@ -41,6 +41,8 @@ import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../widgets/ia/panneau_inference_pc11.dart';
 import '../widgets/ia/panneau_v6_experimental.dart';
 import '../widgets/ia/panneau_matrice_trois_modes.dart';
+// ★ §11 — probabilités calibrées des douze cases (consommateur de production).
+import '../widgets/ia/panneau_probabilites_autonome.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 //  Presets discipline-aware ★ v10.32
@@ -679,6 +681,21 @@ class _SimulationScreenState extends State<SimulationScreen> {
             //   meilleures. La matrice n'entre dans AUCUNE simulation : elle
             //   est publiée à côté.
             _buildMatricePc19(),
+
+            // ★ §11 — PROBABILITÉS CALIBRÉES DES DOUZE CASES, RACCORDÉES.
+            //
+            //   La matrice PC-19 ci-dessus publie des CLASSEMENTS et leurs
+            //   payés ; ce panneau publie la PROBABILITÉ CALIBRÉE de chaque
+            //   case, calculée par `probabilitesTroisModes` à partir des mêmes
+            //   quatre références et de la table de calibration servie
+            //   (`servirTableDecisionnelle`). C'est le raccordement que le §11
+            //   exigeait : avant lui, `probabilitesTroisModes` n'avait AUCUN
+            //   consommateur de production.
+            //
+            //   ⚠️ Hors du `RepaintBoundary` d'export, comme les autres
+            //      panneaux de mesure : une probabilité lue hors de son corpus
+            //      ferait croire à une valeur absolue.
+            const PanneauProbabilitesAutonome(),
 
             // ★ PC-11 — INFÉRENCE STATISTIQUE, RACCORDÉE.
             //
