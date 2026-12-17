@@ -41,8 +41,10 @@
 //    de la fiche (`IaPronostic.datePronostic`), déjà établi par l'appelant ;
 //  · il n'invente aucune valeur : une grandeur non calculable reste `null`, et
 //    son motif est conservé ;
-//  · il n'importe NI `recalibration_dynamique.dart` NI
-//    `calibration_probabilites.dart` (garde R-13.1 intacte).
+//  · il n'importe NI le module de recalibration dynamique NI celui de
+//    calibration des probabilités (les deux seuls modules protégés par la
+//    garde R-13.1) : la capture ne fait que LIRE ce que le producteur unique
+//    a déjà publié.
 //
 //  ── LA RÈGLE DE NON-RÉÉCRITURE (§10) ──────────────────────────────────────
 //
@@ -283,11 +285,13 @@ CaptureProbabilitesT0? capturerProbabilitesT0({
   required String typePari,
   required List<String> numerosSelection,
   TableCalibrationDecisionnelle? table,
+  List<double>? theta,
   bool seuilsActifs = kSeuilsD4Actifs,
 }) {
   final ContexteD4? ctx = contexteD4PourCourse(
     course,
     table: table,
+    theta: theta,
     seuilsActifs: seuilsActifs,
   );
   if (ctx == null) return null;

@@ -1632,6 +1632,20 @@ class DataRefreshService extends ChangeNotifier {
             'scoresCriteres':     scoresCriteres,
             'confiance':          item['confiance'],
             'typePariConseille':  item['typePariConseille'],
+            // ★ É10/§11 — LES PARAMÈTRES DE DÉCISION DE L'INSTANT.
+            //
+            //  Le type de pari de ce pronostic a été décidé dans l'ISOLATE
+            //  avec CE θ et CETTE table (transportés par le payload). La
+            //  capture des probabilités doit employer EXACTEMENT les mêmes :
+            //  sinon la fiche porterait un type décidé avec une calibration et
+            //  des probabilités produites par une autre — deux états d'un même
+            //  instant, ce que le §2 interdit.
+            //
+            //  Ces deux valeurs sont celles capturées AVANT `compute()`, dans
+            //  la même section synchrone que le payload : elles décrivent donc
+            //  l'état exact qui a servi au calcul du lot.
+            'thetaV6Json':        thetaV6AvantCalcul,
+            'tableCalibrationJson': tableAvantCalcul,
           });
         } catch (e) {
           debugPrint('[DataRefresh] ⚠️ Reconstitution batch: $e');

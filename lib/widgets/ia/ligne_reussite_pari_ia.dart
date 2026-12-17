@@ -43,8 +43,12 @@ import '../../services/decision_persistee_course.dart'
 import '../../services/recherche/decision_d4_course.dart'
     show ContexteD4, contexteD4PourCourse;
 import '../../services/recherche/probabilites_par_cheval.dart';
+// ★ É10/§11 — LECTURE des probabilités CONSERVÉES à T0. Le composant ne les
+//   recalcule jamais : il lit la capture écrite au moment de la décision.
+import '../../services/recherche/capture_probabilites_t0.dart'
+    show CaptureProbabilitesT0, ProbabiliteChevalT0;
 import '../../services/recherche/raccordement_seuils_d4.dart'
-    show ProbabilitesDecisionnelles;
+    show ProbabilitesDecisionnelles, MotifIndisponibiliteDecision;
 import '../../services/recherche/reussite_pari_complet.dart';
 import 'fenetre_explication_aura.dart';
 
@@ -645,6 +649,111 @@ DonneesAffichageProbabilites? donneesAffichageDepuisCourse({
 ///    afficher “Non disponible” avec le motif approprié. » On ne recalcule
 ///    JAMAIS une probabilité T0 avec les pondérations d'aujourd'hui : ce
 ///    serait décrire une décision qui n'a pas eu lieu.
+
+/// ★ É10/§11 — CONSTRUIT l'affichage depuis les probabilités CONSERVÉES À T0.
+///
+/// ── POURQUOI CETTE FONCTION EXISTE ──────────────────────────────────────────
+///
+///  Une fiche T0 ne peut pas être recalculée : sa distribution n'est plus
+///  disponible, et la reconstituer avec les paramètres d'aujourd'hui
+///  décrirait une décision qui n'a pas eu lieu (§10). La SEULE manière
+///  honnête d'afficher « Victoire 32 % » sur un pronostic enregistré est donc
+///  de lire ce qui a été ÉCRIT à T0.
+///
+///  C'est ce que porte `IaPronostic.captureProbabilites`, et c'est ce que
+///  cette fonction rend — SANS aucun calcul.
+///
+/// ── LES TROIS CAS, ET ILS NE SE CONFONDENT PAS ─────────────────────────────
+///
+///  ① capture présente et exploitable → on affiche SES valeurs, telles quelles ;
+///  ② capture absente (`null`) → « Non disponible » + motif « probabilités non
+///     conservées » : c'est une information qui n'a pas été enregistrée, et on
+///     ne la fabrique pas ;
+///  ③ capture présente mais portant un motif d'indisponibilité (distribution
+///     refusée par le producteur au moment T0) → « Non disponible » + CE motif,
+///     qui est une PREUVE, pas un silence.
+///
+/// ⚠️ La sélection affichée reste celle de l'appelant quand il la fournit
+///    (ticket joué) : un ticket Trio 5-3-9 lit les probabilités DE 5, 3 et 9,
+///    même si la sélection conseillée était différente.
+DonneesAffichageProbabilites donneesDepuisCaptureT0({
+  required CaptureProbabilitesT0 capture,
+  required String typePari,
+  List<String>? numerosSelection,
+  Map<String, double>? scoresParNumero,
+}) {
+  final List<String> selection = (numerosSelection != null &&
+          numerosSelection.isNotEmpty)
+      ? numerosSelection
+      : capture.selection;
+
+  final List<LigneDetailIa> lignes = <LigneDetailIa>[
+    for (final String numero in selection)
+      LigneDetailIa(
+        numero: numero,
+        //   Le score vient de la capture quand elle le porte ; à défaut, du
+        //   dictionnaire fourni par l'appelant. Aucune valeur inventée.
+        scorePoints: _scoreCapture(capture, numero) ?? scoresParNumero?[numero],
+        probabiliteVictoire: capture.victoireDe(numero),
+        probabilitePlacement: capture.placementDe(numero),
+      ),
+  ];
+
+  return DonneesAffichageProbabilites(
+    typePari: typePari,
+    reussite: ReussitePari(
+      typePari: typePari,
+      numeros: capture.selection,
+      probabilite: capture.probabiliteReussiteComplete,
+      definitionEvenement: capture.definitionEvenement,
+      libelleGrandeurPartielle: capture.libelleGrandeurPartielle,
+      probabilitePartielle: capture.probabilitePartielle,
+      motifIndisponibilite: capture.motifIndisponibilite == null
+          ? (capture.probabiliteReussiteComplete == null
+              ? MotifReussiteIndisponible.distributionIndisponible
+              : null)
+          : _motifDepuisNom(capture.motifIndisponibilite!),
+      evenementCalibre: capture.evenementCalibre,
+    ),
+    lignes: lignes,
+    placesPayees: capture.placesPayees > 0 ? capture.placesPayees : null,
+    motifDistribution: capture.motifIndisponibilite == null
+        ? (capture.probabiliteReussiteComplete == null
+            ? 'probabilités conservées à T0 sans réussite complète '
+                'pour ce type de pari'
+            : null)
+        : libelleMotifDistribution(
+            _motifDistributionDepuisNom(capture.motifIndisponibilite!),
+          ),
+  );
+}
+
+double? _scoreCapture(CaptureProbabilitesT0 capture, String numero) {
+  for (final ProbabiliteChevalT0 c in capture.probabilitesParCheval) {
+    if (c.numero == numero) return c.scorePoints;
+  }
+  return null;
+}
+
+MotifReussiteIndisponible _motifDepuisNom(String nom) {
+  for (final MotifReussiteIndisponible m in MotifReussiteIndisponible.values) {
+    if (m.name == nom) return m;
+  }
+  return MotifReussiteIndisponible.distributionIndisponible;
+}
+
+/// Le motif du PRODUCTEUR, relu depuis son nom enregistré.
+///
+/// ⚠️ On ne réinvente aucun libellé : on retrouve l'énumération qui a été
+///    sérialisée, et on rend son libellé officiel. Un nom inconnu (format
+///    futur) retombe sur « distribution indisponible » plutôt que d'inventer.
+MotifIndisponibiliteDecision? _motifDistributionDepuisNom(String nom) {
+  for (final MotifIndisponibiliteDecision m
+      in MotifIndisponibiliteDecision.values) {
+    if (m.name == nom) return m;
+  }
+  return null;
+}
 DonneesAffichageProbabilites donneesIndisponibles({
   required String typePari,
   required String motif,
@@ -743,14 +852,41 @@ class _LigneReussitePariIaDepuisCourseState
 
   /// Résout les données, UNE fois par (course, type, sélection).
   ///
-  /// ⚠️ §10 : une décision LUE à T0 n'a pas conservé sa distribution. On
-  ///    publie alors « Non disponible » avec le motif — jamais une probabilité
-  ///    recalculée avec les pondérations d'aujourd'hui.
+  /// ★ É10/§11 — UNE FICHE T0 LIT SES PROBABILITÉS CONSERVÉES.
+  ///
+  ///  Avant cette correction, `decision.estLueT0` suffisait à déclarer
+  ///  l'indisponibilité : c'était vrai tant que `IaPronostic` ne conservait
+  ///  aucune probabilité. Depuis que `captureProbabilites` est écrit à la
+  ///  création de la fiche, la règle change, et elle change dans un seul sens :
+  ///
+  ///    · capture PRÉSENTE  → on l'affiche, telle qu'elle a été enregistrée.
+  ///      C'est la seule lecture honnête : ces grandeurs décrivent la décision
+  ///      qui a RÉELLEMENT eu lieu.
+  ///    · capture ABSENTE   → « Non disponible » + motif. On ne recalcule
+  ///      JAMAIS une probabilité T0 avec les pondérations d'aujourd'hui (§10).
+  ///
+  ///  ⚠️ Le recalcul n'est pas « désactivé » : il n'a jamais existé sur ce
+  ///     chemin. Une capture enregistrée n'est jamais réécrite.
   void _resoudre() {
     final DecisionCourse decision =
         deciderOuLire(course: widget.course);
 
+    // ── ① Une fiche T0 existe : on LIT ce qu'elle a conservé ──────────────
     if (decision.estLueT0) {
+      final CaptureProbabilitesT0? capture =
+          decision.pronostic?.captureProbabilites;
+
+      if (capture != null) {
+        _donnees = donneesDepuisCaptureT0(
+          capture: capture,
+          typePari: widget.typePari,
+          numerosSelection: widget.numerosSelection,
+          scoresParNumero: widget.scoresParNumero,
+        );
+        return;
+      }
+
+      //   ② Aucune capture conservée : on le DIT, avec son motif.
       _donnees = donneesIndisponibles(
         typePari: widget.typePari,
         motif: 'pronostic enregistré au départ (T0) : la distribution de '
@@ -760,6 +896,7 @@ class _LigneReussitePariIaDepuisCourseState
       return;
     }
 
+    // ── ③ Aucune fiche : décision d'instant, distribution disponible ───────
     _donnees = donneesAffichageDepuisCourse(
       course: widget.course,
       typePari: widget.typePari,
@@ -773,6 +910,108 @@ class _LigneReussitePariIaDepuisCourseState
     final DonneesAffichageProbabilites? d = _donnees;
     //   Seuils D4 désactivés, ou course sans distribution : on n'affiche
     //   AUCUNE probabilité plutôt qu'un chiffre sans fondement.
+    if (d == null) return const SizedBox.shrink();
+    return LigneReussitePariIa(
+      donnees: d,
+      couleurTexte: widget.couleurTexte,
+      couleurFond: widget.couleurFond,
+      titreCheval: widget.titreCheval,
+      compact: widget.compact,
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  5. L'ENVELOPPE « DEPUIS UNE FICHE PERSISTÉE » — POUR LE CALENDRIER IA
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Le composant prêt à l'emploi pour un pronostic DÉJÀ ENREGISTRÉ.
+///
+/// ── POURQUOI CETTE ENVELOPNE EXISTE, DISTINCTE DE LA PRÉCÉDENTE ────────────
+///
+///  `LigneReussitePariIaDepuisCourse` part d'une `ZtCourse` : elle interroge
+///  `deciderOuLire`, donc elle a besoin de la course EN MAIN. Le Calendrier IA
+///  n'a pas cela : il affiche des pronostics HISTORIQUES, dont la course a
+///  disparu du programme courant. Il ne possède que le `IaPronostic`.
+///
+///  Cette enveloppe prend donc la fiche elle-même, et LIT sa capture. Aucune
+///  course, aucune décision, aucun recalcul : c'est la seule lecture possible
+///  pour un historique.
+///
+/// ⚠️ Elle rend `SizedBox.shrink()` quand la fiche ne porte AUCUNE capture :
+///    il n'y a alors rien à afficher, et l'on n'affiche pas un panneau de
+///    tirets qui laisserait croire à des mesures nulles.
+class LigneReussitePariIaDepuisCapture extends StatefulWidget {
+  const LigneReussitePariIaDepuisCapture({
+    super.key,
+    required this.capture,
+    required this.typePari,
+    this.numerosSelection,
+    this.scoresParNumero,
+    this.couleurTexte,
+    this.couleurFond,
+    this.titreCheval,
+    this.compact = false,
+  });
+
+  /// La capture enregistrée à T0. `null` ⇒ rien à afficher.
+  final CaptureProbabilitesT0? capture;
+
+  /// Le type de pari DU TICKET affiché, jamais celui du conseil.
+  final String typePari;
+
+  /// La sélection EFFECTIVE. `null` ⇒ celle conservée dans la capture.
+  final List<String>? numerosSelection;
+
+  final Map<String, double>? scoresParNumero;
+  final Color? couleurTexte;
+  final Color? couleurFond;
+  final String? titreCheval;
+  final bool compact;
+
+  @override
+  State<LigneReussitePariIaDepuisCapture> createState() =>
+      _LigneReussitePariIaDepuisCaptureState();
+}
+
+class _LigneReussitePariIaDepuisCaptureState
+    extends State<LigneReussitePariIaDepuisCapture> {
+  DonneesAffichageProbabilites? _donnees;
+
+  @override
+  void initState() {
+    super.initState();
+    _resoudre();
+  }
+
+  @override
+  void didUpdateWidget(covariant LigneReussitePariIaDepuisCapture old) {
+    super.didUpdateWidget(old);
+    if (old.capture != widget.capture ||
+        old.typePari != widget.typePari ||
+        old.numerosSelection != widget.numerosSelection) {
+      _resoudre();
+    }
+  }
+
+  /// Résout UNE fois, dans `initState`/`didUpdateWidget` — jamais dans `build`.
+  void _resoudre() {
+    final CaptureProbabilitesT0? c = widget.capture;
+    if (c == null) {
+      _donnees = null;
+      return;
+    }
+    _donnees = donneesDepuisCaptureT0(
+      capture: c,
+      typePari: widget.typePari,
+      numerosSelection: widget.numerosSelection,
+      scoresParNumero: widget.scoresParNumero,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DonneesAffichageProbabilites? d = _donnees;
     if (d == null) return const SizedBox.shrink();
     return LigneReussitePariIa(
       donnees: d,

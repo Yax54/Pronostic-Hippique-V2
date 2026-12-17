@@ -71,6 +71,11 @@ import 'recherche/capture_probabilites_t0.dart'
 // ★ É10/§11 — la règle OFFICIELLE du nombre de numéros par type de pari.
 //   Aucune valeur locale : c'est la même règle que la cascade et la lecture T0.
 import 'recommandation_pari_service.dart' show regleNbNumerosPourTypePari;
+// ★ É10/§11 — la TABLE de calibration transportée par le lot isolate, et son
+//   unique reconstitution intégrale (`depuisJsonComplet`). Aucune table
+//   partielle n'est jamais employée.
+import 'recherche/seuils_decisionnels_d4.dart'
+    show TableCalibrationDecisionnelle;
 // ★ C1-a / E1 : archive permanente des pronostics évincés (ÉCRITURE SEULE).
 //   Ce service n'est lu par AUCUNE fonction d'apprentissage.
 import 'ia_archive_service.dart'
@@ -3789,6 +3794,8 @@ class IaMemoryService extends ChangeNotifier {
     required ZtCourse course,
     required String? typePari,
     required List<ZtPartant> partantsClasses,
+    List<double>? theta,
+    TableCalibrationDecisionnelle? table,
   }) {
     //   Sans type de pari, il n'y a pas d'événement à mesurer : on ne capture
     //   pas une réussite « pour rien ».
@@ -3807,6 +3814,13 @@ class IaMemoryService extends ChangeNotifier {
       course: course,
       typePari: typePari,
       numerosSelection: selection,
+      //   `theta` et `table` ne sont transmis QUE par le chemin du lot
+      //   isolate, qui les a capturés avant `compute()` : ils décrivent
+      //   l'état exact avec lequel le TYPE de ce pronostic a été décidé.
+      //   `null` ⇒ la capture emploie l'état courant du service, comme la
+      //   décision du fallback synchrone.
+      theta: theta,
+      table: table,
     );
   }
 
@@ -3874,6 +3888,26 @@ class IaMemoryService extends ChangeNotifier {
       final scoresCriteres   = item['scoresCriteres'] as Map<String, ScoresCriteres>;
       final confiance        = (item['confiance'] as num).toDouble();
       final typePariItem     = item['typePariConseille'] as String?;
+      // ★ É10/§11 — LES PARAMÈTRES DE DÉCISION QUI ONT PRODUIT CE TYPE.
+      //
+      //  Le lot du chemin ISOLATE les transporte (θ V6 et table §8.4 capturés
+      //  avant `compute()`), parce que le type a été décidé DANS l'isolate avec
+      //  ces valeurs. La capture des probabilités doit employer les MÊMES :
+      //  sans cela, la fiche porterait un type décidé avec un état θ/table et
+      //  des probabilités produites par un autre — deux états d'un même instant.
+      //
+      //  Absents (fallback synchrone, appelants de test) ⇒ `null`, et la capture
+      //  lit alors l'état COURANT du service. C'est exactement ce que fait le
+      //  fallback, qui décide avec `deciderPari` sans θ ni table explicites.
+      final Object? thetaItem     = item['thetaV6Json'];
+      final Object? tableJsonItem = item['tableCalibrationJson'];
+      final List<double>? thetaListeItem = thetaItem is List
+          ? thetaItem.map((e) => (e as num).toDouble()).toList()
+          : null;
+      final TableCalibrationDecisionnelle? tableItem =
+          tableJsonItem == null
+              ? null
+              : TableCalibrationDecisionnelle.depuisJsonComplet(tableJsonItem);
 
       // Anti-doublon
       if (_pronostics.any((p) => p.courseKey == courseKey)) continue;
@@ -3995,6 +4029,18 @@ class IaMemoryService extends ChangeNotifier {
         nbPartantsAnalyses: course.partants.isNotEmpty ? course.partants.length : null,
         // ★ ARB-A7 : marque de la version de formule ayant produit ces critères.
         versionFormule: kVersionFormuleCriteres,
+        // ★ É10/§11 — LA CAPTURE EST PRISE À LA CRÉATION DE LA FICHE, AVEC LES
+        //   PARAMÈTRES QUI ONT PRODUIT LE TYPE DE CE LOT.
+        //   Chemin isolate ⇒ θ et table transportés (identiques à la décision).
+        //   Chemin fallback ⇒ `null` ⇒ état courant du service, exactement ce
+        //   que la décision du fallback a employé.
+        captureProbabilites: _capturerProbabilitesT0(
+          course: course,
+          typePari: typePariItem,
+          partantsClasses: partantsClasses,
+          theta: thetaListeItem,
+          table: tableItem,
+        ),
       ));
       // ★ C1-a / E1 : éviction sécurisée (archive AVANT retrait).
       _evincerAuDelaDeLaLimite();

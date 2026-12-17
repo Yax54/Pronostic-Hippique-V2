@@ -33,6 +33,9 @@ import '../../utils/premium_streak_ui.dart'; // ★ v10.61 — helper commun phr
 // Note : PremiumPronosticDuJour vient de ia_memory_models.dart (déjà importé)
 // Note : labelSourcePremium, decorationCartePremium, badgePremium remplacés par code inline v10.59
 import 'ia_widgets_communs.dart';
+// ★ É10/§9 — le composant COMMUN d'affichage des probabilités, variante
+//   « fiche persistée » (le Calendrier n'a pas la course en main).
+import 'ligne_reussite_pari_ia.dart';
 
 // ── Constantes couleurs ────────────────────────────────────────────────────
 const Color _cDark    = Color(0xFF0D1B2A);
@@ -3309,6 +3312,32 @@ class _DetailJourSheet extends StatelessWidget {
               )),
           ]),
         ],
+
+        // ══════════════════════════════════════════════════════════════════
+        //  ★ É10/§9 — RÉUSSITE DU PARI + DÉTAILS IA DU PRONOSTIC ENREGISTRÉ
+        //
+        //  Le Calendrier affiche des pronostics HISTORIQUES : la course a
+        //  disparu du programme courant, il ne reste que la fiche T0. On lit
+        //  donc ce qu'elle a CONSERVÉ (`captureProbabilites`), via le composant
+        //  commun — aucun composant concurrent, aucun recalcul.
+        //
+        //  `typePari: p.typePariConseille ?? ''` : le type enregistré AVEC la
+        //  fiche, jamais une décision d'aujourd'hui.
+        //
+        //  La sélection vient de la capture elle-même (`numerosSelection: null`)
+        //  et les scores de la fiche : c'est exactement la sélection effective
+        //  du pronostic au moment où il a été produit.
+        //
+        //  Fiche sans capture ⇒ rien n'est affiché (l'enveloppe rend un widget
+        //  vide) : on ne montre pas un panneau de tirets.
+        // ══════════════════════════════════════════════════════════════════
+        LigneReussitePariIaDepuisCapture(
+          capture: p.captureProbabilites,
+          typePari: p.typePariConseille ?? '',
+          scoresParNumero: p.scoresIA,
+          couleurTexte: Colors.white70,
+          compact: true,
+        ),
       ]),
     );
   }
