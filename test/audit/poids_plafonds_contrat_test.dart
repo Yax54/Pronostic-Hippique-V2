@@ -781,10 +781,15 @@ void main() {
     //   comptage par expression régulière, pas à l'œil) :
     //     `_poids.clamp();`                        → 0
     //     `IaPoidsAdaptatifs.clampDiscipline(`     → 0
-    //     `_poids.normaliser();`                   → 1  (l.6972, piste stats-label)
-    //     `IaPoidsAdaptatifs.projeter(`            → 1  (l.4954, chemin V6)
-    //     `_ecrirePoidsDepuisMap(`                 → 2  (déclaration + appel l.4965)
-    //     `.clamp(0.005, 0.(10|08|07))`            → 4  (piste stats-label)
+    //     `_poids.normaliser();`                   → 0  (SUPPRIMÉ, E10-L2-09)
+    //     `IaPoidsAdaptatifs.projeter(`            → 1  (chemin V6, unique)
+    //     `_ecrirePoidsDepuisMap(`                 → 2  (déclaration + appel)
+    //     `.clamp(0.005, 0.(10|08|07))`            → 0  (SUPPRIMÉ, E10-L2-09)
+    //   ★ E10-L2-09 — la piste « stats-label » n'existe PLUS. Elle écrivait
+    //   directement `divergence`, `terrain`, `progression`, `poidsRel` puis
+    //   appelait `normaliser()` : c'était le dernier apprentissage des 19 poids
+    //   hors V6. Supprimée sur décision utilisateur validée. La garde est donc
+    //   PLUS STRICTE qu'avant : on exige désormais ZÉRO site résiduel.
     //   On ne « baisse » donc AUCUNE exigence : on vérifie la carte RÉELLE, et
     //   on exige EN PLUS deux choses que l'ancien test ne vérifiait pas —
     //   (a) l'unicité du cœur de projection, (b) la présence du pipeline V6
@@ -800,9 +805,11 @@ void main() {
         0,
         reason: 'sous V6, aucun clampDiscipline() résiduel : les poids par '
             'discipline ne sont plus appris séparément (V6 global cumulatif)');
-    expect(RegExp(r'_poids\.normaliser\(\);').allMatches(svc).length, 1,
-        reason: '1 seul normaliser() attendu : la piste stats-label (l.6972), '
-            'qui n est PAS le chemin d apprentissage des pondérations');
+    expect(RegExp(r'_poids\.normaliser\(\);').allMatches(svc).length, 0,
+        reason: 'E10-L2-09 : AUCUN `_poids.normaliser()` résiduel — la piste '
+            'stats-label qui en portait un a été supprimée ; la projection des '
+            '19 poids ne passe plus que par `IaPoidsAdaptatifs.projeter(` '
+            '(chemin V6)');
 
     // (b) Le pipeline V6 de bout en bout, chaque maillon présent une fois.
     expect(RegExp(r'estimerV6\(').allMatches(svc).length, 1,
@@ -830,11 +837,15 @@ void main() {
     // ★ 27/11/2026 — DÉFINITION #3 : les 4 planchers de la piste « stats par
     //   label » valent 0,005 (autorisation §2, « définitions dupliquées »).
     //   Leurs PLAFONDS sont inchangés.
+    // ★ E10-L2-09 — les 4 planchers de la piste « stats par label » ont
+    //   DISPARU avec le bloc supprimé. La garde exige donc ZÉRO occurrence :
+    //   plus aucun site ne borne ces poids hors de `projeter()`.
     expect(RegExp(r'\.clamp\(0\.01, 0\.(10|08|07)\)').allMatches(svc).length, 0,
         reason: 'plus aucun plancher 0,01 sur la piste stats-label');
     expect(
-        RegExp(r'\.clamp\(0\.005, 0\.(10|08|07)\)').allMatches(svc).length, 4,
-        reason: 'les 4 planchers stats-label doivent valoir 0,005');
+        RegExp(r'\.clamp\(0\.005, 0\.(10|08|07)\)').allMatches(svc).length, 0,
+        reason: 'E10-L2-09 : la piste stats-label est SUPPRIMÉE — plus aucune '
+            'borne manuelle de ces quatre poids dans le service');
 
     // Frontière : fromJson ne mute rien.
     // ★ CORRECTION D'UNE AFFIRMATION FAUSSE : j'avais d'abord testé
@@ -858,10 +869,11 @@ void main() {
         reason: 'fromJson ne doit contenir AUCUN appel à normaliser()');
 
     // ignore: avoid_print
-    print('T6  0×_poids.clamp() · 0×clampDiscipline() · 1×normaliser() '
-        '(stats-label) · 1×projeter() · pipeline V6 complet '
-        '(estimerV6 → positifs → projeter → écrire) · ρ=1e-2 · échelle=10 '
-        '· 4 bornes stats-label intactes · fromJson SANS clamp ni normaliser');
+    print('T6  0×_poids.clamp() · 0×clampDiscipline() · 0×normaliser() '
+        '(piste stats-label SUPPRIMÉE, E10-L2-09) · 1×projeter() · pipeline '
+        'V6 complet (estimerV6 → positifs → projeter → écrire) · ρ=1e-2 · '
+        'échelle=10 · 0 borne stats-label résiduelle · fromJson SANS clamp '
+        'ni normaliser');
     // ignore: avoid_print
     print('    ⇒ un poids SAUVEGARDÉ n\'est jamais re-projeté à la lecture ; '
         'seuls les poids NOUVEAUX passent par projeter() via _ecrirePoidsDepuisMap');

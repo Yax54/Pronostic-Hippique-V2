@@ -7404,53 +7404,42 @@ class IaMemoryService extends ChangeNotifier {
       );
     }
 
-    // ★ v9.0 : Ajustement gradient basé sur les stats labels
-    // Si un label "⚡ Coup préparé" a un bon taux top3 → renforcer le critère divergence
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ SUPPRIMÉ (E10-L2-09) — « AJUSTEMENT GRADIENT BASÉ SUR LES STATS LABELS »
     //
-    // ★ A4-T3 — MUTATION DE PARAMÈTRES : sous `apprendre`. L'enregistrement des
-    // stats label ci-dessus (l.5723-5736) reste INCONDITIONNEL : c'est une
-    // donnée statistique, pas un paramètre d'apprentissage.
-    if (apprendre) {
-      for (final stats in _statsLabels.values) {
-        if (!stats.estFiable) continue;
-        final critere = StatsParLabel.criterePourLabel(stats.label);
-        if (critere == null) continue;
-        // Perf du label > 40% → légère augmentation du poids
-        final perf = stats.scorePerformanceLabel;
-        final delta = (perf - 40.0) / 1000.0; // très doux, max ±0.05
-        //
-        // ★★ BL1-A21 (27/11/2026) — DÉFINITION #3 SUR 3 : PLANCHERS ABAISSÉS À 0,005.
-        //   AUTORISÉ PAR L'UTILISATEUR (§2), « y compris leurs éventuelles
-        //   définitions dupliquées ». Ce site est la TROISIÈME définition des
-        //   mêmes planchers, et il est RÉELLEMENT ATTEINT EN PRODUCTION :
-        //   `_mettreAJourPrecisionIA` est appelée SANS `apprendre: false`
-        //   (`ia_memory_service.dart:5240`, valeur par défaut `true`), donc ce
-        //   bloc s'exécute dès qu'un label a des stats fiables.
-        //   ⚠️ SEULES LES BORNES BASSES CHANGENT (0,01 → 0,005). Les bornes
-        //      HAUTES sont INCHANGÉES : aucun plafond n'est modifié (§3).
-        //   ★★ BL1-A22 (27/11/2026) — D-2 RÉSOLU ICI : PLAFOND `divergence`
-        //      0,10 → 0,08. C'était la TROISIÈME définition du même plafond,
-        //      et c'est bien le MÊME critère et la MÊME contrainte métier que
-        //      dans `clamp()` : les trois sites bornent la même pondération
-        //      `divergence` du même modèle `IaPoidsAdaptatifs`, entre le même
-        //      plancher 0,005 et un plafond. Vérifié dans le code : ce n'est
-        //      ni une piste distincte, ni un besoin fonctionnel différent —
-        //      c'était une copie divergente. La valeur de référence retenue
-        //      par l'utilisateur est 0,08. Les TROIS autres plafonds de ce
-        //      bloc (terrain 0,10 · progression 0,08 · poidsRel 0,07) sont
-        //      INCHANGÉS et déjà identiques à `bornesIndividuelles()`.
-        //   ⚠️ `placeDepart` reste à 0,07 : le passage à 0,30 est REFUSÉ (§7).
-        switch (critere) {
-          case 'divergence':  _poids.divergence  = (_poids.divergence  + delta).clamp(0.005, 0.08); break;
-          case 'terrain':     _poids.terrain     = (_poids.terrain     + delta).clamp(0.005, 0.10); break;
-          case 'progression': _poids.progression = (_poids.progression + delta).clamp(0.005, 0.08); break;
-          case 'poidsRel':    _poids.poidsRel    = (_poids.poidsRel    + delta).clamp(0.005, 0.07); break;
-        }
-      }
-      if (_statsLabels.values.any((s) => s.estFiable && StatsParLabel.criterePourLabel(s.label) != null)) {
-        _poids.normaliser();
-      }
-    }
+    //  CE QUI A ÉTÉ RETIRÉ, ET POURQUOI — DÉCISION UTILISATEUR VALIDÉE :
+    //
+    //    Le bloc supprimé écrivait DIRECTEMENT quatre des 19 pondérations
+    //    (`divergence`, `terrain`, `progression`, `poidsRel`) à partir du taux
+    //    de réussite top-3 des labels (`StatsParLabel.criterePourLabel` +
+    //    `scorePerformanceLabel`), puis appelait `_poids.normaliser()`. C'était
+    //    le dernier mécanisme d'apprentissage des 19 poids hors V6.
+    //
+    //    MESURES QUI ONT ÉTABLI LE DIAGNOSTIC (aucune n'est une supposition) :
+    //      • il n'écrivait PAS `_poids.poidsIndices` : il n'appartenait donc
+    //        PAS au TOP3 Learning (dont l'unique site d'écriture est
+    //        `_poids.poidsIndices.mettreAJourDepuisDeltas`, plus bas) ;
+    //      • il était ATTEINT EN PRODUCTION : `_mettreAJourPrecisionIA` a
+    //        `apprendre = true` par défaut, et `analyseJourneeComplete`
+    //        l'appelle sans `apprendre: false` ;
+    //      • son propre commentaire le nommait « Ajustement gradient » : c'est
+    //        un résidu de l'apprentissage par gradient, remplacé par V6.
+    //
+    //    DÉCISION VALIDÉE : « l'ajustement gradient basé sur les statistiques
+    //    de labels ne relève pas du TOP3 Learning protégé ; il constitue un
+    //    second mécanisme d'écriture des 19 poids, incompatible avec la
+    //    décision de conserver V6 comme unique estimateur ».
+    //
+    //  CE QUI EST CONSERVÉ INTÉGRALEMENT, ET NE DOIT PAS ÊTRE TOUCHÉ ICI :
+    //    • l'enregistrement des `_statsLabels` ci-dessus — INCONDITIONNEL,
+    //      c'est une donnée statistique et non un paramètre d'apprentissage ;
+    //    • l'étape 2 (seuils de confiance) et l'étape 3 (TOP3 Learning :
+    //      `_poids.poidsIndices` via `mettreAJourDepuisDeltas`) ;
+    //    • l'estimateur V6, ses formules, sa cadence hebdomadaire ;
+    //    • `IaPoidsAdaptatifs.projeter` / `normaliser()` — utilisés par V6.
+    //
+    //  AUCUN POIDS N'EST RÉINITIALISÉ : la suppression n'écrit rien.
+    // ══════════════════════════════════════════════════════════════════════
 
     // ── Étape 2 : ajuster les seuils de confiance selon la précision ────────
     //
