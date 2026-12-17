@@ -262,6 +262,17 @@ class _PanneauDiagnosticProbabilitesState
           style: TextStyle(color: _gris, fontSize: 11),
         ),
         const SizedBox(height: 12),
+        // ★ BLOC 2 / §5.1 — LA MÊME MESURE, VENTILÉE PAR DISCIPLINE.
+        //
+        //   Les grandeurs ci-dessus sont calculées sur la population ENTIÈRE.
+        //   Deux disciplines de natures différentes y sont donc fondues en un
+        //   seul nombre, et ce nombre ne décrit fidèlement ni l'une ni l'autre.
+        //   Ce bloc publie le MÊME calcul, sur chaque sous-population.
+        //
+        //   ⚠️ Ce n'est PAS un diagnostic concurrent : c'est la même fonction,
+        //      le même β, la même formule. Seule la POPULATION change.
+        ..._parDiscipline(c),
+        const SizedBox(height: 12),
         Divider(color: Colors.white12),
         Text(
           'Cohorte : ${c.nbCoursesLues} courses lues, '
@@ -276,6 +287,81 @@ class _PanneauDiagnosticProbabilitesState
         ..._exclusions(c),
       ],
     );
+  }
+
+  /// ★ BLOC 2 / §5.1 — PUBLIE LA VENTILATION PAR DISCIPLINE.
+  ///
+  /// Trois états, jamais confondus :
+  ///   · aucune discipline représentée  → on le dit, sans inventer de valeur ;
+  ///   · discipline sous l'effectif minimal → les courses sont comptées, mais
+  ///     AUCUN taux n'est affiché (ce n'est pas « 0 % », c'est « pas de taux ») ;
+  ///   · discipline publiable → le taux, avec son effectif, pour qu'il ne soit
+  ///     jamais lu hors de sa population.
+  List<Widget> _parDiscipline(DiagnosticCohorte c) {
+    if (c.parDiscipline.isEmpty) {
+      return const <Widget>[
+        SizedBox(height: 14),
+        Text('Aucune discipline conservée pour cette cohorte.',
+            style: TextStyle(color: _gris, fontSize: 11)),
+      ];
+    }
+    return <Widget>[
+      const SizedBox(height: 14),
+      _titre('⑤ MÊME MESURE, PAR DISCIPLINE — critère de cohorte'),
+      const Text(
+        'Un critère de cohorte, PAS une pondération : la discipline découpe la '
+        'population, elle ne réintroduit aucun apprentissage par discipline. '
+        'Deux disciplines ne se comparent jamais sans leur effectif.',
+        style: TextStyle(color: _gris, fontSize: 11),
+      ),
+      const SizedBox(height: 6),
+      for (final MapEntry<String, DiagnosticParDiscipline> e
+          in c.parDiscipline.entries)
+        ..._ligneDiscipline(e.value),
+    ];
+  }
+
+  List<Widget> _ligneDiscipline(DiagnosticParDiscipline d) {
+    final String nom = d.discipline == kDisciplineInconnue
+        ? 'discipline NON CONSERVÉE'
+        : d.discipline;
+    return <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          '$nom — ${d.nbCoursesLues} courses lues, '
+          '${d.nbCoursesMesurables} mesurables, '
+          'effectif cumulé ${d.effectifCumule}',
+          style: const TextStyle(
+              color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ),
+      if (!d.estPubliable)
+        Text(
+          'Sous l\'effectif minimal de publication ($kEffectifMinimalParDiscipline '
+          'courses mesurables) : aucun taux n\'est publié. Ce n\'est pas un '
+          'taux nul, c\'est une mesure absente.',
+          style: const TextStyle(color: Colors.orangeAccent, fontSize: 11),
+        )
+      else ...<Widget>[
+        _ligne('Log-loss par COURSE, softmax', _fmt(d.logLossParCourseSoftmax)),
+        _ligne('Log-loss par COURSE, lecture historique',
+            _fmt(d.logLossParCourseHistorique)),
+        _ligne('Brier par PARTANT, softmax', _fmt(d.brierParPartantSoftmax)),
+        _ligne('Brier par PARTANT, lecture historique',
+            _fmt(d.brierParPartantHistorique)),
+        _ligne('TOP 3 contenant 3 payés', d.tauxTop3Complet == null
+            ? '—'
+            : '${(d.tauxTop3Complet! * 100).toStringAsFixed(1)} % '
+                'sur ${d.top3Evaluables} courses évaluables'),
+      ],
+      if (d.exclusions.isNotEmpty)
+        Text(
+          'Exclusions de cette discipline : '
+          '${d.exclusions.entries.map((MapEntry<String, int> x) => '${_libelleMotif(x.key)} = ${x.value}').join(', ')}',
+          style: const TextStyle(color: _gris, fontSize: 11),
+        ),
+    ];
   }
 
   List<Widget> _exclusions(DiagnosticCohorte c) {

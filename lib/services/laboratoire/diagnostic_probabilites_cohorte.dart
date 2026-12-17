@@ -179,12 +179,28 @@ class MesureCourseProbabilites {
     required this.scoreBrutGagnant,
     required this.motifExclusionLogLoss,
     required this.arriveePayee,
+    this.discipline = kDisciplineInconnue,
   });
 
   final String cleIdentite;
 
   /// Clé primaire `c56_pronostic_initial.id`.
   final String idPronostic;
+
+  /// ★ §5.1 — DISCIPLINE DE LA COURSE, telle que CONSERVÉE dans l'instantané T₀
+  /// (`InstantaneT0.disciplineNormalisee`, sérialisée dans `contenu`).
+  ///
+  /// ⚠️ C'est un CRITÈRE DE COHORTE, pas une pondération. La discipline ne
+  ///    réintroduit AUCUN apprentissage par discipline : elle sert uniquement à
+  ///    découper la MÊME mesure probabilistique en sous-populations homogènes,
+  ///    pour que deux nombres ne soient pas comparés entre des populations de
+  ///    natures différentes (un Plat de 16 partants et un Trot monté de 12 ne
+  ///    se lisent pas de la même façon).
+  ///
+  /// ⚠️ Elle vaut [kDisciplineInconnue] quand aucune valeur n'est conservée
+  ///    pour la course : une absence de discipline est PUBLIÉE comme telle,
+  ///    jamais rangée dans « Plat » par défaut.
+  final String discipline;
 
   /// Nombre de partants couverts par la distribution.
   final int effectif;
@@ -304,6 +320,7 @@ class DiagnosticCohorte {
     required this.motifsEsperanceExclusion,
     required this.lignes,
     required this.versionFormule,
+    this.parDiscipline = const <String, DiagnosticParDiscipline>{},
   });
 
   /// Nombre de lignes `c56_pronostic_initial` lues.
@@ -363,10 +380,176 @@ class DiagnosticCohorte {
   final String? versionFormule;
 
   bool get estVide => nbCoursesMesurables == 0;
+
+  /// Vrai si l'effectif mesurable atteint le minimum de publication par
+  /// discipline ([kEffectifMinimalParDiscipline]).
+  ///
+  /// ⚠️ Cette propriété ne sert QU'À la ventilation par discipline. Elle ne
+  ///    restreint pas la publication du diagnostic GLOBAL, dont le contrat
+  ///    historique reste inchangé : c'est le même résultat, vu sous l'angle
+  ///    d'une sous-population.
+  bool get estPubliableParDiscipline =>
+      nbCoursesMesurables >= kEffectifMinimalParDiscipline;
+
+  /// ★ §5.1 — LA MÊME MESURE, VENTILÉE PAR DISCIPLINE.
+  ///
+  /// Clé = `Plat` / `Trot` / `Obstacle` / [kDisciplineInconnue]. Chaque valeur
+  /// est produite par [ventilerParDiscipline], c'est-à-dire par la MÊME
+  /// boucle que le global : les définitions ne peuvent pas diverger.
+  ///
+  /// ⚠️ La somme des `nbCoursesMesurables` des disciplines ÉGALE le
+  ///    `nbCoursesMesurables` global. C'est vérifié par contre-épreuve : une
+  ///    ventilation qui perdrait des courses en silence serait un mensonge par
+  ///    omission.
+  ///
+  /// ⚠️ Ne pas confondre avec `StatDiscipline` de `backtesting_service.dart` :
+  ///    celui-ci compte des PARIS RÉGLÉS (gagnés/perdus, gain net) ; celui-là
+  ///    mesure la QUALITÉ DES PROBABILITÉS (log-loss, Brier). Deux questions
+  ///    différentes, deux sources différentes, aucune fusion.
+  final Map<String, DiagnosticParDiscipline> parDiscipline;
+
+  /// Vrai si au moins une discipline atteint l'effectif de publication.
+  bool get aUneDisciplinePubliable =>
+      parDiscipline.values.any((DiagnosticParDiscipline d) => d.estPubliable);
+
+  /// Diagnostic d'une discipline, ou `null` si elle n'est pas représentée.
+  DiagnosticParDiscipline? pourDiscipline(String discipline) =>
+      parDiscipline[normaliserDisciplineCohorte(discipline)];
 }
+
+/// ★ §5.1 — LA MÊME MESURE PROBABILISTIQUE, POUR UNE SEULE DISCIPLINE.
+///
+/// Ce n'est PAS un diagnostic concurrent : c'est le MÊME agrégat, calculé sur
+/// un sous-ensemble de la MÊME population, par la MÊME fonction
+/// ([agregerDiagnostic]). Les grandeurs portent donc exactement la même
+/// définition que celles du global — sans quoi les deux ne se compareraient
+/// plus.
+///
+/// ⚠️ RÈGLE DE LECTURE, PORTÉE PAR LA CLASSE ET NON PAR UN COMMENTAIRE :
+///    une discipline comptant moins de [kEffectifMinimalParDiscipline] courses
+///    mesurables ne publie AUCUN taux. Ce n'est pas de la prudence décorative :
+///    sur 3 courses, une log-loss varie du simple au triple, et l'afficher
+///    donnerait à un artefact d'échantillon l'apparence d'une propriété de la
+///    discipline.
+class DiagnosticParDiscipline {
+  const DiagnosticParDiscipline({
+    required this.discipline,
+    required this.nbCoursesLues,
+    required this.nbCoursesMesurables,
+    required this.nbCoursesAvecPlacesPayees,
+    required this.effectifCumule,
+    required this.logLossParCourseSoftmax,
+    required this.logLossParCourseHistorique,
+    required this.brierParPartantSoftmax,
+    required this.brierParPartantHistorique,
+    required this.top3PayesSoftmax,
+    required this.top3Evaluables,
+    required this.exclusions,
+  });
+
+  /// `Plat`, `Trot`, `Obstacle`, ou [kDisciplineInconnue].
+  final String discipline;
+
+  final int nbCoursesLues;
+  final int nbCoursesMesurables;
+  final int nbCoursesAvecPlacesPayees;
+  final int effectifCumule;
+
+  /// `null` quand [estPubliable] est faux — jamais un zéro de complaisance.
+  final double? logLossParCourseSoftmax;
+  final double? logLossParCourseHistorique;
+  final double? brierParPartantSoftmax;
+  final double? brierParPartantHistorique;
+
+  /// Distribution du nombre de payés dans le TOP 3 softmax, indexée par `k`.
+  final Map<int, int> top3PayesSoftmax;
+  final int top3Evaluables;
+
+  /// Courses exclues de la log-loss, par motif. Jamais un total muet, et
+  /// jamais confondu avec les exclusions des AUTRES disciplines.
+  final Map<String, int> exclusions;
+
+  /// Vrai si l'effectif mesurable atteint le minimum de publication.
+  bool get estPubliable => nbCoursesMesurables >= kEffectifMinimalParDiscipline;
+
+  /// Vrai si la discipline est renseignée (donc pas [kDisciplineInconnue]).
+  bool get estRenseignee => discipline != kDisciplineInconnue;
+
+  /// Taux de courses dont les 3 premiers softmax sont TOUS payés.
+  ///
+  /// `null` si non publiable ou si aucune course n'est évaluable : un taux sur
+  /// zéro course évaluable n'est pas « 0 % », c'est une mesure absente.
+  double? get tauxTop3Complet {
+    if (!estPubliable || top3Evaluables == 0) return null;
+    return (top3PayesSoftmax[3] ?? 0) / top3Evaluables;
+  }
+}
+
+/// ★ §5.1 — EFFECTIF MINIMAL DE PUBLICATION D'UNE STATISTIQUE PAR DISCIPLINE.
+///
+/// ⚠️ Cette constante ne modifie AUCUN seuil de décision, AUCUN poids,
+///    AUCUNE règle métier. Elle ne gouverne que la PUBLICATION d'une mesure de
+///    laboratoire : en dessous, la valeur reste calculée mais n'est pas
+///    affichée comme un taux.
+const int kEffectifMinimalParDiscipline = 30;
 
 /// Motif d'indisponibilité d'un agrégat (base fermée, aucun chiffre inventé).
 const String kMotifDepotIndisponible = 'base_de_connaissances_non_ouverte';
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★ §5.1 — LA DISCIPLINE COMME CRITÈRE DE COHORTE
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Discipline PUBLIÉE quand aucune n'est conservée pour la course.
+///
+/// ⚠️ Ce n'est pas une discipline : c'est l'aveu d'une donnée absente. La
+///    distinguer de `Plat` est indispensable — ranger les inconnues dans une
+///    discipline réelle ferait baisser artificiellement son taux de réussite.
+const String kDisciplineInconnue = 'inconnue';
+
+/// Les trois disciplines d'accueil de l'application, dans un ordre STABLE.
+///
+/// Ce sont les mêmes regroupements que `IaTabDiscipline` (`Plat`, `Trot`,
+/// `Obstacle`) : `Trot` agrège Attelé et Monté, `Obstacle` agrège Haies et
+/// Steeple. Le regroupement est fait ICI, une seule fois, pour que le
+/// laboratoire et l'onglet d'audit ne puissent pas diverger.
+const List<String> kDisciplinesCohorte = <String>['Plat', 'Trot', 'Obstacle'];
+
+/// Ramène une discipline conservée à l'une des trois familles de
+/// [kDisciplinesCohorte], ou à [kDisciplineInconnue].
+///
+/// ⚠️ Fonction PURE et TOTALE : elle ne lit rien, n'écrit rien, ne consulte
+///    aucune horloge, et rend toujours une valeur connue. Un libellé qu'elle
+///    ne reconnaît pas est déclaré INCONNU — jamais deviné par ressemblance.
+///
+/// Les graphies prises en charge sont celles réellement produites par le
+/// chantier 56 : « Plat », « Trot », « Trot Attelé », « Trot Monté »,
+/// « Attelé », « Monté », « Obstacle », « Haies », « Steeple », « Steeple
+/// Chase », « Cross ». La casse et les accents sont normalisés.
+String normaliserDisciplineCohorte(String? brute) {
+  if (brute == null) return kDisciplineInconnue;
+  final String d = brute
+      .trim()
+      .toLowerCase()
+      .replaceAll('é', 'e')
+      .replaceAll('è', 'e')
+      .replaceAll('ê', 'e')
+      .replaceAll('à', 'a');
+  if (d.isEmpty) return kDisciplineInconnue;
+  // L'ORDRE DES TESTS COMPTE : « trot monte » contient « trot », et
+  // « obstacle » ne doit pas être avalé par un test sur « cl » quelconque.
+  if (d.contains('obstacle') ||
+      d.contains('haies') ||
+      d.contains('steeple') ||
+      d.contains('cross')) {
+    return 'Obstacle';
+  }
+  if (d.contains('trot') || d.contains('attele') || d.contains('monte')) {
+    return 'Trot';
+  }
+  if (d.contains('plat')) return 'Plat';
+  return kDisciplineInconnue;
+}
 
 /// Construit le diagnostic agrégé à partir des lectures déjà effectuées.
 ///
@@ -377,6 +560,7 @@ DiagnosticCohorte agregerDiagnostic({
   required List<MesureCourseProbabilites> cours,
   required int nbCoursesLues,
   String? versionFormule,
+  bool ventiler = true,
 }) {
   final Map<String, int> exclusions = <String, int>{};
   final Map<int, int> top3Soft = <int, int>{};
@@ -482,7 +666,69 @@ DiagnosticCohorte agregerDiagnostic({
     motifsEsperanceExclusion: motifsEsp,
     lignes: cours,
     versionFormule: versionFormule,
+    parDiscipline:
+        ventiler ? ventilerParDiscipline(cours) : const <String, DiagnosticParDiscipline>{},
   );
+}
+
+/// ★ §5.1 — VENTILE LA MÊME COHORTE PAR DISCIPLINE.
+///
+/// Fonction PURE : elle ne lit aucune base, ne consulte aucune horloge, et se
+/// contente de regrouper les mesures DÉJÀ construites par leur champ
+/// [MesureCourseProbabilites.discipline]. Aucune grandeur n'est recalculée par
+/// une seconde formule : le regroupement est fait, puis [agregerDiagnostic]
+/// est rappelé sur chaque sous-liste — donc exactement le même code.
+///
+/// ⚠️ Aucun diagnostic n'est produit pour une discipline qui ne porte AUCUNE
+///    course : publier un agrégat vide laisserait croire à une mesure nulle
+///    alors qu'il n'y a rien à mesurer. La liste des disciplines réellement
+///    présentes est donc celle des clés de la map rendue.
+Map<String, DiagnosticParDiscipline> ventilerParDiscipline(
+  List<MesureCourseProbabilites> cours,
+) {
+  final Map<String, List<MesureCourseProbabilites>> groupes =
+      <String, List<MesureCourseProbabilites>>{};
+  for (final MesureCourseProbabilites c in cours) {
+    groupes.putIfAbsent(c.discipline, () => <MesureCourseProbabilites>[]).add(c);
+  }
+
+  final Map<String, DiagnosticParDiscipline> out =
+      <String, DiagnosticParDiscipline>{};
+  // Ordre STABLE : les trois familles connues d'abord, puis l'inconnue.
+  for (final String d in <String>[...kDisciplinesCohorte, kDisciplineInconnue]) {
+    final List<MesureCourseProbabilites>? sous = groupes[d];
+    if (sous == null || sous.isEmpty) continue;
+    final DiagnosticCohorte agg = agregerDiagnostic(
+      cours: sous,
+      nbCoursesLues: sous.length,
+      // ⚠️ `ventiler: false` — SANS CELA LA FONCTION SE RAPPELLE INDÉFINIMENT.
+      //    Défaut réel mesuré : `agregerDiagnostic` → `ventilerParDiscipline`
+      //    → `agregerDiagnostic` → … jusqu'au débordement de pile, avalé par le
+      //    `catch` de l'appelant et publié comme `lecture_c56_echouee`. La
+      //    ventilation est une opération de PREMIER NIVEAU : une discipline
+      //    n'a pas de sous-disciplines.
+      ventiler: false,
+    );
+    out[d] = DiagnosticParDiscipline(
+      discipline: d,
+      nbCoursesLues: agg.nbCoursesLues,
+      nbCoursesMesurables: agg.nbCoursesMesurables,
+      nbCoursesAvecPlacesPayees: agg.nbCoursesAvecPlacesPayees,
+      effectifCumule: agg.effectifCumule,
+      logLossParCourseSoftmax:
+          agg.estPubliableParDiscipline ? agg.logLossParCourseSoftmax : null,
+      logLossParCourseHistorique:
+          agg.estPubliableParDiscipline ? agg.logLossParCourseHistorique : null,
+      brierParPartantSoftmax:
+          agg.estPubliableParDiscipline ? agg.brierParPartantSoftmax : null,
+      brierParPartantHistorique:
+          agg.estPubliableParDiscipline ? agg.brierParPartantHistorique : null,
+      top3PayesSoftmax: agg.top3PayesSoftmax,
+      top3Evaluables: agg.top3Evaluables,
+      exclusions: agg.exclusions,
+    );
+  }
+  return out;
 }
 
 double _ln(double x) => x <= 0.0 ? double.negativeInfinity : math.log(x);
@@ -515,6 +761,7 @@ MesureCourseProbabilites construireMesureCourse({
   Map<String, double>? cotes,
   Set<String>? cotesIllisibles,
   double beta = kArbA11Beta,
+  String? discipline,
 }) {
   final DiagnosticProbabilites soft = diagnostiquerProbabilites(
     bruts: bruts,
@@ -640,6 +887,7 @@ MesureCourseProbabilites construireMesureCourse({
     scoreBrutGagnant: gagnant == null ? null : bruts[gagnant],
     motifExclusionLogLoss: motif,
     arriveePayee: payes,
+    discipline: normaliserDisciplineCohorte(discipline),
   );
 }
 

@@ -162,6 +162,10 @@ Future<LectureCohorte> lireCohorteProbabilites({
         arriveeGroupes: c['arrivee_groupes'] as String?,
         cotes: cotesT0?.exploitables,
         cotesIllisibles: cotesT0?.illisibles,
+        // ★ §5.1 — LA DISCIPLINE EST LUE DANS LE MÊME CONTENU QUE LES COTES.
+        //   Aucune colonne nouvelle, aucune requête supplémentaire : le
+        //   décodage se fait sur `contenu`, déjà chargé par la requête.
+        discipline: _disciplineDuContenu(c['contenu']),
       ));
     }
 
@@ -178,6 +182,35 @@ Future<LectureCohorte> lireCohorteProbabilites({
           name: 'ARB-A11', error: e, stackTrace: st);
     }
     return const LectureCohorte.indisponible(kMotifLectureEchouee);
+  }
+}
+
+/// ★ §5.1 — LA DISCIPLINE CONSERVÉE DANS UN CONTENU D'INSTANTANÉ, ou `null`.
+///
+/// Le contenu T₀ sérialise `discipline` et `discipline_normalisee`
+/// (`instantane_t0.dart:516-517`). On lit d'abord `discipline_normalisee`,
+/// puis `discipline` en repli : la première est déjà ramenée à une famille par
+/// le producteur, la seconde est le libellé PMU d'origine.
+///
+/// ⚠️ Aucune discipline n'est DEVINÉE. Un contenu illisible, absent ou sans
+///    clé de discipline rend `null`, et le consommateur publiera
+///    `kDisciplineInconnue` — un état nommé, pas un défaut silencieux.
+String? _disciplineDuContenu(Object? contenu) {
+  if (contenu is! String || contenu.trim().isEmpty) return null;
+  try {
+    final Object? decode = jsonDecode(contenu);
+    if (decode is! Map) return null;
+    final Object? normalisee = decode['discipline_normalisee'];
+    if (normalisee is String && normalisee.trim().isNotEmpty) {
+      return normalisee;
+    }
+    final Object? brute = decode['discipline'];
+    if (brute is String && brute.trim().isNotEmpty) return brute;
+    return null;
+  } catch (_) {
+    //   Un contenu illisible n'autorise aucune déduction : `null`, publié tel
+    //   quel. On ne range jamais une course illisible dans une discipline.
+    return null;
   }
 }
 

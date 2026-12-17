@@ -3225,3 +3225,112 @@ satisfaites par un commentaire.
 mécanisme protégé n'a été modifié. Le panneau n'ajoute aucun point d'injection en production : il
 prend ses paramètres en lecture. Aucun test affaibli, aucune assertion retirée, aucun `dart format`.
 Le BLOC 3 n'est pas commencé.
+
+---
+
+## G.46 — LES GRANDEURS PROBABILISTIQUES SONT PUBLIÉES PAR DISCIPLINE (BLOC 2, §5.1)
+
+`[MESURÉ]` **Défaut constaté.** `DiagnosticCohorte` publiait log-loss, Brier et distribution du
+TOP 3 pour la population **entière**. Deux disciplines de natures différentes étaient donc fondues
+dans un seul nombre, et ce nombre était présenté comme s'il décrivait chacune d'elles. Un Plat de
+16 partants et un Trot monté de 12 n'ont ni la même entropie de champ, ni le même taux de favoris
+payés : le chiffre global ne décrit **ni l'une ni l'autre**. Vérifié par la contre-épreuve C.2 : le
+global tombe strictement **entre** les deux disciplines.
+
+`[MESURÉ]` **La source de la discipline existait déjà, et n'était pas lue.** `InstantaneT0`
+(`lib/services/instantane_t0.dart:446-447`) porte `discipline` et `disciplineNormalisee`, et les
+sérialise dans `contenu` (l.516-517). `lecture_cohorte_probabilites.dart` chargeait déjà ce
+`contenu` (pour les cotes T₀, PC-21) : **aucune colonne nouvelle, aucune requête supplémentaire,
+aucune base concurrente**. Le champ existait, il n'était simplement jamais remonté.
+
+### Ce qui a été écrit
+
+| Fichier | Nature | Contenu |
+|---|---|---|
+| `lib/services/laboratoire/diagnostic_probabilites_cohorte.dart` | modifié | `discipline` sur `MesureCourseProbabilites` · `kDisciplineInconnue`, `kDisciplinesCohorte`, `normaliserDisciplineCohorte()` · `DiagnosticParDiscipline` · `kEffectifMinimalParDiscipline = 30` · `parDiscipline` sur `DiagnosticCohorte` · `ventilerParDiscipline()` · paramètre `ventiler` |
+| `lib/services/laboratoire/lecture_cohorte_probabilites.dart` | modifié | `_disciplineDuContenu()` : lit `discipline_normalisee`, puis `discipline` en repli, sur le `contenu` **déjà chargé** |
+| `lib/widgets/ia/panneau_diagnostic_probabilites.dart` | modifié | bloc ⑤ « MÊME MESURE, PAR DISCIPLINE — critère de cohorte » + `_parDiscipline()` + `_ligneDiscipline()` |
+| `test/e10_g46_statistiques_par_discipline_test.dart` | **créé** | **25 contre-épreuves** A.1→G.5 |
+
+`[DÉMONTRÉ]` **Ce n'est pas un diagnostic concurrent.** La ventilation regroupe les mesures par
+discipline, puis **rappelle `agregerDiagnostic`** sur chaque sous-liste : c'est le **même code**,
+le même β, la même formule. Contre-épreuve C.1 : sur une cohorte mono-discipline, le chiffre
+ventilé est identique au global à **1e-12** près. Seule la **population** change.
+
+`[DÉMONTRÉ]` **La discipline est un CRITÈRE DE COHORTE, jamais une pondération.** Elle ne
+réintroduit aucun apprentissage par discipline — interdit par l'arbitrage définitif. Elle sert
+uniquement à ne pas comparer deux populations de natures différentes. Garde F.2 : `agregerDiagnostic`
+ne touche ni `IaMemoryService`, ni les 19 poids, ni les sept seuils D4, ni `recalibration_dynamique.dart`
+(garde R-13.1 restée verte, **4 importateurs exactement**).
+
+### Trois distinctions qui ne sont jamais fusionnées
+
+| Situation | Ce qui est publié | Ce qui n'est **jamais** publié |
+|---|---|---|
+| Discipline sous l'effectif minimal (30 courses mesurables) | le nombre de courses lues et mesurables | **aucun taux** — ni 0 %, ni un tiret ambigu ; le refus est **nommé** (« ce n'est pas un taux nul, c'est une mesure absente ») |
+| Aucune discipline conservée pour la course | `kDisciplineInconnue`, affiché « discipline NON CONSERVÉE » | jamais rangée dans « Plat », jamais rapprochée par ressemblance |
+| Libellé inconnu (« Quarter Horse », « ? ») | `kDisciplineInconnue` | jamais deviné, jamais assimilé à une famille existante |
+
+### Une régression réelle, trouvée et corrigée à la cause
+
+`[MESURÉ]` **Symptôme.** Après la première écriture, `test/services/arb_a11_pc21_raccordement_effectif_test.dart`
+passa de **`+4: All tests passed!`** (état d'avant, vérifié par `git stash`) à **`+1 -3`**, avec
+`motif: lecture_c56_echouee`.
+
+`[DÉMONTRÉ]` **Cause réelle : récursion infinie.** `agregerDiagnostic` appelait
+`ventilerParDiscipline`, qui rappelait `agregerDiagnostic`, qui reventilait… jusqu'au débordement
+de pile. L'exception était **avalée par le `catch` de l'appelant** et publiée comme un échec de
+lecture SQLite — donc un message qui désignait la mauvaise cause.
+
+`[DÉMONTRÉ]` **Correction.** `ventilerParDiscipline` appelle désormais
+`agregerDiagnostic(..., ventiler: false)`. La ventilation est une opération de **premier niveau** :
+une discipline n'a pas de sous-discipline. Contre-épreuve **F.1** : sans ce paramètre, le test
+échouerait par `Stack Overflow` avant même d'atteindre l'assertion.
+
+`[MESURÉ]` **Après correction** : `+49: All tests passed!` sur les 3 suites du module (avant
+modification : `+4` ; pendant le défaut : `+1 -3` ; après correction : `+49`, dont les 45 tests
+préexistants intacts).
+
+### Les 25 contre-épreuves
+
+| Groupe | # | Ce qui est démontré |
+|---|---|---|
+| **A** | 1–5 | les trois familles sont reconnues (casse, accents, `Trot Attelé`/`Monté`, `Haies`/`Steeple`/`Cross`) · une discipline absente, vide ou inconnue est déclarée `inconnue` · un libellé inconnu **n'est pas rangé dans Plat** · la mesure porte la discipline normalisée |
+| **B** | 1–3 | **la somme des courses par discipline ÉGALE le global** · les effectifs sont ceux des sous-populations · le diagnostic global est **inchangé** par l'ajout de la ventilation (`logLoss` et `Brier` identiques) |
+| **C** | 1–3 | cohorte mono-discipline ⇒ chiffre **identique** au global (`closeTo 1e-12`) · deux profils opposés ⇒ deux chiffres **distinguables** et global strictement **entre** les deux · le TOP 3 complet est publié avec son effectif |
+| **D** | 1–3 | sous 30 courses mesurables : la valeur reste calculée mais **`null`** est publié, jamais `0.0` · la constante vaut bien 30 · `aUneDisciplinePubliable` reflète l'état réel |
+| **E** | 1–2 | la discipline inconnue forme sa **propre** cohorte · elle ne **contamine** pas la mesure de Plat (écart > 0,1 mesuré) |
+| **F** | 1–4 | **pas de récursion** · cohorte vide ⇒ aucune discipline · fonction **pure** (deux appels égaux) · ordre **stable** = `kDisciplinesCohorte` puis l'inconnue |
+| **G** | 1–5 | le panneau **appelle** `_parDiscipline(c)` · nomme le critère de cohorte · affiche un **refus explicite** sous l'effectif minimal · nomme « discipline NON CONSERVÉE » · **n'écrit rien** et ne recalcule aucune probabilité (témoin `src.length > 2000`) |
+
+`[MESURÉ]` **Suites exécutées :**
+- `flutter test test/e10_g46_statistiques_par_discipline_test.dart` → **`+25: All tests passed!`**, `EXIT=0`.
+- `flutter test test/arb_a11_raccordement_diagnostique_test.dart test/services/arb_a11_pc21_raccordement_effectif_test.dart test/arb_a11_diagnostic_probabilites_test.dart test/e10_affichage_probabilites_modules_test.dart test/e10_affichage_probabilites_composant_test.dart test/e10_capture_probabilites_t0_test.dart test/diagnostic_decisionnel_d4_test.dart` → **`+179: All tests passed!`**, `EXIT=0`.
+- `flutter test test/services/recalibration_dynamique_test.dart test/e10_raccordement_effectif_test.dart test/e10_l2_08_moteur_unique_test.dart` → **`+56: All tests passed!`**, `EXIT=0`. **R-13.1** et la garde du moteur unique restent vertes.
+- `flutter analyze lib/services/laboratoire/ lib/widgets/ia/panneau_diagnostic_probabilites.dart` → **`No issues found!`**.
+
+### Deux fausses pistes, consignées
+
+`[DÉCLARÉ]` **G.3 a d'abord échoué pour une raison de syntaxe, non de comportement.** L'assertion
+cherchait `'Sous l\'effectif'` dans le fichier lu alors que le source porte l'échappement Dart
+`Sous l\'effectif`. L'assertion a été **corrigée** (chercher « effectif minimal de publication » et
+« mesure absente »), **pas affaiblie** : les deux fragments testés sont plus courts mais restent
+spécifiques, et ils portent toujours la même exigence — le refus doit **nommer sa cause**.
+
+`[DÉCLARÉ]` **Deux erreurs de compilation dans le harnais, corrigées immédiatement** :
+`The argument type 'Null' can't be assigned to the parameter type 'String'` (l.353 : `discipline: null`
+→ `discipline: ''`, le paramètre étant `String?` mais le helper déclarant `String`), et
+`Directives must appear before any declarations` (imports ajoutés en fin de fichier → déplacés en
+tête). Aucune n'a été contournée.
+
+`[DÉCLARÉ]` **§5.1 est clos.** Aucune formule de probabilité, aucun β, aucun poids, aucun seuil,
+aucun mécanisme protégé n'a été modifié. **Aucun apprentissage par discipline n'est réintroduit** :
+la discipline est un critère de cohorte, distingué explicitement de l'ancien système de pondérations
+par discipline (interdit, et qui reste interdit). Aucun `dart format`. Aucun test supprimé, aucune
+assertion affaiblie. Le BLOC 3 n'est pas commencé.
+
+`[HYPOTHÈSE]` Le seuil de publication `kEffectifMinimalParDiscipline = 30` n'est pas adossé à une
+mesure de variance observée sur la cohorte réelle : il reprend le seuil `_seuilNbValeurs = 30` déjà
+employé par `IaTabDiscipline` pour la même question (« combien d'observations avant de publier un
+critère vivant »). `[DÉMONTRÉ]` en revanche, il ne modifie **aucun** seuil de décision : il ne
+gouverne que la publication d'une mesure de laboratoire.
