@@ -900,7 +900,7 @@ nature exacte. Ce sont les seules qui peuvent encore exiger une intervention.
 | E10-L2-04 | Admissibilité temporelle des données externes | `rm05a4_bornes_distinctes_test.dart` A1 « une cote à T−1 min — après le verrou — reste ADMISE », A2, A3, B1, B2, B3 « les deux bornes sont INDÉPENDANTES : la plus sévère gagne », C1, C2, C3 ; `l2_e5_arb51_test.dart` (27, dont G « calcul tardif » et H2/H3) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-05 | Analyse de contrôle `C(t)` | `l2_e5_l2513_verrou_b_test.dart` (6) ; `l2_e5_cloture_restantes_test.dart` (13) ; `l2_e5_arb54_conservation_evolution_test.dart` (12) | `CONFORME ET DÉMONTRÉ` | aucune |
 | E10-L2-06 | Calcul du score actualisé `S(t)` | `e10_formule_s_equivalence_test.dart` (11 tests) : `Sᵢ(t) = Bᵢ + [Cᵢ(t) − Cᵢ(t₀)] + λEᵢ(t)` avec **β = 1**, **λ = 0** ; équivalence mesurée | `CONFORME ET DÉMONTRÉ` | aucune |
-| E10-L2-07 | Réutilisation du moteur historique | `l2_e3_externe_test.dart` (43) exerce la lecture externe, mais **aucune contre-épreuve n'établit que le moteur d'actualisation appelle bien le MOTEUR HISTORIQUE** plutôt qu'un chemin parallèle | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une contre-épreuve d'identité de sortie entre le moteur historique et le moteur d'actualisation sur la même entrée |
+| E10-L2-07 | Réutilisation du moteur historique | `l2_e3_externe_test.dart` (43) exerce la lecture externe, mais **aucune contre-épreuve n'établit que le moteur d'actualisation appelle bien le MOTEUR HISTORIQUE** plutôt qu'un chemin parallèle | `CONFORME ET DÉMONTRÉ` | **CLOSE (G.28)** — `e10_l2_07_identite_moteur_test.dart` (4 tests, 3 exécutions vertes) : Y.1 identité `analyserCourse` ↔ `controlerCourseT0(actualisation)` à 1e-12 partant par partant + classement ; Y.2 contre-épreuve anti-tautologie avec apprentissage RÉEL (divergence 33,26882) ; Y.3 cœurs uniques (1 seule formule de normalisation dans `lib/`) ; Y.4 différentiel nul et S = B + (C−B) = C |
 | E10-L2-08 | **Absence de deuxième moteur IA** | vérifié par lecture : aucun second moteur ; `l2_e5_arb55_reset_test.dart` prouve qu'**une seule génération** de minuteurs/propriétaire existe (R13 « propriétaire DÉTRUIT : le reset ne le touche pas, ne lève pas »), mais c'est indirect | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — une garde structurelle nommée, sur le modèle des `R-13.1` et `CD-14` déjà écrites |
 | E10-L2-09 | **Absence de double apprentissage** | aucune contre-épreuve ne compte les écritures d'apprentissage sur un cycle complet | `CONFORME PAR LECTURE DU CODE UNIQUEMENT` | **OUVERTE** — compter les écritures d'apprentissage d'un cycle et exiger l'unicité |
 | E10-L2-10 | **Absence de 2ᵉ `IaPronostic` historique** | aucune contre-épreuve ne compte les `IaPronostic` persistés pour une même course | `À VÉRIFIER` | **OUVERTE** — compter les `IaPronostic` d'une course après analyse + actualisation |
@@ -1962,3 +1962,92 @@ obligations du §E : n° 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17.
 E10-L2-07 « Identité de sortie historique et actualisation »** (ligne 893 du
 registre pour l'énoncé exact), puis n° 4, 5, 6, 7, 9, 10, 13, 14, 15, 17 ;
 puis **BLOC 2** ; puis **§15** ; puis **É11** ; puis **É12** ; puis **§8**.
+
+---
+
+## G.28 — Obligation §E n° 3 / E10-L2-07 « Réutilisation du moteur historique »
+
+**Commit** : `fe01668` (test) + ce commit (registre).
+**Énoncé exact du registre (l. 893)** : « aucune contre-épreuve n'établit que le
+moteur d'actualisation appelle bien le MOTEUR HISTORIQUE plutôt qu'un chemin
+parallèle » → obligation résiduelle : « une contre-épreuve d'identité de sortie
+entre le moteur historique et le moteur d'actualisation sur la même entrée ».
+
+### Les deux moteurs, nommés
+
+`[DÉCLARÉ]` Les deux grandeurs comparées sont deux **sorties de production**,
+pas deux recopies de test :
+
+| | Moteur | Point d'entrée | Sortie comparée |
+|---|---|---|---|
+| Historique | `IaPronosticEngine.analyserCourse(course)` | `ia_pronostic_engine.dart:370` | `ZtPartant.scoreIA` / `.rang` |
+| Actualisation | `IaPronosticEngine.controlerCourseT0(course, instantane, mode: ModeControleT0.actualisation)` | `ia_pronostic_engine.dart:960`, appelé par `persistance_actualisation_t0.dart:869-872` | `ScoreControleT0.scoreNormalise` / `.rang` |
+
+### Fichier créé — `test/e10_l2_07_identite_moteur_test.dart` (4 tests, 1 seule exécution de fichier)
+
+`flutter analyze test/e10_l2_07_identite_moteur_test.dart` → `No issues found! (ran in 5.2s)`
+`flutter test test/e10_l2_07_identite_moteur_test.dart` → `00:08 +4: All tests passed!`
+
+| Test | Ce qu'il mesure | Résultat |
+|---|---|---|
+| **Y.1** | Identité de sortie sur la MÊME entrée : \|`scoreIA` − `scoreNormalise`\| ≤ 1e-12 partant par partant, rangs égaux, `ctrl.classement` égal au classement dérivé de `analyserCourse`, `ctrl.motif == null`, témoins 9 partants / 9 contrôlés | `[MESURÉ]` écart max = **0.0** |
+| **Y.2** | **Contre-épreuve anti-tautologie** : apprentissage RÉEL entre t₀ et t par les points d'entrée de production (`enregistrerPronostic` + `enregistrerResultat`), puis mesure que `analyserCourse` SANS override diverge du contrôle | `[MESURÉ]` divergence = **33.26882385783602**, `nbMisesAJour` 0 → 1 |
+| **Y.3** | Garde structurelle des cœurs uniques : une seule déclaration de `_calculerScoreBrutEtCriteres`, une seule de `_appliquerNormalisation`, `controlerCourseT0` contient bien ces deux noms, et **une seule occurrence** de la formule de normalisation dans tout `lib/` | `[MESURÉ]` occurrences = **1** |
+| **Y.4** | Sur entrée identique : `differentiel == 0.0`, `termeLambda == 0.0` (λ = 0), \|`scoreS` − `brutT`\| ≤ 1e-12 (β = 1) ; **témoin** : cotes changées ⇒ différentiel non nul | `[MESURÉ]` différentiel max = **2.1627706672732288** |
+
+`[DÉCLARÉ]` **Reproductibilité** : 3 exécutions consécutives du fichier, valeurs
+numériques **identiques au chiffre près** (0.0 / 33.26882385783602 /
+1 / 2.1627706672732288), 3 × `+4: All tests passed!`.
+
+### Anomalie de MON test, trouvée et corrigée immédiatement
+
+`[MESURÉ]` **Premier jet de Y.2** : une seule course enregistrée
+(`R1C3_22112026`), puis constat `nbMisesAJour = 0` ⇒ divergence mesurée = **0.0**,
+et un `if / else if` imprimait une « NOTE » au lieu d'échouer. La contre-épreuve
+était donc **inerte** : elle n'aurait rien mesuré. C'est exactement ce que la
+consigne interdit (« ne pas affaiblir un test », « corriger immédiatement toute
+anomalie »).
+
+`[MESURÉ]` **Cause réelle, lue dans la production** (déjà documentée dans
+`l2_e5_controle_test.dart` T2/T3, réutilisée telle quelle) :
+`_apprendreParGradient` (`ia_memory_service.dart:4371`) sort par
+`await _apprendreReglesBase(...)` dès que `nbAvecResultat < 10` — « < 10 courses
+→ poids figés ». Ce **n'est pas un défaut** : c'est le comportement historique
+protégé. Le harnais doit fournir un **volume représentatif**.
+
+`[CORRIGÉ]` **Y.2 réécrite** :
+- 12 courses avec résultat (`enregistrerPronostic` + `enregistrerResultat`),
+  montage identique à T2/T3 déjà validé ;
+- **témoin ①** `pronostics.length` augmente ; **témoin ②** `nbMisesAJour`
+  augmente (0 → 1) ; **témoin ③** avec les paramètres FIGÉS la sortie ne bouge
+  pas d'un bit ; **témoin ④** paramètres courants ≠ figés après apprentissage ;
+- **la divergence devient un `expect` non conditionnel** (`> 1e-9`) : la branche
+  `if/else` creuse a été **supprimée** ;
+- l'identité avec les paramètres FIGÉS est réassertée **après** l'apprentissage
+  (≤ 1e-12) — c'est elle qui prouve que le contrôle appelle le moteur historique
+  **avec ses propres paramètres**.
+
+`[DÉMONTRÉ]` **Conclusion de l'obligation** : l'identité de Y.1 n'est pas une
+tautologie. Après un apprentissage qui a réellement déplacé les poids,
+`analyserCourse` (courants) s'écarte de **33,27** points du contrôle, tandis que
+`analyserCourse(poidsOverride: FIGÉS)` reste identique à 1e-12. Le contrôle
+consomme donc le **même moteur** que la production, avec **ses** paramètres —
+aucun chemin parallèle ne produit ses scores. Y.3 le confirme structurellement :
+la formule de normalisation n'existe qu'**une fois** dans `lib/`.
+
+### Aucune protection touchée
+
+`[DÉCLARÉ]` Aucun critère, aucun poids, aucune formule, aucun seuil, aucune
+constante n'a été modifié. β = 1, λ = 0, `kToleranceRejeuT0 = 1e-9`,
+`kLambdaT0 = 0.0`, `kEnergieT0NonCalculee = 0.0` sont **assertés**, pas changés.
+Aucun test existant n'a été affaibli, désactivé ou supprimé.
+
+`[MESURÉ]` **Obligation §E n° 3 — E10-L2-07 : CLOSE.** Restent **10**
+obligations du §E : n° 4, 5, 6, 7, 9, 10, 13, 14, 15, 17.
+
+`[DÉCLARÉ]` **Premier travail restant à la reprise** : **obligation §E n° 4 —
+E10-L2-08 « Absence de deuxième moteur IA »** (ligne 896 du registre) : une
+garde structurelle nommée, sur le modèle des `R-13.1` et `CD-14` déjà écrites ;
+puis n° 5, 6, 7, 9, 10, 13, 14, 15, 17 ; puis la **vérification ciblée des trois
+débordements** de `home_screen.dart` (§3) ; puis **BLOC 2** ; puis **§15** ; puis
+**É11** ; puis **É12** ; puis **§8**.
