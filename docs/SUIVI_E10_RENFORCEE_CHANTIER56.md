@@ -1380,3 +1380,88 @@ raccordé dans `enregistrerPronostic`.
 7. §15 (V6, calibration, historique, sauvegarde/restauration, réinitialisation,
    redémarrage, journalisation, notifications).
 8. É11 (dont mutualisation du double `deciderOuLire`) ; É12 ; ZIP final.
+
+### G.8 — Reprise `d835395` → `74cf2fc` : lot raccordé, 35 tests verts
+
+`[MESURÉ]` Commit **`74cf2fc2246f4a9b51f2d932749340c644e09ea1`**, `HEAD == origin/main`,
+arbre propre. 6 fichiers touchés, `flutter analyze` sans objet sur chacun.
+
+**Ce qui a été fait (les 4 points de la consigne §2-§4 + les 4 échecs corrigés) :**
+
+1. `enregistrerPronosticsBatch` **raccordé** (consigne §2) — les deux chemins réels de
+   production :
+   - `DataRefreshService._enregistrerPronosticsBatchIsolate` : chaque item du lot porte
+     désormais `thetaV6Json` et `tableCalibrationJson` **capturés avant le calcul**, donc
+     exactement les paramètres qui ont servi à décider ;
+   - `IaMemoryService.enregistrerPronosticsBatch` : relecture de ces deux clés
+     (`TableCalibrationDecisionnelle.depuisJsonComplet`), transmises à
+     `_capturerProbabilitesT0(course: …, typePari: …, partantsClasses: …, theta: …, table: …)`;
+   - chemin **fallback** : les items n'ont pas ces clés (`null`), la capture lit alors
+     l'état courant du service — c'est le même état que celui employé par la décision
+     du fallback, qui s'exécute dans le même processus.
+   `[DÉMONTRÉ]` Aucune nouvelle méthode de calcul, aucune nouvelle cadence, aucun
+   stockage concurrent : le lot appelle le **même** module `capturerProbabilitesT0`.
+
+2. `LigneReussitePariIaDepuisCourse._resoudre()` (consigne §3) — réécrit en 3 branches :
+   - `decision.estLueT0 == true` **et** `pronostic.captureProbabilites != null` ⇒
+     affichage depuis la capture (`donneesDepuisCaptureT0`), **aucun recalcul** ;
+   - `estLueT0 == true` **et** capture absente ⇒ « Non disponible » + motif explicite
+     (« la distribution de victoire n'a pas été conservée avec lui ») — c'est
+     l'indisponibilité **légitime** ;
+   - décision d'instant ⇒ `donneesAffichageDepuisCourse` (inchangé).
+
+3. `ia_calendrier_tab.dart` **raccordé** (consigne §4) via la seule enveloppe nouvelle
+   `LigneReussitePariIaDepuisCapture` (construite sur `_Resoudre` déjà existant), insérée
+   en fin de `_buildPronosticCard`. `[DÉMONTRÉ]` Aucun composant concurrent : le panneau
+   rendu est celui déjà validé (`PanneauProbabilitesIa`).
+
+4. **4 échecs corrigés à leur cause** (consigne « corriger immédiatement ») :
+   - 3 échecs (A.1, A.3, D.2) : **mes littéraux de test étaient faux**, pas le code. `kDist`
+     pour les chevaux 5-8 et `kReussiteTierce` (j'avais recopié `kReussiteTierce4` =
+     0.04871986655483521, valeur d'une sélection ÉLARGIE à 4 chevaux) ont été remplacés
+     par les valeurs **déjà prouvées** dans `e10_affichage_probabilites_modules_test.dart` :
+     `'5': 0.0989417191076093`, `'6': 0.08234122246548213`, `'7': 0.07446544226167824`,
+     `'8': 0.06437066431613286`, `kReussiteTierce = 0.05392718065520603`.
+     `[DÉMONTRÉ]` Les chevaux 1 à 4 passaient déjà ⇒ la fixture est identique à celle du
+     fichier de référence ; seuls mes littéraux inventés étaient en cause.
+   - 1 échec (G.3) : **mon propre doc-comment** de `capture_probabilites_t0.dart` contenait
+     la chaîne `calibration_probabilites.dart`, ce qui faisait échouer la garde R-13.1.
+     Correctif = **reformulation du commentaire** (« ni le module de recalibration
+     dynamique ni celui de calibration des probabilités »), **le test n'a pas été touché**.
+     C'est la même classe de faux positif documentaire que R-6.7 (`bab5ca4`).
+
+`[MESURÉ]` `flutter test test/e10_capture_probabilites_t0_test.dart` ⇒
+**`00:09 +35 All tests passed!`** (35 tests, groupes A→G).
+
+`[MESURÉ]` `flutter analyze lib/services/recherche/capture_probabilites_t0.dart
+test/e10_capture_probabilites_t0_test.dart` ⇒ « No issues found! ».
+
+### G.9 — Obligations restantes à jour (remplace G.7)
+
+`[MESURÉ]` **Clos depuis `d835395`** : les points 1, 2 et 4 de G.7 (batch raccordé,
+calendrier raccordé, lecture de `cp` dans `_resoudre()`), plus la partie « capture T0 »
+du point 3 (35 tests verts).
+
+`[MESURÉ]` **Restent ouverts** (premier au dernier) :
+1. **Tests fonctionnels restants du §5** — les preuves des raccordements ne sont encore
+   qu'analytiques :
+   - enregistrement **individuel** (`enregistrerPronostic`) et **par lot** avec capture
+     effective (fiche créée ⇒ `cp` présent dans le JSON **persisté**) ;
+   - chemins **isolate** ET **fallback** de `DataRefreshService` ;
+   - conservation après **redémarrage** (rechargement depuis `SharedPreferences`),
+     **archivage**, **sauvegarde** et **restauration** ;
+   - **raccordement effectif** des 8 emplacements widgets (preuve d'arbre de widgets,
+     pas de simple présence d'import) ;
+   - les **3 consommateurs autonomes** (Mes Paris, Paris Detail, Best Bet) ;
+   - unité **`pts`** dans Best Bet (texte réellement rendu) ;
+   - préservation de **`reduce(MAX)`** et des **textes financiers** dans Mes Paris ;
+   - **tickets joués** : conservation de LEUR type + LEUR sélection, consultables après
+     disparition de la course du programme courant (via le mécanisme de sauvegarde existant).
+2. **16 obligations du §E** ; **garde permanente Σ 19 poids bruts = 1,26** (≠ Σ poids
+   projetés = 1).
+3. **BLOC 2** : statistiques par discipline, Backtesting, raccordement de
+   `diagnostiquerDecisionD4`.
+4. **§15** (V6, calibration, historique permanent, sauvegarde/restauration,
+   réinitialisation, reprise après redémarrage, journalisation, notifications).
+5. **É11** (dont **mutualisation du double `deciderOuLire`**) ; **É12** ; sauvegarde
+   Genspark (encore à **`d06dc3e`**) ; ZIP final ; rapport consolidé BLOCS 1 et 2.
