@@ -1757,3 +1757,103 @@ unique des mécanismes protégés) ; puis **BLOC 2** (statistiques par disciplin
 Backtesting, raccordement de `diagnostiquerDecisionD4`) ; puis **§15** ; puis
 **É11** (mesures + mutualisation du double `deciderOuLire`) ; puis **É12** ;
 puis **§8** (ZIP final + rapport consolidé BLOCS 1 et 2).
+
+### G.23 — Reprise `2700e3e` → `426aa4c` : OBLIGATION §E n° 1 (E10-L1-11) VALIDÉE
+
+`[MESURÉ]` Commit **`426aa4c729e393d89ef9918ee531f14c26e53bad`**. 1 fichier créé :
+`test/e10_l1_11_observation_permanente_test.dart` (6 tests).
+`flutter analyze` ⇒ « No issues found! » (5,0 s). `flutter test` ⇒
+**`00:11 +6 All tests passed!`**. **Aucun fichier de production modifié.**
+
+**L'exigence, textuellement** (`SUIVI`, ligne 880) : « une contre-épreuve doit écrire
+une observation permanente, redémarrer, et la relire ». **Le manque mesuré** :
+`l3_e8_durabilite_nominale_test.dart` éprouvait la durabilité (reset, restauration,
+interruption, concurrence) mais **ne fermait jamais la base** — aucun redémarrage
+n'était fait dans le même processus.
+
+**Ce que les 6 tests prouvent, par EXÉCUTION :**
+
+| Test | Ce qui est mesuré |
+|---|---|
+| **P.1** | `observations` figure dans `kTablesPermanentes` et **pas** dans `kTablesAPurgeExplicite` ⇒ aucune purge automatique possible |
+| **P.2** | **écrire → FERMER → ROUVRIR → relire** : après `PontElo.fermer()`, `depotPourSauvegarde == null` (RAM morte) ; après `ouvrir()`, le dépôt est une **instance NEUVE** (`identical` == false) ; la composition ET la qualification fournisseur sont relues à l'identique ; `PRAGMA integrity_check` == `ok` |
+| **P.3** | **redémarrage COMPLET** : sans dépôt ouvert, le service rend **vide** (⇒ aucun cache mémoire ne masque une perte) ; après réouverture, **une seule ligne** en base et la composition intacte |
+| **P.4** | l'observation survit à **`VACUUM`** (réécriture du fichier), **et** à un redémarrage qui le suit |
+| **P.5** | **idempotence** : réécrire la même composition rend `false` et laisse **UNE seule** ligne ; relecture correcte après redémarrage |
+| **P.6** | l'observation est un **fait daté** : `type`, `id_course`, `horodatage` non vide, `source` non vide, `empreinte` de **64** caractères (SHA-256), `id` de **32** (troncature de l'empreinte) |
+
+`[DÉMONTRÉ]` Précondition explicitement validée à chaque test par
+`exigerDepotSqliteReel()` : le fichier `base/pronostic.db` existe **sous la racine de
+test** et la table `observations` est interrogée par **SQL direct** — le stockage
+exercé est bien SQLite, pas un repli `SharedPreferences`.
+`[DÉMONTRÉ]` Précondition de méthode : `_FakePathProvider` implémente
+`getApplicationSupportPath`, sans quoi `PontElo` retombait sur `SharedPreferences`.
+
+### G.24 — Obligation §E n° 2 (E10-L1-22) : FAISABILITÉ MESURÉE, NON ENCORE ÉCRITE
+
+`[MESURÉ]` **`main()` EST APPELABLE DANS UN TEST.** C'est le résultat le plus
+important de ce tour, obtenu par **deux sondes temporaires** (fichier
+`test/_sonde_main_test.dart`, **supprimé après mesure**, arbre propre vérifié) :
+
+- une sonde en `test(...)` **échoue** sur `runApp` :
+  `'package:flutter_test/src/binding.dart': Failed assertion: line 1460 pos 12:
+  'inTest': is not true` ⇒ `main()` doit être appelé depuis **`testWidgets`**, dans
+  `await tester.runAsync(() async { … })` ;
+- la même sonde en `testWidgets` + `runAsync` **passe** et mesure le câblage
+  effectivement atteint : `PmuProvider.surConservationConfirmee` passe de `false` à
+  **`true`**, `ArriveeOfficielleService.estCharge` de `false` à **`true`**,
+  `IaArchiveService.archiveDisponible` de `false` à **`true`**,
+  `DataRefreshService.derniereTentative` renseigné, `derniereIssue` =
+  `IssueChargement.erreurServeur` (HTTP 400 du binding de test — attendu).
+- **avec un cache local pré-rempli** (`cache_reunions_<ddmmyyyy>` + `…_ts`), `main()`
+  **relit réellement le programme** : journal `[DataRefresh] ✅ Cache local restauré :
+  1 réunions`, puis `DataRefreshService.instance.reunions` = **1 réunion**
+  (`code=R1`, `lieu=SONDEVILLE`, `date=17122026`, `courses=1`). `[DÉMONTRÉ]`
+
+`[MESURÉ]` **L'obstacle restant, nommé précisément** : après le démarrage,
+l'interface se rend et **deux débordements de layout** font échouer le test —
+`A RenderFlex overflowed by 2.0 pixels on the bottom` (`lib/screens/home_screen.dart:3035:16`,
+`_ReunionCard`, surface de test 800×600) et, avec une surface portrait
+(1080×2340 @3), `overflowed by 82 / 118 / 93 pixels on the right`.
+`[HYPOTHÈSE]` Ces débordements sont des artefacts de la **police Ahem** du harnais et
+de la surface de test, pas des défauts de production (même classe que `v46_f`).
+**Le harnais à réutiliser existe déjà** : `test/a6_mes_paris_ecran_reel_test.dart`
+l. 707-822 installe un `FlutterError.onError` qui **absorbe** les erreurs de rendu
+puis le **restaure** dans un `finally` (le commentaire explique pourquoi
+`tester.takeException()` ne convient pas et pourquoi `FlutterError.onError` doit être
+rendu). C'est ce mécanisme — et lui seul — qui reste à employer pour terminer
+E10-L1-22, avec une assertion sur le débordement **réellement observé** consignée,
+jamais masquée.
+
+`[DÉCLARÉ]` **E10-L1-22 reste donc OUVERTE** : la preuve de bout en bout depuis
+`main.dart` n'est pas encore écrite en fichier permanent. Ce qui est acquis, c'est la
+**faisabilité démontrée** et le **chemin exact** pour l'écrire (voir ci-dessus).
+
+### G.25 — Obligations restantes à jour (remplace G.20/G.21)
+
+`[MESURÉ]` **Clos depuis ce tour** : obligation §E **n° 1 — E10-L1-11** (G.23).
+
+`[MESURÉ]` **Restent ouverts : 12 obligations du §E** — n° 2 (E10-L1-22, faisabilité
+mesurée en G.24), 3 (E10-L2-07 identité de sortie), 4 (E10-L2-08 garde « un seul
+moteur »), 5 (E10-L2-09 unicité des écritures d'apprentissage), 6 (E10-L2-10 comptage
+des `IaPronostic`), 7 (E10-L3-05 garde « une seule source de projections »),
+9 (E10-L3-19 ROI officiel), 10 (E10-NR-02 référence de scores figée),
+13 (E10-NR-07 effet d'un apprentissage sur les poids), 14 (E10-NR-09 compteurs
+historiques), 15 (E10-NR-10 TOP3 learning), 17 (E10-NR-15 garde unique des mécanismes
+protégés).
+
+Puis : **BLOC 2** (statistiques par discipline, Backtesting, raccordement de
+`diagnostiquerDecisionD4`) ; **§15** ; **É11** (mesures + mutualisation du double
+`deciderOuLire`) ; **É12** ; **§8**.
+
+`[MESURÉ]` **Rectification de comptage demandée par la consigne §2** : le rapport du
+tour précédent annonçait « 15 des 16 obligations du §E » puis « 13 restantes » après
+les deux exécutions — décompte correct. Les lignes du §E sont au nombre de **17**, dont
+la **n° 8** close au §F et les **n° 11, 12, 16** closes au tour précédent (G.19, G.21) :
+17 − 4 = **13** avant ce tour, **12** après la n° 1 (G.23). Aucun test n'a été relancé
+pour ce décompte : il est établi sur les résultats conservés.
+
+`[MESURÉ]` **Sauvegarde Genspark la plus récente** :
+`https://www.genspark.ai/api/files/s/1BMhHXtz` (commit `6fb37d4`, 104 910 171 octets).
+Elle est en retard de 3 commits sur le sommet (`2700e3e`, `426aa4c` — et le présent
+commit de registre). **À réactualiser au prochain jalon.**
