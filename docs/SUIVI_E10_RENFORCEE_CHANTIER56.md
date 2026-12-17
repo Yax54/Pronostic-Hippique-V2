@@ -2910,3 +2910,77 @@ transmise **dans l'ordre reçu**, jamais triée, et `_memeSelection` compare **r
 `[DÉCLARÉ]` **Aucune autre modification.** Aucun `dart format`. Aucune assertion affaiblie,
 aucun test désactivé, aucune constante protégée touchée, aucun moteur créé. `V6` reste
 l'unique mécanisme d'apprentissage des 19 poids ; le chantier d'affichage clôturé n'est pas rouvert.
+
+## G.42 — LE PARI DÉTAIL SURVIT À LA DISPARITION DE SA COURSE (BLOC 1, §2)
+
+`[MESURÉ]` **Défaut fermé.** `lib/screens/paris_detail_screen.dart` construisait le bloc
+« Réussite du pari » **uniquement** sous `if (_course != null && tc.numerosJoues.isNotEmpty)`
+(ex-ligne 858). Or `_course` redevient `null` dès que la course quitte le programme courant —
+c'est-à-dire précisément dans l'état où l'écran affiche sa vue d'erreur « Course non trouvée
+dans le programme du jour ». Les probabilités **effectivement conservées** au départ du pari
+disparaissaient donc de l'écran alors qu'elles restaient lisibles dans la fiche T0 persistée.
+Le patron correct existait déjà pour « Mes Paris » (G.16) ; il n'avait pas été appliqué ici.
+
+### Le correctif
+
+`[DÉMONTRÉ]` **Aucun stockage nouveau, aucun calcul nouveau, aucune valeur fabriquée.** Deux
+accesseurs privés et un bloc :
+
+- `_ficheTicket(tc)` — lit `cle = tc.iaMemKey ?? tc.key` dans
+  `IaMemoryService.instance.getPronostic(cle)`, puis en repli dans
+  `IaArchiveService.instance.versionRetenue(cle)`. **Exactement** la lecture de
+  `mes_paris_screen::_blocReussiteTicket` ;
+- `_blocReussiteTicket(tc)` — ordre strict : ① la fiche porte une capture →
+  `LigneReussitePariIaDepuisCapture` avec `numerosSelection: tc.numerosJoues` et
+  `scoresParNumero: fiche.scoresIA` ; ② sinon, et si la course est chargée →
+  `LigneReussitePariIaDepuisCourse` (le producteur unique, inchangé) ; ③ ni l'un ni l'autre →
+  `SizedBox.shrink()`, donc **aucune probabilité inventée**.
+
+`[MESURÉ]` Le bloc est appelé à **deux** endroits : dans l'onglet « Mon pari » **et** dans la
+vue d'erreur. C'est dans cette dernière que le défaut était le plus visible : c'est elle qui
+s'affiche quand la course a disparu du programme.
+
+### Contre-épreuve
+
+`[MESURÉ]` **Nouveau fichier** `test/e10_g41_paris_detail_capture_persistee_test.dart` — il monte
+le **véritable** `ParisDetailScreen` (mêmes `MultiProvider`, `AlertService`, `PmuProvider` que
+Z5), avec un programme servi qui **ne contient pas** la course du ticket, et une fiche T0
+**réellement enregistrée** par `IaMemoryService.enregistrerPronostic`.
+
+| Épreuve | Ce qu'elle mesure |
+|---|---|
+| **P.1** | TÉMOIN — `find.textContaining('Course non trouvée')` est présent : c'est bien l'état « course disparue », celui où l'ancien code n'affichait rien |
+| **P.2** | `LigneReussitePariIa` est rendu, et `donnees.reussite.probabilite` vaut **exactement** la réussite de 5-3-4 rejouée par `reussiteCompleteDuPari` sur la distribution et la table **conservées** (`closeTo`, `kTol = 1e-12`) ; elle **n'est pas** celle du conseil 1-2-3 |
+| **P.3** | `donnees.reussite.numeros == ['5','3','4']` et `donnees.lignes` liste 5, 3, 4 : la sélection publiée est celle du **TICKET** |
+| **P.4** | TÉMOIN DE DISCRIMINATION — sans fiche **et** sans course, `LigneReussitePariIa` est **absent** et `Réussite du pari` n'apparaît pas : la correction ne fabrique rien |
+
+`[MESURÉ]` **Mesure imprimée par le test** (`P.1–P.3`) :
+`réussite publiée = 0.016945121411046534` · `sélection publiée = 5-3-4` ·
+`vue d'erreur affichée = oui` · `débordements de rendu = 0`.
+
+`[DÉMONTRÉ]` **La valeur attendue n'est pas une recopie du code testé.**
+`reussiteConserveePourSelection` est l'implémentation ; la référence est
+`reussiteCompleteDuPari({typePari, probabilites, numeros})` — le module validé — appelé
+**directement dans le test** avec la distribution extraite de la capture et
+`TableCalibrationDecisionnelle.livree()`. Une dérive de l'implémentation se traduit donc par un
+échec, pas par une confirmation.
+
+### Assainissement
+
+`[MESURÉ]` Un `warning` **préexistant** (`unused_import` de `reussite_pari_complet.dart` dans
+`test/e10_affichage_probabilites_composant_test.dart`, présent dès `bbc54a0`) a été retiré :
+l'import n'était référencé par aucune assertion, et aucun autre fichier ne relit cette source.
+`flutter analyze` est désormais à **0 erreur ET 0 warning** sur tout le dépôt.
+
+### Journaux et état
+
+`[MESURÉ]` Journal : `journaux/preuves_G41_complet_*.log` — `flutter test` sur **7 suites**
+(`e10_capture_probabilites_t0`, `e10_g41_paris_detail_capture_persistee`,
+`e10_mes_paris_ticket_disparu`, `e10_affichage_probabilites_composant`,
+`e10_affichage_probabilites_modules`, `e10_raccordement_effectif`,
+`z5_widget_d2_suppression`) → **`+142`, `All tests passed!`**, code de sortie 0.
+
+`[DÉCLARÉ]` **§2 est clos.** Aucun autre fichier modifié. Aucun `dart format`. Aucune assertion
+affaiblie, aucun test désactivé, aucune constante protégée touchée, aucun moteur créé, aucune
+source de données concurrente. Le chantier d'affichage déjà clôturé n'est pas rouvert ; le
+BLOC 3 n'est pas commencé.

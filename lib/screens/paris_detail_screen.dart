@@ -25,6 +25,14 @@ import '../services/referentiel_paris_pmu.dart'; // ★ ÉTAPE 3 — codes API c
 import '../services/branchement_verdict_course.dart'; // ★ B-4.5 — verdict officiel
 import '../services/affichage_gain_structure.dart'; // ★ B-4.5 — affichage structuré
 import '../services/ia_pronostic_engine.dart';
+//  ★ G.41 — LA FICHE T0 PERSISTÉE EST LUE D'ABORD. Une capture enregistrée au
+//    départ du pari reste affichable même quand la course a quitté le programme
+//    courant : c'est le même chemin que `mes_paris_screen` (G.16).
+import '../services/ia_memory_service.dart';
+import '../services/ia_archive_service.dart';
+import '../services/ia_memory_models.dart' show IaPronostic;
+import '../services/recherche/capture_probabilites_t0.dart'
+    show CaptureProbabilitesT0;
 import '../services/bookmaker_service.dart';
 import '../services/decisions_en_attente_course.dart'; // ★ CHANTIER 2/3 — décisions en attente
 import '../widgets/bloc_decision_gain_tardif.dart';    // ★ CHANTIER 2/3 — bloc Accepter/Refuser
@@ -708,8 +716,59 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
     }
   }
 
-  Widget _buildPariResume(double? mise, ZtPartant? partant) {
-    final tc = widget.tracked;
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ G.41 — LA FICHE T0 DU TICKET, LUE SANS RIEN RECALCULER
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  Même clé et même ordre de lecture que `mes_paris_screen` : la mémoire
+  //  active d'abord, l'archive ensuite. `iaMemKey` est la clé employée à
+  //  l'enregistrement de la fiche ; `key` en est le repli historique.
+  //
+  //  Aucune écriture, aucune horloge, aucun calcul : on LIT une fiche.
+  IaPronostic? _ficheTicket(TrackedCourse tc) {
+    final String cle = tc.iaMemKey ?? tc.key;
+    return IaMemoryService.instance.getPronostic(cle) ??
+        IaArchiveService.instance.versionRetenue(cle);
+  }
+
+  /// Le bloc « Réussite du pari » du TICKET, dans l'ordre imposé par G.41.
+  ///
+  /// ★ Ne rend RIEN plutôt qu'un pourcentage sans fondement : ni fiche, ni
+  ///   course chargée ⇒ aucune probabilité n'est inventée (§10).
+  Widget _blocReussiteTicket(TrackedCourse tc) {
+    final IaPronostic? fiche = _ficheTicket(tc);
+    final CaptureProbabilitesT0? capture = fiche?.captureProbabilites;
+    final List<String> selection =
+        tc.numerosJoues.map((int n) => n.toString()).toList();
+
+    if (capture != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: LigneReussitePariIaDepuisCapture(
+          capture: capture,
+          typePari: tc.typePari,
+          numerosSelection: selection,
+          scoresParNumero: fiche?.scoresIA,
+          couleurTexte: const Color(0xFFE3F2FD),
+          compact: true,
+        ),
+      );
+    }
+    final ZtCourse? course = _course;
+    if (course == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: LigneReussitePariIaDepuisCourse(
+        course: course,
+        typePari: tc.typePari,
+        numerosSelection: selection,
+        couleurTexte: const Color(0xFFE3F2FD),
+        compact: true,
+      ),
+    );
+  }
+
+  Widget _buildPariResume(double? mise, ZtPartant? partant) {    final tc = widget.tracked;
     final coteEnregistree = tc.cote > 0 ? tc.cote : 0.0;
     final coteLive = partant != null
         ? double.tryParse(partant.cote.replaceAll(',', '.').replaceAll(' ', '')) ?? 0.0
@@ -851,21 +910,23 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
         //  ⇒ `typePari: tc.typePari` et `numerosSelection:` = `tc.numerosJoues`.
         //  Jamais le type ni la sélection du conseil IA.
         //
-        //  `_course` est la ZtCourse réellement chargée pour ce ticket ; si elle
-        //  est absente, le composant n'est pas construit ⇒ aucune probabilité
-        //  n'est inventée.
+        //  ★ G.41 — LA FICHE PERSISTÉE D'ABORD, LA COURSE ENSUITE.
+        //
+        //  Le défaut fermé ici : quand la course quitte le programme courant,
+        //  `_course` devient `null` et le composant n'était plus construit — les
+        //  probabilités EFFECTIVEMENT CONSERVÉES au départ du pari
+        //  disparaissaient de l'écran. C'est exactement le défaut déjà corrigé
+        //  pour « Mes Paris » (G.16) ; il subsistait ici.
+        //
+        //  L'ordre est donc celui de `mes_paris_screen::_blocReussiteTicket` :
+        //    ① la fiche T0 est cherchée dans la mémoire active, puis dans
+        //      l'archive, par la clé du TICKET (`iaMemKey`, à défaut `key`) ;
+        //    ② si elle porte une capture, on LIT cette capture — aucun recalcul ;
+        //    ③ sinon seulement, et si la course est chargée, on repasse par le
+        //      producteur unique (`LigneReussitePariIaDepuisCourse`).
+        //  Aucun stockage nouveau, aucune valeur fabriquée.
         // ══════════════════════════════════════════════════════════════════
-        if (_course != null && tc.numerosJoues.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          LigneReussitePariIaDepuisCourse(
-            course: _course!,
-            typePari: tc.typePari,
-            numerosSelection:
-                tc.numerosJoues.map((int n) => n.toString()).toList(),
-            couleurTexte: const Color(0xFFE3F2FD),
-            compact: true,
-          ),
-        ],
+        if (tc.numerosJoues.isNotEmpty) _blocReussiteTicket(tc),
         // Cote uniquement pour paris simples
         if (!estCombine) ...[
           const Divider(color: Colors.white10, height: 16),
@@ -2256,6 +2317,21 @@ class _ParisDetailScreenState extends State<ParisDetailScreen>
                               color: _kGold, fontSize: 14)),
                     ],
                   ],
+                  // ══════════════════════════════════════════════════════
+                  //  ★ G.41 — LES PROBABILITÉS CONSERVÉES SURVIVENT À LA
+                  //  DISPARITION DE LA COURSE.
+                  //
+                  //  C'est ICI que le défaut était le plus visible : quand la
+                  //  course quitte le programme, `_course` reste `null` et
+                  //  c'est cette vue d'erreur qui s'affiche. Le bloc lit
+                  //  désormais la fiche T0 PERSISTÉE du ticket ; il ne rend
+                  //  rien s'il n'y a aucune capture, et n'invente donc aucune
+                  //  valeur.
+                  //
+                  //  Les numéros joués sont rappelés : sans eux, un bloc de
+                  //  probabilités ne dirait pas DE QUELLE sélection il parle.
+                  // ══════════════════════════════════════════════════════
+                  _blocReussiteTicket(tc),
                 ],
               ),
             ),

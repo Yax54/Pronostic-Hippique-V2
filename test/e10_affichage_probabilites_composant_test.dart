@@ -22,7 +22,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart';
 import 'package:pronostic_hippique/services/recherche/raccordement_seuils_d4.dart';
-import 'package:pronostic_hippique/services/recherche/reussite_pari_complet.dart';
 import 'package:pronostic_hippique/services/recherche/seuils_decisionnels_d4.dart';
 import 'package:pronostic_hippique/widgets/ia/fenetre_explication_aura.dart';
 import 'package:pronostic_hippique/widgets/ia/ligne_reussite_pari_ia.dart';
