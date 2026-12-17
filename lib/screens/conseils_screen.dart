@@ -16,7 +16,8 @@ import '../services/data_refresh_service.dart';
 import '../services/alert_service.dart';
 // ★ §2/§3 — point d'entrée UNIQUE des consommateurs : il lit la décision
 //   persistée à T0, et ne décide à l'instant que s'il n'y en a aucune.
-import '../services/decision_persistee_course.dart' show deciderOuLire;
+import '../services/decision_persistee_course.dart'
+    show DecisionCourse, deciderOuLire;
 import '../providers/pmu_provider.dart';
 import '../widgets/bet_bottom_sheet.dart';
 import '../widgets/arrivee_reelle_widget.dart';
@@ -1244,61 +1245,64 @@ class _ConseilCard extends StatelessWidget {
                 : const Color(0xFFFF1744);
     final confianceLabel = score >= 80 ? 'HAUTE' : score >= 65 ? 'BONNE' : score >= 50 ? 'MOY.' : 'FAIBLE';
 
-    final String typePari;
-    final String iconPari;
-    String sousTitrePari = '';
-    final top2   = course.partantsParRangIA.take(2).toList();
-    final top4   = course.partantsParRangIA.take(4).toList();
-    final score2 = top2.length >= 2 ? top2[1].scoreIA : 0.0;
-    final score3 = course.partantsParRangIA.length >= 3 ? course.partantsParRangIA[2].scoreIA : 0.0;
-    final score4 = top4.length >= 4 ? top4[3].scoreIA : 0.0;
-    final ecart12 = score - score2;
-    final estEcartFaible = !course.isQuinte && ecart12 < 10 && score < 80;
-    final estEquilibre   = !course.isQuinte && ecart12 <= 15 && score >= 60 && score2 >= 50;
-    final cote = top1.coteDecimale;
+    // ⚠️ `ecart12` / `estEcartFaible` survivent à la suppression de la seconde
+    //    cascade : ils n'alimentent AUCUNE décision, seulement l'avertissement
+    //    « favori peu marqué » plus bas. Les laisser disparaître aurait retiré
+    //    une information d'écart, ce qui n'est pas le but du raccordement.
+    final double score2 = course.partantsParRangIA.length >= 2
+        ? course.partantsParRangIA[1].scoreIA
+        : 0.0;
+    final double ecart12 = score - score2;
+    final bool estEcartFaible = !course.isQuinte && ecart12 < 10 && score < 80;
 
-    if (course.isQuinte) {
-      if (score >= 75 && score2 >= 60 && score3 >= 55) {
-        typePari = 'Quinté+'; iconPari = '⭐'; sousTitrePari = 'IA confiante — jouer les 5';
-      } else if (score >= 65 && score2 >= 55) {
-        typePari = 'Quarté+'; iconPari = '4️⃣'; sousTitrePari = 'Confiance suffisante pour 4 chevaux';
-      } else if (score >= 55 && score2 >= 50) {
-        typePari = 'Tiercé'; iconPari = '3️⃣'; sousTitrePari = 'Confiance limitée — éviter Quinté+';
-      } else if (score >= 45) {
-        typePari = 'Couplé Gagnant'; iconPari = '⚠️'; sousTitrePari = 'Confiance trop faible pour Quinté+';
-      } else {
-        typePari = 'À surveiller'; iconPari = '🚫'; sousTitrePari = 'Scores insuffisants — passer';
-      }
-    } else if (course.isQuarte) {
-      if (score >= 60 && score2 >= 50 && score3 >= 40 && score4 >= 35) {
-        typePari = 'Quarté+'; iconPari = '4️⃣'; sousTitrePari = 'Course officielle Quarté+ — 4 candidats IA';
-      } else if (score >= 55 && score2 >= 45 && score3 >= 35) {
-        typePari = 'Tiercé'; iconPari = '3️⃣'; sousTitrePari = 'Quarté+ officiel — confiance limitée, jouer Tiercé';
-      } else if (score >= 45) {
-        typePari = 'Couplé Gagnant'; iconPari = '⚠️'; sousTitrePari = 'Quarté+ officiel — confiance faible, jouer le Couplé';
-      } else {
-        typePari = 'À surveiller'; iconPari = '🚫'; sousTitrePari = 'Scores insuffisants — passer';
-      }
-    } else if (estEquilibre && score >= 75) {
-      // ★ v10.56 : branche "Quarté+ par scores+partants" supprimée — PMU only.
-      // Quarté+ uniquement si course.isQuarte == true (détection PMU réelle).
-      // Fallback intelligent : mêmes chevaux IA, type rétrogradé Couplé Gagnant.
-      typePari = 'Couplé Gagnant'; iconPari = '💑'; sousTitrePari = '4 candidats IA fiables — Quarté+ non disponible PMU';
-    } else if (estEquilibre && score >= 60) {
-      typePari = 'Couplé Placé'; iconPari = '💑🎯';
-    } else if (score >= 80 && cote <= 8.0) {
-      typePari = 'Simple Gagnant'; iconPari = '🏆';
-    } else if (score >= 80) {
-      typePari = 'Gagnant+Placé'; iconPari = '🎯🏆';
-    } else if (score >= 65) {
-      typePari = 'Simple Placé'; iconPari = '🎯';
-    } else if (score >= 50) {
-      typePari = 'Gagnant+Placé'; iconPari = '🎯🏆';
-    } else if (score >= 35) {
-      typePari = 'Tiercé'; iconPari = '📋';
-    } else {
-      typePari = 'À surveiller'; iconPari = '👁️';
-    }
+    // ══════════════════════════════════════════════════════════════════════
+    //  ★ BLOC 2 / CONSEILS IA — LA SECONDE CASCADE CONCURRENTE EST RETIRÉE.
+    //
+    //  DÉFAUT MESURÉ, ET IL ÉTAIT RÉEL
+    //  ───────────────────────────────
+    //  Ce widget ré-implémentait LOCALEMENT l'ordre complet de la cascade,
+    //  avec les littéraux 75 / 60 / 55 / 45 / 80 / 65 / 50 / 35 — c'est-à-dire
+    //  les valeurs d'USINE des seuils adaptatifs, recopiées. Deux conséquences
+    //  mesurables, toutes deux déjà constatées sur cette même page :
+    //
+    //    · le badge affiché ignorait les seuils APPRIS, alors que le FILTRE de
+    //      la même page (`_getTypePariPourCourse`) les respecte depuis son
+    //      raccordement à `cascadeRecommandation` : une course pouvait donc
+    //      être filtrée comme « Couplé Gagnant » et affichée « Tiercé » ;
+    //    · il ignorait aussi l'arbitrage D4, donc il pouvait afficher un pari
+    //      que la décision réelle avait ABSTENU — l'écran affirmait alors
+    //      l'inverse de ce que le moteur avait décidé.
+    //
+    //  CE QUI LE REMPLACE, ET RIEN DE PLUS
+    //  ───────────────────────────────────
+    //  La décision RÉELLE, par le point d'entrée unique des consommateurs
+    //  d'affichage (`deciderOuLire`) : fiche T0 si elle existe, décision de
+    //  l'instant sinon. C'est la MÊME source que le filtre, donc les deux ne
+    //  peuvent plus diverger. Aucun seuil, aucun score, aucune formule n'est
+    //  modifié : on cesse seulement de reproduire une seconde fois l'ordre de
+    //  la cascade.
+    // ══════════════════════════════════════════════════════════════════════
+    final DecisionCourse decision = deciderOuLire(course: course);
+    final String typePari = decision.recommandation.typePari;
+    final String iconPari = switch (typePari) {
+      'Quinté+' => '⭐',
+      'Quarté+' => '4️⃣',
+      'Tiercé' => '3️⃣',
+      'Couplé Gagnant' => '💑',
+      'Couplé Placé' => '💑🎯',
+      'Simple Gagnant' => '🏆',
+      'Gagnant+Placé' => '🎯🏆',
+      'Simple Placé' => '🎯',
+      _ => '👁️',
+    };
+    // Le sous-titre DIT d'où vient la décision. Une abstention D4 porte son
+    // motif complet : la remplacer par un texte générique rendrait une
+    // abstention motivée indistinguable d'une panne.
+    final String sousTitrePari = decision.estLueT0
+        ? 'Décision enregistrée au départ (T0)'
+        : (decision.recommandation.conseil.isNotEmpty
+            ? decision.recommandation.conseil.split('\n').first
+            : '');
 
     return GestureDetector(
       onTap: onTap,
