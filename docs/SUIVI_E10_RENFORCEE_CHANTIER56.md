@@ -1857,3 +1857,22 @@ pour ce décompte : il est établi sur les résultats conservés.
 `https://www.genspark.ai/api/files/s/1BMhHXtz` (commit `6fb37d4`, 104 910 171 octets).
 Elle est en retard de 3 commits sur le sommet (`2700e3e`, `426aa4c` — et le présent
 commit de registre). **À réactualiser au prochain jalon.**
+
+### G.26 — Sauvegarde Genspark actualisée (remplace celle de `6fb37d4`)
+
+`[MESURÉ]` Sauvegarde générale **`https://www.genspark.ai/api/files/s/MrSPB9cD`**,
+**105 065 462 octets**, créée le **2026-12-17T13:50:40Z**, au commit
+**`01c25d304ec415ae2a21d5d0edf53f65abef3f22`** — sommet courant, `HEAD == origin/main`,
+arbre propre (0 fichier). Elle remplace `1BMhHXtz` (`6fb37d4`).
+
+`[MESURÉ]` **Premier travail restant à la reprise** : **obligation §E n° 2 — E10-L1-22**,
+dont la faisabilité est **déjà mesurée** (G.24) : appeler `main()` depuis
+`testWidgets` + `await tester.runAsync(…)`, absorber les deux débordements de layout
+avec le harnais `FlutterError.onError` de `test/a6_mes_paris_ecran_reel_test.dart`
+(l. 707-822), et asserter le programme relu depuis le cache local pré-rempli
+(`[DataRefresh] ✅ Cache local restauré : 1 réunions` ⇒ `reunions.length == 1`).
+Puis, dans l'ordre : n° 3, 4, 5, 6, 7, 9, 10, 13, 14, 15, 17 (11 obligations restantes) ;
+puis **BLOC 2** (statistiques par discipline, Backtesting, raccordement de
+`diagnostiquerDecisionD4`) ; puis **§15** ; puis **É11** (mesures + mutualisation du
+double `deciderOuLire`) ; puis **É12** (analyse statique globale + suite complète) ;
+puis **§8** (ZIP final + rapport consolidé BLOCS 1 et 2).
