@@ -1733,3 +1733,27 @@ résurrection de l'ancien n'est demandée.
 inchangé, lignes 1 à 17 diminuées des lignes 12 et 16 désormais closes).
 
 `[MESURÉ]` Arbre propre, `HEAD == origin/main`, aucun test affaibli ni supprimé.
+
+### G.22 — Sauvegarde Genspark actualisée (remplace celle de `e935b35`)
+
+`[MESURÉ]` Sauvegarde générale **`https://www.genspark.ai/api/files/s/1BMhHXtz`**,
+**104 910 171 octets**, créée le **2026-12-17T13:05:59Z**, au commit
+**`6fb37d481db290f83f4777d3c4227736d0d55997`** — soit le sommet courant.
+
+`[MESURÉ]` `HEAD == origin/main == 6fb37d481db290f83f4777d3c4227736d0d55997`,
+arbre de travail **propre** (0 fichier). Elle remplace `CArR5o8o` (commit `e935b35`).
+
+`[MESURÉ]` **Premier travail restant** (reprise immédiate, aucun arbitrage requis) :
+**obligation §E n° 1 — E10-L1-11** : « écrire une observation permanente,
+redémarrer, la relire » (contre-épreuve fonctionnelle). Puis, dans l'ordre :
+n° 2 (E10-L1-22, départ depuis `main.dart`), n° 3 (E10-L2-07, identité de sortie
+historique/actualisation), n° 4 (E10-L2-08, garde « un seul moteur »),
+n° 5 (E10-L2-09, unicité des écritures d'apprentissage), n° 6 (E10-L2-10, comptage
+des `IaPronostic`), n° 7 (E10-L3-05, garde « une seule source de projections »),
+n° 9 (E10-L3-19, ROI officiel), n° 10 (E10-NR-02, référence de scores figée),
+n° 13 (E10-NR-07, effet d'un apprentissage sur les poids), n° 14 (E10-NR-09,
+compteurs historiques), n° 15 (E10-NR-10, TOP3 learning), n° 17 (E10-NR-15, garde
+unique des mécanismes protégés) ; puis **BLOC 2** (statistiques par discipline,
+Backtesting, raccordement de `diagnostiquerDecisionD4`) ; puis **§15** ; puis
+**É11** (mesures + mutualisation du double `deciderOuLire`) ; puis **É12** ;
+puis **§8** (ZIP final + rapport consolidé BLOCS 1 et 2).
