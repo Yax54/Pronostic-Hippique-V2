@@ -1694,3 +1694,42 @@ double `deciderOuLire`**) ; **É12** (analyse statique globale + suite complète
 `[MESURÉ]` **Sauvegarde Genspark la plus récente** : `https://www.genspark.ai/api/files/s/CArR5o8o`
 (commit `e935b35`) — elle est donc en retard de 3 commits (`689efc2`, `9ecff88`,
 `87b0fb9`). À réactualiser au prochain jalon.
+
+### G.21 — Deux obligations du §E de nature « EXÉCUTION » : n° 16 et n° 12 (exécutées)
+
+`[MESURÉ]` **Obligation n° 16 — E10-NR-11 (ELO)** : le témoin exigé
+`test/v2_d3_elo_isolate_test.dart` a été **EXÉCUTÉ** dans cet environnement :
+
+```
+[V2/T7] isolate={1: 87.5, 2: 50.0, 3: 12.5, 4: 50.0} principal={1: 87.5, 2: 50.0, 3: 12.5, 4: 50.0}
+00:09 +7: All tests passed!
+```
+
+`[DÉMONTRÉ]` L'égalité **isolate == principal** est constatée sur les 4 chevaux
+(87,5 / 50,0 / 12,5 / 50,0) : le calcul ELO en isolate rend exactement le même
+résultat que dans le processus principal, et le cas « inconnu = 50,0 » est couvert.
+L'obligation qui demandait « exécuter et citer » est **satisfaite par la citation
+de l'exécution**.
+
+`[MESURÉ]` **Obligation n° 12 — E10-NR-06 (convergence de l'estimation)** : le
+témoin de convergence a été **EXÉCUTÉ** — `test/services/v6_estimateur_test.dart` :
+
+```
+[V6-D13] corpus colinéaire : σ == 1,0 exact = 0/19 · σ infini = 18/19 · z null = 18/19
+00:09 +13: All tests passed!
+```
+
+`[DÉMONTRÉ]` 13 tests verts, dont le témoin **V6-D13** : sur un corpus colinéaire,
+un σ exactement égal à 1,0 n'est **jamais** publié pour un critère non identifiable
+(0/19), tandis que σ infini (18/19) et z nul (18/19) le sont — c'est la propriété
+d'identification de l'estimateur, et elle tient. `[DÉCLARÉ]` La « descente de
+gradient » historique (`_apprendreParGradient`) a été **remplacée** par
+l'estimateur V6 (Newton) : le témoin de convergence actuel est donc celui de V6,
+pas celui d'un gradient disparu — c'est le seul mécanisme vivant, et aucune
+résurrection de l'ancien n'est demandée.
+
+**Restent ouverts : 13 obligations du §E** — n° 1, 2, 3, 4, 5, 6, 7, 9, 10, 13, 14,
+15, 17 (11 contre-épreuves + 3 gardes structurelles — voir G.20 pour le détail
+inchangé, lignes 1 à 17 diminuées des lignes 12 et 16 désormais closes).
+
+`[MESURÉ]` Arbre propre, `HEAD == origin/main`, aucun test affaibli ni supprimé.
