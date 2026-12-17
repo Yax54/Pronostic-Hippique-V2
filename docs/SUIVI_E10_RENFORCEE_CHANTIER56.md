@@ -3073,3 +3073,67 @@ modifiée. Aucun pronostic ni instantané T0 recalculé rétroactivement. Aucun 
 source concurrente. La discipline reste un **critère** d'analyse (`discipline`, `distSpec`) —
 c'est l'ancien système de pondérations propres qui cesse d'être servi, et non le critère.
 Le BLOC 3 n'est pas commencé.
+
+---
+
+## G.44 — LES TROIS DÉBORDEMENTS DE `home_screen.dart` SONT CORRIGÉS À LA CAUSE (BLOC 1, §4)
+
+`[MESURÉ]` **Les trois anomalies ont été reproduites AVANT correction**, par le harnais existant
+`test/e10_l1_22_depart_main_test.dart` (G.27), sans rien changer à sa monture :
+
+| # | Message exact | Site | Contraintes mesurées |
+|---|---|---|---|
+| 1 | `A RenderFlex overflowed by 2.0 pixels on the bottom` | `Column:home_screen.dart:3035:16` | `w=114.0 h=104.0` |
+| 2 | `A RenderFlex overflowed by 118 pixels on the right` | `Row:home_screen.dart:949:14` | `0<=w<=298.0`, taille 298×68 |
+| 3 | `A RenderFlex overflowed by 93 pixels on the right` | `Row:home_screen.dart:2544:12` | `0<=w<=328.0`, taille 328×23 |
+
+### Causes réelles, et correctifs
+
+`[DÉMONTRÉ]` **Aucun des trois n'était un artefact de la police de test** : chacun est une
+défaillance de contenu dans une boîte contrainte, avec une largeur naturelle cumulée supérieure à
+la place disponible.
+
+| # | Cause mesurée | Correctif | Information préservée |
+|---|---|---|---|
+| 2 | `_buildStatsBanner` : 4 `_stat` + 3 `_dividerV` **sans aucune contrainte de largeur** dans une `Row` `spaceAround` ; largeur naturelle > 298 px | Chaque `_stat` passe dans un `Expanded` (borné au quart de la place restante) ; le libellé de `_stat` est dans un `SizedBox(width: double.infinity)` + `FittedBox(scaleDown)` | Les 4 libellés (`Réunions`, `Courses`, `Chevaux`, `Quinté+`) et les 4 valeurs restent affichés ; **aucune ellipse** |
+| 3 | `_sectionTitle` : deux `Text` non contraints dans une `Row` `spaceBetween` ; largeur naturelle cumulée > 328 px | Titre en `Expanded` (ellipsis autorisé sur le titre seul), action bornée à `maxWidth: 160` + `FittedBox(scaleDown)`, `SizedBox(width: 8)` d'espacement | Le titre ET l'action restent affichés ; l'action reste **cliquable** et son texte reste intégral |
+| 1 | `_ReunionCard` : à 114 px de contenu, `'N course(s)'` et `'N chevaux'` passaient sur **deux lignes**, dépassant la hauteur imposée de 104 px | Les deux libellés sont bornés à `maxLines: 1` dans `SizedBox(width: double.infinity)` + `FittedBox(scaleDown)` | Les trois informations (lieu, courses, chevaux) restent affichées, texte intégral |
+
+`[MESURÉ]` **Après correction** — journal du harnais, deux surfaces :
+```
+[E10-L1-22 Q.7] nombre d'erreurs de rendu : 0      (avant : 1, 800×600)
+[E10-L1-22 Q.8] erreurs en surface portrait : 0    (avant : 2, 360×780 dp)
+```
+
+`[DÉMONTRÉ]` **La contre-épreuve a été RENFORCÉE, pas contournée.** Le harnais tolérait les
+`RenderFlex overflowed` et se contentait de les consigner — attitude correcte tant qu'ils
+n'étaient pas corrigés, mais devenue un angle mort. Deux assertions ont donc été **ajoutées** :
+`expect(erreursRendu, isEmpty)` (Q.7) et `expect(enPortrait, isEmpty)` (Q.8). Toute réapparition
+d'un débordement fait désormais échouer le test. **Aucune assertion n'a été retirée ni affaiblie** :
+la tolérance d'origine sur les erreurs d'une *autre* nature est toujours là.
+
+`[HYPOTHÈSE]` La part de la police Ahem dans l'ampleur mesurée (118 px / 93 px) n'est pas
+quantifiée : le harnais utilise la police de test. `[DÉMONTRÉ]` en revanche, la correction ne
+repose sur aucune hypothèse de police — elle borne des largeurs naturelles non contraintes, ce
+qui est faux quelle que soit la police.
+
+`[MESURÉ]` **Suites vertes** : `e10_l1_22_depart_main_test` · `a6_exaequo_affichage_test` ·
+`l3_e9_brique2_accueil_test` · `v31_b5c_rdr01_cache_reunions_test` ·
+`v33_b5c_rdr01b_vidage_ram_test` · `v47_g_bulle_matinale_test` · `r1_lecture_seule_test` ·
+`a0_03_gardes_structurelles_test` — **`+24` puis `+83`**, `All tests passed!`, `EXIT=0`.
+`flutter analyze` : **0 error, 0 warning** (89 `info` préexistants).
+
+`[DÉCLARÉ]` **§4 est clos pour les trois anomalies nommées.** Aucune ligne de calcul, aucun poids,
+aucun seuil, aucune décision, aucun schéma n'a été touché. Aucune information n'a été retirée et
+aucun `TextOverflow.ellipsis` n'a été introduit sur les libellés de statistiques ni sur ceux de la
+carte de réunion. Aucune erreur Flutter n'est masquée. **Le chantier général d'affichage adaptatif
+(BLOC 3) n'est pas entrepris** : seules les trois anomalies mesurées ont été corrigées.
+
+`[DÉCLARÉ]` **Un échec de méthode, consigné.** Première tentative de §4 : extraction des trois
+widgets en composants publics afin de les monter isolément dans un test dédié. Cette tentative a
+produit du **code mort** (`_bandeauStatsHerite` dupliquant l'ancien corps) ; elle a été
+**annulée par `git checkout -- lib/screens/home_screen.dart`** et le fichier de test dépendant de
+widgets publics inexistants a été supprimé (`test/e10_g44_home_screen_debordements_test.dart`).
+La contre-épreuve retenue est celle du **harnais existant de bout en bout**, qui mesure les deux
+surfaces réelles : elle est plus faible sur l'isolement des widgets, mais elle est **honnête** et
+elle passe par le point d'entrée de production.

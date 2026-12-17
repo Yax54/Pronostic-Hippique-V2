@@ -946,27 +946,47 @@ class _HomeScreenState extends State<HomeScreen> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFF4CAF7D).withValues(alpha: 0.3)),
       ),
+      // ★ CORRECTION BLOC 1 §4 (17/12/2026) — DÉBORDEMENT MESURÉ : 118 px à
+      //   droite, `Row:home_screen.dart:949:14`, contraintes `0<=w<=298.0`,
+      //   taille 298×68. CAUSE : les quatre statistiques et les trois
+      //   séparateurs étaient placés SANS AUCUNE CONTRAINTE DE LARGEUR ; leur
+      //   largeur naturelle cumulée dépassait la place disponible. Chaque
+      //   statistique est désormais portée par un `Expanded` (bornée au quart
+      //   de la place restante) et son libellé est ajusté à l'échelle
+      //   (`BoxFit.scaleDown`) au lieu d'être coupé : AUCUNE information n'est
+      //   retirée, aucun texte n'est tronqué, aucune erreur Flutter masquée.
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _stat('🏟️', '$totalReunions', 'Réunions'),
+          Expanded(child: _stat('🏟️', '$totalReunions', 'Réunions')),
           _dividerV(),
-          _stat('🏁', '$totalCourses', 'Courses'),
+          Expanded(child: _stat('🏁', '$totalCourses', 'Courses')),
           _dividerV(),
-          _stat('🐴', '$totalChevaux', 'Chevaux'),
+          Expanded(child: _stat('🐴', '$totalChevaux', 'Chevaux')),
           _dividerV(),
-          _stat('⭐', '$quinte', 'Quinté+'),
+          Expanded(child: _stat('⭐', '$quinte', 'Quinté+')),
         ],
       ),
     );
   }
 
   Widget _stat(String emoji, String value, String label) => Column(
+    mainAxisSize: MainAxisSize.min,
     children: [
       Text(emoji, style: const TextStyle(fontSize: 16)),
       const SizedBox(height: 2),
-      Text(value, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-      Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14)),
+      Text(value, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold), maxLines: 1),
+      // ★ §4 : le libellé est ajusté à la largeur ALLOUÉE au lieu de la
+      //   dépasser. `scaleDown` réduit la taille si nécessaire et laisse le
+      //   texte INTÉGRAL ; aucune ellipse, donc aucune perte d'information.
+      SizedBox(
+        width: double.infinity,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          child: Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 14), maxLines: 1),
+        ),
+      ),
     ],
   );
 
@@ -2539,17 +2559,37 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   // ── Utils ─────────────────────────────────────────────────────────
+  // ★ CORRECTION BLOC 1 §4 (17/12/2026) — DÉBORDEMENT MESURÉ : 93 px à
+  //   droite, `Row:home_screen.dart:2544:12`, contraintes `0<=w<=328.0`,
+  //   taille 328×23. CAUSE : le titre et l'action étaient deux `Text` non
+  //   contraints dans une `Row` `spaceBetween` ; leur largeur naturelle
+  //   cumulée dépassait la largeur disponible. Le titre est désormais
+  //   `Expanded` (il occupe la place restante au lieu de pousser l'action
+  //   hors de la boîte) et l'action est bornée puis ajustée à l'échelle.
+  //   `FittedBox.scaleDown` conserve le texte INTÉGRAL de l'action : aucune
+  //   information retirée, aucune erreur Flutter masquée.
   Widget _sectionTitle(String title, {String? action, VoidCallback? onAction}) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-        if (action != null)
-          GestureDetector(
-            onTap: onAction,
-            child: Text(action, style: const TextStyle(color: Color(0xFF4CAF7D), fontSize: 14)),
+        Expanded(
+          child: Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        if (action != null) ...[
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: GestureDetector(
+              onTap: onAction,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(action, style: const TextStyle(color: Color(0xFF4CAF7D), fontSize: 14), maxLines: 1),
+              ),
+            ),
           ),
+        ],
       ],
     ),
   );
@@ -3056,10 +3096,33 @@ class _ReunionCard extends StatelessWidget {
                 Text(reunion.lieu,
                     style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                     maxLines: 1, overflow: TextOverflow.ellipsis),
-                Text('${reunion.courses.length} course${reunion.courses.length > 1 ? 's' : ''}',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14)),
-                Text('${reunion.totalPartants} chevaux',
-                    style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 14)),
+                // ★ CORRECTION BLOC 1 §4 (17/12/2026) — DÉBORDEMENT MESURÉ :
+                //   2 px en bas, `Column:home_screen.dart:3035:16`, contraintes
+                //   `w=114.0 h=104.0`. CAUSE : la carte fait 140 px de large
+                //   avec 12 px de padding et 10 px de marge, donc 114 px de
+                //   contenu ; à cette largeur, les libellés courts passaient sur
+                //   DEUX lignes et la colonne interne dépassait la hauteur
+                //   imposée de 104 px. Les deux libellés sont bornés à UNE
+                //   ligne et ajustés à l'échelle : la hauteur redevient celle
+                //   prévue, sans retirer d'information ni tronquer le texte.
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('${reunion.courses.length} course${reunion.courses.length > 1 ? 's' : ''}',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 14), maxLines: 1),
+                  ),
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('${reunion.totalPartants} chevaux',
+                        style: TextStyle(color: color.withValues(alpha: 0.8), fontSize: 14), maxLines: 1),
+                  ),
+                ),
               ],
             ),
           ],

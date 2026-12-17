@@ -424,6 +424,18 @@ void main() {
             'anomalie réelle et doit faire échouer le test. Observé : '
             '$autresErreurs');
 
+    // ★★ BLOC 1 §4 (17/12/2026) — LA TOLÉRANCE DEVIENT INTERDICTION.
+    //
+    //   Ce test tolérait les débordements et se contentait de les consigner :
+    //   c'était l'attitude correcte TANT QU'ILS N'ÉTAIENT PAS CORRIGÉS. Les
+    //   trois débordements mesurés (2 px en bas, 118 px et 93 px à droite)
+    //   étant désormais corrigés À LA CAUSE, la tolérance devient un angle
+    //   mort : sans cette assertion, une réapparition passerait inaperçue.
+    //   L'assertion est donc RENFORCÉE — jamais affaiblie.
+    expect(erreursRendu, isEmpty,
+        reason: '§4 : AUCUN débordement de rendu n\'est admissible depuis la '
+            'correction. Observé : ${erreursRendu.map((String e) => e.length > 220 ? e.substring(0, 220) : e).toList()}');
+
     // ════════════════════════════════════════════════════════════════════════
     //  Q.8 — LE MÊME DÉBORDEMENT OU PAS EN SURFACE PORTRAIT RÉALISTE ?
     //
@@ -457,6 +469,11 @@ void main() {
     }
     debugPrint('[E10-L1-22 Q.8] erreurs en surface portrait : '
         '${enPortrait.length}');
+
+    // ★★ §4 : même renforcement en surface portrait RÉELLE (360×780 dp).
+    expect(enPortrait, isEmpty,
+        reason: '§4 : aucun débordement admissible sur une surface portrait '
+            'réelle. Observé : ${enPortrait.map((String e) => e.length > 220 ? e.substring(0, 220) : e).toList()}');
 
     // ★ L'ARBRE SURVIT À LA SURFACE PORTRAIT : la navigation est toujours
     //   montée, aucune exception de construction n'est survenue.
