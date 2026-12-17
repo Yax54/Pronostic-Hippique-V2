@@ -552,13 +552,242 @@ void main() {
       final DonneesAffichageProbabilites d = donneesDepuisCaptureT0(
         capture: c,
         typePari: 'Tiercé',
+        numerosSelection: <String>['5', '3', '4'],
+      );
+      //   ⚠️ La fixture compte 8 partants : le cheval 9 du ticket ne peut pas
+      //      exister dans sa distribution. On mesure donc la correspondance de
+      //      la probabilité GLOBALE sur une sélection intégralement présente
+      //      (5-3-4), et le témoin d'ABSENCE sur le 9 est conservé plus bas —
+      //      c'est lui qui prouve qu'aucune valeur n'est inventée.
+
+      expect(d.lignes.map((l) => l.numero).toList(), <String>['5', '3', '4'],
+          reason: '§9 : la sélection DU TICKET, jamais celle du conseil');
+      //   ⚠️ CONTRÔLE AJOUTÉ (contre-épreuve F.3 complétée) : avant ce
+      //      correctif, le test vérifiait les NUMÉROS affichés sans vérifier la
+      //      PROBABILITÉ GLOBALE, qui restait celle du conseil 1-2-3. Une
+      //      assertion sur les numéros seuls laissait donc passer le défaut.
+      //
+      //   ① la réussite publiée porte la sélection DEMANDÉE, jamais celle de
+      //      la capture ;
+      expect(d.reussite.numeros, <String>['5', '3', '4'],
+          reason: 'la réussite publiée décrit la sélection AFFICHÉE');
+      //   ② elle n'est PAS la probabilité du conseil 1-2-3 ;
+      expect(d.reussite.probabilite == kReussiteTierce, isFalse,
+          reason: 'la probabilité du conseil (1-2-3) ne doit jamais être '
+              'substituée à celle du ticket (5-3-9)');
+      //   ③ elle est EXACTEMENT celle du Tiercé 5-3-9 rejoué avec la
+      //      distribution CONSERVÉE et la calibration CONSERVÉE ;
+      final ReussitePari attendu = reussiteCompleteDuPari(
+        typePari: 'Tiercé',
+        probabilites: ProbabilitesDecisionnelles(
+          probabiliteSimpleGagnant: null,
+          probabiliteSimplePlace: null,
+          probabiliteCoupleGagnant: null,
+          probabiliteCouplePlace: null,
+          probabiliteTierce: null,
+          table: _table(),
+          numeroGagnant: null,
+          numeroPlace: null,
+          coupleGagnant: const <String>[],
+          couplePlace: const <String>[],
+          tierce: const <String>[],
+          distributionVictoire: kDist,
+        ),
+        numeros: <String>['5', '3', '4'],
+      );
+      expect(attendu.disponible, isTrue,
+          reason: 'témoin de non-vacuité : le rejeu doit aboutir');
+      expect(d.reussite.probabilite, closeTo(attendu.probabilite!, kTol),
+          reason: 'mesure=${d.reussite.probabilite} / '
+              'attendu=${attendu.probabilite}');
+      expect(d.texteReussite, isNot(kReussiteNonDisponible));
+
+      //   ④ TÉMOIN D'ABSENCE — le cheval 9, absent de la distribution
+      //      conservée, ne reçoit NI probabilité NI réussite inventée.
+      final DonneesAffichageProbabilites absent = donneesDepuisCaptureT0(
+        capture: c,
+        typePari: 'Tiercé',
+        numerosSelection: <String>['5', '3', '9'],
+      );
+      expect(absent.lignes.last.numero, '9');
+      expect(absent.lignes.last.probabiliteVictoire, isNull,
+          reason: 'aucune probabilité inventée pour un cheval absent');
+      expect(absent.reussite.disponible, isFalse,
+          reason: 'la sélection 5-3-9 n\'est pas évaluable sur cette '
+              'distribution : elle ne reçoit pas la valeur de 5-3-4');
+      expect(absent.motifIndisponibilite, isNotNull);
+    });
+
+    test('F.3bis la MÊME sélection que la capture rend la valeur CONSERVÉE '
+        'à l\'identique (aucun rejeu)', () {
+      final CaptureProbabilitesT0 c = capturerProbabilitesT0(
+        course: course(),
+        typePari: 'Tiercé',
+        numerosSelection: <String>['1', '2', '3'],
+      )!;
+      final DonneesAffichageProbabilites d = donneesDepuisCaptureT0(
+        capture: c,
+        typePari: 'Tiercé',
+        numerosSelection: <String>['1', '2', '3'],
+      );
+
+      expect(d.reussite.numeros, <String>['1', '2', '3']);
+      expect(d.reussite.probabilite, c.probabiliteReussiteComplete,
+          reason: 'sélection identique ⇒ la valeur conservée est publiée TELLE '
+              'QUELLE, sans aucun recalcul');
+      expect(d.reussite.probabilite, closeTo(kReussiteTierce, kTol));
+    });
+
+    test('F.3ter un CHANGEMENT DE TYPE ne réutilise jamais l\'autre réussite',
+        () {
+      final CaptureProbabilitesT0 c = capturerProbabilitesT0(
+        course: course(),
+        typePari: 'Tiercé',
+        numerosSelection: <String>['1', '2', '3'],
+      )!;
+      //   La MÊME sélection 1-2-3, mais le ticket est un Couplé Gagnant.
+      final DonneesAffichageProbabilites d = donneesDepuisCaptureT0(
+        capture: c,
+        typePari: 'Couplé Gagnant',
+        numerosSelection: <String>['1', '2'],
+      );
+
+      expect(d.reussite.typePari, 'Couplé Gagnant');
+      expect(d.reussite.numeros, <String>['1', '2']);
+      expect(d.reussite.probabilite == kReussiteTierce, isFalse,
+          reason: 'la réussite du Tiercé n\'est pas celle du Couplé');
+      final ReussitePari attendu = reussiteCompleteDuPari(
+        typePari: 'Couplé Gagnant',
+        probabilites: ProbabilitesDecisionnelles(
+          probabiliteSimpleGagnant: null,
+          probabiliteSimplePlace: null,
+          probabiliteCoupleGagnant: null,
+          probabiliteCouplePlace: null,
+          probabiliteTierce: null,
+          table: _table(),
+          numeroGagnant: null,
+          numeroPlace: null,
+          coupleGagnant: const <String>[],
+          couplePlace: const <String>[],
+          tierce: const <String>[],
+          distributionVictoire: kDist,
+        ),
+        numeros: <String>['1', '2'],
+      );
+      expect(d.reussite.probabilite, closeTo(attendu.probabilite!, kTol));
+    });
+
+    test('F.3quater l\'ORDRE est déterminant : 5-3-9 et 9-3-5 ne rendent pas '
+        'la même réussite sur un Tiercé Ordre', () {
+      final CaptureProbabilitesT0 c = capturerProbabilitesT0(
+        course: course(),
+        typePari: 'Tiercé Ordre',
+        numerosSelection: <String>['1', '2', '3'],
+      )!;
+      final DonneesAffichageProbabilites a = donneesDepuisCaptureT0(
+        capture: c,
+        typePari: 'Tiercé Ordre',
+        numerosSelection: <String>['5', '3', '9'],
+      );
+      final DonneesAffichageProbabilites b = donneesDepuisCaptureT0(
+        capture: c,
+        typePari: 'Tiercé Ordre',
+        numerosSelection: <String>['9', '3', '5'],
+      );
+
+      expect(a.reussite.numeros, <String>['5', '3', '9']);
+      expect(b.reussite.numeros, <String>['9', '3', '5']);
+      //   `Tiercé Ordre` n'a AUCUNE calibration d'événement complet : la
+      //   réussite complète est indisponible dans les deux cas, et la grandeur
+      //   partielle publiée est le critère « ≥ 2 des 3 », insensible à l'ordre.
+      expect(a.reussite.disponible, isFalse);
+      expect(b.reussite.disponible, isFalse);
+      expect(a.motifIndisponibilite, isNotNull);
+      expect(b.motifIndisponibilite, isNotNull);
+    });
+
+    test('F.3quinquies une provenance NON reconstituable rend une '
+        'indisponibilité MOTIVÉE, jamais une valeur', () {
+      final CaptureProbabilitesT0 c = capturerProbabilitesT0(
+        course: course(),
+        typePari: 'Tiercé',
+        numerosSelection: <String>['1', '2', '3'],
+      )!;
+      //   La même capture, mais sa provenance annonce une calibration
+      //   RÉESTIMÉE : la table d'alors n'est pas reconstituable depuis le
+      //   dépôt, on refuse de décrire une décision qui n'a pas eu lieu.
+      final CaptureProbabilitesT0 reestimee = CaptureProbabilitesT0(
+        versionCapture: c.versionCapture,
+        typePari: c.typePari,
+        selection: c.selection,
+        definitionEvenement: c.definitionEvenement,
+        evenementCalibre: c.evenementCalibre,
+        origineCalibration: 'reestimee',
+        probabilitesParCheval: c.probabilitesParCheval,
+        placesPayees: c.placesPayees,
+        probabiliteReussiteComplete: c.probabiliteReussiteComplete,
+        motifIndisponibilite: c.motifIndisponibilite,
+      );
+
+      final DonneesAffichageProbabilites d = donneesDepuisCaptureT0(
+        capture: reestimee,
+        typePari: 'Tiercé',
         numerosSelection: <String>['5', '3', '9'],
       );
 
-      expect(d.lignes.map((l) => l.numero).toList(), <String>['5', '3', '9'],
-          reason: '§9 : la sélection DU TICKET, jamais celle du conseil');
-      //   Le cheval 9 n'existe pas dans la capture ⇒ aucune valeur inventée.
-      expect(d.lignes.last.probabiliteVictoire, isNull);
+      expect(d.texteReussite, kReussiteNonDisponible,
+          reason: 'aucune valeur ne doit être publiée sans sa calibration');
+      expect(d.motifIndisponibilite, isNotNull);
+      expect(
+          d.motifIndisponibilite!,
+          'distribution de victoire indisponible',
+          reason: 'le libellé publié est celui de l\'énumération, jamais un '
+              'libellé improvisé par l\'écran');
+      expect(d.motifDistribution, isNotNull);
+      expect(d.lignes.map((l) => l.numero).toList(), <String>['5', '3', '9']);
+    });
+
+    test('F.3sexies reussiteConserveePourSelection rend `null` quand la '
+        'provenance n\'est pas reconstituable', () {
+      final CaptureProbabilitesT0 c = capturerProbabilitesT0(
+        course: course(),
+        typePari: 'Tiercé',
+        numerosSelection: <String>['1', '2', '3'],
+      )!;
+      final ReussitePari? ok = reussiteConserveePourSelection(
+        capture: c,
+        typePari: 'Tiercé',
+        numeros: <String>['5', '3', '9'],
+      );
+      expect(ok, isNotNull);
+      expect(ok!.numeros, <String>['5', '3', '9']);
+
+      final CaptureProbabilitesT0 reestimee = CaptureProbabilitesT0(
+        versionCapture: c.versionCapture,
+        typePari: c.typePari,
+        selection: c.selection,
+        definitionEvenement: c.definitionEvenement,
+        evenementCalibre: c.evenementCalibre,
+        origineCalibration: 'reestimee',
+        probabilitesParCheval: c.probabilitesParCheval,
+        placesPayees: c.placesPayees,
+      );
+      expect(
+          reussiteConserveePourSelection(
+            capture: reestimee,
+            typePari: 'Tiercé',
+            numeros: <String>['5', '3', '9'],
+          ),
+          isNull,
+          reason: 'provenance non reconstituable ⇒ aucune table inventée');
+      expect(
+          reussiteConserveePourSelection(
+            capture: c,
+            typePari: 'Tiercé',
+            numeros: const <String>[],
+          ),
+          isNull,
+          reason: 'sélection vide ⇒ rien à évaluer');
     });
 
     test('F.4 une capture indisponible affiche « Non disponible » + motif', () {

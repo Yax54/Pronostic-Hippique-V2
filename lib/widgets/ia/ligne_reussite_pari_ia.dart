@@ -46,7 +46,10 @@ import '../../services/recherche/probabilites_par_cheval.dart';
 // ★ É10/§11 — LECTURE des probabilités CONSERVÉES à T0. Le composant ne les
 //   recalcule jamais : il lit la capture écrite au moment de la décision.
 import '../../services/recherche/capture_probabilites_t0.dart'
-    show CaptureProbabilitesT0, ProbabiliteChevalT0;
+    show
+        CaptureProbabilitesT0,
+        ProbabiliteChevalT0,
+        reussiteConserveePourSelection;
 import '../../services/recherche/raccordement_seuils_d4.dart'
     show ProbabilitesDecisionnelles, MotifIndisponibiliteDecision;
 import '../../services/recherche/reussite_pari_complet.dart';
@@ -699,9 +702,32 @@ DonneesAffichageProbabilites donneesDepuisCaptureT0({
       ),
   ];
 
-  return DonneesAffichageProbabilites(
-    typePari: typePari,
-    reussite: ReussitePari(
+  // ── LA RÉUSSITE PUBLIÉE DOIT DÉCRIRE LA SÉLECTION AFFICHÉE ──────────────
+  //
+  //  ⚠️ DÉFAUT FERMÉ ICI : la version précédente affichait les chevaux de
+  //     `selection` mais publiait `capture.probabiliteReussiteComplete`, qui ne
+  //     décrit QUE `capture.selection`. Un ticket Tiercé joué 5-3-9 sous un
+  //     conseil 1-2-3 montrait donc la probabilité de 1-2-3 sous les numéros
+  //     5-3-9 — deux affirmations incompatibles dans le même bloc.
+  //
+  //  Trois cas, et ils ne se confondent pas :
+  //   ① type ET sélection identiques à la capture → les valeurs CONSERVÉES sont
+  //     déjà celles de la sélection affichée : on les publie telles quelles ;
+  //   ② type ou sélection différents → on REJOUE la réussite de la sélection
+  //     demandée avec les grandeurs CONSERVÉES (distribution de victoire et
+  //     table de calibration de la capture) via le module validé
+  //     `reussiteConserveePourSelection` ; aucun autre ticket n'est emprunté ;
+  //   ③ le rejeu est impossible (provenance non reconstituable, distribution
+  //     vide, sélection non exploitable) → « Non disponible » + MOTIF, jamais
+  //     une valeur approchée ni celle d'un autre ticket.
+  final bool selectionConservee = _memeSelection(capture.selection, selection);
+  final bool typeConserve = capture.typePari == typePari;
+
+  final ReussitePari reussite;
+  final String? motifDistribution;
+
+  if (selectionConservee && typeConserve) {
+    reussite = ReussitePari(
       typePari: typePari,
       numeros: capture.selection,
       probabilite: capture.probabiliteReussiteComplete,
@@ -714,18 +740,60 @@ DonneesAffichageProbabilites donneesDepuisCaptureT0({
               : null)
           : _motifDepuisNom(capture.motifIndisponibilite!),
       evenementCalibre: capture.evenementCalibre,
-    ),
-    lignes: lignes,
-    placesPayees: capture.placesPayees > 0 ? capture.placesPayees : null,
-    motifDistribution: capture.motifIndisponibilite == null
+    );
+    motifDistribution = capture.motifIndisponibilite == null
         ? (capture.probabiliteReussiteComplete == null
             ? 'probabilités conservées à T0 sans réussite complète '
                 'pour ce type de pari'
             : null)
         : libelleMotifDistribution(
             _motifDistributionDepuisNom(capture.motifIndisponibilite!),
-          ),
+          );
+  } else {
+    final ReussitePari? rejouee = reussiteConserveePourSelection(
+      capture: capture,
+      typePari: typePari,
+      numeros: selection,
+    );
+    if (rejouee != null) {
+      reussite = rejouee;
+      motifDistribution = null;
+    } else {
+      //   ★ Indisponibilité MOTIVÉE. On nomme la cause réelle : la provenance
+      //     de calibration conservée ne permet pas de reconstituer la table, ou
+      //     la distribution conservée ne porte pas la sélection jouée. On ne
+      //     publie NI la probabilité du conseil, NI une valeur approchée.
+      reussite = ReussitePari(
+        typePari: typePari,
+        numeros: selection,
+        probabilite: null,
+        definitionEvenement: definitionEvenementPourType(typePari),
+        motifIndisponibilite: MotifReussiteIndisponible.distributionIndisponible,
+      );
+      motifDistribution =
+          'sélection jouée différente de celle conservée à T0 : sa réussite '
+          'n\'est pas reconstituable depuis les grandeurs enregistrées '
+          '(calibration conservée : ${capture.origineCalibration})';
+    }
+  }
+
+  return DonneesAffichageProbabilites(
+    typePari: typePari,
+    reussite: reussite,
+    lignes: lignes,
+    placesPayees: capture.placesPayees > 0 ? capture.placesPayees : null,
+    motifDistribution: motifDistribution,
   );
+}
+
+/// Deux sélections sont-elles la MÊME ? L'ordre compte : pour `Tiercé Ordre`,
+/// une permutation est un autre pari.
+bool _memeSelection(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 double? _scoreCapture(CaptureProbabilitesT0 capture, String numero) {

@@ -2830,3 +2830,83 @@ produit.
 `[DÉCLARÉ]` **Aucune question d'arbitrage nouvelle n'est ouverte.** Aucun BLOC 3,
 aucun affichage adaptatif général, aucun zoom tactile, aucun agent IA
 indépendant, aucun audit approfondi de clôture n'a été entrepris.
+
+---
+
+## G.41 — CORRECTION DE L'ANOMALIE DE PROBABILITÉ GLOBALE (BLOC 1, §2)
+
+`[MESURÉ]` **Défaut fermé.** `donneesDepuisCaptureT0()` (`lib/widgets/ia/ligne_reussite_pari_ia.dart`,
+ex-lignes 685-710) construisait les `lignes` du panneau avec la sélection **demandée**
+(ticket réellement joué) mais publiait un `ReussitePari` portant
+`numeros: capture.selection` et `probabilite: capture.probabiliteReussiteComplete`.
+`CaptureProbabilitesT0` ne conserve **qu'une** probabilité de réussite complète, celle de
+la sélection capturée : sur un Tiercé joué 5-3-4 sous un conseil 1-2-3, la ligne
+« Réussite du pari » affichait donc la probabilité de **1-2-3** sous les numéros **5-3-4**.
+Deux affirmations incompatibles dans le même bloc.
+
+### Le correctif, et sa justification mathématique
+
+`[DÉMONTRÉ]` **Aucun moteur nouveau, aucune calibration nouvelle.** Le module de capture
+reçoit une fonction `reussiteConserveePourSelection({capture, typePari, numeros})` qui
+rejoue la réussite de la sélection **demandée** en appelant `reussiteCompleteDuPari` —
+le module déjà validé par Fable — avec :
+
+- la **distribution de victoire CONSERVÉE** : `ProbabiliteChevalT0.victoire`, c'est-à-dire
+  `p = softmax(β·S)` telle que publiée à T0, **sans recalage** (cf. `probabilitesParCheval`) ;
+- la **table de calibration CONSERVÉE**, reconstituée par `_tableConservee()` à partir de
+  `TableCalibrationDecisionnelle.livree()` — table du démarrage, donc constantes du dépôt,
+  identiques sur toutes les installations et à toutes les dates.
+
+`[MESURÉ]` **Aucune constante protégée n'est citée ni dupliquée** : `kParametresInitiaux` et
+`kOrigineCalibrationInitiale` ne sont **pas** écrites dans le fichier ; elles sont lues via
+`livree().parametres` et `livree().origine`. La garde R-13.1 reste donc intacte
+(`recalibration_dynamique.dart` n'est pas importé par `capture_probabilites_t0.dart`),
+et les gardes G.3 / G.4 de `test/e10_capture_probabilites_t0_test.dart` passent.
+
+`[DÉMONTRÉ]` **Trois cas, disjoints, dans `donneesDepuisCaptureT0` :**
+
+1. **même type ET même sélection** (comparaison ordonnée, `_memeSelection`) → les valeurs
+   **conservées** sont publiées **telles quelles**, sans aucun recalcul ;
+2. **type ou sélection différents** → rejeu par `reussiteConserveePourSelection` ;
+3. **rejeu impossible** (provenance `reestimee`, distribution vide, sélection non
+   exploitable) → `Non disponible` + **motif motivé**, jamais la valeur d'un autre ticket.
+
+`[DÉMONTRÉ]` **L'ordre est traité comme déterminant là où il l'est.** `reussiteCompleteDuPari`
+n'active `avecOrdre` que pour `Tiercé Ordre` (ligne 290 du module) ; la sélection est donc
+transmise **dans l'ordre reçu**, jamais triée, et `_memeSelection` compare **rang par rang**
+(une permutation est un autre pari).
+
+### Contre-épreuves
+
+`[MESURÉ]` `test/e10_capture_probabilites_t0_test.dart` — groupe F étendu de 22 à 40 tests :
+
+| Épreuve | Ce qu'elle mesure |
+|---|---|
+| **F.3** (complétée) | `d.reussite.numeros == ['5','3','4']` ; la probabilité publiée **n'est pas** `kReussiteTierce` (celle du conseil 1-2-3) ; elle vaut **exactement** la réussite du Tiercé 5-3-4 rejouée avec `kDist` et la table livrée (`closeTo`, `kTol = 1e-12`) |
+| **F.3** (témoin d'absence) | sélection 5-3-**9** (9 absent des 8 partants) → cheval 9 sans probabilité, réussite **indisponible** + motif : la valeur de 5-3-4 ne lui est **pas** prêtée |
+| **F.3bis** | sélection identique à la capture → `probabilite == capture.probabiliteReussiteComplete`, aucune réécriture |
+| **F.3ter** | changement de **type** (Tiercé → Couplé Gagnant) : la réussite du Tiercé n'est pas réutilisée ; égalité avec le Couplé 1-2 recalculé |
+| **F.3quater** | `Tiercé Ordre` 5-3-9 vs 9-3-5 : sélections conservées distinctes, aucune calibration d'événement complet → indisponibilité motivée dans les deux cas |
+| **F.3quinquies** | provenance `reestimee` + sélection différente → `Non disponible` + `motifDistribution` renseigné, **aucune valeur** publiée |
+| **F.3sexies** | `reussiteConserveePourSelection` : non-null sur `initiale_fable`, **null** sur `reestimee`, **null** sur sélection vide |
+
+`[MESURÉ]` Journal de preuve : `journaux/preuves_G41_anomalie_probabilite_globale_20261217_204242.log`
+— `flutter test` sur **4 suites** (`e10_capture_probabilites_t0`, `e10_mes_paris_ticket_disparu`,
+`e10_affichage_probabilites_modules`, `e10_affichage_probabilites_composant`) →
+**`+127` tests, `All tests passed!`**, code de sortie 0.
+
+`[MESURÉ]` `flutter analyze` : **0 erreur**. Reste **1 warning préexistant et sans rapport**
+(`unused_import` dans `test/e10_affichage_probabilites_composant_test.dart:25`), constaté
+**avant** ce correctif ; il est traité avec l'assainissement d'É12, non masqué ici.
+
+### Ce qui reste ouvert sur §2 (`[DÉCLARÉ]`, non fait, non revendiqué)
+
+1. `paris_detail_screen.dart` : le chemin « fiche persistée d'abord » n'est **pas encore**
+   ajouté. Aujourd'hui la ligne est construite **uniquement** `if (_course != null …)`
+   (ligne 858) ⇒ une course sortie du programme courant perd ses probabilités conservées.
+   Le patron correct existe déjà dans `mes_paris_screen.dart::_blocReussiteTicket`.
+2. La contre-épreuve « course disparue » côté `paris_detail_screen.dart` n'existe pas encore.
+
+`[DÉCLARÉ]` **Aucune autre modification.** Aucun `dart format`. Aucune assertion affaiblie,
+aucun test désactivé, aucune constante protégée touchée, aucun moteur créé. `V6` reste
+l'unique mécanisme d'apprentissage des 19 poids ; le chantier d'affichage clôturé n'est pas rouvert.

@@ -59,6 +59,7 @@ library;
 import '../../models/zt_models.dart';
 import 'decision_d4_course.dart' show ContexteD4, contexteD4PourCourse;
 import 'probabilites_par_cheval.dart' show DistributionParCheval, probabilitesParCheval;
+import 'raccordement_seuils_d4.dart' show ProbabilitesDecisionnelles;
 import 'reussite_pari_complet.dart'
     show ReussitePari, profondeurSelectionPourType, reussiteCompleteDuPari;
 import 'seuils_decisionnels_d4.dart'
@@ -352,5 +353,127 @@ CaptureProbabilitesT0? capturerProbabilitesT0({
     libelleGrandeurPartielle: reussite.libelleGrandeurPartielle,
     probabilitePartielle: reussite.probabilitePartielle,
     motifIndisponibilite: reussite.motifIndisponibilite?.name,
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  REUSSITE D'UNE SÉLECTION AUTRE QUE CELLE CONSERVÉE — SANS RECALAGE NOUVEAU
+// ═══════════════════════════════════════════════════════════════════════════
+//
+//  ── LE DÉFAUT QUE CETTE FONCTION FERME ────────────────────────────────────
+//
+//  `donneesDepuisCaptureT0` affichait les CHEVAUX du ticket réellement joué
+//  dans le panneau de détail, mais publiait la probabilité de réussite de la
+//  SÉLECTION CONSERVÉE (`capture.selection`). Sur un ticket Tiercé joué 5-3-9
+//  alors que le conseil IA était 1-2-3, la ligne « Réussite du pari » montrait
+//  donc la probabilité de 1-2-3 sous les numéros 5-3-9 : deux affirmations
+//  incompatibles dans le même bloc.
+//
+//  ── CE QUE CETTE FONCTION EST, ET N'EST PAS ──────────────────────────────
+//
+//  Elle rejoue la réussite de la sélection DEMANDÉE avec les grandeurs
+//  CONSERVÉES à T0 :
+//
+//    · la DISTRIBUTION DE VICTOIRE est exactement celle de la capture
+//      (`ProbabiliteChevalT0.victoire`), c'est-à-dire `p = softmax(β·S)` telle
+//      que publiée au moment de la décision — ces valeurs sont publiées sans
+//      recalage, cf. `probabilitesParCheval` ;
+//    · la TABLE DE CALIBRATION est celle DONT LA PROVENANCE est consignée
+//      (`origineCalibration`, `dateMesureCalibration`, `declencheurArme`).
+//
+//  Elle n'invente donc ni échelle, ni β, ni calibration : elle emploie
+//  `reussiteCompleteDuPari`, le module validé, exactement comme le fait
+//  `capturerProbabilitesT0`.
+//
+//  ⚠️ SI LA PROVENANCE N'EST PAS RECONSTITUABLE, ON NE DEVINE PAS.
+//     Seule l'origine `initiale_fable` est reconstituable sans ambiguïté : les
+//     paramètres livrés sont des CONSTANTES du dépôt (`kParametresInitiaux`),
+//     identiques pour toutes les installations. Une origine `reestimee`
+//     dépend, elle, de l'état de calibration propre à l'appareil au moment de
+//     la capture : la reconstituer avec la table d'aujourd'hui décrirait une
+//     décision qui n'a pas eu lieu (§10). Dans ce cas la fonction rend `null`,
+//     et l'appelant affiche une indisponibilité motivée.
+//
+//  ⚠️ L'ORDRE EST DÉTERMINANT POUR `Tiercé Ordre` : `reussiteCompleteDuPari`
+//     emploie `avecOrdre` pour ce seul type, et `probabilitesPourPari` calcule
+//     la probabilité de la permutation EXACTE. La sélection est donc transmise
+//     dans l'ordre reçu, jamais triée.
+//
+//  ⚠️ CE FICHIER N'IMPORTE TOUJOURS PAS `recalibration_dynamique.dart` (R-13.1) :
+//     `kParametresInitiaux` est ré-exporté par `seuils_decisionnels_d4.dart`,
+//     qui est le module de la TABLE. Les deux gardes structurelles
+//     (`test/e10_affichage_probabilites_modules_test.dart` G.1,
+//     `test/e10_capture_probabilites_t0_test.dart` G.3) restent vraies.
+ReussitePari? reussiteConserveePourSelection({
+  required CaptureProbabilitesT0 capture,
+  required String typePari,
+  required List<String> numeros,
+}) {
+  if (numeros.isEmpty) return null;
+
+  // ── ① La distribution de victoire CONSERVÉE ────────────────────────────
+  final Map<String, double> distribution = <String, double>{};
+  for (final ProbabiliteChevalT0 c in capture.probabilitesParCheval) {
+    final double? v = c.victoire;
+    if (v != null && v.isFinite && v > 0.0) {
+      distribution[c.numero] = v;
+    }
+  }
+  if (distribution.isEmpty) return null;
+
+  // ── ② La table de calibration, SI sa provenance est reconstituable ─────
+  final TableCalibrationDecisionnelle? table = _tableConservee(capture);
+  if (table == null) return null;
+
+  // ── ③ La réussite de la SÉLECTION DEMANDÉE, par le module validé ───────
+  return reussiteCompleteDuPari(
+    typePari: typePari,
+    probabilites: ProbabilitesDecisionnelles(
+      probabiliteSimpleGagnant: null,
+      probabiliteSimplePlace: null,
+      probabiliteCoupleGagnant: null,
+      probabiliteCouplePlace: null,
+      probabiliteTierce: null,
+      table: table,
+      numeroGagnant: null,
+      numeroPlace: null,
+      coupleGagnant: const <String>[],
+      couplePlace: const <String>[],
+      tierce: const <String>[],
+      distributionVictoire: distribution,
+    ),
+    numeros: numeros,
+  );
+}
+
+/// Reconstruit la table de calibration CONSERVÉE, ou rend `null`.
+///
+/// ⚠️ `null` est une RÉPONSE, pas un échec : il dit « la provenance conservée
+///    ne permet pas de reconstituer la table ». L'appelant en tire une
+///    indisponibilité motivée, jamais une valeur approchée.
+///
+/// ── COMMENT LA TABLE EST RECONSTITUÉE, SANS DEVINER ────────────────────────
+///
+///  `TableCalibrationDecisionnelle.livree()` est la table du DÉMARRAGE : ses
+///  paramètres sont les constantes livrées du dépôt (`kParametresInitiaux`,
+///  β = 0,0871, γ = 1,018, les sept recalages Platt du §8.2) et son origine est
+///  `kOrigineCalibrationInitiale`. Ces deux valeurs sont donc identiques sur
+///  TOUTES les installations et à TOUTES les dates : les relire n'est pas les
+///  réinventer.
+///
+///  ⚠️ On ne cite NI `kParametresInitiaux` NI `kOrigineCalibrationInitiale` en
+///     clair : ces constantes appartiennent au module de recalibration, et ce
+///     fichier ne doit pas l'importer (R-13.1, garde G.3). On lit la table
+///     livrée, et l'on compare l'origine conservée à LA SIENNE. Une origine
+///     `reestimee` ne lui est donc pas égale, et la fonction rend `null`.
+TableCalibrationDecisionnelle? _tableConservee(CaptureProbabilitesT0 capture) {
+  final TableCalibrationDecisionnelle livree =
+      TableCalibrationDecisionnelle.livree();
+  if (capture.origineCalibration != livree.origine) return null;
+  return TableCalibrationDecisionnelle(
+    parametres: livree.parametres,
+    origine: livree.origine,
+    dateMesure: capture.dateMesureCalibration,
+    declencheurArme: capture.declencheurArme ?? false,
   );
 }
