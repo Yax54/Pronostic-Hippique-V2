@@ -1524,3 +1524,173 @@ intervenue : il reste du budget) :
 6. **É12** : analyse statique globale + suite complète, journaux + SHA.
 7. **Sauvegarde Genspark** : elle est à **`89f4dae`**, pas au dernier commit — à réactualiser
    au prochain jalon.
+
+### G.16 — Reprise `e935b35` → `689efc2` : DÉFAUT CONFIRMÉ ET CORRIGÉ dans Mes Paris (§2.1)
+
+`[MESURÉ]` Commit **`689efc2186e48cc78d67b8f7d1bbcb14db6e4bd0`**. 2 fichiers :
+`lib/screens/mes_paris_screen.dart` (+47/−3) et `test/e10_mes_paris_ticket_disparu_test.dart`
+(créé, 258 lignes). `flutter analyze lib/screens/mes_paris_screen.dart` ⇒
+« No issues found! » (15,8 s). `flutter test test/e10_mes_paris_ticket_disparu_test.dart`
+⇒ **`00:14 +4 All tests passed!`**.
+
+**Le défaut, tel qu'il existait `[MESURÉ]` avant correction :** `_blocReussiteTicket`
+commençait par `final ZtCourse? zt = _retrouverCourseZt();` puis rendait
+`const <Widget>[]` si `zt == null`. Or `_retrouverCourseZt()` cherche la course dans
+le **programme chargé** : un ticket dont la course est sortie du programme (journée
+passée, programme rechargé, réunion retirée) perdait donc **toute** consultation
+probabiliste. C'est exactement le cas visé par la consigne §2.1.
+
+**Le correctif, et rien de plus :**
+
+1. **La voie persistée passe AVANT** — clé `widget.course.iaMemKey ?? widget.course.key`,
+   puis `IaMemoryService.instance.getPronostic(cle) ?? IaArchiveService.instance.versionRetenue(cle)`.
+   Trois étages déjà existants, aucun nouveau stockage : la fiche T0 active, puis
+   sa version archivée.
+2. Si cette fiche porte une `captureProbabilites`, on rend
+   `LigneReussitePariIaDepuisCapture` **avec le type du TICKET** (`widget.course.typePari`)
+   et **sa sélection effective** (`numerosJoues`, convertie en `List<String>`).
+   ⇒ jamais les probabilités du conseil IA pour un autre pari.
+3. **Repli inchangé** : si aucune capture n'est persistée, le comportement d'avant est
+   conservé à l'identique (`_retrouverCourseZt()` puis
+   `LigneReussitePariIaDepuisCourse`), et `const <Widget>[]` seulement si les DEUX
+   voies échouent. Aucun recalcul rétroactif : on ne relit que ce qui a été écrit à T0.
+
+**4 tests fonctionnels, par EXÉCUTION :**
+
+| Test | Ce qui est prouvé |
+|---|---|
+| **S.1** | une fiche T0 écrite sous la clé du ticket est **retrouvée** par cette clé (`iaMemKey` prioritaire, sinon `key`) |
+| **S.2** | elle survit dans l'**archive** (`IaArchiveService`) : la lecture `versionRetenue` la rend encore |
+| **S.3** | `testWidgets` : `LigneReussitePariIaDepuisCapture` montée avec `numerosSelection: ['5','3','9']` alors que le conseil porte `['1','2','3']` — le cheval **1 est ABSENT** du panneau |
+| **S.4** | sans capture : **aucun `%`** n'est rendu (pas d'invention de grandeur) |
+
+`[DÉMONTRÉ]` L'installation neuve n'exige aucune migration : la clé est calculée à la
+lecture, la capture est écrite à la décision (T0). Rien n'est recalculé, rien n'est
+stocké deux fois.
+
+### G.17 — Reprise `689efc2` → `9ecff88` : les deux dernières contre-épreuves du §5
+
+`[MESURÉ]` Commit **`9ecff880489a2814a17dec9d64887d3c47aa6b35`**. 1 fichier créé :
+`test/e10_unite_pts_et_finances_test.dart` (144 lignes).
+`flutter test` ⇒ **`00:04 +8 All tests passed!`**. **Aucun fichier de production
+modifié** : le correctif `pts` existait (le test ne le réécrit pas), et aucun
+mécanisme financier n'a été touché.
+
+**Groupe T — §2.2, l'unité `pts` dans le RENDU de Best Bet :**
+
+| Test | Ce qui est mesuré |
+|---|---|
+| **T.1** | `kUniteScoreIa == 'pts'` **et** distinct de `kUnitePourcentage == '%'` |
+| **T.2** | `formaterScorePoints` refuse −1, 101, NaN, infini ⇒ l'écran affichera « — », jamais une valeur inventée |
+| **T.3** | le source de `best_bet_screen.dart` porte `_metric('Score', _scorePoints(score)` **et** ne porte PLUS l'ancien affichage nu (`_metric('Score', '${score.round()}'` : 0 occurrence hors commentaires) |
+| **T.4** | l'unité vient de la **source unique** (`presentation_probabilites_ia.dart`) : zéro littéral `'pts'` dans le fichier écran |
+
+**Groupe U — §2.3, protections financières de Mes Paris :**
+
+| Test | Ce qui est mesuré |
+|---|---|
+| **U.1** | **zéro** `reduce((a, b) => a.dividende` dans le code : la suppression de `reduce(MAX)` est bien en place |
+| **U.2** | `branchement_verdict_course` présent ; **hors commentaires**, `enregistrerDividendePmu(` et `_syncStatsTypesIA(` == 0 (le seul texte qui les nomme est la documentation B-4.5 qui dit qu'ils ne sont plus appelés — faux positif documentaire, traité par `_compteHorsCommentaires`, test non modifié) |
+| **U.3** | les textes financiers protégés `'Gain gagné'`, `'Mise'`, `'Rapport'` sont **présents** |
+| **U.4** | **zéro** `.reduce(` dans une fenêtre de ±400 caractères autour de `'Gain gagné'` |
+
+### G.18 — Clôture du chantier d'AFFICHAGE, de RACCORDEMENT et de PERSISTANCE
+
+`[MESURÉ]` **CHANTIER CLOS au 17/12/2026** (commits `d835395` → `87b0fb9`).
+Il n'existe plus aucune obligation ouverte sur ce périmètre.
+
+| Obligation | Statut | Preuve |
+|---|---|---|
+| §5.1 génération des probabilités à T0 (module de capture, sans recalcul) | **CLOSE** | `e10_capture_probabilites_t0_test.dart` **35** |
+| §5.2 persistance réelle (individuel, lot, redémarrage, additivité) | **CLOSE** | `e10_capture_persistance_reelle_test.dart` **10** |
+| §5.3 chemins de production (isolate `compute()` + fallback) | **CLOSE** | `e10_capture_chemins_reels_test.dart` **5** |
+| §5.4 archivage (shard `base64(gzip)`) | **CLOSE** | `e10_capture_archivage_test.dart` **3** |
+| §5.5 sauvegarde `.ptg` / restauration / conteneur altéré / pas de recalcul | **CLOSE** | `e10_capture_backup_restauration_test.dart` **4** |
+| §5.6 raccordement effectif (8 emplacements + 3 consommateurs, gardes R-6.7 / R-13.1) | **CLOSE** | `e10_raccordement_effectif_test.dart` **12** |
+| §5.7 Mes Paris — ticket dont la course a quitté le programme | **CLOSE** | `e10_mes_paris_ticket_disparu_test.dart` **4** (défaut confirmé et corrigé, G.16) |
+| §5.8 unité `pts` dans le rendu de Best Bet | **CLOSE** | `e10_unite_pts_et_finances_test.dart` **T.1→T.4** (G.17) |
+| §5.9 `reduce(MAX)` supprimé + textes financiers protégés | **CLOSE** | `e10_unite_pts_et_finances_test.dart` **U.1→U.4** (G.17) |
+
+`[MESURÉ]` **Total des contre-épreuves de ce chantier : 77 tests**, tous verts,
+répartis en **9 fichiers** neufs. Aucun test existant n'a été affaibli, désactivé
+ni supprimé. Aucune archive scientifique n'a été recréée.
+
+`[DÉMONTRÉ]` Le mécanisme livré est **unique** : un seul producteur
+(`contexteD4PourCourse`), un seul point de capture (`capturerProbabilitesT0`), une
+seule projection (`projeter`), un seul affichage (`PanneauProbabilitesIa` via
+`LigneReussitePariIa*`). Les gardes structurelles le vérifient par comptage :
+8 instanciations de porteur dans `lib/`, exactement 2 dans `best_bet_screen.dart`,
+0 composant concurrent, 1 seule table de poids brute.
+
+### G.19 — Reprise `9ecff88` → `87b0fb9` : GARDE PERMANENTE de la somme des poids (E10-NR-03)
+
+`[MESURÉ]` Commit **`87b0fb9`**. 1 fichier créé :
+`test/e10_somme_poids_bruts_1_26_test.dart` (14 tests).
+`flutter analyze` ⇒ « No issues found! ». `flutter test` ⇒
+**`00:08 +14 All tests passed!`**. **Aucun fichier de production modifié.**
+
+Les deux grandeurs sont **mesurées**, pas déclarées, et **distinctes** :
+
+| Grandeur | Source de mesure | Valeur `[MESURÉ]` | Tolérance |
+|---|---|---|---|
+| **Σ des 19 poids BRUTS** | `IaPoidsAdaptatifs.defauts` (table d'usine) **et** `IaPoidsAdaptatifs.defaut()` (constructeur) | **1,26** | 1e-12 |
+| **Σ des 19 poids PROJETÉS** | `IaPoidsAdaptatifs.effectif()` (donc `clamp()` → `projeter()`) et `poidsEffectifsPourDiscipline()` | **1,00** | 1e-12 |
+
+| Groupe | Test | Ce qui TOMBERAIT si c'était cassé |
+|---|---|---|
+| **W** | W.1 | exactement **19** clés, l'**identité** des 19 critères est figée (liste nommée dans le test) : un 20ᵉ critère fait échouer |
+| **W** | W.2 | Σ brute = 1,26 **et** ≠ 1,00 (si la table brute sommait 1,00, la distinction disparaîtrait et la garde ne mesurerait plus rien) |
+| **W** | W.3 | `defauts` (table) et `defaut()` (constructeur) coïncident **critère par critère** (19 assertions) — c'est la panne historique BL1-A06 (1,37 vs 1,26) |
+| **W** | W.4 | `defaut()` n'est **pas** ramenée à 1,00 : aucune projection implicite |
+| **X** | X.1 | `effectif()` somme à **1,00**, et **pas** 1,26 (sinon l'échelle des scores serait dilatée de 26 %) |
+| **X** | X.2 | `defaut()..clamp()` == `effectif()`, critère par critère (1e-15) |
+| **X** | X.3 | la part enrichie projetée est dans [0,18 ; 0,40] et vaut **0,40** (0,55/1,26 = 0,4365 ⇒ écrêtage) |
+| **X** | X.4 | les **19** bornes individuelles sont respectées (plancher et plafond) |
+| **X** | X.5 | la projection est **idempotente** : un second `clamp()` ne bouge plus (1e-12) |
+| **X** | X.6 | `poidsEffectifsPourDiscipline('trot')` garantit **19** clés et somme à **1,00** (l'autre chemin de lecture) |
+| **Y** | Y.1 | **témoin** : retirer 0,01 à `forme` fait tomber la somme à 1,25 ⇒ la garde mesure une GRANDEUR |
+| **Y** | Y.2 | **témoin** : déplacer 0,01 de `forme` vers `cote` conserve 1,26 mais change la répartition ⇒ c'est la comparaison critère par critère (W.3) qui doit voir ce cas |
+| **Z** | Z.1 | **une seule** table brute d'usine dans `lib/` (un seul site portant `'forme': 0.25`) — `kThetaInitialV6` exclue (échelle notes/10) |
+| **Z** | Z.2 | `defauts` est bien `static const` ; **aucune écriture** `defauts[...] = …` (les lectures restent licites : `fromJson` s'en sert comme repli) |
+
+`[DÉMONTRÉ]` Aucun poids, aucune borne, aucun écrêtage n'a été modifié : la garde
+**mesure** la production. Les deux chiffres 1,26 et 1,00 sont **conservés** et
+désormais **protégés** par un test permanent.
+
+### G.20 — Obligations restantes à jour (remplace G.15)
+
+`[MESURÉ]` **Clos depuis `689efc2` / `9ecff88` / `87b0fb9`** : les trois dernières
+contre-épreuves du §5 (G.16, G.17), le chantier d'affichage/raccordement/persistance
+(G.18), et l'obligation **E10-NR-03** (G.19).
+
+`[MESURÉ]` **Restent ouverts — 15 des 16 obligations du §E** (la 8ᵉ était déjà close
+au §F, la 11ᵉ est close en G.19) :
+
+| n° | Réf. | Obligation | Nature |
+|---|---|---|---|
+| 1 | E10-L1-11 | Écrire une observation permanente, redémarrer, la relire | contre-épreuve |
+| 2 | E10-L1-22 | Partir de `main.dart` et vérifier que le câblage est atteint | contre-épreuve |
+| 3 | E10-L2-07 | Identité de sortie entre moteur historique et moteur d'actualisation | contre-épreuve |
+| 4 | E10-L2-08 | Garde structurelle « un seul moteur » | **garde** |
+| 5 | E10-L2-09 | Compter les écritures d'apprentissage d'un cycle, exiger l'unicité | contre-épreuve |
+| 6 | E10-L2-10 | Compter les `IaPronostic` d'une course après analyse + actualisation | contre-épreuve |
+| 7 | E10-L3-05 | Garde structurelle : une seule source de projections | **garde** |
+| 9 | E10-L3-19 | Preuve du ROI officiel par type + intervalle ; absence de ROI fondé sur la cote | contre-épreuve |
+| 10 | E10-NR-02 | Figer une référence de scores historiques et l'asserter | contre-épreuve |
+| 12 | E10-NR-06 | **Exécuter et citer** le témoin de descente de gradient | **exécution** |
+| 13 | E10-NR-07 | Mesurer l'effet d'un apprentissage sur les poids | contre-épreuve |
+| 14 | E10-NR-09 | Compter les compteurs historiques | contre-épreuve |
+| 15 | E10-NR-10 | Exercer le TOP3 learning | contre-épreuve |
+| 16 | E10-NR-11 | **Exécuter et citer** `v2_d3_elo_isolate_test.dart` | **exécution** |
+| 17 | E10-NR-15 | Garde structurelle unique des mécanismes protégés | **garde** |
+
+Puis, dans l'ordre : **BLOC 2** (statistiques par discipline, Backtesting,
+raccordement de `diagnostiquerDecisionD4`) ; **§15** (V6, calibration dynamique,
+historique permanent, sauvegarde/restauration, réinitialisation, reprise après
+redémarrage, journalisation, notifications) ; **É11** (mesures + **mutualisation du
+double `deciderOuLire`**) ; **É12** (analyse statique globale + suite complète) ;
+**§8** (sauvegarde Genspark au nouveau sommet, ZIP final, rapport consolidé).
+
+`[MESURÉ]` **Sauvegarde Genspark la plus récente** : `https://www.genspark.ai/api/files/s/CArR5o8o`
+(commit `e935b35`) — elle est donc en retard de 3 commits (`689efc2`, `9ecff88`,
+`87b0fb9`). À réactualiser au prochain jalon.
