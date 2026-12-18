@@ -163,6 +163,27 @@ DecisionCourse deciderOuLire({
   final DecisionCourse? lue = lireDecisionPersistee(course);
   if (lue != null) return lue;
 
+  // ★ §6 — LA CALIBRATION PERSISTÉE EST RÉELLEMENT SERVIE EN PRODUCTION.
+  //
+  //   DÉFAUT MESURÉ : `magasin` était un paramètre FACULTATIF fourni par AUCUN
+  //   appelant de production (`grep -rn "magasin:" lib/` → 0 site). Chacun des
+  //   12 appels de `deciderOuLire` le laissait donc `null`, et
+  //   `servirTableDecisionnelle` rendait TOUJOURS « aucun magasin : table
+  //   livrée de Fable ». Une calibration dûment réestimée et persistée par
+  //   `executerRecalibration` n'aurait JAMAIS pu être servie.
+  //
+  //   La restauration est SYNCHRONE (`MagasinCalibration.restaurer()` lit un
+  //   `SharedPreferences` déjà chargé par `IaMemoryService` au démarrage), donc
+  //   elle ne peut pas bloquer un chemin de décision. Un magasin fourni
+  //   EXPLICITEMENT par l'appelant reste prioritaire : le test et le
+  //   laboratoire gardent la main.
+  //
+  //   ⚠️ La servie applique déjà ses propres gardes : objet périmé pour les
+  //      pondérations courantes ⇒ table livrée ; objet illisible ⇒ table
+  //      livrée. Ce raccordement n'ajoute AUCUNE règle de calibration.
+  final MagasinCalibration? magasinEmploye =
+      magasin ?? IaMemoryService.instance.magasinCalibrationEffectif();
+
   final List<ZtPartant> sorted = scores ?? course.partantsParRangIA;
   // ⚠️ Un classement VIDE n'est pas un cas de décision : c'est une course
   //    dont aucun partant n'est classable. On rend l'abstention explicite de
@@ -189,7 +210,7 @@ DecisionCourse deciderOuLire({
     score4: sorted.length >= 4 ? sorted[3].scoreIA : null,
     coteTop: sorted.first.coteDecimale,
     table: table,
-    magasin: magasin,
+    magasin: magasinEmploye,
     theta: theta,
     seuilsActifs: seuilsActifs,
   );

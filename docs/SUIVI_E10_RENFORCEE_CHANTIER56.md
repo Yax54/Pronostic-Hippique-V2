@@ -3478,3 +3478,52 @@ L'assertion a été **redirigée vers le bon fichier** et **renforcée** (elle v
 référence temporelle, aucun mécanisme protégé n'a été modifié. PC-19 n'a pas été rouvert. Aucun
 moteur créé, aucune source concurrente, aucun second chemin de calcul. Aucun `dart format`. Aucun
 test supprimé, aucune assertion affaiblie. Le BLOC 3 n'est pas commencé.
+
+---
+
+## G.49 — §6 RECALIBRATION DYNAMIQUE : RACCORDEMENT OPÉRATIONNEL
+
+**Statut : §6 CLOS côté raccordement.** Le défaut mesuré est fermé, et la
+démonstration exigée par le mandat (« la calibration réestimée est réellement
+utilisée par les consommateurs concernés ») est établie de bout en bout.
+
+### 1. Défaut mesuré avant intervention
+
+| Mesure | Résultat | Lecture |
+|---|---|---|
+| `grep -rn "recalibrer(" lib/` | **1** occurrence, sa définition | aucun consommateur de production |
+| sites de production fournissant `magasin:` | **0** | `servirTableDecisionnelle` rendait TOUJOURS `'aucun magasin : table livrée de Fable'` |
+| en-tête de `recalibration_dynamique_store.dart` | « Aucun moteur, aucun écran, aucun seuil ne lit ces paramètres aujourd'hui » | l'absence était **documentée par le module lui-même** |
+
+Conséquence : une calibration dûment calculée **et** dûment persistée n'aurait
+jamais pu être servie. `R-4.7`, `R-8.1`, `R-9.2` mesuraient chacun leur étage ;
+**aucun ne mesurait le raccordement des étages entre eux**. C'est ce trou que
+§6 ferme.
+
+### 2. Correction effective
+
+- **`lib/services/service_recalibration_dynamique.dart` (créé)** — `executerRecalibration({courses, ponderations, magasin, maintenant})` → `BilanRecalibration`, en 5 étapes : ① restauration **publiée** (absent / restauré / illisible), ② `recalibrer()` délégué **tel quel**, ③ déclencheur `declencheurArme` du module validé, ④ `enregistrer()` qui refuse l'incohérent, ⑤ journalisation. Aucune formule réécrite, aucune horloge, aucun seuil local.
+- **`IaMemoryService.preparerMagasinCalibration()` / `magasinCalibrationEffectif()`** — accès **synchrone** au magasin de production, préparé une fois dans `init()` après `_load()`, idempotent. Volontairement inerte (`null`) avant préparation : pas d'entrée/sortie déguisée sur le chemin chaud.
+- **`deciderOuLire`** — `magasin ?? IaMemoryService.instance.magasinCalibrationEffectif()`, puis `magasin: magasinEmploye`. Le magasin explicite de l'appelant reste **prioritaire**.
+
+### 3. Contre-épreuves (`test/e10_g49_recalibration_raccordement_operationnel_test.dart`, **19 tests, `+19: All tests passed!`**)
+
+- **A** plancher : 1 999 courses ⇒ refus **motivé**, rien persisté, état antérieur intact ; 2 400 ⇒ le plancher n'est plus le motif. Le plancher est celui du module partagé (`kEffectifMinimalRecalibration == 2000`), pas un second chiffre.
+- **B** déclencheur : armé ⇒ persisté, origine `reestimee`, journal `recalibration_acceptee` ; non armé ⇒ **non persisté**, journal `recalibration_non_armee`, dernier état valide en place. Aucun seuil de substitution (garde par expression régulière sur les déclarations `const *euil* =`), aucun `Random`, aucun `sqrt`, aucun `DateTime.now()`.
+- **C** persistance : relecture à l'identique (date, origine, empreinte, β, γ, bornes), **non périmé** pour les pondérations employées, **périmé dès +1e-6** sur un seul poids ; provenance lisible dans le journal (β, γ, ARMÉ).
+- **D** dernier état valide : contenu illisible **dit** et **jamais servi** (mesuré avant toute écriture) ; refus ultérieur ne coûte pas l'état valide (β identique après).
+- **E ★** démonstration de bout en bout : **avant** → `servirTableDecisionnelle` rend la table de Fable (`motif = 'aucune calibration persistée…'`) ; **après** → elle rend la table **réestimée** (`estReestimee == true`, `origine == reestimee`, β **différent** de 0.0871, `motif == null`), et `contexteD4PourCourse` — le contexte **réellement** transmis à `cascadeRecommandation` — porte cette table, sa provenance nommant l'origine réestimée et ne contenant plus « aucun magasin ». `magasinCalibrationEffectif()` est `null` avant préparation, non-null et **identique** après (idempotence).
+- **F** gardes : le service ne touche ni `ia_pronostic_engine`, ni `IaPoidsAdaptatifs`, ni TOP3, ni `analyseJourneeComplete` ; aucun écran ni widget ne déclenche `executerRecalibration` ; `kParametresInitiaux` (β 0.0871, γ 1.018) et `kEffectifMinimalRecalibration` intacts ; `servirTableDecisionnelle` **non doublée** (1 seule définition), le service ne construit jamais de `TableCalibrationDecisionnelle`.
+
+### 4. Anomalie de garde trouvée et corrigée à la cause (R-13.1)
+
+Première mesure : `test/services/recalibration_dynamique_test.dart` → `+40`, **verte**. Or c'était une **fausse sécurité** : la garde excluait de sa mesure tout fichier dont le chemin se **termine** par `recalibration_dynamique.dart`. Mon service, nommé `service_recalibration_dynamique.dart`, était donc **invisible** pour elle — et toute une famille de noms le restait.
+
+Correction : l'exclusion devient une **égalité de chemin exact** (`lib/services/recherche/recalibration_dynamique.dart`), la liste attendue passe de 4 à **5** entrées motivées, et deux **témoins de non-aveuglement** vérifient que les deux pièges de nom sont réellement vus. Garde ④ ajoutée : aucun écran, aucun widget n'atteint l'exécuteur. **`+40` après correction** — la garde voit maintenant ce qu'elle prétendait voir.
+
+### 5. Portée honnête de ce qui est fait, et de ce qui ne l'est pas
+
+`[MESURÉ]` Le raccordement est effectif : la réestimation est servie en aval dès lors qu'elle satisfait plancher + déclencheur + cohérence.
+`[MESURÉ]` Aucun mécanisme protégé n'est touché ; aucune formule n'est réécrite ; aucune décision n'est prise par ce service.
+`[DÉCLARÉ]` **`executerRecalibration` n'a pas encore d'appelant périodique en production.** Le raccordement *de lecture* est fait ; le **déclenchement** (qui décide, et quand, de lancer la réestimation) reste à câbler. Le §6 n'est donc clos que sur le volet « la réestimation est réellement utilisée » — le volet « la réestimation est réellement déclenchée » est à traiter aux obligations §15 / cadence.
+`[NON FAIT]` Les autres obligations §15 (état V6, historique permanent, sauvegarde/restauration, réinitialisation avec `kClePrefsCalibration` dans `BackupService._toutesLesCles`, reprise après redémarrage, notifications), É11 (performances + mutualisation des deux `deciderOuLire` de `conseils_screen.dart`), É12 (analyze global, suite globale, compilation Android), et la clôture §10.

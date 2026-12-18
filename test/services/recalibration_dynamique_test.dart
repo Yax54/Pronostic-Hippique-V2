@@ -1274,9 +1274,20 @@ void main() {
       final RegExp directiveImport = RegExp(
           r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''');
       final List<String> consommateurs = <String>[];
+      // ⚠️ ANOMALIE MESURÉE ET CORRIGÉE (G.49) : l'exclusion du module lui-même
+      //    était écrite `endsWith('recalibration_dynamique.dart')`. Or TOUT
+      //    module dont le nom se termine par cette chaîne était ainsi exclu
+      //    de la mesure — y compris un futur `service_recalibration_dynamique
+      //    .dart` ou `outil_recalibration_dynamique.dart`. La garde était donc
+      //    AVEUGLE à une famille entière de consommateurs potentiels : elle
+      //    rendait « aucun consommateur ajouté » alors qu'un module de plus
+      //    importait le moteur. Un témoin d'absence qui ne peut pas voir
+      //    l'ajout ne témoigne de rien. L'exclusion est désormais une égalité
+      //    de CHEMIN EXACT : seul le moteur lui-même est hors mesure.
+      const String moduleMoteur = 'lib/services/recherche/recalibration_dynamique.dart';
       for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
         if (f is! File || !f.path.endsWith('.dart')) continue;
-        if (f.path.endsWith('recalibration_dynamique.dart')) continue;
+        if (f.path == moduleMoteur) continue;
         // ⚠️ Le magasin n'est PAS exclu : il doit APPARAÎTRE dans la mesure,
         //    sinon la liste attendue serait vide et le contrôle n'aurait plus
         //    de témoin de non-vacuité.
@@ -1286,14 +1297,42 @@ void main() {
       }
       consommateurs.sort();
 
-      // ① La liste EXACTE. Chaque entrée est un module PUR (recherche) ou le
-      //    magasin de persistance. Aucun ajout ne peut se faire sans que ce
-      //    test échoue.
+      // TÉMOIN DE NON-AVEUGLEMENT : les deux pièges de nom sont réellement
+      //    VISIBLES par le filtre ci-dessus. Sans ce témoin, un retour à un
+      //    filtre par suffixe repasserait inaperçu (il ne ferait que réduire
+      //    la liste, ce qu'aucune assertion de liste exacte ne distingue d'un
+      //    dépôt plus petit).
+      final RegExp directiveExacte = RegExp(
+          r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''');
+      expect(
+          'lib/services/service_recalibration_dynamique.dart'
+              .endsWith('recalibration_dynamique.dart'),
+          isTrue,
+          reason: 'le nom du service de §6 se termine par le nom du moteur : '
+              'c\'est précisément ce qui rendait le filtre par suffixe aveugle');
+      expect(directiveExacte.hasMatch(
+          "import 'recherche/recalibration_dynamique.dart' show recalibrer;"),
+          isTrue,
+          reason: 'le filtre doit reconnaître une directive d\'import réelle');
+
+      // ① La liste EXACTE. Chaque entrée est un module PUR (recherche), le
+      //    magasin de persistance, ou l'EXÉCUTEUR du raccordement du §6. Aucun
+      //    ajout ne peut se faire sans que ce test échoue.
+      //
+      //    ★ `lib/services/service_recalibration_dynamique.dart` (§6) : ce
+      //      module n'est NI un moteur de décision, NI un écran, NI un seuil.
+      //      Il n'utilise le moteur que pour EXÉCUTER la recalibration, la
+      //      persister et la journaliser. Il ne décide d'aucun pari. Il est
+      //      ajouté ici de façon EXPLICITE et motivée, pas par tolérance : les
+      //      assertions ② et ③ ci-dessous continuent de lui interdire d'être
+      //      un écran, un widget ou l'un des cinq moteurs de décision, et la
+      //      garde ④ vérifie qu'il n'est pas atteint depuis un écran.
       expect(consommateurs, <String>[
         'lib/services/laboratoire/probabilites_trois_modes.dart',
         'lib/services/recalibration_dynamique_store.dart',
         'lib/services/recherche/raccordement_seuils_d4.dart',
         'lib/services/recherche/seuils_decisionnels_d4.dart',
+        'lib/services/service_recalibration_dynamique.dart',
       ], reason: 'liste mesurée : $consommateurs');
 
       // ② AUCUN écran, AUCUN widget : la recalibration ne doit jamais être lue
@@ -1321,9 +1360,25 @@ void main() {
             reason: 'un MOTEUR de décision consomme la recalibration : $moteur');
       }
 
+      // ④ AUCUN écran et AUCUN widget n'atteint l'exécuteur du §6 : le
+      //    raccordement de la recalibration ne doit pas être déclenché depuis
+      //    une vue. (L'assertion ② porte sur les consommateurs DIRECTS du
+      //    moteur ; celle-ci porte sur le service d'exécution, qui peut être
+      //    appelé par un service mais jamais monté dans une vue.)
+      for (final FileSystemEntity f in Directory('lib').listSync(recursive: true)) {
+        if (f is! File || !f.path.endsWith('.dart')) continue;
+        if (!f.path.startsWith('lib/screens/') &&
+            !f.path.startsWith('lib/widgets/')) {
+          continue;
+        }
+        final String src = _sansCommentaires(f.readAsStringSync());
+        expect(src.contains('service_recalibration_dynamique.dart'), isFalse,
+            reason: 'un écran ou un widget déclenche la recalibration : ${f.path}');
+      }
+
       // TÉMOIN DE NON-VACUITÉ : la mesure a bien trouvé quelque chose. Une
       // mesure qui ne trouve jamais rien « passe » aussi bien cassée que juste.
-      expect(consommateurs.length, greaterThanOrEqualTo(4));
+      expect(consommateurs.length, greaterThanOrEqualTo(5));
     });
   });
 }

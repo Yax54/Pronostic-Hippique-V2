@@ -88,6 +88,10 @@ import 'ia_archive_service.dart'
 //   dart:io, flutter/foundation, shared_preferences et ../utils/date_utils) :
 //   aucun cycle d'import n'est créé.
 import 'arrivee_officielle_service.dart';
+// ★ §6 — LE MAGASIN DE CALIBRATION, pour que la calibration réestimée soit
+//   RÉELLEMENT servie aux 12 chemins de décision de production. Sans cet
+//   import, `servirTableDecisionnelle` rendait toujours la table livrée.
+import 'recalibration_dynamique_store.dart' show MagasinCalibration;
 // ★ FINALISATION A6 : décision d'arrivée issue des rapports PMU, partagée par
 //   P1 (`analyseJourneeComplete`) et P2 (`fetchArriveeDirecte`) de ce fichier,
 //   ainsi que par P4 (`data_refresh_service`) et P5 (`alert_service`).
@@ -1328,6 +1332,50 @@ class IaMemoryService extends ChangeNotifier {
   }
   /// Seuils de confiance adaptatifs courants
   SeuilsConfianceAdaptatifs get seuilsConfiance => _seuils;
+
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ §6 — LE MAGASIN DE CALIBRATION, ACCESSIBLE SANS I/O À L'APPEL
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  DÉFAUT MESURÉ
+  //  ─────────────
+  //  `servirTableDecisionnelle` accepte un `MagasinCalibration?` FACULTATIF.
+  //  Aucun appelant de production ne le fournissait (`grep -rn "magasin:" lib/`
+  //  → 0 site hors définitions) : la chaîne rendait donc TOUJOURS
+  //  « aucun magasin : table livrée de Fable », et une calibration réestimée
+  //  n'aurait jamais pu être servie.
+  //
+  //  POURQUOI ICI, ET POURQUOI SYNCHRONE
+  //  ───────────────────────────────────
+  //  · `IaMemoryService` est le SEUL service déjà chargé au démarrage et déjà
+  //    lu par tous les chemins de décision (`seuilsConfiance` ci-dessus).
+  //    Créer un second singleton de calibration aurait dupliqué l'état.
+  //  · La restauration est SYNCHRONE : `MagasinCalibration.restaurer()` lit
+  //    `SharedPreferences`, dont le cache est déjà peuplé par `_load()`.
+  //    Aucun `await` n'est donc ajouté sur le chemin de décision.
+  //  · `null` est rendu tant que la préparation n'a pas eu lieu : les
+  //    appelants retombent alors sur le comportement d'avant (table livrée),
+  //    ce qui est SÛR et n'invente rien.
+  //
+  //  ⚠️ Ce magasin ne sert QUE la table de calibration du laboratoire D4. Il
+  //     ne touche ni les 19 poids, ni V6, ni le TOP3 Learning, ni un seuil.
+  MagasinCalibration? _magasinCalibration;
+
+  /// Prépare le magasin, une fois `SharedPreferences` disponible.
+  ///
+  /// ⚠️ Appelée au démarrage (`initialiser()` de ce service), jamais sur un
+  ///    chemin de décision : l'écriture disque n'a pas sa place là.
+  Future<void> preparerMagasinCalibration() async {
+    if (_magasinCalibration != null) return;
+    _magasinCalibration = await MagasinCalibration.ouvrir();
+  }
+
+  /// Le magasin de calibration effectif, ou `null` s'il n'est pas préparé.
+  ///
+  /// ⚠️ Rend `null` plutôt que d'ouvrir le magasin à la volée : ouvrir
+  ///    supposerait un `await` déguisé, donc une I/O sur un chemin de décision.
+  MagasinCalibration? magasinCalibrationEffectif() => _magasinCalibration;
+
   List<IaPronostic>       get pronosticsAvecResultat =>
       _pronostics.where((p) => p.resultatsReels).toList();
 
@@ -1524,6 +1572,11 @@ class IaMemoryService extends ChangeNotifier {
 
   static Future<void> init() async {
     await _instance._load();
+    // ★ §6 — le magasin de calibration est préparé APRÈS `_load()`, donc
+    //   `SharedPreferences` est déjà ouvert. Aucune I/O n'est ainsi ajoutée
+    //   sur un chemin de décision : `magasinCalibrationEffectif()` est un
+    //   simple accès mémoire.
+    await _instance.preparerMagasinCalibration();
     // ★ v10.75b : s'enregistrer dans le shim pour que QuasiGrosParisService
     // puisse accéder aux arrivées PMU sans dépendance circulaire
     IaMemoryPronosticsAccessor.register(() => _instance._pronostics);
