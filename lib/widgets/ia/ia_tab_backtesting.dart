@@ -395,6 +395,28 @@ class _IaTabBacktestingState extends State<IaTabBacktesting> {
                             const Icon(Icons.touch_app,
                                 color: Colors.white24, size: 14),
                           ]),
+                          // ★ BLOC 2 / §5.2 — L'INCERTITUDE EST PUBLIÉE, PAS
+                          //   SEULEMENT CALCULÉE.
+                          //
+                          //   « 32 % » sur 8 paris déterminés et « 32 % » sur
+                          //   400 s'affichaient à l'identique. La ligne
+                          //   ci-dessous donne l'intervalle de Wilson à 95 %,
+                          //   ou dit EXPLICITEMENT que le taux n'est pas
+                          //   interprétable. Elle ne modifie aucun chiffre
+                          //   au-dessus : elle en précise la portée.
+                          if (item.r.nbDetermines > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                item.r.libelleTauxAvecIncertitude,
+                                style: TextStyle(
+                                  color: item.r.tauxNonInterpretable
+                                      ? Colors.orangeAccent
+                                      : Colors.white38,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),

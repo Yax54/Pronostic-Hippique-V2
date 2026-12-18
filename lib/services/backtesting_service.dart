@@ -15,10 +15,20 @@
 import 'package:flutter/foundation.dart';
 import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import '../utils/intervalle_wilson.dart';
 import 'finance_simulateur_officiel.dart';
 import 'ia_memory_service.dart';
 // ★ PC-19 — la matrice commune `3 modes × 4 références`.
 import 'laboratoire/agenceur_cohorte_pc19.dart';
+
+/// ★ §5.2 — EFFECTIF MINIMAL POUR QU'UN TAUX DE RÉUSSITE SOIT INTERPRÉTABLE
+/// COMME UNE FRÉQUENCE.
+///
+/// ⚠️ Cette constante ne modifie AUCUNE décision : ni mise, ni seuil D4, ni
+///    apprentissage. Elle ne gouverne que la PUBLICATION d'un taux dans le
+///    backtesting — en dessous, le taux reste affiché mais son caractère non
+///    interprétable est DIT, avec ses bornes théoriques.
+const int kEffectifMinimalBacktest = 30;
 
 // ─── Résultat d'une course simulée ───────────────────────────────────────────
 class BacktestCourse {
@@ -171,6 +181,80 @@ class BacktestResult {
   /// strictement sous le seuil. C'est un choix du filtre, pas une lacune.
   final int nbExclusSousSeuil;
 
+  // ══════════════════════════════════════════════════════════════════════════
+  //  ★ §5.2 — SÉPARATION CHRONOLOGIQUE EXPLICITE ET INCERTITUDE MESURÉE
+  // ══════════════════════════════════════════════════════════════════════════
+  //
+  //  CE QUI MANQUAIT, ET POURQUOI C'EST UN DÉFAUT
+  //  ────────────────────────────────────────────
+  //  · La cohorte était rendue par ses seules bornes `cohorteDu`/`cohorteAu`.
+  //    Deux courses à la même date ne sont pas ordonnées : la démonstration
+  //    « le passé ne contient aucune information du futur » exige de dire
+  //    QUELLE course a servi de coupure, et combien de courses sont de part
+  //    et d'autre. Sans cela, l'ordre chronologique restait une propriété du
+  //    code, invérifiable depuis le résultat.
+  //  · Les taux étaient publiés PONCTUELS. « 32 % sur 25 paris » et « 32 %
+  //    sur 400 paris » s'affichaient de la même façon : l'incertitude
+  //    d'échantillonnage n'était ni mesurée ni publiable, alors que
+  //    `intervalleWilson` existait déjà dans `lib/utils/intervalle_wilson.dart`
+  //    et n'était appelé par aucun backtesting.
+
+  /// ★ §5.2 — DATE DE COUPURE CHRONOLOGIQUE : la date MÉDIANE des courses
+  /// effectivement retenues, ou `null` si l'échantillon est vide.
+  ///
+  /// ⚠️ Ce n'est PAS une date de décision ni une frontière de stratégie : c'est
+  ///    la borne qui rend l'ordre VÉRIFIABLE. Tout ce qui est strictement
+  ///    antérieur est `anterieures`, tout ce qui est postérieur ou égal est
+  ///    `posterieures`.
+  final DateTime? dateCoupure;
+
+  /// Nombre de courses STRICTEMENT antérieures à [dateCoupure].
+  final int nbCoursesAnterieures;
+
+  /// Nombre de courses à [dateCoupure] ou après.
+  final int nbCoursesPosterieures;
+
+  /// ★ §5.2 — INTERVALLE DE WILSON À 95 % DU TAUX DE RÉUSSITE.
+  ///
+  /// Calculé sur les paris **déterminés** (les seuls dont le sort est établi),
+  /// par la fonction canonique `intervalleWilson`, jamais par une seconde
+  /// formule. `null` quand aucun pari n'est déterminé : un intervalle sur zéro
+  /// observation est une invention.
+  IntervalleProportion? get intervalleTauxReussite => intervalleWilson(
+        nbGagnes,
+        nbDetermines,
+      );
+
+  /// Vrai si l'échantillon déterminé est trop petit pour qu'un taux soit
+  /// interprétable comme une fréquence de réussite.
+  ///
+  /// ⚠️ Ce seuil ne gouverne que la PUBLICATION, jamais une décision : il ne
+  ///    touche ni la mise, ni les seuils D4, ni l'apprentissage.
+  bool get tauxNonInterpretable => nbDetermines < kEffectifMinimalBacktest;
+
+  /// Libellé du taux, avec son incertitude, ou son refus explicite.
+  ///
+  /// ⚠️ Trois états distincts, jamais confondus : « pas de pari déterminé »,
+  ///    « effectif trop faible », « taux publié avec son intervalle ».
+  String get libelleTauxAvecIncertitude {
+    if (nbDetermines == 0) {
+      return 'aucun pari déterminé : aucun taux';
+    }
+    final IntervalleProportion? ic = intervalleTauxReussite;
+    if (ic == null) return 'aucun pari déterminé : aucun taux';
+    final String pct = '${tauxReussite.toStringAsFixed(1)} %';
+    if (tauxNonInterpretable) {
+      return '$pct sur $nbDetermines pari(s) déterminé(s) — effectif sous '
+          '$kEffectifMinimalBacktest : taux NON INTERPRÉTABLE comme une '
+          'fréquence de réussite (IC 95 % théorique '
+          '${(ic.bas * 100).toStringAsFixed(1)}–'
+          '${(ic.haut * 100).toStringAsFixed(1)} %)';
+    }
+    return '$pct sur $nbDetermines pari(s) déterminé(s), '
+        'IC 95 % ${(ic.bas * 100).toStringAsFixed(1)}–'
+        '${(ic.haut * 100).toStringAsFixed(1)} %';
+  }
+
   const BacktestResult({
     required this.courses,
     required this.miseTotal,
@@ -202,6 +286,9 @@ class BacktestResult {
     this.nbExclusSousSeuil = 0, // ★ §7
     this.cohorteDu, // ★ §7
     this.cohorteAu, // ★ §7
+    this.dateCoupure, // ★ §5.2
+    this.nbCoursesAnterieures = 0, // ★ §5.2
+    this.nbCoursesPosterieures = 0, // ★ §5.2
   });
 
   bool get estRentable => gainNet > 0;
@@ -505,6 +592,30 @@ class BacktestingService {
         parHippodrome: {},
         parTypePari: {},
       );
+    }
+
+    // ★ §5.2 — SÉPARATION CHRONOLOGIQUE, MESURÉE ET PUBLIÉE.
+    //
+    //   `avecResultats` est déjà trié par date croissante (voir le `..sort`
+    //   ci-dessus). L'ordre est donc garanti AVANT toute simulation : aucune
+    //   course postérieure n'entre dans le calcul d'une course antérieure, et
+    //   aucun poids n'est réestimé à partir du futur (le backtesting ne
+    //   réestime d'ailleurs rien : il lit les `scoresIA` enregistrés).
+    //
+    //   Ce qui manquait n'était pas l'ordre, mais sa PREUVE lisible : la
+    //   coupure médiane et les effectifs de part et d'autre. Sans elles,
+    //   « séparation chronologique » restait une propriété du code,
+    //   invérifiable depuis le résultat publié.
+    final DateTime coupure =
+        avecResultats[avecResultats.length ~/ 2].datePronostic;
+    int nbAnterieures = 0;
+    int nbPosterieures = 0;
+    for (final p in avecResultats) {
+      if (p.datePronostic.isBefore(coupure)) {
+        nbAnterieures++;
+      } else {
+        nbPosterieures++;
+      }
     }
 
     // ★ BLOC 1 — PÉRIMÈTRE FINANCIER : plus aucun calcul local.
@@ -826,6 +937,10 @@ class BacktestingService {
       // ★ §7 — profondeur réelle de la cohorte (`avecResultats` est déjà trié).
       cohorteDu: avecResultats.first.datePronostic,
       cohorteAu: avecResultats.last.datePronostic,
+      // ★ §5.2 — SÉPARATION CHRONOLOGIQUE PUBLIÉE, PAS SEULEMENT RESPECTÉE.
+      dateCoupure: coupure,
+      nbCoursesAnterieures: nbAnterieures,
+      nbCoursesPosterieures: nbPosterieures,
     );
   }
 

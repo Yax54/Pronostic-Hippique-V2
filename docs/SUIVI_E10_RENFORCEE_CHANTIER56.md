@@ -3334,3 +3334,80 @@ mesure de variance observée sur la cohorte réelle : il reprend le seuil `_seui
 employé par `IaTabDiscipline` pour la même question (« combien d'observations avant de publier un
 critère vivant »). `[DÉMONTRÉ]` en revanche, il ne modifie **aucun** seuil de décision : il ne
 gouverne que la publication d'une mesure de laboratoire.
+
+---
+
+## G.47 — BACKTESTING : SÉPARATION CHRONOLOGIQUE PUBLIÉE ET INCERTITUDE MESURÉE (BLOC 2, §5.2)
+
+`[MESURÉ]` **Deux défauts constatés, avant écriture.**
+
+1. **La séparation chronologique était une propriété du CODE, pas du RÉSULTAT.** `lancer()` trie
+   bien `avecResultats` par `datePronostic` croissante avant la boucle (`..sort((a, b) =>
+   a.datePronostic.compareTo(b.datePronostic))`), et le commentaire d'en-tête établit que
+   `arriveeReelle` n'entre jamais dans la décision ni dans le calcul financier. Mais
+   `BacktestResult` ne publiait que `cohorteDu` / `cohorteAu` : **deux bornes ne disent rien de la
+   répartition**, et l'ordre restait invérifiable depuis le résultat affiché.
+
+2. **Les taux étaient publiés PONCTUELS.** « 32 % » sur 8 paris déterminés et « 32 % » sur 400
+   s'affichaient à l'identique. `intervalleWilson` existait déjà dans
+   `lib/utils/intervalle_wilson.dart` et n'était appelé par **aucun backtesting** (`grep -c
+   intervalleWilson lib/services/backtesting_service.dart` → **0**). L'incertitude
+   d'échantillonnage n'était ni mesurée ni publiable.
+
+### Ce qui a été écrit
+
+| Fichier | Nature | Contenu |
+|---|---|---|
+| `lib/services/backtesting_service.dart` | modifié | `kEffectifMinimalBacktest = 30` · `dateCoupure`, `nbCoursesAnterieures`, `nbCoursesPosterieures` · `intervalleTauxReussite` · `tauxNonInterpretable` · `libelleTauxAvecIncertitude` · calcul de la coupure médiane dans `lancer()` · import de `intervalle_wilson.dart` |
+| `lib/widgets/ia/ia_tab_backtesting.dart` | modifié | publication de `libelleTauxAvecIncertitude` sous chaque type de pari, en `orangeAccent` quand le taux n'est pas interprétable |
+| `test/e10_g47_backtesting_chronologie_incertitude_test.dart` | **créé** | **18 contre-épreuves** A.1→E.3 |
+
+`[DÉMONTRÉ]` **La coupure est la date MÉDIANE**, et `nbCoursesAnterieures + nbCoursesPosterieures`
+**égale** `nbTotal` (A.2). Ce n'est ni une date de décision ni une frontière de stratégie : c'est
+la borne qui rend l'ordre **vérifiable depuis le résultat**. Un résultat sans cohorte ne fabrique
+aucune coupure (A.3).
+
+`[DÉMONTRÉ]` **L'intervalle publié est EXACTEMENT celui de la fonction canonique.** B.1 compare
+champ par champ (succès, effectif, bornes à `1e-15`) le résultat de `intervalleTauxReussite` à
+`intervalleWilson(12, 40)` : **aucune seconde formule** n'a été écrite. E.3 le vérifie de
+l'extérieur — l'onglet ne contient pas `intervalleWilson(`, donc l'implémentation reste unique dans
+le dépôt.
+
+`[DÉMONTRÉ]` **L'intervalle porte sur les DÉTERMINÉS, pas sur le total.** B.3 : 12 gagnés sur 40
+déterminés **plus 60 indéterminés** ⇒ `ic.effectif == 40`. Un pari indéterminé ne dilue pas un taux
+de réussite ; il est compté séparément, comme le mandat l'exige.
+
+`[DÉMONTRÉ]` **L'incertitude se resserre avec l'échantillon.** B.4 : même proportion (30 %), 10
+contre 100 observations ⇒ l'intervalle du grand échantillon est **strictement plus étroit**. C'est
+la propriété qui manquait pour distinguer « 32 % sur 8 » de « 32 % sur 400 ».
+
+### Trois états qui ne sont jamais confondus
+
+| Situation | Ce qui est publié | Ce qui n'est **jamais** publié |
+|---|---|---|
+| Aucun pari déterminé | « aucun pari déterminé : aucun taux » | **jamais « 0 % »** — B.5 et D.3 le vérifient explicitement |
+| Effectif déterminé < 30 | le chiffre réel **et** la mention « NON INTERPRÉTABLE comme une fréquence de réussite », avec les bornes théoriques | le chiffre n'est ni masqué, ni présenté comme une fréquence |
+| Effectif ≥ 30 | le taux **avec son IC 95 %** | un chiffre nu, sans sa portée |
+
+`[MESURÉ]` **Suites exécutées :**
+- `flutter test test/e10_g47_backtesting_chronologie_incertitude_test.dart` → **`+18: All tests passed!`**, `EXIT=0`.
+- `flutter test test/v23_b5c_reset_user_prefs_test.dart test/gp_affichage_gain_non_etabli_test.dart test/services/e10_na19_outsiders_mise_test.dart test/b1_fin_perimetre_financier_test.dart test/pc19_raccordement_consommateurs_test.dart test/s7_filtre_confiance_temporalite_test.dart` → **`+126: All tests passed!`**, `EXIT=0`. Aucune régression sur les six suites qui consomment le backtesting — dont `s7_filtre_confiance_temporalite` (§7 : temporalité et filtre de confiance) et `pc19_raccordement_consommateurs` (PC-19, **non rouvert**).
+- `flutter analyze lib/services/backtesting_service.dart lib/widgets/ia/ia_tab_backtesting.dart` → **`No issues found!`**.
+
+`[DÉCLARÉ]` **Deux fausses pistes, consignées.** Deux commandes `flutter test` ont d'abord visé
+`test/backtesting_service_test.dart` et `test/ia_tab_backtesting_test.dart` : **ces fichiers
+n'existent pas** (`find test -iname "*backtest*"` → 0 résultat de ce nom). Les deux « échecs »
+n'étaient donc que des fichiers absents, pas des régressions. Les vraies suites consommatrices ont
+été localisées par `grep -rln "profile_progression_tab\|ia_tab_backtesting" test/` puis exécutées :
+**`+126`**. La confusion est consignée plutôt que corrigée en silence.
+
+`[DÉCLARÉ]` **§5.2 est clos.** Aucun calcul financier, aucune mise, aucun gain officiel, aucun
+seuil D4, aucun poids, aucun mécanisme protégé n'a été modifié. Le backtesting reste
+`estRetrospective = false` (D.1). Aucun moteur créé, aucune source concurrente. Aucun `dart format`.
+Aucun test supprimé, aucune assertion affaiblie. Le BLOC 3 n'est pas commencé.
+
+`[HYPOTHÈSE]` `kEffectifMinimalBacktest = 30` n'est pas adossé à une mesure de puissance
+statistique calculée : il reprend le seuil de publication déjà employé pour les mêmes raisons par
+`IaTabDiscipline` (`_seuilNbValeurs = 30`) et par `kEffectifMinimalParDiscipline` (G.46).
+`[DÉMONTRÉ]` en revanche, il ne gouverne **aucune** décision : il ne restreint que la publication
+d'un libellé.
