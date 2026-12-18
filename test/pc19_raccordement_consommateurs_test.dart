@@ -59,6 +59,26 @@ void main() {
           reason: 'un panneau importé mais non monté resterait invisible');
       expect(src.contains('r.matriceTroisModes!'), isTrue);
     });
+
+    // ★ BLOC 2 / §5.4 — SECOND CONSOMMATEUR DE `lancer()`, AJOUTÉ À LA GARDE.
+    //
+    //   `profile_progression_tab.dart` appelle le MÊME `lancer()` et recevait
+    //   donc la MÊME matrice PC-19. Il la jetait silencieusement : l'écran de
+    //   progression ne présentait aucune comparaison des trois modes sur une
+    //   exécution sur deux, sans qu'aucun message ne le signale.
+    //
+    //   ⚠️ Cette assertion vient EN PLUS de A4 : elle ne remplace ni
+    //      n'affaiblit aucune assertion existante.
+    test('A5 — l\'onglet Progression du profil AFFICHE la même matrice', () {
+      final String src = code('lib/widgets/profile/profile_progression_tab.dart');
+      expect(src.contains('panneau_matrice_trois_modes.dart'), isTrue,
+          reason: 'la matrice produite pour cet écran était jetée');
+      expect(src.contains('PanneauMatriceTroisModes('), isTrue,
+          reason: 'un panneau importé mais non monté resterait invisible');
+      expect(src.contains('r.matriceTroisModes!'), isTrue);
+      expect(src.contains('matriceTroisModes != null'), isTrue,
+          reason: 'aucun écran vide ambigu quand la base n\'est pas ouverte');
+    });
   });
 
   group('B. Le panneau agrège la COHORTE, pas un exemplaire', () {

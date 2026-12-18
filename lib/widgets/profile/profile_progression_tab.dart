@@ -8,6 +8,12 @@ import '../../services/backtesting_service.dart';
 import '../../services/ia_user_prefs_service.dart'; // ★ v9.85
 import '../../services/ia_memory_service.dart'; // ★ v9.94 : listener temps réel
 import '../../utils/format_euros.dart';
+// ★ BLOC 2 / §5.4 — LE PANNEAU DE LA MATRICE `3 modes × 4 références`.
+//   Avant cet import, `BacktestingService` produisait cette matrice pour
+//   CHAQUE exécution (PC-19, `matriceTroisModes`) et cet onglet la JETAIT :
+//   le même calcul était monté dans `ia_tab_backtesting`, pas ici. Un résultat
+//   produit et non publié n'est pas un raccordement.
+import '../ia/panneau_matrice_trois_modes.dart';
 
 // Onglet Progression du ProfileScreen
 
@@ -908,6 +914,20 @@ class ProfileProgressionTabState extends State<ProfileProgressionTab> {
               ]),
             );
           }),
+        ],
+        // ★ BLOC 2 / §5.4 — MATRICE `3 modes × 4 références`, RACCORDÉE ICI.
+        //
+        //   Elle est placée EN FIN de résultat, après les chiffres financiers,
+        //   pour qu'aucune lecture ne prenne la comparaison des trois modes
+        //   pour un résultat d'argent. Elle n'entre dans aucun champ
+        //   financier : c'est une comparaison, pas un gain.
+        //
+        //   `r.matriceTroisModes` vaut `null` quand la base de connaissances
+        //   n'est pas ouvrable : on n'affiche alors RIEN plutôt qu'une matrice
+        //   vide, qui laisserait croire à une mesure nulle.
+        if (r.matriceTroisModes != null) ...<Widget>[
+          const SizedBox(height: 16),
+          PanneauMatriceTroisModes(cohorte: r.matriceTroisModes!),
         ],
       ]),
     );

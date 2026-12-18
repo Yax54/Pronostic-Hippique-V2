@@ -3411,3 +3411,70 @@ statistique calculée : il reprend le seuil de publication déjà employé pour 
 `IaTabDiscipline` (`_seuilNbValeurs = 30`) et par `kEffectifMinimalParDiscipline` (G.46).
 `[DÉMONTRÉ]` en revanche, il ne gouverne **aucune** décision : il ne restreint que la publication
 d'un libellé.
+
+---
+
+## G.48 — MATRICE `3 modes × 4 références` : LE SECOND CONSOMMATEUR LA JETAIT (BLOC 2, §5.4)
+
+`[MESURÉ]` **Défaut constaté, avant écriture.** `BacktestingService.lancer()` produit la matrice
+PC-19 (`matriceTroisModes`) pour **chaque** exécution. Deux écrans consomment ce résultat :
+`lib/widgets/ia/ia_tab_backtesting.dart` la montait (`PanneauMatriceTroisModes`), et
+`lib/widgets/profile/profile_progression_tab.dart` appelait le **même** `lancer()` puis **jetait
+silencieusement** `r.matriceTroisModes`. Vérifié : `grep -c "PanneauMatriceTroisModes"
+lib/widgets/profile/profile_progression_tab.dart` → **0** avant, alors que le fichier contient bien
+`BacktestingService.instance.lancer` en l.737.
+
+`[DÉMONTRÉ]` **Conséquence réelle** : sur l'écran de progression du profil, la comparaison des trois
+modes et des quatre références n'était **jamais** présentée, alors que le calcul était intégralement
+effectué — et sans qu'aucun message ne signale son absence. Un résultat produit et non publié n'est
+pas un raccordement.
+
+### Ce qui a été écrit
+
+| Fichier | Nature | Contenu |
+|---|---|---|
+| `lib/widgets/profile/profile_progression_tab.dart` | modifié | import de `../ia/panneau_matrice_trois_modes.dart` + montage en **fin** de `_buildResultatBacktest`, sous garde `r.matriceTroisModes != null` |
+| `test/pc19_raccordement_consommateurs_test.dart` | **renforcé** | nouvelle contre-épreuve **A5** : le second consommateur monte le panneau, avec la garde null |
+| `test/e10_g48_trois_modes_quatre_references_raccordement_test.dart` | **créé** | **16 contre-épreuves** A.1→D.2 |
+
+`[DÉMONTRÉ]` **Aucun chiffre n'a été fabriqué ni déplacé.** Le panneau reçoit la cohorte telle
+qu'elle a été calculée ; il ne construit aucune matrice (C.5 : `construireMatriceTroisModes(` absent
+de tout écran). Les **trois modes** et les **quatre références** sont ceux du module validé
+`matrice_trois_modes_quatre_references.dart` — B.1 vérifie 3 modes et l'ordre ①/②/③ avec
+`introduitLeResultat` vrai pour ③ seulement ; B.2 vérifie 4 références **distinctes**
+(`iaInitialeT0`, `pmuT0`, `iaPmuT10`, `pmuT10`) ; B.4 interdit toute redéfinition locale d'enum dans
+les trois fichiers consommateurs.
+
+`[DÉMONTRÉ]` **Les quatre références ne sont pas recréées** : l'agenceur appelle le service existant
+`st.lireQuatreReferences(ci)` (B.5). Aucune référence concurrente, aucune seconde lecture du dépôt
+pour les mêmes quatre états.
+
+`[DÉMONTRÉ]` **PC-19 n'est pas rouvert.** C.1 vérifie qu'aucune des cinq formes d'injection
+financière (`gainNet += matrice`, `roi = matrice`, `tauxReussite = matrice`, …) n'existe : la matrice
+reste un champ **additif**, séparé. C.3 vérifie que le panneau rend `'n/a'` et nomme
+`kMotifModeNonApplicable` / `kMotifResultatRequis` — une case non évaluable n'est jamais un zéro.
+C.4 vérifie qu'il lit trois mesures distinctes (`compteCases`, `compteEvaluees`,
+`moyennePayesDansTop3`) et n'utilise **jamais** `courses.first` comme si une course représentait la
+cohorte.
+
+### Deux états jamais confondus, conservés
+
+`[DÉMONTRÉ]` D.1 et D.2 : `CohorteTroisModes.indisponible(...)` **et** une cohorte disponible mais
+**vide** rendent tous deux `moyennePayesDansTop3(...) == null`, jamais `0.0`. « Zéro payé » et
+« aucune donnée » restent deux choses distinctes — c'est la distinction que PC-19 doit préserver.
+
+`[MESURÉ]` **Suites exécutées :**
+- `flutter test test/e10_g48_trois_modes_quatre_references_raccordement_test.dart` → **`+16: All tests passed!`**, `EXIT=0`.
+- `flutter test test/pc19_raccordement_consommateurs_test.dart test/pc19_matrice_trois_modes_test.dart test/laboratoire/probabilites_trois_modes_test.dart test/recherche/service_probabilites_trois_modes_test.dart test/gp_affichage_gain_non_etabli_test.dart test/s7_filtre_confiance_temporalite_test.dart` → **`+110: All tests passed!`**, `EXIT=0`.
+- `flutter analyze lib/widgets/profile/profile_progression_tab.dart` → **`No issues found!`**.
+
+`[DÉCLARÉ]` **Une fausse piste, consignée.** C.2 a d'abord échoué : l'assertion cherchait un `catch`
+dans `backtesting_service.dart`, alors que la protection contre l'exception de lecture vit dans
+**l'agenceur** (`lireCohorteTroisModes` convertit l'échec en `CohorteTroisModes.indisponible`).
+L'assertion a été **redirigée vers le bon fichier** et **renforcée** (elle vérifie désormais
+`catch` **et** `CohorteTroisModes.indisponible` dans l'agenceur) — pas affaiblie, pas supprimée.
+
+`[DÉCLARÉ]` **§5.4 est clos. Le BLOC 2 est clos.** Aucune formule, aucun poids, aucun seuil, aucune
+référence temporelle, aucun mécanisme protégé n'a été modifié. PC-19 n'a pas été rouvert. Aucun
+moteur créé, aucune source concurrente, aucun second chemin de calcul. Aucun `dart format`. Aucun
+test supprimé, aucune assertion affaiblie. Le BLOC 3 n'est pas commencé.
