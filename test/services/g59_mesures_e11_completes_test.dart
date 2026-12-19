@@ -309,6 +309,95 @@ void main() {
       // part reste lisible si la durée totale bouge un jour.
       expect(sw.elapsedMilliseconds, lessThan(60000));
     });
+
+    // ═════════════════════════════════════════════════════════════════════
+    //  E11.A3 — POURQUOI DEUX β DIFFÉRENTS (0,006198 vs 0,095922) ?
+    //
+    //  G.59 publie deux β : celui de la RECALIBRATION COMPLÈTE (A1) et celui
+    //  de l'AJUSTEMENT SEUL (A2). Ils diffèrent d'un facteur ~15. Il fallait
+    //  établir si cette différence trahit une INCOHÉRENCE D'ÉCHELLE (deux
+    //  grandeurs, deux unités) ou si elle vient du CORPUS et du SOUS-ENSEMBLE.
+    //
+    //  Ce test le tranche par la MESURE, sans formule nouvelle : il refait
+    //  EXACTEMENT ce que `recalibrer` fait en interne — même corpus, même
+    //  sous-ensemble d'ajustement (antérieur à `dateRupture`), même grandeur
+    //  `scoresBruts`, même appel — et exige le MÊME β.
+    //
+    //  Si l'échelle était incohérente, ces deux β différeraient : ce sont les
+    //  mêmes courses et la même fonction. Ils ne peuvent pas différer.
+    // ═════════════════════════════════════════════════════════════════════
+    test('E11.A3 [LOCAL] — même corpus, même sous-ensemble ⇒ MÊME β', () {
+      final List<CourseCalibrable> corpus = _corpusSurconfiant();
+      final Map<String, double> p = _ponderations();
+
+      final ResultatRecalibration r = recalibrer(
+        courses: corpus,
+        ponderations: p,
+        maintenant: DateTime.utc(2026, 12, 31),
+      );
+      expect(r.objet, isNotNull, reason: 'motif du refus : ${r.motif}');
+      final ObjetCalibrationDate objet = r.objet!;
+      final DateTime? rupture = objet.dateRupture;
+      expect(rupture, isNotNull,
+          reason: 'le découpage chronologique rend toujours une date');
+      final DateTime dateRupture = rupture!;
+
+      // ① Le sous-ensemble que `recalibrer` passe RÉELLEMENT à l'ajusteur :
+      //    strictement antérieur à la rupture (règle l.980 de
+      //    `recalibration_dynamique.dart`). On la LIT, on ne l'invente pas.
+      final List<CourseCalibrable> ajustement = <CourseCalibrable>[
+        for (final CourseCalibrable c in corpus)
+          if (c.date.isBefore(dateRupture)) c,
+      ];
+      expect(ajustement.length, objet.nbCoursesAjustement,
+          reason: 'témoin : le sous-ensemble reconstitué doit être EXACTEMENT '
+              'celui utilisé par la recalibration '
+              '(${ajustement.length} vs ${objet.nbCoursesAjustement})');
+
+      // ② La grandeur passée à l'ajusteur, construite à l'identique
+      //    (l.1050-1066) : clés triées, scores finis, indice du gagnant.
+      final List<(List<double>, int)> coursesBeta = <(List<double>, int)>[];
+      for (final CourseCalibrable c in ajustement) {
+        final List<String> cles = c.scoresBruts.keys.toList()..sort();
+        final List<double> s = <double>[];
+        int w = -1;
+        for (int i = 0; i < cles.length; i++) {
+          final double v = c.scoresBruts[cles[i]]!;
+          if (!v.isFinite) continue;
+          s.add(v);
+          if (cles[i] == c.gagnant) w = s.length - 1;
+        }
+        if (s.length >= 2 && w >= 0) coursesBeta.add((s, w));
+      }
+
+      final double? beta = ajusterBetaSoftmax(coursesBeta);
+      expect(beta, isNotNull,
+          reason: 'la recalibration a rendu un β : l\'ajusteur doit en rendre '
+              'un aussi sur le MÊME sous-ensemble');
+
+      debugPrint('[E11.A3][LOCAL] CONTRÔLE D\'ÉCHELLE : '
+          'β recalibration complète = '
+          '${objet.parametres.beta.toStringAsFixed(6)} ; '
+          'β ajusteur rejoué sur ${coursesBeta.length} courses '
+          '(nbCoursesAjustement = ${objet.nbCoursesAjustement}) = '
+          '${beta!.toStringAsFixed(6)}');
+
+      // ③ LE POINT DU TEST : identité EXACTE. Une différence, même infime,
+      //    signerait qu'une conversion s'est glissée entre la grandeur
+      //    ajustée et la grandeur publiée.
+      expect(beta, closeTo(objet.parametres.beta, 1e-12),
+          reason: 'le β publié doit être CELUI de l\'ajusteur sur la MÊME '
+              'grandeur : sinon il y aurait une échelle cachée');
+
+      // ④ Ce qui explique la différence A1/A2, mesuré : le sous-ensemble
+      //    d'ajustement est strictement plus PETIT que le corpus. A1 n'a donc
+      //    pas mesuré le même jeu que A2 (corpus entier). Aucune échelle n'est
+      //    en cause — seul le jeu de courses diffère, et A1/A2 n'ont pas non
+      //    plus le même corpus de base (surconfiant vs concordant).
+      expect(coursesBeta.length, lessThan(corpus.length),
+          reason: 'le sous-ensemble d\'ajustement est strictement plus petit '
+              'que le corpus : A2 (corpus entier) ne mesurait pas le même jeu');
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════════════
