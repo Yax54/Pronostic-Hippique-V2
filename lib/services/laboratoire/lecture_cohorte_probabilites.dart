@@ -33,6 +33,7 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart' show kDebugMode;
 
 import '../../data/connaissances/_adapters/depot_sqlite.dart';
+import '../ia_memory_models.dart' show ScoresCriteres;
 import '../instantane_t0.dart';
 import 'diagnostic_probabilites_cohorte.dart';
 
@@ -338,4 +339,259 @@ Map<String, Map<String, double>> _regrouper(
     (out[id] ??= <String, double>{})[numeroLu] = v.toDouble();
   }
   return out;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★★ ARBITRAGE DU 18/12/2026 — LES OBSERVATIONS HISTORIQUES COMPLÈTES
+//
+//  ── POURQUOI UNE SECONDE FONCTION DE LECTURE, ET NON UNE EXTENSION DE
+//     `lireCohorteProbabilites` ────────────────────────────────────────────
+//
+//  `lireCohorteProbabilites` rend un `DiagnosticCohorte` — un AGRÉGAT
+//  statistique dont chaque course est déjà résumée en `MesureCourseProbabilites`
+//  (qui ne porte NI la date, NI les 19 notes, NI les paires). Ce contrat est
+//  gardé par quatre fichiers de test ; le déformer pour y faire entrer la
+//  matière de la recalibration aurait changé le sens de l'agrégat.
+//
+//  La lecture rendue ici est une lecture PLATE et NEUTRE : elle ne
+//  connaît ni la recalibration, ni un β, ni une pondération. Elle publie ce
+//  que la base CONTIENT réellement, avec, pour chaque course, le MOTIF exact
+//  de son exclusion quand elle n'est pas exploitable. Le calcul appartient au
+//  consommateur (`service_recalibration_dynamique.dart`).
+//
+//  ⚠️ LECTURE SEULE, comme le reste du fichier : aucune écriture, aucune
+//     préférence, aucun seuil, aucune cote.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Pourquoi une course conservée n'entre PAS dans une cohorte exploitable.
+///
+/// ⚠️ Un motif est une DONNÉE, pas un silence : « date illisible » et
+///    « aucune note conservée » sont deux faits distincts, et les fondre
+///    rendrait le diagnostic impossible.
+enum MotifExclusionObservation {
+  /// La colonne `instant_t0` est absente ou n'est pas une date lisible.
+  dateIllisible,
+
+  /// Le `contenu` de l'instantané n'est pas décodable.
+  contenuIllisible,
+
+  /// Le `contenu` ne porte AUCUNE des 19 notes (`bruts[].criteres`).
+  /// C'est le cas d'un instantané historique produit avant leur conservation.
+  notesAbsentes,
+
+  /// Moins de deux partants portent une note exploitable.
+  notesInsuffisantes,
+
+  /// `arrivee_groupes` est vide : le résultat de la course n'est pas conservé.
+  arriveeAbsente,
+
+  /// L'arrivée ne désigne aucun partant connu.
+  arriveeInutilisable,
+}
+
+/// Une observation HISTORIQUE, telle que la base la conserve.
+///
+/// ⚠️ Aucune grandeur dérivée n'est précalculée ici : ni score, ni
+///    probabilité, ni paramètre. Le consommateur seul décide.
+class ObservationCourseConservee {
+  const ObservationCourseConservee({
+    required this.idPronostic,
+    required this.cleIdentite,
+    required this.date,
+    required this.nombrePartants,
+    required this.notes,
+    required this.arriveeGroupesTexte,
+    required this.discipline,
+  });
+
+  final String idPronostic;
+  final String cleIdentite;
+
+  /// Date de T₀, telle que conservée (`instant_t0`).
+  final DateTime date;
+
+  final int nombrePartants;
+
+  /// Numéro de partant → les 19 notes conservées à T₀.
+  final Map<String, ScoresCriteres> notes;
+
+  /// La colonne texte `arrivee_groupes`, telle qu'écrite (`"3,7,1"`),
+  /// ou `null`. ⚠️ Elle est TEXTUELLE et NON interprétée : la règle des
+  /// ex aequo appartient au consommateur, pas au lecteur.
+  final String? arriveeGroupesTexte;
+
+  final String? discipline;
+}
+
+/// Résultat de la lecture des observations : la liste, ou le motif de son absence.
+class LectureObservationsConservees {
+  const LectureObservationsConservees.disponible({
+    required this.observations,
+    required this.exclusions,
+    required this.nbLignesLues,
+  }) : motifIndisponibilite = null;
+
+  const LectureObservationsConservees.indisponible(String motif)
+      : observations = const <ObservationCourseConservee>[],
+        exclusions = const <MotifExclusionObservation, int>{},
+        nbLignesLues = 0,
+        motifIndisponibilite = motif;
+
+  final List<ObservationCourseConservee> observations;
+
+  /// Comptage des exclusions PAR MOTIF — publié, jamais silencieux.
+  final Map<MotifExclusionObservation, int> exclusions;
+
+  /// Nombre de lignes `c56_pronostic_initial` examinées.
+  final int nbLignesLues;
+
+  final String? motifIndisponibilite;
+
+  bool get estDisponible => motifIndisponibilite == null;
+}
+
+/// Lit les observations historiques complètes de la cohorte `c56_*`.
+///
+/// Une seule requête, comme `lireCohorteProbabilites` : `p.contenu` porte à la
+/// fois les 19 notes (`bruts[].criteres`) ET l'arrivée, déjà chargés.
+///
+/// [limite] borne le nombre de courses lues, de la plus récente à la plus
+/// ancienne. ⚠️ Elle n'est JAMAIS silencieuse : `nbLignesLues` est publié.
+Future<LectureObservationsConservees> lireObservationsConservees({
+  required DepotSqlite depot,
+  int limite = 2500,
+}) async {
+  try {
+    final List<Map<String, Object?>> lignes =
+        await depot.requeteBruteParametree(
+      'SELECT p.id, p.cle_identite, p.nombre_partants, p.instant_t0, '
+      'p.discipline, p.contenu '
+      'FROM c56_pronostic_initial p '
+      'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
+      'ORDER BY p.instant_t0 DESC '
+      'LIMIT ?',
+      <Object?>[limite],
+    );
+
+    if (lignes.isEmpty) {
+      return const LectureObservationsConservees.indisponible(
+          kMotifAucuneCourseConservee);
+    }
+
+    final List<ObservationCourseConservee> observations =
+        <ObservationCourseConservee>[];
+    final Map<MotifExclusionObservation, int> exclusions =
+        <MotifExclusionObservation, int>{};
+    void exclure(MotifExclusionObservation m) =>
+        exclusions[m] = (exclusions[m] ?? 0) + 1;
+
+    for (final Map<String, Object?> l in lignes) {
+      final Object? id = l['id'];
+      if (id is! String || id.isEmpty) continue;
+
+      // ── ① LA DATE — sans elle, aucune séparation chronologique honnête ──
+      final DateTime? date = _dateDuTexte(l['instant_t0']);
+      if (date == null) {
+        exclure(MotifExclusionObservation.dateIllisible);
+        continue;
+      }
+
+      // ── ② LES 19 NOTES CONSERVÉES, lues dans le contenu de l'instantané ─
+      final Map<String, ScoresCriteres>? notes =
+          _notesDesBrutsDuContenu(l['contenu']);
+      if (notes == null) {
+        exclure(MotifExclusionObservation.contenuIllisible);
+        continue;
+      }
+      if (notes.isEmpty) {
+        exclure(MotifExclusionObservation.notesAbsentes);
+        continue;
+      }
+      if (notes.length < 2) {
+        exclure(MotifExclusionObservation.notesInsuffisantes);
+        continue;
+      }
+
+      final Object? np = l['nombre_partants'];
+      final Object? ciBrut = l['cle_identite'];
+      observations.add(ObservationCourseConservee(
+        idPronostic: id,
+        cleIdentite: ciBrut is String ? ciBrut : '',
+        date: date,
+        nombrePartants: np is int ? np : notes.length,
+        notes: notes,
+        arriveeGroupesTexte: l['arrivee_groupes'] is String
+            ? l['arrivee_groupes']! as String
+            : _arriveeDuContenu(l['contenu']),
+        discipline: l['discipline'] is String ? l['discipline']! as String : null,
+      ));
+    }
+
+    return LectureObservationsConservees.disponible(
+      observations: observations,
+      exclusions: exclusions,
+      nbLignesLues: lignes.length,
+    );
+  } catch (e, st) {
+    if (kDebugMode) {
+      developer.log('Lecture observations conservées : $e',
+          name: 'RECALIBRATION', error: e, stackTrace: st);
+    }
+    return const LectureObservationsConservees.indisponible(
+        kMotifLectureEchouee);
+  }
+}
+
+/// `instant_t0` (ISO-8601) → `DateTime`, ou `null`.
+///
+/// ⚠️ Aucune date de repli n'est fabriquée : une date illisible rend `null`,
+///    et la course est EXCLUE avec son motif.
+DateTime? _dateDuTexte(Object? brut) {
+  if (brut is! String || brut.trim().isEmpty) return null;
+  final String s = brut.trim();
+  final DateTime? d = DateTime.tryParse(s);
+  return d;
+}
+
+/// Les 19 notes conservées dans `contenu['bruts'][i]['criteres']`, ou `null`
+/// si le contenu est illisible.
+///
+/// ⚠️ Rend une table VIDE (et non `null`) quand le contenu est lisible mais
+///    ne porte aucun `bruts` : c'est le motif `notesAbsentes`, distinct d'un
+///    contenu corrompu. On ne fabrique jamais de notes neutres.
+Map<String, ScoresCriteres>? _notesDesBrutsDuContenu(Object? contenu) {
+  if (contenu is! String || contenu.trim().isEmpty) return null;
+  final Object? decode;
+  try {
+    decode = jsonDecode(contenu);
+  } catch (_) {
+    return null;
+  }
+  if (decode is! Map) return null;
+  final Object? bruts = decode['bruts'];
+  if (bruts is! List) return <String, ScoresCriteres>{};
+  final Map<String, ScoresCriteres> out = <String, ScoresCriteres>{};
+  for (final Object? b in bruts) {
+    if (b is! Map) continue;
+    final Object? numero = b['numero'];
+    final Object? criteres = b['criteres'];
+    if (numero is! String || numero.isEmpty) continue;
+    if (criteres is! Map) continue;
+    out[numero] = ScoresCriteres.fromJson(Map<String, dynamic>.from(criteres));
+  }
+  return out;
+}
+
+/// L'arrivée conservée dans `contenu['arrivee_groupes']`, quand la colonne
+/// n'en porte pas. `null` sinon — aucune arrivée n'est reconstituée.
+String? _arriveeDuContenu(Object? contenu) {
+  if (contenu is! String || contenu.trim().isEmpty) return null;
+  try {
+    final Object? decode = jsonDecode(contenu);
+    if (decode is! Map) return null;
+    final Object? a = decode['arrivee_groupes'];
+    return a is String && a.trim().isNotEmpty ? a : null;
+  } catch (_) {
+    return null;
+  }
 }

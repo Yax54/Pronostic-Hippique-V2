@@ -57,15 +57,32 @@ import 'recalibration_dynamique_store.dart'
         EtatRestaurationCalibration,
         MagasinCalibration,
         RestaurationCalibration;
+import 'laboratoire/lecture_cohorte_probabilites.dart'
+    show
+        LectureObservationsConservees,
+        ObservationCourseConservee;
+import 'recherche/calibration_probabilites.dart'
+    show kS82BetaFige, probabilitesVictoireEchelle;
+import 'recherche/probabilites_pari_ia.dart'
+    show ProbabilitesPariIa, probabilitesPourPari;
 import 'recherche/recalibration_dynamique.dart'
     show
         CourseCalibrable,
         ObjetCalibrationDate,
+        PaireCalibration,
         ResultatRecalibration,
         kEffectifMinimalRecalibration,
         kOrigineCalibrationReestimee,
         objetCalibrationInitial,
         recalibrer;
+import 'recherche/score_brut_v6.dart'
+    show poidsV6Projetes, scoresBrutsV6DepuisNotes;
+import 'resultat_officiel_repository.dart' show IdentiteCoursePmu;
+import 'statistiques_comparatives.dart'
+    show
+        ConcordanceL0L1,
+        LectureArriveeOfficielle,
+        StatistiquesComparatives;
 
 /// Identifiant stable des décisions journalisées.
 ///
@@ -283,4 +300,462 @@ Future<BilanRecalibration> executerRecalibration({
     journalisee: true,
     effectifDisponible: effectif,
   );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★★ ARBITRAGE DU 18/12/2026 — LE CORPUS DE RECALIBRATION
+//
+//  ── LES TROIS CONVENTIONS D3, TRANSCRITES DU SCRIPT g45 ──────────────────
+//
+//  Le script `g45_platt_enumeration_exacte.py` (validé par Fable) définit
+//  TROIS événements par un couple (k, m) :
+//
+//      T3  (tierce_critere)      k=3, m=2   ≥ 2 des 3 premiers IA dans les 3 premiers
+//      T3x (trio_reel)           k=3, m=3   les 3 premiers IA dans les 3 premiers
+//      Q4  (quarte_plus_critere) k=4, m=3   ≥ 3 des 4 premiers IA dans les 4 premiers
+//
+//  La règle OBSERVÉE (fonction `observes()` de g45) est :
+//      trier les partants par score DÉCROISSANT (départage stable),
+//      prendre les k premiers,
+//      compter combien occupent les places officielles 1..k,
+//      y = (nb >= m).
+//
+//  C'est cette règle, et elle seule, qui est transcrite ci-dessous. Aucune
+//  autre n'est écrite : les quatre autres événements (SG, SP/GP, CG, CP) se
+//  déduisent directement de l'arrivée, sans critère partiel.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  1. L'ARRIVÉE OFFICIELLE → LES PLACES, EX AEQUO COMPRIS
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Décode la colonne texte `arrivee_groupes` en GROUPES de numéros.
+///
+/// Format réel de la colonne : `"3,7,1"` (un groupe par défaut), et `-` entre
+/// groupes pour les ex aequo (`"5,7-1-3"` = 5 et 7 ex aequo premiers).
+///
+/// ⚠️ Rend une liste VIDE si la chaîne est absente ou ne porte aucun numéro :
+///    on ne fabrique aucune arrivée. Les jetons non numériques sont IGNORÉS.
+List<List<String>> groupesArriveeDepuisTexte(String? texte) {
+  if (texte == null) return const <List<String>>[];
+  final String s = texte.trim();
+  if (s.isEmpty) return const <List<String>>[];
+  final List<List<String>> groupes = <List<String>>[];
+  for (final String bloc in s.split('-')) {
+    final List<String> groupe = <String>[];
+    for (final String jeton in bloc.split(',')) {
+      final String t = jeton.trim();
+      if (t.isEmpty) continue;
+      final int? n = int.tryParse(t);
+      if (n == null || n <= 0) continue;
+      groupe.add(t);
+    }
+    if (groupe.isNotEmpty) groupes.add(groupe);
+  }
+  return groupes;
+}
+
+/// Les places officielles par numéro, EX AEQUO TRANCHÉS PAR LA RÈGLE DU CORPUS.
+///
+/// `[MESURÉ]` — la règle est celle de `06_jeu_analyse.py:15-18` :
+///
+///     pour i, groupe dans enumerate(ordreArrivee) :
+///         pos = 1 + somme(taille des groupes PRÉCÉDENTS)
+///         pour chaque numéro du groupe : place[numéro] = pos
+///
+/// Deux chevaux ex aequo portent donc la MÊME place (le rang du groupe), et le
+/// groupe suivant commence après la totalité du groupe précédent. Ce n'est PAS
+/// un rang dense : `"5,7-1"` donne 5 → 1, 7 → 1, 1 → 3.
+Map<String, int> placesOfficielles(List<List<String>> groupes) {
+  final Map<String, int> places = <String, int>{};
+  int pos = 1;
+  for (final List<String> groupe in groupes) {
+    for (final String numero in groupe) {
+      places.putIfAbsent(numero, () => pos);
+    }
+    pos += groupe.length;
+  }
+  return places;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  2. `observes()` — TRANSCRIPTION DE LA RÈGLE g45
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// L'issue OBSERVÉE d'un événement à critère partiel, pour UNE course.
+///
+/// Transcription EXACTE de `observes()` de g45 :
+///
+///     o    = argsort(-score)          // classement par score décroissant
+///     sel  = o[:k]                    // les k premiers
+///     nb   = |{ numéro de sel : place ∈ [1, k] }|
+///     y    = (nb >= m)
+///
+/// ⚠️ Le tri est STABLE et le départage est DÉTERMINISTE : à scores égaux, on
+///    retient la plus petite clé numérique (comme `CourseCalibrable.
+///    observationPremier`). Un départage arbitraire rendrait la mesure
+///    dépendante de l'ordre d'itération d'une `Map`.
+///
+/// Rend `null` — c'est-à-dire « indéterminé », JAMAIS « échec » — quand :
+///   · l'effectif est inférieur à `k` (le pari n'existe pas, g45 : `n < k`);
+///   · un des k premiers n'a pas de place officielle (arrivée incomplète).
+int? issueObserveeCriterePartiel({
+  required Map<String, double> scores,
+  required Map<String, int> places,
+  required int k,
+  required int m,
+}) {
+  if (scores.length < k || k <= 0 || m <= 0 || m > k) return null;
+  final List<String> cles = scores.keys.toList()
+    ..sort((String a, String b) {
+      final int c = (scores[b]!).compareTo(scores[a]!);
+      if (c != 0) return c;
+      // Départage déterministe : plus petite clé numérique d'abord.
+      final int na = int.tryParse(a) ?? -1;
+      final int nb = int.tryParse(b) ?? -1;
+      return na.compareTo(nb);
+    });
+  final List<String> sel = cles.take(k).toList(growable: false);
+  int nb = 0;
+  for (final String numero in sel) {
+    final int? p = places[numero];
+    // ⚠️ Une place inconnue n'est NI comptée NI ignorée en silence : l'issue
+    //    n'est pas déterminable, on rend `null` (indéterminé).
+    if (p == null) return null;
+    if (p >= 1 && p <= k) nb++;
+  }
+  return nb >= m ? 1 : 0;
+}
+
+/// Les k premiers par score décroissant — la SÉLECTION IA de la course.
+///
+/// Même départage déterministe que [issueObserveeCriterePartiel].
+List<String> selectionIaParScore(Map<String, double> scores, int k) {
+  if (scores.isEmpty || k <= 0) return const <String>[];
+  final List<String> cles = scores.keys.toList()
+    ..sort((String a, String b) {
+      final int c = (scores[b]!).compareTo(scores[a]!);
+      if (c != 0) return c;
+      final int na = int.tryParse(a) ?? -1;
+      final int nb = int.tryParse(b) ?? -1;
+      return na.compareTo(nb);
+    });
+  return cles.take(k).toList(growable: false);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  3. LE CONSTRUCTEUR DE CORPUS — DES OBSERVATIONS AUX `CourseCalibrable`
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Pourquoi une observation conservée n'a PAS produit de `CourseCalibrable`.
+///
+/// ⚠️ Un motif est PUBLIÉ, jamais déduit du silence. « Pas d'arrivée » et
+///    « identité non rapprochable » sont deux faits distincts.
+enum MotifExclusionCorpus {
+  /// Aucune arrivée officielle : ni la colonne, ni L0, ni L1.
+  arriveeIndisponible,
+
+  /// L'arrivée officielle désigne un partant qui n'est pas dans les notes.
+  arriveeHorsChamp,
+
+  /// L'arrivée s'appuie sur une identité PMU non rapprochable (introuvable,
+  /// ambiguë ou contradictoire) ET la colonne `arrivee_groupes` est vide.
+  identiteNonRapprochee,
+
+  /// Aucun score n'a pu être produit (notes inexploitables).
+  scoresIndisponibles,
+
+  /// Moins de deux partants : `CourseCalibrable.estExploitable` serait faux.
+  effectifInsuffisant,
+}
+
+/// Le corpus construit, avec ses exclusions comptées par motif.
+class CorpusRecalibration {
+  const CorpusRecalibration({
+    required this.courses,
+    required this.exclusions,
+    required this.parL0,
+    required this.parL1,
+    required this.parColonne,
+    required this.concordances,
+  });
+
+  final List<CourseCalibrable> courses;
+  final Map<MotifExclusionCorpus, int> exclusions;
+
+  /// Nombre de courses dont l'arrivée vient de la colonne, de L0, ou de L1.
+  final int parColonne;
+  final int parL0;
+  final int parL1;
+
+  /// Concordance L0/L1 observée (publiée telle quelle, jamais arbitrée ici).
+  final Map<ConcordanceL0L1, int> concordances;
+}
+
+/// Construit les `CourseCalibrable` à partir des observations conservées.
+///
+/// ── LA CHAÎNE, ET ELLE SEULE ────────────────────────────────────────────────
+///
+///   ① le lecteur HISTORIQUE rend les notes conservées à T₀ (aucune
+///      recomposition rétrospective : ce sont les notes réellement écrites) ;
+///   ② `poidsV6Projetes` + `scoresBrutsV6DepuisNotes` produisent le score
+///      décisionnel canonique `sᵢ = Σⱼ wⱼ·noteᵢⱼ` (Σw = 1) — la fonction
+///      validée au commit 4220897, jamais une formule concurrente ;
+///   ③ `probabilitesVictoireEchelle(β = kS82BetaFige)` produit les probabilités
+///      de victoire — la MÊME grandeur que celle servie à la décision ;
+///   ④ l'arrivée officielle vient de la colonne conservée si elle est
+///      renseignée, sinon du rapprochement officiel (`lireArriveeOfficielle`,
+///      L0 puis L1), jamais d'une troisième source ;
+///   ⑤ `probabilitesPourPari` produit le `H` de chaque événement calibré ;
+///   ⑥ `issueObserveeCriterePartiel` (transcription g45) produit le `y`.
+///
+/// ⚠️ Aucune donnée manquante n'est fabriquée pour atteindre un effectif : la
+///    course est EXCLUE avec son motif. Le plancher de 2 000 appartient à
+///    `recalibrer()`, pas ici.
+Future<CorpusRecalibration> construireCorpusRecalibration({
+  required LectureObservationsConservees lecture,
+  required StatistiquesComparatives statistiques,
+  List<double>? theta,
+}) async {
+  final Map<String, double> poids = poidsV6Projetes(theta);
+
+  final List<CourseCalibrable> courses = <CourseCalibrable>[];
+  final Map<MotifExclusionCorpus, int> exclusions = <MotifExclusionCorpus, int>{};
+  void exclure(MotifExclusionCorpus m) =>
+      exclusions[m] = (exclusions[m] ?? 0) + 1;
+  int parColonne = 0, parL0 = 0, parL1 = 0;
+  final Map<ConcordanceL0L1, int> concordances = <ConcordanceL0L1, int>{};
+
+  for (final ObservationCourseConservee o in lecture.observations) {
+    // ── ① LES SCORES, par la chaîne canonique ──────────────────────────────
+    final Map<String, double> scores =
+        scoresBrutsV6DepuisNotes(notes: o.notes, poidsProjetes: poids);
+    if (scores.length < 2) {
+      exclure(MotifExclusionCorpus.scoresIndisponibles);
+      continue;
+    }
+
+    // ── ② L'ARRIVÉE OFFICIELLE ────────────────────────────────────────────
+    List<List<String>> groupes =
+        groupesArriveeDepuisTexte(o.arriveeGroupesTexte);
+    bool depuisColonne = groupes.isNotEmpty;
+    String? source;
+
+    if (!depuisColonne) {
+      //   Le rapprochement officiel : identité PMU puis L0/L1.
+      final IdentiteCoursePmu? identite =
+          await statistiques.identitePmuPour(o.cleIdentite);
+      if (identite == null) {
+        exclure(MotifExclusionCorpus.identiteNonRapprochee);
+        continue;
+      }
+      final LectureArriveeOfficielle le =
+          StatistiquesComparatives.lireArriveeOfficielle(identite);
+      concordances[le.concordance] =
+          (concordances[le.concordance] ?? 0) + 1;
+      final List<List<int>>? arrivee = le.arrivee;
+      if (arrivee == null || arrivee.isEmpty) {
+        exclure(MotifExclusionCorpus.arriveeIndisponible);
+        continue;
+      }
+      groupes = <List<String>>[
+        for (final List<int> g in arrivee)
+          <String>[for (final int n in g) '$n'],
+      ];
+      source = le.source;
+      if (source == 'L0') {
+        parL0++;
+      } else if (source == 'L1') {
+        parL1++;
+      }
+    } else {
+      parColonne++;
+    }
+
+    // ── ③ LES PLACES, ex aequo tranchés par la règle du corpus ────────────
+    final Map<String, int> places = placesOfficielles(groupes);
+    if (places.isEmpty) {
+      exclure(MotifExclusionCorpus.arriveeIndisponible);
+      continue;
+    }
+    //   L'arrivée doit désigner des partants CONNUS : sinon la course n'est
+    //   pas exploitable et on le dit.
+    final bool arriveeDansChamp =
+        places.keys.any((String n) => scores.containsKey(n));
+    if (!arriveeDansChamp) {
+      exclure(MotifExclusionCorpus.arriveeHorsChamp);
+      continue;
+    }
+
+    // ── ④ LES PROBABILITÉS DE VICTOIRE, à β = 0,0871 ──────────────────────
+    final Map<String, double> probs = probabilitesVictoireEchelle(
+      scores,
+      beta: kS82BetaFige,
+    );
+    if (probs.length < 2) {
+      exclure(MotifExclusionCorpus.scoresIndisponibles);
+      continue;
+    }
+
+    //   Le gagnant : la place 1 officielle. ⚠️ En cas d'ex aequo au premier
+    //   rang, `CourseCalibrable` n'accepte qu'UN gagnant : la course est
+    //   écartée plutôt que de trancher arbitrairement.
+    final List<String> premiers = <String>[
+      for (final MapEntry<String, int> e in places.entries)
+        if (e.value == 1) e.key,
+    ];
+    if (premiers.length != 1 || !probs.containsKey(premiers.first)) {
+      exclure(MotifExclusionCorpus.arriveeHorsChamp);
+      continue;
+    }
+    final String gagnant = premiers.first;
+
+    final int nbPartants = o.nombrePartants > 0 ? o.nombrePartants : scores.length;
+
+    courses.add(CourseCalibrable(
+      date: o.date,
+      probabilites: probs,
+      scoresBruts: scores,
+      gagnant: gagnant,
+      paires: _pairesDesSeptEvenements(
+        probs: probs,
+        scores: scores,
+        places: places,
+        nbPartants: nbPartants,
+      ),
+    ));
+  }
+
+  return CorpusRecalibration(
+    courses: courses,
+    exclusions: exclusions,
+    parL0: parL0,
+    parL1: parL1,
+    parColonne: parColonne,
+    concordances: concordances,
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  4. LES SEPT PAIRES (H, y) — H par `probabilitesPourPari`, y par l'arrivée
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Les sept événements calibrés, avec leur `H` et leur `y` RÉELLEMENT OBSERVÉ.
+///
+/// ── LE `H` ────────────────────────────────────────────────────────────────
+/// `[MESURÉ]` Il vient de `probabilitesPourPari`, le module du §9 validé :
+/// la convention de réussite et N1/N2/N4 sont écrits là, une seule fois.
+/// On ne les réécrit pas. `h = probabiliteReussitePronostic`, qui est la
+/// convention de l'APPLICATION — exactement celle du script g45 :
+///
+///     simple_gagnant      Simple Gagnant, {1er IA}      → N1
+///     simple_place_gp     Simple Placé,   {1er IA}      → N4(places, 1)
+///     couple_gagnant      Couplé Gagnant, {1er,2e IA}   → N2
+///     couple_place        Couplé Placé,   {1er,2e IA}   → N4(3, 2)
+///     tierce_critere      Tiercé,         {3 premiers}  → N4(3, 2)   k=3,m=2
+///     trio_reel           Tiercé,         {3 premiers}  → N2         k=3,m=3
+///     quarte_plus_critere Quarté+,        {4 premiers}  → N4(4, 3)   k=4,m=3
+///
+/// ── LE `y` ────────────────────────────────────────────────────────────────
+/// `y` est l'issue OBSERVÉE sur l'ARRIVÉE OFFICIELLE, par la règle de
+/// `observes()` (transcrite ci-dessus). Pour les trois événements à critère
+/// partiel, c'est `issueObserveeCriterePartiel`. Pour les quatre autres,
+/// l'issue se lit directement dans les places officielles.
+///
+/// ⚠️ Un événement dont le `y` est INDÉTERMINÉ n'est pas publié : la paire est
+///    OMISE (donc l'événement n'entre pas dans l'estimation Platt). On ne
+///    remplace jamais un indéterminé par 0 — ce serait inventer un échec.
+Map<String, PaireCalibration> _pairesDesSeptEvenements({
+  required Map<String, double> probs,
+  required Map<String, double> scores,
+  required Map<String, int> places,
+  required int nbPartants,
+}) {
+  final Map<String, PaireCalibration> paires = <String, PaireCalibration>{};
+  if (probs.length < 2 || scores.length < 2) return paires;
+
+  String? hDe(String typePari, List<String> numeros) {
+    final ProbabilitesPariIa r = probabilitesPourPari(
+      typePari: typePari,
+      numeros: numeros,
+      probabilitesVictoireBrutes: probs,
+      nbPartants: nbPartants,
+    );
+    if (!r.exploitable) return null;
+    final double h = r.probabiliteReussitePronostic;
+    return (h.isFinite && h > 0.0 && h < 1.0) ? h.toString() : null;
+  }
+
+  void ajouter(String evenement, String? typePari, List<String> numeros,
+      int? y) {
+    if (y == null) return;
+    final String? hs = hDe(typePari!, numeros);
+    if (hs == null) return;
+    paires[evenement] =
+        PaireCalibration(h: double.parse(hs), y: y);
+  }
+
+  final List<String> premierIa = selectionIaParScore(scores, 1);
+  final List<String> deuxPremiersIa = selectionIaParScore(scores, 2);
+  final List<String> troisPremiersIa = selectionIaParScore(scores, 3);
+  final List<String> quatrePremiersIa = selectionIaParScore(scores, 4);
+
+  // ── ① simple_gagnant : le 1er IA gagne ────────────────────────────────
+  if (premierIa.length == 1) {
+    final int? p1 = places[premierIa.first];
+    ajouter('simple_gagnant', 'Simple Gagnant', premierIa,
+        p1 == null ? null : (p1 == 1 ? 1 : 0));
+  }
+
+  // ── ② simple_place_gp : le 1er IA est payé au Placé ────────────────────
+  if (premierIa.length == 1) {
+    final int? p1 = places[premierIa.first];
+    final int payes = nbPartants >= 8 ? 3 : 2;
+    ajouter('simple_place_gp', 'Simple Placé', premierIa,
+        p1 == null ? null : (p1 >= 1 && p1 <= payes ? 1 : 0));
+  }
+
+  // ── ③ couple_gagnant : les 2 premiers IA aux 2 premières places ────────
+  if (deuxPremiersIa.length == 2) {
+    final List<int?> pl = <int?>[places[deuxPremiersIa[0]], places[deuxPremiersIa[1]]];
+    final int? y = pl.contains(null)
+        ? null
+        : (pl[0]! <= 2 && pl[1]! <= 2 && pl[0] != pl[1] ? 1 : 0);
+    ajouter('couple_gagnant', 'Couplé Gagnant', deuxPremiersIa, y);
+  }
+
+  // ── ④ couple_place : les 2 premiers IA dans les 3 premiers ─────────────
+  if (deuxPremiersIa.length == 2) {
+    final List<int?> pl = <int?>[places[deuxPremiersIa[0]], places[deuxPremiersIa[1]]];
+    int? y;
+    if (!pl.contains(null)) {
+      final int nb =
+          pl.where((int? p) => p != null && p >= 1 && p <= 3).length;
+      y = nb >= 2 ? 1 : 0;
+    }
+    ajouter('couple_place', 'Couplé Placé', deuxPremiersIa, y);
+  }
+
+  // ── ⑤ tierce_critere : k=3, m=2 (critère de l'application) ─────────────
+  if (troisPremiersIa.length == 3) {
+    ajouter('tierce_critere', 'Tiercé', troisPremiersIa,
+        issueObserveeCriterePartiel(
+            scores: scores, places: places, k: 3, m: 2));
+  }
+
+  // ── ⑥ trio_reel : k=3, m=3 (les 3 premiers IA dans les 3 premiers) ─────
+  if (troisPremiersIa.length == 3) {
+    ajouter('trio_reel', 'Tiercé', troisPremiersIa,
+        issueObserveeCriterePartiel(
+            scores: scores, places: places, k: 3, m: 3));
+  }
+
+  // ── ⑦ quarte_plus_critere : k=4, m=3 ───────────────────────────────────
+  if (quatrePremiersIa.length == 4) {
+    ajouter('quarte_plus_critere', 'Quarté+', quatrePremiersIa,
+        issueObserveeCriterePartiel(
+            scores: scores, places: places, k: 4, m: 3));
+  }
+
+  return paires;
 }
