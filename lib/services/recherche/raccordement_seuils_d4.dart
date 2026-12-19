@@ -229,8 +229,12 @@ double? coteDecisionnelle(ZtPartant p) {
 /// démontré : c'était précisément le défaut.
 ///
 /// Maintenant : la distribution vient de [scoresBrutsV6], c'est-à-dire
-/// `Σ wᵢ·noteᵢ` avec les poids projetés, et la température est
-/// [kS82BetaFige] = 0,0871 — la β de la décision, sur SA grandeur.
+/// `Σ wᵢ·noteᵢ` avec les poids projetés, et la température est celle de
+/// l'OBJET DE CALIBRATION DATÉ (`table.parametres.beta`) — arbitrage D2
+/// ligne 622 : « β lu dans l'objet de calibration daté (0,0871 au départ) ».
+/// Cet objet porte 0,0871 tant qu'aucune réestimation n'a été acceptée, si
+/// bien que le résultat numérique est inchangé dans ce cas ; il porte le β
+/// réestimé dès qu'une récalibration armée l'a remplacé.
 ///
 /// ── CE QUI N'EST PAS CHANGÉ ───────────────────────────────────────────────
 ///
@@ -250,9 +254,10 @@ double? coteDecisionnelle(ZtPartant p) {
 /// θ périmé). Laissé `null`, le θ courant du service est employé : c'est le
 /// chemin de tous les consommateurs qui vivent dans le processus principal.
 ///
-/// ⚠️ Ce paramètre ne change AUCUNE grandeur : β reste [kS82BetaFige] = 0,0871
-///    et les poids restent projetés par la chaîne de production. Il ne
-///    transporte que l'état θ que l'appelant a capturé à SON instant.
+/// ⚠️ Ce paramètre ne change AUCUNE grandeur : β vient de l'objet de
+///    calibration daté (0,0871 au départ) et les poids restent projetés par la
+///    chaîne de production. Il ne transporte que l'état θ que l'appelant a
+///    capturé à SON instant.
 ///
 /// [beta] n'est pas exposé : il n'existe qu'une β sur ce chemin, et la rendre
 /// paramétrable rouvrirait la porte au croisement d'échelles que le §2 ferme.
@@ -277,7 +282,7 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     );
   }
 
-  // ── §2 — LA GRANDEUR DÉCISIONNELLE : score brut V6, β = 0,0871 ───────────
+  // ── §2 — LA GRANDEUR DÉCISIONNELLE : score brut V6, température β ────────
   final ScoresBrutsV6 bruts = scoresBrutsV6(course, theta: theta);
   if (!bruts.estDisponible || !bruts.echelleCoherente) {
     // Une échelle de poids qui ne vaut pas 1 n'est pas la configuration V6 :
@@ -288,8 +293,40 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
       motif: MotifIndisponibiliteDecision.distributionIndisponible,
     );
   }
+  // ★★ ARBITRAGE D2, LIGNE 622 (rendu par l'utilisateur — 17/12/2026) ───────
+  //
+  //   « Probabilité de victoire IA : p = softmax(β·S), β lu dans l'objet de
+  //     calibration daté (0,0871 au départ). »
+  //
+  //   DÉFAUT MESURÉ AVANT CETTE CORRECTION : cette fonction employait la
+  //   CONSTANTE gelée `kS82BetaFige`, jamais `table.parametres.beta`. Or
+  //   `table` est l'objet de calibration daté, qui porte précisément le β
+  //   réestimé par la calibration dynamique. Conséquence mesurée : un β
+  //   réestimé, armé, persisté, restauré et servi par
+  //   `servirTableDecisionnelle` n'entrait dans AUCUNE formule — seuls les
+  //   sept recalages Platt étaient consommés (`appliquerRecalage`). Le
+  //   raccordement était donc complet en apparence et inerte en fait : la
+  //   « présence d'un β réestimé dans la provenance » ne prouvait rien de son
+  //   utilisation numérique.
+  //
+  //   CE QUI CHANGE, ET CE QUI NE CHANGE PAS :
+  //     · β est désormais LU dans l'objet de calibration daté. Tant qu'aucune
+  //       réestimation n'est acceptée, cet objet est celui de Fable et β vaut
+  //       0,0871 : les résultats sont STRICTEMENT inchangés.
+  //     · Aucune formule n'est modifiée : c'est le même Softmax
+  //       `probabilitesVictoireEchelle`, seule la provenance de β change.
+  //     · En cas de β inexploitable (non fini, ≤ 0, ≥ 1), on retombe sur la
+  //       valeur de référence `kS82BetaFige` — jamais sur un calcul
+  //       interrompu ni sur une probabilité inventée.
+  //     · Les règles de repli de la TABLE restent celles de
+  //       `servirTableDecisionnelle` (périmée / illisible ⇒ table livrée de
+  //       Fable), inchangées : la calibration valide applicable est conservée.
+  final double betaLue = table.parametres.beta;
+  final bool betaExploitable =
+      betaLue.isFinite && betaLue > 0.0 && betaLue < 1.0;
+  final double betaEmployee = betaExploitable ? betaLue : kS82BetaFige;
   final Map<String, double> distribution =
-      probabilitesVictoireEchelle(bruts.scores, beta: kS82BetaFige);
+      probabilitesVictoireEchelle(bruts.scores, beta: betaEmployee);
   if (distribution.isEmpty) {
     return ProbabilitesDecisionnelles.indisponible(
       table: table,
