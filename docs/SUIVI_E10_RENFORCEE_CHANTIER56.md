@@ -3729,3 +3729,188 @@ jamais modifié.
 SQLite de l'appareil. **Aucune mesure n'a été effectuée sur cet appareil.**
 `[DÉCLARÉ]` Le BLOC 3 (agent IA indépendant, audit approfondi de clôture) n'est
 **pas** entamé.
+
+---
+
+## G.63 — CORRECTIF ANDROID À SA CAUSE, SUPPRESSION DE L'API MORTE `etatPersiste`, É12 CLOSE
+
+### 1. Le défaut, mesuré
+
+`[MESURÉ]` La compilation Android release échouait exactement sur :
+
+```
+e: file:///home/user/flutter_app/android/app/src/main/kotlin/
+   com/racepredictor/predict/MainActivity.kt:324:50
+   Unresolved reference 'etatPersisteSousVerrou'.
+```
+
+`[MESURÉ]` **Cause racine**, établie par comparaison de deux commits :
+
+| Commit | Ce qu'il a fait |
+|---|---|
+| `6e58acd` (R21 §6) | Ajoute la branche Kotlin `"etatPersiste" ->` **et** `FileNotifsNative.etatPersisteSousVerrou(context): String?` |
+| `dbadada` (R21 §6/§8) | **Remplace** le bloc `etatPersisteSousVerrou` par `reparerApresRefus` **dans le même hunk** — la fonction disparaît, l'appel reste |
+
+`[DÉMONTRÉ]` `grep -rn "etatPersisteSousVerrou" android/` ne rendait plus qu'**une**
+ligne : le site d'appel. La compilation était donc cassée **depuis `dbadada`**,
+et ce n'est **pas** une régression du chantier de clôture.
+
+`[DÉMONTRÉ]` Le commit `fee0fea` (« régression Kotlin corrigée ») avait réparé une
+**autre** régression (`if (!ok) Log.w(...)` attendu par `r21_t7/G1c`) ; il n'a pas
+touché à cet appel. Le défaut est donc resté invisible depuis `dbadada`.
+
+### 2. L'arbitrage : ne PAS restaurer la fonction
+
+`[MESURÉ]` La fonction rendait `encoderFile(lireSousVerrou(p) ?: emptyList())`,
+c'est-à-dire un encodage issu de **`mMap`**, la carte mémoire de
+`SharedPreferencesImpl`. Son propre commentaire portait l'avertissement :
+
+> ⚠️ LIMITE ASSUMÉE : cette valeur provient de la carte mémoire, donc elle n'est
+> pas une preuve de persistance.
+
+`[DÉMONTRÉ]` Restaurer la fonction aurait donc réintroduit, dans une API publique
+du canal, **exactement la fausse preuve que R21 §6/§8 interdit** : une valeur
+mémoire présentée sous le nom « état persisté ». `dbadada` l'avait retirée pour
+cette raison.
+
+`[MESURÉ]` **Aucun consommateur ne subsistait** : `grep` sur tout le dépôt
+(`lib/`, `test/`, `tool/`) ne trouvait plus qu'**une** occurrence —
+sa propre déclaration `lib/services/file_notifs_native.dart:259`. Aucun appel,
+aucun test, aucune entrée du harnais JVM.
+
+`[DÉCLARÉ]` **Option C retenue** (arbitrage utilisateur explicite) : la donnée
+est supprimée, la fonction **n'est pas restaurée**, même avec son commentaire
+de limitation.
+
+### 3. Les trois suppressions, faites dans le même mouvement
+
+| Fichier | Suppression |
+|---|---|
+| `android/.../MainActivity.kt` | branche `"etatPersiste" ->` orpheline (elle appelait une fonction inexistante) |
+| `lib/services/file_notifs_native.dart` | `static Future<String?> etatPersiste()`, dernier point d'entrée Dart contournant `_appeler` |
+| `test/support/double_canal_file_notifs.dart` | `case 'etatPersiste':` (tombait déjà dans `default`) |
+
+`[MESURÉ]` Un commentaire de justification a été laissé **aux trois endroits**,
+explicitement pour que la suppression soit une décision documentée et non un
+silence.
+
+`[DÉMONTRÉ]` Ne sont **pas** touchés : `reparerApresRefus`, `etatPersistance`,
+`ecrireSousVerrou`, `lireSousVerrou`, `refusSiIncertain`, `encoderFile`, le
+verrou `ReentrantLock` statique, les règles B1-T12, et l'ensemble des
+mécanismes de notification validés.
+
+### 4. La porte par laquelle le défaut est passé — et le garde qui la ferme
+
+`[MESURÉ]` `r21_t7/G5b` ne vérifiait la correspondance que **dans un sens** :
+« chaque méthode Dart a son handler Kotlin ». Un **orphelin Kotlin** passait
+donc inaperçu — c'est précisément ce qui est arrivé.
+
+`[MESURÉ]` Nouveau fichier
+`test/audit/r21_t7b_correspondance_bidirectionnelle_test.dart` (**11 tests**).
+Il rend les **trois** listes d'opérations du canal — Dart (`_appeler('…')`),
+Kotlin (`"…" ->`) et le double (`case '…':`) — **égales comme ensembles, dans
+les deux sens**.
+
+| Test | Fait mesuré |
+|---|---|
+| K1 | aucune branche Kotlin orpheline ; `etatPersisteSousVerrou` n'est plus référencé |
+| K2 | la méthode Dart est supprimée ; **un seul** `invokeMethod` subsiste (celui de `_appeler`) ⇒ point d'entrée unique |
+| K3 | le double ne simule plus `etatPersiste` |
+| K4 | `etatPersisteSousVerrou` n'est **pas** de retour ; `etatPersistance` et `reparerApresRefus` présents |
+| B1 | trois ensembles **égaux** : ni orphelin, ni méthode fantôme |
+| B2 | les 10 opérations R21 de persistance réelle sont présentes des trois côtés |
+| P1 | verrou statique unique, `commit()` propagé, `apply()` proscrit, garde d'incertitude intacte |
+| P2 | `etatPersistance` rend `ok = false` **toujours** |
+| T1–T3 | **témoins négatifs** : un orphelin Kotlin serait vu, une méthode Dart résiduelle serait vue, un commentaire citant le nom supprimé n'est **pas** un résidu |
+
+`[MESURÉ]` Découverte faite par le garde lui-même : `etatPersiste()` était la
+**seule** opération Dart à appeler `_canal.invokeMethod` directement, hors de
+`_appeler`. Sa suppression ramène le fichier à **un** point d'entrée, ce que K2
+verrouille désormais.
+
+### 5. Compilation Android release — réussie
+
+`[MESURÉ]` **Contrainte matérielle réelle**, rencontrée puis résolue :
+
+| Mesure | Valeur |
+|---|---|
+| RAM totale / disponible | 7 965 Mo / **~3,6 Go** (le bac à sable en consomme 4,3 Go, dont 1,2 Go pour `envd`) |
+| `android/gradle.properties` du projet | `-Xmx3g` Gradle **+** ~3 Go pour le daemon Kotlin ⇒ **~6 Go demandés** |
+| Échec obtenu | `Gradle build daemon disappeared unexpectedly` (OOM) après ~300 s |
+
+`[MESURÉ]` **Le journal ne contenait plus AUCUNE ligne `Unresolved reference`** :
+l'erreur Kotlin était bien corrigée ; seul le budget mémoire manquait.
+
+`[MESURÉ]` Correction appliquée par **surcharge locale hors dépôt**
+(`/home/user/.gradle/gradle.properties`, non suivi par git) — le fichier du
+projet n'est **pas** modifié, les contraintes Genspark ne s'imposent donc pas
+au dépôt :
+
+| Propriété | Valeur appliquée |
+|---|---|
+| `org.gradle.jvmargs` | `-Xmx2g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=512m` |
+| `org.gradle.workers.max` | `1` |
+| `org.gradle.parallel` | `false` |
+| `kotlin.compiler.execution.strategy` | `in-process` |
+
+`[MESURÉ]` **Précédence vérifiée, pas supposée** — `./gradlew -q properties` rend
+les quatre valeurs ci-dessus, donc `~/.gradle/gradle.properties` l'emporte bien
+sur `android/gradle.properties`.
+
+`[MESURÉ]` **Résultat** :
+
+```
+Running Gradle task 'assembleRelease'...   150.6s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (75.6MB)
+EXIT=0
+```
+
+| Contrôle | Valeur mesurée |
+|---|---|
+| Taille | 75 620 805 octets (75,6 Mo) |
+| SHA-256 | `9ffbd2da9ed1fa7579cc6fccaf95ec77a526e95617d794b2aaf820d1c2ec5d44` |
+| ABI embarquées | `arm64-v8a`, `armeabi-v7a`, `x86_64` ⇒ **une seule APK universelle** |
+| Signature (`apksigner verify`) | `Verifies` ; schéma **v2** ; 1 signataire ; RSA 2048 |
+| Certificat | `CN=Flutter App, OU=Mobile Development, O=GenSpark` — **mécanisme de signature inchangé** |
+
+### 6. É12 — verdicts définitifs sur l'état corrigé
+
+`[MESURÉ]` `flutter analyze` global : **0 erreur, 0 avertissement, 90 `info`**,
+**aucune dans `lib/`**. Le retour de 91 à 90 infos corrige une
+`curly_braces_in_flow_control_structures` introduite par l'édition E.2 lors du
+tour précédent (`test/e10_g45_diagnostic_d4_raccordement_test.dart:541`).
+
+`[MESURÉ]` Harnais JVM (`tool/harnais_jvm/executer.sh`, qui compile le **vrai**
+source Kotlin contre le **vrai** `android.jar`) :
+**111 assertions, 0 échec, EXIT=0**.
+
+`[MESURÉ]` Gardes R21 existants (`r21_t7`, `r21_t8`, `r21_section3`,
+`r21_interop_dart_kotlin`, `r21_section4`) : **41/41 verts**.
+Nouveau garde `r21_t7b` : **11/11 verts**.
+
+`[MESURÉ]` **Suite complète, état définitif, concurrence 2** :
+
+```
+15:35  +7431 ~1: All tests passed!        EXIT=0
+```
+
+**0 échec.** Les 7 420 tests du tour précédent + les 11 nouveaux = **7 431**.
+Aucun test supprimé, désactivé ou affaibli.
+
+### 7. Ce qui reste vrai après G.63
+
+`[MESURÉ]` La donnée `etatPersiste` n'étant lue par **personne**, sa suppression
+n'enlève aucune fonctionnalité. Ce qui reste, et qui constitue le contrat valide :
+
+| API | Rôle |
+|---|---|
+| `lire()` | état courant lu sur le stockage natif, **sous le verrou** |
+| `etatPersistance()` | expose l'incertitude ; `ok` **toujours `false`** — ne confirme rien |
+| `reparerApresRefus()` | réécrit l'état réellement persisté ; incertitude levée **seulement** si `commit()` rend `true` |
+
+`[DÉMONTRÉ]` Aucune fausse preuve de persistance n'est exposée par le canal.
+`[NON MESURABLE EN LOCAL]` Le comportement réel du verrou Kotlin et de
+`commit()` sur un appareil Android physique : ces points restent hors de portée
+d'un test Dart et du harnais JVM.
+`[DÉCLARÉ]` Le BLOC 3 (agent IA indépendant, audit approfondi de clôture) n'est
+**pas** entamé.
