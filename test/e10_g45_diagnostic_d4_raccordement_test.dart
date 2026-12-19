@@ -500,15 +500,45 @@ void main() {
               'décisionnelles : $fabricants');
     });
 
-    test('E.2 R-13.1 : la liste des quatre importateurs est INCHANGÉE', () {
+    test('E.2 R-13.1 : la liste des importateurs est INCHANGÉE', () {
+      // ── G.62 — CE MOTIF ÉTAIT FAUX DE DEUX FAÇONS, MESURÉES ENSEMBLE ─────
+      //
+      //  Le motif employé ici était `[^'"]*recalibration_dynamique\.dart`, qui
+      //  accepte N'IMPORTE QUELLE chaîne avant `recalibration_dynamique.dart`.
+      //  Deux erreurs en résultaient, dans le MÊME relevé :
+      //
+      //   ① FAUX POSITIF : `lib/main.dart` était compté comme importateur du
+      //      MOTEUR parce qu'un COMMENTAIRE mentionne
+      //      `services/recherche/recalibration_dynamique.dart` et qu'un import
+      //      de `service_recalibration_dynamique.dart` (le SERVICE, autorisé)
+      //      contient la même sous-chaîne. `main.dart` ne fait NI l'un NI
+      //      l'autre : il importe le service, jamais le moteur.
+      //      (Vérifié : `grep -n "recalibration_dynamique" lib/main.dart` rend
+      //      une ligne de commentaire l.77 et l'import du service l.83.)
+      //
+      //   ② FAUX NÉGATIF, plus grave : `service_recalibration_dynamique.dart`
+      //      — qui importe le moteur pour de bon (l.68 :
+      //      `import 'recherche/recalibration_dynamique.dart';`) — était
+      //      ABSENT de la liste, donc invisible. La garde ne voyait QUE QUATRE
+      //      consommateurs là où il y en a CINQ, et elle ne voyait pas celui
+      //      qui fait le travail lourd.
+      //
+      //  Le motif ci-dessous exige un CHEMIN DE FICHIER (aucun `/` ni quote
+      //  dans la partie intermédiaire) et non une sous-chaîne quelconque :
+      //  c'est exactement le motif validé par la garde autoritaire
+      //  (`test/services/recalibration_dynamique_test.dart`, G.57), appliqué
+      //  ici avec la MÊME exigence. La liste attendue est celle de G.49 : les
+      //  CINQ consommateurs autorisés, `lib/main.dart` EXCLU.
       final RegExp directive = RegExp(
-          r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''',
+          r'''^\s*(?:import|export)\s+['"](?:[^'"]*/)?recalibration_dynamique\.dart['"]''',
           multiLine: true);
       final List<String> consommateurs = <String>[];
       for (final FileSystemEntity f
           in Directory('lib').listSync(recursive: true)) {
         if (f is! File || !f.path.endsWith('.dart')) continue;
-        if (f.path.endsWith('recalibration_dynamique.dart')) continue;
+        // Exclusion par ÉGALITÉ DE CHEMIN EXACT : le moteur lui-même.
+        if (f.path.replaceAll(r'\', '/') ==
+            'lib/services/recherche/recalibration_dynamique.dart') continue;
         if (f.readAsStringSync().split('\n').any(directive.hasMatch)) {
           consommateurs.add(f.path.replaceAll(r'\', '/'));
         }
@@ -519,7 +549,18 @@ void main() {
         'lib/services/recalibration_dynamique_store.dart',
         'lib/services/recherche/raccordement_seuils_d4.dart',
         'lib/services/recherche/seuils_decisionnels_d4.dart',
+        'lib/services/service_recalibration_dynamique.dart',
       ], reason: 'liste mesurée : $consommateurs');
+      // TÉMOIN DE NON-AVEUGLEMENT : les deux pièges de nom sont réellement vus.
+      expect(consommateurs.contains('lib/main.dart'), isFalse,
+          reason: 'main.dart importe le SERVICE, pas le moteur : il ne doit '
+              'jamais être compté');
+      expect(
+          consommateurs
+              .contains('lib/services/service_recalibration_dynamique.dart'),
+          isTrue,
+          reason: 'le service qui importe réellement le moteur doit être VU, '
+              'sinon la garde est aveugle à celui qui fait le travail lourd');
     });
 
     test('E.3 aucun ÉCRAN n\'appelle `cascadeRecommandation(` nue', () {

@@ -374,15 +374,41 @@ void main() {
         poidsParDiscipline: <String, Map<String, double>>{'plat': vingtPlat},
       );
 
+      // ── RÉ-ANCRAGE G.62 (même famille que les sept ré-ancrages de G.43) ──
+      //
+      //  L'assertion d'origine mesurait l'ANCIEN comportement : « avec une clé
+      //  de discipline, seule CETTE discipline change ». G.43 a fermé ce canal
+      //  — `poidsEffectifsPourDiscipline` rend TOUJOURS les 19 poids GLOBAUX
+      //  effectifs de l'instance, quelle que soit la discipline demandée.
+      //
+      //  L'OBJET D'ORIGINE EST CONSERVÉ : « la clé de discipline ne déborde
+      //  pas d'une discipline sur l'autre » — la question reste mesurée, mais
+      //  la réponse est désormais que la clé ne sert PLUS DU TOUT. Le
+      //  ré-ancrage exige donc que les deux disciplines rendent la MÊME chose
+      //  (aucun débordement possible) ET que la clé reste lisible sans être
+      //  servie — sans quoi le test ne mesurerait rien.
       final enPlat = poids.poidsEffectifsPourDiscipline('Plat');
       final enTrot = poids.poidsEffectifsPourDiscipline('Attelé');
 
-      expect(enPlat['forme'], closeTo(vingtPlat['forme']!, 1e-12));
+      expect(enPlat['forme'], closeTo(poids.forme, 1e-12),
+          reason: 'G.43 : les 19 poids GLOBAUX effectifs sont servis, '
+              'la clé de discipline n\'est plus servie');
       expect(enTrot['forme'], equals(poids.forme),
-          reason:
-              'trot sans clé dédiée → champ d\'instance, PAS le poids plat');
-      expect(enPlat['forme'], isNot(closeTo(enTrot['forme']!, 1e-12)),
-          reason: 'les deux disciplines ne partagent donc pas les mêmes poids');
+          reason: 'trot sans clé dédiée → champ d\'instance');
+      // Aucun débordement n\'est possible : les deux rendent la même valeur.
+      expect(enPlat['forme'], closeTo(enTrot['forme']!, 1e-12),
+          reason: 'G.43 : une seule famille de poids est servie — la clé de '
+              'discipline ne peut donc plus déborder d\'une discipline à '
+              'l\'autre');
+      // CONTRE-ÉPREUVE : la valeur servie DIFFÈRE de la clé stockée (0.30),
+      // sinon le canal fermé par G.43 serait rouvert.
+      expect(enPlat['forme'], isNot(closeTo(vingtPlat['forme']!, 1e-12)),
+          reason: 'la clé « plat » stockée (0.30) ne doit PLUS être servie');
+      // NON-VACUITÉ : la clé reste présente et lisible, à l\'identique.
+      expect(poids.poidsParDiscipline.containsKey('plat'), isTrue);
+      expect(poids.poidsParDiscipline['plat']?['forme'],
+          closeTo(vingtPlat['forme']!, 1e-12),
+          reason: 'la table reste lisible — aucune valeur transformée');
     });
 
     test('P5 — la serialisation isolate conserve TOUS les poids de discipline',

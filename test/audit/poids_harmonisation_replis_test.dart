@@ -522,15 +522,47 @@ void main() {
             closeTo((ppd['trot_attele'] as Map<String, double>)[k]!, _eps),
             reason: 'discipline $k altéré');
       }
-      // Et l'accès effectif renvoie bien la table de discipline.
+      // ── RÉ-ANCRAGE G.62 (même famille que les sept ré-ancrages de G.43) ──
+      //
+      //  Ce bloc mesurait l'ANCIEN comportement : `poidsEffectifsPourDiscipline`
+      //  servait PRIORITAIREMENT la table de discipline (`0.30`). G.43 a fermé
+      //  précisément ce canal : V6 est l'unique mécanisme d'apprentissage et la
+      //  table de discipline n'est PLUS SERVIE. L'assertion `0.30` échouait
+      //  donc — non pas à cause d'une régression, mais parce qu'elle mesurait
+      //  le comportement condamné.
+      //
+      //  L'OBJET D'ORIGINE EST CONSERVÉ : « les poids effectifs sont-ils
+      //  garantis sur 19 clés, et la table de discipline est-elle lisible ? »
+      //  Le ré-ancrage exige en plus une CONTRE-ÉPREUVE : la valeur servie
+      //  doit être le GLOBAL (0.27) et doit DIFFÉRER de la table (0.30) —
+      //  sans quoi le test ne mesurerait plus rien qu'un retour en arrière.
       final eff = p.poidsEffectifsPourDiscipline('Trot Attelé');
       expect(eff.length, 19, reason: '19 clés garanties');
-      expect(eff['forme'], closeTo(0.30, _eps));
+      expect(eff['forme'], closeTo(0.27, _eps),
+          reason: 'G.43 : les 19 poids GLOBAUX effectifs sont servis, '
+              'la table de discipline n\'est plus servie');
+      expect(eff['forme'], isNot(closeTo(0.30, _eps)),
+          reason: 'contre-épreuve : la valeur servie doit DIFFÉRER de la table '
+              'de discipline (0.30), sinon rien ne distingue les deux régimes');
+
+      // NON-VACUITÉ : la table de discipline est toujours LÀ, lisible et
+      // intacte (elle n'est plus servie, elle n'est pas supprimée).
+      expect(p.tableDisciplineHistoriquePresente('Trot Attelé'), isTrue,
+          reason: 'la table doit rester observable après G.43');
+      expect(p.poidsParDiscipline['trot_attele']?['forme'],
+          closeTo(0.30, _eps),
+          reason: 'la table reste LISIBLE à l\'identique — aucune valeur '
+              'transformée');
 
       // Cas sans discipline apprise : repli = champs globaux (19 clés).
       final effGlobal = p.poidsEffectifsPourDiscipline('Plat');
       expect(effGlobal.length, 19);
       expect(effGlobal['forme'], closeTo(0.27, _eps));
+      // Et les deux disciplines rendent désormais EXACTEMENT les mêmes poids :
+      // c'est la conséquence mesurable du mécanisme unique.
+      expect(eff['forme'], closeTo(effGlobal['forme']!, _eps),
+          reason: 'G.43 : une seule famille de poids est servie, quelle que '
+              'soit la discipline demandée');
 
       // ignore: avoid_print
       print('S1.8  global préservé (3/3) + discipline préservée (19/19) + '

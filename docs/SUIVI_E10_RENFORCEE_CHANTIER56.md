@@ -3527,3 +3527,205 @@ Correction : l'exclusion devient une **égalité de chemin exact** (`lib/service
 `[MESURÉ]` Aucun mécanisme protégé n'est touché ; aucune formule n'est réécrite ; aucune décision n'est prise par ce service.
 `[DÉCLARÉ]` **`executerRecalibration` n'a pas encore d'appelant périodique en production.** Le raccordement *de lecture* est fait ; le **déclenchement** (qui décide, et quand, de lancer la réestimation) reste à câbler. Le §6 n'est donc clos que sur le volet « la réestimation est réellement utilisée » — le volet « la réestimation est réellement déclenchée » est à traiter aux obligations §15 / cadence.
 `[NON FAIT]` Les autres obligations §15 (état V6, historique permanent, sauvegarde/restauration, réinitialisation avec `kClePrefsCalibration` dans `BackupService._toutesLesCles`, reprise après redémarrage, notifications), É11 (performances + mutualisation des deux `deciderOuLire` de `conseils_screen.dart`), É12 (analyze global, suite globale, compilation Android), et la clôture §10.
+
+---
+
+## G.50 → G.61 — BLOCS 1 ET 2 : CLÔTURE (§6, §15, É11, É12)
+
+> **Ce chapitre comble le retard du registre** : il était arrêté à G.49 alors que
+> G.50 à G.61 étaient livrés. Chaque entrée porte son SHA, sa preuve et sa
+> limite. Les valeurs `[LOCAL]` sont mesurées sur la VM Dart du poste de
+> développement — **aucune** ne provient d'un Galaxy S24 Ultra ni d'un appareil
+> Android physique.
+
+### 1. Les sept arbitrages qui encadrent ce chapitre (décisions définitives)
+
+| # | Arbitrage | Effet |
+|---|---|---|
+| A1 | **Option A — β sur l'échelle absolue** : `sᵢ = Σⱼ wⱼ·noteᵢⱼ`, `log p`, pas `logit` | `scoresBruts` porte la grandeur décisionnelle ; `ajusterBetaSoftmax` est RÉUTILISÉ tel quel |
+| A2 | **Option A — producteur canonique du corpus** | `poidsV6Projetes` + `scoresBrutsV6DepuisNotes` : source unique des projections |
+| A3 | **Option A — corpus de recalibration** | `observes()` transcrite (D3, ex æquo), constructeur `CourseCalibrable` (β 0,0871, H par `probabilitesPourPari`, arrivée L0/L1) |
+| A4 | **D2 l.622 — β lu dans l'objet de calibration daté** | la décision lit le β persisté, jamais un β recalculé |
+| A5 | **Option A — montage E.3** | aligné sur `poidsV6Projetes(null)` ; deux contre-épreuves concordantes / différentes |
+| A6 | **Option B — ordre de préparation §15** | ordre conservé + **rattrapage au démarrage** ; gestionnaire unique réutilisé |
+| A7 | **Option A — découpage de `recalibrer`** | médiane des dates distinctes, déjà prouvé (`decouperParDateDeRupture`) |
+
+Aucune formule nouvelle n'a été inventée. Aucun seuil validé n'a été modifié.
+`kS82BetaFige = 0,0871`, λ = 0, Σ poids bruts = 1,26, β = 1 (formule S) : intacts.
+
+### 2. G.50 → G.56 — le raccordement, du corpus au déclenchement
+
+| Étape | SHA | Livré |
+|---|---|---|
+| **G.49** | `f05b121` | §6 : `executerRecalibration` existe et la table réestimée est **servie** |
+| **G.51** | `6c13a5f` | Contre-épreuves du **corpus de recalibration** : `observes()` vs référence numérique indépendante, **+16** ; ex æquo, 7 conventions D3, exclusions motivées |
+| **G.52** | `35a718c` | **Déclenchement L0/L1** : notification interne du résultat officiel persisté (`resultat_officiel_publie.dart`), accroches L0 `enregistrerGroupe` et L1 `_ecrireDansShard`, **gestionnaire de production** (unicité, non-redondance L0/L1, corpus inchangé, barrière reset, persistance/reprise). Le travail lourd reste **dans le service** (R-13.1 intacte) |
+| **G.53** | `5a699ee` | ① installation du déclenchement dans `main.dart::_effetsDeDemarrage`, **aucun import du moteur** ; ② `contexteD4PourCourse` transmet `ponderationsCourantes` (branche PÉRIMÉE atteignable) ; ③ `ia_v6_derniere_reestimation_v1` + `ia_recalibration_declencheur_v1` au périmètre de reset. Analyse globale : 0 erreur, 0 avertissement |
+| **G.54** | `f6ecbe7` | **Défaut réel corrigé** : le verrou `_enCours` est relâché **à la fin du travail** et non à la fin de l'appel (sinon double lecture du corpus, recalibration concurrente, dédedoublement L0/L1 perdu). Harnais de persistance réel. **+17** contre-épreuves : chaîne publier→gérant→corpus→recalibration→persistance→reprise ; gardes B.1–B.6 ; C.1–C.4 ; D.1–D.4 |
+| **G.55** | `839df59` | **β est ABSOLU** : `ajusterBetaSoftmax` sur 600 courses engendrées à 0,0871 **rend 0,0871** (et non 11,48). Non-régression à β = 0,0871. Consommation numérique effective. Calibration PÉRIMÉE refusée ; `contexteD4PourCourse` transmet bien `ponderationsCourantes` |
+| **G.56** | `871713a` | **É11, mesures `[LOCAL]` du raccordement (+4)** : coût nul de la publication (< 200 µs/appel), 20 résultats successifs ⇒ **moins de 5 lectures du corpus** (et non 20), aucune recalibration concurrente (`maxEnVol == 1`), pas de coût quadratique |
+
+### 3. G.57 — deux défauts de MESURE corrigés à la cause
+
+**Défaut ① — R-13.1 : faux positif.** Le motif
+`['\"][^'\"]*recalibration_dynamique\.dart['\"]` comptait
+`'services/service_recalibration_dynamique.dart'` comme un import du **moteur**.
+La garde croyait voir 6 consommateurs là où il y en avait 5. Le `dynamic` de
+`main.dart` est supprimé au profit d'un **helper typé du service autorisé**
+(`empreinteCorpusRecalibration`) : pas de 6ᵉ importateur, pas de dépendance
+mathématique directe, contrôle non affaibli.
+
+**Défaut ② — le premier correctif a créé un faux NÉGATIF.** Le motif
+`(?:[^'/]*/)?` était **trop strict** : il laissait tomber
+`probabilites_trois_modes.dart`, qui importe `'../recherche/recalibration_dynamique.dart'`.
+Motif final, validé sur 5 témoins :
+
+```
+^\s*(?:import|export)\s+['"](?:[^'"]*/)?recalibration_dynamique\.dart['"]
+```
+
+Liste exacte des **5 consommateurs autorisés** rétablie ; `lib/main.dart` en est
+**absent**. `+40` verts après correction.
+
+**Défaut ③ — E.3 hors contrat.** `estPerimeePour` compare des empreintes : des
+pondérations synthétiques uniformes ≠ `poidsV6Projetes(null)` ⇒ la table était
+déclarée PÉRIMÉE à tort. Il est **démontré** que `ponderations` n'alimente que
+l'empreinte (`recalibration_dynamique.dart` l.1145, l.1195) : adapter le montage
+ne touche ni β, ni γ, ni Platt. Deux contre-épreuves symétriques ajoutées —
+E.3b (concordantes ⇒ non périmée, `estReestimee == true`) et E.3c (différentes
+⇒ deux empreintes **distinctes** constatées, PÉRIMÉE, β de repli). `+21` verts.
+
+### 4. G.58 — §15 : la fenêtre de perte au démarrage, fermée (option B)
+
+**Défaut mesuré.** L'amorçage exécutait
+`ArriveeOfficielleService.charger()` (**rejeu de la file**) **avant**
+`_effetsDeDemarrage()` (**installation de l'écouteur**). Or
+`publierResultatOfficielPersiste` **sort immédiatement quand l'écouteur vaut
+`null`** : un résultat confirmé pendant le rejeu était **durable** mais sa
+notification était **perdue**.
+
+**Correction (option B, arbitrage définitif).** Module
+`lib/services/rattrapage_declenchement_recalibration.dart` : relit L0 via le
+nouvel accesseur **lecture seule** `clesDuMois(String mois)` (la file d'attente
+est **exclue**) et L1 via `toutesLesEntrees`, puis rejoue via le **MÊME**
+`surPublication` du gestionnaire — même clé `mois/courseKey`, même `clesVues`,
+même empreinte de corpus. **Aucun** second moteur, **aucun** second stockage,
+**aucune** cadence, **aucune** horloge. Barrière reset lue **avant** ET **après**
+l'énumération. Appel en `unawaited` dans `main.dart`, **après** l'installation.
+
+**Les cinq contre-épreuves exigées** (`g58_rattrapage_demarrage_test.dart`, **+13**) :
+
+| # | Contre-épreuve | Groupe |
+|---|---|---|
+| 1 | Résultat persisté **avant** l'installation : pris en compte (`clesVues` contient `2026-12/R1C1_19122026`) | A.1 / A.2 |
+| 2 | Redémarrage après **interruption** : reprise correcte, fait déjà connu ⇒ rien | B.1 / B.2 |
+| 3 | Corpus **inchangé** : aucune recalibration supplémentaire | C.1 |
+| 4 | Publication **simultanée** et rattrapage : 1 seule exécution, `maxEnVol == 1` | D.1 / D.2 |
+| 5 | **Restauration / réinitialisation** : aucun déclenchement prématuré (`refuseeResetEnCours`) | E.1 / E.2 / E.3 |
+
+Gardes structurelles C.2/C.3 : le module ne contient **ni** `recalibration_dynamique.dart`,
+**ni** `service_recalibration_dynamique`, **ni** `recalibrer(`, **ni**
+`executerRecalibration`, **ni** `ajusterBetaSoftmax`, **ni** `Timer`, **ni**
+`Periodic`, **ni** `DateTime.now`, **ni** `Duration(`.
+
+### 5. G.59 + G.61 — É11 : les mesures manquantes, toutes `[LOCAL]`
+
+| Mesure | Valeur `[MESURÉ]` |
+|---|---|
+| Recalibration complète, 2 400 courses (`recalibrer`) | 3 passes 156 / 91 / 59 ms — **médiane 91 ms** |
+| `ajusterBetaSoftmax` seul, 2 400 courses | 2 ms (2 320 µs) |
+| Opération synchrone isolée | 22–35 ms |
+| Mémoire (RSS) | courant 218,5 Mo, max 232,2 Mo — **processus entier, pas la fonction** |
+| Blob `ia_calibration_v1` | **1 296 octets** (12 clés) ; gzip 625 o |
+| `enregistrer()` / `restaurer()` | 15 997 µs / 354 µs |
+| SQLite à l'ouverture | 468 Ko |
+| 200 `upsertElo` (16 lignes) | **+0 o** — sous le seuil de page |
+| 2 000 performances réelles, 4 paliers | 468 → 752 → 1 036 → 1 304 → **1 588 Ko**, 241–271 ms, **573 o/performance** |
+| `probabilitesDecisionnelles`, 16 partants | 3 376,8 µs/course (200 répétitions) |
+| 8 vs 20 partants | 1 117,6 µs / 3 407,2 µs — pas d'explosion quadratique |
+
+**Deux défauts de montage mesurés puis corrigés.**
+- **A2** : le corpus « surconfiant » du §8.4 rend β **négatif** ⇒
+  `ajusterBetaSoftmax` **refuse** (`return null`). Le refus est **correct** ;
+  c'était le montage qui mesurait un refus. Aligné sur un corpus concordant.
+- **D1** : un premier montage concluait « **+0 octet** ». Ce n'était pas une
+  absence de croissance mais la **pré-allocation par pages** de SQLite. Le
+  montage franchit désormais 4 paliers de page, avec des identités respectant la
+  contrainte `UNIQUE (id_cheval, date_perf, hippodrome, source)` — contrainte
+  **découverte à l'exécution**.
+
+### 6. G.61 — les deux β publiés par G.59 : contradiction ou conséquence ?
+
+G.59 publiait **0,006198** (recalibration complète) et **0,095922** (ajusteur
+seul) : un facteur ~15. Incohérence d'échelle, ou simple différence de corpus ?
+
+**E11.A3 tranche par la mesure**, sans formule nouvelle : il rejoue
+**exactement** l'ajustement interne de `recalibrer` — même corpus, sous-ensemble
+strictement antérieur à `dateRupture` (règle l.980), même grandeur `scoresBruts`
+(l.1050-1066), même appel.
+
+```
+[E11.A3][LOCAL] CONTRÔLE D'ÉCHELLE :
+  β recalibration complète = 0.006198 ;
+  β ajusteur rejoué sur 1200 courses (nbCoursesAjustement = 1200) = 0.006198
+```
+
+**Identiques à 1e-12** ⇒ **aucune échelle cachée**, aucune conversion entre la
+grandeur ajustée et la grandeur publiée. La différence A1/A2 vient de deux
+choses, toutes deux mesurées :
+
+1. **le corpus** — A1 = *surconfiant* (annonce 0,30 / observé 0,125 : le favori
+   gagne **moins** souvent qu'annoncé ⇒ température basse ⇒ β ≈ 0,006) ;
+   A2 = *concordant* (0,30 / 0,30 ⇒ β ≈ 0,096, proche de β₀ = 0,0871) ;
+2. **le sous-ensemble** — A1 ajuste sur **1 200** courses (moitié antérieure),
+   A2 sur le corpus **entier** (témoin : 1 200 < 2 400).
+
+**Aucune incohérence d'échelle démontrée. Rien à corriger.**
+
+### 7. G.60 — §15 : les notifications, prouvées par le COMPORTEMENT
+
+G.54 (groupe D) prouvait les notifications par le **texte** des sources (D.1
+position de l'appel, D.2 `if (persiste)`, D.3 `catch (_)`, D.4 écouteur unique).
+Ces quatre preuves sont nécessaires mais **textuelles** : un appel correctement
+placé peut ne jamais s'exécuter.
+
+`g60_notifications_comportementales_test.dart` (**+5**) mesure donc l'exécution
+avec les **vrais** producteurs :
+
+| Test | Fait mesuré `[MESURÉ]` |
+|---|---|
+| N1 | `enregistrerGroupe` (L0) ⇒ l'écouteur reçoit, source `L0`, clé `2026-12/R1C1_19122026` |
+| N2 | `ResultatOfficielRepository.enregistrer` (L1) ⇒ l'écouteur reçoit, source `L1` |
+| N3 | Un écouteur **qui lève** ne fait pas échouer l'écriture : résultat identique à celui d'un écouteur absent (témoin : `appels > 0`) |
+| N4 | Un écouteur installé **remplace** le précédent : le premier ne reçoit plus rien |
+| N5 | Sans écouteur : aucune exception, **et le fait reste persisté** — condition du rattrapage de G.58 |
+
+### 8. É12 — validation globale (état au moment de ce chapitre)
+
+- **`flutter analyze` global** : **0 erreur, 0 avertissement**, 90 `info`
+  **toutes dans `test/` ou `tool/`** — **aucune dans `lib/`** (56 `avoid_print`
+  de scripts d'outillage, 9 `unnecessary_string_interpolations`, 6
+  `curly_braces_in_flow_control_structures`…). `[MESURÉ]`
+- **Suite complète** : 535 fichiers, concurrence 2 sur 4 CPU / 3,6 Go libres.
+  Verdict consigné ci-dessous au moment de son obtention.
+- **Compilation Android release** : `flutter_signing_tool` + `flutter build apk --release`.
+- **Journaux conservés** : `/tmp/e12_analyze.log`, `/tmp/e12_suite.log`,
+  `/tmp/g59_a3.log`, `/tmp/g60_run.log` (copiés dans `preuves/` à la clôture).
+
+### 9. Portée honnête de ce qui est fait, et de ce qui ne l'est pas
+
+`[MESURÉ]` La chaîne complète est raccordée **et déclenchée** : L0/L1 publient →
+gestionnaire → corpus → recalibration → persistance → service de décision. La
+dernière pièce manquante (le déclenchement au démarrage) est fermée par G.58.
+`[MESURÉ]` Les cinq obligations §15 sont couvertes : historique permanent,
+persistance V6 + calibration, sauvegarde/restauration, réinitialisation
+(`PERIMETRE_MESURE = 126` clés), reprise après redémarrage, **notifications**
+(G.54 D.1–D.4 **et** G.60 N1–N5).
+`[MESURÉ]` Aucun mécanisme protégé n'est touché ; aucune formule réécrite ;
+aucun seuil modifié ; `analyseJourneeComplete()` intacte ; `mes_paris_screen.dart`
+jamais modifié.
+`[NON MESURABLE EN LOCAL]` Les performances sur appareil Android physique
+(Galaxy S24 Ultra) : CPU réel, mémoire disponible, vitesse de stockage, moteur
+SQLite de l'appareil. **Aucune mesure n'a été effectuée sur cet appareil.**
+`[DÉCLARÉ]` Le BLOC 3 (agent IA indépendant, audit approfondi de clôture) n'est
+**pas** entamé.

@@ -119,17 +119,43 @@ void main() {
         'global': servi,
       });
 
-      // Une discipline inconnue → normaliseDiscipline renvoie 'global'
-      // → poidsParDiscipline['global'] est TROUVÉE → c'est elle qui est servie.
+      // ── RÉ-ANCRAGE G.62 (même famille que les sept ré-ancrages de G.43) ──
+      //
+      //  L'assertion d'origine mesurait l'ANCIEN comportement : la map
+      //  `poidsParDiscipline['global']` PRIMAIT sur les champs d'instance.
+      //  G.43 a fermé ce canal : `poidsEffectifsPourDiscipline` rend TOUJOURS
+      //  les 19 poids GLOBAUX effectifs de l'instance (`getPoids(k)`).
+      //
+      //  L'OBJET D'ORIGINE EST CONSERVÉ : « 19 critères servis, pour une
+      //  discipline inconnue comme pour une discipline connue ». Le
+      //  ré-ancrage exige en plus que la valeur servie DIFFÈRE de la map
+      //  stockée — contre-épreuve sans laquelle le test ne mesurerait rien.
       final res = p.poidsEffectifsPourDiscipline('');
-      expect(res['forme'], closeTo(servi['forme']!, 1e-12),
-          reason: 'la map « global » stockée prime sur les champs d\'instance');
+      expect(res.length, equals(19),
+          reason: 'discipline inconnue → 19 critères garantis');
+      expect(res['forme'], closeTo(p.forme, 1e-12),
+          reason: 'G.43 : ce sont les 19 poids GLOBAUX effectifs de l\'instance '
+              'qui sont servis');
+      expect(res['forme'], isNot(closeTo(servi['forme']!, 1e-12)),
+          reason: 'contre-épreuve : la map « global » stockée (0.25) ne doit '
+              'PLUS primer sur les champs d\'instance — sinon le canal fermé '
+              'par G.43 serait rouvert');
+      // NON-VACUITÉ : la map « global » reste stockée et lisible. Elle n'est
+      // plus servie ; elle n'est pas supprimée.
+      expect(p.poidsParDiscipline.containsKey('global'), isTrue);
+      expect(p.poidsParDiscipline['global']?['forme'],
+          closeTo(servi['forme']!, 1e-12),
+          reason: 'la map reste lisible à l\'identique');
 
-      // Et pour une discipline CONNUE (plat), ce n'est PAS « global » qui sert :
-      // aucune clé 'plat' n'existe → repli sur les champs d'instance.
+      // Et pour une discipline CONNUE (plat), ce n'est pas davantage « global »
+      // qui sert : même famille servie, 19 clés.
       final resPlat = p.poidsEffectifsPourDiscipline('Plat');
       expect(resPlat.containsKey('forme'), isTrue);
       expect(resPlat.length, equals(19));
+      // Conséquence mesurable du mécanisme unique : les deux rendent pareil.
+      expect(resPlat['forme'], closeTo(res['forme']!, 1e-12),
+          reason: 'G.43 : une seule famille de poids est servie, quelle que '
+              'soit la discipline demandée');
     });
   });
 
