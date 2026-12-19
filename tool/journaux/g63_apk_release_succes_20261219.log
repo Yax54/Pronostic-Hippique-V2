@@ -1,0 +1,5 @@
+Running Gradle task 'assembleRelease'...                        
+Caught exception: Already watching path: /opt/flutter/packages/flutter_tools/gradle
+Running Gradle task 'assembleRelease'...                          150.6s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (75.6MB)
+EXIT=0

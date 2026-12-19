@@ -1,0 +1,44 @@
+Running Gradle task 'assembleRelease'...                        
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 28784 bytes (98.3% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Caught exception: Already watching path: /home/user/flutter_app/android
+The message received from the daemon indicates that the daemon has disappeared.
+Build request sent: Build{id=c9886821-5ca5-4be7-8992-c950f2d57847, currentDir=/home/user/flutter_app/android}
+Attempting to read last messages from the daemon log...
+Daemon pid: 2806139
+  log file: /home/user/.gradle/daemon/8.12/daemon-2806139.out.log
+----- Last 20 lines from daemon log file - daemon-2806139.out.log -----
+2026-12-19T18:54:31.231+0000 [INFO] [org.gradle.launcher.daemon.server.DaemonRegistryUpdater] Marking the daemon as busy, address: [78db856f-13c3-41fd-a6bf-66cde857e2d4 port:46847, addresses:[localhost/127.0.0.1]]
+2026-12-19T18:54:31.231+0000 [DEBUG] [org.gradle.launcher.daemon.registry.PersistentDaemonRegistry] Marking busy by address: [78db856f-13c3-41fd-a6bf-66cde857e2d4 port:46847, addresses:[localhost/127.0.0.1]]
+2026-12-19T18:54:31.232+0000 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Waiting to acquire exclusive lock on daemon addresses registry.
+2026-12-19T18:54:31.232+0000 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Lock acquired on daemon addresses registry.
+2026-12-19T18:54:31.233+0000 [DEBUG] [org.gradle.cache.internal.DefaultFileLockManager] Releasing lock on daemon addresses registry.
+2026-12-19T18:54:31.238+0000 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] resetting idle timer
+2026-12-19T18:54:31.239+0000 [INFO] [org.gradle.launcher.daemon.server.exec.StartBuildOrRespondWithBusy] Daemon is about to start building Build{id=c9886821-5ca5-4be7-8992-c950f2d57847, currentDir=/home/user/flutter_app/android}. Dispatching build started information...
+2026-12-19T18:54:31.240+0000 [DEBUG] [org.gradle.launcher.daemon.server.SynchronizedDispatchConnection] thread 22: dispatching org.gradle.launcher.daemon.protocol.BuildStarted@1a07d5f1
+2026-12-19T18:54:31.241+0000 [DEBUG] [org.gradle.launcher.daemon.server.exec.EstablishBuildEnvironment] Configuring env variables: [PATH, GENSPARK_TOKEN, JAVA_HOME, FLUTTER_ROOT, GSK_OUTPUT_LANG, ANDROID_HOME, ANTHROPIC_API_KEY, GENSPARK_EDGE_BASE_URL, E2B_SANDBOX, GENSPARK_BASE_URL, GSK_API_KEY, LOGNAME, MATPLOTLIBRC, PWD, NPM_CONFIG_CACHE, SHELL, GSK_PROJECT_ID, GSK_TOKEN, OLDPWD, USER, GSK_BASE_URL, FLUTTER_ALREADY_LOCKED, OPENAI_BASE_URL, ANTHROPIC_BASE_URL, OPENAI_API_KEY, SHLVL, HOME]
+2026-12-19T18:54:31.242+0000 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon is running. Sleeping until state changes.
+2026-12-19T18:54:31.248+0000 [DEBUG] [org.gradle.launcher.daemon.server.exec.LogToClient] About to start relaying all logs to the client via the connection.
+2026-12-19T18:54:31.248+0000 [INFO] [org.gradle.launcher.daemon.server.exec.LogToClient] The client will now receive all logging from the daemon (pid: 2806139). The daemon log file: /home/user/.gradle/daemon/8.12/daemon-2806139.out.log
+2026-12-19T18:54:31.256+0000 [DEBUG] [org.gradle.launcher.daemon.server.exec.RequestStopIfSingleUsedDaemon] Requesting daemon stop after processing Build{id=c9886821-5ca5-4be7-8992-c950f2d57847, currentDir=/home/user/flutter_app/android}
+2026-12-19T18:54:31.257+0000 [LIFECYCLE] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Daemon will be stopped at the end of the build 
+2026-12-19T18:54:31.257+0000 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] Stop as soon as idle requested. The daemon is busy
+2026-12-19T18:54:31.257+0000 [DEBUG] [org.gradle.launcher.daemon.server.DaemonStateCoordinator] daemon stop has been requested. Sleeping until state changes.
+2026-12-19T18:54:31.258+0000 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] The daemon has started executing the build.
+2026-12-19T18:54:31.259+0000 [DEBUG] [org.gradle.launcher.daemon.server.exec.ExecuteBuild] Executing build with daemon context: DefaultDaemonContext[uid=5f10bb2d-2f76-4224-8834-948177a844e8,javaHome=/usr/lib/jvm/java-17-openjdk-amd64,javaVersion=17,javaVendor=Oracle Corporation,daemonRegistryDir=/home/user/.gradle/daemon,pid=2806139,idleTimeout=120000,priority=NORMAL,applyInstrumentationAgent=true,nativeServicesMode=ENABLED,daemonOpts=-XX:MaxMetaspaceSize=1g,-XX:ReservedCodeCacheSize=512m,-Xmx3g,-Dfile.encoding=US-ASCII,-Duser.country=US,-Duser.language=en,-Duser.variant]
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 28784 bytes (98.3% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Caught exception: Already watching path: /home/user/flutter_app/android----- End of the daemon log -----
+
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+Running Gradle task 'assembleRelease'...                          301.9s
+Gradle task assembleRelease failed with exit code 1
+EXIT=1

@@ -1,0 +1,200 @@
+══════════════════════════════════════════════════════════════════════
+1. Compilation des STUBS Android (javac)
+══════════════════════════════════════════════════════════════════════
+   stubs compilés : 5 classe(s)
+
+══════════════════════════════════════════════════════════════════════
+1 bis. CONTRÔLE D'EXISTENCE DES API — compilation contre le VRAI android.jar
+══════════════════════════════════════════════════════════════════════
+   jar de référence : /home/user/android-sdk/platforms/android-36/android.jar
+   OK : le code de production compile contre le SDK Android réel.
+   classes produites : 4
+
+══════════════════════════════════════════════════════════════════════
+2. Compilation du CODE DE PRODUCTION Kotlin, TEL QUEL
+   /home/user/flutter_app/android/app/src/main/kotlin/com/racepredictor/predict
+══════════════════════════════════════════════════════════════════════
+   code de production compilé : 4 classe(s)
+
+══════════════════════════════════════════════════════════════════════
+3. Compilation du HARNAIS de test
+══════════════════════════════════════════════════════════════════════
+   harnais compilé.
+
+══════════════════════════════════════════════════════════════════════
+4. EXÉCUTION — assertions sur le composant Kotlin réel
+══════════════════════════════════════════════════════════════════════
+????????????????????????????????????????????????????????????????????????
+HARNAIS JVM ? FileNotifsNative (source Kotlin de production, compile tel quel)
+????????????????????????????????????????????????????????????????????????
+
+?? G0 ? fidelite du double SharedPreferences ?????????????????????
+  OK   commit() rend true quand le stockage accepte
+  OK   la valeur est sur le disque
+  OK   apply() met a jour la MEMOIRE
+  OK   apply() n'a PAS ecrit sur le disque (aucune garantie)
+  OK   commit() rend false quand le stockage refuse
+  OK   le disque n'a pas recu la valeur refusee
+  OK   compteur commit
+  OK   compteur apply
+
+?? G1 ? commit() effectif et verdict propage ?????????????????????
+  OK   ajout accepte -> ok=true
+  OK   ajout accepte -> 1 entree
+  OK   le disque contient l'entree
+  OK   second ajout -> 2 entrees
+  OK   le composant n'utilise JAMAIS apply()
+  OK   le composant utilise commit()
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   refus du stockage -> ok=false
+  OK   refus du stockage -> motif explicite
+  OK   un refus est TRACE par le composant
+  OK   les donnees deja persistees survivent au refus
+
+?? G2 ? coherence memoire/disque apres un refus ??????????????????
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   refus annonce honnetement
+  OK   le refus a ete trace par le composant
+  OK   MEMOIRE et DISQUE divergent apres refus (semantique Android)
+  OK   la memoire contient l'entree non persistee (2 entrees)
+  OK   le disque n'en contient qu'une
+  OK   une relecture voit l'entree fantome (limite Android)
+  OK   l'etat incertain est signale
+[LOG] D/FileNotifsNative: ?tat de persistance R?TABLI par une ?criture accept?e (incertitude ant?rieure : commit refuse)
+  OK   apres reparation, memoire et disque coincident de nouveau
+  OK   et le disque est coherent
+
+?? G3 ? reprise apres mort du processus ??????????????????????????
+  OK   apres redemarrage, les 2 entrees sont relues
+  OK   motif de lecture
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   l'ajout non persiste est signale en echec
+  OK   l'incertitude est enregistree dans ce processus
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+  OK   retrait REFUSE sous incertitude (meme processus)
+  OK   motif explicite du refus
+  OK   t?moin : lire() (memoire) voit encore le fantome
+  OK   le DISQUE, lui, n'a pas ete modifie
+  OK   apres redemarrage, l'entree NON PERSISTEE est bien absente
+  OK   l'entree non persistee n'est pas dans la file relue
+  OK   retrait accepte apres redemarrage
+  OK   le retrait survit au redemarrage
+
+?? G4 ? atomicite logique sous concurrence reelle ????????????????
+  OK   AUCUNE entree perdue sous concurrence (verrou reel)
+  OK   les 8 identifiants sont tous presents
+  OK   TEMOIN : sans verrou, des entrees SONT perdues
+  OK   TEMOIN : la perte est mesuree, pas supposee
+
+?? G5 ? interruption pendant une migration ???????????????????????
+[LOG] D/FileNotifsNative: migration termin?e : 3 entr?e(s) dans flutter.hippique_pending_notifs
+  OK   migration nominale -> ok
+  OK   dedup par id@ts : 3 entrees distinctes
+  OK   l'ancienne cle est supprimee
+  OK   rejeu -> rien a migrer
+  OK   rejeu -> file inchangee
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   interruption -> migration NON annoncee comme reussie
+  OK   interruption -> l'ancienne cle SURVIT sur le disque
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+  OK   rejeu DANS LE MEME processus REFUSE sous incertitude
+[LOG] D/FileNotifsNative: migration termin?e : 3 entr?e(s) dans flutter.hippique_pending_notifs
+  OK   reprise apres redemarrage -> migration reussie
+  OK   reprise -> 3 entrees
+  OK   reprise -> ancienne cle enfin supprimee
+
+?? G6 ? duree de detention du verrou (thread principal) ??????????
+       operation ajouter sur file pleine : mediane=144.3 us  p99=4461.1 us  max=4840.5 us
+  OK   aucune operation ne depasse 50 ms (mesure JVM)
+  OK   le plafond de 10 est maintenu sous charge
+
+?? G7 ? operations multi-cles et effacement ??????????????????????
+  OK   effacer -> ok
+  OK   effacer utilise UN SEUL commit (operation multi-cles atomique)
+  OK   cle courante effacee
+  OK   cle fautive effacee aussi (aucune resurrection par migration)
+  OK   refus d'effacement annonce honnetement
+  OK   la file survit sur le disque apres refus d'effacement
+
+?? G8 ? conservation des contenus illisibles ?????????????????????
+[LOG] W/FileNotifsNative: file illisible (JSONException) ? contenu conserv?
+  OK   lire signale l'illisibilite
+[LOG] W/FileNotifsNative: file illisible ? aucune ?criture (JSONException)
+  OK   ajout REFUSE sur file illisible
+  OK   le contenu illisible est INTACT sur le disque
+[LOG] W/FileNotifsNative: file illisible ? aucune ?criture (JSONException)
+  OK   retrait REFUSE sur file illisible
+  OK   le contenu illisible est toujours INTACT
+
+?? G9 ? nettoyage des entrees perimees ???????????????????????????
+  OK   nettoyage -> ok
+  OK   une seule entree retiree
+  OK   l'entree perimee (id=1) est retiree
+  OK   la non-perissable (id=2) est conservee
+  OK   la perissable recente (id=3) est conservee
+  OK   aucune perimee -> motif explicite
+  OK   aucune ecriture inutile quand rien n'est perime
+
+?? G10 ? remplacer et plafond ????????????????????????????????????
+  OK   remplacer -> ok
+  OK   remplacer applique le plafond de 10
+  OK   le plafond conserve les 10 DERNIERES entrees
+  OK   retirerLot -> ok
+  OK   l'entree apparue entre-temps est PRESERVEE
+  OK   l'entree selectionnee est retiree
+  OK   lot vide -> motif explicite
+  OK   lot vide -> aucune ecriture
+
+?? G11 ? memoire vs persiste (API publique uniquement) ???????????
+  OK   etat initial : aucune incertitude
+  OK   etat initial accepte
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   commit refuse annonce honnetement
+  OK   TEMOIN NEGATIF : getString voit 2 entrees alors que le disque en a 1 ? une relecture ne prouve donc aucune persistance
+  OK   l'incertitude de persistance est enregistree
+  OK   etatPersistance ne confirme JAMAIS une persistance
+  OK   etatPersistance signale l'incertitude
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+  OK   ecriture suivante REFUSEE tant que l'incertitude dure
+  OK   motif de refus explicite
+  OK   le disque n'a toujours qu'une entree (rien n'a ete ecrit)
+  OK   aucun commit n'a ete tente pendant la suspension
+[LOG] D/FileNotifsNative: ?tat de persistance R?TABLI par une ?criture accept?e (incertitude ant?rieure : commit refuse)
+  OK   la reparation est acceptee par le stockage
+  OK   l'incertitude est LEVEE par une reparation acceptee
+  OK   memoire et disque coincident apres reparation
+  OK   l'entree fantome 2 a disparu
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   reparation refusee annoncee honnetement
+  OK   reparation refusee -> incertitude CONSERVEE
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+  OK   les ecritures restent suspendues
+[LOG] D/FileNotifsNative: ?tat de persistance R?TABLI par une ?criture accept?e (incertitude ant?rieure : commit refuse)
+  OK   reparation finale acceptee
+  OK   service retabli : un ajout est de nouveau accepte
+  OK   les deux entrees sont PERSISTEES sur le disque
+
+?? G12 ? devenir de l'entree fantome ?????????????????????????????
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   le refus a laisse 2 entrees en memoire
+[LOG] D/FileNotifsNative: ?tat de persistance R?TABLI par une ?criture accept?e (incertitude ant?rieure : commit refuse)
+  OK   MESURE : une reecriture globale NON FILTREE persiste le fantome 2
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+[LOG] W/FileNotifsNative: ?criture REFUS?E : ?tat de persistance ant?rieur incertain (commit refuse) ? une ?criture accept?e persisterait l'?tat fant?me
+  OK   toutes les mutations sont refusees sous incertitude
+  OK   le disque est reste a une seule entree
+[LOG] D/FileNotifsNative: ?tat de persistance R?TABLI par une ?criture accept?e (incertitude ant?rieure : commit refuse)
+  OK   apres reparation explicite, le fantome n'est PAS sur le disque
+  OK   le disque contient {1}
+[LOG] W/FileNotifsNative: ?criture REFUS?E par le stockage ? ?tat m?moire en AVANCE sur le disque ; ?critures SUSPENDUES jusqu'? r?paration
+  OK   migration refusee annoncee honnetement
+  OK   l'ancienne cle est CONSERVEE (aucune perte)
+
+????????????????????????????????????????????????????????????????????????
+RESULTAT : 111 assertions, 0 echec.
+????????????????????????????????????????????????????????????????????????
+
+code de sortie du harnais : 0
+EXIT=0
