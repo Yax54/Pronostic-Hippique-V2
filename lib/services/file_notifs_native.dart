@@ -251,26 +251,34 @@ class FileNotifsDart {
       _appeler('reparerApresRefus',
           <String, Object?>{'entrees': entreesPersistees});
 
-  /// État courant de la file, dans l'encodage exact du propriétaire natif.
-  ///
-  /// Rend `null` si la file est vide (la clé est alors absente) ou si le canal
-  /// est indisponible. Ce n'est PAS une preuve de persistance : la valeur
-  /// provient d'une lecture, pas d'une écriture confirmée.
-  static Future<String?> etatPersiste() async {
-    try {
-      final Object? reponse =
-          await _canal.invokeMethod<Object?>('etatPersiste');
-      _canalDisponible = true;
-      _echecsConsecutifs = 0;
-      return reponse as String?;
-    } on MissingPluginException {
-      _canalDisponible = false;
-      _echecsConsecutifs++;
-      return null;
-    } on PlatformException {
-      _canalDisponible = true;
-      _echecsConsecutifs = 0;
-      return null;
-    }
-  }
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★ R21 §6/§8 — `etatPersiste()` SUPPRIMÉE (G.63)
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  //  La méthode rendait `String?` : l'encodage de la file tel que le
+  //  propriétaire natif l'aurait écrit. Elle a été retirée POUR DEUX RAISONS
+  //  CONVERGENTES, mesurées :
+  //
+  //    1. AUCUN CONSOMMATEUR. `grep` sur tout le dépôt (lib/, test/, tool/)
+  //       ne trouve plus un seul appelant : la seule occurrence restante était
+  //       sa propre déclaration. Le canal Kotlin correspondant, devenu
+  //       orphelin, a été supprimé dans le même mouvement (G.63).
+  //    2. ELLE CONTREDISAIT L'ARBITRAGE §6/§8. La valeur provenait de `mMap`,
+  //       la carte mémoire de `SharedPreferencesImpl` — celle-là même que
+  //       `commit()` met à jour AVANT d'écrire sur disque et ne restaure
+  //       jamais en cas d'échec. Rendre cette valeur sous le nom « état
+  //       persisté » invite à la lire comme une confirmation de persistance :
+  //       exactement la fausse preuve que §6/§8 interdit.
+  //
+  //  CE QUI RESTE, ET QUI EST LE CONTRAT VALIDE :
+  //    • `lire()`      — état courant lu sur le stockage natif, sous le verrou ;
+  //    • `etatPersistance()` — expose l'incertitude de persistance ; `ok` est
+  //                            TOUJOURS `false`, elle ne confirme donc rien ;
+  //    • `reparerApresRefus()` — réécrit l'état réellement persisté ;
+  //                              l'incertitude n'est levée que si le stockage
+  //                              accepte.
+  //
+  //  Aucune régression de persistance : la donnée n'était lue par personne, et
+  //  les règles R21 de verrouillage, de déduplication et de réparation
+  //  restent entièrement en vigueur (guardes r21_t7 / r21_t8 / harnais JVM).
 }

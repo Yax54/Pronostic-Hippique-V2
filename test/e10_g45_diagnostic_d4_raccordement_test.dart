@@ -538,7 +538,9 @@ void main() {
         if (f is! File || !f.path.endsWith('.dart')) continue;
         // Exclusion par ÉGALITÉ DE CHEMIN EXACT : le moteur lui-même.
         if (f.path.replaceAll(r'\', '/') ==
-            'lib/services/recherche/recalibration_dynamique.dart') continue;
+            'lib/services/recherche/recalibration_dynamique.dart') {
+          continue;
+        }
         if (f.readAsStringSync().split('\n').any(directive.hasMatch)) {
           consommateurs.add(f.path.replaceAll(r'\', '/'));
         }

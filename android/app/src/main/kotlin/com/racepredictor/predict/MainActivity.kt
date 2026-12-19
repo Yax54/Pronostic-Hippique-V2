@@ -319,11 +319,19 @@ class MainActivity : FlutterActivity() {
                                 )
                             )
                         }
-                        "etatPersiste" -> {
-                            result.success(
-                                FileNotifsNative.etatPersisteSousVerrou(applicationContext)
-                            )
-                        }
+                        // ★ R21 §6/§8 — BRANCHE `etatPersiste` SUPPRIMÉE (G.63).
+                        //
+                        //   Elle appelait `FileNotifsNative.etatPersisteSousVerrou`,
+                        //   que `dbadada` avait retirée en la remplaçant par
+                        //   `reparerApresRefus` — sans retirer cet appel, ce qui
+                        //   laissait `Unresolved reference 'etatPersisteSousVerrou'`
+                        //   à la compilation. La méthode n'a JAMAIS été rétablie :
+                        //   elle rendait un encodage issu de `mMap` (carte mémoire),
+                        //   qui n'est pas une preuve de persistance et contredit
+                        //   l'arbitrage §6/§8. Aucun consommateur Dart ne
+                        //   l'appelait plus. La donnée est supprimée des deux côtés ;
+                        //   la lecture de l'état réel reste `etatPersistance`
+                        //   (`ok` toujours `false`) et la réparation `reparerApresRefus`.
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {

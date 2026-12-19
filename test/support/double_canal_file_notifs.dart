@@ -257,11 +257,11 @@ Future<Object?> _traiter(MethodCall call) async {
       await _ecrire(nouvelles);
       return _reponse(nouvelles);
 
-    case 'etatPersiste':
-      // Réponse BRUTE (String?), pas la forme Map : `etatPersiste` caste
-      // directement le résultat.
-      final List<String> courant = await _etatCourant();
-      return courant.isEmpty ? null : jsonEncode(courant);
+    // ★ R21 §6/§8 — `etatPersiste` SUPPRIMÉE (G.63).
+    //   Le double ne reproduit plus cette méthode : elle n'a plus de handler
+    //   Kotlin ni de client Dart. La branche retombe donc dans `default`
+    //   ci-dessous, ce qui est le comportement voulu — un appel résiduel
+    //   serait détecté comme « méthode inconnue » au lieu de passer au vert.
 
     default:
       // Méthode inconnue : `_appeler` la traite comme « non effectué ».
