@@ -299,42 +299,64 @@ class DeclenchementRecalibrationProduction {
     }
 
     _enCours = true;
+
+    // ② Dédoublonnage par construction (`Set`) : L0 et L1 publient la MÊME
+    //    course, elle ne compte qu'une fois.
+    final Set<String> nouvelles = <String>{
+      for (final String c in _enAttenteDeTraitement)
+        if (!_clesVues.contains(c)) c,
+    };
+    _enAttenteDeTraitement.clear();
+
+    if (nouvelles.isEmpty) {
+      // Rien de neuf : on relâche et on s'arrête. Aucun verrou laissé derrière.
+      _enCours = false;
+      _servirDemandeDifferee();
+      return IssueDeclenchementRecalibration.corpusInchange;
+    }
+
+    if (!attendre) {
+      // ⑥ On ne bloque JAMAIS l'appelant — et l'écriture officielle encore
+      //    moins : la publication est synchrone, elle ne fait que compter.
+      //
+      //  ⚠️ DÉFAUT MESURÉ ET CORRIGÉ (G.54, cas B.1/B.5) : la première version
+      //     rendait la main en relâchant `_enCours` dans le `finally` de CE
+      //     `traiter`, c'est-à-dire AVANT la fin du travail. La publication
+      //     suivante trouvait alors le verrou libre et ouvrait un SECOND
+      //     traitement : deux lectures du corpus, deux recalibrations
+      //     concurrentes, et le dédoublement L0/L1 perdu. Le verrou doit
+      //     couvrir la DURÉE DU TRAVAIL, pas la durée de l'appel.
+      unawaited(_executerEtLiberer(nouvelles));
+      return IssueDeclenchementRecalibration.lanceeSansAttente;
+    }
+
+    return _executerEtLiberer(nouvelles);
+  }
+
+  /// Exécute le travail PUIS libère le verrou — quoi qu'il arrive.
+  ///
+  /// C'est le SEUL endroit où `_enCours` redescend après un travail engagé :
+  /// une exception, un refus ou un succès passent tous par ici.
+  Future<IssueDeclenchementRecalibration> _executerEtLiberer(
+      Set<String> nouvelles) async {
     try {
-      // ② Dédoublonnage par construction (`Set`) : L0 et L1 publient la MÊME
-      //    course, elle ne compte qu'une fois.
-      final Set<String> nouvelles = <String>{
-        for (final String c in _enAttenteDeTraitement)
-          if (!_clesVues.contains(c)) c,
-      };
-      _enAttenteDeTraitement.clear();
-
-      if (nouvelles.isEmpty) {
-        return IssueDeclenchementRecalibration.corpusInchange;
-      }
-
-      final Future<IssueDeclenchementRecalibration> travail =
-          _travailler(nouvelles);
-      if (!attendre) {
-        // ⑥ On ne bloque JAMAIS l'appelant — et l'écriture officielle encore
-        //    moins. L'erreur est absorbée ici.
-        unawaited(travail.then<void>((_) {}, onError: (_, __) {}));
-        return IssueDeclenchementRecalibration.lanceeSansAttente;
-      }
-      return await travail;
+      return await _travailler(nouvelles);
     } catch (_) {
       // ⑦ Un échec de la recalibration n'a AUCUN effet sur l'écriture
       //    officielle : elle est déjà confirmée quand ce module est appelé.
       return IssueDeclenchementRecalibration.corpusInchange;
     } finally {
       _enCours = false;
-      if (_demandeArriveePendant) {
-        _demandeArriveePendant = false;
-        if (_enAttenteDeTraitement.isNotEmpty) {
-          unawaited(
-              traiter(attendre: false).then<void>((_) {}, onError: (_, __) {}));
-        }
-      }
+      _servirDemandeDifferee();
     }
+  }
+
+  /// Sert, UNE fois, la demande arrivée pendant un traitement.
+  void _servirDemandeDifferee() {
+    if (!_demandeArriveePendant) return;
+    _demandeArriveePendant = false;
+    if (_enAttenteDeTraitement.isEmpty) return;
+    unawaited(traiter(attendre: false).then<void>((_) {}, onError: (_, __) {}));
   }
 
   Future<IssueDeclenchementRecalibration> _travailler(
