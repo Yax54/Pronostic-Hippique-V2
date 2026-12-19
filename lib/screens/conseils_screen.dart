@@ -849,10 +849,16 @@ class _ConseilsScreenState extends State<ConseilsScreen> {
           final sansCote = item.course.partants.isNotEmpty &&
               item.course.partants.every((p) => p.coteDecimale >= 99);
           try {
+            // ★ É11 — MUTUALISATION : la décision est résolue UNE fois ici et
+            //   transmise à la carte. Auparavant, `_getTypePariPourCourse`
+            //   (filtre) et `_ConseilCard.build` (affichage) appelaient chacun
+            //   `deciderOuLire` pour la MÊME course : deux lectures de fiche
+            //   T0, ou deux cascades complètes, pour un seul rendu.
             return _ConseilCard(
               course: item.course,
               reunion: item.reunion,
               rang: i + 1,
+              decision: deciderOuLire(course: item.course),
               cotesDisponibles: !sansCote,
               onTap: () => Navigator.push(ctx, MaterialPageRoute(
                 builder: (_) => CourseDetailScreen(course: item.course, reunion: item.reunion),
@@ -1234,6 +1240,13 @@ class _ConseilCard extends StatelessWidget {
   final VoidCallback? onBet;
   final bool cotesDisponibles;
 
+  /// ★ É11 — la décision DÉJÀ résolue par l'appelant.
+  ///
+  /// `null` ⇒ la carte la résout elle-même (repli sur un appelant qui ne
+  /// l'aurait pas fournie). Un appelant qui la fournit évite une SECONDE
+  /// résolution pour la même course.
+  final DecisionCourse? decision;
+
   const _ConseilCard({
     required this.course,
     required this.reunion,
@@ -1241,6 +1254,7 @@ class _ConseilCard extends StatelessWidget {
     required this.onTap,
     this.onBet,
     this.cotesDisponibles = true,
+    this.decision,
   });
 
   @override
@@ -1297,7 +1311,10 @@ class _ConseilCard extends StatelessWidget {
     //  modifié : on cesse seulement de reproduire une seconde fois l'ordre de
     //  la cascade.
     // ══════════════════════════════════════════════════════════════════════
-    final DecisionCourse decision = deciderOuLire(course: course);
+    // ★ É11 — la décision transmise par l'appelant est employée TELLE QUELLE ;
+    //   le repli n'existe que pour un appelant qui ne l'aurait pas fournie.
+    //   Aucune modification de la décision : c'est la MÊME que celle du filtre.
+    final DecisionCourse decision = this.decision ?? deciderOuLire(course: course);
     final String typePari = decision.recommandation.typePari;
 
     // ══════════════════════════════════════════════════════════════════════
