@@ -421,6 +421,22 @@ class BackupService {
     //   effacés avec le reste du périmètre IA.
     'ia_calibration_v1',
     'ia_calibration_journal_v1',
+    // ★ G.53 — §15 : DÉFAUT MESURÉ ET CORRIGÉ.
+    //   `ia_v6_derniere_reestimation_v1` (date de la dernière réestimation des
+    //   19 poids V6, `IaMemoryService._derniereReestimationV6Key`) était écrite
+    //   par le code de production mais ABSENTE de cette liste. Conséquence
+    //   mesurée : elle SURVIVAIT à une réinitialisation complète, et une
+    //   application « remise à zéro » croyait donc avoir réestimé ses poids à
+    //   la date d'avant l'effacement — la cadence hebdomadaire de V6 restait
+    //   bloquée jusqu'à cette échéance. Elle appartient au périmètre IA : elle
+    //   décrit l'état de l'apprentissage, comme `ia_v6_theta_v1`.
+    'ia_v6_derniere_reestimation_v1',
+    // ★ G.52/G.53 — l'état du DÉCLENCHEUR de recalibration (clés déjà vues,
+    //   empreinte du corpus, date du dernier run). Il décrit l'état du
+    //   mécanisme de calibration : le laisser survivre à une réinitialisation
+    //   complète ferait croire que des courses déjà traitées le sont encore,
+    //   et empêcherait une recalibration légitime après effacement.
+    'ia_recalibration_declencheur_v1',
     'ia_journal_v2', // Journal gradient (150 entrées) + journées atypiques
     'ia_rapports_v1', // 365 rapports journaliers glissants (★ v9.91 : monté de 60→365)
     'ia_bilans_semaine_v1', // ★ v9.91 : Bilans de semaine archivés

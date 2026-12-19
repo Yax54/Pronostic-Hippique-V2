@@ -81,6 +81,10 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
+import '../data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import 'laboratoire/lecture_cohorte_probabilites.dart'
+    show LectureObservationsConservees, lireObservationsConservees;
 import 'resultat_officiel_publie.dart'
     show ResultatOfficielPersiste, surResultatOfficielPersiste;
 
@@ -394,6 +398,21 @@ class DeclenchementRecalibrationProduction {
     }
     unawaited(traiter(attendre: false).then<void>((_) {}, onError: (_, __) {}));
   }
+}
+
+/// Le lecteur de production : `lireObservationsConservees` sur le dépôt SQLite
+/// de production (`PontElo.instance.depotPourSauvegarde`).
+///
+/// ⚠️ LECTURE SEULE, et indépendante de tout module mathématique : ce fichier
+///    n'importe ni `recalibration_dynamique.dart`, ni `calibration_probabilites`,
+///    ni `service_recalibration_dynamique`. Il sait seulement LIRE.
+Future<LectureObservationsConservees> lireObservationsDeProduction() async {
+  final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+  if (depot == null) {
+    return const LectureObservationsConservees.indisponible(
+        'dépôt SQLite de production non ouvert');
+  }
+  return lireObservationsConservees(depot: depot);
 }
 
 /// Persiste l'état du déclencheur dans `SharedPreferences`.

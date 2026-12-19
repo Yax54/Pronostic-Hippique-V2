@@ -67,6 +67,7 @@ import '../ia_memory_models.dart' show SeuilsConfianceAdaptatifs;
 import '../recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../recommandation_pari_service.dart'
     show RecommandationPari, cascadeRecommandation;
+import 'score_brut_v6.dart' show poidsV6Projetes;
 import 'raccordement_seuils_d4.dart'
     show
         ProbabilitesDecisionnelles,
@@ -140,7 +141,26 @@ ContexteD4? contexteD4PourCourse(
     tableEmployee = table;
     motifTable = "table fournie par l'appelant (${table.origine})";
   } else {
-    final TableServie servie = servirTableDecisionnelle(magasin: magasin);
+    // ★ G.53 — §4 : LES PONDÉRATIONS COURANTES SONT TRANSMISES.
+    //
+    //  DÉFAUT MESURÉ (corrigé ici) : cet appel passait `magasin: magasin` SEUL,
+    //  sans `ponderationsCourantes`. Or `servirTableDecisionnelle` ne compare
+    //  l'empreinte des pondérations QUE si elle les reçoit : la branche
+    //  « calibration PÉRIMÉE (pondérations changées) » était donc INATTEIGNABLE
+    //  en production. Une calibration réestimée SURVIVAIT à un changement des
+    //  19 poids et continuait d'être servie — elle décrivait alors une autre
+    //  formule que celle qui produit les scores.
+    //
+    //  ⚠️ Les pondérations transmises sont EXACTEMENT celles qui servent à
+    //     construire les scores de cette décision : `poidsV6Projetes` — la même
+    //     chaîne canonique, ni une copie, ni une valeur inventée. Le `theta`
+    //     éventuellement fourni par l'appelant est celui-là même qui alimente
+    //     `probabilitesDecisionnelles` juste en dessous : aucun décalage n'est
+    //     possible entre l'empreinte vérifiée et le score calculé.
+    final TableServie servie = servirTableDecisionnelle(
+      magasin: magasin,
+      ponderationsCourantes: poidsV6Projetes(theta),
+    );
     tableEmployee = servie.table;
     motifTable = servie.motif ?? 'table ${servie.table.origine}';
   }

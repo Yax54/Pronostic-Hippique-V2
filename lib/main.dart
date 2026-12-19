@@ -53,6 +53,34 @@ import 'services/coordinateur_rapprochement_pmu.dart';
 //   n'avait AUCUN appelant de production. Ce raccordement est cet appelant.
 import 'services/raccordement_declencheur_t10.dart';
 
+// ★ G.53 — RACCORDEMENT DU DÉCLENCHEMENT DE LA RECALIBRATION DYNAMIQUE.
+//   Import ADDITIF, réalisé dans l'AMORÇAGE uniquement : ni les écrans, ni les
+//   widgets, ni les moteurs de décision n'en dépendent (garde F.2).
+import 'data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
+import 'data/connaissances/_adapters/pont_elo.dart' show PontElo;
+import 'services/declenchement_recalibration_production.dart'
+    show
+        DeclenchementRecalibrationProduction,
+        EmpreinteCorpus,
+        installerDeclenchementRecalibration,
+        lireObservationsDeProduction,
+        persisterEtatDeclenchement;
+import 'services/laboratoire/lecture_cohorte_probabilites.dart'
+    show LectureObservationsConservees;
+import 'services/recalibration_dynamique_store.dart' show MagasinCalibration;
+// ⚠️ AUCUN import de `services/recherche/recalibration_dynamique.dart` ici :
+//    R-13.1 mesure la liste EXACTE des modules qui importent le moteur. Le type
+//    `CourseCalibrable` n'est utilisé qu'EN INFÉRENCE (jamais nommé), ce qui
+//    n'exige aucun import — et laisse la liste des consommateurs inchangée.
+import 'services/service_recalibration_dynamique.dart'
+    show
+        BilanRecalibration,
+        CorpusRecalibration,
+        construireCorpusRecalibration,
+        recalibrerDepuisObservationsConservees;
+import 'services/statistiques_comparatives.dart'
+    show StatistiquesComparatives;
+
 // ─── NavigationNotifier — remplace le GlobalKey fragile ──────────────────────
 // Injecté dans le Provider : tout écran peut appeler
 //   context.read<NavigationNotifier>().goTo(index)
@@ -316,6 +344,46 @@ Future<void> _effetsDeDemarrage() async {
       unawaited(_rapprocherApresAcquisition(dateIso, reunion, course));
     };
 
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ G.53 — RACCORDEMENT DU DÉCLENCHEMENT DE LA RECALIBRATION DYNAMIQUE
+    //
+    //  ── CE QUI MANQUAIT, ET QU'IL FALLAIT COMBLER ─────────────────────────
+    //
+    //  Le gestionnaire et le travail lourd sont écrits et testés (G.52), mais
+    //  PERSONNE NE LES INSTALLAIT : l'écouteur de la notification valait `null`,
+    //  donc la publication L0/L1 était INERTE et `executerRecalibration()`
+    //  restait sans appelant de production. Ce bloc est cet appelant.
+    //
+    //  ── POURQUOI ICI, ET PAS AILLEURS ────────────────────────────────────
+    //
+    //  Même raison que le branchement ARB-53 juste au-dessus : `main.dart` est
+    //  le seul endroit qui connaît À LA FOIS le monde de la persistance
+    //  officielle (L0/L1) et celui du laboratoire. Les écrans, eux, ne doivent
+    //  jamais déclencher une recalibration (garde F.2).
+    //
+    //  ── POURQUOI APRÈS `IaMemoryService.init()` ET `ArriveeOfficielleService
+    //     .charger()` ────────────────────────────────────────────────────────
+    //
+    //  · `IaMemoryService.init()` prépare le magasin de calibration ; sans lui,
+    //    `magasinCalibrationEffectif()` rendrait `null` et la recalibration ne
+    //    pourrait rien persister ;
+    //  · `ArriveeOfficielleService.charger()` a déjà rejoué la file d'attente
+    //    persistée : les arrivées confirmées AVANT ce démarrage sont donc en
+    //    mémoire et relisibles — c'est ce qui permet de ne rien perdre après
+    //    une interruption ou un redémarrage.
+    //
+    //  ── CE QUE CE BLOC NE FAIT PAS ────────────────────────────────────────
+    //
+    //  · AUCUNE double inscription : `surResultatOfficielPersiste` REMPLACE
+    //    l'écouteur (voir `resultat_officiel_publie.dart`) — l'affecter deux
+    //    fois ne crée jamais deux abonnés ;
+    //  · AUCUNE recalibration bloquante : `surPublication` est SYNCHRONE et ne
+    //    fait que COMPTER une demande ; le travail lourd part en `unawaited` ;
+    //  · AUCUN effet sur l'écriture officielle : la publication ne lève jamais ;
+    //  · AUCUNE lecture réseau, AUCUNE écriture de pronostic, AUCUN poids touché.
+    // ═══════════════════════════════════════════════════════════════════════
+    unawaited(_installerDeclenchementRecalibration());
+
     // ★ LE SUCCÈS EST ARMÉ ICI, PAS AVANT. Si une exception remonte, ce
     //   drapeau reste `false` et une nouvelle tentative est possible.
     _effetsDemarrageEffectues = true;
@@ -414,6 +482,119 @@ Future<void> _rapprocherApresAcquisition(
       debugPrint('[ARB-53/B] rapprochement impossible pour '
           'R${reunion}C$course du $dateIso : $e. L\'acquisition PMU et le '
           'pronostic restent inchangés.');
+    }
+  }
+}
+
+/// ✚ G.53 — INSTALLE LE DÉCLENCHEMENT DE LA RECALIBRATION DYNAMIQUE.
+///
+/// ── CE QU'ELLE LIE, ET POURQUOI ICI ─────────────────────────────────────────
+///
+/// Le gestionnaire (`declenchement_recalibration_production.dart`) décide QUAND
+/// sans savoir COMMENT. Le COMMENT — construire le corpus admissible puis
+/// exécuter la recalibration — vit dans `service_recalibration_dynamique.dart`,
+/// qui est le seul propriétaire légitime du moteur. Cette fonction est le SEUL
+/// endroit du dépôt où les deux se rencontrent.
+///
+/// ⚠️ Elle n'est PAS un second moteur : toutes les décisions (plancher 2 000,
+///    séparation chronologique, déclencheur statistique, cohérence, refus d'une
+///    calibration incohérente) restent dans les modules déjà validés. Elle ne
+///    fait que fournir des fonctions de lecture et de persistance.
+///
+/// ── IDEMPOTENCE ────────────────────────────────────────────────────────────
+///
+/// Un drapeau de processus interdit d'installer deux gestionnaires distincts.
+/// Même sans ce drapeau, l'affectation de l'écouteur REMPLACE : il n'existe
+/// jamais deux abonnés. Le drapeau sert à ne pas recréer un gestionnaire qui
+/// perdrait l'état en mémoire (clés en attente) — c'est la protection réelle.
+bool _declenchementRecalibrationInstalle = false;
+
+Future<void> _installerDeclenchementRecalibration() async {
+  if (_declenchementRecalibrationInstalle) return;
+  try {
+    final MagasinCalibration? magasin =
+        IaMemoryService.instance.magasinCalibrationEffectif();
+    if (magasin == null) {
+      // Le magasin n'est pas prêt : on n'installe RIEN plutôt que d'installer
+      // un gestionnaire qui échouerait à chaque exécution. L'écriture
+      // officielle n'en dépend pas.
+      if (kDebugMode) {
+        debugPrint('[G.53] magasin de calibration indisponible : '
+            'déclenchement NON installé (aucun effet sur les écritures).');
+      }
+      return;
+    }
+
+    final DeclenchementRecalibrationProduction gestionnaire =
+        DeclenchementRecalibrationProduction(
+      // ── Lire le corpus admissible et son empreinte ──────────────────────
+      //    Le lecteur du laboratoire est en LECTURE SEULE ; la résolution de
+      //    l'arrivée passe par la chaîne L0 → L1 déjà validée.
+      lireCorpus: () async {
+        final LectureObservationsConservees lecture =
+            await lireObservationsDeProduction();
+        if (!lecture.estDisponible) return null;
+        final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+        if (depot == null) return null;
+        final CorpusRecalibration corpus = await construireCorpusRecalibration(
+          lecture: lecture,
+          statistiques: StatistiquesComparatives(depot: depot),
+        );
+        // L'empreinte : nombre de courses admissibles + identité de chacune.
+        // Deux corpus différents ⇒ deux empreintes différentes ; un corpus
+        // inchangé redonne la même — c'est ce qui interdit une réestimation
+        // inutile.
+        final List<String> cles = <String>[
+          for (final dynamic c in corpus.courses)
+            '${c.date.toIso8601String()}|${c.gagnant}|${c.probabilites.length}',
+        ]..sort();
+        return EmpreinteCorpus(
+          empreinte: '${corpus.courses.length}:${cles.join(';').hashCode}',
+          nbCourses: corpus.courses.length,
+        );
+      },
+      persister: persisterEtatDeclenchement,
+      maintenant: () => DateTime.now(),
+      // La barrière est LUE À L'EXÉCUTION : une notification née avant une
+      // réinitialisation ne peut pas la traverser.
+      resetEnCours: () => DataRefreshService.instance.resetEnCours,
+      // ── Le travail lourd, déjà lié ──────────────────────────────────────
+      executer: () async {
+        final LectureObservationsConservees lecture =
+            await lireObservationsDeProduction();
+        if (!lecture.estDisponible) return false;
+        final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
+        if (depot == null) return false;
+        final BilanRecalibration? bilan =
+            await recalibrerDepuisObservationsConservees(
+          lecture: lecture,
+          statistiques: StatistiquesComparatives(depot: depot),
+          magasin: magasin,
+          maintenant: DateTime.now(),
+        );
+        if (kDebugMode && bilan != null) {
+          debugPrint('[G.53] recalibration → ${bilan.libelle} '
+              '(effectif ${bilan.effectifDisponible}, '
+              'persistée ${bilan.persistee})');
+        }
+        return bilan != null && bilan.persistee;
+      },
+    );
+
+    await gestionnaire.chargerEtat();
+    installerDeclenchementRecalibration(gestionnaire);
+    _declenchementRecalibrationInstalle = true;
+    if (kDebugMode) {
+      debugPrint('[G.53] déclenchement de la recalibration INSTALLÉ '
+          '(${gestionnaire.clesVues.length} clé(s) déjà vues).');
+    }
+  } catch (e) {
+    // L'installation ne doit jamais empêcher l'application de démarrer, et
+    // jamais altérer une écriture officielle. Le déclenchement reste alors
+    // inerte : c'est le comportement d'avant ce raccordement.
+    if (kDebugMode) {
+      debugPrint('[G.53] installation impossible : $e. '
+          'Le déclenchement reste inerte (aucun effet sur le reste).');
     }
   }
 }

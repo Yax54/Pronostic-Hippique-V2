@@ -1356,7 +1356,22 @@ void main() {
       //      assertions ② et ③ ci-dessous continuent de lui interdire d'être
       //      un écran, un widget ou l'un des cinq moteurs de décision, et la
       //      garde ④ vérifie qu'il n'est pas atteint depuis un écran.
+      //
+      //    ★ G.53 — `lib/main.dart` : l'AMORÇAGE installe le déclenchement de la
+      //      recalibration (`_installerDeclenchementRecalibration` →
+      //      `installerDeclenchementRecalibration`). Il doit connaître
+      //      `BilanRecalibration`, `CorpusRecalibration`,
+      //      `construireCorpusRecalibration` et
+      //      `recalibrerDepuisObservationsConservees` : ce sont les fonctions
+      //      LIÉES du service d'exécution, pas le moteur pur. Il n'importe PAS
+      //      `recherche/recalibration_dynamique.dart` — mesuré : le type
+      //      `CourseCalibrable` y est seulement INFÉRÉ, jamais nommé. L'ajout
+      //      est EXPLICITE et MOTIVÉ, pas toléré : les assertions ② et ③
+      //      continuent de lui interdire d'être un écran, un widget ou l'un des
+      //      cinq moteurs de décision, et la garde ④ vérifie que l'exécuteur
+      //      n'est atteint depuis aucune vue.
       expect(consommateurs, <String>[
+        'lib/main.dart',
         'lib/services/laboratoire/probabilites_trois_modes.dart',
         'lib/services/recalibration_dynamique_store.dart',
         'lib/services/recherche/raccordement_seuils_d4.dart',
