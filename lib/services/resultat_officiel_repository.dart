@@ -74,6 +74,7 @@ import '../utils/conservation_divergences.dart';
 import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
 import 'gain_calculator.dart' show RapportPmu;
+import 'resultat_officiel_publie.dart' show publierResultatOfficielPersiste;
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  1. IDENTITÉ COMPLÈTE DE COURSE — date + réunion + course
@@ -1420,7 +1421,32 @@ class ResultatOfficielRepository {
       _ecarterIsoleeHomonyme(mois, cle);
       _shards.putIfAbsent(mois, () => <String, EntreeResultatOfficiel>{});
       _shards[mois]![cle] = entree;
-      return _persisterShard(mois);
+      final bool persiste = await _persisterShard(mois);
+      // ═════════════════════════════════════════════════════════════════════
+      //  ★ G.52 — PUBLICATION DU FAIT ÉTABLI : « résultat officiel PERSISTÉ »
+      //
+      //  ── POURQUOI SEULEMENT SI `persiste` EST VRAI ─────────────────────────
+      //
+      //  L'entrée vient d'être posée dans `_shards[mois]` — c'est un état
+      //  MÉMOIRE, pas une preuve. Seul `_persisterShard(mois)` confirme que le
+      //  shard est durable. Publier avant, ou publier sans regarder le retour,
+      //  confondrait « en mémoire » avec « écrit » : exactement ce que le
+      //  raccordement interdit.
+      //
+      //  ── CE QUE CETTE PUBLICATION NE FAIT PAS ─────────────────────────────
+      //
+      //    · elle ne décide RIEN et n'importe aucun module mathématique ;
+      //    · elle ne lève jamais : le `bool` rendu ci-dessous est EXACTEMENT
+      //      celui d'avant ce raccordement, abonné ou pas.
+      // ═════════════════════════════════════════════════════════════════════
+      if (persiste) {
+        publierResultatOfficielPersiste(
+          mois: mois,
+          courseKey: cle,
+          source: 'L1',
+        );
+      }
+      return persiste;
     });
   }
 

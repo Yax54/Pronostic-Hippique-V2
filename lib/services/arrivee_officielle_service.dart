@@ -118,6 +118,7 @@ import '../utils/date_utils.dart' show dateDepuisCourseKey;
 import '../utils/conservation_divergences.dart';
 import '../utils/entier_identite.dart';
 import '../utils/membres_json.dart';
+import 'resultat_officiel_publie.dart' show publierResultatOfficielPersiste;
 
 // ─── Constantes de persistance ──────────────────────────────────────────────
 
@@ -1021,6 +1022,41 @@ class ArriveeOfficielleService {
 
       dernierEcritureConfirmee = moisEchoues.isEmpty;
       derniereErreur = erreurs.isEmpty ? null : erreurs.join(' | ');
+
+      // ═══════════════════════════════════════════════════════════════════════
+      //  ★ G.52 — PUBLICATION DU FAIT ÉTABLI : « résultat officiel PERSISTÉ »
+      //
+      //  ── POURQUOI ICI, ET NULLE PART AILLEURS ──────────────────────────────
+      //
+      //  L'étape 2 vient de confirmer, mois par mois, que le shard a été ÉCRIT
+      //  (`moisEcrits.add(mois)` a été exécuté, `ecrites` a été incrémenté). Un
+      //  mois qui a échoué reste dans `moisEchoues` et n'est PAS publié : on ne
+      //  publie jamais « en attente », « en mémoire » ou « prévu » — seulement
+      //  ce que le disque a confirmé.
+      //
+      //  ── CE QUE CETTE PUBLICATION NE FAIT PAS ─────────────────────────────
+      //
+      //    · elle ne décide RIEN : elle annonce un fait à qui écoute ;
+      //    · elle n'importe AUCUN module mathématique et n'exécute AUCUN calcul ;
+      //    · elle ne rend pas le résultat dépendant de l'abonné : la fonction
+      //      appelée ne lève jamais et ne rend aucune Future. Le `ResultatEcriture`
+      //      rendu ci-dessous est EXACTEMENT celui d'avant ce raccordement.
+      //
+      //  ⚠️ Elle n'est exécutée qu'APRÈS la confirmation (étape 2) et AVANT le
+      //     retour. Une entrée restée dans la file (mois en échec) n'est jamais
+      //     publiée ici.
+      // ═══════════════════════════════════════════════════════════════════════
+      for (final String mois in moisEcrits) {
+        final Map<String, EntreeArrivee>? publiables = parMois[mois];
+        if (publiables == null) continue;
+        for (final String cle in publiables.keys) {
+          publierResultatOfficielPersiste(
+            mois: mois,
+            courseKey: cle,
+            source: 'L0',
+          );
+        }
+      }
 
       return ResultatEcriture(
         succes: moisEchoues.isEmpty,

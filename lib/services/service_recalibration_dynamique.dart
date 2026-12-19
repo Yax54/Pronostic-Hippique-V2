@@ -759,3 +759,72 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
 
   return paires;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  ★★ G.52 — LE TRAVAIL LOURD, LIÉ, POUR LE DÉCLENCHEMENT DE PRODUCTION
+//
+//  ── POURQUOI ICI ─────────────────────────────────────────────────────────
+//
+//  Le gestionnaire de déclenchement (`declenchement_recalibration_production
+//  .dart`) doit décider QUAND sans savoir COMMENT. Ce module-ci est le seul
+//  propriétaire légitime du moteur : c'est lui qui connaît `CourseCalibrable`,
+//  `recalibrer`, `MagasinCalibration` — et c'est donc lui qui lie les
+//  paramètres. Le gestionnaire reçoit une fonction déjà liée.
+//
+//  Cette répartition est la seule qui satisfasse à la fois :
+//    · R-13.1 — la liste EXACTE des importateurs de `recalibration_dynamique
+//      .dart` reste inchangée (ce fichier l'importe déjà ; le gestionnaire, non) ;
+//    · le raccordement léger — le gestionnaire ne connaît aucun type du moteur.
+//
+//  ⚠️ CE MODULE CI N'A AUCUN APPELANT IMPLICITE : cette fonction n'est liée
+//     qu'à l'amorçage (`lib/main.dart`). Aucun écran ne l'atteint.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Construit le corpus ET exécute la recalibration, en une seule opération liée.
+///
+/// ── CE QUE CETTE FONCTION N'INVENTE PAS ────────────────────────────────────
+///
+/// [maintenant] est FOURNI par l'appelant : aucune horloge n'est lue ici.
+/// Les pondérations viennent de `poidsV6Projetes` : elles ne sont ni
+/// réestimées, ni modifiées, ni même recopiées.
+///
+/// Rend `null` si le dépôt SQLite n'est pas ouvert, ou si la lecture du corpus
+/// est indisponible : dans ce cas RIEN n'a été tenté, et surtout rien n'est
+/// présenté comme fait.
+Future<BilanRecalibration?> recalibrerDepuisObservationsConservees({
+  required LectureObservationsConservees lecture,
+  required StatistiquesComparatives statistiques,
+  required MagasinCalibration magasin,
+  List<double>? theta,
+  DateTime? maintenant,
+}) async {
+  final List<CourseCalibrable> courses = await construireCorpusRecalibrationCourses(
+    lecture: lecture,
+    statistiques: statistiques,
+    theta: theta,
+  );
+  return executerRecalibration(
+    courses: courses,
+    ponderations: poidsV6Projetes(theta),
+    magasin: magasin,
+    maintenant: maintenant,
+  );
+}
+
+/// Le seul fragment de [construireCorpusRecalibration] que le raccordement
+/// consomme : la liste des courses admissibles.
+///
+/// ⚠️ Fonction de DÉLÉGATION, pas une seconde construction : elle appelle la
+///    même fonction et publie le même résultat. Aucune formule n'est dupliquée.
+Future<List<CourseCalibrable>> construireCorpusRecalibrationCourses({
+  required LectureObservationsConservees lecture,
+  required StatistiquesComparatives statistiques,
+  List<double>? theta,
+}) async {
+  final CorpusRecalibration corpus = await construireCorpusRecalibration(
+    lecture: lecture,
+    statistiques: statistiques,
+    theta: theta,
+  );
+  return corpus.courses;
+}
