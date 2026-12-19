@@ -66,6 +66,28 @@ Map<String, double> _probs(int n, double pFavori) {
   return out;
 }
 
+/// ★★ ARBITRAGE DU 18/12/2026 (option A) — LES SCORES BRUTS V6 QUI PRODUISENT
+///     EXACTEMENT [probs] À LA TEMPÉRATURE LIVE [beta].
+///
+///     `softmax(β₀ · s)ᵢ = pᵢ`  ⟺  `sᵢ = ln(pᵢ) / β₀` (à une constante près,
+///     qui s'annule dans le softmax).
+///
+/// ⚠️ C'est le LOG de la probabilité, PAS le logit `ln(p/(1−p))` : pour une
+///    distribution Softmax, `ln pᵢ = β₀·sᵢ + c`, alors que le logit n'est pas
+///    affine en `sᵢ`. C'est précisément la confusion que l'arbitrage a levée.
+///
+/// Le montage est donc EXACT : le corpus annonce `probs`, et il est construit
+/// pour qu'un modèle non surconfiant rende `β₁ ≈ β₀`. Sur un corpus où le
+/// favori gagne MOINS souvent qu'annoncé, l'estimation rend `β₁ < β₀`.
+Map<String, double> _scoresBrutsPour(
+  Map<String, double> probs, {
+  double beta = kS82BetaFige,
+}) =>
+    <String, double>{
+      for (final MapEntry<String, double> e in probs.entries)
+        if (e.value > 0.0) e.key: math.log(e.value) / beta,
+    };
+
 /// Construit [nb] courses réparties sur [jours] journées distinctes, à partir
 /// du [depart]. Le favori gagne avec la fréquence [tauxFavori] — réalisée
 /// DÉTERMINISTEMENT (une course sur `arrondi(1/tauxFavori)`).
@@ -117,6 +139,12 @@ List<CourseCalibrable> _corpus({
     out.add(CourseCalibrable(
       date: d,
       probabilites: probs,
+      // ★★ ARBITRAGE (option A) — le corpus porte désormais les SCORES BRUTS
+      //    V6, sur l'échelle absolue `s = Σ w·note`. Construits ici pour rendre
+      //    EXACTEMENT `probs` à la température live 0,0871 : le montage est
+      //    maîtrisé, donc « β réestimé ≠ β livré » mesure bien l'écart des
+      //    données, pas un artefact de construction.
+      scoresBruts: _scoresBrutsPour(probs),
       gagnant: gagnant,
       paires: _pairesDesEvenements(probs, gagnant, i),
     ));
@@ -670,10 +698,11 @@ void main() {
               date: c.date,
               probabilites: c.probabilites,
               gagnant: '8', // gagnant différent, mais TOUJOURS admissible
-              // ⚠️ Les PAIRES sont laissées IDENTIQUES à dessein : la seule
-              //    grandeur modifiée est l'ISSUE de l'évaluation. Si β bougeait
-              //    encore, ce serait donc que l'ajustement voit le futur — et
-              //    non que le corpus a changé de nature.
+              // ⚠️ Les SCORES et les PAIRES sont laissés IDENTIQUES à dessein :
+              //    la seule grandeur modifiée est l'ISSUE de l'évaluation. Si β
+              //    bougeait encore, ce serait donc que l'ajustement voit le
+              //    futur — et non que le corpus a changé de nature.
+              scoresBruts: c.scoresBruts,
               paires: c.paires,
             ),
       ];

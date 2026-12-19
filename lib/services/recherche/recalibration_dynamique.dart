@@ -792,6 +792,7 @@ class CourseCalibrable {
     required this.date,
     required this.probabilites,
     required this.gagnant,
+    this.scoresBruts = const <String, double>{},
     this.paires = const <String, PaireCalibration>{},
   });
 
@@ -800,7 +801,41 @@ class CourseCalibrable {
 
   /// Probabilités de victoire par numéro de partant, telles que le MODÈLE
   /// COURANT les produit (Softmax à β courant, recalé par le Platt courant).
+  ///
+  /// ⚠️ C'est la grandeur SERVIE à la décision. Elle sert ici à DEUX choses :
+  ///    l'évaluation indépendante (`observationPremier`, donc le déclencheur)
+  ///    et la constitution des POINTS D'APPUI des recalages Platt, qui sont
+  ///    estimés sur les probabilités effectivement servies.
   final Map<String, double> probabilites;
+
+  /// ★★ ARBITRAGE DU 18/12/2026 (option A) — LES SCORES BRUTS V6, SUR
+  ///     L'ÉCHELLE ABSOLUE VALIDÉE PAR FABLE :
+  ///         `sᵢ = Σⱼ wⱼ · noteᵢⱼ`, `w` = 19 pondérations V6 PROJETÉES, Σw = 1.
+  ///
+  /// ── LE DÉFAUT QUE CE CHAMP FERME, ET IL ÉTAIT NUMÉRIQUE ──────────────────
+  /// `recalibrer()` estimait β sur les LOGITS des probabilités fournies :
+  ///     `xᵢ = logit(pᵢ) = β₀·sᵢ + c`  (identité du Softmax),
+  ///     puis `ajusterBetaSoftmax` ajustait `softmax(β̂ · x)`, ce qui rend
+  ///     `β̂ = β_vrai / β₀` — un facteur CORRECTIF RELATIF, pas une température
+  ///     absolue. Ce β̂ était ensuite écrit dans `parametres.beta`, que la
+  ///     décision (`probabilitesDecisionnelles`) applique DIRECTEMENT aux
+  ///     scores bruts `s`. Un facteur relatif appliqué à la place d'une
+  ///     température absolue : la température obtenue était fausse d'un
+  ///     facteur ≈ 1/0,0871, soit ≈ 11,5.
+  ///
+  ///   ⚠️ Le défaut était LATENT tant que β était inerte (correctif `eb7a7c1`).
+  ///      Le raccordement du déclenchement le rend ACTIF : il devait donc être
+  ///      fermé AVANT de câbler quoi que ce soit.
+  ///
+  /// ── CE QUI EST EMPLOYÉ ───────────────────────────────────────────────────
+  /// `ajusterBetaSoftmax` est RÉUTILISÉ tel quel — il ajuste déjà
+  /// `Σ_c [β·s_w − log Σⱼ exp(β·s_j)]` sur des SCORES. Aucune conversion
+  /// empirique, aucune seconde méthode d'estimation n'est introduite.
+  ///
+  /// ⚠️ Champ VIDE (`{}`) ⇒ β n'est PAS estimable et `recalibrer()` REFUSE
+  ///    avec `betaNonEstimable` : on ne retombe jamais sur l'ancienne échelle
+  ///    en silence. Un corpus de recalibration doit porter ses scores.
+  final Map<String, double> scoresBruts;
 
   /// Numéro du cheval gagnant.
   final String gagnant;
@@ -968,21 +1003,74 @@ ResultatRecalibration recalibrer({
   // ── ③ AJUSTEMENT, sur la période antérieure SEULE ────────────────────────
   final ParametresCalibration initiaux = kParametresInitiaux;
 
-  // β : sur les scores bruts pondérés, reconstitués depuis les probabilités
-  //     courantes par le logit. C'est EXACTEMENT l'inverse du Softmax, donc
-  //     aucune information n'est inventée.
+  // ── ★★ β : ESTIMÉ SUR LA GRANDEUR DÉCISIONNELLE ELLE-MÊME ────────────────
+  //
+  //  ARBITRAGE DU 18/12/2026 (option A, décision définitive) :
+  //
+  //      « Estimer directement le coefficient β sur la grandeur décisionnelle
+  //        validée par Fable : sᵢ = Σ wⱼ · noteᵢⱼ, avec les 19 pondérations V6
+  //        projetées, de somme égale à 1. »
+  //
+  //  ── LE DÉFAUT QUE CE BLOC FERME, MESURÉ ET NUMÉRIQUE ────────────────────
+  //  L'ancienne version reconstituait `xᵢ = logit(pᵢ) = log(pᵢ/(1−pᵢ))` depuis
+  //  les probabilités fournies, puis `ajusterBetaSoftmax` ajustait
+  //  `softmax(β̂·x)`. Deux erreurs s'y cumulaient :
+  //
+  //    ① L'IDENTITÉ INVOQUÉE ÉTAIT FAUSSE. Pour une distribution Softmax,
+  //       `log pᵢ = β₀·sᵢ + c` — c'est le LOG de la probabilité, pas le LOGIT
+  //       `log(pᵢ/(1−pᵢ))`. Le logit n'est PAS affine en `sᵢ` : écrire
+  //       `logit(pᵢ) = β₀·sᵢ + c` est un contresens, et le commentaire qui
+  //       l'affirmait (« C'est EXACTEMENT l'inverse du Softmax ») était faux.
+  //    ② MÊME AVEC LA BONNE TRANSFORMATION, β̂ AURAIT ÉTÉ RELATIF. Ajuster une
+  //       température sur `β₀·sᵢ` rend `β̂ = β_vrai / β₀`, c'est-à-dire un
+  //       FACTEUR CORRECTIF, et non la température absolue que
+  //       `probabilitesDecisionnelles` applique directement à `s`.
+  //
+  //  ── CE QUI EST FAIT MAINTENANT ──────────────────────────────────────────
+  //  `scoresBruts` porte `sᵢ = Σⱼ wⱼ·noteᵢⱼ` — la grandeur sur laquelle, et sur
+  //  elle seule, β a un sens. `ajusterBetaSoftmax` est RÉUTILISÉ tel quel : sa
+  //  vraisemblance est déjà `Σ_c [β·s_w − log Σⱼ exp(β·s_j)]`, donc le β rendu
+  //  est un coefficient ABSOLU, applicable sans conversion.
+  //
+  //  Aucune conversion empirique, aucune seconde méthode d'estimation, aucune
+  //  formule nouvelle : le seul changement est la GRANDEUR passée à
+  //  l'estimateur, qui est désormais celle que Fable a validée.
+  //
+  //  ⚠️ REFUS, JAMAIS REPLI : si `scoresBruts` est vide, β n'est pas estimable
+  //     et la recalibration est refusée avec `betaNonEstimable`. Retomber en
+  //     silence sur l'ancienne échelle rouvrirait exactement le défaut fermé.
   final List<(List<double>, int)> coursesBeta = <(List<double>, int)>[];
+  int coursesSansScores = 0;
   for (final CourseCalibrable c in ajustement) {
-    final List<String> cles = c.probabilites.keys.toList()..sort();
+    if (c.scoresBruts.isEmpty) {
+      coursesSansScores++;
+      continue;
+    }
+    final List<String> cles = c.scoresBruts.keys.toList()..sort();
     final List<double> s = <double>[];
     int w = -1;
     for (int i = 0; i < cles.length; i++) {
-      final double p = c.probabilites[cles[i]]!;
-      if (!p.isFinite || p <= 0.0 || p >= 1.0) continue;
-      s.add(logitProba(p));
+      final double v = c.scoresBruts[cles[i]]!;
+      //   Une note non finie n'est PAS remplacée : la course est écartée de
+      //   l'estimation (comptée ci-dessus par `coursesSansScores` si elle
+      //   n'apporte plus rien). On ne fabrique aucun score.
+      if (!v.isFinite) continue;
+      s.add(v);
       if (cles[i] == c.gagnant) w = s.length - 1;
     }
-    if (s.length >= 2 && w >= 0) coursesBeta.add((s, w));
+    if (s.length >= 2 && w >= 0) {
+      coursesBeta.add((s, w));
+    } else {
+      coursesSansScores++;
+    }
+  }
+  if (coursesBeta.isEmpty) {
+    return ResultatRecalibration.refusee(
+      MotifRefusRecalibration.betaNonEstimable,
+      'aucune course ne porte de score brut V6 exploitable '
+          '($coursesSansScores sur ${ajustement.length} sans scores) : '
+          'β ne peut pas être estimé sur l\'échelle absolue',
+    );
   }
   final double? beta = ajusterBetaSoftmax(coursesBeta);
   if (beta == null) {

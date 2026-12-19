@@ -33,6 +33,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +41,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pronostic_hippique/models/zt_models.dart';
 import 'package:pronostic_hippique/services/ia_memory_service.dart';
 import 'package:pronostic_hippique/services/recalibration_dynamique_store.dart';
+import 'package:pronostic_hippique/services/recherche/calibration_probabilites.dart'
+    show kS82BetaFige;
 import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart';
 import 'package:pronostic_hippique/services/recherche/raccordement_seuils_d4.dart';
 import 'package:pronostic_hippique/services/recherche/recalibration_dynamique.dart';
@@ -68,6 +71,27 @@ Map<String, double> _probs(int n, double pFavori) {
   }
   return out;
 }
+
+/// ★★ ARBITRAGE DU 18/12/2026 (option A) — LES SCORES BRUTS V6 QUI PRODUISENT
+///     EXACTEMENT [probs] À LA TEMPÉRATURE LIVE `kS82BetaFige` (0,0871).
+///
+///     `softmax(β₀ · s)ᵢ = pᵢ`  ⟺  `sᵢ = ln(pᵢ) / β₀` (à une constante près).
+///
+/// ⚠️ C'est le LOG de la probabilité, PAS le logit : pour une distribution
+///    Softmax `ln pᵢ = β₀·sᵢ + c`, tandis que le logit n'est pas affine en sᵢ.
+///    C'est exactement la confusion que l'arbitrage a levée.
+///
+/// Sans ces scores, β n'est PAS estimable (l'échelle absolue est exigée) et la
+/// recalibration est refusée avec `betaNonEstimable` — refus CORRECT, le
+/// montage était incomplet.
+Map<String, double> _scoresBrutsPour(
+  Map<String, double> probs, {
+  double beta = kS82BetaFige,
+}) =>
+    <String, double>{
+      for (final MapEntry<String, double> e in probs.entries)
+        if (e.value > 0.0) e.key: math.log(e.value) / beta,
+    };
 
 /// Les sept évènements calibrés, dérivés des MÊMES probabilités que la course,
 /// avec une issue RÉALISÉE. Le tirage est DÉTERMINISTE : deux exécutions
@@ -126,6 +150,7 @@ List<CourseCalibrable> _corpus({
     out.add(CourseCalibrable(
       date: d,
       probabilites: probs,
+      scoresBruts: _scoresBrutsPour(probs),
       gagnant: gagnant,
       paires: _pairesDesEvenements(probs, gagnant, i),
     ));
