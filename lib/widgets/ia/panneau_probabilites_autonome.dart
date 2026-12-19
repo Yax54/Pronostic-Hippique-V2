@@ -15,8 +15,13 @@ import 'package:flutter/material.dart';
 import '../../data/connaissances/_adapters/depot_sqlite.dart' show DepotSqlite;
 import '../../data/connaissances/_adapters/pont_elo.dart' show PontElo;
 import '../../services/laboratoire/service_probabilites_trois_modes.dart';
+// ★ ANOMALIE 1 (§3.3) — le panneau LIT l'état décisionnel de production ; il
+//   ne calcule rien et n'écrit rien. Les deux symboles sont les mêmes que
+//   ceux du service de lecture : aucune formule locale.
+import '../../services/ia_memory_service.dart' show IaMemoryService;
 import '../../services/recherche/raccordement_seuils_d4.dart'
     show TableServie, servirTableDecisionnelle;
+import '../../services/recherche/score_brut_v6.dart' show poidsV6Projetes;
 import '../../services/recherche/seuils_decisionnels_d4.dart'
     show TableCalibrationDecisionnelle;
 import 'panneau_probabilites_trois_modes.dart';
@@ -79,7 +84,18 @@ class _PanneauProbabilitesAutonomeState
   static TableCalibrationDecisionnelle _tableLivree() =>
       TableCalibrationDecisionnelle.livree();
 
-  static TableServie _servieLivree() => servirTableDecisionnelle();
+  /// La table SERVIE à cet instant, avec l'état décisionnel réel.
+  ///
+  /// ★ ANOMALIE 1 (§3.3) — cet appel était NU : ni magasin, ni pondérations.
+  ///   Le chemin « dépôt non ouvert » publiait donc la provenance d'une table
+  ///   livrée alors qu'une calibration réestimée pouvait être en vigueur. Il
+  ///   résout désormais le magasin effectif et les pondérations canoniques,
+  ///   exactement comme le service de lecture — un seul état, deux chemins.
+  static TableServie _servieLivree() => servirTableDecisionnelle(
+        magasin: IaMemoryService.instance.magasinCalibrationEffectif(),
+        ponderationsCourantes:
+            poidsV6Projetes(IaMemoryService.instance.thetaV6),
+      );
 
   @override
   Widget build(BuildContext context) {

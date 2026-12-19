@@ -40,6 +40,12 @@ import 'cote_tracker_service.dart';   // ★ v9.92 : critère R mouvement de cot
 import 'recherche/decision_d4_course.dart'
     show deciderPari, deciderPariEnIsolate;
 import 'recherche/raccordement_seuils_d4.dart' show servirTableDecisionnelle;
+// ★ ANOMALIE 1 (§3.3) — les pondérations V6 projetées, chaîne canonique unique,
+//   et le magasin de calibration effectif (accès mémoire, sans I/O).
+import 'recherche/score_brut_v6.dart' show poidsV6Projetes;
+import 'recherche/seuils_decisionnels_d4.dart'
+    show TableCalibrationDecisionnelle;
+import 'recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../widgets/ia/ia_bubble_widget.dart'; // ★ v9.93 : bulle non-partant
 import 'widget_service.dart'; // ★ Lot 4
 import '../models/zt_models.dart';
@@ -1577,7 +1583,30 @@ class DataRefreshService extends ChangeNotifier {
     //  processus principal au même instant, avec sa date et son origine : elle
     //  est sérialisée, pas recalculée.
     final List<double>? thetaV6AvantCalcul = IaMemoryService.instance.thetaV6;
-    final Map<String, dynamic> tableAvantCalcul = servirTableDecisionnelle().table.versJson();
+    // ★★ ANOMALIE 1 (§3.3) — LA TABLE TRANSPORTÉE VERS L'ISOLATE ÉTAIT
+    //    TOUJOURS CELLE DE FABLE.
+    //
+    //  DÉFAUT MESURÉ : cet appel était `servirTableDecisionnelle()` NU — ni
+    //  magasin, ni pondérations. L'isolate recevait donc la table livrée même
+    //  quand une calibration réestimée, armée et cohérente était en vigueur :
+    //  le TYPE de pari du lot était décidé avec une calibration que le reste de
+    //  l'application n'employait pas.
+    //
+    //  LA RÉPARATION EST LA MÊME QUE DANS `contexteD4PourCourse` : le magasin
+    //  effectif de production, et les pondérations EXACTEMENT celles qui
+    //  serviront au calcul du lot — `poidsV6Projetes(thetaV6AvantCalcul)`. Les
+    //  deux lectures (`thetaV6` ci-dessus, magasin ici) sont dans la MÊME
+    //  section synchrone : aucun `await` ne les sépare, l'état transporté est
+    //  donc bien celui d'un seul instant.
+    //
+    //  ⚠️ Sans magasin préparé, `magasinCalibrationEffectif()` rend `null` et le
+    //     comportement d'avant est conservé à l'identique (table livrée).
+    final MagasinCalibration? magasinAvantCalcul =
+        IaMemoryService.instance.magasinCalibrationEffectif();
+    final Map<String, dynamic> tableAvantCalcul = servirTableDecisionnelle(
+      magasin: magasinAvantCalcul,
+      ponderationsCourantes: poidsV6Projetes(thetaV6AvantCalcul),
+    ).table.versJson();
 
     try {
       // ★ Préparer le payload pour l'isolate
@@ -1683,6 +1712,25 @@ class DataRefreshService extends ChangeNotifier {
       List<ZtReunion> reunions) async {
     final List<Map<String, dynamic>> nouveaux = [];
 
+    // ★★ ANOMALIE 1 (§3.3) — LE FALLBACK EMPLOIE LE MÊME CONTRAT QUE LE CHEMIN
+    //    PRINCIPAL, CAPTURÉ AU MÊME INSTANT.
+    //
+    //  DÉFAUT MESURÉ : le fallback appelait `deciderPari` sans table ni θ. Comme
+    //  `contexteD4PourCourse` ne résolvait alors aucun magasin de production, le
+    //  TYPE de pari du lot était décidé avec la table livrée de Fable même
+    //  lorsqu'une calibration réestimée était en vigueur — exactement le défaut
+    //  du chemin isolate, sur l'autre chemin.
+    //
+    //  Ces deux captures sont SYNCHRONES et en tête de méthode : aucun `await`
+    //  ne les sépare ni ne les sépare de la boucle de calcul, si bien que θ et
+    //  table décrivent bien un seul et même instant — le même que celui du
+    //  processus principal.
+    final List<double>? thetaFallback = IaMemoryService.instance.thetaV6;
+    final Map<String, dynamic> tableFallback = servirTableDecisionnelle(
+      magasin: IaMemoryService.instance.magasinCalibrationEffectif(),
+      ponderationsCourantes: poidsV6Projetes(thetaFallback),
+    ).table.versJson();
+
     for (final reunion in reunions) {
       final numRMatch = RegExp(r'R(\d+)').firstMatch(reunion.code);
       final numR = numRMatch != null
@@ -1728,6 +1776,10 @@ class DataRefreshService extends ChangeNotifier {
               ? partantsClasses[3].scoreIA
               : null,
           coteTop: coteTop,
+          // ★ ANOMALIE 1 — le fallback décide avec l'état qu'il a capturé en
+          //   tête de méthode, ni un autre ni un état voisin.
+          theta: thetaFallback,
+          table: TableCalibrationDecisionnelle.depuisJsonComplet(tableFallback),
         ).typePari;
 
         nouveaux.add({
@@ -1737,6 +1789,14 @@ class DataRefreshService extends ChangeNotifier {
           'scoresCriteres':    scoresCriteres,
           'confiance':         confiance,
           'typePariConseille': typePari,
+          // ★ ANOMALIE 1 — LA CAPTURE T0 DU FALLBACK CONSERVE LES PARAMÈTRES
+          //   QUI ONT PRODUIT CE TYPE. Sans ces deux clés, la fiche aurait porté
+          //   un type décidé avec θ/table A et des probabilités capturées avec
+          //   l'état courant B — deux états d'un même instant, ce que le §2
+          //   interdit. Elles sont désormais identiques à celles du chemin
+          //   isolate, donc les deux chemins capturent le même état.
+          'thetaV6Json':         thetaFallback,
+          'tableCalibrationJson': tableFallback,
         });
       }
     }

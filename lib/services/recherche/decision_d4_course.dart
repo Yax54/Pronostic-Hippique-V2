@@ -64,6 +64,13 @@ library;
 
 import '../../models/zt_models.dart';
 import '../ia_memory_models.dart' show SeuilsConfianceAdaptatifs;
+// ★ §3.3 — ANOMALIE 1 : la LICENSE de lecture du magasin de production.
+//   `IaMemoryService` est le SEUL service déjà chargé au démarrage et déjà lu
+//   par tous les chemins de décision (`seuilsConfiance`). L'import est
+//   `show IaMemoryService` : rien d'autre de ce service n'est atteignable
+//   depuis ce fichier. Aucun cycle nouveau n'est créé — `ia_memory_service`
+//   importe déjà `decision_d4_course` (le cycle est préexistant).
+import '../ia_memory_service.dart' show IaMemoryService;
 import '../recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../recommandation_pari_service.dart'
     show RecommandationPari, cascadeRecommandation;
@@ -157,8 +164,38 @@ ContexteD4? contexteD4PourCourse(
     //     éventuellement fourni par l'appelant est celui-là même qui alimente
     //     `probabilitesDecisionnelles` juste en dessous : aucun décalage n'est
     //     possible entre l'empreinte vérifiée et le score calculé.
+    // ★★ ANOMALIE 1 (§3.3) — LA CALIBRATION VALIDE EST SERVIE ICI, UNE FOIS
+    //    POUR TOUS, PLUS SEULEMENT PAR `deciderOuLire`.
+    //
+    //  ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────────
+    //  Un magasin VALIDE n'était résolu qu'à UN SEUL endroit du dépôt
+    //  (`deciderOuLire`, `decision_persistee_course.dart`). Tout autre appelant
+    //  de `contexteD4PourCourse` — l'affichage des conseils, le diagnostic D4,
+    //  la capture T0, le panneau 3×4, la ligne de réussite — laissait `magasin`
+    //  à `null` : `servirTableDecisionnelle` rendait donc TOUJOURS « aucun
+    //  magasin : table livrée de Fable », et une calibration dûment réestimée,
+    //  persistée et ARMÉE restait INERTE sur ces consommateurs. Elle était
+    //  enregistrée, jamais appliquée.
+    //
+    //  ── CE QUI CHANGE ───────────────────────────────────────────────────────
+    //  Le repli sur le magasin de production est fait ICI, dans le PRODUCTEUR
+    //  UNIQUE du contexte, et NULLE PART ailleurs. Chaque consommateur qui
+    //  appelle `contexteD4PourCourse` obtient donc l'état décisionnel réel de
+    //  l'instant sans rien savoir du magasin. Un magasin fourni EXPLICITEMENT
+    //  par l'appelant garde la priorité (`??`) : le test, le rejeu documenté et
+    //  le laboratoire restent maîtres de leur entrée.
+    //
+    //  ⚠️ `magasinCalibrationEffectif()` rend `null` tant que la préparation n'a
+    //     pas eu lieu : dans ce cas le comportement d'avant est STRICTEMENT
+    //     conservé (table livrée, et le motif le dit). Aucune I/O n'est ajoutée
+    //     sur un chemin de décision — c'est un accès mémoire.
+    //  ⚠️ Aucune règle de calibration n'est ajoutée : `servirTableDecisionnelle`
+    //     applique déjà ses gardes (objet périmé ⇒ table livrée, illisible ⇒
+    //     table livrée, incohérent ⇒ table livrée).
+    final MagasinCalibration? magasinEmploye =
+        magasin ?? IaMemoryService.instance.magasinCalibrationEffectif();
     final TableServie servie = servirTableDecisionnelle(
-      magasin: magasin,
+      magasin: magasinEmploye,
       ponderationsCourantes: poidsV6Projetes(theta),
     );
     tableEmployee = servie.table;

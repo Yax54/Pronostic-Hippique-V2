@@ -3914,3 +3914,149 @@ n'enlève aucune fonctionnalité. Ce qui reste, et qui constitue le contrat vali
 d'un test Dart et du harnais JVM.
 `[DÉCLARÉ]` Le BLOC 3 (agent IA indépendant, audit approfondi de clôture) n'est
 **pas** entamé.
+
+---
+
+## G.64 — ANOMALIE 1 : LA CALIBRATION RÉESTIMÉE EST SERVIE PAR TOUS LES CHEMINS
+
+`[MESURÉ]` Ce chapitre ferme l'anomalie n° 1 du contrôle indépendant de ChatGPT.
+Point de départ : `bbbfa96e81cc2b09b9f9435a7cdf5718a31e9a22`, 7 431 tests verts.
+
+### 1. Le défaut mesuré, et ses six sites de production
+
+`[MESURÉ]` `servirTableDecisionnelle` accepte un `MagasinCalibration?` et un
+`Map<String,double>? ponderationsCourantes` **facultatifs**. La résolution du
+magasin de production n'existait qu'à **un seul** endroit du dépôt
+(`deciderOuLire`, `decision_persistee_course.dart`). Tous les autres
+producteurs de contexte passaient `null`, ou appelaient la fonction **nue** :
+
+| Site mesuré | Appel d'origine | Conséquence |
+|---|---|---|
+| `data_refresh_service.dart` (chemin principal, ~l.1580) | `servirTableDecisionnelle()` **nu** | la table **transportée vers l'isolate** était toujours celle de Fable |
+| `data_refresh_service.dart` (fallback) | `deciderPari(...)` **sans `table` ni `theta`** | le type de pari du lot décidé avec la table livrée |
+| `service_probabilites_trois_modes.dart` (`lireProbabilitesTroisModes`) | `magasin:`/`ponderationsCourantes:` **jamais fournis par la production** | les 12 cases du panneau 3×4 toujours servies par la table livrée |
+| `panneau_probabilites_autonome.dart` (`_servieLivree`) | `servirTableDecisionnelle()` **nu** | provenance annoncée = celle d'une table livrée |
+| les **4** appelants restants de `contexteD4PourCourse` | `magasin` laissé à `null` | `« aucun magasin : table livrée de Fable »` — littéralement le motif rendu |
+
+`[DÉMONTRÉ]` Le motif rendu par `servirTableDecisionnelle(magasin: null, …)` est
+la chaîne `'aucun magasin : table livrée de Fable'`. Une calibration
+**réestimée, cohérente, armée et persistée** était donc **enregistrée mais
+inertes** sur tous ces consommateurs : jamais appliquée.
+
+### 2. Le correctif — un seul point de résolution
+
+`[MESURÉ]` La résolution est centralisée dans le **producteur unique** du
+contexte, `contexteD4PourCourse` (`recherche/decision_d4_course.dart`), et nulle
+part ailleurs :
+
+```dart
+final MagasinCalibration? magasinEmploye =
+    magasin ?? IaMemoryService.instance.magasinCalibrationEffectif();
+final TableServie servie = servirTableDecisionnelle(
+  magasin: magasinEmploye,
+  ponderationsCourantes: poidsV6Projetes(theta),
+);
+```
+
+`[DÉMONTRÉ]` Conséquences directes :
+
+- un magasin fourni **explicitement** garde la priorité (`??`) : test, rejeu
+  documenté et laboratoire restent maîtres de leur entrée ;
+- `magasinCalibrationEffectif()` rend `null` tant que `preparerMagasinCalibration()`
+  n'a pas eu lieu ⇒ comportement d'avant **strictement** conservé, motif compris ;
+- **aucune** règle de calibration ajoutée : `servirTableDecisionnelle` applique
+  déjà ses gardes (périmé ⇒ livrée, illisible ⇒ livrée, incohérent ⇒ livrée) ;
+- **aucune I/O** ajoutée sur un chemin de décision (`magasinCalibrationEffectif()`
+  est un accès mémoire, pas une ouverture de magasin).
+
+`[DÉMONTRÉ]` Les quatre sites nommés par la consigne
+(`conseils_screen.dart:1356`, `capture_probabilites_t0.dart:284`,
+`diagnostic_decisionnel_d4.dart:231`, `ligne_reussite_pari_ia.dart:623`) n'ont
+**pas** été édités individuellement : ils sont couverts **par transitivité** par
+la centralisation dans `contexteD4PourCourse`. C'est la lettre du §3.3
+(« centraliser la résolution de l'état décisionnel par les mécanismes communs
+déjà présents ») et cela évite quatre copies d'une même règle.
+
+### 3. Les cinq fichiers touchés
+
+| Fichier | Modification |
+|---|---|
+| `lib/services/recherche/decision_d4_course.dart` | import `ia_memory_service` (`show IaMemoryService`) ; repli magasin + `poidsV6Projetes(theta)` dans `contexteD4PourCourse` |
+| `lib/services/data_refresh_service.dart` | imports (`poidsV6Projetes`, `TableCalibrationDecisionnelle`, `MagasinCalibration`) ; chemin principal : magasin + pondérations ; fallback : capture synchrone `thetaFallback`/`tableFallback` en tête de méthode, transmise à `deciderPari`, et **conservée** dans la carte du lot (`thetaV6Json`, `tableCalibrationJson`) |
+| `lib/services/laboratoire/service_probabilites_trois_modes.dart` | repli `magasin ?? …magasinCalibrationEffectif()` et `ponderationsCourantes ?? poidsV6Projetes(…thetaV6)` |
+| `lib/widgets/ia/panneau_probabilites_autonome.dart` | `_servieLivree()` n'est plus nue |
+| `test/audit/g64_anomalie1_calibration_servie_tous_chemins_test.dart` | **nouveau**, 15 tests |
+
+`[DÉMONTRÉ]` Le cycle d'import créé par `decision_d4_course.dart` →
+`ia_memory_service.dart` **n'est pas nouveau** : `ia_memory_service.dart` importe
+déjà `recherche/decision_d4_course.dart` (l.63). Le dépôt comptait 61 cycles
+préexistants avant ce correctif. Aucune garde R-13.1 n'est touchée : le fichier
+ajouté n'entre pas dans la liste des 5 consommateurs autorisés de
+`recalibration_dynamique.dart`, et `decision_d4_course.dart` ne l'importe pas.
+
+`[DÉMONTRÉ]` Cohérence temporelle : dans le chemin principal, `thetaV6` et le
+magasin sont lus dans la **même section synchrone** — aucun `await` ne les
+sépare. Dans le fallback, les deux captures sont en **tête de méthode**, avant
+la boucle. L'état transporté décrit donc un seul instant.
+
+### 4. Les contre-épreuves
+
+`[MESURÉ]` Témoin **G.64** — `flutter test test/audit/g64_anomalie1_calibration_servie_tous_chemins_test.dart`
+→ **`00:10 +15: All tests passed!`**, `EXIT=0`.
+
+β témoin : **`kBetaReestime = 0.0713`**, fini, > 0, ≠ 0,0871. Un objet
+`ObjetCalibrationDate` complet et cohérent est persisté dans
+`SharedPreferences` (`kClePrefsCalibration`), puis
+`IaMemoryService.instance.preparerMagasinCalibration()` est appelé — l'état réel
+de la production.
+
+| Test | Ce qu'il mesure |
+|---|---|
+| A.1 | le magasin préparé est bien celui-là, et son β relu vaut 0,0713 |
+| A.2 | `contexteD4PourCourse(course)` **sans aucun argument** ⇒ `estReestimee == true`, β ≈ 0,0713, **≠ 0,0871** (témoin de non-vacuité), motif sans « aucun magasin » |
+| A.3 | une table explicite reste prioritaire (β ≈ 0,0871) |
+| B.1 | **les deux β produisent des distributions différentes** (écart max > 1e-9) et chacune somme à 1 ± 1e-9 |
+| B.2 | la probabilité servie est **exactement** `exp(0,0713·sₙ)/Σⱼexp(0,0713·sⱼ)` recalculé à la main depuis `scoresBrutsV6` — à 1e-9, pour les 8 chevaux |
+| C.1 | `deciderPari(...)` rend un `typePari` non vide, et le contexte porte 0,0713 |
+| C.2 | l'origine (`reestimee`), la date (2027-06-30) et l'effectif (2 400) **voyagent** avec la table |
+| D.1 | une calibration **PÉRIMÉE** reste refusée : motif contenant « PÉRIMÉE », table livrée |
+| D.2 | `probabilitesDecisionnelles` reste le **seul** producteur : le contexte publie son résultat à 1e-12 |
+| D.3 | `kEffectifMinimalRecalibration == 2000`, `kParametresInitiaux.beta ≈ 0,0871`, `gamma ≈ 1,018`, `kSeuilsD4Actifs == true` |
+| **E.1** | **chemin principal ≡ chemin isolate** : même `typePari` ; et la table transportée porte bien 0,0713 ≠ 0,0871 |
+| **E.2** | **fallback ≡ principal**, avec le contrat `theta:` + `table:` |
+| **E.3** | **la capture T0 conserve les paramètres qui ont décidé** : origine `reestimee`, date, places payées > 0, et la victoire conservée = la victoire publiée à 1e-9 |
+| **E.4** | **une grandeur T0 figée n'est jamais recalculée** : `reussiteConserveePourSelection` **refuse** (`null`) une provenance `reestimee` |
+| **E.5** | **aucun pronostic passé n'est modifié** : capture à 0,0713 ⇒ nouvel état persisté à 0,0900 (écriture **vérifiée par relecture**) ⇒ la distribution **neuve** diffère, la capture **relue** est identique à 1e-15 et son rejeu reste refusé |
+
+`[DÉMONTRÉ]` E.1–E.5 couvrent les contre-épreuves du §3.4 restées ouvertes au
+tour précédent : parité principal/isolate, parité fallback, conservation T0,
+non-modification rétroactive, refus d'une calibration périmée.
+
+### 5. Non-régression
+
+`[MESURÉ]` `flutter analyze` global : **0 erreur, 0 avertissement, 90 `info`**
+(aucune dans `lib/` — toutes `avoid_print` dans `tool/`). Compteur **inchangé**
+par rapport à la ligne de base.
+
+`[MESURÉ]` Lot ciblé de 10 fichiers de gardes (raccordement D4, opérationnel
+g49, contre-épreuves S5, décisionnel D4, consommateurs D4, affichage composant,
+capture T0, service 3 modes, diagnostic D4, g45 raccordement) :
+**`00:22 +203: All tests passed!`**.
+
+`[DÉMONTRÉ]` Les gardes structurelles restent vraies après le correctif :
+R-13.1 (exactement 5 consommateurs autorisés de `recalibration_dynamique.dart`),
+E.3 (aucun écran n'appelle `cascadeRecommandation(`), E.4/E.5 (le panneau
+n'importe ni la recalibration ni la calibration brute, n'écrit rien, ne lit
+aucune horloge), F.4 (une seule définition de `servirTableDecisionnelle`),
+g49 E.5 (`magasin ?? IaMemoryService…` et `magasin: magasinEmploye` présents),
+g55 D.2 (`poidsV6Projetes(` transmis), T8d, R1-G, L2-1.8b, z63.
+
+### 6. Ce qui reste vrai
+
+`[MESURÉ]` Aucun test supprimé, désactivé ou affaibli. Aucun seuil, aucune
+pondération, aucune constante de calibration, aucun mécanisme de notification ni
+persistance R21 n'a été touché. Aucun interrupteur n'a été basculé
+(`kSeuilsD4Actifs == true`).
+
+`[DÉCLARÉ]` Restent ouverts, dans l'ordre de la consigne : anomalies 2 à 7,
+puis les obligations transversales (§10–§16). Le BLOC 3 n'est pas entamé.

@@ -37,6 +37,11 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import '../../data/connaissances/_adapters/depot_sqlite.dart';
 import '../recherche/raccordement_seuils_d4.dart'
     show TableServie, servirTableDecisionnelle;
+// ★ ANOMALIE 1 (§3.3) — repli sur l'état décisionnel de production. Les deux
+//   symboles sont ceux déjà employés par les autres producteurs : aucune
+//   formule, aucune table, aucun magasin concurrent n'est créé ici.
+import '../ia_memory_service.dart' show IaMemoryService;
+import '../recherche/score_brut_v6.dart' show poidsV6Projetes;
 import '../recalibration_dynamique_store.dart' show MagasinCalibration;
 import '../recherche/seuils_decisionnels_d4.dart'
     show TableCalibrationDecisionnelle;
@@ -150,17 +155,38 @@ class CohortesProbabilitesTroisModes {
 /// [limite] borne le nombre de courses lues, de la plus récente à la plus
 /// ancienne. La borne est PUBLIÉE (`nbCoursesLues`), jamais silencieuse.
 ///
-/// [magasin] est facultatif : sans lui, la table LIVRÉE de Fable est servie
-/// et [TableServie.motif] le dit.
+/// [magasin] est facultatif : sans lui, le magasin EFFECTIF de production est
+/// employé s'il est préparé ; à défaut, la table LIVRÉE de Fable est servie et
+/// [TableServie.motif] le dit.
+///
+/// ★ ANOMALIE 1 (§3.3) — LE LABORATOIRE NE SERVAIT JAMAIS LA CALIBRATION
+///   RÉESTIMÉE.
+///
+///   DÉFAUT MESURÉ : cet appel recevait `magasin` et `ponderationsCourantes`
+///   facultatifs, fournis par AUCUN appelant de production (le panneau
+///   `PanneauProbabilitesAutonome` appelait `lireProbabilitesTroisModes(depot:,
+///   limite:)`). La table servie aux 12 cases était donc TOUJOURS celle de
+///   Fable, alors qu'une calibration réestimée pouvait être en vigueur.
+///
+///   CE QUI CHANGE : le repli sur le magasin effectif et sur les pondérations
+///   canoniques (`poidsV6Projetes`) est fait ICI, comme dans
+///   `contexteD4PourCourse` et `deciderOuLire`. Un magasin ou des pondérations
+///   fournis EXPLICITEMENT restent prioritaires : le test garde la main.
+///   ⚠️ Magasin non préparé ⇒ `null` ⇒ comportement d'avant, à l'identique.
 Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
   required DepotSqlite depot,
   int limite = 200,
   MagasinCalibration? magasin,
   Map<String, double>? ponderationsCourantes,
 }) async {
+  // ★ ANOMALIE 1 — repli sur l'état de production, calé sur le MÊME θ que les
+  //   pondérations : les deux lectures sont synchrones (aucune I/O).
+  final MagasinCalibration? magasinEmploye =
+      magasin ?? IaMemoryService.instance.magasinCalibrationEffectif();
   final TableServie servie = servirTableDecisionnelle(
-    magasin: magasin,
-    ponderationsCourantes: ponderationsCourantes,
+    magasin: magasinEmploye,
+    ponderationsCourantes:
+        ponderationsCourantes ?? poidsV6Projetes(IaMemoryService.instance.thetaV6),
   );
   final TableCalibrationDecisionnelle table = servie.table;
   try {
