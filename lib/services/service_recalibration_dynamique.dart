@@ -828,3 +828,58 @@ Future<List<CourseCalibrable>> construireCorpusRecalibrationCourses({
   );
   return corpus.courses;
 }
+
+/// ── G.57 — L'EMPREINTE DU CORPUS ADMISSIBLE, CALCULÉE LÀ OÙ LE TYPE EST CONNU ──
+///
+/// ── LE DÉFAUT QUE CE HELPER FERME ─────────────────────────────────────────
+/// Le gestionnaire de déclenchement a besoin de savoir si le corpus admissible
+/// a CHANGÉ depuis la dernière réestimation — c'est son critère de
+/// non-redondance. Il lui faut donc l'empreinte du corpus, c'est-à-dire une
+/// chose qui se calcule sur `CourseCalibrable`.
+///
+/// ⚠️ `CourseCalibrable` appartient au moteur pur : le gestionnaire ne
+///    l'importe pas (garde C.3) et `lib/main.dart` ne l'importe pas non plus
+///    (garde C.2 et R-13.1). Tant que ce calcul vivait dans `main.dart`, il
+///    fallait bien nommer la variable d'itération — et c'est un `dynamic` qui
+///    avait été employé. Ce contournement est INTERDIT : il remplace une
+///    vérification de type par une résolution à l'exécution, sur un chemin
+///    d'amorçage, exactement là où une erreur de champ deviendrait une
+///    exception silencieuse.
+///
+/// ── CE QUE CE HELPER EST, ET CE QU'IL N'EST PAS ───────────────────────────
+/// · C'est une lecture PURE : elle ne modifie rien, n'écrit rien, ne décide
+///   rien. Elle rend une chaîne et le nombre de courses qui l'ont produite.
+/// · Ce n'est PAS une seconde construction du corpus : elle appelle
+///   [construireCorpusRecalibrationCourses], donc la même fonction, le même
+///   lecteur, les mêmes exclusions motivées.
+/// · Ce n'est PAS une signature cryptographique : deux corpus distincts
+///   donnent deux empreintes distinctes dans le périmètre réel (dates, rangs
+///   et nombre de partants), et un corpus inchangé redonne la même — ce qui
+///   est exactement le seul usage : interdire une réestimation inutile.
+///   ⚠️ Une collision ferait au pire MANQUER une réestimation ; elle ne
+///      pourrait jamais en déclencher une à tort sur un corpus inchangé.
+///
+/// ⚠️ Aucune horloge n'est lue ici, aucun β, aucun seuil : la décision
+///    « faut-il réestimer ? » reste entière au gestionnaire.
+Future<({String empreinte, int nbCourses})> empreinteCorpusRecalibration({
+  required LectureObservationsConservees lecture,
+  required StatistiquesComparatives statistiques,
+  List<double>? theta,
+}) async {
+  final List<CourseCalibrable> courses =
+      await construireCorpusRecalibrationCourses(
+    lecture: lecture,
+    statistiques: statistiques,
+    theta: theta,
+  );
+  // Clé par course : date, gagnant, et effectif des partants. Le tri rend
+  // l'empreinte INDÉPENDANTE de l'ordre de lecture du dépôt.
+  final List<String> cles = <String>[
+    for (final CourseCalibrable c in courses)
+      '${c.date.toIso8601String()}|${c.gagnant}|${c.probabilites.length}',
+  ]..sort();
+  return (
+    empreinte: '${courses.length}:${cles.join(';').hashCode}',
+    nbCourses: courses.length,
+  );
+}

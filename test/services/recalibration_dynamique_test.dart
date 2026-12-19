@@ -1300,8 +1300,34 @@ void main() {
       //     · l'absence de tout MOTEUR de décision de production.
       //   Une assertion qui se contenterait de compter les consommateurs
       //   laisserait passer un écran ; celle-ci ne le laisse pas passer.
+      // ⚠️ G.57 — DÉFAUT DE MESURE MESURÉ ET CORRIGÉ.
+      //
+      //   Le motif précédent était `['"][^'"]*recalibration_dynamique\.dart['"]`.
+      //   Or `[^'"]*` absorbe n'importe quoi, y compris le préfixe `service_` :
+      //   la directive `import 'service_recalibration_dynamique.dart'` ÉTAIT
+      //   DONC COMPTÉE comme un import du MOTEUR. Conséquence : tout module qui
+      //   importait le SERVICE (déjà autorisé) apparaissait comme un
+      //   consommateur du moteur — un faux positif, pas une preuve.
+      //
+      //   Le motif corrigé exige que le chemin soit EXACTEMENT le nom du
+      //   moteur, éventuellement précédé d'UN OU PLUSIEURS répertoires :
+      //   `(?:[^'"]*/)?` suivi OBLIGATOIREMENT de `recalibration_dynamique`
+      //   puis `.dart`. C'est le `/` final, et lui seul, qui sépare les deux :
+      //   pour la directive `import 'services/service_recalibration_dynamique
+      //   .dart'`, la partie « répertoires » devrait se terminer par `service_`
+      //   — or elle doit finir par un `/`. Le faux positif est donc impossible
+      //   par construction, et non par chance.
+      //
+      //   ⚠️ MESURE QUI A CORRIGÉ UNE PREMIÈRE TENTATIVE : restreindre la
+      //      partie « répertoires » à UN SEUL segment (`[^'"/]*`) faisait
+      //      DISPARAÎTRE `lib/services/laboratoire/probabilites_trois_modes
+      //      .dart`, qui importe `'../recherche/recalibration_dynamique.dart'`
+      //      — deux segments. Un motif trop strict ne produit pas un faux
+      //      positif : il produit un faux NÉGATIF, c'est-à-dire un
+      //      consommateur réel devenu invisible. Le témoin de non-vacuité et la
+      //      liste EXACTE ci-dessous sont ce qui a rendu ce défaut visible.
       final RegExp directiveImport = RegExp(
-          r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''');
+          r'''^\s*(?:import|export)\s+['"](?:[^'"]*/)?recalibration_dynamique\.dart['"]''');
       final List<String> consommateurs = <String>[];
       // ⚠️ ANOMALIE MESURÉE ET CORRIGÉE (G.49) : l'exclusion du module lui-même
       //    était écrite `endsWith('recalibration_dynamique.dart')`. Or TOUT
@@ -1332,7 +1358,7 @@ void main() {
       //    la liste, ce qu'aucune assertion de liste exacte ne distingue d'un
       //    dépôt plus petit).
       final RegExp directiveExacte = RegExp(
-          r'''^\s*(?:import|export)\s+['"][^'"]*recalibration_dynamique\.dart['"]''');
+          r'''^\s*(?:import|export)\s+['"](?:[^'"]*/)?recalibration_dynamique\.dart['"]''');
       expect(
           'lib/services/service_recalibration_dynamique.dart'
               .endsWith('recalibration_dynamique.dart'),
@@ -1357,21 +1383,7 @@ void main() {
       //      un écran, un widget ou l'un des cinq moteurs de décision, et la
       //      garde ④ vérifie qu'il n'est pas atteint depuis un écran.
       //
-      //    ★ G.53 — `lib/main.dart` : l'AMORÇAGE installe le déclenchement de la
-      //      recalibration (`_installerDeclenchementRecalibration` →
-      //      `installerDeclenchementRecalibration`). Il doit connaître
-      //      `BilanRecalibration`, `CorpusRecalibration`,
-      //      `construireCorpusRecalibration` et
-      //      `recalibrerDepuisObservationsConservees` : ce sont les fonctions
-      //      LIÉES du service d'exécution, pas le moteur pur. Il n'importe PAS
-      //      `recherche/recalibration_dynamique.dart` — mesuré : le type
-      //      `CourseCalibrable` y est seulement INFÉRÉ, jamais nommé. L'ajout
-      //      est EXPLICITE et MOTIVÉ, pas toléré : les assertions ② et ③
-      //      continuent de lui interdire d'être un écran, un widget ou l'un des
-      //      cinq moteurs de décision, et la garde ④ vérifie que l'exécuteur
-      //      n'est atteint depuis aucune vue.
       expect(consommateurs, <String>[
-        'lib/main.dart',
         'lib/services/laboratoire/probabilites_trois_modes.dart',
         'lib/services/recalibration_dynamique_store.dart',
         'lib/services/recherche/raccordement_seuils_d4.dart',

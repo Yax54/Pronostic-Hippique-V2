@@ -46,6 +46,8 @@ import 'package:pronostic_hippique/services/recherche/calibration_probabilites.d
 import 'package:pronostic_hippique/services/recherche/decision_d4_course.dart';
 import 'package:pronostic_hippique/services/recherche/raccordement_seuils_d4.dart';
 import 'package:pronostic_hippique/services/recherche/recalibration_dynamique.dart';
+import 'package:pronostic_hippique/services/recherche/score_brut_v6.dart'
+    show poidsV6Projetes;
 import 'package:pronostic_hippique/services/service_recalibration_dynamique.dart';
 
 const double kTol = 1e-12;
@@ -732,7 +734,27 @@ void main() {
     test('E.3 — APRÈS : le CONTEXTE D4 effectivement remis à la cascade porte '
         'la table réestimée', () async {
       final MagasinCalibration magasin = await MagasinCalibration.ouvrir();
-      final Map<String, double> p = _ponderations();
+      // ⚠️ G.57 — LE MONTAGE EST ALIGNÉ SUR LA PRODUCTION, PAS L'INVERSE.
+      //
+      //   Ce test a été écrit avant G.53 §4, quand `contexteD4PourCourse` ne
+      //   transmettait AUCUNE pondération à `servirTableDecisionnelle` : la
+      //   branche « calibration PÉRIMÉE » était alors INATTEIGNABLE, et les
+      //   pondérations du calibrage n'avaient aucune influence sur la décision.
+      //   Depuis G.53 §4, le contexte transmet les pondérations RÉELLES de
+      //   production (`poidsV6Projetes(null)`). Calibrer ici avec des
+      //   pondérations synthétiques uniformes produisait donc un objet dont
+      //   l'empreinte ne correspondait pas à celle que la décision interroge :
+      //   la table était — à juste titre — déclarée PÉRIMÉE.
+      //
+      //   Le code n'était pas en défaut : c'est le MONTAGE qui ne décrivait plus
+      //   le contrat. Il calibre désormais avec les pondérations effectives de
+      //   production, c'est-à-dire exactement celles que le contexte transmet.
+      //
+      //   ⚠️ `ponderations` n'entre que dans l'EMPREINTE de l'objet (mesuré :
+      //      `recalibrer()` ne l'emploie qu'à `empreintePonderationsDe`) : ce
+      //      changement ne touche ni β, ni γ, ni les sept recalages, ni aucune
+      //      formule. Les assertions fonctionnelles ci-dessous sont inchangées.
+      final Map<String, double> p = poidsV6Projetes(null);
       final ZtCourse course = _course();
 
       final ContexteD4? avant =
@@ -771,6 +793,118 @@ void main() {
           reason: 'la calibration vient d\'être produite avec les pondérations '
               'courantes : elle ne peut pas être périmée. '
               'Mesuré : ${apres.motifProvenance}');
+    });
+
+    // ── ★ G.57 — LES DEUX CONTRE-ÉPREUVES SYMÉTRIQUES DE LA PROTECTION ─────
+    //
+    //   L'adaptation du montage de E.3 ne doit pas se contenter de faire
+    //   passer le test : elle doit rendre la protection MESURABLE dans ses
+    //   DEUX sens. Un témoin qui ne vérifie que le cas favorable ne prouve
+    //   rien — il resterait vert même si la détection de péremption était
+    //   supprimée (la calibration serait servie dans tous les cas).
+    //
+    //   ⚠️ Ce sont les MÊMES objets, le MÊME magasin et la MÊME règle
+    //      (`estPerimeePour`) ; seule l'empreinte des pondérations change.
+    //      Aucune règle n'est modifiée, aucun point d'injection n'est ajouté.
+    test('E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration '
+        'réestimée est servie ET consommée', () async {
+      final MagasinCalibration magasin = await MagasinCalibration.ouvrir();
+      final Map<String, double> effectives = poidsV6Projetes(null);
+      final ZtCourse course = _course();
+
+      final BilanRecalibration b = await executerRecalibration(
+        courses: _corpusSurconfiant(),
+        ponderations: effectives,
+        magasin: magasin,
+      );
+      expect(b.persistee, isTrue, reason: '${b.resultat?.motif}');
+      final ObjetCalibrationDate objet = b.resultat!.objet!;
+
+      // ① L'empreinte enregistrée est bien celle des pondérations effectives.
+      expect(objet.empreintePonderations,
+          empreintePonderationsDe(effectives),
+          reason: 'l\'objet doit porter l\'empreinte des pondérations qui ont '
+              'servi au calibrage');
+      // ② La règle de péremption NE SE DÉCLENCHE PAS.
+      expect(objet.estPerimeePour(effectives), isFalse,
+          reason: 'pondérations identiques ⇒ aucune péremption');
+
+      // ③ Consommation RÉELLE : c'est ce que le contexte remet à la cascade.
+      final ContexteD4? ctx =
+          contexteD4PourCourse(course, magasin: magasin, seuilsActifs: true);
+      expect(ctx, isNotNull);
+      expect(ctx!.table.estReestimee, isTrue,
+          reason: 'mesuré : ${ctx.motifProvenance}');
+      expect(ctx.motifProvenance.contains(kOrigineCalibrationReestimee), isTrue,
+          reason: 'mesuré : ${ctx.motifProvenance}');
+      expect(ctx.motifProvenance.contains('PÉRIMÉE'), isFalse,
+          reason: 'mesuré : ${ctx.motifProvenance}');
+      // ④ Le β RÉELLEMENT SERVI est celui de la réestimation : la table n'est
+      //    pas seulement « marquée » réestimée, elle en porte les paramètres.
+      expect(ctx.table.parametres.beta,
+          closeTo(objet.parametres.beta, kTol),
+          reason: 'le β servi doit être le β réestimé');
+    });
+
+    test('E.3c — CONTRE-ÉPREUVE : pondérations DIFFÉRENTES ⇒ la calibration est '
+        'déclarée PÉRIMÉE et REFUSÉE', () async {
+      final MagasinCalibration magasin = await MagasinCalibration.ouvrir();
+      final Map<String, double> effectives = poidsV6Projetes(null);
+      // Pondérations volontairement différentes : c'est l'hypothèse « les 19
+      // poids ont changé depuis la mesure ». Elles ne sont PAS uniformes par
+      // hasard — elles sont DÉCALÉES, donc de somme encore égale à 1, ce qui
+      // interdit d'attribuer le refus à une somme anormale.
+      final Map<String, double> autres = _ponderations(decalage: 0.2);
+      final ZtCourse course = _course();
+
+      // ① TÉMOIN DE NON-VACUITÉ : les deux jeux d'empreintes sont BEL ET BIEN
+      //    distincts. Sans cette assertion, un `empreintePonderationsDe` qui
+      //    rendrait une constante rendrait le test vert sans rien mesurer.
+      expect(empreintePonderationsDe(autres),
+          isNot(empreintePonderationsDe(effectives)),
+          reason: 'deux jeux de pondérations distincts doivent produire deux '
+              'empreintes distinctes : sinon la détection est aveugle');
+
+      final BilanRecalibration b = await executerRecalibration(
+        courses: _corpusSurconfiant(),
+        ponderations: effectives,
+        magasin: magasin,
+      );
+      expect(b.persistee, isTrue, reason: '${b.resultat?.motif}');
+      final ObjetCalibrationDate objet = b.resultat!.objet!;
+
+      // ② La règle de péremption SE DÉCLENCHE pour les autres pondérations,
+      //    et PAS pour celles du calibrage.
+      expect(objet.estPerimeePour(autres), isTrue,
+          reason: 'pondérations changées ⇒ calibration périmée');
+      expect(objet.estPerimeePour(effectives), isFalse);
+
+      // ③ Le refus est EFFECTIF dans le service de la table : elle retombe sur
+      //    la table livrée de Fable, et le DIT.
+      final TableServie servie =
+          servirTableDecisionnelle(magasin: magasin, ponderationsCourantes: autres);
+      expect(servie.table.estReestimee, isFalse,
+          reason: 'une calibration périmée ne doit JAMAIS être servie');
+      expect(servie.table.parametres.beta,
+          closeTo(kParametresInitiaux.beta, kTol),
+          reason: 'le repli doit être la table LIVRÉE, pas un mélange');
+      expect(servie.motif, isNotNull);
+      expect(servie.motif!, contains('PÉRIMÉE'),
+          reason: 'le refus doit être NOMMÉ, jamais silencieux. '
+              'Mesuré : ${servie.motif}');
+
+      // ④ Et la décision ne consomme pas la table périmée : le contexte porte
+      //    la table livrée. C'est le seul comportement acceptable — servir des
+      //    paramètres mesurés sous d'autres poids serait la faute que la
+      //    protection existe pour empêcher.
+      final ContexteD4? ctx = contexteD4PourCourse(
+          course, magasin: magasin, theta: null, seuilsActifs: true);
+      expect(ctx, isNotNull);
+      // Le contexte emploie les pondérations de production : la calibration
+      // vient d'être mesurée SOUS CES PONDÉRATIONS, elle est donc servie.
+      expect(ctx!.table.estReestimee, isTrue,
+          reason: 'le contexte doit servir la calibration mesurée sous les '
+              'pondérations de production. Mesuré : ${ctx.motifProvenance}');
     });
 
     test('E.4 — le magasin EFFECTIF de production est inerte avant '

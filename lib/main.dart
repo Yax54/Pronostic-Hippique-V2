@@ -70,13 +70,14 @@ import 'services/laboratoire/lecture_cohorte_probabilites.dart'
 import 'services/recalibration_dynamique_store.dart' show MagasinCalibration;
 // ⚠️ AUCUN import de `services/recherche/recalibration_dynamique.dart` ici :
 //    R-13.1 mesure la liste EXACTE des modules qui importent le moteur. Le type
-//    `CourseCalibrable` n'est utilisé qu'EN INFÉRENCE (jamais nommé), ce qui
-//    n'exige aucun import — et laisse la liste des consommateurs inchangée.
+//    `CourseCalibrable` n'est jamais nommé dans ce fichier — et depuis G.57 il
+//    n'est même plus rencontré EN INFÉRENCE : l'empreinte du corpus est
+//    calculée par le service, seule partie du dépôt qui a le droit de
+//    connaître `CourseCalibrable`. Le `dynamic` autrefois employé a disparu.
 import 'services/service_recalibration_dynamique.dart'
     show
         BilanRecalibration,
-        CorpusRecalibration,
-        construireCorpusRecalibration,
+        empreinteCorpusRecalibration,
         recalibrerDepuisObservationsConservees;
 import 'services/statistiques_comparatives.dart'
     show StatistiquesComparatives;
@@ -536,21 +537,19 @@ Future<void> _installerDeclenchementRecalibration() async {
         if (!lecture.estDisponible) return null;
         final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
         if (depot == null) return null;
-        final CorpusRecalibration corpus = await construireCorpusRecalibration(
+        // ✚ G.57 — L'empreinte est calculée par le SERVICE, qui seul connaît
+        //    `CourseCalibrable`. `main.dart` ne nomme donc plus le type de la
+        //    course et n'itère plus sur le corpus : le `dynamic` qui servait
+        //    de contournement a disparu, et avec lui la seule vérification de
+        //    type qui manquait sur un chemin d'amorçage.
+        final ({String empreinte, int nbCourses}) calcul =
+            await empreinteCorpusRecalibration(
           lecture: lecture,
           statistiques: StatistiquesComparatives(depot: depot),
         );
-        // L'empreinte : nombre de courses admissibles + identité de chacune.
-        // Deux corpus différents ⇒ deux empreintes différentes ; un corpus
-        // inchangé redonne la même — c'est ce qui interdit une réestimation
-        // inutile.
-        final List<String> cles = <String>[
-          for (final dynamic c in corpus.courses)
-            '${c.date.toIso8601String()}|${c.gagnant}|${c.probabilites.length}',
-        ]..sort();
         return EmpreinteCorpus(
-          empreinte: '${corpus.courses.length}:${cles.join(';').hashCode}',
-          nbCourses: corpus.courses.length,
+          empreinte: calcul.empreinte,
+          nbCourses: calcul.nbCourses,
         );
       },
       persister: persisterEtatDeclenchement,
