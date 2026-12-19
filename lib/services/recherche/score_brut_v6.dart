@@ -165,11 +165,7 @@ ScoresBrutsV6 scoresBrutsV6(
   //    `poidsPositifsNormalises` puis `IaPoidsAdaptatifs.projeter` : ce sont
   //    les deux mêmes appels que la branche V6 de `IaMemoryService`, donc il
   //    n'existe pas ici de seconde implémentation à faire diverger.
-  final List<double> positifs = poidsPositifsNormalises(thetaEmploye);
-  final Map<String, double> brut = <String, double>{
-    for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
-  };
-  final Map<String, double> projetes = IaPoidsAdaptatifs.projeter(brut);
+  final Map<String, double> projetes = poidsV6Projetes(thetaEmploye);
   final double somme =
       projetes.values.fold<double>(0.0, (double a, double b) => a + b);
 
@@ -194,4 +190,78 @@ ScoresBrutsV6 scoresBrutsV6(
     origineTheta: appris ? OrigineThetaV6.appris : OrigineThetaV6.aPriori,
     sommePoids: somme,
   );
+}
+
+/// ★★ LA CHAÎNE CANONIQUE DES 19 POIDS V6 PROJETÉS, EN UN SEUL ENDROIT.
+///
+/// `poidsPositifsNormalises` puis `IaPoidsAdaptatifs.projeter` : ce sont les
+/// deux mêmes appels que la branche V6 de `IaMemoryService`. Ce helper existe
+/// pour qu'un second consommateur (la constitution du corpus de recalibration)
+/// puisse obtenir les poids SANS recopier la chaîne — une copie divergerait un
+/// jour, et deux jeux de poids « V6 » circuleraient.
+///
+/// [theta] absent ⇒ le θ courant du service, ou l'a priori d'initialisation.
+Map<String, double> poidsV6Projetes(List<double>? theta) {
+  final List<String> criteres = IaMemoryService.criteresV6;
+  final List<double>? thetaCourant = theta ?? IaMemoryService.instance.thetaV6;
+  final bool appris = thetaCourant != null &&
+      thetaCourant.length == IaMemoryService.criteresV6.length;
+  final List<double> thetaEmploye = appris
+      ? thetaCourant
+      : <double>[
+          for (final String c in criteres)
+            IaMemoryService.kThetaInitialV6[c] ?? 0.0,
+        ];
+  final List<double> positifs = poidsPositifsNormalises(thetaEmploye);
+  final Map<String, double> brut = <String, double>{
+    for (int i = 0; i < criteres.length; i++) criteres[i]: positifs[i],
+  };
+  return IaPoidsAdaptatifs.projeter(brut);
+}
+
+/// ★★ ARBITRAGE DU 18/12/2026 (option A) — LE SCORE BRUT V6 DE NOTES DÉJÀ
+///     CONSERVÉES : `sᵢ = Σⱼ wⱼ · noteᵢⱼ`, `w` = poids V6 projetés (Σw = 1).
+///
+/// ── POURQUOI CETTE FONCTION EXISTE ────────────────────────────────────────
+/// `scoresBrutsV6` exige un `ZtCourse` : elle RECALCULE les 19 notes avec le
+/// moteur de production, sur les données d'AUJOURD'HUI. Pour une course
+/// historique, ce serait une reconstruction rétrospective — les notes
+/// conserveraient l'état du moteur d'aujourd'hui, pas celui de T₀.
+///
+/// Ici les notes sont celles CONSERVÉES dans l'instantané T₀
+/// (`contenu['bruts'][i]['criteres']`, sérialisées par `ScoreBrutT0.toJson`).
+/// La seule chose appliquée est la pondération validée : `w · note`. Aucune
+/// note n'est recalculée, aucune n'est inventée, aucune formule de score
+/// concurrente n'est écrite — c'est la traduction exacte de
+/// `scoresBrutsV6` (même boucle, mêmes poids) appliquée à des notes FIGÉES.
+///
+/// ⚠️ Une note non finie est OMISE (donc le partant est omis) : on ne la
+///    remplace jamais par une valeur de repli, ce qui fabriquerait un score.
+///
+/// ⚠️ C'est bien `w · note` (Σw = 1) et NON `poidsEffectifs · note`
+///    (Σ = 1,26) : l'échelle à laquelle β = 0,0871 s'applique.
+Map<String, double> scoresBrutsV6DepuisNotes({
+  required Map<String, ScoresCriteres> notes,
+  required Map<String, double> poidsProjetes,
+}) {
+  final List<String> criteres = IaMemoryService.criteresV6;
+  final Map<String, double> scores = <String, double>{};
+  for (final MapEntry<String, ScoresCriteres> e in notes.entries) {
+    final String numero = e.key;
+    if (numero.isEmpty) continue;
+    final ScoresCriteres sc = e.value;
+    double s = 0.0;
+    bool noteInvalide = false;
+    for (final String c in criteres) {
+      final double note = sc.valeurPourCritere(c);
+      if (!note.isFinite) {
+        noteInvalide = true;
+        break;
+      }
+      s += note * (poidsProjetes[c] ?? 0.0);
+    }
+    if (noteInvalide || !s.isFinite) continue;
+    scores[numero] = s;
+  }
+  return scores;
 }
