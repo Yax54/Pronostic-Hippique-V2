@@ -68,6 +68,12 @@ import 'services/declenchement_recalibration_production.dart'
 import 'services/laboratoire/lecture_cohorte_probabilites.dart'
     show LectureObservationsConservees;
 import 'services/recalibration_dynamique_store.dart' show MagasinCalibration;
+// ★ G.58 — RATTRAPAGE AU DÉMARRAGE (résultats officiels déjà persistés).
+//   Import ADDITIF, dans l'AMORÇAGE uniquement. Ce module n'importe ni le
+//   moteur de recalibration, ni le service qui l'exécute : il ne sait que
+//   relire un fait persisté et le signaler au gestionnaire déjà installé.
+import 'services/rattrapage_declenchement_recalibration.dart'
+    show BilanRattrapageDeclenchement, rattraperDeclenchementsAuDemarrage;
 // ⚠️ AUCUN import de `services/recherche/recalibration_dynamique.dart` ici :
 //    R-13.1 mesure la liste EXACTE des modules qui importent le moteur. Le type
 //    `CourseCalibrable` n'est jamais nommé dans ce fichier — et depuis G.57 il
@@ -583,6 +589,46 @@ Future<void> _installerDeclenchementRecalibration() async {
     await gestionnaire.chargerEtat();
     installerDeclenchementRecalibration(gestionnaire);
     _declenchementRecalibrationInstalle = true;
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  ★ G.58 — RATTRAPAGE DES RÉSULTATS OFFICIELS DÉJÀ PERSISTÉS
+    //
+    //  ── LE TROU MESURÉ QUE CE BLOC FERME ──────────────────────────────────
+    //
+    //  L'écouteur vient d'être installé. Mais `ArriveeOfficielleService
+    //  .charger()` — appelé PLUS TÔT dans l'amorçage — a déjà REJOUÉ la file
+    //  d'attente persistée, et chaque shard confirmé pendant ce rejeu a
+    //  publié un fait au moment où l'écouteur valait encore `null` :
+    //  `publierResultatOfficielPersiste` sort immédiatement dans ce cas.
+    //  Le même trou couvre toute interruption survenue entre l'écriture
+    //  confirmée et le traitement de sa notification.
+    //
+    //  ── CE QUE CE BLOC FAIT, ET RIEN DE PLUS ─────────────────────────────
+    //
+    //  Il relit ce qui est DÉJÀ PERSISTÉ (L0 ∪ L1) et le REJOUE au gestionnaire
+    //  par le MÊME point d'entrée que la notification. Aucun second moteur,
+    //  aucun second stockage, aucune cadence : les décisions (plancher 2 000,
+    //  déclencheur statistique, empreinte, cohérence) restent entières au
+    //  module validé, et la déduplication reste celle du gestionnaire
+    //  (`clesVues`, clé `mois/courseKey` — identique à celle de la publication).
+    //
+    //  ── AUCUNE FENÊTRE ENTRE L'INSTALLATION ET LE RATTRAPAGE ──────────────
+    //
+    //  Les deux opérations alimentent le MÊME `Set` et le MÊME verrou : un fait
+    //  publié entre elles porte la MÊME clé, donc il est soit rattrapé, soit
+    //  déjà compté — jamais perdu, jamais compté deux fois. L'ordre importe
+    //  donc peu, et c'est ce qui rend la séquence sûre sans atomicité.
+    //
+    //  ── CE QU'IL NE FAIT JAMAIS ───────────────────────────────────────────
+    //
+    //  · il NE BLOQUE PAS le démarrage : `surPublication` est synchrone, et le
+    //    travail lourd part en `unawaited` depuis le gestionnaire lui-même ;
+    //  · il N'INTERVIENT PAS pendant une réinitialisation ou une restauration
+    //    inachevée : la barrière est lue avant ET après l'énumération ;
+    //  · il n'ALTÈRE AUCUNE écriture officielle et n'ajuste aucun poids.
+    // ═══════════════════════════════════════════════════════════════════════
+    unawaited(_rattraperDeclenchementsAuDemarrage(gestionnaire));
+
     if (kDebugMode) {
       debugPrint('[G.53] déclenchement de la recalibration INSTALLÉ '
           '(${gestionnaire.clesVues.length} clé(s) déjà vues).');
@@ -594,6 +640,48 @@ Future<void> _installerDeclenchementRecalibration() async {
     if (kDebugMode) {
       debugPrint('[G.53] installation impossible : $e. '
           'Le déclenchement reste inerte (aucun effet sur le reste).');
+    }
+  }
+}
+
+/// ★ G.58 — RATTRAPE LES DÉCLENCHEMENTS DU DÉMARRAGE.
+///
+/// ── CE QU'ELLE EST, ET CE QU'ELLE N'EST PAS ────────────────────────────────
+///
+/// C'est l'appelant du module de rattrapage (`rattrapage_declenchement_
+/// recalibration.dart`). Elle lui fournit la seule chose qu'il ne peut pas
+/// connaître seul : le gestionnaire installé et la barrière de
+/// réinitialisation/restauration. Elle ne calcule RIEN, ne décide RIEN et
+/// n'écrit RIEN.
+///
+/// ── POURQUOI `unawaited` ET UN `try/catch` TOTAL ──────────────────────────
+///
+/// Le démarrage ne doit jamais dépendre de ce rattrapage : une lecture L0/L1
+/// défaillante, un stockage illisible ou une exception inattendue laisseraient
+/// sinon l'application dans un état indéterminé. Le rattrapage est donc
+/// abandonné — mais son échec est NOMMÉ en debug, jamais silencieux.
+///
+/// ⚠️ Aucune horloge n'est lue ici, aucune cadence n'est créée : le rattrapage
+///    a lieu UNE fois, à l'amorçage.
+Future<void> _rattraperDeclenchementsAuDemarrage(
+    DeclenchementRecalibrationProduction gestionnaire) async {
+  try {
+    final BilanRattrapageDeclenchement bilan =
+        await rattraperDeclenchementsAuDemarrage(
+      gestionnaire: gestionnaire,
+      // La barrière est LUE À L'EXÉCUTION, comme pour le gestionnaire : une
+      // réinitialisation née entre-temps ne peut pas être traversée.
+      resetEnCours: () => DataRefreshService.instance.resetEnCours,
+    );
+    if (kDebugMode) {
+      debugPrint('[G.58] rattrapage → ${bilan.total} fait(s) persisté(s), '
+          '${bilan.rejoues} rejoué(s), ${bilan.dejaConnus} déjà connu(s)'
+          '${bilan.refuseBarriere ? ' — REFUSÉ (${bilan.motif})' : ''}.');
+    }
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('[G.58] rattrapage impossible : $e. '
+          'Le déclenchement reste celui des notifications en direct.');
     }
   }
 }

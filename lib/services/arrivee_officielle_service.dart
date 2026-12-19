@@ -591,6 +591,34 @@ class ArriveeOfficielleService {
   /// Mois connus en mémoire, triés.
   List<String> get moisConnus => _shards.keys.toList()..sort();
 
+  /// ★ G.58 — LES CLÉS DE COURSE D'UN MOIS CHARGÉ, EN LECTURE SEULE.
+  ///
+  /// ── POURQUOI CET ACCESSUS ET PAS UNE LECTURE DU STOCKAGE ─────────────────
+  /// Le rattrapage de démarrage (module `rattrapage_declenchement_recalibration
+  /// .dart`) doit relire les résultats officiels DÉJÀ PERSISTÉS pour les
+  /// signaler au gestionnaire : sans cela, un résultat confirmé avant
+  /// l'installation de l'écouteur — ou une interruption survenue entre
+  /// l'écriture et la notification — ne déclencherait jamais rien.
+  ///
+  /// Or le format de stockage d'un shard (`arrivees` → `rangs`) appartient à CE
+  /// service. Faire décoder ce format par le rattrapage créerait une SECONDE
+  /// connaissance du même format : deux lectures concurrentes du même disque,
+  /// donc deux vérités possibles. L'énumération est donc publiée ICI, là où le
+  /// format est connu.
+  ///
+  /// ⚠️ LECTURE SEULE, et stricte : elle ne rend QUE des clés dont le service
+  ///    tient l'arrivée pour établie (présentes dans un shard chargé). La FILE
+  ///    D'ATTENTE n'est PAS énumérée : une entrée en file n'est pas un résultat
+  ///    confirmé (voir `kArriveePendingKey`) — la faire déclencher serait
+  ///    exactement le déclenchement prématuré à éviter.
+  /// ⚠️ Elle ne modifie rien, n'écrit rien, ne déclenche aucun chargement :
+  ///    un mois non chargé rend une liste vide, jamais une lecture implicite.
+  List<String> clesDuMois(String mois) {
+    final Map<String, EntreeArrivee>? shard = _shards[mois];
+    if (shard == null) return const <String>[];
+    return shard.keys.toList()..sort();
+  }
+
   // ── Chargement ────────────────────────────────────────────────────────────
 
   /// Charge tous les shards mensuels. Idempotent, absorbe ses erreurs.
