@@ -4306,3 +4306,82 @@ pas sur une relecture.
 Anomalies 4, 5, 6, 7 : non commencées. Obligations transversales §10–§16 : non
 commencées. Les deux résidus R21 sont enregistrés, non vérifiés. Aucun ZIP n'a
 été produit et il ne doit pas l'être. Le BLOC 3 n'est pas entamé.
+
+---
+
+## G.66 suite — LE TÉMOIN DES DIX CONTRE-ÉPREUVES EST ÉCRIT ET MESURÉ
+
+`[DÉCLARÉ]` Fichier créé : `test/audit/g66_anomalie3_beta_platt_evaluation_test.dart`.
+27 tests, 10 groupes `CP-1` → `CP-10`. Tous verts en isolation (`01:41 +27`).
+
+### 1. Montage
+
+`[DÉCLARÉ]` Corpus R-4.7 repris à l'identique (2 400 courses, 120 journées,
+`pFavori` 0,30, `tauxFavori` 0,125, `nbPartants` 8), scores bruts
+`s = ln p / kS82BetaFige`, sept paires par course, 19 pondérations construites
+dans le test. Une seule exécution de `executerRecalibration` dans `setUpAll`.
+
+`[MESURÉ]` `[G66][CP] betaHat=0.00619803284401929 (livre=0.0871) ajust=1200
+eval=1200 plattSurBetaPublie=true ecartApres=0.18337858081664296
+ecartApresCandidat=0.017076915299332168`
+
+### 2. Les dix contre-épreuves
+
+- **CP-1** `[MESURÉ]` β̂ ≠ β₀ (rapport 14). Écarts `|H(β̂) − H(β₀)|` pour la
+  même course : `simple_gagnant 0.20296822170905998`,
+  `simple_place_gp 0.35825554317656383`, `couple_gagnant 0.045245139332836054`,
+  `couple_place 0.10235872662187534`, `tierce_critere 0.13647830216250006`,
+  `trio_reel 0.017059787770312557`, `quarte_plus_critere 0.08830882408128693`.
+  Sur les 1 200 courses d'ajustement, 1 200/1 200 `H` diffèrent.
+- **CP-2** `[MESURÉ]` Le recalculateur est appelé 1 200 fois, reçoit
+  `nbPartants = 8`, reçoit les paires établies, et reçoit la distribution de
+  β̂ au chiffre près (`closeTo 1e-12`, et ≠ celle de β₀). Un recalculateur qui
+  rend `null` fait **refuser** (`pairesNonRecalculables`) : aucune paire
+  inventée.
+- **CP-3** `[MESURÉ]` Gradient de la log-vraisemblance **nul** aux paramètres
+  publiés sur les paires `H(β̂)` (`< 1e-6`), **massif** sur `H(β₀)` :
+  `4594.241272475677`. Un ajustement de Platt écrit dans le test retrouve les
+  sept couples publiés ; sur `H(β₀)` il rend des paramètres très différents
+  pour **7/7** événements.
+- **CP-4** `[MESURÉ]` `ecartApresCandidat` : prévu `0.13374358196599884`,
+  observé `0.11666666666666667`, écart `0.017076915299332168`, ET
+  `0.025980762113533156`, seuil `0.05196152422706631`, n = 1 200. Retrouvé par
+  un calcul fait à la main dans le test (aucun appel à `ecartPremier`).
+- **CP-5** `[MESURÉ]` `ecartApres` inchangé et retrouvé à la main ;
+  `declencheurArme == ecartApres.declencheurArme == true` ; celui du candidat
+  vaut `false`. Le déclencheur gouvernant la persistance reste celui validé.
+- **CP-6** `[MESURÉ]` Même effectif (1 200), même taux observé
+  (`closeTo 1e-12`), même erreur-type ; les prévus diffèrent (0,3000 contre
+  0,1337). Partition : 1 200 + 1 200 = 2 400, aucun chevauchement.
+- **CP-7** `[MESURÉ]` `plattSurBetaPublie == true` en production ; survit à
+  `jsonEncode`/`depuisJson` ; survit à la relecture du magasin ;
+  `servirTableDecisionnelle` sert la table **réestimée** sans motif de repli.
+- **CP-8** `[MESURÉ]` `nbPartants: 0` ⇒ refus `pairesNonRecalculables`, rien
+  n'est persisté, l'objet initial préexistant reste intact.
+- **CP-9** `[MESURÉ]` `initiale_fable` + champ absent ⇒ `true` ⇒ table livrée
+  servie sans repli. `reestimee` + champ absent ⇒ `false` ⇒ repli sur la table
+  livrée, motif mesuré : `calibration réestimée dont la cohérence Platt n'est
+  pas démontrée (antérieure à G.66) : table livrée conservée`. L'objet reste
+  lisible sur le disque avec son β (`0.0713`) : rien n'est effacé.
+  `reestimee` + champ explicite `true` ⇒ servie. `reestimee` + `false` ⇒ même
+  repli nommé.
+- **CP-10** `[MESURÉ]` Sans recalculateur, l'objet publie `false`. Rapport de
+  discrimination des deux montages : `854613629737990.2` (gradient max
+  `5.3758109075374705e-12` contre `4594.241272475677`).
+
+### 3. Analyse et batteries
+
+`[MESURÉ]` `flutter analyze` : **0 erreur, 0 avertissement, 90 `info`** (tous
+`avoid_print` dans `tool/`). `dart format` jamais exécuté.
+
+`[MESURÉ]` Batterie groupée : `00:57 +138 -3`, les trois « échecs » étant des
+**erreurs de chargement** (`Does not exist`) causées par trois chemins erronés
+dans la commande, non des assertions. Les trois fichiers, relancés avec leurs
+vrais chemins (`test/recherche/…`), rendent `00:13 +59: All tests passed!`.
+
+### 4. Ce qui reste
+
+`[DÉCLARÉ]` Anomalie 3 : correctif `57e0897`, vigilance, témoin 27/27 — **clos
+sur le plan de la preuve**. Anomalies 4, 5, 6, 7 : non commencées.
+Obligations transversales §10–§16 : non commencées. Deux résidus R21 :
+enregistrés, non vérifiés. Aucun ZIP produit. BLOC 3 non entamé.

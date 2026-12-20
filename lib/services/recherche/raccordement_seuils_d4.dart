@@ -556,6 +556,26 @@ TableServie servirTableDecisionnelle({
               'table livrée conservée',
         );
       }
+      // ★★ G.66 — ANOMALIE 3 : UNE CALIBRATION RÉESTIMÉE DONT LA COHÉRENCE
+      //     PLATT N'EST PAS DÉMONTRÉE N'EST PAS SERVIE.
+      //
+      //   Une calibration réestimée persistée AVANT G.66 porte des paramètres
+      //   Platt ajustés à `kS82BetaFige` (0,0871) alors que son β publié
+      //   diffère : c'est le défaut même de l'anomalie 3, et `depuisJson` la
+      //   DÉCLARE désormais (`plattSurBetaPublie == false`) plutôt que de la
+      //   certifier. Le repli est le mécanisme DÉJÀ EN PLACE : la table livrée
+      //   de Fable, qui est le dernier état valide, avec un motif nommé.
+      //
+      //   ⚠️ Rien n'est effacé : l'objet reste sur le disque pour diagnostic, et
+      //      la persistance / le refus restent ceux du magasin.
+      if (objet.estReestimee && !objet.plattSurBetaPublie) {
+        return TableServie(
+          table: livree,
+          etatRestauration: r.etat,
+          motif: 'calibration réestimée dont la cohérence Platt n\'est pas '
+              'démontrée (antérieure à G.66) : table livrée conservée',
+        );
+      }
       final TableCalibrationDecisionnelle? t =
           TableCalibrationDecisionnelle.depuisObjet(objet);
       if (t == null) {

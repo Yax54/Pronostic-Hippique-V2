@@ -781,12 +781,29 @@ class ObjetCalibrationDate {
       nbCoursesAjustement: nbA.toInt(),
       nbCoursesEvaluation: nbE.toInt(),
       dateRupture: DateTime.tryParse('${brut['dateRupture'] ?? ''}'),
-      // ⚠️ Absent (blob antérieur à G.66) ⇒ `true` : la calibration livrée de
-      //    Fable est bien ajustée à son propre β (0,0871). Les champs absents
-      //    ne sont donc pas « réparés », ils gardent leur sens d'origine.
+      // ★★ G.66 — POINT DE VIGILANCE : L'ABSENCE DU CHAMP NE CERTIFIE RIEN.
+      //
+      //   Un blob antérieur à G.66 n'a pas ce champ. Lui donner `true` était
+      //   une CERTIFICATION GRATUITE : avant G.66, `recalibrer()` n'a JAMAIS
+      //   recalculé les `H` à β̂, si bien qu'une calibration RÉESTIMÉE de cette
+      //   époque porte, par construction, des paramètres Platt ajustés à
+      //   `kS82BetaFige` (0,0871) alors que son β publié diffère — c'est
+      //   exactement le défaut de l'anomalie 3.
+      //
+      //   La règle est donc DOUBLE, et elle repose sur une donnée DÉJÀ portée
+      //   par l'objet, la provenance :
+      //     · origine `initiale_fable` ⇒ `true`. Les sept recalages de Fable
+      //       (§8.2 / D3) ont été ajustés à β = 0,0871, qui EST le β publié par
+      //       cet objet : aucun écart de température n'existe.
+      //     · origine `reestimee` ⇒ `false`. La cohérence n'est pas démontrée,
+      //       donc elle n'est pas affirmée.
+      //
+      //   ⚠️ Aucune donnée n'est supprimée ni réécrite : l'objet reste lisible,
+      //      et c'est `servirTableDecisionnelle` qui décide de ne pas le servir
+      //      (repli sur la table livrée, mécanisme déjà en place).
       plattSurBetaPublie: brut['plattSurBetaPublie'] is bool
           ? brut['plattSurBetaPublie'] as bool
-          : true,
+          : origine == kOrigineCalibrationInitiale,
       ecartApresCandidat: _ecartDepuisJson(brut['ecartApresCandidat']),
     );
   }
