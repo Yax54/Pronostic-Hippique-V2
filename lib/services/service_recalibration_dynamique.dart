@@ -63,6 +63,11 @@ import 'laboratoire/lecture_cohorte_probabilites.dart'
         ObservationCourseConservee;
 import 'recherche/calibration_probabilites.dart'
     show kS82BetaFige, probabilitesVictoireEchelle;
+import 'recherche/empreinte_corpus_recalibration.dart'
+    show
+        DescripteurCourseEmpreinte,
+        PaireEmpreinte,
+        empreinteCorpusCanonique;
 import 'recherche/probabilites_pari_ia.dart'
     show ProbabilitesPariIa, probabilitesPourPari, placesPayeesReglementaires;
 import 'recherche/recalibration_dynamique.dart'
@@ -1144,14 +1149,47 @@ Future<({String empreinte, int nbCourses})> empreinteCorpusRecalibration({
     statistiques: statistiques,
     theta: theta,
   );
-  // Clé par course : date, gagnant, et effectif des partants. Le tri rend
-  // l'empreinte INDÉPENDANTE de l'ordre de lecture du dépôt.
-  final List<String> cles = <String>[
+  // ★★ G.69 — ANOMALIE 6 : L'EMPREINTE COUVRE TOUTES LES DONNÉES PERTINENTES.
+  //
+  //  ── LES DEUX DÉFAUTS MESURÉS QUE CE BLOC FERME ────────────────────────
+  //  ① l'empreinte ne retenait que `date|gagnant|nbProbabilites`. Un résultat
+  //     officiel CORRIGÉ ultérieurement — même date, même gagnant, même
+  //     effectif, mais probabilités, scores ou paires différents — laissait
+  //     l'empreinte IDENTIQUE, donc le gestionnaire concluait « corpus
+  //     inchangé » et AUCUNE réestimation n'était relancée alors que le
+  //     corpus qui la fonde avait changé ;
+  //  ② `String.hashCode` n'est pas un contrat entre versions ni entre
+  //     plateformes : une empreinte persistée puis relue ailleurs pouvait
+  //     différer sans qu'aucune donnée n'ait bougé.
+  //
+  //  ── CE QUI EST FAIT ───────────────────────────────────────────────────
+  //  Un SHA-256 hexadécimal (64 caractères, stable par contrat), calculé par
+  //  `empreinteCorpusCanonique` sur des descripteurs COMPLETS : date,
+  //  gagnant, effectif réglementaire, probabilités de victoire, scores
+  //  bruts V6, et les sept paires (H, y). Chacune de ces grandeurs entre
+  //  dans une estimation — aucune n'est décorative.
+  //
+  //  ⚠️ Ce service est un importateur AUTORISÉ du moteur : il CONVERTIT ses
+  //     `CourseCalibrable` en descripteurs. Le module d'empreinte, lui,
+  //     n'importe pas `recalibration_dynamique.dart` — R-13.1 reste intacte
+  //     à CINQ importateurs.
+  final List<DescripteurCourseEmpreinte> descripteurs =
+      <DescripteurCourseEmpreinte>[
     for (final CourseCalibrable c in courses)
-      '${c.date.toIso8601String()}|${c.gagnant}|${c.probabilites.length}',
-  ]..sort();
+      DescripteurCourseEmpreinte(
+        dateIso: c.date.toIso8601String(),
+        gagnant: c.gagnant,
+        nbPartants: c.nbPartants,
+        probabilites: c.probabilites,
+        scoresBruts: c.scoresBruts,
+        paires: <String, PaireEmpreinte>{
+          for (final MapEntry<String, PaireCalibration> e in c.paires.entries)
+            e.key: PaireEmpreinte(h: e.value.h, y: e.value.y),
+        },
+      ),
+  ];
   return (
-    empreinte: '${courses.length}:${cles.join(';').hashCode}',
+    empreinte: empreinteCorpusCanonique(descripteurs),
     nbCourses: courses.length,
   );
 }

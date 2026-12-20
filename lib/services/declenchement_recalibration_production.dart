@@ -122,6 +122,65 @@ enum IssueDeclenchementRecalibration {
 
   /// Le travail lourd a été lancé, sans attendre son résultat.
   lanceeSansAttente,
+
+  /// ★★ G.69 — ANOMALIE 6 : LE REFUS EST SCIENTIFIQUE, PAS UNE PANNE.
+  ///
+  /// Le corpus a été lu, la recalibration a été tentée, et elle a rendu un
+  /// refus MOTIVÉ par le module validé (effectif < 2 000, découpage
+  /// impossible, β non estimable, paires non recalculables…). C'est un
+  /// RÉSULTAT, pas un échec : l'empreinte du corpus est enregistrée, et une
+  /// nouvelle tentative n'aura lieu que si le corpus change.
+  ///
+  /// ⚠️ À distinguer absolument de [echecTechnique] : confondre les deux
+  ///    ferait soit réessayer indéfiniment un refus scientifique, soit
+  ///    abandonner un calcul qui n'a jamais eu lieu.
+  refusScientifique,
+
+  /// ★★ G.69 — ANOMALIE 6 : L'ÉCHEC EST TECHNIQUE, PAS UN REFUS.
+  ///
+  /// La lecture du dépôt a échoué, une exception est survenue, le travail
+  /// n'a PAS pu être fait. **L'empreinte n'est PAS enregistrée** : une
+  /// publication ultérieure doit pouvoir reprendre légitimement le travail.
+  ///
+  /// ⚠️ C'est exactement « permettre une reprise légitime après interruption
+  ///    ou échec technique » : brûler l'empreinte sur une panne rendrait le
+  ///    corpus définitivement « déjà traité » alors que rien n'a été calculé.
+  echecTechnique,
+}
+
+/// ★★ G.69 — ANOMALIE 6 : CE QUE LE TRAVAIL LOURD A RÉELLEMENT FAIT.
+///
+/// Trois faits DISTINCTS, rendus séparément pour qu'aucun ne puisse être
+/// déduit d'un autre :
+///   · [executee]          : la recalibration a été calculée ET persistée ;
+///   · [refusScientifique] : le module validé a refusé, pour un motif de fond ;
+///   · [echecTechnique]    : le travail n'a pas pu être fait (panne, dépôt
+///                            indisponible, exception).
+///
+/// [empreinteUtilisee] est l'empreinte des données RÉELLEMENT employées par le
+/// calcul. Le gestionnaire s'en sert pour n'enregistrer QUE cette empreinte,
+/// jamais celle qu'il avait lue avant le calcul : c'est ce qui interdit
+/// qu'un résultat soit persisté sous une empreinte étrangère aux données qui
+/// l'ont produit.
+class ResultatExecutionRecalibration {
+  const ResultatExecutionRecalibration({
+    required this.executee,
+    this.empreinteUtilisee,
+    this.refusScientifique = false,
+    this.echecTechnique = false,
+  });
+
+  /// Le calcul a eu lieu ET son résultat a été persisté.
+  final bool executee;
+
+  /// Empreinte du corpus réellement utilisé, quand elle est connue.
+  final String? empreinteUtilisee;
+
+  /// Le module validé a refusé, pour un motif de fond.
+  final bool refusScientifique;
+
+  /// Le travail n'a pas pu être fait.
+  final bool echecTechnique;
 }
 
 /// État du gestionnaire, persisté entre deux démarrages.
