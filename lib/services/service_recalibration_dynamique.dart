@@ -718,6 +718,18 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
       //   repli `scores.length` déguisé en effectif.
       nbPartants: nbPartantsAnalyses,
       paires: paires,
+      // ★★ G.70 — ANOMALIE 7 (D7-A) : LES COTES AUTHENTIQUES DE T₀.
+      //
+      //   Le chaînon qui manquait à `ajusterGammaPmu()` : sans cotes dans le
+      //   corpus, γ n'était jamais réestimé (il restait la valeur livrée
+      //   1,018) alors que l'arbitrage D2 le prescrit « ré-estimée avec β ».
+      //
+      //   ⚠️ `o.cotesT0` porte les multiplicateurs BRUTS du Simple Gagnant
+      //      capturés à T₀ et jugés EXPLOITABLES par le décodeur existant.
+      //      Il est transmis TEL QUEL : aucune cote n'est ajoutée, complétée
+      //      ni remplacée. Une course sans cote est simplement ÉCARTÉE de
+      //      l'estimation de γ par `recalibrer()`.
+      cotes: o.cotesT0,
     ));
   }
 
@@ -1178,6 +1190,12 @@ String empreinteCorpusDepuisCourses(List<CourseCalibrable> courses) {
           for (final MapEntry<String, PaireCalibration> e in c.paires.entries)
             e.key: PaireEmpreinte(h: e.value.h, y: e.value.y),
         },
+        // ⚠️ ★★ G.70 — ANOMALIE 7 (D7-A) : les cotes qui servent à estimer γ
+        //    entrent dans l'identité du corpus, comme les scores qui servent
+        //    à estimer β. Sans elles, une cote corrigée changerait γ sans
+        //    changer l'empreinte, et la garantie de G.69 serait rompue par
+        //    le raccordement même de γ.
+        cotes: c.cotes,
       ),
   ];
   return empreinteCorpusCanonique(descripteurs);

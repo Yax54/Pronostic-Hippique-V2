@@ -52,6 +52,10 @@ import 'dart:convert';
 
 import 'persistance_actualisation_t0.dart'
     show LecturePreuveSansEvolution, PersistanceActualisationT0;
+// ★★ G.70 — ANOMALIE 7 (D7-C) : la lecture des cotes AUTHENTIQUES d'une
+//    référence PMU. Module SANS import du moteur de recalibration : la garde
+//    R-13.1 reste à CINQ importateurs.
+import 'laboratoire/lecture_cotes_reference.dart';
 import '../data/connaissances/_adapters/depot_sqlite.dart';
 import '../data/connaissances/_core/identifiants.dart' show cleCourseIdentite;
 import '../models/zt_models.dart' show ZtPartant;
@@ -94,6 +98,12 @@ enum ReferenceTemporelle {
   pmuT10,
 }
 
+//   ★★ G.70 — les constantes de provenance `kProvenanceCotesInstantaneT0` et
+//   `kProvenanceCotesActualisationT10` sont DÉFINIES dans
+//   `laboratoire/lecture_cotes_reference.dart`, et RÉEXPORTÉES ici par
+//   l'import ci-dessus. Deux définitions de la même provenance finiraient par
+//   diverger, et une provenance qui diverge ne prouve plus rien.
+
 /// Un état de pronostic, réduit à ce dont les indicateurs ont besoin.
 ///
 /// ★ LA LECTURE EST SÉPARÉE DU CALCUL. Ce fichier lit ; `MesureM1M2M3`
@@ -104,10 +114,50 @@ class EtatPronostic {
     required this.reference,
     required this.classement,
     required this.instant,
+    this.cotes = const <String, double>{},
+    this.provenanceCotes,
   });
 
   final String cleIdentite;
   final ReferenceTemporelle reference;
+
+  /// ★★ G.70 — ANOMALIE 7 (D7-C) : LES COTES AUTHENTIQUES DE **CETTE**
+  ///     RÉFÉRENCE, quand elle en porte.
+  ///
+  /// ── LE DÉFAUT MESURÉ QUE CE CHAMP FERME ──────────────────────────────────
+  /// `EtatPronostic` ne portait QUE le classement (`List<ZtPartant>` dont les
+  /// `scoreIA` valent `0.0` pour toute référence PMU, cf. `_partant`). Le
+  /// module `probabilites_trois_modes.dart` calculait alors un Softmax sur ces
+  /// scores — c'est-à-dire sur RIEN. Mesuré par sonde : `pmuT0 top1 = null`.
+  /// Une référence PMU ne se décrit pas par des scores IA : elle se décrit par
+  /// des COTES. Ce champ est le seul endroit où elles entrent, et elles
+  /// n'entrent QUE pour la référence qui les a réellement produites.
+  ///
+  /// ── LA RÈGLE DE DOMAINE, DÉCIDÉE ET NON DEVINÉE ─────────────────────────
+  ///   · `pmuT0`  ne porte QUE les cotes de `cotes_t0` (l'instantané T₀) ;
+  ///   · `pmuT10` ne porte QUE les cotes de `c56_actualisation.contenu['cotes']`
+  ///     ET SEULEMENT si leur provenance et leur rattachement au verrou sont
+  ///     DÉMONTRÉS ([provenanceCotes] le dit) ;
+  ///   · jamais de substitution silencieuse d'une cote de T₀ à une référence
+  ///     T−10 : c'est la consigne, et c'est ce que [provenanceCotes] rend
+  ///     vérifiable.
+  ///
+  /// ⚠️ VIDE (`{}`) ⇒ cette référence n'a AUCUNE cote authentique. Le
+  ///    consommateur doit alors publier `distributionIndisponible` avec un
+  ///    motif explicite : il ne reconstruit JAMAIS une probabilité depuis le
+  ///    seul classement — ce serait « inventer un marché ».
+  final Map<String, double> cotes;
+
+  /// D'où viennent [cotes]. `null` s'il n'y en a pas.
+  ///
+  /// Valeurs employées (constantes ci-dessous) :
+  ///   · [kProvenanceCotesInstantaneT0]  — `c56_pronostic_initial.contenu`
+  ///     → `cotes_t0`, scellé, pour `pmuT0` ;
+  ///   · [kProvenanceCotesActualisationT10] — `c56_actualisation.contenu`
+  ///     → `cotes`, provenance ET instant de calcul vérifiés, pour `pmuT10`.
+  final String? provenanceCotes;
+
+  bool get porteDesCotes => cotes.isNotEmpty;
 
   /// Le classement RÉEL, du rang 1 au dernier. Jamais retrié ici : l'ordre
   /// d'arrivée du service de projection fait foi.
@@ -925,7 +975,9 @@ class StatistiquesComparatives {
     //   borne, pour pmuT10 c'est le départ qui détermine le verrou.
     final List<Map<String, Object?>> entete =
         await _depot.requeteBruteParametree(
-      'SELECT p.id, p.instant_t0, p.heure_depart '
+      //   ★★ G.70 — `contenu` est désormais lu : c'est LUI qui porte
+      //   `cotes_t0`, la seule source de cotes de `pmuT0`.
+      'SELECT p.id, p.instant_t0, p.heure_depart, p.contenu '
       'FROM c56_pronostic_initial p WHERE p.cle_identite = ? LIMIT 1',
       <Object?>[cleIdentite],
     );
@@ -972,15 +1024,98 @@ class StatistiquesComparatives {
           _classementDepuisListeNumeros(l['classement']);
       if (classement.isEmpty) continue;
 
+      // ── ★★ G.70 — ANOMALIE 7 (D7-C) : LES COTES AUTHENTIQUES DE LA RÉFÉRENCE ──
+      //
+      //  · `pmuT0`  ← `c56_pronostic_initial.contenu['cotes_t0']`, et RIEN
+      //    d'autre : c'est la décision de chantier — « les cotes `cotes_t0`
+      //    alimentent EXCLUSIVEMENT `pmuT0` ».
+      //  · `pmuT10` ← la ligne d'ACTUALISATION retenue par le verrou, par
+      //    `_cotesActualisationRetenue`, qui exige provenance et rattachement
+      //    DÉMONTRÉS. Jamais les cotes de T₀ : ce serait faire croire qu'un
+      //    marché tardif était connu tôt.
+      //
+      //  ⚠️ Si aucune cote n'est établie, la table reste VIDE et l'état le dit
+      //     (`porteDesCotes == false`). Le consommateur publiera
+      //     `distributionIndisponible` avec un motif explicite, plutôt que de
+      //     reconstruire une probabilité depuis le seul classement.
+      LectureCotesReference? lectureCotes;
+      if (reference == ReferenceTemporelle.pmuT0) {
+        lectureCotes = lireCotesInstantaneT0(entete.first['contenu']);
+      } else {
+        lectureCotes = await _cotesActualisationRetenue(idInitial);
+      }
+
       return EtatPronostic(
         cleIdentite: cleIdentite,
         reference: reference,
         classement: classement,
         instant: acquisLe.toUtc().toIso8601String(),
+        cotes: lectureCotes.estDisponible
+            ? lectureCotes.cotes
+            : const <String, double>{},
+        provenanceCotes:
+            lectureCotes.estDisponible ? lectureCotes.provenance : null,
       );
     }
 
     return null;
+  }
+
+  /// ★★ G.70 — LES COTES DE LA RÉFÉRENCE `pmuT10`.
+  ///
+  /// Source UNIQUE : `c56_actualisation.contenu['cotes']` de la ligne que le
+  /// VERROU T−10 retient — exactement la ligne que `lireDernierEtatS` retient
+  /// pour le classement de l'état S. Les deux lectures désignent ainsi le MÊME
+  /// instant, et l'écart entre elles ne peut pas devenir un décalage temporel
+  /// silencieux.
+  ///
+  /// ⚠️ Aucune ligne retenue ⇒ table VIDE. Jamais un repli sur `cotes_t0`.
+  Future<LectureCotesReference> _cotesActualisationRetenue(String idInitial) async {
+    final List<Map<String, Object?>> lignes =
+        await _depot.requeteBruteParametree(
+      'SELECT a.instant_actualisation, a.contenu, '
+      '(SELECT v.cible_t10 FROM c56_verrou v '
+      ' WHERE v.id_pronostic_initial = a.id_pronostic_initial LIMIT 1) '
+      ' AS cible_t10 '
+      'FROM c56_actualisation a '
+      'WHERE a.id_pronostic_initial = ? '
+      'ORDER BY a.instant_actualisation DESC LIMIT 50',
+      <Object?>[idInitial],
+    );
+    if (lignes.isEmpty) {
+      return const LectureCotesReference.indisponible(kMotifCoteNonConservee);
+    }
+
+    //   La ligne retenue est choisie par la MÊME règle que `lireDernierEtatS` :
+    //   la plus récente dont l'instant n'est PAS postérieur à la cible T−10.
+    //   Un verrou absent laisse le comportement antérieur (aucune borne).
+    Map<String, Object?>? retenue;
+    for (final Map<String, Object?> ligne in lignes) {
+      final DateTime? cible =
+          DateTime.tryParse((ligne['cible_t10'] as String?) ?? '');
+      if (cible == null) {
+        retenue = ligne;
+        break;
+      }
+      final DateTime? instant =
+          DateTime.tryParse((ligne['instant_actualisation'] as String?) ?? '');
+      if (instant != null && !instant.isAfter(cible)) {
+        retenue = ligne;
+        break;
+      }
+    }
+    if (retenue == null) {
+      return const LectureCotesReference.indisponible(
+        kMotifCoteNonConservee,
+      );
+    }
+
+    return lireCotesActualisationT10(
+      contenuBrut: retenue['contenu'],
+      instantActualisation: retenue['instant_actualisation'] as String?,
+      instantReferenceAttendu: null,
+      cibleT10: retenue['cible_t10'] as String?,
+    );
   }
 
   /// Les deux références PMU d'une course, chacune avec son indisponibilité

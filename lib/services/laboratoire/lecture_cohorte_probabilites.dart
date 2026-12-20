@@ -402,6 +402,7 @@ class ObservationCourseConservee {
     required this.notes,
     required this.arriveeGroupesTexte,
     required this.discipline,
+    this.cotesT0 = const <String, double>{},
   });
 
   final String idPronostic;
@@ -421,6 +422,30 @@ class ObservationCourseConservee {
   final String? arriveeGroupesTexte;
 
   final String? discipline;
+
+  /// ★★ G.70 — ANOMALIE 7 (D7-A) : LES COTES AUTHENTIQUES CAPTURÉES À T₀,
+  /// `numéro → multiplicateur BRUT du Simple Gagnant`.
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE ──────────────────────────────────────────────
+  /// `ajusterGammaPmu()` n'avait aucun consommateur de production : γ restait
+  /// la valeur LIVRÉE (1,018) alors que l'arbitrage D2 le prescrit
+  /// « ré-estimée avec β ». Le chaînon manquant était précisément CELUI-CI :
+  /// les cotes n'étaient lues par aucun lecteur de la cohorte, donc le corpus
+  /// de recalibration ne pouvait pas les porter.
+  ///
+  /// ── CE QU'ELLES SONT, ET CE QU'ELLES NE SONT PAS ─────────────────────────
+  /// · lues dans `c56_pronostic_initial.contenu` → `cotes_t0`, par le décodeur
+  ///   EXISTANT `_cotesT0DuContenu` (règle « tout ou rien » de
+  ///   `InstantaneT0.lireCotesT0`, PC-21 : illisible ≠ absente) ;
+  /// · ce sont des cotes d'AVANT COURSE capturées à T₀ — jamais un dividende
+  ///   officiel d'après-course (`cotesPmuParNumero`), qui est une autre nature
+  ///   de donnée ;
+  /// · une cote ILLISIBLE ou ABSENTE n'apparaît PAS ici : aucune valeur de
+  ///   repli n'est fabriquée, aucune cote n'est inventée.
+  ///
+  /// ⚠️ VIDE (`{}`) ⇒ γ n'est pas estimable sur cette course : elle est
+  ///    ÉCARTÉE de l'estimation, jamais complétée.
+  final Map<String, double> cotesT0;
 }
 
 /// Résultat de la lecture des observations : la liste, ou le motif de son absence.
@@ -524,6 +549,11 @@ Future<LectureObservationsConservees> lireObservationsConservees({
             ? l['arrivee_groupes']! as String
             : _arriveeDuContenu(l['contenu']),
         discipline: l['discipline'] is String ? l['discipline']! as String : null,
+        //   ★ G.70 — les cotes T₀ du contenu, par le décodeur EXISTANT.
+        //   Aucune cote n'est fabriquée : `_cotesT0DuContenu` rend `null` si
+        //   rien n'est conservé, et seules les valeurs EXPLOITABLES entrent.
+        cotesT0: _cotesT0DuContenu(l['contenu'])?.exploitables ??
+            const <String, double>{},
       ));
     }
 

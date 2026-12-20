@@ -48,6 +48,33 @@ enum MotifProbabiliteAbsente {
   /// Aucune probabilité de victoire n'a pu être dérivée du classement : les
   /// scores sont absents ou tous identiques.
   distributionIndisponible,
+
+  /// ★★ G.70 — ANOMALIE 7 (D7-C) : la référence est une référence PMU, et
+  ///     AUCUNE cote authentique n'est conservée pour ELLE.
+  ///
+  /// ⚠️ Motif DISTINCT de [distributionIndisponible] : ici la cause n'est pas
+  ///    « le calcul a échoué », c'est « la donnée manque ». Les confondre
+  ///    ferait passer une absence de collecte pour une faiblesse du modèle —
+  ///    exactement la confusion que PC-21 a déjà fermée pour les cotes.
+  cotesIndisponibles,
+}
+
+/// ★★ G.70 — D'OÙ VIENT LA DISTRIBUTION D'UNE CASE, ET SUR QUELLE ÉCHELLE.
+///
+/// ⚠️ Ce n'est PAS une décoration : les deux distributions ne vivent pas sur
+///    la même échelle, ne portent pas le même paramètre, et ne reçoivent pas
+///    le même traitement de recalage. Un consommateur qui lit une probabilité
+///    sans savoir laquelle des deux il tient ne peut pas l'interpréter.
+enum OrigineDistribution {
+  /// Distribution du MODÈLE : Softmax à β sur les `scoreIA` de la case
+  /// (`probabilitesVictoireEchelle`). Échelle AFFICHÉE (`beta` =
+  /// `kBetaMesure20261216` par défaut).
+  modeleScoresBeta,
+
+  /// Distribution du MARCHÉ : `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ` sur les
+  /// cotes AUTHENTIQUES de la référence (`probabilitesReferencePmu`).
+  /// Échelle des COTES, paramètre γ — jamais β.
+  marcheCotesGamma,
 }
 
 /// Les probabilités calibrées d'UNE case de la matrice.
@@ -62,6 +89,8 @@ class ProbabilitesCase {
     required this.probabiliteTop3Coherent,
     required this.table,
     this.motifAbsence,
+    this.distributionOrigine = OrigineDistribution.modeleScoresBeta,
+    this.plattApplique = true,
   });
 
   const ProbabilitesCase.absente({
@@ -71,7 +100,9 @@ class ProbabilitesCase {
     required MotifProbabiliteAbsente motif,
   })  : probabiliteVictoireTop1 = null,
         probabiliteTop3Coherent = null,
-        motifAbsence = motif;
+        motifAbsence = motif,
+        distributionOrigine = OrigineDistribution.modeleScoresBeta,
+        plattApplique = false;
 
   final ModePronostic mode;
   final ReferenceTemporelle reference;
@@ -89,6 +120,16 @@ class ProbabilitesCase {
   final TableCalibrationDecisionnelle table;
 
   final MotifProbabiliteAbsente? motifAbsence;
+
+  /// ★★ G.70 — l'échelle de la distribution publiée. Voir [OrigineDistribution].
+  final OrigineDistribution distributionOrigine;
+
+  /// ★★ G.70 — le recalage Platt `simple_gagnant` a-t-il été APPLIQUÉ ?
+  ///
+  /// `false` sur une distribution de marché : les sept recalages ont été
+  /// ajustés sur les paires du MODÈLE, et les transporter au marché serait un
+  /// transfert injustifié. Le fait est DÉCLARÉ plutôt que tu.
+  final bool plattApplique;
 
   bool get estDisponible => motifAbsence == null;
 }
@@ -135,17 +176,39 @@ ProbabilitesTroisModes probabilitesTroisModes({
   required Map<ReferenceTemporelle, EtatPronostic?> quatreReferences,
   required TableCalibrationDecisionnelle table,
   double beta = kBetaMesure20261216,
+  List<String> arriveePayee = const <String>[],
 }) {
   final Map<ModePronostic, Map<ReferenceTemporelle, ProbabilitesCase>> out =
       <ModePronostic, Map<ReferenceTemporelle, ProbabilitesCase>>{};
 
   // ── La matrice PC-19 est la SEULE autorité sur l'existence des cases. ─────
-  // On la construit d'abord, avec une arrivée vide (on n'évalue pas ici), puis
-  // on n'enrichit QUE les cases qu'elle a déclarées disponibles.
+  // On la construit d'abord, puis on n'enrichit QUE les cases qu'elle a
+  // déclarées disponibles.
+  //
+  // ★★ G.70 — ANOMALIE 7 (D7-C) : `arriveePayee` EST DÉSORMAIS TRANSMISE.
+  //
+  //   Défaut mesuré avant ce correctif : la valeur était écrite en dur à VIDE.
+  //   Or c'est le RÉSULTAT OFFICIEL qui rend le mode ③ disponible, et PC-19
+  //   n'admet les références PMU QUE dans le mode ③ — la règle d'applicabilité
+  //   vit dans `matrice_trois_modes_quatre_references.dart` et n'est pas
+  //   réimplémentée ici (garde M-3.3) : « les modes de pronostic ①② ne sont
+  //   applicables qu'aux références issues du moteur IA ».
+  //   Conséquence mesurée par sonde :
+  //
+  //       pmuT0 top1 = null        mode③ / pmuT0 top1 = null
+  //
+  //   Les deux moitiés PMU du tableau comparatif étaient donc TOUJOURS vides,
+  //   non par absence de donnée mais parce que le résultat n'était jamais
+  //   transmis. Le service qui possède l'arrivée conservée la fournit
+  //   maintenant (`service_probabilites_trois_modes.dart`).
+  //
+  //   ⚠️ Valeur par défaut VIDE : sans arrivée, le comportement d'avant est
+  //      conservé à l'identique (mode ③ indisponible, motif
+  //      `resultat_officiel_requis`). Aucune arrivée n'est inventée.
   final MatriceTroisModes matrice = construireMatriceTroisModes(
     cleIdentite: cleIdentite,
     quatreReferences: quatreReferences,
-    arriveePayee: const <String>[],
+    arriveePayee: arriveePayee,
   );
 
   for (final ModePronostic mode in ModePronostic.values) {
@@ -173,40 +236,117 @@ ProbabilitesTroisModes probabilitesTroisModes({
         continue;
       }
 
-      // ── Distribution de victoire de CETTE case ──────────────────────────
-      // Les scores employés sont ceux des partants DE LA CASE, jamais ceux
-      // d'une autre référence.
-      final Map<String, double> scores = <String, double>{
-        for (final ZtPartant p in etat.classement)
-          if (!p.estHorsCourse) p.numero: p.scoreIA,
-      };
-      if (scores.length < 3) {
-        ligne[ref] = ProbabilitesCase.absente(
-          mode: mode,
-          reference: ref,
-          table: table,
-          motif: MotifProbabiliteAbsente.effectifInsuffisant,
-        );
-        continue;
-      }
-      final Map<String, double> distribution =
-          probabilitesVictoireEchelle(scores, beta: beta);
-      final double? top1 = distribution[etat.classement.first.numero];
-      if (top1 == null || !top1.isFinite || top1 <= 0.0 || top1 >= 1.0) {
-        ligne[ref] = ProbabilitesCase.absente(
-          mode: mode,
-          reference: ref,
-          table: table,
-          motif: MotifProbabiliteAbsente.distributionIndisponible,
-        );
-        continue;
+      // ── ★★ G.70 — ANOMALIE 7 (D7-C) : DEUX ÉCHELLES, DEUX FORMULES ───────
+      //
+      //  ── LE DÉFAUT MESURÉ QUE CE BLOC FERME ─────────────────────────────
+      //  Ce code appliquait `probabilitesVictoireEchelle(scores, beta: beta)`
+      //  à TOUTES les références. Or pour une référence PMU, `scores` est
+      //  `{numéro: p.scoreIA}` où `p.scoreIA` vaut `0.0` pour TOUS les
+      //  partants — mesuré : `_partant(numero:)` de
+      //  `statistiques_comparatives.dart` ne renseigne aucun score. Un Softmax
+      //  sur des scores tous nuls rend une distribution UNIFORME, ou échoue.
+      //  Sonde exécutée avant correctif : `pmuT0 top1 = null`.
+      //
+      //  ── CE QUI EST FAIT, ET LA RÈGLE QUI LE COMMANDE ─────────────────────
+      //  Une référence PMU ne se décrit PAS par des scores IA : elle se décrit
+      //  par des COTES. Deux branches donc, et jamais de mélange :
+      //
+      //    · référence IA (`iaInitialeT0`, `iaPmuT10`) → Softmax à β sur les
+      //      `scoreIA` de CETTE case (`probabilitesVictoireEchelle`) ;
+      //    · référence PMU (`pmuT0`, `pmuT10`) → `probabilitesReferencePmu`
+      //      sur les COTES AUTHENTIQUES de CETTE référence et le γ de la table.
+      //
+      //  ⚠️ JAMAIS de reconstruction depuis le seul classement : une liste
+      //     ordonnée n'est pas un marché, et en tirer des probabilités serait
+      //     inventer des cotes. Sans cote établie, la case publie
+      //     `cotesIndisponibles` — un motif EXPLICITE.
+      final bool referencePmu = ref == ReferenceTemporelle.pmuT0 ||
+          ref == ReferenceTemporelle.pmuT10;
+
+      final double? top1;
+      if (referencePmu) {
+        //   Les cotes employées sont celles de CETTE référence, telles que lues
+        //   par `StatistiquesComparatives` — jamais celles de sa voisine.
+        if (!etat.porteDesCotes) {
+          ligne[ref] = ProbabilitesCase.absente(
+            mode: mode,
+            reference: ref,
+            table: table,
+            motif: MotifProbabiliteAbsente.cotesIndisponibles,
+          );
+          continue;
+        }
+        final Map<String, double> distributionPmu =
+            probabilitesReferencePmu(etat.cotes, table.parametres);
+        final double? p = distributionPmu[etat.classement.first.numero];
+        if (p == null || !p.isFinite || p <= 0.0 || p >= 1.0) {
+          ligne[ref] = ProbabilitesCase.absente(
+            mode: mode,
+            reference: ref,
+            table: table,
+            motif: MotifProbabiliteAbsente.distributionIndisponible,
+          );
+          continue;
+        }
+        top1 = p;
+      } else {
+        // ── Distribution de victoire de CETTE case ────────────────────────
+        // Les scores employés sont ceux des partants DE LA CASE, jamais ceux
+        // d'une autre référence.
+        final Map<String, double> scores = <String, double>{
+          for (final ZtPartant p in etat.classement)
+            if (!p.estHorsCourse) p.numero: p.scoreIA,
+        };
+        if (scores.length < 3) {
+          ligne[ref] = ProbabilitesCase.absente(
+            mode: mode,
+            reference: ref,
+            table: table,
+            motif: MotifProbabiliteAbsente.effectifInsuffisant,
+          );
+          continue;
+        }
+        final Map<String, double> distribution =
+            probabilitesVictoireEchelle(scores, beta: beta);
+        final double? t = distribution[etat.classement.first.numero];
+        if (t == null || !t.isFinite || t <= 0.0 || t >= 1.0) {
+          ligne[ref] = ProbabilitesCase.absente(
+            mode: mode,
+            reference: ref,
+            table: table,
+            motif: MotifProbabiliteAbsente.distributionIndisponible,
+          );
+          continue;
+        }
+        top1 = t;
       }
 
-      // ── Recalage : l'événement est nommé, jamais deviné ────────────────
+      // ── ★★ G.70 — ANOMALIE 7 : LE RECALAGE PLATT NE SE TRANSPORTE PAS ───
+      //
+      //  ── L'OBLIGATION D'A7 : « compatibilité EFFECTIVE des recalages Platt
+      //     avec CHAQUE distribution » ──────────────────────────────────────
+      //  Les sept recalages Platt de la table ont été ajustés par
+      //  `ajusterPlatt` sur les paires `(H, y)` du MODÈLE — c'est-à-dire sur
+      //  des probabilités produites par le Softmax à β (voir G.66 : recalculées
+      //  à β̂ avant ajustement). Un recalage est donc un couple (ordonnée,
+      //  pente) qui n'a de sens QUE sur la distribution qui l'a produit.
+      //
+      //  Appliquer `platt.appliquer(top1)` à une probabilité ISSUE DES COTES
+      //  (`probabilitesReferencePmu`, γ) serait un TRANSFERT DE RECALAGE d'une
+      //  distribution vers une autre : la pente corrige la sur-confiance du
+      //  modèle, jamais celle du marché. Le faire passerait le marché au
+      //  tamis d'une correction estimée sur autre chose que lui.
+      //
+      //  ⚠️ Conséquence, publiée par [ProbabilitesCase.plattApplique] :
+      //     · distribution MODÈLE (références IA) → recalage APPLIQUÉ ;
+      //     · distribution MARCHÉ (références PMU) → recalage NON appliqué, et
+      //       le fait est DÉCLARÉ. Aucune valeur n'est « recalée par
+      //       ressemblance ».
       final Platt? platt = table.parametres.platt['simple_gagnant'];
-      final double recal = (platt != null && platt.estValide)
-          ? platt.appliquer(top1)
-          : top1;
+      final bool appliqueRecalage =
+          !referencePmu && platt != null && platt.estValide;
+      final double recal =
+          appliqueRecalage ? platt.appliquer(top1) : top1;
 
       ligne[ref] = ProbabilitesCase(
         mode: mode,
@@ -215,6 +355,10 @@ ProbabilitesTroisModes probabilitesTroisModes({
             (recal.isFinite && recal > 0.0 && recal < 1.0) ? recal : null,
         probabiliteTop3Coherent: null,
         table: table,
+        distributionOrigine: referencePmu
+            ? OrigineDistribution.marcheCotesGamma
+            : OrigineDistribution.modeleScoresBeta,
+        plattApplique: appliqueRecalage,
       );
     }
     out[mode] = ligne;

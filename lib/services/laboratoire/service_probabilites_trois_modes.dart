@@ -192,7 +192,11 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
   try {
     final List<Map<String, Object?>> lignes =
         await depot.requeteBruteParametree(
-      'SELECT p.cle_identite FROM c56_pronostic_initial p '
+      //   ★★ G.70 — ANOMALIE 7 (D7-C) : `arrivee_groupes` est lu ici parce
+      //   qu'il rend le mode ③ disponible, et que PC-19 n'admet les références
+      //   PMU QUE dans ce mode. Sans lui, les cases PMU du tableau comparatif
+      //   étaient TOUJOURS vides — mesuré par sonde : `pmuT0 top1 = null`.
+      'SELECT p.cle_identite, p.arrivee_groupes FROM c56_pronostic_initial p '
       'WHERE p.cle_identite IS NOT NULL AND p.cle_identite <> \'\' '
       'ORDER BY p.instant_t0 DESC '
       'LIMIT ?',
@@ -222,10 +226,17 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
       final Map<ReferenceTemporelle, EtatPronostic?> quatre =
           await st.lireQuatreReferences(ci);
       // ── Les probabilités, par le module EXISTANT ─────────────────────────
+      //   ★★ G.70 — l'arrivée conservée est TRANSMISE : c'est elle qui rend
+      //   le mode ③ disponible, donc les références PMU. Le décodeur est celui
+      //   de l'agenceur PC-19 (même format `"3,7,1"`, aucune seconde règle).
+      final List<String> arriveePayee = _lireArriveeConservee(
+        l['arrivee_groupes'] is String ? l['arrivee_groupes']! as String : null,
+      );
       final ProbabilitesTroisModes p = probabilitesTroisModes(
         cleIdentite: ci,
         quatreReferences: quatre,
         table: table,
+        arriveePayee: arriveePayee,
       );
       courses.add(ProbabilitesCourseTroisModes(
         cleIdentite: ci,
@@ -265,6 +276,33 @@ Future<CohortesProbabilitesTroisModes> lireProbabilitesTroisModes({
       tableServie: servie,
     );
   }
+}
+
+/// ★★ G.70 — L'ARRIVÉE CONSERVÉE, DÉCODÉE TELLE QU'ELLE EST ÉCRITE.
+///
+/// Format vérifié à la source : `arrivee_groupes` est une chaîne du type
+/// `"3,7,1"` — ce n'est PAS du JSON (`lecture_externe_t0.dart:497`).
+///
+/// ⚠️ La règle de décodage est celle de l'agenceur PC-19 (`_lireArrivee`),
+///    reprise à l'identique : un jeton non entier ou non strictement positif
+///    est IGNORÉ, jamais converti ni complété. Aucun numéro n'est ajouté.
+///
+/// ⚠️ Une arrivée vide ou illisible rend une liste VIDE : le mode ③ reste
+///    alors indisponible avec `resultat_officiel_requis`, et AUCUNE arrivée
+///    n'est fabriquée.
+List<String> _lireArriveeConservee(String? arrivee) {
+  if (arrivee == null) return const <String>[];
+  final String s = arrivee.trim();
+  if (s.isEmpty) return const <String>[];
+  final List<String> out = <String>[];
+  for (final String jeton in s.split(',')) {
+    final String t = jeton.trim();
+    if (t.isEmpty) continue;
+    final int? n = int.tryParse(t);
+    if (n == null || n <= 0) continue;
+    out.add(t);
+  }
+  return out;
 }
 
 /// ★ AGRÉGATION PURE — testable sans SQLite, donc sans base réelle.

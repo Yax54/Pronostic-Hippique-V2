@@ -80,7 +80,18 @@ class PaireEmpreinte {
 ///                        partiels (G.66/G.67) ;
 ///    · [probabilites] → l'évaluation indépendante, donc le déclencheur ;
 ///    · [scoresBruts]  → β, estimé SUR eux ;
-///    · [paires]       → les sept recalages Platt, ajustés SUR elles.
+///    · [paires]       → les sept recalages Platt, ajustés SUR elles ;
+///    · [cotes]        → γ, estimé SUR elles (★★ G.70).
+///
+/// ★★ G.70 — ANOMALIE 7 (D7-A) : LE SEGMENT `|cotes=` EST DÉSORMAIS DANS
+///    LA MATIÈRE. Depuis que `recalibrer()` n'utilise plus la constante
+///    `kGammaPmuInitial = 1,018` mais estime γ par `ajusterGammaPmu()` sur
+///    les cotes authentiques de T₀, ces cotes DÉTERMINENT le résultat de la
+///    recalibration exactement comme `scoresBruts` déterminent β. Une cote
+///    corrigée à la marge (ou une cote devenue lisible après une capture
+///    réparée) changeait γ sans changer l'empreinte : la garantie de G.69
+///    — « toute grandeur pertinente entre dans l'empreinte » — aurait été
+///    rompue par le raccordement de γ. Ce champ la préserve.
 class DescripteurCourseEmpreinte {
   const DescripteurCourseEmpreinte({
     required this.dateIso,
@@ -89,6 +100,7 @@ class DescripteurCourseEmpreinte {
     required this.probabilites,
     required this.scoresBruts,
     required this.paires,
+    this.cotes = const <String, double>{},
   });
 
   final String dateIso;
@@ -97,6 +109,17 @@ class DescripteurCourseEmpreinte {
   final Map<String, double> probabilites;
   final Map<String, double> scoresBruts;
   final Map<String, PaireEmpreinte> paires;
+
+  /// ★★ G.70 — les cotes authentiques de T₀ (`cotes_t0`), par numéro de
+  ///    partant. Vide quand la capture n'a livré aucune cote exploitable
+  ///    (PC-21 : illisible ≠ absente — une cote illisible est simplement
+  ///    ABSENTE de cette table, elle n'est jamais remplacée par une valeur
+  ///    inventée).
+  ///
+  /// ⚠️ Valeur par défaut vide : les descripteurs qui ne portent pas de
+  ///    cotes restent constructibles, et leur canonisation est alors
+  ///    IDENTIQUE à celle d'avant G.70 (segment `|cotes=` vide).
+  final Map<String, double> cotes;
 }
 
 /// Écrit un flottant de façon CANONIQUE.
@@ -145,6 +168,16 @@ String _canoniser(DescripteurCourseEmpreinte c) {
     b.write('$e:${_flottant(p.h)}/${p.y};');
   }
 
+  // ★★ G.70 — ANOMALIE 7 (D7-A) : les cotes qui servent à estimer γ.
+  //    Le segment est TOUJOURS écrit, même vide : « pas de cotes » est une
+  //    information, et elle doit distinguer son empreinte de celle d'une
+  //    course qui en porte.
+  final List<String> numerosCotes = c.cotes.keys.toList()..sort();
+  b.write('|cotes=');
+  for (final String n in numerosCotes) {
+    b.write('$n:${_flottant(c.cotes[n]!)};');
+  }
+
   return b.toString();
 }
 
@@ -163,7 +196,12 @@ String empreinteCorpusCanonique(List<DescripteurCourseEmpreinte> courses) {
     for (final DescripteurCourseEmpreinte c in courses) _canoniser(c),
   ]..sort();
   final StringBuffer matiere = StringBuffer();
-  matiere.write('v1|n=${courses.length}|');
+  // ⚠️ `v2` depuis G.70 : la matière canonique porte en plus le segment
+  //    `|cotes=`. Une empreinte produite par la version v1 ne doit JAMAIS
+  //    pouvoir être comparée à une empreinte v2 : le préfixe de version
+  //    rend ce mélange impossible par construction (deux matières
+  //    différentes → deux SHA-256 différents).
+  matiere.write('v2|n=${courses.length}|');
   for (final String c in canoniques) {
     matiere.write(c);
     matiere.write('\n');

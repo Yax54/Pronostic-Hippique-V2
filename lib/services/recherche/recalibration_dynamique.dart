@@ -641,6 +641,8 @@ class ObjetCalibrationDate {
     required this.dateRupture,
     this.plattSurBetaPublie = true,
     this.ecartApresCandidat,
+    this.gammaReestime = false,
+    this.gammaCourses = 0,
   });
 
   /// Version du schéma de sérialisation. Une version inconnue est REFUSÉE à la
@@ -708,6 +710,26 @@ class ObjetCalibrationDate {
   /// Date de rupture chronologique effectivement utilisée.
   final DateTime? dateRupture;
 
+  /// ★★ G.70 — ANOMALIE 7 (D7-A) : PROVENANCE DE γ.
+  ///
+  /// `true` : γ a été RÉESTIMÉ sur les cotes authentiques de T₀ de la période
+  ///          d'ajustement, par `ajusterGammaPmu()` — au moins
+  ///          [gammaCourses] courses portaient des cotes admissibles.
+  /// `false` : γ est la valeur LIVRÉE `kGammaPmuInitial` (1,018, arbitrage D2).
+  ///          Ce n'est JAMAIS présenté comme une réestimation : c'est la
+  ///          décision validée R-4.6, et c'est ce booléen qui la rend
+  ///          mesurable dans un objet PERSISTÉ.
+  ///
+  /// ⚠️ Ambiguïté impossible : γ estimé par coïncidence à 1,018 porte
+  ///    `gammaReestime = true` ET `gammaCourses > 0` ; le repli porte
+  ///    `gammaReestime = false` ET `gammaCourses = 0`.
+  final bool gammaReestime;
+
+  /// ★★ G.70 — le nombre de COURSES d'ajustement qui ont effectivement porté
+  ///    des cotes admissibles et dont γ a été estimé. Zéro ⇒ repli sur la
+  ///    valeur livrée.
+  final int gammaCourses;
+
   bool get estReestimee => origine == kOrigineCalibrationReestimee;
   /// La calibration est PÉRIMÉE si les pondérations courantes ne sont plus
   /// celles sous lesquelles elle a été mesurée. Cette propriété est la
@@ -744,6 +766,13 @@ class ObjetCalibrationDate {
         //   des sauvegardes existantes est une protection, pas une commodité.
         'plattSurBetaPublie': plattSurBetaPublie,
         'ecartApresCandidat': ecartApresCandidat?.toJson(),
+        // ★★ G.70 — deux champs AJOUTÉS, optionnels à la relecture : un blob
+        //   persisté avant G.70 reste lisible et garde ses valeurs par défaut
+        //   (repli déclaré, zéro course). Aucun changement de
+        //   `kVersionSchemaCalibration` : la compatibilité des sauvegardes
+        //   existantes reste une protection.
+        'gammaReestime': gammaReestime,
+        'gammaCourses': gammaCourses,
       };
 
   /// Reconstruit l'objet. Rend `null` si le schéma est inconnu, si un champ
@@ -805,6 +834,17 @@ class ObjetCalibrationDate {
           ? brut['plattSurBetaPublie'] as bool
           : origine == kOrigineCalibrationInitiale,
       ecartApresCandidat: _ecartDepuisJson(brut['ecartApresCandidat']),
+      // ★★ G.70 — POINT DE VIGILANCE, MÊME RÈGLE QUE G.66 CI-DESSUS : UN
+      //   CHAMP ABSENT NE CERTIFIE RIEN. Un blob antérieur à G.70 n'a pas ces
+      //   clés, et γ y était `kGammaPmuInitial` par construction — donc
+      //   `gammaReestime: false` est ici l'EXACTE VÉRITÉ, pas une
+      //   approximation : aucun objet persisté avant G.70 n'a jamais estimé γ.
+      gammaReestime: brut['gammaReestime'] is bool
+          ? brut['gammaReestime'] as bool
+          : false,
+      gammaCourses: brut['gammaCourses'] is num
+          ? (brut['gammaCourses'] as num).toInt()
+          : 0,
     );
   }
 
@@ -854,7 +894,37 @@ class CourseCalibrable {
     this.scoresBruts = const <String, double>{},
     this.paires = const <String, PaireCalibration>{},
     this.nbPartants = 0,
+    this.cotes = const <String, double>{},
   });
+
+  /// ★★ G.70 — ANOMALIE 7 (D7-A) : LES COTES AUTHENTIQUES, TELLES QUE
+  ///     CAPTURÉES À T₀ (`cotes_t0` de l'instantané).
+  ///
+  /// ── LE DÉFAUT QUE CE CHAMP FERME ─────────────────────────────────────────
+  /// `ajusterGammaPmu()` existait depuis le §8.1 et n'avait **AUCUN**
+  /// consommateur de production (`grep` mesuré : une seule occurrence hors
+  /// définition, et c'était un test). `recalibrer()` écrivait en dur
+  /// `const double gamma = kGammaPmuInitial` (1,018) avec le commentaire
+  /// « les cotes ne sont pas portées par CourseCalibrable ». Or l'arbitrage D2
+  /// prescrit : « γ mesuré : 1,018 (X1), 1,075 (X0). Valeur initiale 1,018,
+  /// **ré-estimée avec β** ». γ n'était donc jamais réestimé.
+  ///
+  /// ── CE QUI EST EMPLOYÉ ────────────────────────────────────────────────────
+  /// `cotes` porte `numéro → multiplicateur BRUT du Simple Gagnant`, tels que
+  /// CONSERVÉS à T₀ (jamais un dividende d'après-course, jamais une cote
+  /// recalculée). `ajusterGammaPmu` est RÉUTILISÉ tel quel — il ajuste déjà
+  /// `Σ_c [γ·x_w − log Σⱼ exp(γ·x_j)]` sur `xᵢ = log(1/coteᵢ)`.
+  ///
+  /// ⚠️ VIDE (`{}`) ⇒ γ n'est **PAS** estimable : la course est ÉCARTÉE de
+  ///    l'estimation de γ (jamais complétée par une cote inventée). Si aucune
+  ///    course ne porte de cotes admissibles, `recalibrer()` REFUSE avec
+  ///    `gammaNonEstimable` — motif qui existait déjà dans l'enum et n'était
+  ///    jamais employé.
+  ///
+  /// ⚠️ Le champ est ADDITIF à valeur par défaut vide : toutes les fixtures
+  ///    existantes compilent sans retouche, et un corpus sans cotes garde
+  ///    exactement le comportement d'avant.
+  final Map<String, double> cotes;
 
   /// Date de la course. Sert à la séparation chronologique, et à rien d'autre.
   final DateTime date;
@@ -1221,11 +1291,99 @@ ResultatRecalibration recalibrer({
     );
   }
 
-  // γ : les cotes ne sont pas portées par [CourseCalibrable] — la référence
-  //     PMU est ajustée par [ajusterGammaPmu], appelée séparément par le
-  //     consommateur qui dispose des cotes. Ici, γ garde sa valeur LIVRÉE et
-  //     c'est DÉCLARÉ, jamais présenté comme réestimé.
-  const double gamma = kGammaPmuInitial;
+  // ── ★★ G.70 — ANOMALIE 7 (D7-A) : γ EST RÉESTIMÉ, PLUS « LIVRÉ » ────────
+  //
+  //  ── LE DÉFAUT QUE CE BLOC FERME, ET IL ÉTAIT MESURÉ ────────────────────
+  //  `ajusterGammaPmu()` (l. 558) existait depuis le §8.1 et n'avait AUCUN
+  //  consommateur de production : `grep` rendait une seule occurrence hors
+  //  définition, et c'était un test (`recalibration_dynamique_test.dart`
+  //  R-4.5). Cette ligne écrivait `const double gamma = kGammaPmuInitial`
+  //  avec le commentaire « les cotes ne sont pas portées par
+  //  CourseCalibrable ». `MotifRefusRecalibration.gammaNonEstimable` existait
+  //  dans l'enum et n'était JAMAIS employé.
+  //  Or l'arbitrage D2 prescrit : « γ mesuré : 1,018 (X1), 1,075 (X0).
+  //  Valeur initiale 1,018, RÉ-ESTIMÉE AVEC β. »
+  //
+  //  ── CE QUI EST FAIT, SANS FORMULE NOUVELLE ──────────────────────────────
+  //  `cotes` porte désormais les cotes AUTHENTIQUES capturées à T₀
+  //  (`cotes_t0` de l'instantané, multiplicateur BRUT du Simple Gagnant).
+  //  `ajusterGammaPmu` est RÉUTILISÉ tel quel : il travaille sur
+  //  `xᵢ = log(1/coteᵢ)` et sa vraisemblance est déjà
+  //  `Σ_c [γ·x_w − log Σⱼ exp(γ·x_j)]`, la même famille exponentielle que β
+  //  mais un paramètre DISTINCT — on ne les confond jamais.
+  //
+  //  ── REPLI DÉCLARÉ, JAMAIS SILENCIEUX (décision validée R-4.6) ────────────
+  //  Une course sans cotes admissibles est ÉCARTÉE de l'estimation (aucune
+  //  cote n'est inventée, aucune n'est remplacée). Si aucune course
+  //  d'ajustement ne porte de cotes exploitables, `ajusterGammaPmu` n'est pas
+  //  appelé et γ reste la valeur LIVRÉE `kGammaPmuInitial` (1,018) — c'est la
+  //  décision R-4.6 déjà validée : « γ reste la valeur LIVRÉE tant que les
+  //  cotes ne sont pas fournies (jamais présenté comme réestimé) ».
+  //  Le repli est PUBLIÉ, donc jamais silencieux : `gammaReestime` (false) et
+  //  `gammaCourses` (0) sont écrits dans l'objet de calibration persisté et
+  //  relus tels quels. Aucun consommateur ne peut confondre une γ réestimée
+  //  et une γ livrée.
+  //  Pourquoi ce n'est pas le défaut que G.66 a fermé pour Platt : γ est une
+  //  échelle de MARCHÉ, β une échelle de SCORE ; les deux paramètres sont
+  //  disjoints. Refuser la recalibration faute de cotes tuerait la
+  //  réestimation de β et de Platt sur un corpus qui ne porte aujourd'hui
+  //  aucune cote, sans rien protéger.
+  final List<(List<double>, int)> coursesGamma = <(List<double>, int)>[];
+  for (final CourseCalibrable c in ajustement) {
+    if (c.cotes.length < 2) {
+      continue;
+    }
+    //   Ordre STABLE et reproductible : mêmes clés triées que pour β. Le rang
+    //   du gagnant est cherché dans CET ordre, jamais dans l'ordre d'une Map.
+    final List<String> cles = c.cotes.keys.toList()..sort();
+    final List<double> s = <double>[];
+    int w = -1;
+    bool admissible = true;
+    for (int i = 0; i < cles.length; i++) {
+      final double v = c.cotes[cles[i]]!;
+      //   Une cote non finie ou ≤ 0 rend le logarithme indéterminé : la course
+      //   entière est écartée. On ne « répare » pas une cote.
+      if (!v.isFinite || v <= 0.0) {
+        admissible = false;
+        break;
+      }
+      s.add(v);
+      if (cles[i] == c.gagnant) w = s.length - 1;
+    }
+    if (!admissible || s.length < 2 || w < 0) {
+      continue;
+    }
+    coursesGamma.add((s, w));
+  }
+
+  // ── ⚠️ INDISPONIBILITÉ DES COTES : CE QUI EST DÉCIDÉ, ET CE QUI EST DIT ──
+  //
+  //  DÉCISION VALIDÉE (elle EST déjà écrite dans le projet, ce n'est pas une
+  //  décision nouvelle) : `recalibration_dynamique_test.dart` R-4.6 —
+  //  « γ reste la valeur LIVRÉE tant que les cotes ne sont pas fournies
+  //  (jamais présenté comme réestimé) ». Autrement dit :
+  //
+  //    · quand les cotes manquent, γ NE CHANGE PAS : il reste `kGammaPmuInitial`
+  //      (1,018, valeur de Fable, arbitrage D2 « valeur initiale 1,018 ») ;
+  //    · ce repli n'est JAMAIS présenté comme une réestimation : l'objet
+  //      publié porte `gammaReestime = false` et `gammaCourses = 0` ;
+  //    · AUCUNE cote n'est inventée, AUCUNE n'est remplacée, AUCUNE course
+  //      sans cotes admissibles n'entre dans l'estimation.
+  //
+  //  ⚠️ Pourquoi AILLEURS que par un refus ? Le refus `gammaNonEstimable`
+  //     existe dans l'enum, et la tentation est d'y retourner dès qu'une cote
+  //     manque. Ce serait faux pour une raison MESURABLE : γ et β ne vivent
+  //     pas sur la même échelle. γ paramètre la référence PMU
+  //     `qᵢ = (1/coteᵢ)^γ / Σⱼ (1/coteⱼ)^γ` — il ne dépend pas de β, et β̂ ne
+  //     dépend pas de γ. Refuser toute la recalibration parce que les cotes
+  //     manquent supprimerait la réestimation de β et des sept recalages
+  //     Platt sur un corpus qui, aujourd'hui, n'en porte pas encore —
+  //     c'est-à-dire partout. Le repli DÉCLARÉ conserve les deux moitiés
+  //     valides et rend l'absence mesurable dans l'objet persisté.
+  final double? gammaEstime =
+      coursesGamma.isEmpty ? null : ajusterGammaPmu(coursesGamma);
+  final bool gammaReestime = gammaEstime != null;
+  final double gamma = gammaEstime ?? kGammaPmuInitial;
 
   // ── ★★ G.66 — ANOMALIE 3 : LES `H` SONT RECALCULÉES À β̂ AVANT PLATT ──────
   //
@@ -1404,6 +1562,8 @@ ResultatRecalibration recalibrer({
       dateRupture: rupture,
       plattSurBetaPublie: plattSurBetaPublie,
       ecartApresCandidat: ecartApresCandidat,
+      gammaReestime: gammaReestime,
+      gammaCourses: coursesGamma.length,
     ),
   );
 }
