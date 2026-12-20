@@ -1,0 +1,6 @@
+Running Gradle task 'assembleRelease'...                        
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 28784 bytes (98.3% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Caught exception: Already watching path: /opt/flutter/packages/flutter_tools/gradle
+Running Gradle task 'assembleRelease'...                          326.8s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (75.7MB)
+EXIT=0

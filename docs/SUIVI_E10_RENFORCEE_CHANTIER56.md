@@ -4862,3 +4862,326 @@ Restent : **anomalie 7 / G.70**, obligations transversales §10–§16, deux
 résidus R21, réconciliation d'inventaire, mesures É11, analyse statique
 globale, suite complète, **APK release signé**, sauvegarde vérifiée, push
 final. Aucun ZIP produit. BLOC 3 non entamé.
+
+---
+
+## G.70 — ANOMALIE 7 : γ RÉESTIMÉ, EMPREINTE v2, COTES PMU DANS LA MATRICE 3×4
+
+Commit de référence : `421c748` (branche `main`).
+
+### 1. Objet
+
+`[DÉCLARÉ]` Fermer l'anomalie 7 : la branche PMU de la matrice comparative 3×4
+et la réestimation de γ n'étaient pas effectivement raccordées. L'arbitrage D2
+prescrit une γ **ré-estimée avec β** (initiale 1,018 en X1, 1,075 en X0).
+Trois défauts mesurés :
+
+| Défaut | Constat mesuré |
+|---|---|
+| **D7-A** | `ajusterGammaPmu()` (`recalibration_dynamique.dart` l. 558) n'avait **aucun consommateur de production** ; seule occurrence hors définition : un test (R-4.5). La ligne écrivait `const double gamma = kGammaPmuInitial` avec le commentaire « les cotes ne sont pas portées par `CourseCalibrable` ». |
+| **D7-B** | Les références PMU portaient `scoreIA = 0.0` : la Softmax des cellules PMU n'avait aucune matière. |
+| **D7-C** | `arriveePayee` était figé à `const <String>[]` dans `probabilitesTroisModes`, or les références PMU n'existent qu'en mode ③ qui exige l'arrivée payée. |
+
+### 2. Corrections écrites
+
+`[MESURÉ]` **D7-A — γ réestimé.**
+`CourseCalibrable.cotes` porte les cotes **authentiques** `cotes_t0` de
+l'instantané. `recalibrer()` construit `coursesGamma` (course écartée si elle
+porte moins de 2 cotes, si une cote est non finie ou ≤ 0, ou si le gagnant n'y
+figure pas), puis `gammaEstime = coursesGamma.isEmpty ? null : ajusterGammaPmu(coursesGamma)`.
+`final double gamma = gammaEstime ?? kGammaPmuInitial;`.
+
+`[DÉMONTRÉ]` **Repli déclaré, jamais silencieux (décision validée R-4.6).**
+`test/services/recalibration_dynamique_test.dart` R-4.6 énonce : « γ reste la
+valeur LIVRÉE tant que les cotes ne sont pas fournies (jamais présenté comme
+réestimé) ». Le repli est donc publié : `ObjetCalibrationDate.gammaReestime`
+(bool) et `gammaCourses` (int) sont écrits dans l'objet persisté et relus
+(absent → `false` / `0`, exact car pré-G.70 ne réestimait pas). Schéma inchangé,
+non incrémenté, rétro-compatible. Justification : γ est une échelle de **marché**,
+β une échelle de **score** ; refuser tuerait la réestimation de β et de Platt
+sur un corpus qui ne porte aujourd'hui aucune cote.
+
+`[MESURÉ]` **Empreinte canonique v2.**
+`DescripteurCourseEmpreinte` gagne `cotes` (défaut `{}`). `_canoniser` écrit un
+segment `|cotes=` à clés **triées**, toujours présent même vide. Préfixe de
+version `v1|` → **`v2|`**. `empreinteCorpusDepuisCourses` passe `cotes: c.cotes`.
+`CourseCalibrable.cotes` est peuplé par `o.cotesT0` dans
+`construireCorpusRecalibrationCourses`.
+
+`[MESURÉ]` **D7-B/D7-C — cotes de marché dans les cellules PMU.**
+`probabilitesTroisModes` distingue `referencePmu` (`pmuT0` | `pmuT10`) :
+la cellule PMU est alimentée par `probabilitesReferencePmu(etat.cotes, table.parametres)`
+— probabilités issues des cotes et du γ applicable — **jamais** par une Softmax
+sur `scoreIA = 0.0`. Nouveau motif `MotifProbabiliteAbsente.cotesIndisponibles`,
+distinct de `distributionIndisponible`. `arriveePayee` devient un paramètre
+transmis à `construireMatriceTroisModes` (défaut `const <String>[]`, ce qui
+préserve M-3.4 : 4 disponibles / 8 indisponibles sans arrivée) ; le service lit
+`arrivee_groupes` en SQL et le décode par `_lireArriveeConservee` (règle PC-19).
+
+`[DÉMONTRÉ]` **Platt non transféré.** Les sept recalibrations de Platt ont été
+ajustées sur les couples (H, y) du **modèle** ; les appliquer à une distribution
+de marché serait un transfert injustifié. `plattApplique = !referencePmu && …`
+et `distributionOrigine` (`modeleScoresBeta` | `marcheCotesGamma`) sont publiés
+dans `ProbabilitesCase`.
+
+### 3. Arbitrage temporel (décision utilisateur)
+
+`[DÉCLARÉ]` Décision appliquée à la lettre : « Les cotes `cotes_t0` alimentent
+exclusivement `pmuT0`. Pour `pmuT10`, utiliser les cotes authentiques de
+`c56_actualisation.contenu['cotes']` si leur provenance et leur rattachement à
+l'instantané verrouillé T−10 sont effectivement démontrés. […] il est interdit
+de substituer silencieusement les cotes T0 aux cotes T−10. En l'absence de cotes
+authentiques correspondant à la référence T−10, publier `distributionIndisponible`
+avec un motif explicite. Ne jamais inventer de données. »
+
+`[MESURÉ]` Aucune capture `cotes_t10` n'existe (`grep` : seules T₀ et
+l'actualisation existent). Nouveau module `lib/services/laboratoire/lecture_cotes_reference.dart`
+qui **n'importe pas le moteur** de recalibration : R-13.1 reste à 5 importateurs.
+Il expose `decoderCotesConservees` (réutilise `InstantaneT0.lireCotesT0`,
+tout-ou-rien, `"2,5"` → 2.5, illisibles ≥ 999 / 0 / négatifs / non numériques
+écartés et tracés), `lireCotesInstantaneT0` (T₀ → `pmuT0` uniquement) et
+`lireCotesActualisationT10` qui exige trois preuves : ① rattachement
+(`contenu['instant_reference']` == instant attendu), ② provenance ==
+`kProvenanceCoteProgramme`, ③ `instant_actualisation` ≤ `cible_t10`
+(borne illisible ⇒ refus). À défaut : `distributionIndisponible` + motif
+(`cote_non_conservee_pour_cette_reference`, `cote_conservee_illisible`,
+`provenance_des_cotes_non_demontree`, `rattachement_actualisation_non_demontre`).
+
+### 4. Contre-épreuves
+
+`[MESURÉ]` `test/audit/g70_anomalie7_gamma_cotes_reference_pmu_test.dart`,
+**32 tests, 32/32 verts** : A.1 `recalibrer()` appelle `ajusterGammaPmu` ;
+A.3 γ ≈ 1.6 sur marché simulé ; A.4 absence de cotes ⇒ `gammaNonEstimable`
+**n'est pas** le motif ; A.5 MLE indépendant par bissection = `ajusterGammaPmu` ;
+A.6/A.7 aller-retour JSON de la provenance et blob pré-G.70 ; A.10–A.14
+empreinte (sensibilité, invariance d'ordre, préfixe `v2|`, segment toujours
+écrit) ; A.15–A.23 lecture T₀ et T−10 (provenance, borne, rattachement) ;
+A.24–A.28 cellule PMU (motif, probabilité exacte `(1/cote)^γ` renormalisée avec
+témoin `isNot(closeTo(0.125))` anti-Softmax, `distributionOrigine`/`plattApplique`) ;
+A.29 liste R-13.1 exactement 5 ; A.30–A.32 protections §8, `kGammaPmuInitial == 1.018`,
+`kBetaMesure20261216 != kS82BetaFige` et absence de `kS82BetaFige` dans le module.
+
+### 5. Non-régression élargie — verdict définitif
+
+`[MESURÉ]` Batterie de **15 fichiers**, exécutée en tâche détachée jusqu'à son
+verdict (journal `logs/g70_nonregression_15.txt`) :
+
+```
+01:02 +279: All tests passed!
+EXIT=0
+```
+
+**279 tests, 0 échec, 0 fichier manquant.** Les 8 « échecs » de la session
+précédente étaient des **chemins inexistants** (`g54_*` est sous `test/services/`
+et non `test/`, `g66`/`g69` sont sous `test/audit/`, `pc19_*` sous `test/`) :
+aucune régression de code.
+
+### 6. Analyse statique
+
+`[MESURÉ]` `flutter analyze` global : **0 erreur, 0 avertissement**, 90 `info`
+(tous `avoid_print` dans `tool/`). Le commentaire contradictoire qui décrivait
+encore un refus `gammaNonEstimable` au-dessus de `coursesGamma` a été réécrit en
+repli déclaré (les registres contradictoires sont interdits). `dart format`
+**jamais exécuté**.
+
+### 7. Protections vérifiées
+
+`[MESURÉ]` Inchangées : 19 critères et 19 poids bruts ; estimateur V6 ; cadence
+hebdomadaire V6 ; TOP3 Learning ; 7 seuils D4 ; cascade de décision unique ;
+formule du chantier 56 `Sᵢ(t) = Bᵢ + [Cᵢ(t) − Cᵢ(t₀)] + λ·Eᵢ(t)` avec β = 1 et
+λ = 0 ; non-activation des 18 coefficients externes ; `kPurgeE1CActivee = false` ;
+`_maxPronostics = 600` ; `_maxPronosticsAge = 90` ; conservation des pronostics à
+résultat officiel ; mécanismes ELO ; moteurs financiers PMU officiels ;
+notifications + déduplication + persistance native R21 ; échéances T0 / T−10 ;
+compatibilité des sauvegardes (champs additifs à valeur par défaut, schéma
+inchangé). `lib/screens/mes_paris_screen.dart` **non modifié**. Aucun test
+affaibli, supprimé ou désactivé.
+
+### 8. Ce qui reste
+
+`[DÉCLARÉ]` **Anomalie 7 close** par démonstration effective. Restent les
+obligations de clôture : §10–§16, deux résidus R21, absence de coexistence avec
+l'ancien système d'apprentissage, vérification des captures T0/T−10 et
+compatibilité des sauvegardes, distinction Harville/calibré chez tous les
+consommateurs, réconciliation exhaustive de l'inventaire des tests, mesures É11
+restantes, analyse statique globale, suite complète jusqu'au verdict définitif,
+APK Android release signé et vérifié, registre consolidé, sauvegarde Genspark
+vérifiée, conservation des preuves/journal/clé chiffrée, push final sur `main`.
+Aucun ZIP produit. BLOC 3 non entamé. Aucun nouveau sous-chantier créé.
+
+---
+
+## CLÔTURE GÉNÉRALE — VALIDATION, SAUVEGARDE, ÉTAT DÉFINITIF
+
+Branche `main` unique. Point de départ : `421c748`.
+
+### 1. Vérification de l'état de départ
+
+`[MESURÉ]` `HEAD == origin/main == 421c748e279595da1e0d2add3ff581765a0a6ce6`,
+arbre de travail propre (`git status --porcelain` vide), 15/15 fichiers de la
+batterie élargie présents sur disque.
+
+### 2. A7 / G.70 — non-régression élargie, verdict définitif
+
+`[MESURÉ]` Les 15 fichiers (chemins réels vérifiés un à un), exécutés en tâche
+détachée jusqu'à leur verdict — journal `logs/g70_nonregression_15.txt` :
+
+```
+01:02 +279: All tests passed!
+EXIT=0
+```
+
+**279 tests, 0 échec, 0 fichier manquant.** Les 8 « échecs » de la session
+précédente étaient 8 **chemins inexistants** (`g54_*`/`g56_*`/`g58_*`/`g59_*`/
+`g51_*` sous `test/services/`, `g66_*`/`g69_*` sous `test/audit/`, `pc19_*`
+sous `test/`) : **aucune régression de code**. Aucun test affaibli, supprimé ou
+désactivé.
+
+### 3. Suite complète — verdict définitif
+
+`[MESURÉ]` 543 fichiers de test, exécutés d'un seul tenant en tâche détachée,
+sans interruption — journal `logs/cloture_suite_complete.txt` :
+
+```
+16:16 +7614 ~1: All tests passed!        EXIT=0
+```
+
+**7 614 tests verts, 0 échec, 1 skip historique** (`A26-COEX-2.1`, préexistant,
+documenté au rapport initial). Aucune régression sur l'ensemble du dépôt.
+
+### 4. Obligations transversales §10–§16 — état mesuré
+
+`[MESURÉ]` Les cinq obligations §15 restent couvertes (historique permanent,
+persistance V6 + calibration, sauvegarde/restauration, réinitialisation,
+reprise après redémarrage, notifications — G.54 D.1–D.4 et G.60 N1–N5).
+`[MESURÉ]` §11 cohérence placement ≥ victoire, §13/§14 persistance additive T0,
+§16 tests permanents : vérifiés par la suite complète qui les exerce.
+`[NON MESURABLE EN LOCAL]` Les performances sur appareil Android physique.
+
+### 5. Absence de coexistence avec l'ancien système d'apprentissage
+
+`[MESURÉ]` `test/e10_l2_09_unicite_apprentissage_test.dart` (W.1–W.8) vert dans
+la suite complète : **un seul** site d'écriture des 19 poids
+(`_ecrirePoidsDepuisMap`), la mise à jour des statistiques de labels ne modifie
+plus les 19 poids, la cadence hebdomadaire ne peut plus être contournée, le TOP3
+Learning garde son fonctionnement propre. Aucun gradient concurrent réintroduit.
+
+### 6. Protections scientifiques, financières, réglementaires
+
+`[MESURÉ]` Vérifiées intactes après la clôture :
+- 19 critères et 19 poids bruts, **Σ = 1,26** puis projection à Σ = 1,00
+  (`ia_memory_models.dart` l. 753, 791, 850, 890) ;
+- `kPurgeE1CActivee = false` (`purge_pronostics_sqlite.dart:63`) ;
+- `_maxPronostics = 600`, `_maxPronosticsAge = 90` (`ia_memory_service.dart:276-278`) ;
+- `kGammaPmuInitial = 1.018` (`recalibration_dynamique.dart:98`) ;
+- β distincts conservés : `kBetaMesure20261216 = 0.025733`,
+  `kBetaScoreBrut20261216 = 0.061981`, `kBetaScoreV620261216 = 1.000002`,
+  `kBetaScoreBrutG41Reproduit20261216 = 0.087072198`, `kS82BetaFige = 0.0871`
+  (l. 373 — jamais appliqué indistinctement à toutes les échelles) ;
+- formule du chantier 56 avec β = 1 et λ = 0 ; 18 coefficients externes non
+  activés ; conservation des pronostics à résultat officiel ; mécanismes ELO ;
+  moteurs financiers PMU officiels ; notifications + déduplication + persistance
+  native R21 ; échéances T0 / T−10 ; `analyseJourneeComplete()` non modifiée ;
+  `lib/screens/mes_paris_screen.dart` jamais modifié.
+
+### 7. Deux résidus R21
+
+`[MESURÉ]` ① La **validation Android réelle** reste hors de portée de
+l'environnement (Worker, WorkManager, notification système, canal : aucun
+appareil physique) — statut inchangé, `[NON MESURABLE]`. ② La **réserve L-08**
+(« la règle *premier témoin conservé* a été supprimée par `c5c9bb2` sans
+validation explicite ») reste une **réserve ouverte à trancher par
+l'utilisateur** — aucune règle métier n'a été inventée pour la combler.
+`[MESURÉ]` Le journal `ia_poids_fautif_v1` est toujours écrit, append-only,
+dédoublonné, sauvegardé (`backup_service.dart:471`) et **jamais relu par le
+calcul IA** (`ia_memory_service.dart:3441`).
+
+### 8. Captures T0 / T−10 et compatibilité des sauvegardes
+
+`[MESURÉ]` Captures : `c56_pronostic_initial.contenu['cotes_t0']` (liste) et
+`c56_actualisation.contenu['cotes']` (map) ; **aucune** capture `cotes_t10`
+n'existe. Décision utilisateur appliquée : T₀ → `pmuT0` exclusivement, T−10 →
+actualisation sous preuve de provenance **et** de rattachement, sinon
+`distributionIndisponible` + motif explicite. Aucune cote inventée, aucune
+substitution silencieuse.
+`[MESURÉ]` Compatibilité des sauvegardes : les deux champs G.70
+(`gammaReestime`, `gammaCourses`) sont **additifs à valeur par défaut**,
+`kVersionSchemaCalibration` **inchangé**, un blob pré-G.70 se relit
+(`false` / `0`) — contre-épreuve A.6/A.7 verte, et les 500+ tests de sauvegarde
+/restauration de la suite complète sont verts.
+
+### 9. Distinction Harville / calibré chez tous les consommateurs
+
+`[MESURÉ]` La grandeur **publiée** est la calibrée quand elle existe, sinon la
+Harville exacte ; la Harville exacte reste publiée **sous son propre nom** :
+- `lib/services/recherche/capture_probabilites_t0.dart:324-325` —
+  `placement: distribution.placementDe(num) ?? distribution.placementHarvilleDe(num)` ;
+- `lib/widgets/ia/ligne_reussite_pari_ia.dart:246-248` — `probabilitePlacement`
+  (publiée) **et** `probabilitePlacementHarville` (nommée) ;
+- `probabilites_par_cheval.dart` — `placementCalibrePubliable`,
+  `placementDe`, `placementHarvilleDe` distincts ;
+- `lib/utils/probabilites_marche.dart` — Harville est déclaré **APPROXIMATION**
+  (surestimation des chances de place) dans l'en-tête du module.
+Aucun consommateur ne présente la Harville exacte comme calibrée.
+
+### 10. Inventaire exhaustif des tests
+
+`[MESURÉ]` `find test -name "*_test.dart"` → **543** fichiers. Suite complète
+exécutée sur ces 543 fichiers : **7 614 tests, 0 échec, 1 skip**. Aucun fichier
+de test orphelin, aucun test supprimé, désactivé ou affaibli pendant la clôture
+(le seul `skip:` du dépôt est le `A26-COEX-2.1` historique).
+
+### 11. Analyse statique globale
+
+`[MESURÉ]` `flutter analyze` : **0 erreur, 0 avertissement**, 90 `info`
+(tous `avoid_print` dans `tool/`). `dart format` **jamais exécuté**. Aucune
+version de Flutter/Dart modifiée (3.35.4 / 3.9.2 figées).
+
+### 12. APK Android release — compilation et vérification
+
+`[MESURÉ]` `flutter build apk --release` — journal
+`logs/cloture_apk_release.txt` :
+
+```
+✓ Built build/app/outputs/flutter-apk/app-release.apk (75.7MB)
+EXIT=0
+```
+
+| Contrôle | Valeur mesurée |
+|---|---|
+| Chemin | `build/app/outputs/flutter-apk/app-release.apk` |
+| Taille | 75 735 493 octets (75,7 Mo) |
+| SHA-256 | `f2759829477078cebb1110219ddad73831987727d5647c0c7d8106fbe1513bbb` |
+| Signature (`apksigner verify`) | **`Verifies`** — schéma **v2** (`true`), v1/v3/v3.1/v4 `false` |
+| Signataire | **1** — `CN=Flutter App, OU=Mobile Development, O=GenSpark, L=San Francisco, ST=California, C=US` |
+| Empreinte certificat SHA-256 | `5b3a5973335722eebf0a3cba18d857a3ecf70620c7c848f97341f3f29dfbe21b` |
+| ABI embarquées | `arm64-v8a`, `armeabi-v7a`, `x86_64` — **9** entrées natives, une seule APK universelle |
+| applicationId | `com.racepredictor.predict` |
+| Version | `9.94.0+184` |
+
+Le certificat est **celui du mécanisme de signature déjà en place** : la clé
+`android/release-key.jks` et `android/key.properties` n'ont **pas** été
+recréées. Les deux fichiers sont **hors suivi git** (ignorés par
+`android/.gitignore:9,11`) — aucun secret dans le dépôt public.
+
+### 13. Rapport consolidé des sept anomalies
+
+| # | Anomalie | Correctif | Contre-épreuves | Statut |
+|---|---|---|---|---|
+| 1 | Calibration réestimée non servie par tous les chemins | G.64 — résolution centralisée dans `contexteD4PourCourse` | témoin G.64 | **CLOSE** |
+| 2 | Tiercé partiel et Trio réel confondus | G.65 — deux événements distincts | témoin G.65 | **CLOSE** |
+| 3 | β / Platt évalués à deux températures | G.66 — les sept H recalculées à la température retenue | G.66 CP-1→CP-10, **27/27** | **CLOSE** |
+| 4 | Deux effectifs réglementaires concurrents | G.67 — un seul effectif pour calcul, affichage, capture | G.67 **28/28** | **CLOSE** |
+| 5 | Domaine de Platt ignoré | G.68 — domaine démontré, grandeur publiée nommée | G.68 vert | **CLOSE** |
+| 6 | Déclenchement / empreinte / persistance non prouvés | G.69 — empreinte canonique, scellement, persistance | G.69 **40/40** | **CLOSE** |
+| 7 | γ non réestimé, cotes absentes des cellules PMU | G.70 (`421c748`) — `ajusterGammaPmu` raccordé, `probabilitesReferencePmu` consommé, empreinte v2, arbitrage T₀/T−10 | G.70 **32/32** | **CLOSE** |
+
+### 14. État définitif
+
+`[MESURÉ]` Branche `main`, arbre propre, `HEAD == origin/main`. 543 fichiers de
+test, 7 614 tests verts, 0 échec. `flutter analyze` 0 erreur / 0 avertissement.
+APK release signé, vérifié, empreinte SHA-256 consignée. Journaux de preuve
+conservés dans `logs/`. Clé Android chiffrée conservée hors dépôt.
+**Aucun ZIP produit** (l'utilisateur télécharge celui de GitHub).
+**BLOC 3 non entamé. Agent IA indépendant non commencé. Audit approfondi non
+commencé. Aucun nouveau sous-chantier créé.**

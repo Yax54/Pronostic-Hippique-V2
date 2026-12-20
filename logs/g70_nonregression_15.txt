@@ -1,0 +1,337 @@
+00:00 +0: loading /home/user/flutter_app/test/services/recalibration_dynamique_test.dart
+00:00 +0: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.1 — l'erreur-type est exactement 0,9/√n (D2)
+00:00 +1: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.2 — la comparaison est STRICTE : écart == 2 ET n'arme PAS
+00:00 +2: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.3 — juste au-dessus du seuil, le déclencheur est ARMÉ
+00:00 +3: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.4 — SENS de l'écart : prévu − observé, positif = surestimation
+00:00 +4: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-5 — déclencheur : écart prévu/observé du premier > 2 erreurs-types R-5.5 — aucune observation : null, jamais 0 (pas de calibration « parfaite » par vacance)
+00:00 +5: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.1 — l'objet INITIAL est daté, cohérent, d'origine fable
+00:00 +6: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-11.1 — les paramètres INITIAUX sont EXACTEMENT ceux de Fable
+00:00 +7: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.2 — cohérence INTERNE : un β nul ou négatif est refusé
+00:00 +8: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-2.1 — la LIAISON : l'empreinte change dès qu'UN poids change
+00:00 +9: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-2.2 — une calibration dont les poids ont changé est PÉRIMÉE
+00:00 +10: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.3 — l'objet SURVIT à un aller-retour JSON à l'identique
+00:00 +11: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-1.4 — un schéma INCONNU ou un contenu incohérent est REFUSÉ
+00:00 +12: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-1/R-2/R-11 — objet daté, cohérent, lié aux pondérations R-6.1 — le rythme MENSUEL est proposé, et son échéance se mesure
+00:00 +13: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-3 — échantillon minimal de 2 000 courses admissibles R-3.1 — la constante vaut 2 000 et gouverne le refus
+00:00 +14: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-3 — échantillon minimal de 2 000 courses admissibles R-3.2 — les courses NON admissibles ne comptent pas
+00:00 +15: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-3 — échantillon minimal de 2 000 courses admissibles R-3.3 — une seule course par partant : non admissible
+00:00 +16: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-7 — séparation chronologique ajustement / évaluation R-7.1 — une recalibration réussie sépare STRICTEMENT les périodes
+00:00 +17: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-7 — séparation chronologique ajustement / évaluation R-7.2 — l'ajustement ne VOIT PAS les courses postérieures
+00:00 +18: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.1 — 1 999 courses : refus motivé, RIEN n'est persisté, le dernier état valide reste intact
+00:00 +19: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.1 — 1 999 courses : refus motivé, RIEN n'est persisté, le dernier état valide reste intact
+00:01 +20: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-7 — séparation chronologique ajustement / évaluation R-7.4 — le découpage RÉUTILISE le module prouvé (aucune réécriture)
+00:01 +21: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +22: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +23: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +24: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +25: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +26: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +27: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +28: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +29: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +30: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +31: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +32: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +32: /home/user/flutter_app/test/services/recalibration_dynamique_test.dart: R-8/R-9/R-10 — persistance, dernier état valide, journalisation R-9.2 — CONSERVATION DU DERNIER ÉTAT VALIDE : un objet incohérent n'écrase JAMAIS l'état valide
+[Calibration] ⚠️ écriture REFUSÉE : paramètres incohérents. Le dernier état valide est conservé.
+00:01 +33: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +34: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +35: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +36: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +37: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +38: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +39: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:01 +40: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:02 +41: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: A — plancher de 2 000 courses admissibles A.2 — le plancher EST celui du module validé, pas un second chiffre inventé ici
+00:02 +42: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +43: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +44: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +45: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +46: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +47: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +48: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.1 — le corpus surconfiant ARME le déclencheur et est PERSISTÉ (prémisse du §8.4 R-4.7, non réévaluée ici)
+00:03 +49: /home/user/flutter_app/test/services/g54_declenchement_bout_en_bout_test.dart: B — les protections du raccordement B.4 — un échec de la recalibration n'altère PAS la publication
+00:04 +50: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +51: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +52: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +53: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +54: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +55: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:04 +56: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:05 +57: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:05 +58: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:05 +59: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:05 +60: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.2 — déclencheur NON armé : la réestimation est calculée, DITE, et surtout NON persistée
+00:05 +61: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: B — déclencheur statistique déjà validé B.3 — le déclencheur employé est CELUI du module validé : aucun seuil de substitution n'est introduit
+00:05 +62: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: C — persistance, relecture, provenance, empreinte C.1 — la réestimation persistée est RELUE à l'identique et porte l'empreinte des pondérations EMPLOYÉES
+00:06 +63: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: C — persistance, relecture, provenance, empreinte C.1 — la réestimation persistée est RELUE à l'identique et porte l'empreinte des pondérations EMPLOYÉES
+00:06 +64: /home/user/flutter_app/test/services/g56_mesures_e11_test.dart: E11 — coût du raccordement et absence de reconstruction inutile E11.2 [LOCAL] — N résultats successifs ⇒ UNE seule lecture du corpus
+00:06 +65: /home/user/flutter_app/test/services/g56_mesures_e11_test.dart: E11 — coût du raccordement et absence de reconstruction inutile E11.2 [LOCAL] — N résultats successifs ⇒ UNE seule lecture du corpus
+00:06 +66: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: C — persistance, relecture, provenance, empreinte C.3 — la provenance est LISIBLE dans le journal, sans ambiguïté
+00:07 +67: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: C — persistance, relecture, provenance, empreinte C.3 — la provenance est LISIBLE dans le journal, sans ambiguïté
+00:07 +68: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: C — persistance, relecture, provenance, empreinte C.3 — la provenance est LISIBLE dans le journal, sans ambiguïté
+00:07 +69: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.1 — un contenu ILLISIBLE est DIT, ni servi ni effacé, et les paramètres livrés restent seuls en vigueur
+00:08 +70: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.1 — un contenu ILLISIBLE est DIT, ni servi ni effacé, et les paramètres livrés restent seuls en vigueur
+00:08 +71: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.1 — un contenu ILLISIBLE est DIT, ni servi ni effacé, et les paramètres livrés restent seuls en vigueur
+00:08 +72: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.1 — un contenu ILLISIBLE est DIT, ni servi ni effacé, et les paramètres livrés restent seuls en vigueur
+00:08 +73: /home/user/flutter_app/test/services/g58_rattrapage_demarrage_test.dart: B — REDÉMARRAGE après interruption : la reprise est correcte B.2 — le rattrapage compte les faits DÉJÀ CONNUS séparément
+00:09 +74: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.2 — une seconde exécution NE DÉTRUIT PAS un état valide quand elle ne persiste rien
+00:09 +75: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.2 — une seconde exécution NE DÉTRUIT PAS un état valide quand elle ne persiste rien
+00:09 +76: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.2 — une seconde exécution NE DÉTRUIT PAS un état valide quand elle ne persiste rien
+00:09 +77: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.2 — une seconde exécution NE DÉTRUIT PAS un état valide quand elle ne persiste rien
+00:09 +78: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: D — conservation du dernier état valide D.2 — une seconde exécution NE DÉTRUIT PAS un état valide quand elle ne persiste rien
+00:09 +79: /home/user/flutter_app/test/services/g58_rattrapage_demarrage_test.dart: D — PUBLICATION SIMULTANÉE et rattrapage : ni concurrence ni doublon D.2 — aucun traitement CONCURRENT : une seule exécution en vol
+00:09 +80: /home/user/flutter_app/test/services/g58_rattrapage_demarrage_test.dart: D — PUBLICATION SIMULTANÉE et rattrapage : ni concurrence ni doublon D.2 — aucun traitement CONCURRENT : une seule exécution en vol
+00:10 +81: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.2 — APRÈS `executerRecalibration` : la table servie n'est PLUS celle de Fable, elle porte l'origine RÉESTIMÉE
+00:10 +82: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.2 — APRÈS `executerRecalibration` : la table servie n'est PLUS celle de Fable, elle porte l'origine RÉESTIMÉE
+00:10 +83: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.2 — APRÈS `executerRecalibration` : la table servie n'est PLUS celle de Fable, elle porte l'origine RÉESTIMÉE
+00:10 +84: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.2 — APRÈS `executerRecalibration` : la table servie n'est PLUS celle de Fable, elle porte l'origine RÉESTIMÉE
+00:10 +85: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.2 — APRÈS `executerRecalibration` : la table servie n'est PLUS celle de Fable, elle porte l'origine RÉESTIMÉE
+00:11 +86: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3 — APRÈS : le CONTEXTE D4 effectivement remis à la cascade porte la table réestimée
+00:12 +86: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-A — DURÉE de la recalibration complète E11.A1 [LOCAL] — 2 400 courses : durée mesurée, β réellement estimé
+[E11.A1][LOCAL] recalibration 2 400 courses : 3 passes = [231, 136, 65] ms, MÉDIANE = 136 ms, β estimé = 0.006198 (livré = 0.0871)
+00:12 +87: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3 — APRÈS : le CONTEXTE D4 effectivement remis à la cascade porte la table réestimée
+00:12 +88: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-A — DURÉE de la recalibration complète E11.A2 [LOCAL] — la part du temps prise par `ajusterBetaSoftmax`
+[E11.A2][LOCAL] ajusterBetaSoftmax sur 2400 courses : 2 ms (2474 µs), β = 0.095922 (échelle absolue, β₀ livré = 0.0871)
+00:12 +89: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration réestimée est servie ET consommée
+00:12 +89: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-A — DURÉE de la recalibration complète E11.A3 [LOCAL] — même corpus, même sous-ensemble ⇒ MÊME β
+[E11.A3][LOCAL] CONTRÔLE D'ÉCHELLE : β recalibration complète = 0.006198 ; β ajusteur rejoué sur 1200 courses (nbCoursesAjustement = 1200) = 0.006198
+00:12 +90: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration réestimée est servie ET consommée
+00:12 +90: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-B — CPU consommé par le traitement E11.B1 [LOCAL] — temps processeur de la recalibration
+[E11.B1][LOCAL] opération synchrone isolée : 46 ms ; RSS courant = 217.7 Mo, RSS maximal = 247.5 Mo
+00:12 +91: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration réestimée est servie ET consommée
+00:12 +91: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-C — MÉMOIRE et STOCKAGE de l'objet de calibration E11.C1 [LOCAL] — taille sérialisée réelle du blob `ia_calibration_v1`
+[E11.C1][LOCAL] blob ia_calibration_v1 = 1594 octets (16 clés) ; taille des 2 clés persistées ≈ 3.1 Ko (objet + journal) ; gzip = 700 octets
+[E11.C1][LOCAL] enregistrer() = 11120 µs (écriture SharedPreferences mockée)
+[E11.C1][LOCAL] restaurer() = 436 µs
+00:12 +92: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration réestimée est servie ET consommée
+00:13 +92: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-D — SQLITE : taille effective du fichier et croissance E11.D1 [LOCAL] — taille du fichier et croissance par paliers réels
+[E11.D1][LOCAL] fichier à l'ouverture = 468.0 Ko
+[E11.D1][LOCAL] 200 upsertElo (16 lignes) : 212 ms → 468.0 Ko (+0 o) — sous le seuil de page
+[E11.D1][LOCAL] palier 1 : +500 performances en 81 ms → 752.0 Ko (+290816 o)
+[E11.D1][LOCAL] palier 2 : +500 performances en 71 ms → 1036.0 Ko (+290816 o)
+[E11.D1][LOCAL] palier 3 : +500 performances en 69 ms → 1304.0 Ko (+274432 o)
+[E11.D1][LOCAL] palier 4 : +500 performances en 67 ms → 1588.0 Ko (+290816 o)
+[E11.D1][LOCAL] TOTAL 2000 performances : 294 ms ; fichier 468.0 Ko → 1588.0 Ko (+1146880 o)
+[E11.D1][LOCAL] PROJECTION (n'est PAS une mesure) : ≈ 573 octets/performance ; 100 000 performances ≈ 54.7 Mo
+00:13 +93: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3b — CONTRE-ÉPREUVE : pondérations CONCORDANTES ⇒ la calibration réestimée est servie ET consommée
+00:13 +94: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-E — COÛT des calculs probabilistes par course E11.E1 [LOCAL] — `probabilitesDecisionnelles` sur une course réelle
+[E11.E1][LOCAL] probabilitesDecisionnelles, 16 partants : 4517.7 µs/course (200 répétitions) ; PROJECTION (n'est PAS une mesure) : 100 courses ≈ 451.8 ms
+00:14 +95: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3c — CONTRE-ÉPREUVE : pondérations DIFFÉRENTES ⇒ la calibration est déclarée PÉRIMÉE et REFUSÉE
+00:14 +95: /home/user/flutter_app/test/services/g59_mesures_e11_completes_test.dart: E11-E — COÛT des calculs probabilistes par course E11.E2 [LOCAL] — le coût CROÎT avec le nombre de partants
+[E11.E2][LOCAL] 8 partants = 1612.2 µs ; 20 partants = 5213.0 µs
+00:14 +96: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.3c — CONTRE-ÉPREUVE : pondérations DIFFÉRENTES ⇒ la calibration est déclarée PÉRIMÉE et REFUSÉE
+00:15 +97: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.4 — le magasin EFFECTIF de production est inerte avant préparation, puis disponible : pas d'entrée/sortie déguisée
+00:15 +98: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: E — la réestimation est RÉELLEMENT servie en aval E.5 — le raccordement de production est bien dans `deciderOuLire`, et il n'écrase pas un magasin fourni par l'appelant
+00:15 +99: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: F — gardes structurelles F.1 — le service ne réimplémente AUCUNE formule et ne touche NI V6, NI les 19 poids, NI le TOP3 Learning
+00:15 +100: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: F — gardes structurelles F.2 — aucun écran, aucun widget ne déclenche la recalibration
+00:15 +101: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: F — gardes structurelles F.3 — les protections du §8.4 sont INTACTES : plancher, origine, γ livré, schéma
+00:15 +102: /home/user/flutter_app/test/e10_g49_recalibration_raccordement_operationnel_test.dart: F — gardes structurelles F.4 — `servirTableDecisionnelle` n'a pas été doublée : une seule fonction sert la table
+00:16 +103: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: A — observes() : transcription fidèle et référence indépendante A.1 — la référence indépendante et la fonction rendent la MÊME issue sur les 8 configurations canoniques
+00:16 +104: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: A — observes() : transcription fidèle et référence indépendante A.2 — les trois conventions D3 de g45 sont EXACTEMENT celles employées : (3,2), (3,3), (4,3)
+00:16 +105: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: A — observes() : transcription fidèle et référence indépendante A.3 — le départage à scores égaux est DÉTERMINISTE (plus petite clé numérique), jamais l'ordre d'itération
+00:16 +106: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: B — places officielles et EX AEQUO B.1 — le texte de la colonne se décode en groupes
+00:16 +107: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: B — places officielles et EX AEQUO B.2 — un ex aequo au premier rang donne le MÊME rang, et le groupe suivant commence APRÈS (règle 06_jeu_analyse.py)
+00:16 +108: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: B — places officielles et EX AEQUO B.3 — une arrivée ordinaire donne un rang dense 1..n
+00:16 +109: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: C — le H des sept événements vient de probabilitesPourPari C.1 — le service n'écrit AUCUNE formule de probabilité de pari : il appelle le module du §9
+00:16 +110: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: C — le H des sept événements vient de probabilitesPourPari C.2 — le softmax est celui du module : probabilitesVictoireEchelle à β = 0,0871, somme 1
+00:16 +111: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: C — le H des sept événements vient de probabilitesPourPari C.3 — le score est `s = Σ w·note` (Σw = 1), jamais `poidsEffectifs`
+00:16 +112: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: D — le constructeur : exclusions motivées, rien de fabriqué D.1 — aucun motif d'exclusion n'est un silence : l'énumération est publiée et complète
+00:16 +113: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: D — le constructeur : exclusions motivées, rien de fabriqué D.2 — aucune donnée n'est inventée pour atteindre 2 000 courses
+00:16 +114: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: E — le lecteur enrichi reste en LECTURE SEULE E.1 — le lecteur n'écrit rien et ne connaît aucun β
+00:16 +115: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: E — le lecteur enrichi reste en LECTURE SEULE E.2 — le lecteur ne connaît NI la recalibration NI ses paramètres
+00:16 +116: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: E — le lecteur enrichi reste en LECTURE SEULE E.3 — les exclusions sont des MOTIFS nommés, publiés par comptage
+00:16 +117: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: F — le service reste hors de tout écran et de tout moteur F.1 — ni écran ni widget n'atteint le corpus ni le déclenchement
+00:16 +118: /home/user/flutter_app/test/services/g51_corpus_recalibration_test.dart: F — le service reste hors de tout écran et de tout moteur F.2 — le corpus n'est construit par AUCUN moteur de décision
+00:16 +119: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +120: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +121: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +122: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +123: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +124: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +125: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +126: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +127: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +128: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +129: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +130: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:17 +131: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:18 +132: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:18 +133: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:18 +134: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:18 +135: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:18 +136: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +137: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +138: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +139: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +140: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +141: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +141: /home/user/flutter_app/test/audit/g69_anomalie6_declenchement_empreinte_persistance_test.dart: E10 — le dernier état valide est conservé E10.1 — des paramètres INCOHÉRENTS sont refusés ET le contenu précédent survit intact
+[Calibration] ⚠️ écriture REFUSÉE : paramètres incohérents. Le dernier état valide est conservé.
+00:19 +142: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +142: /home/user/flutter_app/test/audit/g69_anomalie6_declenchement_empreinte_persistance_test.dart: E10 — le dernier état valide est conservé E10.2 — la barrière refuse l'écriture SANS lever et sans rien effacer
+[Calibration] ⚠️ écriture REFUSÉE par la barrière de génération (réinitialisation ou restauration en cours ou survenue depuis le début du calcul). Le dernier état valide est conservé.
+00:19 +143: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +143: /home/user/flutter_app/test/audit/g69_anomalie6_declenchement_empreinte_persistance_test.dart: E10 — le dernier état valide est conservé E10.3 — la JOURNALISATION refusée ne confirme rien
+[Calibration] ⚠️ journalisation REFUSÉE par la barrière de génération : aucune entrée n'est écrite.
+00:19 +144: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +145: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +145: /home/user/flutter_app/test/audit/g69_anomalie6_declenchement_empreinte_persistance_test.dart: E11 — une réinitialisation PENDANT le calcul invalide le résultat E11.2 — la barrière du magasin refuse l'écriture née avant le reset
+[Calibration] ⚠️ écriture REFUSÉE par la barrière de génération (réinitialisation ou restauration en cours ou survenue depuis le début du calcul). Le dernier état valide est conservé.
+00:19 +146: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +147: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +148: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +149: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +150: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +151: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +152: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:19 +153: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +154: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +155: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +156: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +157: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +158: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+00:20 +159: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (setUpAll)
+[G66][CP] betaHat=0.00619803284401929 (livre=0.0871) ajust=1200 eval=1200 plattSurBetaPublie=true ecartApres=0.18337858081664296 ecartApresCandidat=0.017076915299332168
+00:20 +159: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-1 — recalcul effectif des sept H à β̂ CP-1.a — β̂ ≠ β₀ : la température retenue n'est pas la livrée
+00:20 +160: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-1 — recalcul effectif des sept H à β̂ CP-1.b — les sept H diffèrent entre β̂ et β₀ sur la MÊME course
+[G66][CP-1] écarts |H(β̂)−H(β₀)| : {simple_gagnant: 0.20296822170905998, simple_place_gp: 0.35825554317656383, couple_gagnant: 0.045245139332836054, couple_place: 0.10235872662187534, tierce_critere: 0.13647830216250006, trio_reel: 0.017059787770312557, quarte_plus_critere: 0.08830882408128693}
+00:20 +161: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-1 — recalcul effectif des sept H à β̂ CP-1.c — le même écart existe sur TOUT l'ajustement, pas sur un cas
+00:20 +162: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-2 — le recalculateur est appelé avec la distribution à β̂ CP-2.a — la distribution reçue est EXACTEMENT celle de β̂
+00:20 +163: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-2 — le recalculateur est appelé avec la distribution à β̂ CP-2.b — les `y` établies sont CONSERVÉES par le recalcul
+00:20 +164: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.a — gradient NUL aux paramètres publiés, sur les paires H(β̂)
+00:20 +165: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.b — le MÊME gradient sur les paires H(β₀) est MASSIF
+[G66][CP-3] gradient maximal sur H(β₀) : 4594.241272475677
+00:20 +166: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +167: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +168: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +169: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +170: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +171: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +172: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +173: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +174: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +175: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:21 +176: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +177: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +178: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +179: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +180: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +181: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +182: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +183: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +184: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:22 +185: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +186: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +187: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +188: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +189: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +190: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +191: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +192: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +193: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +194: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +195: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +196: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +197: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:23 +198: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +199: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +200: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +201: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +202: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +203: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +204: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +205: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +206: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +207: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +208: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +209: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +210: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +211: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +212: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +213: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:24 +214: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:27 +214: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: A — LE PANNEAU EST ATTEINT DEPUIS LA FICHE COURSE A.1 `diagnostiquerDecisionD4` a désormais un appelant de PRODUCTION
+[A.1] appelants de production : [lib/widgets/ia/panneau_diagnostic_decisionnel_d4.dart ×1]
+00:27 +215: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:27 +216: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:28 +216: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: A — LE PANNEAU EST ATTEINT DEPUIS LA FICHE COURSE A.3 le panneau est RÉELLEMENT construit dans l'arbre
+[A.3] 25 textes rendus
+00:28 +217: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:28 +217: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: B — LE PANNEAU PUBLIE LES GRANDEURS RÉELLEMENT PRODUITES B.1 la probabilité et le seuil affichés sont CEUX du moteur
+[B.1] P=18.61 % seuil=35.00 % | textes=[⚖️ Diagnostic décisionnel D4, Réduire, Couplé Gagnant → À surveiller, bascule par D4, Distribution, disponible — D4 peut statuer, Arbitrage, D4 a statué : ABSTENTION motivée, abstention D4 : P_CG 18.6 % < 35.0 %, Probabilité comparée, 18.61 %, Seuil appliqué, 35.00 %, Provenance des paramètres, Origine de la table §8.4, initiale_fable, Motif de provenance, aucun magasin : table livrée de Fable, β (température Softmax), 0.0871, γ (exposant référence PMU), 1.018, Seuils D4 actifs, oui, Ces grandeurs sont RAPPORTÉES : elles ne modifient ni le type retenu, ni la mise, ni les sept seuils, ni l'apprentissage.]
+00:28 +218: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:28 +218: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: B — LE PANNEAU PUBLIE LES GRANDEURS RÉELLEMENT PRODUITES B.2 une CONFIRMATION et une ABSTENTION ne se lisent pas pareil
+[B.2] confirmée → (D4 a statué : décision CONFIRMÉE) | abstention → (D4 a statué : ABSTENTION motivée)
+00:28 +219: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:28 +219: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: C — LES TROIS ORIGINES SONT DISTINGUÉES C.1 D4 INDISPONIBLE est nommé, avec son motif
+[C.1] (D4 INDISPONIBLE — décision historique conservée)
+00:28 +220: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:28 +220: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: C — LES TROIS ORIGINES SONT DISTINGUÉES C.2 HORS PÉRIMÈTRE D4 est nommé
+[C.2] historique=Quarté+ origine=horsPerimetreD4
+00:28 +221: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +221: /home/user/flutter_app/test/e10_g45_diagnostic_d4_raccordement_test.dart: D — LA PROVENANCE DES PARAMÈTRES EST PUBLIÉE D.1 origine de table, motif, β et γ sont rendus
+[D.1] origine=initiale_fable β=0.0871 γ=1.018 motif=aucun magasin : table livrée de Fable
+00:29 +222: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +223: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +224: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +225: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +226: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:29 +227: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:31 +228: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:31 +229: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:31 +230: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +231: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +232: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +233: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +234: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +235: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +236: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +237: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +238: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +239: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +240: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +241: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +242: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +243: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +244: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +245: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +246: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +247: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +248: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +249: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +250: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +251: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +252: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +253: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +254: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +255: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +256: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +257: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +258: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:32 +259: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.c — un ajustement écrit ICI retrouve les paramètres publiés
+00:36 +260: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-3 — Platt ajusté sur les nouvelles probabilités CP-3.d — l'ajustement sur H(β₀) rend des paramètres TRÈS différents
+01:00 +261: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-4 — le candidat est évalué sur la période indépendante CP-4.a — `ecartApresCandidat` est publié et non nul
+01:00 +262: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-4 — le candidat est évalué sur la période indépendante CP-4.b — sa valeur est retrouvée par un calcul fait À LA MAIN
+[G66][CP-4] candidat : prévu=0.13374358196599884 observé=0.11666666666666667 écart=0.017076915299332168 ET=0.025980762113533156 seuil=0.05196152422706631
+01:00 +263: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-4 — le candidat est évalué sur la période indépendante CP-4.c — le candidat n'est pas le modèle courant
+01:00 +264: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-5 — `ecartApres` inchangé, déclencheur porté par lui seul CP-5.a — `ecartApres` est retrouvé par le calcul à la main
+01:00 +265: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-5 — `ecartApres` inchangé, déclencheur porté par lui seul CP-5.b — `declencheurArme` est celui de `ecartApres`, pas du candidat
+01:00 +266: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-6 — comparaison sur les mêmes observations CP-6.a — même effectif, même période, même taux observé
+01:00 +267: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-6 — comparaison sur les mêmes observations CP-6.b — la partition est bien celle de la rupture publiée
+01:00 +268: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-7 — cohérence de l'objet persisté et consommé CP-7.a — la production publie `plattSurBetaPublie` vrai et il survit au JSON
+01:01 +269: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-8 — refus motivé quand l'effectif réglementaire manque CP-8.a — `nbPartants` absent ⇒ `pairesNonRecalculables`, rien n'est persisté, l'état valide survit
+01:01 +270: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-8 — refus motivé quand l'effectif réglementaire manque CP-8.b — le même corpus AVEC effectif réussit : le refus vient bien de là
+01:01 +271: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-9 — vigilance : blob antérieur à G.66, champ absent CP-9.a — `initiale_fable` + champ absent ⇒ `true` : le β livré EST le β publié
+01:01 +272: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-9 — vigilance : blob antérieur à G.66, champ absent CP-9.b — `reestimee` + champ absent ⇒ `false`, et la table livrée est servie avec un motif NOMMÉ
+[G66][CP-9] motif de repli mesuré : calibration réestimée dont la cohérence Platt n'est pas démontrée (antérieure à G.66) : table livrée conservée
+01:01 +273: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-9 — vigilance : blob antérieur à G.66, champ absent CP-9.c — `reestimee` + champ EXPLICITE vrai (production G.66) ⇒ servie
+01:01 +274: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-9 — vigilance : blob antérieur à G.66, champ absent CP-9.d — `reestimee` + champ EXPLICITE faux ⇒ même repli nommé
+01:01 +275: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-9 — vigilance : blob antérieur à G.66, champ absent CP-9.e — la table livrée est la MÊME dans tous les cas de repli
+01:01 +276: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-10 — non-vacuité CP-10.a — SANS recalculateur, l'objet publie `false`
+01:01 +277: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-10 — non-vacuité CP-10.b — le critère de CP-3 discrimine le défaut d'un facteur mesuré
+[G66][CP-10] gradient max |H(β̂)|=5.3758109075374705e-12 contre |H(β₀)|=4594.241272475677 — rapport 854613629737990.2
+01:01 +278: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: CP-10 — non-vacuité CP-10.c — `plattSurBetaPublie` n'est pas une constante du code
+01:02 +279: /home/user/flutter_app/test/audit/g66_anomalie3_beta_platt_evaluation_test.dart: (tearDownAll)
+01:02 +279: All tests passed!
+EXIT=0
