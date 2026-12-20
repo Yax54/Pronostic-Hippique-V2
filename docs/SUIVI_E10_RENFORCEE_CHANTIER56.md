@@ -4385,3 +4385,117 @@ vrais chemins (`test/recherche/…`), rendent `00:13 +59: All tests passed!`.
 sur le plan de la preuve**. Anomalies 4, 5, 6, 7 : non commencées.
 Obligations transversales §10–§16 : non commencées. Deux résidus R21 :
 enregistrés, non vérifiés. Aucun ZIP produit. BLOC 3 non entamé.
+
+---
+
+## G.67 — ANOMALIE 4 : UN SEUL EFFECTIF RÉGLEMENTAIRE POUR LE CALCUL, L'AFFICHAGE ET LA CAPTURE
+
+### 1. Le défaut, tel qu'il a été mesuré
+
+`[MESURÉ]` Deux nombres de places payées coexistaient pour une même course.
+L'affichage en annonçait 3 (calculé sur `nbInscrits`), tandis que la
+probabilité de placement était calculée avec 2 (`nbPartants = 7` sur une
+course de 8 inscrits dont 1 non-partant). Cause : `probabilitesPourPari` ne
+recevait qu'un `nbPartants`, et tous ses appelants lui passaient
+`distribution.length` — la longueur de l'univers probabiliste — alors que le
+règlement PMU compte les **INSCRITS** (ARB-57).
+
+`[DÉCLARÉ]` **Clôture** : le correctif principal est commité à `a306d3e`.
+
+### 2. La source canonique
+
+`[MESURÉ]` `placesPayeesReglementaires({nbInscrits, nbPartantsAnalyses})`
+(`probabilites_pari_ia.dart`) est la seule écriture de la marche :
+① inscrits connus (> 0 et ≥ 4) ⇒ `placesPayeesPlaces(nbInscrits)` ;
+② inscrits inconnus ⇒ 3 si au moins 8 analysés (borne inférieure ARB-57.7) ;
+③ sinon ⇒ `null` — **indéterminé**. La règle `nbPartants >= 8 ? 3 : 2` n'est
+plus réécrite ailleurs.
+
+`[MESURÉ]` Les quatre raccordements résiduels sont corrigés dans cette session :
+
+| Emplacement | Avant | Après |
+|---|---|---|
+| `reussite_pari_complet.dart` | `final int nbPartants = distribution.length;` puis 4 appels sans `placesReglementaires` | résolution canonique unique, propagée à 4 appels et à `_grandeurPartielle`, **refus motivé** si indéterminé |
+| `service_recalibration_dynamique.dart:617` | `o.nombrePartants > 0 ? o.nombrePartants : scores.length` | `placesPayeesReglementaires(nbInscrits: null, nbPartantsAnalyses: …)` |
+| `service_recalibration_dynamique.dart:769` | `final int payes = nbPartants >= 8 ? 3 : 2;` | source canonique ; paire `simple_place_gp` **omise** si indéterminé |
+| `capture_probabilites_t0.dart:431` | reconstruction sans effectif | `placesPayeesRetenues: capture.placesPayees > 0 ? … : null` |
+
+`[MESURÉ]` **Voie B** retenue pour `_hDe` : `nbPartants` garde sa signification
+d'EFFECTIF ANALYSÉ ; les places voyagent par un paramètre additif et typé
+`placesReglementaires`. La contre-épreuve **CP-2.b de G.66** (le recalculateur
+reçoit `nbPartants == 8`) reste vraie sans être touchée.
+
+### 3. Interdiction du repli silencieux
+
+`[MESURÉ]` `probabilitesPourPari(…, placesReglementaires: null)` retombe sur
+`placesPayeesPlaces(nbPartants)`. C'est pourquoi **aucun** appelant de
+production ne passe `null` en croyant avoir résolu l'effectif :
+`reussiteCompleteDuPari` refuse de publier (motif nommé
+`effectifReglementaireIndetermine`), et `_pairesDesSeptEvenements` omet la
+paire. Le test **E.4** fige ce comportement des deux côtés.
+
+### 4. Contre-épreuves — `test/audit/g67_anomalie4_effectif_reglementaire_test.dart`
+
+`[MESURÉ]` **28/28 verts.** Neuf obligations de la consigne §2.1 :
+
+- **A.1–A.3** seuils 3→4 et 7→8 inscrits ; moins de 4 inscrits ⇒ aucun pari.
+- **B.1–B.4** les quatre grandeurs (inscrits, partants réglementaires,
+  non-partants, chevaux analysés) sont distinctes et nommées.
+- **B.3** le cas « 8 inscrits, 1 non-partant, 7 analysés » est confronté à
+  **ARB-57.1** (« le règlement compte les INSCRITS ») : 3 places, et
+  `verdictPlace(rang: 3, nbInscrits: 8, nbPartantsAnalyses: 7)` ⇒ `paye`.
+  Ce n'est pas une attente présumée correcte : c'est la règle citée du registre.
+- **B.4** fige le défaut fermé : 7 analysés, inscrits inconnus ⇒
+  `indetermine`, jamais « 2 places ».
+- **C.1–C.2** un cheval non analysé n'est pas un non-partant.
+- **D.1–D.3** non-partants réels : 7 inscrits dont 1 non-partant ⇒ 2 places ;
+  12 inscrits dont 4 non-partants ⇒ 3 places.
+- **E.1–E.4** borne inférieure ARB-57.7 ; cohérence entre les deux modules ;
+  absence de repli silencieux via `nbPartants`.
+- **F.1–F.3** identité des places entre calcul, affichage et capture ;
+  la capture relue conserve SES places.
+- **G.1–G.3** la victoire reste publiée, le placement est refusé nommément
+  (jamais un zéro inventé).
+- **H.1–H.2** 3 places ≠ 2 places : le chiffre publié change réellement.
+- **I.1–I.4** (§2.3) une capture porte SES places et les restitue telles
+  quelles ; aucune migration, aucun recalcul rétroactif, aucune donnée
+  historique artificielle.
+
+### 5. Conservation historique (§2.3)
+
+`[MESURÉ]` La clé JSON `'pl'` est conservée, relue `?? 0`, sans migration ni
+réécriture. `reussiteConserveePourSelection` restitue `capture.placesPayees`
+telle quelle : un pronostic de 5 inscrits rejoué aujourd'hui rend 2 places, pas
+celles du champ d'aujourd'hui. Une capture à `'pl': 0` reste lisible et son
+rejeu refuse le placement (motif nommé) plutôt que d'inventer.
+
+### 6. Batteries et analyse
+
+`[MESURÉ]` Analyse statique globale : **0 erreur, 0 avertissement**, 90 `info`
+préexistants (tous `avoid_print` dans `tool/`) — aucun dans les fichiers G.67.
+`dart format` jamais exécuté.
+
+`[MESURÉ]` Batteries :
+- capture T0 + affichage modules + affichage composant : **123/123** ;
+- `probabilites_pari_ia`, `raccordement_seuils_d4`, **g65**, **g66** :
+  **91/91** ;
+- `g51`, `g49`, `recalibration_dynamique`, `g59`, **g64**, `g41`,
+  `pont_probabilites_pari` : **117/117** ;
+- contre-épreuves G.67 : **28/28**.
+
+`[MESURÉ]` Régression corrigée sans affaiblissement :
+`test/e10_capture_probabilites_t0_test.dart` A.7 échouait parce que la fixture
+`course({int nb})` taisait `nombreDeclaresPartants` — donc, à 5 chevaux,
+l'effectif réglementaire était indéterminé (ARB-57.7), et `placesPayees`
+valait `0`, ce qui est le comportement CORRECT. La fixture nomme désormais
+l'effectif : les `nb` chevaux construits sont tous partants, donc il y a
+exactement `nb` inscrits déclarés — information réglementaire réellement
+connue, non une valeur choisie pour faire passer le test.
+
+### 7. Ce qui reste
+
+`[DÉCLARÉ]` **Anomalie 4 close** au sens de la consigne §2.4 : contre-épreuves
+exécutées, non-régression exécutée, consommateurs vérifiés, registre actualisé,
+commit à venir. Anomalies 5, 6, 7 : non commencées. Obligations transversales
+§10–§16 : non commencées. Deux résidus R21 : enregistrés, non vérifiés. Aucun
+ZIP produit. BLOC 3 non entamé.

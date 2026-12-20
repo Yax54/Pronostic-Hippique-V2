@@ -64,7 +64,7 @@ import 'laboratoire/lecture_cohorte_probabilites.dart'
 import 'recherche/calibration_probabilites.dart'
     show kS82BetaFige, probabilitesVictoireEchelle;
 import 'recherche/probabilites_pari_ia.dart'
-    show ProbabilitesPariIa, probabilitesPourPari;
+    show ProbabilitesPariIa, probabilitesPourPari, placesPayeesReglementaires;
 import 'recherche/recalibration_dynamique.dart'
     show
         CourseCalibrable,
@@ -471,6 +471,17 @@ enum MotifExclusionCorpus {
 
   /// Moins de deux partants : `CourseCalibrable.estExploitable` serait faux.
   effectifInsuffisant,
+
+  /// ★★ G.67 — ANOMALIE 4. L'effectif RÉGLEMENTAIRE de la course est
+  /// indéterminé : moins de 8 chevaux analysés ET inscrits inconnus, donc
+  /// aucune place payée ne peut être établie (ARB-57.7). La course est
+  /// ÉCARTÉE plutôt que d'estimer `simple_place_gp` sur un « 2 places » qui
+  /// n'est qu'une borne inférieure non démontrée.
+  ///
+  /// ⚠️ On n'écarte QUE si la course entre réellement dans un événement qui
+  ///    dépend des places : une course sans `simple_place_gp` publiable ne
+  ///    perd pas les six autres événements.
+  effectifReglementaireIndetermine,
 }
 
 /// Le corpus construit, avec ses exclusions comptées par motif.
@@ -614,7 +625,39 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
     }
     final String gagnant = premiers.first;
 
-    final int nbPartants = o.nombrePartants > 0 ? o.nombrePartants : scores.length;
+    // ★★ G.67 — ANOMALIE 4 : LA SOURCE CANONIQUE DE L'EFFECTIF RÉGLEMENTAIRE.
+    //
+    //   ⚠️ AVANT : `o.nombrePartants > 0 ? o.nombrePartants : scores.length`.
+    //      Le repli sur `scores.length` était FAUX : `scores.length` est le
+    //      nombre de chevaux ANALYSÉS, pas l'effectif réglementaire. Une
+    //      course à 8 inscrits dont 1 non-partant n'a que 7 chevaux analysés
+    //      et pourtant 3 places restent payées (ARB-57).
+    //
+    //   ⚠️ `o.nombrePartants` n'est pas davantage l'effectif réglementaire :
+    //      la lecture de cohorte le remplit avec le nombre de chevaux
+    //      conservés (`np is int ? np : notes.length`). C'est une BORNE
+    //      INFÉRIEURE des inscrits — d'où son passage en `nbPartantsAnalyses`.
+    //
+    //   Aucune résolution d'identité PMU n'est tentée ici : elle exécuterait
+    //   du SQL et lèverait sur un dépôt non ouvert (contre-épreuves g65).
+    //   On applique donc la marche ARB-57 canonique telle quelle.
+    final int nbPartantsAnalyses = o.nombrePartants > 0 ? o.nombrePartants : scores.length;
+    final int? placesReglementaires = placesPayeesReglementaires(
+      nbInscrits: null,
+      nbPartantsAnalyses: nbPartantsAnalyses,
+    );
+
+    //   La paire `simple_place_gp` dépend des places payées. Quand elles sont
+    //   indéterminées, on n'invente pas « 2 places » : la paire est OMISE,
+    //   comme l'est toute paire à `y` indéterminé. Les six autres événements
+    //   ne dépendent pas des places et restent publiés.
+    final Map<String, PaireCalibration> paires = _pairesDesSeptEvenements(
+      probs: probs,
+      scores: scores,
+      places: places,
+      nbPartants: nbPartantsAnalyses,
+      placesReglementaires: placesReglementaires,
+    );
 
     courses.add(CourseCalibrable(
       date: o.date,
@@ -624,13 +667,10 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
       // ★ G.66 — l'effectif RÉGLEMENTAIRE voyage avec la course : c'est lui qui
       //   commande les places payées et les combinatoires, donc les `H`
       //   recalculées à la température retenue (§5 de la consigne).
-      nbPartants: nbPartants,
-      paires: _pairesDesSeptEvenements(
-        probs: probs,
-        scores: scores,
-        places: places,
-        nbPartants: nbPartants,
-      ),
+      //   ★ G.67 — il est désormais la BORNE INFÉRIEURE mesurée, jamais le
+      //   repli `scores.length` déguisé en effectif.
+      nbPartants: nbPartantsAnalyses,
+      paires: paires,
     ));
   }
 
@@ -731,6 +771,10 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
   required Map<String, double> scores,
   required Map<String, int> places,
   required int nbPartants,
+  /// ★★ G.67 — ANOMALIE 4. Les places payées RÉGLEMENTAIRES, ou `null` si
+  /// l'effectif réglementaire est indéterminé. Paramètre ADDITIF et TYPÉ :
+  /// la signification de `nbPartants` (effectif analysé) est INCHANGÉE.
+  required int? placesReglementaires,
 }) {
   final Map<String, PaireCalibration> paires = <String, PaireCalibration>{};
   if (probs.length < 2 || scores.length < 2) return paires;
@@ -742,6 +786,7 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
     final String? hs = _hDe(
       probs: probs,
       nbPartants: nbPartants,
+      placesReglementaires: placesReglementaires,
       typePari: typePari!,
       numeros: numeros,
       grandeur: grandeur,
@@ -764,9 +809,15 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
   }
 
   // ── ② simple_place_gp : le 1er IA est payé au Placé ────────────────────
-  if (premierIa.length == 1) {
+  //
+  //   ★★ G.67 — la règle « 8 ⇒ 3 places, sinon 2 » n'est PLUS écrite ici :
+  //   elle venait en doublon de `placesPayeesReglementaires`. On consomme la
+  //   source canonique. Quand les places sont INDÉTERMINÉES (`null`), le `y`
+  //   est indéterminé ⇒ la paire est omise, exactement comme pour toute issue
+  //   non établie : on n'invente pas un échec.
+  if (premierIa.length == 1 && placesReglementaires != null) {
     final int? p1 = places[premierIa.first];
-    final int payes = nbPartants >= 8 ? 3 : 2;
+    final int payes = placesReglementaires;
     ajouter('simple_place_gp', 'Simple Placé', premierIa,
         p1 == null ? null : (p1 >= 1 && p1 <= payes ? 1 : 0));
   }
@@ -834,15 +885,36 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
 String? _hDe({
   required Map<String, double> probs,
   required int nbPartants,
+  /// ★★ G.67 — ANOMALIE 4 (VOIE B, arbitrée) : les places payées
+  /// réglementaires, transmises ADDITIVEMENT et TYPÉEMENT.
+  ///
+  /// ⚠️ `nbPartants` reste l'EFFECTIF ANALYSÉ — on ne lui substitue JAMAIS
+  ///    un nombre de places. C'est la condition pour que la contre-épreuve
+  ///    CP-2.b de G.66 (le recalculateur reçoit `nbPartants == 8`) demeure
+  ///    vraie sans être affaiblie.
+  ///
+  /// ⚠️ Quand les informations réglementaires sont ABSENTES (`null`), on ne
+  ///    prétend pas les résoudre à partir du seul effectif analysé pour un
+  ///    pari qui dépend des places : si `probs.length` — la seule borne
+  ///    inférieure disponible — atteint 8, la marche ARB-57.7 s'applique
+  ///    (au moins 8 inscrits ⇒ 3 places, sans ambiguïté) ; en dessous, la
+  ///    valeur rendue est `null` et l'événement sort de l'ajustement.
+  required int? placesReglementaires,
   required String typePari,
   required List<String> numeros,
   required GrandeurH grandeur,
 }) {
+  final int? places = placesReglementaires ??
+      ((probs.length >= 8) ? 3 : null);
+  //   ⚠️ Les types qui dépendent des places : sans elles, pas de chiffre.
+  final bool dependDesPlaces = typePari == 'Simple Placé';
+  if (dependDesPlaces && places == null) return null;
   final ProbabilitesPariIa r = probabilitesPourPari(
     typePari: typePari,
     numeros: numeros,
     probabilitesVictoireBrutes: probs,
     nbPartants: nbPartants,
+    placesReglementaires: places,
   );
   if (!r.exploitable) return null;
   // ⚠️ `probabiliteReussitePronostic` = convention de l'APPLICATION
@@ -930,6 +1002,16 @@ Map<String, PaireCalibration>? _recalculerLesSeptPaires({
   if (probabilites.length < 2 || scores.length < 2 || nbPartants <= 0) {
     return null;
   }
+  //   ★★ G.67 — la signature de ce rappel est celle du typedef
+  //   `RecalculateurPairesCalibrees` : elle porte `nbPartants`, qui est
+  //   l'EFFECTIF ANALYSÉ, et elle n'est PAS modifiée (CP-2.b de G.66 reste
+  //   vraie telle quelle). Les données réglementaires ne parviennent pas
+  //   jusqu'ici : on n'en invente aucune, et on applique la marche ARB-57.7
+  //   sur la seule borne inférieure honnêtement disponible.
+  final int? placesReglementaires = placesPayeesReglementaires(
+    nbInscrits: null,
+    nbPartantsAnalyses: probabilites.length,
+  );
   final Map<String, PaireCalibration> out = <String, PaireCalibration>{};
   for (final _DescriptionEvenement d in _decrireLesSeptEvenements(scores)) {
     final PaireCalibration? etablie = pairesEtablies[d.evenement];
@@ -939,6 +1021,7 @@ Map<String, PaireCalibration>? _recalculerLesSeptPaires({
     final String? hs = _hDe(
       probs: probabilites,
       nbPartants: nbPartants,
+      placesReglementaires: placesReglementaires,
       typePari: d.typePari,
       numeros: d.numeros,
       grandeur: d.grandeur,

@@ -82,6 +82,15 @@ ZtCourse course({int nb = 8}) {
     pronosticZt: const <int>[],
     partants: partants,
     dateStr: '16122026',
+    // ★★ G.67 — ANOMALIE 4. L'EFFECTIF RÉGLEMENTAIRE de cette fixture est
+    //   une information RÉELLEMENT CONNUE, pas une valeur choisie pour faire
+    //   réussir un test : les `nb` chevaux construits ici sont TOUS partants
+    //   (aucun `statut` hors course n'est posé), donc il y a exactement `nb`
+    //   inscrits déclarés — le nombre de chevaux du champ. C'était le seul
+    //   élément que la fixture taisait, et son absence rendait `placesPayees`
+    //   indéterminé dès moins de 8 chevaux (ARB-57.7), ce qui est le
+    //   comportement CORRECT du code durci.
+    nombreDeclaresPartants: nb,
   );
 }
 

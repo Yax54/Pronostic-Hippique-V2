@@ -441,6 +441,15 @@ ReussitePari? reussiteConserveePourSelection({
       couplePlace: const <String>[],
       tierce: const <String>[],
       distributionVictoire: distribution,
+      // ★★ G.67 — ANOMALIE 4. La capture CONSERVE le nombre de places payées
+      //   (`'pl'`, relu `?? 0`). On le restitue tel quel, et RIEN d'autre :
+      //   aucun recalcul rétroactif, aucune relecture de l'effectif d'aujourd'hui
+      //   pour un pronostic d'hier. Quand la capture ne porte pas la donnée
+      //   (`0`), l'effectif réglementaire reste indéterminé : `reussiteCompleteDuPari`
+      //   refusera alors de publier un chiffre de placement, ce qui est le
+      //   comportement voulu — jamais de repli silencieux sur les chevaux
+      //   analysés.
+      placesPayeesRetenues: capture.placesPayees > 0 ? capture.placesPayees : null,
     ),
     numeros: numeros,
   );

@@ -96,6 +96,18 @@ enum MotifReussiteIndisponible {
   /// dégénérée (exactement 0 ou 1) : le recalage Platt n'y est pas défini et
   /// on ne publie pas la valeur brute non recalée à sa place.
   recalageNonApplicable,
+
+  /// ★ G.67 — ANOMALIE 4. Ce pari dépend des PLACES PAYÉES (Simple Placé,
+  /// Gagnant+Placé) et l'effectif RÉGLEMENTAIRE est indéterminé : les inscrits
+  /// sont inconnus ET moins de 8 chevaux ne sont analysés (ARB-57.7).
+  ///
+  /// ⚠️ On ne publie alors AUCUNE probabilité de placement. Le repli
+  ///    silencieux sur le nombre de chevaux analysés — que `probabilitesPourPari`
+  ///    fait quand on ne lui passe pas `placesReglementaires` — présenterait
+  ///    « 2 places » comme un fait du règlement alors que c'est une simple
+  ///    borne inférieure non démontrée. La probabilité de VICTOIRE reste
+  ///    publiée par le module d'affichage (elle ne dépend d'aucune place).
+  effectifReglementaireIndetermine,
 }
 
 /// Libellé lisible d'un motif d'indisponibilité. Un motif n'est JAMAIS un vide.
@@ -111,6 +123,8 @@ String libelleMotifReussiteIndisponible(MotifReussiteIndisponible m) {
       return 'sélection impossible à évaluer';
     case MotifReussiteIndisponible.recalageNonApplicable:
       return 'probabilité brute dégénérée : recalage non applicable';
+    case MotifReussiteIndisponible.effectifReglementaireIndetermine:
+      return 'effectif réglementaire indéterminé : places payées inconnaissables';
   }
 }
 
@@ -289,6 +303,43 @@ ReussitePari reussiteCompleteDuPari({
   final int nbPartants = distribution.length;
   final bool avecOrdre = typePari == 'Tiercé Ordre';
 
+  // ── 2 bis. ★★ G.67 — L'EFFECTIF RÉGLEMENTAIRE, SOURCE CANONIQUE UNIQUE ────
+  //
+  //   ⚠️ ANOMALIE 4. `distribution.length` est la longueur de l'UNIVERS
+  //      PROBABILISTE, pas l'effectif réglementaire : le règlement PMU compte
+  //      les INSCRITS (`nombreDeclaresPartants`, ARB-57), non-partants
+  //      compris. La résolution se fait ICI, une seule fois, par la fonction
+  //      canonique — jamais en réécrivant la marche « 8 ⇒ 3, sinon 2 ».
+  //
+  //   `placesPayeesRetenues` est la valeur DÉJÀ résolue par D4 (elle vient de
+  //   `course.nombreDeclaresPartants`) ; à défaut on refait la résolution
+  //   canonique à partir de l'effectif analysé, qui n'est qu'une BORNE
+  //   INFÉRIEURE des inscrits (ARB-57.7).
+  final int? placesReglementaires = probabilites.placesPayeesRetenues ??
+      placesPayeesReglementaires(
+        nbInscrits: probabilites.nbInscritsReglementaires,
+        nbPartantsAnalyses: nbPartants,
+      );
+
+  //   Les types dont la grandeur dépend EXACTEMENT des PLACES PAYÉES — ceux
+  //   que `probabilitesPourPari` calcule avec `nbPremieres: places`. Pour eux,
+  //   un effectif réglementaire indéterminé interdit de publier un chiffre :
+  //   on ne remplace JAMAIS l'inconnue par le nombre de chevaux analysés.
+  //   (Le Couplé Placé n'en fait pas partie : son événement est « les deux
+  //   chevaux parmi les TROIS premiers », constant, indépendant de `places`.)
+  final bool dependDesPlaces =
+      typePari == 'Simple Placé' || typePari == 'Gagnant+Placé';
+  if (dependDesPlaces && placesReglementaires == null) {
+    return ReussitePari(
+      typePari: typePari,
+      numeros: selection,
+      probabilite: null,
+      definitionEvenement: definition,
+      motifIndisponibilite:
+          MotifReussiteIndisponible.effectifReglementaireIndetermine,
+    );
+  }
+
   // ── 3. La probabilité Harville EXACTE de l'événement complet ─────────────
   //
   //   ⚠️ `probabilitesPourPari` est le module du §9 : la convention de
@@ -299,6 +350,7 @@ ReussitePari reussiteCompleteDuPari({
     numeros: selection,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
     avecOrdre: avecOrdre,
   );
   if (!calcul.exploitable) {
@@ -389,6 +441,7 @@ ReussitePari reussiteCompleteDuPari({
     probabilites: probabilites,
     selection: selection,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
   return ReussitePari(
     typePari: typePari,
@@ -440,6 +493,7 @@ List<String> _selectionParDefaut(
   required ProbabilitesDecisionnelles probabilites,
   required List<String> selection,
   required int nbPartants,
+  required int? placesReglementaires,
 }) {
   final Map<String, double> distribution = probabilites.distributionVictoire;
   if (distribution.isEmpty) return (null, null);
@@ -453,6 +507,7 @@ List<String> _selectionParDefaut(
         numeros: selection,
         probabilitesVictoireBrutes: distribution,
         nbPartants: nbPartants,
+        placesReglementaires: placesReglementaires,
       );
       if (!sp.exploitable) return (null, null);
       final double? p = appliquerRecalage(
@@ -470,6 +525,7 @@ List<String> _selectionParDefaut(
         numeros: selection,
         probabilitesVictoireBrutes: distribution,
         nbPartants: nbPartants,
+        placesReglementaires: placesReglementaires,
       );
       if (!q.exploitable) return (null, null);
       final double? p = appliquerRecalage(probabilites.table,
@@ -492,6 +548,7 @@ List<String> _selectionParDefaut(
         numeros: selection,
         probabilitesVictoireBrutes: distribution,
         nbPartants: nbPartants,
+        placesReglementaires: placesReglementaires,
       );
       if (!t.exploitable) return (null, null);
       final double? p = appliquerRecalage(
