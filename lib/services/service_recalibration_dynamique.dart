@@ -112,7 +112,36 @@ class BilanRecalibration {
     required this.persistee,
     required this.journalisee,
     required this.effectifDisponible,
+    this.empreinteCorpus,
   });
+
+  /// ★★ G.69 — ANOMALIE 6 (A6-2) : L'IDENTITÉ DES DONNÉES QUI ONT SERVI.
+  ///
+  /// ⚠️ C'est l'empreinte de la LISTE EXACTE passée à `executerRecalibration`,
+  ///    calculée sur cette liste et sur elle seule. Elle n'est pas relue
+  ///    ailleurs, ni avant, ni après : elle accompagne le résultat depuis
+  ///    l'instant où les données ont été construites.
+  ///
+  /// ⚠️ `null` signifie « non renseignée » (bilan construit par un appelant
+  ///    qui n'a pas calculé d'empreinte). Cela ne signifie JAMAIS « corpus
+  ///    inchangé » : le gestionnaire de déclenchement refuse d'enregistrer une
+  ///    empreinte nulle.
+  final String? empreinteCorpus;
+
+  /// Le même bilan, porteur de l'empreinte des données réellement utilisées.
+  ///
+  /// ⚠️ Rend un NOUVEAU bilan : le bilan rendu par `executerRecalibration`
+  ///    reste tel quel pour ses appelants existants, qui n'ont pas à connaître
+  ///    cette information pour fonctionner.
+  BilanRecalibration avecEmpreinteCorpus(String empreinte) => BilanRecalibration(
+        etatRestauration: etatRestauration,
+        objetServi: objetServi,
+        resultat: resultat,
+        persistee: persistee,
+        journalisee: journalisee,
+        effectifDisponible: effectifDisponible,
+        empreinteCorpus: empreinte,
+      );
 
   /// Ce que le magasin a trouvé sur le disque au démarrage de l'opération.
   final EtatRestaurationCalibration etatRestauration;
@@ -240,7 +269,14 @@ Future<BilanRecalibration> executerRecalibration({
   final int effectif = courses.length;
 
   if (!resultat.estReussie) {
-    await magasin.journaliser(
+    // ★★ G.69 — ANOMALIE 6 : ON REND CE QUE LA JOURNALISATION A RÉELLEMENT FAIT.
+    //
+    //  ⚠️ `journalisee: true` ÉTAIT UNE AFFIRMATION NON VÉRIFIÉE. Depuis que le
+    //     magasin porte une barrière de génération (G.69/A6-5), une
+    //     journalisation peut être REFUSÉE. Continuer à rendre `true`
+    //     reviendrait à confirmer par le bilan une écriture qui n'a pas eu
+    //     lieu — exactement ce que le mandat interdit.
+    final bool journalise = await magasin.journaliser(
       decision: kDecisionRecalibrationRefusee,
       detail: '${resultat.motif?.name} : ${resultat.detail} '
           '($effectif course(s) présentée(s), '
@@ -252,7 +288,7 @@ Future<BilanRecalibration> executerRecalibration({
       objetServi: objetServi,
       resultat: resultat,
       persistee: false,
-      journalisee: true,
+      journalisee: journalise,
       effectifDisponible: effectif,
     );
   }
@@ -266,7 +302,7 @@ Future<BilanRecalibration> executerRecalibration({
   //   son seuil n'est PAS persistée : on ne remplace pas une calibration
   //   servie par une réestimation qui ne prouve rien de mieux.
   if (!objet.declencheurArme) {
-    await magasin.journaliser(
+    final bool journalise = await magasin.journaliser(
       decision: kDecisionRecalibrationNonArmee,
       detail: 'réestimation calculée mais déclencheur NON ARMÉ : '
           'écart après = ${objet.ecartApres?.ecart.toStringAsFixed(4) ?? "n/a"}',
@@ -278,7 +314,7 @@ Future<BilanRecalibration> executerRecalibration({
       objetServi: objetServi,
       resultat: resultat,
       persistee: false,
-      journalisee: true,
+      journalisee: journalise,
       effectifDisponible: effectif,
     );
   }
@@ -292,7 +328,13 @@ Future<BilanRecalibration> executerRecalibration({
     objetServi = magasin.lire() ?? objet;
   }
 
-  await magasin.journaliser(
+  // ★★ G.69 — ANOMALIE 6 : LA JOURNALISATION NE CONFIRME QUE CE QUI A EU LIEU.
+  //
+  //  ⚠️ Le libellé « écriture acceptée » est écrit APRÈS l'écriture, et il dit
+  //     ce que `enregistrer` a RÉELLEMENT rendu. Et la journalisation rend son
+  //     propre verdict : depuis G.69/A6-5, le magasin peut la refuser (barrière
+  //     de génération), et `journalisee` doit alors valoir `false`.
+  final bool journalise = await magasin.journaliser(
     decision: kDecisionRecalibrationAcceptee,
     detail: 'β ${objet.parametres.beta.toStringAsFixed(6)}, '
         'γ ${objet.parametres.gamma.toStringAsFixed(4)}, '
@@ -306,7 +348,7 @@ Future<BilanRecalibration> executerRecalibration({
     objetServi: objetServi,
     resultat: resultat,
     persistee: ok,
-    journalisee: true,
+    journalisee: journalise,
     effectifDisponible: effectif,
   );
 }
@@ -1080,12 +1122,65 @@ Future<BilanRecalibration?> recalibrerDepuisObservationsConservees({
     statistiques: statistiques,
     theta: theta,
   );
-  return executerRecalibration(
+  // ★★ G.69 — ANOMALIE 6 (A6-2) : L'EMPREINTE EST CELLE DES DONNÉES QUI ONT
+  //     SERVI AU CALCUL, ET D'ELLES SEULES.
+  //
+  //  ── LE DÉFAUT MESURÉ QUE CE BLOC FERME ──────────────────────────────────
+  //
+  //  Avant G.69, le gestionnaire de déclenchement lisait l'empreinte du corpus
+  //  (`lireCorpus()`), PUIS lançait le calcul (`executer()`) — DEUX lectures
+  //  distinctes, séparées par le temps du calcul. Si le corpus changeait entre
+  //  les deux (une arrivée officielle corrigée, par exemple), le résultat
+  //  persisté était celui calculé sur le corpus B, tandis que l'empreinte
+  //  enregistrée était celle du corpus A. Le résultat était donc publié sous
+  //  une empreinte ÉTRANGÈRE aux données qui l'avaient produit, et une
+  //  réestimation ultérieure sur le corpus A était alors jugée « déjà
+  //  traitée » alors qu'elle n'avait jamais eu lieu.
+  //
+  //  ── CE QUI EST FAIT ICI ─────────────────────────────────────────────────
+  //
+  //  L'empreinte est calculée SUR LA LISTE `courses` QUE L'ON VIENT DE
+  //  CONSTRUIRE, et cette MÊME liste est celle passée à `executerRecalibration`.
+  //  Il n'y a plus deux lectures : il y en a une, et son empreinte accompagne
+  //  le résultat jusqu'à son appelant. `BilanRecalibration.empreinteCorpus`
+  //  publie donc l'identité EXACTE des données utilisées.
+  final String empreinte = empreinteCorpusDepuisCourses(courses);
+  final BilanRecalibration bilan = await executerRecalibration(
     courses: courses,
     ponderations: poidsV6Projetes(theta),
     magasin: magasin,
     maintenant: maintenant,
   );
+  return bilan.avecEmpreinteCorpus(empreinte);
+}
+
+/// ★★ G.69 — ANOMALIE 6 : L'EMPREINTE DU CORPUS EFFECTIVEMENT UTILISÉ.
+///
+/// ⚠️ C'est L'UNIQUE calcul d'empreinte de tout le projet. Le helper
+///    [empreinteCorpusRecalibration] — conservé pour ses appelants — passe par
+///    ici, de sorte qu'il ne peut pas exister deux définitions divergentes de
+///    « l'identité du corpus ».
+String empreinteCorpusDepuisCourses(List<CourseCalibrable> courses) {
+  //  ⚠️ Ce service est un importateur AUTORISÉ du moteur : il CONVERTIT ses
+  //     `CourseCalibrable` en descripteurs. Le module d'empreinte, lui,
+  //     n'importe pas `recalibration_dynamique.dart` — R-13.1 reste intacte
+  //     à CINQ importateurs.
+  final List<DescripteurCourseEmpreinte> descripteurs =
+      <DescripteurCourseEmpreinte>[
+    for (final CourseCalibrable c in courses)
+      DescripteurCourseEmpreinte(
+        dateIso: c.date.toIso8601String(),
+        gagnant: c.gagnant,
+        nbPartants: c.nbPartants,
+        probabilites: c.probabilites,
+        scoresBruts: c.scoresBruts,
+        paires: <String, PaireEmpreinte>{
+          for (final MapEntry<String, PaireCalibration> e in c.paires.entries)
+            e.key: PaireEmpreinte(h: e.value.h, y: e.value.y),
+        },
+      ),
+  ];
+  return empreinteCorpusCanonique(descripteurs);
 }
 
 /// Le seul fragment de [construireCorpusRecalibration] que le raccordement
@@ -1162,34 +1257,21 @@ Future<({String empreinte, int nbCourses})> empreinteCorpusRecalibration({
   //     plateformes : une empreinte persistée puis relue ailleurs pouvait
   //     différer sans qu'aucune donnée n'ait bougé.
   //
-  //  ── CE QUI EST FAIT ───────────────────────────────────────────────────
+  //  ── CE QUI EST FAIT ─────────────────────────────────────────────────
   //  Un SHA-256 hexadécimal (64 caractères, stable par contrat), calculé par
   //  `empreinteCorpusCanonique` sur des descripteurs COMPLETS : date,
   //  gagnant, effectif réglementaire, probabilités de victoire, scores
   //  bruts V6, et les sept paires (H, y). Chacune de ces grandeurs entre
   //  dans une estimation — aucune n'est décorative.
   //
-  //  ⚠️ Ce service est un importateur AUTORISÉ du moteur : il CONVERTIT ses
-  //     `CourseCalibrable` en descripteurs. Le module d'empreinte, lui,
-  //     n'importe pas `recalibration_dynamique.dart` — R-13.1 reste intacte
-  //     à CINQ importateurs.
-  final List<DescripteurCourseEmpreinte> descripteurs =
-      <DescripteurCourseEmpreinte>[
-    for (final CourseCalibrable c in courses)
-      DescripteurCourseEmpreinte(
-        dateIso: c.date.toIso8601String(),
-        gagnant: c.gagnant,
-        nbPartants: c.nbPartants,
-        probabilites: c.probabilites,
-        scoresBruts: c.scoresBruts,
-        paires: <String, PaireEmpreinte>{
-          for (final MapEntry<String, PaireCalibration> e in c.paires.entries)
-            e.key: PaireEmpreinte(h: e.value.h, y: e.value.y),
-        },
-      ),
-  ];
+  //  ⚠️ La conversion `CourseCalibrable → DescripteurCourseEmpreinte` n'est
+  //     PLUS écrite ici : elle vit dans `empreinteCorpusDepuisCourses`, qui
+  //     est l'UNIQUE définition de l'identité du corpus. Ce helper-ci se
+  //     contente de l'appeler. Deux définitions de « l'identité du corpus »
+  //     seraient exactement le défaut que G.69 ferme : l'une des deux
+  //     finirait par diverger de l'autre.
   return (
-    empreinte: empreinteCorpusCanonique(descripteurs),
+    empreinte: empreinteCorpusDepuisCourses(courses),
     nbCourses: courses.length,
   );
 }

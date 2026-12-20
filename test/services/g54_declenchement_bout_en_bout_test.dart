@@ -95,7 +95,14 @@ DeclenchementRecalibrationProduction _gestionnaire({
     executer: () async {
       espion.nbExecutions++;
       espion.journal.add('executer');
-      return resultatExecution;
+      // ★★ G.69 — ANOMALIE 6 : le contrat de `executer` n'est plus un booléen.
+      //    `resultatExecution` conserve son sens d'origine — « la recalibration
+      //    a-t-elle été calculée ET persistée » — et se traduit désormais en
+      //    `executee`, avec l'empreinte des données utilisées.
+      return ResultatExecutionRecalibration(
+        executee: resultatExecution,
+        empreinteUtilisee: 'e1',
+      );
     },
   );
 }
@@ -332,7 +339,10 @@ void main() {
         resetEnCours: () => false,
         executer: () async {
           nbFois++;
-          return true;
+          return ResultatExecutionRecalibration(
+            executee: true,
+            empreinteUtilisee: 'e$nbFois',
+          );
         },
       );
       await g.chargerEtat();

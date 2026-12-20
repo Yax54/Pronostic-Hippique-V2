@@ -2059,6 +2059,21 @@ class BackupService {
       porteEtaitOuverte: porteEtaitOuverte,
       resultat: verdict,
     );
+
+    // ★★ G.69 — ANOMALIE 6 (A6-6) : LE GESTIONNAIRE RELIT L'ÉTAT RESTAURÉ.
+    //
+    //  ⚠️ Sur un état CONFIRMÉ seulement (`integriteSaine`) : restaurer puis
+    //     recharger sur une intégrité indéterminée ferait décrire au gestionnaire
+    //     un état que le verdict vient justement de déclarer non fiable.
+    //
+    //  ⚠️ Ce rechargement ne restaure rien et n'écrit rien : il fait RELIRE au
+    //     gestionnaire ce que le stockage contient désormais. Sans lui, la
+    //     mémoire portait encore l'empreinte d'AVANT la restauration, et la
+    //     décision « faut-il réestimer ? » se prenait sur une empreinte qui
+    //     n'était plus celle du corpus restauré.
+    if (verdict.integriteSaine) {
+      await _rechargerDeclencheurApresOperation('restauration');
+    }
     return verdict;
   }
 
@@ -3449,6 +3464,77 @@ class BackupService {
     _rearmerDeclencheurT10 = rearmer;
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  ★★ G.69 — ANOMALIE 6 (A6-6) : L'ÉTAT EN MÉMOIRE DU DÉCLENCHEUR DE
+  //  RECALIBRATION APRÈS UNE RÉINITIALISATION OU UNE RESTAURATION.
+  //
+  //  ── LE DÉFAUT MESURÉ QUE CE CÂBLAGE FERME ──────────────────────────────
+  //
+  //  `DeclenchementRecalibrationProduction.rechargerEtat()` existait, était
+  //  correctement écrit — et n'avait **AUCUN APPELANT** (mesuré : zéro).
+  //
+  //  Conséquence, dans les deux sens :
+  //
+  //   · APRÈS UNE RÉINITIALISATION COMPLÈTE, la clé
+  //     `ia_recalibration_declencheur_v1` est effacée du disque (elle figure
+  //     dans `_toutesLesCles`), mais le gestionnaire gardait en MÉMOIRE ses
+  //     `clesVues` et son `empreinteCorpus`. Une publication ultérieure
+  //     concluait donc `corpusInchange` sur des clés appartenant à un état
+  //     ABOLI, et la première recalibration légitime après reset ne partait
+  //     jamais.
+  //
+  //   · APRÈS UNE RESTAURATION, la mémoire portait encore l'état d'AVANT, tandis
+  //     que le stockage portait l'état RESTAURÉ. Le gestionnaire décidait donc
+  //     sur une empreinte qui n'était plus celle du corpus restauré.
+  //
+  //  ── POURQUOI UN CALLBACK, ET NON UNE RÉFÉRENCE DIRECTE ────────────────
+  //
+  //  Même raisonnement que pour le déclencheur T−10 : ce service ne doit pas
+  //  connaître `DeclenchementRecalibrationProduction`. Le propriétaire du
+  //  gestionnaire (`main.dart`) câble une fonction, et c'est tout. Le défaut
+  //  symétrique — un callback `null` — n'AUTORISE rien de dangereux : la
+  //  barrière de génération du magasin (G.69/A6-5) et la génération de données
+  //  protègent les DONNÉES indépendamment de ce câblage.
+  //
+  //  ⚠️ Ce callback ne DÉCIDE rien, ne réécrit rien et n'invente aucun état :
+  //     il fait RELIRE au gestionnaire ce que le stockage contient réellement.
+  // ══════════════════════════════════════════════════════════════════════
+  static Future<void> Function()? _rechargerDeclencheurRecalibration;
+
+  /// Câble le rechargement de l'état du gestionnaire de déclenchement.
+  ///
+  /// Appelé UNE fois par `main.dart`. Passer `null` débranche.
+  static void cablerRechargementDeclencheurRecalibration(
+      Future<void> Function()? recharger) {
+    _rechargerDeclencheurRecalibration = recharger;
+  }
+
+  /// Vrai si le rechargement du déclencheur de recalibration est CÂBLÉ.
+  ///
+  /// ⚠️ Lecture seule, pour la MESURE : ce booléen ne dit rien de la
+  ///    protection des données, qui ne dépend pas de ce câblage.
+  static bool get declencheurRecalibrationCable =>
+      _rechargerDeclencheurRecalibration != null;
+
+  /// Exécute le rechargement, sans jamais transformer une opération réussie en
+  /// échec : un échec est TRACÉ, pas propagé.
+  Future<void> _rechargerDeclencheurApresOperation(String origine) async {
+    final Future<void> Function()? recharger =
+        _rechargerDeclencheurRecalibration;
+    if (recharger == null) return;
+    try {
+      await recharger();
+      if (kDebugMode) {
+        debugPrint('[Backup] déclencheur de recalibration : état RELU du '
+            'stockage après $origine');
+      }
+    } catch (e) {
+      debugPrint('[Backup] ⚠️ rechargement du déclencheur de recalibration '
+          'IMPOSSIBLE après $origine : $e. L\'état en mémoire peut décrire un '
+          'état aboli ; aucune protection de données n\'en dépend.');
+    }
+  }
+
   /// ★ AUD5-A02 — POSE LA GÉNÉRATION DE DONNÉES COURANTE.
   ///
   /// Écrit UNE ligne `meta` (`c56_generation_reset = <instant ISO UTC>`).
@@ -3949,6 +4035,18 @@ class BackupService {
       //   effacement qui n'a pas eu lieu.
       if (effacementEffectue) {
         await _poserGenerationDonnees();
+        // ★★ G.69 — ANOMALIE 6 (A6-6) : L'ÉTAT EN MÉMOIRE DU DÉCLENCHEUR DE
+        //    RECALIBRATION EST RENDU À CE QUE LE STOCKAGE CONTIENT — c'est-à-dire
+        //    À RIEN, la clé venant d'être effacée. Sans cela, le gestionnaire
+        //    conservait ses `clesVues` et son `empreinteCorpus` d'avant le reset,
+        //    et la première recalibration légitime après effacement ne partait
+        //    jamais (`corpusInchange` sur un corpus dont l'empreinte ne
+        //    correspondait plus à rien).
+        //
+        //    ⚠️ APRÈS `_poserGenerationDonnees()`, et non avant : la génération
+        //       est le fait acquis de l'effacement. Un rechargement antérieur
+        //       relirait un stockage en cours d'abolition.
+        await _rechargerDeclencheurApresOperation('réinitialisation complète');
       } else if (kDebugMode) {
         debugPrint('[Backup] Génération de données NON posée : le reset a été '
             'REFUSÉ, aucun effacement n\'a eu lieu — rien n\'est aboli.');

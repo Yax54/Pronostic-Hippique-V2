@@ -100,7 +100,13 @@ DeclenchementRecalibrationProduction _gestionnaire({
       if (dureeExecution != null) {
         await Future<void>.delayed(dureeExecution);
       }
-      return resultatExecution;
+      // ★★ G.69 — ANOMALIE 6 : contrat non booléen. `resultatExecution` garde
+      //    son sens d'origine (« calculée ET persistée ») et se traduit en
+      //    `executee`, avec l'empreinte des données réellement utilisées.
+      return ResultatExecutionRecalibration(
+        executee: resultatExecution,
+        empreinteUtilisee: 'e1',
+      );
     },
   );
 }
@@ -410,7 +416,10 @@ void main() {
           if (enVol > maxEnVol) maxEnVol = enVol;
           await Future<void>.delayed(const Duration(milliseconds: 30));
           enVol--;
-          return true;
+          return const ResultatExecutionRecalibration(
+            executee: true,
+            empreinteUtilisee: 'e1',
+          );
         },
       );
       await g.chargerEtat();

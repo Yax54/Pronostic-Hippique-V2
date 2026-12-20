@@ -42,7 +42,10 @@ void main() {
         persister: (_) async {},
         maintenant: () => DateTime(2026, 12, 19),
         resetEnCours: () => false,
-        executer: () async => true,
+        executer: () async => const ResultatExecutionRecalibration(
+          executee: true,
+          empreinteUtilisee: 'e',
+        ),
       );
       await g.chargerEtat();
 
@@ -82,7 +85,12 @@ void main() {
         resetEnCours: () => false,
         executer: () async {
           nbExecutions++;
-          return true;
+          // ★★ G.69 — ANOMALIE 6 : contrat non booléen. L'empreinte rendue est
+          //    celle des données réellement utilisées, comme en production.
+          return ResultatExecutionRecalibration(
+            executee: true,
+            empreinteUtilisee: 'e$nbLectures',
+          );
         },
       );
       await g.chargerEtat();
@@ -122,7 +130,10 @@ void main() {
           if (enVol > maxEnVol) maxEnVol = enVol;
           await Future<void>.delayed(const Duration(milliseconds: 20));
           enVol--;
-          return true;
+          return const ResultatExecutionRecalibration(
+            executee: true,
+            empreinteUtilisee: 'e',
+          );
         },
       );
       await g.chargerEtat();

@@ -62,9 +62,17 @@ import 'services/declenchement_recalibration_production.dart'
     show
         DeclenchementRecalibrationProduction,
         EmpreinteCorpus,
+        ResultatExecutionRecalibration,
         installerDeclenchementRecalibration,
         lireObservationsDeProduction,
         persisterEtatDeclenchement;
+// ★★ G.69 — ANOMALIE 6 : LA GÉNÉRATION DE DONNÉES DE LA RECALIBRATION.
+//   Import ADDITIF. Ce module est le seul à savoir QUELLE génération fait foi
+//   (`DataRefreshService`, `IaMemoryService`, `CoordinationRestauration`) ;
+//   `main.dart` ne nomme plus ces compteurs et se contente de passer la
+//   fonction. Il n'importe AUCUN module de recherche : R-13.1 reste intacte.
+import 'services/generation_donnees_recalibration.dart'
+    show generationDonneesRecalibration;
 import 'services/laboratoire/lecture_cohorte_probabilites.dart'
     show LectureObservationsConservees;
 import 'services/recalibration_dynamique_store.dart' show MagasinCalibration;
@@ -563,13 +571,35 @@ Future<void> _installerDeclenchementRecalibration() async {
       // La barrière est LUE À L'EXÉCUTION : une notification née avant une
       // réinitialisation ne peut pas la traverser.
       resetEnCours: () => DataRefreshService.instance.resetEnCours,
+      // ★★ G.69 — ANOMALIE 6 : LA GÉNÉRATION DE DONNÉES, LUE À L'EXÉCUTION.
+      //
+      //   `resetEnCours` est TEMPORAIRE : il retombe quand le reset se termine.
+      //   Un calcul commencé avant un reset et terminé après ne verrait donc
+      //   aucune barrière. La génération, elle, ne redescend jamais : la
+      //   comparer avant/après le calcul détecte le reset survenu PENDANT.
+      //   La liaison vit dans `generation_donnees_recalibration.dart`, qui seul
+      //   sait quels compteurs font foi — `main.dart` ne les nomme pas.
+      generation: generationDonneesRecalibration,
       // ── Le travail lourd, déjà lié ──────────────────────────────────────
       executer: () async {
         final LectureObservationsConservees lecture =
             await lireObservationsDeProduction();
-        if (!lecture.estDisponible) return false;
+        if (!lecture.estDisponible) {
+          // ⚠️ ÉCHEC TECHNIQUE, et pas « rien à faire » : le corpus n'a pas pu
+          //    être lu, donc AUCUN calcul n'a eu lieu. Les trois faits sont
+          //    rendus séparément (G.69/A6-3).
+          return const ResultatExecutionRecalibration(
+            executee: false,
+            echecTechnique: true,
+          );
+        }
         final DepotSqlite? depot = PontElo.instance.depotPourSauvegarde;
-        if (depot == null) return false;
+        if (depot == null) {
+          return const ResultatExecutionRecalibration(
+            executee: false,
+            echecTechnique: true,
+          );
+        }
         final BilanRecalibration? bilan =
             await recalibrerDepuisObservationsConservees(
           lecture: lecture,
@@ -582,13 +612,61 @@ Future<void> _installerDeclenchementRecalibration() async {
               '(effectif ${bilan.effectifDisponible}, '
               'persistée ${bilan.persistee})');
         }
-        return bilan != null && bilan.persistee;
+        if (bilan == null) {
+          // Le dépôt n'était pas ouvert : rien n'a été tenté. C'est un échec
+          // TECHNIQUE, jamais un refus scientifique.
+          return const ResultatExecutionRecalibration(
+            executee: false,
+            echecTechnique: true,
+          );
+        }
+        // ★★ G.69 — ANOMALIE 6 (A6-2) : L'EMPREINTE EST CELLE DES DONNÉES QUI
+        //    ONT SERVI AU CALCUL. `bilan.empreinteCorpus` est calculée sur la
+        //    liste exacte passée à `executerRecalibration` — pas relue ailleurs,
+        //    ni avant, ni après. C'est elle, et elle seule, que le gestionnaire
+        //    enregistrera.
+        //
+        // ★★ G.69 — ANOMALIE 6 (A6-3) : TROIS FAITS DISTINCTS.
+        //
+        //    · `persistee`     → la recalibration a été calculée ET persistée ;
+        //    · `!estReussie`   → le module validé a REFUSÉ, pour un motif de
+        //                        fond (plancher 2 000, découpage impossible,
+        //                        β non estimable…) ;
+        //    · sinon           → le calcul a abouti mais n'a RIEN persisté
+        //                        (déclencheur statistique non armé). Ce n'est
+        //                        pas une panne : le corpus a été examiné.
+        final bool refusScientifique =
+            bilan.resultat != null && !bilan.resultat!.estReussie;
+        return ResultatExecutionRecalibration(
+          executee: bilan.persistee,
+          empreinteUtilisee: bilan.empreinteCorpus,
+          refusScientifique: refusScientifique,
+          // ⚠️ Aucune branche ci-dessus ne conclut à une panne : une exception
+          //    éventuelle remonte et devient un échec technique dans le
+          //    gestionnaire, qui refusera alors d'enregistrer l'empreinte.
+          echecTechnique: false,
+        );
       },
     );
 
     await gestionnaire.chargerEtat();
     installerDeclenchementRecalibration(gestionnaire);
     _declenchementRecalibrationInstalle = true;
+
+    // ★★ G.69 — ANOMALIE 6 (A6-6) : LE GESTIONNAIRE EST RENDÚ RECHARGEABLE.
+    //
+    //   `rechargerEtat()` existait et n'avait AUCUN APPELANT. Sans ce câblage,
+    //   après une réinitialisation ou une restauration, le gestionnaire gardait
+    //   en MÉMOIRE ses `clesVues` et son `empreinteCorpus` d'avant — donc une
+    //   empreinte qui ne correspondait plus à rien, et la première recalibration
+    //   légitime ne partait jamais.
+    //
+    //   ⚠️ Ce n'est PAS un cycle de vie T−10 : le câblage est DISTINCT, et
+    //      `BackupService` ne connaît toujours pas le gestionnaire. Il reçoit une
+    //      fonction, exactement comme pour le déclencheur T−10.
+    BackupService.cablerRechargementDeclencheurRecalibration(
+      gestionnaire.rechargerEtat,
+    );
 
     // ═══════════════════════════════════════════════════════════════════════
     //  ★ G.58 — RATTRAPAGE DES RÉSULTATS OFFICIELS DÉJÀ PERSISTÉS

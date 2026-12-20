@@ -153,18 +153,87 @@ class EntreeJournalCalibration {
       '$decision, $detail)';
 }
 
+/// ★★ G.69 — ANOMALIE 6 : LA BARRIÈRE DE GÉNÉRATION, LUE **À L'ÉCRITURE**.
+///
+/// ══ LE DÉFAUT MESURÉ QUE CE TYPE FERME ═══════════════════════════════════
+///
+/// La barrière de réinitialisation/restauration n'était consultée qu'AVANT le
+/// lancement de la recalibration (`resetEnCours()` dans le gestionnaire), au
+/// moment de la notification. Or le calcul est LONG (lecture du corpus,
+/// estimation de β, ajustement des sept recalages Platt) : une
+/// réinitialisation peut s'ouvrir et se refermer **pendant** ce calcul, sans
+/// jamais être vue.
+///
+/// Conséquence mesurée : un résultat calculé sur un état ABOLI était ensuite
+/// persisté sous la clé `ia_calibration_v1` — donc une calibration effacée
+/// RÉAPPARAISSAIT, ou un état restauré était REMPLACÉ par un calcul qui lui
+/// était antérieur. C'est exactement « interdire toute publication ou
+/// persistance tardive d'un calcul appartenant à un état antérieur à la
+/// réinitialisation ».
+///
+/// ══ POURQUOI ICI, ET PAS SEULEMENT DANS LE GESTIONNAIRE ════════════════
+///
+/// Le gestionnaire de déclenchement n'est PAS le seul écrivain du magasin :
+/// `executerRecalibration()` de `service_recalibration_dynamique.dart` est
+/// appelé directement par le laboratoire et par les tests, et il écrit aussi.
+/// Placer la garde dans le seul gestionnaire laisserait donc tous les autres
+/// chemins ouverts.
+///
+/// Le magasin est l'unique point par lequel TOUTE persistance de calibration
+/// passe. Y placer la garde, et la lire au premier statement de `enregistrer()`
+/// et de `journaliser()`, c'est garantir qu'AUCUNE écriture née dans une
+/// génération antérieure ne peut aboutir — quelle que soit la porte d'entrée,
+/// et quel que soit le temps écoulé depuis le début du calcul.
+///
+/// ⚠️ Aucune exception n'est levée : un refus rend `false`, ce que les
+///    appelants savent déjà distinguer (le contrat de `enregistrer()` est
+///    « rend `true` uniquement si l'écriture a été acceptée ET relue »).
+///    Lever transformerait un refus de barrière en panne, et rendrait un refus
+///    indiscernable d'un échec technique — précisément ce que G.69 interdit.
+typedef BarriereEcritureCalibration = bool Function();
+
+/// Barrière par défaut : personne ne refuse. C'est le comportement d'un
+/// magasin construit sans barrière (aucun refus n'est inventé).
+bool _barriereInexistante() => false;
+
 /// Le magasin : persistance, restauration, journalisation de la calibration.
 ///
 /// ⚠️ Aucune horloge n'est lue pour CALCULER : `DateTime.now()` n'apparaît que
 ///    pour dater une ÉCRITURE ou une entrée de journal, jamais pour produire
 ///    une grandeur de calibration.
 class MagasinCalibration {
-  MagasinCalibration(this._prefs);
+  MagasinCalibration(this._prefs, {BarriereEcritureCalibration? ecritureRefusee})
+      : _ecritureRefusee = ecritureRefusee ?? _barriereInexistante;
 
   final SharedPreferences _prefs;
 
-  static Future<MagasinCalibration> ouvrir() async =>
-      MagasinCalibration(await SharedPreferences.getInstance());
+  /// ★★ G.69 — lue AU MOMENT RÉEL DE L'ÉCRITURE, jamais avant.
+  ///
+  /// ⚠️ C'est un PARAMÈTRE OPTIONNEL : un magasin construit sans elle se
+  ///    comporte exactement comme avant (aucun refus inventé), donc aucun
+  ///    appelant existant n'est cassé et aucune écriture légitime n'est
+  ///    retenue par accident.
+  final BarriereEcritureCalibration _ecritureRefusee;
+
+  /// Vrai si la barrière refuse une écriture À CET INSTANT.
+  ///
+  /// ⚠️ Méthode et non champ : la valeur peut changer entre deux appels, et
+  ///    c'est justement la lecture TARDIVE qui protège.
+  bool get ecritureRefusee {
+    try {
+      return _ecritureRefusee();
+    } catch (_) {
+      // Une barrière qui lèverait ne doit pas transformer un refus en panne ni
+      // une écriture interdite en écriture permise : on REFUSE.
+      return true;
+    }
+  }
+
+  static Future<MagasinCalibration> ouvrir({
+    BarriereEcritureCalibration? ecritureRefusee,
+  }) async =>
+      MagasinCalibration(await SharedPreferences.getInstance(),
+          ecritureRefusee: ecritureRefusee);
 
   // ── RESTAURATION ─────────────────────────────────────────────────────────
 
@@ -220,6 +289,25 @@ class MagasinCalibration {
   ///    valide — reste intact sur le disque. On n'écrase jamais un état valide
   ///    par un état qu'on n'a pas su valider.
   Future<bool> enregistrer(ObjetCalibrationDate objet) async {
+    // ★★ G.69 — ANOMALIE 6 : PREMIER STATEMENT, ET SANS `await` AVANT.
+    //
+    //  ⚠️ L'ORDRE EST DÉCISIF. Un `await` placé avant cette ligne rouvrirait la
+    //     fenêtre que la barrière vient fermer : entre le contrôle et
+    //     l'écriture, une réinitialisation pourrait s'ouvrir. La lecture est
+    //     donc la PREMIÈRE instruction, sur un chemin strictement synchrone.
+    //
+    //  ⚠️ On refuse AVANT même de regarder la cohérence : un objet incohérent
+    //     n'est pas le sujet ici, et refuser pour cause de barrière est un
+    //     diagnostic distinct de « objet incohérent ».
+    if (ecritureRefusee) {
+      if (kDebugMode) {
+        debugPrint('[Calibration] ⚠️ écriture REFUSÉE par la barrière de '
+            'génération (réinitialisation ou restauration en cours ou '
+            'survenue depuis le début du calcul). Le dernier état valide est '
+            'conservé.');
+      }
+      return false;
+    }
     if (!objet.parametres.estCoherent) {
       if (kDebugMode) {
         debugPrint('[Calibration] ⚠️ écriture REFUSÉE : paramètres '
@@ -287,6 +375,25 @@ class MagasinCalibration {
     String? origine,
     DateTime? dateMesureObjet,
   }) async {
+    // ★★ G.69 — ANOMALIE 6 : LA JOURNALISATION EST AUSSI UNE ÉCRITURE.
+    //
+    //  ⚠️ Le journal de calibration (`ia_calibration_journal_v1`) est effacé par
+    //     la réinitialisation complète (il figure dans `_toutesLesCles`). Y
+    //     écrire depuis une génération abolie ferait donc RÉAPPARAÎTRE une clé
+    //     effacée, et surtout : laisserait une trace présentant comme « décidée »
+    //     une écriture qui a précisément été refusée. C'est le second défaut que
+    //     le mandat nomme : « la journalisation ne doit pas confirmer une
+    //     écriture qui a été refusée ».
+    //
+    //  ⚠️ Rend `false` plutôt que de lever : le contrat existant est déjà
+    //     « rend `true` si l'écriture a été acceptée et relue ».
+    if (ecritureRefusee) {
+      if (kDebugMode) {
+        debugPrint('[Calibration] ⚠️ journalisation REFUSÉE par la barrière de '
+            'génération : aucune entrée n\'est écrite.');
+      }
+      return false;
+    }
     final EntreeJournalCalibration entree = EntreeJournalCalibration(
       date: date ?? DateTime.now(),
       decision: decision,

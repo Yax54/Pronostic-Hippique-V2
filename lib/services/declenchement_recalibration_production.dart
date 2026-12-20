@@ -146,6 +146,22 @@ enum IssueDeclenchementRecalibration {
   ///    ou échec technique » : brûler l'empreinte sur une panne rendrait le
   ///    corpus définitivement « déjà traité » alors que rien n'a été calculé.
   echecTechnique,
+
+  /// ★★ G.69 — ANOMALIE 6 : L'EXÉCUTION A ÉTÉ INTERROMPUE OU EST DEVENUE
+  /// INVALIDE.
+  ///
+  /// Le calcul a bien eu lieu, mais la génération de données a CHANGÉ pendant
+  /// qu'il s'exécutait (réinitialisation ou restauration). Son résultat
+  /// appartient donc à un état ABOLI.
+  ///
+  /// ⚠️ Ni l'empreinte ni les clés ne sont enregistrées : l'état persisté a
+  ///    lui-même été effacé ou remplacé, et réenregistrer quoi que ce soit
+  ///    depuis cette génération réintroduirait l'état aboli.
+  ///
+  /// ⚠️ À distinguer de [echecTechnique] : ici le travail a abouti, c'est son
+  ///    RÉSULTAT qui n'a plus de valeur. Les deux interdisent également
+  ///    d'enregistrer l'empreinte, mais le diagnostic n'est pas le même.
+  executionInvalidee,
 }
 
 /// ★★ G.69 — ANOMALIE 6 : CE QUE LE TRAVAIL LOURD A RÉELLEMENT FAIT.
@@ -263,6 +279,7 @@ class DeclenchementRecalibrationProduction {
     required this.maintenant,
     required this.resetEnCours,
     required this.executer,
+    this.generation,
   });
 
   /// Lit le corpus et rend son empreinte, ou `null` si la lecture est
@@ -280,8 +297,41 @@ class DeclenchementRecalibrationProduction {
   final bool Function() resetEnCours;
 
   /// Le travail lourd, déjà lié à ses paramètres par le propriétaire légitime.
-  /// Rend `true` si la recalibration a été exécutée, `false` sinon.
-  final Future<bool> Function() executer;
+  ///
+  /// ★★ G.69 — ANOMALIE 6 : LE CONTRAT N'EST PLUS UN BOOLÉEN.
+  ///
+  /// Un `bool` ne savait dire que « fait » ou « pas fait ». Il rendait donc
+  /// RIGOUREUSEMENT INDISCERNABLES trois situations que le mandat exige de
+  /// distinguer : une recalibration calculée et persistée, un refus
+  /// SCIENTIFIQUE motivé par le module validé, et une panne technique.
+  ///
+  ///  ⚠️ Cette confusion n'était pas seulement un défaut de diagnostic : elle
+  ///     avait une conséquence DIRECTE. L'empreinte du corpus était enregistrée
+  ///     dans TOUS les cas, y compris après une panne. Le corpus était donc
+  ///     déclaré « déjà traité » alors que rien n'avait été calculé, et aucune
+  ///     reprise n'était plus possible — précisément ce que le mandat interdit.
+  final Future<ResultatExecutionRecalibration> Function() executer;
+
+  /// ★★ G.69 — ANOMALIE 6 : LA GÉNÉRATION DE DONNÉES, LUE À L'EXÉCUTION.
+  ///
+  /// Un identifiant OPAQUE de l'état des données. Deux lectures différentes
+  /// signalent qu'une réinitialisation ou une restauration est survenue entre
+  /// les deux — donc que tout résultat calculé avant appartient à un état aboli.
+  ///
+  ///  ⚠️ `null` (crochet absent) signifie « aucune génération observable » :
+  ///     le gestionnaire se comporte alors exactement comme avant G.69, ce qui
+  ///     laisse tous les appelants existants — et les tests — intacts.
+  final String Function()? generation;
+
+  String? _lireGeneration() {
+    final String Function()? g = generation;
+    if (g == null) return null;
+    try {
+      return g();
+    } catch (_) {
+      return null;
+    }
+  }
 
   Set<String> _clesVues = <String>{};
   String? _empreinteCorpus;
@@ -361,14 +411,42 @@ class DeclenchementRecalibrationProduction {
 
     // ② Dédoublonnage par construction (`Set`) : L0 et L1 publient la MÊME
     //    course, elle ne compte qu'une fois.
-    final Set<String> nouvelles = <String>{
-      for (final String c in _enAttenteDeTraitement)
-        if (!_clesVues.contains(c)) c,
-    };
+    //
+    //  ★★ G.69 — ANOMALIE 6 (A6-4) : `_clesVues` N'EST PLUS UN FILTRE D'ARRÊT.
+    //
+    //  ── LE DÉFAUT MESURÉ QUE CE CHANGEMENT FERME ───────────────────────────
+    //
+    //  La version précédente calculait :
+    //      nouvelles = { c ∈ enAttente : c ∉ clesVues }
+    //  et, si `nouvelles` était VIDE, sortait immédiatement en rendant
+    //  `corpusInchange` — SANS MÊME LIRE LE CORPUS.
+    //
+    //  Or un résultat officiel peut être CORRIGÉ après coup (arrivée
+    //  rectifiée, disqualification, rapport de contrôle modifié). La course
+    //  porte alors la MÊME clé que celle déjà vue, et pourtant le corpus qui
+    //  fonde la recalibration a CHANGÉ. Le gestionnaire concluait « rien de
+    //  neuf » et ne relançait jamais la réestimation : exactement « ne pas
+    //  confondre un résultat déjà traité avec un résultat officiellement
+    //  corrigé ».
+    //
+    //  ── CE QUI EST FAIT À LA PLACE ───────────────────────────────────────
+    //
+    //  La déduplication des notifications L0/L1 identiques reste entière, et
+    //  elle n'a jamais dépendu de ce filtre : c'est le `Set` de
+    //  `_enAttenteDeTraitement` qui la porte (deux publications de la même
+    //  course ⇒ une seule entrée). Le seul juge de « faut-il réestimer ? »
+    //  reste l'EMPREINTE, comparée à celle du dernier run effectif.
+    //
+    //  On lit donc TOUJOURS le corpus, et on ne s'arrête que sur une empreinte
+    //  égale. Une correction officielle produit une empreinte différente ⇒ une
+    //  réestimation a lieu ; deux notifications L0/L1 identiques ne changent pas
+    //  le corpus ⇒ aucune réestimation supplémentaire.
+    final Set<String> nouvelles = <String>{..._enAttenteDeTraitement};
     _enAttenteDeTraitement.clear();
 
     if (nouvelles.isEmpty) {
-      // Rien de neuf : on relâche et on s'arrête. Aucun verrou laissé derrière.
+      // Rien n'a été publié du tout : il n'y a rien à examiner. Aucun verrou
+      // laissé derrière.
       _enCours = false;
       _servirDemandeDifferee();
       return IssueDeclenchementRecalibration.corpusInchange;
@@ -401,9 +479,16 @@ class DeclenchementRecalibrationProduction {
     try {
       return await _travailler(nouvelles);
     } catch (_) {
-      // ⑦ Un échec de la recalibration n'a AUCUN effet sur l'écriture
-      //    officielle : elle est déjà confirmée quand ce module est appelé.
-      return IssueDeclenchementRecalibration.corpusInchange;
+      // ★★ G.69 — ANOMALIE 6 (A6-3) : UNE EXCEPTION EST UN ÉCHEC TECHNIQUE.
+      //
+      //  ⚠️ La version précédente rendait `corpusInchange`, c'est-à-dire
+      //     EXACTEMENT ce que rend un « corpus déjà traité ». Un échec
+      //     technique était donc présenté comme une absence de changement, et
+      //     — pire — l'empreinte avait déjà été brûlée avant l'exception.
+      //
+      //  ⚠️ L'écriture officielle reste intacte : elle est confirmée avant que
+      //     ce module soit appelé, et rien ici ne lève vers elle (§⑦).
+      return IssueDeclenchementRecalibration.echecTechnique;
     } finally {
       _enCours = false;
       _servirDemandeDifferee();
@@ -420,6 +505,13 @@ class DeclenchementRecalibrationProduction {
 
   Future<IssueDeclenchementRecalibration> _travailler(
       Set<String> nouvelles) async {
+    // ★★ G.69 — ANOMALIE 6 (A6-2/A6-5) : LA GÉNÉRATION EST RELEVÉE AVANT TOUT.
+    //
+    //  ⚠️ Elle l'est AVANT la lecture du corpus, donc avant le calcul. Toute
+    //     différence constatée plus tard signifie qu'un état a été aboli
+    //     pendant le travail.
+    final String? generationAvant = _lireGeneration();
+
     final EmpreinteCorpus? corpus = await lireCorpus();
     if (corpus == null) {
       return IssueDeclenchementRecalibration.depotIndisponible;
@@ -432,17 +524,85 @@ class DeclenchementRecalibrationProduction {
       return IssueDeclenchementRecalibration.corpusInchange;
     }
 
-    final bool executee = await executer();
+    // ⚠️ Le travail lourd rend désormais TROIS faits distincts.
+    final ResultatExecutionRecalibration resultat = await executer();
+
+    // ★★ G.69 — ANOMALIE 6 (A6-5) : LA GÉNÉRATION A-T-ELLE CHANGÉ PENDANT LE
+    //     CALCUL ?
+    //
+    //  ⚠️ Si oui, le résultat appartient à un état ABOLI : ni l'empreinte ni
+    //     les clés ne doivent être enregistrées, sous peine de réintroduire
+    //     dans l'état persisté ce qu'une réinitialisation vient d'effacer, ou
+    //     d'écraser un état restauré par un calcul qui lui est antérieur.
+    //
+    //  ⚠️ La barrière du magasin (G.69/A6-5) a déjà refusé l'écriture de la
+    //     calibration elle-même. Ce contrôle-ci protège l'état du DÉCLENCHEUR,
+    //     qui est une autre clé et n'est pas couvert par le magasin.
+    if (generationAvant != null && _lireGeneration() != generationAvant) {
+      return IssueDeclenchementRecalibration.executionInvalidee;
+    }
+
+    // ★★ G.69 — ANOMALIE 6 (A6-3) : TROIS FAITS, TROIS SUITES.
+    //
+    //  ── LE DÉFAUT MESURÉ QUE CE BLOC FERME ───────────────────────────────────
+    //
+    //  La version précédente écrivait `_empreinteCorpus = corpus.empreinte`
+    //  DANS TOUS LES CAS, avant même de savoir si le travail avait abouti. Une
+    //  panne technique — dépôt indisponible, exception — « brûlait » donc
+    //  l'empreinte : le corpus était déclaré déjà traité alors que rien n'avait
+    //  été calculé, et la prochaine publication concluait `corpusInchange`.
+    //
+    //  ⚠️ L'EMPREINTE ENREGISTRÉE N'EST PAS `corpus.empreinte`.
+    //
+    //  `corpus.empreinte` est l'empreinte lue AVANT le calcul. Le calcul a pu
+    //  travailler sur un corpus DIFFÉRENT (le dépôt a pu changer entre les deux
+    //  lectures). `resultat.empreinteUtilisee` est l'empreinte des données
+    //  réellement employées, rendue par le travail lui-même. C'est donc ELLE,
+    //  et elle seule, qui peut être enregistrée — sans quoi le résultat serait
+    //  publié sous une empreinte étrangère aux données qui l'ont produit.
+    //
+    //  ⚠️ Et si elle est absente alors que le travail a conclu, on n'enregistre
+    //  RIEN : enregistrer l'empreinte d'un autre instantané serait précisément
+    //  le défaut que A6-2 interdit.
+    final String? empreinteReelle = resultat.empreinteUtilisee;
+
+    if (resultat.echecTechnique) {
+      // Rien n'a été fait. On refuse la clé — ce qui garantit qu'une
+      // publication ultérieure pourra reprendre — mais l'empreinte reste
+      // celle du dernier run EFFECTIF.
+      _clesVues.addAll(nouvelles);
+      await _bornerEtPersister();
+      return IssueDeclenchementRecalibration.echecTechnique;
+    }
 
     _clesVues.addAll(nouvelles);
-    _empreinteCorpus = corpus.empreinte;
-    _dateDernierRun = maintenant().toIso8601String();
-    if (executee) _nbExecutions++;
+
+    if (resultat.executee || resultat.refusScientifique) {
+      // Le travail a ABOUTI (calcul persisté, ou refus motivé par le module
+      // validé). Dans les deux cas, le corpus a été examiné : l'empreinte des
+      // données réellement examinées devient la référence.
+      if (empreinteReelle != null) {
+        _empreinteCorpus = empreinteReelle;
+      }
+      _dateDernierRun = maintenant().toIso8601String();
+      if (resultat.executee) _nbExecutions++;
+    }
+    // ⚠️ Sinon : le travail s'est terminé sans conclure (ni exécuté, ni refus
+    //    motivé, ni panne déclarée). On n'enregistre AUCUNE empreinte, sinon
+    //    une absence de conclusion passerait pour un corpus traité.
+
     await _bornerEtPersister();
 
-    return executee
-        ? IssueDeclenchementRecalibration.executee
-        : IssueDeclenchementRecalibration.corpusInchange;
+    if (resultat.executee) {
+      return IssueDeclenchementRecalibration.executee;
+    }
+    if (resultat.refusScientifique) {
+      return IssueDeclenchementRecalibration.refusScientifique;
+    }
+    if (resultat.echecTechnique) {
+      return IssueDeclenchementRecalibration.echecTechnique;
+    }
+    return IssueDeclenchementRecalibration.corpusInchange;
   }
 
   Future<void> _bornerEtPersister() async {

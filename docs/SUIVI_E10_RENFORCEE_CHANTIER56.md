@@ -4610,3 +4610,255 @@ exécutées, non-régression exécutée, consommateurs vérifiés, registre actu
 commit. Anomalies 6 et 7 : non commencées. Obligations transversales §10–§16 :
 non commencées. Deux résidus R21 : enregistrés. Aucun ZIP produit. BLOC 3 non
 entamé. Aucun test affaibli.
+
+---
+
+## G.69 — ANOMALIE 6 : INSTANTANÉ, GÉNÉRATION ET PERSISTANCE DE LA RECALIBRATION
+
+### 1. Les six défauts, nommés
+
+`[DÉCLARÉ]` L'anomalie 6 regroupait six défauts distincts, tous situés sur la
+chaîne `résultat officiel → déclencheur → calcul → persistance` :
+
+| # | défaut | conséquence |
+|---|---|---|
+| A6-1 | empreinte du corpus incomplète et non déterministe | deux corpus différents pouvaient produire la même empreinte |
+| A6-2 | aucune maîtrise de l'instantané | un résultat pouvait être persisté sous une empreinte étrangère |
+| A6-3 | refus scientifique et échec technique indiscernables | l'empreinte était « brûlée » sur tous les chemins, la reprise devenait impossible |
+| A6-4 | `_clesVues` masquait les corrections officielles | une course déjà vue ne déclenchait plus jamais rien, même si son résultat avait changé |
+| A6-5 | aucune barrière de génération à l'écriture | un calcul né avant une réinitialisation pouvait réintroduire une calibration effacée |
+| A6-6 | `rechargerEtat()` sans appelant | l'état en mémoire du gestionnaire ne correspondait plus à l'état restauré |
+
+### 2. A6-1 — l'empreinte canonique (livrée au commit `c2ef712`)
+
+`[DÉCLARÉ]` `lib/services/recherche/empreinte_corpus_recalibration.dart` calcule
+un **SHA-256** sur une représentation canonique, préfixée `v1|n=N|`, où les
+courses sont triées et les clés de dictionnaires ordonnées. Elle couvre :
+date ISO, gagnant, nombre de partants, probabilités, scores bruts, et les
+paires `(h, y)` de chaque critère.
+
+`[DÉCLARÉ]` **R-13.1 reste intact** : le module n'importe **aucun** moteur de
+recherche. Le test E.2 de `test/e10_g45_diagnostic_d4_raccordement_test.dart`
+— qui vérifie la liste **exacte** des 5 importateurs de
+`recalibration_dynamique.dart` — reste vert.
+
+### 3. A6-2 — cohérence de l'instantané
+
+`[DÉMONTRÉ]` Le défaut : l'empreinte était lue **avant** l'exécution, sur une
+liste de courses distincte de celle réellement passée au calcul.
+
+`[DÉCLARÉ]` Le correctif tient en une phrase : **une seule définition de
+l'empreinte, appliquée à la liste effectivement consommée.**
+
+- `empreinteCorpusDepuisCourses(List<CourseCalibrable>)` est désormais la
+  **définition unique** (`lib/services/service_recalibration_dynamique.dart`).
+- `recalibrerDepuisObservationsConservees` calcule l'empreinte sur `courses`
+  — la **même** liste que celle transmise à `executerRecalibration`.
+- `BilanRecalibration.empreinteCorpus` (nouveau champ, nullable) porte cette
+  empreinte, avec `avecEmpreinteCorpus(String)` pour la propagation.
+- `empreinteCorpusRecalibration(...)` (signature publique inchangée) se
+  contente de **déléguer** — plus de seconde définition divergente.
+- Le gestionnaire (`declenchement_recalibration_production.dart`) n'écrit que
+  `resultat.empreinteUtilisee` ; il **n'écrit jamais** `corpus.empreinte`
+  lue avant le calcul.
+
+`[MESURÉ]` Preuve E4.1 : avec une empreinte lue `'lue-avant-calcul'` et une
+empreinte réellement utilisée `'e-utilisee'`, l'état persisté contient
+`'e-utilisee'`. Preuve E4.2 : si `empreinteUtilisee` est `null`, **rien**
+n'est enregistré — la cohérence n'est pas « réparée » par défaut.
+
+### 4. A6-3 — les quatre faits distincts
+
+`[DÉCLARÉ]` `ResultatExecutionRecalibration` (introduit au commit `c2ef712`,
+**jamais consommé jusqu'ici**) est maintenant raccordé de bout en bout :
+`main.dart` → gestionnaire.
+
+Quatre issues, quatre noms, aucun chevauchement :
+
+| issue | `IssueDeclenchementRecalibration` | empreinte enregistrée ? |
+|---|---|---|
+| recalibration exécutée et validée | `executee` | **oui** |
+| refus scientifique légitime | `refusScientifique` | **oui** (le corpus a été traité) |
+| échec technique | `echecTechnique` | **non — jamais** |
+| exécution interrompue/invalidée | `executionInvalidee` | **non** |
+
+`[DÉCLARÉ]` L'enum gagne la valeur **`executionInvalidee`**, documentée.
+
+`[DÉMONTRÉ]` Trois corrections de comportement :
+- `_executerEtLiberer` : une exception devient `echecTechnique` (elle valait
+  auparavant `corpusInchange` — une panne se déguisait en « rien à faire ») ;
+- l'empreinte n'est enregistrée que si `executee || refusScientifique` ;
+- `_dateDernierRun` et `_nbExecutions` ne progressent que dans ces deux cas.
+
+`[MESURÉ]` Preuve E9.1 : après un `echecTechnique`, `empreinteCorpus` reste
+`null` et une **seconde** publication déclenche bien un nouveau calcul — la
+reprise est réelle. Preuve E8.1 : après un refus scientifique, l'empreinte
+**est** enregistrée. Preuve E8.2 : les deux issues sont distinctes et le
+gestionnaire ne les confond pas.
+
+### 5. A6-4 — `_clesVues` ne masque plus les corrections
+
+`[DÉMONTRÉ]` Le défaut : `traiter()` filtrait les clés par `_clesVues` ; quand
+`nouvelles` était vide, il retournait `corpusInchange` **sans relire le
+corpus**. Un résultat officiel corrigé passait donc inaperçu.
+
+`[DÉCLARÉ]` Correctif : `_clesVues` conserve son rôle de **suivi des clés**
+(plafonné à `kMaxClesDeclenchementConservees = 400`), mais **ne conditionne
+plus la lecture**. Le corpus est **toujours** relu ; c'est
+**l'empreinte seule** qui décide.
+
+`[DÉMONTRÉ]` Les quatre exigences simultanées du mandat sont satisfaites :
+- déduplication L0/L1 → **E6.1** (une seule exécution pour deux publications) ;
+- détection des corrections ultérieures → **E7.1** (même clé, corpus changé ⇒
+  réestimation) ;
+- aucune recalibration redondante → **E7.2** (même clé, corpus inchangé ⇒
+  `corpusInchange`) ;
+- cadence scientifique respectée → inchangée, aucun second mécanisme ajouté.
+
+`[MESURÉ]` Preuve E7.3 : la lecture du corpus a bien lieu **même** quand la
+course est déjà connue.
+
+### 6. A6-5 — la barrière de génération, au moment de l'écriture
+
+`[DÉCLARÉ]` Nouveau type de barrière dans
+`lib/services/recalibration_dynamique_store.dart` :
+
+    typedef BarriereEcritureCalibration = bool Function();
+
+`MagasinCalibration` accepte `ecritureRefusee` (paramètre nommé optionnel) et
+expose `bool get ecritureRefusee`, qui **échoue fermé** (une exception de la
+barrière ⇒ écriture refusée). La barrière est lue au **premier statement** de
+`enregistrer()` et de `journaliser()`, **avant tout `await`** — c'est ce qui la
+rend effective « au moment réel de l'écriture » et non avant le calcul.
+
+`[DÉCLARÉ]` `lib/services/generation_donnees_recalibration.dart` (nouveau)
+compose les **trois** générations monotones déjà existantes :
+
+    '$generationRefresh:$generationMemoire:$generationRestauration'
+    DataRefreshService.instance.generationCache
+    IaMemoryService.instance.generationCache
+    CoordinationRestauration.instance.generationPeriode
+
+`[DÉCLARÉ]` Aucun module de recherche n'y est importé — **R-13.1 intact**
+(preuve statique E13.2).
+
+`[DÉCLARÉ]` Côté gestionnaire, `executer` devient
+`Future<ResultatExecutionRecalibration> Function()` et un crochet optionnel
+`generation` est lu **avant** et **après** le calcul. S'il a changé, le
+résultat est `executionInvalidee` : ni empreinte, ni clés, ni compteurs.
+
+`[DÉMONTRÉ]` `journalisee` n'est plus un mensonge : les trois appels à
+`magasin.journaliser(...)` capturent la valeur réellement retournée et la
+placent dans `BilanRecalibration.journalisee` (elle valait `true` en dur).
+**Preuve E10.3** : barrière fermée ⇒ `journaliser()` rend `false` et le
+journal reste vide.
+
+`[MESURÉ]` Preuves : E10.2 (barrière fermée ⇒ refus **sans** altérer l'état
+valide), E11.1 (génération changée pendant le calcul ⇒ `executionInvalidee`),
+E11.2 (le magasin refuse l'écriture née avant le reset), E12.1 (idem pour une
+restauration).
+
+### 7. A6-6 — `rechargerEtat()` raccordée
+
+`[DÉCLARÉ]` `rechargerEtat()` n'avait **aucun appelant** : l'état en mémoire
+survivait à une restauration.
+
+`[DÉCLARÉ]` Nouveau câblage dans `lib/services/backup_service.dart` :
+
+    BackupService.cablerRechargementDeclencheurRecalibration(gestionnaire.rechargerEtat)
+    BackupService.declencheurRecalibrationCable   // getter de vérification
+    BackupService._rechargerDeclencheurApresOperation(origine)
+
+Il **réutilise exactement** le motif déjà validé du déclencheur T−10
+(`cablerCycleDeVieDeclencheurT10` / `declencheurTCable`). Les deux appels
+sont posés :
+- dans `reinitialiserComplet()`, à l'intérieur de `if (effacementEffectue)` ;
+- dans `restaurerDepuisContenu()`, lorsque `verdict.integriteSaine`.
+
+`[MESURÉ]` Preuve E12.2 : après écriture directe dans le stockage,
+`rechargerEtat()` reconstruit l'état depuis **le stockage**, pas depuis la
+mémoire. Preuve E12.3 : après rechargement, la **même** course relance une
+recalibration légitime — aucune ancienne empreinte ni ancienne clé ne bloque.
+Preuve E12.4 : `rechargerEtat()` **adopte** l'état restauré. Preuve E12.5 :
+un corpus restauré déjà traité ne relance rien à tort.
+
+### 8. Les douze contre-épreuves comportementales
+
+`[DÉCLARÉ]` `test/audit/g69_anomalie6_declenchement_empreinte_persistance_test.dart`
+(1 313 lignes, 14 groupes, **40 tests**). Chaque test **exécute** le
+comportement et observe son effet — ce qui a été écrit, ce qui n'a **pas** été
+écrit, ce qui a été relu.
+
+| groupe | comportement exigé | preuves |
+|---|---|---|
+| E1 | déterminisme de l'empreinte | 3 |
+| E2 | sensibilité aux modifications pertinentes | 2 |
+| E3 | non-confusion (flottants, identité, séparateurs) | 4 |
+| E4 | instantané ↔ résultat ↔ empreinte | 3 |
+| E5 | concurrence (`maxEnVol == 1`) | 1 |
+| E6 | déduplication L0/L1 | 1 |
+| E7 | correction d'un résultat officiel déjà traité | 3 |
+| E8 | refus scientifique | 2 |
+| E9 | échec technique et reprise | 3 |
+| E10 | dernier état valide conservé + barrière | 3 |
+| E11 | réinitialisation pendant un calcul | 2 |
+| E12 | restauration pendant un calcul + état du gestionnaire | 5 |
+| E13 | raccordements de production réellement présents | 5 |
+| E14 | génération comparée avant/après le calcul | 3 |
+
+`[MESURÉ]` **`00:07 +40: All tests passed!`** — 40 verts, 0 échec, première
+exécution après mise en compilabilité du fichier.
+
+`[DÉMONTRÉ]` Points saillants des contre-épreuves :
+- **E3.1** — un écart de `1e-9` sur une probabilité est **vu** : la
+  représentation canonique (`toStringAsFixed(12)`) ne l'écrase pas ;
+- **E3.2** — `NaN`, `+∞`, `−∞` restent **distinguables** et ne deviennent pas
+  silencieusement un nombre (`'nan'`, `'inf'`, `'-inf'`) ;
+- **E3.3** — déplacer une grandeur d'une course à l'autre **change**
+  l'empreinte : l'identité des courses ne peut pas s'aplatir ;
+- **E3.4** — deux séparateurs ne peuvent pas se confondre par concaténation ;
+- **E13.5** — la barrière du magasin est bien lue au **premier** statement de
+  l'écriture (preuve statique sur le fichier livré) ;
+- **E14.3** — la génération de **production** est stable hors reset : le
+  garde-fou n'invalide rien en fonctionnement normal.
+
+### 9. Adaptation de `g54`, `g56`, `g58` — sans affaiblissement
+
+`[DÉCLARÉ]` Les trois fichiers ne portaient qu'une **adaptation de contrat** :
+leurs fermetures `executer` retournent désormais un
+`ResultatExecutionRecalibration`. **Aucune assertion n'a été retirée ni
+affaiblie.** `g56` continue de compter les lectures (E11.2) et `g54` de compter
+les exécutions (B.5).
+
+`[MESURÉ]` Non-régression ciblée, 8 fichiers (g54, g56, g58, g51, g45, g49,
+`recalibration_dynamique_test`, g69) : **`+164: All tests passed!`**
+
+`[MESURÉ]` Non-régression élargie, **14 fichiers** (capture/backup/restauration,
+`a7_36`, `a7_38`, `v5_backup_restore`, `a4_lot2_restauration_reset`,
+`l2_e5_arb55_reset`, `l2_e5_arb55_restauration`, `ia_archive_backup`,
+g64, g65, g66, g67, g68, **g69**) : **`01:17 +231: All tests passed!`**
+
+`[DÉCLARÉ]` Un premier lancement de cette batterie a rapporté 5 échecs : ils
+provenaient **exclusivement** de noms de fichiers erronés de ma part
+(`g64_anomalie1_calibration_reestimee_servie_test.dart` au lieu de
+`g64_anomalie1_calibration_servie_tous_chemins_test.dart`, idem g65, g66, g67,
+`ai_archive_backup` au lieu de `ia_archive_backup`). Ces 5 entrées étaient des
+**échecs de chargement** (`Does not exist`), **aucune** régression de code.
+Relancée avec les chemins exacts, la batterie est intégralement verte.
+
+### 10. Analyse statique
+
+`[MESURÉ]` `flutter analyze` global : **0 erreur, 0 avertissement**, 90 `info`
+préexistants (tous `avoid_print` dans `tool/`). Aucun `info` dans les fichiers
+touchés par G.69. `dart format` **jamais exécuté**.
+
+### 11. Ce qui reste
+
+`[DÉCLARÉ]` **Anomalie 6 close** après démonstration effective : les douze
+comportements sont prouvés par exécution, les raccordements de production sont
+prouvés statiquement sur les fichiers livrés, `g54`/`g56`/`g58` sont adaptés
+sans affaiblissement, la non-régression passe, le registre est actualisé.
+Restent : **anomalie 7 / G.70**, obligations transversales §10–§16, deux
+résidus R21, réconciliation d'inventaire, mesures É11, analyse statique
+globale, suite complète, **APK release signé**, sauvegarde vérifiée, push
+final. Aucun ZIP produit. BLOC 3 non entamé.
