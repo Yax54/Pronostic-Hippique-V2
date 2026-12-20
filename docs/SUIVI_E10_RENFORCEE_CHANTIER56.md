@@ -4499,3 +4499,114 @@ exécutées, non-régression exécutée, consommateurs vérifiés, registre actu
 commit à venir. Anomalies 5, 6, 7 : non commencées. Obligations transversales
 §10–§16 : non commencées. Deux résidus R21 : enregistrés, non vérifiés. Aucun
 ZIP produit. BLOC 3 non entamé.
+
+---
+
+## G.68 — ANOMALIE 5 : LE DOMAINE DE VALIDITÉ DU RECALAGE PLATT
+
+### 1. Le problème, scientifiquement
+
+`[DÉMONTRÉ]` Dans un modèle où exactement K chevaux occupent les K premières
+places, sans traitement particulier des ex æquo, la **linéarité de l'espérance**
+du nombre de chevaux placés impose
+
+    Σᵢ P(cheval i placé) = K
+
+Elle ne nécessite **aucune hypothèse d'indépendance**. Pour K = 3, le témoin
+`[MESURÉ]` F.5bis — Σ des placements recalés individuellement =
+`2,9649831107327813` — révèle donc que les probabilités recalées une à une ne
+sont plus **collectivement** cohérentes.
+
+`[DÉCLARÉ]` Cela ne démontre pas que Platt est intrinsèquement invalide : cela
+démontre que son application **indépendante à toutes les marges** ne garantit
+pas les contraintes collectives du problème.
+
+### 2. Le domaine de validité, tel qu'il est arbitré (§2.1)
+
+`[DÉCLARÉ]` Source : `docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md`
+§5, ligne « SP et G+P : le 1er IA est payé au Placé (3 places si ≥ 8 inscrits,
+2 si 4 à 7) | a = −0,2214 | b = 0,5898 | **g42, exact** ».
+
+`[DÉMONTRÉ]` L'ajustement porte sur **un événement et un rang** :
+`simple_place_gp` = « le PREMIER cheval du classement IA est payé au Placé ».
+Son extension aux autres rangs **n'a jamais été démontrée** : c'était
+l'anomalie 5.
+
+### 3. Le correctif — trois grandeurs distinguées (§2.2)
+
+`[DÉCLARÉ]` `lib/services/recherche/probabilites_par_cheval.dart` publie
+désormais trois choses **distinctes et nommées** :
+
+| grandeur | champ | publiée |
+|---|---|---|
+| Harville exacte (N4 sur `{i}`) | `probabilitePlacementHarville` | **tous** les rangs |
+| calibrée `simple_place_gp` | `probabilitePlacement` | **1er IA seul** — `null` ailleurs |
+| motif de non-calibration | `motifPlacementNonCalibre` | dit « NON recalée » |
+
+`[MESURÉ]` Nouveaux membres : `estPremierIA`, `placementCalibrePubliable`,
+`sommePlacementCalibre`, `sommePlacementHarville`, `placementHarvilleDe(num)`.
+
+`[DÉCLARÉ]` Garde de domaine dans la boucle :
+`if (numero == numeroPremierIA && effectifSuffisantPourCalibration) { pPlacement = appliquerRecalage(...); }`
+avec `numeroPremierIA = cles.first` et `effectifSuffisantPourCalibration = cles.length >= 2`.
+
+`[DÉCLARÉ]` Consommateurs raccordés :
+- `lib/widgets/ia/ligne_reussite_pari_ia.dart` — publie `placementDe(num) ?? placementHarvilleDe(num)`, expose `probabilitePlacementHarville` et `motifPlacementNonCalibre` ;
+- `lib/services/recherche/capture_probabilites_t0.dart` — la capture conserve la grandeur **publiée**.
+
+### 4. Interdictions respectées (§2.3)
+
+`[DÉCLARÉ]` Aucune division par la somme, aucun écrêtage, aucun ajustement du
+dernier cheval, **aucun changement des sept seuils D4**, aucun coefficient
+empirique inventé, aucune confusion réussite individuelle / pari complet /
+partielle. Aucune méthode collective n'ayant été validée, **aucune n'a été
+inventée**.
+
+### 5. Preuves conservées
+
+`[DÉCLARÉ]` F.5 et F.5bis sont **conservés** dans
+`test/e10_affichage_probabilites_modules_test.dart` comme témoins du problème
+initial (la somme incohérente y est recalculée explicitement et vaut toujours
+`2.9649831107327813`). **F.5ter ajouté** : Σ Harville = 3, un seul rang calibré,
+la somme incohérente n'est plus publiée, toutes valeurs dans ]0;1[.
+
+`[MESURÉ]` Tables d'affichage : `kPlacementCalibre` = **une** entrée
+(`'1': 0.516860793674331`) ; `kPlacementHarville` = 8 entrées, Σ = 3.
+
+### 6. Les dix contre-épreuves (§2.4) — `test/audit/g68_anomalie5_domaine_platt_test.dart`
+
+`[MESURÉ]` **29 tests, 29 verts** (`00:09 +29: All tests passed!`) :
+
+1. bornes ]0;1[ (3 tests) — aucun écrêtage, la valeur est exactement σ(a·logit+b) ;
+2. Σ victoires = 1, le recalage ne touche jamais la victoire (2) ;
+3. Σ Harville = K = 3 ; K = 2 sur 7 inscrits ; le défaut est **figé** à
+   `2.9649831107327813` ; la somme incohérente a quitté le chemin de publication ;
+   aucun ajustement du dernier (5) ;
+4. emboîtement P(placé) ≥ P(gagnant) sur les **deux** grandeurs, sur 5, 7, 12 chevaux (2) ;
+5. le recalage est publié au **seul** 1er IA ; le motif nomme l'événement et la
+   source ; la valeur des autres rangs **est** la Harville exacte ; pas de double
+   application (4) ;
+6. les Harville ne dépendent pas de la table ; Σ = K tient après recalibration (2) ;
+7. seuil 7/8 ; effectif indéterminé ⇒ aucune grandeur de placement, ni Harville (2) ;
+8. univers partiel, ex æquo, un seul cheval — sans abus de Σ = K (3) ;
+9. captures T0 : conservation, grandeur publiée, aucun recalcul (3) ;
+10. consommateurs : deux noms distincts, Σ = K sur les grandeurs réellement
+    publiées, aucune Harville présentée comme calibrée (3).
+
+### 7. Batteries et analyse
+
+`[MESURÉ]` Non-régression élargie (13 fichiers : affichage modules + composant,
+capture T0, persistance réelle, backup/restauration, g64, g65, g66, g67, g68,
+g49, g45, `recalibration_dynamique_test`) : **322/322 verts**.
+
+`[MESURÉ]` Analyse statique globale : **0 erreur, 0 avertissement**, 90 `info`
+préexistants (tous `avoid_print` dans `tool/`) — aucun dans les fichiers G.68.
+`dart format` jamais exécuté.
+
+### 8. Ce qui reste
+
+`[DÉCLARÉ]` **Anomalie 5 close** : correctif à la source, dix contre-épreuves
+exécutées, non-régression exécutée, consommateurs vérifiés, registre actualisé,
+commit. Anomalies 6 et 7 : non commencées. Obligations transversales §10–§16 :
+non commencées. Deux résidus R21 : enregistrés. Aucun ZIP produit. BLOC 3 non
+entamé. Aucun test affaibli.

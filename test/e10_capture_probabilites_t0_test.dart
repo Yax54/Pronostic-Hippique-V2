@@ -283,8 +283,14 @@ void main() {
         numerosSelection: <String>['1', '2', '3'],
       )!;
 
+      //   ★★ G.68 — la capture conserve la grandeur PUBLIÉE par le module §7 :
+      //   la valeur calibrée là où elle existe (1er IA), la Harville exacte
+      //   ailleurs. Le témoin compare donc à la grandeur publiée, pas à une
+      //   valeur qui n'existe plus.
       for (final String num in d.ordre) {
-        expect(c.placementDe(num)!, closeTo(d.placementDe(num)!, kTol),
+        final double? publie =
+            d.placementDe(num) ?? d.placementHarvilleDe(num);
+        expect(c.placementDe(num)!, closeTo(publie!, kTol),
             reason: 'placement du cheval $num');
       }
     });

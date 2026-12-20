@@ -76,6 +76,8 @@ class ProbabilitesCheval {
     required this.probabiliteVictoire,
     required this.probabilitePlacement,
     required this.placesPayees,
+    this.probabilitePlacementHarville,
+    this.estPremierIA = false,
   });
 
   final String numero;
@@ -83,12 +85,41 @@ class ProbabilitesCheval {
   /// `p = softmax(β·S)`. `null` si le cheval est absent de la distribution.
   final double? probabiliteVictoire;
 
-  /// `σ(a·logit(H_SP) + b)` pour `simple_place_gp`. `null` si le recalage
-  /// n'est pas applicable (probabilité brute dégénérée).
+  /// ★★ G.68 — LA PROBABILITÉ DE PLACEMENT **CALIBRÉE**, et elle seule.
+  ///
+  /// `σ(a·logit(H_SP) + b)` pour `simple_place_gp`. Elle n'est publiée que
+  /// pour le **PREMIER cheval du classement IA** — le seul rang sur lequel la
+  /// calibration a été ajustée et validée (g42, exact). Aux autres rangs elle
+  /// vaut `null` : la calibration n'y est pas démontrée, et l'étendre était
+  /// précisément l'anomalie 5.
+  ///
+  /// ⚠️ Ce `null` dit « cette grandeur n'est pas calibrée », jamais « 0 ».
+  ///    Il ne masque aucune grandeur : la Harville exacte est publiée à côté,
+  ///    sous son propre nom, dans [probabilitePlacementHarville].
   final double? probabilitePlacement;
+
+  /// ★★ G.68 — LA PROBABILITÉ DE PLACEMENT **HARVILLE EXACTE**, non recalée.
+  ///
+  /// C'est N4 sur `{i}` : « au moins 1 des K premières places est occupée par
+  /// ce cheval ». Elle est mathématiquement exacte pour tou(te)s les chevaux
+  /// de l'univers, et c'est elle qui satisfait l'identité collective
+  /// Σᵢ H_SP(i) = K.
+  ///
+  /// ⚠️ Ce n'est PAS une probabilité empiriquement calibrée : le doc, le nom
+  ///    et l'affichage le disent. On ne la publie jamais sous le nom de la
+  ///    grandeur calibrée.
+  final double? probabilitePlacementHarville;
+
+  /// Vrai si ce cheval est le 1er du classement de la distribution — le seul
+  /// rang où le recalage `simple_place_gp` est dans son domaine démontré.
+  final bool estPremierIA;
 
   /// Le nombre de places rémunérées retenu pour CETTE course.
   final int placesPayees;
+
+  /// ★★ G.68 — La probabilité de placement CALIBRÉE est-elle publiée pour ce
+  /// cheval ? (Vrai seulement pour le 1er IA, quand le recalage s'applique.)
+  bool get placementCalibrePubliable => probabilitePlacement != null;
 
   /// Vrai si la cohérence d'emboîtement est vérifiable et respectée.
   ///
@@ -117,6 +148,7 @@ class DistributionParCheval {
     required this.ordre,
     this.motifIndisponibilite,
     this.motifPlacementIndisponible,
+    this.motifPlacementNonCalibre,
   });
 
   /// Index par numéro de cheval, dans l'ordre décroissant de probabilité de
@@ -148,8 +180,54 @@ class DistributionParCheval {
   ///    chevaux — jamais un zéro, jamais une supposition.
   final String? motifPlacementIndisponible;
 
-  /// Le placement est-il publiable pour cette course ?
+  /// ★★ G.68 — ANOMALIE 5 : POURQUOI LE PLACEMENT N'EST PAS CALIBRÉ AUX
+  /// AUTRES RANGS QUE LE PREMIER.
+  ///
+  /// Le recalage `simple_place_gp` a été ajusté sur « le PREMIER cheval IA est
+  /// payé au Placé » et sur ce seul événement (g42, exact). L'étendre à tous
+  /// les rangs cassait l'identité collective Σᵢ P(i placé) = K. Ce motif dit
+  /// ce que le consommateur doit afficher à la place d'un pourcentage
+  /// présenté comme calibré.
+  final String? motifPlacementNonCalibre;
+
+  /// Le placement CALIBRÉ est-il publiable pour cette course ?
   bool get placementPubliable => motifPlacementIndisponible == null && placesPayees > 0;
+
+  /// ★★ G.68 — Σ des probabilités de placement CALIBRÉES publiées.
+  ///
+  /// Avec le recalage restreint au 1er IA, cette somme ne prétend plus valoir
+  /// K : seule la somme des **Harville exactes** le fait. Ce getter existe pour
+  /// que le témoin de l'identité collective porte sur la bonne grandeur.
+  double? get sommePlacementCalibre {
+    double? s;
+    for (final ProbabilitesCheval c in parNumero.values) {
+      final double? p = c.probabilitePlacement;
+      if (p == null) continue;
+      s = (s ?? 0.0) + p;
+    }
+    return s;
+  }
+
+  /// ★★ G.68 — Σ des probabilités de placement HARVILLE EXACTES.
+  ///
+  /// C'est CETTE somme qui doit valoir K (identité de l'espérance du nombre de
+  /// placés). Un écart ici serait une faute de calcul ; un écart sur
+  /// [sommePlacementCalibre] est, lui, la conséquence attendue d'une
+  /// calibration marginale — et l'anomalie 5 était de le publier comme si
+  /// c'était la même chose.
+  double? get sommePlacementHarville {
+    double? s;
+    for (final ProbabilitesCheval c in parNumero.values) {
+      final double? p = c.probabilitePlacementHarville;
+      if (p == null) continue;
+      s = (s ?? 0.0) + p;
+    }
+    return s;
+  }
+
+  /// ★★ G.68 — La probabilité Harville exacte d'un numéro, ou `null`.
+  double? placementHarvilleDe(String numero) =>
+      parNumero[numero]?.probabilitePlacementHarville;
 
   bool get estDisponible => motifIndisponibilite == null && parNumero.isNotEmpty;
 
@@ -259,9 +337,47 @@ DistributionParCheval probabilitesParCheval({
   final Map<String, ProbabilitesCheval> parNumero =
       <String, ProbabilitesCheval>{};
 
+  // ═══════════════════════════════════════════════════════════════════════
+  //  ★★ G.68 — ANOMALIE 5 : LE DOMAINE DE VALIDITÉ DU RECALAGE PLATT
+  // ═══════════════════════════════════════════════════════════════════════
+  //
+  //  ── LE DÉFAUT, TEL QU'IL EST MESURÉ ────────────────────────────────────
+  //  Le recalage `simple_place_gp` (a = −0,2214, b = 0,5898) a été AJUSTÉ
+  //  sur un seul événement : « le PREMIER cheval du classement IA est payé au
+  //  Placé » (`docs/DOSSIER_DECISION_INTEGRATION_MATHEMATIQUE_20261215.md`,
+  //  §5, source « g42, exact »). Or ce module l'appliquait à TOUS les rangs.
+  //
+  //  ── POURQUOI C'EST FAUX, ET CE N'EST PAS UNE OPINION ─────────────────
+  //  Dans un modèle où exactement K chevaux occupent les K premières places,
+  //  la linéarité de l'espérance du nombre de placés impose Σᵢ P(i placé) = K
+  //  — sans aucune hypothèse d'indépendance. En appliquant la MÊME sigmoïde
+  //  à chaque marge, on casse cette contrainte collective :
+  //      `[MESURÉ]` Σ des placements recalés = 2,9649831107327813 pour K = 3
+  //      (`test/e10_affichage_probabilites_modules_test.dart`, F.5bis).
+  //  Un ajustement sur le 1er IA seul ne peut pas garantir la somme, et rien
+  //  ne démontre qu'il soit la bonne calibration aux autres rangs.
+  //
+  //  ── CE QUI EST FAIT ───────────────────────────────────────────────────
+  //  On RESTREINT le recalage à son domaine démontré. Trois grandeurs sont
+  //  désormais DISTINGUES et NOMMÉES :
+  //    ① la probabilité Harville brute (N4 sur `{i}`) — mathématiquement
+  //       exacte pour l'événement « i dans les K premiers » ;
+  //    ② la probabilité CALIBRÉE, publiée seulement pour le 1er IA, seul rang
+  //       sur lequel la calibration a été ajustée et validée ;
+  //    ③ la probabilité INDISPONIBLE aux autres rangs — `null` + motif nommé.
+  //
+  //  ⚠️ AUCUNE normalisation, AUCUN écrêtage, AUCUN ajustement du dernier
+  //     cheval : ce serait masquer l'incohérence par une correction numérique
+  //     arbitraire, exactement ce que la consigne interdit.
+  //  ⚠️ On ne présente JAMAIS une grandeur Harville brute comme une probabilité
+  //     empiriquement calibrée : elle est publiée sous son propre nom.
+  final String numeroPremierIA = cles.first;
+  final bool effectifSuffisantPourCalibration = cles.length >= 2;
+
   for (final String numero in cles) {
     final double? pVictoire = distribution[numero];
     double? pPlacement;
+    double? hPlacementHarville;
 
     if (places != null) {
       //   ── L'événement « ce cheval est dans les `places` premiers » ───────
@@ -279,11 +395,15 @@ DistributionParCheval probabilitesParCheval({
         placesReglementaires: places,
       );
       if (calcul.exploitable) {
-        pPlacement = appliquerRecalage(
-          probabilites.table,
-          kEvenementPlacement,
-          calcul.probabiliteReussitePari,
-        );
+        hPlacementHarville = calcul.probabiliteReussitePari;
+        //   ★★ G.68 — LE RECALAGE N'EST APPLIQUÉ QUE DANS SON DOMAINE.
+        if (numero == numeroPremierIA && effectifSuffisantPourCalibration) {
+          pPlacement = appliquerRecalage(
+            probabilites.table,
+            kEvenementPlacement,
+            calcul.probabiliteReussitePari,
+          );
+        }
       }
     }
 
@@ -292,6 +412,8 @@ DistributionParCheval probabilitesParCheval({
       probabiliteVictoire: pVictoire,
       probabilitePlacement: pPlacement,
       placesPayees: places ?? 0,
+      probabilitePlacementHarville: hPlacementHarville,
+      estPremierIA: numero == numeroPremierIA,
     );
   }
 
@@ -304,6 +426,14 @@ DistributionParCheval probabilitesParCheval({
         : 'effectif réglementaire indéterminé (inscrits inconnus et '
             '$nbPartants partant(s) analysé(s) < 8) : aucune place payée '
             'ne peut être établie',
+    // ★★ G.68 — le motif de la non-calibration est nommé, jamais tu.
+    motifPlacementNonCalibre: (places != null && effectifSuffisantPourCalibration)
+        ? 'seul le 1er cheval du classement IA est calibré au Placé : le '
+            'recalage simple_place_gp a été ajusté sur « le 1er IA est payé '
+            'au Placé » (g42, exact) et sur ce seul événement. Aux autres '
+            'rangs, la probabilité de placement publiée est la Harville '
+            'exacte, NON recalée — aucune calibration n\'y est démontrée.'
+        : null,
   );
 }
 

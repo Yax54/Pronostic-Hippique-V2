@@ -317,7 +317,12 @@ CaptureProbabilitesT0? capturerProbabilitesT0({
       ProbabiliteChevalT0(
         numero: num,
         victoire: distribution.victoireDe(num),
-        placement: distribution.placementDe(num),
+        //   ★★ G.68 — ANOMALIE 5. La capture conserve la grandeur PUBLIÉE :
+        //   la valeur CALIBRÉE quand elle existe (domaine démontré : le 1er
+        //   cheval IA), sinon la Harville exacte — qui est la grandeur
+        //   publiée aux autres rangs. Aucune normalisation, aucun écrêtage.
+        placement: distribution.placementDe(num) ??
+            distribution.placementHarvilleDe(num),
         scorePoints: scores[num],
       ),
   ];

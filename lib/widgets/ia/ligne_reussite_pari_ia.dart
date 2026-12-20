@@ -87,6 +87,7 @@ class LigneDetailIa {
     required this.scorePoints,
     required this.probabiliteVictoire,
     required this.probabilitePlacement,
+    this.probabilitePlacementHarville,
   });
 
   final String numero;
@@ -97,8 +98,18 @@ class LigneDetailIa {
   /// La probabilité calibrée de victoire, en FRACTION ]0,1[.
   final double? probabiliteVictoire;
 
-  /// La probabilité calibrée de placement, en FRACTION ]0,1[.
+  /// ★★ G.68 — LA PROBABILITÉ DE PLACEMENT **PUBLIÉE** à l'écran.
+  ///
+  /// Pour le PREMIER cheval du classement IA, c'est la valeur CALIBRÉE
+  /// (`simple_place_gp`, son domaine démontré). Pour les autres rangs, c'est
+  /// la **Harville exacte** — et son nom le dit —, car aucune calibration n'y
+  /// est démontrée. `null` seulement quand l'effectif réglementaire est
+  /// indéterminé (G.67).
   final double? probabilitePlacement;
+
+  /// ★★ G.68 — LA HARVILLE EXACTE, pour mémoire et pour les témoins.
+  /// `null` si l'effectif réglementaire est indéterminé.
+  final double? probabilitePlacementHarville;
 
   /// Le score formaté, unité comprise — `'88 pts'`, ou `'—'`.
   ///
@@ -132,6 +143,7 @@ class DonneesAffichageProbabilites {
     required this.lignes,
     this.placesPayees,
     this.motifDistribution,
+    this.motifPlacementNonCalibre,
   });
 
   final String typePari;
@@ -145,6 +157,12 @@ class DonneesAffichageProbabilites {
 
   /// Motif de refus du producteur, quand la distribution manque.
   final String? motifDistribution;
+
+  /// ★★ G.68 — Motif de la NON-calibration du placement aux rangs autres que
+  /// le premier : le recalage `simple_place_gp` n'a été ajusté que sur le
+  /// 1er cheval IA. L'écran doit le nommer plutôt que de laisser croire que
+  /// la Harville exacte des autres rangs est une grandeur calibrée.
+  final String? motifPlacementNonCalibre;
 
   /// Le texte exact de la ligne « Réussite du pari : … ».
   ///
@@ -223,7 +241,11 @@ DonneesAffichageProbabilites preparerAffichageProbabilites({
         numero: numero,
         scorePoints: scoresParNumero[numero],
         probabiliteVictoire: distribution.victoireDe(numero),
-        probabilitePlacement: distribution.placementDe(numero),
+        //   ★★ G.68 — la grandeur PUBLIÉE : la calibrée quand elle existe
+        //   (domaine démontré : le 1er IA), sinon la Harville exacte.
+        probabilitePlacement: distribution.placementDe(numero) ??
+            distribution.placementHarvilleDe(numero),
+        probabilitePlacementHarville: distribution.placementHarvilleDe(numero),
       ),
   ];
 
@@ -235,6 +257,7 @@ DonneesAffichageProbabilites preparerAffichageProbabilites({
     motifDistribution: libelleMotifDistribution(
       probabilites.motifIndisponibilite,
     ),
+    motifPlacementNonCalibre: distribution.motifPlacementNonCalibre,
   );
 }
 

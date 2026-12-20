@@ -114,16 +114,34 @@ const Map<String, double> kDist = <String, double>{
   '8': 0.06437066431613286,
 };
 
-/// Les probabilités de PLACEMENT recalées, cheval par cheval.
-const Map<String, double> kPlacement = <String, double>{
+/// ★★ G.68 — LES PROBABILITÉS DE PLACEMENT **HARVILLE EXACTES** (non recalées).
+///
+/// `[MESURÉ]` Énumération exhaustive des 3 premières places sur `kDist` :
+/// Σ = 3,0000000000000004 — l'identité de l'espérance du nombre de placés.
+/// C'est CETTE table qui est publiée aux rangs autres que le premier, sous le
+/// nom exact de la grandeur Harville.
+const Map<String, double> kPlacementHarville = <String, double>{
+  '1': 0.6200532115194274,
+  '2': 0.5287680888168659,
+  '3': 0.4355754608691824,
+  '4': 0.3581163596933615,
+  '5': 0.3198755862849929,
+  '6': 0.27194449735903903,
+  '7': 0.24834845155543725,
+  '8': 0.21731834390169338,
+};
+
+/// ★★ G.68 — LA PROBABILITÉ DE PLACEMENT RECALÉE, **PUBLIÉE AU SEUL PREMIER**.
+///
+/// `[MESURÉ]` Le recalage `simple_place_gp` a été ajusté sur « le PREMIER
+/// cheval IA est payé au Placé » et sur ce seul événement (g42, exact). Sa
+/// valeur pour le cheval 1 est donc la seule valeur publiée comme calibrée ;
+/// aux autres rangs, la calibration n'est pas démontrée ⇒ `null`.
+///
+/// ⚠️ Cette table ne contient plus qu'UNE entrée, et c'est le correctif :
+///    l'étendre à tous les rangs cassait Σᵢ P(i placé) = K.
+const Map<String, double> kPlacementCalibre = <String, double>{
   '1': 0.516860793674331,
-  '2': 0.46171128652637267,
-  '3': 0.40751689376588196,
-  '4': 0.3622579768361482,
-  '5': 0.3393231673221459,
-  '6': 0.3095502354520804,
-  '7': 0.29430465743362927,
-  '8': 0.2734580997221919,
 };
 
 /// Réussites COMPLÈTES disponibles, avec l'événement calibré employé.
@@ -472,22 +490,43 @@ void main() {
       }
     });
 
-    test('E.2 — `Placement` vaut la valeur de référence recalée', () {
+    test('E.2 — `Placement` calibré vaut la valeur de référence recalée — AU SEUL '
+        'PREMIER RANG, domaine démontré de `simple_place_gp`', () {
+      //   ★★ G.68 — ANOMALIE 5. Le recalage a été ajusté sur « le 1er IA est
+      //   payé au Placé » (g42, exact). La référence `kPlacementCalibre` ne
+      //   porte donc plus qu'UNE entrée : le cheval 1.
       final DistributionParCheval d =
           probabilitesParCheval(probabilites: _probas());
-      for (final String n in kPlacement.keys) {
-        expect(d.placementDe(n), closeTo(kPlacement[n]!, kTol),
+      for (final String n in kPlacementCalibre.keys) {
+        expect(d.placementDe(n), closeTo(kPlacementCalibre[n]!, kTol),
             reason: 'cheval $n : le placement calibré a dérivé');
+      }
+      //   ⚠️ Aux autres rangs, la calibration N'EST PAS publiée : `null`, et
+      //   le motif est nommé. Aucun pourcentage présenté comme calibré.
+      expect(d.placementDe('2'), isNull,
+          reason: '★ la calibration n\'est pas démontrée au rang 2');
+      expect(d.motifPlacementNonCalibre, isNotNull);
+      expect(d.motifPlacementNonCalibre!.trim(), isNotEmpty);
+      //   ★ La grandeur Harville EXACTE, elle, reste publiée partout, sous son
+      //   propre nom — et c'est elle qui satisfait Σ = K.
+      for (final String n in kPlacementHarville.keys) {
+        expect(d.placementHarvilleDe(n), closeTo(kPlacementHarville[n]!, kTol),
+            reason: 'cheval $n : la Harville exacte a dérivé');
       }
     });
 
     test('E.3 — `Placement` n\'est PAS recopié de `Victoire`', () {
+      //   ★★ G.68 — la distinction porte désormais sur la grandeur publiée à
+      //   CHAQUE rang : la Harville exacte (tous rangs) et la calibrée (1er).
       final DistributionParCheval d =
           probabilitesParCheval(probabilites: _probas());
       for (final String n in kDist.keys) {
-        expect(d.placementDe(n)!, isNot(closeTo(d.victoireDe(n)!, 1e-6)),
-            reason: 'cheval $n : les deux grandeurs sont distinctes');
+        final double h = d.placementHarvilleDe(n)!;
+        expect(h, isNot(closeTo(d.victoireDe(n)!, 1e-6)),
+            reason: 'cheval $n : Harville exacte ≠ victoire');
       }
+      //   Le premier, calibré : distinct de la victoire aussi.
+      expect(d.placementDe('1')!, isNot(closeTo(d.victoireDe('1')!, 1e-6)));
     });
 
     test('E.4 — ORDRE DÉTERMINISTE : tri décroissant de victoire, numéro en '
@@ -540,16 +579,27 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════
   group('F — §11 : cohérence mathématique, témoins permanents', () {
     test('F.1 — TÉMOIN : Placement ≥ Victoire pour CHAQUE cheval', () {
+      //   ★★ G.68 — ANOMALIE 5 : l'emboîtement porte sur la grandeur PUBLIÉE
+      //   à chaque rang — la Harville exacte pour tous, la calibrée pour le
+      //   premier. Le témoin n'est pas affaibli : il est PLUS exigeant, car
+      //   il vérifie l'emboîtement sur les DEUX grandeurs distinctes.
       final DistributionParCheval d =
           probabilitesParCheval(probabilites: _probas());
       expect(d.coherenceRespectee, isTrue,
           reason: 'les événements sont emboîtés : être premier implique '
               'être dans les places rémunérées');
       for (final String n in d.ordre) {
-        expect(d.placementDe(n)!, greaterThanOrEqualTo(d.victoireDe(n)!),
-            reason: 'cheval $n : Placement < Victoire serait une incohérence');
+        expect(d.placementHarvilleDe(n)!, greaterThanOrEqualTo(d.victoireDe(n)!),
+            reason: 'cheval $n : Harville exacte < Victoire serait une incohérence');
+        final double? calibre = d.placementDe(n);
+        if (calibre != null) {
+          expect(calibre, greaterThanOrEqualTo(d.victoireDe(n)!),
+              reason: 'cheval $n : placement CALIBRÉ < Victoire');
+        }
       }
-      expect(d.ecartMinimalPlacementVictoire!, greaterThan(0));
+      expect(d.ecartMinimalPlacementVictoire, isNotNull);
+      //   Le premier rang est calibré : son écart est strictement positif.
+      expect(d.placementDe('1')! - d.victoireDe('1')!, greaterThan(0));
     });
 
     test('F.2 — TÉMOIN : le même emboîtement tient sur 7 partants (2 places) '
@@ -570,8 +620,15 @@ void main() {
         expect(d.coherenceRespectee, isTrue, reason: '$nb partants');
         expect(d.placesPayees, placesPayeesPlaces(nb), reason: '$nb partants');
         for (final String n in d.ordre) {
-          expect(d.placementDe(n)!, greaterThanOrEqualTo(d.victoireDe(n)!),
+          //   ★★ G.68 — la grandeur publiée à chaque rang est la Harville
+          //   exacte ; le placement calibré n'existe qu'au premier.
+          expect(d.placementHarvilleDe(n)!, greaterThanOrEqualTo(d.victoireDe(n)!),
               reason: '$nb partants, cheval $n');
+          final double? calibre = d.placementDe(n);
+          if (calibre != null) {
+            expect(calibre, greaterThanOrEqualTo(d.victoireDe(n)!),
+                reason: '$nb partants, cheval $n (calibré)');
+          }
         }
       }
     });
@@ -628,27 +685,85 @@ void main() {
       expect(somme, closeTo(3.0, 1e-9));
     });
 
-    test('F.5bis — APRÈS recalage Platt, Σ Placement vaut 2,9649831107327813 '
-        'et NON 3 : la cause est le recalage élément par élément', () {
-      //   ⚠️ `[MESURÉ]` C'est un FAIT DE LA CALIBRATION, pas une anomalie de
-      //   ce module. Le recalage Platt s'applique à CHAQUE probabilité
-      //   individuellement, avec une ordonnée non nulle et une pente < 1 : il
-      //   contracte les valeurs vers la moyenne et ne peut donc pas conserver
-      //   une somme. `[DÉMONTRÉ]` Le module ne « corrige » pas cette somme par
-      //   un coefficient arbitraire — ce serait exactement ce que le §11
-      //   interdit (« ne pas la masquer par une correction numérique
-      //   arbitraire »). Le fait est ici FIGÉ pour qu'aucune dérive future ne
-      //   passe inaperçue.
-      final DistributionParCheval d =
-          probabilitesParCheval(probabilites: _probas());
+    test('F.5bis — TÉMOIN CONSERVÉ : AVEC le recalage appliqué à tous les rangs, '
+        'Σ Placement valait 2,9649831107327813 et NON 3', () {
+      //   ⚠️ CE TÉMOIN EST CONSERVÉ COMME PREUVE SCIENTIFIQUE DU PROBLÈME
+      //   INITIAL (consigne §2.4 : « Ne pas supprimer le témoin de
+      //   l'incohérence sous prétexte de corriger celle-ci »).
+      //
+      //   `[MESURÉ]` Dans un modèle où exactement K chevaux occupent les K
+      //   premières places, la linéarité de l'espérance impose
+      //   Σᵢ P(i placé) = K — sans hypothèse d'indépendance. En appliquant la
+      //   MÊME sigmoïde à chaque marge, on obtient 2,9649831107327813 pour
+      //   K = 3 : les probabilités recalées individuellement ne sont plus
+      //   collectivement cohérentes avec ce modèle.
+      //
+      //   ★★ G.68 — le calcul est REFORMULÉ à l'identique mais appliqué
+      //   explicitement à la grandeur qui était publiée : la somme des
+      //   placements recalés, recalculée ici par le module du §9 et le même
+      //   `appliquerRecalage`, hors du chemin de publication.
+      final ProbabilitesDecisionnelles p = _probas();
+      final Map<String, double> dist = p.distributionVictoire;
+      final List<String> ordre = dist.keys.toList()
+        ..sort((String a, String b) {
+          final int c = dist[b]!.compareTo(dist[a]!);
+          return c != 0 ? c : a.compareTo(b);
+        });
       double somme = 0;
-      for (final String n in d.ordre) {
-        somme += d.placementDe(n)!;
+      for (final String n in ordre) {
+        final ProbabilitesPariIa brut = probabilitesPourPari(
+          typePari: 'Simple Placé',
+          numeros: <String>[n],
+          probabilitesVictoireBrutes: dist,
+          nbPartants: 8,
+          placesReglementaires: 3,
+        );
+        somme += appliquerRecalage(
+            p.table, 'simple_place_gp', brut.probabiliteReussitePari)!;
       }
       expect(somme, closeTo(2.9649831107327813, 1e-12),
-          reason: 'la somme recalée doit rester CE fait mesuré');
+          reason: 'le fait mesuré du défaut est FIGÉ, à l\'identique');
       expect(somme, isNot(closeTo(3.0, 1e-6)),
-          reason: 'témoin : la calibration ne conserve pas la somme');
+          reason: 'témoin : la calibration marginale ne conserve pas la somme');
+    });
+
+    test('F.5ter — ★★ G.68 : CE QUI EST PUBLIÉ satisfait Σ = K sur la grandeur '
+        'Harville exacte, et ne présente PLUS la somme incohérente', () {
+      //   ★ C'est la contre-épreuve du correctif : le comportement incohérent
+      //   n'est plus publié comme un ensemble de probabilités individuelles
+      //   calibrées valides.
+      final DistributionParCheval d =
+          probabilitesParCheval(probabilites: _probas());
+
+      //   ── ① La somme des HARVILLE EXACTES vaut K = 3 ────────────────────
+      final double? sommeHarville = d.sommePlacementHarville;
+      expect(sommeHarville, isNotNull);
+      expect(sommeHarville!, closeTo(3.0, 1e-9),
+          reason: '★ identité de l\'espérance : Σ P(i dans les K premiers) = K');
+
+      //   ── ② La somme des placements CALIBRÉS n'est plus celle de tout le
+      //   champ : un seul rang est calibré.
+      int nbCalibres = 0;
+      for (final String n in d.ordre) {
+        if (d.placementDe(n) != null) nbCalibres++;
+      }
+      expect(nbCalibres, 1,
+          reason: '★ seul le 1er IA est calibré — les autres rangs : null');
+      expect(d.sommePlacementCalibre, closeTo(kPlacementCalibre['1']!, kTol));
+      expect(d.sommePlacementCalibre, isNot(closeTo(2.9649831107327813, 1e-6)),
+          reason: '★ la somme incohérente de F.5bis n\'est PLUS publiée');
+
+      //   ── ③ Aucune grandeur publiée n'est hors de ]0 ; 1[ ───────────────
+      for (final String n in d.ordre) {
+        final double h = d.placementHarvilleDe(n)!;
+        expect(h, greaterThan(0.0));
+        expect(h, lessThan(1.0));
+        final double? c = d.placementDe(n);
+        if (c != null) {
+          expect(c, greaterThan(0.0));
+          expect(c, lessThan(1.0));
+        }
+      }
     });
 
     test('F.6 — la réussite d\'un Couplé Gagnant est ≤ celle du Couplé Placé '
