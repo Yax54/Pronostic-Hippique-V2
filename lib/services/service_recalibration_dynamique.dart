@@ -640,21 +640,74 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
 //  4. LES SEPT PAIRES (H, y) — H par `probabilitesPourPari`, y par l'arrivée
 // ═══════════════════════════════════════════════════════════════════════════
 
+/// ★ ANOMALIE 2 — la grandeur que `H` lit dans `probabilitesPourPari`.
+///
+/// `probabilitesPourPari` rend DEUX probabilités distinctes pour un même type
+/// de pari. Elles ne décrivent pas le même événement :
+///
+///   · [pronostic] — `probabiliteReussitePronostic`, la convention de
+///     l'APPLICATION. Pour un Tiercé : N4(3,2), « au moins 2 des 3 premiers
+///     sont parmi les 3 joués » ;
+///   · [pari] — `probabiliteReussitePari`, la règle de la CATÉGORIE jouée.
+///     Pour un Tiercé sans ordre : N2 (`probabiliteDesordre`), « les 3 joués
+///     occupent les 3 premières places, ordre indifférent ».
+///
+/// ⚠️ Les confondre apparie un `H` et un `y` qui ne mesurent pas le même
+///    événement. Le choix est donc EXPLICITE, événement par événement.
+enum GrandeurH {
+  /// Convention de l'application — `probabiliteReussitePronostic`.
+  pronostic,
+
+  /// Règle de la catégorie jouée — `probabiliteReussitePari`.
+  pari,
+}
+
 /// Les sept événements calibrés, avec leur `H` et leur `y` RÉELLEMENT OBSERVÉ.
 ///
 /// ── LE `H` ────────────────────────────────────────────────────────────────
 /// `[MESURÉ]` Il vient de `probabilitesPourPari`, le module du §9 validé :
 /// la convention de réussite et N1/N2/N4 sont écrits là, une seule fois.
-/// On ne les réécrit pas. `h = probabiliteReussitePronostic`, qui est la
-/// convention de l'APPLICATION — exactement celle du script g45 :
+/// On ne les réécrit pas.
 ///
-///     simple_gagnant      Simple Gagnant, {1er IA}      → N1
-///     simple_place_gp     Simple Placé,   {1er IA}      → N4(places, 1)
-///     couple_gagnant      Couplé Gagnant, {1er,2e IA}   → N2
-///     couple_place        Couplé Placé,   {1er,2e IA}   → N4(3, 2)
-///     tierce_critere      Tiercé,         {3 premiers}  → N4(3, 2)   k=3,m=2
-///     trio_reel           Tiercé,         {3 premiers}  → N2         k=3,m=3
-///     quarte_plus_critere Quarté+,        {4 premiers}  → N4(4, 3)   k=4,m=3
+/// ★★ ANOMALIE 2 (§4) — DEUX GRANDEURS DISTINCTES, DEUX ÉVÉNEMENTS DISTINCTS.
+///
+///   ── LE DÉFAUT MESURÉ ────────────────────────────────────────────────────
+///   `hDe` lisait `probabiliteReussitePronostic` POUR TOUS LES ÉVÉNEMENTS.
+///   Or, pour `typePari: 'Tiercé'`, `probabilitesPourPari` en produit DEUX :
+///
+///     · `probabiliteReussitePronostic` = `probabilitePartielle(3, 2)`
+///       → « au moins 2 des 3 premiers sont parmi les 3 joués »  (N4, k=3,m=2)
+///     · `probabiliteReussitePari`       = `probabiliteDesordre`
+///       → « les 3 joués occupent les 3 premières places, ordre indifférent »
+///         (N2, k=3,m=3)
+///
+///   Le `y` de `trio_reel` est `issueObserveeCriterePartiel(k: 3, m: 3)` —
+///   donc l'événement N2, pas N4(3,2). La paire `(H, y)` de `trio_reel`
+///   appariait donc `H = P(au moins 2 des 3)` à `y = (les 3 dans les 3)` :
+///   `H` décrivait un événement BEAUCOUP plus large que celui que `y` mesure.
+///
+///   ── LE CAS DE RÉFÉRENCE, À HUIT CHEVAUX ÉQUIPROBABLES ───────────────────
+///   `P(au moins 2 des 3 nommés parmi les 3 premiers)` = 16/56 = 28,5714286 %
+///   `P(les 3 nommés dans les 3 premiers, ordre indifférent)` = 1/56
+///       = 1,7857143 %
+///   Rapport = 16. Une paire ainsi appariée est un ajustement de Platt sur une
+///   probabilité qui n'est pas celle de l'événement observé.
+///
+///   ── CE QUI CHANGE ────────────────────────────────────────────────────────
+///   `hDe` reçoit désormais le NOM de la grandeur à lire (`ProbabilitePourH`).
+///   `trio_reel` lit `probabiliteReussitePari`. `tierce_critere` continue de
+///   lire `probabiliteReussitePronostic` — c'est bien N4(3,2), et son `y` est
+///   `issueObserveeCriterePartiel(k: 3, m: 2)`. Aucune formule combinatoire
+///   n'est écrite ici : `probabiliteDesordre` et `probabilitePartielle` restent
+///   les seules écrites, dans le module du §9.
+///
+///     simple_gagnant      Simple Gagnant, {1er IA}      → N1    `pronostic`
+///     simple_place_gp     Simple Placé,   {1er IA}      → N4(places, 1) `pronostic`
+///     couple_gagnant      Couplé Gagnant, {1er,2e IA}   → N2    `pronostic`
+///     couple_place        Couplé Placé,   {1er,2e IA}   → N4(3, 2) `pronostic`
+///     tierce_critere      Tiercé,         {3 premiers}  → N4(3, 2) k=3,m=2 `pronostic`
+///     trio_reel           Tiercé,         {3 premiers}  → N2      k=3,m=3 `pari` ★
+///     quarte_plus_critere Quarté+,        {4 premiers}  → N4(4, 3) k=4,m=3 `pronostic`
 ///
 /// ── LE `y` ────────────────────────────────────────────────────────────────
 /// `y` est l'issue OBSERVÉE sur l'ARRIVÉE OFFICIELLE, par la règle de
@@ -674,7 +727,14 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
   final Map<String, PaireCalibration> paires = <String, PaireCalibration>{};
   if (probs.length < 2 || scores.length < 2) return paires;
 
-  String? hDe(String typePari, List<String> numeros) {
+  // ★ ANOMALIE 2 — la grandeur que `H` doit lire, NOMMÉE, plus jamais
+  //   implicite. Les deux valeurs ne sont pas interchangeables : elles
+  //   décrivent deux événements différents (§4).
+  String? hDe(
+    String typePari,
+    List<String> numeros, {
+    required GrandeurH grandeur,
+  }) {
     final ProbabilitesPariIa r = probabilitesPourPari(
       typePari: typePari,
       numeros: numeros,
@@ -682,14 +742,21 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
       nbPartants: nbPartants,
     );
     if (!r.exploitable) return null;
-    final double h = r.probabiliteReussitePronostic;
+    // ⚠️ `probabiliteReussitePronostic` = convention de l'APPLICATION
+    //    (N4(3,2) pour le Tiercé) ; `probabiliteReussitePari` = règle de la
+    //    CATÉGORIE jouée (N2 désordre pour un Tiercé sans ordre). Le choix
+    //    est fait par l'APPELANT, événement par événement.
+    final double h = grandeur == GrandeurH.pronostic
+        ? r.probabiliteReussitePronostic
+        : r.probabiliteReussitePari;
     return (h.isFinite && h > 0.0 && h < 1.0) ? h.toString() : null;
   }
 
   void ajouter(String evenement, String? typePari, List<String> numeros,
-      int? y) {
+      int? y,
+      {GrandeurH grandeur = GrandeurH.pronostic}) {
     if (y == null) return;
-    final String? hs = hDe(typePari!, numeros);
+    final String? hs = hDe(typePari!, numeros, grandeur: grandeur);
     if (hs == null) return;
     paires[evenement] =
         PaireCalibration(h: double.parse(hs), y: y);
@@ -745,9 +812,15 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
 
   // ── ⑥ trio_reel : k=3, m=3 (les 3 premiers IA dans les 3 premiers) ─────
   if (troisPremiersIa.length == 3) {
+    // ★★ ANOMALIE 2 — `y` mesure N2 (les 3 dans les 3, ordre indifférent) ;
+    //    `H` doit donc être N2, c'est-à-dire `probabiliteReussitePari`
+    //    (`probabiliteDesordre`), et NON `probabiliteReussitePronostic`
+    //    (N4(3,2), le critère partiel « au moins 2 des 3 »). À 8 chevaux
+    //    équiprobables : 1/56 = 1,7857143 % contre 16/56 = 28,5714286 %.
     ajouter('trio_reel', 'Tiercé', troisPremiersIa,
         issueObserveeCriterePartiel(
-            scores: scores, places: places, k: 3, m: 3));
+            scores: scores, places: places, k: 3, m: 3),
+        grandeur: GrandeurH.pari);
   }
 
   // ── ⑦ quarte_plus_critere : k=4, m=3 ───────────────────────────────────

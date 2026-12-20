@@ -4060,3 +4060,123 @@ persistance R21 n'a été touché. Aucun interrupteur n'a été basculé
 
 `[DÉCLARÉ]` Restent ouverts, dans l'ordre de la consigne : anomalies 2 à 7,
 puis les obligations transversales (§10–§16). Le BLOC 3 n'est pas entamé.
+
+---
+
+## G.65 — ANOMALIE 2 : TIERCÉ PARTIEL ET TRIO RÉEL SONT DEUX ÉVÉNEMENTS DISTINCTS
+
+`[MESURÉ]` Ce chapitre ferme l'anomalie n° 2 du contrôle indépendant de ChatGPT.
+Point de départ : `7a7898268f7b369cb8c92ce93ee7e6a0da2d4c05` (G.64).
+
+### 1. Le défaut mesuré
+
+`[MESURÉ]` `hDe()`, dans `_pairesDesSeptEvenements()`
+(`lib/services/service_recalibration_dynamique.dart`), lisait
+`probabiliteReussitePronostic` **pour tous les événements**. Or
+`probabilitesPourPari(typePari: 'Tiercé')` produit **deux** probabilités
+distinctes, qui ne mesurent pas le même événement :
+
+| Grandeur | Formule du §9 | Événement |
+|---|---|---|
+| `probabiliteReussitePronostic` | `probabilitePartielle(3, 2)` — N4 | au moins 2 des 3 premiers sont parmi les 3 joués |
+| `probabiliteReussitePari` | `probabiliteDesordre` — N2 | les 3 joués occupent les 3 premières places, ordre indifférent |
+
+Le `y` de `trio_reel` est `issueObserveeCriterePartiel(k: 3, m: 3)` — c'est
+**N2**. La paire `(H, y)` de `trio_reel` appariait donc `H = N4(3,2)` à un `y`
+qui mesure **N2** : `H` décrivait un événement **16 fois plus large** que celui
+que `y` observe.
+
+### 2. Le cas de référence, vérifié par énumération exhaustive
+
+`[MESURÉ]` Énumération indépendante de tous les triplets ordonnés de 8 chevaux
+(`python3`, `itertools.permutations`, 336 triplets) :
+
+```
+N4(3,2) au moins 2 des 3 = 96 / 336 = 0.2857142857142857   = 16/56
+N2      les 3 dans les 3 =  6 / 336 = 0.017857142857142856  =  1/56
+rapport = 16.0
+```
+
+`[DÉMONTRÉ]` Les deux valeurs de la consigne sont confirmées, et le rapport
+vaut **exactement 16**.
+
+### 3. Le correctif
+
+`[MESURÉ]` Une énumération **nommée** rend le choix explicite, événement par
+événement — plus jamais implicite :
+
+```dart
+enum GrandeurH { pronostic, pari }
+```
+
+`hDe(typePari, numeros, {required GrandeurH grandeur})` lit
+`probabiliteReussitePronostic` pour `pronostic` et `probabiliteReussitePari`
+pour `pari`. `ajouter(..., {GrandeurH grandeur = GrandeurH.pronostic})` — le
+défaut laisse les **six** autres événements strictement inchangés. Seul l'appel
+de `trio_reel` porte désormais `grandeur: GrandeurH.pari`.
+
+`[DÉMONTRÉ]` **Aucune formule combinatoire n'est écrite** : `probabiliteDesordre`
+et `probabilitePartielle` restent les seules écrites, dans le module du §9. La
+garde C.1 de g51 (interdiction de `probabiliteOrdreExact(`, `probabiliteDesordre(`,
+`probabilitePartielle(` dans le service) reste verte.
+
+### 4. Les contre-épreuves — témoin G.65
+
+`[MESURÉ]` `flutter test test/audit/g65_anomalie2_tierce_critere_vs_trio_reel_test.dart`
+→ **`00:10 +11: All tests passed!`**, `EXIT=0`.
+
+Le cas est construit par la **chaîne de production**, pas par une distribution
+injectée : 8 partants, 19 notes **identiques** (50,0) ⇒ scores V6 **exactement
+égaux** ⇒ `probabilitesVictoireEchelle(β = 0,0871)` rend l'**uniforme**.
+L'arrivée est fournie par `arriveeGroupesTexte` (groupes séparés par `-`), donc
+le constructeur ne touche à aucune base.
+
+| Test | Ce qu'il mesure |
+|---|---|
+| A.1 | référence **indépendante** par énumération exhaustive : 16/56, 1/56, rapport 16 |
+| A.2 | le module du §9 rend bien ces deux valeurs, distinctes, et leur rapport vaut 16 |
+| **B.1** | **`trio_reel.h == 1/56`** (à 1e-9), et **≠ 16/56** (témoin de non-vacuité) |
+| B.2 | `tierce_critere.h == 16/56` — il n'a **pas** été cassé |
+| B.3 | arrivée `1-2-4-3-…` : `tierce_critere.y = 1` mais `trio_reel.y = 0`, et `trio_reel.h` **reste** 1/56 |
+| B.4 | les **sept** clés D3 sont publiées, toutes avec `0 < H < 1` et `y ∈ {0,1}` |
+| **B.5** | **correspondance exacte `(H, y)` pour les sept événements** : chaque `H` comparé à une énumération exhaustive indépendante (N1, N4(3,1), N2, N4(3,2), N4(3,2), **N2**, N4(4,3)) |
+| C.1 | un `y` **indéterminé omet la paire** (`trio_reel` et `tierce_critere` absents) — jamais un échec inventé |
+| D.1 | aucune formule combinatoroire réécrite ; les deux grandeurs sont nommées dans le code |
+| D.2 | les constantes 16/56 et 1/56 sont exactes |
+| D.3 | `poidsV6Projetes` = 19 critères, Σ = 1 ; notes égales ⇒ scores égaux |
+
+### 5. Contre-épreuve de non-vacuité — le témoin ÉCHOUE avec le défaut
+
+`[DÉMONTRÉ]` Le correctif a été **retiré temporairement**
+(`grandeur: GrandeurH.pari` → `GrandeurH.pronostic`), puis le témoin relancé :
+
+```
+Actual: <0.28571428571428564>
+★ LE `H` DU TRIO RÉEL DOIT ÊTRE N2 (1/56). Mesuré : 0.28571428571428564
+00:16 +8 -3: Some tests failed.
+```
+
+`[DÉMONTRÉ]` Avec le défaut, `trio_reel.h` vaut **0,28571428571428564** (= 16/56)
+et **3 tests échouent**. Le correctif a ensuite été restauré à l'identique
+(`git diff --stat` : 1 fichier, 87 insertions, 14 suppressions).
+
+### 6. Non-régression
+
+`[MESURÉ]` `flutter analyze` global : **0 erreur, 0 avertissement, 90 `info`**
+(aucune dans `lib/`).
+
+`[MESURÉ]` Lot ciblé de 7 fichiers (corpus g51, recalibration dynamique, mesures
+E11 g59, opérationnel g49, contre-épreuves S5, témoin G.64, affichage modules) :
+**`00:17 +158: All tests passed!`**, `EXIT=0`.
+
+`[DÉMONTRÉ]` Les gardes structurelles restent vraies : C.1 de g51, R-13.1,
+E.3/E.4/E.5, F.4, g49, g55, et les 15 tests de G.64.
+
+### 7. Ce qui reste vrai
+
+`[MESURÉ]` Aucun test supprimé, désactivé ou affaibli. Aucun seuil, aucune
+pondération, aucun paramètre de calibration livré n'a été touché. Les sept
+événements gardent leur `y` inchangé : **seul le `H` de `trio_reel` change**.
+
+`[DÉCLARÉ]` Restent ouverts : anomalies 3 à 7, puis les obligations
+transversales (§10–§16). Le BLOC 3 n'est pas entamé.
