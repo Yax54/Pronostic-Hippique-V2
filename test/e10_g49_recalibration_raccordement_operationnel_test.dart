@@ -154,6 +154,13 @@ List<CourseCalibrable> _corpus({
       probabilites: probs,
       scoresBruts: _scoresBrutsPour(probs),
       gagnant: gagnant,
+      // ★ G.66 — l'effectif RÉGLEMENTAIRE de la course. Ce corpus est un champ
+      //   de 8 partants (`_probs(8, …)`) : l'effectif est donc 8, et il est
+      //   désormais porté parce que `recalibrer` recalcule les sept `H` à la
+      //   température retenue β̂ — les places payées et les combinatoires en
+      //   dépendent. Sans cette donnée, la recalibration REFUSE avec
+      //   `pairesNonRecalculables` : c'est le contrat, pas une régression.
+      nbPartants: 8,
       paires: _pairesDesEvenements(probs, gagnant, i),
     ));
   }

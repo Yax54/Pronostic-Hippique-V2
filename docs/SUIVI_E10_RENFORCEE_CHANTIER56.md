@@ -4180,3 +4180,129 @@ pondération, aucun paramètre de calibration livré n'a été touché. Les sept
 
 `[DÉCLARÉ]` Restent ouverts : anomalies 3 à 7, puis les obligations
 transversales (§10–§16). Le BLOC 3 n'est pas entamé.
+
+---
+
+## G.66 — ANOMALIE 3 : β, PLATT, ÉVALUATION — LE CORRECTIF EST ÉCRIT, LE TÉMOIN RESTE À ÉCRIRE
+
+`[MESURÉ]` Anomalie 3, §4 de la consigne principale. Défaut confirmé par
+lecture avant toute écriture : `construireCorpusRecalibration()` calculait les
+sept `H` à `probabilitesVictoireEchelle(scores, beta: kS82BetaFige)` (0,0871),
+`recalibrer()` estimait ensuite β̂ sur `scoresBruts`, puis publiait β̂ ET ces
+paramètres Platt dans le même objet. En production la décision applique
+`appliquerRecalage(platt, H(β̂))` : les deux moitiés de la chaîne ne parlaient
+pas de la même température.
+
+### 1. Arbitrage appliqué
+
+`[DÉCLARÉ]` Arbitrage reçu le jour même : enrichissement MINIMAL de
+`CourseCalibrable`, pas de second moteur de recalibration, réutilisation du
+service déjà autorisé, fonction de recalcul pure et typée transmise à
+`recalibrer()`.
+
+`[DÉMONTRÉ]` R-13.1 tenu sans exception : `recalibration_dynamique.dart`
+n'importe toujours QUE `dart:math`, `elo_empreinte`,
+`decoupage_selection_pc11`, `calibration_probabilites`. `probabilitesPourPari`
+n'y entre pas — la liste EXACTE des 5 consommateurs est inchangée (garde R-13.1
+et garde e10_g45).
+
+### 2. Enrichissement minimal de `CourseCalibrable`
+
+`[MESURÉ]` Un SEUL champ ajouté : `nbPartants` (défaut `0`, `const`, optionnel
+⇒ les fixtures existantes compilent sans retouche).
+
+`[DÉMONTRÉ]` Ce qui n'a PAS été dupliqué, et pourquoi :
+- `scoresBruts` existait déjà et était déjà consommé par `recalibrer()` ;
+- les issues `y` vivent déjà dans `paires[e].y` et ne dépendent pas de β :
+  elles sont REPRISES, jamais recalculées ;
+- les sélections sont déductibles de façon déterministe
+  (`selectionIaParScore`, départage sur la plus petite clé numérique) : elles
+  ne dépendent donc pas de β et ne sont pas dupliquées ;
+- les places officielles ne sont PAS recopiées : `paires[e].y` en est déjà la
+  conséquence. Une seconde source de vérité aurait pu diverger.
+
+`[DÉRIVÉ]` `nbPartants` est le seul nombre qui manquait : il commande les
+places payées (`placesPayeesPlaces`) et les combinatoires de
+`probabilitesPourPari`, donc les `H` recalculées. La donnée est FIGÉE pour
+toute la durée de la recalibration (champ `final` d'un objet `const`).
+
+### 3. Le recalcul, sans second moteur ni nouvel import
+
+`[MESURÉ]` `service_recalibration_dynamique.dart` :
+- `_hDe(...)` — le `H` d'un événement pour une distribution DONNÉE, EXTRAIT de
+  `_pairesDesSeptEvenements` pour être réutilisé, y compris la distinction
+  G.65 (`GrandeurH` : `trio_reel` lit `probabiliteReussitePari`, les six autres
+  `probabiliteReussitePronostic`) ;
+- `_decrireLesSeptEvenements(scores)` — les sept événements décrits à partir
+  des SEULS scores (pari, numéros, grandeur) ;
+- `_recalculerLesSeptPaires({probabilites, scores, pairesEtablies, nbPartants})`
+  — PUR, TYPÉ, aucun `dynamic` ; reprend le `y` établi, recalcule le `H`, rend
+  `null` plutôt qu'une paire inventée ; une issue indéterminée reste non
+  publiée ;
+- `construireCorpusRecalibration` renseigne `nbPartants` ;
+- `executerRecalibration` transmet `recalculateurPaires: _recalculerLesSeptPaires`.
+
+`[MESURÉ]` `recalibration_dynamique.dart` :
+- `typedef RecalculateurPairesCalibrees` — signature typée, aucun `dynamic` ;
+- `recalibrer({..., RecalculateurPairesCalibrees? recalculateurPaires})` ;
+- après l'estimation de β̂ : distribution recalculée à β̂, sept `H` recalculées,
+  `ajusterPlatt` sur ces NOUVELLES paires. Dès que le recalculateur est fourni,
+  AUCUN mélange `H(β̂)` / `H(β₀)` pour un même événement : une course écartée du
+  recalcul est écartée de l'ajustement Platt ;
+- si aucune course n'a pu être recalculée : REFUS
+  `MotifRefusRecalibration.pairesNonRecalculables`, motif explicite ;
+- `CourseCalibrable.observationPremierPour(probs)` — la règle du « premier »
+  extraite, pour que l'écart du candidat soit comparable à celui du modèle
+  courant (aucune seconde règle de départage) ;
+- `ObjetCalibrationDate` : `plattSurBetaPublie` (défaut `true`, sérialisé,
+  relu, absent ⇒ `true`) et `ecartApresCandidat` — l'écart du modèle CANDIDAT
+  sur la MÊME période indépendante.
+
+`[DÉMONTRÉ]` Ce qui n'est PAS touché : les 19 critères et leurs poids, V6, les
+projections, les sept seuils D4, le TOP3 Learning, β = 1 et λ = 0 de la formule
+S, les 18 coefficients externes, le plancher 2 000, le déclencheur validé
+(`ecartApres`), les moteurs financiers, la conservation T0. Aucune règle
+d'acceptation nouvelle : `ecartApresCandidat` est un ÉCLAIRAGE, la seule règle
+reste `declencheurArme`. `kVersionSchemaCalibration` reste 1 : un blob persisté
+avant G.66 reste lisible (compatibilité des sauvegardes = protection).
+
+### 4. Ce qui est mesuré à cet instant
+
+`[MESURÉ]` `flutter analyze` : **0 erreur, 0 warning, 90 `info`** (toutes
+`avoid_print` dans `tool/`). `dart format` n'a jamais été lancé.
+
+`[MESURÉ]` Batterie ciblée, 7 fichiers, `--concurrency=2` :
+`recalibration_dynamique_test`, `g51_corpus_recalibration_test`,
+`g59_mesures_e11_completes_test`,
+`e10_g49_recalibration_raccordement_operationnel_test`,
+`g55_contre_epreuves_s5_test`, `g64`, `g65` →
+**`00:22 +119: All tests passed!`**, `EXIT=0`.
+
+`[MESURÉ]` Une seule fixture a dû être COMPLÉTÉE, jamais affaiblie :
+`_corpus()` de `e10_g49_recalibration_raccordement_operationnel_test.dart`
+porte désormais `nbPartants: 8` (son champ est `_probs(8, …)`). Sans cette
+donnée la recalibration refuse avec `pairesNonRecalculables` — 9 échecs
+mesurés, tous dans ce fichier, tous expliqués par l'absence de l'effectif
+réglementaire. Aucune assertion n'a été retirée ni relâchée.
+
+### 5. Ce qui n'est PAS fait — et qui est dû
+
+`[DÉCLARÉ]` **Le témoin G.66 n'existe pas encore** : les 10 contre-épreuves
+numériques exigées par la consigne principale restent à écrire
+(`test/audit/g66_anomalie3_beta_platt_evaluation_test.dart`). En particulier
+ne sont pas encore MESURÉS, mais seulement écrits : que les Platt publiés
+diffèrent de ceux qu'aurait rendus β₀ ; que le candidat est évalué sur la même
+période ; que le refus `pairesNonRecalculables` se déclenche sans effectif ;
+que `plattSurBetaPublie` vaut `true` en production et se relit ; que la
+non-vacuité tient (défaut restauré ⇒ écart mesuré).
+
+`[DÉCLARÉ]` Aucun rapport de reconnaissance supplémentaire n'est produit ici :
+la session s'arrête sur une écriture de code analysée et une batterie verte,
+pas sur une relecture.
+
+### 6. Ce qui reste
+
+`[DÉCLARÉ]` Anomalie 3 : témoin G.66 (10 contre-épreuves) puis clôture.
+Anomalies 4, 5, 6, 7 : non commencées. Obligations transversales §10–§16 : non
+commencées. Les deux résidus R21 sont enregistrés, non vérifiés. Aucun ZIP n'a
+été produit et il ne doit pas l'être. Le BLOC 3 n'est pas entamé.

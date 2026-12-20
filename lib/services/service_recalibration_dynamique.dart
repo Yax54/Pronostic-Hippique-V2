@@ -226,6 +226,10 @@ Future<BilanRecalibration> executerRecalibration({
     courses: courses,
     ponderations: ponderations,
     maintenant: maintenant,
+    // ★★ G.66 — ANOMALIE 3 : le recalcul typé fourni par CE module, qui possède
+    //   `probabilitesPourPari`. `recalibration_dynamique.dart` ne l'importe
+    //   pas (R-13.1) : il reçoit une fonction pure, sans `dynamic`.
+    recalculateurPaires: _recalculerLesSeptPaires,
   );
 
   final int effectif = courses.length;
@@ -617,6 +621,10 @@ Future<CorpusRecalibration> construireCorpusRecalibration({
       probabilites: probs,
       scoresBruts: scores,
       gagnant: gagnant,
+      // ★ G.66 — l'effectif RÉGLEMENTAIRE voyage avec la course : c'est lui qui
+      //   commande les places payées et les combinatoires, donc les `H`
+      //   recalculées à la température retenue (§5 de la consigne).
+      nbPartants: nbPartants,
       paires: _pairesDesSeptEvenements(
         probs: probs,
         scores: scores,
@@ -727,36 +735,17 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
   final Map<String, PaireCalibration> paires = <String, PaireCalibration>{};
   if (probs.length < 2 || scores.length < 2) return paires;
 
-  // ★ ANOMALIE 2 — la grandeur que `H` doit lire, NOMMÉE, plus jamais
-  //   implicite. Les deux valeurs ne sont pas interchangeables : elles
-  //   décrivent deux événements différents (§4).
-  String? hDe(
-    String typePari,
-    List<String> numeros, {
-    required GrandeurH grandeur,
-  }) {
-    final ProbabilitesPariIa r = probabilitesPourPari(
-      typePari: typePari,
-      numeros: numeros,
-      probabilitesVictoireBrutes: probs,
-      nbPartants: nbPartants,
-    );
-    if (!r.exploitable) return null;
-    // ⚠️ `probabiliteReussitePronostic` = convention de l'APPLICATION
-    //    (N4(3,2) pour le Tiercé) ; `probabiliteReussitePari` = règle de la
-    //    CATÉGORIE jouée (N2 désordre pour un Tiercé sans ordre). Le choix
-    //    est fait par l'APPELANT, événement par événement.
-    final double h = grandeur == GrandeurH.pronostic
-        ? r.probabiliteReussitePronostic
-        : r.probabiliteReussitePari;
-    return (h.isFinite && h > 0.0 && h < 1.0) ? h.toString() : null;
-  }
-
   void ajouter(String evenement, String? typePari, List<String> numeros,
       int? y,
       {GrandeurH grandeur = GrandeurH.pronostic}) {
     if (y == null) return;
-    final String? hs = hDe(typePari!, numeros, grandeur: grandeur);
+    final String? hs = _hDe(
+      probs: probs,
+      nbPartants: nbPartants,
+      typePari: typePari!,
+      numeros: numeros,
+      grandeur: grandeur,
+    );
     if (hs == null) return;
     paires[evenement] =
         PaireCalibration(h: double.parse(hs), y: y);
@@ -831,6 +820,133 @@ Map<String, PaireCalibration> _pairesDesSeptEvenements({
   }
 
   return paires;
+}
+
+/// ★★ G.66 — LE `H` D'UN ÉVÉNEMENT, POUR UNE DISTRIBUTION DONNÉE.
+///
+/// Extrait de `_pairesDesSeptEvenements` pour être RÉUTILISÉ — et non réécrit
+/// — par le recalcul à la température retenue β̂. Une seule écriture de la
+/// règle, y compris la distinction G.65 (`GrandeurH`) : `trio_reel` lit
+/// `probabiliteReussitePari`, les six autres `probabiliteReussitePronostic`.
+///
+/// ⚠️ Rend `null` plutôt qu'une valeur approchée : hors ]0 ; 1[, la paire
+///    n'est pas publiable et l'événement sort de l'ajustement Platt.
+String? _hDe({
+  required Map<String, double> probs,
+  required int nbPartants,
+  required String typePari,
+  required List<String> numeros,
+  required GrandeurH grandeur,
+}) {
+  final ProbabilitesPariIa r = probabilitesPourPari(
+    typePari: typePari,
+    numeros: numeros,
+    probabilitesVictoireBrutes: probs,
+    nbPartants: nbPartants,
+  );
+  if (!r.exploitable) return null;
+  // ⚠️ `probabiliteReussitePronostic` = convention de l'APPLICATION
+  //    (N4(3,2) pour le Tiercé) ; `probabiliteReussitePari` = règle de la
+  //    CATÉGORIE jouée (N2 désordre pour un Tiercé sans ordre). Le choix
+  //    est fait par l'APPELANT, événement par événement.
+  final double h = grandeur == GrandeurH.pronostic
+      ? r.probabiliteReussitePronostic
+      : r.probabiliteReussitePari;
+  return (h.isFinite && h > 0.0 && h < 1.0) ? h.toString() : null;
+}
+
+/// La description d'un événement calibré : le pari, les numéros joués, et la
+/// grandeur que son `H` doit lire. Tout cela ne dépend QUE des scores.
+class _DescriptionEvenement {
+  const _DescriptionEvenement({
+    required this.evenement,
+    required this.typePari,
+    required this.numeros,
+    required this.grandeur,
+  });
+
+  final String evenement;
+  final String typePari;
+  final List<String> numeros;
+  final GrandeurH grandeur;
+}
+
+/// Les sept événements, décrits à partir des SEULS scores.
+///
+/// ⚠️ `selectionIaParScore` est déterministe (départage sur la plus petite clé
+///    numérique) : la sélection ne dépend donc PAS de β. C'est ce qui permet de
+///    recalculer les `H` à une autre température sans jamais retoucher les
+///    numéros joués — donc sans changer l'événement mesuré.
+List<_DescriptionEvenement> _decrireLesSeptEvenements(
+  Map<String, double> scores,
+) {
+  final List<_DescriptionEvenement> out = <_DescriptionEvenement>[];
+  if (scores.length < 2) return out;
+  void decrire(String evenement, String typePari, int k,
+      {GrandeurH grandeur = GrandeurH.pronostic}) {
+    final List<String> numeros = selectionIaParScore(scores, k);
+    if (numeros.length != k) return;
+    out.add(_DescriptionEvenement(
+      evenement: evenement,
+      typePari: typePari,
+      numeros: numeros,
+      grandeur: grandeur,
+    ));
+  }
+
+  decrire('simple_gagnant', 'Simple Gagnant', 1);
+  decrire('simple_place_gp', 'Simple Placé', 1);
+  decrire('couple_gagnant', 'Couplé Gagnant', 2);
+  decrire('couple_place', 'Couplé Placé', 2);
+  decrire('tierce_critere', 'Tiercé', 3);
+  // ★ ANOMALIE 2 — `trio_reel` lit la règle de la CATÉGORIE jouée (N2).
+  decrire('trio_reel', 'Tiercé', 3, grandeur: GrandeurH.pari);
+  decrire('quarte_plus_critere', 'Quarté+', 4);
+  return out;
+}
+
+/// ★★ G.66 — ANOMALIE 3 : LES SEPT `H` RECALCULÉES À LA TEMPÉRATURE RETENUE.
+///
+/// ── CE QUE CETTE FONCTION EST ─────────────────────────────────────────────
+/// Le recalculateur transmis à `recalibrer()` : PUR et TYPÉ (aucun `dynamic`),
+/// il recalcule les `H` à partir de la distribution produite à β̂, en
+/// RÉUTILISANT `_hDe` — donc `probabilitesPourPari` et la distinction G.65.
+///
+/// ── CE QU'ELLE NE TOUCHE PAS ──────────────────────────────────────────────
+/// Les `y` : ils viennent de l'ARRIVÉE OFFICIELLE et ne dépendent pas de β.
+/// Ils sont REPRIS tels quels de [pairesEtablies] — jamais recalculés, jamais
+/// dupliqués. Un événement absent de [pairesEtablies] — donc d'issue
+/// indéterminée — reste absent : on n'invente aucun échec.
+///
+/// ⚠️ Rend `null` si la distribution ou les scores manquent : `recalibrer`
+///    refusera avec `pairesNonRecalculables` plutôt que d'associer des
+///    paramètres Platt ajustés à une autre température.
+Map<String, PaireCalibration>? _recalculerLesSeptPaires({
+  required Map<String, double> probabilites,
+  required Map<String, double> scores,
+  required Map<String, PaireCalibration> pairesEtablies,
+  required int nbPartants,
+}) {
+  if (probabilites.length < 2 || scores.length < 2 || nbPartants <= 0) {
+    return null;
+  }
+  final Map<String, PaireCalibration> out = <String, PaireCalibration>{};
+  for (final _DescriptionEvenement d in _decrireLesSeptEvenements(scores)) {
+    final PaireCalibration? etablie = pairesEtablies[d.evenement];
+    // ⚠️ Issue indéterminée à l'origine ⇒ reste non publiée. On ne remplace
+    //    jamais un indéterminé par une valeur, même à la nouvelle température.
+    if (etablie == null) continue;
+    final String? hs = _hDe(
+      probs: probabilites,
+      nbPartants: nbPartants,
+      typePari: d.typePari,
+      numeros: d.numeros,
+      grandeur: d.grandeur,
+    );
+    if (hs == null) continue;
+    out[d.evenement] = PaireCalibration(h: double.parse(hs), y: etablie.y);
+  }
+  return out.isEmpty ? null : out;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

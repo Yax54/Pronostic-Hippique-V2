@@ -639,6 +639,8 @@ class ObjetCalibrationDate {
     required this.nbCoursesAjustement,
     required this.nbCoursesEvaluation,
     required this.dateRupture,
+    this.plattSurBetaPublie = true,
+    this.ecartApresCandidat,
   });
 
   /// Version du schéma de sérialisation. Une version inconnue est REFUSÉE à la
@@ -675,11 +677,38 @@ class ObjetCalibrationDate {
   final int nbCoursesAjustement;
   final int nbCoursesEvaluation;
 
+  /// ★ G.66 — LES PARAMÈTRES PLATT PUBLIÉS ONT-ILS ÉTÉ AJUSTÉS SUR LA
+  ///     TEMPÉRATURE PUBLIÉE ?
+  ///
+  /// `true` : les sept recalages ont été ajustés sur des `H` RECALCULÉES à la
+  ///          température β publiée dans [parametres] (ou, pour l'objet initial,
+  ///          livrées par Fable à β = 0,0871, qui EST le β publié — §8.2 / D3).
+  /// `false` : les recalages proviennent de paires établies à une AUTRE
+  ///          température. Le fait est PUBLIÉ, jamais tu : c'est ce booléen qui
+  ///          rend l'anomalie 3 mesurable dans un objet persisté.
+  ///
+  /// ⚠️ La production fournit toujours le recalculateur : un objet réestimé
+  ///    persisté porte donc `true`. `false` n'est atteignable que par un
+  ///    appelant qui n'a pas fourni de recalculateur — cas des corpus de
+  ///    laboratoire — et il le DIT.
+  final bool plattSurBetaPublie;
+
+  /// ★ G.66 — L'ÉCART DU MODÈLE **CANDIDAT** SUR LA PÉRIODE INDÉPENDANTE.
+  ///
+  /// [ecartApres] mesure le modèle COURANT sur la période postérieure (c'est
+  /// le déclencheur validé par Fable, inchangé) ; celui-ci mesure le CANDIDAT
+  /// (Softmax à β̂ sur les scores figés) sur la MÊME période. Les deux écarts
+  /// portent ainsi sur les mêmes observations, et la comparaison est lisible
+  /// sans confondre déclenchement et évaluation.
+  ///
+  /// ⚠️ Aucune règle d'acceptation nouvelle n'en est déduite : la seule règle
+  ///    d'acceptation reste le déclencheur validé.
+  final EcartPremier? ecartApresCandidat;
+
   /// Date de rupture chronologique effectivement utilisée.
   final DateTime? dateRupture;
 
   bool get estReestimee => origine == kOrigineCalibrationReestimee;
-
   /// La calibration est PÉRIMÉE si les pondérations courantes ne sont plus
   /// celles sous lesquelles elle a été mesurée. Cette propriété est la
   /// LIAISON du §8.4, interrogée à chaque usage.
@@ -709,6 +738,12 @@ class ObjetCalibrationDate {
         'nbCoursesAjustement': nbCoursesAjustement,
         'nbCoursesEvaluation': nbCoursesEvaluation,
         'dateRupture': dateRupture?.toIso8601String(),
+        // ★ G.66 — deux champs AJOUTÉS, optionnels à la relecture : un blob
+        //   persisté avant G.66 reste lisible et garde ses valeurs par défaut.
+        //   Aucun changement de `kVersionSchemaCalibration` : la compatibilité
+        //   des sauvegardes existantes est une protection, pas une commodité.
+        'plattSurBetaPublie': plattSurBetaPublie,
+        'ecartApresCandidat': ecartApresCandidat?.toJson(),
       };
 
   /// Reconstruit l'objet. Rend `null` si le schéma est inconnu, si un champ
@@ -746,6 +781,13 @@ class ObjetCalibrationDate {
       nbCoursesAjustement: nbA.toInt(),
       nbCoursesEvaluation: nbE.toInt(),
       dateRupture: DateTime.tryParse('${brut['dateRupture'] ?? ''}'),
+      // ⚠️ Absent (blob antérieur à G.66) ⇒ `true` : la calibration livrée de
+      //    Fable est bien ajustée à son propre β (0,0871). Les champs absents
+      //    ne sont donc pas « réparés », ils gardent leur sens d'origine.
+      plattSurBetaPublie: brut['plattSurBetaPublie'] is bool
+          ? brut['plattSurBetaPublie'] as bool
+          : true,
+      ecartApresCandidat: _ecartDepuisJson(brut['ecartApresCandidat']),
     );
   }
 
@@ -794,6 +836,7 @@ class CourseCalibrable {
     required this.gagnant,
     this.scoresBruts = const <String, double>{},
     this.paires = const <String, PaireCalibration>{},
+    this.nbPartants = 0,
   });
 
   /// Date de la course. Sert à la séparation chronologique, et à rien d'autre.
@@ -844,6 +887,34 @@ class CourseCalibrable {
   /// événement absent n'est pas recalé : il garde ses paramètres livrés.
   final Map<String, PaireCalibration> paires;
 
+  /// ★★ G.66 — ANOMALIE 3 : L'EFFECTIF RÉGLEMENTAIRE DE LA COURSE.
+  ///
+  /// ── LE DÉFAUT QUE CE CHAMP FERME, ET IL ÉTAIT NUMÉRIQUE ──────────────────
+  /// `recalibrer()` estimait β̂ sur les SCORES BRUTS de la période d'ajustement,
+  /// mais les sept `H` des paires Platt lui étaient FOURNIES, calculées par
+  /// `construireCorpusRecalibration` à la température LIVRÉE `kS82BetaFige`
+  /// (0,0871). Les paramètres Platt étaient donc ajustés sur des `H(β₀)`, puis
+  /// publiés dans le même objet qu'un β̂ ≠ β₀. En production la décision
+  /// applique `appliquerRecalage(platt, H(β̂))` : les deux moitiés de la même
+  /// chaîne ne parlaient pas de la même température.
+  ///
+  /// ── CE QU'IL FAUT POUR RECALCULER, ET RIEN DE PLUS ───────────────────────
+  /// Les `H` se recalculent à partir de : la distribution de victoire à β̂
+  /// (déduite de [scoresBruts], donc DÉJÀ portée), les scores (DÉJÀ portés :
+  /// `selectionIaParScore` est déterministe), et L'EFFECTIF RÉGLEMENTAIRE — le
+  /// seul nombre qui manquait, parce qu'il commande les places payées et les
+  /// combinatoires de `probabilitesPourPari`. Les issues `y` sont DÉJÀ portées
+  /// par [paires] : elles ne dépendent pas de β et ne sont jamais recopiées.
+  ///
+  /// ⚠️ Les places officielles ne sont PAS dupliquées ici : l'issue de chaque
+  ///    événement est déjà `paires[e].y`. Recopier l'arrivée créerait une
+  ///    seconde source de vérité susceptible de diverger de la première.
+  ///
+  /// ⚠️ `0` ⇒ inconnu. Une course sans effectif réglementaire n'est JAMAIS
+  ///    complétée par `scores.length` ici : c'est le constructeur de corpus qui
+  ///    a le droit de replier sur la taille du champ, et il le fait déjà.
+  final int nbPartants;
+
   bool get estExploitable =>
       probabilites.length >= 2 &&
       gagnant.isNotEmpty &&
@@ -855,13 +926,26 @@ class CourseCalibrable {
   /// ⚠️ Égalité de probabilités : on retient la PLUS PETITE clé numérique
   ///    (départage déterministe, jamais `hashCode`). Un départage arbitraire
   ///    rendrait la mesure dépendante de l'ordre d'itération.
-  ObservationPremier? get observationPremier {
-    if (!estExploitable) return null;
+  ObservationPremier? get observationPremier =>
+      observationPremierPour(probabilites);
+
+  /// ★ G.66 — la même observation, pour UNE distribution fournie.
+  ///
+  /// L'évaluation du modèle CANDIDAT (Softmax à β̂ sur les scores figés) doit
+  /// porter sur les MÊMES courses que celle du modèle courant, avec la même
+  /// règle de « premier ». Extraire la règle ici évite d'en écrire une seconde,
+  /// qui pourrait départager autrement et rendre les deux écarts incomparables.
+  ObservationPremier? observationPremierPour(Map<String, double> probs) {
+    if (probs.length < 2 ||
+        gagnant.isEmpty ||
+        !probs.containsKey(gagnant)) {
+      return null;
+    }
     String? meilleur;
     double maxi = -double.infinity;
-    final List<String> cles = probabilites.keys.toList()..sort();
+    final List<String> cles = probs.keys.toList()..sort();
     for (final String c in cles) {
-      final double p = probabilites[c]!;
+      final double p = probs[c]!;
       if (p > maxi) {
         maxi = p;
         meilleur = c;
@@ -875,6 +959,32 @@ class CourseCalibrable {
     );
   }
 }
+
+/// ★★ G.66 — ANOMALIE 3 : LE RECALCUL DES SEPT PAIRES (H, y) À LA TEMPÉRATURE
+///     RETENUE (β̂), fourni par le service qui possède `probabilitesPourPari`.
+///
+/// ── LE DÉFAUT QUE CE TYPE FERME ────────────────────────────────────────────
+/// Les `H` des sept événements étaient calculées à `kS82BetaFige` = 0,0871 et
+/// servaient à ajuster les paramètres Platt, tandis que l'objet publié portait
+/// le β̂ estimé. « Ne jamais utiliser les probabilités calculées avec
+/// β initial = 0,0871 pour ajuster les paramètres Platt destinés à un β
+/// différent » : ce type est le seul moyen de recalculer les `H` à β̂ sans
+/// déplacer l'ajustement Platt vers un second moteur.
+///
+/// ── CE QUE CE TYPE EST, ET CE QU'IL N'EST PAS ──────────────────────────────
+/// · une fonction PURE et TYPÉE — aucun `dynamic` : le moteur reste pur et
+///   garde sa liste EXACTE d'importateurs (R-13.1). `probabilitesPourPari`
+///   n'est PAS importé ici ; c'est le service déjà autorisé qui l'apporte ;
+/// · elle reçoit la distribution recalculée à β̂, les scores figés, les paires
+///   déjà établies et l'effectif réglementaire ;
+/// · elle CONSERVE le `y` établi (il ne dépend pas de β) et ne recalcule que
+///   le `H` ; elle rend `null` plutôt qu'une paire inventée.
+typedef RecalculateurPairesCalibrees = Map<String, PaireCalibration>? Function({
+  required Map<String, double> probabilites,
+  required Map<String, double> scores,
+  required Map<String, PaireCalibration> pairesEtablies,
+  required int nbPartants,
+});
 
 /// Pourquoi une recalibration n'a PAS été produite.
 ///
@@ -900,6 +1010,13 @@ enum MotifRefusRecalibration {
 
   /// L'évaluation indépendante n'a produit aucune observation.
   evaluationImpossible,
+
+  /// ★ G.66 — les paires (H, y) n'ont pas pu être RECALCULÉES à la température
+  /// retenue : aucune course d'ajustement ne porte l'effectif réglementaire
+  /// nécessaire. Refuser est la seule issue honnête : ajuster un recalage
+  /// Platt sur des `H(β₀)` pour publier un β̂ ≠ β₀ apparie deux grandeurs qui
+  /// ne mesurent pas la même échelle.
+  pairesNonRecalculables,
 }
 
 /// Le résultat d'une candidature : soit un objet daté, soit un refus motivé.
@@ -940,10 +1057,17 @@ class ResultatRecalibration {
 /// PURE : aucune horloge n'est lue, aucune écriture n'est faite. [maintenant]
 /// est fourni par l'appelant ; s'il est absent, la date de mesure est la
 /// dernière date observée dans les données — jamais `DateTime.now()`.
+/// [recalculateurPaires] : ★ G.66 — ANOMALIE 3. Fonction PURE et TYPÉE qui
+/// recalcule les sept `H` à une température donnée, fournie par le seul module
+/// autorisé à connaître `probabilitesPourPari`
+/// (`service_recalibration_dynamique.dart`). Sans elle, les paires fournies
+/// sont employées telles quelles et l'objet publié le DÉCLARE
+/// (`plattSurBetaPublie = false`) : jamais en silence.
 ResultatRecalibration recalibrer({
   required List<CourseCalibrable> courses,
   required Map<String, double> ponderations,
   DateTime? maintenant,
+  RecalculateurPairesCalibrees? recalculateurPaires,
 }) {
   // ── ① effectif ───────────────────────────────────────────────────────────
   final List<CourseCalibrable> exploitables = <CourseCalibrable>[
@@ -1086,12 +1210,95 @@ ResultatRecalibration recalibrer({
   //     c'est DÉCLARÉ, jamais présenté comme réestimé.
   const double gamma = kGammaPmuInitial;
 
+  // ── ★★ G.66 — ANOMALIE 3 : LES `H` SONT RECALCULÉES À β̂ AVANT PLATT ──────
+  //
+  //  ── LE DÉFAUT QUE CE BLOC FERME, ET IL ÉTAIT NUMÉRIQUE ────────────────
+  //  Les sept `H` étaient calculées par `construireCorpusRecalibration` à la
+  //  température LIVRÉE `kS82BetaFige` (0,0871) — c'est la seule température
+  //  connue du constructeur, qui ne sait pas encore quel β̂ sortira de
+  //  l'estimation. Les paramètres Platt étaient donc ajustés sur des `H(β₀)`,
+  //  puis publiés dans le même objet que le β̂ ≠ β₀. Or la décision applique
+  //  `appliquerRecalage(platt, H(β̂))` : les deux moitiés de la même chaîne ne
+  //  parlaient pas de la même température, et rien ne le signalait.
+  //
+  //  ── CE QUI EST FAIT, DANS CET ORDRE ET SANS SAUT ──────────────────────
+  //   ① la distribution de victoire est RECALCULÉE à β̂ (`probabilitesVictoireEchelle`
+  //      sur `scoresBruts`, la même fonction, la même échelle absolue) ;
+  //   ② les sept `H` sont recalculés par le recalculateur TYPÉ fourni par le
+  //      service qui possède `probabilitesPourPari` — donc par la MÊME chaîne
+  //      mathématique, y compris la correction G.65 (`GrandeurH`) ;
+  //   ③ les `y` ne sont PAS retouchés : ils ne dépendent pas de β ;
+  //   ④ `ajusterPlatt` est appelée sur ces NOUVELLES paires.
+  //
+  //  ⚠️ « Ne jamais utiliser les probabilités calculées avec β initial = 0,0871
+  //     pour ajuster les paramètres Platt destinés à un β différent » : si le
+  //     recalculateur n'est pas fourni, `recalibrer` n'invente pas de paires et
+  //     n'importe aucun module interdit (R-13.1). Elle emploie celles fournies
+  //     et PUBLIE `plattSurBetaPublie = false`. Le fait est mesurable.
+  bool plattSurBetaPublie = false;
+  //  L'effectif réglementaire doit être connu pour recalculer : sans lui, les
+  //  places payées et les combinatoires de `probabilitesPourPari` changeraient
+  //  de sens. On refuse plutôt que de deviner (motif explicite).
+  final Map<CourseCalibrable, Map<String, PaireCalibration>>
+      pairesRecalculees = <CourseCalibrable, Map<String, PaireCalibration>>{};
+  if (recalculateurPaires != null) {
+    int sansEffectif = 0;
+    for (final CourseCalibrable c in ajustement) {
+      if (c.paires.isEmpty) continue; // rien à recalculer : rien à publier
+      if (c.nbPartants <= 0 || c.scoresBruts.isEmpty) {
+        sansEffectif++;
+        continue;
+      }
+      final Map<String, double> probsBeta = probabilitesVictoireEchelle(
+        c.scoresBruts,
+        beta: beta,
+      );
+      if (probsBeta.length < 2) {
+        sansEffectif++;
+        continue;
+      }
+      final Map<String, PaireCalibration>? recalculees = recalculateurPaires(
+        probabilites: probsBeta,
+        scores: c.scoresBruts,
+        pairesEtablies: c.paires,
+        nbPartants: c.nbPartants,
+      );
+      if (recalculees == null) {
+        sansEffectif++;
+        continue;
+      }
+      pairesRecalculees[c] = recalculees;
+    }
+    if (pairesRecalculees.isEmpty) {
+      return ResultatRecalibration.refusee(
+        MotifRefusRecalibration.pairesNonRecalculables,
+        'aucune course d\'ajustement n\'a pu voir ses sept H recalculées à β : '
+            '$sansEffectif course(s) sans effectif réglementaire ou sans scores '
+            'exploitables, ${ajustement.length} dans la période d\'ajustement',
+      );
+    }
+    plattSurBetaPublie = true;
+  }
+
   // Platt : un recalage par événement, chacun sur ses propres paires.
+  //
+  // ⚠️ DÈS QUE LE RECALCULATEUR EST FOURNI, on n'emploie QUE les paires
+  //    recalculées : mélanger, pour un même événement, des `H(β̂)` et des
+  //    `H(β₀)` donnerait un ajustement portant sur deux grandeurs différentes
+  //    mêlées — exactement ce que « ne jamais associer silencieusement des
+  //    paramètres Platt incompatibles avec le β retenu » interdit. Une course
+  //    écartée du recalcul est donc écartée de l'ajustement Platt aussi.
   final Map<String, Platt> platt = <String, Platt>{};
   for (final String e in kEvenementsCalibres) {
     final List<PaireCalibration> paires = <PaireCalibration>[
       for (final CourseCalibrable c in ajustement)
-        if (c.paires.containsKey(e)) c.paires[e]!,
+        if (recalculateurPaires != null)
+          ...<PaireCalibration>[
+            if (pairesRecalculees[c]?.containsKey(e) ?? false)
+              pairesRecalculees[c]![e]!,
+          ]
+        else if (c.paires.containsKey(e))
+          c.paires[e]!,
     ];
     final Platt? ajuste = ajusterPlatt(paires);
     platt[e] = ajuste ?? initiaux.platt[e]!;
@@ -1136,6 +1343,33 @@ ResultatRecalibration recalibrer({
   ];
   final EcartPremier? ecartAvant = ecartPremier(obsAjust);
 
+  // ── ★★ G.66 — LE MODÈLE CANDIDAT EST ÉVALUÉ SUR LA MÊME PÉRIODE ─────────
+  //
+  //  `ecartApres` ci-dessus mesure le modèle COURANT — c'est le déclencheur
+  //  validé par Fable, et il n'est pas touché. Ici on mesure le CANDIDAT
+  //  (Softmax à β̂ sur les scores figés) sur EXACTEMENT les mêmes courses
+  //  postérieures à la rupture. Les deux écarts sont ainsi lisibles côte à côte
+  //  sans confondre le déclenchement et l'évaluation.
+  //
+  //  ⚠️ On n'en déduit AUCUNE règle d'acceptation nouvelle : la seule règle
+  //     reste le déclencheur validé. Cette mesure est un ÉCLAIRAGE.
+  //
+  //  ⚠️ La règle du « premier » est celle de `observationPremierPour` — la même
+  //     que celle du modèle courant — pour que les deux écarts soient
+  //     comparables. Aucune seconde règle de départage n'est écrite ici.
+  final List<ObservationPremier> obsEvalCandidat = <ObservationPremier>[];
+  for (final CourseCalibrable c in evaluation) {
+    if (c.scoresBruts.isEmpty) continue;
+    final Map<String, double> probsCandidat = probabilitesVictoireEchelle(
+      c.scoresBruts,
+      beta: beta,
+    );
+    final ObservationPremier? obs = c.observationPremierPour(probsCandidat);
+    if (obs != null) obsEvalCandidat.add(obs);
+  }
+  final EcartPremier? ecartApresCandidat =
+      obsEvalCandidat.isEmpty ? null : ecartPremier(obsEvalCandidat);
+
   // ── ⑤ l'objet daté ───────────────────────────────────────────────────────
   return ResultatRecalibration.reussie(
     ObjetCalibrationDate(
@@ -1151,6 +1385,8 @@ ResultatRecalibration recalibrer({
       nbCoursesAjustement: ajustement.length,
       nbCoursesEvaluation: evaluation.length,
       dateRupture: rupture,
+      plattSurBetaPublie: plattSurBetaPublie,
+      ecartApresCandidat: ecartApresCandidat,
     ),
   );
 }
@@ -1201,6 +1437,10 @@ ObjetCalibrationDate objetCalibrationInitial({
       nbCoursesAjustement: 0,
       nbCoursesEvaluation: 0,
       dateRupture: null,
+      // ⚠️ `true` : les sept recalages de Fable (§8.2 / D3) ont été ajustés à
+      //    β = 0,0871, qui EST le β publié par cet objet. Aucun écart de
+      //    température n'existe pour la calibration livrée.
+      plattSurBetaPublie: true,
     );
 
 /// Applique des [ParametresCalibration] à des scores BRUTS pondérés :
