@@ -100,6 +100,8 @@ class ProbabilitesDecisionnelles {
     this.motifIndisponibilite,
     this.coteGagnant,
     this.distributionVictoire = const <String, double>{},
+    this.nbInscritsReglementaires,
+    this.placesPayeesRetenues,
   });
 
   /// Toutes les probabilités et les sélections sont ABSENTES : le champ était
@@ -175,6 +177,37 @@ class ProbabilitesDecisionnelles {
   /// décisionnelle ». Un consommateur d'affichage la LIT, il ne la fabrique
   /// jamais.
   final Map<String, double> distributionVictoire;
+
+  /// ★★ G.67 — ANOMALIE 4 : L'EFFECTIF RÉGLEMENTAIRE QUI A GOUVERNÉ CES
+  ///     PROBABILITÉS.
+  ///
+  /// ── POURQUOI IL VOYAGE AVEC ELLES ────────────────────────────────────────
+  /// Le nombre de places payées au Simple Placé n'est pas une décoration : il
+  /// entre dans N4 (`probabilitePartielle`) et change donc la VALEUR de
+  /// `probabiliteSimplePlace`. Un consommateur qui rejoue la réussite complète
+  /// d'un pari depuis ces probabilités (la capture T0 le fait, et
+  /// `reussiteConserveePourSelection` aussi) DOIT employer le même nombre de
+  /// places que le producteur. Sans ce champ, il n'aurait d'autre choix que de
+  /// prendre `distributionVictoire.length` — c'est-à-dire de refaire
+  /// exactement le défaut corrigé ici.
+  ///
+  /// ⚠️ `null` ⇒ INCONNU. Ce n'est pas « 8 par défaut » ni « la longueur de la
+  ///    distribution » : c'est un fait non établi, et les appelants qui en
+  ///    dépendent doivent REFUSER plutôt que supposer.
+  ///
+  /// ⚠️ CHAMP ADDITIF à valeur par défaut `null` : aucun appelant existant n'a
+  ///    besoin de le renseigner, et un objet construit sans lui garde exactement
+  ///    le comportement d'avant.
+  final int? nbInscritsReglementaires;
+
+  /// ★★ G.67 — LE NOMBRE DE PLACES PAYÉES EFFECTIVEMENT RETENU par le
+  ///     producteur, c'est-à-dire celui qui a servi aux calculs et à
+  ///     l'affichage. `null` quand il est indéterminé (moins de 4 inscrits,
+  ///     inscrits inconnus et borne inférieure < 8).
+  ///
+  /// ⚠️ Publié ici pour qu'AUCUN consommateur n'ait à le recalculer : une
+  ///    seconde application de la règle pourrait diverger de la première.
+  final int? placesPayeesRetenues;
 
   final MotifIndisponibiliteDecision? motifIndisponibilite;
 
@@ -335,6 +368,33 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
   }
 
   final int nbPartants = distribution.length;
+
+  // ── ★★ G.67 — ANOMALIE 4 : L'EFFECTIF RÉGLEMENTAIRE DE LA COURSE ─────────
+  //
+  //   `nbPartants` ci-dessus est la LONGUEUR DE L'UNIVERS PROBABILISTE. Ce
+  //   n'est PAS l'effectif réglementaire : le règlement PMU compte les
+  //   INSCRITS (`nombreDeclaresPartants`, ARB-57), non-partants compris.
+  //
+  //   `[MESURÉ]` Avec 8 inscrits dont 1 non-partant, il reste 7 chevaux
+  //   analysés ; l'ancien code transmettait `nbPartants = 7` à
+  //   `probabilitesPourPari`, qui en déduisait 2 places payées — tandis que
+  //   l'affichage, lui, en annonçait 3 (calculées sur les inscrits). Deux
+  //   nombres de places pour une seule course, dans le même objet.
+  //
+  //   `placesPayeesReglementaires` est la marche déjà arbitrée (ARB-57) :
+  //     ① inscrits connus  ⇒ la règle de l'opérateur, telle quelle ;
+  //     ② inscrits inconnus ⇒ `nbPartants` est une borne INFÉRIEURE des
+  //        inscrits : à 8 partants analysés, 3 places sont certaines ;
+  //     ③ sinon ⇒ INDÉTERMINÉ (`null`), et AUCUNE probabilité de placement
+  //        n'est publiée.
+  //
+  //   ⚠️ On n'assimile JAMAIS la longueur de la distribution à l'effectif
+  //      réglementaire, et un cheval NON ANALYSÉ n'est pas un non-partant.
+  final int? placesReglementaires = placesPayeesReglementaires(
+    nbInscrits: course.nombreDeclaresPartants,
+    nbPartantsAnalyses: nbPartants,
+  );
+
   final List<String> top1 = selectionIA(course, 1);
   final List<String> top2 = selectionIA(course, 2);
   final List<String> top3 = selectionIA(course, 3);
@@ -355,30 +415,35 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     numeros: top1,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
   final ProbabilitesPariIa sp = probabilitesPourPari(
     typePari: 'Simple Placé',
     numeros: top1,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
   final ProbabilitesPariIa cg = probabilitesPourPari(
     typePari: 'Couplé Gagnant',
     numeros: top2,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
   final ProbabilitesPariIa cp = probabilitesPourPari(
     typePari: 'Couplé Placé',
     numeros: top2,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
   final ProbabilitesPariIa t3 = probabilitesPourPari(
     typePari: 'Tiercé',
     numeros: top3,
     probabilitesVictoireBrutes: distribution,
     nbPartants: nbPartants,
+    placesReglementaires: placesReglementaires,
   );
 
   // ── Recalage par ÉVÉNEMENT (§8.4) ────────────────────────────────────────
@@ -417,6 +482,13 @@ ProbabilitesDecisionnelles probabilitesDecisionnelles({
     //   n'est pas recalculée par le consommateur — elle est publiée ici, une
     //   seule fois, par le producteur unique.
     distributionVictoire: distribution,
+    // ★★ G.67 — L'EFFECTIF RÉGLEMENTAIRE ET LES PLACES RETENUES VOYAGENT AUSSI.
+    //   Un consommateur qui rejoue la réussite complète depuis ces probabilités
+    //   (la capture T0, ou `reussiteConserveePourSelection`) emploie le MÊME
+    //   nombre de places que le producteur, au lieu de reprendre
+    //   `distribution.length` — c'est-à-dire au lieu de refaire le défaut.
+    nbInscritsReglementaires: course.nombreDeclaresPartants,
+    placesPayeesRetenues: placesReglementaires,
   );
 }
 

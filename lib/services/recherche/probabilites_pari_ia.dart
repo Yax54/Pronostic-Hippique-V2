@@ -196,6 +196,49 @@ class ProbabilitesPariIa {
 ///    le module N1–N6 est volontairement sans dépendance de modèle de course.
 int placesPayeesPlaces(int nbPartants) => nbPartants >= 8 ? 3 : 2;
 
+/// ★★ G.67 — ANOMALIE 4 : L'EFFECTIF RÉGLEMENTAIRE, ET SON INCERTITUDE.
+///
+/// ── LE DÉFAUT QUE CETTE FONCTION FERME ───────────────────────────────────
+/// `probabilitesPourPari` ne recevait qu'un `nbPartants`, et tous ses
+/// appelants lui passaient `distribution.length` — la LONGUEUR DE L'UNIVERS
+/// PROBABILISTE. Or ce n'est pas l'effectif réglementaire : le règlement PMU
+/// compte les **INSCRITS** (`nombreDeclaresPartants`, ARB-57), non-partants
+/// compris. Avec 8 inscrits dont 1 non-partant, il n'y a que 7 chevaux
+/// analysés, et pourtant **3 places** restent payées.
+///
+///   Mesuré : l'affichage annonçait 3 places (calculées sur `nbInscrits`
+///   quand il était connu) tandis que la probabilité de placement était
+///   calculée avec 2 places (`nbPartants = 7`). Deux nombres de places pour
+///   une seule course.
+///
+/// ── LA RÈGLE, ET ELLE N'EST PAS NOUVELLE ──────────────────────────────────
+/// C'est exactement la marche de `verdictPlace` (ARB-57, déjà arbitré) :
+///   ① les inscrits sont CONNUS  ⇒ la règle de l'opérateur s'applique telle
+///      quelle (`placesPayeesPlaces`), et moins de 4 inscrits ne donnent
+///      aucun pari ;
+///   ② les inscrits sont INCONNUS ⇒ `nbPartantsAnalyses` est une borne
+///      INFÉRIEURE des inscrits : à 8 partants analysés, il y a forcément au
+///      moins 8 inscrits, donc 3 places, sans deviner l'effectif exact ;
+///   ③ sinon ⇒ **indéterminé** (`null`). On ne suppose jamais l'effectif le
+///      plus favorable, et on n'assimile JAMAIS la longueur de la
+///      distribution à l'effectif réglementaire.
+///
+/// ⚠️ Un cheval NON ANALYSÉ n'est pas un non-partant : il est simplement
+///    absent de l'univers probabiliste. Il ne réduit donc jamais l'effectif
+///    réglementaire — seul un non-partant officiel le fait, et il est déjà
+///    compté hors des inscrits par la source.
+int? placesPayeesReglementaires({
+  required int? nbInscrits,
+  required int nbPartantsAnalyses,
+}) {
+  if (nbInscrits != null && nbInscrits > 0) {
+    if (nbInscrits < 4) return null;
+    return placesPayeesPlaces(nbInscrits);
+  }
+  if (nbPartantsAnalyses >= 8) return 3;
+  return null;
+}
+
 /// Index de chaque numéro dans la liste TRIÉE des clés.
 ///
 /// ⚠️ Le tri rend la correspondance DÉTERMINISTE : sans lui, l'ordre
@@ -231,6 +274,15 @@ ProbabilitesPariIa probabilitesPourPari({
   required List<String> numeros,
   required Map<String, double> probabilitesVictoireBrutes,
   required int nbPartants,
+  /// ★★ G.67 — ANOMALIE 4 : LE NOMBRE RÉGLEMENTAIRE DE PLACES PAYÉES.
+  ///
+  /// ⚠️ `nbPartants` est un paramètre HISTORIQUE qui, chez tous les appelants
+  ///    de production, valait `distribution.length` — la longueur de
+  ///    l'univers probabiliste, qui n'est PAS l'effectif réglementaire.
+  ///    Ce paramètre-ci porte la grandeur que le règlement désigne, calculée
+  ///    par [placesPayeesReglementaires]. Quand il est fourni, il gouverne ;
+  ///    `nbPartants` reste accepté pour ne casser aucun appelant existant.
+  int? placesReglementaires,
   bool avecOrdre = false,
   double? rapportOfficiel,
   double? miseUnitaire,
@@ -267,7 +319,10 @@ ProbabilitesPariIa probabilitesPourPari({
     }
   }
   final List<int> idx = demandes.toList()..sort();
-  final int places = placesPayeesPlaces(nbPartants);
+  //   ★ G.67 — le nombre de places vient de l'EFFECTIF RÉGLEMENTAIRE quand il
+  //   est fourni ; à défaut seulement, du paramètre historique. Un appelant de
+  //   production qui connaît les inscrits DOIT le fournir.
+  final int places = placesReglementaires ?? placesPayeesPlaces(nbPartants);
   final int k = idx.length;
 
   // ── ① CONVENTION DE L'APPLICATION ────────────────────────────────────────

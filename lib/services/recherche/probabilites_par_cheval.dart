@@ -51,7 +51,11 @@
 library;
 
 import 'probabilites_pari_ia.dart'
-    show ProbabilitesPariIa, placesPayeesPlaces, probabilitesPourPari;
+    show
+        ProbabilitesPariIa,
+        placesPayeesPlaces,
+        placesPayeesReglementaires,
+        probabilitesPourPari;
 import 'raccordement_seuils_d4.dart'
     show ProbabilitesDecisionnelles, appliquerRecalage;
 
@@ -112,6 +116,7 @@ class DistributionParCheval {
     required this.placesPayees,
     required this.ordre,
     this.motifIndisponibilite,
+    this.motifPlacementIndisponible,
   });
 
   /// Index par numéro de cheval, dans l'ordre décroissant de probabilité de
@@ -126,6 +131,25 @@ class DistributionParCheval {
 
   /// Motif d'indisponibilité de la distribution entière, ou `null`.
   final String? motifIndisponibilite;
+
+  /// ★★ G.67 — ANOMALIE 4 : LE PLACEMENT SEUL EST INDISPONIBLE.
+  ///
+  /// ── POURQUOI CE CHAMP EXISTE, DISTINCT DE [motifIndisponibilite] ─────────
+  /// Quand l'effectif réglementaire est INDÉTERMINÉ (inscrits inconnus ET
+  /// moins de 8 partants analysés), le nombre de places payées ne peut pas
+  /// être établi. La probabilité de PLACEMENT n'est alors pas calculable —
+  /// mais la probabilité de VICTOIRE, elle, l'est parfaitement : elle ne
+  /// dépend d'aucune place payée.
+  ///
+  /// ⚠️ Renvoyer la distribution ENTIÈRE comme indisponible reviendrait à
+  ///    effacer une grandeur parfaitement établie. Ce champ dit la vérité
+  ///    exacte : la victoire est publiée, le placement est refusé, et son
+  ///    motif est nommé. `placementDe(numero)` rend `null` pour tous les
+  ///    chevaux — jamais un zéro, jamais une supposition.
+  final String? motifPlacementIndisponible;
+
+  /// Le placement est-il publiable pour cette course ?
+  bool get placementPubliable => motifPlacementIndisponible == null && placesPayees > 0;
 
   bool get estDisponible => motifIndisponibilite == null && parNumero.isNotEmpty;
 
@@ -184,11 +208,45 @@ DistributionParCheval probabilitesParCheval({
   }
 
   final int nbPartants = distribution.length;
-  final int nbPourPlaces = nbInscrits ?? nbPartants;
-  //   Le nombre de places rémunérées vient de `placesPayeesPlaces` — la règle
-  //   de l'opérateur, écrite UNE SEULE FOIS dans `probabilites_pari_ia.dart`.
-  //   On ne la réécrit pas ici.
-  final int places = placesPayeesPlaces(nbPourPlaces);
+
+  //   ★★ G.67 — ANOMALIE 4 : UN SEUL EFFECTIF RÉGLEMENTAIRE, POUR LE CALCUL
+  //   COMME POUR L'AFFICHAGE.
+  //
+  //   ── LE DÉFAUT MESURÉ ──────────────────────────────────────────────────
+  //   Le nombre de places rémunérées était pris sur `nbInscrits ?? nbPartants`
+  //   pour l'AFFICHAGE, tandis que l'appel à `probabilitesPourPari` recevait
+  //   `nbPartants: nbPartants` — la longueur de la distribution. Avec 8
+  //   inscrits dont 1 non-partant (7 chevaux analysés), l'affichage annonçait
+  //   donc 3 places et la probabilité de placement en employait 2 : deux
+  //   nombres de places pour une seule course.
+  //
+  //   ── CE QUI EST FAIT ────────────────────────────────────────────────────
+  //   L'effectif réglementaire est calculé UNE FOIS, par
+  //   `placesPayeesReglementaires` — la règle déjà arbitrée (ARB-57, la marche
+  //   de `verdictPlace`) — et le MÊME nombre sert au calcul et à l'affichage.
+  //
+  //   ── LA SOURCE, DANS L'ORDRE ───────────────────────────────────────────
+  //   ① `placesPayeesRetenues` publié par le producteur unique : c'est LUI qui
+  //      a déjà appliqué la règle. Le consommateur ne la rejoue pas.
+  //   ② sinon, `nbInscrits` fourni par l'appelant (le plus proche de la
+  //      source), puis `probabilites.nbInscritsReglementaires` — l'effectif
+  //      que le producteur a reçu de la course ;
+  //   ③ sinon, la marche de la borne inférieure, par la MÊME fonction.
+  //
+  //   ⚠️ Un cheval NON ANALYSÉ n'est pas un non-partant : il est absent de
+  //      l'univers probabiliste sans réduire l'effectif réglementaire.
+  //   ⚠️ La longueur de la distribution n'est JAMAIS assimilée à l'effectif
+  //      réglementaire.
+  //   ⚠️ Si l'effectif est INDÉTERMINÉ (inscrits inconnus ET moins de 8
+  //      partants analysés), AUCUNE probabilité de placement n'est publiée.
+  //      La VICTOIRE, elle, reste publiée : elle ne dépend pas des places.
+  //      On ne suppose jamais l'effectif le plus favorable.
+  final int? inscritsConnus = nbInscrits ?? probabilites.nbInscritsReglementaires;
+  final int? places = probabilites.placesPayeesRetenues ??
+      placesPayeesReglementaires(
+        nbInscrits: inscritsConnus,
+        nbPartantsAnalyses: nbPartants,
+      );
 
   final List<String> cles = distribution.keys.toList()
     ..sort((String a, String b) {
@@ -205,38 +263,47 @@ DistributionParCheval probabilitesParCheval({
     final double? pVictoire = distribution[numero];
     double? pPlacement;
 
-    //   ── L'événement « ce cheval est dans les `places` premiers » ─────────
-    //
-    //   C'est N4 (`probabilitePartielle`) avec `joues = {ce cheval}` et
-    //   `minimumRequis = 1` : « au moins 1 des K premières places est occupée
-    //   par ce cheval ». On passe par `probabilitesPourPari` — le module du
-    //   §9 — pour ne pas réécrire une seconde fois la convention.
-    final ProbabilitesPariIa calcul = probabilitesPourPari(
-      typePari: 'Simple Placé',
-      numeros: <String>[numero],
-      probabilitesVictoireBrutes: distribution,
-      nbPartants: nbPartants,
-    );
-    if (calcul.exploitable) {
-      pPlacement = appliquerRecalage(
-        probabilites.table,
-        kEvenementPlacement,
-        calcul.probabiliteReussitePari,
+    if (places != null) {
+      //   ── L'événement « ce cheval est dans les `places` premiers » ───────
+      //
+      //   C'est N4 (`probabilitePartielle`) avec `joues = {ce cheval}` et
+      //   `minimumRequis = 1` : « au moins 1 des K premières places est
+      //   occupée par ce cheval ». On passe par `probabilitesPourPari` — le
+      //   module du §9 — pour ne pas réécrire une seconde fois la convention.
+      final ProbabilitesPariIa calcul = probabilitesPourPari(
+        typePari: 'Simple Placé',
+        numeros: <String>[numero],
+        probabilitesVictoireBrutes: distribution,
+        nbPartants: nbPartants,
+        // ★★ G.67 — LE MÊME NOMBRE DE PLACES QUE L'AFFICHAGE.
+        placesReglementaires: places,
       );
+      if (calcul.exploitable) {
+        pPlacement = appliquerRecalage(
+          probabilites.table,
+          kEvenementPlacement,
+          calcul.probabiliteReussitePari,
+        );
+      }
     }
 
     parNumero[numero] = ProbabilitesCheval(
       numero: numero,
       probabiliteVictoire: pVictoire,
       probabilitePlacement: pPlacement,
-      placesPayees: places,
+      placesPayees: places ?? 0,
     );
   }
 
   return DistributionParCheval(
     parNumero: parNumero,
-    placesPayees: places,
+    placesPayees: places ?? 0,
     ordre: cles,
+    motifPlacementIndisponible: places != null
+        ? null
+        : 'effectif réglementaire indéterminé (inscrits inconnus et '
+            '$nbPartants partant(s) analysé(s) < 8) : aucune place payée '
+            'ne peut être établie',
   );
 }
 

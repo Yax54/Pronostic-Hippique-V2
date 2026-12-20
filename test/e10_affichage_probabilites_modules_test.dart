@@ -555,8 +555,17 @@ void main() {
     test('F.2 — TÉMOIN : le même emboîtement tient sur 7 partants (2 places) '
         'et sur 12 partants (3 places)', () {
       for (final int nb in <int>[7, 12]) {
-        final DistributionParCheval d =
-            probabilitesParCheval(probabilites: _probas(nb: nb));
+        //   ★★ G.67 — ANOMALIE 4 : L'EFFECTIF RÉGLEMENTAIRE EST NOMMÉ.
+        //   Ce témoin appelait `probabilitesParCheval` SANS inscrits et
+        //   comptait sur la longueur de la distribution pour fixer les places.
+        //   C'était exactement l'assimilation corrigée : avec 7 chevaux
+        //   analysés et des inscrits INCONNUS, la doctrine ARB-57.7 refuse le
+        //   verdict de placement (moins de 8 analysés ⇒ 2 ou 3 places, donc
+        //   indéterminé). Ici l'effectif EST connu — on le dit. Le témoin porte
+        //   sur l'emboîtement, et il l'éprouve désormais sur une course dont
+        //   l'effectif réglementaire est établi.
+        final DistributionParCheval d = probabilitesParCheval(
+            probabilites: _probas(nb: nb), nbInscrits: nb);
         expect(d.estDisponible, isTrue, reason: '$nb partants');
         expect(d.coherenceRespectee, isTrue, reason: '$nb partants');
         expect(d.placesPayees, placesPayeesPlaces(nb), reason: '$nb partants');
