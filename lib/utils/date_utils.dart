@@ -9,6 +9,29 @@
 /// Retourne le début de journée (minuit) d'une date donnée.
 DateTime debutJour(DateTime d) => DateTime(d.year, d.month, d.day);
 
+/// ★ MANDAT 22/12 (correction 6) — JOUR CIVIL, PAS « 24 HEURES PLUS TÔT ».
+///
+/// DÉFAUT MESURÉ (reproduit en fuseau Europe/Paris) :
+///   `instant.subtract(Duration(days: j))` retire exactement `24 h × j` à un
+///   instant LOCAL. Aux deux changements d'heure, la veille civile n'est donc
+///   PAS atteinte :
+///     • 30/03/2026 à 00 h 30 → 28/03 à 23 h 30  (veille attendue : 29/03)
+///     • 25/10/2026 à 23 h 30 → 25/10 à 00 h 30  (veille attendue : 24/10)
+///   Le statut de fichier, les fichiers lus et la date transmise à
+///   `analyseJourneeComplete()` portaient donc le MAUVAIS jour, deux fois par an.
+///
+/// CORRECTION — un seul calcul, celui déjà utilisé partout dans le projet
+///   (`DateTime(d.year, d.month, d.day)` puis `day - j`) : le constructeur
+///   [DateTime] normalise les débordements de mois et d'année, et rend donc une
+///   date CIVILE exacte, indépendante du décalage horaire.
+///
+/// La valeur rendue est minuit LOCAL du jour civil visé, comme [debutJour].
+/// [instant] est une référence (l'heure courante en production, une valeur
+/// fixée en test) ; [decalageJours] est le nombre de jours civils à retirer
+/// (0 = aujourd'hui, 1 = veille civile, 2 = avant-veille civile).
+DateTime jourCivil(DateTime instant, int decalageJours) =>
+    DateTime(instant.year, instant.month, instant.day - decalageJours);
+
 /// Retourne la fin de journée (23:59:59.999) d'une date donnée.
 DateTime finJour(DateTime d) =>
     DateTime(d.year, d.month, d.day, 23, 59, 59, 999);
@@ -47,9 +70,17 @@ bool estAujourdhui(DateTime date) {
 }
 
 /// Vérifie si une date se trouve dans les N derniers jours (depuis aujourd'hui).
+///
+/// ★ MANDAT 22/12 (correction 6) — la borne basse est désormais un JOUR CIVIL
+/// (`jourCivil`, jour − (nbJours − 1)). L'ancien
+/// `DateTime.now().subtract(Duration(days: nbJours - 1))` retirait 24 h × n à
+/// un instant local et décalait donc la fenêtre d'un jour aux deux changements
+/// d'heure. « N derniers jours » = aujourd'hui + les N−1 jours civils
+/// précédents, ce que la correction rend exact en toute saison.
 bool estDansLesNDerniersjours(DateTime date, int nbJours) {
-  final debut = debutJour(DateTime.now().subtract(Duration(days: nbJours - 1)));
-  final fin   = finJour(DateTime.now());
+  final maintenant = DateTime.now();
+  final debut = jourCivil(maintenant, nbJours - 1);
+  final fin   = finJour(maintenant);
   return dateDansPeriodeStable(date: date, debut: debut, fin: fin);
 }
 

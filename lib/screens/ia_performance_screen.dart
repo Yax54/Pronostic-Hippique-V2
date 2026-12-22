@@ -11,7 +11,7 @@
 import 'dart:async';   // ★ v10.89 : unawaited()
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'; // (fournit `visibleForTesting`)
 import 'package:provider/provider.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,6 +23,7 @@ import '../services/ia_personality_service.dart'; // ★ v9.85
 import '../services/ia_badges_service.dart';       // ★ v9.85
 import '../services/ia_user_prefs_service.dart';   // ★ v9.85
 import '../providers/pmu_provider.dart';
+import '../utils/date_utils.dart' show jourCivil; // ★ MANDAT 22/12 — jour civil
 import '../utils/format_euros.dart';
 import '../utils/type_pari_utils.dart'; // ★ A-0 — reconnaissance Gagnant+Placé
 import '../services/verdict_place_reglementaire.dart'; // ★ ARB-57
@@ -56,6 +57,26 @@ class IaPerformanceScreen extends StatefulWidget {
 
   @override
   State<IaPerformanceScreen> createState() => _IaPerformanceScreenState();
+
+  /// ★ MANDAT 22/12 (correction 6) — HORLOGE DE DATE DE L'ANALYSE JOURNÉE.
+  ///
+  /// `null` en production ⇒ `DateTime.now`. Un test peut la fixer pour
+  /// PROUVER, sur le parcours réel, que le statut affiché, les fichiers lus et
+  /// la date transmise à `analyseJourneeComplete()` portent le même jour civil
+  /// aux deux changements d'heure.
+  ///
+  /// Même idiome que `ZoneTurfService.configurerDependancesRapprochementE1B`
+  /// (horloge injectée, `null` ⇒ horloge réelle) et que
+  /// `DataRefreshService.injecterHorlogeCloturePourTest`. Portée STRICTEMENT
+  /// bornée : cette horloge ne sert QU'À la référence de date du contrôle des
+  /// fichiers journaliers, du rattrapage et du statut affiché. Elle ne touche
+  /// ni les heures de départ, ni le T−10, ni les dates PMU, ni l'IA.
+  @visibleForTesting
+  static DateTime Function()? horlogeAnalyseJournee;
+
+  /// Référence de date effective : injectée en test, réelle sinon.
+  static DateTime maintenantAnalyseJournee() =>
+      (horlogeAnalyseJournee ?? DateTime.now)();
 }
 
 class _IaPerformanceScreenState extends State<IaPerformanceScreen>
@@ -543,12 +564,36 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     }
   }
 
-  /// Recharge le statut des 3 derniers jours
+  /// ★ MANDAT 22/12 — JOUR CIVIL, PAS « 24 HEURES PLUS TÔT ».
+  ///
+  /// DÉFAUT MESURÉ (indépendamment reproduit en fuseau Europe/Paris) :
+  ///   `now.subtract(Duration(days: j))` retire exactement 24 h à un instant
+  ///   LOCAL. Aux deux changements d'heure, la veille civile n'est donc PAS
+  ///   atteinte :
+  ///     • 30/03/2026 à 00 h 30 → 28/03 à 23 h 30  (veille attendue : 29/03)
+  ///     • 25/10/2026 à 23 h 30 → 25/10 à 00 h 30  (veille attendue : 24/10)
+  ///   Le statut de fichier, les fichiers lus et la date transmise à
+  ///   `analyseJourneeComplete()` portaient donc le MAUVAIS jour, deux fois
+  ///   par an.
+  ///
+  /// CORRECTION — le calcul civil est désormais PUBLIC et UNIQUE
+  ///   (`utils/date_utils.dart` → [jourCivil]), comme le demande le mandat :
+  ///   « Réutiliser le calcul de dates civiles du projet. » Aucune copie
+  ///   locale n'est conservée : cet écran appelle le helper partagé.
+  ///
+  /// ⚠️ `analyseJourneeComplete()` N'EST PAS MODIFIÉE : elle reçoit seulement
+  ///    des dates calendaires justes, J−2 et J−1.
+  ///
+  /// La RÉFÉRENCE DE DATE est `IaPerformanceScreen.maintenantAnalyseJournee()`
+  /// (horloge injectable, `DateTime.now` en production). UNE SEULE référence
+  /// sert au CONTRÔLE, au RATTRAPAGE et au statut affiché.
+
+  /// Recharge le statut des 3 derniers jours (aujourd'hui, J-1, J-2).
   Future<void> _verifierFichiersJours() async {
-    final now = DateTime.now();
+    final now = IaPerformanceScreen.maintenantAnalyseJournee();
     final map = <String, String>{};
     for (final j in [0, 1, 2]) {
-      final date   = now.subtract(Duration(days: j));
+      final date   = jourCivil(now, j);
       final key    = _nomFichierJour(date);
       map[key]     = await _statutFichierJour(date);
     }
@@ -684,11 +729,17 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     final predictionsJson = [...predictionsFromPmu, ...predictionsFromTracked];
 
     // ── ★ v9.88 : Vérifier J-2 et J-1 via fichiers disque (plus fiable que RAM) ─
-    final now            = DateTime.now();
+    //
+    // ★ MANDAT 22/12 — UNE SEULE référence de date pour le CONTRÔLE et pour le
+    //   RATTRAPAGE, et des dates CIVILES (voir `jourCivil`) : aux deux
+    //   changements d'heure, `now.subtract(Duration(days: j))` ne rendait pas
+    //   la veille civile. Le statut affiché, les fichiers lus et la date
+    //   transmise portent désormais les MÊMES trois jours distincts.
+    final now            = IaPerformanceScreen.maintenantAnalyseJournee();
     final joursManquants = <int>[];
 
     for (final j in [2, 1]) {
-      final dateJ  = now.subtract(Duration(days: j));
+      final dateJ  = jourCivil(now, j);
       final statut = await _statutFichierJour(dateJ);
       // 'absent' ou 'partiel' → relancer
       if (statut != 'ok') joursManquants.add(j);
@@ -697,7 +748,7 @@ class _IaPerformanceScreenState extends State<IaPerformanceScreen>
     // Rattraper les jours manquants silencieusement
     final List<String> resumeRattrapage = [];
     for (final j in joursManquants) {
-      final dateJ     = now.subtract(Duration(days: j));
+      final dateJ     = jourCivil(now, j);
       final labelDate = '${dateJ.day.toString().padLeft(2, "0")}/${dateJ.month.toString().padLeft(2, "0")}';
       if (!mounted) break;
       setState(() => _analyseMessage = '📅 Rattrapage J-$j ($labelDate)…');
